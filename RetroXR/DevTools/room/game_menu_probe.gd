@@ -10,7 +10,9 @@
 ##     "$godot" --path RetroXR --resolution 1100x900 --position 20,20 \
 ##         res://DevTools/room/game_menu_probe.tscn -- --games=psx --out=/tmp/game_menu
 ##
-## `--game=N` is which tile (0 is the first); `--press=delete` presses that
+## `--live` photographs the games standing in front of their tiles instead
+## (MenuTileStage): live.png once they have been built, side.png from the side
+## where their depth shows, and hover.png with one pointed at. `--game=N` is which tile (0 is the first); `--press=delete` presses that
 ## action and shoots the card again (delete only ASKS; nothing is deleted).
 ## Writes menu.png (the card over its tile) and, with --press, pressed.png.
 extends Node3D
@@ -22,6 +24,7 @@ var _out := "user://game_menu_probe"
 var _games := "psx"
 var _game := 0
 var _press := ""
+var _live := false
 
 
 func _ready() -> void:
@@ -32,6 +35,8 @@ func _ready() -> void:
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--game="):
 			_game = int(a.trim_prefix("--game="))
+		elif a == "--live":
+			_live = true
 		elif a.begins_with("--press="):
 			_press = a.trim_prefix("--press=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -82,6 +87,23 @@ func _ready() -> void:
 	if tile == null:
 		print("[gamemenu] tile %d is not on screen" % _game)
 		get_tree().quit(1)
+		return
+	if _live:
+		# A thing a bake, a bake every 120 ms and a few frames each.
+		await _settle(600)
+		var stage: Node3D = view._game_tiles._stage
+		print("[gamemenu] stage: %s, %d things built, baker %s" % [stage != null,
+			stage._things.size() if stage != null else 0, view._thumbs.stats()])
+		await _shoot("live")
+		if stage != null:
+			stage.hover(tile, true)
+			await _settle(40)
+			await _shoot("hover")
+		camera.position = Vector3(0.62, 0.05, 0.62)
+		camera.look_at(Vector3(-0.05, 0.05, 0.0))
+		await _settle(10)
+		await _shoot("side")
+		get_tree().quit(0)
 		return
 	view._game_tiles.show_menu(_game, tile)
 	await _settle(60)

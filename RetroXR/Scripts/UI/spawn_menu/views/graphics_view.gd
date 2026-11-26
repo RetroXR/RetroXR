@@ -422,6 +422,13 @@ func _build(vr_mode: bool) -> void:
 	vbox.add_child(MenuStyle.hint("A game's tile shows its case, cartridge or disc as it will "
 		+ "spawn. Each picture is drawn once, a moment after its tile first comes on screen, and "
 		+ "kept; after that it costs what a flat cover does. Off shows the flat art only."))
+	_toggle_row(vbox, "Live 3D on Tiles", AppPrefs.menu_live_3d, func(on: bool) -> void:
+		AppPrefs.menu_live_3d = on
+		AppPrefs.save_prefs()
+		print("[Graphics] live 3D on tiles: ", on))
+	vbox.add_child(MenuStyle.hint("The game itself stands in front of its tile, with real depth, "
+		+ "and the one you point at lifts and turns. A few small objects a screen; a tile at "
+		+ "the list's edge shows its picture instead. Needs 3D Menu Pictures."))
 	MenuSettingGrid.arrange(vbox)
 
 

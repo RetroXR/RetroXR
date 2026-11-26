@@ -5,11 +5,10 @@
 ## A tile is a picture of the game with three things to press:
 ##
 ##   +--------------------+
-##   | [Scrape]       x3  |   Scrape: only while the game has not been scraped
-##   |                    |   x3: the game's other versions
-##   |      picture       |   press the picture: spawn it
-##   |             [case] |   the other way to spawn it (its case, or the bare disc)
-##   +--------------------+
+##   |                 x3 |   x3: the game's other versions
+##   |    picture    [Sc] |   Scrape: only while the game has not been scraped
+##   |               [cs] |   the other way to spawn it (its case, or the bare disc)
+##   +--------------------+   press the picture: spawn it
 ##   | Super Game       > |   press the name: the game's page
 ##   +--------------------+
 ##
@@ -52,6 +51,9 @@ var _menu_facts: Dictionary = {}
 var _menu_anchor: Control = null
 ## rom path -> whether its case has art to wear.
 var _case_art: Dictionary = {}
+## The games themselves standing in front of their tiles (MenuTileStage): made
+## for the list it stands on, where the menu is on a 3D panel.
+var _stage: MenuTileStage = null
 
 
 func _init(view: SpawnMenuSpawnView) -> void:
@@ -66,6 +68,10 @@ static func enabled() -> bool:
 ## Make `list` a grid of tiles and keep its columns fitted to its width.
 func attach(list: VirtualRowList) -> void:
 	_list = list
+	# The stage belongs to the list it stood on; this is another.
+	if is_instance_valid(_stage):
+		_stage.queue_free()
+	_stage = null
 	list.gap = Vector2(GAP, GAP)
 	list.row_height = PICTURE_HEIGHT + NAME_HEIGHT + GAP
 	list.set_row_builder(_build_tile)
@@ -127,6 +133,13 @@ func _build_tile() -> Control:
 	picture.offset_bottom = -(NAME_HEIGHT + 2)
 	HoldPress.attach(picture)
 	tile.add_child(picture)
+	# Pointed at: the thing standing in front of this tile lifts and turns.
+	picture.mouse_entered.connect(func() -> void:
+		if is_instance_valid(_stage):
+			_stage.hover(tile, true))
+	picture.mouse_exited.connect(func() -> void:
+		if is_instance_valid(_stage):
+			_stage.hover(tile, false))
 
 	var art := TextureRect.new()
 	art.name = "Art"
@@ -134,6 +147,7 @@ func _build_tile() -> Control:
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	art.offset_right = -(CORNER + 10)
 	picture.add_child(art)
 
 	# With no art at all the picture is the file's own name.
@@ -148,9 +162,11 @@ func _build_tile() -> Control:
 	title.add_theme_color_override("font_color", MenuStyle.COLOR_LICENSE)
 	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 	# Clear of the buttons in the picture's corners.
-	title.offset_top = CORNER - 6
-	title.offset_bottom = -(CORNER - 6)
+	title.offset_right = -(CORNER + 10)
 	picture.add_child(title)
+	# The stage hides the art while the thing itself stands there; the file's
+	# name goes with it, or it would be read through the thing.
+	art.visibility_changed.connect(func() -> void: title.visible = art.visible)
 
 	# On the server, coming down, or out of reach: said over the picture.
 	var state := Label.new()
@@ -165,8 +181,16 @@ func _build_tile() -> Control:
 	state.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	picture.add_child(state)
 
+	# The three buttons are one column down the right edge, so whatever stands
+	# for the game (its picture, or the thing itself) has the rest to itself.
 	var scrape := _corner_button("Scrape", 22)
-	_place(scrape, Control.PRESET_TOP_LEFT, 6)
+	scrape.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	scrape.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	scrape.grow_vertical = Control.GROW_DIRECTION_BOTH
+	scrape.offset_left = -6
+	scrape.offset_right = -6
+	scrape.offset_top = -4
+	scrape.offset_bottom = -4
 	picture.add_child(scrape)
 
 	var variants := _corner_button("Variants", 17)
@@ -282,6 +306,42 @@ func _spawn_case(f: Dictionary) -> void:
 	_view.spawn_case_requested.emit(str(f["local_path"]), str(f["label"]), str(f["systemid"]))
 
 
+## The stage for this list, made the first time a tile on a 3D panel asks; null
+## in a flat scene or with live 3D off.
+func _stage_for(tile: Control) -> MenuTileStage:
+	if not MenuTileStage.enabled() or _view._thumbs == null:
+		return null
+	if is_instance_valid(_stage):
+		return _stage
+	var host := _host_of(tile)
+	if host == null:
+		return null
+	_stage = MenuTileStage.new()
+	_stage.name = "TileStage"
+	host.add_child(_stage)
+	_stage.setup(host, _list, _view._thumbs)
+	_stage.covered = _covered
+	return _stage
+
+
+## Is something drawn over the list: this game's menu, an open dropdown's list,
+## or a page (a game's saves, its details) laid over the whole view? A thing
+## standing in the room would show straight through any of them.
+func _covered() -> bool:
+	if is_instance_valid(_popout) and _popout.visible:
+		return true
+	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
+		return true
+	var parent := _view.get_parent()
+	if parent == null:
+		return false
+	for i in range(_view.get_index() + 1, parent.get_child_count()):
+		var over := parent.get_child(i) as PanelContainer
+		if over != null and over.visible:
+			return true
+	return false
+
+
 ## Does this game have the art its case is printed with? Asked of the disk
 ## once a game, not on every bind: it is a dozen file checks.
 func _has_case_art(systemid: String, local_path: String) -> bool:
@@ -381,6 +441,15 @@ func _bind_tile(tile: Control, index: int) -> void:
 		title.text = _view._row_filename(local_path, f["entry"]).get_file().get_basename()
 		if title.text.is_empty():
 			title.text = str(f["label"])
+
+	var stage := _stage_for(tile)
+	if stage != null:
+		# Only a game on this device is a thing that can stand there.
+		var stands := local and not bool(f["is_pack"]) and not bool(f["downloading"])
+		stage.assign(tile, picture, art, systemid, local_path if stands else "", str(f["label"]),
+			bool(f["has_case"]) and _has_case_art(systemid, local_path), CORNER + 10.0)
+	else:
+		art.visible = true
 
 	(picture.get_node("Badges/RegionFlag") as Label).text = MenuIcons.region_flags(
 		_view._row_regions(int(f["cat_index"]), systemid, local_path))

@@ -245,6 +245,9 @@ var tile_spawns_case: bool = false
 ## A game's tile shows a picture of the thing itself (its case, its cartridge,
 ## its disc), baked once and kept (MenuThumbBaker). Off: flat art only.
 var menu_3d_pictures: bool = true
+## The thing itself stands in front of each game's tile, in the room, rather
+## than a picture of it lying on the panel (MenuTileStage).
+var menu_live_3d: bool = true
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -648,6 +651,7 @@ func load_prefs() -> void:
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_case    = JsonStore.get_bool(data, "tile_spawns_case",    tile_spawns_case)
 	menu_3d_pictures    = JsonStore.get_bool(data, "menu_3d_pictures",    menu_3d_pictures)
+	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -711,6 +715,7 @@ func _prefs_dict() -> Dictionary:
 		"game_tiles":        game_tiles,
 		"tile_spawns_case":  tile_spawns_case,
 		"menu_3d_pictures":  menu_3d_pictures,
+		"menu_live_3d":      menu_live_3d,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

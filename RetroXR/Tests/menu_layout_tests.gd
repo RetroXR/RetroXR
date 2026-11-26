@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 118
+const EXPECTED_CASES := 125
 
 var _stage: Control = null
 
@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _group_shell()
 	await _group_grid()
 	_group_thumbs()
+	_group_stage()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -519,3 +520,38 @@ func _group_thumbs() -> void:
 	baker._note_cost("case|psx|true", 5.0)
 	_ok(not baker._is_slow("case|psx|true"), "thumbs/and a kind that is quick stays quick")
 	baker.queue_free()
+
+
+# ── stage/ — MenuTileStage's handling of a thing (standing one needs a panel) ──
+
+func _group_stage() -> void:
+	_ok(not MenuTileStage.enabled(), "stage/headless, nothing stands in front of a tile")
+	_ok(MenuTileStage.key_of("a.chd", true) != MenuTileStage.key_of("a.chd", false),
+		"stage/a game's case and its disc are two things")
+
+	# A thing on the stage is scenery: the laser must pass through it to the tile.
+	var thing := RigidBody3D.new()
+	thing.collision_layer = 5
+	thing.collision_mask = 3
+	var area := Area3D.new()
+	area.collision_layer = 1 << 19
+	thing.add_child(area)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = BoxMesh.new()
+	mesh.position = Vector3(0.1, 0.0, 0.0)
+	thing.add_child(mesh)
+	var stage := MenuTileStage.new()
+	stage._strip(thing)
+	_eq([thing.collision_layer, thing.collision_mask, area.collision_layer], [0, 0, 0],
+		"stage/a thing on the stage collides with nothing, its areas included")
+	_ok(not thing.input_ray_pickable, "stage/and no ray picks it")
+	_ok(mesh.layers & MenuTileStage.LIGHT_LAYER != 0 and mesh.layers & 1 != 0,
+		"stage/it is drawn as before, and on the stage light's layer too")
+	_eq(mesh.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "stage/and casts no shadow into the room")
+
+	# The box a thing is fitted by, for a tree that is not in the scene yet.
+	var box := MenuThumbBaker.visual_box(thing)
+	_ok(box.get_center().is_equal_approx(Vector3(0.1, 0.0, 0.0)) and box.size.is_equal_approx(Vector3.ONE),
+		"stage/a thing's box is where its meshes are")
+	thing.free()
+	stage.free()

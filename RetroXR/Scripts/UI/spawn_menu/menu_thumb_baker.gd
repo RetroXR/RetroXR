@@ -35,6 +35,12 @@ extends Node
 ## A picture for this ROM is ready: bind its tile again.
 signal baked(rom_path: String)
 
+## Who takes the THING once its picture is taken, instead of it being freed:
+## func(job: Dictionary, thing: Node3D) -> bool, true when it has been taken
+## (MenuTileStage stands it in front of its tile). Building it is the cost of a
+## bake, so a thing wanted for both is built once.
+var taker: Callable = Callable()
+
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
 const VERSION := 6
@@ -149,6 +155,20 @@ func get_or_request(systemid: String, rom_path: String, label: String, as_case: 
 		"as_case": as_case})
 	set_process(true)
 	return null
+
+
+## Ask for the thing itself, with no picture taken (its picture is already
+## saved): it is built as a bake builds it and offered to `taker`.
+func request_thing(systemid: String, rom_path: String, label: String, as_case: bool) -> void:
+	if rom_path.is_empty() or not enabled() or not taker.is_valid():
+		return
+	var key := _key_for(systemid, rom_path, as_case)
+	if _failed.has(key) or _queued.has(key) or _queued.has("thing:" + key):
+		return
+	_queued["thing:" + key] = true
+	_queue.append({"key": "thing:" + key, "rom_path": rom_path, "systemid": systemid,
+		"label": label, "as_case": as_case, "only_thing": true})
+	set_process(true)
 
 
 ## Only these ROMs are on screen now: stop waiting on any other.
@@ -351,6 +371,15 @@ func _bake(job: Dictionary) -> void:
 		return
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
+	job["kind"] = kind
+	if bool(job.get("only_thing", false)):
+		# Its picture is saved already: it was built to stand in front of its tile.
+		_queued.erase(key)
+		_note_cost(cost_class, enter_ms)
+		_hand_over(job, thing)
+		_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
+		_busy = false
+		return
 	if not _frame(thing, kind):
 		thing.queue_free()
 		_fail(key, rom_path, "it has nothing to draw")
@@ -368,7 +397,7 @@ func _bake(job: Dictionary) -> void:
 	await get_tree().process_frame
 	var img := await _read_back()
 	if is_instance_valid(thing):
-		thing.queue_free()
+		_hand_over(job, thing)
 	if img == null or img.is_empty():
 		_fail(key, rom_path, "nothing was drawn")
 		return
@@ -397,6 +426,44 @@ func _bake(job: Dictionary) -> void:
 	_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 	_busy = false
 	baked.emit(rom_path)
+
+
+## Give the thing to whoever wants it standing in the menu, or free it.
+func _hand_over(job: Dictionary, thing: Node3D) -> void:
+	if taker.is_valid():
+		_stage.remove_child(thing)
+		if bool(taker.call(job, thing)):
+			return
+	thing.queue_free()
+
+
+## The box round everything `thing` draws, in its own frame, or an empty one.
+static func visual_box(thing: Node3D) -> AABB:
+	var box := AABB()
+	var any := false
+	var inv := thing.global_transform.affine_inverse() if thing.is_inside_tree() else Transform3D()
+	for node: Node in thing.find_children("*", "VisualInstance3D", true, false):
+		var vi := node as VisualInstance3D
+		if not vi.visible or not (vi is MeshInstance3D or vi is Label3D):
+			continue
+		var to_thing := inv * vi.global_transform if thing.is_inside_tree() else _local_to(thing, vi)
+		var part := to_thing * vi.get_aabb()
+		if part.size.length() <= 0.00001:
+			continue
+		box = part if not any else box.merge(part)
+		any = true
+	return box
+
+
+## `node`'s transform in `root`'s frame, for a tree that is not in the scene.
+static func _local_to(root: Node3D, node: Node3D) -> Transform3D:
+	var out := Transform3D()
+	var at: Node = node
+	while at != null and at != root:
+		if at is Node3D:
+			out = (at as Node3D).transform * out
+		at = at.get_parent()
+	return out
 
 
 ## A class is slow once two of its bakes after the first (which pays for
@@ -523,19 +590,8 @@ func _build_case(systemid: String, rom_path: String, label: String) -> Node3D:
 ## Stand the camera where the whole of `thing` fills the picture. False when it
 ## draws nothing.
 func _frame(thing: Node3D, kind: String) -> bool:
-	var box := AABB()
-	var any := false
-	var inv := thing.global_transform.affine_inverse()
-	for node: Node in thing.find_children("*", "VisualInstance3D", true, false):
-		var vi := node as VisualInstance3D
-		if not vi.is_visible_in_tree() or not (vi is MeshInstance3D or vi is Label3D):
-			continue
-		var part := (inv * vi.global_transform) * vi.get_aabb()
-		if part.size.length() <= 0.00001:
-			continue
-		box = part if not any else box.merge(part)
-		any = true
-	if not any:
+	var box := visual_box(thing)
+	if box.size.length() <= 0.00001:
 		return false
 	var center := thing.global_transform * box.get_center()
 	var from: Vector3 = (thing.global_transform.basis * (VIEW_FROM[kind] as Vector3)).normalized()
