@@ -150,7 +150,7 @@ var _detail_title: Label           = null
 ## The nested page's back step, and the system title to restore when it ends.
 var _subpage_back: Callable = Callable()
 var _detail_home_title := ""
-var _detail_toolbar: HBoxContainer = null
+var _detail_toolbar: HFlowContainer = null
 
 
 func _ready() -> void:
@@ -178,7 +178,7 @@ func set_detail_populator(cb: Callable) -> void:
 ## Open a system's detail page and (re)run the populator for it.
 ## Pinned row above the detail scroll area, for search and filters. Cleared on
 ## every open_system; add children from the detail populator.
-func detail_toolbar() -> HBoxContainer:
+func detail_toolbar() -> HFlowContainer:
 	_ensure_built()
 	return _detail_toolbar
 
@@ -533,9 +533,13 @@ func _ensure_built() -> void:
 
 	# Sits outside the scroll area, so search and filters stay put while the
 	# list scrolls under them. Filled by the host's detail populator.
-	_detail_toolbar = HBoxContainer.new()
+	# A flow: a system's page puts a search box, two filters and four buttons
+	# here, and the panel can be dragged narrower than those side by side. A row
+	# pushed the whole page wider than the panel, the list under it included.
+	_detail_toolbar = HFlowContainer.new()
 	_detail_toolbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail_toolbar.add_theme_constant_override("separation", 8)
+	_detail_toolbar.add_theme_constant_override("h_separation", 8)
+	_detail_toolbar.add_theme_constant_override("v_separation", 8)
 	_detail_toolbar.visible = false
 	_detail_page.add_child(_detail_toolbar)
 

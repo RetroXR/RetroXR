@@ -24,6 +24,8 @@ const BASE := {
 		"surface_alt": Color(0.15, 0.15, 0.30),
 		"surface_raised": Color(0.18, 0.18, 0.35),
 		"overlay": Color(0.06, 0.06, 0.13, 0.98),
+		# A page that covers the page under it (a game's page, its saves).
+		"page": Color(0.1, 0.1, 0.2),
 		"plate": Color(1, 1, 1, 0.05),
 		"field": Color(0.1, 0.1, 0.1, 0.6),
 		"separator": Color(1, 1, 1, 0.12),
@@ -147,6 +149,7 @@ const DARK := {
 		"surface_alt": Color(0.145, 0.155, 0.185),
 		"surface_raised": Color(0.18, 0.192, 0.228),
 		"overlay": Color(0.06, 0.064, 0.078, 0.985),
+		"page": Color(0.085, 0.09, 0.108),
 		"plate": Color(1, 1, 1, 0.045),
 		"field": Color(0.04, 0.043, 0.052, 0.9),
 		"separator": Color(1, 1, 1, 0.08),

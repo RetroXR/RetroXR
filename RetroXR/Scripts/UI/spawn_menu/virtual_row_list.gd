@@ -14,6 +14,12 @@
 ##   list.set_row_binder(func(row: Control, i: int) -> void: _fill_row(row, i))
 ##   scroll.add_child(list)
 ##   list.set_row_count(catalog.count())
+##
+## With `columns` above 1 it is a GRID of the same thing: `row_height` is a
+## line's height, each line holds that many items side by side with `gap`
+## between them, and everything that speaks of an index (the binder, the count,
+## rebind_index, scroll_to_index, visible_indices) still means an ITEM. A list
+## of tiles is this with four columns; nothing else about it differs.
 class_name VirtualRowList
 extends Control
 
@@ -32,6 +38,26 @@ signal window_moved
 ## Extra rows kept above and below the viewport so a fast scroll doesn't show
 ## blanks before the next re-bind lands.
 @export var overscan: int = 3
+
+## Items to a line. 1 is a list.
+var columns: int = 1:
+	set(value):
+		value = maxi(1, value)
+		if value == columns:
+			return
+		columns = value
+		# A slot is `index % pool size`, and which items share the window changed.
+		_slot_index.fill(-1)
+		_first_bound = -1
+		_update_extent()
+		_relayout(true)
+
+## Space between items, across and down. The last line keeps its gap below it,
+## so `row_height` is an item's height plus `gap.y`.
+var gap: Vector2 = Vector2.ZERO:
+	set(value):
+		gap = value
+		_relayout(true)
 
 var _count: int = 0
 var _builder: Callable = Callable()
@@ -153,16 +179,26 @@ func rebind_index(index: int) -> void:
 func scroll_to_index(index: int) -> void:
 	if _scroll == null:
 		return
-	var target := clampi(index, 0, maxi(0, _count - 1)) * row_height
-	_scroll.scroll_vertical = int(_content_offset()) + target
+	@warning_ignore("integer_division")
+	var line := clampi(index, 0, maxi(0, _count - 1)) / columns
+	_scroll.scroll_vertical = int(_content_offset()) + line * row_height
 
 
-## Row index at the top of the viewport.
+## Index of the first item on the line at the top of the viewport.
 func first_visible_index() -> int:
+	return _first_visible_line() * columns
+
+
+func _first_visible_line() -> int:
 	if _scroll == null:
 		return 0
 	var local := float(_scroll.scroll_vertical) - _content_offset()
 	return maxi(0, int(floor(local / float(row_height))))
+
+
+func _line_count() -> int:
+	@warning_ignore("integer_division")
+	return (_count + columns - 1) / columns
 
 
 ## Row indices currently on screen — used to cancel art fetches that scrolled
@@ -183,7 +219,7 @@ func visible_indices() -> PackedInt32Array:
 func _update_extent() -> void:
 	# Giving the ScrollContainer the full virtual height is what makes the
 	# scrollbar behave as if every row existed.
-	custom_minimum_size.y = _count * row_height
+	custom_minimum_size.y = _line_count() * row_height
 
 
 func _on_scroll(_value: float) -> void:
@@ -205,11 +241,14 @@ func _relayout(force: bool) -> void:
 		return
 
 	var view_h := _scroll.size.y
-	var visible_rows := int(ceil(view_h / float(row_height))) + overscan * 2
-	visible_rows = mini(visible_rows, _count)
+	var lines := _line_count()
+	var visible_lines := int(ceil(view_h / float(row_height))) + overscan * 2
+	visible_lines = mini(visible_lines, lines)
+	# Named for the list it began as: with columns, these are ITEMS.
+	var visible_rows := mini(visible_lines * columns, maxi(_count, columns))
 
-	var first := first_visible_index() - overscan
-	first = clampi(first, 0, maxi(0, _count - visible_rows))
+	var first_line := clampi(_first_visible_line() - overscan, 0, maxi(0, lines - visible_lines))
+	var first := first_line * columns
 
 	if not force and first == _first_bound and _pool.size() >= visible_rows:
 		return
@@ -222,6 +261,7 @@ func _relayout(force: bool) -> void:
 		_slot_index.fill(-1)
 
 	var width := size.x
+	var cell_w := (width - gap.x * (columns - 1)) / float(columns)
 	for k in n:
 		var index := first + k
 		var slot := index % n
@@ -231,8 +271,10 @@ func _relayout(force: bool) -> void:
 			_slot_index[slot] = -1
 			continue
 		row.visible = true
-		row.position = Vector2(0, index * row_height)
-		row.size = Vector2(width, row_height)
+		@warning_ignore("integer_division")
+		var line := index / columns
+		row.position = Vector2((index % columns) * (cell_w + gap.x), line * row_height)
+		row.size = Vector2(cell_w, row_height - gap.y)
 		if force or _slot_index[slot] != index:
 			_slot_index[slot] = index
 			_binder.call(row, index)

@@ -133,6 +133,8 @@ var _romm_region_filter: String = ""
 var _romm_region_drop: VRDropdown = null
 var _romm_region_options: Array[String] = []
 var _romm_list: VirtualRowList = null
+## The games as tiles, and a game's page (SpawnGameTiles). Built with the view.
+var _game_tiles: SpawnGameTiles = null
 var _romm_empty_label: Label = null
 ## The toolbar's RETRY button, which doubles as this platform's stop button
 ## while it is the one syncing.
@@ -1257,7 +1259,7 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	var search := LineEdit.new()
 	search.placeholder_text = "Search %s…" % _system_label(systemid)
 	search.clear_button_enabled = true
-	search.custom_minimum_size = Vector2(0, 52)
+	search.custom_minimum_size = Vector2(220, 52)
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	search.add_theme_font_size_override("font_size", 20)
 	# Assigning text does not emit text_changed, so this cannot re-arm the
@@ -1265,10 +1267,6 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	search.text = _romm_filter
 	search.text_changed.connect(_on_romm_search_changed)
 	toolbar.add_child(search)
-
-	var sep := VSeparator.new()
-	sep.add_theme_constant_override("separation", 16)
-	toolbar.add_child(sep)
 
 	if not keep_filters:
 		_romm_source_filter = "all"
@@ -1318,6 +1316,39 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	_romm_resync_btn = resync
 	_romm_sync.update_resync_btn()
 
+	# Tiles or rows, and for a disc system which of the two a tile's press spawns.
+	var as_tiles := SpawnGameTiles.enabled()
+	var view_btn := Button.new()
+	view_btn.text = String.chr(MenuIcons.VIEW_LIST if as_tiles else MenuIcons.VIEW_TILES)
+	view_btn.add_theme_font_override("font", MenuIcons.symbols())
+	view_btn.add_theme_font_size_override("font_size", 24)
+	view_btn.custom_minimum_size = Vector2(64, 52)
+	view_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	view_btn.tooltip_text = "Show these games as a list" if as_tiles else "Show these games as tiles"
+	view_btn.pressed.connect(func() -> void:
+		AppPrefs.game_tiles = not AppPrefs.game_tiles
+		AppPrefs.save_prefs()
+		print("[Menu] games shown as %s" % ("tiles" if AppPrefs.game_tiles else "a list"))
+		_cartridges_browser.refresh_detail())
+	toolbar.add_child(view_btn)
+	if as_tiles and MediaDimensions.is_disc_system(systemid) and not ArcadeDiscs.applies(systemid):
+		var case_btn := Button.new()
+		case_btn.toggle_mode = true
+		case_btn.set_pressed_no_signal(AppPrefs.tile_spawns_case)
+		case_btn.text = String.chr(MenuIcons.CASE)
+		case_btn.add_theme_font_override("font", MenuIcons.symbols())
+		case_btn.add_theme_font_size_override("font_size", 24)
+		case_btn.custom_minimum_size = Vector2(64, 52)
+		case_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		case_btn.tooltip_text = "On: pressing a game spawns it in its case, and the small button the bare disc"
+		case_btn.toggled.connect(func(on: bool) -> void:
+			AppPrefs.tile_spawns_case = on
+			AppPrefs.save_prefs()
+			print("[Menu] a game tile spawns %s first" % ("the case" if on else "the disc"))
+			if is_instance_valid(_romm_list):
+				_romm_list.rebind_visible())
+		toolbar.add_child(case_btn)
+
 	var scrape_all := Button.new()
 	scrape_all.text = String.chr(MenuIcons.SCRAPE_ALL)
 	scrape_all.add_theme_font_override("font", MenuIcons.symbols())
@@ -1353,10 +1384,15 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	vbox.add_child(_romm_empty_label)
 
 	_romm_list = VirtualRowList.new()
-	_romm_list.row_height = 100
 	_romm_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_romm_list.set_row_builder(_build_blank_rom_row)
-	_romm_list.set_row_binder(_bind_rom_row)
+	if _game_tiles == null:
+		_game_tiles = SpawnGameTiles.new(self)
+	if as_tiles:
+		_game_tiles.attach(_romm_list)
+	else:
+		_romm_list.row_height = 100
+		_romm_list.set_row_builder(_build_blank_rom_row)
+		_romm_list.set_row_binder(_bind_rom_row)
 	_romm_list.window_moved.connect(_schedule_cover_prune)
 	vbox.add_child(_romm_list)
 
@@ -3502,7 +3538,7 @@ func _show_game_detail_panel(game: Dictionary, systemid: String, local_path: Str
 
 	_game_detail_panel = PanelContainer.new()
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.1, 0.2, 0.98)
+	bg.bg_color = Color(MenuTheme.color(&"page"), 0.98)
 	for k in ["corner_radius_top_left","corner_radius_top_right",
 			  "corner_radius_bottom_left","corner_radius_bottom_right"]:
 		bg.set(k, 8)
@@ -3609,7 +3645,7 @@ static func _has_spawn_options(systemid: String) -> bool:
 func _open_spawn_options_panel(title: String) -> VBoxContainer:
 	_close_spawn_options_panel()
 	_spawn_options_panel = PanelContainer.new()
-	var bg := MenuStyle.rounded(Color(0.1, 0.1, 0.2, 1.0), 8)
+	var bg := MenuStyle.rounded(MenuTheme.color(&"page"), 8)
 	_spawn_options_panel.add_theme_stylebox_override("panel", bg)
 	_spawn_options_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -4062,7 +4098,7 @@ func _show_game_saves_panel(systemid: String, rom_path: String, label: String) -
 	var bg := StyleBoxFlat.new()
 	# Opaque: a list of save timestamps with the library's rows showing through it
 	# is unreadable, and this page covers the whole content area.
-	bg.bg_color = Color(0.1, 0.1, 0.2)
+	bg.bg_color = MenuTheme.color(&"page")
 	for k in ["corner_radius_top_left", "corner_radius_top_right",
 			  "corner_radius_bottom_left", "corner_radius_bottom_right"]:
 		bg.set(k, 8)
@@ -4129,7 +4165,7 @@ func _show_pack_contents_panel(pack_path: String) -> void:
 
 	_pack_contents_panel = PanelContainer.new()
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.1, 0.2)
+	bg.bg_color = MenuTheme.color(&"page")
 	_pack_contents_panel.add_theme_stylebox_override("panel", bg)
 	_pack_contents_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 

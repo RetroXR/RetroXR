@@ -9,6 +9,8 @@
 ##     "$godot" --path RetroXR --resolution 640x480 --position 20,20 \
 ##         res://DevTools/room/menu_look_probe.tscn -- --out=/tmp/menu_look
 ##
+## `--games=snes` shows that system's games instead of walking the pages: the
+## page as it opens, a screen further down, and the first game's own page.
 ## `--size=1600x1100` is the panel's size in viewport pixels, which the player
 ## can drag from 1600x1100 to 4000x2600 (CurvedPanel): a layout is not checked
 ## until it has been seen at both ends. `--only=SPAWN,OPTIONS` keeps it to some pages; `--theme=<id>` shows a menu
@@ -21,6 +23,7 @@ var _size := Vector2i(2200, 1800)
 
 var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
+var _games := ""
 var _sub: SubViewport = null
 var _menu: Control = null
 var _shots := 0
@@ -32,6 +35,8 @@ func _ready() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--only="):
 			_only = a.trim_prefix("--only=").to_upper().split(",", false)
+		elif a.begins_with("--games="):
+			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--size="):
 			var parts := a.trim_prefix("--size=").split("x")
 			if parts.size() == 2:
@@ -52,6 +57,12 @@ func _ready() -> void:
 	_sub.add_child(_menu)
 	await _settle(90)
 
+	if not _games.is_empty():
+		await _shoot_games()
+		print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
+		get_tree().quit(0)
+		return
+
 	for page: Dictionary in _pages():
 		var label := str(page["label"])
 		if not _only.is_empty() and not _only.has(label.to_upper()):
@@ -70,6 +81,29 @@ func _ready() -> void:
 			await _shoot("%s_%s" % [label, tabs.get_tab_title(i)])
 	print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
 	get_tree().quit(0)
+
+
+## One system's games: how the page opens, a screen further down, and a game's page.
+func _shoot_games() -> void:
+	var view: Variant = _menu.call("spawn_view")
+	var tabs := _visible_tabs()
+	for i in tabs.get_tab_count():
+		if tabs.get_tab_title(i) == "Games":
+			tabs.current_tab = i
+	await _settle(20)
+	view._cartridges_browser.open_system(_games)
+	await _settle(120)
+	await _shoot("games_%s" % _games)
+	var scroll: ScrollContainer = view._cartridges_browser.get_active_scroll()
+	if scroll != null:
+		scroll.scroll_vertical += int(scroll.size.y)
+		await _settle(60)
+		await _shoot("games_%s_scrolled" % _games)
+		scroll.scroll_vertical = 0
+	if view._game_tiles != null and not (view._romm_rows as Array).is_empty():
+		view._game_tiles.show_page(0)
+		await _settle(60)
+		await _shoot("game_page_%s" % _games)
 
 
 ## A theme for this run only. Asked for by name, so the probe still loads on a

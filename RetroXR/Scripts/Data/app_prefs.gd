@@ -237,6 +237,11 @@ var compact_tiles: bool = false
 var group_by_maker: bool = true
 ## The maker headings the player has folded shut (SystemMakers ids).
 var collapsed_makers: PackedStringArray = []
+## A system's games as tiles (a picture a game) rather than a list of rows.
+var game_tiles: bool = true
+## A disc game's tile spawns the game in its CASE when pressed, and the bare
+## disc from the small button, rather than the other way about.
+var tile_spawns_case: bool = false
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -637,6 +642,8 @@ func load_prefs() -> void:
 	compact_tiles       = JsonStore.get_bool(data, "compact_tiles",       compact_tiles)
 	group_by_maker      = JsonStore.get_bool(data, "group_by_maker",      group_by_maker)
 	collapsed_makers    = PackedStringArray(JsonStore.get_strings(data, "collapsed_makers"))
+	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
+	tile_spawns_case    = JsonStore.get_bool(data, "tile_spawns_case",    tile_spawns_case)
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -697,6 +704,8 @@ func _prefs_dict() -> Dictionary:
 		"compact_tiles":     compact_tiles,
 		"group_by_maker":    group_by_maker,
 		"collapsed_makers":  collapsed_makers,
+		"game_tiles":        game_tiles,
+		"tile_spawns_case":  tile_spawns_case,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

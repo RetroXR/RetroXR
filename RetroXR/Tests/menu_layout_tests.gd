@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 90
+const EXPECTED_CASES := 104
 
 var _stage: Control = null
 
@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _group_classic_rows()
 	_group_chips()
 	await _group_shell()
+	await _group_grid()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -403,3 +404,75 @@ func _group_shell() -> void:
 	MenuTheme.use(MenuThemeTokens.CLASSIC_ID)
 	_ok(MenuShell.create() is MenuShell.Top, "shell/Classic's frame is the top bar")
 	MenuTheme.use(MenuThemeTokens.DARK_ID)
+
+
+# ── grid/ — VirtualRowList with columns, and the game tiles' fit ───────────────
+
+func _group_grid() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(430, 300)
+	_stage.add_child(scroll)
+	var list := VirtualRowList.new()
+	list.row_height = 100
+	list.columns = 4
+	list.gap = Vector2(10, 10)
+	var bound: Array = []
+	var cells := {}
+	list.set_row_builder(func() -> Control: return Control.new())
+	list.set_row_binder(func(cell: Control, i: int) -> void:
+		bound.append(i)
+		cells[i] = cell)
+	scroll.add_child(list)
+	list.set_row_count(50)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	_eq(list.custom_minimum_size.y, 1300.0, "grid/fifty items four across are thirteen lines tall")
+	# Three lines on screen and three of overscan either side: nine lines, from the top.
+	_eq(list.visible_indices(), PackedInt32Array(range(0, 36)), "grid/the window is whole lines of items")
+	var width := (list.size.x - 30.0) / 4.0
+	_eq((cells[0] as Control).position, Vector2.ZERO, "grid/the first item is at the top left")
+	_eq((cells[5] as Control).position, Vector2(width + 10.0, 100.0), "grid/the sixth is second on the second line")
+	_eq((cells[5] as Control).size, Vector2(width, 90.0), "grid/a cell is a share of the width, less the gap")
+
+	bound.clear()
+	scroll.scroll_vertical = 400
+	await get_tree().process_frame
+	bound.sort()
+	_eq(bound, [36, 37, 38, 39], "grid/a one-line step binds only the line that came into view")
+	_eq(list.first_visible_index(), 16, "grid/and the first item on screen is the fifth line's")
+
+	bound.clear()
+	list.rebind_index(17)
+	_eq(bound, [17], "grid/one item is rebound by its own index")
+	list.rebind_index(49)
+	_eq(bound, [17], "grid/and one off the screen is not")
+
+	list.scroll_to_index(22)
+	_eq(scroll.scroll_vertical, 500, "grid/scrolling to an item goes to its line")
+
+	scroll.scroll_vertical = 0
+	list.set_row_count(6)
+	await get_tree().process_frame
+	_eq(list.visible_indices(), PackedInt32Array(range(0, 6)), "grid/a last line that is not full shows what it has")
+	_eq(list.custom_minimum_size.y, 200.0, "grid/and still takes a whole line's height")
+
+	list.columns = 1
+	list.gap = Vector2.ZERO
+	await get_tree().process_frame
+	_eq((cells[1] as Control).position, Vector2(0, 100), "grid/one column is the list it always was")
+
+	# The game tiles choose their columns from the list's width.
+	var tiles := SpawnGameTiles.new(null)
+	var grid := VirtualRowList.new()
+	scroll.remove_child(list)
+	list.queue_free()
+	scroll.add_child(grid)
+	tiles._list = grid
+	var counts: Array = []
+	for w: float in [684.0, 950.0, 1880.0]:
+		grid.size.x = w
+		tiles._fit_columns()
+		counts.append(grid.columns)
+	_eq(counts, [3, 5, 10], "grid/game tiles: three across on the smallest panel, five by default, ten on the widest")
+	scroll.queue_free()
