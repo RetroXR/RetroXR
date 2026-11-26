@@ -147,6 +147,10 @@ const CARD_BASIS := {"ps2": Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1,
 @export var case_color := ""
 ## The decoded box-texture, handed in by whoever already loaded it; else the case loads its own.
 var box_image: Image
+## Built to have its picture taken (MenuThumbBaker), not to be in the room: it
+## asks for nothing. A case in the room asks the scraper for the panels its
+## game lacks, and a page of tiles would have started a page of scrapes.
+var for_picture := false
 
 var model: GameCaseModel
 var sim := CaseHingeSim.new()
@@ -1241,6 +1245,8 @@ func _load_art() -> void:
 ## spawn menu owns the scraper, and a case put back by a save is here before it (pending_art). Once a game a
 ## session, found or not.
 func _want_panels() -> void:
+	if for_picture:
+		return
 	if case_family != "jewel" or rom_path.is_empty() or systemid.is_empty() or not is_inside_tree():
 		return
 	if _asked_art.has(rom_path) or missing_panels(systemid, rom_path).is_empty():

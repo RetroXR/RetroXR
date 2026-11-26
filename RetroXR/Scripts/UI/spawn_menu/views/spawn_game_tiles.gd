@@ -50,6 +50,8 @@ var _popout: DropdownPanel = null
 ## The game the menu is open for (its _facts), and the tile it opened from.
 var _menu_facts: Dictionary = {}
 var _menu_anchor: Control = null
+## rom path -> whether its case has art to wear.
+var _case_art: Dictionary = {}
 
 
 func _init(view: SpawnMenuSpawnView) -> void:
@@ -70,7 +72,7 @@ func attach(list: VirtualRowList) -> void:
 	list.set_row_binder(_bind_tile)
 	list.resized.connect(_fit_columns)
 	# The menu belongs to a tile; a list that scrolls takes the tile from under it.
-	list.window_moved.connect(close_menu)
+	list.window_moved.connect(_on_window_moved)
 	list.tree_exiting.connect(close_menu)
 	_fit_columns()
 
@@ -280,11 +282,50 @@ func _spawn_case(f: Dictionary) -> void:
 	_view.spawn_case_requested.emit(str(f["local_path"]), str(f["label"]), str(f["systemid"]))
 
 
-## The best flat picture a game has, or null.
+## Does this game have the art its case is printed with? Asked of the disk
+## once a game, not on every bind: it is a dozen file checks.
+func _has_case_art(systemid: String, local_path: String) -> bool:
+	if not _case_art.has(local_path):
+		_case_art[local_path] = not RetroGameCase.box_art_path(systemid, local_path).is_empty() \
+			or not RetroGameCase.box_panel_paths(systemid, local_path).is_empty()
+	return _case_art[local_path]
+
+
+func forget(rom_name: String) -> void:
+	var file := rom_name.get_file()
+	for path: String in _case_art.keys():
+		if path.get_file() == file:
+			_case_art.erase(path)
+
+
+## Scrolled: only what is on screen now is worth a picture, and none is made
+## while the list is still moving.
+func _on_window_moved() -> void:
+	close_menu()
+	var thumbs := _view._thumbs
+	if thumbs == null or not is_instance_valid(_list):
+		return
+	thumbs.note_scroll()
+	var on_screen: Array = []
+	for i: int in _list.visible_indices():
+		if i < _view._romm_rows.size():
+			on_screen.append(str((_view._romm_rows[i] as Dictionary)["path"]))
+	thumbs.keep_only(on_screen)
+
+
+## The picture for a game's tile: the thing itself where that has been baked
+## (its case when it has one and the art for it, else its cartridge or disc),
+## and until then, or with 3D pictures off, the best flat art it has.
 func _picture_for(f: Dictionary) -> Texture2D:
 	var systemid: String = f["systemid"]
 	var local_path: String = f["local_path"]
 	var tex: Texture2D = null
+	if not local_path.is_empty() and not bool(f["is_pack"]) and _view._thumbs != null \
+			and MenuThumbBaker.enabled():
+		var as_case: bool = bool(f["has_case"]) and _has_case_art(systemid, local_path)
+		tex = _view._thumbs.get_or_request(systemid, local_path, str(f["label"]), as_case)
+		if tex != null:
+			return tex
 	if not local_path.is_empty():
 		for kind: String in ["box_front", "box", "label"]:
 			tex = _view.scraped_art.get_or_request(systemid, local_path, kind, ART_BOX, true)

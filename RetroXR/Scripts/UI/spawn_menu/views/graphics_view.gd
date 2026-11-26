@@ -414,6 +414,14 @@ func _build(vr_mode: bool) -> void:
 		+ "they reach, so on a headset it starts off; the desktop keeps it."))
 
 	vbox.add_child(HSeparator.new())
+	MenuStyle.section(vbox, "Menu")
+	_toggle_row(vbox, "3D Menu Pictures", AppPrefs.menu_3d_pictures, func(on: bool) -> void:
+		AppPrefs.menu_3d_pictures = on
+		AppPrefs.save_prefs()
+		print("[Graphics] 3D menu pictures: ", on))
+	vbox.add_child(MenuStyle.hint("A game's tile shows its case, cartridge or disc as it will "
+		+ "spawn. Each picture is drawn once, a moment after its tile first comes on screen, and "
+		+ "kept; after that it costs what a flat cover does. Off shows the flat art only."))
 	MenuSettingGrid.arrange(vbox)
 
 

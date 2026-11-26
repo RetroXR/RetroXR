@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 104
+const EXPECTED_CASES := 118
 
 var _stage: Control = null
 
@@ -39,6 +39,7 @@ func _ready() -> void:
 	_group_chips()
 	await _group_shell()
 	await _group_grid()
+	_group_thumbs()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -476,3 +477,45 @@ func _group_grid() -> void:
 		counts.append(grid.columns)
 	_eq(counts, [3, 5, 10], "grid/game tiles: three across on the smallest panel, five by default, ten on the widest")
 	scroll.queue_free()
+
+
+# ── thumbs/ — MenuThumbBaker's bookkeeping (a picture itself needs a renderer) ─
+
+func _group_thumbs() -> void:
+	var baker := MenuThumbBaker.new()
+	add_child(baker)
+	# Headless there is no renderer to draw with: nothing is asked for, queued or built.
+	_ok(not MenuThumbBaker.enabled(), "thumbs/headless, 3D pictures are off")
+	_eq(baker.get_or_request("snes", "C:/roms/snes/a.sfc", "A", false), null, "thumbs/and a tile is given no picture")
+	_eq(baker._queue.size(), 0, "thumbs/with nothing queued for one")
+	_ok(not baker.is_processing(), "thumbs/and the baker asleep")
+
+	var key := baker._key_for("psx", "C:/roms/psx/a.chd", false)
+	_eq(baker._key_for("psx", "C:/roms/psx/a.chd", false), key, "thumbs/a game's picture has one key")
+	_ok(baker._key_for("psx", "C:/roms/psx/a.chd", true) != key, "thumbs/its case is another picture")
+	_ok(baker._key_for("psx", "C:/roms/psx/b.chd", false) != key, "thumbs/and so is another game")
+	_ok(baker._keys.size() == 3, "thumbs/keys are remembered, not worked out on every bind")
+	baker.forget("a.chd")
+	_eq(baker._keys.size(), 1, "thumbs/a scraped game's keys are worked out again, both of them")
+
+	# Only what is on screen is worth a picture.
+	for name: String in ["a", "b", "c"]:
+		baker._queue.append({"key": name, "rom_path": "C:/roms/%s.chd" % name})
+		baker._queued[name] = true
+	baker.keep_only(["C:/roms/b.chd"])
+	_eq([baker._queue.size(), baker._queued.keys()], [1, ["b"]], "thumbs/scrolled away: only what is on screen stays queued")
+	baker._queue.clear()
+	baker._queued.clear()
+
+	# A kind of thing that proves slow to build is found out after two of them.
+	baker._note_cost("game|snes|false", 400.0)
+	_ok(not baker._is_slow("game|snes|false"), "thumbs/the first of a kind is not held against it")
+	baker._note_cost("game|snes|false", 50.0)
+	_ok(not baker._is_slow("game|snes|false"), "thumbs/nor is one slow bake")
+	baker._note_cost("game|snes|false", 50.0)
+	_ok(baker._is_slow("game|snes|false"), "thumbs/two that average over the budget make a kind slow")
+	baker._note_cost("case|psx|true", 400.0)
+	baker._note_cost("case|psx|true", 4.0)
+	baker._note_cost("case|psx|true", 5.0)
+	_ok(not baker._is_slow("case|psx|true"), "thumbs/and a kind that is quick stays quick")
+	baker.queue_free()

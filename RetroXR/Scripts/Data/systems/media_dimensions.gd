@@ -540,11 +540,23 @@ static func disc_loader(systemid: String) -> int:
 	return LOADER_SLOT if SLOT_LOAD_SYSTEMS.has(systemid) else LOADER_TRAY
 
 
+## rom path -> its label, decoded and mipmapped already. load_label_texture
+## takes one ONCE, in place of reading the file, and whoever put it here builds
+## the object that will ask for it straight away.
+static var prepared_labels: Dictionary = {}
+
+
 ## Load the scraped "support" art (physical media label) for a ROM, or null.
 ## The scraper saves support-texture media to
 ## <roms_root>/<systemid>/media/label/<rom_basename>.<ext> (screenscraper_client
 ## download_all_media), named after the ROM file — mirror _load_wheel_texture.
 static func load_label_texture(systemid: String, rom_path: String) -> Texture2D:
+	# One made ahead of time, off the main thread, for exactly this object
+	# (MenuThumbBaker): decoding a label scan here is 25 ms on a desktop.
+	if prepared_labels.has(rom_path):
+		var ready: Texture2D = prepared_labels[rom_path]
+		prepared_labels.erase(rom_path)
+		return ready
 	# An arcade board's sticker shows the game's COVER (or a real label), not the cabinet
 	# render the scraper used to leave in the label slot.
 	if ArcadeProfiles.is_cabinet_system(systemid):

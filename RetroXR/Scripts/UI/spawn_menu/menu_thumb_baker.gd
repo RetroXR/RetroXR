@@ -1,0 +1,637 @@
+## MenuThumbBaker — a picture of the thing itself for a tile: the game's case
+## with its cover, or its cartridge or disc with its label, as it will spawn.
+##
+## A LIVE 3D view a tile would be a SubViewport a tile inside the menu's own
+## 2200 x 1800 one, redrawn every frame: nothing a Quest can afford, for a
+## picture that never changes. So the picture is BAKED: the real object is
+## built once in a small world of its own, drawn once into a 256 px target,
+## kept as a PNG in user://menu_thumbs/, and freed. From then on a tile costs
+## what a flat cover costs, on this launch and every later one.
+##
+## What keeps that cheap on a headset's CPU and GPU:
+##   - one target, one camera, one light, made once. It draws only on the frame
+##     a bake asks for (UPDATE_ONCE): idle, it costs nothing a frame.
+##   - one bake at a time, with a rest between bakes (longer on a Quest), and
+##     none while the list is being scrolled: building an object is a spawn's
+##     worth of main-thread work and is never stacked on a busy frame.
+##   - only what is on screen is ever queued: scrolling on drops the rest.
+##   - the picture comes back from the GPU without stalling the frame where the
+##     renderer can do that (checked against the stalling way once a run), is
+##     encoded off the main thread, and a saved one is decoded off it too, with
+##     its upload rationed to a frame (one on a Quest).
+##   - what is baked is remembered by a key that changes when the art, the ROM
+##     or the mods do, so nothing is baked twice and nothing stale is shown.
+##
+## Until a picture exists the tile shows its flat art; a tile never waits.
+##
+##   var tex := baker.get_or_request("psx", path, "Air Combat", true)   # or null
+##   baker.baked.connect(func(rom_path): ...)                            # rebind
+##
+## Off (AppPrefs.menu_3d_pictures, GRAPHICS > 3D Menu Pictures) nothing is
+## built, drawn or read, and tiles keep their flat art.
+class_name MenuThumbBaker
+extends Node
+
+## A picture for this ROM is ready: bind its tile again.
+signal baked(rom_path: String)
+
+## Bump when what a picture LOOKS like changes (the angle, the light, the size),
+## so every saved one is baked again.
+const VERSION := 6
+const SIZE := 256
+const DIR := "user://menu_thumbs"
+const FOV := 26.0
+
+# Loaded on first use, never preloaded: these scenes reach the menu's own
+# scripts through the objects' option panels, and a preload here is a cycle
+# (umd_disc.tscn failed to parse with one).
+const CART_SCENE := "res://Scenes/Objects/media/cartridge.tscn"
+const DISC_SCENE := "res://Scenes/Objects/media/disc.tscn"
+const UMD_DISC_SCENE := "res://Scenes/Objects/media/umd_disc.tscn"
+const GAME_CASE_SCENE := "res://Scenes/Objects/media/game_case.tscn"
+
+## From where each kind of thing is looked at, as a direction out of its middle
+## in its own frame (a label faces +Z; a disc lies label up).
+const VIEW_FROM := {
+	"cartridge": Vector3(0.42, 0.30, 1.0),
+	"disc": Vector3(0.30, 1.0, 0.55),
+	"case": Vector3(0.42, 0.26, 1.0),
+}
+
+var _viewport: SubViewport = null
+var _camera: Camera3D = null
+var _stage: Node3D = null
+
+## Waiting to be baked, oldest first: {key, rom_path, systemid, label, as_case}.
+var _queue: Array[Dictionary] = []
+var _queued: Dictionary = {}
+var _busy := false
+var _next_at_msec := 0
+var _quiet_until_msec := 0
+
+## key -> Texture2D, most recently used last.
+var _textures: Dictionary = {}
+## key -> true: tried and failed this run; not tried again.
+var _failed: Dictionary = {}
+## rom path -> key, so a bind does not stat the art files on every scroll step.
+var _keys: Dictionary = {}
+## Saved pictures being decoded off the main thread, and those decoded and
+## waiting for their upload: [key, rom_path, Image].
+var _loading: Dictionary = {}
+var _decoded: Array = []
+var _decoded_lock := Mutex.new()
+
+## -1 until the first bake has checked it; then whether the renderer's
+## non-stalling read gives the same pixels as the stalling one.
+var _async_read := -1
+var _stats := {"baked": 0, "loaded": 0, "build_ms": 0.0, "draw_ms": 0.0, "worst_ms": 0.0, "skipped": 0}
+## What each KIND of thing has cost to build so far: class -> [bakes, ms in all].
+## A class is the kind, the system and whether it has label art, because those
+## decide the cost: an unscraped cartridge paints a label of its own and reads
+## it back, which is fifty milliseconds a cartridge on a desktop.
+var _costs: Dictionary = {}
+## Main-thread milliseconds the last read of a picture took.
+var _read_ms := 0.0
+
+
+static func enabled() -> bool:
+	# The dummy renderer hands back a correctly sized BLANK image.
+	return AppPrefs.menu_3d_pictures and DisplayServer.get_name() != "headless"
+
+
+static func _on_quest() -> bool:
+	return OS.get_name() == "Android"
+
+
+## Milliseconds of rest after a bake. A Quest's frame is 11 ms and a bake's
+## build is several of them: far enough apart that it is a blink, not a stutter.
+static func rest_msec() -> int:
+	return 900 if _on_quest() else 120
+
+
+## Main-thread milliseconds a bake's build may cost before its kind is called
+## slow. A Quest's frame is 11 ms: more than two of them is a stutter.
+static func slow_msec() -> float:
+	return 24.0 if _on_quest() else 30.0
+
+
+## Pictures kept in memory (256 x 256 RGBA: a quarter megabyte each).
+static func keep_count() -> int:
+	return 96 if _on_quest() else 320
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	set_process(false)
+
+
+## The baked picture for a game, or null: then it has been queued (or its saved
+## picture is being read) and `baked` will say when to ask again. `as_case`
+## asks for the game in its case rather than the bare cartridge or disc.
+func get_or_request(systemid: String, rom_path: String, label: String, as_case: bool) -> Texture2D:
+	if rom_path.is_empty() or not enabled():
+		return null
+	var key := _key_for(systemid, rom_path, as_case)
+	if _textures.has(key):
+		# Used: move to the young end.
+		var tex: Texture2D = _textures[key]
+		_textures.erase(key)
+		_textures[key] = tex
+		return tex
+	if _failed.has(key) or _queued.has(key) or _loading.has(key):
+		return null
+	var file := DIR.path_join(key + ".png")
+	if FileAccess.file_exists(file):
+		_load_saved(key, rom_path, file)
+		return null
+	_queued[key] = true
+	_queue.append({"key": key, "rom_path": rom_path, "systemid": systemid, "label": label,
+		"as_case": as_case})
+	set_process(true)
+	return null
+
+
+## Only these ROMs are on screen now: stop waiting on any other.
+func keep_only(rom_paths: Array) -> void:
+	if _queue.is_empty():
+		return
+	var kept: Array[Dictionary] = []
+	for job: Dictionary in _queue:
+		if rom_paths.has(job["rom_path"]):
+			kept.append(job)
+		else:
+			_queued.erase(job["key"])
+	if kept.size() != _queue.size():
+		_queue = kept
+
+
+## The list is moving: bake nothing until it has been still a moment.
+func note_scroll() -> void:
+	_quiet_until_msec = Time.get_ticks_msec() + 350
+
+
+## A game's art changed (it was scraped): its picture is to be made again.
+## By the ROM's file name, which is all a scrape knows it by.
+func forget(rom_name: String) -> void:
+	var file := rom_name.get_file()
+	for memo: String in _keys.keys():
+		if memo.get_slice("|", 0).get_file() == file:
+			_keys.erase(memo)
+
+
+## How many bakes and reads this run, and the mean milliseconds a bake took.
+func stats() -> Dictionary:
+	var n := maxi(1, int(_stats["baked"]))
+	return {"baked": _stats["baked"], "loaded": _stats["loaded"],
+		"build_ms": float(_stats["build_ms"]) / n, "draw_ms": float(_stats["draw_ms"]) / n,
+		"worst_ms": _stats["worst_ms"], "skipped": _stats["skipped"],
+		"waiting": _queue.size(), "async_read": _async_read}
+
+
+# ── Keys ──────────────────────────────────────────────────────────────────────
+
+## What a picture depends on, as a file name: the ROM, the kind of thing, the
+## art files' times, the mods loaded (a mod can redress a cartridge), VERSION.
+func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
+	var memo := "%s|%s" % [rom_path, as_case]
+	if _keys.has(memo):
+		return _keys[memo]
+	var parts := PackedStringArray([str(VERSION), systemid, rom_path, str(as_case),
+		str(FileAccess.get_modified_time(rom_path)), ",".join(Mods.fingerprint())])
+	for kind: String in ["label", "box", "box_front", "box_back", "box_side"]:
+		var art := ScrapedArtCache.resolve(systemid, rom_path, kind)
+		parts.append("%s:%d" % [art.get_file(), FileAccess.get_modified_time(art) if not art.is_empty() else 0])
+	var key := "\n".join(parts).md5_text()
+	_keys[memo] = key
+	return key
+
+
+# ── Saved pictures ────────────────────────────────────────────────────────────
+
+func _load_saved(key: String, rom_path: String, file: String) -> void:
+	_loading[key] = true
+	set_process(true)
+	BackgroundTask.start(func() -> void:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(file))
+		_decoded_lock.lock()
+		_decoded.append([key, rom_path, img])
+		_decoded_lock.unlock(), false, "menu thumbnail read")
+
+
+func _take_decoded(limit: int) -> void:
+	for i in limit:
+		_decoded_lock.lock()
+		var item: Array = _decoded.pop_front() if not _decoded.is_empty() else []
+		_decoded_lock.unlock()
+		if item.is_empty():
+			return
+		var key: String = item[0]
+		_loading.erase(key)
+		var img := item[2] as Image
+		if img == null or img.is_empty():
+			# Half written, or not a picture: bake it again next time it is asked for.
+			print("[Thumbs] could not read %s.png; it will be made again" % key)
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR.path_join(key + ".png")))
+			continue
+		_keep(key, ImageTexture.create_from_image(img))
+		_stats["loaded"] = int(_stats["loaded"]) + 1
+		baked.emit(str(item[1]))
+
+
+func _keep(key: String, tex: Texture2D) -> void:
+	_textures[key] = tex
+	var over := _textures.size() - keep_count()
+	if over > 0:
+		for old: String in _textures.keys().slice(0, over):
+			_textures.erase(old)
+
+
+# ── Baking ────────────────────────────────────────────────────────────────────
+
+func _process(_delta: float) -> void:
+	_take_decoded(1 if _on_quest() else 2)
+	var now := Time.get_ticks_msec()
+	if not _busy and not _queue.is_empty() and now >= _next_at_msec and now >= _quiet_until_msec:
+		_bake(_queue.pop_front())
+	if not _busy and _queue.is_empty() and _loading.is_empty():
+		set_process(false)
+
+
+func _ensure_stage() -> void:
+	if _viewport != null:
+		return
+	_viewport = SubViewport.new()
+	_viewport.name = "ThumbStage"
+	_viewport.size = Vector2i(SIZE, SIZE)
+	_viewport.own_world_3d = true
+	_viewport.transparent_bg = true
+	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_viewport.gui_disable_input = true
+	_viewport.positional_shadow_atlas_size = 0
+	add_child(_viewport)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_camera = Camera3D.new()
+	_camera.environment = env
+	_camera.fov = FOV
+	_camera.near = 0.01
+	_camera.far = 10.0
+	_viewport.add_child(_camera)
+	# The flag: make_current() does not work inside a SubViewport.
+	_camera.current = true
+
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = false
+	sun.light_energy = 0.55
+	sun.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
+	_viewport.add_child(sun)
+
+	_stage = Node3D.new()
+	_stage.name = "Stage"
+	_viewport.add_child(_stage)
+	print("[Thumbs] stage made: %d px, one bake every %d ms, %d pictures kept"
+		% [SIZE, rest_msec(), keep_count()])
+
+
+func _bake(job: Dictionary) -> void:
+	_busy = true
+	var key: String = job["key"]
+	var rom_path: String = job["rom_path"]
+	# A kind of thing that has proved slow to build is not built again on a
+	# headset (its tile keeps its flat art), and is given a long rest on a desk.
+	var cost_class := "%s|%s|%s" % ["case" if bool(job["as_case"]) else "game", job["systemid"],
+		not ScrapedArtCache.resolve(str(job["systemid"]), rom_path, "label").is_empty()]
+	if _is_slow(cost_class) and _on_quest():
+		_stats["skipped"] = int(_stats["skipped"]) + 1
+		_failed[key] = true
+		_queued.erase(key)
+		_busy = false
+		return
+	if _viewport == null:
+		_ensure_stage()
+		# A target's first frame is whatever its memory held: draw one empty
+		# picture and let it go before anything is asked to sit for one. The
+		# first game's picture was a white square without this.
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	var thing := await _build(job)
+	if thing == null or not is_instance_valid(thing):
+		_fail(key, rom_path, "nothing was built")
+		return
+	# Out of every group it joins: it is a picture's subject, not a cartridge in
+	# the room, and nothing that walks a group must find it.
+	for group: StringName in thing.get_groups():
+		thing.remove_from_group(group)
+	var body := thing as RigidBody3D
+	if body != null:
+		body.freeze = true
+	# Entering the tree runs its _ready: the one slice of a bake that is this
+	# thread's alone, and so the one a headset can feel. Timed by itself.
+	var enter0 := Time.get_ticks_usec()
+	_stage.add_child(thing)
+	var enter_ms := (Time.get_ticks_usec() - enter0) / 1000.0
+	for group: StringName in thing.get_groups():
+		thing.remove_from_group(group)
+	# Its own scripts settle (a case builds its model, a label is laid) and are
+	# then stopped: nothing about it runs while it sits for its picture.
+	# Two frames: a case lays its cover on the frame after it is built, and a
+	# picture taken a frame early is of a case with no cover.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(thing):
+		_fail(key, rom_path, "it left before its picture")
+		return
+	thing.process_mode = Node.PROCESS_MODE_DISABLED
+	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
+	if not _frame(thing, kind):
+		thing.queue_free()
+		_fail(key, rom_path, "it has nothing to draw")
+		return
+	var t1 := Time.get_ticks_usec()
+
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	# The room draws on a render thread of its own, and "post draw" here means
+	# the frame was SENT to it, not that it has been drawn. The picture stays in
+	# its target once drawn (the target is not redrawn), so a frame's wait costs
+	# nothing and makes sure a read that does not stall reads the picture and
+	# not the target as it was before.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var img := await _read_back()
+	if is_instance_valid(thing):
+		thing.queue_free()
+	if img == null or img.is_empty():
+		_fail(key, rom_path, "nothing was drawn")
+		return
+	var t2 := Time.get_ticks_usec()
+
+	_keep(key, ImageTexture.create_from_image(img))
+	_queued.erase(key)
+	_stats["baked"] = int(_stats["baked"]) + 1
+	_stats["build_ms"] = float(_stats["build_ms"]) + enter_ms
+	_stats["draw_ms"] = float(_stats["draw_ms"]) + _read_ms
+	_stats["worst_ms"] = maxf(float(_stats["worst_ms"]), enter_ms)
+	_note_cost(cost_class, enter_ms)
+	# The two waits are mostly other threads' and other frames'; the two "main"
+	# figures are what this thread spent in one go.
+	print("[Thumbs] %s of %s: main thread %.1f ms to build, %.1f ms to read; %.0f ms start to finish, %d waiting"
+		% [kind, rom_path.get_file(), enter_ms, _read_ms, (t2 - t0) / 1000.0, _queue.size()])
+	# Encoded off the main thread, written aside and renamed: a reader never
+	# meets half a PNG.
+	var file := ProjectSettings.globalize_path(DIR.path_join(key + ".png"))
+	BackgroundTask.start(func() -> void:
+		var err := img.save_png(file + ".tmp")
+		if err == OK:
+			err = DirAccess.rename_absolute(file + ".tmp", file)
+		if err != OK:
+			print("[Thumbs] could not save %s (%s)" % [file, error_string(err)]), false, "menu thumbnail write")
+	_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
+	_busy = false
+	baked.emit(rom_path)
+
+
+## A class is slow once two of its bakes after the first (which pays for
+## loading the scene and the model) have averaged over the budget.
+func _is_slow(cost_class: String) -> bool:
+	var cost: Array = _costs.get(cost_class, [0, 0.0])
+	return int(cost[0]) >= 2 and float(cost[1]) / int(cost[0]) > slow_msec()
+
+
+func _note_cost(cost_class: String, ms: float) -> void:
+	if not _costs.has(cost_class):
+		# The first of a kind is not counted: it paid for the scene and the model.
+		_costs[cost_class] = [0, 0.0]
+		return
+	var was_slow := _is_slow(cost_class)
+	var cost: Array = _costs[cost_class]
+	cost[0] = int(cost[0]) + 1
+	cost[1] = float(cost[1]) + ms
+	if not was_slow and _is_slow(cost_class):
+		print("[Thumbs] %s is slow to build here (%.0f ms each, over %.0f): %s"
+			% [cost_class, float(cost[1]) / int(cost[0]), slow_msec(),
+			"no more are made this run" if _on_quest() else "they are made one at a long rest"])
+
+
+func _fail(key: String, rom_path: String, why: String) -> void:
+	print("[Thumbs] no picture for %s: %s" % [rom_path.get_file(), why])
+	_failed[key] = true
+	_queued.erase(key)
+	_next_at_msec = Time.get_ticks_msec() + rest_msec()
+	_busy = false
+
+
+## The thing itself, as the menu would spawn it, not yet in the tree.
+func _build(job: Dictionary) -> Node3D:
+	var systemid: String = job["systemid"]
+	var rom_path: String = job["rom_path"]
+	var label: String = job["label"]
+	if bool(job["as_case"]):
+		return await _build_case(systemid, rom_path, label)
+	# As SpawnMenuController spawns one: its body off the loader threads first.
+	var is_disc := MediaDimensions.is_disc_system(systemid)
+	var body := RetroCartridge.body_model_for(systemid, rom_path, "", &"")
+	if not body.is_empty() and ResourceLoader.exists(body):
+		await ModelWarmer.acquire(body)
+	var sticker := SnesCartShell.rear_sticker_file(body, systemid, rom_path)
+	if not sticker.is_empty():
+		await ModelWarmer.acquire(sticker)
+	await _prepare_label(systemid, rom_path)
+	var scene := CART_SCENE
+	if is_disc:
+		scene = UMD_DISC_SCENE if systemid == "psp" else DISC_SCENE
+	var cart := (load(scene) as PackedScene).instantiate() as RetroCartridge
+	cart.rom_path = rom_path
+	cart.game_label = label
+	cart.systemid = systemid
+	return cart
+
+
+## Decode the game's label off the main thread and leave it where the
+## cartridge will look for it (MediaDimensions.prepared_labels), so building
+## the cartridge does not read and mipmap a scan on this thread.
+func _prepare_label(systemid: String, rom_path: String) -> void:
+	if ArcadeProfiles.is_cabinet_system(systemid):
+		return
+	var paths: Array = MediaDimensions.media_image_paths(systemid, rom_path, "label")
+	if paths.is_empty():
+		return
+	var box: Array = []
+	var lock := Mutex.new()
+	BackgroundTask.start(func() -> void:
+		var img: Image = null
+		for path: String in paths:
+			img = Image.load_from_file(path)
+			if img != null:
+				break
+		if img != null:
+			img.generate_mipmaps()
+		lock.lock()
+		box.append(img)
+		lock.unlock(), false, "menu thumbnail label")
+	while true:
+		lock.lock()
+		var done := not box.is_empty()
+		lock.unlock()
+		if done:
+			break
+		await get_tree().process_frame
+	var decoded := box[0] as Image
+	if decoded != null:
+		MediaDimensions.prepared_labels[rom_path] = ImageTexture.create_from_image(decoded)
+
+
+func _build_case(systemid: String, rom_path: String, label: String) -> Node3D:
+	var discs := GameCase.disc_slots(rom_path, GameCase.disc_total_of(systemid, rom_path))
+	var panels := RetroGameCase.box_panel_paths(systemid, rom_path)
+	var art := RetroGameCase.box_art_path(systemid, rom_path)
+	var img: Image = null
+	if panels.is_empty() and not art.is_empty():
+		img = await RetroGameCase.decode_image(get_tree(), art)
+	var size := Vector2i(img.get_width(), img.get_height()) if img != null \
+		else RetroGameCase.box_size(systemid, rom_path)
+	var pick := GameCase.pick(systemid, GameCase.market_of(systemid, rom_path), discs.size(), size,
+		GameCase.release_of(systemid, rom_path))
+	var models := GameCaseModel.model_paths(str(pick["family"]), str(pick["variant"]))
+	ModelWarmer.prefetch(Array(models))
+	if not panels.is_empty():
+		img = await RetroGameCase.decode_panels(get_tree(), panels, str(pick["variant"]), str(pick["family"]))
+		if img == null and not art.is_empty():
+			img = await RetroGameCase.decode_image(get_tree(), art)
+	for path: String in models:
+		await ModelWarmer.acquire(path)
+	var c := (load(GAME_CASE_SCENE) as PackedScene).instantiate() as RetroGameCase
+	c.rom_path = rom_path
+	c.game_label = label
+	c.systemid = systemid
+	c.case_family = str(pick["family"])
+	c.case_variant = str(pick["variant"])
+	c.case_color = str(pick["color"])
+	c.box_image = img
+	c.for_picture = true
+	return c
+
+
+## Stand the camera where the whole of `thing` fills the picture. False when it
+## draws nothing.
+func _frame(thing: Node3D, kind: String) -> bool:
+	var box := AABB()
+	var any := false
+	var inv := thing.global_transform.affine_inverse()
+	for node: Node in thing.find_children("*", "VisualInstance3D", true, false):
+		var vi := node as VisualInstance3D
+		if not vi.is_visible_in_tree() or not (vi is MeshInstance3D or vi is Label3D):
+			continue
+		var part := (inv * vi.global_transform) * vi.get_aabb()
+		if part.size.length() <= 0.00001:
+			continue
+		box = part if not any else box.merge(part)
+		any = true
+	if not any:
+		return false
+	var center := thing.global_transform * box.get_center()
+	var from: Vector3 = (thing.global_transform.basis * (VIEW_FROM[kind] as Vector3)).normalized()
+	var up := Vector3.FORWARD if absf(from.y) > 0.95 else Vector3.UP
+	# The camera's own axes from where it will look, then the nearest it can
+	# stand with every corner of the box inside the picture. A sphere round the
+	# box is simpler and leaves a flat thing (a case, a disc) a third of the frame.
+	var look := Basis.looking_at(-from, up)
+	var slope := tan(deg_to_rad(FOV * 0.5)) * 0.92
+	var distance := 0.0
+	var depth := 0.0
+	for i in 8:
+		var corner := thing.global_transform * box.get_endpoint(i) - center
+		var x := absf(corner.dot(look.x))
+		var y := absf(corner.dot(look.y))
+		var toward := corner.dot(look.z)
+		distance = maxf(distance, toward + maxf(x, y) / slope)
+		depth = maxf(depth, absf(toward))
+	distance = maxf(distance, 0.02)
+	_camera.near = maxf(0.005, distance - depth * 1.5 - 0.01)
+	_camera.far = distance + depth * 2.0 + 0.05
+	_camera.global_transform = Transform3D(look, center + from * distance)
+	return true
+
+
+## The picture just drawn. Asked of the renderer WITHOUT stalling the frame for
+## it where that is possible, and the first time checked against the way that
+## stalls: if the two ever differ, only the stalling way is used after.
+func _read_back() -> Image:
+	var tex := _viewport.get_texture()
+	_read_ms = 0.0
+	if _async_read != 0:
+		var img := await _read_async(tex)
+		if img != null and _async_read == -1:
+			var plain := tex.get_image()
+			var same := plain != null and plain.get_size() == img.get_size()
+			if same:
+				plain.convert(Image.FORMAT_RGBA8)
+				for at: Vector2i in [Vector2i(SIZE / 2, SIZE / 2), Vector2i(SIZE / 3, SIZE / 2),
+						Vector2i(SIZE / 2, SIZE / 3), Vector2i(2, 2)]:
+					same = same and plain.get_pixelv(at).is_equal_approx(img.get_pixelv(at))
+			_async_read = 1 if same else 0
+			print("[Thumbs] reading pictures without a stall: %s"
+				% ("yes" if same else "no, the two reads differ; using the plain one"))
+			if not same:
+				return plain
+		if img != null:
+			return img
+		if _async_read == -1:
+			_async_read = 0
+			print("[Thumbs] reading pictures without a stall: not on this renderer")
+	var plain0 := Time.get_ticks_usec()
+	var out := tex.get_image()
+	_read_ms = (Time.get_ticks_usec() - plain0) / 1000.0
+	return out
+
+
+func _read_async(tex: ViewportTexture) -> Image:
+	var rd := RenderingServer.get_rendering_device()
+	if rd == null or not rd.has_method("texture_get_data_async"):
+		return null
+	var tex_rid := tex.get_rid()
+	# [state, bytes]: 0 asked, 1 answered, -1 cannot. Written on the render
+	# thread, where the renderer's own calls have to be made, and read here.
+	var box: Array = [0, PackedByteArray()]
+	var lock := Mutex.new()
+	var answer := func(data: PackedByteArray) -> void:
+		lock.lock()
+		box[1] = data
+		box[0] = 1
+		lock.unlock()
+	RenderingServer.call_on_render_thread(func() -> void:
+		var refused := true
+		var rd_tex := RenderingServer.texture_get_rd_texture(tex_rid)
+		if rd_tex.is_valid():
+			var format := rd.texture_get_format(rd_tex)
+			if format.format == RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM \
+					and format.width == SIZE and format.height == SIZE:
+				refused = rd.call("texture_get_data_async", rd_tex, 0, answer) != OK
+		if refused:
+			lock.lock()
+			box[0] = -1
+			lock.unlock())
+	var waited := 0
+	while waited < 40:
+		lock.lock()
+		var state: int = box[0]
+		lock.unlock()
+		if state != 0:
+			break
+		await get_tree().process_frame
+		waited += 1
+	lock.lock()
+	var done: bool = box[0] == 1
+	var bytes: PackedByteArray = box[1]
+	lock.unlock()
+	if not done or bytes.size() != SIZE * SIZE * 4:
+		return null
+	return Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, bytes)

@@ -135,6 +135,8 @@ var _romm_region_options: Array[String] = []
 var _romm_list: VirtualRowList = null
 ## The games as tiles, and a game's page (SpawnGameTiles). Built with the view.
 var _game_tiles: SpawnGameTiles = null
+## Bakes a tile's picture of the thing itself (MenuThumbBaker).
+var _thumbs: MenuThumbBaker = null
 var _romm_empty_label: Label = null
 ## The toolbar's RETRY button, which doubles as this platform's stop button
 ## while it is the one syncing.
@@ -388,6 +390,13 @@ func _update_cartridges_inner_scroll() -> void:
 
 func _build() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_thumbs = MenuThumbBaker.new()
+	_thumbs.name = "ThumbBaker"
+	add_child(_thumbs)
+	# A picture landed: its tile is rebound the way one is when its art lands.
+	_thumbs.baked.connect(func(rom_path: String) -> void:
+		_art_landed_stems[rom_path.get_file().get_basename()] = true
+		_queue_art_flush())
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_spawn_tabs = tabs
@@ -3491,6 +3500,12 @@ func _schedule_cover_prune() -> void:
 					keep.append(romm_catalog.rom_id_at(cat_index))
 		romm_art.cancel_outside(keep)
 	)
+
+
+## A game's art changed: what the tiles remembered about it is asked again.
+func _game_tiles_forget(rom_name: String) -> void:
+	if _game_tiles != null:
+		_game_tiles.forget(rom_name)
 
 
 func _queue_art_flush() -> void:
