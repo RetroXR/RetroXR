@@ -37,9 +37,9 @@ signal apply_requested(restart: bool)
 ## A tile is one size whatever the menu's width: the grids are HFlowContainers,
 ## so a wider menu fits more tiles on a row instead of stretching three.
 const MOD_MANAGER := preload("res://Scripts/Mods/mod_manager.gd")
-const TILE_W := 326
-const TILE_H := 300
-const ART_H := 176
+const TILE_W := 304
+const TILE_H := 288
+const ART_H := 164
 const TILE_BTN_H := 40
 const TILE_BTN_W := 150
 const UPDATE_ALL_KEY := "mods:updateall"
@@ -438,7 +438,12 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_browse_review.visible = false
 	vbox.add_child(_browse_review)
 
-	var bar := MenuStyle.hbox(10)
+	# A flow, not a row: the panel can be dragged narrower than search, sort,
+	# tag and Refresh are side by side, and a row ran its last two off the edge.
+	# Narrow, the search box keeps a line to itself and the rest wrap under it.
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 10)
+	bar.add_theme_constant_override("v_separation", 8)
 	bar.custom_minimum_size = Vector2(0, 56)
 	_browse_list.add_child(bar)
 
@@ -446,7 +451,7 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_search_edit.placeholder_text = "Search mods"
 	_search_edit.clear_button_enabled = true
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_search_edit.custom_minimum_size = Vector2(0, 52)
+	_search_edit.custom_minimum_size = Vector2(260, 52)
 	_search_edit.add_theme_font_size_override("font_size", 20)
 	# Every keystroke restarts the wait, so a word is one request, not one per letter.
 	_search_edit.text_changed.connect(func(_t: String) -> void: _search_timer.start(SEARCH_DEBOUNCE))
@@ -461,7 +466,8 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	add_child(_search_timer)
 
 	# VRDropdown, never OptionButton — its popup is a Window the panel cannot hold.
-	var sort_drop := VRDropdown.create("Sort", ModioClient.SORTS, _sort, 1, Vector2(240, 52), 18)
+	var sort_drop := VRDropdown.create("Sort", ModioClient.SORTS, _sort, 1, Vector2(220, 52), 18)
+	sort_drop.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sort_drop.item_selected.connect(func(id: Variant) -> void:
 		_sort = str(id)
 		_fetch(0))
@@ -477,11 +483,14 @@ func _build_browse(vbox: VBoxContainer) -> void:
 
 	# Update all sits on the status line, not in the toolbar, where it squeezed the
 	# search box on a narrow menu.
-	var status_row := MenuStyle.hbox(10)
+	var status_row := HFlowContainer.new()
+	status_row.add_theme_constant_override("h_separation", 10)
+	status_row.add_theme_constant_override("v_separation", 6)
 	_browse_list.add_child(status_row)
 	_status_lbl = MenuStyle.label("", 16, MenuStyle.COLOR_DESC)
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.custom_minimum_size = Vector2(220, 48)
 	_status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_row.add_child(_status_lbl)
 	_update_all_btn = MenuStyle.row_button("", 18, 170, 48, false)
@@ -499,6 +508,7 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_sync_install_all_btn()
 
 	_grid = HFlowContainer.new()
+	_center_tiles(_grid)
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	_browse_list.add_child(_grid)
@@ -544,7 +554,8 @@ func _ask_tags() -> void:
 		for tag: String in tags:
 			options.append([tag, tag])
 		_clear(_tag_slot)
-		var drop := VRDropdown.create("Tag", options, _tag, 1, Vector2(220, 52), 18)
+		var drop := VRDropdown.create("Tag", options, _tag, 1, Vector2(200, 52), 18)
+		drop.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		drop.item_selected.connect(func(id: Variant) -> void:
 			_tag = str(id)
 			_fetch(0))
@@ -1730,6 +1741,7 @@ func refresh_installed() -> void:
 				refresh_installed())
 			_installed_list.add_child(enable_all)
 		var grid := HFlowContainer.new()
+		_center_tiles(grid)
 		grid.add_theme_constant_override("h_separation", 12)
 		grid.add_theme_constant_override("v_separation", 12)
 		_installed_list.add_child(grid)
@@ -2182,6 +2194,14 @@ static func _status_color(status: int) -> Color:
 
 
 # ── Tiles ─────────────────────────────────────────────────────────────────────
+
+## Tiles are one size, so a row rarely ends at the panel's edge: center each
+## row in what is left over, rather than leave it all as a gutter on the right.
+## The last row lines up under the one above it, not in the middle by itself.
+static func _center_tiles(flow: HFlowContainer) -> void:
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_BEGIN
+
 
 ## One tile: a 16:9 picture over a name, a line of small print and a badge. A
 ## Button, so the whole tile is the target -- everything inside ignores the

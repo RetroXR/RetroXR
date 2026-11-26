@@ -219,6 +219,7 @@ func _build(vr_mode: bool) -> void:
 	# The headset's counterpart to the row above, which the mobile backend cannot
 	# take. Never both: render scale is Forward+, this is the headset.
 	if QualityManager.supports_eye_buffer_scale():
+		MenuStyle.section(vbox, "Headset")
 		var eye_opt := VRDropdown.create("Eye Buffer",
 			[["85%", 0.85], ["100%", 1.0],
 			 ["123%", QualityManager.EYE_BUFFER_PANEL], ["140%", 1.4],
@@ -295,6 +296,7 @@ func _build(vr_mode: bool) -> void:
 			+ "default. Boost asks to run past that budget — it holds for a while, then the "
 			+ "headset throttles and gets hot."))
 
+	MenuStyle.section(vbox, "Detail")
 	_msaa_opt = VRDropdown.create("Anti-Aliasing",
 		[["Off", Viewport.MSAA_DISABLED], ["2×", Viewport.MSAA_2X],
 		 ["4×", Viewport.MSAA_4X], ["8×", Viewport.MSAA_8X]],
@@ -363,6 +365,7 @@ func _build(vr_mode: bool) -> void:
 	# The rooms are authored with glow on, so this is a row that changes the look
 	# rather than only the cost — but it is the single most expensive thing in a
 	# frame here, so the choice belongs to the player.
+	MenuStyle.section(vbox, "Light")
 	var glow_row := HBoxContainer.new()
 	glow_row.add_theme_constant_override("separation", 10)
 	glow_row.custom_minimum_size = Vector2(0, 68)

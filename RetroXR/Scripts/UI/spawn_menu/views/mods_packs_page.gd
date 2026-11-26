@@ -199,6 +199,7 @@ func _build_list() -> void:
 	_list.add_child(_status_lbl)
 
 	_grid = HFlowContainer.new()
+	SpawnMenuModsView._center_tiles(_grid)
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	_list.add_child(_grid)

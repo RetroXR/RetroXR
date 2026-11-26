@@ -13,6 +13,8 @@
 ##   pages    Array of {id, label, short, icon, group} in menu order
 ##   banner   Control   the update bar; hidden unless there is one to show
 ##   content  Control   the page area; takes all the room left
+##   footer   Control   under the page (a settings page's description bar); the
+##                      menu shows and hides it
 ##   on_page  Callable(id: String)   show that page
 ##   on_close Callable()             dismiss the menu
 ##
@@ -63,10 +65,13 @@ static func _backdrop(menu: Control) -> PanelContainer:
 class Rail extends MenuShell:
 	const BUTTON_HEIGHT := 70
 	const GLYPH_PT := 30
-	const NAME_PT := 14
+	const NAME_PT := 15
 	const GROUP_GAP := 14
 	## The least a button may be squeezed to, its name dropped: a laser's target.
 	const BUTTON_MIN := 40
+	## The panel width under which the rail shows glyphs alone, and its width then.
+	const NAMES_MIN_WIDTH := 900.0
+	const GLYPH_RAIL_WIDTH := 60
 	const BUTTON_GAP := 4
 
 	## The gaps between groups, closed up when the panel is short.
@@ -98,8 +103,8 @@ class Rail extends MenuShell:
 		_rail = rail
 		# The rail's buttons must never be taller than the panel: it is read from
 		# the MENU's height, which nothing in the rail can stretch.
-		menu.resized.connect(func() -> void: _fit(menu.size.y))
-		_fit.call_deferred(menu.size.y)
+		menu.resized.connect(func() -> void: _fit(menu.size))
+		_fit.call_deferred(menu.size)
 
 		var last_group := ""
 		for page: Dictionary in ctx["pages"]:
@@ -135,18 +140,23 @@ class Rail extends MenuShell:
 		var content: Control = ctx["content"]
 		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		body.add_child(content)
+		body.add_child(ctx["footer"])
 
 	## Make the buttons fit `height`. The panel can be dragged down to 550 px
 	## tall and ten full buttons want 780: first the gaps between groups close,
 	## then the names go and the buttons shrink to their glyphs.
-	func _fit(height: float) -> void:
-		if _rail == null or height <= 0.0:
+	func _fit(panel: Vector2) -> void:
+		var height := panel.y
+		if _rail == null or not is_instance_valid(_rail) or height <= 0.0:
 			return
 		var count := _faces.size()
 		var room := height - 12.0 - BUTTON_GAP * (count - 1)
 		var gaps := float(_gaps.size()) * (GROUP_GAP + BUTTON_GAP)
 		var roomy := room - gaps >= count * BUTTON_HEIGHT
-		var named := room >= count * (BUTTON_MIN + 14.0)
+		# A narrow panel needs the width more than the names: the rail goes to
+		# its glyphs there too, and gives the page 24 px back.
+		var named := room >= count * (BUTTON_MIN + 14.0) and panel.x >= NAMES_MIN_WIDTH
+		_rail.custom_minimum_size.x = MenuTheme.metric(&"rail_width") if named else GLYPH_RAIL_WIDTH
 		var each := BUTTON_HEIGHT
 		if not roomy:
 			each = clampi(int(floor(room / count)), BUTTON_MIN, BUTTON_HEIGHT)
@@ -268,6 +278,7 @@ class Top extends MenuShell:
 		var content: Control = ctx["content"]
 		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		root_vbox.add_child(content)
+		root_vbox.add_child(ctx["footer"])
 
 	func set_active(page_id: String) -> void:
 		for id: String in _buttons:

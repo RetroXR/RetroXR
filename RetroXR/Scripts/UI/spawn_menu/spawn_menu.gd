@@ -156,6 +156,10 @@ const PAGES := [
 ]
 
 var _page_id := ""
+## Says in full what the setting being pointed at does (MenuHintBar).
+var _hint_bar: MenuHintBar = null
+## The pages that are settings, where the bar is shown.
+const HINT_PAGES := ["options", "graphics"]
 
 # The ScrollContainer currently in view
 var _active_scroll:        ScrollContainer = null
@@ -389,11 +393,14 @@ func _build_ui() -> void:
 
 	# Asks whether to update, over every page. Empty and hidden unless a newer
 	# release has been found (AppUpdate).
+	_hint_bar = MenuHintBar.create()
+	_hint_bar.visible = false
 	_shell = MenuShell.create()
 	_shell.build(self, {
 		"pages": PAGES,
 		"banner": SpawnMenuUpdateBanner.create(self),
 		"content": content,
+		"footer": _hint_bar,
 		"on_page": show_page,
 		"on_close": func() -> void: close_requested.emit(),
 	})
@@ -562,6 +569,8 @@ func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void
 	_active_scroll = scroll
 	_page_id = page_id
 	_shell.set_active(page_id)
+	# The description bar belongs to the pages laid out as settings groups.
+	_hint_bar.visible = MenuSettingGrid.enabled() and page_id in HINT_PAGES
 
 
 func _show_spawn_view() -> void:

@@ -419,7 +419,8 @@ static func _slider_line(parent: Container, text: String, minv: float, maxv: flo
 	slider.min_value = minv
 	slider.max_value = maxv
 	slider.step = step
-	slider.custom_minimum_size = Vector2(170, MenuTheme.metric(&"slider_knob") + 6)
+	# Taller than it is drawn: the slider's own rect is what a laser must hit.
+	slider.custom_minimum_size = Vector2(190, maxi(MenuTheme.metric(&"slider_knob") + 6, 40))
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
 

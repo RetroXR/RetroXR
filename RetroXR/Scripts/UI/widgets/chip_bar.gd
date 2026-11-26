@@ -17,8 +17,8 @@
 class_name ChipBar
 extends VBoxContainer
 
-const SUB_HEIGHT := 36
-const SUB_FONT := 17
+const SUB_HEIGHT := 42
+const SUB_FONT := 18
 
 var _tabs: TabContainer = null
 ## group name -> Array of the tab titles under it.
@@ -221,7 +221,8 @@ func _refresh() -> void:
 
 ## Bring the chosen chip into view on a row that overflows.
 func _follow(btn: Button) -> void:
-	if not is_instance_valid(btn):
+	# Deferred: by now the second row may have been rebuilt, and this chip with it.
+	if not is_instance_valid(btn) or btn.get_parent() == null:
 		return
 	var scroll := btn.get_parent().get_parent() as ScrollContainer
 	if scroll != null and scroll.is_visible_in_tree():

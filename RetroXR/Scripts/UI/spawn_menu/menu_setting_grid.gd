@@ -54,7 +54,8 @@ const META_HEADER := &"menu_header"
 ## A wrapped label asks for no more than this, so one long name cannot push its
 ## column wider than the other.
 const LABEL_MIN_WIDTH := 96.0
-const ROW_HEIGHT := 44
+## A row is the laser's target for its switch, so it is never shorter than this.
+const ROW_HEIGHT := 50
 const ROW_PAD_Y := 5
 const HINT_LINES := 2
 ## The narrowest a column of groups may be: a name, a slider and its value.
@@ -298,10 +299,23 @@ static func _row(control: Control, hint: Control, first: bool) -> PanelContainer
 		# small a target for a laser.
 		MenuStyle.press_anywhere(holder, sw)
 	_floor_labels(control, holder, hint)
+	# A list the view fills in later (a scan's results) is no row while empty.
+	if control is BoxContainer and not is_setting(control):
+		var refill := func() -> void:
+			if is_instance_valid(holder) and is_instance_valid(control):
+				holder.visible = control.visible and control.get_child_count() > 0
+		control.child_entered_tree.connect(func(_n: Node) -> void: refill.call_deferred())
+		control.child_exiting_tree.connect(func(_n: Node) -> void: refill.call_deferred())
+		refill.call()
 	# Hidden by the view (a setting that does not apply here): no empty row.
 	control.visibility_changed.connect(func() -> void:
-		if is_instance_valid(holder) and holder.visible != control.visible:
-			holder.visible = control.visible)
+		if not is_instance_valid(holder):
+			return
+		var show := control.visible
+		if control is BoxContainer and not is_setting(control):
+			show = show and control.get_child_count() > 0
+		if holder.visible != show:
+			holder.visible = show)
 	return holder
 
 
@@ -311,8 +325,13 @@ static func _clamp(label: Label, holder: Control) -> void:
 		return
 	label.max_lines_visible = HINT_LINES
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if holder.tooltip_text.is_empty():
-		holder.tooltip_text = label.text
+	# The whole of it is read off the bar at the foot of the page while the row
+	# is pointed at (MenuHintBar): a tooltip waits on a pointer that holds still.
+	if not holder.has_meta(MenuHintBar.META_TEXT):
+		MenuHintBar.describe(holder, label.text)
+		label.resized.connect(func() -> void:
+			if is_instance_valid(holder):
+				MenuHintBar.describe(holder, label.text))
 
 
 ## A label that takes its row's slack will be wrapped (MenuWrap, as it enters

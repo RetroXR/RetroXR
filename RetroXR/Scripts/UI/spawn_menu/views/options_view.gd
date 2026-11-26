@@ -1389,6 +1389,7 @@ func _on_cleanup_removed(res: Dictionary) -> void:
 ## affected: every regional folder name still merges into its tile, and every
 ## regional name still finds it.
 func _build_region_names_option(vbox: VBoxContainer) -> void:
+	MenuStyle.section(vbox, "Names and Language")
 	vbox.add_child(MenuStyle.spacer(10))
 	var drop := VRDropdown.create("Console Names", _region_names_items(),
 		_region_names_shown(), 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
@@ -1478,6 +1479,7 @@ func _on_ra_login_for_player_name(_logged_in: bool, _display: String, _error: St
 ## System Filter option — off shows the media players, test core and
 ## single-game cores that SystemFilter keeps out of the Download grid.
 func _build_system_filter_options(vbox: VBoxContainer) -> void:
+	MenuStyle.section(vbox, "Systems Shown")
 	vbox.add_child(MenuStyle.spacer(10))
 
 	_toggle_row(vbox, "Libretro System Filter", AppPrefs.system_filter, func(on: bool) -> void:
@@ -1494,6 +1496,7 @@ func _build_system_filter_options(vbox: VBoxContainer) -> void:
 
 ## The switch that makes a switched-on arcade cabinet show its game instead of running it.
 func _build_arcade_attract(vbox: VBoxContainer) -> void:
+	MenuStyle.section(vbox, "Arcade")
 	vbox.add_child(MenuStyle.spacer(10))
 
 	var row := HBoxContainer.new()
@@ -1565,6 +1568,7 @@ func _build_arcade_motion(vbox: VBoxContainer) -> void:
 ## Nothing to emit: the pins are re-read when a machine powers on and when an
 ## options list is populated, so an open panel does not need telling.
 func _build_bios_boot_override(vbox: VBoxContainer) -> void:
+	MenuStyle.section(vbox, "BIOS")
 	vbox.add_child(MenuStyle.spacer(10))
 
 	_toggle_row(vbox, "Override BIOS Boot Options", AppPrefs.bios_boot_override, func(on: bool) -> void:
