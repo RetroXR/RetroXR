@@ -118,15 +118,105 @@ const BASE := {
 	},
 }
 
+const DARK_ID := "retroxr_dark"
+
+## RetroXR Dark: neutral charcoal surfaces a step apart, one blue accent, and
+## the page list as an icon rail. Colour is kept for what it MEANS (green: on
+## this device or done, amber: busy or needs care, red: destructive), so a page
+## at rest is nearly all greys and the thing to press stands out of it.
+const DARK := {
+	"colors": {
+		"bg": Color(0.075, 0.08, 0.095, 0.97),
+		"surface": Color(0.11, 0.118, 0.14),
+		"surface_alt": Color(0.145, 0.155, 0.185),
+		"surface_raised": Color(0.18, 0.192, 0.228),
+		"overlay": Color(0.06, 0.064, 0.078, 0.985),
+		"plate": Color(1, 1, 1, 0.045),
+		"field": Color(0.04, 0.043, 0.052, 0.9),
+		"separator": Color(1, 1, 1, 0.08),
+		"accent": Color(0.22, 0.47, 0.95),
+		"accent_hover": Color(0.33, 0.56, 1.0),
+		"accent_text": Color(1, 1, 1),
+		"text": Color(0.93, 0.94, 0.96),
+		"text_soft": Color(0.70, 0.72, 0.78),
+		"text_dim": Color(0.52, 0.54, 0.60),
+		"tile": Color(0.135, 0.145, 0.172),
+		"tile_hover": Color(0.20, 0.215, 0.26),
+		"tile_alt": Color(0.17, 0.13, 0.22),
+		"tile_alt_hover": Color(0.25, 0.19, 0.33),
+		"badge_here": Color(0.55, 0.85, 0.62),
+		"fill_positive": Color(0.13, 0.46, 0.27),
+		"fill_danger": Color(0.56, 0.17, 0.19),
+		"fill_info": Color(0.16, 0.34, 0.66),
+		"fill_update": Color(0.50, 0.34, 0.10),
+		"fill_busy": Color(0.30, 0.24, 0.12),
+		"fill_selected": Color(0.15, 0.42, 0.27),
+		"fill_slot_selected": Color(0.15, 0.42, 0.27),
+		"ok": Color(0.36, 0.84, 0.52),
+		"ok_text": Color(0.45, 0.86, 0.58),
+		"warn": Color(1.00, 0.74, 0.26),
+		"busy": Color(1.00, 0.76, 0.30),
+		"bad": Color(0.97, 0.43, 0.43),
+		"pending": Color(0.62, 0.64, 0.72),
+		"muted": Color(0.42, 0.44, 0.50),
+		"download": Color(0.42, 0.68, 1.00),
+		"netplay": Color(0.72, 0.58, 1.00),
+		"netplay_det": Color(0.60, 0.50, 0.82),
+		"netplay_lock": Color(0.50, 0.44, 0.64),
+		"scroll_track": Color(0.10, 0.107, 0.127),
+		"scroll_grab": Color(0.26, 0.275, 0.325),
+		"scroll_grab_hover": Color(0.36, 0.38, 0.45),
+		"scroll_grab_pressed": Color(0.33, 0.56, 1.0),
+		"toast": Color(0.10, 0.107, 0.127, 0.97),
+		"toast_overflow": Color(0.10, 0.107, 0.127, 0.82),
+		"progress_fill": Color(0.22, 0.47, 0.95),
+		"progress_track": Color(0.20, 0.212, 0.25),
+		"hold_fill": Color(0.42, 0.66, 1.0, 0.9),
+		"switch_on": Color(0.22, 0.47, 0.95),
+		"switch_on_border": Color(0.16, 0.36, 0.76),
+		"switch_off": Color(0.25, 0.265, 0.31),
+		"switch_off_border": Color(0.34, 0.36, 0.42),
+		"switch_knob": Color(0.95, 0.955, 0.97),
+		"switch_knob_border": Color(0.62, 0.64, 0.70),
+		"check_off": Color(0.18, 0.192, 0.228),
+		"check_off_border": Color(0.40, 0.42, 0.48),
+	},
+	"metrics": {
+		"radius": 10,
+		"radius_panel": 18,
+		"pad": 16,
+		"gap": 10,
+		"chip_height": 46,
+		"chip_font": 21,
+		"row_height": 64,
+		"row_font": 22,
+		"name_font": 20,
+		"value_font": 18,
+		"header_font": 20,
+		"hint_font": 15,
+		"scroll_width": 28,
+		"scroll_grabber_min": 60,
+	},
+	"flags": {
+		"native_controls": false,
+		"top_nav": false,
+		"wrapping_tabs": false,
+	},
+}
+
 ## id -> {label, tokens}. BASE under each; DEFAULT_ID is what a fresh install uses.
 const SHIPPED := {
+	DARK_ID: {
+		"label": "RetroXR Dark",
+		"tokens": DARK,
+	},
 	CLASSIC_ID: {
 		"label": "RetroXR Classic",
 		"tokens": {},
 	},
 }
 
-const DEFAULT_ID := CLASSIC_ID
+const DEFAULT_ID := DARK_ID
 
 
 ## `tokens` laid over BASE. Unknown tables and names are dropped and listed in

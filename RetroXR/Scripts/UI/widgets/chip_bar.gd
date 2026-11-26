@@ -1,0 +1,184 @@
+## ChipBar — a TabContainer's tabs as ONE row of chips, with room for a second
+## row when several tabs are folded under one chip.
+##
+## TabStrip's pills wrap: ten tabs took two rows of the page and fifteen took
+## three, before anything of the page itself was drawn. A chip is as wide as its
+## word, the row never wraps (it scrolls sideways if it must), and tabs that
+## belong together can share a chip:
+##
+##   ChipBar.wrap(tabs, {"Media": ["Books", "Videos", "DVDs"]})
+##
+## shows "Media" in place of those three, and, while one of them is the tab
+## showing, a smaller row under the bar to pick among them. The TabContainer is
+## untouched: every tab is still a tab, `current_tab` still emits `tab_changed`,
+## and code that asks for a tab by its title still finds it.
+##
+## Call wrap() after every tab has been added, as with TabStrip.
+class_name ChipBar
+extends VBoxContainer
+
+const SUB_HEIGHT := 36
+const SUB_FONT := 17
+
+var _tabs: TabContainer = null
+## group name -> Array of the tab titles under it.
+var _groups: Dictionary = {}
+## tab title -> group name, for the titles that are in one.
+var _group_of: Dictionary = {}
+var _row: HBoxContainer = null
+var _row_scroll: ScrollContainer = null
+var _sub_row: HBoxContainer = null
+var _sub_scroll: ScrollContainer = null
+## chip key (a tab title, or a group name) -> Button.
+var _chips: Dictionary = {}
+## The group whose members the second row is showing, or "".
+var _sub_group := ""
+## group name -> the member last shown, so its chip goes back to it.
+var _last_in_group: Dictionary = {}
+
+
+## Hide `tabs`' own bar and return a VBox holding the chips above it.
+static func wrap(tabs: TabContainer, groups: Dictionary = {}) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", MenuTheme.metric(&"gap"))
+	var bar := ChipBar.new()
+	bar._build(tabs, groups)
+	box.add_child(bar)
+	tabs.tabs_visible = false
+	box.add_child(tabs)
+	return box
+
+
+func _build(tabs: TabContainer, groups: Dictionary) -> void:
+	_tabs = tabs
+	_groups = groups
+	for group: String in groups:
+		for title: String in groups[group]:
+			_group_of[title] = group
+	add_theme_constant_override("separation", 6)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	_row_scroll = _strip()
+	_row = _row_scroll.get_child(0) as HBoxContainer
+	add_child(_row_scroll)
+	_sub_scroll = _strip()
+	_sub_row = _sub_scroll.get_child(0) as HBoxContainer
+	_sub_scroll.visible = false
+	add_child(_sub_scroll)
+
+	var seen_groups := {}
+	for i in tabs.get_tab_count():
+		if tabs.is_tab_hidden(i):
+			continue
+		var title := tabs.get_tab_title(i)
+		var group := str(_group_of.get(title, ""))
+		if group.is_empty():
+			var idx := i
+			_row.add_child(_chip(title, title, tabs.get_tab_icon(i), false,
+				func() -> void: _tabs.current_tab = idx))
+		elif not seen_groups.has(group):
+			# The group's chip stands where its first member was.
+			seen_groups[group] = true
+			var g := group
+			_row.add_child(_chip(group, group, null, false, func() -> void: _open_group(g)))
+
+	tabs.tab_changed.connect(func(_i: int) -> void: _refresh())
+	_refresh()
+
+
+## One row: an HBox that never wraps, in a scroll with no bar of its own (the
+## thumbstick scrolls pages; a chip row that overflows follows the chip chosen).
+func _strip() -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	scroll.add_child(row)
+	return scroll
+
+
+func _chip(key: String, text: String, icon: Texture2D, sub: bool, on_press: Callable) -> Button:
+	var btn := Button.new()
+	btn.theme_type_variation = &"Chip"
+	btn.text = text
+	btn.toggle_mode = true
+	btn.focus_mode = Control.FOCUS_NONE
+	var height := SUB_HEIGHT if sub else MenuTheme.metric(&"chip_height")
+	btn.custom_minimum_size = Vector2(0, height)
+	if sub:
+		btn.add_theme_font_size_override("font_size", SUB_FONT)
+	if icon != null:
+		btn.icon = icon
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", height - 12)
+	# Release mode, and the bar sets which chip is on: a Viewport2Din3D click can
+	# arrive as two presses, which would toggle a self-toggling chip back off.
+	btn.pressed.connect(func() -> void: on_press.call())
+	_chips[("sub:" if sub else "") + key] = btn
+	return btn
+
+
+## A group's chip: go to the member last shown under it, or its first.
+func _open_group(group: String) -> void:
+	var want := str(_last_in_group.get(group, ""))
+	var first := -1
+	for i in _tabs.get_tab_count():
+		if _tabs.is_tab_hidden(i) or str(_group_of.get(_tabs.get_tab_title(i), "")) != group:
+			continue
+		if first < 0:
+			first = i
+		if _tabs.get_tab_title(i) == want:
+			_tabs.current_tab = i
+			return
+	if first >= 0:
+		_tabs.current_tab = first
+	_refresh()
+
+
+func _show_sub_row(group: String) -> void:
+	if group == _sub_group:
+		return
+	_sub_group = group
+	for child: Node in _sub_row.get_children():
+		_chips.erase("sub:" + (child as Button).text)
+		_sub_row.remove_child(child)
+		child.queue_free()
+	_sub_scroll.visible = not group.is_empty()
+	if group.is_empty():
+		return
+	for i in _tabs.get_tab_count():
+		var title := _tabs.get_tab_title(i)
+		if _tabs.is_tab_hidden(i) or str(_group_of.get(title, "")) != group:
+			continue
+		var idx := i
+		_sub_row.add_child(_chip(title, title, _tabs.get_tab_icon(i), true,
+			func() -> void: _tabs.current_tab = idx))
+
+
+func _refresh() -> void:
+	if not is_instance_valid(_tabs) or _tabs.get_tab_count() == 0:
+		return
+	var current := _tabs.get_tab_title(_tabs.current_tab)
+	var group := str(_group_of.get(current, ""))
+	if not group.is_empty():
+		_last_in_group[group] = current
+	_show_sub_row(group)
+	var on_key := group if not group.is_empty() else current
+	for key: String in _chips:
+		var btn := _chips[key] as Button
+		var on := key == on_key or key == "sub:" + current
+		btn.set_pressed_no_signal(on)
+		if on:
+			_follow.call_deferred(btn)
+
+
+## Bring the chosen chip into view on a row that overflows.
+func _follow(btn: Button) -> void:
+	if not is_instance_valid(btn):
+		return
+	var scroll := btn.get_parent().get_parent() as ScrollContainer
+	if scroll != null and scroll.is_visible_in_tree():
+		scroll.ensure_control_visible(btn)

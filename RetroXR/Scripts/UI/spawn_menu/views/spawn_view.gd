@@ -59,6 +59,15 @@ const SEARCH_DEBOUNCE_SEC := 0.18
 ## The colour the cartridge panel's Custom sliders open on: a mid blue, so hue,
 ## saturation and brightness each visibly change it from the first drag, where a
 ## grey would leave the hue slider doing nothing.
+## Tabs that share one chip where the theme draws tabs as a single row: what
+## you read, watch or listen to; what stands in the room; what plugs in. Titles
+## as the tabs carry them (SpawnCatalog.SPAWN_TABS's among them).
+const TAB_GROUPS := {
+	"Media": ["Books", "Videos", "DVDs", "CDs", "Tapes", "Records", "Posters"],
+	"Room": ["TVs", "Furniture", "Electronics", "Objects"],
+	"Gear": ["Controllers", "Power"],
+}
+
 const CUSTOM_SHELL_START := Color(0.26, 0.44, 0.65)
 ## The Custom colour wheel's diameter: about the height of the three sliders and
 ## the flake switch beside it.
@@ -569,7 +578,7 @@ func _build() -> void:
 
 	# The strip and the TabContainer come back in one VBox; it fills this view,
 	# which is anchored over the whole content area.
-	var wrapped := TabStrip.wrap(tabs)
+	var wrapped := TabStrip.wrap(tabs, TAB_GROUPS)
 	wrapped.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(wrapped)
 

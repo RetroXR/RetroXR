@@ -128,16 +128,34 @@ func controls_view() -> SpawnMenuControlsView:
 	return _controls_view
 
 
-var _nav_net_btn:      Button = null
-var _nav_spawn_btn:    Button = null
-var _nav_cores_btn:    Button = null
-var _nav_controls_btn: Button = null
-var _nav_options_btn:  Button = null
-var _nav_graphics_btn: Button = null
-var _nav_scene_btn:    Button = null
-var _nav_about_btn:    Button = null
-var _nav_mods_btn:     Button = null
-var _nav_buttons: Array[Button] = []
+## The frame round the pages: the page list, the close button, the banner.
+var _shell: MenuShell = null
+
+## The pages, in menu order. `group` is what the player is doing there (the
+## shell sets groups apart); `label` is the page's name, `short` the word a
+## narrow rail has room for; `icon` a MenuIcons codepoint.
+const PAGES := [
+	{"id": "spawn", "label": "SPAWN", "short": "Spawn", "icon": 0xF0416, "group": "play",
+		"hint": "Consoles, games and everything else for the room"},
+	{"id": "scene", "label": "SCENE", "short": "Room", "icon": 0xF02DC, "group": "play",
+		"hint": "Rooms, saved rooms and what is in this one"},
+	{"id": "net", "label": "NET", "short": "Online", "icon": 0xF000E, "group": "play",
+		"hint": "Play with other people"},
+	{"id": "mods", "label": "MODS", "short": "Mods", "icon": 0xF0431, "group": "install",
+		"hint": "Browse, install and switch mods"},
+	{"id": "cores", "label": "CORES", "short": "Cores", "icon": 0xF035B, "group": "install",
+		"hint": "The emulators each system runs on, and their BIOS files"},
+	{"id": "controls", "label": "CONTROLS", "short": "Controls", "icon": 0xF0297, "group": "settings",
+		"hint": "Buttons and bindings"},
+	{"id": "graphics", "label": "GRAPHICS", "short": "Graphics", "icon": 0xF0379, "group": "settings",
+		"hint": "Picture quality and performance"},
+	{"id": "options", "label": "OPTIONS", "short": "Options", "icon": 0xF0493, "group": "settings",
+		"hint": "Everything else"},
+	{"id": "about", "label": "ABOUT", "short": "About", "icon": 0xF02FC, "group": "about",
+		"hint": "Credits, updates and the welcome page"},
+]
+
+var _page_id := ""
 
 # The ScrollContainer currently in view
 var _active_scroll:        ScrollContainer = null
@@ -365,75 +383,20 @@ func _build_ui() -> void:
 	# are drawn, and the variations (Chip, Tile ...) the views ask for by name.
 	theme = MenuTheme.theme()
 
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = MenuStyle.COLOR_BG
-	for k in ["corner_radius_top_left","corner_radius_top_right",
-			  "corner_radius_bottom_left","corner_radius_bottom_right"]:
-		bg.set(k, 10)
-	panel.add_theme_stylebox_override("panel", bg)
-	add_child(panel)
-
-	var margin := MarginContainer.new()
-	for side in ["margin_top","margin_bottom","margin_left","margin_right"]:
-		margin.add_theme_constant_override(side, 14)
-	panel.add_child(margin)
-
-	var root_vbox := VBoxContainer.new()
-	root_vbox.add_theme_constant_override("separation", 8)
-	margin.add_child(root_vbox)
-
-	MenuStyle.close_button(MenuStyle.title_row(root_vbox, "RETROXR MENU", 28),
-		func() -> void: close_requested.emit(), true, 0.0, 24)
-
-	root_vbox.add_child(HSeparator.new())
-
-	# Asks whether to update, over every tab. Empty and hidden unless a newer
-	# release has been found (AppUpdate).
-	root_vbox.add_child(SpawnMenuUpdateBanner.create(self))
-
-	# Top nav bar
-	var nav_bar := HBoxContainer.new()
-	nav_bar.add_theme_constant_override("separation", 6)
-	root_vbox.add_child(nav_bar)
-	_nav_spawn_btn    = _make_nav_button("SPAWN")
-	_nav_scene_btn    = _make_nav_button("SCENE")
-	_nav_net_btn      = _make_nav_button("NET")
-	_nav_mods_btn     = _make_nav_button("MODS")
-	_nav_cores_btn    = _make_nav_button("CORES")
-	_nav_controls_btn = _make_nav_button("CONTROLS")
-	_nav_graphics_btn = _make_nav_button("GRAPHICS")
-	_nav_options_btn  = _make_nav_button("OPTIONS")
-	_nav_about_btn    = _make_nav_button("ABOUT")
-	_nav_spawn_btn.pressed.connect(_show_spawn_view)
-	_nav_scene_btn.pressed.connect(_show_scene_view)
-	_nav_net_btn.pressed.connect(_show_net_view)
-	_nav_mods_btn.pressed.connect(_show_mods_view)
-	_nav_cores_btn.pressed.connect(_show_cores_view)
-	_nav_controls_btn.pressed.connect(_show_controls_view)
-	_nav_graphics_btn.pressed.connect(_show_graphics_view)
-	_nav_options_btn.pressed.connect(_show_options_view)
-	_nav_about_btn.pressed.connect(_show_about_view)
-	_nav_buttons = [_nav_spawn_btn, _nav_scene_btn, _nav_net_btn, _nav_mods_btn,
-		_nav_cores_btn, _nav_controls_btn, _nav_graphics_btn, _nav_options_btn, _nav_about_btn]
-	# Grouped by what the player is doing: playing (spawn, room, session), getting
-	# things installed (mods, cores), and the settings, with ABOUT on its own at
-	# the end. A separator goes before the first button of each later group.
-	var nav_group_starts: Array[Button] = [_nav_mods_btn, _nav_controls_btn, _nav_about_btn]
-	for btn in _nav_buttons:
-		if btn in nav_group_starts:
-			var sep := VSeparator.new()
-			sep.add_theme_constant_override("separation", 4)
-			nav_bar.add_child(sep)
-		nav_bar.add_child(btn)
-
-	root_vbox.add_child(HSeparator.new())
-
-	# Content area — holds spawn_view, cores_view, and options_view
+	# Content area — holds every page. The shell decides where it goes.
 	var content := Control.new()
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_vbox.add_child(content)
+
+	# Asks whether to update, over every page. Empty and hidden unless a newer
+	# release has been found (AppUpdate).
+	_shell = MenuShell.create()
+	_shell.build(self, {
+		"pages": PAGES,
+		"banner": SpawnMenuUpdateBanner.create(self),
+		"content": content,
+		"on_page": show_page,
+		"on_close": func() -> void: close_requested.emit(),
+	})
 
 	_spawn_view = SpawnMenuSpawnView.create(self)
 	_spawn_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -562,35 +525,58 @@ func _is_vr_mode() -> bool:
 	return MenuStyle.is_vr_mode()
 
 
-func _make_nav_button(lbl: String) -> Button:
-	var btn := Button.new()
-	btn.text = lbl
-	btn.add_theme_font_size_override("font_size", 22)
-	btn.custom_minimum_size = Vector2(0, 52)
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return btn
+## Show a page by its id (PAGES). What the shell's page buttons call.
+func show_page(page_id: String) -> void:
+	match page_id:
+		"spawn": _show_spawn_view()
+		"scene": _show_scene_view()
+		"net": _show_net_view()
+		"mods": _show_mods_view()
+		"cores": _show_cores_view()
+		"controls": _show_controls_view()
+		"graphics": _show_graphics_view()
+		"options": _show_options_view()
+		"about": _show_about_view()
+		_:
+			push_warning("[SpawnMenu] no page '%s'" % page_id)
 
 
-func _show_view(view: Control, scroll: ScrollContainer, nav_btn: Button) -> void:
+## The id of the page showing.
+func current_page() -> String:
+	return _page_id
+
+
+## The pages as {label, button}, in menu order, for a probe that walks them.
+func nav_pages() -> Array:
+	var out: Array = []
+	for page: Dictionary in PAGES:
+		var btn := _shell.button_of(str(page["id"]))
+		if btn != null:
+			out.append({"label": str(page["label"]), "button": btn})
+	return out
+
+
+func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void:
 	for v: Control in [_spawn_view, _cores_view, _controls_view, _options_view, _graphics_view, _scene_view, _net_view, _mods_view, _about_view]:
 		v.visible = v == view
 	_active_scroll = scroll
-	_set_nav_active(nav_btn)
+	_page_id = page_id
+	_shell.set_active(page_id)
 
 
 func _show_spawn_view() -> void:
-	_show_view(_spawn_view, null, _nav_spawn_btn)
+	_show_view(_spawn_view, null, "spawn")
 	_spawn_view.refresh_active_scroll()
 
 
 func _show_cores_view() -> void:
-	_show_view(_cores_view, null, _nav_cores_btn)
+	_show_view(_cores_view, null, "cores")
 	_active_scroll = _cores_view.active_scroll()
 	_cores_view.ensure_fetched()
 
 
 func _show_controls_view() -> void:
-	_show_view(_controls_view, _controls_view, _nav_controls_btn)
+	_show_view(_controls_view, _controls_view, "controls")
 	# A platform can gain or lose an override from anywhere the tab is not
 	# looking, and the badges are painted from the store.
 	_controls_view.refresh_platforms()
@@ -599,23 +585,23 @@ func _show_controls_view() -> void:
 func _show_options_view() -> void:
 	# The view is a tab host now, not a scroll — the live scroll is whichever
 	# sub-tab is showing, exactly as the CORES view works.
-	_show_view(_options_view, null, _nav_options_btn)
+	_show_view(_options_view, null, "options")
 	_active_scroll = _options_view.active_scroll()
 
 
 func _show_graphics_view() -> void:
-	_show_view(_graphics_view, _graphics_view, _nav_graphics_btn)
+	_show_view(_graphics_view, _graphics_view, "graphics")
 
 
 func _show_scene_view() -> void:
-	_show_view(_scene_view, null, _nav_scene_btn)
+	_show_view(_scene_view, null, "scene")
 	# The view owns which of its two panels is up, and reports the scroll back
 	# through scroll_changed — including when its own Back button switches them.
 	_scene_view.show_rooms()
 
 
 func _show_about_view() -> void:
-	_show_view(_about_view, _about_view, _nav_about_btn)
+	_show_view(_about_view, _about_view, "about")
 
 
 ## The MODS view, and a way to open it, for the NET view's refused-join panel:
@@ -629,7 +615,7 @@ func show_mods() -> void:
 
 
 func _show_mods_view() -> void:
-	_show_view(_mods_view, _mods_view.active_scroll(), _nav_mods_btn)
+	_show_view(_mods_view, _mods_view.active_scroll(), "mods")
 	# The first time this tab is opened is the first time mod.io is asked for anything.
 	_mods_view.ensure_fetched()
 
@@ -637,7 +623,7 @@ func _show_mods_view() -> void:
 func _show_net_view() -> void:
 	# The view is no longer its own ScrollContainer — it hosts sub-tabs, so the
 	# scroll the thumbstick drives is whichever one is showing.
-	_show_view(_net_view, _net_view.active_scroll(), _nav_net_btn)
+	_show_view(_net_view, _net_view.active_scroll(), "net")
 	_net_view.refresh()
 
 
@@ -823,22 +809,6 @@ func on_pad_rebind_complete(target: String, binding: String) -> void:
 func rebuild_states_grid() -> void:
 	if _scene_view:
 		_scene_view.rebuild_states_grid()
-
-
-func _set_nav_active(active: Button) -> void:
-	for btn: Button in _nav_buttons:
-		var is_active := (btn == active)
-		var s := StyleBoxFlat.new()
-		s.bg_color = MenuStyle.COLOR_NAV_ACTIVE if is_active else MenuStyle.COLOR_NAV_INACTIVE
-		for k in ["corner_radius_top_left","corner_radius_top_right",
-				  "corner_radius_bottom_left","corner_radius_bottom_right"]:
-			s.set(k, 6)
-		# The longest labels (CONTROLS, GRAPHICS) fill the row's share, and with
-		# no margin their letters ran into the button's edge.
-		s.content_margin_left = 4
-		s.content_margin_right = 4
-		for state in ["normal", "hover", "pressed"]:
-			btn.add_theme_stylebox_override(state, s)
 
 
 ## Called by SpawnMenuController each frame while trigger is held.

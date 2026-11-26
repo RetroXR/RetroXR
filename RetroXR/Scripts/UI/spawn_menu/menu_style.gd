@@ -391,10 +391,17 @@ static func vscroll() -> ScrollContainer:
 ## floor without touching the range — which is what the cartridge list needs,
 ## where 2744 rows come to 274,400 px of content and size the grabber at a
 ## quarter of a percent of the track, collapsing it onto that floor.
-static func fat_vscroll_bar(scroll: ScrollContainer, width := 40, min_grabber := 60) -> void:
+##
+## A width or floor below zero takes the theme's (`scroll_width`,
+## `scroll_grabber_min`), which is what every caller but a compact panel wants.
+static func fat_vscroll_bar(scroll: ScrollContainer, width := -1, min_grabber := -1) -> void:
 	var bar := scroll.get_v_scroll_bar()
 	if bar == null:
 		return
+	if width < 0:
+		width = MenuTheme.metric(&"scroll_width")
+	if min_grabber < 0:
+		min_grabber = MenuTheme.metric(&"scroll_grabber_min")
 	bar.custom_minimum_size.x = width
 
 	@warning_ignore("integer_division")
