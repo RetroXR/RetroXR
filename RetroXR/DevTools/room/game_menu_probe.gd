@@ -66,6 +66,9 @@ func _ready() -> void:
 	panel.screen_size = Vector2(1.1, 0.9)
 	panel.viewport_size = Vector2(2200, 1800)
 	panel.unshaded = true
+	# As the room's menu is: a tile's hole is seen through only on a panel that
+	# is drawn with its picture's alpha.
+	panel.transparent = XRToolsViewport2DIn3D.TransparancyMode.TRANSPARENT
 	panel.update_mode = XRToolsViewport2DIn3D.UpdateMode.UPDATE_ALWAYS
 	panel.scene = SPAWN_MENU
 	add_child(panel)

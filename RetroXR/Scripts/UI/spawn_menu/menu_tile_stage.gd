@@ -1,10 +1,19 @@
-## MenuTileStage — the game itself standing in front of its tile, in the room.
+## MenuTileStage — the game itself, in a little box set into its tile.
 ##
 ## A tile's picture is a picture OF a 3D thing, lying flat on the panel. In a
-## headset the panel is a real surface a meter away, and the thing can simply
-## be there: the cartridge or the case, at about its true size, a couple of
-## centimeters off the tile, with real depth from each eye. The one being
-## pointed at lifts toward the hand and turns.
+## headset the panel is a real surface a meter away, and the tile can be a real
+## recess in it: a shallow box let INTO the panel, a few centimeters deep, with
+## the cartridge or the case standing inside at about its true size. Move your
+## head and you see round it and down the box's walls. The one being pointed at
+## comes forward out of its box and turns.
+##
+## The recess is made of two halves that meet at the tile's edge:
+##   - in the menu's 2D picture, the tile's art is replaced by a HOLE: a rect
+##     that writes nothing, alpha included, so the panel is see-through there;
+##   - behind the panel, exactly behind that hole, an open box (five walls) and
+##     the thing inside it.
+## So the tile's own frame clips the thing, the way a window does, and whatever
+## the menu draws over a tile afterwards (a page, a card) covers its box too.
 ##
 ## That is a handful of small meshes on screen: drawing them is nothing to a
 ## Quest. What costs is BUILDING one, and MenuThumbBaker already builds each to
@@ -12,11 +21,11 @@
 ## (`taker`); for a game whose picture was saved on an earlier run the stage
 ## asks for the thing alone. One at a time, at the baker's pace.
 ##
-## A thing stands in the room, so the list cannot clip it. It is therefore
-## shown only where its tile's picture is wholly inside the list; at the list's
-## edge, behind a page or a card that opened over the list, and until the thing
-## has been built, the tile shows its baked picture, which is the same thing
-## from the same side. The swap is the picture gaining depth.
+## A box goes back further than the panel is thick, so one whose tile is only
+## partly inside the list would show past the list's edge from the side. A tile
+## gets its box only while its picture is wholly inside the list; at the edge,
+## and until its thing has been built, it shows its baked picture, which is the
+## same thing from the same side.
 ##
 ## Things here are scenery: frozen, in no group, with no collision (the laser
 ## passes through them to the tile behind) and their scripts stopped. They are
@@ -25,12 +34,13 @@
 class_name MenuTileStage
 extends Node3D
 
-## How far off the panel a thing's back stands, and how far the one pointed at
-## comes forward.
-const STAND_OFF := 0.006
-const LIFT := 0.035
-## The share of its tile's picture a thing may fill.
-const FILL := 0.86
+## How deep a tile's box goes into the panel, and how far out of it the thing
+## pointed at comes (its middle, past the panel's face).
+const DEPTH := 0.075
+const LIFT := 0.03
+## The share of its box a thing may fill, across and in depth.
+const FILL := 0.88
+const FILL_DEPTH := 0.80
 ## Things kept built: a screenful and a row either side.
 const KEEP := 30
 ## Its own render layer, so the stage's light falls on these and nothing else.
@@ -48,8 +58,12 @@ var _list: VirtualRowList = null
 var _baker: MenuThumbBaker = null
 ## key -> {thing, kind, box}, most recently wanted last.
 var _things: Dictionary = {}
-## tile (Control) -> {key, picture (Control), art (CanvasItem)}.
+## tile (Control) -> {key, hole (Control), art (CanvasItem)}.
 var _tiles: Dictionary = {}
+## key -> the box behind its tile's hole.
+var _cubbies: Dictionary = {}
+var _cubby_mesh: ArrayMesh = null
+var _cubby_material: StandardMaterial3D = null
 var _light: OmniLight3D = null
 ## The key being pointed at, how far its lift has got (0..1) and its turn.
 var _hover_key := ""
@@ -102,16 +116,18 @@ func _scroll() -> ScrollContainer:
 	return null
 
 
-## This tile now stands for this game: `picture` is where the thing goes and
-## `art` what is hidden while it is there. An empty rom path clears the tile.
-func assign(tile: Control, picture: Control, art: CanvasItem, systemid: String, rom_path: String,
-		label: String, as_case: bool, inset_right := 0.0) -> void:
+## This tile now stands for this game: `hole` is the tile's window into its
+## box (shown while the thing is in it) and `art` the flat picture shown
+## otherwise. An empty rom path clears the tile.
+func assign(tile: Control, hole: Control, art: CanvasItem, systemid: String, rom_path: String,
+		label: String, as_case: bool) -> void:
 	if rom_path.is_empty():
 		_tiles.erase(tile)
 		art.visible = true
+		hole.visible = false
 		return
 	var key := key_of(rom_path, as_case)
-	_tiles[tile] = {"key": key, "picture": picture, "art": art, "inset": inset_right}
+	_tiles[tile] = {"key": key, "hole": hole, "art": art}
 	if _things.has(key):
 		# Wanted again: to the young end.
 		var held: Dictionary = _things[key]
@@ -150,6 +166,10 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 			var gone := (_things[old] as Dictionary)["thing"] as Node3D
 			if is_instance_valid(gone):
 				gone.queue_free()
+			var cubby := _cubbies.get(old) as Node3D
+			if is_instance_valid(cubby):
+				cubby.queue_free()
+			_cubbies.erase(old)
 			_things.erase(old)
 			_lifts.erase(old)
 	place()
@@ -204,18 +224,16 @@ func place() -> void:
 			continue
 		var want: Dictionary = _tiles[tile]
 		var art := want["art"] as CanvasItem
-		var picture := want["picture"] as Control
+		var hole := want["hole"] as Control
 		var key := str(want["key"])
 		var held: Dictionary = _things.get(key, {})
 		var thing := held.get("thing") as Node3D
-		var at := picture.get_global_transform()
-		var rect := Rect2(at.origin, picture.size * at.get_scale())
+		var at := hole.get_global_transform()
+		var rect := Rect2(at.origin, hole.size * at.get_scale())
 		var show := not hidden and is_instance_valid(thing) and tile.is_visible_in_tree() \
 			and clip.encloses(rect) and not standing.has(key)
-		# The picture's right edge is the tile's column of buttons: the thing
-		# stands in what is left, so it never hides one.
-		rect.size.x -= float(want["inset"]) * at.get_scale().x
 		art.visible = not show
+		hole.visible = show
 		if not show:
 			continue
 		standing[key] = true
@@ -224,6 +242,9 @@ func place() -> void:
 		var thing := (_things[key] as Dictionary)["thing"] as Node3D
 		if is_instance_valid(thing):
 			thing.visible = standing.has(key)
+		var cubby := _cubbies.get(key) as Node3D
+		if is_instance_valid(cubby):
+			cubby.visible = standing.has(key)
 	_light.visible = not standing.is_empty()
 	if standing.is_empty():
 		_hover_key = ""
@@ -236,7 +257,8 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	var facing: Vector3 = FACING.get(str(held["kind"]), Vector3.ZERO)
 	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _spin * lift, 0.0)) \
 		* Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
-	# The box as it stands once turned: what has to fit the tile's picture.
+	# The box as it stands once turned: what has to fit its tile's recess,
+	# across, up and in depth.
 	var low := Vector3.INF
 	var high := -Vector3.INF
 	for i in 8:
@@ -244,15 +266,80 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 		low = low.min(corner)
 		high = high.max(corner)
 	var span := high - low
-	var fit := minf(rect.size.x * m_per_px * FILL / maxf(span.x, 0.0001),
-		rect.size.y * m_per_px * FILL / maxf(span.y, 0.0001)) * (1.0 + 0.18 * lift)
+	var wide := rect.size.x * m_per_px
+	var tall := rect.size.y * m_per_px
+	var fit := minf(minf(wide * FILL / maxf(span.x, 0.0001), tall * FILL / maxf(span.y, 0.0001)),
+		DEPTH * FILL_DEPTH / maxf(span.z, 0.0001)) * (1.0 + 0.12 * lift)
 	var center_px := rect.get_center()
 	var flat := Vector2((center_px.x / vp.x - 0.5) * screen.x, -(center_px.y / vp.y - 0.5) * screen.y)
-	var out := STAND_OFF + span.z * 0.5 * fit + LIFT * lift
+	# In the middle of its box; pointed at, it comes forward out of it.
+	var out := lerpf(-DEPTH * 0.5, LIFT, lift)
 	var pose := curve.surface_pose(flat.x, flat.y, out) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, out))
 	var basis := pose.basis * turn.scaled(Vector3.ONE * fit)
 	thing.transform = Transform3D(basis, pose.origin - basis * box.get_center())
+
+	# Its box: the mouth exactly behind the tile's hole, the back DEPTH further in.
+	var mouth := curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
+		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.0))
+	var cubby := _cubby_for(key)
+	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, DEPTH)), mouth.origin)
+
+
+## The box behind one tile, made the first time its thing stands.
+func _cubby_for(key: String) -> MeshInstance3D:
+	var cubby := _cubbies.get(key) as MeshInstance3D
+	if is_instance_valid(cubby):
+		return cubby
+	if _cubby_mesh == null:
+		_cubby_mesh = _make_cubby_mesh()
+		_cubby_material = StandardMaterial3D.new()
+		_cubby_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_cubby_material.vertex_color_use_as_albedo = true
+		_cubby_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cubby = MeshInstance3D.new()
+	cubby.name = "Cubby"
+	cubby.mesh = _cubby_mesh
+	cubby.material_override = _cubby_material
+	cubby.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(cubby)
+	_cubbies[key] = cubby
+	return cubby
+
+
+## An open box one unit wide and tall and one deep, its mouth on z = 0 and its
+## back at z = -1: four walls and a back, no front. Colored by vertex, the
+## walls from the tile's own color at the mouth down to near black at the back,
+## which is what makes a flat-shaded box read as deep.
+static func _make_cubby_mesh() -> ArrayMesh:
+	var lip := MenuTheme.color(&"tile")
+	var deep := MenuTheme.color(&"bg").darkened(0.45)
+	deep.a = 1.0
+	lip.a = 1.0
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: Color, cb: Color,
+			cc: Color, cd: Color) -> void:
+		for item: Array in [[a, ca], [b, cb], [c, cc], [a, ca], [c, cc], [d, cd]]:
+			verts.append(item[0])
+			colors.append(item[1])
+	var l := -0.5
+	var r := 0.5
+	var t := 0.5
+	var b := -0.5
+	# Back, then left, right, top and bottom walls (mouth edge first).
+	quad.call(Vector3(l, b, -1), Vector3(r, b, -1), Vector3(r, t, -1), Vector3(l, t, -1), deep, deep, deep, deep)
+	quad.call(Vector3(l, b, 0), Vector3(l, b, -1), Vector3(l, t, -1), Vector3(l, t, 0), lip, deep, deep, lip)
+	quad.call(Vector3(r, b, 0), Vector3(r, b, -1), Vector3(r, t, -1), Vector3(r, t, 0), lip, deep, deep, lip)
+	quad.call(Vector3(l, t, 0), Vector3(l, t, -1), Vector3(r, t, -1), Vector3(r, t, 0), lip, deep, deep, lip)
+	quad.call(Vector3(l, b, 0), Vector3(l, b, -1), Vector3(r, b, -1), Vector3(r, b, 0), lip, deep, deep, lip)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _process(delta: float) -> void:

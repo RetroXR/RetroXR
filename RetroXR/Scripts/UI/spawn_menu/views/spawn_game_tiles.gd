@@ -168,6 +168,18 @@ func _build_tile() -> Control:
 	# name goes with it, or it would be read through the thing.
 	art.visibility_changed.connect(func() -> void: title.visible = art.visible)
 
+	# The tile's window into its box (MenuTileStage): where this is shown the
+	# panel is see-through, and the thing stands in a recess behind it. Under
+	# the buttons and the badges, which are added after it.
+	var hole := ColorRect.new()
+	hole.name = "Hole"
+	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hole.material = _hole_material()
+	hole.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	hole.offset_right = -(CORNER + 10)
+	hole.visible = false
+	picture.add_child(hole)
+
 	# On the server, coming down, or out of reach: said over the picture.
 	var state := Label.new()
 	state.name = "State"
@@ -304,6 +316,22 @@ func _spawn_game(f: Dictionary) -> void:
 
 func _spawn_case(f: Dictionary) -> void:
 	_view.spawn_case_requested.emit(str(f["local_path"]), str(f["label"]), str(f["systemid"]))
+
+
+## What a tile's hole is drawn with: nothing at all, written over whatever is
+## under it, alpha included. Blending is off, so this is not "a transparent
+## color" (which would leave the tile's own fill showing) but a cut through the
+## menu's picture to what is behind the panel.
+static var _hole: ShaderMaterial = null
+
+
+static func _hole_material() -> ShaderMaterial:
+	if _hole == null:
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item;\nrender_mode blend_disabled;\nvoid fragment() {\n\tCOLOR = vec4(0.0);\n}\n"
+		_hole = ShaderMaterial.new()
+		_hole.shader = shader
+	return _hole
 
 
 ## The stage for this list, made the first time a tile on a 3D panel asks; null
@@ -446,10 +474,12 @@ func _bind_tile(tile: Control, index: int) -> void:
 	if stage != null:
 		# Only a game on this device is a thing that can stand there.
 		var stands := local and not bool(f["is_pack"]) and not bool(f["downloading"])
-		stage.assign(tile, picture, art, systemid, local_path if stands else "", str(f["label"]),
-			bool(f["has_case"]) and _has_case_art(systemid, local_path), CORNER + 10.0)
+		stage.assign(tile, picture.get_node("Hole") as Control, art, systemid,
+			local_path if stands else "", str(f["label"]),
+			bool(f["has_case"]) and _has_case_art(systemid, local_path))
 	else:
 		art.visible = true
+		(picture.get_node("Hole") as Control).visible = false
 
 	(picture.get_node("Badges/RegionFlag") as Label).text = MenuIcons.region_flags(
 		_view._row_regions(int(f["cat_index"]), systemid, local_path))
