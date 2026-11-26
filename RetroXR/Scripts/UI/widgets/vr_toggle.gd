@@ -16,12 +16,18 @@ const _KNOB_W := 50.0    # knob width (covers ~half the track)
 const _MARGIN := 3.0     # inset of the knob from the track edge
 const _RADIUS := 8       # track/knob corner radius
 
-const _ON_BG      := Color(0.20, 0.52, 0.92)   # classic blue
-const _ON_BORDER  := Color(0.11, 0.32, 0.62)
-const _OFF_BG     := Color(0.85, 0.86, 0.88)   # light gray
-const _OFF_BORDER := Color(0.54, 0.55, 0.59)
-const _KNOB_BG    := Color(0.96, 0.965, 0.975)
-const _KNOB_BORDER := Color(0.50, 0.51, 0.55)
+static var _ON_BG: Color: # classic blue
+	get: return MenuTheme.color(&"switch_on")
+static var _ON_BORDER: Color:
+	get: return MenuTheme.color(&"switch_on_border")
+static var _OFF_BG: Color: # light gray
+	get: return MenuTheme.color(&"switch_off")
+static var _OFF_BORDER: Color:
+	get: return MenuTheme.color(&"switch_off_border")
+static var _KNOB_BG: Color:
+	get: return MenuTheme.color(&"switch_knob")
+static var _KNOB_BORDER: Color:
+	get: return MenuTheme.color(&"switch_knob_border")
 
 var _knob: Panel
 var _gloss: Panel

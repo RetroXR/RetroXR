@@ -14,9 +14,12 @@
 class_name TabStrip
 extends HFlowContainer
 
-const COLOR_ACTIVE := Color(0.25, 0.25, 0.55)
-const COLOR_INACTIVE := Color(0.12, 0.12, 0.25)
-const COLOR_TEXT := Color(0.9, 0.9, 1.0)
+static var COLOR_ACTIVE: Color:
+	get: return MenuStyle.COLOR_NAV_ACTIVE
+static var COLOR_INACTIVE: Color:
+	get: return MenuStyle.COLOR_NAV_INACTIVE
+static var COLOR_TEXT: Color:
+	get: return MenuStyle.COLOR_TITLE
 
 const FONT_SIZE := 32
 const HEIGHT := 56

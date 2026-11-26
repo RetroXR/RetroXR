@@ -3,9 +3,12 @@
 ## which preload it by path.
 extends RefCounted
 
-const COLOR_TITLE := Color(0.9, 0.9, 1.0)
-const COLOR_ROW := Color(0.65, 0.65, 0.80)
-const COLOR_LOCKED := Color(1.00, 0.72, 0.20)
+static var COLOR_TITLE: Color:
+	get: return MenuStyle.COLOR_TITLE
+static var COLOR_ROW: Color:
+	get: return MenuStyle.COLOR_LICENSE
+static var COLOR_LOCKED: Color:
+	get: return MenuTheme.color(&"warn")
 
 
 ## Add a row for `key` to `parent`, for the core option `defn`. A `locked` row shows its

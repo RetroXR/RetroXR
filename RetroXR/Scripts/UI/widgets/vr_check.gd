@@ -18,12 +18,16 @@ extends Button
 const _SIZE   := 46.0   # outer box, square
 const _RADIUS := 7
 
-const _ON_BG      := Color(0.20, 0.52, 0.92)   # the same blue VRToggle uses
-const _ON_BORDER  := Color(0.11, 0.32, 0.62)
+static var _ON_BG: Color: # the same blue VRToggle uses
+	get: return MenuTheme.color(&"switch_on")
+static var _ON_BORDER: Color:
+	get: return MenuTheme.color(&"switch_on_border")
 ## Deliberately lighter than the panel behind it. An unchecked box drawn in the
 ## panel's own dark blue reads as absent rather than as empty.
-const _OFF_BG     := Color(0.30, 0.31, 0.36)
-const _OFF_BORDER := Color(0.55, 0.56, 0.62)
+static var _OFF_BG: Color:
+	get: return MenuTheme.color(&"check_off")
+static var _OFF_BORDER: Color:
+	get: return MenuTheme.color(&"check_off_border")
 
 ## md-check, the same glyph the firmware rows use for "this one is present".
 const _TICK := 0xF012C

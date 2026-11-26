@@ -28,10 +28,14 @@ const DWELL_OK   := 2.5
 const DWELL_INFO := 3.0
 const DWELL_FAIL := 6.0
 
-const BAR_BG := Color(0.05, 0.10, 0.28, 0.96)
-const OVERFLOW_BG := Color(0.05, 0.10, 0.28, 0.80)
-const PROGRESS_FILL := Color(0.45, 0.70, 1.0)
-const PROGRESS_TRACK := Color(0.25, 0.25, 0.38)
+static var BAR_BG: Color:
+	get: return MenuTheme.color(&"toast")
+static var OVERFLOW_BG: Color:
+	get: return MenuTheme.color(&"toast_overflow")
+static var PROGRESS_FILL: Color:
+	get: return MenuTheme.color(&"progress_fill")
+static var PROGRESS_TRACK: Color:
+	get: return MenuTheme.color(&"progress_track")
 
 ## key -> { bar, label, icon, progress }
 var _toasts: Dictionary = {}

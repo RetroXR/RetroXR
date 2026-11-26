@@ -25,22 +25,30 @@ signal system_opened(systemid: String)
 signal grid_prefs_changed()
 
 # Palette — mirrors spawn_menu.gd so the widget matches the surrounding UI.
-const COLOR_TITLE      := Color(0.9,  0.9,  1.0)
-const COLOR_DESC       := Color(0.55, 0.55, 0.68)
-const COLOR_LICENSE    := Color(0.65, 0.65, 0.80)
+static var COLOR_TITLE: Color:
+	get: return MenuStyle.COLOR_TITLE
+static var COLOR_DESC: Color:
+	get: return MenuStyle.COLOR_DESC
+static var COLOR_LICENSE: Color:
+	get: return MenuStyle.COLOR_LICENSE
 ## The half of the corner badge that is already on this device. Green because
 ## that is what green means everywhere else here — the firmware ticks, the
 ## Installed labels — so a tile reads without a legend. Kept as a local constant
 ## rather than MenuIcons.TINT_OK: this browser has no other dependency on the
 ## menu's icon set and is the poorer for gaining one.
-const COLOR_BADGE_HERE := Color(0.62, 0.82, 0.66)
-const COLOR_TILE       := Color(0.14, 0.14, 0.28)
-const COLOR_TILE_HOVER := Color(0.24, 0.24, 0.46)
+static var COLOR_BADGE_HERE: Color:
+	get: return MenuStyle.COLOR_BADGE_HERE
+static var COLOR_TILE: Color:
+	get: return MenuStyle.COLOR_TILE
+static var COLOR_TILE_HOVER: Color:
+	get: return MenuStyle.COLOR_TILE_HOVER
 ## The plate a tile carrying `"alt_tile": true` sits on — same weight as the
 ## default, hue turned to purple. What it means is the host's to decide: the
 ## Download grid marks a system with no core installed with it.
-const COLOR_TILE_ALT       := Color(0.22, 0.11, 0.30)
-const COLOR_TILE_ALT_HOVER := Color(0.37, 0.19, 0.50)
+static var COLOR_TILE_ALT: Color:
+	get: return MenuStyle.COLOR_TILE_ALT
+static var COLOR_TILE_ALT_HOVER: Color:
+	get: return MenuStyle.COLOR_TILE_ALT_HOVER
 
 # ── Config (set before the node enters the tree, or any time) ──────────────────
 ## Show the pointer-first filter box on the home page.

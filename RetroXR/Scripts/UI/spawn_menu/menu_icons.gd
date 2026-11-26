@@ -137,14 +137,34 @@ const DISC_BOXES := {
 	6: 0xF03B3, 7: 0xF03B6, 8: 0xF03B9, 9: 0xF03BC, 10: 0xF0F7D,
 }
 
-const TINT_DOWNLOAD := Color(0.45, 0.70, 1.00)
-const TINT_BUSY     := Color(1.00, 0.75, 0.25)
-const TINT_DELETE   := Color(0.95, 0.40, 0.40)
-const TINT_OK       := Color(0.40, 0.85, 0.45)
-const TINT_WARN     := Color(1.00, 0.72, 0.20)
-const TINT_MUTED    := Color(0.45, 0.45, 0.58)
+# Status tints, from the menu theme in use (MenuTheme writes them: refresh).
+static var TINT_DOWNLOAD: Color
+static var TINT_BUSY: Color
+static var TINT_DELETE: Color
+static var TINT_OK: Color
+static var TINT_WARN: Color
+static var TINT_MUTED: Color
 ## The SCENE menu's Locate: the cyan of the outline and arrow it raises.
-const TINT_LOCATE   := Color(0.2, 0.9, 1.0)
+static var TINT_LOCATE: Color
+
+static var _tints_loaded := false
+
+
+static func refresh() -> void:
+	_tints_loaded = true
+	TINT_DOWNLOAD = MenuTheme.color(&"download")
+	TINT_BUSY = MenuTheme.color(&"busy")
+	TINT_DELETE = MenuTheme.color(&"bad")
+	TINT_OK = MenuTheme.color(&"ok")
+	TINT_WARN = MenuTheme.color(&"warn")
+	TINT_MUTED = MenuTheme.color(&"muted")
+	TINT_LOCATE = MenuTheme.color(&"locate")
+
+
+static func _static_init() -> void:
+	if not _tints_loaded:
+		MenuTheme.active_id()
+
 
 ## Built once and shared — the ROM list recycles rows, so a FontVariation per
 ## row (or per bind) would churn resources on every scroll.

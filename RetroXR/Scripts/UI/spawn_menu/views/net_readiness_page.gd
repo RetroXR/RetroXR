@@ -11,10 +11,14 @@
 class_name NetReadinessPage
 extends VBoxContainer
 
-const COLOR_OK := Color(0.45, 0.85, 0.45)
-const COLOR_WARN := Color(0.95, 0.75, 0.25)
-const COLOR_BAD := Color(0.95, 0.40, 0.40)
-const COLOR_PENDING := Color(0.60, 0.60, 0.75)
+static var COLOR_OK: Color:
+	get: return MenuStyle.COLOR_OK
+static var COLOR_WARN: Color:
+	get: return MenuTheme.color(&"busy")
+static var COLOR_BAD: Color:
+	get: return MenuStyle.COLOR_BAD
+static var COLOR_PENDING: Color:
+	get: return MenuStyle.COLOR_PENDING
 
 var _rows_box: VBoxContainer = null
 var _summary: Label = null

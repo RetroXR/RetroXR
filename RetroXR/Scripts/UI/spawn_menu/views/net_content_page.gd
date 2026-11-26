@@ -12,8 +12,10 @@
 class_name NetContentPage
 extends VBoxContainer
 
-const COLOR_OK := Color(0.45, 0.85, 0.45)
-const COLOR_BAD := Color(0.95, 0.40, 0.40)
+static var COLOR_OK: Color:
+	get: return MenuStyle.COLOR_OK
+static var COLOR_BAD: Color:
+	get: return MenuStyle.COLOR_BAD
 
 var _content: NetplayContent = null
 var _menu: Node = null

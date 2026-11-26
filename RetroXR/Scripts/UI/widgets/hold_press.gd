@@ -25,7 +25,8 @@ const HOLD_SECONDS := 0.75
 const SHOW_AFTER := 0.25
 const MAX_TRAVEL := 24.0
 const BAR_HEIGHT := 6.0
-const BAR_COLOR := Color(0.55, 0.75, 1.0, 0.9)
+static var BAR_COLOR: Color:
+	get: return MenuTheme.color(&"hold_fill")
 
 ## False makes this a plain click: a pooled row switches it per bind.
 var hold_enabled := true

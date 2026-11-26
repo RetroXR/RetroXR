@@ -34,7 +34,8 @@ extends VBoxContainer
 ## Emitted only on real user selection, never from set_options()/select_id().
 signal item_selected(id: Variant)
 
-const COLOR_TITLE := Color(0.9, 0.9, 1.0)
+static var COLOR_TITLE: Color:
+	get: return MenuStyle.COLOR_TITLE
 
 ## Only one dropdown may be expanded at a time, across every panel. A Control
 ## rather than a VRDropdown because a VRPriorityDropdown takes the same slot:

@@ -361,6 +361,9 @@ func _build_ui() -> void:
 	# Before any row exists: a sentence that never wraps widens the whole page
 	# past the panel, taking the switches and dropdowns off the edge with it.
 	MenuWrap.watch(self)
+	# One Theme for everything under here: how a button, a field and a slider
+	# are drawn, and the variations (Chip, Tile ...) the views ask for by name.
+	theme = MenuTheme.theme()
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

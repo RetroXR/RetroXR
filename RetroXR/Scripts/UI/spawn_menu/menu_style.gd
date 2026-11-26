@@ -17,44 +17,111 @@ class_name MenuStyle
 extends RefCounted
 
 # ── Palette ───────────────────────────────────────────────────────────────────
-const COLOR_BG           := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_NAV_ACTIVE   := Color(0.25, 0.25, 0.55)
-const COLOR_NAV_INACTIVE := Color(0.12, 0.12, 0.25)
-const COLOR_TITLE        := Color(0.9,  0.9,  1.0)
-const COLOR_LICENSE      := Color(0.65, 0.65, 0.80)
-const COLOR_DESC         := Color(0.55, 0.55, 0.68)
-const COLOR_BTN_DL       := Color(0.15, 0.45, 0.15)
+# The menu theme's colours under the names the menu has always used for them.
+# `static var`, not `const`: MenuTheme writes them (refresh) when the theme
+# changes, and every `MenuStyle.COLOR_*` read picks up the theme in use. What a
+# name MEANS is fixed; a theme only says what colour that is.
+static var COLOR_BG: Color
+static var COLOR_NAV_ACTIVE: Color
+static var COLOR_NAV_INACTIVE: Color
+static var COLOR_TITLE: Color
+static var COLOR_LICENSE: Color
+static var COLOR_DESC: Color
+static var COLOR_BTN_DL: Color
 ## Lighter than COLOR_BTN_DL, which is a button fill and unreadable as text here.
-const COLOR_RECOMMENDED  := Color(0.45, 0.85, 0.45)
+static var COLOR_RECOMMENDED: Color
 ## Netplay, by strategy, brightest first. Light enough to read as text: the only
-## other purple here is COLOR_TILE_ALT, a dark tile fill that is not.
-const COLOR_NETPLAY      := Color(0.70, 0.55, 1.00)
-const COLOR_NETPLAY_DET  := Color(0.56, 0.46, 0.78)
-const COLOR_NETPLAY_LOCK := Color(0.46, 0.40, 0.60)
-const COLOR_BTN_UPD      := Color(0.45, 0.30, 0.10)
-const COLOR_BTN_REUP     := Color(0.18, 0.18, 0.35)
-const COLOR_BTN_BUSY     := Color(0.25, 0.20, 0.10)
+## other purple here is the alternate tile fill, which is dark and is not.
+static var COLOR_NETPLAY: Color
+static var COLOR_NETPLAY_DET: Color
+static var COLOR_NETPLAY_LOCK: Color
+static var COLOR_BTN_UPD: Color
+static var COLOR_BTN_REUP: Color
+static var COLOR_BTN_BUSY: Color
 
 # Scrollbar. The track matches the recessed nav chrome; the grabber climbs in
 # brightness through hover and drag so the state reads from a metre away.
-const COLOR_SCROLL_TRACK   := Color(0.12, 0.12, 0.25)
-const COLOR_SCROLL_GRAB    := Color(0.30, 0.30, 0.60)
-const COLOR_SCROLL_GRAB_HI := Color(0.42, 0.42, 0.74)
-const COLOR_SCROLL_GRAB_ON := Color(0.55, 0.55, 0.90)
+static var COLOR_SCROLL_TRACK: Color
+static var COLOR_SCROLL_GRAB: Color
+static var COLOR_SCROLL_GRAB_HI: Color
+static var COLOR_SCROLL_GRAB_ON: Color
 
 # Scene view
-const COLOR_SCENE_ACTIVE   := Color(0.3, 0.5, 0.3)
-const COLOR_SCENE_INACTIVE := Color(0.15, 0.15, 0.30)
-const COLOR_BTN_SAVE       := Color(0.15, 0.45, 0.15)
-const COLOR_BTN_CLEAR      := Color(0.50, 0.15, 0.15)
-const COLOR_BTN_LOAD       := Color(0.15, 0.30, 0.55)
-const COLOR_SLOT_ACTIVE    := Color(0.20, 0.42, 0.20)
-const COLOR_SLOT_NORMAL    := Color(0.12, 0.12, 0.27)
+static var COLOR_SCENE_ACTIVE: Color
+static var COLOR_SCENE_INACTIVE: Color
+static var COLOR_BTN_SAVE: Color
+static var COLOR_BTN_CLEAR: Color
+static var COLOR_BTN_LOAD: Color
+static var COLOR_SLOT_ACTIVE: Color
+static var COLOR_SLOT_NORMAL: Color
+
+# Tiles (SystemGridBrowser, and every grid of things to spawn).
+static var COLOR_TILE: Color
+static var COLOR_TILE_HOVER: Color
+static var COLOR_TILE_ALT: Color
+static var COLOR_TILE_ALT_HOVER: Color
+static var COLOR_BADGE_HERE: Color
+
+# Status, as text.
+static var COLOR_OK: Color
+static var COLOR_WARN: Color
+static var COLOR_BAD: Color
+static var COLOR_PENDING: Color
 
 ## The spawn menu's OPTIONS type scale: a setting's name, and what it is set to
 ## (a slider's readout, a dropdown's choice, a text field's contents).
-const MENU_NAME_SIZE  := 22
-const MENU_VALUE_SIZE := 20
+static var MENU_NAME_SIZE: int = 22
+static var MENU_VALUE_SIZE: int = 20
+
+static var _loaded := false
+
+
+## Take the palette from the menu theme in use. MenuTheme calls it on every
+## change of theme; `_static_init` covers the first read.
+static func refresh() -> void:
+	_loaded = true
+	COLOR_BG = MenuTheme.color(&"bg")
+	COLOR_NAV_ACTIVE = MenuTheme.color(&"accent")
+	COLOR_NAV_INACTIVE = MenuTheme.color(&"surface")
+	COLOR_TITLE = MenuTheme.color(&"text")
+	COLOR_LICENSE = MenuTheme.color(&"text_soft")
+	COLOR_DESC = MenuTheme.color(&"text_dim")
+	COLOR_BTN_DL = MenuTheme.color(&"fill_positive")
+	COLOR_RECOMMENDED = MenuTheme.color(&"ok_text")
+	COLOR_NETPLAY = MenuTheme.color(&"netplay")
+	COLOR_NETPLAY_DET = MenuTheme.color(&"netplay_det")
+	COLOR_NETPLAY_LOCK = MenuTheme.color(&"netplay_lock")
+	COLOR_BTN_UPD = MenuTheme.color(&"fill_update")
+	COLOR_BTN_REUP = MenuTheme.color(&"surface_raised")
+	COLOR_BTN_BUSY = MenuTheme.color(&"fill_busy")
+	COLOR_SCROLL_TRACK = MenuTheme.color(&"scroll_track")
+	COLOR_SCROLL_GRAB = MenuTheme.color(&"scroll_grab")
+	COLOR_SCROLL_GRAB_HI = MenuTheme.color(&"scroll_grab_hover")
+	COLOR_SCROLL_GRAB_ON = MenuTheme.color(&"scroll_grab_pressed")
+	COLOR_SCENE_ACTIVE = MenuTheme.color(&"fill_selected")
+	COLOR_SCENE_INACTIVE = MenuTheme.color(&"surface_alt")
+	COLOR_BTN_SAVE = MenuTheme.color(&"fill_positive")
+	COLOR_BTN_CLEAR = MenuTheme.color(&"fill_danger")
+	COLOR_BTN_LOAD = MenuTheme.color(&"fill_info")
+	COLOR_SLOT_ACTIVE = MenuTheme.color(&"fill_slot_selected")
+	COLOR_SLOT_NORMAL = MenuTheme.color(&"surface")
+	COLOR_TILE = MenuTheme.color(&"tile")
+	COLOR_TILE_HOVER = MenuTheme.color(&"tile_hover")
+	COLOR_TILE_ALT = MenuTheme.color(&"tile_alt")
+	COLOR_TILE_ALT_HOVER = MenuTheme.color(&"tile_alt_hover")
+	COLOR_BADGE_HERE = MenuTheme.color(&"badge_here")
+	COLOR_OK = MenuTheme.color(&"ok_text")
+	COLOR_WARN = MenuTheme.color(&"busy")
+	COLOR_BAD = MenuTheme.color(&"bad")
+	COLOR_PENDING = MenuTheme.color(&"pending")
+	MENU_NAME_SIZE = MenuTheme.metric(&"name_font")
+	MENU_VALUE_SIZE = MenuTheme.metric(&"value_font")
+
+
+static func _static_init() -> void:
+	if not _loaded:
+		# Asking the theme for its id loads it, and loading it calls refresh().
+		MenuTheme.active_id()
 
 
 # ── Builders ──────────────────────────────────────────────────────────────────
@@ -64,7 +131,7 @@ const MENU_VALUE_SIZE := 20
 ## had rounded plates with a title and a detail line, the other flat buttons
 ## holding a single run-on string.
 static func save_plate_box() -> StyleBoxFlat:
-	var s := rounded(Color(1, 1, 1, 0.05), 6)
+	var s := rounded(MenuTheme.color(&"plate"), MenuTheme.metric(&"radius"))
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 6
