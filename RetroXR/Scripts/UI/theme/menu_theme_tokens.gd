@@ -1,7 +1,7 @@
 ## MenuThemeTokens — the shipped menu themes, as data.
 ##
 ## A theme is three flat tables: `colors` (name -> Color), `metrics` (name ->
-## number, in the menu's logical pixels, where one is about a millimetre on the
+## number, in the menu's logical pixels, where one is about a millimeter on the
 ## panel in a headset) and `flags` (name -> bool). A theme lists only what it
 ## changes: everything it leaves out comes from BASE, so a new token added here
 ## reaches every theme, a mod's included, without the mod knowing of it.
@@ -121,9 +121,9 @@ const BASE := {
 const DARK_ID := "retroxr_dark"
 
 ## RetroXR Dark: neutral charcoal surfaces a step apart, one blue accent, and
-## the page list as an icon rail. Colour is kept for what it MEANS (green: on
+## the page list as an icon rail. Color is kept for what it MEANS (green: on
 ## this device or done, amber: busy or needs care, red: destructive), so a page
-## at rest is nearly all greys and the thing to press stands out of it.
+## at rest is nearly all grays and the thing to press stands out of it.
 const DARK := {
 	"colors": {
 		"bg": Color(0.075, 0.08, 0.095, 0.97),
@@ -221,7 +221,7 @@ const DEFAULT_ID := DARK_ID
 
 ## `tokens` laid over BASE. Unknown tables and names are dropped and listed in
 ## `problems`, so a theme written for a newer build still loads on this one and
-## the Mods page can say what it ignored. A colour may be a Color, "#rrggbb[aa]"
+## the Mods page can say what it ignored. A color may be a Color, "#rrggbb[aa]"
 ## or [r, g, b(, a)] -- a theme.json has no Color type.
 static func resolve(tokens: Dictionary, problems: PackedStringArray = PackedStringArray()) -> Dictionary:
 	var out: Dictionary = BASE.duplicate(true)

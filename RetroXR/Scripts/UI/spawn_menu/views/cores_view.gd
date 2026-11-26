@@ -213,6 +213,7 @@ func _build_manager_tab() -> Control:
 	outer.add_child(HSeparator.new())
 
 	_manager_browser = SystemGridBrowser.new()
+	_manager_browser.allow_grouping = true
 	_manager_browser.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_manager_browser.empty_text = "No cores downloaded yet.\nUse the Download tab to install cores."
 	_manager_browser.set_detail_populator(_populate_manager_detail)
@@ -719,6 +720,7 @@ func _build_bios_tab() -> Control:
 	outer.add_child(HSeparator.new())
 
 	_bios_browser = SystemGridBrowser.new()
+	_bios_browser.allow_grouping = true
 	_bios_browser.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_bios_browser.empty_text = "No cores downloaded yet.\nUse the Download tab to install cores."
 	_bios_browser.filter_placeholder = "Filter systems…"
@@ -2134,6 +2136,7 @@ func _build_download_tab() -> Control:
 
 	# Drill-down browser: pick a system, then see its cores.
 	_download_browser = SystemGridBrowser.new()
+	_download_browser.allow_grouping = true
 	_download_browser.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_download_browser.empty_text = "No cores available."
 	_download_browser.set_detail_populator(_populate_download_detail)

@@ -1,0 +1,122 @@
+## SystemMakers — who made each system, for grouping the menu's system grids.
+##
+## A hundred and fifty tiles in one alphabetical run is a wall; the same tiles
+## under ten headings is a shelf. A system's maker is the company a player
+## would look for it under (the Famicom Disk System is Nintendo's, the 32X
+## Sega's), and three headings are not companies at all, because that is how
+## those machines are thought of: Arcade, Computers, and Other for the
+## engines, toys and one-offs.
+##
+## The shipped table is the base; a mod's platform names its own maker
+## (ModApi.register_platform, `maker`). A system in neither is "other", so a
+## new systemid still shows -- `spawn_menu_tests` fails on a shipped one left out.
+class_name SystemMakers
+extends RefCounted
+
+const OTHER := "other"
+
+## maker id -> the heading drawn for it. In menu order.
+const LABELS := {
+	"nintendo": "Nintendo",
+	"sega": "Sega",
+	"sony": "Sony",
+	"microsoft": "Microsoft",
+	"atari": "Atari",
+	"nec": "NEC",
+	"snk": "SNK",
+	"arcade": "Arcade",
+	"computers": "Computers",
+	OTHER: "Other",
+}
+
+const _MAKERS := {
+	# Nintendo
+	"nes": "nintendo", "famicom": "nintendo", "fds": "nintendo", "snes": "nintendo",
+	"satellaview": "nintendo", "sufami": "nintendo", "n64": "nintendo", "n64dd": "nintendo",
+	"gc": "nintendo", "wii": "nintendo", "wiiu": "nintendo", "gb": "nintendo",
+	"gbc": "nintendo", "gba": "nintendo", "ereader": "nintendo", "nds": "nintendo",
+	"3ds": "nintendo", "n3ds": "nintendo", "virtualboy": "nintendo", "pokemini": "nintendo",
+	"gameandwatch": "nintendo", "amiibo": "nintendo", "dmg07": "nintendo",
+	"gbprinter": "nintendo",
+	# Sega
+	"sg-1000": "sega", "mastersystem": "sega", "genesis": "sega", "segacd": "sega",
+	"sega32x": "sega", "saturn": "sega", "dreamcast": "sega", "gamegear": "sega",
+	"sega_pico": "sega",
+	# Sony
+	"psx": "sony", "ps2": "sony", "ps3": "sony", "psp": "sony", "psvita": "sony",
+	"pocketstation": "sony",
+	# Microsoft
+	"xbox": "microsoft", "xbox360": "microsoft",
+	# Atari
+	"atari2600": "atari", "atari5200": "atari", "atari7800": "atari",
+	"atarijaguar": "atari", "atarijaguarcd": "atari", "atarilynx": "atari",
+	# NEC
+	"tg16": "nec", "tg-cd": "nec", "supergrafx": "nec", "pcfx": "nec",
+	# SNK
+	"neogeo": "snk", "neogeocd": "snk", "ngp": "snk", "ngpc": "snk",
+	# Arcade boards and cabinets, whoever built them
+	"arcade": "arcade", "mame": "arcade", "fbneo": "arcade", "hbmame": "arcade",
+	"naomi": "arcade", "naomi2": "arcade", "atomiswave": "arcade", "model1": "arcade",
+	"hikaru": "arcade", "lindbergh": "arcade", "daphne": "arcade", "dice": "arcade",
+	# Home computers
+	"amiga": "computers", "amigacd32": "computers", "cdtv": "computers",
+	"c64": "computers", "commodore_c128": "computers", "vic20": "computers",
+	"amstradcpc": "computers", "amstrad_pcw": "computers", "apple2": "computers",
+	"atari800": "computers", "atarist": "computers", "dos": "computers",
+	"msx": "computers", "pc88": "computers", "pc98": "computers", "x1": "computers",
+	"x68000": "computers", "fmtowns": "computers", "zx81": "computers",
+	"zxspectrum": "computers", "spectravideo": "computers", "commander_x16": "computers",
+	"rp6502": "computers", "ti_83": "computers", "symbian": "computers",
+	# Everything else: other makers' consoles, toys to life, engines.
+	"3do": OTHER, "cdi": OTHER, "colecovision": OTHER, "intellivision": OTHER,
+	"odyssey2": OTHER, "vectrex": OTHER, "channelf": OTHER, "arcadia": OTHER,
+	"wonderswan": OTHER, "wonderswancolor": OTHER, "supervision": OTHER,
+	"megaduck": OTHER, "supracan": OTHER, "playdia": OTHER, "hyperscan": OTHER,
+	"gametank": OTHER, "uzebox": OTHER, "coolbar": OTHER, "wenquxing": OTHER,
+	"omicron": OTHER, "anygm": OTHER, "chip_8": OTHER, "pico8": OTHER, "tic80": OTHER,
+	"scummvm": OTHER, "openbor": OTHER, "disneyinfinity": OTHER,
+	"legodimensions": OTHER, "skylanders": OTHER,
+}
+
+## systemid -> maker id, for platforms a mod registered. systemid -> mod in _owners.
+static var _mod_makers: Dictionary = {}
+static var _owners: Dictionary = {}
+
+
+## The maker id a system is grouped under. Never empty.
+static func maker_of(systemid: String) -> String:
+	if _mod_makers.has(systemid):
+		return _mod_makers[systemid]
+	return _MAKERS.get(systemid, OTHER)
+
+
+## True when the shipped table names this system (not a mod's, not the fallback).
+static func is_listed(systemid: String) -> bool:
+	return _MAKERS.has(systemid)
+
+
+static func label_of(maker: String) -> String:
+	return LABELS.get(maker, LABELS[OTHER])
+
+
+## Maker ids in the order their headings are shown.
+static func order() -> Array:
+	return LABELS.keys()
+
+
+## Name a mod platform's maker. Returns "" or why it was refused. A maker that
+## is not one of LABELS is refused rather than filed under Other: a typo would
+## otherwise put a console where its author never looks for it.
+static func register_mod_maker(systemid: String, maker: String, mod_id: String) -> String:
+	if not LABELS.has(maker):
+		return "unknown maker '%s' (one of: %s)" % [maker, ", ".join(LABELS.keys())]
+	_mod_makers[systemid] = maker
+	_owners[systemid] = mod_id
+	return ""
+
+
+static func drop_mod(mod_id: String) -> void:
+	for systemid: String in _owners.keys():
+		if _owners[systemid] == mod_id:
+			_owners.erase(systemid)
+			_mod_makers.erase(systemid)

@@ -399,6 +399,7 @@ func _build() -> void:
 	_systems_browser.empty_text = "No default cores set.\nGo to Cores ▸ Manager to configure systems."
 	_systems_browser.allow_hiding = true
 	_systems_browser.allow_compact = true
+	_systems_browser.allow_grouping = true
 	_systems_browser.set_detail_populator(_populate_systems_detail)
 	# The hidden list and the compact switch both serve BOTH grids, so either one
 	# changing has to repaint the other or the two disagree until you switch tabs
@@ -426,6 +427,7 @@ func _build() -> void:
 	_cartridges_browser.empty_text = "No default cores set.\nGo to Cores ▸ Manager to configure systems."
 	_cartridges_browser.allow_hiding = true
 	_cartridges_browser.allow_compact = true
+	_cartridges_browser.allow_grouping = true
 	_cartridges_browser.set_detail_populator(_populate_cartridges_detail)
 	_cartridges_browser.grid_prefs_changed.connect(func() -> void:
 		if _systems_browser:

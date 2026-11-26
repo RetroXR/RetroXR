@@ -1,13 +1,13 @@
 ## MenuTheme — the menu theme in use: its tokens, and the Godot Theme built from them.
 ##
 ## Everything the spawn menu and the floating object panels draw takes its
-## colours and sizes from here (through MenuStyle's builders, mostly), so the
+## colors and sizes from here (through MenuStyle's builders, mostly), so the
 ## look is one table and a mod can ship another (MenuThemeCatalog).
 ##
 ##   MenuTheme.color(&"accent")      MenuTheme.metric(&"row_height")
 ##   root.theme = MenuTheme.theme()  # Button, LineEdit, ScrollBar ... and the variations
 ##
-## A widget copies a colour when it is BUILT. So a change of theme does two
+## A widget copies a color when it is BUILT. So a change of theme does two
 ## things: `theme()` is a new resource, which Godot spreads to every control
 ## under a root holding it, and `bus.changed` fires, on which the menu rebuilds
 ## what it built from tokens. Nothing polls.
@@ -39,7 +39,7 @@ static func color(name: StringName) -> Color:
 	_ensure()
 	var colors: Dictionary = _tokens["colors"]
 	if not colors.has(name):
-		push_warning("[MenuTheme] no colour named '%s'" % name)
+		push_warning("[MenuTheme] no color named '%s'" % name)
 		return Color.MAGENTA
 	return colors[name]
 

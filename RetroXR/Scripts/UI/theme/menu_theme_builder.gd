@@ -129,7 +129,7 @@ static func _padded(color: Color, radius: int, pad_x: int, pad_y: int) -> StyleB
 
 
 ## A button type: its fills at rest, aimed at and pressed (a toggle that is ON
-## keeps the pressed fill), and one text colour.
+## keeps the pressed fill), and one text color.
 static func _button(t: Theme, type: StringName, normal: Color, hover: Color, pressed: Color,
 		text: Color, radius: int, pad_x: int, pad_y: int) -> void:
 	t.set_stylebox(&"normal", type, _padded(normal, radius, pad_x, pad_y))
@@ -167,7 +167,7 @@ static func _line_edit(t: Theme, c: Dictionary, radius: int) -> void:
 	t.set_color(&"selection_color", &"LineEdit", c["accent"])
 
 
-## A slider a laser can follow: a thick track, the travelled part in the accent,
+## A slider a laser can follow: a thick track, the traveled part in the accent,
 ## and a round grabber drawn here (the theme's own is a 16 px dot).
 static func _slider(t: Theme, c: Dictionary) -> void:
 	var track := _flat(c["progress_track"], 5)

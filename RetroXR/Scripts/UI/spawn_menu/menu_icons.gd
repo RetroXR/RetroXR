@@ -107,6 +107,7 @@ const SYNC_ON   := 0xF063F   # md-cloud_sync      — kept in step with RomM
 const SYNC_OFF  := 0xF0164   # md-cloud_off_outline — local only
 const UPDATE    := 0xF01B    # fa-circle_up       — installed, but newer on the buildbot
 const EXPAND    := 0xF0140   # md-chevron_down    — open a row's picker
+const FOLDED    := 0xF0142   # md-chevron_right   — a folded group; press to open it
 const COLLAPSE  := 0xF0143   # md-chevron_up      — close it again
 const MOVE_UP   := 0xF0737   # md-arrow_up_bold   — earlier in a priority list
 const MOVE_DOWN := 0xF072E   # md-arrow_down_bold — later in it

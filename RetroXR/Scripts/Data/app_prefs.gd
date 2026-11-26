@@ -232,6 +232,11 @@ var show_hidden_systems: bool = false
 ## core count, no source badge. One pref for both, like the hidden list: it is a
 ## statement about how you want to read a grid, not about one tab.
 var compact_tiles: bool = false
+## Group the system grids under their makers (Nintendo, Sega ...) rather than
+## one alphabetical run. On for a fresh install: the grids open as ten headings.
+var group_by_maker: bool = true
+## The maker headings the player has folded shut (SystemMakers ids).
+var collapsed_makers: PackedStringArray = []
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -630,6 +635,8 @@ func load_prefs() -> void:
 	if not CoreLanguage.is_language(core_language):
 		core_language = ""
 	compact_tiles       = JsonStore.get_bool(data, "compact_tiles",       compact_tiles)
+	group_by_maker      = JsonStore.get_bool(data, "group_by_maker",      group_by_maker)
+	collapsed_makers    = PackedStringArray(JsonStore.get_strings(data, "collapsed_makers"))
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -688,6 +695,8 @@ func _prefs_dict() -> Dictionary:
 		"player_name":       player_name,
 		"core_language":     core_language,
 		"compact_tiles":     compact_tiles,
+		"group_by_maker":    group_by_maker,
+		"collapsed_makers":  collapsed_makers,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

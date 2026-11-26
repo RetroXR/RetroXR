@@ -50,6 +50,7 @@ func _ready() -> void:
 	_group_art_lookup()
 	await _group_idle()
 	await _group_tiles()
+	await _group_makers()
 	await _group_local_counts()
 	_group_frame_cap()
 	await _group_trash()
@@ -311,6 +312,102 @@ func _visible_names(browser: SystemGridBrowser) -> Array:
 		if tile is Button and (tile as Button).visible:
 			out.append(str(tile.get_meta("filter_name", "")))
 	return out
+
+
+# ── makers/ — the system grids grouped under who made each machine ────────────
+
+## Every tile's filter name, in the order the page draws them, across every grid.
+func _all_visible_names(browser: SystemGridBrowser) -> Array:
+	var out: Array = []
+	for grid: GridContainer in browser._grids:
+		if not grid.visible:
+			continue
+		for tile: Node in grid.get_children():
+			if tile is Button and (tile as Button).visible:
+				out.append(str(tile.get_meta("filter_name", "")))
+	return out
+
+
+func _maker_headings(browser: SystemGridBrowser) -> Array:
+	var out: Array = []
+	for c: Node in browser._tiles_box.get_children():
+		if c is Button:
+			out.append((c as Button).text.substr(1).strip_edges())
+	return out
+
+
+func _group_makers() -> void:
+	if not _wanted("makers/"):
+		return
+	# A shipped system left out of the table would file under Other, where
+	# nobody looks for a Nintendo: every SystemInfo names its maker.
+	var missing := PackedStringArray()
+	for file: String in DirAccess.get_files_at("res://SystemInfo"):
+		var sid := file.trim_suffix(".remap").trim_suffix(".tres")
+		if file.trim_suffix(".remap").ends_with(".tres") and not SystemMakers.is_listed(sid):
+			missing.append(sid)
+	_eq(missing, PackedStringArray(), "makers/every shipped system names its maker")
+	var strays := PackedStringArray()
+	for sid: String in SystemMakers._MAKERS:
+		if not SystemMakers.LABELS.has(SystemMakers._MAKERS[sid]):
+			strays.append(sid)
+	_eq(strays, PackedStringArray(), "makers/and every maker named has a heading")
+	_eq(SystemMakers.maker_of("no_such_system"), SystemMakers.OTHER, "makers/an unknown system is Other")
+
+	_eq(SystemMakers.register_mod_maker("t.one:console", "sega", "t.one"), "", "makers/a mod names its platform's maker")
+	_eq(SystemMakers.maker_of("t.one:console"), "sega", "makers/and the platform files under it")
+	_ok(not SystemMakers.register_mod_maker("t.one:other", "segga", "t.one").is_empty(),
+		"makers/a maker that is no heading is refused, not filed under Other")
+	SystemMakers.drop_mod("t.one")
+	_eq(SystemMakers.maker_of("t.one:console"), SystemMakers.OTHER, "makers/a withdrawn mod's maker is gone")
+
+	var was_grouped := AppPrefs.group_by_maker
+	var was_shut := AppPrefs.collapsed_makers.duplicate()
+	AppPrefs.group_by_maker = true
+	AppPrefs.collapsed_makers = PackedStringArray()
+	var browser := SystemGridBrowser.new()
+	browser.allow_grouping = true
+	add_child(browser)
+	_spawned.append(browser)
+	await get_tree().process_frame
+	browser.set_systems([
+		{"systemid": "psx", "name": "PlayStation"},
+		{"systemid": "nes", "name": "NES"},
+		{"systemid": "genesis", "name": "Genesis"},
+		{"systemid": "gba", "name": "Game Boy Advance"},
+	])
+	_eq(_all_visible_names(browser), ["game boy advance", "nes", "genesis", "playstation"],
+		"makers/tiles stand in maker order, by name within a maker")
+	_eq(_maker_headings(browser), ["Nintendo   2", "Sega   1", "Sony   1"],
+		"makers/one heading a maker, with how many it holds")
+	_eq(browser._grids.size(), 3, "makers/and a grid under each")
+
+	AppPrefs.collapsed_makers = PackedStringArray(["nintendo"])
+	browser.refresh()
+	_eq(_all_visible_names(browser), ["genesis", "playstation"], "makers/a folded maker shows no tiles")
+	_eq(_maker_headings(browser).size(), 3, "makers/but keeps its heading, to open it again")
+	AppPrefs.collapsed_makers = PackedStringArray()
+	browser.refresh()
+
+	# A search answers in one run: a folded or far-off heading must not hide a hit.
+	browser._filter_edit.text = "e"
+	browser._on_filter_changed("e")
+	_eq([browser._grids.size(), _maker_headings(browser).size()], [1, 0],
+		"makers/a search is one grid with no headings")
+	_eq(_all_visible_names(browser), ["game boy advance", "genesis", "nes"],
+		"makers/holding what matched, by name")
+	browser._filter_edit.text = ""
+	browser._on_filter_changed("")
+	_eq(browser._grids.size(), 3, "makers/and clearing it brings the headings back")
+
+	AppPrefs.group_by_maker = false
+	browser.refresh()
+	_eq([browser._grids.size(), _maker_headings(browser).size()], [1, 0],
+		"makers/switched off, the grid is one run again")
+	_eq(_all_visible_names(browser), ["game boy advance", "genesis", "nes", "playstation"],
+		"makers/in name order")
+	AppPrefs.group_by_maker = was_grouped
+	AppPrefs.collapsed_makers = was_shut
 
 
 # ── cartridges/ — which systems the Cartridges grid has a tile for ────────────

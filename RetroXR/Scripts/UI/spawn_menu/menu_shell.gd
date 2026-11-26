@@ -66,7 +66,7 @@ class Rail extends MenuShell:
 	const NAME_PT := 14
 	const GROUP_GAP := 14
 
-	## page id -> [glyph Label, name Label], recoloured as the page changes.
+	## page id -> [glyph Label, name Label], recolored as the page changes.
 	var _faces: Dictionary = {}
 
 	func build(menu: Control, ctx: Dictionary) -> void:
