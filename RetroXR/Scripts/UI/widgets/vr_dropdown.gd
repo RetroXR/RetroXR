@@ -144,6 +144,22 @@ func _build(label_text: String, toggle_min_size: Vector2) -> void:
 
 # ── Public API ─────────────────────────────────────────────────────────────────
 
+## Put the name ABOVE the box instead of beside it, and let the box take the
+## width. For a dropdown in a narrow column (a settings card), where the name
+## and a 220 px box side by side leave the name a word a line.
+func stack() -> void:
+	if _label == null or _toggle == null or _label.get_parent() == self:
+		return
+	var row := _label.get_parent()
+	row.remove_child(_label)
+	add_child(_label)
+	move_child(_label, 0)
+	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toggle.custom_minimum_size.x = 0
+	_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toggle.clip_text = true
+
+
 ## Rebuild the option list. Does not emit item_selected.
 func set_options(options: Array, current_id: Variant) -> void:
 	_options = options

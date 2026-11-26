@@ -411,6 +411,7 @@ func _build(vr_mode: bool) -> void:
 		+ "they reach, so on a headset it starts off; the desktop keeps it."))
 
 	vbox.add_child(HSeparator.new())
+	MenuSettingGrid.arrange(vbox)
 
 
 ## A label and a switch on one row, as Glow and Screen Light are built.
@@ -418,6 +419,7 @@ func _toggle_row(vbox: VBoxContainer, text: String, on: bool, cb: Callable) -> V
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	row.custom_minimum_size = Vector2(0, 68)
+	MenuSettingGrid.mark(row)
 	vbox.add_child(row)
 	var lbl := Label.new()
 	lbl.text = text

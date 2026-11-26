@@ -115,6 +115,8 @@ const BASE := {
 		"top_nav": true,
 		# Sub-tabs as pills that wrap onto more rows (false: one row of chips).
 		"wrapping_tabs": true,
+		# Settings three across as cards (false: one full-width row a setting).
+		"setting_cards": false,
 	},
 }
 
@@ -201,6 +203,7 @@ const DARK := {
 		"native_controls": false,
 		"top_nav": false,
 		"wrapping_tabs": false,
+		"setting_cards": true,
 	},
 }
 

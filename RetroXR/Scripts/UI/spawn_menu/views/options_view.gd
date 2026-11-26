@@ -90,6 +90,8 @@ var _tabs: TabContainer = null
 ## "Don't Show Again".
 var _welcome_toggle: VRToggle = null
 var _pages: Array[ScrollContainer] = []
+## Each page's column of rows, in tab order: what MenuSettingGrid lays out.
+var _page_boxes: Array[VBoxContainer] = []
 ## The Console Names dropdown, reselected when the outlet region moves an unpicked one.
 var _region_names_drop: VRDropdown = null
 ## The Player Name field, whose placeholder shows the automatic name.
@@ -198,6 +200,8 @@ func _build() -> void:
 	_build_scraper_options(_page("Scraper"))
 	_build_retroachievements_options(_page("RetroAchievements"))
 	_build_debug_options(_page("Debug"))
+	for box: VBoxContainer in _page_boxes:
+		MenuSettingGrid.arrange(box)
 
 	_tabs.tab_changed.connect(func(_i: int) -> void: scroll_changed.emit(active_scroll()))
 	add_child(TabStrip.wrap(_tabs))
@@ -230,6 +234,7 @@ func _option_row(vbox: VBoxContainer, text: String, height := 68, subtitle := ""
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	row.custom_minimum_size = Vector2(0, height)
+	MenuSettingGrid.mark(row)
 	vbox.add_child(row)
 	if supported.is_valid():
 		_support_row(row, supported)
@@ -295,6 +300,7 @@ func _page(title: String, icon: Texture2D = null) -> VBoxContainer:
 	page.add_child(vbox)
 	_tabs.add_child(page)
 	_pages.append(page)
+	_page_boxes.append(vbox)
 	if icon != null:
 		_tabs.set_tab_icon(_tabs.get_tab_count() - 1, icon)
 	return vbox

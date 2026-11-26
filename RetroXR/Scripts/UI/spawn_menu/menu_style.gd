@@ -205,8 +205,9 @@ static func close_button(row: Container, on_close: Callable, padded := true,
 
 ## Explanatory small print under a control. Wraps, because these are sentences.
 static func hint(text: String) -> Label:
-	var l := label(text, 16, COLOR_DESC)
+	var l := label(text, MenuTheme.metric(&"hint_font"), COLOR_DESC)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	MenuSettingGrid.mark_hint(l)
 	return l
 
 
@@ -278,6 +279,7 @@ static func _switch_row(parent: Container, text: String, initial_on: bool,
 	var row := HBoxContainer.new()
 	row.custom_minimum_size = Vector2(0, height)
 	row.add_theme_constant_override("separation", 8)
+	MenuSettingGrid.mark(row)
 	parent.add_child(row)
 
 	var lbl := Label.new()
@@ -330,9 +332,18 @@ static func menu_slider_row(parent: Container, text: String, minv: float, maxv: 
 static func _slider_row(parent: Container, text: String, minv: float, maxv: float,
 		step: float, value_width: int, name_size: int, value_size: int,
 		name_color: Color, value_color: Color, height: int, separation: int) -> Array:
+	# In a theme that lays settings out as cards the two lines are one thing to
+	# place, so they go in a cell of their own; otherwise straight on the page,
+	# as two rows, the way every caller has always found them.
+	var into := parent
+	if MenuTheme.flag(&"setting_cards"):
+		into = VBoxContainer.new()
+		into.add_theme_constant_override("separation", 2)
+		MenuSettingGrid.mark(into)
+		parent.add_child(into)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", separation)
-	parent.add_child(head)
+	into.add_child(head)
 
 	var name_lbl := Label.new()
 	name_lbl.text = text
@@ -354,7 +365,7 @@ static func _slider_row(parent: Container, text: String, minv: float, maxv: floa
 	slider.step = step
 	slider.custom_minimum_size = Vector2(0, height)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(slider)
+	into.add_child(slider)
 	return [slider, val_lbl, name_lbl]
 
 
