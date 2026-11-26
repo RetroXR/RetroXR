@@ -1367,6 +1367,90 @@ controls on a reshelled Model by name (`ButtonA`, `ButtonB`, `Select`, `Start`,
 that node; move its `PackMount` after `ready` if your pack sits elsewhere.
 `xenu.vbpad` is the worked example.
 
+## The menu: themes and pages
+
+Two working examples are in `docs/examples/mods/`: copy one into `RetroXR/mods/`.
+
+### A theme
+
+```gdscript
+api.register_menu_theme("you.mymod:amber", {
+	"label": "Amber",
+	"tokens": {
+		"colors": {"accent": "#ffb000", "bg": "#1a1410", "switch_on": "#ffb000"},
+		"metrics": {"radius": 18},
+	},
+})
+```
+
+The player picks it under OPTIONS > General > Menu Theme, and the menu is rebuilt
+with it. `tokens` has three tables, `colors`, `metrics` and `flags`; every name is
+in `Scripts/UI/theme/menu_theme_tokens.gd` (`BASE`). What a theme leaves out is the
+default theme's, so one that names an accent is the default menu in that color. A
+color is `"#rrggbb"`, `"#rrggbbaa"` or `[r, g, b(, a)]`. A name the game does not
+know is reported on the mod's page and ignored, so a theme written for a newer
+build still loads. `"tokens_file": "res://mods/you.mymod/theme.json"` reads the
+same tables from a file instead.
+
+The flags change the layout, not only the paint: `top_nav` (a row of pages across
+the top instead of the rail), `wrapping_tabs`, `setting_groups`, `spawn_tiles`,
+`switch_captions`, `native_controls`.
+
+A theme can also bring code:
+
+- `"shell": "res://mods/you.mymod/my_shell.gd"`, a script that `extends MenuShell`
+  and frames the menu itself. `build(menu, ctx)` is given `ctx.pages` (each
+  `{id, label, short, icon, group, hint}`), the Controls to place (`ctx.banner`,
+  `ctx.content`, `ctx.footer`) and two callables, `ctx.on_page` (call with a page
+  id) and `ctx.on_close`. Also implement `set_active(page_id)`, and keep each
+  page's button in `_buttons[page_id]`. The built-in `Rail` and `Top` in
+  `menu_shell.gd` are the reference.
+- `"pages": {"about": "res://mods/you.mymod/about.tscn"}`, a Control scene shown
+  in place of a built-in page (`spawn scene net cores mods controls graphics
+  options about`). A root with `setup_page(ctx)` is handed `{menu, page_id}`.
+
+A theme with either is guarded. If the menu does not finish building with it, the
+next menu uses the default theme and tells the player; a shell or page that will
+not load falls back to the built-in one. Test a scripted theme at the smallest and
+largest panel sizes (the player can resize the menu) and in a headset.
+
+### A page of your own
+
+```gdscript
+api.register_menu_page("you.mymod:options", {
+	"label": "My Mod",
+	"under": "options",        # a tab beside General, Systems ...; "" = its own rail button
+	"settings": [
+		{"type": "switch", "key": "enabled", "label": "Do the Thing", "default": true,
+			"hint": "Shown when the row is pointed at."},
+		{"type": "slider", "key": "amount", "label": "How Much", "default": 0.5,
+			"min": 0.0, "max": 1.0, "step": 0.05},
+		{"type": "dropdown", "key": "style", "label": "Style", "default": "soft",
+			"options": [["Soft", "soft"], ["Sharp", "sharp"]]},
+		{"type": "text", "key": "name", "label": "Name", "default": ""},
+		{"type": "note", "label": "Plain text."},
+	],
+})
+```
+
+`under` is `spawn`, `scene`, `net`, `mods`, `cores` or `options`, or empty for a
+button on the rail (`"icon"` takes a `MenuIcons` codepoint). The rows are built by
+the menu, so they wear whatever theme is on. Each is kept for your mod in
+`user://mods/<id>/settings.json` and read back through `api.settings()`:
+
+```gdscript
+var settings := api.settings()
+var amount: float = settings.get_value("amount", 0.5)
+settings.changed.connect(func(key, value): ...)
+settings.set_value("amount", 0.8)
+```
+
+For anything rows cannot do, give `"scene"` (a Control scene in your folder)
+instead of `"settings"`; its root's `setup_page(ctx)` gets `{menu, settings,
+page_id}`. Build it with `MenuStyle`'s helpers so it follows the theme.
+
+A page appears and goes with its mod, in place.
+
 ## Attaching to existing code
 
 ```gdscript
