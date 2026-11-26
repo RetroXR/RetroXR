@@ -508,17 +508,18 @@ func _group_thumbs() -> void:
 	baker._queue.clear()
 	baker._queued.clear()
 
-	# A kind of thing that proves slow to build is found out after two of them.
+	# A kind of thing that proves slow to build is found out, but not by one bad bake.
 	baker._note_cost("game|snes|false", 400.0)
 	_ok(not baker._is_slow("game|snes|false"), "thumbs/the first of a kind is not held against it")
 	baker._note_cost("game|snes|false", 50.0)
-	_ok(not baker._is_slow("game|snes|false"), "thumbs/nor is one slow bake")
 	baker._note_cost("game|snes|false", 50.0)
-	_ok(baker._is_slow("game|snes|false"), "thumbs/two that average over the budget make a kind slow")
+	_ok(not baker._is_slow("game|snes|false"), "thumbs/nor are two slow bakes")
+	baker._note_cost("game|snes|false", 50.0)
+	_ok(baker._is_slow("game|snes|false"), "thumbs/three over the budget, and most of them, make a kind slow")
 	baker._note_cost("case|psx|true", 400.0)
-	baker._note_cost("case|psx|true", 4.0)
-	baker._note_cost("case|psx|true", 5.0)
-	_ok(not baker._is_slow("case|psx|true"), "thumbs/and a kind that is quick stays quick")
+	for ms: float in [4.0, 50.0, 5.0, 48.0, 4.0, 47.0, 5.0, 3.0]:
+		baker._note_cost("case|psx|true", ms)
+	_ok(not baker._is_slow("case|psx|true"), "thumbs/a kind that is mostly quick stays quick, whatever its one-off costs")
 	baker.queue_free()
 
 

@@ -142,6 +142,8 @@ const _OVERHANG_MOVING_SHAPE := "OverhangMovingShape"
 
 ## The model's own label face, when a real cart model is in use.
 var _model_label: MeshInstance3D = null
+## What _label_face_bounds has measured: "mesh|axis|placement" -> AABB.
+static var _face_bounds: Dictionary = {}
 # True while a handheld slot owns the shapes — see set_seated_grab_stub.
 var _stub_seated := false
 
@@ -544,12 +546,27 @@ func _add_box(holder: Node, shape_name: String, bounds: AABB) -> void:
 ## polygon lies in the label plane either way.
 ##
 ## `axis` picks the face: 2 for the front, 1 for an edge strip.
+##
+## Remembered by mesh, face and placement. Reading a mesh's vertices back asks
+## the renderer for them, and with the room drawn on a thread of its own that
+## WAITS for the renderer: a frame or two of the main thread, on every cartridge
+## built (25 to 50 ms each on a desktop, the whole cost of spawning one). Every
+## cartridge of one body has the same label in the same place, so it is read once.
 func _label_face_bounds(mi: MeshInstance3D, axis: int = 2) -> AABB:
 	var xf := global_transform.affine_inverse() * mi.global_transform
 	var full: AABB = xf * mi.get_aabb()
 	var mesh := mi.mesh
 	if mesh == null:
 		return full
+	var memo := "%d|%d|%s" % [mesh.get_rid().get_id(), axis, xf]
+	if _face_bounds.has(memo):
+		return _face_bounds[memo]
+	var found := _read_label_face_bounds(mesh, xf, full, axis)
+	_face_bounds[memo] = found
+	return found
+
+
+static func _read_label_face_bounds(mesh: Mesh, xf: Transform3D, full: AABB, axis: int) -> AABB:
 	var acc := AABB()
 	var first := true
 	for s in mesh.get_surface_count():

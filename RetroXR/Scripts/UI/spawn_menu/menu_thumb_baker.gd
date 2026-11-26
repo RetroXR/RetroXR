@@ -91,7 +91,7 @@ var _decoded_lock := Mutex.new()
 ## non-stalling read gives the same pixels as the stalling one.
 var _async_read := -1
 var _stats := {"baked": 0, "loaded": 0, "build_ms": 0.0, "draw_ms": 0.0, "worst_ms": 0.0, "skipped": 0}
-## What each KIND of thing has cost to build so far: class -> [bakes, ms in all].
+## What each KIND of thing has cost to build so far: class -> [bakes, bakes over budget].
 ## A class is the kind, the system and whether it has label art, because those
 ## decide the cost: an unscraped cartridge paints a label of its own and reads
 ## it back, which is fifty milliseconds a cartridge on a desktop.
@@ -466,25 +466,29 @@ static func _local_to(root: Node3D, node: Node3D) -> Transform3D:
 	return out
 
 
-## A class is slow once two of its bakes after the first (which pays for
-## loading the scene and the model) have averaged over the budget.
+## A class is slow once three of its bakes have been over the budget and those
+## are most of them. Not an average: a kind pays once for things that are not
+## its fault (the first of a body reads its label's shape back from the
+## renderer, the first with art compiles a material), and one of those would
+## carry an average over the line by itself.
 func _is_slow(cost_class: String) -> bool:
-	var cost: Array = _costs.get(cost_class, [0, 0.0])
-	return int(cost[0]) >= 2 and float(cost[1]) / int(cost[0]) > slow_msec()
+	var cost: Array = _costs.get(cost_class, [0, 0])
+	return int(cost[1]) >= 3 and int(cost[1]) * 2 > int(cost[0])
 
 
 func _note_cost(cost_class: String, ms: float) -> void:
 	if not _costs.has(cost_class):
 		# The first of a kind is not counted: it paid for the scene and the model.
-		_costs[cost_class] = [0, 0.0]
+		_costs[cost_class] = [0, 0]
 		return
 	var was_slow := _is_slow(cost_class)
 	var cost: Array = _costs[cost_class]
 	cost[0] = int(cost[0]) + 1
-	cost[1] = float(cost[1]) + ms
+	if ms > slow_msec():
+		cost[1] = int(cost[1]) + 1
 	if not was_slow and _is_slow(cost_class):
-		print("[Thumbs] %s is slow to build here (%.0f ms each, over %.0f): %s"
-			% [cost_class, float(cost[1]) / int(cost[0]), slow_msec(),
+		print("[Thumbs] %s is slow to build here (%d of %d over %.0f ms): %s"
+			% [cost_class, int(cost[1]), int(cost[0]), slow_msec(),
 			"no more are made this run" if _on_quest() else "they are made one at a long rest"])
 
 
