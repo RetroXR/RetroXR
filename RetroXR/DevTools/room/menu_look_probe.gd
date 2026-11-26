@@ -9,14 +9,15 @@
 ##     "$godot" --path RetroXR --resolution 640x480 --position 20,20 \
 ##         res://DevTools/room/menu_look_probe.tscn -- --out=/tmp/menu_look
 ##
-## `--only=SPAWN,OPTIONS` keeps it to some pages; `--theme=<id>` shows a menu
+## `--size=1600x1100` is the panel's size in viewport pixels, which the player
+## can drag from 1600x1100 to 4000x2600 (CurvedPanel): a layout is not checked
+## until it has been seen at both ends. `--only=SPAWN,OPTIONS` keeps it to some pages; `--theme=<id>` shows a menu
 ## theme other than the player's (not saved). It presses nothing but navigation.
 ## The pages are the machine's own: its systems, its games, its mods.
 extends Node
 
 const MENU := preload("res://Scenes/UI/spawn_menu.tscn")
-const SIZE := Vector2i(2200, 1800)
-const OUT_SIZE := Vector2i(1100, 900)
+var _size := Vector2i(2200, 1800)
 
 var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
@@ -31,6 +32,10 @@ func _ready() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--only="):
 			_only = a.trim_prefix("--only=").to_upper().split(",", false)
+		elif a.begins_with("--size="):
+			var parts := a.trim_prefix("--size=").split("x")
+			if parts.size() == 2:
+				_size = Vector2i(int(parts[0]), int(parts[1]))
 		elif a.begins_with("--theme="):
 			_set_theme(a.trim_prefix("--theme="))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -39,7 +44,7 @@ func _ready() -> void:
 		get_tree().quit(1))
 
 	_sub = SubViewport.new()
-	_sub.size = SIZE
+	_sub.size = _size
 	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_sub.transparent_bg = false
 	add_child(_sub)
@@ -107,7 +112,9 @@ func _visible_tabs() -> TabContainer:
 func _shoot(shot: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := _sub.get_texture().get_image()
-	img.resize(OUT_SIZE.x, OUT_SIZE.y, Image.INTERPOLATE_LANCZOS)
+	# At the menu's logical size (its ui_scale is 2), which is what it is laid out in.
+	@warning_ignore("integer_division")
+	img.resize(_size.x / 2, _size.y / 2, Image.INTERPOLATE_LANCZOS)
 	var file := "%02d_%s.png" % [_shots, shot.to_lower().replace(" ", "_").replace("/", "")]
 	var err := img.save_png(_out.path_join(file))
 	if err != OK:

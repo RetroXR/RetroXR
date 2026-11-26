@@ -29,6 +29,8 @@ var _row: HBoxContainer = null
 var _row_scroll: ScrollContainer = null
 var _sub_row: HBoxContainer = null
 var _sub_scroll: ScrollContainer = null
+## The second row with its arrows: what is shown and hidden.
+var _sub_holder: Control = null
 ## chip key (a tab title, or a group name) -> Button.
 var _chips: Dictionary = {}
 ## The group whose members the second row is showing, or "".
@@ -61,11 +63,12 @@ func _build(tabs: TabContainer, groups: Dictionary) -> void:
 
 	_row_scroll = _strip()
 	_row = _row_scroll.get_child(0) as HBoxContainer
-	add_child(_row_scroll)
+	add_child(_with_arrows(_row_scroll, MenuTheme.metric(&"chip_height")))
 	_sub_scroll = _strip()
 	_sub_row = _sub_scroll.get_child(0) as HBoxContainer
-	_sub_scroll.visible = false
-	add_child(_sub_scroll)
+	_sub_holder = _with_arrows(_sub_scroll, SUB_HEIGHT)
+	_sub_holder.visible = false
+	add_child(_sub_holder)
 
 	var seen_groups := {}
 	for i in tabs.get_tab_count():
@@ -98,6 +101,44 @@ func _strip() -> ScrollContainer:
 	row.add_theme_constant_override("separation", 8)
 	scroll.add_child(row)
 	return scroll
+
+
+## `scroll` between two arrows that show only while the row is wider than the
+## panel. A chip off the edge has to be reachable by a laser, and a laser
+## cannot drag a row sideways: the panel can be made too narrow for eight chips.
+func _with_arrows(scroll: ScrollContainer, height: int) -> HBoxContainer:
+	var holder := HBoxContainer.new()
+	holder.add_theme_constant_override("separation", 4)
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var arrows: Array[Button] = []
+	for glyph: int in [MenuIcons.BACK, MenuIcons.FOLDED]:
+		var btn := Button.new()
+		btn.theme_type_variation = &"QuietButton"
+		btn.add_theme_font_override("font", MenuIcons.symbols())
+		btn.add_theme_font_size_override("font_size", 22)
+		btn.text = String.chr(glyph)
+		btn.custom_minimum_size = Vector2(height, height)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.visible = false
+		arrows.append(btn)
+	var step := func(way: int) -> void:
+		scroll.scroll_horizontal += way * int(maxf(scroll.size.x * 0.6, 120.0))
+	arrows[0].pressed.connect(func() -> void: step.call(-1))
+	arrows[1].pressed.connect(func() -> void: step.call(1))
+	holder.add_child(arrows[0])
+	holder.add_child(scroll)
+	holder.add_child(arrows[1])
+	var row := scroll.get_child(0) as Control
+	# Asked of the HOLDER's width, which the arrows cannot change: asking the
+	# scroll would flicker, each arrow shown narrowing it and hidden widening it.
+	var sync := func() -> void:
+		var over := row.get_combined_minimum_size().x > holder.size.x + 1.0
+		for btn: Button in arrows:
+			btn.visible = over
+	holder.resized.connect(sync)
+	row.minimum_size_changed.connect(sync)
+	sync.call_deferred()
+	return holder
 
 
 func _chip(key: String, text: String, icon: Texture2D, sub: bool, on_press: Callable) -> Button:
@@ -146,7 +187,7 @@ func _show_sub_row(group: String) -> void:
 		_chips.erase("sub:" + (child as Button).text)
 		_sub_row.remove_child(child)
 		child.queue_free()
-	_sub_scroll.visible = not group.is_empty()
+	_sub_holder.visible = not group.is_empty()
 	if group.is_empty():
 		return
 	for i in _tabs.get_tab_count():

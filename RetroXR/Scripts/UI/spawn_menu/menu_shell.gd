@@ -65,6 +65,13 @@ class Rail extends MenuShell:
 	const GLYPH_PT := 30
 	const NAME_PT := 14
 	const GROUP_GAP := 14
+	## The least a button may be squeezed to, its name dropped: a laser's target.
+	const BUTTON_MIN := 40
+	const BUTTON_GAP := 4
+
+	## The gaps between groups, closed up when the panel is short.
+	var _gaps: Array[Control] = []
+	var _rail: Control = null
 
 	## page id -> [glyph Label, name Label], recolored as the page changes.
 	var _faces: Dictionary = {}
@@ -86,8 +93,13 @@ class Rail extends MenuShell:
 		row.add_child(rail)
 
 		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 4)
+		column.add_theme_constant_override("separation", BUTTON_GAP)
 		rail.add_child(column)
+		_rail = rail
+		# The rail's buttons must never be taller than the panel: it is read from
+		# the MENU's height, which nothing in the rail can stretch.
+		menu.resized.connect(func() -> void: _fit(menu.size.y))
+		_fit.call_deferred(menu.size.y)
 
 		var last_group := ""
 		for page: Dictionary in ctx["pages"]:
@@ -98,7 +110,9 @@ class Rail extends MenuShell:
 				push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				column.add_child(push)
 			elif not last_group.is_empty() and group != last_group:
-				column.add_child(MenuStyle.spacer(GROUP_GAP))
+				var gap := MenuStyle.spacer(GROUP_GAP)
+				_gaps.append(gap)
+				column.add_child(gap)
 			last_group = group
 			column.add_child(_page_button(page, ctx["on_page"]))
 
@@ -121,6 +135,29 @@ class Rail extends MenuShell:
 		var content: Control = ctx["content"]
 		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		body.add_child(content)
+
+	## Make the buttons fit `height`. The panel can be dragged down to 550 px
+	## tall and ten full buttons want 780: first the gaps between groups close,
+	## then the names go and the buttons shrink to their glyphs.
+	func _fit(height: float) -> void:
+		if _rail == null or height <= 0.0:
+			return
+		var count := _faces.size()
+		var room := height - 12.0 - BUTTON_GAP * (count - 1)
+		var gaps := float(_gaps.size()) * (GROUP_GAP + BUTTON_GAP)
+		var roomy := room - gaps >= count * BUTTON_HEIGHT
+		var named := room >= count * (BUTTON_MIN + 14.0)
+		var each := BUTTON_HEIGHT
+		if not roomy:
+			each = clampi(int(floor(room / count)), BUTTON_MIN, BUTTON_HEIGHT)
+		for gap: Control in _gaps:
+			gap.visible = roomy
+		for btn: Button in _faces:
+			btn.custom_minimum_size.y = each
+			((_faces[btn] as Array)[1] as Label).visible = named
+			# With no name under it the tooltip has to say what the button is.
+			if not named and btn.tooltip_text.is_empty():
+				btn.tooltip_text = ((_faces[btn] as Array)[1] as Label).text
 
 	func _page_button(page: Dictionary, on_page: Callable) -> Button:
 		var id := str(page["id"])

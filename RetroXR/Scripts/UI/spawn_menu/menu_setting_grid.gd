@@ -34,6 +34,10 @@
 ## row the view hides takes its line with it, and a group with nothing showing
 ## is not drawn.
 ##
+## The panel can be dragged from 800 to 2000 logical pixels wide, so the number
+## of columns is the page's to decide as it is resized: one where two would
+## squeeze a name against its control, three where there is the room.
+##
 ## Only in a theme with the `setting_groups` flag; RetroXR Classic keeps its rows.
 class_name MenuSettingGrid
 extends RefCounted
@@ -53,6 +57,9 @@ const LABEL_MIN_WIDTH := 96.0
 const ROW_HEIGHT := 44
 const ROW_PAD_Y := 5
 const HINT_LINES := 2
+## The narrowest a column of groups may be: a name, a slider and its value.
+const COLUMN_MIN_WIDTH := 400.0
+const COLUMNS_MAX := 3
 
 
 static func mark(control: Control) -> void:
@@ -92,9 +99,10 @@ static func arrange(page: BoxContainer) -> void:
 	if groups.is_empty():
 		return
 	var rows := 0
-	# Two columns while the groups coming are narrow; a wide one ends the pair.
-	var pair: HBoxContainer = null
-	var weights := [0, 0]
+	# A band is a run of narrow groups, shared out over columns; a wide group
+	# ends the band and takes the page's width.
+	var bands: Array = []
+	var band := {}
 	for group: Dictionary in groups:
 		var items: Array = group["items"]
 		if items.is_empty():
@@ -102,17 +110,72 @@ static func arrange(page: BoxContainer) -> void:
 		rows += items.size()
 		var block := _group(group)
 		if bool(group["wide"]):
-			pair = null
+			band = {}
 			page.add_child(block)
 			continue
-		if pair == null:
-			pair = _pair()
-			page.add_child(pair)
-			weights = [0, 0]
-		var side := 0 if int(weights[0]) <= int(weights[1]) else 1
-		pair.get_child(side).add_child(block)
-		weights[side] = int(weights[side]) + items.size() + 2
+		if band.is_empty():
+			band = {"box": _band(), "blocks": [], "weights": [], "columns": 0}
+			bands.append(band)
+			page.add_child(band["box"])
+		(band["blocks"] as Array).append(block)
+		(band["weights"] as Array).append(items.size() + 2)
 	print("[Menu] %s: %d rows in %d groups" % [_page_name(page), rows, groups.size()])
+	if bands.is_empty():
+		return
+	var scroll := page.get_parent() as ScrollContainer
+	var fit := func() -> void:
+		var columns := _columns_for(scroll)
+		for b: Dictionary in bands:
+			_share_out(b, columns)
+	if scroll != null:
+		scroll.resized.connect(fit)
+	fit.call()
+
+
+## How many columns of groups fit across `scroll`. Measured from the scroll,
+## never from the columns: their width follows their content's, and reading it
+## back to choose their number latches on the first wide measurement.
+static func _columns_for(scroll: ScrollContainer) -> int:
+	if scroll == null or scroll.size.x <= 0.0:
+		return 2
+	var avail := scroll.size.x
+	var bar := scroll.get_v_scroll_bar()
+	if bar != null:
+		avail -= bar.get_combined_minimum_size().x
+	var gap := float(MenuTheme.metric(&"gap") + 4)
+	return clampi(int(floor((avail + gap) / (COLUMN_MIN_WIDTH + gap))), 1, COLUMNS_MAX)
+
+
+## Share a band's groups out over `columns` columns, each group to whichever
+## column is shortest so far, in the order the page was written.
+static func _share_out(band: Dictionary, columns: int) -> void:
+	var blocks: Array = band["blocks"]
+	columns = mini(columns, blocks.size())
+	if columns == int(band["columns"]):
+		return
+	band["columns"] = columns
+	var box := band["box"] as HBoxContainer
+	for block: Control in blocks:
+		if block.get_parent() != null:
+			block.get_parent().remove_child(block)
+	for old: Node in box.get_children():
+		box.remove_child(old)
+		old.queue_free()
+	var heights: Array[int] = []
+	for i in columns:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		column.add_theme_constant_override("separation", MenuTheme.metric(&"gap") + 6)
+		box.add_child(column)
+		heights.append(0)
+	for i in blocks.size():
+		var side := 0
+		for c in columns:
+			if heights[c] < heights[side]:
+				side = c
+		box.get_child(side).add_child(blocks[i])
+		heights[side] += int((band["weights"] as Array)[i])
 
 
 static func _page_name(page: Node) -> String:
@@ -168,17 +231,11 @@ static func _read(page: BoxContainer) -> Array:
 	return groups
 
 
-static func _pair() -> HBoxContainer:
-	var pair := HBoxContainer.new()
-	pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pair.add_theme_constant_override("separation", MenuTheme.metric(&"gap") + 4)
-	for i in 2:
-		var column := VBoxContainer.new()
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		column.add_theme_constant_override("separation", MenuTheme.metric(&"gap") + 6)
-		pair.add_child(column)
-	return pair
+static func _band() -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", MenuTheme.metric(&"gap") + 4)
+	return box
 
 
 ## One group: its heading, and a panel of its rows.
