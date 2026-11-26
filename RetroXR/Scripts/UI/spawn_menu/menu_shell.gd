@@ -103,8 +103,14 @@ class Rail extends MenuShell:
 		_rail = rail
 		# The rail's buttons must never be taller than the panel: it is read from
 		# the MENU's height, which nothing in the rail can stretch.
-		menu.resized.connect(func() -> void: _fit(menu.size))
-		_fit.call_deferred(menu.size)
+		# Read when it runs, not when it is queued: on a panel that is its full
+		# size before the menu is built there is no later `resized`, and the size
+		# captured here was the menu's before its first layout.
+		var fit := func() -> void:
+			if is_instance_valid(menu):
+				_fit(menu.size)
+		menu.resized.connect(fit)
+		fit.call_deferred()
 
 		var last_group := ""
 		for page: Dictionary in ctx["pages"]:

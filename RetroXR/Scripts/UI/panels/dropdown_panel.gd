@@ -57,8 +57,33 @@ func show_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, options: Array,
 		return
 	_size_to(host, toggle_rect, DropdownOptions2D.wanted_size(options.size(), columns,
 		DropdownOptions2D.column_px(options, font, 22)))
+	ui.row_height = DropdownOptions2D.ROW_H
+	ui.set_title("")
 	ui.set_options(options, current_id, font, 22, columns, disabled)
 	_place(host, toggle_rect)
+
+
+## A card of ACTIONS rather than of choices: nothing is ticked, the rows are
+## `row_px` tall with `font_size` text (in the host's viewport pixels, which
+## are half a logical pixel on the spawn menu), and the card may be as tall as
+## the host. `anchor` is what it opens in front of.
+## options: [[label, id, (Texture2D), (variation)], ...]
+func show_actions_for(host: XRToolsViewport2DIn3D, anchor: Rect2, title: String, options: Array,
+		font: Font = null, font_size: int = 34, row_px: int = 88, disabled: Array = []) -> void:
+	var ui := _ensure_ui() as DropdownOptions2D
+	if ui == null:
+		return
+	ui.row_height = row_px
+	var want := DropdownOptions2D.wanted_size(options.size(), 1,
+		DropdownOptions2D.column_px(options, font, font_size), row_px)
+	if not title.is_empty():
+		# The title, and the gap under it: a pixel short and the list grows a scroll bar.
+		want.y += DropdownOptions2D.TITLE_PX + 8
+	ui.set_title(title, font_size)
+	_size_to(host, anchor, want, host.viewport_size.y - 40.0)
+	# Nothing is "the current one" on a card of actions.
+	ui.set_options(options, &"__none__", font, font_size, 1, disabled)
+	_place(host, anchor)
 
 
 ## The multi-select, orderable card (options_scene must be PRIORITY_2D).
@@ -75,7 +100,8 @@ func show_priority_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, title: S
 
 
 ## Size the quad and its viewport for a card that wants `want` pixels.
-func _size_to(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, want: Vector2) -> void:
+func _size_to(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, want: Vector2,
+		max_px_h: float = MAX_PANEL_PX_H) -> void:
 	_host = host
 	if host.screen_size.x > 0.0 and host.viewport_size.x > 0.0:
 		_m_per_px = host.screen_size.x / host.viewport_size.x
@@ -83,7 +109,7 @@ func _size_to(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, want: Vector2) ->
 	# any host is known, so doing it there would leave the layer at its default.
 	_viewport.collision_layer = host.collision_layer
 	var px_w := maxf(maxf(toggle_rect.size.x, MIN_PANEL_PX_W), want.x)
-	var px_h := minf(want.y, MAX_PANEL_PX_H)
+	var px_h := minf(want.y, max_px_h)
 
 	# Through with_flat_geometry: writing screen_size runs the addon's setter,
 	# which assigns mesh.size — a property the arc's ArrayMesh does not have. Done

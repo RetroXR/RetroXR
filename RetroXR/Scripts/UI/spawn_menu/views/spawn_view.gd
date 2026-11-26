@@ -2593,7 +2593,8 @@ func _on_rom_delete_pressed(index: int, state: Button) -> void:
 
 	if _romm_delete_armed != index:
 		_romm_delete_armed = index
-		state.text = String.chr(MenuIcons.ERROR)
+		if state != null:
+			state.text = String.chr(MenuIcons.ERROR)
 		var forever := str(model["source"]) == "local"
 		show_notice("Tap again to %s" % ("delete permanently" if forever else "delete local copy"), 3.0)
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:

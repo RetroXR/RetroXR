@@ -26,6 +26,10 @@ const BASE := {
 		"overlay": Color(0.06, 0.06, 0.13, 0.98),
 		# A page that covers the page under it (a game's page, its saves).
 		"page": Color(0.1, 0.1, 0.2),
+		# A card on its own quad in front of the menu (a dropdown's list, a
+		# game's menu), and the edge that sets it apart from what is behind it.
+		"popout": Color(0.16, 0.16, 0.32),
+		"popout_border": Color(0.55, 0.55, 0.90),
 		"plate": Color(1, 1, 1, 0.05),
 		"field": Color(0.1, 0.1, 0.1, 0.6),
 		"separator": Color(1, 1, 1, 0.12),
@@ -150,6 +154,8 @@ const DARK := {
 		"surface_raised": Color(0.18, 0.192, 0.228),
 		"overlay": Color(0.06, 0.064, 0.078, 0.985),
 		"page": Color(0.085, 0.09, 0.108),
+		"popout": Color(0.125, 0.134, 0.16),
+		"popout_border": Color(0.33, 0.56, 1.0),
 		"plate": Color(1, 1, 1, 0.045),
 		"field": Color(0.04, 0.043, 0.052, 0.9),
 		"separator": Color(1, 1, 1, 0.08),

@@ -14,9 +14,13 @@
 ##   +--------------------+
 ##
 ## Everything else a row offered (saves, the manual, the key chip, a memory
-## pack's contents, the shell's colors, deleting it) is on the game's page,
-## each with its name written out. Holding the picture still opens the shell
-## and body choices, as holding a row did.
+## pack's contents, the shell's colors, deleting it) is on the game's MENU: a
+## card on its own quad that opens in front of the tile, as a dropdown's list
+## does, each thing to do with its name written out. Holding the picture still
+## opens the shell and body choices, as holding a row did.
+##
+## Off a 3D panel (a flat scene, a probe) there is no quad to open, and the
+## same actions are a page over the list instead (show_page).
 ##
 ## The tiles are the SAME pooled list as the rows (VirtualRowList, with
 ## columns), bound from the same row models, so a library of a hundred thousand
@@ -41,6 +45,11 @@ const NEXT_GLYPH := 0xF0142      # md-chevron_right
 
 var _view: SpawnMenuSpawnView = null
 var _list: VirtualRowList = null
+## The game menu's quad, a child of the menu's own, made on first use.
+var _popout: DropdownPanel = null
+## The game the menu is open for (its _facts), and the tile it opened from.
+var _menu_facts: Dictionary = {}
+var _menu_anchor: Control = null
 
 
 func _init(view: SpawnMenuSpawnView) -> void:
@@ -60,6 +69,9 @@ func attach(list: VirtualRowList) -> void:
 	list.set_row_builder(_build_tile)
 	list.set_row_binder(_bind_tile)
 	list.resized.connect(_fit_columns)
+	# The menu belongs to a tile; a list that scrolls takes the tile from under it.
+	list.window_moved.connect(close_menu)
+	list.tree_exiting.connect(close_menu)
 	_fit_columns()
 
 
@@ -199,7 +211,7 @@ func _build_tile() -> Control:
 	name_btn.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE)
 	name_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	name_btn.offset_top = -NAME_HEIGHT
-	name_btn.tooltip_text = "This game's page: saves, manual and more"
+	name_btn.tooltip_text = "More to do with this game: saves, manual, case, delete"
 	tile.add_child(name_btn)
 	return tile
 
@@ -319,7 +331,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 	picture.disabled = false
 
 	name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
-	name_btn.pressed.connect(show_page.bind(index))
+	name_btn.pressed.connect(show_menu.bind(index, tile))
 
 	art.texture = _picture_for(f)
 	# The file's own name, as it would be printed on a blank label.
@@ -424,7 +436,150 @@ func _show_variants(f: Dictionary) -> void:
 	_view._show_rom_variants_panel(game, str(f["systemid"]))
 
 
-# ── The game's page ───────────────────────────────────────────────────────────
+# ── The game's menu ───────────────────────────────────────────────────────────
+
+## What can be done with a game, in the order it is offered: [[label, id,
+## null, variation], ...]. One list for the menu's card and for the page.
+func _actions(f: Dictionary) -> Array:
+	var out: Array = []
+	var add := func(glyph: int, text: String, id: String, variation: StringName = &"") -> void:
+		out.append(["%s   %s" % [String.chr(glyph), text], id, null, variation])
+	var systemid: String = f["systemid"]
+	var local_path: String = f["local_path"]
+	if bool(f["downloading"]):
+		add.call(MenuIcons.CROSS, "Cancel the download", "cancel_download", &"DangerButton")
+		return out
+	if local_path.is_empty():
+		if bool(f["reachable"]):
+			add.call(MenuIcons.DOWNLOAD, "Download (%s)" % ByteSize.human(_size_of(f)), "download", &"InfoButton")
+		return out
+	var what := "disc" if MediaDimensions.is_disc_system(systemid) else "cartridge"
+	if ArcadeDiscs.applies(systemid) or NaomiGdRom.NAOMI_SYSTEMS.has(SystemIds.canonical(systemid)):
+		what = "board"
+	if bool(f["is_pack"]):
+		what = "memory pack"
+	add.call(MenuIcons.PLUS, "Spawn the %s" % what, "spawn", &"PrimaryButton")
+	if bool(f["has_case"]):
+		add.call(MenuIcons.CASE, "Spawn it in its case", "case", &"PrimaryButton")
+	if bool(f["gd_game"]):
+		add.call(MenuIcons.CHIP, "Spawn its key chip", "key")
+	if bool(f["disc_missing"]) and bool(f["reachable"]):
+		add.call(MenuIcons.DOWNLOAD, "Download its disc", "disc", &"InfoButton")
+	var game: Dictionary = f["game"]
+	if not game.is_empty() and not bool(f["is_pack"]):
+		add.call(MenuIcons.GAMEPAD, "About this game", "about")
+	add.call(MenuIcons.CARD_SAVES, "Saves and achievements", "saves")
+	if bool(f["has_manual"]):
+		add.call(MenuIcons.BOOK, "Spawn the manual", "manual")
+	if SpawnMenuSpawnView._has_spawn_options(systemid):
+		add.call(MenuIcons.SETTINGS, "Choose shell and color", "shell")
+	if int(f["variants"]) > 1 and not game.is_empty():
+		add.call(MenuIcons.REGION, "Other versions (%d)" % int(f["variants"]), "variants")
+	if bool(f["is_pack"]):
+		add.call(MenuIcons.BSX_PACK_CONTENTS, "What is on this pack", "pack")
+	else:
+		var queued := _view.scrape_queue != null and _view.scrape_queue.is_queued(local_path)
+		if not queued:
+			var scraped := ScrapeQueue.is_scraped(game)
+			add.call(MenuIcons.RESCRAPE if scraped else MenuIcons.SCRAPE,
+				"Scrape again" if scraped else "Fetch artwork and details", "scrape")
+	var forever := str(f["source"]) == "local"
+	add.call(MenuIcons.DELETE_FOREVER if forever else MenuIcons.DELETE,
+		"Delete permanently…" if forever else "Delete this copy…", "delete", &"DangerButton")
+	return out
+
+
+## Do one of _actions' things for the game `f` describes.
+func _do(id: String, f: Dictionary) -> void:
+	var systemid: String = f["systemid"]
+	var local_path: String = f["local_path"]
+	var index: int = f["index"]
+	print("[Menu] game menu: %s -> %s" % [f["label"], id])
+	match id:
+		"spawn": _spawn_game(f)
+		"case": _spawn_case(f)
+		"key": _view.spawn_key_requested.emit(local_path)
+		"download": _view._enqueue_game(f["entry"], f["disc_entry"], systemid)
+		"disc": _view.romm_downloader.enqueue(f["disc_entry"], systemid)
+		"cancel_download": _view.romm_downloader.cancel_current()
+		"about": _view._show_game_detail_panel(f["game"], systemid, local_path)
+		"saves": _view._show_game_saves_panel(systemid, local_path, str(f["label"]))
+		"manual": _view.spawn_manual_requested.emit(str(f["manual_path"]))
+		"shell": _view._show_cart_spawn_options(systemid, str(f["label"]), _spawner(f), local_path)
+		"variants": _view._show_rom_variants_panel(f["game"], systemid)
+		"pack": _view._show_pack_contents_panel(local_path)
+		"scrape": _view._scrape_ui.on_scrape_pressed(local_path, systemid)
+		"delete":
+			# Asked a second time, on the same card: a mis-aimed press must never
+			# delete a four-gigabyte download.
+			_open_card([
+				["%s   Yes, delete it" % String.chr(MenuIcons.ERROR), "delete_yes", null, &"DangerButton"],
+				["%s   Keep it" % String.chr(MenuIcons.BACK), "close"],
+			], f)
+		"delete_yes":
+			# The row's own delete is two presses on one button; here the second
+			# press was the card's, so it is armed and committed in one go.
+			if index < _view._romm_rows.size() 					and str((_view._romm_rows[index] as Dictionary)["path"]) == local_path:
+				_view._romm_delete_armed = index
+				_view._on_rom_delete_pressed(index, null)
+		"close":
+			pass
+		_:
+			push_warning("[Menu] game menu: no action '%s'" % id)
+
+
+## The Viewport2Din3D a control is drawn inside, or null in a flat scene.
+static func _host_of(control: Control) -> XRToolsViewport2DIn3D:
+	if control == null or control.get_viewport() == null:
+		return null
+	return control.get_viewport().get_parent() as XRToolsViewport2DIn3D
+
+
+## Open the game's menu in front of its tile. Pressing the same tile's name
+## again puts it away.
+func show_menu(index: int, tile: Control) -> void:
+	if index < 0 or index >= _view._romm_rows.size():
+		return
+	if is_instance_valid(_popout) and _popout.visible and _menu_anchor == tile:
+		close_menu()
+		return
+	var f := _facts(index)
+	if _host_of(tile) == null:
+		print("[Menu] game menu: no 3D panel to open it on; using the page")
+		show_page(index)
+		return
+	_menu_anchor = tile
+	var rows := _actions(f)
+	rows.append(["%s   Close" % String.chr(MenuIcons.CLOSE), "close"])
+	_open_card(rows, f)
+
+
+## Put `rows` on the card, under the game's name, and show it in front of the
+## tile the menu was opened from.
+func _open_card(rows: Array, f: Dictionary) -> void:
+	var host := _host_of(_menu_anchor)
+	if host == null or not is_instance_valid(_menu_anchor):
+		return
+	if not is_instance_valid(_popout):
+		_popout = DropdownPanel.new()
+		_popout.name = "GameMenuPopout"
+		host.add_child(_popout)
+		_popout.option_chosen.connect(func(id: Variant) -> void: _do(str(id), _menu_facts))
+	_menu_facts = f
+	# From the tile's top edge, so the card covers the tile it belongs to.
+	var at := _menu_anchor.get_global_transform()
+	var anchor := Rect2(at.origin + Vector2(0, 8), Vector2(_menu_anchor.size.x * at.get_scale().x, 0))
+	_popout.show_actions_for(host, anchor, str(f["label"]), rows, MenuIcons.symbols(), 34, 88)
+	print("[Menu] game menu: %s (%d things to do)" % [f["label"], rows.size()])
+
+
+func close_menu() -> void:
+	if is_instance_valid(_popout) and _popout.visible:
+		_popout.hide_panel()
+	_menu_anchor = null
+
+
+# ── The game's page (where there is no 3D panel for a menu) ───────────────────
 
 func _action(parent: Container, glyph: int, text: String, on_press: Callable,
 		variation: StringName = &"") -> Button:

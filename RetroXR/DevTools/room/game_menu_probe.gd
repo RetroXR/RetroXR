@@ -1,0 +1,110 @@
+## game_menu_probe — a game's menu, the card that opens IN FRONT of its tile.
+##
+## The card is its own quad a few centimeters off the spawn menu's, so it only
+## exists where the menu is on a real 3D panel: menu_look_probe, which draws the
+## menu flat, cannot show it. This one stands the real menu on its real quad in
+## front of a camera, opens a system's games, and opens a game's menu.
+##
+## WINDOWED (headless draws nothing):
+##
+##     "$godot" --path RetroXR --resolution 1100x900 --position 20,20 \
+##         res://DevTools/room/game_menu_probe.tscn -- --games=psx --out=/tmp/game_menu
+##
+## `--game=N` is which tile (0 is the first); `--press=delete` presses that
+## action and shoots the card again (delete only ASKS; nothing is deleted).
+## Writes menu.png (the card over its tile) and, with --press, pressed.png.
+extends Node3D
+
+const VIEWPORT_2D_IN_3D := preload("res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn")
+const SPAWN_MENU := preload("res://Scenes/UI/spawn_menu.tscn")
+
+var _out := "user://game_menu_probe"
+var _games := "psx"
+var _game := 0
+var _press := ""
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			_out = a.trim_prefix("--out=")
+		elif a.begins_with("--games="):
+			_games = a.trim_prefix("--games=")
+		elif a.begins_with("--game="):
+			_game = int(a.trim_prefix("--game="))
+		elif a.begins_with("--press="):
+			_press = a.trim_prefix("--press=")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
+	get_tree().create_timer(120.0).timeout.connect(func() -> void:
+		print("[gamemenu] TIMEOUT")
+		get_tree().quit(1))
+	# Off a headset the start-up loading screen is a 2D layer over everything,
+	# and with no room loaded here nothing would take it down.
+	await get_tree().process_frame
+	for owner: Variant in LoadingOverlay.owners():
+		LoadingOverlay.end(owner)
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 0, 0.83)
+	camera.fov = 60.0
+	add_child(camera)
+	camera.make_current()
+
+	var panel := VIEWPORT_2D_IN_3D.instantiate() as XRToolsViewport2DIn3D
+	panel.name = "SpawnMenuViewport"
+	panel.screen_size = Vector2(1.1, 0.9)
+	panel.viewport_size = Vector2(2200, 1800)
+	panel.unshaded = true
+	panel.update_mode = XRToolsViewport2DIn3D.UpdateMode.UPDATE_ALWAYS
+	panel.scene = SPAWN_MENU
+	add_child(panel)
+	await _settle(90)
+
+	var menu := panel.get_scene_instance() as Control
+	var view: Variant = menu.call("spawn_view")
+	for node: Node in menu.find_children("*", "TabContainer", true, false):
+		var tabs := node as TabContainer
+		for i in tabs.get_tab_count():
+			if tabs.get_tab_title(i) == "Games":
+				tabs.current_tab = i
+	await _settle(20)
+	view._cartridges_browser.open_system(_games)
+	await _settle(120)
+	if (view._romm_rows as Array).size() <= _game:
+		print("[gamemenu] %s has no game %d here" % [_games, _game])
+		get_tree().quit(1)
+		return
+
+	var tile: Control = null
+	for cell: Control in view._romm_list._pool:
+		if cell.visible and view._romm_list._slot_index[view._romm_list._pool.find(cell)] == _game:
+			tile = cell
+	if tile == null:
+		print("[gamemenu] tile %d is not on screen" % _game)
+		get_tree().quit(1)
+		return
+	view._game_tiles.show_menu(_game, tile)
+	await _settle(60)
+	var popout: Node3D = view._game_tiles._popout
+	print("[gamemenu] card: visible=%s at %s (panel-local, meters), %s px" % [
+		popout != null and popout.visible,
+		popout.position if popout != null else Vector3.ZERO,
+		popout._viewport.viewport_size if popout != null else Vector2.ZERO])
+	await _shoot("menu")
+
+	if not _press.is_empty():
+		view._game_tiles._do(_press, view._game_tiles._menu_facts)
+		await _settle(60)
+		await _shoot("pressed")
+	get_tree().quit(0)
+
+
+func _shoot(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	var err := get_viewport().get_texture().get_image().save_png(_out.path_join(shot + ".png"))
+	print("[gamemenu] %s.png %s" % [shot, error_string(err)])
+
+
+func _settle(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame
