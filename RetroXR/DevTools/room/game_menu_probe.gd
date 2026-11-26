@@ -10,6 +10,9 @@
 ##     "$godot" --path RetroXR --resolution 1100x900 --position 20,20 \
 ##         res://DevTools/room/game_menu_probe.tscn -- --games=psx --out=/tmp/game_menu
 ##
+## `--orbit` (with --live) records the camera moving round the panel, with one
+## tile pointed at part of the way: frames f_00000.png ... at 30 a second into
+## --out, half the window's size, for an mp4 (imageio, libx264, -crf 24).
 ## `--live` photographs the games standing in front of their tiles instead
 ## (MenuTileStage): live.png once they have been built, side.png from the side
 ## where their depth shows, and hover.png with one pointed at. `--game=N` is which tile (0 is the first); `--press=delete` presses that
@@ -25,6 +28,7 @@ var _games := "psx"
 var _game := 0
 var _press := ""
 var _live := false
+var _orbit := false
 
 
 func _ready() -> void:
@@ -37,6 +41,8 @@ func _ready() -> void:
 			_game = int(a.trim_prefix("--game="))
 		elif a == "--live":
 			_live = true
+		elif a == "--orbit":
+			_orbit = true
 		elif a.begins_with("--press="):
 			_press = a.trim_prefix("--press=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -94,6 +100,10 @@ func _ready() -> void:
 		var stage: Node3D = view._game_tiles._stage
 		print("[gamemenu] stage: %s, %d things built, baker %s" % [stage != null,
 			stage._things.size() if stage != null else 0, view._thumbs.stats()])
+		if _orbit:
+			await _record_orbit(camera, stage, tile)
+			get_tree().quit(0)
+			return
 		await _shoot("live")
 		if stage != null:
 			stage.hover(tile, true)
@@ -119,6 +129,31 @@ func _ready() -> void:
 		await _settle(60)
 		await _shoot("pressed")
 	get_tree().quit(0)
+
+
+## Six seconds of the camera swinging from one side of the panel to the other
+## and back, leaning in, with a tile pointed at through the middle of it: what
+## standing in front of the menu and moving your head shows.
+func _record_orbit(camera: Camera3D, stage: Node3D, tile: Control) -> void:
+	const FRAMES := 180
+	for i in FRAMES:
+		var t := float(i) / float(FRAMES - 1)
+		var swing := sin(t * TAU) * 0.62
+		var lean := 0.80 - 0.16 * sin(t * PI)
+		camera.position = Vector3(sin(swing) * lean, 0.04 + 0.10 * sin(t * TAU * 0.5), cos(swing) * lean)
+		camera.look_at(Vector3(0.0, 0.02, 0.0))
+		if stage != null:
+			if i == 50:
+				stage.hover(tile, true)
+			elif i == 120:
+				stage.hover(tile, false)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		@warning_ignore("integer_division")
+		img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
+		img.save_png(_out.path_join("f_%05d.png" % i))
+	print("[gamemenu] orbit: %d frames in %s" % [FRAMES, _out])
 
 
 func _shoot(shot: String) -> void:

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 125
+const EXPECTED_CASES := 129
 
 var _stage: Control = null
 
@@ -487,6 +487,18 @@ func _group_thumbs() -> void:
 	add_child(baker)
 	# Headless there is no renderer to draw with: nothing is asked for, queued or built.
 	_ok(not MenuThumbBaker.enabled(), "thumbs/headless, 3D pictures are off")
+	# One switch: with live 3D off a tile shows its flat art and nothing is built for it.
+	var live := AppPrefs.menu_live_3d
+	AppPrefs.menu_live_3d = false
+	_ok(not MenuThumbBaker.enabled() and not MenuTileStage.enabled(),
+		"thumbs/live 3D off: no picture is baked and nothing stands on a tile")
+	AppPrefs.menu_live_3d = live
+	_eq(_app_prefs_default("menu_live_3d"), true, "thumbs/a fresh install has live 3D on")
+	_ok(MenuThumbBaker.shipped_name("tv:retroxr_crt") != MenuThumbBaker.shipped_name("tv_retroxr_crt"),
+		"thumbs/two tokens that read alike keep two shipped pictures")
+	_ok(MenuThumbBaker.shipped_name("bed_brass").begins_with("bed_brass_")
+		and MenuThumbBaker.shipped_name("bed_brass").ends_with(".webp"),
+		"thumbs/and a shipped picture is named for its token")
 	_eq(baker.get_or_request("snes", "C:/roms/snes/a.sfc", "A", false), null, "thumbs/and a tile is given no picture")
 	_eq(baker._queue.size(), 0, "thumbs/with nothing queued for one")
 	_ok(not baker.is_processing(), "thumbs/and the baker asleep")

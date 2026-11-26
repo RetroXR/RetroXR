@@ -395,6 +395,9 @@ func _build() -> void:
 	add_child(_thumbs)
 	# A picture landed: its tile is rebound the way one is when its art lands.
 	_thumbs.baked.connect(func(rom_path: String) -> void:
+		if rom_path.begins_with("token:"):
+			_fill_spawn_tiles(rom_path.trim_prefix("token:"))
+			return
 		_art_landed_stems[rom_path.get_file().get_basename()] = true
 		_queue_art_flush())
 	var tabs := TabContainer.new()
@@ -2984,10 +2987,167 @@ func _add_spawn_tab(tabs: TabContainer, tab_title: String, items: Array) -> VBox
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 14)
 	scroll.add_child(vbox)
+	# Its rows become tiles whenever it is filled, by whichever function fills it.
+	vbox.child_entered_tree.connect(func(_n: Node) -> void: _queue_tile_rows(vbox))
 	vbox.add_child(MenuStyle.spacer(10))
 	for item: Variant in items:
 		vbox.add_child(_spawn_item_button(item))
 	return vbox
+
+
+# ── Spawn rows as tiles ───────────────────────────────────────────────────────
+# A tab of things to spawn was a column of 80 px rows of text: "+ Armchair",
+# "+ Power Cord (C13)". In a theme with `spawn_tiles` each row is a tile with a
+# picture of the thing (MenuThumbBaker builds it the way a press would and
+# takes its picture once). The row is still the SAME button, with whatever it
+# was wired to do on a press and on a hold: it is restyled and moved into a
+# flow, never rebuilt, so every row's behavior is the one it already had.
+
+const SPAWN_TILE := Vector2(176, 178)
+const SPAWN_TILE_NAME := 46
+const META_SPAWN_TOKEN := &"spawn_token"
+
+## spawn token -> the picture rects of the tiles showing it.
+var _spawn_tile_art: Dictionary = {}
+## Bake every token's picture here even where the game ships one: only for
+## the probe that MAKES the shipped pictures.
+var _bake_shipped := false
+## The columns waiting to have their rows made into tiles this frame.
+var _tile_rows_due: Array[VBoxContainer] = []
+
+
+## The baker is told how a spawn token is built (the 3D controller's own code).
+func set_token_builder(builder: Callable) -> void:
+	if _thumbs != null:
+		_thumbs.token_builder = builder
+
+
+func _queue_tile_rows(vbox: VBoxContainer) -> void:
+	if not MenuTheme.flag(&"spawn_tiles") or _tile_rows_due.has(vbox):
+		return
+	_tile_rows_due.append(vbox)
+	_tile_rows.call_deferred(vbox)
+
+
+## Gather each run of row buttons in `vbox` into a flow of tiles. A heading, a
+## rule or a line of text ends a run, so a tab's sections stay sections.
+func _tile_rows(vbox: VBoxContainer) -> void:
+	_tile_rows_due.erase(vbox)
+	if not is_instance_valid(vbox):
+		return
+	var flow: HFlowContainer = null
+	for child: Node in vbox.get_children():
+		if child is HFlowContainer and child.has_meta(&"spawn_tile_flow"):
+			flow = child
+			continue
+		var btn := child as Button
+		if btn == null:
+			# A bare spacer is only air; anything else is a section's edge.
+			if not (child.get_class() == "Control" and child.get_child_count() == 0):
+				flow = null
+			continue
+		if flow == null:
+			flow = HFlowContainer.new()
+			flow.set_meta(&"spawn_tile_flow", true)
+			flow.add_theme_constant_override("h_separation", 10)
+			flow.add_theme_constant_override("v_separation", 10)
+			flow.alignment = FlowContainer.ALIGNMENT_CENTER
+			flow.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_BEGIN
+			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vbox.add_child(flow)
+			vbox.move_child(flow, btn.get_index())
+		vbox.remove_child(btn)
+		flow.add_child(btn)
+		_as_spawn_tile(btn)
+
+
+## Restyle one row's button as a tile: its picture, and its name under it.
+func _as_spawn_tile(btn: Button) -> void:
+	var title := btn.text.strip_edges().trim_prefix("+").strip_edges()
+	btn.text = ""
+	btn.theme_type_variation = &"Tile"
+	btn.custom_minimum_size = SPAWN_TILE
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	btn.clip_contents = true
+	btn.focus_mode = Control.FOCUS_NONE
+	if btn.tooltip_text.is_empty():
+		btn.tooltip_text = title
+
+	# Until its picture is made, and for a thing no picture is made of.
+	var blank := Label.new()
+	blank.name = "Blank"
+	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blank.add_theme_font_override("font", MenuIcons.symbols())
+	blank.add_theme_font_size_override("font_size", 44)
+	blank.add_theme_color_override("font_color", MenuTheme.color(&"muted"))
+	blank.text = String.chr(MenuIcons.PLUS)
+	blank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	blank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	blank.clip_text = true
+	blank.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blank.offset_bottom = -SPAWN_TILE_NAME
+	btn.add_child(blank)
+	btn.move_child(blank, 0)
+
+	var art := TextureRect.new()
+	art.name = "Art"
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	art.offset_bottom = -SPAWN_TILE_NAME
+	btn.add_child(art)
+	btn.move_child(art, 1)
+
+	var name_lbl := Label.new()
+	name_lbl.name = "TileName"
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_lbl.text = title
+	name_lbl.add_theme_font_size_override("font_size", 16)
+	name_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.max_lines_visible = 2
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.custom_minimum_size.x = 1
+	name_lbl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	name_lbl.offset_top = -SPAWN_TILE_NAME
+	name_lbl.offset_left = 6
+	name_lbl.offset_right = -6
+	btn.add_child(name_lbl)
+
+	var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+	if token.is_empty() or _thumbs == null:
+		return
+	if not _spawn_tile_art.has(token):
+		_spawn_tile_art[token] = []
+	(_spawn_tile_art[token] as Array).append(art)
+	art.tree_exiting.connect(func() -> void:
+		if _spawn_tile_art.has(token):
+			(_spawn_tile_art[token] as Array).erase(art))
+	art.texture = _thumbs.get_or_request_token(token, _bake_shipped)
+	blank.visible = art.texture == null
+	# Asked again when its tab comes into view: a picture is only made for
+	# what was asked for, and the builder may not have been known yet.
+	art.visibility_changed.connect(func() -> void:
+		if art.is_visible_in_tree() and art.texture == null:
+			art.texture = _thumbs.get_or_request_token(token, _bake_shipped)
+			blank.visible = art.texture == null)
+
+
+## A token's picture was baked: show it on every tile that stands for it.
+func _fill_spawn_tiles(token: String) -> void:
+	var tex := _thumbs.get_or_request_token(token, _bake_shipped)
+	if tex == null:
+		return
+	for art: TextureRect in _spawn_tile_art.get(token, []):
+		if not is_instance_valid(art):
+			continue
+		art.texture = tex
+		var blank := art.get_parent().get_node_or_null("Blank") as Control
+		if blank != null:
+			blank.visible = false
 
 
 ## A spawn tab's row: an [label, token(, variants)] row, or a PowerSpawnRows row (a
@@ -3176,6 +3336,7 @@ const POWER_CARD := "power"
 func _spawn_tab_button(item: Array) -> Button:
 	var btn := Button.new()
 	btn.text = "  +  " + item[0]
+	btn.set_meta(META_SPAWN_TOKEN, str(item[1]))
 	btn.custom_minimum_size = Vector2(0, 80)
 	btn.add_theme_font_size_override("font_size", 26)
 	if item[1] == "speaker_cable":
@@ -3432,6 +3593,7 @@ func _pad_receiver_row(label: String, token: String, guid: String, ordinal: int)
 func _spawn_row(label: String, token: String) -> Button:
 	var btn := Button.new()
 	btn.text = "  +  " + label
+	btn.set_meta(META_SPAWN_TOKEN, token)
 	btn.custom_minimum_size = Vector2(0, 80)
 	btn.add_theme_font_size_override("font_size", 26)
 	btn.pressed.connect(spawn_requested.emit.bind(token))

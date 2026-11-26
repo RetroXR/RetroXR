@@ -9,6 +9,13 @@
 ##     "$godot" --path RetroXR --resolution 640x480 --position 20,20 \
 ##         res://DevTools/room/menu_look_probe.tscn -- --out=/tmp/menu_look
 ##
+## `--pictures` lends the menu the 3D controller's spawn code, which it has in
+## the room and not here, so the tiles of things to spawn get their baked
+## pictures; each tab is then given `--wait` seconds (8) to bake them.
+## With `--ship` as well, every picture baked is then written to
+## res://Textures/menu_thumbs/ as the game's shipped picture of that thing
+## (MenuThumbBaker.SHIPPED_DIR), a mod's things left out. Run it after a model
+## the menu spawns is added or changed, then the editor's import, and commit.
 ## `--games=snes` shows that system's games instead of walking the pages: the
 ## page as it opens, a screen further down, and the first game's own page.
 ## `--size=1600x1100` is the panel's size in viewport pixels, which the player
@@ -24,6 +31,11 @@ var _size := Vector2i(2200, 1800)
 var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
 var _games := ""
+var _pictures := false
+var _ship := false
+var _wait := 8.0
+## Never in the tree: only its spawn code is borrowed.
+var _controller: Node3D = null
 var _sub: SubViewport = null
 var _menu: Control = null
 var _shots := 0
@@ -35,6 +47,12 @@ func _ready() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--only="):
 			_only = a.trim_prefix("--only=").to_upper().split(",", false)
+		elif a == "--pictures":
+			_pictures = true
+		elif a == "--ship":
+			_ship = true
+		elif a.begins_with("--wait="):
+			_wait = float(a.trim_prefix("--wait="))
 		elif a.begins_with("--games="):
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--size="):
@@ -57,6 +75,12 @@ func _ready() -> void:
 	_sub.add_child(_menu)
 	await _settle(90)
 
+	if _pictures:
+		_controller = Node3D.new()
+		_controller.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+		_menu.call("spawn_view").set_token_builder(_controller.build_for_picture)
+		_menu.call("spawn_view")._bake_shipped = _ship
+		print("[lookprobe] pictures: spawn code borrowed from the controller")
 	if not _games.is_empty():
 		await _shoot_games()
 		print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
@@ -78,9 +102,42 @@ func _ready() -> void:
 				continue
 			tabs.current_tab = i
 			await _settle(30)
+			if _pictures:
+				await get_tree().create_timer(_wait).timeout
 			await _shoot("%s_%s" % [label, tabs.get_tab_title(i)])
+	if _ship:
+		_ship_pictures()
 	print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
 	get_tree().quit(0)
+
+
+## Write every token picture baked this run where the game ships them from.
+func _ship_pictures() -> void:
+	var view: Variant = _menu.call("spawn_view")
+	var baker: MenuThumbBaker = view._thumbs
+	var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var mod_id := RegEx.new()
+	# "xenu.panasonic:ct20d10b": a mod's id, then its own name for the thing.
+	mod_id.compile("[a-z0-9_-]+[.][a-z0-9_.-]+:")
+	var wrote := 0
+	var skipped := PackedStringArray()
+	for token: String in view._spawn_tile_art:
+		if mod_id.search(token) != null or token.begins_with("mod:"):
+			skipped.append(token)
+			continue
+		var tex := baker.get_or_request_token(token, true)
+		if tex == null:
+			skipped.append(token)
+			continue
+		var img := tex.get_image()
+		var err := img.save_webp(dir.path_join(MenuThumbBaker.shipped_name(token)), true, 0.9)
+		if err != OK:
+			print("[lookprobe] could not write %s (%s)" % [token, error_string(err)])
+			continue
+		wrote += 1
+	print("[lookprobe] shipped %d pictures to %s; left out %d: %s"
+		% [wrote, dir, skipped.size(), ", ".join(skipped)])
 
 
 ## One system's games: how the page opens, a screen further down, and a game's page.

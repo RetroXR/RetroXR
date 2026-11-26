@@ -242,11 +242,9 @@ var game_tiles: bool = true
 ## A disc game's tile spawns the game in its CASE when pressed, and the bare
 ## disc from the small button, rather than the other way about.
 var tile_spawns_case: bool = false
-## A game's tile shows a picture of the thing itself (its case, its cartridge,
-## its disc), baked once and kept (MenuThumbBaker). Off: flat art only.
-var menu_3d_pictures: bool = true
-## The thing itself stands in front of each game's tile, in the room, rather
-## than a picture of it lying on the panel (MenuTileStage).
+## The thing itself stands in front of each game's tile, in the room
+## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
+## Off: a tile shows its flat art, the label or the cover, and nothing is built.
 var menu_live_3d: bool = true
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
@@ -650,7 +648,6 @@ func load_prefs() -> void:
 	collapsed_makers    = PackedStringArray(JsonStore.get_strings(data, "collapsed_makers"))
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_case    = JsonStore.get_bool(data, "tile_spawns_case",    tile_spawns_case)
-	menu_3d_pictures    = JsonStore.get_bool(data, "menu_3d_pictures",    menu_3d_pictures)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
@@ -714,7 +711,6 @@ func _prefs_dict() -> Dictionary:
 		"collapsed_makers":  collapsed_makers,
 		"game_tiles":        game_tiles,
 		"tile_spawns_case":  tile_spawns_case,
-		"menu_3d_pictures":  menu_3d_pictures,
 		"menu_live_3d":      menu_live_3d,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,

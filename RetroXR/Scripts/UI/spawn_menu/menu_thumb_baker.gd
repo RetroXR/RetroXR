@@ -27,8 +27,8 @@
 ##   var tex := baker.get_or_request("psx", path, "Air Combat", true)   # or null
 ##   baker.baked.connect(func(rom_path): ...)                            # rebind
 ##
-## Off (AppPrefs.menu_3d_pictures, GRAPHICS > 3D Menu Pictures) nothing is
-## built, drawn or read, and tiles keep their flat art.
+## With GRAPHICS > Live 3D on Tiles off (AppPrefs.menu_live_3d) nothing is
+## built, drawn or read, and tiles show their flat art.
 class_name MenuThumbBaker
 extends Node
 
@@ -41,9 +41,13 @@ signal baked(rom_path: String)
 ## bake, so a thing wanted for both is built once.
 var taker: Callable = Callable()
 
+## Builds what a spawn token gives without placing it: func(token) -> Node3D,
+## awaited (SpawnMenuController.build_for_picture). Without it no token has a picture.
+var token_builder: Callable = Callable()
+
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 6
+const VERSION := 7
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -62,7 +66,17 @@ const VIEW_FROM := {
 	"cartridge": Vector3(0.42, 0.30, 1.0),
 	"disc": Vector3(0.30, 1.0, 0.55),
 	"case": Vector3(0.42, 0.26, 1.0),
+	# Anything else the menu spawns: its front is +Z, seen from a little above.
+	"thing": Vector3(0.55, 0.42, 1.0),
 }
+
+## Kinds of spawn token no picture is made of, because BUILDING one does
+## something: a blank memory card writes its file, an existing one opens it, a
+## pad receiver takes hold of a physical gamepad, and a console is a machine
+## with a core, ports and a supply.
+const NO_PICTURE := [SpawnCatalog.TokenKind.MODEL, SpawnCatalog.TokenKind.MEMCARD,
+	SpawnCatalog.TokenKind.BLANK_MEMCARD, SpawnCatalog.TokenKind.PAD_RECEIVER,
+	SpawnCatalog.TokenKind.EXPANSION]
 
 var _viewport: SubViewport = null
 var _camera: Camera3D = null
@@ -100,9 +114,12 @@ var _costs: Dictionary = {}
 var _read_ms := 0.0
 
 
+## Pictures are made only for LIVE 3D tiles (AppPrefs.menu_live_3d), as what a
+## tile shows until its thing stands there and where it cannot. With that off a
+## tile shows its flat art, the label or the cover, and nothing is built.
 static func enabled() -> bool:
 	# The dummy renderer hands back a correctly sized BLANK image.
-	return AppPrefs.menu_3d_pictures and DisplayServer.get_name() != "headless"
+	return AppPrefs.menu_live_3d and DisplayServer.get_name() != "headless"
 
 
 static func _on_quest() -> bool:
@@ -155,6 +172,71 @@ func get_or_request(systemid: String, rom_path: String, label: String, as_case: 
 		"as_case": as_case})
 	set_process(true)
 	return null
+
+
+## Pictures of the things the game ships, made ahead of time and shipped with
+## it (DevTools/room/menu_look_probe --pictures --ship). A bed or a television
+## is 150 to 400 ms of the main thread to build on a desktop, the same freeze a
+## real spawn has: nothing a headset should pay for a picture that is the same
+## on every machine. So only what the game does NOT ship (a mod's things) is
+## ever built here for its picture.
+const SHIPPED_DIR := "res://Textures/menu_thumbs"
+
+## token -> its shipped picture, or null where there is none (looked for once).
+var _shipped: Dictionary = {}
+
+
+## The file a token's shipped picture is kept under: its own name where that is
+## a file name, and a few characters of its hash so two tokens never share one.
+static func shipped_name(token: String) -> String:
+	var plain := ""
+	for ch: String in token.to_lower():
+		plain += ch if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") else "_"
+	return "%s_%s.webp" % [plain.left(48), token.md5_text().left(6)]
+
+
+func _shipped_picture(token: String) -> Texture2D:
+	if not _shipped.has(token):
+		var path := SHIPPED_DIR.path_join(shipped_name(token))
+		_shipped[token] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _shipped[token]
+
+
+## The picture of what a spawn token gives (a chair, a pad, a power cord): the
+## one shipped with the game, else one baked here, else null: then it is queued
+## and `baked` will say "token:<token>".
+func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
+	if token.is_empty():
+		return null
+	if not bake_shipped:
+		var shipped := _shipped_picture(token)
+		if shipped != null:
+			return shipped
+	if not enabled() or not token_builder.is_valid():
+		return null
+	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
+		return null
+	var key := _token_key(token)
+	if _textures.has(key):
+		return _textures[key]
+	if _failed.has(key) or _queued.has(key) or _loading.has(key):
+		return null
+	var file := DIR.path_join(key + ".png")
+	if FileAccess.file_exists(file):
+		_load_saved(key, "token:" + token, file)
+		return null
+	_queued[key] = true
+	_queue.append({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+		"as_case": false, "token": token})
+	set_process(true)
+	return null
+
+
+func _token_key(token: String) -> String:
+	if not _keys.has("token:" + token):
+		_keys["token:" + token] = "\n".join(PackedStringArray([str(VERSION), "token", token,
+			",".join(Mods.fingerprint()), AppPrefs.mains_region])).md5_text()
+	return _keys["token:" + token]
 
 
 ## Ask for the thing itself, with no picture taken (its picture is already
@@ -327,6 +409,8 @@ func _bake(job: Dictionary) -> void:
 	# headset (its tile keeps its flat art), and is given a long rest on a desk.
 	var cost_class := "%s|%s|%s" % ["case" if bool(job["as_case"]) else "game", job["systemid"],
 		not ScrapedArtCache.resolve(str(job["systemid"]), rom_path, "label").is_empty()]
+	if job.has("token"):
+		cost_class = "token|%d" % int(SpawnCatalog.parse_token(str(job["token"]))["kind"])
 	if _is_slow(cost_class) and _on_quest():
 		_stats["skipped"] = int(_stats["skipped"]) + 1
 		_failed[key] = true
@@ -371,6 +455,8 @@ func _bake(job: Dictionary) -> void:
 		return
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
+	if job.has("token"):
+		kind = "thing"
 	job["kind"] = kind
 	if bool(job.get("only_thing", false)):
 		# Its picture is saved already: it was built to stand in front of its tile.
@@ -502,6 +588,10 @@ func _fail(key: String, rom_path: String, why: String) -> void:
 
 ## The thing itself, as the menu would spawn it, not yet in the tree.
 func _build(job: Dictionary) -> Node3D:
+	if job.has("token"):
+		if not token_builder.is_valid():
+			return null
+		return await token_builder.call(str(job["token"]))
 	var systemid: String = job["systemid"]
 	var rom_path: String = job["rom_path"]
 	var label: String = job["label"]

@@ -249,7 +249,10 @@ func _connect_menu_signals() -> void:
 	var spawn_menu := vp.get_child(0) as SpawnMenu2D
 	if not spawn_menu:
 		return
-	spawn_menu.spawn_view().spawn_requested.connect(_on_spawn_requested)
+	spawn_menu.spawn_view().spawn_requested.connect(func(token: String) -> void:
+		_on_spawn_requested(token))
+	# A tile's picture of a spawnable is of the thing this builds.
+	spawn_menu.spawn_view().set_token_builder(build_for_picture)
 	spawn_menu.close_requested.connect(_hide_menu)
 	spawn_menu.spawn_cartridge_requested.connect(_on_spawn_cartridge_requested)
 	spawn_menu.spawn_view().spawn_manual_requested.connect(_on_spawn_manual_requested)
@@ -1330,12 +1333,20 @@ func _is_vr_runtime() -> bool:
 	return xr != null and xr.is_initialized()
 
 
-func _on_spawn_requested(raw: String) -> void:
+## `capture` takes the thing instead of the room: func(obj: Node3D, type: String).
+## It is how a picture of a spawnable is made (build_for_picture): the SAME code
+## builds it, so the picture is of what a press would give, and nothing is
+## placed, announced to a session or handed to a hand.
+func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 	# SpawnCatalog reads every prefixed token back (it writes them): this only
 	# instantiates. A row asked for in one of its colors ("as:<variant>:...")
 	# spawns as its own token, and _place_spawned gives the thing its color.
 	var parsed := SpawnCatalog.parse_token(raw)
-	_spawn_variant = parsed["variant"]
+	# Kept on the call, not only on the controller: a picture's build waits on
+	# model loads, and a real spawn made meanwhile must not get its color.
+	var variant: String = parsed["variant"]
+	if not capture.is_valid():
+		_spawn_variant = variant
 	var type: String = parsed["token"]
 	var obj: Node3D
 	match parsed["kind"]:
@@ -1358,13 +1369,13 @@ func _on_spawn_requested(raw: String) -> void:
 			sys.systemid = systemid
 			sys.model_id = model_id
 			sys.model_variant = parsed["model_variant"]
-			_place_spawned(sys, type)
+			_deliver(capture, variant, sys, type)
 			return
 		# A machine that bolts onto a console.
 		SpawnCatalog.TokenKind.EXPANSION:
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = parsed["expansion_id"]
-			_place_spawned(unit, type)
+			_deliver(capture, variant, unit, type)
 			return
 		# What the hold sub-menu asked a lead to be: a key of RcaJack.PLUG_COLORS
 		# for its plugs, and a length in metres. Both are set before the lead
@@ -1375,7 +1386,7 @@ func _on_spawn_requested(raw: String) -> void:
 				lead.plug_color_id = StringName(parsed["color"])
 				if parsed["has_length"]:
 					lead.cord_length = parsed["length"]
-				_place_spawned(lead, "speaker_cable")
+				_deliver(capture, variant, lead, "speaker_cable")
 			return
 		# A mains extension cable, cut to the length its row asked for before it
 		# enters the tree (ExtensionCable._ready lays the rope).
@@ -1383,7 +1394,7 @@ func _on_spawn_requested(raw: String) -> void:
 			var ext := ScenePersistence.instantiate("extension_cable") as ExtensionCable
 			if ext != null:
 				ext.cord_length = parsed["length"]
-				_place_spawned(ext, "extension_cable")
+				_deliver(capture, variant, ext, "extension_cable")
 			return
 		# Bring an EXISTING card back into the room rather than minting a blank
 		# one. The id is the card's filename, so the object lands already
@@ -1399,7 +1410,7 @@ func _on_spawn_requested(raw: String) -> void:
 				held.expansion_id = memory_unit
 				held.card_id = card_id
 				held.card_label = card_id
-				_place_spawned(held, "expansion:%s" % memory_unit)
+				_deliver(capture, variant, held, "expansion:%s" % memory_unit)
 				return
 			# By property rather than by class: this shelf serves both a MemoryCard
 			# and an N64 ControllerPak, which share these three fields and no ancestor.
@@ -1407,7 +1418,7 @@ func _on_spawn_requested(raw: String) -> void:
 			card.set("family", family)
 			card.set("card_id", card_id)
 			card.set("card_label", card_id)
-			_place_spawned(card, "%s_memory_card" % family)
+			_deliver(capture, variant, card, "%s_memory_card" % family)
 			return
 		# A new blank card of that family.
 		SpawnCatalog.TokenKind.BLANK_MEMCARD:
@@ -1416,11 +1427,11 @@ func _on_spawn_requested(raw: String) -> void:
 			if not memory_unit.is_empty():
 				var fresh := EXPANSION_SCENE.instantiate() as RetroExpansion
 				fresh.expansion_id = memory_unit
-				_place_spawned(fresh, "expansion:%s" % memory_unit)
+				_deliver(capture, variant, fresh, "expansion:%s" % memory_unit)
 				return
 			var card := _card_scene_for(family).instantiate() as Node3D
 			card.set("family", family)
-			_place_spawned(card, type)
+			_deliver(capture, variant, card, type)
 			return
 		# A case by itself, empty (SPAWN > Objects, with the option on). Its models off the main thread first, as a
 		# game's case has them.
@@ -1437,7 +1448,7 @@ func _on_spawn_requested(raw: String) -> void:
 			var empty_case := GAME_CASE_SCENE.instantiate() as RetroGameCase
 			empty_case.case_family = family
 			empty_case.case_variant = case_variant
-			_place_spawned(empty_case, "game_case")
+			_deliver(capture, variant, empty_case, "game_case")
 			return
 		# A receiver for one physical gamepad. The pad is set BEFORE _place_spawned
 		# for the same reason the set's shell is: that call is what adds the child,
@@ -1449,7 +1460,7 @@ func _on_spawn_requested(raw: String) -> void:
 			var live := GamepadBindings.resolve_device(rx.pad_guid, rx.pad_ordinal)
 			if live >= 0:
 				rx.pad_name = str(GamepadBindings.identify_device(live)["name"])
-			_place_spawned(rx, "pad_receiver")
+			_deliver(capture, variant, rx, "pad_receiver")
 			return
 		# A set wearing a cabinet variant. Assigned BEFORE _place_spawned, which
 		# is what calls add_child: RetroTV loads its shell from _ready, so a
@@ -1458,14 +1469,14 @@ func _on_spawn_requested(raw: String) -> void:
 		SpawnCatalog.TokenKind.TV_SHELL:
 			var shelled := TV_SCENE.instantiate() as RetroTV
 			shelled.tv_model = parsed["shell"]
-			_place_spawned(shelled, "tv")
+			_deliver(capture, variant, shelled, "tv")
 			return
 		# A console stand. Its id BEFORE _place_spawned, which adds the child: the
 		# stand builds its parts and its mount from the id in _ready.
 		SpawnCatalog.TokenKind.CONSOLE_STAND:
 			var stand := CONSOLE_STAND_SCENE.instantiate() as ConsoleStand
 			stand.stand_id = parsed["stand_id"]
-			_place_spawned(stand, "console_stand")
+			_deliver(capture, variant, stand, "console_stand")
 			return
 		# An AC adapter, its id and its region's model BEFORE it enters the tree: it
 		# builds its body, its plugs and its cords from them in _ready.
@@ -1473,7 +1484,7 @@ func _on_spawn_requested(raw: String) -> void:
 			var brick := ScenePersistence.instantiate("power_brick") as PowerBrick
 			brick.brick_id = parsed["brick_id"]
 			brick.variant = parsed["variant"]
-			_place_spawned(brick, "power_brick")
+			_deliver(capture, variant, brick, "power_brick")
 			return
 		# A mod prop. The token IS the registered persistence type, so the thing that
 		# spawns and the thing that is saved cannot drift apart — the scene and the
@@ -1484,7 +1495,7 @@ func _on_spawn_requested(raw: String) -> void:
 			if prop == null:
 				push_warning("[mods] cannot spawn '%s' — no such registered object" % mod_type)
 				return
-			_place_spawned(prop, type)
+			_deliver(capture, variant, prop, type)
 			return
 	# These tokens are the SAME strings ScenePersistence keys its restore table
 	# by, on purpose. A new object needs a row there as well, or it spawns and
@@ -1550,7 +1561,27 @@ func _on_spawn_requested(raw: String) -> void:
 				sys.systemid = type
 				obj = sys
 	if obj:
+		_deliver(capture, variant, obj, type)
+
+
+## Where a built thing goes: the room, or whoever asked for it instead.
+func _deliver(capture: Callable, variant: String, obj: Node3D, type: String) -> void:
+	if not capture.is_valid():
 		_place_spawned(obj, type)
+		return
+	if obj == null:
+		return
+	if not variant.is_empty():
+		SystemModelRegistry.set_variant_of(obj, variant)
+	capture.call(obj, type)
+
+
+## What a spawn token gives, built and NOT placed: for MenuThumbBaker, which
+## takes its picture. Null for a token that builds nothing. The caller owns it.
+func build_for_picture(token: String) -> Node3D:
+	var box: Array = []
+	await _on_spawn_requested(token, func(obj: Node3D, _type: String) -> void: box.append(obj))
+	return box[0] as Node3D if not box.is_empty() else null
 
 
 func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemid := "",

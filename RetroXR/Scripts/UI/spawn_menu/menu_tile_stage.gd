@@ -61,7 +61,7 @@ var covered: Callable = Callable()
 
 
 static func enabled() -> bool:
-	return AppPrefs.menu_live_3d and MenuThumbBaker.enabled()
+	return MenuThumbBaker.enabled()
 
 
 static func key_of(rom_path: String, as_case: bool) -> String:

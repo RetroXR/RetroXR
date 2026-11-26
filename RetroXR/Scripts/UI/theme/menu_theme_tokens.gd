@@ -135,6 +135,9 @@ const BASE := {
 		# Settings as titled groups of one-line rows, two groups across
 		# (false: one full-width row a setting, down the page).
 		"setting_groups": false,
+		# The things to spawn (furniture, pads, cords) as tiles with a picture
+		# each (false: one full-width row a thing).
+		"spawn_tiles": false,
 		# ON / OFF written in a switch's track, and a sheen on its knob.
 		"switch_captions": true,
 	},
@@ -239,6 +242,7 @@ const DARK := {
 		"wrapping_tabs": false,
 		"setting_groups": true,
 		"switch_captions": false,
+		"spawn_tiles": true,
 	},
 }
 
