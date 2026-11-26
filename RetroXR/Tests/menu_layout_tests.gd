@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 129
+const EXPECTED_CASES := 167
 
 var _stage: Control = null
 
@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _group_grid()
 	_group_thumbs()
 	_group_stage()
+	await _group_mod_menu()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -120,7 +121,8 @@ func _group_catalog() -> void:
 
 	_ok(MenuTheme.use("t.one:amber"), "catalog/a mod's theme can be worn")
 	_eq(MenuTheme.color(&"accent"), Color.html("#ffb000"), "catalog/with what it changes")
-	_eq(MenuTheme.color(&"bg"), MenuThemeTokens.BASE["colors"]["bg"], "catalog/over the base for what it does not")
+	_eq(MenuTheme.color(&"bg"), MenuThemeTokens.DARK["colors"]["bg"], "catalog/over the DEFAULT theme for what it does not")
+	_ok(not MenuTheme.flag(&"top_nav"), "catalog/so a theme of one color is the default menu, not the old one")
 	MenuThemeCatalog.drop_mod("t.one")
 	_ok(not MenuThemeCatalog.has_theme("t.one:amber"), "catalog/a withdrawn mod's theme is gone")
 	_eq(MenuTheme.active_id(), MenuThemeTokens.DEFAULT_ID, "catalog/and the menu goes back to the default")
@@ -568,3 +570,121 @@ func _group_stage() -> void:
 		"stage/a thing's box is where its meshes are")
 	thing.free()
 	stage.free()
+
+
+# ── modmenu/ — themes and pages a mod adds (ModApi, the two catalogs, ModSettings) ─
+
+func _mod_api(mod_id: String) -> ModApi:
+	return ModApi.new(ModManifest.parse({"id": mod_id, "api_version": 1,
+		"entry": "res://mods/%s/m.gd" % mod_id, "name": mod_id, "version": "1.0.0"}),
+		ModHooks.new(get_tree()))
+
+
+func _group_mod_menu() -> void:
+	MenuThemeCatalog.clear_mods()
+	MenuPageCatalog.clear_mods()
+	ModSettings.forget_all()
+	var settings_file := "user://mods/t.menu/settings.json"
+	var saved: Variant = _snapshot_file(settings_file)
+	if FileAccess.file_exists(settings_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_file))
+	_eq(SpawnMenu2D.page_ids().size(), 9, "modmenu/the menu has nine pages of its own")
+	_eq(MenuThemeCatalog.PAGE_IDS, SpawnMenu2D.page_ids(), "modmenu/and the theme catalog names the same nine")
+
+	var api := _mod_api("t.menu")
+	# ── a theme ──
+	_ok(not _mod_api("t.bad").register_menu_theme("amber", {"label": "Amber"}),
+		"modmenu/a theme's id carries its mod's name")
+	_ok(api.register_menu_theme("t.menu:amber", {"label": "Amber",
+		"tokens": {"colors": {"accent": "#ffb000", "no_such": "#fff"}}}), "modmenu/a mod registers a theme")
+	_ok(MenuThemeCatalog.has_theme("t.menu:amber") and MenuThemeCatalog.owner_of("t.menu:amber") == "t.menu",
+		"modmenu/and it is in the catalog under its mod")
+	_ok("
+".join(api.problems()).contains("no_such"), "modmenu/a color the game does not know is said, not refused")
+	_ok(not api.failed(), "modmenu/and the mod still loads")
+	_ok(not MenuThemeCatalog.is_scripted("t.menu:amber"), "modmenu/a theme of tokens alone brings no code")
+	_ok((api.contributions().get("menu_theme", []) as Array).has("Amber"), "modmenu/the Mods page will list the theme")
+
+	var other := _mod_api("t.other")
+	_ok(not other.register_menu_theme("t.other:x", {"label": "X", "shell": "res://mods/t.menu/shell.gd"}),
+		"modmenu/a theme's shell must be the mod's own file")
+	_ok(not other.register_menu_theme("t.other:y", {"label": "Y", "pages": {"nope": "res://mods/t.other/p.tscn"}}),
+		"modmenu/a theme can replace only a page the menu has")
+	_ok(other.register_menu_theme("t.other:z", {"label": "Z", "pages": {"about": "res://mods/t.other/p.tscn"}}),
+		"modmenu/and may replace one of those with a scene of its own")
+	_ok(MenuThemeCatalog.is_scripted("t.other:z"), "modmenu/which makes it a theme with code, the kind the menu guards")
+	# A scene that is not there: the shell falls back rather than failing.
+	MenuThemeCatalog.register_mod_theme("t.other:shelled", {"label": "S", "shell": "res://mods/t.other/none.gd"}, "t.other")
+	MenuTheme.use("t.other:shelled")
+	_ok(MenuShell.create() is MenuShell.Rail, "modmenu/a theme whose shell will not load gets the built-in frame")
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+
+	# ── a page ──
+	_ok(not api.register_menu_page("t.menu:a", {"label": "", "settings": [{"type": "switch", "key": "k"}]}),
+		"modmenu/a page needs a label")
+	_ok(not api.register_menu_page("t.menu:b", {"label": "B", "under": "graphics",
+		"settings": [{"type": "switch", "key": "k"}]}), "modmenu/a page goes under a page that has tabs")
+	_ok(not api.register_menu_page("t.menu:c", {"label": "C"}), "modmenu/a page is a scene or settings")
+	_ok(not api.register_menu_page("t.menu:d", {"label": "D", "scene": "res://mods/t.menu/p.tscn",
+		"settings": [{"type": "switch", "key": "k"}]}), "modmenu/and not both")
+	_ok(not api.register_menu_page("t.menu:e", {"label": "E", "settings": [{"type": "knob", "key": "k"}]}),
+		"modmenu/a setting is one of the kinds the menu builds")
+	_ok(not api.register_menu_page("t.menu:f", {"label": "F", "settings": [{"type": "slider"}]}),
+		"modmenu/and has a key to be kept under")
+	_ok(not api.register_menu_page("t.menu:g", {"label": "G", "scene": "res://Scenes/UI/spawn_menu.tscn"}),
+		"modmenu/a page's scene must be the mod's own file")
+	var rows := [
+		{"type": "switch", "key": "loud", "label": "Loud", "default": false, "hint": "Louder."},
+		{"type": "slider", "key": "gain", "label": "Gain", "default": 0.5, "min": 0.0, "max": 2.0, "step": 0.1},
+		{"type": "note", "label": "That is all."},
+	]
+	_ok(api.register_menu_page("t.menu:options", {"label": "My Mod", "under": "options", "settings": rows}),
+		"modmenu/a mod adds a page of settings under OPTIONS")
+	_ok(api.register_menu_page("t.menu:own", {"label": "Mine", "settings": [{"type": "switch", "key": "x", "label": "X"}]}),
+		"modmenu/and a page of its own on the rail")
+	_eq(MenuPageCatalog.pages_under("options"), ["t.menu:options"], "modmenu/the catalog knows which page is whose tab")
+	_eq(MenuPageCatalog.pages_under(""), ["t.menu:own"], "modmenu/and which stand on the rail")
+
+	MenuTheme.use(MenuThemeTokens.DARK_ID)
+	var tabs := TabContainer.new()
+	_stage.add_child(tabs)
+	MenuPageCatalog.add_tabs("options", tabs, null)
+	_eq(tabs.get_tab_count(), 1, "modmenu/the page is added to its host's tabs")
+	_eq(tabs.get_tab_title(0), "My Mod", "modmenu/titled with its label")
+	await get_tree().process_frame
+
+	var settings := api.settings()
+	_ok(settings == ModSettings.for_mod("t.menu"), "modmenu/a mod's settings are one object, whoever asks")
+	var heard: Array = []
+	settings.changed.connect(func(key: String, value: Variant) -> void: heard.append([key, value]))
+	var toggles := tabs.find_children("*", "VRToggle", true, false)
+	_eq(toggles.size(), 1, "modmenu/a switch row is built for a switch setting")
+	(toggles[0] as VRToggle).button_pressed = true
+	_eq(settings.get_value("loud", false), true, "modmenu/flipping it sets the mod's setting")
+	_eq(heard, [["loud", true]], "modmenu/and tells whoever listens, once")
+	settings.set_value("loud", true)
+	_eq(heard.size(), 1, "modmenu/setting it to what it is tells nobody")
+	var sliders := tabs.find_children("*", "HSlider", true, false)
+	_eq((sliders[0] as HSlider).value, 0.5, "modmenu/a slider starts at its default")
+	(sliders[0] as HSlider).value = 1.5
+	_eq(settings.get_value("gain"), 1.5, "modmenu/and moving it sets its setting")
+
+	ModSettings.forget_all()
+	_eq(ModSettings.for_mod("t.menu").get_value("gain"), 1.5, "modmenu/settings are kept between runs")
+	tabs.queue_free()
+
+	# A page's scene that will not load is a line saying so, not a broken menu.
+	MenuPageCatalog.register_mod_page("t.menu:broken", {"label": "Broken", "scene": "res://mods/t.menu/none.tscn"}, "t.menu")
+	var broken := MenuPageCatalog.build("t.menu:broken", null)
+	_ok(broken != null and not broken.find_children("*", "Label", true, false).is_empty(),
+		"modmenu/a page whose scene is missing says so in its place")
+	broken.free()
+
+	api.withdraw()
+	other.withdraw()
+	_ok(not MenuThemeCatalog.has_theme("t.menu:amber") and MenuPageCatalog.ids().is_empty(),
+		"modmenu/a withdrawn mod takes its themes and its pages with it")
+	MenuThemeCatalog.clear_mods()
+	MenuPageCatalog.clear_mods()
+	ModSettings.forget_all()
+	_restore_file(settings_file, saved)

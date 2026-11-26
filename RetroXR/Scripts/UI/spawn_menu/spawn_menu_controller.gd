@@ -274,6 +274,7 @@ func _connect_menu_signals() -> void:
 	spawn_menu.scene_slot_rename_requested.connect(_on_slot_rename)
 	spawn_menu.mods_apply_requested.connect(_on_mods_apply_requested)
 	spawn_menu.welcome_requested.connect(_on_welcome_requested)
+	spawn_menu.theme_apply_requested.connect(_on_theme_apply_requested)
 	spawn_menu.options_view().auto_save_changed.connect(_on_auto_save_changed)
 	spawn_menu.options_view().hud_changed.connect(_on_hud_changed)
 	spawn_menu.options_view().aim_crosshair_changed.connect(_on_aim_crosshair_changed)
@@ -2056,6 +2057,26 @@ func _on_mods_apply_requested(restart: bool) -> void:
 		return
 	if not restart:
 		_hide_menu()
+
+
+## Another menu theme was picked. The menu is built from its theme, so it is
+## built again the way it is for a mod: the room reloaded round it, everything
+## in it put back. Not while something the menu owns is still coming down.
+func _on_theme_apply_requested() -> void:
+	var spawn_menu := _get_menu()
+	var sm := get_node_or_null("/root/SceneManager")
+	if sm == null or spawn_menu == null:
+		return
+	var why: String = spawn_menu.busy_reason()
+	if why.is_empty():
+		why = sm.reload_room()
+	if not why.is_empty():
+		print("[MenuTheme] not applied yet: %s" % why)
+		spawn_menu.notify("theme:apply", "⏳", "%s The new theme shows after that, or at the next start." % why,
+			-1.0, MenuToasts.DWELL_FAIL)
+		return
+	print("[MenuTheme] rebuilding the menu with %s" % AppPrefs.menu_theme)
+	_hide_menu()
 
 
 ## Runs between the rooms. A mod that mounted and failed to register is said out

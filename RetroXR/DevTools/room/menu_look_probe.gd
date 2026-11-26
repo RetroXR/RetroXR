@@ -34,6 +34,7 @@ var _games := ""
 var _pictures := false
 var _ship := false
 var _wait := 8.0
+var _theme := ""
 ## Never in the tree: only its spawn code is borrowed.
 var _controller: Node3D = null
 var _sub: SubViewport = null
@@ -60,7 +61,11 @@ func _ready() -> void:
 			if parts.size() == 2:
 				_size = Vector2i(int(parts[0]), int(parts[1]))
 		elif a.begins_with("--theme="):
-			_set_theme(a.trim_prefix("--theme="))
+			_theme = a.trim_prefix("--theme=")
+		elif a.begins_with("--mods="):
+			_register_mods(a.trim_prefix("--mods=").split(",", false))
+	if not _theme.is_empty():
+		_set_theme(_theme)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
 	get_tree().create_timer(300.0).timeout.connect(func() -> void:
 		print("[lookprobe] TIMEOUT")
@@ -165,14 +170,34 @@ func _shoot_games() -> void:
 
 ## A theme for this run only. Asked for by name, so the probe still loads on a
 ## build from before menu themes.
+## The menu wears the player's chosen theme as it is built, so the probe's is
+## put where that is read: in memory only, never saved.
 func _set_theme(theme_id: String) -> void:
-	var script: Script = load("res://Scripts/UI/theme/menu_theme.gd") \
-		if ResourceLoader.exists("res://Scripts/UI/theme/menu_theme.gd") else null
-	if script == null or not script.has_method("use"):
-		print("[lookprobe] no menu themes in this build; --theme ignored")
+	if not MenuThemeCatalog.has_theme(theme_id):
+		print("[lookprobe] no menu theme '%s'; have %s" % [theme_id, MenuThemeCatalog.ids()])
 		return
-	script.call("use", theme_id)
+	AppPrefs.menu_theme = theme_id
 	print("[lookprobe] theme: ", theme_id)
+
+
+## `--mods=a.b,c.d`: register mods being written in this checkout
+## (res://mods/<id>/), as a boot would, without mounting or saving anything.
+func _register_mods(mod_ids: PackedStringArray) -> void:
+	for mod_id: String in mod_ids:
+		var dir := "res://mods/%s" % mod_id
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "/mod.json"))
+		if not (data is Dictionary):
+			print("[lookprobe] no mod '%s' at %s" % [mod_id, dir])
+			continue
+		var manifest := ModManifest.parse(data)
+		var entry: Script = load(manifest.entry)
+		var mod: RefCounted = entry.new() if entry != null else null
+		if mod == null:
+			print("[lookprobe] mod '%s': its entry will not load" % mod_id)
+			continue
+		var api := ModApi.new(manifest, ModHooks.new(get_tree()))
+		mod.call("register", api)
+		print("[lookprobe] mod %s registered: %s; problems %s" % [mod_id, api.contributions(), api.problems()])
 
 
 ## The menu's top-level pages, in the order it shows them: {label, button}.

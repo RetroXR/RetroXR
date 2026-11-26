@@ -94,7 +94,8 @@ static func _ensure() -> void:
 
 static func _apply(theme_id: String, announce := true) -> void:
 	var problems := PackedStringArray()
-	_tokens = MenuThemeTokens.resolve(MenuThemeCatalog.tokens_of(theme_id), problems)
+	_tokens = MenuThemeTokens.resolve(MenuThemeCatalog.tokens_of(theme_id), problems,
+		theme_id != MenuThemeTokens.CLASSIC_ID)
 	_id = theme_id
 	_theme = null
 	for line: String in problems:

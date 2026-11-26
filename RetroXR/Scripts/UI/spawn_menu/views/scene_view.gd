@@ -81,6 +81,8 @@ func _build() -> void:
 	_tabs.add_child(_objects_page)
 	_tabs.tab_changed.connect(func(_i: int) -> void:
 		scroll_changed.emit(active_scroll()))
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("scene", _tabs, null)
 	var ribbon := TabStrip.wrap(_tabs)
 	ribbon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(ribbon)

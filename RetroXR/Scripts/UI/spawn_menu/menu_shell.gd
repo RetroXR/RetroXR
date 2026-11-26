@@ -18,6 +18,11 @@
 ##   on_page  Callable(id: String)   show that page
 ##   on_close Callable()             dismiss the menu
 ##
+## A theme mod may bring a third (ModApi.register_menu_theme, `shell`): a script
+## that extends MenuShell and overrides build() and set_active(), filling
+## `_buttons` so button_of() answers. It must put `content` in the tree and call
+## `on_page` and `on_close`; everything else about the frame is its own.
+##
 ## Two ship: Rail (an icon rail down the left, the default) and Top (the title
 ## row and the row of page buttons the menu had before, for RetroXR Classic).
 class_name MenuShell
@@ -28,6 +33,17 @@ var _buttons: Dictionary = {}
 
 
 static func create() -> MenuShell:
+	# A theme may bring its own: a script that extends MenuShell. One that will
+	# not load, or is something else, is passed over for the built-in frame.
+	var own := MenuThemeCatalog.shell_of(MenuTheme.active_id())
+	if not own.is_empty():
+		var script := load(own) as GDScript if ResourceLoader.exists(own) else null
+		var made: Variant = script.new() if script != null and script.can_instantiate() else null
+		if made is MenuShell:
+			print("[MenuTheme] %s lays the menu out with %s" % [MenuTheme.active_id(), own])
+			return made
+		push_warning("[MenuTheme] %s: shell %s is not a script that extends MenuShell; using the built-in frame"
+			% [MenuTheme.active_id(), own])
 	if MenuTheme.flag(&"top_nav"):
 		return Top.new()
 	return Rail.new()

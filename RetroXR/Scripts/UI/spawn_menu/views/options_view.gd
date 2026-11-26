@@ -11,6 +11,8 @@ extends VBoxContainer
 ## The active sub-tab's scroll changed — the menu drives thumbstick scrolling
 ## from this, the same way the CORES view reports its own sub-tabs.
 signal scroll_changed(scroll: ScrollContainer)
+## Another menu theme was picked: the menu is to be built again with it.
+signal menu_theme_picked(theme_id: String)
 
 signal turn_style_changed(value: String)
 signal snap_angle_changed(degrees: float)
@@ -204,6 +206,8 @@ func _build() -> void:
 		MenuSettingGrid.arrange(box)
 
 	_tabs.tab_changed.connect(func(_i: int) -> void: scroll_changed.emit(active_scroll()))
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("options", _tabs, null)
 	add_child(TabStrip.wrap(_tabs))
 
 	# What the headset can do is known only once its session is up: asked again
@@ -212,6 +216,27 @@ func _build() -> void:
 		if is_visible_in_tree():
 			_refresh_support_rows())
 	_refresh_support_rows.call_deferred()
+
+
+## The menu's own look: the shipped themes, then every one a mod registered.
+## The menu is BUILT from its theme, so a pick is applied by building the menu
+## again (the room is reloaded round it, as it is for a mod).
+func _build_menu_theme_option(vbox: VBoxContainer) -> void:
+	var items: Array = []
+	for theme_id: String in MenuThemeCatalog.ids():
+		items.append([MenuThemeCatalog.label_of(theme_id), theme_id])
+	var drop := VRDropdown.create("Menu Theme", items, MenuTheme.active_id(), 1,
+		Vector2(300, 52), MenuStyle.MENU_NAME_SIZE)
+	drop.item_selected.connect(func(id: Variant) -> void:
+		var theme_id := str(id)
+		if theme_id == MenuTheme.active_id():
+			return
+		# "" keeps a fresh install on whatever the default becomes.
+		AppPrefs.set_menu_theme("" if theme_id == MenuThemeTokens.DEFAULT_ID else theme_id)
+		menu_theme_picked.emit(theme_id))
+	vbox.add_child(drop)
+	vbox.add_child(MenuStyle.hint("How the menu looks. Picking one rebuilds the menu, with the room "
+		+ "put back as it is. Mods can add themes."))
 
 
 ## A row (or its hint) shown only where `supported` says this headset can do it.
@@ -732,6 +757,7 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs()
 	)
 	_build_welcome_option(vbox)
+	_build_menu_theme_option(vbox)
 	MenuStyle.section(vbox, "Room")
 	# Every case by itself on SPAWN > Objects (SpawnCatalog.case_rows). Off by default.
 	var cases_toggled := func(on: bool) -> void:

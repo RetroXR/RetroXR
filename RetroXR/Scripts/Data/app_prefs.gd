@@ -24,6 +24,9 @@ signal power_simulation_changed(on: bool)
 signal show_welcome_changed(on: bool)
 ## SPAWN > Objects was told to list the cases, or not to (set_cases_in_objects).
 signal cases_in_objects_changed(on: bool)
+## Another menu theme was chosen (set_menu_theme). The menu is BUILT from its
+## theme, so whoever hears this rebuilds it.
+signal menu_theme_changed(theme_id: String)
 
 const PREFS_PATH := "user://app_prefs.json"
 
@@ -246,6 +249,11 @@ var tile_spawns_case: bool = false
 ## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
 ## Off: a tile shows its flat art, the label or the cover, and nothing is built.
 var menu_live_3d: bool = true
+## The menu theme chosen (a MenuThemeCatalog id), or "" for the game's default.
+## Kept as chosen even when nothing by that name is registered: prefs load
+## before any mod has, and a theme's mod may be switched off for a while. The
+## menu draws the default in its place and leaves this alone.
+var menu_theme: String = ""
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -313,6 +321,18 @@ func set_system_hidden(systemid: String, hidden: bool) -> void:
 
 
 ## Show the cases in SPAWN > Objects or not, save it, and say so. False when the save did not land.
+## Choose a menu theme. True when it was saved.
+func set_menu_theme(theme_id: String) -> bool:
+	if theme_id == menu_theme:
+		return true
+	menu_theme = theme_id
+	var saved := save_prefs()
+	print("[Prefs] menu theme -> %s%s" % [theme_id if not theme_id.is_empty() else "(default)",
+		"" if saved else " (NOT saved)"])
+	menu_theme_changed.emit(theme_id)
+	return saved
+
+
 func set_cases_in_objects(on: bool) -> bool:
 	if on == cases_in_objects:
 		return true
@@ -649,6 +669,7 @@ func load_prefs() -> void:
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_case    = JsonStore.get_bool(data, "tile_spawns_case",    tile_spawns_case)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
+	menu_theme          = str(data.get("menu_theme", menu_theme))
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -712,6 +733,7 @@ func _prefs_dict() -> Dictionary:
 		"game_tiles":        game_tiles,
 		"tile_spawns_case":  tile_spawns_case,
 		"menu_live_3d":      menu_live_3d,
+		"menu_theme":        menu_theme,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

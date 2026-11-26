@@ -14,7 +14,7 @@ extends RefCounted
 
 ## Contribution kinds, in the order the Mods page lists them.
 const KINDS := ["console", "platform", "room", "object", "tv_shell", "controller",
-	"media", "scraper", "hook"]
+	"media", "scraper", "hook", "menu_theme", "menu_page"]
 
 var id: String = ""
 var manifest: ModManifest = null
@@ -620,6 +620,84 @@ func register_mains_region(region_id: String, spec: Dictionary) -> bool:
 	return true
 
 
+# ── the menu ──────────────────────────────────────────────────────────────────
+
+## Add a menu theme, for the player to pick under OPTIONS > General > Menu Theme.
+##
+## `spec` is {label, tokens}: `tokens` is what the theme changes, as three
+## tables -- `colors`, `metrics`, `flags` (MenuThemeTokens lists every name) --
+## and everything it leaves out is the game's default. A color is "#rrggbb",
+## "#rrggbbaa" or [r, g, b(, a)]. `tokens_file` names a JSON file of the same
+## in the mod's folder instead, which is the whole of a theme that has no code.
+##
+## A theme may also bring code: `shell`, a script that extends MenuShell and
+## lays the menu's frame out itself, and `pages`, {page id: scene} to show a
+## Control scene of its own in place of a built-in page ("about", "graphics" ...).
+## A theme with either is guarded: if the menu does not come up with it once,
+## the next menu is the default theme's.
+func register_menu_theme(theme_id: String, spec: Dictionary) -> bool:
+	if not _namespaced(theme_id, "menu theme id"):
+		return false
+	var row := spec.duplicate()
+	var file := str(spec.get("tokens_file", ""))
+	if not file.is_empty():
+		if not file.begins_with("res://mods/%s/" % id) or not FileAccess.file_exists(file):
+			return _fail("menu theme %s: tokens_file must be a file in res://mods/%s/" % [theme_id, id])
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if not (parsed is Dictionary):
+			return _fail("menu theme %s: %s is not a JSON table" % [theme_id, file])
+		row["tokens"] = parsed
+	for key: String in ["shell"]:
+		var path := str(row.get(key, ""))
+		if not path.is_empty() and not path.begins_with("res://mods/%s/" % id):
+			return _fail("menu theme %s: its %s must be in res://mods/%s/" % [theme_id, key, id])
+	var pages: Variant = row.get("pages", {})
+	if pages is Dictionary:
+		for page_id: String in pages:
+			if not str(pages[page_id]).begins_with("res://mods/%s/" % id):
+				return _fail("menu theme %s: its page for '%s' must be in res://mods/%s/"
+					% [theme_id, page_id, id])
+	var err := MenuThemeCatalog.register_mod_theme(theme_id, row, id)
+	if not err.is_empty():
+		return _fail("menu theme %s: %s" % [theme_id, err])
+	# What it names that the game does not know is said, not refused: a theme
+	# written for a newer build still loads on this one.
+	var unknown := PackedStringArray()
+	MenuThemeTokens.resolve(MenuThemeCatalog.tokens_of(theme_id), unknown)
+	for line: String in unknown:
+		_warn("menu theme %s: %s (ignored)" % [theme_id, line])
+	_note("menu_theme", str(row.get("label", theme_id)))
+	return true
+
+
+## Add a page to the spawn menu: the mod's settings, or anything else.
+##
+## `spec` is {label, under, icon, scene | settings} (MenuPageCatalog). `under`
+## is "" for a page of its own on the rail, or the page it is a tab of: "spawn",
+## "scene", "net", "mods", "cores" or "options". The page is a Control `scene`
+## of the mod's, or `settings`: rows the menu builds and keeps for it, each
+## {type, key, label, default, hint}, read and written through settings().
+func register_menu_page(page_id: String, spec: Dictionary) -> bool:
+	if not _namespaced(page_id, "menu page id"):
+		return false
+	var scene := str(spec.get("scene", ""))
+	if not scene.is_empty() and not scene.begins_with("res://mods/%s/" % id):
+		return _fail("menu page %s: its scene must be in res://mods/%s/" % [page_id, id])
+	var err := MenuPageCatalog.register_mod_page(page_id, spec, id)
+	if not err.is_empty():
+		return _fail("menu page %s: %s" % [page_id, err])
+	var under := str(spec.get("under", ""))
+	_note("menu_page", "%s (%s)" % [str(spec.get("label", page_id)),
+		"its own page" if under.is_empty() else "under %s" % under])
+	return true
+
+
+## This mod's settings: named values kept between runs, shared with a page of
+## `settings` rows registered above (ModSettings).
+func settings() -> ModSettings:
+	return ModSettings.for_mod(id)
+
+
 ## A writable folder of this mod's own, for settings. Use it with JsonStore.
 func store() -> String:
 	var dir := "user://mods/%s" % id
@@ -708,6 +786,8 @@ func withdraw() -> void:
 	BatteryCell.drop_mod(id)
 	ArcadeDressing.drop_mod(id)
 	ArcadeProfiles.drop_mod(id)
+	MenuThemeCatalog.drop_mod(id)
+	MenuPageCatalog.drop_mod(id)
 	_hooks.drop_owner(id)
 
 
@@ -726,6 +806,7 @@ static func _plural(kind: String, n: int) -> String:
 		"console": "console", "platform": "platform", "room": "room",
 		"object": "prop", "tv_shell": "TV cabinet", "controller": "peripheral",
 		"media": "media format", "scraper": "scraper mapping", "hook": "hook",
+		"menu_theme": "menu theme", "menu_page": "menu page",
 	}.get(kind, kind)
 	return word if n == 1 else word + "s"
 

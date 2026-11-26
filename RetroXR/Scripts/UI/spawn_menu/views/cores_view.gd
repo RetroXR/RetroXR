@@ -194,6 +194,8 @@ func _build() -> void:
 		_update_cores_active_scroll()
 	)
 
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("cores", tabs, null)
 	add_child(TabStrip.wrap(tabs))
 
 

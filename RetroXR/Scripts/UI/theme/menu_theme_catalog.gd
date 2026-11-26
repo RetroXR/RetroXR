@@ -6,6 +6,12 @@
 class_name MenuThemeCatalog
 extends RefCounted
 
+## The menu's own pages, which a theme may replace with a scene. Written out
+## here, not asked of SpawnMenu2D: the menu's scripts read the theme as they
+## load, and the theme reading them back is a circle (menu_layout_tests holds
+## this list to the menu's).
+const PAGE_IDS := ["spawn", "scene", "net", "cores", "mods", "controls", "graphics", "options", "about"]
+
 static var _overlay := ModOverlayTable.new(MenuThemeTokens.SHIPPED)
 
 
@@ -47,8 +53,31 @@ static func register_mod_theme(theme_id: String, row: Dictionary, mod_id: String
 	var tokens: Variant = row.get("tokens", {})
 	if not (tokens is Dictionary):
 		return "a theme's tokens must be a table"
-	_overlay.add(theme_id, {"label": str(row["label"]), "tokens": tokens}, mod_id)
+	var pages: Variant = row.get("pages", {})
+	if not (pages is Dictionary):
+		return "a theme's pages must be a table of page id to scene"
+	for page_id: String in pages:
+		if not PAGE_IDS.has(page_id):
+			return "a theme can replace one of %s; not '%s'" % [", ".join(PAGE_IDS), page_id]
+	_overlay.add(theme_id, {"label": str(row["label"]), "tokens": tokens,
+		"shell": str(row.get("shell", "")), "pages": (pages as Dictionary).duplicate()}, mod_id)
 	return ""
+
+
+## The script a theme lays the menu out with (it extends MenuShell), or "".
+static func shell_of(theme_id: String) -> String:
+	return str((_table().get(theme_id, {}) as Dictionary).get("shell", ""))
+
+
+## The pages a theme replaces: page id -> the scene shown in its place.
+static func pages_of(theme_id: String) -> Dictionary:
+	return (_table().get(theme_id, {}) as Dictionary).get("pages", {})
+
+
+## True for a theme that brings code of its own (a shell, a page): the kind
+## that can fail to build, which the menu guards against.
+static func is_scripted(theme_id: String) -> bool:
+	return not shell_of(theme_id).is_empty() or not pages_of(theme_id).is_empty()
 
 
 ## Withdraw one mod's themes. The theme in use falls back when it was one of them.

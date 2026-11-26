@@ -105,6 +105,8 @@ func _build() -> void:
 		scroll_changed.emit(active_scroll())
 		# Refresh the page being opened, rather than all of them on a timer.
 		_refresh_pages())
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("net", _tabs, null)
 	add_child(TabStrip.wrap(_tabs))
 
 	var prefs := _load_prefs()

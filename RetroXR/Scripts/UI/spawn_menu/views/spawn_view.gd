@@ -594,6 +594,8 @@ func _build() -> void:
 
 	# The strip and the TabContainer come back in one VBox; it fills this view,
 	# which is anchored over the whole content area.
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("spawn", tabs, null)
 	var wrapped := TabStrip.wrap(tabs, TAB_GROUPS)
 	wrapped.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(wrapped)

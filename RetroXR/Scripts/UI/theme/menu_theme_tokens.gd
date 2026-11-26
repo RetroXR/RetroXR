@@ -265,8 +265,19 @@ const DEFAULT_ID := DARK_ID
 ## `problems`, so a theme written for a newer build still loads on this one and
 ## the Mods page can say what it ignored. A color may be a Color, "#rrggbb[aa]"
 ## or [r, g, b(, a)] -- a theme.json has no Color type.
-static func resolve(tokens: Dictionary, problems: PackedStringArray = PackedStringArray()) -> Dictionary:
+##
+## `over_default` lays them over the game's DEFAULT theme rather than over BASE
+## alone, which is what a mod's theme is: one that changes an accent color is
+## the default menu with another accent, not the old menu with one. RetroXR
+## Classic is the one theme that is BASE and nothing else.
+static func resolve(tokens: Dictionary, problems: PackedStringArray = PackedStringArray(),
+		over_default := false) -> Dictionary:
 	var out: Dictionary = BASE.duplicate(true)
+	if over_default:
+		var shipped: Dictionary = (SHIPPED[DEFAULT_ID] as Dictionary)["tokens"]
+		for table: String in shipped:
+			for key: String in shipped[table]:
+				out[table][key] = shipped[table][key]
 	for table: String in tokens:
 		if not out.has(table):
 			problems.append("unknown table '%s'" % table)

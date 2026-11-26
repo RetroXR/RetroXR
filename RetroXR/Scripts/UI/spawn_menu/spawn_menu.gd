@@ -49,6 +49,9 @@ signal mods_apply_requested(restart: bool)
 ## ABOUT's "Show the welcome page again". The controller puts the menu away and
 ## stands the page (WelcomePanel) where it was.
 signal welcome_requested
+## Another menu theme was picked: the menu is built from its theme, so whoever
+## owns the menu builds it again (the room is reloaded round it).
+signal theme_apply_requested
 
 ## Shared core info database — populated on _ready, used by Download & Manager tabs.
 var core_db: CoreInfoDatabase = null
@@ -383,6 +386,7 @@ func _build_ui() -> void:
 	# Before any row exists: a sentence that never wraps widens the whole page
 	# past the panel, taking the switches and dropdowns off the edge with it.
 	MenuWrap.watch(self)
+	_choose_theme()
 	# One Theme for everything under here: how a button, a field and a slider
 	# are drawn, and the variations (Chip, Tile ...) the views ask for by name.
 	theme = MenuTheme.theme()
@@ -397,7 +401,7 @@ func _build_ui() -> void:
 	_hint_bar.visible = false
 	_shell = MenuShell.create()
 	_shell.build(self, {
-		"pages": PAGES,
+		"pages": _all_pages(),
 		"banner": SpawnMenuUpdateBanner.create(self),
 		"content": content,
 		"footer": _hint_bar,
@@ -525,7 +529,114 @@ func _build_ui() -> void:
 	_toasts = MenuToasts.create()
 	add_child(_toasts)
 
+	_build_mod_pages(content)
+	_options_view.menu_theme_picked.connect(func(_id: String) -> void: theme_apply_requested.emit())
 	_show_spawn_view()
+	# It was built: a theme with code of its own is cleared to be used again.
+	_theme_guard_clear.call_deferred()
+
+
+# ── Themes and mod pages ──────────────────────────────────────────────────────
+
+## Left on disk while a theme that brings code is being built into the menu,
+## and taken away once the menu is up. Found there at the START of a build, the
+## last one never finished: that theme is not used this time.
+const THEME_GUARD := "user://menu_theme_pending"
+
+## page id -> the Control shown for it: a mod's own rail page, or a theme's
+## replacement for a built-in one.
+var _extra_pages: Dictionary = {}
+
+
+static func page_ids() -> Array:
+	var out: Array = []
+	for page: Dictionary in PAGES:
+		out.append(str(page["id"]))
+	return out
+
+
+## Wear the theme the player chose, or the default where that cannot be: no
+## such theme (its mod is off), or a theme with code that did not come up last time.
+func _choose_theme() -> void:
+	var chosen := AppPrefs.menu_theme if not AppPrefs.menu_theme.is_empty() else MenuThemeTokens.DEFAULT_ID
+	if FileAccess.file_exists(THEME_GUARD):
+		var failed := FileAccess.get_file_as_string(THEME_GUARD).strip_edges()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(THEME_GUARD))
+		if failed == chosen:
+			push_warning("[MenuTheme] '%s' did not finish building the menu last time; using %s"
+				% [failed, MenuThemeTokens.DEFAULT_ID])
+			_theme_note = "The menu theme %s did not load, so the default is showing." \
+				% MenuThemeCatalog.label_of(failed)
+			chosen = MenuThemeTokens.DEFAULT_ID
+	if not MenuTheme.use(chosen):
+		_theme_note = "The menu theme you chose is not installed, so the default is showing."
+	if MenuThemeCatalog.is_scripted(MenuTheme.active_id()):
+		var f := FileAccess.open(THEME_GUARD, FileAccess.WRITE)
+		if f != null:
+			f.store_string(MenuTheme.active_id())
+			f.close()
+	print("[MenuTheme] menu built with %s (chosen: %s)" % [MenuTheme.active_id(),
+		AppPrefs.menu_theme if not AppPrefs.menu_theme.is_empty() else "default"])
+
+
+var _theme_note := ""
+
+
+func _theme_guard_clear() -> void:
+	if FileAccess.file_exists(THEME_GUARD):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(THEME_GUARD))
+	if not _theme_note.is_empty():
+		show_notice(_theme_note, 6.0)
+		_theme_note = ""
+
+
+## The built-in pages, then each page a mod put on the rail, with About last.
+func _all_pages() -> Array:
+	var out: Array = []
+	var about: Dictionary = {}
+	for page: Dictionary in PAGES:
+		if str(page["id"]) == "about":
+			about = page
+		else:
+			out.append(page)
+	for page_id: String in MenuPageCatalog.pages_under(""):
+		var spec := MenuPageCatalog.row(page_id)
+		var icon := int(spec.get("icon", 0))
+		out.append({"id": page_id, "label": str(spec["label"]).to_upper(), "short": str(spec["label"]),
+			"icon": icon if icon > 0 else 0xF0431, "group": "mod",
+			"hint": "From the mod %s" % MenuPageCatalog.owner_of(page_id)})
+	if not about.is_empty():
+		out.append(about)
+	return out
+
+
+## Build what is shown for the pages that are not the menu's own views: each
+## mod's rail page, and each built-in page the theme replaces with a scene.
+func _build_mod_pages(content: Control) -> void:
+	for page_id: String in MenuPageCatalog.pages_under(""):
+		_add_extra_page(content, page_id, MenuPageCatalog.build(page_id, self))
+	var replaced := MenuThemeCatalog.pages_of(MenuTheme.active_id())
+	for page_id: String in replaced:
+		var path := str(replaced[page_id])
+		var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+		var node: Node = packed.instantiate() if packed != null else null
+		if not (node is Control):
+			if node != null:
+				node.free()
+			push_warning("[MenuTheme] %s: its page for '%s' (%s) is not a Control scene that loads; the built-in page is used"
+				% [MenuTheme.active_id(), page_id, path])
+			continue
+		if node.has_method("setup_page"):
+			node.call("setup_page", {"menu": self, "page_id": page_id})
+		_add_extra_page(content, page_id, node as Control)
+		print("[MenuTheme] %s shows its own page for '%s'" % [MenuTheme.active_id(), page_id])
+
+
+func _add_extra_page(content: Control, page_id: String, page: Control) -> void:
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.visible = false
+	content.add_child(page)
+	_extra_pages[page_id] = page
 
 
 func _is_vr_mode() -> bool:
@@ -545,7 +656,10 @@ func show_page(page_id: String) -> void:
 		"options": _show_options_view()
 		"about": _show_about_view()
 		_:
-			push_warning("[SpawnMenu] no page '%s'" % page_id)
+			if _extra_pages.has(page_id):
+				_show_view(null, _extra_pages[page_id] as ScrollContainer, page_id)
+			else:
+				push_warning("[SpawnMenu] no page '%s'" % page_id)
 
 
 ## The id of the page showing.
@@ -556,7 +670,7 @@ func current_page() -> String:
 ## The pages as {label, button}, in menu order, for a probe that walks them.
 func nav_pages() -> Array:
 	var out: Array = []
-	for page: Dictionary in PAGES:
+	for page: Dictionary in _all_pages():
 		var btn := _shell.button_of(str(page["id"]))
 		if btn != null:
 			out.append({"label": str(page["label"]), "button": btn})
@@ -564,8 +678,12 @@ func nav_pages() -> Array:
 
 
 func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void:
+	# A page of a mod's own, or a theme's scene in place of the built-in one.
+	var extra := _extra_pages.get(page_id) as Control
 	for v: Control in [_spawn_view, _cores_view, _controls_view, _options_view, _graphics_view, _scene_view, _net_view, _mods_view, _about_view]:
-		v.visible = v == view
+		v.visible = v == view and extra == null
+	for id: String in _extra_pages:
+		(_extra_pages[id] as Control).visible = id == page_id
 	_active_scroll = scroll
 	_page_id = page_id
 	_shell.set_active(page_id)

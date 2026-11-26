@@ -1,0 +1,9 @@
+{
+  "id": "xenu.theme_example",
+  "name": "Menu Theme Example",
+  "version": "1.0.0",
+  "author": "RetroXR",
+  "description": "A menu theme made of tokens alone: the default menu in warm amber.",
+  "api_version": 1,
+  "entry": "res://mods/xenu.theme_example/mod_main.gd"
+}

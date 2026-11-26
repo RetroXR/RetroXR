@@ -198,6 +198,8 @@ func _build() -> void:
 			_rescan_installed()
 		elif _tabs.current_tab == PACKS_TAB and has_consent():
 			_packs_page.ensure_fetched())
+	# A mod may add a tab of its own here (ModApi.register_menu_page).
+	MenuPageCatalog.add_tabs("mods", _tabs, null)
 	add_child(TabStrip.wrap(_tabs))
 
 	if art != null:

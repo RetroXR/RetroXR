@@ -1,0 +1,9 @@
+{
+  "id": "xenu.menu_page_example",
+  "name": "Menu Page Example",
+  "version": "1.0.0",
+  "author": "RetroXR",
+  "description": "A mod's own settings as a tab under OPTIONS, with no UI code.",
+  "api_version": 1,
+  "entry": "res://mods/xenu.menu_page_example/mod_main.gd"
+}
