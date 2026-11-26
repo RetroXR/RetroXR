@@ -3039,6 +3039,10 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 		return
 	var flow: HFlowContainer = null
 	for child: Node in vbox.get_children():
+		# A tab that was just cleared still holds what it is about to lose:
+		# rows put into a flow that is on its way out would go with it.
+		if child.is_queued_for_deletion():
+			continue
 		if child is HFlowContainer and child.has_meta(&"spawn_tile_flow"):
 			flow = child
 			continue

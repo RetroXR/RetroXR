@@ -214,9 +214,11 @@ func _test_token() -> void:
 
 
 func _row(view: SpawnMenuSpawnView) -> Button:
-	for c in view._power_vbox.get_children():
+	# A row in the list, or a tile in a flow under it (its name is then a label).
+	for c: Node in view._power_vbox.find_children("*", "Button", true, false):
 		var btn := c as Button
-		if btn != null and btn.text.contains("Extension Cable"):
+		var name_lbl := btn.get_node_or_null("TileName") as Label
+		if btn.text.contains("Extension Cable") 				or (name_lbl != null and name_lbl.text.contains("Extension Cable")):
 			return btn
 	return null
 
