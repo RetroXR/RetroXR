@@ -132,6 +132,9 @@ func _with_arrows(scroll: ScrollContainer, height: int) -> HBoxContainer:
 	# Asked of the HOLDER's width, which the arrows cannot change: asking the
 	# scroll would flicker, each arrow shown narrowing it and hidden widening it.
 	var sync := func() -> void:
+		# Deferred once at build, and a view can be freed before that frame ends.
+		if not is_instance_valid(row) or not is_instance_valid(holder):
+			return
 		var over := row.get_combined_minimum_size().x > holder.size.x + 1.0
 		for btn: Button in arrows:
 			btn.visible = over
