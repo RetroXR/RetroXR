@@ -10,11 +10,20 @@
 class_name VRToggle
 extends Button
 
-const _W      := 104.0   # track width
-const _H      := 46.0    # track height
-const _KNOB_W := 50.0    # knob width (covers ~half the track)
 const _MARGIN := 3.0     # inset of the knob from the track edge
-const _RADIUS := 8       # track/knob corner radius
+
+# The switch's size is the menu theme's: RetroXR Classic's is the skeuomorphic
+# slider this file describes, ON / OFF written in its track; RetroXR Dark's is a
+# small pill with a round knob and no words, because three to a row the big one
+# was the loudest thing on the page.
+static var _W: float:        # track width
+	get: return float(MenuTheme.metric(&"switch_width"))
+static var _H: float:        # track height
+	get: return float(MenuTheme.metric(&"switch_height"))
+static var _KNOB_W: float:   # knob width
+	get: return float(MenuTheme.metric(&"switch_knob"))
+static var _RADIUS: int:     # track/knob corner radius
+	get: return MenuTheme.metric(&"switch_radius")
 
 static var _ON_BG: Color: # classic blue
 	get: return MenuTheme.color(&"switch_on")
@@ -66,6 +75,7 @@ func _setup(initial_on: bool) -> void:
 	_label.add_theme_font_size_override("font_size", 18)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label.visible = MenuTheme.flag(&"switch_captions")
 	add_child(_label)
 
 	# Raised knob — anchored so it always fills the track height (minus a small
@@ -98,6 +108,7 @@ func _setup(initial_on: bool) -> void:
 	for k in ["corner_radius_top_left", "corner_radius_top_right"]:
 		gs.set(k, _RADIUS - 3)
 	_gloss.add_theme_stylebox_override("panel", gs)
+	_gloss.visible = MenuTheme.flag(&"switch_captions")
 	_knob.add_child(_gloss)
 
 	_refresh(initial_on)

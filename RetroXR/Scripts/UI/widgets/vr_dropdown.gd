@@ -155,9 +155,12 @@ func stack() -> void:
 	add_child(_label)
 	move_child(_label, 0)
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_toggle.custom_minimum_size.x = 0
-	_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_toggle.clip_text = true
+	# As wide as what it says, not as the card: a box the width of the column
+	# for a two-letter value ("On") is a bar, not a control.
+	_toggle.custom_minimum_size = Vector2(0, MenuTheme.metric(&"dropdown_height"))
+	_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_toggle.add_theme_font_size_override("font_size", MenuTheme.metric(&"dropdown_font"))
+	row.custom_minimum_size.y = 0
 
 
 ## Rebuild the option list. Does not emit item_selected.

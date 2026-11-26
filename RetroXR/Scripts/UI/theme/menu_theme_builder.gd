@@ -34,7 +34,7 @@ static func build(tokens: Dictionary) -> Theme:
 		t.set_color(&"font_disabled_color", &"Button", c["muted"])
 		t.set_color(&"font_color", &"Label", c["text"])
 		_line_edit(t, c, radius)
-		_slider(t, c)
+		_slider(t, c, m)
 		_separators(t, c)
 		_progress(t, c, radius)
 		_tooltip(t, c, radius)
@@ -86,7 +86,10 @@ static func build(tokens: Dictionary) -> Theme:
 	# ── Panels ───────────────────────────────────────────────────────────────
 	_variation(t, &"Card", &"PanelContainer")
 	var card := _flat(c["surface"], radius + 2)
-	card.set_content_margin_all(float(m["gap"]) + 4.0)
+	card.content_margin_left = float(m["gap"]) + 2.0
+	card.content_margin_right = float(m["gap"]) + 2.0
+	card.content_margin_top = float(m["gap"])
+	card.content_margin_bottom = float(m["gap"])
 	t.set_stylebox(&"panel", &"Card", card)
 	_variation(t, &"Overlay", &"PanelContainer")
 	t.set_stylebox(&"panel", &"Overlay", _flat(c["overlay"], m["radius_panel"]))
@@ -169,20 +172,23 @@ static func _line_edit(t: Theme, c: Dictionary, radius: int) -> void:
 
 ## A slider a laser can follow: a thick track, the traveled part in the accent,
 ## and a round grabber drawn here (the theme's own is a 16 px dot).
-static func _slider(t: Theme, c: Dictionary) -> void:
-	var track := _flat(c["progress_track"], 5)
-	track.content_margin_top = 5
-	track.content_margin_bottom = 5
+static func _slider(t: Theme, c: Dictionary, m: Dictionary) -> void:
+	var half: float = float(m["slider_track"]) * 0.5
+	@warning_ignore("integer_division")
+	var radius: int = int(m["slider_track"]) / 2
+	var track := _flat(c["progress_track"], radius)
+	track.content_margin_top = half
+	track.content_margin_bottom = half
 	t.set_stylebox(&"slider", &"HSlider", track)
-	var area := _flat(c["switch_on"], 5)
-	area.content_margin_top = 5
-	area.content_margin_bottom = 5
+	var area := _flat(c["switch_on"], radius)
+	area.content_margin_top = half
+	area.content_margin_bottom = half
 	t.set_stylebox(&"grabber_area", &"HSlider", area)
 	t.set_stylebox(&"grabber_area_highlight", &"HSlider", area)
-	var knob := _disc(28, c["switch_knob"], c["switch_knob_border"])
-	t.set_icon(&"grabber", &"HSlider", knob)
-	t.set_icon(&"grabber_highlight", &"HSlider", _disc(28, Color.WHITE, c["switch_on"]))
-	t.set_icon(&"grabber_disabled", &"HSlider", _disc(28, c["muted"], c["switch_knob_border"]))
+	var px: int = m["slider_knob"]
+	t.set_icon(&"grabber", &"HSlider", _disc(px, c["switch_knob"], c["switch_knob_border"]))
+	t.set_icon(&"grabber_highlight", &"HSlider", _disc(px, Color.WHITE, c["switch_on"]))
+	t.set_icon(&"grabber_disabled", &"HSlider", _disc(px, c["muted"], c["switch_knob_border"]))
 
 
 ## A filled, ringed disc `px` across, antialiased by distance.

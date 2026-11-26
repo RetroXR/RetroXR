@@ -47,7 +47,15 @@ static func mark(control: Control) -> void:
 
 
 static func is_setting(node: Node) -> bool:
-	return node is VRDropdown or node.has_meta(META_SETTING)
+	return node is VRDropdown or node.has_meta(META_SETTING) or _switch_of(node) != null
+
+
+## The switch a row ends in, for a row that is a name and a switch -- which is
+## a setting however it was built (several views lay that row out by hand).
+static func _switch_of(node: Node) -> VRToggle:
+	if node is HBoxContainer and node.get_child_count() >= 2:
+		return node.get_child(node.get_child_count() - 1) as VRToggle
+	return null
 
 
 ## Gather each run of settings among `page`'s children into a grid of cards.
@@ -154,6 +162,12 @@ static func _card(control: Control, hint: Label) -> PanelContainer:
 		card.tooltip_text = hint.text
 	if control is VRDropdown:
 		(control as VRDropdown).stack()
+	var sw := _switch_of(control)
+	if sw != null:
+		# As tall as its name, and the whole card flips it: a small switch is
+		# right for the eye and too small a target for a laser.
+		control.custom_minimum_size.y = 0
+		MenuStyle.press_anywhere(card, sw)
 	# A label that takes its row's slack will be wrapped (MenuWrap, as it enters
 	# the tree), and a wrapped label asks for up to 320 px unless it already has
 	# a floor: three of those are wider than the page. Give it a card's floor.
@@ -163,6 +177,14 @@ static func _card(control: Control, hint: Label) -> PanelContainer:
 		# A switch's own ON / OFF, a clipped caption: not text that wraps.
 		if label.clip_text or parent is VRToggle or not (parent is BoxContainer):
 			continue
+		# A line of small print the view wrapped itself (a setting's subtitle):
+		# two lines of it, as a hint gets, so one long one cannot make its whole
+		# row of cards three times the height of the rest.
+		if label != hint and label.autowrap_mode != TextServer.AUTOWRAP_OFF 				and label.get_theme_font_size("font_size") <= MenuTheme.metric(&"hint_font") + 1:
+			label.max_lines_visible = HINT_LINES
+			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			if card.tooltip_text.is_empty():
+				card.tooltip_text = label.text
 		label.custom_minimum_size.x = LABEL_MIN_WIDTH 			if label.custom_minimum_size.x <= 0.0 			else minf(label.custom_minimum_size.x, LABEL_MIN_WIDTH)
 	# Hidden by the view (a setting that does not apply here): no empty card.
 	control.visibility_changed.connect(func() -> void:

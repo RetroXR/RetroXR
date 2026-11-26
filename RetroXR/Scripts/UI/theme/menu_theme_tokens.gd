@@ -106,6 +106,17 @@ const BASE := {
 		"hint_font": 16,
 		"scroll_width": 40,
 		"scroll_grabber_min": 60,
+		# A switch: its track, the knob riding in it, and the corner of both.
+		"switch_width": 104,
+		"switch_height": 46,
+		"switch_knob": 50,
+		"switch_radius": 8,
+		# A dropdown's closed box, where a page gives it a card of its own.
+		"dropdown_height": 52,
+		"dropdown_font": 18,
+		# A slider's track thickness and grabber size.
+		"slider_track": 10,
+		"slider_knob": 28,
 	},
 	"flags": {
 		# Leave Godot's own Button / LineEdit / Slider drawing alone, as the
@@ -117,6 +128,8 @@ const BASE := {
 		"wrapping_tabs": true,
 		# Settings three across as cards (false: one full-width row a setting).
 		"setting_cards": false,
+		# ON / OFF written in a switch's track, and a sheen on its knob.
+		"switch_captions": true,
 	},
 }
 
@@ -175,9 +188,9 @@ const DARK := {
 		"progress_track": Color(0.20, 0.212, 0.25),
 		"hold_fill": Color(0.42, 0.66, 1.0, 0.9),
 		"switch_on": Color(0.22, 0.47, 0.95),
-		"switch_on_border": Color(0.16, 0.36, 0.76),
-		"switch_off": Color(0.25, 0.265, 0.31),
-		"switch_off_border": Color(0.34, 0.36, 0.42),
+		"switch_on_border": Color(0.22, 0.47, 0.95),
+		"switch_off": Color(0.23, 0.245, 0.29),
+		"switch_off_border": Color(0.23, 0.245, 0.29),
 		"switch_knob": Color(0.95, 0.955, 0.97),
 		"switch_knob_border": Color(0.62, 0.64, 0.70),
 		"check_off": Color(0.18, 0.192, 0.228),
@@ -198,12 +211,21 @@ const DARK := {
 		"hint_font": 15,
 		"scroll_width": 28,
 		"scroll_grabber_min": 60,
+		"switch_width": 50,
+		"switch_height": 28,
+		"switch_knob": 22,
+		"switch_radius": 14,
+		"dropdown_height": 38,
+		"dropdown_font": 17,
+		"slider_track": 6,
+		"slider_knob": 22,
 	},
 	"flags": {
 		"native_controls": false,
 		"top_nav": false,
 		"wrapping_tabs": false,
 		"setting_cards": true,
+		"switch_captions": false,
 	},
 }
 

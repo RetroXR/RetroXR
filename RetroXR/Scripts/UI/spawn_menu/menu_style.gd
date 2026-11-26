@@ -276,8 +276,10 @@ static func menu_switch_row(parent: Container, text: String, initial_on := false
 
 static func _switch_row(parent: Container, text: String, initial_on: bool,
 		font_size: int, color: Color, height: int, tooltip: String) -> VRToggle:
+	var cards := MenuTheme.flag(&"setting_cards")
 	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, height)
+	# In a card the row is as tall as its name; the card's padding is the air.
+	row.custom_minimum_size = Vector2(0, 0 if cards else height)
 	row.add_theme_constant_override("separation", 8)
 	MenuSettingGrid.mark(row)
 	parent.add_child(row)
@@ -294,6 +296,28 @@ static func _switch_row(parent: Container, text: String, initial_on: bool,
 	var sw := VRToggle.create(initial_on)
 	row.add_child(sw)
 	return sw
+
+
+## Make all of `area` a way to flip `sw`. A small switch is right for the eye
+## and wrong for a laser at arm's length: the target is the whole setting.
+##
+## On release, like every button here, and once a frame: a press inside a
+## Viewport2Din3D has arrived as two before now.
+static func press_anywhere(area: Control, sw: BaseButton) -> void:
+	area.mouse_filter = Control.MOUSE_FILTER_STOP
+	area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var last := [-1]
+	area.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click == null or click.button_index != MOUSE_BUTTON_LEFT or click.pressed:
+			return
+		if sw.disabled or not Rect2(Vector2.ZERO, area.size).has_point(click.position):
+			return
+		var frame := Engine.get_process_frames()
+		if frame == last[0]:
+			return
+		last[0] = frame
+		sw.button_pressed = not sw.button_pressed)
 
 
 ## A titled slider with its value read out on the right, the shape every options
@@ -363,7 +387,9 @@ static func _slider_row(parent: Container, text: String, minv: float, maxv: floa
 	slider.min_value = minv
 	slider.max_value = maxv
 	slider.step = step
-	slider.custom_minimum_size = Vector2(0, height)
+	# In a card the slider needs only its own grabber's height.
+	slider.custom_minimum_size = Vector2(0,
+		MenuTheme.metric(&"slider_knob") + 6 if into != parent else height)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	into.add_child(slider)
 	return [slider, val_lbl, name_lbl]
