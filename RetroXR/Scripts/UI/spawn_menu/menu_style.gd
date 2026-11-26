@@ -162,7 +162,19 @@ static func label(text: String, font_size: int, color: Color) -> Label:
 
 ## A section heading inside a view — "DISPLAY", "QUALITY", "MULTIPLAYER (LAN)".
 static func header(text: String, font_size := 22) -> Label:
-	return label(text, font_size, COLOR_TITLE)
+	var l := label(text, font_size, COLOR_TITLE)
+	MenuSettingGrid.mark_header(l)
+	return l
+
+
+## Start a group of settings called `title` (MenuSettingGrid). A mark, not a
+## heading: it draws nothing itself, and in a theme that lays settings out as
+## one column of rows it is not there at all.
+static func section(parent: Container, title: String) -> void:
+	var mark := Control.new()
+	mark.set_meta(MenuSettingGrid.META_SECTION, title)
+	mark.visible = false
+	parent.add_child(mark)
 
 
 ## The row every panel opens with: its name on the left, a ✕ on the right.
@@ -276,10 +288,9 @@ static func menu_switch_row(parent: Container, text: String, initial_on := false
 
 static func _switch_row(parent: Container, text: String, initial_on: bool,
 		font_size: int, color: Color, height: int, tooltip: String) -> VRToggle:
-	var cards := MenuTheme.flag(&"setting_cards")
 	var row := HBoxContainer.new()
-	# In a card the row is as tall as its name; the card's padding is the air.
-	row.custom_minimum_size = Vector2(0, 0 if cards else height)
+	# In a group the row is as tall as its name; the group's rows give the air.
+	row.custom_minimum_size = Vector2(0, 0 if MenuSettingGrid.enabled() else height)
 	row.add_theme_constant_override("separation", 8)
 	MenuSettingGrid.mark(row)
 	parent.add_child(row)
@@ -356,18 +367,12 @@ static func menu_slider_row(parent: Container, text: String, minv: float, maxv: 
 static func _slider_row(parent: Container, text: String, minv: float, maxv: float,
 		step: float, value_width: int, name_size: int, value_size: int,
 		name_color: Color, value_color: Color, height: int, separation: int) -> Array:
-	# In a theme that lays settings out as cards the two lines are one thing to
-	# place, so they go in a cell of their own; otherwise straight on the page,
-	# as two rows, the way every caller has always found them.
-	var into := parent
-	if MenuTheme.flag(&"setting_cards"):
-		into = VBoxContainer.new()
-		into.add_theme_constant_override("separation", 2)
-		MenuSettingGrid.mark(into)
-		parent.add_child(into)
+	if MenuSettingGrid.enabled():
+		return _slider_line(parent, text, minv, maxv, step, name_size, value_size,
+			name_color, value_color)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", separation)
-	into.add_child(head)
+	parent.add_child(head)
 
 	var name_lbl := Label.new()
 	name_lbl.text = text
@@ -387,11 +392,44 @@ static func _slider_row(parent: Container, text: String, minv: float, maxv: floa
 	slider.min_value = minv
 	slider.max_value = maxv
 	slider.step = step
-	# In a card the slider needs only its own grabber's height.
-	slider.custom_minimum_size = Vector2(0,
-		MenuTheme.metric(&"slider_knob") + 6 if into != parent else height)
+	slider.custom_minimum_size = Vector2(0, height)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	into.add_child(slider)
+	parent.add_child(slider)
+	return [slider, val_lbl, name_lbl]
+
+
+## A slider as ONE line, for a group of settings: its name on the left, then the
+## slider and its value at the right, where every other row's control is.
+static func _slider_line(parent: Container, text: String, minv: float, maxv: float,
+		step: float, name_size: int, value_size: int, name_color: Color,
+		value_color: Color) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	MenuSettingGrid.mark(row)
+	parent.add_child(row)
+
+	var name_lbl := Label.new()
+	name_lbl.text = text
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.add_theme_font_size_override("font_size", name_size)
+	name_lbl.add_theme_color_override("font_color", name_color)
+	row.add_child(name_lbl)
+
+	var slider := HSlider.new()
+	slider.min_value = minv
+	slider.max_value = maxv
+	slider.step = step
+	slider.custom_minimum_size = Vector2(170, MenuTheme.metric(&"slider_knob") + 6)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+
+	var val_lbl := Label.new()
+	val_lbl.add_theme_font_size_override("font_size", value_size - 2)
+	val_lbl.add_theme_color_override("font_color", value_color)
+	val_lbl.custom_minimum_size = Vector2(62, 0)
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.clip_text = true
+	row.add_child(val_lbl)
 	return [slider, val_lbl, name_lbl]
 
 

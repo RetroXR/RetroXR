@@ -126,8 +126,9 @@ const BASE := {
 		"top_nav": true,
 		# Sub-tabs as pills that wrap onto more rows (false: one row of chips).
 		"wrapping_tabs": true,
-		# Settings three across as cards (false: one full-width row a setting).
-		"setting_cards": false,
+		# Settings as titled groups of one-line rows, two groups across
+		# (false: one full-width row a setting, down the page).
+		"setting_groups": false,
 		# ON / OFF written in a switch's track, and a sheen on its knob.
 		"switch_captions": true,
 	},
@@ -208,7 +209,7 @@ const DARK := {
 		"name_font": 20,
 		"value_font": 18,
 		"header_font": 20,
-		"hint_font": 15,
+		"hint_font": 14,
 		"scroll_width": 28,
 		"scroll_grabber_min": 60,
 		"switch_width": 50,
@@ -224,7 +225,7 @@ const DARK := {
 		"native_controls": false,
 		"top_nav": false,
 		"wrapping_tabs": false,
-		"setting_cards": true,
+		"setting_groups": true,
 		"switch_captions": false,
 	},
 }

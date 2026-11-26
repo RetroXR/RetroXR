@@ -331,6 +331,7 @@ func _build_general_options(vbox: VBoxContainer) -> void:
 ## reaches for when the room does not fit them.
 func _build_comfort_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(10))
+	MenuStyle.section(vbox, "View")
 
 	if MenuStyle.is_vr_mode():
 		# Turn Style option (XR only)
@@ -460,6 +461,7 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		# Inside the guard too, or hiding the slider leaves two rules stacked.
 		vbox.add_child(HSeparator.new())
 
+	MenuStyle.section(vbox, "Saving")
 	# Auto-save scene on switch option
 	# Named for when it fires now that there is a second auto-save below it: on its
 	# own, "Auto-save Scene" reads as though it covers both.
@@ -541,6 +543,7 @@ static func _input_label_short(device: String) -> String:
 
 func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(HSeparator.new())
+	MenuStyle.section(vbox, "Audio")
 
 	# Spatial audio backend. Desktop only: in a headset the SDK's binaural
 	# rendering is simply right, and offering the swap there would only be a way
@@ -598,6 +601,7 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 
 	vbox.add_child(HSeparator.new())
 
+	MenuStyle.section(vbox, "Movement")
 	# Movement style. Both verbs are on the left stick and only one can be live,
 	# so this is a choice, not a switch — hence a dropdown rather than a toggle.
 	# VRDropdown, never OptionButton: every Viewport2Din3D click fires twice.
@@ -617,6 +621,7 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 ## hints, and which of the hands and controllers are shown.
 func _build_hud_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(HSeparator.new())
+	MenuStyle.section(vbox, "Interface")
 
 	# Whether that movement still works in passthrough. XR only, like Turn Style:
 	# passthrough is not reachable outside a headset. Each passthrough row is shown
@@ -727,6 +732,7 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs()
 	)
 	_build_welcome_option(vbox)
+	MenuStyle.section(vbox, "Room")
 	# Every case by itself on SPAWN > Objects (SpawnCatalog.case_rows). Off by default.
 	var cases_toggled := func(on: bool) -> void:
 		if not AppPrefs.set_cases_in_objects(on):
@@ -761,6 +767,7 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 		"On: devices need power: plug them in, put cells in (turning this on switches off anything running unplugged). Off: everything powers as if plugged in.")
 	vbox.add_child(HSeparator.new())
 
+	MenuStyle.section(vbox, "Hands and Controllers")
 	# Physical XR device presentation. The mode updates the live rig; without
 	# runtime hand joints a hand is posed from the controller's touch sensors, and
 	# without controller art the controller modes are grayed out and draw as Hands.

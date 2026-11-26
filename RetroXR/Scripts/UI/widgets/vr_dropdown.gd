@@ -144,23 +144,18 @@ func _build(label_text: String, toggle_min_size: Vector2) -> void:
 
 # ── Public API ─────────────────────────────────────────────────────────────────
 
-## Put the name ABOVE the box instead of beside it, and let the box take the
-## width. For a dropdown in a narrow column (a settings card), where the name
-## and a 220 px box side by side leave the name a word a line.
-func stack() -> void:
-	if _label == null or _toggle == null or _label.get_parent() == self:
+## Fit a row of a settings group: the name on the left as every row's is, and a
+## box only as wide as what it says. The default box is 220 px by 52 whatever
+## it holds, which three rows down a narrow group is a column of slabs.
+func inline() -> void:
+	if _label == null or _toggle == null:
 		return
-	var row := _label.get_parent()
-	row.remove_child(_label)
-	add_child(_label)
-	move_child(_label, 0)
-	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# As wide as what it says, not as the card: a box the width of the column
-	# for a two-letter value ("On") is a bar, not a control.
-	_toggle.custom_minimum_size = Vector2(0, MenuTheme.metric(&"dropdown_height"))
-	_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_toggle.add_theme_font_size_override("font_size", MenuTheme.metric(&"dropdown_font"))
+	var row := _label.get_parent() as Control
 	row.custom_minimum_size.y = 0
+	_label.add_theme_font_size_override("font_size", MenuStyle.MENU_NAME_SIZE)
+	_toggle.custom_minimum_size = Vector2(0, MenuTheme.metric(&"dropdown_height"))
+	_toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_toggle.add_theme_font_size_override("font_size", MenuTheme.metric(&"dropdown_font"))
 
 
 ## Rebuild the option list. Does not emit item_selected.

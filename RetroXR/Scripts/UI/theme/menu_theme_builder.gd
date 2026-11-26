@@ -101,7 +101,26 @@ static func build(tokens: Dictionary) -> Theme:
 	plate.content_margin_bottom = 6
 	t.set_stylebox(&"panel", &"Plate", plate)
 
+	# A settings group (MenuSettingGrid): the panel, and a row in it. A row is
+	# only padding, and a hairline over every row but the group's first.
+	_variation(t, &"Group", &"PanelContainer")
+	t.set_stylebox(&"panel", &"Group", _flat(c["surface"], radius + 2))
+	for first: bool in [true, false]:
+		var row := StyleBoxFlat.new()
+		row.bg_color = Color(0, 0, 0, 0)
+		row.content_margin_left = 14
+		row.content_margin_right = 14
+		row.content_margin_top = 5
+		row.content_margin_bottom = 5
+		if not first:
+			row.border_width_top = 1
+			row.border_color = c["separator"]
+		var name: StringName = &"GroupRowFirst" if first else &"GroupRow"
+		_variation(t, name, &"PanelContainer")
+		t.set_stylebox(&"panel", name, row)
+
 	# ── Labels ───────────────────────────────────────────────────────────────
+	_label(t, &"GroupLabel", c["text_dim"], m["hint_font"])
 	_label(t, &"HeaderLabel", c["text"], m["header_font"])
 	_label(t, &"SoftLabel", c["text_soft"], m["value_font"])
 	_label(t, &"HintLabel", c["text_dim"], m["hint_font"])
