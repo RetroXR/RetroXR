@@ -1099,6 +1099,8 @@ func _retoken_tile(btn: Button, token: String, dir: int) -> void:
 	if not _spawn_tile_art.has(token):
 		_spawn_tile_art[token] = []
 	(_spawn_tile_art[token] as Array).append(art)
+	# Ahead of everything else waiting to be built: this is the one being looked at.
+	_thumbs.hurry(token)
 	# The old picture stays until the new one has been made (_fill_spawn_tiles).
 	var tex := _thumbs.get_or_request_token(token, _bake_shipped)
 	if tex != null:

@@ -582,11 +582,16 @@ func _test_seated_pak() -> void:
 	_ok(_takes(down, pad) and not _takes(down, pak),
 		"seated/aimed down at the pad over the pak's tongue, it is the pad",
 		"got %s" % (str(down.action_node.name) if down.action_node != null else String(down.kind)))
-	# From under the pak, in its own frame: up its -Y face, toward the pad.
-	var shown := _shown(pak)
+	# From under the pak, in its PORT's frame (its grab point's: a Controller
+	# Pak's scene is its own way up, turned half round from the way it goes in):
+	# up its outer face, toward the pad.
+	var grab := pak.get_node_or_null("GrabPoint") as Node3D
+	var port_frame := grab.transform if grab != null else Transform3D.IDENTITY
+	var shown: AABB = port_frame.affine_inverse() * _shown(pak)
 	var c := shown.get_center()
-	var up := _resolve(pak.global_transform * Vector3(c.x, shown.position.y - 0.4, c.z),
-		pak.global_transform * Vector3(c.x, shown.position.y + 0.005, c.z))
+	var seat := pak.global_transform * port_frame
+	var up := _resolve(seat * Vector3(c.x, shown.position.y - 0.4, c.z),
+		seat * Vector3(c.x, shown.position.y + 0.005, c.z))
 	_ok(_takes(up, pak), "seated/aimed up at the pak, it is the pak",
 		"got %s" % (str(up.action_node.name) if up.action_node != null else String(up.kind)))
 	_check_fit(pak, "seated/the seated pak")

@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 24
+const VERSION := 25
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -245,10 +245,41 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 		_load_saved(key, "token:" + token, file)
 		return null
 	_queued[key] = true
-	_queue.append({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
 		"as_case": false, "token": token})
 	set_process(true)
 	return null
+
+
+## Tokens whose things are wanted NOW (a tile just turned to its next color):
+## made before anything else waiting. A page still filling its tiles had the
+## turned one wait at the back of the line, standing still until every other
+## tile on the page had been built.
+var _urgent: Dictionary = {}
+
+
+func hurry(token: String) -> void:
+	_urgent[token] = true
+	var front: Array[Dictionary] = []
+	var rest: Array[Dictionary] = []
+	for job: Dictionary in _queue:
+		if str(job.get("token", "")) == token:
+			front.append(job)
+		else:
+			rest.append(job)
+	if not front.is_empty():
+		_queue = front + rest
+	# No rest before it either.
+	_next_at_msec = 0
+	set_process(true)
+
+
+func _enqueue(job: Dictionary) -> void:
+	if _urgent.has(str(job.get("token", ""))):
+		_queue.push_front(job)
+		_next_at_msec = 0
+	else:
+		_queue.append(job)
 
 
 func _token_key(token: String) -> String:
@@ -281,7 +312,7 @@ func request_token_thing(token: String) -> void:
 	if _failed.has(key) or _queued.has(key):
 		return
 	_queued[key] = true
-	_queue.append({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
 		"as_case": false, "token": token, "only_thing": true})
 	set_process(true)
 
@@ -806,6 +837,10 @@ static func adopt_seated(thing: Node) -> int:
 ## cord on, so the picture reads as the thing does: plug, brick, plug.
 ##
 ## Called on a thing whose scripts are stopped.
+## How much of a cord a picture shows at each of its ends.
+const STUB_LENGTH := 0.03
+
+
 static func pose_cable(thing: Node3D) -> bool:
 	var first: Array[Node3D] = []
 	var last: Array[Node3D] = []
@@ -843,11 +878,16 @@ static func pose_cable(thing: Node3D) -> bool:
 			made.albedo_color = Color(tone, 1.0)
 			stub_materials[key] = made
 		return stub_materials[key]
-	var rope_named := func(prefix: String) -> Node3D:
-		for rope: Node3D in ropes:
-			if str(rope.name).begins_with(prefix):
-				return rope
-		return ropes[0]
+	var posed := {}
+	# The way each cord leaves the part it ends on, in that part's frame, for a
+	# plug whose cord goes out of its SIDE (an L plug's leg).
+	var leaves := {}
+	for rope: Node3D in ropes:
+		for end: String in ["start", "end"]:
+			var on: Variant = rope.get(end + "_node")
+			var way: Variant = rope.get(end + "_exit_axis")
+			if typeof(on) == TYPE_OBJECT and is_instance_valid(on) and way is Vector3:
+				leaves[on] = way
 	var at := 0.0
 	# Tip up: a plug's +Z is turned to +Y, and each end leans away from the other.
 	var up := Basis(Vector3.RIGHT, deg_to_rad(-90.0))
@@ -879,6 +919,11 @@ static func pose_cable(thing: Node3D) -> bool:
 				elif box.size.y >= box.size.z:
 					long_axis = Vector3.UP
 					stand = Basis.IDENTITY
+			# An L plug's leg points away from the rest of the lead, not across it.
+			if not is_middle and leaves.has(part) and absf((leaves[part] as Vector3).z) < 0.5:
+				var outward := -1.0 if parts == first else 1.0
+				if (stand * (leaves[part] as Vector3)).x * outward < 0.0:
+					stand = stand * Basis(Vector3.BACK, PI)
 			# How wide it stands, once turned.
 			var low := Vector3.INF
 			var high := -Vector3.INF
@@ -893,43 +938,55 @@ static func pose_cable(thing: Node3D) -> bool:
 			if not is_middle:
 				wide = maxf(box.size.x, box.size.y) + 0.006
 			part.transform = Transform3D(stand, Vector3(at + wide * 0.5, 0.0, 0.0) - stand * box.get_center())
-			# Its cord: out of a plug's back, and out of both ends of a body that
-			# has a cord at both (one rope: only the end that points down).
-			var half := absf(box.size.dot(long_axis)) * 0.5
-			var ends_with_cord: Array[float] = [-1.0]
-			if is_middle and ropes.size() >= 2:
-				ends_with_cord = [-1.0, 1.0]
-			# A thing that is not a mains body draws its own cord where it has one.
-			if is_middle and not (part is PowerStripBody):
-				ends_with_cord = []
-			for sign: float in ends_with_cord:
-				# The wall's cord for the wall's plug and one end of a brick, the
-				# console's for the other plug and the brick's other end.
-				var on_wall := parts == first or (is_middle and sign < 0.0)
-				var stub_material: StandardMaterial3D = cord_material.call(
-					rope_named.call("Ac" if on_wall else "Dc"))
-				var stub := MeshInstance3D.new()
-				stub.name = "PictureStub"
-				var cord := CylinderMesh.new()
-				var thick := clampf(minf(box.size.x, box.size.y) * 0.16, 0.002, 0.004)
-				cord.top_radius = thick
-				cord.bottom_radius = thick
-				cord.height = 0.03
-				cord.radial_segments = 8
-				cord.rings = 1
-				cord.material = stub_material
-				stub.mesh = cord
-				# A cylinder's length is its Y: turned to lie along the long side.
-				var along := Basis.IDENTITY
-				if long_axis == Vector3.BACK:
-					along = Basis(Vector3.RIGHT, deg_to_rad(90.0))
-				elif long_axis == Vector3.RIGHT:
-					along = Basis(Vector3.BACK, deg_to_rad(90.0))
-				stub.transform = Transform3D(along, box.get_center() + long_axis * sign * (half + 0.015))
-				part.add_child(stub)
+			posed[part] = true
 			at += wide
 		if not parts.is_empty():
 			at += 0.02
+	# Each cord's two ends, where the ROPE says they are. A rope knows the node
+	# each end is fixed to, where on it, and the way the cord leaves it
+	# (start_node / start_anchor_offset / start_exit_axis, and the same for its
+	# end): the very numbers the cord in the room is hung by. A stub stands on
+	# each, so a pictured cord leaves its plug or its brick exactly where and
+	# the way the real one does, whatever the thing's shape. They were guessed
+	# from each part's box before (out of the middle of its longest side), which
+	# put a wire through the foot of a wall adapter and beside a switch box's
+	# own lead.
+	for rope: Node3D in ropes:
+		for end: String in ["start", "end"]:
+			var held: Variant = rope.get(end + "_node")
+			if typeof(held) != TYPE_OBJECT or not is_instance_valid(held) or not (held is Node3D):
+				continue
+			var node := held as Node3D
+			# The part of the thing this end is on.
+			var part: Node = node
+			while part != null and part.get_parent() != thing:
+				part = part.get_parent()
+			if part == null or not posed.has(part):
+				continue
+			var offset: Variant = rope.get(end + "_anchor_offset")
+			var axis: Variant = rope.get(end + "_exit_axis")
+			var from := offset as Vector3 if offset is Vector3 else Vector3.ZERO
+			var way := (axis as Vector3 if axis is Vector3 else Vector3.FORWARD)
+			if way.length() < 0.001:
+				way = Vector3.FORWARD
+			way = way.normalized()
+			var stub := MeshInstance3D.new()
+			stub.name = "PictureStub"
+			var cord := CylinderMesh.new()
+			var radius: Variant = rope.get("tube_radius")
+			var thick := clampf(float(radius) if radius is float else 0.003, 0.0015, 0.005)
+			cord.top_radius = thick
+			cord.bottom_radius = thick
+			cord.height = STUB_LENGTH
+			cord.radial_segments = 8
+			cord.rings = 1
+			cord.material = cord_material.call(rope)
+			stub.mesh = cord
+			# A cylinder's length is its Y: laid along the way the cord leaves,
+			# starting where it is fixed.
+			var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+			stub.transform = Transform3D(Basis(side, way, side.cross(way)), from + way * STUB_LENGTH * 0.5)
+			node.add_child(stub)
 	return true
 
 

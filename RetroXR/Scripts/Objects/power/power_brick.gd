@@ -370,8 +370,39 @@ func _dc_exit_axis() -> Vector3:
 	var exit := dc_plug.find_child(PlugExit.MARKER, true, false) as Node3D
 	if exit == null:
 		return Vector3(0, 0, -1)
-	var axis := -_xform_to(dc_plug, exit).basis.orthonormalized().z
-	return axis.normalized() if axis.length() > 0.5 else Vector3(0, 0, -1)
+	var placed := _xform_to(dc_plug, exit)
+	var axis := -placed.basis.orthonormalized().z
+	axis = axis.normalized() if axis.length() > 0.5 else Vector3(0, 0, -1)
+	# A MODEL's CordExit is a place and no more: the generated plugs set it at the
+	# end of the lead's stub, unturned, and say the way in words ("L: along -Y").
+	# Read as its -Z, every L plug's cord left out of the back of the head, at
+	# right angles to the leg it is moulded to leave by. An unturned marker's way
+	# is out of the face of the plug it stands on: the leg's foot for an L (-Y),
+	# the back for a straight one (-Z). A marker that IS turned says its own.
+	if placed.basis.orthonormalized().is_equal_approx(Basis.IDENTITY):
+		var box := _drawn_box(dc_plug)
+		var best := 0.0015
+		for way: Vector3 in [Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT, Vector3.BACK, Vector3.FORWARD]:
+			var face := (box.position if way.dot(Vector3.ONE) < 0.0 else box.end).dot(way.abs())
+			var off := absf(placed.origin.dot(way.abs()) - face)
+			if off < best:
+				best = off
+				axis = way
+	return axis
+
+
+## The box round what `carrier` draws, in its own frame (meshes only).
+static func _drawn_box(carrier: Node3D) -> AABB:
+	var box := AABB()
+	var any := false
+	for node: Node in carrier.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null or not mesh.visible:
+			continue
+		var part := _xform_to(carrier, mesh) * mesh.get_aabb()
+		box = part if not any else box.merge(part)
+		any = true
+	return box
 
 
 ## A cord's anchor on `carrier`: the worn model's own `node_name` if it has one, else

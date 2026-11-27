@@ -174,7 +174,8 @@ func _check_receiver() -> void:
 		if pak is RigidBody3D:
 			(pak as RigidBody3D).freeze = true
 		rx.add_child(pak)
-		pak.transform = zone.transform          # where the zone seats it
+		pak.transform = _seated(pak, Vector3.ZERO)
+		pak.transform = zone.transform * pak.transform   # where the zone seats it
 		var tongue: MeshInstance3D = pak.get_node_or_null("Tongue")
 		if tongue == null:
 			_ok("receiver/%s has a prong" % name, false)
@@ -326,6 +327,14 @@ func _bay_mouth(pad: Node3D) -> float:
 	return NAN if is_inf(lowest) else lowest
 
 
+## Where a zone at `at` (in the pad's frame, unturned) puts `pak`: its grab
+## point on the zone.
+static func _seated(pak: Node3D, at: Vector3) -> Transform3D:
+	var grab := pak.get_node_or_null("GrabPoint") as Node3D
+	var held := grab.transform if grab != null else Transform3D.IDENTITY
+	return Transform3D(Basis(), at) * held.affine_inverse()
+
+
 func _check_pak(pad: Node3D, zone: Node3D, name: String, mouth: float) -> void:
 	var packed: PackedScene = load(PAKS[name])
 	if packed == null:
@@ -335,10 +344,11 @@ func _check_pak(pad: Node3D, zone: Node3D, name: String, mouth: float) -> void:
 	if pak is RigidBody3D:
 		(pak as RigidBody3D).freeze = true
 	pad.add_child(pak)
-	# A snap zone puts the held object's ORIGIN on the zone. Seating one by hand
-	# here is the same placement the zone makes, so what this measures is what a
-	# player gets.
-	pak.transform = Transform3D(Basis(), zone.position)
+	# A snap zone puts the held object's GRAB POINT on the zone (a Controller
+	# Pak's is turned half round: its scene is the pak's own way up). Seating one
+	# by hand here is the same placement the zone makes, so what this measures is
+	# what a player gets.
+	pak.transform = _seated(pak, zone.position)
 
 	var tongue: MeshInstance3D = pak.get_node_or_null("Tongue")
 	_ok("%s/has an insert" % name, tongue != null)
@@ -508,7 +518,7 @@ func _render(pad: Node3D, zone: Node3D) -> void:
 			# Ease out, so the pak slows as it meets the port instead of
 			# arriving at full speed and stopping dead.
 			t = 1.0 - pow(1.0 - t, 3.0)
-			pak.position = start.lerp(seated, t)
+			pak.transform = _seated(pak, start.lerp(seated, t))
 			await _grab(sv, "%s/f%04d.png" % [dir, n])
 			n += 1
 		# The Transfer Pak gets a cartridge as well, because the way that goes in
