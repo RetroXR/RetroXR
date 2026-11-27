@@ -98,10 +98,12 @@ enum PaperFinish { MATTE, SATIN, GLOSS }
 # ── Internal state ────────────────────────────────────────────────────────────
 
 enum BookState { CLOSED, OPEN, LAST_PAGE }
-enum _Format { PDF, CBZ, EPUB }
+enum _Format { PDF, CBZ, EPUB, REMOTE }
 
 const EPUB_PROVIDER := preload("res://Scripts/Data/epub/epub_page_provider.gd")
 var _epub_provider: Node = null
+## A book read straight off Kavita (kavita://chapter/<id>), pages fetched as turned.
+var _remote: KavitaPages = null
 var _epub_generation := 0
 
 var _state: BookState = BookState.CLOSED
@@ -535,7 +537,9 @@ func load_pdf(path: String) -> void:
 	_loading = false
 
 	var ext := path.get_extension().to_lower()
-	if ext == "epub":
+	if KavitaPages.is_remote(path):
+		_load_remote(path, _epub_generation)
+	elif ext == "epub":
 		_load_epub(path, _epub_generation)
 	elif ext == "cbz":
 		_load_cbz(path)
@@ -580,7 +584,9 @@ func _load_pdf_internal(path: String) -> void:
 		_show_load_failure("Manual viewer unavailable")
 		return
 
-	if not _renderer.open(path):
+	# PDFium opens the path itself, so a Godot path (user://, as Kavita's
+	# downloads are) must be made a real one first.
+	if not _renderer.open(ProjectSettings.globalize_path(path)):
 		push_error("[PDFBook] Failed to open PDF: %s" % path)
 		_renderer = null
 		_fail_or_retry(path, "Could not open\n%s" % path.get_file())
@@ -628,6 +634,65 @@ func _load_pdf_internal(path: String) -> void:
 
 	print("[PDFBook] Loaded PDF: %s (%d pages, %d leaves, %.2f x %.2f m)" % [
 		pdf_path, _page_count, _leaf_count, _book_width, book_height])
+
+
+## A comic or PDF on Kavita, read without downloading it: the page count and
+## shape come from the server, the pages as they are wanted (_request_page_render).
+func _load_remote(path: String, generation: int) -> void:
+	_format = _Format.REMOTE
+	var remote := KavitaPages.new()
+	_remote = remote
+	net_set_download_status("Opening from Kavita" + char(8230))
+	var why: String = await remote.open(self, path)
+	if generation != _epub_generation or _remote != remote:
+		return
+	net_set_download_status("")
+	if not why.is_empty():
+		push_warning("[PDFBook] %s: %s" % [path, why])
+		_show_load_failure(why)
+		return
+	_page_count = remote.page_total
+	_page_width = float(remote.page_size.x)
+	_page_height = float(remote.page_size.y)
+	if half_page_mode:
+		_page_count *= 2
+		_page_width /= 2.0
+	_apply_reading_direction()
+	_base_height = _export_height
+	_base_width = _export_height * (_page_width / maxf(_page_height, 1.0))
+	_cache_dir = "user://pdf_cache/" + path.md5_text() + ("_half/" if half_page_mode else "/")
+	DirAccess.make_dir_recursive_absolute(_cache_dir)
+	_start_closed()
+	_apply_dimensions()
+	_consume_pending_page()
+	print("[PDFBook] Streaming from Kavita: %s (%d pages, %d leaves)" % [path, _page_count, _leaf_count])
+
+
+## One page off Kavita: fetched to a file, decoded and finished on the pool like
+## a CBZ page, and kept in the page cache, so the next time it comes from disk.
+func _fetch_remote_page(page_index: int, content: int, src_index: int, cache_path: String,
+		compress: bool, blocks_path: String, rtl: bool) -> void:
+	var remote := _remote
+	var tmp := "%s.%d.fetch" % [cache_path, randi()]
+	var res: Dictionary = await remote.fetch_page(self, src_index, tmp)
+	if remote != _remote or not is_inside_tree():
+		DirAccess.remove_absolute(tmp)
+		return
+	if not res.ok:
+		DirAccess.remove_absolute(tmp)
+		_pending_renders.erase(page_index)
+		push_warning("[PDFBook] Kavita page %d did not arrive: %s" % [src_index, KavitaClient.describe_error(res)])
+		return
+	_render_tasks.append(WorkerThreadPool.add_task(func():
+		var img := KavitaPages.decode(FileAccess.get_file_as_bytes(tmp))
+		DirAccess.remove_absolute(tmp)
+		img = _crop_to_half(img, content)
+		_fit_page(img)
+		if img and not compress:
+			_save_page_atomically(img, cache_path)
+		var strip := _finish_page(img, content, compress, blocks_path, rtl)
+		call_deferred("_on_page_rendered", page_index, img, strip)
+	))
 
 
 func _load_cbz(path: String) -> void:
@@ -1234,6 +1299,13 @@ func _request_page_render(page_index: int) -> void:
 			var strip := _finish_page(img, content, compress, blocks_path, rtl)
 			call_deferred("_on_page_rendered", page_index, img, strip)
 		))
+		return
+
+	if _format == _Format.REMOTE:
+		if _remote == null:
+			_pending_renders.erase(page_index)
+			return
+		_fetch_remote_page(page_index, content, src_index, cache_path, compress, blocks_path, rtl)
 		return
 
 	if _format == _Format.CBZ:
@@ -4276,6 +4348,7 @@ func _rebuild_highlight_overlays() -> void:
 
 func _cleanup() -> void:
 	_epub_generation += 1
+	_remote = null
 	if is_instance_valid(_epub_provider):
 		_epub_provider.queue_free()
 	_epub_provider = null
