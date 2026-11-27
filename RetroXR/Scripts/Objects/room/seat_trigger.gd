@@ -114,8 +114,10 @@ func _ready() -> void:
 		_hover.size = Vector3(size.x, HOVER_LIFT + hover_rise + size.y + HOVER_REACH, size.z)
 		var top := mid.y + size.y * 0.5 + HOVER_LIFT + hover_rise
 		_hover.transform = Transform3D(shape.basis, Vector3(mid.x, top - _hover.size.y * 0.5, mid.z))
-		_hover.texture_albedo = hover_texture(Vector2(size.x, size.z), round_shape)
-		_hover.texture_emission = hover_texture(Vector2(size.x, size.z), round_shape, true)
+		# Painted on the worker pool (hover_texture_async): painting them here was 100-135 ms of a first sofa's or
+		# papasan's setup on a Quest. Until both land the light stays hidden (_hover_painted).
+		hover_texture_async(Vector2(size.x, size.z), round_shape, false, _on_hover_painted.bind(false))
+		hover_texture_async(Vector2(size.x, size.z), round_shape, true, _on_hover_painted.bind(true))
 		_hover.emission_energy = HOVER_EMISSION
 		_hover.albedo_mix = HOVER_ALBEDO_MIX
 		_hover.modulate = Color(HOVER_COLOR, 0.0)
@@ -209,10 +211,10 @@ func _set_hovered(on: bool) -> void:
 		_fade_tween = null
 	if on:
 		_pulse_time = 0.0
-		_hover.visible = true
+		_hover.visible = _hover_painted()
 	if not is_inside_tree():
 		_fade = 1.0 if on else 0.0
-		_hover.visible = on
+		_hover.visible = on and _hover_painted()
 		_apply_fade()
 		return
 	set_process(true)
@@ -240,13 +242,78 @@ func _apply_fade() -> void:
 	_hover.modulate = Color(HOVER_COLOR, _fade * breath)
 
 
+## Both pictures are on the light: until then a Decal with no texture would light the whole box.
+func _hover_painted() -> bool:
+	return _hover != null and _hover.texture_albedo != null and _hover.texture_emission != null
+
+
+func _on_hover_painted(tex: ImageTexture, glow: bool) -> void:
+	if _hover == null or not is_instance_valid(_hover):
+		return
+	if glow:
+		_hover.texture_emission = tex
+	else:
+		_hover.texture_albedo = tex
+	if _hovered and _hover_painted():
+		_hover.visible = true
+
+
+## Pictures being painted on the worker pool: key -> the callables waiting for it.
+static var _painting: Dictionary = {}
+## How many paint jobs `hover_texture_async` started (a suite reads it).
+static var stat_paints := 0
+
+
+static func _texture_key(size: Vector2, oval: bool, glow: bool) -> String:
+	return "%d_%d_%s_%s" % [roundi(size.x * 1000.0), roundi(size.y * 1000.0), str(oval), str(glow)]
+
+
 ## The light's picture for a place `size` metres across (x, z): white, its alpha a rounded outline (the ellipse filling
 ## it when `oval`) over a fill that grows toward the outline, anti-aliased. `glow`: the emission picture, the outline
-## alone, premultiplied. One per size, shape and kind.
+## alone, premultiplied. One per size, shape and kind. Synchronous; a trigger uses `hover_texture_async`.
 static func hover_texture(size: Vector2, oval: bool, glow := false) -> ImageTexture:
-	var key := "%d_%d_%s_%s" % [roundi(size.x * 1000.0), roundi(size.y * 1000.0), str(oval), str(glow)]
+	var key := _texture_key(size, oval, glow)
 	if _textures.has(key):
 		return _textures[key]
+	var tex := ImageTexture.create_from_image(paint_hover(size, oval, glow))
+	_textures[key] = tex
+	return tex
+
+
+## `hover_texture`, painted on the worker pool: `landed` is called with it on the main thread, at once when it is made
+## already. A picture another trigger is already waiting on is painted once.
+static func hover_texture_async(size: Vector2, oval: bool, glow: bool, landed: Callable) -> void:
+	var key := _texture_key(size, oval, glow)
+	if _textures.has(key):
+		landed.call(_textures[key])
+		return
+	if _painting.has(key):
+		(_painting[key] as Array).append(landed)
+		return
+	_painting[key] = [landed]
+	stat_paints += 1
+	BackgroundTask.start(func() -> void:
+		var began := Time.get_ticks_usec()
+		var img := SeatTrigger.paint_hover(size, oval, glow)
+		SeatTrigger._land_paint.call_deferred(key, img, (Time.get_ticks_usec() - began) / 1000.0),
+		false, "paint a seat's light")
+
+
+static func _land_paint(key: String, img: Image, took_ms: float) -> void:
+	var waiting: Array = _painting.get(key, [])
+	_painting.erase(key)
+	var tex: ImageTexture = _textures.get(key)
+	if tex == null:
+		tex = ImageTexture.create_from_image(img)
+		_textures[key] = tex
+	print("[Seat] hover %s painted in %.1f ms off the main thread" % [key, took_ms])
+	for landed: Callable in waiting:
+		if landed.is_valid():
+			landed.call(tex)
+
+
+## The picture itself. Pure, and touches no shared state: safe on a worker thread.
+static func paint_hover(size: Vector2, oval: bool, glow := false) -> Image:
 	var per_m := minf(HOVER_TEXELS_PER_M, float(HOVER_MAX_TEXELS) / maxf(size.x, size.y))
 	var w := maxi(8, roundi(size.x * per_m))
 	var h := maxi(8, roundi(size.y * per_m))
@@ -271,10 +338,8 @@ static func hover_texture(size: Vector2, oval: bool, glow := false) -> ImageText
 				img.set_pixel(x, y, Color(g, g, g, g))
 			else:
 				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, maxf(fill, rim) * inside))
-	var tex := ImageTexture.create_from_image(img)
-	_textures[key] = tex
 	print("[Seat] hover %s %s: %dx%d texels for %.2f x %.2f m" % ["glow" if glow else "light", "oval" if oval else "rounded", w, h, size.x, size.y])
-	return tex
+	return img
 
 
 ## Signed distance, metres, from `p` to the edge of a rounded rectangle of half-size `half` and corner `radius`

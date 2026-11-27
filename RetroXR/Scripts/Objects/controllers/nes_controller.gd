@@ -101,15 +101,11 @@ func _ready() -> void:
 	for bank in ["face", "menu", "dpad"]:
 		for role in ["press", "release"]:
 			var key := "%s_%s" % [bank, role]
-			var v := _load_variants("nes_pad_" + key)
-			if not v.is_empty():
-				_sfx_banks[key] = v
+			_sfx_banks[key] = _load_variants("nes_pad_" + key)
 	# The cable end, which lives on the controller rather than the console: these
 	# are recordings of THIS plug in THIS port, so they belong with the pad.
 	for key in ["plug_in", "plug_unplug"]:
-		var pv := _load_variants("nes_" + key)
-		if not pv.is_empty():
-			_sfx_banks[key] = pv
+		_sfx_banks[key] = _load_variants("nes_" + key)
 	# THREE voices. A pad can have a direction and a face button change in the same
 	# frame, and PcmOneShot restarts rather than layers, so fewer would cut a click
 	# short every time someone runs and jumps.
@@ -127,18 +123,18 @@ func _ready() -> void:
 ## Every `<prefix>_NN.wav` in SFX_DIR, counting up until one is missing.
 ## ResourceLoader.exists(), not FileAccess.file_exists() — the latter is false in
 ## an exported build, where res:// paths are remapped into the pck.
+## The bank is filled on the worker pool (PcmClip.load_bank): decoding them here
+## was 300 ms of the first pad's _ready on a Quest.
 func _load_variants(prefix: String) -> Array:
-	var out: Array = []
+	var paths := PackedStringArray()
 	var i := 1
 	while true:
 		var p := "%s%s_%02d.wav" % [SFX_DIR, prefix, i]
 		if not ResourceLoader.exists(p):
 			break
-		var frames := PcmClip.load_frames(p)
-		if not frames.is_empty():
-			out.append(frames)
+		paths.append(p)
 		i += 1
-	return out
+	return PcmClip.load_bank(paths)
 
 
 func _process(delta: float) -> void:

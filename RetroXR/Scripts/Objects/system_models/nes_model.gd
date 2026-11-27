@@ -257,20 +257,20 @@ func _build_sfx() -> void:
 ## Every `<prefix>_NN.wav` in SFX_DIR, counting up until one is missing.
 ## ResourceLoader.exists(), never FileAccess.file_exists() — the latter is false in
 ## an exported build, where res:// paths are remapped into the pck.
+## The bank is filled on the worker pool (PcmClip.load_bank), so building a
+## console costs no decoding on this thread.
 func _load_variants(prefix: String) -> Array:
-	var out: Array = []
+	var paths := PackedStringArray()
 	var i := 1
 	while true:
 		var p := "%s%s_%02d.wav" % [SFX_DIR, prefix, i]
 		if not ResourceLoader.exists(p):
 			break
-		var frames := PcmClip.load_frames(p)
-		if not frames.is_empty():
-			out.append(frames)
+		paths.append(p)
 		i += 1
-	if out.is_empty():
+	if paths.is_empty():
 		push_warning("[NESModel] no %s_NN.wav under %s" % [prefix, SFX_DIR])
-	return out
+	return PcmClip.load_bank(paths)
 
 
 ## Pick a variant and play it on the next free-ish voice. Never repeats the variant

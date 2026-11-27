@@ -19,28 +19,94 @@ extends RefCounted
 
 
 static var _cache: Dictionary = {}
+## Takes being decoded on the worker pool: cache key -> the banks waiting for it.
+static var _pending: Dictionary = {}
+## How many decode jobs `load_bank` started (a suite reads it).
+static var stat_jobs := 0
 
 
 ## Interleaved stereo frames for `path`, resampled to the device rate.
 ## Mono sources are duplicated to both channels — a hum or a click is a point
 ## source, and the emitter spatialises it anyway.
+##
+## Synchronous: on a Quest the NES pad's 56 takes were 300 ms of one frame this
+## way. Something that does not need the frames THIS frame uses `load_bank`.
 static func load_frames(path: String) -> PackedVector2Array:
 	var rate := AudioServer.get_mix_rate()
-	var key := "%s@%d" % [path, int(rate)]
+	var key := _key(path, rate)
 	if _cache.has(key):
 		return _cache[key]
+	var frames := _load_and_convert(path, rate)
+	if not frames.is_empty():
+		_cache[key] = frames
+	return frames
 
+
+## A bank of takes, returned at once and filled as they are decoded on the worker
+## pool: what is cached already is in it now, the rest arrives a few frames later
+## (in the order the takes finish, which for interchangeable takes is no matter).
+## A caller plays nothing from an empty bank, so a click in the first moments
+## after a spawn is silent where it used to freeze the spawn. A take another bank
+## is already waiting on is not decoded twice.
+static func load_bank(paths: PackedStringArray) -> Array:
+	var bank: Array = []
+	var rate := AudioServer.get_mix_rate()
+	var todo := PackedStringArray()
+	for path in paths:
+		var key := _key(path, rate)
+		if _cache.has(key):
+			bank.append(_cache[key])
+		elif _pending.has(key):
+			(_pending[key] as Array).append(bank)
+		else:
+			_pending[key] = [bank]
+			todo.append(path)
+	if todo.is_empty():
+		return bank
+	stat_jobs += 1
+	BackgroundTask.start(func() -> void:
+		var began := Time.get_ticks_usec()
+		var done: Array = []
+		for path in todo:
+			done.append(_load_and_convert(path, rate))
+		PcmClip._land.call_deferred(todo, done, rate, (Time.get_ticks_usec() - began) / 1000.0),
+		false, "decode %d sound takes" % todo.size())
+	return bank
+
+
+## Main thread: a decode job's takes into the cache and every bank waiting on them.
+static func _land(paths: PackedStringArray, frames: Array, rate: float, took_ms: float) -> void:
+	var kb := 0
+	for i in paths.size():
+		var key := _key(paths[i], rate)
+		var waiting: Array = _pending.get(key, [])
+		_pending.erase(key)
+		var take: PackedVector2Array = frames[i]
+		if take.is_empty():
+			continue
+		kb += int(take.size() * 8 / 1024.0)
+		_cache[key] = take
+		for bank: Array in waiting:
+			bank.append(take)
+	print("[PcmClip] decoded %d takes (%d KB) in %.1f ms off the main thread: %s" % [paths.size(), kb, took_ms,
+		paths[0].get_file()])
+
+
+static func _key(path: String, rate: float) -> String:
+	return "%s@%d" % [path, int(rate)]
+
+
+## Load, decode and resample one file. Touches no shared state, so it is safe on
+## a worker thread.
+static func _load_and_convert(path: String, rate: float) -> PackedVector2Array:
 	var stream := load(path) as AudioStreamWAV
 	if stream == null:
 		push_warning("[PcmClip] %s is not an AudioStreamWAV" % path)
 		return PackedVector2Array()
-
 	var mono := _decode(stream)
 	if mono.is_empty():
 		return PackedVector2Array()
-	var frames := _resample(mono, float(stream.mix_rate), rate)
-	_cache[key] = frames
-	return frames
+	return _resample(mono, float(stream.mix_rate), rate)
 
 
 ## Decode to float samples in -1..1. Handles the 8- and 16-bit PCM formats the

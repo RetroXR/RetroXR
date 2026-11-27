@@ -259,6 +259,19 @@ func _group_press() -> void:
 	await _frames(2)
 	var trigger := seat.find_child("SeatTrigger", false, false) as SeatTrigger
 	_ok(trigger != null and trigger.collision_layer == SeatTrigger.POINTABLE_LAYER, "press: the cushion has a pointable trigger")
+	# The light's pictures are painted on the worker pool (a first sofa spent 100 ms painting them in its setup on a
+	# Quest): aimed at before they land, nothing is shown, never the bare Decal (which lights the whole box).
+	var early := trigger.hover_light()
+	if early != null and early.texture_albedo == null:
+		trigger.pointer_event(_event(XRToolsPointerEvent.Type.ENTERED, trigger))
+		_ok(not early.visible, "press: aimed at before its pictures are painted, the light stays hidden (not a lit box)")
+		trigger.pointer_event(_event(XRToolsPointerEvent.Type.EXITED, trigger))
+	for i in 120:
+		if early == null or (early.texture_albedo != null and early.texture_emission != null):
+			break
+		await get_tree().process_frame
+	_ok(early != null and early.texture_albedo != null and early.texture_emission != null,
+		"press: the light's pictures land from the worker pool within 120 frames")
 	trigger.pointer_event(_event(XRToolsPointerEvent.Type.ENTERED, trigger))
 	_ok(trigger.is_hovered(), "press: aimed at, it is lit")
 	# The light is painted down onto the cushion, not a card floated over it: a Decal whose projector starts over the
@@ -284,6 +297,24 @@ func _group_press() -> void:
 	var rim_px := roundi((SeatTrigger.HOVER_INSET + SeatTrigger.HOVER_RIM * 0.5) / 0.6 * square.get_height())
 	_ok(square.get_pixel(mid, rim_px).a > 0.9 and square.get_pixel(mid, mid).a < 0.2 and square.get_pixel(mid, 1).a == 0.0,
 		"press: an outline set in from the edge (on the cushion's top, not its rounded side) over a faint middle")
+	# Painted off the main thread: the same picture, and one job for every trigger asking for it at once.
+	var size := Vector2(0.437, 0.291)
+	var jobs := SeatTrigger.stat_paints
+	var got: Array = []
+	for i in 3:
+		SeatTrigger.hover_texture_async(size, true, false, func(tex: ImageTexture) -> void: got.append(tex))
+	_ok(SeatTrigger.stat_paints == jobs + 1, "press: three triggers asking for one picture at once start ONE paint job")
+	for i in 120:
+		if got.size() == 3:
+			break
+		await get_tree().process_frame
+	_ok(got.size() == 3 and got[0] == got[1] and got[1] == got[2], "press: and each of them is handed that one picture")
+	var direct := SeatTrigger.paint_hover(size, true, false)
+	_ok(got.size() == 3 and (got[0] as ImageTexture).get_image().get_data() == direct.get_data(),
+		"press: the picture painted on the worker pool is the one painted here, byte for byte")
+	var cached: Array = []
+	SeatTrigger.hover_texture_async(size, true, false, func(tex: ImageTexture) -> void: cached.append(tex))
+	_ok(cached.size() == 1 and SeatTrigger.stat_paints == jobs + 1, "press: a picture made already is handed over at once")
 	trigger.pointer_event(_event(XRToolsPointerEvent.Type.RELEASED, trigger))
 	_ok(not seat.is_occupied(), "press: a release alone does nothing")
 	trigger.pointer_event(_event(XRToolsPointerEvent.Type.PRESSED, trigger))
