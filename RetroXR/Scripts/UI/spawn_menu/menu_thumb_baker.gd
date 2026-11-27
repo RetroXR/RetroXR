@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 17
+const VERSION := 18
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -694,6 +694,11 @@ static func pose_cable(thing: Node3D) -> bool:
 				low = low.min(corner)
 				high = high.max(corner)
 			var wide := (high.x - low.x) + 0.008
+			# Plugs of one end stand shoulder to shoulder: spaced by how wide
+			# each is upright, not by how far it reaches once it leans (three
+			# RCA plugs were set so far apart they came out a third the size).
+			if not is_middle:
+				wide = maxf(box.size.x, box.size.y) + 0.006
 			part.transform = Transform3D(stand, Vector3(at + wide * 0.5, 0.0, 0.0) - stand * box.get_center())
 			# Its cord: out of a plug's back, and out of both ends of a body that
 			# has a cord at both (one rope: only the end that points down).
