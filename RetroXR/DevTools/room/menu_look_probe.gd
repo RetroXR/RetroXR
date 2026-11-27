@@ -31,6 +31,7 @@ var _size := Vector2i(2200, 1800)
 var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
 var _games := ""
+var _system := ""
 var _pictures := false
 var _ship := false
 var _wait := 8.0
@@ -54,6 +55,8 @@ func _ready() -> void:
 			_ship = true
 		elif a.begins_with("--wait="):
 			_wait = float(a.trim_prefix("--wait="))
+		elif a.begins_with("--system="):
+			_system = a.trim_prefix("--system=")
 		elif a.begins_with("--games="):
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--size="):
@@ -86,6 +89,8 @@ func _ready() -> void:
 		_menu.call("spawn_view").set_token_builder(_controller.build_for_picture)
 		_menu.call("spawn_view")._bake_shipped = _ship
 		print("[lookprobe] pictures: spawn code borrowed from the controller")
+	if not _system.is_empty():
+		await _shoot_system()
 	if not _games.is_empty():
 		await _shoot_games()
 		print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
@@ -146,6 +151,32 @@ func _ship_pictures() -> void:
 
 
 ## One system's games: how the page opens, a screen further down, and a game's page.
+## `--system=psx`: SPAWN > Systems with that system's own page open, at the
+## top and a screen further down.
+func _shoot_system() -> void:
+	_menu.call("show_page", "spawn")
+	await _settle(20)
+	var view: Variant = _menu.call("spawn_view")
+	var tabs := _visible_tabs()
+	for i in tabs.get_tab_count():
+		if tabs.get_tab_title(i) == "Systems":
+			tabs.current_tab = i
+	await _settle(20)
+	view._systems_browser.open_system(_system)
+	await _settle(40)
+	if _pictures:
+		await get_tree().create_timer(_wait).timeout
+	await _shoot("system_%s" % _system)
+	var scroll := view._systems_browser.find_child("*", true, false) as Node
+	for node: Node in (view._systems_browser as Node).find_children("*", "ScrollContainer", true, false):
+		if (node as ScrollContainer).is_visible_in_tree():
+			(node as ScrollContainer).scroll_vertical += 600
+	await _settle(20)
+	if _pictures:
+		await get_tree().create_timer(_wait).timeout
+	await _shoot("system_%s_scrolled" % _system)
+
+
 func _shoot_games() -> void:
 	var view: Variant = _menu.call("spawn_view")
 	var tabs := _visible_tabs()
