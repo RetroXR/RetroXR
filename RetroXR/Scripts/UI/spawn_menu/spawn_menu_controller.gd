@@ -190,8 +190,10 @@ func _deferred_setup() -> void:
 		if ctrl.tracker == &"left_hand":
 			_left_ctrl = ctrl
 			_left_ctrl.button_pressed.connect(_on_controller_button)
+			_left_ctrl.button_pressed.connect(_on_turn_button.bind(true))
 		elif ctrl.tracker == &"right_hand":
 			_right_ctrl = ctrl
+			_right_ctrl.button_pressed.connect(_on_turn_button.bind(false))
 		if _left_ctrl and _right_ctrl:
 			break
 
@@ -453,6 +455,14 @@ func _finish_pad_rebind(target: String, binding: String) -> void:
 # ── Button handler ────────────────────────────────────────────────────────────
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Desktop: Q and E turn the tile under the crosshair to its previous / next
+	# color. Only then are they the menu's; a held poster's are its own.
+	var turn_key := event as InputEventKey
+	if turn_key != null and turn_key.pressed and not turn_key.echo and _viewport_node.visible \
+			and (turn_key.physical_keycode == KEY_Q or turn_key.physical_keycode == KEY_E):
+		if _turn_pointed_tile(1 if turn_key.physical_keycode == KEY_E else -1):
+			get_viewport().set_input_as_handled()
+			return
 	# Gamepad rebinding: capture the next joypad button / axis push.
 	if _pad_rebinding_target != "":
 		var target := _pad_rebinding_target
@@ -553,6 +563,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				if spawn_menu:
 					spawn_menu.scroll_active(scroll_px)
 				get_viewport().set_input_as_handled()
+
+
+## A face button of a controller that is pointing at the menu: the tile it
+## points at turns to its next color (primary, A / X) or the one before
+## (secondary, B / Y). Nothing when it points at no such tile.
+func _on_turn_button(action_name: String, left: bool) -> void:
+	if action_name != "ax_button" and action_name != "by_button":
+		return
+	if not _viewport_node.visible or not _pointer_over_menu(_left_pointer if left else _right_pointer):
+		return
+	_turn_pointed_tile(1 if action_name == "ax_button" else -1)
+
+
+func _turn_pointed_tile(dir: int) -> bool:
+	var menu := _get_menu()
+	if menu == null or menu.spawn_view() == null:
+		return false
+	return menu.spawn_view().turn_pointed_tile(dir)
 
 
 func _on_controller_button(action_name: String) -> void:

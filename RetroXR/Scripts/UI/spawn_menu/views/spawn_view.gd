@@ -871,7 +871,8 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 						_row_default(_default_key(systemid, token), card_colors)))
 				card_hold.held.connect(
 					_show_model_spawn_options.bind(systemid, item, "%s_memory_card" % family))
-				_mark_holdable(btn, _default_key(systemid, token), card_colors)
+				_mark_holdable(btn, _default_key(systemid, token), card_colors,
+					func(v: String) -> String: return _in_color("%s_memory_card" % family, v))
 		elif item.has("power_row"):
 			# An AC adapter or a power cord: one model per outlet region, as on the
 			# Power tab (PowerSpawnRows).
@@ -887,7 +888,8 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 				spawn_requested.emit(SpawnCatalog.spawn_token(systemid, item,
 					_row_default(_default_key(systemid, token), colors))))
 			hold.held.connect(_show_model_spawn_options.bind(systemid, item))
-			_mark_holdable(btn, _default_key(systemid, token), colors)
+			_mark_holdable(btn, _default_key(systemid, token), colors,
+				func(v: String) -> String: return SpawnCatalog.spawn_token(systemid, item, v))
 		else:
 			btn.pressed.connect(spawn_requested.emit.bind(token))
 		# A unit whose firmware is not installed still spawns; the row says what
@@ -974,7 +976,11 @@ static func _in_color(token: String, variant: String) -> String:
 ## The mark of a row that can be held: at its right end, a swatch of the color a
 ## plain press spawns, so a row with colors says so before it is held and says
 ## which one it will give.
-func _mark_holdable(btn: Button, row_token: String, variants: Array) -> void:
+##
+## `token_of` gives the spawn token of a variant ("" for the row as it comes):
+## with it the tile is PICTURED in the color a press gives, and can be turned to
+## the next color where it stands (_turn_tile).
+func _mark_holdable(btn: Button, row_token: String, variants: Array, token_of := Callable()) -> void:
 	var id := _row_default(row_token, variants)
 	var shown: Dictionary = variants[0]
 	for variant: Dictionary in variants:
@@ -982,19 +988,124 @@ func _mark_holdable(btn: Button, row_token: String, variants: Array) -> void:
 			shown = variant
 	btn.set_meta(META_HOLD_VARIANTS, variants)
 	btn.set_meta(META_HOLD_SHOWN, str(shown.get("id", "")))
+	btn.set_meta(META_HOLD_KEY, row_token)
+	if token_of.is_valid():
+		btn.set_meta(META_HOLD_TOKEN_OF, token_of)
+		btn.set_meta(META_SPAWN_TOKEN, str(token_of.call(id)))
 	if btn.has_node("TileName"):
 		# Already a tile: its colors are a strip in its corner.
 		_lay_variant_strip(btn)
 	else:
 		btn.icon = _hold_icon(SystemModelRegistry.variant_color(shown))
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	btn.tooltip_text = "%s. Hold to choose another." % str(shown.get("label", ""))
+	btn.tooltip_text = _variant_tip(str(shown.get("label", "")), token_of.is_valid())
+
+
+## What a row with colors says of itself: the one a press gives, and how to
+## get another.
+static func _variant_tip(label: String, turns: bool) -> String:
+	if not turns:
+		return "%s. Hold to choose another." % label
+	return "%s. %s for the next, or hold to choose." % [label,
+		"A / B" if MenuStyle.is_vr_mode() else "Q / E"]
 
 
 ## The colors a row comes in and the one a press gives, kept on its button
 ## for the tile it may become.
 const META_HOLD_VARIANTS := &"hold_variants"
 const META_HOLD_SHOWN := &"hold_shown"
+## Where the row's default is kept (AppPrefs.spawn_default), and what gives a
+## variant's spawn token.
+const META_HOLD_KEY := &"hold_key"
+const META_HOLD_TOKEN_OF := &"hold_token_of"
+
+## The tile under the pointer, for a turn asked from the keyboard or a
+## controller's buttons.
+var _pointed_tile: Button = null
+
+
+## Turn the tile being pointed at to its next (`dir` +1) or previous color.
+## False when there is no such tile: the key or button is then not the menu's.
+func turn_pointed_tile(dir: int) -> bool:
+	if not is_instance_valid(_pointed_tile) or not _pointed_tile.is_visible_in_tree() \
+			or _tiles_covered() or _on_options_card():
+		return false
+	return _turn_tile(_pointed_tile, dir)
+
+
+## The next color of a tile, where it stands: it becomes what a press gives
+## (the row's default, as MAKE DEFAULT on its held card makes it), the strip in
+## its corner and its picture follow, and in its box the old one leaves through
+## one wall as the new one comes in through the other.
+func _turn_tile(btn: Button, dir: int) -> bool:
+	var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
+	var token_of: Callable = btn.get_meta(META_HOLD_TOKEN_OF, Callable())
+	var key := str(btn.get_meta(META_HOLD_KEY, ""))
+	if variants.size() < 2 or not token_of.is_valid() or key.is_empty():
+		return false
+	var shown := str(btn.get_meta(META_HOLD_SHOWN, ""))
+	var at := 0
+	for i in variants.size():
+		if str((variants[i] as Dictionary).get("id", "")) == shown:
+			at = i
+	var next := posmod(at + (1 if dir >= 0 else -1), variants.size())
+	var variant: Dictionary = variants[next]
+	var id := str(variant.get("id", ""))
+	var label := str(variant.get("label", id))
+	AppPrefs.set_spawn_default(key, id)
+	btn.set_meta(META_HOLD_SHOWN, id)
+	btn.tooltip_text = _variant_tip(label, true)
+	if btn.has_node("TileName"):
+		_lay_variant_strip(btn)
+		_say_on_tile(btn, label)
+	var token := str(token_of.call("" if next == 0 else id))
+	print("[Spawn] %s: turned to %s (%d of %d), now its default; token %s" % [
+		key, label, next + 1, variants.size(), token])
+	_retoken_tile(btn, token, 1 if dir >= 0 else -1)
+	return true
+
+
+## A tile says a word in place of its name for a moment (the color it was just
+## turned to), then its name again.
+func _say_on_tile(btn: Button, words: String) -> void:
+	var name_lbl := btn.get_node_or_null("TileName") as Label
+	if name_lbl == null:
+		return
+	if not btn.has_meta(&"tile_own_name"):
+		btn.set_meta(&"tile_own_name", name_lbl.text)
+	var turn := int(btn.get_meta(&"tile_said", 0)) + 1
+	btn.set_meta(&"tile_said", turn)
+	name_lbl.text = words
+	name_lbl.add_theme_color_override("font_color", MenuTheme.color(&"accent").lightened(0.35))
+	get_tree().create_timer(1.4).timeout.connect(func() -> void:
+		if not is_instance_valid(btn) or not is_instance_valid(name_lbl) \
+				or int(btn.get_meta(&"tile_said", 0)) != turn:
+			return
+		name_lbl.text = str(btn.get_meta(&"tile_own_name", name_lbl.text))
+		name_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE))
+
+
+## A tile now stands for another token: its flat picture, and the thing in its box.
+func _retoken_tile(btn: Button, token: String, dir: int) -> void:
+	var old := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+	if token.is_empty() or token == old:
+		return
+	btn.set_meta(META_SPAWN_TOKEN, token)
+	var art := btn.get_node_or_null("Art") as TextureRect
+	if art == null or _thumbs == null:
+		return
+	if _spawn_tile_art.has(old):
+		(_spawn_tile_art[old] as Array).erase(art)
+	if not _spawn_tile_art.has(token):
+		_spawn_tile_art[token] = []
+	(_spawn_tile_art[token] as Array).append(art)
+	# The old picture stays until the new one has been made (_fill_spawn_tiles).
+	var tex := _thumbs.get_or_request_token(token, _bake_shipped)
+	if tex != null:
+		art.texture = tex
+	var stage := _spawn_stage_for(btn)
+	if stage != null:
+		stage.turn_to(btn, token, dir)
 ## The most colors a tile's strip shows before it says "+N".
 const VARIANT_DOTS := 4
 
@@ -3390,16 +3501,22 @@ func _as_spawn_tile(btn: Button) -> void:
 	art.visibility_changed.connect(func() -> void:
 		if is_instance_valid(blank):
 			blank.visible = art.visible and art.texture == null)
+	# The token is read when it is asked for, never kept: a tile that comes in
+	# colors is turned to another where it stands (_turn_tile).
+	var now := func() -> String: return str(btn.get_meta(META_SPAWN_TOKEN, ""))
 	var stand := func() -> void:
 		var stage := _spawn_stage_for(btn)
 		if stage != null:
-			stage.assign_token(btn, hole, art, token)
+			stage.assign_token(btn, hole, art, now.call())
 	stand.call_deferred()
 	btn.mouse_entered.connect(func() -> void:
+		_pointed_tile = btn
 		var stage := _spawn_stage_for(btn)
 		if stage != null:
 			stage.hover(btn, true))
 	btn.mouse_exited.connect(func() -> void:
+		if _pointed_tile == btn:
+			_pointed_tile = null
 		var stage := _spawn_stage_for(btn)
 		if stage != null:
 			stage.hover(btn, false))
@@ -3407,15 +3524,16 @@ func _as_spawn_tile(btn: Button) -> void:
 		_spawn_tile_art[token] = []
 	(_spawn_tile_art[token] as Array).append(art)
 	art.tree_exiting.connect(func() -> void:
-		if _spawn_tile_art.has(token):
-			(_spawn_tile_art[token] as Array).erase(art))
+		var mine: String = now.call()
+		if _spawn_tile_art.has(mine):
+			(_spawn_tile_art[mine] as Array).erase(art))
 	art.texture = _thumbs.get_or_request_token(token, _bake_shipped)
 	blank.visible = art.texture == null
 	# Asked again when its tab comes into view: a picture is only made for
 	# what was asked for, and the builder may not have been known yet.
 	art.visibility_changed.connect(func() -> void:
 		if art.is_visible_in_tree() and art.texture == null:
-			art.texture = _thumbs.get_or_request_token(token, _bake_shipped)
+			art.texture = _thumbs.get_or_request_token(now.call(), _bake_shipped)
 			blank.visible = art.texture == null)
 
 
@@ -3644,7 +3762,8 @@ func _spawn_tab_button(item: Array) -> Button:
 		hold.clicked.connect(func() -> void:
 			spawn_requested.emit(SpawnCatalog.spawn_token(POWER_CARD, row, _row_default(key, looks))))
 		hold.held.connect(_show_model_spawn_options.bind(POWER_CARD, row))
-		_mark_holdable(btn, key, looks)
+		_mark_holdable(btn, key, looks,
+			func(v: String) -> String: return SpawnCatalog.spawn_token(POWER_CARD, row, v))
 	else:
 		btn.pressed.connect(spawn_requested.emit.bind(item[1]))
 	return btn

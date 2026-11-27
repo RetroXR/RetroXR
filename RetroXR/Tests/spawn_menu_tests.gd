@@ -807,6 +807,30 @@ func _group_colors() -> void:
 		view._close_spawn_options_panel()
 		_eq(SpawnMenuSpawnView._row_default(pad_key, pad_colors), "red", "colors/a kept default the row still lists is read back")
 		_eq(SpawnMenuSpawnView._row_default(pad_key, [pad_colors[0]]), "", "colors/one the row no longer lists is ignored")
+		# Turned where it stands (Q / E, a pointing controller's face buttons):
+		# the next color becomes the default and is what the tile is pictured as.
+		_ok(not view.turn_pointed_tile(1), "turn/with no tile pointed at, the key is not the menu's")
+		var first_id := str((pad_colors[0] as Dictionary).get("id", ""))
+		pad_btn.set_meta(SpawnMenuSpawnView.META_HOLD_SHOWN, first_id)
+		_ok(view._turn_tile(pad_btn, 1), "turn/a tile with colors turns")
+		_eq(AppPrefs.spawn_default(pad_key), "red", "turn/the next color is made the row's default")
+		_eq(str(pad_btn.get_meta(SpawnMenuSpawnView.META_SPAWN_TOKEN, "")), "as:red:mod:menu.colors:pad",
+			"turn/and is what the tile is pictured as")
+		_ok(view._turn_tile(pad_btn, 1), "turn/turned past the last, it comes round to the first")
+		_eq(AppPrefs.spawn_default(pad_key), first_id, "turn/the first is kept by its id, not as never chosen")
+		_eq(str(pad_btn.get_meta(SpawnMenuSpawnView.META_SPAWN_TOKEN, "")), "mod:menu.colors:pad",
+			"turn/and the first is pictured as the row comes")
+		sent.clear()
+		pad_btn.button_down.emit()
+		pad_hold.advance(0.3)
+		pad_btn.pressed.emit()
+		pad_btn.button_up.emit()
+		_eq(sent, ["mod:menu.colors:pad"] as Array[String], "turn/a press then spawns what it was turned to")
+		_ok(view._turn_tile(pad_btn, -1), "turn/and back the other way")
+		_eq(AppPrefs.spawn_default(pad_key), "red", "turn/back from the first is the last")
+		var colorless := Button.new()
+		_ok(not view._turn_tile(colorless, 1), "turn/a tile with no colors does not turn")
+		colorless.free()
 		AppPrefs.set_spawn_default(pad_key, pad_was)
 	await get_tree().process_frame
 

@@ -40,6 +40,10 @@ var _curved := false
 ## `--hold=PlayStation`: with --system, hold the tile of that name and shoot
 ## the card its question is put on.
 var _hold := ""
+## `--turn=GameCube`: with --system, point at the tile of that name and turn it
+## to its next color twice and back once, shooting the carousel as it goes
+## (turn_NN.png, slowed tenfold). The defaults it writes are put back.
+var _turn := ""
 var _first_children: Array = []
 ## `--then=psx`: after the first system's games, go back and open this one's.
 var _then := ""
@@ -63,6 +67,8 @@ func _ready() -> void:
 			_then = a.trim_prefix("--then=")
 		elif a.begins_with("--hold="):
 			_hold = a.trim_prefix("--hold=")
+		elif a.begins_with("--turn="):
+			_turn = a.trim_prefix("--turn=")
 		elif a == "--curved":
 			_curved = true
 		elif a == "--wheel":
@@ -287,6 +293,47 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				break
 		await _settle(40)
 		await _shoot("system_hover")
+	if not _turn.is_empty():
+		var turned: Button = null
+		for node: Node in (view as Node).find_children("*", "Button", true, false):
+			var label := node.get_node_or_null("TileName") as Label
+			if label != null and label.text == _turn and (node as Control).is_visible_in_tree():
+				turned = node
+		if turned == null:
+			print("[gamemenu] no tile named '%s' to turn" % _turn)
+			return
+		var before: Dictionary = AppPrefs.spawn_defaults.duplicate(true)
+		turned.mouse_entered.emit()
+		await _settle(30)
+		var shot := 0
+		for dir: int in [1, 1, -1]:
+			var ok: bool = view.turn_pointed_tile(dir)
+			print("[gamemenu] turn %+d: %s, shown %s, token %s" % [dir, ok,
+				turned.get_meta(&"hold_shown", ""), turned.get_meta(&"spawn_token", "")])
+			# Until the arriving thing has been built, then the slide slowed.
+			for i in 240:
+				await get_tree().process_frame
+				if stage != null and stage._things.has(MenuTileStage.key_of(
+						"token:" + str(turned.get_meta(&"spawn_token", "")), false)):
+					break
+			# The slide stepped by hand: a shot takes longer than the turn does.
+			if stage != null:
+				stage.set_process(false)
+				for i in 9:
+					if stage._tiles.has(turned):
+						(stage._tiles[turned] as Dictionary)["slide"] = i / 8.0 * 0.999
+					stage.place()
+					await _settle(2)
+					await _shoot("turn_%02d" % shot)
+					shot += 1
+				stage.set_process(true)
+			await _settle(30)
+			await _shoot("turn_%02d" % shot)
+			shot += 1
+		AppPrefs.spawn_defaults = before
+		AppPrefs.save_prefs()
+		print("[gamemenu] turn: defaults put back")
+		return
 	if not _hold.is_empty():
 		var held: Button = null
 		for node: Node in (view as Node).find_children("*", "Button", true, false):

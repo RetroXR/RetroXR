@@ -202,6 +202,41 @@ func assign_token(tile: Control, hole: Control, art: CanvasItem, token: String) 
 	place.call_deferred()
 
 
+## How long one thing takes to leave a box as the next comes in, in seconds.
+const TURN_TIME := 0.38
+
+
+## This tile now stands for another token (the same thing in its next color),
+## and says so as a carousel does: what stood in the box goes out through one
+## side as the new one comes in from the other, each small at its wall and full
+## size in the middle, as things on a turntable seen from the front. Neither
+## ever passes a wall: the panel is not quite opaque, and a thing behind it
+## beside its tile showed through as a ghost. `dir` +1 brings the new one in
+## from the right. The old one stays where it is until the new one has been
+## built, so the box is never empty.
+func turn_to(tile: Control, token: String, dir: int) -> void:
+	if not _tiles.has(tile) or token.is_empty():
+		return
+	var want: Dictionary = _tiles[tile]
+	var old_key := str(want["key"])
+	var key := key_of("token:" + token, false)
+	if key == old_key:
+		return
+	# Turned again before the last turn finished: what is leaving now is what
+	# was arriving, if it got here; otherwise what is still standing.
+	if not want.has("leaving") or _things.has(old_key):
+		want["leaving"] = old_key
+	want["key"] = key
+	want["token"] = token
+	want["slide"] = 0.0
+	want["dir"] = 1.0 if dir >= 0 else -1.0
+	if _hover_key == old_key:
+		_hover_key = key
+		_lifts[key] = float(_lifts.get(old_key, 0.0))
+	set_process(true)
+	place.call_deferred()
+
+
 func hover(tile: Control, on: bool) -> void:
 	var key := str((_tiles.get(tile, {}) as Dictionary).get("key", ""))
 	if on:
@@ -323,6 +358,9 @@ func place() -> void:
 	var screen := _host.screen_size
 	var m_per_px := screen.x / maxf(vp.x, 1.0)
 	var standing := {}
+	# The keys whose own box is the one behind their tile (a thing leaving a
+	# tile stands in the box of the one arriving).
+	var boxed := {}
 	for tile: Control in _live_tiles():
 		var want: Dictionary = _tiles[tile]
 		var art := want["art"] as CanvasItem
@@ -336,12 +374,39 @@ func place() -> void:
 		# A token's thing is built the first time its tile is in view.
 		if in_view and not is_instance_valid(thing) and want.has("token"):
 			_baker.request_token_thing(str(want["token"]))
+		# Mid turn (turn_to): the one leaving and the one arriving, side by side.
+		var leaving := str(want.get("leaving", ""))
+		var old_held: Dictionary = _things.get(leaving, {}) if not leaving.is_empty() else {}
+		var old_thing := old_held.get("thing") as Node3D
+		if not leaving.is_empty() and (not is_instance_valid(old_thing) or not in_view):
+			want.erase("leaving")
+			leaving = ""
+		if not leaving.is_empty() and not standing.has(leaving):
+			var arrived := is_instance_valid(thing) and not standing.has(key)
+			var slide := smoothstep(0.0, 1.0, float(want.get("slide", 0.0))) if arrived else 0.0
+			var dir := float(want.get("dir", 1.0))
+			art.visible = false
+			hole.visible = true
+			standing[leaving] = true
+			_stand(old_thing, old_held, leaving, rect, vp, screen, m_per_px, curve,
+				-dir, not arrived, slide)
+			if arrived:
+				standing[key] = true
+				boxed[key] = true
+				_things.erase(key)
+				_things[key] = held
+				_stand(thing, held, key, rect, vp, screen, m_per_px, curve,
+					dir, true, 1.0 - slide)
+			else:
+				boxed[leaving] = true
+			continue
 		var show := in_view and is_instance_valid(thing) and not standing.has(key)
 		art.visible = not show
 		hole.visible = show
 		if not show:
 			continue
 		standing[key] = true
+		boxed[key] = true
 		# Standing is being wanted: to the young end, so what is let go first is
 		# what has been off screen longest.
 		_things.erase(key)
@@ -353,16 +418,22 @@ func place() -> void:
 			thing.visible = standing.has(key)
 		var cubby := _cubbies.get(key) as Node3D
 		if is_instance_valid(cubby):
-			cubby.visible = standing.has(key)
+			cubby.visible = boxed.has(key)
 	_light.visible = not standing.is_empty()
 	if standing.is_empty():
 		_hover_key = ""
 
 
+## A turn's carousel: `ring` is how far round the thing has gone from the
+## middle of its box (0) to the wall on `to_side` (1), as on a turntable seen from
+## the front: sideways, back into the box and smaller as it goes, and gone in
+## the last of it. `with_box` is false for a thing standing in another's box.
 func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vector2, screen: Vector2,
-		m_per_px: float, curve: CurvedPanel) -> void:
+		m_per_px: float, curve: CurvedPanel, to_side := 0.0, with_box := true, ring := 0.0) -> void:
 	var box: AABB = held["box"]
-	var lift := float(_lifts.get(key, 0.0))
+	var lift := float(_lifts.get(key, 0.0)) * (1.0 - ring)
+	var shift := to_side * sin(ring * PI * 0.5) * 0.40
+	var share := lerpf(1.0, 0.3, ring) * (1.0 - smoothstep(0.8, 1.0, ring))
 	var facing: Vector3 = FACING.get(str(held["kind"]), Vector3.ZERO)
 	# A thing that stands up (a light gun, a bottle of a console) is seen from
 	# its side already: tipping it toward the eye shows the top of a thin edge.
@@ -408,10 +479,14 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# in front of the panel's middle, a thing far back in a box off to one
 	# side slides toward the middle and is cut off by its own tile's frame.
 	var out := lerpf(-(span.z * fit * 0.5 + 0.006), LIFT, lift)
-	var pose := curve.surface_pose(flat.x, flat.y, out) if curve != null \
-		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, out))
-	var basis := pose.basis * turn.scaled(Vector3.ONE * fit)
+	out -= (1.0 - cos(ring * PI * 0.5)) * depth * 0.55
+	var along := flat.x + shift * wide
+	var pose := curve.surface_pose(along, flat.y, out) if curve != null \
+		else Transform3D(Basis.IDENTITY, Vector3(along, flat.y, out))
+	var basis := pose.basis * turn.scaled(Vector3.ONE * fit * maxf(share, 0.001))
 	thing.transform = Transform3D(basis, pose.origin - basis * box.get_center())
+	if not with_box:
+		return
 
 	# Its box: the mouth exactly behind the tile's hole, the back DEPTH further in.
 	var mouth := curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
@@ -518,6 +593,16 @@ func _process(delta: float) -> void:
 		if is_equal_approx(lift, goal):
 			continue
 		_lifts[key] = move_toward(lift, goal, delta * 5.0)
+		moving = true
+	# A turn in progress: it runs once the arriving thing has been built.
+	for tile: Control in _live_tiles():
+		var want: Dictionary = _tiles[tile]
+		if not want.has("leaving"):
+			continue
+		if _things.has(str(want["key"])):
+			want["slide"] = float(want.get("slide", 0.0)) + delta / TURN_TIME
+			if float(want["slide"]) >= 1.0:
+				want.erase("leaving")
 		moving = true
 	if not _hover_key.is_empty():
 		_spins[_hover_key] = float(_spins.get(_hover_key, 0.0)) + delta * SPIN_RATE
