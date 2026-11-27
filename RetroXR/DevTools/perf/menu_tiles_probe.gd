@@ -60,6 +60,9 @@ func _ready() -> void:
 	process_physics_priority = -100000
 	# And a node LAST of every node: the two stamps bracket every _process of the frame. (Not the draw signals: with
 	# the renderer on its own thread they come from it, at times that are not this frame's.)
+	# The frame's process_frame signal: what is resumed on it (every awaiting coroutine) runs after this stamp and
+	# before the nodes' _process, so "physics now" splits into the physics steps and those coroutines.
+	get_tree().process_frame.connect(func() -> void: _t_pf = Time.get_ticks_usec())
 	var last := EndStamp.new()
 	last.probe = self
 	last.process_priority = 100000
@@ -83,6 +86,7 @@ class EndStamp extends Node:
 
 
 var _t_phys := 0
+var _t_pf := 0
 var _phys_this_frame := false
 var _t_proc := 0
 var _t_end := 0
@@ -105,7 +109,8 @@ func _process(delta: float) -> void:
 	# The frame that just ended: its scripts, and what else it held; then this frame's physics.
 	_scripts_ms = (_t_end - _t_proc) / 1000.0 if _t_end >= _t_proc else 0.0
 	_draw_ms = (now - _t_end) / 1000.0 - phys_ms
-	_split = "scripts %4.1f other %4.1f | physics now %4.1f" % [_scripts_ms, _draw_ms, phys_ms]
+	var resumed_ms := (now - _t_pf) / 1000.0 if _t_pf > 0 and _t_pf <= now and now - _t_pf < 1000000 else 0.0
+	_split = "scripts %4.1f other %4.1f | physics now %4.1f (resumed %4.1f)" % [_scripts_ms, _draw_ms, phys_ms, resumed_ms]
 	var costs := MenuFrameCosts.take()
 	if not costs.is_empty():
 		_split += " [%s]" % costs
@@ -158,8 +163,25 @@ func _note_frame(ms: float) -> void:
 	var by_scripts := float(OS.get_environment("XENU_TILEPERF_SCRIPTS_MS")) if OS.has_environment("XENU_TILEPERF_SCRIPTS_MS") else 0.0
 	var noted := _scripts_ms > by_scripts if by_scripts > 0.0 else ms > budget * 1.5
 	if noted and _late_notes.size() < 30:
+		# Pipelines compiled since the last late frame (or the measure's start): asked only now, as asking waits on
+		# the renderer's thread.
+		var pipes := _pipelines()
+		note += " | pipelines since: draw +%d spec +%d other +%d" % [pipes[0] - _pipes_at[0], pipes[1] - _pipes_at[1],
+			pipes[2] - _pipes_at[2]]
+		_pipes_at = pipes
 		_late_notes.append("late %5.1f ms | %s || before: %s" % [ms, note, _prev_note])
 	_prev_note = note
+
+
+var _pipes_at: Array = [0, 0, 0]
+
+
+static func _pipelines() -> Array:
+	return [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH)
+			+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)
+			+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS)]
 
 
 ## Sample `seconds` of frames and say what they were.
@@ -168,6 +190,7 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 	_cpu.clear()
 	_gpu.clear()
 	_late_notes.clear()
+	_pipes_at = _pipelines()
 	_scr.clear()
 	_drw.clear()
 	MenuTileStage.stat_places = 0

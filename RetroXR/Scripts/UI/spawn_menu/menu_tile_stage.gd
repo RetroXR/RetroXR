@@ -566,6 +566,13 @@ func _place() -> void:
 ## the last of it. `with_box` is false for a thing standing in another's box.
 func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vector2, screen: Vector2,
 		m_per_px: float, curve: CurvedPanel, to_side := 0.0, with_box := true, ring := 0.0) -> void:
+	var cost := MenuFrameCosts.begin()
+	_stand_now(thing, held, key, rect, vp, screen, m_per_px, curve, to_side, with_box, ring)
+	MenuFrameCosts.end("stand " + str(held.get("kind", "")), cost)
+
+
+func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vector2, screen: Vector2,
+		m_per_px: float, curve: CurvedPanel, to_side := 0.0, with_box := true, ring := 0.0) -> void:
 	var box: AABB = held["box"]
 	var lift := float(_lifts.get(key, 0.0)) * (1.0 - ring)
 	var shift := to_side * sin(ring * PI * 0.5) * 0.40

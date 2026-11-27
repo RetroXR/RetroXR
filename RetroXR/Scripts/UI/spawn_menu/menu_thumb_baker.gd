@@ -571,8 +571,10 @@ func _bake(job: Dictionary) -> void:
 		_queued.erase(key)
 		# Its meshes and textures were made on the worker; the renderer takes them
 		# up on its next frame. Handed over two frames on, so that frame is not also
-		# the one it enters the tree in. (Drawing it once offscreen first, to pay its
-		# first draw there, made no difference on a Quest, twice: 2026-11-28.)
+		# the one it enters the tree in. Drawing it once offscreen first, to pay its
+		# first draw there, moved nothing on a Quest (three tries, 2026-11-28: the
+		# NES console's 8 pipelines are compiled for the headset's own pass whatever
+		# drew it before, and a plain target only added its own).
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if not is_instance_valid(thing):
