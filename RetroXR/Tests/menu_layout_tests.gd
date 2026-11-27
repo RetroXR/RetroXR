@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 234
+const EXPECTED_CASES := 237
 
 var _stage: Control = null
 
@@ -619,6 +619,46 @@ var _cable: Node = null
 	_ok(cord_in_room.is_queued_for_deletion() and not cord_in_room.is_inside_tree(), "stage/and is out of the room at once")
 	_ok(not cord_of_its_own.is_queued_for_deletion(), "stage/a part of the thing itself is not a cord in the room")
 	_ok(not bystander.is_queued_for_deletion(), "stage/and nothing else that is in the room is touched")
+	# What its own sockets hold: a cover that is in the room goes with it, the
+	# cable a seated plug ends is freed whole, and a thing that merely hangs
+	# somewhere under something in the room is LEFT ALONE (the first version
+	# climbed to a child of the room and freed it: the menu's own panel).
+	var zone_scene := load("res://addons/godot-xr-tools/objects/snap_zone.tscn") as PackedScene
+	var room := get_tree().current_scene
+	var cover := Node3D.new()
+	cover.name = "Cover"
+	room.add_child(cover)
+	cover.add_to_group("spawned")
+	var cable := Node3D.new()
+	cable.name = "Cable"
+	room.add_child(cable)
+	var plug := Node3D.new()
+	cable.add_child(plug)
+	var panel := Node3D.new()
+	panel.name = "NotACable"
+	room.add_child(panel)
+	var deep := Node3D.new()
+	panel.add_child(deep)
+	var hanging := Node3D.new()
+	deep.add_child(hanging)
+	var zones: Array[XRToolsSnapZone] = []
+	for held: Node3D in [cover, plug, hanging]:
+		var zone := zone_scene.instantiate() as XRToolsSnapZone
+		pictured.add_child(zone)
+		zone.picked_up_object = held
+		zones.append(zone)
+	pictured.set("_cable_instance", null)
+	MenuThumbBaker.free_companions(pictured)
+	_ok(cover.get_parent() == zones[0] and not cover.is_in_group("spawned"),
+		"stage/a cover seated on a pictured thing goes with it, out of the room and its groups")
+	_ok(cable.is_queued_for_deletion() and not cable.is_inside_tree(), "stage/the cable a seated plug ends is freed whole")
+	_ok(not panel.is_queued_for_deletion() and panel.is_inside_tree() and hanging.get_parent() == deep,
+		"stage/and what only hangs under something in the room is left alone, with all above it")
+	# These stand-ins are not pickables: a zone letting go of one would call
+	# what it does not have.
+	for zone: XRToolsSnapZone in zones:
+		zone.picked_up_object = null
+	panel.queue_free()
 	pictured.queue_free()
 	bystander.queue_free()
 

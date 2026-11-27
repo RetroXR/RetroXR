@@ -611,6 +611,8 @@ func _bake(job: Dictionary) -> void:
 
 ## Give the thing to whoever wants it standing in the menu, or free it.
 func _hand_over(job: Dictionary, thing: Node3D) -> void:
+	# Again, for a cord made a frame or two after the thing appeared.
+	free_companions(thing)
 	if not _takers.is_empty():
 		_stage.remove_child(thing)
 		for taker: Callable in _takers.duplicate():
@@ -659,37 +661,126 @@ static func _brightness(img: Image) -> float:
 ## The names a thing keeps its own cord under: the cable and plug a pad, a
 ## microphone, a multitap or an arcade's gear makes for itself, as a separate
 ## object in the ROOM (not under the thing), a moment after it appears.
-const COMPANION_FIELDS := ["_cable_instance", "_cable"]
+const COMPANION_WORDS := ["cable", "cord", "lead"]
 
 
-## Free the cords `thing` made for itself and put in the room. A thing built
-## for its picture is not in the room, but its cord was: a pad takes its own
-## with it when it leaves, and the GameCube's microphone does not, so every
-## time its picture was made a real cable and plug were left lying in the
-## player's room, and drawn across the menu from wherever the rope thought its
-## stick was. Only what the thing itself names as its cord is touched, never
-## "whatever turned up in the room meanwhile", which could be something the
-## player spawned in that same moment. Returns how many were freed.
+## Leave nothing of `thing` in the room, and bring in what belongs on it.
+##
+## A thing built for its picture is not in the room, but parts of it were:
+##
+##  - what its own sockets hold. A battery cover, a port cover, an Expansion
+##    Pak and a Famicom's hardwired pads are objects of their own, put in the
+##    ROOM and seated in a snap zone on the thing ("spawned like anything a
+##    hand put down, so it saves"). A console built for its picture left them
+##    in the player's room, where they were saved, and was pictured without
+##    them. Each becomes part of the thing: out of the room, out of every
+##    group, standing where it was seated. So a handheld is pictured with its
+##    battery cover on.
+##  - a plug seated in one of its sockets is the end of a CABLE, which is an
+##    object in the room with a rope in it. That whole cable is freed: half a
+##    cable is not a part of anything.
+##  - the cord it made for itself (a field named for a cable, a cord or a lead). A pad takes its own with
+##    it when it leaves; the GameCube's microphone does not, and every picture
+##    of it left a real cable lying in the room, drawn across the menu.
+##
+## Only what the thing itself holds or names is touched, never "whatever turned
+## up in the room meanwhile", which could be something the player spawned in
+## that same moment. Called again a few frames on: some cords are made late.
+## Returns how many things were brought in or freed.
 static func free_companions(thing: Node) -> int:
-	var freed := 0
+	var count := 0
+	# What its sockets hold, and then what THOSE hold (a pad in a well has a
+	# cord of its own): until a pass finds nothing.
+	for _pass in 4:
+		var found := adopt_seated(thing)
+		count += found
+		if found == 0:
+			break
 	var owners: Array[Node] = [thing]
 	owners.append_array(thing.find_children("*", "", true, false))
 	for owner: Node in owners:
 		if owner.get_script() == null:
 			continue
-		for field: String in COMPANION_FIELDS:
+		# Every field of its script named for a cable, a cord or a lead: a pad
+		# calls its own _cable_instance, the N64's voice unit has a _mic_cable
+		# and a _console_cable, and the next thing will call its another name.
+		var fields := PackedStringArray()
+		for prop: Dictionary in (owner.get_script() as Script).get_script_property_list():
+			var prop_name := str(prop["name"])
+			for word: String in COMPANION_WORDS:
+				if prop_name.contains(word):
+					fields.append(prop_name)
+					break
+		for field: String in fields:
 			var cord: Variant = owner.get(field)
-			if not (cord is Node) or not is_instance_valid(cord):
+			# Asked before anything else: a cord freed a moment ago is still
+			# what the field holds, and may not even be cast.
+			if typeof(cord) != TYPE_OBJECT or not is_instance_valid(cord) or not (cord is Node):
 				continue
 			var node := cord as Node
 			if node == thing or thing.is_ancestor_of(node) or node.is_queued_for_deletion():
 				continue
 			print("[Thumbs] %s's own %s (%s) is not for a picture: freed" % [owner.name, field, node.name])
-			if node.is_inside_tree():
-				node.get_parent().remove_child(node)
-			node.queue_free()
-			freed += 1
-	return freed
+			_out_of_the_room(node)
+			count += 1
+	return count
+
+
+static func _out_of_the_room(node: Node) -> void:
+	for group: StringName in node.get_groups():
+		node.remove_from_group(group)
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	node.queue_free()
+
+
+static func adopt_seated(thing: Node) -> int:
+	var adopted := 0
+	var tree := thing.get_tree() if thing.is_inside_tree() else null
+	var room: Node = tree.current_scene if tree != null else null
+	for node: Node in thing.find_children("*", "XRToolsSnapZone", true, false):
+		var zone := node as XRToolsSnapZone
+		var held := zone.picked_up_object as Node3D
+		if not is_instance_valid(held) or held == thing or thing.is_ancestor_of(held) 				or held.is_queued_for_deletion():
+			continue
+		# The object in the room it is part of: itself, or the cable it ends.
+		# Exactly those two shapes and no other: held is the room's child, or
+		# the child of a room's child (a cable: room / Cable / Plug). Anything
+		# else is not something this thing put in the room, and is LEFT ALONE.
+		# The first version climbed until it reached a child of the room, and
+		# for a part that hung anywhere under the menu, that child was the
+		# menu's own panel: it freed the menu.
+		var parent := held.get_parent()
+		var whole: Node = null
+		if parent == room:
+			whole = held
+		elif parent != null and parent.get_parent() == room and not (parent is Viewport) 				and not (parent is XRToolsViewport2DIn3D):
+			whole = parent
+		if whole == null or room == null:
+			continue
+		if whole.is_queued_for_deletion():
+			continue
+		if whole != held:
+			print("[Thumbs] %s in %s is the end of %s, which is not for a picture: freed"
+				% [held.name, zone.name, whole.name])
+			_out_of_the_room(whole)
+			adopted += 1
+			continue
+		# Where it sits in the zone's frame: the two are in different worlds
+		# here (the room's and the picture's), and the numbers still agree.
+		var seat := zone.global_transform.affine_inverse() * held.global_transform 			if held.is_inside_tree() and zone.is_inside_tree() else Transform3D.IDENTITY
+		for group: StringName in held.get_groups():
+			held.remove_from_group(group)
+		var body := held as RigidBody3D
+		if body != null:
+			body.freeze = true
+		if held.get_parent() != null:
+			held.get_parent().remove_child(held)
+		zone.add_child(held)
+		held.transform = seat
+		print("[Thumbs] %s in %s goes with its picture, not into the room" % [held.name, zone.name])
+		adopted += 1
+	return adopted
 
 
 ## A cable's picture is of its ENDS. A lead laid out whole is a thin line with

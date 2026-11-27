@@ -37,6 +37,7 @@ var _system := ""
 var _wheel := false
 ## `--curved`: the panel bent round the player, as the room's is by default.
 var _curved := false
+var _first_children: Array = []
 ## `--then=psx`: after the first system's games, go back and open this one's.
 var _then := ""
 
@@ -211,6 +212,7 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 	var ctl := Node3D.new()
 	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
 	view.set_token_builder(ctl.build_for_picture)
+	_first_children = get_children()
 	for node: Node in menu.find_children("*", "TabContainer", true, false):
 		var tabs := node as TabContainer
 		for i in tabs.get_tab_count():
@@ -239,9 +241,28 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			var n3 := node as Node3D
 			if n3.is_visible_in_tree() and (n3.top_level or n3.is_class("VerletRope") or str(n3.get_class()).contains("Rope")):
 				print("[gamemenu] loose: %s (%s) top_level=%s under %s" % [n3.name, n3.get_class(), n3.top_level, one.get_path_to(n3)])
-	for node: Node in get_tree().root.find_children("*", "", true, false):
-		if node.is_class("VerletRope") and (node as Node3D).is_visible_in_tree():
-			print("[gamemenu] rope in the tree: %s parent=%s (%s)" % [node.get_path(), node.get_parent().name, node.get_parent().get_class()])
+	# What building these things left in the ROOM (here, this probe's root): a
+	# picture's subject must leave nothing there.
+	for node: Node in get_children():
+		if not _first_children.has(node):
+			print("[gamemenu] LEFT IN THE ROOM: %s (%s) groups=%s" % [node.name, node.get_class(), node.get_groups()])
+			for part: Node in node.get_children():
+				var who: Variant = part.get("controller") if part.get_script() != null else null
+				print("[gamemenu]    part %s (%s) controller=%s" % [part.name, part.get_class(), who])
+				if part.is_class("VerletRope"):
+					var start: Variant = part.get("start_node")
+					if start is Node and is_instance_valid(start):
+						var holder: Node = (start as Node).get_parent()
+						var script := holder.get_script() as Script
+						var fields := PackedStringArray()
+						for prop: Dictionary in holder.get_property_list():
+							if str(prop["name"]).contains("cable") or str(prop["name"]).contains("cord"):
+								fields.append("%s=%s" % [prop["name"], holder.get(prop["name"])])
+						print("[gamemenu]    its cord starts on %s (%s, %s) in tree=%s path=%s fields: %s" % [holder.name,
+							holder.get_class(), script.resource_path if script != null else "-", holder.is_inside_tree(),
+							holder.get_path() if holder.is_inside_tree() else "-", ", ".join(fields)])
+	for node: Node in get_tree().get_nodes_in_group("spawned"):
+		print("[gamemenu] in the spawned group: %s" % node.get_path())
 	for id: int in stages:
 		var one: Node = stages[id]
 		if not is_instance_valid(one):
