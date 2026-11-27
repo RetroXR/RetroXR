@@ -79,4 +79,5 @@ enum Event {
 	EV_MAINS_CORD_HIDDEN, # {obj, hidden}    Show Power Cord
 	EV_DOOR,             # {door, deg, latched}  a room's VRDoor swung, latched or let go; a
 	                     #               VRSlidingDoor slid (deg = how far open, 0..1)
+	EV_BOOK_DIRECTION,   # {book, direction}  reading direction (PDFBook.ReadingDirection)
 }

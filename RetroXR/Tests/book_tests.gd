@@ -30,9 +30,50 @@ func _ready() -> void:
 	await _test_an_oversized_page_is_capped()
 	await _test_pages_are_etc2_on_a_mobile_gpu()
 	_test_saved_manual_follows_its_folder()
+	await _test_right_to_left()
 	await _test_hardback_cover_turns_on_its_hinge()
 
 	_finish()
+
+
+## Manga: content runs backwards through the pages, the book starts shut on its
+## back (spine on the right, the cover being content page 0), a spread reads its
+## right page first, and an odd count gets a blank back cover.
+func _test_right_to_left() -> void:
+	_write_cbz(CBZ_PATH, 5)
+	var cbz := ProjectSettings.globalize_path(CBZ_PATH)
+	var book := BOOK_SCENE.instantiate() as PDFBook
+	book.freeze = true
+	book.reading_direction = PDFBook.ReadingDirection.RIGHT_TO_LEFT
+	book.pdf_path = cbz
+	add_child(book)
+	await _settle()
+	await _drain_renders(book)
+	_eq(book.net_get_page()["state"], PDFBook.BookState.LAST_PAGE, "rtl/starts shut on its back board")
+	_ok(book._page_count == 6 and book._content_count == 5, "rtl/five pages get a sixth, blank",
+		"%d book pages, %d content" % [book._page_count, book._content_count])
+	_eq(book._content_index(5), 0, "rtl/the back board is the content's cover")
+	_eq(book._content_index(0), -1, "rtl/the front board is the blank")
+	_ok(absf(_page_shade(book, 5)) < 0.05, "rtl/the cover board shows content page 0", "red %.2f" % _page_shade(book, 5))
+	book.turn_page_backward()
+	await _settle()
+	await _drain_renders(book)
+	# First spread: book pages 3 (left) and 4 (right) are content 2 and 1.
+	_eq([book._content_index(4), book._content_index(3)], [1, 2], "rtl/a spread reads its right page first")
+	_ok(absf(_page_shade(book, 4) - 0.2) < 0.05 and absf(_page_shade(book, 3) - 0.4) < 0.05,
+		"rtl/and shows those pages", "right %.2f left %.2f" % [_page_shade(book, 4), _page_shade(book, 3)])
+	book.queue_free()
+	await _settle()
+	_remove_tree("user://pdf_cache/" + cbz.md5_text())
+	DirAccess.remove_absolute(cbz)
+
+
+## Red of a page's texture, which _write_cbz sets to 0.2 x the content index.
+func _page_shade(book: PDFBook, page_index: int) -> float:
+	var tex := book._get_page_texture(page_index)
+	if tex == null or tex == book._loading_texture:
+		return -1.0
+	return tex.get_image().get_pixel(2, 2).r
 
 
 ## A hardback's cover is a board: a key turn and a pointer drag both swing it on
