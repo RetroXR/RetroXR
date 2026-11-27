@@ -237,7 +237,7 @@ edge and 355 mm from one pulling up and away, lying on the book throughout. Now 
 
 ### Hardback
 
-`PDFBook.hardback` (export, **default off**, the "Hardback (stiff covers)" row of the book's
+`PDFBook.hardback` (export, **default off**, the "Hardcover" row of the book's
 options panel, saved as `"hardback"` in the room; **not** sent over netplay — cosmetic and
 each player's own, unlike size and half-page mode, which change the shared layout).
 `BookFlop.hardback`: the boards do not bend (`bend` is *zeroed*, not stiffened — a spring
@@ -246,6 +246,14 @@ the bend that is already there), and the joint stops them at `HARDBACK_ANGLE_MIN
 hardback held level by the spine lies open instead of drooping. They still swing toward shut
 when the book is turned over, and the pages inside still fan: they are paper. Shut, a
 hardback is rigid.
+
+**A hardback's cover also turns as a rigid board** (2026-11-25). Before that, only the flop
+knew about hardback, so a mouse or key turn rolled the cover over like paper. `_spawn_leaf`
+sets `_leaf_rigid` for a cover leaf (the plan's `"hide"`) on a hardback. A hand or pointer
+drag goes through `_turn_board`, which points the lift at the hand about the gutter and keeps
+the fold line off the fore edge, so the cover does not curl. `_settle_leaf` always carries a
+board over on its hinge (the falls-over path), which also handles a key or click turn
+(`_play_turn`). `book_tests` `hardback/` checks it, with hardback off as the control.
 
 ### The fan
 

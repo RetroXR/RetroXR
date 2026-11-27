@@ -95,7 +95,7 @@ func _build_ui() -> void:
 	rows.add_child(hard_row)
 
 	var hard_label := Label.new()
-	hard_label.text = "Hardback (stiff covers)"
+	hard_label.text = "Hardcover"
 	hard_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hard_label.add_theme_font_size_override("font_size", 18)
 	hard_label.add_theme_color_override("font_color", COLOR_ROW)
