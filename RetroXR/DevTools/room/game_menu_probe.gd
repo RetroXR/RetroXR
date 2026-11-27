@@ -31,14 +31,28 @@ var _live := false
 var _orbit := false
 
 
+## `--system=psx`: that system's own page, its tiles' things in their boxes.
+var _system := ""
+## `--wheel`: point at the game's tile and wait for its logo to come out.
+var _wheel := false
+
+
 func _ready() -> void:
+	# The default theme, whatever the player's own menu wears (in memory only).
+	AppPrefs.menu_theme = ""
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--theme="):
+			AppPrefs.menu_theme = a.trim_prefix("--theme=")
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--games="):
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--game="):
 			_game = int(a.trim_prefix("--game="))
+		elif a.begins_with("--system="):
+			_system = a.trim_prefix("--system=")
+		elif a == "--wheel":
+			_wheel = true
 		elif a == "--live":
 			_live = true
 		elif a == "--orbit":
@@ -76,6 +90,10 @@ func _ready() -> void:
 
 	var menu := panel.get_scene_instance() as Control
 	var view: Variant = menu.call("spawn_view")
+	if not _system.is_empty():
+		await _shoot_system(menu, view, camera)
+		get_tree().quit(0)
+		return
 	for node: Node in menu.find_children("*", "TabContainer", true, false):
 		var tabs := node as TabContainer
 		for i in tabs.get_tab_count():
@@ -96,6 +114,23 @@ func _ready() -> void:
 	if tile == null:
 		print("[gamemenu] tile %d is not on screen" % _game)
 		get_tree().quit(1)
+		return
+	if _wheel:
+		(tile.get_node("Picture") as Button).mouse_entered.emit()
+		await _settle(12)
+		await _shoot("wheel_before")
+		await _settle(60)
+		var wheel: Node3D = view._game_tiles._wheel
+		print("[gamemenu] wheel: made=%s showing=%s" % [wheel != null, wheel != null and wheel.is_showing()])
+		await _shoot("wheel")
+		camera.position = Vector3(0.55, 0.05, 0.7)
+		camera.look_at(Vector3(-0.05, 0.05, 0.0))
+		await _settle(10)
+		await _shoot("wheel_side")
+		(tile.get_node("Picture") as Button).mouse_exited.emit()
+		await _settle(30)
+		print("[gamemenu] wheel after leaving: showing=%s" % (wheel != null and wheel.is_showing()))
+		get_tree().quit(0)
 		return
 	if _live:
 		# A thing a bake, a bake every 120 ms and a few frames each.
@@ -132,6 +167,47 @@ func _ready() -> void:
 		await _settle(60)
 		await _shoot("pressed")
 	get_tree().quit(0)
+
+
+## A system's own page on the 3D panel: its tiles, then the things standing in
+## their boxes, one of them pointed at, and the page from the side.
+func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
+	# The controller's spawn code, borrowed and never in the tree: a tile's
+	# thing is built the way a press would build it.
+	var ctl := Node3D.new()
+	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	view.set_token_builder(ctl.build_for_picture)
+	for node: Node in menu.find_children("*", "TabContainer", true, false):
+		var tabs := node as TabContainer
+		for i in tabs.get_tab_count():
+			if tabs.get_tab_title(i) == "Systems":
+				tabs.current_tab = i
+	await _settle(20)
+	view._systems_browser.open_system(_system)
+	await _settle(700)
+	var stages: Dictionary = view._spawn_stages
+	var built := 0
+	var stage: Node = null
+	for id: int in stages:
+		var one: Node = stages[id]
+		if is_instance_valid(one):
+			built += one._things.size()
+			if one._things.size() > 0:
+				stage = one
+	print("[gamemenu] system %s: %d stages, %d things standing, baker %s" % [_system, stages.size(),
+		built, view._thumbs.stats()])
+	await _shoot("system_live")
+	if stage != null:
+		for tile: Control in stage._tiles:
+			if stage._things.has(str((stage._tiles[tile] as Dictionary)["key"])):
+				stage.hover(tile, true)
+				break
+		await _settle(40)
+		await _shoot("system_hover")
+	camera.position = Vector3(0.62, 0.05, 0.62)
+	camera.look_at(Vector3(-0.05, 0.05, 0.0))
+	await _settle(10)
+	await _shoot("system_side")
 
 
 ## Six seconds of the camera swinging from one side of the panel to the other

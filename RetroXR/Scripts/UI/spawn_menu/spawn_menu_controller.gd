@@ -1411,7 +1411,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			# never suspends.
 			for path: String in SystemModelRegistry.resolve(model_id, systemid).get("requires", []):
 				await ModelWarmer.acquire(path)
-			if not is_inside_tree():
+			# Gone while the model loaded. (A picture's build is not placed in the
+			# room, so it does not need the controller to be in one.)
+			if not is_inside_tree() and not capture.is_valid():
 				return
 			var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 			sys.systemid = systemid

@@ -775,14 +775,43 @@ func _populate_systems_tab() -> void:
 ## Detail page for one system: each spawnable item — the console model(s) plus
 ## that system's controllers/peripherals. Tap to spawn; the menu stays open so
 ## several items can be spawned in a row.
+## The sections of a system's page, in the order they are shown.
+const SYSTEM_SECTIONS := ["Consoles", "Controllers and Accessories", "Memory", "Power", "Cables"]
+
+
+## Which of SYSTEM_SECTIONS a row of a system's page belongs under.
+static func _system_section(item: Dictionary, token: String, is_card: bool) -> String:
+	var kind: int = SpawnCatalog.parse_token(token)["kind"]
+	if kind == SpawnCatalog.TokenKind.MODEL:
+		return "Consoles"
+	if is_card or kind == SpawnCatalog.TokenKind.MEMCARD or kind == SpawnCatalog.TokenKind.BLANK_MEMCARD:
+		return "Memory"
+	if item.has("power_row") or kind == SpawnCatalog.TokenKind.POWER_BRICK \
+			or kind == SpawnCatalog.TokenKind.EXTENSION_CABLE:
+		return "Power"
+	var text := ("%s %s" % [item.get("label", ""), token]).to_lower()
+	for word: String in ["power cord", "ac adapter", "power supply"]:
+		if text.contains(word):
+			return "Power"
+	for word: String in ["cable", "cord", "lead", "rf switch", "rf adapter"]:
+		if text.contains(word):
+			return "Cables"
+	return "Controllers and Accessories"
+
+
 func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(4))
+	var as_tiles := MenuTheme.flag(&"spawn_tiles")
+	# [section, button], in the catalog's order.
+	var rows: Array = []
 	for item: Dictionary in SpawnCatalog.items_for(systemid):
 		var btn := Button.new()
 		btn.text = "  +  " + str(item.get("label", "Console"))
+		btn.set_meta(META_TILE_TITLE, str(item.get("label", "Console")))
 		# Only set where a card has more than one console to choose between.
 		if bool(item.get("default", false)):
 			btn.text += "      default"
+			btn.set_meta(META_TILE_BADGE, "default")
 		btn.custom_minimum_size = Vector2(0, 80)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -809,9 +838,11 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 		var cart_memory := memory_cart_family(token)
 		if not cart_memory.is_empty():
 			card_fmt = CardFormats.for_family(cart_memory)
-		if (token.ends_with("memory_card") or token == "controller_pak"
+		var is_card := (token.ends_with("memory_card") or token == "controller_pak"
 				or token == "vmu" or token == "xbox_mu"
-				or not cart_memory.is_empty()) and card_fmt != null:
+				or not cart_memory.is_empty()) and card_fmt != null
+		btn.set_meta(META_SPAWN_TOKEN, token)
+		if is_card:
 			# This row does one of two different things, so it says which. With
 			# cards saved it opens the shelf and drops the +, because every other
 			# + on this page puts something in the room on the first press.
@@ -819,6 +850,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			if cards > 0:
 				btn.text = "     %s      %d card%s" \
 					% [str(item.get("label", "Memory Card")), cards, "" if cards == 1 else "s"]
+				btn.set_meta(META_TILE_BADGE, "%d card%s" % [cards, "" if cards == 1 else "s"])
 			var card_colors: Array = item.get("variants", [])
 			if card_colors.is_empty():
 				btn.pressed.connect(
@@ -856,7 +888,9 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 		# A unit whose firmware is not installed still spawns; the row says what
 		# power-on will ask for, small and red under its name.
 		var missing := str(item.get("missing", ""))
-		if not missing.is_empty():
+		if not missing.is_empty() and as_tiles:
+			btn.set_meta(META_TILE_NOTE, missing)
+		elif not missing.is_empty():
 			btn.custom_minimum_size.y = 100
 			# A second, empty line lifts the name clear of the note.
 			btn.text += "\n"
@@ -872,8 +906,28 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			note.offset_top = -34
 			note.offset_bottom = -8
 			btn.add_child(note)
-		vbox.add_child(btn)
+		rows.append([_system_section(item, token, is_card), btn])
+	if not as_tiles:
+		for row: Array in rows:
+			vbox.add_child(row[1])
+		vbox.add_child(MenuStyle.spacer(8))
+		return
+	# A shelf of each kind of thing, each a run of tiles under its heading.
+	for section: String in SYSTEM_SECTIONS:
+		var first := true
+		for row: Array in rows:
+			if str(row[0]) != section:
+				continue
+			if first:
+				var heading := Label.new()
+				heading.theme_type_variation = &"GroupLabel"
+				heading.text = section.to_upper()
+				vbox.add_child(heading)
+				first = false
+			vbox.add_child(row[1])
 	vbox.add_child(MenuStyle.spacer(8))
+	vbox.set_meta(&"tiles_begin", true)
+	_queue_tile_rows(vbox)
 
 
 ## What a plain press of a row with colors spawns: the color its held panel made
@@ -921,9 +975,83 @@ func _mark_holdable(btn: Button, row_token: String, variants: Array) -> void:
 	for variant: Dictionary in variants:
 		if str(variant.get("id", "")) == id:
 			shown = variant
-	btn.icon = _hold_icon(SystemModelRegistry.variant_color(shown))
-	btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	btn.set_meta(META_HOLD_VARIANTS, variants)
+	btn.set_meta(META_HOLD_SHOWN, str(shown.get("id", "")))
+	if btn.has_node("TileName"):
+		# Already a tile: its colors are a strip in its corner.
+		_lay_variant_strip(btn)
+	else:
+		btn.icon = _hold_icon(SystemModelRegistry.variant_color(shown))
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	btn.tooltip_text = "%s. Hold to choose another." % str(shown.get("label", ""))
+
+
+## The colors a row comes in and the one a press gives, kept on its button
+## for the tile it may become.
+const META_HOLD_VARIANTS := &"hold_variants"
+const META_HOLD_SHOWN := &"hold_shown"
+## The most colors a tile's strip shows before it says "+N".
+const VARIANT_DOTS := 4
+
+
+## A tile's colors: a small dark pill in its top right corner holding a dot of
+## each color it comes in, the one a press gives first and ringed, and "+N"
+## for the rest. It says two things a lone circle did not: that there are
+## several, and which you get.
+func _lay_variant_strip(btn: Button) -> void:
+	var old := btn.get_node_or_null("TileVariants")
+	if old != null:
+		btn.remove_child(old)
+		old.queue_free()
+	var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
+	if variants.size() < 2:
+		return
+	var shown_id := str(btn.get_meta(META_HOLD_SHOWN, ""))
+	var ordered: Array = []
+	for variant: Dictionary in variants:
+		if str(variant.get("id", "")) == shown_id:
+			ordered.push_front(variant)
+		else:
+			ordered.append(variant)
+	var pill := PanelContainer.new()
+	pill.name = "TileVariants"
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate := MenuStyle.rounded(Color(0, 0, 0, 0.55), 11)
+	plate.content_margin_left = 6
+	plate.content_margin_right = 7
+	plate.content_margin_top = 3
+	plate.content_margin_bottom = 3
+	pill.add_theme_stylebox_override("panel", plate)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 3)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill.add_child(row)
+	for i in mini(ordered.size(), VARIANT_DOTS):
+		var dot := TextureRect.new()
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.texture = _hold_icon(SystemModelRegistry.variant_color(ordered[i]))
+		dot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		dot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		# The one a press gives is the larger; the others are what holding offers.
+		var px := 16 if i == 0 else 12
+		dot.custom_minimum_size = Vector2(px, px)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if i > 0:
+			dot.modulate.a = 0.85
+		row.add_child(dot)
+	if ordered.size() > VARIANT_DOTS:
+		var more := Label.new()
+		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		more.text = "+%d" % (ordered.size() - VARIANT_DOTS)
+		more.add_theme_font_size_override("font_size", 12)
+		more.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
+		row.add_child(more)
+	pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pill.offset_right = -6
+	pill.offset_top = 6
+	btn.add_child(pill)
 
 
 ## Swatches drawn so far, by color: a page of rows asks for the same few.
@@ -3057,7 +3185,9 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 			flow.set_meta(&"spawn_tile_flow", true)
 			flow.add_theme_constant_override("h_separation", 10)
 			flow.add_theme_constant_override("v_separation", 10)
-			flow.alignment = FlowContainer.ALIGNMENT_CENTER
+			# A page of short sections under headings reads from the left; a
+			# tab that is one run of tiles sits in the middle.
+			flow.alignment = FlowContainer.ALIGNMENT_BEGIN if vbox.has_meta(&"tiles_begin") 				else FlowContainer.ALIGNMENT_CENTER
 			flow.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_BEGIN
 			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			vbox.add_child(flow)
@@ -3068,8 +3198,48 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 
 
 ## Restyle one row's button as a tile: its picture, and its name under it.
+## A tile's name where the row's text is more than a name ("PlayStation
+## default", "Memory Card      52 cards"), the small print for its corner, and
+## a red line across the foot of its picture.
+const META_TILE_TITLE := &"tile_title"
+const META_TILE_BADGE := &"tile_badge"
+const META_TILE_NOTE := &"tile_note"
+
+## scroll (instance id) -> the stage standing its tiles' things in their boxes.
+var _spawn_stages: Dictionary = {}
+
+
+## The stage for the list `btn` scrolls in, made the first time a tile there
+## asks; null in a flat scene or with live 3D off.
+func _spawn_stage_for(btn: Control) -> MenuTileStage:
+	if not MenuTileStage.enabled() or _thumbs == null:
+		return null
+	var scroll: Node = btn.get_parent()
+	while scroll != null and not (scroll is ScrollContainer):
+		scroll = scroll.get_parent()
+	if scroll == null:
+		return null
+	var held := _spawn_stages.get(scroll.get_instance_id()) as MenuTileStage
+	if is_instance_valid(held):
+		return held
+	var host := SpawnGameTiles._host_of(btn)
+	if host == null or (scroll as ScrollContainer).get_child_count() == 0:
+		return null
+	var stage := MenuTileStage.new()
+	stage.name = "SpawnTileStage"
+	stage.drop_when_hidden = true
+	host.add_child(stage)
+	# The scroll's own content: what is visible exactly while this list is.
+	stage.setup(host, scroll.get_child(0) as Control, _thumbs)
+	stage.covered = _game_tiles._covered if _game_tiles != null else Callable()
+	_spawn_stages[scroll.get_instance_id()] = stage
+	return stage
+
+
 func _as_spawn_tile(btn: Button) -> void:
 	var title := btn.text.strip_edges().trim_prefix("+").strip_edges()
+	if btn.has_meta(META_TILE_TITLE):
+		title = str(btn.get_meta(META_TILE_TITLE))
 	btn.text = ""
 	btn.theme_type_variation = &"Tile"
 	btn.custom_minimum_size = SPAWN_TILE
@@ -3109,7 +3279,8 @@ func _as_spawn_tile(btn: Button) -> void:
 	name_lbl.name = "TileName"
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_lbl.text = title
-	name_lbl.add_theme_font_size_override("font_size", 16)
+	name_lbl.add_theme_font_size_override("font_size", 15)
+	name_lbl.add_theme_constant_override("line_spacing", -2)
 	name_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -3123,9 +3294,94 @@ func _as_spawn_tile(btn: Button) -> void:
 	name_lbl.offset_right = -6
 	btn.add_child(name_lbl)
 
+	# The colors it comes in (a row that is held for others): a strip of them
+	# in the corner. A row wears one swatch as its icon, which on a tile was a
+	# lone circle over the picture that said nothing about there being more.
+	if btn.has_meta(META_HOLD_VARIANTS):
+		btn.icon = null
+		_lay_variant_strip(btn)
+	# The outlet region a cord or adapter comes in: along the tile's top edge,
+	# not across its picture.
+	var region := btn.get_node_or_null("RegionMark") as Label
+	if region != null:
+		region.add_theme_font_size_override("font_size", 17)
+		region.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		region.clip_text = true
+		region.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		region.offset_left = 8
+		region.offset_right = -8
+		region.offset_top = 6
+		region.offset_bottom = 30
+	var badge_text := str(btn.get_meta(META_TILE_BADGE, ""))
+	if not badge_text.is_empty():
+		# On a plate of its own: it lies over the picture, or over the box the
+		# thing stands in, and is read against neither.
+		var badge := Label.new()
+		badge.name = "TileBadge"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.text = badge_text
+		badge.add_theme_font_size_override("font_size", 13)
+		badge.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
+		var badge_plate := MenuStyle.rounded(Color(0, 0, 0, 0.55), 11)
+		badge_plate.content_margin_left = 8
+		badge_plate.content_margin_right = 8
+		badge_plate.content_margin_top = 2
+		badge_plate.content_margin_bottom = 3
+		badge.add_theme_stylebox_override("normal", badge_plate)
+		badge.position = Vector2(6, 6)
+		btn.add_child(badge)
+	var note_text := str(btn.get_meta(META_TILE_NOTE, ""))
+	if not note_text.is_empty():
+		var note := Label.new()
+		note.name = "TileNote"
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		note.text = note_text
+		note.add_theme_font_size_override("font_size", 13)
+		note.add_theme_color_override("font_color", MenuIcons.TINT_DELETE)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.max_lines_visible = 2
+		note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		note.custom_minimum_size.x = 1
+		note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		note.offset_top = -SPAWN_TILE_NAME - 36
+		note.offset_bottom = -SPAWN_TILE_NAME
+		note.offset_left = 6
+		note.offset_right = -6
+		btn.add_child(note)
+		btn.tooltip_text = note_text
+
 	var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
 	if token.is_empty() or _thumbs == null:
 		return
+
+	# The tile's window into its box (MenuTileStage), where the thing itself
+	# stands. Under the name, the badge and the swatch, which are drawn after.
+	var hole := ColorRect.new()
+	hole.name = "Hole"
+	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hole.material = SpawnGameTiles._hole_material()
+	hole.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	hole.offset_bottom = -SPAWN_TILE_NAME
+	hole.visible = false
+	btn.add_child(hole)
+	btn.move_child(hole, art.get_index() + 1)
+	art.visibility_changed.connect(func() -> void:
+		if is_instance_valid(blank):
+			blank.visible = art.visible and art.texture == null)
+	var stand := func() -> void:
+		var stage := _spawn_stage_for(btn)
+		if stage != null:
+			stage.assign_token(btn, hole, art, token)
+	stand.call_deferred()
+	btn.mouse_entered.connect(func() -> void:
+		var stage := _spawn_stage_for(btn)
+		if stage != null:
+			stage.hover(btn, true))
+	btn.mouse_exited.connect(func() -> void:
+		var stage := _spawn_stage_for(btn)
+		if stage != null:
+			stage.hover(btn, false))
 	if not _spawn_tile_art.has(token):
 		_spawn_tile_art[token] = []
 	(_spawn_tile_art[token] as Array).append(art)

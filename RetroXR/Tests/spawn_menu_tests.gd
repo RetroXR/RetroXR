@@ -644,13 +644,14 @@ func _group_colors() -> void:
 	await get_tree().process_frame
 	var console: Button = null
 	var others_hold := 0
-	for child in page.get_children():
+	# A row of the column, or (a theme with spawn tiles) a tile in a section's
+	# flow, its name then kept on it.
+	for child in page.find_children("*", "Button", true, false):
 		var btn := child as Button
-		if btn == null:
-			continue
-		if btn.text.contains("Box"):
+		var row_name := str(btn.get_meta(SpawnMenuSpawnView.META_TILE_TITLE, btn.text))
+		if row_name.contains("Box"):
 			console = btn
-		elif btn.has_node("HoldPress") and not btn.text.contains("Controller") and not btn.text.contains("Light Gun"):
+		elif btn.has_node("HoldPress") and not row_name.contains("Controller") and not row_name.contains("Light Gun"):
 			# The RETRO XR pad and gun come in colours of their own, so their rows are held too.
 			others_hold += 1
 	var hold := console.get_node_or_null("HoldPress") as HoldPress if console != null else null
@@ -740,9 +741,10 @@ func _group_colors() -> void:
 	view._populate_systems_detail(SYS, pad_page)
 	await get_tree().process_frame
 	var pad_btn: Button = null
-	for child in pad_page.get_children():
-		if child is Button and (child as Button).text.contains("Mod Pad"):
-			pad_btn = child as Button
+	for child in pad_page.find_children("*", "Button", true, false):
+		var pad_row := child as Button
+		if str(pad_row.get_meta(SpawnMenuSpawnView.META_TILE_TITLE, pad_row.text)).contains("Mod Pad"):
+			pad_btn = pad_row
 	var pad_hold := pad_btn.get_node_or_null("HoldPress") as HoldPress if pad_btn != null else null
 	_ok(pad_hold != null, "colors/a peripheral's row with colors can be held too")
 	if pad_hold != null:
@@ -765,7 +767,10 @@ func _group_colors() -> void:
 		_eq(sent, ["as:red:mod:menu.colors:pad"] as Array[String], "colors/held and picked, it asks for itself in that color")
 		# The row says it can be held, and with what a press gives; held, a color
 		# can be made that press's color, and is kept.
-		_ok(pad_btn.icon != null, "colors/a row that can be held wears a swatch")
+		# A row wears one swatch; a tile wears a strip of the colors it comes in.
+		var strip := pad_btn.get_node_or_null("TileVariants")
+		_ok(pad_btn.icon != null or (strip != null and strip.find_children("*", "TextureRect", true, false).size() == 2),
+			"colors/a row that can be held wears a swatch")
 		var pad_key := "%s|%s" % [SYS, "mod:menu.colors:pad"]
 		var pad_was := AppPrefs.spawn_default(pad_key)
 		AppPrefs.set_spawn_default(pad_key, "")

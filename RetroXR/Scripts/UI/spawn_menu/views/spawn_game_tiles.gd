@@ -136,10 +136,12 @@ func _build_tile() -> Control:
 	# Pointed at: the thing standing in front of this tile lifts and turns.
 	picture.mouse_entered.connect(func() -> void:
 		if is_instance_valid(_stage):
-			_stage.hover(tile, true))
+			_stage.hover(tile, true)
+		_wheel_hover(tile, true))
 	picture.mouse_exited.connect(func() -> void:
 		if is_instance_valid(_stage):
-			_stage.hover(tile, false))
+			_stage.hover(tile, false)
+		_wheel_hover(tile, false))
 
 	var art := TextureRect.new()
 	art.name = "Art"
@@ -230,6 +232,19 @@ func _build_tile() -> Control:
 	disc.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	disc.add_theme_constant_override("outline_size", 6)
 	badges.add_child(disc)
+	# A picture that can be HELD for more (a cartridge's shells and colors).
+	# The row it replaced wore a swatch for this; a tile said nothing.
+	var hold_mark := Label.new()
+	hold_mark.name = "HoldMark"
+	hold_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold_mark.text = "HOLD"
+	hold_mark.add_theme_font_size_override("font_size", 12)
+	hold_mark.add_theme_color_override("font_color", MenuTheme.color(&"text_dim"))
+	hold_mark.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	hold_mark.add_theme_constant_override("outline_size", 5)
+	hold_mark.size_flags_vertical = Control.SIZE_SHRINK_END
+	hold_mark.visible = false
+	badges.add_child(hold_mark)
 	var flag := Label.new()
 	flag.name = "RegionFlag"
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -390,6 +405,8 @@ func forget(rom_name: String) -> void:
 ## while the list is still moving.
 func _on_window_moved() -> void:
 	close_menu()
+	if is_instance_valid(_wheel):
+		_wheel.leave()
 	var thumbs := _view._thumbs
 	if thumbs == null or not is_instance_valid(_list):
 		return
@@ -458,6 +475,14 @@ func _bind_tile(tile: Control, index: int) -> void:
 		SpawnMenuSpawnView._disconnect_all(sig)
 	tile.modulate = Color.WHITE
 	picture.disabled = false
+	(picture.get_node("Badges/HoldMark") as Label).visible = false
+	# Which game's logo comes out under this tile when it is pointed at.
+	# A tile is bound again whenever anything about its row changes, the logo
+	# arriving among them: only a tile that now stands for ANOTHER game lets go.
+	var wheel_of: Array = [systemid, local_path] if local else []
+	if tile.get_meta(&"wheel_of", []) != wheel_of:
+		tile.set_meta(&"wheel_of", wheel_of)
+		_wheel_hover(tile, false)
 
 	name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
 	name_btn.pressed.connect(show_menu.bind(index, tile))
@@ -527,6 +552,9 @@ func _bind_tile(tile: Control, index: int) -> void:
 		else:
 			hold.clicked.connect(_spawn_game.bind(f))
 		hold.hold_enabled = SpawnMenuSpawnView._has_spawn_options(systemid)
+		(picture.get_node("Badges/HoldMark") as Label).visible = hold.hold_enabled
+		if hold.hold_enabled:
+			picture.tooltip_text += ". Hold for its shells and colors."
 		hold.held.connect(_view._show_cart_spawn_options.bind(systemid, str(f["label"]), _spawner(f), local_path))
 		if bool(f["has_case"]):
 			other.visible = true
@@ -668,6 +696,38 @@ func _do(id: String, f: Dictionary) -> void:
 			push_warning("[Menu] game menu: no action '%s'" % id)
 
 
+## The one logo popout for this list, made the first time a tile is pointed at.
+var _wheel: MenuWheelPopout = null
+
+
+## The pointer came onto a tile, or left it: its game's wheel art comes out
+## under it after a moment (MenuWheelPopout), where the game has any.
+func _wheel_hover(tile: Control, on: bool) -> void:
+	if not on:
+		if is_instance_valid(_wheel):
+			_wheel.leave(tile)
+		return
+	var of: Array = tile.get_meta(&"wheel_of", [])
+	if of.is_empty() or (is_instance_valid(_popout) and _popout.visible):
+		return
+	var host := _host_of(tile)
+	if host == null:
+		return
+	if not is_instance_valid(_wheel):
+		_wheel = MenuWheelPopout.new()
+		_wheel.name = "WheelPopout"
+		host.add_child(_wheel)
+		_wheel.setup(host)
+		# It is the panel's child: it leaves with the list, as the stage does.
+		_list.tree_exited.connect(func() -> void:
+			if is_instance_valid(_wheel) and not (is_instance_valid(_list) and _list.is_inside_tree()):
+				_wheel.queue_free())
+	var systemid := str(of[0])
+	var file := str(of[1]).get_file()
+	_wheel.point_at(tile, func() -> Texture2D:
+		return _view.scraped_art.get_or_request(systemid, file, "wheel", Vector2i(600, 220), true))
+
+
 ## The Viewport2Din3D a control is drawn inside, or null in a flat scene.
 static func _host_of(control: Control) -> XRToolsViewport2DIn3D:
 	if control == null or control.get_viewport() == null:
@@ -689,6 +749,8 @@ func show_menu(index: int, tile: Control) -> void:
 		show_page(index)
 		return
 	_menu_anchor = tile
+	if is_instance_valid(_wheel):
+		_wheel.leave()
 	var rows := _actions(f)
 	rows.append(["%s   Close" % String.chr(MenuIcons.CLOSE), "close"])
 	_open_card(rows, f)

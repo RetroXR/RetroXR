@@ -39,7 +39,7 @@ signal baked(rom_path: String)
 ## func(job: Dictionary, thing: Node3D) -> bool, true when it has been taken
 ## (MenuTileStage stands it in front of its tile). Building it is the cost of a
 ## bake, so a thing wanted for both is built once.
-var taker: Callable = Callable()
+var _takers: Array[Callable] = []
 
 ## Builds what a spawn token gives without placing it: func(token) -> Node3D,
 ## awaited (SpawnMenuController.build_for_picture). Without it no token has a picture.
@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 7
+const VERSION := 12
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -68,15 +68,21 @@ const VIEW_FROM := {
 	"case": Vector3(0.42, 0.26, 1.0),
 	# Anything else the menu spawns: its front is +Z, seen from a little above.
 	"thing": Vector3(0.55, 0.42, 1.0),
+	# A cable's ends, stood up side by side (pose_cable): nearly head on.
+	"cable": Vector3(0.28, 0.22, 1.0),
 }
 
 ## Kinds of spawn token no picture is made of, because BUILDING one does
 ## something: a blank memory card writes its file, an existing one opens it, a
 ## pad receiver takes hold of a physical gamepad, and a console is a machine
 ## with a core, ports and a supply.
-const NO_PICTURE := [SpawnCatalog.TokenKind.MODEL, SpawnCatalog.TokenKind.MEMCARD,
+const NO_PICTURE_BEFORE := [SpawnCatalog.TokenKind.MODEL, SpawnCatalog.TokenKind.MEMCARD,
 	SpawnCatalog.TokenKind.BLANK_MEMCARD, SpawnCatalog.TokenKind.PAD_RECEIVER,
 	SpawnCatalog.TokenKind.EXPANSION]
+
+## None now: a console, a card and a pad receiver are built for their picture
+## as anything else is. Kept as a list so one can be taken out again by kind.
+const NO_PICTURE := []
 
 var _viewport: SubViewport = null
 var _camera: Camera3D = null
@@ -241,8 +247,34 @@ func _token_key(token: String) -> String:
 
 ## Ask for the thing itself, with no picture taken (its picture is already
 ## saved): it is built as a bake builds it and offered to `taker`.
+func add_taker(taker: Callable) -> void:
+	if not _takers.has(taker):
+		_takers.append(taker)
+
+
+func remove_taker(taker: Callable) -> void:
+	_takers.erase(taker)
+
+
+## The same for a spawn token's thing (a console, a pad, a cable): built as a
+## press would build it, for a tile's box. Nothing for a kind no picture is
+## made of.
+func request_token_thing(token: String) -> void:
+	if token.is_empty() or not enabled() or _takers.is_empty() or not token_builder.is_valid():
+		return
+	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
+		return
+	var key := "thing:" + _token_key(token)
+	if _failed.has(key) or _queued.has(key):
+		return
+	_queued[key] = true
+	_queue.append({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+		"as_case": false, "token": token, "only_thing": true})
+	set_process(true)
+
+
 func request_thing(systemid: String, rom_path: String, label: String, as_case: bool) -> void:
-	if rom_path.is_empty() or not enabled() or not taker.is_valid():
+	if rom_path.is_empty() or not enabled() or _takers.is_empty():
 		return
 	var key := _key_for(systemid, rom_path, as_case)
 	if _failed.has(key) or _queued.has(key) or _queued.has("thing:" + key):
@@ -384,6 +416,12 @@ func _ensure_stage() -> void:
 	_camera.fov = FOV
 	_camera.near = 0.01
 	_camera.far = 10.0
+	# Never eased between where it was and where it is: the project smooths
+	# what moves between physics ticks, and a camera put in front of one thing
+	# after another was DRAWN where it had stood for the thing before. Every
+	# picture was taken from its neighbor's camera: a small thing after a big
+	# one came out a speck, a big one after a small one came out cropped.
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_viewport.add_child(_camera)
 	# The flag: make_current() does not work inside a SubViewport.
 	_camera.current = true
@@ -396,6 +434,7 @@ func _ensure_stage() -> void:
 
 	_stage = Node3D.new()
 	_stage.name = "Stage"
+	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_viewport.add_child(_stage)
 	print("[Thumbs] stage made: %d px, one bake every %d ms, %d pictures kept"
 		% [SIZE, rest_msec(), keep_count()])
@@ -456,7 +495,7 @@ func _bake(job: Dictionary) -> void:
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
 	if job.has("token"):
-		kind = "thing"
+		kind = "cable" if pose_cable(thing) else "thing"
 	job["kind"] = kind
 	if bool(job.get("only_thing", false)):
 		# Its picture is saved already: it was built to stand in front of its tile.
@@ -482,6 +521,11 @@ func _bake(job: Dictionary) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var img := await _read_back()
+	if OS.has_environment("XENU_THUMB_DEBUG") and is_instance_valid(thing):
+		print("[ThumbsDbg] %s kind=%s root=%s at %s box=%s cam=%s" % [rom_path, kind, thing.get_class(), thing.global_position, visual_box(thing), _camera.global_position])
+		for c: Node in thing.get_children():
+			if c is Node3D:
+				print("[ThumbsDbg]   %s %s vis=%s top=%s at %s" % [c.name, c.get_class(), (c as Node3D).visible, (c as Node3D).top_level, (c as Node3D).global_position])
 	if is_instance_valid(thing):
 		_hand_over(job, thing)
 	if img == null or img.is_empty():
@@ -516,11 +560,88 @@ func _bake(job: Dictionary) -> void:
 
 ## Give the thing to whoever wants it standing in the menu, or free it.
 func _hand_over(job: Dictionary, thing: Node3D) -> void:
-	if taker.is_valid():
+	if not _takers.is_empty():
 		_stage.remove_child(thing)
-		if bool(taker.call(job, thing)):
-			return
+		for taker: Callable in _takers.duplicate():
+			if taker.is_valid() and bool(taker.call(job, thing)):
+				return
 	thing.queue_free()
+
+
+## A cable's picture is of its ENDS. A lead laid out whole is a thin line with
+## a dot at each end, and what tells one cable from another is its plugs: so
+## the cord is put out of sight and the plugs of each end stand side by side,
+## tips up and leaning apart, each on a short stub of cord. True when `thing`
+## was a cable and has been posed.
+##
+## A lead is a node with its plugs as bodies named PlugA<n> / PlugB<n> and a
+## VerletRope between them; a plug's cord leaves along its local -Z, so its
+## tip is +Z. Called on a thing whose scripts are stopped.
+static func pose_cable(thing: Node3D) -> bool:
+	var ends := {"A": [], "B": []}
+	var ropes: Array[Node3D] = []
+	for child: Node in thing.get_children():
+		var body := child as RigidBody3D
+		var child_name := str(child.name)
+		if body != null and child_name.begins_with("Plug"):
+			(ends["B" if child_name.begins_with("PlugB") else "A"] as Array).append(body)
+		elif child.is_class("VerletRope"):
+			ropes.append(child as Node3D)
+	if ropes.is_empty() or ((ends["A"] as Array).is_empty() and (ends["B"] as Array).is_empty()):
+		return false
+	for rope: Node3D in ropes:
+		rope.visible = false
+	# A thing with a body of its own (an AC adapter's brick): the body stays
+	# where it is and its plugs stand beside it.
+	var body_box := AABB()
+	var has_body := false
+	for child: Node in thing.get_children():
+		var part := child as Node3D
+		if part == null or ropes.has(part) or (ends["A"] as Array).has(part) or (ends["B"] as Array).has(part):
+			continue
+		if not part.visible:
+			continue
+		var part_box := visual_box(part)
+		if part_box.size.length() <= 0.00001:
+			continue
+		part_box = part.transform * part_box
+		body_box = part_box if not has_body else body_box.merge(part_box)
+		has_body = true
+	var stub_material := StandardMaterial3D.new()
+	stub_material.albedo_color = Color(0.09, 0.09, 0.1)
+	var at := body_box.end.x + 0.02 if has_body else 0.0
+	var floor_y := body_box.position.y if has_body else 0.0
+	for side: String in ["A", "B"]:
+		var lean := deg_to_rad(18.0) * (1.0 if side == "A" else -1.0)
+		var stand := Basis(Vector3.FORWARD, lean) * Basis(Vector3.RIGHT, deg_to_rad(-90.0))
+		for body: RigidBody3D in ends[side]:
+			body.freeze = true
+			body.top_level = false
+			body.transform = Transform3D.IDENTITY
+			var box := visual_box(body)
+			if box.size.length() <= 0.00001:
+				continue
+			var wide := maxf(box.size.x, box.size.y) + 0.006
+			# Stood on the body's own floor, where there is one.
+			var lift := floor_y + box.size.z * 0.5 if has_body else 0.0
+			body.transform = Transform3D(stand, Vector3(at + wide * 0.5, lift, 0.0) - stand * box.get_center())
+			var stub := MeshInstance3D.new()
+			stub.name = "PictureStub"
+			var cord := CylinderMesh.new()
+			cord.top_radius = 0.0022
+			cord.bottom_radius = 0.0022
+			cord.height = 0.03
+			cord.radial_segments = 8
+			cord.rings = 1
+			cord.material = stub_material
+			stub.mesh = cord
+			stub.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(90.0)),
+				Vector3(box.get_center().x, box.get_center().y, box.position.z - 0.015))
+			body.add_child(stub)
+			at += wide
+		if not (ends[side] as Array).is_empty():
+			at += 0.02
+	return true
 
 
 ## The box round everything `thing` draws, in its own frame, or an empty one.
@@ -530,7 +651,7 @@ static func visual_box(thing: Node3D) -> AABB:
 	var inv := thing.global_transform.affine_inverse() if thing.is_inside_tree() else Transform3D()
 	for node: Node in thing.find_children("*", "VisualInstance3D", true, false):
 		var vi := node as VisualInstance3D
-		if not vi.visible or not (vi is MeshInstance3D or vi is Label3D):
+		if not (vi is MeshInstance3D or vi is Label3D) or not _drawn_under(thing, vi):
 			continue
 		var to_thing := inv * vi.global_transform if thing.is_inside_tree() else _local_to(thing, vi)
 		var part := to_thing * vi.get_aabb()
@@ -539,6 +660,19 @@ static func visual_box(thing: Node3D) -> AABB:
 		box = part if not any else box.merge(part)
 		any = true
 	return box
+
+
+## Is `node` drawn, as far as `root` can say: itself and everything between it
+## and `root` visible. Its own flag is not enough: a pad's hand poses and a
+## dressed thing's stand-in are whole hidden branches of visible meshes, and
+## counted in the box they made a picture of a small thing off in one corner.
+static func _drawn_under(root: Node3D, node: Node3D) -> bool:
+	var at: Node = node
+	while at != null and at != root:
+		if at is Node3D and not (at as Node3D).visible:
+			return false
+		at = at.get_parent()
+	return true
 
 
 ## `node`'s transform in `root`'s frame, for a tree that is not in the scene.

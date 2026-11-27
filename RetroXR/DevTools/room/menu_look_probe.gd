@@ -88,6 +88,14 @@ func _ready() -> void:
 		_controller.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
 		_menu.call("spawn_view").set_token_builder(_controller.build_for_picture)
 		_menu.call("spawn_view")._bake_shipped = _ship
+		if _ship:
+			# A tile that already wears the picture the game ships never asks
+			# for another: take it off, so each is made again as its tab is shown.
+			var arts: Dictionary = _menu.call("spawn_view")._spawn_tile_art
+			for token: String in arts:
+				for art: TextureRect in arts[token]:
+					if is_instance_valid(art):
+						art.texture = null
 		print("[lookprobe] pictures: spawn code borrowed from the controller")
 	if not _system.is_empty():
 		await _shoot_system()

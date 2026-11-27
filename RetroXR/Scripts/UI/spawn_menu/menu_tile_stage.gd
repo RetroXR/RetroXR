@@ -50,11 +50,21 @@ const FACING := {
 	"cartridge": Vector3.ZERO,
 	"case": Vector3.ZERO,
 	"disc": Vector3(90.0, 0.0, 0.0),
+	# Anything else the menu spawns lies as it would on a table, and most of it
+	# is flat (a console, a pad, a card): tipped toward the eye, so its top is
+	# what is seen and not its front edge.
+	"thing": Vector3(42.0, 0.0, 0.0),
+	# A cable's ends stand up already (MenuThumbBaker.pose_cable).
+	"cable": Vector3(8.0, 0.0, 0.0),
 }
 const TILT := Vector3(-8.0, -20.0, 0.0)
 
 var _host: XRToolsViewport2DIn3D = null
-var _list: VirtualRowList = null
+## What scrolls: a VirtualRowList of game tiles, or a spawn tab's column.
+var _list: Control = null
+## Things are let go when the list is out of sight (a spawn tab that is not the
+## one showing): a console is too much to keep built for a tab nobody is on.
+var drop_when_hidden := false
 var _baker: MenuThumbBaker = null
 ## key -> {thing, kind, box}, most recently wanted last.
 var _things: Dictionary = {}
@@ -82,11 +92,11 @@ static func key_of(rom_path: String, as_case: bool) -> String:
 	return "%s|%s" % [rom_path, as_case]
 
 
-func setup(host: XRToolsViewport2DIn3D, list: VirtualRowList, baker: MenuThumbBaker) -> void:
+func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) -> void:
 	_host = host
 	_list = list
 	_baker = baker
-	baker.taker = _take
+	baker.add_taker(_take)
 	_light = OmniLight3D.new()
 	_light.name = "TileLight"
 	_light.shadow_enabled = false
@@ -110,12 +120,32 @@ func setup(host: XRToolsViewport2DIn3D, list: VirtualRowList, baker: MenuThumbBa
 	print("[TileStage] live 3D on tiles: up to %d things kept" % KEEP)
 
 
+func _drop_all() -> void:
+	for key: String in _things:
+		var thing := (_things[key] as Dictionary)["thing"] as Node3D
+		if is_instance_valid(thing):
+			thing.queue_free()
+		var cubby := _cubbies.get(key) as Node3D
+		if is_instance_valid(cubby):
+			cubby.queue_free()
+	print("[TileStage] %d things let go: their list is out of sight" % _things.size())
+	_things.clear()
+	_cubbies.clear()
+	_lifts.clear()
+	_hover_key = ""
+	for tile: Control in _tiles:
+		if is_instance_valid(tile):
+			var want: Dictionary = _tiles[tile]
+			(want["art"] as CanvasItem).visible = true
+			(want["hole"] as Control).visible = false
+
+
 func _leave_with_list() -> void:
 	if is_instance_valid(_list) and _list.is_inside_tree():
 		return
 	print("[TileStage] its list is gone: put away")
-	if _baker != null and is_instance_valid(_baker) and _baker.taker == _take:
-		_baker.taker = Callable()
+	if _baker != null and is_instance_valid(_baker):
+		_baker.remove_taker(_take)
 	queue_free()
 
 
@@ -147,6 +177,19 @@ func assign(tile: Control, hole: Control, art: CanvasItem, systemid: String, rom
 		_things[key] = held
 	else:
 		_baker.request_thing(systemid, rom_path, label, as_case)
+	place.call_deferred()
+
+
+## The same for a tile that stands for a spawn token (a console, a pad, a
+## cable). Its thing is asked for only once the tile is in view: a tab is every
+## thing it offers, and they are not all built for the few on screen.
+func assign_token(tile: Control, hole: Control, art: CanvasItem, token: String) -> void:
+	if token.is_empty():
+		_tiles.erase(tile)
+		art.visible = true
+		hole.visible = false
+		return
+	_tiles[tile] = {"key": key_of("token:" + token, false), "hole": hole, "art": art, "token": token}
 	place.call_deferred()
 
 
@@ -218,6 +261,8 @@ func place() -> void:
 	if not is_instance_valid(_host) or not is_inside_tree():
 		return
 	var hidden := _hidden()
+	if hidden and drop_when_hidden and not _things.is_empty():
+		_drop_all()
 	var scroll := _scroll()
 	# The list's own window, in the panel's pixels: origin and size both through
 	# its transform (the menu is drawn at twice its logical size).
@@ -242,13 +287,20 @@ func place() -> void:
 		var thing := held.get("thing") as Node3D
 		var at := hole.get_global_transform()
 		var rect := Rect2(at.origin, hole.size * at.get_scale())
-		var show := not hidden and is_instance_valid(thing) and tile.is_visible_in_tree() \
-			and clip.encloses(rect) and not standing.has(key)
+		var in_view := not hidden and tile.is_visible_in_tree() and clip.encloses(rect)
+		# A token's thing is built the first time its tile is in view.
+		if in_view and not is_instance_valid(thing) and want.has("token"):
+			_baker.request_token_thing(str(want["token"]))
+		var show := in_view and is_instance_valid(thing) and not standing.has(key)
 		art.visible = not show
 		hole.visible = show
 		if not show:
 			continue
 		standing[key] = true
+		# Standing is being wanted: to the young end, so what is let go first is
+		# what has been off screen longest.
+		_things.erase(key)
+		_things[key] = held
 		_stand(thing, held, key, rect, vp, screen, m_per_px, curve)
 	for key: String in _things:
 		var thing := (_things[key] as Dictionary)["thing"] as Node3D
@@ -267,6 +319,10 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	var box: AABB = held["box"]
 	var lift := float(_lifts.get(key, 0.0))
 	var facing: Vector3 = FACING.get(str(held["kind"]), Vector3.ZERO)
+	# A thing that stands up (a light gun, a bottle of a console) is seen from
+	# its side already: tipping it toward the eye shows the top of a thin edge.
+	if str(held["kind"]) == "thing" and box.size.y > box.size.z:
+		facing = Vector3(8.0, 0.0, 0.0)
 	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _spin * lift, 0.0)) \
 		* Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
 	# The box as it stands once turned: what has to fit its tile's recess,
