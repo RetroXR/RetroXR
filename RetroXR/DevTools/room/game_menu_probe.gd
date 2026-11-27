@@ -306,7 +306,7 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		turned.mouse_entered.emit()
 		await _settle(30)
 		var shot := 0
-		for dir: int in [1, 1, -1]:
+		for dir: int in [1, 1, 1, -1, -1]:
 			var ok: bool = view.turn_pointed_tile(dir)
 			print("[gamemenu] turn %+d: %s, shown %s, token %s" % [dir, ok,
 				turned.get_meta(&"hold_shown", ""), turned.get_meta(&"spawn_token", "")])
@@ -319,9 +319,9 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			# The slide stepped by hand: a shot takes longer than the turn does.
 			if stage != null:
 				stage.set_process(false)
-				for i in 9:
+				for i in 13:
 					if stage._tiles.has(turned):
-						(stage._tiles[turned] as Dictionary)["slide"] = i / 8.0 * 0.999
+						(stage._tiles[turned] as Dictionary)["slide"] = i / 12.0 * 0.999
 					stage.place()
 					await _settle(2)
 					await _shoot("turn_%02d" % shot)
