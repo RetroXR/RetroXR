@@ -743,18 +743,23 @@ func _bake(job: Dictionary) -> void:
 ## first time a thing is built here, what it DRAWS is copied (make_twin: every
 ## drawn mesh and label where it stands, no scripts, no bodies) and saved under
 ## user://; every time after, that copy is read on a loader thread and is what
-## stands on the tile. A key that changes with the build of the game, the mods
-## and the art (_twin_name) keeps a copy from outliving what it copies.
+## stands on the tile. A key that changes with the mods and the art (_twin_name),
+## as a picture's does, keeps a copy from outliving what it copies.
 ## XENU_NO_TWINS=1 builds the real thing every time (a probe's control leg).
 const TWIN_DIR := "user://menu_thumbs/twins"
-## Bump when what a copy holds changes. 2: copies made on a headset had their
-## materials swapped for PropLighting's prop shader (its room volume with them).
+## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
+## bumped for the pictures). 2: copies made on a headset had their materials
+## swapped for PropLighting's prop shader (its room volume with them).
 const TWIN_VERSION := 2
 
 
+## Keyed as a picture is (VERSION, the thing, the mods, the art) and by
+## TWIN_VERSION, NOT by the build: keyed by the commit, every update of the game
+## threw every copy away, and the first look at each page after it built every
+## thing for real again (19 late frames on a page, on a Quest). A copy whose files
+## a later build no longer has does not load, and is made again (_load_twin).
 static func _twin_name(key: String) -> String:
-	return "\n".join(PackedStringArray([key.trim_prefix("thing:"), str(TWIN_VERSION), BuildInfo.commit_hash(),
-		str(BuildInfo.is_dirty())])).md5_text()
+	return "\n".join(PackedStringArray([key.trim_prefix("thing:"), str(TWIN_VERSION)])).md5_text()
 
 
 static func twins_enabled() -> bool:
