@@ -119,6 +119,12 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	var bar := _scroll().get_v_scroll_bar() if _scroll() != null else null
 	if bar != null:
 		bar.value_changed.connect(func(_v: float) -> void: place())
+	# A scrolled list lays its tiles out AFTER the scroll bar says it moved
+	# (containers sort at the end of the frame), so things placed when the bar
+	# spoke stood where their tiles had been: a frame behind all the way down a
+	# scroll. Just before each frame is drawn the layout is the one it will be
+	# drawn with; if the list has moved since the last placing, place again.
+	RenderingServer.frame_pre_draw.connect(_before_draw)
 	list.resized.connect(place)
 	# The stage is the PANEL's child, not the menu's: a menu built again in
 	# place (another theme) would leave it standing with nothing behind it.
@@ -128,6 +134,23 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	if curve != null:
 		curve.curve_changed.connect(place)
 	print("[TileStage] live 3D on tiles: up to %d things kept" % KEEP)
+
+
+## Where the list stood when things were last placed for a frame.
+var _placed_at := Vector2.INF
+
+
+func _before_draw() -> void:
+	if not is_instance_valid(_list) or _things.is_empty() or not _list.is_visible_in_tree():
+		return
+	var at := _list.get_global_transform().origin
+	var scroll := _scroll()
+	if scroll != null:
+		at -= Vector2(scroll.scroll_horizontal, scroll.scroll_vertical)
+	if at.is_equal_approx(_placed_at):
+		return
+	_placed_at = at
+	place()
 
 
 func _drop_all() -> void:
@@ -203,7 +226,7 @@ func assign_token(tile: Control, hole: Control, art: CanvasItem, token: String) 
 
 
 ## How long one thing takes to leave a box as the next comes in, in seconds.
-const TURN_TIME := 0.38
+const TURN_TIME := 0.22
 
 
 ## This tile now stands for another token (the same thing in its next color),
@@ -383,7 +406,8 @@ func place() -> void:
 			leaving = ""
 		if not leaving.is_empty() and not standing.has(leaving):
 			var arrived := is_instance_valid(thing) and not standing.has(key)
-			var slide := smoothstep(0.0, 1.0, float(want.get("slide", 0.0))) if arrived else 0.0
+			# Quick away and eased to rest: it starts at once and settles.
+			var slide := 1.0 - pow(1.0 - clampf(float(want.get("slide", 0.0)), 0.0, 1.0), 2.5) if arrived else 0.0
 			var dir := float(want.get("dir", 1.0))
 			art.visible = false
 			hole.visible = true
@@ -502,7 +526,10 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 			var edge := curve.surface_pose(flat.x + wide * side, flat.y, 0.0).origin
 			forward = maxf(forward, (edge - mouth.origin).dot(mouth.basis.z))
 	var cubby := _cubby_for(key)
-	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, depth + forward)),
+	# Sized along the box's OWN axes. Basis.scaled() scales along the panel's,
+	# and a box turned to face in (a bent panel, off to one side) came out
+	# sheared and narrower than its hole: a slit of the room down one edge.
+	cubby.transform = Transform3D(mouth.basis * Basis.from_scale(Vector3(wide, tall, depth + forward)),
 		mouth.origin + mouth.basis.z * forward)
 
 

@@ -4315,6 +4315,10 @@ func _fit_options_card() -> void:
 	_options_popout.show_card_for(host, _options_anchor, card.wanted_px(host.viewport_size.y - 80.0))
 
 
+## The color wheel's width on the card.
+const CARD_WHEEL := 190.0
+
+
 ## The same rows on a card a third the menu's width. Every question was built
 ## for a page as wide as the menu: four swatches across in 72 px bars, an 80 px
 ## bar to spawn. Here they are three across so a color's name is read whole,
@@ -4326,6 +4330,33 @@ func _dress_options_card(content: Control) -> void:
 		var grid := node as GridContainer
 		if grid.columns > 3:
 			grid.columns = 3
+		# Names that are a sentence ("Yellow (Pokemon Yellow, Donkey Kong
+		# Land)") are read two across, not cut short three across.
+		var longest := 0
+		for child: Node in grid.get_children():
+			if child is Button:
+				longest = maxi(longest, (child as Button).text.length())
+		if longest > 22 and grid.columns > 2:
+			grid.columns = 2
+	# The color mixer was laid out for the whole menu: a 340 px wheel beside
+	# its sliders is wider than the card, and what is wider than the card
+	# pushes every row on it off the card's right edge. A smaller wheel, with
+	# the sliders beside it taking what is left.
+	var wheel := content.find_child("ShellWheel", true, false) as Control
+	if wheel != null and wheel.custom_minimum_size.x > CARD_WHEEL:
+		wheel.custom_minimum_size = Vector2(CARD_WHEEL, CARD_WHEEL)
+		var mixer := wheel.get_parent() as BoxContainer
+		if mixer != null:
+			mixer.add_theme_constant_override("separation", 14)
+			for part: Node in mixer.get_children():
+				if part != wheel and part is Control:
+					(part as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					for label: Node in part.find_children("*", "Label", true, false):
+						(label as Label).add_theme_font_size_override("font_size", 15)
+						if (label as Label).custom_minimum_size.x > 90.0:
+							(label as Label).custom_minimum_size.x = 90.0
+					for slider: Node in part.find_children("*", "HSlider", true, false):
+						(slider as Control).custom_minimum_size.x = 90.0
 	for node: Node in content.find_children("*", "Button", true, false):
 		var btn := node as Button
 		if btn.name == &"SpawnVariant":
@@ -4341,9 +4372,9 @@ func _dress_options_card(content: Control) -> void:
 			btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			btn.add_theme_font_size_override("font_size", 15)
 		elif btn.custom_minimum_size.y >= 60.0:
-			btn.custom_minimum_size.y = 46
-			if btn.get_theme_font_size("font_size") > 17:
-				btn.add_theme_font_size_override("font_size", 16)
+			btn.custom_minimum_size.y = 40
+			if btn.get_theme_font_size("font_size") > 16:
+				btn.add_theme_font_size_override("font_size", 15)
 			if btn.tooltip_text.is_empty():
 				btn.tooltip_text = btn.text.strip_edges()
 
@@ -4439,7 +4470,12 @@ func _show_cart_spawn_options(systemid: String, label: String, spawn: Callable, 
 				["Game Boy Camera", GbCameraShell.BODY_CAMERA]]
 	if not body_options.is_empty():
 		vbox.add_child(MenuStyle.header("Body"))
-		var bodies := MenuStyle.hbox(10)
+		var bodies := GridContainer.new()
+		bodies.name = "Bodies"
+		bodies.columns = 4
+		bodies.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bodies.add_theme_constant_override("h_separation", 10)
+		bodies.add_theme_constant_override("v_separation", 10)
 		vbox.add_child(bodies)
 		var body_group := ButtonGroup.new()
 		for body: Array in body_options:
@@ -4460,6 +4496,7 @@ func _show_cart_spawn_options(systemid: String, label: String, spawn: Callable, 
 
 	vbox.add_child(MenuStyle.spacer(6))
 	var go := MenuStyle.row_button("  +  SPAWN", 26, 0, 80, false)
+	go.name = "SpawnVariant"
 	go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 8))
 	go.pressed.connect(func() -> void:
 		var options := {}

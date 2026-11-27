@@ -443,7 +443,9 @@ func _picture_for(f: Dictionary) -> Texture2D:
 	var systemid: String = f["systemid"]
 	var local_path: String = f["local_path"]
 	var tex: Texture2D = null
-	if not local_path.is_empty() and not bool(f["is_pack"]) and _view._thumbs != null \
+	# A Satellaview memory pack too: it is a cartridge of its own shape, and
+	# left out it was the one kind of tile with a word where its thing stands.
+	if not local_path.is_empty() and _view._thumbs != null \
 			and MenuThumbBaker.enabled():
 		var as_case: bool = bool(f["has_case"]) and _has_case_art(systemid, local_path)
 		tex = _view._thumbs.get_or_request(systemid, local_path, str(f["label"]), as_case)
@@ -516,7 +518,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 	var stage := _stage_for(tile)
 	if stage != null:
 		# Only a game on this device is a thing that can stand there.
-		var stands := local and not bool(f["is_pack"]) and not bool(f["downloading"])
+		var stands := local and not bool(f["downloading"])
 		stage.assign(tile, picture.get_node("Hole") as Control, art, systemid,
 			local_path if stands else "", str(f["label"]),
 			bool(f["has_case"]) and _has_case_art(systemid, local_path))

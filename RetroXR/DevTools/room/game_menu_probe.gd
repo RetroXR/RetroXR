@@ -199,6 +199,21 @@ func _ready() -> void:
 		await _shoot("side")
 		get_tree().quit(0)
 		return
+	if _hold == "@game":
+		# Hold the game's picture: its cartridge's body and shell, on the card.
+		(tile.find_child("HoldPress", true, false) as HoldPress).held.emit()
+		var frame := tile.get_global_transform()
+		view._options_anchor = Rect2(frame.origin, tile.size * frame.get_scale())
+		view._fit_options_card()
+		await _settle(40)
+		view._fit_options_card()
+		await _settle(10)
+		var held_card: SpawnOptionsCard = view._options_popout.card_ui()
+		print("[gamemenu] game card: content needs %s, card is %s logical px wide" % [
+			held_card.content().get_combined_minimum_size(), SpawnOptionsCard.WIDTH])
+		await _shoot("game_card")
+		get_tree().quit(0)
+		return
 	view._game_tiles.show_menu(_game, tile)
 	await _settle(60)
 	var popout: Node3D = view._game_tiles._popout

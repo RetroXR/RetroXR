@@ -204,11 +204,14 @@ func _place() -> void:
 	var out := OUT * (0.6 + 0.4 * _alpha)
 	var pose := curve.surface_pose(flat.x, flat.y, out) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, out))
+	# Sized along the card's OWN axes (basis * scale). Basis.scaled() scales
+	# along the parent's, which on a panel bent round the player, where the
+	# card is turned to face in, sheared it into a slanted parallelogram.
 	_plate.transform = Transform3D(
-		pose.basis.scaled(Vector3(plate_px.x * m_per_px, plate_px.y * m_per_px, 1.0)), pose.origin)
+		pose.basis * Basis.from_scale(Vector3(plate_px.x * m_per_px, plate_px.y * m_per_px, 1.0)), pose.origin)
 	# The card's size in pixels, for a border and corners that stay 3 px and
 	# 8 px however wide the tile is.
 	_plate_material.set_shader_parameter(&"size_px", plate_px / scale_px)
 	_art.transform = Transform3D(
-		pose.basis.scaled(Vector3(art_px.x * m_per_px, art_px.y * m_per_px, 1.0)),
+		pose.basis * Basis.from_scale(Vector3(art_px.x * m_per_px, art_px.y * m_per_px, 1.0)),
 		pose.origin + pose.basis.z * 0.001)

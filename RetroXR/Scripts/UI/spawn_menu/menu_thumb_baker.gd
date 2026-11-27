@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 23
+const VERSION := 24
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -56,6 +56,7 @@ const FOV := 26.0
 # scripts through the objects' option panels, and a preload here is a cycle
 # (umd_disc.tscn failed to parse with one).
 const CART_SCENE := "res://Scenes/Objects/media/cartridge.tscn"
+const EXPANSION_SCENE := "res://Scenes/Objects/expansion.tscn"
 const DISC_SCENE := "res://Scenes/Objects/media/disc.tscn"
 const UMD_DISC_SCENE := "res://Scenes/Objects/media/umd_disc.tscn"
 const GAME_CASE_SCENE := "res://Scenes/Objects/media/game_case.tscn"
@@ -1019,6 +1020,21 @@ func _build(job: Dictionary) -> Node3D:
 	var label: String = job["label"]
 	if bool(job["as_case"]):
 		return await _build_case(systemid, rom_path, label)
+	# What a press spawns, by the rules SpawnMenuController spawns by
+	# (_on_spawn_cartridge_requested). A dump that is an ADAPTER (a Super Game
+	# Boy, told by its header) is that unit, and under satellaview a .sfc is
+	# the BS-X cartridge: neither is a plain cartridge with a label, which is
+	# what each was pictured as while a press gave the real thing.
+	var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
+	if adapter.is_empty() and systemid == "satellaview" \
+			and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
+		adapter = "bsx_cart"
+	if not adapter.is_empty():
+		var unit := (load(EXPANSION_SCENE) as PackedScene).instantiate() as RetroExpansion
+		unit.expansion_id = adapter
+		unit.rom_path = rom_path
+		print("[Thumbs] %s is pictured as the unit it spawns as: %s" % [rom_path.get_file(), adapter])
+		return unit
 	# As SpawnMenuController spawns one: its body off the loader threads first.
 	var is_disc := MediaDimensions.is_disc_system(systemid)
 	var body := RetroCartridge.body_model_for(systemid, rom_path, "", &"")
