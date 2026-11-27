@@ -235,6 +235,22 @@ edge and 355 mm from one pulling up and away, lying on the book throughout. Now 
   godot-xr-tools). `_grip_point`, the flag and the two-grip support are tested; the feel of
   the two-handed pose is a headset check.
 
+### Reading direction (2026-11-25)
+
+`PDFBook.reading_direction` is `LEFT_TO_RIGHT` by default and `RIGHT_TO_LEFT` for manga. The
+player sets it with a dropdown in Book Settings. It is saved as `"right_to_left"` and sent over
+netplay as `EV_BOOK_DIRECTION`, because it changes which page is where, as half pages do.
+
+The page turn is not mirrored. The book keeps its geometry, and `_content_index(p)` counts
+content from the far end. A right-to-left book starts shut in `LAST_PAGE` (`_start_closed`),
+resting on its back board, so the spine is on the right and the cover is content page 0.
+Reading forward calls `turn_page_backward`, and a spread shows content 1 on the right and
+content 2 on the left. With an odd content count, the book adds one blank page as its back
+cover (`_content_count` < `_page_count`, `_blank_page`). The page cache is keyed by CONTENT
+index, so switching the direction renders no page again. The spine strip comes from the
+cover's RIGHT edge (`_spine_strip_from(src, right_edge)`), and the back board updates it.
+`book_tests` `rtl/` covers it.
+
 ### Hardback
 
 `PDFBook.hardback` (export, **default off**, the "Hardcover" row of the book's

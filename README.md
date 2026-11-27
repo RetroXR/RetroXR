@@ -36,6 +36,9 @@ Sega Pico books print their page pictures from `roms/sega_pico/`: `<game>_0.png`
 Everything spawns from the **Tab** menu. Cores, defaults, core options and BIOS files are
 under **CORES**.
 
+A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
+for manga: the book opens from the other side, and each spread shows its right page first.
+
 ## Forked cores
 
 Most cores are the libretro buildbot's. These are RetroXR's forks, mostly to carry link

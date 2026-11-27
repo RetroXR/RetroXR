@@ -31,6 +31,24 @@ const SIZE_MAX := 2.5
 		if not _loading and is_inside_tree() and not pdf_path.is_empty():
 			load_pdf(pdf_path)
 
+## Which way the book reads. RIGHT_TO_LEFT (manga) is the same book turned the
+## other way round: its content runs backwards through the pages and it starts
+## shut on its back, so the spine is on the right, the cover is the content's
+## first page and every spread shows its right page first. Nothing in the page
+## turn is mirrored: a forward read is a turn from the left (turn_page_backward).
+## An odd page count gets a blank back cover, so the content's first page is
+## still the front cover. Shared like half pages, as it changes what is on a page.
+enum ReadingDirection { LEFT_TO_RIGHT, RIGHT_TO_LEFT }
+
+@export var reading_direction: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT:
+	set(value):
+		if reading_direction == value:
+			return
+		reading_direction = value
+		print("[PDFBook] reading direction -> %s" % ("right to left" if value == ReadingDirection.RIGHT_TO_LEFT else "left to right"))
+		if not _loading and is_inside_tree() and not pdf_path.is_empty():
+			load_pdf(pdf_path)
+
 ## Fixed book height in meters (width is derived from PDF aspect ratio).
 @export var book_height: float = 0.25
 
@@ -85,6 +103,9 @@ enum _Format { PDF, CBZ }
 var _state: BookState = BookState.CLOSED
 var _format: _Format = _Format.PDF
 var _page_count: int = 0
+## Pages that hold content. Equal to _page_count but for a right-to-left book of
+## an odd count, whose book page 0 (its back cover) is blank.
+var _content_count: int = 0
 var _leaf_count: int = 0
 
 ## Current spread index. When open, the left page shows leaf[current_leaf].back,
@@ -547,7 +568,7 @@ func _load_pdf_internal(path: String) -> void:
 		_page_count *= 2
 		_page_width /= 2.0
 
-	_leaf_count = ceili(_page_count / 2.0)
+	_apply_reading_direction()
 
 	# Size from the ASPECT RATIO only, never from the declared page box.
 	#
@@ -566,8 +587,7 @@ func _load_pdf_internal(path: String) -> void:
 	_cache_dir = "user://pdf_cache/" + pdf_path.md5_text() + ("_half/" if half_page_mode else "/")
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 
-	_current_leaf = 0
-	_state = BookState.CLOSED
+	_start_closed()
 	_apply_dimensions()
 	_consume_pending_page()
 
@@ -619,7 +639,7 @@ func _load_cbz(path: String) -> void:
 		_page_count *= 2
 		_page_width /= 2.0
 
-	_leaf_count = ceili(_page_count / 2.0)
+	_apply_reading_direction()
 
 	if _page_height > 0:
 		_base_width = _export_height * (_page_width / _page_height)
@@ -630,8 +650,7 @@ func _load_cbz(path: String) -> void:
 	_cache_dir = "user://pdf_cache/" + path.md5_text() + ("_half/" if half_page_mode else "/")
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 
-	_current_leaf = 0
-	_state = BookState.CLOSED
+	_start_closed()
 	_apply_dimensions()
 	_consume_pending_page()
 
@@ -697,6 +716,40 @@ func _spine_width() -> float:
 
 ## Jump directly to a spread with no turn animation. Safe to call before the
 ## book has loaded — the target page is stashed and applied after load.
+func is_right_to_left() -> bool:
+	return reading_direction == ReadingDirection.RIGHT_TO_LEFT
+
+
+## Once a load knows how many pages there are: the leaves, and a right-to-left
+## book's even count (a blank back cover for an odd one).
+func _apply_reading_direction() -> void:
+	_content_count = _page_count
+	if is_right_to_left() and _page_count % 2 == 1:
+		_page_count += 1
+	_leaf_count = ceili(_page_count / 2.0)
+	if is_right_to_left():
+		print("[PDFBook] right to left: %d content pages on %d book pages" % [_content_count, _page_count])
+
+
+## The content page a book page shows, or -1 for the blank one.
+func _content_index(page_index: int) -> int:
+	if not is_right_to_left():
+		return page_index
+	var c := _page_count - 1 - page_index
+	return c if c >= 0 and c < _content_count else -1
+
+
+## Shut, as a freshly loaded book lies: on its front cover, or a right-to-left
+## book on its back, which is where its cover (the content's first page) is.
+func _start_closed() -> void:
+	if is_right_to_left():
+		_current_leaf = maxi(_leaf_count - 1, 0)
+		_state = BookState.LAST_PAGE
+	else:
+		_current_leaf = 0
+		_state = BookState.CLOSED
+
+
 func set_page(state: int, leaf: int) -> void:
 	if _page_count == 0:
 		_pending_page = {"state": state, "leaf": leaf}
@@ -1090,14 +1143,25 @@ func _request_page_render(page_index: int) -> void:
 	if _pending_renders.has(page_index):
 		return
 	_pending_renders[page_index] = true
+	# The content this book page shows: itself, or counted from the far end in a
+	# right-to-left book. The cache is keyed by CONTENT, so turning a book round
+	# renders nothing again.
+	var content := _content_index(page_index)
+	if content < 0:
+		# The blank back cover of an odd right-to-left book: plain paper.
+		call_deferred("_on_page_rendered", page_index, _blank_page(), null)
+		return
 
 	@warning_ignore("integer_division")
-	var src_index := page_index / 2 if half_page_mode else page_index
+	var src_index := content / 2 if half_page_mode else content
 	# Captured for the worker lambda so it never reaches back through `self`.
 	var cache_dir := _cache_dir
-	var cache_path := cache_dir + "page_%03d.png" % page_index
-	var blocks_path := cache_dir + "page_%03d.etc2" % page_index
+	var cache_path := cache_dir + "page_%03d.png" % content
+	var blocks_path := cache_dir + "page_%03d.etc2" % content
 	var compress := compress_pages
+	# The cover's bound edge, which the spine strip is taken from: its right in a
+	# right-to-left book, where the cover is the back board.
+	var rtl := is_right_to_left()
 
 	# Compressed on an earlier run (mobile GPUs only): a read and an upload,
 	# with no decode at all.
@@ -1109,11 +1173,11 @@ func _request_page_render(page_index: int) -> void:
 				# Damaged, or another version's format: drop it, and the page is
 				# rendered again the next time it is asked for.
 				DirAccess.remove_absolute(blocks_path)
-			elif page_index == 0:
+			elif content == 0:
 				var plain := img.duplicate() as Image
 				plain.clear_mipmaps()
 				plain.decompress()
-				strip = _spine_strip_from(plain)
+				strip = _spine_strip_from(plain, rtl)
 			call_deferred("_on_page_rendered", page_index, img, strip)
 		))
 		return
@@ -1129,7 +1193,7 @@ func _request_page_render(page_index: int) -> void:
 			# compressed, the blocks file written below supersedes it instead.
 			if _fit_page(img) and not compress:
 				_save_page_atomically(img, cache_path)
-			var strip := _finish_page(img, page_index, compress, blocks_path)
+			var strip := _finish_page(img, content, compress, blocks_path, rtl)
 			call_deferred("_on_page_rendered", page_index, img, strip)
 		))
 		return
@@ -1137,11 +1201,11 @@ func _request_page_render(page_index: int) -> void:
 	if _format == _Format.CBZ:
 		_render_tasks.append(WorkerThreadPool.add_task(func():
 			var img := _decode_cbz_page(src_index)
-			img = _crop_to_half(img, page_index)
+			img = _crop_to_half(img, content)
 			_fit_page(img)
 			if img and not compress:
 				img.save_png(cache_path)
-			var strip := _finish_page(img, page_index, compress, blocks_path)
+			var strip := _finish_page(img, content, compress, blocks_path, rtl)
 			call_deferred("_on_page_rendered", page_index, img, strip)
 		))
 		return
@@ -1160,12 +1224,22 @@ func _request_page_render(page_index: int) -> void:
 			img = renderer_ref.render_page(src_index,
 				_fit_dpi(renderer_ref.get_page_size(src_index), dpi, half))
 		_render_mutex.unlock()
-		img = _crop_to_half(img, page_index)
+		img = _crop_to_half(img, content)
 		if img and not compress:
 			img.save_png(cache_path)
-		var strip := _finish_page(img, page_index, compress, blocks_path)
+		var strip := _finish_page(img, content, compress, blocks_path, rtl)
 		call_deferred("_on_page_rendered", page_index, img, strip)
 	))
+
+
+## Plain paper at the page's shape, for the blank back cover of an odd
+## right-to-left book.
+func _blank_page() -> Image:
+	var w := 256
+	var h := clampi(roundi(w * _page_height / maxf(_page_width, 1e-3)), 16, 1024)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.95, 0.94, 0.9))
+	return img
 
 
 ## Longest side, in pixels, of one page's texture. render_dpi is right for an
@@ -1243,10 +1317,11 @@ const _BLOCKS_VERSION := 1
 ## Worker side, once a page image is final: compress it for a mobile GPU and
 ## cache the blocks. Returns the cover's spine strip (page 0), taken first,
 ## because a compressed image cannot be read pixel by pixel.
-static func _finish_page(img: Image, page_index: int, compress: bool, blocks_path: String) -> Image:
+static func _finish_page(img: Image, page_index: int, compress: bool, blocks_path: String,
+		rtl := false) -> Image:
 	if not compress or img == null or img.is_empty():
 		return null
-	var strip := _spine_strip_from(img) if page_index == 0 else null
+	var strip := _spine_strip_from(img, rtl) if page_index == 0 else null
 	# Pages are opaque, and ETC2 RGB is half the size of ETC2 RGBA.
 	img.convert(Image.FORMAT_RGB8)
 	img.generate_mipmaps()
@@ -2021,7 +2096,8 @@ func _update_cover_texture() -> void:
 	# book that hangs, fans and is turned over shows its covers from angles a
 	# rigid one never did.
 	_apply_back_texture(_cover_mesh, _get_page_texture(1))
-	_update_spine_strip(tex)
+	if not is_right_to_left():
+		_update_spine_strip(tex)
 
 
 ## Wrap the cover around the binding. Sampling the cover texture directly in the
@@ -2036,7 +2112,7 @@ func _update_spine_strip(tex: Texture2D) -> void:
 		return
 	# A compressed cover cannot be read per pixel; its worker took the strip
 	# before compressing it.
-	var strip := _cover_strip_image if compress_pages else _spine_strip_from(tex.get_image())
+	var strip := _cover_strip_image if compress_pages else _spine_strip_from(tex.get_image(), is_right_to_left())
 	if strip == null:
 		return
 	_spine_strip = ImageTexture.create_from_image(strip)
@@ -2045,7 +2121,7 @@ func _update_spine_strip(tex: Texture2D) -> void:
 
 
 ## The cover's inner edge, a band of columns averaged into a 1-pixel strip.
-static func _spine_strip_from(src: Image) -> Image:
+static func _spine_strip_from(src: Image, right_edge := false) -> Image:
 	if src == null or src.get_width() == 0:
 		return null
 	var rows := mini(src.get_height(), 256)
@@ -2057,7 +2133,7 @@ static func _spine_strip_from(src: Image) -> Image:
 		var sy := y * src.get_height() / rows
 		var acc := Color(0.0, 0.0, 0.0)
 		for x in band:
-			acc += src.get_pixel(x, sy)
+			acc += src.get_pixel(src.get_width() - 1 - x if right_edge else x, sy)
 		strip.set_pixel(0, y, acc / float(band))
 	return strip
 
@@ -2066,6 +2142,9 @@ func _update_back_cover_texture() -> void:
 	var tex := _get_page_texture(_page_count - 1)
 	_apply_texture(_back_cover_mesh, tex)
 	_apply_back_texture(_back_cover_mesh, _get_page_texture(_page_count - 2))
+	# A right-to-left book's cover is this board.
+	if is_right_to_left():
+		_update_spine_strip(tex)
 
 
 func _update_spread_textures() -> void:
