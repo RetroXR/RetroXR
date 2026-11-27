@@ -16,6 +16,12 @@ class_name MenuHintBar
 extends PanelContainer
 
 const META_TEXT := &"menu_hint_text"
+## A row whose description is a Label of the view's own: read as it stands, so
+## small print the view rewrites (a status, a count) is never out of date.
+const META_SOURCE := &"menu_hint_source"
+## On a source label the LAYOUT put out of sight (a subtitle inside its row):
+## hidden, and still what the row says.
+const META_STOWED := &"menu_hint_stowed"
 const IDLE_TEXT := "Point at a setting to read about it."
 const LINES := 3
 
@@ -26,6 +32,22 @@ var _shown := ""
 ## Give `control` (a row) the text the bar shows while it is pointed at.
 static func describe(control: Control, text: String) -> void:
 	control.set_meta(META_TEXT, text)
+
+
+## Give `control` the text of `label`, read each time the row is pointed at.
+## A label the view has hidden says nothing.
+static func describe_from(control: Control, label: Label) -> void:
+	control.set_meta(META_SOURCE, label)
+
+
+## What the bar shows for `control` itself ("" for none).
+static func text_of(control: Node) -> String:
+	if control.has_meta(META_SOURCE):
+		var label := control.get_meta(META_SOURCE) as Label
+		if not is_instance_valid(label):
+			return ""
+		return label.text if label.visible or label.has_meta(META_STOWED) else ""
+	return str(control.get_meta(META_TEXT, ""))
 
 
 static func create() -> MenuHintBar:
@@ -69,8 +91,8 @@ func _process(_delta: float) -> void:
 	# A row is a few containers above the label or switch the pointer is on.
 	var steps := 0
 	while at != null and steps < 12:
-		if at.has_meta(META_TEXT):
-			text = str(at.get_meta(META_TEXT))
+		if at.has_meta(META_TEXT) or at.has_meta(META_SOURCE):
+			text = text_of(at)
 			break
 		at = at.get_parent()
 		steps += 1

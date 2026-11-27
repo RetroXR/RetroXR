@@ -1388,8 +1388,8 @@ api.register_menu_theme("you.mymod:amber", {
 })
 ```
 
-The player picks it under OPTIONS > General > Menu Theme, and the menu is rebuilt
-with it. `tokens` has three tables, `colors`, `metrics` and `flags`; every name is
+The player picks it under OPTIONS > General > Menu Theme and presses Apply Theme,
+and the menu is rebuilt with it. `tokens` has three tables, `colors`, `metrics` and `flags`; every name is
 in `Scripts/UI/theme/menu_theme_tokens.gd` (`BASE`). What a theme leaves out is the
 default theme's, so one that names an accent is the default menu in that color. A
 color is `"#rrggbb"`, `"#rrggbbaa"` or `[r, g, b(, a)]`. A name the game does not

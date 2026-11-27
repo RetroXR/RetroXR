@@ -26,9 +26,14 @@ default menu in that color.
 
 **The menu wears its theme as it is built.** `SpawnMenu2D._choose_theme` reads
 `AppPrefs.menu_theme` ("" = the default, whatever that becomes). A pick in OPTIONS >
-General emits `theme_apply_requested` and the controller rebuilds the menu through
-`SceneManager.reload_room`, as applying a mod does. There is no live re-skin: views cache
-colors and pick layouts from flags as they build.
+General is saved at once and shows an Apply Theme button; pressing it emits
+`theme_apply_requested` and the controller builds the menu again IN PLACE
+(`SpawnMenuController._rebuild_menu`: the panel's scene is set again, which frees the old
+menu, and the new one is wired by `_wire_menu`). **Not `reload_room`**: the rig, and the menu
+on it, are carried across a room reload, so that rebuilt nothing. A live mods apply calls the
+same rebuild when the mods changed the menu's pages or themes. Anything parked outside the
+menu's own tree must leave with it (`MenuTileStage` frees itself when its list exits). There
+is no live re-skin: views cache colors and pick layouts from flags as they build.
 
 **A theme's files** (`MenuThemeAssets`, read from the theme's catalog row): `fonts`
 {body, heading, icons}, `icons` {page id: picture}, `background`, `sounds`. Loaded on
@@ -61,7 +66,9 @@ the menu's scripts read the theme while they load, and the reverse is a cycle
   second row) unless `wrapping_tabs`. Dispatch by tab title, never index.
 - `MenuSettingGrid.arrange(page)` runs AFTER a page's rows are built and MOVES them into
   titled group panels, 1 to 3 columns by width (`COLUMN_MIN_WIDTH`). `MenuStyle.section()`
-  starts a group. `MenuHintBar` shows the pointed-at row's description.
+  starts a group. A row's small print is NOT drawn under it: it is stowed and read live by
+  `MenuHintBar`, the bar at the foot, while the row is pointed at (under the row as well it
+  was the same sentence twice).
 - `ChipBar`'s deferred callbacks check `is_instance_valid`: a menu torn down mid-frame
   otherwise raises script errors in suites.
 

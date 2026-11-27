@@ -227,16 +227,32 @@ func _build_menu_theme_option(vbox: VBoxContainer) -> void:
 		items.append([MenuThemeCatalog.label_of(theme_id), theme_id])
 	var drop := VRDropdown.create("Menu Theme", items, MenuTheme.active_id(), 1,
 		Vector2(300, 52), MenuStyle.MENU_NAME_SIZE)
+	drop.name = "MenuThemePick"
+	vbox.add_child(drop)
+	vbox.add_child(MenuStyle.hint("How the menu looks. Pick one, then press Apply Theme: the menu "
+		+ "closes and comes back in it. Mods can add themes."))
+	# Picking is not applying: rebuilding the menu under the pointer that just
+	# chose from a list is a surprise. The choice is saved at once (it is the
+	# next launch's theme either way) and Apply shows only while it differs
+	# from what the menu is wearing.
+	var apply := Button.new()
+	apply.name = "ApplyTheme"
+	apply.text = "Apply Theme"
+	apply.theme_type_variation = &"PrimaryButton"
+	apply.focus_mode = Control.FOCUS_NONE
+	apply.custom_minimum_size = Vector2(0, 52)
+	apply.add_theme_font_size_override("font_size", MenuStyle.MENU_NAME_SIZE)
+	apply.visible = false
+	vbox.add_child(apply)
 	drop.item_selected.connect(func(id: Variant) -> void:
 		var theme_id := str(id)
-		if theme_id == MenuTheme.active_id():
-			return
 		# "" keeps a fresh install on whatever the default becomes.
 		AppPrefs.set_menu_theme("" if theme_id == MenuThemeTokens.DEFAULT_ID else theme_id)
-		menu_theme_picked.emit(theme_id))
-	vbox.add_child(drop)
-	vbox.add_child(MenuStyle.hint("How the menu looks. Picking one rebuilds the menu, with the room "
-		+ "put back as it is. Mods can add themes."))
+		apply.visible = theme_id != MenuTheme.active_id())
+	apply.pressed.connect(func() -> void:
+		var wanted := AppPrefs.menu_theme if not AppPrefs.menu_theme.is_empty() else MenuThemeTokens.DEFAULT_ID
+		print("[MenuTheme] apply pressed: %s (wearing %s)" % [wanted, MenuTheme.active_id()])
+		menu_theme_picked.emit(wanted))
 
 
 ## A row (or its hint) shown only where `supported` says this headset can do it.
@@ -624,6 +640,9 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 	)
 	vbox.add_child(mic_drop)
 
+	# A headset's choice: at a desk the keys walk and there is no teleport arc.
+	if not MenuStyle.is_vr_mode():
+		return
 	vbox.add_child(HSeparator.new())
 
 	MenuStyle.section(vbox, "Movement")

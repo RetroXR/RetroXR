@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 207
+const EXPECTED_CASES := 222
 
 var _stage: Control = null
 
@@ -44,6 +44,7 @@ func _ready() -> void:
 	await _group_mod_menu()
 	await _group_guard()
 	await _group_assets()
+	await _group_rebuild()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -202,9 +203,13 @@ func _group_groups() -> void:
 
 	var slider_holder := slider.get_parent().get_parent().get_parent() as Control
 	_ok(slider_holder.is_ancestor_of(hint), "groups/small print goes under the row it follows")
-	_eq(hint.max_lines_visible, MenuSettingGrid.HINT_LINES, "groups/cut to two lines")
-	_eq(str(slider_holder.get_meta(MenuHintBar.META_TEXT, "")), hint.text,
-		"groups/with the whole of it for the description bar")
+	_ok(not hint.is_visible_in_tree(), "groups/and is not drawn there: the bar at the foot says it")
+	_eq(MenuHintBar.text_of(slider_holder), hint.text, "groups/the bar reads the row's small print")
+	hint.text = "Changed since."
+	_eq(MenuHintBar.text_of(slider_holder), "Changed since.", "groups/as it stands now, not as it was built")
+	hint.visible = false
+	_eq(MenuHintBar.text_of(slider_holder), "", "groups/and small print the view hid says nothing")
+	hint.visible = true
 
 	var sw_holder := sw.get_parent().get_parent().get_parent() as Control
 	_ok(sw_holder.custom_minimum_size.y <= 0.0 and sw_holder.get_combined_minimum_size().y >= 44.0,
@@ -840,3 +845,76 @@ func _group_assets() -> void:
 	_ok(MenuSounds.create(_stage, MenuThemeCatalog.row_of(MenuThemeTokens.DEFAULT_ID)) == null,
 		"assets/and no sounds: the game's own menu is silent")
 	MenuThemeCatalog.clear_mods()
+
+
+# ── rebuild/ — Apply Theme builds the menu again in place ─────────────────────
+
+func _group_rebuild() -> void:
+	# The pick is SAVED (it is the next launch's theme), so the player's file
+	# is put back byte for byte, as is the choice in memory.
+	var prefs_file: Variant = _snapshot_file(AppPrefs.PREFS_PATH)
+	var theme_before := AppPrefs.menu_theme
+	AppPrefs.menu_theme = ""
+	MenuThemeCatalog.clear_mods()
+	# The production controller and its real menu, as power_tests builds them;
+	# "test" names no room, so it restores no slot.
+	var scene_before := str(SceneManager.current_scene_id)
+	SceneManager.current_scene_id = "test"
+	var room := Node3D.new()
+	add_child(room)
+	var ctl := Node3D.new()
+	ctl.name = "SpawnMenuController"
+	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	var panel := (load("res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn") as PackedScene) 		.instantiate() as XRToolsViewport2DIn3D
+	panel.name = "SpawnMenuViewport"
+	panel.scene = load("res://Scenes/UI/spawn_menu.tscn")
+	ctl.add_child(panel)
+	room.add_child(ctl)
+	for i in 8:
+		await get_tree().process_frame
+	var first: SpawnMenu2D = ctl._get_menu()
+	_ok(first != null and MenuTheme.active_id() == MenuThemeTokens.DEFAULT_ID, "rebuild/the menu comes up in the default theme")
+	if first == null:
+		room.queue_free()
+		return
+
+	# Picking is not applying.
+	var options := first.options_view()
+	var apply := options.find_child("ApplyTheme", true, false) as Button
+	var drop := options.find_child("MenuThemePick", true, false) as VRDropdown
+	_ok(apply != null and not apply.visible, "rebuild/Apply Theme is out of sight while the theme is the one worn")
+	_ok(drop != null, "rebuild/the theme dropdown is on the General page")
+	if apply == null or drop == null:
+		room.queue_free()
+		return
+	drop.item_selected.emit(MenuThemeTokens.CLASSIC_ID)
+	_eq(AppPrefs.menu_theme, MenuThemeTokens.CLASSIC_ID, "rebuild/a pick is saved as the choice")
+	_ok(apply.visible, "rebuild/and offers Apply Theme")
+	await get_tree().process_frame
+	_ok(ctl._get_menu() == first and MenuTheme.active_id() == MenuThemeTokens.DEFAULT_ID,
+		"rebuild/but the menu is not rebuilt under the pointer")
+	drop.item_selected.emit(MenuThemeTokens.DEFAULT_ID)
+	_ok(not apply.visible, "rebuild/picking the worn theme again takes Apply away")
+	drop.item_selected.emit(MenuThemeTokens.CLASSIC_ID)
+
+	apply.pressed.emit()
+	for i in 12:
+		await get_tree().process_frame
+	var second: SpawnMenu2D = ctl._get_menu()
+	_ok(second != null and second != first, "rebuild/Apply builds a new menu on the same panel")
+	_ok(not is_instance_valid(first), "rebuild/and the old one is gone")
+	_eq(MenuTheme.active_id(), MenuThemeTokens.CLASSIC_ID, "rebuild/the new menu wears the theme that was picked")
+	_ok(second != null and second._shell is MenuShell.Top, "rebuild/laid out as that theme lays it out")
+	_ok(second != null and second.theme_apply_requested.get_connections().size() == 1
+		and second.close_requested.get_connections().size() >= 1,
+		"rebuild/and is wired to the controller as the first was, once")
+	_eq(AppPrefs.mains_region_changed.get_connections().filter(
+		func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_object() == ctl).size(), 1,
+		"rebuild/with nothing the controller hears connected twice")
+
+	room.queue_free()
+	await get_tree().process_frame
+	SceneManager.current_scene_id = scene_before
+	AppPrefs.menu_theme = theme_before
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+	_restore_file(AppPrefs.PREFS_PATH, prefs_file)

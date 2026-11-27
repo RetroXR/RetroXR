@@ -249,6 +249,15 @@ func _connect_menu_signals() -> void:
 	var spawn_menu := vp.get_child(0) as SpawnMenu2D
 	if not spawn_menu:
 		return
+	_wire_menu(spawn_menu)
+	_menu_connected = true
+	await _after_first_wire()
+
+
+## Everything the controller hears from the menu. Run once for the menu the rig
+## came with and again for each one built in its place (_rebuild_menu).
+func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
+	_menu_signature = _menu_mod_signature()
 	spawn_menu.spawn_view().spawn_requested.connect(func(token: String) -> void:
 		_on_spawn_requested(token))
 	# A tile's picture of a spawnable is of the thing this builds.
@@ -286,7 +295,8 @@ func _connect_menu_signals() -> void:
 	spawn_menu.options_view().passthrough_room_mesh_changed.connect(_on_passthrough_room_mesh_changed)
 	spawn_menu.options_view().xr_display_mode_changed.connect(_on_xr_display_mode_changed)
 	spawn_menu.options_view().controller_hands_changed.connect(_on_controller_hands_changed)
-	AppPrefs.mains_region_changed.connect(_on_mains_region_changed)
+	if not AppPrefs.mains_region_changed.is_connected(_on_mains_region_changed):
+		AppPrefs.mains_region_changed.connect(_on_mains_region_changed)
 	spawn_menu.options_view().snap_angle_changed.connect(_on_snap_angle_changed)
 	spawn_menu.options_view().height_offset_changed.connect(_on_height_offset_changed)
 	spawn_menu.options_view().fov_changed.connect(_on_fov_changed)
@@ -295,8 +305,45 @@ func _connect_menu_signals() -> void:
 	spawn_menu.controller_bindings_changed.connect(_on_controller_bindings_changed)
 	spawn_menu.rebind_started.connect(_on_rebind_started)
 	spawn_menu.pad_rebind_started.connect(_on_pad_rebind_started)
-	_menu_connected = true
 
+
+## What a mod adds to the MENU ITSELF: its pages and its themes. The menu is
+## built with these, so when they change it is built again.
+var _menu_signature := ""
+
+
+static func _menu_mod_signature() -> String:
+	return "%s|%s" % [",".join(MenuPageCatalog.ids()), ",".join(MenuThemeCatalog.ids())]
+
+
+## Build the menu again in place: another theme, or mods that add or take away
+## pages. The rig, the room and everything in it are left alone; only the 2D
+## scene on the panel is swapped, and wired as the first one was. Open, it comes
+## back open on `page`.
+func _rebuild_menu(page := "options") -> void:
+	var was_open := _viewport_node.visible
+	if was_open:
+		_hide_menu()
+	print("[SpawnMenu] rebuilding the menu (theme %s)" % (AppPrefs.menu_theme if not AppPrefs.menu_theme.is_empty() else "default"))
+	# Setting the panel's scene frees the old menu and builds a new one.
+	_viewport_node.set_scene(_viewport_node.scene)
+	var spawn_menu: SpawnMenu2D = null
+	for _i in 30:
+		await get_tree().process_frame
+		spawn_menu = _get_menu()
+		if spawn_menu != null and spawn_menu.spawn_view() != null:
+			break
+	if spawn_menu == null or spawn_menu.spawn_view() == null:
+		push_error("[SpawnMenu] the rebuilt menu did not come up in 30 frames")
+		return
+	_wire_menu(spawn_menu)
+	print("[SpawnMenu] menu rebuilt with %s" % MenuTheme.active_id())
+	if was_open:
+		_show_menu()
+		spawn_menu.show_page(page)
+
+
+func _after_first_wire() -> void:
 	# Persisted OPTIONS switches that need the rig or the scene tree, so they
 	# can't be applied in AppPrefs._ready() the way the static-backed ones are.
 	_on_auto_save_changed(AppPrefs.auto_save_scene)
@@ -2059,29 +2106,35 @@ func _on_mods_apply_requested(restart: bool) -> void:
 		_hide_menu()
 
 
-## Another menu theme was picked. The menu is built from its theme, so it is
-## built again the way it is for a mod: the room reloaded round it, everything
-## in it put back. Not while something the menu owns is still coming down.
+## Apply Theme was pressed. The menu is built from its theme, so it is built
+## again, in place. (It was the room that was reloaded at first, which did
+## nothing: the rig, and the menu on it, are carried across a reload.) Not while
+## something the menu owns is still coming down.
 func _on_theme_apply_requested() -> void:
 	var spawn_menu := _get_menu()
-	var sm := get_node_or_null("/root/SceneManager")
-	if sm == null or spawn_menu == null:
+	if spawn_menu == null:
 		return
 	var why: String = spawn_menu.busy_reason()
-	if why.is_empty():
-		why = sm.reload_room()
 	if not why.is_empty():
 		print("[MenuTheme] not applied yet: %s" % why)
 		spawn_menu.notify("theme:apply", "⏳", "%s The new theme shows after that, or at the next start." % why,
 			-1.0, MenuToasts.DWELL_FAIL)
 		return
-	print("[MenuTheme] rebuilding the menu with %s" % AppPrefs.menu_theme)
-	_hide_menu()
+	_rebuild_menu("options")
 
 
 ## Runs between the rooms. A mod that mounted and failed to register is said out
 ## loud: its page has the reason, but nobody is looking at the page now.
 func _apply_mods_live() -> void:
+	_apply_mods_and_report()
+	# A mod that adds or takes away a menu page or theme: the menu is built
+	# with those, so it is built again once the room is back.
+	if _menu_mod_signature() != _menu_signature:
+		print("[SpawnMenu] the mods changed the menu's pages or themes")
+		_rebuild_menu.call_deferred("mods")
+
+
+func _apply_mods_and_report() -> void:
 	for rec: ModRecord in Mods.apply_live():
 		# LOADED, or switched off / removed on purpose (unloaded live).
 		if rec.status == ModRecord.Status.LOADED or (rec.unloaded and not rec.loaded):

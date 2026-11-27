@@ -100,11 +100,23 @@ func setup(host: XRToolsViewport2DIn3D, list: VirtualRowList, baker: MenuThumbBa
 	if bar != null:
 		bar.value_changed.connect(func(_v: float) -> void: place())
 	list.resized.connect(place)
+	# The stage is the PANEL's child, not the menu's: a menu built again in
+	# place (another theme) would leave it standing with nothing behind it.
+	list.tree_exited.connect(func() -> void: _leave_with_list.call_deferred())
 	list.visibility_changed.connect(place)
 	var curve := host.get_node_or_null("CurvedPanel") as CurvedPanel
 	if curve != null:
 		curve.curve_changed.connect(place)
 	print("[TileStage] live 3D on tiles: up to %d things kept" % KEEP)
+
+
+func _leave_with_list() -> void:
+	if is_instance_valid(_list) and _list.is_inside_tree():
+		return
+	print("[TileStage] its list is gone: put away")
+	if _baker != null and is_instance_valid(_baker) and _baker.taker == _take:
+		_baker.taker = Callable()
+	queue_free()
 
 
 func _scroll() -> ScrollContainer:

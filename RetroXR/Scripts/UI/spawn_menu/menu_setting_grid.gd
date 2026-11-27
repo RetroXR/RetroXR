@@ -289,8 +289,17 @@ static func _row(control: Control, hint: Control, first: bool) -> PanelContainer
 	if is_setting(control):
 		control.custom_minimum_size.y = 0
 	if hint != null:
-		column.add_child(hint)
-		_clamp(hint as Label, holder)
+		# The row's description is read off the bar at the foot of the page
+		# while the row is pointed at (MenuHintBar), and nowhere else: under the
+		# row as well it was the same sentence twice, and cost every row a line
+		# or two. The label is kept (the view may rewrite or hide it), out of
+		# sight in a holder that takes no room.
+		var store := Control.new()
+		store.name = "HintStore"
+		store.visible = false
+		column.add_child(store)
+		store.add_child(hint)
+		MenuHintBar.describe_from(holder, hint as Label)
 	if control is VRDropdown:
 		(control as VRDropdown).inline()
 	var sw := _switch_of(control)
@@ -319,21 +328,6 @@ static func _row(control: Control, hint: Control, first: bool) -> PanelContainer
 	return holder
 
 
-## Two lines of small print, the whole of it on the row's tooltip.
-static func _clamp(label: Label, holder: Control) -> void:
-	if label == null:
-		return
-	label.max_lines_visible = HINT_LINES
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	# The whole of it is read off the bar at the foot of the page while the row
-	# is pointed at (MenuHintBar): a tooltip waits on a pointer that holds still.
-	if not holder.has_meta(MenuHintBar.META_TEXT):
-		MenuHintBar.describe(holder, label.text)
-		label.resized.connect(func() -> void:
-			if is_instance_valid(holder):
-				MenuHintBar.describe(holder, label.text))
-
-
 ## A label that takes its row's slack will be wrapped (MenuWrap, as it enters
 ## the tree), and a wrapped label asks for up to 320 px unless it already has a
 ## floor: that is most of a column. Give it a row's floor instead.
@@ -347,7 +341,12 @@ static func _floor_labels(control: Control, holder: Control, hint: Control) -> v
 		# Small print the view wrapped itself (a setting's subtitle).
 		if label != hint and label.autowrap_mode != TextServer.AUTOWRAP_OFF \
 				and label.get_theme_font_size("font_size") <= MenuTheme.metric(&"hint_font") + 1:
-			_clamp(label, holder)
+			# A subtitle the view built into the row: on the bar, not also here.
+			if not holder.has_meta(MenuHintBar.META_SOURCE):
+				MenuHintBar.describe_from(holder, label)
+			label.set_meta(MenuHintBar.META_STOWED, true)
+			label.visible = false
+			continue
 		label.custom_minimum_size.x = LABEL_MIN_WIDTH \
 			if label.custom_minimum_size.x <= 0.0 \
 			else minf(label.custom_minimum_size.x, LABEL_MIN_WIDTH)

@@ -49,8 +49,8 @@ signal mods_apply_requested(restart: bool)
 ## ABOUT's "Show the welcome page again". The controller puts the menu away and
 ## stands the page (WelcomePanel) where it was.
 signal welcome_requested
-## Another menu theme was picked: the menu is built from its theme, so whoever
-## owns the menu builds it again (the room is reloaded round it).
+## Apply was pressed on another menu theme: the menu is built from its theme,
+## so whoever owns the menu builds it again.
 signal theme_apply_requested
 
 ## Shared core info database — populated on _ready, used by Download & Manager tabs.
@@ -702,7 +702,9 @@ func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void
 	_page_id = page_id
 	_shell.set_active(page_id)
 	# The description bar belongs to the pages laid out as settings groups.
-	_hint_bar.visible = MenuSettingGrid.enabled() and page_id in HINT_PAGES
+	# And to a mod's own page of settings rows, which are laid out the same.
+	var mod_rows := not (MenuPageCatalog.row(page_id).get("settings", []) as Array).is_empty()
+	_hint_bar.visible = MenuSettingGrid.enabled() and (page_id in HINT_PAGES or mod_rows)
 
 
 func _show_spawn_view() -> void:
