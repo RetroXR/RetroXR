@@ -40,7 +40,7 @@ const GAP := 10
 ## How solid the disc number and the region flag are over a tile's picture.
 const BADGE_ALPHA := 0.72
 ## How solid a corner button is over the picture while it is not pointed at.
-const CORNER_ALPHA := 0.7
+const CORNER_ALPHA := 0.8
 const CORNER := 46
 const ART_BOX := Vector2i(288, 384)
 const DISC_GLYPH := 0xF05EE      # md-disc
