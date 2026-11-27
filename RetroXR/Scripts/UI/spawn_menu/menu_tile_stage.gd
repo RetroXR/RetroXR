@@ -79,7 +79,28 @@ var _tiles: Dictionary = {}
 ## key -> the box behind its tile's hole.
 var _cubbies: Dictionary = {}
 var _cubby_mesh: ArrayMesh = null
-var _cubby_material: StandardMaterial3D = null
+## One for every stage, made with the menu (prepare_shared): the first box behind a
+## tile set this material, and setting it compiled its shader on this thread, 28 ms
+## of a Quest frame in the middle of a page filling (Perfetto, 2026-11-28).
+static var _cubby_material: StandardMaterial3D = null
+## A probe's switch: every thing is placed as ever but never drawn, to tell its
+## drawing's cost from the rest (DevTools/perf/menu_tiles_probe).
+static var debug_hide_things := false
+
+
+## Make what every stage shares, and its shader, now: when the menu is built, not
+## when the first thing stands in its box.
+static func prepare_shared() -> void:
+	if _cubby_material != null:
+		return
+	var began := Time.get_ticks_usec()
+	_cubby_material = StandardMaterial3D.new()
+	_cubby_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cubby_material.vertex_color_use_as_albedo = true
+	_cubby_material.cull_mode = BaseMaterial3D.CULL_BACK
+	# Asking for its RID makes its shader (BaseMaterial3D._update_shader).
+	_cubby_material.get_rid()
+	print("[TileStage] the boxes' material made in %.1f ms" % ((Time.get_ticks_usec() - began) / 1000.0))
 var _light: OmniLight3D = null
 ## The key being pointed at, how far its lift has got (0..1) and its turn.
 var _hover_key := ""
@@ -346,11 +367,21 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	# page never got its thing, and the log filled with the building of it.
 	if drop_when_hidden and _hidden():
 		return false
-	_strip(thing)
+	# A copy comes readied off the main thread (MenuThumbBaker.ready_copy): its
+	# parts already on the light layer with no shadow, and its box measured.
+	var readied := thing.has_meta(MenuThumbBaker.META_COPY)
+	var cost := MenuFrameCosts.begin()
+	if not readied:
+		_strip(thing)
+	MenuFrameCosts.end("take strip", cost)
 	thing.visible = false
+	cost = MenuFrameCosts.begin()
 	add_child(thing)
+	MenuFrameCosts.end("take enter", cost)
+	cost = MenuFrameCosts.begin()
 	_things[key] = {"thing": thing, "kind": str(job.get("kind", "cartridge")),
-		"box": MenuThumbBaker.visual_box(thing)}
+		"box": thing.get_meta(MenuThumbBaker.META_COPY_BOX) as AABB if readied else MenuThumbBaker.visual_box(thing)}
+	MenuFrameCosts.end("take box", cost)
 	_trim_others(self)
 	var over := _things.size() - KEEP
 	if over > 0:
@@ -365,8 +396,18 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 			_things.erase(old)
 			_lifts.erase(old)
 			_spins.erase(old)
-	place()
+	# Stood in its box on the NEXT frame, not this one: this frame has made it
+	# enter the tree, and on a Quest the frames here have about a millisecond to
+	# spare (menu_tiles_probe, 2026-11-28); placing it and its first draw go to the
+	# frame after.
+	_place_next_frame()
 	return true
+
+
+func _place_next_frame() -> void:
+	await get_tree().process_frame
+	if is_inside_tree():
+		place()
 
 
 ## Scenery: nothing can touch it, and the laser goes through it to the tile.
@@ -412,6 +453,7 @@ func place() -> void:
 		return
 	var began := Time.get_ticks_usec()
 	_place()
+	MenuFrameCosts.end("stage place", began if MenuFrameCosts.on else 0)
 	var ms := (Time.get_ticks_usec() - began) / 1000.0
 	stat_places += 1
 	stat_place_ms += ms
@@ -502,7 +544,7 @@ func _place() -> void:
 	for key: String in _things:
 		var thing := (_things[key] as Dictionary)["thing"] as Node3D
 		if is_instance_valid(thing):
-			thing.visible = standing.has(key)
+			thing.visible = standing.has(key) and not debug_hide_things
 		var cubby := _cubbies.get(key) as Node3D
 		if is_instance_valid(cubby):
 			cubby.visible = boxed.has(key)
@@ -603,10 +645,7 @@ func _cubby_for(key: String) -> MeshInstance3D:
 		return cubby
 	if _cubby_mesh == null:
 		_cubby_mesh = _make_cubby_mesh()
-		_cubby_material = StandardMaterial3D.new()
-		_cubby_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_cubby_material.vertex_color_use_as_albedo = true
-		_cubby_material.cull_mode = BaseMaterial3D.CULL_BACK
+	prepare_shared()
 	cubby = MeshInstance3D.new()
 	cubby.name = "Cubby"
 	cubby.mesh = _cubby_mesh
@@ -674,6 +713,12 @@ func _turn_of(key: String) -> float:
 
 
 func _process(delta: float) -> void:
+	var cost := MenuFrameCosts.begin()
+	_process_stage(delta)
+	MenuFrameCosts.end("stage process", cost)
+
+
+func _process_stage(delta: float) -> void:
 	# Something opening over the list has no signal of its own to hear.
 	_poll += delta
 	var moving := false

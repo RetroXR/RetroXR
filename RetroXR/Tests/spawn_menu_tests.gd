@@ -59,6 +59,7 @@ func _ready() -> void:
 	await _group_locate()
 	await _group_media_list()
 	await _group_case_rows()
+	_group_copy()
 
 	for n: Node in _spawned:
 		if is_instance_valid(n):
@@ -72,6 +73,74 @@ func _ready() -> void:
 ## outside the --only group is neither run nor counted.
 func _wanted(what: String) -> bool:
 	return _only.is_empty() or what.begins_with(_only)
+
+# ── copy/ — a tile's thing from a saved copy of what it draws ─────────────────
+
+## MenuThumbBaker.make_twin: every drawn mesh where it stands in the thing's
+## frame, nothing that runs or collides, nothing hidden, no rope or top_level
+## part (a tile hides those), and it survives being saved as a scene.
+func _group_copy() -> void:
+	var thing := RigidBody3D.new()
+	var box := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.8, 0.1, 0.1)
+	var arm := Node3D.new()
+	arm.position = Vector3(0.1, 0.2, 0.0)
+	arm.rotation = Vector3(0.0, 0.5, 0.0)
+	thing.add_child(arm)
+	var shown := MeshInstance3D.new()
+	shown.mesh = box
+	shown.material_override = mat
+	shown.position = Vector3(0.0, 0.05, 0.0)
+	arm.add_child(shown)
+	shown.add_child(CollisionShape3D.new())
+	var hidden_branch := Node3D.new()
+	hidden_branch.visible = false
+	thing.add_child(hidden_branch)
+	var unseen := MeshInstance3D.new()
+	unseen.mesh = box
+	hidden_branch.add_child(unseen)
+	var loose := MeshInstance3D.new()
+	loose.mesh = box
+	loose.top_level = true
+	thing.add_child(loose)
+	var empty := MeshInstance3D.new()
+	thing.add_child(empty)
+	var shape := CollisionShape3D.new()
+	thing.add_child(shape)
+	var label := Label3D.new()
+	label.text = "copy"
+	label.position = Vector3(0.0, 0.3, 0.0)
+	thing.add_child(label)
+	var copy := MenuThumbBaker.make_twin(thing)
+	_ok(copy != null and copy.get_child_count() == 2,
+		"copy/the drawn mesh and the label are copied; the hidden, top_level and empty ones and the shape are not",
+		str(copy.get_children() if copy != null else []))
+	if copy == null or copy.get_child_count() != 2:
+		thing.free()
+		return
+	var part := copy.get_child(0) as MeshInstance3D
+	var label_copy := copy.get_child(1) as Label3D
+	_ok(part != null and part.transform.is_equal_approx(arm.transform * shown.transform) and part.mesh == box
+			and part.material_override == mat,
+		"copy/a part stands where it stood in the thing's frame, with its own mesh and material")
+	_ok(part != null and part.get_child_count() == 0 and part.get_script() == null and part.owner == copy,
+		"copy/nothing under a part (its shape is gone), no script, and owned by the copy")
+	_ok(label_copy != null and label_copy.text == "copy" and label_copy.position.is_equal_approx(label.position),
+		"copy/a label keeps its text and place")
+	var packed := PackedScene.new()
+	_ok(packed.pack(copy) == OK, "copy/it packs as a scene")
+	var again := packed.instantiate() as Node3D
+	_ok(again != null and again.get_child_count() == 2 and (again.get_child(0) as MeshInstance3D).mesh != null,
+		"copy/and comes back from the scene with its parts")
+	if again != null:
+		again.free()
+	copy.free()
+	thing.free()
+	_ok(MenuThumbBaker._twin_name("thing:abc") == MenuThumbBaker._twin_name("abc")
+			and MenuThumbBaker._twin_name("abc") != MenuThumbBaker._twin_name("abd"),
+		"copy/a tile's thing and its picture share a copy, and another key has its own")
+
 
 # ── local_counts/ — a tile with no RomM badge still says what is on the device ─
 

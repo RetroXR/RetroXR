@@ -19,6 +19,10 @@
 ## The player's prefs are changed in memory only.
 extends Node
 
+## Place the second page's things without drawing them: the control leg that told the drawing of a new thing
+## (about half the late frames while a page filled, 2026-11-28) from the rest.
+const HIDE_SECOND_PAGE := false
+
 const PAGES: Array = [
 	["system", "nes"],
 	["tabs", ["Power"]],
@@ -50,6 +54,17 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://Scenes/BootScene.tscn")
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# First of every node each frame, so the stamps below bracket the frame's script work.
+	process_priority = -100000
+	MenuFrameCosts.on = true
+	process_physics_priority = -100000
+	# And a node LAST of every node: the two stamps bracket every _process of the frame. (Not the draw signals: with
+	# the renderer on its own thread they come from it, at times that are not this frame's.)
+	var last := EndStamp.new()
+	last.probe = self
+	last.process_priority = 100000
+	last.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(last)
 	AppPrefs.show_welcome = false
 	get_tree().create_timer(420.0).timeout.connect(func() -> void:
 		_say("TIMEOUT")
@@ -57,18 +72,91 @@ func _ready() -> void:
 	_run()
 
 
+## Main-thread stamps: the first physics step of a frame, this node's _process (first of all) and EndStamp's (last).
+## Physics is the steps up to this _process; scripts every node's _process; "other" the rest of the frame: what is
+## deferred to the frame's end, the menu's GUI, sending the frame to be drawn and waiting on the headset.
+class EndStamp extends Node:
+	var probe: Node = null
+
+	func _process(_delta: float) -> void:
+		probe.set("_t_end", Time.get_ticks_usec())
+
+
+var _t_phys := 0
+var _phys_this_frame := false
+var _t_proc := 0
+var _t_end := 0
+var _scripts_ms := 0.0
+var _draw_ms := 0.0
+var _split := ""
+var _scr: PackedFloat32Array = PackedFloat32Array()
+var _drw: PackedFloat32Array = PackedFloat32Array()
+
+
+func _physics_process(_delta: float) -> void:
+	if not _phys_this_frame:
+		_phys_this_frame = true
+		_t_phys = Time.get_ticks_usec()
+
+
 func _process(delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var phys_ms := (now - _t_phys) / 1000.0 if _phys_this_frame else 0.0
+	# The frame that just ended: its scripts, and what else it held; then this frame's physics.
+	_scripts_ms = (_t_end - _t_proc) / 1000.0 if _t_end >= _t_proc else 0.0
+	_draw_ms = (now - _t_end) / 1000.0 - phys_ms
+	_split = "scripts %4.1f other %4.1f | physics now %4.1f" % [_scripts_ms, _draw_ms, phys_ms]
+	var costs := MenuFrameCosts.take()
+	if not costs.is_empty():
+		_split += " [%s]" % costs
+	_phys_this_frame = false
+	# The frame's length by the wall clock, not `delta`: delta is smoothed toward the refresh rate and hides a
+	# frame that ran long.
+	var wall_ms := (now - _t_proc) / 1000.0 if _t_proc > 0 else delta * 1000.0
+	_t_proc = now
 	if not _sampling:
 		return
-	_frames.append(delta * 1000.0)
-	var rid := get_tree().root.get_viewport_rid()
-	_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid)
-		+ RenderingServer.get_frame_setup_time_cpu())
-	_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+	_scr.append(_scripts_ms)
+	_drw.append(_draw_ms)
+	_frames.append(wall_ms)
+	_note_frame(wall_ms)
+	# Asking the renderer anything waits for its thread: only now and then, or the probe makes the stalls it counts.
+	_asks += 1
+	if _asks % 36 == 0:
+		var rid := get_tree().root.get_viewport_rid()
+		_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			+ RenderingServer.get_frame_setup_time_cpu())
+		_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+
+
+var _asks := 0
 
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
+
+
+## What each late frame had in it: the main thread's process and physics time, the pipelines compiled while drawing
+## (a stall) and in the background, and the thing the baker last handed over if that was this frame or the one before.
+var _late_notes: PackedStringArray = PackedStringArray()
+var _pipes_draw := -1
+var _pipes_spec := -1
+var _pipes_other := -1
+var _prev_note := ""
+
+
+func _note_frame(ms: float) -> void:
+	var note := _split
+	var age := Engine.get_process_frames() - MenuThumbBaker.last_step_frame
+	if age <= 2:
+		note += " | handed over %d frames ago: %s" % [age, MenuThumbBaker.last_step]
+	var budget := _frame_budget()
+	# On a desk nothing is late: XENU_TILEPERF_SCRIPTS_MS notes every frame whose scripts took longer instead.
+	var by_scripts := float(OS.get_environment("XENU_TILEPERF_SCRIPTS_MS")) if OS.has_environment("XENU_TILEPERF_SCRIPTS_MS") else 0.0
+	var noted := _scripts_ms > by_scripts if by_scripts > 0.0 else ms > budget * 1.5
+	if noted and _late_notes.size() < 30:
+		_late_notes.append("late %5.1f ms | %s || before: %s" % [ms, note, _prev_note])
+	_prev_note = note
 
 
 ## Sample `seconds` of frames and say what they were.
@@ -76,6 +164,9 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 	_frames.clear()
 	_cpu.clear()
 	_gpu.clear()
+	_late_notes.clear()
+	_scr.clear()
+	_drw.clear()
 	MenuTileStage.stat_places = 0
 	MenuTileStage.stat_place_ms = 0.0
 	MenuTileStage.stat_place_worst_ms = 0.0
@@ -96,7 +187,7 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 	for ms: float in sorted:
 		total += ms
 	var mean := total / n
-	var budget := 1000.0 / maxf(DisplayServer.screen_get_refresh_rate(), 60.0)
+	var budget := _frame_budget()
 	var late := 0
 	for ms: float in sorted:
 		if ms > budget * 1.5:
@@ -106,9 +197,30 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 		sorted[mini(n - 1, int(n * 0.99))], sorted[n - 1], late, n, _mean(_cpu), _mean(_gpu),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
+	var scr_sorted := _scr.duplicate()
+	scr_sorted.sort()
+	var drw_sorted := _drw.duplicate()
+	drw_sorted.sort()
+	if scr_sorted.size() > 0:
+		_say("%-34s main thread: scripts mean %.2f p95 %.2f max %.2f | other mean %.2f p95 %.2f max %.2f" % ["",
+			_mean(_scr), scr_sorted[int(scr_sorted.size() * 0.95)], scr_sorted[-1],
+			_mean(_drw), drw_sorted[int(drw_sorted.size() * 0.95)], drw_sorted[-1]])
+	for line in _late_notes:
+		_say("    " + line)
 	if MenuTileStage.stat_places > 0:
 		_say("%-34s placed %d times in %d frames: %.2f ms each, worst %.2f" % ["", MenuTileStage.stat_places, n,
 			MenuTileStage.stat_place_ms / MenuTileStage.stat_places, MenuTileStage.stat_place_worst_ms])
+
+
+## A frame's time at the rate frames are shown: the headset's when there is one (the screen's says 90 on a Quest
+## running at 72).
+func _frame_budget() -> float:
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.is_initialized():
+		var rate := float(xr.call("get_display_refresh_rate"))
+		if rate > 1.0:
+			return 1000.0 / rate
+	return 1000.0 / maxf(DisplayServer.screen_get_refresh_rate(), 60.0)
 
 
 static func _mean(values: PackedFloat32Array) -> float:
@@ -228,6 +340,11 @@ func _run() -> void:
 		menu.show_page("options")
 		await _wait(0.5)
 		var t0 := Time.get_ticks_msec()
+		# The second page's things are placed and never drawn: what the late frames
+		# of the first page's building are, the drawing of new things or the rest.
+		MenuTileStage.debug_hide_things = HIDE_SECOND_PAGE and PAGES.find(page) == 1
+		if MenuTileStage.debug_hide_things:
+			_say("%s: its things are placed and not drawn (the control leg)" % str(page[1]))
 		name = await _open(menu, view, page)
 		await _measure("%s | 3D, building" % name, 10.0)
 		var before := -1

@@ -427,10 +427,14 @@ func _keep(key: String, tex: Texture2D) -> void:
 # ── Baking ────────────────────────────────────────────────────────────────────
 
 func _process(_delta: float) -> void:
+	var cost := MenuFrameCosts.begin()
 	_take_decoded(1 if _on_quest() else 2)
+	MenuFrameCosts.end("baker decoded", cost)
 	var now := Time.get_ticks_msec()
 	if not _busy and not _queue.is_empty() and now >= _next_at_msec and now >= _quiet_until_msec:
+		cost = MenuFrameCosts.begin()
 		_bake(_queue.pop_front())
+		MenuFrameCosts.end("baker start", cost)
 	if not _busy and _queue.is_empty() and _loading.is_empty():
 		set_process(false)
 
@@ -513,11 +517,40 @@ func _bake(job: Dictionary) -> void:
 	# The files it is made of, on loader threads first (what_it_loads): entering
 	# the tree, a thing reads its model and textures where it stands, on this
 	# thread, and a first sofa was 95 ms of that on a Quest, a first pad 330.
+	# A copy of how it looked, saved the first time it was built (_save_twin): read
+	# on a loader thread and made in a millisecond or two, where building the
+	# real thing again is its whole _ready on this thread (8-50 ms a kind on a
+	# Quest, every launch), and a Quest frame has 2-3 ms to spare.
+	var twin_name := _twin_name(key)
+	var thing: Node3D = await _load_twin(twin_name)
+	var from_twin := thing != null
+	if from_twin and bool(job.get("only_thing", false)):
+		# A copy for a tile, made and readied off this thread: straight to its tile,
+		# never through the picture stage (entering a tree and leaving it again runs
+		# every node_added listener in the room twice for each of its parts).
+		job["kind"] = str(thing.get_meta(&"kind", "thing"))
+		_queued.erase(key)
+		# Its meshes and textures were made on the worker; the renderer takes them
+		# up on its next frame. Handed over two frames on, so that frame is not also
+		# the one it enters the tree in. (Drawing it once offscreen first, to pay its
+		# first draw there, made no difference on a Quest: 8 late frames either way.)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if not is_instance_valid(thing):
+			_busy = false
+			return
+		var hand0 := Time.get_ticks_usec()
+		_hand_over(job, thing)
+		_say_steps("copy of " + rom_path, 0.0, 0, 0.0, 0.0, (Time.get_ticks_usec() - hand0) / 1000.0)
+		_next_at_msec = Time.get_ticks_msec() + rest_msec()
+		_busy = false
+		return
 	var loads_key := _loads_key(job)
-	var held_files: Array = await _load_ahead(loads_key)
+	var held_files: Array = [] if from_twin else await _load_ahead(loads_key)
 	var t0 := Time.get_ticks_usec()
 	var frame0 := Engine.get_process_frames()
-	var thing := await _build(job)
+	if not from_twin:
+		thing = await _build(job)
 	var build_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	var build_frames := Engine.get_process_frames() - frame0
 	if thing == null or not is_instance_valid(thing):
@@ -540,20 +573,25 @@ func _bake(job: Dictionary) -> void:
 	# Its own scripts settle (a case builds its model, a label is laid) and are
 	# then stopped: nothing about it runs while it sits for its picture.
 	# Two frames: a case lays its cover on the frame after it is built, and a
-	# picture taken a frame early is of a case with no cover.
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# picture taken a frame early is of a case with no cover. A copy is as it
+	# was saved, settled already.
+	if not from_twin:
+		await get_tree().process_frame
+		await get_tree().process_frame
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
 	var pose0 := Time.get_ticks_usec()
-	_learn_loads(loads_key, thing)
-	held_files.clear()
-	free_companions(thing)
+	var kind := str(thing.get_meta(&"kind", "thing"))
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
-	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
-	if job.has("token"):
-		kind = "cable" if pose_cable(thing) else "thing"
+	if not from_twin:
+		_learn_loads(loads_key, thing)
+		held_files.clear()
+		free_companions(thing)
+		kind = "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
+		if job.has("token"):
+			kind = "cable" if pose_cable(thing) else "thing"
+		_save_twin(twin_name, thing, kind)
 	job["kind"] = kind
 	if bool(job.get("only_thing", false)):
 		# Its picture is saved already: it was built to stand in front of its tile.
@@ -562,7 +600,7 @@ func _bake(job: Dictionary) -> void:
 		var pose_ms := (Time.get_ticks_usec() - pose0) / 1000.0
 		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
-		_say_steps(rom_path, build_ms, build_frames, enter_ms, pose_ms, (Time.get_ticks_usec() - hand0) / 1000.0)
+		_say_steps(("copy of " if from_twin else "") + rom_path, build_ms, build_frames, enter_ms, pose_ms, (Time.get_ticks_usec() - hand0) / 1000.0)
 		_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 		_busy = false
 		return
@@ -626,7 +664,7 @@ func _bake(job: Dictionary) -> void:
 	if is_instance_valid(thing):
 		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
-		_say_steps(rom_path, build_ms, build_frames, enter_ms, 0.0, (Time.get_ticks_usec() - hand0) / 1000.0)
+		_say_steps(("copy of " if from_twin else "") + rom_path, build_ms, build_frames, enter_ms, 0.0, (Time.get_ticks_usec() - hand0) / 1000.0)
 	if img == null or img.is_empty():
 		_fail(key, rom_path, "nothing was drawn")
 		return
@@ -655,6 +693,190 @@ func _bake(job: Dictionary) -> void:
 	_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 	_busy = false
 	baked.emit(rom_path)
+
+
+## ── Copies of things ──────────────────────────────────────────────────────────
+##
+## A tile's thing is only looked at: nothing in it runs (process off), nothing
+## touches it (MenuTileStage._strip). Yet building the real one is its whole
+## _ready on the main thread, every launch: on a Quest 3 8-50 ms a kind, over a
+## frame's 2-3 ms to spare, so a page of them was a late frame each. So the
+## first time a thing is built here, what it DRAWS is copied (make_twin: every
+## drawn mesh and label where it stands, no scripts, no bodies) and saved under
+## user://; every time after, that copy is read on a loader thread and is what
+## stands on the tile. A key that changes with the build of the game, the mods
+## and the art (_twin_name) keeps a copy from outliving what it copies.
+## XENU_NO_TWINS=1 builds the real thing every time (a probe's control leg).
+const TWIN_DIR := "user://menu_thumbs/twins"
+## Bump when what a copy holds changes.
+const TWIN_VERSION := 1
+
+
+static func _twin_name(key: String) -> String:
+	return "\n".join(PackedStringArray([key.trim_prefix("thing:"), str(TWIN_VERSION), BuildInfo.commit_hash(),
+		str(BuildInfo.is_dirty())])).md5_text()
+
+
+static func twins_enabled() -> bool:
+	return not OS.has_environment("XENU_NO_TWINS")
+
+
+## The copy saved under `twin_name`, read, made and readied for a tile on the
+## worker pool (ready_copy), waited for a frame at a time; or null when there is
+## none (or it would not load, when it is deleted). A tree that is not in the
+## scene may be made on another thread. On a Quest a frame has no more than a
+## millisecond or two to spare for this: making a copy here was 0.3-3 ms and
+## readying it for its tile 1-2 more, and the frame that did both was late
+## every time (menu_tiles_probe, 2026-11-28).
+func _load_twin(twin_name: String) -> Node3D:
+	if not twins_enabled():
+		return null
+	var path := TWIN_DIR.path_join(twin_name + ".scn")
+	if not FileAccess.file_exists(path):
+		return null
+	var began := Time.get_ticks_msec()
+	var box := {}
+	# Handed back on this thread (call_deferred): the box is never touched by two at once.
+	var land := func(made: Node3D) -> void:
+		box["copy"] = made
+		box["done"] = true
+	BackgroundTask.start(func() -> void:
+		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+		var made := packed.instantiate() as Node3D if packed != null else null
+		if made != null:
+			ready_copy(made)
+		land.call_deferred(made), false, "menu thing copy read")
+	while not box.has("done"):
+		await get_tree().process_frame
+	var twin := box.get("copy") as Node3D
+	if twin == null:
+		print("[Thumbs] the copy %s would not load: deleted, the thing is built" % path)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		return null
+	print("[Thumbs] copy %s: read, made and readied in %d ms off this thread" % [twin_name.left(8),
+		Time.get_ticks_msec() - began])
+	return twin
+
+
+## Ready a copy for a tile where it was made, off the main thread: what
+## MenuTileStage._strip does to a thing (its light layer, no shadow; a copy has no
+## bodies and draws no rope) and its box, which the stage would measure. Marked
+## META_COPY so that the stage takes it as it is.
+const META_COPY := &"_menu_copy"
+const META_COPY_BOX := &"_menu_copy_box"
+
+
+static func ready_copy(copy: Node3D) -> void:
+	copy.process_mode = Node.PROCESS_MODE_DISABLED
+	for node: Node in copy.find_children("*", "GeometryInstance3D", true, false):
+		var drawn := node as GeometryInstance3D
+		drawn.layers |= MenuTileStage.LIGHT_LAYER
+		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	copy.set_meta(META_COPY_BOX, visual_box(copy))
+	copy.set_meta(META_COPY, true)
+
+
+## Save what `thing` draws, as it stands now, for every later build of it.
+func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
+	if not twins_enabled():
+		return
+	var began := Time.get_ticks_usec()
+	var twin := make_twin(thing)
+	if twin == null:
+		print("[Thumbs] %s draws nothing to copy" % thing.name)
+		return
+	twin.set_meta(&"kind", kind)
+	var parts := twin.get_child_count()
+	var main_ms := (Time.get_ticks_usec() - began) / 1000.0
+	var what := str(thing.name)
+	var dir := ProjectSettings.globalize_path(TWIN_DIR)
+	var file := dir.path_join(twin_name + ".scn")
+	# Packed and written on the worker: a tree that is in no scene may be. Packing
+	# it here was up to 50 ms on top of the thing's own first build.
+	BackgroundTask.start(func() -> void:
+		var packed := PackedScene.new()
+		var err := packed.pack(twin)
+		twin.free()
+		if err != OK:
+			print("[Thumbs] could not copy %s: %s" % [what, error_string(err)])
+			return
+		DirAccess.make_dir_recursive_absolute(dir)
+		var saved := ResourceSaver.save(packed, file + ".tmp.scn")
+		if saved == OK:
+			saved = DirAccess.rename_absolute(file + ".tmp.scn", file)
+		if saved != OK:
+			print("[Thumbs] could not save the copy %s (%s)" % [file, error_string(saved)])
+		else:
+			print("[Thumbs] copied %s: %d parts, %d KB (%.1f ms on the main thread)" % [what, parts,
+				FileAccess.get_size(file) / 1024, main_ms]), false, "menu thing copy write")
+
+
+## What `thing` draws, as a tree of its own: a copy of every drawn mesh, label
+## and sprite where it stands in `thing`'s frame, with no scripts, children or
+## bodies. A skinned mesh is baked in its current pose. A cord's rope (drawn in
+## the world's frame) and whatever is top_level are left out, as a tile hides
+## them. Null when it draws nothing.
+static func make_twin(thing: Node3D) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Copy"
+	var inv := thing.global_transform.affine_inverse() if thing.is_inside_tree() else Transform3D()
+	var nodes: Array[Node] = [thing]
+	nodes.append_array(thing.find_children("*", "GeometryInstance3D", true, false))
+	for node: Node in nodes:
+		var geo := node as GeometryInstance3D
+		if geo == null or not _drawn_under(thing, geo) or not geo.visible:
+			continue
+		if node.is_class("VerletRope") or (geo != thing and geo.top_level):
+			continue
+		var copy: GeometryInstance3D = null
+		var mi := geo as MeshInstance3D
+		if mi != null and mi.mesh == null:
+			continue
+		if mi != null and mi.skin != null and mi.get_node_or_null(mi.skeleton) is Skeleton3D:
+			var posed := MeshInstance3D.new()
+			posed.mesh = mi.bake_mesh_from_current_skeleton_pose()
+			posed.material_override = mi.material_override
+			for i in mi.get_surface_override_material_count():
+				posed.set_surface_override_material(i, mi.get_surface_override_material(i))
+			copy = posed
+		else:
+			copy = _bare_copy(geo)
+			if copy == null:
+				continue
+			if copy is MeshInstance3D:
+				(copy as MeshInstance3D).skin = null
+				(copy as MeshInstance3D).skeleton = NodePath()
+		copy.name = "Part%d" % root.get_child_count()
+		copy.transform = inv * geo.global_transform if thing.is_inside_tree() else _local_to(thing, geo)
+		copy.visible = true
+		root.add_child(copy)
+		copy.owner = root
+	if root.get_child_count() == 0:
+		root.free()
+		return null
+	return root
+
+
+## A node of `geo`'s own class with its stored properties (its mesh, materials,
+## layers, ranges, instance shader parameters) and nothing under it. Not
+## duplicate(): that copies the whole subtree first, and a thing's first part is
+## often the parent of the rest (a brick's Body, a plug's tip), which made one
+## copy 13-28 ms on a desk.
+const _NOT_COPIED := ["script", "name", "owner", "unique_name_in_owner", "scene_file_path"]
+
+
+static func _bare_copy(geo: GeometryInstance3D) -> GeometryInstance3D:
+	var made: Object = ClassDB.instantiate(geo.get_class())
+	var copy := made as GeometryInstance3D
+	if copy == null:
+		if made != null and not (made is RefCounted):
+			made.free()
+		return null
+	for prop: Dictionary in geo.get_property_list():
+		if int(prop["usage"]) & PROPERTY_USAGE_STORAGE == 0 or _NOT_COPIED.has(prop["name"]):
+			continue
+		copy.set(prop["name"], geo.get(prop["name"]))
+	return copy
 
 
 ## Give the thing to whoever wants it standing in the menu, or free it.
@@ -803,6 +1025,8 @@ func learned_loads() -> Dictionary:
 func _say_steps(rom_path: String, build_ms: float, build_frames: int, enter_ms: float, pose_ms: float,
 		hand_ms: float) -> void:
 	var build_at_once := build_ms if build_frames <= 1 else 0.0
+	last_step = "%s b%.0f e%.0f p%.0f h%.0f" % [rom_path.get_file(), build_at_once, enter_ms, pose_ms, hand_ms]
+	last_step_frame = Engine.get_process_frames()
 	if maxf(maxf(build_at_once, enter_ms), maxf(pose_ms, hand_ms)) < STEP_SAID_MS:
 		return
 	print("[Thumbs] steps of %s: build %.1f ms over %d frames, enter %.1f, pose %.1f, hand over %.1f"
@@ -810,15 +1034,27 @@ func _say_steps(rom_path: String, build_ms: float, build_frames: int, enter_ms: 
 
 
 const STEP_SAID_MS := 8.0
+## The last thing handed over and its steps, and the frame it was, for a probe to put next to a late frame.
+static var last_step := ""
+static var last_step_frame := -1
 
 
 func _hand_over(job: Dictionary, thing: Node3D) -> void:
-	# Again, for a cord made a frame or two after the thing appeared.
-	free_companions(thing)
+	var cost := MenuFrameCosts.begin()
+	# Again, for a cord made a frame or two after the thing appeared. A copy has none.
+	if not thing.has_meta(META_COPY):
+		free_companions(thing)
+	MenuFrameCosts.end("hand companions", cost)
 	if not _takers.is_empty():
-		_stage.remove_child(thing)
+		cost = MenuFrameCosts.begin()
+		if thing.get_parent() == _stage:
+			_stage.remove_child(thing)
+		MenuFrameCosts.end("hand remove", cost)
 		for taker: Callable in _takers.duplicate():
-			if taker.is_valid() and bool(taker.call(job, thing)):
+			cost = MenuFrameCosts.begin()
+			var took := taker.is_valid() and bool(taker.call(job, thing))
+			MenuFrameCosts.end("hand take", cost)
+			if took:
 				return
 	thing.queue_free()
 

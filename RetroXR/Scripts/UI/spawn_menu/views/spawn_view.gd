@@ -393,6 +393,7 @@ func _build() -> void:
 	_thumbs = MenuThumbBaker.new()
 	_thumbs.name = "ThumbBaker"
 	add_child(_thumbs)
+	MenuTileStage.prepare_shared()
 	# A picture landed: its tile is rebound the way one is when its art lands.
 	_thumbs.baked.connect(func(rom_path: String) -> void:
 		if rom_path.begins_with("token:"):

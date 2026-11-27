@@ -261,11 +261,13 @@ func _group_press() -> void:
 	_ok(trigger != null and trigger.collision_layer == SeatTrigger.POINTABLE_LAYER, "press: the cushion has a pointable trigger")
 	# The light's pictures are painted on the worker pool (a first sofa spent 100 ms painting them in its setup on a
 	# Quest): aimed at before they land, nothing is shown, never the bare Decal (which lights the whole box).
+	# One check either way, so the case count does not depend on whether the paint job beat this line.
 	var early := trigger.hover_light()
-	if early != null and early.texture_albedo == null:
-		trigger.pointer_event(_event(XRToolsPointerEvent.Type.ENTERED, trigger))
-		_ok(not early.visible, "press: aimed at before its pictures are painted, the light stays hidden (not a lit box)")
-		trigger.pointer_event(_event(XRToolsPointerEvent.Type.EXITED, trigger))
+	var painted_already := early != null and early.texture_albedo != null and early.texture_emission != null
+	trigger.pointer_event(_event(XRToolsPointerEvent.Type.ENTERED, trigger))
+	_ok(early != null and (painted_already or not early.visible),
+		"press: aimed at before its pictures are painted, the light stays hidden (not a lit box)")
+	trigger.pointer_event(_event(XRToolsPointerEvent.Type.EXITED, trigger))
 	for i in 120:
 		if early == null or (early.texture_albedo != null and early.texture_emission != null):
 			break

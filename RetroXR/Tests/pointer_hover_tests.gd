@@ -93,6 +93,29 @@ func _hit_cases() -> void:
 	late.free()
 	_ok(hover._find_control_cached(Vector2(170, 80)) == null,
 		"hit/a freed top-level control is dropped from the cached roots")
+	# What is not a root does not throw the roots away: the spawn menu's tiles build
+	# their 3D things in a viewport inside the menu's, and a tile's Controls are
+	# under its grid. Each of those cost a walk of the whole menu (20 ms on a Quest).
+	var walks := hover.rebuilds
+	var things := Node3D.new()
+	things.add_child(MeshInstance3D.new())
+	vp.add_child(things)
+	var inner := SubViewport.new()
+	inner.add_child(Control.new())
+	vp.add_child(inner)
+	var tile := _button("tile", root)
+	await get_tree().process_frame
+	_ok(hover._find_control_cached(tile.get_global_rect().get_center()) == tile and hover.rebuilds == walks,
+		"hit/3D nodes, a nested viewport's controls and a control under a control leave the roots as they were")
+	things.free()
+	inner.free()
+	tile.free()
+	_ok(hover._find_control_cached(Vector2(5, 5)) == PointerHover.find_control(vp, Vector2(5, 5)) and hover.rebuilds == walks,
+		"hit/nor does their leaving")
+	var floater_again := floater.top_level
+	floater.free()
+	_ok(hover._find_control_cached(Vector2(30, 75)) == null and hover.rebuilds == walks + 1 and floater_again,
+		"hit/a root leaving still throws them away, once")
 	vp.queue_free()
 	await get_tree().process_frame
 

@@ -614,6 +614,12 @@ func _note_menu_verb_used() -> void:
 # ── Scroll driving ────────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
+	var cost := MenuFrameCosts.begin()
+	_process_menu(delta)
+	MenuFrameCosts.end("controller", cost)
+
+
+func _process_menu(delta: float) -> void:
 	_tick_height_key(delta)
 	var menu_visible: bool = _viewport_node.visible
 

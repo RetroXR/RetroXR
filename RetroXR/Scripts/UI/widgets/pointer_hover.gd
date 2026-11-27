@@ -32,11 +32,23 @@ var _mouse_chain: Array = []
 ## under the viewport: the spawn menu holds ~3400, which cost ~6 ms a call on a
 ## desktop CPU — several times that on a Quest, and a move arrives every frame
 ## for every extra laser, so a second laser on the menu dropped the frame rate.
-## Rebuilt only after a node enters or leaves this viewport (flipping a live
-## Control's top_level does not rebuild it; nothing in the menus does that).
+## Rebuilt only after a root enters or leaves this viewport (flipping a live
+## Control's top_level later than the next move does not rebuild it; nothing in
+## the menus does that).
 var _roots: Array[Control] = []
 var _roots_dirty := true
 var _watching := false
+## The roots' instance ids, and the Controls that entered this viewport since they
+## were collected: a node arriving or leaving throws the roots away only when it is
+## (or became, by the next move) a root itself. The spawn menu's tiles build their
+## 3D things in a viewport inside this one (MenuThumbBaker), one a second while a
+## page fills, and every one of them threw the roots away, so the next move walked
+## all 3,600 nodes again: 20 ms of a Quest frame, once a second (Perfetto,
+## 2026-11-28). A tile's own Controls are under the grid's, never roots.
+var _root_ids: Dictionary = {}
+var _added: Array[int] = []
+## How many times the roots were collected (a suite reads it).
+var rebuilds := 0
 
 
 func _init(viewport: Viewport) -> void:
@@ -54,19 +66,41 @@ func _find_control_cached(at: Vector2) -> Control:
 		return null
 	if not _watching and _viewport.is_inside_tree():
 		var tree := _viewport.get_tree()
-		tree.node_added.connect(_on_tree_changed)
-		tree.node_removed.connect(_on_tree_changed)
+		tree.node_added.connect(_on_added)
+		tree.node_removed.connect(_on_removed)
 		_watching = true
+	if not _roots_dirty:
+		for id: int in _added:
+			var c := instance_from_id(id) as Control
+			if c != null and c.is_inside_tree() and c.get_viewport() == _viewport and is_root(c):
+				_roots_dirty = true
+				break
+	_added.clear()
 	if _roots_dirty or not _watching:
 		_roots.clear()
 		_collect_roots(_viewport, _roots)
+		_root_ids.clear()
+		for root: Control in _roots:
+			_root_ids[root.get_instance_id()] = true
+		rebuilds += 1
 		_roots_dirty = not _watching
 	return _find_in_roots(_roots, at)
 
 
-func _on_tree_changed(node: Node) -> void:
-	if not _roots_dirty and is_instance_valid(_viewport) and _viewport.is_ancestor_of(node):
+func _on_added(node: Node) -> void:
+	if not _roots_dirty and node is Control and is_instance_valid(_viewport) and _viewport.is_ancestor_of(node):
+		_added.append(node.get_instance_id())
+
+
+func _on_removed(node: Node) -> void:
+	if not _roots_dirty and _root_ids.has(node.get_instance_id()):
 		_roots_dirty = true
+
+
+## Whether `control` is a gui root as _collect_roots finds them: top level, or
+## with no Control for a parent.
+static func is_root(control: Control) -> bool:
+	return control.top_level or not (control.get_parent() is Control)
 
 
 ## An extra pointer is gone from the panel, or is the mouse now.
