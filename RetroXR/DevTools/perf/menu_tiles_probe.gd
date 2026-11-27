@@ -150,6 +150,9 @@ func _note_frame(ms: float) -> void:
 	var age := Engine.get_process_frames() - MenuThumbBaker.last_step_frame
 	if age <= 2:
 		note += " | handed over %d frames ago: %s" % [age, MenuThumbBaker.last_step]
+	var landed := Engine.get_process_frames() - MenuThumbBaker.last_copy_frame
+	if landed <= 4:
+		note += " | a copy landed %d frames ago" % landed
 	var budget := _frame_budget()
 	# On a desk nothing is late: XENU_TILEPERF_SCRIPTS_MS notes every frame whose scripts took longer instead.
 	var by_scripts := float(OS.get_environment("XENU_TILEPERF_SCRIPTS_MS")) if OS.has_environment("XENU_TILEPERF_SCRIPTS_MS") else 0.0

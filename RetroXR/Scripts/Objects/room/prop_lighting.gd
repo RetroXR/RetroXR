@@ -46,6 +46,25 @@ const FLAT_SHADERS := {
 }
 const SURFACE_SHADER := "res://Shaders/pbr_surface.gdshader"
 
+## On a node: nothing under it is a prop. The spawn menu's tile stage and its
+## picture stage are, by the tree, inside the room (the player rig is a room's
+## child), and every thing standing on a tile had its materials swapped for the
+## prop shader as it arrived: on a Quest a late frame for each, the tiles lit by
+## the room's volume instead of their own light, and the copies the menu saves of
+## them carrying the prop shader (MenuThumbBaker.make_twin).
+const META_SKIP := &"_prop_lighting_skip"
+
+
+## Whether `node` is under a node marked META_SKIP (itself included).
+static func skipped(node: Node) -> bool:
+	var at := node
+	while at != null:
+		if at.has_meta(META_SKIP):
+			return true
+		at = at.get_parent()
+	return false
+
+
 ## Room to convert. Empty means this node's parent.
 @export var room_path: NodePath
 
@@ -111,7 +130,7 @@ func _start(room: Node3D, shader: Shader, volume: Dictionary) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is MeshInstance3D and is_instance_valid(_room) and _room.is_ancestor_of(node):
+	if node is MeshInstance3D and is_instance_valid(_room) and _room.is_ancestor_of(node) and not skipped(node):
 		_pending[node.get_instance_id()] = weakref(node)
 		if not _flush_queued:
 			_flush_queued = true
@@ -183,7 +202,7 @@ func _on_volume_changed(volume: Dictionary) -> void:
 
 
 func _convert(mi: MeshInstance3D) -> void:
-	if mi.layers & layers == 0:
+	if mi.layers & layers == 0 or skipped(mi):
 		return
 	if _in_controller_art(mi):
 		return

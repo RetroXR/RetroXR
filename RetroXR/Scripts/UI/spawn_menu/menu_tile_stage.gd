@@ -128,6 +128,13 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	_list = list
 	_baker = baker
 	baker.add_taker(_take)
+	# Not a room prop (PropLighting): the things here are lit by their own light.
+	set_meta(PropLighting.META_SKIP, true)
+	# Placed just before each frame is drawn (_before_draw), never moved by a
+	# physics tick: nothing here is eased between ticks. With it on, every part
+	# of every thing was the interpolation's to keep (SceneTreeFTI), and the
+	# frames after a 20-part console arrived spent 7 ms there on a Quest.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_light = OmniLight3D.new()
 	_light.name = "TileLight"
 	_light.shadow_enabled = false

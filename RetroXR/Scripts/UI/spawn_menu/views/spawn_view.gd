@@ -3284,6 +3284,13 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 	_tile_rows_due.erase(vbox)
 	if not is_instance_valid(vbox):
 		return
+	var began := Time.get_ticks_usec()
+	var tiled := 0
+	# A page's rows become tiles a few a frame: a tile is about 0.6 ms on a desk
+	# and three or four times that on a Quest, where a frame has only a
+	# millisecond or two to spare, and an 11-tile page was a 70 ms frame. Rows
+	# still waiting are hidden, so the list never shows them as rows.
+	var budget_us := 2000 if MenuThumbBaker._on_quest() else 8000
 	var flow: HFlowContainer = null
 	for child: Node in vbox.get_children():
 		# A tab that was just cleared still holds what it is about to lose:
@@ -3311,9 +3318,34 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			vbox.add_child(flow)
 			vbox.move_child(flow, btn.get_index())
+		if tiled > 0 and Time.get_ticks_usec() - began > budget_us:
+			_tile_rows_later(vbox)
+			break
 		vbox.remove_child(btn)
 		flow.add_child(btn)
 		_as_spawn_tile(btn)
+		if btn.has_meta(META_TILE_WAITING):
+			btn.remove_meta(META_TILE_WAITING)
+			btn.visible = true
+		tiled += 1
+
+
+## Rows of `vbox` not made tiles yet: hidden until they are, on the next frame.
+const META_TILE_WAITING := &"_tile_waiting"
+
+
+func _tile_rows_later(vbox: VBoxContainer) -> void:
+	for child: Node in vbox.get_children():
+		var btn := child as Button
+		if btn != null and btn.visible and not child.is_queued_for_deletion():
+			btn.set_meta(META_TILE_WAITING, true)
+			btn.visible = false
+	if _tile_rows_due.has(vbox):
+		return
+	_tile_rows_due.append(vbox)
+	await get_tree().process_frame
+	if is_instance_valid(vbox):
+		_tile_rows(vbox)
 
 
 ## Restyle one row's button as a tile: its picture, and its name under it.

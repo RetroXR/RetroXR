@@ -58,6 +58,27 @@ func _ready() -> void:
 	_ok(orm_mat != null and is_zero_approx(float(orm_mat.get_shader_parameter("metallic"))),
 		"metal/orm: an ORM-packed material is not flattened into all-metal")
 
+	# The spawn menu's tile stages are, by the tree, inside the room: what stands
+	# there is not a prop (META_SKIP), arriving after the start or there before it.
+	var stage := Node3D.new()
+	stage.set_meta(PropLighting.META_SKIP, true)
+	room.add_child(stage)
+	var shelf := Node3D.new()
+	stage.add_child(shelf)
+	var on_tile := _mesh(StandardMaterial3D.new())
+	shelf.add_child(on_tile)
+	await get_tree().process_frame
+	_ok(on_tile.get_surface_override_material(0) == null,
+		"skip/a mesh arriving under a META_SKIP node keeps its own material")
+	lighting._convert(on_tile)
+	_ok(on_tile.get_surface_override_material(0) == null,
+		"skip/nor is one converted when walked directly (the start's pass)")
+	var beside := _mesh(StandardMaterial3D.new())
+	room.add_child(beside)
+	await get_tree().process_frame
+	_ok(beside.get_surface_override_material(0) is ShaderMaterial,
+		"skip/a mesh beside the stage is still a prop")
+
 	var spawned := _mesh(src)
 	room.add_child(spawned)
 	await get_tree().process_frame

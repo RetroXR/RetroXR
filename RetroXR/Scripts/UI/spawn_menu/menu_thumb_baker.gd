@@ -214,11 +214,45 @@ static func shipped_name(token: String) -> String:
 	return "%s_%s.webp" % [plain.left(48), token.md5_text().left(6)]
 
 
+## The shipped picture, read on a loader thread: null until it is in, and
+## `baked` says "token:<token>" when it is. Loading them here, on this thread,
+## was a millisecond a tile on a desk and four on a Quest, a page of tiles all
+## in the frame the page opened.
 func _shipped_picture(token: String) -> Texture2D:
-	if not _shipped.has(token):
-		var path := SHIPPED_DIR.path_join(shipped_name(token))
-		_shipped[token] = load(path) as Texture2D if ResourceLoader.exists(path) else null
-	return _shipped[token]
+	if _shipped.has(token):
+		return _shipped[token]
+	if _shipped_reading.values().has(token):
+		return null
+	var path := SHIPPED_DIR.path_join(shipped_name(token))
+	if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+		_shipped[token] = null
+		return null
+	_shipped_reading[path] = token
+	set_process(true)
+	return null
+
+
+## Whether `token`'s shipped picture is still being read.
+func _shipped_pending(token: String) -> bool:
+	return _shipped_reading.values().has(token)
+
+
+## path -> token, for shipped pictures on a loader thread.
+var _shipped_reading: Dictionary = {}
+
+
+## The shipped pictures that are in, a few a frame, and their tiles told.
+func _take_shipped(limit: int) -> void:
+	for path: String in _shipped_reading.keys():
+		if limit <= 0:
+			return
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var token: String = _shipped_reading[path]
+		_shipped_reading.erase(path)
+		_shipped[token] = ResourceLoader.load_threaded_get(path) as Texture2D
+		limit -= 1
+		baked.emit("token:" + token)
 
 
 ## The picture of what a spawn token gives (a chair, a pad, a power cord): the
@@ -231,6 +265,8 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 		var shipped := _shipped_picture(token)
 		if shipped != null:
 			return shipped
+		if _shipped_pending(token):
+			return null
 	if not enabled() or not token_builder.is_valid():
 		return null
 	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
@@ -429,13 +465,14 @@ func _keep(key: String, tex: Texture2D) -> void:
 func _process(_delta: float) -> void:
 	var cost := MenuFrameCosts.begin()
 	_take_decoded(1 if _on_quest() else 2)
+	_take_shipped(4)
 	MenuFrameCosts.end("baker decoded", cost)
 	var now := Time.get_ticks_msec()
 	if not _busy and not _queue.is_empty() and now >= _next_at_msec and now >= _quiet_until_msec:
 		cost = MenuFrameCosts.begin()
 		_bake(_queue.pop_front())
 		MenuFrameCosts.end("baker start", cost)
-	if not _busy and _queue.is_empty() and _loading.is_empty():
+	if not _busy and _queue.is_empty() and _loading.is_empty() and _shipped_reading.is_empty():
 		set_process(false)
 
 
@@ -484,6 +521,8 @@ func _ensure_stage() -> void:
 
 	_stage = Node3D.new()
 	_stage.name = "Stage"
+	# Not a room prop (PropLighting): a thing is drawn and copied as it is.
+	_stage.set_meta(PropLighting.META_SKIP, true)
 	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_viewport.add_child(_stage)
 	print("[Thumbs] stage made: %d px, one bake every %d ms, %d pictures kept"
@@ -533,7 +572,7 @@ func _bake(job: Dictionary) -> void:
 		# Its meshes and textures were made on the worker; the renderer takes them
 		# up on its next frame. Handed over two frames on, so that frame is not also
 		# the one it enters the tree in. (Drawing it once offscreen first, to pay its
-		# first draw there, made no difference on a Quest: 8 late frames either way.)
+		# first draw there, made no difference on a Quest, twice: 2026-11-28.)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if not is_instance_valid(thing):
@@ -708,8 +747,9 @@ func _bake(job: Dictionary) -> void:
 ## and the art (_twin_name) keeps a copy from outliving what it copies.
 ## XENU_NO_TWINS=1 builds the real thing every time (a probe's control leg).
 const TWIN_DIR := "user://menu_thumbs/twins"
-## Bump when what a copy holds changes.
-const TWIN_VERSION := 1
+## Bump when what a copy holds changes. 2: copies made on a headset had their
+## materials swapped for PropLighting's prop shader (its room volume with them).
+const TWIN_VERSION := 2
 
 
 static func _twin_name(key: String) -> String:
@@ -740,6 +780,7 @@ func _load_twin(twin_name: String) -> Node3D:
 	var land := func(made: Node3D) -> void:
 		box["copy"] = made
 		box["done"] = true
+		last_copy_frame = Engine.get_process_frames()
 	BackgroundTask.start(func() -> void:
 		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
 		var made := packed.instantiate() as Node3D if packed != null else null
@@ -1037,6 +1078,8 @@ const STEP_SAID_MS := 8.0
 ## The last thing handed over and its steps, and the frame it was, for a probe to put next to a late frame.
 static var last_step := ""
 static var last_step_frame := -1
+## The frame the last copy came back from the worker pool (for the same probe).
+static var last_copy_frame := -1
 
 
 func _hand_over(job: Dictionary, thing: Node3D) -> void:
