@@ -59,9 +59,29 @@ static func register_mod_theme(theme_id: String, row: Dictionary, mod_id: String
 	for page_id: String in pages:
 		if not PAGE_IDS.has(page_id):
 			return "a theme can replace one of %s; not '%s'" % [", ".join(PAGE_IDS), page_id]
+	for key: String in ["fonts", "icons", "sounds"]:
+		if not (row.get(key, {}) is Dictionary):
+			return "a theme's %s must be a table of name to file" % key
+	for slot: String in row.get("fonts", {}):
+		if not MenuThemeAssets.FONT_SLOTS.has(slot):
+			return "a theme's fonts are %s; not '%s'" % [", ".join(MenuThemeAssets.FONT_SLOTS), slot]
+	for sound: String in row.get("sounds", {}):
+		if not MenuThemeAssets.SOUND_NAMES.has(sound):
+			return "a theme's sounds are %s; not '%s'" % [", ".join(MenuThemeAssets.SOUND_NAMES), sound]
 	_overlay.add(theme_id, {"label": str(row["label"]), "tokens": tokens,
-		"shell": str(row.get("shell", "")), "pages": (pages as Dictionary).duplicate()}, mod_id)
+		"shell": str(row.get("shell", "")), "pages": (pages as Dictionary).duplicate(),
+		"fonts": (row.get("fonts", {}) as Dictionary).duplicate(),
+		"icons": (row.get("icons", {}) as Dictionary).duplicate(),
+		"background": str(row.get("background", "")),
+		"background_opacity": clampf(float(row.get("background_opacity", 1.0)), 0.0, 1.0),
+		"sounds": (row.get("sounds", {}) as Dictionary).duplicate(),
+		"sound_volume_db": clampf(float(row.get("sound_volume_db", -8.0)), -40.0, 6.0)}, mod_id)
 	return ""
+
+
+## A theme's whole row: what MenuThemeAssets reads its files from.
+static func row_of(theme_id: String) -> Dictionary:
+	return _table().get(theme_id, {})
 
 
 ## The script a theme lays the menu out with (it extends MenuShell), or "".

@@ -1,0 +1,9 @@
+{
+  "id": "xenu.theme_assets_example",
+  "name": "Menu Theme Assets Example",
+  "version": "1.0.0",
+  "author": "RetroXR",
+  "description": "A menu theme that brings files: a font, a background picture, two page icons and sounds.",
+  "api_version": 1,
+  "entry": "res://mods/xenu.theme_assets_example/mod_main.gd"
+}

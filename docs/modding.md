@@ -1369,8 +1369,9 @@ that node; move its `PackMount` after `ready` if your pack sits elsewhere.
 
 ## The menu: themes and pages
 
-Three working examples are in `docs/examples/mods/`: copy one into `RetroXR/mods/`.
-`xenu.theme_example` is a theme of colors alone, `xenu.menu_page_example` a page of
+Four working examples are in `docs/examples/mods/`: copy one into `RetroXR/mods/`.
+`xenu.theme_example` is a theme of colors alone, `xenu.theme_assets_example` one that
+brings a font, a background, page icons and sounds, `xenu.menu_page_example` a page of
 settings under OPTIONS, and `xenu.menu_shell_example` a theme with code (its own
 frame and ABOUT page) plus a scene page of its own. See any of them without
 packing it: `menu_look_probe -- --mods=<id> --theme=<theme id>` (windowed).
@@ -1399,6 +1400,39 @@ same tables from a file instead.
 The flags change the layout, not only the paint: `top_nav` (a row of pages across
 the top instead of the rail), `wrapping_tabs`, `setting_groups`, `spawn_tiles`,
 `switch_captions`, `native_controls`.
+
+A theme can bring files, each in your mod's own folder:
+
+```gdscript
+const DIR := "res://mods/you.mymod/"
+api.register_menu_theme("you.mymod:dusk", {
+	"label": "Dusk",
+	"fonts": {"heading": DIR + "Display.ttf"},        # body, heading, icons
+	"icons": {"spawn": DIR + "spawn.png"},            # by page id
+	"background": DIR + "background.png", "background_opacity": 1.0,
+	"sounds": {"press": DIR + "press.wav", "hover": DIR + "hover.wav"},
+	"sound_volume_db": -10.0,
+})
+```
+
+- **`fonts`**: `body` is the menu's text, `heading` its titles and group names. `icons`
+  is a glyph font tried before the game's, so a glyph it has at one of the game's
+  codepoints (`MenuIcons`) is drawn in place of the game's. `.ttf` / `.otf`.
+- **`icons`**: a picture for a page's button, by page id (`spawn scene net cores mods
+  controls graphics options about`, or a mod page's id). White on transparent: the menu
+  tints it as it does a glyph. The built-in frames use it; your own shell gets it from
+  `MenuShell.page_icon(page_id, glyph, px)`.
+- **`background`**: a picture behind the whole menu, scaled to cover and cut to the
+  panel's corners. It shows only through colors you make see-through (`page`,
+  `surface`, `tile` with an alpha), and in a headset a busy picture behind text is
+  hard to read: keep it dark and low in contrast.
+- **`sounds`**: `hover`, `press`, `page` (the page changed), `open`, `close`. `.wav`,
+  `.ogg` or `.mp3`, short. The game's own themes are silent. `sound_volume_db` is
+  -40 to 6, default -8; a hover is played 6 dB under it.
+
+A file that is missing or will not load is logged and gone without. The game ships
+no fonts, pictures or sounds for you to reuse here: bring only what you have the
+right to distribute.
 
 A theme can also bring code:
 

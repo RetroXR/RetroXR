@@ -406,7 +406,9 @@ func _build_ui() -> void:
 		"content": content,
 		"footer": _hint_bar,
 		"on_page": show_page,
-		"on_close": func() -> void: close_requested.emit(),
+		"on_close": func() -> void:
+			_sound("close")
+			close_requested.emit(),
 	})
 
 	_spawn_view = SpawnMenuSpawnView.create(self)
@@ -530,6 +532,9 @@ func _build_ui() -> void:
 	add_child(_toasts)
 
 	_build_mod_pages(content)
+	_sounds = MenuSounds.create(self, MenuThemeCatalog.row_of(MenuTheme.active_id()))
+	if _sounds != null:
+		add_child(_sounds)
 	_options_view.menu_theme_picked.connect(func(_id: String) -> void: theme_apply_requested.emit())
 	_show_spawn_view()
 	# It was built: a theme with code of its own is cleared to be used again.
@@ -580,6 +585,13 @@ func _choose_theme() -> void:
 
 
 var _theme_note := ""
+## Null under a theme with no sounds, which is every theme the game ships.
+var _sounds: MenuSounds = null
+
+
+func _sound(sound: String) -> void:
+	if _sounds != null:
+		_sounds.play(sound)
 
 
 func _theme_guard_clear() -> void:
@@ -685,6 +697,8 @@ func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void
 	for id: String in _extra_pages:
 		(_extra_pages[id] as Control).visible = id == page_id
 	_active_scroll = scroll
+	if page_id != _page_id:
+		_sound("page")
 	_page_id = page_id
 	_shell.set_active(page_id)
 	# The description bar belongs to the pages laid out as settings groups.
@@ -781,6 +795,7 @@ func _refresh_controls_platforms() -> void:
 ## Driven by the controller's _show_menu/_hide_menu — this Control is always
 ## visible, it is the Viewport2Din3D node in the world that gets toggled.
 func on_menu_shown() -> void:
+	_sound("open")
 	if _spawn_view:
 		_spawn_view.on_menu_shown()
 	# Deferred so it lands after the menu has finished appearing rather than in

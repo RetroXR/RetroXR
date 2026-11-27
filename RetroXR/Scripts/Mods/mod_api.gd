@@ -634,6 +634,11 @@ func register_mains_region(region_id: String, spec: Dictionary) -> bool:
 ## "#rrggbbaa" or [r, g, b(, a)]. `tokens_file` names a JSON file of the same
 ## in the mod's folder instead, which is the whole of a theme that has no code.
 ##
+## It may bring files of its own (MenuThemeAssets): `fonts` {body, heading,
+## icons}, `icons` {page id: picture} for the page buttons, a `background`
+## picture with `background_opacity`, and `sounds` {hover, press, page, open,
+## close} with `sound_volume_db`. One that will not load is gone without.
+##
 ## A theme may also bring code: `shell`, a script that extends MenuShell and
 ## lays the menu's frame out itself, and `pages`, {page id: scene} to show a
 ## Control scene of its own in place of a built-in page ("about", "graphics" ...).
@@ -661,6 +666,17 @@ func register_menu_theme(theme_id: String, spec: Dictionary) -> bool:
 			if not str(pages[page_id]).begins_with("res://mods/%s/" % id):
 				return _fail("menu theme %s: its page for '%s' must be in res://mods/%s/"
 					% [theme_id, page_id, id])
+	# Every file a theme names is one of the mod's own.
+	var files: Dictionary = {"background": str(row.get("background", ""))}
+	for table: String in ["fonts", "icons", "sounds"]:
+		var named: Variant = row.get(table, {})
+		if named is Dictionary:
+			for key: String in named:
+				files["%s.%s" % [table, key]] = str(named[key])
+	for what: String in files:
+		var path := str(files[what])
+		if not path.is_empty() and not path.begins_with("res://mods/%s/" % id):
+			return _fail("menu theme %s: its %s must be in res://mods/%s/" % [theme_id, what, id])
 	var err := MenuThemeCatalog.register_mod_theme(theme_id, row, id)
 	if not err.is_empty():
 		return _fail("menu theme %s: %s" % [theme_id, err])

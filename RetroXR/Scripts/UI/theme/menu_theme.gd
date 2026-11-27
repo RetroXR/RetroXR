@@ -63,7 +63,39 @@ static func theme() -> Theme:
 	_ensure()
 	if _theme == null:
 		_theme = MenuThemeBuilder.build(_tokens)
+		# The theme's own fonts, with the game's glyphs still behind them: a
+		# label holds text and an icon codepoint in one string.
+		var body := font("body")
+		if body != null:
+			_theme.default_font = MenuIcons.with_symbols(body)
+		var heading := font("heading")
+		if heading != null:
+			for variation: StringName in [&"HeaderLabel", &"GroupLabel"]:
+				_theme.set_font(&"font", variation, MenuIcons.with_symbols(heading))
 	return _theme
+
+
+## A font the theme brings ("body", "heading", "icons"), or null.
+static func font(slot: String) -> Font:
+	_ensure()
+	return MenuThemeAssets.font(MenuThemeCatalog.row_of(_id), slot)
+
+
+## The picture the theme draws on a page's button instead of its glyph, or null.
+static func page_icon(page_id: String) -> Texture2D:
+	_ensure()
+	return MenuThemeAssets.page_icon(MenuThemeCatalog.row_of(_id), page_id)
+
+
+## The picture behind the menu, or null.
+static func background() -> Texture2D:
+	_ensure()
+	return MenuThemeAssets.background(MenuThemeCatalog.row_of(_id))
+
+
+static func background_opacity() -> float:
+	_ensure()
+	return float(MenuThemeCatalog.row_of(_id).get("background_opacity", 1.0))
 
 
 ## Switch to `theme_id`. An id nothing registered (a theme whose mod is switched
@@ -98,6 +130,7 @@ static func _apply(theme_id: String, announce := true) -> void:
 		theme_id != MenuThemeTokens.CLASSIC_ID)
 	_id = theme_id
 	_theme = null
+	MenuThemeAssets.clear()
 	for line: String in problems:
 		print("[MenuTheme] %s: %s (ignored)" % [theme_id, line])
 	MenuStyle.refresh()

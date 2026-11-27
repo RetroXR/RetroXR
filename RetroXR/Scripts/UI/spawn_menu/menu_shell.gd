@@ -69,7 +69,50 @@ static func _backdrop(menu: Control) -> PanelContainer:
 	panel.add_theme_stylebox_override("panel",
 		MenuStyle.rounded(MenuStyle.COLOR_BG, MenuTheme.metric(&"radius_panel")))
 	menu.add_child(panel)
+	# A theme's picture, behind everything and cut to the panel's round corners.
+	var picture := MenuTheme.background()
+	if picture != null:
+		panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		var back := TextureRect.new()
+		back.name = "Background"
+		back.texture = picture
+		back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back.modulate.a = MenuTheme.background_opacity()
+		panel.add_child(back)
 	return panel
+
+
+## What a page's button shows: the theme's picture for it where it has one
+## (tinted as a glyph is, by `modulate`), else its glyph from the icon font.
+## Returns the Control; a shell recolors it with tint_page_icon.
+static func page_icon(page_id: String, glyph: int, px: int) -> Control:
+	var picture := MenuTheme.page_icon(page_id)
+	if picture != null:
+		var art := TextureRect.new()
+		art.texture = picture
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(px, px)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return art
+	var icon := Label.new()
+	icon.text = String.chr(glyph)
+	icon.add_theme_font_override("font", MenuIcons.symbols())
+	icon.add_theme_font_size_override("font_size", px)
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.clip_text = true
+	return icon
+
+
+static func tint_page_icon(icon: Control, tint: Color) -> void:
+	if icon is Label:
+		icon.add_theme_color_override("font_color", tint)
+	else:
+		icon.modulate = tint
 
 
 # ── Rail ──────────────────────────────────────────────────────────────────────
@@ -193,7 +236,7 @@ class Rail extends MenuShell:
 
 	func _page_button(page: Dictionary, on_page: Callable) -> Button:
 		var id := str(page["id"])
-		var btn := _face_button(int(page["icon"]), str(page.get("short", page["label"])))
+		var btn := _face_button(int(page["icon"]), str(page.get("short", page["label"])), id)
 		btn.toggle_mode = true
 		btn.tooltip_text = str(page.get("hint", ""))
 		# Release mode (the default) and a toggle the shell sets itself: a click in
@@ -205,7 +248,7 @@ class Rail extends MenuShell:
 
 	## A rail button: a glyph over a short name. The two are Labels of the
 	## button's own, so each can be sized apart; neither takes the pointer.
-	func _face_button(glyph: int, caption: String) -> Button:
+	func _face_button(glyph: int, caption: String, page_id := "close") -> Button:
 		var btn := Button.new()
 		btn.theme_type_variation = &"RailButton"
 		btn.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
@@ -216,12 +259,7 @@ class Rail extends MenuShell:
 		box.add_theme_constant_override("separation", 0)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(box)
-		var icon := Label.new()
-		icon.text = String.chr(glyph)
-		icon.add_theme_font_override("font", MenuIcons.symbols())
-		icon.add_theme_font_size_override("font_size", GLYPH_PT)
-		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon := MenuShell.page_icon(page_id, glyph, GLYPH_PT)
 		box.add_child(icon)
 		var name_lbl := Label.new()
 		name_lbl.text = caption
@@ -231,7 +269,6 @@ class Rail extends MenuShell:
 		# Clipped, which also tells MenuWrap to leave it: a one-word caption in a
 		# 72 px button must not break mid-word.
 		name_lbl.clip_text = true
-		icon.clip_text = true
 		box.add_child(name_lbl)
 		_faces[btn] = [icon, name_lbl]
 		_paint(btn, false)
@@ -239,8 +276,8 @@ class Rail extends MenuShell:
 
 	func _paint(btn: Button, active: bool) -> void:
 		var tint := MenuTheme.color(&"accent_text") if active else MenuTheme.color(&"text_soft")
-		for lbl: Label in _faces.get(btn, []):
-			lbl.add_theme_color_override("font_color", tint)
+		for face: Control in _faces.get(btn, []):
+			MenuShell.tint_page_icon(face, tint)
 
 	func set_active(page_id: String) -> void:
 		for id: String in _buttons:

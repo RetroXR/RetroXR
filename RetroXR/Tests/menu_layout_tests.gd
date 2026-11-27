@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 180
+const EXPECTED_CASES := 207
 
 var _stage: Control = null
 
@@ -43,6 +43,7 @@ func _ready() -> void:
 	_group_stage()
 	await _group_mod_menu()
 	await _group_guard()
+	await _group_assets()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -756,3 +757,86 @@ func _group_guard() -> void:
 	AppPrefs.menu_theme = saved_theme
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 	_restore_file(guard, saved_guard)
+
+
+# ── assets/ — the files a theme brings: fonts, pictures, sounds ───────────────
+
+func _group_assets() -> void:
+	MenuThemeCatalog.clear_mods()
+	var api := _mod_api("t.assets")
+	_ok(not api.register_menu_theme("t.assets:a", {"label": "A", "fonts": {"body": "res://fonts/Michroma-Regular.ttf"}}),
+		"assets/a theme's font must be the mod's own file")
+	_ok(not api.register_menu_theme("t.assets:b", {"label": "B", "background": "res://Textures/vr_splash.png"}),
+		"assets/and its background")
+	_ok(not api.register_menu_theme("t.assets:c", {"label": "C", "sounds": {"press": "res://Audio/cases/jewel_close_01.wav"}}),
+		"assets/and its sounds")
+	_ok(not _mod_api("t.assets2").register_menu_theme("t.assets2:d", {"label": "D",
+		"fonts": {"title": "res://mods/t.assets2/f.ttf"}}), "assets/a font goes in a slot the menu has")
+	_ok(not _mod_api("t.assets3").register_menu_theme("t.assets3:e", {"label": "E",
+		"sounds": {"boom": "res://mods/t.assets3/b.wav"}}), "assets/and a sound on a moment the menu has")
+
+	# The game's own files stand in for a mod's: the catalog takes any path.
+	MenuThemeCatalog.register_mod_theme("t.assets:full", {"label": "Full",
+		"fonts": {"heading": "res://fonts/Michroma-Regular.ttf", "icons": "res://fonts/RetroXR-Sockets.ttf",
+			"body": "res://mods/t.assets/none.ttf"},
+		"icons": {"spawn": "res://Textures/vr_splash.png"},
+		"background": "res://Textures/vr_splash.png", "background_opacity": 0.5,
+		"sounds": {"press": "res://Audio/cases/jewel_close_01.wav", "page": "res://Audio/cases/jewel_close_02.wav"},
+	}, "t.assets")
+	_ok(MenuTheme.use("t.assets:full"), "assets/a theme with files is used")
+	var heading := MenuTheme.font("heading")
+	_ok(heading != null, "assets/its heading font loads")
+	var worn := MenuTheme.theme().get_font(&"font", &"HeaderLabel") as FontVariation
+	_ok(worn != null and worn.base_font == heading, "assets/and is what a heading is drawn in")
+	_ok(worn != null and not worn.fallbacks.is_empty(), "assets/with the game's glyphs still behind it")
+	_ok(MenuTheme.font("body") == null, "assets/a font that is not there is gone without")
+	_ok(MenuTheme.theme().default_font == null, "assets/and leaves the menu's text as it was")
+	_ok(MenuIcons.symbols().fallbacks[0] == MenuTheme.font("icons"), "assets/its glyph font is tried before the game's")
+	_ok(MenuTheme.background() != null and is_equal_approx(MenuTheme.background_opacity(), 0.5),
+		"assets/its background loads, with its opacity")
+	var with_art := MenuShell.page_icon("spawn", MenuIcons.PLUS, 30)
+	var with_glyph := MenuShell.page_icon("net", MenuIcons.PLUS, 30)
+	_ok(with_art is TextureRect, "assets/a page it has a picture for shows the picture")
+	_ok(with_glyph is Label, "assets/and every other page its glyph")
+	with_art.free()
+	with_glyph.free()
+
+	var holder := Control.new()
+	_stage.add_child(holder)
+	var shell := MenuShell.create()
+	shell.build(holder, {"pages": SpawnMenu2D.PAGES, "banner": Control.new(), "content": Control.new(),
+		"footer": Control.new(), "on_page": func(_id: String) -> void: pass, "on_close": func() -> void: pass})
+	var back := holder.find_child("Background", true, false) as TextureRect
+	_ok(back != null and back.texture == MenuTheme.background(), "assets/the frame draws the background behind the menu")
+	_ok(back != null and back.get_index() == 0, "assets/under everything else")
+
+	# ── sounds ──
+	var early := Button.new()
+	holder.add_child(early)
+	var sounds := MenuSounds.create(holder, MenuThemeCatalog.row_of("t.assets:full"))
+	_ok(sounds != null, "assets/a theme with sounds gets a player")
+	holder.add_child(sounds)
+	var wired_before := sounds.wired
+	_ok(wired_before > 0 and early.has_meta(&"menu_sounds"), "assets/every button already in the menu is heard")
+	early.pressed.emit()
+	_eq(sounds.last_played, "press", "assets/a press plays the press sound")
+	var late := Button.new()
+	holder.add_child(late)
+	_eq(sounds.wired, wired_before + 1, "assets/a button built later is heard too")
+	holder.remove_child(late)
+	holder.add_child(late)
+	_eq(sounds.wired, wired_before + 1, "assets/and a recycled one only once")
+	sounds.last_played = ""
+	late.mouse_entered.emit()
+	_eq(sounds.last_played, "", "assets/a moment the theme has no sound for is silent")
+	sounds.play("page")
+	_eq(sounds.last_played, "page", "assets/the menu plays the page sound by name")
+	holder.queue_free()
+	await get_tree().process_frame
+
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+	_ok(MenuTheme.font("heading") == null and MenuTheme.background() == null, "assets/the default theme brings no files")
+	_ok(MenuIcons.symbols().base_font == ThemeDB.fallback_font, "assets/and the icon font is the game's again")
+	_ok(MenuSounds.create(_stage, MenuThemeCatalog.row_of(MenuThemeTokens.DEFAULT_ID)) == null,
+		"assets/and no sounds: the game's own menu is silent")
+	MenuThemeCatalog.clear_mods()

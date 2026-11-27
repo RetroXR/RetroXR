@@ -155,6 +155,9 @@ static var _tints_loaded := false
 
 static func refresh() -> void:
 	_tints_loaded = true
+	# The fonts are the theme's too: built again the next time one is asked for.
+	_font = null
+	_wrapped.clear()
 	TINT_DOWNLOAD = MenuTheme.color(&"download")
 	TINT_BUSY = MenuTheme.color(&"busy")
 	TINT_DELETE = MenuTheme.color(&"bad")
@@ -186,7 +189,8 @@ static func symbols() -> FontVariation:
 	if _font != null:
 		return _font
 	_font = FontVariation.new()
-	_font.base_font = ThemeDB.fallback_font
+	var body := MenuTheme.font("body")
+	_font.base_font = body if body != null else ThemeDB.fallback_font
 	_font.fallbacks = _glyph_fallbacks()
 	return _font
 
@@ -194,6 +198,11 @@ static func symbols() -> FontVariation:
 ## Flags first: that font holds nothing but flags, so it cannot shadow a glyph.
 static func _glyph_fallbacks() -> Array[Font]:
 	var out: Array[Font] = []
+	# A theme's own glyphs first: where it has one at a codepoint of the
+	# game's, its is the one drawn.
+	var own := MenuTheme.font("icons")
+	if own != null:
+		out.append(own)
 	var flags := flags_font()
 	if flags != null:
 		out.append(flags)

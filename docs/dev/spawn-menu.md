@@ -30,6 +30,18 @@ General emits `theme_apply_requested` and the controller rebuilds the menu throu
 `SceneManager.reload_room`, as applying a mod does. There is no live re-skin: views cache
 colors and pick layouts from flags as they build.
 
+**A theme's files** (`MenuThemeAssets`, read from the theme's catalog row): `fonts`
+{body, heading, icons}, `icons` {page id: picture}, `background`, `sounds`. Loaded on
+first use, kept until the theme changes, tried as an imported resource and then as the
+bare file (a pack may carry either). A file that fails is logged once and is null from
+then on. `body` becomes the Theme's `default_font` and the base of `MenuIcons.symbols()`;
+the `icons` font goes FIRST in the glyph fallbacks; `MenuIcons.refresh()` drops its cached
+fonts on a theme change. The background is a `TextureRect` first in `MenuShell._backdrop`,
+clipped by the panel (`CLIP_CHILDREN_AND_DRAW`). `MenuSounds` exists only under a theme
+with sounds: it hears `node_added` and wires every `BaseButton` under the menu once (a
+meta marks it, since recycled rows re-enter the tree), so no view plays anything itself.
+The shipped themes name no files and are silent. Nobody has LISTENED to it yet.
+
 **The guard.** A theme with a `shell` or `pages` runs a mod's code inside the menu. Before
 building with one, the menu writes `user://menu_theme_pending`; it is removed a frame after
 the build. Found at the START of a build naming the chosen theme, the last build never
