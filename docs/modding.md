@@ -1315,6 +1315,8 @@ api.register_power_brick("mymod:mk1602", {
 
 - `form` is `wall_wart` (needs `dc`), `inline` (`dc` and `ac`), `inlet` (`dc` and `ac_in`),
   `dock` (`ac`) or `battery_pack` (`dc`); the frames and anchors are as in "AC adapters".
+- An `inlet` brick's inlet is a C8, fed by a figure-eight cord; `"ac_inlet": "c14"` in a variant makes it a C14
+  fed by a C13 cord (the Xbox 360's bricks, RetroXR-models' `xenu.xbox360adapter`).
 - The model name decides its wall plug (`usa` a two-blade US plug, `ukv` a BS 1363, ...).
 - Its id is saved: keep it. With the mod gone a saved one comes back as a plain box.
 
