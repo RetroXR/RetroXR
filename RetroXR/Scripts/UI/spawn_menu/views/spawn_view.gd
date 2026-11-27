@@ -3477,6 +3477,10 @@ func _wire_power_row(btn: Button, row: Dictionary) -> void:
 			spawn_requested.emit(str(chosen["token"])))
 	hold.held.connect(_show_region_spawn_options.bind(row))
 	_mark_region_row(btn, row)
+	# Its tile's picture is of the model a press gives: this region's.
+	var pictured := _power_row_default(row)
+	if not pictured.is_empty():
+		btn.set_meta(META_SPAWN_TOKEN, str(pictured["token"]))
 
 
 ## The region glyph at the row's right end, and what it says.
