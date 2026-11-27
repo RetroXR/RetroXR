@@ -2,6 +2,8 @@
 ##
 ## Layout (append-only; nothing here ever deletes a file):
 ##   <root>/save/carts/<systemid>/<game_stem>/<save_id>.srm   cartridge saves
+##   <root>/save/carts/n64/<game_stem>/<save_id>.{eep,sra,fla} an N64 cartridge, a file per medium
+##   <root>/save/carts/n64dd/<game_stem>/<save_id>.ndd        a 64DD disk's writes
 ##   <root>/save/<core_name>/<game_stem>/<save_id>.srm        on PER_CORE_SYSTEMS
 ##   <root>/save/memcards/<family>/<card_id>.<ext>            memory cards
 ##
@@ -33,7 +35,59 @@ extends RefCounted
 ## their cartridge saves stay keyed by core. Arcade is here since mame, fbneo and
 ## hbmame became one system: a game's NVRAM / EEPROM is the emulator's own layout
 ## (MAME's and FinalBurn Neo's differ), and keyed by system they would share a file.
+##
+## The N64 and 64DD are here for their old one-block .srm only (legacy_core_save),
+## which a build of the extension without save regions still writes. Their saves
+## are MEDIA_SAVE_SYSTEMS now, and shared.
 const PER_CORE_SYSTEMS: Array[String] = ["n64", "n64dd", "fds", "arcade"]
+
+## Systems whose saves are one file per save MEDIUM rather than one .srm, each
+## bound to the core by its own memory id (Libretro.SetSaveRegionPath, §2p): an
+## N64 cartridge's EEPROM, SRAM or FlashRAM (one of them per game; Project64's
+## extensions and bytes) and a 64DD disk's image. The same bytes on every N64
+## core, so not per core.
+const MEDIA_SAVE_SYSTEMS := {
+	"n64": ["eep", "sra", "fla"],
+	"n64dd": ["ndd"],
+}
+
+
+static func has_media_saves(systemid: String) -> bool:
+	return MEDIA_SAVE_SYSTEMS.has(systemid)
+
+
+## save/carts/<systemid>/<game stem>/<save_id>.<ext>, one medium's file.
+static func medium_save_path(systemid: String, rom_path: String, save_id: String,
+		ext: String) -> String:
+	if rom_path.is_empty() or save_id.is_empty():
+		return ""
+	return carts_root().path_join(systemid).path_join(game_stem(rom_path)) \
+		.path_join("%s.%s" % [save_id, ext])
+
+
+## The medium file this save has (the newest, should a cartridge somehow have
+## two), or "" while the game has written none.
+static func existing_medium_save(systemid: String, rom_path: String, save_id: String) -> String:
+	var best := ""
+	var best_mtime := -1
+	for ext: String in MEDIA_SAVE_SYSTEMS.get(systemid, []):
+		var path := medium_save_path(systemid, rom_path, save_id, ext)
+		if path.is_empty() or not FileAccess.file_exists(path):
+			continue
+		var mtime := FileAccess.get_modified_time(path)
+		if mtime > best_mtime:
+			best = path
+			best_mtime = mtime
+	return best
+
+
+## The one-block .srm a core's SAVE_RAM was kept in before media had files of
+## their own: save/<core>/<game stem>/<save_id>.srm. Only a build of the extension
+## without save regions still writes it, and the migration reads it.
+static func legacy_core_save(core_name: String, rom_path: String, save_id: String) -> String:
+	if core_name.is_empty() or rom_path.is_empty() or save_id.is_empty():
+		return ""
+	return core_save_dir(core_name).path_join(game_stem(rom_path)).path_join(save_id + ".srm")
 
 
 static func game_stem(rom_path: String) -> String:
@@ -66,12 +120,23 @@ static func media_systemid(medium: Object, fallback: String) -> String:
 
 
 static func cart_save_dir(systemid: String, core_name: String, rom_path: String) -> String:
+	if has_media_saves(systemid):
+		return carts_root().path_join(systemid).path_join(game_stem(rom_path))
 	var dir := system_save_dir(systemid, core_name)
 	return "" if dir.is_empty() else dir.path_join(game_stem(rom_path))
 
 
+## The cartridge's save file. On MEDIA_SAVE_SYSTEMS that is the medium the game
+## has written, else the first medium's name (nothing is there yet, and the
+## menus and RomM key a medium's three names as one save: RommSaveSync.key_for).
 static func cart_save_path(systemid: String, core_name: String, rom_path: String,
 		save_id: String) -> String:
+	if has_media_saves(systemid):
+		var found := existing_medium_save(systemid, rom_path, save_id)
+		if not found.is_empty():
+			return found
+		var exts: Array = MEDIA_SAVE_SYSTEMS[systemid]
+		return medium_save_path(systemid, rom_path, save_id, str(exts[0]))
 	var dir := cart_save_dir(systemid, core_name, rom_path)
 	return "" if dir.is_empty() else dir.path_join(save_id + ".srm")
 
@@ -82,6 +147,11 @@ static func cart_save_path(systemid: String, core_name: String, rom_path: String
 ## stays valid.
 static func resolve_cart_save(systemid: String, core_name: String, rom_path: String,
 		save_id: String) -> String:
+	# No fallback through the other layouts: an .srm found there is a whole
+	# SAVE_RAM block, and handed on as a medium's file it would be read into the
+	# EEPROM. The migration splits those.
+	if has_media_saves(systemid):
+		return cart_save_path(systemid, core_name, rom_path, save_id)
 	return _resolve(cart_save_path(systemid, core_name, rom_path, save_id),
 		core_name, game_stem(rom_path), save_id + ".srm")
 
@@ -362,6 +432,15 @@ static func delete_save(systemid: String, core_name: String, rom_path: String,
 		save_id: String) -> bool:
 	if save_id.is_empty():
 		return false
+	if has_media_saves(systemid):
+		# Every medium of it: a cartridge has one, but nothing must be left behind
+		# for the menu to list again.
+		var removed := false
+		for ext: String in MEDIA_SAVE_SYSTEMS[systemid]:
+			var medium := medium_save_path(systemid, rom_path, save_id, ext)
+			if not medium.is_empty() and FileAccess.file_exists(medium):
+				removed = DirAccess.remove_absolute(medium) == OK or removed
+		return removed
 	var path := resolve_cart_save(systemid, core_name, rom_path, save_id)
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return false
@@ -384,12 +463,20 @@ static func list_saves(systemid: String, core_name: String, rom_path: String) ->
 	var dir := cart_save_dir(systemid, core_name, rom_path)
 	if dir.is_empty() or not DirAccess.dir_exists_absolute(dir):
 		return out
+	var exts: Array = MEDIA_SAVE_SYSTEMS.get(systemid, ["srm"])
+	var seen := {}
 	for fname: String in DirAccess.get_files_at(dir):
-		if fname.get_extension().to_lower() != "srm":
+		if not exts.has(fname.get_extension().to_lower()):
 			continue
+		# One row per save: a medium's file is named <save_id>.<ext>, and a copy
+		# set aside beside it (<save_id>.<core>.<ext>) is a save of its own.
+		var save_id := fname.get_basename()
+		if seen.has(save_id):
+			continue
+		seen[save_id] = true
 		var path := dir.path_join(fname)
 		out.append({
-			"save_id": fname.get_basename(),
+			"save_id": save_id,
 			"path": path,
 			"mtime": FileAccess.get_modified_time(path),
 			"size": NetFileTransfer.size_of(path),

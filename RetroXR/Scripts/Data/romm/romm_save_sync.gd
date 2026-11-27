@@ -159,7 +159,36 @@ func _aborting() -> bool:
 static func key_for(sram_path: String) -> String:
 	## Relative to the save root, so the key survives the app moving.
 	var root := CoreDownloadManager.default_core_root().path_join("save")
-	return sram_path.trim_prefix(root).trim_prefix("/")
+	var key := sram_path.trim_prefix(root).trim_prefix("/")
+	# An N64 cartridge keeps its save in whichever of .eep / .sra / .fla its
+	# game uses (SramPaths.MEDIA_SAVE_SYSTEMS), and which one is not known until
+	# the game writes. One cartridge save is one record whatever the medium.
+	if is_medium_save(sram_path):
+		key = key.get_basename()
+	return key
+
+
+## Whether this file is one save medium of a cartridge (SramPaths.MEDIA_SAVE_SYSTEMS)
+## rather than a whole .srm.
+static func is_medium_save(path: String) -> bool:
+	var ext := path.get_extension().to_lower()
+	var sysid := path.get_base_dir().get_base_dir().get_file()
+	if not SramPaths.has_media_saves(sysid):
+		return false
+	return (SramPaths.MEDIA_SAVE_SYSTEMS[sysid] as Array).has(ext)
+
+
+## Bytes from the server as they are to be written over `path`. A cartridge
+## medium's file pulled from a save uploaded as a whole SAVE_RAM block (by an
+## older RetroXR or by RetroArch) takes only its own medium out of the block:
+## written as it is, a .sra would start with the EEPROM.
+static func bytes_for_local(path: String, bytes: PackedByteArray) -> PackedByteArray:
+	if not is_medium_save(path) or not N64Card.is_whole_srm(bytes):
+		return bytes
+	var medium := N64Card.medium_from_srm(bytes, path.get_extension())
+	print("[RommSaveSync] %s: the server's save is a whole %d-byte block; took the %s (%d bytes)"
+		% [path.get_file(), bytes.size(), path.get_extension(), medium.size()])
+	return medium
 
 
 ## An explicit record wins; otherwise the global switch answers.
@@ -652,11 +681,12 @@ func _worker(job: Dictionary) -> void:
 			if not bool(got["ok"]):
 				_done.call_deferred(job, "pull", false, str(got["error"]), {})
 				return
-			if not _write_bytes(path, got["bytes"]):
+			var local_bytes := bytes_for_local(path, got["bytes"])
+			if not _write_bytes(path, local_bytes):
 				_done.call_deferred(job, "pull", false, "Cannot write the save file", {})
 				return
 			_done.call_deferred(job, "pull", true, "",
-				{"last_hash": md5_of(got["bytes"]), "server_save_id": int(mine["id"])})
+				{"last_hash": md5_of(local_bytes), "server_save_id": int(mine["id"])})
 
 		Action.CONFLICT:
 			var theirs := RommSaves.download(http, headers, int(mine["id"]), _aborting)
@@ -667,8 +697,9 @@ func _worker(job: Dictionary) -> void:
 			# Fork theirs alongside, then push ours so the server holds the copy
 			# this device is actually playing.
 			var fork_id := "%08x%08x" % [randi(), randi()]
-			var fork_path := path.get_base_dir().path_join(fork_id + ".srm")
-			if not _write_bytes(fork_path, theirs["bytes"]):
+			# The fork is a save of its own beside this one, in this one's format.
+			var fork_path := path.get_base_dir().path_join("%s.%s" % [fork_id, path.get_extension()])
+			if not _write_bytes(fork_path, bytes_for_local(path, theirs["bytes"])):
 				http.close()
 				_done.call_deferred(job, "conflict", false, "Cannot write the forked save", {})
 				return

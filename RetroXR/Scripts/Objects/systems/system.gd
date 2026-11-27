@@ -30,7 +30,7 @@ static func has_primitive_model(sysid: String) -> bool:
 const LIBRETRO_API: PackedStringArray = [
 	"SetRtcPath", "SetSramRegionPath", "SetTransferPak", "SetTransferPakClock",
 	"SetControllerPortDevice", "HasControllerScreens", "GetControllerAudioVoiceId",
-	"GetCoreDebugInfo",
+	"GetCoreDebugInfo", "SetSaveRegionPath", "SetSaveRegionData", "ClearSaveRegion",
 ]
 static var _stale_libretro: PackedStringArray = PackedStringArray()
 static var _libretro_api_checked := false

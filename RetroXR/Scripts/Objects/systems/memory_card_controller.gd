@@ -533,6 +533,41 @@ func _compose_sram_path(resolved_core: String, slot := 0) -> String:
 	return ""
 
 
+## The N64 media a run is about to load: the cartridge in the console's slot and a
+## 64DD disk in the drive, each with the ROM and save_id that name its files ("" for
+## one that is not there).
+func _n64_media() -> Dictionary:
+	var out := {"cart_rom": "", "cart_id": "", "disk_rom": "", "disk_id": ""}
+	var cart: Node3D = _host.get_snapped_cartridge()
+	if cart != null and "save_id" in cart and SramPaths.media_systemid(cart, _host.systemid) == "n64":
+		out["cart_rom"] = str(cart.get("rom_path")) if "rom_path" in cart else ""
+		if str(out["cart_rom"]).is_empty():
+			out["cart_rom"] = _host.rom_path
+		out["cart_id"] = str(cart.get("save_id"))
+	var disk := _expansion_media()
+	if disk != null and "save_id" in disk and SramPaths.media_systemid(disk, "") == "n64dd":
+		out["disk_rom"] = str(disk.get("rom_path")) if "rom_path" in disk else ""
+		out["disk_id"] = str(disk.get("save_id"))
+	return out
+
+
+## Bind the N64's media for a run and return what SetSramPath gets: "" (the block
+## is kept nowhere) when the extension has save regions, else the old per-core
+## block, which a build without them is all that can be saved through. `local`
+## false is a netplay run, whose media are the host's bytes.
+func _n64_sram_path(resolved_core: String, local: bool) -> String:
+	var lib := _host.get_libretro_node()
+	var m := _n64_media()
+	if not N64SaveMedia.supported(lib):
+		var rom := str(m["cart_rom"]) if not str(m["cart_id"]).is_empty() else str(m["disk_rom"])
+		var sid := str(m["cart_id"]) if not str(m["cart_id"]).is_empty() else str(m["disk_id"])
+		push_warning("[RetroSystem] this build of libretro-godot has no save regions: "
+			+ "the N64's save stays one block per core")
+		return SramPaths.legacy_core_save(resolved_core, rom, sid)
+	N64SaveMedia.bind(lib, resolved_core, m["cart_rom"], m["cart_id"], m["disk_rom"], m["disk_id"], local)
+	return ""
+
+
 ## The console's built-in memory when this core hands it over through SAVE_RAM,
 ## or null, which leaves every other core on the route it always had.
 func _console_memory_for(resolved_core: String) -> ConsoleMemory:
@@ -631,6 +666,10 @@ func sram_path_for_run(resolved_core: String) -> String:
 	var cards := _uses_memory_cards()
 	_host.get_libretro_node().SetRemovableStorage(cards)
 	if not cards:
+		# An N64's media each have a file of their own, bound by memory id; the
+		# SAVE_RAM block itself is then kept nowhere (N64SaveMedia).
+		if N64SaveMedia.applies(_host.systemid, resolved_core):
+			return _n64_sram_path(resolved_core, true)
 		var own := _console_memory_for(resolved_core)
 		return own.ensure_image(resolved_core, _host.systemid) if own != null \
 			else _compose_sram_path(resolved_core)
@@ -912,6 +951,9 @@ func _drain_scratch(slot: int) -> void:
 func rtc_path_for_run(resolved_core: String) -> String:
 	if _uses_memory_cards() or _console_memory_for(resolved_core) != null:
 		return ""
+	# No N64 cartridge has a clock (the 64DD's is the drive's, kept by the core).
+	if N64SaveMedia.applies(_host.systemid, resolved_core):
+		return ""
 	return SramPaths.rtc_path(_compose_sram_path(resolved_core), resolved_core)
 
 
@@ -937,7 +979,12 @@ func net_set_sram(path: String, data: PackedByteArray) -> void:
 ## Host: the current .srm file bytes for the seated content (shipped to peers
 ## in the netplay cold-start payload). Empty when no file exists yet.
 func net_sram_file_bytes() -> PackedByteArray:
-	var path := _compose_sram_path(_host.resolve_core_name())
+	var core := _host.resolve_core_name()
+	if N64SaveMedia.applies(_host.systemid, core) \
+			and N64SaveMedia.supported(_host.get_libretro_node()):
+		var m := _n64_media()
+		return N64SaveMedia.pack_for_net(m["cart_rom"], m["cart_id"], m["disk_rom"], m["disk_id"])
+	var path := _compose_sram_path(core)
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return PackedByteArray()
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -954,6 +1001,18 @@ func net_sram_file_bytes() -> PackedByteArray:
 func apply_netplay_sram() -> bool:
 	if not _net_sram_override:
 		return false
+	var core := _host.resolve_core_name()
+	var lib := _host.get_libretro_node()
+	if N64SaveMedia.applies(_host.systemid, core) and N64SaveMedia.supported(lib):
+		# Every peer from the host's media, none of them written anywhere.
+		_n64_sram_path(core, _net_sram_path != "")
+		var media := N64SaveMedia.unpack_net(_net_sram_data)
+		for id: Variant in media:
+			lib.call("SetSaveRegionData", int(id), media[id])
+		lib.SetSramPath("")
+		_net_sram_override = false
+		_net_sram_data = PackedByteArray()
+		return true
 	_host.get_libretro_node().SetSramPath(_net_sram_path)
 	if not _net_sram_data.is_empty():
 		_host.get_libretro_node().SetSramData(_net_sram_data)

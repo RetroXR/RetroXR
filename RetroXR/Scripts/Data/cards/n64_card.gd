@@ -40,6 +40,64 @@ const ID_BLOCK_OFFSETS := [32, 96, 128, 192]
 const SRM_PORTS := 4
 const SRM_BASE_OFFSET := 0x800
 
+## The cartridge's own media in the same block, after the four paks.
+const SRM_EEPROM_OFFSET := 0x0
+const SRM_EEPROM_SIZE := 0x800
+const SRM_SRAM_OFFSET := SRM_BASE_OFFSET + SRM_PORTS * CARD_SIZE   # 0x20800
+const SRM_SRAM_SIZE := 0x8000
+const SRM_FLASH_OFFSET := SRM_SRAM_OFFSET + SRM_SRAM_SIZE          # 0x28800
+const SRM_FLASH_SIZE := 0x20000
+## Where save_memory_data's four shared fields end (296,960 bytes): parallel_n64's
+## 64DD `disk` field starts here.
+const SRM_SHARED_SIZE := SRM_FLASH_OFFSET + SRM_FLASH_SIZE         # 0x48800
+
+## One libretro memory id per save MEDIUM, as RetroXR's N64 forks answer them.
+## Copied from extensions/libretro-godot/src/N64SaveRegions.hpp, which the cores
+## carry byte for byte; card_tests `n64/` reads that header and holds these to it.
+## ((0x40 + k) << 8) | RETRO_MEMORY_SAVE_RAM.
+const MEMORY_EEPROM := 0x4000
+const MEMORY_SRAM := 0x4100
+const MEMORY_FLASHRAM := 0x4200
+const MEMORY_DD_DISK := 0x4800
+
+
+## A Controller Pak's memory id, port 0-3.
+static func memory_mempak(port: int) -> int:
+	return (0x44 + port) << 8
+
+
+## The cartridge's media, each as a region: [memory id, file extension, offset in
+## the SAVE_RAM block a core without the ids keeps it at, size]. A cartridge uses
+## one of them; the other two never get a file. The extensions are Project64's,
+## and so are the bytes (SRAM and FlashRAM as host-order 32-bit words), so its
+## files drop in as they are.
+const CART_MEDIA := [
+	[MEMORY_EEPROM, "eep", SRM_EEPROM_OFFSET, SRM_EEPROM_SIZE],
+	[MEMORY_SRAM, "sra", SRM_SRAM_OFFSET, SRM_SRAM_SIZE],
+	[MEMORY_FLASHRAM, "fla", SRM_FLASH_OFFSET, SRM_FLASH_SIZE],
+]
+
+
+## One medium lifted out of a whole SAVE_RAM block (an .srm a core or RetroArch
+## wrote), by its extension. Empty when the block is too short to hold it or the
+## extension is no cartridge medium.
+static func medium_from_srm(srm: PackedByteArray, ext: String) -> PackedByteArray:
+	for m: Array in CART_MEDIA:
+		if str(m[1]) != ext.to_lower():
+			continue
+		var start := int(m[2])
+		var size := int(m[3])
+		if srm.size() < start + size:
+			return PackedByteArray()
+		return srm.slice(start, start + size)
+	return PackedByteArray()
+
+
+## Whether these bytes are a whole SAVE_RAM block rather than one medium: what a
+## RomM server holds for a save uploaded before media had files of their own.
+static func is_whole_srm(bytes: PackedByteArray) -> bool:
+	return bytes.size() >= SRM_SHARED_SIZE
+
 const SERIAL_SIZE := 24
 const DEVICE_ID := 0x0001
 const BANKS := 0x01

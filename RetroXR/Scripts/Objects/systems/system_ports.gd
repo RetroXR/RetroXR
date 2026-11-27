@@ -796,9 +796,16 @@ func bind_pak_storage(lib_port: int, ctrl: Node) -> void:
 		# blank that reads exactly like a wipe.
 		if not path.is_empty() and bool(pak.get("minted")):
 			SramPaths.ensure_card(ControllerPak.FAMILY, str(pak.get("card_id")))
-	lib.SetSramRegionPath(lib_port, path,
-		RetroSystem.MEMPAK_BASE_OFFSET + lib_port * RetroSystem.MEMPAK_SIZE,
-		RetroSystem.MEMPAK_SIZE)
+	var offset := RetroSystem.MEMPAK_BASE_OFFSET + lib_port * RetroSystem.MEMPAK_SIZE
+	if N64SaveMedia.supported(lib):
+		# The pak by its own memory id (RetroXR's N64 forks), else the same slice
+		# of SAVE_RAM as before. Never both: the offset binding is let go first, or
+		# two writers would keep the one file.
+		lib.ClearSramRegion(lib_port)
+		lib.call("SetSaveRegionPath", N64Card.memory_mempak(lib_port), path, offset,
+			RetroSystem.MEMPAK_SIZE)
+	else:
+		lib.SetSramRegionPath(lib_port, path, offset, RetroSystem.MEMPAK_SIZE)
 
 	var rom := ""
 	var ram := ""

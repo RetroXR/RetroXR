@@ -137,6 +137,8 @@ func _ready() -> void:
 	await _test_save_state_gates()
 	await _test_sram_paths()
 	await _test_save_migration()
+	await _test_n64_media_migration()
+	_test_n64_media_paths()
 	await _test_systemid_migration()
 	_test_delete_save_clocks()
 	_test_libretro_port_routing()
@@ -2848,12 +2850,18 @@ func _test_sram_paths() -> void:
 	n64_cart.save_id = "__sram_selftest_n64"
 	add_child(n64_cart)
 	n64._snapped_cartridge = n64_cart
-	_ok(n64.memcards()._compose_sram_path("parallel_n64")
-			!= n64.memcards()._compose_sram_path("mupen64plus_next"),
-		"sram/an N64 cartridge keeps a save per core")
+	_eq(n64.memcards()._compose_sram_path("parallel_n64"),
+			n64.memcards()._compose_sram_path("mupen64plus_next"),
+		"sram/an N64 cartridge's save is the same file on either core")
 	_ok(n64.memcards()._compose_sram_path("mupen64plus_next")
-			.begins_with(SramPaths.core_save_dir("mupen64plus_next")),
-		"sram/under that core's own save directory")
+			.begins_with(SramPaths.carts_root().path_join("n64")),
+		"sram/kept as its media under save/carts/n64, not a core's directory")
+	if N64SaveMedia.supported(n64.get_libretro_node()):
+		_eq(n64.memcards().sram_path_for_run("parallel_n64"), "",
+			"sram/a run binds the media by id and keeps no SAVE_RAM block")
+	_eq(str(n64.memcards()._n64_media()["cart_id"]), "__sram_selftest_n64",
+		"sram/and the media it binds are the seated cartridge's")
+	_eq(n64.memcards().rtc_path_for_run("parallel_n64"), "", "sram/an N64 cartridge has no clock file")
 	n64._snapped_cartridge = null
 	n64_cart.queue_free()
 	n64.queue_free()
@@ -2977,7 +2985,11 @@ func _test_save_migration() -> void:
 		"migrate/ a save nothing names stays where it is")
 	_ok(FileAccess.file_exists(ambiguous) and ambiguous in report["left"],
 		"migrate/ a ROM name two systems share decides nothing")
-	_ok(FileAccess.file_exists(n64), "migrate/ an N64 save stays keyed by core")
+	_ok(not FileAccess.file_exists(n64)
+			and FileAccess.file_exists(save.path_join("mupen64plus_next/legacy/Stadium/dddddddddddddddd.srm")),
+		"migrate/ an N64 block is set aside in its core's legacy/, never deleted")
+	_ok(not DirAccess.dir_exists_absolute(carts.path_join("n64/Stadium")),
+		"migrate/ and a block too short to hold a medium gives no medium file")
 	_ok(FileAccess.file_exists(flat) and FileAccess.file_exists(probe)
 			and FileAccess.file_exists(card),
 		"migrate/ files that are not a cartridge save are not touched")
@@ -3005,6 +3017,173 @@ func _test_save_migration() -> void:
 	_ok(sync.record_for(from).is_empty(), "migrate/ and dropping the old path")
 	_ok(not sync.rekey(from, to), "migrate/ a path with no record re-keys nothing")
 	sync.free()
+
+
+## An N64 block as both cores keep SAVE_RAM: eeprom, four paks, sram, flashram,
+## each at its formatted blank; `tail` more bytes for parallel_n64's 64DD field.
+func _n64_block(tail := 0) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(N64Card.SRM_SHARED_SIZE + tail)
+	b.fill(0)
+	for i in N64Card.SRM_EEPROM_SIZE:
+		b[N64Card.SRM_EEPROM_OFFSET + i] = 0xFF
+	for i in N64Card.SRM_FLASH_SIZE:
+		b[N64Card.SRM_FLASH_OFFSET + i] = 0xFF
+	return b
+
+
+func _with_pattern(b: PackedByteArray, offset: int, seed: int) -> PackedByteArray:
+	for i in 64:
+		b[offset + i] = (seed + i * 7) & 0xFF
+	return b
+
+
+## Layout 3: an N64 core's one block split into the cartridge's media. Over a
+## scratch tree, never the player's.
+func _test_n64_media_migration() -> void:
+	var base := ProjectSettings.globalize_path("user://__n64_media_migration_selftest")
+	_rmtree(base)
+	var save := base.path_join("save")
+	var rooms := base.path_join("scenes")
+	var roms := base.path_join("roms")
+	var n64 := save.path_join("carts/n64")
+
+	var kart_id := "1111111111111111"
+	var older := save.path_join("mupen64plus_next/Mario Kart 64/%s.srm" % kart_id)
+	var older_block := _with_pattern(_n64_block(), N64Card.SRM_EEPROM_OFFSET, 3)
+	_write_scratch(older, older_block)
+	await get_tree().create_timer(1.1).timeout
+	var newer := save.path_join("parallel_n64/Mario Kart 64/%s.srm" % kart_id)
+	var newer_block := _with_pattern(_n64_block(4096), N64Card.SRM_EEPROM_OFFSET, 90)
+	_write_scratch(newer, newer_block)
+	var zelda_id := "2222222222222222"
+	var zelda := save.path_join("parallel_n64/Zelda/%s.srm" % zelda_id)
+	var zelda_block := _with_pattern(_n64_block(), N64Card.SRM_SRAM_OFFSET, 40)
+	_write_scratch(zelda, zelda_block)
+	var disk_id := "3333333333333333"
+	var disk_only := save.path_join("mupen64plus_next/Mario Artist/%s.srm" % disk_id)
+	_write_scratch(disk_only, _n64_block())
+	var not_n64_core := save.path_join("some_other_n64/Zelda/4444444444444444.srm")
+	_write_scratch(not_n64_core, zelda_block)
+	JsonStore.write_dict(rooms.path_join("bedroom/slot.json"), {"objects": [
+		{"type": "cartridge", "save_id": kart_id, "cart_systemid": "n64"},
+		{"type": "cartridge", "save_id": zelda_id, "cart_systemid": "n64"},
+		{"type": "cartridge", "save_id": "4444444444444444", "cart_systemid": "n64"},
+		{"type": "cartridge", "save_id": disk_id, "cart_systemid": "n64dd"},
+	]})
+
+	var ledger := _StubLedger.new()
+	var report := SaveMigration.run(save, rooms, roms, ledger)
+
+	var eep := n64.path_join("Mario Kart 64/%s.eep" % kart_id)
+	_eq(FileAccess.get_file_as_bytes(eep), N64Card.medium_from_srm(newer_block, "eep"),
+		"n64media/ the newer core's EEPROM becomes the cartridge's .eep")
+	_eq(FileAccess.get_file_as_bytes(n64.path_join("Mario Kart 64/%s.mupen64plus_next.eep" % kart_id)),
+		N64Card.medium_from_srm(older_block, "eep"),
+		"n64media/ and the other core's different copy is kept beside it")
+	_ok(not FileAccess.file_exists(n64.path_join("Mario Kart 64/%s.sra" % kart_id))
+			and not FileAccess.file_exists(n64.path_join("Mario Kart 64/%s.fla" % kart_id)),
+		"n64media/ a medium at its formatted blank gets no file")
+	_eq(FileAccess.get_file_as_bytes(n64.path_join("Zelda/%s.sra" % zelda_id)).size(), N64Card.SRM_SRAM_SIZE,
+		"n64media/ an SRAM game gets its .sra, the SRAM alone")
+	_ok(FileAccess.file_exists(save.path_join("parallel_n64/legacy/Mario Kart 64/%s.srm" % kart_id))
+			and FileAccess.file_exists(save.path_join("mupen64plus_next/legacy/Mario Kart 64/%s.srm" % kart_id))
+			and not FileAccess.file_exists(newer) and not FileAccess.file_exists(older),
+		"n64media/ every core's block goes to that core's legacy/")
+	_ok(FileAccess.file_exists(save.path_join("mupen64plus_next/legacy/Mario Artist/%s.srm" % disk_id))
+			and not DirAccess.dir_exists_absolute(save.path_join("carts/n64dd/Mario Artist")),
+		"n64media/ a disk-only run's block is set aside and makes no file")
+	_ok(FileAccess.file_exists(not_n64_core),
+		"n64media/ a core whose block layout is not known is left alone")
+	_ok([newer, eep] in ledger.moves, "n64media/ the sync record follows the newest block to its medium")
+	_ok(not ([older, eep] in ledger.moves), "n64media/ and only the newest")
+	_ok(report["failed"].is_empty(), "n64media/ nothing failed")
+
+	# Run again over the result: a migrated tree is left as it is.
+	var again := SaveMigration.run(save, rooms, roms, null)
+	_ok(again["moved"].is_empty() and again["failed"].is_empty(), "n64media/ a second run moves nothing")
+	_eq(FileAccess.get_file_as_bytes(eep), N64Card.medium_from_srm(newer_block, "eep"),
+		"n64media/ and the .eep is unchanged")
+	_rmtree(base)
+
+
+## The media's names, the RomM key that keeps a cartridge one save, a pulled
+## block cut down to its medium, the ids against the extension's header and the
+## hash parallel_n64 names a disk's save by.
+func _test_n64_media_paths() -> void:
+	var root := CoreDownloadManager.default_core_root().path_join("save")
+	var rom := "C:/roms/n64/__n64_media_selftest.z64"
+	var sid := "5555555555555555"
+	var eep := SramPaths.medium_save_path("n64", rom, sid, "eep")
+	var sra := SramPaths.medium_save_path("n64", rom, sid, "sra")
+	_eq(eep, root.path_join("carts/n64/__n64_media_selftest/%s.eep" % sid),
+		"n64paths/ a medium's file is save/carts/n64/<stem>/<save_id>.<ext>")
+	_eq(SramPaths.resolve_cart_save("n64", "parallel_n64", rom, sid), eep,
+		"n64paths/ with nothing written, the cartridge save is named by its first medium")
+	_eq(SramPaths.cart_save_dir("n64", "parallel_n64", rom), eep.get_base_dir(),
+		"n64paths/ whichever core runs it")
+
+	# The player's real save root, so a unique stem and cleaned up after.
+	_write_scratch(sra, PackedByteArray([1, 2, 3]))
+	_eq(SramPaths.cart_save_path("n64", "mupen64plus_next", rom, sid), sra,
+		"n64paths/ once the game writes SRAM, the .sra is the cartridge's save")
+	var listed := SramPaths.list_saves("n64", "", rom)
+	_ok(listed.size() == 1 and str(listed[0]["save_id"]) == sid and str(listed[0]["path"]) == sra,
+		"n64paths/ and the save list shows it once")
+	_ok(SramPaths.delete_save("n64", "", rom, sid) and not FileAccess.file_exists(sra),
+		"n64paths/ deleting the save removes its medium")
+	DirAccess.remove_absolute(sra.get_base_dir())
+
+	_eq(RommSaveSync.key_for(eep), RommSaveSync.key_for(sra),
+		"n64paths/ RomM keys a cartridge's media as one save")
+	_ok(RommSaveSync.key_for(eep) != RommSaveSync.key_for(
+			SramPaths.medium_save_path("n64", rom, "6666666666666666", "eep")),
+		"n64paths/ and another cartridge as another")
+	var gb := root.path_join("carts/gb/Tetris/%s.srm" % sid)
+	_ok(RommSaveSync.key_for(gb).ends_with(".srm"), "n64paths/ a whole .srm keeps its key as it was")
+
+	var block := _with_pattern(_n64_block(), N64Card.SRM_SRAM_OFFSET, 11)
+	_eq(RommSaveSync.bytes_for_local(sra, block), N64Card.medium_from_srm(block, "sra"),
+		"n64paths/ a pulled whole block is cut down to the medium it is written over")
+	var medium := N64Card.medium_from_srm(block, "eep")
+	_eq(RommSaveSync.bytes_for_local(eep, medium), medium, "n64paths/ a medium pulled as itself is left alone")
+	_eq(RommSaveSync.bytes_for_local(gb, block), block, "n64paths/ and so is anything not a medium")
+
+	# Held to the header both cores' forks carry.
+	var header := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://")
+		.path_join("../extensions/libretro-godot/src/N64SaveRegions.hpp"))
+	var ids := {}
+	var re := RegEx.create_from_string("(?m)^#define\\s+(RETRO_MEMORY_N64_\\w+)\\s+\\(\\(0x([0-9a-fA-F]+) << 8\\)")
+	for m: RegExMatch in re.search_all(header):
+		ids[m.get_string(1)] = m.get_string(2).hex_to_int() << 8
+	var re_pak := RegEx.create_from_string("(?m)^#define\\s+RETRO_MEMORY_N64_MEMPAK\\(port\\)\\s+\\(\\(\\(0x([0-9a-fA-F]+) \\+")
+	var pak := re_pak.search(header)
+	_ok(ids.size() == 4 and pak != null, "n64paths/ N64SaveRegions.hpp is read (%d ids)" % ids.size())
+	_eq(int(ids.get("RETRO_MEMORY_N64_EEPROM", -1)), N64Card.MEMORY_EEPROM, "n64paths/ EEPROM's id is the header's")
+	_eq(int(ids.get("RETRO_MEMORY_N64_SRAM", -1)), N64Card.MEMORY_SRAM, "n64paths/ SRAM's id is the header's")
+	_eq(int(ids.get("RETRO_MEMORY_N64_FLASHRAM", -1)), N64Card.MEMORY_FLASHRAM, "n64paths/ FlashRAM's id is the header's")
+	_eq(int(ids.get("RETRO_MEMORY_N64_DD_DISK", -1)), N64Card.MEMORY_DD_DISK, "n64paths/ the disk's id is the header's")
+	if pak != null:
+		_eq((pak.get_string(1).hex_to_int() + 2) << 8, N64Card.memory_mempak(2), "n64paths/ a pak's id is the header's")
+
+	# dd_staged_name's hash, against a reference computed outside Godot.
+	var head := PackedByteArray()
+	for i in 1000:
+		head.append(i % 251)
+	_eq(N64SaveMedia.fnv1a64_hex(head, 70000), "b1d49b1585775fc9",
+		"n64paths/ parallel_n64's disk-save name is hashed as it hashes it")
+	_eq(N64SaveMedia.fnv1a64_hex(PackedByteArray(), 0), "44bd2bd473ccf799",
+		"n64paths/ including the high half's carries")
+
+	# A netplay start carries the media, and only the media that exist.
+	_ok(N64SaveMedia.unpack_net(PackedByteArray([1, 2, 3])).is_empty(),
+		"n64paths/ a payload that is not the media's unpacks to nothing")
+	var packed := var_to_bytes({N64SaveMedia.NET_KEY: {N64Card.MEMORY_SRAM: PackedByteArray([9])}})
+	_eq(N64SaveMedia.unpack_net(packed), {N64Card.MEMORY_SRAM: PackedByteArray([9])},
+		"n64paths/ and the media's payload round-trips")
+	_ok(N64SaveMedia.applies("n64", "mupen64plus_next_gles3") and N64SaveMedia.applies("n64dd", "parallel_n64")
+			and not N64SaveMedia.applies("n64", "ares") and not N64SaveMedia.applies("snes", "parallel_n64"),
+		"n64paths/ only the two cores whose block is save_memory_data")
 
 
 ## The folders named for a systemid, moved to the name it has now. Over a scratch

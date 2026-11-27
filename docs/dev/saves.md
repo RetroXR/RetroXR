@@ -12,6 +12,8 @@ core, and a Transfer Pak reads the same file a Game Boy playing that cartridge d
 save/carts/<systemid>/<game stem>/<save_id>.srm          a cartridge's battery
 save/carts/<systemid>/<game stem>/<save_id>.<core>.rtc   its real-time clock, one per core
 save/carts/<systemid>/<expansion_id>/<expansion_id>.srm  a unit's own battery (BS-X, e-Reader)
+save/carts/n64/<game stem>/<save_id>.{eep,sra,fla}       an N64 cartridge: one file per medium (below)
+save/carts/n64dd/<game stem>/<save_id>.ndd               a 64DD disk's image, its writes in it
 save/<core>/<game stem>/<save_id>.srm                    on SramPaths.PER_CORE_SYSTEMS
 save/memcards/<family>/<card_id>.<ext>                   memory cards
 states/<core>/<game stem>/…                              savestates
@@ -37,17 +39,80 @@ names it. Read at source:
 | snes9x | the SRAM, capped at `0x20000` |
 
 **`PER_CORE_SYSTEMS` is `n64`, `n64dd`, `fds` and `arcade`** (arcade since `mame`/`fbneo`/`hbmame` became one system, 2026-10-18), and each but `arcade` is a measured
-incompatibility rather than a precaution (`arcade` IS a precaution: MAME's and FinalBurn Neo's NVRAM layouts are known to differ, no core pair was compared):
+incompatibility rather than a precaution (`arcade` IS a precaution: MAME's and FinalBurn Neo's NVRAM layouts are known to differ, no core pair was compared). **The N64 and 64DD are on it for
+their old one-block `.srm` only** (`SramPaths.legacy_core_save`, written by a build of the
+extension without save regions); their saves are media files now and shared, see below.
 
 - Both N64 cores return a `save_memory_data` struct with **no magic and no version**.
   mupen64plus-next's is `eeprom[0x800]`, `mempack[0x8000 * 4]`, `sram[0x8000]`,
   `flashram[0x20000]`, 296,960 bytes. parallel-n64's has the same four fields in the same order
-  and then `disk[0x0435B0C0]`, 70,924,480 bytes in all. **The matching prefix is the trap.** The
-  desktop default is parallel_n64 and the Quest's is mupen64plus_next, and the bridge reads
-  `min(region, file)` but writes the whole region, so one shared file would be 70 MB on the
-  desktop and every Quest flush would truncate it, taking the 64DD disk with it.
+  and then `disk[0x0435B0C0]`, 70,924,480 bytes in all (since upstream's 2026 rework only while
+  a disk is loaded, and its drive no longer writes there: the field is a formatted blank). **The
+  matching prefix is the trap**: one shared block would be read short and written long.
 - fceumm answers SAVE_RAM for an FDS game with `FDSROM_ptr()` — the whole disk image. Mesen
   answers with the mapper's save RAM.
+
+### 2p-n64. An N64 keeps one file per save MEDIUM (2026-11-27)
+
+The block is three different objects: the cartridge's battery, a Controller Pak in a
+controller and a 64DD disk. RetroXR's forks of BOTH cores (mupen64plus-libretro-nx, and
+RetroXR/parallel-n64, new for this) answer each by a memory id of its own, the way snes9x has
+named its Sufami Turbo and BS-X regions since 2014 (`(n << 8) | RETRO_MEMORY_SAVE_RAM`). One
+header, kept identical in all three repos: `extensions/libretro-godot/src/N64SaveRegions.hpp`
+(`libretro/n64_save_regions.h` in the forks). The ids point INTO `saved_memory`, so the SAVE_RAM
+block and every other frontend are unchanged.
+
+| medium | id | bytes | file |
+|---|---|---|---|
+| EEPROM | `0x4000` | `0x800` | `save/carts/n64/<stem>/<save_id>.eep` |
+| SRAM | `0x4100` | `0x8000` | `….sra` |
+| FlashRAM | `0x4200` | `0x20000` | `….fla` |
+| Controller Pak N | `(0x44+N) << 8` | `0x8000` | the pak's own card file |
+| 64DD disk | `0x4800` | the mounted image | `save/carts/n64dd/<stem>/<save_id>.ndd` |
+
+- **The frontend half is `SaveRegions.hpp`** (Godot-free; `Libretro.SetSaveRegionPath(id, path,
+  fallback_offset, fallback_length)`). A core that does not answer an id is served from the same
+  bytes inside SAVE_RAM at the fallback offset, which is the same in every N64 core, so a
+  buildbot core still shares the files. An id answered with SAVE_RAM's own pointer and size (a
+  core that reads `type & 0xff`) counts as unanswered. A medium the game never writes gets no
+  file, so a folder holds the one its cartridge uses. A region of 1 MiB+ whose file is whole is
+  rewritten chunk by chunk (64 KiB), as mupen's own `.disk_save` was: a 70 MB disk rewritten on
+  the emulation thread every ten seconds would stall a Quest.
+- **A disk is mounted inside the first `retro_run`**, so its region waits and binds the frame its
+  memory appears (`SaveRegionSet::LoadLate`). The core asks `RETRO_ENVIRONMENT_GET_N64_SAVE_REGIONS`
+  (115) at every load (never in `retro_init`, which runs before the frontend has bound anything:
+  that shipped for one build); true means the frontend keeps the disk, and the drive mounts the
+  disk file read-only-to-disk (`save_format = -1`) and writes only into the image in memory.
+- **Bytes are Project64's**: `pj64tosrm.c` copies every type unswapped, and mupen keeps SRAM and
+  FlashRAM as host-order 32-bit words (`sram.c`, `^S8`). A Project64 save drops in as it is; a
+  hardware dump (Retrode, ED64) is big-endian and needs `saveswap`, as for every emulator.
+- **GDScript**: `N64SaveMedia` binds them for a run (`MemoryCardController.sram_path_for_run`
+  returns `""`, so the block itself is kept nowhere); `SystemPorts.bind_pak_storage` binds a pak
+  by its id and lets the old offset binding go first. `SramPaths.MEDIA_SAVE_SYSTEMS` makes
+  `cart_save_path`/`list_saves`/`delete_save` see the media; `resolve_cart_save` never falls
+  back to a per-core `.srm` for them (a block handed on as an `.eep` would be read into the
+  EEPROM). `RommSaveSync.key_for` keys a cartridge's three names as one save, and a pull of a
+  whole block (an older RetroXR's or RetroArch's) is cut down to the medium it is written over
+  (`bytes_for_local`). In netplay every peer starts from the host's media (`pack_for_net`,
+  `{memory id: bytes}`), none written.
+- **A disk saved on before** kept its writes in the core's own `.disk_save` (mupen: beside the
+  disk; parallel: `system/parallel_n64/parallel_n64_dd_<hash>.ndd.disk_save`, FNV-1a over the
+  first 64 KiB seeded with the core's `1469598103934665603`, one digit short of the standard
+  basis). The first run with no `.ndd` COPIES the newest of those in (`adopt_core_disk_save`).
+- **Migration (layout 3)**: each per-core block is split; for each medium the newest holder wins
+  `<save_id>.<ext>` and a different copy is kept as `<save_id>.<core>.<ext>`; a medium whose bytes
+  are all one value is a core's formatted blank and gets no file; the block goes to
+  `save/<core>/legacy/<stem>/`, never deleted (a pak note still in it is logged).
+
+**Measured 2026-11-27** with `DevTools/cores/n64_shared_save_probe` on Super Mario 64 (USA), one
+core and one leg per process. The oracle is the game: SM64 reads its EEPROM at boot and erases
+and rewrites any block that fails its checksum. `write` (no file: the game formats it and a
+2048-byte `.eep` with SM64's `DA`/`HI` signatures appears), `read` (the OTHER core's file, file A
+given five stars: comes back byte for byte, both directions), `corrupt` (the control: file A's
+checksum broken, the game erases it) and `fallback` (an id no core answers, the SAVE_RAM slice):
+all PASS on parallel_n64 and mupen64plus_next. **Still owed:** a Controller Pak note and a 64DD
+disk save across the two cores (no pak game or Mario Artist disk here), the Quest (Android
+builds of both forks), RomM against a real server, and a netplay session.
 
 **A cartridge's clock is kept per core, beside its battery.** Cores expose an MBC3 real-time
 clock as `RETRO_MEMORY_RTC`, and each lays it out its own way, so unlike the battery a clock
