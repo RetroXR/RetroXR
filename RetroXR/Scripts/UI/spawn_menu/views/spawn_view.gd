@@ -3111,7 +3111,7 @@ func _populate_books_tab() -> void:
 	var books := RomLibrary.scan_books()
 	if books.is_empty():
 		var hint := Label.new()
-		hint.text = "No PDFs found in books folder."
+		hint.text = "No books found in the books folder."
 		hint.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_books_vbox.add_child(hint)
