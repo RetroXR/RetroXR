@@ -27,7 +27,7 @@ Quest, upload through the app's Web File Manager.
 | `dvd/` | a `VIDEO_TS/` folder, `.iso` or `.img` |
 | `videos/` | `.mp4` `.mkv` `.avi` `.webm` `.mov`; an `.m3u` is one tape of several |
 | `music/` | an album is a folder of tracks; a `#SIDE B` line in its `.m3u` splits a tape or LP |
-| `books/` | `.pdf` and `.cbz` |
+| `books/` | `.pdf`, `.cbz` (a ZIP of page images), and `.epub` |
 | `tv/` | `.m3u` IPTV playlists |
 
 Sega Pico books print their page pictures from `roms/sega_pico/`: `<game>_0.png` (the cover) to `<game>_6.png`
@@ -35,6 +35,11 @@ Sega Pico books print their page pictures from `roms/sega_pico/`: `<game>_0.png`
 
 Everything spawns from the **Tab** menu. Cores, defaults, core options and BIOS files are
 under **CORES**.
+
+EPUB support is experimental. The reader handles common text formatting, and a chapter made
+only of pictures (a graphic novel or comic) gets one page per picture. When an EPUB is mostly
+pictures, its pages use the pictures' width-to-height ratio. Complex CSS and pictures placed
+inside text are not supported.
 
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first.

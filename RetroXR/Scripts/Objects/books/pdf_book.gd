@@ -12,7 +12,7 @@ const SIZE_MIN := 0.1
 const SIZE_MAX := 2.5
 
 ## Path to the PDF file to display.
-@export_global_file("*.pdf") var pdf_path: String = "":
+@export_global_file("*.pdf", "*.cbz", "*.epub") var pdf_path: String = "":
 	set(value):
 		pdf_path = value
 		if not _loading and is_inside_tree() and not pdf_path.is_empty():
@@ -98,7 +98,11 @@ enum PaperFinish { MATTE, SATIN, GLOSS }
 # ── Internal state ────────────────────────────────────────────────────────────
 
 enum BookState { CLOSED, OPEN, LAST_PAGE }
-enum _Format { PDF, CBZ }
+enum _Format { PDF, CBZ, EPUB }
+
+const EPUB_PROVIDER := preload("res://Scripts/Data/epub/epub_page_provider.gd")
+var _epub_provider: Node = null
+var _epub_generation := 0
 
 var _state: BookState = BookState.CLOSED
 var _format: _Format = _Format.PDF
@@ -531,10 +535,41 @@ func load_pdf(path: String) -> void:
 	_loading = false
 
 	var ext := path.get_extension().to_lower()
-	if ext == "cbz":
+	if ext == "epub":
+		_load_epub(path, _epub_generation)
+	elif ext == "cbz":
 		_load_cbz(path)
 	else:
 		_load_pdf_internal(path)
+
+
+func _load_epub(path: String, generation: int) -> void:
+	_format = _Format.EPUB
+	var provider := EPUB_PROVIDER.new()
+	_epub_provider = provider
+	add_child(provider)
+	net_set_download_status("Preparing book…")
+	var ok: bool = await provider.prepare(path)
+	if generation != _epub_generation or not is_instance_valid(provider):
+		return
+	net_set_download_status("")
+	if not ok:
+		_fail_or_retry(path, "Could not open EPUB")
+		return
+	_page_count = provider.pages.size()
+	# A book of pictures takes its pictures' shape; a book of text keeps the
+	# text page's (the renderer lays text out at 0.65).
+	var aspect: float = provider.picture_aspect()
+	_apply_reading_direction()
+	_page_width = aspect if aspect > 0.0 else 0.65
+	_page_height = 1.0
+	_base_height = _export_height
+	_base_width = _export_height * _page_width
+	if aspect > 0.0:
+		print("[PDFBook] EPUB of pictures: page shape %.3f from its art" % aspect)
+	_start_closed()
+	_apply_dimensions()
+	_consume_pending_page()
 
 
 func _load_pdf_internal(path: String) -> void:
@@ -1151,6 +1186,9 @@ func _request_page_render(page_index: int) -> void:
 		# The blank back cover of an odd right-to-left book: plain paper.
 		call_deferred("_on_page_rendered", page_index, _blank_page(), null)
 		return
+	if _format == _Format.EPUB:
+		_render_epub_page(page_index, content, _epub_generation, _epub_provider)
+		return
 
 	@warning_ignore("integer_division")
 	var src_index := content / 2 if half_page_mode else content
@@ -1230,6 +1268,18 @@ func _request_page_render(page_index: int) -> void:
 		var strip := _finish_page(img, content, compress, blocks_path, rtl)
 		call_deferred("_on_page_rendered", page_index, img, strip)
 	))
+
+
+func _render_epub_page(page_index: int, content: int, generation: int, provider: Node) -> void:
+	if not is_instance_valid(provider):
+		_pending_renders.erase(page_index)
+		return
+	var img: Image = await provider.render(content)
+	if generation != _epub_generation:
+		return
+	_fit_page(img)
+	var strip := _spine_strip_from(img, is_right_to_left()) if content == 0 and compress_pages else null
+	_on_page_rendered(page_index, img, strip)
 
 
 ## Plain paper at the page's shape, for the blank back cover of an odd
@@ -4225,6 +4275,10 @@ func _rebuild_highlight_overlays() -> void:
 
 
 func _cleanup() -> void:
+	_epub_generation += 1
+	if is_instance_valid(_epub_provider):
+		_epub_provider.queue_free()
+	_epub_provider = null
 	_render_mutex.lock()
 	if _renderer and _renderer.is_open():
 		_renderer.close()
