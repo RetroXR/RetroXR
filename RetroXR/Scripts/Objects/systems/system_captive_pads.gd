@@ -159,8 +159,11 @@ func free_pads() -> void:
 		# cannot be parented to either -- so freeing the pad alone would leave it
 		# standing in the room. storage_box does the same pair.
 		if pad.has_method("cable_instance"):
-			var cord: Node = pad.cable_instance()
-			if is_instance_valid(cord):
-				cord.queue_free()
+			# Untyped until it is known to be there: a cord that has already
+			# been freed (a console built for its menu picture has its cords
+			# taken away first) cannot be assigned to a Node.
+			var cord: Variant = pad.cable_instance()
+			if typeof(cord) == TYPE_OBJECT and is_instance_valid(cord):
+				(cord as Node).queue_free()
 		pad.queue_free()
 	_captive_controllers.clear()

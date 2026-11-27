@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 21
+const VERSION := 23
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -740,8 +740,13 @@ static func adopt_seated(thing: Node) -> int:
 	var room: Node = tree.current_scene if tree != null else null
 	for node: Node in thing.find_children("*", "XRToolsSnapZone", true, false):
 		var zone := node as XRToolsSnapZone
-		var held := zone.picked_up_object as Node3D
-		if not is_instance_valid(held) or held == thing or thing.is_ancestor_of(held) 				or held.is_queued_for_deletion():
+		# Asked before it is cast: a zone may still name what was just freed
+		# (the cable its plug ended), and a freed object cannot be cast.
+		var holding: Variant = zone.get("picked_up_object")
+		if typeof(holding) != TYPE_OBJECT or not is_instance_valid(holding) or not (holding is Node3D):
+			continue
+		var held := holding as Node3D
+		if held == thing or thing.is_ancestor_of(held) 				or held.is_queued_for_deletion():
 			continue
 		# The object in the room it is part of: itself, or the cable it ends.
 		# Exactly those two shapes and no other: held is the room's child, or
@@ -860,7 +865,13 @@ static func pose_cable(thing: Node3D) -> bool:
 			var stand := Basis(Vector3.FORWARD, deg_to_rad(float(group[1]))) * up
 			# A body is stood on whichever of its sides is longest.
 			var long_axis := Vector3.BACK
-			if is_middle:
+			# Only a body that lies along its cord (a brick, a strip, an
+			# extension's socket: PowerStripBody). A headset has a cord too,
+			# and stood "on its long side" it was pictured lying on its ear.
+			if is_middle and not (part is PowerStripBody):
+				stand = Basis.IDENTITY
+				long_axis = Vector3.UP
+			elif is_middle:
 				if box.size.x >= box.size.y and box.size.x >= box.size.z:
 					long_axis = Vector3.RIGHT
 					stand = Basis(Vector3.BACK, deg_to_rad(90.0))
@@ -887,6 +898,9 @@ static func pose_cable(thing: Node3D) -> bool:
 			var ends_with_cord: Array[float] = [-1.0]
 			if is_middle and ropes.size() >= 2:
 				ends_with_cord = [-1.0, 1.0]
+			# A thing that is not a mains body draws its own cord where it has one.
+			if is_middle and not (part is PowerStripBody):
+				ends_with_cord = []
 			for sign: float in ends_with_cord:
 				# The wall's cord for the wall's plug and one end of a brick, the
 				# console's for the other plug and the brick's other end.

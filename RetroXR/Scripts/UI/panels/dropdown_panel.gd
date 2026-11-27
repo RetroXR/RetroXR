@@ -86,6 +86,33 @@ func show_actions_for(host: XRToolsViewport2DIn3D, anchor: Rect2, title: String,
 	_place(host, anchor)
 
 
+## The card's own UI, built now if it has not been: for a card whose owner
+## fills it before it is shown (options_scene is that card's scene).
+func card_ui() -> Control:
+	return _ensure_ui()
+
+
+## Show a card of `want` pixels CENTERED on `anchor` (host viewport pixels),
+## kept inside the host panel: a card that is about the thing under it, not a
+## list hung below a toggle. Called again whenever what it holds changes size.
+func show_card_for(host: XRToolsViewport2DIn3D, anchor: Rect2, want: Vector2) -> void:
+	if _ensure_ui() == null:
+		return
+	_size_to(host, Rect2(anchor.position, Vector2.ZERO), want, host.viewport_size.y - 40.0)
+	var px := _viewport.viewport_size
+	var vp := host.viewport_size
+	var at := anchor.get_center()
+	at.x = clampf(at.x, px.x * 0.5 + 8.0, maxf(px.x * 0.5 + 8.0, vp.x - px.x * 0.5 - 8.0))
+	at.y = clampf(at.y, px.y * 0.5 + 8.0, maxf(px.y * 0.5 + 8.0, vp.y - px.y * 0.5 - 8.0))
+	_flat_at = Vector3((at.x / vp.x - 0.5) * host.screen_size.x,
+		-(at.y / vp.y - 0.5) * host.screen_size.y, Z_OFFSET)
+	_host_curve = host.get_node_or_null("CurvedPanel") as CurvedPanel
+	if _host_curve != null and not _host_curve.curve_changed.is_connected(_follow_host):
+		_host_curve.curve_changed.connect(_follow_host)
+	visible = true
+	_follow_host()
+
+
 ## The multi-select, orderable card (options_scene must be PRIORITY_2D).
 ## items: [[code, name, glyph], ...]; order: the ticked codes, first first.
 func show_priority_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, title: String,

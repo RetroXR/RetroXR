@@ -3220,7 +3220,10 @@ var _spawn_stages: Dictionary = {}
 ## laid over their tiles does not hide them by itself: they showed through it
 ## as the outlines of their boxes.
 func _tiles_covered() -> bool:
-	if is_instance_valid(_spawn_options_panel) and _spawn_options_panel.is_visible_in_tree():
+	# The page over the menu covers every tile; the card is a quad of its own
+	# in front of them and covers what is behind it by standing there.
+	if is_instance_valid(_spawn_options_panel) and _spawn_options_panel.is_visible_in_tree() \
+			and not _on_options_card():
 		return true
 	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
 		return true
@@ -3912,6 +3915,9 @@ func on_menu_shown() -> void:
 
 func on_menu_hidden() -> void:
 	_menu_shown = false
+	# A card left standing would be standing in the air where the menu was.
+	if _on_options_card():
+		_close_spawn_options_panel()
 
 
 func _on_romm_art_ready(rom_id: int, _texture: Texture2D) -> void:
@@ -4104,8 +4110,37 @@ static func _has_spawn_options(systemid: String) -> bool:
 
 
 ## The overlay's shell: a title with a close button, and the column to fill.
+const OPTIONS_CARD := preload("res://Scenes/UI/spawn_options_card.tscn")
+
+## The card a held tile's question is put on (SpawnOptionsCard), where the menu
+## is on a 3D panel; and the tile it was opened from, in the panel's pixels.
+var _options_popout: DropdownPanel = null
+var _options_anchor := Rect2()
+
+
+## Where a held tile's question goes: a card in front of the tile, on a 3D
+## panel in a theme of tiles; the page laid over the menu otherwise (a flat
+## scene, the old theme). Either way the caller fills what this returns.
 func _open_spawn_options_panel(title: String) -> VBoxContainer:
 	_close_spawn_options_panel()
+	var host := SpawnGameTiles._host_of(self)
+	if host != null and MenuTheme.flag(&"spawn_tiles"):
+		if not is_instance_valid(_options_popout):
+			_options_popout = DropdownPanel.new()
+			_options_popout.name = "SpawnOptionsPopout"
+			_options_popout.options_scene = OPTIONS_CARD
+			host.add_child(_options_popout)
+		var card := _options_popout.card_ui() as SpawnOptionsCard
+		if card != null:
+			if not card.close_requested.is_connected(_close_spawn_options_panel):
+				card.close_requested.connect(_close_spawn_options_panel)
+				card.content_resized.connect(func() -> void: _fit_options_card.call_deferred())
+			_options_anchor = _held_tile_rect()
+			_spawn_options_panel = card.panel()
+			var rows := card.open(title)
+			print("[Menu] options card: %s, over %s" % [title, _options_anchor])
+			_fit_options_card.call_deferred()
+			return rows
 	_spawn_options_panel = PanelContainer.new()
 	var bg := MenuStyle.rounded(MenuTheme.color(&"page"), 8)
 	_spawn_options_panel.add_theme_stylebox_override("panel", bg)
@@ -4132,9 +4167,81 @@ func _open_spawn_options_panel(title: String) -> VBoxContainer:
 
 
 func _close_spawn_options_panel() -> void:
-	if _spawn_options_panel and is_instance_valid(_spawn_options_panel):
+	# The card's panel is the card's own: it is emptied and put away, not freed.
+	if _on_options_card():
+		_options_popout.hide_panel()
+		(_options_popout.card_ui() as SpawnOptionsCard).clear()
+	elif _spawn_options_panel and is_instance_valid(_spawn_options_panel):
 		_spawn_options_panel.queue_free()
 	_spawn_options_panel = null
+
+
+## Is the open options panel the card (and not the page over the menu)?
+func _on_options_card() -> bool:
+	if not is_instance_valid(_options_popout) or not is_instance_valid(_spawn_options_panel):
+		return false
+	var card := _options_popout.card_ui() as SpawnOptionsCard
+	return card != null and card.panel() == _spawn_options_panel
+
+
+## Size the card to what it holds and stand it over the tile it is about.
+func _fit_options_card() -> void:
+	if not _on_options_card():
+		return
+	var host := SpawnGameTiles._host_of(self)
+	if host == null:
+		return
+	var card := _options_popout.card_ui() as SpawnOptionsCard
+	_dress_options_card(card.content())
+	_options_popout.show_card_for(host, _options_anchor, card.wanted_px(host.viewport_size.y - 80.0))
+
+
+## The same rows on a card a third the menu's width. Every question was built
+## for a page as wide as the menu: four swatches across in 72 px bars, an 80 px
+## bar to spawn. Here they are three across so a color's name is read whole,
+## the height of a row, and the two buttons at the foot are the theme's own
+## (the one that acts, and the quiet one). Done to whatever is on the card, a
+## mod's rows included, each time it is fitted; it changes nothing twice.
+func _dress_options_card(content: Control) -> void:
+	for node: Node in content.find_children("*", "GridContainer", true, false):
+		var grid := node as GridContainer
+		if grid.columns > 3:
+			grid.columns = 3
+	for node: Node in content.find_children("*", "Button", true, false):
+		var btn := node as Button
+		if btn.name == &"SpawnVariant":
+			for state: String in ["normal", "hover", "pressed"]:
+				btn.remove_theme_stylebox_override(state)
+			btn.theme_type_variation = &"PrimaryButton"
+			btn.custom_minimum_size.y = 54
+			btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			btn.add_theme_font_size_override("font_size", 20)
+		elif btn.name == &"MakeDefault":
+			btn.theme_type_variation = &"QuietButton"
+			btn.custom_minimum_size.y = 44
+			btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			btn.add_theme_font_size_override("font_size", 15)
+		elif btn.custom_minimum_size.y >= 60.0:
+			btn.custom_minimum_size.y = 46
+			if btn.get_theme_font_size("font_size") > 17:
+				btn.add_theme_font_size_override("font_size", 16)
+			if btn.tooltip_text.is_empty():
+				btn.tooltip_text = btn.text.strip_edges()
+
+
+## The tile under the pointer, in the panel's pixels: what was held to ask. The
+## middle of the menu where there is none (a card opened from a button on a page).
+func _held_tile_rect() -> Rect2:
+	var at: Node = get_viewport().gui_get_hovered_control() if is_inside_tree() else null
+	while at != null and at != self:
+		var tile := at as Button
+		if tile != null and (tile.has_node("HoldPress") or tile.has_node("TileName")):
+			var frame := tile.get_global_transform()
+			return Rect2(frame.origin, tile.size * frame.get_scale())
+		at = at.get_parent()
+	var whole := get_global_transform()
+	var middle := Rect2(whole.origin, size * whole.get_scale())
+	return Rect2(middle.get_center(), Vector2.ZERO)
 
 
 ## A button painted in the colour it stands for. `group` makes it one of a set

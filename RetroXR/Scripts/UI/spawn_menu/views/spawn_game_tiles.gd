@@ -388,7 +388,8 @@ func _stage_for(tile: Control) -> MenuTileStage:
 func _covered() -> bool:
 	if is_instance_valid(_popout) and _popout.visible:
 		return true
-	if is_instance_valid(_view._spawn_options_panel) and _view._spawn_options_panel.is_visible_in_tree():
+	if is_instance_valid(_view._spawn_options_panel) and _view._spawn_options_panel.is_visible_in_tree() \
+			and not _view._on_options_card():
 		return true
 	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
 		return true

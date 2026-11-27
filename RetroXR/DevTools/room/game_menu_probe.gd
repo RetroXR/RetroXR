@@ -37,6 +37,9 @@ var _system := ""
 var _wheel := false
 ## `--curved`: the panel bent round the player, as the room's is by default.
 var _curved := false
+## `--hold=PlayStation`: with --system, hold the tile of that name and shoot
+## the card its question is put on.
+var _hold := ""
 var _first_children: Array = []
 ## `--then=psx`: after the first system's games, go back and open this one's.
 var _then := ""
@@ -58,6 +61,8 @@ func _ready() -> void:
 			_system = a.trim_prefix("--system=")
 		elif a.begins_with("--then="):
 			_then = a.trim_prefix("--then=")
+		elif a.begins_with("--hold="):
+			_hold = a.trim_prefix("--hold=")
 		elif a == "--curved":
 			_curved = true
 		elif a == "--wheel":
@@ -282,6 +287,33 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				break
 		await _settle(40)
 		await _shoot("system_hover")
+	if not _hold.is_empty():
+		var held: Button = null
+		for node: Node in (view as Node).find_children("*", "Button", true, false):
+			var label := node.get_node_or_null("TileName") as Label
+			if label != null and label.text == _hold and (node as Control).is_visible_in_tree():
+				held = node
+		if held == null or not held.has_node("HoldPress"):
+			print("[gamemenu] no tile named '%s' that can be held" % _hold)
+		else:
+			if stage != null:
+				stage.hover(null, false)
+			(held.get_node("HoldPress") as HoldPress).held.emit()
+			# No pointer is over it here: say which tile was held.
+			var frame := held.get_global_transform()
+			view._options_anchor = Rect2(frame.origin, held.size * frame.get_scale())
+			view._fit_options_card()
+			await _settle(40)
+			var popout: Node3D = view._options_popout
+			print("[gamemenu] options card: made=%s visible=%s size=%s on_card=%s" % [popout != null,
+				popout != null and popout.visible, popout._viewport.viewport_size if popout != null else Vector2.ZERO,
+				view._on_options_card()])
+			await _shoot("card")
+			camera.position = Vector3(0.55, 0.05, 0.7)
+			camera.look_at(Vector3(-0.05, 0.05, 0.0))
+			await _settle(10)
+			await _shoot("card_side")
+			return
 	camera.position = Vector3(0.62, 0.05, 0.62)
 	camera.look_at(Vector3(-0.05, 0.05, 0.0))
 	await _settle(10)
