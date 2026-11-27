@@ -41,6 +41,8 @@ const TONGUES := {
 	"ext2_plug": [11.0, 3.4, 5.5],
 	# The CO24471's blue tip over the console's two round pins (atari/7800/psu).
 	"atari7800_dc_plug": [6.4, 5.6, 5.5],
+	# The 55416's keyed four-contact block (coleco/colecovision/psu).
+	"colecovision_dc_plug": [20.0, 14.5, 11.0],
 	# The Channel F's cord in its grommet (fairchild/channel-f/console): a short stub.
 	"channelf_cord": [5.0, 5.0, 3.0],
 }
