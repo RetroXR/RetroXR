@@ -118,7 +118,12 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	add_child(_light)
 	var bar := _scroll().get_v_scroll_bar() if _scroll() != null else null
 	if bar != null:
-		bar.value_changed.connect(func(_v: float) -> void: place())
+		bar.value_changed.connect(func(_v: float) -> void:
+			# Nothing is built while the list moves: a thing entering the tree
+			# is a late frame or several, and a scroll is where they are seen.
+			if is_instance_valid(_baker):
+				_baker.note_scroll()
+			place())
 	# A scrolled list lays its tiles out AFTER the scroll bar says it moved
 	# (containers sort at the end of the frame), so things placed when the bar
 	# spoke stood where their tiles had been: a frame behind all the way down a
@@ -153,6 +158,44 @@ func _before_draw() -> void:
 	place()
 
 
+## Every stage there is, to share one budget of built things between them.
+static var _stages: Array = []
+var _was_hidden := false
+var _hidden_since := 0
+
+
+## The most things kept built across every page of the menu.
+static func keep_in_all() -> int:
+	return 40 if OS.get_name() == "Android" else 90
+
+
+func _enter_tree() -> void:
+	if not _stages.has(self):
+		_stages.append(self)
+
+
+func _exit_tree() -> void:
+	_stages.erase(self)
+
+
+## Over the budget: the pages out of sight let theirs go, longest unseen first.
+static func _trim_others(asking: MenuTileStage) -> void:
+	var total := 0
+	var idle: Array = []
+	for entry: Variant in _stages:
+		var stage := entry as MenuTileStage
+		if not is_instance_valid(stage):
+			continue
+		total += stage._things.size()
+		if stage != asking and stage.drop_when_hidden and stage._was_hidden and not stage._things.is_empty():
+			idle.append(stage)
+	idle.sort_custom(func(a: MenuTileStage, b: MenuTileStage) -> bool: return a._hidden_since < b._hidden_since)
+	while total > keep_in_all() and not idle.is_empty():
+		var stage: MenuTileStage = idle.pop_front()
+		total -= stage._things.size()
+		stage._drop_all()
+
+
 func _drop_all() -> void:
 	for key: String in _things:
 		var thing := (_things[key] as Dictionary)["thing"] as Node3D
@@ -161,7 +204,7 @@ func _drop_all() -> void:
 		var cubby := _cubbies.get(key) as Node3D
 		if is_instance_valid(cubby):
 			cubby.queue_free()
-	print("[TileStage] %d things let go: their list is out of sight" % _things.size())
+	print("[TileStage] %d things let go: their list is out of sight and the menu holds too many" % _things.size())
 	_things.clear()
 	_cubbies.clear()
 	_lifts.clear()
@@ -308,6 +351,7 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	add_child(thing)
 	_things[key] = {"thing": thing, "kind": str(job.get("kind", "cartridge")),
 		"box": MenuThumbBaker.visual_box(thing)}
+	_trim_others(self)
 	var over := _things.size() - KEEP
 	if over > 0:
 		for old: String in _things.keys().slice(0, over):
@@ -366,9 +410,28 @@ func _hidden() -> bool:
 func place() -> void:
 	if not is_instance_valid(_host) or not is_inside_tree():
 		return
+	var began := Time.get_ticks_usec()
+	_place()
+	var ms := (Time.get_ticks_usec() - began) / 1000.0
+	stat_places += 1
+	stat_place_ms += ms
+	stat_place_worst_ms = maxf(stat_place_worst_ms, ms)
+
+
+## How often things were placed and what it cost, for a probe to read and zero.
+static var stat_places := 0
+static var stat_place_ms := 0.0
+static var stat_place_worst_ms := 0.0
+
+
+func _place() -> void:
 	var hidden := _hidden()
-	if hidden and drop_when_hidden and not _things.is_empty():
-		_drop_all()
+	if hidden != _was_hidden:
+		_was_hidden = hidden
+		_hidden_since = Time.get_ticks_msec()
+	# A page out of sight keeps its things, hidden: coming back to it is then
+	# nothing, where building them again was a late frame for each. They are
+	# let go only when the menu as a whole holds too many (_trim_others).
 	var scroll := _scroll()
 	# The list's own window, in the panel's pixels: origin and size both through
 	# its transform (the menu is drawn at twice its logical size).

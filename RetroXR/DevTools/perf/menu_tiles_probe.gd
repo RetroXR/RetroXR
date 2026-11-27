@@ -76,6 +76,9 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 	_frames.clear()
 	_cpu.clear()
 	_gpu.clear()
+	MenuTileStage.stat_places = 0
+	MenuTileStage.stat_place_ms = 0.0
+	MenuTileStage.stat_place_worst_ms = 0.0
 	_sampling = true
 	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
 	while Time.get_ticks_msec() < until:
@@ -103,6 +106,9 @@ func _measure(what: String, seconds: float, each_frame := Callable()) -> void:
 		sorted[mini(n - 1, int(n * 0.99))], sorted[n - 1], late, n, _mean(_cpu), _mean(_gpu),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
+	if MenuTileStage.stat_places > 0:
+		_say("%-34s placed %d times in %d frames: %.2f ms each, worst %.2f" % ["", MenuTileStage.stat_places, n,
+			MenuTileStage.stat_place_ms / MenuTileStage.stat_places, MenuTileStage.stat_place_worst_ms])
 
 
 static func _mean(values: PackedFloat32Array) -> float:

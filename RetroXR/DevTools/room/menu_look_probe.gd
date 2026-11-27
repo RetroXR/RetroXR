@@ -160,6 +160,23 @@ func _ship_pictures() -> void:
 			print("[lookprobe] could not write %s (%s)" % [token, error_string(err)])
 			continue
 		wrote += 1
+	# And what each of those things loads, so a player's first look at a page
+	# reads them off the main thread (MenuThumbBaker.SHIPPED_LOADS). The game's
+	# own files only: a mod's are learned where the mod is.
+	var loads := {}
+	var learned: Dictionary = baker.learned_loads()
+	for key: String in learned:
+		var own: Array = []
+		for path: Variant in learned[key]:
+			if not str(path).begins_with("res://mods/"):
+				own.append(path)
+		if not own.is_empty() and not key.contains("mod:") and not key.contains("xenu."):
+			loads[key] = own
+	var loads_file := FileAccess.open(ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_LOADS), FileAccess.WRITE)
+	if loads_file != null:
+		loads_file.store_string(JSON.stringify(loads, "\t", true))
+		loads_file.close()
+	print("[lookprobe] shipped what %d kinds of thing load" % loads.size())
 	print("[lookprobe] shipped %d pictures to %s; left out %d: %s"
 		% [wrote, dir, skipped.size(), ", ".join(skipped)])
 

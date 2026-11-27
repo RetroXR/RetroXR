@@ -510,8 +510,16 @@ func _bake(job: Dictionary) -> void:
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
 		await get_tree().process_frame
+	# The files it is made of, on loader threads first (what_it_loads): entering
+	# the tree, a thing reads its model and textures where it stands, on this
+	# thread, and a first sofa was 95 ms of that on a Quest, a first pad 330.
+	var loads_key := _loads_key(job)
+	var held_files: Array = await _load_ahead(loads_key)
 	var t0 := Time.get_ticks_usec()
+	var frame0 := Engine.get_process_frames()
 	var thing := await _build(job)
+	var build_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	var build_frames := Engine.get_process_frames() - frame0
 	if thing == null or not is_instance_valid(thing):
 		_fail(key, rom_path, "nothing was built")
 		return
@@ -538,6 +546,9 @@ func _bake(job: Dictionary) -> void:
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
+	var pose0 := Time.get_ticks_usec()
+	_learn_loads(loads_key, thing)
+	held_files.clear()
 	free_companions(thing)
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
@@ -548,7 +559,10 @@ func _bake(job: Dictionary) -> void:
 		# Its picture is saved already: it was built to stand in front of its tile.
 		_queued.erase(key)
 		_note_cost(cost_class, enter_ms)
+		var pose_ms := (Time.get_ticks_usec() - pose0) / 1000.0
+		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
+		_say_steps(rom_path, build_ms, build_frames, enter_ms, pose_ms, (Time.get_ticks_usec() - hand0) / 1000.0)
 		_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 		_busy = false
 		return
@@ -610,7 +624,9 @@ func _bake(job: Dictionary) -> void:
 			if c is Node3D:
 				print("[ThumbsDbg]   %s %s vis=%s top=%s at %s" % [c.name, c.get_class(), (c as Node3D).visible, (c as Node3D).top_level, (c as Node3D).global_position])
 	if is_instance_valid(thing):
+		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
+		_say_steps(rom_path, build_ms, build_frames, enter_ms, 0.0, (Time.get_ticks_usec() - hand0) / 1000.0)
 	if img == null or img.is_empty():
 		_fail(key, rom_path, "nothing was drawn")
 		return
@@ -642,6 +658,160 @@ func _bake(job: Dictionary) -> void:
 
 
 ## Give the thing to whoever wants it standing in the menu, or free it.
+## ── What a thing loads ───────────────────────────────────────────────────────
+##
+## A thing reads its files as it enters the tree (its model, its textures, the
+## scenes it is dressed in), with plain load(), on the main thread: nothing
+## about a spawn says beforehand which. So the first time a kind of thing is
+## built here, the files it turned out to be made of are written down
+## (_learn_loads walks it: the scene each node came from, its meshes, materials
+## and their textures), and every time after they are read on loader threads
+## before it is built (_load_ahead), where reading costs no frame; its own
+## load() then finds them in the cache. Kept across runs in user://, and the
+## game's own things come with theirs (SHIPPED_LOADS, written by
+## menu_look_probe --ship), so that a player's first look at a page is not the
+## one that pays. A file that is no longer there is skipped.
+const LOADS_FILE := "user://menu_thumbs/loads.json"
+const SHIPPED_LOADS := "res://Textures/menu_thumbs/loads.json"
+## No thing is asked to wait on more files than this.
+const LOADS_MOST := 48
+
+var _loads: Dictionary = {}
+var _loads_read := false
+var _loads_dirty := false
+
+
+## What a job's files are filed under: a token is itself; a game is its system
+## and whether it is a case, since ten thousand cartridges are one body.
+static func _loads_key(job: Dictionary) -> String:
+	if job.has("token"):
+		return "token:" + str(job["token"])
+	return "game:%s:%s" % [job["systemid"], "case" if bool(job["as_case"]) else "media"]
+
+
+func _read_loads() -> void:
+	if _loads_read:
+		return
+	_loads_read = true
+	for file: String in [SHIPPED_LOADS, LOADS_FILE]:
+		if not FileAccess.file_exists(file):
+			continue
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if parsed is Dictionary:
+			for key: String in parsed:
+				if (parsed as Dictionary)[key] is Array:
+					_loads[key] = (parsed as Dictionary)[key]
+	print("[Thumbs] the files of %d kinds of thing are known: read ahead of building" % _loads.size())
+
+
+## Start reading `key`'s files on loader threads and wait for them, a frame at
+## a time. Returns them, to be held until the thing built from them holds them
+## itself. Nothing for a kind not yet learned, or where loads are not threaded.
+func _load_ahead(key: String) -> Array:
+	_read_loads()
+	var held: Array = []
+	if not _loads.has(key) or not ModelWarmer.loads_threaded():
+		return held
+	var asked: PackedStringArray = PackedStringArray()
+	for entry: Variant in _loads[key]:
+		var path := str(entry)
+		if ResourceLoader.has_cached(path) or not ResourceLoader.exists(path):
+			continue
+		if ResourceLoader.load_threaded_request(path) == OK:
+			asked.append(path)
+	if asked.is_empty():
+		return held
+	var began := Time.get_ticks_msec()
+	for path: String in asked:
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			held.append(ResourceLoader.load_threaded_get(path))
+	print("[Thumbs] %s: %d files read ahead in %d ms, off this thread" % [key.get_file(), held.size(),
+		Time.get_ticks_msec() - began])
+	return held
+
+
+## Write down what `thing`, built and standing, is made of, the first time.
+func _learn_loads(key: String, thing: Node3D) -> void:
+	if _loads.has(key) or not is_instance_valid(thing):
+		return
+	var files := {}
+	var note := func(res: Resource) -> void:
+		if res == null:
+			return
+		var path := res.resource_path.get_slice("::", 0)
+		if path.begins_with("res://") and not path.ends_with(".gd") and files.size() < LOADS_MOST:
+			files[path] = true
+	var nodes: Array[Node] = [thing]
+	nodes.append_array(thing.find_children("*", "", true, false))
+	for node: Node in nodes:
+		if not node.scene_file_path.is_empty() and files.size() < LOADS_MOST:
+			files[node.scene_file_path] = true
+		var drawn := node as MeshInstance3D
+		if drawn == null or drawn.mesh == null:
+			continue
+		note.call(drawn.mesh)
+		var materials: Array = [drawn.material_override]
+		for i in drawn.mesh.get_surface_count():
+			materials.append(drawn.get_surface_override_material(i))
+			materials.append(drawn.mesh.surface_get_material(i))
+		for material: Variant in materials:
+			note.call(material as Resource)
+			var plain := material as BaseMaterial3D
+			if plain != null:
+				for texture: Texture2D in [plain.albedo_texture, plain.normal_texture, plain.orm_texture,
+						plain.roughness_texture, plain.metallic_texture, plain.emission_texture]:
+					note.call(texture)
+			var shaded := material as ShaderMaterial
+			if shaded != null:
+				note.call(shaded.shader)
+	_loads[key] = files.keys()
+	_loads_dirty = true
+	_save_loads.call_deferred()
+
+
+## The table, written a few seconds after it last changed and off this thread.
+var _loads_save_at := 0
+
+
+func _save_loads() -> void:
+	_loads_save_at = Time.get_ticks_msec() + 4000
+	await get_tree().create_timer(4.2).timeout
+	if not _loads_dirty or Time.get_ticks_msec() < _loads_save_at:
+		return
+	_loads_dirty = false
+	var text := JSON.stringify(_loads)
+	BackgroundTask.start(func() -> void:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+		var file := FileAccess.open(LOADS_FILE, FileAccess.WRITE)
+		if file != null:
+			file.store_string(text)
+			file.close(), false, "menu thumbnail loads")
+
+
+## The table as learned, for the game's own things to be shipped with theirs.
+func learned_loads() -> Dictionary:
+	_read_loads()
+	return _loads.duplicate(true)
+
+
+## What this thread spent in one go on each step of a thing, said when any of
+## them is long enough to be a late frame on a headset (a frame there is 11 to
+## 14 ms): which step of which thing a hitch was. "build" over 0 frames was all
+## in one go; over several, it waited on loader threads between.
+func _say_steps(rom_path: String, build_ms: float, build_frames: int, enter_ms: float, pose_ms: float,
+		hand_ms: float) -> void:
+	var build_at_once := build_ms if build_frames <= 1 else 0.0
+	if maxf(maxf(build_at_once, enter_ms), maxf(pose_ms, hand_ms)) < STEP_SAID_MS:
+		return
+	print("[Thumbs] steps of %s: build %.1f ms over %d frames, enter %.1f, pose %.1f, hand over %.1f"
+		% [rom_path.get_file(), build_ms, build_frames, enter_ms, pose_ms, hand_ms])
+
+
+const STEP_SAID_MS := 8.0
+
+
 func _hand_over(job: Dictionary, thing: Node3D) -> void:
 	# Again, for a cord made a frame or two after the thing appeared.
 	free_companions(thing)
