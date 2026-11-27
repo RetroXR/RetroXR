@@ -347,6 +347,26 @@ func _group_makers() -> void:
 		if file.trim_suffix(".remap").ends_with(".tres") and not SystemMakers.is_listed(sid):
 			missing.append(sid)
 	_eq(missing, PackedStringArray(), "makers/every shipped system names its maker")
+	# The grids also show every system a CORE names, and those are most of the
+	# tiles: the Dreamcast's VMU and Sega's Model 3 sat under Other for want of
+	# a row. Every core's own systemid has one, and so does each system the
+	# game recommends a core for.
+	var unlisted := PackedStringArray()
+	var named := {"vmu": true, "model2": true, "model3": true}
+	for file: String in DirAccess.get_files_at("res://libretro-core-info"):
+		if not file.ends_with(".info"):
+			continue
+		for line: String in FileAccess.get_file_as_string("res://libretro-core-info/" + file).split("
+"):
+			if line.begins_with("systemid"):
+				named[line.get_slice("=", 1).strip_edges().trim_prefix("\"").trim_suffix("\"")] = true
+	for sid: String in named:
+		if not sid.is_empty() and not SystemMakers.is_listed(SystemIds.canonical(sid)):
+			unlisted.append(sid)
+	unlisted.sort()
+	_eq(unlisted, PackedStringArray(), "makers/and so does every system a core names")
+	_eq(SystemMakers.maker_of("vmu"), "sega", "makers/the VMU is Sega's")
+	_eq(SystemMakers.maker_of("model3"), "arcade", "makers/a Model 3 is an arcade board, not Sega's console")
 	var strays := PackedStringArray()
 	for sid: String in SystemMakers._MAKERS:
 		if not SystemMakers.LABELS.has(SystemMakers._MAKERS[sid]):
