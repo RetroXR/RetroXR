@@ -39,6 +39,8 @@ const GAP := 10
 ## A button on the picture: a laser's target, at arm's length.
 ## How solid the disc number and the region flag are over a tile's picture.
 const BADGE_ALPHA := 0.72
+## How solid a corner button is over the picture while it is not pointed at.
+const CORNER_ALPHA := 0.7
 const CORNER := 46
 const ART_BOX := Vector2i(288, 384)
 const DISC_GLYPH := 0xF05EE      # md-disc
@@ -101,12 +103,16 @@ func _corner_button(node_name: String, font_size: int) -> Button:
 	b.add_theme_font_override("font", MenuIcons.symbols())
 	b.add_theme_font_size_override("font_size", font_size)
 	# Over a picture: its own dark plate, so it reads on any cover.
-	var plate := MenuStyle.rounded(Color(0.05, 0.055, 0.07, 0.82), 10)
+	var plate := MenuStyle.rounded(Color(0.05, 0.055, 0.07, 0.62), 10)
 	var lit := MenuStyle.rounded(MenuTheme.color(&"accent"), 10)
 	b.add_theme_stylebox_override("normal", plate)
 	b.add_theme_stylebox_override("hover", lit)
 	b.add_theme_stylebox_override("pressed", lit)
 	b.add_theme_stylebox_override("disabled", plate)
+	# See-through over the game's picture until it is the thing pointed at.
+	b.modulate.a = CORNER_ALPHA
+	b.mouse_entered.connect(func() -> void: b.modulate.a = 1.0)
+	b.mouse_exited.connect(func() -> void: b.modulate.a = CORNER_ALPHA)
 	return b
 
 
@@ -151,7 +157,10 @@ func _build_tile() -> Control:
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
-	art.offset_right = -(CORNER + 10)
+	# The whole width: the corner buttons lie OVER the picture, a little
+	# see-through. They had a column of their own, which cost every game a
+	# quarter of its tile.
+	art.offset_right = -6
 	picture.add_child(art)
 
 	# With no art at all the picture is the file's own name.
@@ -166,7 +175,7 @@ func _build_tile() -> Control:
 	title.add_theme_color_override("font_color", MenuStyle.COLOR_LICENSE)
 	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 	# Clear of the buttons in the picture's corners.
-	title.offset_right = -(CORNER + 10)
+	title.offset_right = -(CORNER + 10)  # the file's name still clears the buttons
 	picture.add_child(title)
 	# The stage hides the art while the thing itself stands there; the file's
 	# name goes with it, or it would be read through the thing.
@@ -180,7 +189,7 @@ func _build_tile() -> Control:
 	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hole.material = _hole_material()
 	hole.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
-	hole.offset_right = -(CORNER + 10)
+	hole.offset_right = -6
 	hole.visible = false
 	picture.add_child(hole)
 
