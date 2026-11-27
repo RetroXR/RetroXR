@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 19
+const VERSION := 21
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -563,6 +563,14 @@ func _bake(job: Dictionary) -> void:
 				await get_tree().process_frame
 			WorkerThreadPool.wait_for_task_completion(task)
 			img = lit
+	elif job.has("token") and img != null and not img.is_empty():
+		# Not lit again, and still: a black part of a bright thing (the plug of
+		# a white adapter) has the same rounding for a hue, faint but there.
+		var plain := img
+		var tidy := WorkerThreadPool.add_task(func() -> void: _neutral_darks(plain, plain))
+		while not WorkerThreadPool.is_task_completed(tidy):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(tidy)
 	if OS.has_environment("XENU_THUMB_DEBUG") and is_instance_valid(thing):
 		print("[ThumbsDbg] %s kind=%s root=%s at %s box=%s cam=%s" % [rom_path, kind, thing.get_class(), thing.global_position, visual_box(thing), _camera.global_position])
 		for c: Node in thing.get_children():
@@ -688,8 +696,24 @@ static func pose_cable(thing: Node3D) -> bool:
 		return false
 	for rope: Node3D in ropes:
 		rope.visible = false
-	var stub_material := StandardMaterial3D.new()
-	stub_material.albedo_color = Color(0.09, 0.09, 0.1)
+	# A stub is the color of the cord it stands for: the Wii U's is gray, and a
+	# black stub on it was a different lead's. An adapter has two cords, the
+	# wall's (AcRope) and the console's (DcRope); a part takes the one it is on.
+	var stub_materials := {}
+	var cord_material := func(rope: Node3D) -> StandardMaterial3D:
+		var color: Variant = rope.get("rope_color") if rope != null else null
+		var tone: Color = color if color is Color else Color(0.09, 0.09, 0.1)
+		var key := tone.to_html()
+		if not stub_materials.has(key):
+			var made := StandardMaterial3D.new()
+			made.albedo_color = Color(tone, 1.0)
+			stub_materials[key] = made
+		return stub_materials[key]
+	var rope_named := func(prefix: String) -> Node3D:
+		for rope: Node3D in ropes:
+			if str(rope.name).begins_with(prefix):
+				return rope
+		return ropes[0]
 	var at := 0.0
 	# Tip up: a plug's +Z is turned to +Y, and each end leans away from the other.
 	var up := Basis(Vector3.RIGHT, deg_to_rad(-90.0))
@@ -736,6 +760,11 @@ static func pose_cable(thing: Node3D) -> bool:
 			if is_middle and ropes.size() >= 2:
 				ends_with_cord = [-1.0, 1.0]
 			for sign: float in ends_with_cord:
+				# The wall's cord for the wall's plug and one end of a brick, the
+				# console's for the other plug and the brick's other end.
+				var on_wall := parts == first or (is_middle and sign < 0.0)
+				var stub_material: StandardMaterial3D = cord_material.call(
+					rope_named.call("Ac" if on_wall else "Dc"))
 				var stub := MeshInstance3D.new()
 				stub.name = "PictureStub"
 				var cord := CylinderMesh.new()
