@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 18
+const VERSION := 19
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -93,6 +93,8 @@ var _sun: DirectionalLight3D = null
 ## against it, so anything under 0.27 is lifted.
 const DARK_BELOW := 0.27
 ## How bright such a picture is lit to, and the most light it is given.
+## Under this, in ordinary light, a pixel's hue is rounding and not color.
+const HUELESS_BELOW := 0.07
 const DARK_TARGET := 0.36
 const DARK_MOST := 24.0
 var _camera: Camera3D = null
@@ -553,7 +555,13 @@ func _bake(job: Dictionary) -> void:
 		var lit := await _read_back()
 		_env.ambient_light_energy = 1.0
 		_sun.light_energy = 0.55
-		if lit != null and not lit.is_empty():
+		if lit != null and not lit.is_empty() and lit.get_size() == img.get_size():
+			# Off this thread, and waited for: 65,000 pixels are a hitch.
+			var dim := img
+			var task := WorkerThreadPool.add_task(func() -> void: _neutral_darks(lit, dim))
+			while not WorkerThreadPool.is_task_completed(task):
+				await get_tree().process_frame
+			WorkerThreadPool.wait_for_task_completion(task)
 			img = lit
 	if OS.has_environment("XENU_THUMB_DEBUG") and is_instance_valid(thing):
 		print("[ThumbsDbg] %s kind=%s root=%s at %s box=%s cam=%s" % [rom_path, kind, thing.get_class(), thing.global_position, visual_box(thing), _camera.global_position])
@@ -600,6 +608,27 @@ func _hand_over(job: Dictionary, thing: Node3D) -> void:
 			if taker.is_valid() and bool(taker.call(job, thing)):
 				return
 	thing.queue_free()
+
+
+## A color within a hair of black keeps no hue worth the name: a plug molded
+## in black is stored as one or two steps of red, green and blue out of 255,
+## unevenly, and under many times the light that is olive, maroon or navy. So
+## where the picture taken in ordinary light (`dim`) was nearly black, the
+## brighter one (`lit`) is made gray there; what had real color (a plug's
+## brass pins, a red stripe) is left as it is, with a blend between.
+static func _neutral_darks(lit: Image, dim: Image) -> void:
+	var size := lit.get_size()
+	for y in size.y:
+		for x in size.x:
+			var c := lit.get_pixel(x, y)
+			if c.a <= 0.0:
+				continue
+			# 0 where the thing was black, 1 where it was plainly something.
+			var real := smoothstep(HUELESS_BELOW, HUELESS_BELOW * 3.0, dim.get_pixel(x, y).get_luminance())
+			if real >= 1.0:
+				continue
+			var gray := c.get_luminance()
+			lit.set_pixel(x, y, Color(lerpf(gray, c.r, real), lerpf(gray, c.g, real), lerpf(gray, c.b, real), c.a))
 
 
 ## How bright what this picture draws is, on average, over the pixels it
