@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 172
+const EXPECTED_CASES := 180
 
 var _stage: Control = null
 
@@ -42,6 +42,7 @@ func _ready() -> void:
 	_group_thumbs()
 	_group_stage()
 	await _group_mod_menu()
+	await _group_guard()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -702,3 +703,56 @@ func _group_mod_menu() -> void:
 	MenuPageCatalog.clear_mods()
 	ModSettings.forget_all()
 	_restore_file(settings_file, saved)
+
+
+# ── guard/ — a theme that brings code is used once on trust ───────────────────
+
+func _group_guard() -> void:
+	var scene := load("res://Scenes/UI/spawn_menu.tscn") as PackedScene
+	var guard := SpawnMenu2D.THEME_GUARD
+	var saved_guard: Variant = _snapshot_file(guard)
+	var saved_theme := AppPrefs.menu_theme
+	MenuThemeCatalog.clear_mods()
+	# A page that is not there: the theme still counts as one with code.
+	MenuThemeCatalog.register_mod_theme("t.guard:coded", {"label": "Coded",
+		"pages": {"about": "res://mods/t.guard/none.tscn"}}, "t.guard")
+	AppPrefs.menu_theme = "t.guard:coded"
+
+	# The last build with it never finished: its marker is still there.
+	var f := FileAccess.open(guard, FileAccess.WRITE)
+	f.store_string("t.guard:coded")
+	f.close()
+	var menu := scene.instantiate() as Control
+	_stage.add_child(menu)
+	_eq(MenuTheme.active_id(), MenuThemeTokens.DEFAULT_ID, "guard/a theme that did not come up is not used again")
+	_eq(AppPrefs.menu_theme, "t.guard:coded", "guard/the player's choice is kept, not rewritten")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not FileAccess.file_exists(guard), "guard/the marker is spent")
+	menu.queue_free()
+	await get_tree().process_frame
+
+	# So the next build tries it again, and this time it comes up.
+	menu = scene.instantiate() as Control
+	_stage.add_child(menu)
+	_eq(MenuTheme.active_id(), "t.guard:coded", "guard/the next menu tries the theme again")
+	_ok(FileAccess.file_exists(guard), "guard/with the marker down while it is built")
+	_ok(menu.current_page() == "spawn", "guard/a page scene that will not load leaves the built-in page")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not FileAccess.file_exists(guard), "guard/and lifted once the menu is up")
+	menu.queue_free()
+	await get_tree().process_frame
+
+	# A theme whose mod is gone: the default, and the choice kept.
+	MenuThemeCatalog.clear_mods()
+	menu = scene.instantiate() as Control
+	_stage.add_child(menu)
+	_eq(MenuTheme.active_id(), MenuThemeTokens.DEFAULT_ID, "guard/a theme whose mod is gone shows the default")
+	await get_tree().process_frame
+	menu.queue_free()
+	await get_tree().process_frame
+
+	AppPrefs.menu_theme = saved_theme
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+	_restore_file(guard, saved_guard)

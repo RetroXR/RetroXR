@@ -1,0 +1,9 @@
+{
+  "id": "xenu.menu_shell_example",
+  "name": "Menu Shell Example",
+  "version": "1.0.0",
+  "author": "RetroXR",
+  "description": "A theme with code: its own frame (a dock along the bottom), its own ABOUT page, and a page of its own on the rail.",
+  "api_version": 1,
+  "entry": "res://mods/xenu.menu_shell_example/mod_main.gd"
+}

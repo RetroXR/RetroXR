@@ -1369,7 +1369,11 @@ that node; move its `PackMount` after `ready` if your pack sits elsewhere.
 
 ## The menu: themes and pages
 
-Two working examples are in `docs/examples/mods/`: copy one into `RetroXR/mods/`.
+Three working examples are in `docs/examples/mods/`: copy one into `RetroXR/mods/`.
+`xenu.theme_example` is a theme of colors alone, `xenu.menu_page_example` a page of
+settings under OPTIONS, and `xenu.menu_shell_example` a theme with code (its own
+frame and ABOUT page) plus a scene page of its own. See any of them without
+packing it: `menu_look_probe -- --mods=<id> --theme=<theme id>` (windowed).
 
 ### A theme
 
