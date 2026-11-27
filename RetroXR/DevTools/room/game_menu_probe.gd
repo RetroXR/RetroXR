@@ -35,6 +35,10 @@ var _orbit := false
 var _system := ""
 ## `--wheel`: point at the game's tile and wait for its logo to come out.
 var _wheel := false
+## `--curved`: the panel bent round the player, as the room's is by default.
+var _curved := false
+## `--then=psx`: after the first system's games, go back and open this one's.
+var _then := ""
 
 
 func _ready() -> void:
@@ -51,6 +55,10 @@ func _ready() -> void:
 			_game = int(a.trim_prefix("--game="))
 		elif a.begins_with("--system="):
 			_system = a.trim_prefix("--system=")
+		elif a.begins_with("--then="):
+			_then = a.trim_prefix("--then=")
+		elif a == "--curved":
+			_curved = true
 		elif a == "--wheel":
 			_wheel = true
 		elif a == "--live":
@@ -86,6 +94,14 @@ func _ready() -> void:
 	panel.update_mode = XRToolsViewport2DIn3D.UpdateMode.UPDATE_ALWAYS
 	panel.scene = SPAWN_MENU
 	add_child(panel)
+	if _curved:
+		var bend := Node3D.new()
+		bend.name = "CurvedPanel"
+		bend.set_script(load("res://Scripts/UI/widgets/curved_panel.gd"))
+		bend.set("follow_prefs", false)
+		bend.set("show_controls", false)
+		bend.set("curved", true)
+		panel.add_child(bend)
 	await _settle(90)
 
 	var menu := panel.get_scene_instance() as Control
@@ -114,6 +130,24 @@ func _ready() -> void:
 	if tile == null:
 		print("[gamemenu] tile %d is not on screen" % _game)
 		get_tree().quit(1)
+		return
+	if not _then.is_empty():
+		await _settle(400)
+		var first_stage: Node = view._game_tiles._stage
+		print("[gamemenu] %s: stage=%s things=%d" % [_games, first_stage != null,
+			first_stage._things.size() if first_stage != null else 0])
+		await _shoot("first")
+		view._cartridges_browser._on_detail_back()
+		await _settle(30)
+		view._cartridges_browser.open_system(_then)
+		await _settle(500)
+		var second: Node = view._game_tiles._stage
+		print("[gamemenu] %s: stage=%s valid=%s things=%d tiles=%d hidden=%s rows=%d baker=%s" % [_then, second != null,
+			is_instance_valid(second), second._things.size() if is_instance_valid(second) else 0,
+			second._tiles.size() if is_instance_valid(second) else 0,
+			second._hidden() if is_instance_valid(second) else "-", (view._romm_rows as Array).size(), view._thumbs.stats()])
+		await _shoot("second")
+		get_tree().quit(0)
 		return
 	if _wheel:
 		(tile.get_node("Picture") as Button).mouse_entered.emit()
@@ -196,6 +230,29 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				stage = one
 	print("[gamemenu] system %s: %d stages, %d things standing, baker %s" % [_system, stages.size(),
 		built, view._thumbs.stats()])
+	# Anything a thing drew outside itself: a cord in the world's frame.
+	for id: int in stages:
+		var one: Node = stages[id]
+		if not is_instance_valid(one):
+			continue
+		for node: Node in one.find_children("*", "Node3D", true, false):
+			var n3 := node as Node3D
+			if n3.is_visible_in_tree() and (n3.top_level or n3.is_class("VerletRope") or str(n3.get_class()).contains("Rope")):
+				print("[gamemenu] loose: %s (%s) top_level=%s under %s" % [n3.name, n3.get_class(), n3.top_level, one.get_path_to(n3)])
+	for node: Node in get_tree().root.find_children("*", "", true, false):
+		if node.is_class("VerletRope") and (node as Node3D).is_visible_in_tree():
+			print("[gamemenu] rope in the tree: %s parent=%s (%s)" % [node.get_path(), node.get_parent().name, node.get_parent().get_class()])
+	for id: int in stages:
+		var one: Node = stages[id]
+		if not is_instance_valid(one):
+			continue
+		for key: String in one._things:
+			if not key.contains("zzz"):
+				continue
+			var mic: Node3D = one._things[key]["thing"]
+			for node: Node in mic.find_children("*", "", true, false):
+				if node is Node3D and (node as Node3D).is_visible_in_tree() and not (node is CollisionShape3D):
+					print("[gamemenu] mic part: %s (%s) top=%s" % [mic.get_path_to(node), node.get_class(), (node as Node3D).top_level])
 	await _shoot("system_live")
 	if stage != null:
 		for tile: Control in stage._tiles:

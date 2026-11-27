@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 222
+const EXPECTED_CASES := 234
 
 var _stage: Control = null
 
@@ -550,6 +550,77 @@ func _group_stage() -> void:
 	_ok(not MenuTileStage.enabled(), "stage/headless, nothing stands in front of a tile")
 	_ok(MenuTileStage.key_of("a.chd", true) != MenuTileStage.key_of("a.chd", false),
 		"stage/a game's case and its disc are two things")
+
+	# A page's tiles are freed whenever it is filled again. One still listed
+	# raised the moment it was named as a Control and ended place(): every tile
+	# stayed flat from the first time the player opened a second system.
+	var tile_stage := MenuTileStage.new()
+	_stage.add_child(tile_stage)
+	var kept := Control.new()
+	var gone := Control.new()
+	_stage.add_child(kept)
+	for tile: Control in [kept, gone]:
+		var hole := Control.new()
+		var art := Control.new()
+		tile.add_child(hole)
+		tile.add_child(art)
+		tile_stage._tiles[tile] = {"key": "k|false", "hole": hole, "art": art}
+	gone.free()
+	_eq(tile_stage._live_tiles(), [kept] as Array[Control], "stage/a freed tile is forgotten, not looped over")
+	_eq(tile_stage._tiles.size(), 1, "stage/and is off the list")
+	tile_stage._drop_all()
+	_ok(not tile_stage._take({"rom_path": "none", "as_case": false}, null), "stage/and nothing that walks the tiles trips on one")
+	# Each thing turns from rest: pointing at one after another for a minute
+	# must not leave the next with a minute's turning to catch up on.
+	tile_stage._things = {"a": {}, "b": {}}
+	tile_stage._hover_key = "a"
+	for i in 600:
+		tile_stage._process(0.1)
+	tile_stage._hover_key = "b"
+	tile_stage._process(0.1)
+	_ok(absf(tile_stage._turn_of("b")) < 0.2, "stage/a thing just pointed at starts turning from rest")
+	_ok(absf(tile_stage._turn_of("a")) <= PI, "stage/and one let go of settles back by the nearest way")
+	for i in 10:
+		tile_stage._process(0.1)
+	_ok(not tile_stage._spins.has("a"), "stage/back in its box, it forgets how far it turned")
+	tile_stage._things = {}
+	tile_stage.queue_free()
+	kept.queue_free()
+
+	# A box is drawn from inside only: every triangle of it faces its middle.
+	var cubby := MenuTileStage._make_cubby_mesh()
+	var points: PackedVector3Array = cubby.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var outward := 0
+	for i in range(0, points.size(), 3):
+		if (points[i + 1] - points[i]).cross(points[i + 2] - points[i]).dot(Vector3(0, 0, -0.5) - points[i]) > 0.0:
+			outward += 1
+	_eq(outward, 0, "stage/a box's walls face inward, so it is not seen from behind the panel")
+	_eq(points.size(), 30, "stage/five walls of two triangles")
+
+	# A thing built for its picture takes the cord it made for itself with it.
+	var owner_script := GDScript.new()
+	owner_script.source_code = "extends Node3D
+var _cable_instance: Node = null
+var _cable: Node = null
+"
+	owner_script.reload()
+	var pictured := Node3D.new()
+	pictured.set_script(owner_script)
+	_stage.add_child(pictured)
+	var cord_in_room := Node3D.new()
+	add_child(cord_in_room)
+	var cord_of_its_own := Node3D.new()
+	pictured.add_child(cord_of_its_own)
+	var bystander := Node3D.new()
+	add_child(bystander)
+	pictured.set("_cable_instance", cord_in_room)
+	pictured.set("_cable", cord_of_its_own)
+	_eq(MenuThumbBaker.free_companions(pictured), 1, "stage/the cord a pictured thing left in the room is freed")
+	_ok(cord_in_room.is_queued_for_deletion() and not cord_in_room.is_inside_tree(), "stage/and is out of the room at once")
+	_ok(not cord_of_its_own.is_queued_for_deletion(), "stage/a part of the thing itself is not a cord in the room")
+	_ok(not bystander.is_queued_for_deletion(), "stage/and nothing else that is in the room is touched")
+	pictured.queue_free()
+	bystander.queue_free()
 
 	# A thing on the stage is scenery: the laser must pass through it to the tile.
 	var thing := RigidBody3D.new()

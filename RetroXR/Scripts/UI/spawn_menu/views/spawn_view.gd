@@ -843,6 +843,11 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 				or not cart_memory.is_empty()) and card_fmt != null
 		btn.set_meta(META_SPAWN_TOKEN, token)
 		if is_card:
+			# Pictured as THIS console's card. Every console's row is the one
+			# token "memory_card", each spawning its own family's, and a picture
+			# made from the token alone was a PlayStation card on the GameCube's
+			# page. This is the token a press of the row spawns a new card with.
+			btn.set_meta(META_SPAWN_TOKEN, "%s_memory_card" % card_fmt.id())
 			# This row does one of two different things, so it says which. With
 			# cards saved it opens the shelf and drops the +, because every other
 			# + on this page puts something in the room on the first press.
@@ -3209,6 +3214,19 @@ const META_TILE_NOTE := &"tile_note"
 var _spawn_stages: Dictionary = {}
 
 
+## Is something drawn over the tiles: the options page for a thing being
+## spawned (a cable's length and color), a dropdown's list, a game's menu? The
+## things standing in their boxes are in the room, behind the menu, and a page
+## laid over their tiles does not hide them by itself: they showed through it
+## as the outlines of their boxes.
+func _tiles_covered() -> bool:
+	if is_instance_valid(_spawn_options_panel) and _spawn_options_panel.is_visible_in_tree():
+		return true
+	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
+		return true
+	return _game_tiles != null and _game_tiles._covered()
+
+
 ## The stage for the list `btn` scrolls in, made the first time a tile there
 ## asks; null in a flat scene or with live 3D off.
 func _spawn_stage_for(btn: Control) -> MenuTileStage:
@@ -3231,7 +3249,7 @@ func _spawn_stage_for(btn: Control) -> MenuTileStage:
 	host.add_child(stage)
 	# The scroll's own content: what is visible exactly while this list is.
 	stage.setup(host, scroll.get_child(0) as Control, _thumbs)
-	stage.covered = _game_tiles._covered if _game_tiles != null else Callable()
+	stage.covered = _tiles_covered
 	_spawn_stages[scroll.get_instance_id()] = stage
 	return stage
 

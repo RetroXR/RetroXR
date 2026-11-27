@@ -506,6 +506,7 @@ func _bake(job: Dictionary) -> void:
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
+	free_companions(thing)
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	var kind := "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
 	if job.has("token"):
@@ -653,6 +654,42 @@ static func _brightness(img: Image) -> float:
 			sum += c.get_luminance() * c.a
 			weight += c.a
 	return sum / weight if weight > 4.0 else 1.0
+
+
+## The names a thing keeps its own cord under: the cable and plug a pad, a
+## microphone, a multitap or an arcade's gear makes for itself, as a separate
+## object in the ROOM (not under the thing), a moment after it appears.
+const COMPANION_FIELDS := ["_cable_instance", "_cable"]
+
+
+## Free the cords `thing` made for itself and put in the room. A thing built
+## for its picture is not in the room, but its cord was: a pad takes its own
+## with it when it leaves, and the GameCube's microphone does not, so every
+## time its picture was made a real cable and plug were left lying in the
+## player's room, and drawn across the menu from wherever the rope thought its
+## stick was. Only what the thing itself names as its cord is touched, never
+## "whatever turned up in the room meanwhile", which could be something the
+## player spawned in that same moment. Returns how many were freed.
+static func free_companions(thing: Node) -> int:
+	var freed := 0
+	var owners: Array[Node] = [thing]
+	owners.append_array(thing.find_children("*", "", true, false))
+	for owner: Node in owners:
+		if owner.get_script() == null:
+			continue
+		for field: String in COMPANION_FIELDS:
+			var cord: Variant = owner.get(field)
+			if not (cord is Node) or not is_instance_valid(cord):
+				continue
+			var node := cord as Node
+			if node == thing or thing.is_ancestor_of(node) or node.is_queued_for_deletion():
+				continue
+			print("[Thumbs] %s's own %s (%s) is not for a picture: freed" % [owner.name, field, node.name])
+			if node.is_inside_tree():
+				node.get_parent().remove_child(node)
+			node.queue_free()
+			freed += 1
+	return freed
 
 
 ## A cable's picture is of its ENDS. A lead laid out whole is a thin line with

@@ -41,6 +41,8 @@ const DEPTH := 0.075
 ## lying tipped toward the eye is as deep as it is wide, and held to the
 ## shallow box it filled a third of its tile.
 const MAX_DEPTH := 0.20
+## How fast a pointed-at thing turns, in radians a second.
+const SPIN_RATE := 1.4
 const LIFT := 0.03
 ## The share of its box a thing may fill, across and in depth.
 const FILL := 0.88
@@ -82,7 +84,11 @@ var _light: OmniLight3D = null
 ## The key being pointed at, how far its lift has got (0..1) and its turn.
 var _hover_key := ""
 var _lifts: Dictionary = {}
-var _spin := 0.0
+## key -> how far its thing has turned since it was pointed at. Each its own:
+## it was ONE angle for the whole stage, growing for as long as anything was
+## pointed at, so the next thing pointed at swung through all of it on its way
+## up (a chair spinning five times before it settled into a slow turn).
+var _spins: Dictionary = {}
 var _poll := 0.0
 ## Anything that covers the list hides every thing: set by the tiles' owner.
 var covered: Callable = Callable()
@@ -137,11 +143,10 @@ func _drop_all() -> void:
 	_cubbies.clear()
 	_lifts.clear()
 	_hover_key = ""
-	for tile: Control in _tiles:
-		if is_instance_valid(tile):
-			var want: Dictionary = _tiles[tile]
-			(want["art"] as CanvasItem).visible = true
-			(want["hole"] as Control).visible = false
+	for tile: Control in _live_tiles():
+		var want: Dictionary = _tiles[tile]
+		(want["art"] as CanvasItem).visible = true
+		(want["hole"] as Control).visible = false
 
 
 func _leave_with_list() -> void:
@@ -206,13 +211,39 @@ func hover(tile: Control, on: bool) -> void:
 	set_process(true)
 
 
+## The tiles that still exist, the freed ones forgotten first.
+##
+## A page's tiles are freed whenever the page is filled again (a system's own
+## page, each time one is opened), and a freed tile cannot even be NAMED as a
+## Control: `for tile: Control in _tiles` raised on the first one and dropped
+## the rest of whatever was looping, which was place(). Nothing was stood in
+## its box again and every tile stayed a flat picture, from the first time the
+## player went back and opened something else.
+func _live_tiles() -> Array[Control]:
+	var out: Array[Control] = []
+	for entry: Variant in _tiles.keys():
+		if is_instance_valid(entry) and not (entry as Node).is_queued_for_deletion():
+			out.append(entry as Control)
+		else:
+			_tiles.erase(entry)
+	return out
+
+
 ## The baker built a thing: take it if a tile still wants it.
 func _take(job: Dictionary, thing: Node3D) -> bool:
 	var key := key_of(str(job["rom_path"]), bool(job["as_case"]))
 	var wanted := false
-	for tile: Control in _tiles:
+	for tile: Control in _live_tiles():
 		wanted = wanted or str((_tiles[tile] as Dictionary)["key"]) == key
 	if not wanted or _things.has(key) or not is_instance_valid(_host):
+		return false
+	# A stage whose list is out of sight would take the thing and let it go in
+	# the same breath (drop_when_hidden). The same thing is on several pages (an
+	# adapter is on its console's page AND the Power tab), the baker offers it
+	# to each stage in turn, and the hidden one came first: taken, dropped,
+	# asked for again by the page that was showing, built again, for ever. That
+	# page never got its thing, and the log filled with the building of it.
+	if drop_when_hidden and _hidden():
 		return false
 	_strip(thing)
 	thing.visible = false
@@ -231,6 +262,7 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 			_cubbies.erase(old)
 			_things.erase(old)
 			_lifts.erase(old)
+			_spins.erase(old)
 	place()
 	return true
 
@@ -245,6 +277,13 @@ func _strip(thing: Node3D) -> void:
 			solid.collision_layer = 0
 			solid.collision_mask = 0
 			solid.input_ray_pickable = false
+		# A cord, and whatever hangs on the far end of it. A rope draws itself in
+		# the WORLD's frame, not its thing's (as does anything set top_level), so
+		# on a tile it was a black line from the thing to wherever the rope
+		# thought it was: loose cords drawn right across the menu.
+		var placed := node as Node3D
+		if placed != null and node != thing and (node.is_class("VerletRope") or placed.top_level):
+			placed.visible = false
 		var drawn := node as VisualInstance3D
 		if drawn != null:
 			drawn.layers |= LIGHT_LAYER
@@ -256,6 +295,11 @@ func _strip(thing: Node3D) -> void:
 ## True while nothing may stand on the list: it is hidden, or something is over it.
 func _hidden() -> bool:
 	if not is_instance_valid(_list) or not _list.is_visible_in_tree() or not enabled():
+		return true
+	# From behind the panel there is no tile to look through, only the things
+	# themselves hanging in the air behind a menu that faces the other way.
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera != null and is_instance_valid(_host) and _host.to_local(camera.global_position).z < 0.0:
 		return true
 	return covered.is_valid() and bool(covered.call())
 
@@ -279,10 +323,7 @@ func place() -> void:
 	var screen := _host.screen_size
 	var m_per_px := screen.x / maxf(vp.x, 1.0)
 	var standing := {}
-	for tile: Control in _tiles.keys():
-		if not is_instance_valid(tile):
-			_tiles.erase(tile)
-			continue
+	for tile: Control in _live_tiles():
 		var want: Dictionary = _tiles[tile]
 		var art := want["art"] as CanvasItem
 		var hole := want["hole"] as Control
@@ -331,14 +372,17 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# is turned to show its side.
 	if str(held["kind"]) == "thing" and box.size.x < box.size.z * 0.5 and box.size.x < box.size.y:
 		facing = Vector3(4.0, -62.0, 0.0)
-	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _spin * lift, 0.0)) \
-		* Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
-	# The box as it stands once turned: what has to fit its tile's recess,
-	# across, up and in depth.
+	var faced := Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
+	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _turn_of(key) * lift, 0.0)) * faced
+	# The thing as it stands AT REST: what has to fit its tile's recess,
+	# across, up and in depth. Measured as it stands while it turns, the box
+	# was dug to a new depth every frame it was pointed at, and the thing
+	# swelled and shrank with it: the box seemed to change shape under it.
+	var rest := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y), 0.0)) * faced
 	var low := Vector3.INF
 	var high := -Vector3.INF
 	for i in 8:
-		var corner := turn * (box.get_endpoint(i) - box.get_center())
+		var corner := rest * (box.get_endpoint(i) - box.get_center())
 		low = low.min(corner)
 		high = high.max(corner)
 	var span := high - low
@@ -348,7 +392,7 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# and only a thing too deep even for the deepest box is made smaller.
 	# A thing lying tipped comes toward the eye as well as across the tile, and
 	# what is nearer is drawn larger: it is given a little more room.
-	var fill := FILL if str(held["kind"]) != "thing" else FILL * 0.88
+	var fill := FILL if not (str(held["kind"]) in ["thing", "cable"]) else FILL * 0.88
 	var fit := minf(wide * fill / maxf(span.x, 0.0001), tall * fill / maxf(span.y, 0.0001))
 	# Only a spawned thing gets the deeper box. A game's case or cartridge is
 	# thin, fits the shallow one, and is held to it: turned as it is while
@@ -372,8 +416,19 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# Its box: the mouth exactly behind the tile's hole, the back DEPTH further in.
 	var mouth := curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.0))
+	# On a panel that bends round the player, the hole's left and right edges
+	# stand a little nearer than its middle, and a box whose flat mouth met the
+	# surface at its middle left a slit at each side with the room in it. The
+	# box is brought forward to meet the surface at the EDGES of its hole (and
+	# is that much deeper); between them its mouth is open, so nothing shows.
+	var forward := 0.0
+	if curve != null:
+		for side: float in [-0.5, 0.5]:
+			var edge := curve.surface_pose(flat.x + wide * side, flat.y, 0.0).origin
+			forward = maxf(forward, (edge - mouth.origin).dot(mouth.basis.z))
 	var cubby := _cubby_for(key)
-	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, depth)), mouth.origin)
+	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, depth + forward)),
+		mouth.origin + mouth.basis.z * forward)
 
 
 ## The box behind one tile, made the first time its thing stands.
@@ -386,7 +441,7 @@ func _cubby_for(key: String) -> MeshInstance3D:
 		_cubby_material = StandardMaterial3D.new()
 		_cubby_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_cubby_material.vertex_color_use_as_albedo = true
-		_cubby_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cubby_material.cull_mode = BaseMaterial3D.CULL_BACK
 	cubby = MeshInstance3D.new()
 	cubby.name = "Cubby"
 	cubby.mesh = _cubby_mesh
@@ -408,11 +463,26 @@ static func _make_cubby_mesh() -> ArrayMesh:
 	lip.a = 1.0
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
+	# What each wall faces: the box's middle, until the collar is added.
+	var aim := {"at": Vector3(0.0, 0.0, -0.5)}
 	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: Color, cb: Color,
 			cc: Color, cd: Color) -> void:
-		for item: Array in [[a, ca], [b, cb], [c, cc], [a, ca], [c, cc], [d, cd]]:
-			verts.append(item[0])
-			colors.append(item[1])
+		var middle: Vector3 = aim["at"]
+		# Each triangle is wound to face INTO the box, so that with back faces
+		# culled a wall is drawn from inside and not at all from outside. Drawn
+		# from both sides, the box stood out behind the panel as a gray block
+		# to anyone who looked at the menu from the side or from behind.
+		for tri: Array in [[[a, ca], [b, cb], [c, cc]], [[a, ca], [c, cc], [d, cd]]]:
+			var p0: Vector3 = tri[0][0]
+			var p1: Vector3 = tri[1][0]
+			var p2: Vector3 = tri[2][0]
+			# Godot's front face is the clockwise one: the side the
+			# counterclockwise normal points AWAY from.
+			if (p1 - p0).cross(p2 - p0).dot(middle - p0) > 0.0:
+				tri = [tri[0], tri[2], tri[1]]
+			for item: Array in tri:
+				verts.append(item[0])
+				colors.append(item[1])
 	var l := -0.5
 	var r := 0.5
 	var t := 0.5
@@ -432,6 +502,12 @@ static func _make_cubby_mesh() -> ArrayMesh:
 	return mesh
 
 
+## How far `key`'s thing is turned, as the nearest way round: let go of, it
+## settles back through half a turn at most, never unwinds every turn it made.
+func _turn_of(key: String) -> float:
+	return wrapf(float(_spins.get(key, 0.0)), -PI, PI)
+
+
 func _process(delta: float) -> void:
 	# Something opening over the list has no signal of its own to hear.
 	_poll += delta
@@ -444,10 +520,12 @@ func _process(delta: float) -> void:
 		_lifts[key] = move_toward(lift, goal, delta * 5.0)
 		moving = true
 	if not _hover_key.is_empty():
-		_spin += delta * 1.4
+		_spins[_hover_key] = float(_spins.get(_hover_key, 0.0)) + delta * SPIN_RATE
 		moving = true
-	elif not moving:
-		_spin = 0.0
+	# Back in its box, a thing starts from rest the next time.
+	for key: String in _spins.keys():
+		if key != _hover_key and is_zero_approx(float(_lifts.get(key, 0.0))):
+			_spins.erase(key)
 	if moving or _poll >= 0.25:
 		_poll = 0.0
 		place()
