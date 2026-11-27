@@ -32,6 +32,8 @@ var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
 var _games := ""
 var _system := ""
+## `--tabs=Electronics,Power`: of a page's tabs, only these.
+var _tabs := PackedStringArray()
 var _pictures := false
 var _ship := false
 var _wait := 8.0
@@ -55,6 +57,8 @@ func _ready() -> void:
 			_ship = true
 		elif a.begins_with("--wait="):
 			_wait = float(a.trim_prefix("--wait="))
+		elif a.begins_with("--tabs="):
+			_tabs = a.trim_prefix("--tabs=").to_upper().split(",", false)
 		elif a.begins_with("--system="):
 			_system = a.trim_prefix("--system=")
 		elif a.begins_with("--games="):
@@ -117,6 +121,8 @@ func _ready() -> void:
 			continue
 		for i in tabs.get_tab_count():
 			if tabs.is_tab_hidden(i):
+				continue
+			if not _tabs.is_empty() and not _tabs.has(tabs.get_tab_title(i).to_upper()):
 				continue
 			tabs.current_tab = i
 			await _settle(30)

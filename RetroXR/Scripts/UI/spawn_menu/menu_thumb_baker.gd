@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 12
+const VERSION := 17
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -85,6 +85,16 @@ const NO_PICTURE_BEFORE := [SpawnCatalog.TokenKind.MODEL, SpawnCatalog.TokenKind
 const NO_PICTURE := []
 
 var _viewport: SubViewport = null
+var _env: Environment = null
+var _sun: DirectionalLight3D = null
+## A picture whose drawn part is darker than this, on average, is taken again
+## with as much more light as brings it to DARK_TARGET.
+## A dark tile is about 0.14 itself: a thing no brighter than that is not seen
+## against it, so anything under 0.27 is lifted.
+const DARK_BELOW := 0.27
+## How bright such a picture is lit to, and the most light it is given.
+const DARK_TARGET := 0.36
+const DARK_MOST := 24.0
 var _camera: Camera3D = null
 var _stage: Node3D = null
 
@@ -406,6 +416,7 @@ func _ensure_stage() -> void:
 	add_child(_viewport)
 
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
@@ -427,6 +438,7 @@ func _ensure_stage() -> void:
 	_camera.current = true
 
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.shadow_enabled = false
 	sun.light_energy = 0.55
 	sun.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
@@ -521,6 +533,28 @@ func _bake(job: Dictionary) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var img := await _read_back()
+	# A thing of black plastic on a dark tile is a hole in it. One that came out
+	# that dark sits for its picture again under far more light, which makes
+	# black a readable dark gray and leaves everything else alone (it is only
+	# done for what was nearly black to begin with).
+	var mean := _brightness(img) if img != null and not img.is_empty() else 1.0
+	if OS.has_environment("XENU_THUMB_DEBUG"):
+		print("[ThumbsDbg] %s brightness %.3f" % [rom_path, mean])
+	if is_instance_valid(thing) and mean < DARK_BELOW:
+		# As much more light as brings it to DARK_TARGET: light is linear, so a
+		# thing a tenth as bright as it should be wants ten times the light.
+		var more := clampf(DARK_TARGET / maxf(mean, 0.004), 1.5, DARK_MOST)
+		_env.ambient_light_energy = more
+		_sun.light_energy = 0.55 * more
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var lit := await _read_back()
+		_env.ambient_light_energy = 1.0
+		_sun.light_energy = 0.55
+		if lit != null and not lit.is_empty():
+			img = lit
 	if OS.has_environment("XENU_THUMB_DEBUG") and is_instance_valid(thing):
 		print("[ThumbsDbg] %s kind=%s root=%s at %s box=%s cam=%s" % [rom_path, kind, thing.get_class(), thing.global_position, visual_box(thing), _camera.global_position])
 		for c: Node in thing.get_children():
@@ -568,78 +602,127 @@ func _hand_over(job: Dictionary, thing: Node3D) -> void:
 	thing.queue_free()
 
 
+## How bright what this picture draws is, on average, over the pixels it
+## covers: taken from a 16 px copy (a native shrink, not a loop over 65,000
+## pixels on this thread). 1.0 for a picture of nothing.
+static func _brightness(img: Image) -> float:
+	var small := img.duplicate() as Image
+	small.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+	var sum := 0.0
+	var weight := 0.0
+	for y in 16:
+		for x in 16:
+			var c := small.get_pixel(x, y)
+			sum += c.get_luminance() * c.a
+			weight += c.a
+	return sum / weight if weight > 4.0 else 1.0
+
+
 ## A cable's picture is of its ENDS. A lead laid out whole is a thin line with
 ## a dot at each end, and what tells one cable from another is its plugs: so
 ## the cord is put out of sight and the plugs of each end stand side by side,
 ## tips up and leaning apart, each on a short stub of cord. True when `thing`
 ## was a cable and has been posed.
 ##
-## A lead is a node with its plugs as bodies named PlugA<n> / PlugB<n> and a
-## VerletRope between them; a plug's cord leaves along its local -Z, so its
-## tip is +Z. Called on a thing whose scripts are stopped.
+## A lead is a node with its plugs as bodies and a VerletRope between them. An
+## AV lead names its plugs PlugA<n> / PlugB<n>; a mains lead and an AC adapter
+## name theirs WallPlug and AppliancePlug / DcPlug. A plug's cord leaves along
+## its local -Z, so its tip is +Z.
+##
+## Some have a box in the MIDDLE of the cord as well, a body that is no plug:
+## an adapter's brick, a power strip, an extension's socket. It stands between
+## the two ends, its long side up, with a stub of cord at each end it has a
+## cord on, so the picture reads as the thing does: plug, brick, plug.
+##
+## Called on a thing whose scripts are stopped.
 static func pose_cable(thing: Node3D) -> bool:
-	var ends := {"A": [], "B": []}
+	var first: Array[Node3D] = []
+	var last: Array[Node3D] = []
+	var middle: Array[Node3D] = []
 	var ropes: Array[Node3D] = []
 	for child: Node in thing.get_children():
-		var body := child as RigidBody3D
-		var child_name := str(child.name)
-		if body != null and child_name.begins_with("Plug"):
-			(ends["B" if child_name.begins_with("PlugB") else "A"] as Array).append(body)
-		elif child.is_class("VerletRope"):
-			ropes.append(child as Node3D)
-	if ropes.is_empty() or ((ends["A"] as Array).is_empty() and (ends["B"] as Array).is_empty()):
+		var part := child as Node3D
+		if part == null:
+			continue
+		var part_name := str(part.name)
+		if part.is_class("VerletRope"):
+			ropes.append(part)
+		elif part is RigidBody3D and part_name.contains("Plug"):
+			# The wall's end, or an AV lead's A end, goes on the left.
+			if part_name.begins_with("PlugA") or part_name.begins_with("Wall"):
+				first.append(part)
+			else:
+				last.append(part)
+		elif part is RigidBody3D and part.visible:
+			middle.append(part)
+	if ropes.is_empty() or (first.is_empty() and last.is_empty()):
 		return false
 	for rope: Node3D in ropes:
 		rope.visible = false
-	# A thing with a body of its own (an AC adapter's brick): the body stays
-	# where it is and its plugs stand beside it.
-	var body_box := AABB()
-	var has_body := false
-	for child: Node in thing.get_children():
-		var part := child as Node3D
-		if part == null or ropes.has(part) or (ends["A"] as Array).has(part) or (ends["B"] as Array).has(part):
-			continue
-		if not part.visible:
-			continue
-		var part_box := visual_box(part)
-		if part_box.size.length() <= 0.00001:
-			continue
-		part_box = part.transform * part_box
-		body_box = part_box if not has_body else body_box.merge(part_box)
-		has_body = true
 	var stub_material := StandardMaterial3D.new()
 	stub_material.albedo_color = Color(0.09, 0.09, 0.1)
-	var at := body_box.end.x + 0.02 if has_body else 0.0
-	var floor_y := body_box.position.y if has_body else 0.0
-	for side: String in ["A", "B"]:
-		var lean := deg_to_rad(18.0) * (1.0 if side == "A" else -1.0)
-		var stand := Basis(Vector3.FORWARD, lean) * Basis(Vector3.RIGHT, deg_to_rad(-90.0))
-		for body: RigidBody3D in ends[side]:
-			body.freeze = true
-			body.top_level = false
-			body.transform = Transform3D.IDENTITY
-			var box := visual_box(body)
+	var at := 0.0
+	# Tip up: a plug's +Z is turned to +Y, and each end leans away from the other.
+	var up := Basis(Vector3.RIGHT, deg_to_rad(-90.0))
+	for group: Array in [[first, 18.0], [middle, 0.0], [last, -18.0]]:
+		var parts: Array = group[0]
+		var is_middle: bool = parts == middle
+		for part: Node3D in parts:
+			var body := part as RigidBody3D
+			if body != null:
+				body.freeze = true
+			part.top_level = false
+			part.transform = Transform3D.IDENTITY
+			var box := visual_box(part)
 			if box.size.length() <= 0.00001:
 				continue
-			var wide := maxf(box.size.x, box.size.y) + 0.006
-			# Stood on the body's own floor, where there is one.
-			var lift := floor_y + box.size.z * 0.5 if has_body else 0.0
-			body.transform = Transform3D(stand, Vector3(at + wide * 0.5, lift, 0.0) - stand * box.get_center())
-			var stub := MeshInstance3D.new()
-			stub.name = "PictureStub"
-			var cord := CylinderMesh.new()
-			cord.top_radius = 0.0022
-			cord.bottom_radius = 0.0022
-			cord.height = 0.03
-			cord.radial_segments = 8
-			cord.rings = 1
-			cord.material = stub_material
-			stub.mesh = cord
-			stub.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(90.0)),
-				Vector3(box.get_center().x, box.get_center().y, box.position.z - 0.015))
-			body.add_child(stub)
+			var stand := Basis(Vector3.FORWARD, deg_to_rad(float(group[1]))) * up
+			# A body is stood on whichever of its sides is longest.
+			var long_axis := Vector3.BACK
+			if is_middle:
+				if box.size.x >= box.size.y and box.size.x >= box.size.z:
+					long_axis = Vector3.RIGHT
+					stand = Basis(Vector3.BACK, deg_to_rad(90.0))
+				elif box.size.y >= box.size.z:
+					long_axis = Vector3.UP
+					stand = Basis.IDENTITY
+			# How wide it stands, once turned.
+			var low := Vector3.INF
+			var high := -Vector3.INF
+			for i in 8:
+				var corner := stand * (box.get_endpoint(i) - box.get_center())
+				low = low.min(corner)
+				high = high.max(corner)
+			var wide := (high.x - low.x) + 0.008
+			part.transform = Transform3D(stand, Vector3(at + wide * 0.5, 0.0, 0.0) - stand * box.get_center())
+			# Its cord: out of a plug's back, and out of both ends of a body that
+			# has a cord at both (one rope: only the end that points down).
+			var half := absf(box.size.dot(long_axis)) * 0.5
+			var ends_with_cord: Array[float] = [-1.0]
+			if is_middle and ropes.size() >= 2:
+				ends_with_cord = [-1.0, 1.0]
+			for sign: float in ends_with_cord:
+				var stub := MeshInstance3D.new()
+				stub.name = "PictureStub"
+				var cord := CylinderMesh.new()
+				var thick := clampf(minf(box.size.x, box.size.y) * 0.16, 0.002, 0.004)
+				cord.top_radius = thick
+				cord.bottom_radius = thick
+				cord.height = 0.03
+				cord.radial_segments = 8
+				cord.rings = 1
+				cord.material = stub_material
+				stub.mesh = cord
+				# A cylinder's length is its Y: turned to lie along the long side.
+				var along := Basis.IDENTITY
+				if long_axis == Vector3.BACK:
+					along = Basis(Vector3.RIGHT, deg_to_rad(90.0))
+				elif long_axis == Vector3.RIGHT:
+					along = Basis(Vector3.BACK, deg_to_rad(90.0))
+				stub.transform = Transform3D(along, box.get_center() + long_axis * sign * (half + 0.015))
+				part.add_child(stub)
 			at += wide
-		if not (ends[side] as Array).is_empty():
+		if not parts.is_empty():
 			at += 0.02
 	return true
 
