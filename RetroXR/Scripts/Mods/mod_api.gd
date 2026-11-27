@@ -550,6 +550,7 @@ func shader(shader_name: String) -> Shader:
 ## Call `cb(node)` for every node of class `cls` added from now on — the way to
 ## decorate a RetroSystem, a RetroTV or any pickable without editing it.
 func on_node_added(cls: StringName, cb: Callable) -> void:
+	_touches_room = true
 	_hooks.watch_nodes(id, cls, cb)
 	_note("hook", "watches %s" % cls)
 
@@ -563,6 +564,7 @@ func on_node_added(cls: StringName, cb: Callable) -> void:
 ## with on_node_added; a later mod is told who has it, on its page in the Mods
 ## tab, and its callback is never connected. Returns whether this mod got it.
 func dress(cls: StringName, key: String, cb: Callable) -> bool:
+	_touches_room = true
 	var holder := _hooks.claim_dress(id, cls, key)
 	if not holder.is_empty():
 		_warn("%s (%s) is already dressed by mod '%s'; this mod's is not used"
@@ -576,6 +578,7 @@ func dress(cls: StringName, key: String, cb: Callable) -> bool:
 ## Call `cb(scene_id)` once a room has finished restoring its saved contents —
 ## the right moment to add something to a finished room.
 func on_scene_content_ready(cb: Callable) -> void:
+	_touches_room = true
 	var sm := _scene_manager()
 	if sm == null:
 		_warn("on_scene_content_ready: SceneManager is not available")
@@ -600,6 +603,7 @@ func mains_region() -> String:
 
 ## Call `cb(region: String)` whenever the player changes the mains region.
 func on_mains_region_changed(cb: Callable) -> void:
+	_touches_room = true
 	var wrapper := func(region: String) -> void:
 		cb.call(MainsRegions.resolve(region))
 	AppPrefs.mains_region_changed.connect(wrapper)
@@ -714,6 +718,28 @@ func log_line(msg: String) -> void:
 ## kind -> Array[String], for the Mods page. Observed, not declared.
 func contributions() -> Dictionary:
 	return _record.duplicate(true)
+
+
+## What a mod may add and still be nobody else's business in a session: how
+## this player's menu looks and what pages it has.
+const MENU_KINDS := ["menu_theme", "menu_page"]
+
+## Set by anything that reaches into the room without leaving a contribution.
+var _touches_room := false
+
+
+## True for a mod that adds to the MENU and nothing else: every contribution is
+## a menu theme or a menu page, and it asked for no hook and dressed nothing.
+## Such a mod is left out of the netplay mod check (ModManager.fingerprint):
+## two players whose menus look different are playing the same game. A mod that
+## registered nothing at all is NOT one: what it does, it does unseen.
+func menu_only() -> bool:
+	if _record.is_empty() or _touches_room:
+		return false
+	for kind: String in _record:
+		if not MENU_KINDS.has(kind):
+			return false
+	return true
 
 
 func problems() -> PackedStringArray:

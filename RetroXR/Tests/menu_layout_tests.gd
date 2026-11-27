@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 167
+const EXPECTED_CASES := 172
 
 var _stage: Control = null
 
@@ -679,6 +679,20 @@ func _group_mod_menu() -> void:
 	_ok(broken != null and not broken.find_children("*", "Label", true, false).is_empty(),
 		"modmenu/a page whose scene is missing says so in its place")
 	broken.free()
+
+	# ── the session's mod check ──
+	_ok(api.menu_only(), "modmenu/a mod of themes and pages alone is left out of the netplay mod check")
+	_ok(not _mod_api("t.none").menu_only(), "modmenu/a mod that registered nothing is not: it is counted")
+	var hooked := _mod_api("t.hooked")
+	hooked.register_menu_theme("t.hooked:x", {"label": "X"})
+	hooked.on_node_added(&"RetroSystem", func(_n: Node) -> void: pass)
+	_ok(not hooked.menu_only(), "modmenu/nor is one that also watches the room")
+	var rec := ModRecord.new()
+	rec.api = api
+	_ok(Mods._menu_only(rec), "modmenu/the mod manager passes such a mod over")
+	rec.api = null
+	_ok(not Mods._menu_only(rec), "modmenu/and counts one whose registrations are gone")
+	hooked.withdraw()
 
 	api.withdraw()
 	other.withdraw()

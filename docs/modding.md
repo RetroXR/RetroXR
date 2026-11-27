@@ -1451,6 +1451,9 @@ page_id}`. Build it with `MenuStyle`'s helpers so it follows the theme.
 
 A page appears and goes with its mod, in place.
 
+A mod that adds only menu themes and menu pages, and asks for no hook, is left out of
+the netplay mod check: players with different menus can still join each other.
+
 ## Attaching to existing code
 
 ```gdscript

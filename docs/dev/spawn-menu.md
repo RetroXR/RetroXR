@@ -61,6 +61,10 @@ pages (`under == ""`) are added by `SpawnMenu2D._all_pages` / `_build_mod_pages`
 through `_extra_pages`, which is also where a theme's replacement pages go. `ModSettings`
 keeps a mod's values in `user://mods/<id>/settings.json`.
 
+**A menu-only mod is not in the netplay mod check** (`ModApi.menu_only`: every contribution
+a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
+`session_detail` pass it over). A mod that registered nothing is still counted.
+
 ## Systems and games
 
 - `SystemMakers` rolls the system grids up by manufacturer (collapsible; search is flat).

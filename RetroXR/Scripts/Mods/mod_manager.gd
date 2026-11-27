@@ -1465,14 +1465,23 @@ static func status_text(status: ModRecord.Status) -> String:
 ## mod is told so rather than sent it: the mod browser fetches from mod.io, where
 ## a pack has been through that site's scan and this game's moderation, and one
 ## player's copy handed straight to another has been through neither.
+##
+## A mod that only adds to the menu (a theme, a page of its settings) is left
+## out: it changes nothing two players share (ModApi.menu_only).
 func fingerprint() -> PackedStringArray:
 	var out := PackedStringArray()
 	for rec: ModRecord in _mods.values():
-		if not rec.loaded:
+		if not rec.loaded or _menu_only(rec):
 			continue
 		out.append("%s@%s" % [rec.manifest.id, rec.manifest.version])
 	out.sort()
 	return out
+
+
+## A running mod the session's mod check passes over. One with no api (being
+## removed, its registrations already withdrawn) is counted, as before.
+static func _menu_only(rec: ModRecord) -> bool:
+	return rec.api != null and rec.api.menu_only()
 
 
 ## fingerprint() with what a refused peer needs to act on it: each running mod
@@ -1482,7 +1491,7 @@ func fingerprint() -> PackedStringArray:
 func session_detail() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rec: ModRecord in _mods.values():
-		if rec.loaded:
+		if rec.loaded and not _menu_only(rec):
 			out.append(_detail_of(rec))
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["id"]) < str(b["id"]))
 	return out
