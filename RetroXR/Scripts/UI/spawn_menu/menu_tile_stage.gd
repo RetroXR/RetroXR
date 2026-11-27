@@ -37,6 +37,10 @@ extends Node3D
 ## How deep a tile's box goes into the panel, and how far out of it the thing
 ## pointed at comes (its middle, past the panel's face).
 const DEPTH := 0.075
+## A box is dug deeper for a thing that needs it, as far as this: a console
+## lying tipped toward the eye is as deep as it is wide, and held to the
+## shallow box it filled a third of its tile.
+const MAX_DEPTH := 0.20
 const LIFT := 0.03
 ## The share of its box a thing may fill, across and in depth.
 const FILL := 0.88
@@ -323,6 +327,10 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# its side already: tipping it toward the eye shows the top of a thin edge.
 	if str(held["kind"]) == "thing" and box.size.y > box.size.z:
 		facing = Vector3(8.0, 0.0, 0.0)
+	# And one that is thin from the front (a light gun, held as it is aimed)
+	# is turned to show its side.
+	if str(held["kind"]) == "thing" and box.size.x < box.size.z * 0.5 and box.size.x < box.size.y:
+		facing = Vector3(4.0, -62.0, 0.0)
 	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _spin * lift, 0.0)) \
 		* Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
 	# The box as it stands once turned: what has to fit its tile's recess,
@@ -336,12 +344,22 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	var span := high - low
 	var wide := rect.size.x * m_per_px
 	var tall := rect.size.y * m_per_px
-	var fit := minf(minf(wide * FILL / maxf(span.x, 0.0001), tall * FILL / maxf(span.y, 0.0001)),
-		DEPTH * FILL_DEPTH / maxf(span.z, 0.0001)) * (1.0 + 0.12 * lift)
+	# Fitted to the tile's face first; the box is then as deep as that needs,
+	# and only a thing too deep even for the deepest box is made smaller.
+	# A thing lying tipped comes toward the eye as well as across the tile, and
+	# what is nearer is drawn larger: it is given a little more room.
+	var fill := FILL if str(held["kind"]) != "thing" else FILL * 0.88
+	var fit := minf(wide * fill / maxf(span.x, 0.0001), tall * fill / maxf(span.y, 0.0001))
+	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, MAX_DEPTH)
+	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
+	fit *= 1.0 + 0.12 * lift
 	var center_px := rect.get_center()
 	var flat := Vector2((center_px.x / vp.x - 0.5) * screen.x, -(center_px.y / vp.y - 0.5) * screen.y)
 	# In the middle of its box; pointed at, it comes forward out of it.
-	var out := lerpf(-DEPTH * 0.5, LIFT, lift)
+	# Just behind the tile's face, not in the middle of a deep box: seen from
+	# in front of the panel's middle, a thing far back in a box off to one
+	# side slides toward the middle and is cut off by its own tile's frame.
+	var out := lerpf(-(span.z * fit * 0.5 + 0.006), LIFT, lift)
 	var pose := curve.surface_pose(flat.x, flat.y, out) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, out))
 	var basis := pose.basis * turn.scaled(Vector3.ONE * fit)
@@ -351,7 +369,7 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	var mouth := curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.0))
 	var cubby := _cubby_for(key)
-	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, DEPTH)), mouth.origin)
+	cubby.transform = Transform3D(mouth.basis.scaled(Vector3(wide, tall, depth)), mouth.origin)
 
 
 ## The box behind one tile, made the first time its thing stands.
