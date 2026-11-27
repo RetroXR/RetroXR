@@ -37,7 +37,7 @@ uniform vec4 fill : source_color = vec4(0.1, 0.1, 0.1, 1.0);
 uniform vec4 rim : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform vec2 size_px = vec2(200.0, 80.0);
 uniform float radius_px = 8.0;
-uniform float border_px = 3.0;
+uniform float border_px = 2.0;
 uniform float alpha = 1.0;
 void fragment() {
 	vec2 p = (UV - 0.5) * size_px;
@@ -77,7 +77,10 @@ func setup(host: XRToolsViewport2DIn3D) -> void:
 	_plate_material.render_priority = 5
 	var fill := MenuTheme.color(&"popout")
 	fill.a = 1.0
-	var rim := MenuTheme.color(&"popout_border")
+	# A quiet edge, a shade lighter than the card: the theme's own pop-out
+	# border is its accent, which is right round a list being chosen from and
+	# loud round a logo that only came to be looked at.
+	var rim := fill.lightened(0.16)
 	rim.a = 1.0
 	_plate_material.set_shader_parameter(&"fill", fill)
 	_plate_material.set_shader_parameter(&"rim", rim)
