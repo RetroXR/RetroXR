@@ -25,7 +25,7 @@
 ##   variants   model name -> {form, size_mm, dc, ac?, ac_in?, dc_plug?}:
 ##     form       "wall_wart"  the body carries the prongs and plugs into the wall
 ##                "inline"     a body on the cord, its mains cord fixed
-##                "inlet"      a body with a C8 inlet; a figure-eight cord feeds it
+##                "inlet"      a body with a C8 inlet; a figure-eight cord feeds it (`ac_inlet` "c14": a C14, a C13 cord)
 ##                "dock"       the whole body is the plug (the N64's), mains cord fixed
 ##                "battery_pack" a charged pack, no mains side at all
 ##                "battery_case" cells in a bay of its own (`bay`, BatteryBay's spec),
@@ -331,7 +331,7 @@ const FORMS := {"wall_wart": ["dc"], "inline": ["dc", "ac"], "inlet": ["dc", "ac
 ## The row fields a mod's own adapter may carry (register_mod_brick).
 const MOD_ROW_FIELDS := ["label", "fits", "dc_plug", "takes", "plug_mm", "cord", "plug_model", "variants",
 	"source"]
-const MOD_VARIANT_FIELDS := ["form", "size_mm", "dc", "ac", "ac_in", "dc_plug", "model", "plug_model",
+const MOD_VARIANT_FIELDS := ["form", "size_mm", "dc", "ac", "ac_in", "ac_inlet", "dc_plug", "model", "plug_model",
 	"model_offset"]
 
 

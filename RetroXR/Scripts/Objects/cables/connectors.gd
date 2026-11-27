@@ -87,6 +87,7 @@ const LABELS := {
 	"gc_dc_plug": "a GameCube AC adapter plug",
 	"wii_dc_plug": "a Wii AC adapter plug",
 	"wiiu_dc_plug": "a Wii U AC adapter plug",
+	"xbox360_dc_plug": "an Xbox 360 AC adapter plug",
 	"wiiu_gamepad_dc_plug": "a Wii U GamePad AC adapter plug",
 	"atari7800_dc_plug": "an Atari 7800 AC adapter plug",
 	"colecovision_dc_plug": "a ColecoVision power supply plug",

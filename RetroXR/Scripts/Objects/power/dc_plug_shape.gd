@@ -35,6 +35,8 @@ const TONGUES := {
 	"wii_dc_plug": [9.0, 11.0, 7.0],
 	# The Wii U's yellow-keyed block (RetroXR-models common/wiiu_ports.py: 9.9 x 5.2).
 	"wiiu_dc_plug": [9.6, 4.9, 8.0],
+	# The Xbox 360's keyed six-cell face (RetroXR-models microsoft/xbox360/common/x360_ports.py: 14.6 x 15.6).
+	"xbox360_dc_plug": [14.2, 15.2, 15.0],
 	# The GamePad's (WUP-011): a small flat tongue (ESTIMATED).
 	"wiiu_gamepad_dc_plug": [6.0, 2.8, 6.0],
 	"dsi_dc_plug": [5.0, 2.6, 5.0],

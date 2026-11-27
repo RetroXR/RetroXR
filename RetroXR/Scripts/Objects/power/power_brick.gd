@@ -22,6 +22,7 @@ const END_WALL := PowerCord.End.WALL
 const END_DC := PowerCord.End.APPLIANCE
 const GROUP := "power_brick"
 const C8_PORT := preload("res://Scenes/Objects/cables/iec_c8_port.tscn")
+const C14_PORT := preload("res://Scenes/Objects/cables/iec_c14_port.tscn")
 const PLUG_MESH := "res://Scenes/Objects/cables/%s.res"
 
 const BODY_COLOR := Color(0.12, 0.12, 0.13)
@@ -541,10 +542,11 @@ func _make_dock(size: Vector3) -> void:
 	dc_plug._derive_cable_anchor()
 
 
-## A C8 inlet on the body at `at`, facing out of the face of `box` it is on. Under a
-## model the model's own pocket is the inlet's look.
+## A C8 inlet (or a C14, the variant's `ac_inlet`: the Xbox 360's bricks) on the body
+## at `at`, facing out of the face of `box` it is on. Under a model the model's own
+## pocket is the inlet's look.
 func _make_inlet(at: Vector3, box: AABB) -> void:
-	inlet = C8_PORT.instantiate() as PowerPort
+	inlet = (C14_PORT if str(_spec.get("ac_inlet", "c8")) == "c14" else C8_PORT).instantiate() as PowerPort
 	inlet.name = "AcInlet"
 	_body.add_child(inlet)
 	var out := _face_normal(at, box.get_center(), box.size)
