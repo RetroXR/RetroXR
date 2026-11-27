@@ -37,6 +37,8 @@ const PICTURE_HEIGHT := 150
 const NAME_HEIGHT := 46
 const GAP := 10
 ## A button on the picture: a laser's target, at arm's length.
+## How solid the disc number and the region flag are over a tile's picture.
+const BADGE_ALPHA := 0.72
 const CORNER := 46
 const ART_BOX := Vector2i(288, 384)
 const DISC_GLYPH := 0xF05EE      # md-disc
@@ -231,6 +233,9 @@ func _build_tile() -> Control:
 	disc.add_theme_font_size_override("font_size", 26)
 	disc.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	disc.add_theme_constant_override("outline_size", 6)
+	# A little see-through, with the flag: they are facts about the game laid
+	# over its picture, and solid they sat on it like stickers.
+	disc.modulate.a = BADGE_ALPHA
 	badges.add_child(disc)
 	# A picture that can be HELD for more (a cartridge's shells and colors).
 	# The row it replaced wore a swatch for this; a tile said nothing.
@@ -250,6 +255,7 @@ func _build_tile() -> Control:
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flag.add_theme_font_override("font", MenuIcons.flags_font())
 	flag.add_theme_font_size_override("font_size", 24)
+	flag.modulate.a = BADGE_ALPHA
 	badges.add_child(flag)
 
 	var name_btn := Button.new()
