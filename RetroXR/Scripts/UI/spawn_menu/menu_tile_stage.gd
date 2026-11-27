@@ -350,7 +350,11 @@ func _stand(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: Vecto
 	# what is nearer is drawn larger: it is given a little more room.
 	var fill := FILL if str(held["kind"]) != "thing" else FILL * 0.88
 	var fit := minf(wide * fill / maxf(span.x, 0.0001), tall * fill / maxf(span.y, 0.0001))
-	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, MAX_DEPTH)
+	# Only a spawned thing gets the deeper box. A game's case or cartridge is
+	# thin, fits the shallow one, and is held to it: turned as it is while
+	# pointed at, a case let grow to its face came out of its tile twice the size.
+	var deepest := MAX_DEPTH if str(held["kind"]) in ["thing", "cable"] else DEPTH
+	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, deepest)
 	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
 	fit *= 1.0 + 0.12 * lift
 	var center_px := rect.get_center()

@@ -28,12 +28,32 @@ const MAX_HEIGHT_PX := 96.0
 const PAD_PX := 10.0
 const GAP_PX := 6.0
 
+## A rounded card with a border, drawn by distance from its edge. Unshaded,
+## and its colors are the theme's as given (sRGB in, as a StandardMaterial's
+## albedo is).
+const CARD_SHADER := "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+uniform vec4 fill : source_color = vec4(0.1, 0.1, 0.1, 1.0);
+uniform vec4 rim : source_color = vec4(0.5, 0.5, 0.5, 1.0);
+uniform vec2 size_px = vec2(200.0, 80.0);
+uniform float radius_px = 8.0;
+uniform float border_px = 3.0;
+uniform float alpha = 1.0;
+void fragment() {
+	vec2 p = (UV - 0.5) * size_px;
+	vec2 q = abs(p) - (size_px * 0.5 - vec2(radius_px));
+	float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius_px;
+	float inside = 1.0 - smoothstep(-1.0, 0.0, d);
+	float edge = smoothstep(-border_px - 1.0, -border_px, d);
+	ALBEDO = mix(fill.rgb, rim.rgb, edge);
+	ALPHA = inside * alpha;
+}
+"
+
 var _host: XRToolsViewport2DIn3D = null
 var _plate: MeshInstance3D = null
 var _art: MeshInstance3D = null
-var _plate_material: StandardMaterial3D = null
-var _rim: MeshInstance3D = null
-var _rim_material: StandardMaterial3D = null
+var _plate_material: ShaderMaterial = null
 var _art_material: StandardMaterial3D = null
 var _anchor: Control = null
 ## Asked each tick until it answers: the art is read off the disk elsewhere.
@@ -46,18 +66,21 @@ var _wanted := false
 
 func setup(host: XRToolsViewport2DIn3D) -> void:
 	_host = host
-	_plate_material = _material(5)
-	# A solid plate: it floats over the next tile down, and a logo is read
-	# against one flat color, not against whatever stands behind it.
-	var plate_color := MenuTheme.color(&"popout")
-	plate_color.a = 1.0
-	_plate_material.albedo_color = plate_color
-	# A rim round it, a shade lighter: what makes it a card and not a patch.
-	_rim_material = _material(4)
-	var rim_color := MenuTheme.color(&"popout_border")
-	rim_color.a = 1.0
-	_rim_material.albedo_color = rim_color
-	_rim = _quad(_rim_material)
+	# The card: ONE quad that draws its own fill, border and round corners, as
+	# the menu's dropdown card is drawn (the same two colors, the same 3 px and
+	# 8 px). It was a plate with a larger quad behind it for a rim, and two
+	# see-through quads half a millimeter apart are sorted as the renderer
+	# likes: the bright rim came through the plate and turned the card navy,
+	# the old theme's color whatever theme was on.
+	_plate_material = ShaderMaterial.new()
+	_plate_material.shader = _card_shader()
+	_plate_material.render_priority = 5
+	var fill := MenuTheme.color(&"popout")
+	fill.a = 1.0
+	var rim := MenuTheme.color(&"popout_border")
+	rim.a = 1.0
+	_plate_material.set_shader_parameter(&"fill", fill)
+	_plate_material.set_shader_parameter(&"rim", rim)
 	_art_material = _material(6)
 	_art_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_plate = _quad(_plate_material)
@@ -75,7 +98,17 @@ static func _material(priority: int) -> StandardMaterial3D:
 	return m
 
 
-func _quad(material: StandardMaterial3D) -> MeshInstance3D:
+static var _shader: Shader = null
+
+
+static func _card_shader() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = CARD_SHADER
+	return _shader
+
+
+func _quad(material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2.ONE
@@ -137,8 +170,7 @@ func advance(delta: float) -> void:
 		return
 	_place()
 	visible = true
-	_plate_material.albedo_color.a = _alpha * 0.97
-	_rim_material.albedo_color.a = _alpha
+	_plate_material.set_shader_parameter(&"alpha", _alpha)
 	_art_material.albedo_color = Color(1, 1, 1, _alpha)
 
 
@@ -171,10 +203,9 @@ func _place() -> void:
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, out))
 	_plate.transform = Transform3D(
 		pose.basis.scaled(Vector3(plate_px.x * m_per_px, plate_px.y * m_per_px, 1.0)), pose.origin)
-	var rim_px := plate_px + Vector2.ONE * 4.0 * scale_px
-	_rim.transform = Transform3D(
-		pose.basis.scaled(Vector3(rim_px.x * m_per_px, rim_px.y * m_per_px, 1.0)),
-		pose.origin - pose.basis.z * 0.0005)
+	# The card's size in pixels, for a border and corners that stay 3 px and
+	# 8 px however wide the tile is.
+	_plate_material.set_shader_parameter(&"size_px", plate_px / scale_px)
 	_art.transform = Transform3D(
 		pose.basis.scaled(Vector3(art_px.x * m_per_px, art_px.y * m_per_px, 1.0)),
 		pose.origin + pose.basis.z * 0.001)
