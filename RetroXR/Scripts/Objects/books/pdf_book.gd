@@ -206,6 +206,9 @@ var _curl_taper: float = CURL_TAPER
 ## radians. The fold rolls a page over FLAT; on its own it cannot lift one, and a
 ## hand pulling a page up or out left the paper lying on the book 10-35 cm away.
 var _leaf_lift: float = 0.0
+## The turning leaf is a hardback's board (a cover, with `hardback` on): it turns on
+## its hinge alone, by a hand, a pointer or a key alike, and never curls as paper.
+var _leaf_rigid := false
 ## How far the gripped spot has been carried toward the far side, 0..1 (0.5 = over
 ## the gutter). What decides whether letting go completes the turn.
 var _grip_travel: float = 0.0
@@ -2451,6 +2454,10 @@ func _spawn_leaf(dir: int) -> bool:
 	_leaf_under = plan.get("under") as MeshInstance3D
 	_leaf_under_page = int(plan["under_page"])
 	_leaf_own_peel = own_peel
+	# A cover is the leaf that takes a cover mesh with it (_leaf_plan's "hide").
+	_leaf_rigid = hardback and plan.get("hide") != null
+	if _leaf_rigid:
+		print("[PDFBook] hardback cover turning %s on its hinge" % ("forward" if dir > 0 else "back"))
 	_flop.set_turn_peel(dir, own_peel)
 	if own_peel > FAN_SHOW:
 		print("[PDFBook] page taken off the %s fan %.1f deg up; it turns from there"
@@ -2580,6 +2587,7 @@ func _despawn_active_leaf() -> void:
 	_flop.set_turn_peel(1, 0.0)
 	_flop.set_turn_peel(-1, 0.0)
 	_leaf_own_peel = 0.0
+	_leaf_rigid = false
 
 
 ## Push the current fold into the leaf's material.
@@ -2805,6 +2813,9 @@ func _fold_for(hand: Vector3) -> Array:
 func _update_fold_from_hand(world_pos: Vector3) -> void:
 	if _active_leaf == null or _grab_dir == 0:
 		return
+	if _leaf_rigid:
+		_turn_board(world_pos)
+		return
 	_leaf_lift = _solve_leaf_lift(world_pos)
 	var hand: Vector3 = _leaf_local(world_pos, _leaf_lift)
 	var dir := float(_grab_dir)
@@ -2843,6 +2854,23 @@ func _update_fold_from_hand(world_pos: Vector3) -> void:
 	_push_fold(1.0)
 
 
+## A hardback's cover follows the hand on its hinge alone: the board points at the
+## hand about the gutter, on the flat book as _solve_leaf_lift measures it, and
+## never curls. A hand, a desktop pointer and a key turn all come through here or
+## through _settle_leaf, which carries a board over on its hinge too.
+func _turn_board(world_pos: Vector3) -> void:
+	var dir := float(_grab_dir)
+	var flat := _flop.unbend_over(to_local(world_pos), _turn_direction)
+	var across := dir * flat.x
+	var up := flat.z - _active_leaf.position.z
+	_hand_across = across
+	_leaf_lift = clampf(wrapf(atan2(up, across), -PI * 0.5, PI * 1.5), 0.0, PI)
+	_grip_travel = _leaf_lift / PI
+	_fold_origin = Vector2(dir * (_book_width * 0.5 + 0.01), 0.0)
+	_fold_normal = Vector2(dir, 0.0)
+	_push_fold(0.0)
+
+
 ## How far through the turn the fold line has travelled, 0 (untouched) to 1
 ## (laid flat on the far side).
 func _turn_progress() -> float:
@@ -2868,7 +2896,8 @@ func _settle_leaf(commit: bool, duration: float = LEAF_SETTLE_TIME,
 	# the crease closes almost flat.
 	var to_z := _active_leaf.position.z
 	var to_lift := 0.0
-	if commit and _leaf_lift > SETTLE_FALLS_OVER_ABOVE:
+	# A hardback's cover is a board: it only ever swings over on its hinge.
+	if commit and (_leaf_lift > SETTLE_FALLS_OVER_ABOVE or _leaf_rigid):
 		# Held up and let go past halfway: it FALLS OVER. A page carrying the turn
 		# on its hinge finishes on its hinge — the lift carries on round to PI and
 		# the curl eases out flat — rather than being handed to the roll.
