@@ -1707,7 +1707,7 @@ func _note_cost(cost_class: String, ms: float) -> void:
 	if not was_slow and _is_slow(cost_class):
 		print("[Thumbs] %s is slow to build here (%d of %d over %.0f ms): %s"
 			% [cost_class, int(cost[1]), int(cost[0]), slow_msec(),
-			"no more are made this run" if _on_quest() else "they are made one at a long rest"])
+			"no more are made this run in front of the player" if _on_quest() else "they are made one at a long rest"])
 
 
 func _fail(key: String, rom_path: String, why: String) -> void:
