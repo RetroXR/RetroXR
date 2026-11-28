@@ -2977,7 +2977,10 @@ func _row_regions(cat_index: int, systemid: String, local_path: String) -> Packe
 	var region := str(_rom_entry_for(game, local_path).get("region", ""))
 	if not region.is_empty():
 		regions.append(region)
-	return regions
+		return regions
+	# Nothing scraped says (a game never scraped, a disc its entry does not list):
+	# the file's own name, "Crash Bandicoot 3 (Japan).chd".
+	return MenuIcons.regions_in_name(_row_filename(local_path, {}))
 
 
 ## The name a row's disc number is read off: the local file's where there is one,

@@ -61,6 +61,7 @@ func _ready() -> void:
 	await _group_case_rows()
 	_group_copy()
 	_group_shipped()
+	_group_name_regions()
 	await _group_wanted()
 
 	for n: Node in _spawned:
@@ -142,6 +143,22 @@ func _group_copy() -> void:
 	_ok(MenuThumbBaker._twin_name("thing:abc") == MenuThumbBaker._twin_name("abc")
 			and MenuThumbBaker._twin_name("abc") != MenuThumbBaker._twin_name("abd"),
 		"copy/a tile's thing and its picture share a copy, and another key has its own")
+
+
+# ── flags/ — a game with nothing scraped wears the region its file name says ──
+
+func _group_name_regions() -> void:
+	_ok(MenuIcons.regions_in_name("Crash Bandicoot 3 (Japan).chd") == PackedStringArray(["japan"]),
+		"flags/a Japanese file is Japan")
+	_ok(MenuIcons.regions_in_name("Final Fantasy VII (USA) (Disc 2).chd") == PackedStringArray(["usa"]),
+		"flags/the region group, not the disc's")
+	_ok(MenuIcons.regions_in_name("Game (USA, Europe) (En,Fr,De).zip") == PackedStringArray(["usa", "europe"]),
+		"flags/every region in the first group naming any")
+	_ok(MenuIcons.regions_in_name("Game (En,Fr,De).zip").is_empty(),
+		"flags/a languages group is not France and Germany")
+	_ok(MenuIcons.regions_in_name("Game (Disc 1).chd").is_empty(), "flags/a name with no region says none")
+	_ok(not MenuIcons.region_flags(MenuIcons.regions_in_name("Game (Japan).chd")).is_empty(),
+		"flags/and the region it says has a flag")
 
 
 # ── shipped/ — the game ships its things' copies, each mesh and texture once ─

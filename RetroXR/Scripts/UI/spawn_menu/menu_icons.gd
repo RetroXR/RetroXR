@@ -258,6 +258,27 @@ static func region_flag(region: String) -> String:
 		+ String.chr(0x1F1E6 + iso.unicode_at(1) - 65)
 
 
+## The regions a file name says, the way No-Intro and Redump write them: the
+## first bracketed group naming any, "(USA, Europe)" both. Only whole names (and
+## "UK"): a two-letter group is the languages, "(En,Fr,De)", not France and
+## Germany. Empty when the name says none.
+static func regions_in_name(file_name: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if _group_re == null:
+		_group_re = RegEx.create_from_string("\\(([^()]*)\\)")
+	for m: RegExMatch in _group_re.search_all(file_name):
+		for part: String in m.get_string(1).split(",", false):
+			var key := part.strip_edges().to_lower()
+			if (key.length() > 2 or key == "uk") and (REGION_FLAGS.has(key) or REGION_GLYPHS.has(key)):
+				out.append(key)
+		if not out.is_empty():
+			return out
+	return out
+
+
+static var _group_re: RegEx = null
+
+
 ## Each distinct flag for a row's regions, in order.
 static func region_flags(regions: PackedStringArray) -> String:
 	var out := PackedStringArray()
