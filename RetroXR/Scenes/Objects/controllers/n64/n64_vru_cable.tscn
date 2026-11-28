@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=21 format=3]
 
 ; The NUS-021 microphone and the cord that ends in its 3.5 mm plug. The
 ; microphone's long axis is Z, the grille head at -Z and the cord leaving the tail
@@ -37,6 +37,18 @@ albedo_color = Color(0.16, 0.16, 0.17, 1)
 metallic = 0.35
 roughness = 0.5
 
+; The foam cover (NUS-026) over the head: a yellow ball 32.5 mm across, on as the microphone comes. A sphere round
+; a sphere, so nothing in it can share a plane with the head it hides.
+[sub_resource type="SphereMesh" id="SphereMesh_foam"]
+radius = 0.01625
+height = 0.0325
+radial_segments = 24
+rings = 12
+
+[sub_resource type="StandardMaterial3D" id="Mat_foam"]
+albedo_color = Color(0.93, 0.81, 0.25, 1)
+roughness = 0.95
+
 [sub_resource type="CylinderMesh" id="CylinderMesh_collar"]
 top_radius = 0.0105
 bottom_radius = 0.0115
@@ -73,10 +85,10 @@ roughness = 0.9
 height = 0.082
 radius = 0.0105
 
-; The head carries its own shape, or the microphone lies on a floor with its ball
-; 2.5 mm inside it.
+; The head carries its own shape, the foam ball's, or the microphone lies on a floor with its
+; ball inside it.
 [sub_resource type="SphereShape3D" id="SphereShape3D_head"]
-radius = 0.013
+radius = 0.01625
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_mic"]
 bounce = 0.0
@@ -137,6 +149,11 @@ shape = SubResource("SphereShape3D_head")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0455)
 mesh = SubResource("SphereMesh_head")
 surface_material_override/0 = SubResource("Mat_grille")
+
+[node name="Foam" type="MeshInstance3D" parent="Nus021Mic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0455)
+mesh = SubResource("SphereMesh_foam")
+surface_material_override/0 = SubResource("Mat_foam")
 
 [node name="Collar" type="MeshInstance3D" parent="Nus021Mic"]
 transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0335)

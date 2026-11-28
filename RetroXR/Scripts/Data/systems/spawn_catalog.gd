@@ -171,6 +171,10 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Controller Pak", "spawn": "controller_pak"},
 		{"kind": "peripheral", "label": "Transfer Pak", "spawn": "transfer_pak"},
 		{"kind": "peripheral", "label": "Voice Recognition Unit", "spawn": "n64_vru"},
+		# The two holders the VRU's microphone was sold with: one over a controller's
+		# middle grip, one worn round the neck (N64VruMicHolder).
+		{"kind": "peripheral", "label": "VRU Mic Holder (NUS-025)", "spawn": "n64_vru_mic_holder"},
+		{"kind": "peripheral", "label": "VRU Neck Holder (NUS-022)", "spawn": "n64_vru_neck_holder"},
 		# An AV MULTI OUT at the machine and three phonos at the set, so a plain
 		# composite lead fits the television and nothing at this end. Nintendo's
 		# SNS-008, shared by the Super Nintendo, the N64 and the GameCube.

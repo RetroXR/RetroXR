@@ -10,6 +10,10 @@
 extends "res://Tests/test_suite.gd"
 
 const VRU_SCENE := preload("res://Scenes/Objects/controllers/n64/n64_vru.tscn")
+const HOLDERS := {
+	"controller": preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_controller.tscn"),
+	"neck": preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_neck.tscn"),
+}
 
 var _only := ""
 
@@ -35,6 +39,8 @@ func _ready() -> void:
 		await _test_mic()
 	if _wants("drop"):
 		await _test_drop()
+	if _wants("holder"):
+		await _test_holder()
 	if _wants("catalog"):
 		_test_catalog()
 	if _wants("persist"):
@@ -170,6 +176,12 @@ func _test_faces() -> void:
 	_ok(mic_hits.is_empty(), "faces/nor two of the microphone's",
 		", ".join(PackedStringArray(mic_hits)))
 	lead.free()
+
+	for kind: String in HOLDERS:
+		var holder := (HOLDERS[kind] as PackedScene).instantiate() as Node3D
+		var hits := _coplanar_pairs(holder)
+		_ok(hits.is_empty(), "faces/nor two of the %s holder's" % kind, ", ".join(PackedStringArray(hits)))
+		holder.free()
 
 
 func _test_device() -> void:
@@ -413,6 +425,39 @@ func _test_catalog() -> void:
 	_ok(found, "catalog/the N64 card offers a Voice Recognition Unit")
 	_ok(ScenePersistence.PLAIN_SCENES.has("n64_vru"),
 		"catalog/and a saved room knows how to build one")
+	for token: String in ["n64_vru_mic_holder", "n64_vru_neck_holder"]:
+		var listed := false
+		for row: Variant in rows:
+			if SpawnCatalog.spawn_token("n64", row as Dictionary) == token:
+				listed = true
+		_ok(listed and ScenePersistence.PLAIN_SCENES.has(token), "catalog/the N64 card offers %s, and a save builds it" % token)
+
+
+## Each holder takes the microphone into its seat and nothing else: not the microphone's plug.
+func _test_holder() -> void:
+	var unit := await _spawn_unit()
+	var mic := unit.get_mic()
+	for kind: String in HOLDERS:
+		var holder := (HOLDERS[kind] as PackedScene).instantiate() as N64VruMicHolder
+		holder.freeze = true
+		holder.position = Vector3(0.3, 0.0, 0.0)
+		add_child(holder)
+		await get_tree().process_frame
+		var seat := holder.get_node("MicSeat") as XRToolsSnapZone
+		_ok(holder.kind == kind and mic.is_in_group(seat.snap_require) and not unit.get_mic_plug().is_in_group(seat.snap_require),
+			"holder/the %s holder's seat takes the microphone and not its plug" % kind)
+		seat.pick_up_object(mic)
+		for i in range(10):
+			await get_tree().physics_frame
+		_ok(holder.held_mic() == mic and holder.held_unit() == unit
+				and mic.global_position.distance_to(seat.global_position) < 0.002,
+			"holder/the %s holder holds it, on its seat" % kind)
+		seat.drop_object()
+		holder.queue_free()
+		await get_tree().process_frame
+	unit.drop_and_free()
+	for i in range(3):
+		await get_tree().process_frame
 
 
 func _test_persist() -> void:
@@ -425,6 +470,13 @@ func _test_persist() -> void:
 	var unit := await _spawn_unit()
 	sys.restore_controller_plug(3, unit)
 	await get_tree().process_frame
+	var holder := HOLDERS["neck"].instantiate() as N64VruMicHolder
+	holder.position = Vector3(0.4, 0.0, 0.0)
+	add_child(holder)
+	await get_tree().process_frame
+	(holder.get_node("MicSeat") as XRToolsSnapZone).pick_up_object(unit.get_mic())
+	for i in range(5):
+		await get_tree().physics_frame
 
 	var sp := ScenePersistence.new("arcade")
 	_ok(sp.save_slot(self, SLOT), "persist/the room saves")
@@ -455,6 +507,13 @@ func _test_persist() -> void:
 	_ok(back_unit != null and back_sys != null and back_unit.seated_system == back_sys
 			and back_unit.seated_port_index == 3,
 		"persist/and comes back in that socket")
+	var back_holder: N64VruMicHolder = null
+	for n in get_tree().get_nodes_in_group("spawned"):
+		if n is N64VruMicHolder:
+			back_holder = n as N64VruMicHolder
+	_ok(back_holder != null and back_holder.kind == "neck" and back_unit != null
+			and back_holder.held_mic() == back_unit.get_mic(),
+		"persist/the neck holder comes back holding that unit's microphone")
 
 	sp.clear_scene(self)
 	for i in range(10):

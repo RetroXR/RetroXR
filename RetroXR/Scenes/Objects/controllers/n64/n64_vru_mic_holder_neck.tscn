@@ -1,0 +1,228 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/n64_vru_mic_holder.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="3_snapzone"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_band"]
+albedo_color = Color(0.69, 0.698, 0.714, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_clip"]
+albedo_color = Color(0.784, 0.792, 0.808, 1)
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="Mesh_0"]
+size = Vector3(0.0296167, 0.0109622, 0.0513831)
+
+[sub_resource type="BoxShape3D" id="Shape_0"]
+size = Vector3(0.0296167, 0.0109622, 0.0513831)
+
+[sub_resource type="BoxMesh" id="Mesh_1"]
+size = Vector3(0.0107495, 0.0133883, 0.051407)
+
+[sub_resource type="BoxShape3D" id="Shape_1"]
+size = Vector3(0.0107495, 0.0133883, 0.051407)
+
+[sub_resource type="BoxMesh" id="Mesh_2"]
+size = Vector3(0.0150466, 0.0167064, 0.0505845)
+
+[sub_resource type="BoxShape3D" id="Shape_2"]
+size = Vector3(0.0150466, 0.0167064, 0.0505845)
+
+[sub_resource type="BoxMesh" id="Mesh_3"]
+size = Vector3(0.0156534, 0.0192899, 0.0505512)
+
+[sub_resource type="BoxShape3D" id="Shape_3"]
+size = Vector3(0.0156534, 0.0192899, 0.0505512)
+
+[sub_resource type="BoxMesh" id="Mesh_4"]
+size = Vector3(0.013496, 0.0197977, 0.0511455)
+
+[sub_resource type="BoxShape3D" id="Shape_4"]
+size = Vector3(0.013496, 0.0197977, 0.0511455)
+
+[sub_resource type="BoxMesh" id="Mesh_5"]
+size = Vector3(0.0197993, 0.0195782, 0.0490992)
+
+[sub_resource type="BoxShape3D" id="Shape_5"]
+size = Vector3(0.0197993, 0.0195782, 0.0490992)
+
+[sub_resource type="CylinderMesh" id="Mesh_6"]
+top_radius = 0.006
+bottom_radius = 0.006
+height = 0.012
+radial_segments = 40
+rings = 1
+
+[sub_resource type="CylinderShape3D" id="Shape_6"]
+radius = 0.006
+height = 0.012
+
+[sub_resource type="CylinderMesh" id="Mesh_7"]
+top_radius = 0.0175
+bottom_radius = 0.0175
+height = 0.007
+radial_segments = 40
+rings = 1
+
+[sub_resource type="CylinderShape3D" id="Shape_7"]
+radius = 0.0175
+height = 0.007
+
+[sub_resource type="BoxMesh" id="Mesh_8"]
+size = Vector3(0.012, 0.0190057, 0.012)
+
+[sub_resource type="BoxShape3D" id="Shape_8"]
+size = Vector3(0.012, 0.0190057, 0.012)
+
+; NUS-022, the VRU's neck holder: the band worn round the neck, 145 x 200 mm, its knob, the chest piece 35 mm across and the clip that holds the NUS-021. +Y up, the chest piece's middle at the origin, the band running back along -Z.
+;
+; Each part is drawn under StandIn and collided with by a shape of its own size, named after it; no two share a
+; plane facing the same way (n64_vru_tests "faces/"). Written by RetroXR-models' mods/tools/make_n64vruholder_scenes.py
+; from the model's parameters: edit that and run it again rather than this.
+[node name="N64VruMicHolderNeck" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.04
+physics_material_override = SubResource("PhysMat")
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("1_script")
+kind = "neck"
+
+[node name="Band0Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.824511, 0, -0.565846, 0, 1, 0, 0.565846, 0, -0.824511, -0.0263542, 0, -0.0319881)
+shape = SubResource("Shape_0")
+
+[node name="Band1Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.936487, 0, -0.350703, 0, 1, 0, 0.350703, 0, -0.936487, -0.0494477, 0, -0.0763615)
+shape = SubResource("Shape_1")
+
+[node name="Band2Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.966117, 0, 0.258106, 0, 1, 0, -0.258106, 0, -0.966117, -0.0518876, 0, -0.123916)
+shape = SubResource("Shape_2")
+
+[node name="Band3Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.531801, 0, 0.846869, 0, 1, 0, -0.846869, 0, -0.531801, -0.0245069, 0, -0.161044)
+shape = SubResource("Shape_3")
+
+[node name="Band4Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.054638, 0, 0.998506, 0, 1, 0, -0.998506, 0, 0.054638, 0.0215101, 0, -0.17285)
+shape = SubResource("Shape_4")
+
+[node name="Band5Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.761713, 0, 0.647914, 0, 1, 0, -0.647914, 0, 0.761713, 0.0621274, 0, -0.153161)
+shape = SubResource("Shape_5")
+
+[node name="KnobShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0777095, 0, -0.134842)
+shape = SubResource("Shape_6")
+
+[node name="ChestShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("Shape_7")
+
+[node name="ClipShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0125028, 0)
+shape = SubResource("Shape_8")
+
+[node name="StandIn" type="Node3D" parent="."]
+
+[node name="Band0" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(-0.824511, 0, -0.565846, 0, 1, 0, 0.565846, 0, -0.824511, -0.0263542, 0, -0.0319881)
+mesh = SubResource("Mesh_0")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Band1" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(-0.936487, 0, -0.350703, 0, 1, 0, 0.350703, 0, -0.936487, -0.0494477, 0, -0.0763615)
+mesh = SubResource("Mesh_1")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Band2" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(-0.966117, 0, 0.258106, 0, 1, 0, -0.258106, 0, -0.966117, -0.0518876, 0, -0.123916)
+mesh = SubResource("Mesh_2")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Band3" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(-0.531801, 0, 0.846869, 0, 1, 0, -0.846869, 0, -0.531801, -0.0245069, 0, -0.161044)
+mesh = SubResource("Mesh_3")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Band4" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(0.054638, 0, 0.998506, 0, 1, 0, -0.998506, 0, 0.054638, 0.0215101, 0, -0.17285)
+mesh = SubResource("Mesh_4")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Band5" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(0.761713, 0, 0.647914, 0, 1, 0, -0.647914, 0, 0.761713, 0.0621274, 0, -0.153161)
+mesh = SubResource("Mesh_5")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Knob" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0777095, 0, -0.134842)
+mesh = SubResource("Mesh_6")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Chest" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("Mesh_7")
+surface_material_override/0 = SubResource("Mat_band")
+
+[node name="Clip" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0125028, 0)
+mesh = SubResource("Mesh_8")
+surface_material_override/0 = SubResource("Mat_clip")
+
+; Where the microphone goes: N64VruMicHolder narrows it to the microphone's own group.
+[node name="MicSeat" parent="." instance=ExtResource("3_snapzone")]
+transform = Transform3D(0.5, 0, -0.866025, -0, 1, -0, 0.866025, 0, 0.5, 0, 0.018, 0)
+grab_distance = 0.05
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="Band0Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(-0.824511, 0, -0.565846, 0, 1, 0, 0.565846, 0, -0.824511, -0.0263542, 0, -0.0319881)
+shape = SubResource("Shape_0")
+
+[node name="Band1Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(-0.936487, 0, -0.350703, 0, 1, 0, 0.350703, 0, -0.936487, -0.0494477, 0, -0.0763615)
+shape = SubResource("Shape_1")
+
+[node name="Band2Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(-0.966117, 0, 0.258106, 0, 1, 0, -0.258106, 0, -0.966117, -0.0518876, 0, -0.123916)
+shape = SubResource("Shape_2")
+
+[node name="Band3Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(-0.531801, 0, 0.846869, 0, 1, 0, -0.846869, 0, -0.531801, -0.0245069, 0, -0.161044)
+shape = SubResource("Shape_3")
+
+[node name="Band4Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(0.054638, 0, 0.998506, 0, 1, 0, -0.998506, 0, 0.054638, 0.0215101, 0, -0.17285)
+shape = SubResource("Shape_4")
+
+[node name="Band5Aim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(0.761713, 0, 0.647914, 0, 1, 0, -0.647914, 0, 0.761713, 0.0621274, 0, -0.153161)
+shape = SubResource("Shape_5")
+
+[node name="KnobAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0777095, 0, -0.134842)
+shape = SubResource("Shape_6")
+
+[node name="ChestAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("Shape_7")
+
+[node name="ClipAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0125028, 0)
+shape = SubResource("Shape_8")

@@ -409,6 +409,8 @@ const XBOX_MU_SCENE          := preload("res://Scenes/Objects/controllers/xbox/x
 const DC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/dreamcast/dc_microphone.tscn")
 const GC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/gamecube/gc_microphone.tscn")
 const N64_VRU_SCENE          := preload("res://Scenes/Objects/controllers/n64/n64_vru.tscn")
+const N64_VRU_MIC_HOLDER_SCENE := preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_controller.tscn")
+const N64_VRU_NECK_HOLDER_SCENE := preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_neck.tscn")
 const TRANSFER_PAK_SCENE     := preload("res://Scenes/Objects/controllers/n64/transfer_pak.tscn")
 const SENSOR_BAR_SCENE       := preload("res://Scenes/Objects/system_models/wii/sensor_bar.tscn")
 const RF_SWITCH_SCENE        := preload("res://Scenes/Objects/appliances/rf_switch.tscn")
@@ -728,6 +730,8 @@ const PLAIN_SCENES := {
 	# A pose here; which controller socket it is in is applied by
 	# _apply_references, and its microphone rides the cord.
 	"n64_vru": N64_VRU_SCENE,
+	"n64_vru_mic_holder": N64_VRU_MIC_HOLDER_SCENE,
+	"n64_vru_neck_holder": N64_VRU_NECK_HOLDER_SCENE,
 	# The bar's own entry is a pose; which console it is plugged into is applied
 	# afterwards by _apply_references, like the remote's pairing.
 	"sensor_bar": SENSOR_BAR_SCENE,
@@ -2187,6 +2191,7 @@ static func _restore_kind_rows() -> Array:
 		[GcMicrophone, &"_restore_gc_microphone"],
 		[Dmg07Adapter, &"_restore_dmg07"],
 		[N64Vru, &"_restore_n64_vru"],
+		[N64VruMicHolder, &"_restore_n64_vru_mic_holder"],
 		[InputReceiver, &"_restore_receiver"],
 		[RetroMultitap, &"_restore_multitap"],
 		[FourPlayerAdapter, &"_restore_four_player"],
@@ -2435,6 +2440,12 @@ func _restore_gc_microphone(root: Node, _id: int, obj: Node, spawned: Dictionary
 	var mic_sys := _resolve_ref(root, spawned, rec.get("system")) as RetroSystem
 	if mic_slot >= 0 and mic_sys != null:
 		(obj as GcMicrophone).restore_seat(mic_sys, mic_slot)
+
+
+func _restore_n64_vru_mic_holder(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var unit := _resolve_ref(root, spawned, rec.get("mic")) as N64Vru
+	if unit != null:
+		(obj as N64VruMicHolder).restore_mic(unit)
 
 
 func _restore_n64_vru(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -3170,6 +3181,9 @@ static func _save_kind_rows() -> Array:
 		# their own, so the unit records the socket it is in — and whether its
 		# microphone is in its jack, which is a thing a player can undo.
 		[N64Vru, "n64_vru", &"_n64_vru_fields"],
+		# The microphone in its seat is a reference to the unit it belongs to: the
+		# microphone has no entry of its own. Its type is its kind's.
+		[N64VruMicHolder, "", &"_n64_vru_mic_holder_entry"],
 		# Pose only, for the Nunchuk's reason: which remote it is seated in is saved
 		# on that remote.
 		[MotionPlus, "motion_plus"],
@@ -3409,6 +3423,11 @@ func _n64_vru_fields(vru: N64Vru, node_to_id: Dictionary) -> Dictionary:
 		"port": vru.seated_port_index,
 		"mic": vru.mic_plugged(),
 	}
+
+
+func _n64_vru_mic_holder_entry(holder: N64VruMicHolder, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
+	var type := "n64_vru_neck_holder" if holder.kind == "neck" else "n64_vru_mic_holder"
+	return _base(id, type, n3d).merged({"mic": _ref(node_to_id, holder.held_unit())})
 
 
 func _gb_printer_fields(printer: GbPrinter, _node_to_id: Dictionary) -> Dictionary:

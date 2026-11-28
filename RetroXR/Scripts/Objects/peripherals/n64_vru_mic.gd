@@ -8,6 +8,9 @@
 class_name N64VruMic
 extends XRToolsPickable
 
+## What a microphone holder's seat filters on (N64VruMicHolder).
+const GROUP := &"vru_mic"
+
 ## Where the cord leaves the body, in this microphone's frame: the mouth of the
 ## strain-relief boot on the tail. Moves with the tail — the rope anchors here, so
 ## a stale figure leaves the cord starting inside the shell or hanging off nothing.
@@ -20,10 +23,16 @@ var _plug: N64VruMicPlug = null
 func _ready() -> void:
 	super._ready()
 	add_to_group("spawned")
+	add_to_group(GROUP)
 
 
 func set_unit(unit: N64Vru) -> void:
 	_unit = unit
+
+
+## The unit on the other end of this microphone's cords.
+func get_unit() -> N64Vru:
+	return _unit
 
 
 func set_plug(plug: N64VruMicPlug) -> void:
