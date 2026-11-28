@@ -34,6 +34,9 @@ extends Node
 
 ## A picture for this ROM is ready: bind its tile again.
 signal baked(rom_path: String)
+## The things put off in front of the player have been built (prebuild is done):
+## a tile that asked and was put off asks again now, and gets its copy.
+signal put_off_done()
 
 ## Who takes the THING once its picture is taken, instead of it being freed:
 ## func(job: Dictionary, thing: Node3D) -> bool, true when it has been taken
@@ -651,8 +654,11 @@ func _bake(job: Dictionary) -> void:
 	# (Skipped there, prebuild counted a whole kind as built that never was: power
 	# bricks, 2026-11-28, about 300 of the 400 a launch said it had built.)
 	if not from_twin and skips_slow(cost_class):
+		# Put off, not failed: built behind the next curtain like anything else
+		# with no copy. Failed, its tile stayed flat for the rest of the run.
 		_stats["skipped"] = int(_stats["skipped"]) + 1
-		_failed[key] = true
+		_want(job)
+		_deferred[key] = true
 		_queued.erase(key)
 		_busy = false
 		return
@@ -990,6 +996,7 @@ func prebuild() -> int:
 		(", not built: " + ", ".join(not_built.slice(0, 12))) if not not_built.is_empty() else ""])
 	_prebuilding = false
 	LoadingOverlay.end(CURTAIN_OWNER)
+	put_off_done.emit()
 	return not_built.size()
 
 

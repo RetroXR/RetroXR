@@ -127,6 +127,8 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	_host = host
 	_list = list
 	_baker = baker
+	if not _baker.put_off_done.is_connected(place):
+		_baker.put_off_done.connect(place)
 	baker.add_taker(_take)
 	# Not a room prop (PropLighting): the things here are lit by their own light.
 	set_meta(PropLighting.META_SKIP, true)
@@ -570,6 +572,7 @@ func _place() -> void:
 	var m_per_px := screen.x / maxf(vp.x, 1.0)
 	_say_why(hidden, clip)
 	var standing := {}
+	var missing := 0
 	# The keys whose own box is the one behind their tile (a thing leaving a
 	# tile stands in the box of the one arriving).
 	var boxed := {}
@@ -583,9 +586,16 @@ func _place() -> void:
 		var at := hole.get_global_transform()
 		var rect := Rect2(at.origin, hole.size * at.get_scale())
 		var in_view := not hidden and tile.is_visible_in_tree() and clip.encloses(rect)
-		# A token's thing is built the first time its tile is in view.
-		if in_view and not is_instance_valid(thing) and want.has("token"):
-			_baker.request_token_thing(str(want["token"]))
+		# A tile in view with no thing asks for it, every placing: an ask put off
+		# (nothing built in front of the player) or let go is then asked again
+		# once it can be met, not only when the tile is filled. A token's thing is
+		# asked for only from here, the first time its tile is in view.
+		if in_view and not is_instance_valid(thing):
+			missing += 1
+			if want.has("token"):
+				_baker.request_token_thing(str(want["token"]))
+			elif want.has("rom"):
+				_baker.request_thing(str(want["systemid"]), str(want["rom"]), str(want["label"]), bool(want["as_case"]))
 		# Mid turn (turn_to): the one leaving and the one arriving, side by side.
 		var leaving := str(want.get("leaving", ""))
 		var old_held: Dictionary = _things.get(leaving, {}) if not leaving.is_empty() else {}
@@ -635,6 +645,23 @@ func _place() -> void:
 	_light.visible = not standing.is_empty()
 	if standing.is_empty():
 		_hover_key = ""
+	# Tiles in view still waiting: placed again in a second, so a thing that
+	# arrives or becomes buildable is taken up without anyone touching the menu.
+	if missing > 0:
+		_retry_soon()
+
+
+func _retry_soon() -> void:
+	if _retrying:
+		return
+	_retrying = true
+	await get_tree().create_timer(1.0).timeout
+	_retrying = false
+	if is_inside_tree():
+		place()
+
+
+var _retrying := false
 
 
 ## A turn's carousel: `ring` is how far round the thing has gone from the
