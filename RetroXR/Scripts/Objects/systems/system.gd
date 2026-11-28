@@ -3397,6 +3397,10 @@ func restore_expansion(unit: RetroExpansion) -> void:
 			return
 	elif mount == ExpansionCatalog.MOUNT_ABOVE:
 		var socket_id := ExpansionCatalog.socket_of(unit.expansion_id)
+		# A built-in unit fills this socket, so a saved unit has nowhere to go.
+		if _expansions.filled_by_builtin(socket_id):
+			_expansions.set_aside_restored(unit)
+			return
 		var socket := _expansions.unit_socket(socket_id)
 		if socket != null and _expansions.accepts_unit(unit, socket_id):
 			socket.pick_up_object(unit)
