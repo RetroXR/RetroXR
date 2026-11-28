@@ -30,6 +30,9 @@
 ##                "battery_pack" a charged pack, no mains side at all
 ##                "battery_case" cells in a bay of its own (`bay`, BatteryBay's spec),
 ##                             live at its plug only with every seat filled
+##                "relay"      the whole body is the plug, and no mains side: live while the
+##                             DC OUT of the expansion under the console it is plugged into is
+##                             (ExpansionPower, DcOutlet). The Satellaview's SHVC-033.
 ##     size_mm    the body's x y z in mm (asset_stats.json size_mm).
 ##     dc / ac / ac_in  anchors in mm in the model's frame (asset_stats anchors_mm):
 ##                where the DC cord leaves, the mains cord leaves, the C8 inlet is.
@@ -132,6 +135,20 @@ static func _shipped() -> Dictionary:
 		"snes_ac_adapter": {"label": "Super NES AC Adapter (SNS-002)", "cord": Color8(24, 24, 26), "fits": ["snes", "virtualboy"],
 			"dc_plug": "snes_dc_plug", "plug_mm": [10.4, 10.4, 39.0], "source": "nintendo/snes/psu",
 			"variants": {"usa": _wart([57.0, 96.5, 81.3], [0.0, -55.0, -32.0])}},
+		# SHVC-032: the Satellaview set's desk brick, DC 8 V 2500 mA on the Super NES's own fat plug
+		# (RetroXR-models nintendo/snes/satellaview-psu). Its plug goes into the AV selector's DC IN
+		# (SHVC-030), which passes it on to the Satellaview; it fits the Satellaview's DC IN as it is.
+		"shvc032_ac_adapter": {"label": "Satellaview AC Adapter (SHVC-032)", "cord": Color8(24, 24, 26),
+			"fits": ["sfc", "satellaview"], "dc_plug": "snes_dc_plug", "plug_mm": [11.3, 11.3, 45.7],
+			"source": "nintendo/snes/satellaview-psu",
+			"variants": {"jpn": _inline([66.0, 39.95, 137.0], [0.0, 14.6, 67.5], [0.0, 14.0, -69.5])}},
+		# SHVC-033: the bracket that carries the Satellaview's DC OUT up into the Super Famicom's DC IN
+		# (nintendo/snes/satellaview-relay). Its 5.5 x 2.1 plug is the one that seats; the body hangs
+		# behind and below it, its middle at `body_at` from that plug's tip (the plug's frame, mm).
+		"shvc033_relay": {"label": "Satellaview Power Relay (SHVC-033)", "fits": ["sfc", "satellaview"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [55.1, 58.2, 44.9],
+			"source": "nintendo/snes/satellaview-relay",
+			"variants": {"jpn": {"form": "relay", "size_mm": [55.1, 58.2, 44.9], "body_at": [22.05, -23.8, -22.45]}}},
 		# NUS-002: the whole module docks into the console's back; its mains cord is fixed.
 		"n64_psu": {"label": "Nintendo 64 Power Supply (NUS-002)", "fits": ["n64"],
 			"dc_plug": "n64_psu_dock", "source": "nintendo/n64/psu",
@@ -327,7 +344,7 @@ static func override_brick(id: String, changes: Dictionary, owner_id: String) ->
 ## The forms an adapter can take (PowerBrick builds each), and the anchors each
 ## needs in its variants: where its cords leave, where its inlet is.
 const FORMS := {"wall_wart": ["dc"], "inline": ["dc", "ac"], "inlet": ["dc", "ac_in"],
-	"dock": ["ac"], "battery_pack": ["dc"], "battery_case": ["dc"]}
+	"dock": ["ac"], "battery_pack": ["dc"], "battery_case": ["dc"], "relay": []}
 ## The row fields a mod's own adapter may carry (register_mod_brick).
 const MOD_ROW_FIELDS := ["label", "fits", "dc_plug", "takes", "plug_mm", "cord", "plug_model", "variants",
 	"source"]

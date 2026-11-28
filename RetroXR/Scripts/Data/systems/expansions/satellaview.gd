@@ -36,6 +36,12 @@ const ROW := {
 	# The EXT port in the Super Famicom's floor, under its own cover: the cover
 	# comes off and the unit's plug goes up in its place.
 	"cover_socket": "snes_ext",
+	# The jacks low in the back, right of the middle seen from behind (RetroXR-models
+	# nintendo/snes/satellaview params.py `rear`, from the manual's drawing): DC IN, DC OUT
+	# and BS IN, 8 mm into the jack window. Points in the shell's GLB frame.
+	"power_jack": Vector3(-0.0093, 0.0238, -0.1185),
+	"power_out_jack": Vector3(-0.0243, 0.0238, -0.1185),
+	"signal_jacks": {"BsIn": {"connector": "satellaview_bs", "at": Vector3(0.0063, 0.0238, -0.1185)}},
 }
 
 

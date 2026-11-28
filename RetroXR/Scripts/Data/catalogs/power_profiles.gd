@@ -122,6 +122,11 @@ const _ROWS := {
 	# underneath (where on the real drive is not verified).
 	"fds":                      {"inlet": "dc", "takes": "5.5x2.1", "brick": "hvc025_ac_adapter",
 		"cells": "6 x C", "bay": {"size": "C", "count": 6, "along": "x", "at": [0.0, 0.0]}},
+	# The Satellaview's DC IN takes the Super NES's fat plug: the AV selector's lead (SHVC-030),
+	# or the SHVC-032 itself. Its DC OUT (`dc_out`) has power while its DC IN does, and the
+	# SHVC-033 relay carries it up into the Super Famicom's DC IN (ExpansionPower, DcOutlet).
+	"satellaview":              {"inlet": "dc", "plug": "snes_dc_plug", "brick": "shvc032_ac_adapter",
+		"dc_out": "snes_dc_plug"},
 	# Nothing on the console: the VUE-007 pack (6 x AA) or the VUE-011 tap clips onto
 	# the controller, and the supply comes up its cord.
 	"virtualboy":               {"cells": "6 x AA, in the controller's pack", "through": "controller"},

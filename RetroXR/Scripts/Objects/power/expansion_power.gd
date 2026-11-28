@@ -14,16 +14,27 @@
 ##
 ## The console asks (SystemPower.allows_power_on) and is switched off when a unit
 ## on it loses its supply (SystemPower.on_expansion_power).
+##
+## A row's `dc_out` gives the unit a DC OUT as well, under a DcOutlet that has power
+## while the unit's own DC IN does (the Satellaview's, which the SHVC-033 relay takes up
+## into the Super Famicom). The expansion row's `signal_jacks` are sockets of its that
+## take a lead's plug and carry nothing the game routes (the Satellaview's BS IN).
 class_name ExpansionPower
 extends RefCounted
 
 const DC_PORT := preload("res://Scenes/Objects/cables/barrel_dc_port.tscn")
 ## The jack's name. A save names the socket a plug is in by it: never renamed.
 const INLET_NAME := "PowerInlet"
+## The DC OUT jack, and the DcOutlet it hangs under. Saved by name: never renamed.
+const OUTLET_NAME := "PowerOutlet"
+const OUTLET_HOLDER := "DcOutlet"
+## Shell empties for the DC OUT, as MODEL_INLETS are for the DC IN.
+const MODEL_OUTLETS: Array[String] = ["DCOutPort", "DCOut"]
 
 
 ## Give `unit` its supply if its row says it takes one. Returns its PowerInput, or null.
 static func build(unit: RetroExpansion) -> PowerInput:
+	_build_signal_jacks(unit)
 	var profile := PowerProfiles.for_machine(unit.expansion_id, "")
 	if str(profile.get("inlet", "")) != "dc":
 		return null
@@ -38,7 +49,40 @@ static func build(unit: RetroExpansion) -> PowerInput:
 	input.add_inlet(jack)
 	input.power_changed.connect(func(live: bool) -> void: _on_power_changed(unit, live))
 	print("[Power] %s: its own DC IN (%s), %s" % [input.label, jack.connector, where])
+	_build_outlet(unit, profile, input)
 	return input
+
+
+## The row's DC OUT: a jack under a DcOutlet fed by the unit's own supply.
+static func _build_outlet(unit: RetroExpansion, profile: Dictionary, input: PowerInput) -> void:
+	var plug := str(profile.get("dc_out", ""))
+	if plug.is_empty():
+		return
+	var holder := DcOutlet.new()
+	holder.name = OUTLET_HOLDER
+	holder.feed = input
+	unit.add_child(holder)
+	var jack := DC_PORT.instantiate() as DcPort
+	jack.name = OUTLET_NAME
+	jack.connector = plug
+	holder.add_child(jack)
+	var where := place(unit, jack, MODEL_OUTLETS, "power_out_jack")
+	print("[Power] %s: a DC OUT (%s), %s" % [input.label, plug, where])
+
+
+## The row's signal jacks (signal_jacks): a socket each that takes its lead's plug.
+static func _build_signal_jacks(unit: RetroExpansion) -> void:
+	var jacks: Variant = ExpansionCatalog.row(unit.expansion_id).get("signal_jacks", {})
+	if not jacks is Dictionary:
+		return
+	for jack_name: String in (jacks as Dictionary):
+		var spec: Dictionary = jacks[jack_name]
+		var jack := DC_PORT.instantiate() as DcPort
+		jack.name = jack_name
+		jack.connector = str(spec.get("connector", ""))
+		unit.add_child(jack)
+		var where := place(unit, jack, [jack_name + "Port"], "", spec.get("at"))
+		print("[Expansion] %s: %s (%s), %s" % [unit.expansion_id, jack_name, jack.connector, where])
 
 
 ## The profile's battery bay (the Disk System drive's six C cells), cut into the
@@ -56,7 +100,11 @@ static func _build_bay(unit: RetroExpansion, profile: Dictionary) -> void:
 
 
 ## Stand the jack in the unit's mouth for it. Returns where it went, for the log.
-static func place(unit: RetroExpansion, jack: DcPort) -> String:
+## `markers` are the shell's empties that name its place, `row_key` the expansion row's
+## point for it (or `point` itself). A jack other than the DC IN, on a unit with no
+## shell, goes where its point would be on the box (the shell's origin under its middle).
+static func place(unit: RetroExpansion, jack: DcPort, markers: Array = SystemPower.MODEL_INLETS,
+		row_key := "power_jack", point: Variant = null) -> String:
 	var s := unit.size()
 	var box := AABB(-s * 0.5, s)
 	var shell := unit.get_node_or_null("Shell") as Node3D
@@ -64,7 +112,7 @@ static func place(unit: RetroExpansion, jack: DcPort) -> String:
 	var on_model := false
 	var from := ""
 	if shell != null:
-		for mouth_name: String in SystemPower.MODEL_INLETS:
+		for mouth_name: String in markers:
 			var marker := shell.find_child(mouth_name, true, false) as Node3D
 			if marker != null and not marker is Port:
 				mouth = (unit.global_transform.affine_inverse() * marker.global_transform).origin \
@@ -72,12 +120,17 @@ static func place(unit: RetroExpansion, jack: DcPort) -> String:
 				on_model = true
 				from = "the shell's %s" % mouth_name
 				break
-		var point: Variant = ExpansionCatalog.row(unit.expansion_id).get("power_jack")
-		if not on_model and point is Vector3:
-			mouth = shell.transform * (point as Vector3)
-			on_model = true
-			from = "the shell's jack (row power_jack)"
-	if not on_model:
+	if point == null and not row_key.is_empty():
+		point = ExpansionCatalog.row(unit.expansion_id).get(row_key)
+	if shell != null and not on_model and point is Vector3:
+		mouth = shell.transform * (point as Vector3)
+		on_model = true
+		from = "the shell's jack (row %s)" % (row_key if not row_key.is_empty() else jack.name)
+	if not on_model and shell == null and point is Vector3 and _by_points(unit):
+		mouth = (point as Vector3) + Vector3(0.0, -s.y * 0.5, 0.0)
+		mouth.z = maxf(mouth.z, box.position.z)
+		from = "its place on the box"
+	elif not on_model:
 		# The box: low and toward the right as seen from the front, on its back.
 		mouth = Vector3(box.end.x - minf(0.035, s.x * 0.25), box.position.y + minf(0.022, s.y * 0.35),
 			box.position.z)
@@ -95,6 +148,13 @@ static func place(unit: RetroExpansion, jack: DcPort) -> String:
 			if part != null:
 				part.visible = false
 	return "at %s, facing %s" % [from, str(out)]
+
+
+## Whether a unit with no shell stands its jacks at their points on the box: one with a row of
+## them (a DC OUT or signal jacks), so they keep their order. A lone DC IN keeps its old place.
+static func _by_points(unit: RetroExpansion) -> bool:
+	var row := ExpansionCatalog.row(unit.expansion_id)
+	return row.get("power_out_jack") is Vector3 or not (row.get("signal_jacks", {}) as Dictionary).is_empty()
 
 
 ## The unit's supply came or went: tell the console it is on, which decides.

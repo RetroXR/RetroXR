@@ -96,6 +96,12 @@
 ##               frame (metres), for a unit with a supply of its own (PowerProfiles
 ##               keyed by the unit's id; ExpansionPower). A `DCInPort` empty in the
 ##               shell wins. The 32X's ADAPTOR jack.
+##   power_out_jack  where the shell draws its DC OUT, like power_jack, for a unit
+##               whose PowerProfiles row has `dc_out` (a `DCOutPort` empty wins). The
+##               Satellaview's, which the SHVC-033 relay carries to the console.
+##   signal_jacks  sockets that carry nothing the game routes but take their lead's
+##               plug: {name: {connector, at}} (`at` like power_jack; an empty named
+##               `<name>Port` wins). The Satellaview's BS IN.
 ##   av_socket, av_in, av_out
 ##               for a unit the console's picture and sound pass THROUGH: the
 ##               socket scene both of its A/V sockets are (av_socket, whose
@@ -415,6 +421,8 @@ const FIELDS := {
 	"line_out": false,
 	"mixing": false,
 	"power_jack": null,
+	"power_out_jack": null,
+	"signal_jacks": {},
 	"av_socket": "",
 	"av_in": null,
 	"av_out": null,
@@ -499,6 +507,8 @@ const _SHELL_FIELDS := {
 	"shell_offset": TYPE_VECTOR3, "jack": TYPE_TRANSFORM3D,
 	# Where the shell draws its DC IN (ExpansionPower), in its own GLB frame.
 	"power_jack": TYPE_VECTOR3,
+	# Where it draws its DC OUT, on a unit whose PowerProfiles row has one (`dc_out`).
+	"power_out_jack": TYPE_VECTOR3,
 	# Where the shell draws its A/V IN and A/V OUT (ExpansionAv), on a unit whose
 	# row has them.
 	"av_in": TYPE_VECTOR3, "av_out": TYPE_VECTOR3,

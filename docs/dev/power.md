@@ -131,10 +131,19 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   unit run off its console returns null and gets none) had a `PowerInput` and no
   `power_input()`, so their menus said nothing about it (2026-11-08). A new powered
   object needs the method too: `power_tests menus/`.
+- **The Satellaview set** (2026-11-28): the unit takes the Super NES's fat plug in its own DC IN
+  (PowerProfiles `satellaview`: `plug` "snes_dc_plug", `brick` "shvc032_ac_adapter", the SHVC-032 desk
+  brick) and has a DC OUT (`dc_out`): `PowerOutlet` under a `DcOutlet`, which answers `mains_live_at`
+  with whether the unit's DC IN has power. The SHVC-033 relay is a brick of form `relay`: its body is its
+  5.5 x 2.1 plug, it has no mains side, and seated in a console's DC IN it is live while the DC OUT of an
+  expansion under that console is, with nothing else in it (`PowerBrick.relay_outlet`). Binding or
+  unbinding a unit announces `MainsPower.changed`. The unit's BS IN is a `signal_jacks` socket (the
+  expansion row's `{name: {connector, at}}`), taking the AV selector lead's `satellaview_bs` pin; the
+  row's `power_out_jack` places the DC OUT. Tests: `satellaview_set_tests`.
 - **Expansions with a supply of their own** (2026-11-02, `ExpansionPower`): the 32X
   takes its own MK-2103 in its ADAPTOR jack, beside the Genesis's. PowerProfiles keys
   such a unit by its expansion id (`sega_32x`: `inlet` "dc", `takes` "EIAJ-03", `brick`);
-  a unit with no row runs off its console (Satellaview, 64DD, Super Game Boy). The jack,
+  a unit with no row runs off its console (64DD, Super Game Boy). The jack,
   `PowerInlet` on the unit, goes in the shell's own marker (a `SystemPower.MODEL_INLETS`
   name, RetroXR-models' newer 32X export has `DCInPort`), else the row's `power_jack` (a
   point in the shell's GLB frame: the shipped scanned shell predates its marker), else

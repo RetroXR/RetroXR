@@ -63,7 +63,7 @@ var _cords: Array = []
 func spawn_hold_target() -> XRToolsPickable:
 	if is_instance_valid(_body) and _body is XRToolsPickable:
 		return _body as XRToolsPickable
-	if form == "dock" and dc_plug != null:
+	if (form == "dock" or form == "relay") and dc_plug != null:
 		return dc_plug
 	return wall_plug
 
@@ -169,6 +169,17 @@ func _build() -> void:
 			else:
 				_add_cord(_ac_rope, _anchor(dc_plug, "AcAnchor", ac,
 					Vector3(0, 0, size.z * 0.5), size), wall_plug)
+		"relay":
+			for drop: Node in [_body, _dc_rope, _ac_rope, wall_plug]:
+				_drop(drop)
+			_body = null
+			_dc_rope = null
+			_ac_rope = null
+			wall_plug = null
+			_make_relay(size)
+			if _model_scene != null:
+				_wear(dc_plug)
+				(dc_plug.get_node("PlugTip") as MeshInstance3D).visible = false
 		"battery_pack", "battery_case":
 			var box := _make_body(size)
 			_drop(wall_plug)
@@ -293,7 +304,7 @@ func _wear(carrier: Node3D, packed: PackedScene = null) -> AABB:
 	var box := ApplianceModel.node_bounds(model, carrier) if carrier.is_inside_tree() \
 		else _bounds_off_tree(model)
 	_fit_shapes(carrier, box.get_center(), box.size)
-	if (carrier != dc_plug or form == "dock") and carrier is RigidBody3D:
+	if (carrier != dc_plug or form == "dock" or form == "relay") and carrier is RigidBody3D:
 		(carrier as RigidBody3D).mass = clampf(box.size.x * box.size.y * box.size.z * 1600.0, 0.08, 1.2)
 	return box
 
@@ -542,6 +553,42 @@ func _make_dock(size: Vector3) -> void:
 	dc_plug._derive_cable_anchor()
 
 
+## A relay's body on its plug: a box of the item's size, its middle at the variant's
+## `body_at` from the plug's tip (mm, the plug's frame: +Z into the jack), behind it.
+func _make_relay(size: Vector3) -> void:
+	dc_plug.set_connector(str(_spec.get("dc_plug", "barrel_5_5x2_1")))
+	var tip := dc_plug.get_node("PlugTip") as MeshInstance3D
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = _material(Color(0.62, 0.62, 0.60))
+	tip.mesh = box
+	tip.position = _mm(_spec.get("body_at", [0.0, 0.0, -size.z * 500.0]))
+	_fit_shapes(dc_plug, tip.position, size)
+	dc_plug.mass = clampf(size.x * size.y * size.z * 1600.0, 0.05, 1.2)
+	dc_plug._derive_cable_anchor()
+
+
+## Whether a relay's plug has power: it is in a console's jack, and an expansion under that
+## console has a DC OUT (DcOutlet) with power and nothing else in it -- the relay's own
+## second plug is what goes there.
+func _relay_live(seen: Dictionary) -> bool:
+	var outlet := relay_outlet()
+	return outlet != null and MainsPower.socket_live(outlet, seen)
+
+
+## The DC OUT a seated relay draws from, or null.
+func relay_outlet() -> Port:
+	var socket := _holder(dc_plug)
+	var host := socket.get_device() as RetroSystem if socket != null else null
+	if host == null or host._expansions == null:
+		return null
+	for unit: RetroExpansion in host._expansions.units():
+		var outlet := unit.get_node_or_null("%s/%s" % [ExpansionPower.OUTLET_HOLDER, ExpansionPower.OUTLET_NAME]) as Port
+		if outlet != null and outlet.picked_up_object == null:
+			return outlet
+	return null
+
+
 ## A C8 inlet (or a C14, the variant's `ac_inlet`: the Xbox 360's bricks) on the body
 ## at `at`, facing out of the face of `box` it is on. Under a model the model's own
 ## pocket is the inlet's look.
@@ -670,6 +717,8 @@ func mains_live_at(at: Node, seen: Dictionary) -> bool:
 		"inlet":
 			var fed: Node3D = inlet.picked_up_object as Node3D if inlet != null else null
 			return fed != null and MainsPower.plug_live(fed, seen)
+		"relay":
+			return _relay_live(seen)
 	return wall_plug != null and MainsPower.seated_live(wall_plug, seen)
 
 
@@ -681,12 +730,18 @@ func mains_noun() -> String:
 			return "battery case"
 		"dock":
 			return "power supply"
+		"relay":
+			return "power relay"
 	return "AC adapter"
 
 
 ## Where its mains comes in, for the words: its own wall plug, or the plug at the far
 ## end of the cord in its inlet.
 func mains_wall_plug() -> Node3D:
+	if form == "relay":
+		var outlet := relay_outlet()
+		var holder := outlet.get_parent() if outlet != null else null
+		return holder.call("mains_wall_plug") as Node3D if holder != null and holder.has_method("mains_wall_plug") else null
 	if form == "inlet":
 		var fed: Node3D = inlet.picked_up_object as Node3D if inlet != null else null
 		return PowerInput.lead_wall_plug(fed) if fed != null else null

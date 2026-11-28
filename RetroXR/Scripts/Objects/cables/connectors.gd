@@ -94,6 +94,8 @@ const LABELS := {
 	# The Channel F's: its transformer's cord runs into a grommet in the back, no plug.
 	"channelf_cord": "a Channel F power cord",
 	"n64_psu_dock": "a Nintendo 64 power supply",
+	# The Satellaview's BS IN: the pin plug of the AV selector's lead (SHVC-030).
+	"satellaview_bs": "a Satellaview BS lead plug",
 	"jamma_plug": "a JAMMA harness plug",
 	"gamecube_controller": "a GameCube controller plug",
 	"playstation_controller": "a PlayStation controller plug",

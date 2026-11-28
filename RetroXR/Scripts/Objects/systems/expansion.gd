@@ -661,6 +661,8 @@ func _bind_host(sys: RetroSystem) -> void:
 		SeatedCollision.lend(sys, self, zone)
 	_update_label()
 	host_changed.emit(sys)
+	# A relay in the console's DC IN draws on our DC OUT (DcOutlet): ask the supplies again.
+	MainsPower.changed(get_tree())
 	for unit in _nested_units():
 		_bind_nested(unit)
 
@@ -684,6 +686,8 @@ func _unbind_host() -> void:
 		was.block_port_cover(ExpansionCatalog.cover_socket_of(expansion_id), false)
 	_update_label()
 	host_changed.emit(null)
+	if is_inside_tree():
+		MainsPower.changed(get_tree())
 
 
 ## The console's socket holding this unit, or null for a unit the console stands on.

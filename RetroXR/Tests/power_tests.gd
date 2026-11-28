@@ -1939,7 +1939,7 @@ func _test_power_menus() -> void:
 		"nes_satellite": (load("res://Scenes/Objects/controllers/nes/nes_satellite.tscn") as PackedScene).instantiate(),
 		"vb_battery_pack": ScenePersistence.instantiate("vb_battery_pack"),
 	}
-	for unit_id: String in ["sega_32x", "fds", "satellaview"]:
+	for unit_id: String in ["sega_32x", "fds", "satellaview", "nintendo_64dd"]:
 		var unit := preload("res://Scenes/Objects/expansion.tscn").instantiate() as RetroExpansion
 		unit.expansion_id = unit_id
 		objects[unit_id] = unit
@@ -1955,7 +1955,7 @@ func _test_power_menus() -> void:
 	await _wait(8)
 	for key: String in objects:
 		var obj := objects[key] as Node3D
-		var expect := key != "satellaview"
+		var expect := key != "nintendo_64dd"
 		ObjectOptionsPanel.toggle_for(obj, null)
 		await _wait(6)
 		var panel := obj.get_node_or_null(ObjectOptionsPanel.NODE_NAME) as ObjectOptionsPanel
