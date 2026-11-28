@@ -11,6 +11,9 @@
 	"game:n64:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:nes:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
 	"game:ps2:case": [
 		"res://Scenes/Objects/media/game_case.tscn",
 		"res://imported-assets/media/keep_case/dvd_ps2_mobile.glb",
@@ -111,6 +114,10 @@
 	],
 	"token:arcade_bay_naomi2": [
 		"res://Scenes/Objects/peripherals/arcade_bay_naomi2.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:as:70120:ps2_multitap": [
+		"res://Scenes/Objects/controllers/playstation/ps2_multitap.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:as:asia:power_brick:gamegear_ac_adapter": [
@@ -274,6 +281,24 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:as:black:ilink_hub": [
+		"res://Scenes/Objects/cables/ilink_hub.tscn",
+		"res://Scenes/Objects/cables/ilink_port.tscn"
+	],
+	"token:as:black:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:black:pocketstation": [
+		"res://Scenes/Objects/peripherals/pocketstation.tscn",
+		"res://Scenes/Objects/peripherals/pocketstation_model.tscn"
+	],
 	"token:as:black_gold:battery_aa": [
 		"res://Scenes/Objects/batteries/battery_aa.tscn",
 		"res://imported-assets/batteries/battery_aa.glb",
@@ -291,6 +316,16 @@
 		"res://imported-assets/batteries/battery_c.glb",
 		"res://imported-assets/batteries/labels/battery_c_black_gold.png",
 		"res://imported-assets/batteries/battery_c_label_c.png"
+	],
+	"token:as:blue:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:blue:nunchuk": [
 		"res://Scenes/Objects/controllers/wii/nunchuk.tscn",
@@ -328,6 +363,19 @@
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
 		"res://Scenes/Objects/cell_slot.tscn"
 	],
+	"token:as:blue_white:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:ceramic_white:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:charcoal:n64_av_cable": [
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_plug.res",
@@ -336,6 +384,10 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:as:clear_pink:pocketstation": [
+		"res://Scenes/Objects/peripherals/pocketstation.tscn",
+		"res://Scenes/Objects/peripherals/pocketstation_model.tscn"
 	],
 	"token:as:cream:light_gun": [
 		"res://Scenes/Objects/peripherals/light_gun.tscn",
@@ -390,6 +442,19 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:as:crimson_red:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:crystal:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:crystal:pocketstation": [
+		"res://Scenes/Objects/peripherals/pocketstation.tscn",
+		"res://Scenes/Objects/peripherals/pocketstation_model.tscn"
+	],
+	"token:as:emerald:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:eur:power_brick:gamecube_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
@@ -472,6 +537,16 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:extreme_green:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
 	"token:as:fire_orange:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -481,6 +556,49 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:gold:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:grape_purple:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:green:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:ice_blue:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:island_blue:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:jpn:power_brick:dmg_battery_case": [
 		"res://Scenes/Objects/power/power_brick.tscn",
@@ -585,6 +703,16 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:jungle_green:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
 	"token:as:kor:power_brick:wii_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://Scenes/Objects/cables/cee_7_16_plug.res",
@@ -592,6 +720,12 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:as:lemon_yellow:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:midnight_blue:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:pikachu:gb_printer": [
 		"res://Scenes/Objects/peripherals/gb_printer.tscn",
@@ -627,6 +761,16 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_pistol_left.tscn"
 	],
+	"token:as:red:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
 	"token:as:red:retro_controller": [
 		"res://Scenes/Objects/controllers/retro_controller.tscn",
 		"res://imported-assets/controllers/retropad/pad/Shell.res",
@@ -653,6 +797,19 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:as:red_white:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:satin_silver:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:smoke:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -897,6 +1054,19 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:yellow:n64_controller": [
+		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:zen_black:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as_3112_c7_cord": [
 		"res://Scenes/Objects/cables/as_3112_c7_cord.tscn",
@@ -3291,6 +3461,21 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model_as:ana:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:atomic_purple:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3321,6 +3506,21 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:black:gb:game_boy_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/dmg_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:blue_white:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3333,6 +3533,21 @@
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
+	],
+	"token:model_as:card_captor_sakura:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model_as:chikorita_green:pokemini:pokemon_mini": [
 		"res://Scenes/Objects/system.tscn",
@@ -3385,6 +3600,21 @@
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model_as:clear_green:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:daiei_hawks:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
@@ -3509,6 +3739,51 @@
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
 	],
+	"token:model_as:green:gb:game_boy_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/dmg_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:hello_kitty_v1:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:hello_kitty_v2:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:ice_blue:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3522,6 +3797,21 @@
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
 	],
+	"token:model_as:ice_blue_toys_r_us:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:jungle_green:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3534,6 +3824,36 @@
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
+	],
+	"token:model_as:jusco:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:kiwi:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model_as:lawson:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -3578,6 +3898,51 @@
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
 	],
+	"token:model_as:mirinda:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:ozzie_ozzie_ozzie:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:panasonic:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:pearl_pink:gba:game_boy_advance_sp_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3588,6 +3953,51 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:pikachu_the_movie:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:pokemon_center_3rd_anniversary:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:pokemon_center_golden:gbc:game_boy_color_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model_as:pokemon_clear_blue:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -3679,6 +4089,21 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:red:gb:game_boy_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/dmg_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:red_white:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3706,6 +4131,64 @@
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:scph1000:psx:playstation": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/psx_link_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model_as:scph3000:psx:playstation": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/psx_link_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model_as:scph5501:psx:playstation": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/psx_link_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn"
+	],
+	"token:model_as:scph9001:psx:playstation": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/psx_link_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_polarized_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn"
 	],
 	"token:model_as:smoke_black:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
@@ -3832,6 +4315,21 @@
 		"res://Scenes/Objects/cell_slot.tscn",
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:yellow:gb:game_boy_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/dmg_dc_port.tscn",
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"

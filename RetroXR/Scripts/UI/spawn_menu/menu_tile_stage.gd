@@ -272,7 +272,8 @@ func assign(tile: Control, hole: Control, art: CanvasItem, systemid: String, rom
 		hole.visible = false
 		return
 	var key := key_of(rom_path, as_case)
-	_tiles[tile] = {"key": key, "hole": hole, "art": art}
+	_tiles[tile] = {"key": key, "hole": hole, "art": art, "rom": rom_path, "systemid": systemid,
+		"label": label, "as_case": as_case}
 	if _things.has(key):
 		# Wanted again: to the young end.
 		var held: Dictionary = _things[key]
@@ -281,6 +282,36 @@ func assign(tile: Control, hole: Control, art: CanvasItem, systemid: String, rom
 	else:
 		_baker.request_thing(systemid, rom_path, label, as_case)
 	place.call_deferred()
+
+
+## Let go of what this stage holds for `rom_name` (a file name or a path): its art
+## changed (a scrape landed a label), and the cartridge it holds still wears the old
+## one; the next placing asks for it again, built with the new.
+func forget_rom(rom_name: String) -> void:
+	var file := rom_name.get_file()
+	var gone := 0
+	for key: String in _things.keys():
+		if str(key).get_slice("|", 0).get_file() != file:
+			continue
+		var held: Dictionary = _things[key]
+		var thing := held.get("thing") as Node3D
+		if is_instance_valid(thing):
+			thing.queue_free()
+		var cubby := _cubbies.get(key) as Node3D
+		if is_instance_valid(cubby):
+			cubby.queue_free()
+		_cubbies.erase(key)
+		_things.erase(key)
+		_lifts.erase(key)
+		_spins.erase(key)
+		gone += 1
+	if gone > 0:
+		print("[TileStage] %s's art changed: %d held thing(s) let go, made again" % [file, gone])
+		for tile: Control in _tiles:
+			var want: Dictionary = _tiles[tile]
+			if str(want.get("key", "")).get_slice("|", 0).get_file() == file and want.has("rom"):
+				_baker.request_thing(str(want["systemid"]), str(want["rom"]), str(want["label"]), bool(want["as_case"]))
+		place.call_deferred()
 
 
 ## The same for a tile that stands for a spawn token (a console, a pad, a

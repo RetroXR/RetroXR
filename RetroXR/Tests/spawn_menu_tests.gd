@@ -63,6 +63,7 @@ func _ready() -> void:
 	_group_shipped()
 	_group_name_regions()
 	_group_variant_meta()
+	await _group_review()
 	await _group_wanted()
 
 	for n: Node in _spawned:
@@ -147,6 +148,71 @@ func _group_copy() -> void:
 
 
 # ── flags/ — a game with nothing scraped wears the region its file name says ──
+
+# ── review/ — what a review of the shipped copies found ─────────────────────
+
+func _group_review() -> void:
+	# A kind proved slow still takes its SHIPPED copy: the check came first, and a
+	# shipped NES controller was failed for the run without its scene being read.
+	MenuThumbBaker.curtain_only = 1
+	MenuThumbBaker.curtain_up = 0
+	var baker := MenuThumbBaker.new()
+	add_child(baker)
+	var taken: Array = []
+	baker.add_taker(func(_job: Dictionary, thing: Node3D) -> bool:
+		taken.append(thing)
+		return true)
+	var token := "nes_controller"
+	var kind := int(SpawnCatalog.parse_token(token)["kind"])
+	baker._costs["token|%d" % kind] = [4, 4]
+	var key := "thing:" + baker._token_key(token)
+	var shipped := MenuThumbBaker.has_shipped_copy(token)
+	_ok(shipped, "review/the NES controller ships a copy")
+	if shipped:
+		var done := [false]
+		var run := func() -> void:
+			await baker._bake({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+				"as_case": false, "token": token, "only_thing": true})
+			done[0] = true
+		run.call()
+		for i in 300:
+			if done[0]:
+				break
+			await get_tree().process_frame
+		_ok(done[0] and taken.size() == 1 and not baker._failed.has(key),
+			"review/a slow kind still stands its shipped copy", "taken %d, failed %s" % [taken.size(), baker._failed.has(key)])
+		for t: Variant in taken:
+			if is_instance_valid(t):
+				(t as Node).queue_free()
+	# The outlet region is in a token's key, and a key kept from another region is
+	# not handed out (a UK tile took a Japanese strip's copy).
+	var saved_region := AppPrefs.mains_region
+	AppPrefs.mains_region = "jpn"
+	var japan := baker._token_key("power_strip")
+	AppPrefs.mains_region = "ukv"
+	var uk := baker._token_key("power_strip")
+	AppPrefs.mains_region = saved_region
+	_ok(japan != uk, "review/a token's key follows the outlet region")
+	MenuThumbBaker.curtain_only = -1
+	MenuThumbBaker.curtain_up = -1
+	baker.queue_free()
+	# A game's art changed: the stage lets go of the cartridge it held for it.
+	var stage := MenuTileStage.new()
+	add_child(stage)
+	var cart := Node3D.new()
+	stage.add_child(cart)
+	var held_key := MenuTileStage.key_of("C:/roms/n64/Mario Kart 64 (USA).z64", false)
+	stage._things[held_key] = {"thing": cart, "box": AABB(), "kind": "cartridge"}
+	stage._things["C:/roms/n64/Other (USA).z64|false"] = {"thing": null, "box": AABB(), "kind": "cartridge"}
+	stage._baker = MenuThumbBaker.new()
+	stage.forget_rom("Mario Kart 64 (USA).z64")
+	_ok(not stage._things.has(held_key) and cart.is_queued_for_deletion()
+			and stage._things.has("C:/roms/n64/Other (USA).z64|false"),
+		"review/a scraped label lets go of that game's held cartridge, and only that one")
+	stage._baker.free()
+	stage.queue_free()
+	await get_tree().process_frame
+
 
 func _group_variant_meta() -> void:
 	# A thing with a model_variant of its own is given its color there AND as the

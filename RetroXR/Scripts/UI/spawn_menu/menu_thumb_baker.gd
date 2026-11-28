@@ -372,8 +372,11 @@ func _enqueue(job: Dictionary) -> void:
 
 func _token_key(token: String) -> String:
 	_refresh_touch()
-	if _keys_stamp != _touch_stamp:
-		_keys_stamp = _touch_stamp
+	# The region is in the key: a key kept from before the outlet region changed was
+	# the old region's (a UK tile took a Japanese strip's copy).
+	var stamp := _touch_stamp + "|" + AppPrefs.mains_region
+	if _keys_stamp != stamp:
+		_keys_stamp = stamp
 		_keys.clear()
 	if not _keys.has("token:" + token):
 		# A thing the game ships is keyed by the mods that change it, and no
@@ -602,15 +605,6 @@ func _bake(job: Dictionary) -> void:
 		not ScrapedArtCache.resolve(str(job["systemid"]), rom_path, "label").is_empty()]
 	if job.has("token"):
 		cost_class = "token|%d" % int(SpawnCatalog.parse_token(str(job["token"]))["kind"])
-	# Behind a loading curtain slow costs nothing anyone sees: everything is built.
-	# (Skipped there, prebuild counted a whole kind as built that never was: power
-	# bricks, 2026-11-28, about 300 of the 400 a launch said it had built.)
-	if skips_slow(cost_class):
-		_stats["skipped"] = int(_stats["skipped"]) + 1
-		_failed[key] = true
-		_queued.erase(key)
-		_busy = false
-		return
 	# The files it is made of, on loader threads first (what_it_loads): entering
 	# the tree, a thing reads its model and textures where it stands, on this
 	# thread, and a first sofa was 95 ms of that on a Quest, a first pad 330.
@@ -665,6 +659,18 @@ func _bake(job: Dictionary) -> void:
 		# a thing built for real; given to copies too, a Quest page of them stood
 		# one a second (Codex's review, 2026-11-28).
 		_next_at_msec = Time.get_ticks_msec() + COPY_REST_MSEC
+		_busy = false
+		return
+	# A kind that has proved slow is not BUILT again in front of the player; its
+	# copies (shipped or this machine's, looked for above) cost a frame nothing and
+	# are still taken. Asked first, it failed a shipped NES controller for the run.
+	# Behind a loading curtain slow costs nothing anyone sees: everything is built.
+	# (Skipped there, prebuild counted a whole kind as built that never was: power
+	# bricks, 2026-11-28, about 300 of the 400 a launch said it had built.)
+	if not from_twin and skips_slow(cost_class):
+		_stats["skipped"] = int(_stats["skipped"]) + 1
+		_failed[key] = true
+		_queued.erase(key)
 		_busy = false
 		return
 	if not from_twin and not may_build_now():

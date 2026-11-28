@@ -432,6 +432,8 @@ func _has_case_art(systemid: String, local_path: String) -> bool:
 
 
 func forget(rom_name: String) -> void:
+	if is_instance_valid(_stage):
+		_stage.forget_rom(rom_name)
 	var file := rom_name.get_file()
 	for path: String in _case_art.keys():
 		if path.get_file() == file:

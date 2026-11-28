@@ -268,8 +268,9 @@ func _ship_pictures(tokens: Array = []) -> int:
 			continue
 		var img := tex.get_image()
 		var err := img.save_webp(dir.path_join(MenuThumbBaker.shipped_name(token)), true, 0.9)
-		if err != OK:
+		if err != OK or not FileAccess.file_exists(dir.path_join(MenuThumbBaker.shipped_name(token))):
 			print("[lookprobe] could not write %s (%s)" % [token, error_string(err)])
+			skipped.append(token)
 			continue
 		wrote += 1
 	# And what each of those things loads, so a player's first look at a page
