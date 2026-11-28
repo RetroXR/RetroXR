@@ -258,12 +258,16 @@ const LOOSE_AFTER_FRAMES := 6
 
 
 func _on_node_added(n: Node) -> void:
-	if n is PortCover:
+	# Out of the tree (a cabinet built for a menu picture, then taken out of its
+	# stage), it still hears the tree: get_tree() is null here.
+	if n is PortCover and is_inside_tree():
 		_dress_loose_later(n as PortCover)
 
 
 func _dress_loose_later(cover: PortCover) -> void:
 	for i in LOOSE_AFTER_FRAMES:
+		if not is_inside_tree():
+			return
 		await get_tree().physics_frame
 		if not is_instance_valid(cover) or not is_inside_tree():
 			return

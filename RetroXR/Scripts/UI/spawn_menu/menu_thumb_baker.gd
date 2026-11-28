@@ -165,6 +165,9 @@ static func keep_count() -> int:
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	set_process(false)
+	# A desk run that behaves as a headset does (built only behind a curtain).
+	if OS.get_environment("XENU_CURTAIN_ONLY") == "1":
+		curtain_only = 1
 
 
 ## The baked picture for a game, or null: then it has been queued (or its saved
@@ -832,6 +835,36 @@ func _save_wanted() -> void:
 			file.close(), false, "menu wanted things write")
 
 
+## Want every one of `tokens` that has no copy yet (its thing) or no picture
+## (its picture, which builds its copy too): what a tile standing for it would
+## ask for. Returns how many were added.
+func want_tokens(tokens: Array) -> int:
+	_read_wanted()
+	var added := 0
+	for entry: Variant in tokens:
+		var token := str(entry)
+		if token.is_empty() or NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
+			continue
+		var key := _token_key(token)
+		var shipped := ResourceLoader.exists(SHIPPED_DIR.path_join(shipped_name(token)))
+		var pictured := shipped or FileAccess.file_exists(DIR.path_join(key + ".png"))
+		var copied := FileAccess.file_exists(TWIN_DIR.path_join(_twin_name(key) + ".scn"))
+		if pictured and copied:
+			continue
+		var job := {"key": key if not pictured else "thing:" + key, "rom_path": "token:" + token, "systemid": "",
+			"label": "", "as_case": false, "token": token}
+		if pictured:
+			job["only_thing"] = true
+		if _wanted.has(job["key"]):
+			continue
+		_wanted[job["key"]] = job
+		added += 1
+	print("[Thumbs] %d of %d things to build behind the curtain" % [added, tokens.size()])
+	if added > 0:
+		_save_wanted()
+	return added
+
+
 ## How many things are waiting to be built behind a curtain.
 func wanted_count() -> int:
 	_read_wanted()
@@ -842,7 +875,7 @@ func wanted_count() -> int:
 ## as one more owner, PREBUILD_MOST_MSEC at most (the rest the next time). Each is
 ## built as a tile asks for it, its copy saved, and freed. Nothing when the
 ## curtain is already down or the builder is not known.
-func prebuild() -> void:
+func prebuild(most_msec := PREBUILD_MOST_MSEC) -> void:
 	_read_wanted()
 	if _prebuilding or not enabled():
 		print("[Thumbs] nothing prepared behind the curtain: %s" % ("already preparing" if _prebuilding
@@ -861,7 +894,7 @@ func prebuild() -> void:
 	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
 	var done := 0
 	for job: Dictionary in jobs:
-		if Time.get_ticks_msec() - began > PREBUILD_MOST_MSEC:
+		if most_msec > 0 and Time.get_ticks_msec() - began > most_msec:
 			break
 		LoadingOverlay.set_phase(CURTAIN_OWNER, "Preparing the menu (%d of %d)" % [done + 1, jobs.size()],
 			float(done) / jobs.size())

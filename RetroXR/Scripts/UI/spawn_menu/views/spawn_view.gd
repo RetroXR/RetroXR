@@ -815,7 +815,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	# 8 ms of the frame the page opened in.
 	_populate_gen += 1
 	var gen := _populate_gen
-	var budget_us := 1500 if MenuThumbBaker._on_quest() else 1000000
+	var budget_us := 1500 if MenuThumbBaker._on_quest() and not LoadingOverlay.is_active() else 1000000
 	var began := Time.get_ticks_usec()
 	for item: Dictionary in _card_items(systemid):
 		if Time.get_ticks_usec() - began > budget_us:
@@ -938,6 +938,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 		for row: Array in rows:
 			vbox.add_child(row[1])
 		vbox.add_child(MenuStyle.spacer(8))
+		_filled_gen = gen
 		return
 	# A shelf of each kind of thing, each a run of tiles under its heading. On a
 	# Quest a few rows a frame: each row entering the menu runs every node_added
@@ -971,6 +972,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			vbox.add_child(row[1])
 	vbox.add_child(MenuStyle.spacer(8))
 	_queue_tile_rows(vbox)
+	_filled_gen = gen
 
 
 ## What a plain press of a row with colors spawns: the color its held panel made
@@ -3299,6 +3301,8 @@ var _bake_shipped := false
 ## Bumped each time a system's card is filled: a fill spread over frames stops
 ## when its card is filled again.
 var _populate_gen := 0
+## The last fill that finished (a page is filled when it equals _populate_gen).
+var _filled_gen := 0
 ## The columns waiting to have their rows made into tiles this frame.
 var _tile_rows_due: Array[VBoxContainer] = []
 
@@ -3330,13 +3334,90 @@ func _card_items(systemid: String) -> Array:
 	return (_card_items_cache[systemid] as Array).duplicate(true)
 
 
+## ── Everything, once, behind the first curtain ──────────────────────────────
+##
+## On a headset nothing is built for real where the player can see
+## (MenuThumbBaker.may_build_now), so a page whose things had no copy showed a
+## + on every tile for a whole session (a system page's things ship no flat
+## picture). So the first time the menu is wired under a loading curtain, it
+## walks its own pages hidden (every spawn tab, every system's page), takes the
+## tokens their tiles stand for, exactly as a tile would ask, and builds every
+## one with no copy (and a picture where none ships) before the curtain lifts:
+## a minute or so, once. Again only when the copies' version or the mods change
+## (FULL_MARKER holds the stamp). Later pages a mod adds are built the old way,
+## behind the next curtain after they are first seen.
+const FULL_MARKER := "user://menu_thumbs/full_prepare.txt"
+const PAGES_OWNER := &"menu_pages"
+
+
+func _prepare_menu() -> void:
+	await _prepare_everything()
+	await _thumbs.prebuild()
+
+
+func _full_stamp() -> String:
+	return "
+".join(PackedStringArray([str(MenuThumbBaker.VERSION), str(MenuThumbBaker.TWIN_VERSION),
+		",".join(Mods.fingerprint())])).md5_text()
+
+
+func _prepare_everything() -> void:
+	if _thumbs == null or not MenuThumbBaker.enabled() or not LoadingOverlay.is_active():
+		return
+	var headset := MenuThumbBaker._on_quest() if MenuThumbBaker.curtain_only < 0 else MenuThumbBaker.curtain_only == 1
+	if not headset:
+		return
+	var stamp := _full_stamp()
+	if FileAccess.file_exists(FULL_MARKER) and FileAccess.get_file_as_string(FULL_MARKER).strip_edges() == stamp:
+		return
+	var began := Time.get_ticks_msec()
+	LoadingOverlay.begin(PAGES_OWNER, "Preparing the menu", 0.5)
+	var tokens := {}
+	# The spawn tabs are built with the menu: their tiles, once made.
+	await _until_tiled()
+	for token: String in _spawn_tile_art.keys():
+		tokens[token] = true
+	var ids := _system_tab_ids()
+	if _systems_browser != null:
+		for i in ids.size():
+			LoadingOverlay.set_phase(PAGES_OWNER, "Preparing the menu: looking at every page (%d of %d)"
+				% [i + 1, ids.size()], float(i) / maxf(ids.size(), 1.0))
+			_systems_browser.open_system(ids[i])
+			await _until_tiled()
+			for token: String in _spawn_tile_art.keys():
+				tokens[token] = true
+		_systems_browser.show_home()
+	print("[SpawnView] the menu's pages stand for %d things (%d systems), found in %d ms" % [tokens.size(),
+		ids.size(), Time.get_ticks_msec() - began])
+	var wanted := _thumbs.want_tokens(tokens.keys())
+	LoadingOverlay.end(PAGES_OWNER)
+	if wanted >= 0:
+		await _thumbs.prebuild(0)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.DIR))
+	var marker := FileAccess.open(FULL_MARKER, FileAccess.WRITE)
+	if marker != null:
+		marker.store_string(stamp)
+		marker.close()
+	print("[SpawnView] every page's things prepared in %d s" % ((Time.get_ticks_msec() - began) / 1000))
+
+
+## Until the page being filled is filled and its rows are all tiles (10 s at most).
+func _until_tiled() -> void:
+	var guard := 0
+	while (_filled_gen != _populate_gen or not _tile_rows_due.is_empty()) and guard < 720:
+		await get_tree().process_frame
+		guard += 1
+	await get_tree().process_frame
+
+
 ## The baker is told how a spawn token is built (the 3D controller's own code).
 func set_token_builder(builder: Callable) -> void:
 	if _thumbs != null:
 		_thumbs.token_builder = builder
 		# The room has wired its menu, under the loading curtain where there is one:
-		# what the last session left wanted (no copy yet) is built behind it.
-		_thumbs.prebuild.call_deferred()
+		# the first time, every page's things are found and built behind it; after
+		# that, what the last session left wanted (no copy yet).
+		_prepare_menu.call_deferred()
 
 
 func _queue_tile_rows(vbox: VBoxContainer) -> void:
@@ -3360,7 +3441,7 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 	# and three or four times that on a Quest, where a frame has only a
 	# millisecond or two to spare, and an 11-tile page was a 70 ms frame. Rows
 	# still waiting are hidden, so the list never shows them as rows.
-	var budget_us := 2000 if MenuThumbBaker._on_quest() else 8000
+	var budget_us := 2000 if MenuThumbBaker._on_quest() and not LoadingOverlay.is_active() else 8000
 	var flow: HFlowContainer = null
 	for child: Node in vbox.get_children():
 		# A tab that was just cleared still holds what it is about to lose:
