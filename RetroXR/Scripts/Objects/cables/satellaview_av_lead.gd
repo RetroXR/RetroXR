@@ -7,7 +7,9 @@
 ## (`mains_live_at`): its DC plug at the unit has power while the socket its other end is in does -- the selector's,
 ## which has it while the selector's DC IN does (SatellaviewSelector).
 ##
-## The look is the game's primitive plug for each connector (DcPlugShape); a mod puts the model's plugs on.
+## The look is the game's primitive plug for each connector (DcPlugShape). A mod puts the model's plugs on as a
+## `Model` child of a plug before the lead is ready: that plug then draws only the model, and its cord leaves from
+## the model's `CordExit` (the model's frame is the plug's: its face on the origin, the barrel along +Z).
 class_name SatellaviewAvLead
 extends CompositeCable
 
@@ -46,6 +48,24 @@ static func _dress_plug(plug: RcaPlug, connector: String, size: Vector3, color: 
 		exit.name = PlugExit.MARKER
 		plug.add_child(exit)
 	exit.transform = shape["exit"]
+	var model := plug.get_node_or_null("Model") as Node3D
+	if model != null:
+		tip.visible = false
+		var own := model.find_child("CordExit", true, false) as Node3D
+		if own != null:
+			exit.transform = _within(plug, own)
+	# The plug read its anchor in its own _ready, before this lead moved the marker.
+	plug._derive_cable_anchor()
+
+
+static func _within(root: Node3D, part: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = part
+	while n != null and n != root:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
 
 
 ## Power at the unit's end: the DC cord's far plug sits in a socket with power.
