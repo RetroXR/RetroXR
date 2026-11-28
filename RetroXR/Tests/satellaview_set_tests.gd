@@ -239,6 +239,11 @@ func _filed(tv: RetroTV, dev: Node3D) -> bool:
 ## The SHVC-030: its two leads come with it, its lead powers the Satellaview from its DC IN, and it passes the Super
 ## Famicom's picture while the console is on and the back's (a VCR's) otherwise.
 func _test_selector() -> void:
+	var offered := false
+	for item: Dictionary in SpawnCatalog.items_for("satellaview"):
+		if str(item.get("spawn", "")) == "satellaview_av_selector":
+			offered = true
+	_ok(offered, "selector/menu/the Satellaview's card offers the AV selector")
 	var plate := _new_room()
 	var sel := await _selector()
 	var leads := sel.leads()

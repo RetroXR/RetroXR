@@ -685,6 +685,8 @@ static func _items_for(systemid: String) -> Array:
 		# _units_carded_here.
 		unit_items.append(_unit_item(systemid))
 		unit_items.append_array(_units_carded_here(systemid))
+		# And what it carries into the room (_PERIPHERALS: the Satellaview's AV selector).
+		unit_items.append_array(_peripheral_rows(systemid))
 		unit_items.append_array(_unit_power_items(systemid))
 		return unit_items
 
