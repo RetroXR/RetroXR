@@ -72,6 +72,10 @@ func build(model_id: String) -> void:
 	if str(profile.get("through", "")) == "controller":
 		input.through = _controller_supply
 		input.through_missing = "No controller plugged in (its battery pack or AC adapter tap goes on the controller)"
+	# The 4-port 5200's: up its fixed RF lead from the switch box it is plugged into.
+	elif str(profile.get("through", "")) == "rf_lead":
+		input.through = _rf_lead_supply
+		input.through_missing = "Its TV cable is not in a switch box that takes the AC adapter"
 	_build_bay(profile)
 	# An arcade cabinet takes a kettle lead in a C14 inlet on its back.
 	if _host._is_cabinet_model() and str(profile.get("inlet", "")).is_empty():
@@ -448,6 +452,14 @@ func _latch() -> VRSlider:
 
 ## What a machine powered up its controller's cord reads: the intake of the first
 ## controller in its ports that has one (VbController.power_input), or null.
+## The intake of the box the fixed RF lead's phono end is in (RfGameSwitch.power_input).
+func _rf_lead_supply() -> PowerInput:
+	var dev: Variant = _host.rf_lead_seat().get("device")
+	if is_instance_valid(dev) and dev is Node and (dev as Node).has_method("power_input"):
+		return (dev as Node).call("power_input") as PowerInput
+	return null
+
+
 func _controller_supply() -> PowerInput:
 	for pad: Variant in _host.get_port_controllers():
 		if is_instance_valid(pad) and pad is Node and (pad as Node).has_method("power_input"):

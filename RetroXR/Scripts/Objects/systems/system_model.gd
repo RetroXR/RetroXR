@@ -360,6 +360,15 @@ func captive_cord_routes(_length: float) -> Array:
 	return []
 
 
+## A fixed RF lead: the coax a console is wired to (the Atari 2600's, the 4-port 5200's),
+## out of the case and ending in a phono plug for a switch box's GAME jack. {} for none;
+## {"length": metres} for one. The model also lists one VIDEO channel (av_port_channels)
+## and puts that socket, named RfOut and hidden, where the cord leaves the case
+## (configure_av_ports): SystemRfLead seats the lead's console end there and locks it.
+func captive_rf_lead() -> Dictionary:
+	return {}
+
+
 ## How many removable card slots this SHELL has, or -1 for "no opinion, ask the
 ## system descriptor". Enables that many card snap zones.
 ##

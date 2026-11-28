@@ -1,0 +1,165 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rf_game_switch.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="4_snapgp"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="5_rcaport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_rca_port.gd" id="6_jackscript"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_box"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_can"]
+albedo_color = Color(0.62, 0.62, 0.6, 1)
+metallic = 0.8
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_label"]
+albedo_color = Color(0.06, 0.06, 0.065, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_lug"]
+albedo_color = Color(0.78, 0.74, 0.6, 1)
+metallic = 0.85
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="Mesh_can"]
+material = SubResource("Mat_can")
+size = Vector3(0.045, 0.022, 0.068)
+
+[sub_resource type="BoxMesh" id="Mesh_label"]
+material = SubResource("Mat_label")
+size = Vector3(0.041, 0.0004, 0.064)
+
+[sub_resource type="BoxMesh" id="Mesh_lugs"]
+material = SubResource("Mat_lug")
+size = Vector3(0.019, 0.012, 0.0006)
+
+[sub_resource type="BoxShape3D" id="Box_lugs"]
+size = Vector3(0.0191, 0.0122, 0.002)
+
+[sub_resource type="BoxShape3D" id="Box_can"]
+size = Vector3(0.045, 0.022, 0.068)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_lugptr"]
+radius = 0.02
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_canptr"]
+size = Vector3(0.055, 0.032, 0.078)
+
+; Atari's TV / game switch box (CA014120, the light sixer's; RetroXR-models atari/2600/switchbox):
+; a plated steel can, its black label on top, a phono GAME jack on one short end. A short
+; twin-lead from it ends in two spade lugs under a US set's VHF screw terminals. An Atari 2600's
+; fixed TV cable (CaptiveRfLead) goes into GAME. A primitive: xenu.a2600 puts the model on.
+;
+; RfGameSwitch (an AvAdapter): end A the lugs (connector twinlead_spade, the balun's frame:
+; origin between the lugs, +Z into the terminal plate, +Y up), end B the box, which fits
+; nothing. The box's frame: GAME's mouth at the origin facing +Z, the can behind it along -Z,
+; its label +Y; the twin-lead leaves its far end (CordExit).
+[node name="AtariSwitchBox" type="Node3D"]
+script = ExtResource("1_script")
+cord_colors = PackedColorArray(0.55, 0.45, 0.3, 1)
+
+[node name="PlugA0" type="RigidBody3D" parent="."]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_box")
+mass = 0.005
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "twinlead_spade"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0029, -0.001)
+shape = SubResource("Box_lugs")
+
+[node name="Lugs" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0029, -0.0003)
+mesh = SubResource("Mesh_lugs")
+
+[node name="CordExit" type="Node3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0095, -0.002)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.003, -0.002)
+shape = SubResource("SphereShape3D_lugptr")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugA0"]
+script = ExtResource("3_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("4_snapgp")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="PlugB0" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -0.1)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_box")
+mass = 0.06
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "atari_switch_box_body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.034)
+shape = SubResource("Box_can")
+
+[node name="Can" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.034)
+mesh = SubResource("Mesh_can")
+
+[node name="Label" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0112, -0.034)
+mesh = SubResource("Mesh_label")
+
+[node name="CordExit" type="Node3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.068)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.034)
+shape = SubResource("BoxShape3D_canptr")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("3_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("4_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, -0.034)
+
+; GAME: the phono jack an Atari's TV cable goes into, 8 mm left of the end's middle (seen
+; from the jack's end, label up). Its zone faces +Z out of the mouth. IN: the set's.
+[node name="GameIn" parent="PlugB0" instance=ExtResource("5_rcaport")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0, 0)
+script = ExtResource("6_jackscript")
+channel = 0
+direction = 1
+
+; 5 in (127 mm) of flat twin-lead (Computer History Museum), in nine segments.
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 9
+segment_length = 0.0141
+constraint_iterations = 8
+bend_stiffness = 0.3
+tube_radius = 0.0016
+tube_sides = 6
+smoothing = 2
+rope_color = Color(0.55, 0.45, 0.3, 1)
+surface_collision_mask = 7
+collision_radius = 0.002
+self_collision = false
+end_align_stiffness = 0.7
+end_stiffness = 0.35
+end_stiff_segments = 2

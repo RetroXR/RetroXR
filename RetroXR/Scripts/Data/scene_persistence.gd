@@ -250,6 +250,9 @@ const GENESIS_SCART_CABLE_SCENE := preload("res://Scenes/Objects/system_models/g
 const WII_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_dterminal_cable.tscn")
 const PS2_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_dterminal_cable.tscn")
 const BALUN_SCENE := preload("res://Scenes/Objects/cables/balun_75_300.tscn")
+## Switch boxes with a GAME jack for a console's fixed RF lead (RfGameSwitch).
+const ATARI_SWITCH_BOX_SCENE := preload("res://Scenes/Objects/appliances/atari_switch_box.tscn")
+const ATARI_CX522_SCENE := preload("res://Scenes/Objects/appliances/atari_cx522.tscn")
 const F_TO_IEC_ADAPTER_SCENE := preload("res://Scenes/Objects/cables/f_to_iec_adapter.tscn")
 ## The DVI, HDMI and DisplayPort variants' leads.
 const DVI_SL_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_sl_cable.tscn")
@@ -472,6 +475,8 @@ const LEAD_SCENES := {
 	"wii_dterminal_cable": WII_DTERMINAL_CABLE_SCENE,
 	"ps2_dterminal_cable": PS2_DTERMINAL_CABLE_SCENE,
 	"balun_75_300": BALUN_SCENE,
+	"atari_switch_box": ATARI_SWITCH_BOX_SCENE,
+	"atari_cx522": ATARI_CX522_SCENE,
 	"f_to_iec_adapter": F_TO_IEC_ADAPTER_SCENE,
 	"displayport_cable": DISPLAYPORT_CABLE_SCENE,
 	"ps2_jp21_cable": PS2_JP21_CABLE_SCENE,
@@ -1613,6 +1618,12 @@ static func _entry_validation_error(entry: Dictionary, ids: Dictionary) -> Strin
 			var ref_error := _reference_validation_error(ref, ids)
 			if not ref_error.is_empty():
 				return "%s member %s" % [key, ref_error]
+	if entry.has("rf_lead"):
+		if not entry["rf_lead"] is Dictionary or not (entry["rf_lead"] as Dictionary).get("port", null) is String:
+			return "rf_lead is not a {device, port} record"
+		var rf_error := _reference_validation_error((entry["rf_lead"] as Dictionary).get("device"), ids)
+		if not rf_error.is_empty():
+			return "rf_lead device %s" % rf_error
 	if entry.has("tv_inputs"):
 		if not entry["tv_inputs"] is Array:
 			return "tv_inputs is not an array"
@@ -2203,6 +2214,11 @@ func _restore_system(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: 
 	var tv := _resolve_ref(root, spawned, rec.get("tv")) as RetroTV
 	if tv:
 		sys.restore_cable_connection(tv, 0, _tv_input(tv_inputs, 0))
+	var rf_rec: Variant = rec.get("rf_lead")
+	if rf_rec is Dictionary:
+		var rf_dev := _resolve_ref(root, spawned, (rf_rec as Dictionary).get("device")) as Node
+		if rf_dev != null:
+			sys.restore_rf_lead(rf_dev, str((rf_rec as Dictionary).get("port", "")))
 	# Extra video-out channels (dual-screen handhelds: ch 1 = BOTTOM). A save
 	# made against a model with more channels than this one has is truncated —
 	# restore_cable_connection would silently fold the overflow onto ch 0.
@@ -2853,6 +2869,11 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 		"video_out": sys.video_out_enabled,
 		"ignore_gravity": sys.ignore_gravity,
 	})
+	# A console wired to an RF lead: where its phono end is. Omitted while it is loose
+	# or on a console without one, so no other room changes.
+	var rf_seat := sys.rf_lead_seat()
+	if not rf_seat.is_empty():
+		result["rf_lead"] = {"device": _ref(node_to_id, rf_seat["device"]), "port": rf_seat["port"]}
 	# A cabinet with its art taken off; omitted while it is on (the default), so no room changes.
 	if not sys.cabinet_art_enabled:
 		result["cabinet_art"] = false

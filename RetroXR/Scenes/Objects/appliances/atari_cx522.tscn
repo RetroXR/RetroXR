@@ -1,0 +1,147 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rf_game_switch.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/cables/coax_plug.res" id="3_coaxplug"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="6_rcaport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_rca_port.gd" id="7_jackscript"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/barrel_dc_port.tscn" id="8_dcport"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_box"]
+bounce = 0.0
+friction = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_case"]
+albedo_color = Color(0.1, 0.1, 0.11, 1)
+roughness = 0.58
+
+[sub_resource type="BoxMesh" id="Mesh_case"]
+material = SubResource("Mat_case")
+size = Vector3(0.104, 0.022, 0.06)
+
+[sub_resource type="BoxShape3D" id="Box_case"]
+size = Vector3(0.104, 0.022, 0.06)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_plugfit"]
+size = Vector3(0.0128, 0.0111, 0.0444)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_plugptr"]
+radius = 0.03
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_caseptr"]
+size = Vector3(0.114, 0.032, 0.07)
+
+; The Atari 5200 4-port's automatic switchbox (CX522, CA020803-01; RetroXR-models
+; atari/5200/psu, model `switchbox`): a flat black box on a coax lead to the set's F socket,
+; with GAME (the console's fixed coax, a phono plug), POWER (the C018187's 5.5 x 2.5 barrel)
+; and, not built here, ANTENNA and the STANDBY / NORMAL slide. The supply in POWER rides up
+; the console's coax (PowerProfiles `through` "rf_lead"). A primitive: xenu.a5200 puts the
+; model on.
+;
+; RfGameSwitch (an AvAdapter): end A the F plug (connector coax_plug), end B the box, which
+; fits nothing. The box's frame is the model's: lying flat, its jacks up (+Y), a plug going
+; into each along -Y; GAME at +X, POWER at -X (the model's GameAnchor and PowerAnchor are
+; put over these by the mod).
+[node name="AtariCx522" type="Node3D"]
+script = ExtResource("1_script")
+power_noun = "CX522 switchbox"
+cord_colors = PackedColorArray(0.07, 0.07, 0.08, 1)
+
+[node name="PlugA0" type="RigidBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.011, -0.35)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_box")
+mass = 0.03
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "coax_plug"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0098)
+shape = SubResource("BoxShape3D_plugfit")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
+mesh = ExtResource("3_coaxplug")
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
+shape = SubResource("SphereShape3D_plugptr")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugA0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="PlugB0" type="RigidBody3D" parent="."]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_box")
+mass = 0.12
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "atari_cx522_body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, 0)
+shape = SubResource("Box_case")
+
+[node name="Case" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, 0)
+mesh = SubResource("Mesh_case")
+
+[node name="CordExit" type="Node3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, -0.03)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, 0)
+shape = SubResource("BoxShape3D_caseptr")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0.011, 0)
+
+; GAME: the console's coax goes in here, its zone +Z up out of the mouth. IN: the set's.
+[node name="GameIn" parent="PlugB0" instance=ExtResource("6_rcaport")]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.03, 0.022, 0.008)
+script = ExtResource("7_jackscript")
+channel = 0
+direction = 1
+
+; POWER: the C018187's barrel, its zone +Z up out of the mouth.
+[node name="DcIn" parent="PlugB0" instance=ExtResource("8_dcport")]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.03, 0.022, 0.008)
+connector = "barrel_5_5x2_5"
+
+; The coax lead to the set: 0.5 m (no published length; an estimate), black.
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 20
+segment_length = 0.025
+constraint_iterations = 8
+bend_stiffness = 0.3
+tube_radius = 0.0028
+tube_sides = 6
+smoothing = 2
+rope_color = Color(0.07, 0.07, 0.08, 1)
+surface_collision_mask = 7
+collision_radius = 0.004
+self_collision = false
+end_align_stiffness = 0.7
+end_stiffness = 0.4
+end_stiff_segments = 2

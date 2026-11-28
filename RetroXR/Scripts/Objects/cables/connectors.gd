@@ -90,6 +90,8 @@ const LABELS := {
 	"xbox360_dc_plug": "an Xbox 360 AC adapter plug",
 	"wiiu_gamepad_dc_plug": "a Wii U GamePad AC adapter plug",
 	"atari7800_dc_plug": "an Atari 7800 AC adapter plug",
+	# The Atari 2600's CO10472: a 3.5 mm mono phone plug into POWER ADAPTER (atari/2600/psu).
+	"ts_3_5_plug": "a 3.5 mm mono phone plug",
 	"colecovision_dc_plug": "a ColecoVision power supply plug",
 	# The Channel F's: its transformer's cord runs into a grommet in the back, no plug.
 	"channelf_cord": "a Channel F power cord",

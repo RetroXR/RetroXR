@@ -29,6 +29,8 @@ const BARRELS := {
 	"snes_dc_plug": [6.9, 4.1, 9.5],
 	# The Satellaview's BS lead (the AV selector's): a bare pin 3.1 across, 9 long.
 	"satellaview_bs": [3.1, 0.0, 9.0],
+	# The Atari 2600's 3.5 mm mono phone plug: a solid shaft 14 out of the body (atari/2600/psu plug).
+	"ts_3_5_plug": [3.5, 0.0, 14.0],
 }
 ## Keyed plugs' tongues: width, height, length out of the body, mm (estimates from the
 ## connectors' photographs; only the look rests on them).

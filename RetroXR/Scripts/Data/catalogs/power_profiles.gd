@@ -29,7 +29,9 @@
 ##             mod's shell that has none (it goes in the model's own inlet).
 ##   (A mod's model row can carry its own as `"power": {...}`, these same fields.)
 ##   through   "controller": the supply comes up a controller's cord from the pack or
-##             tap on it (the Virtual Boy; VbController, VbPowerUnit).
+##             tap on it (the Virtual Boy; VbController, VbPowerUnit). "rf_lead": up the
+##             console's fixed RF lead from the switch box its phono end is in, whose
+##             POWER jack takes the adapter (the 4-port 5200's CX522; RfGameSwitch).
 class_name PowerProfiles
 extends RefCounted
 

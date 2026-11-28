@@ -293,6 +293,8 @@ var _channels: Array[VideoChannel] = []
 ## freeing it -- lifted out into SystemVideoLead. The channels stay HERE: they are
 ## the one record the picture and sound routing both read.
 var _video_lead: SystemVideoLead = null
+## The fixed RF lead of a console wired to one (SystemRfLead).
+var _rf_lead: SystemRfLead = null
 
 
 ## The video-out channels, for SystemVideoLead. The same array, not a copy.
@@ -501,6 +503,10 @@ func _init() -> void:
 	_video_lead.name = "SystemVideoLead"
 	add_child(_video_lead)
 	_video_lead.setup(self)
+	_rf_lead = SystemRfLead.new()
+	_rf_lead.name = "SystemRfLead"
+	add_child(_rf_lead)
+	_rf_lead.setup(self)
 	_expansions = SystemExpansions.new()
 	_expansions.name = "SystemExpansions"
 	add_child(_expansions)
@@ -559,6 +565,9 @@ func _ready() -> void:
 	# nothing plays until a lead is run to the set, as it did on the real thing.
 	if _model.uses_av_ports():
 		_av.build()
+		# A console wired to its RF lead (a 2600's, a 5200's): the lead's console end
+		# goes in the RfOut just built.
+		_rf_lead.spawn()
 		# A headphone jack beside the sockets, on the model that has one (the Genesis
 		# Model 1's PHONES); build_phones asks the model.
 		_av.build_phones.call_deferred()
@@ -1560,6 +1569,7 @@ func _exit_tree() -> void:
 	for i in _channels.size():
 		_remove_touch_surface(i)
 	_video_lead.free_cables()
+	_rf_lead.free_lead()
 	super._exit_tree()
 
 
@@ -4490,6 +4500,21 @@ func _media_systemid() -> String:
 ## `tv_input` picks which of the set's four composite inputs to land in.
 func restore_cable_connection(tv: RetroTV, channel: int = 0, tv_input: int = 0) -> void:
 	_video_lead.restore_connection(tv, channel, tv_input)
+
+
+## The fixed RF lead (RetroSystemModel.captive_rf_lead), or null.
+func rf_lead() -> CaptiveRfLead:
+	return _rf_lead.lead()
+
+
+## Where its phono end is seated, {"device", "port"}, or {}.
+func rf_lead_seat() -> Dictionary:
+	return _rf_lead.seat()
+
+
+## Put the fixed RF lead's phono end back in `device`'s socket `port_name`.
+func restore_rf_lead(device: Node, port_name: String) -> void:
+	_rf_lead.restore(device, port_name)
 
 
 ## Restore a cartridge→slot insertion after loading from a save file. Slot/tray
