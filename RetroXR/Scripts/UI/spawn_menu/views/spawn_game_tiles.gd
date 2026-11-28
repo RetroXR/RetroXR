@@ -248,12 +248,15 @@ func _build_tile() -> Control:
 	badges.add_child(disc)
 	# A picture that can be HELD for more (a cartridge's shells and colors).
 	# The row it replaced wore a swatch for this; a tile said nothing.
+	# A palette, not the word HOLD (which read as a state): what holding gives is
+	# its shells and colors. The tooltip says to hold.
 	var hold_mark := Label.new()
 	hold_mark.name = "HoldMark"
 	hold_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hold_mark.text = "HOLD"
-	hold_mark.add_theme_font_size_override("font_size", 12)
-	hold_mark.add_theme_color_override("font_color", MenuTheme.color(&"text_dim"))
+	hold_mark.text = String.chr(MenuIcons.PALETTE)
+	hold_mark.add_theme_font_override("font", MenuIcons.symbols())
+	hold_mark.add_theme_font_size_override("font_size", 22)
+	hold_mark.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
 	hold_mark.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	hold_mark.add_theme_constant_override("outline_size", 5)
 	hold_mark.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -396,12 +399,14 @@ func _stage_for(tile: Control) -> MenuTileStage:
 	return _stage
 
 
-## Is something drawn over the list: this game's menu, an open dropdown's list,
-## or a page (a game's saves, its details) laid over the whole view? A thing
-## standing in the room would show straight through any of them.
+## Is something drawn over the list IN the panel: an open dropdown's list, or a
+## page (a game's saves, its details) laid over the whole view? A thing standing
+## in its box would show through the hole its tile cuts in any of them.
+## Not this game's menu (_popout): that is a quad of its own, DropdownPanel's
+## Z_OFFSET in front of the panel, and the things stand behind the panel's face,
+## so it hides them as anything in front would. Counted, every game on the page
+## turned flat for as long as one game's menu was open.
 func _covered() -> bool:
-	if is_instance_valid(_popout) and _popout.visible:
-		return true
 	if is_instance_valid(_view._spawn_options_panel) and _view._spawn_options_panel.is_visible_in_tree() \
 			and not _view._on_options_card():
 		return true
