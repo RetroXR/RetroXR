@@ -17,10 +17,18 @@ extends Control
 signal order_changed(order: Array[String])
 signal close_requested
 
-const COLOR_BG     := Color(0.16, 0.16, 0.32, 1.0)
-const COLOR_TITLE  := Color(0.9, 0.9, 1.0)
-const COLOR_OFF    := Color(0.60, 0.60, 0.75)
-const COLOR_RANK   := Color(0.55, 0.85, 1.0)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"popout", Color(0.16, 0.16, 0.32, 1.0))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9, 0.9, 1.0))
+static var COLOR_OFF: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.60, 0.60, 0.75))
+static var COLOR_RANK: Color:
+	get:
+		return MenuTheme.color_or(&"download", Color(0.55, 0.85, 1.0))
 
 const ROW_H := 56
 const PAD := 10

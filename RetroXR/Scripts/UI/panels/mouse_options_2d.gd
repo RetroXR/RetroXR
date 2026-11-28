@@ -18,9 +18,15 @@ signal stick_committed(value: float)
 signal close_requested
 
 # ── Palette (matches TVOptions2D / BookOptions2D) ────────────────────────────
-const COLOR_BG := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9, 0.9, 1.0)
-const COLOR_ROW := Color(0.65, 0.65, 0.80)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9, 0.9, 1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
 
 const MIN_SENS := 400.0
 const MAX_SENS := 6000.0
@@ -43,7 +49,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)

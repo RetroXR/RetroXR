@@ -53,12 +53,20 @@ signal control_requested(id: String, value: Variant)
 # ── Palette ────────────────────────────────────────────────────────────────────
 const CoreOptionRow := preload("res://Scripts/UI/widgets/core_option_row.gd")
 
-const COLOR_BG    := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9,  0.9,  1.0)
-const COLOR_ROW   := Color(0.65, 0.65, 0.80)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9,  0.9,  1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
 ## Matches MenuIcons.TINT_WARN so the "you can't change this" cue reads the same
 ## here as it does everywhere else in the menus.
-const COLOR_LOCKED := Color(1.00, 0.72, 0.20)
+static var COLOR_LOCKED: Color:
+	get:
+		return MenuTheme.color_or(&"warn", Color(1.00, 0.72, 0.20))
 ## control_requested's id for a model's own row: this, then the row's id.
 const ROW_PREFIX := "row:"
 
@@ -190,7 +198,7 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	# Rounded panel backdrop — same approach as SpawnMenu2D
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 6)
@@ -625,10 +633,11 @@ func _control_key(text: String, id: String) -> Button:
 	var b := MenuStyle.row_button(text, 18, 0, 52, false)
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	b.focus_mode = Control.FOCUS_NONE
-	var box := MenuStyle.rounded(Color(0.16, 0.16, 0.28), 6)
+	var radius := MenuTheme.metric(&"radius")
+	var box := MenuStyle.rounded(MenuTheme.color_or(&"surface_raised", Color(0.16, 0.16, 0.28)), radius)
 	for state in ["normal", "hover", "disabled"]:
 		b.add_theme_stylebox_override(state, box)
-	b.add_theme_stylebox_override("pressed", MenuStyle.rounded(Color(0.25, 0.45, 0.85), 6))
+	b.add_theme_stylebox_override("pressed", MenuStyle.rounded(MenuTheme.color_or(&"accent", Color(0.25, 0.45, 0.85)), radius))
 	b.pressed.connect(func() -> void: _request_control(id, null))
 	return b
 

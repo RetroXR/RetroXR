@@ -62,7 +62,29 @@ func _ready() -> void:
 func _place_on_show() -> void:
 	if not visible:
 		return
+	_wear_menu_theme()
 	_place(0.0)
+
+
+## The page wears the menu's theme, as the menu itself does (spawn_menu.gd): its
+## font, buttons, switches, sliders, tabs and scrollbars, whatever theme is in use.
+## Set as the menu opens, so one opened after a theme change wears the new one.
+func _wear_menu_theme() -> void:
+	# The page is instanced by its viewport a moment after the panel opens: asked
+	# again each frame it is shown (_process) until it is there.
+	var page := _page_root()
+	if page != null and page.theme != MenuTheme.theme():
+		page.theme = MenuTheme.theme()
+		print("[Panel] %s: wears the menu theme" % name)
+
+
+## The page the panel draws: the 2D root inside its Viewport2DIn3D.
+func _page_root() -> Control:
+	var v := _viewport_2d()
+	var sv := v.get_node_or_null("Viewport") as SubViewport if v != null else null
+	if sv == null or sv.get_child_count() == 0:
+		return null
+	return sv.get_child(0) as Control
 
 
 # ── Keeping clear of the object ───────────────────────────────────────────────
@@ -202,6 +224,7 @@ static func _not_the_object(node: Node, stop: Node) -> bool:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_wear_menu_theme()
 	_ensure_lock_row()
 	_tick_delete_prompt(delta)
 	_place(delta)
@@ -267,8 +290,13 @@ func _anchor() -> Vector3:
 # exactly its height so nothing that was already laid out is pushed out of view.
 
 const LOCK_ROW_PX := 52
-const _COLOR_ROW := Color(0.75, 0.75, 0.88)
-const _COLOR_ON := Color(1.0, 0.80, 0.35)
+## The rows every panel takes, in the menu theme's colors.
+static func _color_row() -> Color:
+	return MenuTheme.color_or(&"text_soft", Color(0.70, 0.72, 0.78))
+
+
+static func _color_on() -> Color:
+	return MenuTheme.color_or(&"progress_fill", Color(0.22, 0.47, 0.95)).lightened(0.25)
 
 var _lock_btn: Button = null
 var _lock_grown := false
@@ -336,7 +364,7 @@ func _refresh_lock_row() -> void:
 		String.chr(MenuIcons.LOCK if locked else MenuIcons.LOCK_OPEN),
 		"Locked in place" if locked else "Lock in place"]
 	_lock_btn.add_theme_color_override("font_color",
-		_COLOR_ON if locked else _COLOR_ROW)
+		_color_on() if locked else _color_row())
 
 
 # ── Delete ────────────────────────────────────────────────────────────────────
@@ -353,8 +381,12 @@ func _refresh_lock_row() -> void:
 
 const DELETE_ROW_PX := 52
 const DELETE_CONFIRM_SECONDS := 3.0
-const _COLOR_DELETE := Color(0.95, 0.5, 0.47)
-const _COLOR_DELETE_CONFIRM := Color(1.0, 0.22, 0.18)
+static func _color_delete() -> Color:
+	return MenuTheme.color_or(&"bad", Color(0.97, 0.43, 0.43))
+
+
+static func _color_delete_confirm() -> Color:
+	return _color_delete().lerp(Color(1.0, 0.2, 0.16), 0.6)
 
 var _delete_btn: Button = null
 var _delete_grown := false
@@ -408,7 +440,7 @@ func _set_delete_prompt(asking: bool) -> void:
 	_delete_btn.text = "%s  %s" % [String.chr(MenuIcons.DELETE),
 		"Tap again to delete" if asking else "Delete"]
 	_delete_btn.add_theme_color_override("font_color",
-		_COLOR_DELETE_CONFIRM if asking else _COLOR_DELETE)
+		_color_delete_confirm() if asking else _color_delete())
 
 
 ## The 2D UI's outermost box — panel_root gives every menu here a
@@ -521,9 +553,16 @@ const RESIZE_MAX_SCALE := 2.5
 const RESIZE_STEP_PX := 16.0
 ## Brighter than the spawn menu's idle grey: this mark stands against the room,
 ## not beside a wide lit panel, and the grey disappeared into it.
-const _COLOR_GRIP_IDLE := Color(0.72, 0.76, 0.88)
-const _COLOR_GRIP_HOVER := Color(1.0, 0.9, 0.6)
-const _COLOR_GRIP_DRAG := Color(1.0, 0.78, 0.30)
+static func _color_grip_idle() -> Color:
+	return MenuTheme.color_or(&"text_dim", Color(0.52, 0.54, 0.60))
+
+
+static func _color_grip_hover() -> Color:
+	return MenuTheme.color_or(&"text", Color(0.93, 0.94, 0.96))
+
+
+static func _color_grip_drag() -> Color:
+	return MenuTheme.color_or(&"progress_fill", Color(0.22, 0.47, 0.95)).lightened(0.25)
 
 var _screen_owned := false
 var _resize_grip: PanelResizeGrip = null
@@ -554,7 +593,7 @@ func enable_resize_grip() -> void:
 	_resize_grip_mat = StandardMaterial3D.new()
 	_resize_grip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_resize_grip_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_resize_grip_mat.albedo_color = _COLOR_GRIP_IDLE
+	_resize_grip_mat.albedo_color = _color_grip_idle()
 	mark.set_surface_override_material(0, _resize_grip_mat)
 	_resize_grip.add_child(mark)
 	# On the page rather than on the panel, so it moves with the page as it grows.
@@ -628,13 +667,13 @@ func resize_begin(pointer: Node3D) -> void:
 	_resize_from = global_transform * _resize_pointer_on_plane(pointer)
 	_resize_from_screen = v.screen_size
 	if _resize_grip_mat != null:
-		_resize_grip_mat.albedo_color = _COLOR_GRIP_DRAG
+		_resize_grip_mat.albedo_color = _color_grip_drag()
 
 
 func resize_end() -> void:
 	_resize_pointer = null
 	if _resize_grip_mat != null:
-		_resize_grip_mat.albedo_color = _COLOR_GRIP_HOVER if _resize_hovered else _COLOR_GRIP_IDLE
+		_resize_grip_mat.albedo_color = _color_grip_hover() if _resize_hovered else _color_grip_idle()
 
 
 ## The pointer came onto or left the grip. Lit while it is there; a drag in
@@ -642,7 +681,7 @@ func resize_end() -> void:
 func resize_hover(on: bool) -> void:
 	_resize_hovered = on
 	if _resize_grip_mat != null and _resize_pointer == null:
-		_resize_grip_mat.albedo_color = _COLOR_GRIP_HOVER if on else _COLOR_GRIP_IDLE
+		_resize_grip_mat.albedo_color = _color_grip_hover() if on else _color_grip_idle()
 
 
 ## Follow the pointer that started the drag. Its own ray is projected onto the

@@ -31,10 +31,18 @@ signal channels_refresh_requested
 signal playlist_settings_changed(enabled: bool, url: String)
 
 # ── Palette (matches TVOptions2D / CoreOptions2D) ────────────────────────────────
-const COLOR_BG    := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9,  0.9,  1.0)
-const COLOR_ROW   := Color(0.65, 0.65, 0.80)
-const COLOR_WARN  := Color(1.0,  0.80, 0.35)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9,  0.9,  1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
+static var COLOR_WARN: Color:
+	get:
+		return MenuTheme.color_or(&"warn", Color(1.0,  0.80, 0.35))
 
 var _tabs: TabContainer = null
 ## Per ribbon: its scroll and its list, in tab order (HDHomeRun, IPTV).
@@ -66,7 +74,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 6)

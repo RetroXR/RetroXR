@@ -12,9 +12,15 @@ extends Control
 signal input_selected(index: int)
 signal close_requested
 
-const COLOR_BG := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_ROW := Color(0.65, 0.65, 0.80)
-const COLOR_ON := Color(1.0, 0.78, 0.45)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
+static var COLOR_ON: Color:
+	get:
+		return MenuTheme.color_or(&"accent_hover", Color(1.0, 0.78, 0.45))
 
 var _tabs: TabContainer = null
 var _options_scroll: ScrollContainer = null
@@ -33,7 +39,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 6)
 	margin.add_child(root_vbox)

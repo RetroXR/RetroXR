@@ -21,11 +21,21 @@ extends Control
 
 signal close_requested
 
-const COLOR_BG := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9, 0.9, 1.0)
-const COLOR_ROW := Color(0.82, 0.82, 0.95)
-const COLOR_DIM := Color(0.55, 0.55, 0.68)
-const COLOR_FREE := Color(0.45, 0.85, 0.45)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9, 0.9, 1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.82, 0.82, 0.95))
+static var COLOR_DIM: Color:
+	get:
+		return MenuTheme.color_or(&"text_dim", Color(0.55, 0.55, 0.68))
+static var COLOR_FREE: Color:
+	get:
+		return MenuTheme.color_or(&"ok", Color(0.45, 0.85, 0.45))
 
 ## Hosted inside another panel's overlay: no background of its own, no ✕.
 var embedded := false

@@ -20,9 +20,15 @@ signal vcr_param_changed(pname, value)
 signal close_requested
 
 # ── Palette (matches CoreOptions2D) ─────────────────────────────────────────────
-const COLOR_BG    := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9,  0.9,  1.0)
-const COLOR_ROW   := Color(0.65, 0.65, 0.80)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9,  0.9,  1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
 
 # Fast-forward / rewind scan-rate presets (×).
 const SCAN_SPEEDS: Array[float] = [2.0, 4.0, 8.0, 16.0, 32.0]
@@ -58,7 +64,7 @@ func _ready() -> void:
 # ── UI construction ────────────────────────────────────────────────────────────
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 6)

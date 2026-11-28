@@ -35,13 +35,27 @@ signal state_delete_requested(state_id: String)
 signal server_state_requested(state_id: String)
 signal close_requested
 
-const COLOR_BG      := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE   := Color(0.9,  0.9,  1.0)
-const COLOR_ROW     := Color(0.65, 0.65, 0.80)
-const COLOR_CURRENT := Color(0.35, 0.85, 0.45)
-const COLOR_MUTED   := Color(0.45, 0.45, 0.58)
-const COLOR_SYNC    := Color(0.45, 0.70, 1.00)
-const COLOR_WARN    := Color(1.00, 0.72, 0.20)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9,  0.9,  1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
+static var COLOR_CURRENT: Color:
+	get:
+		return MenuTheme.color_or(&"ok", Color(0.35, 0.85, 0.45))
+static var COLOR_MUTED: Color:
+	get:
+		return MenuTheme.color_or(&"text_dim", Color(0.45, 0.45, 0.58))
+static var COLOR_SYNC: Color:
+	get:
+		return MenuTheme.color_or(&"download", Color(0.45, 0.70, 1.00))
+static var COLOR_WARN: Color:
+	get:
+		return MenuTheme.color_or(&"warn", Color(1.00, 0.72, 0.20))
 
 # Glyph names and the font itself come from MenuIcons, so a cloud means the
 # same thing here as in the spawn menu. This panel kept a private copy of the
@@ -139,7 +153,7 @@ func _build_ui() -> void:
 		# "Cartridge", so nothing here named the game actually in the slot.
 		_build_embedded_header(root_vbox)
 	else:
-		var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+		var margin := MenuStyle.object_panel_root(self, 12)
 		margin.add_child(root_vbox)
 
 		_build_title(root_vbox)

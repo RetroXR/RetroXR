@@ -548,7 +548,7 @@ func _caption(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", CAPTION_PT)
-	label.add_theme_color_override("font_color", Color(0.93, 0.94, 1.0))
+	label.add_theme_color_override("font_color", MenuTheme.color_or(&"text", Color(0.93, 0.94, 0.96)))
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return label
 
@@ -583,7 +583,7 @@ func _plus() -> Label:
 	var lbl := Label.new()
 	lbl.text = "+"
 	lbl.add_theme_font_size_override("font_size", 28)
-	lbl.add_theme_color_override("font_color", Color(0.70, 0.73, 0.85))
+	lbl.add_theme_color_override("font_color", MenuTheme.color_or(&"text_soft", Color(0.70, 0.72, 0.78)))
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return lbl
 
@@ -613,11 +613,17 @@ func _ensure_nodes() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# The menu's look, in the theme in use: its surface and font, its corners, and an
+	# accent edge (it was a gold one) so a tip still reads as one, apart from a panel.
+	_panel.theme = MenuTheme.theme()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.08, 0.12, 0.88)
-	style.border_color = Color(1.0, 0.82, 0.28, 0.85)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(14)
+	var surface := MenuTheme.color_or(&"surface", Color(0.11, 0.118, 0.14))
+	style.bg_color = Color(surface.r, surface.g, surface.b, 0.94)
+	var edge := MenuTheme.color_or(&"accent", Color(0.22, 0.47, 0.95))
+	style.border_color = Color(edge.r, edge.g, edge.b, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
+	style.anti_aliasing = true
 	style.set_content_margin_all(PAD)
 	_panel.add_theme_stylebox_override("panel", style)
 	_viewport.add_child(_panel)

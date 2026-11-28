@@ -539,6 +539,29 @@ static func is_vr_mode() -> bool:
 ## Ten of the eleven panels built this by hand, identically bar the radius and
 ## the padding. The eleventh (the dropdown) adds a border and anchors without
 ## offsets, so it keeps its own and is not forced through a flag.
+## An object's menu (a console's, a card's, a TV's, …): the page as the menu draws
+## its panels, in the theme in use: its surface, a hairline from its separator, the
+## corners of a panel. Every object menu is built on this, so they read as one family
+## with the spawn menu and the loading screen.
+static func object_panel_root(parent: Node, pad: int) -> MarginContainer:
+	var surface := MenuTheme.color_or(&"surface", Color(0.11, 0.118, 0.14))
+	surface.a = 0.98
+	var box := rounded(surface, MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
+	var sep := MenuTheme.color_or(&"separator", Color(1, 1, 1, 0.08))
+	box.border_color = Color(surface.r, surface.g, surface.b).lerp(Color(sep.r, sep.g, sep.b), clampf(sep.a * 2.5, 0.0, 1.0))
+	box.set_border_width_all(1)
+	box.anti_aliasing = true
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", box)
+	parent.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
+		margin.add_theme_constant_override(side, pad + 4)
+	panel.add_child(margin)
+	return margin
+
+
 static func panel_root(parent: Node, color: Color, radius: int,
 		pad: int) -> MarginContainer:
 	var panel := PanelContainer.new()

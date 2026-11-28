@@ -38,6 +38,7 @@ static func build(tokens: Dictionary) -> Theme:
 		_separators(t, c)
 		_progress(t, c, radius)
 		_tooltip(t, c, radius)
+		_tabs(t, c, radius)
 		t.set_stylebox(&"panel", &"PanelContainer", _flat(c["surface"], radius))
 		t.set_stylebox(&"panel", &"Panel", _flat(c["surface"], radius))
 		t.set_color(&"font_color", &"CheckBox", c["text"])
@@ -241,6 +242,29 @@ static func _progress(t: Theme, c: Dictionary, radius: int) -> void:
 	t.set_stylebox(&"background", &"ProgressBar", _flat(c["progress_track"], radius))
 	t.set_stylebox(&"fill", &"ProgressBar", _flat(c["progress_fill"], radius))
 	t.set_color(&"font_color", &"ProgressBar", c["text"])
+
+
+## A TabContainer's own bar: the selected tab an accent pill, the others quiet chips,
+## no frame round the page. The menu's pages hide this bar (TabStrip), so it is what
+## an OBJECT's menu shows (a console's Controls / Options / System): without it, Godot's
+## square default tabs stood in a panel that was otherwise the menu's.
+static func _tabs(t: Theme, c: Dictionary, radius: int) -> void:
+	for type: StringName in [&"TabContainer", &"TabBar"]:
+		t.set_stylebox(&"tab_selected", type, _padded(c["accent"], radius, 14, 6))
+		t.set_stylebox(&"tab_hovered", type, _padded(c["tile_hover"], radius, 14, 6))
+		t.set_stylebox(&"tab_unselected", type, _padded(c["surface_alt"], radius, 14, 6))
+		t.set_stylebox(&"tab_disabled", type, _padded(c["surface"], radius, 14, 6))
+		t.set_stylebox(&"tab_focus", type, StyleBoxEmpty.new())
+		t.set_color(&"font_selected_color", type, c["accent_text"])
+		t.set_color(&"font_hovered_color", type, c["text"])
+		t.set_color(&"font_unselected_color", type, c["text_soft"])
+		t.set_color(&"font_disabled_color", type, c["muted"])
+		t.set_constant(&"h_separation", type, 8)
+		t.set_constant(&"tab_separation", type, 6)
+	var page := StyleBoxEmpty.new()
+	page.content_margin_top = 10
+	t.set_stylebox(&"panel", &"TabContainer", page)
+	t.set_stylebox(&"tabbar_background", &"TabContainer", StyleBoxEmpty.new())
 
 
 static func _tooltip(t: Theme, c: Dictionary, radius: int) -> void:

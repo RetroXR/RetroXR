@@ -34,15 +34,29 @@ signal close_requested
 signal control_requested(id: String, value: Variant)
 
 # ── Palette (matches BookOptions2D / CoreOptions2D) ──────────────────────────────
-const COLOR_BG    := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9,  0.9,  1.0)
-const COLOR_ROW   := Color(0.65, 0.65, 0.80)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9,  0.9,  1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
 ## The input the set is showing, in the input list, against the others.
-const COLOR_SELECTED := Color(0.25, 0.45, 0.85)
-const COLOR_IDLE     := Color(0.16, 0.16, 0.28)
-const COLOR_EMPTY    := Color(0.5, 0.5, 0.6)
+static var COLOR_SELECTED: Color:
+	get:
+		return MenuTheme.color_or(&"accent", Color(0.25, 0.45, 0.85))
+static var COLOR_IDLE: Color:
+	get:
+		return MenuTheme.color_or(&"surface_raised", Color(0.16, 0.16, 0.28))
+static var COLOR_EMPTY: Color:
+	get:
+		return MenuTheme.color_or(&"text_dim", Color(0.5, 0.5, 0.6))
 ## An input with a cord in the wrong jack.
-const COLOR_WARN     := Color(1.0, 0.7, 0.25)
+static var COLOR_WARN: Color:
+	get:
+		return MenuTheme.color_or(&"warn", Color(1.0, 0.7, 0.25))
 ## Every AUDIO OUTPUT position, indexed by RetroTV.AudioOut. A set offers the ones
 ## its cabinet has (menu_state's audio_out_options).
 const AUDIO_OUT_CHOICES := [["TV speakers", 0], ["Stereo out", 1], ["Surround", 2]]
@@ -92,7 +106,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 12)
+	var margin := MenuStyle.object_panel_root(self, 12)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 6)

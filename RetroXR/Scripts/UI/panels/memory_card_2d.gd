@@ -43,10 +43,18 @@ signal game_picked(game: Dictionary)
 
 const CoreOptionRow := preload("res://Scripts/UI/widgets/core_option_row.gd")
 
-const COLOR_BG := Color(0.08, 0.08, 0.16, 0.96)
-const COLOR_TITLE := Color(0.9, 0.9, 1.0)
-const COLOR_ROW := Color(0.65, 0.65, 0.80)
-const COLOR_DIM := Color(0.45, 0.45, 0.58)
+static var COLOR_BG: Color:
+	get:
+		return MenuTheme.color_or(&"surface", Color(0.08, 0.08, 0.16, 0.96))
+static var COLOR_TITLE: Color:
+	get:
+		return MenuTheme.color_or(&"text", Color(0.9, 0.9, 1.0))
+static var COLOR_ROW: Color:
+	get:
+		return MenuTheme.color_or(&"text_soft", Color(0.65, 0.65, 0.80))
+static var COLOR_DIM: Color:
+	get:
+		return MenuTheme.color_or(&"text_dim", Color(0.45, 0.45, 0.58))
 
 ## The PS1 cycled icon frames at about 6 Hz.
 const ICON_FPS := 6.0
@@ -156,7 +164,7 @@ func _process(delta: float) -> void:
 
 
 func _build_ui() -> void:
-	var margin := MenuStyle.panel_root(self, COLOR_BG, 10, 14)
+	var margin := MenuStyle.object_panel_root(self, 14)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
