@@ -896,7 +896,7 @@ func _test_curtain() -> void:
 	_load_pressed.emit(SLOT_A, "arcade")
 	_eq(shows[0], 1, "curtain/an in-place load puts the loading screen up")
 	var panel: Node = LoadingOverlay._panel
-	_ok(panel != null and str(panel.get_node("Screen/TitleLabel").text) == "LOADING  ARCADE ROOM",
+	_ok(panel != null and str(panel.get_node("Screen/TitleLabel").text) == "Arcade Room",
 		"curtain/titled for the room, as a room change is")
 	_ok(panel != null and str(panel.get_node("Screen/StatusLabel").text).begins_with("RESTORING OBJECTS  "),
 		"curtain/saying what it is waiting on")

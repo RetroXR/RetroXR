@@ -206,13 +206,19 @@ func _test_panel() -> void:
 	_ok(panel.shows_2d(), "panel/off a headset the screen is the flat one")
 	_ok(not (panel.get_node("Screen") as Node3D).visible, "panel/and the 3D screen is hidden then")
 	_eq(panel._c_detail.text, "ROW ONE\nROW TWO", "panel/the flat screen shows the same detail rows")
+	# A caller's ALL-CAPS title is written as the menu writes its titles, on both screens.
 	panel.set_title("SOMEWHERE")
-	_eq(panel._c_title.text, "SOMEWHERE", "panel/and the same title")
+	_eq(panel._c_title.text, "Somewhere", "panel/and the same title, in sentence case")
+	_eq((panel.get_node("Screen/TitleLabel") as Label3D).text, "Somewhere", "panel/the 3D title too")
+	panel.set_title("LOADING  STARLIGHT ARCADE")
+	_eq(panel._c_title.text, "Starlight Arcade", "panel/a room change's title is the room's name")
+	panel.set_title("Starlight Arcade")
+	_eq(panel._c_title.text, "Starlight Arcade", "panel/a title in mixed case is kept")
 	panel.show_load_error("BROKEN")
 	panel.set_progress(1.0)
-	_eq(panel.get_node("Screen/PercentLabel").text, "!",
-		"panel/progress after a failure does not clear the failure")
-	_eq(panel._c_title.text, "LOAD FAILED", "panel/a failure is said on the flat screen too")
+	_eq(panel.get_node("Screen/PercentLabel").text, "",
+		"panel/progress after a failure does not clear the failure (no percent comes back)")
+	_eq(panel._c_title.text, "Load failed", "panel/a failure is said on the flat screen too")
 
 	# Two panels can be alive at once — the rig's and the overlay's, mid-handoff.
 	# The bar's material is a sub-resource, and sub-resources are SHARED between

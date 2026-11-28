@@ -1,11 +1,12 @@
-[gd_scene load_steps=17 format=3 uid="uid://cl0adp4n0001"]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://Scripts/UI/widgets/loading_panel.gd" id="1_panel"]
-[ext_resource type="Texture2D" path="res://Textures/app_icon.png" id="2_icon"]
+[ext_resource type="Texture2D" path="res://Textures/app_logo_cutout.png" id="2_icon"]
 [ext_resource type="Shader" path="res://Shaders/loading_progress.gdshader" id="3_progress"]
+[ext_resource type="Shader" path="res://Shaders/loading_card.gdshader" id="4_card"]
 
-[sub_resource type="SystemFont" id="Font_load"]
-font_names = PackedStringArray("Consolas", "Courier New", "monospace")
+; Colors here are RetroXR Dark's; LoadingPanel lays the menu theme in use over them
+; (_apply_theme), so the screen is the menu's whatever theme the player picked.
 
 [sub_resource type="StandardMaterial3D" id="Mat_curtain"]
 transparency = 1
@@ -14,38 +15,27 @@ no_depth_test = true
 depth_draw_mode = 1
 cull_mode = 2
 disable_receive_shadows = true
-albedo_color = Color(0.008, 0.01, 0.025, 1)
+albedo_color = Color(0.075, 0.08, 0.095, 1)
 render_priority = 20
 
 [sub_resource type="QuadMesh" id="Mesh_curtain"]
 material = SubResource("Mat_curtain")
 size = Vector2(44, 30)
 
-[sub_resource type="StandardMaterial3D" id="Mat_frame"]
-transparency = 1
-shading_mode = 0
-no_depth_test = true
-depth_draw_mode = 1
-cull_mode = 2
-albedo_color = Color(0.10, 0.14, 0.30, 1)
-render_priority = 21
-
-[sub_resource type="QuadMesh" id="Mesh_frame"]
-material = SubResource("Mat_frame")
-size = Vector2(7.5, 4.25)
-
-[sub_resource type="StandardMaterial3D" id="Mat_panel"]
-transparency = 1
-shading_mode = 0
-no_depth_test = true
-depth_draw_mode = 1
-cull_mode = 2
-albedo_color = Color(0.025, 0.03, 0.075, 1)
+[sub_resource type="ShaderMaterial" id="Mat_card"]
+resource_local_to_scene = true
 render_priority = 22
+shader = ExtResource("4_card")
+shader_parameter/quad_size = Vector2(7.6, 4.6)
+shader_parameter/card_size = Vector2(7.0, 4.0)
+shader_parameter/radius = 0.24
+shader_parameter/border = 0.012
+shader_parameter/shadow = 0.28
+shader_parameter/shadow_alpha = 0.55
 
-[sub_resource type="QuadMesh" id="Mesh_panel"]
-material = SubResource("Mat_panel")
-size = Vector2(7.28, 4.03)
+[sub_resource type="QuadMesh" id="Mesh_card"]
+material = SubResource("Mat_card")
+size = Vector2(7.6, 4.6)
 
 [sub_resource type="StandardMaterial3D" id="Mat_icon"]
 transparency = 1
@@ -54,11 +44,13 @@ no_depth_test = true
 depth_draw_mode = 1
 cull_mode = 2
 albedo_texture = ExtResource("2_icon")
+texture_filter = 5
 render_priority = 24
 
+; The headset alone, cut out of the app icon's square (488 x 248).
 [sub_resource type="QuadMesh" id="Mesh_icon"]
 material = SubResource("Mat_icon")
-size = Vector2(1.15, 1.15)
+size = Vector2(1.62, 0.823)
 
 [sub_resource type="ShaderMaterial" id="Mat_progress"]
 resource_local_to_scene = true
@@ -66,9 +58,10 @@ render_priority = 23
 shader = ExtResource("3_progress")
 shader_parameter/progress = 0.0
 shader_parameter/failed = false
+shader_parameter/bar_size = Vector2(5.6, 0.14)
 
 [sub_resource type="QuadMesh" id="Mesh_progress"]
-size = Vector2(5.9, 0.34)
+size = Vector2(5.6, 0.14)
 
 [node name="LoadingPanel" type="Node3D"]
 script = ExtResource("1_panel")
@@ -80,88 +73,74 @@ mesh = SubResource("Mesh_curtain")
 
 [node name="Screen" type="Node3D" parent="."]
 
-[node name="Frame" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 1.65, -10.08)
+; The menu's panel: one rounded card, its border and shadow drawn by its shader.
+[node name="Card" type="MeshInstance3D" parent="Screen"]
+position = Vector3(0, 1.75, -10.06)
 cast_shadow = 0
-mesh = SubResource("Mesh_frame")
-
-[node name="Panel" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 1.65, -10.06)
-cast_shadow = 0
-mesh = SubResource("Mesh_panel")
+mesh = SubResource("Mesh_card")
 
 [node name="Icon" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 2.65, -10)
+position = Vector3(0, 3.14, -10)
 cast_shadow = 0
 mesh = SubResource("Mesh_icon")
 
 [node name="BrandLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 1.82, -9.98)
-pixel_size = 0.012
+position = Vector3(0, 2.5, -9.98)
+pixel_size = 0.0055
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
-modulate = Color(0.28, 0.72, 1, 1)
-outline_modulate = Color(0.01, 0.015, 0.04, 1)
-text = "RETRO XR"
-font = SubResource("Font_load")
-font_size = 72
-outline_size = 12
+modulate = Color(0.52, 0.54, 0.6, 1)
+text = "R E T R O   X R"
+font_size = 40
+outline_size = 0
 
 [node name="TitleLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 1.18, -9.98)
-pixel_size = 0.0105
+position = Vector3(0, 1.97, -9.98)
+pixel_size = 0.0095
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
-modulate = Color(0.92, 0.94, 1, 1)
-outline_modulate = Color(0.01, 0.015, 0.04, 1)
-text = "LOADING"
-font = SubResource("Font_load")
-font_size = 58
-outline_size = 10
+modulate = Color(0.93, 0.94, 0.96, 1)
+text = "Loading"
+font_size = 64
+outline_size = 0
 
 [node name="StatusLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 0.62, -9.98)
-pixel_size = 0.008
+position = Vector3(0, 1.27, -9.98)
+pixel_size = 0.0058
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
-modulate = Color(0.56, 0.62, 0.78, 1)
-outline_modulate = Color(0.01, 0.015, 0.04, 1)
+modulate = Color(0.52, 0.54, 0.6, 1)
 text = "PREPARING ROOM"
-font = SubResource("Font_load")
-font_size = 42
-outline_size = 8
+font_size = 40
+outline_size = 0
 
 [node name="ProgressBar" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 0.12, -9.98)
+position = Vector3(0, 0.88, -9.98)
 cast_shadow = 0
 mesh = SubResource("Mesh_progress")
 surface_material_override/0 = SubResource("Mat_progress")
 
 [node name="PercentLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, -0.28, -9.98)
-pixel_size = 0.0075
+position = Vector3(0, 0.52, -9.98)
+pixel_size = 0.0058
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
-modulate = Color(0.28, 1, 0.7, 1)
-outline_modulate = Color(0.01, 0.015, 0.04, 1)
+modulate = Color(0.7, 0.72, 0.78, 1)
 text = "0%"
-font = SubResource("Font_load")
 font_size = 40
-outline_size = 8
+outline_size = 0
 
 [node name="DetailLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, -0.72, -9.98)
-pixel_size = 0.0062
+position = Vector3(0, 0.1, -9.98)
+pixel_size = 0.0052
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
-modulate = Color(0.45, 0.55, 0.7, 1)
-outline_modulate = Color(0.01, 0.015, 0.04, 1)
+modulate = Color(0.52, 0.54, 0.6, 1)
 text = ""
-font = SubResource("Font_load")
-font_size = 34
-outline_size = 6
+font_size = 40
+outline_size = 0

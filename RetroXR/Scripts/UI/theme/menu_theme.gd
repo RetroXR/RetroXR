@@ -44,6 +44,13 @@ static func color(name: StringName) -> Color:
 	return colors[name]
 
 
+## A color the theme may not set (a mod's theme from before it was named): its own,
+## else `fallback`, with no warning.
+static func color_or(name: StringName, fallback: Color) -> Color:
+	_ensure()
+	return (_tokens["colors"] as Dictionary).get(name, fallback)
+
+
 static func metric(name: StringName) -> int:
 	_ensure()
 	var metrics: Dictionary = _tokens["metrics"]

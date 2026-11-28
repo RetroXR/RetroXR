@@ -75,6 +75,8 @@ func _build() -> void:
 	_sv.add_child(_cam)
 	_cam.current = true
 
+	# The headset's screen: a desktop run would show the flat one in its place.
+	LoadingPanel.force_3d = true
 	_panel = preload("res://Scenes/UI/loading_panel.tscn").instantiate()
 	_sv.add_child(_panel)
 	# The panel sits at the head, like it does on a player: its own geometry is

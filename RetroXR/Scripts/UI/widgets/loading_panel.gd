@@ -54,10 +54,17 @@ var _load_failed: bool = false
 var _following: bool = false
 
 # The flat 2D screen of a desktop run. Built only there (see _use_2d).
-const COLOR_CURTAIN := Color(0.008, 0.01, 0.025, 1.0)
-const COLOR_FRAME := Color(0.10, 0.14, 0.30, 1.0)
-const COLOR_PANEL := Color(0.025, 0.03, 0.075, 1.0)
 const LAYER_2D := 130
+## The cut-out headset (the app icon without its square), over the card.
+const LOGO := "res://Textures/app_logo_cutout.png"
+## The colors it wears: the menu theme's (_apply_theme), these where a theme has none.
+var _tones := {
+	"curtain": Color(0.075, 0.08, 0.095), "card": Color(0.11, 0.118, 0.14),
+	"border": Color(0.2, 0.21, 0.25), "text": Color(0.93, 0.94, 0.96),
+	"soft": Color(0.70, 0.72, 0.78), "dim": Color(0.52, 0.54, 0.60),
+	"track": Color(0.20, 0.212, 0.25), "fill": Color(0.22, 0.47, 0.95), "bad": Color(0.97, 0.43, 0.43),
+}
+var _brand_label: Label3D = null
 var _layer: CanvasLayer = null
 ## The curtain has a layer of its own, unscaled and anchored to the viewport: it must cover the
 ## picture at every window size at every moment, which a layer scaled with the window and sized by
@@ -84,10 +91,12 @@ func _ensure() -> void:
 	_status_label = _screen.get_node_or_null("StatusLabel") as Label3D
 	_percent_label = _screen.get_node_or_null("PercentLabel") as Label3D
 	_detail_label = _screen.get_node_or_null("DetailLabel") as Label3D
+	_brand_label = _screen.get_node_or_null("BrandLabel") as Label3D
 	var bar := _screen.get_node_or_null("ProgressBar") as MeshInstance3D
 	if bar != null:
 		_progress_material = bar.get_surface_override_material(0) as ShaderMaterial
 	_resolved = true
+	_apply_theme()
 	if _use_2d():
 		_build_2d()
 
@@ -180,9 +189,66 @@ func _follow_player(delta: float, snap: bool = false) -> void:
 		_screen.global_rotation.y = lerp_angle(_screen.global_rotation.y, target_yaw, weight)
 
 
+## The menu theme in use, laid over the screen: its curtain, card, text and bar
+## colors, and its fonts where it brings its own. The screen is then the menu's
+## whatever theme the player picked, and follows a mod's.
+func _apply_theme() -> void:
+	var pairs := {"curtain": &"bg", "card": &"surface", "text": &"text", "soft": &"text_soft",
+		"dim": &"text_dim", "track": &"progress_track", "fill": &"progress_fill", "bad": &"bad"}
+	for key: String in pairs:
+		var c: Color = MenuTheme.color_or(pairs[key], _tones[key])
+		c.a = 1.0
+		_tones[key] = c
+	# The menu's hairline: its separator laid over the card.
+	var sep: Color = MenuTheme.color_or(&"separator", Color(1, 1, 1, 0.08))
+	_tones["border"] = (_tones["card"] as Color).lerp(Color(sep.r, sep.g, sep.b), clampf(sep.a * 2.5, 0.0, 1.0))
+	if is_instance_valid(_curtain):
+		var curtain_mat := (_curtain.mesh as QuadMesh).material as StandardMaterial3D if _curtain.mesh is QuadMesh else null
+		if curtain_mat != null:
+			curtain_mat.albedo_color = _tones["curtain"]
+	var card := _screen.get_node_or_null("Card") as MeshInstance3D
+	if card != null and card.mesh is QuadMesh:
+		var card_mat := (card.mesh as QuadMesh).material as ShaderMaterial
+		if card_mat != null:
+			card_mat.set_shader_parameter("fill_color", _tones["card"])
+			card_mat.set_shader_parameter("border_color", _tones["border"])
+	if _progress_material != null:
+		_progress_material.set_shader_parameter("track_color", _tones["track"])
+		_progress_material.set_shader_parameter("fill_color", _tones["fill"])
+		_progress_material.set_shader_parameter("failed_color", _tones["bad"])
+	var heading := MenuTheme.font("heading")
+	var body := MenuTheme.font("body")
+	for pair: Array in [[_brand_label, "dim", heading], [_title_label, "text", heading],
+			[_status_label, "dim", heading], [_percent_label, "soft", body], [_detail_label, "dim", body]]:
+		var label := pair[0] as Label3D
+		if label == null:
+			continue
+		label.modulate = _tones[pair[1]]
+		if pair[2] != null:
+			label.font = pair[2]
+
+
+## A caller's ALL-CAPS title as the menu writes its titles; one in mixed case is
+## kept. "LOADING  ARCADE ROOM" (a room change) is the room's name alone, each word
+## capitalized ("Arcade Room"): the step under it already says it is loading. Any
+## other ("LOADING THE HOST'S ROOM", "BEDROOM") is in sentence case.
+static func _sentence(text: String) -> String:
+	if text != text.to_upper() or text.is_empty():
+		return text
+	if text.begins_with("LOADING  "):
+		var words := PackedStringArray()
+		for word: String in text.trim_prefix("LOADING  ").strip_edges().split(" ", false):
+			var low := word.to_lower()
+			words.append(low.substr(0, 1).to_upper() + low.substr(1))
+		return " ".join(words)
+	var low := text.to_lower()
+	return low.substr(0, 1).to_upper() + low.substr(1)
+
+
 ## What is being loaded, shown above the bar.
 func set_title(title: String) -> void:
 	_ensure()
+	title = _sentence(title)
 	if _title_label != null:
 		_title_label.text = title
 	if _c_title != null:
@@ -254,14 +320,14 @@ func show_load_error(message: String = "RETRY OR CHOOSE ANOTHER ROOM") -> void:
 	_ensure()
 	_load_failed = true
 	if _title_label != null:
-		_title_label.text = "LOAD FAILED"
+		_title_label.text = "Load failed"
 	_status_override = message
 	_status_text = message
-	_percent_label.text = "!"
+	_percent_label.text = ""
 	if _c_title != null:
-		_c_title.text = "LOAD FAILED"
+		_c_title.text = "Load failed"
 	if _c_percent != null:
-		_c_percent.text = "!"
+		_c_percent.text = ""
 	_progress_material.set_shader_parameter("failed", true)
 	_progress_material.set_shader_parameter("progress", 1.0)
 	_update_status_label()
@@ -300,7 +366,11 @@ func _update_status_label() -> void:
 
 ## True where there is a screen to put a layer on: anywhere that is not a headset.
 func _use_2d() -> bool:
-	return not MenuStyle.is_vr_mode()
+	return not force_3d and not MenuStyle.is_vr_mode()
+
+
+## A probe's switch: the headset's 3D screen on a desktop, to photograph it.
+static var force_3d := false
 
 
 func _build_2d() -> void:
@@ -316,7 +386,7 @@ func _build_2d() -> void:
 	_curtain_layer.layer = LAYER_2D - 1
 	add_child(_curtain_layer)
 	var curtain := ColorRect.new()
-	curtain.color = COLOR_CURTAIN
+	curtain.color = _tones["curtain"]
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 	_curtain_layer.add_child(curtain)
@@ -329,48 +399,63 @@ func _build_2d() -> void:
 	_root_2d = Control.new()
 	_root_2d.name = "Root"
 	_root_2d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The menu's own theme: its fonts, and nothing hand-set the theme sets better.
+	_root_2d.theme = MenuTheme.theme()
 	_layer.add_child(_root_2d)
 
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root_2d.add_child(centre)
 
+	# The menu's panel: its surface, its radius, a hairline and a soft shadow.
 	var frame := PanelContainer.new()
 	var box := StyleBoxFlat.new()
-	box.bg_color = COLOR_PANEL
-	box.border_color = COLOR_FRAME
-	box.set_border_width_all(4)
-	box.set_corner_radius_all(6)
-	box.set_content_margin_all(36)
+	box.bg_color = _tones["card"]
+	box.border_color = _tones["border"]
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
+	box.content_margin_left = 44
+	box.content_margin_right = 44
+	box.content_margin_top = 34
+	box.content_margin_bottom = 32
+	box.shadow_color = Color(0, 0, 0, 0.45)
+	box.shadow_size = 28
+	box.shadow_offset = Vector2(0, 8)
+	box.anti_aliasing = true
 	frame.add_theme_stylebox_override("panel", box)
-	frame.custom_minimum_size = Vector2(620, 0)
+	frame.custom_minimum_size = Vector2(560, 0)
 	centre.add_child(frame)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
+	column.add_theme_constant_override("separation", 10)
 	frame.add_child(column)
 
 	var icon := TextureRect.new()
-	icon.texture = load("res://Textures/app_icon.png")
+	icon.texture = load(LOGO)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(84, 84)
+	icon.custom_minimum_size = Vector2(128, 65)
 	column.add_child(icon)
 
-	column.add_child(_label_2d("RETRO XR", 40, Color(0.28, 0.72, 1.0)))
-	_c_title = _label_2d("LOADING", 34, Color(0.92, 0.94, 1.0))
+	var brand := _label_2d("R E T R O   X R", 13, _tones["dim"])
+	brand.theme_type_variation = &"GroupLabel"
+	column.add_child(brand)
+	column.add_child(_gap_2d(8))
+	_c_title = _label_2d("Loading", 34, _tones["text"])
 	column.add_child(_c_title)
-	_c_status = _label_2d("PREPARING ROOM", 22, Color(0.56, 0.62, 0.78))
+	_c_status = _label_2d("PREPARING ROOM", 14, _tones["dim"])
+	_c_status.theme_type_variation = &"GroupLabel"
 	column.add_child(_c_status)
+	column.add_child(_gap_2d(6))
 
 	_c_bar = Bar2D.new()
 	_c_bar.panel = self
-	_c_bar.custom_minimum_size = Vector2(0, 22)
+	_c_bar.custom_minimum_size = Vector2(0, 10)
 	column.add_child(_c_bar)
 
-	_c_percent = _label_2d("0%", 26, Color(0.28, 1.0, 0.7))
+	_c_percent = _label_2d("0%", 16, _tones["soft"])
 	column.add_child(_c_percent)
-	_c_detail = _label_2d("", 18, Color(0.45, 0.55, 0.7))
+	_c_detail = _label_2d("", 14, _tones["dim"])
 	column.add_child(_c_detail)
 
 	# What the 3D labels hold now, in case anything was said before this was built.
@@ -394,10 +479,14 @@ func _label_2d(text: String, size: int, color: Color) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Consolas", "Courier New", "monospace"])
-	l.add_theme_font_override("font", font)
 	return l
+
+
+func _gap_2d(height: int) -> Control:
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, height)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return gap
 
 
 ## Scale the whole screen with the window so it fits a small one and does not shrink in a big
@@ -421,8 +510,13 @@ func _fit_2d() -> void:
 ## in LoadingOverlay would otherwise leave the flat screen up while the rig has the view.
 func _sync_layer_visibility() -> void:
 	if _layer != null:
+		var appearing := visible and not _layer.visible
 		_layer.visible = visible
 		_curtain_layer.visible = visible
+		# The card eases in over the curtain (the curtain itself is up at once: it hides the room).
+		if appearing and _root_2d != null and is_inside_tree():
+			_root_2d.modulate.a = 0.0
+			_root_2d.create_tween().tween_property(_root_2d, "modulate:a", 1.0, 0.18)
 
 
 ## True while the flat screen is the one being shown (a desktop run).
@@ -430,28 +524,39 @@ func shows_2d() -> bool:
 	return _layer != null
 
 
-## The bar of the flat screen, drawn the way the 3D one is shaded: segments, a pulse, and the
-## error colours when the load failed.
+## The bar of the flat screen, as the menu draws its progress: a rounded pill in the
+## theme's track and fill, a slow sheen crossing the fill, the theme's red when the load failed.
 class Bar2D extends Control:
 	var panel: LoadingPanel = null
 
 	func _draw() -> void:
 		if panel == null:
 			return
-		var w := size.x
 		var h := size.y
-		var segments := 18
-		var seg_w := w / segments
-		var pulse_t := Time.get_ticks_msec() / 1000.0
-		for i in segments:
-			var x := i * seg_w
-			var u := (float(i) + 0.5) / segments
-			var filled := u <= panel._progress
-			var color := Color(0.075, 0.085, 0.17)
-			if filled:
-				var pulse := 0.88 + 0.12 * sin(pulse_t * 4.0 - u * 9.0)
-				var start := Color(1.0, 0.18, 0.12) if panel._load_failed else Color(0.28, 0.55, 1.0)
-				var end := Color(1.0, 0.55, 0.12) if panel._load_failed else Color(0.20, 1.0, 0.70)
-				color = start.lerp(end, u) * pulse
-				color.a = 1.0
-			draw_rect(Rect2(x, h * 0.06, seg_w * 0.86, h * 0.88), color)
+		var r := int(h * 0.5)
+		var track := StyleBoxFlat.new()
+		track.bg_color = panel._tones["track"]
+		track.set_corner_radius_all(r)
+		track.anti_aliasing = true
+		draw_style_box(track, Rect2(Vector2.ZERO, size))
+		var shown := 1.0 if panel._load_failed else panel._progress
+		if shown <= 0.0:
+			return
+		var w := maxf(size.x * shown, h)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = panel._tones["bad"] if panel._load_failed else panel._tones["fill"]
+		fill.set_corner_radius_all(r)
+		fill.anti_aliasing = true
+		draw_style_box(fill, Rect2(0, 0, w, h))
+		if panel._load_failed:
+			return
+		# The sheen: a soft lighter band crossing the fill every two and a half seconds.
+		var t := fmod(Time.get_ticks_msec() / 1000.0 * 0.4, 1.0)
+		var at := t * (w + 80.0) - 40.0
+		for i in 12:
+			var off := (float(i) - 5.5) * 4.0
+			var x := at + off
+			if x < r or x > w - r:
+				continue
+			var k := exp(-pow(off / 14.0, 2.0)) * 0.18
+			draw_rect(Rect2(x, 1, 4, h - 2), Color(1, 1, 1, k))
