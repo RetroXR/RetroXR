@@ -3,13 +3,17 @@
 ##
 ##   godot --headless --path RetroXR res://Tests/satellaview_set_tests.tscn [-- --only=<group>]
 ##
-## Groups: jacks/ relay/ save/.
+## Groups: jacks/ relay/ save/ selector/ (and its leads/ power/ routing/ restore/ checks).
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const BRICK_SCENE := preload("res://Scenes/Objects/power/power_brick.tscn")
 const OUTLET := preload("res://Scenes/Objects/room/wall_outlet.tscn")
+const SELECTOR := preload("res://Scenes/Objects/appliances/satellaview_av_selector.tscn")
+const TV_SCENE := preload("res://Scenes/Objects/tv.tscn")
+const VCR_SCENE := preload("res://Scenes/Objects/appliances/vcr_player.tscn")
+const SFC_AV_CABLE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn")
 
 var _only := ""
 var _room: Node3D = null
@@ -31,6 +35,8 @@ func _ready() -> void:
 		await _test_jacks()
 	if _want("relay"):
 		await _test_relay()
+	if _want("selector"):
+		await _test_selector()
 	AppPrefs.power_simulation = sim_before
 	AppPrefs.mains_region = region_before
 	_finish()
@@ -204,4 +210,128 @@ func _test_relay() -> void:
 		if int(s["end"]) == PowerBrick.END_DC:
 			seat = s
 	_ok(seat.get("device") == sfc, "save/the relay's plug is saved against the console", str(seat))
+	await _clear()
+
+
+func _selector(restoring := false) -> SatellaviewSelector:
+	var sel := SELECTOR.instantiate() as SatellaviewSelector
+	sel.position = Vector3(0.0, 0.5, 0.6)
+	sel.freeze = true
+	if restoring:
+		sel.set_meta(CoverSlots.RESTORING, true)
+	_room.add_child(sel)
+	sel.add_to_group("spawned")
+	await _wait(30)
+	return sel
+
+
+func _ports(dev: Node, names: Array) -> Array[RcaPort]:
+	var out: Array[RcaPort] = []
+	for n: String in names:
+		out.append(dev.get_node_or_null(n) as RcaPort)
+	return out
+
+
+func _filed(tv: RetroTV, dev: Node3D) -> bool:
+	return (tv.panel()._connected_systems as Array).has(dev)
+
+
+## The SHVC-030: its two leads come with it, its lead powers the Satellaview from its DC IN, and it passes the Super
+## Famicom's picture while the console is on and the back's (a VCR's) otherwise.
+func _test_selector() -> void:
+	var plate := _new_room()
+	var sel := await _selector()
+	var leads := sel.leads()
+	_eq(leads.size(), 2, "selector/leads/a fresh one comes with its TV cable and its Satellaview lead")
+	var tv_lead: CompositeCable = null
+	var sv_lead: SatellaviewAvLead = null
+	for lead: CompositeCable in leads:
+		if lead is SatellaviewAvLead:
+			sv_lead = lead
+		else:
+			tv_lead = lead
+	_ok(tv_lead != null and sv_lead != null, "selector/leads/one of each")
+	if tv_lead == null or sv_lead == null:
+		await _clear()
+		return
+	var far := tv_lead.get_node("PlugB0") as RcaPlug
+	_ok(far.seated_port() == sel.get_node("TvVideo") and not far.enabled and not far.visible,
+		"selector/leads/the TV cable's far plugs are captive in it, locked and not drawn")
+	_eq((sv_lead.get_node("PlugA0") as RcaPlug).connector, "snes_dc_plug", "selector/leads/the lead's DC plug is the fat one")
+	_eq((sv_lead.get_node("PlugA1") as RcaPlug).connector, "satellaview_bs", "selector/leads/and its pin is the BS lead's")
+	# Power: the SHVC-032 in the selector, the lead into the unit.
+	var unit := await _unit()
+	var dc_in := unit.get_node(ExpansionPower.INLET_NAME) as DcPort
+	var bs_in := unit.get_node("BsIn") as DcPort
+	dc_in.pick_up_object(sv_lead.get_node("PlugA0") as RcaPlug)
+	bs_in.pick_up_object(sv_lead.get_node("PlugA1") as RcaPlug)
+	await _wait(4)
+	_ok(not PowerInput.of(unit).is_live(), "selector/power/nothing in the selector: the Satellaview has no power")
+	var brick := _brick("shvc032_ac_adapter", Vector3(0.5, 0.3, 0.5))
+	await _wait(4)
+	(sel.get_node("DCIn") as DcPort).pick_up_object(brick.dc_plug)
+	(plate.get_node("TopPort") as PowerPort).pick_up_object(brick.wall_plug)
+	await _wait(4)
+	_ok(sel.powered(), "selector/power/the SHVC-032 in its DC IN: the selector has power")
+	_ok(PowerInput.of(unit).is_live(), "selector/power/and its lead powers the Satellaview", PowerInput.of(unit).describe())
+	_ok(PowerInput.of(unit).describe().to_lower().contains("av selector lead"), "selector/power/which says so",
+		PowerInput.of(unit).describe())
+	(plate.get_node("TopPort") as PowerPort).drop_object()
+	await _wait(4)
+	_ok(not PowerInput.of(unit).is_live(), "selector/power/the adapter out of the wall: the Satellaview has none")
+	# Routing, power simulation off: the console on its front, a VCR on its back, the set on its TV cable.
+	AppPrefs.power_simulation = false
+	MainsPower.changed(get_tree())
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.position = Vector3(0, 1, -3)
+	_room.add_child(tv)
+	tv.add_to_group("spawned")
+	await _wait(20)
+	var tv_in := _ports(tv, ["CompositePort4", "AudioLIn4", "AudioRIn4"])
+	for c in 3:
+		tv_in[c].pick_up_object(tv_lead.get_node("PlugA%d" % c) as RcaPlug)
+		await _wait(3)
+	var sfc := await _machine()
+	var cable := SFC_AV_CABLE.instantiate() as Node3D
+	cable.position = Vector3(0.6, 0.6, 0.6)
+	_room.add_child(cable)
+	cable.add_to_group("spawned")
+	await _wait(20)
+	(sfc.find_child("AvMultiOut", true, false) as RcaPort).pick_up_object(cable.get_node("PlugA0") as RcaPlug)
+	var front := _ports(sel, ["FrontVideo", "FrontAudioL", "FrontAudioR"])
+	for c in 3:
+		front[c].pick_up_object(cable.get_node("PlugB%d" % c) as RcaPlug)
+		await _wait(3)
+	var deck := VCR_SCENE.instantiate() as VCRPlayer
+	deck.position = Vector3(-0.6, 0.6, 0.6)
+	deck.freeze = true
+	_room.add_child(deck)
+	deck.add_to_group("spawned")
+	await _wait(10)
+	var deck_lead := (load("res://Scenes/Objects/cables/composite_cable.tscn") as PackedScene).instantiate() as CompositeCable
+	_room.add_child(deck_lead)
+	deck_lead.add_to_group("spawned")
+	await _wait(10)
+	var deck_out := _ports(deck, ["VideoOut", "AudioLOut", "AudioROut"])
+	var rear := _ports(sel, ["RearVideo", "RearAudioL", "RearAudioR"])
+	for c in 3:
+		deck_out[c].pick_up_object(deck_lead.get_node("PlugA%d" % c) as RcaPlug)
+		rear[c].pick_up_object(deck_lead.get_node("PlugB%d" % c) as RcaPlug)
+		await _wait(3)
+	await _wait(40)
+	_eq(sel.selected, 1, "selector/routing/the console off: it passes the back (the VCR)")
+	_ok(_filed(tv, deck) and not _filed(tv, sfc), "selector/routing/and the set files the VCR")
+	sfc.is_powered_on = true
+	await _wait(50)
+	_eq(sel.selected, 0, "selector/routing/the console on: it passes the Super Famicom")
+	_ok(_filed(tv, sfc) and sfc.connected_tv == tv, "selector/routing/and the set files the console, as if cabled directly")
+	_ok(AvGraph.source_of(sel.get_node("TvVideo") as RcaPort).get_device() == sfc,
+		"selector/routing/AvGraph follows its TV cable back to the console's own output")
+	sfc.is_powered_on = false
+	await _wait(50)
+	_eq(sel.selected, 1, "selector/routing/the console off again: back to the VCR")
+	AppPrefs.power_simulation = true
+	# A box a save restores makes no leads: the save has them.
+	var restored := await _selector(true)
+	_eq(restored.leads().size(), 0, "selector/restore/a restored box makes no leads of its own")
 	await _clear()

@@ -27,6 +27,8 @@ const BARRELS := {
 	"eiaj_03": [4.75, 1.7, 9.5],
 	# The SNS-002's own: a fat sleeve with a pin of its own in the hole.
 	"snes_dc_plug": [6.9, 4.1, 9.5],
+	# The Satellaview's BS lead (the AV selector's): a bare pin 3.1 across, 9 long.
+	"satellaview_bs": [3.1, 0.0, 9.0],
 }
 ## Keyed plugs' tongues: width, height, length out of the body, mm (estimates from the
 ## connectors' photographs; only the look rests on them).

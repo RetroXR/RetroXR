@@ -503,6 +503,8 @@ const LEAD_SCENES := {
 	# A JAMMA harness lead: a cabinet's back socket to a bay's.
 	"jamma_cable": JAMMA_CABLE_SCENE,
 	"rf_switch": RF_SWITCH_SCENE,
+	# The AV selector's twin lead to the Satellaview (SatellaviewAvLead), its far plugs captive in the selector.
+	"satellaview_av_lead": preload("res://Scenes/Objects/cables/satellaview_av_lead.tscn"),
 	# The regional switches, both RfSwitch: the Famicom's HVC-003 (FamicomRfSwitch)
 	# and the PAL SNSP-003 (PalRfSwitch), whose box is its TV plug.
 	"rf_switch_famicom": preload("res://Scenes/Objects/appliances/rf_switch_famicom.tscn"),
@@ -565,6 +567,8 @@ const PLAIN_SCENES := {
 	"surround_amp": SURROUND_AMP_SCENE,
 	# Pose only: the slide is a VRSlider, saved with the articulated controls.
 	"av_switch": AV_SWITCH_SCENE,
+	# Pose only: which input it passes it chooses itself, and its two leads are saved as leads, seated in it by name.
+	"satellaview_av_selector": preload("res://Scenes/Objects/appliances/satellaview_av_selector.tscn"),
 	# Tokens name the height in centimetres, so a third stand is a third row
 	# rather than a rename of these two.
 	"speaker_stand_120": SPEAKER_STAND_120,
@@ -3223,6 +3227,7 @@ static func _save_kind_rows() -> Array:
 		[SurroundAmp, "surround_amp", &"_surround_amp_fields"],
 		# Pose only: which input the slide is on is its VRSlider (the articulated controls).
 		[AvSwitch, "av_switch"],
+		[SatellaviewSelector, "satellaview_av_selector"],
 		# Deliberately not a pose-only object. The root never moves — the two
 		# cabinets are separate bodies the player carries around one at a time — so
 		# the root's transform says nothing about where either of them is.

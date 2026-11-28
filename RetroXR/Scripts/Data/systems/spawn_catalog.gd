@@ -289,6 +289,11 @@ const _PERIPHERALS: Dictionary = {
 	# because it wears its own connector and only fits a Super NES; the generic one
 	# stays universal. The primitives are NOT dropped from this card — there is no
 	# SNES console model or pad yet, so they are still the way to play it.
+	# The Satellaview set's AV selector (SHVC-030): the Super Famicom's phono AV in, the set's out, and the lead
+	# that powers the unit (SatellaviewSelector). The SHVC-032 adapter and SHVC-033 relay come by their `fits`.
+	"satellaview": [
+		{"kind": "peripheral", "label": "AV Selector (SHVC-030)", "spawn": "satellaview_av_selector"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.

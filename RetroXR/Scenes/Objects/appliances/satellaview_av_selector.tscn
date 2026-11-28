@@ -1,0 +1,44 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/av/satellaview_selector.gd" id="1_sel"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+
+; The Satellaview set's AV selector (SHVC-030), RetroXR-models nintendo/snes/satellaview-av-selector: 106.5 W x 27 H x
+; 99.1 D mm. Origin at the BASE centre, the front (the Super Famicom's jacks) +Z. Its jacks, its lamp and its two
+; leads are built in code (SatellaviewSelector), every one where the model's empty of the same name is. Node names
+; are saved: never rename one.
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_box"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="BoxShape3D" id="Shape_box"]
+size = Vector3(0.1065, 0.027, 0.0991)
+
+[sub_resource type="BoxShape3D" id="Shape_pointer"]
+size = Vector3(0.1065, 0.027, 0.0991)
+
+[node name="SatellaviewSelector" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_box")
+mass = 0.4
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("1_sel")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0135, 0)
+shape = SubResource("Shape_box")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0135, 0)
+shape = SubResource("Shape_pointer")

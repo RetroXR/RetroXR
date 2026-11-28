@@ -139,7 +139,11 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   expansion under that console is, with nothing else in it (`PowerBrick.relay_outlet`). Binding or
   unbinding a unit announces `MainsPower.changed`. The unit's BS IN is a `signal_jacks` socket (the
   expansion row's `{name: {connector, at}}`), taking the AV selector lead's `satellaview_bs` pin; the
-  row's `power_out_jack` places the DC OUT. Tests: `satellaview_set_tests`.
+  row's `power_out_jack` places the DC OUT. The AV selector (SHVC-030, `SatellaviewSelector`) has the
+  SHVC-032's DC IN and passes it on down its twin lead (`SatellaviewAvLead`, its far plugs captive in the box):
+  the lead's DC plug asks the lead, the lead the captive socket, the socket the box. Its TV cable is a plain
+  composite lead captive in three hidden OUT jacks; `av_through_map` gives them the front trio (the Super
+  Famicom's) while it has power and a live machine there, else the back's. Tests: `satellaview_set_tests`.
 - **Expansions with a supply of their own** (2026-11-02, `ExpansionPower`): the 32X
   takes its own MK-2103 in its ADAPTOR jack, beside the Genesis's. PowerProfiles keys
   such a unit by its expansion id (`sega_32x`: `inlet` "dc", `takes` "EIAJ-03", `brick`);
