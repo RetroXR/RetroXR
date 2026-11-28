@@ -542,7 +542,10 @@ func _bake(job: Dictionary) -> void:
 		not ScrapedArtCache.resolve(str(job["systemid"]), rom_path, "label").is_empty()]
 	if job.has("token"):
 		cost_class = "token|%d" % int(SpawnCatalog.parse_token(str(job["token"]))["kind"])
-	if _is_slow(cost_class) and _on_quest():
+	# Behind a loading curtain slow costs nothing anyone sees: everything is built.
+	# (Skipped there, prebuild counted a whole kind as built that never was: power
+	# bricks, 2026-11-28, about 300 of the 400 a launch said it had built.)
+	if skips_slow(cost_class):
 		_stats["skipped"] = int(_stats["skipped"]) + 1
 		_failed[key] = true
 		_queued.erase(key)
@@ -783,6 +786,14 @@ func may_build_now() -> bool:
 	return not headset or _prebuilding or curtain
 
 
+## Whether a thing of `cost_class` is skipped as slow: on a headset, in front
+## of the player, once its kind has proved slow. Never behind a curtain.
+func skips_slow(cost_class: String) -> bool:
+	var headset := _on_quest() if curtain_only < 0 else curtain_only == 1
+	var curtain := LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
+	return _is_slow(cost_class) and headset and not (curtain or _prebuilding)
+
+
 ## A suite's switches: -1 is the truth (a headset, a loading curtain up), 1 and 0 say yes and no.
 static var curtain_only := -1
 static var curtain_up := -1
@@ -874,22 +885,28 @@ func wanted_count() -> int:
 ## as one more owner, until every one is built. Each is
 ## built as a tile asks for it, its copy saved, and freed. Nothing when the
 ## curtain is already down or the builder is not known.
-func prebuild() -> void:
+## The number it could not build, or -1 when it did not run (no curtain, no
+## builder, already running), so a caller never takes "not run" for "done".
+func prebuild() -> int:
 	_read_wanted()
 	if _prebuilding or not enabled():
 		print("[Thumbs] nothing prepared behind the curtain: %s" % ("already preparing" if _prebuilding
 			else "live 3D on tiles is off"))
-		return
-	if _wanted.is_empty() or not token_builder.is_valid():
-		return
+		return -1
+	if _wanted.is_empty():
+		return 0
+	if not token_builder.is_valid():
+		print("[Thumbs] %d things wanted and no way to build them yet" % _wanted.size())
+		return -1
 	if not LoadingOverlay.is_active():
 		print("[Thumbs] %d things wanted, no curtain up: next time" % _wanted.size())
-		return
+		return -1
 	_prebuilding = true
 	var began := Time.get_ticks_msec()
 	var jobs: Array = _wanted.values()
 	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
 	var done := 0
+	var not_built: PackedStringArray = []
 	for job: Dictionary in jobs:
 		LoadingOverlay.set_phase(CURTAIN_OWNER, "Preparing the menu (%d of %d)" % [done + 1, jobs.size()],
 			float(done) / jobs.size())
@@ -901,11 +918,17 @@ func prebuild() -> void:
 		_queued[key] = true
 		await _bake(job.duplicate())
 		done += 1
+		# Counted by what it left: a copy saved (its saving may still be under way
+		# on a worker, so a failure is what says it was not built).
+		if _failed.has(key):
+			not_built.append(key)
 	_save_wanted()
-	print("[Thumbs] %d of %d wanted things built behind the curtain in %d ms" % [done, jobs.size(),
-		Time.get_ticks_msec() - began])
+	print("[Thumbs] %d of %d wanted things built behind the curtain in %d ms%s" % [done - not_built.size(),
+		jobs.size(), Time.get_ticks_msec() - began,
+		(", not built: " + ", ".join(not_built.slice(0, 12))) if not not_built.is_empty() else ""])
 	_prebuilding = false
 	LoadingOverlay.end(CURTAIN_OWNER)
+	return not_built.size()
 
 
 ## ── Copies of things ──────────────────────────────────────────────────────────

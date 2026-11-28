@@ -3356,8 +3356,9 @@ func _prepare_menu() -> void:
 
 
 func _full_stamp() -> String:
+	# "walk 2": the first walk skipped every kind once slow and called it built.
 	return "
-".join(PackedStringArray([str(MenuThumbBaker.VERSION), str(MenuThumbBaker.TWIN_VERSION),
+".join(PackedStringArray(["walk 2", str(MenuThumbBaker.VERSION), str(MenuThumbBaker.TWIN_VERSION),
 		",".join(Mods.fingerprint())])).md5_text()
 
 
@@ -3389,10 +3390,14 @@ func _prepare_everything() -> void:
 		_systems_browser.show_home()
 	print("[SpawnView] the menu's pages stand for %d things (%d systems), found in %d ms" % [tokens.size(),
 		ids.size(), Time.get_ticks_msec() - began])
-	var wanted := _thumbs.want_tokens(tokens.keys())
+	_thumbs.want_tokens(tokens.keys())
+	# The curtain is held across the hand-over: let go first, it could be the
+	# last owner, and prebuild would find no curtain and build nothing.
+	var not_built := await _thumbs.prebuild()
 	LoadingOverlay.end(PAGES_OWNER)
-	if wanted >= 0:
-		await _thumbs.prebuild()
+	if not_built < 0:
+		print("[SpawnView] the pages' things were not built (see [Thumbs]): tried again next launch")
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.DIR))
 	var marker := FileAccess.open(FULL_MARKER, FileAccess.WRITE)
 	if marker != null:

@@ -185,6 +185,14 @@ func _group_wanted() -> void:
 	MenuThumbBaker.curtain_up = 1
 	MenuThumbBaker.curtain_only = 1
 	_ok(baker.may_build_now(), "wanted/behind a loading curtain a headset builds")
+	# A kind proved slow is skipped in front of the player, never behind a
+	# curtain: there it was skipped and counted built (about 300 of 400, 2026-11-28).
+	baker._costs["token|7"] = [4, 4]
+	_ok(not baker.skips_slow("token|7"), "wanted/behind a curtain a slow kind is still built")
+	MenuThumbBaker.curtain_up = 0
+	_ok(baker.skips_slow("token|7") and not baker.skips_slow("token|8"),
+		"wanted/in front of the player a slow kind is skipped, another is not")
+	MenuThumbBaker.curtain_up = 1
 	# Every thing has a copy, so nothing is built and the picture stage is never
 	# made: a copy is handed to its tile all the same (it was refused for ever).
 	var fresh := MenuThumbBaker.new()
