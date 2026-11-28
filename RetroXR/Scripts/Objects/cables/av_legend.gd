@@ -222,12 +222,7 @@ func rebuild() -> void:
 	if RenderingServer.get_rendering_device() != null:
 		_bake(labels, size, mid)
 		return
-
-	if show_plate:
-		_add_quad(size + Vector2(border_width, border_width) * 2.0, mid, Z_BORDER, BORDER)
-		_add_quad(size, mid, Z_PLATE, PLATE)
-	for row_l: Array in labels:
-		_add_label(row_l[0], row_l[1], row_l[2], row_l[3])
+	_build_nodes(labels, size, mid)
 
 
 # ── The baked legend ─────────────────────────────────────────────────────────
@@ -260,11 +255,81 @@ func _bake(labels: Array, size: Vector2, mid: float) -> void:
 		px = Vector2i((Vector2(px) * bake_scale).ceil())
 	var ppm := BAKE_PX_PER_M * bake_scale
 
+	# A viewport read back before it has drawn holds whatever its GPU memory held last
+	# (MediaLabelPainter measured the same): zeros, which the scissor drops so the
+	# legend is simply MISSING, or another texture's leftovers, which printed coloured
+	# garbage over the Debug TV's DVI / DisplayPort / RGB21 sockets (2026-11-28). So it
+	# draws for a few frames, the read is checked against pixels it must have, and a
+	# bad read is drawn again and is never cached.
+	for attempt in BAKE_ATTEMPTS:
+		var sv := _bake_viewport(labels, px, ppm, quad_size, mid)
+		for i in BAKE_FRAMES:
+			await RenderingServer.frame_post_draw
+		# A rebuild in the meantime - the television sets a group's title right
+		# after attaching it - has freed this viewport and started its own bake.
+		if not is_inside_tree() or not is_instance_valid(sv):
+			return
+		var img := sv.get_texture().get_image()
+		sv.queue_free()
+		var why := _bake_fault(img)
+		if why.is_empty():
+			img.generate_mipmaps()
+			var tex := ImageTexture.create_from_image(img)
+			_bakes[key] = tex
+			_show_baked(tex, quad_size, mid)
+			return
+		push_warning("[AvLegend] '%s' read back wrong (attempt %d/%d: %s); drawing it again"
+			% [labels.back()[0], attempt + 1, BAKE_ATTEMPTS, why])
+	push_warning("[AvLegend] '%s' never read back right; printing it from nodes" % labels.back()[0])
+	_build_nodes(labels, size, mid)
+
+
+## Frames a bake draws before it is read, and how many times a bad read is redrawn.
+const BAKE_FRAMES := 3
+const BAKE_ATTEMPTS := 3
+
+
+## Why a read-back is not the legend, or "" when it is. With the plate on, every
+## corner is the border; without it, every corner is clear and some glyph is not.
+func _bake_fault(img: Image) -> String:
+	if img == null or img.is_empty():
+		return "no image"
+	var w := img.get_width() - 1
+	var h := img.get_height() - 1
+	for c: Vector2i in [Vector2i(0, 0), Vector2i(w, 0), Vector2i(0, h), Vector2i(w, h)]:
+		var p := img.get_pixelv(c)
+		if show_plate:
+			if p.a < 0.9 or absf(p.r - BORDER.r) > 0.08 or absf(p.g - BORDER.g) > 0.08 \
+					or absf(p.b - BORDER.b) > 0.08:
+				return "corner %s is %s, not the border" % [c, p]
+		elif p.a > 0.1:
+			return "corner %s is %s, not clear" % [c, p]
+	if show_plate:
+		# The middle row crosses the plate or ink, never the border colour alone.
+		var mid_p := img.get_pixel(w >> 1, h >> 1)
+		if mid_p.a < 0.9:
+			return "the middle is clear (%s)" % mid_p
+		return ""
+	var used := img.get_used_rect()
+	return "" if used.size.x > 0 and used.size.y > 0 else "nothing printed"
+
+
+func _build_nodes(labels: Array, size: Vector2, mid: float) -> void:
+	if show_plate:
+		_add_quad(size + Vector2(border_width, border_width) * 2.0, mid, Z_BORDER, BORDER)
+		_add_quad(size, mid, Z_PLATE, PLATE)
+	for row_l: Array in labels:
+		_add_label(row_l[0], row_l[1], row_l[2], row_l[3])
+
+
+func _bake_viewport(labels: Array, px: Vector2i, ppm: float, quad_size: Vector2,
+		mid: float) -> SubViewport:
 	var sv := SubViewport.new()
 	sv.size = px
 	sv.disable_3d = true
 	sv.transparent_bg = true
-	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	sv.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(sv)
 	# Legend frame -> texels: x right, y DOWN from the top of the quad. The
 	# quad's top-left corner is at (-quad_size.x / 2, mid + quad_size.y / 2)
@@ -298,20 +363,7 @@ func _bake(labels: Array, size: Vector2, mid: float) -> void:
 		lbl.size = Vector2(w + 4.0, line_h)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sv.add_child(lbl)
-
-	await RenderingServer.frame_post_draw
-	# A rebuild in the meantime - the television sets a group's title right
-	# after attaching it - has freed this viewport and started its own bake.
-	if not is_inside_tree() or not is_instance_valid(sv):
-		return
-	var img := sv.get_texture().get_image()
-	sv.queue_free()
-	if img == null or img.is_empty():
-		return
-	img.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(img)
-	_bakes[key] = tex
-	_show_baked(tex, quad_size, mid)
+	return sv
 
 
 func _bake_rect(sv: SubViewport, rect: Rect2, colour: Color) -> void:
