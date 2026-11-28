@@ -810,7 +810,21 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	var as_tiles := MenuTheme.flag(&"spawn_tiles")
 	# [section, button], in the catalog's order.
 	var rows: Array = []
+	# Made a few a frame on a Quest too (see below): making a row is its button,
+	# its overrides, its hold and its signals, and a card of 11 made at once was
+	# 8 ms of the frame the page opened in.
+	_populate_gen += 1
+	var gen := _populate_gen
+	var budget_us := 1500 if MenuThumbBaker._on_quest() else 1000000
+	var began := Time.get_ticks_usec()
 	for item: Dictionary in _card_items(systemid):
+		if Time.get_ticks_usec() - began > budget_us:
+			await get_tree().process_frame
+			began = Time.get_ticks_usec()
+			if gen != _populate_gen or not is_instance_valid(vbox) or not vbox.is_inside_tree():
+				for left: Array in rows:
+					(left[1] as Node).queue_free()
+				return
 		var btn := Button.new()
 		btn.text = "  +  " + str(item.get("label", "Console"))
 		btn.set_meta(META_TILE_TITLE, str(item.get("label", "Console")))
@@ -925,12 +939,29 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			vbox.add_child(row[1])
 		vbox.add_child(MenuStyle.spacer(8))
 		return
-	# A shelf of each kind of thing, each a run of tiles under its heading.
+	# A shelf of each kind of thing, each a run of tiles under its heading. On a
+	# Quest a few rows a frame: each row entering the menu runs every node_added
+	# listener for each of its nodes, and a card of 11 put in at once was the one
+	# late frame in opening a system's page (5 ms). Rows are hidden until they are
+	# tiles (_tile_rows_later), so it fills in as it is made tiles.
+	vbox.set_meta(&"tiles_begin", true)
+	began = Time.get_ticks_usec()
 	for section: String in SYSTEM_SECTIONS:
 		var first := true
 		for row: Array in rows:
 			if str(row[0]) != section:
 				continue
+			if Time.get_ticks_usec() - began > budget_us:
+				_queue_tile_rows(vbox)
+				await get_tree().process_frame
+				began = Time.get_ticks_usec()
+				if gen != _populate_gen or not is_instance_valid(vbox) or not vbox.is_inside_tree():
+					# Opened again, or closed, meanwhile: what was not put in is let go.
+					for left: Array in rows:
+						var b := left[1] as Node
+						if is_instance_valid(b) and not b.is_inside_tree():
+							b.queue_free()
+					return
 			if first:
 				var heading := Label.new()
 				heading.theme_type_variation = &"GroupLabel"
@@ -939,7 +970,6 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 				first = false
 			vbox.add_child(row[1])
 	vbox.add_child(MenuStyle.spacer(8))
-	vbox.set_meta(&"tiles_begin", true)
 	_queue_tile_rows(vbox)
 
 
@@ -3266,6 +3296,9 @@ var _spawn_tile_art: Dictionary = {}
 ## Bake every token's picture here even where the game ships one: only for
 ## the probe that MAKES the shipped pictures.
 var _bake_shipped := false
+## Bumped each time a system's card is filled: a fill spread over frames stops
+## when its card is filled again.
+var _populate_gen := 0
 ## The columns waiting to have their rows made into tiles this frame.
 var _tile_rows_due: Array[VBoxContainer] = []
 
@@ -3309,8 +3342,10 @@ func set_token_builder(builder: Callable) -> void:
 func _queue_tile_rows(vbox: VBoxContainer) -> void:
 	if not MenuTheme.flag(&"spawn_tiles") or _tile_rows_due.has(vbox):
 		return
-	_tile_rows_due.append(vbox)
-	_tile_rows.call_deferred(vbox)
+	# Not at the end of THIS frame, which is the one the page was built in (on a
+	# Quest that frame, its rows and a first tile was the one late frame left in
+	# opening a system's page): its rows hidden, made tiles from the next frame on.
+	_tile_rows_later.call_deferred(vbox)
 
 
 ## Gather each run of row buttons in `vbox` into a flow of tiles. A heading, a
