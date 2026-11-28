@@ -2445,9 +2445,14 @@ func _restore_gc_microphone(root: Node, _id: int, obj: Node, spawned: Dictionary
 
 
 func _restore_n64_vru_mic_holder(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var holder := obj as N64VruMicHolder
+	# On a controller's grip (NUS-025), and holding a unit's microphone: each a reference, either may be null.
+	var pad := _resolve_ref(root, spawned, rec.get("pad")) as Node3D
+	if pad != null:
+		holder.restore_mount(pad)
 	var unit := _resolve_ref(root, spawned, rec.get("mic")) as N64Vru
 	if unit != null:
-		(obj as N64VruMicHolder).restore_mic(unit)
+		holder.restore_mic(unit)
 
 
 func _restore_n64_vru(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -3429,7 +3434,7 @@ func _n64_vru_fields(vru: N64Vru, node_to_id: Dictionary) -> Dictionary:
 
 func _n64_vru_mic_holder_entry(holder: N64VruMicHolder, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var type := "n64_vru_neck_holder" if holder.kind == "neck" else "n64_vru_mic_holder"
-	return _base(id, type, n3d).merged({"mic": _ref(node_to_id, holder.held_unit())})
+	return _base(id, type, n3d).merged({"mic": _ref(node_to_id, holder.held_unit()), "pad": _ref(node_to_id, holder.mounted_on)})
 
 
 func _gb_printer_fields(printer: GbPrinter, _node_to_id: Dictionary) -> Dictionary:

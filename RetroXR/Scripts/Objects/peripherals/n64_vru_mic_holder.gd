@@ -15,6 +15,13 @@ extends XRToolsPickable
 ## "controller" (NUS-025) or "neck" (NUS-022).
 @export var kind := "controller"
 
+## The snap zone on an N64 controller's middle grip that takes NUS-025 (n64_controller.tscn): it caps the grip's
+## tip, over the expansion port, so it goes on only while the port is empty.
+const MOUNT := &"MicHolderMount"
+
+## The controller this is fitted to, or null.
+var mounted_on: Node3D = null
+
 ## A unit whose microphone a load put here, kept until its cord has grown the microphone.
 var _pending_unit: N64Vru = null
 
@@ -52,3 +59,41 @@ func restore_mic(unit: N64Vru) -> void:
 			return
 		await get_tree().process_frame
 	_pending_unit = null
+
+
+## Put this on `pad`'s grip after a load.
+func restore_mount(pad: Node3D) -> void:
+	var zone := pad.get_node_or_null(NodePath(String(MOUNT))) as XRToolsSnapZone if is_instance_valid(pad) else null
+	if zone != null:
+		zone.pick_up_object(self)
+
+
+## Make `pad`'s MicHolderMount take NUS-025, and only while its expansion port is empty (and the port no pak while the
+## holder is on): the holder covers it. Seated,
+## the holder is frozen and collides with nothing, so the pad carries its shapes (SeatedCollision), as it does a pak's.
+static func bind_mount(pad: PhysicsBody3D) -> void:
+	var zone := pad.get_node_or_null(NodePath(String(MOUNT))) as XRToolsSnapZone
+	if zone == null:
+		return
+	zone.snap_filter = func(obj: Node3D) -> bool:
+		var holder := obj as N64VruMicHolder
+		return holder != null and holder.kind == "controller" and not (pad.has_method("get_pak") and pad.call("get_pak") != null)
+	# And the expansion port takes no pak while the holder covers it.
+	var port := pad.get_node_or_null("ExpansionPort") as XRToolsSnapZone
+	if port != null:
+		var takes: Callable = port.snap_filter
+		port.snap_filter = func(obj: Node3D) -> bool:
+			return zone.picked_up_object == null and (not takes.is_valid() or takes.call(obj))
+	zone.has_picked_up.connect(func(obj: Node3D) -> void:
+		var holder := obj as N64VruMicHolder
+		if holder == null:
+			return
+		holder.mounted_on = pad
+		pad.add_collision_exception_with(holder)
+		SeatedCollision.lend(pad, holder, zone))
+	zone.has_dropped.connect(func() -> void:
+		for holder: Node in pad.get_collision_exceptions():
+			if holder is N64VruMicHolder and (holder as N64VruMicHolder).mounted_on == pad:
+				(holder as N64VruMicHolder).mounted_on = null
+				pad.remove_collision_exception_with(holder as PhysicsBody3D)
+		SeatedCollision.withdraw_zone(pad, zone))

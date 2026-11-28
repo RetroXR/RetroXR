@@ -455,6 +455,42 @@ func _test_holder() -> void:
 		seat.drop_object()
 		holder.queue_free()
 		await get_tree().process_frame
+
+	# NUS-025 on an N64 controller's middle grip: its bottom level with the tip, behind the grip; not NUS-022; and no
+	# pak while it is on, nor it while a pak is in.
+	var pad := preload("res://Scenes/Objects/controllers/n64/n64_controller.tscn").instantiate() as RigidBody3D
+	pad.freeze = true
+	pad.position = Vector3(-0.3, 0.2, 0.0)
+	add_child(pad)
+	await get_tree().process_frame
+	var mount := pad.get_node("MicHolderMount") as XRToolsSnapZone
+	var port := pad.get_node("ExpansionPort") as XRToolsSnapZone
+	var nus025 := HOLDERS["controller"].instantiate() as N64VruMicHolder
+	var nus022 := HOLDERS["neck"].instantiate() as N64VruMicHolder
+	add_child(nus025)
+	add_child(nus022)
+	var pak := preload("res://Scenes/Objects/controllers/n64/rumble_pak.tscn").instantiate() as RigidBody3D
+	add_child(pak)
+	await get_tree().process_frame
+	_ok(not mount.snap_filter.call(nus022), "holder/the grip refuses the neck holder")
+	port.pick_up_object(pak)
+	await get_tree().physics_frame
+	_ok(port.picked_up_object == pak and not mount.snap_filter.call(nus025), "holder/and NUS-025 while a pak is in")
+	port.drop_object()
+	await get_tree().physics_frame
+	mount.pick_up_object(nus025)
+	for i in range(10):
+		await get_tree().physics_frame
+	var at := pad.global_transform.affine_inverse() * nus025.global_transform
+	_ok(mount.picked_up_object == nus025 and nus025.mounted_on == pad and at.origin.distance_to(Vector3(-0.00095, -0.0628, -0.0809)) < 0.002
+			and at.basis.x.dot(Vector3.FORWARD) > 0.99 and at.basis.y.dot(Vector3.UP) > 0.99,
+		"holder/NUS-025 caps the controller's middle grip, behind it, the socket up", str(at.origin))
+	_ok(not port.snap_filter.call(pak), "holder/and the port takes no pak while it is on")
+	mount.drop_object()
+	await get_tree().physics_frame
+	_ok(nus025.mounted_on == null and port.snap_filter.call(pak), "holder/taken off, the port takes a pak again")
+	for n: Node in [nus025, nus022, pak, pad]:
+		n.queue_free()
 	unit.drop_and_free()
 	for i in range(3):
 		await get_tree().process_frame
@@ -475,6 +511,13 @@ func _test_persist() -> void:
 	add_child(holder)
 	await get_tree().process_frame
 	(holder.get_node("MicSeat") as XRToolsSnapZone).pick_up_object(unit.get_mic())
+	var pad := preload("res://Scenes/Objects/controllers/n64/n64_controller.tscn").instantiate() as RigidBody3D
+	pad.position = Vector3(-0.4, 0.0, 0.0)
+	add_child(pad)
+	var on_pad := HOLDERS["controller"].instantiate() as N64VruMicHolder
+	add_child(on_pad)
+	await get_tree().process_frame
+	(pad.get_node("MicHolderMount") as XRToolsSnapZone).pick_up_object(on_pad)
 	for i in range(5):
 		await get_tree().physics_frame
 
@@ -509,11 +552,16 @@ func _test_persist() -> void:
 		"persist/and comes back in that socket")
 	var back_holder: N64VruMicHolder = null
 	for n in get_tree().get_nodes_in_group("spawned"):
-		if n is N64VruMicHolder:
+		if n is N64VruMicHolder and (n as N64VruMicHolder).kind == "neck":
 			back_holder = n as N64VruMicHolder
 	_ok(back_holder != null and back_holder.kind == "neck" and back_unit != null
 			and back_holder.held_mic() == back_unit.get_mic(),
 		"persist/the neck holder comes back holding that unit's microphone")
+	var back_on_pad := false
+	for n in get_tree().get_nodes_in_group("spawned"):
+		if n is N64VruMicHolder and (n as N64VruMicHolder).kind == "controller":
+			back_on_pad = (n as N64VruMicHolder).mounted_on is N64Controller
+	_ok(back_on_pad, "persist/and NUS-025 comes back on its controller's grip")
 
 	sp.clear_scene(self)
 	for i in range(10):

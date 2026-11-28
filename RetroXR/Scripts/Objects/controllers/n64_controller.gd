@@ -108,6 +108,13 @@ const DPAD_PIVOT_DROP: float = 0.0022
 const STICK_PIVOT_DROP: float = 0.0125
 
 
+
+func _ready() -> void:
+	super._ready()
+	# NUS-025, the VRU microphone holder, caps the middle grip's tip.
+	N64VruMicHolder.bind_mount(self)
+
+
 func _cache_meshes() -> void:
 	_anim.buttons.clear()
 	for stem: String in FACE:
