@@ -1447,9 +1447,8 @@ func _build_region_names_option(vbox: VBoxContainer) -> void:
 	_region_names_drop = drop
 	AppPrefs.mains_region_changed.connect(_on_mains_for_region_names)
 	vbox.add_child(drop)
-	vbox.add_child(MenuStyle.label(
-		"Genesis or Mega Drive, TurboGrafx-16 or PC Engine. Also the cartridge a game with no known region gets. Starts from your outlet region.",
-		16, MenuStyle.COLOR_LICENSE))
+	vbox.add_child(MenuStyle.hint(
+		"Genesis or Mega Drive, TurboGrafx-16 or PC Engine. Also the cartridge a game with no known region gets. Starts from your outlet region."))
 
 
 ## The dropdown's rows, each with its flag; Original has no region to fly.
@@ -1493,9 +1492,8 @@ func _build_core_identity_options(vbox: VBoxContainer) -> void:
 	drop.item_selected.connect(func(id: Variant) -> void:
 		AppPrefs.set_core_language("" if str(id) == "auto" else str(id)))
 	vbox.add_child(drop)
-	vbox.add_child(MenuStyle.label(
-		"The system language a console starts in where it has one (GameCube, Wii, PSP, DS, Dreamcast), and the language of core options that are translated. Takes effect the next time a console is switched on.",
-		16, MenuStyle.COLOR_LICENSE))
+	vbox.add_child(MenuStyle.hint(
+		"The system language a console starts in where it has one (GameCube, Wii, PSP, DS, Dreamcast), and the language of core options that are translated. Takes effect the next time a console is switched on."))
 
 	vbox.add_child(MenuStyle.spacer(10))
 	_player_name_edit = _add_options_text_field(vbox, "Player Name", AppPrefs.player_name,
@@ -1504,12 +1502,13 @@ func _build_core_identity_options(vbox: VBoxContainer) -> void:
 			if is_instance_valid(_player_name_edit):
 				_player_name_edit.text = AppPrefs.player_name)
 	_player_name_edit.max_length = 32
+	# A name and its field: a setting, so its small print goes on the hint bar.
+	MenuSettingGrid.mark(_player_name_edit.get_parent())
 	_refresh_player_name_placeholder()
 	if RA.is_available():
 		RA.login_changed.connect(_on_ra_login_for_player_name)
-	vbox.add_child(MenuStyle.label(
-		"The name emulators are given: a PSP's nickname, a DS's owner name, a netplay handle. Left empty it is your RetroAchievements name, else your computer's login name, else \"Player\" (shown in the field).",
-		16, MenuStyle.COLOR_LICENSE))
+	vbox.add_child(MenuStyle.hint(
+		"The name emulators are given: a PSP's nickname, a DS's owner name, a netplay handle. Left empty it is your RetroAchievements name, else your computer's login name, else \"Player\" (shown in the field)."))
 
 
 func _refresh_player_name_placeholder() -> void:
@@ -1544,39 +1543,21 @@ func _build_arcade_attract(vbox: VBoxContainer) -> void:
 	MenuStyle.section(vbox, "Arcade")
 	vbox.add_child(MenuStyle.spacer(10))
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.custom_minimum_size = Vector2(0, 68)
-	vbox.add_child(row)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-
-	col.add_child(MenuStyle.label("Arcade Attract Mode", 22, MenuStyle.COLOR_TITLE))
-	col.add_child(MenuStyle.label(
-		"Cabinets, when turned on, show their game's video instead of starting the core until a coin or controller is used.",
-		16, MenuStyle.COLOR_LICENSE))
-
-	row.add_child(VRToggle.create(AppPrefs.arcade_attract_mode, func(on: bool) -> void:
+	_toggle_row(vbox, "Arcade Attract Mode", AppPrefs.arcade_attract_mode, func(on: bool) -> void:
 		AppPrefs.arcade_attract_mode = on
 		# Every cabinet's power button is a switch or a start button by this option.
 		get_tree().call_group("spawned", "refresh_power_switch")
 		AppPrefs.save_prefs()
-	))
+	, Callable(), 68,
+		"Cabinets, when turned on, show their game's video instead of starting the core until a coin or controller is used.")
 
 
 ## How a gun game's foot pedal is worked in a headset, which reads no feet (AppPrefs.arcade_pedal_mode). You are
 ## out of cover while you hold the gun; the gun hand's A or X and the pedal key take cover in every mode.
 func _build_arcade_pedal(vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(10))
-	vbox.add_child(MenuStyle.label("Gun Game Pedal", 22, MenuStyle.COLOR_TITLE))
-	vbox.add_child(MenuStyle.label(
-		"Time Crisis and its kin: holding the gun you are out of cover. A or X (Space, or RB on a pad) always takes cover.",
-		16, MenuStyle.COLOR_LICENSE))
 	# VRDropdown, never OptionButton: every Viewport2Din3D click fires twice.
-	var drop := VRDropdown.create("Take cover", [
+	var drop := VRDropdown.create("Gun Game Pedal", [
 			["A or X only", AppPrefs.PEDAL_BUTTON],
 			["Also the other hand's trigger", AppPrefs.PEDAL_FREE_HAND],
 			["Also by ducking", AppPrefs.PEDAL_DUCK],
@@ -1586,17 +1567,15 @@ func _build_arcade_pedal(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs()
 	)
 	vbox.add_child(drop)
+	vbox.add_child(MenuStyle.hint(
+		"Time Crisis and its kin: holding the gun you are out of cover. A or X (Space, or RB on a pad) always takes cover; this picks what else does."))
 
 
 ## Whether a sit-down cabinet on a moving base moves (AppPrefs.arcade_motion): After Burner's deluxe, Out Run's, Power Drift's, Space Harrier's. Its seat and
 ## cabin tilt a few degrees with the stick or the wheel, and the player in the seat goes with them.
 func _build_arcade_motion(vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(10))
-	vbox.add_child(MenuStyle.label("Cabinet Motion", 22, MenuStyle.COLOR_TITLE))
-	vbox.add_child(MenuStyle.label(
-		"Cockpits that were on a moving base tilt a few degrees with the stick or the wheel, and take you with them. Automatic is on at a desk and off in a headset.",
-		16, MenuStyle.COLOR_LICENSE))
-	var drop := VRDropdown.create("Motion", [
+	var drop := VRDropdown.create("Cabinet Motion", [
 			["Automatic", AppPrefs.MOTION_AUTO],
 			["Always", AppPrefs.MOTION_ON],
 			["Never", AppPrefs.MOTION_OFF],
@@ -1606,6 +1585,8 @@ func _build_arcade_motion(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs()
 	)
 	vbox.add_child(drop)
+	vbox.add_child(MenuStyle.hint(
+		"Cockpits that were on a moving base tilt a few degrees with the stick or the wheel, and take you with them. Automatic is on at a desk and off in a headset."))
 
 
 ## The switch that hands the BIOS-boot core options back to the player.
@@ -1648,6 +1629,8 @@ func _build_file_server_options(vbox: VBoxContainer) -> void:
 
 ## ScreenScraper.fr credentials and scrape preferences.
 func _build_scraper_options(vbox: VBoxContainer) -> void:
+	# For now every option here is ScreenScraper's: one group, under its name.
+	MenuStyle.section(vbox, "ScreenScraper.fr")
 	vbox.add_child(MenuStyle.spacer(10))
 
 	# User credentials
