@@ -159,11 +159,18 @@ func _ship_everything() -> void:
 	MenuThumbBaker.shipping = true
 	var began := Time.get_ticks_msec()
 	var collect_only := "--collect-only" in OS.get_cmdline_user_args()
-	# The old copies and their parts go: what is written now is all there is.
-	for sub in ([] if collect_only else ["parts", ""]):
-		var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_COPIES).path_join(sub)
-		for f in DirAccess.get_files_at(dir):
-			DirAccess.remove_absolute(dir.path_join(f))
+	# The old copies are set aside, not deleted: what is written now is all there
+	# is, and only once it has been checked whole (_settle_ship) do they go. A
+	# step that fails part way puts them back and exits non-zero.
+	var shipped_dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_COPIES)
+	var kept_dir := shipped_dir + ".old"
+	if not collect_only:
+		_remove_tree(kept_dir)
+		if DirAccess.dir_exists_absolute(shipped_dir) and DirAccess.rename_absolute(shipped_dir, kept_dir) != OK:
+			print("[lookprobe] could not set the shipped copies aside: nothing shipped")
+			get_tree().quit(1)
+			return
+		DirAccess.make_dir_recursive_absolute(shipped_dir.path_join("parts"))
 	var tokens: Array = []
 	for token: String in await view.collect_page_tokens():
 		if not _is_mod_token(token):
@@ -196,9 +203,10 @@ func _ship_everything() -> void:
 		if still > 120:
 			print("[lookprobe] nothing moved for 120 s: %d left: %s" % [waiting.size(), ", ".join(PackedStringArray(waiting.keys().slice(0, 20)))])
 			break
-	_ship_pictures(tokens)
-	if baker.write_copy_manifest() != OK:
-		print("[lookprobe] could not write the copies' manifest")
+	var pictures_left_out := _ship_pictures(tokens)
+	var manifest_err := baker.write_copy_manifest()
+	if manifest_err != OK:
+		print("[lookprobe] could not write the copies' manifest (%s)" % error_string(manifest_err))
 	var missing := PackedStringArray()
 	for token: String in tokens:
 		if not baker.shipped_copies.has(token):
@@ -207,7 +215,29 @@ func _ship_everything() -> void:
 		baker._shipper.wrote_parts if baker._shipper != null else 0, (Time.get_ticks_msec() - began) / 1000,
 		missing.size(), ", ".join(missing)])
 	MenuThumbBaker.shipping = false
+	var whole := missing.is_empty() and pictures_left_out == 0 and manifest_err == OK \
+		and FileAccess.file_exists(MenuThumbBaker.COPY_MANIFEST)
+	if not whole:
+		# The shipped set stays as it was: the new one is thrown away.
+		_remove_tree(shipped_dir)
+		DirAccess.rename_absolute(kept_dir, shipped_dir)
+		print("[lookprobe] SHIP FAILED: %d with no copy, %d pictures left out, manifest %s: the old copies are back"
+			% [missing.size(), pictures_left_out, error_string(manifest_err)])
+		get_tree().quit(1)
+		return
+	_remove_tree(kept_dir)
+	print("[lookprobe] SHIP OK: %d copies, every picture, the manifest" % baker.shipped_copies.size())
 	get_tree().quit(0)
+
+
+static func _remove_tree(dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	for sub in DirAccess.get_directories_at(dir):
+		_remove_tree(dir.path_join(sub))
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
 
 
 static func _is_mod_token(token: String) -> bool:
@@ -217,7 +247,8 @@ static func _is_mod_token(token: String) -> bool:
 
 
 ## Write every token picture baked this run where the game ships them from.
-func _ship_pictures(tokens: Array = []) -> void:
+## How many it left out.
+func _ship_pictures(tokens: Array = []) -> int:
 	var view: Variant = _menu.call("spawn_view")
 	var baker: MenuThumbBaker = view._thumbs
 	var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_DIR)
@@ -260,6 +291,7 @@ func _ship_pictures(tokens: Array = []) -> void:
 	print("[lookprobe] shipped what %d kinds of thing load" % loads.size())
 	print("[lookprobe] shipped %d pictures to %s; left out %d: %s"
 		% [wrote, dir, skipped.size(), ", ".join(skipped)])
+	return skipped.size()
 
 
 ## One system's games: how the page opens, a screen further down, and a game's page.

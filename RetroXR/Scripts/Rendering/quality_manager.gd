@@ -1584,10 +1584,7 @@ func apply_device_defaults() -> void:
 func apply_eye_buffer_scale() -> void:
 	if not supports_eye_buffer_scale():
 		return
-	var xr := XRServer.find_interface("OpenXR")
-	xr.set("render_target_size_multiplier", eye_buffer_scale)
-	if foveation_live():
-		_schedule_vrs_refresh()
+	_resize_eye_buffer(eye_buffer_scale)
 
 
 ## The rates this runtime will accept, straight from xrEnumerateDisplayRefreshRatesFB.
@@ -2334,10 +2331,27 @@ func set_runtime_detail_cull(k: float) -> void:
 func set_runtime_eye_ceiling(ceiling: float) -> void:
 	if not supports_eye_buffer_scale():
 		return
+	_resize_eye_buffer(eye_buffer_scale if ceiling < 0.0 else minf(eye_buffer_scale, ceiling))
+
+
+## Set the eye buffer's size. The foveation map is sized FROM the eye buffer, so
+## it is taken off the viewport first and a new one made once the swapchain has
+## the new size (_refresh_vrs_after_resize): left on, every frame until then
+## built a framebuffer of the new eye buffer and the old map, which Godot refuses
+## ("All textures in a framebuffer should be the same size", a null framebuffer,
+## a draw list that never began) -- the quality governor stepping the eye buffer
+## down on a Quest drew 12 frames that way.
+func _resize_eye_buffer(scale: float) -> void:
 	var xr := XRServer.find_interface("OpenXR")
-	var scale := eye_buffer_scale if ceiling < 0.0 else minf(eye_buffer_scale, ceiling)
+	var refresh := foveation_live()
+	if refresh:
+		var root := get_tree().root
+		root.vrs_mode = Viewport.VRS_DISABLED
+		RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
 	xr.set("render_target_size_multiplier", scale)
-	if foveation_live():
+	print("[QualityManager] eye buffer x%.3f%s" % [scale,
+		": foveation map off until it is made again at the new size" if refresh else ""])
+	if refresh:
 		_schedule_vrs_refresh()
 
 

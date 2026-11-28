@@ -254,6 +254,35 @@ func _group_shipped() -> void:
 	_ok(named.has("Node3D") and named.has("Node") and named.has("Object"),
 		"shipped/a thing is written down by its engine classes too")
 	thing.free()
+	# A thing whose look takes the outlet region is built here when the player's is
+	# not the one it was shipped for; a token naming its own region never is.
+	var saved_region := MenuThumbBaker._manifest_region
+	MenuThumbBaker.touch_override = {"classes": {}, "ids": {}, "shadowed": {}, "versions": {}}
+	MenuThumbBaker._manifest["power_strip"] = {"c": PackedStringArray(), "l": PackedStringArray(), "r": true}
+	MenuThumbBaker._manifest["as:jpn:power_brick:hvc_ac_adapter"] = {"c": PackedStringArray(), "l": PackedStringArray(), "r": true}
+	MenuThumbBaker._manifest_region = AppPrefs.mains_region
+	_ok(not MenuThumbBaker.region_bound("power_strip"), "shipped/a region-bound thing in its own region is shipped")
+	MenuThumbBaker._manifest_region = "not-" + AppPrefs.mains_region
+	_ok(MenuThumbBaker.region_bound("power_strip") and MenuThumbBaker.needs_own_build("power_strip"),
+		"shipped/in another region it is built here")
+	_ok(not MenuThumbBaker.region_bound("as:jpn:power_brick:hvc_ac_adapter"),
+		"shipped/a token naming its own region is not region-bound")
+	_ok(not MenuThumbBaker.region_bound("table"), "shipped/a thing that never reads the region is not")
+	MenuThumbBaker._manifest_region = saved_region
+	var reader := Node3D.new()
+	var region_script := GDScript.new()
+	region_script.source_code = "extends Node3D
+func f() -> String:
+	return AppPrefs.mains_region
+"
+	region_script.reload()
+	var inner := Node3D.new()
+	inner.set_script(region_script)
+	reader.add_child(inner)
+	_ok(MenuThumbBaker.reads_region(reader), "shipped/a thing with a script reading the region is found")
+	inner.set_script(null)
+	_ok(not MenuThumbBaker.reads_region(reader), "shipped/and one without is not")
+	reader.free()
 	MenuThumbBaker.touch_override = null
 	MenuThumbBaker._manifest = saved_manifest
 	MenuThumbBaker._manifest_read = saved_read

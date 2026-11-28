@@ -294,7 +294,7 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	if not bake_shipped:
 		# A thing a running mod may change shows its own picture once one is made
 		# here, and the shipped one until then (asked for below, as any other).
-		var touched := not mods_touching(token).is_empty()
+		var touched := needs_own_build(token)
 		if not touched or not FileAccess.file_exists(DIR.path_join(_token_key(token) + ".png")):
 			var shipped := _shipped_picture(token)
 			if shipped != null:
@@ -627,7 +627,7 @@ func _bake(job: Dictionary) -> void:
 	# until it has been, its shipped copy stands in for it. The match is by class,
 	# and wide: a mod hooking every RcaPlug to dress its own adapter's plugs would
 	# otherwise have taken thirty cables' copies away for nothing.
-	var touched := shipped_there and not mods_touching(job_token).is_empty()
+	var touched := shipped_there and needs_own_build(job_token)
 	if shipped_there and not touched:
 		thing = await _load_copy(shipped_copy_path(job_token), true)
 	if thing == null:
@@ -635,8 +635,9 @@ func _bake(job: Dictionary) -> void:
 	# A tile's thing only: a picture asked for keeps the shipped picture standing
 	# in, and is wanted below as any thing with no copy is.
 	if thing == null and touched and not may_build_now() and bool(job.get("only_thing", false)):
+		# Wanted (once), and NOT deferred: deferred, a tile asking again (its
+		# stand-in let go, another page showing it) was refused the stand-in too.
 		_want(job)
-		_deferred[key] = true
 		thing = await _load_copy(shipped_copy_path(job_token), true)
 	var from_twin := thing != null
 	if from_twin and bool(job.get("only_thing", false)):
@@ -1019,7 +1020,25 @@ static func shipped_copy_path(token: String) -> String:
 
 static func has_shipped_copy(token: String) -> bool:
 	return not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token)) \
-		and mods_touching(token).is_empty()
+		and not needs_own_build(token)
+
+
+## Whether `token`'s thing must be built here, its shipped copy and picture only
+## standing in until it has been: a running mod changes it (mods_touching), or it
+## takes the player's outlet region (a power strip's sockets and plug) and the
+## game shipped it for another.
+static func needs_own_build(token: String) -> bool:
+	return not mods_touching(token).is_empty() or region_bound(token)
+
+
+## The ship step marks a thing whose scripts read the outlet region ("r"); a
+## token that names its region ("as:jpn:...") is that region's whatever the
+## player's, and so is not.
+static func region_bound(token: String) -> bool:
+	_read_manifest()
+	if token.begins_with("as:") or not bool((_manifest.get(token, {}) as Dictionary).get("r", false)):
+		return false
+	return AppPrefs.mains_region != _manifest_region
 
 
 ## ── What mods change of a shipped thing ──────────────────────────────────────
@@ -1036,6 +1055,8 @@ static func has_shipped_copy(token: String) -> bool:
 const COPY_MANIFEST := "res://Textures/menu_copies/manifest.json"
 static var _manifest: Dictionary = {}
 static var _manifest_read := false
+## The outlet region the ship step built the region-bound things for.
+static var _manifest_region := ""
 ## The mods' touch index (ModManager.touch_index) for the mod list it was made for.
 static var _touch: Dictionary = {}
 static var _touch_stamp := "-"
@@ -1056,6 +1077,7 @@ static func _read_manifest() -> void:
 		return
 	var names: Array = (data as Dictionary).get("names", [])
 	var things: Dictionary = (data as Dictionary).get("things", {})
+	_manifest_region = str((data as Dictionary).get("region", ""))
 	for token: String in things:
 		var row: Dictionary = things[token]
 		var hooked := PackedStringArray()
@@ -1064,7 +1086,7 @@ static func _read_manifest() -> void:
 		var loads := PackedStringArray()
 		for i: Variant in row.get("l", []):
 			loads.append(str(names[int(i)]))
-		_manifest[token] = {"c": hooked, "l": loads}
+		_manifest[token] = {"c": hooked, "l": loads, "r": bool(row.get("r", false))}
 	print("[Thumbs] shipped copies' manifest: %d things" % _manifest.size())
 
 
@@ -1281,6 +1303,24 @@ static func hook_names(thing: Node) -> PackedStringArray:
 	return out
 
 
+## Whether any script in `thing` reads the outlet region (its source names
+## mains_region): what it looks like then depends on the player's, and its
+## shipped copy is only right for the region it was shipped in. The ship step
+## runs in the editor, where the source is there to read.
+static func reads_region(thing: Node) -> bool:
+	var nodes: Array[Node] = [thing]
+	nodes.append_array(thing.find_children("*", "", true, false))
+	var seen := {}
+	for n: Node in nodes:
+		var script := n.get_script() as Script
+		while script != null and not seen.has(script):
+			seen[script] = true
+			if script.source_code.contains("mains_region"):
+				return true
+			script = script.get_base_script()
+	return false
+
+
 ## The ship step's manifest (COPY_MANIFEST): every name and file once, each thing
 ## listing its own by number.
 func write_copy_manifest() -> Error:
@@ -1290,6 +1330,8 @@ func write_copy_manifest() -> Error:
 	for token: String in shipped_rows:
 		var row: Dictionary = shipped_rows[token]
 		var out := {"c": [], "l": []}
+		if bool(row.get("r", false)):
+			out["r"] = 1
 		for key: String in ["c", "l"]:
 			for name: Variant in row[key]:
 				if not index.has(str(name)):
@@ -1300,7 +1342,7 @@ func write_copy_manifest() -> Error:
 	var file := FileAccess.open(COPY_MANIFEST, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"version": 1, "names": names, "things": things}))
+	file.store_string(JSON.stringify({"version": 1, "region": AppPrefs.mains_region, "names": names, "things": things}))
 	file.close()
 	print("[Thumbs] ship: manifest of %d things, %d names" % [things.size(), names.size()])
 	return OK
@@ -1322,7 +1364,8 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
 		return
 	shipped_copies[token] = file
-	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate()}
+	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate(),
+		"r": reads_region(thing)}
 	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
 		FileAccess.get_file_as_bytes(file).size() / 1024])
 

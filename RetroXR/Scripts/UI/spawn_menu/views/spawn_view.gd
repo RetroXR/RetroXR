@@ -1094,7 +1094,7 @@ func _turn_tile(btn: Button, dir: int) -> bool:
 	btn.set_meta(META_HOLD_SHOWN, id)
 	btn.tooltip_text = _variant_tip(label, true)
 	if btn.has_node("TileName"):
-		_lay_variant_strip(btn)
+		_lay_variant_strip(btn, 1 if dir >= 0 else -1)
 		_say_on_tile(btn, label)
 	var token := str(token_of.call("" if next == 0 else id))
 	print("[Spawn] %s: turned to %s (%d of %d), now its default; token %s" % [
@@ -1146,15 +1146,13 @@ func _retoken_tile(btn: Button, token: String, dir: int) -> void:
 	var stage := _spawn_stage_for(btn)
 	if stage != null:
 		stage.turn_to(btn, token, dir)
-## The most colors a tile's strip shows before it says "+N".
-const VARIANT_DOTS := 4
 
 
-## A tile's colors: a small dark pill in its top right corner holding a dot of
-## each color it comes in, the one a press gives first and ringed, and "+N"
-## for the rest. It says two things a lone circle did not: that there are
-## several, and which you get.
-func _lay_variant_strip(btn: Button) -> void:
+## A tile's colors: a small dark pill in its top right corner, the color a press
+## gives large in its middle, the ones turning left and right give either side of
+## it, and where it is in the ring ("3/35") when they do not all fit. `turned`
+## (+1, -1) slides it the way a turn went.
+func _lay_variant_strip(btn: Button, turned := 0) -> void:
 	var old := btn.get_node_or_null("TileVariants")
 	if old != null:
 		btn.remove_child(old)
@@ -1163,51 +1161,88 @@ func _lay_variant_strip(btn: Button) -> void:
 	if variants.size() < 2:
 		return
 	var shown_id := str(btn.get_meta(META_HOLD_SHOWN, ""))
-	var ordered: Array = []
-	for variant: Dictionary in variants:
-		if str(variant.get("id", "")) == shown_id:
-			ordered.push_front(variant)
-		else:
-			ordered.append(variant)
+	var at := 0
+	for i in variants.size():
+		if str((variants[i] as Dictionary).get("id", "")) == shown_id:
+			at = i
+	# A window on the ring of colors with the one a press gives in its middle: the
+	# dots to its left are what turning left gives, to its right turning right
+	# (_turn_tile, -1 and +1), as far as VARIANT_SIDE each way. It listed the shown
+	# one first and then the rest from the top, which said nothing of either side.
+	var side := mini(VARIANT_SIDE, (variants.size() - 1) / 2)
+	var right := mini(VARIANT_SIDE, variants.size() - 1 - side)
 	var pill := PanelContainer.new()
 	pill.name = "TileVariants"
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.clip_contents = true
 	var plate := MenuStyle.rounded(Color(0, 0, 0, 0.55), 11)
 	plate.content_margin_left = 6
 	plate.content_margin_right = 7
 	plate.content_margin_top = 3
 	plate.content_margin_bottom = 3
 	pill.add_theme_stylebox_override("panel", plate)
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 5)
+	pill.add_child(line)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 3)
+	row.add_theme_constant_override("separation", VARIANT_GAP)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	pill.add_child(row)
-	for i in mini(ordered.size(), VARIANT_DOTS):
+	line.add_child(row)
+	var middle: TextureRect = null
+	for offset in range(-side, right + 1):
+		var variant: Dictionary = variants[posmod(at + offset, variants.size())]
 		var dot := TextureRect.new()
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot.texture = _hold_icon(SystemModelRegistry.variant_color(ordered[i]))
+		dot.texture = _hold_icon(SystemModelRegistry.variant_color(variant))
 		dot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		dot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		# The one a press gives is the larger; the others are what holding offers.
-		var px := 16 if i == 0 else 12
+		# The one a press gives is the larger; the farther out, the fainter.
+		var px := 16 if offset == 0 else 12
 		dot.custom_minimum_size = Vector2(px, px)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		if i > 0:
-			dot.modulate.a = 0.85
+		dot.modulate.a = 1.0 if offset == 0 else (0.85 if absi(offset) == 1 else 0.55)
+		dot.pivot_offset = Vector2(px, px) * 0.5
 		row.add_child(dot)
-	if ordered.size() > VARIANT_DOTS:
-		var more := Label.new()
-		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		more.text = "+%d" % (ordered.size() - VARIANT_DOTS)
-		more.add_theme_font_size_override("font_size", 12)
-		more.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
-		row.add_child(more)
+		if offset == 0:
+			middle = dot
+	if variants.size() > side + right + 1:
+		var where := Label.new()
+		where.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		where.text = "%d/%d" % [at + 1, variants.size()]
+		where.add_theme_font_size_override("font_size", 12)
+		where.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
+		where.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(where)
 	pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	pill.offset_right = -6
 	pill.offset_top = 6
 	btn.add_child(pill)
+	if turned != 0:
+		_slide_variant_strip.call_deferred(row, middle, turned)
+
+
+## Each dot and the gap after it, as the strip lays them out.
+const VARIANT_SIDE := 2
+const VARIANT_GAP := 3
+const VARIANT_SLIDE_SEC := 0.18
+
+
+## The strip just turned `turned` (+1 right, -1 left): it slides one dot the other
+## way into place and the new middle swells, as the thing in the box turns.
+func _slide_variant_strip(row: Control, middle: Control, turned: int) -> void:
+	if not is_instance_valid(row) or not row.is_inside_tree():
+		return
+	var rest_x := row.position.x
+	row.position.x = rest_x + float(turned) * (12 + VARIANT_GAP)
+	var tween := row.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(row, "position:x", rest_x, VARIANT_SLIDE_SEC)
+	if is_instance_valid(middle):
+		middle.scale = Vector2(0.6, 0.6)
+		var pop := middle.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pop.tween_property(middle, "scale", Vector2.ONE, VARIANT_SLIDE_SEC + 0.06)
 
 
 ## Swatches drawn so far, by color: a page of rows asks for the same few.
@@ -3397,6 +3432,11 @@ func _collect_tile_tokens(into: Dictionary) -> void:
 		if token.is_empty():
 			continue
 		into[token] = true
+		# A power row shows the player's region's model: every region's is shipped.
+		for v: Variant in (btn.get_meta(META_POWER_ROW, {}) as Dictionary).get("variants", []):
+			var region_token := str((v as Dictionary).get("token", ""))
+			if not region_token.is_empty():
+				into[region_token] = true
 		var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
 		var token_of: Callable = btn.get_meta(META_HOLD_TOKEN_OF, Callable())
 		if not token_of.is_valid():
@@ -3805,7 +3845,12 @@ func _power_row_button(row: Dictionary) -> Button:
 	return btn
 
 
+## A power row's own row (PowerSpawnRows): every model it comes in, a region's each.
+const META_POWER_ROW := &"power_row"
+
+
 func _wire_power_row(btn: Button, row: Dictionary) -> void:
+	btn.set_meta(META_POWER_ROW, row)
 	var hold := HoldPress.attach(btn)
 	hold.clicked.connect(func() -> void:
 		var chosen := _power_row_default(row)
