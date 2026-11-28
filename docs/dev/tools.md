@@ -127,3 +127,27 @@ and PCB photos, 21 of the 101. Score the SHIPPED file (`CompressedTexture2D.load
 alpha texture's invisible pixels are rewritten by `fix_alpha_border` (compare premultiplied
 colour), ETC2 PADS a side that is not a multiple of 4 while ASTC STRETCHES it (align by crop
 and by resize respectively), and GDScript prints booleans in lower case.
+
+## The spawn menu's shipped pictures and copies
+
+Every thing the menu's pages show (each spawn tab, each system's page, every color
+a tile turns to) ships with the game twice: a flat picture
+(`res://Textures/menu_thumbs/`, WebP) and a COPY of what it draws
+(`res://Textures/menu_copies/`, Git LFS), which a headset stands on its tile from
+the first launch: it never builds a thing in front of the player, so without one a
+tile stays flat. Re-run the ship step after adding or changing a model the menu
+shows, then the editor's import, and commit both folders:
+
+```bash
+"$godot" --path RetroXR --resolution 640x480 --position 20,20 \
+    res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --no-mods --out=/tmp/ship
+```
+
+It refuses to run with a mod mounted (`--no-mods`: a mod may dress the game's own
+things), clears the old copies, and builds every thing for real (about 90 s on a
+desk). `MenuCopyShipper` writes each mesh and texture with no file of its own ONCE
+under `parts/`, named by its content, and every copy refers to it: 236 copies are
+20 MB, where saving each whole was 557 MB for 394. A copy that is stale (its model
+changed since) still loads and shows the old look until the step is re-run.
+`FLAG_CHANGE_PATH` does not set a saved resource's path in 4.7.2: the shipper calls
+`take_over_path`, without which every copy embedded its meshes again.
