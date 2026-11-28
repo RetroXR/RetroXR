@@ -163,6 +163,9 @@ static func slow_msec() -> float:
 
 ## Pictures kept in memory (256 x 256 RGBA: a quarter megabyte each).
 static func keep_count() -> int:
+	# The ship step writes every picture at its end: none may be let go before.
+	if shipping:
+		return 100000
 	return 96 if _on_quest() else 320
 
 

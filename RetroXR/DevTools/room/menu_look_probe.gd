@@ -158,8 +158,9 @@ func _ship_everything() -> void:
 	var baker: MenuThumbBaker = view._thumbs
 	MenuThumbBaker.shipping = true
 	var began := Time.get_ticks_msec()
+	var collect_only := "--collect-only" in OS.get_cmdline_user_args()
 	# The old copies and their parts go: what is written now is all there is.
-	for sub in ["parts", ""]:
+	for sub in ([] if collect_only else ["parts", ""]):
 		var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_COPIES).path_join(sub)
 		for f in DirAccess.get_files_at(dir):
 			DirAccess.remove_absolute(dir.path_join(f))
@@ -168,6 +169,13 @@ func _ship_everything() -> void:
 		if not _is_mod_token(token):
 			tokens.append(token)
 	print("[lookprobe] shipping %d things" % tokens.size())
+	# `--collect-only`: the tokens, and nothing built or written.
+	if "--collect-only" in OS.get_cmdline_user_args():
+		tokens.sort()
+		print("[lookprobe] tokens: %s" % ", ".join(PackedStringArray(tokens)))
+		MenuThumbBaker.shipping = false
+		get_tree().quit(0)
+		return
 	var waiting := {}
 	for token: String in tokens:
 		if baker.get_or_request_token(token, true) == null:

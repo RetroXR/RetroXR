@@ -3347,43 +3347,61 @@ func _prepare_menu() -> void:
 ## Every token the menu's pages stand for, with every color a tile turns to:
 ## walks the spawn tabs and each system's page as a player would open them.
 ## For the ship step (menu_look_probe --copies); nothing calls it in a game.
+## Rows only a headset's menu has: shipped too, though a desk never shows them.
+const HEADSET_ONLY_ROWS := [["Keyboard Receiver", "keyboard_receiver"], ["Mouse Receiver", "mouse_receiver"]]
+
+
 func collect_page_tokens() -> Array:
 	var began := Time.get_ticks_msec()
 	var tokens := {}
+	for row: Array in HEADSET_ONLY_ROWS:
+		tokens[str(row[1])] = true
 	await _until_tiled()
 	_collect_tile_tokens(tokens)
 	var ids := _system_tab_ids()
 	if _systems_browser != null:
 		for id: String in ids:
+			# The page fills after it opens (a frame or more later): wait for its
+			# fill to START before waiting for it to end, or this reads the page
+			# before it (34 of 82 system pages were missed that way, NES among them).
+			var gen := _populate_gen
 			_systems_browser.open_system(id)
+			for i in 120:
+				if _populate_gen != gen:
+					break
+				await get_tree().process_frame
 			await _until_tiled()
+			var before := tokens.size()
 			_collect_tile_tokens(tokens)
+			print("[SpawnView] collect: %s page, %d things new (populate %s)" % [id, tokens.size() - before,
+				"started" if _populate_gen != gen else "NEVER STARTED"])
 		_systems_browser.show_home()
 	print("[SpawnView] the menu's pages stand for %d things (%d systems, colors included), found in %d ms"
 		% [tokens.size(), ids.size(), Time.get_ticks_msec() - began])
 	return tokens.keys()
 
 
-## The tokens of the tiles standing now, and every color each one can turn to.
+## The tokens of the rows on the pages now built, and every color each can turn
+## to. Read off the ROWS (every spawn row carries its token, tile or not): a
+## page whose rows were still waiting to be made tiles said nothing when this
+## read the tiles (the NES page's, one walk).
 func _collect_tile_tokens(into: Dictionary) -> void:
-	for token: String in _spawn_tile_art.keys():
+	for node: Node in find_children("*", "Button", true, false):
+		var btn := node as Button
+		if btn.is_queued_for_deletion():
+			continue
+		var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+		if token.is_empty():
+			continue
 		into[token] = true
-		for art: Variant in _spawn_tile_art[token]:
-			if not is_instance_valid(art):
-				continue
-			var btn := (art as Node).get_parent()
-			while btn != null and not btn.has_meta(META_HOLD_VARIANTS):
-				btn = btn.get_parent()
-			if btn == null:
-				continue
-			var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
-			var token_of: Callable = btn.get_meta(META_HOLD_TOKEN_OF, Callable())
-			if not token_of.is_valid():
-				continue
-			for v in variants.size():
-				var other := str(token_of.call("" if v == 0 else str((variants[v] as Dictionary).get("id", ""))))
-				if not other.is_empty():
-					into[other] = true
+		var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
+		var token_of: Callable = btn.get_meta(META_HOLD_TOKEN_OF, Callable())
+		if not token_of.is_valid():
+			continue
+		for v in variants.size():
+			var other := str(token_of.call("" if v == 0 else str((variants[v] as Dictionary).get("id", ""))))
+			if not other.is_empty():
+				into[other] = true
 
 
 ## Until the page being filled is filled and its rows are all tiles (10 s at most).
@@ -4111,8 +4129,8 @@ func _populate_controllers_tab() -> void:
 	# are standing on, and there is nothing to gain: the point of a receiver is to
 	# free the Quest controllers, and a desktop player has none.
 	if MenuStyle.is_vr_mode():
-		_controllers_vbox.add_child(_spawn_row("Keyboard Receiver", "keyboard_receiver"))
-		_controllers_vbox.add_child(_spawn_row("Mouse Receiver", "mouse_receiver"))
+		for row: Array in HEADSET_ONLY_ROWS:
+			_controllers_vbox.add_child(_spawn_row(str(row[0]), str(row[1])))
 
 	_controllers_vbox.add_child(HSeparator.new())
 	_controllers_vbox.add_child(MenuStyle.header("DETECTED PADS", 20))
