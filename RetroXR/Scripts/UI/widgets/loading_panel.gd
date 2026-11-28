@@ -65,6 +65,7 @@ var _tones := {
 	"track": Color(0.20, 0.212, 0.25), "fill": Color(0.22, 0.47, 0.95), "bad": Color(0.97, 0.43, 0.43),
 }
 var _brand_label: Label3D = null
+var _c_detail_gap: Control = null
 var _layer: CanvasLayer = null
 ## The curtain has a layer of its own, unscaled and anchored to the viewport: it must cover the
 ## picture at every window size at every moment, which a layer scaled with the window and sized by
@@ -97,6 +98,7 @@ func _ensure() -> void:
 		_progress_material = bar.get_surface_override_material(0) as ShaderMaterial
 	_resolved = true
 	_apply_theme()
+	_fit_detail(_detail_label != null and not _detail_label.text.is_empty())
 	if _use_2d():
 		_build_2d()
 
@@ -216,16 +218,22 @@ func _apply_theme() -> void:
 		_progress_material.set_shader_parameter("track_color", _tones["track"])
 		_progress_material.set_shader_parameter("fill_color", _tones["fill"])
 		_progress_material.set_shader_parameter("failed_color", _tones["bad"])
-	var heading := MenuTheme.font("heading")
-	var body := MenuTheme.font("body")
-	for pair: Array in [[_brand_label, "dim", heading], [_title_label, "text", heading],
-			[_status_label, "dim", heading], [_percent_label, "soft", body], [_detail_label, "dim", body]]:
+	# ONE font, the menu's own, at sizes only: a heading font on some lines and the
+	# body's on others read as two screens stuck together.
+	var font := ui_font()
+	for pair: Array in [[_brand_label, "dim"], [_title_label, "text"],
+			[_status_label, "dim"], [_percent_label, "soft"], [_detail_label, "dim"]]:
 		var label := pair[0] as Label3D
 		if label == null:
 			continue
 		label.modulate = _tones[pair[1]]
-		if pair[2] != null:
-			label.font = pair[2]
+		label.font = font
+
+
+## The font the menu's text is drawn in: the theme's, else the project's.
+static func ui_font() -> Font:
+	var themed := MenuTheme.theme().default_font
+	return themed if themed != null else ThemeDB.fallback_font
 
 
 ## A caller's ALL-CAPS title as the menu writes its titles; one in mixed case is
@@ -276,6 +284,31 @@ func set_detail(rows: PackedStringArray) -> void:
 	_detail_label.text = "\n".join(rows)
 	if _c_detail != null:
 		_c_detail.text = _detail_label.text
+	_fit_detail(not rows.is_empty())
+
+
+## No detail: its row is taken out, so the card does not stand taller at the foot
+## than at the head. In the headset the card is shortened by the row (44 of the
+## rhythm's pixels, 12.5 mm each) and raised by half of it, the rest staying put.
+const DETAIL_ROW_M := 0.55
+const CARD_HEIGHT_M := 4.46
+const CARD_Y := 1.65
+
+
+func _fit_detail(shown: bool) -> void:
+	if _c_detail != null:
+		_c_detail.visible = shown
+		if _c_detail_gap != null:
+			_c_detail_gap.visible = shown
+	var card := _screen.get_node_or_null("Card") as MeshInstance3D if _screen != null else null
+	if card == null or not (card.mesh is QuadMesh):
+		return
+	var mat := (card.mesh as QuadMesh).material as ShaderMaterial
+	if mat == null:
+		return
+	var height := CARD_HEIGHT_M if shown else CARD_HEIGHT_M - DETAIL_ROW_M
+	mat.set_shader_parameter("card_size", Vector2(7.0, height))
+	card.position.y = CARD_Y if shown else CARD_Y + DETAIL_ROW_M * 0.5
 
 
 func set_progress(value: float) -> void:
@@ -417,7 +450,7 @@ func _build_2d() -> void:
 	box.content_margin_left = 44
 	box.content_margin_right = 44
 	box.content_margin_top = 34
-	box.content_margin_bottom = 32
+	box.content_margin_bottom = 30
 	box.shadow_color = Color(0, 0, 0, 0.45)
 	box.shadow_size = 28
 	box.shadow_offset = Vector2(0, 8)
@@ -426,8 +459,10 @@ func _build_2d() -> void:
 	frame.custom_minimum_size = Vector2(560, 0)
 	centre.add_child(frame)
 
+	# The rhythm, top to bottom (the headset's card is laid out from these same numbers,
+	# a pixel to 12.5 mm): logo, wordmark, the title, the step, the bar, percent, detail.
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 0)
 	frame.add_child(column)
 
 	var icon := TextureRect.new()
@@ -436,26 +471,25 @@ func _build_2d() -> void:
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size = Vector2(128, 65)
 	column.add_child(icon)
-
-	var brand := _label_2d("R E T R O   X R", 13, _tones["dim"])
-	brand.theme_type_variation = &"GroupLabel"
-	column.add_child(brand)
-	column.add_child(_gap_2d(8))
-	_c_title = _label_2d("Loading", 34, _tones["text"])
+	column.add_child(_gap_2d(10))
+	column.add_child(_label_2d("R E T R O   X R", 13, _tones["dim"], 18))
+	column.add_child(_gap_2d(22))
+	_c_title = _label_2d("Loading", 34, _tones["text"], 44)
 	column.add_child(_c_title)
-	_c_status = _label_2d("PREPARING ROOM", 14, _tones["dim"])
-	_c_status.theme_type_variation = &"GroupLabel"
-	column.add_child(_c_status)
 	column.add_child(_gap_2d(6))
-
+	_c_status = _label_2d("PREPARING ROOM", 14, _tones["dim"], 20)
+	column.add_child(_c_status)
+	column.add_child(_gap_2d(20))
 	_c_bar = Bar2D.new()
 	_c_bar.panel = self
 	_c_bar.custom_minimum_size = Vector2(0, 10)
 	column.add_child(_c_bar)
-
-	_c_percent = _label_2d("0%", 16, _tones["soft"])
+	column.add_child(_gap_2d(12))
+	_c_percent = _label_2d("0%", 16, _tones["soft"], 22)
 	column.add_child(_c_percent)
-	_c_detail = _label_2d("", 14, _tones["dim"])
+	_c_detail_gap = _gap_2d(4)
+	column.add_child(_c_detail_gap)
+	_c_detail = _label_2d("", 14, _tones["dim"], 20)
 	column.add_child(_c_detail)
 
 	# What the 3D labels hold now, in case anything was said before this was built.
@@ -463,6 +497,7 @@ func _build_2d() -> void:
 		_c_title.text = _title_label.text
 	if _detail_label != null:
 		_c_detail.text = _detail_label.text
+	_fit_detail(not _c_detail.text.is_empty())
 	_fit_2d()
 	# At once when the window moves, not on the next _process: that is a frame drawn with the
 	# screen sized for the old window.
@@ -472,9 +507,13 @@ func _build_2d() -> void:
 	_sync_layer_visibility()
 
 
-func _label_2d(text: String, size: int, color: Color) -> Label:
+func _label_2d(text: String, size: int, color: Color, line := 0) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_font_override("font", ui_font())
+	if line > 0:
+		l.custom_minimum_size.y = line
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", size)

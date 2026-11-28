@@ -5,7 +5,8 @@
 [ext_resource type="Shader" path="res://Shaders/loading_progress.gdshader" id="3_progress"]
 [ext_resource type="Shader" path="res://Shaders/loading_card.gdshader" id="4_card"]
 
-; Colors here are RetroXR Dark's; LoadingPanel lays the menu theme in use over them
+; Laid out as the desktop's flat card is (LoadingPanel._build_2d), one of its pixels
+; 12.5 mm here: the same rhythm, the same sizes. Colors here are RetroXR Dark's; LoadingPanel lays the menu theme in use over them
 ; (_apply_theme), so the screen is the menu's whatever theme the player picked.
 
 [sub_resource type="StandardMaterial3D" id="Mat_curtain"]
@@ -26,8 +27,8 @@ size = Vector2(44, 30)
 resource_local_to_scene = true
 render_priority = 22
 shader = ExtResource("4_card")
-shader_parameter/quad_size = Vector2(7.6, 4.6)
-shader_parameter/card_size = Vector2(7.0, 4.0)
+shader_parameter/quad_size = Vector2(7.6, 5.06)
+shader_parameter/card_size = Vector2(7.0, 4.46)
 shader_parameter/radius = 0.24
 shader_parameter/border = 0.012
 shader_parameter/shadow = 0.28
@@ -35,7 +36,7 @@ shader_parameter/shadow_alpha = 0.55
 
 [sub_resource type="QuadMesh" id="Mesh_card"]
 material = SubResource("Mat_card")
-size = Vector2(7.6, 4.6)
+size = Vector2(7.6, 5.06)
 
 [sub_resource type="StandardMaterial3D" id="Mat_icon"]
 transparency = 1
@@ -50,7 +51,7 @@ render_priority = 24
 ; The headset alone, cut out of the app icon's square (488 x 248).
 [sub_resource type="QuadMesh" id="Mesh_icon"]
 material = SubResource("Mat_icon")
-size = Vector2(1.62, 0.823)
+size = Vector2(1.6, 0.8125)
 
 [sub_resource type="ShaderMaterial" id="Mat_progress"]
 resource_local_to_scene = true
@@ -58,10 +59,10 @@ render_priority = 23
 shader = ExtResource("3_progress")
 shader_parameter/progress = 0.0
 shader_parameter/failed = false
-shader_parameter/bar_size = Vector2(5.6, 0.14)
+shader_parameter/bar_size = Vector2(5.9, 0.125)
 
 [sub_resource type="QuadMesh" id="Mesh_progress"]
-size = Vector2(5.6, 0.14)
+size = Vector2(5.9, 0.125)
 
 [node name="LoadingPanel" type="Node3D"]
 script = ExtResource("1_panel")
@@ -75,29 +76,29 @@ mesh = SubResource("Mesh_curtain")
 
 ; The menu's panel: one rounded card, its border and shadow drawn by its shader.
 [node name="Card" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 1.75, -10.06)
+position = Vector3(0, 1.65, -10.06)
 cast_shadow = 0
 mesh = SubResource("Mesh_card")
 
 [node name="Icon" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 3.14, -10)
+position = Vector3(0, 3.05, -10)
 cast_shadow = 0
 mesh = SubResource("Mesh_icon")
 
 [node name="BrandLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 2.5, -9.98)
-pixel_size = 0.0055
+position = Vector3(0, 2.406, -9.98)
+pixel_size = 0.00254
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
 modulate = Color(0.52, 0.54, 0.6, 1)
 text = "R E T R O   X R"
-font_size = 40
+font_size = 64
 outline_size = 0
 
 [node name="TitleLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 1.97, -9.98)
-pixel_size = 0.0095
+position = Vector3(0, 1.744, -9.98)
+pixel_size = 0.00664
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
@@ -107,40 +108,40 @@ font_size = 64
 outline_size = 0
 
 [node name="StatusLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 1.27, -9.98)
-pixel_size = 0.0058
+position = Vector3(0, 1.269, -9.98)
+pixel_size = 0.00273
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
 modulate = Color(0.52, 0.54, 0.6, 1)
 text = "PREPARING ROOM"
-font_size = 40
+font_size = 64
 outline_size = 0
 
 [node name="ProgressBar" type="MeshInstance3D" parent="Screen"]
-position = Vector3(0, 0.88, -9.98)
+position = Vector3(0, 0.831, -9.98)
 cast_shadow = 0
 mesh = SubResource("Mesh_progress")
 surface_material_override/0 = SubResource("Mat_progress")
 
 [node name="PercentLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 0.52, -9.98)
-pixel_size = 0.0058
+position = Vector3(0, 0.481, -9.98)
+pixel_size = 0.00313
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
 modulate = Color(0.7, 0.72, 0.78, 1)
 text = "0%"
-font_size = 40
+font_size = 64
 outline_size = 0
 
 [node name="DetailLabel" type="Label3D" parent="Screen"]
-position = Vector3(0, 0.1, -9.98)
-pixel_size = 0.0052
+position = Vector3(0, 0.044, -9.98)
+pixel_size = 0.00273
 no_depth_test = true
 render_priority = 25
 outline_render_priority = 24
 modulate = Color(0.52, 0.54, 0.6, 1)
 text = ""
-font_size = 40
+font_size = 64
 outline_size = 0
