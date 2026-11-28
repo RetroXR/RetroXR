@@ -763,9 +763,8 @@ func _bake(job: Dictionary) -> void:
 ## more of LoadingOverlay's owners). On a desk, where a build is a few ms, they
 ## are built as they are asked for.
 const WANTED_FILE := "user://menu_thumbs/wanted.json"
-## The most wanted jobs kept, and the most time one curtain is held for them.
-const WANTED_MOST := 400
-const PREBUILD_MOST_MSEC := 8000
+## The most wanted jobs kept. The curtain is held until every one is built.
+const WANTED_MOST := 5000
 const CURTAIN_OWNER := &"menu_copies"
 
 ## key -> job, as it was asked for.
@@ -872,10 +871,10 @@ func wanted_count() -> int:
 
 
 ## Build the wanted things now, while the loading curtain is up: held up for them
-## as one more owner, PREBUILD_MOST_MSEC at most (the rest the next time). Each is
+## as one more owner, until every one is built. Each is
 ## built as a tile asks for it, its copy saved, and freed. Nothing when the
 ## curtain is already down or the builder is not known.
-func prebuild(most_msec := PREBUILD_MOST_MSEC) -> void:
+func prebuild() -> void:
 	_read_wanted()
 	if _prebuilding or not enabled():
 		print("[Thumbs] nothing prepared behind the curtain: %s" % ("already preparing" if _prebuilding
@@ -894,8 +893,6 @@ func prebuild(most_msec := PREBUILD_MOST_MSEC) -> void:
 	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
 	var done := 0
 	for job: Dictionary in jobs:
-		if most_msec > 0 and Time.get_ticks_msec() - began > most_msec:
-			break
 		LoadingOverlay.set_phase(CURTAIN_OWNER, "Preparing the menu (%d of %d)" % [done + 1, jobs.size()],
 			float(done) / jobs.size())
 		while _busy:

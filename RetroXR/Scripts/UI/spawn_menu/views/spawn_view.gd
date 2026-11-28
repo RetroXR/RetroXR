@@ -3392,7 +3392,7 @@ func _prepare_everything() -> void:
 	var wanted := _thumbs.want_tokens(tokens.keys())
 	LoadingOverlay.end(PAGES_OWNER)
 	if wanted >= 0:
-		await _thumbs.prebuild(0)
+		await _thumbs.prebuild()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.DIR))
 	var marker := FileAccess.open(FULL_MARKER, FileAccess.WRITE)
 	if marker != null:
