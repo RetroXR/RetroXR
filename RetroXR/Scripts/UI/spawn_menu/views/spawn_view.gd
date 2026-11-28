@@ -3436,7 +3436,18 @@ func _want_mods_things() -> void:
 	if Mods.fingerprint().is_empty() or not LoadingOverlay.is_active() \
 			or FileAccess.get_file_as_string(MODS_WALK_FILE).strip_edges() == stamp:
 		return
+	LoadingOverlay.set_phase(MENU_PREP_OWNER, "Looking through the menu for the mods' things", 0.1)
+	_thumbs.hold_builds = true
 	var tokens := await collect_page_tokens()
+	# What the pages' tiles asked for is wanted, not built: wait for the last of
+	# their asks to be taken, then let prebuild build the lot with a count.
+	var until := Time.get_ticks_msec() + 60000
+	while not _thumbs.queue_idle() and Time.get_ticks_msec() < until:
+		LoadingOverlay.set_phase(MENU_PREP_OWNER, "Listing the mods' things (%d left)" % _thumbs.queue_size(), 0.2)
+		await get_tree().process_frame
+	if not _thumbs.queue_idle():
+		print("[SpawnView] the mods' walk let go of the builds with %d asks still queued" % _thumbs.queue_size())
+	_thumbs.hold_builds = false
 	var added := _thumbs.want_own(tokens)
 	print("[SpawnView] the mods' pages stand for %d things: %d to be built behind this curtain" % [tokens.size(), added])
 	var out := FileAccess.open(MODS_WALK_FILE, FileAccess.WRITE)
