@@ -473,6 +473,61 @@ static var stat_place_ms := 0.0
 static var stat_place_worst_ms := 0.0
 
 
+## Every 2 s while this stage holds things and none of them stands: why, by
+## count (a headset showed none of them, with the things built, handed over and
+## held, and no line said why).
+var _why_at := 0
+
+
+func _say_why(hidden: bool, clip: Rect2) -> void:
+	if _things.is_empty() or Time.get_ticks_msec() < _why_at:
+		return
+	var tiles := 0
+	var unseen := 0
+	var clipped := 0
+	var no_thing := 0
+	var drawn := 0
+	var sample := ""
+	for tile: Control in _live_tiles():
+		tiles += 1
+		var want: Dictionary = _tiles[tile]
+		var hole := want["hole"] as Control
+		var thing := (_things.get(str(want["key"]), {}) as Dictionary).get("thing") as Node3D
+		var at := hole.get_global_transform()
+		var rect := Rect2(at.origin, hole.size * at.get_scale())
+		if not tile.is_visible_in_tree():
+			unseen += 1
+		elif not clip.encloses(rect):
+			clipped += 1
+			if sample.is_empty():
+				sample = "%s in %s" % [rect, clip]
+		elif not is_instance_valid(thing):
+			no_thing += 1
+		elif thing.visible:
+			drawn += 1
+	if drawn > 0:
+		return
+	_why_at = Time.get_ticks_msec() + 2000
+	print("[TileStage] %s: %d things held, none standing: hidden %s (%s), %d tiles: %d not visible, %d outside the list's window%s, %d with no thing" % [
+		name, _things.size(), hidden, _hidden_reason(), tiles, unseen, clipped,
+		(" (" + sample + ")") if not sample.is_empty() else "", no_thing])
+
+
+func _hidden_reason() -> String:
+	if not is_instance_valid(_list):
+		return "no list"
+	if not _list.is_visible_in_tree():
+		return "list not visible"
+	if not enabled():
+		return "live 3D off"
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera != null and is_instance_valid(_host) and _host.to_local(camera.global_position).z < 0.0:
+		return "the camera is behind the panel (%s, camera %s)" % [_host.to_local(camera.global_position), camera.name]
+	if covered.is_valid() and bool(covered.call()):
+		return "covered"
+	return "-"
+
+
 func _place() -> void:
 	var hidden := _hidden()
 	if hidden != _was_hidden:
@@ -492,6 +547,7 @@ func _place() -> void:
 	var vp := _host.viewport_size
 	var screen := _host.screen_size
 	var m_per_px := screen.x / maxf(vp.x, 1.0)
+	_say_why(hidden, clip)
 	var standing := {}
 	# The keys whose own box is the one behind their tile (a thing leaving a
 	# tile stands in the box of the one arriving).

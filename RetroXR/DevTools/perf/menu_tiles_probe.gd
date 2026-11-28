@@ -347,6 +347,18 @@ func _run() -> void:
 		return
 	var view := menu.spawn_view()
 	var saved_3d: bool = AppPrefs.menu_live_3d
+	# XENU_TILEPERF_SHOT=<png>: as a player has it (live 3D on throughout, no measuring), open the
+	# Power tab, give its things time to stand, and save what the window shows.
+	var shot := OS.get_environment("XENU_TILEPERF_SHOT")
+	if not shot.is_empty():
+		await _open(menu, view, ["tabs", ["Power"]])
+		await _wait(15.0)
+		_say("shot: %d things standing" % _standing(view))
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(shot)
+		_say("shot saved to %s" % shot)
+		_finish(0)
+		return
 
 	for page: Array in PAGES:
 		# Flat pictures first: the page's own cost, and its pictures made or read.

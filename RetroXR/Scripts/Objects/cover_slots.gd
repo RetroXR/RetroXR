@@ -245,6 +245,15 @@ static func new_port_cover(socket_id: String, size: Vector3, variant: String) ->
 ## global position, its turn left as built) for a caller that has always
 ## started it elsewhere. Spawned like anything a hand put down, so it saves.
 static func seat_new(zone: XRToolsSnapZone, cover: Node3D, from: Variant = null) -> void:
+	# Only for an object in the room. One built where the room is not drawn (the
+	# spawn menu builds things in a viewport of its own, for their pictures and
+	# tile copies) put its new covers in the ROOM, as spawned, and was then freed,
+	# leaving them on the floor, saved: hundreds once the menu built every page's
+	# things behind the loading screen.
+	if zone.get_viewport() != zone.get_tree().root:
+		print("[CoverSlots] %s is not in the room: no cover seeded in it" % zone.get_parent().name)
+		cover.free()
+		return
 	zone.get_tree().current_scene.add_child(cover)
 	cover.add_to_group("spawned")
 	if from is Vector3:
