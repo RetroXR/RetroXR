@@ -4877,7 +4877,7 @@ func _close_game_detail_panel() -> void:
 
 ## Whether this platform's ROM rows open a sub-menu when held.
 static func _has_spawn_options(systemid: String) -> bool:
-	# When a mod has added bodies to the system, the player always has a body to pick.
+	# A system with added bodies always has a body to pick.
 	if ModCartShells.has_added(systemid):
 		return true
 	# A mod's shells: only when there is something to choose between.
@@ -5186,9 +5186,9 @@ func _show_cart_spawn_options(systemid: String, label: String, spawn: Callable, 
 		body_options = [["Auto", ""], ["Game Boy", GbcCartShell.BODY_GB],
 				["Game Boy Color (clear)", GbcCartShell.BODY_GBC],
 				["Game Boy Camera", GbCameraShell.BODY_CAMERA]]
-	# Bodies that mods added come after the system's own. A system with only one body
-	# of its own gets a Standard button, so the player can still pick it over a body
-	# that a mod claims for this ROM.
+	# Added bodies are listed after the defaults. A system with a single default body
+	# gets a Standard button, so the player can still choose that body for a ROM that
+	# a mod claims.
 	var added_bodies := ModCartShells.added_bodies(systemid)
 	if not added_bodies.is_empty():
 		if body_options.is_empty():
@@ -5286,7 +5286,7 @@ func _spawn_options_foot(rows: VBoxContainer) -> Container:
 static func _shell_palettes(systemid: String, camera: bool, model := "") -> Array:
 	if camera:
 		return [["Game Boy Camera", CartridgeColor.get_palette(GbCameraShell.PALETTE)]]
-	# A body that a mod added offers its own colours and none of the system's.
+	# An added body offers only its row's colours.
 	if ModCartShells.is_added_body(systemid, model):
 		var added := CartridgeColor.get_palette(ModCartShells.palette_key(systemid, model))
 		return [["", added]] if added != null else []
