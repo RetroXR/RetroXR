@@ -205,9 +205,11 @@ static func _lock(plug: XRToolsPickable) -> void:
 
 
 ## A fresh box's two leads, their far plugs put in its captive sockets and their own plugs laid out in front of it.
+## Only for a box in the room: the spawn menu's picture of one is taken out of every group (MenuThumbBaker), and
+## its leads were left in the room, falling from the menu. Made and seated in one go, so none is left half made.
 func _make_leads() -> void:
 	var parent := get_parent()
-	if parent == null or not is_inside_tree():
+	if parent == null or not is_inside_tree() or is_queued_for_deletion() or not is_in_group("spawned"):
 		return
 	var tv := TV_LEAD.instantiate() as CompositeCable
 	tv.name = "%sTvCable" % name
@@ -217,9 +219,6 @@ func _make_leads() -> void:
 		parent.add_child(lead)
 		lead.global_transform = global_transform
 		lead.add_to_group("spawned")
-	await get_tree().process_frame
-	if not is_instance_valid(tv) or not is_instance_valid(sv):
-		return
 	var tv_at := global_transform * (TV_CORD * 0.001 + Vector3(-0.25, 0, 0))
 	for k in TV_OUT_NAMES.size():
 		var far := tv.get_node("PlugB%d" % k) as RcaPlug
@@ -258,7 +257,7 @@ func drop_and_free() -> void:
 		if zone == null or zone.picked_up_object == null:
 			continue
 		var plug := zone.picked_up_object as RcaPlug
-		if plug != null and own.has(plug.cable):
+		if plug != null and plug.cable is CompositeCable and own.has(plug.cable as CompositeCable):
 			continue
 		zone.enabled = false
 		zone.drop_object()

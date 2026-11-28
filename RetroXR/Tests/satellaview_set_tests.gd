@@ -37,6 +37,12 @@ func _ready() -> void:
 		await _test_relay()
 	if _want("selector"):
 		await _test_selector()
+	if _want("held"):
+		await _test_held()
+	if _want("restore"):
+		await _test_restore()
+	if _want("picture"):
+		await _test_picture()
 	AppPrefs.power_simulation = sim_before
 	AppPrefs.mains_region = region_before
 	_finish()
@@ -262,6 +268,18 @@ func _test_selector() -> void:
 	var far := tv_lead.get_node("PlugB0") as RcaPlug
 	_ok(far.seated_port() == sel.get_node("TvVideo") and not far.enabled and not far.visible,
 		"selector/leads/the TV cable's far plugs are captive in it, locked and not drawn")
+	# Carried off, its leads' captive ends go with it.
+	sel.global_position += Vector3(0.4, 0.3, -0.2)
+	await _wait(10)
+	var worst := 0.0
+	for lead: CompositeCable in leads:
+		for plug: Node in lead.find_children("PlugB*", "RigidBody3D", false, false):
+			var p := plug as RcaPlug
+			var port := p.seated_port() as Node3D
+			var d := p.global_position.distance_to(port.global_position) if port != null else INF
+			print("[svset] %s/%s %.1f mm from %s" % [lead.name, p.name, d * 1000.0, port.name if port else "-"])
+			worst = maxf(worst, d)
+	_ok(worst < 0.002, "selector/leads/moved, the captive ends stay in their sockets (worst %.1f mm)" % (worst * 1000.0))
 	_eq((sv_lead.get_node("PlugA0") as RcaPlug).connector, "snes_dc_plug", "selector/leads/the lead's DC plug is the fat one")
 	_eq((sv_lead.get_node("PlugA1") as RcaPlug).connector, "satellaview_bs", "selector/leads/and its pin is the BS lead's")
 	# Power: the SHVC-032 in the selector, the lead into the unit.
@@ -339,4 +357,118 @@ func _test_selector() -> void:
 	# A box a save restores makes no leads: the save has them.
 	var restored := await _selector(true)
 	_eq(restored.leads().size(), 0, "selector/restore/a restored box makes no leads of its own")
+	await _clear()
+
+
+## Spawned as the menu does it: put in a hand the moment it is in the room, its leads made while it is held. Carried
+## off, their captive ends go with it.
+func _test_held() -> void:
+	_new_room()
+	var hand := Node3D.new()
+	hand.name = "Hand"
+	_room.add_child(hand)
+	hand.global_position = Vector3(0.0, 1.0, 0.3)
+	var pickup := (load("res://addons/godot-xr-tools/functions/function_pickup.tscn") as PackedScene).instantiate() as XRToolsFunctionPickup
+	# It holds; it reads no controller (there is none here).
+	pickup.process_mode = Node.PROCESS_MODE_DISABLED
+	hand.add_child(pickup)
+	await _wait(2)
+	var sel := SELECTOR.instantiate() as SatellaviewSelector
+	_room.add_child(sel)
+	sel.add_to_group("spawned")
+	sel.global_position = hand.global_position
+	sel.pick_up(pickup)
+	await _wait(30)
+	_ok(sel.is_picked_up(), "held/(the hand holds it)")
+	var leads := sel.leads()
+	_eq(leads.size(), 2, "held/its leads are made while it is in a hand")
+	for step in 3:
+		hand.global_position += Vector3(0.3, 0.1, -0.2)
+		await _wait(15)
+	var worst := 0.0
+	var cord_worst := 0.0
+	for lead: CompositeCable in leads:
+		for plug: Node in lead.find_children("PlugB*", "RigidBody3D", false, false):
+			var p := plug as RcaPlug
+			var port := p.seated_port() as Node3D
+			var d := p.global_position.distance_to(port.global_position) if port != null else INF
+			var rope := lead.get("_rope") as Node
+			var pts: PackedVector3Array = rope.call("get_points") if rope != null else PackedVector3Array()
+			var anchor := p.global_transform * p.cable_anchor
+			var cord := INF
+			for q: Vector3 in pts:
+				cord = minf(cord, q.distance_to(anchor))
+			print("[svset] held %s/%s %.1f mm from %s; its cord's nearest point %.1f mm away (%d points)" % [lead.name, p.name, d * 1000.0, port.name if port else "-", cord * 1000.0, pts.size()])
+			worst = maxf(worst, d)
+			cord_worst = maxf(cord_worst, cord)
+	_ok(worst < 0.002, "held/carried off, the captive ends stay in their sockets (worst %.1f mm)" % (worst * 1000.0))
+	_ok(cord_worst < 0.03, "held/and their cords run into the box (worst %.1f mm)" % (cord_worst * 1000.0))
+	sel.let_go(pickup, Vector3.ZERO, Vector3.ZERO)
+	await _clear()
+
+
+## Saved and loaded: the leads come back with their far ends in the box's hidden sockets, and go with it.
+func _test_restore() -> void:
+	const SLOT := "__svselector_selftest"
+	get_tree().current_scene = self
+	var sel := SELECTOR.instantiate() as SatellaviewSelector
+	sel.position = Vector3(0.0, 0.5, 0.6)
+	add_child(sel)
+	sel.add_to_group("spawned")
+	await _wait(30)
+	sel.freeze = true
+	_eq(sel.leads().size(), 2, "restore/a fresh one has its two leads")
+	var sp := ScenePersistence.new("arcade")
+	_ok(sp.save_slot(self, SLOT), "restore/the room saves")
+	sp.clear_scene(self)
+	await _wait(20)
+	await sp.load_slot_async(self, SLOT)
+	await _wait(40)
+	var back: SatellaviewSelector = null
+	var all_leads := 0
+	for n in get_tree().get_nodes_in_group("spawned"):
+		if n is SatellaviewSelector:
+			back = n
+		elif n is CompositeCable:
+			all_leads += 1
+	_ok(back != null, "restore/the box comes back")
+	if back == null:
+		return
+	_eq(all_leads, 2, "restore/with two leads, no more")
+	_eq(back.leads().size(), 2, "restore/both captive in it again")
+	back.freeze = true
+	back.global_position += Vector3(0.4, 0.3, -0.2)
+	await _wait(10)
+	var worst := 0.0
+	for lead: CompositeCable in back.leads():
+		for plug: Node in lead.find_children("PlugB*", "RigidBody3D", false, false):
+			var p := plug as RcaPlug
+			var port := p.seated_port() as Node3D
+			var d := p.global_position.distance_to(port.global_position) if port != null else INF
+			print("[svset] restored %s/%s %.1f mm from %s, visible %s" % [lead.name, p.name, d * 1000.0, port.name if port else "-", p.visible])
+			worst = maxf(worst, d)
+	_ok(worst < 0.002, "restore/moved, the captive ends go with it (worst %.1f mm)" % (worst * 1000.0))
+	sp.clear_scene(self)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://scenes/arcade/%s.json" % SLOT))
+	await _wait(5)
+
+
+## The spawn menu's picture of it (MenuThumbBaker: out of every group before and after it enters) makes no leads: they
+## were left in the room, falling from the menu.
+func _test_picture() -> void:
+	_new_room()
+	var before := get_tree().get_nodes_in_group("spawned").size()
+	var copy := SELECTOR.instantiate() as SatellaviewSelector
+	copy.freeze = true
+	_room.add_child(copy)
+	for group: StringName in copy.get_groups():
+		copy.remove_from_group(group)
+	await _wait(10)
+	var leads := 0
+	for n in get_tree().get_nodes_in_group("spawned"):
+		if n is CompositeCable:
+			leads += 1
+	_eq(leads, 0, "picture/the menu's picture of it makes no leads")
+	_eq(get_tree().get_nodes_in_group("spawned").size(), before, "picture/and puts nothing in the room")
+	copy.queue_free()
 	await _clear()
