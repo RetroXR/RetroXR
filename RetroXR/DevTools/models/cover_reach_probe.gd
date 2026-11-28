@@ -14,7 +14,7 @@ const ROWS := [
 	["wiimote", "scene", "res://Scenes/Objects/controllers/wii/wiimote.tscn", ""],
 	["game_boy", "system", "gb", "game_boy_primitive"],
 	["game_boy_color", "system", "gbc", "game_boy_color_primitive"],
-	["game_boy_advance", "system", "gba", "game_boy_advance_primitive"],
+	["game_boy_advance", "system", "gba", "game_boy_advance"],
 	["game_gear", "system", "gamegear", "game_gear"],
 	["atari_lynx", "system", "atarilynx", "atari_lynx"],
 	["wonderswan", "system", "wonderswan", "wonderswan"],

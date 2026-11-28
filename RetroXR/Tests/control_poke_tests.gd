@@ -35,7 +35,6 @@ const PADS := {
 const HANDHELDS := {
 	"gb": "res://Scenes/Objects/system_models/game_boy_primitive.tscn",
 	"gbc": "res://Scenes/Objects/system_models/game_boy_color_primitive.tscn",
-	"gba_standin": "res://Scenes/Objects/system_models/game_boy_advance_primitive.tscn",
 	"gba": "res://Scenes/Objects/system_models/game_boy_advance.tscn",
 	"gbasp": "res://Scenes/Objects/system_models/game_boy_advance_sp_primitive.tscn",
 	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",

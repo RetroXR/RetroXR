@@ -133,6 +133,7 @@ func _ready() -> void:
 	await _test_model_variant()
 	await _test_power_led()
 	await _test_screen_lit()
+	await _test_retired_model()
 	await _test_lcd_params()
 	await _test_save_state_gates()
 	await _test_sram_paths()
@@ -2468,6 +2469,26 @@ func _screen_glows(mat: Material) -> bool:
 	return false
 
 
+## A machine saved (or sent by a peer) with a RETIRED model id becomes the model
+## that replaced it, and ADOPTS its id: the power profile and the next save key off
+## model_id, and with the stale id kept the GBA took the SP's built-in battery
+## (PowerProfiles' stand-in fallback finds the platform's other stand-in).
+func _test_retired_model() -> void:
+	var sys := preload("res://Scenes/Objects/system.tscn").instantiate() as RetroSystem
+	sys.systemid = "gba"
+	sys.model_id = "game_boy_advance_primitive"
+	add_child(sys)
+	await get_tree().process_frame
+	_eq(sys.model_id, "game_boy_advance", "retired/the stand-in's id becomes the GBA's")
+	_ok(sys.get_model() is RetroSystemModelGameBoyAdvance and sys.get_model().brings_own_body(),
+		"retired/and it wears the detailed shell")
+	var power := PowerProfiles.for_machine(sys.model_id, sys.systemid)
+	_ok(not bool(power.get("internal", false)) and str(power.get("cells", "")) == "2 x AA",
+		"retired/with the GBA's two AA cells, not the SP's built-in pack", str(power))
+	sys.queue_free()
+	await get_tree().process_frame
+
+
 func _test_screen_lit() -> void:
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.8, 0.9, 0.2))
@@ -2475,7 +2496,7 @@ func _test_screen_lit() -> void:
 	# [scene, reflective]
 	var cases := [
 		["game_boy_primitive", true], ["game_boy_color_primitive", true],
-		["game_boy_advance", true], ["game_boy_advance_primitive", true],
+		["game_boy_advance", true],
 		["neo_geo_pocket", true], ["wonderswan", true], ["pokemon_mini", true],
 		["supervision", true], ["game_gear", false],
 	]

@@ -86,8 +86,6 @@ const _ROWS := {
 		"bay": {"size": "AA", "count": 2, "along": "x", "at": [0.0, 0.28]}},
 	# No DC jack on a GBA: the AGB-008 module goes in the bay instead of the cells.
 	"game_boy_advance":         {"cells": "2 x AA", "brick": "agb_power_module"},
-	"game_boy_advance_primitive": {"cells": "2 x AA", "brick": "agb_power_module",
-		"bay": {"size": "AA", "count": 2, "along": "x", "at": [0.0, 0.05]}},
 	"game_boy_advance_sp_primitive": {"internal": true, "brick": "ags_ac_adapter"},
 	"nds_primitive":            {"internal": true, "brick": "ags_ac_adapter"},
 	"n3ds_primitive":           {"internal": true, "brick": "wap_ac_adapter"},

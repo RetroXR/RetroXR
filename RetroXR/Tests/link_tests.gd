@@ -2153,7 +2153,6 @@ const _LINK_SOCKETS := {
 	"res://Scenes/Objects/system_models/game_boy_color_primitive.tscn": "link_plug",
 	# The Advance's own keyed plug, which a Color's lead fits as well.
 	"res://Scenes/Objects/system_models/game_boy_advance.tscn": "agb_link_plug",
-	"res://Scenes/Objects/system_models/game_boy_advance_primitive.tscn": "agb_link_plug",
 	"res://Scenes/Objects/system_models/game_boy_advance_sp_primitive.tscn": "agb_link_plug",
 	"res://Scenes/Objects/system_models/game_gear.tscn": "gg_link_plug",
 	"res://Scenes/Objects/system_models/wonderswan.tscn": "ws_link_plug",

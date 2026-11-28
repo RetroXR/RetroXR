@@ -769,6 +769,12 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 func _load_system_model() -> void:
 	# One lookup. `model_id` names a row in SystemModelRegistry; empty means "this
 	# platform's default", which resolve() handles.
+	var current := SystemModelRegistry.current_id(model_id)
+	if current != model_id:
+		# A retired model: the machine becomes the row that replaced it, so what
+		# else keys off model_id (its power profile, its next save) agrees.
+		print("[RetroSystem] model '%s' is retired; this %s is now '%s'" % [model_id, systemid, current])
+		model_id = current
 	var row := SystemModelRegistry.resolve(model_id, systemid)
 	_model = SystemModelRegistry.instantiate(row)
 	# Never leave _model null. Every configure_*/on_*/play_* call below assumes it

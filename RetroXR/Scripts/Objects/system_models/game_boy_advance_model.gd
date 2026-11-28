@@ -1,14 +1,12 @@
 ## RetroSystemModelGameBoyAdvance — GBA (landscape, 240×160 LCD).
 ##
-## Two separate models wear this script:
-##   * game_boy_advance.tscn — the detailed shell. Its GLB (imported-assets/
-##     consoles/game_boy_advance/gba_console.glb, RetroXR-models/nintendo/gba/console's debranded
-##     mobile LOD0) is baked in as "Shell". Its controls are real meshes with real
-##     pivots, driven below.
-##   * game_boy_advance_primitive.tscn — the stand-in, whose authored controls the
-##     handheld base's stand-in pass drives.
-## Everything that touches the shell's meshes checks _glb first, so the stand-in
-## keeps the shared behaviour.
+## game_boy_advance.tscn wears it: the detailed shell. Its GLB (imported-assets/
+## consoles/game_boy_advance/gba_console.glb, RetroXR-models/nintendo/gba/console's
+## debranded mobile LOD0) is baked in as "Shell". Its controls are real meshes with
+## real pivots, driven below. (A block stand-in wore it too until 2026-11-28; it is
+## retired onto this model, SystemModelRegistry.RETIRED.) Everything that touches
+## the shell's meshes still checks _glb first, so a shell that fails to load leaves
+## a working machine.
 class_name RetroSystemModelGameBoyAdvance
 extends RetroSystemModelHandheld
 

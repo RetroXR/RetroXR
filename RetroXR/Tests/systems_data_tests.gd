@@ -29,7 +29,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before it
 ## has recorded itself. See card_tests on why this exists.
-const EXPECTED_CASES := 87
+const EXPECTED_CASES := 90
 
 
 var _path := ""
@@ -372,4 +372,17 @@ func _group_ids() -> void:
 		"ids/an expansion unit kept its id, and its media is the new systemid")
 	_eq(str(SystemModelRegistry.resolve("playstation", "psx").get("platform", "")), "psx",
 		"ids/a model kept its id, and its platform is the new systemid")
+	# A RETIRED model resolves to the row that replaced it, is offered nowhere, and
+	# names a row that exists (the GBA's block stand-in, 2026-11-28).
+	for gone: String in SystemModelRegistry.RETIRED:
+		var now := str(SystemModelRegistry.RETIRED[gone])
+		_ok(not SystemModelRegistry.all_ids().has(gone) and SystemModelRegistry.all_ids().has(now),
+			"ids/retired model %s has no row, and %s does" % [gone, now])
+		_eq(str(SystemModelRegistry.resolve(gone, SystemModelRegistry.platform_of(now)).get("id", "")), now,
+			"ids/retired model %s resolves to %s" % [gone, now])
+	var gba_rows: Array = []
+	for row: Dictionary in SystemModelRegistry.rows_for("gba"):
+		gba_rows.append(str(row.get("id", "")))
+	_eq(gba_rows, ["game_boy_advance", "game_boy_advance_sp_primitive"],
+		"ids/the gba card offers one Game Boy Advance and the SP, as the Game Boy offers one")
 

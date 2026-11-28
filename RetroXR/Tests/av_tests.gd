@@ -4425,7 +4425,7 @@ func _p_handheld_phones_over_tv() -> void:
 ## Each jack is on the outside of the machine it belongs to, its mouth facing out;
 ## and the machines without one get none.
 func _p_jacks_on_shells() -> void:
-	var with: Array = [["gb", ""], ["gbc", ""], ["gba", ""], ["gba", "game_boy_advance_primitive"],
+	var with: Array = [["gb", ""], ["gbc", ""], ["gba", ""],
 		["gamegear", ""], ["atarilynx", ""], ["psp", ""], ["nds", ""], ["n3ds", ""],
 		["virtualboy", ""], ["ngp", ""], ["ngpc", ""], ["supervision", ""]]
 	var without: Array = [["gba", "game_boy_advance_sp_primitive"], ["wonderswan", ""],

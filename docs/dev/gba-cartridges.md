@@ -169,9 +169,8 @@ dropping the Japan check fails `lookup/Famicom Mini Zelda, Japan`.
 
 ### The console it goes into — the detailed Game Boy Advance
 
-`game_boy_advance` is the platform's default model (listed first in
-`SystemModelRegistry`; the stand-in is now labelled "Game Boy Advance
-(primitive)"). Its scene, `system_models/game_boy_advance.tscn`, bakes
+`game_boy_advance` is the platform's ONLY model of the original GBA, as the Game
+Boy has one (the SP is its own row): a mod (`xenu.gba`) replaces it in place. Its scene, `system_models/game_boy_advance.tscn`, bakes
 `imported-assets/consoles/game_boy_advance/gba_console.glb` as `Shell`: RetroXR-models/nintendo/gba/console's
 **debranded mobile LOD0**, own work (the shell is fitted to a laser scan of a
 real GBA), 35,227 triangles with baked 2048/1024 atlases, copied in unchanged
@@ -218,8 +217,12 @@ the rim) with its placeholder jack hidden, and the video-out lead leaves from th
 headphone jack on the bottom edge — the handheld default (back edge, 30 % of the
 width) is inside the R button on this shell.
 
-The primitive (`game_boy_advance_primitive.tscn`) keeps its own authored seat and
-controls; the same script drives it through the stand-in pass.
+The block stand-in (`game_boy_advance_primitive`) is RETIRED (2026-11-28): it sat
+on the card beside this shell, no mod replaced it, so a modded room still had a
+primitive GBA. `SystemModelRegistry.RETIRED` maps its id here, and a machine saved
+or sent with it adopts `game_boy_advance` (`RetroSystem._load_system_model`), so
+its power profile is the GBA's and not the SP's, which the stand-in fallback in
+`PowerProfiles._base_for` would otherwise pick.
 
 **Game Boy and Game Boy Color cartridges** (`_MEDIA_COMPAT`: a GBA takes both) go in
 until their connector bottoms, like the real ones: a GB cart stands **30 mm** out of

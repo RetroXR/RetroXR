@@ -17,7 +17,6 @@ const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const MACHINES := [
 	["Game Boy", "gb", ""], ["Game Boy Color", "gbc", ""], ["Game Boy Advance", "gba", ""],
 	["Game Boy Advance SP", "gba", "game_boy_advance_sp_primitive"],
-	["Game Boy Advance (primitive)", "gba", "game_boy_advance_primitive"],
 	["DS", "nds", ""], ["3DS", "n3ds", ""], ["PSP", "psp", ""], ["Atari Lynx", "atarilynx", ""],
 	["WonderSwan", "wonderswan", ""], ["WonderSwan Color", "wonderswancolor", ""],
 	["Game Gear", "gamegear", ""], ["Neo Geo Pocket", "ngp", ""], ["Neo Geo Pocket Color", "ngpc", ""],

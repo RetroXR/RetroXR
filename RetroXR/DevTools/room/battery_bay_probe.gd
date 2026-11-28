@@ -9,7 +9,7 @@ const SYSTEM := preload("res://Scenes/Objects/system.tscn")
 const CELLS := {"aa": preload("res://Scenes/Objects/batteries/battery_aa.tscn"),
 	"aaa": preload("res://Scenes/Objects/batteries/battery_aaa.tscn")}
 const MACHINES := [["gb", "game_boy_primitive"], ["gbc", "game_boy_color_primitive"],
-	["gba", "game_boy_advance_primitive"], ["gamegear", "game_gear"], ["atarilynx", "atari_lynx"],
+	["gamegear", "game_gear"], ["atarilynx", "atari_lynx"],
 	["wonderswan", "wonderswan"], ["ngp", "neo_geo_pocket"], ["pokemini", "pokemon_mini"],
 	["supervision", "supervision"]]
 

@@ -1004,7 +1004,7 @@ func _group_link() -> void:
 	var world := Node3D.new()
 	add_child(world)
 	var x := 0.0
-	for model_id: String in ["game_boy_advance", "game_boy_advance_primitive", "game_boy_advance_sp_primitive"]:
+	for model_id: String in ["game_boy_advance", "game_boy_advance_sp_primitive"]:
 		for rid: String in ["ereader_usa", "ereader"]:
 			x += 0.5
 			var sys := preload("res://Scenes/Objects/system.tscn").instantiate() as RetroSystem
