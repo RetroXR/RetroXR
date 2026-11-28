@@ -936,6 +936,15 @@ func place_builtin_ethernet_port(port: Node3D) -> void:
 	port.rotation = Vector3(PI, 0.0, 0.0)
 
 
+## The ExpansionCatalog ids of the units this shell has built in. Any console model can
+## list them, for any unit that plugs into a socket on that console. For example, an N64
+## clone with the Expansion Pak's memory on its board returns ["expansion_pak"]. The
+## console builds no socket for these units, and the core options count them as
+## installed. The default list is empty.
+func builtin_expansions() -> Array[String]:
+	return []
+
+
 func build_disc_slit(_host: Node3D, _systemid: String) -> void:
 	pass
 

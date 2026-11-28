@@ -682,3 +682,25 @@ folder (a player's files moved aside and back, scratch ones written and removed)
 Owed: a model (the box is a primitive, size ESTIMATED, no hinged lid), the
 headset, the Quest, and netplay (peers need identical sk.bin/sk2chip.bin; what
 the session fingerprint covers there is unchecked).
+
+## A unit the console has built in (2026-11-28)
+
+Any console model can list the units its shell has built in, with
+`RetroSystemModel.builtin_expansions()`. The rule is the same on every console. A unit
+can be listed when it belongs to that console's system and plugs into a socket on the
+console (`MOUNT_ABOVE`). `SystemExpansions.builtin_ids()` keeps those ids and logs a
+warning for any other id. For example, an N64 clone with the Expansion Pak's memory on
+its board returns `["expansion_pak"]`.
+
+A built-in unit fills its socket, so the console builds no socket there. A fresh console
+therefore gets no default unit and no cover in that socket, and nothing else can be
+seated there. On an N64 this means no Jumper Pak and no bay lid. `hardware_ids()`
+counts the built-in unit, so the forced core options treat it as installed. On an N64
+this pins the core to 8 MB. `ids()` leaves it out, because boot recipes and saves list
+only seated units. When a saved room lists a unit for that socket, `set_aside_restored`
+frees a unit of the built-in kind and sets any other unit down beside the console.
+
+Some units keep a feature on the unit object itself, and a built-in unit has no object.
+A network adapter's RJ45 socket and a Backup RAM Cartridge's save file are two such
+features, so a model that lists those units does not get them. The cases in
+`expansion_tests builtin/` use an N64.

@@ -13,6 +13,7 @@
 ## Groups:
 ##   fit/     which unit accepts which console, and refuses everything else
 ##   join/    bolting a console on and taking it off, from both sides
+##   builtin/ a model with the Expansion Pak's memory built in
 ##   tower/   Mega Drive + Mega-CD + 32X, assembled in both directions
 ##   media/   the unit's own bay, and which media the assembled machine boots from
 ##   launch/  which core the combination resolves to, and its pinned options
@@ -356,6 +357,102 @@ func _group_fit() -> void:
 	await _wait(10)
 	_ok(same_frame != null and Array(same_frame.expansion_ids()) == ["jumper_pak"] and same_frame.get_expansion_cover() == back.get(3),
 		"fit/ and the deferred build that follows adds nothing to it")
+
+
+# ── builtin ───────────────────────────────────────────────────────────────────
+
+const _BUILTIN_OWNER := "t.builtin"
+const _BUILTIN_MODEL := "t.builtin:clone"
+const _BUILTIN_FIXTURE := preload("res://Tests/builtin_unit_model_fixture.gd")
+
+
+## A console on the fixture model, which lists `listed` as built in.
+func _clone_console(listed: Array[String]) -> RetroSystem:
+	_BUILTIN_FIXTURE.listed = listed
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.systemid = "n64"
+	sys.model_id = _BUILTIN_MODEL
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	sys.add_to_group("spawned")
+	_spawned.append(sys)
+	await _wait(30)
+	return sys
+
+
+## The two cores' Expansion Pak keys, as "<mupen64plus_next>/<parallel_n64>".
+func _pak_pins(sys: RetroSystem) -> String:
+	return "%s/%s" % [sys.all_forced_options("mupen64plus_next").get("mupen64plus-ForceDisableExtraMem"),
+		sys.all_forced_options("parallel_n64").get("parallel-n64-disable_expmem")]
+
+
+## A model with the Expansion Pak's memory built in has no bay, and the core is
+## told it has 8 MB.
+func _group_builtin() -> void:
+	_eq(SystemModelRegistry.register_mod_row(_BUILTIN_MODEL, {"platform": "n64", "label": "Clone",
+		"script": "res://Tests/builtin_unit_model_fixture.gd"}, _BUILTIN_OWNER), "",
+		"builtin/ the fixture's row registers")
+
+	# The control is the same model with nothing listed. It must look like any N64.
+	var plain := await _clone_console([])
+	_ok(plain.get_node_or_null("ExpansionSocket") != null, "builtin/ with nothing built in the console has its bay socket")
+	_eq(Array(plain.expansion_ids()), ["jumper_pak"], "builtin/ and a fresh one seats a Jumper Pak")
+	_eq(_pak_pins(plain), "True/disabled", "builtin/ and the core runs with 4 MB")
+	await _clear()
+
+	var clone := await _clone_console(["expansion_pak"])
+	_eq(Array(clone.expansion_hardware().builtin_ids()), ["expansion_pak"], "builtin/ the model's list is read")
+	_eq(clone.get_node_or_null("ExpansionSocket"), null, "builtin/ a console with the memory built in has no bay socket")
+	_ok(clone.expansion_ids().is_empty(), "builtin/ so a fresh one seats no Jumper Pak, and nothing counts as seated")
+	_eq(clone.get_expansion_cover(), null, "builtin/ and it has no lid")
+	_eq(_pak_pins(clone), "False/enabled", "builtin/ the core is told the Expansion Pak is in, on both cores")
+	_ok(clone.expansion_hardware().filled_by_builtin(""), "builtin/ the shared socket is the built-in memory's")
+	var pak := await _unit("expansion_pak")
+	var jumper := await _unit("jumper_pak")
+	_ok(not clone.expansion_hardware().accepts_unit(pak, ""), "builtin/ it takes no Expansion Pak")
+	_ok(not clone.expansion_hardware().accepts_unit(jumper, ""), "builtin/ and no Jumper Pak")
+	_ok(clone.get_node_or_null("ExpansionFoot") != null, "builtin/ it still stands on a 64DD")
+	var dd := await _unit("nintendo_64dd")
+	await _bolt(clone, dd)
+	_eq(Array(clone.expansion_ids()), ["nintendo_64dd"], "builtin/ and bolted to one, the drive is all that is seated")
+	_eq(_pak_pins(clone), "False/enabled", "builtin/ with the memory still counted")
+	await _clear()
+
+	# An id that is not a unit with a socket on this console is ignored.
+	var odd := await _clone_console(["nintendo_64dd", "t.builtin:nothing"])
+	_ok(odd.expansion_hardware().builtin_ids().is_empty(), "builtin/ ids of the wrong kind are ignored")
+	_ok(odd.get_node_or_null("ExpansionSocket") != null, "builtin/ and the console keeps its bay socket")
+	await _clear()
+
+	# This room was saved before the model listed the memory as built in. Its console
+	# holds the old hidden pak and a Jumper Pak.
+	_BUILTIN_FIXTURE.listed = ["expansion_pak"]
+	var room := Node3D.new()
+	add_child(room)
+	_spawned.append(room)
+	var sp := ScenePersistence.new()
+	var back := sp.instantiate_objects(room, [
+		{"id": 1, "type": "system", "systemid": "n64", "model_id": _BUILTIN_MODEL,
+			"position": [40.0, 1.0, 0.0], "rotation": [0.0, 0.0, 0.0], "expansions": [2, 3], "ignore_gravity": true},
+		{"id": 2, "type": "expansion", "expansion_id": "expansion_pak", "position": [40.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
+		{"id": 3, "type": "expansion", "expansion_id": "jumper_pak", "position": [40.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
+	])
+	var saved := back.get(1) as RetroSystem
+	var saved_jumper := back.get(3) as RetroExpansion
+	var saved_pak: Variant = back.get(2)
+	await _wait(10)
+	_ok(not is_instance_valid(saved_pak), "builtin/ a saved pak for the built-in memory is taken out of the room")
+	_ok(saved != null and saved.expansion_ids().is_empty(), "builtin/ and the restored console counts nothing as seated")
+	_ok(saved != null and saved.get_node_or_null("ExpansionSocket") == null, "builtin/ and grows no bay socket")
+	_ok(is_instance_valid(saved_jumper) and saved_jumper.get_host() == null,
+		"builtin/ a saved unit of another kind is left loose")
+	if saved != null and is_instance_valid(saved_jumper):
+		var local := saved.global_transform.affine_inverse() * saved_jumper.global_position
+		_ok(local.x > saved.body_aabb().end.x, "builtin/ and set down beside the console", str(local))
+	_BUILTIN_FIXTURE.listed = []
+	SystemModelRegistry.drop_mod(_BUILTIN_OWNER)
+	await _clear()
 
 
 # ── join ──────────────────────────────────────────────────────────────────────
@@ -1445,6 +1542,8 @@ func _run() -> void:
 		await _group_fit()
 	if _want("join"):
 		await _group_join()
+	if _want("builtin"):
+		await _group_builtin()
 	if _want("tower"):
 		await _group_tower()
 	if _want("media"):
