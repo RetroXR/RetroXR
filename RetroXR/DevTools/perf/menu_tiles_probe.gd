@@ -46,6 +46,9 @@ func _ready() -> void:
 	if not _driver:
 		# The launched scene: leave a driver on the root, which outlives every
 		# scene change, and boot as a launch does.
+		# Live 3D on from the start, as a player has it: the probe switches it off for its flat legs, and a run cut
+		# short in one of them left it off, so the menu prepared nothing behind the boot curtain.
+		AppPrefs.menu_live_3d = true
 		var driver := Node.new()
 		driver.name = "MenuTilesProbe"
 		driver.set_script(get_script())

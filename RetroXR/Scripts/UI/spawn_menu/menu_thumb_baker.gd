@@ -844,7 +844,13 @@ func wanted_count() -> int:
 ## curtain is already down or the builder is not known.
 func prebuild() -> void:
 	_read_wanted()
-	if _wanted.is_empty() or _prebuilding or not token_builder.is_valid() or not enabled():
+	if _prebuilding or not enabled():
+		print("[Thumbs] nothing prepared behind the curtain: %s" % ("already preparing" if _prebuilding
+			else "live 3D on tiles is off"))
+		return
+	if _on_quest() and LoadingOverlay.is_active():
+		await _warm_copies()
+	if _wanted.is_empty() or not token_builder.is_valid():
 		return
 	if not LoadingOverlay.is_active():
 		print("[Thumbs] %d things wanted, no curtain up: next time" % _wanted.size())
@@ -872,6 +878,77 @@ func prebuild() -> void:
 		Time.get_ticks_msec() - began])
 	_prebuilding = false
 	LoadingOverlay.end(CURTAIN_OWNER)
+
+
+## The copies saved most lately, drawn once in the room's own pass behind the
+## loading curtain: a thing whose shader has no fallback had its pipelines
+## compiled at its first draw on a tile (the NES console: 8, a late frame), and
+## drawn anywhere but the headset's own pass, they are not the ones it wants.
+const WARM_MOST := 40
+const WARM_MOST_MSEC := 3000
+
+
+func _warm_copies() -> void:
+	var dir := ProjectSettings.globalize_path(TWIN_DIR)
+	var files: Array = []
+	for name: String in DirAccess.get_files_at(dir):
+		if name.ends_with(".scn"):
+			files.append([FileAccess.get_modified_time(dir.path_join(name)), name])
+	if files.is_empty():
+		return
+	files.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+	files = files.slice(0, WARM_MOST)
+	# The room's camera: this baker is in the menu's own 2D viewport.
+	var camera := get_tree().root.get_camera_3d()
+	if camera == null:
+		print("[Thumbs] no camera to draw the copies before: not warmed")
+		return
+	var began := Time.get_ticks_msec()
+	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
+	var paths := PackedStringArray()
+	for entry: Array in files:
+		paths.append(TWIN_DIR.path_join(str(entry[1])))
+	var made: Array = []
+	var landed := [false]
+	var land := func(copies: Array) -> void:
+		made.append_array(copies)
+		landed[0] = true
+	BackgroundTask.start(func() -> void:
+		var copies: Array = []
+		for path in paths:
+			var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+			var copy := packed.instantiate() as Node3D if packed != null else null
+			if copy != null:
+				ready_copy(copy)
+				copies.append(copy)
+		land.call_deferred(copies), false, "menu copies warm read")
+	while not landed[0] and Time.get_ticks_msec() - began < WARM_MOST_MSEC:
+		await get_tree().process_frame
+	# In the room, a little in front of the eyes and behind the curtain, lit as a
+	# tile is (MenuTileStage's light): the pass and the lights the tiles are drawn with.
+	var rack := Node3D.new()
+	rack.name = "MenuCopyWarm"
+	rack.set_meta(PropLighting.META_SKIP, true)
+	rack.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var light := OmniLight3D.new()
+	light.light_cull_mask = MenuTileStage.LIGHT_LAYER
+	light.omni_range = 2.0
+	rack.add_child(light)
+	var room: Node = camera.get_tree().current_scene if camera.get_tree().current_scene != null else camera.get_parent()
+	room.add_child(rack)
+	rack.global_transform = Transform3D(camera.global_basis, camera.global_position - camera.global_basis.z * 1.6)
+	var i := 0
+	for copy: Node3D in made:
+		copy.scale = Vector3.ONE * 0.5
+		copy.position = Vector3((i % 8 - 3.5) * 0.12, (floorf(i / 8.0) - 2.0) * 0.12, 0.0)
+		rack.add_child(copy)
+		i += 1
+	for f in 3:
+		await RenderingServer.frame_post_draw
+	rack.queue_free()
+	print("[Thumbs] %d copies drawn once behind the curtain in %d ms" % [made.size(), Time.get_ticks_msec() - began])
+	if _wanted.is_empty() or not token_builder.is_valid():
+		LoadingOverlay.end(CURTAIN_OWNER)
 
 
 ## ── Copies of things ──────────────────────────────────────────────────────────
