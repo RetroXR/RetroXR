@@ -2049,6 +2049,9 @@ func power_on() -> void:
 	# the core cannot read, so without this the machine sits powered on and black.
 	if not _resolve_content(resolved_core):
 		return
+	# After the content is resolved, so an archive's ROM has been unpacked and
+	# its header can be read for which language the game listens in.
+	_warn_vru_speech(resolved_core)
 
 	# With the override on the BIOS options are the player's, so they are written
 	# once as a default and then left alone -- a machine still boots to its BIOS
@@ -5065,6 +5068,32 @@ func _screen_toast() -> AchievementToast:
 	if not is_instance_valid(_screen_toast_card):
 		_screen_toast_card = AchievementToast.attach(anchor)
 	return _screen_toast_card if is_instance_valid(_screen_toast_card) else null
+
+
+## Say so when a Voice Recognition Unit is in a socket and the speech it needs is
+## not installed. The core opens Vosk at run time and a missing library or model
+## only costs the recognition -- the game boots and never understands you, which
+## reads as a broken unit -- so this warns and lets the machine start.
+func _warn_vru_speech(core: String) -> void:
+	var has_vru := false
+	for ctrl: Variant in get_port_controllers():
+		if ctrl is N64Vru:
+			has_vru = true
+			break
+	if not has_vru:
+		return
+	var crc := N64SaveDb.header_crc_key(CartRomInfo.read_bytes(rom_path, N64SaveDb.HEADER_BYTES))
+	var gap := SystemAssetCatalog.vru_speech_gap(core,
+		CoreDownloadManager.default_system_dir(core), crc)
+	if gap.is_empty():
+		print("[VRU] %s: speech installed for game %s on %s" % [name, crc if not crc.is_empty() else "?", core])
+		return
+	push_warning("[VRU] %s: %s -- %s (core=%s game=%s)"
+		% [name, str(gap["title"]), str(gap["text"]), core, crc])
+	var toast := _machine_toast()
+	if toast != null:
+		toast.show_notice(_display_name(), str(gap["title"]), str(gap["text"]),
+			AchievementToast.ACCENT_NOTICE)
 
 
 ## The notification card over the hardware itself, made on demand.

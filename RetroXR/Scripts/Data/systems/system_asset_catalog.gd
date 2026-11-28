@@ -244,11 +244,78 @@ static func part_installed(system_dir: String, part: Dictionary) -> bool:
 
 ## Installed when every part is, so a pack sharing its library with another
 ## reads as installed only once its own model is there too.
-static func pack_installed(system_dir: String, pack: Dictionary) -> bool:
-	var parts := pack_parts(pack)
+static func pack_installed(system_dir: String, pack: Dictionary,
+		os_name: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> bool:
+	var parts := pack_parts(pack, os_name, arch)
 	if parts.is_empty():
 		return false
 	for part: Dictionary in parts:
 		if not part_installed(system_dir, part):
 			return false
 	return true
+
+
+## Header CRC ("CRC1-CRC2", N64SaveDb.header_crc_key) -> the VRU pack the game's
+## words need. Read from the fork's mupen64plus.ini 2026-11-28. The core picks the
+## model from the grammar the game sends, so this table only answers "which
+## download do I tell the player about" -- it never decides what the core loads.
+## Densha de GO! 64 is Japanese and spoken in English (microphones.md): all three
+## of its dumps, the PAL fix and the localization patch included, want English.
+const VRU_GAME_PACKS := {
+	"D3F10E5D-052EA579": "vru_en",  # Hey You, Pikachu! (U)
+	"17C54A61-4A83F2E7": "vru_en",  # Densha de Go! 64 (J)
+	"CF138879-2A6144CB": "vru_en",  # Densha de Go! 64 (J) [f1] (PAL)
+	"68D128AE-67D60F21": "vru_en",  # Densha de Go! 64 (J) (Localization Patch v1.01)
+	"3F245305-FC0B74AA": "vru_ja",  # Pikachu Genki Dechu (J)
+}
+
+const VRU_DOWNLOAD_AT := "OPTIONS > Cores > BIOS / Extras > Nintendo 64"
+
+
+## What to tell the player when a Voice Recognition Unit is in a socket and the
+## speech it needs is not installed: {title, text}, or {} when nothing is missing.
+##
+## The core opens Vosk at run time and a missing library or model costs only the
+## recognition -- the game boots and simply never understands you -- so this is a
+## notice, never a refusal. `crc_key` names the game (VRU_GAME_PACKS); a game
+## not in the table is satisfied by either language, since the core will load
+## whichever its words want and we cannot say which that is.
+static func vru_speech_gap(core_name: String, system_dir: String, crc_key: String,
+		os_name: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> Dictionary:
+	if not PACKS.has(core_name):
+		# Only the fork hears a VRU; another core is not ours to speak for.
+		return {}
+	var packs := packs_for(core_name, os_name, arch)
+	if packs.is_empty():
+		return {
+			"title": "Voice recognition unavailable",
+			"text": "Vosk publishes no speech library for this platform, so the game will not understand what you say.",
+		}
+	var wanted := str(VRU_GAME_PACKS.get(crc_key, ""))
+	if not wanted.is_empty():
+		for pack: Dictionary in packs:
+			if str(pack["id"]) != wanted:
+				continue
+			if pack_installed(system_dir, pack, os_name, arch):
+				return {}
+			return {
+				"title": "Speech language missing",
+				"text": "This game listens in %s, which is not installed, so it will not understand what you say. Download \"%s\" in %s."
+					% [_pack_language(pack), str(pack["label"]), VRU_DOWNLOAD_AT],
+			}
+	for pack: Dictionary in packs:
+		if pack_installed(system_dir, pack, os_name, arch):
+			return {}
+	return {
+		"title": "No speech language installed",
+		"text": "The Voice Recognition Unit needs a speech language to understand you. Download one in %s." % VRU_DOWNLOAD_AT,
+	}
+
+
+## "English" out of "Voice Recognition Unit speech: English".
+static func _pack_language(pack: Dictionary) -> String:
+	var label := str(pack["label"])
+	var colon := label.rfind(": ")
+	return label.substr(colon + 2) if colon >= 0 else label

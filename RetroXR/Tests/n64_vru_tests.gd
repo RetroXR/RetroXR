@@ -39,6 +39,8 @@ func _ready() -> void:
 		_test_catalog()
 	if _wants("persist"):
 		await _test_persist()
+	if _wants("speech"):
+		_test_speech()
 
 	_finish()
 
@@ -342,6 +344,64 @@ func _test_drop() -> void:
 	unit.drop_and_free()
 	floor_body.queue_free()
 	await get_tree().process_frame
+
+
+## The power-on notice when the speech a VRU needs is missing. A scratch system
+## dir, never the player's, and Windows x86_64 named outright so the answer does
+## not depend on the machine running the suite.
+func _test_speech() -> void:
+	const CORE := "mupen64plus_next"
+	const PIKACHU := "D3F10E5D-052EA579"
+	const GENKI := "3F245305-FC0B74AA"
+	var dir := OS.get_user_data_dir().path_join("vru_speech_test")
+	_rm_tree(dir)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var gap := func(crc: String, core := CORE, os_name := "Windows", arch := "x86_64") -> Dictionary:
+		return SystemAssetCatalog.vru_speech_gap(core, dir, crc, os_name, arch)
+
+	var none: Dictionary = gap.call(PIKACHU)
+	_ok(str(none.get("title", "")) == "Speech language missing"
+			and str(none.get("text", "")).contains("English"),
+		"speech/Hey You, Pikachu! with nothing installed asks for English", str(none))
+	var unknown: Dictionary = gap.call("")
+	_ok(str(unknown.get("title", "")) == "No speech language installed",
+		"speech/an unknown game with nothing installed asks for any language", str(unknown))
+	_ok((gap.call(PIKACHU, "parallel_n64") as Dictionary).is_empty(),
+		"speech/another core is not spoken for")
+	_ok(str((gap.call(PIKACHU, CORE, "Linux", "arm64") as Dictionary).get("title", "")) 			== "Voice recognition unavailable",
+		"speech/a platform with no Vosk build says so")
+
+	# The library and the English model, as the pack lays them out.
+	for marker: String in ["vru/libvosk.dll", "vru/model-en-us/am/final.mdl"]:
+		var at := dir.path_join(marker)
+		DirAccess.make_dir_recursive_absolute(at.get_base_dir())
+		var f := FileAccess.open(at, FileAccess.WRITE)
+		f.store_8(0)
+		f.close()
+	_ok((gap.call(PIKACHU) as Dictionary).is_empty(),
+		"speech/English installed: Hey You, Pikachu! is satisfied")
+	_ok((gap.call("") as Dictionary).is_empty(),
+		"speech/and so is a game not in the table")
+	var ja: Dictionary = gap.call(GENKI)
+	_ok(str(ja.get("title", "")) == "Speech language missing"
+			and str(ja.get("text", "")).contains("Japanese"),
+		"speech/but Pikachu Genki Dechu still asks for Japanese", str(ja))
+	# Model without its library is not installed: the pack fetches both.
+	DirAccess.remove_absolute(dir.path_join("vru/libvosk.dll"))
+	_ok(not (gap.call(PIKACHU) as Dictionary).is_empty(),
+		"speech/a model with no library still warns")
+	_rm_tree(dir)
+
+
+func _rm_tree(path: String) -> void:
+	var d := DirAccess.open(path)
+	if d == null:
+		return
+	for sub in d.get_directories():
+		_rm_tree(path.path_join(sub))
+	for file in d.get_files():
+		d.remove(file)
+	DirAccess.remove_absolute(path)
 
 
 func _test_catalog() -> void:
