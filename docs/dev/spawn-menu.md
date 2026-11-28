@@ -103,9 +103,45 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   is wholly inside the list**, or the box shows past the list's edge from the side. The
   panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
 
+## Mods' previews (2026-11-29)
+
+A headset never builds a thing just to show it on a tile. The game ships a copy and a
+picture of each of its own things (`Textures/menu_copies/`, `Textures/menu_thumbs/`, made by
+`menu_look_probe --pictures --ship --copies --no-mods --fixed-fps 60`; the game's things
+that its pages offer only with a mod running are listed in
+`DevTools/room/menu_extra_tokens.json`). A **mod's pack ships its own** under
+`res://mods/<id>/menu_copies/`: `manifest.json`, one `.scn` and one `.pic` (WebP bytes) a
+thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the format).
+
+- **Made on a desk by `Tools/bake_mod_previews.py`**, from finished packs, as a FAMILY
+  (every pack of the folder), windowed, one Godot process per set of mods
+  (`DevTools/mods/bake_previews`, `--bake-mods=<folder>` makes ModManager run exactly
+  those packs). `RetroXR-models/mods/build_mod.py --zip --previews` runs it.
+- **A hook matches far more than it changes.** With the xenu mods 290 of the game's 385
+  things were "touched" by some mod (`xenu.spphones` watches every jack, so every power
+  cord), and that is what made a Quest build 356 things behind its loading screen. The bake
+  builds each thing with nothing, with each mod alone (plus what it depends on), with the
+  sets of mods that shape it together and with every mod, compares what each draws
+  (`MenuCopyShipper.signature`), and writes down per pack what it CHANGES (a copy, `with`
+  the mods that shape it) and what it only MATCHES (`noop`).
+- **The game takes a pack's copy only when the mods that shape the thing here (those that
+  match it, less those that say noop) are exactly its `with`, at those versions, with its
+  `needs` running and the game's own thing unchanged since (`base` = the game manifest's
+  `s`).** Anything else (an old pack with no manifest, another format, a mod nobody baked
+  with) has no copy and is built behind a curtain as before, and `_want_mods_things`'s walk
+  runs only for running mods with no previews (`ModPreviews.unbaked`).
+- **The bake must be repeatable or it proves nothing**: `--fixed-fps 60`, no gravity on the
+  stage, `seed()` by token, 45 frames' settle (`SHIP_SETTLE_FRAMES`), a font compared by
+  name (its settings hold the glyph cache) and a TV's per-instance glass-wear flip left out.
+  A thing that still draws differently from the every-mod run is NOT written (`NOT BAKED`):
+  on 2026-11-29 38 of 893 (the N64's colors with all mods, the NAOMI cabinets, three memory
+  cards), the Quest's set builds 33 instead of 356 (`bake_previews --verify`).
+- Runs are kept under `--work` by what the packs ARE (their CRCs, previews aside), the
+  tokens and the game's tree hashes; `--reuse` takes them whatever the commit.
+
 ## Checks
 
-`menu_layout_tests`, `spawn_menu_tests`. Windowed probes: `DevTools/room/menu_look_probe`
+`menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`
 (`--out --only --size --theme --mods --games --pictures`), `DevTools/room/game_menu_probe`
 (`--games --game --press --live --orbit`).
 

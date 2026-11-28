@@ -51,6 +51,7 @@ var _controller: Node3D = null
 var _sub: SubViewport = null
 var _menu: Control = null
 var _shots := 0
+const EXTRA_TOKENS := "res://DevTools/room/menu_extra_tokens.json"
 
 
 func _ready() -> void:
@@ -175,6 +176,12 @@ func _ship_everything() -> void:
 	for token: String in await view.collect_page_tokens():
 		if not _is_mod_token(token):
 			tokens.append(token)
+	# The game's own things its pages offer only with a mod running, which this walk
+	# cannot see (Tools/bake_mod_previews.py names any that are missing).
+	var more: Variant = JSON.parse_string(FileAccess.get_file_as_string(EXTRA_TOKENS))
+	for token: Variant in (more if more is Array else []):
+		if not tokens.has(str(token)):
+			tokens.append(str(token))
 	print("[lookprobe] shipping %d things" % tokens.size())
 	# `--collect-only`: the tokens, and nothing built or written.
 	if collect_only:

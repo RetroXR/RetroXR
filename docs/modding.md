@@ -1593,6 +1593,22 @@ the Quest texture formats, so one pack runs everywhere. No export preset is
 needed. An asset Godot has not imported yet stops the build with its name and
 nothing is written: run the import again.
 
+### The menu's previews of your things
+
+The spawn menu stands a 3D copy of each thing in its tile, and a headset never builds a
+thing to make one in front of the player: a pack that ships no copies has each thing it adds
+or changes built once, behind the next loading screen, the first time the menu shows it.
+To ship them, bake them into the finished zip (on a desktop, in a window, a few minutes):
+
+```powershell
+python D:\RetroXR-master\Tools\bake_mod_previews.py --packs D:\folder\of\zips --out D:\baked
+```
+
+Put every pack your players run beside yours in `--packs`: the copies say which other
+mods they were made with, and a copy made without one that also changes the thing is not
+used. A pack without previews, or with previews from another version of RetroXR, still
+works the old way.
+
 ### The preview image
 
 Every pack needs `thumbnail.png` in its folder: **16:9, at least 512x288**

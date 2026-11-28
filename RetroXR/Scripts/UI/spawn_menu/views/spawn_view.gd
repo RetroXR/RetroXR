@@ -3432,8 +3432,15 @@ const MODS_WALK_FILE := "user://menu_thumbs/mods_walk.txt"
 
 
 func _want_mods_things() -> void:
-	var stamp := "\n".join(PackedStringArray([str(MenuThumbBaker.VERSION), ",".join(Mods.fingerprint())])).md5_text()
-	if Mods.fingerprint().is_empty() or not LoadingOverlay.is_active() \
+	# Only for mods packed with no previews (ModPreviews): one that has them says
+	# what it adds, and want_changed_things has already asked for what does not fit.
+	var unbaked := ModPreviews.unbaked()
+	var stamp := "\n".join(PackedStringArray([str(MenuThumbBaker.VERSION), ",".join(unbaked),
+		",".join(Mods.fingerprint())])).md5_text()
+	if unbaked.is_empty():
+		print("[SpawnView] every running mod ships its previews: no walk through the pages")
+		return
+	if not LoadingOverlay.is_active() \
 			or FileAccess.get_file_as_string(MODS_WALK_FILE).strip_edges() == stamp:
 		return
 	LoadingOverlay.set_phase(MENU_PREP_OWNER, "Looking through the menu for the mods' things", 0.1)

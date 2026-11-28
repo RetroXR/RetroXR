@@ -61,6 +61,7 @@ func _ready() -> void:
 	await _group_case_rows()
 	_group_copy()
 	_group_shipped()
+	_group_previews()
 	_group_name_regions()
 	_group_variant_meta()
 	await _group_review()
@@ -382,6 +383,93 @@ func f() -> String:
 			and MenuThumbBaker.shipped_copy_path("power_strip").ends_with(".scn")
 			and MenuThumbBaker.shipped_copy_path("power_strip") != MenuThumbBaker.shipped_copy_path("power_strip2"),
 		"shipped/a token's copy is filed under its own name")
+
+
+# ── previews/ — the copies a mod's pack ships of what it adds and changes ────
+
+## ModPreviews: a pack's copy is taken only when the mods that shape the thing here
+## are the ones it was baked with; a mod measured not to change a thing it matches
+## leaves the game's copy standing; an old pack changes nothing.
+func _group_previews() -> void:
+	var saved_manifest := MenuThumbBaker._manifest
+	var saved_read := MenuThumbBaker._manifest_read
+	MenuThumbBaker._manifest = {
+		"pad": {"c": PackedStringArray(["Pad", "Jack"]), "l": PackedStringArray(), "s": "game1"}}
+	MenuThumbBaker._manifest_read = true
+	var head := {"format": ModPreviews.FORMAT, "twin": MenuThumbBaker.TWIN_VERSION,
+		"picture": MenuThumbBaker.VERSION, "region": AppPrefs.mains_region, "names": ["Pad", "Own"]}
+	var shell := head.duplicate()
+	shell.merge({"noop": {}, "copies": [
+		{"token": "pad", "with": ["a.shell@1.0.0"], "needs": ["a.shell@1.0.0"], "file": "pad.scn",
+			"picture": "pad.pic", "base": "game1", "c": [0], "l": []},
+		{"token": "mod:a.shell:thing", "with": ["a.shell@1.0.0"], "needs": ["a.shell@1.0.0"], "file": "own.scn",
+			"picture": "", "base": "", "c": [1], "l": []}]})
+	var phones := head.duplicate()
+	phones.merge({"noop": {"pad": "game1"}, "copies": []})
+	var classes := {"Pad": {"a.shell": true}, "Jack": {"a.phones": true}}
+	var run := func(versions: Dictionary, previews: Dictionary, hooks: Dictionary = classes) -> void:
+		MenuThumbBaker.touch_override = {"classes": hooks, "ids": {}, "shadowed": {}, "versions": versions,
+			"previews": previews}
+	var both := {"a.shell": "a.shell@1.0.0", "a.phones": "a.phones@2.0.0"}
+
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
+	_ok(str(MenuThumbBaker.mod_copy_of("pad").get("file", "")) == "res://mods/a.shell/menu_copies/pad.scn"
+			and MenuThumbBaker.has_shipped_copy("pad"),
+		"previews/a pack's copy is taken when its mod alone shapes the thing", str(MenuThumbBaker.mod_copy_of("pad")))
+	_ok(not MenuThumbBaker.mod_copy_of("mod:a.shell:thing").is_empty(), "previews/and of the mod's own thing")
+	_ok(ModPreviews.unbaked().is_empty(), "previews/every running mod ships previews: nothing to walk the pages for")
+
+	run.call(both, {"a.shell": shell, "a.phones": phones})
+	_ok(not MenuThumbBaker.mod_copy_of("pad").is_empty(),
+		"previews/a mod that matches the thing and says it does not change it is no obstacle")
+	run.call({"a.phones": "a.phones@2.0.0"}, {"a.phones": phones}, {"Jack": {"a.phones": true}})
+	_ok(MenuThumbBaker.mods_touching("pad").is_empty() and not MenuThumbBaker.needs_own_build("pad"),
+		"previews/with only such a mod the game's own copy stands", str(MenuThumbBaker.mods_touching("pad")))
+
+	run.call(both, {"a.shell": shell})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty() and MenuThumbBaker.needs_own_build("pad"),
+		"previews/an old pack that matches the thing too: no copy fits, it is built here")
+	_ok(ModPreviews.unbaked() == PackedStringArray(["a.phones"]), "previews/and the old pack is named for the walk")
+
+	run.call({"a.shell": "a.shell@1.1.0"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a copy baked at another version is refused")
+
+	var other_format := shell.duplicate()
+	other_format["twin"] = MenuThumbBaker.TWIN_VERSION + 1
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": other_format}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty() and ModPreviews.unbaked().size() == 1,
+		"previews/a pack baked for another copy format counts as an old pack")
+
+	MenuThumbBaker._manifest["pad"]["s"] = "game2"
+	run.call({"a.shell": "a.shell@1.0.0", "x": "x@1"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/the game's own thing changed since: refused")
+	run.call({"a.phones": "a.phones@2.0.0", "x": "x@1"}, {"a.phones": phones}, {"Jack": {"a.phones": true}})
+	_ok(MenuThumbBaker.mods_touching("pad").size() == 1, "previews/and a word of no change about the old one is not taken")
+	MenuThumbBaker._manifest["pad"]["s"] = "game1"
+
+	var needy := shell.duplicate(true)
+	needy["copies"][0]["needs"] = ["a.shell@1.0.0", "a.plug@3.0.0"]
+	run.call({"a.shell": "a.shell@1.0.0", "a.plug": "a.plug@3.0.1"}, {"a.shell": needy}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/what the mod depends on is at another version: refused")
+
+	var regional := shell.duplicate(true)
+	regional["copies"][0]["r"] = 1
+	regional["region"] = "not-" + AppPrefs.mains_region
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": regional}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a thing that takes the outlet region, baked for another: refused")
+
+	# A mod hooking a part only the other mod's copy has (its "Own" class).
+	run.call(both, {"a.shell": shell, "a.phones": phones}, {"Own": {"a.phones": true}})
+	_ok(MenuThumbBaker.mod_copy_of("mod:a.shell:thing").is_empty(),
+		"previews/a mod hooking a part of another mod's thing is an obstacle until baked with it")
+
+	MenuThumbBaker.touch_override = null
+	MenuThumbBaker._manifest = saved_manifest
+	MenuThumbBaker._manifest_read = saved_read
+	MenuThumbBaker._touch_stamp = "-"
+	MenuThumbBaker._touch_dirty = true
+	MenuThumbBaker._touching.clear()
+	ModPreviews.index({})
 
 
 # ── wanted/ — on a headset a thing with no copy is built behind a curtain ───

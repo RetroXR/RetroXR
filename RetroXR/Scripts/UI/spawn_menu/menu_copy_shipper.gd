@@ -19,6 +19,9 @@ const PARTS := "res://Textures/menu_copies/parts"
 
 ## Where the parts go (a suite gives a scratch folder).
 var parts := PARTS
+## Folders of parts already shipped (the game's, for a mod's bake): a part found
+## there by its name, which is its content, is referred to and not written again.
+var known_parts := PackedStringArray()
 ## Resource instance id -> the shipped resource standing for it.
 var _done: Dictionary = {}
 var wrote_parts := 0
@@ -83,9 +86,11 @@ func _texture(tex: Texture2D, normal: bool) -> Texture2D:
 	ctx.start(HashingContext.HASH_MD5)
 	ctx.update(("%d:%d:%d:%s" % [img.get_width(), img.get_height(), img.get_format(), normal]).to_utf8_buffer())
 	ctx.update(img.get_data())
-	var path := parts.path_join("t_%s.res" % ctx.finish().hex_encode().left(20))
-	if ResourceLoader.exists(path) and FileAccess.file_exists(path):
-		return load(path)
+	var part := "t_%s.res" % ctx.finish().hex_encode().left(20)
+	var there := _shipped_part(part)
+	if not there.is_empty():
+		return load(there)
+	var path := parts.path_join(part)
 	if not img.has_mipmaps():
 		img.generate_mipmaps(normal)
 	var pct := PortableCompressedTexture2D.new()
@@ -121,15 +126,79 @@ func _mesh(mesh: Mesh) -> Mesh:
 		ctx.update(var_to_bytes(mesh.surface_get_arrays(i)))
 		ctx.update(_stable(mesh.surface_get_material(i)).to_utf8_buffer())
 	var key := ctx.finish().hex_encode()
-	var path := parts.path_join("m_%s.res" % key.left(20))
-	if FileAccess.file_exists(path):
-		return load(path)
+	var part := "m_%s.res" % key.left(20)
+	var there := _shipped_part(part)
+	if not there.is_empty():
+		return load(there)
+	var path := parts.path_join(part)
 	if ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS) != OK:
 		push_warning("[MenuCopyShipper] could not write %s" % path)
 		return mesh
 	mesh.take_over_path(path)
 	wrote_parts += 1
 	return mesh
+
+
+func _shipped_part(part: String) -> String:
+	for dir: String in known_parts + PackedStringArray([parts]):
+		if FileAccess.file_exists(dir.path_join(part)):
+			return dir.path_join(part)
+	return ""
+
+
+## What a SHIPPED copy draws, as one short word: the same for two builds that draw
+## the same, wherever their parts were written. Two looks of a thing are told
+## apart by it (does this mod change that thing?).
+func signature(copy: Node3D) -> String:
+	var rows := PackedStringArray()
+	for node: Node in copy.find_children("*", "GeometryInstance3D", true, false):
+		var geo := node as GeometryInstance3D
+		var t := geo.transform
+		var words := PackedStringArray([geo.get_class()])
+		for v: Vector3 in [t.basis.x, t.basis.y, t.basis.z, t.origin]:
+			words.append("%.4f,%.4f,%.4f" % [v.x + 0.0, v.y + 0.0, v.z + 0.0])
+		for prop: Dictionary in geo.get_property_list():
+			var name := str(prop["name"])
+			if int(prop["usage"]) & PROPERTY_USAGE_STORAGE == 0 or name in _NOT_LOOK or name.begins_with("metadata/"):
+				continue
+			var value: Variant = geo.get(name)
+			words.append("%s=%s" % [name, _look(value as Resource, 0) if value is Resource else str(value)])
+		rows.append(";".join(words).replace("-0.0000", "0.0000"))
+	rows.sort()
+	last_look = "\n".join(rows)
+	return last_look.md5_text().left(16)
+
+
+## What the last signature was made of, for a bake asked why two differ (--looks).
+var last_look := ""
+
+
+const _NOT_LOOK := ["transform", "rotation", "position", "scale", "quaternion", "basis", "rotation_edit_mode",
+	"rotation_order", "script", "name", "owner", "process_mode", "physics_interpolation_mode", "top_level"]
+
+
+## A resource in words, all the way down: a part by its file name alone (its
+## content), a file of its own by its path, anything else by its settings.
+func _look(res: Resource, depth: int) -> String:
+	if res == null or depth > 6:
+		return "-"
+	if _own_file(res):
+		var file := res.resource_path.get_file()
+		return file if file.begins_with("m_") or file.begins_with("t_") else res.resource_path
+	# A font by its name: its settings hold the glyphs drawn so far, in that order.
+	if res is Font:
+		return "font:%s:%s:%d" % [(res as Font).get_font_name(), (res as Font).get_font_style_name(), (res as Font).get_font_weight()]
+	var words := PackedStringArray([res.get_class()])
+	for prop: Dictionary in res.get_property_list():
+		var name := str(prop["name"])
+		if int(prop["usage"]) & PROPERTY_USAGE_STORAGE == 0 or name.begins_with("resource_") or name == "script":
+			continue
+		# Each television's own on purpose (its instance id): never two the same.
+		if name == "shader_parameter/crt_glass_wear_flip":
+			continue
+		var value: Variant = res.get(name)
+		words.append("%s=%s" % [name, _look(value as Resource, depth + 1) if value is Resource else str(value)])
+	return "{" + ";".join(words) + "}"
 
 
 ## What a material is, in words that are the same from one run to the next (its

@@ -1,0 +1,198 @@
+## bake_previews — build the menu's things once with a chosen set of mods, and
+## write each one's copy and picture, and what it draws in a word, for a pack to ship.
+##
+## One RUN of the preview bake; Tools/bake_mod_previews.py (which says how the runs
+## add up to a pack's menu_copies/) starts it, WINDOWED (headless draws no picture):
+##
+##   "$godot" --path RetroXR --resolution 320x240 --position 20,20 \
+##       res://DevTools/mods/bake_previews.tscn -- --bake-mods=<folder of packs> \
+##       --owner=<mod id the files are written for> --tokens=<json list | walk> --report=<json>
+##
+## `--bake-mods` is ModManager's: exactly those packs run, all on. `--tokens=walk`
+## takes every token the menu's pages stand for (SpawnView.collect_page_tokens);
+## with `--list-only` they are only reported, with the mods that match each.
+## Files go to res://mods/<owner>/menu_copies/ (gitignored, never exported): the
+## paths the copies refer to each other by are the ones they will have in the pack.
+##
+## `--verify` (with `--bake-mods=<baked packs> --tokens=walk`) builds and writes
+## nothing: for every thing the menu stands for it loads what a tile would take (a
+## pack's copy and picture, or the game's), and names each that would be BUILT.
+extends Node
+
+const MENU := preload("res://Scenes/UI/spawn_menu.tscn")
+
+var _owner := ""
+var _tokens_arg := ""
+var _report := ""
+var _list_only := false
+var _verify := false
+var _controller: Node3D = null
+
+
+func _ready() -> void:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--owner="):
+			_owner = a.trim_prefix("--owner=")
+		elif a.begins_with("--tokens="):
+			_tokens_arg = a.trim_prefix("--tokens=")
+		elif a.begins_with("--report="):
+			_report = a.trim_prefix("--report=")
+		elif a.begins_with("--tag="):
+			MenuThumbBaker.ship_tag = a.trim_prefix("--tag=")
+		elif a == "--verify":
+			_verify = true
+			_list_only = true
+			_owner = "_bake_verify"
+			_report = "user://bake_verify.json"
+		elif a == "--list-only":
+			_list_only = true
+	if _owner.is_empty() or _tokens_arg.is_empty() or _report.is_empty():
+		print("[bake] needs --owner, --tokens and --report")
+		get_tree().quit(1)
+		return
+	get_tree().create_timer(3000.0).timeout.connect(func() -> void:
+		print("[bake] TIMEOUT")
+		get_tree().quit(1))
+	# The region the game's own copies are shipped for: one region, one answer.
+	MenuThumbBaker._read_manifest()
+	AppPrefs.mains_region = MenuThumbBaker._manifest_region
+	AppPrefs.menu_live_3d = true
+	MenuThumbBaker.shipping = true
+	MenuThumbBaker.ship_dir = ModPreviews.dir_of(_owner)
+	var sub := SubViewport.new()
+	sub.size = Vector2i(2200, 1800)
+	sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(sub)
+	var menu := MENU.instantiate() as Control
+	sub.add_child(menu)
+	for i in 90:
+		await get_tree().process_frame
+	_controller = Node3D.new()
+	_controller.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	var view: Variant = menu.call("spawn_view")
+	view.set_token_builder(_controller.build_for_picture)
+	view._bake_shipped = true
+	var baker: MenuThumbBaker = view._thumbs
+	var running: PackedStringArray = Mods.fingerprint()
+	print("[bake] %d mods running: %s" % [running.size(), ", ".join(running.slice(0, 8))])
+
+	var tokens: Array = []
+	if _tokens_arg == "walk":
+		tokens = await view.collect_page_tokens()
+	else:
+		var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(_tokens_arg))
+		tokens = read if read is Array else []
+	tokens.sort()
+	print("[bake] %d things" % tokens.size())
+	MenuThumbBaker._refresh_touch()
+	if _verify:
+		MenuThumbBaker.shipping = false
+		_check(tokens)
+		return
+	var things := {}
+	var failed := PackedStringArray()
+	if not _list_only:
+		await _build(baker, tokens)
+	for token: String in tokens:
+		var row: Dictionary = baker.shipped_rows.get(token, {})
+		if row.is_empty() and not _list_only:
+			failed.append(token)
+			continue
+		var out := row.duplicate()
+		out["matching"] = MenuThumbBaker.matching_mods(token, row).keys()
+		if not _list_only:
+			out["picture"] = _write_picture(baker, token)
+			var parts := {}
+			_parts_of(MenuThumbBaker.ship_dir.path_join(str(row["file"])), parts)
+			out["parts"] = parts.keys()
+		things[token] = out
+	print("[bake] %d built, %d not: %s" % [things.size(), failed.size(), ", ".join(failed)])
+	var wrote := JsonStore.write_text(_report, JSON.stringify({"running": running, "things": things,
+		"failed": failed, "region": AppPrefs.mains_region, "format": ModPreviews.FORMAT,
+		"twin": MenuThumbBaker.TWIN_VERSION, "picture": MenuThumbBaker.VERSION}), "bake")
+	print("[bake] %s" % ("DONE" if wrote else "could not write the report"))
+	get_tree().quit(0 if wrote else 1)
+
+
+func _check(tokens: Array) -> void:
+	var by_mod := 0
+	var by_game := 0
+	var built := PackedStringArray()
+	var broken := PackedStringArray()
+	for token: String in tokens:
+		var mod_copy := MenuThumbBaker.mod_copy_of(token)
+		var file := str(mod_copy.get("file", ""))
+		if file.is_empty() and MenuThumbBaker.has_shipped_copy(token):
+			file = MenuThumbBaker.shipped_copy_path(token)
+			by_game += 1
+		elif not file.is_empty():
+			by_mod += 1
+		else:
+			built.append("%s (%s)" % [token, ", ".join(MenuThumbBaker.mods_touching(token))])
+			continue
+		var packed := ResourceLoader.load(file, "PackedScene") as PackedScene
+		var made := packed.instantiate() if packed != null else null
+		var drawn := made.find_children("*", "GeometryInstance3D", true, false).size() if made != null else 0
+		var empty := 0
+		if made != null:
+			for mi: Node in made.find_children("*", "MeshInstance3D", true, false):
+				empty += 1 if (mi as MeshInstance3D).mesh == null else 0
+			made.free()
+		var picture := str(mod_copy.get("picture", ""))
+		var img := Image.new()
+		if drawn == 0 or empty > 0:
+			broken.append("%s: %s draws %d parts, %d with no mesh" % [token, file, drawn, empty])
+		elif not picture.is_empty() and img.load_webp_from_buffer(FileAccess.get_file_as_bytes(picture)) != OK:
+			broken.append("%s: picture %s" % [token, picture])
+	print("[bake] VERIFY %d things: %d from a pack, %d from the game, %d would be BUILT, %d broken" % [tokens.size(),
+		by_mod, by_game, built.size(), broken.size()])
+	for line: String in built:
+		print("[bake] would build: " + line)
+	for line: String in broken:
+		print("[bake] BROKEN: " + line)
+	get_tree().quit(0 if broken.is_empty() else 1)
+
+
+func _build(baker: MenuThumbBaker, tokens: Array) -> void:
+	var waiting := {}
+	for token: String in tokens:
+		if baker.get_or_request_token(token, true) == null:
+			waiting[token] = true
+	var last_left := -1
+	var still := 0
+	while not waiting.is_empty() and still < 90:
+		await get_tree().create_timer(1.0).timeout
+		for token: String in waiting.keys():
+			if baker.get_or_request_token(token, true) != null or baker._failed.has(baker._token_key(token)):
+				waiting.erase(token)
+		still = still + 1 if waiting.size() == last_left else 0
+		if waiting.size() != last_left:
+			last_left = waiting.size()
+			print("[bake] %d of %d left" % [waiting.size(), tokens.size()])
+	if not waiting.is_empty():
+		print("[bake] nothing moved for 90 s: gave up on %s" % ", ".join(PackedStringArray(waiting.keys())))
+
+
+## The parts this bake wrote that `file` draws with, a mesh's textures too.
+func _parts_of(file: String, into: Dictionary) -> void:
+	var own := MenuThumbBaker.ship_dir.path_join("parts") + "/"
+	for dep: String in ResourceLoader.get_dependencies(file):
+		for piece: String in dep.split("::", false):
+			if piece.begins_with(own) and not into.has(piece.get_file()):
+				into[piece.get_file()] = true
+				_parts_of(piece, into)
+
+
+## The thing's flat picture as WebP bytes under a name the editor's import leaves alone.
+func _write_picture(baker: MenuThumbBaker, token: String) -> String:
+	var tex := baker.get_or_request_token(token, true)
+	if tex == null:
+		return ""
+	var name := MenuThumbBaker.shipped_name(token).get_basename() + MenuThumbBaker.ship_tag + ".pic"
+	var file := FileAccess.open(MenuThumbBaker.ship_dir.path_join(name), FileAccess.WRITE)
+	if file == null:
+		print("[bake] could not write %s (%s)" % [name, error_string(FileAccess.get_open_error())])
+		return ""
+	file.store_buffer(tex.get_image().save_webp_to_buffer(true, 0.9))
+	file.close()
+	return name

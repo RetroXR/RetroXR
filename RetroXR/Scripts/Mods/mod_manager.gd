@@ -74,7 +74,12 @@ func _ready() -> void:
 	# the About plate's version and target lines, which a report quoting a log needs.
 	print("[Boot] RetroXR %s (%s)" % [BuildInfo.describe(), BuildInfo.target_line()])
 	_hooks = ModHooks.new(get_tree())
+	_take_bake_folder()
 	_load_state()
+	if not _bake_folder.is_empty():
+		for fname: String in DirAccess.get_files_at(_bake_folder):
+			if _is_container(fname):
+				_enabled[fname.get_basename()] = true
 	# A test suite boots with no mods. What the player has installed is not what a
 	# suite checks: a modded PS2 has no stand-in shelf, and its shell's ILinkPort
 	# marker hid the socket, so two suites failed on one machine and passed on CI.
@@ -95,6 +100,20 @@ func load_data_root() -> void:
 	_load_enabled()
 	_ready_done = true
 	mods_ready.emit()
+
+
+## `-- --bake-mods=<folder>` (DevTools/mods/bake_previews): this run has exactly the
+## packs in that folder, all on, and neither reads nor writes the player's choices.
+var _bake_folder := ""
+
+
+func _take_bake_folder() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--bake-mods="):
+			_bake_folder = arg.trim_prefix("--bake-mods=")
+			mods_root_override = _bake_folder
+			state_path_override = "user://mods_bake_state.json"
+			print("[mods] a preview bake: only the packs in %s" % _bake_folder)
 
 
 ## Whether this run is one of the suites in res://Tests/ (the scene on the command

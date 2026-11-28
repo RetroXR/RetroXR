@@ -282,6 +282,10 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	if token.is_empty():
 		return null
 	if not bake_shipped:
+		# The picture a running mod ships of it, in the look the mods give it.
+		var baked_by_mod := str(mod_copy_of(token).get("picture", ""))
+		if not baked_by_mod.is_empty():
+			return _mod_picture(token, baked_by_mod)
 		# A thing a running mod may change shows its own picture once one is made
 		# here, and the shipped one until then (asked for below, as any other).
 		var touched := needs_own_build(token)
@@ -309,6 +313,26 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
 		"as_case": false, "token": token})
 	set_process(true)
+	return null
+
+
+## A picture a mod ships (ModPreviews): WebP bytes in its pack, decoded off this
+## thread as a saved one is; null until it is in.
+func _mod_picture(token: String, file: String) -> Texture2D:
+	var key := "mod:" + file
+	if _textures.has(key):
+		return _textures[key]
+	if _loading.has(key) or _failed.has(key):
+		return null
+	_loading[key] = true
+	set_process(true)
+	BackgroundTask.start(func() -> void:
+		var img := Image.new()
+		if img.load_webp_from_buffer(FileAccess.get_file_as_bytes(file)) != OK:
+			img = null
+		_decoded_lock.lock()
+		_decoded.append([key, "token:" + token, img])
+		_decoded_lock.unlock(), false, "menu mod picture read")
 	return null
 
 
@@ -370,7 +394,8 @@ func _token_key(token: String) -> String:
 		# A thing the game ships is keyed by the mods that change it, and no
 		# others; one it does not (a mod's) by every running mod, as before.
 		_read_manifest()
-		var mods := mods_touching(token) if _manifest.has(token) else Mods.fingerprint()
+		var known := _manifest.has(token) or not ModPreviews.row_of(token).is_empty()
+		var mods := mods_touching(token) if known else Mods.fingerprint()
 		_keys["token:" + token] = "\n".join(PackedStringArray([str(VERSION), "token", token,
 			",".join(mods), AppPrefs.mains_region])).md5_text()
 	return _keys["token:" + token]
@@ -494,6 +519,10 @@ func _take_decoded(limit: int) -> void:
 		var key: String = item[0]
 		_loading.erase(key)
 		var img := item[2] as Image
+		if (img == null or img.is_empty()) and key.begins_with("mod:"):
+			print("[Thumbs] could not read the mod's picture %s" % key.trim_prefix("mod:"))
+			_failed[key] = true
+			continue
 		if img == null or img.is_empty():
 			# Half written, or not a picture: bake it again next time it is asked for.
 			print("[Thumbs] could not read %s.png; it will be made again" % key)
@@ -577,6 +606,10 @@ func _ensure_stage() -> void:
 	_stage.set_meta(PropLighting.META_SKIP, true)
 	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_viewport.add_child(_stage)
+	# The ship step's things must come out the same every time: a loose plug fell a
+	# millimeter or two, more or less, in the frames before its copy was taken.
+	if shipping:
+		PhysicsServer3D.area_set_param(_viewport.find_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 0.0)
 	print("[Thumbs] stage made: %d px, one bake every %d ms, %d pictures kept"
 		% [SIZE, rest_msec(), keep_count()])
 
@@ -607,8 +640,12 @@ func _bake(job: Dictionary) -> void:
 	# until it has been, its shipped copy stands in for it. The match is by class,
 	# and wide: a mod hooking every RcaPlug to dress its own adapter's plugs would
 	# otherwise have taken thirty cables' copies away for nothing.
+	# The copy a running mod ships of it, baked in the look these mods give it.
+	var by_mod := "" if shipping or job_token.is_empty() else str(mod_copy_of(job_token).get("file", ""))
+	if not by_mod.is_empty():
+		thing = await _load_copy(by_mod, true)
 	var touched := shipped_there and needs_own_build(job_token)
-	if shipped_there and not touched:
+	if thing == null and shipped_there and not touched:
 		thing = await _load_copy(shipped_copy_path(job_token), true)
 	if thing == null:
 		thing = await _load_twin(twin_name)
@@ -686,6 +723,8 @@ func _bake(job: Dictionary) -> void:
 	var t0 := Time.get_ticks_usec()
 	var frame0 := Engine.get_process_frames()
 	if not from_twin:
+		if shipping:
+			seed(job_token.hash())
 		thing = await _build(job)
 		if thing != null and job.has("token"):
 			thing.set_meta(&"_menu_token", str(job["token"]))
@@ -704,6 +743,8 @@ func _bake(job: Dictionary) -> void:
 	# Entering the tree runs its _ready: the one slice of a bake that is this
 	# thread's alone, and so the one a headset can feel. Timed by itself.
 	var enter0 := Time.get_ticks_usec()
+	if shipping:
+		seed(job_token.hash())
 	_stage.add_child(thing)
 	var enter_ms := (Time.get_ticks_usec() - enter0) / 1000.0
 	for group: StringName in thing.get_groups():
@@ -714,8 +755,10 @@ func _bake(job: Dictionary) -> void:
 	# picture taken a frame early is of a case with no cover. A copy is as it
 	# was saved, settled already.
 	if not from_twin:
-		await get_tree().process_frame
-		await get_tree().process_frame
+		# The ship step waits for what loads late (a television's shell, a sheet of
+		# paper coming to rest): taken after two frames it was sometimes there.
+		for i in (SHIP_SETTLE_FRAMES if shipping else 2):
+			await get_tree().process_frame
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
@@ -1021,6 +1064,12 @@ const SHIPPED_COPIES := "res://Textures/menu_copies"
 ## The ship step is running: nothing is read from a copy (every thing is built
 ## for real), and each copy made is written to SHIPPED_COPIES.
 static var shipping := false
+## Where the ship step writes instead of SHIPPED_COPIES: a mod's own menu_copies
+## (DevTools/mods/bake_previews). "" for the game's.
+static var ship_dir := ""
+## Added to those files' names: one thing baked with several sets of mods.
+static var ship_tag := ""
+const SHIP_SETTLE_FRAMES := 45
 ## The most copies kept in user:// (a mod's things, the game's when nothing is
 ## shipped): the oldest go first, at launch.
 const TWINS_MOST := 300
@@ -1052,8 +1101,26 @@ static func shipped_copy_path(token: String) -> String:
 
 
 static func has_shipped_copy(token: String) -> bool:
-	return not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token)) \
-		and not needs_own_build(token)
+	if token.is_empty():
+		return false
+	if not mod_copy_of(token).is_empty():
+		return true
+	return ResourceLoader.exists(shipped_copy_path(token)) and not needs_own_build(token)
+
+
+## The copy and picture a running mod ships of `token`'s thing in the look the
+## running mods give it ({"file", "picture"}, ModPreviews), or {}.
+static func mod_copy_of(token: String) -> Dictionary:
+	_refresh_touch()
+	_read_manifest()
+	return ModPreviews.copy_of(token, _touch.get("versions", {}), game_signature(token),
+		func(row: Dictionary) -> PackedStringArray: return _shapers(token, row))
+
+
+## What the game's own thing draws, as the ship step wrote it down ("" when it did not).
+static func game_signature(token: String) -> String:
+	_read_manifest()
+	return str((_manifest.get(token, {}) as Dictionary).get("s", ""))
 
 
 ## Whether `token`'s thing must be built here, its shipped copy and picture only
@@ -1125,7 +1192,7 @@ static func _read_manifest() -> void:
 		var loads := PackedStringArray()
 		for i: Variant in row.get("l", []):
 			loads.append(str(names[int(i)]))
-		_manifest[token] = {"c": hooked, "l": loads, "r": bool(row.get("r", false))}
+		_manifest[token] = {"c": hooked, "l": loads, "r": bool(row.get("r", false)), "s": str(row.get("s", ""))}
 	print("[Thumbs] shipped copies' manifest: %d things" % _manifest.size())
 
 
@@ -1136,28 +1203,46 @@ static func mods_touching(token: String) -> PackedStringArray:
 	if _touching.has(token):
 		return _touching[token]
 	_read_manifest()
-	var owners := {}
-	var row: Dictionary = _manifest.get(token, {})
-	var classes: Dictionary = _touch.get("classes", {})
-	for name: String in row.get("c", PackedStringArray()):
-		if classes.has(name):
-			owners.merge(classes[name])
-	var ids: Dictionary = _touch.get("ids", {})
-	for part: String in token.split(":", false):
-		if ids.has(part):
-			owners[str(ids[part])] = true
-	var shadowed: Dictionary = _touch.get("shadowed", {})
-	for path: String in row.get("l", PackedStringArray()):
-		if shadowed.has(path):
-			owners[str(shadowed[path])] = true
-	var versions: Dictionary = _touch.get("versions", {})
-	var out := PackedStringArray()
-	for owner: String in owners:
-		out.append(str(versions.get(owner, owner)))
-	out.sort()
+	var out := _shapers(token, ModPreviews.row_of(token) if not _manifest.has(token) else {})
 	_touching[token] = out
 	if not out.is_empty():
 		print("[Thumbs] %s is changed by %s: its shipped copy and picture step aside" % [token, ", ".join(out)])
+	return out
+
+
+## The running mods that MATCH `token`'s thing, by a hook on one of its classes, an
+## id its token names or a file it loads: {mod id: true}. The thing is as the game's
+## manifest says and, with `row`, as that says too (a mod's copy of it, whose own
+## parts another mod may hook).
+static func matching_mods(token: String, row: Dictionary = {}) -> Dictionary:
+	var owners := {}
+	var classes: Dictionary = _touch.get("classes", {})
+	var ids: Dictionary = _touch.get("ids", {})
+	var shadowed: Dictionary = _touch.get("shadowed", {})
+	var versions: Dictionary = _touch.get("versions", {})
+	for said: Dictionary in [_manifest.get(token, {}), row]:
+		for name: String in said.get("c", PackedStringArray()):
+			if classes.has(name):
+				owners.merge(classes[name])
+		for path: String in said.get("l", PackedStringArray()):
+			if shadowed.has(path):
+				owners[str(shadowed[path])] = true
+	for part: String in token.split(":", false):
+		if ids.has(part):
+			owners[str(ids[part])] = true
+		# A mod's own thing names the mod ("model:genesis:xenu.genesis1:mk1601").
+		elif versions.has(part):
+			owners[part] = true
+	return owners
+
+
+## Those less the ones measured not to change it (ModPreviews), as "id@version"s, sorted.
+static func _shapers(token: String, row: Dictionary) -> PackedStringArray:
+	var versions: Dictionary = _touch.get("versions", {})
+	var out := PackedStringArray()
+	for owner: String in ModPreviews.without_noops(token, matching_mods(token, row), game_signature(token)):
+		out.append(str(versions.get(owner, owner)))
+	out.sort()
 	return out
 
 
@@ -1173,6 +1258,7 @@ static func _refresh_touch() -> void:
 			_touch_stamp = stamp
 			_touching.clear()
 			_touch = touch_override
+			ModPreviews.index(_touch.get("versions", {}), _touch.get("previews", {}))
 		return
 	if not _touch_dirty:
 		return
@@ -1185,6 +1271,7 @@ static func _refresh_touch() -> void:
 	_touch_stamp = stamp
 	_touching.clear()
 	_touch = mods.call("touch_index") if mods != null and mods.has_method("touch_index") else {}
+	ModPreviews.index(_touch.get("versions", {}))
 
 
 ## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
@@ -1374,6 +1461,10 @@ func want_changed_things() -> int:
 	for token: String in _manifest:
 		if needs_own_build(token):
 			changed.append(token)
+	# And the mods' own things a mod says it has, should none of its copies fit here.
+	for token: String in ModPreviews.tokens():
+		if not _manifest.has(token):
+			changed.append(token)
 	var added := want_own(changed)
 	print("[Thumbs] %d shipped things are changed by the running mods or the region: %d still to be built in that look"
 		% [changed.size(), added])
@@ -1410,7 +1501,7 @@ func write_copy_manifest() -> Error:
 	var things := {}
 	for token: String in shipped_rows:
 		var row: Dictionary = shipped_rows[token]
-		var out := {"c": [], "l": []}
+		var out := {"c": [], "l": [], "s": str(row.get("s", ""))}
 		if bool(row.get("r", false)):
 			out["r"] = 1
 		for key: String in ["c", "l"]:
@@ -1435,15 +1526,23 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		return
 	if _shipper == null:
 		_shipper = MenuCopyShipper.new()
-	var file := shipped_copy_path(token)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SHIPPED_COPIES))
+	# A mod's bake writes beside the mod (ship_dir) and refers to the game's parts.
+	var dir := ship_dir if not ship_dir.is_empty() else SHIPPED_COPIES
+	if not ship_dir.is_empty():
+		_shipper.parts = ship_dir.path_join("parts")
+		_shipper.known_parts = PackedStringArray([MenuCopyShipper.PARTS])
+	var file := dir.path_join(shipped_name(token).get_basename() + ship_tag + ".scn")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var err := _shipper.ship(twin, file)
+	var sig := _shipper.signature(twin)
 	twin.free()
 	if err != OK:
 		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
 		return
 	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate(),
-		"r": reads_region(thing)}
+		"r": reads_region(thing), "s": sig, "file": file.get_file()}
+	if "--looks" in OS.get_cmdline_user_args():
+		shipped_rows[token]["look"] = _shipper.last_look
 	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
 		FileAccess.get_file_as_bytes(file).size() / 1024])
 
@@ -2251,8 +2350,16 @@ func _frame(thing: Node3D, kind: String) -> bool:
 ## stalls: if the two ever differ, only the stalling way is used after.
 func _read_back() -> Image:
 	_read_ms = 0.0
+	# An answer that comes after its read gave up is that read's, not this one's:
+	# taken here it put one thing's picture on another's tile.
+	while _reads_out > 0 and _read_late < 120:
+		await get_tree().process_frame
+		_read_late += 1
+	_read_late = 0
+	_reads_out = 0
 	_read_answer = {}
 	var began := Time.get_ticks_usec()
+	_reads_out += 1
 	# Queued on the render thread and answered a frame or two later; a renderer
 	# that cannot (headless, an unmapped format) answers at once, read the old way.
 	AsyncTextureRead.request(_viewport.get_texture(), self, &"_on_picture_read")
@@ -2268,7 +2375,11 @@ func _read_back() -> Image:
 
 
 var _read_answer: Dictionary = {}
+## Reads asked for and not answered yet, and the frames the next one has waited for them.
+var _reads_out := 0
+var _read_late := 0
 
 
 func _on_picture_read(data: PackedByteArray, width: int, height: int, format: int) -> void:
+	_reads_out = maxi(0, _reads_out - 1)
 	_read_answer["image"] = AsyncTextureRead.image_from(data, width, height, format)

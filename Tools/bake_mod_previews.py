@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""Bake the menu's 3D copies and pictures of what mods add and change INTO their packs.
+
+    python Tools/bake_mod_previews.py --packs <folder of .zip packs> --out <folder>
+    python Tools/bake_mod_previews.py --packs <folder> --out <folder> --only xenu.ngpc,xenu.gb
+    python Tools/bake_mod_previews.py --packs <folder> --out <folder> --base-only   # the game's signatures
+
+A headset must not build a thing to show it in the menu. The game ships a copy of
+each of its own; a pack ships its own under mods/<id>/menu_copies/ (what is in it
+and when it is used: RetroXR/Scripts/UI/spawn_menu/mod_previews.gd). This builds
+them, on a desk, WINDOWED, from the finished packs, as a player would run them.
+
+The packs in --packs are baked as a FAMILY, because mods meet on one thing (a pad's
+shell and its plug), and because a hook matches far more than it changes:
+
+  list   every token the menu stands for with all of them running
+  base   the game's things with no mods          -> what each draws, in a word
+  alone  each mod with only what it depends on   -> what it changes, what it only matches
+  sets   each set of mods that shape one thing together, where no mod alone shows it
+  full   everything with all of them running     -> the CHECK: each thing must draw
+         what the copy chosen for it draws, or that copy is not written (the thing is
+         then built on the player's machine, as before) and the run says so
+
+Every run is its own process (a mounted pack cannot be unmounted), in a scratch
+user:// so the player's is not touched. A finished run is kept under --work and not
+made again (--fresh makes them all again). The checkout's mod build lock is held
+throughout: the copies are written at res://mods/<id>/menu_copies, the paths they
+will have in the pack, and taken away again at the end.
+
+--only writes just those packs (the family is still needed beside them).
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import hashlib
+import itertools
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from collections import defaultdict
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PROJECT = REPO / "RetroXR"
+GAME_MANIFEST = PROJECT / "Textures" / "menu_copies" / "manifest.json"
+GODOT = r"C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" \
+    if os.name == "nt" else str(Path.home() / "Godot" / "Godot_v4.7.2-stable_linux.x86_64")
+ERROR_RE = re.compile(r"SCRIPT ERROR|Parse Error|SHADER ERROR")
+# A thing shaped by more mods than this is baked for all of them together and each alone.
+MOST_SUBSETS = 3
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+class Lock:
+    """RetroXR-models' build_mod.checkout_lock: one mod build, probe or bake at a time."""
+
+    def __enter__(self):
+        path = PROJECT / "mods" / ".lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = open(path, "a+")
+        told = False
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self.handle.seek(0)
+                    msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                if not told:
+                    say("waiting for another mod build or probe in this checkout to finish")
+                    told = True
+                time.sleep(0.1)
+
+    def __exit__(self, *_):
+        self.handle.close()
+
+
+class Family:
+    def __init__(self, packs: Path, work: Path, godot: str, jobs: int):
+        self.work, self.godot, self.jobs = work, godot, jobs
+        self.pack: dict[str, Path] = {}
+        self.version: dict[str, str] = {}
+        self.content: dict[str, str] = {}
+        self.deps: dict[str, set[str]] = {}
+        for z in sorted(packs.glob("*.zip")):
+            with zipfile.ZipFile(z) as f:
+                names = [n for n in f.namelist() if re.fullmatch(r"mods/[^/]+/mod\.json", n)]
+                data = json.loads(f.read(names[0]))
+                mod = data["id"]
+                own = [i for i in f.infolist() if not i.filename.startswith(f"mods/{mod}/menu_copies/")]
+                # What the pack IS, its previews aside: a baked pack is baked again as it was.
+                self.content[mod] = hashlib.md5(json.dumps(sorted((i.filename, i.CRC) for i in own)).encode()).hexdigest()
+                self.pack[mod] = z
+                if len(own) != len(f.infolist()):
+                    bare = work / "_bare" / f"{mod}_{self.content[mod][:8]}.zip"
+                    if not bare.exists():
+                        bare.parent.mkdir(parents=True, exist_ok=True)
+                        with zipfile.ZipFile(bare.with_suffix(".tmp"), "w", zipfile.ZIP_DEFLATED) as new:
+                            for i in own:
+                                new.writestr(i, f.read(i.filename))
+                        bare.with_suffix(".tmp").replace(bare)
+                    self.pack[mod] = bare
+            self.version[mod] = f"{mod}@{data['version']}"
+            self.deps[mod] = {d.split(">=")[0].strip() for d in data.get("dependencies", [])}
+        # The game the runs were made with: a commit's worth of change makes them all again.
+        self.game = subprocess.run(["git", "rev-parse", "HEAD:RetroXR/Scripts", "HEAD:RetroXR/Scenes",
+                                    "HEAD:RetroXR/imported-assets"], cwd=REPO, capture_output=True, text=True).stdout
+        self.owner_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
+        self.errors: list[str] = []
+
+    def closure(self, mods) -> frozenset[str]:
+        out, todo = set(), list(mods)
+        while todo:
+            m = todo.pop()
+            if m in out:
+                continue
+            if m not in self.pack:
+                raise SystemExit(f"error: {m} is needed and is not among the packs")
+            out.add(m)
+            todo += self.deps[m]
+        return frozenset(out)
+
+    def run(self, name: str, mods, owner: str, tokens, list_only=False, tag="") -> dict:
+        """One Godot run; its report. Kept, and not made again for the same packs and tokens."""
+        stamp = hashlib.md5(json.dumps([sorted((m, self.content[m]) for m in mods), owner, tokens, tag,
+                                        self.game]).encode()).hexdigest()
+        here = self.work / f"{name}_{stamp[:6]}"
+        report = here / "report.json"
+        done = here / "done.txt"
+        if done.exists() and done.read_text() == stamp and report.exists():
+            return json.loads(report.read_text(encoding="utf-8"))
+        shutil.rmtree(here, ignore_errors=True)
+        (here / "packs").mkdir(parents=True, exist_ok=True)
+        for m in mods:
+            dest = here / "packs" / f"{m}.zip"
+            try:
+                os.link(self.pack[m], dest)
+            except OSError:
+                shutil.copy2(self.pack[m], dest)
+        arg = "walk"
+        if tokens != "walk":
+            (here / "tokens.json").write_text(json.dumps(tokens), encoding="utf-8")
+            arg = (here / "tokens.json").as_posix()
+        env = dict(os.environ)
+        # Short on purpose: the shader cache's paths pass Windows' 260 under a deep folder.
+        home = tempfile.mkdtemp(prefix="rxb_")
+        env["APPDATA"] = home
+        env["XDG_DATA_HOME"] = home
+        cmd = [self.godot, "--path", str(PROJECT), "--resolution", "320x240", "--position", "20,20",
+               "--fixed-fps", "60",
+               "res://DevTools/mods/bake_previews.tscn", "--", f"--bake-mods={(here / 'packs').as_posix()}",
+               f"--owner={owner}", f"--tokens={arg}", f"--report={report.as_posix()}", f"--tag={tag}"]
+        if list_only:
+            cmd.append("--list-only")
+        began = time.time()
+        with self.owner_locks[owner], open(here / "log.txt", "w", encoding="utf-8", errors="replace") as log:
+            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
+            try:
+                proc.wait(timeout=3300)
+            except subprocess.TimeoutExpired:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+                proc.kill()
+        shutil.rmtree(home, ignore_errors=True)
+        shutil.rmtree(here / "packs", ignore_errors=True)
+        text = (here / "log.txt").read_text(encoding="utf-8", errors="replace")
+        if "[bake] DONE" not in text or not report.exists():
+            self.errors.append(f"run {name} did not finish (see {here / 'log.txt'})")
+            say(f"  FAILED {name}")
+            return {"things": {}, "failed": tokens if tokens != "walk" else [], "running": []}
+        data = json.loads(report.read_text(encoding="utf-8"))
+        want = {self.version[m] for m in mods}
+        if set(data["running"]) != want:
+            self.errors.append(f"run {name}: mods running differ: missing {sorted(want - set(data['running']))}")
+            say(f"  FAILED {name}: not every mod loaded")
+            return {"things": {}, "failed": tokens if tokens != "walk" else [], "running": []}
+        n_err = len(ERROR_RE.findall(text))
+        say(f"  {name}: {len(data['things'])} things, {len(data['failed'])} failed, {time.time() - began:.0f} s"
+            + (f", {n_err} script errors" if n_err else ""))
+        done.write_text(stamp)
+        return data
+
+    def sharded(self, name: str, mods, tokens: list[str]) -> dict:
+        """The same set of mods over many tokens, in several processes."""
+        n = self.jobs
+        shards = [tokens[i::n] for i in range(n) if tokens[i::n]]
+        things, failed = {}, []
+        with cf.ThreadPoolExecutor(n) as ex:
+            for r in ex.map(lambda p: self.run(f"{name}{p[0]}", mods, f"_bake_{name}{p[0]}", p[1]), enumerate(shards)):
+                things.update(r["things"])
+                failed += r["failed"]
+        return {"things": things, "failed": failed}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--packs", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--work", type=Path, default=REPO / "build_out" / "mod_previews")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--godot", default=GODOT)
+    ap.add_argument("--fresh", action="store_true")
+    ap.add_argument("--reuse", action="store_true", help="take finished --reuse runs though the game has new commits")
+    ap.add_argument("--base-only", action="store_true")
+    args = ap.parse_args()
+    if args.fresh and args.work.exists():
+        shutil.rmtree(args.work)
+    args.work.mkdir(parents=True, exist_ok=True)
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.reuse:
+        say("reusing finished runs whatever the game's commit")
+    fam = Family(args.packs.resolve(), args.work.resolve(), args.godot, args.jobs)
+    if args.reuse:
+        fam.game = ""
+    everyone = sorted(fam.pack)
+    say(f"{len(everyone)} packs")
+    with Lock():
+        try:
+            return bake(fam, everyone, args)
+        finally:
+            for d in (PROJECT / "mods").iterdir():
+                if d.is_dir() and d.name.startswith("_bake_"):
+                    shutil.rmtree(d, ignore_errors=True)
+            if not getattr(args, "keep", False):
+                take_away(fam)
+
+
+def take_away(fam: Family) -> None:
+    """The written copies go to --work (a run kept there can be packed again) and leave the project."""
+    for m in fam.pack:
+        d = PROJECT / "mods" / m
+        if (d / "menu_copies").is_dir():
+            kept = fam.work / "_written" / m
+            if kept.exists():
+                shutil.rmtree(kept)
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(d / "menu_copies"), str(kept))
+            if not any(d.iterdir()):
+                d.rmdir()
+
+
+def bring_back(fam: Family) -> None:
+    for m in fam.pack:
+        kept = fam.work / "_written" / m
+        d = PROJECT / "mods" / m
+        if d.exists():
+            raise SystemExit(f"error: {d} exists (a staged mod?); move it away first")
+        if kept.is_dir():
+            d.mkdir(parents=True)
+            shutil.move(str(kept), str(d / "menu_copies"))
+
+
+def bake(fam: Family, everyone: list[str], args) -> int:
+    bring_back(fam)
+    game = json.loads(GAME_MANIFEST.read_text(encoding="utf-8"))
+    game_tokens = set(game["things"])
+
+    say("list")
+    listed = fam.run("list", everyone, "_bake_list", "walk", list_only=True)
+    tokens = sorted(set(listed["things"]) | game_tokens)
+    say(f"  {len(tokens)} things, {len(set(tokens) - game_tokens)} of them the mods' own")
+
+    def named_owner(token: str) -> str:
+        return next((p for p in token.split(":") if p in fam.pack), "")
+
+    say("base")
+    plain = sorted(t for t in tokens if not named_owner(t))
+    base = fam.sharded("base", [], plain)
+    base_sig = {t: r["s"] for t, r in base["things"].items()}
+    changed = 0
+    for t, row in game["things"].items():
+        if t in base_sig and row.get("s") != base_sig[t]:
+            row["s"] = base_sig[t]
+            changed += 1
+    if changed:
+        GAME_MANIFEST.write_text(json.dumps(game, separators=(",", ":"), ensure_ascii=False), encoding="utf-8",
+                                 newline="\n")
+        say(f"  wrote {changed} signatures into the game's manifest")
+    if args.base_only:
+        return 0
+
+    say("full")
+    full = fam.sharded("full", everyone, tokens)
+
+    def game_base(t: str) -> str:
+        return base_sig.get(t, "") if t in game_tokens else ""
+
+    # ── alone ──
+    say("alone")
+    matching = {t: set(r["matching"]) for t, r in full["things"].items()}
+    for t in matching:
+        if named_owner(t):
+            matching[t].add(named_owner(t))
+
+    def can_exist(t: str, mods: frozenset[str]) -> bool:
+        return not named_owner(t) or named_owner(t) in mods
+
+    alone_tokens = {m: sorted(t for t in matching if m in matching[t] and can_exist(t, fam.closure([m])))
+                    for m in everyone}
+    alone: dict[str, dict] = {}
+    with cf.ThreadPoolExecutor(fam.jobs) as ex:
+        futs = {m: ex.submit(fam.run, f"alone_{m}", sorted(fam.closure([m])), m, alone_tokens[m])
+                for m in everyone if alone_tokens[m]}
+        for m, f in futs.items():
+            alone[m] = f.result()["things"]
+
+    # A look: what one set of mods (closed under dependencies) makes of one thing.
+    looks: dict[tuple[str, frozenset[str]], tuple[str, dict]] = {}   # -> (carrier, report row)
+    for m, things in alone.items():
+        for t, row in things.items():
+            looks[(t, fam.closure([m]))] = (m, row)
+
+    def start_sig(t: str) -> str:
+        owner = named_owner(t)
+        if not owner:
+            return base_sig.get(t, "")
+        got = looks.get((t, fam.closure([owner])))
+        return got[1]["s"] if got else ""
+
+    # Which mods shape each thing: those that alone draw it otherwise than it starts.
+    shaping: dict[str, set[str]] = {}
+    for t in matching:
+        owner = named_owner(t)
+        e = {owner} if owner else set()
+        for m in matching[t]:
+            got = looks.get((t, fam.closure([m])))
+            if got and m != owner and got[1]["s"] != start_sig(t):
+                # What it depends on may be what changed it, and not the mod itself.
+                below = fam.closure(fam.deps[m]) if fam.deps[m] else frozenset()
+                under = [looks[(t, fam.closure([d]))][1]["s"] for d in below if (t, fam.closure([d])) in looks]
+                if got[1]["s"] not in under:
+                    e.add(m)
+        shaping[t] = e
+
+    def closed_subsets(t: str):
+        """Every set of running mods that can shape `t`, as (shaping mods in it, the closure to run)."""
+        e = sorted(shaping[t])
+        owner = named_owner(t)
+        sizes = range(1, len(e) + 1) if len(e) <= MOST_SUBSETS else [1, len(e)]
+        seen = set()
+        for n in sizes:
+            for combo in itertools.combinations(e, n):
+                if owner and owner not in fam.closure(combo):
+                    combo = combo + (owner,)
+                closure = fam.closure(combo)
+                with_ = frozenset(m for m in e if m in closure)
+                if with_ in seen:
+                    continue
+                seen.add(with_)
+                yield with_, closure
+
+    def sets_needed() -> dict:
+        need = defaultdict(list)
+        for t in shaping:
+            for with_, closure in closed_subsets(t):
+                if (t, closure) not in looks:
+                    need[closure].append((t, max(with_)))
+        return need
+
+    def run_sets(label: str) -> None:
+        need = sets_needed()
+        say(f"{label}: {len(need)} sets of mods, {sum(len(v) for v in need.values())} things")
+        jobs = []
+        for closure, items in need.items():
+            by_carrier = defaultdict(list)
+            for t, carrier in items:
+                by_carrier[carrier].append(t)
+            for carrier, ts in by_carrier.items():
+                tag = "_" + hashlib.md5(",".join(sorted(closure)).encode()).hexdigest()[:6]
+                jobs.append((closure, carrier, sorted(ts), tag))
+        with cf.ThreadPoolExecutor(fam.jobs) as ex:
+            futs = [(j, ex.submit(fam.run, f"set_{j[1]}{j[3]}", sorted(j[0]), j[1], j[2], False, j[3])) for j in jobs]
+            for (closure, carrier, _, _), f in futs:
+                got = f.result()["things"]
+                for t, row in got.items():
+                    looks[(t, closure)] = (carrier, row)
+
+    run_sets("sets")
+
+    # ── the check: with everything running, each thing must draw what was chosen for it ──
+    def expected(t: str) -> str:
+        e = shaping[t]
+        if not e:
+            return base_sig.get(t, "")
+        got = looks.get((t, fam.closure(e)))
+        return got[1]["s"] if got else "?"
+
+    def wrong() -> list[str]:
+        return sorted(t for t in shaping if expected(t) != full["things"][t]["s"])
+
+    # A mod that changes a thing only once another has (it hooks the other's parts) shows
+    # in no run alone. Each matching mod is tried on top of those known to shape it.
+    for round_ in range(2):
+        bad = wrong()
+        say(f"check {round_ + 1}: {len(bad)} of {len(shaping)} do not yet draw as with every mod running")
+        trial = defaultdict(list)
+        for t in bad:
+            for m in sorted(matching[t] - shaping[t]):
+                closure = fam.closure(shaping[t] | {m})
+                if (t, closure) not in looks:
+                    trial[closure].append(t)
+        if not trial:
+            break
+        say(f"  trying {len(trial)} more sets")
+        with cf.ThreadPoolExecutor(fam.jobs) as ex:
+            futs = []
+            for closure, ts in trial.items():
+                tag = "_" + hashlib.md5(",".join(sorted(closure)).encode()).hexdigest()[:6]
+                futs.append((closure, ex.submit(fam.run, f"try{tag}", sorted(closure), f"_bake_try{tag}", sorted(ts),
+                                                False, tag)))
+            tried = {}
+            for closure, f in futs:
+                for t, row in f.result()["things"].items():
+                    tried[(t, closure)] = row["s"]
+        for t in bad:
+            now = expected(t)
+            for m in sorted(matching[t] - shaping[t]):
+                got = tried.get((t, fam.closure(shaping[t] | {m})))
+                if got and got != now:
+                    say(f"  {t}: {m} changes it once {', '.join(sorted(shaping[t])) or 'nothing'} has")
+                    shaping[t].add(m)
+        run_sets("  sets")
+    bad = set(wrong())
+    for t in sorted(bad):
+        say(f"  NOT BAKED {t}: with every mod {full['things'][t]['s']}, chosen {expected(t)} "
+            f"(shaped by {', '.join(sorted(shaping[t])) or 'no mod'}; matched by {len(matching[t])})")
+
+    # ── write ──
+    # The game's own things the menu offers only with some mod running (a lead for a
+    # socket only a mod's console has): no pack's to ship. The game's ship step takes
+    # this list (DevTools/room/menu_extra_tokens.json).
+    extras = sorted(t for t in shaping if t not in game_tokens and not shaping[t] and t not in bad)
+    if extras:
+        (fam.work / "game_extras.json").write_text(json.dumps(extras), encoding="utf-8")
+        say(f"{len(extras)} things are the game's own and it ships no copy of them "
+            f"({fam.work / 'game_extras.json'}): {', '.join(extras)}")
+    say("write")
+    only = {x for x in args.only.split(",") if x}
+    copies, noops = defaultdict(list), defaultdict(dict)
+    for t in shaping:
+        if t in bad:
+            continue
+        for m in matching[t] - shaping[t]:
+            noops[m][t] = game_base(t)
+        for with_, closure in closed_subsets(t):
+            got = looks.get((t, closure))
+            if not got:
+                continue
+            carrier, row = got
+            if carrier not in with_:
+                continue
+            copies[carrier].append((t, with_, closure, row))
+    total = 0
+    for m in everyone:
+        if only and m not in only:
+            continue
+        src = PROJECT / "mods" / m / "menu_copies"
+        names, index, rows, files = [], {}, [], set()
+        for t, with_, closure, row in sorted(copies[m], key=lambda x: (x[0], sorted(x[1]))):
+            out = {"token": t, "with": sorted(fam.version[x] for x in with_),
+                   "needs": sorted(fam.version[x] for x in closure), "file": row["file"],
+                   "picture": row.get("picture", ""), "base": game_base(t)}
+            if row.get("r"):
+                out["r"] = 1
+            for key in ("c", "l"):
+                out[key] = []
+                for n in row[key]:
+                    if n not in index:
+                        index[n] = len(names)
+                        names.append(n)
+                    out[key].append(index[n])
+            rows.append(out)
+            files.add(row["file"])
+            if row.get("picture"):
+                files.add(row["picture"])
+            files.update("parts/" + p for p in row.get("parts", []))
+        missing = [f for f in files if not (src / f).is_file()]
+        if missing:
+            fam.errors.append(f"{m}: written files are missing: {missing[:4]}")
+            continue
+        manifest = {"format": listed["format"], "twin": listed["twin"], "picture": listed["picture"],
+                    "mod": fam.version[m], "region": listed["region"], "names": names, "noop": noops[m],
+                    "copies": rows}
+        dest = args.out / f"{m}.zip"
+        tmp = dest.with_suffix(".tmp")
+        prefix = f"mods/{m}/menu_copies/"
+        with zipfile.ZipFile(fam.pack[m]) as old, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as new:
+            for item in old.infolist():
+                if not item.filename.startswith(prefix):
+                    new.writestr(item, old.read(item.filename))
+            for f in sorted(files):
+                new.write(src / f, prefix + f)
+            new.writestr(prefix + "manifest.json", json.dumps(manifest, separators=(",", ":")))
+        tmp.replace(dest)
+        grew = dest.stat().st_size - fam.pack[m].stat().st_size
+        total += grew
+        say(f"  {m}: {len(rows)} copies, {len(noops[m])} things it only matches, +{grew / 1e6:.2f} MB")
+    say(f"packs grew {total / 1e6:.1f} MB in all; {len(bad)} things not baked")
+    failed = sorted(set(full["failed"]))
+    if failed:
+        say(f"{len(failed)} things could not be built at all: {', '.join(failed[:20])}")
+    for e in fam.errors:
+        say("ERROR " + e)
+    return 1 if fam.errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
