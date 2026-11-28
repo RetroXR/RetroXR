@@ -105,8 +105,44 @@ func _ready() -> void:
 	await _run_group("cabinet_media", _group_cabinet_media)
 	await _run_group("case_panels", _group_case_panels)
 	await _run_group("region_kin", _group_region_kin)
+	await _run_group("partial", _group_partial)
 	_teardown()
 	_finish()
+
+
+## A download is written to a .part file and only a WHOLE one takes the media's
+## name: written in place, the menu decoded a box half downloaded (a truncated
+## PNG, and that art dead for the run).
+func _group_partial() -> void:
+	var dir := ProjectSettings.globalize_path("user://scrape_partial_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var dest := dir.path_join("Game (USA).png")
+	var client := ScreenscraperClient.new()
+	add_child(client)
+	var got := []
+	client.media_download_completed.connect(func(_t: String, path: String) -> void: got.append(path))
+	var part := FileAccess.open(ScreenscraperClient.part_path(dest), FileAccess.WRITE)
+	part.store_buffer(_bytes(ScreenscraperClient.MIN_MEDIA_SIZE + 10))
+	part.close()
+	_ok(not FileAccess.file_exists(dest), "partial/while it downloads nothing has the media's name")
+	client._on_media_download_completed("box", HTTPRequest.RESULT_SUCCESS, 200, dest)
+	_ok(FileAccess.file_exists(dest) and not FileAccess.file_exists(ScreenscraperClient.part_path(dest))
+			and got == [dest], "partial/a whole download takes the name, and says so")
+	DirAccess.remove_absolute(dest)
+	part = FileAccess.open(ScreenscraperClient.part_path(dest), FileAccess.WRITE)
+	part.store_buffer(_bytes(40))
+	part.close()
+	client._on_media_download_completed("box", HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED, 200, dest)
+	_ok(not FileAccess.file_exists(dest) and not FileAccess.file_exists(ScreenscraperClient.part_path(dest)),
+		"partial/a failed one leaves neither the media nor its part")
+	client.queue_free()
+	DirAccess.remove_absolute(dir)
+
+
+static func _bytes(n: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(n)
+	return b
 
 
 func _run_group(name: String, fn: Callable) -> void:

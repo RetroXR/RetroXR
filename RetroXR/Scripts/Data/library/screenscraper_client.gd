@@ -736,7 +736,10 @@ func download_media(media_type: String, url: String, dest_path: String) -> void:
 	var http := HTTPRequest.new()
 	http.use_threads = true
 	http.timeout = REQUEST_TIMEOUT
-	http.download_file = dest_path
+	# Into a .part file, renamed over dest_path once it is whole: written to
+	# dest_path itself, the menu found a box half downloaded and decoded it
+	# ("read beyond end of data", ERR_FILE_CORRUPT, and that art dead for the run).
+	http.download_file = part_path(dest_path)
 	add_child(http)
 	_media_downloads[media_type] = http
 
@@ -760,9 +763,10 @@ func _on_media_download_completed(media_type: String, result: int,
 	_cleanup_media_download(media_type)
 	print("[ScreenscraperClient] Media download: type=%s result=%d code=%d path=%s" % [media_type, result, response_code, dest_path])
 
+	var part := part_path(dest_path)
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		if FileAccess.file_exists(dest_path):
-			DirAccess.remove_absolute(dest_path)
+		if FileAccess.file_exists(part):
+			DirAccess.remove_absolute(part)
 		# The body went to a file, so there is no sentence to read — the code's
 		# own label is all this one can say.
 		media_download_failed.emit(media_type,
@@ -770,15 +774,30 @@ func _on_media_download_completed(media_type: String, result: int,
 		return
 
 	# Check minimum file size
-	if FileAccess.file_exists(dest_path):
-		var file := FileAccess.open(dest_path, FileAccess.READ)
+	if FileAccess.file_exists(part):
+		var file := FileAccess.open(part, FileAccess.READ)
 		if file and file.get_length() < MIN_MEDIA_SIZE:
 			file.close()
-			DirAccess.remove_absolute(dest_path)
+			DirAccess.remove_absolute(part)
 			media_download_failed.emit(media_type, "File too small (likely error response)")
 			return
+		if file:
+			file.close()
+	# Whole: in its place in one step (over an older one of the same name).
+	if FileAccess.file_exists(dest_path):
+		DirAccess.remove_absolute(dest_path)
+	var moved := DirAccess.rename_absolute(part, dest_path)
+	if moved != OK:
+		push_warning("[ScreenscraperClient] could not move %s into place: %s" % [part, error_string(moved)])
+		media_download_failed.emit(media_type, "Could not save the file (%s)" % error_string(moved))
+		return
 
 	media_download_completed.emit(media_type, dest_path)
+
+
+## Where a download is written until it is whole.
+static func part_path(dest_path: String) -> String:
+	return dest_path + ".part"
 
 
 ## A game case's back, side and front from one region ({kind: url, "region": code}): the first region of
