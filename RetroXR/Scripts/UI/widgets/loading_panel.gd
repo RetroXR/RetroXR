@@ -571,7 +571,7 @@ func shows_2d() -> bool:
 ## theme's track and fill, a slow sheen crossing the fill, the theme's red when the load failed.
 class Bar2D extends Control:
 	var panel: LoadingPanel = null
-	# Made once and recoloured, not two new boxes a frame (it is redrawn every frame).
+	# Made once and recolored, not two new boxes a frame (it is redrawn every frame).
 	var _track := StyleBoxFlat.new()
 	var _fill := StyleBoxFlat.new()
 

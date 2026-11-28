@@ -462,6 +462,7 @@ func _picture_for(f: Dictionary) -> Texture2D:
 	var systemid: String = f["systemid"]
 	var local_path: String = f["local_path"]
 	var tex: Texture2D = null
+	_picture_is_wheel = false
 	# A Satellaview memory pack too: it is a cartridge of its own shape, and
 	# left out it was the one kind of tile with a word where its thing stands.
 	if not local_path.is_empty() and _view._thumbs != null \
