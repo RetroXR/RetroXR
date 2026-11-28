@@ -426,6 +426,16 @@ func _group_wanted() -> void:
 	MenuThumbBaker.curtain_up = 1
 	MenuThumbBaker.curtain_only = 1
 	_ok(baker.may_build_now(), "wanted/behind a loading curtain a headset builds")
+	# A wanted thing keeps its tile's name for the loading screen of a later launch
+	# ("Baking menu preview: Wii Remote"), and one with no tile's has one read off it.
+	MenuThumbBaker.name_token("wiimote", "Wii Remote")
+	baker._want({"key": "thing:named", "rom_path": "token:wiimote", "systemid": "", "label": "",
+		"as_case": false, "token": "wiimote", "only_thing": true})
+	_ok(str((baker._wanted.get("thing:named", {}) as Dictionary).get("label", "")) == "Wii Remote",
+		"wanted/kept with its tile's name for the loading screen")
+	_ok(MenuThumbBaker.token_name("as:jpn:power_brick:hvc_ac_adapter") == "Hvc Ac Adapter",
+		"wanted/a token no tile named is called by its last part")
+	baker._wanted.erase("thing:named")
 	# A kind proved slow is skipped in front of the player, never behind a
 	# curtain: there it was skipped and counted built (about 300 of 400, 2026-11-28).
 	baker._costs["token|7"] = [4, 4]

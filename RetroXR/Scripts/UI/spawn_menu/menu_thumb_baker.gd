@@ -913,6 +913,8 @@ func _want(job: Dictionary) -> void:
 		_wanted.erase(_wanted.keys()[0])
 	var kept := job.duplicate()
 	kept.erase("kind")
+	if kept.has("token") and str(kept.get("label", "")).is_empty():
+		kept["label"] = token_name(str(kept["token"]))
 	_wanted[key] = kept
 	print("[Thumbs] %s has no copy yet: wanted, built behind the next curtain" % str(job["rom_path"]).get_file())
 	_save_wanted()
@@ -966,11 +968,14 @@ func prebuild() -> int:
 	_prebuilding = true
 	var began := Time.get_ticks_msec()
 	var jobs: Array = _wanted.values()
-	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
+	LoadingOverlay.begin(CURTAIN_OWNER, "Baking menu previews", 0.5)
 	var done := 0
 	var not_built: PackedStringArray = []
 	for job: Dictionary in jobs:
-		LoadingOverlay.set_phase(CURTAIN_OWNER, "Preparing the menu (%d of %d)" % [done + 1, jobs.size()],
+		var what := str(job.get("label", ""))
+		if what.is_empty():
+			what = token_name(str(job.get("token", ""))) if job.has("token") else str(job.get("rom_path", "")).get_file().get_basename()
+		LoadingOverlay.set_phase(CURTAIN_OWNER, "Baking menu preview: %s (%d of %d)" % [what, done + 1, jobs.size()],
 			float(done) / jobs.size())
 		while _busy:
 			await get_tree().process_frame
@@ -1017,6 +1022,26 @@ static var shipping := false
 ## The most copies kept in user:// (a mod's things, the game's when nothing is
 ## shipped): the oldest go first, at launch.
 const TWINS_MOST := 300
+
+
+## token -> the name its tile shows ("Wii Remote"), for the loading screen while
+## its preview is baked behind the curtain (prebuild): kept with a wanted job, since
+## that is a later launch, before any tile is made.
+static var _token_names: Dictionary = {}
+
+
+static func name_token(token: String, title: String) -> void:
+	if not token.is_empty() and not title.strip_edges().is_empty():
+		_token_names[token] = title.strip_edges()
+
+
+## What to call `token`'s thing: its tile's name, else one read off the token
+## ("mod:xenu.guncon:gun" is "Gun", "as:jpn:power_brick:hvc_ac_adapter" "Hvc Ac Adapter").
+static func token_name(token: String) -> String:
+	if _token_names.has(token):
+		return str(_token_names[token])
+	var last := token.get_slice(":", token.get_slice_count(":") - 1)
+	return last.replace("_", " ").capitalize() if not last.is_empty() else token
 
 
 ## Where `token`'s shipped copy is (it may not exist).

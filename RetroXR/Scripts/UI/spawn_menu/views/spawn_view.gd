@@ -1147,6 +1147,7 @@ func _retoken_tile(btn: Button, token: String, dir: int) -> void:
 	if token.is_empty() or token == old:
 		return
 	btn.set_meta(META_SPAWN_TOKEN, token)
+	MenuThumbBaker.name_token(token, MenuThumbBaker.token_name(old))
 	var art := btn.get_node_or_null("Art") as TextureRect
 	if art == null or _thumbs == null:
 		return
@@ -3747,6 +3748,8 @@ func _as_spawn_tile(btn: Button) -> void:
 	var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
 	if token.is_empty() or _thumbs == null:
 		return
+	# What the loading screen calls it while its preview is baked (prebuild).
+	MenuThumbBaker.name_token(token, title)
 
 	# The tile's window into its box (MenuTileStage), where the thing itself
 	# stands. Under the name, the badge and the swatch, which are drawn after.
