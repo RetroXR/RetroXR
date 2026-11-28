@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _group_media_list()
 	await _group_case_rows()
 	_group_copy()
+	await _group_wanted()
 
 	for n: Node in _spawned:
 		if is_instance_valid(n):
@@ -140,6 +141,72 @@ func _group_copy() -> void:
 	_ok(MenuThumbBaker._twin_name("thing:abc") == MenuThumbBaker._twin_name("abc")
 			and MenuThumbBaker._twin_name("abc") != MenuThumbBaker._twin_name("abd"),
 		"copy/a tile's thing and its picture share a copy, and another key has its own")
+
+
+# ── wanted/ — on a headset a thing with no copy is built behind a curtain ───
+
+## Asked for with no copy, on a headset with no loading curtain up, a thing is
+## not built where the player can see (its _ready was a late frame or several):
+## it is WANTED, kept for prebuild behind the next curtain, and not asked again.
+func _group_wanted() -> void:
+	var saved: Variant = _snapshot_file(MenuThumbBaker.WANTED_FILE)
+	var had_no_twins := OS.has_environment("XENU_NO_TWINS")
+	OS.set_environment("XENU_NO_TWINS", "1")
+	MenuThumbBaker.curtain_only = 1
+	MenuThumbBaker.curtain_up = 0
+	var baker := MenuThumbBaker.new()
+	add_child(baker)
+	var built: Array = []
+	baker.token_builder = func(token: String) -> Node3D:
+		built.append(token)
+		return Node3D.new()
+	baker.add_taker(func(_job: Dictionary, _thing: Node3D) -> bool: return false)
+	baker._wanted_read = true
+	# Straight to the bake: the suite is headless, where the baker asks for nothing by itself (enabled()).
+	var key := "thing:" + baker._token_key("table")
+	var job := {"key": key, "rom_path": "token:table", "systemid": "", "label": "", "as_case": false,
+		"token": "table", "only_thing": true}
+	if true:
+		var done := [false]
+		var run := func() -> void:
+			await baker._bake(job.duplicate())
+			done[0] = true
+		run.call()
+		for i in 120:
+			if done[0]:
+				break
+			await get_tree().process_frame
+		_ok(done[0] and baker.wanted_count() == 1 and built.is_empty(),
+			"wanted/with no copy and no curtain, a headset does not build the thing: it is wanted", str(built))
+		_ok(baker._deferred.has(key) and not baker._queued.has(key) and not baker._busy,
+			"wanted/kept off the queue, and the baker free for the next")
+		MenuThumbBaker.curtain_only = 0
+		_ok(baker.may_build_now(), "wanted/on a desk a thing is built as it is asked for")
+	MenuThumbBaker.curtain_up = 1
+	MenuThumbBaker.curtain_only = 1
+	_ok(baker.may_build_now(), "wanted/behind a loading curtain a headset builds")
+	# Every thing has a copy, so nothing is built and the picture stage is never
+	# made: a copy is handed to its tile all the same (it was refused for ever).
+	var fresh := MenuThumbBaker.new()
+	add_child(fresh)
+	var taken: Array = []
+	fresh.add_taker(func(_job: Dictionary, thing: Node3D) -> bool:
+		taken.append(thing)
+		return true)
+	var copy := Node3D.new()
+	copy.set_meta(MenuThumbBaker.META_COPY, true)
+	fresh._hand_over({"key": "thing:x", "rom_path": "token:x", "as_case": false}, copy)
+	_ok(fresh._stage == null and taken.size() == 1 and taken[0] == copy,
+		"wanted/a copy is handed to its tile with no picture stage made")
+	copy.free()
+	fresh.queue_free()
+	MenuThumbBaker.curtain_only = -1
+	MenuThumbBaker.curtain_up = -1
+	if not had_no_twins:
+		OS.unset_environment("XENU_NO_TWINS")
+	baker.queue_free()
+	await get_tree().create_timer(2.3).timeout
+	_restore_file(MenuThumbBaker.WANTED_FILE, saved)
 
 
 # ── local_counts/ — a tile with no RomM badge still says what is on the device ─

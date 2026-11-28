@@ -3269,6 +3269,9 @@ var _tile_rows_due: Array[VBoxContainer] = []
 func set_token_builder(builder: Callable) -> void:
 	if _thumbs != null:
 		_thumbs.token_builder = builder
+		# The room has wired its menu, under the loading curtain where there is one:
+		# what the last session left wanted (no copy yet) is built behind it.
+		_thumbs.prebuild.call_deferred()
 
 
 func _queue_tile_rows(vbox: VBoxContainer) -> void:

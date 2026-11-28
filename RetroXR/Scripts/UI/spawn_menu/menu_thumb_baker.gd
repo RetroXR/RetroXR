@@ -180,7 +180,7 @@ func get_or_request(systemid: String, rom_path: String, label: String, as_case: 
 		_textures.erase(key)
 		_textures[key] = tex
 		return tex
-	if _failed.has(key) or _queued.has(key) or _loading.has(key):
+	if _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
 	if FileAccess.file_exists(file):
@@ -274,7 +274,7 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	var key := _token_key(token)
 	if _textures.has(key):
 		return _textures[key]
-	if _failed.has(key) or _queued.has(key) or _loading.has(key):
+	if _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
 	if FileAccess.file_exists(file):
@@ -345,7 +345,7 @@ func request_token_thing(token: String) -> void:
 	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
 		return
 	var key := "thing:" + _token_key(token)
-	if _failed.has(key) or _queued.has(key):
+	if _failed.has(key) or _deferred.has(key) or _queued.has(key):
 		return
 	_queued[key] = true
 	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
@@ -357,7 +357,7 @@ func request_thing(systemid: String, rom_path: String, label: String, as_case: b
 	if rom_path.is_empty() or not enabled() or _takers.is_empty():
 		return
 	var key := _key_for(systemid, rom_path, as_case)
-	if _failed.has(key) or _queued.has(key) or _queued.has("thing:" + key):
+	if _failed.has(key) or _deferred.has(key) or _deferred.has("thing:" + key) or _queued.has(key) or _queued.has("thing:" + key):
 		return
 	_queued["thing:" + key] = true
 	_queue.append({"key": "thing:" + key, "rom_path": rom_path, "systemid": systemid,
@@ -545,14 +545,6 @@ func _bake(job: Dictionary) -> void:
 		_queued.erase(key)
 		_busy = false
 		return
-	if _viewport == null:
-		_ensure_stage()
-		# A target's first frame is whatever its memory held: draw one empty
-		# picture and let it go before anything is asked to sit for one. The
-		# first game's picture was a white square without this.
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await RenderingServer.frame_post_draw
-		await get_tree().process_frame
 	# The files it is made of, on loader threads first (what_it_loads): entering
 	# the tree, a thing reads its model and textures where it stands, on this
 	# thread, and a first sofa was 95 ms of that on a Quest, a first pad 330.
@@ -586,6 +578,25 @@ func _bake(job: Dictionary) -> void:
 		_next_at_msec = Time.get_ticks_msec() + rest_msec()
 		_busy = false
 		return
+	if not from_twin and not may_build_now():
+		# No copy yet, and on a headset nothing is built for real in front of the
+		# player: its tile keeps its flat picture, and it is built behind the next
+		# loading curtain (prebuild).
+		_want(job)
+		_deferred[key] = true
+		_queued.erase(key)
+		_busy = false
+		return
+	# The picture stage, the first time anything is built or drawn in it (a copy
+	# for a tile, or a thing wanted, needs none).
+	if _viewport == null:
+		_ensure_stage()
+		# A target's first frame is whatever its memory held: draw one empty
+		# picture and let it go before anything is asked to sit for one. The
+		# first game's picture was a white square without this.
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
 	var loads_key := _loads_key(job)
 	var held_files: Array = [] if from_twin else await _load_ahead(loads_key)
 	var t0 := Time.get_ticks_usec()
@@ -734,6 +745,133 @@ func _bake(job: Dictionary) -> void:
 	_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 	_busy = false
 	baked.emit(rom_path)
+
+
+## ── Built behind the curtain ─────────────────────────────────────────────────
+##
+## Building a thing for real is its whole _ready on the main thread, 8-50 ms a
+## kind (300 the first NES pad of a session, before its sounds went off-thread),
+## and a Quest frame has a millisecond or two to spare: a page of things nobody
+## had a copy of yet was 8-19 late frames as it filled. So on a headset nothing is
+## built for real while the player can see: a tile whose thing has no copy keeps
+## its flat picture for the session, its job is WANTED (kept in user://), and the
+## wanted things are built, and their copies saved, behind the next loading
+## curtain (prebuild, from SpawnMenuSpawnView when the menu is wired, as one
+## more of LoadingOverlay's owners). On a desk, where a build is a few ms, they
+## are built as they are asked for.
+const WANTED_FILE := "user://menu_thumbs/wanted.json"
+## The most wanted jobs kept, and the most time one curtain is held for them.
+const WANTED_MOST := 400
+const PREBUILD_MOST_MSEC := 8000
+const CURTAIN_OWNER := &"menu_copies"
+
+## key -> job, as it was asked for.
+var _wanted: Dictionary = {}
+## key -> true: wanted this session, not asked for again until it is built.
+var _deferred: Dictionary = {}
+var _wanted_read := false
+var _prebuilding := false
+
+
+## Whether a thing may be built for real now: on a desk, always; on a headset only
+## behind a loading curtain (or while prebuild runs).
+func may_build_now() -> bool:
+	var headset := _on_quest() if curtain_only < 0 else curtain_only == 1
+	var curtain := LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
+	return not headset or _prebuilding or curtain
+
+
+## A suite's switches: -1 is the truth (a headset, a loading curtain up), 1 and 0 say yes and no.
+static var curtain_only := -1
+static var curtain_up := -1
+
+
+func _read_wanted() -> void:
+	if _wanted_read:
+		return
+	_wanted_read = true
+	if not FileAccess.file_exists(WANTED_FILE):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WANTED_FILE))
+	if parsed is Dictionary:
+		for key: String in parsed:
+			if parsed[key] is Dictionary:
+				_wanted[key] = parsed[key]
+	print("[Thumbs] %d things wanted from last time, to be built behind a curtain" % _wanted.size())
+
+
+func _want(job: Dictionary) -> void:
+	_read_wanted()
+	var key := str(job["key"])
+	if _wanted.has(key):
+		return
+	while _wanted.size() >= WANTED_MOST:
+		_wanted.erase(_wanted.keys()[0])
+	var kept := job.duplicate()
+	kept.erase("kind")
+	_wanted[key] = kept
+	print("[Thumbs] %s has no copy yet: wanted, built behind the next curtain" % str(job["rom_path"]).get_file())
+	_save_wanted()
+
+
+var _wanted_save_queued := false
+
+
+func _save_wanted() -> void:
+	if _wanted_save_queued:
+		return
+	_wanted_save_queued = true
+	await get_tree().create_timer(2.0).timeout
+	_wanted_save_queued = false
+	var text := JSON.stringify(_wanted)
+	BackgroundTask.start(func() -> void:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+		var file := FileAccess.open(WANTED_FILE, FileAccess.WRITE)
+		if file != null:
+			file.store_string(text)
+			file.close(), false, "menu wanted things write")
+
+
+## How many things are waiting to be built behind a curtain.
+func wanted_count() -> int:
+	_read_wanted()
+	return _wanted.size()
+
+
+## Build the wanted things now, while the loading curtain is up: held up for them
+## as one more owner, PREBUILD_MOST_MSEC at most (the rest the next time). Each is
+## built as a tile asks for it, its copy saved, and freed. Nothing when the
+## curtain is already down or the builder is not known.
+func prebuild() -> void:
+	_read_wanted()
+	if _wanted.is_empty() or _prebuilding or not token_builder.is_valid() or not enabled():
+		return
+	if not LoadingOverlay.is_active():
+		print("[Thumbs] %d things wanted, no curtain up: next time" % _wanted.size())
+		return
+	_prebuilding = true
+	var began := Time.get_ticks_msec()
+	var jobs: Array = _wanted.values()
+	LoadingOverlay.begin(CURTAIN_OWNER, "Preparing the menu", 0.5)
+	var done := 0
+	for job: Dictionary in jobs:
+		if Time.get_ticks_msec() - began > PREBUILD_MOST_MSEC:
+			break
+		LoadingOverlay.set_phase(CURTAIN_OWNER, "Preparing the menu (%d of %d)" % [done + 1, jobs.size()],
+			float(done) / jobs.size())
+		while _busy:
+			await get_tree().process_frame
+		var key := str(job["key"])
+		_wanted.erase(key)
+		_deferred.erase(key)
+		_queued[key] = true
+		await _bake(job.duplicate())
+		done += 1
+	_save_wanted()
+	print("[Thumbs] %d of %d wanted things built behind the curtain in %d ms" % [done, jobs.size(),
+		Time.get_ticks_msec() - began])
+	_prebuilding = false
+	LoadingOverlay.end(CURTAIN_OWNER)
 
 
 ## ── Copies of things ──────────────────────────────────────────────────────────
@@ -1097,7 +1235,8 @@ func _hand_over(job: Dictionary, thing: Node3D) -> void:
 	MenuFrameCosts.end("hand companions", cost)
 	if not _takers.is_empty():
 		cost = MenuFrameCosts.begin()
-		if thing.get_parent() == _stage:
+		# A copy for a tile was never in the picture stage, which may not even exist yet.
+		if _stage != null and thing.get_parent() == _stage:
 			_stage.remove_child(thing)
 		MenuFrameCosts.end("hand remove", cost)
 		for taker: Callable in _takers.duplicate():
