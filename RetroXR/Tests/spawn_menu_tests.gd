@@ -197,6 +197,51 @@ func _group_shipped() -> void:
 			DirAccess.remove_absolute(dir.path_join(sub).path_join(f))
 	DirAccess.remove_absolute(dir.path_join("parts"))
 	DirAccess.remove_absolute(dir)
+	# A mod that changes a shipped thing's look takes its shipped copy and picture
+	# away: by a hook on one of its classes, an id its token names, or a file it
+	# loads. Its copy of this machine is keyed by those mods alone.
+	var saved_manifest := MenuThumbBaker._manifest
+	var saved_read := MenuThumbBaker._manifest_read
+	MenuThumbBaker._manifest = {
+		"nes_controller": {"c": PackedStringArray(["Node3D", "NesController"]), "l": PackedStringArray(["res://pad.glb"])},
+		"as:usa:power_brick:nes_ac_adapter": {"c": PackedStringArray(["Node3D"]), "l": PackedStringArray()},
+		"table": {"c": PackedStringArray(["Node3D", "Table"]), "l": PackedStringArray(["res://table.glb"])}}
+	MenuThumbBaker._manifest_read = true
+	MenuThumbBaker.touch_override = {"classes": {"NesController": {"xenu.nespad": true}},
+		"ids": {"nes_ac_adapter": "xenu.bricks"}, "shadowed": {"res://table.glb": "xenu.files"},
+		"versions": {"xenu.nespad": "xenu.nespad@1.2.0", "xenu.bricks": "xenu.bricks@0.1.0"}}
+	_ok(MenuThumbBaker.mods_touching("nes_controller") == PackedStringArray(["xenu.nespad@1.2.0"]),
+		"shipped/a mod hooking one of a thing's classes changes it", str(MenuThumbBaker.mods_touching("nes_controller")))
+	_ok(MenuThumbBaker.mods_touching("as:usa:power_brick:nes_ac_adapter") == PackedStringArray(["xenu.bricks@0.1.0"]),
+		"shipped/a mod overriding an id its token names changes it")
+	_ok(MenuThumbBaker.mods_touching("table") == PackedStringArray(["xenu.files"]),
+		"shipped/a mod replacing a file it loads changes it")
+	_ok(MenuThumbBaker.mods_touching("power_strip").is_empty(),
+		"shipped/a thing no mod touches keeps its shipped copy")
+	MenuThumbBaker.touch_override = {"classes": {"RetroSystem": {"xenu.other": true}}, "ids": {}, "shadowed": {},
+		"versions": {"xenu.other": "xenu.other@1.0.0"}}
+	_ok(MenuThumbBaker.mods_touching("nes_controller").is_empty(),
+		"shipped/a mod hooking another class leaves it alone")
+	var keyer := MenuThumbBaker.new()
+	var alone := keyer._token_key("nes_controller")
+	MenuThumbBaker.touch_override = {"classes": {"RetroSystem": {"xenu.other": true}, "Table": {"xenu.more": true}},
+		"ids": {}, "shadowed": {}, "versions": {}}
+	_ok(keyer._token_key("nes_controller") == alone,
+		"shipped/a mod that does not touch a thing leaves its copy's key as it was")
+	MenuThumbBaker.touch_override = {"classes": {"NesController": {"xenu.nespad": true}}, "ids": {}, "shadowed": {},
+		"versions": {}}
+	_ok(keyer._token_key("nes_controller") != alone, "shipped/one that touches it gives it a key of its own")
+	keyer.free()
+	var thing := Node3D.new()
+	var named := MenuThumbBaker.hook_names(thing)
+	_ok(named.has("Node3D") and named.has("Node") and named.has("Object"),
+		"shipped/a thing is written down by its engine classes too")
+	thing.free()
+	MenuThumbBaker.touch_override = null
+	MenuThumbBaker._manifest = saved_manifest
+	MenuThumbBaker._manifest_read = saved_read
+	MenuThumbBaker._touch_stamp = "-"
+	MenuThumbBaker._touching.clear()
 	_ok(MenuThumbBaker.shipped_copy_path("power_strip").begins_with(MenuThumbBaker.SHIPPED_COPIES)
 			and MenuThumbBaker.shipped_copy_path("power_strip").ends_with(".scn")
 			and MenuThumbBaker.shipped_copy_path("power_strip") != MenuThumbBaker.shipped_copy_path("power_strip2"),

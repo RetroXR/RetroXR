@@ -1478,6 +1478,23 @@ func fingerprint() -> PackedStringArray:
 	return out
 
 
+## What the running mods change of the game's own things, for the menu's shipped
+## copies and pictures (MenuThumbBaker.mods_touching): the classes and connectors
+## they hook {name: {mod: true}}, the ids they override {id: mod}, the shipped
+## files they replace {path: mod}, and each running mod's "id@version".
+func touch_index() -> Dictionary:
+	var shadowed := {}
+	var versions := {}
+	for rec: ModRecord in _mods.values():
+		if not rec.loaded or rec.manifest == null:
+			continue
+		versions[rec.manifest.id] = "%s@%s" % [rec.manifest.id, rec.manifest.version]
+		for path: String in rec.manifest.shadowing_claims():
+			shadowed[path] = rec.manifest.id
+	return {"classes": _hooks.watch_owners() if _hooks != null else {}, "ids": ModApi.touched_ids,
+		"shadowed": shadowed, "versions": versions}
+
+
 ## A running mod the session's mod check passes over. One with no api (being
 ## removed, its registrations already withdrawn) is counted, as before.
 static func _menu_only(rec: ModRecord) -> bool:

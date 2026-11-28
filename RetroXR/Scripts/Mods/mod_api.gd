@@ -79,6 +79,17 @@ func register_model(row: Dictionary) -> bool:
 ## Replace a shipped console model in place. The recommended way to override
 ## hardware: no file replacement, no claim, and the row keeps its original id so
 ## existing saves still resolve to it.
+## Ids of the game's own things a mod has given another look (a model, an AC
+## adapter, an expansion's or an arcade bay's shell, a console stand, "arcade" for
+## the cabinet's dressing): {id: mod}. The menu's shipped copy and picture of a
+## thing that names one of them step aside (MenuThumbBaker.mods_touching).
+static var touched_ids: Dictionary = {}
+
+
+func _touch(thing_id: String) -> void:
+	touched_ids[thing_id] = id
+
+
 func override_model(model_id: String, row: Dictionary) -> bool:
 	if not _sockets_ok(row, "override %s" % model_id):
 		return false
@@ -87,6 +98,7 @@ func override_model(model_id: String, row: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("override %s: %s" % [model_id, err])
 	_note("console", "%s (replaces shipped)" % model_id)
+	_touch(model_id)
 	return true
 
 
@@ -116,6 +128,7 @@ func override_expansion_shell(unit_id: String, fields: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("expansion shell %s: %s" % [unit_id, err])
 	_note("console", "%s (shell)" % ExpansionCatalog.label_of(unit_id))
+	_touch(unit_id)
 	return true
 
 
@@ -132,6 +145,7 @@ func override_arcade_bay_shell(kind: String, fields: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("arcade bay %s: %s" % [kind, err])
 	_note("console", "%s (model)" % str(ArcadeBayUnit.LABELS.get(kind, ArcadeBayShells.OTHER_KINDS.get(kind, kind))))
+	_touch(kind)
 	return true
 
 
@@ -413,6 +427,7 @@ func override_power_brick(brick_id: String, changes: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("power brick %s: %s" % [brick_id, err])
 	_note("object", str(PowerBrickCatalog.row(brick_id).get("label", brick_id)))
+	_touch(brick_id)
 	return true
 
 
@@ -454,6 +469,7 @@ func override_console_stand(stand_id: String, changes: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("console stand %s: %s" % [stand_id, err])
 	_note("object", StandCatalog.label_of(stand_id))
+	_touch(stand_id)
 	return true
 
 
@@ -474,6 +490,7 @@ func dress_arcade_cabinet(dress_id: String, row: Dictionary) -> bool:
 	var variants: Array = row.get("variants", [])
 	_note("object", "arcade cabinet dressing (%s)" % ("every cabinet" if variants.is_empty()
 		else ", ".join(PackedStringArray(variants))))
+	_touch("arcade")
 	return true
 
 
@@ -831,6 +848,9 @@ func withdraw() -> void:
 	MenuThemeCatalog.drop_mod(id)
 	MenuPageCatalog.drop_mod(id)
 	_hooks.drop_owner(id)
+	for thing_id: String in touched_ids.keys():
+		if touched_ids[thing_id] == id:
+			touched_ids.erase(thing_id)
 
 
 ## "2 consoles, 1 room, 4 props" — the one-line summary on a mod's list row.

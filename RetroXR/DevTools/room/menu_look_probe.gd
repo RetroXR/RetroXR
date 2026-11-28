@@ -197,6 +197,8 @@ func _ship_everything() -> void:
 			print("[lookprobe] nothing moved for 120 s: %d left: %s" % [waiting.size(), ", ".join(PackedStringArray(waiting.keys().slice(0, 20)))])
 			break
 	_ship_pictures(tokens)
+	if baker.write_copy_manifest() != OK:
+		print("[lookprobe] could not write the copies' manifest")
 	var missing := PackedStringArray()
 	for token: String in tokens:
 		if not baker.shipped_copies.has(token):

@@ -292,11 +292,17 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	if token.is_empty():
 		return null
 	if not bake_shipped:
-		var shipped := _shipped_picture(token)
-		if shipped != null:
-			return shipped
-		if _shipped_pending(token):
-			return null
+		# A thing a running mod may change shows its own picture once one is made
+		# here, and the shipped one until then (asked for below, as any other).
+		var touched := not mods_touching(token).is_empty()
+		if not touched or not FileAccess.file_exists(DIR.path_join(_token_key(token) + ".png")):
+			var shipped := _shipped_picture(token)
+			if shipped != null:
+				if touched:
+					_ask_own_picture(token)
+				return shipped
+			if _shipped_pending(token):
+				return null
 	if not enabled() or not token_builder.is_valid():
 		return null
 	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
@@ -316,6 +322,21 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 		"as_case": false, "token": token})
 	set_process(true)
 	return null
+
+
+## A picture of `token`'s thing made here, in the running mods' look, while its
+## shipped one stands in (once: a picture asked for, wanted or failed is not asked again).
+func _ask_own_picture(token: String) -> void:
+	if not enabled() or not token_builder.is_valid():
+		return
+	var key := _token_key(token)
+	if _textures.has(key) or _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
+		return
+	print("[Thumbs] %s: the shipped picture stands in until one in the mods' look is made" % token)
+	_queued[key] = true
+	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
+		"as_case": false, "token": token})
+	set_process(true)
 
 
 ## Tokens whose things are wanted NOW (a tile just turned to its next color):
@@ -350,10 +371,21 @@ func _enqueue(job: Dictionary) -> void:
 
 
 func _token_key(token: String) -> String:
+	_refresh_touch()
+	if _keys_stamp != _touch_stamp:
+		_keys_stamp = _touch_stamp
+		_keys.clear()
 	if not _keys.has("token:" + token):
+		# A thing the game ships is keyed by the mods that change it, and no
+		# others; one it does not (a mod's) by every running mod, as before.
+		_read_manifest()
+		var mods := mods_touching(token) if _manifest.has(token) else Mods.fingerprint()
 		_keys["token:" + token] = "\n".join(PackedStringArray([str(VERSION), "token", token,
-			",".join(Mods.fingerprint()), AppPrefs.mains_region])).md5_text()
+			",".join(mods), AppPrefs.mains_region])).md5_text()
 	return _keys["token:" + token]
+
+
+var _keys_stamp := "-"
 
 
 ## Ask for the thing itself, with no picture taken (its picture is already
@@ -588,10 +620,24 @@ func _bake(job: Dictionary) -> void:
 	# Quest, every launch), and a Quest frame has 2-3 ms to spare.
 	var twin_name := _twin_name(key)
 	var thing: Node3D = null
-	if not shipping and job.has("token") and has_shipped_copy(str(job["token"])):
-		thing = await _load_copy(shipped_copy_path(str(job["token"])), true)
+	var job_token := str(job.get("token", ""))
+	var shipped_there := not shipping and not job_token.is_empty() \
+		and ResourceLoader.exists(shipped_copy_path(job_token))
+	# A thing a running mod may change (mods_touching) is built in the mods' look;
+	# until it has been, its shipped copy stands in for it. The match is by class,
+	# and wide: a mod hooking every RcaPlug to dress its own adapter's plugs would
+	# otherwise have taken thirty cables' copies away for nothing.
+	var touched := shipped_there and not mods_touching(job_token).is_empty()
+	if shipped_there and not touched:
+		thing = await _load_copy(shipped_copy_path(job_token), true)
 	if thing == null:
 		thing = await _load_twin(twin_name)
+	# A tile's thing only: a picture asked for keeps the shipped picture standing
+	# in, and is wanted below as any thing with no copy is.
+	if thing == null and touched and not may_build_now() and bool(job.get("only_thing", false)):
+		_want(job)
+		_deferred[key] = true
+		thing = await _load_copy(shipped_copy_path(job_token), true)
 	var from_twin := thing != null
 	if from_twin and bool(job.get("only_thing", false)):
 		# A copy for a tile, made and readied off this thread: straight to its tile,
@@ -972,7 +1018,113 @@ static func shipped_copy_path(token: String) -> String:
 
 
 static func has_shipped_copy(token: String) -> bool:
-	return not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token))
+	return not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token)) \
+		and mods_touching(token).is_empty()
+
+
+## ── What mods change of a shipped thing ──────────────────────────────────────
+##
+## A shipped copy and picture show the game's own look, and many mods change it:
+## dress a pad (a hook on its class, `ModApi.dress`), give a console another
+## model (`override_model`), replace a shipped file (a claim). So the ship step
+## writes down, per thing, every name a mod's hook could match it by (its nodes'
+## classes, script classes and connectors: ModHooks._matches) and the files it
+## loads (COPY_MANIFEST), and a thing any RUNNING mod touches that way, or by an
+## id its token names, is built here instead, in that mod's look. Its copy of this
+## machine is then keyed by those mods alone, not the whole mod list, so adding
+## an unrelated mod throws none away.
+const COPY_MANIFEST := "res://Textures/menu_copies/manifest.json"
+static var _manifest: Dictionary = {}
+static var _manifest_read := false
+## The mods' touch index (ModManager.touch_index) for the mod list it was made for.
+static var _touch: Dictionary = {}
+static var _touch_stamp := "-"
+static var _touch_frame := -1
+static var _touching: Dictionary = {}
+
+
+static func _read_manifest() -> void:
+	if _manifest_read:
+		return
+	_manifest_read = true
+	if not FileAccess.file_exists(COPY_MANIFEST):
+		print("[Thumbs] no shipped copies' manifest: every shipped thing counts as one no mod touches")
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(COPY_MANIFEST))
+	if not (data is Dictionary):
+		push_warning("[Thumbs] %s would not read" % COPY_MANIFEST)
+		return
+	var names: Array = (data as Dictionary).get("names", [])
+	var things: Dictionary = (data as Dictionary).get("things", {})
+	for token: String in things:
+		var row: Dictionary = things[token]
+		var hooked := PackedStringArray()
+		for i: Variant in row.get("c", []):
+			hooked.append(str(names[int(i)]))
+		var loads := PackedStringArray()
+		for i: Variant in row.get("l", []):
+			loads.append(str(names[int(i)]))
+		_manifest[token] = {"c": hooked, "l": loads}
+	print("[Thumbs] shipped copies' manifest: %d things" % _manifest.size())
+
+
+## The mods (their "id@version"s, sorted) that change how `token`'s thing looks;
+## empty when none does. A token the ship step did not write down: none.
+static func mods_touching(token: String) -> PackedStringArray:
+	_refresh_touch()
+	if _touching.has(token):
+		return _touching[token]
+	_read_manifest()
+	var owners := {}
+	var row: Dictionary = _manifest.get(token, {})
+	var classes: Dictionary = _touch.get("classes", {})
+	for name: String in row.get("c", PackedStringArray()):
+		if classes.has(name):
+			owners.merge(classes[name])
+	var ids: Dictionary = _touch.get("ids", {})
+	for part: String in token.split(":", false):
+		if ids.has(part):
+			owners[str(ids[part])] = true
+	var shadowed: Dictionary = _touch.get("shadowed", {})
+	for path: String in row.get("l", PackedStringArray()):
+		if shadowed.has(path):
+			owners[str(shadowed[path])] = true
+	var versions: Dictionary = _touch.get("versions", {})
+	var out := PackedStringArray()
+	for owner: String in owners:
+		out.append(str(versions.get(owner, owner)))
+	out.sort()
+	_touching[token] = out
+	if not out.is_empty():
+		print("[Thumbs] %s is changed by %s: its shipped copy and picture step aside" % [token, ", ".join(out)])
+	return out
+
+
+## A suite's own mod index in place of the running mods' (null: the real one).
+static var touch_override: Variant = null
+
+
+## Rebuilt when the running mods change (looked at once a frame at most).
+static func _refresh_touch() -> void:
+	if touch_override is Dictionary:
+		var stamp := str(touch_override.hash())
+		if stamp != _touch_stamp:
+			_touch_stamp = stamp
+			_touching.clear()
+			_touch = touch_override
+		return
+	var frame := Engine.get_process_frames()
+	if frame == _touch_frame:
+		return
+	_touch_frame = frame
+	var tree := Engine.get_main_loop() as SceneTree
+	var mods: Node = tree.root.get_node_or_null(^"/root/Mods") if tree != null else null
+	var stamp := ",".join(mods.call("fingerprint")) if mods != null else ""
+	if stamp == _touch_stamp:
+		return
+	_touch_stamp = stamp
+	_touching.clear()
+	_touch = mods.call("touch_index") if mods != null and mods.has_method("touch_index") else {}
 ## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
 ## bumped for the pictures). 2: copies made on a headset had their materials
 ## swapped for PropLighting's prop shader (its room volume with them).
@@ -1102,6 +1254,56 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 ## now (a desk, offline), under its token's name.
 var _shipper: MenuCopyShipper = null
 var shipped_copies: Dictionary = {}
+## token -> {c: the names a mod's hook could match its thing by, l: the files it loads}
+var shipped_rows: Dictionary = {}
+
+
+## Every name a mod's hook (ModHooks._matches) could match a node of `thing` by:
+## each node's engine classes, the global names on its script chain, its connector.
+static func hook_names(thing: Node) -> PackedStringArray:
+	var names := {}
+	var nodes: Array[Node] = [thing]
+	nodes.append_array(thing.find_children("*", "", true, false))
+	for n: Node in nodes:
+		var cls := n.get_class()
+		while not cls.is_empty():
+			names[cls] = true
+			cls = ClassDB.get_parent_class(cls)
+		var script := n.get_script() as Script
+		while script != null:
+			if not String(script.get_global_name()).is_empty():
+				names[String(script.get_global_name())] = true
+			script = script.get_base_script()
+		if "connector" in n and not str(n.get("connector")).is_empty():
+			names[str(n.get("connector"))] = true
+	var out := PackedStringArray(names.keys())
+	out.sort()
+	return out
+
+
+## The ship step's manifest (COPY_MANIFEST): every name and file once, each thing
+## listing its own by number.
+func write_copy_manifest() -> Error:
+	var names: Array = []
+	var index := {}
+	var things := {}
+	for token: String in shipped_rows:
+		var row: Dictionary = shipped_rows[token]
+		var out := {"c": [], "l": []}
+		for key: String in ["c", "l"]:
+			for name: Variant in row[key]:
+				if not index.has(str(name)):
+					index[str(name)] = names.size()
+					names.append(str(name))
+				(out[key] as Array).append(index[str(name)])
+		things[token] = out
+	var file := FileAccess.open(COPY_MANIFEST, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify({"version": 1, "names": names, "things": things}))
+	file.close()
+	print("[Thumbs] ship: manifest of %d things, %d names" % [things.size(), names.size()])
+	return OK
 
 
 func _ship_copy(thing: Node3D, twin: Node3D) -> void:
@@ -1120,6 +1322,7 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
 		return
 	shipped_copies[token] = file
+	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate()}
 	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
 		FileAccess.get_file_as_bytes(file).size() / 1024])
 

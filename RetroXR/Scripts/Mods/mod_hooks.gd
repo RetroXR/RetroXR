@@ -125,6 +125,18 @@ static func _matches(node: Node, cls: StringName) -> bool:
 	return "connector" in node and str(node.get("connector")) == String(cls)
 
 
+## Every watched class (or connector) and the mods watching it: {cls: {owner: true}}.
+## The menu asks it which of the game's shipped things a mod changes the look of.
+func watch_owners() -> Dictionary:
+	var out := {}
+	for w: Dictionary in _node_watchers:
+		var cls := String(w["cls"])
+		if not out.has(cls):
+			out[cls] = {}
+		(out[cls] as Dictionary)[str(w["owner"])] = true
+	return out
+
+
 ## Take the right to dress `cls`/`key`, or learn who has it.
 ##
 ## Returns "" when `owner_id` now holds it (or already did), else the mod that
