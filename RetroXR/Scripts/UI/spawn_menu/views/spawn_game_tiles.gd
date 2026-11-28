@@ -43,6 +43,8 @@ const BADGE_ALPHA := 0.72
 const CORNER_ALPHA := 0.8
 const CORNER := 46
 const ART_BOX := Vector2i(288, 384)
+## The size a game's wheel art is decoded at for the strip under its tile.
+const WHEEL_SIZE := Vector2i(600, 220)
 const DISC_GLYPH := 0xF05EE      # md-disc
 const NEXT_GLYPH := 0xF0142      # md-chevron_right
 
@@ -144,12 +146,10 @@ func _build_tile() -> Control:
 	# Pointed at: the thing standing in front of this tile lifts and turns.
 	picture.mouse_entered.connect(func() -> void:
 		if is_instance_valid(_stage):
-			_stage.hover(tile, true)
-		_wheel_hover(tile, true))
+			_stage.hover(tile, true))
 	picture.mouse_exited.connect(func() -> void:
 		if is_instance_valid(_stage):
-			_stage.hover(tile, false)
-		_wheel_hover(tile, false))
+			_stage.hover(tile, false))
 
 	var art := TextureRect.new()
 	art.name = "Art"
@@ -281,6 +281,20 @@ func _build_tile() -> Control:
 	name_btn.offset_top = -NAME_HEIGHT
 	name_btn.tooltip_text = "More to do with this game: saves, manual, case, delete"
 	tile.add_child(name_btn)
+	# The game's wheel art (its logo), where it has one: in place of its name.
+	var wheel := TextureRect.new()
+	wheel.name = "Wheel"
+	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wheel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wheel.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wheel.offset_left = 6
+	wheel.offset_top = 4
+	wheel.offset_bottom = -4
+	# Clear of the chevron at its right end.
+	wheel.offset_right = -26
+	wheel.visible = false
+	name_btn.add_child(wheel)
 	return tile
 
 
@@ -423,8 +437,6 @@ func forget(rom_name: String) -> void:
 ## while the list is still moving.
 func _on_window_moved() -> void:
 	close_menu()
-	if is_instance_valid(_wheel):
-		_wheel.leave()
 	var thumbs := _view._thumbs
 	if thumbs == null or not is_instance_valid(_list):
 		return
@@ -484,6 +496,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 	var variants := picture.get_node("Variants") as Button
 	var other := picture.get_node("Other") as Button
 	var name_btn := tile.get_node("Name") as Button
+	var wheel := name_btn.get_node("Wheel") as TextureRect
 	var hold := picture.get_node("HoldPress") as HoldPress
 
 	SpawnMenuSpawnView._disconnect_all(picture.pressed)
@@ -496,18 +509,28 @@ func _bind_tile(tile: Control, index: int) -> void:
 	tile.modulate = Color.WHITE
 	picture.disabled = false
 	(picture.get_node("Badges/HoldMark") as Label).visible = false
-	# Which game's logo comes out under this tile when it is pointed at.
-	# A tile is bound again whenever anything about its row changes, the logo
-	# arriving among them: only a tile that now stands for ANOTHER game lets go.
-	var wheel_of: Array = [systemid, local_path] if local else []
-	if tile.get_meta(&"wheel_of", []) != wheel_of:
-		tile.set_meta(&"wheel_of", wheel_of)
-		_wheel_hover(tile, false)
-
-	name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
 	name_btn.pressed.connect(show_menu.bind(index, tile))
 
 	art.texture = _picture_for(f)
+	# Under the picture, the game's wheel art (its logo) in place of its name; the
+	# name where it has none, or where the logo is already the picture. A tile is
+	# bound again when its art lands, the logo among it (_on_scraped_art_ready).
+	var logo: Texture2D = null
+	if local:
+		logo = _view.scraped_art.get_or_request(systemid, local_path.get_file(), "wheel", WHEEL_SIZE, true)
+		if logo != null and art.texture == _view.scraped_art.get_or_request(systemid, local_path.get_file(),
+				"wheel", SpawnMenuSpawnView.WHEEL_BOX):
+			logo = null
+	wheel.texture = logo
+	wheel.visible = logo != null
+	if logo != null:
+		name_btn.text = String.chr(NEXT_GLYPH)
+		name_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		name_btn.tooltip_text = "%s: more to do with this game (saves, manual, case, delete)" % f["label"]
+	else:
+		name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
+		name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_btn.tooltip_text = "More to do with this game: saves, manual, case, delete"
 	# The file's own name, as it would be printed on a blank label.
 	title.text = ""
 	if art.texture == null:
@@ -716,38 +739,6 @@ func _do(id: String, f: Dictionary) -> void:
 			push_warning("[Menu] game menu: no action '%s'" % id)
 
 
-## The one logo popout for this list, made the first time a tile is pointed at.
-var _wheel: MenuWheelPopout = null
-
-
-## The pointer came onto a tile, or left it: its game's wheel art comes out
-## under it after a moment (MenuWheelPopout), where the game has any.
-func _wheel_hover(tile: Control, on: bool) -> void:
-	if not on:
-		if is_instance_valid(_wheel):
-			_wheel.leave(tile)
-		return
-	var of: Array = tile.get_meta(&"wheel_of", [])
-	if of.is_empty() or (is_instance_valid(_popout) and _popout.visible):
-		return
-	var host := _host_of(tile)
-	if host == null:
-		return
-	if not is_instance_valid(_wheel):
-		_wheel = MenuWheelPopout.new()
-		_wheel.name = "WheelPopout"
-		host.add_child(_wheel)
-		_wheel.setup(host)
-		# It is the panel's child: it leaves with the list, as the stage does.
-		_list.tree_exited.connect(func() -> void:
-			if is_instance_valid(_wheel) and not (is_instance_valid(_list) and _list.is_inside_tree()):
-				_wheel.queue_free())
-	var systemid := str(of[0])
-	var file := str(of[1]).get_file()
-	_wheel.point_at(tile, func() -> Texture2D:
-		return _view.scraped_art.get_or_request(systemid, file, "wheel", Vector2i(600, 220), true))
-
-
 ## The Viewport2Din3D a control is drawn inside, or null in a flat scene.
 static func _host_of(control: Control) -> XRToolsViewport2DIn3D:
 	if control == null or control.get_viewport() == null:
@@ -769,8 +760,6 @@ func show_menu(index: int, tile: Control) -> void:
 		show_page(index)
 		return
 	_menu_anchor = tile
-	if is_instance_valid(_wheel):
-		_wheel.leave()
 	var rows := _actions(f)
 	rows.append(["%s   Close" % String.chr(MenuIcons.CLOSE), "close"])
 	_open_card(rows, f)
