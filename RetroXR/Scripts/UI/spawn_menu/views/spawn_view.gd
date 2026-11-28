@@ -3334,76 +3334,56 @@ func _card_items(systemid: String) -> Array:
 	return (_card_items_cache[systemid] as Array).duplicate(true)
 
 
-## ── Everything, once, behind the first curtain ──────────────────────────────
-##
-## On a headset nothing is built for real where the player can see
-## (MenuThumbBaker.may_build_now), so a page whose things had no copy showed a
-## + on every tile for a whole session (a system page's things ship no flat
-## picture). So the first time the menu is wired under a loading curtain, it
-## walks its own pages hidden (every spawn tab, every system's page), takes the
-## tokens their tiles stand for, exactly as a tile would ask, and builds every
-## one with no copy (and a picture where none ships) before the curtain lifts:
-## a minute or so, once. Again only when the copies' version or the mods change
-## (FULL_MARKER holds the stamp). Later pages a mod adds are built the old way,
-## behind the next curtain after they are first seen.
-const FULL_MARKER := "user://menu_thumbs/full_prepare.txt"
-const PAGES_OWNER := &"menu_pages"
-
-
+## The menu's things are shipped with the game (MenuThumbBaker.SHIPPED_COPIES,
+## made by DevTools/room/menu_look_probe --ship --copies), so a headset has a
+## copy of each to stand on its tile from the first launch. What it does not ship
+## (a mod's things) is built behind the next loading curtain once a tile has
+## asked for it: never a walk of every page, which a player paid for whether they
+## opened those pages or not (it was 8 s on a Quest, and a minute or more to build).
 func _prepare_menu() -> void:
-	await _prepare_everything()
 	await _thumbs.prebuild()
 
 
-func _full_stamp() -> String:
-	# "walk 2": the first walk skipped every kind once slow and called it built.
-	return "
-".join(PackedStringArray(["walk 2", str(MenuThumbBaker.VERSION), str(MenuThumbBaker.TWIN_VERSION),
-		",".join(Mods.fingerprint())])).md5_text()
-
-
-func _prepare_everything() -> void:
-	if _thumbs == null or not MenuThumbBaker.enabled() or not LoadingOverlay.is_active():
-		return
-	var headset := MenuThumbBaker._on_quest() if MenuThumbBaker.curtain_only < 0 else MenuThumbBaker.curtain_only == 1
-	if not headset:
-		return
-	var stamp := _full_stamp()
-	if FileAccess.file_exists(FULL_MARKER) and FileAccess.get_file_as_string(FULL_MARKER).strip_edges() == stamp:
-		return
+## Every token the menu's pages stand for, with every color a tile turns to:
+## walks the spawn tabs and each system's page as a player would open them.
+## For the ship step (menu_look_probe --copies); nothing calls it in a game.
+func collect_page_tokens() -> Array:
 	var began := Time.get_ticks_msec()
-	LoadingOverlay.begin(PAGES_OWNER, "Preparing the menu", 0.5)
 	var tokens := {}
-	# The spawn tabs are built with the menu: their tiles, once made.
 	await _until_tiled()
-	for token: String in _spawn_tile_art.keys():
-		tokens[token] = true
+	_collect_tile_tokens(tokens)
 	var ids := _system_tab_ids()
 	if _systems_browser != null:
-		for i in ids.size():
-			LoadingOverlay.set_phase(PAGES_OWNER, "Preparing the menu: looking at every page (%d of %d)"
-				% [i + 1, ids.size()], float(i) / maxf(ids.size(), 1.0))
-			_systems_browser.open_system(ids[i])
+		for id: String in ids:
+			_systems_browser.open_system(id)
 			await _until_tiled()
-			for token: String in _spawn_tile_art.keys():
-				tokens[token] = true
+			_collect_tile_tokens(tokens)
 		_systems_browser.show_home()
-	print("[SpawnView] the menu's pages stand for %d things (%d systems), found in %d ms" % [tokens.size(),
-		ids.size(), Time.get_ticks_msec() - began])
-	_thumbs.want_tokens(tokens.keys())
-	# The curtain is held across the hand-over: let go first, it could be the
-	# last owner, and prebuild would find no curtain and build nothing.
-	var not_built := await _thumbs.prebuild()
-	LoadingOverlay.end(PAGES_OWNER)
-	if not_built < 0:
-		print("[SpawnView] the pages' things were not built (see [Thumbs]): tried again next launch")
-		return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.DIR))
-	var marker := FileAccess.open(FULL_MARKER, FileAccess.WRITE)
-	if marker != null:
-		marker.store_string(stamp)
-		marker.close()
-	print("[SpawnView] every page's things prepared in %d s" % ((Time.get_ticks_msec() - began) / 1000))
+	print("[SpawnView] the menu's pages stand for %d things (%d systems, colors included), found in %d ms"
+		% [tokens.size(), ids.size(), Time.get_ticks_msec() - began])
+	return tokens.keys()
+
+
+## The tokens of the tiles standing now, and every color each one can turn to.
+func _collect_tile_tokens(into: Dictionary) -> void:
+	for token: String in _spawn_tile_art.keys():
+		into[token] = true
+		for art: Variant in _spawn_tile_art[token]:
+			if not is_instance_valid(art):
+				continue
+			var btn := (art as Node).get_parent()
+			while btn != null and not btn.has_meta(META_HOLD_VARIANTS):
+				btn = btn.get_parent()
+			if btn == null:
+				continue
+			var variants: Array = btn.get_meta(META_HOLD_VARIANTS, [])
+			var token_of: Callable = btn.get_meta(META_HOLD_TOKEN_OF, Callable())
+			if not token_of.is_valid():
+				continue
+			for v in variants.size():
+				var other := str(token_of.call("" if v == 0 else str((variants[v] as Dictionary).get("id", ""))))
+				if not other.is_empty():
+					into[other] = true
 
 
 ## Until the page being filled is filled and its rows are all tiles (10 s at most).
@@ -3498,8 +3478,14 @@ func _tile_rows_later(vbox: VBoxContainer) -> void:
 			btn.visible = false
 	if _tile_rows_due.has(vbox):
 		return
+	if not is_inside_tree():
+		return
 	_tile_rows_due.append(vbox)
 	await get_tree().process_frame
+	# The menu may have gone in that frame (a room change, a suite's teardown).
+	if not is_inside_tree():
+		_tile_rows_due.erase(vbox)
+		return
 	if is_instance_valid(vbox):
 		_tile_rows(vbox)
 

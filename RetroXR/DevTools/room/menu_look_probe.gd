@@ -33,9 +33,17 @@ var _only := PackedStringArray()
 var _games := ""
 var _system := ""
 ## `--tabs=Electronics,Power`: of a page's tabs, only these.
+## `--pictures --ship --copies -- --no-mods`: the ship step for the menu's things.
+## Every token the pages stand for (every system's page, every color a tile
+## turns to: SpawnView.collect_page_tokens) is built for real, and its picture
+## (SHIPPED_DIR) and its copy (MenuThumbBaker.SHIPPED_COPIES, MenuCopyShipper)
+## written where the game ships them from; the old copies are cleared first.
+## Refused with a mod mounted (a mod may dress the game's own things). Run it
+## after a model the menu shows is added or changed, then the editor's import.
 var _tabs := PackedStringArray()
 var _pictures := false
 var _ship := false
+var _copies := false
 var _wait := 8.0
 var _theme := ""
 ## Never in the tree: only its spawn code is borrowed.
@@ -55,6 +63,8 @@ func _ready() -> void:
 			_pictures = true
 		elif a == "--ship":
 			_ship = true
+		elif a == "--copies":
+			_copies = true
 		elif a.begins_with("--wait="):
 			_wait = float(a.trim_prefix("--wait="))
 		elif a.begins_with("--tabs="):
@@ -74,7 +84,7 @@ func _ready() -> void:
 	if not _theme.is_empty():
 		_set_theme(_theme)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
-	get_tree().create_timer(300.0).timeout.connect(func() -> void:
+	get_tree().create_timer(5400.0 if _copies else 300.0).timeout.connect(func() -> void:
 		print("[lookprobe] TIMEOUT")
 		get_tree().quit(1))
 
@@ -101,6 +111,9 @@ func _ready() -> void:
 					if is_instance_valid(art):
 						art.texture = null
 		print("[lookprobe] pictures: spawn code borrowed from the controller")
+		if _copies:
+			await _ship_everything()
+			return
 	if not _system.is_empty():
 		await _shoot_system()
 	if not _games.is_empty():
@@ -135,8 +148,66 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 
+## The ship step (--copies): every token's thing built, its copy and picture shipped.
+func _ship_everything() -> void:
+	if not _ship or not Mods.fingerprint().is_empty():
+		print("[lookprobe] --copies needs --ship and no mods (-- --no-mods): mods %s" % [Mods.fingerprint()])
+		get_tree().quit(1)
+		return
+	var view: Variant = _menu.call("spawn_view")
+	var baker: MenuThumbBaker = view._thumbs
+	MenuThumbBaker.shipping = true
+	var began := Time.get_ticks_msec()
+	# The old copies and their parts go: what is written now is all there is.
+	for sub in ["parts", ""]:
+		var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_COPIES).path_join(sub)
+		for f in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir.path_join(f))
+	var tokens: Array = []
+	for token: String in await view.collect_page_tokens():
+		if not _is_mod_token(token):
+			tokens.append(token)
+	print("[lookprobe] shipping %d things" % tokens.size())
+	var waiting := {}
+	for token: String in tokens:
+		if baker.get_or_request_token(token, true) == null:
+			waiting[token] = true
+	var last_left := -1
+	var still := 0
+	while not waiting.is_empty():
+		await get_tree().create_timer(1.0).timeout
+		for token: String in waiting.keys():
+			if baker.get_or_request_token(token, true) != null or baker._failed.has(baker._token_key(token)):
+				waiting.erase(token)
+		if waiting.size() == last_left:
+			still += 1
+		else:
+			still = 0
+			last_left = waiting.size()
+			print("[lookprobe] %d of %d left" % [waiting.size(), tokens.size()])
+		if still > 120:
+			print("[lookprobe] nothing moved for 120 s: %d left: %s" % [waiting.size(), ", ".join(PackedStringArray(waiting.keys().slice(0, 20)))])
+			break
+	_ship_pictures(tokens)
+	var missing := PackedStringArray()
+	for token: String in tokens:
+		if not baker.shipped_copies.has(token):
+			missing.append(token)
+	print("[lookprobe] shipped %d copies (%d parts) in %d s; no copy for %d: %s" % [baker.shipped_copies.size(),
+		baker._shipper.wrote_parts if baker._shipper != null else 0, (Time.get_ticks_msec() - began) / 1000,
+		missing.size(), ", ".join(missing)])
+	MenuThumbBaker.shipping = false
+	get_tree().quit(0)
+
+
+static func _is_mod_token(token: String) -> bool:
+	var mod_id := RegEx.new()
+	mod_id.compile("[a-z0-9_-]+[.][a-z0-9_.-]+:")
+	return mod_id.search(token) != null or token.begins_with("mod:")
+
+
 ## Write every token picture baked this run where the game ships them from.
-func _ship_pictures() -> void:
+func _ship_pictures(tokens: Array = []) -> void:
 	var view: Variant = _menu.call("spawn_view")
 	var baker: MenuThumbBaker = view._thumbs
 	var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_DIR)
@@ -146,7 +217,7 @@ func _ship_pictures() -> void:
 	mod_id.compile("[a-z0-9_-]+[.][a-z0-9_.-]+:")
 	var wrote := 0
 	var skipped := PackedStringArray()
-	for token: String in view._spawn_tile_art:
+	for token: String in (tokens if not tokens.is_empty() else view._spawn_tile_art.keys()):
 		if mod_id.search(token) != null or token.begins_with("mod:"):
 			skipped.append(token)
 			continue

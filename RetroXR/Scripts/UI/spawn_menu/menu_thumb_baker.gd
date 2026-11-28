@@ -147,6 +147,10 @@ static func _on_quest() -> bool:
 
 ## Milliseconds of rest after a bake. A Quest's frame is 11 ms and a bake's
 ## build is several of them: far enough apart that it is a blink, not a stutter.
+## Between one copy's hand-over and the next job.
+const COPY_REST_MSEC := 50
+
+
 static func rest_msec() -> int:
 	return 900 if _on_quest() else 120
 
@@ -168,6 +172,26 @@ func _ready() -> void:
 	# A desk run that behaves as a headset does (built only behind a curtain).
 	if OS.get_environment("XENU_CURTAIN_ONLY") == "1":
 		curtain_only = 1
+	_trim_twins.call_deferred()
+
+
+## Keep this machine's copies to TWINS_MOST, the oldest written going first; on a
+## worker, since a folder of hundreds is listed and dated.
+func _trim_twins() -> void:
+	var dir := ProjectSettings.globalize_path(TWIN_DIR)
+	BackgroundTask.start(func() -> void:
+		var files: Array = []
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".scn"):
+				files.append([FileAccess.get_modified_time(dir.path_join(f)), f])
+		if files.size() <= TWINS_MOST:
+			return
+		files.sort()
+		var gone := files.size() - TWINS_MOST
+		for i in gone:
+			DirAccess.remove_absolute(dir.path_join(str(files[i][1])))
+		print("[Thumbs] %d of %d copies kept, the %d oldest deleted" % [TWINS_MOST, files.size(), gone]),
+		false, "menu copies trim")
 
 
 ## The baked picture for a game, or null: then it has been queued (or its saved
@@ -280,7 +304,8 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	if _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
-	if FileAccess.file_exists(file):
+	# The ship step builds every thing for real, a picture saved here or not.
+	if FileAccess.file_exists(file) and not shipping:
 		_load_saved(key, "token:" + token, file)
 		return null
 	_queued[key] = true
@@ -559,7 +584,11 @@ func _bake(job: Dictionary) -> void:
 	# real thing again is its whole _ready on this thread (8-50 ms a kind on a
 	# Quest, every launch), and a Quest frame has 2-3 ms to spare.
 	var twin_name := _twin_name(key)
-	var thing: Node3D = await _load_twin(twin_name)
+	var thing: Node3D = null
+	if not shipping and job.has("token") and has_shipped_copy(str(job["token"])):
+		thing = await _load_copy(shipped_copy_path(str(job["token"])), true)
+	if thing == null:
+		thing = await _load_twin(twin_name)
 	var from_twin := thing != null
 	if from_twin and bool(job.get("only_thing", false)):
 		# A copy for a tile, made and readied off this thread: straight to its tile,
@@ -581,7 +610,11 @@ func _bake(job: Dictionary) -> void:
 		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
 		_say_steps("copy of " + rom_path, 0.0, 0, 0.0, 0.0, (Time.get_ticks_usec() - hand0) / 1000.0)
-		_next_at_msec = Time.get_ticks_msec() + rest_msec()
+		# A copy cost this thread only its hand-over (read and made on a worker, and
+		# two frames waited): the next one may follow at once. The long rest is for
+		# a thing built for real; given to copies too, a Quest page of them stood
+		# one a second (Codex's review, 2026-11-28).
+		_next_at_msec = Time.get_ticks_msec() + COPY_REST_MSEC
 		_busy = false
 		return
 	if not from_twin and not may_build_now():
@@ -609,6 +642,8 @@ func _bake(job: Dictionary) -> void:
 	var frame0 := Engine.get_process_frames()
 	if not from_twin:
 		thing = await _build(job)
+		if thing != null and job.has("token"):
+			thing.set_meta(&"_menu_token", str(job["token"]))
 	var build_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	var build_frames := Engine.get_process_frames() - frame0
 	if thing == null or not is_instance_valid(thing):
@@ -845,35 +880,6 @@ func _save_wanted() -> void:
 			file.close(), false, "menu wanted things write")
 
 
-## Want every one of `tokens` that has no copy yet (its thing) or no picture
-## (its picture, which builds its copy too): what a tile standing for it would
-## ask for. Returns how many were added.
-func want_tokens(tokens: Array) -> int:
-	_read_wanted()
-	var added := 0
-	for entry: Variant in tokens:
-		var token := str(entry)
-		if token.is_empty() or NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
-			continue
-		var key := _token_key(token)
-		var shipped := ResourceLoader.exists(SHIPPED_DIR.path_join(shipped_name(token)))
-		var pictured := shipped or FileAccess.file_exists(DIR.path_join(key + ".png"))
-		var copied := FileAccess.file_exists(TWIN_DIR.path_join(_twin_name(key) + ".scn"))
-		if pictured and copied:
-			continue
-		var job := {"key": key if not pictured else "thing:" + key, "rom_path": "token:" + token, "systemid": "",
-			"label": "", "as_case": false, "token": token}
-		if pictured:
-			job["only_thing"] = true
-		if _wanted.has(job["key"]):
-			continue
-		_wanted[job["key"]] = job
-		added += 1
-	print("[Thumbs] %d of %d things to build behind the curtain" % [added, tokens.size()])
-	if added > 0:
-		_save_wanted()
-	return added
-
 
 ## How many things are waiting to be built behind a curtain.
 func wanted_count() -> int:
@@ -944,6 +950,26 @@ func prebuild() -> int:
 ## as a picture's does, keeps a copy from outliving what it copies.
 ## XENU_NO_TWINS=1 builds the real thing every time (a probe's control leg).
 const TWIN_DIR := "user://menu_thumbs/twins"
+## The game's own things' copies, shipped with it (MenuCopyShipper, written by
+## menu_look_probe --ship --copies with no mods): a headset has one for every
+## tile from its first launch, and builds only what a mod adds. Taken before a
+## copy of this machine's, as the shipped pictures are.
+const SHIPPED_COPIES := "res://Textures/menu_copies"
+## The ship step is running: nothing is read from a copy (every thing is built
+## for real), and each copy made is written to SHIPPED_COPIES.
+static var shipping := false
+## The most copies kept in user:// (a mod's things, the game's when nothing is
+## shipped): the oldest go first, at launch.
+const TWINS_MOST := 300
+
+
+## Where `token`'s shipped copy is (it may not exist).
+static func shipped_copy_path(token: String) -> String:
+	return SHIPPED_COPIES.path_join(shipped_name(token).get_basename() + ".scn")
+
+
+static func has_shipped_copy(token: String) -> bool:
+	return not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token))
 ## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
 ## bumped for the pictures). 2: copies made on a headset had their materials
 ## swapped for PropLighting's prop shader (its room volume with them).
@@ -971,11 +997,20 @@ static func twins_enabled() -> bool:
 ## readying it for its tile 1-2 more, and the frame that did both was late
 ## every time (menu_tiles_probe, 2026-11-28).
 func _load_twin(twin_name: String) -> Node3D:
-	if not twins_enabled():
+	if not twins_enabled() or shipping:
 		return null
 	var path := TWIN_DIR.path_join(twin_name + ".scn")
 	if not FileAccess.file_exists(path):
 		return null
+	return await _load_copy(path, false)
+
+
+## A copy's scene read, made and readied off this thread; null when it would not
+## load (a copy of this machine's is then deleted, and made again).
+func _load_copy(path: String, shipped: bool) -> Node3D:
+	if not twins_enabled():
+		return null
+	var twin_name := path.get_file().get_basename()
 	var began := Time.get_ticks_msec()
 	var box := {}
 	# Handed back on this thread (call_deferred): the box is never touched by two at once.
@@ -993,10 +1028,13 @@ func _load_twin(twin_name: String) -> Node3D:
 		await get_tree().process_frame
 	var twin := box.get("copy") as Node3D
 	if twin == null:
+		if shipped:
+			print("[Thumbs] the shipped copy %s would not load: the thing is built" % path)
+			return null
 		print("[Thumbs] the copy %s would not load: deleted, the thing is built" % path)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return null
-	print("[Thumbs] copy %s: read, made and readied in %d ms off this thread" % [twin_name.left(8),
+	print("[Thumbs] %scopy %s: read, made and readied in %d ms off this thread" % ["shipped " if shipped else "", twin_name.left(24),
 		Time.get_ticks_msec() - began])
 	return twin
 
@@ -1029,6 +1067,9 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 		print("[Thumbs] %s draws nothing to copy" % thing.name)
 		return
 	twin.set_meta(&"kind", kind)
+	if shipping:
+		_ship_copy(thing, twin)
+		return
 	var parts := twin.get_child_count()
 	var main_ms := (Time.get_ticks_usec() - began) / 1000.0
 	var what := str(thing.name)
@@ -1052,6 +1093,32 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 		else:
 			print("[Thumbs] copied %s: %d parts, %d KB (%.1f ms on the main thread)" % [what, parts,
 				FileAccess.get_size(file) / 1024, main_ms]), false, "menu thing copy write")
+
+
+## The ship step: `twin` written as the game ships `thing`'s copy, here and
+## now (a desk, offline), under its token's name.
+var _shipper: MenuCopyShipper = null
+var shipped_copies: Dictionary = {}
+
+
+func _ship_copy(thing: Node3D, twin: Node3D) -> void:
+	var token := str(thing.get_meta(&"_menu_token", ""))
+	if token.is_empty():
+		print("[Thumbs] ship: %s has no token, not shipped" % thing.name)
+		twin.free()
+		return
+	if _shipper == null:
+		_shipper = MenuCopyShipper.new()
+	var file := shipped_copy_path(token)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SHIPPED_COPIES))
+	var err := _shipper.ship(twin, file)
+	twin.free()
+	if err != OK:
+		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
+		return
+	shipped_copies[token] = file
+	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
+		FileAccess.get_file_as_bytes(file).size() / 1024])
 
 
 ## What `thing` draws, as a tree of its own: a copy of every drawn mesh, label

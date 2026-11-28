@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _group_media_list()
 	await _group_case_rows()
 	_group_copy()
+	_group_shipped()
 	await _group_wanted()
 
 	for n: Node in _spawned:
@@ -141,6 +142,65 @@ func _group_copy() -> void:
 	_ok(MenuThumbBaker._twin_name("thing:abc") == MenuThumbBaker._twin_name("abc")
 			and MenuThumbBaker._twin_name("abc") != MenuThumbBaker._twin_name("abd"),
 		"copy/a tile's thing and its picture share a copy, and another key has its own")
+
+
+# ── shipped/ — the game ships its things' copies, each mesh and texture once ─
+
+## MenuCopyShipper: two copies drawing the same mesh refer to ONE file of it,
+## a painted texture with no file of its own is written as a part too, and a
+## copy read back draws what it drew. Written to a scratch folder in user://.
+func _group_shipped() -> void:
+	var scratch := "user://menu_ship_test"
+	var dir := ProjectSettings.globalize_path(scratch)
+	DirAccess.make_dir_recursive_absolute(dir.path_join("parts"))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.add_vertex(Vector3.ZERO)
+	st.add_vertex(Vector3.RIGHT)
+	st.add_vertex(Vector3.UP)
+	var mesh := st.commit()
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.6, 0.9))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mesh.surface_set_material(0, mat)
+	var copies: Array[Node3D] = []
+	for i in 2:
+		var root := Node3D.new()
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		root.add_child(part)
+		part.owner = root
+		copies.append(root)
+	var shipper := MenuCopyShipper.new()
+	shipper.parts = scratch.path_join("parts")
+	var a_ok := shipper.ship(copies[0], scratch.path_join("a.scn")) == OK
+	var b_ok := shipper.ship(copies[1], scratch.path_join("b.scn")) == OK
+	var files := DirAccess.get_files_at(dir.path_join("parts"))
+	_ok(a_ok and b_ok and files.size() == 2 and shipper.wrote_parts == 2,
+		"shipped/two copies of one mesh write it once, and its painted texture once", str(files))
+	var back := (ResourceLoader.load(scratch.path_join("b.scn"), "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene)
+	var made := back.instantiate() if back != null else null
+	var drawn := made.get_child(0) as MeshInstance3D if made != null and made.get_child_count() > 0 else null
+	_ok(drawn != null and drawn.mesh != null and drawn.mesh.resource_path.begins_with(scratch.path_join("parts"))
+			and drawn.mesh.get_surface_count() == 1,
+		"shipped/a copy read back draws the mesh from its part file")
+	var tex := (drawn.mesh.surface_get_material(0) as StandardMaterial3D).albedo_texture if drawn != null else null
+	_ok(tex is PortableCompressedTexture2D and tex.get_width() == 8,
+		"shipped/a painted texture comes back from its part, the size it was")
+	if made != null:
+		made.free()
+	for c in copies:
+		c.free()
+	for sub in ["parts", ""]:
+		for f in DirAccess.get_files_at(dir.path_join(sub)):
+			DirAccess.remove_absolute(dir.path_join(sub).path_join(f))
+	DirAccess.remove_absolute(dir.path_join("parts"))
+	DirAccess.remove_absolute(dir)
+	_ok(MenuThumbBaker.shipped_copy_path("power_strip").begins_with(MenuThumbBaker.SHIPPED_COPIES)
+			and MenuThumbBaker.shipped_copy_path("power_strip").ends_with(".scn")
+			and MenuThumbBaker.shipped_copy_path("power_strip") != MenuThumbBaker.shipped_copy_path("power_strip2"),
+		"shipped/a token's copy is filed under its own name")
 
 
 # ── wanted/ — on a headset a thing with no copy is built behind a curtain ───
