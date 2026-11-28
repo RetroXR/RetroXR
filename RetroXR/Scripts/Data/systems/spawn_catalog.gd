@@ -1238,6 +1238,8 @@ const ELECTRONICS := [
 	["Mini DisplayPort to DisplayPort Cable", "mini_displayport_cable"],
 	# An F-type lead (an aerial's, an RF switch's) onto a US set's 300-ohm VHF terminals.
 	["75-300 Ohm Balun", "balun_75_300"],
+	# The other way round: twin-lead spade lugs (an Atari switch box's) onto a set with only an F socket.
+	["300-75 Ohm Transformer", "transformer_300_75"],
 	# An F-type lead into a PAL set's Belling-Lee aerial socket.
 	["F to Belling-Lee Adapter", "f_to_iec_adapter"],
 	["3.5 mm Cable",   "trs_cable"],
