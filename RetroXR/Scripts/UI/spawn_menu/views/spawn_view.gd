@@ -3403,7 +3403,46 @@ func _card_items(systemid: String) -> Array:
 ## asked for it: never a walk of every page, which a player paid for whether they
 ## opened those pages or not (it was 8 s on a Quest, and a minute or more to build).
 func _prepare_menu() -> void:
+	# On a headset (nothing built in front of the player), the shipped things a
+	# running mod changes are built in its look behind this curtain, not left as
+	# the shipped primitive until a tile asks and the NEXT launch builds them.
+	var headset := MenuThumbBaker._on_quest() or MenuThumbBaker.curtain_only == 1
+	# Held through the walk and the builds: the room's own curtain lifts as soon as
+	# the room is in (a second, on a desk), and prebuild builds only behind one.
+	var held := headset and LoadingOverlay.is_active()
+	if held:
+		LoadingOverlay.begin(MENU_PREP_OWNER, "Baking menu previews", 0.5)
+	if headset:
+		_thumbs.want_changed_things()
+		await _want_mods_things()
 	await _thumbs.prebuild()
+	if held:
+		LoadingOverlay.end(MENU_PREP_OWNER)
+
+
+const MENU_PREP_OWNER := &"menu_prep"
+
+
+## The things the running mods ADD (a console's model, a GunCon) are on no shipped
+## list: when the mods change (and only then), the pages are walked hidden behind
+## the curtain for them, and each with no copy yet is built there too. A few
+## seconds, once per mod list; before, each waited for its tile to be seen and was
+## built the launch after.
+const MODS_WALK_FILE := "user://menu_thumbs/mods_walk.txt"
+
+
+func _want_mods_things() -> void:
+	var stamp := "\n".join(PackedStringArray([str(MenuThumbBaker.VERSION), ",".join(Mods.fingerprint())])).md5_text()
+	if Mods.fingerprint().is_empty() or not LoadingOverlay.is_active() \
+			or FileAccess.get_file_as_string(MODS_WALK_FILE).strip_edges() == stamp:
+		return
+	var tokens := await collect_page_tokens()
+	var added := _thumbs.want_own(tokens)
+	print("[SpawnView] the mods' pages stand for %d things: %d to be built behind this curtain" % [tokens.size(), added])
+	var out := FileAccess.open(MODS_WALK_FILE, FileAccess.WRITE)
+	if out != null:
+		out.store_string(stamp)
+		out.close()
 
 
 ## Every token the menu's pages stand for, with every color a tile turns to:

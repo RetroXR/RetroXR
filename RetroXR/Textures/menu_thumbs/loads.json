@@ -600,6 +600,13 @@
 	"token:as:island_blue:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
+	"token:as:jpn:gb_printer": [
+		"res://Scenes/Objects/peripherals/gb_printer.tscn",
+		"res://Shaders/gb_printer_paper.gdshader",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cell_slot.tscn"
+	],
 	"token:as:jpn:power_brick:dmg_battery_case": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -673,6 +680,18 @@
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj03.glb",
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj03_grain_normal.png",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:as:jpn:power_brick:shvc032_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:jpn:power_brick:shvc033_relay": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
 	],
 	"token:as:jpn:power_brick:wap_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
@@ -2561,6 +2580,18 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:gameandwatch:placeholder": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
 	"token:model:gamegear:game_gear": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3061,6 +3092,18 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model:psvita:placeholder": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
 	"token:model:psx:playstation": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3406,6 +3449,18 @@
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:xbox360:placeholder": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
@@ -4421,6 +4476,14 @@
 	"token:n64_vru": [
 		"res://Scenes/Objects/controllers/n64/n64_vru.tscn",
 		"res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:n64_vru_mic_holder": [
+		"res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_controller.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:n64_vru_neck_holder": [
+		"res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_neck.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:naomi_dimm_board": [

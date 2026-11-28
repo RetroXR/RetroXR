@@ -1354,6 +1354,47 @@ static func reads_region(thing: Node) -> bool:
 	return false
 
 
+## Want every shipped thing the running mods change (or the outlet region does) that
+## has no copy in their look yet: built behind THIS launch's curtain (prebuild), with
+## its picture. Until one has been, its tile shows the shipped stand-in, the game's
+## own primitive where a mod would put its model: asked for only once a tile showed
+## it, that was a whole session of primitives, and with many mods most of the menu.
+## A mod changed later only wants what it touches. Returns how many were added.
+func want_changed_things() -> int:
+	_read_manifest()
+	var changed: Array = []
+	for token: String in _manifest:
+		if needs_own_build(token):
+			changed.append(token)
+	var added := want_own(changed)
+	print("[Thumbs] %d shipped things are changed by the running mods or the region: %d still to be built in that look"
+		% [changed.size(), added])
+	return added
+
+
+## Want each of `tokens` that has no copy of this machine yet and no shipped one
+## that will do (a mod's own thing, or one a mod changes), as a picture's job: it
+## builds the thing, keeps its copy and takes its picture. Returns how many.
+func want_own(tokens: Array) -> int:
+	_read_wanted()
+	var added := 0
+	for token: String in tokens:
+		if token.is_empty() or has_shipped_copy(token) \
+				or NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
+			continue
+		var key := _token_key(token)
+		if FileAccess.file_exists(TWIN_DIR.path_join(_twin_name(key) + ".scn")):
+			continue
+		if _wanted.has(key) or _wanted.has("thing:" + key):
+			continue
+		_wanted[key] = {"key": key, "rom_path": "token:" + token, "systemid": "", "label": token_name(token),
+			"as_case": false, "token": token}
+		added += 1
+	if added > 0:
+		_save_wanted()
+	return added
+
+
 ## The ship step's manifest (COPY_MANIFEST): every name and file once, each thing
 ## listing its own by number.
 func write_copy_manifest() -> Error:
