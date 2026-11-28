@@ -746,10 +746,8 @@ func _installed_core_names() -> Array[String]:
 	return names
 
 
-func _populate_systems_tab() -> void:
-	if not _systems_browser:
-		return
-	var systems: Array = []
+## Every system the Systems tab has a tile for.
+func _system_tab_ids() -> Array[String]:
 	var seen: Dictionary = {}
 	var ids: Array[String] = []
 	for systemid: String in NOT_SYSTEM_TILES:
@@ -760,10 +758,17 @@ func _populate_systems_tab() -> void:
 		ids.append(systemid)
 		seen[systemid] = true
 	ids.append_array(_extra_systemids(seen))
-	for systemid: String in ids:
+	return ids
+
+
+func _populate_systems_tab() -> void:
+	if not _systems_browser:
+		return
+	var systems: Array = []
+	for systemid: String in _system_tab_ids():
 		var sysname: String = core_db.get_systemname_for_id(systemid)
 		var entry := {"systemid": systemid, "name": sysname}
-		var n := SpawnCatalog.items_for(systemid).size()
+		var n := _card_items(systemid).size()
 		if n > 1:
 			entry["badge"] = "%d items" % n
 		systems.append(entry)
@@ -805,7 +810,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	var as_tiles := MenuTheme.flag(&"spawn_tiles")
 	# [section, button], in the catalog's order.
 	var rows: Array = []
-	for item: Dictionary in SpawnCatalog.items_for(systemid):
+	for item: Dictionary in _card_items(systemid):
 		var btn := Button.new()
 		btn.text = "  +  " + str(item.get("label", "Console"))
 		btn.set_meta(META_TILE_TITLE, str(item.get("label", "Console")))
@@ -3263,6 +3268,33 @@ var _spawn_tile_art: Dictionary = {}
 var _bake_shipped := false
 ## The columns waiting to have their rows made into tiles this frame.
 var _tile_rows_due: Array[VBoxContainer] = []
+
+
+## systemid -> SpawnCatalog.items_for(systemid), as last made: 2 ms on a desk for a
+## card of 11, 8 on a Quest, in the frame the card opened. Made for every system
+## when the Systems tab is filled (its tiles' "N items" badges), before any card
+## can be opened, and dropped when the catalog (SpawnCatalog.revision), a mod or
+## the outlet region changes what a card reads. A copy is handed out: a page may
+## change what it is given.
+var _card_items_cache: Dictionary = {}
+var _card_items_watched := false
+var _card_items_revision := -1
+
+
+func _card_items(systemid: String) -> Array:
+	if not _card_items_watched:
+		_card_items_watched = true
+		var forget := func(_a: Variant = null) -> void: _card_items_cache.clear()
+		Mods.mods_ready.connect(forget)
+		Mods.mods_changed.connect(forget)
+		Mods.mods_applied.connect(forget)
+		AppPrefs.mains_region_changed.connect(forget)
+	if _card_items_revision != SpawnCatalog.revision:
+		_card_items_revision = SpawnCatalog.revision
+		_card_items_cache.clear()
+	if not _card_items_cache.has(systemid):
+		_card_items_cache[systemid] = SpawnCatalog.items_for(systemid)
+	return (_card_items_cache[systemid] as Array).duplicate(true)
 
 
 ## The baker is told how a spawn token is built (the 3D controller's own code).

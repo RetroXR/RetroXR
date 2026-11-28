@@ -599,6 +599,11 @@ const _SP_PHONES_ADAPTER: Dictionary = {"kind": "peripheral",
 ##
 ## A hardware row is labelled by its registry row rather than by the system's
 ## name, so a platform with two models says which is which.
+## Bumped by every register_* and drop_mod here: what a card shows changed. Read
+## by anything that keeps what items_for made (SpawnMenuSpawnView's cards).
+static var revision := 0
+
+
 static func items_for(systemid: String) -> Array:
 	return _with_offered_variants(_items_for(systemid), systemid)
 
@@ -624,6 +629,7 @@ static var _offered_variants: Dictionary = {}
 ## GameCube and Wii pages too. A card's own offer wins over the token's.
 static func register_mod_row_variants(spawn: String, variants: Array, owner_id: String,
 		systemid: String = "") -> String:
+	revision += 1
 	if spawn.is_empty():
 		return "no spawn token"
 	if variants.is_empty():
@@ -1285,6 +1291,7 @@ static var _mod_spawnables: Dictionary = {}
 ## told it succeeded, and its console's spawn card would simply have no pads.
 static func register_mod_peripherals(systemid: String, items: Array,
 		owner_id: String) -> String:
+	revision += 1
 	if systemid.is_empty():
 		return "systemid is empty"
 	if items.is_empty():
@@ -1317,6 +1324,7 @@ static func register_mod_peripherals(systemid: String, items: Array,
 ## is refused rather than quietly put on Objects, where its author would never look.
 static func register_mod_spawnable(type: String, menu: Dictionary,
 		owner_id: String) -> String:
+	revision += 1
 	if type.is_empty():
 		return "spawnable type is empty"
 	var tab := str(menu.get("tab", DEFAULT_SPAWN_TAB)).strip_edges().to_lower()
@@ -1409,6 +1417,7 @@ static func case_rows() -> Array:
 
 
 static func drop_mod(owner_id: String) -> void:
+	revision += 1
 	# Row by row, not systemid by systemid. Two mods may both add pads to the
 	# same console -- a console mod and a controller pack, say -- and they land
 	# in one list, so erasing the systemid took the other mod's rows with it and
