@@ -41,6 +41,10 @@ var _host: RetroSystem = null
 ## order they were attached in, so a stack reads the same however it was built.
 var _units: Array[RetroExpansion] = []
 
+## builtin_ids() fills these from the model the first time it is asked.
+var _builtin: Array[String] = []
+var _builtin_read := false
+
 
 func setup(host: RetroSystem) -> void:
 	_host = host
@@ -68,7 +72,8 @@ func build_hardware() -> XRToolsGrabPointSnap:
 	var model := _host.get_model()
 	var restoring := _host.is_restoring_from_save()
 
-	if ExpansionCatalog.host_takes_top_unit(sysid) \
+	# A unit built into the shell fills the shared socket, so none is built.
+	if ExpansionCatalog.host_takes_top_unit(sysid) and not filled_by_builtin("") \
 			and _host.get_node_or_null("ExpansionSocket") == null:
 		var socket := ExpansionPort.build_socket(_host, aabb.end.y, span,
 			ExpansionPort.GROUP_EXPANSION, _accepts_expansion)
@@ -138,7 +143,7 @@ func _seed_expansion_cover() -> void:
 ## row's `socket`: "mpeg_card" is MpegCardSocket.
 func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 	for socket_id: String in ExpansionCatalog.unit_sockets_for_host(_host.systemid):
-		if unit_socket(socket_id) != null:
+		if unit_socket(socket_id) != null or filled_by_builtin(socket_id):
 			continue
 		var socket := ExpansionPort.build_socket(_host, aabb.end.y, span,
 			ExpansionPort.GROUP_EXPANSION, accepts_unit.bind(socket_id))
@@ -195,6 +200,9 @@ func accepts_unit(obj: Node3D, socket_id: String) -> bool:
 	var model := _host.get_model()
 	if model != null and model.builtin_ethernet_port() >= 0 \
 			and ExpansionCatalog.ethernet_port_of(unit.expansion_id) >= 0:
+		return false
+	# The built-in unit already fills this socket.
+	if filled_by_builtin(socket_id):
 		return false
 	return ExpansionCatalog.host_of(unit.expansion_id) == _host.systemid \
 		and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_ABOVE \
@@ -363,7 +371,7 @@ func ids() -> Array[String]:
 ## What the hardware pins are worked out from: the units seated, and the network
 ## adapter a shell has built in (a slim PS2's) as if it were the card. Not ids()
 ## itself, which also names what is SEATED for boot recipes and saves, and a
-## built-in socket is neither.
+## built-in socket is neither. The units the model has built in count here too.
 func hardware_ids() -> Array[String]:
 	var out := ids()
 	var model := _host.get_model()
@@ -371,7 +379,63 @@ func hardware_ids() -> Array[String]:
 		var card := ExpansionCatalog.network_adapter_for(_host.systemid)
 		if not card.is_empty() and not out.has(card):
 			out.append(card)
+	for id in builtin_ids():
+		if not out.has(id):
+			out.append(id)
 	return out
+
+
+## The model's built-in units (RetroSystemModel.builtin_expansions). Only this
+## system's MOUNT_ABOVE units are kept, because only they have a socket to fill.
+func builtin_ids() -> Array[String]:
+	if _builtin_read:
+		return _builtin
+	var model := _host.get_model()
+	if model == null:
+		return _builtin
+	_builtin_read = true
+	for entry: Variant in model.builtin_expansions():
+		var id := str(entry)
+		if not ExpansionCatalog.has(id) or ExpansionCatalog.host_of(id) != _host.systemid \
+				or ExpansionCatalog.mount_of(id) != ExpansionCatalog.MOUNT_ABOVE:
+			push_warning("[RetroSystem] model %s lists '%s' as built in, but that is no unit with a socket on a %s console. The id is ignored."
+				% [_model_name(), id, _host.systemid])
+			continue
+		if not _builtin.has(id):
+			_builtin.append(id)
+	if not _builtin.is_empty():
+		print("[RetroSystem] model %s has %s built in. The console builds no socket for it."
+			% [_model_name(), ", ".join(_builtin)])
+	return _builtin
+
+
+## True when a built-in unit goes into `socket_id` ("" is the shared ExpansionSocket).
+func filled_by_builtin(socket_id: String) -> bool:
+	for id in builtin_ids():
+		if ExpansionCatalog.socket_of(id) == socket_id:
+			return true
+	return false
+
+
+## A room saved before the model listed its built-in units can hold a unit for a
+## socket that one of them fills. A unit of a built-in kind is freed, and any
+## other unit is set down beside the console.
+func set_aside_restored(unit: RetroExpansion) -> void:
+	if builtin_ids().has(unit.expansion_id):
+		print("[RetroSystem] the saved %s is built into model %s now, so it is taken out of the room"
+			% [unit.expansion_id, _model_name()])
+		unit.queue_free()
+		return
+	var aside := _host.body_aabb()
+	unit.global_position = _host.global_transform * Vector3(
+		aside.end.x + 0.04, aside.position.y + 0.01, aside.get_center().z)
+	print("[RetroSystem] the saved %s has no socket on model %s, because %s is built in there. It is set down beside the console."
+		% [unit.expansion_id, _model_name(), ", ".join(builtin_ids())])
+
+
+## The model's id for a log line.
+func _model_name() -> String:
+	return "'%s'" % _host.model_id if not _host.model_id.is_empty() else "(the %s default)" % _host.systemid
 
 
 ## The units themselves, for whoever needs the objects rather than the names.
