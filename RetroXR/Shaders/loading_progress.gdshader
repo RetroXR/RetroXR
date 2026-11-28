@@ -14,10 +14,7 @@ uniform vec4 track_color : source_color = vec4(0.2, 0.212, 0.25, 1.0);
 uniform vec4 fill_color : source_color = vec4(0.22, 0.47, 0.95, 1.0);
 uniform vec4 failed_color : source_color = vec4(0.97, 0.43, 0.43, 1.0);
 
-float rounded_box(vec2 p, vec2 half_size, float r) {
-	vec2 q = abs(p) - half_size + r;
-	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
+#include "res://Shaders/rounded_box.gdshaderinc"
 
 void fragment() {
 	vec2 p = (UV - 0.5) * bar_size;

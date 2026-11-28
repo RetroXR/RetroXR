@@ -201,19 +201,15 @@ func _apply_theme() -> void:
 		var c: Color = MenuTheme.color_or(pairs[key], _tones[key])
 		c.a = 1.0
 		_tones[key] = c
-	# The menu's hairline: its separator laid over the card.
-	var sep: Color = MenuTheme.color_or(&"separator", Color(1, 1, 1, 0.08))
-	_tones["border"] = (_tones["card"] as Color).lerp(Color(sep.r, sep.g, sep.b), clampf(sep.a * 2.5, 0.0, 1.0))
+	_tones["border"] = MenuTheme.hairline(_tones["card"])
 	if is_instance_valid(_curtain):
 		var curtain_mat := (_curtain.mesh as QuadMesh).material as StandardMaterial3D if _curtain.mesh is QuadMesh else null
 		if curtain_mat != null:
 			curtain_mat.albedo_color = _tones["curtain"]
-	var card := _screen.get_node_or_null("Card") as MeshInstance3D
-	if card != null and card.mesh is QuadMesh:
-		var card_mat := (card.mesh as QuadMesh).material as ShaderMaterial
-		if card_mat != null:
-			card_mat.set_shader_parameter("fill_color", _tones["card"])
-			card_mat.set_shader_parameter("border_color", _tones["border"])
+	var card_mat := _card_material()
+	if card_mat != null:
+		card_mat.set_shader_parameter("fill_color", _tones["card"])
+		card_mat.set_shader_parameter("border_color", _tones["border"])
 	if _progress_material != null:
 		_progress_material.set_shader_parameter("track_color", _tones["track"])
 		_progress_material.set_shader_parameter("fill_color", _tones["fill"])
@@ -246,11 +242,21 @@ static func _sentence(text: String) -> String:
 	if text.begins_with("LOADING  "):
 		var words := PackedStringArray()
 		for word: String in text.trim_prefix("LOADING  ").strip_edges().split(" ", false):
-			var low := word.to_lower()
-			words.append(low.substr(0, 1).to_upper() + low.substr(1))
+			words.append(_first_up(word))
 		return " ".join(words)
-	var low := text.to_lower()
+	return _first_up(text)
+
+
+## "BEDROOM" -> "Bedroom": the first letter up, the rest down.
+static func _first_up(word: String) -> String:
+	var low := word.to_lower()
 	return low.substr(0, 1).to_upper() + low.substr(1)
+
+
+## The headset card's ShaderMaterial (its colors, its size), or null.
+func _card_material() -> ShaderMaterial:
+	var card := _screen.get_node_or_null("Card") as MeshInstance3D if _screen != null else null
+	return (card.mesh as QuadMesh).material as ShaderMaterial if card != null and card.mesh is QuadMesh else null
 
 
 ## What is being loaded, shown above the bar.
@@ -300,12 +306,10 @@ func _fit_detail(shown: bool) -> void:
 		_c_detail.visible = shown
 		if _c_detail_gap != null:
 			_c_detail_gap.visible = shown
-	var card := _screen.get_node_or_null("Card") as MeshInstance3D if _screen != null else null
-	if card == null or not (card.mesh is QuadMesh):
-		return
-	var mat := (card.mesh as QuadMesh).material as ShaderMaterial
+	var mat := _card_material()
 	if mat == null:
 		return
+	var card := _screen.get_node("Card") as MeshInstance3D
 	var height := CARD_HEIGHT_M if shown else CARD_HEIGHT_M - DETAIL_ROW_M
 	mat.set_shader_parameter("card_size", Vector2(7.0, height))
 	card.position.y = CARD_Y if shown else CARD_Y + DETAIL_ROW_M * 0.5
@@ -446,7 +450,7 @@ func _build_2d() -> void:
 	box.bg_color = _tones["card"]
 	box.border_color = _tones["border"]
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
+	box.set_corner_radius_all(MenuTheme.panel_radius())
 	box.content_margin_left = 44
 	box.content_margin_right = 44
 	box.content_margin_top = 34
@@ -567,26 +571,29 @@ func shows_2d() -> bool:
 ## theme's track and fill, a slow sheen crossing the fill, the theme's red when the load failed.
 class Bar2D extends Control:
 	var panel: LoadingPanel = null
+	# Made once and recoloured, not two new boxes a frame (it is redrawn every frame).
+	var _track := StyleBoxFlat.new()
+	var _fill := StyleBoxFlat.new()
+
+	func _init() -> void:
+		for box: StyleBoxFlat in [_track, _fill]:
+			box.anti_aliasing = true
 
 	func _draw() -> void:
 		if panel == null:
 			return
 		var h := size.y
 		var r := int(h * 0.5)
-		var track := StyleBoxFlat.new()
-		track.bg_color = panel._tones["track"]
-		track.set_corner_radius_all(r)
-		track.anti_aliasing = true
-		draw_style_box(track, Rect2(Vector2.ZERO, size))
+		_track.bg_color = panel._tones["track"]
+		_track.set_corner_radius_all(r)
+		draw_style_box(_track, Rect2(Vector2.ZERO, size))
 		var shown := 1.0 if panel._load_failed else panel._progress
 		if shown <= 0.0:
 			return
 		var w := maxf(size.x * shown, h)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = panel._tones["bad"] if panel._load_failed else panel._tones["fill"]
-		fill.set_corner_radius_all(r)
-		fill.anti_aliasing = true
-		draw_style_box(fill, Rect2(0, 0, w, h))
+		_fill.bg_color = panel._tones["bad"] if panel._load_failed else panel._tones["fill"]
+		_fill.set_corner_radius_all(r)
+		draw_style_box(_fill, Rect2(0, 0, w, h))
 		if panel._load_failed:
 			return
 		# The sheen: a soft lighter band crossing the fill every two and a half seconds.

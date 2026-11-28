@@ -3406,8 +3406,8 @@ func _prepare_menu() -> void:
 	# On a headset (nothing built in front of the player), the shipped things a
 	# running mod changes are built in its look behind this curtain, not left as
 	# the shipped primitive until a tile asks and the NEXT launch builds them.
-	var headset := MenuThumbBaker._on_quest() or MenuThumbBaker.curtain_only == 1
-	# Held through the walk and the builds: the room's own curtain lifts as soon as
+	var headset := MenuThumbBaker.headset_rules()
+	# Held through the mods' walk and the builds: the room's own curtain lifts as soon as
 	# the room is in (a second, on a desk), and prebuild builds only behind one.
 	var held := headset and LoadingOverlay.is_active()
 	if held:
@@ -3447,7 +3447,10 @@ func _want_mods_things() -> void:
 
 ## Every token the menu's pages stand for, with every color a tile turns to:
 ## walks the spawn tabs and each system's page as a player would open them.
-## For the ship step (menu_look_probe --copies); nothing calls it in a game.
+## For the ship step (menu_look_probe --copies), and behind the curtain for the
+## things the running mods add (_want_mods_things).
+
+
 ## Rows only a headset's menu has: shipped too, though a desk never shows them.
 const HEADSET_ONLY_ROWS := [["Keyboard Receiver", "keyboard_receiver"], ["Mouse Receiver", "mouse_receiver"]]
 

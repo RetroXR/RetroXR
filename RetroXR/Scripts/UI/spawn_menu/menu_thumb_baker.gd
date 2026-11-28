@@ -73,18 +73,6 @@ const VIEW_FROM := {
 	"cable": Vector3(0.28, 0.22, 1.0),
 }
 
-## Kinds of spawn token no picture is made of, because BUILDING one does
-## something: a blank memory card writes its file, an existing one opens it, a
-## pad receiver takes hold of a physical gamepad, and a console is a machine
-## with a core, ports and a supply.
-const NO_PICTURE_BEFORE := [SpawnCatalog.TokenKind.MODEL, SpawnCatalog.TokenKind.MEMCARD,
-	SpawnCatalog.TokenKind.BLANK_MEMCARD, SpawnCatalog.TokenKind.PAD_RECEIVER,
-	SpawnCatalog.TokenKind.EXPANSION]
-
-## None now: a console, a card and a pad receiver are built for their picture
-## as anything else is. Kept as a list so one can be taken out again by kind.
-const NO_PICTURE := []
-
 var _viewport: SubViewport = null
 var _env: Environment = null
 var _sun: DirectionalLight3D = null
@@ -122,7 +110,6 @@ var _decoded_lock := Mutex.new()
 
 ## -1 until the first bake has checked it; then whether the renderer's
 ## non-stalling read gives the same pixels as the stalling one.
-var _async_read := -1
 var _stats := {"baked": 0, "loaded": 0, "build_ms": 0.0, "draw_ms": 0.0, "worst_ms": 0.0, "skipped": 0}
 ## What each KIND of thing has cost to build so far: class -> [bakes, bakes over budget].
 ## A class is the kind, the system and whether it has label art, because those
@@ -175,6 +162,11 @@ func _ready() -> void:
 	# A desk run that behaves as a headset does (built only behind a curtain).
 	if OS.get_environment("XENU_CURTAIN_ONLY") == "1":
 		curtain_only = 1
+	var mods := get_node_or_null(^"/root/Mods")
+	if mods != null:
+		for sig: StringName in [&"mods_ready", &"mods_changed", &"mods_applied"]:
+			if mods.has_signal(sig) and not mods.is_connected(sig, _mods_changed):
+				mods.connect(sig, _mods_changed)
 	_trim_twins.call_deferred()
 
 
@@ -251,35 +243,30 @@ static func shipped_name(token: String) -> String:
 func _shipped_picture(token: String) -> Texture2D:
 	if _shipped.has(token):
 		return _shipped[token]
-	if _shipped_reading.values().has(token):
+	if _shipped_reading.has(token):
 		return null
 	var path := SHIPPED_DIR.path_join(shipped_name(token))
 	if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
 		_shipped[token] = null
 		return null
-	_shipped_reading[path] = token
+	_shipped_reading[token] = path
 	set_process(true)
 	return null
 
 
-## Whether `token`'s shipped picture is still being read.
-func _shipped_pending(token: String) -> bool:
-	return _shipped_reading.values().has(token)
-
-
-## path -> token, for shipped pictures on a loader thread.
+## token -> path, for shipped pictures on a loader thread.
 var _shipped_reading: Dictionary = {}
 
 
 ## The shipped pictures that are in, a few a frame, and their tiles told.
 func _take_shipped(limit: int) -> void:
-	for path: String in _shipped_reading.keys():
+	for token: String in _shipped_reading.keys():
 		if limit <= 0:
 			return
+		var path: String = _shipped_reading[token]
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			continue
-		var token: String = _shipped_reading[path]
-		_shipped_reading.erase(path)
+		_shipped_reading.erase(token)
 		_shipped[token] = ResourceLoader.load_threaded_get(path) as Texture2D
 		limit -= 1
 		baked.emit("token:" + token)
@@ -301,11 +288,9 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 				if touched:
 					_ask_own_picture(token)
 				return shipped
-			if _shipped_pending(token):
+			if _shipped_reading.has(token):
 				return null
 	if not enabled() or not token_builder.is_valid():
-		return null
-	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
 		return null
 	var key := _token_key(token)
 	if _textures.has(key):
@@ -408,8 +393,6 @@ func remove_taker(taker: Callable) -> void:
 func request_token_thing(token: String) -> void:
 	if token.is_empty() or not enabled() or _takers.is_empty() or not token_builder.is_valid():
 		return
-	if NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
-		return
 	var key := "thing:" + _token_key(token)
 	if _failed.has(key) or _deferred.has(key) or _queued.has(key):
 		return
@@ -465,7 +448,7 @@ func stats() -> Dictionary:
 	return {"baked": _stats["baked"], "loaded": _stats["loaded"],
 		"build_ms": float(_stats["build_ms"]) / n, "draw_ms": float(_stats["draw_ms"]) / n,
 		"worst_ms": _stats["worst_ms"], "skipped": _stats["skipped"],
-		"waiting": _queue.size(), "async_read": _async_read}
+		"waiting": _queue.size()}
 
 
 # ── Keys ──────────────────────────────────────────────────────────────────────
@@ -774,8 +757,6 @@ func _bake(job: Dictionary) -> void:
 	# black a readable dark gray and leaves everything else alone (it is only
 	# done for what was nearly black to begin with).
 	var mean := _brightness(img) if img != null and not img.is_empty() else 1.0
-	if OS.has_environment("XENU_THUMB_DEBUG"):
-		print("[ThumbsDbg] %s brightness %.3f" % [rom_path, mean])
 	if is_instance_valid(thing) and mean < DARK_BELOW:
 		# As much more light as brings it to DARK_TARGET: light is linear, so a
 		# thing a tenth as bright as it should be wants ten times the light.
@@ -805,11 +786,6 @@ func _bake(job: Dictionary) -> void:
 		while not WorkerThreadPool.is_task_completed(tidy):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(tidy)
-	if OS.has_environment("XENU_THUMB_DEBUG") and is_instance_valid(thing):
-		print("[ThumbsDbg] %s kind=%s root=%s at %s box=%s cam=%s" % [rom_path, kind, thing.get_class(), thing.global_position, visual_box(thing), _camera.global_position])
-		for c: Node in thing.get_children():
-			if c is Node3D:
-				print("[ThumbsDbg]   %s %s vis=%s top=%s at %s" % [c.name, c.get_class(), (c as Node3D).visible, (c as Node3D).top_level, (c as Node3D).global_position])
 	if is_instance_valid(thing):
 		var hand0 := Time.get_ticks_usec()
 		_hand_over(job, thing)
@@ -872,17 +848,22 @@ var _prebuilding := false
 ## Whether a thing may be built for real now: on a desk, always; on a headset only
 ## behind a loading curtain (or while prebuild runs).
 func may_build_now() -> bool:
-	var headset := _on_quest() if curtain_only < 0 else curtain_only == 1
-	var curtain := LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
-	return not headset or _prebuilding or curtain
+	return not headset_rules() or _prebuilding or _curtain_up()
 
 
 ## Whether a thing of `cost_class` is skipped as slow: on a headset, in front
 ## of the player, once its kind has proved slow. Never behind a curtain.
 func skips_slow(cost_class: String) -> bool:
-	var headset := _on_quest() if curtain_only < 0 else curtain_only == 1
-	var curtain := LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
-	return _is_slow(cost_class) and headset and not (curtain or _prebuilding)
+	return _is_slow(cost_class) and not may_build_now()
+
+
+## Whether the headset's rules apply: nothing built in front of the player.
+static func headset_rules() -> bool:
+	return _on_quest() if curtain_only < 0 else curtain_only == 1
+
+
+static func _curtain_up() -> bool:
+	return LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
 
 
 ## A suite's switches: -1 is the truth (a headset, a loading curtain up), 1 and 0 say yes and no.
@@ -894,13 +875,10 @@ func _read_wanted() -> void:
 	if _wanted_read:
 		return
 	_wanted_read = true
-	if not FileAccess.file_exists(WANTED_FILE):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WANTED_FILE))
-	if parsed is Dictionary:
-		for key: String in parsed:
-			if parsed[key] is Dictionary:
-				_wanted[key] = parsed[key]
+	var parsed := JsonStore.read_dict(WANTED_FILE, "Thumbs")
+	for key: String in parsed:
+		if parsed[key] is Dictionary:
+			_wanted[key] = parsed[key]
 	print("[Thumbs] %d things wanted from last time, to be built behind a curtain" % _wanted.size())
 
 
@@ -932,10 +910,7 @@ func _save_wanted() -> void:
 	var text := JSON.stringify(_wanted)
 	BackgroundTask.start(func() -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-		var file := FileAccess.open(WANTED_FILE, FileAccess.WRITE)
-		if file != null:
-			file.store_string(text)
-			file.close(), false, "menu wanted things write")
+		JsonStore.write_text(WANTED_FILE, text, "Thumbs"), false, "menu wanted things write")
 
 
 
@@ -1091,7 +1066,13 @@ static var _manifest_region := ""
 ## The mods' touch index (ModManager.touch_index) for the mod list it was made for.
 static var _touch: Dictionary = {}
 static var _touch_stamp := "-"
-static var _touch_frame := -1
+## Set when the running mods change (Mods' signals, connected in _ready): the index
+## is read again then, rather than the mod list fingerprinted once a frame.
+static var _touch_dirty := true
+
+
+static func _mods_changed() -> void:
+	_touch_dirty = true
 static var _touching: Dictionary = {}
 
 
@@ -1102,8 +1083,8 @@ static func _read_manifest() -> void:
 	if not FileAccess.file_exists(COPY_MANIFEST):
 		print("[Thumbs] no shipped copies' manifest: every shipped thing counts as one no mod touches")
 		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(COPY_MANIFEST))
-	if not (data is Dictionary):
+	var data := JsonStore.read_dict(COPY_MANIFEST, "Thumbs")
+	if data.is_empty():
 		push_warning("[Thumbs] %s would not read" % COPY_MANIFEST)
 		return
 	var names: Array = (data as Dictionary).get("names", [])
@@ -1166,10 +1147,9 @@ static func _refresh_touch() -> void:
 			_touching.clear()
 			_touch = touch_override
 		return
-	var frame := Engine.get_process_frames()
-	if frame == _touch_frame:
+	if not _touch_dirty:
 		return
-	_touch_frame = frame
+	_touch_dirty = false
 	var tree := Engine.get_main_loop() as SceneTree
 	var mods: Node = tree.root.get_node_or_null(^"/root/Mods") if tree != null else null
 	var stamp := ",".join(mods.call("fingerprint")) if mods != null else ""
@@ -1178,6 +1158,8 @@ static func _refresh_touch() -> void:
 	_touch_stamp = stamp
 	_touching.clear()
 	_touch = mods.call("touch_index") if mods != null and mods.has_method("touch_index") else {}
+
+
 ## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
 ## bumped for the pictures). 2: copies made on a headset had their materials
 ## swapped for PropLighting's prop shader (its room volume with them).
@@ -1308,7 +1290,6 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 ## The ship step: `twin` written as the game ships `thing`'s copy, here and
 ## now (a desk, offline), under its token's name.
 var _shipper: MenuCopyShipper = null
-var shipped_copies: Dictionary = {}
 ## token -> {c: the names a mod's hook could match its thing by, l: the files it loads}
 var shipped_rows: Dictionary = {}
 
@@ -1379,8 +1360,7 @@ func want_own(tokens: Array) -> int:
 	_read_wanted()
 	var added := 0
 	for token: String in tokens:
-		if token.is_empty() or has_shipped_copy(token) \
-				or NO_PICTURE.has(SpawnCatalog.parse_token(token)["kind"]):
+		if token.is_empty() or has_shipped_copy(token):
 			continue
 		var key := _token_key(token)
 		if FileAccess.file_exists(TWIN_DIR.path_join(_twin_name(key) + ".scn")):
@@ -1413,11 +1393,9 @@ func write_copy_manifest() -> Error:
 					names.append(str(name))
 				(out[key] as Array).append(index[str(name)])
 		things[token] = out
-	var file := FileAccess.open(COPY_MANIFEST, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"version": 1, "region": AppPrefs.mains_region, "names": names, "things": things}))
-	file.close()
+	if not JsonStore.write_text(COPY_MANIFEST,
+			JSON.stringify({"version": 1, "region": AppPrefs.mains_region, "names": names, "things": things}), "Thumbs"):
+		return ERR_CANT_CREATE
 	print("[Thumbs] ship: manifest of %d things, %d names" % [things.size(), names.size()])
 	return OK
 
@@ -1437,7 +1415,6 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 	if err != OK:
 		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
 		return
-	shipped_copies[token] = file
 	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate(),
 		"r": reads_region(thing)}
 	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
@@ -1549,13 +1526,10 @@ func _read_loads() -> void:
 		return
 	_loads_read = true
 	for file: String in [SHIPPED_LOADS, LOADS_FILE]:
-		if not FileAccess.file_exists(file):
-			continue
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
-		if parsed is Dictionary:
-			for key: String in parsed:
-				if (parsed as Dictionary)[key] is Array:
-					_loads[key] = (parsed as Dictionary)[key]
+		var parsed := JsonStore.read_dict(file, "Thumbs")
+		for key: String in parsed:
+			if parsed[key] is Array:
+				_loads[key] = parsed[key]
 	print("[Thumbs] the files of %d kinds of thing are known: read ahead of building" % _loads.size())
 
 
@@ -1639,10 +1613,7 @@ func _save_loads() -> void:
 	var text := JSON.stringify(_loads)
 	BackgroundTask.start(func() -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-		var file := FileAccess.open(LOADS_FILE, FileAccess.WRITE)
-		if file != null:
-			file.store_string(text)
-			file.close(), false, "menu thumbnail loads")
+		JsonStore.write_text(LOADS_FILE, text, "Thumbs"), false, "menu thumbnail loads")
 
 
 ## The table as learned, for the game's own things to be shipped with theirs.
@@ -2252,73 +2223,25 @@ func _frame(thing: Node3D, kind: String) -> bool:
 ## it where that is possible, and the first time checked against the way that
 ## stalls: if the two ever differ, only the stalling way is used after.
 func _read_back() -> Image:
-	var tex := _viewport.get_texture()
 	_read_ms = 0.0
-	if _async_read != 0:
-		var img := await _read_async(tex)
-		if img != null and _async_read == -1:
-			var plain := tex.get_image()
-			var same := plain != null and plain.get_size() == img.get_size()
-			if same:
-				plain.convert(Image.FORMAT_RGBA8)
-				for at: Vector2i in [Vector2i(SIZE / 2, SIZE / 2), Vector2i(SIZE / 3, SIZE / 2),
-						Vector2i(SIZE / 2, SIZE / 3), Vector2i(2, 2)]:
-					same = same and plain.get_pixelv(at).is_equal_approx(img.get_pixelv(at))
-			_async_read = 1 if same else 0
-			print("[Thumbs] reading pictures without a stall: %s"
-				% ("yes" if same else "no, the two reads differ; using the plain one"))
-			if not same:
-				return plain
-		if img != null:
-			return img
-		if _async_read == -1:
-			_async_read = 0
-			print("[Thumbs] reading pictures without a stall: not on this renderer")
-	var plain0 := Time.get_ticks_usec()
-	var out := tex.get_image()
-	_read_ms = (Time.get_ticks_usec() - plain0) / 1000.0
-	return out
-
-
-func _read_async(tex: ViewportTexture) -> Image:
-	var rd := RenderingServer.get_rendering_device()
-	if rd == null or not rd.has_method("texture_get_data_async"):
-		return null
-	var tex_rid := tex.get_rid()
-	# [state, bytes]: 0 asked, 1 answered, -1 cannot. Written on the render
-	# thread, where the renderer's own calls have to be made, and read here.
-	var box: Array = [0, PackedByteArray()]
-	var lock := Mutex.new()
-	var answer := func(data: PackedByteArray) -> void:
-		lock.lock()
-		box[1] = data
-		box[0] = 1
-		lock.unlock()
-	RenderingServer.call_on_render_thread(func() -> void:
-		var refused := true
-		var rd_tex := RenderingServer.texture_get_rd_texture(tex_rid)
-		if rd_tex.is_valid():
-			var format := rd.texture_get_format(rd_tex)
-			if format.format == RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM \
-					and format.width == SIZE and format.height == SIZE:
-				refused = rd.call("texture_get_data_async", rd_tex, 0, answer) != OK
-		if refused:
-			lock.lock()
-			box[0] = -1
-			lock.unlock())
+	_read_answer = {}
+	var began := Time.get_ticks_usec()
+	# Queued on the render thread and answered a frame or two later; a renderer
+	# that cannot (headless, an unmapped format) answers at once, read the old way.
+	AsyncTextureRead.request(_viewport.get_texture(), self, &"_on_picture_read")
 	var waited := 0
-	while waited < 40:
-		lock.lock()
-		var state: int = box[0]
-		lock.unlock()
-		if state != 0:
-			break
+	while not _read_answer.has("image") and waited < 40:
 		await get_tree().process_frame
 		waited += 1
-	lock.lock()
-	var done: bool = box[0] == 1
-	var bytes: PackedByteArray = box[1]
-	lock.unlock()
-	if not done or bytes.size() != SIZE * SIZE * 4:
-		return null
-	return Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, bytes)
+	var img: Image = _read_answer.get("image")
+	if img == null:
+		img = _viewport.get_texture().get_image()
+		_read_ms = (Time.get_ticks_usec() - began) / 1000.0
+	return img
+
+
+var _read_answer: Dictionary = {}
+
+
+func _on_picture_read(data: PackedByteArray, width: int, height: int, format: int) -> void:
+	_read_answer["image"] = AsyncTextureRead.image_from(data, width, height, format)

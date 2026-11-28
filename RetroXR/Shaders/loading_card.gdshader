@@ -15,10 +15,7 @@ uniform float shadow_alpha = 0.55;
 uniform vec4 fill_color : source_color = vec4(0.11, 0.118, 0.14, 1.0);
 uniform vec4 border_color : source_color = vec4(0.2, 0.21, 0.25, 1.0);
 
-float rounded_box(vec2 p, vec2 half_size, float r) {
-	vec2 q = abs(p) - half_size + r;
-	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
+#include "res://Shaders/rounded_box.gdshaderinc"
 
 void fragment() {
 	vec2 p = (UV - 0.5) * quad_size;

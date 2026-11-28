@@ -81,10 +81,7 @@ func _wear_menu_theme() -> void:
 ## The page the panel draws: the 2D root inside its Viewport2DIn3D.
 func _page_root() -> Control:
 	var v := _viewport_2d()
-	var sv := v.get_node_or_null("Viewport") as SubViewport if v != null else null
-	if sv == null or sv.get_child_count() == 0:
-		return null
-	return sv.get_child(0) as Control
+	return v.get_scene_instance() as Control if v != null else null
 
 
 # ── Keeping clear of the object ───────────────────────────────────────────────

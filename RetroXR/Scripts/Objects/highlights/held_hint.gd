@@ -622,7 +622,7 @@ func _ensure_nodes() -> void:
 	var edge := MenuTheme.color_or(&"accent", Color(0.22, 0.47, 0.95))
 	style.border_color = Color(edge.r, edge.g, edge.b, 0.9)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
+	style.set_corner_radius_all(MenuTheme.panel_radius())
 	style.anti_aliasing = true
 	style.set_content_margin_all(PAD)
 	_panel.add_theme_stylebox_override("panel", style)

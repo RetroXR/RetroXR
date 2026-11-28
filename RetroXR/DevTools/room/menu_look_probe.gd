@@ -177,7 +177,7 @@ func _ship_everything() -> void:
 			tokens.append(token)
 	print("[lookprobe] shipping %d things" % tokens.size())
 	# `--collect-only`: the tokens, and nothing built or written.
-	if "--collect-only" in OS.get_cmdline_user_args():
+	if collect_only:
 		tokens.sort()
 		print("[lookprobe] tokens: %s" % ", ".join(PackedStringArray(tokens)))
 		MenuThumbBaker.shipping = false
@@ -209,9 +209,9 @@ func _ship_everything() -> void:
 		print("[lookprobe] could not write the copies' manifest (%s)" % error_string(manifest_err))
 	var missing := PackedStringArray()
 	for token: String in tokens:
-		if not baker.shipped_copies.has(token):
+		if not baker.shipped_rows.has(token):
 			missing.append(token)
-	print("[lookprobe] shipped %d copies (%d parts) in %d s; no copy for %d: %s" % [baker.shipped_copies.size(),
+	print("[lookprobe] shipped %d copies (%d parts) in %d s; no copy for %d: %s" % [baker.shipped_rows.size(),
 		baker._shipper.wrote_parts if baker._shipper != null else 0, (Time.get_ticks_msec() - began) / 1000,
 		missing.size(), ", ".join(missing)])
 	MenuThumbBaker.shipping = false
@@ -226,7 +226,7 @@ func _ship_everything() -> void:
 		get_tree().quit(1)
 		return
 	_remove_tree(kept_dir)
-	print("[lookprobe] SHIP OK: %d copies, every picture, the manifest" % baker.shipped_copies.size())
+	print("[lookprobe] SHIP OK: %d copies, every picture, the manifest" % baker.shipped_rows.size())
 	get_tree().quit(0)
 
 
@@ -253,13 +253,10 @@ func _ship_pictures(tokens: Array = []) -> int:
 	var baker: MenuThumbBaker = view._thumbs
 	var dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_DIR)
 	DirAccess.make_dir_recursive_absolute(dir)
-	var mod_id := RegEx.new()
-	# "xenu.panasonic:ct20d10b": a mod's id, then its own name for the thing.
-	mod_id.compile("[a-z0-9_-]+[.][a-z0-9_.-]+:")
 	var wrote := 0
 	var skipped := PackedStringArray()
 	for token: String in (tokens if not tokens.is_empty() else view._spawn_tile_art.keys()):
-		if mod_id.search(token) != null or token.begins_with("mod:"):
+		if _is_mod_token(token):
 			skipped.append(token)
 			continue
 		var tex := baker.get_or_request_token(token, true)
@@ -283,7 +280,7 @@ func _ship_pictures(tokens: Array = []) -> int:
 		for path: Variant in learned[key]:
 			if not str(path).begins_with("res://mods/"):
 				own.append(path)
-		if not own.is_empty() and not key.contains("mod:") and not key.contains("xenu."):
+		if not own.is_empty() and not _is_mod_token(key.trim_prefix("token:")):
 			loads[key] = own
 	var loads_file := FileAccess.open(ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_LOADS), FileAccess.WRITE)
 	if loads_file != null:

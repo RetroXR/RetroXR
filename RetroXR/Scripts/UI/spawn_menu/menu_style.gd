@@ -546,19 +546,11 @@ static func is_vr_mode() -> bool:
 static func object_panel_root(parent: Node, pad: int) -> MarginContainer:
 	var surface := MenuTheme.color_or(&"surface", Color(0.11, 0.118, 0.14))
 	surface.a = 0.98
-	var box := rounded(surface, MenuTheme.metric(&"radius_panel") if MenuTheme.metric(&"radius_panel") > 0 else 18)
-	var sep := MenuTheme.color_or(&"separator", Color(1, 1, 1, 0.08))
-	box.border_color = Color(surface.r, surface.g, surface.b).lerp(Color(sep.r, sep.g, sep.b), clampf(sep.a * 2.5, 0.0, 1.0))
+	var margin := panel_root(parent, surface, MenuTheme.panel_radius(), pad + 4)
+	var box := (margin.get_parent() as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	box.border_color = MenuTheme.hairline(surface)
 	box.set_border_width_all(1)
 	box.anti_aliasing = true
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", box)
-	parent.add_child(panel)
-	var margin := MarginContainer.new()
-	for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
-		margin.add_theme_constant_override(side, pad + 4)
-	panel.add_child(margin)
 	return margin
 
 

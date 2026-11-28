@@ -481,7 +481,13 @@ func _picture_for(f: Dictionary) -> Texture2D:
 	if tex == null and not local_path.is_empty():
 		tex = _view.scraped_art.get_or_request(systemid, local_path.get_file(), "wheel",
 			SpawnMenuSpawnView.WHEEL_BOX)
+		_picture_is_wheel = tex != null
 	return tex
+
+
+## Set by _picture_for: the picture it gave is the game's wheel art (it had nothing
+## else), so the strip under the tile shows the name and not the logo again.
+var _picture_is_wheel := false
 
 
 ## Fill a recycled tile for `index`. Runs on every scroll, so it is cheap and
@@ -523,11 +529,8 @@ func _bind_tile(tile: Control, index: int) -> void:
 	# name where it has none, or where the logo is already the picture. A tile is
 	# bound again when its art lands, the logo among it (_on_scraped_art_ready).
 	var logo: Texture2D = null
-	if local:
+	if local and not _picture_is_wheel:
 		logo = _view.scraped_art.get_or_request(systemid, local_path.get_file(), "wheel", WHEEL_SIZE, true)
-		if logo != null and art.texture == _view.scraped_art.get_or_request(systemid, local_path.get_file(),
-				"wheel", SpawnMenuSpawnView.WHEEL_BOX):
-			logo = null
 	wheel.texture = logo
 	wheel.visible = logo != null
 	if logo != null:

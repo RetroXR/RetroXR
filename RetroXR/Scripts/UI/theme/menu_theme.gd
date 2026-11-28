@@ -51,6 +51,20 @@ static func color_or(name: StringName, fallback: Color) -> Color:
 	return (_tokens["colors"] as Dictionary).get(name, fallback)
 
 
+## The corners of a panel (the menu's own, an object's menu, the loading card).
+static func panel_radius() -> int:
+	_ensure()
+	var r := int((_tokens["metrics"] as Dictionary).get(&"radius_panel", 0))
+	return r if r > 0 else 18
+
+
+## A panel's hairline: the theme's separator laid over `surface` (opaque, so it
+## reads the same over a curtain as over the room).
+static func hairline(surface: Color) -> Color:
+	var sep := color_or(&"separator", Color(1, 1, 1, 0.08))
+	return Color(surface.r, surface.g, surface.b).lerp(Color(sep.r, sep.g, sep.b), clampf(sep.a * 2.5, 0.0, 1.0))
+
+
 static func metric(name: StringName) -> int:
 	_ensure()
 	var metrics: Dictionary = _tokens["metrics"]

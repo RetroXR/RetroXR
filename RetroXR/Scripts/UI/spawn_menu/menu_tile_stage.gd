@@ -224,18 +224,24 @@ static func _trim_others(asking: MenuTileStage) -> void:
 		stage._drop_all()
 
 
+## Free what is held under `key` (the thing and its box) and forget it.
+func _let_go(key: String) -> void:
+	var thing := (_things.get(key, {}) as Dictionary).get("thing") as Node3D
+	if is_instance_valid(thing):
+		thing.queue_free()
+	var cubby := _cubbies.get(key) as Node3D
+	if is_instance_valid(cubby):
+		cubby.queue_free()
+	_cubbies.erase(key)
+	_things.erase(key)
+	_lifts.erase(key)
+	_spins.erase(key)
+
+
 func _drop_all() -> void:
-	for key: String in _things:
-		var thing := (_things[key] as Dictionary)["thing"] as Node3D
-		if is_instance_valid(thing):
-			thing.queue_free()
-		var cubby := _cubbies.get(key) as Node3D
-		if is_instance_valid(cubby):
-			cubby.queue_free()
 	print("[TileStage] %d things let go: their list is out of sight and the menu holds too many" % _things.size())
-	_things.clear()
-	_cubbies.clear()
-	_lifts.clear()
+	for key: String in _things.keys():
+		_let_go(key)
 	_hover_key = ""
 	for tile: Control in _live_tiles():
 		var want: Dictionary = _tiles[tile]
@@ -293,17 +299,7 @@ func forget_rom(rom_name: String) -> void:
 	for key: String in _things.keys():
 		if str(key).get_slice("|", 0).get_file() != file:
 			continue
-		var held: Dictionary = _things[key]
-		var thing := held.get("thing") as Node3D
-		if is_instance_valid(thing):
-			thing.queue_free()
-		var cubby := _cubbies.get(key) as Node3D
-		if is_instance_valid(cubby):
-			cubby.queue_free()
-		_cubbies.erase(key)
-		_things.erase(key)
-		_lifts.erase(key)
-		_spins.erase(key)
+		_let_go(key)
 		gone += 1
 	if gone > 0:
 		print("[TileStage] %s's art changed: %d held thing(s) let go, made again" % [file, gone])
@@ -424,16 +420,7 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	var over := _things.size() - KEEP
 	if over > 0:
 		for old: String in _things.keys().slice(0, over):
-			var gone := (_things[old] as Dictionary)["thing"] as Node3D
-			if is_instance_valid(gone):
-				gone.queue_free()
-			var cubby := _cubbies.get(old) as Node3D
-			if is_instance_valid(cubby):
-				cubby.queue_free()
-			_cubbies.erase(old)
-			_things.erase(old)
-			_lifts.erase(old)
-			_spins.erase(old)
+			_let_go(old)
 	# Stood in its box on the NEXT frame, not this one: this frame has made it
 	# enter the tree, and on a Quest the frames here have about a millisecond to
 	# spare (menu_tiles_probe, 2026-11-28); placing it and its first draw go to the
@@ -443,9 +430,16 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 
 
 func _place_next_frame() -> void:
+	if _placing_next:
+		return
+	_placing_next = true
 	await get_tree().process_frame
+	_placing_next = false
 	if is_inside_tree():
 		place()
+
+
+var _placing_next := false
 
 
 ## Scenery: nothing can touch it, and the laser goes through it to the tile.
@@ -475,14 +469,7 @@ func _strip(thing: Node3D) -> void:
 
 ## True while nothing may stand on the list: it is hidden, or something is over it.
 func _hidden() -> bool:
-	if not is_instance_valid(_list) or not _list.is_visible_in_tree() or not enabled():
-		return true
-	# From behind the panel there is no tile to look through, only the things
-	# themselves hanging in the air behind a menu that faces the other way.
-	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if camera != null and is_instance_valid(_host) and _host.to_local(camera.global_position).z < 0.0:
-		return true
-	return covered.is_valid() and bool(covered.call())
+	return not _hidden_reason().is_empty()
 
 
 ## Stand every thing in front of its tile, or put it away and show the picture.
@@ -513,6 +500,7 @@ var _why_at := 0
 func _say_why(hidden: bool, clip: Rect2) -> void:
 	if _things.is_empty() or Time.get_ticks_msec() < _why_at:
 		return
+	_why_at = Time.get_ticks_msec() + 2000
 	var tiles := 0
 	var unseen := 0
 	var clipped := 0
@@ -538,12 +526,12 @@ func _say_why(hidden: bool, clip: Rect2) -> void:
 			drawn += 1
 	if drawn > 0:
 		return
-	_why_at = Time.get_ticks_msec() + 2000
 	print("[TileStage] %s: %d things held, none standing: hidden %s (%s), %d tiles: %d not visible, %d outside the list's window%s, %d with no thing" % [
 		name, _things.size(), hidden, _hidden_reason(), tiles, unseen, clipped,
 		(" (" + sample + ")") if not sample.is_empty() else "", no_thing])
 
 
+## Why the things are hidden, or "" when they are not.
 func _hidden_reason() -> String:
 	if not is_instance_valid(_list):
 		return "no list"
@@ -551,12 +539,14 @@ func _hidden_reason() -> String:
 		return "list not visible"
 	if not enabled():
 		return "live 3D off"
+	# From behind the panel there is no tile to look through, only the things
+	# themselves hanging in the air behind a menu that faces the other way.
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera != null and is_instance_valid(_host) and _host.to_local(camera.global_position).z < 0.0:
-		return "the camera is behind the panel (%s, camera %s)" % [_host.to_local(camera.global_position), camera.name]
+		return "the camera is behind the panel"
 	if covered.is_valid() and bool(covered.call()):
 		return "covered"
-	return "-"
+	return ""
 
 
 func _place() -> void:
