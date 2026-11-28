@@ -47,7 +47,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 25
+const VERSION := 26
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -1150,7 +1150,9 @@ static func _refresh_touch() -> void:
 ## Bump when what a copy holds changes, or what a thing looks like (as VERSION is
 ## bumped for the pictures). 2: copies made on a headset had their materials
 ## swapped for PropLighting's prop shader (its room volume with them).
-const TWIN_VERSION := 2
+## 3: a thing with a model_variant of its own (a GunCon) was copied in the color
+## it comes in, whatever color was asked for (SystemModelRegistry.set_variant_of).
+const TWIN_VERSION := 3
 
 
 ## Keyed as a picture is (VERSION, the thing, the mods, the art) and by

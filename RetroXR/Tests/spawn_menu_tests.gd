@@ -62,6 +62,7 @@ func _ready() -> void:
 	_group_copy()
 	_group_shipped()
 	_group_name_regions()
+	_group_variant_meta()
 	await _group_wanted()
 
 	for n: Node in _spawned:
@@ -146,6 +147,29 @@ func _group_copy() -> void:
 
 
 # ── flags/ — a game with nothing scraped wears the region its file name says ──
+
+func _group_variant_meta() -> void:
+	# A thing with a model_variant of its own is given its color there AND as the
+	# meta a mod's dress reads (docs/modding.md): with the property alone, an
+	# orange GunCon came out gray.
+	var owned := GDScript.new()
+	owned.source_code = "extends Node3D
+var model_variant := \"\"
+"
+	owned.reload()
+	var gun := Node3D.new()
+	gun.set_script(owned)
+	SystemModelRegistry.set_variant_of(gun, "us_orange")
+	_ok(str(gun.get("model_variant")) == "us_orange" and str(gun.get_meta("model_variant", "")) == "us_orange",
+		"variants/a thing with its own model_variant gets the meta too")
+	SystemModelRegistry.set_variant_of(gun, "")
+	_ok(not gun.has_meta("model_variant"), "variants/and as it comes, none")
+	gun.free()
+	var plain := Node3D.new()
+	SystemModelRegistry.set_variant_of(plain, "jp_black")
+	_ok(SystemModelRegistry.variant_of(plain) == "jp_black", "variants/a plain thing keeps it as the meta")
+	plain.free()
+
 
 func _group_name_regions() -> void:
 	_ok(MenuIcons.regions_in_name("Crash Bandicoot 3 (Japan).chd") == PackedStringArray(["japan"]),

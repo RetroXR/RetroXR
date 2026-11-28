@@ -273,12 +273,18 @@ static func variant_of(node: Object) -> String:
 
 ## Give a thing its color. Before it enters the room: that is when a model is
 ## built and when a mod's hook dresses what it dresses.
+##
+## A thing with a `model_variant` of its own (a LightGun, a pad's RETRO XR colorways)
+## is given it there AND as the meta: a mod dressing that class reads the meta
+## (docs/modding.md), and with the property alone the GunCon, GunCon 2, both Saturn
+## pads and the SNES multitap never learned the color they were asked for -- an
+## "orange" GunCon came out gray, in the room and on its menu tile.
 static func set_variant_of(node: Object, variant: String) -> void:
 	if node == null:
 		return
 	if VARIANT_KEY in node:
 		node.set(VARIANT_KEY, variant)
-	elif variant.is_empty():
+	if variant.is_empty():
 		node.remove_meta(VARIANT_KEY)
 	else:
 		node.set_meta(VARIANT_KEY, variant)
