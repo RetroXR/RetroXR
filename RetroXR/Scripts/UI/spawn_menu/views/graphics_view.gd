@@ -276,25 +276,26 @@ func _build(vr_mode: bool) -> void:
 			+ "the hover outline around an object is hidden by anything in front of it instead "
 			+ "of showing through."))
 
-	# Requests to the runtime, not clock speeds — and nothing reads back, since
-	# Godot binds the setters and no getter. The rows show what was asked for.
-	if QualityManager.supports_perf_levels():
-		var cpu_opt := VRDropdown.create("CPU Level", _perf_level_options(),
-			int(QualityManager.cpu_level), 4, Vector2(150, 52), 20)
-		cpu_opt.item_selected.connect(func(id: Variant) -> void:
-			QualityManager.set_cpu_level(int(id)))
-		vbox.add_child(cpu_opt)
+	# The quality governor: a headset only (a desktop has none to switch).
+	if QualityManager.supports_auto_adjust():
+		var auto_row := HBoxContainer.new()
+		auto_row.add_theme_constant_override("separation", 12)
+		vbox.add_child(auto_row)
 
-		var gpu_opt := VRDropdown.create("GPU Level", _perf_level_options(),
-			int(QualityManager.gpu_level), 4, Vector2(150, 52), 20)
-		gpu_opt.item_selected.connect(func(id: Variant) -> void:
-			QualityManager.set_gpu_level(int(id)))
-		vbox.add_child(gpu_opt)
+		var auto_lbl := Label.new()
+		auto_lbl.text = "Auto Adjust Graphics"
+		auto_lbl.add_theme_font_size_override("font_size", 22)
+		auto_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE)
+		auto_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		auto_row.add_child(auto_lbl)
 
-		vbox.add_child(MenuStyle.hint("What the headset is told to expect of this room, which it "
-			+ "answers with clock speed inside its heat budget. Sustained High is the working "
-			+ "default. Boost asks to run past that budget — it holds for a while, then the "
-			+ "headset throttles and gets hot."))
+		auto_row.add_child(VRToggle.create(QualityManager.auto_adjust, func(on: bool) -> void:
+			QualityManager.set_auto_adjust(on)))
+
+		vbox.add_child(MenuStyle.hint("Lowers quality a step at a time in a room too heavy to hold "
+			+ "the refresh rate: small far-off parts first, then Eye Buffer and Anti-Aliasing. "
+			+ "Your own settings are kept, and lighter rooms use them in full. Off, every room "
+			+ "is drawn exactly as set here, however slowly."))
 
 	MenuStyle.section(vbox, "Detail")
 	_msaa_opt = VRDropdown.create("Anti-Aliasing",
@@ -456,15 +457,6 @@ func _on_window_settled(key: String) -> void:
 		_res_opt.set_options(_resolution_options(), key)
 	if _win_opt != null and not _win_opt.is_open():
 		_win_opt.select_id(DesktopWindow.current_mode())
-
-
-## The same four levels for both domains, in the order the OpenXR enum declares
-## them.
-func _perf_level_options() -> Array:
-	return [["Power Save", QualityManager.PerfLevel.POWER_SAVINGS],
-		["Low", QualityManager.PerfLevel.SUSTAINED_LOW],
-		["High", QualityManager.PerfLevel.SUSTAINED_HIGH],
-		["Boost", QualityManager.PerfLevel.BOOST]]
 
 
 ## Push QualityManager's current values back into the rows, so choosing a preset

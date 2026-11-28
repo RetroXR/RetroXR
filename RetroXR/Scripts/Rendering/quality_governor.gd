@@ -8,7 +8,8 @@ extends Node
 ## next step below, mildest first. Nothing is saved -- the player's own settings are untouched and every room
 ## starts again from them -- and it never steps back up within a room (a room only gets heavier as things move in).
 ##
-## Headset only. `vrsprobe.cfg` "no_governor": true is the control arm.
+## Headset only. The player switches it on the menu's Graphics page (`QualityManager.auto_adjust`, default on);
+## `vrsprobe.cfg` "no_governor": true is the control arm.
 
 ## Mildest first. `cull` is QualityManager.detail_cull_k, `eye` a ceiling on the eye buffer, `msaa` 0 is off.
 const STEPS: Array[Dictionary] = [
@@ -42,6 +43,8 @@ const LEVELS_PATH := "user://quality_governor.json"
 var _room_id := ""
 
 var qm: Node
+## The player's switch. Off, the room keeps the player's own settings and nothing is watched.
+var on := true
 var _room_since := 0.0
 var _spawned := -1
 var _spawned_since := 0.0
@@ -64,7 +67,7 @@ func room_entered(room_id: String) -> void:
 	var remembered := int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(room_id, 0))
 	# Off (vrsprobe "no_governor") means off: a remembered level applied anyway made the control arm a copy of the
 	# governed one.
-	if remembered > 0 and enabled:
+	if remembered > 0 and enabled and on:
 		_apply_remembered.call_deferred(mini(remembered, STEPS.size()))
 	_room_since = Time.get_ticks_msec() / 1000.0
 	_content_ready = false
@@ -78,8 +81,31 @@ func room_entered(room_id: String) -> void:
 	_elapsed = 0.0
 
 
+## The player's switch, live in the room they stand in.
+func set_on(value: bool) -> void:
+	if value == on:
+		return
+	on = value
+	_slow = 0
+	_frames = 0
+	_elapsed = 0.0
+	if not on:
+		if _level > 0:
+			_restore()
+		print("[QualityGovernor] %s: switched off at step %d/%d, back to the player's settings" % [_room_id, _level, STEPS.size()])
+		_level = 0
+		return
+	var remembered := 0
+	if enabled and not _room_id.is_empty():
+		remembered = int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(_room_id, 0))
+	print("[QualityGovernor] %s: switched on" % _room_id)
+	if remembered > 0:
+		_apply_remembered(mini(remembered, STEPS.size()))
+	_wait = AFTER_STEP_SEC
+
+
 func _process(delta: float) -> void:
-	if not enabled or qm == null:
+	if not enabled or not on or qm == null:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if not _armed:
@@ -122,7 +148,10 @@ func _on_content_ready(scene_id: String) -> void:
 
 
 func _apply_remembered(level: int) -> void:
-	for i in level:
+	# Deferred from room_entered: the switch may have gone off, or on, since.
+	if not on:
+		return
+	while _level < level:
 		var s: Dictionary = STEPS[_level]
 		_level += 1
 		_apply(s)

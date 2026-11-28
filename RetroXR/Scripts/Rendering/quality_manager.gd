@@ -30,15 +30,6 @@ enum PostAA { OFF, FXAA, SMAA }
 ## what the preset becomes once an individual row is moved away from it.
 enum Preset { LOW, MEDIUM, HIGH, CUSTOM }
 
-## What the app tells the runtime about how hard this stretch of it works the
-## chip, mirroring OpenXRInterface.PerfSettingsLevel. It is a declaration of
-## complexity, not a clock in MHz — the runtime answers it with clocks, and
-## answers the thermal budget first. SUSTAINED_HIGH means "high or dynamic
-## complexity, held inside a thermally sustainable range"; BOOST asks to step
-## OUTSIDE that range, which is granted for short stretches and paid for in heat
-## and in the throttling that follows.
-enum PerfLevel { POWER_SAVINGS, SUSTAINED_LOW, SUSTAINED_HIGH, BOOST }
-
 ## Fixed foveated rendering: the eye buffer's edges are shaded at a fraction of
 ## the centre's rate, which is nearly free detail to give up on a lens that
 ## over-samples the periphery anyway. Where it works it pays for the eye-buffer
@@ -298,8 +289,8 @@ var render_scale: float = 1.0
 var eye_buffer_scale: float = EYE_BUFFER_PANEL
 ## Requested XR display refresh rate. 0 means the platform default above.
 var display_rate: float = 0.0
-var cpu_level: PerfLevel = PerfLevel.SUSTAINED_HIGH
-var gpu_level: PerfLevel = PerfLevel.SUSTAINED_HIGH
+## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
+var auto_adjust: bool = true
 var foveation_level: Foveation = Foveation.HIGH
 ## The generated map (a Texture2DArray, a layer an eye): the viewport holds only
 ## its RID, so this reference is what keeps it alive.
@@ -439,7 +430,9 @@ func _ready() -> void:
 		_governor = QUALITY_GOVERNOR.new()
 		_governor.name = "QualityGovernor"
 		_governor.set("qm", self)
+		_governor.set("on", auto_adjust)
 		add_child(_governor)
+		print("[QualityManager] automatic quality %s" % ("on" if auto_adjust else "off (the player's setting)"))
 	if _is_forward_plus() and DisplayServer.get_name() != "headless":
 		# One shadow draw per object instead of one per part (ShadowMerge). Forward+ only: the Quest's props
 		# are on a baked volume and cast nothing. Not headless: nothing is drawn (and a suite makes its own).
@@ -1667,43 +1660,18 @@ func _match_physics_rate(display_hz: float) -> void:
 	Engine.physics_ticks_per_second = hz
 
 
-## Whether the runtime takes performance-level requests. Asked with has_method
-## rather than a version check, and headset-only: XR_EXT_performance_settings is
-## a mobile-thermal extension, and Godot exposes no way to ask whether the runtime
-## actually carries it — the engine silently drops the call where it does not.
-func supports_perf_levels() -> bool:
-	if _desktop:
-		return false
-	var xr := XRServer.find_interface("OpenXR")
-	return xr != null and xr.is_initialized() and xr.has_method("set_cpu_level")
+## Whether this session has a quality governor to switch: a headset on the mobile renderer.
+func supports_auto_adjust() -> bool:
+	return _governor != null
 
 
-func set_cpu_level(level: int) -> void:
-	cpu_level = clampi(level, PerfLevel.POWER_SAVINGS, PerfLevel.BOOST) as PerfLevel
-	apply_perf_levels()
+## Takes effect at once: off gives the room the player's own settings back, on starts again from the step the room
+## settled at last time.
+func set_auto_adjust(on: bool) -> void:
+	auto_adjust = on
+	if _governor != null:
+		_governor.call("set_on", on)
 	save_prefs()
-
-
-func set_gpu_level(level: int) -> void:
-	gpu_level = clampi(level, PerfLevel.POWER_SAVINGS, PerfLevel.BOOST) as PerfLevel
-	apply_perf_levels()
-	save_prefs()
-
-
-## Declare both domains at once — xrPerfSettingsSetPerformanceLevelEXT per domain,
-## legal at any point in a session.
-##
-## Nothing can report back what the chip is actually running at: Godot binds the
-## two setters and no getter, so the menu shows what was asked for, not what was
-## granted. What the runtime does say is when the answer has changed — the
-## cpu_level_changed / gpu_level_changed signals carry a thermal notification
-## level (normal / warning / impaired) rather than a clock.
-func apply_perf_levels() -> void:
-	if not supports_perf_levels():
-		return
-	var xr := XRServer.find_interface("OpenXR")
-	xr.call("set_cpu_level", int(cpu_level))
-	xr.call("set_gpu_level", int(gpu_level))
 
 
 ## This requires Vulkan VRS and Godot's generator, but not the unstable runtime
@@ -2461,10 +2429,9 @@ func load_prefs() -> void:
 	# Kept as saved rather than validated here: which rates exist is the runtime's
 	# to say, and effective_display_rate() snaps to the nearest it offers.
 	display_rate = maxf(JsonStore.get_float(data, "display_rate", display_rate), 0.0)
-	cpu_level = clampi(JsonStore.get_int(data, "cpu_level", cpu_level),
-		PerfLevel.POWER_SAVINGS, PerfLevel.BOOST) as PerfLevel
-	gpu_level = clampi(JsonStore.get_int(data, "gpu_level", gpu_level),
-		PerfLevel.POWER_SAVINGS, PerfLevel.BOOST) as PerfLevel
+	var auto: Variant = data.get("auto_adjust")
+	if typeof(auto) == TYPE_BOOL:
+		auto_adjust = auto
 	foveation_level = clampi(JsonStore.get_int(data, "foveation_level", foveation_level),
 		Foveation.OFF, Foveation.MAX) as Foveation
 	var glow: Variant = data.get("glow_enabled")
@@ -2504,8 +2471,7 @@ func save_prefs() -> void:
 		"render_scale": render_scale,
 		"eye_buffer_scale": eye_buffer_scale,
 		"display_rate": display_rate,
-		"cpu_level": int(cpu_level),
-		"gpu_level": int(gpu_level),
+		"auto_adjust": auto_adjust,
 		"foveation_level": int(foveation_level),
 		"glow_enabled": glow_enabled,
 		"screen_lights_enabled": screen_lights_enabled,
