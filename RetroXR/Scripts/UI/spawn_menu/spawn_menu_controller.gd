@@ -1431,6 +1431,17 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		_spawn_variant = variant
 	var type: String = parsed["token"]
 	var obj: Node3D
+	# A PocketStation holding a card off the PlayStation's shelf: the card's id set
+	# before it enters the tree, as a saved card comes back (TokenKind.MEMCARD).
+	if raw.begins_with(SpawnMenuSpawnView.POCKETSTATION_CARD):
+		var card_id := raw.substr(SpawnMenuSpawnView.POCKETSTATION_CARD.length())
+		var unit := ScenePersistence.POCKETSTATION_SCENE.instantiate() as Node3D
+		unit.set("family", SpawnMenuSpawnView.POCKETSTATION_FAMILY)
+		unit.set("card_id", card_id)
+		unit.set("card_label", card_id)
+		print("[Spawn] a PocketStation holding card %s" % card_id)
+		_deliver(capture, variant, unit, SpawnMenuSpawnView.POCKETSTATION_TOKEN)
+		return
 	match parsed["kind"]:
 		SpawnCatalog.TokenKind.MODEL:
 			var model_id: String = parsed["model_id"]

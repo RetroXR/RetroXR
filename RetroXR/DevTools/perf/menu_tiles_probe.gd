@@ -351,7 +351,9 @@ func _run() -> void:
 	# Power tab, give its things time to stand, and save what the window shows.
 	var shot := OS.get_environment("XENU_TILEPERF_SHOT")
 	if not shot.is_empty():
-		await _open(menu, view, ["tabs", ["Power"]])
+		# XENU_TILEPERF_SHOT_SYSTEM=<systemid>: that system's page instead of Power.
+		var shot_system := OS.get_environment("XENU_TILEPERF_SHOT_SYSTEM")
+		await _open(menu, view, ["system", shot_system] if not shot_system.is_empty() else ["tabs", ["Power"]])
 		await _wait(15.0)
 		_say("shot: %d things standing" % _standing(view))
 		var img := get_viewport().get_texture().get_image()

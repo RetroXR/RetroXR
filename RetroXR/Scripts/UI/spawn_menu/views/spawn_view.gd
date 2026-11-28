@@ -783,6 +783,14 @@ func _populate_systems_tab() -> void:
 ## several items can be spawned in a row.
 ## The sections of a system's page, in the order they are shown.
 const SYSTEM_SECTIONS := ["Consoles", "Controllers and Accessories", "Memory", "Power", "Cables"]
+## The PocketStation's row: a PlayStation memory card that is also a handheld, so a
+## card row (_on_system_memcard_pressed): pressed, the shelf of the console's cards,
+## each brought in IN a PocketStation ("pocketstation:<card_id>"); a new one with
+## no card on the shelf.
+const POCKETSTATION_TOKEN := "pocketstation"
+const POCKETSTATION_CARD := "pocketstation:"
+## Its cards are the PlayStation's own (PocketStation extends MemoryCard).
+const POCKETSTATION_FAMILY := "playstation"
 
 
 ## Which of SYSTEM_SECTIONS a row of a system's page belongs under.
@@ -790,7 +798,8 @@ static func _system_section(item: Dictionary, token: String, is_card: bool) -> S
 	var kind: int = SpawnCatalog.parse_token(token)["kind"]
 	if kind == SpawnCatalog.TokenKind.MODEL:
 		return "Consoles"
-	if is_card or kind == SpawnCatalog.TokenKind.MEMCARD or kind == SpawnCatalog.TokenKind.BLANK_MEMCARD:
+	if is_card or kind == SpawnCatalog.TokenKind.MEMCARD or kind == SpawnCatalog.TokenKind.BLANK_MEMCARD \
+			or token == POCKETSTATION_TOKEN:
 		return "Memory"
 	if item.has("power_row") or kind == SpawnCatalog.TokenKind.POWER_BRICK \
 			or kind == SpawnCatalog.TokenKind.EXTENSION_CABLE:
@@ -893,6 +902,15 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 					_show_model_spawn_options.bind(systemid, item, "%s_memory_card" % family))
 				_mark_holdable(btn, _default_key(systemid, token), card_colors,
 					func(v: String) -> String: return _in_color("%s_memory_card" % family, v))
+		elif token == POCKETSTATION_TOKEN:
+			var pocket_family := POCKETSTATION_FAMILY
+			var held_cards := MemoryCardBrowser.card_count(pocket_family)
+			if held_cards > 0:
+				btn.text = "     %s      %d card%s" % [str(item.get("label", "PocketStation")), held_cards,
+					"" if held_cards == 1 else "s"]
+				btn.set_meta(META_TILE_BADGE, "%d card%s" % [held_cards, "" if held_cards == 1 else "s"])
+			btn.pressed.connect(_on_system_memcard_pressed.bind(systemid, pocket_family, vbox, "",
+				POCKETSTATION_TOKEN))
 		elif item.has("power_row"):
 			# An AC adapter or a power cord: one model per outlet region, as on the
 			# Power tab (PowerSpawnRows).
@@ -1289,13 +1307,18 @@ static func memory_cart_family(token: String) -> String:
 ## `variant` is the color a new blank card is spawned in (its row's default),
 ## "" for as it comes.
 func _on_system_memcard_pressed(systemid: String, family: String,
-		vbox: VBoxContainer, variant: String = "") -> void:
+		vbox: VBoxContainer, variant: String = "", device := "") -> void:
+	var pocket := device == POCKETSTATION_TOKEN
 	if not MemoryCardBrowser.has_cards(family):
-		spawn_requested.emit(_in_color("%s_memory_card" % family, variant))
+		spawn_requested.emit(POCKETSTATION_TOKEN if pocket else _in_color("%s_memory_card" % family, variant))
 		return
 	_clear_children(vbox)
 	var b := MemoryCardBrowser.new()
 	b.family = family
+	if pocket:
+		b.card_token = func(_fam: String, card_id: String) -> String: return POCKETSTATION_CARD + card_id
+		b.new_token = func(_fam: String) -> String: return POCKETSTATION_TOKEN
+		b.new_noun = "PocketStation"
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_constant_override("separation", 10)
 	# Deferred: both handlers tear down the browser that is emitting them.

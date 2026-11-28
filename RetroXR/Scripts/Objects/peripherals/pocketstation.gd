@@ -118,10 +118,10 @@ func _ready() -> void:
 		_screen_off_mat = _screen.get_surface_override_material(0)
 	_bind_controls()
 	# The VMU's hand driver: A is the action button, the stick the four direction
-	# buttons, which is the map Pokket reads (_CONTROLS). It lies screen up with the
-	# card edge (-Z) toward the player, so the F3 glyph goes past that end, below it
+	# buttons, which is the map Pokket reads (_CONTROLS). It lies screen up with its
+	# buttons' end (+Z) toward the player, so the F3 glyph goes off that end, below it
 	# in view; under -Y would put it beneath the unit, out of sight.
-	_input = VmuInput.attach(self, ScrollLockCapture.PLACE_NEAR_END)
+	_input = VmuInput.attach(self, ScrollLockCapture.PLACE_FRONT)
 	grabbed.connect(_on_grabbed)
 	released.connect(_on_released)
 	set_process(false)
@@ -752,11 +752,13 @@ func _pose_voices(voices: PackedInt32Array) -> void:
 			return
 	var listener_pos: Vector3 = _listener.get_listener_position()
 	var pos := global_position
-	var b := global_transform.basis
+	# The unit's own frame is its Model's: the root turns in a slot (CardSeat).
+	var model := get_node_or_null("Model") as Node3D
+	var b := model.global_transform.basis if model != null else global_transform.basis
 	var at := SpatialAudioEmitter.hold_off_head(pos, listener_pos)
 	for v in voices:
-		# The grille is on the back.
-		_mx.set_voice_pose(v, at, -b.y.normalized(), b.z.normalized())
+		# The grille is on the back; the infrared end (the Model's -Z) is its top.
+		_mx.set_voice_pose(v, at, -b.y.normalized(), -b.z.normalized())
 	var gain := SpatialAudioEmitter.distance_gain(pos, listener_pos,
 		STANDALONE_AUDIO_UNIT_SIZE, STANDALONE_AUDIO_MAX_DISTANCE)
 	if not is_equal_approx(gain, _own_gain):

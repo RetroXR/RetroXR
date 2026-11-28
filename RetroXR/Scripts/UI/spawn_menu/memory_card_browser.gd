@@ -16,6 +16,13 @@ extends VBoxContainer
 ## Carries a spawn token for SpawnMenuController: "<family>_memory_card" for a
 ## new blank one, "memcard:<family>:<card_id>" to bring an existing card back.
 signal spawn_requested(token: String)
+## What a card on the shelf, and a new one, are brought into the room as: a card
+## of the family by default. A PocketStation's shelf (the same cards: it IS a
+## PlayStation memory card) brings each in a PocketStation instead.
+var card_token: Callable = func(fam: String, card_id: String) -> String: return "memcard:%s:%s" % [fam, card_id]
+var new_token: Callable = func(fam: String) -> String: return "%s_memory_card" % fam
+## What "New ..." says it makes; the format's device noun when empty.
+var new_noun := ""
 ## The player backed out of the card list.
 signal closed
 ## Something worth saying out loud — forwarded to the menu's toast.
@@ -96,9 +103,10 @@ func _build_list() -> void:
 		add_child(_card_row(card))
 
 	add_child(MenuStyle.spacer(6))
-	var new_btn := MenuStyle.row_button("  +  New %s" % _fmt().device_noun(), 26, 0, 80, false)
+	var new_btn := MenuStyle.row_button("  +  New %s" % (new_noun if not new_noun.is_empty() else _fmt().device_noun()),
+		26, 0, 80, false)
 	new_btn.pressed.connect(
-		func() -> void: spawn_requested.emit("%s_memory_card" % family))
+		func() -> void: spawn_requested.emit(str(new_token.call(family))))
 	add_child(new_btn)
 	add_child(MenuStyle.spacer(10))
 
@@ -130,7 +138,7 @@ func _card_row(card: Dictionary) -> Control:
 		% [card["label"], saves, "" if saves == 1 else "s",
 		   free, unit, _where(card, saves)]
 	spawn_btn.pressed.connect(func() -> void:
-		spawn_requested.emit("memcard:%s:%s" % [family, card["card_id"]]))
+		spawn_requested.emit(str(card_token.call(family, str(card["card_id"])))))
 	row.add_child(spawn_btn)
 
 	var view_btn := Button.new()

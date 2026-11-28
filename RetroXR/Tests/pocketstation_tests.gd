@@ -104,24 +104,40 @@ func _test_catalog() -> void:
 func _test_frame() -> void:
 	var ps := _unit()
 	await get_tree().process_frame
-	var o := ps.global_position
-	var edge := (ps.get_node("Model/CardEdge") as Node3D).global_position - o
-	var hinge := (ps.get_node("Model/LidHinge") as Node3D).global_position - o
-	var base := (ps.get_node("Model/BaseShell") as Node3D).global_position - o
+	# Measured in the frame a slot holds it by: the snap zone stands where the unit's
+	# CardSeat is, so this is the slot's mouth and axes.
+	var seat_node := ps.get_node_or_null("CardSeat") as Node3D
+	_ok(seat_node is XRToolsGrabPointSnap, "frame/it has a snap point a slot seats it by (CardSeat)")
+	var seat := ps.global_transform * (seat_node.transform if seat_node != null else Transform3D.IDENTITY)
+	var to_seat := seat.affine_inverse()
+	var edge := to_seat * (ps.get_node("Model/CardEdge") as Node3D).global_position
+	var hinge := to_seat * (ps.get_node("Model/LidHinge") as Node3D).global_position
+	var base := to_seat * (ps.get_node("Model/BaseShell") as Node3D).global_position
 	var screen := ps.get_node("Model/LidHinge/Screen") as Node3D
-	var ir := (ps.get_node("Model/LidHinge/IrWindow") as Node3D).global_position - o
+	var ir := to_seat * (ps.get_node("Model/LidHinge/IrWindow") as Node3D).global_position
 	# A slot seats a card's origin at its mouth and the card goes in along -Z.
 	_ok(edge.z < -0.026 and edge.z > -0.030, "frame/the card edge leads along -Z, 28 mm in", "z %.4f" % edge.z)
 	_ok(ir.z > 0.03, "frame/and the infrared end stands out of the slot", "z %.4f" % ir.z)
 	_ok(hinge.z > 0.0 and hinge.z < 0.004, "frame/the lid's hinge just outside the mouth", "z %.4f" % hinge.z)
 	_ok(absf(base.y) < 0.0005, "frame/the base is centred on the slot's axis", "y %.4f" % base.y)
-	_ok(screen.global_position.y - o.y > 0.006 and screen.global_basis.y.dot(Vector3.UP) > 0.99,
+	_ok((to_seat * screen.global_position).y > 0.006 and screen.global_basis.y.dot(Vector3.UP) > 0.99,
 		"frame/the screen is on top of the lid, facing up")
 	var label := ps.get_node("CardLabel") as Label3D
-	_ok(label.global_basis.z.dot(Vector3.DOWN) > 0.99, "frame/the name is on the back, facing down",
-		str(label.global_basis.z))
-	_ok(label.global_basis.y.dot(Vector3.BACK) > 0.99, "frame/reading up toward the infrared end",
-		str(label.global_basis.y))
+	var label_basis := to_seat.basis * label.global_basis
+	_ok(label_basis.z.dot(Vector3.DOWN) > 0.99, "frame/the name is on the back, facing down",
+		str(label_basis.z))
+	_ok(label_basis.y.dot(Vector3.BACK) > 0.99, "frame/reading up toward the infrared end",
+		str(label_basis.y))
+	# Lying loose (its own frame, which the menu pictures it in, front +Z toward the
+	# eye): the infrared end away and the card edge near, so its screen is at the top
+	# of a tile and its lettering the right way up. It lay the other way round once,
+	# its own frame being the slot's, and every picture of it was upside down.
+	var o := ps.global_transform.affine_inverse()
+	var loose_ir := o * (ps.get_node("Model/LidHinge/IrWindow") as Node3D).global_position
+	var loose_edge := o * (ps.get_node("Model/CardEdge") as Node3D).global_position
+	_ok(loose_ir.z < 0.0 and loose_edge.z > 0.0,
+		"frame/loose, the infrared end is away and the card edge toward the eye",
+		"ir z %.4f, edge z %.4f" % [loose_ir.z, loose_edge.z])
 	ps.queue_free()
 	await get_tree().process_frame
 

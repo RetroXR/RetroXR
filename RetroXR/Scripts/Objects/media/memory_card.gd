@@ -36,6 +36,10 @@ var _options_panel: MemoryCardPanel = null
 
 
 func _ready() -> void:
+	# XRToolsPickable's own: it gathers the grab points. Skipped, a card's snap
+	# point (the PocketStation's CardSeat, which turns it half round into a slot)
+	# was never asked, and a slot seated it as it lay.
+	super()
 	# Cards are otherwise identical grey bricks, yet each holds a different set
 	# of saves. Number them in the order they appear so two can be told apart on
 	# sight. A restored card arrives with its name already set and keeps it.
