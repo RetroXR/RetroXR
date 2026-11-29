@@ -1634,6 +1634,15 @@ func _build_file_server_options(vbox: VBoxContainer) -> void:
 	_server_address_label.text = WebFileServer.address_text(scraper_config.ensure_web_server_pin())
 	_server_address_label.visible = running
 	vbox.add_child(_server_address_label)
+	if web_server != null and not web_server.running_changed.is_connected(_sync_server_controls):
+		web_server.running_changed.connect(_sync_server_controls)
+
+
+func _sync_server_controls(running: bool) -> void:
+	if is_instance_valid(_server_toggle):
+		_server_toggle.set_state_no_signal(running)
+	if is_instance_valid(_server_address_label):
+		_server_address_label.visible = running
 
 
 ## ScreenScraper.fr credentials and scrape preferences.

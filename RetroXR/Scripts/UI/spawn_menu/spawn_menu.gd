@@ -75,6 +75,7 @@ var scrape_queue: ScrapeQueue = null
 
 ## Web file server (HTTP file manager accessible from a PC browser).
 var web_server: WebFileServer = null
+var _server_press_frame := -1
 
 ## RomM server integration (remote ROM library + cover art).
 var romm_config: RommConfig = null
@@ -362,8 +363,7 @@ func _init_web_server() -> void:
 	web_server = WebFileServer.new()
 	web_server.name = "WebFileServer"
 	web_server.pin = scraper_config.ensure_web_server_pin()
-	# Never started here: the Web File Manager is off at every launch and only the
-	# OPTIONS > File Server switch starts it (nothing about it is saved).
+	# Both menu controls start off until the player enables the server.
 	add_child(web_server)
 
 
@@ -375,6 +375,38 @@ func _on_region_names_changed(_region: String) -> void:
 		_spawn_view.refresh_after_core_change("")
 	if _cores_view != null:
 		_cores_view.refresh_after_core_change()
+
+
+func _setup_server_button(button: Button) -> void:
+	var refresh := func(on: bool) -> void:
+		button.set_pressed_no_signal(on)
+		button.tooltip_text = "Stop web file server" if on else "Start web file server"
+		if on and button.is_inside_tree() and button.is_hovered():
+			_show_server_address()
+		else:
+			notify_clear("file_server:address")
+	web_server.running_changed.connect(refresh)
+	refresh.call(web_server.is_running())
+	button.mouse_entered.connect(_show_server_address)
+	button.mouse_exited.connect(notify_clear.bind("file_server:address"))
+	button.pressed.connect(func() -> void:
+		var frame := Engine.get_process_frames()
+		if frame == _server_press_frame:
+			button.set_pressed_no_signal(web_server.is_running())
+			return
+		_server_press_frame = frame
+		if web_server.is_running():
+			web_server.stop()
+		elif not web_server.start():
+			refresh.call(false)
+			show_notice("Could not start the web file server.")
+	)
+
+
+func _show_server_address() -> void:
+	if web_server.is_running():
+		notify("file_server:address", "", "Web file server · Same Wi-Fi\n%s    PIN %s" % [
+			WebFileServer.lan_url(), web_server.pin])
 
 
 func _build_ui() -> void:
@@ -402,6 +434,8 @@ func _build_ui() -> void:
 	_shell = MenuShell.create()
 	_shell.build(self, {
 		"pages": _all_pages(),
+		"web_server": web_server,
+		"setup_server_button": _setup_server_button,
 		"banner": SpawnMenuUpdateBanner.create(self),
 		"content": content,
 		"footer": _hint_bar,
@@ -809,6 +843,7 @@ func on_menu_shown() -> void:
 
 
 func on_menu_hidden() -> void:
+	notify_clear("file_server:address")
 	if _spawn_view:
 		_spawn_view.on_menu_hidden()
 	# The menu's quad is put away, not its controls: the Mods page lets its

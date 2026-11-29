@@ -192,6 +192,15 @@ class Rail extends MenuShell:
 			last_group = group
 			column.add_child(_page_button(page, ctx["on_page"]))
 
+		if ctx.get("web_server") != null:
+			var files := _face_button(MenuIcons.FILE_SERVER, "File server", "file_server")
+			files.toggle_mode = true
+			column.add_child(files)
+			var setup: Callable = ctx["setup_server_button"]
+			setup.call(files)
+			(ctx["web_server"] as WebFileServer).running_changed.connect(
+				func(on: bool) -> void: _paint(files, on))
+
 		var close := _face_button(MenuIcons.CLOSE, "Close")
 		close.tooltip_text = "Close the menu"
 		var on_close: Callable = ctx["on_close"]

@@ -5,6 +5,8 @@
 class_name WebFileServer
 extends Node
 
+signal running_changed(running: bool)
+
 const DEFAULT_PORT := 8080
 
 var _tcp := TCPServer.new()
@@ -93,6 +95,7 @@ func start(port: int = DEFAULT_PORT) -> bool:
 	_port = port
 	_thread = Thread.new()
 	_thread.start(_thread_loop)
+	running_changed.emit(true)
 	print("[WebFileServer] Listening on %s (and %s from the headset)  root=%s" % [lan_url(port),
 		headset_url(port), server_root()])
 	return true
@@ -153,6 +156,7 @@ func stop(keep_sessions := false) -> void:
 	if not keep_sessions:
 		_sessions.clear()
 	_tcp.stop()
+	running_changed.emit(false)
 	print("[WebFileServer] Stopped")
 
 

@@ -79,6 +79,7 @@ const REGION_GLYPHS := {
 # the confirm text carries the real distinction — the glyph is a support cue.)
 const DOWNLOAD  := 0xF0ED    # fa-cloud_download  — on the server, not here
 const BUSY      := 0xF019    # fa-download        — coming down to us now
+const FILE_SERVER := 0xF0870  # md-folder_network
 const UPLOAD    := 0xF093    # fa-upload          — going out from us now
 const PAUSED    := 0xF04C    # fa-pause           — stalled, waiting on someone
 const DELETE    := 0xF01B4   # md-delete          — reversible (still on server)

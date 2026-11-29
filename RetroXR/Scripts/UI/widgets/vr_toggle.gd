@@ -115,6 +115,11 @@ func _setup(initial_on: bool) -> void:
 	toggled.connect(func(on: bool) -> void: _refresh(on))
 
 
+func set_state_no_signal(on: bool) -> void:
+	set_pressed_no_signal(on)
+	_refresh(on)
+
+
 func _refresh(on: bool) -> void:
 	# Knob fills the full track height (minus inset) and sits on one side.
 	_knob.anchor_top = 0.0
