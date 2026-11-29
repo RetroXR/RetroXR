@@ -1985,6 +1985,11 @@ static func installed_status_text(rec: ModRecord) -> String:
 		return "Updates to %s at next restart" % rec.update_staged
 	if rec.blocked_by_dependency:
 		return "Needs another mod"
+	if rec.status == Mods.Status.LOADED and rec.manifest.is_pack():
+		var bad := Mods.members_of(rec.id).filter(func(m: ModRecord) -> bool:
+			return m.status == Mods.Status.FAILED or m.status == Mods.Status.REFUSED).size()
+		if bad > 0:
+			return "Loaded — %d of %d parts did not" % [bad, rec.manifest.members.size()]
 	return MOD_MANAGER.status_text(rec.status)
 
 
@@ -1995,7 +2000,7 @@ static func installed_status_text(rec: ModRecord) -> String:
 ## switches it on too.
 static func dependency_lines(rec: ModRecord) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for dep: Dictionary in rec.manifest.dependencies:
+	for dep: Dictionary in Mods.needs_of(rec):
 		var dep_id := str(dep["id"])
 		var other := Mods.mod(dep_id)
 		var named := dep_id if other == null else other.manifest.name
@@ -2104,6 +2109,13 @@ func _fill_installed_detail() -> void:
 		for problem: String in api.problems():
 			vbox.add_child(MenuStyle.label("    ! " + problem, 15, MenuStyle.COLOR_BTN_UPD))
 
+	# A pack: what it carries, each as it is doing now.
+	if manifest.is_pack():
+		vbox.add_child(MenuStyle.label("Carries %d mods:" % manifest.members.size(), 16,
+			MenuStyle.COLOR_LICENSE))
+		for member: String in manifest.members:
+			vbox.add_child(_member_line(rec, member))
+
 	# A mod a dependency stops says so on that dependency's own line, below.
 	if not rec.reason.is_empty() and not rec.blocked_by_dependency:
 		var reason := MenuStyle.label(rec.reason, 16,
@@ -2168,10 +2180,33 @@ func _fill_installed_detail() -> void:
 		vbox.add_child(remove)
 
 
+## One line of a pack's detail: a mod it carries, and what it is doing. A copy
+## another pack's is used in place of says so.
+static func _member_line(pack: ModRecord, member: String) -> Label:
+	var used := Mods.mod(member)
+	var text := "    • %s" % member
+	var color := MenuStyle.COLOR_DESC
+	if used != null:
+		text = "    • %s — " % used.manifest.name
+		if used.pack != pack.id:
+			var other := Mods.mod(used.pack)
+			text += "the copy in %s is used" % (used.pack if other == null else other.manifest.name)
+		else:
+			text += installed_status_text(used).to_lower()
+			if not used.reason.is_empty() and (used.status == Mods.Status.FAILED
+					or used.status == Mods.Status.REFUSED):
+				text += ": " + used.reason
+				color = MenuStyle.COLOR_BTN_UPD
+	var line := MenuStyle.label(text, 15, color)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return line
+
+
 func _build_unreadable_card(vbox: VBoxContainer, unreadable: Dictionary) -> void:
 	vbox.add_child(MenuStyle.spacer(8))
 	vbox.add_child(MenuStyle.label(str(unreadable["path"]).get_file(), 20, MenuStyle.COLOR_TITLE))
-	vbox.add_child(MenuStyle.label("Not loadable", 15, MenuStyle.COLOR_BTN_UPD))
+	vbox.add_child(MenuStyle.label("Now part of a pack" if unreadable.has("superseded_by")
+		else "Not loadable", 15, MenuStyle.COLOR_BTN_UPD))
 	var why := MenuStyle.label(str(unreadable["reason"]), 16, MenuStyle.COLOR_DESC)
 	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(why)

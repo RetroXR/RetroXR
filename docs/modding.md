@@ -99,6 +99,8 @@ must be stored uncompressed, or the pack is refused with a message saying so.
 - **`dependencies`** — other mods yours needs, by id: `"someone.plugs"`, or
   `"someone.plugs>=0.1.0"` for at least that version. Omit for none. See
   [Mods that need other mods](#mods-that-need-other-mods).
+- `members` — optional; makes this a **pack**: the ids of the other mods this one
+  container carries. See [Packs: several mods in one file](#packs-several-mods-in-one-file).
 
 There is no field naming the pack file: the manifest is *inside* it.
 
@@ -135,10 +137,43 @@ needs it. Two mods that need each other never load. Use another mod's files only
 by the paths it documents: they are its, and it may move them in a new major
 version, which is what `>=` in your `dependencies` is for.
 
+### Packs: several mods in one file
+
+A pack is one container carrying several mods, so a platform's console, pads,
+plugs and cartridges are one download. Each member keeps its own folder
+`res://mods/<member>/` with its own `mod.json` and entry script, and loads as the
+mod it is: its ids, paths and per-mod settings are the same as when it was a file of
+its own, so rooms saved with it load unchanged. The pack's own `mod.json` lists
+them:
+
+```json
+{ "id": "someone.consolepack", "name": "My Console Pack", "version": "1.0.0",
+  "api_version": 1, "members": ["someone.pad", "someone.padplug", "someone.cart"] }
+```
+
+- **One switch.** A member has no switch, file or mod.io page of its own: it is on
+  when its pack is, and the Mods page lists the pack with what it carries.
+- **The pack may have code of its own** (`entry`), or none: with members, `entry`
+  may be left out. Its own id can be one of the mods it replaces, so the old page
+  updates into the pack.
+- **Every folder must be listed, and every listed member must be there.** A pack
+  carrying `res://mods/<x>/` it does not list, or listing one it does not carry, is
+  refused, as is a member that is itself a pack. The members' `claims` are the pack's.
+- **Dependencies** between members need nothing: the pack carries both. A member's
+  dependency outside the pack is the pack's (switching the pack on switches it on).
+- **A mod also installed on its own is superseded** by a pack carrying it: its file
+  is not loaded. One from mod.io is deleted; one copied in by hand is listed on the
+  Mods page for the player to delete.
+- **Two packs may carry the same mod.** It loads once, from one copy: the one in a
+  pack switched on, then the newer version, then the pack first by id. That copy's
+  files are the ones read, whichever pack mounted first. A pack switched on for the
+  first time comes up on if any mod it carries was on.
+
 ### The namespace rule
 
-Everything your pack ships lives under `res://mods/<id>/`. A pack containing
-anything else is **refused outright** unless that path is in `claims`.
+Everything your pack ships lives under `res://mods/<id>/` (and, for a pack with
+`members`, under each member's folder). A pack containing anything else is
+**refused outright** unless that path is in `claims`.
 
 This exists because a resource pack can silently replace any file in the game. A
 mod that claims nothing is mounted with replacement switched off and provably

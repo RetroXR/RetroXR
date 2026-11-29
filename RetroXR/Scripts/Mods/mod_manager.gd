@@ -52,6 +52,9 @@ var _mods: Dictionary = {}
 var _unreadable: Array[Dictionary] = []
 ## ids seen more than once across containers.
 var _duplicates: Dictionary = {}
+## Pack members carried by more than one installed pack: id -> the copies NOT in
+## use, as ModRecords (the one in use is in _mods). See _seat_members.
+var _spares: Dictionary = {}
 
 var _enabled: Dictionary = {}
 ## id -> where an installed mod came from, as the installer described it (the mod
@@ -159,6 +162,7 @@ func _discover() -> void:
 	if mods_root_override.is_empty():
 		RomLibrary.ensure_mods_root()
 	var found: Dictionary = {}          # id -> Array of file paths
+	var held: Array[ModRecord] = []     # every pack's members, seated below
 	for entry: Dictionary in _scan():
 		var path := str(entry["path"])
 		var read := _read_container(path)
@@ -170,6 +174,7 @@ func _discover() -> void:
 			found[rec.id] = []
 		(found[rec.id] as Array).append(path)
 		_mods[rec.id] = rec
+		held.append_array(read["members"])
 
 	# Two copies of one mod is refused outright rather than resolved by a rule
 	# the player cannot see. An ambiguous install should be visible.
@@ -178,6 +183,208 @@ func _discover() -> void:
 			_duplicates[id] = found[id]
 			(_mods[id] as ModRecord).refuse("installed twice: %s" % ", ".join(
 				(found[id] as Array).map(func(p): return str(p).get_file())))
+	_seat_members(held, false)
+
+
+## The mods a pack carries, as records of their own: each loads as the mod it
+## is, from the pack's container, with the pack's switch. None for a pack that
+## was refused, which carries nothing.
+static func _member_records(top: ModRecord, files: PackedStringArray) -> Array[ModRecord]:
+	var out: Array[ModRecord] = []
+	if top.status == Status.REFUSED:
+		return out
+	for mm: ModManifest in top.manifest.member_manifests:
+		var rec := ModRecord.new()
+		rec.id = mm.id
+		rec.manifest = mm
+		rec.path = top.path
+		rec.pack = top.id
+		var root := mm.own_root()
+		for f: String in files:
+			if f.begins_with(root):
+				rec.files += 1
+		if not mm.runs_here():
+			rec.refuse("not built for %s" % OS.get_name())
+		out.append(rec)
+	return out
+
+
+## Put each of `held` (pack members just read) where the loader looks for mods,
+## one copy per id:
+##   * a mod installed in a container of its own that a pack now carries is
+##     superseded (_supersede): the pack is that mod now;
+##   * a member carried by more than one pack is loaded once, from the best copy
+##     (_better_copy); the others are kept in _spares, for when that pack goes;
+##   * a copy already mounted stays in use until the next launch.
+## `live`: after boot (an install or a rescan), when a new record's status is set
+## here; at boot _load_enabled sets them.
+func _seat_members(held: Array[ModRecord], live: bool) -> void:
+	_migrate_switches(held)
+	var by_id := {}
+	for m: ModRecord in held:
+		var top: ModRecord = _mods.get(m.pack)
+		if top == null or top.path != m.path or top.status == Status.REFUSED:
+			continue
+		if not by_id.has(m.id):
+			by_id[m.id] = []
+		(by_id[m.id] as Array).append(m)
+	for id: String in by_id:
+		var copies: Array = by_id[id]
+		var have: ModRecord = _mods.get(id)
+		if have != null and have.pack.is_empty():
+			if have.manifest.is_pack():
+				continue                    # a pack of that id is installed: it is the mod
+			if have.mounted:
+				# Running on its own: it goes on until the next launch, which supersedes it.
+				_spares[id] = (_spares.get(id, []) as Array) + copies
+				continue
+			copies.sort_custom(_better_copy)
+			_supersede(have, copies[0])
+		elif have != null:
+			if have.mounted:
+				_spares[id] = (_spares.get(id, []) as Array) + copies
+				continue
+			copies.append(have)
+		copies.append_array(_spares.get(id, []))
+		copies.sort_custom(_better_copy)
+		_mods[id] = copies[0]
+		if copies.size() > 1:
+			_spares[id] = copies.slice(1)
+		else:
+			_spares.erase(id)
+		if live:
+			(copies[0] as ModRecord).status = _status_for(copies[0], is_enabled(id))
+
+
+## Which of two copies of one member to load: one in a pack that is switched on,
+## then the newer, then the pack first by id (so a boot always picks the same).
+func _better_copy(a: ModRecord, b: ModRecord) -> bool:
+	var on_a := bool(_enabled.get(a.pack, false))
+	var on_b := bool(_enabled.get(b.pack, false))
+	if on_a != on_b:
+		return on_a
+	if a.manifest.version != b.manifest.version:
+		return ModManifest.version_at_least(a.manifest.version, b.manifest.version)
+	return a.pack < b.pack
+
+
+## A pack seen for the first time comes up switched on when any mod it carries
+## was switched on on its own: the player had chosen those, and the pack is how
+## they come now.
+func _migrate_switches(held: Array[ModRecord]) -> void:
+	var changed := false
+	for m: ModRecord in held:
+		if not _enabled.has(m.pack) and bool(_enabled.get(m.id, false)):
+			_enabled[m.pack] = true
+			changed = true
+	if changed:
+		_save_state()
+
+
+## `old`, installed on its own, is carried by `by`'s pack now, and its file is
+## not loaded. One that came from mod.io is deleted (the pack's page is its page
+## now); one copied in by hand is listed, for the player to delete.
+func _supersede(old: ModRecord, by: ModRecord) -> void:
+	var top: ModRecord = _mods.get(by.pack)
+	var pack_name := by.pack if top == null else top.manifest.name
+	var from_modio := int(source(old.id).get("modio_id", 0)) != 0
+	for file_name: Variant in _container_names(old.id):
+		var path := mods_root().path_join(str(file_name))
+		if from_modio and DirAccess.remove_absolute(path) == OK:
+			print("[mods] %s is part of %s now: deleted %s" % [old.id, by.pack, str(file_name)])
+			continue
+		_unreadable.append({"path": path, "superseded_by": by.pack,
+			"reason": "%s is part of %s now, which is installed, so this file is not loaded. Delete it." % [
+				old.manifest.name, pack_name]})
+	_duplicates.erase(old.id)
+	if _sources.has(old.id):
+		_sources.erase(old.id)
+		_save_state()
+
+
+## For each member several packs carry, load the best copy (_better_copy) under
+## the switches as they are now -- unless the one in use is mounted, which stays
+## until the next launch.
+func _reseat() -> void:
+	for id: String in _spares.keys():
+		var seated: ModRecord = _mods.get(id)
+		if seated == null or seated.mounted:
+			continue
+		var all: Array = (_spares[id] as Array) + [seated]
+		all.sort_custom(_better_copy)
+		if all[0] != seated:
+			_mods[id] = all[0]
+			_spares[id] = all.slice(1)
+			(all[0] as ModRecord).status = _status_for(all[0], is_enabled(id))
+
+
+## The pack `id` is gone (removed, or replaced by a new copy not yet seated):
+## its members go with it, or hand over to another pack's copy.
+func _drop_members(pack_id: String) -> void:
+	for id: String in _spares.keys():
+		_spares[id] = (_spares[id] as Array).filter(func(r: ModRecord) -> bool: return r.pack != pack_id)
+	for rec: ModRecord in _mods.values().duplicate():
+		if rec.pack != pack_id:
+			continue
+		var spare: Array = _spares.get(rec.id, [])
+		if spare.is_empty():
+			_mods.erase(rec.id)
+		else:
+			spare.sort_custom(_better_copy)
+			_mods[rec.id] = spare[0]
+			(spare[0] as ModRecord).status = _status_for(spare[0], is_enabled(rec.id))
+			spare.remove_at(0)
+		if spare.is_empty():
+			_spares.erase(rec.id)
+
+
+## The members of pack `pack_id` loaded from it, sorted by id.
+func members_of(pack_id: String) -> Array[ModRecord]:
+	var out: Array[ModRecord] = []
+	for rec: ModRecord in _mods.values():
+		if rec.pack == pack_id:
+			out.append(rec)
+	out.sort_custom(func(a: ModRecord, b: ModRecord) -> bool: return a.id < b.id)
+	return out
+
+
+## Whose switch `id` follows: its pack's, for a member; its own otherwise.
+func switch_of(id: String) -> String:
+	var rec: ModRecord = _mods.get(id)
+	return rec.pack if rec != null and not rec.pack.is_empty() else id
+
+
+## Whether `rec` lists `id`, or a member of pack `id`, among what it needs from
+## outside its own pack.
+func _needs_from(rec: ModRecord, id: String) -> bool:
+	for d: Dictionary in rec.manifest.dependencies:
+		var dep := str(d["id"])
+		if not rec.pack.is_empty() and _carries(rec.pack, dep):
+			continue
+		if dep == id or switch_of(dep) == id:
+			return true
+	return false
+
+
+## Whether pack `pack_id` carries a copy of `id` (in use or not).
+func _carries(pack_id: String, id: String) -> bool:
+	var top: ModRecord = _mods.get(pack_id)
+	return top != null and top.manifest.members.has(id)
+
+
+## What `rec` needs from outside itself: its own dependencies, and for a pack
+## each member's that the pack does not carry.
+func needs_of(rec: ModRecord) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for dep: Dictionary in rec.manifest.dependencies:
+		if rec.pack.is_empty() or not _carries(rec.pack, str(dep["id"])):
+			out.append(dep)
+	if rec.pack.is_empty() and rec.manifest.is_pack():
+		for m: ModRecord in members_of(rec.id):
+			for dep: Dictionary in m.manifest.dependencies:
+				if not rec.manifest.members.has(str(dep["id"])) and str(dep["id"]) != rec.id:
+					out.append(dep)
+	return out
 
 
 ## Open one container WITHOUT mounting it: {"rec": its ModRecord}, or
@@ -197,13 +404,14 @@ func _read_container(path: String) -> Dictionary:
 		reader.close()
 		return {"reason": reason}
 	var rec := _record_for(manifest, path, files)
+	var members := _member_records(rec, files)
 	# The thumbnail is NOT read here: it is read from the closed container when the
 	# Mods page shows the mod (thumbnail_of), so a disabled mod that has never been
 	# loaded still has its art when the player decides whether to trust it. Read at
 	# boot, every installed mod's was a texture the whole session for a page most
 	# never open: 679 MB of video memory at 1280x720 for 251 packs, 170 MB at 640x360.
 	reader.close()
-	return {"rec": rec}
+	return {"rec": rec, "members": members}
 
 
 ## ── Thumbnails, on demand ─────────────────────────────────────────────────────
@@ -298,8 +506,9 @@ func rescan() -> int:
 		var rec: ModRecord = read["rec"]
 		if _mods.has(rec.id):
 			continue
-		rec.status = _status_for(rec, is_enabled(rec.id))
 		_mods[rec.id] = rec
+		rec.status = _status_for(rec, is_enabled(rec.id))
+		_seat_members(read["members"], true)
 		added += 1
 	if added > 0:
 		_refresh_dependencies()
@@ -315,8 +524,13 @@ func rescan() -> int:
 ## Find and parse the manifest, which is at res://mods/<id>/mod.json for exactly
 ## one <id>. The id is taken from the FILE LIST rather than trusted from the
 ## manifest, so a mod cannot file itself under a namespace it does not occupy.
+##
+## A PACK carries several, one per mod in it: the manifest returned is the one
+## listing `members`, holding the others (ModManifest.adopt_members). Without one
+## the first is returned, and the inventory refuses the second folder.
 static func _manifest_from(reader: ModPackReader, files: PackedStringArray) -> ModManifest:
 	var prefix := ModManifest.NAMESPACE_ROOT
+	var found: Array[ModManifest] = []
 	for path: String in files:
 		if not path.begins_with(prefix) or not path.ends_with("/mod.json"):
 			continue
@@ -330,8 +544,25 @@ static func _manifest_from(reader: ModPackReader, files: PackedStringArray) -> M
 		var m := ModManifest.parse(reader.read_json(path))
 		if m.error.is_empty() and m.id != dir_id:
 			m.error = "manifest says id '%s' but it lives under mods/%s/" % [m.id, dir_id]
-		return m
-	return null
+		found.append(m)
+	if found.is_empty():
+		return null
+	var packs: Array[ModManifest] = []
+	var others: Array[ModManifest] = []
+	for m: ModManifest in found:
+		if m.is_pack():
+			packs.append(m)
+		else:
+			others.append(m)
+	if packs.is_empty():
+		return found[0]
+	var pack := packs[0]
+	if packs.size() > 1 and pack.error.is_empty():
+		pack.error = "holds %d packs (%s); a container is one" % [packs.size(),
+			", ".join(packs.map(func(m: ModManifest) -> String: return m.id))]
+	elif pack.error.is_empty():
+		pack.adopt_members(others)
+	return pack
 
 
 ## The decode half of _read_thumbnail, safe on any thread: no texture is made.
@@ -517,8 +748,9 @@ func _collect_needs(id: String, out: Array[String], seen: Dictionary) -> void:
 	var rec: ModRecord = _mods.get(id)
 	if rec == null:
 		return
-	for dep: Dictionary in rec.manifest.dependencies:
-		var dep_id := str(dep["id"])
+	for dep: Dictionary in needs_of(rec):
+		# A member is switched on by switching on its pack.
+		var dep_id := switch_of(str(dep["id"]))
 		if seen.has(dep_id):
 			continue
 		seen[dep_id] = true
@@ -541,7 +773,8 @@ func switched_off_with(id: String) -> Array[String]:
 
 
 ## The installed mods that need `id`, sorted: those that list it, or with `deep`
-## also those that need one of those.
+## also those that need one of those. A pack is needed for what it carries, and
+## what needs a member is named by its pack (that is the switch it has).
 func needed_by(id: String, deep: bool = false) -> Array[String]:
 	var out: Array[String] = []
 	var frontier: Array[String] = [id]
@@ -549,13 +782,13 @@ func needed_by(id: String, deep: bool = false) -> Array[String]:
 	while not frontier.is_empty():
 		var cur: String = frontier.pop_back()
 		for rec: ModRecord in _mods.values():
-			if seen.has(rec.id) or not rec.manifest.dependencies.any(
-					func(d: Dictionary) -> bool: return str(d["id"]) == cur):
+			var who := switch_of(rec.id)
+			if seen.has(who) or who == cur or not _needs_from(rec, cur):
 				continue
-			seen[rec.id] = true
-			out.append(rec.id)
+			seen[who] = true
+			out.append(who)
 			if deep:
-				frontier.append(rec.id)
+				frontier.append(who)
 	out.sort()
 	return out
 
@@ -563,26 +796,16 @@ func needed_by(id: String, deep: bool = false) -> Array[String]:
 func _should_load(rec: ModRecord) -> bool:
 	if rec.status == ModRecord.Status.REFUSED:
 		return false
-	return bool(_enabled.get(rec.id, false))
+	return is_enabled(rec.id)
 
 
 func _mount_and_register(rec: ModRecord) -> void:
-	var manifest := rec.manifest
-	var shadowing := manifest.shadowing_claims()
-	if not rec.mounted:
-		# replace_files only when a claim actually lands on a shipped path. A mod
-		# claiming nothing therefore provably cannot touch one.
-		var replace := not shadowing.is_empty()
-		var t := Time.get_ticks_usec()
-		if not ProjectSettings.load_resource_pack(rec.path, replace):
-			rec.fail("the pack could not be mounted")
-			return
-		_cost("mount", t)
-		if not _boot_cost.is_empty():
-			_boot_cost["n"] += 1
-		rec.mounted = true
+	if not rec.mounted and not _mount_container(rec):
+		return
+	if not rec.uids_done:
+		rec.uids_done = true
 		# Before anything of it loads: its scenes name their textures by UID.
-		t = Time.get_ticks_usec()
+		var t := Time.get_ticks_usec()
 		ModUids.register(rec.id)
 		_cost("uids", t)
 		# A shipped file it replaces may be in the cache already -- it is, when the
@@ -590,8 +813,68 @@ func _mount_and_register(rec: ModRecord) -> void:
 		# is brought up to date IN PLACE (the engine copies the new data into the
 		# object everything already holds). Scripts never reach here live: a
 		# script cannot be swapped under the objects running it (_claims_live_ok).
-		_refresh_cached(shadowing)
+		_refresh_cached(rec.manifest.shadowing_claims())
 	_register(rec)
+
+
+## Mount the container `rec` is in, once for everything in it: a pack's members
+## and the pack are all marked mounted. Returns whether it is.
+func _mount_container(rec: ModRecord) -> bool:
+	if rec.mounted:
+		return true
+	var top: ModRecord = _mods.get(rec.pack) if not rec.pack.is_empty() else null
+	var manifest := top.manifest if top != null and top.path == rec.path else rec.manifest
+	# replace_files only when a claim actually lands on a shipped path. A mod
+	# claiming nothing therefore provably cannot touch one -- or when this pack
+	# holds the copy in use of a mod a pack already mounted also carries: its
+	# files have to be the ones read.
+	var replace := not manifest.shadowing_claims().is_empty() or _spare_mounted_for(rec.path)
+	var t := Time.get_ticks_usec()
+	if not ProjectSettings.load_resource_pack(rec.path, replace):
+		rec.fail("the pack could not be mounted")
+		return false
+	_cost("mount", t)
+	if not _boot_cost.is_empty():
+		_boot_cost["n"] += 1
+	rec.mounted = true
+	for other: ModRecord in _mods.values():
+		if other.path == rec.path:
+			other.mounted = true
+	for copies: Variant in _spares.values():
+		for other: ModRecord in (copies as Array):
+			if other.path == rec.path:
+				other.mounted = true
+	# Mounted over the copy in use of a mod it also carries: that copy's pack goes
+	# on again, on top. Which of two mounts wins a path differs (a .zip: the last;
+	# a .pck: the first, unless replacing); mounted again replacing, the copy in
+	# use wins in both.
+	for path: String in _in_use_under(rec.path):
+		ProjectSettings.load_resource_pack(path, true)
+	return true
+
+
+## Whether `path` holds the copy in use of a mod that a mounted pack carries a
+## spare copy of.
+func _spare_mounted_for(path: String) -> bool:
+	for id: String in _spares:
+		var seated: ModRecord = _mods.get(id)
+		if seated != null and seated.path == path and (_spares[id] as Array).any(
+				func(r: ModRecord) -> bool: return r.mounted and r.path != path):
+			return true
+	return false
+
+
+## The mounted containers holding the copy in use of a mod `path` carries a spare
+## copy of.
+func _in_use_under(path: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in _spares:
+		var seated: ModRecord = _mods.get(id)
+		if seated == null or seated.path == path or not seated.mounted or out.has(seated.path):
+			continue
+		if (_spares[id] as Array).any(func(r: ModRecord) -> bool: return r.path == path):
+			out.append(seated.path)
+	return out
 
 
 ## Run a mounted mod's entry script and keep what it registered. `fresh`: an
@@ -600,6 +883,14 @@ func _mount_and_register(rec: ModRecord) -> void:
 func _register(rec: ModRecord, fresh: bool = false) -> void:
 	var manifest := rec.manifest
 	var shadowing := manifest.shadowing_claims()
+	if manifest.entry.is_empty() and manifest.is_pack():
+		# A pack with no code of its own: its members are the mods.
+		rec.loaded = true
+		rec.unloaded = false
+		rec.status = ModRecord.Status.LOADED
+		print("[mods] loaded %s %s — a pack of %d" % [manifest.id, manifest.version,
+			manifest.members.size()])
+		return
 	if not ResourceLoader.exists(manifest.entry):
 		rec.fail("entry script is missing: %s" % manifest.entry)
 		return
@@ -876,8 +1167,9 @@ func dresser_of(cls: StringName, key: String) -> String:
 	return _hooks.dresser_of(cls, key) if _hooks != null else ""
 
 
+## A pack's member is on when its pack is: it has no switch of its own.
 func is_enabled(id: String) -> bool:
-	return bool(_enabled.get(id, false))
+	return bool(_enabled.get(switch_of(id), false))
 
 
 ## Enable or disable a mod. Nothing is mounted or unmounted here: a mod switched
@@ -888,11 +1180,13 @@ func is_enabled(id: String) -> bool:
 ## switched off switches off what needs it (switched_off_with): a switch the
 ## player flips cannot leave a mod on that has no way to run.
 func set_enabled(id: String, enabled: bool) -> void:
+	id = switch_of(id)
 	if not _mods.has(id) or (_mods[id] as ModRecord).removal_staged:
 		return
 	for other: String in (switched_on_with(id) if enabled else switched_off_with(id)):
 		_switch(other, enabled)
 	_switch(id, enabled)
+	_reseat()
 	_save_state()
 	_refresh_dependencies()
 
@@ -903,7 +1197,8 @@ func switchable_off() -> Array[String]:
 	var out: Array[String] = []
 	for id: String in _mods:
 		var rec: ModRecord = _mods[id]
-		if not is_enabled(id) and rec.status != Status.REFUSED and not rec.removal_staged:
+		if rec.pack.is_empty() and not is_enabled(id) and rec.status != Status.REFUSED \
+				and not rec.removal_staged:
 			out.append(id)
 	return out
 
@@ -918,6 +1213,7 @@ func enable_all() -> int:
 			_switch(other, true)
 		_switch(id, true)
 	if not ids.is_empty():
+		_reseat()
 		_save_state()
 		_refresh_dependencies()
 	return ids.size()
@@ -925,11 +1221,11 @@ func enable_all() -> int:
 
 func _switch(id: String, enabled: bool) -> void:
 	_enabled[id] = enabled
-	var rec: ModRecord = _mods[id]
-	if rec.blocked_by_dependency:
-		rec.blocked_by_dependency = false
-		rec.reason = ""
-	rec.status = _status_for(rec, enabled)
+	for rec: ModRecord in [_mods[id]] + members_of(id):
+		if rec.blocked_by_dependency:
+			rec.blocked_by_dependency = false
+			rec.reason = ""
+		rec.status = _status_for(rec, enabled)
 
 
 ## A record's status once its switch reads `enabled`, from what is actually
@@ -1067,6 +1363,13 @@ func apply_plan() -> Dictionary:
 			var other: ModRecord = _mods.get(str(dep["id"]))
 			if other != null and unload.has(other):
 				restart = true
+	# A member in use from a pack switched off, that a pack still on carries: the
+	# other copy takes over at the next launch.
+	for id: String in _spares:
+		var seated: ModRecord = _mods.get(id)
+		if seated != null and seated.mounted and not is_enabled(id) and (_spares[id] as Array).any(
+				func(r: ModRecord) -> bool: return bool(_enabled.get(r.pack, false))):
+			restart = true
 	var dropped := true
 	while dropped:
 		dropped = false
@@ -1318,9 +1621,11 @@ func install(staged: String, origin: Dictionary = {}, vetted: Dictionary = {}) -
 					"error": "Cannot write to the mods folder"}
 		# live_ok: neither copy replaces a shipped file, so apply_live can mount
 		# this one over the running one instead of waiting for a restart.
+		# A pack is never swapped live: what it carries may differ, member by member.
 		_pending.append({"op": "install", "id": id, "from": final_name,
 			"to": final_name, "replaces": old_names,
-			"live_ok": manifest.shadowing_claims().is_empty()})
+			"live_ok": manifest.shadowing_claims().is_empty() and not manifest.is_pack()
+				and not old.manifest.is_pack()})
 		old.update_staged = manifest.version
 		old.update_thumbnail = info["thumbnail"]
 		old.update_size = ByteSize.on_disk(parked)
@@ -1340,13 +1645,16 @@ func install(staged: String, origin: Dictionary = {}, vetted: Dictionary = {}) -
 
 	var rec := _record_for(manifest, final_path, info["files"])
 	rec.thumbnail = info["thumbnail"]
-	rec.status = _status_for(rec, is_enabled(id))
+	if old != null:
+		_drop_members(id)
 	_mods[id] = rec
 	_duplicates.erase(id)
 	if origin.is_empty():
 		_sources.erase(id)
 	else:
 		_sources[id] = origin
+	_seat_members(_member_records(rec, info["files"]), true)
+	rec.status = _status_for(rec, is_enabled(id))
 	_refresh_dependencies()
 	_save_state()
 	_notify_changed()
@@ -1359,16 +1667,22 @@ func remove(id: String) -> Dictionary:
 	var rec: ModRecord = _mods.get(id)
 	if rec == null:
 		return {"ok": false, "error": "Not installed", "restart": false}
+	if not rec.pack.is_empty():
+		var top: ModRecord = _mods.get(rec.pack)
+		return {"ok": false, "restart": false, "error": "Part of %s: remove the pack" % (
+			rec.pack if top == null else top.manifest.name)}
 	var names := _container_names(id)
 	_drop_pending_for(id)
 	_enabled.erase(id)
 	if rec.mounted:
 		_pending.append({"op": "remove", "id": id, "files": names})
-		rec.removal_staged = true
-		rec.update_staged = ""
-		rec.update_thumbnail = null
-		rec.update_size = 0
-		rec.update_files = 0
+		for r: ModRecord in [rec] + members_of(id):
+			r.removal_staged = true
+			r.update_staged = ""
+			r.update_thumbnail = null
+			r.update_size = 0
+			r.update_files = 0
+			r.status = _status_for(r, false)
 		_refresh_dependencies()
 		_save_state()
 		_notify_changed()
@@ -1378,9 +1692,11 @@ func remove(id: String) -> Dictionary:
 		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != OK:
 			_save_state()
 			return {"ok": false, "error": "Cannot delete %s" % file_name, "restart": false}
+	_drop_members(id)
 	_mods.erase(id)
 	_duplicates.erase(id)
 	_sources.erase(id)
+	_reseat()
 	_refresh_dependencies()
 	_save_state()
 	_notify_changed()
@@ -1563,7 +1879,8 @@ static func _delete_container(root: String, file_name: String) -> void:
 ## disabled, then everything that failed — with the problems last because they
 ## are what the page is mostly there to explain.
 func all_mods() -> Array:
-	var out := _mods.values().duplicate()
+	# A pack's members are listed with their pack (members_of), not as mods of their own.
+	var out := _mods.values().filter(func(r: ModRecord) -> bool: return r.pack.is_empty())
 	out.sort_custom(func(a, b):
 		var rank := {Status.LOADED: 0, Status.PENDING: 1, Status.DISABLED: 2,
 			Status.FAILED: 3, Status.REFUSED: 4}
@@ -1647,7 +1964,7 @@ static func _menu_only(rec: ModRecord) -> bool:
 func session_detail() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rec: ModRecord in _mods.values():
-		if rec.loaded and not _menu_only(rec):
+		if rec.loaded and rec.pack.is_empty() and not _menu_only(rec):
 			out.append(_detail_of(rec))
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["id"]) < str(b["id"]))
 	return out
@@ -1659,7 +1976,7 @@ func session_detail() -> Array[Dictionary]:
 func installed_detail() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rec: ModRecord in _mods.values():
-		if rec.status == Status.REFUSED or rec.manifest == null:
+		if rec.status == Status.REFUSED or rec.manifest == null or not rec.pack.is_empty():
 			continue
 		var d := _detail_of(rec)
 		d["loaded"] = rec.loaded

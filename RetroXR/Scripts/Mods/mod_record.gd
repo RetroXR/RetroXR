@@ -24,6 +24,13 @@ enum Status {
 
 var id: String = ""
 var manifest: ModManifest = null
+## The pack this mod came in (ModManifest.members), "" for a mod in a container
+## of its own. A member has no switch, file or source of its own: those are its
+## pack's, and it is mounted when its pack is.
+var pack: String = ""
+## Its UIDs are known (ModUids.register). Apart from `mounted`, which a pack's
+## members share: the container is mounted once, each member's folder read on its own.
+var uids_done := false
 ## The container on disk — the .zip or .pck the player installed.
 var path: String = ""
 var size: int = 0

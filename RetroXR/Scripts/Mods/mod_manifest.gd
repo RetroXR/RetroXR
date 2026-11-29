@@ -52,6 +52,14 @@ var platforms: PackedStringArray = []
 ## all (ModManager.dependency_problem): a GunCon 2 whose plug model is another
 ## mod's would otherwise come up with a plug that is not there.
 var dependencies: Array[Dictionary] = []
+## A PACK's other mods, from mod.json's `members`: one container carrying several
+## mods, each under its own res://mods/<member>/ with its own mod.json, loaded as
+## the mod it is (its ids, paths and settings unchanged) and switched on and off
+## with the pack. A pack needs no entry of its own. Empty for an ordinary mod.
+var members: PackedStringArray = []
+## The members' own manifests, read out of the same container (set by
+## ModManager._manifest_from). Their claims are the pack's too.
+var member_manifests: Array[ModManifest] = []
 ## mod.json's `dependencies` as written, checked by _validate.
 var _dependency_specs := PackedStringArray()
 
@@ -74,6 +82,7 @@ static func parse(data: Dictionary) -> ModManifest:
 	m.claims = _strings(data.get("claims", []))
 	m.platforms = _strings(data.get("platforms", []))
 	m._dependency_specs = _strings(data.get("dependencies", []))
+	m.members = _strings(data.get("members", []))
 	if m.name.is_empty():
 		m.name = m.id
 	m.error = m._validate()
@@ -101,9 +110,17 @@ func _validate() -> String:
 	if api_version > API_VERSION:
 		return ("needs mod API %d, this build provides %d - the mod is newer than RetroXR"
 			% [api_version, API_VERSION])
+	for member: String in members:
+		if not RegEx.create_from_string(ID_PATTERN).search(member):
+			return "member '%s' is not a mod id" % member
+		if member == id:
+			return "lists itself as a member"
+		if members.count(member) > 1:
+			return "lists %s as a member twice" % member
 	if entry.is_empty():
-		return "no entry script"
-	if not entry.begins_with(own_root()):
+		if members.is_empty():
+			return "no entry script"
+	elif not entry.begins_with(own_root()):
 		return "entry '%s' is outside %s" % [entry, own_root()]
 	for spec: String in _dependency_specs:
 		var dep := parse_dependency(spec)
@@ -151,6 +168,48 @@ func own_root() -> String:
 	return NAMESPACE_ROOT + id + "/"
 
 
+## Whether this manifest is a pack's: it carries other mods.
+func is_pack() -> bool:
+	return not members.is_empty()
+
+
+## The folders this container may write: its own, and each member's.
+func roots() -> PackedStringArray:
+	var out := PackedStringArray([own_root()])
+	for member: String in members:
+		out.append(NAMESPACE_ROOT + member + "/")
+	return out
+
+
+## Take in the members' manifests: they must be exactly the ones `members` names,
+## each sound and not a pack itself. Their claims become the pack's, since the
+## container is mounted once for all of them. Sets `error` on a mismatch.
+func adopt_members(found: Array[ModManifest]) -> void:
+	member_manifests.clear()
+	var by_id := {}
+	for m: ModManifest in found:
+		by_id[m.id] = m
+	for member: String in members:
+		if not by_id.has(member):
+			error = "member %s has no mod.json under res://mods/%s/" % [member, member]
+			return
+		var m: ModManifest = by_id[member]
+		if not m.error.is_empty():
+			error = "member %s: %s" % [member, m.error]
+			return
+		if m.is_pack():
+			error = "member %s is a pack itself" % member
+			return
+		member_manifests.append(m)
+		for claim: String in m.claims:
+			if not claims.has(claim):
+				claims.append(claim)
+	for m: ModManifest in found:
+		if not members.has(m.id):
+			error = "carries mods/%s/ but does not list it as a member" % m.id
+			return
+
+
 ## True when this mod should run on the current OS.
 func runs_here() -> bool:
 	return platforms.is_empty() or platforms.has(OS.get_name())
@@ -167,12 +226,15 @@ func inventory_error(files: PackedStringArray) -> String:
 	if files.is_empty():
 		return "container is empty"
 	var ns := own_root()
+	var others := roots().slice(1)
 	var seen_own := false
 	for path: String in files:
 		if FORBIDDEN.has(path):
 			return "carries %s, which would replace the running game's copy" % path
 		if path.begins_with(ns):
 			seen_own = true
+			continue
+		if _under_any(path, others):
 			continue
 		if path.begins_with(NAMESPACE_ROOT):
 			# Another mod's namespace: it would silently shadow that mod.
@@ -182,6 +244,13 @@ func inventory_error(files: PackedStringArray) -> String:
 	if not seen_own:
 		return "nothing under %s - is the id wrong?" % ns
 	return ""
+
+
+static func _under_any(path: String, dirs: PackedStringArray) -> bool:
+	for root: String in dirs:
+		if path.begins_with(root):
+			return true
+	return false
 
 
 ## The preview image a pack carries, as the mod browser needs it.

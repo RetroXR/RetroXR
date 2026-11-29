@@ -15,6 +15,9 @@
 ##              boot, and a pack that arrived after boot (rescan)
 ##   depends/   a mod that needs another: never mounted without it, mounted
 ##              after it, switched on and off with it, and says what is missing
+##   packs/     one container carrying several mods: one switch, each mod as
+##              itself, a mod also installed alone superseded, one in two packs
+##              loaded once (packsmount/ mounts one for real)
 ##   catalogue/ what a mod.io reply becomes, and the request that asks for it
 ##   scan/      a file mod.io has not scanned clean is not offered
 ##   sweep/     a download nobody answered for is deleted at the next launch;
@@ -85,7 +88,9 @@ func _ready() -> void:
 	if _want("offthread"): await _group_offthread()
 	if _want("thumbnail"): await _group_thumbnail()
 	if _want("depends"):   _group_depends()
+	if _want("packs"):     _group_packs()
 	if _want("download"):  await _group_download()
+	if _want("packsmount"): _group_packs_mount()
 	# Last: it mounts a pack, and a mounted file cannot be deleted until exit.
 	if _want("apply"):     _group_apply()
 
@@ -93,6 +98,7 @@ func _ready() -> void:
 	# Goes on Linux; on Windows the mounted zip is held open, and the next run's
 	# _group_apply_live clears it.
 	_remove_tree(_dir + "_live")
+	_remove_tree(_dir + "_packs")
 	_finish()
 
 
@@ -884,6 +890,235 @@ func _pack_with(id: String, extra: Dictionary) -> Dictionary:
 		"mods/%s/mod.json" % id: JSON.stringify(manifest),
 		"mods/%s/m.gd" % id: "extends RetroMod",
 	}
+
+
+# ── packs/ ────────────────────────────────────────────────────────────────────
+
+## A pack container: `pack` (no entry unless `entry` is given) carrying each of
+## `members` {id: extra manifest fields} under its own folder.
+func _pack_of(pack: String, members: Dictionary, extra: Dictionary = {}) -> Dictionary:
+	var manifest := {"id": pack, "api_version": 1, "version": "1.0.0", "name": pack,
+		"members": members.keys()}
+	manifest.merge(extra, true)
+	var out := {"mods/%s/mod.json" % pack: JSON.stringify(manifest)}
+	if manifest.has("entry"):
+		out["mods/%s/m.gd" % pack] = "extends RetroMod"
+	for id: String in members:
+		out.merge(_pack_with(id, members[id]))
+	return out
+
+
+func _group_packs() -> void:
+	# The manifest.
+	var mf := ModManifest.parse({"id": "t.p", "api_version": 1, "members": ["t.a", "t.b"]})
+	_eq(mf.error, "", "packs/a pack needs no entry of its own")
+	_ok(mf.is_pack() and mf.roots().size() == 3, "packs/and may write its members' folders")
+	mf = ModManifest.parse({"id": "t.p", "api_version": 1, "members": ["t.p"]})
+	_ok(mf.error.contains("itself"), "packs/one listing itself is refused", mf.error)
+	mf = ModManifest.parse({"id": "t.p", "api_version": 1, "members": ["t.a", "t.a"]})
+	_ok(mf.error.contains("twice"), "packs/as is one listing a member twice", mf.error)
+	mf = ModManifest.parse({"id": "t.p", "api_version": 1})
+	_ok(mf.error.contains("entry"), "packs/a mod with neither entry nor members is refused", mf.error)
+
+	# Read from a container: one record per mod, one switch.
+	var m := _fresh()
+	_write_zip(_root.path_join("t.p.zip"), _pack_of("t.p", {"t.a": {}, "t.b": {"dependencies": ["t.a"]}}))
+	m._discover()
+	_eq(_ids(m.all_mods()), ["t.p"], "packs/the Installed page lists the pack, not what it carries")
+	_eq(_ids(m.members_of("t.p")), ["t.a", "t.b"], "packs/which it lists as its members")
+	var a: ModRecord = m.mod("t.a")
+	_ok(a != null and a.pack == "t.p" and a.path == m.mod("t.p").path,
+		"packs/each member is a mod of its own, in the pack's file")
+	_eq(m.switch_of("t.b"), "t.p", "packs/a member has its pack's switch")
+	m.set_enabled("t.b", true)
+	_ok(m.is_enabled("t.p") and m.is_enabled("t.a") and m.is_enabled("t.b"),
+		"packs/switching a member switches its pack and everything in it")
+	_eq(m.switched_on_with("t.p"), [] as Array[String], "packs/what a member needs from its own pack is no dependency")
+	_eq(_ids(m.apply_plan()["live"]), ["t.a", "t.b", "t.p"], "packs/the pack and its members load, a member after what it needs")
+	_eq(m.installed_detail().map(func(d: Dictionary) -> String: return str(d["id"])), ["t.p"],
+		"packs/netplay is told of the pack, which is what mod.io has")
+	_ok(not bool(m.remove("t.a")["ok"]), "packs/a member cannot be removed on its own")
+	m.set_enabled("t.p", false)
+	_ok(not m.is_enabled("t.a"), "packs/and goes off with its pack")
+	_ok(bool(m.remove("t.p")["ok"]) and m.mod("t.a") == null and m.mod("t.b") == null,
+		"packs/removing the pack removes what it carries")
+	m.free()
+
+	# Refused: a folder it does not list, a member it lists and does not carry.
+	m = _fresh()
+	var stray := _pack_of("t.p", {"t.a": {}})
+	stray.merge(_pack_with("t.c", {}))
+	_write_zip(_root.path_join("t.p.zip"), stray)
+	var missing := _pack_of("t.q", {"t.d": {}})
+	missing.erase("mods/t.d/mod.json")
+	_write_zip(_root.path_join("t.q.zip"), missing)
+	m._discover()
+	_ok(m.unreadable().any(func(u: Dictionary) -> bool: return str(u["reason"]).contains("does not list")),
+		"packs/a pack carrying a mod it does not list is refused")
+	_ok(m.unreadable().any(func(u: Dictionary) -> bool: return str(u["reason"]).contains("t.d has no mod.json")),
+		"packs/as is one listing a member it does not carry")
+	_ok(m.mod("t.a") == null and m.mod("t.d") == null, "packs/and neither carries anything")
+	m.free()
+
+	# The same mod installed on its own: the pack supersedes it. One from mod.io is
+	# deleted; one copied in by hand is listed for the player to delete.
+	m = _fresh()
+	_write_zip(_root.path_join("t.a.zip"), _pack_with("t.a", {"version": "0.5.0"}))
+	_write_zip(_root.path_join("t.b.zip"), _pack_with("t.b", {"version": "0.5.0"}))
+	_write_zip(_root.path_join("t.p.zip"), _pack_of("t.p", {"t.a": {}, "t.b": {}}))
+	m._sources["t.a"] = {"modio_id": 11, "file_id": 1}
+	m._enabled["t.b"] = true
+	m._discover()
+	_eq(m.mod("t.a").pack, "t.p", "packs/a mod a pack carries comes from the pack")
+	_ok(not FileAccess.file_exists(_root.path_join("t.a.zip")), "packs/its own copy from mod.io is deleted")
+	_ok(m.source("t.a").is_empty(), "packs/and forgotten")
+	_ok(FileAccess.file_exists(_root.path_join("t.b.zip")), "packs/a copy put there by hand is kept")
+	var listed: Array = m.unreadable().filter(func(u: Dictionary) -> bool:
+		return str(u.get("superseded_by", "")) == "t.p")
+	_eq(listed.size(), 1, "packs/and listed as not loaded, part of the pack now")
+	_ok(m.is_enabled("t.p"), "packs/a pack seen first is on when a mod it carries was")
+	var boot := _fresh(false)
+	boot._load_state()
+	_ok(boot.is_enabled("t.p"), "packs/and stays so")
+	boot._enabled["t.p"] = false
+	boot._discover()
+	_ok(not boot.is_enabled("t.p"), "packs/but once switched off, it is off")
+	boot.free()
+	m.free()
+
+	# One mod in two packs: one copy loads.
+	m = _fresh()
+	_write_zip(_root.path_join("t.p.zip"), _pack_of("t.p", {"t.s": {"version": "1.0.0"}, "t.a": {}}))
+	_write_zip(_root.path_join("t.r.zip"), _pack_of("t.r", {"t.s": {"version": "1.2.0"}, "t.e": {"dependencies": ["t.s"]}}))
+	m._discover()
+	_eq(m.mod("t.s").pack, "t.r", "packs/the newer copy of a mod two packs carry is the one used")
+	_eq(_ids(m.all_mods()), ["t.p", "t.r"], "packs/and both packs are listed")
+	m.set_enabled("t.p", true)
+	_eq(m.mod("t.s").pack, "t.p", "packs/a copy in a pack switched on beats one switched off")
+	_ok(m.is_enabled("t.s"), "packs/and is on")
+	m.set_enabled("t.r", true)
+	_eq(m.mod("t.s").pack, "t.r", "packs/both on, the newer again")
+	_eq(m.switched_off_with("t.p"), [] as Array[String],
+		"packs/a pack whose mod another pack also carries takes nothing off with it")
+	_eq(m.needed_by("t.s"), [] as Array[String], "packs/what needs a mod its own pack carries is not counted")
+	_eq(_ids(m.apply_plan()["live"]).filter(func(id: String) -> bool: return id == "t.s").size(), 1,
+		"packs/and it loads once")
+	m.set_enabled("t.r", false)
+	_eq(m.mod("t.s").pack, "t.p", "packs/its pack switched off, the other copy takes over")
+	m.remove("t.p")
+	_eq(m.mod("t.s").pack, "t.r", "packs/its pack removed, likewise")
+	_ok(m.mod("t.a") == null, "packs/and what only it carried is gone")
+	m.free()
+
+	# A member that needs a mod outside its pack: the pack needs it.
+	m = _fresh()
+	_write_zip(_root.path_join("t.x.zip"), _pack_with("t.x", {}))
+	_write_zip(_root.path_join("t.p.zip"), _pack_of("t.p", {"t.a": {"dependencies": ["t.x"]}}))
+	m._discover()
+	_eq(m.switched_on_with("t.p"), ["t.x"] as Array[String], "packs/a member's dependency outside the pack is the pack's")
+	_eq(m.needed_by("t.x"), ["t.p"] as Array[String], "packs/and what needs it is named by the pack")
+	m.set_enabled("t.p", true)
+	_ok(m.is_enabled("t.x"), "packs/so switching the pack on switches it on")
+	m.set_enabled("t.x", false)
+	_ok(not m.is_enabled("t.p"), "packs/and switching it off switches the pack off")
+	m.free()
+
+	# Installed from a download, over a mod it carries.
+	m = _fresh()
+	_write_zip(_root.path_join("t.a.zip"), _pack_with("t.a", {"version": "0.5.0"}))
+	m._discover()
+	m._sources["t.a"] = {"modio_id": 11, "file_id": 1}
+	m.set_enabled("t.a", true)
+	var out: Dictionary = m.install(_stage(m, "dl.zip", _pack_of("t.p", {"t.a": {}, "t.b": {}})),
+		{"modio_id": 20, "file_id": 2})
+	_ok(bool(out["ok"]) and out["id"] == "t.p", "packs/a pack installs as one mod", str(out))
+	_eq(m.mod("t.a").pack, "t.p", "packs/and what it carries is its now")
+	_ok(not FileAccess.file_exists(_root.path_join("t.a.zip")), "packs/the old copy gone")
+	_ok(m.is_enabled("t.p"), "packs/and on, as that mod was")
+	_eq(_listing(_root), PackedStringArray(["t.p.zip"]), "packs/one file in the folder")
+	m.free()
+
+
+## A pack MOUNTED: each member registers as itself, from the one container.
+## Outside _dir, like apply/'s (Windows holds a mounted zip open).
+func _group_packs_mount() -> void:
+	var live_dir := _dir + "_packs"
+	_remove_tree(live_dir)
+	var root := live_dir.path_join("mods")
+	DirAccess.make_dir_recursive_absolute(root)
+	var m: Node = MANAGER.new()
+	m.mods_root_override = root
+	m.state_path_override = live_dir.path_join("mods.json")
+	m._hooks = ModHooks.new(get_tree())
+	var pk := _pack_of("t.pkp", {"t.pka": {}, "t.pkb": {"dependencies": ["t.pka"]}})
+	pk["mods/t.pka/m.gd"] = "extends RetroMod\n\nfunc register(api: ModApi) -> void:\n" \
+		+ "\tapi.register_tv_shell(\"t.pka:crt\", \"res://mods/t.pka/crt.tscn\", \"Pack fixture\")\n"
+	pk["mods/t.pka/crt.tscn"] = "[gd_scene format=3]\n\n[node name=\"Crt\" type=\"Node3D\"]\n"
+	_write_zip(root.path_join("t.pkp.zip"), pk)
+	m._discover()
+	m.set_enabled("t.pkp", true)
+	var mounted: Array = m.apply_live()
+	_eq(_ids(mounted), ["t.pka", "t.pkb", "t.pkp"], "packs/a pack applied loads all it carries")
+	for id: String in ["t.pkp", "t.pka", "t.pkb"]:
+		var rec: ModRecord = m.mod(id)
+		_ok(rec.mounted and rec.loaded and rec.status == ModRecord.Status.LOADED,
+			"packs/%s runs" % id, ModRecord.Status.keys()[rec.status] + " " + rec.reason)
+	_ok(_has_tv_shell("t.pka:crt"), "packs/a member registers under its own id")
+	_eq(m.fingerprint(), PackedStringArray(["t.pka@1.0.0", "t.pkb@1.0.0", "t.pkp@1.0.0"]),
+		"packs/netplay compares the pack and each mod in it")
+	# Two packs carrying one mod, both on: the newer copy's files are the ones read,
+	# whichever pack is mounted first by id.
+	var older := _pack_of("t.pkq", {"t.pkc": {}, "t.pks": {"version": "1.0.0"}})
+	older["mods/t.pks/which.txt"] = "old"
+	var newer := _pack_of("t.pkr", {"t.pks": {"version": "2.0.0"}})
+	newer["mods/t.pks/which.txt"] = "new"
+	_write_zip(root.path_join("t.pkq.zip"), older)
+	_write_zip(root.path_join("t.pkr.zip"), newer)
+	m.rescan()
+	m.set_enabled("t.pkq", true)
+	m.set_enabled("t.pkr", true)
+	m.apply_live()
+	_eq(m.mod("t.pks").pack, "t.pkr", "packs/the newer copy is the one in use")
+	_eq(FileAccess.get_file_as_string("res://mods/t.pks/which.txt"), "new",
+		"packs/and its files are the ones mounted, though the other pack came first")
+	_ok(m.mod("t.pkc").loaded, "packs/the other pack's own mods still load")
+	var later := _pack_of("t.pkz", {"t.pkd": {}, "t.pks": {"version": "0.5.0"}})
+	later["mods/t.pks/which.txt"] = "older"
+	_write_zip(root.path_join("t.pkz.zip"), later)
+	m.rescan()
+	m.set_enabled("t.pkz", true)
+	m.apply_live()
+	_ok(m.mod("t.pkd").loaded, "packs/a pack mounted after the copy in use loads")
+	_eq(FileAccess.get_file_as_string("res://mods/t.pks/which.txt"), "new",
+		"packs/and does not take the copy in use's files over")
+	# At a boot, the newer pack first by id and the older mounted over it.
+	var first := _pack_of("t.pkn", {"t.pkt": {"version": "3.0.0"}})
+	first["mods/t.pkt/which.txt"] = "new"
+	var second := _pack_of("t.pko", {"t.pkt": {"version": "1.0.0"}, "t.pkd": {}})
+	second["mods/t.pkt/which.txt"] = "old"
+	_write_zip(root.path_join("t.pkn.zip"), first)
+	_write_zip(root.path_join("t.pko.zip"), second)
+	var boot: Node = MANAGER.new()
+	boot.mods_root_override = root
+	boot.state_path_override = live_dir.path_join("boot.json")
+	boot._hooks = ModHooks.new(get_tree())
+	boot._enabled = {"t.pkn": true, "t.pko": true}
+	boot._discover()
+	boot._load_enabled()
+	_eq(boot.mod("t.pkt").pack, "t.pkn", "packs/at a boot, the newer copy is in use")
+	_eq(FileAccess.get_file_as_string("res://mods/t.pkt/which.txt"), "new",
+		"packs/and its files are read, though the older pack was mounted after it")
+	_ok(boot.mod("t.pkd").loaded, "packs/and the older pack's own mods load")
+	for r: ModRecord in boot._mods.values():
+		if r.api != null:
+			r.api.withdraw()
+	boot.free()
+	m.set_enabled("t.pkp", false)
+	var plan: Dictionary = m.apply_plan()
+	_eq(_ids(plan["unload"]).size(), 3, "packs/switched off, all of it comes out live")
+	m.apply_live()
+	_ok(not _has_tv_shell("t.pka:crt"), "packs/and its registrations are withdrawn")
+	m.free()
 
 
 # ── catalogue/ ────────────────────────────────────────────────────────────────

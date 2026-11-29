@@ -292,9 +292,18 @@ static func drop_mod(owner_id: String) -> void:
 	_choices.clear()
 
 
+## Body ids a mod has moved, each with the id that took its place: a save naming
+## one gets that body.
+const RETIRED_BODIES := {
+	# The 3DS card left xenu.dscards for a mod of its own, in the 3DS pack.
+	"xenu.dscards:n3ds": "xenu.3dscards:n3ds",
+}
+
+
 static func _body(systemid: String, body_id: String) -> Dictionary:
 	if body_id.is_empty():
 		return {}
+	body_id = str(RETIRED_BODIES.get(body_id, body_id))
 	for body: Dictionary in (_shells[systemid]["bodies"] as Array):
 		if str(body["id"]) == body_id:
 			return body
