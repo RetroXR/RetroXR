@@ -153,6 +153,7 @@ func _ready():
 
 	# Update enabled based on visibility
 	visibility_changed.connect(_on_visibility_changed)
+	set_process_input(is_visible_in_tree())
 
 	# Apply physics properties
 	_update_screen_size()
@@ -343,7 +344,7 @@ func _on_pointer_event(event : XRToolsPointerEvent) -> void:
 # We forward to the SubViewport when it owns the focus; otherwise fall back
 # to the main viewport so normal text input keeps working.
 func _on_vk_text_input(text: String, _emit_signal: bool = false) -> void:
-	if is_instance_valid($Viewport) and $Viewport.gui_get_focus_owner():
+	if is_visible_in_tree() and is_instance_valid($Viewport) and $Viewport.gui_get_focus_owner():
 		$Viewport.push_text_input(text)
 	else:
 		var root := get_tree().get_root() if get_tree() else null
@@ -403,6 +404,13 @@ func _process(delta):
 
 # Handle visibility changed
 func _on_visibility_changed() -> void:
+	var shown := is_visible_in_tree()
+	set_process_input(shown)
+	if not shown:
+		# Hiding the 3D quad leaves its 2D controls visible inside the viewport.
+		# Blur the field so TypingGuard immediately releases desktop movement.
+		$Viewport.gui_release_focus()
+
 	# Fire visibility changed in scene
 	if scene_node:
 		scene_node.propagate_notification(

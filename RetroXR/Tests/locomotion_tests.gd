@@ -28,7 +28,7 @@ extends "res://Tests/test_suite.gd"
 ## after it simply never prints, leaving a green run that checked less than
 ## it claims. card_tests records finding this the hard way; mutation-testing
 ## cores_data_tests found it again.
-const EXPECTED_CASES := 27
+const EXPECTED_CASES := 32
 
 
 func _ready() -> void:
@@ -40,10 +40,48 @@ func _ready() -> void:
 	_group_blocks()
 	_group_owner_keys()
 	_group_ray_grab()
+	await _group_panel_typing()
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 
 	_finish()
+
+
+# Closing a 3D panel leaves its 2D scene mounted, including any focused field.
+func _group_panel_typing() -> void:
+	var manager := _manager()
+	manager.name = "LocomotionManager"
+	var panel := preload("res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn").instantiate() as Node3D
+	add_child(panel)
+	var field := LineEdit.new()
+	panel.get_node("Viewport").add_child(field)
+	field.grab_focus()
+	field.edit()
+	await get_tree().process_frame
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.physical_keycode = KEY_W
+	key.unicode = "w".unicode_at(0)
+	key.pressed = true
+	get_viewport().push_input(key)
+	_ok(field.text == "w" and manager.is_blocked(LocomotionManager.CHANNEL_DESKTOP_MOVE),
+		"typing/a visible field receives W and blocks walking")
+	panel.hide()
+	_ok(not field.has_focus() and not manager.is_blocked(LocomotionManager.CHANNEL_DESKTOP_MOVE),
+		"typing/closing the panel immediately releases walking")
+	get_viewport().push_input(key)
+	_ok(field.text == "w", "typing/walking with the panel closed leaves the field alone")
+	panel.show()
+	get_viewport().push_input(key)
+	_ok(field.text == "w" and not field.has_focus(), "typing/reopening preserves the text and leaves focus clear")
+	field.grab_focus()
+	field.edit()
+	get_viewport().push_input(key)
+	_ok(field.text == "ww", "typing/the player can select the field and type again")
+	field.release_focus()
+	await get_tree().process_frame
+	panel.queue_free()
+	manager.queue_free()
 
 
 ## A manager with no providers wired. _apply() walks null members and is a no-op,
