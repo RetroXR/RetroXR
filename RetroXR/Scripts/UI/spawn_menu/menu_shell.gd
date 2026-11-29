@@ -66,8 +66,14 @@ func button_of(page_id: String) -> BaseButton:
 static func _backdrop(menu: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Solid, whatever the theme's bg says: the tiles' things and their boxes stand
+	# BEHIND the panel (MenuTileStage), seen only through each tile's hole, and a
+	# tile cut by the list's edge keeps its thing. Through a backdrop at 0.97 the
+	# boxes of a cut row showed faintly above the list, behind the page's header.
+	var solid := MenuStyle.COLOR_BG
+	solid.a = 1.0
 	panel.add_theme_stylebox_override("panel",
-		MenuStyle.rounded(MenuStyle.COLOR_BG, MenuTheme.metric(&"radius_panel")))
+		MenuStyle.rounded(solid, MenuTheme.metric(&"radius_panel")))
 	menu.add_child(panel)
 	# A theme's picture, behind everything and cut to the panel's round corners.
 	var picture := MenuTheme.background()

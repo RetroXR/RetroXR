@@ -99,9 +99,13 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
 - `MenuTileStage` (Live 3D on Tiles, `AppPrefs.menu_live_3d`): the real object stands in a
   box let into the panel. The tile shows a `Hole`, a rect drawn with `blend_disabled` that
   writes zero alpha, so the panel is see-through there; an open five-wall box and the object
-  sit exactly behind it, placed with `CurvedPanel.surface_pose`. **Only while the tile's hole
-  is wholly inside the list**, or the box shows past the list's edge from the side. The
-  panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
+  sit exactly behind it, placed with `CurvedPanel.surface_pose`. **A tile cut by the list's
+  edge keeps its thing** (2026-11-29; it went flat before): at rest a thing and its box are
+  wholly behind the panel's face, the list clips the hole, and the shell's backdrop is
+  painted SOLID whatever the theme's `bg` alpha (at 0.97 a cut row's boxes showed faintly
+  behind the header). A cut tile is never lifted or turned, the two that come forward out of
+  the panel. `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a
+  cut row straight on and from below. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
 
 ## Mods' previews (2026-11-29)
 

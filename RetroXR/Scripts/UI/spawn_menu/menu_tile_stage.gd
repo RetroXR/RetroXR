@@ -21,11 +21,12 @@
 ## (`taker`); for a game whose picture was saved on an earlier run the stage
 ## asks for the thing alone. One at a time, at the baker's pace.
 ##
-## A box goes back further than the panel is thick, so one whose tile is only
-## partly inside the list would show past the list's edge from the side. A tile
-## gets its box only while its picture is wholly inside the list; at the edge,
-## and until its thing has been built, it shows its baked picture, which is the
-## same thing from the same side.
+## A tile partly out of the list's window keeps its thing and its box: at rest
+## both stand behind the panel's face, seen only through the tile's hole, which
+## the list clips at its edge, and the panel's backdrop is solid (MenuShell), so
+## nothing behind it shows past the edge. A cut tile is not lifted when pointed at
+## and does not turn to another color, the two that come out of the panel. Until
+## its thing has been built a tile shows its baked picture.
 ##
 ## Things here are scenery: frozen, in no group, with no collision (the laser
 ## passes through them to the tile behind) and their scripts stopped. They are
@@ -585,7 +586,16 @@ func _place() -> void:
 		var thing := held.get("thing") as Node3D
 		var at := hole.get_global_transform()
 		var rect := Rect2(at.origin, hole.size * at.get_scale())
-		var in_view := not hidden and tile.is_visible_in_tree() and clip.encloses(rect)
+		# A tile partly out of the list's window keeps its thing: at rest a thing
+		# stands wholly BEHIND the panel's face, seen only through its tile's hole,
+		# and the list clips the hole at its edge, so the panel itself hides the
+		# rest. What would come out past the edge is what comes forward out of
+		# the panel: the lift when it is pointed at and the turn to another color.
+		# A cut tile does neither (2026-11-29; before, it showed its flat art).
+		var whole := clip.encloses(rect)
+		var in_view := not hidden and tile.is_visible_in_tree() and clip.intersects(rect)
+		if not whole:
+			_lifts[key] = 0.0
 		# A tile in view with no thing asks for it, every placing: an ask put off
 		# (nothing built in front of the player) or let go is then asked again
 		# once it can be met, not only when the tile is filled. A token's thing is
@@ -600,7 +610,7 @@ func _place() -> void:
 		var leaving := str(want.get("leaving", ""))
 		var old_held: Dictionary = _things.get(leaving, {}) if not leaving.is_empty() else {}
 		var old_thing := old_held.get("thing") as Node3D
-		if not leaving.is_empty() and (not is_instance_valid(old_thing) or not in_view):
+		if not leaving.is_empty() and (not is_instance_valid(old_thing) or not whole):
 			want.erase("leaving")
 			leaving = ""
 		if not leaving.is_empty() and not standing.has(leaving):

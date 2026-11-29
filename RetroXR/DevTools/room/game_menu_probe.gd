@@ -43,6 +43,7 @@ var _hold := ""
 ## `--turn=GameCube`: with --system, point at the tile of that name and turn it
 ## to its next color twice and back once, shooting the carousel as it goes
 ## (turn_NN.png, slowed tenfold). The defaults it writes are put back.
+var _scroll := 0
 var _turn := ""
 var _first_children: Array = []
 ## `--then=psx`: after the first system's games, go back and open this one's.
@@ -67,6 +68,8 @@ func _ready() -> void:
 			_then = a.trim_prefix("--then=")
 		elif a.begins_with("--hold="):
 			_hold = a.trim_prefix("--hold=")
+		elif a.begins_with("--scroll="):
+			_scroll = int(a.trim_prefix("--scroll="))
 		elif a.begins_with("--turn="):
 			_turn = a.trim_prefix("--turn=")
 		elif a == "--curved":
@@ -301,6 +304,23 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				if node is Node3D and (node as Node3D).is_visible_in_tree() and not (node is CollisionShape3D):
 					print("[gamemenu] mic part: %s (%s) top=%s" % [mic.get_path_to(node), node.get_class(), (node as Node3D).top_level])
 	await _shoot("system_live")
+	# `--scroll=PX`: the list scrolled so a row stands half out of its window,
+	# where a tile's thing must not show past the list's edge.
+	if _scroll != 0:
+		for node: Node in (view as Node).find_children("*", "ScrollContainer", true, false):
+			var sc := node as ScrollContainer
+			if sc.is_visible_in_tree() and sc.get_v_scroll_bar().max_value > sc.size.y:
+				sc.scroll_vertical += _scroll
+				print("[gamemenu] scrolled %s by %d to %d" % [sc.name, _scroll, sc.scroll_vertical])
+				break
+		await _settle(120)
+		await _shoot("system_scrolled")
+		var side := camera.transform
+		camera.position += Vector3(0, -0.45, 0)
+		camera.look_at(camera.position + Vector3(0, 0.5, -1.2))
+		await _settle(30)
+		await _shoot("system_scrolled_below")
+		camera.transform = side
 	if stage != null:
 		for tile: Control in stage._tiles:
 			if stage._things.has(str((stage._tiles[tile] as Dictionary)["key"])):
