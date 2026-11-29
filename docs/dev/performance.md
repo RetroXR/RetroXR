@@ -690,13 +690,22 @@ headset). Two causes, both fixed in `quality_governor.gd`:
 
 - It judged the room behind a loading curtain: the menu built 541 previews behind one for 8.6 minutes at 46-67 fps.
   Nothing is judged while `LoadingOverlay` is up, and a room's arrival waits for the last curtain to lift.
-- Its memory was keyed by the room alone and only ever raised, so one bad session stuck at every setting after it. It
-  is now keyed by the room AND the settings it was measured at (eye buffer, MSAA, foveation, refresh rate); old
-  room-only keys are not read.
+- Its memory was keyed by the room alone and only ever raised, so one bad session stuck at every setting after it.
+  **The memory is GONE (later the same day)**: every room starts from the player's settings, nothing is saved, and
+  the old `user://quality_governor.json` is deleted at the first room. Keyed by settings, one heavy Wii U session
+  still lowered that room at those settings at every launch after it.
 
 The Graphics page shows the governor's live state under its switch (`QualityManager.governor_status()`,
 `SpawnMenuGraphicsView.governor_line`): the step, what each step lowered against the player's own value, and the
-last window's frame rate. `quality_tests` `auto/` `line/`.
+last window's frame rate and GPU time. `quality_tests` `auto/` `line/` `up/`.
+
+**It steps back up** (a heavy core switched off leaves the room light again): a window counts toward it when the
+frame rate holds AND Godot's GPU timer for the root viewport (`viewport_get_measured_render_time_gpu`), scaled by
+what undoing the last step costs, fits in 75% of the frame (13.9 ms at 72 Hz; the compositor's ~2.3 ms is not in
+the reading). Three such 4 s windows in a row undo one step. An eye-buffer step costs its pixel ratio (0.9x back to
+a 1.75x setting is 3.8x, so it waits for a light room), MSAA 1.3x and a cull 1.15x (estimates). A step down within
+30 s of a step up doubles the windows wanted (up to 24). No GPU reading, no step up (logged once). Whether the
+timer reads on a Quest's multiview frame is OWED a device check.
 
 ### Physics ticks once per displayed frame on a headset (2026-11-13, late)
 

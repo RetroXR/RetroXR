@@ -60,6 +60,7 @@ func _ready() -> void:
 	_group_foveation()
 	_group_auto()
 	_group_governor_line()
+	_group_up()
 	await _group_rtx()
 	await _group_decals()
 
@@ -351,40 +352,37 @@ func _group_auto() -> void:
 
 	var gov_script := QM.QUALITY_GOVERNOR
 	gov_script.curtain_up = 0
-	var saved_levels: Variant = _snapshot_file(gov_script.LEVELS_PATH)
+	# The old per-room levels file is deleted, once, at the first room.
+	var old_levels: Variant = _snapshot_file(gov_script.OLD_LEVELS_PATH)
+	JsonStore.write_dict(gov_script.OLD_LEVELS_PATH, {"quality_tests_room": 6}, "quality")
+	gov_script._old_memory_gone = false
 	var fake := FakeQuality.new()
 	var gov: Node = gov_script.new()
 	gov.set("qm", fake)
 	gov.set("on", false)
+	gov.set("gpu_ms_test", 0.0)
 	add_child(fake)
 	add_child(gov)
 	gov.set_process(false)
-	# Remembered for the room AT these settings; the room alone is not read.
-	gov.set("_room_id", "quality_tests_room")
-	JsonStore.write_dict(gov_script.LEVELS_PATH, {"quality_tests_room": 6,
-		str(gov.call("_settings_key")): 2}, "quality")
 	gov.call("room_entered", "quality_tests_room")
-	gov.call("_apply_remembered", 2)
-	_ok(fake.cull < 0.0 and fake.eye < 0.0, "auto/off, a room's remembered step is not applied")
+	_ok(not FileAccess.file_exists(gov_script.OLD_LEVELS_PATH), "auto/the old per-room levels file is deleted")
+	_ok(fake.cull < 0.0 and fake.eye < 0.0 and int(gov.get("_level")) == 0, "auto/a room starts at the player's settings")
 	gov.set("_armed", true)
 	for i in 40:
 		gov.call("_process", 0.5)
 	_ok(fake.cull < 0.0 and int(gov.get("_level")) == 0, "auto/off, a room at 2 fps is left alone")
 	gov.call("set_on", true)
-	_ok(fake.cull == 80.0 and fake.eye == 0.9 and int(gov.get("_level")) == 2,
-		"auto/switched on, the room takes its remembered step at once", "cull %s eye %s" % [fake.cull, fake.eye])
+	_ok(int(gov.get("_level")) == 0 and fake.cull < 0.0, "auto/switched on, it starts from the player's settings too")
 	for i in 40:
 		gov.call("_process", 0.5)
-	_ok(int(gov.get("_level")) > 2, "auto/and a slow room steps down again (the control)")
+	_ok(int(gov.get("_level")) > 0, "auto/and a slow room steps down (the control)")
 	gov.call("set_on", false)
 	_ok(fake.cull == -1.0 and fake.eye == -1.0 and fake.msaa_restored == 1 and int(gov.get("_level")) == 0,
 		"auto/switched off, the player's own settings come back at once")
-
-	# At other settings the room starts afresh: a level measured at 1.75x is not 2.0x's.
+	gov.call("room_entered", "quality_tests_room_2")
+	_ok(int(gov.get("_level")) == 0, "auto/the next room starts from the player's settings: nothing is remembered")
 	fake.eye_buffer_scale = 2.0
 	gov.call("set_on", true)
-	_ok(int(gov.get("_level")) == 0 and fake.cull < 0.0,
-		"auto/at other settings, the room's remembered step is not taken", "level %d" % int(gov.get("_level")))
 
 	# Behind a loading curtain nothing is judged, however slow; it counts once the curtain is down.
 	gov_script.curtain_up = 1
@@ -408,7 +406,70 @@ func _group_auto() -> void:
 	LoadingOverlay.end(&"quality_tests_curtain")
 	gov.free()
 	fake.free()
-	_restore_file(gov_script.LEVELS_PATH, saved_levels)
+	_restore_file(gov_script.OLD_LEVELS_PATH, old_levels)
+	gov_script._old_memory_gone = true
+	_live.apply_msaa()
+
+
+# ── up/ — the governor steps back up once the GPU has room ────────────────────
+
+func _group_up() -> void:
+	var gov_script := QM.QUALITY_GOVERNOR
+	gov_script.curtain_up = 0
+	var fake := FakeQuality.new()
+	var gov: Node = gov_script.new()
+	gov.set("qm", fake)
+	add_child(fake)
+	add_child(gov)
+	gov.set_process(false)
+	gov.set("_room_id", "quality_tests_up")
+	gov.set("_armed", true)
+	# A heavy core ran: four steps down, the eye buffer at 0.8.
+	for i in 4:
+		gov.call("_step", 30.0, 72.0)
+	_ok(int(gov.get("_level")) == 4 and fake.eye == 0.8, "up/four steps down: eye 0.8", "eye %s" % fake.eye)
+	var run := func(seconds: float) -> void:
+		for i in int(seconds * 72.0):
+			gov.call("_process", 1.0 / 72.0)
+	gov.set("_wait", 0.0)
+	# 12 ms: undoing eye 0.8 -> 0.9 costs (0.9/0.8)^2 = 1.27, 15.2 ms, past 75% of 13.9.
+	gov.set("gpu_ms_test", 12.0)
+	run.call(30.0)
+	_ok(int(gov.get("_level")) == 4, "up/72 fps with a busy GPU keeps the step", "level %d" % int(gov.get("_level")))
+	# No reading at all (a headless run, a GPU timer that says nothing): never up.
+	gov.set("gpu_ms_test", 0.0)
+	run.call(30.0)
+	_ok(int(gov.get("_level")) == 4, "up/no GPU reading, no step up")
+	# The core is off: 6 ms, 7.6 with the step undone.
+	gov.set("gpu_ms_test", 6.0)
+	gov.set("_frames", 0)
+	gov.set("_elapsed", 0.0)
+	run.call(11.0)
+	_ok(int(gov.get("_level")) == 4, "up/not before three steady windows")
+	run.call(4.0)
+	_ok(int(gov.get("_level")) == 3 and fake.eye == 0.9 and fake.cull == 60.0,
+		"up/with room on the GPU, one step back up: eye 0.9 again, the cull of the steps still taken",
+		"level %d eye %s cull %s" % [int(gov.get("_level")), fake.eye, fake.cull])
+	run.call(120.0)
+	_ok(int(gov.get("_level")) == 2 and fake.eye == 0.9,
+		"up/but not past what the GPU can pay for: 0.9x back to 1.75x is 3.8x the pixels, 22.7 ms",
+		"level %d eye %s" % [int(gov.get("_level")), fake.eye])
+	gov.set("gpu_ms_test", 2.0)
+	run.call(120.0)
+	_ok(int(gov.get("_level")) == 0 and fake.eye == -1.0 and fake.cull == -1.0,
+		"up/with room for it, on to the player's settings", "level %d" % int(gov.get("_level")))
+	_ok(str(SpawnMenuGraphicsView.governor_line(gov.call("status"))).contains("GPU 2.0 ms"),
+		"up/the Graphics line says the GPU time", SpawnMenuGraphicsView.governor_line(gov.call("status")))
+	# Slow again right after a step up: down, and the next step up waits twice as long.
+	gov.call("_step", 30.0, 72.0)
+	gov.set("_up_need", 3)
+	gov.call("_step_up", 1.0, 10.0)
+	for i in 40:
+		gov.call("_process", 0.5)
+	_ok(int(gov.get("_up_need")) == 6,
+		"up/a step down soon after a step up doubles the steady windows wanted", "%d" % int(gov.get("_up_need")))
+	gov.free()
+	fake.free()
 	_live.apply_msaa()
 
 

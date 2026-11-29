@@ -500,7 +500,9 @@ static func governor_line(st: Dictionary) -> String:
 		return "Now: off. This room is drawn exactly as set."
 	var fps := float(st.get("fps", -1.0))
 	var rate := float(st.get("rate", -1.0))
-	var speed := " %.0f fps of %.0f." % [fps, rate] if fps >= 0.0 and rate > 0.0 else ""
+	var gpu := float(st.get("gpu", -1.0))
+	var speed := (" %.0f fps of %.0f%s." % [fps, rate, ", GPU %.1f ms" % gpu if gpu > 0.0 else ""]
+		if fps >= 0.0 and rate > 0.0 else "")
 	match str(st.get("state", "")):
 		"loading":
 			return "Now: waiting for the loading screen to finish. Nothing is judged behind it."

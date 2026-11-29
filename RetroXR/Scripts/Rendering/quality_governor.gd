@@ -6,7 +6,9 @@ extends Node
 ## quality. One setting for every room would cost the light rooms their quality, so this measures instead: once a
 ## room has finished arriving it watches the frame rate, and while that stays under the display rate it takes the
 ## next step below, mildest first. Nothing is saved -- the player's own settings are untouched and every room
-## starts again from them -- and it never steps back up within a room (a room only gets heavier as things move in).
+## starts again from them. It steps back UP, one notch at a time, once the GPU has room for the notch it would undo
+## (a Wii U core switched off leaves the room as light as before it started, 2026-11-29); nothing is remembered
+## between rooms or launches.
 ##
 ## Headset only. The player switches it on the menu's Graphics page (`QualityManager.auto_adjust`, default on);
 ## `vrsprobe.cfg` "no_governor": true is the control arm.
@@ -50,15 +52,23 @@ static func _curtain() -> bool:
 	var overlay: Node = tree.root.get_node_or_null(^"LoadingOverlay") if tree != null else null
 	return overlay != null and bool(overlay.call("is_active"))
 
-## The level each room needed last time, so a heavy room starts there instead of rediscovering it over its first
-## minutes (the steps wait for the room to finish arriving: ~1.5 min of 35-45 fps in the Starlight Arcade, seen in
-## the headset 2026-11-13). Only ever raised; a cache, not a setting.
-##
-## Keyed by the room AND the player's settings it was measured at (_settings_key): keyed by the room alone, a
-## bedroom stepped all the way down at a 2.0x eye buffer started at step 6/6 (0.8x, MSAA off) at every setting
-## after it, for good, though the empty room holds 72 fps at 2.0x (Quest 3, 2026-11-29). Old room-only keys
-## are not read.
-const LEVELS_PATH := "user://quality_governor.json"
+## Where a level per room used to be remembered between launches. It is not any more: one heavy session (a core, a
+## loading screen) left a room lowered at every launch after it. The file is deleted once (_forget_old_memory).
+const OLD_LEVELS_PATH := "user://quality_governor.json"
+
+## Stepping back up. A window counts toward it when the frame rate holds AND the GPU's time for the room, scaled by
+## what undoing the last step would cost (_undo_cost), fits in UP_SHARE of the frame: the room's GPU time is all of
+## it but the compositor's own pass (~2.3 ms of the Quest 3's 13.9, seen in VrApi's TW). UP_WINDOWS such windows in
+## a row undo one step. A step down soon after a step up (UP_RETRY_SEC) doubles the windows needed, so a room on the
+## edge does not see-saw. Estimates, not measurements, except the eye buffer's, which is its pixel count.
+const UP_SHARE := 0.75
+const UP_WINDOWS := 3
+const UP_WINDOWS_MAX := 24
+const UP_RETRY_SEC := 30.0
+const UNDO_COST_MSAA := 1.3
+const UNDO_COST_CULL := 1.15
+## A suite's stand-in for the GPU timer, in ms; -1 reads the real one.
+var gpu_ms_test := -1.0
 var _room_id := ""
 
 var qm: Node
@@ -77,6 +87,15 @@ var _content_ready := false
 ## The last window's frame rate and the rate it was held against, for the Graphics page (status()).
 var _last_fps := -1.0
 var _last_rate := -1.0
+## The GPU's mean time for the room over the last window, ms (-1: no reading).
+var _last_gpu := -1.0
+var _gpu_sum := 0.0
+var _gpu_n := 0
+var _fast := 0
+var _up_need := UP_WINDOWS
+var _up_at := -1000.0
+var _gpu_timer_on := false
+var _gpu_silent_said := false
 ## A loading curtain is up: nothing is judged, and the window starts again when it lifts.
 var _curtained := false
 
@@ -89,11 +108,11 @@ func room_entered(room_id: String) -> void:
 	_level = 0
 	_room_id = room_id
 	_last_fps = -1.0
-	var remembered := _remembered_level()
-	# Off (vrsprobe "no_governor") means off: a remembered level applied anyway made the control arm a copy of the
-	# governed one.
-	if remembered > 0 and enabled and on:
-		_apply_remembered.call_deferred(mini(remembered, STEPS.size()))
+	_last_gpu = -1.0
+	_fast = 0
+	_up_need = UP_WINDOWS
+	_up_at = -1000.0
+	_forget_old_memory()
 	_room_since = Time.get_ticks_msec() / 1000.0
 	_content_ready = false
 	var sm := get_node_or_null("/root/SceneManager")
@@ -120,12 +139,8 @@ func set_on(value: bool) -> void:
 		print("[QualityGovernor] %s: switched off at step %d/%d, back to the player's settings" % [_room_id, _level, STEPS.size()])
 		_level = 0
 		return
-	var remembered := 0
-	if enabled and not _room_id.is_empty():
-		remembered = _remembered_level()
-	print("[QualityGovernor] %s: switched on" % _room_id)
-	if remembered > 0:
-		_apply_remembered(mini(remembered, STEPS.size()))
+	print("[QualityGovernor] %s: switched on, from the player's settings" % _room_id)
+	_fast = 0
 	_wait = AFTER_STEP_SEC
 
 
@@ -160,23 +175,32 @@ func _process(delta: float) -> void:
 			_armed = true
 			print("[QualityGovernor] room settled (%d objects): watching the frame rate" % count)
 		return
-	if _level >= STEPS.size():
-		return
 	if _wait > 0.0:
 		_wait -= delta
 		return
 	_frames += 1
 	_elapsed += delta
+	var gpu := _gpu_ms()
+	if gpu > 0.0:
+		_gpu_sum += gpu
+		_gpu_n += 1
 	if _elapsed < WINDOW_SEC:
 		return
 	var fps := _frames / _elapsed
+	_last_gpu = _gpu_sum / _gpu_n if _gpu_n > 0 else -1.0
 	_frames = 0
 	_elapsed = 0.0
+	_gpu_sum = 0.0
+	_gpu_n = 0
 	var rate: float = qm.call("effective_display_rate")
 	_last_fps = fps
 	_last_rate = rate
 	if rate <= 0.0 or fps >= rate * SLOW_SHARE:
 		_slow = 0
+		_judge_up(rate)
+		return
+	_fast = 0
+	if _level >= STEPS.size():
 		return
 	_slow += 1
 	if _slow < 2:
@@ -191,17 +215,6 @@ func _on_content_ready(scene_id: String) -> void:
 	print("[QualityGovernor] %s: room restored, %.0f s after it began" % [scene_id, Time.get_ticks_msec() / 1000.0 - _room_since])
 
 
-func _apply_remembered(level: int) -> void:
-	# Deferred from room_entered: the switch may have gone off, or on, since.
-	if not on:
-		return
-	while _level < level:
-		var s: Dictionary = STEPS[_level]
-		_level += 1
-		_apply(s)
-	print("[QualityGovernor] %s: starting at step %d/%d, where it settled last time" % [_room_id, _level, STEPS.size()])
-
-
 func _apply(s: Dictionary) -> void:
 	if s.has("cull"):
 		qm.call("set_runtime_detail_cull", float(s["cull"]))
@@ -209,32 +222,6 @@ func _apply(s: Dictionary) -> void:
 		qm.call("set_runtime_eye_ceiling", float(s["eye"]))
 	if s.has("msaa"):
 		get_tree().root.msaa_3d = int(s["msaa"]) as Viewport.MSAA
-
-
-func _remember() -> void:
-	if _room_id.is_empty():
-		return
-	var key := _settings_key()
-	var levels := JsonStore.read_dict(LEVELS_PATH, "QualityGovernor")
-	if int(levels.get(key, 0)) < _level:
-		levels[key] = _level
-		JsonStore.write_dict(LEVELS_PATH, levels, "QualityGovernor")
-
-
-## The room and the player's settings a level was measured at: the same room at another eye buffer, anti-aliasing,
-## foveation or refresh rate is judged afresh.
-func _settings_key() -> String:
-	if qm == null:
-		return _room_id
-	return "%s|eye %.2f|msaa %d|fov %d|%.0f Hz" % [_room_id, float(qm.get("eye_buffer_scale")),
-		int(qm.get("msaa_3d")), int(qm.get("foveation_level")), float(qm.call("effective_display_rate"))]
-
-
-func _remembered_level() -> int:
-	var level := int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(_settings_key(), 0))
-	if level > 0:
-		print("[QualityGovernor] %s: remembered step %d for these settings (%s)" % [_room_id, level, _settings_key()])
-	return level
 
 
 ## What it is doing now, for the Graphics page: {on, state ("off", "loading", "arriving", "watching", "lowest"),
@@ -264,6 +251,7 @@ func status() -> Dictionary:
 		if s.has("msaa"):
 			msaa = int(s["msaa"])
 	return {"on": enabled and on, "state": state, "level": _level, "steps": STEPS.size(), "fps": _last_fps,
+		"gpu": _last_gpu,
 		"rate": _last_rate, "eye": eye, "eye_set": eye_set, "msaa": msaa, "msaa_set": msaa_set, "cull": cull}
 
 
@@ -279,8 +267,15 @@ func _step(fps: float, rate: float) -> void:
 		s = STEPS[_level]
 		_level += 1
 		_apply(s)
-	_remember()
-	print("[QualityGovernor] %.1f fps of %.0f: step %d/%d %s" % [fps, rate, _level, STEPS.size(), JSON.stringify(s)])
+	_fast = 0
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _up_at < UP_RETRY_SEC:
+		_up_at = -1000.0
+		_up_need = mini(_up_need * 2, UP_WINDOWS_MAX)
+		print("[QualityGovernor] stepped down %.0f s after a step up: %d steady windows wanted before the next" % [
+			now - _up_at, _up_need])
+	print("[QualityGovernor] %.1f fps of %.0f (GPU %.1f ms): step %d/%d %s" % [fps, rate, _last_gpu, _level,
+		STEPS.size(), JSON.stringify(s)])
 
 
 func _culls() -> bool:
@@ -295,3 +290,86 @@ func _restore() -> void:
 	qm.call("set_runtime_detail_cull", -1.0)
 	qm.call("set_runtime_eye_ceiling", -1.0)
 	qm.call("apply_msaa")
+
+
+## A window that held the rate: counts toward undoing the last step when the GPU has room for it.
+func _judge_up(rate: float) -> void:
+	while _level > 0 and _is_noop(STEPS[_level - 1]):
+		_level -= 1
+	if _level == 0:
+		_fast = 0
+		return
+	if _last_gpu <= 0.0:
+		if not _gpu_silent_said:
+			_gpu_silent_said = true
+			print("[QualityGovernor] the GPU timer gives no reading: no step back up")
+		return
+	var budget := 1000.0 / rate * UP_SHARE
+	var projected := _last_gpu * _undo_cost()
+	if projected > budget:
+		_fast = 0
+		return
+	_fast += 1
+	if _fast < _up_need:
+		return
+	_fast = 0
+	_step_up(projected, budget)
+
+
+## Undo the last step: back to the player's settings, then every step still taken, in order.
+func _step_up(projected: float, budget: float) -> void:
+	if _level <= 0:
+		return
+	var undone: Dictionary = STEPS[_level - 1]
+	_level -= 1
+	_restore()
+	for i in _level:
+		_apply(STEPS[i])
+	_up_at = Time.get_ticks_msec() / 1000.0
+	_wait = AFTER_STEP_SEC
+	print("[QualityGovernor] %s: GPU %.1f ms, %.1f with %s undone, fits %.1f: back up to step %d/%d" % [
+		_room_id, _last_gpu, projected, JSON.stringify(undone), budget, _level, STEPS.size()])
+
+
+## How much more the GPU would spend with the last step undone (1.3 = 30% more).
+func _undo_cost() -> float:
+	var s: Dictionary = STEPS[_level - 1]
+	if s.has("eye"):
+		var now_eye := _eye_at(_level)
+		var after := _eye_at(_level - 1)
+		return (after * after) / (now_eye * now_eye) if now_eye > 0.0 else 1.0
+	if s.has("msaa"):
+		return UNDO_COST_MSAA
+	return UNDO_COST_CULL
+
+
+## The eye buffer drawn with the first `level` steps taken.
+func _eye_at(level: int) -> float:
+	var eye := float(qm.get("eye_buffer_scale")) if qm != null else 1.0
+	for i in level:
+		var s: Dictionary = STEPS[i]
+		if s.has("eye"):
+			eye = minf(eye, float(s["eye"]))
+	return eye
+
+
+## The GPU's time for the main viewport's last frame, ms; 0 when it has none (a headless run).
+func _gpu_ms() -> float:
+	if gpu_ms_test >= 0.0:
+		return gpu_ms_test
+	var rid := get_viewport().get_viewport_rid()
+	if not _gpu_timer_on:
+		_gpu_timer_on = true
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+	return RenderingServer.viewport_get_measured_render_time_gpu(rid)
+
+
+## The levels a room used to be remembered at are gone, file and all.
+static var _old_memory_gone := false
+static func _forget_old_memory() -> void:
+	if _old_memory_gone:
+		return
+	_old_memory_gone = true
+	if FileAccess.file_exists(OLD_LEVELS_PATH):
+		var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(OLD_LEVELS_PATH))
+		print("[QualityGovernor] the old per-room levels (%s) deleted: %s" % [OLD_LEVELS_PATH, error_string(err)])
