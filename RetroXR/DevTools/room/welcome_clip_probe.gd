@@ -117,16 +117,19 @@ func _record() -> void:
 	await _move_to(tile, 0.8)
 	await _press(tile)
 	await _hold(0.8)
-	var row := _button_with_part("Super NES")
-	await _move_to(row, 0.9)
+	var console := _first_tile()
+	await _move_to(console, 0.9)
 	await _pulse(1.4)
 
-	var tvs := _button_with("TVs", true)
-	await _move_to(tvs, 1.0)
-	await _press(tvs)
+	# The televisions are under Room (a rail theme's tabs; "TVs" on Classic's).
+	var room := _button_with("Room", true, true)
+	if room == null:
+		room = _button_with("TVs", true)
+	await _move_to(room, 1.0)
+	await _press(room)
 	await _hold(0.8)
-	var set_row := _button_with_part("+")
-	await _move_to(set_row, 0.9)
+	var set_tile := _first_tile()
+	await _move_to(set_tile, 0.9)
 	await _pulse(1.4)
 	await _move_to(null, 0.9)
 	await _hold(0.4)
@@ -194,8 +197,36 @@ func _type(text: String) -> void:
 		for i in 5:
 			await _tick()
 
+## A page of the menu, by its name: a top nav button's text (RetroXR Classic), or
+## the label under a rail button's icon (the themes with a rail), any case.
 func _nav(label: String) -> Control:
-	return _button_with(label, true)
+	for node: Node in _menu.find_children("*", "BaseButton", true, false):
+		var b := node as BaseButton
+		if not b.is_visible_in_tree():
+			continue
+		if "text" in b and str(b.get("text")).strip_edges().to_lower() == label.to_lower():
+			return b
+		for inner: Node in b.find_children("*", "Label", true, false):
+			if (inner as Label).text.strip_edges().to_lower() == label.to_lower():
+				return b
+	print("[clipprobe] no page '%s'" % label)
+	return null
+
+
+## The first big tile on the page now shown (a system's console, a set): what the
+## clip points at once a page is open.
+func _first_tile() -> Control:
+	var best: Control = null
+	for node: Node in _menu.find_children("*", "BaseButton", true, false):
+		var b := node as BaseButton
+		var r := b.get_global_rect()
+		if not b.is_visible_in_tree() or r.size.x < 250 or r.size.y < 250 or r.position.x < 180:
+			continue
+		if best == null or r.position.y < best.get_global_rect().position.y - 4 				or (absf(r.position.y - best.get_global_rect().position.y) <= 4 and r.position.x < best.get_global_rect().position.x):
+			best = b
+	if best == null:
+		print("[clipprobe] no tile on this page")
+	return best
 
 
 ## The first visible button whose text is `label` (or begins with it).

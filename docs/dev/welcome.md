@@ -214,6 +214,13 @@ no VLC.
 - The pointer aims BESIDE a label (`_aim`), or the clip hides the word it points at.
 - `--map` lists every pressable control per stage with its rect, to pick targets.
 - Re-record after the menu changes its look; the clip is a picture of the menu.
+- It finds a page by the label under a rail button's icon as well as by a top nav button's
+  text, and ends on Room's televisions (a theme with a rail has no TVs tab); it was
+  re-recorded on the RetroXR Dark menu on 2026-11-29, with a scratch user:// (so the
+  default theme and no mods) and the machine's own cores (the "(7)" on Download All
+  Recommended is that machine's).
+- The page wears the menu theme: `theme = MenuTheme.theme()`, `object_panel_root`,
+  Next and Done are `PrimaryButton`, DO and DON'T are the theme's `ok` and `bad`.
 
 ## Rules
 

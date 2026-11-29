@@ -105,9 +105,13 @@ const DISCORD_URL := "https://discord.gg/CranAYPfX"
 ## Under the buttons: where the page is switched back on, and seen meanwhile.
 const AGAIN_NOTE := "Turn it back on in OPTIONS > General (Show Welcome Page at Start), or see it any time from ABOUT."
 
-const COLOR_DO := Color(0.45, 0.85, 0.45)
-const COLOR_DONT := Color(1.0, 0.55, 0.50)
-const COLOR_ITEM := Color(0.86, 0.86, 0.96)
+## The menu theme's (MenuTheme), each with the color it had before themes as its fallback.
+static var COLOR_DO: Color:
+	get: return MenuTheme.color_or(&"ok", Color(0.45, 0.85, 0.45))
+static var COLOR_DONT: Color:
+	get: return MenuTheme.color_or(&"bad", Color(1.0, 0.55, 0.50))
+static var COLOR_ITEM: Color:
+	get: return MenuTheme.color_or(&"text", Color(0.86, 0.86, 0.96))
 
 ## The menu being opened and used, looping, silent. A missing clip leaves a
 ## note in its place rather than an empty hole.
@@ -165,7 +169,8 @@ const CAPTION_PT := 22
 const TEXT_WIDTH := 1150
 const CLIP_SIZE := Vector2(880, 720)
 const STAGE_SIZE := Vector2(880, 400)
-const COLOR_STAGE := Color(0.13, 0.13, 0.24)
+static var COLOR_STAGE: Color:
+	get: return MenuTheme.color_or(&"surface_alt", Color(0.13, 0.13, 0.24))
 
 ## Which page to build: -1 asks MenuStyle whether the headset is running, 0 the
 ## desktop page, 1 the headset's. Set before the page enters the tree; for tests.
@@ -242,7 +247,10 @@ func _is_vr() -> bool:
 func _build() -> void:
 	var vr := _is_vr()
 	var android := _is_android()
-	var margin := MenuStyle.panel_root(self, MenuStyle.COLOR_BG, 18, PAD)
+	# The menu's own look: its theme on every control (buttons, the links), its
+	# panel (surface, hairline, corners), as the objects' menus wear it.
+	theme = MenuTheme.theme()
+	var margin := MenuStyle.object_panel_root(self, PAD)
 	_plate = margin.get_parent() as Control
 	var vbox := MenuStyle.vbox(14)
 	margin.add_child(vbox)
@@ -320,15 +328,13 @@ func _build() -> void:
 	var row := MenuStyle.hbox(28)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(row)
-	var style := MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 10)
 	_back = MenuStyle.row_button("Back", 30, 240, 88, false)
 	_back.name = "Back"
 	_back.pressed.connect(func() -> void: show_page(_page - 1))
 	row.add_child(_back)
 	_done = MenuStyle.row_button("Done", 34, 360, 88, false)
 	_done.name = "Done"
-	for state: String in ["normal", "hover", "pressed"]:
-		_done.add_theme_stylebox_override(state, style)
+	_done.theme_type_variation = &"PrimaryButton"
 	_done.pressed.connect(func() -> void: dismissed.emit(false))
 	row.add_child(_done)
 	_never = MenuStyle.row_button("Don't Show Again", 26, 360, 88, false)
@@ -337,8 +343,7 @@ func _build() -> void:
 	row.add_child(_never)
 	_next = MenuStyle.row_button("Next", 34, 360, 88, false)
 	_next.name = "Next"
-	for state: String in ["normal", "hover", "pressed"]:
-		_next.add_theme_stylebox_override(state, style)
+	_next.theme_type_variation = &"PrimaryButton"
 	_next.pressed.connect(func() -> void: show_page(_page + 1))
 	row.add_child(_next)
 
@@ -553,7 +558,7 @@ func _open_link(url: String) -> void:
 		push_warning("[Welcome] could not open %s (error %d)" % [url, err])
 
 
-## One line under a heading: a bullet in the heading's colour, the text beside it,
+## One line under a heading: a bullet in the heading's color, the text beside it,
 ## wrapping under itself rather than back under the bullet.
 func _item(text: String, bullet_color: Color) -> HBoxContainer:
 	var row := MenuStyle.hbox(14)
