@@ -40,6 +40,11 @@ enum Preset { LOW, MEDIUM, HIGH, CUSTOM }
 ## cause Adreno GPU hangs. Instead we attach Godot's generated, ordinary VRS
 ## texture. Each eye gets an explicit (0, 0) NDC focus, i.e. its optical centre.
 enum Foveation { OFF, LOW, MEDIUM, HIGH, MAX }
+## Who shades the edges at the lower rate. META: the headset's own density map (XR_FB_foveation, the renderer
+## taking it through VRS_XR). GODOT: RetroXR's map, made here and handed to the viewport (VRS_TEXTURE), which on a
+## Quest 3 put fully black frames on screen, about one in three (screen captures 5 of 15 black with it, 0 of 30
+## without, 2026-11-29). Saved; META by default.
+enum FoveationMethod { META, GODOT }
 
 ## Physics steps one rendered frame may owe. Physics ticks at 90 Hz against a
 ## 72 Hz display, so a frame that overruns owes several steps, paying them makes
@@ -292,6 +297,13 @@ var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
 var auto_adjust: bool = true
 var foveation_level: Foveation = Foveation.HIGH
+var foveation_method: FoveationMethod = FoveationMethod.META
+## Whether the eye images in use were made while Meta's level was above zero: only then do they carry the
+## headset's density maps. They are made at the first frame (after the first apply_foveation) and again at every
+## eye buffer resize, so a switch to META later in a session lacks them until the next resize or launch
+## (foveation_method_needs_restart()).
+var _meta_images := false
+var _foveation_applied := false
 ## The generated map (a Texture2DArray, a layer an eye): the viewport holds only
 ## its RID, so this reference is what keeps it alive.
 var _vrs_generator: Object
@@ -1720,10 +1732,17 @@ func set_foveation_level(level: int) -> void:
 func apply_foveation() -> void:
 	var xr := XRServer.find_interface("OpenXR")
 	var root := get_tree().root
+	var meta := uses_meta_foveation()
 	if xr != null and xr.is_initialized():
 		xr.set("foveation_with_subsampled_images", _subsampled_override)
 		xr.set("foveation_dynamic", false)
-		xr.set("foveation_level", int(Foveation.OFF))
+		# Under META the level never drops to zero, foveation off included (the renderer then just does not read
+		# the map): eye images made at zero have no density maps, and a resize remakes them at the level of the
+		# moment, which would leave the next "on" with nothing to read.
+		xr.set("foveation_level", _meta_level() if meta else int(Foveation.OFF))
+	if meta and not _foveation_applied:
+		_meta_images = true
+	_foveation_applied = true
 	_vrs_refresh_serial += 1
 	_vrs_focus_tries = FOVEATION_FOCUS_CHECKS
 	if foveation_level == Foveation.OFF or not supports_foveation():
@@ -1733,12 +1752,58 @@ func apply_foveation() -> void:
 		_foveation_live = false
 		apply_msaa()
 		return
+	if meta:
+		apply_msaa()
+		_apply_meta_foveation(xr)
+		return
 	# MSAA stays on under foveation. It was forced off here for a hang that was
 	# later traced to a constant fragment shader, and then kept off because the
 	# pair measured 28 ms - which was the density texture going blank on the
 	# MSAA rebuild, not the pair itself. See apply_msaa().
 	apply_msaa()
 	_generate_centered_vrs()
+
+
+## Whether the headset's own foveation is the one in use (the setting, or vrsprobe.cfg "vrs_mode": "xr").
+func uses_meta_foveation() -> bool:
+	if _vrs_mode_override == "xr":
+		return true
+	if not _vrs_mode_override.is_empty():
+		return false
+	return foveation_method == FoveationMethod.META
+
+
+## Meta's level for ours: it has three (low, medium, high), so MAX is its high, and OFF its low (apply_foveation).
+func _meta_level() -> int:
+	return clampi(int(foveation_level), 1, 3)
+
+
+## Meta's foveation: the renderer reads the headset's density map for the eye image it draws into (VRS_XR).
+func _apply_meta_foveation(xr: XRInterface) -> void:
+	var root := get_tree().root
+	RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
+	root.vrs_mode = Viewport.VRS_XR
+	_vrs_generator = null
+	_vrs_map_key = []
+	_foveation_live = xr != null and xr.is_initialized()
+	# Whether the runtime really gave the eye images density maps is the runtime's to say: logcat's
+	# SwapChain_Vulkan_Foveated "Imported foveation resources" (yes) or "chain has no foveation images" (no).
+	print("[QualityManager] Meta foveation: level %d (Meta %d), eye images %s" % [int(foveation_level),
+		_meta_level(), "made at a Meta level above zero" if _meta_images else
+		"made at Meta level zero: no density maps until the next eye buffer resize or launch"])
+
+
+## Switched to META in a session whose eye images were made without Meta's density maps: it does nothing until
+## they are made again. The Graphics page says so.
+func foveation_method_needs_restart() -> bool:
+	return uses_meta_foveation() and not _meta_images
+
+
+func set_foveation_method(method: int) -> void:
+	foveation_method = clampi(method, FoveationMethod.META, FoveationMethod.GODOT) as FoveationMethod
+	print("[QualityManager] foveation method -> %s" % ("Meta" if foveation_method == FoveationMethod.META else "Godot"))
+	apply_foveation()
+	save_prefs()
 
 
 func _generate_centered_vrs() -> void:
@@ -1765,22 +1830,6 @@ func _generate_centered_vrs() -> void:
 		_vrs_generator = null
 		_foveation_live = true
 		print("[QualityManager] runtime foveation level %d, eye %dx%d"
-			% [int(foveation_level), int(size.x), int(size.y)])
-		return
-	if _vrs_mode_override == "xr":
-		# VRS_XR fetches the density map from the XR INTERFACE, so the interface's
-		# own foveation has to be on for there to be one. apply_foveation() forces
-		# it to OFF a few lines above (the hang guard), which made an earlier
-		# VRS_XR measurement identical to no foveation at all and read as "the
-		# runtime path is inert too". It was measuring an unset texture.
-		xr.set("foveation_level", int(foveation_level))
-		xr.set("foveation_dynamic", false)
-		xr.set("foveation_with_subsampled_images", _subsampled_override)
-		RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
-		root.vrs_mode = Viewport.VRS_XR
-		_vrs_generator = null
-		_foveation_live = true
-		print("[QualityManager] VRS_XR runtime density map, xr foveation_level %d, eye %dx%d"
 			% [int(foveation_level), int(size.x), int(size.y)])
 		return
 	var tier: Dictionary = FOVEATION_TIERS[foveation_level]
@@ -1989,8 +2038,9 @@ func _refresh_vrs_after_resize(serial: int) -> void:
 
 ## Whether a generated texture is owned and its viewport VRS mode is set.
 func foveation_live() -> bool:
+	var mode := get_tree().root.vrs_mode
 	return foveation_level != Foveation.OFF and _foveation_live \
-		and get_tree().root.vrs_mode == Viewport.VRS_TEXTURE
+		and (mode == Viewport.VRS_TEXTURE or mode == Viewport.VRS_XR)
 
 
 ## Window mode and resolution were the only GRAPHICS rows that reset every launch,
@@ -2317,7 +2367,12 @@ func set_runtime_eye_ceiling(ceiling: float) -> void:
 ## down on a Quest drew 12 frames that way.
 func _resize_eye_buffer(scale: float) -> void:
 	var xr := XRServer.find_interface("OpenXR")
-	var refresh := foveation_live()
+	# Only RetroXR's own map has a size to outgrow; Meta's comes with each eye image, which this remakes, and at
+	# Meta's level of the moment, so from here on they carry its density maps.
+	var refresh := foveation_live() and get_tree().root.vrs_mode == Viewport.VRS_TEXTURE
+	if uses_meta_foveation() and not _meta_images:
+		_meta_images = true
+		print("[QualityManager] eye images remade at a Meta foveation level above zero")
 	if refresh:
 		var root := get_tree().root
 		root.vrs_mode = Viewport.VRS_DISABLED
@@ -2444,6 +2499,8 @@ func load_prefs() -> void:
 		auto_adjust = auto
 	foveation_level = clampi(JsonStore.get_int(data, "foveation_level", foveation_level),
 		Foveation.OFF, Foveation.MAX) as Foveation
+	foveation_method = FoveationMethod.GODOT if str(data.get("foveation_method", "meta")) == "godot" \
+		else FoveationMethod.META
 	var glow: Variant = data.get("glow_enabled")
 	if typeof(glow) == TYPE_BOOL:
 		glow_enabled = glow
@@ -2483,6 +2540,7 @@ func save_prefs() -> void:
 		"display_rate": display_rate,
 		"auto_adjust": auto_adjust,
 		"foveation_level": int(foveation_level),
+		"foveation_method": "godot" if foveation_method == FoveationMethod.GODOT else "meta",
 		"glow_enabled": glow_enabled,
 		"screen_lights_enabled": screen_lights_enabled,
 		"crt_fast": crt_fast,

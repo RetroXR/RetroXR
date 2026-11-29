@@ -254,10 +254,8 @@ func _build(vr_mode: bool) -> void:
 			+ "repeats and reprojects frames instead. Watch the performance overlay's frame row "
 			+ "after changing it."))
 
-	# Foveation shades the edges of each eye at a fraction of the centre's rate.
-	# Driven through the viewport's VRS rather than XR_FB foveation, which on this
-	# stack is either inert or a flat brown screen — QualityManager's enum has the
-	# measurements.
+	# Foveation shades the edges of each eye at a fraction of the centre's rate, by
+	# the headset's own density map or by RetroXR's (QualityManager.FoveationMethod).
 	if QualityManager.supports_foveation():
 		var fov_opt := VRDropdown.create("Foveation",
 			[["Off", QualityManager.Foveation.OFF],
@@ -269,6 +267,24 @@ func _build(vr_mode: bool) -> void:
 		fov_opt.item_selected.connect(func(id: Variant) -> void:
 			QualityManager.set_foveation_level(int(id)))
 		vbox.add_child(fov_opt)
+
+		var method_opt := VRDropdown.create("Foveation Method",
+			[["Meta", QualityManager.FoveationMethod.META],
+			 ["Godot", QualityManager.FoveationMethod.GODOT]],
+			int(QualityManager.foveation_method), 2, Vector2(110, 52), 20)
+		vbox.add_child(method_opt)
+		var method_note := MenuStyle.hint("")
+		vbox.add_child(method_note)
+		var show_method_note := func() -> void:
+			method_note.text = ("Meta: the headset's own foveation. Godot: RetroXR's own map, which "
+				+ "can flash black on a Quest 3.")
+			if QualityManager.foveation_method_needs_restart():
+				method_note.text += (" Meta's takes effect when the Eye Buffer next changes or "
+					+ "RetroXR restarts.")
+		method_opt.item_selected.connect(func(id: Variant) -> void:
+			QualityManager.set_foveation_method(int(id))
+			show_method_note.call())
+		show_method_note.call()
 
 		vbox.add_child(MenuStyle.hint("Spends fewer pixels at the edges of each eye, where the "
 			+ "lens throws detail away anyway, and hands the saving to the centre — worth about "
