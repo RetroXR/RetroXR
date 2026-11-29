@@ -604,19 +604,19 @@ binding_path = "/user/hand/right/output/haptic"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_tprxl"]
 action = SubResource("OpenXRAction_tprox")
-binding_path = "/user/hand/left/input/trigger/proximity_fb"
+binding_path = "/user/hand/left/input/trigger/proximity"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_tprxr"]
 action = SubResource("OpenXRAction_tprox")
-binding_path = "/user/hand/right/input/trigger/proximity_fb"
+binding_path = "/user/hand/right/input/trigger/proximity"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_hprxl"]
 action = SubResource("OpenXRAction_hprox")
-binding_path = "/user/hand/left/input/thumb_fb/proximity_fb"
+binding_path = "/user/hand/left/input/thumb_resting_surfaces/proximity"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_hprxr"]
 action = SubResource("OpenXRAction_hprox")
-binding_path = "/user/hand/right/input/thumb_fb/proximity_fb"
+binding_path = "/user/hand/right/input/thumb_resting_surfaces/proximity"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_trstl"]
 action = SubResource("OpenXRAction_trest")
