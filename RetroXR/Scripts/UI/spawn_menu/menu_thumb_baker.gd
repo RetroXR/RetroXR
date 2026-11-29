@@ -1400,10 +1400,21 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 	var file := dir.path_join(twin_name + ".scn")
 	# Packed and written on the worker: a tree that is in no scene may be. Packing
 	# it here was up to 50 ms on top of the thing's own first build.
+	#
+	# But not until this thread is done with it, and freed back HERE. Making the copy
+	# queues work for it on this thread: every Label3D whose text or font is set
+	# shapes itself in a deferred call. Handed straight over and freed on the worker,
+	# that call ran on a label being freed or already gone, and the Quest died in
+	# Label3D::_shape twice (SIGSEGV memcpy from null; FATAL index 8 of a vector of
+	# 0; 2026-11-29). One frame lets those calls run first, and the free is queued
+	# behind anything still queued for it.
+	await get_tree().process_frame
+	if not is_instance_valid(twin):
+		return
 	BackgroundTask.start(func() -> void:
 		var packed := PackedScene.new()
 		var err := packed.pack(twin)
-		twin.free()
+		twin.free.call_deferred()
 		if err != OK:
 			print("[Thumbs] could not copy %s: %s" % [what, error_string(err)])
 			return
