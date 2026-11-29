@@ -5,10 +5,12 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_right.tscn" id="3_rhand"]
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="4_lhand"]
 [ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_button.gd" id="5_vrbtn"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/usb_mini_b_port.tscn" id="6_usb"]
 ; The Wii U Pro Controller (WUP-005), a primitive: WiiUProController.
 ; The body and its controls are built by the script (_build_model), from the
 ; measured size; this scene carries what every pad needs: collision, the pointer
-; box, the hands' grip poses and the SYNC button underneath.
+; box, the hands' grip poses, the SYNC button underneath and the USB Mini-B charge
+; socket beside it on the top edge (its mouth on the -Z face, key side up: R_y(180)).
 
 [sub_resource type="PhysicsMaterial" id="PhysMat"]
 friction = 0.8
@@ -81,3 +83,6 @@ shape = SubResource("CylShape_sync")
 [node name="ButtonMesh" type="MeshInstance3D" parent="SyncButton"]
 mesh = SubResource("CylMesh_sync")
 surface_material_override/0 = SubResource("Mat_sync")
+
+[node name="UsbPort" parent="." instance=ExtResource("6_usb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.014, 0.002, -0.034)

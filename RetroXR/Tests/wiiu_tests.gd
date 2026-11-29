@@ -60,6 +60,8 @@ func _ready() -> void:
 		_test_an_empty_wii_u_boots_its_menu()
 	if _wants("migrate"):
 		_test_the_wii_u_moves_to_parallel_gx2()
+	if _wants("usb"):
+		await _test_the_pro_controller_takes_a_mini_b_lead()
 
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -548,3 +550,40 @@ func _test_the_wii_u_moves_to_parallel_gx2() -> void:
 		and not FileAccess.file_exists(save.path_join("parallel_gx2/Cemu/mlc01/x.dat"))
 		and str(both).contains("both cores"), "migrate/two mlc01s are both left as they are, and said", str(both))
 	OS.move_to_trash(root)
+
+
+# ── usb/ ─────────────────────────────────────────────────────────────────────
+
+## The WUP-005 charges through a USB Mini-B socket on its top edge, beside SYNC
+## (2026-11-29: it had none, so the Mini-B lead had nowhere to go). The lead's
+## Mini-B end seats in it, mouth out of the -Z face and key side up; its USB-A
+## end does not fit.
+func _test_the_pro_controller_takes_a_mini_b_lead() -> void:
+	var pro := await _pad(PRO_SCENE)
+	var port := pro.get_node_or_null("UsbPort") as XRToolsSnapZone
+	_ok(port != null, "usb/the Pro Controller has a USB socket")
+	if port == null:
+		return
+	_eq(Connectors.of(port), "usb_mini_b", "usb/it is a Mini-B one")
+	var out := pro.global_basis.inverse() * port.global_basis.z
+	_ok(out.dot(Vector3(0, 0, -1)) > 0.99, "usb/its mouth faces out of the top edge (-Z)", str(out))
+	var at := pro.to_local(port.global_position)
+	_ok(absf(at.z + 0.034) < 0.002, "usb/at the body's -Z face", str(at))
+	var lead := (load("res://Scenes/Objects/cables/usb_mini_b_cable.tscn") as PackedScene).instantiate() as Node3D
+	lead.position = pro.position + Vector3(0, 0.3, 0)
+	add_child(lead)
+	_spawned.append(lead)
+	await _wait(10)
+	var a := lead.get_node("PlugA0") as Node3D
+	var b := lead.get_node("PlugB0") as Node3D
+	_ok(not a.is_in_group(port.snap_require), "usb/the lead's USB-A end does not fit it")
+	_ok(b.is_in_group(port.snap_require), "usb/its Mini-B end does")
+	port.pick_up_object(b)
+	await _wait(6)
+	_ok(port.picked_up_object == b, "usb/the Mini-B plug seats")
+	var socket := port.find_child("UsbMiniBSocket", true, false) as Node3D
+	_ok(socket != null and b.global_basis.y.dot(socket.global_basis.y) > 0.99
+		and b.global_basis.z.dot(-socket.global_basis.z) > 0.99,
+		"usb/right way up and into it")
+	port.drop_object()
+	await _wait(2)
