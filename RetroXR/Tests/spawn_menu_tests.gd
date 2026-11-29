@@ -515,7 +515,7 @@ func _group_wanted() -> void:
 	MenuThumbBaker.curtain_only = 1
 	_ok(baker.may_build_now(), "wanted/behind a loading curtain a headset builds")
 	# A wanted thing keeps its tile's name for the loading screen of a later launch
-	# ("Baking menu preview: Wii Remote"), and one with no tile's has one read off it.
+	# ("Legacy mod - Wii Remote"), and one with no tile's has one read off it.
 	MenuThumbBaker.name_token("wiimote", "Wii Remote")
 	baker._want({"key": "thing:named", "rom_path": "token:wiimote", "systemid": "", "label": "",
 		"as_case": false, "token": "wiimote", "only_thing": true})
@@ -524,6 +524,21 @@ func _group_wanted() -> void:
 	_ok(MenuThumbBaker.token_name("as:jpn:power_brick:hvc_ac_adapter") == "Hvc Ac Adapter",
 		"wanted/a token no tile named is called by its last part")
 	baker._wanted.erase("thing:named")
+	# Under the bar, why it is built here and its name.
+	var remote_job := {"label": "Wii Remote", "token": "wiimote", "rom_path": "token:wiimote"}
+	MenuThumbBaker.touch_override = {"classes": {}, "ids": {"wiimote": "a.remote"}, "shadowed": {},
+		"versions": {"a.remote": "a.remote@1.0.0"}, "previews": {}}
+	_ok(MenuThumbBaker.build_line(remote_job) == "Legacy mod - Wii Remote",
+		"wanted/a thing a mod with no previews changes is a legacy mod's", MenuThumbBaker.build_line(remote_job))
+	MenuThumbBaker.touch_override = {"classes": {}, "ids": {}, "shadowed": {}, "versions": {}, "previews": {}}
+	_ok(MenuThumbBaker.build_line(remote_job) == "Game - Wii Remote", "wanted/one no mod changes is the game's")
+	_ok(MenuThumbBaker.build_line({"label": "Air Combat", "rom_path": "C:/roms/psx/air.chd"}) == "Game - Air Combat",
+		"wanted/and so is a game's cartridge or disc")
+	MenuThumbBaker.touch_override = null
+	MenuThumbBaker._touch_stamp = "-"
+	MenuThumbBaker._touch_dirty = true
+	MenuThumbBaker._touching.clear()
+	ModPreviews.index({})
 	# A kind proved slow is skipped in front of the player, never behind a
 	# curtain: there it was skipped and counted built (about 300 of 400, 2026-11-28).
 	baker._costs["token|7"] = [4, 4]

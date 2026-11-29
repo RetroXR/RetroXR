@@ -267,7 +267,15 @@ func _apply() -> void:
 		rows.append_array(row["detail"] as PackedStringArray)
 	if not title.is_empty():
 		_panel.set_title(title)
-	_panel.set_status(str(gating.get("text", "")))
+	# An owner with nothing to say does not hide the words of one that has: the
+	# menu's preparation, furthest behind, blanked "Legacy mod - Wii Remote" for
+	# the panel's own "Preparing room" (2026-11-29). The latest to speak is taken.
+	var status := str(gating.get("text", ""))
+	if status.is_empty():
+		for key: Variant in ordered:
+			if not str(_owners[key]["text"]).is_empty():
+				status = str(_owners[key]["text"])
+	_panel.set_status(status)
 	_panel.set_detail(rows)
 
 

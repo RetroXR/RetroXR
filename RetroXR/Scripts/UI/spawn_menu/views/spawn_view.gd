@@ -3411,7 +3411,7 @@ func _prepare_menu() -> void:
 	# the room is in (a second, on a desk), and prebuild builds only behind one.
 	var held := headset and LoadingOverlay.is_active()
 	if held:
-		LoadingOverlay.begin(MENU_PREP_OWNER, "Baking menu previews", 0.5)
+		LoadingOverlay.begin(MENU_PREP_OWNER, "Building menu preview", 0.5)
 	if headset:
 		_thumbs.want_changed_things()
 		await _want_mods_things()

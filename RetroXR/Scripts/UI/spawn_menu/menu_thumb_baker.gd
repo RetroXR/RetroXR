@@ -989,6 +989,25 @@ func wanted_count() -> int:
 	return _wanted.size()
 
 
+## The line under the loading screen's bar for a thing built behind it: why it is
+## built here, and its name. "Legacy mod - Wii Remote": a running mod that ships no
+## previews changes it; "Mod - ...": mods change it and no pack's copy fits them;
+## "Game - ...": the game's own thing, with no copy shipped (or a game's cartridge).
+static func build_line(job: Dictionary) -> String:
+	var what := str(job.get("label", ""))
+	var token := str(job.get("token", ""))
+	if what.is_empty():
+		what = token_name(token) if not token.is_empty() else str(job.get("rom_path", "")).get_file().get_basename()
+	if token.is_empty():
+		return "Game - %s" % what
+	var shapers := mods_touching(token)
+	var legacy := ModPreviews.unbaked()
+	for shaper: String in shapers:
+		if legacy.has(shaper.get_slice("@", 0)):
+			return "Legacy mod - %s" % what
+	return ("Mod - %s" if not shapers.is_empty() else "Game - %s") % what
+
+
 ## Build the wanted things now, while the loading curtain is up: held up for them
 ## as one more owner, until every one is built. Each is
 ## built as a tile asks for it, its copy saved, and freed. Nothing when the
@@ -1012,15 +1031,13 @@ func prebuild() -> int:
 	_prebuilding = true
 	var began := Time.get_ticks_msec()
 	var jobs: Array = _wanted.values()
-	LoadingOverlay.begin(CURTAIN_OWNER, "Baking menu previews", 0.5)
+	LoadingOverlay.begin(CURTAIN_OWNER, "Building menu preview", 0.5)
 	var done := 0
 	var not_built: PackedStringArray = []
 	for job: Dictionary in jobs:
-		var what := str(job.get("label", ""))
-		if what.is_empty():
-			what = token_name(str(job.get("token", ""))) if job.has("token") else str(job.get("rom_path", "")).get_file().get_basename()
-		LoadingOverlay.set_phase(CURTAIN_OWNER, "Baking menu preview: %s (%d of %d)" % [what, done + 1, jobs.size()],
-			float(done) / jobs.size())
+		# Under the title, why this one and what it is; under the bar, how far.
+		LoadingOverlay.set_phase(CURTAIN_OWNER, build_line(job), float(done) / jobs.size())
+		LoadingOverlay.set_detail(CURTAIN_OWNER, PackedStringArray(["%d of %d" % [done + 1, jobs.size()]]))
 		while _busy:
 			await get_tree().process_frame
 		var key := str(job["key"])
