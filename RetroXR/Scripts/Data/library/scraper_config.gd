@@ -98,9 +98,6 @@ var approve_scrapes: bool = false
 ## metadata, one at a time, and a failed scrape is silent.
 var auto_scrape: bool = true
 
-## Whether the web file server should auto-start on launch.
-var web_server_enabled: bool = false
-
 ## 4-digit PIN required to log in to the web file server (persisted).
 var web_server_pin: String = ""
 
@@ -162,7 +159,8 @@ func load_config() -> void:
 
 	approve_scrapes = bool(data.get("approve_scrapes", false))
 	auto_scrape = bool(data.get("auto_scrape", true))
-	web_server_enabled = bool(data.get("web_server_enabled", false))
+	# "web_server_enabled" is no longer read: the Web File Manager is off at every
+	# launch, and an old file's key is dropped by the next save.
 	web_server_pin = str(data.get("web_server_pin", ""))
 
 	print("[ScraperConfig] Loaded config")
@@ -180,7 +178,6 @@ func save_config() -> bool:
 		"language_priorities": language_priorities,
 		"approve_scrapes": approve_scrapes,
 		"auto_scrape": auto_scrape,
-		"web_server_enabled": web_server_enabled,
 		"web_server_pin": web_server_pin,
 	}
 	return JsonStore.write_dict(path, data, "ScraperConfig")

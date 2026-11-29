@@ -80,6 +80,8 @@ func _ready() -> void:
 	if _wants("romnotes"):
 		_test_rom_notes()
 		_test_rom_notes_on_the_wire()
+	if _wants("carry"):
+		await _test_room_change_carry()
 
 	_cleanup()
 	_finish()
@@ -684,3 +686,32 @@ func _test_rom_notes_on_the_wire() -> void:
 	_srv._add_rom_notes(books, WebFileServer.server_root().path_join("books"))
 	_ok(not books.has("rom") and not (books["files"] as Array)[0].has("note"),
 		"romnotes/outside roms/ the listing is untouched")
+
+
+## The spawn menu that owns the server rides on the PLAYER RIG, which SceneManager
+## carries between rooms by remove_child/add_child; _ready never runs again. The
+## server used to stop on _exit_tree and stay stopped, while OPTIONS still read ON.
+## The one case here that starts the server: on port 0, which the OS picks, so it
+## cannot collide with anything under CI.
+func _test_room_change_carry() -> void:
+	var a := Node.new()
+	var b := Node.new()
+	add_child(a)
+	add_child(b)
+	var s := WebFileServer.new()
+	s.pin = "1234"
+	a.add_child(s)
+	_ok(s.start(0), "carry/the server starts on an ephemeral port")
+	s._sessions["tok"] = Time.get_unix_time_from_system() + 60.0
+	a.remove_child(s)
+	b.add_child(s)
+	await get_tree().process_frame
+	_ok(s.is_running(), "carry/a server carried to another parent is running again")
+	_ok(s._sessions.has("tok"), "carry/and the browser's login survives the move")
+	s.stop()
+	_ok(not s.is_running() and s._sessions.is_empty(), "carry/a real stop stops it and logs out")
+	b.remove_child(s)
+	a.add_child(s)
+	_ok(not s.is_running(), "carry/a server the player stopped stays stopped when moved")
+	a.queue_free()
+	b.queue_free()

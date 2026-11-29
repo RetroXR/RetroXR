@@ -90,6 +90,7 @@ func start(port: int = DEFAULT_PORT) -> bool:
 		push_error("[WebFileServer] listen(%d) failed: %s" % [port, error_string(err)])
 		return false
 	_running = true
+	_port = port
 	_thread = Thread.new()
 	_thread.start(_thread_loop)
 	print("[WebFileServer] Listening on %s (and %s from the headset)  root=%s" % [lan_url(port),
@@ -97,13 +98,38 @@ func start(port: int = DEFAULT_PORT) -> bool:
 	return true
 
 
+func is_running() -> bool:
+	return _running
+
+
 ## Joining the thread is teardown, not politeness: _thread_loop reads this node's
 ## members every iteration, so a thread left running past the node's lifetime
 ## dereferences a freed script instance — a null _tcp here, a SIGSEGV on Android.
-## The spawn menu that owns the server rides inside the scene, so every scene
-## change frees it.
+##
+## Leaving the tree is not always the end, though: the spawn menu that owns the
+## server is part of the PLAYER RIG, which SceneManager carries from room to room
+## by remove_child/add_child, and _ready never runs again. Stopping here and
+## nothing more is what left the server dead after every room change (a door, a
+## mod Apply, a theme) while its switch still read ON. So a server that was
+## running picks up again when it re-enters, logins kept.
+var _resume_on_enter := false
+## The port start() last listened on, which a restart after a room change reuses.
+var _port := DEFAULT_PORT
+
+
 func _exit_tree() -> void:
-	stop()
+	if not _running:
+		return
+	_resume_on_enter = true
+	stop(true)
+
+
+func _enter_tree() -> void:
+	if not _resume_on_enter:
+		return
+	_resume_on_enter = false
+	print("[WebFileServer] back in the tree after a room change: restarting on %d" % _port)
+	start(_port)
 
 
 func _notification(what: int) -> void:
@@ -111,7 +137,10 @@ func _notification(what: int) -> void:
 		stop()
 
 
-func stop() -> void:
+## `keep_sessions` is a room change: the browser stays logged in across it.
+func stop(keep_sessions := false) -> void:
+	if not keep_sessions:
+		_resume_on_enter = false
 	if not _running and _thread == null:
 		return
 	_running = false
@@ -121,7 +150,8 @@ func stop() -> void:
 	for c: Dictionary in _connections:
 		(c["peer"] as StreamPeerTCP).disconnect_from_host()
 	_connections.clear()
-	_sessions.clear()
+	if not keep_sessions:
+		_sessions.clear()
 	_tcp.stop()
 	print("[WebFileServer] Stopped")
 

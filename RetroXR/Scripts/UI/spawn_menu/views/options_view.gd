@@ -55,6 +55,7 @@ var scraper_config: ScraperConfig = null
 var _scrape_queue: ScrapeQueue = null
 var _scrape_threads_label: Label = null
 var web_server: WebFileServer = null
+var _server_toggle: VRToggle = null
 ## Read here like its siblings; this one was fetched off the menu at the point
 ## of use instead, which is the drift the others avoid.
 var romm_downloader: RommDownloader = null
@@ -1607,13 +1608,21 @@ func _build_bios_boot_override(vbox: VBoxContainer) -> void:
 func _build_file_server_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(10))
 
-	_toggle_row(vbox, "Web File Manager", scraper_config.web_server_enabled, func(on: bool) -> void:
-		if on:
-			web_server.start()
-		else:
+	# The switch IS the server: it reads whether it is listening and is never saved,
+	# so every launch starts with it off (a saved ON once showed a server that a room
+	# change had stopped). A start that fails flips it back off.
+	var running := web_server != null and web_server.is_running()
+	_server_toggle = _toggle_row(vbox, "Web File Manager", running, func(on: bool) -> void:
+		if web_server == null:
+			push_warning("[Options] Web File Manager switch with no server (not Android?)")
+			return
+		if on and not web_server.start():
+			push_warning("[Options] Web File Manager failed to start; switch back off")
+			_server_toggle.set_deferred("button_pressed", false)
+			return
+		if not on:
 			web_server.stop()
-		scraper_config.web_server_enabled = on
-		scraper_config.save_config()
+		print("[Options] Web File Manager %s" % ("on" if on else "off"))
 		_server_address_label.visible = on
 	)
 
@@ -1623,7 +1632,7 @@ func _build_file_server_options(vbox: VBoxContainer) -> void:
 	# Both: the LAN address for a phone or PC, and localhost for the headset's own
 	# browser, which a player in the headset reaches without another device.
 	_server_address_label.text = WebFileServer.address_text(scraper_config.ensure_web_server_pin())
-	_server_address_label.visible = scraper_config.web_server_enabled
+	_server_address_label.visible = running
 	vbox.add_child(_server_address_label)
 
 

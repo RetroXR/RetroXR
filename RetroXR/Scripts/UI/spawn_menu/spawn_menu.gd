@@ -362,9 +362,9 @@ func _init_web_server() -> void:
 	web_server = WebFileServer.new()
 	web_server.name = "WebFileServer"
 	web_server.pin = scraper_config.ensure_web_server_pin()
+	# Never started here: the Web File Manager is off at every launch and only the
+	# OPTIONS > File Server switch starts it (nothing about it is saved).
 	add_child(web_server)
-	if scraper_config.web_server_enabled:
-		web_server.start()
 
 
 # ── Top-level UI ──────────────────────────────────────────────────────────────
