@@ -39,8 +39,16 @@ static var enabled: bool = true
 static var curtain_up := -1
 
 
+## LoadingOverlay is looked up, never named: QualityManager preloads this script, and naming the autoload here made
+## compiling QualityManager compile LoadingOverlay, whose rig preloads the loading panel, whose theme code leads back:
+## a load cycle ("Parse Error: Busy" on loading_rig.tscn) that left SceneManager uncompiled, and a Quest booted to
+## nothing but "No viewport was marked with use_xr" (2026-11-29).
 static func _curtain() -> bool:
-	return LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
+	if curtain_up >= 0:
+		return curtain_up == 1
+	var tree := Engine.get_main_loop() as SceneTree
+	var overlay: Node = tree.root.get_node_or_null(^"LoadingOverlay") if tree != null else null
+	return overlay != null and bool(overlay.call("is_active"))
 
 ## The level each room needed last time, so a heavy room starts there instead of rediscovering it over its first
 ## minutes (the steps wait for the room to finish arriving: ~1.5 min of 35-45 fps in the Starlight Arcade, seen in

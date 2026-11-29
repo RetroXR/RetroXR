@@ -401,7 +401,11 @@ func _group_auto() -> void:
 	var st: Dictionary = gov.call("status")
 	_ok(int(st["level"]) == int(gov.get("_level")) and float(st["fps"]) > 0.0 and float(st["eye_set"]) == 2.0,
 		"auto/its live state says the step, the frame rate and the player's eye buffer", str(st))
+	# Asked for real (no switch), the governor finds the LoadingOverlay autoload by name.
 	gov_script.curtain_up = -1
+	LoadingOverlay.begin(&"quality_tests_curtain", "test")
+	_ok(bool(gov_script._curtain()), "auto/it sees a real loading curtain")
+	LoadingOverlay.end(&"quality_tests_curtain")
 	gov.free()
 	fake.free()
 	_restore_file(gov_script.LEVELS_PATH, saved_levels)
