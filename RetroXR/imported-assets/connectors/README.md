@@ -8,8 +8,8 @@ After a re-import, put the GLBs back to `generate_lods=false` and any extracted 
 
 | folder | source | worn by |
 |---|---|---|
-| `usb_a_plug/usb_a_plug.glb` | `generic/usb-a-plug/exports/usb_a_plug_mobile.glb` (14db39fe3) | `jvs_cable.tscn` End A; the GunCon 2 mod by path |
-| `usb_b_plug/usb_b_plug.glb` | `generic/usb-b-plug/exports/usb_b_plug_mobile.glb` (ba75cddd1) | `jvs_cable.tscn` End B (`PlugB0/Shell`, rolled half round about Z and 3.12 mm back: the scene says why) |
+| `usb_a_plug/usb_a_plug.glb` | `generic/usb-a-plug/exports/usb_a_plug_mobile.glb` (14db39fe3) | `jvs_cable.tscn` End A, end A of every `usb_*_cable`; the GunCon 2 mod by path |
+| `usb_b_plug/usb_b_plug.glb` | `generic/usb-b-plug/exports/usb_b_plug_mobile.glb` (ba75cddd1) | `jvs_cable.tscn` and `usb_b_cable.tscn` End B (`PlugB0/Shell`, rolled half round about Z and 3.12 mm back: the scene says why) |
 | `rj45_plug/rj45_plug.glb` | `generic/rj45-plug/exports/blue/rj45_plug_blue_mobile_clean.glb` (31693eed2) | both ends of `ethernet_cable.tscn` |
 | `jst_vl_plug/jst_vl_plug.glb` | `generic/jst-vl-plug/exports/naomi/jst_vl_plug_naomi_mobile_clean.glb` | both ends of `naomi_power_cable.tscn` |
 | `vga_plug/vga_plug.glb` | `generic/vga-plug/exports/blue/vga_plug_blue_mobile_clean.glb` | both ends of `vga_cable.tscn` |
@@ -37,6 +37,12 @@ After a re-import, put the GLBs back to `generate_lods=false` and any extracted 
 | `hdmi_micro_port/hdmi_micro_socket.glb` | `generic/hdmi-micro-socket/exports/black/hdmi_micro_socket_black_mobile_clean.glb (855108c0d)` | `hdmi_micro_port.tscn` (2.0 mm proud) |
 | `mini_displayport_plug/mini_displayport_plug.glb` | `generic/mini-displayport-plug/exports/black/mini_displayport_plug_black_mobile_clean.glb (855108c0d)` | `mini_displayport_cable` end A |
 | `mini_displayport_port/mini_displayport_socket.glb` | `generic/mini-displayport-socket/exports/black/mini_displayport_socket_black_mobile_clean.glb (855108c0d)` | `mini_displayport_port.tscn`, the tower's Mini DP OUT (2.2 mm proud) |
+| `usb_c_plug/usb_c_plug.glb` | `generic/usb-c-plug/exports/black/usb_c_plug_black_mobile_clean.glb (26c268675)` | `usb_c_cable` end B, both ends of `usb_c_c_cable` |
+| `usb_c_port/usb_c_socket.glb` | `generic/usb-c-socket/exports/black/usb_c_socket_black_mobile_clean.glb (26c268675)` | `usb_c_port.tscn`, for a mod's device (nothing shipped has one) |
+| `usb_micro_b_plug/usb_micro_b_plug.glb` | `generic/usb-micro-b-plug/exports/black/usb_micro_b_plug_black_mobile_clean.glb (26c268675)` | `usb_micro_b_cable` end B |
+| `usb_micro_b_port/usb_micro_b_socket.glb` | `generic/usb-micro-b-socket/exports/black/usb_micro_b_socket_black_mobile_clean.glb (26c268675)` | `usb_micro_b_port.tscn`, for a mod's device (nothing shipped has one) |
+| `usb_mini_b_plug/usb_mini_b_plug.glb` | `generic/usb-mini-b-plug/exports/black/usb_mini_b_plug_black_mobile_clean.glb (26c268675)` | `usb_mini_b_cable` end B |
+| `usb_mini_b_port/usb_mini_b_socket.glb` | `generic/usb-mini-b-socket/exports/black/usb_mini_b_socket_black_mobile_clean.glb (26c268675)` | `usb_mini_b_port.tscn`, for a mod's device (nothing shipped has one) |
 | `hdmi_port/hdmi_socket.glb` | `generic/hdmi-socket/exports/hdmi_socket.glb` (096cc328c; a short Blender script, not cartkit) | `hdmi_port.tscn` (`HdmiSocket`, 0.8 mm behind the zone: the plug stops on its surround) |
 | `hpdb50_plug/hpdb50_plug.glb` | `generic/hpdb50-plug/exports/naomi/hpdb50_plug_naomi_mobile_clean.glb` | both ends of `gd_cable.tscn` |
 | `jamma_plug/jamma_plug.glb` | `generic/jamma-plug/exports/keyed/jamma_plug_keyed_mobile_clean.glb` (the keyed model, d5aebc2ac) | both ends of `jamma_cable.tscn` (`Shell` turned half round about Z; its harness leaves along the plug's -Y, which the rope's exit axes say) |

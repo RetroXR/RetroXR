@@ -263,6 +263,12 @@ const DVI_A_VGA_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_a_vga_ca
 const HDMI_MINI_CABLE_SCENE := preload("res://Scenes/Objects/cables/hdmi_mini_cable.tscn")
 const HDMI_MICRO_CABLE_SCENE := preload("res://Scenes/Objects/cables/hdmi_micro_cable.tscn")
 const MINI_DISPLAYPORT_CABLE_SCENE := preload("res://Scenes/Objects/cables/mini_displayport_cable.tscn")
+## USB leads: USB-A to each device end, and USB-C at both ends.
+const USB_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_b_cable.tscn")
+const USB_MICRO_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_micro_b_cable.tscn")
+const USB_MINI_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_mini_b_cable.tscn")
+const USB_C_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_c_cable.tscn")
+const USB_C_C_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_c_c_cable.tscn")
 ## DVI-D and DisplayPort leads, a computer's to a set's.
 const DVI_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_cable.tscn")
 const DISPLAYPORT_CABLE_SCENE := preload("res://Scenes/Objects/cables/displayport_cable.tscn")
@@ -476,6 +482,11 @@ const LEAD_SCENES := {
 	"hdmi_mini_cable": HDMI_MINI_CABLE_SCENE,
 	"hdmi_micro_cable": HDMI_MICRO_CABLE_SCENE,
 	"mini_displayport_cable": MINI_DISPLAYPORT_CABLE_SCENE,
+	"usb_b_cable": USB_B_CABLE_SCENE,
+	"usb_micro_b_cable": USB_MICRO_B_CABLE_SCENE,
+	"usb_mini_b_cable": USB_MINI_B_CABLE_SCENE,
+	"usb_c_cable": USB_C_CABLE_SCENE,
+	"usb_c_c_cable": USB_C_C_CABLE_SCENE,
 	"wii_dterminal_cable": WII_DTERMINAL_CABLE_SCENE,
 	"ps2_dterminal_cable": PS2_DTERMINAL_CABLE_SCENE,
 	"balun_75_300": BALUN_SCENE,

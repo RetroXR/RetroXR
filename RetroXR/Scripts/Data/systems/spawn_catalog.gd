@@ -1253,12 +1253,22 @@ const ELECTRONICS := [
 	# An F-type lead into a PAL set's Belling-Lee aerial socket.
 	["F to Belling-Lee Adapter", "f_to_iec_adapter"],
 	["3.5 mm Cable",   "trs_cable"],
+	# A white (left) and a red (right) phono lead, a plug at each end: a deck's or a console's
+	# AUDIO OUT to a set's, an amplifier's or a speaker's AUDIO IN.
+	["Stereo RCA Cable", "stereo_rca_cable"],
 	# A 3.5 mm stereo plug to a white and a red phono jack: a PHONES jack's sound onto a pair of phono leads.
 	["3.5 mm to RCA Adapter", "trs_rca_adapter"],
 	# A SCART plug with three phono jacks: a composite lead into a set that has only SCART (composite quality).
 	["SCART Adapter", "scart_adapter"],
 	["Ethernet Cable", "ethernet_cable"],
 	["Ethernet Hub",   "ethernet_hub"],
+	# USB leads, USB-A at the host's end: a console's USB socket takes it. The device ends'
+	# sockets are UsbMicroBPort / UsbMiniBPort / UsbCPort, for a mod's device.
+	["USB-A to USB-B Cable",     "usb_b_cable"],
+	["USB-A to Micro-B Cable",   "usb_micro_b_cable"],
+	["USB-A to Mini-B Cable",    "usb_mini_b_cable"],
+	["USB-A to USB-C Cable",     "usb_c_cable"],
+	["USB-C to USB-C Cable",     "usb_c_c_cable"],
 	# Held, the loudspeakers offer their finishes: black, or the 1990s computer beige.
 	["Speakers",       "speaker_pair", SpeakerFinish.VARIANTS],
 	# Portable on-ear headphones on a 1.2 m cord: into any headphone jack (a handheld's, a set's).

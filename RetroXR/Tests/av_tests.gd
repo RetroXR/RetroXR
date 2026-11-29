@@ -167,6 +167,7 @@ func _run() -> void:
 		["routing/a tower on DVI and on DisplayPort: picture, and sound on DisplayPort only", _r_dvi_displayport],
 		["keys/a keyed plug seats the right way up in its socket", _k_keyed_plugs],
 		["routing/DVI, HDMI and DisplayPort variants: what fits what, and where it lands", _r_variants],
+		["routing/USB leads: each end fits its own socket only, and seats right way up", _r_usb],
 		["routing/a Wii on its D-Terminal lead: component, full color, stereo", _r_dterminal],
 		["routing/an aerial through the balun or the Belling-Lee adapter is the set's", _r_aerial_adaptors],
 		["routing/an N64 wears ONE multi-out, not a phono row", _r_n64_multi_out],
@@ -1264,6 +1265,43 @@ func _r_variants() -> void:
 		var model := socket.find_child(row[2], true, false) as Node3D
 		_ok(plug.global_basis.y.dot(model.global_basis.y) > 0.99 and plug.global_basis.z.dot(-model.global_basis.z) > 0.99,
 			"%s's plug seats right way up and into it" % row[2])
+
+
+## The USB leads (2026-11-29): USB-A at end A to each device end, and USB-C at both. Each device end fits
+## its own socket and no other's and seats right way up and into it; end A is USB-A, which is what a
+## console's USB socket takes (SystemPorts.accepts_usb_plug, system_tests usb/).
+func _r_usb() -> void:
+	var ports := {"usb_c": "res://Scenes/Objects/cables/usb_c_port.tscn",
+		"usb_micro_b": "res://Scenes/Objects/cables/usb_micro_b_port.tscn",
+		"usb_mini_b": "res://Scenes/Objects/cables/usb_mini_b_port.tscn"}
+	var models := {"usb_c": "UsbCSocket", "usb_micro_b": "UsbMicroBSocket", "usb_mini_b": "UsbMiniBSocket"}
+	for row: Array in [["usb_b_cable", "usb_a", "usb_b"], ["usb_micro_b_cable", "usb_a", "usb_micro_b"],
+			["usb_mini_b_cable", "usb_a", "usb_mini_b"], ["usb_c_cable", "usb_a", "usb_c"],
+			["usb_c_c_cable", "usb_c", "usb_c"]]:
+		var lead := await _variant_lead("res://Scenes/Objects/cables/%s.tscn" % row[0])
+		var a := lead.get_node("PlugA0") as Node3D
+		var b := lead.get_node("PlugB0") as Node3D
+		_check_eq(Connectors.of(a), row[1], "%s's end A is %s" % [row[0], row[1]])
+		_check_eq(Connectors.of(b), row[2], "and its end B %s" % row[2])
+		_ok(ScenePersistence.LEAD_SCENES.has(row[0]), "%s is a type a save can name" % row[0])
+		for key: String in ports:
+			var socket := (load(ports[key]) as PackedScene).instantiate() as XRToolsSnapZone
+			socket.position = Vector3(_spawned.size() * 2.0, 1.5, -1.0)
+			add_child(socket)
+			_spawned.append(socket)
+			_check_eq(b.is_in_group(socket.snap_require), key == row[2],
+				"%s's end B fits a %s socket: %s" % [row[0], key, key == row[2]])
+			_ok(not a.is_in_group(socket.snap_require) or key == row[1], "and its end A does not fit a %s one" % key)
+			if key != row[2]:
+				continue
+			socket.pick_up_object(b)
+			await _wait(6)
+			var model := socket.find_child(models[key], true, false) as Node3D
+			_ok(model != null and b.global_basis.y.dot(model.global_basis.y) > 0.99
+				and b.global_basis.z.dot(-model.global_basis.z) > 0.99,
+				"%s's %s plug seats right way up and into it" % [row[0], key])
+			socket.drop_object()
+			await _wait(6)
 
 
 ## A console with one hole in the back, and what the room does with it.
