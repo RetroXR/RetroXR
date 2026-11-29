@@ -1,4 +1,4 @@
-## UsbMiniBPort — a USB Mini-B receptacle, as on cameras, controllers and older handhelds; its wide side (+Y) up. A data socket: nothing in the room reads what runs down it
+## UsbMiniBPort â€” a USB Mini-B receptacle, as on cameras, controllers and older handhelds; its wide side (+Y) up. A data socket: nothing in the room reads what runs down it
 ## yet, so it is a plain Port, for a mod's device to stand where its own socket is. RetroXR-models generic/usb-mini-b-socket.
 class_name UsbMiniBPort
 extends Port
