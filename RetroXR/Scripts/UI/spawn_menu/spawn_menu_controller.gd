@@ -118,6 +118,8 @@ const _SIZE_MAX       := Vector2(2.2, 1.8)     # double it
 var _grab_active: bool = false
 var _grab_ctrl: XRController3D = null
 var _grab_distance: float = 0.0  # distance along pointer ray
+## Each hand's grip last frame (controller -> held): the menu is taken on a press, never by a grip held from before.
+var _grip_was: Dictionary = {}
 
 ## The "press this for the menu" popup. Lives on the player — by the left hand
 ## in VR, in the corner of the view on desktop — not on any spawned object.
@@ -627,6 +629,7 @@ func _process_menu(delta: float) -> void:
 	# VRInputMapper owns locomotion nodes when disabled — only touch them here
 	# if a pointer is actually aimed at a core options panel.
 	if not menu_visible:
+		_note_grips()
 		_process_core_options_scroll(delta)
 		return
 
@@ -960,6 +963,15 @@ func _process_grab(delta: float, right_over: bool, left_over: bool) -> void:
 			_try_start_grab(_right_ctrl, _right_pointer, true)
 		if not _grab_active and left_over and _left_ctrl:
 			_try_start_grab(_left_ctrl, _left_pointer, true)
+	_note_grips()
+
+
+## Each hand's grip as it was this frame, the menu open or not: a grab of the menu
+## starts on a PRESS, and a grip held since before the menu opened is not one.
+func _note_grips() -> void:
+	for ctrl: XRController3D in [_right_ctrl, _left_ctrl]:
+		if ctrl != null:
+			_grip_was[ctrl] = ctrl.get_float("grip") >= _GRIP_THRESHOLD
 
 
 func _try_start_grab(ctrl: XRController3D, _pointer: XRToolsFunctionPointer, over_menu: bool) -> void:
@@ -967,9 +979,18 @@ func _try_start_grab(ctrl: XRController3D, _pointer: XRToolsFunctionPointer, ove
 		return
 	if ctrl.get_float("grip") < _GRIP_THRESHOLD:
 		return
-	# Don't steal the grip if the controller's FunctionPickup is already ray-grabbing an object
+	# Only a grip pressed while pointing at the menu takes it. Started by a grip
+	# that was HELD, a hand carrying a console grabbed the menu the moment its ray
+	# swept across it, and dragged the menu off with the console (2026-11-29).
+	if bool(_grip_was.get(ctrl, false)):
+		return
+	# Nor from a hand that holds something, or is pulling something in by its ray.
 	for child in ctrl.get_children():
-		if child is XRToolsFunctionPickup and child.is_ray_grabbing():
+		if child is XRToolsFunctionPickup and (child.is_ray_grabbing()
+				or is_instance_valid((child as XRToolsFunctionPickup).picked_up_object)):
+			print("[SpawnMenu] grip pressed over the menu by a hand holding %s: the menu is not taken" % (
+				(child as XRToolsFunctionPickup).picked_up_object.name if is_instance_valid(
+					(child as XRToolsFunctionPickup).picked_up_object) else "a ray grab"))
 			return
 	_grab_active = true
 	_grab_ctrl = ctrl

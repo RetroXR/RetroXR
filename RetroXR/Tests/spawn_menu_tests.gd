@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _group_cartridges()
 	_group_counts()
 	_group_tokens()
+	await _group_menu_grab()
 	_group_parse_token()
 	await _group_colors()
 	_group_formats()
@@ -983,6 +984,57 @@ func _group_counts() -> void:
 		"counts/just under a million is still thousands")
 	_eq(SystemGridBrowser._compact_count(1000000), "1.0M",
 		"counts/a million becomes millions")
+
+
+# ── grab/ — the menu is taken by a grip PRESSED on it, by an empty hand ──────
+
+## A hand carrying a console with its grip held grabbed the menu as soon as its
+## ray crossed it, and dragged the menu off with the console (2026-11-29): the
+## grab started on a grip HELD, and only a ray grab in progress was let off.
+func _group_menu_grab() -> void:
+	var origin := XROrigin3D.new()
+	add_child(origin)
+	var ctrl := XRController3D.new()
+	ctrl.tracker = &"grab_test_hand"
+	origin.add_child(ctrl)
+	var pickup := XRToolsFunctionPickup.new()
+	pickup.enabled = false
+	ctrl.add_child(pickup)
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"grab_test_hand"
+	XRServer.add_tracker(tracker)
+	# The menu's controller, its grab alone: kept out of the tree (its _ready builds the menu).
+	var menu := Node3D.new()
+	menu.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	menu.set("_right_ctrl", ctrl)
+	var frame := func(grip: float) -> void:
+		tracker.set_input(&"grip", grip)
+		await get_tree().process_frame
+		menu.call("_process_grab", 0.016, true, false)
+	await frame.call(0.0)
+	await frame.call(1.0)
+	_ok(bool(menu.get("_grab_active")), "grab/a grip pressed on the menu by an empty hand takes it")
+	await frame.call(0.0)
+	_ok(not bool(menu.get("_grab_active")), "grab/and letting go lets it go")
+
+	# Held from before the ray reached the menu: no press, no grab.
+	menu.set("_grip_was", {ctrl: true})
+	await frame.call(1.0)
+	_ok(not bool(menu.get("_grab_active")), "grab/a grip held from before is not a press on the menu")
+	await frame.call(0.0)
+
+	# Pressed while the hand holds something.
+	var held := Node3D.new()
+	add_child(held)
+	pickup.picked_up_object = held
+	await frame.call(1.0)
+	_ok(not bool(menu.get("_grab_active")), "grab/a hand holding something never takes the menu")
+	pickup.picked_up_object = null
+	held.queue_free()
+	XRServer.remove_tracker(tracker)
+	menu.free()
+	origin.queue_free()
+	await get_tree().process_frame
 
 
 # ── tokens/ — what a console row asks SpawnMenuController for ─────────────────
