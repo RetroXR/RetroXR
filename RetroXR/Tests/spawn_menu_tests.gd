@@ -462,7 +462,7 @@ func _group_previews() -> void:
 			and MenuThumbBaker.has_shipped_copy("pad"),
 		"previews/a pack's copy is taken when its mod alone shapes the thing", str(MenuThumbBaker.mod_copy_of("pad")))
 	_ok(not MenuThumbBaker.mod_copy_of("mod:a.shell:thing").is_empty(), "previews/and of the mod's own thing")
-	_ok(ModPreviews.unbaked().is_empty(), "previews/every running mod ships previews: nothing to walk the pages for")
+	_ok(ModPreviews.unbaked().is_empty(), "previews/every running mod ships previews: none is legacy")
 
 	run.call(both, {"a.shell": shell, "a.phones": phones})
 	_ok(not MenuThumbBaker.mod_copy_of("pad").is_empty(),
@@ -474,7 +474,7 @@ func _group_previews() -> void:
 	run.call(both, {"a.shell": shell})
 	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty() and MenuThumbBaker.needs_own_build("pad"),
 		"previews/an old pack that matches the thing too: no copy fits, it is built here")
-	_ok(ModPreviews.unbaked() == PackedStringArray(["a.phones"]), "previews/and the old pack is named for the walk")
+	_ok(ModPreviews.unbaked() == PackedStringArray(["a.phones"]), "previews/and the old pack is named as legacy")
 
 	run.call({"a.shell": "a.shell@1.1.0"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
 	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a copy baked at another version is refused")

@@ -897,27 +897,7 @@ var _prebuilding := false
 ## Whether a thing may be built for real now: on a desk, always; on a headset only
 ## behind a loading curtain (or while prebuild runs).
 func may_build_now() -> bool:
-	if hold_builds and not _prebuilding:
-		return false
 	return not headset_rules() or _prebuilding or _curtain_up()
-
-
-## Set while the menu walks its pages for the mods' things (SpawnView._want_mods_things):
-## what the tiles ask for then is only WANTED, and prebuild builds it after, counted
-## on the curtain. Built as each tile asked, 356 things went one by one under a
-## curtain that said nothing of how many were left (Quest, 2026-11-29).
-var hold_builds := false
-
-
-## Whether nothing is being built or waits to be: what the walk waits for before
-## it lets go of hold_builds.
-func queue_idle() -> bool:
-	return not _busy and _queue.is_empty()
-
-
-## How many asks wait in the queue.
-func queue_size() -> int:
-	return _queue.size()
 
 
 ## Whether a thing of `cost_class` is skipped as slow: on a headset, in front

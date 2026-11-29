@@ -3407,14 +3407,22 @@ func _prepare_menu() -> void:
 	# running mod changes are built in its look behind this curtain, not left as
 	# the shipped primitive until a tile asks and the NEXT launch builds them.
 	var headset := MenuThumbBaker.headset_rules()
-	# Held through the mods' walk and the builds: the room's own curtain lifts as soon as
-	# the room is in (a second, on a desk), and prebuild builds only behind one.
+	# Held through the builds: the room's own curtain lifts as soon as the room is in
+	# (a second, on a desk), and prebuild builds only behind one.
 	var held := headset and LoadingOverlay.is_active()
 	if held:
 		LoadingOverlay.begin(MENU_PREP_OWNER, "Building menu preview", 0.5)
 	if headset:
 		_thumbs.want_changed_things()
-		await _want_mods_things()
+		# What a pack with no previews ADDS (a console's model, a GunCon) is on no
+		# list: its tile asks for it the first time it is shown, and it is built
+		# behind the next curtain. The pages are not walked for it at boot any more
+		# (2026-11-29): that walk built a whole menu's worth behind the curtain once
+		# per mod list, for one legacy pack's tile, and ran a Quest out of memory.
+		var unbaked := ModPreviews.unbaked()
+		if not unbaked.is_empty():
+			print("[SpawnView] %d running mod(s) ship no previews (%s): their things are built when a tile first asks"
+				% [unbaked.size(), ", ".join(unbaked)])
 	await _thumbs.prebuild()
 	if held:
 		LoadingOverlay.end(MENU_PREP_OWNER)
@@ -3423,50 +3431,10 @@ func _prepare_menu() -> void:
 const MENU_PREP_OWNER := &"menu_prep"
 
 
-## The things the running mods ADD (a console's model, a GunCon) are on no shipped
-## list: when the mods change (and only then), the pages are walked hidden behind
-## the curtain for them, and each with no copy yet is built there too. A few
-## seconds, once per mod list; before, each waited for its tile to be seen and was
-## built the launch after.
-const MODS_WALK_FILE := "user://menu_thumbs/mods_walk.txt"
-
-
-func _want_mods_things() -> void:
-	# Only for mods packed with no previews (ModPreviews): one that has them says
-	# what it adds, and want_changed_things has already asked for what does not fit.
-	var unbaked := ModPreviews.unbaked()
-	var stamp := "\n".join(PackedStringArray([str(MenuThumbBaker.VERSION), ",".join(unbaked),
-		",".join(Mods.fingerprint())])).md5_text()
-	if unbaked.is_empty():
-		print("[SpawnView] every running mod ships its previews: no walk through the pages")
-		return
-	if not LoadingOverlay.is_active() \
-			or FileAccess.get_file_as_string(MODS_WALK_FILE).strip_edges() == stamp:
-		return
-	LoadingOverlay.set_phase(MENU_PREP_OWNER, "Looking through the menu for the mods' things", 0.1)
-	_thumbs.hold_builds = true
-	var tokens := await collect_page_tokens()
-	# What the pages' tiles asked for is wanted, not built: wait for the last of
-	# their asks to be taken, then let prebuild build the lot with a count.
-	var until := Time.get_ticks_msec() + 60000
-	while not _thumbs.queue_idle() and Time.get_ticks_msec() < until:
-		LoadingOverlay.set_phase(MENU_PREP_OWNER, "Listing the mods' things (%d left)" % _thumbs.queue_size(), 0.2)
-		await get_tree().process_frame
-	if not _thumbs.queue_idle():
-		print("[SpawnView] the mods' walk let go of the builds with %d asks still queued" % _thumbs.queue_size())
-	_thumbs.hold_builds = false
-	var added := _thumbs.want_own(tokens)
-	print("[SpawnView] the mods' pages stand for %d things: %d to be built behind this curtain" % [tokens.size(), added])
-	var out := FileAccess.open(MODS_WALK_FILE, FileAccess.WRITE)
-	if out != null:
-		out.store_string(stamp)
-		out.close()
-
-
 ## Every token the menu's pages stand for, with every color a tile turns to:
 ## walks the spawn tabs and each system's page as a player would open them.
-## For the ship step (menu_look_probe --copies), and behind the curtain for the
-## things the running mods add (_want_mods_things).
+## For the ship step (menu_look_probe --copies) and the preview bake
+## (DevTools/mods/bake_previews --tokens=walk); never at a player's boot.
 
 
 ## Rows only a headset's menu has: shipped too, though a desk never shows them.

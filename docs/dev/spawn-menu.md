@@ -135,8 +135,11 @@ thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the
   match it, less those that say noop) are exactly its `with`, at those versions, with its
   `needs` running and the game's own thing unchanged since (`base` = the game manifest's
   `s`).** Anything else (an old pack with no manifest, another format, a mod nobody baked
-  with) has no copy and is built behind a curtain as before, and `_want_mods_things`'s walk
-  runs only for running mods with no previews (`ModPreviews.unbaked`).
+  with) has no copy and is built behind a curtain as before. **What a pack with no previews
+  (`ModPreviews.unbaked`) ADDS is built only once its tile has asked** (wanted, then built
+  behind the next curtain). The boot walk through every page for it (`_want_mods_things`)
+  was REMOVED on 2026-11-29: it built a whole menu's worth once per mod list, for the one
+  legacy pack left (`xenu.ps1pad`), and that walk ran a Quest out of memory. Never bring it back.
 - **The bake must be repeatable or it proves nothing**: `--fixed-fps 60`, no gravity on the
   stage, `seed()` by token, 45 frames' settle (`SHIP_SETTLE_FRAMES`), a font compared by
   name (its settings hold the glyph cache) and a TV's per-instance glass-wear flip left out.
