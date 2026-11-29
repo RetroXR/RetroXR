@@ -35,10 +35,21 @@ const AFTER_STEP_SEC := 3.0
 const SLOW_SHARE := 0.97
 
 static var enabled: bool = true
+## A suite's switch: -1 is the truth (LoadingOverlay), 1 and 0 say a curtain is up or is not.
+static var curtain_up := -1
+
+
+static func _curtain() -> bool:
+	return LoadingOverlay.is_active() if curtain_up < 0 else curtain_up == 1
 
 ## The level each room needed last time, so a heavy room starts there instead of rediscovering it over its first
 ## minutes (the steps wait for the room to finish arriving: ~1.5 min of 35-45 fps in the Starlight Arcade, seen in
-## the headset 2026-11-13). Keyed by the room's scene_id. Only ever raised; a cache, not a setting.
+## the headset 2026-11-13). Only ever raised; a cache, not a setting.
+##
+## Keyed by the room AND the player's settings it was measured at (_settings_key): keyed by the room alone, a
+## bedroom stepped all the way down at a 2.0x eye buffer started at step 6/6 (0.8x, MSAA off) at every setting
+## after it, for good, though the empty room holds 72 fps at 2.0x (Quest 3, 2026-11-29). Old room-only keys
+## are not read.
 const LEVELS_PATH := "user://quality_governor.json"
 var _room_id := ""
 
@@ -55,6 +66,11 @@ var _elapsed := 0.0
 var _slow := 0
 var _armed := false
 var _content_ready := false
+## The last window's frame rate and the rate it was held against, for the Graphics page (status()).
+var _last_fps := -1.0
+var _last_rate := -1.0
+## A loading curtain is up: nothing is judged, and the window starts again when it lifts.
+var _curtained := false
 
 
 ## A new room: start again from the player's own settings.
@@ -64,7 +80,8 @@ func room_entered(room_id: String) -> void:
 		print("[QualityGovernor] %s: back to the player's settings" % room_id)
 	_level = 0
 	_room_id = room_id
-	var remembered := int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(room_id, 0))
+	_last_fps = -1.0
+	var remembered := _remembered_level()
 	# Off (vrsprobe "no_governor") means off: a remembered level applied anyway made the control arm a copy of the
 	# governed one.
 	if remembered > 0 and enabled and on:
@@ -97,7 +114,7 @@ func set_on(value: bool) -> void:
 		return
 	var remembered := 0
 	if enabled and not _room_id.is_empty():
-		remembered = int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(_room_id, 0))
+		remembered = _remembered_level()
 	print("[QualityGovernor] %s: switched on" % _room_id)
 	if remembered > 0:
 		_apply_remembered(mini(remembered, STEPS.size()))
@@ -108,6 +125,23 @@ func _process(delta: float) -> void:
 	if not enabled or not on or qm == null:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
+	# Behind a loading curtain the frames are the loading's, not the room's: the
+	# menu built 541 previews behind one for 8.6 minutes at 46-67 fps, and a room
+	# judged on them was stepped down for good (2026-11-29). Nothing counts while
+	# one is up, and a room is not "arrived" before the last one has lifted.
+	if _curtain():
+		if not _curtained:
+			_curtained = true
+			print("[QualityGovernor] %s: a loading curtain is up: not judging the room" % _room_id)
+		_frames = 0
+		_elapsed = 0.0
+		_slow = 0
+		_spawned_since = now
+		return
+	if _curtained:
+		_curtained = false
+		_wait = AFTER_STEP_SEC
+		print("[QualityGovernor] %s: the curtain is down" % _room_id)
 	if not _armed:
 		var count := get_tree().get_nodes_in_group("spawned").size()
 		if count != _spawned:
@@ -131,6 +165,8 @@ func _process(delta: float) -> void:
 	_frames = 0
 	_elapsed = 0.0
 	var rate: float = qm.call("effective_display_rate")
+	_last_fps = fps
+	_last_rate = rate
 	if rate <= 0.0 or fps >= rate * SLOW_SHARE:
 		_slow = 0
 		return
@@ -170,10 +206,57 @@ func _apply(s: Dictionary) -> void:
 func _remember() -> void:
 	if _room_id.is_empty():
 		return
+	var key := _settings_key()
 	var levels := JsonStore.read_dict(LEVELS_PATH, "QualityGovernor")
-	if int(levels.get(_room_id, 0)) < _level:
-		levels[_room_id] = _level
+	if int(levels.get(key, 0)) < _level:
+		levels[key] = _level
 		JsonStore.write_dict(LEVELS_PATH, levels, "QualityGovernor")
+
+
+## The room and the player's settings a level was measured at: the same room at another eye buffer, anti-aliasing,
+## foveation or refresh rate is judged afresh.
+func _settings_key() -> String:
+	if qm == null:
+		return _room_id
+	return "%s|eye %.2f|msaa %d|fov %d|%.0f Hz" % [_room_id, float(qm.get("eye_buffer_scale")),
+		int(qm.get("msaa_3d")), int(qm.get("foveation_level")), float(qm.call("effective_display_rate"))]
+
+
+func _remembered_level() -> int:
+	var level := int(JsonStore.read_dict(LEVELS_PATH, "QualityGovernor").get(_settings_key(), 0))
+	if level > 0:
+		print("[QualityGovernor] %s: remembered step %d for these settings (%s)" % [_room_id, level, _settings_key()])
+	return level
+
+
+## What it is doing now, for the Graphics page: {on, state ("off", "loading", "arriving", "watching", "lowest"),
+## level, steps, fps, rate, eye (the eye buffer drawn now), eye_set (the player's), msaa (now), msaa_set, cull}.
+func status() -> Dictionary:
+	var state := "off"
+	if enabled and on:
+		if _curtain():
+			state = "loading"
+		elif not _armed:
+			state = "arriving"
+		elif _level >= STEPS.size():
+			state = "lowest"
+		else:
+			state = "watching"
+	var eye_set := float(qm.get("eye_buffer_scale")) if qm != null else 1.0
+	var eye := eye_set
+	var cull := -1.0
+	var msaa_set := int(qm.get("msaa_3d")) if qm != null else 0
+	var msaa := msaa_set
+	for i in _level:
+		var s: Dictionary = STEPS[i]
+		if s.has("eye"):
+			eye = minf(eye, float(s["eye"]))
+		if s.has("cull"):
+			cull = float(s["cull"])
+		if s.has("msaa"):
+			msaa = int(s["msaa"])
+	return {"on": enabled and on, "state": state, "level": _level, "steps": STEPS.size(), "fps": _last_fps,
+		"rate": _last_rate, "eye": eye, "eye_set": eye_set, "msaa": msaa, "msaa_set": msaa_set, "cull": cull}
 
 
 func _step(fps: float, rate: float) -> void:

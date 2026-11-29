@@ -296,6 +296,20 @@ func _build(vr_mode: bool) -> void:
 			+ "the refresh rate: small far-off parts first, then Eye Buffer and Anti-Aliasing. "
 			+ "Your own settings are kept, and lighter rooms use them in full. Off, every room "
 			+ "is drawn exactly as set here, however slowly."))
+		# What it is doing in this room right now, read twice a second while the page shows.
+		var live := MenuStyle.label("", 20, MenuStyle.COLOR_LICENSE)
+		live.name = "GovernorLive"
+		live.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vbox.add_child(live)
+		var tick := Timer.new()
+		tick.wait_time = 0.5
+		tick.autostart = true
+		live.add_child(tick)
+		var show_live := func() -> void:
+			if live.is_visible_in_tree():
+				live.text = governor_line(QualityManager.governor_status())
+		tick.timeout.connect(show_live)
+		show_live.call()
 
 	MenuStyle.section(vbox, "Detail")
 	_msaa_opt = VRDropdown.create("Anti-Aliasing",
@@ -462,6 +476,39 @@ func _on_window_settled(key: String) -> void:
 ## Push QualityManager's current values back into the rows, so choosing a preset
 ## moves them and moving one of them shows Custom. select_id() does not re-emit,
 ## so this cannot loop back into the handlers that call it.
+## The governor's live line under its switch (QualityManager.governor_status()): what this room is drawn at now.
+static func governor_line(st: Dictionary) -> String:
+	if st.is_empty():
+		return ""
+	if not bool(st.get("on", false)):
+		return "Now: off. This room is drawn exactly as set."
+	var fps := float(st.get("fps", -1.0))
+	var rate := float(st.get("rate", -1.0))
+	var speed := " %.0f fps of %.0f." % [fps, rate] if fps >= 0.0 and rate > 0.0 else ""
+	match str(st.get("state", "")):
+		"loading":
+			return "Now: waiting for the loading screen to finish. Nothing is judged behind it."
+		"arriving":
+			return "Now: waiting for this room to finish arriving before judging it."
+	var level := int(st.get("level", 0))
+	if level == 0:
+		return "Now: your settings in full.%s" % speed
+	var msaa_names := ["Off", "2×", "4×", "8×"]
+	var parts := PackedStringArray()
+	var eye := float(st.get("eye", 1.0))
+	var eye_set := float(st.get("eye_set", 1.0))
+	if eye < eye_set - 0.001:
+		parts.append("Eye Buffer %.2f× (yours %.2f×)" % [eye, eye_set])
+	var msaa := int(st.get("msaa", 0))
+	var msaa_set := int(st.get("msaa_set", 0))
+	if msaa != msaa_set:
+		parts.append("Anti-Aliasing %s (yours %s)" % [msaa_names[clampi(msaa, 0, 3)], msaa_names[clampi(msaa_set, 0, 3)]])
+	if float(st.get("cull", -1.0)) > 0.0:
+		parts.append("small far-off parts hidden (%.0f)" % float(st["cull"]))
+	return "Now: step %d of %d%s: %s.%s" % [level, int(st.get("steps", 0)),
+		" (the lowest)" if level >= int(st.get("steps", 0)) else "", ", ".join(parts), speed]
+
+
 func _sync_rows() -> void:
 	if _preset_opt:
 		_preset_opt.select_id(int(QualityManager.preset))

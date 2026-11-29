@@ -1661,6 +1661,11 @@ func _match_physics_rate(display_hz: float) -> void:
 
 
 ## Whether this session has a quality governor to switch: a headset on the mobile renderer.
+## The governor's live state (quality_governor.gd status()), or {} where there is none.
+func governor_status() -> Dictionary:
+	return _governor.call("status") if _governor != null else {}
+
+
 func supports_auto_adjust() -> bool:
 	return _governor != null
 

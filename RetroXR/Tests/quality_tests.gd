@@ -59,6 +59,7 @@ func _ready() -> void:
 	_group_lights()
 	_group_foveation()
 	_group_auto()
+	_group_governor_line()
 	await _group_rtx()
 	await _group_decals()
 
@@ -323,6 +324,9 @@ func _group_effective() -> void:
 
 ## Stands in for QualityManager under a governor: it records the levers pulled.
 class FakeQuality extends Node:
+	var eye_buffer_scale := 1.75
+	var msaa_3d := 1
+	var foveation_level := 2
 	var cull := -1.0
 	var eye := -1.0
 	var msaa_restored := 0
@@ -346,8 +350,8 @@ func _group_auto() -> void:
 		"auto/the retired performance levels are no longer written")
 
 	var gov_script := QM.QUALITY_GOVERNOR
+	gov_script.curtain_up = 0
 	var saved_levels: Variant = _snapshot_file(gov_script.LEVELS_PATH)
-	JsonStore.write_dict(gov_script.LEVELS_PATH, {"quality_tests_room": 2}, "quality")
 	var fake := FakeQuality.new()
 	var gov: Node = gov_script.new()
 	gov.set("qm", fake)
@@ -355,6 +359,10 @@ func _group_auto() -> void:
 	add_child(fake)
 	add_child(gov)
 	gov.set_process(false)
+	# Remembered for the room AT these settings; the room alone is not read.
+	gov.set("_room_id", "quality_tests_room")
+	JsonStore.write_dict(gov_script.LEVELS_PATH, {"quality_tests_room": 6,
+		str(gov.call("_settings_key")): 2}, "quality")
 	gov.call("room_entered", "quality_tests_room")
 	gov.call("_apply_remembered", 2)
 	_ok(fake.cull < 0.0 and fake.eye < 0.0, "auto/off, a room's remembered step is not applied")
@@ -371,10 +379,47 @@ func _group_auto() -> void:
 	gov.call("set_on", false)
 	_ok(fake.cull == -1.0 and fake.eye == -1.0 and fake.msaa_restored == 1 and int(gov.get("_level")) == 0,
 		"auto/switched off, the player's own settings come back at once")
+
+	# At other settings the room starts afresh: a level measured at 1.75x is not 2.0x's.
+	fake.eye_buffer_scale = 2.0
+	gov.call("set_on", true)
+	_ok(int(gov.get("_level")) == 0 and fake.cull < 0.0,
+		"auto/at other settings, the room's remembered step is not taken", "level %d" % int(gov.get("_level")))
+
+	# Behind a loading curtain nothing is judged, however slow; it counts once the curtain is down.
+	gov_script.curtain_up = 1
+	gov.set("_armed", true)
+	gov.set("_wait", 0.0)
+	for i in 40:
+		gov.call("_process", 0.5)
+	_ok(int(gov.get("_level")) == 0 and str((gov.call("status") as Dictionary)["state"]) == "loading",
+		"auto/behind a loading curtain a slow room is not stepped down", "level %d" % int(gov.get("_level")))
+	gov_script.curtain_up = 0
+	for i in 40:
+		gov.call("_process", 0.5)
+	_ok(int(gov.get("_level")) > 0, "auto/with the curtain down it is (the control)")
+	var st: Dictionary = gov.call("status")
+	_ok(int(st["level"]) == int(gov.get("_level")) and float(st["fps"]) > 0.0 and float(st["eye_set"]) == 2.0,
+		"auto/its live state says the step, the frame rate and the player's eye buffer", str(st))
+	gov_script.curtain_up = -1
 	gov.free()
 	fake.free()
 	_restore_file(gov_script.LEVELS_PATH, saved_levels)
 	_live.apply_msaa()
+
+
+## The line under the switch on the Graphics page.
+func _group_governor_line() -> void:
+	var line := func(st: Dictionary) -> String: return SpawnMenuGraphicsView.governor_line(st)
+	_ok(str(line.call({})).is_empty(), "line/no governor (a desk): nothing")
+	_ok(str(line.call({"on": false})).contains("off"), "line/off says so")
+	_ok(str(line.call({"on": true, "state": "loading"})).contains("loading screen"), "line/behind a curtain says it waits")
+	_ok(str(line.call({"on": true, "state": "watching", "level": 0, "fps": 72.0, "rate": 72.0})) 			== "Now: your settings in full. 72 fps of 72.", "line/at step 0, the player's settings in full",
+		str(line.call({"on": true, "state": "watching", "level": 0, "fps": 72.0, "rate": 72.0})))
+	var low := str(line.call({"on": true, "state": "lowest", "level": 6, "steps": 6, "fps": 70.0, "rate": 72.0,
+		"eye": 0.8, "eye_set": 2.0, "msaa": 0, "msaa_set": 1, "cull": 40.0}))
+	_ok(low.contains("step 6 of 6") and low.contains("0.80× (yours 2.00×)") and low.contains("Off (yours 2×)")
+			and low.contains("70 fps of 72"), "line/a lowered room names each thing lowered, and the player's own", low)
 
 
 # ── foveation/ — the density map's shape ─────────────────────────────────────

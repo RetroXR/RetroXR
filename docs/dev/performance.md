@@ -682,6 +682,22 @@ the limit and the GPU became it.
 - Script profile (`vrsprobe` `profile_scripts`, debug): 7.7 ms a frame in 619 callbacks of 127 scripts; the 213
   grab drivers are 0.9 ms (call overhead, the rest early-out), everything else 0.05-0.6 ms each.
 
+### The governor judges loaded rooms at the player's settings (2026-11-29)
+
+A Quest's bedroom was stored at step 6/6 (eye 0.8x, MSAA off) at a 2.0x eye buffer, though the EMPTY bedroom holds
+72 fps at 2.0x with the governor off (`VrApi`: 72.4 and 72.5 fps, App 8.3-8.6 ms, MSAA 2x, foveation 2, a still
+headset). Two causes, both fixed in `quality_governor.gd`:
+
+- It judged the room behind a loading curtain: the menu built 541 previews behind one for 8.6 minutes at 46-67 fps.
+  Nothing is judged while `LoadingOverlay` is up, and a room's arrival waits for the last curtain to lift.
+- Its memory was keyed by the room alone and only ever raised, so one bad session stuck at every setting after it. It
+  is now keyed by the room AND the settings it was measured at (eye buffer, MSAA, foveation, refresh rate); old
+  room-only keys are not read.
+
+The Graphics page shows the governor's live state under its switch (`QualityManager.governor_status()`,
+`SpawnMenuGraphicsView.governor_line`): the step, what each step lowered against the player's own value, and the
+last window's frame rate. `quality_tests` `auto/` `line/`.
+
 ### Physics ticks once per displayed frame on a headset (2026-11-13, late)
 
 With the quality governor at its last step the room held 68-71, not 72, with the GPU at 88-92% and App ~11.4 ms:
