@@ -425,12 +425,13 @@ brick (`PowerBrick`) and the RF switch (`RfSwitch`):
 
 `link_tests`: the body/cord structure, plugs hanging from a held block within their own
 cord, the seated-plug collision exception, the pose round trip. `DevTools/link/` has no
-render probe for it yet; how it looks in a headset is OWED. **`xenu.gbalink`
-(RetroXR-models `mods/xenu.gbalink`) still assumes the old block**: its `junction.gd`
-looks for the block on a mid-cord rope point (it no longer finds one and does nothing),
-and its 29 mm model leaves the cords at its `CableAnchorA/B` while the game's `AttachA/B`
-are the 17 mm stand-in's faces, with the 17 mm collider. To follow, the mod should move
-`AttachA`/`AttachB` onto its anchors, fit the collider, and drop `CordLine`.
+render probe for it yet; how it looks in a headset is OWED. **`xenu.gbalink` 0.2.0
+(RetroXR-models `mods/xenu.gbalink`) follows it**: on a junction that is a body it moves
+`AttachA`/`AttachB` onto its model's `CableAnchorA/B` (+-13.45 mm, matched by side) and
+fits the collider and laser box to the model (28.9 x 20 x 28.9 mm, shapes of each lead's
+own), and adds no `CordLine`; on an older game it still lays the block along the one
+cord. Its ferrite rides `RopeB` (end B's cord) where there is one. Rendered windowed with
+the mod installed: the loose block rests on its faces, each cord leaving its hole.
 
 ### Plug families
 
