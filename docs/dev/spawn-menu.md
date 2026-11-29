@@ -104,8 +104,11 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   wholly behind the panel's face, the list clips the hole, and the shell's backdrop is
   painted SOLID whatever the theme's `bg` alpha (at 0.97 a cut row's boxes showed faintly
   behind the header). A cut tile is never lifted or turned, the two that come forward out of
-  the panel. `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a
-  cut row straight on and from below. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
+  the panel. **And only where the panel reaches past the cut by the box's own depth**
+  (`_hidden_by_panel`): the list runs to the panel's bottom edge, and a box cut there hung out
+  under the menu, seen from above (Quest, 2026-11-29), so a tile cut there shows its picture.
+  `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a cut row straight
+  on, from below and from above. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
 
 ## Mods' previews (2026-11-29)
 
