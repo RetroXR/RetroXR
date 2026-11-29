@@ -1,10 +1,11 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Objects/cables/link/link_cable.gd" id="1_cablescript"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/link/link_plug.gd" id="2_plugscript"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_pickhigh"]
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="4_snapgp"]
 [ext_resource type="PackedScene" path="res://Scenes/Objects/cables/link_port.tscn" id="5_linkport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/link/link_junction_body.gd" id="6_junctionbody"]
 
 ; PLACEHOLDER GEOMETRY. Two boxes, not a model.
 ;
@@ -78,6 +79,14 @@ size = Vector3(0.017, 0.017, 0.017)
 [sub_resource type="StandardMaterial3D" id="Mat_junction"]
 albedo_color = Color(0.32, 0.3, 0.55, 1)
 roughness = 0.65
+
+; The block's collider is the block, and its laser target the same box: PointerFit's
+; padding rule (above) holds for it too.
+[sub_resource type="BoxShape3D" id="BoxShape3D_junction"]
+size = Vector3(0.017, 0.017, 0.017)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_junction_pointer"]
+size = Vector3(0.017, 0.017, 0.017)
 
 ; A 1.2 m GBA link cable: ONE cord, a link plug at each end.
 ;
@@ -183,22 +192,59 @@ script = ExtResource("3_pickhigh")
 transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 
 ; -- The junction ---------------------------------------------------------------
-; top_level because it RIDES the cord rather than hanging off the cable's origin:
-; LinkCable places it on a rope particle every physics frame, and a socket that
-; did not move with the lead it is moulded into would read as broken.
+; A BODY between the two cords, as an in-line AC adapter's brick is (PowerBrick) and
+; the RF switch's box (RfSwitch): the lead is two ropes, end A's 0.30 m from the
+; block to the purple plug and end B's 0.90 m from it to the grey one, and the block
+; lies on the table, hangs and swings on its cords and can be picked up by itself.
+; Nearer the master end, as on the real cable. LinkCable tethers it (a loose plug is
+; reeled in to it, and it is hauled after a held plug) and saves its pose.
+;
+; Laid 0.24 m from end A on the line between the plugs, so both cords start slack
+; (0.24 of 0.30 and 0.72 of 0.90, the 0.8 the single cord had). Turned half round
+; about Y so its -Z runs toward end B, the frame the socket below is authored in.
 ;
 ; Its own socket is a full LinkPort, not a decoration. A junction that looked
 ; like a socket and refused a plug would be worse than none at all, and the whole
 ; point of it is that the third and fourth players are real.
-[node name="Junction" type="Node3D" parent="."]
-top_level = true
+[node name="Junction" type="RigidBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.24)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.012
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("6_junctionbody")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Junction"]
+shape = SubResource("BoxShape3D_junction")
 
 [node name="Box" type="MeshInstance3D" parent="Junction"]
 mesh = SubResource("BoxMesh_junction")
 surface_material_override/0 = SubResource("Mat_junction")
 
-; On the block's flank, MOUTH OUTWARD. The junction is oriented with -Z along the
-; cord, so a socket left facing forward would point back down the wire it is
+[node name="PointerArea" type="StaticBody3D" parent="Junction"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Junction/PointerArea"]
+shape = SubResource("BoxShape3D_junction_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="Junction"]
+script = ExtResource("3_pickhigh")
+
+; Where the two cords leave the block. A VerletRope leaves its anchor along the
+; anchor's LOCAL -Z: end A's cord out of the block's +Z face (the marker turned half
+; round), end B's out of its -Z face (unturned).
+[node name="AttachA" type="Marker3D" parent="Junction"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0.0085)
+
+[node name="AttachB" type="Marker3D" parent="Junction"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0085)
+
+; On the block's flank, MOUTH OUTWARD. The block's -Z runs along the
+; cord toward end B, so a socket left facing forward would point back down the wire it is
 ; moulded into; +X puts it on the side where a plug can reach it.
 ;
 ; The facing is the part that was wrong, and it is worth being explicit about
@@ -212,19 +258,41 @@ surface_material_override/0 = SubResource("Mat_junction")
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.0085, 0, 0)
 connector = "agb_link_plug"
 
-; 40 x 30 mm = 1.20 m, the length a GBA link cable ships at, against 0.96 m
-; between the plugs so it hangs rather than pulling straight.
+; Two cords of 30 mm segments, 10 + 30 = 1.20 m, the length a GBA link cable ships
+; at, against 0.96 m between the plugs so it hangs rather than pulling straight.
+; VerletRope is end A's cord, junction to the purple plug; RopeB end B's, junction to
+; the grey one (LinkCable._build_rope wires both).
 ;
 ; The TRS lead's tuning: this is a thin cord, not an 8.3 mm shielded A/V jacket,
 ; so it wants the softer bend and the tighter standoff. collision_radius is the
 ; distance the solver holds each particle at from a contact plane, so it has to
 ; track the tube or the cord sinks into whatever it lies on.
 ;
-; No ribbon_count and no fray: this is one wire. CompositeCable's single-cord path
-; anchors the rope's two ends straight to the two plugs, so there is no breakout
-; junction for a fray to hang off.
+; No ribbon_count and no fray: each is one wire.
 [node name="VerletRope" type="VerletRope" parent="."]
-segment_count = 40
+segment_count = 10
+segment_length = 0.03
+constraint_iterations = 8
+stretch_stiffness = 1.0
+bend_stiffness = 0.1
+damping = 0.01
+end_align_stiffness = 0.14
+end_stiffness = 0.2
+end_stiff_segments = 1
+tube_radius = 0.0018
+tube_sides = 8
+smoothing = 2
+rope_color = Color(0.54, 0.54, 0.52, 1.0)
+surface_collision_mask = 7
+collision_radius = 0.003
+self_collision = true
+; A thin link cord's weight, not the default's (an A/V lead's): at 0.04 kg/m its
+; push on a 25 to 30 g plug, whose cord leaves it 30 mm and more behind its middle
+; (the mods' plugs), outran the plug's own turn and spun it on the floor for good.
+linear_density = 0.01
+
+[node name="RopeB" type="VerletRope" parent="."]
+segment_count = 30
 segment_length = 0.03
 constraint_iterations = 8
 stretch_stiffness = 1.0

@@ -41,7 +41,10 @@ func _ready() -> void:
 	await _test_the_lead_will_seat()
 	await _test_a_seated_plug_sits_outside()
 	await _test_a_junction_plug_keeps_up()
-	await _test_the_junction_does_not_snap_through_vertical()
+	await _test_the_junction_is_a_body_between_two_cords()
+	await _test_the_cords_hang_from_a_held_junction()
+	await _test_a_seated_plug_does_not_shove_the_junction()
+	await _test_the_junction_pose_is_saved()
 	await _test_a_machine_takes_a_plug_the_same_way()
 	await _test_each_end_says_what_it_is()
 	await _test_every_socket_can_be_saved()
@@ -1047,11 +1050,13 @@ func _test_a_seated_plug_sits_outside() -> void:
 
 ## A plug in the junction has to move WITH it, not a tick behind it.
 ##
-## Every other socket is bolted to something: a machine's port and the plug in it
-## move together whatever order they are updated in. The junction rides the cord
-## and is moved by a script, so the order is the whole question — and the plug's
-## grab driver used to run first, placing the plug where the block had been on
-## the previous tick. Standing still that is invisible; with the cord moving at
+## When the block rode the cord and was moved by a script, the plug's grab driver
+## ran first and placed the plug where the block had been on the previous tick:
+## 14 mm behind at hand speed, snapping back each time the cord turned. Now the
+## block is a body hanging on its two cords, moved by Jolt (and by the lead's haul,
+## which runs ahead of the drivers), so a plug in it is what a plug in any loose
+## machine is: at most the block's own last tick behind while it swings, and seated
+## exactly once it settles. Standing still that is invisible; with the cord moving at
 ## hand speed the plug trailed the block by 14 mm and snapped back every time the
 ## cord changed direction, dragging the second lead with it.
 func _test_a_junction_plug_keeps_up() -> void:
@@ -1093,25 +1098,34 @@ func _test_a_junction_plug_keeps_up() -> void:
 	for i in range(60):
 		await get_tree().physics_frame
 
-	# Sweep the socket the way a hand carries a machine, and ask each tick how
-	# far the seated plug is from the seat it is supposed to be in.
-	var base := holder_b.global_position
-	var seated_plug := lead.get_node("PlugB0") as Node3D
+	# Sweep the NEAR machine (end A's 0.30 m cord) the way a hand carries one, so
+	# the block is pulled about, and ask each tick how far each seated plug is from
+	# the seat it is supposed to be in.
+	var base := holder_a.global_position
+	var seated_plug := lead.get_node("PlugA0") as Node3D
 	var worst_junction := 0.0
+	var worst_lag := 0.0
 	var worst_machine := 0.0
 	var travelled := 0.0
 	var block := lead.get_node("Junction") as Node3D
 	var was: Vector3 = block.global_position
 	for f in range(120):
-		holder_b.global_position = base + Vector3(
-			0.15 * sin(float(f) / 90.0 * TAU * 0.5), 0, 0)
+		holder_a.global_position = base + Vector3(
+			0.25 * sin(float(f) / 90.0 * TAU * 0.5), 0.1 * sin(float(f) / 45.0 * TAU * 0.5), 0)
 		await get_tree().physics_frame
-		worst_junction = maxf(worst_junction, plug.global_position.distance_to(
-			junction.snap_pose_for(plug).origin) * 1000.0)
+		var step := block.global_position.distance_to(was) * 1000.0
+		var off := plug.global_position.distance_to(junction.snap_pose_for(plug).origin) * 1000.0
+		worst_junction = maxf(worst_junction, off)
+		# Behind by more than the block's own last tick would be the old fault back.
+		worst_lag = maxf(worst_lag, off - step)
 		worst_machine = maxf(worst_machine, seated_plug.global_position.distance_to(
-			port_b.snap_pose_for(seated_plug).origin) * 1000.0)
-		travelled = maxf(travelled, block.global_position.distance_to(was) * 1000.0)
+			port_a.snap_pose_for(seated_plug).origin) * 1000.0)
+		travelled = maxf(travelled, step)
 		was = block.global_position
+	holder_a.global_position = base
+	for i in range(180):
+		await get_tree().physics_frame
+	var settled := plug.global_position.distance_to(junction.snap_pose_for(plug).origin) * 1000.0
 
 	# The sweep has to have MOVED the block, or the case below is measuring a
 	# cord standing still and cannot fail.
@@ -1120,74 +1134,159 @@ func _test_a_junction_plug_keeps_up() -> void:
 	# it has never had this problem.
 	_ok(worst_machine < 0.5,
 		"a plug in a machine socket stays seated", "%.2f mm out at the peak" % worst_machine)
-	_ok(worst_junction < 0.5,
-		"a plug in the junction stays seated too", "%.2f mm out at the peak, against %.2f mm/tick of junction travel" % [worst_junction, travelled])
+	_ok(worst_lag < 0.5,
+		"a plug in the junction is never more than the block's last tick behind",
+		"%.2f mm out at the peak (%.2f past that tick's travel), against %.2f mm/tick of junction travel" % [
+			worst_junction, worst_lag, travelled])
+	_ok(settled < 0.5, "and sits exactly in its seat once the block settles", "%.2f mm out" % settled)
 
 	room.queue_free()
 	await get_tree().process_frame
 
 
-## The block must not snap round when the cord passes through vertical.
-##
-## _ride_junction aims the block along the cord. Aimed with world UP as the up
-## vector, a lead hanging off a machine — which runs straight DOWN through its
-## own junction — gives look_at two colinear vectors and no roll to choose from:
-## the engine warns and picks. Swung through vertical the block snapped 65 deg in
-## a single tick, taking the plug seated in it 18.6 mm with it.
-func _test_the_junction_does_not_snap_through_vertical() -> void:
+## The junction is a BODY between two cords (the PowerBrick / RfSwitch model), not
+## a block placed on one rope: end A's cord runs from the block to the purple plug,
+## end B's from the block to the grey one, 1.2 m in all.
+func _test_the_junction_is_a_body_between_two_cords() -> void:
+	var lead: LinkCable = load(CABLE_SCENE).instantiate()
+	add_child(lead)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var block := lead.get_node_or_null("Junction")
+	_ok(block is RigidBody3D, "the junction is a rigid body", "it is %s" % (block.get_class() if block != null else "missing"))
+	_ok(block is XRToolsPickable, "and can be picked up by itself")
+	var rope_a := lead.get_node_or_null("VerletRope") as VerletRope
+	var rope_b := lead.get_node_or_null("RopeB") as VerletRope
+	_ok(rope_a != null and rope_b != null, "the lead has two cords")
+	if not block is RigidBody3D or rope_a == null or rope_b == null:
+		lead.queue_free()
+		await get_tree().process_frame
+		return
+	_eq(rope_a.start_node, lead.get_node("Junction/AttachA"), "end A's cord leaves the block")
+	_eq(rope_a.end_node, lead.get_node("PlugA0"), "and ends at the purple plug")
+	_eq(rope_b.start_node, lead.get_node("Junction/AttachB"), "end B's cord leaves the block")
+	_eq(rope_b.end_node, lead.get_node("PlugB0"), "and ends at the grey plug")
+	var len_a := float(rope_a.segment_count) * rope_a.segment_length
+	var len_b := float(rope_b.segment_count) * rope_b.segment_length
+	_ok(absf(len_a + len_b - 1.2) < 0.001, "the two cords are the AGB-005's 1.2 m",
+		"%.3f + %.3f m" % [len_a, len_b])
+	_ok(len_a < len_b, "the junction is nearer the master end", "A %.2f m, B %.2f m" % [len_a, len_b])
+	# The block's own plugs never shove it (the cord leaves a plug 30 mm behind it).
+	# Held by the plug that asked (PhysicsBody3D keeps an exception on the caller).
+	_ok((lead.get_node("PlugA0") as RigidBody3D).get_collision_exceptions().has(block)
+			and (lead.get_node("PlugB0") as RigidBody3D).get_collision_exceptions().has(block),
+		"the lead's own plugs do not collide with its block")
+
+	lead.queue_free()
+	await get_tree().process_frame
+
+
+## Held by its block, a lead's loose plugs hang from it on their cords, each within
+## its OWN cord's reach. A block placed on one rope could not be held at all, and a
+## single plug-to-plug clamp would let plug A drift to 1.2 m from it.
+func _test_the_cords_hang_from_a_held_junction() -> void:
 	var room := Node3D.new()
 	add_child(room)
-	var holder := StaticBody3D.new()
-	holder.collision_layer = 1
-	holder.collision_mask = 0
-	room.add_child(holder)
-	holder.global_position = Vector3(0, 1.6, 0)
-	var port: LinkPort = load(PORT_SCENE).instantiate()
-	holder.add_child(port)
-
-	# Held at one end only, so the cord hangs straight down through the junction.
 	var lead: LinkCable = load(CABLE_SCENE).instantiate()
 	room.add_child(lead)
-	lead.global_position = Vector3(0, 1.6, 0)
+	lead.global_position = Vector3(0, 1.5, 0)
 	await get_tree().physics_frame
-	port.pick_up_object(lead.get_node("PlugA0"))
-	for i in range(120):
-		await get_tree().physics_frame
-
-	var other: LinkCable = load(CABLE_SCENE).instantiate()
-	room.add_child(other)
-	other.global_position = Vector3(0.3, 1.2, 0.2)
 	await get_tree().physics_frame
-	lead.junction_port().pick_up_object(other.get_node("PlugA0"))
-	for i in range(60):
-		await get_tree().physics_frame
 
-	var block := lead.get_node("Junction") as Node3D
-	var rope := lead.get_node("VerletRope") as VerletRope
-	var base := holder.global_position
-	var worst_roll := 0.0
-	var most_vertical := 0.0
-	var last: Basis = block.global_transform.basis
+	var block := lead.get_node("Junction") as RigidBody3D
+	var plug_a := lead.get_node("PlugA0") as RcaPlug
+	var plug_b := lead.get_node("PlugB0") as RcaPlug
+	var rope_a := lead.get_node("VerletRope") as VerletRope
+	var rope_b := lead.get_node("RopeB") as VerletRope
+	var attach_a := lead.get_node("Junction/AttachA") as Node3D
+	var attach_b := lead.get_node("Junction/AttachB") as Node3D
+	# What a hand does to a pickable it holds.
+	block.freeze = true
+	var start := block.global_position
 	for f in range(240):
-		# Held awake: a sleeping cord cannot swing, and a case measuring a cord
-		# that never moved would pass whatever the aim does.
-		rope.wake()
-		holder.global_position = base + Vector3(
-			0.25 * sin(float(f) / 120.0 * TAU), 0, 0)
+		rope_a.wake()
+		rope_b.wake()
+		block.global_position = start + Vector3(0.6 * minf(float(f) / 60.0, 1.0), 0, 0)
 		await get_tree().physics_frame
-		var b: Basis = block.global_transform.basis
-		worst_roll = maxf(worst_roll, rad_to_deg(b.x.angle_to(last.x)))
-		last = b
-		most_vertical = maxf(most_vertical, absf((-b.z).normalized().dot(Vector3.UP)))
 
-	# The swing has to actually reach vertical, or there is no degenerate aim to
-	# survive and the case cannot fail.
-	_ok(most_vertical > 0.95,
-		"the swung cord runs vertical through the block", "cord-vs-up %.3f at the closest" % most_vertical)
-	_ok(worst_roll < 15.0,
-		"and the block turns with it rather than snapping round", "%.2f deg in one tick at the peak" % worst_roll)
+	var reach_a := float(rope_a.segment_count) * rope_a.segment_length
+	var reach_b := float(rope_b.segment_count) * rope_b.segment_length
+	var d_a := attach_a.global_position.distance_to(plug_a.global_transform * plug_a.cable_anchor)
+	var d_b := attach_b.global_position.distance_to(plug_b.global_transform * plug_b.cable_anchor)
+	_ok(block.global_position.distance_to(start) > 0.55, "the held block was carried",
+		"%.2f m" % block.global_position.distance_to(start))
+	_ok(d_a <= reach_a + 0.01, "the purple plug hangs within its own cord of the block",
+		"%.3f m against %.2f m" % [d_a, reach_a])
+	_ok(d_b <= reach_b + 0.01, "the grey plug hangs within its own cord of the block",
+		"%.3f m against %.2f m" % [d_b, reach_b])
+	_ok(plug_a.global_position.y < block.global_position.y - 0.1
+			and plug_b.global_position.y < block.global_position.y - 0.1,
+		"and both hang BELOW it", "block %.2f, A %.2f, B %.2f" % [
+			block.global_position.y, plug_a.global_position.y, plug_b.global_position.y])
 
 	room.queue_free()
+	await get_tree().process_frame
+
+
+## A plug seated in the junction runs its nose into the block, so the two must not
+## collide while it is there (TrsRcaAdapter's rule), and must again once it is out.
+func _test_a_seated_plug_does_not_shove_the_junction() -> void:
+	var lead: LinkCable = load(CABLE_SCENE).instantiate()
+	add_child(lead)
+	var other: LinkCable = load(CABLE_SCENE).instantiate()
+	add_child(other)
+	other.position = Vector3(0.2, 0, 0.1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var block := lead.get_node("Junction") as RigidBody3D
+	var plug := other.get_node("PlugA0") as RigidBody3D
+	lead.junction_port().pick_up_object(plug)
+	await get_tree().process_frame
+	_ok(block.get_collision_exceptions().has(plug), "a plug seated in the junction does not collide with its block")
+	lead.junction_port().drop_object()
+	await get_tree().process_frame
+	_ok(not block.get_collision_exceptions().has(plug), "and does again once it is pulled")
+
+	lead.queue_free()
+	other.queue_free()
+	await get_tree().process_frame
+
+
+## The block is a body in world space, so a save records its pose (ScenePersistence's
+## "body", through carried_body_pose) and a restore puts it back.
+func _test_the_junction_pose_is_saved() -> void:
+	var lead: LinkCable = load(CABLE_SCENE).instantiate()
+	add_child(lead)
+	await get_tree().process_frame
+	var block := lead.get_node("Junction") as RigidBody3D
+	block.freeze = true
+	block.global_position = Vector3(0.31, 0.42, -0.53)
+	block.global_rotation_degrees = Vector3(0, 30, 0)
+	var pose: Dictionary = lead.carried_body_pose()
+	_ok(pose.has("position") and pose.has("rotation"), "the lead reports its block's pose", str(pose))
+
+	var copy: LinkCable = load(CABLE_SCENE).instantiate()
+	add_child(copy)
+	await get_tree().process_frame
+	var copy_block := copy.get_node("Junction") as RigidBody3D
+	copy_block.freeze = true
+	copy.restore_carried_body(pose)
+	_ok(copy_block.global_position.distance_to(Vector3(0.31, 0.42, -0.53)) < 0.001,
+		"and a restore puts the block back", str(copy_block.global_position))
+	_ok(absf(copy_block.global_rotation_degrees.y - 30.0) < 0.1,
+		"turned as it was", str(copy_block.global_rotation_degrees))
+
+	# A lead with no block has no pose to save, so its entry is unchanged.
+	var plain: LinkCable = load("res://Scenes/Objects/cables/gb_link_cable.tscn").instantiate()
+	add_child(plain)
+	await get_tree().process_frame
+	_ok(plain.carried_body_pose().is_empty(), "a lead without a junction saves no body")
+
+	lead.queue_free()
+	copy.queue_free()
+	plain.queue_free()
 	await get_tree().process_frame
 
 

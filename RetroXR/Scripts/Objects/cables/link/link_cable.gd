@@ -364,16 +364,21 @@ func _link_port_at(e: int) -> LinkPort:
 	return plug.seated_port() as LinkPort
 
 
-## Where along the cord the junction sits, as a fraction of the lead.
-##
-## Nearer the master end, as on the real cable. Exact placement is cosmetic; what
-## matters is that it rides the cord rather than floating beside it, because a
-## socket that does not move with the lead it is moulded into reads as broken.
-const JUNCTION_AT := 0.25
+## The junction block, when this lead has one: a body of its own between two cords
+## (PowerBrick's and RfSwitch's arrangement), end A's cord `VerletRope` and end B's
+## `RopeB`, each leaving the block at its own marker. Null on every lead without one
+## (the Color's, the DMG's, the adapter, ...), which keeps the single plug-to-plug rope.
+@onready var _junction_body: RigidBody3D = get_node_or_null("Junction") as RigidBody3D
+@onready var _rope_b: VerletRope = get_node_or_null("RopeB") as VerletRope
+@onready var _attach_a: Node3D = get_node_or_null("Junction/AttachA") as Node3D
+@onready var _attach_b: Node3D = get_node_or_null("Junction/AttachB") as Node3D
 
-## The block's own up, carried between ticks so its roll stays continuous as the
-## cord swings. See _ride_junction.
-var _junction_up := Vector3.UP
+## Each cord's rest length, block marker to plug boss, set as the ropes are wired.
+var _reach_a := 0.0
+var _reach_b := 0.0
+
+## The plug seated in the junction's socket, while one is (another lead's).
+var _junction_guest: PhysicsBody3D = null
 
 
 ## Physics frames to wait before saying the wire again.
@@ -390,34 +395,180 @@ var _restate_wait := 0
 
 ## Run this lead's tick BEFORE the snap zones place the plugs seated in it.
 ##
-## Every other socket in the room is bolted to something: a machine's port and
-## the plug in it move together, whatever order they are updated in. The junction
-## is not — it rides this lead's cord, and _ride_junction moves it from
-## _physics_process. The plug seated in it is placed by its own grab driver,
-## which XRToolsGrabDriver._priority_for gives -70 (-80 for a hand), so at the
-## default 0 the block moved AFTER the plug had already been put where the block
-## was LAST tick, every tick.
-##
-## Standing still that is invisible. Measured with a socket swept at hand speed,
-## the plug trailed the junction by a full tick — 14.25 mm at the peak, snapping
-## back each time the cord changed direction, and dragging the whole second lead
-## with it. Ahead of the drivers the same sweep measures 0.00 mm.
+## The junction is a body, so Jolt moves it as it moves any machine, but the tether
+## below also HAULS it from _physics_process, and a plug seated in it is placed by
+## its own grab driver, which XRToolsGrabDriver._priority_for gives -70 (-80 for a
+## hand). At the default 0 a haul landed AFTER the plug in the junction had been put
+## where the block was, and the plug trailed it by a tick (14.25 mm at hand speed
+## when the block rode the cord, `link_tests` "a plug in the junction stays seated").
 ##
 ## Between the two driver priorities rather than below both: a plug in a HAND is
 ## what moves this cord in the first place, so it should be placed before the
-## cord reads it.
+## tether reads it.
 const RIDE_PRIORITY := -75
 
 
 func _ready() -> void:
 	super._ready()
 	process_physics_priority = RIDE_PRIORITY
+	if not _has_junction_body():
+		if _junction_body != null:
+			push_warning("[LinkCable] %s: a Junction body without RopeB/AttachA/AttachB -- one plug-to-plug cord" % name)
+		return
+	# A dangling connector must not shove its own block across the table.
+	for e in [End.A, End.B]:
+		for plug: RcaPlug in _end_plugs(e):
+			plug.add_collision_exception_with(_junction_body)
+	var port := junction_port()
+	if port != null:
+		port.has_picked_up.connect(_on_junction_seated)
+		port.has_dropped.connect(_on_junction_pulled)
 
 
 func _physics_process(delta: float) -> void:
-	super._physics_process(delta)
-	_ride_junction()
+	if _has_junction_body():
+		_tether_junction()
+	else:
+		super._physics_process(delta)
 	_watch()
+
+
+# -- the junction body ---------------------------------------------------------
+
+func _has_junction_body() -> bool:
+	return _junction_body != null and _rope_b != null and _attach_a != null and _attach_b != null
+
+
+## Two cords, one rope each, from the block to each plug.
+##
+## NOT super's, which builds a single rope from PlugA0 to PlugB0 and would run the
+## wire straight through the block as though it were not there.
+func _build_rope() -> void:
+	if not _has_junction_body():
+		super._build_rope()
+		return
+	if not is_inside_tree():
+		return          # a netplay client's local copy is freed before we get here
+	if _rope == null or _plugs[End.A].is_empty() or _plugs[End.B].is_empty():
+		push_warning("[LinkCable] %s: a junction lead missing a cord or a plug -- not wired" % name)
+		return
+	_wire_cord(_rope, _attach_a, _plugs[End.A][0] as RcaPlug)
+	_wire_cord(_rope_b, _attach_b, _plugs[End.B][0] as RcaPlug)
+	_reach_a = float(_rope.segment_count) * _rope.segment_length
+	_reach_b = float(_rope_b.segment_count) * _rope_b.segment_length
+	# The base guards its tick on this; the tether below reads it too.
+	_rope_built = true
+
+
+func _wire_cord(rope: VerletRope, attach: Node3D, plug: RcaPlug) -> void:
+	rope.fray_segments_start = 0
+	rope.fray_segments_end = 0
+	rope.start_node = attach
+	rope.end_node = plug
+	# End at the connector's cable boss, not at the plug's origin, which sits on the
+	# mating face well forward of where the cord actually enters.
+	rope.end_anchor_offset = plug.cable_anchor
+	rope._init_points()
+
+
+## Keep each cord within its own reach, moving whichever end is NOT held (RfSwitch's
+## rule, the box being the block): a loose plug is reeled in to the block; a held plug
+## (a hand, a laser, a socket) hauls the block after it unless the block is held too.
+## Both cords are resolved before the block moves, so a block stretched between two
+## seated plugs hangs where it is instead of being shoved back and forth.
+func _tether_junction() -> void:
+	if not _rope_built or not is_instance_valid(_junction_body):
+		return
+	# Nothing to clamp while both cords sleep: a plug or the block moving moves an
+	# anchor, which wakes its cord (the rope's own anchor check), and the tether runs
+	# again from the next tick (CompositeCable's reason, 46 leads in one room).
+	if _rope.is_sleeping() and _rope_b.is_sleeping():
+		return
+	var back := _tether(_plugs[End.A][0] as RcaPlug, _attach_a, _reach_a) \
+		+ _tether(_plugs[End.B][0] as RcaPlug, _attach_b, _reach_b)
+	if back != Vector3.ZERO:
+		_junction_body.global_position += back
+
+
+## One cord: reel its loose plug in, or haul the block after its held one. Returns the
+## positional backstop the block owes, summed over both cords by the caller.
+func _tether(plug: RcaPlug, attach: Node3D, reach: float) -> Vector3:
+	if not is_instance_valid(plug) or not is_instance_valid(attach) or reach <= 0.0:
+		return Vector3.ZERO
+	var from: Vector3 = attach.global_position
+	var to: Vector3 = plug.global_transform * plug.cable_anchor
+	if not plug.is_held():
+		PlugTether.reel_in(plug, to, from, reach)
+		return Vector3.ZERO
+	if _junction_is_held():
+		return Vector3.ZERO                  # both ends owned: the hands' problem
+	return CableHaul.haul(_junction_body, from, to, reach)
+
+
+## True while a hand, a laser or a snap zone owns the block's pose (`freeze`, for the
+## reason RcaPlug.is_held gives: a ray grab never calls pick_up()).
+func _junction_is_held() -> bool:
+	return is_instance_valid(_junction_body) and _junction_body.freeze
+
+
+## A seated plug's collider runs on into the socket, and so into the block: a frozen
+## plug overlapping a loose block would shove it across the table (TrsRcaAdapter's
+## rule), so the block and the plug in it ignore each other while it is seated.
+func _on_junction_seated(what: Variant) -> void:
+	_on_junction_pulled()
+	var body := what as PhysicsBody3D
+	if body == null or not is_instance_valid(_junction_body):
+		return
+	_junction_body.add_collision_exception_with(body)
+	_junction_guest = body
+
+
+func _on_junction_pulled() -> void:
+	if is_instance_valid(_junction_guest) and is_instance_valid(_junction_body):
+		_junction_body.remove_collision_exception_with(_junction_guest)
+	_junction_guest = null
+
+
+## The block's pose, for ScenePersistence (_serialize_cable saves it as "body"). The
+## root never moves -- the block is a rigid body in world space -- so without it the
+## block restores where the lead was first spawned and its tether hauls both seated
+## plugs' cords taut to reach it.
+func carried_body_pose() -> Dictionary:
+	if not _has_junction_body() or not is_instance_valid(_junction_body):
+		return {}
+	var p := _junction_body.global_position
+	var r := _junction_body.global_rotation_degrees
+	return {"position": [p.x, p.y, p.z], "rotation": [r.x, r.y, r.z]}
+
+
+## A save from before the block was a body has no pose: it is left where the scene
+## lays it beside the restored root, and the tether hauls it onto its cords.
+func restore_carried_body(data: Dictionary) -> void:
+	if not _has_junction_body() or not is_instance_valid(_junction_body):
+		return
+	if data.is_empty():
+		print("[LinkCable] %s: no junction pose saved -- the block starts where the lead was laid" % name)
+		return
+	var pos: Array = data.get("position", [])
+	var rot: Array = data.get("rotation", [])
+	if pos.size() == 3:
+		_junction_body.global_position = Vector3(pos[0], pos[1], pos[2])
+	if rot.size() == 3:
+		_junction_body.global_rotation_degrees = Vector3(rot[0], rot[1], rot[2])
+	# The cords were laid around wherever the block stood a frame ago.
+	call_deferred("_build_rope")
+
+
+## Binned with another lead's plug in the junction: drop that plug first, or it is
+## freed with the block and takes a live connector's grab driver with it. Shut first:
+## a plug released in place is still inside the zone's grab sphere, and the zone takes
+## it back on the deferred `dropped` (CompositeCable.drop_and_free's note).
+func drop_and_free() -> void:
+	var port := junction_port()
+	if port != null and port.seated_plug() != null:
+		port.enabled = false
+		port.drop_object()
+	super.drop_and_free()
 
 
 ## Keep the bus and the room agreeing about a wire nobody has touched.
@@ -464,51 +615,6 @@ func _watch() -> void:
 				_resolve()
 				return
 
-
-
-func _ride_junction() -> void:
-	var junction := get_node_or_null("Junction") as Node3D
-	if junction == null or _rope == null:
-		return
-	# Typed out rather than inferred, all three. VerletRope is a GDExtension, so
-	# what its methods return is only known to the parser where the extension is
-	# loaded and registered. It is on the desktop editor, which is why this read
-	# fine here for months; it was not on the Quest, and inferring a variable
-	# from a Variant is a hard parse ERROR rather than a warning, so the whole
-	# script failed to load on device and took the cable with it.
-	var n: int = _rope.point_count()
-	if n < 3:
-		return
-
-	# One particle short of the end, so there is always a next one to take the
-	# cord's direction from.
-	var i: int = clampi(int(round(JUNCTION_AT * float(n - 1))), 0, n - 2)
-	var here: Vector3 = _rope.point_position(i)
-	var ahead: Vector3 = _rope.point_position(i + 1)
-	var along := ahead - here
-	if along.length_squared() < 1e-8:
-		return
-
-	junction.global_position = here
-	# -Z runs along the cord, which leaves the socket facing out of the block's
-	# side rather than back down the wire it is moulded into.
-	#
-	# The up vector is CARRIED from the last tick and squared against the cord,
-	# rather than taken from world UP each time. A lead hanging off a machine
-	# runs straight down through its own junction, and look_at has no roll to
-	# give when the cord and the up vector lie on the same line: it warns about
-	# colinear vectors and picks. Measured with the cord swung through vertical,
-	# the block snapped 65 deg in a single tick and threw the plug seated in it
-	# 18.6 mm with it. Carried forward, the roll is continuous through vertical
-	# and there is no line to be colinear with.
-	var dir := along.normalized()
-	var up := _junction_up - dir * dir.dot(_junction_up)
-	if up.length_squared() < 1e-6:
-		# The carried up has drifted onto the cord itself. Any perpendicular
-		# restarts it; the next tick carries on from wherever that lands.
-		up = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.FORWARD)
-	_junction_up = up.normalized()
-	junction.look_at(here + dir, _junction_up)
 
 
 func _disconnect() -> void:

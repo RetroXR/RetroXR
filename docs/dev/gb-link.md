@@ -393,6 +393,45 @@ Sonic, Alex Kidd and Wonder Boy then passed 275/275 (BIOS on and off). An
 older core with `mastersystem` listed desyncs only on PAUSE. A real
 two-headset SMS session is OWED.
 
+### The AGB-005's junction is a BODY between two cords -- 2026-11-29
+
+The GBA lead's purple junction block (the socket a third player's lead goes into, and
+the ComLynx lead's, which inherits the scene) used to be a `top_level` `Node3D` that
+`LinkCable._ride_junction` stood on the rope point 25% along ONE 1.2 m plug-to-plug cord
+every tick. It had no mass or collision: it could not lie on the table, be picked up,
+or take the weight of a lead plugged into it. It now follows the in-line adapter
+brick (`PowerBrick`) and the RF switch (`RfSwitch`):
+
+- `Junction` is a `RigidBody3D` (`LinkJunctionBody`, a pickable, 12 g) with two cords:
+  `VerletRope` (end A's, 0.30 m, block `AttachA` -> purple plug) and `RopeB` (end B's,
+  0.90 m, block `AttachB` -> grey plug), nearer the master end as before. The node
+  names `Junction`, `Junction/LinkPort` and `Junction/Box` are kept, so saves, the
+  ComLynx override and `junction_port()` are unchanged.
+- `LinkCable._tether_junction` is RfSwitch's rule: a loose plug is reeled in to the
+  block on its own cord; a held plug (hand, laser, socket) hauls the block after it
+  (`CableHaul`, an impulse at the cord's exit, so it hangs and swings); both cords are
+  summed before the block moves. Still at `RIDE_PRIORITY` (-75), ahead of the grab
+  drivers, so a haul lands before a plug seated in the block is placed.
+- A plug seated in the block runs its nose into it, so the block and that plug ignore
+  each other while it is seated (`_on_junction_seated`, TrsRcaAdapter's rule); the
+  lead's own plugs never collide with it.
+- Its pose is saved as the cable entry's `body` (`carried_body_pose` /
+  `restore_carried_body`); an older save without one leaves the block where the scene
+  lays it and the tether hauls it onto its cords.
+- A plug in the junction is what a plug in any loose machine is: at most the block's
+  last physics tick behind while Jolt swings it, exact once it settles (`link_tests`).
+  The old 0.5 mm bound held only because a script moved the block.
+- Every other `LinkCable` (no `Junction` body) keeps the single plug-to-plug rope.
+
+`link_tests`: the body/cord structure, plugs hanging from a held block within their own
+cord, the seated-plug collision exception, the pose round trip. `DevTools/link/` has no
+render probe for it yet; how it looks in a headset is OWED. **`xenu.gbalink`
+(RetroXR-models `mods/xenu.gbalink`) still assumes the old block**: its `junction.gd`
+looks for the block on a mid-cord rope point (it no longer finds one and does nothing),
+and its 29 mm model leaves the cords at its `CableAnchorA/B` while the game's `AttachA/B`
+are the 17 mm stand-in's faces, with the 17 mm collider. To follow, the mod should move
+`AttachA`/`AttachB` onto its anchors, fit the collider, and drop `CordLine`.
+
 ### Plug families
 
 Each of these leads used to BE the Game Boy's or the GBA's scene under another
