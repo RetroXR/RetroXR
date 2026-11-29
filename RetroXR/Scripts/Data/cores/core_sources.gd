@@ -714,7 +714,7 @@ const SOURCES := {
 	"parallel_gx2": {
 		"repo":  "RetroXR/parallel-gx2",
 		"branch": "retroxr",
-		"known_tag": "retroxr-parallel-gx2-v1",
+		"known_tag": "retroxr-parallel-gx2-v2",
 		"label": "ParaLLEl GX2 (retroXR build)",
 		"assets": {
 			"Windows": "parallel_gx2_libretro.dll.zip",
