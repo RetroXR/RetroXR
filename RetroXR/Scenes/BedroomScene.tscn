@@ -227,6 +227,42 @@ size = Vector3(1.7, 0.045, 0.1)
 [sub_resource type="BoxShape3D" id="Shape_sill"]
 size = Vector3(1.7, 0.045, 0.1)
 
+[sub_resource type="BoxShape3D" id="Shape_trim_NorthBase"]
+size = Vector3(5.2, 0.11, 0.018)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_NorthCap"]
+size = Vector3(5.2, 0.022, 0.026)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_SouthBaseW"]
+size = Vector3(0.5765, 0.11, 0.018)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_SouthCapW"]
+size = Vector3(0.5765, 0.022, 0.026)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_SouthBaseE"]
+size = Vector3(3.5765, 0.11, 0.018)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_SouthCapE"]
+size = Vector3(3.5765, 0.022, 0.026)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_EastBase"]
+size = Vector3(0.018, 0.11, 4.4)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_EastCap"]
+size = Vector3(0.026, 0.022, 4.4)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_WestNBase"]
+size = Vector3(0.018, 0.11, 2.8715)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_WestNCap"]
+size = Vector3(0.026, 0.022, 2.8715)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_WestSBase"]
+size = Vector3(0.018, 0.11, 0.4815)
+
+[sub_resource type="BoxShape3D" id="Shape_trim_WestSCap"]
+size = Vector3(0.026, 0.022, 0.4815)
+
 [sub_resource type="BoxShape3D" id="Shape_bat"]
 size = Vector3(0.014, 0.02, 0.024)
 
@@ -543,6 +579,54 @@ shape = SubResource("Shape_ceiling")
 [node name="WindowSillCol" type="CollisionShape3D" parent="Room"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.828, -2.075)
 shape = SubResource("Shape_sill")
+
+[node name="NorthBaseCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.055, -2.116)
+shape = SubResource("Shape_trim_NorthBase")
+
+[node name="NorthCapCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.121, -2.112)
+shape = SubResource("Shape_trim_NorthCap")
+
+[node name="SouthBaseWCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.31175, 0.055, 2.116)
+shape = SubResource("Shape_trim_SouthBaseW")
+
+[node name="SouthCapWCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.31175, 0.121, 2.112)
+shape = SubResource("Shape_trim_SouthCapW")
+
+[node name="SouthBaseECol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.81175, 0.055, 2.116)
+shape = SubResource("Shape_trim_SouthBaseE")
+
+[node name="SouthCapECol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.81175, 0.121, 2.112)
+shape = SubResource("Shape_trim_SouthCapE")
+
+[node name="EastBaseCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.516, 0.055, 0)
+shape = SubResource("Shape_trim_EastBase")
+
+[node name="EastCapCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.512, 0.121, 0)
+shape = SubResource("Shape_trim_EastCap")
+
+[node name="WestNBaseCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.516, 0.055, -0.76425)
+shape = SubResource("Shape_trim_WestNBase")
+
+[node name="WestNCapCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.512, 0.121, -0.76425)
+shape = SubResource("Shape_trim_WestNCap")
+
+[node name="WestSBaseCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.516, 0.055, 1.95925)
+shape = SubResource("Shape_trim_WestSBase")
+
+[node name="WestSCapCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.512, 0.121, 1.95925)
+shape = SubResource("Shape_trim_WestSCap")
 
 [node name="Window" type="Node3D" parent="." unique_id=1831675304]
 
