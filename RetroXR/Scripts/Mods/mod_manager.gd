@@ -95,11 +95,34 @@ func _ready() -> void:
 
 ## Also called by BootScene after a data-folder move, before choosing a room.
 func load_data_root() -> void:
+	var t0 := Time.get_ticks_usec()
 	_apply_pending()
+	var t1 := Time.get_ticks_usec()
 	_discover()
+	var t2 := Time.get_ticks_usec()
+	_boot_cost = {"mount": 0, "uids": 0, "entry": 0, "register": 0, "n": 0}
 	_load_enabled()
+	var t3 := Time.get_ticks_usec()
+	# What a boot paid for mods, by step: on a Quest with ~190 packs it was 14 s,
+	# and the line says which step to look at.
+	print("[mods] boot: %d ms -- pending %d, discovery %d (%d containers), mounting %d packs %d " % [
+		(t3 - t0) / 1000, (t1 - t0) / 1000, (t2 - t1) / 1000, _mods.size() + _unreadable.size(),
+		_boot_cost["n"], (t3 - t2) / 1000]
+		+ "(load_resource_pack %d, uids %d, entry load %d, register %d)" % [_boot_cost["mount"] / 1000,
+		_boot_cost["uids"] / 1000, _boot_cost["entry"] / 1000, _boot_cost["register"] / 1000])
+	_boot_cost = {}
 	_ready_done = true
 	mods_ready.emit()
+
+
+## Microseconds per boot step, summed over the packs mounted (load_data_root); empty
+## outside a boot.
+var _boot_cost: Dictionary = {}
+
+
+func _cost(step: String, since_usec: int) -> void:
+	if not _boot_cost.is_empty():
+		_boot_cost[step] += Time.get_ticks_usec() - since_usec
 
 
 ## `-- --bake-mods=<folder>` (DevTools/mods/bake_previews): this run has exactly the
@@ -550,12 +573,18 @@ func _mount_and_register(rec: ModRecord) -> void:
 		# replace_files only when a claim actually lands on a shipped path. A mod
 		# claiming nothing therefore provably cannot touch one.
 		var replace := not shadowing.is_empty()
+		var t := Time.get_ticks_usec()
 		if not ProjectSettings.load_resource_pack(rec.path, replace):
 			rec.fail("the pack could not be mounted")
 			return
+		_cost("mount", t)
+		if not _boot_cost.is_empty():
+			_boot_cost["n"] += 1
 		rec.mounted = true
 		# Before anything of it loads: its scenes name their textures by UID.
+		t = Time.get_ticks_usec()
 		ModUids.register(rec.id)
+		_cost("uids", t)
 		# A shipped file it replaces may be in the cache already -- it is, when the
 		# mod is applied live -- and would go on being served from there. Each one
 		# is brought up to date IN PLACE (the engine copies the new data into the
@@ -574,8 +603,10 @@ func _register(rec: ModRecord, fresh: bool = false) -> void:
 	if not ResourceLoader.exists(manifest.entry):
 		rec.fail("entry script is missing: %s" % manifest.entry)
 		return
+	var t := Time.get_ticks_usec()
 	var script := ResourceLoader.load(manifest.entry, "",
 		ResourceLoader.CACHE_MODE_IGNORE_DEEP if fresh else ResourceLoader.CACHE_MODE_REUSE) as GDScript
+	_cost("entry", t)
 	if script == null:
 		rec.fail("entry script did not compile: %s" % manifest.entry)
 		return
@@ -584,7 +615,9 @@ func _register(rec: ModRecord, fresh: bool = false) -> void:
 		rec.fail("entry script does not extend RetroMod")
 		return
 	var api := ModApi.new(manifest, _hooks)
+	t = Time.get_ticks_usec()
 	(inst as RetroMod).register(api)
+	_cost("register", t)
 	# A mod whose contributions were REFUSED is not a loaded mod. Every registry
 	# has carried a drop_mod for this since the overlay tables were shared, each
 	# documented as the rollback for a registration that failed part-way — and
