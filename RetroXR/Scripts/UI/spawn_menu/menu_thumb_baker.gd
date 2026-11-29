@@ -492,6 +492,15 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 	for kind: String in ["label", "box", "box_front", "box_back", "box_side"]:
 		var art := ScrapedArtCache.resolve(systemid, rom_path, kind)
 		parts.append("%s:%d" % [art.get_file(), FileAccess.get_modified_time(art) if not art.is_empty() else 0])
+	# A dump that is a unit (a Super Game Boy) is pictured in its market's shell
+	# (ExpansionCatalog.variant_for_rom): that is in the key, so a copy made in
+	# another shell is not taken for it. Only a Super NES dump can be such a unit,
+	# its header read once (the key is remembered), and a game's key is unchanged.
+	if systemid == SnesCartShell.SYSTEMID:
+		var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
+		var shell := ExpansionCatalog.variant_for_rom(adapter, rom_path) if not adapter.is_empty() else ""
+		if not shell.is_empty():
+			parts.append("shell:" + shell)
 	var key := "\n".join(parts).md5_text()
 	_keys[memo] = key
 	return key
@@ -2403,7 +2412,12 @@ func _build(job: Dictionary) -> Node3D:
 		var unit := (load(EXPANSION_SCENE) as PackedScene).instantiate() as RetroExpansion
 		unit.expansion_id = adapter
 		unit.rom_path = rom_path
-		print("[Thumbs] %s is pictured as the unit it spawns as: %s" % [rom_path.get_file(), adapter])
+		# In the shell of the dump's market, as SpawnMenuController spawns it.
+		var market_shell := ExpansionCatalog.variant_for_rom(adapter, rom_path)
+		if not market_shell.is_empty():
+			SystemModelRegistry.set_variant_of(unit, market_shell)
+		print("[Thumbs] %s is pictured as the unit it spawns as: %s, shell %s" % [rom_path.get_file(), adapter,
+			market_shell if not market_shell.is_empty() else "as it comes"])
 		return unit
 	# As SpawnMenuController spawns one: its body off the loader threads first.
 	var is_disc := MediaDimensions.is_disc_system(systemid)

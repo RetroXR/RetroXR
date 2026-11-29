@@ -546,6 +546,33 @@ static func shell_key(id: String, variant: String) -> String:
 	return id + VARIANT_MARK + variant
 
 
+## A market -> the variant id a mod's shell gives that market (xenu.sgb names its
+## Super Famicom-style moldings by the code on their labels: "jpn", "ukv", ...).
+const MARKET_VARIANTS := {"jp": "jpn", "us": "usa", "eu": "eur", "au": "aus"}
+
+
+## The variant of a unit's shell for the market of the ROM that IS the unit (a
+## Super Game Boy dump, adapter_for_rom), or "" for the shell as it comes: a Japanese
+## dump is the Japanese unit. The market is read as the host's cartridges read it
+## (SnesCartShell: the scraped region, the file name's tag, the header), and a PAL
+## dump takes the molding of its own rear sticker where the shell has one. Only a
+## host whose cartridges know their market (the Super NES) has one to give.
+static func variant_for_rom(id: String, rom_path: String) -> String:
+	if rom_path.is_empty() or not _mod_shells.has(id):
+		return ""
+	var variants: Dictionary = _mod_shells[id]["variants"]
+	if variants.is_empty():
+		return ""
+	var host := host_of(id)
+	if host != SnesCartShell.SYSTEMID:
+		return ""
+	var market := SnesCartShell.rom_market(host, rom_path)
+	for candidate: String in [SnesCartShell.rear_sticker(host, rom_path), str(MARKET_VARIANTS.get(market, ""))]:
+		if not candidate.is_empty() and variants.has(candidate):
+			return candidate
+	return ""
+
+
 ## How far a unit's shell sits from the middle of its own bounds, in the unit's
 ## frame. A unit is seated by the middle of its size, and a shell is centred on
 ## that; but the part of a real shell that locates it is not always the middle of

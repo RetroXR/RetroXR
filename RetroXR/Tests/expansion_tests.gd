@@ -3505,6 +3505,27 @@ func _group_markets() -> void:
 		and ExpansionCatalog.label_of(key) == ExpansionCatalog.label_of(id), "markets/ still the same unit")
 	_ok(ExpansionCatalog.shell_owner_of(key) == owner, "markets/ whose it is")
 
+	# A dump that IS the unit is the unit of its own market (the spawn and its tile).
+	var dumps := "user://expansion_tests_markets"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dumps))
+	var dump_of := func(name: String) -> String:
+		var path := dumps.path_join(name)
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(PackedByteArray([0, 0, 0, 0]))
+		f.close()
+		return path
+	var jp_dump: String = dump_of.call("Super Game Boy (Japan).sfc")
+	var us_dump: String = dump_of.call("Super Game Boy (USA).sfc")
+	_eq(ExpansionCatalog.variant_for_rom(id, jp_dump), "jpn", "markets/ a Japanese dump is the Japanese unit")
+	_eq(ExpansionCatalog.variant_for_rom(id, us_dump), "",
+		"markets/ one of a market the shell has no molding for wears the shell as it comes")
+	_eq(ExpansionCatalog.variant_for_rom("super_game_boy_2", jp_dump), "",
+		"markets/ and a unit with no market moldings has none to give")
+	_eq(ExpansionCatalog.variant_for_rom(id, ""), "", "markets/ nor does a unit spawned with no dump")
+	for path: String in [jp_dump, us_dump]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dumps))
+
 	# In the room: given its market before it enters, as a held row and a load do.
 	var japan := await _unit(id, "jpn")
 	var america := await _unit(id)

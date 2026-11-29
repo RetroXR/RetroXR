@@ -1732,6 +1732,12 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = adapter
 			unit.rom_path = rom_path
+			# The dump's market is the unit's: a Japanese dump is the Japanese unit.
+			var market_shell := ExpansionCatalog.variant_for_rom(adapter, rom_path)
+			if not market_shell.is_empty():
+				SystemModelRegistry.set_variant_of(unit, market_shell)
+			print("[SpawnMenu] %s spawns as %s, shell %s" % [rom_path.get_file(), adapter,
+				market_shell if not market_shell.is_empty() else "as it comes"])
 			_place_spawned(unit, "expansion:%s" % adapter)
 			return
 	if systemid == "satellaview" and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
