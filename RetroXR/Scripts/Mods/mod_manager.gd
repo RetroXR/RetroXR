@@ -267,7 +267,18 @@ static func _read_thumbnail_image(reader: ModPackReader, manifest: ModManifest) 
 	var img := Image.new()
 	if img.load_png_from_buffer(data) != OK:
 		return null
+	# Kept at the size the Mods page draws it (THUMBNAIL_KEEP_WIDTH), never the pack's:
+	# every installed mod's is read at boot and held as a texture, and at 1280x720 the
+	# 251 xenu packs' were 679 MB of video memory on a desk (Tools/godot_vram.py), the
+	# largest thing in it, for pictures most players never open the page to see.
+	while img.get_width() >= THUMBNAIL_KEEP_WIDTH * 2:
+		img.shrink_x2()
 	return img
+
+
+## The widest a mod's thumbnail is kept: the Mods page draws it 320 wide at most (the
+## detail page; a tile is 304), and the menu is laid out at twice its logical size.
+const THUMBNAIL_KEEP_WIDTH := 640
 
 
 func _record_for(manifest: ModManifest, path: String,

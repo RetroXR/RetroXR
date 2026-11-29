@@ -43,6 +43,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_dir)
 
 	if _want("pack"):        _group_pack()
+	if _want("thumb"):       _group_thumb()
 	if _want("manifest"):    _group_manifest()
 	if _want("inventory"):   _group_inventory()
 	if _want("registry"):    _group_registry()
@@ -241,6 +242,30 @@ func _group_attach() -> void:
 	_ok(pruned.size() == 1 and not (pruned[0] as Dictionary).has("attached"),
 		"attach/a host whose mod is gone leaves the prop loose")
 	ScenePersistence.drop_mod_objects("t.att")
+
+
+## thumb/ — a pack's 1280x720 thumbnail is kept at the size the Mods page draws:
+## every installed mod's is held as a texture from boot, and at full size the 251
+## xenu packs' were 679 MB of video memory (2026-11-29).
+func _group_thumb() -> void:
+	var zip_path := _dir.path_join("thumb_test.zip")
+	var img := Image.create(1280, 720, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.2, 0.5, 0.8))
+	var z := ZIPPacker.new()
+	z.open(zip_path)
+	z.start_file("mods/xenu.thumbtest/thumbnail.png")
+	z.write_file(img.save_png_to_buffer())
+	z.close_file()
+	z.close()
+	var manifest := ModManifest.parse({"id": "xenu.thumbtest", "name": "Thumb test", "version": "1.0.0"})
+	var reader := ModPackReader.open(zip_path)
+	var mgr: GDScript = load("res://Scripts/Mods/mod_manager.gd")
+	var got: Image = mgr._read_thumbnail_image(reader, manifest)
+	reader.close()
+	_ok(got != null and got.get_width() <= int(mgr.THUMBNAIL_KEEP_WIDTH) and got.get_width() * 9 == got.get_height() * 16,
+		"thumb/a 1280x720 thumbnail is kept no wider than the page draws it, its shape kept",
+		str(got.get_size() if got != null else null))
+	DirAccess.remove_absolute(zip_path)
 
 
 func _want(group: String) -> bool:
