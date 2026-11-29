@@ -64,6 +64,7 @@ func _ready() -> void:
 	_group_copy()
 	_group_shipped()
 	_group_previews()
+	await _group_copy_fonts()
 	_group_name_regions()
 	_group_variant_meta()
 	await _group_review()
@@ -385,6 +386,48 @@ func f() -> String:
 			and MenuThumbBaker.shipped_copy_path("power_strip").ends_with(".scn")
 			and MenuThumbBaker.shipped_copy_path("power_strip") != MenuThumbBaker.shipped_copy_path("power_strip2"),
 		"shipped/a token's copy is filed under its own name")
+
+
+# ── fonts/ — a copy carries no live font ─────────────────────────────────────
+
+## A copy is packed and saved on a worker thread. A label in TransportGlyphs' font
+## (a variation over the engine's built-in font, which has no file) was saved with
+## that live font in it, its glyph cache read on the worker while the main thread
+## drew with it: a Quest crashed in Label3D's glyph copy (2026-11-29).
+func _group_copy_fonts() -> void:
+	var thing := Node3D.new()
+	var label := Label3D.new()
+	label.text = TransportGlyphs.glyph("play") + " Play"
+	label.font = TransportGlyphs.font()
+	thing.add_child(label)
+	var twin := MenuThumbBaker.make_twin(thing)
+	var copied := twin.get_child(0) as Label3D if twin != null and twin.get_child_count() > 0 else null
+	var font := copied.font as FontVariation if copied != null else null
+	_ok(font != null and font.base_font == null,
+		"fonts/a copy's label keeps its variation, with no live base font", str(copied.font if copied else null))
+	_ok(font != null and font.fallbacks.size() == (TransportGlyphs.font() as FontVariation).fallbacks.size(),
+		"fonts/and its symbol fallbacks, which have files")
+	_ok(label.font == TransportGlyphs.font() and (label.font as FontVariation).base_font == ThemeDB.fallback_font,
+		"fonts/the thing's own label is left as it was")
+	var packed := PackedScene.new()
+	var file := "user://copy_font_test.scn"
+	var ok := packed.pack(twin) == OK and ResourceSaver.save(packed, file) == OK
+	var size := FileAccess.get_file_as_bytes(file).size()
+	_ok(ok and size > 0 and size < 64 * 1024,
+		"fonts/saved, the copy is small: no font data in it", "%d bytes" % size)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	_ok(MenuThumbBaker.portable_font(ThemeDB.fallback_font) == null,
+		"fonts/the built-in font itself is left for the default")
+	# Drawn, the copy's words and symbols take the same room as the thing's: the
+	# same font, by the default instead of by name.
+	add_child(thing)
+	add_child(twin)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(copied.get_aabb().size.is_equal_approx(label.get_aabb().size) and label.get_aabb().size.x > 0.0,
+		"fonts/the copy's label is shaped the same as the thing's", "%s vs %s" % [copied.get_aabb().size, label.get_aabb().size])
+	twin.free()
+	thing.free()
 
 
 # ── previews/ — the copies a mod's pack ships of what it adds and changes ────

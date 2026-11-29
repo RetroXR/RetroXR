@@ -1599,6 +1599,7 @@ static func make_twin(thing: Node3D) -> Node3D:
 			if copy is MeshInstance3D:
 				(copy as MeshInstance3D).skin = null
 				(copy as MeshInstance3D).skeleton = NodePath()
+		_detach_fonts(copy)
 		copy.name = "Part%d" % root.get_child_count()
 		copy.transform = inv * geo.global_transform if thing.is_inside_tree() else _local_to(thing, geo)
 		copy.visible = true
@@ -1608,6 +1609,48 @@ static func make_twin(thing: Node3D) -> Node3D:
 		root.free()
 		return null
 	return root
+
+
+## A copy's text keeps no font without a file of its own. Such a font is a live
+## object the rest of the game draws with -- above all the engine's built-in one,
+## ThemeDB.fallback_font, the base of TransportGlyphs' symbols -- and a copy is
+## packed and saved on a WORKER thread: serialized there, the built-in font's glyph
+## cache was read while the main thread drew menu text with it and added glyphs,
+## and the Quest died in Label3D's glyph copy (SIGSEGV, memcpy from null, 2026-11-29).
+## It was 12 MB of glyph cache in each such copy, too. A variation over it keeps its
+## settings and fallbacks (the symbol font has its file) with no base, which draws
+## with the default font, the built-in one, as before; a bare one is dropped for it.
+static func _detach_fonts(copy: GeometryInstance3D) -> void:
+	var label := copy as Label3D
+	if label != null:
+		label.font = portable_font(label.font)
+		return
+	var mi := copy as MeshInstance3D
+	if mi != null and mi.mesh is TextMesh and not _own_file_font((mi.mesh as TextMesh).font):
+		var text := (mi.mesh as TextMesh).duplicate() as TextMesh
+		text.font = portable_font(text.font)
+		mi.mesh = text
+
+
+static func portable_font(font: Font) -> Font:
+	if font == null or _own_file_font(font):
+		return font
+	var variation := font as FontVariation
+	if variation == null:
+		return null
+	var out := variation.duplicate() as FontVariation
+	if not _own_file_font(out.base_font):
+		out.base_font = null
+	var kept: Array[Font] = []
+	for f: Font in out.fallbacks:
+		if _own_file_font(f):
+			kept.append(f)
+	out.fallbacks = kept
+	return out
+
+
+static func _own_file_font(font: Font) -> bool:
+	return font != null and not font.resource_path.is_empty() and not font.resource_path.contains("::")
 
 
 ## A node of `geo`'s own class with its stored properties (its mesh, materials,
