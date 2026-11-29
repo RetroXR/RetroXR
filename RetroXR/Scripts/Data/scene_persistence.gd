@@ -251,6 +251,7 @@ const WII_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/system_models/w
 const PS2_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_dterminal_cable.tscn")
 const BALUN_SCENE := preload("res://Scenes/Objects/cables/balun_75_300.tscn")
 const TRANSFORMER_300_75_SCENE := preload("res://Scenes/Objects/cables/transformer_300_75.tscn")
+const COAX_CABLE_SCENE := preload("res://Scenes/Objects/cables/coax_cable.tscn")
 ## Switch boxes with a GAME jack for a console's fixed RF lead (RfGameSwitch).
 const ATARI_SWITCH_BOX_SCENE := preload("res://Scenes/Objects/appliances/atari_switch_box.tscn")
 const ATARI_CX522_SCENE := preload("res://Scenes/Objects/appliances/atari_cx522.tscn")
@@ -479,6 +480,7 @@ const LEAD_SCENES := {
 	"ps2_dterminal_cable": PS2_DTERMINAL_CABLE_SCENE,
 	"balun_75_300": BALUN_SCENE,
 	"transformer_300_75": TRANSFORMER_300_75_SCENE,
+	"coax_cable": COAX_CABLE_SCENE,
 	"atari_switch_box": ATARI_SWITCH_BOX_SCENE,
 	"atari_cx522": ATARI_CX522_SCENE,
 	"f_to_iec_adapter": F_TO_IEC_ADAPTER_SCENE,

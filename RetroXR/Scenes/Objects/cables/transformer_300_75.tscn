@@ -1,12 +1,11 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://Scripts/Objects/cables/av_adapter.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/matching_transformer.gd" id="1_script"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
-[ext_resource type="ArrayMesh" path="res://Scenes/Objects/cables/coax_plug.res" id="3_coaxplug"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
 [ext_resource type="PackedScene" path="res://Scenes/Objects/cables/twin_lead_port.tscn" id="6_twinport"]
-[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_twin_lead_port.gd" id="7_jackscript"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/coax_port.tscn" id="7_coaxport"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_block"]
 bounce = 0.0
@@ -23,21 +22,18 @@ size = Vector3(0.026, 0.016, 0.026)
 [sub_resource type="BoxShape3D" id="Box_body"]
 size = Vector3(0.026, 0.016, 0.026)
 
-[sub_resource type="BoxShape3D" id="Box_plug"]
-size = Vector3(0.0128, 0.0111, 0.016)
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
-size = Vector3(0.034, 0.026, 0.05)
+size = Vector3(0.036, 0.026, 0.06)
 
-; The 300-to-75 ohm matching transformer: an F plug that goes straight into a set's F-type
-; aerial socket, two VHF screw terminals on its back. A twin-lead's spade lugs go under them
-; (an Atari 2600 switch box's, onto a set with no terminals of its own). Rigid, one plug, no
-; cord: the balun the other way round. A primitive.
+; The 300-to-75 ohm matching transformer (MatchingTransformer): two VHF screw terminals on
+; one end, a female F socket on the other. An Atari switch box's spade lugs go under the
+; screws; a coax lead (coax_cable) runs from the F socket to a set's F aerial socket. A
+; pass-through: the F socket carries on what reaches the screws. A primitive.
 ;
-; PlugA0's frame is RetroXR's plug frame: the origin on the F plug's mating face, the plug
-; along +Z into the socket, the body behind along -Z, +Y up. The terminals' zone is on the
-; body's back face, facing -Z out of it (turned half about Y), IN: the set's
-; (AdapterTwinLeadPort).
+; PlugA0 is the whole block (it fits nothing), centered on its origin, +Y up. The F socket's
+; zone faces +Z out of the front, standing off it as a set's does (TvInputKinds RCA_PROUD);
+; the terminals' faces -Z out of the back, 2.5 mm off it, so the 2 mm plate (1 mm behind the
+; zone, RetroXR-models generic/twinlead-terminals) sits 0.5 mm into the body, its face proud.
 [node name="Transformer300To75" type="Node3D"]
 script = ExtResource("1_script")
 cord_colors = PackedColorArray(0.08, 0.08, 0.085, 1)
@@ -51,32 +47,19 @@ linear_damp = 5.0
 angular_damp = 8.0
 freeze_mode = 1
 script = ExtResource("2_plugscript")
-connector = "coax_plug"
-
-[node name="PlugShape" type="CollisionShape3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.008)
-shape = SubResource("Box_plug")
+connector = "transformer_300_75_body"
 
 [node name="BodyShape" type="CollisionShape3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.029)
 shape = SubResource("Box_body")
 
-[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
-mesh = ExtResource("3_coaxplug")
-
 [node name="Body" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.029)
 mesh = SubResource("Mesh_body")
-
-[node name="CordExit" type="Node3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.042)
 
 [node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
 collision_layer = 1048576
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.02)
 shape = SubResource("BoxShape3D_pointer")
 
 [node name="PickableHighlight" type="Node3D" parent="PlugA0"]
@@ -85,7 +68,10 @@ script = ExtResource("4_pickhigh")
 [node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("5_snapgp")]
 transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 
+[node name="FOut" parent="PlugA0" instance=ExtResource("7_coaxport")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.02302)
+direction = 0
+
 [node name="TwinIn" parent="PlugA0" instance=ExtResource("6_twinport")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.043)
-script = ExtResource("7_jackscript")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.0155)
 direction = 1
