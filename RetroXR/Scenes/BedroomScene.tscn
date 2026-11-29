@@ -224,6 +224,9 @@ size = Vector3(1.64, 0.07, 0.02)
 [sub_resource type="BoxMesh" id="Mesh_sill"]
 size = Vector3(1.7, 0.045, 0.1)
 
+[sub_resource type="BoxShape3D" id="Shape_sill"]
+size = Vector3(1.7, 0.045, 0.1)
+
 [sub_resource type="BoxShape3D" id="Shape_bat"]
 size = Vector3(0.014, 0.02, 0.024)
 
@@ -536,6 +539,10 @@ surface_material_override/0 = SubResource("Mat_ceiling")
 [node name="CeilingCol" type="CollisionShape3D" parent="Room" unique_id=964170280]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.675, 0)
 shape = SubResource("Shape_ceiling")
+
+[node name="WindowSillCol" type="CollisionShape3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.828, -2.075)
+shape = SubResource("Shape_sill")
 
 [node name="Window" type="Node3D" parent="." unique_id=1831675304]
 
