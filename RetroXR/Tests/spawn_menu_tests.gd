@@ -34,6 +34,7 @@ func _ready() -> void:
 	_group_counts()
 	_group_tokens()
 	await _group_menu_grab()
+	await _group_typing_hidden()
 	_group_parse_token()
 	await _group_colors()
 	_group_formats()
@@ -984,6 +985,37 @@ func _group_counts() -> void:
 		"counts/just under a million is still thousands")
 	_eq(SystemGridBrowser._compact_count(1000000), "1.0M",
 		"counts/a million becomes millions")
+
+
+# ── typing/ — a field on a panel that is put away lets the keyboard go ───────
+
+## Typing into a field and putting its panel away left the field focused behind
+## it: walking stayed blocked and W, A, S and D went in as text (2026-11-29).
+## TypingGuard asks the field's QUAD whether it is shown, which the field itself,
+## inside its SubViewport, cannot say.
+func _group_typing_hidden() -> void:
+	var guard := get_tree().root.get_node_or_null(^"Typing")
+	if guard == null:
+		_ok(false, "typing/the Typing autoload is there")
+		return
+	var quad := Node3D.new()
+	add_child(quad)
+	var sub := SubViewport.new()
+	sub.size = Vector2i(200, 100)
+	quad.add_child(sub)
+	var field := LineEdit.new()
+	sub.add_child(field)
+	await get_tree().process_frame
+	field.grab_focus()
+	await get_tree().process_frame
+	_ok(guard.get("_field") == field, "typing/a field being typed into holds the keyboard")
+	quad.visible = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not field.has_focus() and guard.get("_field") == null,
+		"typing/its panel put away, the field lets the keyboard go", "focus %s" % field.has_focus())
+	quad.queue_free()
+	await get_tree().process_frame
 
 
 # ── grab/ — the menu is taken by a grip PRESSED on it, by an empty hand ──────

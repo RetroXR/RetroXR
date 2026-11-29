@@ -92,6 +92,33 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(_field) or not _field.has_focus():
 		_field = null
 		_apply(false)
+		return
+	# A field on a 3D panel that is no longer shown (the menu put away, an object's
+	# menu closed, a dropdown gone with its menu) keeps neither focus nor the
+	# keyboard. Inside a SubViewport a field counts itself visible whatever its
+	# quad is, so only its quad can say: a field kept focused behind a hidden menu
+	# blocked walking and took W, A, S and D as text (2026-11-29).
+	if not _shown(_field):
+		print("[Typing] %s is on a panel no longer shown: its focus is let go" % _field.name)
+		_field.release_focus()
+
+
+## Whether `field` can be seen: its own canvas, and every 3D node above the viewport
+## it is drawn in (a Viewport2DIn3D's quad and what holds it).
+static func _shown(field: Control) -> bool:
+	if not field.is_visible_in_tree():
+		return false
+	var host := field.get_viewport().get_parent() if field.get_viewport() != null else null
+	while host != null:
+		if host is Node3D:
+			return (host as Node3D).is_visible_in_tree()
+		if host is CanvasItem and not (host as CanvasItem).is_visible_in_tree():
+			return false
+		if host is Viewport:
+			host = host.get_parent()
+			continue
+		host = host.get_parent()
+	return true
 
 
 func _apply(typing: bool) -> void:
