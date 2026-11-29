@@ -85,6 +85,8 @@ var _lcd_off_mat: Material = null
 var _lcd_mat: ShaderMaterial = null
 ## The voice a seated card's beep plays on, posed on the card each frame.
 var _beep_voice := -1
+## Without Meta XR Audio: the player the beep plays on, on the card (DeviceSpeaker).
+var _beep_speaker: DeviceSpeaker = null
 var _beep_gain := -1.0
 ## The voices the card's own core plays on when it runs standalone.
 var _own_voices := PackedInt32Array()
@@ -763,6 +765,8 @@ func _process(_delta: float) -> void:
 		_carry_progress_back()
 	if _slot >= 0:
 		_update_beep()
+	elif _beep_speaker != null:
+		_beep_speaker.release()
 	elif _running and _lib != null:
 		_update_standalone_audio()
 
@@ -815,6 +819,12 @@ func _process(_delta: float) -> void:
 ## game sets the buzzer itself.
 func _update_beep() -> void:
 	var sys := host_system()
+	# Without Meta XR Audio the beep plays on a player on the card, still the
+	# card's and never the television's (DeviceSpeaker).
+	if sys != null and sys.has_method("claim_vmu_beep"):
+		if _beep_speaker == null:
+			_beep_speaker = DeviceSpeaker.ensure(self, "BeepSpeaker")
+		sys.call("claim_vmu_beep", _pad, _slot, _beep_speaker)
 	var voice := -1
 	if sys != null and sys.has_method("vmu_beep_voice"):
 		voice = int(sys.call("vmu_beep_voice", _pad, _slot))

@@ -61,6 +61,8 @@ var _axes_android := false
 var _speakers: Array[Marker3D] = []
 var _speaker_voices: Array[int] = [-1, -1]
 var _speaker_gains: Array[float] = [-1.0, -1.0]
+## Without Meta XR Audio: the player the GamePad's sound plays on, between the slots.
+var _fallback_speaker: DeviceSpeaker = null
 ## The Libretro node asked for stereo, so it is asked once.
 var _stereo_lib: Node = null
 var _mx: Object = null
@@ -196,6 +198,8 @@ func on_unplugged() -> void:
 	if _touch != null:
 		_touch.queue_free()
 		_touch = null
+	if _fallback_speaker != null:
+		_fallback_speaker.release()
 	_show_off()
 
 
@@ -358,6 +362,16 @@ func touch_feel_system() -> Node:
 func _update_speaker(libretro: Node) -> void:
 	if not libretro.has_method("GetControllerAudioVoiceId"):
 		return
+	# Without Meta XR Audio the GamePad's sound plays on a player of its own between
+	# the two slots: still the GamePad's, never the television's, so it plays on
+	# with the set switched to another input, as the console's separate GamePad
+	# stream does. With the SDK the voices below carry it and this stays silent.
+	if _fallback_speaker == null and _speakers.size() == 2:
+		_fallback_speaker = DeviceSpeaker.ensure(self, "SpeakerFallback",
+			(_speakers[0].position + _speakers[1].position) * 0.5)
+	if _fallback_speaker != null:
+		_fallback_speaker.claim(libretro, DeviceSpeaker.LOCATION_CONTROLLER, _port_index, 0,
+			_connected_system, "Wii U GamePad (port %d)" % _port_index)
 	var stereo := libretro.has_method("SetControllerAudioStereo")
 	if stereo:
 		libretro.SetControllerAudioStereo(_port_index, 0, true)

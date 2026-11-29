@@ -30,8 +30,25 @@ work in the flycast fork; the interface needs no change for it.
   block is mixed and sent.
 - **Frontend:** `AudioHandler::PushControllerFrames`. A voice is created the first
   time a device makes a non-silent block, so a remote that never beeps costs no
-  voice. The fallback AudioStreamPlayer3D backend answers false, so on a platform
-  without Meta XR Audio the beep plays from the set.
+  voice.
+- **Without Meta XR Audio (Linux, macOS, the desktop option off) a device still plays
+  from the DEVICE** (2026-11-29). The fallback used to answer false, so the core mixed
+  the device into the console's sound: a Wii U GamePad played out of the television
+  and went QUIET when the set was switched to another input (a player's report on
+  0.15.0), where the real console's GamePad stream carries on. Now the owner keeps a
+  `DeviceSpeaker` (an `AudioStreamPlayer3D`, `Scripts/Audio/device_speaker.gd`) at the
+  speaker and hands it over every frame (`Libretro.SetDeviceAudioPlayer(location,
+  port, index, player)`; `IsDeviceAudioOnPlayer` says whether it took); the extension
+  gives it a generator at the core's rate, primes it with silence to the main
+  player's depth, and pushes the device's blocks there. All four owners do: the
+  GamePad (between its slots), the Wii Remote (its grille), a docked PocketStation
+  and a VMU's beep (`RetroSystem.claim_vmu_beep`). A device NOBODY claimed is still
+  refused, but only on a NON-SILENT block: parallel-gx2 stops offering the GamePad for
+  good at its first refusal (Dolphin, Flycast and pcsx_rearmed fall back block by
+  block), and silence arrives before the GamePad's first claim. With the SDK on,
+  the call is a no-op and the node stays silent. A rate change rebuilds the
+  generator on the next claim; the player is GDScript's and the extension never
+  frees it.
 - **It is resampled at `m_last_ratio`, the main batch's ratio with the rate trim
   in it.** Resampled at the nominal ratio, the remote's voice drifts against a
   mixer whose depth the trim is holding steady.

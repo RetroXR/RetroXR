@@ -3897,6 +3897,19 @@ func vmu_beep_voice(ctrl: Node, slot: int) -> int:
 	return int(_libretro.GetControllerAudioVoiceId(port, slot)) if port >= 0 else -1
 
 
+## Without Meta XR Audio: play the beep of the card in `slot` of this pad on
+## `speaker` (the card's own), not in this machine's sound (DeviceSpeaker).
+func claim_vmu_beep(ctrl: Node, slot: int, speaker: DeviceSpeaker) -> void:
+	if slot < 0 or not is_instance_valid(_libretro) or speaker == null:
+		return
+	var port := _ports.pad_libretro_port(ctrl)
+	if port < 0:
+		speaker.release()
+		return
+	speaker.claim(_libretro, DeviceSpeaker.LOCATION_CONTROLLER, port, slot, self,
+		"VMU beep (port %d slot %d)" % [port, slot])
+
+
 ## Attach the wireless-pad component and reveal its button, on the consoles that
 ## have one. Everything the Wii does differently — pairing, the slot arithmetic
 ## it shares with wired pads, the GameCube-vs-Wii device ids — lives in WiiLink,

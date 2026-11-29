@@ -688,10 +688,12 @@ func _show_docked() -> void:
 	var sys := CardSaveOps.holder_of(get_tree(), card_id) as RetroSystem
 	var lib: Object = sys.get_libretro_node() if sys != null and sys.is_powered_on else null
 	if lib == null or not lib.has_method("GetDeviceScreenTexture"):
+		_release_docked_speaker()
 		_show_off()
 		return
 	var slot := sys.memcard_slots().find(_seat)
 	if slot < 0:
+		_release_docked_speaker()
 		_show_off()
 		return
 	_update_docked_audio(lib, slot)
@@ -715,6 +717,13 @@ func _show_off() -> void:
 ## interface hands it over at location 1 (a memory card slot), port = the slot, on a
 ## voice of its own once it first makes a sound.
 const _CONTROLLER_AUDIO_MEMORY_CARD := 1
+## Without Meta XR Audio: the player the docked speaker plays on.
+var _docked_speaker: DeviceSpeaker = null
+
+
+func _release_docked_speaker() -> void:
+	if _docked_speaker != null:
+		_docked_speaker.release()
 
 
 ## Meta XR Audio mixes a voice only once its owner has posed it, and this is not a
@@ -724,6 +733,12 @@ func _update_audio() -> void:
 
 
 func _update_docked_audio(lib: Object, slot: int) -> void:
+	# Without Meta XR Audio the docked speaker plays on a player on the unit, still
+	# its own and never the television's (DeviceSpeaker).
+	if _docked_speaker == null:
+		_docked_speaker = DeviceSpeaker.ensure(self, "DockedSpeaker")
+	_docked_speaker.claim(lib, DeviceSpeaker.LOCATION_MEMORY_CARD, slot, 0,
+		CardSaveOps.holder_of(get_tree(), card_id), "PocketStation %s (slot %d)" % [card_label, slot + 1])
 	var voices := PackedInt32Array()
 	if lib.has_method("GetDeviceAudioVoiceId"):
 		var voice := int(lib.call("GetDeviceAudioVoiceId", _CONTROLLER_AUDIO_MEMORY_CARD, slot, 0))

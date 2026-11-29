@@ -371,6 +371,8 @@ const DPAD_THRESHOLD := 0.35
 @onready var _leds: Node3D = $PlayerLEDs
 ## The middle of the speaker grille, on the face between Home and 1.
 @onready var _speaker: Node3D = $Speaker
+## Without Meta XR Audio: the player the speaker plays on, at the grille.
+var _fallback_speaker: DeviceSpeaker = null
 
 ## The Meta XR mixer and listener the speaker's voice is placed against, resolved
 ## on first use.
@@ -513,6 +515,8 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 
 func on_unplugged() -> void:
 	print("[Wiimote] released slot %d" % _port_index)
+	if _fallback_speaker != null:
+		_fallback_speaker.release()
 	_connected_system = null
 	_port_index = -1
 	# Drop the motion history with the slot. However far the remote is carried
@@ -1795,6 +1799,12 @@ func _process(delta: float) -> void:
 ## Loudness is the distance law alone. A game sets the speaker's own volume, as it
 ## does on the real remote, so the television's level has no say in it.
 func _update_speaker(libretro: Node) -> void:
+	# Without Meta XR Audio the speaker plays on a player at the grille, still the
+	# remote's and never the television's (DeviceSpeaker).
+	if _fallback_speaker == null:
+		_fallback_speaker = DeviceSpeaker.ensure(_speaker, "Fallback")
+	_fallback_speaker.claim(libretro, DeviceSpeaker.LOCATION_CONTROLLER, _port_index, 0,
+		_connected_system, "Wii Remote (port %d)" % _port_index)
 	var voice: int = libretro.GetControllerAudioVoiceId(_port_index)
 	if voice != _speaker_voice:
 		_speaker_voice = voice

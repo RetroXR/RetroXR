@@ -31,12 +31,20 @@ const AV_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_av_cable.t
 var _rom := ""
 var _nodisc := false
 ## --core=<name>: the console's core (default parallel_gx2; cemu is RetroXR's old fork).
+##
+## --retune: once the GamePad has its sound, the set is switched to another input
+## (RF) for 10 s: the GamePad's sound must go on, as the console's separate GamePad
+## stream does. --sdk=off runs without Meta XR Audio (Linux, macOS, the desktop
+## option off), where the GamePad must play on its own player (DeviceSpeaker); before
+## 2026-11-29 it was folded into the TV and went quiet with it.
 var _core := "parallel_gx2"
 var _out := ""
 var _touch := "tap"
 var _fail := false
 var _sys: RetroSystem = null
 var _tv: RetroTV = null
+var _retune := false
+var _sdk_off := false
 var _pad: WiiUGamePad = null
 var _cam: Camera3D = null
 ## Unless --keep-save: Nintendo Land's save is moved aside for the run and put back
@@ -71,6 +79,8 @@ func _ready() -> void:
 			_nodisc = true
 		elif a.begins_with("--core="):
 			_core = a.substr(7)
+		elif a == "--retune":
+			_retune = true
 	if _out.is_empty():
 		_out = OS.get_user_data_dir()
 	get_tree().create_timer(600.0).timeout.connect(func() -> void:
@@ -89,6 +99,12 @@ func _ready() -> void:
 	# option can leave the SDK off for the whole process (controller-audio.md).
 	var mx: Object = Engine.get_singleton("MetaXRAudio") if Engine.has_singleton("MetaXRAudio") else null
 	if "--sdk=off" in OS.get_cmdline_user_args():
+		_sdk_off = true
+		# The path without the voice server (Linux, macOS, or the desktop option
+		# off): every core sound goes through the one AudioStreamPlayer3D.
+		if mx != null and bool(mx.call("is_available")):
+			mx.call("set_enabled", false)
+			print("[wiiu-room] Meta XR Audio switched off for this run (--sdk=off)")
 		mx = null
 	# Only when it is off: set_enabled(true) on an SDK already on left Nintendo
 	# Land on its loading screen for good (2026-11-20, four runs in a row).
@@ -131,9 +147,20 @@ func _ready() -> void:
 	if _touch != "none":
 		_check(after < 0.25, "a touch on the GamePad's glass started the game")
 		var lib := _sys.get_libretro_node()
-		var voice := int(lib.call("GetControllerAudioVoiceId", 0, 0))
-		print("[wiiu-room] the GamePad's speaker voice after the touch: %d" % voice)
-		_check(voice >= 0, "the GamePad's sound has a voice of its own, played from the GamePad")
+		if _sdk_off:
+			# No voice server: the GamePad's sound must go to its own player, never
+			# into the TV's stream (DeviceSpeaker). Before the fix it was the TV's.
+			var on := lib.has_method("IsDeviceAudioOnPlayer") and bool(lib.call("IsDeviceAudioOnPlayer", 0, 0, 0))
+			print("[wiiu-room] the GamePad's sound on its own player (no Meta XR Audio): %s" % on)
+			_check(on, "without Meta XR Audio the GamePad's sound plays from the GamePad, not the TV")
+			if _retune and on:
+				await _retune_run(lib, -1)
+		else:
+			var voice := int(lib.call("GetControllerAudioVoiceId", 0, 0))
+			print("[wiiu-room] the GamePad's speaker voice after the touch: %d" % voice)
+			_check(voice >= 0, "the GamePad's sound has a voice of its own, played from the GamePad")
+			if _retune and voice >= 0:
+				await _retune_run(lib, voice)
 	else:
 		_check(after > 0.5, "with no touch the title is still waiting (the control)")
 	if _touch != "none":
@@ -154,6 +181,51 @@ func _ready() -> void:
 		_put_save_back()
 	print("[wiiu-room] RESULT=%s" % ("FAIL" if _fail else "PASS"))
 	get_tree().quit(1 if _fail else 0)
+
+
+## --retune: the set switched off the Wii U's input (to RF, nothing on it), as a
+## player turning to another channel. The GamePad is the console's own screen and
+## speaker, so its voice must stay the same voice and keep being fed; the set's
+## choice of input is the TV's sound alone.
+func _retune_run(lib: Node, voice: int) -> void:
+	var mx: Object = Engine.get_singleton("MetaXRAudio") if not _sdk_off else null
+	var spk := _pad.find_child("SpeakerFallback", true, false) as AudioStreamPlayer3D if _sdk_off else null
+	var was := _tv.current_source
+	_tv.set_source(RetroTV.Source.RF)
+	print("[wiiu-room] retune: the set %s -> %s" % [was, _tv.current_source])
+	var fed := 0
+	var peak := 0.0
+	for i in 10:
+		await _wait_seconds(1.0)
+		if _sdk_off:
+			# The GamePad's own player: still handed over, playing, and holding
+			# sound (its free space short of the whole buffer). Its level is the
+			# distance law alone: the set's switch must not reach it.
+			var on := bool(lib.call("IsDeviceAudioOnPlayer", 0, 0, 0))
+			var pb := spk.get_stream_playback() as AudioStreamGeneratorPlayback if spk != null and spk.playing else null
+			var free := pb.get_frames_available() if pb != null else -1
+			var gen := spk.stream as AudioStreamGenerator if spk != null else null
+			# The generator's ring is rounded UP to a power of two; full free space
+			# means nothing queued.
+			var cap := nearest_po2(int(gen.mix_rate * gen.buffer_length)) if gen != null else 0
+			# The contrast: the console's own (TV) player, which the set's switch
+			# silences. The GamePad's must not follow it.
+			var tv_player := lib.get_node_or_null("AudioStreamPlayer3D") as AudioStreamPlayer3D
+			var tv_db := tv_player.volume_db if tv_player != null else 0.0
+			print("[wiiu-room] retune %d s: GamePad on its player %s, %d of %d frames free, %.1f dB; the TV's player %.1f dB"
+				% [i + 1, on, free, cap, spk.volume_db if spk != null else -80.0, tv_db])
+			if i == 0:
+				_check(tv_db <= -60.0, "the set switched away silences the console's own sound (the control)")
+			if on and pb != null and free >= 0 and free < cap and spk.volume_db > -1.0:
+				fed += 1
+			continue
+		var v := int(lib.call("GetControllerAudioVoiceId", 0, 0))
+		var depth := int(mx.call("voice_frames_available", v)) if v >= 0 else -1
+		print("[wiiu-room] retune %d s: GamePad voice %d, %d frames queued" % [i + 1, v, depth])
+		if v == voice and depth > 0:
+			fed += 1
+	_check(fed >= 8, "the GamePad's voice stays fed with the set on another input (%d/10 s)" % fed)
+	_tv.set_source(was)
 
 
 ## --perf: POWER, then the room's frame times for _perf seconds.
@@ -486,7 +558,7 @@ func _lit_share(img: Image) -> float:
 
 
 func _set_save_aside() -> void:
-	_save_dir = CoreDownloadManager.default_core_root().path_join("save/cemu/Cemu/mlc01/usr/save/00050000/10102000")
+	_save_dir = CoreDownloadManager.default_core_root().path_join("save/%s/Cemu/mlc01/usr/save/00050000/10102000" % _core)
 	var aside := _save_dir + ".probe_aside"
 	if DirAccess.dir_exists_absolute(aside):
 		print("[wiiu-room] FAIL: %s is already there from a run that did not finish; put it back by hand" % aside)
