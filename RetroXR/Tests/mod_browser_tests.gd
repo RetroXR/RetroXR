@@ -83,7 +83,7 @@ func _ready() -> void:
 	if _want("autoinstall"): _group_auto_install()
 	if _want("space"):     await _group_space()
 	if _want("offthread"): await _group_offthread()
-	if _want("thumbnail"): _group_thumbnail()
+	if _want("thumbnail"): await _group_thumbnail()
 	if _want("depends"):   _group_depends()
 	if _want("download"):  await _group_download()
 	# Last: it mounts a pack, and a mounted file cannot be deleted until exit.
@@ -2335,6 +2335,25 @@ func _group_thumbnail() -> void:
 	var tex: Texture2D = m.mod("t.pic").thumbnail
 	_ok(tex != null and tex.get_width() == 640, "thumbnail/its picture is read at install, unmounted")
 	m.free()
+
+	# Found at boot, a pack's picture is read only when the Mods page asks for it,
+	# on a worker, and let go with the page: every installed mod's held from boot
+	# was 679 MB of video memory for the xenu packs (2026-11-29).
+	var booted := _fresh(false)
+	booted._discover()
+	var rec: ModRecord = booted.mod("t.pic")
+	_ok(rec != null and rec.thumbnail == null, "thumbnail/found at boot, no picture is made yet")
+	var got := {}
+	var now: Texture2D = booted.thumbnail_of(rec, func(t: Texture2D) -> void: got["tex"] = t)
+	_ok(now == null, "thumbnail/asked for, it is read off this thread: nothing at once")
+	await _until(func() -> bool: return got.has("tex"))
+	var shown: Texture2D = got.get("tex")
+	_ok(shown != null and shown.get_width() == 640 and rec.thumbnail == shown,
+		"thumbnail/and handed over once read", str(shown))
+	_ok(booted.thumbnail_of(rec, func(_t: Texture2D) -> void: pass) == shown, "thumbnail/asked again, it is there at once")
+	booted.release_thumbnails()
+	_ok(rec.thumbnail == null, "thumbnail/the page put away, the picture is let go")
+	booted.free()
 
 
 # ── download/ ─────────────────────────────────────────────────────────────────

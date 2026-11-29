@@ -174,13 +174,73 @@ func _read_container(path: String) -> Dictionary:
 		reader.close()
 		return {"reason": reason}
 	var rec := _record_for(manifest, path, files)
-	# The thumbnail is read here, with the container open and nothing mounted.
-	# That is the whole point: the page shows art for a mod that is disabled and
-	# has never been loaded, which is exactly when the player is deciding whether
-	# to trust it.
-	rec.thumbnail = _read_thumbnail(reader, manifest)
+	# The thumbnail is NOT read here: it is read from the closed container when the
+	# Mods page shows the mod (thumbnail_of), so a disabled mod that has never been
+	# loaded still has its art when the player decides whether to trust it. Read at
+	# boot, every installed mod's was a texture the whole session for a page most
+	# never open: 679 MB of video memory at 1280x720 for 251 packs, 170 MB at 640x360.
 	reader.close()
 	return {"rec": rec}
+
+
+## ── Thumbnails, on demand ─────────────────────────────────────────────────────
+
+## Mods waiting for their thumbnail (id -> callbacks), and those whose thumbnail was
+## made for the page (id -> true), to be let go with it (release_thumbnails).
+var _thumb_wait: Dictionary = {}
+var _thumb_made: Dictionary = {}
+
+
+## `rec`'s thumbnail: the one it has, else null now and `then.call(texture)` once it
+## has been read from its container on a worker (decoded, shrunk and compressed there).
+func thumbnail_of(rec: ModRecord, then: Callable) -> Texture2D:
+	if rec.thumbnail != null:
+		return rec.thumbnail
+	if rec.path.is_empty() or rec.manifest == null:
+		return null
+	if _thumb_wait.has(rec.id):
+		(_thumb_wait[rec.id] as Array).append(then)
+		return null
+	_thumb_wait[rec.id] = [then]
+	var id := rec.id
+	var path := rec.path
+	var manifest := rec.manifest
+	BackgroundTask.start(func() -> void:
+		var img: Image = null
+		var reader := ModPackReader.open(path)
+		if reader.error.is_empty():
+			img = _read_thumbnail_image(reader, manifest)
+			reader.close()
+		_thumb_landed.call_deferred(id, img), false, "mod thumbnail read")
+	return null
+
+
+func _thumb_landed(id: String, img: Image) -> void:
+	var waiting: Array = _thumb_wait.get(id, [])
+	_thumb_wait.erase(id)
+	var rec: ModRecord = _mods.get(id)
+	if rec == null or img == null:
+		return
+	if rec.thumbnail == null:
+		rec.thumbnail = ImageTexture.create_from_image(img)
+		_thumb_made[id] = true
+	for then: Variant in waiting:
+		if (then as Callable).is_valid():
+			(then as Callable).call(rec.thumbnail)
+
+
+## Let go of every thumbnail made for the page (it closed, or the menu did). A mod's
+## own picture from an install this session is kept: it was never read on demand.
+func release_thumbnails() -> void:
+	var gone := 0
+	for id: String in _thumb_made:
+		var rec: ModRecord = _mods.get(id)
+		if rec != null and rec.thumbnail != null:
+			rec.thumbnail = null
+			gone += 1
+	_thumb_made.clear()
+	if gone > 0:
+		print("[mods] %d thumbnails let go with the Mods page" % gone)
 
 
 ## Pick up packs that arrived after boot -- dropped in by hand, pushed over adb,
@@ -251,11 +311,6 @@ static func _manifest_from(reader: ModPackReader, files: PackedStringArray) -> M
 	return null
 
 
-func _read_thumbnail(reader: ModPackReader, manifest: ModManifest) -> Texture2D:
-	var img := _read_thumbnail_image(reader, manifest)
-	return ImageTexture.create_from_image(img) if img != null else null
-
-
 ## The decode half of _read_thumbnail, safe on any thread: no texture is made.
 static func _read_thumbnail_image(reader: ModPackReader, manifest: ModManifest) -> Image:
 	var path := manifest.own_root() + ModManifest.THUMBNAIL_NAME
@@ -267,13 +322,34 @@ static func _read_thumbnail_image(reader: ModPackReader, manifest: ModManifest) 
 	var img := Image.new()
 	if img.load_png_from_buffer(data) != OK:
 		return null
+	_shrink_and_compress_thumbnail(img)
+	return img
+
+
+static func _shrink_and_compress_thumbnail(img: Image) -> void:
 	# Kept at the size the Mods page draws it (THUMBNAIL_KEEP_WIDTH), never the pack's:
 	# every installed mod's is read at boot and held as a texture, and at 1280x720 the
 	# 251 xenu packs' were 679 MB of video memory on a desk (Tools/godot_vram.py), the
 	# largest thing in it, for pictures most players never open the page to see.
 	while img.get_width() >= THUMBNAIL_KEEP_WIDTH * 2:
 		img.shrink_x2()
-	return img
+	# And compressed as the GPU holds it, 6x smaller than RGB8: ETC2 on a Quest (the
+	# patched engine carries the encoder), S3TC on a desk. Where there is no encoder
+	# the picture stays as it is, and says so once.
+	# Chosen by what the GPU takes (RenderingServer), not the build's feature tags: a
+	# desk's editor reports "etc2" too, and ETC2 a desktop GPU cannot use is unpacked
+	# again on upload, saving nothing.
+	var mode := -1
+	if RenderingServer.has_os_feature("etc2"):
+		mode = Image.COMPRESS_ETC2
+	elif RenderingServer.has_os_feature("s3tc"):
+		mode = Image.COMPRESS_S3TC
+	if mode >= 0 and img.compress(mode) != OK and not _thumb_compress_warned:
+		_thumb_compress_warned = true
+		print("[mods] thumbnails cannot be compressed here (mode %d): kept uncompressed" % mode)
+
+
+static var _thumb_compress_warned := false
 
 
 ## The widest a mod's thumbnail is kept: the Mods page draws it 320 wide at most (the

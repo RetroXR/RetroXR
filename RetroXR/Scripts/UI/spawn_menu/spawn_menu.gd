@@ -798,6 +798,8 @@ func _refresh_controls_platforms() -> void:
 ## visible, it is the Viewport2Din3D node in the world that gets toggled.
 func on_menu_shown() -> void:
 	_sound("open")
+	if _mods_view and _mods_view.is_visible_in_tree():
+		_mods_view.restore_mod_art()
 	if _spawn_view:
 		_spawn_view.on_menu_shown()
 	# Deferred so it lands after the menu has finished appearing rather than in
@@ -809,6 +811,10 @@ func on_menu_shown() -> void:
 func on_menu_hidden() -> void:
 	if _spawn_view:
 		_spawn_view.on_menu_hidden()
+	# The menu's quad is put away, not its controls: the Mods page lets its
+	# pictures go itself.
+	if _mods_view:
+		_mods_view.drop_mod_art()
 
 
 ## Every VRDropdown currently in the menu builds its popout now. Cheap after the

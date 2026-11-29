@@ -1964,8 +1964,7 @@ func _installed_tile(rec: ModRecord) -> Button:
 		else "Version %s  ·  %s" % [rec.manifest.version, by]
 	var tile := _make_tile(rec.manifest.name, sub,
 		installed_status_text(rec), _status_color(rec.status))
-	if picture_of(rec) != null:
-		_set_art(tile, picture_of(rec))
+	_mod_art(tile, rec)
 	var id := rec.id
 	tile.pressed.connect(func() -> void: _open_installed_detail(id))
 	return tile
@@ -2062,8 +2061,7 @@ func _fill_installed_detail() -> void:
 	vbox.add_child(head)
 	var picture := _art_panel(Vector2(320, 180))
 	head.add_child(picture)
-	if picture_of(rec) != null:
-		_set_art(picture, picture_of(rec))
+	_mod_art(picture, rec)
 	var titles := MenuStyle.vbox(4)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
@@ -2291,6 +2289,53 @@ func _bind_art(holder: Control, url: String) -> void:
 	if not _art_waiters.has(url):
 		_art_waiters[url] = []
 	(_art_waiters[url] as Array).append(holder)
+
+
+## An installed mod's picture on `holder`: at once when it has one, else read off its
+## pack on a worker and set when it lands. Kept in _mod_arts, to be let go when the
+## page is put away and asked again when it is shown (_notification).
+func _mod_art(holder: Control, rec: ModRecord) -> void:
+	_mod_arts[holder] = rec.id
+	var tex := picture_of(rec)
+	if tex == null:
+		tex = Mods.thumbnail_of(rec, func(t: Texture2D) -> void:
+			if is_instance_valid(holder) and t != null:
+				_set_art(holder, t))
+	if tex != null:
+		_set_art(holder, tex)
+
+
+## Tile or picture panel -> the mod id it shows.
+var _mod_arts: Dictionary = {}
+
+
+## Shown, the pictures are asked for again; put away (another page, or the menu
+## closed: SpawnMenu.on_menu_hidden), they are let go, here and in the manager.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		if is_visible_in_tree():
+			restore_mod_art()
+		else:
+			drop_mod_art()
+
+
+func drop_mod_art() -> void:
+	for holder: Variant in _mod_arts.keys():
+		if is_instance_valid(holder):
+			_set_art(holder as Control, null)
+		else:
+			_mod_arts.erase(holder)
+	Mods.release_thumbnails()
+
+
+func restore_mod_art() -> void:
+	for holder: Variant in _mod_arts.keys():
+		if not is_instance_valid(holder):
+			_mod_arts.erase(holder)
+			continue
+		var rec: ModRecord = Mods.mod(str(_mod_arts[holder]))
+		if rec != null:
+			_mod_art(holder as Control, rec)
 
 
 func _set_art(holder: Control, tex: Texture2D) -> void:
