@@ -48,6 +48,11 @@ var _turn := ""
 var _first_children: Array = []
 ## `--then=psx`: after the first system's games, go back and open this one's.
 var _then := ""
+## `--romm`: the RomM library switched on for this run, in memory only (the
+## config file is never written), so the page lists the synced index's games
+## beside the downloaded ones. `--search=text` narrows the list to them.
+var _romm := false
+var _search := ""
 
 
 func _ready() -> void:
@@ -80,6 +85,10 @@ func _ready() -> void:
 			_live = true
 		elif a == "--orbit":
 			_orbit = true
+		elif a == "--romm":
+			_romm = true
+		elif a.begins_with("--search="):
+			_search = a.trim_prefix("--search=")
 		elif a.begins_with("--press="):
 			_press = a.trim_prefix("--press=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -131,8 +140,34 @@ func _ready() -> void:
 			if tabs.get_tab_title(i) == "Games":
 				tabs.current_tab = i
 	await _settle(20)
+	if _romm:
+		view.romm_config.enabled = true
+		print("[gamemenu] RomM shown: %s (in memory only)" % view._romm_shown())
+	var opened_at := Time.get_ticks_msec()
 	view._cartridges_browser.open_system(_games)
+	if _live:
+		# How long the page takes to fill: until the stage's count of things stands
+		# still for a second.
+		var last := -1
+		var last_change := opened_at
+		var stage_now: Node3D = null
+		while Time.get_ticks_msec() - last_change < 1000 and Time.get_ticks_msec() - opened_at < 30000:
+			await get_tree().process_frame
+			stage_now = view._game_tiles._stage if view._game_tiles != null else null
+			var n: int = stage_now._things.size() if is_instance_valid(stage_now) else 0
+			if n != last:
+				last = n
+				last_change = Time.get_ticks_msec()
+		print("[gamemenu] page filled: %d things, the last %d ms after the page opened" % [last,
+			last_change - opened_at])
 	await _settle(120)
+	if not _search.is_empty():
+		view._romm_filter = _search
+		view._rebuild_romm_rows()
+		await _settle(60)
+	print("[gamemenu] %d rows: %s" % [(view._romm_rows as Array).size(), ", ".join((view._romm_rows as Array)
+		.slice(0, 8).map(func(r: Dictionary) -> String: return "%s[%s]" % [str(r.get("path", "")).get_file()
+			if not str(r.get("path", "")).is_empty() else str(r.get("label", r.get("name", "?"))), r.get("source", "?")]))])
 	if (view._romm_rows as Array).size() <= _game:
 		print("[gamemenu] %s has no game %d here" % [_games, _game])
 		get_tree().quit(1)
