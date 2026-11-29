@@ -320,6 +320,12 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		camera.look_at(camera.position + Vector3(0, 0.5, -1.2))
 		await _settle(30)
 		await _shoot("system_scrolled_below")
+		# From above, at the panel's bottom edge: what a cut bottom row leaves under the menu.
+		camera.transform = side
+		camera.position += Vector3(0, 0.55, -0.1)
+		camera.look_at(Vector3(camera.position.x, -0.45, -0.6))
+		await _settle(30)
+		await _shoot("system_scrolled_above")
 		camera.transform = side
 	if stage != null:
 		for tile: Control in stage._tiles:

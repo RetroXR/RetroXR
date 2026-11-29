@@ -239,6 +239,7 @@ func _let_go(key: String) -> void:
 	_things.erase(key)
 	_lifts.erase(key)
 	_spins.erase(key)
+	_depths.erase(key)
 
 
 func _drop_all() -> void:
@@ -594,6 +595,12 @@ func _place() -> void:
 		# A cut tile does neither (2026-11-29; before, it showed its flat art).
 		var whole := clip.encloses(rect)
 		var in_view := not hidden and tile.is_visible_in_tree() and clip.intersects(rect)
+		# But only where the panel goes on past the cut by as much as the box is deep:
+		# there the solid panel hides what is behind it. At the bottom the list runs
+		# to the panel's own edge, and a cut tile's box and its cable hung out under
+		# the menu, seen from above (Quest, 2026-11-29); there it shows its picture.
+		if in_view and not whole and not _hidden_by_panel(key, rect, clip, vp, m_per_px):
+			in_view = false
 		if not whole:
 			_lifts[key] = 0.0
 		# A tile in view with no thing asks for it, every placing: an ask put off
@@ -758,12 +765,33 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 		for side: float in [-0.5, 0.5]:
 			var edge := curve.surface_pose(flat.x + wide * side, flat.y, 0.0).origin
 			forward = maxf(forward, (edge - mouth.origin).dot(mouth.basis.z))
+	_depths[key] = depth + forward
 	var cubby := _cubby_for(key)
 	# Sized along the box's OWN axes. Basis.scaled() scales along the panel's,
 	# and a box turned to face in (a bent panel, off to one side) came out
 	# sheared and narrower than its hole: a slit of the room down one edge.
 	cubby.transform = Transform3D(mouth.basis * Basis.from_scale(Vector3(wide, tall, depth + forward)),
 		mouth.origin + mouth.basis.z * forward)
+
+
+## How deep each held thing's box is (m), as it was last stood: what a cut tile's
+## panel has to reach past the cut to hide.
+var _depths: Dictionary = {}
+
+
+## Whether the part of a tile cut off by the list's window is behind solid panel: on
+## each cut side the panel reaches past the list's edge by at least the box's depth.
+func _hidden_by_panel(key: String, rect: Rect2, clip: Rect2, vp: Vector2, m_per_px: float) -> bool:
+	var need := float(_depths.get(key, MAX_DEPTH)) / maxf(m_per_px, 0.000001)
+	if rect.position.y < clip.position.y and clip.position.y < need:
+		return false
+	if rect.end.y > clip.end.y and vp.y - clip.end.y < need:
+		return false
+	if rect.position.x < clip.position.x and clip.position.x < need:
+		return false
+	if rect.end.x > clip.end.x and vp.x - clip.end.x < need:
+		return false
+	return true
 
 
 ## The box behind one tile, made the first time its thing stands.
