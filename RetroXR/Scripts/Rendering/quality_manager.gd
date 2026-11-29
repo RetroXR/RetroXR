@@ -486,6 +486,7 @@ func _read_vrs_overrides() -> void:
 		print("[VRSProbe] runtime prop volume %s" % ("on" if runtime_volume_enabled else "off"))
 	if cfg.has("detail_cull_k"):
 		detail_cull_k = maxf(float(cfg["detail_cull_k"]), 0.0)
+		detail_cull_enabled = detail_cull_k > 0.0
 		print("[VRSProbe] detail cull k %.1f" % detail_cull_k)
 	if cfg.has("no_flat"):
 		PropLighting.flatten_enabled = not bool(cfg["no_flat"])
@@ -2353,6 +2354,10 @@ var _geometry_flush_queued := false
 ## took 13.7 ms of 53, under 15 cm 23.6. A part already given a range by its author keeps it.
 ## K 150 culls a part once it is ~8 px across (1260/K on a Quest 3's eye buffer): 11.5 ms of 53, measured.
 ## `vrsprobe.cfg` "detail_cull_k": 0 switches it off (the control arm), any other value sets the multiplier.
+## SWITCHED OFF (2026-11-29, at the player's request): parts of a model popping out with distance read as broken in
+## the headset. `detail_cull_enabled` gates all of it, the governor's stronger culls included (it steps past them);
+## a probe's "detail_cull_k" > 0 switches it back on.
+static var detail_cull_enabled := false
 const DETAIL_CULL_MIN := 1.5
 const DETAIL_CULL_DEFAULT := 150.0
 const QUALITY_GOVERNOR := preload("res://Scripts/Rendering/quality_governor.gd")
@@ -2362,7 +2367,7 @@ var _detail_culled := 0
 
 
 func detail_cull_active() -> bool:
-	return detail_cull_k > 0.0 and not _desktop and RenderingServer.get_current_rendering_method() == "mobile"
+	return detail_cull_enabled and detail_cull_k > 0.0 and not _desktop and RenderingServer.get_current_rendering_method() == "mobile"
 
 
 func _detail_cull(gi: GeometryInstance3D, k: float) -> void:

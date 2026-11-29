@@ -259,7 +259,7 @@ func status() -> Dictionary:
 		var s: Dictionary = STEPS[i]
 		if s.has("eye"):
 			eye = minf(eye, float(s["eye"]))
-		if s.has("cull"):
+		if s.has("cull") and _culls():
 			cull = float(s["cull"])
 		if s.has("msaa"):
 			msaa = int(s["msaa"])
@@ -271,8 +271,24 @@ func _step(fps: float, rate: float) -> void:
 	var s: Dictionary = STEPS[_level]
 	_level += 1
 	_apply(s)
+	# With the detail cull switched off a cull-only step changes nothing: take the next one at once, or the room
+	# waits a whole verdict for nothing.
+	while _level < STEPS.size() and _is_noop(s):
+		print("[QualityGovernor] step %d/%d %s does nothing (detail cull off): taking the next" % [
+			_level, STEPS.size(), JSON.stringify(s)])
+		s = STEPS[_level]
+		_level += 1
+		_apply(s)
 	_remember()
 	print("[QualityGovernor] %.1f fps of %.0f: step %d/%d %s" % [fps, rate, _level, STEPS.size(), JSON.stringify(s)])
+
+
+func _culls() -> bool:
+	return qm == null or not qm.has_method("detail_cull_active") or bool(qm.call("detail_cull_active"))
+
+
+func _is_noop(s: Dictionary) -> bool:
+	return s.size() == 1 and s.has("cull") and not _culls()
 
 
 func _restore() -> void:
