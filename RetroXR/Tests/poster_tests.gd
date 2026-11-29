@@ -927,6 +927,55 @@ func _test_inherit_roll() -> void:
 	_ok(hand.is_stuck(), "inherit/a hand-placed sheet sticks")
 	_ok(absf(hand.roll_degrees) < 0.001, "inherit/and squares up instead")
 
+	# The preview shows the angle it will land at. It drew the STORED roll while
+	# the release adopted the held one, so the sheet turned round as it stuck.
+	var shown := _make_poster()
+	await get_tree().process_frame
+	shown.global_transform = Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(40.0)),
+		Vector3(1.2, 1.5, -1.0))
+	shown.set_aim_direction(Vector3(0, 0, -1))
+	var ghost: Transform3D = shown.pose_for_stick(shown.predict_stick())
+	await _release(shown)
+	_ok(shown.is_stuck(), "inherit/a sheet held at 40 deg sticks")
+	_ok(shown.global_transform.basis.y.dot(ghost.basis.y) > 0.9999,
+		"inherit/at the angle its preview showed (%.1f deg apart)" % rad_to_deg(
+			acos(clampf(shown.global_transform.basis.y.dot(ghost.basis.y), -1.0, 1.0))))
+
+	# The beam's aim ends with its hold. Kept, the next HAND placement was taken
+	# for a beam one and inherited the wrist's angle.
+	shown.peel()
+	shown.global_transform = Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-20.0)),
+		Vector3(1.2, 1.5, -1.80))
+	await _release(shown)
+	_ok(shown.is_stuck(), "inherit/stuck again by hand")
+	_ok(absf(shown.roll_degrees - 40.0) < 1.0,
+		"inherit/keeping its own angle, not the wrist's (%.1f deg)" % shown.roll_degrees)
+
+	# A floor, aimed straight down with the sheet held facing you, tipped back:
+	# its up was nearly the floor's normal, the angle that flattened read noise.
+	var ground := StaticBody3D.new()
+	var fcs := CollisionShape3D.new()
+	var fbox := BoxShape3D.new()
+	fbox.size = Vector3(4, 0.1, 4)
+	fcs.shape = fbox
+	ground.add_child(fcs)
+	add_child(ground)
+	ground.global_position = Vector3(10, -0.05, 10)
+	await get_tree().physics_frame
+	var laid := _make_poster()
+	await get_tree().process_frame
+	for tip: float in [-3.0, -60.0]:
+		laid.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(tip)),
+			Vector3(10, 1.2, 10))
+		laid.set_aim_direction(Vector3.DOWN)
+		var flat: Transform3D = laid.pose_for_stick(laid.predict_stick())
+		# Laid down by the shortest turn: its top goes away from you (-Z) either way.
+		_ok(flat.basis.z.dot(Vector3.UP) > 0.999 and flat.basis.y.dot(Vector3.FORWARD) > 0.99,
+			"inherit/tipped %d deg over a floor it lies top-away (up %s)" % [int(tip), flat.basis.y])
+	shown.queue_free()
+	laid.queue_free()
+	ground.queue_free()
+
 	beam.queue_free()
 	hand.queue_free()
 	wall.queue_free()

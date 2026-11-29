@@ -118,7 +118,11 @@ func _ready() -> void:
 	highlight_updated.connect(_on_highlight)
 	# A grab IS the peel: every hold restores `freeze` itself, so there is no
 	# separate verb and nothing to teach.
-	picked_up.connect(func(_p: Node3D) -> void: _stick.peel(true))
+	# A HAND hold forgets any old beam aim too (a beam re-sets it every frame it
+	# holds): kept, a hand placement inherited its wrist angle as if beamed.
+	picked_up.connect(func(_p: Node3D) -> void:
+		_stick.aim_direction = Vector3.ZERO
+		_stick.peel(true))
 	if not image_path.is_empty():
 		_load_image()
 	else:

@@ -107,7 +107,15 @@ func _physics_process(_delta: float) -> void:
 			return
 		# Deferred: the release restores a freeze snapshot and applies throw
 		# velocity, and both would land on top of anything done here.
-		try_stick.call_deferred()
+		_stick_on_release.call_deferred()
+
+
+## The release's stick, then the aim forgotten: it belongs to the hold that just
+## ended. Kept, it made the NEXT hand placement probe down an old laser line and
+## inherit a wrist's angle as if it had been turned on the beam.
+func _stick_on_release() -> void:
+	try_stick()
+	aim_direction = Vector3.ZERO
 
 
 ## Look straight out of the sheet's face. Not from the hand: under a ray grab the
@@ -160,9 +168,14 @@ func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3,
 
 
 ## The pose the sheet would take on `hit`, for a preview or for the commit.
+##
+## The roll included: off the beam a landing keeps the angle the sheet is held at
+## (try_stick), so the preview must show THAT angle. It drew the stored roll once,
+## and the sheet snapped round on release to an angle the ghost never showed.
 func pose_for(hit: Dictionary) -> Transform3D:
 	var n := (hit["normal"] as Vector3).normalized()
-	return _surface_basis(n, (hit["position"] as Vector3) + n * SKIN)
+	return _surface_basis_rolled(n, (hit["position"] as Vector3) + n * SKIN,
+		landing_roll(n))
 
 
 func try_stick() -> void:
@@ -176,8 +189,12 @@ func try_stick() -> void:
 	# squaring up on landing threw the result away, so the rotation the player just
 	# made was pointless. A HAND placement is left to square up: a wrist is not a
 	# deliberate angle, and baking its wobble in would make every poster crooked.
-	if aim_direction.length_squared() > 0.0001:
-		inherit_roll_from_pose((hit["normal"] as Vector3).normalized())
+	# landing_roll is what pose_for drew the preview with, so the two agree.
+	var r := landing_roll((hit["normal"] as Vector3).normalized())
+	if r != roll:
+		roll = r
+		roll_inherited.emit(rad_to_deg(r))
+		print("[Poster] %s: lands at the held angle, %.1f deg" % [_body.name, rad_to_deg(r)])
 	stick_to(hit["collider"] as Node3D, hit["position"] as Vector3,
 		(hit["normal"] as Vector3).normalized())
 
@@ -243,27 +260,37 @@ func peel(held: bool = false) -> void:
 	stuck_changed.emit(null)
 
 
-## Adopt the sheet's current in-plane angle as its roll, so a landing keeps the
-## orientation the player set rather than snapping upright.
+## The roll a landing on a surface of normal `n` takes if let go NOW: the angle
+## the sheet is held at when a beam holds it, else the stored roll. Read-only, so
+## the preview can ask every frame; try_stick is what adopts it.
+func landing_roll(n: Vector3) -> float:
+	if aim_direction.length_squared() <= 0.0001:
+		return roll
+	var held := held_roll(n)
+	return roll if is_nan(held) else held
+
+
+## The sheet's current in-plane angle on a surface of normal `n`, or NAN when it
+## cannot be read. Measured against the same world-up reference _surface_basis
+## starts from, so the two cannot disagree about where zero is.
 ##
-## Measured against the same world-up reference _surface_basis starts from, so
-## the two cannot disagree about where zero is.
-func inherit_roll_from_pose(n: Vector3) -> void:
+## The sheet is LAID onto the surface by the shortest turn that brings its face
+## to the normal, and the angle is that of its up once there. Its face, either
+## one: a hand has no front, so a sheet held back-to-front is first flipped over
+## its own vertical, which leaves its up alone. The old reading, the held up
+## flattened into the surface, went to noise as that up neared the normal (a
+## sheet held facing you, aimed at a floor), and the landing spun to it.
+func held_roll(n: Vector3) -> float:
 	if not is_instance_valid(_body):
-		return
-	var base_up := Vector3.UP - n * Vector3.UP.dot(n)
-	if base_up.length_squared() < 0.0001:
-		base_up = Vector3.FORWARD - n * Vector3.FORWARD.dot(n)
-	base_up = base_up.normalized()
-	# The held sheet's own up, flattened into the surface it is about to lie on.
-	var held_up := _body.global_transform.basis.y
-	held_up = held_up - n * held_up.dot(n)
-	if held_up.length_squared() < 0.0001:
-		return      # edge-on: no in-plane angle to read
-	held_up = held_up.normalized()
-	var angle := base_up.signed_angle_to(held_up, n)
-	roll = angle
-	roll_inherited.emit(rad_to_deg(angle))
+		return NAN
+	var b := _body.global_transform.basis.orthonormalized()
+	var face := b.z if b.z.dot(n) >= 0.0 else -b.z
+	var up_on := Basis(Quaternion(face, n)) * b.y
+	up_on -= n * up_on.dot(n)
+	if up_on.length_squared() < 0.0001:
+		return NAN
+	var ref := _surface_basis_rolled(n, Vector3.ZERO, 0.0).basis
+	return ref.y.signed_angle_to(up_on, n)
 
 
 ## Re-apply the pose after the roll changed, keeping the anchor. Nothing about
@@ -308,6 +335,10 @@ func _host_for(collider: Node3D) -> Node3D:
 ## allows. Same construction retro_mouse uses to lie a mouse on a desk, turned for
 ## a face rather than a base.
 func _surface_basis(n: Vector3, origin: Vector3) -> Transform3D:
+	return _surface_basis_rolled(n, origin, roll)
+
+
+func _surface_basis_rolled(n: Vector3, origin: Vector3, r: float) -> Transform3D:
 	var up := Vector3.UP - n * Vector3.UP.dot(n)
 	if up.length_squared() < 0.0001:
 		# Floor or ceiling: no world-up component survives, so pick any axis in
@@ -315,8 +346,8 @@ func _surface_basis(n: Vector3, origin: Vector3) -> Transform3D:
 		up = Vector3.FORWARD - n * Vector3.FORWARD.dot(n)
 	up = up.normalized()
 	var basis := Basis(up.cross(n), up, n).orthonormalized()
-	if not is_zero_approx(roll):
+	if not is_zero_approx(r):
 		# About the normal, so the sheet spins in the surface it is lying on rather
 		# than lifting a corner off it.
-		basis = Basis(n, roll) * basis
+		basis = Basis(n, r) * basis
 	return Transform3D(basis, origin)
