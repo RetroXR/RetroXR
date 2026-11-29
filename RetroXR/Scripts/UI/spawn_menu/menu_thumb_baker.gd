@@ -549,12 +549,130 @@ func _process(_delta: float) -> void:
 	_take_shipped(4)
 	MenuFrameCosts.end("baker decoded", cost)
 	var now := Time.get_ticks_msec()
+	# Not held by a scroll's quiet (note_scroll): that is for builds, whose entering
+	# the tree is a late frame or several; a copy's is a fraction of a millisecond,
+	# and opening a page moves its list, which held every copy 350 ms for nothing.
+	# What scrolled out of view is dropped from the line by keep_only.
+	_start_copies()
 	if not _busy and not _queue.is_empty() and now >= _next_at_msec and now >= _quiet_until_msec:
-		cost = MenuFrameCosts.begin()
-		_bake(_queue.pop_front())
-		MenuFrameCosts.end("baker start", cost)
-	if not _busy and _queue.is_empty() and _loading.is_empty() and _shipped_reading.is_empty():
+		var i := _first_build()
+		if i >= 0:
+			cost = MenuFrameCosts.begin()
+			var job: Dictionary = _queue[i]
+			_queue.remove_at(i)
+			_bake(job)
+			MenuFrameCosts.end("baker start", cost)
+	if not _busy and _copies_out == 0 and _queue.is_empty() and _loading.is_empty() \
+			and _shipped_reading.is_empty():
 		set_process(false)
+
+
+## ── Copies: several at once ───────────────────────────────────────────────────
+##
+## A tile whose thing has a copy (a pack's, the game's shipped one, or this
+## machine's) costs this thread only its hand-over (~1 ms): reading the copy, making
+## it and readying it run on a worker, and on Vulkan its meshes and textures are
+## made there too, its pipelines compiled with them (RenderingServerDefault
+## mesh_create_from_surfaces). So copies do not take turns with builds, nor rest
+## after each other: they were in the builds' line, one at a time with a 50 ms rest
+## and two frames' wait, and a page of 12 came in one by one over 1.3 s on a desk.
+## They are only a few at a time: a Quest's worker pool is FOUR threads, shared with
+## the room's restore, the loader and shader compiles (a pool held full by mesh
+## loads once hung a boot: engine-patches.md), so two are always left free there.
+
+## A copy read slower than this is named in the log; the rest only counted.
+const COPY_SLOW_MS := 250
+
+## How many copies are read at once.
+static func copy_slots() -> int:
+	return 2 if _on_quest() else clampi(OS.get_processor_count() / 2, 2, 6)
+
+
+var _copies_out := 0
+## This run of copies, for its one log line: when it began, how many, the slowest.
+var _copy_run := {}
+
+
+## Start reading the copies of queued things that have one, front of the line first,
+## while slots are free.
+func _start_copies() -> void:
+	var i := 0
+	while i < _queue.size() and _copies_out < copy_slots():
+		var job: Dictionary = _queue[i]
+		var route := _copy_route(job)
+		if route.is_empty():
+			i += 1
+			continue
+		_queue.remove_at(i)
+		_take_copy(job, route)
+
+
+## The first queued job that must be built (has no copy to read), or -1.
+func _first_build() -> int:
+	for i in _queue.size():
+		if _copy_route(_queue[i]).is_empty():
+			return i
+	return -1
+
+
+## Which copy a tile's job takes and how ({"path", "shipped", "want"}), or {} when
+## it must go through _bake (a picture, a build, or a copy that would not load).
+## Decided once per job: the same order _bake looks in.
+func _copy_route(job: Dictionary) -> Dictionary:
+	if job.has("route"):
+		return job["route"]
+	var route := {}
+	if not shipping and twins_enabled() and bool(job.get("only_thing", false)) and not bool(job.get("slow", false)):
+		var token := str(job.get("token", ""))
+		var shipped_there := not token.is_empty() and ResourceLoader.exists(shipped_copy_path(token))
+		var by_mod := "" if token.is_empty() else str(mod_copy_of(token).get("file", ""))
+		var touched := shipped_there and needs_own_build(token)
+		var twin := TWIN_DIR.path_join(_twin_name(str(job["key"])) + ".scn")
+		if not by_mod.is_empty():
+			route = {"path": by_mod, "shipped": true}
+		elif shipped_there and not touched:
+			route = {"path": shipped_copy_path(token), "shipped": true}
+		elif FileAccess.file_exists(twin):
+			route = {"path": twin, "shipped": false}
+		elif touched and not may_build_now():
+			# Built in the mods' look behind the next curtain; the shipped copy meanwhile.
+			route = {"path": shipped_copy_path(token), "shipped": true, "want": true}
+	job["route"] = route
+	return route
+
+
+func _take_copy(job: Dictionary, route: Dictionary) -> void:
+	if _copy_run.is_empty():
+		_copy_run = {"began": Time.get_ticks_msec(), "n": 0, "slowest": 0, "hand_ms": 0.0}
+	_copies_out += 1
+	var key := str(job["key"])
+	var began := Time.get_ticks_msec()
+	if bool(route.get("want", false)):
+		_want(job)
+	var thing := await _load_copy(str(route["path"]), bool(route["shipped"]))
+	_copies_out -= 1
+	set_process(true)
+	if thing == null:
+		# _bake's whole order then, which builds it when nothing else will do.
+		print("[Thumbs] %s: its copy would not load, it goes the long way" % str(job["rom_path"]).get_file())
+		job["slow"] = true
+		job["route"] = {}
+		_queue.push_front(job)
+		return
+	job["kind"] = str(thing.get_meta(&"kind", "thing"))
+	_queued.erase(key)
+	var hand0 := Time.get_ticks_usec()
+	_hand_over(job, thing)
+	var hand_ms := (Time.get_ticks_usec() - hand0) / 1000.0
+	_say_steps("copy of " + str(job["rom_path"]), 0.0, 0, 0.0, 0.0, hand_ms)
+	_copy_run["n"] += 1
+	_copy_run["slowest"] = maxi(int(_copy_run["slowest"]), Time.get_ticks_msec() - began)
+	_copy_run["hand_ms"] += hand_ms
+	if _copies_out == 0 and not _queue.any(func(j: Dictionary) -> bool: return not _copy_route(j).is_empty()):
+		print("[Thumbs] %d copies on their tiles in %d ms, %d at a time (slowest %d ms; this thread %.1f ms in all)" % [
+			_copy_run["n"], Time.get_ticks_msec() - int(_copy_run["began"]), copy_slots(), _copy_run["slowest"],
+			_copy_run["hand_ms"]])
+		_copy_run = {}
 
 
 func _ensure_stage() -> void:
@@ -663,14 +781,10 @@ func _bake(job: Dictionary) -> void:
 		# every node_added listener in the room twice for each of its parts).
 		job["kind"] = str(thing.get_meta(&"kind", "thing"))
 		_queued.erase(key)
-		# Its meshes and textures were made on the worker; the renderer takes them
-		# up on its next frame. Handed over two frames on, so that frame is not also
-		# the one it enters the tree in. Drawing it once offscreen first, to pay its
-		# first draw there, moved nothing on a Quest (three tries, 2026-11-28: the
-		# NES console's 8 pipelines are compiled for the headset's own pass whatever
-		# drew it before, and a plain target only added its own).
-		await get_tree().process_frame
-		await get_tree().process_frame
+		# Handed over at once: on Vulkan its meshes and textures were made on the
+		# worker, pipelines and all (RenderingServerDefault mesh_create_from_surfaces),
+		# so waiting frames first only delayed it (_take_copy, 2026-11-29). Drawing it
+		# once offscreen first moved nothing on a Quest either (2026-11-28).
 		if not is_instance_valid(thing):
 			_busy = false
 			return
@@ -1326,7 +1440,11 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 		var made := packed.instantiate() as Node3D if packed != null else null
 		if made != null:
 			ready_copy(made)
-		land.call_deferred(made), false, "menu thing copy read")
+		# High priority: Godot runs low-priority tasks on at most 30% of the pool
+		# (worker_thread_pool.cpp), which on a Quest's four threads is ONE, so the
+		# copy_slots() read at once took turns there. How many run is copy_slots()'s
+		# to say (two of four on a Quest), not the pool's.
+		land.call_deferred(made), true, "menu thing copy read")
 	while not box.has("done"):
 		await get_tree().process_frame
 	var twin := box.get("copy") as Node3D
@@ -1337,8 +1455,13 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 		print("[Thumbs] the copy %s would not load: deleted, the thing is built" % path)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return null
-	print("[Thumbs] %scopy %s: read, made and readied in %d ms off this thread" % ["shipped " if shipped else "", twin_name.left(24),
-		Time.get_ticks_msec() - began])
+	# One line a page (_take_copy's summary), not one a copy: a debug build flushes
+	# the log at every print (flush_stdout_on_print.debug), ~15 ms a line on a desk,
+	# which was most of what each tile seemed to cost (2026-11-29).
+	var took := Time.get_ticks_msec() - began
+	if took >= COPY_SLOW_MS:
+		print("[Thumbs] %scopy %s: read, made and readied in %d ms off this thread (slow)" % [
+			"shipped " if shipped else "", twin_name.left(24), took])
 	return twin
 
 

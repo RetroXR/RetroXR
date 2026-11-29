@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 237
+const EXPECTED_CASES := 243
 
 var _stage: Control = null
 
@@ -528,6 +528,34 @@ func _group_thumbs() -> void:
 	_eq([baker._queue.size(), baker._queued.keys()], [1, ["b"]], "thumbs/scrolled away: only what is on screen stays queued")
 	baker._queue.clear()
 	baker._queued.clear()
+
+	# A tile's thing with a copy goes to the copies' lane, several at once; a build keeps the line.
+	var twin_job := {"key": "thing:menu_layout_tests_twin", "rom_path": "C:/roms/psx/twin.chd", "systemid": "psx",
+		"label": "", "as_case": false, "only_thing": true}
+	var twin_path := MenuThumbBaker.TWIN_DIR.path_join(MenuThumbBaker._twin_name(str(twin_job["key"])) + ".scn")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.TWIN_DIR))
+	var twin_file := FileAccess.open(twin_path, FileAccess.WRITE)
+	twin_file.store_string("not read in this case")
+	twin_file.close()
+	var build_job := {"key": "thing:menu_layout_tests_build", "rom_path": "C:/roms/psx/build.chd", "systemid": "psx",
+		"label": "", "as_case": false, "only_thing": true}
+	var picture_job := {"key": "menu_layout_tests_picture", "rom_path": "C:/roms/psx/twin.chd", "systemid": "psx",
+		"label": "", "as_case": false}
+	_eq(baker._copy_route(twin_job.duplicate()), {"path": twin_path, "shipped": false},
+		"thumbs/copies/a tile's thing with a copy on this machine takes the copy")
+	_eq(baker._copy_route(build_job.duplicate()), {}, "thumbs/copies/one with no copy is built, in the builds' line")
+	_eq(baker._copy_route(picture_job.duplicate()), {}, "thumbs/copies/and a picture is the stage's, never a copy")
+	_ok(MenuThumbBaker.copy_slots() >= 2, "thumbs/copies/more than one copy is read at once",
+		str(MenuThumbBaker.copy_slots()))
+	baker._queue.append(twin_job.duplicate())
+	baker._queue.append(build_job.duplicate())
+	baker._copies_out = MenuThumbBaker.copy_slots()
+	baker._start_copies()
+	_eq(baker._queue.size(), 2, "thumbs/copies/no more than copy_slots() at once: a full lane starts none")
+	_eq(baker._first_build(), 1, "thumbs/copies/and the builds' line passes over a copy waiting its turn")
+	baker._copies_out = 0
+	baker._queue.clear()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(twin_path))
 
 	# A kind of thing that proves slow to build is found out, but not by one bad bake.
 	baker._note_cost("game|snes|false", 400.0)

@@ -109,6 +109,21 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   under the menu, seen from above (Quest, 2026-11-29), so a tile cut there shows its picture.
   `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a cut row straight
   on, from below and from above. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
+- **A tile whose thing has a COPY (a pack's, the shipped one, this machine's twin) is never
+  in the builds' line** (`MenuThumbBaker._start_copies`, 2026-11-29). Copies are read
+  `copy_slots()` at once (2 on a Quest, of its FOUR pool threads; up to 6 on a desk) and put
+  on their tiles the moment they land: no rest between them, no two-frame wait, and no
+  scroll quiet (`note_scroll` holds BUILDS only). Read, made and readied on a worker, and on
+  Vulkan the meshes, textures and pipelines are made on that worker too
+  (`RenderingServerDefault::mesh_create_from_surfaces`), so this thread pays ~0.3 ms a tile
+  to enter the tree. A Game Boy page of 12: 1.7 s one by one before, 0.27-0.34 s now
+  (`game_menu_probe --games=gb --live` prints `page filled`). Two engine facts behind it:
+  **Godot runs LOW-priority pool tasks on at most 30% of the pool** (`worker_thread_pool.cpp`,
+  `low_priority_thread_ratio`), ONE thread on a Quest, so copy reads go in at high priority
+  and `copy_slots()` caps them; and **a debug build flushes the log at every print**
+  (`flush_stdout_on_print.debug`), ~15 ms a line on a desk: two lines a tile were most of
+  what each tile seemed to cost. The copies log ONE line a page (`N copies on their tiles in
+  X ms`) and name only a read over `COPY_SLOW_MS`. Never put a print back on a per-tile path.
 
 ## Mods' previews (2026-11-29)
 
