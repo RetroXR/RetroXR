@@ -143,6 +143,17 @@ shows, then the editor's import, and commit both folders:
     res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --no-mods --out=/tmp/ship
 ```
 
+**A painted texture must be shipped with `keep_compressed_buffer` on.** A texture with no
+file of its own (a label painted at run time, a deck's display, a set's screen) is kept as
+a `PortableCompressedTexture2D` part, and outside the editor that class throws its
+compressed data away once the GPU has it: `ResourceSaver` then wrote a texture of no size
+(362 bytes) and the thing drew the missing-texture magenta. 24 parts and 45 copies shipped
+that way (the decks, the sets, the arcade cabinets, every placeholder console) until
+2026-12-01. `-- --pictures --ship --repair-parts --no-mods` puts such parts right and
+nothing else: only the things that draw with an empty part are built, each part is written
+again under the name it has, and no copy, picture or manifest is touched. It says so when
+a part is still empty (its thing paints differently now: that one wants the full step).
+
 It refuses to run with a mod mounted (`--no-mods`: a mod may dress the game's own
 things), clears the old copies, and builds every thing for real (about 90 s on a
 desk). `MenuCopyShipper` writes each mesh and texture with no file of its own ONCE

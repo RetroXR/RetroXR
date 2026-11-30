@@ -44,6 +44,7 @@ var _tabs := PackedStringArray()
 var _pictures := false
 var _ship := false
 var _copies := false
+var _repair := false
 var _wait := 8.0
 var _theme := ""
 ## Never in the tree: only its spawn code is borrowed.
@@ -64,6 +65,8 @@ func _ready() -> void:
 			_pictures = true
 		elif a == "--ship":
 			_ship = true
+		elif a == "--repair-parts":
+			_repair = true
 		elif a == "--copies":
 			_copies = true
 		elif a.begins_with("--wait="):
@@ -112,6 +115,8 @@ func _ready() -> void:
 					if is_instance_valid(art):
 						art.texture = null
 		print("[lookprobe] pictures: spawn code borrowed from the controller")
+		if _repair:
+			await _repair_parts()
 		if _copies:
 			await _ship_everything()
 			return
@@ -147,6 +152,76 @@ func _ready() -> void:
 		_ship_pictures()
 	print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])
 	get_tree().quit(0)
+
+
+## `--pictures --ship --repair-parts -- --no-mods`: put right the texture parts
+## that were shipped EMPTY (MenuCopyShipper.EMPTY_PART_BYTES), and nothing else.
+## Only the things whose copies draw with one are built; each part is written
+## again under the name it has (its name is its content, so a thing that paints
+## the same picture writes the same file). No copy, picture or manifest is
+## touched. Says how many are still empty: a part whose thing paints differently
+## now has another name, and its copies want the full ship step.
+func _repair_parts() -> void:
+	if not _ship or not Mods.fingerprint().is_empty():
+		print("[lookprobe] --repair-parts needs --ship and no mods (-- --no-mods): mods %s" % [Mods.fingerprint()])
+		get_tree().quit(1)
+		return
+	var parts_dir := MenuCopyShipper.PARTS
+	var empty := PackedStringArray()
+	for file: String in DirAccess.get_files_at(parts_dir):
+		if file.ends_with(".res") and MenuCopyShipper.is_empty_part(parts_dir.path_join(file)):
+			empty.append(file)
+	if empty.is_empty():
+		print("[lookprobe] REPAIR OK: no part is empty")
+		get_tree().quit(0)
+		return
+	var view: Variant = _menu.call("spawn_view")
+	var baker: MenuThumbBaker = view._thumbs
+	var tokens: Array = []
+	for token: String in await view.collect_page_tokens():
+		if not _is_mod_token(token):
+			tokens.append(token)
+	var more: Variant = JSON.parse_string(FileAccess.get_file_as_string(EXTRA_TOKENS))
+	for token: Variant in (more if more is Array else []):
+		if not tokens.has(str(token)):
+			tokens.append(str(token))
+	var wanted: Array = []
+	for token: String in tokens:
+		var file := MenuThumbBaker.SHIPPED_COPIES.path_join(MenuThumbBaker.shipped_name(token).get_basename() + ".scn")
+		if not FileAccess.file_exists(file):
+			continue
+		for dep: String in ResourceLoader.get_dependencies(file):
+			if empty.has(dep.get_slice("::", 2).get_file()) or empty.has(dep.get_file()):
+				wanted.append(token)
+				break
+	print("[lookprobe] repair: %d empty part(s); %d of %d things draw with one: %s" % [empty.size(), wanted.size(),
+		tokens.size(), ", ".join(PackedStringArray(wanted))])
+	MenuThumbBaker.shipping = true
+	MenuThumbBaker.repairing = true
+	var waiting := {}
+	for token: String in wanted:
+		if baker.get_or_request_token(token, true) == null:
+			waiting[token] = true
+	var still := 0
+	var last_left := -1
+	while not waiting.is_empty() and still <= 120:
+		await get_tree().create_timer(1.0).timeout
+		for token: String in waiting.keys():
+			if baker.get_or_request_token(token, true) != null or baker._failed.has(baker._token_key(token)):
+				waiting.erase(token)
+		still = still + 1 if waiting.size() == last_left else 0
+		if waiting.size() != last_left:
+			last_left = waiting.size()
+			print("[lookprobe] repair: %d of %d left" % [waiting.size(), wanted.size()])
+	MenuThumbBaker.shipping = false
+	MenuThumbBaker.repairing = false
+	var left := PackedStringArray()
+	for file: String in empty:
+		if MenuCopyShipper.is_empty_part(parts_dir.path_join(file)):
+			left.append(file)
+	print("[lookprobe] REPAIR %s: %d of %d empty part(s) written again%s" % ["OK" if left.is_empty() else "INCOMPLETE",
+		empty.size() - left.size(), empty.size(), "" if left.is_empty() else "; still empty: " + ", ".join(left)])
+	get_tree().quit(0 if left.is_empty() else 1)
 
 
 ## The ship step (--copies): every token's thing built, its copy and picture shipped.

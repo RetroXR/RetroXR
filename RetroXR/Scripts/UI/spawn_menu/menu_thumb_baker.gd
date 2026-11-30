@@ -1184,6 +1184,8 @@ const SHIPPED_COPIES := "res://Textures/menu_copies"
 ## The ship step is running: nothing is read from a copy (every thing is built
 ## for real), and each copy made is written to SHIPPED_COPIES.
 static var shipping := false
+## With `shipping`: only the parts are written (MenuCopyShipper.repair_only).
+static var repairing := false
 ## Where the ship step writes instead of SHIPPED_COPIES: a mod's own menu_copies
 ## (DevTools/mods/bake_previews). "" for the game's.
 static var ship_dir := ""
@@ -1666,6 +1668,13 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		return
 	if _shipper == null:
 		_shipper = MenuCopyShipper.new()
+	if repairing:
+		# Its parts alone, the empty ones written again; no copy, no manifest row.
+		_shipper.repair_only = true
+		_shipper.ship(twin, "")
+		twin.free()
+		print("[Thumbs] repair: %s walked, %d part(s) written so far" % [token, _shipper.wrote_parts])
+		return
 	# A mod's bake writes beside the mod (ship_dir) and refers to the game's parts.
 	var dir := ship_dir if not ship_dir.is_empty() else SHIPPED_COPIES
 	if not ship_dir.is_empty():
