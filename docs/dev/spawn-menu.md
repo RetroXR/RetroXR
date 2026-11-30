@@ -177,7 +177,9 @@ flies out to it (`SpawnFlight`, `Scripts/Effects/spawn_flight.gd`).
   `SpawnFlight.DURATION`; then the object is drawn and the copy freed.
 - **The tile says it was pressed** (`MenuTileStage.note_press(tile, same)`, ahead of the
   spawn signal: game tiles connect it before the spawn on the same signal, spawn tiles on
-  `button_up` while hovered) and the controller collects with `take_pressed(obj)`. The
+  `button_down`, forgotten on a `button_up` away from the tile: a button says `pressed`
+  BEFORE `button_up`, and noted on the way up it was heard after the spawn, so the NEXT
+  thing spawned flew out of that tile) and the controller collects with `take_pressed(obj)`. The
   controller is still told nothing but data; a press that came to nothing calls
   `forget_press`.
 - **`same` is false when the press makes something other than the tile shows.** A disc
@@ -191,6 +193,9 @@ flies out to it (`SpawnFlight`, `Scripts/Effects/spawn_flight.gd`).
   puts the picture back.
 - **What goes INTO a spawned thing waits for `SpawnFlight.landed`** (`_landed`): a case's
   discs made while the case was undrawn hung in the air where it was going.
+- **A lead flies to the part the hand takes** (`SpawnFlight.start(..., toward)`): a cable
+  is a root holding its plugs, the root stays where the spawn began and the plug is in
+  the hand. Flown to the root, its copy went off to a spot by the menu.
 - **The flier is in the room's light**, off the stage's light layer, from the moment it
   leaves: under both it flew out washed white and landed dark.
 - **Where a spawn starts is `spawn_spot`: `SPAWN_IN_FRONT` on the PLAYER's side of the

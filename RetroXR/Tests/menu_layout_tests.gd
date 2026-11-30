@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 254
+const EXPECTED_CASES := 256
 
 var _stage: Control = null
 
@@ -632,6 +632,15 @@ func _group_stage() -> void:
 	tile_stage.note_press(kept)
 	MenuTileStage.forget_press()
 	_ok(MenuTileStage.take_pressed().is_empty(), "stage/fly/a press that came to nothing is forgotten")
+	# A tile let go of away from it forgets only its OWN press: another tile's,
+	# pressed since, is still the one the next spawn leaves.
+	tile_stage.note_press(kept)
+	var elsewhere := Control.new()
+	MenuTileStage.forget_press(elsewhere)
+	_ok(MenuTileStage._pressed_tile == kept, "stage/fly/a tile forgets its own press, not another's")
+	elsewhere.free()
+	MenuTileStage.forget_press(kept)
+	_ok(MenuTileStage.take_pressed().is_empty(), "stage/fly/let go of away from the tile, nothing flies out")
 	tile_stage.note_press(kept)
 	var where := standing.global_transform
 	var left := MenuTileStage.take_pressed()

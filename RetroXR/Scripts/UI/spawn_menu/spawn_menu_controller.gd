@@ -1240,7 +1240,8 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 		# What stood in the tile that was pressed leaves its box for the object.
 		var left := MenuTileStage.take_pressed(obj)
 		if not left.is_empty():
-			SpawnFlight.start(left["thing"] as Node3D, left["at"] as Transform3D, obj)
+			SpawnFlight.start(left["thing"] as Node3D, left["at"] as Transform3D, obj,
+				held if is_instance_valid(held) else null)
 		_teach_verbs(obj)
 	else:
 		MenuTileStage.forget_press()

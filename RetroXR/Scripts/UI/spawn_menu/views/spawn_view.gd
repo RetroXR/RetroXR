@@ -3806,12 +3806,18 @@ func _as_spawn_tile(btn: Button) -> void:
 		var stage := _spawn_stage_for(btn)
 		if stage != null:
 			stage.hover(btn, true))
-	# Let go of over the tile: the press that follows spawns what stands in it,
-	# and that is what flies out (button_up comes before pressed).
-	btn.button_up.connect(func() -> void:
+	# Pressed down on: if it is let go of over the tile, what stands in it is
+	# what the spawn flies out. Said on button_down because a button says
+	# `pressed` BEFORE `button_up` (BaseButton::on_action_event): said on the way
+	# up, it was heard after the spawn and the NEXT thing spawned flew out of this
+	# tile. Let go of elsewhere there is no spawn, and the tile is forgotten.
+	btn.button_down.connect(func() -> void:
 		var stage := _spawn_stage_for(btn)
-		if stage != null and btn.is_hovered():
+		if stage != null:
 			stage.note_press(btn))
+	btn.button_up.connect(func() -> void:
+		if not btn.is_hovered():
+			MenuTileStage.forget_press(btn))
 	btn.mouse_exited.connect(func() -> void:
 		if _pointed_tile == btn:
 			_pointed_tile = null

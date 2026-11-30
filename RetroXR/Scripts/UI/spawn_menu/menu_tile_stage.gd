@@ -404,7 +404,9 @@ func note_press(tile: Control, same := true) -> void:
 
 
 ## The press came to nothing (a full hand): its thing stays in its box.
-static func forget_press() -> void:
+static func forget_press(only_tile: Control = null) -> void:
+	if only_tile != null and _pressed_tile != only_tile:
+		return
 	_pressed_stage = null
 	_pressed_tile = null
 	_pressed_key = ""

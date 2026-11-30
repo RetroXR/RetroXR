@@ -27,6 +27,7 @@ static func to(target: Node) -> SpawnFlight:
 
 var _thing: Node3D = null
 var _target: Node3D = null
+var _toward: Node3D = null
 var _from := Transform3D.IDENTITY
 var _to := Transform3D.IDENTITY
 var _began := 0
@@ -42,8 +43,12 @@ static func pose_at(from: Transform3D, to: Transform3D, t: float) -> Transform3D
 
 
 ## Fly `thing` (out of the tree, as MenuTileStage.take_pressed gave it) from
-## `from` in the room to `target`, which is hidden until it arrives.
-static func start(thing: Node3D, from: Transform3D, target: Node3D) -> SpawnFlight:
+## `from` in the room to `target`, which is hidden until it arrives. `toward` is
+## the part of it the flight ends at, when that is not the thing's own origin: a
+## cable is a root holding its plugs, the hand takes one plug and the rest hangs
+## under it, and the root stays where the spawn began. Flown to the root, a
+## cable's copy went off to a spot by the menu while the cable was in the hand.
+static func start(thing: Node3D, from: Transform3D, target: Node3D, toward: Node3D = null) -> SpawnFlight:
 	if not is_instance_valid(thing):
 		return null
 	if not is_instance_valid(target) or not target.is_inside_tree():
@@ -54,8 +59,9 @@ static func start(thing: Node3D, from: Transform3D, target: Node3D) -> SpawnFlig
 	flight.name = "SpawnFlight"
 	flight._thing = thing
 	flight._target = target
+	flight._toward = toward if is_instance_valid(toward) and toward.is_inside_tree() else target
 	flight._from = from
-	flight._to = target.global_transform
+	flight._to = flight._toward.global_transform
 	# Moved each drawn frame to where the object is drawn, not eased between ticks.
 	flight.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# After the hands have moved what they hold this frame.
@@ -75,7 +81,8 @@ static func start(thing: Node3D, from: Transform3D, target: Node3D) -> SpawnFlig
 	flight._began = Time.get_ticks_msec()
 	flight._target_id = target.get_instance_id()
 	_flights[flight._target_id] = flight
-	print("[SpawnMenu] flight: %s leaves its tile for %s, %.2f m, size x%.2f" % [thing.name, target.name,
+	print("[SpawnMenu] flight: %s leaves its tile for %s, %.2f m, size x%.2f" % [thing.name,
+		target.name if flight._toward == target else "%s's %s" % [target.name, flight._toward.name],
 		from.origin.distance_to(flight._to.origin), 1.0 / maxf(from.basis.get_scale().x, 0.0001)])
 	return flight
 
@@ -85,8 +92,8 @@ var _age := 0.0
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_target) and _target.is_inside_tree():
-		_to = _target.get_global_transform_interpolated()
+	if is_instance_valid(_toward) and _toward.is_inside_tree():
+		_to = _toward.get_global_transform_interpolated()
 	_age += delta
 	var t := _age / DURATION
 	if is_instance_valid(_thing):
