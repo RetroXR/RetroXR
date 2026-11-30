@@ -196,10 +196,18 @@ class Rail extends MenuShell:
 			var files := _face_button(MenuIcons.FILE_SERVER, "File server", "file_server")
 			files.toggle_mode = true
 			column.add_child(files)
+			var running_style := files.get_theme_stylebox("pressed").duplicate() as StyleBoxFlat
+			running_style.bg_color = Color("#5EEAD4")
+			files.add_theme_stylebox_override("pressed", running_style)
+			files.add_theme_stylebox_override("hover_pressed", running_style)
 			var setup: Callable = ctx["setup_server_button"]
 			setup.call(files)
-			(ctx["web_server"] as WebFileServer).running_changed.connect(
-				func(on: bool) -> void: _paint(files, on))
+			var paint_server := func(on: bool) -> void:
+				var tint := Color("#102A28") if on else MenuTheme.color(&"text_soft")
+				for face: Control in _faces[files]:
+					MenuShell.tint_page_icon(face, tint)
+			(ctx["web_server"] as WebFileServer).running_changed.connect(paint_server)
+			paint_server.call(files.button_pressed)
 
 		var close := _face_button(MenuIcons.CLOSE, "Close")
 		close.tooltip_text = "Close the menu"
