@@ -153,6 +153,14 @@ func is_queued(rom_path: String) -> bool:
 	return false
 
 
+## Being scraped right now, as against waiting its turn (is_queued is both).
+func is_running(rom_path: String) -> bool:
+	for w: Dictionary in _workers:
+		if str((w["item"] as Dictionary).get("rom", "")) == rom_path:
+			return true
+	return false
+
+
 func is_busy() -> bool:
 	return active_count() > 0 or not _queue.is_empty()
 

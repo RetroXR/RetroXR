@@ -130,6 +130,10 @@ func _place(control: Control, preset: Control.LayoutPreset, inset: int) -> void:
 	control.offset_bottom = -inset if bottom else inset
 
 
+## How wide the ring of a download's progress is on its tile, in logical px.
+const DOWNLOAD_RING := 84.0
+
+
 ## One blank tile. Called a few dozen times in all, not once a game.
 func _build_tile() -> Control:
 	var tile := Control.new()
@@ -205,6 +209,21 @@ func _build_tile() -> Control:
 	state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	state.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	picture.add_child(state)
+
+	# How far its download has got, round the figure in the middle of the tile.
+	var ring := ProgressRing.new()
+	ring.name = "Ring"
+	ring.anchor_left = 0.5
+	ring.anchor_right = 0.5
+	ring.anchor_top = 0.5
+	ring.anchor_bottom = 0.5
+	ring.offset_left = -DOWNLOAD_RING * 0.5
+	ring.offset_right = DOWNLOAD_RING * 0.5
+	ring.offset_top = -DOWNLOAD_RING * 0.5
+	ring.offset_bottom = DOWNLOAD_RING * 0.5
+	ring.grow = 0.0
+	ring.thickness = 6.0
+	picture.add_child(ring)
 
 	# The three buttons are one column down the right edge, so whatever stands
 	# for the game (its picture, or the thing itself) has the rest to itself.
@@ -331,6 +350,8 @@ func _facts(index: int) -> Dictionary:
 		"variants": int(model.get("variants", 0)),
 		"downloading": current_dl != 0 and (current_dl == rom_id or current_dl == disc_id),
 		"dl_id": current_dl,
+		# Asked for, and waiting behind another download.
+		"waiting": _view._romm_sync.is_waiting(rom_id) or _view._romm_sync.is_waiting(disc_id),
 		"reachable": _view.romm_client.is_reachable(),
 		# A disc game on this device: the case it was sold in (RetroGameCase).
 		"has_case": not local_path.is_empty() and MediaDimensions.is_disc_system(systemid)
@@ -583,11 +604,27 @@ func _bind_tile(tile: Control, index: int) -> void:
 	state.text = ""
 	other.visible = false
 	other.icon = null
+	var ring := picture.get_node("Ring") as ProgressRing
+	ring.fill = MenuTheme.color(&"progress_fill")
+	ring.track = MenuTheme.color(&"progress_track")
+	ring.show_progress(-1.0, false)
 	if bool(f["downloading"]):
-		state.text = "%s\n%d%%" % [String.chr(MenuIcons.BUSY), _view._romm_sync.progress_pct(int(f["dl_id"]))]
+		# The figure in a ring that fills with it: this tile is rebound at each
+		# new percent (RommSpawnSync), and at no other time while it comes down.
+		var pct: int = _view._romm_sync.progress_pct(int(f["dl_id"]))
+		state.text = "%d%%" % pct
 		state.add_theme_color_override("font_color", MenuIcons.TINT_BUSY)
+		state.add_theme_font_size_override("font_size", 26)
+		ring.show_progress(pct / 100.0, true)
+		picture.tooltip_text = "Downloading. Cancel it from the game's page, or from Activity."
+		art.modulate.a = 0.35
+	elif bool(f["waiting"]):
+		# Asked for and behind another: it looked like any game still on the server.
+		state.text = String.chr(MenuIcons.PAUSED)
+		state.add_theme_color_override("font_color", MenuTheme.color(&"pending"))
 		state.add_theme_font_size_override("font_size", 30)
-		picture.tooltip_text = "Downloading. Cancel it from the game's page."
+		ring.show_progress(0.0, true)
+		picture.tooltip_text = "Waiting to download. Cancel it from Activity."
 		art.modulate.a = 0.35
 	elif not local:
 		state.add_theme_font_size_override("font_size", 46)
@@ -651,9 +688,11 @@ func _bind_tile(tile: Control, index: int) -> void:
 	var queued := can_scrape and _view.scrape_queue != null and _view.scrape_queue.is_queued(local_path)
 	scrape.visible = can_scrape and (queued or not ScrapeQueue.is_scraped(f["game"]))
 	scrape.disabled = queued
-	scrape.text = "⏳" if queued else String.chr(MenuIcons.SCRAPE)
-	scrape.tooltip_text = "Waiting in the scrape queue" if queued \
-		else "Fetch this game's artwork and details from ScreenScraper"
+	# Being scraped now, or waiting its turn: told apart (both were an hourglass).
+	var scraping := queued and _view.scrape_queue.is_running(local_path)
+	scrape.text = String.chr(MenuIcons.RETRY if scraping else (MenuIcons.PAUSED if queued else MenuIcons.SCRAPE))
+	scrape.tooltip_text = "Being scraped now" if scraping else ("Waiting in the scrape queue" if queued
+		else "Fetch this game's artwork and details from ScreenScraper")
 	if scrape.visible and not queued:
 		scrape.pressed.connect(_view._scrape_ui.on_scrape_pressed.bind(local_path, systemid))
 

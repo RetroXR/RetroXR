@@ -857,6 +857,7 @@ func _fill_browse_detail() -> void:
 	var state := browse_state(mod, busy, has_review(_job_key(mod_id)), _manager())
 	var state_lbl := MenuStyle.label(state_text(state), 18, _state_color(state))
 	state_lbl.visible = not state_lbl.text.is_empty()
+	_open_state_lbl = state_lbl
 	facts.add_child(state_lbl)
 
 	var actions := MenuStyle.hbox(10)
@@ -1414,6 +1415,27 @@ func _on_job_progress(key: String, received: int, total: int) -> void:
 	_last_pct[key] = pct
 	Activity.update(_toast_key(key), float(pct) / 100.0,
 		"Downloading · %s of %s" % [ByteSize.human(received), ByteSize.human(total)], "%d%%" % pct)
+	_say_download_pct(key, pct)
+
+
+## The page of the mod that is open says how far its download is, as its tile does.
+var _open_state_lbl: Label = null
+
+
+## How far a download has got, on its tile and on its page if that is the one
+## open: the label alone is written, at each new percent. Building the tile
+## again for it would be a hundred tiles a download.
+func _say_download_pct(key: String, pct: int) -> void:
+	var words := "Downloading %d%%" % pct
+	if _grid != null:
+		for i in mini(_mods.size(), _grid.get_child_count()):
+			if _job_key(int(_mods[i]["id"])) == key:
+				var on_tile := _grid.get_child(i).find_child("State", true, false) as Label
+				if on_tile != null:
+					on_tile.text = words
+				break
+	if not _open_mod.is_empty() and _job_key(int(_open_mod["id"])) == key and is_instance_valid(_open_state_lbl):
+		_open_state_lbl.text = words
 
 
 func _on_job_retrying(key: String, attempt: int, max_attempts: int, reason: String) -> void:
@@ -2259,6 +2281,7 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 	row.custom_minimum_size = Vector2(0, TILE_BTN_H)
 	box.add_child(row)
 	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
+	badge_lbl.name = "State"
 	badge_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	badge_lbl.clip_text = true
 	badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

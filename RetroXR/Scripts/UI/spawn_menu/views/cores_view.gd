@@ -2429,8 +2429,9 @@ func _build_core_entry(systemid: String, core_name: String, remote_date: String,
 			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			left.add_child(desc_lbl)
 
-	# Right: one icon button. Progress lives in the toast, not here — a bar on
-	# the row dies with the row, and detail pages are built lazily and freed.
+	# Right: one icon button, which reads the percent while its core comes down
+	# (_on_core_job_progress). Its cancel is on the Activity page: a press here
+	# cannot be it, every click on the panel arriving twice.
 	var dl_btn := Button.new()
 	dl_btn.custom_minimum_size = Vector2(84, 52)
 	dl_btn.focus_mode = Control.FOCUS_NONE
@@ -2536,6 +2537,13 @@ func _on_core_job_started(key: String, label: String, _total: int) -> void:
 
 func _on_core_job_progress(key: String, received: int, total: int) -> void:
 	var frac := 0.0 if total <= 0 else clampf(float(received) / float(total), 0.0, 1.0)
+	# On its row too, at each new percent.
+	var widgets: Dictionary = _download_widgets.get(_core_from_key(key), {})
+	var row_btn := widgets.get("button") as Button if is_instance_valid(widgets.get("button")) else null
+	if row_btn != null and total > 0 and row_btn.text != "%d%%" % int(frac * 100.0):
+		row_btn.add_theme_font_override("font", get_theme_default_font())
+		row_btn.add_theme_font_size_override("font_size", 20)
+		row_btn.text = "%d%%" % int(frac * 100.0)
 	Activity.update(key, frac, "Downloading · %s of %s" % [String.humanize_size(received), String.humanize_size(total)]
 		if total > 0 else "Downloading", "%d%%" % int(frac * 100.0))
 

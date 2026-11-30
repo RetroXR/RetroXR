@@ -59,6 +59,11 @@ func progress_pct(rom_id: int) -> int:
 	return roundi(clampf(float(Activity.job(dl_key(rom_id)).get("progress", 0.0)), 0.0, 1.0) * 100.0)
 
 
+## A download that has been asked for and is waiting its turn behind another.
+func is_waiting(rom_id: int) -> bool:
+	return rom_id != 0 and int(Activity.job(dl_key(rom_id)).get("state", -1)) == ActivityLog.State.QUEUED
+
+
 ## The menu came out: ask the server whether anything moved. What finished while
 ## it was away is on the Activity record, and was said on the HUD as it ended.
 func on_menu_shown() -> void:

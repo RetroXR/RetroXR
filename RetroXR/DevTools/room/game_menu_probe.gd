@@ -30,6 +30,7 @@ var _press := ""
 var _live := false
 var _orbit := false
 var _spawn := false
+var _downloads := false
 var _spawn_other := false
 
 
@@ -95,6 +96,11 @@ func _ready() -> void:
 			_spawn_other = true
 		elif a == "--romm":
 			_romm = true
+		elif a == "--downloads":
+			# With --romm: the first server game shown as coming down (42%) and the
+			# second as waiting behind it. Nothing is fetched: the downloader is
+			# only told it has one, in memory. Shoots downloads.png.
+			_downloads = true
 		elif a.begins_with("--search="):
 			_search = a.trim_prefix("--search=")
 		elif a.begins_with("--press="):
@@ -188,6 +194,25 @@ func _ready() -> void:
 	if tile == null:
 		print("[gamemenu] tile %d is not on screen" % _game)
 		get_tree().quit(1)
+		return
+	if _downloads:
+		var ids: Array[int] = []
+		for row: Dictionary in view._romm_rows:
+			if str(row.get("source", "")) == "server" and ids.size() < 2:
+				ids.append(int(view.romm_catalog.rom_id_at(int(row.get("index", -1)))))
+		if ids.size() < 2:
+			print("[gamemenu] downloads: FAIL, fewer than two server games on this page")
+			get_tree().quit(1)
+			return
+		view.romm_downloader._current_rom_id = ids[0]
+		Activity.begin(RommSpawnSync.dl_key(ids[0]), "download", "Probe game", {"progress": 0.42})
+		Activity.queue(RommSpawnSync.dl_key(ids[1]), "download", "Probe game two")
+		view._romm_list.rebind_visible()
+		await _settle(20)
+		print("[gamemenu] downloads: rom %d shown at 42%%, rom %d waiting" % [ids[0], ids[1]])
+		await _shoot("downloads")
+		view.romm_downloader._current_rom_id = 0
+		get_tree().quit(0)
 		return
 	if not _then.is_empty():
 		await _settle(400)

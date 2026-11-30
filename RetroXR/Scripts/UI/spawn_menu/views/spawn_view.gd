@@ -2768,6 +2768,17 @@ func _bind_rom_row(row: Control, index: int) -> void:
 		pct.add_theme_color_override("font_color", MenuIcons.TINT_BUSY)
 		pct.text = "%d%%" % _romm_sync.progress_pct(current_dl)
 		state.pressed.connect(func() -> void: romm_downloader.cancel_current())
+	elif _romm_sync.is_waiting(rom_id) or _romm_sync.is_waiting(disc_id):
+		# Asked for and behind another download: its own mark, and a press takes
+		# it out of the queue.
+		state.text = String.chr(MenuIcons.PAUSED)
+		state.add_theme_color_override("font_color", MenuTheme.color(&"pending"))
+		state.tooltip_text = "Waiting to download. Press to take it out of the queue."
+		pct.visible = true
+		pct.add_theme_color_override("font_color", MenuTheme.color(&"pending"))
+		pct.text = "waiting"
+		var waiting_id := rom_id if _romm_sync.is_waiting(rom_id) else disc_id
+		state.pressed.connect(func() -> void: romm_downloader.cancel(waiting_id))
 	elif source == "server":
 		# The cloud glyph is visually lighter than the trash glyphs at the same
 		# size — a small bump evens the weight out.

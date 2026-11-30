@@ -249,7 +249,18 @@ with nothing to press. They are JOBS on one record now, and a line with no job b
 
 Checks: `activity_tests` (the record and the line); `DevTools/room/activity_look_probe`
 (windowed, made-up jobs; `--theme`, `--size`, `--page`); `DevTools/perf/download_ui_probe`
-times a job's tick. Progress on the tile itself is the next step of this work.
+times a job's tick.
+
+**Progress on the thing itself.** A game's tile wears a `ProgressRing` round its percent
+while it comes down, and a pause mark with an empty ring while it WAITS behind another
+download (it looked like any game still on the server; `RommSpawnSync.is_waiting`, read
+from the job). A rom row says "waiting" and a press takes it out of the queue
+(`RommDownloader.cancel(rom_id)`). The scrape button tells being scraped NOW from waiting
+(`ScrapeQueue.is_running`; both were an hourglass emoji). A core's row button reads the
+percent, and a mod's tile and open page say "Downloading 42%": the LABEL is written at
+each new percent, the tile is not built again. A core row's cancel is on the Activity page,
+not the row: every click on the panel arrives twice, so a press there cannot mean cancel.
+`game_menu_probe -- --romm --downloads` shows a tile at 42% and one waiting.
 
 **The Activity page** (`SpawnMenuActivityView`, the tenth built-in page, id `activity`):
 RUNNING (a bar, a figure, Cancel where the job gave one; more than `FOLD_PAST` of a group
