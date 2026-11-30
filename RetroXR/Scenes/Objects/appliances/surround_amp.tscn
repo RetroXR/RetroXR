@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Objects/audio/surround_amp.gd" id="1_amp"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://imported-assets/appliances/surround_receiver/receiver_mobile.glb" id="7_lod0"]
 [ext_resource type="PackedScene" path="res://imported-assets/appliances/surround_receiver/receiver_mobile_lod1.glb" id="8_lod1"]
 [ext_resource type="PackedScene" path="res://imported-assets/appliances/surround_receiver/receiver_mobile_lod2.glb" id="9_lod2"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/toslink_port.tscn" id="10_toslinkport"]
 
 ; The RETRO XR surround receiver (RetroXR-models generic/surround-receiver): 430 W x
 ; 115 H x 340 D mm. Origin at the BASE centre, so it stands on a shelf by being placed
@@ -129,6 +130,22 @@ transform = Transform3D(1, 0, 0, 0, -1, 8.742278e-08, 0, -8.742278e-08, -1, 0.14
 channel = 2
 direction = 1
 show_jack = false
+
+; OPTICAL IN — a console's DIGITAL OUT (OPTICAL) on one lead, both channels (ToslinkPort:
+; AUDIO_STEREO), routed as the white and red pair are. Between AUDIO IN and SPEAKERS, a
+; turn about Y rather than X so its flat side stays up and its chamfered corners down.
+; The model has no optical jack yet: the port draws its own bezel and mouth on the panel.
+[node name="OpticalIn" parent="." instance=ExtResource("10_toslinkport")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.115, 0.0625, -0.171)
+direction = 1
+
+[node name="OpticalLegend" type="Label3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.115, 0.0745, -0.1702)
+pixel_size = 0.0001
+text = "OPTICAL"
+font_size = 28
+outline_size = 0
+modulate = Color(0.82, 0.82, 0.82, 1)
 
 ; SPEAKERS — what a loudspeaker cabinet is cabled to. direction = 0 is OUT, and the
 ; channels are the appended surround values: 1 L, 2 R, 4 CENTER, 5 SUB, 6 SL, 7 SR.

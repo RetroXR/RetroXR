@@ -537,6 +537,31 @@ The models item also builds a 1/4" (6.35 mm) model (`quarter`), which the game d
 1/4" plug. `av_tests phones/` (four cases, each with a loose-adapter control); `DevTools/av/trs_rca_adapter_probe`
 (windowed) is how it looks, loose and in a CD player's PHONES with a phono pair in it. The headset and the Quest are OWED.
 
+### Optical (TOSLINK) audio (2026-12-01)
+
+`toslink_cable` (Electronics tab, "Optical Audio Cable"; `Scenes/Objects/cables/toslink_cable.tscn`): a 1.5 m black
+4 mm cord, a JIS F05 plug at each end (connector `toslink_plug`, "an optical (TOSLINK) plug"), the plug model
+RetroXR-models `generic/toslink-plug` (`imported-assets/connectors/toslink_plug/`). One cord, both channels, as the
+3.5 mm lead. The model's clear `DustCap` is hidden on both ends in the scene: a lead in the room is one in use, no
+other plug models a cap, and a blended cap is a transparent draw per plug on the Quest. Keyed: both grab points are
+a turn about Y (HDMI's), so the plug's flat side (+Y) stays up with the socket's and its chamfered corners down.
+
+`ToslinkPort` (`toslink_port.gd`, `.tscn`): an RcaPort, `channel` pinned to AUDIO_STEREO, `direction` from the scene
+(IN by default; a console's DIGITAL OUT sets 0). AvSource routes AUDIO_STEREO -> AUDIO_STEREO as it does a TRS lead,
+so nothing downstream knows it is optical. Its mouth (`ToslinkJack`) is a primitive: a 12 x 10 x 1 mm bezel and a
+dark 6.2 mm F05 opening, chamfers toward -Y; the zone stands on the bezel, 1 mm proud of the panel, where the plug's
+body face stops. The repo's console jacks (PS2/PS3 `optical_jack`) are about 0.4 mm narrower than F05, so a seated
+plug may poke 0.4 mm through a modelled jack's walls; nothing compensates.
+
+The amplifier's **OPTICAL IN** (`OpticalIn` on `surround_amp.tscn`, between AUDIO IN and SPEAKERS at x 0.115, a
+turn about Y so it stays flat side up; an `OpticalLegend` label over it). Same sink as AUDIO IN: two machines, one
+on each input, are both the amplifier's sources and both play at the knob's level. The receiver model has no
+optical jack yet, so the port draws its own bezel; the model should get one (then `show_jack` off, as on the RCAs).
+
+The game's lead is `Connectors.GAME_LEADS["toslink_plug"]`, not ROOM, so a console mod listing `toslink_plug` in its
+`sockets` is offered it. `av_tests optical/` (registered, seats right way up and capless, save round trip),
+`speaker_tests amp/... OPTICAL IN`, `mod_tests` sockets (offered on the card).
+
 ### The base game's Compact Cassette, and the CD player's PHONES (2026-10-31)
 
 (2026-11-08) The album's pictures go on the labels the cassette's shell draws, the game's or a mod's: a mod shell's

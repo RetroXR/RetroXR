@@ -30,6 +30,9 @@ const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const OUTLET := preload("res://Scenes/Objects/room/wall_outlet.tscn")
 const DC_AV_CABLE := preload("res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn")
 const TRS_CABLE := preload("res://Scenes/Objects/cables/trs_cable.tscn")
+const TOSLINK_CABLE := preload("res://Scenes/Objects/cables/toslink_cable.tscn")
+const TOSLINK_PORT := preload("res://Scenes/Objects/cables/toslink_port.tscn")
+const SURROUND_AMP := preload("res://Scenes/Objects/appliances/surround_amp.tscn")
 const SPEAKERS := preload("res://Scenes/Objects/appliances/speaker_pair.tscn")
 const RF_SWITCH := preload("res://Scenes/Objects/appliances/rf_switch.tscn")
 const N64_RF_MODULATOR := preload("res://Scenes/Objects/system_models/nintendo_64/n64_rf_modulator.tscn")
@@ -168,6 +171,9 @@ func _run() -> void:
 		["keys/a keyed plug seats the right way up in its socket", _k_keyed_plugs],
 		["routing/DVI, HDMI and DisplayPort variants: what fits what, and where it lands", _r_variants],
 		["routing/USB leads: each end fits its own socket only, and seats right way up", _r_usb],
+		["optical/the TOSLINK connector is registered, with the game's lead for it", _t_registered],
+		["optical/the lead's plugs fit only an optical socket, capless, right way up", _t_lead_seats],
+		["optical/a lead in the amplifier's OPTICAL IN survives a save and a load", _t_round_trip],
 		["routing/a Wii on its D-Terminal lead: component, full color, stereo", _r_dterminal],
 		["routing/an aerial through the balun or the Belling-Lee adapter is the set's", _r_aerial_adaptors],
 		["routing/an N64 wears ONE multi-out, not a phono row", _r_n64_multi_out],
@@ -1302,6 +1308,113 @@ func _r_usb() -> void:
 				"%s's %s plug seats right way up and into it" % [row[0], key])
 			socket.drop_object()
 			await _wait(6)
+
+
+# ── optical/ ─────────────────────────────────────────────────────────────────
+# TOSLINK: a console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. The
+# amplifier hearing it is speaker_tests' amp/optical case.
+
+func _t_registered() -> void:
+	_check_eq(Connectors.label_of("toslink_plug"), "an optical (TOSLINK) plug", "the plug has its name")
+	var lead := Connectors.game_lead("toslink_plug")
+	_check_eq(str(lead.get("spawn", "")), "toslink_cable", "the game ships a lead for the socket")
+	_check_eq(str(lead.get("label", "")), "Optical Audio Cable", "named for the card")
+	_ok(not Connectors.is_room("toslink_plug"), "not a room socket, so a console's card offers the lead")
+	_ok(ScenePersistence.LEAD_SCENES.has("toslink_cable"), "a save can name the lead")
+	_ok(SpawnCatalog.game_lead_connectors().has("toslink_plug"), "its plug is one the game's leads have")
+	_ok(SpawnCatalog.ELECTRONICS.any(func(row: Array) -> bool: return row[1] == "toslink_cable"),
+		"and it is on the Electronics tab")
+
+
+func _t_lead_seats() -> void:
+	var lead := await _variant_lead(TOSLINK_CABLE.resource_path)
+	var socket := TOSLINK_PORT.instantiate() as ToslinkPort
+	socket.position = Vector3(_spawned.size() * 2.0, 1.5, -1.0)
+	add_child(socket)
+	_spawned.append(socket)
+	var trs := TRS_CABLE.instantiate() as Node3D
+	trs.position = Vector3(_spawned.size() * 2.0, 1.0, -1.0)
+	add_child(trs)
+	_spawned.append(trs)
+	var trs_port := (load("res://Scenes/Objects/cables/trs_port.tscn") as PackedScene).instantiate() as XRToolsSnapZone
+	trs_port.position = Vector3(_spawned.size() * 2.0, 1.5, -1.0)
+	add_child(trs_port)
+	_spawned.append(trs_port)
+	await _wait(8)
+	_check_eq(socket.snap_require, "toslink_plug", "the socket takes an optical plug")
+	_check_eq(socket.channel, RcaPort.Channel.AUDIO_STEREO, "and carries both channels")
+	var jack := socket.get_node_or_null("ToslinkJack") as Node3D
+	_ok(jack != null and jack.get_node_or_null("Bezel") != null and jack.get_node_or_null("Mouth") != null,
+		"it draws its bezel and mouth")
+	for end: String in ["PlugA0", "PlugB0"]:
+		var plug := lead.get_node(end) as RcaPlug
+		_check_eq(Connectors.of(plug), "toslink_plug", "%s is an optical plug" % end)
+		_ok(plug.is_in_group(socket.snap_require), "%s fits the optical socket" % end)
+		_ok(not plug.is_in_group(trs_port.snap_require), "and not a 3.5 mm one")
+		var cap := plug.find_child("DustCap", true, false) as Node3D
+		_ok(cap != null and not cap.visible, "%s has its dust cap off" % end)
+	_ok(not (trs.get_node("PlugB0") as Node).is_in_group(socket.snap_require),
+		"a 3.5 mm plug does not fit the optical socket")
+	var b := lead.get_node("PlugB0") as RcaPlug
+	socket.pick_up_object(b)
+	await _wait(6)
+	_check_eq(socket.seated_plug(), b, "the plug seats")
+	_ok(b.global_position.distance_to(socket.global_position) < 0.001, "its body face on the bezel")
+	# The plug's flat side (+Y) with the socket's, its chamfered corners (-Y) on the mouth's.
+	_ok(b.global_basis.y.dot(socket.global_basis.y) > 0.99, "the flat side up with the socket's")
+	_ok(b.global_basis.z.dot(-socket.global_basis.z) > 0.99, "pointing into the socket")
+	socket.drop_object()
+	await _wait(4)
+
+
+func _t_round_trip() -> void:
+	var amp := SURROUND_AMP.instantiate() as SurroundAmp
+	amp.freeze = true
+	amp.position = Vector3(40.0, 0.0, 0.0)
+	add_child(amp)
+	_spawned.append(amp)
+	var lead := TOSLINK_CABLE.instantiate() as Node3D
+	lead.position = Vector3(40.0, 0.5, -0.8)
+	add_child(lead)
+	_spawned.append(lead)
+	await _wait(10)
+	var optical := amp.get_node("OpticalIn") as ToslinkPort
+	_check_eq(optical.direction, RcaPort.Direction.IN, "OPTICAL IN is an input")
+	optical.pick_up_object(lead.get_node("PlugB0") as RcaPlug)
+	await _wait(6)
+	_check_eq(optical.seated_plug(), lead.get_node("PlugB0"), "the lead is in OPTICAL IN")
+
+	var persistence := ScenePersistence.new()
+	var objects: Array = persistence._collect_objects(self)
+	var entry := {}
+	for o: Dictionary in objects:
+		if str(o.get("kind", "")) == "toslink_cable":
+			entry = o
+	_ok(not entry.is_empty(), "the lead saves as a toslink_cable")
+	_check_eq(ScenePersistence._objects_validation_error(objects), "", "and the save validates")
+
+	await _teardown()
+	await _wait(10)
+	var spawned: Dictionary = persistence.instantiate_objects(self, objects)
+	var amp2: SurroundAmp = null
+	var lead2: CompositeCable = null
+	for node: Variant in spawned.values():
+		_spawned.append(node)
+		if node is SurroundAmp:
+			amp2 = node
+		elif node is CompositeCable and (node as Node).scene_file_path == TOSLINK_CABLE.resource_path:
+			lead2 = node
+		for body: Node in (node as Node).find_children("*", "RigidBody3D", true, false) + [node]:
+			if body is RigidBody3D:
+				(body as RigidBody3D).freeze = true
+	_ok(amp2 != null and lead2 != null, "an amplifier and an optical lead come back")
+	if amp2 == null or lead2 == null:
+		return
+	await _wait(45)
+	var seated := (amp2.get_node("OpticalIn") as ToslinkPort).seated_plug()
+	_ok(seated != null and seated.get_parent() == lead2, "the lead is in OPTICAL IN again")
+	var cap := lead2.get_node("PlugB0").find_child("DustCap", true, false) as Node3D
+	_ok(cap != null and not cap.visible, "with its cap still off")
 
 
 ## A console with one hole in the back, and what the room does with it.

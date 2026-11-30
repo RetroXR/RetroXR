@@ -1025,6 +1025,7 @@ are `RcaPlug` (an A/V lead) and `LinkPlug` (a link lead).
 |---|---|
 | `composite_plug` | a phono jack or plug (the default) |
 | `coax_plug`, `vga_plug`, `trs_plug` | RF, VGA, 3.5 mm stereo |
+| `toslink_plug` | optical (TOSLINK) audio: put `Scenes/Objects/cables/toslink_port.tscn` on the console with `direction = 0` (OUT) |
 | `n64_av_plug` | Nintendo Multi Out (Super NES, Nintendo 64, GameCube) |
 | `wii_av_plug` | the Wii's AV Multi Out (the same shell, other pins) |
 | `dc_av_plug`, `genesis_av_plug` | Dreamcast AV OUT; Genesis Model 2 A/V OUT (a Saturn mod uses it too) |
@@ -1236,6 +1237,7 @@ card shows each object once.
 | `genesis_av_plug` | A/V Cable |
 | `wii_av_plug` | AV Cable |
 | `dc_av_plug` | Stereo AV Cable |
+| `toslink_plug` | Optical Audio Cable |
 
 If nothing installed fits a console's socket -- no mod's lead and none of the
 game's, its link cables included -- the console mod's page says so (`nothing installed fits its socket

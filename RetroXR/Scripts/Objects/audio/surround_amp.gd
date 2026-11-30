@@ -19,6 +19,10 @@
 ## decode with this amplifier's decoder, and answers for the six from here. The set is
 ## told when anything here changes (on_decoder_changed).
 ##
+## Or a machine's optical lead into OPTICAL IN (ToslinkPort, AUDIO_STEREO): the first
+## way on one cord, the same routing (AvSource), so nothing here tells the two apart.
+## Two machines, one on each input, are both sources and both play at the knob's level.
+##
 ## ── The decoder switch ───────────────────────────────────────────────────────
 ## SURROUND MODE steps between the two matrix decoders of the era: PRO LOGIC II, two
 ## full-range surrounds, and the first-generation DOLBY SURROUND decoder — ONE
@@ -77,6 +81,8 @@ var decode_mode: int = DecodeMode.PRO_LOGIC_II
 @onready var _knob: VRKnob = $VolumeKnob
 @onready var _display: Label3D = $DisplayText
 @onready var _inputs: Array[RcaPort] = [$AudioInL, $AudioInR]
+## OPTICAL IN. Not in _inputs: the AUDIO IN plate is the phono pair's.
+@onready var _optical_in: RcaPort = $OpticalIn
 
 var _outputs: Array[RcaPort] = []
 
@@ -499,7 +505,7 @@ func restore_state(mode: int) -> void:
 ## socket is left holding a freed pickable and XRToolsPickable._exit_tree walks a
 ## dangling grab driver — the trap CompositeCable.drop_and_free records.
 func drop_and_free() -> void:
-	for port: RcaPort in _inputs + _outputs:
+	for port: RcaPort in _inputs + [_optical_in] + _outputs:
 		if is_instance_valid(port):
 			port.drop_object()
 	Vanish.free_node(self)

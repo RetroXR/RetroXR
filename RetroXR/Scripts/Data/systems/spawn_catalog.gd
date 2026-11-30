@@ -1258,6 +1258,8 @@ const ELECTRONICS := [
 	["Stereo RCA Cable", "stereo_rca_cable"],
 	# A 3.5 mm stereo plug to a white and a red phono jack: a PHONES jack's sound onto a pair of phono leads.
 	["3.5 mm to RCA Adapter", "trs_rca_adapter"],
+	# An optical (TOSLINK) lead: a console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN.
+	["Optical Audio Cable", "toslink_cable"],
 	# A SCART plug with three phono jacks: a composite lead into a set that has only SCART (composite quality).
 	["SCART Adapter", "scart_adapter"],
 	["Ethernet Cable", "ethernet_cable"],

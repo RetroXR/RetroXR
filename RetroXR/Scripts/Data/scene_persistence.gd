@@ -279,6 +279,7 @@ const GENESIS_JP21_CABLE_SCENE := preload("res://Scenes/Objects/system_models/ge
 const JVS_CABLE_SCENE        := preload("res://Scenes/Objects/cables/jvs_cable.tscn")
 const NAOMI_POWER_CABLE_SCENE := preload("res://Scenes/Objects/cables/naomi_power_cable.tscn")
 const TRS_CABLE_SCENE        := preload("res://Scenes/Objects/cables/trs_cable.tscn")
+const TOSLINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/toslink_cable.tscn")
 const SEGA_CD_MIXING_CABLE_SCENE := preload("res://Scenes/Objects/cables/sega_cd_mixing_cable.tscn")
 const SP_PHONES_ADAPTER_SCENE := preload("res://Scenes/Objects/cables/sp_phones_adapter.tscn")
 const LINK_CABLE_SCENE       := preload("res://Scenes/Objects/cables/link_cable.tscn")
@@ -503,6 +504,8 @@ const LEAD_SCENES := {
 	"gd_cable": GD_CABLE_SCENE,
 	"stereo_rca_cable": STEREO_RCA_CABLE_SCENE,
 	"trs_cable": TRS_CABLE_SCENE,
+	# An optical (TOSLINK) lead: a console's DIGITAL OUT to the amplifier's OPTICAL IN.
+	"toslink_cable": TOSLINK_CABLE_SCENE,
 	# Sega's sound mixing cable: a Genesis Model 1's PHONES into a Sega CD's MIXING.
 	"sega_cd_mixing_cable": SEGA_CD_MIXING_CABLE_SCENE,
 	"sp_phones_adapter": SP_PHONES_ADAPTER_SCENE,

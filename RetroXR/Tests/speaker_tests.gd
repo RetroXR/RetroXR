@@ -25,6 +25,8 @@ const TV_SCENE := preload("res://Scenes/Objects/tv.tscn")
 const STAND_120 := preload("res://Scenes/Objects/appliances/speaker_stand_120.tscn")
 const STAND_100 := preload("res://Scenes/Objects/appliances/speaker_stand_100.tscn")
 const AMP := preload("res://Scenes/Objects/appliances/surround_amp.tscn")
+const TOSLINK_PORT := preload("res://Scenes/Objects/cables/toslink_port.tscn")
+const TOSLINK_CABLE := preload("res://Scenes/Objects/cables/toslink_cable.tscn")
 const RECORD_PLAYER := preload("res://Scenes/Objects/appliances/record_player.tscn")
 const CASSETTE_PLAYER := preload("res://Scenes/Objects/appliances/cassette_player.tscn")
 const SOURCE_SCRIPT := preload("res://Tests/speaker_tests_source.gd")
@@ -107,6 +109,7 @@ func _run() -> void:
 		["amp/a channel with no cabinet folds as on a set", _a_fold],
 		["amp/with nothing on the back the amplifier is silent", _a_silent],
 		["amp/a machine wired into AUDIO IN decodes with the switch", _a_source],
+		["amp/a machine on an optical lead into OPTICAL IN is heard as on AUDIO IN", _a_optical],
 		["amp/a set on STEREO OUT hands the decode to the amplifier", _a_through_set],
 		["amp/an amplifier with no speakers is not a cabinet", _a_not_a_cabinet],
 		["amp/a set leaves alone a machine whose sound is elsewhere", _a_sound_elsewhere],
@@ -1618,6 +1621,51 @@ func _a_source() -> void:
 	amp.on_av_source_lost(src)
 	_check_eq(src.out_mode, RetroTV.AudioOut.TV_SPEAKERS, "unplugged, it stops decoding")
 	_check_eq(src.surround_mode, SurroundAmp.DecodeMode.PRO_LOGIC_II, "and is left on Pro Logic II")
+
+
+## A stand-in console's DIGITAL OUT (OPTICAL) on the game's optical lead into OPTICAL
+## IN: both channels down one plug, left to FL and right to FR, decoded as AUDIO IN is.
+func _a_optical() -> void:
+	var amp := await _amp_at(Vector3(30.0, 0.5, 0.0))
+	var optical := amp.get_node_or_null("OpticalIn") as ToslinkPort
+	_ok(optical != null, "the amplifier has an OPTICAL IN")
+	if optical == null:
+		return
+	_check_eq(optical.direction, RcaPort.Direction.IN, "an input")
+	_check_eq(optical.channel, RcaPort.Channel.AUDIO_STEREO, "carrying both channels")
+	_ok(optical.get_device() == amp, "it belongs to the amplifier")
+	_ok(optical.global_basis.z.normalized().dot(-amp.global_basis.z) > 0.99, "it opens out of the back")
+	_ok(optical.global_basis.y.normalized().dot(amp.global_basis.y) > 0.99, "flat side up")
+	var src := Node3D.new()
+	src.name = "OpticalSource"
+	src.set_script(SOURCE_SCRIPT)
+	src.position = Vector3(30.0, 0.0, 2.0)
+	add_child(_hold(src))
+	var out := TOSLINK_PORT.instantiate() as ToslinkPort
+	out.name = "OpticalOut"
+	out.direction = RcaPort.Direction.OUT
+	out.position = Vector3(0.0, 0.4, 0.0)
+	src.add_child(out)
+	var lead := TOSLINK_CABLE.instantiate() as Node3D
+	add_child(_hold(lead))
+	await _wait(4)
+	out.pick_up_object(lead.get_node("PlugA0") as Node3D)
+	optical.pick_up_object(lead.get_node("PlugB0") as Node3D)
+	await _wait(6)
+	var feed := AvSource.resolve(src, true)
+	_ok(feed.audio_sink == amp, "the amplifier is the machine's sound sink")
+	_ok(feed.left == 0 and feed.right == 1, "left to FL, right to FR, down one cord")
+	_check_eq((feed.audio_dest.get(RcaPort.Channel.AUDIO_R, {}) as Dictionary).get("sink"), amp,
+		"the right channel lands on the amplifier too")
+	amp.on_av_source_found(src)
+	_check_eq(src.out_mode, RetroTV.AudioOut.SURROUND, "the machine is asked to decode")
+	await _cable_up(_amp_outs(amp)[CH_FL], amp.position + Vector3(-1.0, 0.0, 1.5))
+	_ok(is_equal_approx(src.volume, amp.get_volume()), "and plays at the knob's level")
+	# Pulled: the amplifier is nothing to the machine.
+	optical.drop_object()
+	await _wait(6)
+	_ok(AvSource.resolve(src, true).audio_sink == null, "pulled, it reaches nothing")
+	amp.on_av_source_lost(src)
 
 
 ## A set's FL and FR into AUDIO IN with the set on STEREO OUT: its line out. The set

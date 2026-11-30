@@ -1,0 +1,42 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="1_snapzone"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/toslink_port.gd" id="2_portscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="4_snaphigh"]
+
+; The plug's grip body, so the ghost reads as "an optical lead goes here".
+[sub_resource type="BoxMesh" id="BoxMesh_plug_ghost"]
+size = Vector3(0.01, 0.0065, 0.02)
+
+[sub_resource type="StandardMaterial3D" id="Mat_plug_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.45)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+; An optical (TOSLINK, JIS F05) socket. The ZONE is where a seated plug's ORIGIN
+; belongs, its grip body's front face, which stops on the bezel 1 mm proud of the
+; panel; the plug's nose and ferrule go on into the device along the zone's -Z.
+; +Y is the flat side: the mouth's two chamfered corners are toward -Y, as the
+; plug's are (RetroXR-models generic/toslink-plug).
+; direction: 1 (IN, the default) on a sink, 0 (OUT) on a console. `connector` is
+; written here as well as in the script (the export trap trs_port.tscn describes).
+[node name="ToslinkPort" instance=ExtResource("1_snapzone")]
+grab_distance = 0.05
+script = ExtResource("2_portscript")
+connector = "toslink_plug"
+channel = 3
+
+; Filled by ToslinkPort._dress_jack: the bezel and the dark mouth, sharing one mesh
+; each across every socket. Set back half the bezel's depth so its back is on the panel.
+[node name="ToslinkJack" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0005)
+
+[node name="SnapHighlight" type="Node3D" parent="."]
+script = ExtResource("4_snaphigh")
+
+[node name="HighlightMesh" type="MeshInstance3D" parent="SnapHighlight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.01)
+mesh = SubResource("BoxMesh_plug_ghost")
+surface_material_override/0 = SubResource("Mat_plug_ghost")

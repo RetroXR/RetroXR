@@ -30,6 +30,7 @@ const LABELS := {
 	"composite_plug": "a phono plug",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
+	"toslink_plug": "an optical (TOSLINK) plug",
 	"vga_plug": "a VGA plug",
 	"hdmi_plug": "an HDMI plug",
 	"svideo_plug": "an S-Video plug",
@@ -266,6 +267,9 @@ const GAME_LEADS := {
 	"genesis1_av_plug": {"spawn": "genesis1_av_cable", "label": "Video Monitor Cable (Model 1)"},
 	"wii_av_plug": {"spawn": "wii_av_cable", "label": "AV Cable"},
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
+	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
+	# the amplifier has the socket, so a console naming it is offered the lead.
+	"toslink_plug": {"spawn": "toslink_cable", "label": "Optical Audio Cable"},
 }
 
 ## The game's better-picture leads for a console's own socket, offered BESIDE its

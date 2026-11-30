@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 478
+const EXPECTED_CASES := 484
 
 var _only := ""
 var _dir := ""
@@ -1509,6 +1509,16 @@ script = ExtResource("1")
 	_ok(_labels(sysid).has(lead), "sockets/the game's lead comes back when it goes")
 	ps.withdraw()
 	_eq(_labels(sysid), before, "sockets/and the card is the stand-ins once more")
+
+	# An optical DIGITAL OUT: the game's optical lead is offered beside the phono one.
+	var op := _api("t.op")
+	_ok(op.register_model({"id": "t.op:console", "platform": sysid, "label": "Optical PS",
+		"script": _SCRIPT, "requires": [_SCRIPT], "sockets": ["toslink_plug"]}),
+		"sockets/a console with an optical out")
+	_ok(op.problems().is_empty(), "sockets/has nothing to warn about", "; ".join(op.problems()))
+	_ok(_labels(sysid).has("Optical Audio Cable"), "sockets/and is offered the optical lead", str(_labels(sysid)))
+	op.withdraw()
+	_eq(_labels(sysid), before, "sockets/and it leaves with the console")
 
 	# A console, once built, is checked against the sockets its row lists.
 	SpawnCatalog.note_built_sockets("t.nb", "t.nb:console", ["ps2_av_multi"], ["ps2_av_multi", "ilink_plug"])
