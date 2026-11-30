@@ -90,6 +90,14 @@ var _volume: float = 0.75
 var _rope_built := false
 
 
+## What the spawn menu puts in the hand that asked for the pair (its root is not
+## a pickable, so nothing took it and both boxes fell to the floor where they
+## were made): the right box, the one with the knob and the socket. The left
+## hangs under the hand on their wire (SpawnMenuController._trail_under_hand).
+func spawn_hold_target() -> XRToolsPickable:
+	return get_node_or_null("SpeakerR") as XRToolsPickable
+
+
 func _ready() -> void:
 	add_to_group("spawned")
 	_dress()

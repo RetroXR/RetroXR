@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 256
+const EXPECTED_CASES := 258
 
 var _stage: Control = null
 
@@ -671,6 +671,28 @@ func _group_stage() -> void:
 		"stage/fly/a flight starts as the tile's thing stood and ends as the object is, at its true size")
 	_ok(mid.basis.get_scale().x > 0.4 and mid.basis.get_scale().x < 1.0 and mid.origin.z > -0.05 and mid.origin.z < 0.6,
 		"stage/fly/and is between the two on the way")
+	# A thing of several parts (a cable, an adapter with its lead): the hand takes
+	# ONE part and the root stays where it was made. The copy is of the whole
+	# thing, so it flies to where its root must be for that part to meet the real
+	# one, not with its root on the part.
+	var whole := Node3D.new()
+	_stage.add_child(whole)
+	whole.position = Vector3(0.0, 1.0, 0.3)
+	var part := Node3D.new()
+	whole.add_child(part)
+	part.position = Vector3(0.4, 0.0, 0.1)
+	var rest := whole.global_transform.affine_inverse() * part.global_transform
+	part.global_position = Vector3(-0.2, 0.9, 0.7)
+	var flier := Node3D.new()
+	var flight := SpawnFlight.start(flier, Transform3D.IDENTITY, whole, part, rest)
+	_ok((flight._to * rest).is_equal_approx(part.global_transform) and not flight._to.origin.is_equal_approx(part.global_position),
+		"stage/fly/a copy of a thing of parts lands with its held part ON the held part, its root off it")
+	flight.free()
+	whole.visible = true
+	var plain := SpawnFlight.start(Node3D.new(), Transform3D.IDENTITY, whole)
+	_ok(plain._to.is_equal_approx(whole.global_transform), "stage/fly/and a thing in one piece lands root on root")
+	plain.free()
+	whole.free()
 	# Where a spawn starts: on the player's side of the menu (its +Z), not behind it.
 	var menu_at := Transform3D(Basis.from_euler(Vector3(0.1, 2.0, 0.0)), Vector3(1.0, 1.4, -2.0))
 	var controller: GDScript = load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd")

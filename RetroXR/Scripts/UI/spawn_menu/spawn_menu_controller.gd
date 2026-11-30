@@ -1105,7 +1105,7 @@ func _grabber_busy(grabber: Node) -> bool:
 
 
 ## Put a freshly spawned pickable into that hand.
-func _give_to_grabber(grabber: Node, obj: XRToolsPickable) -> void:
+func _give_to_grabber(grabber: Node, obj: XRToolsPickable, spawned_at: Vector3 = Vector3.INF) -> void:
 	if grabber is XRToolsFunctionPickup:
 		# In the hand already, not by the menu: a hand takes a thing with no grab point by flying it in from where it is,
 		# and a spawn came in 0.5 m in front of the menu (the owner, 2026-11-13: "it should just spawn right on the
@@ -1117,7 +1117,7 @@ func _give_to_grabber(grabber: Node, obj: XRToolsPickable) -> void:
 		obj.reset_physics_interpolation()
 		(grabber as XRToolsFunctionPickup)._pick_up_object(obj)
 	elif grabber != null and grabber.has_method("grab_spawned"):
-		grabber.grab_spawned(obj)
+		grabber.grab_spawned(obj, spawned_at)
 
 
 ## The physical card object for a family. Each family's card is a different
@@ -1228,11 +1228,18 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 			held = obj as XRToolsPickable
 		elif obj.has_method("spawn_hold_target"):
 			held = obj.call("spawn_hold_target") as XRToolsPickable
+	# Where the part a hand takes stands in the thing AS IT WAS MADE, before the
+	# hand moves it: what flies out of the tile is a copy of the whole thing, and
+	# it is flown so that this part of it meets the part in the hand.
+	var held_rest := Transform3D.IDENTITY
+	var spawned_at := obj.global_position if is_instance_valid(obj) else Vector3.INF
+	if is_instance_valid(held) and held != obj and held.is_inside_tree():
+		held_rest = obj.global_transform.affine_inverse() * held.global_transform
 	if grabber != null and not NetworkManager.is_client() and not on_floor and held != null \
 			and is_instance_valid(held):
 		if held != obj:
 			print("[Spawn] %s: handing over its %s" % [obj.name, held.name])
-		_give_to_grabber(grabber, held)
+		_give_to_grabber(grabber, held, spawned_at)
 		if held != obj:
 			_trail_under_hand(obj, held, grabber)
 
@@ -1241,7 +1248,7 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 		var left := MenuTileStage.take_pressed(obj)
 		if not left.is_empty():
 			SpawnFlight.start(left["thing"] as Node3D, left["at"] as Transform3D, obj,
-				held if is_instance_valid(held) else null)
+				held if is_instance_valid(held) else null, held_rest)
 		_teach_verbs(obj)
 	else:
 		MenuTileStage.forget_press()
@@ -1261,7 +1268,10 @@ const TRAIL_SPREAD := 0.04
 ## out of it, through the floor. Its rope is laid the frame after the spawn
 ## (CompositeCable, PowerCord), so it is laid round these places.
 func _trail_under_hand(obj: Node3D, held: XRToolsPickable, grabber: Node) -> void:
-	var hand := (grabber as Node3D).global_position if grabber is Node3D else held.global_position
+	# The hand is where the held part is: a headset's hand, and on a desk the
+	# place on the crosshair ray the part was just put (the desktop "hand" itself
+	# is at the camera, and the rest hung under the player's eyes).
+	var hand := (grabber as Node3D).global_position if grabber is XRToolsFunctionPickup else held.global_position
 	var parts: Array[XRToolsPickable] = []
 	for n in obj.find_children("*", "XRToolsPickable", true, false):
 		var part := n as XRToolsPickable

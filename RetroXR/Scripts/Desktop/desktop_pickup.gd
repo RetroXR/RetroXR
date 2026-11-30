@@ -436,13 +436,18 @@ func held_object() -> XRToolsPickable:
 
 
 ## Grab a freshly spawned pickable into the desktop hand (spawn-into-hand).
-func grab_spawned(pickable: XRToolsPickable) -> void:
+## `spawned_at` is where the thing was made (in front of the menu). It is what the
+## distance is taken from, not the part's own place: a cable's plug stands up to
+## 0.75 m from its root in its scene, which put it on the ray PAST the menu (a
+## 3.5 mm lead spawned behind it).
+func grab_spawned(pickable: XRToolsPickable, spawned_at: Vector3 = Vector3.INF) -> void:
 	if _held_object or not is_instance_valid(pickable):
 		return
 	# Start it where it will be held, on the pointer's ray at the spawn's distance: it came in by the menu, and the
 	# grab drew it gliding from there to the pointer (the owner, 2026-11-13: "it should just spawn right on the pointer").
 	var fwd := -global_transform.basis.z.normalized()
-	var at := global_position + fwd * clampf(global_position.distance_to(pickable.global_position), MIN_DIST, MAX_DIST)
+	var from := spawned_at if spawned_at.is_finite() else pickable.global_position
+	var at := global_position + fwd * clampf(global_position.distance_to(from), MIN_DIST, MAX_DIST)
 	pickable.global_position = at
 	if pickable.is_inside_tree():
 		PhysicsServer3D.body_set_state(pickable.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, pickable.global_transform)
