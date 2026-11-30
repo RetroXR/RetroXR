@@ -144,6 +144,22 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   the lead's DC plug asks the lead, the lead the captive socket, the socket the box. Its TV cable is a plain
   composite lead captive in three hidden OUT jacks; `av_through_map` gives them the front trio (the Super
   Famicom's) while it has power and a live machine there, else the back's. Tests: `satellaview_set_tests`.
+  (2026-11-30) **A seated relay's DC OUT is TAKEN**: the relay's second connector is in it, so the jack's
+  `snap_filter` (`DcOutlet.accepts`, from `relay_claimant`) refuses any other plug while a relay in the
+  console over the unit draws from it. A restore or network seat still bypasses the filter, and the old
+  "another plug in the DC OUT: the relay has no power" rule stays for that. **The selector's captive
+  ends** (three leads now: the TV cable, the twin lead and `SatellaviewPinLead`, the thin black lead out
+  of the model's `TunerCordAnchor` hole ending in the `satellaview_bs` pin, with no tuner behind it):
+  each captive socket is moved as its plug seats so the plug's `cable_anchor` lands on the model's cord
+  anchor (`_fit_cord`: a snap zone holds a plug at zone * grab point^-1). The plug is buried in the box
+  and its shapes are disabled. The lead takes the cable's jacket colour (`CompositeCable.set_wire_color`;
+  `wire_color` is the JACKET, `cord_colors` only tints plugs) and leaves as ONE cable
+  (`CompositeCable.bundle_end`: the trunk anchors at that end's first plug, with no tails). Three tails
+  pinned 4.4 mm apart in the box drove the rope non-finite. The ribbon lay is then held by the boot
+  (`VerletRopeRender`: a trunk whose start is a breakout takes the end connector's roll whole), or it
+  rolled about itself at the boot. **The lead's plugs are dressed through `RcaPlug.set_connector`**: a
+  plain `connector =` after the plug's `_ready` left it in the phono groups, so both plugs seated in the
+  Super Famicom's RF OUT.
 - **Expansions with a supply of their own** (2026-11-02, `ExpansionPower`): the 32X
   takes its own MK-2103 in its ADAPTOR jack, beside the Genesis's. PowerProfiles keys
   such a unit by its expansion id (`sega_32x`: `inlet` "dc", `takes` "EIAJ-03", `brick`);

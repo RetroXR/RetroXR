@@ -4,8 +4,9 @@
 ## ── What it has ──────────────────────────────────────────────────────────────
 ## On its front three phono jacks for the Super Famicom's AV (its Stereo AV Cable), on its back three more for another
 ## AV device (a VCR) and the BS tuner's bit stream jack, on its right side a DC IN for the set's adapter (SHVC-032,
-## the Super NES's fat plug), and two leads that never come off: the TV cable to the set (three phono plugs) and the
-## twin lead to the Satellaview (its DC plug into the unit's DC IN, its pin plug into BS IN).
+## the Super NES's fat plug), and three leads that never come off: the gray TV cable to the set (three phono plugs), the
+## gray twin lead to the Satellaview (its DC plug into the unit's DC IN, its pin plug into BS IN), and the thin black
+## lead out of its back ending in a pin plug (SatellaviewPinLead; on the real set a BS tuner's, which the room lacks).
 ##
 ## ── Routing ─────────────────────────────────────────────────────────────────
 ## A pass-through as AvSwitch is (AvGraph "Several sockets through"): its TV cable is a plain composite lead whose far
@@ -22,7 +23,11 @@
 ##
 ## ── Its leads ───────────────────────────────────────────────────────────────
 ## Spawned with a fresh box (not with one a save restores: the save has its leads, seated in its sockets by name).
-## A plug seated in one of the captive sockets is locked there and hidden. Binning the box bins its leads.
+## A plug seated in one of the captive sockets is locked there, hidden and not solid, and the socket stands so that its
+## cord leaves from the model's cord anchor (a boot's end, or the black lead's hole): the plug itself is buried in the
+## box. The lead takes that cable's jacket colour and leaves the box as ONE cable (CompositeCable.bundle_end), splitting
+## only at its far end, as the manual draws both. Binning the box bins its leads. A box saved before the black lead
+## existed comes back without it.
 ##
 ## Its frame is the model's: origin on the base under the middle, +Y up, the front (the Super Famicom's jacks) +Z, the
 ## DC IN on the right (+X). Every socket stands where the model's empty of the same name is, so a mod's shell goes on
@@ -43,6 +48,7 @@ const RCA_PORT := preload("res://Scenes/Objects/cables/rca_port.tscn")
 const DC_PORT := preload("res://Scenes/Objects/cables/barrel_dc_port.tscn")
 const TV_LEAD := preload("res://Scenes/Objects/cables/composite_cable.tscn")
 const SV_LEAD := preload("res://Scenes/Objects/cables/satellaview_av_lead.tscn")
+const PIN_LEAD := preload("res://Scenes/Objects/cables/satellaview_pin_lead.tscn")
 
 ## The jacks' mouths and which way each faces, from the model's empties (mm). Names are saved: never renamed.
 const CHANNELS := ["Video", "AudioL", "AudioR"]
@@ -53,15 +59,17 @@ const REAR := {"RearVideo": Vector3(-2.7, 14.3, -49.6), "RearAudioL": Vector3(-1
 const BITSTREAM := Vector3(15.3, 14.3, -49.6)
 const DC_IN := Vector3(51.4, 14.3, 14.6)
 const LAMP := Vector3(41.0, 25.6, -13.3)
-## Where the two leads leave (the cord stubs' ends): the TV cable out of the left side, the twin lead out of the front.
+## Where the leads leave, the model's empties: the TV cable's boot end out of the left side (TVCordAnchor), the twin
+## lead's out of the front (SatellaviewCordAnchor), the black lead from its hole in the back (TunerCordAnchor).
 const TV_CORD := Vector3(-76.3, 14.3, 1.0)
 const SV_CORD := Vector3(24.7, 14.3, 72.5)
+const PIN_CORD := Vector3(34.4, 14.3, -46.1)
 const TV_OUT_NAMES := ["TvVideo", "TvAudioL", "TvAudioR"]
 const SV_DC_NAME := "SatellaviewDc"
 const SV_BS_NAME := "SatellaviewBs"
-## How far apart the captive sockets stand (mm): clear of the plugs' 14.4 mm bodies. At the cords' 4.4 mm pitch the
-## seated plugs overlapped and the rope's tails between them went degenerate (non-finite warnings every frame).
-const CAPTIVE_PITCH := 15.0
+const PIN_NAME := "PinLead"
+## The black lead's jacket, the model's SVAV_Lead (34, 34, 36).
+const PIN_BLACK := Color(0.133, 0.133, 0.141)
 
 ## 0 the front (the Super Famicom), 1 the back (an AV device).
 var selected := 1
@@ -71,6 +79,7 @@ var _tv_out: Array[RcaPort] = []
 var _dc_in: DcPort = null
 var _sv_dc: DcPort = null
 var _sv_bs: DcPort = null
+var _pin: DcPort = null
 var _input: PowerInput = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
@@ -93,16 +102,20 @@ func _ready() -> void:
 		_inputs.append(ports)
 	_rca("RearBitstream", BITSTREAM, RcaPort.Direction.IN, 0)
 	for k in TV_OUT_NAMES.size():
-		var port := _rca(TV_OUT_NAMES[k], TV_CORD + Vector3(0, 0, (k - 1) * CAPTIVE_PITCH), RcaPort.Direction.OUT, k)
+		var port := _rca(TV_OUT_NAMES[k], TV_CORD, RcaPort.Direction.OUT, k)
 		port.show_jack = false
-		_captive(port)
+		_captive(port, TV_CORD, SatellaviewAvLead.CORD_GRAY)
 		_tv_out.append(port)
 	_dc_in = _dc("DCIn", DC_IN, "snes_dc_plug")
-	_sv_dc = _dc(SV_DC_NAME, SV_CORD + Vector3(-CAPTIVE_PITCH * 0.5, 0, 0), "snes_dc_plug")
-	_sv_bs = _dc(SV_BS_NAME, SV_CORD + Vector3(CAPTIVE_PITCH * 0.5, 0, 0), "satellaview_bs")
-	for jack: DcPort in [_sv_dc, _sv_bs]:
-		_hide_drawing(jack)
-		_captive(jack)
+	_sv_dc = _dc(SV_DC_NAME, SV_CORD, "snes_dc_plug")
+	_sv_bs = _dc(SV_BS_NAME, SV_CORD, "satellaview_bs")
+	_pin = _dc(PIN_NAME, PIN_CORD, "satellaview_bs")
+	var cords := [SV_CORD, SV_CORD, PIN_CORD]
+	var jackets := [SatellaviewAvLead.CORD_GRAY, SatellaviewAvLead.CORD_GRAY, PIN_BLACK]
+	var jacks: Array[DcPort] = [_sv_dc, _sv_bs, _pin]
+	for k in jacks.size():
+		_hide_drawing(jacks[k])
+		_captive(jacks[k], cords[k], jackets[k])
 	_input = PowerInput.on(self)
 	_input.label = "AV Selector (SHVC-030) (%s)" % name
 	_input.add_inlet(_dc_in)
@@ -192,19 +205,45 @@ static func _hide_drawing(jack: Node) -> void:
 			part.visible = false
 
 
-## A socket a lead's far plug is captive in: whatever it takes is locked there and not drawn.
-func _captive(port: XRToolsSnapZone) -> void:
-	port.has_picked_up.connect(func(what: Variant) -> void: _lock(what as XRToolsPickable))
+## A socket a lead's far plug is captive in: whatever it takes is locked there, not drawn and not solid, its cord
+## leaves from `cord_at` (mm, the box's frame) and its lead wears `jacket`.
+func _captive(port: XRToolsSnapZone, cord_at: Vector3, jacket: Color) -> void:
+	port.has_picked_up.connect(func(what: Variant) -> void: _lock(what as XRToolsPickable, port, cord_at, jacket))
 
 
-static func _lock(plug: XRToolsPickable) -> void:
+static func _lock(plug: XRToolsPickable, port: XRToolsSnapZone, cord_at: Vector3, jacket: Color) -> void:
 	if plug == null:
 		return
 	plug.enabled = false
 	plug.visible = false
+	# Buried in the box, every plug of a cable on the one anchor: solid, it would shove the box it is inside.
+	for shape: Node in plug.find_children("*", "CollisionShape3D", true, false):
+		(shape as CollisionShape3D).set_deferred("disabled", true)
+	var rca := plug as RcaPlug
+	_fit_cord(port, rca, cord_at * 0.001)
+	var lead := rca.cable as CompositeCable if rca != null and is_instance_valid(rca.cable) else null
+	if lead != null:
+		lead.set_wire_color(jacket)
+		# One cable out of the boot, split only at the far end, as the real leads are.
+		lead.bundle_end(CompositeCable.End.B if str(plug.name).begins_with("PlugB") else CompositeCable.End.A)
 
 
-## A fresh box's two leads, their far plugs put in its captive sockets and their own plugs laid out in front of it.
+## Stand `port` so the plug it holds has its cord anchor on `cord_at` (m, the box's frame). A snap zone holds a plug at
+## zone * grab point^-1, so the anchor in the zone's frame is the grab point's inverse applied to the plug's anchor.
+## The sockets used to stand 10 mm out of the box, a plug's length short of where its cord leaves, and the cords began
+## in the air beside the boots.
+static func _fit_cord(port: XRToolsSnapZone, plug: RcaPlug, cord_at: Vector3) -> void:
+	if port == null or plug == null:
+		return
+	var point := plug.get_active_grab_point()
+	var held := point.transform.affine_inverse() if point != null else Transform3D.IDENTITY
+	var anchor := held * plug.cable_anchor
+	port.position = cord_at - port.basis * anchor
+	print("[SatellaviewSelector] %s: %s's cord leaves at %s mm (its anchor %.1f mm from the socket)" % [port.name,
+			plug.name, cord_at * 1000.0, anchor.length() * 1000.0])
+
+
+## A fresh box's three leads, their far plugs put in its captive sockets and their own plugs laid out in front of it.
 ## Only for a box in the room: the spawn menu's picture of one is taken out of every group (MenuThumbBaker), and
 ## its leads were left in the room, falling from the menu. Made and seated in one go, so none is left half made.
 func _make_leads() -> void:
@@ -215,7 +254,9 @@ func _make_leads() -> void:
 	tv.name = "%sTvCable" % name
 	var sv := SV_LEAD.instantiate() as CompositeCable
 	sv.name = "%sLead" % name
-	for lead: CompositeCable in [tv, sv]:
+	var pin := PIN_LEAD.instantiate() as CompositeCable
+	pin.name = "%sPinLead" % name
+	for lead: CompositeCable in [tv, sv, pin]:
 		parent.add_child(lead)
 		lead.global_transform = global_transform
 		lead.add_to_group("spawned")
@@ -232,7 +273,10 @@ func _make_leads() -> void:
 		var near := sv.get_node("PlugA%d" % k) as RcaPlug
 		near.global_position = sv_at + global_basis * Vector3((k - 0.5) * 0.02, 0.01, 0)
 		(sockets[k] as DcPort).pick_up_object(far)
-	print("[SatellaviewSelector] %s: its TV cable and Satellaview lead made and fixed in" % name)
+	var pin_near := pin.get_node("PlugA0") as RcaPlug
+	pin_near.global_position = global_transform * (PIN_CORD * 0.001 + Vector3(0, 0.01, -0.2))
+	_pin.pick_up_object(pin.get_node("PlugB0") as RcaPlug)
+	print("[SatellaviewSelector] %s: its TV cable, Satellaview lead and black pin lead made and fixed in" % name)
 
 
 ## The leads whose far plugs are captive in this box.
@@ -240,7 +284,7 @@ func leads() -> Array[CompositeCable]:
 	var out: Array[CompositeCable] = []
 	var captive: Array = []
 	captive.append_array(_tv_out)
-	captive.append_array([_sv_dc, _sv_bs])
+	captive.append_array([_sv_dc, _sv_bs, _pin])
 	for port: XRToolsSnapZone in captive:
 		var plug := port.picked_up_object as RcaPlug if port != null else null
 		var lead := plug.cable as CompositeCable if plug != null and is_instance_valid(plug.cable) else null

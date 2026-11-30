@@ -66,6 +66,8 @@ static func _build_outlet(unit: RetroExpansion, profile: Dictionary, input: Powe
 	jack.name = OUTLET_NAME
 	jack.connector = plug
 	holder.add_child(jack)
+	# Taken while a seated relay draws from it (its second connector is in it): DcOutlet.accepts.
+	jack.snap_filter = holder.accepts.bind(jack)
 	var where := place(unit, jack, MODEL_OUTLETS, "power_out_jack")
 	print("[Power] %s: a DC OUT (%s), %s" % [input.label, plug, where])
 

@@ -145,6 +145,14 @@ var _plugs: Array = []
 # iterates plugs has to stop counting the same node three times.
 var _shared := [false, false]
 
+# Ends whose cords leave a BODY as one cable: a captive end hidden in a box (the
+# Satellaview AV selector's TV cable and twin lead: one gray cord out of a boot,
+# split only at the far end). Each cord still has its own plug and socket, so the
+# routing is untouched; only the rope runs as one trunk to the first plug's anchor,
+# with no tails. Three tails pinned a cord's width apart inside the box drove the
+# rope non-finite. Set by the owner through bundle_end().
+var _bundled := [false, false]
+
 # Devices told about this cable last time round, so one that has just lost its
 # last cord still gets a final update telling it so.
 var _last_devices: Array[Node3D] = []
@@ -346,7 +354,7 @@ func _build_rope() -> void:
 	# plugs instead, which is also what every captive lead in the project does.
 	# One cord, or several inside one connector at BOTH ends (inner_cords): one round
 	# jacket from plug to plug either way.
-	if _cords == 1 or (_shared[End.A] and _shared[End.B]):
+	if _cords == 1 or (_one_cord(End.A) and _one_cord(End.B)):
 		_rope.fray_segments_start = 0
 		_rope.fray_segments_end = 0
 		_rope.start_node = _plugs[End.A][0]
@@ -380,7 +388,8 @@ func _build_rope() -> void:
 	# The zero fray count that leaves behind is REAL and _physics_process has to know
 	# it: that clamp reads a fray count as a reach, and reading the wrong end's turned
 	# the far end's reach to zero and dragged its plugs across the room.
-	if _shared[End.A]:
+	if _one_cord(End.A):
+		_rope.fray_start_groups = PackedInt32Array()
 		_rope.fray_segments_start = 0
 		_rope.start_node = _plugs[End.A][0]
 		_rope.start_anchor_offset = (_plugs[End.A][0] as RcaPlug).cable_anchor
@@ -392,7 +401,8 @@ func _build_rope() -> void:
 			# End the tail at the connector's cable boss rather than at the plug's
 			# origin, which sits 40 mm forward at the collar.
 			_rope.set_fray_start_anchor_offset(c, _plugs[End.A][c].cable_anchor)
-	if _shared[End.B]:
+	if _one_cord(End.B):
+		_rope.fray_end_groups = PackedInt32Array()
 		_rope.fray_segments_end = 0
 		_rope.end_node = _plugs[End.B][0]
 		_rope.end_anchor_offset = (_plugs[End.B][0] as RcaPlug).cable_anchor
@@ -404,6 +414,38 @@ func _build_rope() -> void:
 			_rope.set_fray_end_anchor_offset(c, _plugs[End.B][c].cable_anchor)
 	_rope._init_points()
 	_rope_built = true
+
+
+## One cable at end `e` rather than a tail per cord: a shared connector, or an end its owner bundled.
+func _one_cord(e: int) -> bool:
+	return _shared[e] or _bundled[e]
+
+
+## Run end `e` as one cable out of the body that hides its plugs (see _bundled): the trunk anchors at that end's
+## first plug and has no tails there. Called by the owner as it seats the end; a rope already laid (a restore seats
+## after the lead has built) is re-laid in the same frame, as a changed fray count must be.
+func bundle_end(e: int) -> void:
+	if _bundled[e]:
+		return
+	_bundled[e] = true
+	print("[CompositeCable] %s: end %s runs as one cable" % [name, "AB"[e]])
+	if _rope_built and is_inside_tree():
+		_build_rope()
+
+
+## Dress every cord in `col`: before the rope is built (it reads wire_color then) or after, on a lead its owner
+## recolours once it is seated (a captive lead's jacket is its host's, SatellaviewSelector). One cord is rope_color.
+func set_wire_color(col: Color) -> void:
+	wire_color = col
+	if _rope == null:
+		return
+	if _cords == 1 or (_one_cord(End.A) and _one_cord(End.B)):
+		_rope.rope_color = col
+	elif _rope_built:
+		var jackets := PackedColorArray()
+		for c in _cords:
+			jackets.append(col)
+		_rope.ribbon_colors = jackets
 
 
 ## Keep every loose plug within its branch's reach of the breakout it hangs off.
@@ -466,7 +508,7 @@ func _physics_process(_delta: float) -> void:
 		# breakout, so the rope already follows it and there is nothing to clamp. Its
 		# reach above is zero for exactly that reason, and running the clamp on it
 		# would read that zero as "hold this plug on the junction".
-		if _shared[e]:
+		if _one_cord(e):
 			continue
 		for plug: RcaPlug in _end_plugs(e):
 			if plug.is_held():

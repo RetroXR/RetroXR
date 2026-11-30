@@ -180,6 +180,8 @@ func _test_relay() -> void:
 	_ok(relay.spawn_hold_target() == relay.dc_plug, "relay/held by its body, which is its plug")
 	_ok(relay.dc_plug.is_in_group(sfc_jack.snap_require), "relay/its plug fits the Super Famicom's DC IN",
 		"%s needs %s; plug %s in %s" % [sfc_jack.connector, sfc_jack.snap_require, relay.dc_plug.connector, str(relay.dc_plug.get_groups())])
+	_ok(dc_out.snap_filter.is_valid() and dc_out.snap_filter.call(brick.dc_plug),
+		"relay/before it is seated the DC OUT takes a plug (the control)")
 	sfc_jack.pick_up_object(relay.dc_plug)
 	await _wait(3)
 	_ok(relay.relay_outlet() == dc_out, "relay/seated, it draws from the Satellaview's DC OUT")
@@ -195,9 +197,13 @@ func _test_relay() -> void:
 	sfc.toggle_power()
 	await _wait(2)
 	_ok(sfc.is_powered_on, "relay/and the pair starts")
-	# Something else in the DC OUT: the relay's own plug has nowhere to go.
+	# Its second connector is in the DC OUT: another plug brought to it is refused.
 	var other := _brick("shvc032_ac_adapter", Vector3(-0.5, 0.3, 0.5))
 	await _wait(3)
+	_ok(not dc_out.can_preview(other.dc_plug) and not dc_out.snap_filter.call(other.dc_plug),
+		"relay/while it is seated the DC OUT is taken: another plug is refused")
+	_ok(dc_in.snap_filter.is_null() or dc_in.snap_filter.call(other.dc_plug), "relay/(the DC IN still takes one)")
+	# Something else in the DC OUT anyway (a save from before, or a network seat): the relay's own plug has nowhere to go.
 	dc_out.pick_up_object(other.dc_plug)
 	await _wait(4)
 	_ok(relay.relay_outlet() == null and not PowerInput.of(sfc).is_live(),
@@ -242,7 +248,7 @@ func _filed(tv: RetroTV, dev: Node3D) -> bool:
 	return (tv.panel()._connected_systems as Array).has(dev)
 
 
-## The SHVC-030: its two leads come with it, its lead powers the Satellaview from its DC IN, and it passes the Super
+## The SHVC-030: its three leads come with it, its lead powers the Satellaview from its DC IN, and it passes the Super
 ## Famicom's picture while the console is on and the back's (a VCR's) otherwise.
 func _test_selector() -> void:
 	var offered := false
@@ -253,18 +259,53 @@ func _test_selector() -> void:
 	var plate := _new_room()
 	var sel := await _selector()
 	var leads := sel.leads()
-	_eq(leads.size(), 2, "selector/leads/a fresh one comes with its TV cable and its Satellaview lead")
+	_eq(leads.size(), 3, "selector/leads/a fresh one comes with its TV cable, its Satellaview lead and its black pin lead")
 	var tv_lead: CompositeCable = null
 	var sv_lead: SatellaviewAvLead = null
+	var pin_lead: SatellaviewPinLead = null
 	for lead: CompositeCable in leads:
 		if lead is SatellaviewAvLead:
 			sv_lead = lead
+		elif lead is SatellaviewPinLead:
+			pin_lead = lead
 		else:
 			tv_lead = lead
-	_ok(tv_lead != null and sv_lead != null, "selector/leads/one of each")
-	if tv_lead == null or sv_lead == null:
+	_ok(tv_lead != null and sv_lead != null and pin_lead != null, "selector/leads/one of each")
+	if tv_lead == null or sv_lead == null or pin_lead == null:
 		await _clear()
 		return
+	# Every captive cord leaves from the model's anchor for its cable (the boots' ends, the black lead's hole), its
+	# plug buried in the box and not solid. They stood a plug's length out of it, the cords starting in the air.
+	var wanted := {"TvVideo": SatellaviewSelector.TV_CORD, "SatellaviewDc": SatellaviewSelector.SV_CORD,
+		"PinLead": SatellaviewSelector.PIN_CORD}
+	for port_name: String in wanted:
+		var port := sel.get_node(port_name) as XRToolsSnapZone
+		var p := port.picked_up_object as RcaPlug
+		var at := sel.global_transform.affine_inverse() * (p.global_transform * p.cable_anchor) * 1000.0
+		var off := at.distance_to(wanted[port_name] as Vector3)
+		var solid := false
+		for shape: Node in p.find_children("*", "CollisionShape3D", true, false):
+			solid = solid or not (shape as CollisionShape3D).disabled
+		print("[svset] %s: cord leaves at %s mm, %.1f mm from the model's anchor" % [port_name, at, off])
+		_ok(off < 3.0 and not solid, "selector/leads/%s's cord leaves the box at its boot (%.1f mm off), its plug not solid"
+				% [port_name, off])
+	_ok(tv_lead.wire_color.is_equal_approx(SatellaviewAvLead.CORD_GRAY) and sv_lead.wire_color.is_equal_approx(
+			SatellaviewAvLead.CORD_GRAY), "selector/leads/the TV cable and the twin lead are gray")
+	for lead: CompositeCable in [tv_lead, sv_lead]:
+		var rope := lead.get_node("VerletRope")
+		_ok(int(rope.get("fray_segments_end")) == 0 and rope.get("end_node") == lead.get_node("PlugB0"),
+			"selector/leads/%s leaves the box as one cable from its boot (no tails pinned side by side in it)" % lead.name)
+	var pin_rope := pin_lead.get_node("VerletRope")
+	_ok((pin_rope.get("rope_color") as Color).is_equal_approx(SatellaviewSelector.PIN_BLACK),
+		"selector/leads/the pin lead is black")
+	_eq((pin_lead.get_node("PlugA0") as RcaPlug).connector, "satellaview_bs", "selector/leads/the black lead ends in the pin")
+	# Not phono plugs as well: dressed after the plugs' _ready, they stayed in the phono groups and both seated in the
+	# Super Famicom's RF OUT.
+	var phono := false
+	for plug: RcaPlug in [sv_lead.get_node("PlugA0"), sv_lead.get_node("PlugA1"), pin_lead.get_node("PlugA0")]:
+		for group: String in Connectors.groups_of(Connectors.PHONO):
+			phono = phono or plug.is_in_group(group)
+	_ok(not phono, "selector/leads/no plug of its leads fits a phono jack (the Super Famicom's RF OUT)")
 	var far := tv_lead.get_node("PlugB0") as RcaPlug
 	_ok(far.seated_port() == sel.get_node("TvVideo") and not far.enabled and not far.visible,
 		"selector/leads/the TV cable's far plugs are captive in it, locked and not drawn")
@@ -381,7 +422,7 @@ func _test_held() -> void:
 	await _wait(30)
 	_ok(sel.is_picked_up(), "held/(the hand holds it)")
 	var leads := sel.leads()
-	_eq(leads.size(), 2, "held/its leads are made while it is in a hand")
+	_eq(leads.size(), 3, "held/its leads are made while it is in a hand")
 	for step in 3:
 		hand.global_position += Vector3(0.3, 0.1, -0.2)
 		await _wait(15)
@@ -417,7 +458,7 @@ func _test_restore() -> void:
 	sel.add_to_group("spawned")
 	await _wait(30)
 	sel.freeze = true
-	_eq(sel.leads().size(), 2, "restore/a fresh one has its two leads")
+	_eq(sel.leads().size(), 3, "restore/a fresh one has its three leads")
 	var sp := ScenePersistence.new("arcade")
 	_ok(sp.save_slot(self, SLOT), "restore/the room saves")
 	sp.clear_scene(self)
@@ -434,8 +475,8 @@ func _test_restore() -> void:
 	_ok(back != null, "restore/the box comes back")
 	if back == null:
 		return
-	_eq(all_leads, 2, "restore/with two leads, no more")
-	_eq(back.leads().size(), 2, "restore/both captive in it again")
+	_eq(all_leads, 3, "restore/with three leads, no more")
+	_eq(back.leads().size(), 3, "restore/all captive in it again")
 	back.freeze = true
 	back.global_position += Vector3(0.4, 0.3, -0.2)
 	await _wait(10)

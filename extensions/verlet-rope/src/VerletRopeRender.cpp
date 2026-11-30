@@ -363,8 +363,19 @@ void VerletRope::RenderCord(int p_cord)
     // both plugs square and takes up the difference as a gradual twist, as a real
     // zip cord does. Only where the trunk ends AT a plug; a frayed end is a
     // breakout, not a connector.
+    //
+    // A trunk whose START is a breakout (frayed into tails) and whose end is a
+    // connector -- a lead whose far end is one cable out of a box, its cords
+    // splitting only at the near end (the Satellaview AV selector's) -- has
+    // nothing holding its lay at the start: the seed there is an arbitrary
+    // perpendicular, so the lay reached the connector at whatever angle the
+    // cord's shape left it, and the ribbon visibly rolled about itself where it
+    // left the box every time the cord moved. There the whole lay takes the end
+    // connector's roll rather than a twist spread from a start that holds none.
     Node3D *end = GetEndNode();
-    if (!plain && end != nullptr && m_fray.empty() && count >= 2)
+    const bool start_is_breakout = m_fray_segments_start > 0 || GetStartNode() == nullptr;
+    if (!plain && end != nullptr && m_fray_segments_end == 0 && count >= 2 &&
+        (m_fray.empty() || start_is_breakout))
     {
         const Vector3 t_end = (m_ring_points[count - 1] - m_ring_points[count - 2]).normalized();
         Vector3 want = end->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
@@ -393,7 +404,7 @@ void VerletRope::RenderCord(int p_cord)
                     const Vector3 up = m_ring_up[i];
                     const Vector3 side = m_ring_side[i];
                     const Vector3 axis = up.cross(side).normalized(); // the ring's tangent
-                    const double a = roll * (run / total);
+                    const double a = start_is_breakout ? roll : roll * (run / total);
                     const Vector3 new_side = side.rotated(axis, static_cast<real_t>(a));
                     m_ring_side[i] = new_side;
                     m_ring_up[i] = new_side.cross(axis).normalized();

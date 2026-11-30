@@ -30,3 +30,30 @@ func mains_wall_plug() -> Node3D:
 		if held != null and is_instance_valid(held):
 			return PowerInput.lead_wall_plug(held)
 	return null
+
+
+## The seated SHVC-033 relay drawing from `jack`, or null. A relay in the console's DC IN over this unit has its
+## second connector in this DC OUT (PowerBrick.relay_outlet), so the jack is taken while it is there: another plug
+## went in beside it, which the real jack cannot take.
+func relay_claimant(jack: Port) -> Node:
+	var unit := get_parent() as RetroExpansion
+	var host := unit.get_host() if unit != null else null
+	var input := PowerInput.of(host) if host != null else null
+	if input == null:
+		return null
+	for port: Node in input.inlets():
+		var held := (port as XRToolsSnapZone).picked_up_object as Node if port is XRToolsSnapZone else null
+		var brick := held.get_parent() as PowerBrick if held != null else null
+		if brick != null and brick.form == "relay" and brick.relay_outlet() == jack:
+			return brick
+	return null
+
+
+## The DC OUT's own test (its snap_filter): nothing goes in while a relay holds it.
+func accepts(what: Node3D, jack: Port) -> bool:
+	var relay := relay_claimant(jack)
+	if relay != null:
+		print("[Power] %s's DC OUT refuses %s: the %s is in it" % [get_parent().name, what.name, relay.name])
+		return false
+	return true
+

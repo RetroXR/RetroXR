@@ -19,10 +19,14 @@ const BS_CONNECTOR := "satellaview_bs"
 const DC_SIZE := Vector3(0.0106, 0.0106, 0.0437)
 const BS_SIZE := Vector3(0.0092, 0.0092, 0.043)
 const PLUG_COLORS := [Color(0.30, 0.30, 0.31), Color(0.06, 0.06, 0.065)]
+## The lead's gray jacket: the model's cords and boots (SVAV_Cord, 128 128 128). The TV cable wears it too.
+const CORD_GRAY := Color(0.502, 0.502, 0.502)
 
 
 func _init() -> void:
 	cord_colors = PackedColorArray([Color(0.62, 0.62, 0.60), Color(0.06, 0.06, 0.065)])
+	# The jacket, not the plugs: CompositeCable draws every cord in wire_color (black unless told).
+	wire_color = CORD_GRAY
 
 
 func _ready() -> void:
@@ -35,7 +39,9 @@ func _ready() -> void:
 static func _dress_plug(plug: RcaPlug, connector: String, size: Vector3, color: Color) -> void:
 	if plug == null:
 		return
-	plug.connector = connector
+	# Through set_connector: the plug joined the phono groups in its own _ready, before this, and a plain assignment
+	# left it a phono plug as well -- it seated in the Super Famicom's RF OUT.
+	plug.set_connector(connector)
 	var tip := plug.get_node_or_null("PlugTip") as MeshInstance3D
 	if tip == null:
 		return

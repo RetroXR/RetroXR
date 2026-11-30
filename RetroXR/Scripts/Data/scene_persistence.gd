@@ -527,6 +527,8 @@ const LEAD_SCENES := {
 	"rf_switch": RF_SWITCH_SCENE,
 	# The AV selector's twin lead to the Satellaview (SatellaviewAvLead), its far plugs captive in the selector.
 	"satellaview_av_lead": preload("res://Scenes/Objects/cables/satellaview_av_lead.tscn"),
+	# The AV selector's black lead out of its back (SatellaviewPinLead), its far plug captive in the selector.
+	"satellaview_pin_lead": preload("res://Scenes/Objects/cables/satellaview_pin_lead.tscn"),
 	# The regional switches, both RfSwitch: the Famicom's HVC-003 (FamicomRfSwitch)
 	# and the PAL SNSP-003 (PalRfSwitch), whose box is its TV plug.
 	"rf_switch_famicom": preload("res://Scenes/Objects/appliances/rf_switch_famicom.tscn"),
