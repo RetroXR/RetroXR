@@ -13,6 +13,8 @@ class_name RommDownloader
 extends Node
 
 
+## Asked for and waiting its turn behind the one under way.
+signal download_queued(rom_id: int, label: String, total_bytes: int)
 signal download_started(rom_id: int, label: String, total_bytes: int)
 signal download_progress(rom_id: int, received: int, total: int)
 ## attempt/max are 1-based, for "retry 2/3" in the UI.
@@ -78,7 +80,45 @@ func enqueue(entry: Dictionary, systemid: String) -> void:
 		if int((q["entry"] as Dictionary).get("id", 0)) == rom_id:
 			return
 	_queue.append({"entry": entry, "systemid": systemid})
+	_asked[rom_id] = {"entry": entry, "systemid": systemid}
+	# Said only when it has to wait: one that starts at once says so itself.
+	if is_busy():
+		download_queued.emit(rom_id, str(entry.get("name", entry.get("fs_name", ""))),
+			int(entry.get("fs_size_bytes", 0)))
 	_pump()
+
+
+## What was asked for under each rom id this session, so a failed or stopped
+## download can be asked for again without its catalog row (retry).
+var _asked: Dictionary = {}
+
+
+## Ask again for a download that failed or was stopped. False when this
+## downloader was never asked for `rom_id`.
+func retry(rom_id: int) -> bool:
+	var asked: Dictionary = _asked.get(rom_id, {})
+	if asked.is_empty():
+		print("[RommDownloader] retry: rom %d was never asked for here" % rom_id)
+		return false
+	print("[RommDownloader] retry: rom %d asked for again" % rom_id)
+	enqueue(asked["entry"], str(asked["systemid"]))
+	return true
+
+
+## Stop ONE download: the one under way (its .part is kept), or one still
+## waiting, which is taken out of the queue. cancel_current stops whichever is
+## running, which is not what a row for one game means.
+func cancel(rom_id: int) -> void:
+	if rom_id == _current_rom_id:
+		cancel_current()
+		return
+	for i in _queue.size():
+		if int((_queue[i]["entry"] as Dictionary).get("id", 0)) == rom_id:
+			_queue.remove_at(i)
+			print("[RommDownloader] rom %d taken out of the queue" % rom_id)
+			download_cancelled.emit(rom_id)
+			return
+	print("[RommDownloader] cancel: rom %d is neither running nor waiting" % rom_id)
 
 
 ## Cancel the in-flight download (its .part is kept, so a later tap resumes).

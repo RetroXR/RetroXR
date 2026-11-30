@@ -168,9 +168,8 @@ const HINT_PAGES := ["options", "graphics"]
 # The ScrollContainer currently in view
 var _active_scroll:        ScrollContainer = null
 
-## Status bars along the bottom: scrape/notice state, and one toast per
-## in-flight download or sync. Owns its own 3D quad — see MenuToasts.
-var _toasts: MenuToasts = null
+## What is going on in the background, along the menu's bottom edge.
+var _status_line: MenuStatusLine = null
 
 
 func _ready() -> void:
@@ -335,12 +334,11 @@ func _init_romm() -> void:
 	# toast is keyed so a server that stays down updates one bar in place.
 	romm_firmware.listed.connect(func(ok: bool, _n: int, error: String) -> void:
 		if not ok:
-			notify("romm:firmware", "⚠️", "BIOS List: %s" % error,
-				-1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("BIOS List: %s" % error, ActivityLog.Tone.WARN, ActivityLog.NOTE_FAIL_SECONDS, "romm:firmware")
 			return
 		# Takes down Re-check's sticky "Checking RomM…"; a no-op when the listing
 		# was the automatic one, which raises nothing.
-		notify_clear("romm:firmware")
+		Activity.clear_note("romm:firmware")
 		if _cores_view != null and _cores_view.showing_bios_tab():
 			_cores_view.refresh_bios_view()
 	)
@@ -384,11 +382,11 @@ func _setup_server_button(button: Button) -> void:
 		if on and button.is_inside_tree() and button.is_hovered():
 			_show_server_address()
 		else:
-			notify_clear("file_server:address")
+			Activity.clear_note("file_server:address")
 	web_server.running_changed.connect(refresh)
 	refresh.call(web_server.is_running())
 	button.mouse_entered.connect(_show_server_address)
-	button.mouse_exited.connect(notify_clear.bind("file_server:address"))
+	button.mouse_exited.connect(func() -> void: Activity.clear_note("file_server:address"))
 	button.pressed.connect(func() -> void:
 		var frame := Engine.get_process_frames()
 		if frame == _server_press_frame:
@@ -399,14 +397,14 @@ func _setup_server_button(button: Button) -> void:
 			web_server.stop()
 		elif not web_server.start():
 			refresh.call(false)
-			show_notice("Could not start the web file server.")
+			Activity.note("Could not start the web file server.")
 	)
 
 
 func _show_server_address() -> void:
 	if web_server.is_running():
-		notify("file_server:address", "", "Web file server · Same Wi-Fi\n%s    PIN %s" % [
-			WebFileServer.lan_url(), web_server.pin])
+		Activity.note("Web file server (same Wi-Fi): %s   PIN %s" % [WebFileServer.lan_url(), web_server.pin],
+			ActivityLog.Tone.INFO, 0.0, "file_server:address")
 
 
 func _build_ui() -> void:
@@ -431,6 +429,9 @@ func _build_ui() -> void:
 	# release has been found (AppUpdate).
 	_hint_bar = MenuHintBar.create()
 	_hint_bar.visible = false
+	_status_line = MenuStatusLine.new()
+	_status_line.watch(Activity)
+	_status_line.open_requested.connect(func() -> void: show_page("activity"))
 	_shell = MenuShell.create()
 	_shell.build(self, {
 		"pages": _all_pages(),
@@ -439,6 +440,7 @@ func _build_ui() -> void:
 		"banner": SpawnMenuUpdateBanner.create(self),
 		"content": content,
 		"footer": _hint_bar,
+		"status": _status_line,
 		"on_page": show_page,
 		"on_close": func() -> void:
 			_sound("close")
@@ -560,11 +562,6 @@ func _build_ui() -> void:
 	content.add_child(_about_view)
 	_about_view.welcome_requested.connect(func() -> void: welcome_requested.emit())
 
-	# Over the views, not inside one: a download raised on the SPAWN tab must stay
-	# up when the player switches to CORES.
-	_toasts = MenuToasts.create()
-	add_child(_toasts)
-
 	_build_mod_pages(content)
 	_sounds = MenuSounds.create(self, MenuThemeCatalog.row_of(MenuTheme.active_id()))
 	if _sounds != null:
@@ -632,7 +629,7 @@ func _theme_guard_clear() -> void:
 	if FileAccess.file_exists(THEME_GUARD):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(THEME_GUARD))
 	if not _theme_note.is_empty():
-		show_notice(_theme_note, 6.0)
+		Activity.note(_theme_note, ActivityLog.Tone.INFO, 6.0)
 		_theme_note = ""
 
 
@@ -843,7 +840,7 @@ func on_menu_shown() -> void:
 
 
 func on_menu_hidden() -> void:
-	notify_clear("file_server:address")
+	Activity.clear_note("file_server:address")
 	if _spawn_view:
 		_spawn_view.on_menu_hidden()
 	# The menu's quad is put away, not its controls: the Mods page lets its
@@ -868,21 +865,10 @@ func _find_dropdowns(node: Node) -> Array[Node]:
 	return out
 
 
-# ── Notifications ─────────────────────────────────────────────────────────────
-# Thin forwarders onto MenuToasts. Public because background services (RomM
-# sync and downloads, cache eviction) and the controller all raise notices
-# through the menu rather than reaching for the stack themselves.
-
-func notify(key: String, icon_text: String, msg: String,
-			progress: float = -1.0, seconds: float = 0.0) -> void:
-	if _toasts:
-		_toasts.notify(key, icon_text, msg, progress, seconds)
-
-
-func notify_clear(key: String) -> void:
-	if _toasts:
-		_toasts.clear(key)
-
+# ── What is going on ────────────────────────────────────────────────────────
+# Background services say what they are doing on the Activity record (a job, or
+# a note with no job behind it). The menu shows it: on the status line along its
+# bottom edge, on the Activity page, and on the thing itself.
 
 ## What a restart now would throw away. Returns "" when ok, else the reason.
 ## Every downloader cancels its job when the app exits, and a mod download parked
@@ -905,74 +891,74 @@ func queue_romm_sync(systemids: Array, full: bool) -> void:
 		_options_view.queue_romm_sync(systemids, full)
 
 
-func show_notice(msg: String, seconds := 2.5) -> void:
-	if _toasts:
-		_toasts.notice(msg, seconds)
-
-
-func show_scrape_status(msg: String) -> void:
-	if _toasts:
-		_toasts.status(msg)
-
-
+## The review popup's own line while it works on one game (hashing it, asking
+## the server): a note, and gone when it has nothing more to say.
 func _update_scrape_status(msg: String) -> void:
-	if _toasts:
-		_toasts.status_update(msg)
+	if msg.is_empty():
+		Activity.clear_note("scrape:status")
+	else:
+		Activity.note(msg, ActivityLog.Tone.BUSY, 4.0, "scrape:status")
 
 
-func hide_scrape_status() -> void:
-	if _toasts:
-		_toasts.status_clear()
+const SCRAPE_JOB := "scrape"
 
 
-## The queue's own line in the status slot. Only while something is running:
-## the review popup's hashing message and a plain notice share the slot, and an
-## idle queue must not hold it.
-func _on_scrape_progress(active: int, waiting: int, done: int, failed_count: int, threads: int) -> void:
-	if not _toasts:
-		return
+## The scrape queue is ONE job, however many games are in it: how many are in
+## of how many, and how many are running and have failed. Its cancel drops what
+## is still waiting (a scrape under way cannot be recalled).
+func _on_scrape_progress(active: int, waiting: int, done: int, failed_count: int, _threads: int) -> void:
 	if active == 0 and waiting == 0:
 		return
-	var msg := "Scraping — %d running, %d waiting, %d done" % [active, waiting, done]
+	var over := done + failed_count
+	var total := over + active + waiting
+	var detail := "%d running" % active
 	if failed_count > 0:
-		msg += ", %d failed" % failed_count
-	msg += " (%d thread%s)" % [threads, "" if threads == 1 else "s"]
-	_toasts.status(msg)
+		detail += ", %d failed" % failed_count
+	var figure := "%d / %d" % [over, total]
+	var how_far := float(over) / float(maxi(total, 1))
+	if not ActivityLog.is_live(Activity.job(SCRAPE_JOB)):
+		Activity.begin(SCRAPE_JOB, "scrape", "Scraping", {"detail": detail, "figure": figure,
+			"progress": how_far, "cancel": Callable(scrape_queue, "cancel_all")})
+	else:
+		Activity.update(SCRAPE_JOB, how_far, detail, figure)
 
 
-## One coalesced toast for the failures, not one each: a batch that cannot find
-## forty games must not stack forty bars.
+## Said as a note, one at a time: a batch that cannot find forty games says the
+## latest, and the job counts them.
 func _on_scrape_item_failed(rom_path: String, _systemid: String, error: String) -> void:
-	notify("scrape:failed", "❌", "%s — %s" % [rom_path.get_file().get_basename(), error],
-		-1.0, MenuToasts.DWELL_FAIL)
+	Activity.note("%s — %s" % [rom_path.get_file().get_basename(), error], ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "scrape:failed")
 
 
 func _on_scrape_drained(done: int, failed_count: int) -> void:
-	hide_scrape_status()
 	if done == 0 and failed_count == 0:
+		Activity.cancelled(SCRAPE_JOB)
 		return
-	var msg := "Scraped %d game%s" % [done, "" if done == 1 else "s"]
+	var msg := "%d game%s scraped" % [done, "" if done == 1 else "s"]
 	if failed_count > 0:
 		msg += ", %d failed" % failed_count
-	show_notice(msg, 4.0)
+	if done == 0:
+		Activity.fail(SCRAPE_JOB, msg)
+	else:
+		Activity.done(SCRAPE_JOB, msg)
 
 
 func _on_scrape_stopped(reason: String) -> void:
-	notify("scrape:stopped", "⚠️", "Scraping stopped — %s" % reason, -1.0, MenuToasts.DWELL_FAIL)
+	if ActivityLog.is_live(Activity.job(SCRAPE_JOB)):
+		Activity.fail(SCRAPE_JOB, "stopped: %s" % reason)
+	else:
+		Activity.note("Scraping stopped: %s" % reason, ActivityLog.Tone.WARN, -1.0, "scrape:stopped")
 
 
 func _on_media_download_started(media_type: String) -> void:
-	notify(media_type, "⏳", "Downloading %s…" % media_type.capitalize())
+	Activity.note("Downloading %s…" % media_type.capitalize(), ActivityLog.Tone.BUSY, 0.0, media_type)
 
 
 func _on_media_download_notice(media_type: String, _path: String) -> void:
-	if _toasts:
-		_toasts.finish(media_type, "✅", "%s downloaded" % media_type.capitalize())
+	Activity.note("%s downloaded" % media_type.capitalize(), ActivityLog.Tone.DONE, -1.0, media_type)
 
 
 func _on_media_download_notice_failed(media_type: String, _error: String) -> void:
-	if _toasts:
-		_toasts.finish(media_type, "❌", "%s failed" % media_type.capitalize())
+	Activity.note("%s failed" % media_type.capitalize(), ActivityLog.Tone.FAILED, -1.0, media_type)
 
 
 ## Answers to rebind_started / pad_rebind_started. The capture happens in

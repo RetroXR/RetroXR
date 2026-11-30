@@ -43,9 +43,8 @@ static func request_install(menu: Node, svc: AppUpdateService) -> void:
 		why = str(menu.busy_reason())
 	if why.is_empty():
 		why = svc.install()
-	if not why.is_empty() and menu != null and menu.has_method("notify"):
-		menu.notify("update", "❌" if svc.state == AppUpdateService.State.FAILED else "ℹ️",
-			why, -1.0, MenuToasts.DWELL_FAIL)
+	if not why.is_empty():
+		Activity.note(why, ActivityLog.Tone.FAILED if svc.state == AppUpdateService.State.FAILED else ActivityLog.Tone.INFO, ActivityLog.NOTE_FAIL_SECONDS, "update")
 
 
 func _refresh() -> void:

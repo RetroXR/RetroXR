@@ -42,11 +42,11 @@ func on_scrape_pressed(rom_path: String, systemid: String) -> void:
 	var review := _view.scraper_config != null and _view.scraper_config.approve_scrapes
 	if not queue.enqueue(rom_path, systemid,
 			{"tag": ScrapeQueue.TAG_MANUAL, "review": review}):
-		_view.show_notice("Already in the scrape queue")
+		Activity.note("Already in the scrape queue")
 		return
 	var ahead := queue.waiting_count()
 	if ahead > 0:
-		_view.show_notice("Queued: %s (%d waiting)" % [rom_path.get_file().get_basename(), ahead])
+		Activity.note("Queued: %s (%d waiting)" % [rom_path.get_file().get_basename(), ahead])
 	_view._on_scrape_row_changed(rom_path, systemid)
 
 
@@ -79,7 +79,7 @@ func on_scrape_all_pressed(systemid: String) -> void:
 		msg += " (%d already scraped)" % skipped
 	if queued == 0 and skipped == 0:
 		msg = "Nothing on this page to scrape"
-	_view.show_notice(msg, 3.0)
+	Activity.note(msg, ActivityLog.Tone.INFO, 3.0)
 	if is_instance_valid(_view._romm_list):
 		_view._romm_list.rebind_visible()
 

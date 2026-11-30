@@ -12,9 +12,10 @@
 ##   history/  the cap, clearing, dismissing, seen and unseen failures
 ##   press/    cancel and retry reach whoever started the job
 ##   note/     a line with no job: its tone's time, keyed replacement, expiry
+##   line/     the menu's status line (MenuStatusLine): what it says of all that
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 40
+const EXPECTED_CASES := 50
 
 var _heard: Array = []
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_history()
 	_press()
 	_notes()
+	_line()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -186,6 +188,38 @@ func _notes() -> void:
 	log.clear_note("romm:conn")
 	_ok(log.current_note().is_empty(), "note/taken down by its key")
 	log.note("Gone soon", ActivityLog.Tone.INFO, 0.001)
-	OS.delay_msec(5)
+	OS.delay_msec(30)
 	_ok(log.current_note().is_empty(), "note/its time up, it is no longer shown")
+	log.free()
+
+
+func _line() -> void:
+	var log := _new()
+	var line := MenuStatusLine.new()
+	add_child(line)
+	line.watch(log)
+	var height := line.get_combined_minimum_size().y
+	_eq([str(line.said()["text"]), int(line.said()["glyph"])], ["", 0], "line/with nothing going on it says nothing")
+	log.begin("a", "download", "Air Combat", {"progress": 0.42})
+	_eq([str(line.said()["text"]), float(line.said()["fraction"])], ["Air Combat · 42%", 0.42],
+		"line/a job running is said, with how far along its hairline is")
+	_eq(line._text.text, "Air Combat · 42%", "line/and is on the line itself the moment the record changes")
+	log.note("Drop Item From Hand First")
+	_eq([str(line.said()["text"]), float(line.said()["fraction"])], ["Drop Item From Hand First", 0.42],
+		"line/a note takes the line for its time, the hairline still the jobs'")
+	_ok(line.is_processing(), "line/and the line watches for its time to be up")
+	log.note("Gone", ActivityLog.Tone.INFO, 0.001)
+	OS.delay_msec(30)
+	line._process(0.0)
+	_eq([line._text.text, line.is_processing()], ["Air Combat · 42%", false],
+		"line/its time up, the line goes back to the jobs and stops watching")
+	log.note("Could not delete", ActivityLog.Tone.FAILED)
+	_eq(line.said()["color"], MenuTheme.color(&"bad"), "line/a failure is said in the failure's color")
+	log.clear_note("")
+	log.fail("a", "connection lost")
+	_eq(str(line.said()["text"]), "1 failed. Press to see what.", "line/a failure nobody has looked at stays on the line")
+	log.mark_seen()
+	_eq(str(line.said()["text"]), "", "line/until it has been looked at")
+	_eq(line.get_combined_minimum_size().y, height, "line/and through all of it the line is one height")
+	line.free()
 	log.free()

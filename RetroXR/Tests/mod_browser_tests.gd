@@ -1658,13 +1658,21 @@ func _group_holes() -> void:
 	m.free()
 
 
-## Takes the toasts a view would show, so a case can read what the player was told.
+## Hears what a view says on the Activity record (its notes, and how its jobs
+## end), so a case can read what the player was told.
 class ToastStub extends Node:
 	var said: Array[String] = []
 
-	func notify(_key: String, _icon: String, msg: String, _progress: float = -1.0,
-			_seconds: float = 0.0) -> void:
-		said.append(msg)
+	func _init() -> void:
+		Activity.noted.connect(_noted)
+		Activity.job_changed.connect(_job_changed)
+
+	func _noted(note: Dictionary) -> void:
+		said.append(str(note["text"]))
+
+	func _job_changed(key: String) -> void:
+		var job := Activity.job(key)
+		said.append("%s: %s" % [job.get("title", ""), job.get("detail", "")])
 
 	func heard(part: String) -> bool:
 		return said.any(func(m: String) -> bool: return m.contains(part))

@@ -235,30 +235,28 @@ func _on_item_changed(key: String, state: String, received: int, total: int) -> 
 		status.text = "%s / %s" % [ByteSize.human(received),
 			ByteSize.human(total)]
 		status.add_theme_color_override("font_color", MenuStyle.COLOR_NETPLAY)
-		# Also as a toast, so a transfer the player started stays visible when
-		# they leave this tab -- MenuToasts sits above the views for exactly this.
-		_toast(key, String.chr(MenuIcons.BUSY), label,
-			float(received) / maxf(1.0, float(total)))
+		# Also a job on the Activity record, so a transfer the player started is
+		# still seen (the status line, the Activity page) when they leave this tab.
+		var job := "netcontent:%s" % key
+		var how_far := float(received) / maxf(1.0, float(total))
+		var words := "%s of %s" % [ByteSize.human(received), ByteSize.human(total)]
+		if not ActivityLog.is_live(Activity.job(job)):
+			Activity.begin(job, "download", label, {"group": "netcontent", "detail": words, "progress": how_far})
+		else:
+			Activity.update(job, how_far, words, "%d%%" % roundi(how_far * 100.0))
 	else:
 		bar.visible = false
 		status.text = state
 		if state == NetplayContent.STATE_HAVE:
 			status.add_theme_color_override("font_color", COLOR_OK)
-			_toast_finish(key, String.chr(MenuIcons.CHECK), "%s ready" % label)
+			if ActivityLog.is_live(Activity.job("netcontent:%s" % key)):
+				Activity.done("netcontent:%s" % key, "ready")
 			_maybe_finished()
 		elif state == NetplayContent.STATE_MISSING:
-			_toast_finish(key, String.chr(MenuIcons.ERROR), "%s unavailable" % label)
-
-
-func _toast(key: String, icon: String, msg: String, progress: float) -> void:
-	if _menu != null and _menu.has_method("notify"):
-		_menu.call("notify", "netcontent:%s" % key, icon, msg, progress, 0.0)
-
-
-func _toast_finish(key: String, icon: String, msg: String) -> void:
-	if _menu != null and _menu.has_method("notify"):
-		_menu.call("notify", "netcontent:%s" % key, icon, msg, -1.0,
-			MenuToasts.DWELL_OK)
+			if ActivityLog.is_live(Activity.job("netcontent:%s" % key)):
+				Activity.fail("netcontent:%s" % key, "unavailable")
+			else:
+				Activity.note("%s unavailable" % label, ActivityLog.Tone.FAILED, -1.0, "netcontent:%s" % key)
 
 
 ## The four phases of a late join, named. "capturing" and "loading" carry no
@@ -282,10 +280,9 @@ func _show_join_phase(phase: String, received: int, total: int) -> void:
 			ByteSize.human(received), ByteSize.human(total)]
 	else:
 		_join_bar.visible = false
-	if _menu != null and _menu.has_method("notify"):
-		_menu.call("notify", "netjoin:state", String.chr(MenuIcons.BUSY),
-			str(words.get(phase, phase)),
-			float(received) / maxf(1.0, float(total)) if total > 0 else -1.0, 0.0)
+	# On the status line too, for a player on another tab. A note with a time:
+	# nothing says when the last phase is over.
+	Activity.note(_join_lbl.text, ActivityLog.Tone.BUSY, 4.0, "netjoin:state")
 
 
 func _maybe_finished() -> void:

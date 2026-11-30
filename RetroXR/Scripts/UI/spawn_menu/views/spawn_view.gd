@@ -331,31 +331,6 @@ func refresh_active_scroll() -> void:
 	_update_spawn_active_scroll(_spawn_tabs.current_tab if _spawn_tabs else 0)
 
 
-func notify(key: String, icon: String, msg: String,
-			progress: float = -1.0, seconds: float = 0.0) -> void:
-	if _menu:
-		_menu.notify(key, icon, msg, progress, seconds)
-
-
-func notify_clear(key: String) -> void:
-	if _menu:
-		_menu.notify_clear(key)
-
-
-func show_notice(msg: String, seconds := 2.5) -> void:
-	if _menu:
-		_menu.show_notice(msg, seconds)
-
-
-func _show_scrape_status(msg: String) -> void:
-	if _menu:
-		_menu.show_scrape_status(msg)
-
-
-func _hide_scrape_status() -> void:
-	if _menu:
-		_menu.hide_scrape_status()
-
 ## Systems and Cartridges are SystemGridBrowsers that own their own scroll, and
 ## their slot in _spawn_tab_scrolls is null; every other tab is a plain
 ## ScrollContainer at the matching index. Keyed on title rather than position for
@@ -1328,7 +1303,8 @@ func _on_system_memcard_pressed(systemid: String, family: String,
 		_restore_system_detail.call_deferred(systemid, vbox))
 	b.closed.connect(func() -> void:
 		_restore_system_detail.call_deferred(systemid, vbox))
-	b.notice.connect(show_notice)
+	b.notice.connect(func(msg: String, seconds := 2.5) -> void:
+		Activity.note(msg, ActivityLog.Tone.INFO, seconds))
 	# One Back button for the whole trail: the shelf's pages announce themselves
 	# to the console page's header rather than stacking a second one under it.
 	b.page_changed.connect(func(title: String, on_back: Callable) -> void:
@@ -1544,9 +1520,8 @@ func romm_fetch_platforms() -> void:
 		for p: Dictionary in _romm_unmapped:
 			signature += str(p.get("slug", "")) + ","
 		if not _romm_unmapped.is_empty() and signature != _romm_unmapped_announced:
-			notify("romm:map", "⚠", "%d RomM platform%s not shown — see OPTIONS"
-				% [_romm_unmapped.size(), "" if _romm_unmapped.size() == 1 else "s"],
-				-1.0, 4.0)
+			Activity.note("%d RomM platform%s not shown — see OPTIONS"
+				% [_romm_unmapped.size(), "" if _romm_unmapped.size() == 1 else "s"], ActivityLog.Tone.WARN, 4.0, "romm:map")
 		_romm_unmapped_announced = signature
 
 		# Rebuilding the tab means re-deriving every tile. The platform set
@@ -2014,7 +1989,7 @@ func _make_global_row(hit: Dictionary) -> Control:
 			int((hit["entry"] as Dictionary).get("fs_size_bytes", 0)))
 		main.pressed.connect(func() -> void:
 			romm_downloader.enqueue(hit["entry"], sid)
-			show_notice("Downloading %s" % label))
+			Activity.note("Downloading %s" % label))
 	else:
 		main.disabled = true
 		main.tooltip_text = "RomM is unreachable — this title is on the server only"
@@ -2953,7 +2928,7 @@ func _on_rom_delete_pressed(index: int, state: Button) -> void:
 		if state != null:
 			state.text = String.chr(MenuIcons.ERROR)
 		var forever := str(model["source"]) == "local"
-		show_notice("Tap again to %s" % ("delete permanently" if forever else "delete local copy"), 3.0)
+		Activity.note("Tap again to %s" % ("delete permanently" if forever else "delete local copy"), ActivityLog.Tone.INFO, 3.0)
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:
 			if _romm_delete_armed == index:
 				_romm_delete_armed = -1
@@ -2997,10 +2972,10 @@ func _on_rom_delete_pressed(index: int, state: Button) -> void:
 	if gamelist_manager != null:
 		gamelist_manager.invalidate(systemid)
 
-	show_notice("Deleted %s%s%s" % [fname, " and its disc" if had_disc else "",
+	Activity.note("Deleted %s%s%s" % [fname, " and its disc" if had_disc else "",
 		"" if metadata.is_empty() else " and %d metadata file%s (%s)" % [
 			metadata.size(), "" if metadata.size() == 1 else "s",
-			ByteSize.human(freed)]], 2.5)
+			ByteSize.human(freed)]], ActivityLog.Tone.INFO, 2.5)
 	_romm_meta_cache.clear()
 	_invalidate_local_scan(systemid)
 	_rebuild_romm_rows()
@@ -3277,7 +3252,7 @@ func _on_media_delete_pressed(path: String, root: String, del: Button) -> void:
 		_media_delete_serial += 1
 		var serial := _media_delete_serial
 		del.text = String.chr(MenuIcons.ERROR)
-		show_notice("Tap again to delete permanently", 3.0)
+		Activity.note("Tap again to delete permanently", ActivityLog.Tone.INFO, 3.0)
 		# The serial, not the path: A armed, B armed, A armed again must not have
 		# A's FIRST timer cut its second arm short.
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:
@@ -3291,10 +3266,10 @@ func _on_media_delete_pressed(path: String, root: String, del: Button) -> void:
 	_media_delete_serial += 1
 	var fname := path.get_file()
 	if RomLibrary.delete_library_entry(path, root):
-		show_notice("Deleted %s" % fname, 2.5)
+		Activity.note("Deleted %s" % fname, ActivityLog.Tone.INFO, 2.5)
 	else:
 		# A file the player has open elsewhere, or a read-only folder on the card.
-		show_notice("Could not delete %s" % fname, 3.0)
+		Activity.note("Could not delete %s" % fname, ActivityLog.Tone.INFO, 3.0)
 
 	if _poster_thumb_cache.erase(path):
 		_poster_thumb_order.erase(path)
@@ -4971,7 +4946,7 @@ func _enqueue_game(entry: Dictionary, disc_entry: Dictionary, systemid: String) 
 		# Said, not skipped in silence: the game will run without its disc and the player should know why.
 		var said := "%s: RomM lists a disc folder for it but holds no files in it. Rescan the platform in RomM." % str(entry.get("name", "This game"))
 		push_warning("[RomM] %s (board rom %d, disc folder rom %d)" % [said, int(entry.get("id", 0)), int(disc_entry.get("id", 0))])
-		notify("romm:disc:%d" % int(entry.get("id", 0)), "⚠", said, -1.0, MenuToasts.DWELL_FAIL)
+		Activity.note(said, ActivityLog.Tone.WARN, ActivityLog.NOTE_FAIL_SECONDS, "romm:disc:%d" % int(entry.get("id", 0)))
 
 
 ## An arcade game that has a disc: spawn the board or the disc. They are two objects, and the

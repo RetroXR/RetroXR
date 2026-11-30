@@ -1180,7 +1180,7 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 		MenuTileStage.forget_press()
 		var spawn_menu := _get_menu()
 		if spawn_menu:
-			spawn_menu.show_notice("Drop Item From Hand First")
+			Activity.note("Drop Item From Hand First")
 		return
 	# Before it enters the room: a mod dresses a thing as it does.
 	if not _spawn_variant.is_empty():
@@ -2088,7 +2088,7 @@ func _on_room_setup_requested() -> void:
 		why = str(scene.call("request_room_setup"))
 	var spawn_menu := _get_menu()
 	if not why.is_empty() and spawn_menu != null:
-		spawn_menu.show_notice(why, 4.0)
+		Activity.note(why, ActivityLog.Tone.INFO, 4.0)
 
 
 func _on_aim_crosshair_changed(enabled: bool) -> void:
@@ -2146,6 +2146,7 @@ func _build_hud_toasts() -> void:
 	_net_notifier.name = "NetHudNotifier"
 	add_child(_net_notifier)
 	_net_notifier.setup(NetworkManager, _hud_toasts.stack())
+	Activity.job_changed.connect(_say_outcome_on_hud)
 	_watch_updates()
 
 
@@ -2160,6 +2161,25 @@ func _watch_updates() -> void:
 		svc.announced.connect(_announce_update)
 	if svc.state == AppUpdateService.State.AVAILABLE and svc.wants_attention():
 		_announce_update()
+
+
+## With the menu closed there is no status line to read: a background job that
+## ends then (a download, a sync, a scrape) says so once on the HUD. Only how it
+## ended; nothing is shown while it runs, and nothing at all with the menu open,
+## where the status line and the Activity page have it.
+func _say_outcome_on_hud(key: String) -> void:
+	if _hud_toasts == null or _viewport_node.visible:
+		return
+	var job := Activity.job(key)
+	var state := int(job.get("state", -1))
+	if state != ActivityLog.State.DONE and state != ActivityLog.State.FAILED:
+		return
+	var failed := state == ActivityLog.State.FAILED
+	var detail := str(job["detail"])
+	_hud_toasts.stack().notify("activity:" + key, String.chr(MenuIcons.ERROR if failed else MenuIcons.CHECK),
+		str(job["title"]) + ((": " + detail) if not detail.is_empty() else ""), -1.0,
+		MenuToasts.DWELL_FAIL if failed else MenuToasts.DWELL_INFO)
+	print("[SpawnMenu] menu closed: %s said on the HUD (%s)" % [key, "failed" if failed else "done"])
 
 
 func _announce_update() -> void:
@@ -2206,7 +2226,7 @@ func _on_mods_apply_requested(restart: bool) -> void:
 	if not why.is_empty():
 		var spawn_menu := _get_menu()
 		if spawn_menu != null:
-			spawn_menu.notify("mods:apply", "❌", why, -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note(why, ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "mods:apply")
 		return
 	if not restart:
 		_hide_menu()
@@ -2223,8 +2243,7 @@ func _on_theme_apply_requested() -> void:
 	var why: String = spawn_menu.busy_reason()
 	if not why.is_empty():
 		print("[MenuTheme] not applied yet: %s" % why)
-		spawn_menu.notify("theme:apply", "⏳", "%s The new theme shows after that, or at the next start." % why,
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("%s The new theme shows after that, or at the next start." % why, ActivityLog.Tone.BUSY, ActivityLog.NOTE_FAIL_SECONDS, "theme:apply")
 		return
 	_rebuild_menu("options")
 

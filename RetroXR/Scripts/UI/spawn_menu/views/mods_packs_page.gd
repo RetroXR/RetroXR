@@ -496,13 +496,13 @@ func _install(pack: Dictionary) -> void:
 	# What its mods need comes down with them, as members, whether or not the
 	# pack lists it: a member without it would arrive unable to run.
 	_asking[pack_id] = true
-	_view.notify(_toast(pack_id), "⏳", "Asking mod.io what %s needs…" % str(pack["name"]))
+	Activity.note("Asking mod.io what %s needs…" % str(pack["name"]), ActivityLog.Tone.BUSY, 0.0, _toast(pack_id))
 	_fill_detail()
 	_view.fetch_needs(members, func(ok: bool, needs: Array[Dictionary], error: String) -> void:
 		_asking.erase(pack_id)
 		if not ok:
-			_view.notify(_toast(pack_id), "❌", "%s: mod.io did not say what its mods need (%s)" % [
-				str(pack["name"]), error], -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("%s: mod.io did not say what its mods need (%s)" % [
+				str(pack["name"]), error], ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, _toast(pack_id))
 			if _detail.visible:
 				_fill_detail()
 			return
@@ -545,11 +545,10 @@ func _install_mods(pack: Dictionary, mods: Array) -> void:
 			{"modio_id": int(mod["id"]), "file_id": int(mod["file_id"]),
 				"profile_url": str(mod["profile_url"])})
 	var count := (batch["keys"] as Dictionary).size()
-	if _started(batch):
-		_view.notify(_toast(int(batch["id"])), "⏳", "Downloading %s" % str(batch["name"]), 0.0)
-	else:
-		_view.notify(_toast(int(batch["id"])), "⏳", "%s queued — %d mod%s" % [
-			str(batch["name"]), count, "" if count == 1 else "s"], -1.0, MenuToasts.DWELL_INFO)
+	_say_batch(batch)
+	if not _started(batch):
+		Activity.note("%s queued — %d mod%s" % [
+			str(batch["name"]), count, "" if count == 1 else "s"], ActivityLog.Tone.BUSY, ActivityLog.NOTE_INFO_SECONDS, _toast(int(batch["id"])))
 	_fill_detail()
 
 
@@ -598,14 +597,31 @@ func _batch_status(batch: Dictionary, facts: VBoxContainer, actions: HBoxContain
 	actions.add_child(cancel)
 
 
+## A pack being downloaded is ONE job on the Activity record, whatever the
+## number of its mods: how many are in, and its cancel stops the pack.
+func _say_batch(batch: Dictionary) -> void:
+	var key := _toast(int(batch["id"]))
+	var total := (batch["keys"] as Dictionary).size()
+	var done := (batch["done"] as Array).size()
+	var opts := {"group": "mods:packs", "figure": "%d / %d" % [done, total],
+		"progress": float(done) / float(maxi(total, 1)), "cancel": _cancel_batch.bind(batch)}
+	if not _started(batch):
+		opts["detail"] = "Waiting"
+		Activity.queue(key, "download", str(batch["name"]), opts)
+	elif not Activity.has_job(key) or int(Activity.job(key)["state"]) != ActivityLog.State.RUNNING:
+		opts["detail"] = "Downloading its mods"
+		Activity.begin(key, "download", str(batch["name"]), opts)
+	else:
+		Activity.update(key, float(opts["progress"]), null, str(opts["figure"]))
+
+
 ## A download began. The first of a queued pack moves it from Queued to
 ## Downloading, on the page and in its toast.
 func on_job_started(key: String) -> void:
 	var batch := _batch_owning(key)
 	if batch.is_empty():
 		return
-	if (batch["done"] as Array).is_empty():
-		_view.notify(_toast(int(batch["id"])), "⏳", "Downloading %s" % str(batch["name"]), 0.0)
+	_say_batch(batch)
 	if _detail.visible:
 		_fill_detail()
 
@@ -627,8 +643,7 @@ func on_job_done(key: String, staged: bool, error: String) -> void:
 	var done := (batch["done"] as Array).size()
 	if done < total:
 		if not bool(batch["cancelled"]):
-			_view.notify(_toast(int(batch["id"])), "⏳", "Downloading %s — %d of %d" % [
-				str(batch["name"]), done + 1, total], float(done) / float(total))
+			_say_batch(batch)
 		if _detail.visible:
 			_fill_detail()
 		return
@@ -650,6 +665,13 @@ func _cancel_batch(batch: Dictionary) -> void:
 ## screen is answered), or say why there is none to ask.
 func _finish_batch(batch: Dictionary) -> void:
 	var toast := _toast(int(batch["id"]))
+	# The pack's job ends here, whichever way: stopped, nothing came, or it is in.
+	if bool(batch["cancelled"]):
+		Activity.cancelled(toast)
+	elif (batch["staged"] as Array).is_empty() and not (batch["skip"] as Array).is_empty():
+		Activity.fail(toast, "nothing could be downloaded (%d skipped)" % (batch["skip"] as Array).size())
+	else:
+		Activity.done(toast, "downloaded" if not (batch["staged"] as Array).is_empty() else "already installed")
 	if (batch["staged"] as Array).is_empty():
 		var skipped := (batch["skip"] as Array).size()
 		_tag_have(batch)
@@ -664,12 +686,12 @@ func _finish_batch(batch: Dictionary) -> void:
 		_drop(batch)
 		var name := str(batch["name"])
 		if bool(batch["cancelled"]):
-			_view.notify(toast, "❌", "%s cancelled" % name, -1.0, MenuToasts.DWELL_INFO)
+			Activity.note("%s cancelled" % name, ActivityLog.Tone.FAILED, ActivityLog.NOTE_INFO_SECONDS, toast)
 		elif skipped > 0:
-			_view.notify(toast, "❌", "%s: nothing could be installed (%d skipped)" % [
-				name, skipped], -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("%s: nothing could be installed (%d skipped)" % [
+				name, skipped], ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, toast)
 		else:
-			_view.notify(toast, "✅", "%s is already installed" % name, -1.0, MenuToasts.DWELL_OK)
+			Activity.note("%s is already installed" % name, ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, toast)
 		if _detail.visible:
 			_fill_detail()
 		return
@@ -680,8 +702,7 @@ func _finish_batch(batch: Dictionary) -> void:
 			_fill_detail()
 		return
 	batch["ready"] = true
-	_view.notify(toast, "✅", "%s is downloaded — review it to install" % str(batch["name"]),
-		-1.0, MenuToasts.DWELL_FAIL)
+	Activity.note("%s is downloaded — review it to install" % str(batch["name"]), ActivityLog.Tone.DONE, ActivityLog.NOTE_FAIL_SECONDS, toast)
 	if _reviewing.is_empty():
 		_open_review_of(batch)
 	elif _detail.visible:
@@ -861,12 +882,10 @@ func _install_batch(batch: Dictionary, enable: bool) -> void:
 	var toast := _toast(pack_id)
 	var step := _view.next_step(installed != 1)
 	if not failed.is_empty():
-		_view.notify(toast, "❌", "%s: not installed — %s" % [name, ", ".join(failed)],
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("%s: not installed — %s" % [name, ", ".join(failed)], ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, toast)
 	else:
-		_view.notify(toast, "✅", "%s installed (%d mod%s)%s" % [name, installed,
-			"" if installed == 1 else "s", "" if step.is_empty() else " — " + step],
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("%s installed (%d mod%s)%s" % [name, installed,
+			"" if installed == 1 else "s", "" if step.is_empty() else " — " + step], ActivityLog.Tone.DONE, ActivityLog.NOTE_FAIL_SECONDS, toast)
 
 
 func _discard() -> void:
@@ -879,8 +898,7 @@ func _discard() -> void:
 	_pending_tags = _pending_tags.filter(func(t: Dictionary) -> bool:
 		return int(t["pack"]) != int(batch["id"]))
 	_drop(batch)
-	_view.notify(_toast(int(batch["id"])), "❌", "%s discarded" % str(batch["name"]),
-		-1.0, MenuToasts.DWELL_INFO)
+	Activity.note("%s discarded" % str(batch["name"]), ActivityLog.Tone.FAILED, ActivityLog.NOTE_INFO_SECONDS, _toast(int(batch["id"])))
 	_after_review()
 
 
@@ -908,5 +926,5 @@ func _remove(pack: Dictionary) -> void:
 		msg += ", kept %d you also wanted" % kept.size()
 	if restart:
 		msg += " — some at the next restart"
-	_view.notify("mods:pack", "❌" if failed > 0 else "✅", msg, -1.0, MenuToasts.DWELL_OK)
+	Activity.note(msg, ActivityLog.Tone.FAILED if failed > 0 else ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "mods:pack")
 	_fill_detail()

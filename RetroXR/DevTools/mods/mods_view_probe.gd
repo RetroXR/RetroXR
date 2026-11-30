@@ -74,8 +74,8 @@ class StubMenu extends Node:
 	var mod_downloader: ModDownloader = null
 	var mod_art: ModArtCache = null
 
-	func notify(_k: String, _i: String, msg: String, _p: float = -1.0, _s: float = 0.0) -> void:
-		print("[probe] toast: ", msg)
+	## What the view says is on the Activity record now; its lines are in the log
+	## as "[Activity] note ..." and "[Activity] <state> ...".
 
 
 func _ready() -> void:

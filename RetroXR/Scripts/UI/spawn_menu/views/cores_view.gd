@@ -146,22 +146,6 @@ func ensure_fetched() -> void:
 	_start_fetch()
 
 
-func notify_clear(key: String) -> void:
-	if _menu:
-		_menu.notify_clear(key)
-
-
-## Job reporting for the firmware installer, the core downloader and the
-## buildbot fetch. Named for RomM because the firmware jobs came first; every
-## job-shaped producer in this view goes through it.
-##
-## Note the argument flip: this takes (dwell, progress) and SpawnMenu2D.notify
-## takes (progress, seconds).
-func _romm_notify_or_queue(key: String, icon: String, msg: String, dwell: float,
-						   progress: float = -1.0) -> void:
-	if _menu:
-		_menu.notify(key, icon, msg, progress, dwell)
-
 func _build() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var tabs := TabContainer.new()
@@ -386,15 +370,12 @@ func _build_core_delete_button(systemid: String, core_name: String,
 		var in_use := CoreDownloadManager.systems_using(core_name)
 		if not in_use.is_empty():
 			_core_delete_armed = ""
-			_romm_notify_or_queue("cores:delete", String.chr(MenuIcons.ERROR),
-				"%s is in use by %s" % [display_name, ", ".join(in_use)],
-				MenuToasts.DWELL_FAIL)
+			Activity.note("%s is in use by %s" % [display_name, ", ".join(in_use)], ActivityLog.Tone.FAILED, -1.0, "cores:delete")
 			return
 
 		if not armed:
 			_core_delete_armed = core_name
-			_romm_notify_or_queue("cores:delete", String.chr(MenuIcons.ERROR),
-				"Press again to remove %s" % display_name, 3.0)
+			Activity.note("Press again to remove %s" % display_name, ActivityLog.Tone.WARN, 3.0, "cores:delete")
 			_manager_browser.open_system(systemid)
 			return
 
@@ -407,13 +388,10 @@ func _build_core_delete_button(systemid: String, core_name: String,
 				core_defaults.set_default_core(systemid, "")
 				core_defaults.save()
 				default_core_changed.emit(systemid, "")
-			_romm_notify_or_queue("cores:delete", String.chr(MenuIcons.CHECK),
-				"Removed %s (%s freed)" % [display_name,
-					String.humanize_size(int(res["freed"]))],
-				MenuToasts.DWELL_OK)
+			Activity.note("Removed %s (%s freed)" % [display_name,
+					String.humanize_size(int(res["freed"]))], ActivityLog.Tone.DONE, -1.0, "cores:delete")
 		else:
-			_romm_notify_or_queue("cores:delete", String.chr(MenuIcons.ERROR),
-				"%s — %s" % [display_name, str(res["error"])], MenuToasts.DWELL_FAIL)
+			Activity.note("%s — %s" % [display_name, str(res["error"])], ActivityLog.Tone.FAILED, -1.0, "cores:delete")
 		refresh_after_core_change()
 	)
 	return btn
@@ -732,6 +710,7 @@ func _build_bios_tab() -> Control:
 
 	_firmware_installer = FirmwareInstaller.new()
 	_firmware_installer.name = "FirmwareInstaller"
+	_firmware_installer.job_queued.connect(_on_firmware_queued)
 	_firmware_installer.job_started.connect(_on_firmware_started)
 	_firmware_installer.job_progress.connect(_on_firmware_progress)
 	_firmware_installer.job_unpacking.connect(_on_firmware_unpacking)
@@ -750,38 +729,37 @@ func firmware_busy() -> bool:
 	return _firmware_installer != null and _firmware_installer.is_busy()
 
 
-## What a job's bar reads while it runs. The name comes first and stays there:
-## several of these can be up at once, and a bar saying only "43%" or "12.4 MiB"
-## belongs to any of them.
-##
-## The size is appended once it is known rather than at the start — the core
-## downloader emits job_started with a total of 0, because the buildbot's
-## Content-Length is not in hand until the response arrives.
-func _job_text(key: String, total: int) -> String:
-	var label := str(_job_labels.get(key, ""))
-	if label.is_empty():
-		label = "…"
-	if total <= 0:
-		return "Downloading %s" % label
-	return "Downloading %s  (%s)" % [label, String.humanize_size(total)]
-
-
-## For a message that ends the job. "Installed" alone left four finished bars
-## saying the same word.
+## What a job is called. "Installed" alone left four finished rows saying the
+## same word.
 func _job_label(key: String) -> String:
 	var label := str(_job_labels.get(key, ""))
 	return label if not label.is_empty() else "Download"
 
 
+## What a firmware or core job is told on the Activity record: its group, and
+## how to stop it and ask for it again (by key, on the service that runs it).
+func _job_opts(service: Node, group: String, key: String, extra: Dictionary = {}) -> Dictionary:
+	extra["group"] = group
+	extra["cancel"] = Callable(service, "cancel").bind(key)
+	extra["retry"] = Callable(service, "retry").bind(key)
+	return extra
+
+
+func _on_firmware_queued(key: String, label: String) -> void:
+	_job_labels[key] = label
+	Activity.queue(key, "install", label, _job_opts(_firmware_installer, "firmware", key, {"detail": "Waiting"}))
+
+
 func _on_firmware_started(key: String, label: String, total: int) -> void:
 	_job_labels[key] = label
 	_firmware_pct.erase(key)
-	_romm_notify_or_queue(key, String.chr(MenuIcons.BUSY),
-		_job_text(key, total), 0.0, 0.0)
+	Activity.begin(key, "install", label, _job_opts(_firmware_installer, "firmware", key, {
+		"detail": "Downloading" + ("" if total <= 0 else " · " + String.humanize_size(total)),
+		"progress": 0.0}))
 
 
 ## Progress lands every 256 KB, two or three times a frame on a LAN; only a new
-## whole percent changes what the button and the bar show.
+## whole percent changes what the button and the record show.
 func _on_firmware_progress(key: String, received: int, total: int) -> void:
 	var frac := 0.0 if total <= 0 else clampf(float(received) / float(total), 0.0, 1.0)
 	var pct := int(frac * 100.0)
@@ -791,8 +769,8 @@ func _on_firmware_progress(key: String, received: int, total: int) -> void:
 	var btn := _bios_job_buttons.get(key) as Button
 	if is_instance_valid(btn):
 		btn.text = "%d%%" % int(frac * 100.0)
-	_romm_notify_or_queue(key, String.chr(MenuIcons.BUSY),
-		_job_text(key, total), 0.0, frac)
+	Activity.update(key, frac, "Downloading · %s of %s" % [String.humanize_size(received), String.humanize_size(total)]
+		if total > 0 else "Downloading", "%d%%" % pct)
 
 
 func _on_firmware_unpacking(key: String, done: int, total: int) -> void:
@@ -800,26 +778,21 @@ func _on_firmware_unpacking(key: String, done: int, total: int) -> void:
 	var btn := _bios_job_buttons.get(key) as Button
 	if is_instance_valid(btn):
 		btn.text = "%d%%" % int(frac * 100.0)
-	_romm_notify_or_queue(key, String.chr(MenuIcons.BUSY),
-		"Unpacking %s  (%d of %d files)" % [_job_label(key), done, total], 0.0, frac)
+	Activity.update(key, frac, "Unpacking", "%d / %d files" % [done, total])
 
 
 func _on_firmware_retrying(key: String, attempt: int, total: int, reason: String) -> void:
-	_romm_notify_or_queue(key, String.chr(MenuIcons.RETRY),
-		"%s — retry %d of %d: %s" % [_job_label(key), attempt, total, reason], 0.0)
+	Activity.update(key, float(Activity.job(key).get("progress", -1.0)), "Retry %d of %d" % [attempt, total])
+	Activity.note("%s: %s. Trying again." % [_job_label(key), reason], ActivityLog.Tone.WARN)
 
 
 func _on_firmware_finished(key: String, ok: bool, error: String) -> void:
 	_bios_job_buttons.erase(key)
 	_firmware_pct.erase(key)
 	if ok:
-		_romm_notify_or_queue(key, String.chr(MenuIcons.CHECK),
-			"%s installed" % _job_label(key), MenuToasts.DWELL_OK)
+		Activity.done(key, "installed")
 	else:
-		_romm_notify_or_queue(key, String.chr(MenuIcons.ERROR),
-			"%s — %s" % [_job_label(key),
-				error if not error.is_empty() else "install failed"],
-			MenuToasts.DWELL_FAIL)
+		Activity.fail(key, error if not error.is_empty() else "install failed")
 	_job_labels.erase(key)
 	_refresh_bios_soon()
 
@@ -828,7 +801,7 @@ func _on_firmware_cancelled(key: String) -> void:
 	_bios_job_buttons.erase(key)
 	_firmware_pct.erase(key)
 	_job_labels.erase(key)
-	notify_clear(key)
+	Activity.cancelled(key)
 	_refresh_bios_soon()
 
 
@@ -870,8 +843,7 @@ func _on_bios_recheck_pressed() -> void:
 	if romm_firmware != null and romm_config != null and romm_config.is_configured():
 		# Sticky: cleared or replaced when `listed` lands. Only raised once the
 		# request is certain to be dispatched, or nothing would ever take it down.
-		_romm_notify_or_queue("romm:firmware", String.chr(MenuIcons.BUSY),
-			"Checking RomM…", 0.0)
+		Activity.note("Checking RomM…", ActivityLog.Tone.BUSY, 0.0, "romm:firmware")
 		romm_firmware.refresh(true)
 	refresh_bios_view()
 
@@ -1072,8 +1044,9 @@ func _build_bios_core_row(extra: Dictionary) -> Control:
 		func(_key: String) -> bool:
 			return download_manager != null and download_manager.is_queued(core_name),
 		func(_key: String) -> void:
-			if download_manager != null and download_manager.current_key() == CoreDownloadManager.job_key(core_name):
-				download_manager.cancel_current(),
+			# By key: waiting or running, this core's download and no other.
+			if download_manager != null:
+				download_manager.cancel(CoreDownloadManager.job_key(core_name)),
 		update)
 
 
@@ -1359,7 +1332,9 @@ func _build_bios_action(bios_row: Dictionary, systemid: String) -> Control:
 		if _firmware_installer == null:
 			return
 		if _firmware_installer.is_queued(key):
-			_firmware_installer.cancel_current()
+			# By key. cancel_current stops whichever job is RUNNING, and a cell
+			# whose file was still waiting stopped a stranger's download.
+			_firmware_installer.cancel(key)
 			return
 		_bios_job_buttons[key] = btn
 		_enqueue_bios_file(key, path, hit)
@@ -1512,9 +1487,7 @@ func _build_bios_all_button(core_name: String, outstanding: Array[Dictionary], i
 			# Arming is UI state and nothing else: one button repaints, nothing rebuilds.
 			_bios_all_armed = core_name
 			_paint_bios_all_button(btn, true, outstanding.size(), size_text)
-			_romm_notify_or_queue("bios:all", String.chr(MenuIcons.DOWNLOAD),
-				"Download %d files (%s) from RomM? Press again to confirm" % [outstanding.size(), size_text],
-				BIOS_ALL_CONFIRM_SECONDS)
+			Activity.note("Download %d files (%s) from RomM? Press again to confirm" % [outstanding.size(), size_text], ActivityLog.Tone.WARN, BIOS_ALL_CONFIRM_SECONDS, "bios:all")
 			print("[BIOS] download all %s: armed, %d files, %s" % [core_name, outstanding.size(), size_text])
 			get_tree().create_timer(BIOS_ALL_CONFIRM_SECONDS).timeout.connect(func() -> void:
 				if _bios_all_armed != core_name:
@@ -2013,8 +1986,7 @@ func _wire_firmware_delete(btn: Button, core_name: String, path: String,
 			_bios_delete_armed = key
 			_bios_delete_armed_btn = btn
 			_paint_delete_button(btn, true, core_name)
-			_romm_notify_or_queue("bios:delete", String.chr(MenuIcons.ERROR),
-				"Press again to delete %s" % path.get_file(), 3.0)
+			Activity.note("Press again to delete %s" % path.get_file(), ActivityLog.Tone.WARN, 3.0, "bios:delete")
 			# Matches the toast: an armed delete must not stay armed once the
 			# prompt that explained it has gone.
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
@@ -2032,11 +2004,9 @@ func _wire_firmware_delete(btn: Button, core_name: String, path: String,
 			# Not saved here: evaluate() persists when it finds the cache dirty,
 			# and the rebuild below runs it anyway.
 			FirmwareState.shared().invalidate(core_name, path)
-			_romm_notify_or_queue("bios:delete", String.chr(MenuIcons.CHECK),
-				"Deleted %s" % path.get_file(), MenuToasts.DWELL_OK)
+			Activity.note("Deleted %s" % path.get_file(), ActivityLog.Tone.DONE, -1.0, "bios:delete")
 		else:
-			_romm_notify_or_queue("bios:delete", String.chr(MenuIcons.ERROR),
-				"Could not delete %s" % path.get_file(), MenuToasts.DWELL_FAIL)
+			Activity.note("Could not delete %s" % path.get_file(), ActivityLog.Tone.FAILED, -1.0, "bios:delete")
 		# The row's status really did change, so this one rebuild is earned.
 		refresh_bios_view()
 	)
@@ -2130,6 +2100,7 @@ func _build_download_tab() -> Control:
 
 	# Job reporting is the same shape as the firmware installer's, so both
 	# report through toasts keyed on the job rather than through row widgets.
+	download_manager.job_queued.connect(_on_core_job_queued)
 	download_manager.job_started.connect(_on_core_job_started)
 	download_manager.job_progress.connect(_on_core_job_progress)
 	download_manager.job_retrying.connect(_on_core_job_retrying)
@@ -2180,18 +2151,16 @@ const FETCH_KEY := "cores:fetch"
 
 
 func _start_fetch() -> void:
-	_romm_notify_or_queue(FETCH_KEY, String.chr(MenuIcons.BUSY),
-		"Fetching the core list…", 0.0)
+	Activity.note("Fetching the core list…", ActivityLog.Tone.BUSY, 0.0, FETCH_KEY)
 	_download_widgets.clear()
 	download_manager.fetch_available_cores(_on_cores_fetched)
 
 
 func _on_cores_fetched(cores: Array) -> void:
 	if cores.is_empty():
-		_romm_notify_or_queue(FETCH_KEY, String.chr(MenuIcons.ERROR),
-			"Could not reach the buildbot", MenuToasts.DWELL_FAIL)
+		Activity.note("Could not reach the buildbot", ActivityLog.Tone.FAILED, -1.0, FETCH_KEY)
 	else:
-		notify_clear(FETCH_KEY)
+		Activity.clear_note(FETCH_KEY)
 	if cores.is_empty():
 		return
 	# Group the flat buildbot list by system; cores unknown to the DB go in a
@@ -2288,9 +2257,7 @@ func _on_download_all_recommended() -> void:
 		return
 	for entry: Dictionary in pending:
 		_on_download_pressed(str(entry["core_name"]), str(entry["remote_date"]))
-	_romm_notify_or_queue(RECOMMEND_ALL_KEY, String.chr(MenuIcons.DOWNLOAD),
-		"Queued %d recommended core%s" % [pending.size(), "" if pending.size() == 1 else "s"],
-		MenuToasts.DWELL_OK)
+	Activity.note("Queued %d recommended core%s" % [pending.size(), "" if pending.size() == 1 else "s"], ActivityLog.Tone.INFO, -1.0, RECOMMEND_ALL_KEY)
 	_refresh_recommend_all_button()
 
 
@@ -2357,9 +2324,7 @@ func _on_update_all_cores() -> void:
 		return
 	for entry: Dictionary in pending:
 		_on_download_pressed(str(entry["core_name"]), str(entry["remote_date"]))
-	_romm_notify_or_queue(UPDATE_ALL_KEY, String.chr(MenuIcons.UPDATE),
-		"Updating %d core%s" % [pending.size(), "" if pending.size() == 1 else "s"],
-		MenuToasts.DWELL_OK)
+	Activity.note("Updating %d core%s" % [pending.size(), "" if pending.size() == 1 else "s"], ActivityLog.Tone.INFO, -1.0, UPDATE_ALL_KEY)
 	_refresh_recommend_all_button()
 
 
@@ -2552,28 +2517,38 @@ func _core_from_key(key: String) -> String:
 	return key.substr(CoreDownloadManager.JOB_PREFIX.length())
 
 
-func _on_core_job_started(key: String, label: String, total: int) -> void:
+func _on_core_job_queued(key: String, label: String) -> void:
 	_job_labels[key] = label
-	_romm_notify_or_queue(key, String.chr(MenuIcons.BUSY), _job_text(key, total), 0.0, 0.0)
+	Activity.queue(key, "install", label, _job_opts(download_manager, "cores", key, {"detail": "Waiting"}))
+	_refresh_download_button(_core_from_key(key))
+
+
+## The size is not known at the start: the core downloader says job_started with
+## a total of 0, because the buildbot's Content-Length is not in hand until the
+## response arrives. Progress says it.
+func _on_core_job_started(key: String, label: String, _total: int) -> void:
+	_job_labels[key] = label
+	Activity.begin(key, "install", label, _job_opts(download_manager, "cores", key, {
+		"detail": "Downloading", "progress": 0.0}))
 	_refresh_download_button(_core_from_key(key))
 	_refresh_recommend_all_soon()
 
 
 func _on_core_job_progress(key: String, received: int, total: int) -> void:
 	var frac := 0.0 if total <= 0 else clampf(float(received) / float(total), 0.0, 1.0)
-	_romm_notify_or_queue(key, String.chr(MenuIcons.BUSY),
-		_job_text(key, total), 0.0, frac)
+	Activity.update(key, frac, "Downloading · %s of %s" % [String.humanize_size(received), String.humanize_size(total)]
+		if total > 0 else "Downloading", "%d%%" % int(frac * 100.0))
 
 
 func _on_core_job_retrying(key: String, attempt: int, total: int, reason: String) -> void:
-	_romm_notify_or_queue(key, String.chr(MenuIcons.RETRY),
-		"%s — retry %d of %d: %s" % [_job_label(key), attempt, total, reason], 0.0)
+	Activity.update(key, float(Activity.job(key).get("progress", -1.0)), "Retry %d of %d" % [attempt, total])
+	Activity.note("%s: %s. Trying again." % [_job_label(key), reason], ActivityLog.Tone.WARN)
 
 
 func _on_core_job_cancelled(key: String) -> void:
 	_refresh_bios_soon()
 	_job_labels.erase(key)
-	notify_clear(key)
+	Activity.cancelled(key)
 	_refresh_download_button(_core_from_key(key))
 	_refresh_recommend_all_soon()
 
@@ -2582,18 +2557,14 @@ func _on_core_job_finished(key: String, ok: bool, error: String) -> void:
 	# A core fetched from BIOS / Extras flips its row there too.
 	_refresh_bios_soon()
 	var core_name := _core_from_key(key)
-	var label := _job_label(key)
 	_job_labels.erase(key)
 	if not ok:
-		_romm_notify_or_queue(key, String.chr(MenuIcons.ERROR),
-			"%s — %s" % [label, error if not error.is_empty() else "download failed"],
-			MenuToasts.DWELL_FAIL)
+		Activity.fail(key, error if not error.is_empty() else "download failed")
 		_refresh_download_button(core_name)
 		_refresh_recommend_all_soon()
 		return
 
-	_romm_notify_or_queue(key, String.chr(MenuIcons.CHECK),
-		"%s installed" % label, MenuToasts.DWELL_OK)
+	Activity.done(key, "installed")
 	_refresh_download_button(core_name)
 	_refresh_recommend_all_soon()
 	call_deferred("_populate_manager_tab")

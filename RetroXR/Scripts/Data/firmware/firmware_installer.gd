@@ -94,12 +94,11 @@ func enqueue_file(key: String, label: String, base_url: String, path: String,
 				  expected_size: int = 0, md5: String = "") -> void:
 	if key.is_empty() or dests.is_empty() or is_queued(key):
 		return
-	_queue.append({
+	_ask({
 		"kind": Kind.FILE, "key": key, "label": label,
 		"base_url": base_url, "path": path, "headers": headers,
 		"dests": dests, "size": expected_size, "md5": md5.to_lower(),
 	})
-	_pump()
 
 
 ## Fetch a buildbot support archive and unpack it into `core_name`'s system dir.
@@ -109,14 +108,13 @@ func enqueue_archive(key: String, core_name: String) -> void:
 	var a := SystemAssetCatalog.archive_for(core_name)
 	if a.is_empty():
 		return
-	_queue.append({
+	_ask({
 		"kind": Kind.ARCHIVE, "key": key,
 		"label": str(a["label"]), "core_name": core_name,
 		"base_url": SystemAssetCatalog.BASE_URL,
 		"path": SystemAssetCatalog.archive_path(core_name),
 		"headers": PackedStringArray(), "size": 0,
 	})
-	_pump()
 
 
 ## Fetch a pack into `core_name`'s system dir. Parts already installed are
@@ -133,11 +131,10 @@ func enqueue_pack(key: String, core_name: String, pack_id: String, repair: bool 
 			parts.append(part)
 	if parts.is_empty():
 		return
-	_queue.append({
+	_ask({
 		"kind": Kind.PACK, "key": key, "label": str(pack["label"]),
 		"dir": dir, "parts": parts,
 	})
-	_pump()
 
 
 ## Install the Wii System Menu for `region` ("USA", "EUR", "JPN", "KOR").
@@ -154,11 +151,39 @@ func enqueue_wii_menu(key: String, region: String) -> void:
 			job_started.emit(key, label, 0)
 			job_finished.emit(key, false, why)).call_deferred()
 		return
-	_queue.append({
+	_ask({
 		"kind": Kind.WII_MENU, "key": key,
 		"label": "Wii System Menu (%s)" % region, "region": region,
 	})
+
+
+## Asked for and waiting its turn behind the one under way.
+signal job_queued(key: String, label: String)
+
+## key -> the job as it was asked for, so one that failed or was stopped can be
+## asked for again (retry) by whoever shows it, with nothing but its key.
+var _asked: Dictionary = {}
+
+
+func _ask(job: Dictionary) -> void:
+	var key := str(job["key"])
+	_asked[key] = job.duplicate()
+	_queue.append(job)
+	# Said only when it has to wait: one that starts at once says so itself.
+	if is_busy():
+		job_queued.emit(key, str(job.get("label", "")))
 	_pump()
+
+
+## Ask again for a job that failed or was stopped. False when it was never
+## asked for here, or is already waiting or running.
+func retry(key: String) -> bool:
+	if not _asked.has(key) or is_queued(key):
+		print("[Firmware] retry: %s %s" % [key, "is already queued" if is_queued(key) else "was never asked for here"])
+		return false
+	print("[Firmware] retry: %s asked for again" % key)
+	_ask((_asked[key] as Dictionary).duplicate())
+	return true
 
 
 ## Stop the running job. Its partial file is kept, so a retry resumes.

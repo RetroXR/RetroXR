@@ -208,6 +208,50 @@ press) and `--spawn=other` (the corner button), windowed with `--fixed-fps 60`, 
 record the frames and print where the object ended as the panel sees it (PASS needs +z).
 Headset feel and the Quest's cost are OWED.
 
+## Activity: what is going on in the background (2026-12-01)
+
+Downloads (games, cores, BIOS and extras, mods and mod packs, netplay content), a RomM
+sync and the scrape queue used to say what they were doing as one line of text on a toast
+quad floating in front of the menu: away from the thing it was about, gone in seconds,
+with nothing to press. They are JOBS on one record now, and a line with no job behind it
+("Drop Item From Hand First") is a NOTE.
+
+- **`Activity`** (autoload, `Scripts/Data/activity/activity.gd`, class `ActivityLog`). A
+  job: `queue` / `begin` / `update` / `done` / `fail` / `cancelled`, with a kind, a group,
+  a title, a detail line, a figure, progress, and the `cancel` / `retry` / `open` Callables
+  given by WHOEVER STARTS IT (it holds the catalog row or the key; no service lists its
+  own jobs or keeps what became of them). `note(text, tone, seconds, key)`; a key lets a
+  later note replace it and `clear_note` take it down. History is the session's, 50 rows.
+  An autoload because the menu is built again on a theme or mod change and leaves the
+  tree with the player on every room change.
+- **Callables are methods, never lambdas**, on anything that can be freed (a view, the
+  menu): a method's connection and its Callable go dead with their object; a lambda that
+  captured it does not, and the record outlives every menu.
+- **`update` says something only when the percent or the words change.** A download
+  reports every 256 KB; nothing downstream may rebuild per tick.
+- **The scrape queue is ONE job** (done / total, running and failed in its detail); its
+  cancel drops what is waiting. A mod PACK is one job too, its members not jobs of their
+  own.
+- **Per-key cancel and retry** were added where a row needs them: `RommDownloader.cancel`
+  / `retry`, `CoreDownloadManager.cancel` / `retry`, `FirmwareInstaller.retry` (it had
+  `cancel`), each with a `*_queued` signal for a job that has to wait. A BIOS cell's cancel
+  called `cancel_current()`, which stopped whichever firmware job was RUNNING: a cell whose
+  file was still waiting stopped a stranger's download. A mod download has no retry here
+  (its Download button is the retry).
+- **`MenuStatusLine`** (`Scripts/UI/spawn_menu/menu_status_line.gd`), added by the shell
+  under the page in both shells: the jobs' summary and a hairline that fills with them, a
+  note in its tone's color for its time, an unseen failure, or nothing. Always the same
+  height. It hears the record's signals and has a `_process` only while a timed note is
+  up. The floating toast quad is gone from the spawn menu.
+- **`MenuToasts` / `ToastPanel` remain** for the view-following HUD (`HudToasts`: netplay,
+  update available, and now how a job ENDED while the menu was closed,
+  `SpawnMenuController._say_outcome_on_hud`) and for the memory card panel's own stack.
+
+Checks: `activity_tests` (the record and the line); `DevTools/room/activity_look_probe`
+(windowed, made-up jobs; `--theme`, `--size`, `--page`); `DevTools/perf/download_ui_probe`
+times a job's tick. The Activity page, its button and progress on the tile itself are the
+next steps of this work.
+
 ## Checks
 
 `menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`

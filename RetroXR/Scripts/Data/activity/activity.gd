@@ -28,7 +28,9 @@ enum Tone { INFO, BUSY, DONE, WARN, FAILED }
 const HISTORY := 50
 ## More live jobs of one group than this are shown as one row.
 const FOLD_PAST := 2
+## How long a note stays up: good news, something worth a read, a failure.
 const NOTE_SECONDS := 2.5
+const NOTE_INFO_SECONDS := 3.0
 const NOTE_FAIL_SECONDS := 6.0
 
 ## What a kind of job is called when there are several, for the status line.

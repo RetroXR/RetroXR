@@ -2,13 +2,13 @@
 ## the scraper reports back — the hitches felt while something is downloading.
 ##
 ## menu_perf_probe times opening and searching a platform; this times what lands
-## on the menu WHILE it is open (and while it is not): toast ticks, cover art
+## on the menu WHILE it is open (and while it is not): a job's ticks, cover art
 ## arriving, a finished download, a finished core install, the core unzip and
 ## the gamelist dedupe that runs after every download and scrape.
 ##
 ## WINDOWED ONLY. The menu is hosted exactly as player_rig.tscn hosts it — a
-## Viewport2Din3D at 2200x1800 with its CurvedPanel — because the toast pop-out
-## only exists on that host, and a SubViewport that renders every frame hangs a
+## Viewport2Din3D at 2200x1800 with its CurvedPanel — because that is what the
+## menu's redraws cost on, and a SubViewport that renders every frame hangs a
 ## headless run. On a headset, run it as its own package (the probe-only export
 ## in docs/dev/quest-device.md), where it is the launched scene.
 ##
@@ -32,7 +32,6 @@ const TIMEOUT_SEC := 300.0
 ## Tried in order; the first whose every ROM folder already exists is used.
 const MULTI_SYSTEM_CORES := ["genesis_plus_gx", "picodrive", "mednafen_pce_fast",
 	"fceumm", "mgba", "gambatte"]
-const TOAST_EMOJI := ["✅", "❌", "⏳", "⬇", "⚠", "🗑", "⏹"]
 ## The cores installed on the dev Quest 3 on 2026-09-30, stood in for by empty
 ## files in a probe package's own cores folder (it starts with none), so the
 ## Manager and Download grids are the size a player's are. Never loaded.
@@ -118,12 +117,11 @@ func _run() -> void:
 		return
 	var sv: Node = menu.get("_spawn_view")
 	var cv: Node = menu.get("_cores_view")
-	var toasts: Node = menu.get("_toasts")
 
 	var idle := await _frame_times(120)
 	_say("idle frame                       %s", [_stats(idle)])
 
-	await _probe_toasts(menu, toasts)
+	await _probe_toasts(menu, null)
 	await _probe_art(sv)
 	await _probe_download_finished(menu, sv)
 	await _probe_core_finished(menu, cv)
@@ -216,87 +214,55 @@ func _write_synthetic_index() -> void:
 		[PLATFORM, int(written["total"]), _ms(t), str(written["error"])])
 
 
-# ── 1. Toasts ─────────────────────────────────────────────────────────────────
+# ── 1. Jobs ticking on the Activity record ────────────────────────────────────
 
-func _probe_toasts(menu: Node, toasts: Node) -> void:
-	menu.call("notify", "probe:warm", "", "warming the pop-out", 0.0)
-	await _frames(5)
-	var panel: Node = toasts.get("_panel") if toasts != null else null
-	_say("toast pop-out: %s", ["present" if is_instance_valid(panel)
-		else "MISSING (host is not a Viewport2Din3D) - no arc cost measured"])
-	menu.call("notify_clear", "probe:warm")
-	await _frames(5)
+## What a tick of a download costs now that it is a job on the Activity record:
+## the update itself (which tells the status line, synchronously, when the
+## percent or the words change) and the frame with two of them ticking.
+func _probe_toasts(menu: Node, _unused: Node) -> void:
+	var line: Node = menu.get("_status_line")
+	_say("status line: %s", ["present" if is_instance_valid(line) else "MISSING"])
 
-	# The first sight of each emoji: none of the shipped fonts has them, so the
-	# text server falls back to a system font. Timed with the refresh that shapes
-	# the icon, which is where the lookup happens.
-	for i in TOAST_EMOJI.size():
-		var e: String = TOAST_EMOJI[i]
-		var t := _t()
-		menu.call("notify", "probe:emoji:%d" % i, e, "first sight of an emoji", -1.0)
-		if is_instance_valid(panel):
-			panel.call("refresh")
-		var first := _ms(t)
-		menu.call("notify_clear", "probe:emoji:%d" % i)
-		t = _t()
-		menu.call("notify", "probe:emoji2:%d" % i, e, "second sight of an emoji", -1.0)
-		if is_instance_valid(panel):
-			panel.call("refresh")
-		var again := _ms(t)
-		menu.call("notify_clear", "probe:emoji2:%d" % i)
-		_say("toast emoji %s  first %7.2f ms   again %6.2f ms", [e, first, again])
-	await _frames(5)
-
-	# A core download: the same text every frame, only the bar moves.
+	# A core download: the percent moves, the words do not.
 	var call_ms := PackedFloat64Array()
-	var refresh_ms := PackedFloat64Array()
+	Activity.begin("probe:core", "install", "Probe Core", {"detail": "Downloading · 12 MB", "progress": 0.0})
 	for i in 150:
 		var t := _t()
-		menu.call("notify", "probe:core", "", "Downloading Probe Core  (12 MB)", -1.0 if i == 0 else i / 150.0)
+		Activity.update("probe:core", i / 150.0, null, "%d%%" % int(100.0 * i / 150.0))
 		call_ms.append(_ms(t))
-		if is_instance_valid(panel):
-			t = _t()
-			panel.call("refresh")
-			refresh_ms.append(_ms(t))
 		await get_tree().process_frame
-	_say("toast tick, fixed text  notify   %s", [_stats(call_ms)])
-	_say("toast tick, fixed text  refresh  %s   <-- once per tick today", [_stats(refresh_ms)])
+	_say("job tick, fixed words            %s", [_stats(call_ms)])
 
-	# A RomM download: the bytes move, so the text changes width now and then.
+	# A RomM download: the bytes move, so its words change at every percent.
 	call_ms = PackedFloat64Array()
-	refresh_ms = PackedFloat64Array()
 	var total := 734003200
+	Activity.begin("probe:romm", "download", "Probe Game", {"detail": "Downloading", "progress": 0.0})
 	for i in 150:
 		var got := int(float(total) * i / 150.0)
 		var t := _t()
-		menu.call("notify", "probe:romm", "⬇", "Probe Game · %d%% · %s / %s" % [
-			int(100.0 * got / total), String.humanize_size(got), String.humanize_size(total)],
-			float(got) / total)
+		Activity.update("probe:romm", float(got) / total,
+			"Downloading · %s of %s" % [String.humanize_size(got), String.humanize_size(total)],
+			"%d%%" % int(100.0 * got / total))
 		call_ms.append(_ms(t))
-		if is_instance_valid(panel):
-			t = _t()
-			panel.call("refresh")
-			refresh_ms.append(_ms(t))
 		await get_tree().process_frame
-	_say("toast tick, moving text notify   %s", [_stats(call_ms)])
-	_say("toast tick, moving text refresh  %s", [_stats(refresh_ms)])
+	_say("job tick, moving words           %s", [_stats(call_ms)])
 
-	# What a frame costs while both tick at once, deferred refreshes included.
+	# What a frame costs while both tick at once, the status line's redraw included.
 	var frames := PackedFloat64Array()
 	var last := _t()
 	for i in 120:
 		var got := int(float(total) * i / 120.0)
-		menu.call("notify", "probe:core", "", "Downloading Probe Core  (12 MB)", i / 120.0)
-		menu.call("notify", "probe:romm", "⬇", "Probe Game · %d%% · %s / %s" % [
-			int(100.0 * got / total), String.humanize_size(got), String.humanize_size(total)],
-			float(got) / total)
+		Activity.update("probe:core", i / 120.0, null, "%d%%" % int(100.0 * i / 120.0))
+		Activity.update("probe:romm", float(got) / total,
+			"Downloading · %s of %s" % [String.humanize_size(got), String.humanize_size(total)],
+			"%d%%" % int(100.0 * got / total))
 		await get_tree().process_frame
 		var now := _t()
 		frames.append(float(now - last) / 1000.0)
 		last = now
-	_say("frame, two toasts ticking        %s", [_stats(frames)])
-	menu.call("notify_clear", "probe:core")
-	menu.call("notify_clear", "probe:romm")
+	_say("frame, two jobs ticking          %s", [_stats(frames)])
+	Activity.cancelled("probe:core")
+	Activity.cancelled("probe:romm")
 	await _frames(10)
 
 
@@ -437,7 +403,7 @@ func _probe_download_finished(menu: Node, sv: Node) -> void:
 	sv.set("_menu_shown", true)
 	_say("download finished, menu OPEN     %s   <-- one frame, deferred work included", [_stats(open)])
 	_say("download finished, menu HIDDEN   %s", [_stats(hidden)])
-	menu.call("notify_clear", "romm:dl:-1")
+	Activity.dismiss("romm:dl:-1")
 	await _frames(10)
 
 
@@ -478,7 +444,7 @@ func _probe_core_finished(menu: Node, cv: Node) -> void:
 		if i == 0:
 			_say("core finished (%s, %d systems): synchronous part %8.2f ms", [core, sids.size(), sync_ms])
 		await _frames(5)
-		menu.call("notify_clear", key)
+		Activity.dismiss(key)
 	_say("core finished, whole frame       %s", [_stats(samples)])
 	await _frames(10)
 
@@ -653,7 +619,7 @@ func _probe_core_finished_on_cores_tab(menu: Node, cv: Node) -> void:
 		await get_tree().process_frame
 		samples.append(_ms(t))
 		await _frames(5)
-		menu.call("notify_clear", key)
+		Activity.dismiss(key)
 		await _frames(5)
 	_say("core finished on CORES tab: synchronous part %s", [_stats(syncs)])
 	_say("core finished on CORES tab, frame %s", [_stats(samples)])
@@ -663,8 +629,9 @@ func _probe_core_finished_on_cores_tab(menu: Node, cv: Node) -> void:
 	var defaults: Object = cv.get("core_defaults")
 	var sids: Array = CoreInfoDatabase.systemids_of(core_db.call("get_by_core_name", "genesis_plus_gx"))
 	var ts := _t()
-	menu.call("notify", key, "", "Probe core installed", -1.0, 2.5)
-	_say("  finish step notify                  %8.2f ms", [_ms(ts)])
+	Activity.begin(key, "install", "Probe core")
+	Activity.done(key, "installed")
+	_say("  finish step Activity begin + done   %8.2f ms", [_ms(ts)])
 	ts = _t()
 	cv.call("_refresh_download_button", "genesis_plus_gx")
 	_say("  finish step _refresh_download_button %7.2f ms", [_ms(ts)])
@@ -677,7 +644,7 @@ func _probe_core_finished_on_cores_tab(menu: Node, cv: Node) -> void:
 		cv.emit_signal("default_core_changed", sid, str(defaults.call("get_default_core", sid)))
 	_say("  finish step default_core_changed x%d %8.2f ms", [sids.size(), _ms(ts)])
 	await _frames(5)
-	menu.call("notify_clear", key)
+	Activity.dismiss(key)
 
 	for part: String in ["_refresh_recommend_all_button", "_populate_manager_tab",
 			"refresh_download_systems"]:

@@ -179,12 +179,6 @@ func _unmapped() -> Array:
 	return _menu.romm_unmapped() if _menu else []
 
 
-func notify(key: String, icon: String, msg: String,
-			progress: float = -1.0, seconds: float = 0.0) -> void:
-	if _menu:
-		_menu.notify(key, icon, msg, progress, seconds)
-
-
 func _build() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
@@ -1244,9 +1238,7 @@ func _on_cleanup_scan_pressed() -> void:
 	# sweep would offer to delete the download in progress.
 	var dl: Object = romm_downloader
 	if dl != null and dl.is_busy():
-		notify("cleanup", String.chr(MenuIcons.ERROR),
-			"Finish the download first — a running transfer looks like leftovers",
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("Finish the download first — a running transfer looks like leftovers", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "cleanup")
 		return
 
 	_set_cleanup_busy(true)
@@ -1388,8 +1380,7 @@ func _on_cleanup_confirm() -> void:
 		if bool(_cleanup_selected[kind]):
 			kinds.append(kind)
 	if kinds.is_empty():
-		notify("cleanup", String.chr(MenuIcons.ERROR), "Nothing selected",
-			-1.0, MenuToasts.DWELL_OK)
+		Activity.note("Nothing selected", ActivityLog.Tone.FAILED, ActivityLog.NOTE_SECONDS, "cleanup")
 		return
 
 	var total := 0
@@ -1416,11 +1407,9 @@ func _cleanup_remove_worker(found: Dictionary, kinds: Array) -> void:
 
 func _on_cleanup_removed(res: Dictionary) -> void:
 	_set_cleanup_busy(false)
-	notify("cleanup", String.chr(MenuIcons.CHECK),
-		"Removed %d item%s, freed %s" % [int(res["removed"]),
+	Activity.note("Removed %d item%s, freed %s" % [int(res["removed"]),
 			"" if int(res["removed"]) == 1 else "s",
-			String.humanize_size(int(res["freed"]))],
-		-1.0, MenuToasts.DWELL_OK)
+			String.humanize_size(int(res["freed"]))], ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "cleanup")
 
 	_cleanup_found = res.get("found", {}) as Dictionary
 	_cleanup_selected.clear()
@@ -1872,8 +1861,7 @@ func _build_romm_options(vbox: VBoxContainer) -> void:
 		if code.is_empty():
 			return
 		if code.length() > RommPairUrl.MAX_CODE_LEN:
-			notify("romm:conn", "❌", "That doesn't look like a pair code",
-				-1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("That doesn't look like a pair code", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 			return
 		_apply_pair_code(code)
 	)
@@ -1903,10 +1891,9 @@ func _build_romm_options(vbox: VBoxContainer) -> void:
 	test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	test_btn.add_theme_font_size_override("font_size", 18)
 	test_btn.pressed.connect(func() -> void:
-		notify("romm:conn", "⏳", "Contacting RomM…", -1.0)
+		Activity.note("Contacting RomM…", ActivityLog.Tone.BUSY, 0.0, "romm:conn")
 		romm_client.test_connection(func(ok: bool, summary: String) -> void:
-			notify("romm:conn", "✅" if ok else "❌", summary, -1.0,
-				MenuToasts.DWELL_OK if ok else MenuToasts.DWELL_FAIL)
+			Activity.note(summary, ActivityLog.Tone.DONE if ok else ActivityLog.Tone.FAILED, MenuToasts.DWELL_OK if ok else MenuToasts.DWELL_FAIL, "romm:conn")
 			if ok:
 				romm_platforms_requested.emit()
 		)
@@ -1961,10 +1948,10 @@ func _apply_romm_auth_rows() -> void:
 ## Exchange a pairing code for a scoped token. Shared by the typed field and the
 ## QR scanner, so both report the same way and both refresh the token field.
 func _apply_pair_code(code: String) -> void:
-	notify("romm:conn", "⏳", "Pairing with RomM…", -1.0)
+	Activity.note("Pairing with RomM…", ActivityLog.Tone.BUSY, 0.0, "romm:conn")
 	romm_client.pair_with_code(code, func(ok: bool, token: String, err: String) -> void:
 		if not ok:
-			notify("romm:conn", "❌", err, -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note(err, ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 			return
 		var where := romm_config.base_url.trim_prefix("http://").trim_prefix("https://")
 		_adopt_romm_token(token,
@@ -1981,16 +1968,15 @@ func _apply_pair_code(code: String) -> void:
 ## into the config.
 func _on_romm_convert_pressed() -> void:
 	if romm_config.username.is_empty() or romm_config.password.is_empty():
-		notify("romm:conn", "❌", "Fill in the username and password first",
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("Fill in the username and password first", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 		return
-	notify("romm:conn", "⏳", "Asking RomM for a token…", -1.0)
+	Activity.note("Asking RomM for a token…", ActivityLog.Tone.BUSY, 0.0, "romm:conn")
 	romm_client.mint_token_from_basic(func(ok: bool, token: String, err: String) -> void:
 		if not ok:
-			notify("romm:conn", "❌", err, -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note(err, ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 			return
 		if token.is_empty():
-			notify("romm:conn", "❌", "RomM returned no token", -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("RomM returned no token", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 			return
 		# Only now, and only on success: a cleared password with no working token
 		# would lock the player out of their own server with nothing to retry
@@ -2025,7 +2011,7 @@ func _adopt_romm_token(token: String, ok_message: String) -> void:
 	if is_instance_valid(_romm_mode_drop):
 		_romm_mode_drop.select_id(RommConfig.AUTH_TOKEN)
 	_apply_romm_auth_rows()
-	notify("romm:conn", "✅", ok_message, -1.0, MenuToasts.DWELL_OK)
+	Activity.note(ok_message, ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "romm:conn")
 	romm_platforms_requested.emit()
 
 
@@ -2042,8 +2028,7 @@ func _on_scan_qr_pressed() -> void:
 
 	if not QrScanner.has_permission():
 		QrScanner.request_permission()
-		notify("romm:qr", "⏳", "Allow camera access, then tap scan again",
-			-1.0, MenuToasts.DWELL_INFO)
+		Activity.note("Allow camera access, then tap scan again", ActivityLog.Tone.BUSY, ActivityLog.NOTE_INFO_SECONDS, "romm:qr")
 		return
 
 	var host: Control = get_parent()
@@ -2061,8 +2046,7 @@ func _on_qr_scanned(payload: String) -> void:
 	var code := str(parsed.get("code", ""))
 
 	if code.is_empty():
-		notify("romm:qr", "❌", "That QR isn't a RomM pairing code",
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("That QR isn't a RomM pairing code", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:qr")
 		if is_instance_valid(_qr_overlay):
 			_qr_overlay.set_status("Not a RomM pairing code — still looking…")
 			_qr_overlay.resume()
@@ -2133,13 +2117,13 @@ func _on_romm_sync_all_pressed() -> void:
 		_romm_sync_queue.clear()
 		romm_catalog.abort_sync()
 		if dropped > 0:
-			notify("romm:sync:queue", "⏹", "%d queued platform%s dropped"
-				% [dropped, "" if dropped == 1 else "s"], -1.0, MenuToasts.DWELL_OK)
+			Activity.note("%d queued platform%s dropped"
+				% [dropped, "" if dropped == 1 else "s"], ActivityLog.Tone.INFO, ActivityLog.NOTE_SECONDS, "romm:sync:queue")
 		update_romm_status_label()
 		return
 
 	if not romm_config.is_configured():
-		notify("romm:conn", "❌", "Set a server URL and sign-in first", -1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("Set a server URL and sign-in first", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "romm:conn")
 		return
 	if _platforms().is_empty():
 		romm_platforms_requested.emit()
@@ -2363,7 +2347,7 @@ func _build_retroachievements_options(vbox: VBoxContainer) -> void:
 		RA.sign_out()
 		if _ra_token_edit != null:
 			_ra_token_edit.text = ""
-		notify("ra:auth", "✅", "Signed out of RetroAchievements", -1.0, MenuToasts.DWELL_OK)
+		Activity.note("Signed out of RetroAchievements", ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "ra:auth")
 	)
 	actions.add_child(signout_btn)
 
@@ -2400,10 +2384,9 @@ func _build_retroachievements_options(vbox: VBoxContainer) -> void:
 	RA.login_changed.connect(func(ok: bool, display_name: String, err: String) -> void:
 		_update_ra_status()
 		if ok:
-			notify("ra:auth", "✅", "Signed in as %s" % display_name,
-				-1.0, MenuToasts.DWELL_OK)
+			Activity.note("Signed in as %s" % display_name, ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "ra:auth")
 		elif not err.is_empty():
-			notify("ra:auth", "❌", err, -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note(err, ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "ra:auth")
 	)
 	RA.game_loaded.connect(func(_ok: bool, _t: String, _n: int, _u: int, _e: String) -> void:
 		_update_ra_status())
@@ -2438,23 +2421,22 @@ func _on_ra_signin_pressed() -> void:
 
 	var username := _ra_user_edit.text.strip_edges() if is_instance_valid(_ra_user_edit) else ""
 	if username.is_empty():
-		notify("ra:auth", "❌", "Enter your RetroAchievements username",
-			-1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("Enter your RetroAchievements username", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "ra:auth")
 		return
 
-	notify("ra:auth", "⏳", "Signing in to RetroAchievements…", -1.0)
+	Activity.note("Signing in to RetroAchievements…", ActivityLog.Tone.BUSY, 0.0, "ra:auth")
 
 	if RA.config.auth_mode == RaConfig.AUTH_TOKEN:
 		var token := _ra_token_edit.text.strip_edges() if is_instance_valid(_ra_token_edit) else ""
 		if token.is_empty():
-			notify("ra:auth", "❌", "Enter your connect token", -1.0, MenuToasts.DWELL_FAIL)
+			Activity.note("Enter your connect token", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "ra:auth")
 			return
 		RA.sign_in_with_token(username, token)
 		return
 
 	var password := _ra_password_edit.text if is_instance_valid(_ra_password_edit) else ""
 	if password.is_empty():
-		notify("ra:auth", "❌", "Enter your password", -1.0, MenuToasts.DWELL_FAIL)
+		Activity.note("Enter your password", ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "ra:auth")
 		return
 	RA.sign_in_with_password(username, password)
 	# Cleared as soon as it is handed over; it is never stored and there is no

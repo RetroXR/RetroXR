@@ -229,6 +229,8 @@ class Rail extends MenuShell:
 		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		body.add_child(content)
 		body.add_child(ctx["footer"])
+		if ctx.get("status") != null:
+			body.add_child(ctx["status"])
 
 	## Make the buttons fit `height`. The panel can be dragged down to 550 px
 	## tall and ten full buttons want 780: first the gaps between groups close,
@@ -361,6 +363,8 @@ class Top extends MenuShell:
 		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		root_vbox.add_child(content)
 		root_vbox.add_child(ctx["footer"])
+		if ctx.get("status") != null:
+			root_vbox.add_child(ctx["status"])
 
 	func set_active(page_id: String) -> void:
 		for id: String in _buttons:

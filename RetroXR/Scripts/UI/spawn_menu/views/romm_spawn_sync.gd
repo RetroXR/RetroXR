@@ -1,23 +1,17 @@
 ## RommSpawnSync — the SPAWN tab's RomM handlers: sync, download and cache.
 ##
-## They read as notification code, and most of what they do is raise a toast in
-## the menu's stack. But every one of them ends by repainting a row, a list or an
-## index of the view that owns this, which is why they answer to it rather than
-## to the menu: the view's row model, its owed rebuilds and its open page are
-## what they touch.
+## Each sync and each download is a job on the Activity record (the tile, the
+## Activity page and the status line read it from there), and every handler ends
+## by repainting a row, a list or an index of the view that owns this, which is
+## why they answer to it rather than to the menu: the view's row model, its owed
+## rebuilds and its open page are what they touch.
 ##
-## Keys are namespaced "romm:" so they cannot collide with the scraper's
-## box/wheel/label/manual keys.
+## Job keys are "romm:sync:<systemid>" and "romm:dl:<rom id>" (dl_key).
 class_name RommSpawnSync
 extends RefCounted
 
 var _view: SpawnMenuSpawnView = null
 
-## Terminal outcomes that happened while the menu was closed, flushed on open.
-var _pending_notices: Array[Dictionary] = []
-## rom_id -> percent, so a recycled row can show live progress when it scrolls
-## back into view mid-download.
-var _progress_pct: Dictionary = {}
 ## rom_id -> game name, remembered from the start of the download. Only the
 ## started signal carries it, and looking it up again per tick would mean a
 ## catalog scan thousands of times over one ROM — the same reason the row index
@@ -45,6 +39,7 @@ func connect_services() -> void:
 	_view.romm_catalog.sync_progress.connect(_on_romm_sync_progress)
 	_view.romm_catalog.sync_finished.connect(_on_romm_sync_finished)
 	_view.romm_catalog.sync_aborted.connect(_on_romm_sync_aborted)
+	_view.romm_downloader.download_queued.connect(_on_romm_dl_queued)
 	_view.romm_downloader.download_started.connect(_on_romm_dl_started)
 	_view.romm_downloader.download_progress.connect(_on_romm_dl_progress)
 	_view.romm_downloader.download_retrying.connect(_on_romm_dl_retrying)
@@ -53,15 +48,20 @@ func connect_services() -> void:
 	_view.romm_downloader.cache_evicted.connect(_on_romm_cache_evicted)
 
 
-## The percentage a row shows for a download in flight.
+static func dl_key(rom_id: int) -> String:
+	return "romm:dl:%d" % rom_id
+
+
+## The percentage a row shows for a download in flight: the job's own, so a row
+## that scrolls back into view shows where it is, and a download asked for again
+## starts from nothing (a table kept here once showed the last run's figure).
 func progress_pct(rom_id: int) -> int:
-	return int(_progress_pct.get(rom_id, 0))
+	return roundi(clampf(float(Activity.job(dl_key(rom_id)).get("progress", 0.0)), 0.0, 1.0) * 100.0)
 
 
-## The menu came out: say what finished while it was away, then ask the server
-## whether anything moved.
+## The menu came out: ask the server whether anything moved. What finished while
+## it was away is on the Activity record, and was said on the HUD as it ended.
 func on_menu_shown() -> void:
-	_flush_romm_notices()
 	_romm_check_for_changes()
 
 
@@ -118,50 +118,12 @@ func _queue_delta_syncs() -> void:
 	_view._menu.queue_romm_sync(stale, false)
 
 
-## Toasts can only be seen while the menu panel is open. A 4 GB download keeps
-## running while the user plays, so terminal outcomes are queued and flushed
-## (coalesced) the next time the menu opens, rather than vanishing unseen.
-func _romm_notify_or_queue(key: String, icon: String, msg: String, dwell: float,
-						   progress: float = -1.0) -> void:
-	if _view._menu_shown:
-		_view.notify(key, icon, msg, progress, dwell)
-	elif progress < 0.0:
-		# Only outcomes are worth keeping for later. Queueing progress ticks
-		# would bank hundreds of them and then replay a finished download.
-		_pending_notices.append({"ok": icon == "✅", "msg": msg})
-
-
-## Called when the menu becomes visible.
-func _flush_romm_notices() -> void:
-	if _pending_notices.is_empty():
-		return
-	var done := 0
-	var failed := 0
-	for n: Dictionary in _pending_notices:
-		if bool(n["ok"]):
-			done += 1
-		else:
-			failed += 1
-	_pending_notices.clear()
-
-	# One summary, not a replay of every toast.
-	if done > 0 and failed == 0:
-		_view.notify("romm:flush", "✅", "%d download%s finished" % [done, "" if done == 1 else "s"],
-			-1.0, MenuToasts.DWELL_INFO)
-	elif done == 0 and failed > 0:
-		_view.notify("romm:flush", "❌", "%d download%s failed" % [failed, "" if failed == 1 else "s"],
-			-1.0, MenuToasts.DWELL_FAIL)
-	else:
-		_view.notify("romm:flush", "✅", "%d finished · %d failed" % [done, failed],
-			-1.0, MenuToasts.DWELL_FAIL)
-
-
 func _on_romm_auth_failed(detail: String) -> void:
 	push_warning("[SpawnView] auth failed: %s" % detail)
-	_view.notify("romm:conn", "❌", "RomM sign-in expired — check OPTIONS", -1.0, MenuToasts.DWELL_FAIL)
+	Activity.note("RomM sign-in expired. Check OPTIONS.", ActivityLog.Tone.FAILED, -1.0, "romm:conn")
 
 
-## Fires only on a transition, so a dead server can't produce a toast stream.
+## Fires only on a transition, so a dead server can't say it over and over.
 ##
 ## Repaints in BOTH directions: the cached index keeps listing server-only titles
 ## whether or not the server answers, so the rows have to say which of them can
@@ -172,26 +134,42 @@ func _on_romm_reachability_changed(reachable: bool) -> void:
 	_view._romm_update_empty_label()
 	if reachable:
 		return
-	_view.notify("romm:conn", "❌", "RomM unreachable", -1.0, MenuToasts.DWELL_FAIL)
+	Activity.note("RomM unreachable", ActivityLog.Tone.FAILED, -1.0, "romm:conn")
 
 
 ## Fires twice: once before the first request, then again with the real total
-## once page one lands. The toast updates in place.
+## once page one lands. The same job both times.
 func _on_romm_sync_started(systemid: String, total: int) -> void:
-	var label := _view._system_label(systemid)
-	if total <= 0:
-		_view.notify("romm:sync:" + systemid, "⏳", "Fetching the %s list from RomM…" % label, -1.0)
-	else:
-		_view.notify("romm:sync:" + systemid, "⏳",
-			"Syncing %s · 0 / %s" % [label, _commas(total)], 0.0)
+	Activity.begin("romm:sync:" + systemid, "sync", "Syncing %s" % _view._system_label(systemid), {
+		"group": "romm:sync",
+		"detail": "Fetching the list from RomM" if total <= 0 else "",
+		"figure": "" if total <= 0 else "0 / %s" % _commas(total),
+		"progress": -1.0 if total <= 0 else 0.0,
+		"cancel": _stop_sync.bind(systemid),
+		"retry": _sync_again.bind(systemid),
+	})
 	# The toolbar button is this platform's stop button for as long as this runs.
 	update_resync_btn()
 
 
 func _on_romm_sync_progress(systemid: String, done: int, total: int) -> void:
-	var frac := (float(done) / float(total)) if total > 0 else -1.0
-	_view.notify("romm:sync:" + systemid, "⏳",
-		"Syncing %s · %s / %s" % [_view._system_label(systemid), _commas(done), _commas(total)], frac)
+	Activity.update("romm:sync:" + systemid, (float(done) / float(total)) if total > 0 else -1.0,
+		"", "%s / %s" % [_commas(done), _commas(total)])
+
+
+## A job's cancel: stop the sync of `systemid`, if it is the one running.
+func _stop_sync(systemid: String) -> void:
+	var catalog := _view.romm_catalog if is_instance_valid(_view) else null
+	if catalog != null and catalog.is_syncing() and catalog.syncing_systemid() == systemid:
+		catalog.abort_sync()
+	else:
+		print("[RommSync] stop asked for %s, which is not the platform syncing" % systemid)
+
+
+## A job's retry: check `systemid` against the server again.
+func _sync_again(systemid: String) -> void:
+	if is_instance_valid(_view) and is_instance_valid(_view._menu):
+		_view._menu.queue_romm_sync([systemid], false)
 
 
 func _on_romm_sync_finished(systemid: String, ok: bool, added: int, removed: int, error: String) -> void:
@@ -202,7 +180,7 @@ func _on_romm_sync_finished(systemid: String, ok: bool, added: int, removed: int
 
 	if not ok:
 		push_warning("[RommSync] %s failed: %s" % [systemid, error])
-		_view.notify(key, "❌", "RomM sync failed — %s" % error, -1.0, MenuToasts.DWELL_FAIL)
+		Activity.fail(key, error)
 		# Still announced: this is what pumps the sync queue, so returning
 		# quietly strands every platform behind the one that failed.
 		_view.romm_state_changed.emit()
@@ -217,14 +195,13 @@ func _on_romm_sync_finished(systemid: String, ok: bool, added: int, removed: int
 		push_warning("[RommSync] could not save %s: %s will full-sync again next launch"
 			% [RommConfig.config_path(), systemid])
 
+	Activity.retitle(key, label)
 	if added > 0:
-		_view.notify(key, "✅", "%s · %d new game%s" % [label, added, "" if added == 1 else "s"],
-			-1.0, MenuToasts.DWELL_INFO)
+		Activity.done(key, "%d new game%s" % [added, "" if added == 1 else "s"])
 	elif removed > 0:
-		_view.notify(key, "✅", "%s · %d game%s removed" % [label, removed, "" if removed == 1 else "s"],
-			-1.0, MenuToasts.DWELL_INFO)
+		Activity.done(key, "%d game%s removed" % [removed, "" if removed == 1 else "s"])
 	else:
-		_view.notify(key, "✅", "%s · up to date" % label, -1.0, 1.5)
+		Activity.done(key, "up to date")
 
 	# The open detail page is showing a stale list — rebuild it against the new index.
 	if systemid == _view._romm_detail_systemid:
@@ -285,24 +262,43 @@ func on_resync_pressed(systemid: String) -> void:
 ## the queue before it aborts, so its Stop really does stop everything.
 func _on_romm_sync_aborted(systemid: String) -> void:
 	# The catalog's teardown stop is not announced (RommCatalog._exit_tree), so
-	# this only runs for a stop someone asked for. `if _menu` inside the notify
-	# wrappers would not catch a freed menu — a freed Object is still truthy.
+	# this only runs for a stop someone asked for.
 	if not is_instance_valid(_view._menu):
 		return
-	_view.notify_clear("romm:sync:" + systemid)
-	_view.notify("romm:conn", "⏹", "Stopped syncing %s" % _view._system_label(systemid),
-		-1.0, MenuToasts.DWELL_OK)
+	Activity.cancelled("romm:sync:" + systemid)
+	Activity.note("Stopped syncing %s" % _view._system_label(systemid))
 	update_resync_btn()
 	_view._romm_update_empty_label()
 	_view.romm_state_changed.emit()
+
+
+## What a download's job is told about it: how to stop it, ask for it again and
+## go to its game. Method callables, so each goes dead with this object.
+func _dl_opts(extra: Dictionary) -> Dictionary:
+	extra["group"] = "romm:dl"
+	return extra
+
+
+func _on_romm_dl_queued(rom_id: int, label: String, total_bytes: int) -> void:
+	_dl_labels[rom_id] = label
+	Activity.queue(dl_key(rom_id), "download", label, _dl_opts({
+		"detail": "Waiting · %s" % ByteSize.human(total_bytes),
+		"cancel": _stop_download.bind(rom_id),
+		"retry": _download_again.bind(rom_id),
+	}))
+	_repaint_download_rows()
 
 
 func _on_romm_dl_started(rom_id: int, label: String, total_bytes: int) -> void:
 	_dl_labels[rom_id] = label
 	# A ROM tapped again after a failed run must not inherit that run's count.
 	_dl_attempt[rom_id] = 0
-	_view.notify_clear("romm:dl:%d:why" % rom_id)
-	_view.notify("romm:dl:%d" % rom_id, "⬇", "%s · %s" % [label, ByteSize.human(total_bytes)], 0.0)
+	Activity.begin(dl_key(rom_id), "download", label, _dl_opts({
+		"detail": "Downloading · %s" % ByteSize.human(total_bytes),
+		"progress": 0.0,
+		"cancel": _stop_download.bind(rom_id),
+		"retry": _download_again.bind(rom_id),
+	}))
 	# Resolved once; a scan per progress tick would be O(rows) on an 11k list.
 	_dl_row_index = -1
 	var rows := _view._romm_rows
@@ -311,6 +307,24 @@ func _on_romm_dl_started(rom_id: int, label: String, total_bytes: int) -> void:
 				or _view.romm_catalog.rom_id_at(int(rows[i].get("disc_index", -1))) == rom_id:
 			_dl_row_index = i
 			break
+
+
+## A job's cancel: stop this download, running or waiting.
+func _stop_download(rom_id: int) -> void:
+	if is_instance_valid(_view) and _view.romm_downloader != null:
+		_view.romm_downloader.cancel(rom_id)
+
+
+## A job's retry: ask for this download again (it resumes its .part).
+func _download_again(rom_id: int) -> void:
+	if is_instance_valid(_view) and _view.romm_downloader != null:
+		_view.romm_downloader.retry(rom_id)
+
+
+## A download joined or left the queue: the rows say which games are waiting.
+func _repaint_download_rows() -> void:
+	if is_instance_valid(_view) and is_instance_valid(_view._romm_list):
+		_view._romm_list.rebind_visible()
 
 
 ## Progress arrives every 256 KB — ~700 times for a 178 MB ROM, ~16,000 for a
@@ -323,34 +337,26 @@ func _on_romm_dl_progress(rom_id: int, received: int, total: int) -> void:
 	# may be a container the server generated around it — a few hundred bytes
 	# larger. "101%" reads as a bug in the bar rather than what it is.
 	var frac := clampf(float(received) / float(total), 0.0, 1.0) if total > 0 else -1.0
-	var pct := int(frac * 100.0) if frac >= 0.0 else 0
-	if int(_progress_pct.get(rom_id, -1)) == pct:
-		return
-	_progress_pct[rom_id] = pct
+	var was := progress_pct(rom_id)
 	var attempt := int(_dl_attempt.get(rom_id, 0))
-	_view.notify("romm:dl:%d" % rom_id, "⬇",
-		"%s%s · %d%% · %s / %s" % [_romm_dl_label(rom_id),
-			"" if attempt <= 0 else "  (attempt %d)" % attempt, pct,
-			ByteSize.human(received), ByteSize.human(total)], frac)
-	if is_instance_valid(_view._romm_list):
+	Activity.update(dl_key(rom_id), frac,
+		"Downloading%s · %s of %s" % ["" if attempt <= 0 else " (attempt %d)" % (attempt + 1),
+			ByteSize.human(received), ByteSize.human(total)],
+		"%d%%" % roundi(frac * 100.0) if frac >= 0.0 else "")
+	if progress_pct(rom_id) != was and is_instance_valid(_view._romm_list):
 		_view._romm_list.rebind_index(_dl_row_index)
 
 
-## The reason gets a toast of its own, not the download's.
-##
-## A retry resumes within its backoff and the first progress tick lands 256 KB
-## later, which on a LAN is immediate — sharing the download's key meant the only
-## place the failure was ever named got overwritten before it could be read, and
-## a run that failed three times looked like one that simply stopped. This one
-## dwells like any other failure, beside the bar rather than on top of it.
+## A retry resumes within its backoff, and the first progress tick after it lands
+## 256 KB later, which on a LAN is immediate: the reason has to be said somewhere
+## the next tick does not write over, or a run that failed three times looks like
+## one that simply stopped. It is a note of its own; the job says which attempt.
 func _on_romm_dl_retrying(rom_id: int, attempt: int, max_attempts: int, reason: String) -> void:
 	_dl_attempt[rom_id] = attempt
-	_view.notify("romm:dl:%d" % rom_id, "⏳",
-		"%s — retry %d/%d" % [_romm_dl_label(rom_id), attempt, max_attempts], -1.0)
-	_view.notify("romm:dl:%d:why" % rom_id, "⚠",
-		"%s — %s" % [_romm_dl_label(rom_id),
-			reason if not reason.is_empty() else "the transfer failed"],
-		-1.0, MenuToasts.DWELL_FAIL)
+	Activity.update(dl_key(rom_id), float(Activity.job(dl_key(rom_id)).get("progress", -1.0)),
+		"Retry %d of %d" % [attempt, max_attempts])
+	Activity.note("%s: %s. Trying again." % [_romm_dl_label(rom_id),
+		reason if not reason.is_empty() else "the transfer failed"], ActivityLog.Tone.WARN)
 
 
 ## What this download is fetching, for every bar after the first.
@@ -360,10 +366,10 @@ func _romm_dl_label(rom_id: int) -> String:
 
 
 func _on_romm_dl_finished(rom_id: int, ok: bool, path: String, error: String) -> void:
-	var key := "romm:dl:%d" % rom_id
+	var key := dl_key(rom_id)
 	var menu := _view._menu
 	if ok:
-		_romm_notify_or_queue(key, "✅", "%s ready" % path.get_file().get_basename(), MenuToasts.DWELL_OK)
+		Activity.done(key, "downloaded")
 		# A ROM that arrived by download is one nobody browsed to, so nobody is
 		# going to press Scrape on it either. Queued, not fetched now: the
 		# scraper is rate-limited and a batch download would outrun it.
@@ -374,8 +380,7 @@ func _on_romm_dl_finished(rom_id: int, ok: bool, path: String, error: String) ->
 			if scraper != null and not (ArcadeDiscs.applies(scrape_sid) and ArcadeDiscs.is_disc_path(path)):
 				scraper.request(path, scrape_sid)
 	else:
-		_romm_notify_or_queue(key, "❌", "%s — %s" % [_romm_dl_label(rom_id), error],
-			MenuToasts.DWELL_FAIL)
+		Activity.fail(key, error)
 		# The server answered that this row's file is gone, which is the one
 		# failure that will never come good on a retry. Take the row out now
 		# rather than leaving a button that can only fail again — the next sync
@@ -385,9 +390,6 @@ func _on_romm_dl_finished(rom_id: int, ok: bool, path: String, error: String) ->
 			_view.romm_catalog.remove_rows(_view._romm_detail_systemid, [rom_id])
 	_dl_labels.erase(rom_id)
 	_dl_attempt.erase(rom_id)
-	# The final message names the same failure, so leaving the retry note up
-	# would say it twice.
-	_view.notify_clear("romm:dl:%d:why" % rom_id)
 	_dl_row_index = -1
 	_view._romm_meta_cache.clear()
 	# The download merged its game into gamelist.json through its own manager.
@@ -412,15 +414,14 @@ func _on_romm_dl_finished(rom_id: int, ok: bool, path: String, error: String) ->
 func _on_romm_dl_cancelled(rom_id: int) -> void:
 	_dl_labels.erase(rom_id)
 	_dl_attempt.erase(rom_id)
-	_view.notify_clear("romm:dl:%d" % rom_id)
-	_view.notify_clear("romm:dl:%d:why" % rom_id)
+	Activity.cancelled(dl_key(rom_id))
 	_view._owe(false, false, true)
 
 
 ## Files silently vanishing from a library reads as data loss — always say so.
 func _on_romm_cache_evicted(freed_bytes: int, count: int) -> void:
-	_view.notify("romm:cache", "🗑", "Freed %s — removed %d game%s"
-		% [ByteSize.human(freed_bytes), count, "" if count == 1 else "s"], -1.0, 4.0)
+	Activity.note("Freed %s: removed %d game%s to make room"
+		% [ByteSize.human(freed_bytes), count, "" if count == 1 else "s"], ActivityLog.Tone.WARN, 4.0)
 
 
 ## Eviction can change a server row from local to downloadable and can remove
