@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 258
+const EXPECTED_CASES := 266
 
 var _stage: Control = null
 
@@ -693,6 +693,36 @@ func _group_stage() -> void:
 	_ok(plain._to.is_equal_approx(whole.global_transform), "stage/fly/and a thing in one piece lands root on root")
 	plain.free()
 	whole.free()
+	# A tile the list's edge cuts keeps its thing only where the panel hides the
+	# rest. The panel is 2200 x 1800 px here, the list's window ends 110 px above
+	# its bottom edge, a box is 150 px deep, the eye 1700 px out.
+	var panel_px := Vector2(2200, 1800)
+	var window := Rect2(200, 300, 1900, 1390)
+	var above := Vector3(1100, 600, 1700)
+	var slightly := Rect2(400, 1500, 300, 280)
+	var mostly := Rect2(400, 1620, 300, 280)
+	_ok(MenuTileStage.cut_hidden(slightly, window, panel_px, 150.0, above, 300.0),
+		"stage/cut/a tile the bottom edge cuts a little keeps its thing: the eye is above, and sees no box under the panel")
+	_ok(not MenuTileStage.cut_hidden(mostly, window, panel_px, 150.0, above, 300.0),
+		"stage/cut/one that reaches past the panel's own edge does not: its thing would stand out under the menu")
+	_ok(not MenuTileStage.cut_hidden(slightly, window, panel_px, 150.0, Vector3(1100, 2600, 1700), 300.0),
+		"stage/cut/nor one whose box an eye BELOW the panel would see under its edge")
+	_ok(not MenuTileStage.cut_hidden(slightly, window, panel_px, 150.0, Vector3.INF, 0.0)
+		and MenuTileStage.cut_hidden(slightly, window, panel_px, 10.0, Vector3.INF, 0.0),
+		"stage/cut/with no eye to ask, the panel must reach past the tile by the box's depth")
+	_ok(MenuTileStage.cut_hidden(Rect2(400, 200, 300, 280), window, panel_px, 150.0, above, 300.0),
+		"stage/cut/a tile the top edge cuts, under the menu's header, keeps its thing")
+	# It is the THING that must not reach past the panel, not its tile: a brick
+	# in the middle of a tile that is mostly cut still stands in its box.
+	var brick := Rect2(mostly.get_center() - Vector2(90, 30), Vector2(180, 60))
+	_ok(MenuTileStage.cut_hidden(mostly, window, panel_px, 150.0, above, 300.0, brick),
+		"stage/cut/a tile mostly cut keeps a thing that itself stays inside the panel")
+	_ok(not MenuTileStage.cut_hidden(mostly, window, panel_px, 150.0, above, 300.0, Rect2(brick.position, Vector2(180, 200))),
+		"stage/cut/and not one that would itself reach past the panel's edge")
+	var fitted := MenuTileStage.rest_fit(AABB(Vector3(-0.05, -0.02, -0.04), Vector3(0.10, 0.04, 0.08)), "thing", 0.14, 0.11)
+	_ok((fitted["span"] as Vector3).x * float(fitted["fit"]) <= 0.14 and (fitted["span"] as Vector3).y * float(fitted["fit"]) <= 0.11
+		and float(fitted["depth"]) >= MenuTileStage.DEPTH and float(fitted["depth"]) <= MenuTileStage.MAX_DEPTH,
+		"stage/cut/a thing is fitted inside its tile, its box between the shallowest and the deepest")
 	# Where a spawn starts: on the player's side of the menu (its +Z), not behind it.
 	var menu_at := Transform3D(Basis.from_euler(Vector3(0.1, 2.0, 0.0)), Vector3(1.0, 1.4, -2.0))
 	var controller: GDScript = load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd")

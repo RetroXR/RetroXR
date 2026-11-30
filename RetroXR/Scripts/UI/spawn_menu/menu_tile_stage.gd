@@ -726,7 +726,7 @@ func _place() -> void:
 		# there the solid panel hides what is behind it. At the bottom the list runs
 		# to the panel's own edge, and a cut tile's box and its cable hung out under
 		# the menu, seen from above (Quest, 2026-11-29); there it shows its picture.
-		if in_view and not whole and not _hidden_by_panel(key, rect, clip, vp, m_per_px):
+		if in_view and not whole and not _hidden_by_panel(key, rect, clip, vp, m_per_px, held):
 			in_view = false
 		if not whole:
 			_lifts[key] = 0.0
@@ -842,43 +842,14 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 	# Growing into a box another just left: from nothing, quick and eased to rest.
 	if _grows.has(key):
 		share *= 1.0 - pow(1.0 - clampf(float(_grows[key]), 0.0, 1.0), 3.0)
-	var facing: Vector3 = FACING.get(str(held["kind"]), Vector3.ZERO)
-	# A thing that stands up (a light gun, a bottle of a console) is seen from
-	# its side already: tipping it toward the eye shows the top of a thin edge.
-	if str(held["kind"]) == "thing" and box.size.y > box.size.z:
-		facing = Vector3(8.0, 0.0, 0.0)
-	# And one that is thin from the front (a light gun, held as it is aimed)
-	# is turned to show its side.
-	if str(held["kind"]) == "thing" and box.size.x < box.size.z * 0.5 and box.size.x < box.size.y:
-		facing = Vector3(4.0, -62.0, 0.0)
-	var faced := Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
-	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _turn_of(key) * lift, 0.0)) * faced
-	# The thing as it stands AT REST: what has to fit its tile's recess,
-	# across, up and in depth. Measured as it stands while it turns, the box
-	# was dug to a new depth every frame it was pointed at, and the thing
-	# swelled and shrank with it: the box seemed to change shape under it.
-	var rest := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y), 0.0)) * faced
-	var low := Vector3.INF
-	var high := -Vector3.INF
-	for i in 8:
-		var corner := rest * (box.get_endpoint(i) - box.get_center())
-		low = low.min(corner)
-		high = high.max(corner)
-	var span := high - low
+	var fitted := rest_fit(box, str(held["kind"]), rect.size.x * m_per_px, rect.size.y * m_per_px)
+	var faced: Basis = fitted["faced"]
+	var span: Vector3 = fitted["span"]
+	var fit := float(fitted["fit"])
+	var depth := float(fitted["depth"])
 	var wide := rect.size.x * m_per_px
 	var tall := rect.size.y * m_per_px
-	# Fitted to the tile's face first; the box is then as deep as that needs,
-	# and only a thing too deep even for the deepest box is made smaller.
-	# A thing lying tipped comes toward the eye as well as across the tile, and
-	# what is nearer is drawn larger: it is given a little more room.
-	var fill := FILL if not (str(held["kind"]) in ["thing", "cable"]) else FILL * 0.88
-	var fit := minf(wide * fill / maxf(span.x, 0.0001), tall * fill / maxf(span.y, 0.0001))
-	# Only a spawned thing gets the deeper box. A game's case or cartridge is
-	# thin, fits the shallow one, and is held to it: turned as it is while
-	# pointed at, a case let grow to its face came out of its tile twice the size.
-	var deepest := MAX_DEPTH if str(held["kind"]) in ["thing", "cable"] else DEPTH
-	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, deepest)
-	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
+	var turn := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y) + _turn_of(key) * lift, 0.0)) * faced
 	fit *= 1.0 + 0.12 * lift
 	var flat := _flat_of(rect, vp, screen)
 	# In the middle of its box; pointed at, it comes forward out of it.
@@ -904,6 +875,48 @@ static func _flat_of(rect: Rect2, vp: Vector2, screen: Vector2) -> Vector2:
 	return Vector2((center_px.x / vp.x - 0.5) * screen.x, -(center_px.y / vp.y - 0.5) * screen.y)
 
 
+## How a thing of `kind` whose meshes fill `box` stands in a tile `wide` by
+## `tall` (meters) AT REST: `{faced, span, fit, depth}`: how it is turned to
+## face out, how much room it takes as it stands, how much it is scaled, and
+## how deep its box is dug.
+static func rest_fit(box: AABB, kind: String, wide: float, tall: float) -> Dictionary:
+	var facing: Vector3 = FACING.get(kind, Vector3.ZERO)
+	# A thing that stands up (a light gun, a bottle of a console) is seen from
+	# its side already: tipping it toward the eye shows the top of a thin edge.
+	if kind == "thing" and box.size.y > box.size.z:
+		facing = Vector3(8.0, 0.0, 0.0)
+	# And one that is thin from the front (a light gun, held as it is aimed)
+	# is turned to show its side.
+	if kind == "thing" and box.size.x < box.size.z * 0.5 and box.size.x < box.size.y:
+		facing = Vector3(4.0, -62.0, 0.0)
+	var faced := Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
+	# The thing as it stands AT REST: what has to fit its tile's recess,
+	# across, up and in depth. Measured as it stands while it turns, the box
+	# was dug to a new depth every frame it was pointed at, and the thing
+	# swelled and shrank with it: the box seemed to change shape under it.
+	var rest := Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y), 0.0)) * faced
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for i in 8:
+		var corner := rest * (box.get_endpoint(i) - box.get_center())
+		low = low.min(corner)
+		high = high.max(corner)
+	var span := high - low
+	# Fitted to the tile's face first; the box is then as deep as that needs,
+	# and only a thing too deep even for the deepest box is made smaller.
+	# A thing lying tipped comes toward the eye as well as across the tile, and
+	# what is nearer is drawn larger: it is given a little more room.
+	var fill := FILL if not (kind in ["thing", "cable"]) else FILL * 0.88
+	var fit := minf(wide * fill / maxf(span.x, 0.0001), tall * fill / maxf(span.y, 0.0001))
+	# Only a spawned thing gets the deeper box. A game's case or cartridge is
+	# thin, fits the shallow one, and is held to it: turned as it is while
+	# pointed at, a case let grow to its face came out of its tile twice the size.
+	var deepest := MAX_DEPTH if kind in ["thing", "cable"] else DEPTH
+	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, deepest)
+	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
+	return {"faced": faced, "span": span, "fit": fit, "depth": depth}
+
+
 ## key -> how deep its box was dug for the thing that stood in it, before what a
 ## bent panel adds: what an empty box is dug to again while it waits.
 var _dug: Dictionary = {}
@@ -926,6 +939,20 @@ func _dig(key: String, flat: Vector2, wide: float, tall: float, depth: float, cu
 			var edge := curve.surface_pose(flat.x + wide * side, flat.y, 0.0).origin
 			forward = maxf(forward, (edge - mouth.origin).dot(mouth.basis.z))
 	_depths[key] = depth + forward
+	# Never past the panel's own edge: the part of a cut tile's box that would
+	# be there is behind the list's solid surround anyway, and past the edge it
+	# was a gray block hanging under the menu.
+	var half := _host.screen_size * 0.5 if is_instance_valid(_host) else Vector2(INF, INF)
+	var left := maxf(flat.x - wide * 0.5, -half.x)
+	var right := minf(flat.x + wide * 0.5, half.x)
+	var bottom := maxf(flat.y - tall * 0.5, -half.y)
+	var top := minf(flat.y + tall * 0.5, half.y)
+	if right - left < wide - 0.0001 or top - bottom < tall - 0.0001:
+		wide = maxf(right - left, 0.001)
+		tall = maxf(top - bottom, 0.001)
+		flat = Vector2((left + right) * 0.5, (bottom + top) * 0.5)
+		mouth = curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
+			else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.0))
 	var cubby := _cubby_for(key)
 	# Sized along the box's OWN axes. Basis.scaled() scales along the panel's,
 	# and a box turned to face in (a bent panel, off to one side) came out
@@ -939,18 +966,83 @@ func _dig(key: String, flat: Vector2, wide: float, tall: float, depth: float, cu
 var _depths: Dictionary = {}
 
 
-## Whether the part of a tile cut off by the list's window is behind solid panel: on
-## each cut side the panel reaches past the list's edge by at least the box's depth.
-func _hidden_by_panel(key: String, rect: Rect2, clip: Rect2, vp: Vector2, m_per_px: float) -> bool:
-	var need := float(_depths.get(key, MAX_DEPTH)) / maxf(m_per_px, 0.000001)
-	if rect.position.y < clip.position.y and clip.position.y < need:
-		return false
-	if rect.end.y > clip.end.y and vp.y - clip.end.y < need:
-		return false
-	if rect.position.x < clip.position.x and clip.position.x < need:
-		return false
-	if rect.end.x > clip.end.x and vp.x - clip.end.x < need:
-		return false
+## How far the eye is taken to have moved toward a cut edge before the things
+## are placed again (they are placed on a scroll and four times a second): a
+## head that drops a hand's width must not see under the panel to a box.
+const EYE_SLACK := 0.15
+
+
+## Whether what a cut tile keeps out of sight STAYS out of sight: nothing can
+## clip a thing in the room at the list's edge, so the panel has to hide it.
+##
+## It asked only that the panel reach past the list's edge by the box's depth,
+## which at the bottom (the list runs to within a status line of the panel's
+## edge) it never does: every tile the bottom edge cut, by however little, went
+## back to its flat picture. What matters is where the EYE is.
+func _hidden_by_panel(key: String, rect: Rect2, clip: Rect2, vp: Vector2, m_per_px: float,
+		held: Dictionary = {}) -> bool:
+	var per_px := maxf(m_per_px, 0.000001)
+	var depth_px := float(_depths.get(key, MAX_DEPTH)) / per_px
+	# Where the THING stands in its tile: it is smaller than the tile (a brick in
+	# the middle of its box), and it is the thing that must not reach past the
+	# panel's edge; the box is cut to the edge (_dig). A tile whose thing has not
+	# been made yet is taken at half its size, so that it is asked for at all.
+	var body := Rect2(rect.get_center() - rect.size * 0.25, rect.size * 0.5)
+	if held.has("box"):
+		var fitted := rest_fit(held["box"], str(held.get("kind", "")), rect.size.x * per_px, rect.size.y * per_px)
+		var took := Vector2((fitted["span"] as Vector3).x, (fitted["span"] as Vector3).y) * float(fitted["fit"]) / per_px
+		body = Rect2(rect.get_center() - took * 0.5, took)
+		depth_px = float(fitted["depth"]) / per_px
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or not is_instance_valid(_host):
+		return cut_hidden(rect, clip, vp, depth_px, Vector3.INF, 0.0, body)
+	# The eye in the panel's own pixels: x right, y DOWN, z out toward the viewer.
+	var eye := _host.to_local(camera.global_position)
+	var screen := _host.screen_size
+	var eye_px := Vector3((eye.x / maxf(screen.x, 0.0001) + 0.5) * vp.x,
+		(0.5 - eye.y / maxf(screen.y, 0.0001)) * vp.y, eye.z / maxf(m_per_px, 0.000001))
+	return cut_hidden(rect, clip, vp, depth_px, eye_px, EYE_SLACK / per_px, body)
+
+
+## The rule, in the panel's pixels (`eye` INF when there is no camera to ask).
+## On each side the list cuts the tile:
+##   - the THING (`body`, where it stands in the tile; the whole tile when not
+##     given) must not reach past the PANEL's own edge there: it would stand out
+##     past the menu. The box is cut to that edge (_dig);
+##   - and its far corner (`depth` behind the panel, at the nearer of the
+##     body's edge and the panel's) must not be seen past the panel's edge from
+##     the eye, moved `slack` toward that side. From an eye on the panel's side
+##     of that edge it never is; with no eye to ask, the panel must reach past
+##     the body by the depth.
+static func cut_hidden(rect: Rect2, clip: Rect2, vp: Vector2, depth: float, eye: Vector3, slack: float,
+		body: Rect2 = Rect2()) -> bool:
+	if not body.has_area():
+		body = rect
+	# [is it cut here, the body's edge, the panel's edge, the eye along that axis,
+	#  +1 when "past the edge" is the larger number]
+	var sides := [
+		[rect.position.y < clip.position.y, body.position.y, 0.0, eye.y - slack, -1.0],
+		[rect.end.y > clip.end.y, body.end.y, vp.y, eye.y + slack, 1.0],
+		[rect.position.x < clip.position.x, body.position.x, 0.0, eye.x - slack, -1.0],
+		[rect.end.x > clip.end.x, body.end.x, vp.x, eye.x + slack, 1.0],
+	]
+	for side: Array in sides:
+		if not bool(side[0]):
+			continue
+		var tile_edge := float(side[1])
+		var panel_edge := float(side[2])
+		var way := float(side[4])
+		if (tile_edge - panel_edge) * way > 0.0:
+			return false
+		if not eye.is_finite() or eye.z <= 0.0:
+			if (panel_edge - tile_edge) * way < depth:
+				return false
+			continue
+		# Where the sight line to the box's far corner crosses the panel's face.
+		var eye_at := float(side[3])
+		var crosses := eye_at + (tile_edge - eye_at) * eye.z / (eye.z + depth)
+		if (crosses - panel_edge) * way > 0.0:
+			return false
 	return true
 
 
