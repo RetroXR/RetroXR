@@ -456,8 +456,8 @@ func _test_holder() -> void:
 		holder.queue_free()
 		await get_tree().process_frame
 
-	# NUS-025 on an N64 controller's middle grip: its bottom level with the tip, behind the grip; not NUS-022; and no
-	# pak while it is on, nor it while a pak is in.
+	# NUS-025 on the back of an N64 controller's top-center hump, its channel running up it; not NUS-022; and no pak
+	# while it is on, nor it while a pak is in.
 	var pad := preload("res://Scenes/Objects/controllers/n64/n64_controller.tscn").instantiate() as RigidBody3D
 	pad.freeze = true
 	pad.position = Vector3(-0.3, 0.2, 0.0)
@@ -472,7 +472,7 @@ func _test_holder() -> void:
 	var pak := preload("res://Scenes/Objects/controllers/n64/rumble_pak.tscn").instantiate() as RigidBody3D
 	add_child(pak)
 	await get_tree().process_frame
-	_ok(not mount.snap_filter.call(nus022), "holder/the grip refuses the neck holder")
+	_ok(not mount.snap_filter.call(nus022), "holder/the hump refuses the neck holder")
 	port.pick_up_object(pak)
 	await get_tree().physics_frame
 	_ok(port.picked_up_object == pak and not mount.snap_filter.call(nus025), "holder/and NUS-025 while a pak is in")
@@ -482,9 +482,18 @@ func _test_holder() -> void:
 	for i in range(10):
 		await get_tree().physics_frame
 	var at := pad.global_transform.affine_inverse() * nus025.global_transform
-	_ok(mount.picked_up_object == nus025 and nus025.mounted_on == pad and at.origin.distance_to(Vector3(-0.00095, -0.0628, -0.0809)) < 0.002
-			and at.basis.x.dot(Vector3.FORWARD) > 0.99 and at.basis.y.dot(Vector3.UP) > 0.99,
-		"holder/NUS-025 caps the controller's middle grip, behind it, the socket up", str(at.origin))
+	_ok(mount.picked_up_object == nus025 and nus025.mounted_on == pad and at.origin.distance_to(Vector3(0.0006, -0.03464, -0.071)) < 0.002
+			and at.basis.x.dot(Vector3.UP) > 0.99 and at.basis.y.dot(Vector3.FORWARD) > 0.99,
+		"holder/NUS-025 sits on the back of the controller's hump, its channel running up", str(at.origin))
+	var seat025 := nus025.get_node("MicSeat") as XRToolsSnapZone
+	seat025.pick_up_object(mic)
+	for i in range(10):
+		await get_tree().physics_frame
+	var in_pad := pad.global_transform.affine_inverse() * mic.global_transform
+	_ok(nus025.held_mic() == mic and (-in_pad.basis.z).dot(Vector3.UP) > 0.99 and (in_pad * Vector3(0.0, 0.0, -0.06)).y > 0.0,
+		"holder/its microphone stands up behind the top edge, its head over the face", str(in_pad.origin))
+	seat025.drop_object()
+	await get_tree().physics_frame
 	_ok(not port.snap_filter.call(pak), "holder/and the port takes no pak while it is on")
 	mount.drop_object()
 	await get_tree().physics_frame
@@ -561,7 +570,7 @@ func _test_persist() -> void:
 	for n in get_tree().get_nodes_in_group("spawned"):
 		if n is N64VruMicHolder and (n as N64VruMicHolder).kind == "controller":
 			back_on_pad = (n as N64VruMicHolder).mounted_on is N64Controller
-	_ok(back_on_pad, "persist/and NUS-025 comes back on its controller's grip")
+	_ok(back_on_pad, "persist/and NUS-025 comes back on its controller")
 
 	sp.clear_scene(self)
 	for i in range(10):

@@ -323,16 +323,17 @@ In RetroXR:
   the room must stop setting the gain. Whether the machine hears at all is not decided
   there and gets no N64-special case — the unit keeps announcing `DEVICE_VRU` while seated,
   because the NUS-020 is on the joybus with or without a microphone in it.
-- **The holders are things of their own.** `N64VruMicHolder` is NUS-025 (the tray over a controller's middle grip,
-  `kind` "controller") or NUS-022 (the neck band, "neck"), each a stand-in of boxes and cylinders under `StandIn` with
+- **The holders are things of their own.** `N64VruMicHolder` is NUS-025 (the tray strapped to the back of a
+  controller's top-center hump, `kind` "controller") or NUS-022 (the neck band, "neck"), each a stand-in of boxes and cylinders under `StandIn` with
   one snap zone, `MicSeat`, narrowed to `N64VruMic.GROUP`. The scenes are written by RetroXR-models'
   `mods/tools/make_n64vruholder_scenes.py` from the real holders' parameters, so a mod's model (xenu.n64vruholder)
   replaces `StandIn` and keeps the shapes. A held microphone is saved on the HOLDER as a reference to its unit
   (`mic`), and put back once the unit has grown its cord. The stand-in microphone wears the yellow foam cover
-  (NUS-026) as a ball round its head. NUS-025 goes on an N64 controller's middle grip: the pad's `MicHolderMount`
-  (bound by `N64VruMicHolder.bind_mount`) holds it behind the grip's tip, the microphone rising past the rear edge as
-  Nintendo's photographs show; it covers the expansion port, so the mount refuses it while a pak is in and the port
-  refuses a pak while it is on. The holder's entry saves the pad (`pad`) as well as the microphone.
+  (NUS-026) as a ball round its head. NUS-025 goes on an N64 controller's top-center hump: the pad's `MicHolderMount`
+  (bound by `N64VruMicHolder.bind_mount`) holds its tray's rim against the hump's back face, the cord out through its
+  notch, the microphone lying in its channel and rising past the top edge (held, toward the player's mouth), as the
+  VRS sheet and Nintendo's photographs show; it straps round the hump the expansion port is in, so the mount refuses
+  it while a pak is in and the port refuses a pak while it is on. The holder's entry saves the pad (`pad`) as well as the microphone.
 - **The NUS-021 has no button.** It is what the player speaks into and where the distance
   law measures from; when the unit listens is the game's decision, above.
 - **No two faces may share a plane.** The microphone's grille used to be a flat collar

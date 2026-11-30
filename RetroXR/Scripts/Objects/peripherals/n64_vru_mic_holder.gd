@@ -1,6 +1,7 @@
-## N64VruMicHolder — a holder for the Voice Recognition Unit's microphone (NUS-021): NUS-025, the tray that goes over
-## an N64 controller's middle grip with a socket on top that the microphone stands in, or NUS-022, the band worn round
-## the neck with a clip on its chest piece that the microphone lies in.
+## N64VruMicHolder — a holder for the Voice Recognition Unit's microphone (NUS-021): NUS-025, the tray strapped to the
+## back of an N64 controller's top-center hump with a channel on its face that the microphone lies in, standing up past
+## the controller's top edge, or NUS-022, the band worn round the neck with a clip on its chest piece that the
+## microphone lies in.
 ##
 ## A pickable with one snap zone, MicSeat, that takes the microphone and nothing else (N64VruMic.GROUP). Put the
 ## microphone to it and let go, and it stays there, going with the holder, until it is taken out. Which unit's
@@ -15,8 +16,8 @@ extends XRToolsPickable
 ## "controller" (NUS-025) or "neck" (NUS-022).
 @export var kind := "controller"
 
-## The snap zone on an N64 controller's middle grip that takes NUS-025 (n64_controller.tscn): it caps the grip's
-## tip, over the expansion port, so it goes on only while the port is empty.
+## The snap zone on the back of an N64 controller's top-center hump that takes NUS-025 (n64_controller.tscn): its
+## straps go round the hump the expansion port is in, so it goes on only while the port is empty.
 const MOUNT := &"MicHolderMount"
 
 ## The controller this is fitted to, or null.
@@ -61,7 +62,7 @@ func restore_mic(unit: N64Vru) -> void:
 	_pending_unit = null
 
 
-## Put this on `pad`'s grip after a load.
+## Put this on `pad`'s hump after a load.
 func restore_mount(pad: Node3D) -> void:
 	var zone := pad.get_node_or_null(NodePath(String(MOUNT))) as XRToolsSnapZone if is_instance_valid(pad) else null
 	if zone != null:
@@ -69,7 +70,7 @@ func restore_mount(pad: Node3D) -> void:
 
 
 ## Make `pad`'s MicHolderMount take NUS-025, and only while its expansion port is empty (and the port no pak while the
-## holder is on): the holder covers it. Seated,
+## holder is on): the holder is strapped round it. Seated,
 ## the holder is frozen and collides with nothing, so the pad carries its shapes (SeatedCollision), as it does a pak's.
 static func bind_mount(pad: PhysicsBody3D) -> void:
 	var zone := pad.get_node_or_null(NodePath(String(MOUNT))) as XRToolsSnapZone

@@ -31,18 +31,30 @@ size = Vector3(0.016, 0.0035, 0.016)
 size = Vector3(0.016, 0.0035, 0.016)
 
 [sub_resource type="BoxMesh" id="Mesh_2"]
-size = Vector3(0.0115, 0.001, 0.066)
+size = Vector3(0.0115, 0.023, 0.001)
 
 [sub_resource type="BoxShape3D" id="Shape_2"]
-size = Vector3(0.0115, 0.001, 0.066)
+size = Vector3(0.0115, 0.023, 0.001)
 
 [sub_resource type="BoxMesh" id="Mesh_3"]
-size = Vector3(0.0115, 0.001, 0.066)
+size = Vector3(0.0112, 0.001, 0.0437168)
 
 [sub_resource type="BoxShape3D" id="Shape_3"]
-size = Vector3(0.0115, 0.001, 0.066)
+size = Vector3(0.0112, 0.001, 0.0437168)
 
-; NUS-025, the VRU's controller mic holder: the smoked tray over an N64 controller's middle grip, 53.6 x 22 x 59.4 mm, its socket for the NUS-021 on top and its two strap ends 65 mm long. +Y up, the tray on y = 0, the straps along Z.
+[sub_resource type="BoxMesh" id="Mesh_4"]
+size = Vector3(0.0121, 0.0244, 0.001)
+
+[sub_resource type="BoxShape3D" id="Shape_4"]
+size = Vector3(0.0121, 0.0244, 0.001)
+
+[sub_resource type="BoxMesh" id="Mesh_5"]
+size = Vector3(0.0118, 0.001, 0.0430889)
+
+[sub_resource type="BoxShape3D" id="Shape_5"]
+size = Vector3(0.0118, 0.001, 0.0430889)
+
+; NUS-025, the VRU's controller mic holder: the smoked tray, 53.6 x 22 x 59.4 mm, whose open side sits on the back of an N64 controller's top-center hump, the channel on its face the NUS-021 lies in, and its two straps wrapped round the hump and hooked. +Y out of the tray's face, +X up it (toward the notch the controller's cord leaves by), the tray's rim on y = 0.
 ;
 ; Each part is drawn under StandIn and collided with by a shape of its own size, named after it; no two share a
 ; plane facing the same way (n64_vru_tests "faces/"). Written by RetroXR-models' mods/tools/make_n64vruholder_scenes.py
@@ -66,13 +78,21 @@ shape = SubResource("Shape_0")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0007, 0.02325, -0.01765)
 shape = SubResource("Shape_1")
 
-[node name="StrapBackShape" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, -0.0617)
+[node name="StrapHookSideShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0115, 0.032)
 shape = SubResource("Shape_2")
 
-[node name="StrapFrontShape" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, 0.0617)
+[node name="StrapHookFrontShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.023, 0.0101416)
 shape = SubResource("Shape_3")
+
+[node name="StrapBeltSideShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0119, -0.0331)
+shape = SubResource("Shape_4")
+
+[node name="StrapBeltFrontShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0241, -0.0115555)
+shape = SubResource("Shape_5")
 
 [node name="StandIn" type="Node3D" parent="."]
 
@@ -86,19 +106,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0007, 0.02325, -0.01765)
 mesh = SubResource("Mesh_1")
 surface_material_override/0 = SubResource("Mat_smoke")
 
-[node name="StrapBack" type="MeshInstance3D" parent="StandIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, -0.0617)
+[node name="StrapHookSide" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0115, 0.032)
 mesh = SubResource("Mesh_2")
 surface_material_override/0 = SubResource("Mat_strap")
 
-[node name="StrapFront" type="MeshInstance3D" parent="StandIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, 0.0617)
+[node name="StrapHookFront" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.023, 0.0101416)
 mesh = SubResource("Mesh_3")
+surface_material_override/0 = SubResource("Mat_strap")
+
+[node name="StrapBeltSide" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0119, -0.0331)
+mesh = SubResource("Mesh_4")
+surface_material_override/0 = SubResource("Mat_strap")
+
+[node name="StrapBeltFront" type="MeshInstance3D" parent="StandIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0241, -0.0115555)
+mesh = SubResource("Mesh_5")
 surface_material_override/0 = SubResource("Mat_strap")
 
 ; Where the microphone goes: N64VruMicHolder narrows it to the microphone's own group.
 [node name="MicSeat" parent="." instance=ExtResource("3_snapzone")]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.0007, 0.0705, -0.01765)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.0305, 0.0236, -0.01765)
 grab_distance = 0.05
 
 [node name="PickableHighlight" type="Node3D" parent="."]
@@ -116,10 +146,18 @@ shape = SubResource("Shape_0")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0007, 0.02325, -0.01765)
 shape = SubResource("Shape_1")
 
-[node name="StrapBackAim" type="CollisionShape3D" parent="PointerArea"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, -0.0617)
+[node name="StrapHookSideAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0115, 0.032)
 shape = SubResource("Shape_2")
 
-[node name="StrapFrontAim" type="CollisionShape3D" parent="PointerArea"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, 0.0008, 0.0617)
+[node name="StrapHookFrontAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.023, 0.0101416)
 shape = SubResource("Shape_3")
+
+[node name="StrapBeltSideAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0119, -0.0331)
+shape = SubResource("Shape_4")
+
+[node name="StrapBeltFrontAim" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.013, -0.0241, -0.0115555)
+shape = SubResource("Shape_5")

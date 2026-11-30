@@ -72,13 +72,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0648, -0.0550)
 grab_distance = 0.035
 snap_require = "controller_plug"
 
-; NUS-025, the VRU microphone holder, on the middle grip (N64VruMicHolder.bind_mount): its arch round the grip's rear
-; face at the tip (z -69 mm, the bay's mouth y -62.8 mm), its bottom level with the tip, so its socket stands behind
-; the grip and the microphone in it rises past the rear edge, as Nintendo's photographs show. The holder's +X (away
-; from its arch) is the pad's -Z, its +Y the pad's +Y; its origin, the tray's plan middle on its bottom face, sits
-; 11.9 mm behind the arch's deepest point.
+; NUS-025, the VRU microphone holder, on the top-center hump (N64VruMicHolder.bind_mount): its tray's rim against
+; the hump's back face (z -71 mm at its sides), the cord out through its notch (the notch's middle on the cord's exit,
+; y -12.8 mm), its straps round the hump. The microphone lies in its channel and rises past the top edge, so held, it
+; leans toward the player's mouth, as Nintendo's photographs show. The holder's +X (up its face, toward the notch) is
+; the pad's +Y, its +Y (out of its face) the pad's -Z; its origin is the rim's plan middle.
 [node name="MicHolderMount" parent="." instance=ExtResource("5_snapzone")]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.00095, -0.0628, -0.0809)
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0.0006, -0.03464, -0.071)
 grab_distance = 0.05
 
 ; The cable leaves the middle of the rear edge, between the shoulders.
