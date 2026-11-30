@@ -418,6 +418,19 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		var before: Dictionary = AppPrefs.spawn_defaults.duplicate(true)
 		turned.mouse_entered.emit()
 		await _settle(30)
+		if "--strip" in OS.get_cmdline_user_args():
+			# The color strip in the tile's corner as a turn slides it: every frame
+			# of one turn to the next color (run with --fixed-fps 60), strip_NN.png,
+			# with where the tile's corner is in the picture for a crop.
+			var corner := turned.get_global_transform().origin + Vector2(turned.size.x, 0.0) * turned.get_global_transform().get_scale()
+			print("[gamemenu] strip: the tile's top right corner is at %s of %s panel px" % [corner, _host_px(turned)])
+			await _shoot("strip_00")
+			view.turn_pointed_tile(1)
+			for i in range(1, 20):
+				await _shoot("strip_%02d" % i)
+			AppPrefs.spawn_defaults = before
+			AppPrefs.save_prefs()
+			return
 		var shot := 0
 		for dir: int in [1, 1, 1, -1, -1]:
 			var ok: bool = view.turn_pointed_tile(dir)
@@ -559,6 +572,10 @@ func _record_spawn(camera: Camera3D, panel: Node3D, menu: Control, view: Variant
 	print("[gamemenu] spawn: %s ended %s from the panel, drawn %s, flights left %d, the stage holds %d: %s" % [
 		made.name, at, made.visible, flights, stage._things.size() if is_instance_valid(stage) else -1,
 		"PASS" if at.z > 0.0 and made.visible and flights == 0 else "FAIL"])
+
+
+func _host_px(control: Control) -> Vector2:
+	return Vector2(control.get_viewport().size)
 
 
 func _shoot(shot: String) -> void:

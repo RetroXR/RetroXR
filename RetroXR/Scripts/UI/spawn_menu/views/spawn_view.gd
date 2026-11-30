@@ -1182,28 +1182,42 @@ func _lay_variant_strip(btn: Button, turned := 0) -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 5)
 	pill.add_child(line)
-	var row := HBoxContainer.new()
+	# The dots ride in a WINDOW that is not a container, so the row in it is ours
+	# to slide (a container puts its children back where it wants them), and the
+	# window clips: one more dot than shows stands past each edge, so a turn
+	# brings the next color IN through the edge and takes the last one out.
+	var step := float(VARIANT_SLOT + VARIANT_GAP)
+	var shown := side + right + 1
+	var window := Control.new()
+	window.name = "Window"
+	window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	window.clip_contents = true
+	window.custom_minimum_size = Vector2(shown * step - VARIANT_GAP, VARIANT_SLOT)
+	window.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(window)
+	var row := Control.new()
+	row.name = "Dots"
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", VARIANT_GAP)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_child(row)
-	var middle: TextureRect = null
-	for offset in range(-side, right + 1):
+	# At rest the one extra dot on the left is just out of the window.
+	row.position = Vector2(-step, 0.0)
+	window.add_child(row)
+	var dots: Array[TextureRect] = []
+	for offset in range(-side - 1, right + 2):
 		var variant: Dictionary = variants[posmod(at + offset, variants.size())]
 		var dot := TextureRect.new()
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dot.texture = _hold_icon(SystemModelRegistry.variant_color(variant))
 		dot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		dot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		dot.size = Vector2(VARIANT_SLOT, VARIANT_SLOT)
+		dot.position = Vector2((offset + side + 1) * step, 0.0)
+		dot.pivot_offset = dot.size * 0.5
 		# The one a press gives is the larger; the farther out, the fainter.
-		var px := 16 if offset == 0 else 12
-		dot.custom_minimum_size = Vector2(px, px)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.modulate.a = 1.0 if offset == 0 else (0.85 if absi(offset) == 1 else 0.55)
-		dot.pivot_offset = Vector2(px, px) * 0.5
+		dot.scale = Vector2.ONE * _variant_dot_scale(offset)
+		dot.modulate.a = _variant_dot_alpha(offset)
+		dot.set_meta(&"offset", offset)
 		row.add_child(dot)
-		if offset == 0:
-			middle = dot
+		dots.append(dot)
 	if variants.size() > side + right + 1:
 		var where := Label.new()
 		where.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1218,28 +1232,43 @@ func _lay_variant_strip(btn: Button, turned := 0) -> void:
 	pill.offset_top = 6
 	btn.add_child(pill)
 	if turned != 0:
-		_slide_variant_strip.call_deferred(row, middle, turned)
+		_slide_variant_strip(row, dots, turned)
 
 
-## Each dot and the gap after it, as the strip lays them out.
+## Each dot's slot and the gap after it, how many show either side of the middle
+## one, and how long a turn takes (as the thing in the box takes, TURN_TIME).
 const VARIANT_SIDE := 2
+const VARIANT_SLOT := 16
 const VARIANT_GAP := 3
-const VARIANT_SLIDE_SEC := 0.18
+const VARIANT_SLIDE_SEC := 0.24
 
 
-## The strip just turned `turned` (+1 right, -1 left): it slides one dot the other
-## way into place and the new middle swells, as the thing in the box turns.
-func _slide_variant_strip(row: Control, middle: Control, turned: int) -> void:
-	if not is_instance_valid(row) or not row.is_inside_tree():
-		return
+## How large and how solid a dot is drawn `offset` places from the middle one.
+static func _variant_dot_scale(offset: int) -> float:
+	return 1.0 if offset == 0 else 0.75
+
+
+static func _variant_dot_alpha(offset: int) -> float:
+	return 1.0 if offset == 0 else (0.85 if absi(offset) == 1 else 0.55)
+
+
+## The strip just turned `turned` (+1 to the next color, -1 to the one before):
+## it starts as it stood (one slot the other way, the old middle still the large
+## one) and slides into place, each dot growing or fading to what it now is.
+func _slide_variant_strip(row: Control, dots: Array[TextureRect], turned: int) -> void:
+	var step := float(VARIANT_SLOT + VARIANT_GAP)
 	var rest_x := row.position.x
-	row.position.x = rest_x + float(turned) * (12 + VARIANT_GAP)
-	var tween := row.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	row.position.x = rest_x + float(turned) * step
+	var tween := row.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_parallel(true)
 	tween.tween_property(row, "position:x", rest_x, VARIANT_SLIDE_SEC)
-	if is_instance_valid(middle):
-		middle.scale = Vector2(0.6, 0.6)
-		var pop := middle.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		pop.tween_property(middle, "scale", Vector2.ONE, VARIANT_SLIDE_SEC + 0.06)
+	for dot: TextureRect in dots:
+		var offset := int(dot.get_meta(&"offset", 0))
+		# Where this dot stood before the turn.
+		var was := offset + turned
+		dot.scale = Vector2.ONE * _variant_dot_scale(was)
+		dot.modulate.a = _variant_dot_alpha(was)
+		tween.tween_property(dot, "scale", Vector2.ONE * _variant_dot_scale(offset), VARIANT_SLIDE_SEC)
+		tween.tween_property(dot, "modulate:a", _variant_dot_alpha(offset), VARIANT_SLIDE_SEC)
 
 
 ## Swatches drawn so far, by color: a page of rows asks for the same few.
