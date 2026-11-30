@@ -16,9 +16,11 @@
 ##   page/     the Activity page: its rows, what is patched and what is built
 ##             again, and its buttons
 ##   button/   the page's button on the rail: its ring and its count
+##   library/  the services that do the fetching are the Library autoload's, not
+##             the menu's: a room change (the menu leaving the tree) stops none
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 67
+const EXPECTED_CASES := 71
 
 var _heard: Array = []
 
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_line()
 	_page()
 	_button()
+	_library()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -324,3 +327,27 @@ func _button() -> void:
 	_ok(badge.text == "1" and (badge.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == MenuTheme.color(&"bad"),
 		"button/a failure nobody has looked at is what the count says, in the failure's color")
 	menu.queue_free()
+
+
+## The menu leaves the tree with the player on every room change, and each of
+## these stops its work when it leaves the tree. They were the menu's children.
+func _library() -> void:
+	var lib := Library.ensure()
+	var services: Array[Node] = [lib.romm_catalog, lib.romm_downloader, lib.core_downloads, lib.firmware, lib.scrape_queue]
+	_ok(services.all(func(n: Node) -> bool: return n != null and n.get_parent() == lib and n.is_inside_tree()),
+		"library/the catalog, the downloaders and the scrape queue are the autoload's children")
+	_ok(is_same(Library.ensure().romm_downloader, lib.romm_downloader) and lib.romm_config != null
+		and lib.romm_cache != null and lib.gamelists != null and lib.scraper_config != null,
+		"library/made once, with the one config, manifest and gamelist they share")
+	_ok(not lib.busy(), "library/and idle until something is asked for")
+	# What takes them must not make its own or adopt them: read from the source,
+	# so the old arrangement (a `.new()` and an add_child in the menu) fails here.
+	var made_in_menu: PackedStringArray = []
+	for path: String in ["res://Scripts/UI/spawn_menu/spawn_menu.gd", "res://Scripts/UI/spawn_menu/views/cores_view.gd"]:
+		var source := FileAccess.get_file_as_string(path)
+		for maker: String in ["RommDownloader.new()", "RommCatalog.new()", "CoreDownloadManager.new()",
+				"FirmwareInstaller.new()", "ScrapeQueue.new()", "add_child(romm_downloader)", "add_child(romm_catalog)",
+				"add_child(download_manager)", "add_child(_firmware_installer)", "add_child(scrape_queue)"]:
+			if source.contains(maker):
+				made_in_menu.append("%s in %s" % [maker, path.get_file()])
+	_eq(made_in_menu, PackedStringArray(), "library/the menu takes them and neither makes nor adopts one of its own")

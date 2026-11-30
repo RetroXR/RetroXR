@@ -224,16 +224,16 @@ func _init_core_defaults() -> void:
 		print("[SpawnMenu] adopted default cores for ", adopted)
 
 
+## The core downloader is the Library autoload's, not this menu's: the menu
+## leaves the tree on every room change, and a download must not be cancelled by
+## walking through a door (LibraryServices).
 func _init_download_manager() -> void:
-	download_manager = CoreDownloadManager.new()
-	download_manager.name = "CoreDownloadManager"
-	add_child(download_manager)
+	download_manager = Library.ensure().core_downloads
 
 
 func _init_scraper() -> void:
-	scraper_config = ScraperConfig.new()
-	scraper_config.load_config()
-	gamelist_manager = GamelistManager.new()
+	scraper_config = Library.ensure().scraper_config
+	gamelist_manager = Library.gamelists
 	scraper_client = ScreenscraperClient.new()
 	scraper_client.name = "ScreenscraperClient"
 	scraper_client.config = scraper_config
@@ -243,13 +243,10 @@ func _init_scraper() -> void:
 	scraper_client.media_download_completed.connect(_on_media_download_notice)
 	scraper_client.media_download_failed.connect(_on_media_download_notice_failed)
 
-	# One queue for every scrape in the app. It owns the account's thread
-	# allowance and one client per thread; the client above stays for the
-	# review popup's own media downloads and their toasts.
-	scrape_queue = ScrapeQueue.new()
-	scrape_queue.name = "ScrapeQueue"
-	add_child(scrape_queue)
-	scrape_queue.setup(scraper_config, gamelist_manager)
+	# One queue for every scrape in the app, the Library autoload's (it outlives
+	# this menu). The client above stays for the review popup's own media
+	# downloads and what they say.
+	scrape_queue = Library.scrape_queue
 	scrape_queue.progress.connect(_on_scrape_progress)
 	scrape_queue.failed.connect(_on_scrape_item_failed)
 	scrape_queue.drained.connect(_on_scrape_drained)
@@ -301,31 +298,24 @@ func _on_case_art_downloaded(rom_path: String, _systemid: String, media_type: St
 		get_tree().call_group(RetroGameCase.PANEL_GROUP, &"on_panel_arrived", rom_path)
 
 
-## RomM: config + client + catalog + downloader + art cache, all wired to the
-## toast stack. Nothing here touches the network at startup — the heaviest thing
+## RomM: config + client + catalog + downloader + art cache. Nothing here
+## touches the network at startup — the heaviest thing
 ## that ever runs on launch is one /api/stats ping, and only once the user opens
 ## the menu with a configured server.
 func _init_romm() -> void:
-	romm_config = RommConfig.new()
-	romm_config.load_config()
+	# The config, the cache manifest, the catalog and the downloader are the
+	# Library autoload's: a sync or a download goes on through a room change and
+	# a menu built again (LibraryServices).
+	romm_config = Library.ensure().romm_config
 
 	romm_client = RommClient.new()
 	romm_client.name = "RommClient"
 	romm_client.setup(romm_config)
 	add_child(romm_client)
 
-	romm_cache = RommCacheManifest.new()
-	romm_cache.load_manifest()
-
-	romm_catalog = RommCatalog.new()
-	romm_catalog.name = "RommCatalog"
-	romm_catalog.setup(romm_config)
-	add_child(romm_catalog)
-
-	romm_downloader = RommDownloader.new()
-	romm_downloader.name = "RommDownloader"
-	romm_downloader.setup(romm_config, romm_cache)
-	add_child(romm_downloader)
+	romm_cache = Library.romm_cache
+	romm_catalog = Library.romm_catalog
+	romm_downloader = Library.romm_downloader
 
 	romm_art = RommArtCache.new()
 	romm_art.name = "RommArtCache"

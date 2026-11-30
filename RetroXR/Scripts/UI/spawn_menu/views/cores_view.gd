@@ -708,8 +708,9 @@ func _build_bios_tab() -> Control:
 	_bios_browser.active_scroll_changed.connect(_on_cores_browser_scroll_changed)
 	outer.add_child(_bios_browser)
 
-	_firmware_installer = FirmwareInstaller.new()
-	_firmware_installer.name = "FirmwareInstaller"
+	# The Library autoload's, not this view's: a BIOS file half down goes on
+	# through a room change (LibraryServices). Methods below, never lambdas.
+	_firmware_installer = Library.ensure().firmware
 	_firmware_installer.job_queued.connect(_on_firmware_queued)
 	_firmware_installer.job_started.connect(_on_firmware_started)
 	_firmware_installer.job_progress.connect(_on_firmware_progress)
@@ -717,7 +718,6 @@ func _build_bios_tab() -> Control:
 	_firmware_installer.job_retrying.connect(_on_firmware_retrying)
 	_firmware_installer.job_finished.connect(_on_firmware_finished)
 	_firmware_installer.job_cancelled.connect(_on_firmware_cancelled)
-	add_child(_firmware_installer)
 
 	return outer
 

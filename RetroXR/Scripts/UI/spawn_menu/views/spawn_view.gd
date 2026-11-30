@@ -273,7 +273,11 @@ static func create(menu: Node) -> SpawnMenuSpawnView:
 	return v
 
 
-## The RomM services are the menu's, but every one of these handlers ends by
+func _on_index_stats_ready(_sid: String) -> void:
+	_owe(false, true, false)
+
+
+## The RomM services are the Library autoload's, but every one of these handlers ends by
 ## rebuilding a row, a list or an index in this view — so the wiring lives here,
 ## and the handlers in RommSpawnSync and SpawnScrapeUi, which answer to it.
 func _connect_romm() -> void:
@@ -281,9 +285,8 @@ func _connect_romm() -> void:
 	# The warm thread works out a platform's shown count after the grid is
 	# already up, so the tile it belongs to has to be redrawn. Once however many
 	# platforms it finishes in a frame.
-	romm_catalog.index_stats_ready.connect(func(_sid: String) -> void:
-		_owe(false, true, false)
-	)
+	# A method, not a lambda: the catalog outlives this view (LibraryServices).
+	romm_catalog.index_stats_ready.connect(_on_index_stats_ready)
 	romm_art.art_ready.connect(_on_romm_art_ready)
 	if scraped_art != null:
 		scraped_art.art_ready.connect(_on_scraped_art_ready)

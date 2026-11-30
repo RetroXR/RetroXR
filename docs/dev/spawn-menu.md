@@ -262,6 +262,20 @@ each new percent, the tile is not built again. A core row's cancel is on the Act
 not the row: every click on the panel arrives twice, so a press there cannot mean cancel.
 `game_menu_probe -- --romm --downloads` shows a tile at 42% and one waiting.
 
+**The services that fetch are the `Library` autoload's** (`LibraryServices`,
+`Scripts/Data/library/library_services.gd`): the RomM catalog and downloader, the core
+and firmware downloaders and the scrape queue, with the one RomM config, cache manifest,
+scraper config and gamelist manager they share. They were children of the menu, which
+leaves the tree with the player on EVERY room change, and each stops its work when it
+leaves the tree: a download was cancelled by walking through a door, its job left
+"running" on the record for ever, and a menu built again threw them all away. The menu
+TAKES them (`SpawnMenu2D._init_*`, `cores_view`) and must connect METHODS to them, never
+lambdas. Made on first use (`Library.ensure()`), not at startup: BootScene may still be
+moving the data root. `activity_tests` `library/` reads the menu's source for a `.new()`
+or `add_child` of one. Still the menu's: the RomM SYNC QUEUE (`options_view`; a menu
+built again drops syncs that had not started) and `AutoScraper`. A real download carried
+through a room change has not been run: OWED.
+
 **The Activity page** (`SpawnMenuActivityView`, the tenth built-in page, id `activity`):
 RUNNING (a bar, a figure, Cancel where the job gave one; more than `FOLD_PAST` of a group
 are one row with Show all / Cancel all), NEEDS ATTENTION (why, Retry where given, Dismiss;
