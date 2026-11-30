@@ -418,6 +418,27 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		var before: Dictionary = AppPrefs.spawn_defaults.duplicate(true)
 		turned.mouse_entered.emit()
 		await _settle(30)
+		for arg: String in OS.get_cmdline_user_args():
+			if arg.begins_with("--turns="):
+				# Turned that many colors (negative: backward) and left pointed at, so
+				# the thing stands lifted out of its tile: turned.png, turned_side.png.
+				for i in absi(int(arg.trim_prefix("--turns="))):
+					view.turn_pointed_tile(signi(int(arg.trim_prefix("--turns="))))
+					await _settle(6)
+				print("[gamemenu] turned to %s, token %s" % [turned.get_meta(&"hold_shown", ""), turned.get_meta(&"spawn_token", "")])
+				await _settle(240)
+				for one: Variant in MenuTileStage._stages:
+					if is_instance_valid(one) and (one as MenuTileStage)._tiles.has(turned):
+						(one as MenuTileStage).hover(turned, true)
+				await _settle(45)
+				await _shoot("turned")
+				camera.position = Vector3(0.55, 0.15, 0.7)
+				camera.look_at(Vector3(-0.3, 0.2, 0.0))
+				await _settle(10)
+				await _shoot("turned_side")
+				AppPrefs.spawn_defaults = before
+				AppPrefs.save_prefs()
+				return
 		if "--strip" in OS.get_cmdline_user_args():
 			# The color strip in the tile's corner as a turn slides it: every frame
 			# of one turn to the next color (run with --fixed-fps 60), strip_NN.png,
