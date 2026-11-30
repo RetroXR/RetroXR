@@ -127,6 +127,10 @@ const RECOMMENDED := {
 		"core": "fceumm",
 		"why":  "The only core here that reads the Controller II microphone, through RetroXR's own build; Mesen offers one but gates it on its own database deciding the game is Japanese",
 	},
+	"fds": {
+		"core": "fceumm",
+		"why":  "RetroXR's own build, the same core as the NES and the Famicom the Disk System plugs into",
+	},
 	"snes": {
 		"core": "snes9x",
 		"why":  "Drives the SNES Mouse, and runs full speed on Quest where bsnes does not — measured here. Kept on desktop too so saves and core options are the same file on both platforms",
@@ -134,6 +138,10 @@ const RECOMMENDED := {
 	"sufami": {
 		"core": "snes9x",
 		"why":  "The Sufami Turbo runs on the SNES pick — snes9x's Multi-Cart Link, both slots and STBIOS.bin — on desktop and Quest alike",
+	},
+	"satellaview": {
+		"core": "snes9x",
+		"why":  "The Satellaview runs on the SNES pick, so one core covers the console and its BS-X broadcasts",
 	},
 	"n64": {
 		"core":    "parallel_n64",
