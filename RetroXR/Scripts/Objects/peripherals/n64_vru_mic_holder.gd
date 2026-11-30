@@ -16,8 +16,8 @@ extends XRToolsPickable
 ## "controller" (NUS-025) or "neck" (NUS-022).
 @export var kind := "controller"
 
-## The snap zone on the back of an N64 controller's top-center hump that takes NUS-025 (n64_controller.tscn): its
-## straps go round the hump the expansion port is in, so it goes on only while the port is empty.
+## The snap zone on the back of an N64 controller's top-center hump that takes NUS-025 (n64_controller.tscn). Its
+## tray sits behind the hump and its straps round it, clear of the expansion port's mouth: a pak goes in with it on.
 const MOUNT := &"MicHolderMount"
 
 ## The controller this is fitted to, or null.
@@ -69,22 +69,15 @@ func restore_mount(pad: Node3D) -> void:
 		zone.pick_up_object(self)
 
 
-## Make `pad`'s MicHolderMount take NUS-025, and only while its expansion port is empty (and the port no pak while the
-## holder is on): the holder is strapped round it. Seated,
-## the holder is frozen and collides with nothing, so the pad carries its shapes (SeatedCollision), as it does a pak's.
+## Make `pad`'s MicHolderMount take NUS-025 (and not NUS-022), pak or no pak. Seated, the holder is frozen and
+## collides with nothing, so the pad carries its shapes (SeatedCollision), as it does a pak's.
 static func bind_mount(pad: PhysicsBody3D) -> void:
 	var zone := pad.get_node_or_null(NodePath(String(MOUNT))) as XRToolsSnapZone
 	if zone == null:
 		return
 	zone.snap_filter = func(obj: Node3D) -> bool:
 		var holder := obj as N64VruMicHolder
-		return holder != null and holder.kind == "controller" and not (pad.has_method("get_pak") and pad.call("get_pak") != null)
-	# And the expansion port takes no pak while the holder covers it.
-	var port := pad.get_node_or_null("ExpansionPort") as XRToolsSnapZone
-	if port != null:
-		var takes: Callable = port.snap_filter
-		port.snap_filter = func(obj: Node3D) -> bool:
-			return zone.picked_up_object == null and (not takes.is_valid() or takes.call(obj))
+		return holder != null and holder.kind == "controller"
 	zone.has_picked_up.connect(func(obj: Node3D) -> void:
 		var holder := obj as N64VruMicHolder
 		if holder == null:

@@ -456,8 +456,8 @@ func _test_holder() -> void:
 		holder.queue_free()
 		await get_tree().process_frame
 
-	# NUS-025 on the back of an N64 controller's top-center hump, its channel running up it; not NUS-022; and no pak
-	# while it is on, nor it while a pak is in.
+	# NUS-025 on the back of an N64 controller's top-center hump, its channel running up it; not NUS-022; and a pak
+	# in the port with it on, either one first.
 	var pad := preload("res://Scenes/Objects/controllers/n64/n64_controller.tscn").instantiate() as RigidBody3D
 	pad.freeze = true
 	pad.position = Vector3(-0.3, 0.2, 0.0)
@@ -475,7 +475,7 @@ func _test_holder() -> void:
 	_ok(not mount.snap_filter.call(nus022), "holder/the hump refuses the neck holder")
 	port.pick_up_object(pak)
 	await get_tree().physics_frame
-	_ok(port.picked_up_object == pak and not mount.snap_filter.call(nus025), "holder/and NUS-025 while a pak is in")
+	_ok(port.picked_up_object == pak and mount.snap_filter.call(nus025), "holder/it takes NUS-025 with a pak in")
 	port.drop_object()
 	await get_tree().physics_frame
 	mount.pick_up_object(nus025)
@@ -494,10 +494,15 @@ func _test_holder() -> void:
 		"holder/its microphone stands up behind the top edge, its head over the face", str(in_pad.origin))
 	seat025.drop_object()
 	await get_tree().physics_frame
-	_ok(not port.snap_filter.call(pak), "holder/and the port takes no pak while it is on")
+	_ok(not port.snap_filter.is_valid() or port.snap_filter.call(pak), "holder/and the port takes a pak while it is on")
+	port.pick_up_object(pak)
+	for i in range(10):
+		await get_tree().physics_frame
+	_ok(port.picked_up_object == pak and mount.picked_up_object == nus025, "holder/both stay seated together")
+	port.drop_object()
 	mount.drop_object()
 	await get_tree().physics_frame
-	_ok(nus025.mounted_on == null and port.snap_filter.call(pak), "holder/taken off, the port takes a pak again")
+	_ok(nus025.mounted_on == null, "holder/taken off, it is no longer on the pad")
 	for n: Node in [nus025, nus022, pak, pad]:
 		n.queue_free()
 	unit.drop_and_free()

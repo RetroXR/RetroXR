@@ -332,8 +332,8 @@ In RetroXR:
   (NUS-026) as a ball round its head. NUS-025 goes on an N64 controller's top-center hump: the pad's `MicHolderMount`
   (bound by `N64VruMicHolder.bind_mount`) holds its tray's rim against the hump's back face, the cord out through its
   notch, the microphone lying in its channel and rising past the top edge (held, toward the player's mouth), as the
-  VRS sheet and Nintendo's photographs show; it straps round the hump the expansion port is in, so the mount refuses
-  it while a pak is in and the port refuses a pak while it is on. The holder's entry saves the pad (`pad`) as well as the microphone.
+  VRS sheet and Nintendo's photographs show; its tray and straps stay clear of the expansion port's mouth, so a pak
+  goes in with it on. The holder's entry saves the pad (`pad`) as well as the microphone.
 - **The NUS-021 has no button.** It is what the player speaks into and where the distance
   law measures from; when the unit listens is the game's decision, above.
 - **No two faces may share a plane.** The microphone's grille used to be a flat collar
