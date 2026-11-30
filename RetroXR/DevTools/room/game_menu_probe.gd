@@ -31,6 +31,7 @@ var _live := false
 var _orbit := false
 var _spawn := false
 var _downloads := false
+var _tab := ""
 var _spawn_other := false
 
 
@@ -96,6 +97,11 @@ func _ready() -> void:
 			_spawn_other = true
 		elif a == "--romm":
 			_romm = true
+		elif a.begins_with("--tab="):
+			# A Spawn sub-tab by its title (CDs, Videos, Records, Tapes, DVDs, Books,
+			# Posters): its tiles, then the things standing in them, one pointed at.
+			# Writes tab.png, tab_hover.png and tab_side.png.
+			_tab = a.trim_prefix("--tab=")
 		elif a == "--downloads":
 			# With --romm: the first server game shown as coming down (42%) and the
 			# second as waiting behind it. Nothing is fetched: the downloader is
@@ -146,6 +152,10 @@ func _ready() -> void:
 	var view: Variant = menu.call("spawn_view")
 	if not _system.is_empty():
 		await _shoot_system(menu, view, camera)
+		get_tree().quit(0)
+		return
+	if not _tab.is_empty():
+		await _shoot_tab(menu, view, camera)
 		get_tree().quit(0)
 		return
 	for node: Node in menu.find_children("*", "TabContainer", true, false):
@@ -537,6 +547,56 @@ func _record_orbit(camera: Camera3D, stage: Node3D, tile: Control) -> void:
 		img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
 		img.save_png(_out.path_join("f_%05d.png" % i))
 	print("[gamemenu] orbit: %d frames in %s" % [FRAMES, _out])
+
+
+## One of the Spawn page's own tabs on the 3D panel, its tiles' things built by
+## the controller's spawn code (borrowed, in the tree: a case's paper is decoded
+## through it).
+func _shoot_tab(menu: Control, view: Variant, camera: Camera3D) -> void:
+	var ctl := Node3D.new()
+	ctl.name = "BorrowedController"
+	add_child(ctl)
+	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	ctl.set_process(false)
+	ctl.set_physics_process(false)
+	ctl.set_process_input(false)
+	ctl.set_process_unhandled_input(false)
+	view.set_token_builder(ctl.build_for_picture)
+	var found := false
+	for node: Node in menu.find_children("*", "TabContainer", true, false):
+		var tabs := node as TabContainer
+		for i in tabs.get_tab_count():
+			if tabs.get_tab_title(i) == _tab:
+				tabs.current_tab = i
+				found = true
+	if not found:
+		print("[gamemenu] tab: FAIL, no tab titled '%s'" % _tab)
+		return
+	await _settle(600)
+	var stages := 0
+	var things := 0
+	var first: Control = null
+	var first_stage: MenuTileStage = null
+	for one: Variant in MenuTileStage._stages:
+		var stage := one as MenuTileStage
+		if not is_instance_valid(stage) or stage._hidden():
+			continue
+		stages += 1
+		things += stage._things.size()
+		for tile: Control in stage._tiles:
+			if first == null and stage._things.has(str((stage._tiles[tile] as Dictionary)["key"])):
+				first = tile
+				first_stage = stage
+	print("[gamemenu] tab %s: %d stage(s) showing, %d thing(s) standing, baker %s" % [_tab, stages, things, view._thumbs.stats()])
+	await _shoot("tab")
+	if first != null:
+		first_stage.hover(first, true)
+		await _settle(45)
+		await _shoot("tab_hover")
+	camera.position = Vector3(0.62, 0.05, 0.62)
+	camera.look_at(Vector3(-0.05, 0.05, 0.0))
+	await _settle(10)
+	await _shoot("tab_side")
 
 
 ## The tile's picture pressed, as a hand presses it: what stands in it flies out

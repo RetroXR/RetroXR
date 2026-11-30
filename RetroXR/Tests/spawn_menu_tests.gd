@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _group_objects()
 	await _group_locate()
 	await _group_media_list()
+	await _group_media_tiles()
 	await _group_case_rows()
 	_group_copy()
 	_group_shipped()
@@ -2810,6 +2811,110 @@ func _group_case_rows() -> void:
 	AppPrefs.cases_in_objects_changed.disconnect(ear)
 	AppPrefs.cases_in_objects_changed.disconnect(view._on_cases_in_objects_changed)
 	AppPrefs.set_cases_in_objects(was)
+
+
+# ── media_tiles/ — a medium is a tile, named by a token of its own ────────────
+
+## A book, a tape, a disc, a record and a poster had no spawn token: each was a
+## path on one of eight signals, so its row could be nothing but a line of
+## text. MediaTokens names one, and in a theme with tiles the lists are a pooled
+## grid of spawn tiles.
+func _group_media_tiles() -> void:
+	if not _wanted("media_tiles/"):
+		return
+	var windows_path := "C:/Users/someone/retroxr/music/An Album: Live"
+	var token := MediaTokens.make(MediaTokens.CD, windows_path)
+	_eq(MediaTokens.parse(token), [MediaTokens.CD, windows_path],
+		"media_tiles/a token reads back its kind and its path, colons and all")
+	_ok(MediaTokens.is_token(token) and not MediaTokens.is_token("model:nes:nes_001"),
+		"media_tiles/and is told from the catalog's tokens")
+	_eq([MediaTokens.parse("media:hologram:/x"), MediaTokens.parse("media:cd:"), MediaTokens.parse("media:cd")], [[], [], []],
+		"media_tiles/a kind nobody knows, or no path, is no medium")
+	_eq([MediaTokens.case_of(MediaTokens.CD), MediaTokens.case_of(MediaTokens.DVD), MediaTokens.case_of(MediaTokens.RECORD),
+		MediaTokens.bare_of(MediaTokens.CASE_DVD), MediaTokens.bare_of(MediaTokens.CD)],
+		[MediaTokens.CASE_CD, MediaTokens.CASE_DVD, "", MediaTokens.DVD, ""],
+		"media_tiles/a CD and a DVD have a case, and a case its disc; a record has none")
+	_eq(MediaTokens.label_of(token), "An Album: Live", "media_tiles/a tile is called what the file is")
+
+	# What a tile shows is what a press gives: the case by default, the bare
+	# disc when the games toolbar says discs. One rule for games and media.
+	var was := AppPrefs.tile_spawns_disc
+	AppPrefs.tile_spawns_disc = false
+	_eq([SpawnMenuSpawnView.media_tile_kind(MediaTokens.CD), SpawnMenuSpawnView.media_other_kind(MediaTokens.CD),
+		SpawnMenuSpawnView.media_tile_kind(MediaTokens.RECORD), SpawnMenuSpawnView.media_other_kind(MediaTokens.RECORD)],
+		[MediaTokens.CASE_CD, MediaTokens.CD, MediaTokens.RECORD, ""],
+		"media_tiles/by default a CD's tile is its case and its corner the bare disc; a record is just a record")
+	AppPrefs.tile_spawns_disc = true
+	_eq([SpawnMenuSpawnView.media_tile_kind(MediaTokens.DVD), SpawnMenuSpawnView.media_other_kind(MediaTokens.DVD)],
+		[MediaTokens.DVD, MediaTokens.CASE_DVD], "media_tiles/with discs chosen it is the other way about")
+	AppPrefs.tile_spawns_disc = was
+
+	# The grid is pooled, as the rows were: 5000 tapes are a few dozen tiles.
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(800, 900)
+	add_child(scroll)
+	_spawned.append(scroll)
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vbox)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._thumbs = MenuThumbBaker.new()
+	var items: Array = []
+	for i in 5000:
+		items.append({"path": "/videos/clip_%04d.mp4" % i, "label": "clip_%04d" % i})
+	view._add_media_tiles(vbox, items, MediaTokens.VIDEO, "/videos")
+	for f in 4:
+		await get_tree().process_frame
+	var list := vbox.get_child(vbox.get_child_count() - 1) as VirtualRowList
+	var built := list.get_child_count() if list != null else -1
+	_ok(list != null and list.get_row_count() == 5000 and list.columns >= 3 and built > 0 and built < 80,
+		"media_tiles/5000 tapes are one grid, several to a row, and only the tiles on screen are built",
+		"%d controls, %d columns" % [built, list.columns if list != null else -1])
+	var first: Button = null
+	for c: Node in (list.get_children() if list != null else []):
+		if c is Button and str(c.get_meta(&"path", "")) == "/videos/clip_0000.mp4":
+			first = c
+	if first == null:
+		_ok(false, "media_tiles/the first tape has a tile")
+		view._thumbs.free()
+		return
+	_eq([str(first.get_meta(SpawnMenuSpawnView.META_SPAWN_TOKEN, "")), (first.get_node("TileName") as Label).text],
+		[MediaTokens.make(MediaTokens.VIDEO, "/videos/clip_0000.mp4"), "clip_0000"],
+		"media_tiles/a tile stands for its tape's token and wears its name")
+	_ok(first.get_node_or_null("Delete") != null and first.get_node_or_null("Other") == null,
+		"media_tiles/a tape's tile has its delete and no other form")
+	var asked: Array = []
+	view.spawn_requested.connect(func(t: String) -> void: asked.append(t))
+	first.pressed.emit()
+	_eq(asked, [MediaTokens.make(MediaTokens.VIDEO, "/videos/clip_0000.mp4")], "media_tiles/pressed, it asks for its token")
+	# Bound to another file, the same tile stands for that one.
+	view._bind_media_tile(first, {"path": "/videos/other.mp4", "label": "other"}, MediaTokens.VIDEO)
+	asked.clear()
+	first.pressed.emit()
+	_eq([asked, (first.get_node("TileName") as Label).text], [[MediaTokens.make(MediaTokens.VIDEO, "/videos/other.mp4")], "other"],
+		"media_tiles/and bound to another file it is that file's")
+	# A CD's tile has the other form in its corner.
+	var cd_box := VBoxContainer.new()
+	cd_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(cd_box)
+	AppPrefs.tile_spawns_disc = false
+	view._add_media_tiles(cd_box, [{"path": "/music/Album", "label": "Album"}], MediaTokens.CD, "/music")
+	for f in 4:
+		await get_tree().process_frame
+	var cd_list := cd_box.get_child(cd_box.get_child_count() - 1) as VirtualRowList
+	var cd_tile: Button = null
+	for c: Node in cd_list.get_children():
+		if c is Button and str(c.get_meta(&"path", "")) == "/music/Album":
+			cd_tile = c
+	asked.clear()
+	if cd_tile != null:
+		cd_tile.pressed.emit()
+		(cd_tile.get_node("Other") as Button).pressed.emit()
+	_eq(asked, [MediaTokens.make(MediaTokens.CASE_CD, "/music/Album"), MediaTokens.make(MediaTokens.CD, "/music/Album")],
+		"media_tiles/a CD's tile gives it in its case, and its corner the bare disc")
+	AppPrefs.tile_spawns_disc = was
+	view._thumbs.free()
 
 
 # ── media_list/ — a library tab costs the rows on screen, not the files ───────

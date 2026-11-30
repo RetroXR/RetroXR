@@ -1481,6 +1481,11 @@ func _is_vr_runtime() -> bool:
 ## builds it, so the picture is of what a press would give, and nothing is
 ## placed, announced to a session or handed to a hand.
 func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
+	# One of the player's own media, named by its file (MediaTokens): not a row
+	# of the catalog, so not SpawnCatalog's to read.
+	if MediaTokens.is_token(raw):
+		await _spawn_medium(raw, capture)
+		return
 	# SpawnCatalog reads every prefixed token back (it writes them): this only
 	# instantiates. A row asked for in one of its colors ("as:<variant>:...")
 	# spawns as its own token, and _place_spawned gives the thing its color.
@@ -1865,35 +1870,73 @@ func _on_spawn_case_requested(rom_path: String, game_label: String, systemid: St
 		c.spawn_contents_over_frames(discs)
 
 
-func _on_spawn_manual_requested(pdf_path: String) -> void:
-	var book := BOOK_SCENE.instantiate() as PDFBook
-	book.pdf_path = pdf_path
-	_place_spawned(book, "book")
-
-
-func _on_spawn_poster_requested(image_path: String) -> void:
-	var poster := POSTER_SCENE.instantiate() as Poster
-	poster.image_path = image_path
-	_place_spawned(poster, "poster")
-
-
-func _on_spawn_video_requested(video_path: String) -> void:
-	var tape := TAPE_SCENE.instantiate() as VCRTape
-	tape.video_path = video_path
-	tape.video_label = video_path.get_file().get_basename()
-	_place_spawned(tape, "tape")
-
-
-func _on_spawn_dvd_requested(dvd_path: String) -> void:
-	var disc := DVD_DISC_SCENE.instantiate() as DVDDisc
-	disc.dvd_path = dvd_path
-	disc.dvd_label = dvd_path.get_file().get_basename()
-	_place_spawned(disc, "dvd_disc")
+## One of the player's media (`token` is MediaTokens'), made and put in the room,
+## or handed to `capture` instead (a tile's picture, MenuThumbBaker). The eight
+## signals the Media tab's rows speak all end here, so a row and a tile make the
+## same thing.
+func _spawn_medium(token: String, capture: Callable = Callable()) -> void:
+	var parsed := MediaTokens.parse(token)
+	if parsed.is_empty():
+		print("[Spawn] %s is not a medium this build knows: nothing made" % token)
+		return
+	var kind := str(parsed[0])
+	var path := str(parsed[1])
+	var label := path.get_file().get_basename()
+	var case_kind := MediaTokens.bare_of(kind)
+	if not case_kind.is_empty():
+		await _spawn_media_case(case_kind, path, capture)
+		return
+	var obj: Node3D = null
+	var type := ""
+	match kind:
+		MediaTokens.BOOK:
+			var book := BOOK_SCENE.instantiate() as PDFBook
+			book.pdf_path = path
+			obj = book
+			type = "book"
+		MediaTokens.POSTER:
+			var poster := POSTER_SCENE.instantiate() as Poster
+			poster.image_path = path
+			obj = poster
+			type = "poster"
+		MediaTokens.VIDEO:
+			var tape := TAPE_SCENE.instantiate() as VCRTape
+			tape.video_path = path
+			tape.video_label = label
+			obj = tape
+			type = "tape"
+		MediaTokens.DVD:
+			var disc := DVD_DISC_SCENE.instantiate() as DVDDisc
+			disc.dvd_path = path
+			disc.dvd_label = label
+			obj = disc
+			type = "dvd_disc"
+		MediaTokens.CD:
+			var cd := AUDIO_DISC_SCENE.instantiate() as AudioDisc
+			cd.album_path = path
+			cd.album_label = label
+			obj = cd
+			type = "audio_disc"
+		MediaTokens.CASSETTE:
+			var cassette := AUDIO_CASSETTE_SCENE.instantiate() as AudioCassette
+			cassette.album_path = path
+			cassette.album_label = label
+			obj = cassette
+			type = "audio_cassette"
+		MediaTokens.RECORD:
+			var lp := VINYL_RECORD_SCENE.instantiate() as VinylRecord
+			lp.album_path = path
+			lp.album_label = label
+			obj = lp
+			type = "vinyl_record"
+	if obj != null:
+		_deliver(capture, "", obj, type)
 
 
 ## A music CD in its jewel case, or a DVD in its keep case, the disc on the hub. The case's paper is the player's
-## own pictures beside the album or the DVD, RetroXR's for whatever is missing (MediaCaseArt).
-func _on_spawn_media_case_requested(kind: String, media_path: String) -> void:
+## own pictures beside the album or the DVD, RetroXR's for whatever is missing (MediaCaseArt). For a picture
+## (`capture`) the case is made closed and empty, as a game's case is.
+func _spawn_media_case(kind: String, media_path: String, capture: Callable = Callable()) -> void:
 	if not MediaCaseArt.is_kind(kind) or media_path.is_empty():
 		return
 	var family := MediaCaseArt.family_of(kind)
@@ -1911,31 +1954,46 @@ func _on_spawn_media_case_requested(kind: String, media_path: String) -> void:
 	c.case_family = family
 	c.case_variant = variant
 	c.box_image = img
+	if capture.is_valid():
+		c.for_picture = true
+		_deliver(capture, "", c, "game_case")
+		return
 	_place_spawned(c, "game_case")
 	await _landed(c)
 	if is_instance_valid(c) and c.is_inside_tree() and not c.is_queued_for_deletion():
 		c.spawn_contents_over_frames(PackedStringArray([media_path]))
 
 
+func _on_spawn_manual_requested(pdf_path: String) -> void:
+	_spawn_medium(MediaTokens.make(MediaTokens.BOOK, pdf_path))
+
+
+func _on_spawn_poster_requested(image_path: String) -> void:
+	_spawn_medium(MediaTokens.make(MediaTokens.POSTER, image_path))
+
+
+func _on_spawn_video_requested(video_path: String) -> void:
+	_spawn_medium(MediaTokens.make(MediaTokens.VIDEO, video_path))
+
+
+func _on_spawn_dvd_requested(dvd_path: String) -> void:
+	_spawn_medium(MediaTokens.make(MediaTokens.DVD, dvd_path))
+
+
+func _on_spawn_media_case_requested(kind: String, media_path: String) -> void:
+	_spawn_media_case(kind, media_path)
+
+
 func _on_spawn_cd_requested(album_path: String) -> void:
-	var disc := AUDIO_DISC_SCENE.instantiate() as AudioDisc
-	disc.album_path = album_path
-	disc.album_label = album_path.get_file().get_basename()
-	_place_spawned(disc, "audio_disc")
+	_spawn_medium(MediaTokens.make(MediaTokens.CD, album_path))
 
 
 func _on_spawn_cassette_requested(album_path: String) -> void:
-	var tape := AUDIO_CASSETTE_SCENE.instantiate() as AudioCassette
-	tape.album_path = album_path
-	tape.album_label = album_path.get_file().get_basename()
-	_place_spawned(tape, "audio_cassette")
+	_spawn_medium(MediaTokens.make(MediaTokens.CASSETTE, album_path))
 
 
 func _on_spawn_record_requested(album_path: String) -> void:
-	var lp := VINYL_RECORD_SCENE.instantiate() as VinylRecord
-	lp.album_path = album_path
-	lp.album_label = album_path.get_file().get_basename()
-	_place_spawned(lp, "vinyl_record")
+	_spawn_medium(MediaTokens.make(MediaTokens.RECORD, album_path))
 
 
 ## The comfort rows the player saved (OPTIONS > General), put on the rig once it is

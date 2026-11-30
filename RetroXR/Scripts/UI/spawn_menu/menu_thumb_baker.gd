@@ -396,8 +396,12 @@ func _token_key(token: String) -> String:
 		_read_manifest()
 		var known := _manifest.has(token) or not ModPreviews.row_of(token).is_empty()
 		var mods := mods_touching(token) if known else Mods.fingerprint()
+		# One of the player's own media (MediaTokens) is its FILE: a cover changed
+		# beside an album, or a tape recorded over, is another picture.
+		var medium := MediaTokens.parse(token)
+		var changed := str(FileAccess.get_modified_time(str(medium[1]))) if not medium.is_empty() else ""
 		_keys["token:" + token] = "\n".join(PackedStringArray([str(VERSION), "token", token,
-			",".join(mods), AppPrefs.mains_region])).md5_text()
+			",".join(mods), AppPrefs.mains_region, changed])).md5_text()
 	return _keys["token:" + token]
 
 
@@ -882,6 +886,7 @@ func _bake(job: Dictionary) -> void:
 		# paper coming to rest): taken after two frames it was sometimes there.
 		for i in (SHIP_SETTLE_FRAMES if shipping else 2):
 			await get_tree().process_frame
+		await _await_late_art(thing)
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
@@ -1658,6 +1663,34 @@ func write_copy_manifest() -> Error:
 		return ERR_CANT_CREATE
 	print("[Thumbs] ship: manifest of %d things, %d names" % [things.size(), names.size()])
 	return OK
+
+
+## How long a thing's own pictures are waited for, in frames.
+const LATE_ART_FRAMES := 180
+
+
+## A medium decodes the pictures it wears off this thread after it enters the
+## tree (a disc's label, a tape's sleeve, a book's cover): stopped and copied
+## two frames in, it was a blank disc for ever. Waited for here, while it can
+## still run: whatever under it is a MediaLabelLoader that is busy, or says
+## `picture_pending`. Not for ever: a picture that never lands leaves it plain.
+func _await_late_art(thing: Node3D) -> void:
+	for i in LATE_ART_FRAMES:
+		if not is_instance_valid(thing) or not _art_pending(thing):
+			if i > 0:
+				print("[Thumbs] %s: its own pictures were in after %d frame(s)" % [thing.name if is_instance_valid(thing) else "(gone)", i])
+			return
+		await get_tree().process_frame
+	print("[Thumbs] %s: still waiting for its own pictures after %d frames, taken as it is" % [thing.name, LATE_ART_FRAMES])
+
+
+static func _art_pending(thing: Node3D) -> bool:
+	if thing.has_method("picture_pending") and bool(thing.call("picture_pending")):
+		return true
+	for node: Node in thing.find_children("*", "MediaLabelLoader", true, false):
+		if (node as MediaLabelLoader).is_busy():
+			return true
+	return false
 
 
 func _ship_copy(thing: Node3D, twin: Node3D) -> void:

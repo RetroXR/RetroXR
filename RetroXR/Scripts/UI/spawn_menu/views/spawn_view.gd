@@ -3096,6 +3096,10 @@ func _populate_books_tab() -> void:
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_books_vbox.add_child(hint)
 		return
+	if _media_as_tiles():
+		_add_media_tiles(_books_vbox, books, MediaTokens.BOOK, "")
+		_books_vbox.add_child(MenuStyle.spacer(8))
+		return
 	for book: Dictionary in books:
 		var btn := Button.new()
 		btn.text = "  📖  " + book["label"]
@@ -3118,7 +3122,8 @@ func _populate_videos_tab() -> void:
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_videos_vbox.add_child(hint)
 		return
-	_add_media_list(_videos_vbox, videos, "📼", spawn_video_requested, RomLibrary.default_videos_root())
+	_add_media_list(_videos_vbox, videos, "📼", spawn_video_requested, RomLibrary.default_videos_root(), "",
+		MediaTokens.VIDEO)
 	_videos_vbox.add_child(MenuStyle.spacer(8))
 
 
@@ -3134,25 +3139,26 @@ func _populate_dvds_tab() -> void:
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_dvds_vbox.add_child(hint)
 		return
-	_add_media_list(_dvds_vbox, dvds, "💿", spawn_dvd_requested, RomLibrary.default_dvd_root(), "dvd")
+	_add_media_list(_dvds_vbox, dvds, "💿", spawn_dvd_requested, RomLibrary.default_dvd_root(), "dvd",
+		MediaTokens.DVD)
 	_dvds_vbox.add_child(MenuStyle.spacer(8))
 
 
 func _populate_cds_tab() -> void:
-	_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd")
+	_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd", MediaTokens.CD)
 
 
 func _populate_tapes_tab() -> void:
-	_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested)
+	_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested, "", MediaTokens.CASSETTE)
 
 
 func _populate_records_tab() -> void:
-	_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested)
+	_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested, "", MediaTokens.RECORD)
 
 
 ## Shared list builder for the CDs / Tapes / Records tabs — all three list the same
 ## music albums, differing only in the icon and which spawn signal a row fires.
-func _populate_music_vbox(vbox: VBoxContainer, icon: String, sig: Signal, case_kind := "") -> void:
+func _populate_music_vbox(vbox: VBoxContainer, icon: String, sig: Signal, case_kind := "", medium := "") -> void:
 	if not vbox:
 		return
 	_clear_vbox(vbox)
@@ -3164,7 +3170,7 @@ func _populate_music_vbox(vbox: VBoxContainer, icon: String, sig: Signal, case_k
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(hint)
 		return
-	_add_media_list(vbox, albums, icon, sig, RomLibrary.default_music_root(), case_kind)
+	_add_media_list(vbox, albums, icon, sig, RomLibrary.default_music_root(), case_kind, medium)
 	vbox.add_child(MenuStyle.spacer(8))
 
 
@@ -3177,7 +3183,10 @@ const MEDIA_ROW_HEIGHT := 86
 ## now cost the same. Each row reads its item from meta when pressed, as a pooled row is re-bound to another file.
 ## `case_kind` ("cd", "dvd") gives each row a case button: the thing in the case it comes in (MediaCaseArt).
 func _add_media_list(vbox: VBoxContainer, items: Array, icon: String, sig: Signal, root: String,
-		case_kind := "") -> void:
+		case_kind := "", medium := "") -> void:
+	if not medium.is_empty() and _media_as_tiles():
+		_add_media_tiles(vbox, items, medium, root)
+		return
 	print("[SpawnView] %s: %d item(s), pooled" % [root.get_file(), items.size()])
 	var list := VirtualRowList.new()
 	list.row_height = MEDIA_ROW_HEIGHT
@@ -3187,6 +3196,177 @@ func _add_media_list(vbox: VBoxContainer, items: Array, icon: String, sig: Signa
 		_bind_media_row(row, items[i] as Dictionary, icon))
 	vbox.add_child(list)
 	list.set_row_count(items.size())
+
+
+# ── Media as tiles ────────────────────────────────────────────────────────────
+#
+# In a theme with `spawn_tiles` a book, a tape, a disc, a record and a poster are
+# tiles as a game is: its picture until the thing itself stands in the tile's
+# box, and pressed, the thing flies out to the room. Each tile stands for a
+# MediaTokens token, so everything a spawn tile does (its baked picture, the
+# thing in its box, the copy kept of it, the flight) is the same code. The grid
+# is pooled, as the rows were: a few dozen tiles bound to what is on screen.
+
+const MEDIA_TILE_GAP := 10
+const META_MEDIA_PATH := &"path"
+
+
+func _media_as_tiles() -> bool:
+	return MenuTheme.flag(&"spawn_tiles") and _thumbs != null
+
+
+## The kind of thing a medium's tile shows and a press on it gives. A CD or a
+## DVD is in its case, unless the player's games give the bare disc
+## (AppPrefs.tile_spawns_disc, the games toolbar's button): one rule for both.
+static func media_tile_kind(medium: String) -> String:
+	var cased := MediaTokens.case_of(medium)
+	return medium if cased.is_empty() or AppPrefs.tile_spawns_disc else cased
+
+
+## The other form of the same medium, on the tile's corner button, or "".
+static func media_other_kind(medium: String) -> String:
+	var cased := MediaTokens.case_of(medium)
+	if cased.is_empty():
+		return ""
+	return cased if AppPrefs.tile_spawns_disc else medium
+
+
+func _add_media_tiles(vbox: VBoxContainer, items: Array, medium: String, root: String) -> void:
+	print("[SpawnView] %s: %d item(s), as tiles" % [medium, items.size()])
+	var list := VirtualRowList.new()
+	list.gap = Vector2(MEDIA_TILE_GAP, MEDIA_TILE_GAP)
+	list.row_height = int(SPAWN_TILE.y) + MEDIA_TILE_GAP
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.set_row_builder(func() -> Control: return _build_media_tile(medium, root))
+	list.set_row_binder(func(tile: Control, i: int) -> void:
+		_bind_media_tile(tile as Button, items[i] as Dictionary, medium))
+	var fit := func() -> void:
+		if is_instance_valid(list) and list.size.x > 0.0:
+			list.columns = maxi(1, int(floor((list.size.x + MEDIA_TILE_GAP) / (SPAWN_TILE.x + MEDIA_TILE_GAP))))
+	list.resized.connect(fit)
+	# Only what is on screen is asked for: a folder of a thousand tapes scrolled
+	# through must not leave a thousand pictures waiting to be made.
+	list.window_moved.connect(func() -> void:
+		if not is_instance_valid(list) or _thumbs == null:
+			return
+		var wanted: Array = []
+		for i: int in list.visible_indices():
+			if i >= 0 and i < items.size():
+				var path := str((items[i] as Dictionary).get("path", ""))
+				wanted.append("token:" + MediaTokens.make(media_tile_kind(medium), path))
+		_thumbs.keep_only(wanted))
+	vbox.add_child(list)
+	fit.call()
+	list.set_row_count(items.size())
+
+
+## One blank tile of a media grid: what it shows is bound later, and bound again
+## as the list scrolls (_bind_media_tile).
+func _build_media_tile(medium: String, root: String) -> Control:
+	var btn := Button.new()
+	btn.pressed.connect(func() -> void:
+		var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+		if not token.is_empty():
+			spawn_requested.emit(token))
+	if not root.is_empty():
+		var del := Button.new()
+		del.name = "Delete"
+		del.theme_type_variation = &"QuietButton"
+		del.focus_mode = Control.FOCUS_NONE
+		del.custom_minimum_size = Vector2(38, 38)
+		del.add_theme_font_override("font", MenuIcons.symbols())
+		del.add_theme_font_size_override("font_size", 24)
+		del.add_theme_color_override("font_color", MenuIcons.TINT_DELETE)
+		del.text = String.chr(MenuIcons.DELETE_FOREVER)
+		del.tooltip_text = "Delete permanently"
+		del.pressed.connect(func() -> void:
+			_on_media_delete_pressed(str(btn.get_meta(META_MEDIA_PATH, "")), root, del))
+		btn.set_meta(&"media_delete", del)
+	if not media_other_kind(medium).is_empty():
+		var other := Button.new()
+		other.name = "Other"
+		other.theme_type_variation = &"QuietButton"
+		other.focus_mode = Control.FOCUS_NONE
+		other.custom_minimum_size = Vector2(38, 38)
+		var bare := media_other_kind(medium) == medium
+		if bare:
+			other.add_theme_font_override("font", MenuIcons.symbols())
+			other.add_theme_font_size_override("font_size", 24)
+			other.text = String.chr(MenuIcons.CASE)
+			other.tooltip_text = "The disc by itself"
+		else:
+			other.icon = MenuIcons.case_icon("tall" if medium == MediaTokens.DVD else "square")
+			other.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			other.add_theme_constant_override("icon_max_width", 24)
+			other.tooltip_text = "In its case"
+		# What flies out of this tile is then a copy of the other form, and the
+		# tile keeps what stands in it (MenuTileStage.note_press, same = false).
+		other.button_down.connect(func() -> void:
+			var stage := _spawn_stage_for(btn)
+			if stage != null:
+				stage.note_press(btn, false))
+		other.pressed.connect(func() -> void:
+			var path := str(btn.get_meta(META_MEDIA_PATH, ""))
+			if not path.is_empty():
+				spawn_requested.emit(MediaTokens.make(media_other_kind(medium), path)))
+		btn.set_meta(&"media_other", other)
+	return btn
+
+
+## Show `item` on a pooled tile: the first time, the tile is made a spawn tile
+## for its token; after that only what it stands for changes.
+func _bind_media_tile(btn: Button, item: Dictionary, medium: String) -> void:
+	var path := str(item.get("path", ""))
+	var label := str(item.get("label", path.get_file()))
+	var token := MediaTokens.make(media_tile_kind(medium), path)
+	var old := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+	btn.set_meta(META_MEDIA_PATH, path)
+	btn.set_meta(META_SPAWN_TOKEN, token)
+	MenuThumbBaker.name_token(token, label)
+	if not btn.has_node("TileName"):
+		btn.set_meta(META_TILE_TITLE, label)
+		btn.tooltip_text = label
+		_as_spawn_tile(btn)
+		_place_media_corner(btn, (btn.get_meta(&"media_delete") as Button if btn.has_meta(&"media_delete") else null), Control.PRESET_BOTTOM_LEFT)
+		_place_media_corner(btn, (btn.get_meta(&"media_other") as Button if btn.has_meta(&"media_other") else null), Control.PRESET_BOTTOM_RIGHT)
+	else:
+		(btn.get_node("TileName") as Label).text = label
+		btn.tooltip_text = label
+		var art := btn.get_node("Art") as TextureRect
+		if old != token:
+			if _spawn_tile_art.has(old):
+				(_spawn_tile_art[old] as Array).erase(art)
+			if not _spawn_tile_art.has(token):
+				_spawn_tile_art[token] = []
+			(_spawn_tile_art[token] as Array).append(art)
+		art.texture = _thumbs.get_or_request_token(token, false)
+		var blank := btn.get_node_or_null("Blank") as Control
+		if blank != null:
+			blank.visible = art.visible and art.texture == null
+		var stage := _spawn_stage_for(btn)
+		if stage != null:
+			stage.assign_token(btn, btn.get_node("Hole") as Control, art, token)
+	# A pooled tile scrolled onto another file must not keep (or lose) the armed
+	# warning glyph of the one it showed.
+	var del := (btn.get_meta(&"media_delete") as Button if btn.has_meta(&"media_delete") else null)
+	if del != null:
+		if _media_delete_armed == path and not path.is_empty():
+			del.text = String.chr(MenuIcons.ERROR)
+			_media_delete_armed_btn = del
+		else:
+			del.text = String.chr(MenuIcons.DELETE_FOREVER)
+			if _media_delete_armed_btn == del:
+				_media_delete_armed_btn = null
+
+
+## A tile's small button in a corner of its picture, over the box.
+func _place_media_corner(btn: Button, corner_btn: Button, preset: int) -> void:
+	if corner_btn == null or corner_btn.get_parent() != null:
+		return
+	btn.add_child(corner_btn)
+	corner_btn.set_anchors_and_offsets_preset(preset as Control.LayoutPreset, Control.PRESET_MODE_MINSIZE, 6)
+	corner_btn.offset_top -= SPAWN_TILE_NAME
+	corner_btn.offset_bottom -= SPAWN_TILE_NAME
 
 
 func _build_blank_media_row(sig: Signal, root: String, case_kind := "") -> Control:
@@ -3500,7 +3680,8 @@ func _collect_tile_tokens(into: Dictionary) -> void:
 		if btn.is_queued_for_deletion():
 			continue
 		var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
-		if token.is_empty():
+		# A medium's token names a file of the player's own: never shipped.
+		if token.is_empty() or MediaTokens.is_token(token):
 			continue
 		into[token] = true
 		# A power row shows the player's region's model: every region's is shipped.
@@ -5484,6 +5665,10 @@ func _populate_posters_tab() -> void:
 		hint.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_posters_vbox.add_child(hint)
+		return
+	if _media_as_tiles():
+		_add_media_tiles(_posters_vbox, posters, MediaTokens.POSTER, RomLibrary.default_posters_root())
+		_posters_vbox.add_child(MenuStyle.spacer(8))
 		return
 	for poster: Dictionary in posters:
 		var btn := Button.new()

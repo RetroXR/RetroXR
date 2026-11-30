@@ -290,6 +290,41 @@ and never out of sight. Showing the page marks the failures seen.
   with the number of failures nobody has looked at; in the Top shell the tab reads
   "ACTIVITY (3)" or "(! 1)". Pressing the status line opens the page.
 
+## Media as tiles (2026-12-01)
+
+A book, a tape, a DVD, an album (as a CD, a cassette or a record) and a poster are tiles in
+a theme with `spawn_tiles`, as a game is: a baked picture until the thing itself stands in
+the tile's box, and pressed, it flies out to the room.
+
+- **A medium has a spawn token: `media:<kind>:<path>`** (`MediaTokens`,
+  `Scripts/Data/library/media_tokens.gd`; kinds `book video dvd cd cassette record poster
+  case_cd case_dvd`). It had none, each was a path on one of eight signals, so its row
+  could be nothing but a line of text. With a token, everything a spawn tile does is the
+  SAME code: `_as_spawn_tile`, the baker's token jobs, `MenuTileStage.assign_token`, the
+  saved copy, `SpawnFlight`. It names a file on this machine: never shipped
+  (`_collect_tile_tokens` leaves them out), saved or sent.
+- **`SpawnMenuController._spawn_medium(token, capture)` makes every medium**, for the room
+  or for a picture; the eight `_on_spawn_*_requested` handlers call it, so a row and a tile
+  make the same thing. A case for a picture is `for_picture` (closed, empty), as a game's.
+- **The grid is pooled** (`_add_media_tiles`, a `VirtualRowList` with columns): a tile is
+  made a spawn tile the first time it is bound and only re-pointed after that
+  (`_bind_media_tile`); on a scroll the baker keeps only what is on screen (`keep_only`).
+  `spawn_menu_tests media_tiles/` holds 5000 tapes to a few dozen tiles.
+- **A CD and a DVD follow the games' rule** (`AppPrefs.tile_spawns_disc`): the tile is the
+  case and its corner button the bare disc, or the other way about
+  (`media_tile_kind` / `media_other_kind`). The corner's spawn flies out as a copy of what
+  it made (`note_press(btn, false)`). Delete is the tile's other corner, two taps as before.
+- **The baker waits for a medium's own pictures** (`_await_late_art`): a disc's label, a
+  tape's sleeve and a book's cover are decoded off the main thread after the thing enters
+  the tree (`MediaLabelLoader.is_busy`, `PDFBook.picture_pending`); stopped and copied two
+  frames in, it was a blank disc for ever. A medium's token key holds its file's time, so a
+  changed cover is another picture.
+- In a theme without tiles (Classic) the rows are as they were.
+
+`game_menu_probe -- --tab=CDs` (Videos, Records, Tapes, DVDs, Books, Posters) shoots a tab
+on the 3D panel with the things standing in it. Seen with one album and two videos; DVDs,
+books and posters have not been looked at (none on the dev machine), nor a headset.
+
 ## Checks
 
 `menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`

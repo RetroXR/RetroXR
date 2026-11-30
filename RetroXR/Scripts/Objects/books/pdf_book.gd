@@ -392,6 +392,12 @@ const REST_GUTTER_FALLOFF := 12.0
 # Async page rendering
 var _render_mutex := Mutex.new()
 var _pending_renders: Dictionary = {}  # page_index -> true
+
+
+## A page is still being rendered (its cover among them): the book is not yet
+## as it will look. A tile's picture of it waits for this (MenuThumbBaker).
+func picture_pending() -> bool:
+	return not _pending_renders.is_empty()
 ## Worker tasks nobody has waited on yet. The pool keeps a finished task, and the
 ## lambda it ran, until somebody does; left to engine shutdown that lambda is
 ## destroyed after GDScript is, and the process segfaults on quit.

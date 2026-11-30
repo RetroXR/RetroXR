@@ -32,6 +32,15 @@ func _notification(what: int) -> void:
 				WorkerThreadPool.wait_for_task_completion(slot.task)
 
 
+## A picture is still being decoded: what wears it is not yet as it will look
+## (a tile's picture of it waits for this, MenuThumbBaker).
+func is_busy() -> bool:
+	for slot: Slot in _slots.values():
+		if slot.task != -1:
+			return true
+	return false
+
+
 ## Say which picture each slot wants now: slot -> path, "" for none. A slot whose
 ## path has not changed is left alone, and one that changes while its decode runs
 ## only changes what is wanted; _process starts the next decode when it lands.
