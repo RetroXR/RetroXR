@@ -164,6 +164,45 @@ thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the
 - Runs are kept under `--work` by what the packs ARE (their CRCs, previews aside), the
   tokens and the game's tree hashes; `--reuse` takes them whatever the commit.
 
+## A spawn flies out of its tile (2026-12-01)
+
+Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the
+pressing hand in a headset, held on the crosshair ray at a desk) and what stood in the tile
+flies out to it (`SpawnFlight`, `Scripts/Effects/spawn_flight.gd`).
+
+- **The tile's thing is what travels, never the object.** It is a copy of the object's
+  meshes with no script and no body, so it cannot become the object, and a body is never
+  scaled. The object is in place from the start, undrawn; the copy goes from where it stood
+  to the object's LIVE transform (a hand moves), its size going from the tile's to 1, in
+  `SpawnFlight.DURATION`; then the object is drawn and the copy freed.
+- **The tile says it was pressed** (`MenuTileStage.note_press(tile, same)`, ahead of the
+  spawn signal: game tiles connect it before the spawn on the same signal, spawn tiles on
+  `button_up` while hovered) and the controller collects with `take_pressed(obj)`. The
+  controller is still told nothing but data; a press that came to nothing calls
+  `forget_press`.
+- **`same` is false when the press makes something other than the tile shows.** A disc
+  game's tile shows its CASE where it has case art, and a plain press makes the DISC
+  (`AppPrefs.tile_spawns_case` off). Then the case stays in its box and a copy made of the
+  object itself (`MenuThumbBaker.make_twin`) leaves the tile's face. The same when no thing
+  stands in the tile. With Live 3D off there is no stage and no flight.
+- **The box refills.** The key is marked `_regrow`: its box stays open and empty (not back
+  to the flat picture), the tile asks for its thing by the usual path, and the one that
+  arrives grows from nothing (`_grows`, `GROW_TIME`). Nothing arriving in `REGROW_KEPT_MS`
+  puts the picture back.
+- **What goes INTO a spawned thing waits for `SpawnFlight.landed`** (`_landed`): a case's
+  discs made while the case was undrawn hung in the air where it was going.
+- **The flier is in the room's light**, off the stage's light layer, from the moment it
+  leaves: under both it flew out washed white and landed dark.
+- **Where a spawn starts is `spawn_spot`: `SPAWN_IN_FRONT` on the PLAYER's side of the
+  panel (its +Z).** It was `-basis.z * 0.5`, half a meter behind the menu, under a comment
+  that said "in front": a thing no hand took appeared back there.
+- Not flown: a spawn from the hold menu (shells and colors) and rows that are not tiles.
+
+Checks: `menu_layout_tests` `stage/fly/`; `game_menu_probe -- --live --spawn` (the plain
+press) and `--spawn=other` (the corner button), windowed with `--fixed-fps 60`, which
+record the frames and print where the object ended as the panel sees it (PASS needs +z).
+Headset feel and the Quest's cost are OWED.
+
 ## Checks
 
 `menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`

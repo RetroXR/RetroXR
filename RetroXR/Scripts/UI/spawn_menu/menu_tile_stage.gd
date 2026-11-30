@@ -177,7 +177,7 @@ var _placed_at := Vector2.INF
 
 
 func _before_draw() -> void:
-	if not is_instance_valid(_list) or _things.is_empty() or not _list.is_visible_in_tree():
+	if not is_instance_valid(_list) or (_things.is_empty() and _regrow.is_empty()) or not _list.is_visible_in_tree():
 		return
 	var at := _list.get_global_transform().origin
 	var scroll := _scroll()
@@ -240,6 +240,9 @@ func _let_go(key: String) -> void:
 	_lifts.erase(key)
 	_spins.erase(key)
 	_depths.erase(key)
+	_dug.erase(key)
+	_grows.erase(key)
+	_regrow.erase(key)
 
 
 func _drop_all() -> void:
@@ -362,6 +365,124 @@ func turn_to(tile: Control, token: String, dir: int) -> void:
 	place.call_deferred()
 
 
+## How long a pressed tile's thing may wait to be taken (a cold model is seconds
+## in loading), how long its empty box waits for the next one, and how long that
+## one takes to grow into it.
+const PRESS_KEPT_MS := 10000
+const REGROW_KEPT_MS := 4000
+const GROW_TIME := 0.28
+
+## The stage whose tile was pressed last, with the key it stood for and when.
+static var _pressed_stage: MenuTileStage = null
+static var _pressed_key := ""
+static var _pressed_ms := 0
+static var _pressed_tile: Control = null
+## Whether the press makes the very thing its tile shows. A disc game's tile
+## shows its case and a plain press makes the disc: then the case stays in its
+## box and a copy of the disc is what leaves the tile.
+static var _pressed_same := true
+## key -> how far its thing has grown into its box (0..1); only a thing that
+## follows one taken out of the box grows in, every other stands at once.
+var _grows: Dictionary = {}
+## key -> when its thing was taken out (ms): the box stays open and empty for
+## the next one, which grows in.
+var _regrow: Dictionary = {}
+
+
+## This tile was pressed to spawn something: what flies out of the menu to the
+## object once it has been made (take_pressed) is the tile's own thing when the
+## press makes what the tile shows (`same`), and a copy of the object otherwise.
+func note_press(tile: Control, same := true) -> void:
+	var key := str((_tiles.get(tile, {}) as Dictionary).get("key", ""))
+	if key.is_empty():
+		return
+	_pressed_stage = self
+	_pressed_key = key
+	_pressed_tile = tile
+	_pressed_same = same
+	_pressed_ms = Time.get_ticks_msec()
+
+
+## The press came to nothing (a full hand): its thing stays in its box.
+static func forget_press() -> void:
+	_pressed_stage = null
+	_pressed_tile = null
+	_pressed_key = ""
+
+
+## What leaves the tile that was just pressed for `made`, the object the press
+## made, out of the tree, with where it starts in the room: `{thing, at}`.
+## The thing standing in the tile, taken out of its box (which stays, open and
+## empty, for the next one to grow into); or, where the tile shows something
+## else or nothing stands in it, a copy of `made` at the tile's size on its
+## face. {} when there is no tile to leave (none pressed, or out of view).
+static func take_pressed(made: Node3D = null) -> Dictionary:
+	var stage := _pressed_stage
+	var key := _pressed_key
+	var tile := _pressed_tile
+	var same := _pressed_same
+	var age := Time.get_ticks_msec() - _pressed_ms
+	forget_press()
+	if not is_instance_valid(stage) or key.is_empty() or age > PRESS_KEPT_MS:
+		return {}
+	var out := stage._give_up(key) if same else {}
+	if out.is_empty() and is_instance_valid(made) and is_instance_valid(tile):
+		out = stage._copy_from_tile(tile, made)
+	return out
+
+
+## A copy of `made` (its meshes alone) standing on `tile`'s face at the tile's
+## size: what leaves a tile whose own thing is not what the press made.
+func _copy_from_tile(tile: Control, made: Node3D) -> Dictionary:
+	var want: Dictionary = _tiles.get(tile, {})
+	var hole := want.get("hole") as Control
+	if hole == null or not is_instance_valid(_host) or not tile.is_visible_in_tree() or _hidden():
+		print("[TileStage] %s: its tile is out of sight, nothing flies out" % made.name)
+		return {}
+	var copy := MenuThumbBaker.make_twin(made)
+	if copy == null:
+		print("[TileStage] %s draws nothing to copy, nothing flies out" % made.name)
+		return {}
+	for part: Node in copy.get_children():
+		if part is GeometryInstance3D:
+			(part as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var box := MenuThumbBaker.visual_box(copy)
+	var at := hole.get_global_transform()
+	var rect := Rect2(at.origin, hole.size * at.get_scale())
+	var m_per_px := _host.screen_size.x / maxf(_host.viewport_size.x, 1.0)
+	var flat := _flat_of(rect, _host.viewport_size, _host.screen_size)
+	var fit := minf(rect.size.x, rect.size.y) * m_per_px * FILL 		/ maxf(maxf(box.size.x, box.size.y), maxf(box.size.z, 0.0001))
+	var curve := _host.get_node_or_null("CurvedPanel") as CurvedPanel
+	# Just proud of the panel's face, turned as the tile's things are; a thing
+	# that lies flat (a disc) is stood up to face out of it, not shown edge on.
+	var faced := Basis.IDENTITY
+	if box.size.y < box.size.z and box.size.y < box.size.x:
+		faced = Basis.from_euler(Vector3(deg_to_rad(90.0), 0.0, 0.0))
+	var pose := curve.surface_pose(flat.x, flat.y, 0.01) if curve != null 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.01))
+	var basis := (pose.basis * Basis.from_euler(Vector3(deg_to_rad(TILT.x), deg_to_rad(TILT.y), 0.0)) * faced) 		.scaled_local(Vector3.ONE * fit)
+	print("[TileStage] %s is not what its tile shows: a copy of it leaves the tile, x%.2f its size" % [made.name, fit])
+	return {"thing": copy, "at": _host.global_transform * Transform3D(basis, pose.origin - basis * box.get_center())}
+
+
+func _give_up(key: String) -> Dictionary:
+	var thing := (_things.get(key, {}) as Dictionary).get("thing") as Node3D
+	if not is_instance_valid(thing) or not thing.is_inside_tree() or not thing.visible:
+		print("[TileStage] %s was pressed with no thing standing: nothing to fly out" % key)
+		return {}
+	var at := thing.global_transform
+	remove_child(thing)
+	_things.erase(key)
+	_lifts.erase(key)
+	_spins.erase(key)
+	if _hover_key == key:
+		_hover_key = ""
+	_regrow[key] = Time.get_ticks_msec()
+	print("[TileStage] %s left its box for the room; the next one grows in" % key)
+	set_process(true)
+	place.call_deferred()
+	return {"thing": thing, "at": at}
+
+
 func hover(tile: Control, on: bool) -> void:
 	var key := str((_tiles.get(tile, {}) as Dictionary).get("key", ""))
 	if on:
@@ -417,6 +538,10 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	add_child(thing)
 	MenuFrameCosts.end("take enter", cost)
 	cost = MenuFrameCosts.begin()
+	if _regrow.has(key):
+		_regrow.erase(key)
+		_grows[key] = 0.0
+		set_process(true)
 	_things[key] = {"thing": thing, "kind": str(job.get("kind", "cartridge")),
 		"box": thing.get_meta(MenuThumbBaker.META_COPY_BOX) as AABB if readied else MenuThumbBaker.visual_box(thing)}
 	MenuFrameCosts.end("take box", cost)
@@ -641,8 +766,20 @@ func _place() -> void:
 				boxed[leaving] = true
 			continue
 		var show := in_view and is_instance_valid(thing) and not standing.has(key)
-		art.visible = not show
-		hole.visible = show
+		# Its thing has just flown out into the room: the box stays open and
+		# empty until the next one arrives, not back to the flat picture and out
+		# of it again. Not for ever: a thing that cannot be made here never comes.
+		var waiting := in_view and not is_instance_valid(thing) and _regrow.has(key) 			and _dug.has(key) and is_instance_valid(_cubbies.get(key))
+		if waiting and Time.get_ticks_msec() - int(_regrow[key]) > REGROW_KEPT_MS:
+			print("[TileStage] %s: nothing came for its empty box in %d ms, back to its picture" % [key, REGROW_KEPT_MS])
+			_let_go(key)
+			waiting = false
+		art.visible = not (show or waiting)
+		hole.visible = show or waiting
+		if waiting:
+			boxed[key] = true
+			_dig(key, _flat_of(rect, vp, screen), rect.size.x * m_per_px, rect.size.y * m_per_px,
+				float(_dug[key]), curve)
 		if not show:
 			continue
 		standing[key] = true
@@ -656,7 +793,9 @@ func _place() -> void:
 		var thing := (_things[key] as Dictionary)["thing"] as Node3D
 		if is_instance_valid(thing):
 			thing.visible = standing.has(key) and not debug_hide_things
-		var cubby := _cubbies.get(key) as Node3D
+	# Every box, an empty one waiting for its next thing among them.
+	for key: String in _cubbies:
+		var cubby := _cubbies[key] as Node3D
 		if is_instance_valid(cubby):
 			cubby.visible = boxed.has(key)
 	_light.visible = not standing.is_empty()
@@ -698,6 +837,9 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 	var lift := float(_lifts.get(key, 0.0)) * (1.0 - ring)
 	var shift := to_side * sin(ring * PI * 0.5) * 0.40
 	var share := lerpf(1.0, 0.3, ring) * (1.0 - smoothstep(0.8, 1.0, ring))
+	# Growing into a box another just left: from nothing, quick and eased to rest.
+	if _grows.has(key):
+		share *= 1.0 - pow(1.0 - clampf(float(_grows[key]), 0.0, 1.0), 3.0)
 	var facing: Vector3 = FACING.get(str(held["kind"]), Vector3.ZERO)
 	# A thing that stands up (a light gun, a bottle of a console) is seen from
 	# its side already: tipping it toward the eye shows the top of a thin edge.
@@ -736,8 +878,7 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, deepest)
 	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
 	fit *= 1.0 + 0.12 * lift
-	var center_px := rect.get_center()
-	var flat := Vector2((center_px.x / vp.x - 0.5) * screen.x, -(center_px.y / vp.y - 0.5) * screen.y)
+	var flat := _flat_of(rect, vp, screen)
 	# In the middle of its box; pointed at, it comes forward out of it.
 	# Just behind the tile's face, not in the middle of a deep box: seen from
 	# in front of the panel's middle, a thing far back in a box off to one
@@ -752,7 +893,24 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 	if not with_box:
 		return
 
-	# Its box: the mouth exactly behind the tile's hole, the back DEPTH further in.
+	_dig(key, flat, wide, tall, depth, curve)
+
+
+## Where a tile's middle is on the panel, in meters from the panel's own.
+static func _flat_of(rect: Rect2, vp: Vector2, screen: Vector2) -> Vector2:
+	var center_px := rect.get_center()
+	return Vector2((center_px.x / vp.x - 0.5) * screen.x, -(center_px.y / vp.y - 0.5) * screen.y)
+
+
+## key -> how deep its box was dug for the thing that stood in it, before what a
+## bent panel adds: what an empty box is dug to again while it waits.
+var _dug: Dictionary = {}
+
+
+## `key`'s box behind its tile: the mouth exactly behind the tile's hole, the back
+## `depth` further in.
+func _dig(key: String, flat: Vector2, wide: float, tall: float, depth: float, curve: CurvedPanel) -> void:
+	_dug[key] = depth
 	var mouth := curve.surface_pose(flat.x, flat.y, 0.0) if curve != null \
 		else Transform3D(Basis.IDENTITY, Vector3(flat.x, flat.y, 0.0))
 	# On a panel that bends round the player, the hole's left and right edges
@@ -884,6 +1042,11 @@ func _process_stage(delta: float) -> void:
 		if is_equal_approx(lift, goal):
 			continue
 		_lifts[key] = move_toward(lift, goal, delta * 5.0)
+		moving = true
+	for key: String in _grows.keys():
+		_grows[key] = float(_grows[key]) + delta / GROW_TIME
+		if float(_grows[key]) >= 1.0:
+			_grows.erase(key)
 		moving = true
 	# A turn in progress: it runs once the arriving thing has been built.
 	for tile: Control in _live_tiles():

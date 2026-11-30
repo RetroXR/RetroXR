@@ -361,6 +361,13 @@ func _spawn_game(f: Dictionary) -> void:
 		spawn.call({})
 
 
+## The tile whose picture was pressed: what stands in it is what the spawn flies
+## out of the menu (connected ahead of the spawn itself).
+func _note_press(tile: Control, same: bool) -> void:
+	if is_instance_valid(_stage):
+		_stage.note_press(tile, same)
+
+
 func _spawn_case(f: Dictionary) -> void:
 	_view.spawn_case_requested.emit(str(f["local_path"]), str(f["label"]), str(f["systemid"]))
 
@@ -601,6 +608,11 @@ func _bind_tile(tile: Control, index: int) -> void:
 		# The case first, where the player asked for that and the game has one.
 		var case_first: bool = AppPrefs.tile_spawns_case and bool(f["has_case"])
 		picture.tooltip_text = "Spawn it in its case" if case_first else "Spawn it"
+		# What stands in the tile is its case where it has the art for one, and
+		# its cartridge or disc otherwise: the press that makes that same thing
+		# takes it out of the tile, the other form leaves as a copy of itself.
+		var shows_case: bool = bool(f["has_case"]) and _has_case_art(systemid, local_path)
+		hold.clicked.connect(_note_press.bind(tile, case_first == shows_case))
 		if case_first:
 			hold.clicked.connect(_spawn_case.bind(f))
 		else:
@@ -612,6 +624,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 		hold.held.connect(_view._show_cart_spawn_options.bind(systemid, str(f["label"]), _spawner(f), local_path))
 		if bool(f["has_case"]):
 			other.visible = true
+			other.pressed.connect(_note_press.bind(tile, case_first != shows_case))
 			if case_first:
 				other.text = String.chr(DISC_GLYPH)
 				other.tooltip_text = "The disc by itself"

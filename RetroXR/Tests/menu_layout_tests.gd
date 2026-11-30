@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 243
+const EXPECTED_CASES := 254
 
 var _stage: Control = null
 
@@ -612,6 +612,64 @@ func _group_stage() -> void:
 		tile_stage._process(0.1)
 	_ok(not tile_stage._spins.has("a"), "stage/back in its box, it forgets how far it turned")
 	tile_stage._things = {}
+
+	# A tile pressed to spawn gives up what stands in it: that is what flies out
+	# to the object (SpawnFlight), and its box stays for the next one.
+	MenuTileStage.forget_press()
+	_ok(MenuTileStage.take_pressed().is_empty(), "stage/fly/with no tile pressed there is nothing to fly out")
+	var standing := Node3D.new()
+	tile_stage.add_child(standing)
+	standing.position = Vector3(0.2, 0.1, -0.04)
+	standing.scale = Vector3.ONE * 0.5
+	var its_box := MeshInstance3D.new()
+	tile_stage.add_child(its_box)
+	tile_stage._things = {"k|false": {"thing": standing, "kind": "cartridge", "box": AABB()}}
+	tile_stage._cubbies = {"k|false": its_box}
+	tile_stage.note_press(kept)
+	MenuTileStage._pressed_ms -= MenuTileStage.PRESS_KEPT_MS + 1
+	_ok(MenuTileStage.take_pressed().is_empty() and standing.get_parent() == tile_stage,
+		"stage/fly/a press long past leaves its thing in its box")
+	tile_stage.note_press(kept)
+	MenuTileStage.forget_press()
+	_ok(MenuTileStage.take_pressed().is_empty(), "stage/fly/a press that came to nothing is forgotten")
+	tile_stage.note_press(kept)
+	var where := standing.global_transform
+	var left := MenuTileStage.take_pressed()
+	_ok(left.get("thing") == standing and standing.get_parent() == null and (left["at"] as Transform3D).is_equal_approx(where),
+		"stage/fly/the pressed tile's thing is handed over, out of the tree, with where it stood")
+	_ok(not tile_stage._things.has("k|false") and is_instance_valid(its_box) and not its_box.is_queued_for_deletion()
+		and tile_stage._regrow.has("k|false"), "stage/fly/its box stays, waiting for the next one")
+	_ok(MenuTileStage.take_pressed().is_empty(), "stage/fly/one press, one thing")
+	# The next one grows into the box; a thing that follows nothing stands at once.
+	tile_stage._things = {"k|false": {}, "other": {}}
+	tile_stage._grows = {"k|false": 0.0}
+	tile_stage._process(MenuTileStage.GROW_TIME * 0.5)
+	var half := float(tile_stage._grows.get("k|false", -1.0))
+	tile_stage._process(MenuTileStage.GROW_TIME * 0.6)
+	_ok(half > 0.4 and half < 0.6 and not tile_stage._grows.has("k|false") and not tile_stage._grows.has("other"),
+		"stage/fly/the next thing grows into the box and is then at rest")
+	tile_stage._things = {}
+	tile_stage._cubbies = {}
+	standing.free()
+	its_box.free()
+	# The flight: from the tile's place and size to the object's, at its own size.
+	var from_tile := Transform3D(Basis.from_euler(Vector3(0.0, 0.4, 0.0)).scaled(Vector3.ONE * 0.4), Vector3(0.3, 0.2, -0.05))
+	var to_hand := Transform3D(Basis.from_euler(Vector3(0.3, -0.5, 0.1)), Vector3(-0.1, -0.2, 0.6))
+	var mid := SpawnFlight.pose_at(from_tile, to_hand, 0.5)
+	_ok(SpawnFlight.pose_at(from_tile, to_hand, 0.0).is_equal_approx(from_tile)
+		and SpawnFlight.pose_at(from_tile, to_hand, 1.0).is_equal_approx(to_hand)
+		and SpawnFlight.pose_at(from_tile, to_hand, 3.0).is_equal_approx(to_hand),
+		"stage/fly/a flight starts as the tile's thing stood and ends as the object is, at its true size")
+	_ok(mid.basis.get_scale().x > 0.4 and mid.basis.get_scale().x < 1.0 and mid.origin.z > -0.05 and mid.origin.z < 0.6,
+		"stage/fly/and is between the two on the way")
+	# Where a spawn starts: on the player's side of the menu (its +Z), not behind it.
+	var menu_at := Transform3D(Basis.from_euler(Vector3(0.1, 2.0, 0.0)), Vector3(1.0, 1.4, -2.0))
+	var controller: GDScript = load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd")
+	var spot: Vector3 = controller.spawn_spot(menu_at, false)
+	var floor_spot: Vector3 = controller.spawn_spot(menu_at, true)
+	_ok((spot - menu_at.origin).dot(menu_at.basis.z) > 0.2 and is_equal_approx(spot.y, menu_at.origin.y),
+		"stage/fly/a spawned thing starts in front of the menu, level with it")
+	_ok((floor_spot - menu_at.origin).dot(menu_at.basis.z) < -1.0, "stage/fly/and one that stands on the floor, a stride past it")
 	tile_stage.queue_free()
 	kept.queue_free()
 

@@ -29,6 +29,8 @@ var _game := 0
 var _press := ""
 var _live := false
 var _orbit := false
+var _spawn := false
+var _spawn_other := false
 
 
 ## `--system=psx`: that system's own page, its tiles' things in their boxes.
@@ -85,6 +87,12 @@ func _ready() -> void:
 			_live = true
 		elif a == "--orbit":
 			_orbit = true
+		elif a == "--spawn":
+			_spawn = true
+		elif a == "--spawn=other":
+			# The tile's corner button: the game's other form (its case, or its disc).
+			_spawn = true
+			_spawn_other = true
 		elif a == "--romm":
 			_romm = true
 		elif a.begins_with("--search="):
@@ -224,6 +232,10 @@ func _ready() -> void:
 			stage._things.size() if stage != null else 0, view._thumbs.stats()])
 		if _orbit:
 			await _record_orbit(camera, stage, tile)
+			get_tree().quit(0)
+			return
+		if _spawn:
+			await _record_spawn(camera, panel, menu, view, stage, tile)
 			get_tree().quit(0)
 			return
 		await _shoot("live")
@@ -466,6 +478,62 @@ func _record_orbit(camera: Camera3D, stage: Node3D, tile: Control) -> void:
 		img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
 		img.save_png(_out.path_join("f_%05d.png" % i))
 	print("[gamemenu] orbit: %d frames in %s" % [FRAMES, _out])
+
+
+## The tile's picture pressed, as a hand presses it: what stands in it flies out
+## to the cartridge the press made, and the next one grows into the box. The
+## controller's own spawn code places it (no hand here, so it stays where a
+## spawn starts, held still: this scene has no floor). Says where it ended, as
+## the panel sees it: +z is the player's side.
+func _record_spawn(camera: Camera3D, panel: Node3D, menu: Control, view: Variant, stage: Node3D,
+		tile: Control) -> void:
+	var ctl := Node3D.new()
+	ctl.name = "BorrowedController"
+	add_child(ctl)
+	ctl.global_transform = panel.global_transform
+	# Given its script once in the tree: its _ready (the rig's wiring) never runs.
+	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	ctl.set_process(false)
+	ctl.set_physics_process(false)
+	ctl.set_process_input(false)
+	ctl.set_process_unhandled_input(false)
+	menu.spawn_cartridge_requested.connect(ctl._on_spawn_cartridge_requested)
+	view.spawn_case_requested.connect(ctl._on_spawn_case_requested)
+	camera.position = Vector3(0.30, 0.10, 0.95)
+	camera.look_at(Vector3(-0.12, 0.05, 0.12))
+	# A room's light, for what is made: the tiles' things have the stage's own.
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40.0, 25.0, 0.0)
+	add_child(sun)
+	const FRAMES := 150
+	var made: Node3D = null
+	for i in FRAMES:
+		if i == 20:
+			if _spawn_other:
+				(tile.find_child("Other", true, false) as Button).pressed.emit()
+			else:
+				(tile.find_child("HoldPress", true, false) as HoldPress).clicked.emit()
+		if made == null:
+			for node: Node in get_tree().get_nodes_in_group("spawned").slice(0, 1):
+				made = node as Node3D
+				if made is RigidBody3D:
+					(made as RigidBody3D).freeze = true
+				print("[gamemenu] spawn: %s made at frame %d, %s from the panel (+z is the player's side)" % [
+					made.name, i, panel.to_local(made.global_position)])
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		@warning_ignore("integer_division")
+		img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
+		img.save_png(_out.path_join("f_%05d.png" % i))
+	if made == null:
+		print("[gamemenu] spawn: FAIL, nothing was made")
+		return
+	var at := panel.to_local(made.global_position)
+	var flights := get_tree().current_scene.find_children("SpawnFlight*", "", true, false).size()
+	print("[gamemenu] spawn: %s ended %s from the panel, drawn %s, flights left %d, the stage holds %d: %s" % [
+		made.name, at, made.visible, flights, stage._things.size() if is_instance_valid(stage) else -1,
+		"PASS" if at.z > 0.0 and made.visible and flights == 0 else "FAIL"])
 
 
 func _shoot(shot: String) -> void:

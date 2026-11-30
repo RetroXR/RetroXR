@@ -1140,18 +1140,44 @@ func _card_scene_for(family: String) -> PackedScene:
 		_:          return MEMCARD_SCENE
 
 
-## Add obj to the scene, place it 0.5 m in front of the menu, then hand it to
-## whichever hand clicked the spawn button. A full hand
+## Add obj to the scene, place it in front of the menu (SPAWN_IN_FRONT, on the
+## player's side of it), then hand it to whichever hand clicked the spawn button.
+## What stood in the pressed tile flies out to it (SpawnFlight). A full hand
 ## blocks the spawn ("Drop Item From Hand First" in the menu's status bar).
 ## The color the row being spawned was asked for in, for _place_spawned to give
 ## to what it places. Empty for a row spawned as it comes.
 var _spawn_variant := ""
 
 
+## Wait until what flew out of the menu to `obj` has reached it (at once when
+## nothing is flying). What goes INTO a thing is made after this: a case's discs
+## made while the case was still undrawn hung in the air where it was going.
+func _landed(obj: Node) -> void:
+	var flight := SpawnFlight.to(obj)
+	if flight != null:
+		await flight.landed
+
+
+## How far in front of the menu, toward the player, a spawned thing starts.
+const SPAWN_IN_FRONT := 0.3
+## How far past the menu a thing that stands on the floor is put.
+const SPAWN_FLOOR_PAST := 1.3
+
+
+## Where a spawned thing starts, for a menu at `menu` (its +Z faces the player):
+## in front of it, or for a thing that stands on the floor, a stride past it.
+static func spawn_spot(menu: Transform3D, on_floor: bool) -> Vector3:
+	var toward := menu.basis.z
+	toward.y = 0.0
+	toward = toward.normalized() if toward.length_squared() > 0.001 else Vector3.BACK
+	return menu.origin + toward * (-SPAWN_FLOOR_PAST if on_floor else SPAWN_IN_FRONT)
+
+
 func _place_spawned(obj: Node3D, type: String) -> void:
 	var grabber := _spawn_grabber()
 	if grabber != null and _grabber_busy(grabber):
 		obj.queue_free()
+		MenuTileStage.forget_press()
 		var spawn_menu := _get_menu()
 		if spawn_menu:
 			spawn_menu.show_notice("Drop Item From Hand First")
@@ -1163,15 +1189,12 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 	get_tree().current_scene.add_child(obj)
 	obj.add_to_group("spawned")
 	print("[Spawn] spawned %s (%s)" % [obj.name, type])
-	var fwd := -global_transform.basis.z
-	fwd.y = 0.0
-	if fwd.length_squared() < 0.001:
-		fwd = Vector3.FORWARD
-	fwd = fwd.normalized()
 	# A thing too big to hold stands on the floor a stride away instead of being handed to
 	# a hand (an arcade cabinet is 1.8 m tall and weighs what it weighs).
 	var on_floor: bool = obj.has_method("spawns_on_floor") and bool(obj.call("spawns_on_floor"))
-	obj.global_position = global_position + fwd * (1.3 if on_floor else 0.5)
+	# The menu's +Z is the side the player reads. This was `-basis.z * 0.5`, which
+	# is half a meter BEHIND the panel: a thing no hand took appeared back there.
+	obj.global_position = spawn_spot(global_transform, on_floor)
 	if on_floor:
 		obj.global_position.y = _floor_y()
 	# Face the player. Nothing set the basis before this, so every object came
@@ -1188,7 +1211,7 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 		var away := obj.global_position - eye
 		away.y = 0.0
 		if away.length_squared() < 0.001:
-			away = fwd
+			away = -global_transform.basis.z
 		obj.global_rotation = Vector3(0.0, atan2(away.x, away.z) + PI, 0.0)
 	# In a multiplayer session the host registers + broadcasts; a client's
 	# local copy is converted into a spawn request the host executes (the copy
@@ -1214,7 +1237,13 @@ func _place_spawned(obj: Node3D, type: String) -> void:
 			_trail_under_hand(obj, held, grabber)
 
 	if is_instance_valid(obj):
+		# What stood in the tile that was pressed leaves its box for the object.
+		var left := MenuTileStage.take_pressed(obj)
+		if not left.is_empty():
+			SpawnFlight.start(left["thing"] as Node3D, left["at"] as Transform3D, obj)
 		_teach_verbs(obj)
+	else:
+		MenuTileStage.forget_press()
 
 
 ## How far under the hand the rest of a lead starts, and how far above whatever is
@@ -1820,6 +1849,7 @@ func _on_spawn_case_requested(rom_path: String, game_label: String, systemid: St
 	c.case_color = str(pick["color"])
 	c.box_image = img
 	_place_spawned(c, "game_case")
+	await _landed(c)
 	if is_instance_valid(c) and c.is_inside_tree() and not c.is_queued_for_deletion():
 		c.spawn_contents_over_frames(discs)
 
@@ -1871,6 +1901,7 @@ func _on_spawn_media_case_requested(kind: String, media_path: String) -> void:
 	c.case_variant = variant
 	c.box_image = img
 	_place_spawned(c, "game_case")
+	await _landed(c)
 	if is_instance_valid(c) and c.is_inside_tree() and not c.is_queued_for_deletion():
 		c.spawn_contents_over_frames(PackedStringArray([media_path]))
 
