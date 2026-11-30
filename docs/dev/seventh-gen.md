@@ -114,3 +114,44 @@ sockets on the PS3 although `native_ports` is 7.
 OWED, every one of them: a game booted on either (which is also the first test of RPCS3's
 Vulkan path and Xenia's Vulkan negotiation against our VideoHandler), the Quest (offered, never tried: whether a Quest runs either at all is unknown), real console and pad models, power inlets
 (`PowerProfiles` has no row, so both are always powered), the saves.
+
+## Pads on a lead: the DualShock 3 (2026-12-01)
+
+A DualShock 3 has a Mini-B socket, not a cord. A pad says so with `lead_socket` (its
+connector), `lead_socket_anchor` (where the game builds the socket, `LeadPort`) and
+`pairable`, all exports on `RetroController` (`docs/modding.md`, "A pad on a lead").
+It spawns no cord.
+
+**Wired.** The game's USB-A leads' host ends (`PlugA0` of `usb_mini_b_cable`,
+`usb_micro_b_cable`, `usb_c_cable`, `usb_b_cable`) are `PadLeadPlug`s: an `RcaPlug` in
+`controller_plug`, so a console socket whose connector is `usb_a` takes one
+(`SystemPorts.accepts_plug_at`). Its `get_controller()` is LIVE: the pad whose
+`lead_port()` holds the lead's other end (`CompositeCable.other_end`), else null. So
+`SystemPorts` binds the lead for that pad (`_seat_lead`, `_bind_lead`); a lead with
+nothing on its far end is in `plugs` and binds nothing (idle). The pad end moving is
+heard by the pad's socket, which calls `pad_end_changed()` (deferred) on the host end,
+and `SystemPorts.relink_lead` unbinds the old pad and binds the new. The host end keeps
+`seated_system` / `seated_port_index` (the CABINET socket), as `GcLinkPlug` does, so
+`CompositeCable._seat_of` saves it as `ControllerPort<n>` and a restore re-seats both
+ends; the pad's own save entry writes no port while wired (`is_lead_wired`). The PS2's
+USB-A sockets refuse a `PadLeadPlug` (`accepts_usb_plug`).
+
+**Pairing.** Real DS3: on the console's USB cable it pairs; unplugged it plays on
+Bluetooth. Here the rule is checked at the UNPLUG, which is equivalent and keeps no
+pairing state: a `pairable` pad let go by its lead while `is_powered_on` is rebound on
+the same libretro port as an expanded port (`bind(lib, pad, -1, false)`, the Wii U pads'
+`attach_expanded_controller` path, its device left as it was) and recorded in
+`SystemPorts._wireless`. It ends when the console powers off (`_stop_core` ->
+`on_power_off`), when any plug binds that cabinet socket (`_evict_wireless` in `bind`),
+or when the pad is wired again (`_bind_lead` releases it first). A save writes the paired
+port; `restore_port_connection` re-pairs it (`attach_wireless`) only on a console that is
+on, so on a load (consoles off) it does not come back.
+
+**Netplay.** No port event is sent for a lead or a lead pad (`by_lead`): `EV_PORT_PLUG`
+would re-seat by the pad and `EV_PORT_UNPLUG` would pull the lead out of the socket on
+the other peers. Each peer derives the binding from the lead's own `EV_RCA_PLUG/UNPLUG`
+events and the console's power state. Not run in a real session.
+
+`pad_lead_tests` (socket, wired, save, pairing). OWED: a real DS3 model, a core seeing it
+(RPCS3 has never booted here), headset, a session, the PS button reconnecting a pad
+whose pairing a power-off ended.

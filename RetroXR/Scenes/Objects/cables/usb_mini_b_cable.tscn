@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://Scripts/Objects/cables/composite_cable.gd" id="1_cablescript"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/pad_lead_plug.gd" id="2_padlead"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
 [ext_resource type="PackedScene" path="res://imported-assets/connectors/usb_a_plug/usb_a_plug.glb" id="6_usba"]
@@ -35,7 +36,8 @@ cord_colors = PackedColorArray(0.09, 0.09, 0.1, 1)
 ; -- End A --------------------------------------------------------------------
 ; Turned about Y so the cord trails toward the far end: the plug mesh is authored
 ; connector-on-+Z with the cord leaving -Z, which is also VerletRope's plug_exit_axis.
-; USB-A: a console's USB socket takes it (SystemPorts.accepts_usb_plug), as the JVS lead's does.
+; USB-A, a PadLeadPlug: a console whose controller sockets are USB-A takes it, and a pad in the far
+; end's socket is then that socket's pad (SystemPorts.relink_lead).
 [node name="PlugA0" type="RigidBody3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.36)
 collision_layer = 4
@@ -45,7 +47,7 @@ mass = 0.03
 linear_damp = 5.0
 angular_damp = 8.0
 freeze_mode = 1
-script = ExtResource("2_plugscript")
+script = ExtResource("2_padlead")
 connector = "usb_a"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]

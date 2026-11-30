@@ -234,6 +234,17 @@ func _plug_at(e: int, c: int) -> RcaPlug:
 	return (row[c] as RcaPlug) if c >= 0 and c < row.size() else null
 
 
+## The plug at the far end of `plug`'s cord, or null (not this lead's, or a captive
+## far end). A USB lead's host end asks it for the pad its other end is in (PadLeadPlug).
+func other_end(plug: RcaPlug) -> RcaPlug:
+	if plug == null or _plugs.size() < 2:
+		return null
+	for e in [End.A, End.B]:
+		if _plug_at(e, plug.cord) == plug:
+			return _plug_at(1 - e, plug.cord)
+	return null
+
+
 ## The distinct plugs on one end — three on an ordinary end, one on a shared one.
 ## Anything that walks connectors rather than cords wants this: seating them, dropping
 ## them, clamping them to the rope. Anything that walks CORDS still wants _plugs.

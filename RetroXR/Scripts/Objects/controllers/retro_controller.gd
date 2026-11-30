@@ -65,6 +65,35 @@ var device_type: int = RETRO_DEVICE_JOYPAD
 ## length exactly rather than landing on the nearest whole segment.
 @export var cable_length: float = 0.0
 
+## A pad with no cord of its own: the connector of the SOCKET on its shell that a
+## separate lead goes into ("usb_mini_b", "usb_micro_b", "usb_c"), as on a
+## DualShock 3. Empty (the default) is a corded pad. With one, the pad spawns no
+## cord and builds that socket at `lead_socket_anchor`; a USB lead from it to a
+## console's controller socket (a PadLeadPlug in one) makes it that socket's pad,
+## exactly as its own plug would (SystemPorts.relink_lead).
+@export var lead_socket: String = ""
+
+## The node, anywhere under the pad, the socket is built on: its origin at the
+## socket's mouth, its +Z out of the shell, its +Y the connector's key (wide) side.
+## A pad whose scene already carries a Port of that connector uses that instead.
+@export var lead_socket_anchor: String = "LeadSocket"
+
+## Pairs with the console its lead reaches, as a DualShock 3 does: pulled from a
+## powered console, the pad keeps its port over the air until that console powers
+## off or another pad takes the port.
+@export var pairable: bool = false
+
+## The socket scenes the game ships, by connector.
+const LEAD_PORT_SCENES := {
+	"usb_mini_b": "res://Scenes/Objects/cables/usb_mini_b_port.tscn",
+	"usb_micro_b": "res://Scenes/Objects/cables/usb_micro_b_port.tscn",
+	"usb_c": "res://Scenes/Objects/cables/usb_c_port.tscn",
+}
+
+## The lead socket (lead_socket), and the host end of the lead last seated in it.
+var _lead_port: Port = null
+var _lead_host: Node3D = null
+
 # Port connection state
 var _connected_system: RetroSystem = null
 var _port_index: int = -1
@@ -184,7 +213,8 @@ var _pak_port := N64PakPort.new()
 # it wears the primitive box, as its console does. See VmuPort.
 var _vmu_port := VmuPort.new()
 
-@onready var _cable_attach_point: Node3D = $CableAttachPoint
+## The cord's root on the shell. A lead pad (lead_socket) may have none.
+@onready var _cable_attach_point: Node3D = get_node_or_null("CableAttachPoint")
 
 
 func _ready() -> void:
@@ -197,6 +227,7 @@ func _ready() -> void:
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
 	released.connect(_on_released_signal)
+	_build_lead_port()
 	_spawn_cable()
 	_capture = ScrollLockCapture.attach(self, _can_capture,
 		ICON_CAPTURE, ICON_SIZE)
@@ -344,6 +375,9 @@ func grip_anchor(is_left: bool) -> Variant:
 # ── Cable ─────────────────────────────────────────────────────────────────────
 
 func _spawn_cable() -> void:
+	# A lead pad's cord is a lead of its own, in its socket.
+	if uses_lead():
+		return
 	_cable_instance = CONTROLLER_CABLE_SCENE.instantiate()
 	call_deferred("_add_cable_to_scene")
 
@@ -579,6 +613,9 @@ func _drop_all() -> void:
 
 
 func _exit_tree() -> void:
+	# The console re-reads its lead once this pad is gone (or back, if only moved).
+	if is_instance_valid(_lead_host):
+		_lead_host.call_deferred("pad_end_changed")
 	# The captive cable is parented to current_scene so its rope can collide with
 	# the room; it is not a child and would otherwise survive a controller
 	# despawn (including a network despawn) as an orphaned plug and rope.
@@ -648,10 +685,102 @@ func _holders() -> Array:
 
 
 func restore_port_connection(system: RetroSystem, port_index: int) -> void:
+	# A lead pad's wired seat is its lead's to restore; a saved port is a PAIRING.
+	if uses_lead():
+		if not pairable:
+			print("[PadLead] %s: a saved port %d with no lead and no pairing, ignored" % [name, port_index])
+		elif is_node_ready():
+			system.controller_ports().attach_wireless(port_index, self)
+		else:
+			_pending_port_restore = {"system": system, "port_index": port_index}
+			ready.connect(func() -> void:
+				var sys: RetroSystem = _pending_port_restore.get("system")
+				var idx: int = _pending_port_restore.get("port_index", -1)
+				_pending_port_restore = {}
+				if is_instance_valid(sys) and idx >= 0:
+					sys.controller_ports().attach_wireless(idx, self), CONNECT_ONE_SHOT)
+		return
 	if _cable_plug != null:
 		system.restore_controller_plug(port_index, _cable_plug)
 	else:
 		_pending_port_restore = {"system": system, "port_index": port_index}
+
+
+# ── A lead instead of a cord ─────────────────────────────────────────────────
+
+## True for a pad whose cord is a separate lead (lead_socket).
+func uses_lead() -> bool:
+	return not lead_socket.is_empty()
+
+
+## The socket a lead goes into, or null on a corded pad. PadLeadPlug asks it to
+## tell this pad's socket from any other Port on it (the Wii U Pro's charge-only one).
+func lead_port() -> Port:
+	return _lead_port if is_instance_valid(_lead_port) else null
+
+
+## True while this pad's port is held through its lead, not over the air.
+func is_lead_wired() -> bool:
+	var sys := get_connected_system()
+	return uses_lead() and sys != null and sys.controller_ports().wireless_port_of(self) < 0
+
+
+## What a socket on a device answers (Port.get_device walks up to it), so a lead in
+## this pad's socket saves its end against the pad. Nothing routes here.
+func on_av_topology_changed(_links: Array = []) -> void:
+	pass
+
+
+## Find or build the lead socket, and listen to what goes in and out of it.
+func _build_lead_port() -> void:
+	if not uses_lead() or _lead_port != null:
+		return
+	for n: Node in find_children("*", "", true, false):
+		if n is Port and Connectors.of(n) == lead_socket:
+			_lead_port = n as Port
+			break
+	if _lead_port == null:
+		var path := str(LEAD_PORT_SCENES.get(lead_socket, ""))
+		if path.is_empty() or not ResourceLoader.exists(path):
+			push_warning("[PadLead] %s: no socket scene for connector '%s'" % [name, lead_socket])
+			return
+		var anchor := find_child(lead_socket_anchor, true, false) as Node3D
+		if anchor == null:
+			push_warning("[PadLead] %s: no '%s' node; its %s socket is at the pad's origin"
+				% [name, lead_socket_anchor, lead_socket])
+		_lead_port = (load(path) as PackedScene).instantiate() as Port
+		_lead_port.name = "LeadPort"
+		(anchor if anchor != null else self as Node3D).add_child(_lead_port)
+	_lead_port.has_picked_up.connect(_on_lead_seated)
+	_lead_port.has_dropped.connect(_on_lead_left)
+	print("[PadLead] %s: %s socket%s%s" % [name, lead_socket, " (pairs)" if pairable else "",
+		"" if _lead_port.get_parent() == self else " on " + str(_lead_port.get_parent().name)])
+
+
+func _on_lead_seated(what: Node3D) -> void:
+	var host := _host_end_of(what)
+	if is_instance_valid(_lead_host) and _lead_host != host:
+		_lead_host.call_deferred("pad_end_changed")
+	_lead_host = host
+	if host != null:
+		host.call_deferred("pad_end_changed")
+
+
+func _on_lead_left() -> void:
+	if is_instance_valid(_lead_host):
+		_lead_host.call_deferred("pad_end_changed")
+	_lead_host = null
+
+
+## The host end of the lead `plug` belongs to, when that end can carry a pad.
+static func _host_end_of(plug: Node3D) -> Node3D:
+	var end := plug as RcaPlug
+	if end == null or not is_instance_valid(end.cable) or not end.cable.has_method("other_end"):
+		return null
+	var far: Variant = end.cable.call("other_end", end)
+	if far is Node3D and is_instance_valid(far) and (far as Node3D).has_method("relays_pad"):
+		return far as Node3D
+	return null
 
 
 # ── Bindings ──────────────────────────────────────────────────────────────────

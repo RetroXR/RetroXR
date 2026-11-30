@@ -3777,6 +3777,10 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if connected_sys != null and (_multitap_holding(node, node_to_id) != null
 			or _adapter_holding(node, node_to_id) != null):
 		connected_sys = null
+	# A pad wired by its lead (a DualShock 3) comes back with the lead's two ends; only
+	# a PAIRED one saves its port.
+	if connected_sys != null and node is RetroController and (node as RetroController).is_lead_wired():
+		connected_sys = null
 	# The CABINET socket, which is what restore_controller_plug takes — not the
 	# peripheral's own _port_index, which is the libretro port and is pinned to 0
 	# for a mouse on a computer system. Falls back to it for anything the cabinet

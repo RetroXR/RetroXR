@@ -811,6 +811,44 @@ rooted at `LightGun`. Persistence already records its scene path and falls back
 to the generic pad if your mod is gone; nothing extra is needed. What it plugs
 into is below.
 
+#### A pad on a lead (the DualShock 3)
+
+A pad whose cord is a separate lead (a DualShock 3, a Move navigation controller,
+a DualShock 4) has a **socket** instead of a cord. Set three exports on the pad's
+root (`RetroController`, so `AnimatedController` too):
+
+| export | what it does |
+|---|---|
+| `lead_socket` | the socket's connector: `"usb_mini_b"`, `"usb_micro_b"` or `"usb_c"`. Set, the pad grows no cord |
+| `lead_socket_anchor` | the node, anywhere under the pad, the game builds that socket on (default `"LeadSocket"`): its origin at the socket's mouth, its +Z out of the shell, its +Y the connector's key (wide) side. A pad whose scene already has a `Port` of that connector uses it instead |
+| `pairable` | pairs with the console, as a DualShock 3 does (below) |
+
+```
+[node name="DualShock3" type="RigidBody3D"]
+script = ExtResource("ds3_pad.gd")    ; extends AnimatedController
+systemid = "ps3"
+connector = "usb_a"                   ; what the lead's far end fits: the card lists the pad on a USB-A console
+lead_socket = "usb_mini_b"
+pairable = true
+
+[node name="LeadSocket" type="Marker3D" parent="Model"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.004, -0.032)   ; mouth on the top edge, facing out
+```
+
+The game's USB leads (USB-A to Mini-B, Micro-B, USB-C) carry the pad. With the lead's
+USB-A end in a console controller socket that takes `usb_a` (a model whose
+`get_controller_connector()` returns `"usb_a"`) and its other end in the pad, the pad is
+that socket's pad, exactly as if its own plug were there: its player, its input, rumble.
+Either end pulled lets it go; the order the two ends go in does not matter. A save
+keeps the lead's two ends, and the pad comes back on the lead.
+
+**Pairing.** A `pairable` pad pulled from a console that is ON (either end of the lead)
+stays on that port over the air, as a DualShock 3 does once it has been on the console's
+cable. It keeps the port until the console powers off or another pad is wired into that
+socket. Plugged back in, it is on the lead again. A save keeps the paired port, and a
+load pairs it again only to a console that is on (a loaded room's consoles are off, so
+a pairing does not outlive the session).
+
 ### Doors that open
 
 A room or a prop gets a door that opens with one node: a `Node3D` carrying

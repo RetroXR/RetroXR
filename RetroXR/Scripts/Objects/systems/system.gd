@@ -2392,6 +2392,8 @@ func _stop_core() -> void:
 	_release_cache_protection()
 	_audio.on_core_stopped()
 	is_powered_on = false
+	# A pad paired over its lead (a DualShock 3) loses the console with its power.
+	_ports.on_power_off()
 	_game_memory_stopped_ms = Time.get_ticks_msec()
 	attract_session = false
 	# StopContent returned but the core has not finished: a card the core owns is

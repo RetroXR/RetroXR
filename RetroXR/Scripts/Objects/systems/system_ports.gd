@@ -97,6 +97,16 @@ var socket_port_overrides: Dictionary = {}
 ## connector goes into a controller port AND the memory card slot over it.
 var _covered_cards: Dictionary = {}
 
+## Pads on the far end of a lead seated in a cabinet socket (PadLeadPlug): socket ->
+## the pad bound through it. A lead with nothing on its far end is in `plugs` and
+## not here, and binds nothing.
+var _lead_pads: Dictionary = {}
+
+## Pads playing over the air after their lead was pulled from a powered console
+## (a pairable pad, the DualShock 3): libretro port -> pad. Held until this console
+## powers off or another pad takes the port.
+var _wireless: Dictionary = {}
+
 ## Ports a core would otherwise fill on a GUESS, told they are empty at every core
 ## start unless something in the room is on them. A port the room never announces
 ## stays at the core's own default, which for the NES cores is "Auto": fceumm then
@@ -374,9 +384,10 @@ func accepts_accessory_plug(obj: Node3D) -> bool:
 	return not spec.is_empty() and Connectors.of(obj) == str(spec.get("connector", ""))
 
 
-## USB gate: a USB-A plug, and nothing else.
+## USB gate: a USB-A plug, and nothing else. A pad's lead is not a USB device
+## here (a DualShock 3 is nothing to a PlayStation 2).
 func accepts_usb_plug(obj: Node3D) -> bool:
-	return Connectors.of(obj) == Connectors.USB_A
+	return Connectors.of(obj) == Connectors.USB_A and not is_pad_lead(obj)
 
 
 # --- What the core is told ---
@@ -1043,6 +1054,9 @@ func cabinet_port_of(peripheral: Node) -> int:
 
 func on_port_snapped(port_index: int, controller: Node3D) -> void:
 	_host.get_model().play_port_plug_insert(controller, zones[port_index])
+	if is_pad_lead(controller):
+		_seat_lead(port_index, controller)
+		return
 	var device_type: int = controller.get("device_type") if "device_type" in controller else 1
 	# The libretro port a peripheral drives isn't always its cabinet slot: on
 	# computer systems the mouse is forced to port 0 (where those cores poll it),
@@ -1097,6 +1111,9 @@ func on_port_released(port_index: int) -> void:
 	if not is_instance_valid(plug):
 		print("[RetroSystem] port %d emptied with no plug recorded" % port_index)
 		return
+	if is_pad_lead(plug):
+		_pull_lead(port_index, plug)
+		return
 	var device_type: int = plug.get("device_type") if "device_type" in plug else 1
 	_free_spanned(port_index, plug, device_type)
 	if covers_card_slot_of(plug):
@@ -1104,6 +1121,176 @@ func on_port_released(port_index: int) -> void:
 	# Clear the SAME libretro port the snap set (a computer mouse claimed port 0,
 	# not its cabinet slot; a computer keyboard claimed none).
 	unbind(libretro_port_for(device_type, port_index), plug, port_index)
+
+
+# --- Pads on a lead (PadLeadPlug, RetroController.lead_socket) ---
+#
+# A pad with a socket instead of a cord (the DualShock 3) is the pad of whatever
+# controller socket its lead's host end is in: bound when both ends are seated,
+# let go when either end leaves. A PAIRABLE pad pulled while the console is on
+# stays on that libretro port over the air (_wireless) until the console powers
+# off or another pad takes the port. Every peer derives all of it from the lead's
+# seat events and the power state, so none of it sends a port event.
+
+## True for the host end of a lead that can carry a pad (PadLeadPlug).
+static func is_pad_lead(plug: Variant) -> bool:
+	return is_instance_valid(plug) and (plug as Object).has_method("relays_pad")
+
+
+## True for a pad whose cord is a separate lead (RetroController.lead_socket).
+static func is_lead_pad(node: Variant) -> bool:
+	if not is_instance_valid(node) or not ("lead_socket" in (node as Object)):
+		return false
+	return not str((node as Object).get("lead_socket")).is_empty()
+
+
+## True when a port is bound through a lead, or to a lead pad on the air.
+static func by_lead(plug: Variant) -> bool:
+	return is_pad_lead(plug) or is_lead_pad(plug)
+
+
+static func _device_of(pad: Node) -> int:
+	return int(pad.get("device_type")) if is_instance_valid(pad) and "device_type" in pad else 1
+
+
+## A lead's host end went into socket `i`: the socket's plug, bound for the pad on
+## its far end, or idle with none.
+func _seat_lead(i: int, plug: Node3D) -> void:
+	plugs[i] = plug
+	_host.add_collision_exception_with(plug)
+	plug.call("on_lead_seated", _host, i)
+	var pad := controller_of(plug)
+	if pad == null:
+		print("[PadLead] %s socket %d: lead seated, nothing on its far end (idle)" % [_host.systemid, i])
+		return
+	_bind_lead(i, plug, pad)
+
+
+func _pull_lead(i: int, plug: Node3D) -> void:
+	var was: Variant = _lead_pads.get(i)
+	var had := _lead_pads.has(i)
+	_lead_pads.erase(i)
+	if had and is_instance_valid(was):
+		_unbind_lead(i, plug, was as Node3D)
+	elif had:
+		unbind(libretro_port_for(RetroSystem.RETRO_DEVICE_JOYPAD, i), plug, i)
+	else:
+		_host.remove_collision_exception_with(plug)
+	plug.call("on_lead_pulled")
+	print("[PadLead] %s socket %d: lead pulled" % [_host.systemid, i])
+
+
+func _bind_lead(i: int, plug: Node3D, pad: Node3D) -> void:
+	# Wired again: off the air wherever it was paired.
+	var held_by: Variant = pad.call("get_connected_system") if pad.has_method("get_connected_system") else null
+	if held_by is RetroSystem and is_instance_valid(held_by):
+		(held_by as RetroSystem).controller_ports().release_wireless(pad)
+	_lead_pads[i] = pad
+	print("[PadLead] %s socket %d: %s is on the lead's far end" % [_host.systemid, i, pad.name])
+	bind(libretro_port_for(_device_of(pad), i), plug, i)
+
+
+## Let go of the pad bound through the lead in socket `i`. A pairable one pulled
+## with the console on stays on the same port over the air, its device unchanged.
+func _unbind_lead(i: int, plug: Node3D, pad: Node3D) -> void:
+	var lib := libretro_port_for(_device_of(pad), i)
+	var stays: bool = "pairable" in pad and bool(pad.get("pairable")) and _host.is_powered_on
+	unbind(lib, plug, i, not stays)
+	if not stays:
+		return
+	print("[PadLead] %s: %s's lead pulled with the console on; it stays paired on port %d"
+		% [_host.systemid, pad.name, lib])
+	bind(lib, pad, -1, false)
+	_wireless[lib] = pad
+
+
+## The far end of a seated lead moved (PadLeadPlug.pad_end_changed): bind the pad
+## now behind it, letting go of the one that was.
+func relink_lead(plug: Node3D) -> void:
+	var i := cabinet_port_of_plug(plug)
+	if i < 0 or i >= zones.size():
+		return
+	var had := _lead_pads.has(i)
+	var was: Variant = _lead_pads.get(i)
+	var now := controller_of(plug)
+	if (had and is_instance_valid(was) and was == now) or (not had and now == null):
+		return
+	_lead_pads.erase(i)
+	if had:
+		if is_instance_valid(was):
+			_unbind_lead(i, plug, was as Node3D)
+		else:
+			unbind(libretro_port_for(RetroSystem.RETRO_DEVICE_JOYPAD, i), plug, i)
+		# Still seated: unbind took the console's exception with it.
+		_host.add_collision_exception_with(plug)
+	if now != null:
+		_bind_lead(i, plug, now)
+	else:
+		print("[PadLead] %s socket %d: nothing on the lead's far end now (idle)" % [_host.systemid, i])
+
+
+## The libretro port `pad` holds over the air on this console, or -1.
+func wireless_port_of(pad: Node) -> int:
+	for p: int in _wireless:
+		if _wireless[p] == pad:
+			return p
+	return -1
+
+
+## Put a pairable lead pad on `lib_port` over the air: a restored room's paired pad.
+## Refused (false) with the console off or the port taken.
+func attach_wireless(lib_port: int, pad: Node3D) -> bool:
+	if lib_port < 0 or lib_port >= controllers.size() or not is_instance_valid(pad):
+		print("[PadLead] wireless attach refused: port %d" % lib_port)
+		return false
+	if not _host.is_powered_on:
+		print("[PadLead] %s: %s not paired on port %d: the console is off" % [_host.systemid, pad.name, lib_port])
+		return false
+	var held := port_holder(lib_port)
+	if held == pad:
+		return true
+	if held != null:
+		print("[PadLead] %s: %s not paired on port %d: %s holds it" % [_host.systemid, pad.name, lib_port, held.name])
+		return false
+	release_wireless(pad)
+	bind(lib_port, pad, -1)
+	_wireless[lib_port] = pad
+	print("[PadLead] %s: %s paired on port %d" % [_host.systemid, pad.name, lib_port])
+	return true
+
+
+## Take `pad` off the air on this console, if it is on it.
+func release_wireless(pad: Node, announce := true) -> void:
+	var p := wireless_port_of(pad)
+	if p >= 0:
+		_drop_wireless(p, announce, "released")
+
+
+func _drop_wireless(lib_port: int, announce: bool, why: String) -> void:
+	var pad: Variant = _wireless.get(lib_port)
+	_wireless.erase(lib_port)
+	print("[PadLead] %s port %d: paired pad let go (%s)" % [_host.systemid, lib_port, why])
+	if is_instance_valid(pad):
+		unbind(lib_port, pad as Node3D, -1, announce)
+	elif lib_port < controllers.size():
+		controllers[lib_port] = null
+
+
+## A pad taking `lib_port` by wire bumps a paired pad off it; `keep` is the one
+## taking it.
+func _evict_wireless(lib_port: int, keep: Node) -> void:
+	if not _wireless.has(lib_port):
+		return
+	var held: Variant = _wireless[lib_port]
+	if is_instance_valid(held) and held == keep:
+		return
+	_drop_wireless(lib_port, false, "another pad took the port")
+
+
+## The console powered off: every paired pad lets go.
+func on_power_off() -> void:
+	for p: int in _wireless.keys():
+		_drop_wireless(p, false, "the console powered off")
 
 
 ## Bind a peripheral to a libretro port, from either direction: `cabinet_index`
@@ -1124,6 +1311,8 @@ func bind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := tr
 	var device_type: int = plug.get("device_type") if "device_type" in plug else 1
 	var announce := device_type
 	if cabinet_index >= 0:
+		# A wired pad takes its socket's port from a pad playing on there wirelessly.
+		_evict_wireless(lib_port, controller_of(plug))
 		_host.add_collision_exception_with(plug)
 		# The plug itself is kept for the release path, which is handed nothing.
 		plugs[cabinet_index] = plug
@@ -1158,8 +1347,11 @@ func bind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := tr
 	# the original digital pad). No-ops unless the core exposes such an option.
 	apply_pad_type_option(lib_port, ctrl)
 	apply_pak_option(lib_port, ctrl)
-	NetworkManager.report_event(NetEvents.Event.EV_PORT_PLUG,
-		{"sys": _host, "ctrl": ctrl, "port": slot})
+	# A pad on a lead, wired or paired, is each peer's to derive from the lead's own
+	# seat events and the power state: a port event would also pull the lead.
+	if not by_lead(plug):
+		NetworkManager.report_event(NetEvents.Event.EV_PORT_PLUG,
+			{"sys": _host, "ctrl": ctrl, "port": slot})
 
 
 ## Release a peripheral from a libretro port. See bind for `cabinet_index`.
@@ -1185,7 +1377,8 @@ func unbind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := 
 		else:
 			set_device(lib_port, RetroSystem.RETRO_DEVICE_NONE)
 	_tell_unplugged(plug)
-	NetworkManager.report_event(NetEvents.Event.EV_PORT_UNPLUG, {"sys": _host, "port": slot})
+	if not by_lead(plug):
+		NetworkManager.report_event(NetEvents.Event.EV_PORT_UNPLUG, {"sys": _host, "port": slot})
 
 
 ## What a socket was handed, unwrapped to the peripheral behind it.
