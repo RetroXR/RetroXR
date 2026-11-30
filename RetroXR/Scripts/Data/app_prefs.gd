@@ -242,9 +242,12 @@ var group_by_maker: bool = true
 var collapsed_makers: PackedStringArray = []
 ## A system's games as tiles (a picture a game) rather than a list of rows.
 var game_tiles: bool = true
-## A disc game's tile spawns the game in its CASE when pressed, and the bare
-## disc from the small button, rather than the other way about.
-var tile_spawns_case: bool = false
+## A disc game's tile spawns the bare DISC when pressed, and the game in its
+## case from the small button. Off, the default (2026-12-01), it is the other
+## way about: the tile shows the case, and the press gives what the tile shows.
+## It was `tile_spawns_case`, off by default, which a saved file may still hold;
+## that key is not read, so everyone starts from the new default.
+var tile_spawns_disc: bool = false
 ## The thing itself stands in front of each game's tile, in the room
 ## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
 ## Off: a tile shows its flat art, the label or the cover, and nothing is built.
@@ -667,7 +670,7 @@ func load_prefs() -> void:
 	group_by_maker      = JsonStore.get_bool(data, "group_by_maker",      group_by_maker)
 	collapsed_makers    = PackedStringArray(JsonStore.get_strings(data, "collapsed_makers"))
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
-	tile_spawns_case    = JsonStore.get_bool(data, "tile_spawns_case",    tile_spawns_case)
+	tile_spawns_disc    = JsonStore.get_bool(data, "tile_spawns_disc",    tile_spawns_disc)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
@@ -731,7 +734,7 @@ func _prefs_dict() -> Dictionary:
 		"group_by_maker":    group_by_maker,
 		"collapsed_makers":  collapsed_makers,
 		"game_tiles":        game_tiles,
-		"tile_spawns_case":  tile_spawns_case,
+		"tile_spawns_disc":  tile_spawns_disc,
 		"menu_live_3d":      menu_live_3d,
 		"menu_theme":        menu_theme,
 		"mods_auto_install": mods_auto_install,

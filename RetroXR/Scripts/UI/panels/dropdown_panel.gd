@@ -171,11 +171,13 @@ func _follow_host() -> void:
 		return
 	if not is_instance_valid(_host_curve):
 		position = _flat_at
+		_arrive()
 		if _curve != null:
 			_curve.set_curved(false, false)
 		return
 
 	transform = _host_curve.surface_pose(_flat_at.x, _flat_at.y, Z_OFFSET)
+	_arrive()
 	if _curve == null:
 		return
 
@@ -188,6 +190,14 @@ func _follow_host() -> void:
 	else:
 		_curve.curve_radius = maxf(r - Z_OFFSET, 0.05)
 		_curve.set_curved(true, false)
+
+
+## The card is PUT where it is shown, never moved there: with physics
+## interpolation on, a card opened over another game was drawn for a frame on
+## its way from where it last stood (it slid in from the last tile's place).
+func _arrive() -> void:
+	if is_inside_tree():
+		reset_physics_interpolation()
 
 
 ## Build the quad, its SubViewport, the arc mesh and the option scene now,

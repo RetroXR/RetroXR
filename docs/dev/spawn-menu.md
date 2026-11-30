@@ -184,7 +184,7 @@ flies out to it (`SpawnFlight`, `Scripts/Effects/spawn_flight.gd`).
   `forget_press`.
 - **`same` is false when the press makes something other than the tile shows.** A disc
   game's tile shows its CASE where it has case art, and a plain press makes the DISC
-  (`AppPrefs.tile_spawns_case` off). Then the case stays in its box and a copy made of the
+  (`AppPrefs.tile_spawns_disc` on; off, the default since 2026-12-01, the press makes the case). Then the case stays in its box and a copy made of the
   object itself (`MenuThumbBaker.make_twin`) leaves the tile's face. The same when no thing
   stands in the tile. With Live 3D off there is no stage and no flight.
 - **The box refills.** The key is marked `_regrow`: its box stays open and empty (not back

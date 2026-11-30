@@ -643,7 +643,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 	else:
 		art.modulate.a = 1.0
 		# The case first, where the player asked for that and the game has one.
-		var case_first: bool = AppPrefs.tile_spawns_case and bool(f["has_case"])
+		var case_first: bool = not AppPrefs.tile_spawns_disc and bool(f["has_case"])
 		picture.tooltip_text = "Spawn it in its case" if case_first else "Spawn it"
 		# What stands in the tile is its case where it has the art for one, and
 		# its cartridge or disc otherwise: the press that makes that same thing

@@ -1669,17 +1669,18 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	if as_tiles and MediaDimensions.is_disc_system(systemid) and not ArcadeDiscs.applies(systemid):
 		var case_btn := Button.new()
 		case_btn.toggle_mode = true
-		case_btn.set_pressed_no_signal(AppPrefs.tile_spawns_case)
+		case_btn.set_pressed_no_signal(AppPrefs.tile_spawns_disc)
 		case_btn.text = String.chr(MenuIcons.CASE)
 		case_btn.add_theme_font_override("font", MenuIcons.symbols())
 		case_btn.add_theme_font_size_override("font_size", 24)
 		case_btn.custom_minimum_size = Vector2(64, 52)
 		case_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-		case_btn.tooltip_text = "On: pressing a game spawns it in its case, and the small button the bare disc"
+		case_btn.tooltip_text = "On: pressing a game spawns the bare disc, and the small button its case.
+Off: the game in its case, and the small button the disc."
 		case_btn.toggled.connect(func(on: bool) -> void:
-			AppPrefs.tile_spawns_case = on
+			AppPrefs.tile_spawns_disc = on
 			AppPrefs.save_prefs()
-			print("[Menu] a game tile spawns %s first" % ("the case" if on else "the disc"))
+			print("[Menu] a game tile spawns %s first" % ("the disc" if on else "the case"))
 			if is_instance_valid(_romm_list):
 				_romm_list.rebind_visible())
 		toolbar.add_child(case_btn)
