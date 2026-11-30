@@ -428,6 +428,18 @@ func has_start_stop_button() -> bool:
 	return not is_handheld()
 
 
+## How THIS model loads discs, when it is not how its platform does: a
+## MediaDimensions.LOADER_TRAY for a top-loading lid on a slot-loading platform
+## (the PlayStation 3 Super Slim, CECH-4000, on `ps3`), LOADER_SLOT for the
+## reverse. -1 (the default) keeps the platform's (MediaDimensions.disc_loader).
+## Read once, as the console builds its drive; a cartridge platform ignores it.
+## A lid model then drives its lid as any lid console does: play_open/play_close
+## from the OPEN button, or a VRHinge/VRSlider of its own reporting through
+## RetroSystem.request_tray_state (has_eject_button false for one with no button).
+func disc_loader() -> int:
+	return -1
+
+
 ## Whether the cabinet's generic OPEN/EJECT button should appear on a system that
 ## has a disc loader. Override to false when the shell models its own release
 ## control and mounts a widget on it (the PSP's sprung OPEN latch), so the two

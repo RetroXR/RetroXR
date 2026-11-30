@@ -95,6 +95,15 @@ func build(bespoke: bool, eject_button: VRButton, cartridge_slot: XRToolsSnapZon
 	# closed-by-default tray; slot loaders (PS2) get an always-open slot with
 	# an EJECT button. Cartridge systems hide the button entirely.
 	loader = MediaDimensions.disc_loader(systemid)
+	# A model of the platform can load another way (the PS3 Super Slim's lid).
+	var own := model.disc_loader() if model != null else -1
+	if own >= 0 and own != loader:
+		if loader == MediaDimensions.LOADER_NONE \
+				or not (own == MediaDimensions.LOADER_TRAY or own == MediaDimensions.LOADER_SLOT):
+			print("[RetroSystem] %s: model's disc loader %d ignored (platform loader %d)" % [systemid, own, loader])
+		else:
+			print("[RetroSystem] %s: model loads discs by %d, not the platform's %d" % [systemid, own, loader])
+			loader = own
 	var has_loader := loader != MediaDimensions.LOADER_NONE
 	# A shell that models its own release control (the PSP's sprung OPEN latch)
 	# opts out — it drives request_tray_state directly.

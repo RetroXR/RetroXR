@@ -465,6 +465,22 @@ Three separate things, and only two are yours.
 `disc_diameter` is what makes a platform a disc system. Without this your carts
 come out a default size and your discs do not exist.
 
+**One model that loads discs another way** than its platform (the PlayStation 3
+Super Slim's sliding lid on `ps3`, whose other models draw the disc in through a
+slot) says so from its model script, and the platform keeps its own:
+
+```gdscript
+func disc_loader() -> int:
+	return MediaDimensions.LOADER_TRAY   # or LOADER_SLOT; -1 (the default) is the platform's
+```
+
+A lid then works as on every lid console: the OPEN button calls your `play_open()` /
+`play_close()`, or, for a lid the hand moves (`has_eject_button()` false), your
+`VRHinge` / `VRSlider` reports it with `host.request_tray_state(open)`. Save
+`get_lid_angle_deg()` / `set_lid_angle_deg()` and answer `is_lid_open()` so a load
+comes back with the lid where it was. The disc sits where the cartridge slot is put
+(`configure_cartridge_slot`); a cartridge platform ignores the hook.
+
 **A real cart model** is optional — with none, the cart is a procedural box sized
 from `cart_size`. If you ship a GLB, two rules: the body runs **+Y from the
 connector with the label on +Z**, and the swappable label face **must be named

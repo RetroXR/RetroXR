@@ -155,3 +155,17 @@ events and the console's power state. Not run in a real session.
 `pad_lead_tests` (socket, wired, save, pairing). OWED: a real DS3 model, a core seeing it
 (RPCS3 has never booted here), headset, a session, the PS button reconnecting a pad
 whose pairing a power-off ended.
+
+## A model's own disc loader: the Super Slim (2026-12-01)
+
+`SLOT_LOAD_SYSTEMS` has `ps3`, which is right for the fat and Slim models and wrong for
+the CECH-4000 Super Slim, a top loader under a sliding lid. `RetroSystemModel.disc_loader()`
+(default -1) lets a model answer `LOADER_TRAY` or `LOADER_SLOT` in place of the
+platform's; `SystemTray.build` reads it once, logs the switch, and ignores it on a
+cartridge platform (LOADER_NONE stays). The platform's `MediaDimensions.disc_loader` is
+untouched, so the stand-in box and every other PS3 model keep the slot. A bespoke lid
+model is then an ordinary lid console: MediaTray gates the well, the OPEN button calls
+`play_open`/`play_close`, a hand-driven lid reports through `request_tray_state`
+(the PSone's path), `get/set_lid_angle_deg` + `is_lid_open` save it. `system_tests`
+loader/ (a fixture model on `ps3` gets a MediaTray and OPEN; the placeholder keeps the
+MediaSlot; `nes` ignores it).

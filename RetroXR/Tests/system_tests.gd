@@ -131,6 +131,7 @@ func _ready() -> void:
 	_test_own_console_cards()
 	await _test_dreamcast_pointer()
 	await _test_model_variant()
+	await _test_model_disc_loader()
 	await _test_power_led()
 	await _test_screen_lit()
 	await _test_retired_model()
@@ -543,6 +544,46 @@ func _test_model_variant() -> void:
 	_ok(not pad.has_meta(SystemModelRegistry.VARIANT_KEY) and not store.serialize_node(pad, 4, {pad: 4}).has("model_variant"),
 		"colors/taken off, nothing is kept and nothing is saved")
 	for node: Node in [made[0], made[1], lid, pad]:
+		node.queue_free()
+	await get_tree().process_frame
+	SystemModelRegistry.drop_mod(OWNER)
+
+
+## A model of a platform can load discs another way than the platform: the PS3
+## Super Slim's lid on `ps3`, a slot-loading platform. The platform's own console
+## keeps the slot, and a cartridge platform ignores the hook.
+func _test_model_disc_loader() -> void:
+	const OWNER := "sys.loader"
+	const MODEL := "sys.loader:superslim"
+	const CART := "sys.loader:cart"
+	_eq(SystemModelRegistry.register_mod_row(MODEL, {"platform": "ps3", "label": "Lid",
+		"script": "res://Tests/top_loader_model_fixture.gd"}, OWNER), "", "loader/the lid model's row registers")
+	_eq(SystemModelRegistry.register_mod_row(CART, {"platform": "nes", "label": "Lid NES",
+		"script": "res://Tests/top_loader_model_fixture.gd"}, OWNER), "", "loader/and on a cartridge platform")
+	var sys_scene := load("res://Scenes/Objects/system.tscn") as PackedScene
+	var made: Array[RetroSystem] = []
+	for pair: Array in [["ps3", SystemModelRegistry.PLACEHOLDER_ID], ["ps3", MODEL], ["nes", CART]]:
+		var sys := sys_scene.instantiate() as RetroSystem
+		sys.systemid = pair[0]
+		sys.model_id = pair[1]
+		sys.freeze = true
+		sys.position = Vector3(20.0 + made.size(), 1.0, 0.0)
+		add_child(sys)
+		made.append(sys)
+	for i in range(10):
+		await get_tree().process_frame
+	var plain := made[0].disc_tray()
+	_eq(plain.loader, MediaDimensions.LOADER_SLOT, "loader/the platform's own PS3 slot-loads")
+	_ok(plain.media_slot != null and plain.media_tray == null, "loader/through a MediaSlot")
+	var lid := made[1].disc_tray()
+	_eq(lid.loader, MediaDimensions.LOADER_TRAY, "loader/a model that says so loads under a lid")
+	_ok(lid.media_tray != null and lid.media_slot == null, "loader/through a MediaTray, no slot")
+	_ok(not lid.front_tray and not lid.open, "loader/a lid, not a front tray, and shut")
+	var label := made[1].get_node_or_null("EjectButton/ButtonLabel") as Label3D
+	_ok(label != null and label.text == "OPEN", "loader/its button says OPEN", label.text if label != null else "no label")
+	_eq(MediaDimensions.disc_loader("ps3"), MediaDimensions.LOADER_SLOT, "loader/the platform still slot-loads")
+	_eq(made[2].disc_tray().loader, MediaDimensions.LOADER_NONE, "loader/a cartridge platform ignores the hook")
+	for node: Node in made:
 		node.queue_free()
 	await get_tree().process_frame
 	SystemModelRegistry.drop_mod(OWNER)
