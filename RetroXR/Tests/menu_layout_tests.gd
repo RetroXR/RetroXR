@@ -801,8 +801,8 @@ func _group_mod_menu() -> void:
 	var saved: Variant = _snapshot_file(settings_file)
 	if FileAccess.file_exists(settings_file):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_file))
-	_eq(SpawnMenu2D.page_ids().size(), 9, "modmenu/the menu has nine pages of its own")
-	_eq(MenuThemeCatalog.PAGE_IDS, SpawnMenu2D.page_ids(), "modmenu/and the theme catalog names the same nine")
+	_eq(SpawnMenu2D.page_ids().size(), 10, "modmenu/the menu has ten pages of its own")
+	_eq(MenuThemeCatalog.PAGE_IDS, SpawnMenu2D.page_ids(), "modmenu/and the theme catalog names the same ten")
 
 	var api := _mod_api("t.menu")
 	# ── a theme ──

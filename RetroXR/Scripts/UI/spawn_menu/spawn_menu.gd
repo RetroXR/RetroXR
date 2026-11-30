@@ -155,7 +155,10 @@ const PAGES := [
 		"hint": "Picture quality and performance"},
 	{"id": "options", "label": "OPTIONS", "short": "Options", "icon": 0xF0493, "group": "settings",
 		"hint": "Everything else"},
-	{"id": "about", "label": "ABOUT", "short": "About", "icon": 0xF02FC, "group": "about",
+	# The two at the foot of the rail, apart from the rest (`foot`).
+	{"id": "activity", "label": "ACTIVITY", "short": "Activity", "icon": 0xF0AE, "group": "about", "foot": true,
+		"hint": "Downloads, syncs and scraping: what is running, what finished and what failed"},
+	{"id": "about", "label": "ABOUT", "short": "About", "icon": 0xF02FC, "group": "about", "foot": true,
 		"hint": "Credits, updates and the welcome page"},
 ]
 
@@ -170,6 +173,15 @@ var _active_scroll:        ScrollContainer = null
 
 ## What is going on in the background, along the menu's bottom edge.
 var _status_line: MenuStatusLine = null
+var _activity_view: SpawnMenuActivityView = null
+
+
+## The Activity page's button wears the record's summary: a ring of the overall
+## progress and a count, red while a failure has not been looked at. A method,
+## not a lambda: the record outlives this menu.
+func _show_activity_summary() -> void:
+	if _shell != null:
+		_shell.set_activity(Activity.summary())
 
 
 func _ready() -> void:
@@ -562,6 +574,13 @@ func _build_ui() -> void:
 	content.add_child(_about_view)
 	_about_view.welcome_requested.connect(func() -> void: welcome_requested.emit())
 
+	_activity_view = SpawnMenuActivityView.create(Activity)
+	_activity_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(_activity_view)
+	# The page's button says how much is going on without being opened.
+	Activity.summary_changed.connect(_show_activity_summary)
+	_show_activity_summary()
+
 	_build_mod_pages(content)
 	_sounds = MenuSounds.create(self, MenuThemeCatalog.row_of(MenuTheme.active_id()))
 	if _sounds != null:
@@ -633,13 +652,14 @@ func _theme_guard_clear() -> void:
 		_theme_note = ""
 
 
-## The built-in pages, then each page a mod put on the rail, with About last.
+## The built-in pages, then each page a mod put on the rail, with the foot's
+## two (Activity, About) last.
 func _all_pages() -> Array:
 	var out: Array = []
-	var about: Dictionary = {}
+	var foot: Array = []
 	for page: Dictionary in PAGES:
-		if str(page["id"]) == "about":
-			about = page
+		if bool(page.get("foot", false)):
+			foot.append(page)
 		else:
 			out.append(page)
 	for page_id: String in MenuPageCatalog.pages_under(""):
@@ -648,8 +668,7 @@ func _all_pages() -> Array:
 		out.append({"id": page_id, "label": str(spec["label"]).to_upper(), "short": str(spec["label"]),
 			"icon": icon if icon > 0 else 0xF0431, "group": "mod",
 			"hint": "From the mod %s" % MenuPageCatalog.owner_of(page_id)})
-	if not about.is_empty():
-		out.append(about)
+	out.append_array(foot)
 	return out
 
 
@@ -698,6 +717,7 @@ func show_page(page_id: String) -> void:
 		"graphics": _show_graphics_view()
 		"options": _show_options_view()
 		"about": _show_about_view()
+		"activity": _show_view(_activity_view, _activity_view, "activity")
 		_:
 			if _extra_pages.has(page_id):
 				_show_view(null, _extra_pages[page_id] as ScrollContainer, page_id)
@@ -723,7 +743,7 @@ func nav_pages() -> Array:
 func _show_view(view: Control, scroll: ScrollContainer, page_id: String) -> void:
 	# A page of a mod's own, or a theme's scene in place of the built-in one.
 	var extra := _extra_pages.get(page_id) as Control
-	for v: Control in [_spawn_view, _cores_view, _controls_view, _options_view, _graphics_view, _scene_view, _net_view, _mods_view, _about_view]:
+	for v: Control in [_spawn_view, _cores_view, _controls_view, _options_view, _graphics_view, _scene_view, _net_view, _mods_view, _about_view, _activity_view]:
 		v.visible = v == view and extra == null
 	for id: String in _extra_pages:
 		(_extra_pages[id] as Control).visible = id == page_id

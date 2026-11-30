@@ -13,9 +13,12 @@
 ##   press/    cancel and retry reach whoever started the job
 ##   note/     a line with no job: its tone's time, keyed replacement, expiry
 ##   line/     the menu's status line (MenuStatusLine): what it says of all that
+##   page/     the Activity page: its rows, what is patched and what is built
+##             again, and its buttons
+##   button/   the page's button on the rail: its ring and its count
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 50
+const EXPECTED_CASES := 67
 
 var _heard: Array = []
 
@@ -33,6 +36,8 @@ func _ready() -> void:
 	_press()
 	_notes()
 	_line()
+	_page()
+	_button()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -223,3 +228,99 @@ func _line() -> void:
 	_eq(line.get_combined_minimum_size().y, height, "line/and through all of it the line is one height")
 	line.free()
 	log.free()
+
+
+func _labels(node: Node) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for label: Label in node.find_children("*", "Label", true, false):
+		if not label.text.is_empty() and label.is_visible_in_tree():
+			out.append(label.text)
+	return out
+
+
+func _button_named(node: Node, text: String) -> Button:
+	for btn: Button in node.find_children("*", "Button", true, false):
+		if btn.text == text:
+			return btn
+	return null
+
+
+func _page() -> void:
+	var log := _new()
+	var view := SpawnMenuActivityView.create(log)
+	add_child(view)
+	_ok(" ".join(_labels(view)).contains("Nothing is running"), "page/with nothing on the record it says so")
+	var pressed: Array = []
+	log.begin("a", "download", "Air Combat", {"group": "romm:dl", "progress": 0.42, "detail": "310 MB of 740 MB",
+		"cancel": func() -> void: pressed.append("cancel a")})
+	log.begin("s", "sync", "Syncing PlayStation", {"figure": "1,000 / 10,716", "progress": 0.09})
+	view._refresh()
+	var said := _labels(view)
+	_ok(said.has("RUNNING (2)") and said.has("Air Combat") and said.has("310 MB of 740 MB") and said.has("42%")
+		and said.has("1,000 / 10,716"), "page/each running job is a row: its name, its words and how far", str(said))
+	_ok(_button_named(view, "Cancel") != null and view.find_children("*", "Button", true, false).size() == 1,
+		"page/a job has a Cancel only when whoever started it gave one")
+	_button_named(view, "Cancel").pressed.emit()
+	_eq(pressed, ["cancel a"], "page/and pressing it reaches them")
+	# A job that only moved is patched where it stands, not built again.
+	var row_before: Variant = (view._rows["a"] as Dictionary)["bar"]
+	log.update("a", 0.60, "440 MB of 740 MB", "60%")
+	view._refresh()
+	_ok(is_same(row_before, (view._rows["a"] as Dictionary)["bar"]) and _labels(view).has("440 MB of 740 MB")
+		and is_equal_approx(((view._rows["a"] as Dictionary)["bar"] as ProgressBar).value, 0.60),
+		"page/a job that moved is patched in its row: nothing is built again")
+	log.queue("b", "download", "Spyro", {"group": "romm:dl"})
+	log.queue("c", "download", "Wipeout", {"group": "romm:dl"})
+	view._refresh()
+	said = _labels(view)
+	_ok(said.has("3 downloads") and not said.has("Spyro") and said.has("RUNNING (2)"),
+		"page/more than two of a kind are one row", str(said))
+	_button_named(view, "Show all").pressed.emit()
+	said = _labels(view)
+	_ok(said.has("3 downloads") and said.has("Spyro") and said.has("Wipeout"), "page/opened out, its jobs are under it", str(said))
+	log.fail("b", "connection lost")
+	log.done("s", "12 new games")
+	view._refresh()
+	said = _labels(view)
+	_ok(said.has("NEEDS ATTENTION (1)") and said.has("connection lost") and said.has("FINISHED (1)") and said.has("12 new games"),
+		"page/what failed and what finished have groups of their own, with why", str(said))
+	_ok(_button_named(view, "Retry") == null and _button_named(view, "Dismiss") != null,
+		"page/a failure with no retry given offers Dismiss alone")
+	_button_named(view, "Clear finished").pressed.emit()
+	view._refresh()
+	_ok(not log.has_job("s") and log.has_job("b"), "page/Clear finished takes the finished and leaves the failure")
+	_button_named(view, "Dismiss").pressed.emit()
+	_ok(not log.has_job("b"), "page/and Dismiss takes the failure")
+	# Looked at, its failures are seen; out of sight, they are not.
+	view.visible = false
+	log.begin("z", "download", "Zelda")
+	log.fail("z", "why")
+	_eq(int(log.summary()["unseen"]), 1, "page/a failure while the page is out of sight is not yet seen")
+	view.visible = true
+	_eq(int(log.summary()["unseen"]), 0, "page/shown, it is")
+	view.free()
+	log.free()
+
+
+func _button() -> void:
+	var menu := Control.new()
+	menu.size = Vector2(1100, 900)
+	add_child(menu)
+	var shell := MenuShell.Rail.new()
+	shell.build(menu, {"pages": SpawnMenu2D.PAGES, "banner": Control.new(), "content": Control.new(),
+		"footer": Control.new(), "on_page": func(_id: String) -> void: pass, "on_close": func() -> void: pass})
+	var btn := shell.button_of("activity")
+	var ring := btn.find_child("Ring", true, false) as ProgressRing
+	var badge := btn.find_child("Badge", true, false) as Label
+	shell.set_activity({"live": 0, "unseen": 0, "progress": -1.0})
+	_ok(ring != null and ring.fraction < 0.0 and not ring.unknown and not badge.visible,
+		"button/with nothing going on the Activity button is plain")
+	shell.set_activity({"live": 3, "unseen": 0, "progress": 0.4})
+	_ok(is_equal_approx(ring.fraction, 0.4) and badge.visible and badge.text == "3",
+		"button/jobs running: a ring of how far they are and how many")
+	shell.set_activity({"live": 1, "unseen": 0, "progress": -1.0})
+	_ok(ring.unknown and ring.fraction < 0.0, "button/a job that cannot say how far shows as going round")
+	shell.set_activity({"live": 2, "unseen": 1, "progress": 0.5})
+	_ok(badge.text == "1" and (badge.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == MenuTheme.color(&"bad"),
+		"button/a failure nobody has looked at is what the count says, in the failure's color")
+	menu.queue_free()

@@ -10,7 +10,7 @@ extends RefCounted
 ## here, not asked of SpawnMenu2D: the menu's scripts read the theme as they
 ## load, and the theme reading them back is a circle (menu_layout_tests holds
 ## this list to the menu's).
-const PAGE_IDS := ["spawn", "scene", "net", "cores", "mods", "controls", "graphics", "options", "about"]
+const PAGE_IDS := ["spawn", "scene", "net", "cores", "mods", "controls", "graphics", "options", "activity", "about"]
 
 static var _overlay := ModOverlayTable.new(MenuThemeTokens.SHIPPED)
 

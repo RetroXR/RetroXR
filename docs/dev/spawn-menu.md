@@ -249,8 +249,21 @@ with nothing to press. They are JOBS on one record now, and a line with no job b
 
 Checks: `activity_tests` (the record and the line); `DevTools/room/activity_look_probe`
 (windowed, made-up jobs; `--theme`, `--size`, `--page`); `DevTools/perf/download_ui_probe`
-times a job's tick. The Activity page, its button and progress on the tile itself are the
-next steps of this work.
+times a job's tick. Progress on the tile itself is the next step of this work.
+
+**The Activity page** (`SpawnMenuActivityView`, the tenth built-in page, id `activity`):
+RUNNING (a bar, a figure, Cancel where the job gave one; more than `FOLD_PAST` of a group
+are one row with Show all / Cancel all), NEEDS ATTENTION (why, Retry where given, Dismiss;
+kept until then) and FINISHED (Clear finished). A job that only MOVED is patched in its
+row; the rows are built again only when their shape changes (`_shape_now`), once a frame,
+and never out of sight. Showing the page marks the failures seen.
+
+- `activity` and `about` are the rail's FOOT (`"foot": true` in `SpawnMenu2D.PAGES`); a
+  mod's rail pages go above them. `MenuThemeCatalog.PAGE_IDS` names the same ten.
+- **Its button says the summary** (`MenuShell.set_activity`): on the rail a `ProgressRing`
+  (`Scripts/UI/widgets/progress_ring.gd`) round the glyph and a count at the corner, red
+  with the number of failures nobody has looked at; in the Top shell the tab reads
+  "ACTIVITY (3)" or "(! 1)". Pressing the status line opens the page.
 
 ## Checks
 

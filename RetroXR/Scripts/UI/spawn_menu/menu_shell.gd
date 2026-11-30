@@ -121,6 +121,13 @@ static func tint_page_icon(icon: Control, tint: Color) -> void:
 		icon.modulate = tint
 
 
+## What the Activity page's button says of the record (ActivityLog.summary()):
+## how much is running, how far, and failures nobody has looked at. A shell with
+## nowhere to say it says nothing.
+func set_activity(_summary: Dictionary) -> void:
+	pass
+
+
 # ── Rail ──────────────────────────────────────────────────────────────────────
 
 ## An icon rail down the left edge: one button a page, its glyph over its name,
@@ -178,10 +185,12 @@ class Rail extends MenuShell:
 		fit.call_deferred()
 
 		var last_group := ""
+		var footed := false
 		for page: Dictionary in ctx["pages"]:
 			var group := str(page.get("group", ""))
-			if str(page["id"]) == "about":
-				# About stands apart at the foot of the rail.
+			if bool(page.get("foot", str(page["id"]) == "about")) and not footed:
+				# Activity and About stand apart at the foot of the rail.
+				footed = true
 				var push := Control.new()
 				push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				column.add_child(push)
@@ -269,7 +278,62 @@ class Rail extends MenuShell:
 		# would land back off. `toggled` is ignored; the page says which is on.
 		btn.pressed.connect(func() -> void: on_page.call(id))
 		_buttons[id] = btn
+		if id == "activity":
+			_wear_activity(btn)
 		return btn
+
+	## The Activity button's ring (round its glyph) and its count (at its corner).
+	var _ring: ProgressRing = null
+	var _badge: Label = null
+
+	func _wear_activity(btn: Button) -> void:
+		var icon := (_faces[btn] as Array)[0] as Control
+		_ring = ProgressRing.new()
+		_ring.name = "Ring"
+		# Round the glyph, not the label's whole width: a square on its middle.
+		_ring.anchor_left = 0.5
+		_ring.anchor_right = 0.5
+		_ring.anchor_top = 0.5
+		_ring.anchor_bottom = 0.5
+		_ring.offset_left = -GLYPH_PT * 0.5
+		_ring.offset_right = GLYPH_PT * 0.5
+		_ring.offset_top = -GLYPH_PT * 0.5
+		_ring.offset_bottom = GLYPH_PT * 0.5
+		_ring.grow = 5.0
+		_ring.fill = MenuTheme.color(&"progress_fill")
+		_ring.track = MenuTheme.color(&"progress_track")
+		icon.add_child(_ring)
+		_badge = Label.new()
+		_badge.name = "Badge"
+		_badge.add_theme_font_size_override("font_size", 13)
+		_badge.add_theme_color_override("font_color", MenuTheme.color(&"text"))
+		_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_badge.anchor_left = 1.0
+		_badge.anchor_right = 1.0
+		_badge.offset_left = -30
+		_badge.offset_right = -4
+		_badge.offset_top = 3
+		_badge.offset_bottom = 23
+		_badge.visible = false
+		btn.add_child(_badge)
+
+	func set_activity(summary: Dictionary) -> void:
+		if _ring == null or not is_instance_valid(_ring):
+			return
+		var live := int(summary.get("live", 0))
+		var unseen := int(summary.get("unseen", 0))
+		_ring.show_progress(float(summary.get("progress", -1.0)), live > 0)
+		_badge.visible = live > 0 or unseen > 0
+		# A failure nobody has looked at is what the count says first, in red.
+		_badge.text = str(unseen if unseen > 0 else live)
+		var plate := MenuStyle.rounded(MenuTheme.color(&"bad") if unseen > 0 else MenuTheme.color(&"accent"), 10)
+		_badge.add_theme_stylebox_override("normal", plate)
+		var btn := _buttons.get("activity") as Button
+		if btn != null:
+			btn.tooltip_text = "%d failed. " % unseen if unseen > 0 else ""
+			btn.tooltip_text += "%d running in the background" % live if live > 0 \
+				else "Downloads, syncs and scraping: what is running, what finished and what failed"
 
 	## A rail button: a glyph over a short name. The two are Labels of the
 	## button's own, so each can be sized apart; neither takes the pointer.
@@ -365,6 +429,16 @@ class Top extends MenuShell:
 		root_vbox.add_child(ctx["footer"])
 		if ctx.get("status") != null:
 			root_vbox.add_child(ctx["status"])
+
+	## The tab says the count beside its name: "ACTIVITY (3)", or "(! 1)" for a
+	## failure nobody has looked at.
+	func set_activity(summary: Dictionary) -> void:
+		var btn := _buttons.get("activity") as Button
+		if btn == null:
+			return
+		var live := int(summary.get("live", 0))
+		var unseen := int(summary.get("unseen", 0))
+		btn.text = "ACTIVITY" + (" (! %d)" % unseen if unseen > 0 else (" (%d)" % live if live > 0 else ""))
 
 	func set_active(page_id: String) -> void:
 		for id: String in _buttons:
