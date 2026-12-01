@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 273
+const EXPECTED_CASES := 277
 
 var _stage: Control = null
 
@@ -42,6 +42,7 @@ func _ready() -> void:
 	_group_thumbs()
 	_group_stage()
 	await _group_cable_picture()
+	_group_twin_parts()
 	await _group_mod_menu()
 	await _group_guard()
 	await _group_assets()
@@ -884,6 +885,52 @@ func _mod_api(mod_id: String) -> ModApi:
 	return ModApi.new(ModManifest.parse({"id": mod_id, "api_version": 1,
 		"entry": "res://mods/%s/m.gd" % mod_id, "name": mod_id, "version": "1.0.0"}),
 		ModHooks.new(get_tree()))
+
+
+## A copy this machine saves of a thing was its whole body and its raw cover:
+## 300 of them were 293 MB, a third of it the same cartridge bodies again and
+## half of it uncompressed pictures. MenuTwinParts writes a mesh once for every
+## copy that draws it and packs the pictures, and changes nothing the room
+## draws with.
+func _group_twin_parts() -> void:
+	var dir_was := MenuTwinParts.dir
+	MenuTwinParts.dir = "user://twin_parts_scratch"
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP]:
+		tool.add_vertex(v)
+	var body := tool.commit()
+	var label := ImageTexture.create_from_image(Image.create_empty(16, 16, false, Image.FORMAT_RGBA8))
+	var worn := StandardMaterial3D.new()
+	worn.albedo_texture = label
+	var twins: Array[Node3D] = []
+	var got: Array = []
+	for i in 2:
+		var twin := Node3D.new()
+		var part := MeshInstance3D.new()
+		part.mesh = body
+		part.material_override = worn
+		twin.add_child(part)
+		twins.append(twin)
+		got.append(MenuTwinParts.lighten(twin))
+	var first := twins[0].get_child(0) as MeshInstance3D
+	var second := twins[1].get_child(0) as MeshInstance3D
+	var files := Array(DirAccess.get_files_at(ProjectSettings.globalize_path(MenuTwinParts.dir)))
+	_ok(int(got[0]["meshes"]) == 1 and first.mesh != body and first.mesh.resource_path.begins_with(MenuTwinParts.dir),
+		"twinparts/a copy's mesh is a file of its own that the copy refers to", first.mesh.resource_path)
+	_ok(files.size() == 1 and second.mesh.resource_path == first.mesh.resource_path,
+		"twinparts/and the next copy that draws the same mesh refers to the same file", str(files))
+	_ok(body.resource_path.is_empty() and worn.albedo_texture == label,
+		"twinparts/the thing's own mesh and material are as they were: nothing the room draws with is changed")
+	var packed_one := (first.material_override as StandardMaterial3D).albedo_texture
+	_ok(first.material_override != worn and (packed_one is PortableCompressedTexture2D or int(got[0]["pictures"]) == 0),
+		"twinparts/its picture is packed in a material of the copy's own", packed_one.get_class() if packed_one != null else "none")
+	for twin: Node3D in twins:
+		twin.free()
+	for f: String in files:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(MenuTwinParts.dir).path_join(f))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(MenuTwinParts.dir))
+	MenuTwinParts.dir = dir_was
 
 
 ## A lead's picture is its plugs, each on a stub of its cord, and the stub stands

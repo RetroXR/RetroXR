@@ -451,7 +451,7 @@ func request_thing(systemid: String, rom_path: String, label: String, as_case: b
 ## folders of hundreds of files: call it off the main thread.
 static func saved_sizes() -> Dictionary:
 	var out := {"pictures": {"count": 0, "bytes": 0}, "copies": {"count": 0, "bytes": 0}}
-	for pair: Array in [[DIR, "pictures", "png"], [TWIN_DIR, "copies", ""]]:
+	for pair: Array in [[DIR, "pictures", "png"], [TWIN_DIR, "copies", ""], [MenuTwinParts.dir, "copies", ""]]:
 		var dir := ProjectSettings.globalize_path(str(pair[0]))
 		if not DirAccess.dir_exists_absolute(dir):
 			continue
@@ -1271,7 +1271,7 @@ static var ship_tag := ""
 const SHIP_SETTLE_FRAMES := 45
 ## The most copies kept in user:// (a mod's things, the game's when nothing is
 ## shipped): the oldest go first, at launch.
-const TWINS_MOST := 300
+const TWINS_MOST := 1500
 
 
 ## token -> the name its tile shows ("Wii Remote"), for the loading screen while
@@ -1649,6 +1649,9 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 	if not is_instance_valid(twin):
 		return
 	BackgroundTask.start(func() -> void:
+		# Its meshes shared with every other copy that draws them, its pictures
+		# compressed (MenuTwinParts): a copy was its whole body and its raw cover.
+		var light: Dictionary = MenuTwinParts.lighten(twin)
 		var packed := PackedScene.new()
 		var err := packed.pack(twin)
 		twin.free.call_deferred()
@@ -1662,8 +1665,9 @@ func _save_twin(twin_name: String, thing: Node3D, kind: String) -> void:
 		if saved != OK:
 			print("[Thumbs] could not save the copy %s (%s)" % [file, error_string(saved)])
 		else:
-			print("[Thumbs] copied %s: %d parts, %d KB (%.1f ms on the main thread)" % [what, parts,
-				FileAccess.get_size(file) / 1024, main_ms]), false, "menu thing copy write")
+			print("[Thumbs] copied %s: %d parts, %d KB, %d meshes shared and %d pictures packed (%.1f ms on the main thread)"
+				% [what, parts, FileAccess.get_size(file) / 1024, int(light["meshes"]), int(light["pictures"]), main_ms]),
+		false, "menu thing copy write")
 
 
 ## The ship step: `twin` written as the game ships `thing`'s copy, here and

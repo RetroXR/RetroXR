@@ -187,6 +187,31 @@ photographs it.
 GRAPHICS > Menu also says what the tiles have saved on the device, 3D copies and 2D pictures,
 counted off the main thread (`MenuThumbBaker.saved_sizes`).
 
+## A copy this machine saves is small (2026-12-01)
+
+A copy made on the player's machine (a "twin", `user://menu_thumbs/twins/`: a game's
+cartridge, case or disc, a mod's thing with no pack copy) was saved as it stood, with every
+mesh and every painted picture in it. Measured on 300 of them: 293 MB, of which 96 MB was
+the same bodies written again for each game and 148 MB labels and covers as raw RGBA with
+mipmaps (3 MB a cover). `MenuTwinParts.lighten` runs on the save's worker before the pack:
+
+- **A mesh is written once** under `twins/parts/`, named by what it is (the ship step's
+  rule), and each copy refers to it: one body on disk and, once loaded, one in memory for
+  every tile that draws it. A mesh whose OWN material holds a painted picture is one game's
+  and stays in its copy.
+- **A painted picture stays in its copy, compressed** (lossy WebP 0.85, lossless for a
+  normal map). It is not a part: it goes when its copy does, so parts never need collecting.
+- **Nothing live is changed**: a material is duplicated before its picture is swapped, and a
+  mesh is saved without its path being taken (unlike `MenuCopyShipper`, which is offline).
+- **One copy at a time** (`MenuTwinParts._one`). Several at once ended the process with a
+  segmentation fault twice on a desk; which call it was is not known. Do not take the lock out
+  without finding that.
+
+Twelve Game Boy and five Super NES copies: 3.6 MB with their 26 parts (about 17 MB before).
+Copies saved before this stay as they are until their thing is built again. `TWINS_MOST` is
+1500 (was 300, which a library reached and then lost its oldest copies at every launch).
+Not run on a Quest.
+
 ## A spawn flies out of its tile (2026-12-01)
 
 Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the
