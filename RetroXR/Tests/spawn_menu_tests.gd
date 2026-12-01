@@ -61,6 +61,7 @@ func _ready() -> void:
 	await _group_locate()
 	await _group_media_list()
 	await _group_media_tiles()
+	_group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
 	_group_shipped()
@@ -2811,6 +2812,40 @@ func _group_case_rows() -> void:
 	AppPrefs.cases_in_objects_changed.disconnect(ear)
 	AppPrefs.cases_in_objects_changed.disconnect(view._on_cases_in_objects_changed)
 	AppPrefs.set_cases_in_objects(was)
+
+
+# ── form/ — a tile shows what the press on it makes ───────────────────────────
+
+## The press and the tile's picture each decided what a game spawns as, and
+## parted: a CHD was a disc to the press and a board to the picture, and a tile
+## showed a case by whether the game had case art while the press gave one by
+## the games toolbar's button. SpawnForm is the one rule both ask.
+func _group_spawn_form() -> void:
+	if not _wanted("form/"):
+		return
+	_eq([SpawnForm.is_disc("psx", "/roms/psx/Game.chd"), SpawnForm.is_disc("snes", "/roms/snes/Game.sfc"),
+		SpawnForm.is_disc("arcade", "/roms/arcade/kinst/kinst.chd"), SpawnForm.is_disc("arcade", "/roms/arcade/kinst.zip")],
+		[true, false, true, false],
+		"form/a disc system's game and an arcade game's CHD are discs; a cartridge and a board are not")
+	_eq([SpawnForm.is_arcade_disc("arcade", "/roms/arcade/kinst/kinst.chd"), SpawnForm.is_arcade_disc("psx", "/roms/psx/Game.chd")],
+		[true, false], "form/and only the arcade's CHD is an ARCADE disc, the kind with no cartridge body")
+	var was := AppPrefs.tile_spawns_disc
+	AppPrefs.tile_spawns_disc = false
+	_eq([SpawnForm.case_first(true), SpawnForm.case_first(false)], [true, false],
+		"form/by default a game with a case is given, and shown, in it; one with none is not")
+	AppPrefs.tile_spawns_disc = true
+	_eq(SpawnForm.case_first(true), false, "form/with discs chosen its tile is the disc")
+	AppPrefs.tile_spawns_disc = was
+	# The tile and the picture ask that rule and nothing of their own: whether
+	# the case has ART was the tile's private second opinion.
+	var tiles := FileAccess.get_file_as_string("res://Scripts/UI/spawn_menu/views/spawn_game_tiles.gd")
+	var baker := FileAccess.get_file_as_string("res://Scripts/UI/spawn_menu/menu_thumb_baker.gd")
+	var ctl := FileAccess.get_file_as_string("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd")
+	_ok(tiles.count("SpawnForm.case_first(") == 3 and not tiles.contains("_has_case_art"),
+		"form/a tile's picture, its standing thing and its press all ask SpawnForm, and art is not asked",
+		"%d uses" % tiles.count("SpawnForm.case_first("))
+	_ok(baker.contains("SpawnForm.is_disc(systemid, rom_path)") and ctl.contains("SpawnForm.is_disc(systemid, rom_path)"),
+		"form/the picture and the press ask the same disc rule")
 
 
 # ── media_tiles/ — a medium is a tile, named by a token of its own ────────────

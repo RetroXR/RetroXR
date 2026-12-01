@@ -2482,8 +2482,11 @@ func _build(job: Dictionary) -> Node3D:
 			market_shell if not market_shell.is_empty() else "as it comes"])
 		return unit
 	# As SpawnMenuController spawns one: its body off the loader threads first.
-	var is_disc := MediaDimensions.is_disc_system(systemid)
-	var body := RetroCartridge.body_model_for(systemid, rom_path, "", &"")
+	# The press's own rule (SpawnForm): an arcade game's CHD and a NAOMI GD-ROM
+	# game are discs too, and a CHD has no cartridge body to read.
+	var is_disc := SpawnForm.is_disc(systemid, rom_path)
+	var body := "" if SpawnForm.is_arcade_disc(systemid, rom_path) \
+		else RetroCartridge.body_model_for(systemid, rom_path, "", &"")
 	if not body.is_empty() and ResourceLoader.exists(body):
 		await ModelWarmer.acquire(body)
 	var sticker := SnesCartShell.rear_sticker_file(body, systemid, rom_path)

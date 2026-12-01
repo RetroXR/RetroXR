@@ -1800,10 +1800,10 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	# The PSP UMD is the one non-round disc — its own RetroUMD subclass/scene.
 	# An arcade game's CHD is a disc too, though its board (the zip) is not: it goes in the CD-ROM bay
 	# under the JAMMA bay.
-	var arcade_disc := ArcadeDiscs.applies(systemid) and ArcadeDiscs.is_disc_path(rom_path)
 	# A NAOMI GD-ROM game is its disc (for the drive) and its key chip (for the DIMM board): NaomiGdRom.
-	var gd_game := NaomiGdRom.is_gd_game(systemid, rom_path)
-	var is_disc := MediaDimensions.is_disc_system(systemid) or arcade_disc or gd_game
+	# One rule with the tile's picture (SpawnForm), which asked only the system and so drew a board for a CHD.
+	var arcade_disc := SpawnForm.is_arcade_disc(systemid, rom_path)
+	var is_disc := SpawnForm.is_disc(systemid, rom_path)
 	var disc_scene := UMD_DISC_SCENE if systemid == "psp" else DISC_SCENE
 	# The body GLB comes in on the loader threads before the cartridge is built:
 	# RetroCartridge loads it synchronously in _ready, and a cold one froze the

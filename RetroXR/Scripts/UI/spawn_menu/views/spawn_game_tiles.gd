@@ -55,8 +55,6 @@ var _popout: DropdownPanel = null
 ## The game the menu is open for (its _facts), and the tile it opened from.
 var _menu_facts: Dictionary = {}
 var _menu_anchor: Control = null
-## rom path -> whether its case has art to wear.
-var _case_art: Dictionary = {}
 ## The games themselves standing in front of their tiles (MenuTileStage): made
 ## for the list it stands on, where the menu is on a 3D panel.
 var _stage: MenuTileStage = null
@@ -450,22 +448,9 @@ func _covered() -> bool:
 	return false
 
 
-## Does this game have the art its case is printed with? Asked of the disk
-## once a game, not on every bind: it is a dozen file checks.
-func _has_case_art(systemid: String, local_path: String) -> bool:
-	if not _case_art.has(local_path):
-		_case_art[local_path] = not RetroGameCase.box_art_path(systemid, local_path).is_empty() \
-			or not RetroGameCase.box_panel_paths(systemid, local_path).is_empty()
-	return _case_art[local_path]
-
-
 func forget(rom_name: String) -> void:
 	if is_instance_valid(_stage):
 		_stage.forget_rom(rom_name)
-	var file := rom_name.get_file()
-	for path: String in _case_art.keys():
-		if path.get_file() == file:
-			_case_art.erase(path)
 
 
 ## Scrolled: only what is on screen now is worth a picture, and none is made
@@ -495,7 +480,8 @@ func _picture_for(f: Dictionary) -> Texture2D:
 	# left out it was the one kind of tile with a word where its thing stands.
 	if not local_path.is_empty() and _view._thumbs != null \
 			and MenuThumbBaker.enabled():
-		var as_case: bool = bool(f["has_case"]) and _has_case_art(systemid, local_path)
+		# What the press on the picture gives (SpawnForm), art for its case or none.
+		var as_case := SpawnForm.case_first(bool(f["has_case"]))
 		tex = _view._thumbs.get_or_request(systemid, local_path, str(f["label"]), as_case)
 		if tex != null:
 			return tex
@@ -583,7 +569,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 		var stands := local and not bool(f["downloading"])
 		stage.assign(tile, picture.get_node("Hole") as Control, art, systemid,
 			local_path if stands else "", str(f["label"]),
-			bool(f["has_case"]) and _has_case_art(systemid, local_path))
+			SpawnForm.case_first(bool(f["has_case"])))
 	else:
 		art.visible = true
 		(picture.get_node("Hole") as Control).visible = false
@@ -643,13 +629,13 @@ func _bind_tile(tile: Control, index: int) -> void:
 	else:
 		art.modulate.a = 1.0
 		# The case first, where the player asked for that and the game has one.
-		var case_first: bool = not AppPrefs.tile_spawns_disc and bool(f["has_case"])
+		# What stands in the tile is what this press gives (SpawnForm.case_first
+		# decides both): it takes that thing out of the tile, and the corner
+		# button's other form leaves as a copy of itself. The tile used to show a
+		# case only where the game had art for one, whatever the press gave.
+		var case_first := SpawnForm.case_first(bool(f["has_case"]))
 		picture.tooltip_text = "Spawn it in its case" if case_first else "Spawn it"
-		# What stands in the tile is its case where it has the art for one, and
-		# its cartridge or disc otherwise: the press that makes that same thing
-		# takes it out of the tile, the other form leaves as a copy of itself.
-		var shows_case: bool = bool(f["has_case"]) and _has_case_art(systemid, local_path)
-		hold.clicked.connect(_note_press.bind(tile, case_first == shows_case))
+		hold.clicked.connect(_note_press.bind(tile, true))
 		if case_first:
 			hold.clicked.connect(_spawn_case.bind(f))
 		else:
@@ -661,7 +647,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 		hold.held.connect(_view._show_cart_spawn_options.bind(systemid, str(f["label"]), _spawner(f), local_path))
 		if bool(f["has_case"]):
 			other.visible = true
-			other.pressed.connect(_note_press.bind(tile, case_first != shows_case))
+			other.pressed.connect(_note_press.bind(tile, false))
 			if case_first:
 				other.text = String.chr(DISC_GLYPH)
 				other.tooltip_text = "The disc by itself"
