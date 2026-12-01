@@ -4,7 +4,7 @@
 ##   godot --headless --path RetroXR res://Tests/vr_sliding_door_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 38
+const EXPECTED_CASES := 48
 
 var _hands: Array[Dictionary] = []
 
@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _geometry()
 	await _authored_leaf()
 	await _pointer_toggles()
+	await _hint_shows()
 	await _hand_slides_it()
 	await _save_records_room_doors()
 	await _net_room_state_and_events()
@@ -183,6 +184,53 @@ func _pointer_toggles() -> void:
 	_ok(is_zero_approx(d.get_open_fraction()) and not d.is_open(), "pointer/the next press shuts it")
 	_eq(seen["closed"], 1, "pointer/...closed once")
 	_ok(not reports.is_empty() and bool(reports[-1]["latched"]), "pointer/...and says so")
+	await _free(d)
+
+
+func _point(d: VRSlidingDoor, type: XRToolsPointerEvent.Type) -> void:
+	var at := d.handle.global_position
+	d.handle.pointer_event(XRToolsPointerEvent.new(type, d, d.handle, at, at))
+
+
+## The hinged door's hand glyph: the open palm while a pointer or a fingertip is at the handle, the fist while it
+## is held, riding the leaf.
+func _hint_shows() -> void:
+	var h := _hand("hint_a")   # before the door: a widget finds the hands there are when it is made
+	var d := await _door()
+	var hint := d.get_node_or_null("DoorHint") as Label3D
+	_ok(hint != null and not hint.visible, "hint/a hand glyph, hidden while nothing is at the handle")
+	if hint == null:
+		await _free(d)
+		return
+	_point(d, XRToolsPointerEvent.Type.ENTERED)
+	await _ticks(2)
+	_ok(hint.visible and hint.text == String.chr(VRHinge.ICON_HOVER), "hint/a pointer on the handle shows the open palm")
+	_ok(hint.global_position.distance_to(d.handle.global_position) < 0.001, "hint/...at the handle")
+	_point(d, XRToolsPointerEvent.Type.PRESSED)
+	await _ticks(2)
+	_ok(hint.visible and hint.text == String.chr(VRHinge.ICON_HELD), "hint/the fist while the pointer's button is down")
+	_point(d, XRToolsPointerEvent.Type.RELEASED)
+	await _wait_until(func() -> bool: return is_equal_approx(d.get_open_fraction(), 1.0), 3.0)
+	await _ticks(2)
+	_ok(hint.text == String.chr(VRHinge.ICON_HOVER), "hint/the palm again once it is let go")
+	var rode := hint.global_position - d.handle.global_position
+	_ok(rode.distance_to(d.global_basis * d.slide_axis.normalized() * d.travel) < 0.002, "hint/it rode the leaf to where the handle now is",
+		str(rode))
+	_point(d, XRToolsPointerEvent.Type.EXITED)
+	await _ticks(2)
+	_ok(not hint.visible, "hint/gone when the pointer leaves")
+	d.apply_state(0.0)
+	# a hand: the palm with a fingertip in the handle's box, the fist once the trigger takes it
+	_hand_at(h, d.handle.global_position + Vector3(0, 0.05, 0.03))
+	await _ticks(3)
+	_ok(hint.visible and hint.text == String.chr(VRHinge.ICON_HOVER), "hint/a fingertip at the handle shows the palm")
+	_trigger(h, 1.0)
+	await _ticks(3)
+	_ok(hint.visible and hint.text == String.chr(VRHinge.ICON_HELD), "hint/the fist while a hand holds it")
+	_trigger(h, 0.0)
+	_hand_at(h, Vector3(0, 10, 0))
+	await _ticks(40)
+	_ok(not hint.visible, "hint/gone once the hand is away")
 	await _free(d)
 
 

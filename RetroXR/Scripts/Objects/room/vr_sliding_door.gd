@@ -10,6 +10,9 @@
 ## last `soft_close_zone` it draws itself shut. A press from a pointer (the desktop crosshair, a laser) slides it
 ## all the way open, or shut.
 ##
+## It shows VRHinge's hand, as a hinged door does: the open palm at the handle while a pointer is on it or a
+## fingertip is in its box, the fist while it is held. The glyph rides the leaf.
+##
 ## Saved and synced as VRDoor is: a sliding door in a ROOM (not inside a spawned object) is recorded in the slot
 ## beside the hinged doors (ScenePersistence "doors", key `open`) and announced in netplay on the same event
 ## (NetEvents.EV_DOOR, `deg` carrying how far open it is, 0..1; and a late joiner's room state).
@@ -18,6 +21,7 @@
 ##   Leaf        what is drawn (authored, or the slab)
 ##   LeafBody    AnimatableBody3D, the leaf's collision (layer 1)
 ##   DoorHandle  the VRDrawer whose target is the body
+##   DoorHint    the hand glyph (an authored Label3D of that name keeps its own look)
 class_name VRSlidingDoor
 extends Node3D
 
@@ -48,6 +52,10 @@ const REPORT_MIN := 0.004
 @export var slide_seconds: float = 0.9
 @export var friction: float = 1.2
 @export var soft_close_zone: float = 0.03
+## Where the hand glyph floats from the handle, in this node's frame.
+@export var hint_offset: Vector3 = Vector3.ZERO
+## The glyph's height, metres (VRHinge's).
+@export var hint_size: float = 0.028
 ## Off: nothing is stopped by the leaf (a door drawn in a wall that has its own collision).
 @export var leaf_collision: bool = true
 ## The name it logs under; its node name when empty.
@@ -58,6 +66,7 @@ var report_to: Callable = Callable()
 var handle: VRDrawer = null
 var _leaf: Node3D = null
 var _body: AnimatableBody3D = null
+var _hint: Label3D = null
 var _tween: Tween = null
 var _remote_target := NAN
 var _last := NAN
@@ -70,6 +79,8 @@ var _was_shut := true
 class SlideHandle extends VRDrawer:
 	var door: VRSlidingDoor = null
 
+	var _pressing: Dictionary = {}
+
 	func _init() -> void:
 		super._init()
 		mouse_drag = false
@@ -81,11 +92,23 @@ class SlideHandle extends VRDrawer:
 				_hover_pointers[event.pointer] = true
 			XRToolsPointerEvent.Type.PRESSED:
 				_hover_pointers[event.pointer] = true
+				_pressing[event.pointer] = true
 				if door != null:
 					door.toggle()
+			XRToolsPointerEvent.Type.RELEASED:
+				_pressing.erase(event.pointer)
 			XRToolsPointerEvent.Type.EXITED:
 				_hover_pointers.erase(event.pointer)
+				_pressing.erase(event.pointer)
 		_sync_outline()
+
+	## A fingertip in the handle's box, or a pointer on it: it can be taken.
+	func is_offered() -> bool:
+		return _armed or _pointer_hovered
+
+	## In a hand, or under a pointer's button.
+	func is_taken() -> bool:
+		return is_held() or not _pressing.is_empty()
 
 
 func _init() -> void:
@@ -134,6 +157,7 @@ func _ready() -> void:
 	add_child(h)
 	handle = h
 	h.value_changed.connect(_on_value_changed)
+	_build_hint()
 	_last = 0.0
 	_sync_reported()
 	print("[SlidingDoor] %s ready: leaf %.3f x %.3f x %.3f m, slides %s %.0f mm" % [_name(), leaf_size.x, leaf_size.y,
@@ -214,6 +238,7 @@ func is_room_door() -> bool:
 func _process(delta: float) -> void:
 	if handle == null:
 		return
+	_update_hint()
 	if handle.is_held() and _tween != null and _tween.is_valid():
 		_kill_tween()   # a hand takes over from a pointer's slide
 	if not is_nan(_remote_target):
@@ -284,6 +309,45 @@ func _kill_tween() -> void:
 
 func _name() -> String:
 	return log_name if not log_name.is_empty() else str(name)
+
+
+## VRHinge's hint (its glyphs, font and look), at the handle.
+func _build_hint() -> void:
+	_hint = get_node_or_null(^"DoorHint") as Label3D
+	if _hint == null:
+		_hint = Label3D.new()
+		_hint.name = "DoorHint"
+		add_child(_hint)
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		var symbols: Font = load(VRHinge.SYMBOL_FONT_PATH)
+		if symbols:
+			fv.fallbacks = [symbols]
+		_hint.font = fv
+		_hint.font_size = 96
+		_hint.pixel_size = hint_size / 96.0
+		_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_hint.no_depth_test = true
+		_hint.render_priority = 2
+		_hint.outline_size = 18
+		_hint.outline_modulate = Color(0.0, 0.0, 0.0, 0.7)
+	_hint.visible = false
+
+
+## The fist while it is held, the open palm while it can be taken, nothing otherwise; at the handle, where the
+## leaf has carried it.
+func _update_hint() -> void:
+	if _hint == null:
+		return
+	var h := handle as SlideHandle
+	var taken := h.is_taken()
+	if not taken and not h.is_offered():
+		_hint.visible = false
+		return
+	_hint.position = handle_offset + hint_offset + slide_axis.normalized() * (h.value * travel)
+	_hint.text = String.chr(VRHinge.ICON_HELD if taken else VRHinge.ICON_HOVER)
+	_hint.modulate = Color(1.0, 0.82, 0.28) if taken else Color(0.92, 0.96, 1.0)
+	_hint.visible = true
 
 
 func _build_slab() -> Node3D:

@@ -258,6 +258,11 @@ origin, its meshes placed with the door shut) or, with none, a plain slab.
   opened and closed three times).
 - **`LeafBody`** is the collision, an `AnimatableBody3D` on layer 1 moved by the handle;
   `leaf_collision = false` leaves it off.
+- **The hinged door's hand glyph** (`DoorHint`, a `Label3D` with `VRHinge`'s glyphs and
+  look): the open palm while a pointer is on the handle or a fingertip is in its box, the
+  amber fist while a hand holds it or a pointer's button is down. The door moves it with
+  the leaf each frame (the handle's Area3D stays where the door stands shut);
+  `hint_offset` shifts it from the handle, and an authored `DoorHint` keeps its own look.
 - **Saved and synced beside the hinged doors.** A room's sliding door is one more record
   in the slot's `"doors"` (`{path, open}`, 0..1), one more `kind: "door"` in a late
   joiner's room state, and it is announced on `EV_DOOR` with `deg` carrying how far open
@@ -266,6 +271,6 @@ origin, its meshes placed with the door shut) or, with none, a plain slab.
   object already saves and syncs.
 - `moved(fraction)`, `opened`, `closed`; `slide_to(fraction, animate)`, `toggle()`,
   `get_open_fraction()`, `apply_state(fraction)`.
-- `Tests/vr_sliding_door_tests.gd` (39 checks). First used by the `xenu.chicagotower`
-  mod room's balcony door (RetroXR-models `rooms/chicago`).
+- `Tests/vr_sliding_door_tests.gd` (49 checks). First used by the Chicago High-Rise's
+  balcony door (`chicago-high-rise.md`).
 - **OWED:** headset feel, the Quest, a real two-peer session.
