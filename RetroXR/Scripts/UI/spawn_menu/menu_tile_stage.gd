@@ -48,7 +48,8 @@ const LIFT := 0.03
 ## The share of its box a thing may fill, across and in depth.
 const FILL := 0.88
 const FILL_DEPTH := 0.80
-## Things kept built: a screenful and a row either side.
+## Things kept built that NO tile stands for any more (scrolled away): what a
+## tile on the page stands for is always kept, however many that is (_trim_own).
 const KEEP := 30
 ## Its own render layer, so the stage's light falls on these and nothing else.
 const LIGHT_LAYER := 1 << 11
@@ -169,7 +170,7 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	var curve := host.get_node_or_null("CurvedPanel") as CurvedPanel
 	if curve != null:
 		curve.curve_changed.connect(place)
-	print("[TileStage] live 3D on tiles: up to %d things kept" % KEEP)
+	print("[TileStage] live 3D on tiles: every thing on a page kept, and up to %d scrolled away" % KEEP)
 
 
 ## Where the list stood when things were last placed for a frame.
@@ -187,44 +188,6 @@ func _before_draw() -> void:
 		return
 	_placed_at = at
 	place()
-
-
-## Every stage there is, to share one budget of built things between them.
-static var _stages: Array = []
-var _was_hidden := false
-var _hidden_since := 0
-
-
-## The most things kept built across every page of the menu.
-static func keep_in_all() -> int:
-	return 40 if OS.get_name() == "Android" else 90
-
-
-func _enter_tree() -> void:
-	if not _stages.has(self):
-		_stages.append(self)
-
-
-func _exit_tree() -> void:
-	_stages.erase(self)
-
-
-## Over the budget: the pages out of sight let theirs go, longest unseen first.
-static func _trim_others(asking: MenuTileStage) -> void:
-	var total := 0
-	var idle: Array = []
-	for entry: Variant in _stages:
-		var stage := entry as MenuTileStage
-		if not is_instance_valid(stage):
-			continue
-		total += stage._things.size()
-		if stage != asking and stage.drop_when_hidden and stage._was_hidden and not stage._things.is_empty():
-			idle.append(stage)
-	idle.sort_custom(func(a: MenuTileStage, b: MenuTileStage) -> bool: return a._hidden_since < b._hidden_since)
-	while total > keep_in_all() and not idle.is_empty():
-		var stage: MenuTileStage = idle.pop_front()
-		total -= stage._things.size()
-		stage._drop_all()
 
 
 ## Over KEEP: the oldest things NO TILE STANDS FOR are let go. Never one a tile
@@ -578,7 +541,6 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	_things[key] = {"thing": thing, "kind": str(job.get("kind", "cartridge")),
 		"box": thing.get_meta(MenuThumbBaker.META_COPY_BOX) as AABB if readied else MenuThumbBaker.visual_box(thing)}
 	MenuFrameCosts.end("take box", cost)
-	_trim_others(self)
 	_trim_own()
 	# Stood in its box on the NEXT frame, not this one: this frame has made it
 	# enter the tree, and on a Quest the frames here have about a millisecond to
@@ -710,12 +672,10 @@ func _hidden_reason() -> String:
 
 func _place() -> void:
 	var hidden := _hidden()
-	if hidden != _was_hidden:
-		_was_hidden = hidden
-		_hidden_since = Time.get_ticks_msec()
 	# A page out of sight keeps its things, hidden: coming back to it is then
-	# nothing, where building them again was a late frame for each. They are
-	# let go only when the menu as a whole holds too many (_trim_others).
+	# nothing, where building them again was a late frame for each. There is no
+	# budget across pages: there was one (40 on a Quest, 90 on a desk), which
+	# let the pages out of sight go whenever the page in front held that many.
 	var scroll := _scroll()
 	# The list's own window, in the panel's pixels: origin and size both through
 	# its transform (the menu is drawn at twice its logical size).

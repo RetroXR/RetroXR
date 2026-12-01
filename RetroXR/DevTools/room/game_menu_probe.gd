@@ -469,7 +469,7 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 					await _settle(6)
 				print("[gamemenu] turned to %s, token %s" % [turned.get_meta(&"hold_shown", ""), turned.get_meta(&"spawn_token", "")])
 				await _settle(240)
-				for one: Variant in MenuTileStage._stages:
+				for one: Variant in view._spawn_stages.values():
 					if is_instance_valid(one) and (one as MenuTileStage)._tiles.has(turned):
 						(one as MenuTileStage).hover(turned, true)
 				await _settle(45)
