@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 269
+const EXPECTED_CASES := 270
 
 var _stage: Control = null
 
@@ -597,6 +597,30 @@ func _group_stage() -> void:
 	gone.free()
 	_eq(tile_stage._live_tiles(), [kept] as Array[Control], "stage/a freed tile is forgotten, not looped over")
 	_eq(tile_stage._tiles.size(), 1, "stage/and is off the list")
+	# More tiles on the page than the stage keeps things (a panel pulled out to
+	# eight by six): a thing a tile stands for is never the one let go, or its
+	# tile asks for it again and the top rows flicker for ever.
+	var many: Array[Control] = []
+	for i in MenuTileStage.KEEP + 12:
+		var tile := Control.new()
+		_stage.add_child(tile)
+		many.append(tile)
+		tile_stage._tiles[tile] = {"key": "on%d|false" % i, "hole": Control.new(), "art": Control.new()}
+		tile.add_child(tile_stage._tiles[tile]["hole"])
+		tile.add_child(tile_stage._tiles[tile]["art"])
+		tile_stage._things["on%d|false" % i] = {"thing": null, "kind": "thing", "box": AABB()}
+	for i in 5:
+		tile_stage._things["off%d|false" % i] = {"thing": null, "kind": "thing", "box": AABB()}
+	var let_go := tile_stage._trim_own()
+	var kept_on := 0
+	for i in MenuTileStage.KEEP + 12:
+		kept_on += int(tile_stage._things.has("on%d|false" % i))
+	_eq([let_go, kept_on, tile_stage._things.keys().filter(func(k: String) -> bool: return k.begins_with("off")).size()],
+		[5, MenuTileStage.KEEP + 12, 0],
+		"stage/over its budget it lets go of what no tile stands for, and of nothing a tile on the page wants")
+	for tile: Control in many:
+		tile_stage._tiles.erase(tile)
+		tile.free()
 	tile_stage._drop_all()
 	_ok(not tile_stage._take({"rom_path": "none", "as_case": false}, null), "stage/and nothing that walks the tiles trips on one")
 	# Each thing turns from rest: pointing at one after another for a minute

@@ -227,6 +227,37 @@ static func _trim_others(asking: MenuTileStage) -> void:
 		stage._drop_all()
 
 
+## Over KEEP: the oldest things NO TILE STANDS FOR are let go. Never one a tile
+## on the page wants: with the panel pulled out to eight tiles by six, 48 stood
+## for a budget of 30, so the thirty-first to arrive put out the oldest (the top
+## row), whose tile asked for it again at once, which put out the next: the top
+## rows flickered between their thing and their flat picture for as long as the
+## page was open. What is on the page is what is kept, however much that is.
+func _trim_own() -> int:
+	var over := _things.size() - KEEP
+	if over <= 0:
+		return 0
+	var wanted := {}
+	for tile: Control in _live_tiles():
+		wanted[str((_tiles[tile] as Dictionary).get("key", ""))] = true
+	var gone := 0
+	for old: String in _things.keys():
+		if gone >= over:
+			break
+		if wanted.has(old):
+			continue
+		_let_go(old)
+		gone += 1
+	if gone < over and not _said_over:
+		_said_over = true
+		print("[TileStage] %d things stand for the %d tiles on the page, over the %d kept: none is let go"
+			% [_things.size(), wanted.size(), KEEP])
+	return gone
+
+
+var _said_over := false
+
+
 ## Free what is held under `key` (the thing and its box) and forget it.
 func _let_go(key: String) -> void:
 	var thing := (_things.get(key, {}) as Dictionary).get("thing") as Node3D
@@ -548,10 +579,7 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 		"box": thing.get_meta(MenuThumbBaker.META_COPY_BOX) as AABB if readied else MenuThumbBaker.visual_box(thing)}
 	MenuFrameCosts.end("take box", cost)
 	_trim_others(self)
-	var over := _things.size() - KEEP
-	if over > 0:
-		for old: String in _things.keys().slice(0, over):
-			_let_go(old)
+	_trim_own()
 	# Stood in its box on the NEXT frame, not this one: this frame has made it
 	# enter the tree, and on a Quest the frames here have about a millisecond to
 	# spare (menu_tiles_probe, 2026-11-28); placing it and its first draw go to the
