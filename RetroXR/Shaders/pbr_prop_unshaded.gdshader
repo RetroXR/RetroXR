@@ -150,7 +150,9 @@ void fragment() {
 		// expensive way - it zeroed N.L on every light in the room.
 		vec2 nxy = (texture(normal_tex, uv).rg * 2.0 - 1.0) * normal_scale;
 		vec3 tn = vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
-		n = normalize(mat3(v_world_tangent, v_world_binormal, v_world_normal) * tn);
+		// On `n`, not v_world_normal: the double-sided variant flips `n` for a back
+		// face above, and rebuilding from the varying undid it (an open door went gray).
+		n = normalize(mat3(v_world_tangent, v_world_binormal, n) * tn);
 	}
 
 	// Where the fragment sits in the room's volume, and whether it is in it at

@@ -238,6 +238,13 @@ knobset. It replaced a CC BY trim kit, whose credit left the About page with it.
   latch jamb (`Strike_Hole`), so the bolt has somewhere to go.
 - **Fits the bedroom's rough openings**, 956 x 2095 mm in its 150 mm walls; the
   baseboards stop at the casings' outer edge, 45.5 mm past the opening.
+- **Gray when open on a headset (fixed 2026-12-01).** Half the leaf was wound inward
+  (its T-junctioned skins defeated `recalc_face_normals`), so the open door showed back
+  faces, and the double-sided prop shader rebuilt its normal-mapped normal from the
+  unflipped varying: those faces lit as facing away from the room. The model now winds
+  the leaf explicitly and the shader bends the flipped `n` (`prop_lighting_tests`
+  `double-sided/`). The baked volume was never the cause: at the open leaf it matches
+  the room's lamps to within 0.03.
 
 ## Sliding doors: `VRSlidingDoor` (2026-12-01)
 

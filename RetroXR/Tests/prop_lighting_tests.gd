@@ -23,6 +23,14 @@ func _ready() -> void:
 	_ok(replacement.get_shader_parameter("uv1_offset") == src.uv1_offset,
 		"texture offset preserved")
 
+	# A double-sided normal-mapped prop: the back-face flip has to survive the normal
+	# map. Rebuilt from v_world_normal it did not, and the open closet door went gray.
+	var two_sided := lighting._double_sided().code
+	var flip := two_sided.find("if (!FRONT_FACING)")
+	var mapped_n := two_sided.find("mat3(v_world_tangent, v_world_binormal, n) * tn")
+	_ok(flip >= 0 and mapped_n > flip and not two_sided.contains("v_world_binormal, v_world_normal) * tn"),
+		"double-sided/the normal map bends the flipped normal, not the varying")
+
 	# A metal keeps its metal: the closet knob (albedo 0.95, metallic 1) was
 	# drawn as white paint on a headset because only the maps were carried.
 	var knob_src := StandardMaterial3D.new()
