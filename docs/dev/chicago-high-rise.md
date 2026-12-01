@@ -63,6 +63,14 @@ them into sRGB `Color`s** (`_color`): handed over raw, the warm lamps were orang
 switch plate read as a dull tan. The levels are set against the baked wall behind the switch plate: the plate reads
 about twice the wall with the lamps on (172 against 90 of 255) and stays findable in the dark (45 against 22).
 
+**On a headset that light is a volume, and the room says how far it reaches.** `RuntimePropVolume` spans the lights
+and what was spawned; this room's two lamps span 3 m of its 7, so the doors and the switch plate on its walls were
+outside the volume, flat on the prop shader's `outside_light`: dark gray. The set is in the group
+`RuntimePropVolume.BOUNDS_GROUP` and answers `prop_volume_bounds()` with its colliders' span; with it the headset's
+path reads as the desktop's does (105 against 102 of 255 at the open closet door, 140 against 139 at the switch
+plate). `--shell-unshaded` alone does NOT show this on a desktop, where no run-time volume is made (`_desktop`): a
+probe has to add the `RuntimePropVolume` to the room itself.
+
 The balcony's table and chair are on a second body, `PropColliders`, on the Pickable layer alone: what the player
 puts down rests on the table's top and the chair's seat, and the player's body (mask 1019, no Pickable) walks
 through them.

@@ -133,6 +133,19 @@ func _the_set() -> void:
 	var props := set_node.get_node_or_null("PropColliders") as StaticBody3D
 	_ok(props != null and props.get_child_count() == 2 and props.collision_layer == 1 << 2, "set/the table and chair are on the Pickable layer alone")
 	_ok(props != null and (props.collision_layer & 1019) == 0, "set/...which the player's body (mask 1019) does not meet")
+	# on a headset the props' light is a volume built over the room: it reaches the walls, where the doors and the
+	# switch plate are (over the lamps alone it was a strip down the middle, and they drew dark gray)
+	var reach: AABB = set_node.call("prop_volume_bounds")
+	var vol := RuntimePropVolume.new()
+	vol.room = room
+	vol.set_process(false)
+	var no_lights: Array[Light3D] = []
+	room.add_child(vol)
+	var built: AABB = vol.call("_room_bounds", no_lights)
+	vol.queue_free()
+	for at: Array in [["the switch plate", Vector3(-3.31, 1.2, -2.99)], ["the closet door", Vector3(2.3, 1.0, -3.07)],
+			["the balcony's rail", Vector3(0.0, 1.0, 4.7)]]:
+		_ok(reach.has_point(at[1]) and built.has_point(at[1]), "set/the props' light volume reaches %s" % at[0], str(built))
 	# the lights for what the player brings: linear in the data, sRGB Colors here
 	var lamp := set_node.get_child(0)
 	for n: Node in set_node.get_children():

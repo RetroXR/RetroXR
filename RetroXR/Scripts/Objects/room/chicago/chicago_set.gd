@@ -57,6 +57,7 @@ func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "room_data.json"))
 	_glass_z = float(data["glass_z"])
 	_wind = _v3(data["wind"])
+	add_to_group(&"prop_volume_bounds")
 	_model = (load(ROOT + data["glb"]) as PackedScene).instantiate()
 	add_child(_model)
 	_build_materials()
@@ -298,6 +299,19 @@ func _build_colliders() -> void:
 	# The balcony's table and chair: on the Pickable layer alone, which what the player carries meets and the
 	# player's own body does not. A console stands on the table; the player walks through it.
 	_collider_body("PropColliders", 1 << 2, data.get("prop_colliders", []))
+
+
+## How far the room reaches (RuntimePropVolume.BOUNDS_GROUP): its colliders' span, the balcony with it. On a
+## headset what Godot would light (the doors, the switch plate, what the player brings) takes its light from a volume
+## built over this.
+func prop_volume_bounds() -> AABB:
+	var box := AABB()
+	var first := true
+	for c: Array in data.get("colliders", []):
+		var b := AABB(_v3(c[1]) - _v3(c[2]) * 0.5, _v3(c[2]))
+		box = b if first else box.merge(b)
+		first = false
+	return global_transform * box
 
 
 func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:

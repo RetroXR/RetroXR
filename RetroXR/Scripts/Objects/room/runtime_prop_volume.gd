@@ -19,6 +19,11 @@ const PAD := 0.6
 const MAX_TEXELS := 80_000
 const POLL_SEC := 0.5
 const INTERIOR_LAYER := 1
+## A room says how far it reaches: a node under it in this group with `prop_volume_bounds() -> AABB` (world). Without
+## one the volume spans only the lights and what was spawned, and a fixture on a wall beyond them (a switch plate, a
+## door) is outside it, flat on the prop shader's `outside_light`: the Chicago High-Rise's two lamps span 3 m of a
+## 7 m room, and its doors and switches drew dark gray on a headset.
+const BOUNDS_GROUP := &"prop_volume_bounds"
 
 var room: Node3D
 var _prop: PropLighting
@@ -146,6 +151,9 @@ func _room_bounds(lights: Array[Light3D]) -> AABB:
 	for n in room.get_children():
 		if n is Node3D and n.is_in_group("spawned"):
 			box = box.expand((n as Node3D).global_position)
+	for n: Node in get_tree().get_nodes_in_group(BOUNDS_GROUP):
+		if room.is_ancestor_of(n) and n.has_method("prop_volume_bounds"):
+			box = box.merge(n.call("prop_volume_bounds") as AABB)
 	box.position.y = minf(box.position.y, room.global_position.y)
 	return box.grow(PAD)
 
