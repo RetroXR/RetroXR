@@ -99,13 +99,13 @@ static func _show_keyboard(field: Control) -> void:
 	var type: int = DisplayServer.KEYBOARD_TYPE_DEFAULT
 	if field.has_meta("vr_kb_type"):
 		type = int(field.get_meta("vr_kb_type"))
-	# Except on the headset. Godot maps the number layouts to InputType.TYPE_CLASS_NUMBER,
-	# and the runtime raises the system numeric keypad for that — a far smaller view than
-	# the text IME, which the Meta overlay puts up as a sliver you cannot type into. The
-	# fields that ask for digits filter their own input anyway, so the plain keyboard
-	# costs a layout the player has to hunt across, not a wrong value.
-	if OS.get_name() == "Android" and type != DisplayServer.KEYBOARD_TYPE_DEFAULT:
-		type = DisplayServer.KEYBOARD_TYPE_DEFAULT
+	# The field's own property too: LineEdit raises the keyboard again on the mouse
+	# RELEASE (line_edit.cpp, show_virtual_keyboard) with ITS type. Set only on the
+	# press, a Quest's number pad was swapped for the text keyboard 130 ms later,
+	# which read as "the number layout comes up as an untypeable sliver" (2026-08-14)
+	# and kept the headset on the full keyboard until 2026-12-02.
+	if field is LineEdit:
+		(field as LineEdit).virtual_keyboard_type = type as LineEdit.VirtualKeyboardType
 	# Rect2 is the field's screen rect on platforms that scroll the view to it. Android
 	# never receives it — showKeyboard() takes the text and four ints — so it is only
 	# ever the "no rect" value here.
