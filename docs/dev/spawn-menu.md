@@ -174,6 +174,19 @@ previews. A tile already put off this session is asked for again (`_put_off`). T
 the one the wanted list hides: each build is its whole `_ready` on the main thread, a late
 frame or several. Not measured on a Quest with the option on.
 
+With it on nothing is left for a loading screen: the wanted list is cleared, in memory and
+on disk, when it is read at startup and again at the next `prebuild` (`_drop_wanted`), and no
+curtain is held to build previews.
+
+**A tile whose thing is being made says so**: "3D" on a dark disc in a ring going round, in
+the middle of its flat picture (`MenuTileStage._mark_making`, asked of
+`MenuThumbBaker.is_making_thing` / `is_making_token` at every placing). A tile whose thing is
+NOT coming now (put off to a loading screen, or failed) wears none. `game_menu_probe --making`
+photographs it.
+
+GRAPHICS > Menu also says what the tiles have saved on the device, 3D copies and 2D pictures,
+counted off the main thread (`MenuThumbBaker.saved_sizes`).
+
 ## A spawn flies out of its tile (2026-12-01)
 
 Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the

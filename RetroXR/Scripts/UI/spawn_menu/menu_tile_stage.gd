@@ -260,6 +260,7 @@ func assign(tile: Control, hole: Control, art: CanvasItem, systemid: String, rom
 		_tiles.erase(tile)
 		art.visible = true
 		hole.visible = false
+		_mark_making(hole, false)
 		return
 	var key := key_of(rom_path, as_case)
 	_tiles[tile] = {"key": key, "hole": hole, "art": art, "rom": rom_path, "systemid": systemid,
@@ -294,6 +295,82 @@ func forget_rom(rom_name: String) -> void:
 		place.call_deferred()
 
 
+## The mark a tile wears on its flat picture while its thing is being made:
+## "3D" on a dark disc, in a ring going round, in the middle of the picture. A
+## tile whose thing is NOT coming now (put off to a loading screen on a
+## headset, or it failed) wears none: the ring means "wait a moment", and that
+## would not be true.
+const MAKING_MARK := "Making"
+const MAKING_SIZE := 38.0
+
+
+func _is_making(want: Dictionary) -> bool:
+	if not is_instance_valid(_baker):
+		return false
+	if want.has("token"):
+		return _baker.is_making_token(str(want["token"]))
+	if want.has("rom"):
+		return _baker.is_making_thing(str(want["systemid"]), str(want["rom"]), bool(want["as_case"]))
+	return false
+
+
+## `hole` is the tile's window; the mark is laid over the picture it is in.
+func _mark_making(hole: Control, on: bool) -> void:
+	var picture := hole.get_parent() as Control if is_instance_valid(hole) else null
+	if picture == null:
+		return
+	var mark := picture.get_node_or_null(MAKING_MARK) as Control
+	if not on:
+		if mark != null and mark.visible:
+			(mark.get_node("Ring") as ProgressRing).show_progress(-1.0, false)
+			mark.visible = false
+		return
+	if mark == null:
+		mark = _build_making_mark()
+		picture.add_child(mark)
+	var ring := mark.get_node("Ring") as ProgressRing
+	if not mark.visible or not ring.unknown:
+		mark.visible = true
+		ring.show_progress(-1.0, true)
+
+
+static func _build_making_mark() -> Control:
+	var mark := Panel.new()
+	mark.name = MAKING_MARK
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.anchor_left = 0.5
+	mark.anchor_right = 0.5
+	mark.anchor_top = 0.5
+	mark.anchor_bottom = 0.5
+	mark.offset_left = -MAKING_SIZE * 0.5
+	mark.offset_right = MAKING_SIZE * 0.5
+	mark.offset_top = -MAKING_SIZE * 0.5
+	mark.offset_bottom = MAKING_SIZE * 0.5
+	# A disc, so the letters read over any picture.
+	mark.add_theme_stylebox_override("panel",
+		MenuStyle.rounded(Color(MenuTheme.color(&"bg"), 0.82), int(MAKING_SIZE * 0.5)))
+	var word := Label.new()
+	word.name = "Word"
+	word.text = "3D"
+	word.add_theme_font_size_override("font_size", 13)
+	word.add_theme_color_override("font_color", MenuTheme.color(&"text"))
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	word.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mark.add_child(word)
+	var ring := ProgressRing.new()
+	ring.name = "Ring"
+	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Just inside the disc's edge.
+	ring.grow = -3.0
+	ring.thickness = 2.5
+	ring.fill = MenuTheme.color(&"text")
+	ring.track = Color(MenuTheme.color(&"text"), 0.18)
+	mark.add_child(ring)
+	return mark
+
+
 ## The same for a tile that stands for a spawn token (a console, a pad, a
 ## cable). Its thing is asked for only once the tile is in view: a tab is every
 ## thing it offers, and they are not all built for the few on screen.
@@ -302,6 +379,7 @@ func assign_token(tile: Control, hole: Control, art: CanvasItem, token: String) 
 		_tiles.erase(tile)
 		art.visible = true
 		hole.visible = false
+		_mark_making(hole, false)
 		return
 	_tiles[tile] = {"key": key_of("token:" + token, false), "hole": hole, "art": art, "token": token}
 	place.call_deferred()
@@ -711,6 +789,8 @@ func _place() -> void:
 				_baker.request_token_thing(str(want["token"]))
 			elif want.has("rom"):
 				_baker.request_thing(str(want["systemid"]), str(want["rom"]), str(want["label"]), bool(want["as_case"]))
+		# Its thing is being made: the flat picture says so until it stands.
+		_mark_making(hole, in_view and not is_instance_valid(thing) and _is_making(want))
 		# Mid turn (turn_to): the one leaving and the one arriving, side by side.
 		var leaving := str(want.get("leaving", ""))
 		var old_held: Dictionary = _things.get(leaving, {}) if not leaving.is_empty() else {}

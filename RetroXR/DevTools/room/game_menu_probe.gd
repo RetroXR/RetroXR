@@ -274,6 +274,24 @@ func _ready() -> void:
 			get_tree().quit(0)
 			return
 		await _shoot("live")
+		if "--making" in OS.get_cmdline_user_args():
+			# How a tile looks while its thing is being made: every other tile's
+			# thing let go and its mark put on, as the stage does it (making.png).
+			var n := 0
+			for one: Control in stage._live_tiles():
+				n += 1
+				if n % 2 == 0:
+					continue
+				var want: Dictionary = stage._tiles[one]
+				stage._let_go(str(want["key"]))
+				(want["art"] as CanvasItem).visible = true
+				(want["hole"] as Control).visible = false
+				stage._mark_making(want["hole"] as Control, true)
+			stage.set_process(false)
+			await _settle(20)
+			await _shoot("making")
+			get_tree().quit(0)
+			return
 		if stage != null:
 			stage.hover(tile, true)
 			await _settle(40)
@@ -611,7 +629,7 @@ func _shoot_tab(menu: Control, view: Variant, camera: Camera3D) -> void:
 	var things := 0
 	var first: Control = null
 	var first_stage: MenuTileStage = null
-	for one: Variant in MenuTileStage._stages:
+	for one: Variant in _all_stages():
 		var stage := one as MenuTileStage
 		if not is_instance_valid(stage) or stage._hidden():
 			continue
@@ -689,6 +707,15 @@ func _record_spawn(camera: Camera3D, panel: Node3D, menu: Control, view: Variant
 		"PASS" if at.z > 0.0 and made.visible and flights == 0 else "FAIL"])
 
 
+## Every tile stage in the tree (the stage keeps no list of them any more).
+func _all_stages() -> Array:
+	var out: Array = []
+	for node: Node in get_tree().root.find_children("*", "Node3D", true, false):
+		if node is MenuTileStage:
+			out.append(node)
+	return out
+
+
 ## What a clear shell lifted out of its tile is drawn over, from the same camera:
 ## clear_shell_off.png the shell's two passes hidden (what is inside it, and the
 ## menu behind), clear_panel_depth.png the panel writing depth (a shell behind its
@@ -697,7 +724,7 @@ func _record_spawn(camera: Camera3D, panel: Node3D, menu: Control, view: Variant
 func _clear_test() -> void:
 	var host := get_node("SpawnMenuViewport") as XRToolsViewport2DIn3D
 	var thing: Node3D = null
-	for one: Variant in MenuTileStage._stages:
+	for one: Variant in _all_stages():
 		var stage := one as MenuTileStage
 		if is_instance_valid(stage) and not stage._hover_key.is_empty() and stage._things.has(stage._hover_key):
 			thing = (stage._things[stage._hover_key] as Dictionary)["thing"] as Node3D

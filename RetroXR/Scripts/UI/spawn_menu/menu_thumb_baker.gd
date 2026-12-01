@@ -446,6 +446,44 @@ func request_thing(systemid: String, rom_path: String, label: String, as_case: b
 	set_process(true)
 
 
+## What this machine has saved of the menu's tiles: the flat pictures it made
+## (`pictures`) and the 3D copies (`copies`), each {count, bytes}. Lists two
+## folders of hundreds of files: call it off the main thread.
+static func saved_sizes() -> Dictionary:
+	var out := {"pictures": {"count": 0, "bytes": 0}, "copies": {"count": 0, "bytes": 0}}
+	for pair: Array in [[DIR, "pictures", "png"], [TWIN_DIR, "copies", ""]]:
+		var dir := ProjectSettings.globalize_path(str(pair[0]))
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
+		var row: Dictionary = out[pair[1]]
+		for f: String in DirAccess.get_files_at(dir):
+			if not str(pair[2]).is_empty() and f.get_extension() != str(pair[2]):
+				continue
+			var file := FileAccess.open(dir.path_join(f), FileAccess.READ)
+			if file == null:
+				continue
+			row["bytes"] = int(row["bytes"]) + file.get_length()
+			# A copy is its .scn; whatever else is beside it (a picture, a note) is its weight, not another copy.
+			if str(pair[1]) == "pictures" or f.ends_with(".scn"):
+				row["count"] = int(row["count"]) + 1
+	return out
+
+
+## Is this game's thing being made right now (asked for, and not yet handed to
+## a tile)? Not one put off to a loading curtain, nor one that failed: those are
+## not coming while the player looks. For the tile's "being made" mark.
+func is_making_thing(systemid: String, rom_path: String, as_case: bool) -> bool:
+	if rom_path.is_empty():
+		return false
+	var key := _key_for(systemid, rom_path, as_case)
+	return _queued.has("thing:" + key) or _queued.has(key)
+
+
+## The same for a spawn token's thing.
+func is_making_token(token: String) -> bool:
+	return not token.is_empty() and _queued.has("thing:" + _token_key(token))
+
+
 ## Only these ROMs are on screen now: stop waiting on any other.
 func keep_only(rom_paths: Array) -> void:
 	if _queue.is_empty():
@@ -1063,11 +1101,30 @@ func _read_wanted() -> void:
 	if _wanted_read:
 		return
 	_wanted_read = true
+	# Things are built as their tiles come on screen (Build 3D Tiles Right
+	# Away): nothing waits for a loading curtain, so the list kept for one is
+	# thrown away and no curtain is held to build it.
+	if AppPrefs.tiles_build_now:
+		_drop_wanted("3D tiles are built right away")
+		return
 	var parsed := JsonStore.read_dict(WANTED_FILE, "Thumbs")
 	for key: String in parsed:
 		if parsed[key] is Dictionary:
 			_wanted[key] = parsed[key]
 	print("[Thumbs] %d things wanted from last time, to be built behind a curtain" % _wanted.size())
+
+
+## Forget every thing put off to a loading curtain, here and on disk.
+func _drop_wanted(why: String) -> void:
+	var had := _wanted.size()
+	_wanted.clear()
+	_deferred.clear()
+	var on_disk := FileAccess.file_exists(WANTED_FILE)
+	if on_disk:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(WANTED_FILE))
+	if had > 0 or on_disk:
+		print("[Thumbs] %s: the list of things to build behind a loading curtain is cleared (%d held, file %s)"
+			% [why, had, "removed" if on_disk else "not there"])
 
 
 func _want(job: Dictionary) -> void:
@@ -1135,6 +1192,10 @@ static func build_line(job: Dictionary) -> String:
 ## builder, already running), so a caller never takes "not run" for "done".
 func prebuild() -> int:
 	_read_wanted()
+	# Switched on since the list was read: the same, now.
+	if AppPrefs.tiles_build_now:
+		_drop_wanted("3D tiles are built right away")
+		return 0
 	if _prebuilding or not enabled():
 		print("[Thumbs] nothing prepared behind the curtain: %s" % ("already preparing" if _prebuilding
 			else "live 3D on tiles is off"))

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 270
+const EXPECTED_CASES := 273
 
 var _stage: Control = null
 
@@ -621,6 +621,22 @@ func _group_stage() -> void:
 	for tile: Control in many:
 		tile_stage._tiles.erase(tile)
 		tile.free()
+	# While its thing is being made a tile's flat picture wears a ring going
+	# round; with nothing coming it wears none.
+	var pic := Control.new()
+	_stage.add_child(pic)
+	var pic_hole := Control.new()
+	pic.add_child(pic_hole)
+	tile_stage._mark_making(pic_hole, true)
+	var mark := pic.get_node_or_null(MenuTileStage.MAKING_MARK) as Control
+	var ring := mark.get_node_or_null("Ring") as ProgressRing if mark != null else null
+	_ok(mark != null and mark.visible and ring != null and ring.unknown and (mark.get_node("Word") as Label).text == "3D",
+		"stage/a tile whose thing is being made wears 3D in a ring going round")
+	tile_stage._mark_making(pic_hole, true)
+	_eq(pic.get_child_count(), 2, "stage/one mark, however often it is said")
+	tile_stage._mark_making(pic_hole, false)
+	_ok(mark != null and not mark.visible and not ring.unknown, "stage/and none once its thing stands or is not coming")
+	pic.free()
 	tile_stage._drop_all()
 	_ok(not tile_stage._take({"rom_path": "none", "as_case": false}, null), "stage/and nothing that walks the tiles trips on one")
 	# Each thing turns from rest: pointing at one after another for a minute

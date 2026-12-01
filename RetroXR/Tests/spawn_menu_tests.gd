@@ -61,7 +61,7 @@ func _ready() -> void:
 	await _group_locate()
 	await _group_media_list()
 	await _group_media_tiles()
-	_group_spawn_form()
+	await _group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
 	_group_shipped()
@@ -2846,6 +2846,29 @@ func _group_spawn_form() -> void:
 	AppPrefs.tiles_build_now = true
 	_eq([held_back, MenuThumbBaker.headset_rules()], [true, false],
 		"form/a headset puts builds off to a loading screen, and builds them right away where the player asked")
+	# And then nothing is kept to build behind a loading screen: the list is
+	# cleared, in memory and on disk, and prebuild has nothing to hold one for.
+	var list_baker := MenuThumbBaker.new()
+	add_child(list_baker)
+	var wanted_file := ProjectSettings.globalize_path(MenuThumbBaker.WANTED_FILE)
+	var wanted_kept := FileAccess.get_file_as_bytes(wanted_file) if FileAccess.file_exists(wanted_file) else PackedByteArray()
+	var had_file := FileAccess.file_exists(wanted_file)
+	DirAccess.make_dir_recursive_absolute(wanted_file.get_base_dir())
+	var wf := FileAccess.open(wanted_file, FileAccess.WRITE)
+	wf.store_string(JSON.stringify({"k": {"key": "k", "rom_path": "token:tv", "token": "tv", "systemid": "", "label": "", "as_case": false}}))
+	wf.close()
+	list_baker._read_wanted()
+	var prebuilt: int = await list_baker.prebuild()
+	_eq([list_baker._wanted.size(), FileAccess.file_exists(wanted_file), prebuilt], [0, false, 0],
+		"form/with tiles built right away the list kept for a loading screen is cleared and nothing is prebuilt")
+	if had_file:
+		var back := FileAccess.open(wanted_file, FileAccess.WRITE)
+		back.store_buffer(wanted_kept)
+		back.close()
+	list_baker.free()
+	_eq(SpawnMenuGraphicsView.saved_line({"copies": {"count": 3, "bytes": 2048}, "pictures": {"count": 10, "bytes": 1048576}}),
+		"Saved on this device: 3 3D tiles (2 KB) and 10 2D pictures (1 MB).",
+		"form/Graphics says how much the tiles have saved, 3D and 2D")
 	AppPrefs.tiles_build_now = now_was
 	MenuThumbBaker.curtain_only = rules_was
 	# The tile and the picture ask that rule and nothing of their own: whether

@@ -459,8 +459,30 @@ func _build(vr_mode: bool) -> void:
 			print("[Graphics] build 3D tiles right away: %s (off: behind the next loading screen)" % on))
 		vbox.add_child(MenuStyle.hint("A game or object with no 3D copy saved yet normally stays flat "
 			+ "until the next loading screen, so building it never interrupts you. On, it is built the "
-			+ "moment its tile comes on screen: you see it sooner, with a short stutter for each one built."))
+			+ "moment its tile comes on screen: you see it sooner, with a short stutter for each one built. "
+			+ "Nothing is then left to build behind a loading screen, and the list kept for that is cleared."))
+	# What the tiles have saved on this device, counted off this thread.
+	var saved := MenuStyle.hint("Saved on this device: counting...")
+	saved.name = "TilesSaved"
+	vbox.add_child(saved)
+	BackgroundTask.start(func() -> void:
+		var sizes: Dictionary = MenuThumbBaker.saved_sizes()
+		SpawnMenuGraphicsView._say_saved.call_deferred(saved, sizes), false, "menu tiles saved sizes")
 	MenuSettingGrid.arrange(vbox)
+
+
+static func saved_line(sizes: Dictionary) -> String:
+	var copies: Dictionary = sizes.get("copies", {})
+	var pictures: Dictionary = sizes.get("pictures", {})
+	return "Saved on this device: %d 3D tiles (%s) and %d 2D pictures (%s)." % [int(copies.get("count", 0)),
+		ByteSize.human(int(copies.get("bytes", 0))), int(pictures.get("count", 0)),
+		ByteSize.human(int(pictures.get("bytes", 0)))]
+
+
+static func _say_saved(label: Label, sizes: Dictionary) -> void:
+	if is_instance_valid(label):
+		label.text = saved_line(sizes)
+		print("[Graphics] %s" % label.text)
 
 
 ## A label and a switch on one row, as Glow and Screen Light are built.
