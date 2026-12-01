@@ -915,6 +915,16 @@ in a session with nothing more to do. In a spawned PROP it is saved and shared a
 hinge and knob in the prop are. Keep the node's name and path once players have
 saves: the save finds the door by its path. `docs/dev/doors.md` has the details.
 
+A door that slides (a balcony door, a pocket door) is `res://Scripts/Objects/room/vr_sliding_door.gd`
+(`VRSlidingDoor`): one node at the middle of the leaf where it stands shut, with `slide_axis`
+(the way it opens), `travel` (how far, in meters) and `leaf_size`. Give it a child named
+`Leaf` holding the leaf's meshes, or nothing for a plain slab. A hand takes it by its
+handle (`handle_offset`) and runs it along its track; a press from the desktop or a laser
+slides it all the way open or shut. It emits `moved(fraction)`, and in a room it is saved
+and shared like a hinged door. An older game has no such script: check
+`ResourceLoader.exists` before you load it, and leave the leaf shut (or slide it yourself)
+when it is missing.
+
 ### Buttons a fingertip presses
 
 Every button on a pad, handheld, VMU, Nunchuk or light gun can be pressed with a

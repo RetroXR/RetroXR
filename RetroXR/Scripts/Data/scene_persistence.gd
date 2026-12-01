@@ -1258,7 +1258,7 @@ func _restore_switches(root: Node, switches: Variant) -> void:
 		sw.set_lights_on(bool(rec.get("on", true)))
 
 
-## The room's own doors (VRDoor), keyed by node path as the switches are: how far
+## The room's own doors (VRDoor, VRSlidingDoor), keyed by node path as the switches are: how far
 ## each stands open and whether its latch is in. A door inside a spawned object is
 ## left out — its hinge and knob are in that object's own entry. Omitted for a room
 ## with no doors, so those slots write the bytes they always did.
@@ -1273,6 +1273,15 @@ func _collect_doors(root: Node) -> Array[Dictionary]:
 			"deg": snappedf(door.get_angle_deg(), 0.01),
 			"latched": door.is_latched(),
 		})
+	# The ones that slide (VRSlidingDoor): how far open, 0..1.
+	for node: Node in _in_tree_order(root, VRSlidingDoor.GROUP):
+		var slider := node as VRSlidingDoor
+		if slider == null or not slider.is_room_door():
+			continue
+		out.append({
+			"path": str(root.get_path_to(slider)),
+			"open": snappedf(slider.get_open_fraction(), 0.001),
+		})
 	return out
 
 
@@ -1285,7 +1294,11 @@ func _restore_doors(root: Node, doors: Variant) -> void:
 		if not entry is Dictionary:
 			continue
 		var rec := entry as Dictionary
-		var door := root.get_node_or_null(NodePath(str(rec.get("path", "")))) as VRDoor
+		var node := root.get_node_or_null(NodePath(str(rec.get("path", ""))))
+		if node is VRSlidingDoor:
+			(node as VRSlidingDoor).apply_state(float(rec.get("open", 0.0)))
+			continue
+		var door := node as VRDoor
 		if door == null:
 			# A room whose door was renamed or removed since the save.
 			continue

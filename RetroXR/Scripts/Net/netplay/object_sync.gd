@@ -426,6 +426,13 @@ func _capture_room_state(root: Node) -> Array:
 			continue
 		out.append({"path": str(root.get_path_to(door)), "kind": "door",
 			"value": door.get_angle_deg(), "latched": door.is_latched()})
+	# ...and the ones that slide: the same record, its value how far open (0..1).
+	for node: Node in get_tree().get_nodes_in_group(VRSlidingDoor.GROUP):
+		var slider := node as VRSlidingDoor
+		if slider == null or not root.is_ancestor_of(slider) or not slider.is_room_door():
+			continue
+		out.append({"path": str(root.get_path_to(slider)), "kind": "door",
+			"value": slider.get_open_fraction(), "latched": not slider.is_open()})
 	return out
 
 
