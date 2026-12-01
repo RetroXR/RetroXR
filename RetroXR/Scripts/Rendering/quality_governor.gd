@@ -95,6 +95,9 @@ var _fast := 0
 var _up_need := UP_WINDOWS
 var _up_at := -1000.0
 var _gpu_timer_on := false
+var _gpu_rid := RID()
+## The last reading _read_gpu took on the render thread; one frame behind.
+var _gpu_last := 0.0
 var _gpu_silent_said := false
 ## A loading curtain is up: nothing is judged, and the window starts again when it lifts.
 var _curtained := false
@@ -357,11 +360,18 @@ func _eye_at(level: int) -> float:
 func _gpu_ms() -> float:
 	if gpu_ms_test >= 0.0:
 		return gpu_ms_test
-	var rid := get_viewport().get_viewport_rid()
 	if not _gpu_timer_on:
 		_gpu_timer_on = true
-		RenderingServer.viewport_set_measure_render_time(rid, true)
-	return RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		_gpu_rid = get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(_gpu_rid, true)
+	# Read on the render thread: from here the call waits for it every frame, and a
+	# Quest tore and dropped frames (one-frame black streaks, 2026-12-01).
+	RenderingServer.call_on_render_thread(_read_gpu)
+	return _gpu_last
+
+
+func _read_gpu() -> void:
+	_gpu_last = RenderingServer.viewport_get_measured_render_time_gpu(_gpu_rid)
 
 
 ## The levels a room used to be remembered at are gone, file and all.
