@@ -451,8 +451,11 @@ func register_power_brick(brick_id: String, row: Dictionary) -> bool:
 
 ## Add a battery label: another print for the cells, picked on the Power tab by
 ## holding a cell's row. `spec`: {label, color (the picker's swatch), textures:
-## {"AA"|"AAA"|"C" -> a texture laid out as that size's label}}. Only the sizes given
-## offer it. Saved on each cell by its id; a cell whose label's mod is gone wears the
+## {size -> a texture laid out as that size's label}}, a size one of CellSlots.SIZES
+## ("AA", "AAA", "C", "D", "9V", "CR2032", "CR2025"; RetroXR-models has each one's
+## template). A coin cell's is its printed + face, the square image's circle the
+## face, painted with the steel showing (the model's own metal map is dropped).
+## Only the sizes given offer it. Saved on each cell by its id; a cell whose label's mod is gone wears the
 ## model's own.
 func register_cell_label(label_id: String, spec: Dictionary) -> bool:
 	if not _namespaced(label_id, "cell label id"):

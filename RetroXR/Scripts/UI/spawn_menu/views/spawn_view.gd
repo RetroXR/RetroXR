@@ -4087,7 +4087,11 @@ func _power_items() -> Array:
 	# BatteryCell's labels, picked by holding its row.
 	return all + [["AA Battery", "battery_aa", BatteryCell.variants_for("AA")],
 		["AAA Battery", "battery_aaa", BatteryCell.variants_for("AAA")],
-		["C Battery", "battery_c", BatteryCell.variants_for("C")]]
+		["C Battery", "battery_c", BatteryCell.variants_for("C")],
+		["D Battery", "battery_d", BatteryCell.variants_for("D")],
+		["9V Battery", "battery_9v", BatteryCell.variants_for("9V")],
+		["CR2032 Coin Cell", "battery_cr2032", BatteryCell.variants_for("CR2032")],
+		["CR2025 Coin Cell", "battery_cr2025", BatteryCell.variants_for("CR2025")]]
 
 
 ## What a press of a region row spawns: the row's MAKE DEFAULT pick while it lists

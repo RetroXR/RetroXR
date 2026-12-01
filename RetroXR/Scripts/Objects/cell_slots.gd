@@ -23,8 +23,9 @@ const NODE_NAME := "CellSlots"
 ## Every slot is in this group, so a cell can tell a slot holding it from a hand.
 const SLOT_GROUP := &"cell_slot"
 const GROUP := "battery_cell"
-## The sizes a seat can be, longest name first so AAA is not read as AA.
-const SIZES: Array[String] = ["AAA", "AA", "C"]
+## The sizes a cell can be, longest name first so AAA is not read as AA, nor
+## CR2032 as C.
+const SIZES: Array[String] = ["CR2032", "CR2025", "AAA", "AA", "9V", "C", "D"]
 
 const _ZONE_SCENE := preload("res://Scenes/Objects/cell_slot.tscn")
 ## On a restored object: what its save said about its cells (told()).
@@ -42,18 +43,23 @@ var _blocker := Callable()
 var _held_shut: Array[XRToolsPickable] = []
 
 
-## The group a cell of `size` ("AA", "AAA", "C") joins, and a slot for it requires.
+## The group a cell of `size` (one of SIZES) joins, and a slot for it requires.
 static func group_for(size: String) -> String:
 	return GROUP + ":" + size.to_lower()
 
 
-## The size a seat named `seat_name` takes ("AA", "AAA"), or "" for a node that
-## is not a seat.
+## The size a seat named `seat_name` takes ("AA", "AAA", ...), or "" for a node
+## that is not a seat. A seat is Battery<size><n>; a size ending in a digit takes an
+## underscore before n (BatteryCR2032_1), which any size may.
 static func size_of_seat(seat_name: String) -> String:
 	for size: String in SIZES:
 		var prefix := "Battery" + size
-		if seat_name.begins_with(prefix) and seat_name.length() > prefix.length() \
-				and seat_name.substr(prefix.length()).is_valid_int():
+		if not seat_name.begins_with(prefix):
+			continue
+		var n := seat_name.substr(prefix.length())
+		if n.begins_with("_"):
+			n = n.substr(1)
+		if not n.is_empty() and n.is_valid_int() and not n.begins_with("-") and not n.begins_with("+"):
 			return size
 	return ""
 

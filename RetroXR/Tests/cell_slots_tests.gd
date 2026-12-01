@@ -58,6 +58,8 @@ func _ready() -> void:
 		await _test_restore(false)
 	if _want("labels"):
 		await _test_labels()
+	if _want("kinds"):
+		await _test_kinds()
 	_finish()
 
 
@@ -142,7 +144,7 @@ func _test_labels() -> void:
 	# worn, and gone with the mod.
 	var tex := "res://imported-assets/batteries/labels/battery_aa_black_gold.png"
 	_ok(not BatteryCell.register_mod_label("test.mod:green", {"label": "Green",
-		"textures": {"D": tex}}, "test.mod").is_empty(), "labels/a size there is no cell for is refused")
+		"textures": {"AAAA": tex}}, "test.mod").is_empty(), "labels/a size there is no cell for is refused")
 	_ok(not BatteryCell.register_mod_label("black_gold", {"label": "X", "textures": {"AA": tex}},
 		"test.mod").is_empty(), "labels/a shipped label's id is refused")
 	_eq(BatteryCell.register_mod_label("test.mod:green", {"label": "Green", "color": Color.GREEN,
@@ -174,18 +176,98 @@ func _test_labels() -> void:
 	var power: Array = view.call("_power_items")
 	if view is Node:
 		(view as Node).free()
-	for token: String in ["battery_aa", "battery_aaa", "battery_c"]:
+	# The coin cells come in their own print only (a metal face, not a sleeve).
+	for token: String in ["battery_aa", "battery_aaa", "battery_c", "battery_d", "battery_9v",
+			"battery_cr2032", "battery_cr2025"]:
 		var row: Array = []
 		# A cord or an adapter is a region row (a Dictionary, PowerSpawnRows).
 		for item: Variant in power:
 			if item is Array and (item as Array)[1] == token:
 				row = item
-		_ok(row.size() > 2 and (row[2] as Array).size() == BatteryCell.VARIANTS.size(),
-			"labels/the Power tab's %s row comes in every label" % token)
+		var want := 1 if token.begins_with("battery_cr") else BatteryCell.VARIANTS.size()
+		_ok(row.size() > 2 and (row[2] as Array).size() == want,
+			"labels/the Power tab's %s row comes in %d label(s)" % [token, want])
 	for n in [plain, gold, again]:
 		if is_instance_valid(n):
 			n.queue_free()
 	await _wait(2)
+
+
+## The D, the 9V and the coin cells: each is a BatteryCell of its size, in its
+## size's group, saved by its type, wearing its label; Black & Gold on the D and
+## the 9V; a mod's coin print drops the model's metal map. A coin cell is light and
+## small enough that Jolt would swap its inertia for a metre ball's (ArcadeToken):
+## its own holds, and one let go at a slant over a floor lands flat.
+func _test_kinds() -> void:
+	for row: Array in [["battery_d", "D"], ["battery_9v", "9V"], ["battery_cr2032", "CR2032"],
+			["battery_cr2025", "CR2025"]]:
+		var cell := ScenePersistence.instantiate(row[0]) as BatteryCell
+		_ok(cell != null and cell.size == row[1] and cell.save_type() == row[0]
+			and cell.is_in_group(CellSlots.group_for(row[1])), "kinds/%s is a %s cell" % row)
+		if cell == null:
+			continue
+		add_child(cell)
+		cell.global_position = Vector3(40, 50, 0)
+		cell.freeze = true
+		await _wait(1)
+		_ok(_label_texture(cell) != null, "kinds/%s wears its label" % row[0])
+		cell.queue_free()
+	for size: String in ["D", "9V"]:
+		_ok(BatteryCell.variants_for(size).size() == BatteryCell.VARIANTS.size(),
+			"kinds/%s comes in Black & Gold" % size)
+	var tex := "res://imported-assets/batteries/labels/battery_aa_black_gold.png"
+	_eq(BatteryCell.register_mod_label("test.mod:coin", {"label": "Coin", "textures": {"CR2032": tex}},
+		"test.mod"), "", "kinds/a mod can paint a coin cell")
+	var painted := ScenePersistence.instantiate("battery_cr2032") as BatteryCell
+	SystemModelRegistry.set_variant_of(painted, "test.mod:coin")
+	add_child(painted)
+	painted.global_position = Vector3(42, 50, 0)
+	painted.freeze = true
+	await _wait(2)
+	var worn := _worn_label(painted)
+	_ok(worn != null and worn.albedo_texture == load(tex) and worn.metallic_texture == null,
+		"kinds/it wears the mod's print without the model's metal map")
+	BatteryCell.drop_mod("test.mod")
+	painted.queue_free()
+	# A floor of its own, away from everything else here.
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1, 0.1, 1)
+	floor_shape.shape = box
+	floor_body.add_child(floor_shape)
+	floor_body.collision_layer = 1
+	add_child(floor_body)
+	floor_body.global_position = Vector3(60, -0.05, 0)
+	for token: String in ["battery_cr2032", "battery_cr2025"]:
+		for tilt_deg: float in [30.0, 60.0, 89.0]:
+			var coin := ScenePersistence.instantiate(token) as BatteryCell
+			add_child(coin)
+			coin.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(90.0 - tilt_deg)),
+				Vector3(60, 0.03, 0))
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var inv := PhysicsServer3D.body_get_direct_state(coin.get_rid()).inverse_inertia
+			_ok(inv.x > 10000.0 and inv.z > 10000.0, "kinds/%s keeps its own inertia" % token, str(inv))
+			for i in 120:
+				await get_tree().physics_frame
+			var up := absf(coin.global_basis.z.normalized().dot(Vector3.UP))
+			_ok(up > 0.97, "kinds/%s let go %d deg off flat lands flat" % [token, int(tilt_deg)],
+				"face . up %.3f" % up)
+			coin.queue_free()
+	floor_body.queue_free()
+	await _wait(2)
+
+
+## The material a cell wears over its label surface, or null.
+func _worn_label(cell: BatteryCell) -> BaseMaterial3D:
+	for node in cell.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var own := mi.mesh.surface_get_material(s)
+			if own != null and own.resource_name == BatteryCell.LABEL_MATERIAL:
+				return mi.get_surface_override_material(s) as BaseMaterial3D
+	return null
 
 
 ## The texture a cell's label surface draws with, override first.
@@ -216,6 +298,12 @@ func _test_names() -> void:
 	var none := not_seats.all(func(n: String) -> bool: return CellSlots.size_of_seat(n).is_empty())
 	_ok(none, "names/ BatteryCover, BatteryAA, BatteryAAx, Battery1 are not seats")
 	_ok(CellSlots.group_for("AAA") == "battery_cell:aaa", "names/ an AAA cell's group")
+	for row: Array in [["BatteryD1", "D"], ["Battery9V2", "9V"], ["BatteryCR2032_1", "CR2032"],
+			["BatteryCR2025_3", "CR2025"], ["BatteryC_2", "C"], ["BatteryC1", "C"]]:
+		_eq(CellSlots.size_of_seat(row[0]), row[1], "names/ %s is a %s seat" % row)
+	var still_not := ["BatteryCR2032", "BatteryCR2032_", "BatteryD_x", "BatteryC_-1"]
+	_ok(still_not.all(func(n: String) -> bool: return CellSlots.size_of_seat(n).is_empty()),
+		"names/ BatteryCR2032, BatteryCR2032_, BatteryD_x, BatteryC_-1 are not seats")
 	var aa := ScenePersistence.instantiate("battery_aa") as BatteryCell
 	var aaa := ScenePersistence.instantiate("battery_aaa") as BatteryCell
 	_ok(aa != null and aa.is_in_group(CellSlots.group_for("AA")) and aa.save_type() == "battery_aa"

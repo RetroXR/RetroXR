@@ -1,15 +1,17 @@
-## BatteryCell — an AA, AAA or C cell: a thing of its own, put in a battery bay's
-## slot of its size (CellSlots) with the bay's cover off.
+## BatteryCell — a cell or battery (AA, AAA, C, D, 9V, CR2032, CR2025): a thing of
+## its own, put in a battery bay's slot of its size (CellSlots) with the bay's
+## cover off. Nothing in the game has a slot for D, 9V or the coin cells yet.
 ##
 ## Its middle at its origin, its + end toward +Z and the label's front toward +Y,
-## as a BatteryAA<n> / BatteryAAA<n> seat is (RetroXR-models generic/battery).
+## as a BatteryAA<n> / BatteryAAA<n> seat is (RetroXR-models generic/battery,
+## generic/battery-9v, generic/coin-cell).
 ## Round about its long axis, so it goes in at the roll the hand holds it at
 ## (CellSlot); the ghost over the bay shows the same, as a disc shows its spin,
 ## so nothing turns when it is let go.
 class_name BatteryCell
 extends XRToolsPickable
 
-## "AA", "AAA" or "C". Set by the scene; the cell joins CellSlots.group_for(size)
+## One of CellSlots.SIZES. Set by the scene; the cell joins CellSlots.group_for(size)
 ## there too, which is what a slot of that size takes.
 @export var size := "AA"
 
@@ -27,6 +29,8 @@ const LABELS := {
 	"AA": {"black_gold": preload("res://imported-assets/batteries/labels/battery_aa_black_gold.png")},
 	"AAA": {"black_gold": preload("res://imported-assets/batteries/labels/battery_aaa_black_gold.png")},
 	"C": {"black_gold": preload("res://imported-assets/batteries/labels/battery_c_black_gold.png")},
+	"D": {"black_gold": preload("res://imported-assets/batteries/labels/battery_d_black_gold.png")},
+	"9V": {"black_gold": preload("res://imported-assets/batteries/labels/battery_9v_black_gold.png")},
 }
 ## The model's label material, by its name in the GLB.
 const LABEL_MATERIAL := "Label"
@@ -63,6 +67,11 @@ func wear_label(variant: String) -> void:
 				continue
 			var worn := own.duplicate() as BaseMaterial3D
 			worn.albedo_texture = texture
+			# A coin cell's print is on bare steel, its metal map the model's own print's:
+			# another print does not keep it.
+			if worn.metallic_texture != null:
+				worn.metallic_texture = null
+				worn.metallic = 0.0
 			mi.set_surface_override_material(s, worn)
 
 
@@ -95,7 +104,7 @@ static func variants_for(cell_size: String) -> Array:
 
 
 ## Add a mod's label (ModApi.register_cell_label). `spec`: {label, color?,
-## textures: {"AA"|"AAA"|"C" -> texture path}}. "" when it took, else why not.
+## textures: {size (CellSlots.SIZES) -> texture path}}. "" when it took, else why not.
 static func register_mod_label(id: String, spec: Dictionary, owner_id: String) -> String:
 	for v: Dictionary in VARIANTS:
 		if v["id"] == id:
@@ -130,7 +139,7 @@ static func drop_mod(owner_id: String) -> void:
 			_mod_labels.erase(id)
 
 
-## The type a save names it by: "battery_aa", "battery_aaa".
+## The type a save names it by: "battery_aa", "battery_9v", "battery_cr2032"...
 func save_type() -> String:
 	return "battery_" + size.to_lower()
 

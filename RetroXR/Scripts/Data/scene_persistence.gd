@@ -415,6 +415,10 @@ const JUMP_PACK_SCENE        := preload("res://Scenes/Objects/controllers/dreamc
 const BATTERY_AA_SCENE       := preload("res://Scenes/Objects/batteries/battery_aa.tscn")
 const BATTERY_AAA_SCENE      := preload("res://Scenes/Objects/batteries/battery_aaa.tscn")
 const BATTERY_C_SCENE        := preload("res://Scenes/Objects/batteries/battery_c.tscn")
+const BATTERY_D_SCENE        := preload("res://Scenes/Objects/batteries/battery_d.tscn")
+const BATTERY_9V_SCENE       := preload("res://Scenes/Objects/batteries/battery_9v.tscn")
+const BATTERY_CR2032_SCENE   := preload("res://Scenes/Objects/batteries/battery_cr2032.tscn")
+const BATTERY_CR2025_SCENE   := preload("res://Scenes/Objects/batteries/battery_cr2025.tscn")
 const XBOX_MU_SCENE          := preload("res://Scenes/Objects/controllers/xbox/xbox_mu.tscn")
 const DC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/dreamcast/dc_microphone.tscn")
 const GC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/gamecube/gc_microphone.tscn")
@@ -746,6 +750,10 @@ const PLAIN_SCENES := {
 	"battery_aa": BATTERY_AA_SCENE,
 	"battery_aaa": BATTERY_AAA_SCENE,
 	"battery_c": BATTERY_C_SCENE,
+	"battery_d": BATTERY_D_SCENE,
+	"battery_9v": BATTERY_9V_SCENE,
+	"battery_cr2032": BATTERY_CR2032_SCENE,
+	"battery_cr2025": BATTERY_CR2025_SCENE,
 	# Pose only, like the pack: which slot it is in is saved on the pad holding
 	# it, not here.
 	"dc_microphone": DC_MICROPHONE_SCENE,
