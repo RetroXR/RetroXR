@@ -1,9 +1,40 @@
 {
+	"game:arcade:media": [
+		"res://Scenes/Objects/media/cartridge.tscn",
+		"res://Scenes/Objects/media/arcade_board.tscn"
+	],
+	"game:c64:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
 	"game:gamegear:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:gb:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
+	"game:gba:media": [
+		"res://Scenes/Objects/media/cartridge.tscn",
+		"res://Shaders/cartridge_frosted_interior.gdshader",
+		"res://Shaders/cartridge_clear_plastic.gdshader"
+	],
 	"game:gbc:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
+	],
+	"game:gc:case": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile.glb",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile_art_white.png",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile_lod1.glb",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile_lod1_art_white.png",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile_lod2.glb",
+		"res://imported-assets/media/keep_case/dvd_gc_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"game:gc:media": [
+		"res://Scenes/Objects/media/disc.tscn",
+		"res://Scenes/Objects/media/disc_80mm.res",
+		"res://Shaders/disc.gdshader"
 	],
 	"game:genesis:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
@@ -54,6 +85,28 @@
 	],
 	"game:satellaview:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
+	],
+	"game:scummvm:case": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile.glb",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"game:segacd:case": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile.glb",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile_lod1.glb",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile_lod1_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile_lod2.glb",
+		"res://imported-assets/media/jewel_case/jewel_longbox_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"game:snes:media": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -380,6 +433,13 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:as:black_gold:battery_9v": [
+		"res://Scenes/Objects/batteries/battery_9v.tscn",
+		"res://imported-assets/batteries/battery_9v.glb",
+		"res://Textures/menu_copies/parts/m_ac503223d10db70a4968.res",
+		"res://imported-assets/batteries/labels/battery_9v_black_gold.png",
+		"res://imported-assets/batteries/battery_9v_label_9v.png"
+	],
 	"token:as:black_gold:battery_aa": [
 		"res://Scenes/Objects/batteries/battery_aa.tscn",
 		"res://imported-assets/batteries/battery_aa.glb",
@@ -397,6 +457,13 @@
 		"res://imported-assets/batteries/battery_c.glb",
 		"res://imported-assets/batteries/labels/battery_c_black_gold.png",
 		"res://imported-assets/batteries/battery_c_label_c.png"
+	],
+	"token:as:black_gold:battery_d": [
+		"res://Scenes/Objects/batteries/battery_d.tscn",
+		"res://imported-assets/batteries/battery_d.glb",
+		"res://Textures/menu_copies/parts/m_f4dfca9f80f200c1ebcc.res",
+		"res://imported-assets/batteries/labels/battery_d_black_gold.png",
+		"res://imported-assets/batteries/battery_d_label_d.png"
 	],
 	"token:as:blue:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -1663,6 +1730,11 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:battery_9v": [
+		"res://Scenes/Objects/batteries/battery_9v.tscn",
+		"res://imported-assets/batteries/battery_9v.glb",
+		"res://imported-assets/batteries/battery_9v_label_9v.png"
+	],
 	"token:battery_aa": [
 		"res://Scenes/Objects/batteries/battery_aa.tscn",
 		"res://imported-assets/batteries/battery_aa.glb",
@@ -1677,6 +1749,23 @@
 		"res://Scenes/Objects/batteries/battery_c.tscn",
 		"res://imported-assets/batteries/battery_c.glb",
 		"res://imported-assets/batteries/battery_c_label_c.png"
+	],
+	"token:battery_cr2025": [
+		"res://Scenes/Objects/batteries/battery_cr2025.tscn",
+		"res://imported-assets/batteries/battery_cr2025.glb",
+		"res://imported-assets/batteries/battery_cr2025_face_cr2025.png",
+		"res://imported-assets/batteries/battery_cr2025_face_cr2025_rough.png"
+	],
+	"token:battery_cr2032": [
+		"res://Scenes/Objects/batteries/battery_cr2032.tscn",
+		"res://imported-assets/batteries/battery_cr2032.glb",
+		"res://imported-assets/batteries/battery_cr2032_face_cr2032.png",
+		"res://imported-assets/batteries/battery_cr2032_face_cr2032_rough.png"
+	],
+	"token:battery_d": [
+		"res://Scenes/Objects/batteries/battery_d.tscn",
+		"res://imported-assets/batteries/battery_d.glb",
+		"res://imported-assets/batteries/battery_d_label_d.png"
 	],
 	"token:bed_brass": [
 		"res://Scenes/Objects/furniture/bed_brass.tscn",
@@ -1897,6 +1986,14 @@
 		"res://imported-assets/furniture/seating/chair_papasan_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/chair_papasan_mobile_lod2_rattan_256.jpg",
 		"res://imported-assets/furniture/seating/chair_papasan_mobile_lod2_cream_256.jpg"
+	],
+	"token:coax_cable": [
+		"res://Scenes/Objects/cables/coax_cable.tscn",
+		"res://Scenes/Objects/cables/coax_plug.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
 	],
 	"token:coffee_table_glass": [
 		"res://Scenes/Objects/furniture/coffee_table_glass.tscn",
@@ -2604,6 +2701,33 @@
 		"res://Scenes/Objects/cables/rca_jack.res",
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
+	],
+	"token:media:case_cd:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile.glb",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:media:cassette:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
+		"res://Scenes/Objects/media/audio_cassette.tscn"
+	],
+	"token:media:record:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
+		"res://Scenes/Objects/media/vinyl_record.tscn",
+		"res://Scenes/Objects/media/record_lp.res",
+		"res://Shaders/vinyl.gdshader"
+	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/Big_Buck_Bunny_1080_10s_30MB.mp4": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
+	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/bbb_sunflower_1080p_30fps_normal.mp4": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
 	],
 	"token:mini_displayport_cable": [
 		"res://Scenes/Objects/cables/mini_displayport_cable.tscn",
@@ -5729,6 +5853,13 @@
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:robot_gamer": [
+		"res://Scenes/Objects/room/robot_gamer.tscn",
+		"res://imported-assets/room/robot_gamer/robot_gamer.glb",
+		"res://imported-assets/room/robot_gamer/robot_gamer_head_shell.png",
+		"res://imported-assets/room/robot_gamer/robot_gamer_head_strap.png",
+		"res://imported-assets/room/robot_gamer/robot_gamer_eye_screen.png"
+	],
 	"token:rumble_pak": [
 		"res://Scenes/Objects/controllers/n64/rumble_pak.tscn",
 		"res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres",
@@ -6079,6 +6210,13 @@
 		"res://Scenes/Objects/furniture/table.tscn",
 		"res://Shaders/pbr_surface.gdshader"
 	],
+	"token:toslink_cable": [
+		"res://Scenes/Objects/cables/toslink_cable.tscn",
+		"res://imported-assets/connectors/toslink_plug/toslink_plug.glb",
+		"res://imported-assets/connectors/toslink_plug/toslink_plug_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:transfer_pak": [
 		"res://Scenes/Objects/controllers/n64/transfer_pak.tscn",
 		"res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres",
@@ -6314,6 +6452,54 @@
 		"res://imported-assets/furniture/living-room/tv_stand_wall_unit_mobile_lod1_oak_512.jpg",
 		"res://imported-assets/furniture/living-room/tv_stand_wall_unit_mobile_lod2.glb",
 		"res://imported-assets/furniture/living-room/tv_stand_wall_unit_mobile_lod2_oak_256.jpg"
+	],
+	"token:usb_b_cable": [
+		"res://Scenes/Objects/cables/usb_b_cable.tscn",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug.glb",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_grain_normal.png",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_icon_normal_512.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/usb_b_plug/usb_b_plug.glb",
+		"res://imported-assets/connectors/usb_b_plug/usb_b_plug_grain_normal.png",
+		"res://imported-assets/connectors/usb_b_plug/usb_b_plug_icon_normal_512.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:usb_c_c_cable": [
+		"res://Scenes/Objects/cables/usb_c_c_cable.tscn",
+		"res://imported-assets/connectors/usb_c_plug/usb_c_plug.glb",
+		"res://imported-assets/connectors/usb_c_plug/usb_c_plug_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:usb_c_cable": [
+		"res://Scenes/Objects/cables/usb_c_cable.tscn",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug.glb",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_grain_normal.png",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_icon_normal_512.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/usb_c_plug/usb_c_plug.glb",
+		"res://imported-assets/connectors/usb_c_plug/usb_c_plug_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:usb_micro_b_cable": [
+		"res://Scenes/Objects/cables/usb_micro_b_cable.tscn",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug.glb",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_grain_normal.png",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_icon_normal_512.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/usb_micro_b_plug/usb_micro_b_plug.glb",
+		"res://imported-assets/connectors/usb_micro_b_plug/usb_micro_b_plug_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:usb_mini_b_cable": [
+		"res://Scenes/Objects/cables/usb_mini_b_cable.tscn",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug.glb",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_grain_normal.png",
+		"res://imported-assets/connectors/usb_a_plug/usb_a_plug_icon_normal_512.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/usb_mini_b_plug/usb_mini_b_plug.glb",
+		"res://imported-assets/connectors/usb_mini_b_plug/usb_mini_b_plug_grain_normal.png",
+		"res://Shaders/cable.gdshader"
 	],
 	"token:vb_ac_tap": [
 		"res://Scenes/Objects/power/vb_ac_tap.tscn",
