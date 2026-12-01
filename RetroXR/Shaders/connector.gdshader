@@ -12,6 +12,7 @@ shader_type spatial;
 // The part is carried in the VERTEX COLOUR instead: rgb is the part's own
 // albedo, alpha is its class (DevTools/gen/plug_materials.gd names them):
 //   1.0   gloss plastic in the INSTANCE tint - the channel-coded body
+//   0.95  satin plastic in the INSTANCE tint - a molded PVC body (the RCA plug)
 //   0.85  gloss plastic in its own colour   - a black coax or DIN body
 //   0.7   matte plastic in its own colour   - a hood, a surround
 //   0.5   plated metal                       - collars, pins, flanges
@@ -34,18 +35,20 @@ instance uniform vec4 tint : source_color = vec4(0.95, 0.74, 0.02, 1.0);
 void fragment() {
 	float cls = COLOR.a;
 	float tinted = step(0.92, cls);
-	float gloss = step(0.78, cls);            // tinted or own-colour gloss
-	float matte = step(0.6, cls) * (1.0 - gloss);
-	float metal = step(0.35, cls) * (1.0 - gloss) * (1.0 - matte);
-	float socket = 1.0 - gloss - matte - metal;
-	float plastic = gloss + matte;
+	float satin = tinted * (1.0 - step(0.975, cls));   // tinted, without the lacquer
+	float lit = step(0.78, cls);              // gloss or satin, tinted or own-colour
+	float gloss = lit - satin;
+	float matte = step(0.6, cls) * (1.0 - lit);
+	float metal = step(0.35, cls) * (1.0 - lit) * (1.0 - matte);
+	float socket = 1.0 - lit - matte - metal;
+	float plastic = lit + matte;
 
 	ALBEDO = mix(COLOR.rgb, tint.rgb, tinted);
 	METALLIC = 0.8 * (1.0 - plastic);
-	ROUGHNESS = 0.30 * gloss + 0.72 * matte + 0.20 * metal + 0.55 * socket;
-	SPECULAR = 0.55 * gloss + 0.28 * matte + 0.75 * (metal + socket);
+	ROUGHNESS = 0.30 * gloss + 0.46 * satin + 0.72 * matte + 0.20 * metal + 0.55 * socket;
+	SPECULAR = 0.55 * gloss + 0.40 * satin + 0.28 * matte + 0.75 * (metal + socket);
 	CLEARCOAT = 0.55 * gloss;
 	CLEARCOAT_ROUGHNESS = 0.12;
-	RIM = 0.30 * gloss;
+	RIM = 0.30 * gloss + 0.12 * satin;
 	RIM_TINT = 0.25;
 }

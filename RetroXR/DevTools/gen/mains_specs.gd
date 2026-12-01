@@ -1,8 +1,10 @@
 ## Mains plugs and sockets of every MainsRegions region, as numbers: the one
 ## place their geometry is written down.
 ##
-## gen_wall_outlet.gd bakes the plates from SOCKETS, gen_power_connectors.gd the
-## plugs from PLUGS, and Tests/mains_region_tests.gd seats every plug in every
+## gen_wall_outlet.gd bakes the plates from SOCKETS; the plugs are models built
+## to PLUGS' numbers (RetroXR-models' generic/mains-plug, extract_mains_plugs.gd;
+## gen_power_connectors.gd bakes the travel adapters' prongs from them), and
+## Tests/mains_region_tests.gd seats every plug in every
 ## socket with fits() and checks that what goes in physically is exactly what
 ## Connectors.ALSO_FITS says goes in -- so a table that claims a fit the pins
 ## cannot make, or a mesh that drifted from its table, fails a test.

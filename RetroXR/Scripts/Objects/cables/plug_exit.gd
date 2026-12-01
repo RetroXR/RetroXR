@@ -116,6 +116,10 @@ static func origin_of(connector: Node, tip: MeshInstance3D) -> Vector3:
 
 
 static func derive_from_mesh(mesh: Mesh) -> Transform3D:
+	# A mesh baked from a model carries its CordExit as metadata
+	# (extract_mains_plugs.gd): a plug whose cord leaves its bottom says so.
+	if mesh.has_meta(&"cord_exit"):
+		return Transform3D(Basis.IDENTITY, mesh.get_meta(&"cord_exit") as Vector3)
 	var ab: AABB = mesh.get_aabb()
 	return Transform3D(Basis.IDENTITY,
 		Vector3(ab.get_center().x, ab.get_center().y, ab.position.z))

@@ -23,9 +23,10 @@ var channel_label: String = ""
 ## Colour of the connector's plastic body.
 ##
 ## The bake is composite yellow, so the picture cord needs no override and the
-## audio pair beside it says white and red. Surface 0 is the plastic and surface 1
-## the metal — the split exists for exactly this (DevTools/gen/gen_rca_plug.gd) — and the
-## plating is deliberately not tintable, since plated shells are the same on every
+## audio pair beside it says white and red. The molding is in the connector
+## shader's tinted vertex class and the metal in its plated one -- the split
+## exists for exactly this (DevTools/gen/extract_rca_plug.gd) -- and the plating
+## is deliberately not tintable, since plated shells are the same on every
 ## connector.
 @export var plug_color: Color = RcaJack.COMPOSITE_YELLOW:
 	set(value):

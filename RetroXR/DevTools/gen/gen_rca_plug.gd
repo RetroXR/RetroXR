@@ -1,4 +1,9 @@
-## Bakes a to-scale RCA (composite) plug to Scenes/Objects/cables/rca_plug_yellow.res.
+## SUPERSEDED 2026-12-01: rca_plug_yellow.res is now the model RetroXR-models'
+## generic/rca-plug, baked onto the connector shader by extract_rca_plug.gd. This
+## file stays for the notes on lathing and winding that other generators cite, and
+## refuses to run unless given -- --force (which would overwrite the model's bake).
+##
+## Baked a to-scale RCA (composite) plug to Scenes/Objects/cables/rca_plug_yellow.res.
 ##
 ##   godot --headless --path RetroXR --script res://DevTools/gen/gen_rca_plug.gd
 ##
@@ -71,6 +76,10 @@ const RIB_AMP := 0.0008
 
 
 func _init() -> void:
+	if not OS.get_cmdline_user_args().has("--force"):
+		print("[gen] superseded by extract_rca_plug.gd; pass -- --force to bake the old lathe over it")
+		quit()
+		return
 	var mesh := ArrayMesh.new()
 
 	# --- surface 0: yellow plastic (relief ribs + barrel) --------------------

@@ -8,13 +8,13 @@
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="6_grab"]
 
 [sub_resource type="BoxShape3D" id="Shape_nema"]
-size = Vector3(0.030, 0.020, 0.063)
+size = Vector3(0.0251, 0.0188, 0.0405)
 
 [sub_resource type="BoxShape3D" id="Shape_c7"]
 size = Vector3(0.023, 0.015, 0.052)
 
 [sub_resource type="BoxShape3D" id="Shape_pointer"]
-size = Vector3(0.044, 0.040, 0.064)
+size = Vector3(0.0371, 0.0308, 0.0445)
 
 [sub_resource type="PhysicsMaterial" id="Phys_plug"]
 friction = 0.8
@@ -35,7 +35,7 @@ script = ExtResource("2_plug")
 connector = "nema_1_15_polarized_plug"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="WallPlug"]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0.0042,-0.0155)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0.0000,0.0042,-0.0203)
 shape = SubResource("Shape_nema")
 
 [node name="PlugTip" type="MeshInstance3D" parent="WallPlug"]
@@ -46,7 +46,7 @@ collision_layer = 1048576
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="WallPlug/PointerArea"]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0.0042,-0.0155)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0.0000,0.0042,-0.0203)
 shape = SubResource("Shape_pointer")
 
 [node name="PickableHighlight" type="Node3D" parent="WallPlug"]

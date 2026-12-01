@@ -324,7 +324,9 @@ const REGIONS := {
 ## The mains leads the game ships, by spawn token: the Power tab's rows, and what
 ## DevTools/gen/gen_mains_cords.gd bakes. "plug" is the wall plug of a cord that
 ## gen_mains_cords.gd makes from the US lead ("grounded": the C13 one, else the
-## two-wire C7 one); the US leads themselves name none.
+## two-wire C7 one); the US leads themselves name none. "mesh" names the plug
+## mesh the cord wears when it is not its plug's own (the UK C7 cord's two-core
+## plug, its earth pin a plastic dummy).
 const CORDS := {
 	"power_cord": {"label": "NEMA 5-15P to C13 Cable"},
 	"nema_1_15_to_c7_cord": {"label": "NEMA 1-15P to C7 Cable"},
@@ -336,7 +338,7 @@ const CORDS := {
 	"bs_1363_cord": {"label": "UK BS 1363 to C13 Cable", "plug": "bs_1363_plug",
 		"node": "Bs1363Cord"},
 	"bs_1363_c7_cord": {"label": "UK BS 1363 to C7 Cable", "plug": "bs_1363_plug",
-		"grounded": false, "node": "Bs1363C7Cord"},
+		"grounded": false, "node": "Bs1363C7Cord", "mesh": "bs_1363_2core_plug"},
 	"as_3112_cord": {"label": "AS/NZS 3112 to C13 Cable", "plug": "as_3112_plug",
 		"node": "As3112Cord"},
 	"as_3112_c7_cord": {"label": "AS/NZS 3112 2-Pin to C7 Cable", "plug": "as_3112_2pin_plug",

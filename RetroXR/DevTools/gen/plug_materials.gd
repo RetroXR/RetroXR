@@ -89,6 +89,7 @@ static func chrome() -> StandardMaterial3D:
 const CONNECTOR_MATERIAL := "res://Scenes/Objects/cables/connector_material.tres"
 ## The classes the shader reads out of vertex alpha; see its header.
 const CLASS_TINTED := 1.0     # gloss, coloured by the instance tint
+const CLASS_TINTED_SATIN := 0.95  # satin (no lacquer), coloured by the instance tint
 const CLASS_GLOSS := 0.85     # gloss, its own colour - plastic() untinted
 const CLASS_MATTE := 0.7      # matte() in its own colour
 const CLASS_METAL := 0.5      # metal(): chrome, brass, any plating
@@ -104,6 +105,14 @@ static func connector() -> Material:
 static func plastic_vertex(albedo: Color) -> Color:
 	var c := albedo.srgb_to_linear()
 	c.a = CLASS_TINTED
+	return c
+
+
+## Vertex colour for tintable plastic with no lacquer on it: a molded PVC body
+## whose highlights are broad and soft (the RCA plug, generic/rca-plug).
+static func satin_vertex(albedo: Color) -> Color:
+	var c := albedo.srgb_to_linear()
+	c.a = CLASS_TINTED_SATIN
 	return c
 
 

@@ -129,9 +129,34 @@ func _fit_plug(spec: Dictionary) -> void:
 	var mesh_path := str(spec.get("plug_mesh", ""))
 	if tip != null and not mesh_path.is_empty():
 		tip.mesh = load(mesh_path) as Mesh
+		# The cord leaves where this plug's does (a UK plug's out of its bottom).
+		wall_plug._derive_cable_anchor()
+		if _rope_built:
+			rope.end_anchor_offset = wall_plug.cable_anchor
+		_fit_plug_boxes(tip.mesh)
 	var holder := PowerCord.socket_holding(wall_plug)
 	if holder != null and not wall_plug.is_in_group(holder.snap_require):
 		holder.drop_object()
+
+
+## The plug's boxes for the hand and the pointer, round the moulding behind its
+## face (the pins are in the wall while it is seated): gen_mains_cords.gd's rule
+## for a cord's. Boxes of its own, as the scene's are shared by every strip.
+func _fit_plug_boxes(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	var ab := mesh.get_aabb()
+	var size := Vector3(ab.size.x, ab.size.y, -ab.position.z)
+	var at := Vector3(ab.get_center().x, ab.get_center().y, ab.position.z * 0.5)
+	for pair: Array in [["CollisionShape3D", size],
+			["PointerArea/CollisionShape3D", size + Vector3(0.012, 0.012, 0.004)]]:
+		var cs := wall_plug.get_node_or_null(str(pair[0])) as CollisionShape3D
+		if cs == null:
+			continue
+		var box := BoxShape3D.new()
+		box.size = pair[1]
+		cs.shape = box
+		cs.position = at
 
 
 ## The region's own body: its mesh, its size for the hand and the pointer, the
