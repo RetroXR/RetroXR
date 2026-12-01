@@ -431,9 +431,18 @@ func _calls_in_scripts(needle: String) -> Array:
 		for sub in d.get_directories():
 			stack.append(dir_path.path_join(sub))
 		for f in d.get_files():
-			if f.ends_with(".gd") and FileAccess.get_file_as_string(dir_path.path_join(f)).contains(needle):
+			if f.ends_with(".gd") and _calls(FileAccess.get_file_as_string(dir_path.path_join(f)), needle):
 				hits.append(dir_path.path_join(f))
 	return hits
+
+
+## A call, not a method of the same name (the Chicago room's set_room switches its lamps).
+func _calls(text: String, needle: String) -> bool:
+	for line in text.split("\n"):
+		var s := line.strip_edges()
+		if s.contains(needle) and not s.begins_with("func ") and not s.begins_with("#"):
+			return true
+	return false
 
 
 # ── wear/ ─────────────────────────────────────────────────────────────────────

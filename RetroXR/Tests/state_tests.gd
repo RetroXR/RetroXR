@@ -463,10 +463,13 @@ func _test_panel_chrome() -> void:
 		# All four, not just one: the loop this replaced set them by name, and a
 		# hand-written replacement that misses a corner is invisible in review and
 		# obvious on screen.
-		_eq(sb.corner_radius_top_left, 10, "chrome/top-left is rounded")
-		_eq(sb.corner_radius_top_right, 10, "chrome/top-right is rounded")
-		_eq(sb.corner_radius_bottom_left, 10, "chrome/bottom-left is rounded")
-		_eq(sb.corner_radius_bottom_right, 10, "chrome/bottom-right is rounded")
+		# The theme's panel corners, as the menu's own (18 in RetroXR Dark, 10 in Classic).
+		var r := MenuTheme.panel_radius()
+		_ok(r > 0, "chrome/the theme has panel corners", str(r))
+		_eq(sb.corner_radius_top_left, r, "chrome/top-left is rounded")
+		_eq(sb.corner_radius_top_right, r, "chrome/top-right is rounded")
+		_eq(sb.corner_radius_bottom_left, r, "chrome/bottom-left is rounded")
+		_eq(sb.corner_radius_bottom_right, r, "chrome/bottom-right is rounded")
 		_ok(sb.bg_color.a > 0.5, "chrome/the background is opaque", str(sb.bg_color))
 
 	# The margin is the builder's other half: ten panels used to add their own
