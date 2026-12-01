@@ -20,6 +20,8 @@ const SUBJECTS := [
 var _out := "user://object_menu_probe"
 var _only := PackedStringArray()
 var _cam: Camera3D = null
+var _systemid := ""
+var _tab := ""
 
 
 func _ready() -> void:
@@ -28,6 +30,12 @@ func _ready() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--only="):
 			_only = a.trim_prefix("--only=").split(",", false)
+		elif a.begins_with("--systemid="):
+			# The console is that system (its cores and their options), not a bare box.
+			_systemid = a.trim_prefix("--systemid=")
+		elif a.begins_with("--tab="):
+			# Open the menu's tab of that title before the picture (Options, System...).
+			_tab = a.trim_prefix("--tab=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
 	get_tree().create_timer(180.0).timeout.connect(func() -> void:
 		print("[objmenu] TIMEOUT")
@@ -88,6 +96,8 @@ func _shoot(id: String, path: String) -> void:
 	var thing := (load(path) as PackedScene).instantiate() as Node3D
 	if thing is RigidBody3D:
 		(thing as RigidBody3D).freeze = true
+	if not _systemid.is_empty() and "systemid" in thing:
+		thing.set("systemid", _systemid)
 	add_child(thing)
 	thing.global_position = Vector3(0, 1.0, -0.2)
 	await _frames(20)
@@ -96,6 +106,16 @@ func _shoot(id: String, path: String) -> void:
 	else:
 		ObjectOptionsPanel.toggle_for(thing, _cam)
 	await _frames(45)
+	if not _tab.is_empty():
+		var found := false
+		for node: Node in get_tree().root.find_children("*", "TabContainer", true, false):
+			var tabs := node as TabContainer
+			for i in tabs.get_tab_count():
+				if tabs.get_tab_title(i) == _tab and tabs.is_visible_in_tree():
+					tabs.current_tab = i
+					found = true
+		print("[objmenu] %s: tab '%s' %s" % [id, _tab, "opened" if found else "NOT FOUND"])
+		await _frames(60)
 	_cam.look_at(Vector3(0, 1.2, -0.2))
 	await _frames(10)
 	await RenderingServer.frame_post_draw
