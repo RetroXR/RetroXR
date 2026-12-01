@@ -134,7 +134,7 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	baker.add_taker(_take)
 	# Not a room prop (PropLighting): the things here are lit by their own light.
 	set_meta(PropLighting.META_SKIP, true)
-	# Placed just before each frame is drawn (_before_draw), never moved by a
+	# Placed from the menu layout, never moved by a
 	# physics tick: nothing here is eased between ticks. With it on, every part
 	# of every thing was the interpolation's to keep (SceneTreeFTI), and the
 	# frames after a 20-part console arrived spent 7 ms there on a Quest.
@@ -148,20 +148,15 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	_light.position = Vector3(0.0, 0.25, 0.75)
 	_light.visible = false
 	add_child(_light)
-	var bar := _scroll().get_v_scroll_bar() if _scroll() != null else null
-	if bar != null:
-		bar.value_changed.connect(func(_v: float) -> void:
-			# Nothing is built while the list moves: a thing entering the tree
-			# is a late frame or several, and a scroll is where they are seen.
+	var scroll := _scroll()
+	if scroll != null:
+		scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
 			if is_instance_valid(_baker):
-				_baker.note_scroll()
-			place())
-	# A scrolled list lays its tiles out AFTER the scroll bar says it moved
-	# (containers sort at the end of the frame), so things placed when the bar
-	# spoke stood where their tiles had been: a frame behind all the way down a
-	# scroll. Just before each frame is drawn the layout is the one it will be
-	# drawn with; if the list has moved since the last placing, place again.
-	RenderingServer.frame_pre_draw.connect(_before_draw)
+				_baker.note_scroll())
+		# ScrollContainer moves its content during its queued layout pass.
+		# Place the meshes after that layout, while the scene tree can still
+		# deliver their transform changes to the renderer for this frame.
+		scroll.sort_children.connect(_after_scroll_layout, CONNECT_DEFERRED)
 	list.resized.connect(place)
 	# The stage is the PANEL's child, not the menu's: a menu built again in
 	# place (another theme) would leave it standing with nothing behind it.
@@ -173,21 +168,9 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	print("[TileStage] live 3D on tiles: every thing on a page kept, and up to %d scrolled away" % KEEP)
 
 
-## Where the list stood when things were last placed for a frame.
-var _placed_at := Vector2.INF
-
-
-func _before_draw() -> void:
-	if not is_instance_valid(_list) or (_things.is_empty() and _regrow.is_empty()) or not _list.is_visible_in_tree():
-		return
-	var at := _list.get_global_transform().origin
-	var scroll := _scroll()
-	if scroll != null:
-		at -= Vector2(scroll.scroll_horizontal, scroll.scroll_vertical)
-	if at.is_equal_approx(_placed_at):
-		return
-	_placed_at = at
-	place()
+func _after_scroll_layout() -> void:
+	if is_instance_valid(_list) and _list.is_visible_in_tree():
+		place()
 
 
 ## Over KEEP: the oldest things NO TILE STANDS FOR are let go. Never one a tile
