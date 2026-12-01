@@ -85,10 +85,18 @@ static func capture(path: String, hide_ui: bool) -> bool:
 	for n3 in hidden:
 		n3.visible = false
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
 	var img: Image = null
+	# With threaded rendering, a previous frame's post_draw can arrive after we
+	# arm this viewport. Only the render server knows when its one draw was
+	# consumed. Reading sooner can copy old GPU memory into an otherwise valid PNG.
+	for attempt in range(4):
+		await RenderingServer.frame_post_draw
+		if not is_instance_valid(vp) or not vp.is_inside_tree():
+			break
+		if RenderingServer.viewport_get_update_mode(vp.get_viewport_rid()) == RenderingServer.VIEWPORT_UPDATE_DISABLED:
+			img = vp.get_texture().get_image()
+			break
 	if is_instance_valid(vp):
-		img = vp.get_texture().get_image()
 		vp.queue_free()
 	for n3 in hidden:
 		if is_instance_valid(n3):
