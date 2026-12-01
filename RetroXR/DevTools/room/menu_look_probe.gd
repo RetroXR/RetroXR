@@ -34,6 +34,10 @@ var _games := ""
 var _system := ""
 ## `--tabs=Electronics,Power`: of a page's tabs, only these.
 ## `--pictures --ship --copies -- --no-mods`: the ship step for the menu's things.
+## With `--stale`, only the things whose copies are stale (a file they are built
+## from has changed: MenuThumbBaker.stale_copies, which menu_copy_fresh_tests
+## fails on) or that have no copy yet; every other copy, picture and manifest
+## row is left exactly as it is.
 ## Every token the pages stand for (every system's page, every color a tile
 ## turns to: SpawnView.collect_page_tokens) is built for real, and its picture
 ## (SHIPPED_DIR) and its copy (MenuThumbBaker.SHIPPED_COPIES, MenuCopyShipper)
@@ -235,12 +239,13 @@ func _ship_everything() -> void:
 	MenuThumbBaker.shipping = true
 	var began := Time.get_ticks_msec()
 	var collect_only := "--collect-only" in OS.get_cmdline_user_args()
+	var stale_only := "--stale" in OS.get_cmdline_user_args()
 	# The old copies are set aside, not deleted: what is written now is all there
 	# is, and only once it has been checked whole (_settle_ship) do they go. A
 	# step that fails part way puts them back and exits non-zero.
 	var shipped_dir := ProjectSettings.globalize_path(MenuThumbBaker.SHIPPED_COPIES)
 	var kept_dir := shipped_dir + ".old"
-	if not collect_only:
+	if not collect_only and not stale_only:
 		_remove_tree(kept_dir)
 		if DirAccess.dir_exists_absolute(shipped_dir) and DirAccess.rename_absolute(shipped_dir, kept_dir) != OK:
 			print("[lookprobe] could not set the shipped copies aside: nothing shipped")
@@ -257,6 +262,28 @@ func _ship_everything() -> void:
 	for token: Variant in (more if more is Array else []):
 		if not tokens.has(str(token)):
 			tokens.append(str(token))
+	if stale_only:
+		# Only what has gone stale, or has no copy or no digest yet. The rest keep
+		# their rows, so the manifest written at the end is still the whole of it.
+		var stale: Dictionary = MenuThumbBaker.stale_copies()
+		var kept := 0
+		var again: Array = []
+		for token: String in tokens:
+			var row: Dictionary = MenuThumbBaker.manifest_row(token)
+			if row.is_empty() or str(row.get("d", "")).is_empty() or stale.has(token):
+				again.append(token)
+				print("[lookprobe] stale: %s (%s)" % [token, str(stale.get(token, "never shipped with a digest"))])
+		for token: String in MenuThumbBaker.manifest_tokens():
+			if not again.has(token):
+				baker.shipped_rows[token] = MenuThumbBaker.manifest_row(token)
+				kept += 1
+		print("[lookprobe] --stale: %d to ship again, %d kept as they are" % [again.size(), kept])
+		if again.is_empty():
+			MenuThumbBaker.shipping = false
+			print("[lookprobe] SHIP OK: nothing is stale")
+			get_tree().quit(0)
+			return
+		tokens = again
 	print("[lookprobe] shipping %d things" % tokens.size())
 	# `--collect-only`: the tokens, and nothing built or written.
 	if collect_only:
@@ -299,6 +326,12 @@ func _ship_everything() -> void:
 	MenuThumbBaker.shipping = false
 	var whole := missing.is_empty() and pictures_left_out == 0 and manifest_err == OK \
 		and FileAccess.file_exists(MenuThumbBaker.COPY_MANIFEST)
+	if not whole and stale_only:
+		# Written in place, so there is no old set to put back: say so.
+		print("[lookprobe] SHIP FAILED (--stale): %d with no copy, %d pictures left out, manifest %s. Run the whole step."
+			% [missing.size(), pictures_left_out, error_string(manifest_err)])
+		get_tree().quit(1)
+		return
 	if not whole:
 		# The shipped set stays as it was: the new one is thrown away.
 		_remove_tree(shipped_dir)

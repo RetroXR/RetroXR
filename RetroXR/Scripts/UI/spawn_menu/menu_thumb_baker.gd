@@ -1319,8 +1319,54 @@ static func _read_manifest() -> void:
 		var loads := PackedStringArray()
 		for i: Variant in row.get("l", []):
 			loads.append(str(names[int(i)]))
-		_manifest[token] = {"c": hooked, "l": loads, "r": bool(row.get("r", false)), "s": str(row.get("s", ""))}
+		var sources := PackedStringArray()
+		for i: Variant in row.get("f", []):
+			sources.append(str(names[int(i)]))
+		_manifest[token] = {"c": hooked, "l": loads, "r": bool(row.get("r", false)), "s": str(row.get("s", "")),
+			"f": sources, "d": str(row.get("d", ""))}
 	print("[Thumbs] shipped copies' manifest: %d things" % _manifest.size())
+
+
+## The shipped things whose copies are STALE: token -> why, in words. A file a
+## thing was built from has changed since its copy was shipped, or is gone, or
+## the copy itself is. A thing shipped before the manifest kept digests is
+## listed under "" (how many), not as stale: it cannot be told either way.
+static func stale_copies() -> Dictionary:
+	_read_manifest()
+	var out := {}
+	var known := {}
+	var undated := 0
+	for token: String in _manifest:
+		var row: Dictionary = _manifest[token]
+		if str(row.get("d", "")).is_empty():
+			undated += 1
+			continue
+		if not ResourceLoader.exists(shipped_copy_path(token)):
+			out[token] = "its copy is not there"
+			continue
+		var sources: PackedStringArray = row["f"]
+		if MenuCopySources.digest(sources, known) == str(row["d"]):
+			continue
+		var gone := PackedStringArray()
+		for path: String in sources:
+			if str(known.get(path, "")).is_empty():
+				gone.append(path.get_file())
+		out[token] = "%s is gone" % ", ".join(gone) if not gone.is_empty() else "a file it is built from has changed"
+	if undated > 0:
+		out[""] = str(undated)
+	return out
+
+
+## The manifest's row of `token` as the ship step keeps one (write_copy_manifest),
+## for a step that ships only some things and keeps the rest as they are.
+static func manifest_row(token: String) -> Dictionary:
+	_read_manifest()
+	return (_manifest.get(token, {}) as Dictionary).duplicate(true)
+
+
+static func manifest_tokens() -> PackedStringArray:
+	_read_manifest()
+	return PackedStringArray(_manifest.keys())
 
 
 ## The mods (their "id@version"s, sorted) that change how `token`'s thing looks;
@@ -1648,11 +1694,11 @@ func write_copy_manifest() -> Error:
 	var things := {}
 	for token: String in shipped_rows:
 		var row: Dictionary = shipped_rows[token]
-		var out := {"c": [], "l": [], "s": str(row.get("s", ""))}
+		var out := {"c": [], "l": [], "f": [], "s": str(row.get("s", "")), "d": str(row.get("d", ""))}
 		if bool(row.get("r", false)):
 			out["r"] = 1
-		for key: String in ["c", "l"]:
-			for name: Variant in row[key]:
+		for key: String in ["c", "l", "f"]:
+			for name: Variant in row.get(key, []):
 				if not index.has(str(name)):
 					index[str(name)] = names.size()
 					names.append(str(name))
@@ -1693,6 +1739,10 @@ static func _art_pending(thing: Node3D) -> bool:
 	return false
 
 
+## path -> its digest, for the length of a ship step.
+var _source_digests: Dictionary = {}
+
+
 func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 	var token := str(thing.get_meta(&"_menu_token", ""))
 	if token.is_empty():
@@ -1721,8 +1771,12 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 	if err != OK:
 		print("[Thumbs] ship: could not write %s (%s)" % [file, error_string(err)])
 		return
+	# What it was built from, and what was in those files: how it is told stale
+	# once one of them changes (MenuCopySources, menu_copy_fresh_tests).
+	var sources := MenuCopySources.of(thing, -1, true)
 	shipped_rows[token] = {"c": hook_names(thing), "l": (_loads.get("token:" + token, []) as Array).duplicate(),
-		"r": reads_region(thing), "s": sig, "file": file.get_file()}
+		"r": reads_region(thing), "s": sig, "file": file.get_file(),
+		"f": sources, "d": MenuCopySources.digest(sources, _source_digests)}
 	if "--looks" in OS.get_cmdline_user_args():
 		shipped_rows[token]["look"] = _shipper.last_look
 	print("[Thumbs] ship: %s -> %s, %d KB" % [token, file.get_file(),
@@ -1913,40 +1967,13 @@ func _load_ahead(key: String) -> Array:
 
 
 ## Write down what `thing`, built and standing, is made of, the first time.
+## Shipping, every time: what was learned of it in some earlier session is this
+## machine's, with whatever mods ran then, and the game shipped a Wii adapter
+## that "loads" a mod's model.
 func _learn_loads(key: String, thing: Node3D) -> void:
-	if _loads.has(key) or not is_instance_valid(thing):
+	if (_loads.has(key) and not shipping) or not is_instance_valid(thing):
 		return
-	var files := {}
-	var note := func(res: Resource) -> void:
-		if res == null:
-			return
-		var path := res.resource_path.get_slice("::", 0)
-		if path.begins_with("res://") and not path.ends_with(".gd") and files.size() < LOADS_MOST:
-			files[path] = true
-	var nodes: Array[Node] = [thing]
-	nodes.append_array(thing.find_children("*", "", true, false))
-	for node: Node in nodes:
-		if not node.scene_file_path.is_empty() and files.size() < LOADS_MOST:
-			files[node.scene_file_path] = true
-		var drawn := node as MeshInstance3D
-		if drawn == null or drawn.mesh == null:
-			continue
-		note.call(drawn.mesh)
-		var materials: Array = [drawn.material_override]
-		for i in drawn.mesh.get_surface_count():
-			materials.append(drawn.get_surface_override_material(i))
-			materials.append(drawn.mesh.surface_get_material(i))
-		for material: Variant in materials:
-			note.call(material as Resource)
-			var plain := material as BaseMaterial3D
-			if plain != null:
-				for texture: Texture2D in [plain.albedo_texture, plain.normal_texture, plain.orm_texture,
-						plain.roughness_texture, plain.metallic_texture, plain.emission_texture]:
-					note.call(texture)
-			var shaded := material as ShaderMaterial
-			if shaded != null:
-				note.call(shaded.shader)
-	_loads[key] = files.keys()
+	_loads[key] = Array(MenuCopySources.of(thing, LOADS_MOST))
 	_loads_dirty = true
 	_save_loads.call_deferred()
 

@@ -152,6 +152,27 @@ the NEW plug with the OLD stub: the Wii's adapter was shipped with a cord hangin
 redesigned mains plug until the step was run again (2026-12-01). The thing in the room was
 right throughout. Re-run the ship step after any connector re-bake.
 
+**A stale copy fails CI** (`menu_copy_fresh_tests`, 2026-12-01). The manifest keeps, for each
+thing, the files it was built from (`f`: the scenes it is instanced from and the meshes,
+materials, textures and shaders it DRAWS with, hidden parts left out) and a digest of what
+was in them (`d`, `MenuCopySources`; text files are hashed without their line ends). The
+suite reads them again and names every thing whose files have changed. Ship just those:
+
+```bash
+"$godot" --path RetroXR --resolution 640x480 --position 20,20     res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --stale --no-mods --out=/tmp/ship
+```
+
+`--stale` builds only the stale things and those with no copy, and leaves every other copy,
+picture and manifest row as it is (one lead: 17 s, against 8 minutes for all 402). It writes
+in place, so a failed run has no old set to put back: run the whole step then. What it
+cannot see is a change in a SCRIPT that shapes a thing (a catalog row, the pose a lead's
+picture is given), a shader include or an import setting: a script digest would call every
+copy stale on every commit. After such a change run the whole step.
+
+The ship step also learns what each thing loads FRESH now. It used to keep what an earlier
+session on the same machine had learned, mods and all, and the game shipped a Wii adapter
+whose list named a mod's model.
+
 **A painted texture must be shipped with `keep_compressed_buffer` on.** A texture with no
 file of its own (a label painted at run time, a deck's display, a set's screen) is kept as
 a `PortableCompressedTexture2D` part, and outside the editor that class throws its
