@@ -67,11 +67,13 @@ func wear_label(variant: String) -> void:
 				continue
 			var worn := own.duplicate() as BaseMaterial3D
 			worn.albedo_texture = texture
-			# A coin cell's print is on bare steel, its metal map the model's own print's:
-			# another print does not keep it.
-			if worn.metallic_texture != null:
+			# A coin cell's face is etched steel, its roughness map the model's own etching:
+			# another print is printed, not etched, and keeps neither.
+			if worn.roughness_texture != null or worn.metallic_texture != null:
+				worn.roughness_texture = null
 				worn.metallic_texture = null
 				worn.metallic = 0.0
+				worn.roughness = 0.4
 			mi.set_surface_override_material(s, worn)
 
 

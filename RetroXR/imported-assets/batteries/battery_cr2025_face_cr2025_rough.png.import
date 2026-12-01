@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqh83ajmroevh"
-path="res://.godot/imported/battery_cr2025_face_cr2025_metal.png-48fa9e55b49c543d2236ac1ed4bacb37.ctex"
+uid="uid://cnjnylqy2bqwj"
+path="res://.godot/imported/battery_cr2025_face_cr2025_rough.png-ce99bd3cc99c702340d376df8a2e70ef.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "d1bcef233c40203078b4a1a3873026bc"
 }
 
 [deps]
 
-source_file="res://imported-assets/batteries/battery_cr2025_face_cr2025_metal.png"
-dest_files=["res://.godot/imported/battery_cr2025_face_cr2025_metal.png-48fa9e55b49c543d2236ac1ed4bacb37.ctex"]
+source_file="res://imported-assets/batteries/battery_cr2025_face_cr2025_rough.png"
+dest_files=["res://.godot/imported/battery_cr2025_face_cr2025_rough.png-ce99bd3cc99c702340d376df8a2e70ef.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

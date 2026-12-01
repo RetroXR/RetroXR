@@ -195,7 +195,7 @@ func _test_labels() -> void:
 
 ## The D, the 9V and the coin cells: each is a BatteryCell of its size, in its
 ## size's group, saved by its type, wearing its label; Black & Gold on the D and
-## the 9V; a mod's coin print drops the model's metal map. A coin cell is light and
+## the 9V; a mod's coin print drops the model's etched-steel finish. A coin cell is light and
 ## small enough that Jolt would swap its inertia for a metre ball's (ArcadeToken):
 ## its own holds, and one let go at a slant over a floor lands flat.
 func _test_kinds() -> void:
@@ -225,8 +225,9 @@ func _test_kinds() -> void:
 	painted.freeze = true
 	await _wait(2)
 	var worn := _worn_label(painted)
-	_ok(worn != null and worn.albedo_texture == load(tex) and worn.metallic_texture == null,
-		"kinds/it wears the mod's print without the model's metal map")
+	_ok(worn != null and worn.albedo_texture == load(tex) and worn.roughness_texture == null
+		and worn.metallic_texture == null and worn.metallic == 0.0,
+		"kinds/it wears the mod's print without the model's etched-steel finish")
 	BatteryCell.drop_mod("test.mod")
 	painted.queue_free()
 	# A floor of its own, away from everything else here.

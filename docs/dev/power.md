@@ -128,8 +128,8 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   `battery_cr2025`, BatteryCells of sizes "D", "9V", "CR2032", "CR2025" (`CellSlots.SIZES`),
   on the Power tab after the C. Nothing has a slot for them yet (BatteryBay knows the D's
   size). RetroXR-models generic/battery (D), generic/battery-9v, generic/coin-cell. The D
-  and the 9V come in Black & Gold too; a coin cell's print is on bare steel with a metal
-  map, which a cell wearing another print (a mod's) drops. A coin cell's physics disc has
+  and the 9V come in Black & Gold too; a coin cell's face is etched steel (one tone, a
+  roughness map), which a cell wearing another print (a mod's) drops. A coin cell's physics disc has
   a beveled rim and 8x a real disc's inertia, or Jolt gives it a metre ball's and it lands
   on its rim (ArcadeToken). A mod can paint every size. `cell_slots_tests kinds/`.
 - **Every object with a supply shows it on its menu.** A panel draws the Power section
