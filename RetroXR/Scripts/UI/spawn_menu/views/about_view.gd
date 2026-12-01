@@ -99,6 +99,28 @@ const SECTIONS: Array = [
 		+ "wall and floor surfaces are ambientCG photogrammetry."],
 ]
 
+## Credited only where the engine carries them: NVIDIA's engine fork (the experimental
+## Windows RTX build, docs/dev/nvidia-rtx.md) ships Streamline and the DLSS DLLs beside the
+## exe. The NVIDIA RTX SDKs License (7.1 b) makes attributing DLSS a condition of shipping it,
+## so this is an obligation like the Meta SDK's, not a courtesy. The stock engine has no
+## Streamline singleton and never shows it.
+const NVIDIA_SECTION: Array = ["NVIDIA RTX", [
+	["NVIDIA DLSS (Super Resolution and Ray Reconstruction)", "NVIDIA Corporation", "NVIDIA RTX SDKs License"],
+	["NVIDIA Streamline", "NVIDIA Corporation", "MIT"],
+	["Path tracing engine (Godot, nvidia-pt-dlss)", "NVIDIA Corporation / Godot Engine contributors", "MIT"],
+], "This build uses NVIDIA DLSS. NVIDIA, the NVIDIA logo and DLSS are trademarks "
+	+ "of NVIDIA Corporation in the U.S. and other countries. The licence texts ship "
+	+ "beside RetroXR.exe."]
+
+
+## SECTIONS, plus what only this engine carries.
+static func shown_sections() -> Array:
+	var sections: Array = SECTIONS.duplicate()
+	if Engine.has_singleton(&"Streamline"):
+		sections.append(NVIDIA_SECTION)
+	return sections
+
+
 ## Where a player can leave a tip: Ko-fi (one-off) and Patreon. The welcome page's
 ## last page (Welcome2D's support page) links the same two, from here.
 const DONATE_URL := "https://ko-fi.com/ryanmcclelland"
@@ -187,8 +209,9 @@ func _build() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	for i in SECTIONS.size():
-		var section: Array = SECTIONS[i]
+	var sections := shown_sections()
+	for i in sections.size():
+		var section: Array = sections[i]
 		vbox.add_child(MenuStyle.header(section[0] as String, 20))
 		for entry: Array in section[1] as Array:
 			_add_credit_row(vbox, entry[0] as String, entry[1] as String, entry[2] as String)
@@ -197,7 +220,7 @@ func _build() -> void:
 			var note_lbl := MenuStyle.label(note, 14, MenuStyle.COLOR_LICENSE)
 			note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vbox.add_child(note_lbl)
-		vbox.add_child(MenuStyle.spacer(12 if i == SECTIONS.size() - 1 else 6))
+		vbox.add_child(MenuStyle.spacer(12 if i == sections.size() - 1 else 6))
 
 
 

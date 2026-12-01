@@ -21,7 +21,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 64
+const EXPECTED_CASES := 65
 
 
 func _ready() -> void:
@@ -324,6 +324,14 @@ func _group_page() -> void:
 		and "KO-FI" in about_kofi.text,
 		"page/ABOUT has a Patreon button beside the Ko-fi one")
 	about.free()
+	# NVIDIA's DLSS credit is a licence condition of the RTX build, and only that engine
+	# carries Streamline: the stock engine never shows it, and the section names DLSS.
+	var credit_sections := SpawnMenuAboutView.shown_sections()
+	var nvidia_rows: Array = SpawnMenuAboutView.NVIDIA_SECTION[1]
+	_ok(not Engine.has_singleton(&"Streamline") and credit_sections.size() == SpawnMenuAboutView.SECTIONS.size()
+		and not credit_sections.has(SpawnMenuAboutView.NVIDIA_SECTION)
+		and nvidia_rows.any(func(r: Array) -> bool: return "DLSS" in str(r[0]) and "NVIDIA" in str(r[1])),
+		"page/ABOUT credits NVIDIA DLSS only on the RTX engine", str(credit_sections.size()))
 	back.pressed.emit()
 	if back != null:
 		back.pressed.emit()
