@@ -57,8 +57,10 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
 
 ## Measured, and how to check it
 
-- Quest 3 (as the mod on 0.15.0, 2026-12-01, the headset lying on a desk rather than worn): 72 fps, 5.1 ms of GPU
-  at the spawn with the door shut, 4.7 ms on the balcony with it open.
+- Quest 3 (as the mod on 0.15.0, 2026-12-01, 72 Hz, Meta foveation 3, the headset lying still rather than worn):
+  at the Quest 3 default, eye buffer x1.75 (2940 x 3080 an eye) with MSAA 2x, 72 fps with 7.6 ms of GPU at the
+  spawn with the door shut and 8.2 ms (8.7 at most) on the balcony with it open. At x1.0 with no MSAA, 5.1 and
+  4.7 ms. The balcony runs looked up at the rail and the sky, not down at the city.
 - `Tests/chicago_room_tests` (catalog and card, the generated scene, the real set with its doors and their save
   records). The room scene itself hangs a headless run (its PlayerRig), so it is read as text there.
 - In the game, windowed: RetroXR-models `python mods/run_probe.py chicago_room_probe` enters the room through
