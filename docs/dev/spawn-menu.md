@@ -164,6 +164,16 @@ thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the
 - Runs are kept under `--work` by what the packs ARE (their CRCs, previews aside), the
   tokens and the game's tree hashes; `--reuse` takes them whatever the commit.
 
+## Build 3D Tiles Right Away (2026-12-01)
+
+GRAPHICS > Menu, on a headset only (`AppPrefs.tiles_build_now`, off by default). On, a
+headset builds a thing with no copy the moment its tile comes on screen, as a desk does:
+`MenuThumbBaker.headset_rules()` answers false, so nothing is put on the wanted list, a kind
+that has proved slow is still built, and `_prepare_menu` holds no loading screen for
+previews. A tile already put off this session is asked for again (`_put_off`). The cost is
+the one the wanted list hides: each build is its whole `_ready` on the main thread, a late
+frame or several. Not measured on a Quest with the option on.
+
 ## A spawn flies out of its tile (2026-12-01)
 
 Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the

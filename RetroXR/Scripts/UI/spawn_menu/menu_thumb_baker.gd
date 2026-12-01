@@ -205,7 +205,7 @@ func get_or_request(systemid: String, rom_path: String, label: String, as_case: 
 		_textures.erase(key)
 		_textures[key] = tex
 		return tex
-	if _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
+	if _failed.has(key) or _put_off(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
 	if FileAccess.file_exists(file):
@@ -302,7 +302,7 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 	var key := _token_key(token)
 	if _textures.has(key):
 		return _textures[key]
-	if _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
+	if _failed.has(key) or _put_off(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
 	# The ship step builds every thing for real, a picture saved here or not.
@@ -342,7 +342,7 @@ func _ask_own_picture(token: String) -> void:
 	if not enabled() or not token_builder.is_valid():
 		return
 	var key := _token_key(token)
-	if _textures.has(key) or _failed.has(key) or _deferred.has(key) or _queued.has(key) or _loading.has(key):
+	if _textures.has(key) or _failed.has(key) or _put_off(key) or _queued.has(key) or _loading.has(key):
 		return
 	print("[Thumbs] %s: the shipped picture stands in until one in the mods' look is made" % token)
 	_queued[key] = true
@@ -426,7 +426,7 @@ func request_token_thing(token: String) -> void:
 	if token.is_empty() or not enabled() or _takers.is_empty() or not token_builder.is_valid():
 		return
 	var key := "thing:" + _token_key(token)
-	if _failed.has(key) or _deferred.has(key) or _queued.has(key):
+	if _failed.has(key) or _put_off(key) or _queued.has(key):
 		return
 	_queued[key] = true
 	_enqueue({"key": key, "rom_path": "token:" + token, "systemid": "", "label": "",
@@ -438,7 +438,7 @@ func request_thing(systemid: String, rom_path: String, label: String, as_case: b
 	if rom_path.is_empty() or not enabled() or _takers.is_empty():
 		return
 	var key := _key_for(systemid, rom_path, as_case)
-	if _failed.has(key) or _deferred.has(key) or _deferred.has("thing:" + key) or _queued.has(key) or _queued.has("thing:" + key):
+	if _failed.has(key) or _put_off(key) or _put_off("thing:" + key) or _queued.has(key) or _queued.has("thing:" + key):
 		return
 	_queued["thing:" + key] = true
 	_queue.append({"key": "thing:" + key, "rom_path": rom_path, "systemid": systemid,
@@ -1035,8 +1035,19 @@ func skips_slow(cost_class: String) -> bool:
 
 
 ## Whether the headset's rules apply: nothing built in front of the player.
+## Not where the player has asked for things to be built as their tiles come on
+## screen (AppPrefs.tiles_build_now): then a headset builds as a desk does.
 static func headset_rules() -> bool:
+	if AppPrefs.tiles_build_now:
+		return false
 	return _on_quest() if curtain_only < 0 else curtain_only == 1
+
+
+## Was `key` put off to the next loading curtain, and is it still? Not once
+## things may be built now (the player switched Build 3D Tiles Right Away on
+## with a page of flat tiles in front of them): it is asked for again.
+func _put_off(key: String) -> bool:
+	return _deferred.has(key) and not may_build_now()
 
 
 static func _curtain_up() -> bool:

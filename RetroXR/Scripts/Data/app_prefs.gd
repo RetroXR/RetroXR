@@ -256,6 +256,11 @@ var tile_spawns_disc: bool = false
 ## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
 ## Off: a tile shows its flat art, the label or the cover, and nothing is built.
 var menu_live_3d: bool = true
+## A headset builds a thing that has no saved 3D copy the moment its tile comes
+## on screen, as a desk does, and not behind the next loading screen
+## (MenuThumbBaker.headset_rules). Off by default: a build is a late frame or
+## several in a headset. GRAPHICS > Build 3D Tiles Right Away.
+var tiles_build_now: bool = false
 ## The menu theme chosen (a MenuThemeCatalog id), or "" for the game's default.
 ## Kept as chosen even when nothing by that name is registered: prefs load
 ## before any mod has, and a theme's mod may be switched off for a while. The
@@ -678,6 +683,7 @@ func load_prefs() -> void:
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_disc    = JsonStore.get_bool(data, "tile_spawns_disc",    tile_spawns_disc)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
+	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
@@ -743,6 +749,7 @@ func _prefs_dict() -> Dictionary:
 		"game_tiles":        game_tiles,
 		"tile_spawns_disc":  tile_spawns_disc,
 		"menu_live_3d":      menu_live_3d,
+		"tiles_build_now":   tiles_build_now,
 		"menu_theme":        menu_theme,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,

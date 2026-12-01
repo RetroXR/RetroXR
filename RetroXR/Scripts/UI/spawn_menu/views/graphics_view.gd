@@ -451,6 +451,15 @@ func _build(vr_mode: bool) -> void:
 	vbox.add_child(MenuStyle.hint("The game itself stands in front of its tile, with real depth, "
 		+ "and the one you point at lifts and turns. Each is built once, a moment after its "
 		+ "tile first comes on screen. Off shows the flat label or cover and builds nothing."))
+	# A headset's own choice: a desk builds as tiles come on screen already.
+	if OS.get_name() == "Android":
+		_toggle_row(vbox, "Build 3D Tiles Right Away", AppPrefs.tiles_build_now, func(on: bool) -> void:
+			AppPrefs.tiles_build_now = on
+			AppPrefs.save_prefs()
+			print("[Graphics] build 3D tiles right away: %s (off: behind the next loading screen)" % on))
+		vbox.add_child(MenuStyle.hint("A game or object with no 3D copy saved yet normally stays flat "
+			+ "until the next loading screen, so building it never interrupts you. On, it is built the "
+			+ "moment its tile comes on screen: you see it sooner, with a short stutter for each one built."))
 	MenuSettingGrid.arrange(vbox)
 
 

@@ -2836,6 +2836,18 @@ func _group_spawn_form() -> void:
 	AppPrefs.tile_spawns_disc = true
 	_eq(SpawnForm.case_first(true), false, "form/with discs chosen its tile is the disc")
 	AppPrefs.tile_spawns_disc = was
+	# A headset builds nothing in front of the player, unless the player asked
+	# for tiles to be built as they come on screen.
+	var rules_was := MenuThumbBaker.curtain_only
+	var now_was := AppPrefs.tiles_build_now
+	MenuThumbBaker.curtain_only = 1
+	AppPrefs.tiles_build_now = false
+	var held_back := MenuThumbBaker.headset_rules()
+	AppPrefs.tiles_build_now = true
+	_eq([held_back, MenuThumbBaker.headset_rules()], [true, false],
+		"form/a headset puts builds off to a loading screen, and builds them right away where the player asked")
+	AppPrefs.tiles_build_now = now_was
+	MenuThumbBaker.curtain_only = rules_was
 	# The tile and the picture ask that rule and nothing of their own: whether
 	# the case has ART was the tile's private second opinion.
 	var tiles := FileAccess.get_file_as_string("res://Scripts/UI/spawn_menu/views/spawn_game_tiles.gd")
