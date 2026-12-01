@@ -518,13 +518,29 @@ func _group_media() -> void:
 	q.enqueue(b, TEST_SYSTEM)
 	await _until_held(1)
 	var c := _client_for(a)
+	# The Activity page's Details: where each game being worked on stands.
+	var stage_asking := str((q.running_items()[0] as Dictionary)["stage"]) if not q.running_items().is_empty() else ""
+	_ok(stage_asking == ScrapeQueue.STAGE_ASKING and q.waiting_roms(5) == [b],
+		"a game being looked up says so, and the next waits by name", stage_asking)
 	c.media_types = ["wheel", "label"]
-	c.resolve(a, _result("First"))
+	c.resolve(a, _result("First", {"media": {"wheel": "http://x/w.png", "label": "http://x/l.png"}}))
 	await _frames(4)
 	_ok(q.active_count() == 1 and not c.holds(b), "the worker waits for its art before the next game")
+	var fetching: Dictionary = q.running_items()[0]
+	_ok(str(fetching["stage"]) == ScrapeQueue.STAGE_MEDIA and (fetching["files"] as Dictionary).keys() == ["wheel", "label"]
+		and (fetching["files"] as Dictionary).values().all(func(v: Variant) -> bool: return v == ScrapeQueue.FILE_WAITING),
+		"fetching its art, it lists each file it will fetch", str(fetching))
 	c.finish_media("wheel", "/w.png")
 	await _frames(2)
 	_ok(c.held.is_empty(), "one of two transfers landing is not enough")
+	var files_now: Dictionary = (q.running_items()[0] as Dictionary)["files"]
+	_ok(files_now["wheel"] == ScrapeQueue.FILE_DONE and files_now["label"] == ScrapeQueue.FILE_WAITING,
+		"a file that landed is done, the other still waits", str(files_now))
+	var said: Array = SpawnMenu2D.scrape_parts(q.running_items(), 3, [b])
+	_ok(said.size() == 2 and str(said[0]["detail"]).contains("Done: Logo") and str(said[0]["detail"]).contains("Next: Label")
+		and str(said[0]["figure"]) == "1 / 2" and str(said[1]["title"]) == "3 waiting"
+		and str(said[1]["detail"]).ends_with("and 2 more"),
+		"the Details lines name each file by what it is, and what waits", str(said))
 	c.finish_media("label", "/l.png")
 	await _until_held(1)
 	_ok(c.holds(b), "the next game starts once every transfer has landed")

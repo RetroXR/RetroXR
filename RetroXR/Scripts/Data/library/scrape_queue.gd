@@ -23,6 +23,9 @@ signal failed(rom_path: String, systemid: String, error: String)
 signal media_downloaded(rom_path: String, systemid: String, media_type: String, path: String)
 signal progress(active: int, waiting: int, done: int, failed_count: int, threads: int)
 signal threads_changed(threads: int)
+## A game being worked on moved on: to its next stage, or one of its files
+## started, landed or failed (running_items says where each one stands).
+signal item_changed(rom_path: String)
 ## Nothing left waiting or running.
 signal drained(done: int, failed_count: int)
 ## The queue emptied itself: the account cannot scrape any more today.
@@ -36,6 +39,16 @@ const MAX_QUEUE := 1000
 ## account.
 const MAX_THREADS := 8
 
+## Where a game being worked on stands (running_items).
+const STAGE_READING := "reading"
+const STAGE_ASKING := "asking"
+const STAGE_MEDIA := "media"
+## Where one of its files stands.
+const FILE_WAITING := "waiting"
+const FILE_LOADING := "loading"
+const FILE_DONE := "done"
+const FILE_FAILED := "failed"
+
 const TAG_MANUAL := "manual"
 const TAG_AUTO := "auto"
 
@@ -44,7 +57,8 @@ var _gamelist: GamelistManager = null
 var _client_factory: Callable = Callable()
 
 var _queue: Array[Dictionary] = []
-## One entry per worker: {client, item} -- item is {} while idle.
+## One entry per worker: {client, item, stage, files} -- item is {} while idle;
+## files is media type -> FILE_*, in the order they are fetched.
 var _workers: Array[Dictionary] = []
 var _threads := 1
 var _info_client: ScreenscraperClient = null
@@ -184,6 +198,31 @@ func active_count(tag: String = "") -> int:
 	return n
 
 
+## The games being worked on now, each {rom, systemid, stage, files}: the stage
+## (STAGE_*) and, once it is fetching them, each file's state (media type ->
+## FILE_*, in fetch order). For the Activity page; copies, so a reader cannot
+## change them.
+func running_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for w: Dictionary in _workers:
+		var item: Dictionary = w["item"]
+		if item.is_empty():
+			continue
+		out.append({"rom": str(item["rom"]), "systemid": str(item["systemid"]),
+			"stage": str(w.get("stage", STAGE_READING)), "files": (w.get("files", {}) as Dictionary).duplicate()})
+	return out
+
+
+## The first `most` games waiting their turn, in order.
+func waiting_roms(most: int) -> Array[String]:
+	var out: Array[String] = []
+	for q: Dictionary in _queue:
+		if out.size() >= most:
+			break
+		out.append(str(q["rom"]))
+	return out
+
+
 func thread_count() -> int:
 	return _threads
 
@@ -218,6 +257,8 @@ func _pump() -> void:
 			return
 		var item: Dictionary = _queue.pop_front()
 		w["item"] = item
+		w["stage"] = STAGE_READING
+		w["files"] = {}
 		_run_item(w, item)
 
 
@@ -233,10 +274,12 @@ func _idle_worker() -> Dictionary:
 	var client := _make_client()
 	if client == null:
 		return {}
-	var worker := {"client": client, "item": {}}
+	var worker := {"client": client, "item": {}, "stage": STAGE_READING, "files": {}}
 	client.scrape_completed.connect(_on_scrape_completed.bind(worker))
 	client.scrape_failed.connect(_on_scrape_failed.bind(worker))
+	client.media_download_started.connect(_on_media_file.bind(FILE_LOADING, worker))
 	client.media_download_completed.connect(_on_media_completed.bind(worker))
+	client.media_download_failed.connect(_on_media_failed.bind(worker))
 	_workers.append(worker)
 	return worker
 
@@ -274,6 +317,7 @@ func _run_item(worker: Dictionary, item: Dictionary) -> void:
 		_item_failed(worker, "Could not read ROM file checksums")
 		return
 
+	_set_stage(worker, STAGE_ASKING)
 	var client: ScreenscraperClient = worker["client"]
 	var wanted: Array = item.get("media", [])
 	# `media` is all this item fetches; `extra` is what an ordinary scrape is asked to bring besides.
@@ -300,6 +344,11 @@ func _on_scrape_completed(result: Dictionary, worker: Dictionary) -> void:
 
 	_write_result(rom, systemid, result)
 	var client: ScreenscraperClient = worker["client"]
+	var files := {}
+	for mtype: String in client.media_to_fetch(result):
+		files[mtype] = FILE_WAITING
+	worker["files"] = files
+	_set_stage(worker, STAGE_MEDIA)
 	await client.download_all_media(result, systemid, RomLibrary.content_stem(rom))
 	# Not the next game until this one's art has landed: the client keys its
 	# transfers by media type, so a second "wheel" would collide with the first.
@@ -331,10 +380,33 @@ func _item_failed(worker: Dictionary, error: String) -> void:
 	_after_item()
 
 
+func _set_stage(worker: Dictionary, stage: String) -> void:
+	worker["stage"] = stage
+	var item: Dictionary = worker["item"]
+	if not item.is_empty():
+		item_changed.emit(str(item["rom"]))
+
+
+## One of the game's files moved on (FILE_*).
+func _on_media_file(media_type: String, state: String, worker: Dictionary) -> void:
+	var item: Dictionary = worker["item"]
+	if item.is_empty():
+		return
+	(worker["files"] as Dictionary)[media_type] = state
+	item_changed.emit(str(item["rom"]))
+
+
+func _on_media_failed(media_type: String, error: String, worker: Dictionary) -> void:
+	if not (worker["item"] as Dictionary).is_empty():
+		print("[Scrape] %s: the %s did not download (%s)" % [str(worker["item"]["rom"]).get_file(), media_type, error])
+	_on_media_file(media_type, FILE_FAILED, worker)
+
+
 func _on_media_completed(media_type: String, path: String, worker: Dictionary) -> void:
 	var item: Dictionary = worker["item"]
 	if item.is_empty():
 		return
+	_on_media_file(media_type, FILE_DONE, worker)
 	media_downloaded.emit(str(item["rom"]), str(item["systemid"]), media_type, path)
 
 

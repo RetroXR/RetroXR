@@ -291,6 +291,14 @@ with nothing to press. They are JOBS on one record now, and a line with no job b
 - **The scrape queue is ONE job** (done / total, running and failed in its detail); its
   cancel drops what is waiting. A mod PACK is one job too, its members not jobs of their
   own.
+- **A job can carry PARTS** (`ActivityLog.set_parts`: `{title, detail, figure, progress}`,
+  never logged, no part of the summary, emptied when it ends), and the page gives such a job
+  **Details**, which opens them out as indented rows. The scrape job's parts are each game
+  being scraped (`ScrapeQueue.running_items`: reading the file, asking ScreenScraper, or its
+  files by `media_to_fetch`, each waiting / downloading / done / failed, named by
+  `ScreenscraperClient.MEDIA_WORDS`) and a last "N waiting" row naming the next five
+  (`SpawnMenu2D.scrape_parts`, pushed on `item_changed` and `progress`). Gaining parts is a
+  change of the page's SHAPE (`+p`), or the row never grows its button.
 - **Per-key cancel and retry** were added where a row needs them: `RommDownloader.cancel`
   / `retry`, `CoreDownloadManager.cancel` / `retry`, `FirmwareInstaller.retry` (it had
   `cancel`), each with a `*_queued` signal for a job that has to wait. A BIOS cell's cancel

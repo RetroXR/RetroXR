@@ -85,6 +85,8 @@ func _start(key: String, kind: String, title: String, opts: Dictionary, state: S
 		"started_ms": Time.get_ticks_msec(),
 		"ended_ms": 0,
 		"seen": true,
+		# What one job is made of, opened out under it on the page (set_parts).
+		"parts": was.get("parts", []),
 	}
 	# A job heard of again (a retry) goes to the young end.
 	_jobs.erase(key)
@@ -116,6 +118,18 @@ func update(key: String, progress: float, detail: Variant = null, figure: Varian
 		return
 	job_changed.emit(key)
 	_say_summary()
+
+
+## What a job is made of right now, each `{title, detail, progress}` (progress
+## 0..1, or -1 for none): the games a scrape is on and the files each is
+## fetching. Shown under the job when the player opens it; never logged (it
+## moves with every file) and no part of the summary.
+func set_parts(key: String, parts: Array) -> void:
+	var job: Dictionary = _jobs.get(key, {})
+	if job.is_empty() or parts == job.get("parts", []):
+		return
+	job["parts"] = parts
+	job_changed.emit(key)
 
 
 ## Its title changed while it ran (a retry is on its second attempt).
@@ -155,6 +169,7 @@ func _end(key: String, state: State, detail: String) -> void:
 	job["state"] = state
 	job["detail"] = detail
 	job["figure"] = ""
+	job["parts"] = []
 	job["progress"] = 1.0 if state == State.DONE else float(job["progress"])
 	job["ended_ms"] = Time.get_ticks_msec()
 	job["seen"] = state != State.FAILED

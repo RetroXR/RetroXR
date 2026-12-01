@@ -28,7 +28,8 @@ var _column: VBoxContainer = null
 var _shape := ""
 ## key (a job's, or "fold:<group>") -> {bar, detail, figure, title}.
 var _rows: Dictionary = {}
-## Groups the player has opened out to their jobs.
+## Groups the player has opened out to their jobs, and jobs opened out to their
+## parts (ActivityLog.set_parts), by job key.
 var _opened: Dictionary = {}
 var _owed := false
 
@@ -96,9 +97,13 @@ func _layout() -> Dictionary:
 	for row: Dictionary in _log.live_rows():
 		if bool(row.get("folded", false)) and _opened.has(row["group"]):
 			live.append(row)
-			live.append_array(row["jobs"])
+			for job: Dictionary in row["jobs"]:
+				live.append(job)
+				live.append_array(_part_rows(job))
 		else:
 			live.append(row)
+			if not bool(row.get("folded", false)):
+				live.append_array(_part_rows(row))
 	var failed: Array = []
 	var finished: Array = []
 	for job: Dictionary in _log.jobs():
@@ -108,6 +113,17 @@ func _layout() -> Dictionary:
 			ActivityLog.State.DONE:
 				finished.push_front(job)
 	return {"live": live, "failed": failed, "finished": finished}
+
+
+## A job's parts as rows under it, while the player has it opened out.
+func _part_rows(job: Dictionary) -> Array:
+	var key := str(job["key"])
+	if not _opened.has("job:" + key):
+		return []
+	var rows: Array = []
+	for i in (job.get("parts", []) as Array).size():
+		rows.append({"part": true, "key": "part:%s:%d" % [key, i], "job": key, "index": i})
+	return rows
 
 
 static func _row_key(row: Dictionary) -> String:
@@ -120,7 +136,9 @@ func _shape_now() -> String:
 	for part: String in ["live", "failed", "finished"]:
 		parts.append(part)
 		for row: Dictionary in layout[part]:
-			parts.append("%s:%s" % [_row_key(row), row.get("state", row.get("total", ""))])
+			# A job that came to have parts (or lost them) gains or loses its Details.
+			var has_parts := not (row.get("parts", []) as Array).is_empty()
+			parts.append("%s:%s%s" % [_row_key(row), row.get("state", row.get("total", "")), "+p" if has_parts else ""])
 	return "|".join(parts)
 
 
@@ -142,9 +160,13 @@ func _rebuild() -> void:
 		_column.add_child(empty)
 		return
 	if not live.is_empty():
-		_header("RUNNING", live.size())
+		# Jobs, not the parts opened out under them.
+		_header("RUNNING", live.filter(func(r: Dictionary) -> bool: return not bool(r.get("part", false))).size())
 		for row: Dictionary in live:
-			_column.add_child(_fold_row(row) if bool(row.get("folded", false)) else _job_row(row))
+			if bool(row.get("part", false)):
+				_column.add_child(_part_row(row))
+			else:
+				_column.add_child(_fold_row(row) if bool(row.get("folded", false)) else _job_row(row))
 	if not failed.is_empty():
 		_header("NEEDS ATTENTION", failed.size())
 		for job: Dictionary in failed:
@@ -263,6 +285,11 @@ func _job_row(job: Dictionary) -> Control:
 	var made := _frame(key, int(look[0]), look[1] as Color, indent)
 	var buttons := made["buttons"] as HBoxContainer
 	var state := int(job["state"])
+	# A job made of parts opens out to them (a scrape: each game and its files).
+	if live and (not (job.get("parts", []) as Array).is_empty() or _opened.has("job:" + key)):
+		var open := _action("Hide" if _opened.has("job:" + key) else "Details", &"QuietButton")
+		open.pressed.connect(_toggle_group.bind("job:" + key))
+		buttons.add_child(open)
 	if live and (job["cancel"] as Callable).is_valid():
 		var cancel := _action("Cancel", &"QuietButton")
 		cancel.pressed.connect(_log.press.bind(key, "cancel"))
@@ -280,6 +307,11 @@ func _job_row(job: Dictionary) -> Control:
 		show.pressed.connect(_log.press.bind(key, "open"))
 		buttons.add_child(show)
 	return made["panel"] as Control
+
+
+## One part of an opened job: indented under it, a smaller glyph, its own bar.
+func _part_row(row: Dictionary) -> Control:
+	return _frame(str(row["key"]), MenuIcons.BUSY, MenuTheme.color(&"text_dim"), true)["panel"] as Control
 
 
 func _folds(group: String) -> bool:
@@ -345,11 +377,27 @@ func _patch() -> void:
 		(held["detail"] as Label).text = str(job["detail"])
 		(held["detail"] as Label).visible = not str(job["detail"]).is_empty()
 		var live := ActivityLog.is_live(job)
+		_patch_parts(job)
 		var figure := str(job["figure"])
 		if figure.is_empty() and live and float(job["progress"]) >= 0.0 and int(job["state"]) == ActivityLog.State.RUNNING:
 			figure = "%d%%" % roundi(float(job["progress"]) * 100.0)
 		(held["figure"] as Label).text = figure
 		_set_bar(held, float(job["progress"]), live and int(job["state"]) == ActivityLog.State.RUNNING)
+
+
+func _patch_parts(job: Dictionary) -> void:
+	var parts: Array = job.get("parts", [])
+	for i in parts.size():
+		var held: Dictionary = _rows.get("part:%s:%d" % [job["key"], i], {})
+		if held.is_empty():
+			continue
+		var part: Dictionary = parts[i]
+		(held["title"] as Label).text = str(part.get("title", ""))
+		(held["detail"] as Label).text = str(part.get("detail", ""))
+		(held["detail"] as Label).visible = not str(part.get("detail", "")).is_empty()
+		(held["figure"] as Label).text = str(part.get("figure", ""))
+		var how_far := float(part.get("progress", -1.0))
+		_set_bar(held, how_far, how_far >= 0.0)
 
 
 func _set_bar(held: Dictionary, how_far: float, shown: bool) -> void:

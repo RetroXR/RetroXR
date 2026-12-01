@@ -20,7 +20,7 @@
 ##             the menu's: a room change (the menu leaving the tree) stops none
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 71
+const EXPECTED_CASES := 75
 
 var _heard: Array = []
 
@@ -301,6 +301,26 @@ func _page() -> void:
 	_eq(int(log.summary()["unseen"]), 1, "page/a failure while the page is out of sight is not yet seen")
 	view.visible = true
 	_eq(int(log.summary()["unseen"]), 0, "page/shown, it is")
+	# A job made of parts (a scrape: each game and its files) opens out to them.
+	log.begin("scrape", "scrape", "Scraping", {"figure": "2 / 9"})
+	log.set_parts("scrape", [{"title": "Spyro", "detail": "Downloading: Manual  ·  Done: Label", "figure": "1 / 2", "progress": 0.5},
+		{"title": "7 waiting", "detail": "Crash, Tekken", "figure": "", "progress": -1.0}])
+	view._refresh()
+	_ok(_button_named(view, "Details") != null and not _labels(view).has("Spyro"),
+		"page/a job with parts offers Details, closed at first", str(_labels(view)))
+	_button_named(view, "Details").pressed.emit()
+	said = _labels(view)
+	_ok(said.has("Spyro") and said.has("Downloading: Manual  ·  Done: Label") and said.has("7 waiting")
+		and _button_named(view, "Hide") != null and said.has("RUNNING (3)"),
+		"page/opened, each part is a row under it, with what it is doing; the jobs are what the heading counts", str(said))
+	var part_bar: Variant = (view._rows["part:scrape:0"] as Dictionary)["bar"]
+	log.set_parts("scrape", [{"title": "Spyro", "detail": "Done: Label, Manual", "figure": "2 / 2", "progress": 1.0},
+		{"title": "7 waiting", "detail": "Crash, Tekken", "figure": "", "progress": -1.0}])
+	view._refresh()
+	_ok(is_same(part_bar, (view._rows["part:scrape:0"] as Dictionary)["bar"]) and _labels(view).has("Done: Label, Manual"),
+		"page/a part that moved is patched in its row")
+	log.done("scrape", "9 games scraped")
+	_ok((log.job("scrape")["parts"] as Array).is_empty(), "page/a job that ended has no parts left to show")
 	view.free()
 	log.free()
 

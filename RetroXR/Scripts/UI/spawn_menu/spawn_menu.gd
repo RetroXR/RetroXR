@@ -248,6 +248,7 @@ func _init_scraper() -> void:
 	# downloads and what they say.
 	scrape_queue = Library.scrape_queue
 	scrape_queue.progress.connect(_on_scrape_progress)
+	scrape_queue.item_changed.connect(_say_scrape_parts)
 	scrape_queue.failed.connect(_on_scrape_item_failed)
 	scrape_queue.drained.connect(_on_scrape_drained)
 	scrape_queue.stopped.connect(_on_scrape_stopped)
@@ -931,6 +932,62 @@ func _on_scrape_progress(active: int, waiting: int, done: int, failed_count: int
 			"progress": how_far, "cancel": Callable(scrape_queue, "cancel_all")})
 	else:
 		Activity.update(SCRAPE_JOB, how_far, detail, figure)
+	_say_scrape_parts()
+
+
+## How many waiting games the opened Scraping job names.
+const SCRAPE_WAITING_NAMED := 5
+
+
+## The Scraping job's parts, for its Details: each game being scraped, with
+## what it is doing (reading the file, asking ScreenScraper, or which of its
+## files are downloading, done, waiting or failed), then what is waiting.
+func _say_scrape_parts(_rom := "") -> void:
+	if scrape_queue == null or not ActivityLog.is_live(Activity.job(SCRAPE_JOB)):
+		return
+	Activity.set_parts(SCRAPE_JOB, scrape_parts(scrape_queue.running_items(),
+		scrape_queue.waiting_count(), scrape_queue.waiting_roms(SCRAPE_WAITING_NAMED)))
+
+
+## `running` as ScrapeQueue.running_items gives it; `waiting` how many wait, the
+## first of them `next`. Static, for the suite.
+static func scrape_parts(running: Array, waiting: int, next: Array) -> Array:
+	var parts: Array = []
+	for item: Dictionary in running:
+		var part := {"title": RomLibrary.content_stem(str(item["rom"])), "detail": "", "figure": "", "progress": -1.0}
+		match str(item["stage"]):
+			ScrapeQueue.STAGE_READING:
+				part["detail"] = "Reading the file to identify it"
+			ScrapeQueue.STAGE_ASKING:
+				part["detail"] = "Looking it up on ScreenScraper"
+			_:
+				var by_state := {}
+				var files: Dictionary = item["files"]
+				for mtype: String in files:
+					var state := str(files[mtype])
+					if not by_state.has(state):
+						by_state[state] = []
+					(by_state[state] as Array).append(str(ScreenscraperClient.MEDIA_WORDS.get(mtype, mtype.capitalize())))
+				var said: PackedStringArray = []
+				for pair: Array in [[ScrapeQueue.FILE_LOADING, "Downloading"], [ScrapeQueue.FILE_FAILED, "Failed"],
+						[ScrapeQueue.FILE_WAITING, "Next"], [ScrapeQueue.FILE_DONE, "Done"]]:
+					if by_state.has(pair[0]):
+						said.append("%s: %s" % [pair[1], ", ".join(PackedStringArray(by_state[pair[0]]))])
+				var landed := (by_state.get(ScrapeQueue.FILE_DONE, []) as Array).size() \
+					+ (by_state.get(ScrapeQueue.FILE_FAILED, []) as Array).size()
+				part["detail"] = "  ·  ".join(said) if not said.is_empty() else "Nothing to download"
+				if not files.is_empty():
+					part["figure"] = "%d / %d" % [landed, files.size()]
+					part["progress"] = float(landed) / float(files.size())
+		parts.append(part)
+	if waiting > 0:
+		var names: PackedStringArray = []
+		for rom: Variant in next:
+			names.append(RomLibrary.content_stem(str(rom)))
+		var more := waiting - names.size()
+		parts.append({"title": "%d waiting" % waiting, "figure": "", "progress": -1.0,
+			"detail": ", ".join(names) + (", and %d more" % more if more > 0 else "")})
+	return parts
 
 
 ## Said as a note, one at a time: a batch that cannot find forty games says the

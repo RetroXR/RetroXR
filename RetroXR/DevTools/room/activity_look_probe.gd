@@ -78,6 +78,23 @@ func _ready() -> void:
 		"detail": "3 running, 2 failed", "cancel": func() -> void: pass})
 	await _shoot("busy", menu)
 
+	# The Scraping job opened to its Details: each game and its files, then what waits.
+	Activity.set_parts("scrape", SpawnMenu2D.scrape_parts([
+		{"rom": "C:/roms/psx/Spyro the Dragon (USA).chd", "systemid": "psx", "stage": ScrapeQueue.STAGE_MEDIA,
+			"files": {"wheel": ScrapeQueue.FILE_DONE, "label": ScrapeQueue.FILE_DONE, "manual": ScrapeQueue.FILE_LOADING,
+				"box_back": ScrapeQueue.FILE_WAITING, "box_side": ScrapeQueue.FILE_WAITING, "box_front": ScrapeQueue.FILE_WAITING}},
+		{"rom": "C:/roms/psx/Tekken 3 (USA).chd", "systemid": "psx", "stage": ScrapeQueue.STAGE_ASKING, "files": {}},
+		{"rom": "C:/roms/psx/Wipeout XL (USA).chd", "systemid": "psx", "stage": ScrapeQueue.STAGE_READING, "files": {}},
+	], 25, ["C:/roms/psx/Crash Bandicoot (USA).chd", "C:/roms/psx/Gran Turismo (USA).chd", "C:/roms/psx/Parasite Eve (USA).chd"]))
+	# The page brings itself up to date a frame later: the button is there then.
+	await _settle(3)
+	var view := menu.find_child("ActivityView", true, false)
+	if view != null:
+		for btn: Button in view.find_children("*", "Button", true, false):
+			if btn.text == "Details":
+				btn.pressed.emit()
+	await _shoot("scrape_details", menu)
+
 	Activity.note("Drop Item From Hand First")
 	await _shoot("note", menu)
 	Activity.note("Could not delete Spyro the Dragon", ActivityLog.Tone.FAILED)

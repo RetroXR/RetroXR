@@ -845,24 +845,9 @@ static func panel_set(candidates: Dictionary, priorities: Array) -> Dictionary:
 func download_all_media(scrape_result: Dictionary, systemid: String, rom_basename: String) -> void:
 	var media: Dictionary = scrape_result.get("media", {})
 	var media_root := RomLibrary.rom_dir_for_system(systemid).path_join("media")
-
-	var type_map := {
-		"wheel": {"dir": "wheel", "ext": ".png"},
-		"box": {"dir": "box", "ext": ".png"},
-		"label": {"dir": "label", "ext": ".png"},
-		"manual": {"dir": "manual", "ext": ".pdf"},
-		"video": {"dir": "video", "ext": ".mp4"},
-		"title": {"dir": "title", "ext": ".png"},
-	}
-	for kind: String in PANEL_MEDIA:
-		type_map[kind] = {"dir": kind, "ext": ".png"}
-
-	for mtype: String in type_map:
+	var type_map := _media_types()
+	for mtype: String in media_to_fetch(scrape_result):
 		var url: String = media.get(mtype, "")
-		if url.is_empty():
-			continue
-		if not media_filter.is_empty() and not media_filter.has(mtype):
-			continue
 		# Determine file extension from URL if possible
 		var ext: String = type_map[mtype]["ext"]
 		var url_ext := url.get_extension().to_lower()
@@ -874,6 +859,44 @@ func download_all_media(scrape_result: Dictionary, systemid: String, rom_basenam
 		var dir_name: String = type_map[mtype]["dir"]
 		var dest := media_root.path_join(dir_name).path_join(rom_basename + ext)
 		await download_media(mtype, url, dest)
+
+
+## What each media type is called to a player (the Activity page).
+const MEDIA_WORDS := {
+	"wheel": "Logo", "box": "Box art", "label": "Label", "manual": "Manual", "video": "Video",
+	"title": "Title screen", "box_back": "Box back", "box_side": "Box spine", "box_front": "Box front",
+}
+
+
+## Every media type a scrape can fetch, in the order it fetches them: its folder
+## and the file it is saved as when the URL does not say.
+static func _media_types() -> Dictionary:
+	var type_map := {
+		"wheel": {"dir": "wheel", "ext": ".png"},
+		"box": {"dir": "box", "ext": ".png"},
+		"label": {"dir": "label", "ext": ".png"},
+		"manual": {"dir": "manual", "ext": ".pdf"},
+		"video": {"dir": "video", "ext": ".mp4"},
+		"title": {"dir": "title", "ext": ".png"},
+	}
+	for kind: String in PANEL_MEDIA:
+		type_map[kind] = {"dir": kind, "ext": ".png"}
+	return type_map
+
+
+## The media types download_all_media will fetch for `scrape_result`, in order:
+## the ones it found a URL for, less what `media_filter` leaves out. What the
+## Activity page lists under a game being scraped.
+func media_to_fetch(scrape_result: Dictionary) -> Array[String]:
+	var media: Dictionary = scrape_result.get("media", {})
+	var out: Array[String] = []
+	for mtype: String in _media_types():
+		if str(media.get(mtype, "")).is_empty():
+			continue
+		if not media_filter.is_empty() and not media_filter.has(mtype):
+			continue
+		out.append(mtype)
+	return out
 
 
 ## Media transfers still in flight. download_all_media returns once the last
