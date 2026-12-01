@@ -277,15 +277,17 @@ const GAME_LEADS := {
 ## or a component lead is a different cable, not a stand-in for a composite one. Off
 ## the same Multi Out, as Nintendo's and Sony's own were: S-Video for the Super NES,
 ## N64 and GameCube (SNS-009-style) and the PlayStation 2 (SCPH-10060), component for
-## the Wii (RVL-011) and the PlayStation 2 (SCPH-10100). A Wii has no S-Video outside
-## Japan's and Europe's leads, and none is offered. And an RGB SCART lead (Europe's
+## the Wii (RVL-011) and the PlayStation 2 (SCPH-10100), and the Wii's own S-Video lead
+## (RVL-010, sold in Japan; Nintendo lists it, the component and the composite leads as
+## working on the Wii U, which kept the socket). And an RGB SCART lead (Europe's
 ## best picture) off every Multi Out the game knows: Nintendo's, the Wii's, a PS2's, the
 ## Dreamcast's and the Genesis Model 2's (each console's own PAL RGB SCART lead).
 const BETTER_LEADS := {
 	"n64_av_plug": [{"spawn": "n64_svideo_cable", "label": "S-Video Cable"},
 		{"spawn": "n64_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "n64_jp21_cable", "label": "RGB21 Cable (Japan)"}],
-	"wii_av_plug": [{"spawn": "wii_component_cable", "label": "Component Cable"},
+	"wii_av_plug": [{"spawn": "wii_svideo_cable", "label": "S-Video Cable (RVL-010)"},
+		{"spawn": "wii_component_cable", "label": "Component Cable"},
 		{"spawn": "wii_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "wii_dterminal_cable", "label": "D-Terminal Cable (Japan)"}],
 	"ps2_av_multi": [{"spawn": "ps2_svideo_cable", "label": "S-Video Cable"},

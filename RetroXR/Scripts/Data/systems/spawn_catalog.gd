@@ -386,6 +386,11 @@ const _NO_STANDIN_CONSOLE: Array[String] = ["dreamcast", "genesis"]
 ## The arcade cabinet is here for the opposite of a missing socket: its monitor is part
 ## of it, so there is no lead to run anywhere. The NAOMI's card lists its leads itself (_NAOMI_ROWS: VGA and composite),
 ## and the generic one beside them was the same lead twice.
+## The connector of the Multi Out the primitive box wears for these platforms, by
+## systemid: RetroSystemModelDefault._MULTI_OUT_SCENES's sockets, which have to be
+## changed together.
+const _BOX_MULTI_OUT := {"snes": "n64_av_plug", "genesis": "genesis_av_plug"}
+
 const _OWN_AV_LEAD: Array[String] = ["nes", "famicom", "wii", "wiiu", "n64", "genesis", "snes", "arcade",
 	"daphne", "dice", "naomi", "naomi2"]
 
@@ -764,6 +769,13 @@ static func _items_for(systemid: String) -> Array:
 	if boxed:
 		items.append({"kind": "system", "label": "Primitive System",
 			"model_id": SystemModelRegistry.PLACEHOLDER_ID})
+		# The box has no row to list its sockets on, so the Multi Out it wears in
+		# place of the phono row (RetroSystemModelDefault._MULTI_OUT_SCENES) is named
+		# here: without it the Super NES card offered none of that socket's
+		# S-Video and RGB leads.
+		var box_socket := str(_BOX_MULTI_OUT.get(systemid, ""))
+		if not box_socket.is_empty() and not sockets.has(box_socket):
+			sockets.append(box_socket)
 	items.append_array(imported)
 	# With more than one console on the card, say which the game reaches for
 	# when nothing names a model: the first available row. Two mods modelling

@@ -156,6 +156,7 @@ func av_port_channels() -> Array:
 ## mini-DIN, the A/V Cable's: the box stands in for a Genesis only when its shell is not
 ## there (a checkout without the GLB, a room that names the placeholder), and a phono
 ## row then took neither the console's lead nor the 32X's Video Link Cable.
+## SpawnCatalog._BOX_MULTI_OUT names each one's connector for the card: change both.
 const _MULTI_OUT_SCENES := {
 	"snes": "res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 	"genesis": "res://Scenes/Objects/system_models/genesis/genesis_av_port.tscn",

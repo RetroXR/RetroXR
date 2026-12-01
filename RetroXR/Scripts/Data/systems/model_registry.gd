@@ -94,16 +94,16 @@ const _ROWS: Dictionary = {
 	# A scene row with the model script on its root: primitive geometry, no GLB, so
 	# there is no `requires` to declare. It also still carries the core options the
 	# Wii cannot run correctly without.
-	"wii":                  {"platform": "wii", "label": "Wii",
+	"wii":                  {"platform": "wii", "label": "Wii", "sockets": ["wii_av_plug"],
 		"scene": _SCENES + "wii_primitive.tscn"},
 	# Built in code in RetroXR-models' frame (RetroSystemModelWiiU), so the detailed
 	# model can take its place later with the same marker names.
-	"wiiu":                 {"platform": "wiiu", "label": "Wii U",
+	"wiiu":                 {"platform": "wiiu", "label": "Wii U", "sockets": ["wii_av_plug"],
 		"scene": _SCENES + "wiiu_primitive.tscn"},
-	"nintendo_64":          {"platform": "n64", "label": "Nintendo 64",
+	"nintendo_64":          {"platform": "n64", "label": "Nintendo 64", "sockets": ["n64_av_plug"],
 		"scene": _SCENES + "nintendo_64_primitive.tscn"},
 	# The Model 2, not the Model 1: it is the shell there is a licensed model of.
-	"genesis":              {"platform": "genesis", "label": "Genesis (Model 2)",
+	"genesis":              {"platform": "genesis", "label": "Genesis (Model 2)", "sockets": ["genesis_av_plug"],
 		"script": "res://Scripts/Objects/system_models/genesis_model.gd",
 		"requires": ["res://imported-assets/consoles/genesis/genesis_console.glb"]},
 	# --- computers ------------------------------------------------------------

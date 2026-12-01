@@ -892,9 +892,14 @@ rest step off it by `av_socket_step`), as VGA and HDMI opt in. No shipped shell 
   Y/L/R/Pb/Pr, so a three-cord composite or S-Video lead reads as before and the five-cord
   component lead (`wii_component_cable`, `ps2_component_cable`: green, white, red, blue, red)
   carries the color difference on cords 3 and 4. The S-Video leads (`n64_svideo_cable` for the
-  Super NES / N64 / GameCube, `ps2_svideo_cable`) are the composite leads with PlugB0 swapped for
+  Super NES / N64 / GameCube, `ps2_svideo_cable`, and the Wii's `wii_svideo_cable`, Nintendo's
+  RVL-010, which also fits the Wii U) are the composite leads with PlugB0 swapped for
   the mini-DIN. They are `Connectors.BETTER_LEADS`, offered BESIDE a socket's `GAME_LEADS` lead
-  on every card whose console names the socket; no mod lead replaces them.
+  on every card whose console names the socket; no mod lead replaces them. **"Names the socket"
+  means its `ModelRegistry` row lists it in `sockets`, and that goes for the SHIPPED rows too**
+  (the primitive box names its Multi Out through `SpawnCatalog._BOX_MULTI_OUT`). From 2026-11-21
+  to 2026-12-02 no shipped row listed any, so on a stock install the Wii, Wii U, N64, Super NES
+  and Genesis cards had only their composite lead (`av_tests cards/`).
 
 **What the picture does: `TvSignal`.** The player's "Composite blend" (`crt_notch`) and
 "Smear" (`crt_smear`) describe THIS SET'S composite; the selected input's kind scales them in

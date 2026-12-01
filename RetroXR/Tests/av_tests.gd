@@ -19,6 +19,7 @@ const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const VGA_CABLE := preload("res://Scenes/Objects/cables/vga_cable.tscn")
 const HDMI_CABLE := preload("res://Scenes/Objects/cables/hdmi_cable.tscn")
 const WII_COMPONENT_CABLE := preload("res://Scenes/Objects/system_models/wii/wii_component_cable.tscn")
+const WII_SVIDEO_CABLE := preload("res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn")
 const WII_SCART_CABLE := preload("res://Scenes/Objects/system_models/wii/wii_scart_cable.tscn")
 const N64_AV_CABLE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn")
 const WII_AV_CABLE := preload("res://Scenes/Objects/system_models/wii/wii_av_cable.tscn")
@@ -158,6 +159,8 @@ func _run() -> void:
 		["display/component and S-Video are inputs of the stock set, off a shell without their seats", _d_better_inputs],
 		["routing/a Wii on its component lead: Y Pb Pr in color, crossed, and one pulled", _r_component],
 		["routing/a yellow composite cord in the green Y jack is black and white", _r_yellow_in_y],
+		["routing/a Wii on its S-Video lead (RVL-010) is filed and drawn as S-Video", _r_wii_svideo],
+		["cards/each Multi Out console's card offers its S-Video, component and RGB leads", _c_better_leads],
 		["display/each input's kind scales the set's composite artifacts", _d_signal_scale],
 		["display/SCART is an input of the stock set, picture and sound on one socket", _d_scart_input],
 		["routing/a Wii on an RGB SCART lead: picture and stereo sound down one plug", _r_scart],
@@ -816,6 +819,48 @@ func _r_component() -> void:
 		"and the display materials carry it")
 
 
+func _r_wii_svideo() -> void:
+	var tv := _tv()
+	var sys := await _wii()
+	var sv := tv.svideo_port()
+	var lr := tv.audio_ports(RetroTV.Source.SVIDEO)
+	if sv == null or lr.size() != 2:
+		_ok(false, "the stock set has a whole S-Video input")
+		return
+	var lead := WII_SVIDEO_CABLE.instantiate()
+	_ok((lead.get_node("PlugA0") as RcaPlug).connector == "wii_av_plug"
+		and (lead.get_node("PlugB0") as RcaPlug).connector == "svideo_plug",
+		"a Wii Multi Out at one end, an S-Video plug at the other")
+	lead.free()
+	await _multi_lead(WII_SVIDEO_CABLE, sys, [sv, lr[0], lr[1]])
+	_check_eq(_which_input(tv, sys), RetroTV.Source.SVIDEO, "the Wii is filed on the S-Video input")
+	tv.set_source(RetroTV.Source.SVIDEO)
+	_check_eq(tv.panel().selected_system(), sys, "and the set shows it there")
+	_check_eq(tv.display().signal_kind(), TvSignal.Kind.SVIDEO, "drawn as an S-Video signal")
+	var route: Dictionary = sys.audio_speakers()
+	_check_eq(route.get("left"), 0, "its L lands on the left speaker")
+	_check_eq(route.get("right"), 1, "and its R on the right")
+
+
+## Every console the game ships with a Multi Out offers that socket's better leads on its
+## card, not only one a mod's row names: the stock rows listed no sockets, so a Wii's card
+## had its composite lead and nothing else.
+func _c_better_leads() -> void:
+	var want := {
+		"wii": ["wii_av_cable", "wii_svideo_cable", "wii_component_cable", "wii_scart_cable", "wii_dterminal_cable"],
+		"wiiu": ["wii_av_cable", "wii_svideo_cable", "wii_component_cable", "hdmi_cable"],
+		"n64": ["n64_av_cable", "n64_svideo_cable", "n64_scart_cable", "n64_jp21_cable"],
+		"snes": ["n64_av_cable", "n64_svideo_cable", "n64_scart_cable"],
+		"genesis": ["genesis_av_cable", "genesis_scart_cable", "genesis_jp21_cable"],
+	}
+	for systemid: String in want:
+		var spawns: Array = SpawnCatalog.items_for(systemid).map(
+			func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+		for spawn: String in want[systemid]:
+			_check_eq(spawns.count(spawn), 1, "the %s card offers %s once" % [systemid, spawn])
+		_ok(not spawns.has("composite_cable"), "and not the phono lead, which fits nothing on a %s" % systemid)
+
+
 func _r_yellow_in_y() -> void:
 	var tv := _tv()
 	var sys := await _wii()
@@ -1139,6 +1184,7 @@ func _k_keyed_plugs() -> void:
 	var rows := [
 		["res://Scenes/Objects/cables/hdmi_cable.tscn", "PlugB0", "HdmiPort", "HdmiSocket"],
 		["res://Scenes/Objects/cables/svideo_cable.tscn", "PlugB0", "SvideoIn", "SvideoSocket"],
+		["res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn", "PlugB0", "SvideoIn", "SvideoSocket"],
 		["res://Scenes/Objects/system_models/wii/wii_scart_cable.tscn", "PlugB0", "ScartIn", "ScartSocket"],
 		["res://Scenes/Objects/cables/dvi_cable.tscn", "PlugB0", "DviIn", "DviISocket"],
 		["res://Scenes/Objects/cables/displayport_cable.tscn", "PlugB0", "DisplayPortIn", "DisplayPortSocket"],

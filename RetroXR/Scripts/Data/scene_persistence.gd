@@ -233,6 +233,7 @@ const VGA_CABLE_SCENE        := preload("res://Scenes/Objects/cables/vga_cable.t
 const HDMI_CABLE_SCENE       := preload("res://Scenes/Objects/cables/hdmi_cable.tscn")
 ## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
 const WII_COMPONENT_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_component_cable.tscn")
+const WII_SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn")
 const PS2_COMPONENT_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_component_cable.tscn")
 ## S-Video leads off the same Multi Outs: the Super NES / N64 / GameCube's and a PS2's.
 const N64_SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_svideo_cable.tscn")
@@ -470,6 +471,7 @@ const LEAD_SCENES := {
 	"vga_cable": VGA_CABLE_SCENE,
 	"hdmi_cable": HDMI_CABLE_SCENE,
 	"wii_component_cable": WII_COMPONENT_CABLE_SCENE,
+	"wii_svideo_cable": WII_SVIDEO_CABLE_SCENE,
 	"ps2_component_cable": PS2_COMPONENT_CABLE_SCENE,
 	"n64_svideo_cable": N64_SVIDEO_CABLE_SCENE,
 	"ps2_svideo_cable": PS2_SVIDEO_CABLE_SCENE,
