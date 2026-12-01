@@ -201,6 +201,30 @@ static func trim_twins(then: Callable = Callable()) -> void:
 		false, "menu copies trim")
 
 
+## Delete every copy this machine saved, and the meshes they share (OPTIONS >
+## Storage > Clear saved 3D tiles); the shipped copies are the game's and stay.
+## A tile on screen keeps what it stands; each is built and saved again the next
+## time its tile asks. On a worker; `then` gets how many copies went, on the
+## main thread.
+static func clear_twins(then: Callable = Callable()) -> void:
+	var dir := ProjectSettings.globalize_path(TWIN_DIR)
+	BackgroundTask.start(func() -> void:
+		var gone := 0
+		var failed := 0
+		if DirAccess.dir_exists_absolute(dir):
+			for f: String in DirAccess.get_files_at(dir):
+				if DirAccess.remove_absolute(dir.path_join(f)) != OK:
+					failed += 1
+				elif f.ends_with(".scn"):
+					gone += 1
+		var parts := MenuTwinParts.clear()
+		print("[Thumbs] saved 3D tiles cleared: %d copies and %d shared meshes deleted%s" % [gone, parts,
+			"" if failed == 0 else ", %d files would not delete" % failed])
+		if then.is_valid():
+			then.call_deferred(gone),
+		false, "menu copies clear")
+
+
 ## The baked picture for a game, or null: then it has been queued (or its saved
 ## picture is being read) and `baked` will say when to ask again. `as_case`
 ## asks for the game in its case rather than the bare cartridge or disc.

@@ -55,6 +55,24 @@ static func lighten(twin: Node3D) -> Dictionary:
 static var _one := Mutex.new()
 
 
+## Delete every shared mesh and forget where each was: how many files went. With
+## the copies that refer to them (MenuThumbBaker.clear_twins), on a worker; under
+## `_one`, so no twin being lightened is left referring to a part deleted under it.
+static func clear() -> int:
+	_one.lock()
+	_lock.lock()
+	_known.clear()
+	var gone := 0
+	var path := ProjectSettings.globalize_path(dir)
+	if DirAccess.dir_exists_absolute(path):
+		for f: String in DirAccess.get_files_at(path):
+			if DirAccess.remove_absolute(path.path_join(f)) == OK:
+				gone += 1
+	_lock.unlock()
+	_one.unlock()
+	return gone
+
+
 static func _lighten(twin: Node3D) -> Dictionary:
 	var out := {"meshes": 0, "pictures": 0}
 	var packed := {}

@@ -1155,8 +1155,7 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 		move_btn.pressed.connect(func() -> void: DataRootDialog.open(get_tree().root))
 		move_row.add_child(move_btn)
 		vbox.add_child(move_row)
-		vbox.add_child(MenuStyle.hint(
-			"Choose a folder, optionally move your existing files, then restart RetroXR."))
+		_explain(move_row, "Choose a folder, optionally move your existing files, then restart RetroXR.")
 	_storage_usage_label = MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
 	_storage_usage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_storage_usage_label)
@@ -1164,12 +1163,12 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 
 	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("MENU TILES", 20))
-	var tiles_saved := MenuStyle.hint("Saved on this device: counting...")
+	var tiles_saved := MenuStyle.label("Saved on this device: counting...", 15, MenuStyle.COLOR_DESC)
 	var count_tiles := func() -> void:
 		BackgroundTask.start(func() -> void:
 			var sizes: Dictionary = MenuThumbBaker.saved_sizes()
 			SpawnMenuGraphicsView._say_saved.call_deferred(tiles_saved, sizes), false, "menu tiles saved sizes")
-	_add_options_text_field(vbox, "3D tiles kept", str(AppPrefs.tile_copies_kept),
+	var kept_edit := _add_options_text_field(vbox, "3D tiles kept", str(AppPrefs.tile_copies_kept),
 		func(text: String) -> void:
 			var asked := text.strip_edges()
 			if asked.is_empty():
@@ -1183,18 +1182,53 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 			# Fewer than are there: the oldest go now, and the line says what is left.
 			MenuThumbBaker.trim_twins(func(_gone: int) -> void: count_tiles.call()),
 		false, true)
-	vbox.add_child(MenuStyle.hint("The 3D object on each tile is saved the first time it is built, so the next "
-		+ "time it only has to be read. This is how many are kept (%d to %d); past it the oldest are deleted "
+	_explain(kept_edit.get_parent() as Control, "The 3D object on each tile is saved the first time it is built, "
+		+ "so the next time it only has to be read. This is how many are kept (%d to %d); past it the oldest "
 		% [AppPrefs.TILE_COPIES_LEAST, AppPrefs.TILE_COPIES_MOST]
-		+ "and built again when their tiles are next seen."))
-	vbox.add_child(tiles_saved)
+		+ "are deleted and built again when their tiles are next seen.")
+
+	# Asks twice: what goes is only rebuilt, but each one rebuilt is a stutter.
+	var clear_row := MenuStyle.hbox(10)
+	var clear_btn := Button.new()
+	clear_btn.text = "Clear saved 3D tiles"
+	clear_btn.custom_minimum_size = Vector2(280, 52)
+	var armed := [false]
+	clear_btn.pressed.connect(func() -> void:
+		if not armed[0]:
+			armed[0] = true
+			clear_btn.text = "Press again to clear"
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(clear_btn) and armed[0]:
+					armed[0] = false
+					clear_btn.text = "Clear saved 3D tiles")
+			return
+		armed[0] = false
+		clear_btn.disabled = true
+		clear_btn.text = "Clearing..."
+		print("[Storage] clearing the saved 3D tiles")
+		MenuThumbBaker.clear_twins(func(gone: int) -> void:
+			if not is_instance_valid(clear_btn):
+				return
+			clear_btn.disabled = false
+			clear_btn.text = "Clear saved 3D tiles"
+			Activity.note("Cleared %d saved 3D tile%s" % [gone, "" if gone == 1 else "s"], ActivityLog.Tone.DONE)
+			count_tiles.call()))
+	clear_row.add_child(clear_btn)
+	tiles_saved.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# One line, never wrapped: small wrapped print in a row is moved to the hint
+	# bar by the layout (MenuSettingGrid._floor_labels), and this is the row's figure.
+	tiles_saved.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tiles_saved.clip_text = true
+	tiles_saved.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clear_row.add_child(tiles_saved)
+	vbox.add_child(clear_row)
+	_explain(clear_row, "Deletes every 3D tile this device has saved, to get the space back. The ones that "
+		+ "come with the game are kept. Each is built and saved again the next time its tile is on screen, "
+		+ "with a short stutter for each one.")
 	count_tiles.call()
 
 	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("CLEAN UP", 20))
-	vbox.add_child(MenuStyle.hint(
-		"Artwork, settings and library entries left behind by games and cores you "
-		+ "removed. Nothing is deleted until you choose it."))
 
 	var scan_row := MenuStyle.hbox(10)
 	_cleanup_scan_btn = Button.new()
@@ -1208,10 +1242,19 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scan_row.add_child(pad)
 	vbox.add_child(scan_row)
+	_explain(scan_row, "Finds artwork, settings and library entries left behind by games and cores you "
+		+ "removed. Nothing is deleted until you choose it.")
 
 	_cleanup_panel = VBoxContainer.new()
 	_cleanup_panel.add_theme_constant_override("separation", 4)
 	vbox.add_child(_cleanup_panel)
+
+
+## What a Storage row does, said in the bar at the foot of the page while the
+## row is pointed at (MenuHintBar) and in a desktop tooltip, not under the row.
+func _explain(row: Control, text: String) -> void:
+	MenuHintBar.describe(row, text)
+	row.tooltip_text = text
 
 
 func _add_storage_path(vbox: VBoxContainer, label_text: String, path: String) -> void:

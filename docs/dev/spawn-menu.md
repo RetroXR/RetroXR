@@ -215,6 +215,14 @@ default, 50 to 50000; it was a fixed 300, which a library reached and then lost 
 copies at every launch). Lowered, the oldest go at once (`MenuThumbBaker.trim_twins`).
 Not run on a Quest.
 
+**Clear saved 3D tiles** beside it (asks twice) deletes every twin and every shared part
+(`MenuThumbBaker.clear_twins`, `MenuTwinParts.clear` under `_one`, which also forgets
+`_known`); the shipped copies stay. Tiles on screen keep what they stand; each is built again
+when next asked. The Storage page's descriptions are on the hint bar and as tooltips
+(`_explain`), not under the rows: small wrapped print in a row would be stowed into the bar
+by `MenuSettingGrid._floor_labels`, so the saved-sizes figure beside the button is one
+unwrapped line.
+
 ## A spawn flies out of its tile (2026-12-01)
 
 Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the

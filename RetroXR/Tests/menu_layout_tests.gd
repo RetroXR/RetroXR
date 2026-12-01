@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 277
+const EXPECTED_CASES := 278
 
 var _stage: Control = null
 
@@ -925,6 +925,11 @@ func _group_twin_parts() -> void:
 	var packed_one := (first.material_override as StandardMaterial3D).albedo_texture
 	_ok(first.material_override != worn and (packed_one is PortableCompressedTexture2D or int(got[0]["pictures"]) == 0),
 		"twinparts/its picture is packed in a material of the copy's own", packed_one.get_class() if packed_one != null else "none")
+	# Storage > Clear saved 3D tiles: every part goes, and none is remembered.
+	var cleared := MenuTwinParts.clear()
+	var left := DirAccess.get_files_at(ProjectSettings.globalize_path(MenuTwinParts.dir))
+	_ok(cleared == files.size() and left.is_empty() and MenuTwinParts._known.is_empty(),
+		"twinparts/clearing deletes every shared mesh and forgets where each was", "%d deleted, %d left" % [cleared, left.size()])
 	for twin: Node3D in twins:
 		twin.free()
 	for f: String in files:
