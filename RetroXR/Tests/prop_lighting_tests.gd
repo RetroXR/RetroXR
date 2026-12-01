@@ -31,6 +31,13 @@ func _ready() -> void:
 	_ok(flip >= 0 and mapped_n > flip and not two_sided.contains("v_world_binormal, v_world_normal) * tn"),
 		"double-sided/the normal map bends the flipped normal, not the varying")
 
+	# A surface turned away from the volume's one direction is still shaded: with the rest of its light one
+	# constant, the far side of the closet door drew as a blank slab. Both variants carry it, and it leaves a
+	# surface that faces the light alone (its term is 1 where dot(n, -l) is 0).
+	for code: String in [(load(PropLighting.PROP_SHADER) as Shader).code, two_sided]:
+		_ok(code.contains("float nb = clamp(dot(n, -l), 0.0, 1.0);") and code.contains("mix(far_side, ndl, dr.a)")
+			and not code.contains("mix(1.0, ndl, dr.a)"), "far-side/the far hemisphere is shaded, not one constant")
+
 	# A metal keeps its metal: the closet knob (albedo 0.95, metallic 1) was
 	# drawn as white paint on a headset because only the maps were carried.
 	var knob_src := StandardMaterial3D.new()

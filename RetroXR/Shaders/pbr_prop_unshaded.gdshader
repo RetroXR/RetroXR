@@ -84,6 +84,10 @@ uniform vec3 outside_light : source_color = vec3(0.35, 0.33, 0.30);
 // volume is fitted to the shell - still reads its own baked lighting.
 const float GI_FADE_METRES = 0.125;
 
+// How deep the core shadow on a surface's far side goes (see `far_side` in fragment), as a share of the light
+// that is not from the baked direction, at a fully directional texel.
+const float FAR_SIDE_DIP = 1.0;
+
 // What a metal reflects where it is not catching the light: the room around it,
 // whose mean radiance is roughly the irradiance times a room's mean albedo. A
 // guess at that albedo, judged against the desktop's Godot-lit render of the
@@ -174,7 +178,15 @@ void fragment() {
 	vec3 l = normalize(dr.rgb * 2.0 - 1.0);
 	float ndl = clamp((dot(n, l) + diffuse_wrap) / (1.0 + diffuse_wrap), 0.0, 1.0);
 	vec3 irr = texture(gi_irr, c).rgb * gi_tint;
-	vec3 lit = irr * mix(1.0, ndl, dr.a);
+	// A surface turned away from the one baked direction gets none of it, and what is left of its light was one
+	// constant: the far side of a door drew as a blank slab, no panel and no grain (luminance spread 0.3 of 255
+	// against the desktop's 2.5), though as bright as it should be. So the far hemisphere is shaded as a painter
+	// shades it: a core shadow past the terminator, and the room's light coming back toward the point that faces
+	// straight away, which keeps the level it had. Scaled by how directional the light is there; a surface that
+	// faces the light at all is untouched.
+	float nb = clamp(dot(n, -l), 0.0, 1.0);
+	float far_side = 1.0 - FAR_SIDE_DIP * dr.a * (1.0 - nb) * smoothstep(0.0, 0.35, nb);
+	vec3 lit = irr * mix(far_side, ndl, dr.a);
 
 	vec3 light = mix(outside_light, lit, inside);
 	vec3 colour = albedo * light;

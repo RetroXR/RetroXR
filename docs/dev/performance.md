@@ -1064,6 +1064,22 @@ investigation` in `~/godot-perf`): ArrayMesh keeping the data it was loaded from
 with no read (0.03 ms desktop, 0.12 ms Quest, every stall gone), but it keeps every mesh, ~110-140 MB in this room,
 on a headset already swapping; the cache keeps only what is read.
 
+## The far side of a prop on the headset's prop shader (2026-12-01)
+
+`pbr_prop_unshaded` lights a prop as `irr * mix(1, ndl, dr.a)`: one irradiance and one direction a texel. A surface
+turned away from that direction gets `ndl = 0` at every normal on it, so what was left was one constant: the far
+side of the bedroom's closet door (seen from in the closet, or the leaf opened 105 degrees from its hinge side) was
+as bright as the desktop's (147 against 145 of 255) and a **blank slab**, no panel and no grain (luminance spread
+0.3 against 2.5). The baked volume does cover the closet; it is not the bounds.
+
+The ambient share now varies over the FAR hemisphere only: `far_side = 1 - FAR_SIDE_DIP * dr.a * (1 - nb) *
+smoothstep(0, 0.35, nb)` with `nb = clamp(dot(n, -l), 0, 1)`, and `lit = irr * mix(far_side, ndl, dr.a)`. It is a
+painter's far side: a core shadow past the terminator and the room's light coming back toward the point facing
+straight away, which keeps its level. It is 1 wherever a surface faces the light at all, so nothing lit changes:
+the bedroom's overview, TV corner and desk stills are the same picture before and after. The door's far side reads
+2.6 and 1.7 of spread against the desktop's 2.5 and 2.4. Checked with a rig-less BedroomScene and its own cameras,
+desktop against `--shell-unshaded`; `prop_lighting_tests` `far-side/`. Headset OWED.
+
 ## Metals on the headset's prop shader (2026-11-15)
 
 `PropLighting._translate` carried a prop's albedo, normal and emission onto `pbr_prop_unshaded` and dropped
