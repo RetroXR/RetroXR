@@ -54,6 +54,7 @@ const SECTIONS: Array = [
 		["GBC cartridge circuit board photos", "ikk5 and Gekkio — Game Boy hardware database (gbhwdb.gekkio.fi)", "CC BY-SA 4.0"],
 		["Lamp chain switch (audio)", "ftpalad — freesound.org", "CC0 1.0"],
 		["Map data (the Chicago High-Rise's city)", "OpenStreetMap contributors — openstreetmap.org/copyright", "ODbL 1.0"],
+		["Snow 02 (the Chicago High-Rise's balcony snow)", "Poly Haven — polyhaven.com", "CC0 1.0"],
 		["Hershey fonts (the Starlight Arcade's neon)", "A. V. Hershey, U.S. National Bureau of Standards; data format James Hurt, Cognition, Inc.", "Hershey font licence"],
 		["Audiowide, Monoton, Pacifico (the Starlight Arcade's signs)", "Brian J. Bonislawsky (Astigmatic); Vernon Adams; The Pacifico Project Authors", "OFL 1.1"],
 	], "Console art from the Systematic theme for RetroArch / Lakka. "

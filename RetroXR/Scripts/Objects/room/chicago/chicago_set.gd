@@ -102,6 +102,18 @@ func _build_materials() -> void:
 		m.set_shader_parameter("albedo_tex", _tex(tex[part]))
 		m.set_shader_parameter("exposure", float(ex["baked"]))
 		_mats[part] = m
+	# the snow: the same baked light, turned by a scanned surface's relief
+	var sn: Dictionary = data["snow"]
+	var snow := _mats["snow"] as ShaderMaterial
+	snow.shader = _shader("baked_snow")
+	snow.set_shader_parameter("relief_tex", _tex(tex["snow_relief"]))
+	snow.set_shader_parameter("tile", float(sn["tile"]))
+	snow.set_shader_parameter("relief", float(sn["relief"]))
+	snow.set_shader_parameter("sparkle", float(sn["sparkle"]))
+	snow.set_shader_parameter("lamp_pos", _v3(sn["lamp_pos"]))
+	snow.set_shader_parameter("lamp_color", _v3(sn["lamp_color"]))
+	snow.set_shader_parameter("room_dir", _v3(sn["room_dir"]))
+	snow.set_shader_parameter("sky", float(sn["sky"]))
 	for part: String in ["glow_room", "glow_balcony"]:
 		var m := ShaderMaterial.new()
 		m.shader = _shader("glow")
@@ -455,6 +467,9 @@ func _apply_state() -> void:
 		var m := _mats[part] as ShaderMaterial
 		m.set_shader_parameter("light_tex", lm)
 		m.set_shader_parameter("light_range", lr)
+	var sn: Dictionary = data["snow"]
+	(_mats["snow"] as ShaderMaterial).set_shader_parameter("lamp", float(sn["lamp"]) if balcony_on else 0.0)
+	(_mats["snow"] as ShaderMaterial).set_shader_parameter("room", float(sn["room"]) if room_on else 0.0)
 	var glow: Dictionary = data["glow"]
 	(_mats["glow_room"] as ShaderMaterial).set_shader_parameter("level", float(glow["glow_room"]["on" if room_on else "off"]))
 	(_mats["glow_balcony"] as ShaderMaterial).set_shader_parameter("level", float(glow["glow_balcony"]["on" if balcony_on else "off"]))

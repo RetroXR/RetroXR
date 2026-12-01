@@ -35,6 +35,13 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
   lightmap a state, each with its own range. The two gangs (`SwitchPlate/RoomLamps`, `SwitchPlate/BalconyLight`,
   `LightSwitch` on the groups `chicago_room` and `chicago_balcony`) pick the state. Three omnis and a dim
   directional light only what the player brings.
+- **The balcony's light is baked ALONE** (`lamp`) and added: `balcony` = off + lamp, `both` = room + lamp.
+  Indoors it is all bounce off the snow; baked as a whole state the walls came out grainy, and `both` carried
+  three bakes' noise. The models repo's `encode.py` filters each pass on a blurred guide, within its charts.
+- **The snow** (`baked_snow.gdshader`) is the same baked light turned by a scanned surface's relief (Poly Haven
+  `snow_02`, CC0): `snow_relief` holds the normal's x and z on the room's floor plan and the crystals; the ratio
+  of the lit relief to the smooth surface the bake saw multiplies the lightmap, toward the lamp, the room and the
+  sky as the switches stand. Three fetches, no light loop.
 - **The city** is one Cycles panorama from the balcony, in two layers (`outside_bg`, and `outside_fg` for the near
   towers) on depth-pushed proxy meshes, so it has parallax when you walk to the rail. The tower's own face is a
   baked picture; the neighbors' balconies are vertex-lit.
@@ -60,7 +67,8 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
 - Quest 3 (as the mod on 0.15.0, 2026-12-01, 72 Hz, Meta foveation 3, the headset lying still rather than worn):
   at the Quest 3 default, eye buffer x1.75 (2940 x 3080 an eye) with MSAA 2x, 72 fps with 7.6 ms of GPU at the
   spawn with the door shut and 8.2 ms (8.7 at most) on the balcony with it open. At x1.0 with no MSAA, 5.1 and
-  4.7 ms. The balcony runs looked up at the rail and the sky, not down at the city.
+  4.7 ms. The balcony runs looked up at the rail and the sky, not down at the city. Measured BEFORE the snow's
+  relief shader (one more fetch on the snow alone); owed again with it.
 - `Tests/chicago_room_tests` (catalog and card, the generated scene, the real set with its doors and their save
   records). The room scene itself hangs a headless run (its PlayerRig), so it is read as text there.
 - In the game, windowed: RetroXR-models `python mods/run_probe.py chicago_room_probe` enters the room through

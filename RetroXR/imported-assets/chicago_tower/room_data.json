@@ -8,6 +8,7 @@
   "trim": "tex/trim.png",
   "concrete": "tex/concrete.png",
   "snow": "tex/snow.png",
+  "snow_relief": "tex/snow_relief.png",
   "flakes": "tex/flakes.png",
   "frost": "tex/frost.png"
  },
@@ -19,9 +20,9 @@
  },
  "lightmap_range": {
   "off": 0.25,
-  "room": 0.7324,
-  "balcony": 1.3884,
-  "both": 1.5566
+  "room": 0.7346,
+  "balcony": 1.4199,
+  "both": 1.5558
  },
  "reflect_tex": {
   "off": "lightmaps/reflect_off.png",
@@ -554,19 +555,6 @@
    ]
   ],
   [
-   "console",
-   [
-    3.37,
-    0.24,
-    0.3
-   ],
-   [
-    0.46,
-    0.48,
-    2.4
-   ]
-  ],
-  [
    "bistro_0",
    [
     -2.55,
@@ -819,6 +807,29 @@
     0.28
    ]
   }
+ },
+ "snow": {
+  "tile": 1.0,
+  "relief": 1.0,
+  "sparkle": 0.5,
+  "lamp_pos": [
+   0.4,
+   2.85,
+   3.85
+  ],
+  "lamp_color": [
+   1.0,
+   0.86,
+   0.66
+  ],
+  "room_dir": [
+   0.0,
+   0.45,
+   -1.0
+  ],
+  "lamp": 1.0,
+  "room": 0.5,
+  "sky": 0.35
  },
  "spawn": [
   0.4,
