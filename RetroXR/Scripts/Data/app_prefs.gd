@@ -58,6 +58,10 @@ var turn_smooth: bool = false
 ## until it was saved nothing applied it, and the rig turned by xr-tools' own 20.
 var snap_turn_angle: float = 45.0
 const SNAP_TURN_ANGLES: Array[float] = [30.0, 45.0, 60.0]
+## Walking Speed (both), m/s for the stick and the desktop keys; 1.4 is the rig's own.
+var walk_speed: float = 1.4
+const WALK_SPEED_MIN := 0.5
+const WALK_SPEED_MAX := 3.0
 ## Field of View (desktop), before Zoom (QualityManager.zoom) brings it in.
 var desktop_fov: float = 75.0
 const DESKTOP_FOV_MIN := 60.0
@@ -616,6 +620,8 @@ func load_prefs() -> void:
 	turn_smooth = JsonStore.get_bool(data, "turn_smooth", turn_smooth)
 	var snap := JsonStore.get_float(data, "snap_turn_angle", snap_turn_angle)
 	snap_turn_angle = snap if snap in SNAP_TURN_ANGLES else 45.0
+	walk_speed = clampf(JsonStore.get_float(data, "walk_speed", walk_speed),
+		WALK_SPEED_MIN, WALK_SPEED_MAX)
 	desktop_fov = clampf(JsonStore.get_float(data, "desktop_fov", desktop_fov),
 		DESKTOP_FOV_MIN, DESKTOP_FOV_MAX)
 	height_offset = clampf(JsonStore.get_float(data, "height_offset", height_offset),
@@ -698,6 +704,7 @@ func _prefs_dict() -> Dictionary:
 		"left_drag_turn":   left_drag_turn,
 		"turn_smooth":      turn_smooth,
 		"snap_turn_angle":  snap_turn_angle,
+		"walk_speed":       walk_speed,
 		"desktop_fov":      desktop_fov,
 		"height_offset":    height_offset,
 		"world_scale":      world_scale,

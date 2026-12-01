@@ -16,6 +16,7 @@ signal menu_theme_picked(theme_id: String)
 
 signal turn_style_changed(value: String)
 signal snap_angle_changed(degrees: float)
+signal walk_speed_changed(speed: float)
 signal height_offset_changed(offset: float)
 signal fov_changed(degrees: float)
 signal zoom_changed(factor: float)
@@ -635,12 +636,26 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 	)
 	vbox.add_child(mic_drop)
 
+	vbox.add_child(HSeparator.new())
+	MenuStyle.section(vbox, "Movement")
+
+	# Walking Speed (both): the stick's and the keys' top speed.
+	var walk_row := MenuStyle.menu_slider_row(vbox, "Walking Speed",
+		AppPrefs.WALK_SPEED_MIN, AppPrefs.WALK_SPEED_MAX, 0.1, 110)
+	var walk_slider: HSlider = walk_row[0]
+	var walk_val: Label = walk_row[1]
+	walk_slider.value = AppPrefs.walk_speed
+	walk_val.text = "%.1f m/s" % AppPrefs.walk_speed
+	walk_slider.value_changed.connect(func(v: float) -> void:
+		walk_val.text = "%.1f m/s" % v
+		AppPrefs.walk_speed = v
+		AppPrefs.save_prefs()
+		walk_speed_changed.emit(v)
+	)
+
 	# A headset's choice: at a desk the keys walk and there is no teleport arc.
 	if not MenuStyle.is_vr_mode():
 		return
-	vbox.add_child(HSeparator.new())
-
-	MenuStyle.section(vbox, "Movement")
 	# Movement style. Both verbs are on the left stick and only one can be live,
 	# so this is a choice, not a switch — hence a dropdown rather than a toggle.
 	# VRDropdown, never OptionButton: every Viewport2Din3D click fires twice.

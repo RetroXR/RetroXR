@@ -140,6 +140,8 @@ var _hint_waits_for_welcome := false
 
 var _locomotion_manager: LocomotionManager = null
 var _move_turn: Node = null
+var _move_direct: Node = null
+var _desktop_move_direct: Node = null
 var _player_body: XRToolsPlayerBody = null
 var _perf_hud: PerfHud = null
 ## Host-side notifications that reach the player with the menu closed.
@@ -201,6 +203,8 @@ func _deferred_setup() -> void:
 
 	_locomotion_manager = get_tree().root.find_child("LocomotionManager", true, false) as LocomotionManager
 	_move_turn = get_tree().root.find_child("MovementTurn", true, false)
+	_move_direct = get_tree().root.find_child("MovementDirect", true, false)
+	_desktop_move_direct = get_tree().root.find_child("MovementDesktopDirect", true, false)
 	_player_body = get_tree().root.find_child("PlayerBody", true, false) as XRToolsPlayerBody
 	_apply_saved_comfort()
 
@@ -302,6 +306,7 @@ func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	if not AppPrefs.mains_region_changed.is_connected(_on_mains_region_changed):
 		AppPrefs.mains_region_changed.connect(_on_mains_region_changed)
 	spawn_menu.options_view().snap_angle_changed.connect(_on_snap_angle_changed)
+	spawn_menu.options_view().walk_speed_changed.connect(_on_walk_speed_changed)
 	spawn_menu.options_view().height_offset_changed.connect(_on_height_offset_changed)
 	spawn_menu.options_view().fov_changed.connect(_on_fov_changed)
 	spawn_menu.options_view().zoom_changed.connect(_on_zoom_changed)
@@ -2001,9 +2006,10 @@ func _on_spawn_record_requested(album_path: String) -> void:
 func _apply_saved_comfort() -> void:
 	_on_turn_style_changed("SMOOTH" if AppPrefs.turn_smooth else "SNAP")
 	_on_snap_angle_changed(AppPrefs.snap_turn_angle)
+	_on_walk_speed_changed(AppPrefs.walk_speed)
 	_on_height_offset_changed(AppPrefs.height_offset)
-	print("[SpawnMenu] comfort applied: turn %s, snap %d deg, height %+.2f m, world scale %.2f, fov %d (turn=%s body=%s)"
-		% ["smooth" if AppPrefs.turn_smooth else "snap", int(AppPrefs.snap_turn_angle),
+	print("[SpawnMenu] comfort applied: turn %s, snap %d deg, walk %.1f m/s, height %+.2f m, world scale %.2f, fov %d (turn=%s body=%s)"
+		% ["smooth" if AppPrefs.turn_smooth else "snap", int(AppPrefs.snap_turn_angle), AppPrefs.walk_speed,
 			AppPrefs.height_offset, AppPrefs.world_scale, int(AppPrefs.desktop_fov),
 			_move_turn != null, _player_body != null])
 
@@ -2018,6 +2024,14 @@ func _on_turn_style_changed(value: String) -> void:
 func _on_snap_angle_changed(degrees: float) -> void:
 	if _move_turn:
 		_move_turn.set("step_turn_angle", degrees)
+
+
+## MovementDesktopWalk restores the speed it saw when its key went down; the slider
+## only moves with the menu open, so the two do not overlap.
+func _on_walk_speed_changed(speed: float) -> void:
+	for mover: Node in [_move_direct, _desktop_move_direct]:
+		if mover:
+			mover.set("max_speed", speed)
 
 
 func _on_height_offset_changed(offset: float) -> void:
