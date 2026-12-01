@@ -478,6 +478,8 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				camera.look_at(Vector3(-0.3, 0.2, 0.0))
 				await _settle(10)
 				await _shoot("turned_side")
+				if "--clear-test" in OS.get_cmdline_user_args():
+					await _clear_test()
 				AppPrefs.spawn_defaults = before
 				AppPrefs.save_prefs()
 				return
@@ -685,6 +687,104 @@ func _record_spawn(camera: Camera3D, panel: Node3D, menu: Control, view: Variant
 	print("[gamemenu] spawn: %s ended %s from the panel, drawn %s, flights left %d, the stage holds %d: %s" % [
 		made.name, at, made.visible, flights, stage._things.size() if is_instance_valid(stage) else -1,
 		"PASS" if at.z > 0.0 and made.visible and flights == 0 else "FAIL"])
+
+
+## What a clear shell lifted out of its tile is drawn over, from the same camera:
+## clear_shell_off.png the shell's two passes hidden (what is inside it, and the
+## menu behind), clear_panel_depth.png the panel writing depth (a shell behind its
+## face is then hidden by it), clear_opaque.png the shell drawn solid in its own
+## color. And how much of the thing is behind the panel's face.
+func _clear_test() -> void:
+	var host := get_node("SpawnMenuViewport") as XRToolsViewport2DIn3D
+	var thing: Node3D = null
+	for one: Variant in MenuTileStage._stages:
+		var stage := one as MenuTileStage
+		if is_instance_valid(stage) and not stage._hover_key.is_empty() and stage._things.has(stage._hover_key):
+			thing = (stage._things[stage._hover_key] as Dictionary)["thing"] as Node3D
+	if thing == null:
+		print("[gamemenu] clear: no lifted thing")
+		return
+	var shells: Array = []
+	var behind := 0
+	var front := 0
+	for node: Node in thing.find_children("*", "GeometryInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i)
+			if mat is ShaderMaterial and (mat as ShaderMaterial).shader == CartridgeColor.CLEAR_SHADER:
+				shells.append([mi, i, mat])
+		# Where its vertices are, along the panel's facing (+z out of the panel).
+		var arrays := mi.mesh.surface_get_arrays(0)
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			var z := host.to_local(mi.global_transform * v).z
+			if z < -0.001:
+				behind += 1
+			else:
+				front += 1
+	var kinds := {}
+	for node: Node in thing.find_children("*", "GeometryInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i)
+			var said := "none"
+			if mat is ShaderMaterial:
+				var sm := mat as ShaderMaterial
+				said = "shader %s prio %d next %s" % [sm.shader.resource_path.get_file() if sm.shader else "?", sm.render_priority,
+					(sm.next_pass as ShaderMaterial).shader.resource_path.get_file() if sm.next_pass is ShaderMaterial else "-"]
+			elif mat is BaseMaterial3D:
+				var bm := mat as BaseMaterial3D
+				said = "standard transp %d prio %d depth %d alpha %.2f blend %d" % [bm.transparency, bm.render_priority,
+					bm.depth_draw_mode, bm.albedo_color.a, bm.blend_mode]
+			kinds[said] = int(kinds.get(said, 0)) + 1
+			if mat is ShaderMaterial and str((mat as ShaderMaterial).shader.resource_path).contains("clear"):
+				shells.append([mi, i, mat])
+	for said: String in kinds:
+		print("[gamemenu] clear: %d surface(s): %s" % [kinds[said], said])
+	print("[gamemenu] clear: %d clear surface(s); of the thing's vertices %d in front of the panel's face, %d behind it" % [
+		shells.size(), front, behind])
+	var panel_mat := host.get("_screen_material") as StandardMaterial3D
+	print("[gamemenu] clear: the panel is %s, render_priority %d, depth_draw %d; the shell's passes are at %d and %d" % [
+		["opaque", "alpha", "scissor", "hash", "depth pre-pass"][panel_mat.transparency] if panel_mat else "?",
+		panel_mat.render_priority if panel_mat else -99, panel_mat.depth_draw_mode if panel_mat else -1,
+		CartridgeColor.CLEAR_FILTER_PRIORITY - 1, CartridgeColor.CLEAR_FILTER_PRIORITY])
+	for entry: Array in shells:
+		(entry[0] as MeshInstance3D).set_surface_override_material(int(entry[1]), _invisible())
+	await _settle(4)
+	await _shoot("clear_shell_off")
+	for entry: Array in shells:
+		(entry[0] as MeshInstance3D).set_surface_override_material(int(entry[1]), entry[2])
+	if panel_mat != null:
+		panel_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+	await _settle(4)
+	await _shoot("clear_panel_depth")
+	if panel_mat != null:
+		panel_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+		# The panel in the OPAQUE pass: it writes depth, a tile's hole (alpha 0)
+		# still cut out of it, and every see-through thing is drawn after it and
+		# tested against it, whatever its priority.
+		panel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		panel_mat.alpha_scissor_threshold = 0.5
+		panel_mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		await _settle(4)
+		await _shoot("clear_scissor")
+		panel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for entry: Array in shells:
+		var solid := StandardMaterial3D.new()
+		solid.albedo_color = ((entry[2] as ShaderMaterial).get_shader_parameter("tint") as Color)
+		(entry[0] as MeshInstance3D).set_surface_override_material(int(entry[1]), solid)
+	await _settle(4)
+	await _shoot("clear_opaque")
+
+
+func _invisible() -> Material:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0, 0, 0, 0)
+	return m
 
 
 func _host_px(control: Control) -> Vector2:
