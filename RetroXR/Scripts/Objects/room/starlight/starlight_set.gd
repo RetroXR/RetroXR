@@ -188,7 +188,9 @@ func _build_materials() -> void:
 		_mats["outside_baked"] = cm
 	var gl := ShaderMaterial.new()
 	gl.shader = _shader("glass_rain")
-	gl.render_priority = 1
+	# Below 0, the priority of everything else that blends: at 1 the glass drew after whatever stood in the room in
+	# front of it and writes no depth (the spawn menu), and its rain lay over that.
+	gl.render_priority = -1
 	var rf: Dictionary = data["reflect"]
 	gl.set_shader_parameter("decal_tex", _tex(t["tex"]["glass"]))
 	gl.set_shader_parameter("rain_tex", _tex(t["tex"]["rain"]))

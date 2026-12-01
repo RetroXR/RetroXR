@@ -28,6 +28,10 @@ or by name, never by class). After a re-import, textures back to VRAM Compressed
 reflections, outside, carpet, glass, details) and both GLBs to `generate_lods=false`
 (`imported-assets/starlight_arcade/README.md`).
 
+**The glass's material is at `render_priority = -1`**, below everything else that blends. At 1 it drew after
+whatever stood in the room in front of the doors and writes no depth, and its rain and reflection lay over the
+spawn menu (seen on a Quest, 2026-12-01; the Chicago High-Rise's window had the same).
+
 ## Saves moved with it
 
 - **Node paths a save names never change**: `Set/ExitDoor`, `Set/FrontDoor0/1`, `SwitchPlate/Spots|House`,

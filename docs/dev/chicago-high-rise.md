@@ -71,6 +71,17 @@ path reads as the desktop's does (105 against 102 of 255 at the open closet door
 plate). `--shell-unshaded` alone does NOT show this on a desktop, where no run-time volume is made (`_desktop`): a
 probe has to add the `RuntimePropVolume` to the room itself.
 
+**The volume follows a wall switch in the same frame.** The set calls `RuntimePropVolume.refresh()` from
+`_apply_state`, the volume keeps every light state it has built, and it builds the room's other states ahead
+(`prop_volume_states()`, asked of the `BOUNDS_GROUP` node once its own is up). Left to its half-second poll and a
+build, the doors' light trailed the walls' on every switch.
+
+**What blends is drawn before the room's own, never after** (`PRIORITY_STORM`, `PRIORITY_RAIL_GLASS`,
+`PRIORITY_GLASS`: -3, -2, -1). At 1 and 2 the window drew after anything in the room that blends and writes no
+depth, and its frost lay over the spawn menu opened in front of it. The Starlight Arcade's glass had the same and
+is at -1. What blends OUTSIDE the glass at the default priority (a clear cartridge carried onto the balcony) now
+draws over the frost when seen from indoors: the lesser fault.
+
 The balcony's table and chair are on a second body, `PropColliders`, on the Pickable layer alone: what the player
 puts down rests on the table's top and the chair's seat, and the player's body (mask 1019, no Pickable) walks
 through them.

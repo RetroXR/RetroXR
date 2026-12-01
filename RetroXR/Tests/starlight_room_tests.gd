@@ -157,6 +157,11 @@ func _backroom() -> void:
 
 	var door := set_node.get_node_or_null("ExitDoor")
 	_ok(door != null and door.has_method("open_to"), "backroom/the set builds the staff door")
+	# The glass blends and is drawn BEFORE what stands in the room: at a priority above 0 its rain and reflection
+	# lay over the spawn menu opened in front of the doors (the menu's panel blends too, and writes no depth).
+	var set_mats: Dictionary = set_node.get("_mats")
+	_ok(set_mats.has("glass") and (set_mats["glass"] as ShaderMaterial).render_priority < 0,
+		"backroom/the glass is drawn before the room's own blended things")
 	_ok(not back.visible, "backroom/hidden while the door is shut")
 
 	# Its own layer, and nothing of the Starlight's lights reaches it.

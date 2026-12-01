@@ -17,6 +17,12 @@ extends Node3D
 const ROOT := "res://imported-assets/chicago_tower/"
 const SHADERS := "res://Shaders/chicago/"
 const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "snow"]
+## The blended layers, back to front: the storm and the city's lights, the rail's glass, the window. All BELOW 0, the
+## priority of everything else that blends: at 1 and 2 the window drew after whatever stood in the room in front of
+## it and does not write depth, and its frost lay over the spawn menu.
+const PRIORITY_STORM := -3
+const PRIORITY_RAIL_GLASS := -2
+const PRIORITY_GLASS := -1
 ## The game's sliding door, looked up by path: the models repo's demo has no game scripts. There the leaf slides
 ## on this script's own stand-in (set_door, toggle_door).
 const SLIDING_DOOR := "res://Scripts/Objects/room/vr_sliding_door.gd"
@@ -160,6 +166,7 @@ func _build_materials() -> void:
 	(_mats["outside_fg"] as ShaderMaterial).set_shader_parameter("pano_px", Vector2(data["fg_px"][0], data["fg_px"][1]))
 	var cl := ShaderMaterial.new()
 	cl.shader = _shader("city_lights")
+	cl.render_priority = PRIORITY_STORM
 	cl.set_shader_parameter("proj_p", _v3(pr["p"]))
 	cl.set_shader_parameter("fog", float(st["density"]))
 	cl.set_shader_parameter("exposure", float(ex["lights"]))
@@ -168,11 +175,11 @@ func _build_materials() -> void:
 	cl.set_shader_parameter("plane_path", float(data["planes"]["path"]))
 	cl.set_shader_parameter("plane_speed", float(data["planes"]["speed"]))
 	_mats["city_lights"] = cl
-	# the glass: the one blended layer, drawn after the rails' glass behind it
+	# the glass: drawn after the rail's glass and the storm behind it, before anything in the room
 	var rf: Dictionary = data["reflect"]
 	var gl := ShaderMaterial.new()
 	gl.shader = _shader("glass_frost")
-	gl.render_priority = 2
+	gl.render_priority = PRIORITY_GLASS
 	gl.set_shader_parameter("frost_tex", _tex(tex["frost"]))
 	gl.set_shader_parameter("to_local", world_to_local)
 	gl.set_shader_parameter("box_min", _v3(rf["box_min"]))
@@ -185,7 +192,7 @@ func _build_materials() -> void:
 	_mats["glass"] = gl
 	var rg := ShaderMaterial.new()
 	rg.shader = _shader("rail_glass")
-	rg.render_priority = 1
+	rg.render_priority = PRIORITY_RAIL_GLASS
 	rg.set_shader_parameter("frost_tex", _tex(tex["frost"]))
 	rg.set_shader_parameter("to_local", world_to_local)
 	rg.set_shader_parameter("exposure", float(ex["glass"]))
@@ -195,6 +202,7 @@ func _build_materials() -> void:
 		var f: Dictionary = data["flakes"][key]
 		var m := ShaderMaterial.new()
 		m.shader = _shader("snow_flakes")
+		m.render_priority = PRIORITY_STORM
 		m.set_shader_parameter("box_min", _v3(f["min"]))
 		m.set_shader_parameter("box_size", _v3(f["size"]))
 		m.set_shader_parameter("flake", float(f["flake"]))
@@ -312,6 +320,26 @@ func prop_volume_bounds() -> AABB:
 		box = b if first else box.merge(b)
 		first = false
 	return global_transform * box
+
+
+## Every light state the wall switches reach, for the run-time prop volume to build ahead (it asks the nodes of its
+## BOUNDS_GROUP): which of this set's lights are on and off in it, and its ambient, linear.
+func prop_volume_states() -> Array:
+	var out: Array = []
+	for s: String in data["states"]:
+		var sw: Array = data["states"][s]
+		var lit := {"room": bool(sw[0]), "balcony": bool(sw[1]), "always": true}
+		var on: Array[Light3D] = []
+		var off: Array[Light3D] = []
+		for l: Light3D in _lights:
+			if lit[str(l.get_meta("group"))]:
+				on.append(l)
+			else:
+				off.append(l)
+		var amb: Array = data["ambient"][s]
+		var c := _color(amb[0]).srgb_to_linear() * float(amb[1])
+		out.append({"on": on, "off": off, "ambient": Vector3(c.r, c.g, c.b)})
+	return out
 
 
 func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:
@@ -517,6 +545,11 @@ func _apply_state() -> void:
 	var on := {"room": room_on, "balcony": balcony_on, "always": true}
 	for l: Light3D in _lights:
 		l.visible = on[str(l.get_meta("group"))]
+	# On a headset the doors and the switch plate take their light from a volume built off these lights: told now,
+	# it changes with the walls instead of at its next look (half a second) plus a build.
+	var vol := get_parent().get_node_or_null("RuntimePropVolume") if get_parent() != null else null
+	if vol != null and vol.has_method("refresh"):
+		vol.call("refresh")
 	if _probe != null:
 		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture
 		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS

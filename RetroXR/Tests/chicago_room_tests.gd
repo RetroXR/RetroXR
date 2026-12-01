@@ -146,6 +146,28 @@ func _the_set() -> void:
 	for at: Array in [["the switch plate", Vector3(-3.31, 1.2, -2.99)], ["the closet door", Vector3(2.3, 1.0, -3.07)],
 			["the balcony's rail", Vector3(0.0, 1.0, 4.7)]]:
 		_ok(reach.has_point(at[1]) and built.has_point(at[1]), "set/the props' light volume reaches %s" % at[0], str(built))
+	# ...and it is told of a wall switch, and has every state the switches reach to build ahead: left to its poll
+	# the doors' light trailed the walls' by up to half a second and a build
+	var ahead: Array = set_node.call("prop_volume_states")
+	_eq(ahead.size(), (data["states"] as Dictionary).size(), "set/a light state for the props' volume a switch state")
+	var keys := {}
+	for st: Dictionary in ahead:
+		var on_lights: Array[Light3D] = []
+		on_lights.assign(st["on"])
+		keys[RuntimePropVolume._key(on_lights, st["ambient"])] = true
+		_eq((st["on"] as Array).size() + (st["off"] as Array).size(), (data["lights"] as Array).size(), "set/...each naming every lamp, on or off")
+	_eq(keys.size(), ahead.size(), "set/...and no two alike")
+	_ok(RuntimePropVolume.new().has_method("refresh"), "set/the volume takes a switch's word at once")
+	# what blends, back to front, all before anything standing in the room: the window's frost lay over the spawn menu
+	var blended: Dictionary = set_node.get("_mats")
+	var glass_p := (blended["glass"] as ShaderMaterial).render_priority
+	var rail_p := (blended["rail_glass"] as ShaderMaterial).render_priority
+	var storm_p := (blended["city_lights"] as ShaderMaterial).render_priority
+	var flakes_ok := true
+	for fm: ShaderMaterial in set_node.get("_flakes"):
+		flakes_ok = flakes_ok and fm.render_priority == storm_p
+	_ok(storm_p < rail_p and rail_p < glass_p and glass_p < 0 and flakes_ok, "set/the storm, the rail's glass, the window, all drawn before the room's own",
+		"%d %d %d" % [storm_p, rail_p, glass_p])
 	# the lights for what the player brings: linear in the data, sRGB Colors here
 	var lamp := set_node.get_child(0)
 	for n: Node in set_node.get_children():

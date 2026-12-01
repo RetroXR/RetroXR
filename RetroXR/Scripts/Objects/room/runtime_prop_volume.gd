@@ -24,6 +24,9 @@ const INTERIOR_LAYER := 1
 ## door) is outside it, flat on the prop shader's `outside_light`: the Chicago High-Rise's two lamps span 3 m of a
 ## 7 m room, and its doors and switches drew dark gray on a headset.
 const BOUNDS_GROUP := &"prop_volume_bounds"
+## Light states kept once built (a room has a handful: its wall switches' combinations), so a switch thrown back is
+## answered at once.
+const CACHE_MAX := 16
 
 var room: Node3D
 var _prop: PropLighting
@@ -32,6 +35,9 @@ var _busy := false
 var _pending := false
 var _poll := 0.0
 var _bounds := AABB()
+var _cache: Dictionary = {}
+var _ahead: Array = []
+var _asked_states := false
 
 
 ## Whether a room needs one: on a headset, and only where no ShellLighting is there to lend a baked volume.
@@ -99,12 +105,42 @@ func _fingerprint() -> String:
 	return ",".join(parts)
 
 
+## The room's lights changed just now. A room that swaps its own baked light on a wall switch says so, and its props
+## change with its walls; left to the poll they followed up to half a second later, and a build after that.
+func refresh() -> void:
+	if not is_instance_valid(room) or not is_inside_tree():
+		return
+	_poll = 0.0
+	if _fingerprint() != _signature:
+		_rebuild()
+
+
+## What a built volume is kept under: the lights that made it and the ambient.
+static func _key(lights: Array[Light3D], ambient: Vector3) -> String:
+	var parts := PackedStringArray()
+	for l in lights:
+		parts.append("%d:%.3f:%s" % [l.get_instance_id(), l.light_energy, l.light_color.to_html()])
+	parts.append("%d/%d/%d" % [roundi(ambient.x * 500.0), roundi(ambient.y * 500.0), roundi(ambient.z * 500.0)])
+	return ",".join(parts)
+
+
 func _rebuild() -> void:
 	if _busy:
 		_pending = true
 		return
 	_signature = _fingerprint()
 	var lights := _lights()
+	if _bounds.size == Vector3.ZERO:
+		_bounds = _room_bounds(lights)
+	var ambient := _ambient()
+	var key := RuntimePropVolume._key(lights, ambient)
+	if _cache.has(key):
+		_use(_cache[key])       # a state seen before (or built ahead): at once
+		return
+	_build(key, RuntimePropVolume._snapshot(lights), ambient, true)
+
+
+static func _snapshot(lights: Array[Light3D]) -> Array:
 	var snap: Array = []
 	for l in lights:
 		var col := l.light_color.srgb_to_linear()
@@ -128,20 +164,23 @@ func _rebuild() -> void:
 				row["range"] = omni.omni_range
 				row["decay"] = omni.omni_attenuation
 		snap.append(row)
-	if _bounds.size == Vector3.ZERO:
-		_bounds = _room_bounds(lights)
+	return snap
+
+
+## Build one light state on a worker. `show` puts it on the props when it is done; without, it is only kept (a state
+## built ahead).
+func _build(key: String, snap: Array, ambient: Vector3, show: bool) -> void:
 	var dims := Vector3i((_bounds.size / TEXEL).ceil())
 	dims = dims.max(Vector3i(2, 2, 2))
 	if dims.x * dims.y * dims.z > MAX_TEXELS:
 		var f := pow(float(MAX_TEXELS) / float(dims.x * dims.y * dims.z), 1.0 / 3.0)
 		dims = Vector3i((Vector3(dims) * f).floor()).max(Vector3i(2, 2, 2))
-	var ambient := _ambient()
 	var bounds := _bounds
 	_busy = true
 	var t0 := Time.get_ticks_msec()
 	BackgroundTask.start(func() -> void:
 		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient)
-		_apply.call_deferred(out, bounds, dims, snap.size(), t0), false, "RuntimePropVolume")
+		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show), false, "RuntimePropVolume")
 
 
 func _room_bounds(lights: Array[Light3D]) -> AABB:
@@ -224,7 +263,7 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3)
 	return [irr, dir]
 
 
-func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int) -> void:
+func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key: String, show: bool) -> void:
 	_busy = false
 	if not is_instance_valid(room) or not is_inside_tree():
 		return
@@ -233,8 +272,22 @@ func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int) -> v
 		"dir": _texture(out[1], Image.FORMAT_RGBA8, dims),
 		"min": bounds.position, "size": bounds.size, "tint": Vector3.ONE,
 	}
-	print("[RuntimePropVolume] %s: %d light(s) into %dx%dx%d texels over %s m in %d ms" % [
-		room.name, lights, dims.x, dims.y, dims.z, str(bounds.size.snapped(Vector3.ONE * 0.1)), Time.get_ticks_msec() - t0])
+	if _cache.size() >= CACHE_MAX:
+		_cache.clear()
+	_cache[key] = volume
+	print("[RuntimePropVolume] %s: %d light(s) into %dx%dx%d texels over %s m in %d ms%s" % [
+		room.name, lights, dims.x, dims.y, dims.z, str(bounds.size.snapped(Vector3.ONE * 0.1)), Time.get_ticks_msec() - t0,
+		"" if show else " (built ahead)"])
+	if show:
+		_use(volume)
+	if _pending:
+		_pending = false
+		_rebuild()
+	if not _busy:
+		_build_ahead()
+
+
+func _use(volume: Dictionary) -> void:
 	if _prop == null:
 		_prop = PropLighting.new()
 		_prop.name = "RuntimePropLighting"
@@ -243,9 +296,35 @@ func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int) -> v
 		_prop.call("_start", room, shader, volume)
 	else:
 		_prop.call("_on_volume_changed", volume)
-	if _pending:
-		_pending = false
-		_rebuild()
+
+
+## The room's other light states, one at a time while nothing else is being built, so the first throw of a wall
+## switch is answered from the cache as every later one is. A room names them (`prop_volume_states()` on a node of
+## BOUNDS_GROUP: for each, its own lights that are on and off in it, and the ambient); any other light in the room
+## (one the player brought) counts as it stands.
+func _build_ahead() -> void:
+	if not _asked_states:
+		_asked_states = true
+		for n: Node in get_tree().get_nodes_in_group(BOUNDS_GROUP):
+			if room.is_ancestor_of(n) and n.has_method("prop_volume_states"):
+				for s: Dictionary in n.call("prop_volume_states"):
+					_ahead.append(s)
+	while not _ahead.is_empty():
+		var s: Dictionary = _ahead.pop_back()
+		var on: Array = s["on"]
+		var off: Array = s["off"]
+		_lights()               # refreshes _all_lights
+		var lights: Array[Light3D] = []
+		for l in _all_lights:
+			if not is_instance_valid(l) or l.light_energy <= 0.0 or l.light_negative or (l.light_cull_mask & INTERIOR_LAYER) == 0:
+				continue
+			if on.has(l) or (not off.has(l) and l.is_visible_in_tree()):
+				lights.append(l)
+		var ambient: Vector3 = s["ambient"]
+		var key := RuntimePropVolume._key(lights, ambient)
+		if not _cache.has(key):
+			_build(key, RuntimePropVolume._snapshot(lights), ambient, false)
+			return
 
 
 static func _texture(bytes: PackedByteArray, format: Image.Format, dims: Vector3i) -> ImageTexture3D:
