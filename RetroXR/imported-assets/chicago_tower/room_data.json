@@ -21,8 +21,8 @@
  "lightmap_range": {
   "off": 0.25,
   "room": 0.7346,
-  "balcony": 1.4199,
-  "both": 1.5558
+  "balcony": 1.611,
+  "both": 1.8232
  },
  "reflect_tex": {
   "off": "lightmaps/reflect_off.png",

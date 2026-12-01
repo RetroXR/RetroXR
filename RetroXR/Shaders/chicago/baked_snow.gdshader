@@ -41,12 +41,14 @@ void fragment() {
 	vec3 a = texture(albedo_tex, uv).rgb;
 	vec3 r = texture(relief_tex, uv).rgb;
 	vec3 g = normalize(lnorm);
-	vec3 n = normalize(g + vec3(r.x * 2.0 - 1.0, 0.0, r.y * 2.0 - 1.0) * relief);
+	// laid on the floor plan, the relief smears down a steep face (a ridge's flank, a mound's rim): none there
+	float level = smoothstep(0.55, 0.9, g.y);
+	vec3 n = normalize(g + vec3(r.x * 2.0 - 1.0, 0.0, r.y * 2.0 - 1.0) * (relief * level));
 	vec3 to_lamp = normalize(lamp_pos - lpos);
 	vec3 l = to_lamp * lamp + normalize(room_dir) * room + vec3(0.0, sky, 0.0);
 	float shade = clamp(dot(n, l) / max(dot(g, l), 0.05), 0.35, 1.8);
 	vec3 light = texture(light_tex, UV2).rgb * light_range * shade;
 	vec3 v = normalize(lcam - lpos);
-	float glint = r.z * pow(max(dot(n, normalize(to_lamp + v)), 0.0), 48.0) * lamp * sparkle;
+	float glint = r.z * level * pow(max(dot(n, normalize(to_lamp + v)), 0.0), 48.0) * lamp * sparkle;
 	ALBEDO = room_tonemap((a * light + lamp_color * glint) * exposure);
 }
