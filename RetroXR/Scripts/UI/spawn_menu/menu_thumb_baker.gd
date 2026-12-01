@@ -170,25 +170,34 @@ func _ready() -> void:
 		for sig: StringName in [&"mods_ready", &"mods_changed", &"mods_applied"]:
 			if mods.has_signal(sig) and not mods.is_connected(sig, _mods_changed):
 				mods.connect(sig, _mods_changed)
-	_trim_twins.call_deferred()
+	trim_twins.call_deferred()
 
 
-## Keep this machine's copies to TWINS_MOST, the oldest written going first; on a
-## worker, since a folder of hundreds is listed and dated.
-func _trim_twins() -> void:
+## The most copies this machine keeps (the player's, OPTIONS > Storage).
+static func twins_most() -> int:
+	return clampi(AppPrefs.tile_copies_kept, AppPrefs.TILE_COPIES_LEAST, AppPrefs.TILE_COPIES_MOST)
+
+
+## Keep this machine's copies to twins_most(), the oldest written going first;
+## on a worker, since a folder of hundreds is listed and dated. `then` is called
+## on the main thread with how many went. At launch, and when the player lowers
+## the number.
+static func trim_twins(then: Callable = Callable()) -> void:
 	var dir := ProjectSettings.globalize_path(TWIN_DIR)
+	var most := twins_most()
 	BackgroundTask.start(func() -> void:
 		var files: Array = []
 		for f: String in DirAccess.get_files_at(dir):
 			if f.ends_with(".scn"):
 				files.append([FileAccess.get_modified_time(dir.path_join(f)), f])
-		if files.size() <= TWINS_MOST:
-			return
-		files.sort()
-		var gone := files.size() - TWINS_MOST
-		for i in gone:
-			DirAccess.remove_absolute(dir.path_join(str(files[i][1])))
-		print("[Thumbs] %d of %d copies kept, the %d oldest deleted" % [TWINS_MOST, files.size(), gone]),
+		var gone := maxi(files.size() - most, 0)
+		if gone > 0:
+			files.sort()
+			for i in gone:
+				DirAccess.remove_absolute(dir.path_join(str(files[i][1])))
+			print("[Thumbs] %d of %d copies kept, the %d oldest deleted" % [most, files.size(), gone])
+		if then.is_valid():
+			then.call_deferred(gone),
 		false, "menu copies trim")
 
 
@@ -1269,9 +1278,6 @@ static var ship_dir := ""
 ## Added to those files' names: one thing baked with several sets of mods.
 static var ship_tag := ""
 const SHIP_SETTLE_FRAMES := 45
-## The most copies kept in user:// (a mod's things, the game's when nothing is
-## shipped): the oldest go first, at launch.
-const TWINS_MOST := 1500
 
 
 ## token -> the name its tile shows ("Wii Remote"), for the loading screen while

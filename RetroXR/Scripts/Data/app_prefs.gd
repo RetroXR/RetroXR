@@ -261,6 +261,13 @@ var menu_live_3d: bool = true
 ## (MenuThumbBaker.headset_rules). Off by default: a build is a late frame or
 ## several in a headset. GRAPHICS > Build 3D Tiles Right Away.
 var tiles_build_now: bool = false
+## How many 3D copies of things this device keeps for the menu's tiles
+## (MenuThumbBaker.twins_most): past it the oldest are deleted. OPTIONS >
+## Storage > 3D tiles kept.
+const TILE_COPIES_DEFAULT := 1500
+const TILE_COPIES_LEAST := 50
+const TILE_COPIES_MOST := 50000
+var tile_copies_kept: int = TILE_COPIES_DEFAULT
 ## The menu theme chosen (a MenuThemeCatalog id), or "" for the game's default.
 ## Kept as chosen even when nothing by that name is registered: prefs load
 ## before any mod has, and a theme's mod may be switched off for a while. The
@@ -684,6 +691,7 @@ func load_prefs() -> void:
 	tile_spawns_disc    = JsonStore.get_bool(data, "tile_spawns_disc",    tile_spawns_disc)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
 	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
+	tile_copies_kept    = clampi(int(data.get("tile_copies_kept", tile_copies_kept)), TILE_COPIES_LEAST, TILE_COPIES_MOST)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
@@ -750,6 +758,7 @@ func _prefs_dict() -> Dictionary:
 		"tile_spawns_disc":  tile_spawns_disc,
 		"menu_live_3d":      menu_live_3d,
 		"tiles_build_now":   tiles_build_now,
+		"tile_copies_kept":  tile_copies_kept,
 		"menu_theme":        menu_theme,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,

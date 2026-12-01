@@ -208,8 +208,10 @@ mipmaps (3 MB a cover). `MenuTwinParts.lighten` runs on the save's worker before
   without finding that.
 
 Twelve Game Boy and five Super NES copies: 3.6 MB with their 26 parts (about 17 MB before).
-Copies saved before this stay as they are until their thing is built again. `TWINS_MOST` is
-1500 (was 300, which a library reached and then lost its oldest copies at every launch).
+Copies saved before this stay as they are until their thing is built again. How many are
+kept is the player's: OPTIONS > Storage > 3D tiles kept (`AppPrefs.tile_copies_kept`, 1500 by
+default, 50 to 50000; it was a fixed 300, which a library reached and then lost its oldest
+copies at every launch). Lowered, the oldest go at once (`MenuThumbBaker.trim_twins`).
 Not run on a Quest.
 
 ## A spawn flies out of its tile (2026-12-01)

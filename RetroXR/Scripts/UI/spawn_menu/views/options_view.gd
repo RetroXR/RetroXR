@@ -1163,6 +1163,34 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 	_refresh_storage_usage()
 
 	vbox.add_child(MenuStyle.spacer(16))
+	vbox.add_child(MenuStyle.header("MENU TILES", 20))
+	var tiles_saved := MenuStyle.hint("Saved on this device: counting...")
+	var count_tiles := func() -> void:
+		BackgroundTask.start(func() -> void:
+			var sizes: Dictionary = MenuThumbBaker.saved_sizes()
+			SpawnMenuGraphicsView._say_saved.call_deferred(tiles_saved, sizes), false, "menu tiles saved sizes")
+	_add_options_text_field(vbox, "3D tiles kept", str(AppPrefs.tile_copies_kept),
+		func(text: String) -> void:
+			var asked := text.strip_edges()
+			if asked.is_empty():
+				return
+			var kept := clampi(asked.to_int(), AppPrefs.TILE_COPIES_LEAST, AppPrefs.TILE_COPIES_MOST)
+			if kept == AppPrefs.tile_copies_kept:
+				return
+			AppPrefs.tile_copies_kept = kept
+			AppPrefs.save_prefs()
+			print("[Storage] 3D tiles kept: %d (asked %s)" % [kept, asked])
+			# Fewer than are there: the oldest go now, and the line says what is left.
+			MenuThumbBaker.trim_twins(func(_gone: int) -> void: count_tiles.call()),
+		false, true)
+	vbox.add_child(MenuStyle.hint("The 3D object on each tile is saved the first time it is built, so the next "
+		+ "time it only has to be read. This is how many are kept (%d to %d); past it the oldest are deleted "
+		% [AppPrefs.TILE_COPIES_LEAST, AppPrefs.TILE_COPIES_MOST]
+		+ "and built again when their tiles are next seen."))
+	vbox.add_child(tiles_saved)
+	count_tiles.call()
+
+	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("CLEAN UP", 20))
 	vbox.add_child(MenuStyle.hint(
 		"Artwork, settings and library entries left behind by games and cores you "

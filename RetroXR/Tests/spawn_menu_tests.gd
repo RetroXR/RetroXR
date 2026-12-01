@@ -2866,6 +2866,15 @@ func _group_spawn_form() -> void:
 		back.store_buffer(wanted_kept)
 		back.close()
 	list_baker.free()
+	# How many 3D copies are kept is the player's (OPTIONS > Storage), in bounds.
+	var kept_was := AppPrefs.tile_copies_kept
+	AppPrefs.tile_copies_kept = 400
+	var asked_400 := MenuThumbBaker.twins_most()
+	AppPrefs.tile_copies_kept = 3
+	var asked_3 := MenuThumbBaker.twins_most()
+	AppPrefs.tile_copies_kept = kept_was
+	_eq([asked_400, asked_3, AppPrefs.TILE_COPIES_DEFAULT], [400, AppPrefs.TILE_COPIES_LEAST, 1500],
+		"form/the copies kept are as many as the player says, never fewer than a page needs")
 	_eq(SpawnMenuGraphicsView.saved_line({"copies": {"count": 3, "bytes": 2048}, "pictures": {"count": 10, "bytes": 1048576}}),
 		"Saved on this device: 3 3D tiles (2 KB) and 10 2D pictures (1 MB).",
 		"form/Graphics says how much the tiles have saved, 3D and 2D")
