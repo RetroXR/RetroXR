@@ -2315,10 +2315,30 @@ static func pose_cable(thing: Node3D) -> bool:
 	# from each part's box before (out of the middle of its longest side), which
 	# put a wire through the foot of a wall adapter and beside a switch box's
 	# own lead.
+	#
+	# A lead that FRAYS at an end (a composite lead: a tail to each of its three
+	# plugs) has no node for that end at all: each tail's is in the rope's
+	# per-tail slots, and where on the plug it is fixed is the plug's own
+	# cable_anchor (CompositeCable hands the rope exactly that). Only the two
+	# single ends were read, so such a lead was pictured as plugs with no cords.
 	for rope: Node3D in ropes:
+		# [the node an end is fixed to, where on it, the way the cord leaves it]
+		var ends: Array = []
 		for end: String in ["start", "end"]:
-			var held: Variant = rope.get(end + "_node")
-			if typeof(held) != TYPE_OBJECT or not is_instance_valid(held) or not (held is Node3D):
+			var single: Variant = rope.get(end + "_node")
+			if typeof(single) == TYPE_OBJECT and is_instance_valid(single):
+				ends.append([single, rope.get(end + "_anchor_offset"), rope.get(end + "_exit_axis")])
+				continue
+			var tails: Variant = rope.get("fray_%s_groups" % end)
+			if not (tails is PackedInt32Array) or not rope.has_method("get_fray_%s_node" % end):
+				continue
+			for tail: int in (tails as PackedInt32Array):
+				var on: Variant = rope.call("get_fray_%s_node" % end, tail)
+				if typeof(on) == TYPE_OBJECT and is_instance_valid(on):
+					ends.append([on, (on as Object).get("cable_anchor"), null])
+		for at_end: Array in ends:
+			var held: Variant = at_end[0]
+			if not (held is Node3D):
 				continue
 			var node := held as Node3D
 			# The part of the thing this end is on.
@@ -2327,8 +2347,8 @@ static func pose_cable(thing: Node3D) -> bool:
 				part = part.get_parent()
 			if part == null or not posed.has(part):
 				continue
-			var offset: Variant = rope.get(end + "_anchor_offset")
-			var axis: Variant = rope.get(end + "_exit_axis")
+			var offset: Variant = at_end[1]
+			var axis: Variant = at_end[2]
 			var from := offset as Vector3 if offset is Vector3 else Vector3.ZERO
 			var way := (axis as Vector3 if axis is Vector3 else Vector3.FORWARD)
 			if way.length() < 0.001:

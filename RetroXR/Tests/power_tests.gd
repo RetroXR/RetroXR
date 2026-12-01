@@ -1757,8 +1757,12 @@ func _test_mod_brick() -> void:
 class FakeGrabber:
 	extends Node3D
 	var given: Node = null
-	func grab_spawned(obj: Node) -> void:
+	# As DesktopPickup does, it puts what it is handed where it will be held: the
+	# rest of a lead is hung under the held part, not under the camera.
+	func grab_spawned(obj: Node, _spawned_at: Vector3 = Vector3.INF) -> void:
 		given = obj
+		if obj is Node3D:
+			(obj as Node3D).global_position = global_position
 	func is_holding() -> bool:
 		return false
 

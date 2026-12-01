@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 266
+const EXPECTED_CASES := 269
 
 var _stage: Control = null
 
@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _group_grid()
 	_group_thumbs()
 	_group_stage()
+	await _group_cable_picture()
 	await _group_mod_menu()
 	await _group_guard()
 	await _group_assets()
@@ -843,6 +844,33 @@ func _mod_api(mod_id: String) -> ModApi:
 	return ModApi.new(ModManifest.parse({"id": mod_id, "api_version": 1,
 		"entry": "res://mods/%s/m.gd" % mod_id, "name": mod_id, "version": "1.0.0"}),
 		ModHooks.new(get_tree()))
+
+
+## A lead's picture is its plugs, each on a stub of its cord, and the stub stands
+## where the ROPE has that cord fixed. A composite lead frays into a tail a plug
+## at both ends and keeps those in the rope's per-tail slots: read only at its
+## two single ends, it was pictured as six plugs and no cord at all.
+func _group_cable_picture() -> void:
+	for row: Array in [["res://Scenes/Objects/cables/composite_cable.tscn", 6, "a composite lead has a stub of cord on each of its six plugs"],
+			["res://Scenes/Objects/cables/power_cord.tscn", 2, "a mains lead has one on each end"]]:
+		var lead := (load(str(row[0])) as PackedScene).instantiate() as Node3D
+		add_child(lead)
+		for f in 3:
+			await get_tree().process_frame
+		lead.process_mode = Node.PROCESS_MODE_DISABLED
+		var posed := MenuThumbBaker.pose_cable(lead)
+		var stubs := lead.find_children("PictureStub*", "MeshInstance3D", true, false)
+		_ok(posed and stubs.size() == int(row[1]), "cable/" + str(row[2]), "%d stubs" % stubs.size())
+		if str(row[0]).contains("composite"):
+			# On the plug's own cable_anchor, the number its cord hangs by.
+			var off := 0.0
+			for stub: MeshInstance3D in stubs:
+				var plug := stub.get_parent() as Node3D
+				var anchor: Vector3 = plug.get("cable_anchor")
+				var start := stub.position - stub.basis.y * MenuThumbBaker.STUB_LENGTH * 0.5
+				off = maxf(off, start.distance_to(anchor))
+			_ok(off < 0.0005, "cable/and each stub starts where its plug's cord is fixed", "%.2f mm off" % (off * 1000.0))
+		lead.queue_free()
 
 
 func _group_mod_menu() -> void:

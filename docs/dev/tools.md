@@ -143,6 +143,15 @@ shows, then the editor's import, and commit both folders:
     res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --no-mods --out=/tmp/ship
 ```
 
+**A copy is frozen as it was built, and so is everything a picture adds to it.** A
+lead's copy holds its plugs' meshes by path (a file of their own is referred to where it
+is) and the stub of cord on each plug as a plain mesh at the place the rope had that cord
+fixed (the plug's `cable_anchor`, which `PlugExit` reads from the model's `CordExit`). Re-bake
+a plug (`extract_mains_plugs.gd`, `extract_rca_plug.gd`) and every copy that wears it draws
+the NEW plug with the OLD stub: the Wii's adapter was shipped with a cord hanging beside its
+redesigned mains plug until the step was run again (2026-12-01). The thing in the room was
+right throughout. Re-run the ship step after any connector re-bake.
+
 **A painted texture must be shipped with `keep_compressed_buffer` on.** A texture with no
 file of its own (a label painted at run time, a deck's display, a set's screen) is kept as
 a `PortableCompressedTexture2D` part, and outside the editor that class throws its
@@ -155,8 +164,8 @@ again under the name it has, and no copy, picture or manifest is touched. It say
 a part is still empty (its thing paints differently now: that one wants the full step).
 
 It refuses to run with a mod mounted (`--no-mods`: a mod may dress the game's own
-things), clears the old copies, and builds every thing for real (about 90 s on a
-desk). `MenuCopyShipper` writes each mesh and texture with no file of its own ONCE
+things), clears the old copies, and builds every thing for real (476 s for 396
+things on a desk, 2026-12-01; it was about 90 s for the first 236). `MenuCopyShipper` writes each mesh and texture with no file of its own ONCE
 under `parts/`, named by its content, and every copy refers to it: 236 copies are
 20 MB, where saving each whole was 557 MB for 394. A copy that is stale (its model
 changed since) still loads and shows the old look until the step is re-run.
