@@ -71,7 +71,7 @@ func _run() -> void:
 			print("[matrix] no ROM at %s — running without a core" % _rom)
 			_with_core = false
 
-	var arcade: Node = (load("res://Scenes/MainScene.tscn") as PackedScene).instantiate()
+	var arcade: Node = (load("res://Scenes/StarlightArcadeScene.tscn") as PackedScene).instantiate()
 	tree.root.add_child(arcade)
 	tree.current_scene = arcade
 	await _settle(8.0)

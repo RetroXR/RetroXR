@@ -23,9 +23,12 @@ class_name RoomCatalog
 extends RefCounted
 
 const _ROOMS: Dictionary = {
+	# The Starlight Arcade (RetroXR-models rooms/arcade; the xenu.starlightarcade mod until 2026-12-01). It kept
+	# the id: "arcade" names the slot folder and is the room a first launch opens in. The room it replaced,
+	# MainScene.tscn, stands behind its STAFF ONLY door (old_arcade_backroom.gd).
 	"arcade": {
-		"path": "res://Scenes/MainScene.tscn",
-		"title": "ARCADE ROOM", "menu_title": "Arcade Room", "has_slots": true,
+		"path": "res://Scenes/StarlightArcadeScene.tscn",
+		"title": "STARLIGHT ARCADE", "menu_title": "Starlight Arcade", "has_slots": true,
 		"thumbnail": "res://Textures/Rooms/arcade.png",
 	},
 	"bedroom": {

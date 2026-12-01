@@ -10,7 +10,7 @@ func _ready() -> void:
 	driver.name = "IRDriver"
 	driver.process_priority = 100      # after every object in the room
 	get_tree().root.add_child.call_deferred(driver)
-	get_tree().change_scene_to_file.call_deferred("res://Scenes/MainScene.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://Scenes/StarlightArcadeScene.tscn")
 
 
 class Driver extends Node:

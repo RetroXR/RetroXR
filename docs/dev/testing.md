@@ -331,7 +331,7 @@ movable furniture, the video decks' teardown contract, and slot-manifest CRUD.
 "$godot" --headless --path RetroXR res://Tests/scene_tests.tscn
 "$godot" --headless --path RetroXR res://Tests/scene_tests.tscn -- --only=autosave
 ```
-It deliberately does **not** drive a real transition: `change_scene()` loads MainScene.tscn,
+It deliberately does **not** drive a real transition: `change_scene()` loads the arcade room (`StarlightArcadeScene.tscn`),
 whose SubViewports render every frame, and a headless run has no GPU to service them — that
 hangs rather than fails (see the SubViewport gotcha below). The cases drive `_transitioning`
 and `_pending_scene_id` directly and assert the decisions made from them.

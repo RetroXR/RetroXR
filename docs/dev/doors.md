@@ -74,7 +74,8 @@ side × swing pair on a door yawed 30°, by where the knob ends up.
 
 ## The crash bar (`opener = PUSH_BAR`)
 
-An exit door's panic bar, first meant for the Starlight Arcade's STAFF ONLY door (2026-11-11).
+An exit door's panic bar, first meant for the Starlight Arcade's STAFF ONLY door (2026-11-11). That door opens 30
+degrees onto the game's old arcade room, shown only while the door is off its latch (`starlight-arcade.md`).
 
 - **`DoorPushBar extends VRSpringReturnSlider`**, the spring-loaded switch the PSP's
   power slide uses. It springs home when nobody pushes it, and reports an intent

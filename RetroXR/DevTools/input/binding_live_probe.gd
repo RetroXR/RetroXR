@@ -18,7 +18,7 @@
 ## pulling that controller out must put it back on the global map.
 extends Node
 
-const MAIN := preload("res://Scenes/MainScene.tscn")
+const MAIN := preload("res://Scenes/StarlightArcadeScene.tscn")
 const PAD := "res://Scenes/Objects/controllers/retro_controller.tscn"
 const RX := "res://Scenes/Objects/controllers/pad_receiver.tscn"
 const SYSTEM := "res://Scenes/Objects/system.tscn"

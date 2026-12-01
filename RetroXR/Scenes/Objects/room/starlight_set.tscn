@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/room/starlight/starlight_set.gd" id="1_set"]
+[ext_resource type="Script" path="res://Scripts/Objects/room/starlight/starlight_lamp_group.gd" id="2_lamp"]
+
+[node name="StarlightArcadeSet" type="Node3D"]
+script = ExtResource("1_set")
+
+[node name="Spots" type="Node" parent="." groups=["starlight_spots"]]
+script = ExtResource("2_lamp")
+which = "spots"
+
+[node name="House" type="Node" parent="." groups=["starlight_house"]]
+script = ExtResource("2_lamp")
+which = "house"

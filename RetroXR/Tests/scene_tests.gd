@@ -8,7 +8,7 @@ extends "res://Tests/test_suite.gd"
 ## Exits non-zero on failure, so it can gate a commit.
 ##
 ## What it deliberately does NOT do is drive a real transition. change_scene()
-## loads MainScene.tscn, whose SubViewports render every frame, and a headless run
+## loads the arcade room, whose SubViewports render every frame, and a headless run
 ## has no GPU to service them — the run hangs rather than fails. So the transition
 ## cases drive the state machine (_transitioning, _pending_scene_id) and assert the
 ## decisions it makes; what a loaded room looks like is a question for a probe with
@@ -896,7 +896,7 @@ func _test_curtain() -> void:
 	_load_pressed.emit(SLOT_A, "arcade")
 	_eq(shows[0], 1, "curtain/an in-place load puts the loading screen up")
 	var panel: Node = LoadingOverlay._panel
-	_ok(panel != null and str(panel.get_node("Screen/TitleLabel").text) == "Arcade Room",
+	_ok(panel != null and str(panel.get_node("Screen/TitleLabel").text) == "Starlight Arcade",
 		"curtain/titled for the room, as a room change is")
 	_ok(panel != null and str(panel.get_node("Screen/StatusLabel").text).begins_with("RESTORING OBJECTS  "),
 		"curtain/saying what it is waiting on")
@@ -1071,7 +1071,7 @@ func _test_fixture() -> void:
 	# carried by the slot like anything else the player put down, so nothing in
 	# the room is a fixture any more. Read from the .tscn because the room cannot
 	# be loaded here: its SubViewports would hang a headless run.
-	var scene_src := FileAccess.get_file_as_string("res://Scenes/MainScene.tscn")
+	var scene_src := FileAccess.get_file_as_string("res://Scenes/StarlightArcadeScene.tscn")
 	var tv_line := ""
 	for line in scene_src.split("\n"):
 		if line.begins_with("[node name=\"TV\"") and line.contains("instance="):

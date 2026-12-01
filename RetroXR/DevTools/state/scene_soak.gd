@@ -51,7 +51,7 @@ func _drive() -> void:
 	for room: String in RoomCatalog.slot_rooms():
 		SceneManager.active_slots[room] = SCRATCH_SLOT
 
-	var arcade: Node = (load("res://Scenes/MainScene.tscn") as PackedScene).instantiate()
+	var arcade: Node = (load("res://Scenes/StarlightArcadeScene.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(arcade)
 	get_tree().current_scene = arcade
 	for i in 60:

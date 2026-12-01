@@ -448,7 +448,7 @@ func _group_registry() -> void:
 
 func _group_rooms() -> void:
 	# The collapsed descriptor must still describe the shipped rooms exactly.
-	_eq(RoomCatalog.path_of("arcade"), "res://Scenes/MainScene.tscn", "rooms/arcade path")
+	_eq(RoomCatalog.path_of("arcade"), "res://Scenes/StarlightArcadeScene.tscn", "rooms/arcade path")
 	_eq(RoomCatalog.title_of("bedroom"), "90s BEDROOM", "rooms/bedroom loading title")
 	_eq(RoomCatalog.menu_title_of("bedroom"), "90s Bedroom", "rooms/bedroom menu title")
 	_ok(RoomCatalog.has_slots("arcade"), "rooms/arcade keeps slots")

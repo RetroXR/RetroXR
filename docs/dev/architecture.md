@@ -118,11 +118,12 @@ claims them: flycast without nvmem died on its first write to a protected RAM pa
   every frame empty (`OpenXR: No viewport was marked with use_xr, there is no rendered
   output!` each frame, the app alive at 72 fps): the 2026-10-21 "freeze when passthrough
   was the last environment". `scene_tests boot/` walks every room's root.
-- **The room scenes at the `Scenes/` root are PascalCase on purpose** (`MainScene`,
+- **The room scenes at the `Scenes/` root are PascalCase on purpose** (`StarlightArcadeScene`,
   `BedroomScene`, `PassthroughScene`, and `BootScene`), unlike
   every other `.tscn`. `RoomCatalog` names them by path and mods and probes load them by
-  path (the mod repo's `menu_probe.gd` loads `MainScene.tscn`), so a rename is a break, not
-  a tidy-up. New scenes are snake_case.
+  path (the mod repo's `menu_probe.gd` loads `StarlightArcadeScene.tscn`), so a rename is a break, not
+  a tidy-up: the arcade's was `MainScene.tscn` until the Starlight Arcade replaced it (2026-12-01), and every probe
+  that loaded it was rewritten. New scenes are snake_case.
 - `RetroXR/Scripts/Objects/systems/system.gd` (`RetroSystem`) — the per-machine controller every console, handheld and arcade cabinet runs on, one per machine in the room. Has `@onready var _libretro: Libretro = $Libretro` wired to a child `Libretro` node in the scene tree.
   Its concerns live in child components built in `_init` (so a bare `RetroSystem.new()` in a
   suite still answers): `SaveStateController`, `MemoryCardController`, `SystemAudio`,

@@ -6,7 +6,7 @@ extends Node
 ## the left hand so its PokeTip lands on the touch screen. If the fingertip
 ## chain works, the "TOUCH TO START" title advances.
 
-const MAIN := preload("res://Scenes/MainScene.tscn")
+const MAIN := preload("res://Scenes/StarlightArcadeScene.tscn")
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 ## Point this at any NDS cart with a "touch to start" title screen.
 static var ROM := (OS.get_environment("HOME") if OS.get_name() == "Linux" \

@@ -15,7 +15,7 @@ extends Node
 ## PNGs land in res://probe_out/ (gitignored). Windowed, NOT headless: the dummy
 ## renderer hands back a blank image.
 ##
-## It stands up the REAL MainScene and photographs the menu the room built,
+## It stands up the REAL arcade room and photographs the menu the room built,
 ## rather than instantiating SpawnMenuControlsView on its own. That is the whole
 ## point of it. A detached view has no theme, no CoreDefaults and no
 ## CoreInfoDatabase, so its platform tiles come up empty and its rows come up
@@ -27,7 +27,7 @@ extends Node
 ## and the physical-pad section are built either way, and those are what this is
 ## usually pointed at. To photograph the XR rows you need a headset.
 
-const MAIN := preload("res://Scenes/MainScene.tscn")
+const MAIN := preload("res://Scenes/StarlightArcadeScene.tscn")
 const OUT_DIR := "res://probe_out"
 
 var _page := "global"

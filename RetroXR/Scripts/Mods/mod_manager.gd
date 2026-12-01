@@ -611,6 +611,13 @@ static var _thumb_compress_warned := false
 const THUMBNAIL_KEEP_WIDTH := 640
 
 
+## Mods whose content the game ships now: refused, never mounted, so the same thing is not in the game twice (a
+## second Starlight Arcade on the SCENE tab, its slots in a folder the game no longer reads). id -> what became of it.
+const ABSORBED_MODS := {
+	"xenu.starlightarcade": "the Starlight Arcade is RetroXR's own arcade room now, and its saves moved with it",
+}
+
+
 func _record_for(manifest: ModManifest, path: String,
 		files: PackedStringArray) -> ModRecord:
 	var rec := ModRecord.new()
@@ -624,6 +631,9 @@ func _record_for(manifest: ModManifest, path: String,
 		rec.refuse(inventory_err)
 	elif not manifest.runs_here():
 		rec.refuse("not built for %s" % OS.get_name())
+	elif ABSORBED_MODS.has(rec.id):
+		rec.refuse("part of RetroXR now: %s. This file is not loaded; delete it." % ABSORBED_MODS[rec.id])
+		print("[Mods] %s is not loaded: %s" % [rec.id, ABSORBED_MODS[rec.id]])
 	return rec
 
 

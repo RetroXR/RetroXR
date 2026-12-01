@@ -1,0 +1,346 @@
+[gd_scene format=3]
+
+; RetroXR's first arcade room (Scenes/MainScene.tscn until 2026-12-01), standing behind the Starlight Arcade's
+; STAFF ONLY door: its shell, signs, posters and lamps, with no player, colliders, outlets or furniture.
+; old_arcade_backroom.gd says how it is shown and lit.
+
+
+[ext_resource type="Script" path="res://Scripts/Objects/room/starlight/old_arcade_backroom.gd" id="1_backroom"]
+
+[ext_resource type="Shader" uid="uid://ctwkb7jcoma01" path="res://Shaders/arcade_carpet.gdshader" id="20_carpet"]
+
+[ext_resource type="Shader" uid="uid://ck7deycag7kku" path="res://Shaders/ceiling_tiles.gdshader" id="21_ceiltiles"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(10, 10)
+
+[sub_resource type="ShaderMaterial" id="Mat_carpet"]
+render_priority = 0
+shader = ExtResource("20_carpet")
+shader_parameter/shell = true
+shader_parameter/base_color = Color(0.06, 0.04, 0.08, 1)
+shader_parameter/color_cyan = Color(0, 0.9, 0.9, 1)
+shader_parameter/color_pink = Color(0.95, 0.1, 0.5, 1)
+shader_parameter/color_green = Color(0.2, 1, 0.3, 1)
+shader_parameter/tile_scale = 4.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_south_wall"]
+size = Vector3(10, 3, 0.15)
+
+[sub_resource type="FastNoiseLite" id="FNL_plaster_bump"]
+noise_type = 5
+seed = 1337
+frequency = 0.8
+fractal_octaves = 4
+fractal_gain = 0.45
+
+[sub_resource type="NoiseTexture2D" id="NoiseTex_plaster_normal"]
+noise = SubResource("FNL_plaster_bump")
+seamless = true
+as_normal_map = true
+bump_strength = 4.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall_plaster"]
+albedo_color = Color(0.15, 0.13, 0.18, 1)
+roughness = 0.88
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = SubResource("NoiseTex_plaster_normal")
+uv1_scale = Vector3(6, 6, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_east_wall"]
+size = Vector3(0.15, 3, 10)
+
+[sub_resource type="BoxMesh" id="BoxMesh_west_wall"]
+size = Vector3(0.15, 3, 10)
+
+[sub_resource type="BoxMesh" id="BoxMesh_north_wall_L"]
+size = Vector3(4.4, 3, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_north_wall_R"]
+size = Vector3(4.4, 3, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_north_wall_top"]
+size = Vector3(1.2, 0.8, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ceiling"]
+size = Vector3(10, 0.15, 10)
+
+[sub_resource type="ShaderMaterial" id="Mat_ceiling_tiles"]
+render_priority = 0
+shader = ExtResource("21_ceiltiles")
+shader_parameter/shell = true
+shader_parameter/tile_color = Color(0.88, 0.86, 0.82, 1)
+shader_parameter/grid_color = Color(0.25, 0.25, 0.25, 1)
+shader_parameter/tile_scale = 5.0
+shader_parameter/grid_width = 0.02
+
+[sub_resource type="BoxMesh" id="BoxMesh_fixture"]
+size = Vector3(1.2, 0.04, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="Mat_fixture"]
+albedo_color = Color(0.9, 0.88, 0.8, 1)
+emission_enabled = true
+emission = Color(1, 0.95, 0.85, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="QuadMesh" id="QuadMesh_neon"]
+size = Vector2(1.5, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="Mat_neon_pink"]
+albedo_color = Color(0.05, 0.05, 0.05, 1)
+emission_enabled = true
+emission = Color(0.95, 0.1, 0.5, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_neon_cyan"]
+albedo_color = Color(0.05, 0.05, 0.05, 1)
+emission_enabled = true
+emission = Color(0, 0.9, 0.9, 1)
+emission_energy_multiplier = 2.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_neon_green"]
+albedo_color = Color(0.05, 0.05, 0.05, 1)
+emission_enabled = true
+emission = Color(0.2, 1, 0.3, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_baseboard"]
+size = Vector3(1, 0.1, 0.02)
+
+[sub_resource type="StandardMaterial3D" id="Mat_baseboard"]
+albedo_color = Color(0.06, 0.05, 0.05, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_poster_frame"]
+size = Vector3(0.6, 0.8, 0.03)
+
+[sub_resource type="StandardMaterial3D" id="Mat_poster_frame"]
+albedo_color = Color(0.15, 0.08, 0.04, 1)
+roughness = 0.6
+
+[sub_resource type="QuadMesh" id="QuadMesh_poster_face"]
+size = Vector2(0.52, 0.72)
+
+[sub_resource type="StandardMaterial3D" id="Mat_poster_1"]
+albedo_color = Color(0.7, 0.2, 0.3, 1)
+emission_enabled = true
+emission = Color(0.3, 0.05, 0.1, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_poster_2"]
+albedo_color = Color(0.2, 0.5, 0.7, 1)
+emission_enabled = true
+emission = Color(0.05, 0.15, 0.3, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_poster_3"]
+albedo_color = Color(0.6, 0.4, 0.8, 1)
+emission_enabled = true
+emission = Color(0.2, 0.1, 0.3, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_poster_4"]
+albedo_color = Color(0.8, 0.6, 0.2, 1)
+emission_enabled = true
+emission = Color(0.3, 0.2, 0.05, 1)
+emission_energy_multiplier = 0.3
+
+[node name="OldArcade" type="Node3D"]
+script = ExtResource("1_backroom")
+
+[node name="Floor" type="Node3D" parent="."]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("Mat_carpet")
+
+[node name="Room" type="Node3D" parent="."]
+
+[node name="SouthWall" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 5.075)
+mesh = SubResource("BoxMesh_south_wall")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="EastWall" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.075, 1.5, 0)
+mesh = SubResource("BoxMesh_east_wall")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="WestWall" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.075, 1.5, 0)
+mesh = SubResource("BoxMesh_west_wall")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="NorthWallL" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.8, 1.5, -5.075)
+mesh = SubResource("BoxMesh_north_wall_L")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="NorthWallR" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 1.5, -5.075)
+mesh = SubResource("BoxMesh_north_wall_R")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="NorthWallTop" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, -5.075)
+mesh = SubResource("BoxMesh_north_wall_top")
+surface_material_override/0 = SubResource("Mat_wall_plaster")
+
+[node name="Ceiling" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.075, 0)
+mesh = SubResource("BoxMesh_ceiling")
+surface_material_override/0 = SubResource("Mat_ceiling_tiles")
+
+[node name="CeilLight_NE" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.7, -2.5)
+light_color = Color(1, 0.9, 0.7, 1)
+light_energy = 0.8
+omni_range = 6.0
+
+[node name="Fixture_NE" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.95, -2.5)
+mesh = SubResource("BoxMesh_fixture")
+surface_material_override/0 = SubResource("Mat_fixture")
+
+[node name="CeilLight_NW" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.7, -2.5)
+light_color = Color(1, 0.9, 0.7, 1)
+light_energy = 0.8
+omni_range = 6.0
+
+[node name="Fixture_NW" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.95, -2.5)
+mesh = SubResource("BoxMesh_fixture")
+surface_material_override/0 = SubResource("Mat_fixture")
+
+[node name="CeilLight_SE" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.7, 2.5)
+light_color = Color(1, 0.9, 0.7, 1)
+light_energy = 0.8
+omni_range = 6.0
+
+[node name="Fixture_SE" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.95, 2.5)
+mesh = SubResource("BoxMesh_fixture")
+surface_material_override/0 = SubResource("Mat_fixture")
+
+[node name="CeilLight_SW" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.7, 2.5)
+light_color = Color(1, 0.9, 0.7, 1)
+light_energy = 0.8
+omni_range = 6.0
+
+[node name="Fixture_SW" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.95, 2.5)
+mesh = SubResource("BoxMesh_fixture")
+surface_material_override/0 = SubResource("Mat_fixture")
+
+[node name="NeonSign_South" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 4.95)
+
+[node name="NeonQuad" type="MeshInstance3D" parent="NeonSign_South"]
+mesh = SubResource("QuadMesh_neon")
+surface_material_override/0 = SubResource("Mat_neon_pink")
+
+[node name="NeonLight" type="OmniLight3D" parent="NeonSign_South"]
+light_color = Color(0.95, 0.1, 0.5, 1)
+light_energy = 1.5
+omni_range = 3.5
+
+[node name="NeonSign_East" type="Node3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.95, 2.2, 0)
+
+[node name="NeonQuad" type="MeshInstance3D" parent="NeonSign_East"]
+mesh = SubResource("QuadMesh_neon")
+surface_material_override/0 = SubResource("Mat_neon_cyan")
+
+[node name="NeonLight" type="OmniLight3D" parent="NeonSign_East"]
+light_color = Color(0, 0.9, 0.9, 1)
+light_energy = 1.5
+omni_range = 3.5
+
+[node name="NeonSign_West" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.95, 2.2, 0)
+
+[node name="NeonQuad" type="MeshInstance3D" parent="NeonSign_West"]
+mesh = SubResource("QuadMesh_neon")
+surface_material_override/0 = SubResource("Mat_neon_green")
+
+[node name="NeonLight" type="OmniLight3D" parent="NeonSign_West"]
+light_color = Color(0.2, 1, 0.3, 1)
+light_energy = 1.5
+omni_range = 3.5
+
+[node name="Baseboard_South" type="MeshInstance3D" parent="."]
+transform = Transform3D(10, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 4.99)
+mesh = SubResource("BoxMesh_baseboard")
+surface_material_override/0 = SubResource("Mat_baseboard")
+
+[node name="Baseboard_North_L" type="MeshInstance3D" parent="."]
+transform = Transform3D(4.4, 0, 0, 0, 1, 0, 0, 0, 1, -2.8, 0.05, -4.99)
+mesh = SubResource("BoxMesh_baseboard")
+surface_material_override/0 = SubResource("Mat_baseboard")
+
+[node name="Baseboard_North_R" type="MeshInstance3D" parent="."]
+transform = Transform3D(4.4, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 0.05, -4.99)
+mesh = SubResource("BoxMesh_baseboard")
+surface_material_override/0 = SubResource("Mat_baseboard")
+
+[node name="Baseboard_East" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, -10, 0, 1, 0, 1, 0, 0, 4.99, 0.05, 0)
+mesh = SubResource("BoxMesh_baseboard")
+surface_material_override/0 = SubResource("Mat_baseboard")
+
+[node name="Baseboard_West" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 10, 0, 1, 0, -1, 0, 0, -4.99, 0.05, 0)
+mesh = SubResource("BoxMesh_baseboard")
+surface_material_override/0 = SubResource("Mat_baseboard")
+
+[node name="Poster_S1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.8, 4.95)
+
+[node name="Frame" type="MeshInstance3D" parent="Poster_S1"]
+mesh = SubResource("BoxMesh_poster_frame")
+surface_material_override/0 = SubResource("Mat_poster_frame")
+
+[node name="Face" type="MeshInstance3D" parent="Poster_S1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+mesh = SubResource("QuadMesh_poster_face")
+surface_material_override/0 = SubResource("Mat_poster_1")
+
+[node name="Poster_S2" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.8, 4.95)
+
+[node name="Frame" type="MeshInstance3D" parent="Poster_S2"]
+mesh = SubResource("BoxMesh_poster_frame")
+surface_material_override/0 = SubResource("Mat_poster_frame")
+
+[node name="Face" type="MeshInstance3D" parent="Poster_S2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+mesh = SubResource("QuadMesh_poster_face")
+surface_material_override/0 = SubResource("Mat_poster_2")
+
+[node name="Poster_E" type="Node3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4.95, 1.8, -2)
+
+[node name="Frame" type="MeshInstance3D" parent="Poster_E"]
+mesh = SubResource("BoxMesh_poster_frame")
+surface_material_override/0 = SubResource("Mat_poster_frame")
+
+[node name="Face" type="MeshInstance3D" parent="Poster_E"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+mesh = SubResource("QuadMesh_poster_face")
+surface_material_override/0 = SubResource("Mat_poster_3")
+
+[node name="Poster_W" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.95, 1.8, 2)
+
+[node name="Frame" type="MeshInstance3D" parent="Poster_W"]
+mesh = SubResource("BoxMesh_poster_frame")
+surface_material_override/0 = SubResource("Mat_poster_frame")
+
+[node name="Face" type="MeshInstance3D" parent="Poster_W"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+mesh = SubResource("QuadMesh_poster_face")
+surface_material_override/0 = SubResource("Mat_poster_4")

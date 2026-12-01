@@ -1,0 +1,99 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://Scripts/XR/xr_init.gd" id="1_xr"]
+[ext_resource type="PackedScene" path="res://Scenes/player_rig.tscn" id="2_rig"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/room/starlight_set.tscn" id="3_set"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/room/switch_plate_2gang.res" id="4_plate"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/room/switch_toggle.res" id="5_toggle"]
+[ext_resource type="Script" path="res://Scripts/Objects/room/light_switch.gd" id="6_switch"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_button.gd" id="7_button"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/room/wall_outlet.tscn" id="8_outlet"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/room/old_arcade_backroom.tscn" id="9_backroom"]
+
+[sub_resource type="BoxShape3D" id="Shape_bat"]
+size = Vector3(0.014, 0.02, 0.024)
+
+; Written by RetroXR-models rooms/arcade/make_scenes.py: change it there and run it again, never by hand.
+
+[node name="StarlightArcade" type="Node3D"]
+script = ExtResource("1_xr")
+scene_id = "arcade"
+
+[node name="Set" parent="." instance=ExtResource("3_set")]
+
+[node name="PlayerRig" parent="." instance=ExtResource("2_rig")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, 0.0, 3.0)
+
+[node name="SwitchPlate" type="Node3D" parent="."]
+transform = Transform3D(-0, 0, -1, 0, 1, 0, 1, 0, -0, 6, 1.2, 3.75)
+
+[node name="Plate" type="MeshInstance3D" parent="SwitchPlate"]
+mesh = ExtResource("4_plate")
+
+[node name="Spots" type="Node3D" parent="SwitchPlate"]
+script = ExtResource("6_switch")
+target = 2
+group = &"starlight_spots"
+lights_on = true
+
+[node name="Button" type="Area3D" parent="SwitchPlate/Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02385, 0, 0.0095)
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("7_button")
+trigger_radius = 0.028
+depress_depth = 0.006
+depress_axis = Vector3(0, 0, -1)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SwitchPlate/Spots/Button"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.008)
+shape = SubResource("Shape_bat")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="SwitchPlate/Spots/Button"]
+mesh = ExtResource("5_toggle")
+
+[node name="House" type="Node3D" parent="SwitchPlate"]
+script = ExtResource("6_switch")
+target = 2
+group = &"starlight_house"
+lights_on = false
+
+[node name="Button" type="Area3D" parent="SwitchPlate/House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02385, 0, 0.0095)
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("7_button")
+trigger_radius = 0.028
+depress_depth = 0.006
+depress_axis = Vector3(0, 0, -1)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SwitchPlate/House/Button"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.008)
+shape = SubResource("Shape_bat")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="SwitchPlate/House/Button"]
+mesh = ExtResource("5_toggle")
+
+[node name="Outlets" type="Node3D" parent="."]
+
+[node name="Outlet0" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(-0, 0, 1, 0, 1, 0, -1, 0, -0, -6, 0.3, 2.6)
+
+[node name="Outlet1" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(-0, 0, 1, 0, 1, 0, -1, 0, -0, -6, 0.3, -2.4)
+
+[node name="Outlet2" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 0.3, -4.5)
+
+[node name="Outlet3" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.3, -4.5)
+
+[node name="Outlet4" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(-0, 0, -1, 0, 1, 0, 1, 0, -0, 6, 0.3, -0.2)
+
+[node name="Outlet5" parent="Outlets" instance=ExtResource("8_outlet")]
+transform = Transform3D(-0, 0, -1, 0, 1, 0, 1, 0, -0, 6, 0.3, -3)
+
+[node name="OldArcade" parent="." instance=ExtResource("9_backroom")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -4.6, 0, -9.65)
+door_path = NodePath("../Set/ExitDoor")

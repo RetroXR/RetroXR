@@ -5,9 +5,9 @@ extends Node3D
 ## reachable from the scene's materials, ranked.
 ##
 ##   godot --path RetroXR --resolution 320x240 --position 20,20 \
-##     res://DevTools/perf/vram_census_probe.tscn -- --scene=res://Scenes/MainScene.tscn
+##     res://DevTools/perf/vram_census_probe.tscn -- --scene=res://Scenes/StarlightArcadeScene.tscn
 
-var _scene_path := "res://Scenes/MainScene.tscn"
+var _scene_path := "res://Scenes/StarlightArcadeScene.tscn"
 var _settle := 12.0
 
 

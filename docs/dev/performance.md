@@ -532,8 +532,9 @@ Not measured: a RELEASE export (GDScript is slower in a debug template; the rope
   `binary_cache_builder.py -i perf.data -lib <dir with the unstripped libgodot_android.so>` (NDK `simpleperf/`),
   then the NDK's `simpleperf.exe report --symfs binary_cache --tids <main tid> --children --sort symbol`. `-t` alone
   and kernel events are refused on a retail headset; `--app` on a debuggable build works.
-- The room slot folder on device is `user://scenes/xenu.starlightarcade%3Aarcade/` (the colon escaped, as on
-  desktop); an older `…:arcade/` folder beside it is read by nothing. Copy a desktop slot in through `run-as` and
+- The room slot folder on device was `user://scenes/xenu.starlightarcade%3Aarcade/` (the colon escaped, as on
+  desktop) while the room was a mod; since 2026-12-01 it is the game's `arcade`, `user://scenes/arcade/`, and the
+  first launch moves the old folder's slots there (`RoomMigration`). An older `…:arcade/` folder is read by nothing. Copy a desktop slot in through `run-as` and
   rewrite its absolute `C:/Users/<you>/retroxr/` paths to `/sdcard/Android/data/com.xenu.retroxr/files/`.
 
 ### The cause was not the rope: cabinets pushing on their own doors (same day)

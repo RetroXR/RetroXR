@@ -486,33 +486,33 @@ func _test_latch() -> void:
 
 # ── the rooms ────────────────────────────────────────────────────────────────
 
-## The Arcade Room's plates, read off the scene as authored (no room is entered): on
-## a wall's inner face, 0.3 m up, the plate's +Z into the room, none in the north
-## doorway, and one within 2 m of anywhere along every wall.
+## The arcade's plates (the Starlight Arcade, 12 x 9 m, the storefront glass at +Z), read off the scene as
+## authored (no room is entered): on the inner face of the west, back or east wall, 0.3 m up, the plate's +Z into
+## the room, none in the STAFF ONLY doorway, two on each of those walls, and every one the game's WallOutlet.
 func _test_rooms() -> void:
 	var room := (load(RoomCatalog.path_of("arcade")) as PackedScene).instantiate() as Node3D
 	var outlets := room.get_node_or_null("Outlets") as Node3D
-	_ok(outlets != null, "rooms/the Arcade Room has its outlets")
+	_ok(outlets != null, "rooms/the arcade has its outlets")
 	if outlets == null:
 		room.free()
 		return
 	var plates := 0
-	var walls := {"north": 0, "south": 0, "east": 0, "west": 0}
+	var walls := {"north": 0, "east": 0, "west": 0}
 	for child in outlets.get_children():
 		var plate := child as Node3D
+		_ok(plate != null and plate.scene_file_path == OUTLET.resource_path,
+			"rooms/%s is the game's WallOutlet" % child.name, plate.scene_file_path if plate != null else "")
 		if plate == null or plate.scene_file_path != OUTLET.resource_path:
 			continue
 		plates += 1
 		var at := outlets.transform * plate.position
 		var out := (outlets.transform.basis * plate.transform.basis).z.normalized()
 		var wall := ""
-		if is_equal_approx(at.z, 5.0):
-			wall = "south"
-		elif is_equal_approx(at.z, -5.0):
+		if is_equal_approx(at.z, -4.5):
 			wall = "north"
-		elif is_equal_approx(at.x, 5.0):
+		elif is_equal_approx(at.x, 6.0):
 			wall = "east"
-		elif is_equal_approx(at.x, -5.0):
+		elif is_equal_approx(at.x, -6.0):
 			wall = "west"
 		_ok(not wall.is_empty(), "rooms/%s is on a wall's inner face" % plate.name, str(at))
 		_ok(is_equal_approx(at.y, 0.3), "rooms/%s is 0.3 m up" % plate.name, str(at.y))
@@ -520,12 +520,13 @@ func _test_rooms() -> void:
 		var inward := Vector3(-signf(at.x), 0, 0) if wall in ["east", "west"] else Vector3(0, 0, -signf(at.z))
 		_ok(out.dot(inward) > 0.999, "rooms/%s faces into the room" % plate.name, str(out))
 		if wall == "north":
-			_ok(absf(at.x) >= 0.6 + 0.05, "rooms/%s is not in the doorway" % plate.name, str(at.x))
+			# The STAFF ONLY door: 0.92 m wide, centered on x = -4.6.
+			_ok(absf(at.x + 4.6) >= 0.46 + 0.05, "rooms/%s is not in the doorway" % plate.name, str(at.x))
 		if not wall.is_empty():
 			walls[wall] += 1
-	_ok(plates >= 18, "rooms/a plate every 2 m round the room", str(plates))
+	_ok(plates >= 6, "rooms/its six plates", str(plates))
 	for wall: String in walls:
-		_ok(int(walls[wall]) >= 4, "rooms/the %s wall has its plates" % wall, str(walls[wall]))
+		_ok(int(walls[wall]) >= 2, "rooms/the %s wall has its plates" % wall, str(walls[wall]))
 	room.free()
 
 

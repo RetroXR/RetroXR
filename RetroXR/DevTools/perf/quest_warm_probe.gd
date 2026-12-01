@@ -12,7 +12,7 @@ extends Node3D
 ##   adb logcat -c && adb logcat -s 'godot:*' > probe.log &
 ##   adb shell monkey -p com.xenu.retroxr.spawnprobe 1
 
-const ROOM_PATH   := "res://Scenes/MainScene.tscn"
+const ROOM_PATH   := "res://Scenes/StarlightArcadeScene.tscn"
 const SYSTEM_PATH := "res://Scenes/Objects/system.tscn"
 
 var _phase := "boot"
