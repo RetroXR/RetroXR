@@ -1701,6 +1701,11 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		return
 	if _shipper == null:
 		_shipper = MenuCopyShipper.new()
+	# A mod's bake writes beside the mod (ship_dir) and refers to the game's parts.
+	var dir := ship_dir if not ship_dir.is_empty() else SHIPPED_COPIES
+	if not ship_dir.is_empty():
+		_shipper.parts = ship_dir.path_join("parts")
+		_shipper.known_parts = PackedStringArray([MenuCopyShipper.PARTS])
 	if repairing:
 		# Its parts alone, the empty ones written again; no copy, no manifest row.
 		_shipper.repair_only = true
@@ -1708,11 +1713,6 @@ func _ship_copy(thing: Node3D, twin: Node3D) -> void:
 		twin.free()
 		print("[Thumbs] repair: %s walked, %d part(s) written so far" % [token, _shipper.wrote_parts])
 		return
-	# A mod's bake writes beside the mod (ship_dir) and refers to the game's parts.
-	var dir := ship_dir if not ship_dir.is_empty() else SHIPPED_COPIES
-	if not ship_dir.is_empty():
-		_shipper.parts = ship_dir.path_join("parts")
-		_shipper.known_parts = PackedStringArray([MenuCopyShipper.PARTS])
 	var file := dir.path_join(shipped_name(token).get_basename() + ship_tag + ".scn")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var err := _shipper.ship(twin, file)

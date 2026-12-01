@@ -14,6 +14,11 @@
 ## Files go to res://mods/<owner>/menu_copies/ (gitignored, never exported): the
 ## paths the copies refer to each other by are the ones they will have in the pack.
 ##
+## `--repair` (with `--tokens=<json list>`): only the parts those things draw that
+## were shipped EMPTY are written again (MenuCopyShipper.repair_only), under the
+## names they have, into res://mods/<owner>/menu_copies/parts/; no copy, picture or
+## report row. For putting a baked pack right without baking its family again.
+##
 ## `--verify` (with `--bake-mods=<baked packs> --tokens=walk`) builds and writes
 ## nothing: for every thing the menu stands for it loads what a tile would take (a
 ## pack's copy and picture, or the game's), and names each that would be BUILT.
@@ -46,6 +51,8 @@ func _ready() -> void:
 			_report = "user://bake_verify.json"
 		elif a == "--list-only":
 			_list_only = true
+		elif a == "--repair":
+			MenuThumbBaker.repairing = true
 	if _owner.is_empty() or _tokens_arg.is_empty() or _report.is_empty():
 		print("[bake] needs --owner, --tokens and --report")
 		get_tree().quit(1)
