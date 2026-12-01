@@ -330,7 +330,39 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			if tabs.get_tab_title(i) == "Systems":
 				tabs.current_tab = i
 	await _settle(20)
+	var opened := Time.get_ticks_usec()
 	view._systems_browser.open_system(_system)
+	if "--fill-time" in OS.get_cmdline_user_args():
+		# How long until every tile on screen has its thing standing, and what the
+		# frames cost meanwhile. XENU_NO_TWINS=1 is the control: every thing built
+		# for real, no copy read (the game's shipped ones, a pack's or this machine's).
+		var last := -1
+		var last_change := opened
+		var frame_at := opened
+		var worst := 0.0
+		var slow := 0
+		var frames := 0
+		while Time.get_ticks_usec() - last_change < 1500000 and Time.get_ticks_usec() - opened < 120000000:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			var ms := (now - frame_at) / 1000.0
+			frame_at = now
+			frames += 1
+			worst = maxf(worst, ms)
+			if ms > 1000.0 / 72.0:
+				slow += 1
+			var standing := 0
+			for id: int in view._spawn_stages:
+				var one: Node = view._spawn_stages[id]
+				if is_instance_valid(one):
+					standing += one._things.size()
+			if standing != last:
+				last = standing
+				last_change = now
+		print("[gamemenu] fill %s (%s): %d things standing, the last %.0f ms after the page opened; %d frames, worst %.1f ms, %d over 13.9 ms; baker %s" % [
+			_system, "BUILT, no copies" if OS.has_environment("XENU_NO_TWINS") else "from copies", last,
+			(last_change - opened) / 1000.0, frames, worst, slow, view._thumbs.stats()])
+		return
 	await _settle(700)
 	var stages: Dictionary = view._spawn_stages
 	var built := 0
