@@ -36,6 +36,12 @@ const _ROOMS: Dictionary = {
 		"title": "90s BEDROOM", "menu_title": "90s Bedroom", "has_slots": true,
 		"thumbnail": "res://Textures/Rooms/bedroom.png",
 	},
+	# A 37th-floor apartment over Lincoln Park in a blizzard, with a balcony (RetroXR-models rooms/chicago).
+	"chicago": {
+		"path": "res://Scenes/ChicagoHighRiseScene.tscn",
+		"title": "CHICAGO HIGH-RISE", "menu_title": "Chicago High-Rise", "has_slots": true,
+		"thumbnail": "res://Textures/Rooms/chicago.png",
+	},
 	"passthrough": {
 		"path": "res://Scenes/PassthroughScene.tscn",
 		"title": "PASSTHROUGH", "menu_title": "Passthrough AR", "has_slots": true,

@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/room/chicago/chicago_set.gd" id="1_set"]
+[ext_resource type="Script" path="res://Scripts/Objects/room/chicago/chicago_lamp_group.gd" id="2_lamp"]
+
+; Written by RetroXR-models rooms/chicago/make_scenes.py: change it there and run it again, never by hand.
+
+[node name="ChicagoHighRiseSet" type="Node3D"]
+script = ExtResource("1_set")
+
+[node name="RoomLamps" type="Node" parent="." groups=["chicago_room"]]
+script = ExtResource("2_lamp")
+which = "room"
+
+[node name="BalconyLight" type="Node" parent="." groups=["chicago_balcony"]]
+script = ExtResource("2_lamp")
+which = "balcony"

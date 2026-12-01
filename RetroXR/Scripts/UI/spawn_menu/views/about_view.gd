@@ -32,7 +32,7 @@ const SECTIONS: Array = [
 		["Michroma (RETRO XR appliance lettering and displays)", "The Michroma Project Authors", "OFL 1.1"],
 		["RomM",             "RomM contributors", "AGPL v3"],
 		["buram (Sega CD backup RAM)", "Ian Karlsson", "MIT"],
-		["Minimal AgX (the Starlight Arcade's tonemap)", "Missing Deadlines / Benjamin Wrensch", "MIT"],
+		["Minimal AgX (the Starlight Arcade's and the Chicago High-Rise's tonemap)", "Missing Deadlines / Benjamin Wrensch", "MIT"],
 	], "libretro-godot began as a fork of SK.Libretro.Godot by SKurdt (MIT)."],
 
 	# Deliberately not folded into the list above: the Meta XR Audio SDK is not
@@ -53,6 +53,7 @@ const SECTIONS: Array = [
 		["GBA cartridge circuit board photos", "FexCollects — Game Boy hardware database (gbhwdb.gekkio.fi)", "CC BY-SA 4.0"],
 		["GBC cartridge circuit board photos", "ikk5 and Gekkio — Game Boy hardware database (gbhwdb.gekkio.fi)", "CC BY-SA 4.0"],
 		["Lamp chain switch (audio)", "ftpalad — freesound.org", "CC0 1.0"],
+		["Map data (the Chicago High-Rise's city)", "OpenStreetMap contributors — openstreetmap.org/copyright", "ODbL 1.0"],
 		["Hershey fonts (the Starlight Arcade's neon)", "A. V. Hershey, U.S. National Bureau of Standards; data format James Hurt, Cognition, Inc.", "Hershey font licence"],
 		["Audiowide, Monoton, Pacifico (the Starlight Arcade's signs)", "Brian J. Bonislawsky (Astigmatic); Vernon Adams; The Pacifico Project Authors", "OFL 1.1"],
 	], "Console art from the Systematic theme for RetroArch / Lakka. "

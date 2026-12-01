@@ -453,7 +453,7 @@ func _group_rooms() -> void:
 	_eq(RoomCatalog.menu_title_of("bedroom"), "90s Bedroom", "rooms/bedroom menu title")
 	_ok(RoomCatalog.has_slots("arcade"), "rooms/arcade keeps slots")
 	_ok(RoomCatalog.has_slots("bedroom"), "rooms/bedroom keeps slots")
-	_eq(RoomCatalog.slot_rooms(), ["arcade", "bedroom", "passthrough"], "rooms/slot rooms")
+	_eq(RoomCatalog.slot_rooms(), ["arcade", "bedroom", "chicago", "passthrough"], "rooms/slot rooms")
 	_ok(not RoomCatalog.has("nope"), "rooms/unknown room is absent")
 
 	var owner := "t.room"
@@ -472,7 +472,7 @@ func _group_rooms() -> void:
 		"rooms/no path refused")
 	RoomCatalog.drop_mod(owner)
 	_ok(not RoomCatalog.has("t.room:attic"), "rooms/drop removes it")
-	_eq(RoomCatalog.ids().size(), 3, "rooms/shipped rooms survive a drop")
+	_eq(RoomCatalog.ids().size(), 4, "rooms/shipped rooms survive a drop")
 
 	# Pad art tracked no owner until the overlay tables were shared, so a mod's
 	# drawing could be registered and never taken back.

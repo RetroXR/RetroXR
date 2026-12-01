@@ -1,0 +1,518 @@
+## The Chicago high-rise (room "chicago"): everything but the player, the wall switches and the outlets, so the
+## Godot demo in RetroXR-models (rooms/chicago/godot_demo) runs the same scene the game does. It must keep running
+## with no game around it: what it reaches for of the game's (VRSlidingDoor, VRDoor, the interior door's model) is
+## looked up by path, never by class.
+##
+## It loads the GLB, puts each material on its shader by name (m_<key>), and builds the environment, the lights
+## that light spawned props, the reflection probe, the colliders, the sliding balcony door and the storm from
+## imported-assets/chicago_tower/room_data.json, which RetroXR-models rooms/chicago/make_scenes.py writes from the
+## Blender build.
+##
+## The shell is unshaded with its light baked in four states: the two wall switches (the room's lamps, the
+## balcony's light) pick one through the groups chicago_room and chicago_balcony (chicago_lamp_group.gd), and
+## set_room/set_balcony do the same here. The city outside is one render projected onto proxies of itself; the
+## snow near the glass is real flakes in boxes, moved in their shader by a wind this script gusts.
+extends Node3D
+
+const ROOT := "res://imported-assets/chicago_tower/"
+const SHADERS := "res://Shaders/chicago/"
+const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "snow"]
+## The game's sliding door, looked up by path: the models repo's demo has no game scripts. There the leaf slides
+## on this script's own stand-in (set_door, toggle_door).
+const SLIDING_DOOR := "res://Scripts/Objects/room/vr_sliding_door.gd"
+const HINGED_DOOR := "res://Scripts/Objects/room/vr_door.gd"
+
+## The light state to start in when nothing switches it (the demo); the game's switches set it at once.
+@export var start_state: String = ""
+## How far open the balcony door starts, 0 shut .. 1 open, when nothing has saved it (a probe, the demo).
+@export var start_door: float = 0.0
+
+var data: Dictionary = {}
+var room_on := true
+var balcony_on := false
+var state := "room"
+## 0 shut .. 1 open, whoever moves the leaf.
+var door_open := 0.0
+
+var _mats: Dictionary = {}
+var _lights: Array[Light3D] = []
+var _env: Environment = null
+var _probe: ReflectionProbe = null
+var _model: Node3D = null
+var _flakes: Array[ShaderMaterial] = []
+var _gusty: Array = []
+var _drift := Vector3.ZERO
+var _wind := Vector3.ZERO
+var _t := 0.0
+var _door: Node3D = null
+var _leaf: Node3D = null
+var _leaf_body: AnimatableBody3D = null
+var _door_target := 0.0
+var _wind_in: AudioStreamPlayer = null
+var _wind_out: AudioStreamPlayer = null
+var _glass_z := 3.0
+
+
+func _ready() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "room_data.json"))
+	_glass_z = float(data["glass_z"])
+	_wind = _v3(data["wind"])
+	_model = (load(ROOT + data["glb"]) as PackedScene).instantiate()
+	add_child(_model)
+	_build_materials()
+	_apply_materials(_model)
+	_build_environment()
+	_build_lights()
+	_build_probe()
+	_build_colliders()
+	_build_audio()
+	_build_door()
+	_build_hinged_doors()
+	if start_door > 0.0:
+		set_door(start_door)
+	var start: String = start_state if start_state != "" else str(data["default_state"])
+	var sw: Array = data["states"][start]
+	room_on = bool(sw[0])
+	balcony_on = bool(sw[1])
+	_apply_state()
+
+
+func _tex(rel: String) -> Texture2D:
+	return load(ROOT + rel) as Texture2D
+
+
+func _shader(shader_name: String) -> Shader:
+	return load(SHADERS + shader_name + ".gdshader") as Shader
+
+
+static func _v3(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+# ── materials ─────────────────────────────────────────────────────────────────
+
+func _build_materials() -> void:
+	var tex: Dictionary = data["tex"]
+	var ex: Dictionary = data["exposure"]
+	var lr: float = data["light_range"]
+	var world_to_local := Projection(global_transform.affine_inverse())
+	for part: String in BAKED:
+		var m := ShaderMaterial.new()
+		m.shader = _shader("baked_surface")
+		m.set_shader_parameter("albedo_tex", _tex(tex[part]))
+		m.set_shader_parameter("exposure", float(ex["baked"]))
+		_mats[part] = m
+	for part: String in ["glow_room", "glow_balcony"]:
+		var m := ShaderMaterial.new()
+		m.shader = _shader("glow")
+		m.set_shader_parameter("color", _v3(data["glow"][part]["color"]))
+		_mats[part] = m
+	var hw := ShaderMaterial.new()
+	hw.shader = _shader("baked_picture")
+	hw.set_shader_parameter("baked", _tex(data["home_wall"]))
+	hw.set_shader_parameter("light_range", lr)
+	hw.set_shader_parameter("exposure", float(ex["outside"]))
+	_mats["home_wall"] = hw
+	var hb := ShaderMaterial.new()
+	hb.shader = _shader("baked_vertex")
+	hb.set_shader_parameter("light_range", lr)
+	hb.set_shader_parameter("exposure", float(ex["outside"]))
+	_mats["home_balc"] = hb
+	# the city: one render on two proxies, the storm drawn over both
+	var pr: Dictionary = data["projection"]
+	var st: Dictionary = data["storm"]
+	for part: String in ["outside_bg", "outside_fg"]:
+		var m := ShaderMaterial.new()
+		m.shader = _shader(part)
+		m.set_shader_parameter("pano", _tex(data[part]))
+		m.set_shader_parameter("flake_tex", _tex(tex["flakes"]))
+		m.set_shader_parameter("to_local", world_to_local)
+		m.set_shader_parameter("proj_p", _v3(pr["p"]))
+		m.set_shader_parameter("range_rad", Vector4(pr["range_rad"][0], pr["range_rad"][1], pr["range_rad"][2], pr["range_rad"][3]))
+		m.set_shader_parameter("light_range", lr)
+		m.set_shader_parameter("exposure", float(ex["outside"]))
+		m.set_shader_parameter("fog_color", _v3(st["fog_color"]))
+		m.set_shader_parameter("squall", float(st["squall"]))
+		m.set_shader_parameter("snow", float(st["far_snow"]))
+		_mats[part] = m
+	var fr: Array = data["fg_rect"]
+	(_mats["outside_fg"] as ShaderMaterial).set_shader_parameter("rect", Vector4(fr[0], fr[1], fr[2], fr[3]))
+	(_mats["outside_fg"] as ShaderMaterial).set_shader_parameter("pano_px", Vector2(data["fg_px"][0], data["fg_px"][1]))
+	var cl := ShaderMaterial.new()
+	cl.shader = _shader("city_lights")
+	cl.set_shader_parameter("proj_p", _v3(pr["p"]))
+	cl.set_shader_parameter("fog", float(st["density"]))
+	cl.set_shader_parameter("exposure", float(ex["lights"]))
+	cl.set_shader_parameter("noise_tex", _tex(tex["flakes"]))
+	cl.set_shader_parameter("steam_color", _v3(st["fog_color"]) * 1.6)
+	cl.set_shader_parameter("plane_path", float(data["planes"]["path"]))
+	cl.set_shader_parameter("plane_speed", float(data["planes"]["speed"]))
+	_mats["city_lights"] = cl
+	# the glass: the one blended layer, drawn after the rails' glass behind it
+	var rf: Dictionary = data["reflect"]
+	var gl := ShaderMaterial.new()
+	gl.shader = _shader("glass_frost")
+	gl.render_priority = 2
+	gl.set_shader_parameter("frost_tex", _tex(tex["frost"]))
+	gl.set_shader_parameter("to_local", world_to_local)
+	gl.set_shader_parameter("box_min", _v3(rf["box_min"]))
+	gl.set_shader_parameter("box_max", _v3(rf["box_max"]))
+	gl.set_shader_parameter("reflect_q", _v3(rf["q"]))
+	gl.set_shader_parameter("light_range", lr)
+	gl.set_shader_parameter("exposure", float(ex["glass"]))
+	gl.set_shader_parameter("sill", float(data["glass_span"][0]))
+	gl.set_shader_parameter("head", float(data["glass_span"][1]))
+	_mats["glass"] = gl
+	var rg := ShaderMaterial.new()
+	rg.shader = _shader("rail_glass")
+	rg.render_priority = 1
+	rg.set_shader_parameter("frost_tex", _tex(tex["frost"]))
+	rg.set_shader_parameter("to_local", world_to_local)
+	rg.set_shader_parameter("exposure", float(ex["glass"]))
+	_mats["rail_glass"] = rg
+	# the storm near the glass
+	for key: String in data["flakes"]:
+		var f: Dictionary = data["flakes"][key]
+		var m := ShaderMaterial.new()
+		m.shader = _shader("snow_flakes")
+		m.set_shader_parameter("box_min", _v3(f["min"]))
+		m.set_shader_parameter("box_size", _v3(f["size"]))
+		m.set_shader_parameter("flake", float(f["flake"]))
+		m.set_shader_parameter("gain", float(f["gain"]))
+		m.set_shader_parameter("near_fade", Vector2(f["near_fade"][0], f["near_fade"][1]))
+		m.set_shader_parameter("fade_m", float(f.get("fade", minf(0.8, float(f["size"][0]) * 0.12))))
+		m.set_shader_parameter("shutter", float(f.get("shutter", 0.011)))
+		m.set_shader_parameter("turbulence", float(f.get("turbulence", 0.18)))
+		if f.has("gust"):
+			# what only the gusts lift (the spindrift off the rail): its brightness follows the wind
+			_gusty.append([m, float(f["gain"]), float(f["gust"])])
+		m.set_shader_parameter("color", _v3(st["flake_color"]))
+		m.set_shader_parameter("lamp_pos", _v3(st["lamp_pos"]))
+		m.set_shader_parameter("glass_z", _glass_z)
+		m.set_shader_parameter("inside", 1.0 if key == "door" else 0.0)
+		_mats["flakes_" + key] = m
+		_flakes.append(m)
+
+
+func _apply_materials(root: Node) -> void:
+	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			var key := m.resource_name.trim_prefix("m_") if m != null else ""
+			if _mats.has(key):
+				mi.set_surface_override_material(i, _mats[key])
+			else:
+				push_warning("[chicago] %s: no shader for material '%s'" % [mi.name, key])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# what the shaders move themselves must never be culled by where the mesh says it is
+		if mi.name.begins_with("flakes_") or mi.name == "city_lights":
+			mi.extra_cull_margin = 16384.0
+
+
+# ── environment, lights, probe, colliders ─────────────────────────────────────
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_COLOR
+	var fog := _v3(data["storm"]["fog_color"])
+	_env.background_color = Color(fog.x, fog.y, fog.z) * 0.6
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	# Linear: the room's shaders tonemap themselves (shaders/tonemap.gdshaderinc says why), so what reaches the
+	# Environment is already display-ready. The props the player brings are lit by Godot and see this too.
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env.tonemap_exposure = float(data["exposure"].get("tonemap", 1.0))
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.45
+	_env.glow_strength = 0.9
+	_env.glow_bloom = 0.0
+	_env.glow_hdr_threshold = 0.55
+	we.environment = _env
+	add_child(we)
+
+
+func _build_lights() -> void:
+	for d: Dictionary in data["lights"]:
+		var l: Light3D
+		match str(d["type"]):
+			"omni":
+				var o := OmniLight3D.new()
+				o.omni_range = float(d["range"])
+				l = o
+			_:
+				l = DirectionalLight3D.new()
+		l.light_color = Color(d["color"][0], d["color"][1], d["color"][2])
+		l.light_energy = float(d["energy"])
+		l.light_specular = 0.4
+		l.shadow_enabled = false
+		l.set_meta("group", d["group"])
+		l.add_to_group("no_shadow")
+		add_child(l)
+		if d.has("pos"):
+			l.position = _v3(d["pos"])
+		if d.has("dir"):
+			var dir := _v3(d["dir"])
+			l.basis = Basis.looking_at(dir, Vector3.FORWARD if absf(dir.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
+		_lights.append(l)
+
+
+func _build_probe() -> void:
+	var p: Dictionary = data["probe"]
+	_probe = ReflectionProbe.new()
+	_probe.name = "ReflectionProbe"
+	_probe.size = _v3(p["size"])
+	_probe.position = _v3(p["center"])
+	_probe.origin_offset = _v3(p["origin"]) - _v3(p["center"])
+	_probe.box_projection = true
+	_probe.interior = true
+	_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	_probe.intensity = 0.8
+	add_child(_probe)
+
+
+func _build_colliders() -> void:
+	var body := StaticBody3D.new()
+	body.name = "Colliders"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.add_to_group("poster_flat")
+	add_child(body)
+	for c: Array in data["colliders"]:
+		var cs := CollisionShape3D.new()
+		cs.name = str(c[0])
+		var box := BoxShape3D.new()
+		box.size = _v3(c[2])
+		cs.shape = box
+		cs.position = _v3(c[1])
+		body.add_child(cs)
+
+
+func _build_audio() -> void:
+	_wind_in = _wind_player("wind_inside")
+	_wind_out = _wind_player("wind_outside")
+
+
+func _wind_player(file: String) -> AudioStreamPlayer:
+	var path := ROOT + "audio/" + file + ".wav"
+	if not ResourceLoader.exists(path):
+		return null
+	var a := AudioStreamPlayer.new()
+	a.name = file.to_pascal_case()
+	a.stream = load(path)
+	a.volume_db = -60.0
+	add_child(a)
+	a.play()
+	return a
+
+
+# ── the balcony door ──────────────────────────────────────────────────────────
+
+## The leaf's GLB meshes go under one `Leaf`, which slides: the game's VRSlidingDoor (hand and pointer, saved with
+## the room, shared in netplay), or in the demo this script's own stand-in.
+func _build_door() -> void:
+	var d: Dictionary = data["door"]
+	var center := _v3(d["center"])
+	var leaf := Node3D.new()
+	leaf.name = "Leaf"
+	var meshes: Array[MeshInstance3D] = []
+	for part: String in ["door_leaf", "door_glass"]:
+		var mi := _model.find_child(part, true, false) as MeshInstance3D
+		if mi != null:
+			meshes.append(mi)
+	if ResourceLoader.exists(SLIDING_DOOR):
+		_door = (load(SLIDING_DOOR) as Script).new() as Node3D
+		_door.set("slide_axis", _v3(d["axis"]))
+		_door.set("travel", float(d["travel"]))
+		_door.set("leaf_size", _v3(d["size"]))
+		_door.set("handle_offset", _v3(d["handle"]) - center)
+		_door.set("log_name", "chicago balcony")
+	else:
+		_door = Node3D.new()
+		_leaf_body = AnimatableBody3D.new()
+		_leaf_body.name = "LeafBody"
+		_leaf_body.collision_layer = 1
+		_leaf_body.collision_mask = 0
+		_leaf_body.sync_to_physics = false
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = _v3(d["size"])
+		cs.shape = box
+		_leaf_body.add_child(cs)
+		leaf.add_child(_leaf_body)
+	_door.name = "BalconyDoor"
+	_door.position = center
+	_door.add_child(leaf)
+	add_child(_door)
+	_leaf = leaf
+	for mi in meshes:
+		var world := mi.global_transform
+		mi.get_parent().remove_child(mi)
+		leaf.add_child(mi)
+		mi.global_transform = world
+	if _door.has_signal("moved"):
+		_door.connect("moved", _on_door_moved)
+		print("[chicago] the balcony door is the game's sliding door")
+	else:
+		print("[chicago] no VRSlidingDoor here (the demo): the leaf slides on the room's own stand-in")
+
+
+## The back wall's two doors are the game's own interior door (RetroXR-models rooms/door), hung in openings cut to
+## its size: the entry's stands shut for good (a mesh, nothing more), the closet's is a VRDoor: its knob turns, it
+## swings into the room, it is saved and shared. The demo has neither the model nor VRDoor and leaves the openings
+## as the room built them: a plain slab at the entry, the closet standing open.
+func _build_hinged_doors() -> void:
+	if not data.has("hinged_doors"):
+		return
+	var hd: Dictionary = data["hinged_doors"]
+	var model_path := str(hd["model"])
+	if not ResourceLoader.exists(model_path):
+		print("[chicago] no interior door model here (the demo): the back wall's doors stay as built")
+		return
+	var scene := load(model_path) as PackedScene
+	var entry := scene.instantiate() as Node3D
+	entry.name = "EntryDoor"
+	entry.position = _v3(hd["entry"])
+	add_child(entry)
+	_no_shadows(entry)
+	if not ResourceLoader.exists(HINGED_DOOR):
+		return
+	var closet := (load(HINGED_DOOR) as Script).new() as Node3D
+	closet.name = "ClosetDoor"
+	closet.position = _v3(hd["closet"])
+	closet.set("open_deg", 105.0)
+	closet.set("log_name", "chicago closet")
+	closet.set("model", NodePath("Model/Door"))
+	closet.set("leaf_surfaces", PackedStringArray(["Door_Leaf"]))
+	closet.set("knob_surfaces", PackedStringArray(["Lockset"]))
+	closet.set("leaf_hardware_surfaces", PackedStringArray(["Hinge_Leaf"]))
+	closet.set("pin_surfaces", PackedStringArray(["Hinge_Pin"]))
+	var model := scene.instantiate() as Node3D
+	model.name = "Model"
+	closet.add_child(model)
+	add_child(closet)
+	_no_shadows(closet)
+	print("[chicago] the entry door hangs shut; the closet door opens")
+
+
+func _no_shadows(root: Node) -> void:
+	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _on_door_moved(fraction: float) -> void:
+	door_open = clampf(fraction, 0.0, 1.0)
+
+
+## The stand-in's: where the leaf should be, 0 shut .. 1 open. The game's door ignores it unless asked by name.
+func set_door(fraction: float) -> void:
+	_door_target = clampf(fraction, 0.0, 1.0)
+	if _door != null and _door.has_method("slide_to"):
+		_door.call("slide_to", _door_target)
+
+
+func toggle_door() -> void:
+	set_door(0.0 if _door_target > 0.5 else 1.0)
+
+
+# ── the light state ───────────────────────────────────────────────────────────
+
+## The Room gang: the ceiling cans. Also what lamp_group.gd calls.
+func set_room(on: bool) -> void:
+	room_on = on
+	_apply_state()
+
+
+## The Balcony gang: the downlight in the soffit over it.
+func set_balcony(on: bool) -> void:
+	balcony_on = on
+	_apply_state()
+
+
+## By name, for the demo and the probe: off, room, balcony or both.
+func set_state_name(s: String) -> void:
+	var sw: Array = data["states"][s]
+	room_on = bool(sw[0])
+	balcony_on = bool(sw[1])
+	_apply_state()
+
+
+func _state_for(room: bool, balcony: bool) -> String:
+	for s: String in data["states"]:
+		var sw: Array = data["states"][s]
+		if bool(sw[0]) == room and bool(sw[1]) == balcony:
+			return s
+	return str(data["default_state"])
+
+
+func _apply_state() -> void:
+	state = _state_for(room_on, balcony_on)
+	var lm := _tex(data["lightmaps"][state])
+	var lr := float(data["lightmap_range"][state])
+	for part: String in BAKED:
+		var m := _mats[part] as ShaderMaterial
+		m.set_shader_parameter("light_tex", lm)
+		m.set_shader_parameter("light_range", lr)
+	var glow: Dictionary = data["glow"]
+	(_mats["glow_room"] as ShaderMaterial).set_shader_parameter("level", float(glow["glow_room"]["on" if room_on else "off"]))
+	(_mats["glow_balcony"] as ShaderMaterial).set_shader_parameter("level", float(glow["glow_balcony"]["on" if balcony_on else "off"]))
+	var st: Dictionary = data["storm"]
+	var frost := _v3(st["frost_light"][state])
+	var gl := _mats["glass"] as ShaderMaterial
+	gl.set_shader_parameter("reflect_tex", _tex(data["reflect_tex"][state]))
+	gl.set_shader_parameter("frost_light", frost)
+	(_mats["rail_glass"] as ShaderMaterial).set_shader_parameter("frost_light", frost)
+	for m in _flakes:
+		m.set_shader_parameter("room_light", _v3(st["room_light"]) if room_on else Vector3.ZERO)
+		m.set_shader_parameter("lamp_light", _v3(st["lamp_light"]) if balcony_on else Vector3.ZERO)
+	var amb: Array = data["ambient"][state]
+	_env.ambient_light_color = Color(amb[0][0], amb[0][1], amb[0][2])
+	_env.ambient_light_energy = float(amb[1])
+	var on := {"room": room_on, "balcony": balcony_on, "always": true}
+	for l: Light3D in _lights:
+		l.visible = on[str(l.get_meta("group"))]
+	if _probe != null:
+		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture
+		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+		_probe.set_deferred("update_mode", ReflectionProbe.UPDATE_ONCE)
+
+
+# ── what moves ────────────────────────────────────────────────────────────────
+
+func _process(delta: float) -> void:
+	_t += delta
+	# the wind gusts: never still, now and then half again as hard
+	var gust := 0.85 + 0.22 * sin(_t * 0.13) + 0.16 * sin(_t * 0.31 + 1.7) + 0.10 * sin(_t * 0.83 + 0.4)
+	var vel := _wind * gust
+	_drift += vel * delta
+	# kept small: the shader wraps it into each box anyway, and a float loses its fractions far from zero
+	_drift = Vector3(fposmod(_drift.x, 4096.0), fposmod(_drift.y, 4096.0), fposmod(_drift.z, 4096.0))
+	if _door != null and not _door.has_signal("moved"):
+		door_open = move_toward(door_open, _door_target, delta * 1.4)
+		var d: Dictionary = data["door"]
+		var eased := door_open * door_open * (3.0 - 2.0 * door_open)
+		_leaf.position = _v3(d["axis"]) * float(d["travel"]) * eased
+	for m in _flakes:
+		m.set_shader_parameter("drift", _drift)
+		m.set_shader_parameter("vel", vel)
+		m.set_shader_parameter("door_open", door_open)
+	for e: Array in _gusty:
+		(e[0] as ShaderMaterial).set_shader_parameter("gain", float(e[1]) * clampf((gust - 0.78) * float(e[2]), 0.12, 2.0))
+	_mix_wind(gust)
+
+
+## The storm's voice: muffled behind the glass, the whole of it out on the balcony or through the open door.
+func _mix_wind(gust: float) -> void:
+	if _wind_in == null and _wind_out == null:
+		return
+	var out := door_open * 0.7
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and to_local(cam.global_position).z > _glass_z:
+		out = 1.0
+	var swell := (gust - 0.85) * 6.0
+	if _wind_out != null:
+		_wind_out.volume_db = lerpf(-60.0, -9.0, pow(out, 0.5)) + swell
+	if _wind_in != null:
+		_wind_in.volume_db = lerpf(-17.0, -30.0, out) + swell

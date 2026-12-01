@@ -116,6 +116,10 @@ func _build() -> void:
 	grid.add_child(_make_room_card(RoomCatalog.menu_title_of("arcade"), Color(0.15, 0.13, 0.35), "arcade",
 		show_states.bind("arcade")))
 
+	# Chicago High-Rise card → navigates to its state grid
+	grid.add_child(_make_room_card(RoomCatalog.menu_title_of("chicago"), Color(0.10, 0.16, 0.28), "chicago",
+		show_states.bind("chicago")))
+
 	# Passthrough card (only if supported) → direct scene switch. Added late: see
 	# _sync_passthrough_card.
 	_sync_passthrough_card()
