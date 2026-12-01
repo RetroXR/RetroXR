@@ -273,13 +273,11 @@ func _build(vr_mode: bool) -> void:
 			 ["Godot", QualityManager.FoveationMethod.GODOT]],
 			int(QualityManager.foveation_method), 2, Vector2(110, 52), 20)
 		vbox.add_child(method_opt)
-		var method_note := MenuStyle.hint("")
-		vbox.add_child(method_note)
 		var show_method_note := func() -> void:
-			method_note.text = ("Meta: the headset's own foveation. Godot: RetroXR's own map, which "
-				+ "can flash black on a Quest 3.")
+			method_opt.tooltip_text = ("Meta: the headset's own foveation. Godot: RetroXR's own map, "
+				+ "which can flash black on a Quest 3.")
 			if QualityManager.foveation_method_needs_restart():
-				method_note.text += (" Meta's takes effect when the Eye Buffer next changes or "
+				method_opt.tooltip_text += (" Meta's takes effect when the Eye Buffer next changes or "
 					+ "RetroXR restarts.")
 		method_opt.item_selected.connect(func(id: Variant) -> void:
 			QualityManager.set_foveation_method(int(id))

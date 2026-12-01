@@ -295,7 +295,7 @@ var eye_buffer_scale: float = EYE_BUFFER_PANEL
 ## Requested XR display refresh rate. 0 means the platform default above.
 var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
-var auto_adjust: bool = true
+var auto_adjust: bool = false
 var foveation_level: Foveation = Foveation.HIGH
 var foveation_method: FoveationMethod = FoveationMethod.META
 ## Whether the eye images in use were made while Meta's level was above zero: only then do they carry the

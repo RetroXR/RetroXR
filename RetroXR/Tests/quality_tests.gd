@@ -149,9 +149,9 @@ func _group_custom() -> void:
 
 	# The control: the automatic adjuster is not a quality row, so it leaves the preset alone.
 	_live.apply_preset(QM.Preset.HIGH, false)
-	_live.set_auto_adjust(false)
-	_eq(_live.preset, QM.Preset.HIGH, "custom/auto adjust is not a quality row and keeps the preset")
 	_live.set_auto_adjust(true)
+	_eq(_live.preset, QM.Preset.HIGH, "custom/auto adjust is not a quality row and keeps the preset")
+	_live.set_auto_adjust(false)
 
 
 # ── clamps/ — every setter keeps its value in range ──────────────────────────
@@ -218,7 +218,7 @@ func _group_persist() -> void:
 	# bring the broken scaling path back with it.
 	var want_scale: float = QM.RENDER_SCALE_MAX if odd.supports_post_effects() else 1.0
 	_eq(odd.render_scale, want_scale, "persist/render scale is clamped on Forward+ and 1.0 elsewhere")
-	_ok(odd.glow_enabled == glow_default and odd.screen_lights_enabled == lights_default and odd.auto_adjust,
+	_ok(odd.glow_enabled == glow_default and odd.screen_lights_enabled == lights_default and not odd.auto_adjust,
 		"persist/a switch that is not a bool in the file keeps its default")
 	odd.free()
 
@@ -339,14 +339,14 @@ class FakeQuality extends Node:
 
 func _group_auto() -> void:
 	var first := _fresh()
-	_ok(first.auto_adjust, "auto/on by default")
+	_ok(not first.auto_adjust, "auto/off by default")
 	first.free()
-	_live.set_auto_adjust(false)
+	_live.set_auto_adjust(true)
 	var back := _fresh()
 	back.load_prefs()
-	_ok(not back.auto_adjust, "auto/switched off, it is saved off")
+	_ok(back.auto_adjust, "auto/switched on, it is saved on")
 	back.free()
-	_live.set_auto_adjust(true)
+	_live.set_auto_adjust(false)
 	_ok(not JsonStore.read_dict(QM.PREFS_PATH, "quality").has("cpu_level"),
 		"auto/the retired performance levels are no longer written")
 

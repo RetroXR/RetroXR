@@ -10,7 +10,7 @@ extends Node
 ## (a Wii U core switched off leaves the room as light as before it started, 2026-11-29); nothing is remembered
 ## between rooms or launches.
 ##
-## Headset only. The player switches it on the menu's Graphics page (`QualityManager.auto_adjust`, default on);
+## Headset only. The player switches it on the menu's Graphics page (`QualityManager.auto_adjust`, default off);
 ## `vrsprobe.cfg` "no_governor": true is the control arm.
 
 ## Mildest first. `cull` is QualityManager.detail_cull_k, `eye` a ceiling on the eye buffer, `msaa` 0 is off.
