@@ -290,33 +290,59 @@ class Rail extends MenuShell:
 		var icon := (_faces[btn] as Array)[0] as Control
 		_ring = ProgressRing.new()
 		_ring.name = "Ring"
-		# Round the glyph, not the label's whole width: a square on its middle.
-		_ring.anchor_left = 0.5
-		_ring.anchor_right = 0.5
-		_ring.anchor_top = 0.5
-		_ring.anchor_bottom = 0.5
-		_ring.offset_left = -GLYPH_PT * 0.5
-		_ring.offset_right = GLYPH_PT * 0.5
-		_ring.offset_top = -GLYPH_PT * 0.5
-		_ring.offset_bottom = GLYPH_PT * 0.5
-		_ring.grow = 5.0
-		_ring.fill = MenuTheme.color(&"progress_fill")
-		_ring.track = MenuTheme.color(&"progress_track")
-		icon.add_child(_ring)
+		# The BUTTON's child, laid over the glyph: the glyph's label clips what
+		# it draws, and a ring hung on it was cut off along its top and bottom.
+		# It is as tall as the glyph's row, and the glyph is drawn smaller inside
+		# it while it shows (set_activity): a ring round the full-size glyph
+		# reached past the button's edge and over its name.
+		_ring.grow = 0.0
+		_ring.thickness = RING_THICK
+		btn.add_child(_ring)
+		_tint_ring(false)
+		# The row keeps the full-size glyph's height while the glyph is small:
+		# the ring is as big as the row, and the name under it does not move.
+		icon.custom_minimum_size.y = ceilf(MenuIcons.symbols().get_height(GLYPH_PT)) if icon is Label else float(GLYPH_PT)
+		icon.item_rect_changed.connect(_fit_ring.bind(icon))
 		_badge = Label.new()
 		_badge.name = "Badge"
 		_badge.add_theme_font_size_override("font_size", 13)
-		_badge.add_theme_color_override("font_color", MenuTheme.color(&"text"))
+		# Dark figures on a bright plate: read on the button lit and unlit.
+		_badge.add_theme_color_override("font_color", Color(MenuTheme.color(&"bg"), 1.0))
 		_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_badge.anchor_left = 1.0
 		_badge.anchor_right = 1.0
-		_badge.offset_left = -30
-		_badge.offset_right = -4
-		_badge.offset_top = 3
-		_badge.offset_bottom = 23
+		_badge.offset_left = -23
+		_badge.offset_right = -1
+		_badge.offset_top = 1
+		_badge.offset_bottom = 19
 		_badge.visible = false
 		btn.add_child(_badge)
+
+	## The ring on the button lit (its page open) is the glyph's own color: the
+	## theme's progress color is the accent's kin, and was an arc of blue on blue.
+	func _tint_ring(lit: bool) -> void:
+		if _ring == null or not is_instance_valid(_ring):
+			return
+		var ink := MenuTheme.color(&"accent_text")
+		_ring.fill = ink if lit else MenuTheme.color(&"progress_fill")
+		_ring.track = Color(ink, 0.28) if lit else MenuTheme.color(&"progress_track")
+		_ring.queue_redraw()
+
+	## The ring's thickness, and how much smaller the glyph is drawn inside it.
+	const RING_THICK := 2.5
+	const GLYPH_IN_RING := 0.6
+
+	## The ring over the glyph's row: a square on its middle, as tall as the row
+	## less the stroke, so nothing of it is outside the row.
+	func _fit_ring(icon: Control) -> void:
+		if _ring == null or not is_instance_valid(_ring) or not is_instance_valid(icon):
+			return
+		var btn := _ring.get_parent() as Control
+		var middle := btn.get_global_transform().affine_inverse() * icon.get_global_transform() * (icon.size * 0.5)
+		var side := minf(icon.size.y, GLYPH_PT + 8.0) - RING_THICK
+		_ring.position = middle - Vector2(side, side) * 0.5
+		_ring.size = Vector2(side, side)
 
 	func set_activity(summary: Dictionary) -> void:
 		if _ring == null or not is_instance_valid(_ring):
@@ -324,12 +350,21 @@ class Rail extends MenuShell:
 		var live := int(summary.get("live", 0))
 		var unseen := int(summary.get("unseen", 0))
 		_ring.show_progress(float(summary.get("progress", -1.0)), live > 0)
+		var btn := _buttons.get("activity") as Button
+		# The glyph steps inside the ring while there is one.
+		var icon := (_faces[btn] as Array)[0] as Control if btn != null else null
+		if icon is Label:
+			icon.add_theme_font_size_override("font_size", int(GLYPH_PT * (GLYPH_IN_RING if live > 0 else 1.0)))
+		elif icon != null:
+			icon.pivot_offset = icon.size * 0.5
+			icon.scale = Vector2.ONE * (GLYPH_IN_RING if live > 0 else 1.0)
 		_badge.visible = live > 0 or unseen > 0
 		# A failure nobody has looked at is what the count says first, in red.
+		# Never the accent: the button it sits on is the accent while its page
+		# is open, and the count was a figure on nothing.
 		_badge.text = str(unseen if unseen > 0 else live)
-		var plate := MenuStyle.rounded(MenuTheme.color(&"bad") if unseen > 0 else MenuTheme.color(&"accent"), 10)
+		var plate := MenuStyle.rounded(MenuTheme.color(&"bad") if unseen > 0 else MenuTheme.color(&"busy"), 9)
 		_badge.add_theme_stylebox_override("normal", plate)
-		var btn := _buttons.get("activity") as Button
 		if btn != null:
 			btn.tooltip_text = "%d failed. " % unseen if unseen > 0 else ""
 			btn.tooltip_text += "%d running in the background" % live if live > 0 \
@@ -375,6 +410,7 @@ class Rail extends MenuShell:
 				continue
 			btn.set_pressed_no_signal(id == page_id)
 			_paint(btn, id == page_id)
+		_tint_ring(page_id == "activity")
 
 
 # ── Top ───────────────────────────────────────────────────────────────────────
