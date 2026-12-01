@@ -50,7 +50,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 26
+const VERSION := 27
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -764,6 +764,7 @@ func _ensure_stage() -> void:
 		return
 	_viewport = SubViewport.new()
 	_viewport.name = "ThumbStage"
+	_viewport.set_meta(CoverSlots.PREVIEW_VIEWPORT, true)
 	_viewport.size = Vector2i(SIZE, SIZE)
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true

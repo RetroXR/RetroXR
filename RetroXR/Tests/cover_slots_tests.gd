@@ -37,6 +37,8 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	if _want("fresh"):
 		await _test_fresh()
+	if _want("preview"):
+		await _test_preview()
 	if _want("pointer"):
 		await _test_pointer()
 	if _want("save"):
@@ -131,6 +133,32 @@ func _clear() -> void:
 	for n in _covers():
 		n.queue_free()
 	await _wait(3)
+
+
+func _test_preview() -> void:
+	var baker := MenuThumbBaker.new()
+	add_child(baker)
+	baker._ensure_stage()
+	var pak := PAK_SCENE.instantiate() as Node3D
+	baker._stage.add_child(pak)
+	var zone := _build(pak)
+	await _wait(3)
+	var cover := zone.picked_up_object as PortCover
+	_ok(cover != null, "preview/ the battery cover is seated")
+	if cover != null:
+		_ok(cover.get_parent() == zone and not cover.is_in_group("spawned"),
+			"preview/ the cover belongs to the preview and is excluded from room saves")
+		var mesh := cover.get_node("Mesh") as MeshInstance3D
+		var copy := MenuThumbBaker.make_twin(pak)
+		var found := false
+		for part: MeshInstance3D in copy.find_children("*", "MeshInstance3D", true, false):
+			if part.mesh == mesh.mesh:
+				found = part.transform.is_equal_approx(pak.global_transform.affine_inverse() * zone.global_transform)
+		_ok(found, "preview/ the saved copy includes the cover mesh at its seat")
+		copy.free()
+	baker.queue_free()
+	await _wait(3)
+	_ok(not is_instance_valid(cover), "preview/ removing the preview also frees its cover")
 
 
 func _test_fresh() -> void:

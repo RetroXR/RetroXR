@@ -53,6 +53,8 @@ const HAND_REACH_MAX_SIDE := 0.15
 ## cover's 2 cm: on a handheld's back that margin would take every aim at the
 ## console round it.
 const SEATED_POINTER_MARGIN := Vector3(0.001, 0.001, 0.001)
+## A preview here owns its covers and is freed with them.
+const PREVIEW_VIEWPORT := &"cover_preview_viewport"
 ## Every slot is in this group, so a cover can tell a slot holding it from a hand.
 const SLOT_GROUP := &"cover_slot"
 ## On a cover whose moves this already watches.
@@ -245,13 +247,15 @@ static func new_port_cover(socket_id: String, size: Vector3, variant: String) ->
 ## global position, its turn left as built) for a caller that has always
 ## started it elsewhere. Spawned like anything a hand put down, so it saves.
 static func seat_new(zone: XRToolsSnapZone, cover: Node3D, from: Variant = null) -> void:
-	# Only for an object in the room. One built where the room is not drawn (the
-	# spawn menu builds things in a viewport of its own, for their pictures and
-	# tile copies) put its new covers in the ROOM, as spawned, and was then freed,
-	# leaving them on the floor, saved: hundreds once the menu built every page's
-	# things behind the loading screen.
-	if zone.get_viewport() != zone.get_tree().root:
-		print("[CoverSlots] %s is not in the room: no cover seeded in it" % zone.get_parent().name)
+	var viewport := zone.get_viewport()
+	if viewport.has_meta(PREVIEW_VIEWPORT):
+		# The cover belongs to the preview for its whole lifetime. Seat it
+		# normally so the model's cover mesh and variant hooks still run.
+		zone.add_child(cover)
+		cover.transform = Transform3D.IDENTITY
+		zone.pick_up_object(cover)
+		return
+	if viewport != zone.get_tree().root:
 		cover.free()
 		return
 	zone.get_tree().current_scene.add_child(cover)
