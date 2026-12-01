@@ -258,9 +258,11 @@ var tile_spawns_disc: bool = false
 var menu_live_3d: bool = true
 ## A headset builds a thing that has no saved 3D copy the moment its tile comes
 ## on screen, as a desk does, and not behind the next loading screen
-## (MenuThumbBaker.headset_rules). Off by default: a build is a late frame or
-## several in a headset. GRAPHICS > Build 3D Tiles Right Away.
-var tiles_build_now: bool = false
+## (MenuThumbBaker.headset_rules). On by default (2026-12-01, the player's call:
+## a tile seen flat until a later loading screen read as missing); the cost is a
+## late frame or several in a headset for each one built. GRAPHICS > Build 3D
+## Tiles Right Away.
+var tiles_build_now: bool = true
 ## How many 3D copies of things this device keeps for the menu's tiles
 ## (MenuThumbBaker.twins_most): past it the oldest are deleted. OPTIONS >
 ## Storage > 3D tiles kept.

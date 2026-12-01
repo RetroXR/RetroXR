@@ -166,7 +166,8 @@ thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the
 
 ## Build 3D Tiles Right Away (2026-12-01)
 
-GRAPHICS > Menu, on a headset only (`AppPrefs.tiles_build_now`, off by default). On, a
+GRAPHICS > Menu, on a headset only (`AppPrefs.tiles_build_now`, ON by default since
+2026-12-01, the player's call; off brings the wanted list back). On, a
 headset builds a thing with no copy the moment its tile comes on screen, as a desk does:
 `MenuThumbBaker.headset_rules()` answers false, so nothing is put on the wanted list, a kind
 that has proved slow is still built, and `_prepare_menu` holds no loading screen for

@@ -457,10 +457,10 @@ func _build(vr_mode: bool) -> void:
 			AppPrefs.tiles_build_now = on
 			AppPrefs.save_prefs()
 			print("[Graphics] build 3D tiles right away: %s (off: behind the next loading screen)" % on))
-		vbox.add_child(MenuStyle.hint("A game or object with no 3D copy saved yet normally stays flat "
-			+ "until the next loading screen, so building it never interrupts you. On, it is built the "
-			+ "moment its tile comes on screen: you see it sooner, with a short stutter for each one built. "
-			+ "Nothing is then left to build behind a loading screen, and the list kept for that is cleared."))
+		vbox.add_child(MenuStyle.hint("On, a game or object with no 3D copy saved yet is built the moment "
+			+ "its tile comes on screen: you see it at once, with a short stutter for each one built, and "
+			+ "nothing is left to build behind a loading screen. Off, it stays flat until the next loading "
+			+ "screen, so building it never interrupts you."))
 	# What the tiles have saved on this device, counted off this thread.
 	var saved := MenuStyle.hint("Saved on this device: counting...")
 	saved.name = "TilesSaved"

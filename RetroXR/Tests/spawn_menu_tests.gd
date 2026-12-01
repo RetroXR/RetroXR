@@ -160,6 +160,9 @@ func _group_copy() -> void:
 func _group_review() -> void:
 	# A kind proved slow still takes its SHIPPED copy: the check came first, and a
 	# shipped NES controller was failed for the run without its scene being read.
+	# Headset rules as they are with Build 3D Tiles Right Away off (it is on by default).
+	var build_now_was := AppPrefs.tiles_build_now
+	AppPrefs.tiles_build_now = false
 	MenuThumbBaker.curtain_only = 1
 	MenuThumbBaker.curtain_up = 0
 	var baker := MenuThumbBaker.new()
@@ -199,6 +202,7 @@ func _group_review() -> void:
 	var uk := baker._token_key("power_strip")
 	AppPrefs.mains_region = saved_region
 	_ok(japan != uk, "review/a token's key follows the outlet region")
+	AppPrefs.tiles_build_now = build_now_was
 	MenuThumbBaker.curtain_only = -1
 	MenuThumbBaker.curtain_up = -1
 	baker.queue_free()
@@ -528,6 +532,9 @@ func _group_wanted() -> void:
 	var saved: Variant = _snapshot_file(MenuThumbBaker.WANTED_FILE)
 	var had_no_twins := OS.has_environment("XENU_NO_TWINS")
 	OS.set_environment("XENU_NO_TWINS", "1")
+	# The wanted list is kept only with Build 3D Tiles Right Away off (on by default).
+	var build_now_was := AppPrefs.tiles_build_now
+	AppPrefs.tiles_build_now = false
 	MenuThumbBaker.curtain_only = 1
 	MenuThumbBaker.curtain_up = 0
 	var baker := MenuThumbBaker.new()
@@ -615,6 +622,7 @@ func _group_wanted() -> void:
 		OS.unset_environment("XENU_NO_TWINS")
 	baker.queue_free()
 	await get_tree().create_timer(2.3).timeout
+	AppPrefs.tiles_build_now = build_now_was
 	_restore_file(MenuThumbBaker.WANTED_FILE, saved)
 
 
