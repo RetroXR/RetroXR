@@ -479,9 +479,47 @@ the same; the threshold is between 8 and 9 mm.
 of every particle a fray chain owns, for surface planes and for the cord against
 itself (a pair's clearance is the sum of its two radii). The trunk, the junction
 included, keeps `collision_radius`; the gather, the query shapes and `ContactReach`
-stay sized by it. `component_cable.tscn` sets 3.55 mm (2.2 mm tube + 1.35 mm): asleep
-1.5 s after landing, as the composite lead is. No other scene sets it, and a rope
-without it solves exactly as before.
+stay sized by it. A rope without it solves exactly as before.
+
+No scene sets it now. The component leads became one round cable (below), whose radius is
+no ribbon's half-width, and thin tails given a THIN standoff (2-3 mm) turned out worse
+than the fault it fixed: a tail lying that far below its plug's cord boss (7.2 mm up)
+levers the plug through the boot, so a plug perched on another rocks, moves its anchor
+and wakes the cord for ever, and the tail particle beside each plug hovers between floor
+and boss, neither resting nor free, so a strand across it is pushed down one tick and
+left the next (3 mm each way until the forced sleep). A lead whose loose plugs are
+phonos wants its tails standing off about as high as the boss: 6.6-7.5 mm.
+
+## One round cable to a breakout block (`trunk_radius`, 2026-12-01)
+
+A component lead is one thick cable as far as a molded block, and five thin cords from
+there. `trunk_radius` above zero on a multi-cord rope draws it so: the solver is
+untouched (one trunk chain, a fray chain per plug), the middle cord draws the trunk as
+one tube of `trunk_radius` and the others draw nothing short of a junction, and every
+tail leaves the junction at its trunk slot (`CordPitch` apart, in a row) and eases onto
+its own chain over `fray_taper_segments`.
+
+`get_breakout_transform(end)` is where the block sits AS DRAWN (render points): origin
+the junction, Z between the cable coming in and the mean of the tails going out, X
+across the tails' fan. Lying on a surface (the junction particle holds a contact plane)
+X is turned flat to it: on edge the block is wider than the cable stands off, and half
+of it would be in the floor. The row of tails is laid along the same X, so the cords
+leave the block's flat end whichever way each cord's own transport frame has rolled.
+
+The block is `cable_breakout.gd`, a mesh only, put on every end that splits by
+`CompositeCable._dress_breakouts` when the rope has a `trunk_radius` (a shared or
+bundled end has none). It follows the junction in `_process` at `process_priority` 1,
+after the rope has meshed. Shape: the splitter on a single-jacket five-phono lead
+(a slab, wider where the cords leave, two stepped collars on the cable, three bars a
+face), lofted in code once per size.
+
+Scenes: `component_cable`, `ps2_component_cable`, `wii_component_cable`, and
+xenu.xbox360av's lead. `collision_radius` is 6.6 mm on the first (the composite lead's)
+and the 7.5 mm the other three had as ribbons, so those solve exactly as they did.
+`rope_tests --only=loose` drops three of them and wants each asleep inside five seconds
+with its blocks on its junctions. Landings that still run to the forced sleep are heaps
+(tails three deep on the junction), which is the pile's own chatter, not this.
+
 
 ## A taut cord stretches, and never goes through what it is hooked on (2026-11-14)
 

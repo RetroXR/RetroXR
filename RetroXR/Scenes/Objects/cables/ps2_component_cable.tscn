@@ -260,13 +260,19 @@ script = ExtResource("4_pickhigh")
 [node name="SnapGrabPoint" parent="PlugB4" instance=ExtResource("5_snapgp")]
 transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 
+; One round cable as far as a molded block, thin cords from there (2026-12-01): trunk_radius is the
+; jacket's, tube_radius one tail's. CompositeCable puts the block (cable_breakout.gd) on every end
+; that splits. collision_radius stays the 7.5 mm this lead had as a ribbon, cable and tails alike:
+; about the height a lying phono's cord leaves it (7.2): a thin tail resting lower levers its plug
+; through the boot, and a plug perched on another then rocks and wakes the cord for ever.
 [node name="VerletRope" type="VerletRope" parent="."]
 segment_count = 50
 segment_length = 0.03
 constraint_iterations = 8
 bend_stiffness = 0.2
 tube_radius = 0.0015
-tube_sides = 6
+trunk_radius = 0.0035
+tube_sides = 8
 smoothing = 2
 surface_collision_mask = 7
 collision_radius = 0.0075

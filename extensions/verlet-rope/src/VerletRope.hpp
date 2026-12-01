@@ -226,6 +226,7 @@ public:
     XENU_ROPE_PROP(int, EndStiffSegments, m_end_stiff_segments)
 
     XENU_ROPE_PROP(double, RibbonSpacing, m_ribbon_spacing)
+    XENU_ROPE_PROP(double, TrunkRadius, m_trunk_radius)
     XENU_ROPE_PROP(godot::Vector3, RibbonAxis, m_ribbon_axis)
     XENU_ROPE_PROP(int, FraySegmentsStart, m_fray_segments_start)
     XENU_ROPE_PROP(int, FraySegmentsEnd, m_fray_segments_end)
@@ -262,6 +263,9 @@ public:
     void SetFrayEndAnchorOffset(int p_group, const godot::Vector3 &p_offset);
     godot::Vector3 GetFrayStartPoint(int p_group) const;
     godot::Vector3 GetFrayEndPoint(int p_group) const;
+    // Where a breakout block sits, as drawn: origin the junction, Z out along
+    // the tails, X across their fan. End 0 is the start. Identity: no fray there.
+    godot::Transform3D GetBreakoutTransform(int p_end);
 
 protected:
     static void _bind_methods();
@@ -607,9 +611,17 @@ private:
     std::vector<godot::Vector3> m_ring_side;
     std::vector<godot::Vector3> m_ring_up;
     std::vector<float> m_ring_lat;
+    std::vector<float> m_ring_rad;
     // One cord's gathered centreline and lateral track, before subdivision.
     std::vector<godot::Vector3> m_cord_points;
     std::vector<float> m_cord_lat;
+    std::vector<float> m_cord_rad;
+    // The cords run inside ONE round jacket of trunk_radius as far as the
+    // breakout, and leave it singly.
+    bool Bundled() const { return m_trunk_radius > 0.0 && !IsPlainCord(); }
+    godot::Vector3 m_breakout_side[2];
+    godot::Vector3 m_bundle_x[2];
+    int m_cord_start_n = 0;
 
     // Vertex/attribute staging buffers, one per cord, reused every frame — the
     // region upload wants bytes, so the sim writes straight into these.
@@ -781,6 +793,8 @@ private:
     // behaves exactly as it did before any of this existed.
     int m_ribbon_count = 1;
     double m_ribbon_spacing = 0.0;
+    // 0: a ribbon. Above it, the trunk is one round cable of this radius.
+    double m_trunk_radius = 0.0;
     godot::PackedColorArray m_ribbon_colors;
     godot::Vector3 m_ribbon_axis = godot::Vector3(1, 0, 0);
     int m_fray_segments_start = 0;

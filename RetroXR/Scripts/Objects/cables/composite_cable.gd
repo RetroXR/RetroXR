@@ -161,6 +161,10 @@ var _last_devices: Array[Node3D] = []
 # netplay diff in _report_seating_changes works against.
 var _last_seating := {}
 
+# The block at each end where one round cable splits into its cords, or null: see _dress_breakouts.
+const BREAKOUT_SCRIPT := preload("res://Scripts/Objects/cables/cable_breakout.gd")
+var _breakouts: Array = [null, null]
+
 # The rope is built a frame after _ready (see there). Until it is, its particles
 # are a default cord around the origin and the tether must not read them.
 var _rope_built := false
@@ -376,6 +380,7 @@ func _build_rope() -> void:
 		_rope.end_anchor_offset = (_plugs[End.B][0] as RcaPlug).cable_anchor
 		_rope._init_points()
 		_rope_built = true
+		_dress_breakouts()
 		return
 	_rope.ribbon_count = _cords
 	# Every cord in the same jacket — see wire_color.
@@ -425,6 +430,31 @@ func _build_rope() -> void:
 			_rope.set_fray_end_anchor_offset(c, _plugs[End.B][c].cable_anchor)
 	_rope._init_points()
 	_rope_built = true
+	_dress_breakouts()
+
+
+## A lead that is ONE round cable as far as a molded block, and single cords from there (a component
+## lead): the rope draws it so when its scene sets trunk_radius, and each end that splits gets the block.
+## An end in one connector, or one its owner bundled, has none. Called whenever the rope is laid.
+func _dress_breakouts() -> void:
+	var jacket: Variant = _rope.get("trunk_radius")
+	var split: bool = jacket != null and float(jacket) > 0.0 and _cords > 1 \
+			and _rope.has_method("get_breakout_transform")
+	for e: int in [End.A, End.B]:
+		var block := _breakouts[e] as MeshInstance3D
+		if not split or _one_cord(e):
+			if is_instance_valid(block):
+				block.queue_free()
+			_breakouts[e] = null
+			continue
+		if not is_instance_valid(block):
+			block = MeshInstance3D.new()
+			block.name = "Breakout%s" % "AB"[e]
+			block.set_script(BREAKOUT_SCRIPT)
+			block.call("setup", _rope, e, _cords, _rope.tube_radius, float(jacket), wire_color)
+			add_child(block)
+			_breakouts[e] = block
+		block.call("place", true)
 
 
 ## One cable at end `e` rather than a tail per cord: a shared connector, or an end its owner bundled.
@@ -448,6 +478,9 @@ func bundle_end(e: int) -> void:
 ## recolours once it is seated (a captive lead's jacket is its host's, SatellaviewSelector). One cord is rope_color.
 func set_wire_color(col: Color) -> void:
 	wire_color = col
+	for block: Variant in _breakouts:
+		if is_instance_valid(block):
+			(block as Node).call("set_color", col)
 	if _rope == null:
 		return
 	if _cords == 1 or (_one_cord(End.A) and _one_cord(End.B)):

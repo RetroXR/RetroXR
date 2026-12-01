@@ -29,9 +29,7 @@ radius = 0.032
 ; red and the audio in white and red, cord_colors in that order. Every cord is a plain
 ; wire, as on the composite lead this is made from: what each carries is the socket its
 ; ends sit in, so a box's Pb jack to a set's Pb jack carries Pb whatever its color.
-; collision_radius is the five-cord ribbon's half-width: 4.4 mm x 4 gaps / 2 + 2.2 mm.
-; fray_collision_radius is one cord's: its 2.2 mm tube + the 1.35 mm standoff. A tail held
-; 11 mm off the floor fought its plug, whose cord leaves 7.2 mm up, until the forced sleep.
+; One round cable between two breakout blocks: see the note on the rope below.
 [node name="ComponentCable" type="Node3D"]
 script = ExtResource("1_cablescript")
 cord_colors = PackedColorArray(0.16, 0.55, 0.24, 1, 0.14, 0.3, 0.68, 1, 0.72, 0.08, 0.08, 1, 0.87, 0.87, 0.84, 1, 0.72, 0.08, 0.08, 1)
@@ -387,17 +385,22 @@ transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 ; reads worse than clearance. Fixing it properly means giving the solver the
 ; ribbon frame so the standoff can follow |side . normal|, which is a
 ; VerletRope change, not a scene value.
+; One round cable as far as a molded block, thin cords from there (2026-12-01): trunk_radius is the
+; jacket's, tube_radius one tail's. CompositeCable puts the block (cable_breakout.gd) on every end
+; that splits. collision_radius is the composite lead's 6.6 mm for cable and tails alike, which is
+; about the height a lying phono's cord leaves it (7.2): a thin tail resting lower levers its plug
+; through the boot, and a plug perched on another then rocks and wakes the cord for ever.
 [node name="VerletRope" type="VerletRope" parent="."]
 segment_count = 50
 segment_length = 0.03
 constraint_iterations = 8
 bend_stiffness = 0.2
-tube_radius = 0.0022
-tube_sides = 6
+tube_radius = 0.0018
+trunk_radius = 0.0038
+tube_sides = 8
 smoothing = 2
 surface_collision_mask = 7
-collision_radius = 0.011
-fray_collision_radius = 0.00355
+collision_radius = 0.0066
 self_collision = true
 end_align_stiffness = 0.7
 end_stiffness = 0.45

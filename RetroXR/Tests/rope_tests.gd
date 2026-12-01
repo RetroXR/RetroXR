@@ -1406,6 +1406,47 @@ func _group_loose() -> void:
 	comp.queue_free()
 	await get_tree().physics_frame
 
+	# A component lead is five phonos on thin tails off one round cable. Its tails took
+	# the trunk's collision radius once (11 mm, a ribbon's half-width), which held each
+	# 4 mm above the cord boss of its own plug lying on the floor: boot and floor plane
+	# traded the tail every tick and the plugs twitched until the forced sleep at 720
+	# frames. Thin tails with too wide a standoff do the same where one plug lies across
+	# another's tail (the Wii lead from 1.4 m). Each must be asleep well before that, and
+	# wear a breakout block on every end that splits, on the junction.
+	for row: Array in [
+		["res://Scenes/Objects/cables/component_cable.tscn", 1.0, 2],
+		["res://Scenes/Objects/system_models/wii/wii_component_cable.tscn", 1.4, 1],
+		["res://Scenes/Objects/cables/ps2_component_cable.tscn", 1.0, 1],
+	]:
+		var scene_path: String = row[0]
+		var lead_name: String = scene_path.get_file().get_basename()
+		base = _new_case()
+		_box(base + Vector3(0, -0.05, 0), Vector3(4.0, 0.10, 4.0))
+		var five: Node3D = (load(scene_path) as PackedScene).instantiate()
+		five.position = base + Vector3(0, float(row[1]), 0)
+		five.rotation.y = float(row[1]) * 2.0
+		_case_geometry.add_child(five)
+		var frope: VerletRope = five.get_node("VerletRope")
+		var five_slept := -1
+		for f in 600:
+			await get_tree().physics_frame
+			if five_slept < 0 and frope.is_sleeping():
+				five_slept = f
+		_ok(frope.is_sleeping() and five_slept >= 0 and five_slept < 450,
+			"loose/%s dropped on a floor is asleep within five seconds" % lead_name,
+			"first asleep at frame %d, asleep at 600: %s" % [five_slept, str(frope.is_sleeping())])
+		var blocks: Array[Node] = five.find_children("Breakout*", "MeshInstance3D", false, false)
+		var off := 0.0
+		for block: Node in blocks:
+			var e: int = 0 if block.name == "BreakoutA" else 1
+			off = maxf(off, (block as Node3D).global_position.distance_to(
+					frope.get_breakout_transform(e).origin))
+		_ok(blocks.size() == int(row[2]) and off < 0.001,
+			"loose/%s wears a breakout block where each end splits" % lead_name,
+			"%d block(s), want %d; %.2f mm off the junction" % [blocks.size(), int(row[2]), off * 1000.0])
+		five.queue_free()
+		await get_tree().physics_frame
+
 	# PlugTether, the one clamp every owner of a lead reels a loose plug in with.
 	# Each rule below is one the sixteen copies it replaced disagreed on.
 	base = _new_case()
