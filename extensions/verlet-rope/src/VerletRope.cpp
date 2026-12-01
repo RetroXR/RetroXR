@@ -140,6 +140,9 @@ void VerletRope::_bind_methods()
     ClassDB::bind_method(D_METHOD("set_collision_radius", "value"), &VerletRope::SetCollisionRadius);
     ClassDB::bind_method(D_METHOD("get_collision_radius"), &VerletRope::GetCollisionRadius);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "collision_radius"), "set_collision_radius", "get_collision_radius");
+    ClassDB::bind_method(D_METHOD("set_fray_collision_radius", "value"), &VerletRope::SetFrayCollisionRadius);
+    ClassDB::bind_method(D_METHOD("get_fray_collision_radius"), &VerletRope::GetFrayCollisionRadius);
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fray_collision_radius"), "set_fray_collision_radius", "get_fray_collision_radius");
 
     ClassDB::bind_method(D_METHOD("set_surface_friction", "value"), &VerletRope::SetSurfaceFriction);
     ClassDB::bind_method(D_METHOD("get_surface_friction"), &VerletRope::GetSurfaceFriction);

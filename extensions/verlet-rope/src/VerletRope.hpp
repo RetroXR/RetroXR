@@ -71,6 +71,7 @@
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -194,6 +195,7 @@ public:
     XENU_ROPE_PROP(int, Smoothing, m_smoothing)
     XENU_ROPE_PROP(int, SurfaceCollisionMask, m_surface_collision_mask)
     XENU_ROPE_PROP(double, CollisionRadius, m_collision_radius)
+    XENU_ROPE_PROP(double, FrayCollisionRadius, m_fray_collision_radius)
     XENU_ROPE_PROP(double, SurfaceFriction, m_surface_friction)
     XENU_ROPE_PROP(double, StaticFriction, m_static_friction)
     XENU_ROPE_PROP(double, KineticFriction, m_kinetic_friction)
@@ -333,6 +335,14 @@ private:
     void ContactsFromShapes();
     // How near a surface gets a plane: well past touching (VerletRopeShapes.cpp).
     double ContactReach() const { return m_collision_radius * 1.3 + 0.02; }
+    // A particle's own standoff: a fray branch's is fray_collision_radius.
+    double Rad(int i) const
+    {
+        return m_fray_collision_radius > 0.0 && !m_fray.empty() && i >= m_fray.front().first
+                   ? std::min(m_fray_collision_radius, m_collision_radius)
+                   : m_collision_radius;
+    }
+    double SegRad(int s) const { return std::min(Rad(m_seg_a[s]), Rad(m_seg_b[s])); }
     void RememberSupports();
     bool ShapesChangedWhileSleeping(godot::PhysicsDirectSpaceState3D *p_space);
     bool UsesShapes() const;
@@ -728,6 +738,8 @@ private:
     godot::Color m_rope_color = godot::Color(0.15f, 0.15f, 0.15f, 1.0f);
     int m_surface_collision_mask = 7;
     double m_collision_radius = 0.008;
+    // The branches of a fray are narrower than the ribbon. 0: collision_radius.
+    double m_fray_collision_radius = 0.0;
     // Viscous slide damping, applied only when both Coulomb coefficients are
     // zero (and to the swept landing, which has no load to measure).
     double m_surface_friction = 0.4;

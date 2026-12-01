@@ -561,10 +561,10 @@ void VerletRope::ContactsFromShapes()
             // Inside it, or moved far enough this tick to have gone through
             // it: the face it came in by, not the one it is nearest now.
             if (have_from && (at.distance < 0.0 ||
-                              m_tick_from[i].distance_squared_to(p) > m_collision_radius * m_collision_radius))
+                              m_tick_from[i].distance_squared_to(p) > Rad(i) * Rad(i)))
             {
                 RopeNearest in;
-                if (rope_way_in(shape, m_tick_from[i], p, m_collision_radius, m_collision_radius, in))
+                if (rope_way_in(shape, m_tick_from[i], p, Rad(i), Rad(i), in))
                 {
                     at.point = in.point;
                     at.normal = in.normal;
@@ -573,7 +573,7 @@ void VerletRope::ContactsFromShapes()
             }
             if (at.distance >= d2)
                 continue;
-            if (at.distance < m_collision_radius * 1.3)
+            if (at.distance < Rad(i) * 1.3)
                 shape.touched = true;
             if (at.distance < d1)
             {
@@ -630,7 +630,7 @@ void VerletRope::ContactsFromShapes()
                 const Vector3 from = m_tick_from[ia].lerp(m_tick_from[ib], t);
                 const Vector3 to = a.lerp(b, t);
                 RopeNearest in;
-                if (rope_way_in(shape, from, to, m_collision_radius, m_collision_radius, in))
+                if (rope_way_in(shape, from, to, SegRad(s), SegRad(s), in))
                 {
                     at.point = in.point;
                     at.normal = in.normal;
@@ -649,7 +649,7 @@ void VerletRope::ContactsFromShapes()
             const auto offer = [&](double p_t, const RopeNearest &p_at) {
                 if (p_at.distance >= d2)
                     return;
-                if (p_at.distance < m_collision_radius * 1.3)
+                if (p_at.distance < SegRad(s) * 1.3)
                     shape.touched = true;
                 const bool apart = (m_mid_contact[s] & 1) &&
                                    (m_mid_contact_normal[s].dot(p_at.normal) < 0.9 ||
@@ -734,7 +734,7 @@ bool VerletRope::ShapesChangedWhileSleeping(PhysicsDirectSpaceState3D *p_space)
         {
             if (m_inv_mass[i] == 0.0f)
                 continue;
-            if (rope_nearest_on_shape(now, m_points[i], at) && at.distance < m_collision_radius * 0.5)
+            if (rope_nearest_on_shape(now, m_points[i], at) && at.distance < Rad(static_cast<int>(i)) * 0.5)
                 return true;
         }
     }

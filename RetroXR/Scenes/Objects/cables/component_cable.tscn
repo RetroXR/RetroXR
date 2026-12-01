@@ -30,6 +30,8 @@ radius = 0.032
 ; wire, as on the composite lead this is made from: what each carries is the socket its
 ; ends sit in, so a box's Pb jack to a set's Pb jack carries Pb whatever its color.
 ; collision_radius is the five-cord ribbon's half-width: 4.4 mm x 4 gaps / 2 + 2.2 mm.
+; fray_collision_radius is one cord's: its 2.2 mm tube + the 1.35 mm standoff. A tail held
+; 11 mm off the floor fought its plug, whose cord leaves 7.2 mm up, until the forced sleep.
 [node name="ComponentCable" type="Node3D"]
 script = ExtResource("1_cablescript")
 cord_colors = PackedColorArray(0.16, 0.55, 0.24, 1, 0.14, 0.3, 0.68, 1, 0.72, 0.08, 0.08, 1, 0.87, 0.87, 0.84, 1, 0.72, 0.08, 0.08, 1)
@@ -395,6 +397,7 @@ tube_sides = 6
 smoothing = 2
 surface_collision_mask = 7
 collision_radius = 0.011
+fray_collision_radius = 0.00355
 self_collision = true
 end_align_stiffness = 0.7
 end_stiffness = 0.45

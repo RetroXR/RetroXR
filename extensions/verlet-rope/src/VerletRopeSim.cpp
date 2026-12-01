@@ -480,9 +480,9 @@ inline void VerletRope::SolveMidContact(int s, bool second)
         return;
     const Vector3 n = contact_normal;
     const double d = (mid - contact_point).dot(n);
-    if (d >= m_collision_radius)
+    if (d >= SegRad(s))
         return;
-    double push_distance = m_collision_radius - d;
+    double push_distance = SegRad(s) - d;
     if (m_contact_compliance > 0.0)
     {
         const double alpha = m_contact_compliance / m_step_dt_sq;
@@ -511,18 +511,18 @@ inline void VerletRope::SolveMidContact(int s, bool second)
 inline void VerletRope::ProjectPlane(int i, const Vector3 &cp, const Vector3 &n, double &lambda)
 {
     const double d = (m_points[i] - cp).dot(n);
-    if (d < m_collision_radius)
+    if (d < Rad(i))
     {
         if (m_contact_compliance <= 0.0)
         {
             // No multiplier on this path, but friction still needs to know how
             // hard the surface pushed back: record the push distance itself.
-            lambda += m_collision_radius - d;
-            m_points[i] += n * (m_collision_radius - d);
+            lambda += Rad(i) - d;
+            m_points[i] += n * (Rad(i) - d);
             return;
         }
         const double alpha = m_contact_compliance / m_step_dt_sq;
-        const double delta_lambda = (m_collision_radius - d - alpha * lambda) /
+        const double delta_lambda = (Rad(i) - d - alpha * lambda) /
                                     (m_inv_mass[i] + alpha);
         const double old_lambda = lambda;
         lambda = std::max(0.0, lambda + delta_lambda);
@@ -613,7 +613,7 @@ inline void VerletRope::ResolveContact(int i, const Vector3 &contact, const Vect
 {
     const Vector3 vel = m_points[i] - m_prev_points[i];
     const Vector3 tangential = vel - normal * vel.dot(normal);
-    m_points[i] = contact + normal * m_collision_radius;
+    m_points[i] = contact + normal * Rad(i);
     m_prev_points[i] = m_points[i] - tangential * (1.0 - m_surface_friction);
 }
 
@@ -635,7 +635,7 @@ bool VerletRope::PlaneValid(int i, const Vector3 &cp, const Vector3 &n) const
     const Vector3 p = m_points[i];
     if (p.distance_squared_to(cp) > m_segment_length * m_segment_length * 4.0)
         return false;
-    return std::abs((p - cp).dot(n)) < m_collision_radius * 3.0;
+    return std::abs((p - cp).dot(n)) < Rad(i) * 3.0;
 }
 
 // ── Plug orientation ────────────────────────────────────────────────────────
@@ -1760,7 +1760,7 @@ void VerletRope::ApplyContactFriction()
                     continue;
                 const Vector3 n = slot == 0 ? m_c_n1[i] : m_c_n2[i];
                 const Vector3 cp = slot == 0 ? m_c_p1[i] : m_c_p2[i];
-                if ((m_points[i] - cp).dot(n) > m_collision_radius * 1.05)
+                if ((m_points[i] - cp).dot(n) > Rad(i) * 1.05)
                     continue;
                 const Vector3 vel = m_points[i] - m_prev_points[i];
                 const Vector3 tangential = vel - n * vel.dot(n);
@@ -2005,7 +2005,7 @@ bool VerletRope::RestingNormal(int i, Vector3 &r_normal) const
     // and out of this test on alternate ticks, so the pair shared the push on
     // one tick and the upper strand took all of it on the next, which is what
     // kept it bobbing (a coiled pad cord in the room, 1.5 mm for ever).
-    const double touching = m_collision_radius * 2.0;
+    const double touching = Rad(i) * 2.0;
     if ((m_c_flags[i] & 1) && (m_points[i] - m_c_p1[i]).dot(m_c_n1[i]) <= touching)
     {
         r_normal = m_c_n1[i];
@@ -2136,8 +2136,12 @@ void VerletRope::DetectSelfContacts()
             const double d_sq = diff.length_squared();
             if (d_sq >= reach_sq || d_sq < 1e-8)
                 continue;
+            const double pair_d = Rad(i) + Rad(j);
+            const double pair_reach = pair_d * 1.25;
+            if (d_sq >= pair_reach * pair_reach)
+                continue;
             m_debug_self_pairs += 1;
-            add(i, i, 0.0, j, j, 0.0, diff / std::sqrt(d_sq), min_d);
+            add(i, i, 0.0, j, j, 0.0, diff / std::sqrt(d_sq), pair_d);
         }
     }
 
@@ -2258,7 +2262,8 @@ void VerletRope::DetectSelfContacts()
             }
             Vector3 diff = (q0 + v * t) - (p0 + u * s);
             const double dist = diff.length();
-            if (dist >= reach)
+            const double seg_d = SegRad(sa) + SegRad(sb);
+            if (dist >= seg_d * 1.25)
                 continue;
             Vector3 n;
             // Two strands a quarter of their clearance apart or less are IN
@@ -2270,7 +2275,7 @@ void VerletRope::DetectSelfContacts()
             // parted along the perpendicular to both instead, on the side the
             // offset leans to if it leans at all, and held to that direction
             // for the whole tick.
-            const bool deep = dist <= min_d * 0.25;
+            const bool deep = dist <= seg_d * 0.25;
             if (!deep)
                 n = diff / dist;
             else
@@ -2292,7 +2297,7 @@ void VerletRope::DetectSelfContacts()
             // by side are held apart by their particles, and correcting the
             // numerical dust between their segments as well kept a draped lead
             // awake indefinitely.
-            add(a0, a1, s, b0, b1, t, n, min_d * 0.92);
+            add(a0, a1, s, b0, b1, t, n, seg_d * 0.92);
             if (deep && !m_self_contacts.empty())
                 m_self_contacts.back().fixed = true;
         }
@@ -2444,7 +2449,7 @@ int VerletRope::ChooseContactSlot(int i, const Vector3 &p_point, const Vector3 &
         // A second plane is for a real edge, so it has to be near the first.
         // A distant one is a different surface: overwrite slot 1 instead of
         // banking a manifold spanning two places the cord cannot touch at once.
-        return p_point.distance_to(m_c_p1[i]) < m_collision_radius * 3.0 ? 2 : 1;
+        return p_point.distance_to(m_c_p1[i]) < Rad(i) * 3.0 ? 2 : 1;
     }
     return 0;
 }
@@ -2556,10 +2561,10 @@ void VerletRope::KeepTautOutside(PhysicsDirectSpaceState3D *space_state)
         {
             const Vector3 sample = seg_a.lerp(seg_b, tries[k]);
             const double d = (sample - m_mid_contact_point[s]).dot(n);
-            if (d > m_collision_radius * 3.0)
+            if (d > SegRad(s) * 3.0)
                 continue;
-            m_ray_query->set_from(sample + n * m_collision_radius);
-            m_ray_query->set_to(sample - n * (std::max(d, 0.0) + m_collision_radius * 2.0));
+            m_ray_query->set_from(sample + n * SegRad(s));
+            m_ray_query->set_to(sample - n * (std::max(d, 0.0) + SegRad(s) * 2.0));
             const Dictionary under = (g_profile_rays += 1, space_state)->intersect_ray(m_ray_query);
             if (under.is_empty() || under["normal"].operator Vector3().dot(n) <= 0.9)
                 continue;
@@ -2911,7 +2916,7 @@ bool VerletRope::PlaceEdgeContact(int s)
         // Inside the corner, but only just: a segment cutting it. One that is
         // deep in the solid (further in than the reach of any contact) is not
         // lying over this edge, however near the edge's LINE runs to it.
-        if (std::min(-w.dot(m_edge_n1[s]), -w.dot(m_edge_n2[s])) > m_collision_radius * 3.0)
+        if (std::min(-w.dot(m_edge_n1[s]), -w.dot(m_edge_n2[s])) > SegRad(s) * 3.0)
             return false;
         // The centreline is inside the corner: out along the perpendicular to
         // both the edge and the segment, on the open side. At an END of the
@@ -2930,7 +2935,7 @@ bool VerletRope::PlaceEdgeContact(int s)
     else if (dist > 1e-6)
     {
         n = w / dist;
-        if (dist > m_collision_radius * 3.0)
+        if (dist > SegRad(s) * 3.0)
             return false;
     }
     else
@@ -3017,14 +3022,14 @@ void VerletRope::FindEdgeFor(PhysicsDirectSpaceState3D *space_state, int i, cons
 {
     if (m_debug_disable & 1)
         return;
-    const double under = m_collision_radius * 0.5;
+    const double under = Rad(i) * 0.5;
     const double d = (m_points[i] - p_point).dot(p_normal);
     const Vector3 from = m_points[i] - p_normal * (d + under);
     Vector3 to = p_point - p_normal * under;
     const Vector3 along = to - from;
     if (along.length_squared() < 1e-10)
         return;
-    to += along.normalized() * m_collision_radius;
+    to += along.normalized() * Rad(i);
     m_ray_query->set_from(from);
     m_ray_query->set_to(to);
     const Dictionary hit = (g_profile_rays += 1, space_state)->intersect_ray(m_ray_query);
@@ -3071,13 +3076,13 @@ bool VerletRope::EdgeStillThere(PhysicsDirectSpaceState3D *space_state, int s)
     Vector3 inward = m_edge_dir[s].cross(n1);
     if (inward.dot(m_edge_n2[s]) > 0.0)
         inward = -inward;
-    const Vector3 on_face = m_mid_contact_point[s] + inward * (m_collision_radius * 0.5);
+    const Vector3 on_face = m_mid_contact_point[s] + inward * (SegRad(s) * 0.5);
     Vector3 point = on_face;
     Vector3 normal = n1;
-    if (!SurfaceUnder(space_state, on_face + n1 * m_collision_radius, m_collision_radius * 2.0,
+    if (!SurfaceUnder(space_state, on_face + n1 * SegRad(s), SegRad(s) * 2.0,
                       point, normal))
         return false;
-    return normal.dot(n1) > 0.98 && std::abs((point - on_face).dot(n1)) < m_collision_radius * 0.25;
+    return normal.dot(n1) > 0.98 && std::abs((point - on_face).dot(n1)) < SegRad(s) * 0.25;
 }
 
 
@@ -3111,11 +3116,11 @@ bool VerletRope::PlaneSupported(PhysicsDirectSpaceState3D *space_state, int i, V
     // From no lower than the resting height, so a particle the solve has left
     // pressed into the surface still finds its face from the front.
     const double d = (m_points[i] - r_point).dot(r_normal);
-    const double lift = std::max(0.0, m_collision_radius - d);
+    const double lift = std::max(0.0, Rad(i) - d);
     Vector3 point = r_point;
     Vector3 normal = r_normal;
     if (!SurfaceUnder(space_state, m_points[i] + r_normal * lift,
-                      lift + std::max(d, 0.0) + m_collision_radius, point, normal))
+                      lift + std::max(d, 0.0) + Rad(i), point, normal))
         return false;
     r_point = point;
     r_normal = normal;
@@ -3174,7 +3179,7 @@ void VerletRope::SweepParticleContacts(PhysicsDirectSpaceState3D *space_state, b
                         // a table corner: 14 mm kicks). Hold it off the plane
                         // where it IS, without making or keeping velocity into
                         // the surface, and let the solve own the contact.
-                        const double depth = m_collision_radius - (to - hit_point).dot(hit_normal);
+                        const double depth = Rad(i) - (to - hit_point).dot(hit_normal);
                         if (depth > 0.0)
                         {
                             const double inward = std::min(
@@ -3220,7 +3225,7 @@ void VerletRope::SweepParticleContacts(PhysicsDirectSpaceState3D *space_state, b
                 // When the sphere reports the very plane a slot already holds,
                 // that IS the surface under the particle, read by a ray once
                 // already: no second ray (most of a cord lying on a floor).
-                const double same = m_collision_radius * 0.1;
+                const double same = Rad(i) * 0.1;
                 if (keep1 && nn.dot(m_c_n1[i]) > 0.999 &&
                     std::abs((np - m_c_p1[i]).dot(m_c_n1[i])) < same)
                     fresh = 1;
@@ -3229,7 +3234,7 @@ void VerletRope::SweepParticleContacts(PhysicsDirectSpaceState3D *space_state, b
                     fresh = 2;
                 else if (nn != Vector3() && (m_points[i] - np).dot(nn) >= 0.0 &&
                     ((m_debug_disable & 4) ||
-                     SurfaceUnder(space_state, m_points[i], m_collision_radius * 1.5, np, nn)))
+                     SurfaceUnder(space_state, m_points[i], Rad(i) * 1.5, np, nn)))
                 {
                     fresh = ChooseContactSlot(i, np, nn, keep1, keep2);
                     AssignContactSlot(i, fresh, np, nn, keep1, keep2);
@@ -3299,7 +3304,7 @@ void VerletRope::SolveSegmentCollision(PhysicsDirectSpaceState3D *space_state, b
             return old_sample.distance_squared_to(old_point) <=
                        m_seg_rest[s] * m_seg_rest[s] * 4.0 &&
                    std::abs((old_sample - old_point).dot(old_normal)) <
-                       m_collision_radius * 3.0;
+                       SegRad(s) * 3.0;
         };
         if ((m_mid_contact[s] & 1) && !slot_valid(false))
             m_mid_contact[s] &= ~1;
@@ -3322,13 +3327,13 @@ void VerletRope::SolveSegmentCollision(PhysicsDirectSpaceState3D *space_state, b
             // also changes normal as the contact coordinate slides, but keeping
             // both nearby tangents pinches the segment and creates chatter.
             second = std::abs(n.dot(m_mid_contact_normal[s])) < 0.2 &&
-                     point.distance_to(m_mid_contact_point[s]) < m_collision_radius;
+                     point.distance_to(m_mid_contact_point[s]) < SegRad(s);
         }
         else
             return true; // both edge faces remain valid; keep the stable manifold
 
         const Vector3 centreline = m_points[ia].lerp(m_points[ib], t);
-        if (-(centreline - point).dot(n) > m_collision_radius * 3.0)
+        if (-(centreline - point).dot(n) > SegRad(s) * 3.0)
             return false;
         if (second)
         {
@@ -3500,12 +3505,12 @@ void VerletRope::RecoverWrongSideParticles(PhysicsDirectSpaceState3D *space_stat
             continue;
         }
         m_ray_query->set_from(m_points[prev]);
-        m_ray_query->set_to(m_points[i] + seg_vec * (m_collision_radius / seg_len));
+        m_ray_query->set_to(m_points[i] + seg_vec * (Rad(i) / seg_len));
         Dictionary entry = (g_profile_rays += 1, space_state)->intersect_ray(m_ray_query);
         const Vector3 entry_n = entry.is_empty() ? Vector3() : entry["normal"].operator Vector3();
         // Must be meaningfully behind the entered face (not a corner graze)…
         if (entry_n == Vector3() ||
-            (m_points[i] - entry["position"].operator Vector3()).dot(entry_n) > -m_collision_radius)
+            (m_points[i] - entry["position"].operator Vector3()).dot(entry_n) > -Rad(i))
         {
             m_stuck_passes[i] = 0;
             continue;
@@ -3524,7 +3529,7 @@ void VerletRope::RecoverWrongSideParticles(PhysicsDirectSpaceState3D *space_stat
             continue;
         m_stuck_passes[i] = 0;
         m_debug_recoveries += 1;
-        m_points[i] = entry["position"].operator Vector3() + entry_n * m_collision_radius;
+        m_points[i] = entry["position"].operator Vector3() + entry_n * Rad(i);
         m_prev_points[i] = m_points[i];
         m_c_flags[i] = 0;
         m_mid_contact[s] = 0;
@@ -3817,7 +3822,7 @@ void VerletRope::DepenetrateLay()
         }
         if (best >= PROBE || best_n == Vector3())
             continue;
-        m_points[i] = best_pos + best_n * m_collision_radius;
+        m_points[i] = best_pos + best_n * Rad(i);
         m_prev_points[i] = m_points[i];
     }
 }
@@ -3921,13 +3926,13 @@ void VerletRope::UpdateSleepState()
         {
             worst_contact_error = std::max(
                 worst_contact_error,
-                std::max(0.0, m_collision_radius - (m_points[i] - m_c_p1[i]).dot(m_c_n1[i])));
+                std::max(0.0, Rad(i) - (m_points[i] - m_c_p1[i]).dot(m_c_n1[i])));
         }
         if (m_c_flags[i] & 2)
         {
             worst_contact_error = std::max(
                 worst_contact_error,
-                std::max(0.0, m_collision_radius - (m_points[i] - m_c_p2[i]).dot(m_c_n2[i])));
+                std::max(0.0, Rad(i) - (m_points[i] - m_c_p2[i]).dot(m_c_n2[i])));
         }
     }
     for (int s = 0; s < static_cast<int>(m_mid_contact.size()); ++s)
@@ -3940,7 +3945,7 @@ void VerletRope::UpdateSleepState()
                                                         m_mid_contact_t[s]);
             worst_contact_error = std::max(
                 worst_contact_error,
-                std::max(0.0, m_collision_radius -
+                std::max(0.0, SegRad(s) -
                                   (p - m_mid_contact_point[s]).dot(m_mid_contact_normal[s])));
         }
         if (m_mid_contact[s] & 2)
@@ -3949,7 +3954,7 @@ void VerletRope::UpdateSleepState()
                                                         m_mid_contact_t_2[s]);
             worst_contact_error = std::max(
                 worst_contact_error,
-                std::max(0.0, m_collision_radius -
+                std::max(0.0, SegRad(s) -
                                   (p - m_mid_contact_point_2[s]).dot(m_mid_contact_normal_2[s])));
         }
     }

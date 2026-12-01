@@ -465,6 +465,24 @@ about its own cord axis moves no anchor, so the rope slept on and the wires stay
 put under a turning plug. `ribbon_twist_probe` films it (windowed only: the lay is
 drawn, not simulated).
 
+## A fray's tails have their own standoff (`fray_collision_radius`, 2026-12-01)
+
+`collision_radius` on a ribbon is its half-width, so that the outermost cord does not
+sink when the ribbon lies on edge. The tails of a fray are single cords, and they took
+the same radius: the generic component lead's (five cords, 11 mm) were held 11 mm off
+the floor while each loose phono's cord leaves it 7.2 mm up. The boot pulled the tail
+down to the plug, the floor plane pushed it back up, 4 mm a tick, and the plugs
+twitched at 0.2 m/s until the forced sleep 8 s later. A composite lead given 11 mm did
+the same; the threshold is between 8 and 9 mm.
+
+`fray_collision_radius` (0: `collision_radius`, and never more than it) is the radius
+of every particle a fray chain owns, for surface planes and for the cord against
+itself (a pair's clearance is the sum of its two radii). The trunk, the junction
+included, keeps `collision_radius`; the gather, the query shapes and `ContactReach`
+stay sized by it. `component_cable.tscn` sets 3.55 mm (2.2 mm tube + 1.35 mm): asleep
+1.5 s after landing, as the composite lead is. No other scene sets it, and a rope
+without it solves exactly as before.
+
 ## A taut cord stretches, and never goes through what it is hooked on (2026-11-14)
 
 A hand is a pin: it does not give. A cord wrapped round furniture and pulled
