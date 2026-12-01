@@ -338,6 +338,7 @@ const SPEAKER_STAND_100      := preload("res://Scenes/Objects/appliances/speaker
 const CONSOLE_STAND_SCENE    := preload("res://Scenes/Objects/stands/console_stand.tscn")
 const SPEAKER_CABLE_SCENE    := preload("res://Scenes/Objects/cables/speaker_cable.tscn")
 const STORAGE_BOX_SCENE      := preload("res://Scenes/Objects/appliances/storage_box.tscn")
+const ROBOT_GAMER_SCENE      := preload("res://Scenes/Objects/room/robot_gamer.tscn")
 const TABLE_SCENE            := preload("res://Scenes/Objects/furniture/table.tscn")
 const NIGHTSTAND_SCENE       := preload("res://Scenes/Objects/furniture/nightstand.tscn")
 const MISSION_NIGHTSTAND_SCENE := preload("res://Scenes/Objects/furniture/mission_nightstand.tscn")
@@ -601,6 +602,9 @@ const PLAIN_SCENES := {
 	"speaker_stand_120": SPEAKER_STAND_120,
 	"speaker_stand_100": SPEAKER_STAND_100,
 	"trash_can": STORAGE_BOX_SCENE,
+	"robot_gamer": ROBOT_GAMER_SCENE,
+	# Slots written while it was the xenu.robotgamer mod say this.
+	"xenu.robotgamer:robot": ROBOT_GAMER_SCENE,
 	"table": TABLE_SCENE,
 	# Pose only: how far its drawer is out is a VRSlider (VRDrawer), saved with the articulated controls.
 	"nightstand": NIGHTSTAND_SCENE,
@@ -3216,6 +3220,7 @@ static func _save_kind_rows() -> Array:
 		[WiiUGamePadCradle, "wiiu_gamepad_cradle", &"_wiiu_cradle_fields"],
 		[TVRemote, "tv_remote"],
 		[StorageBox, "trash_can"],
+		[RobotGamer, "robot_gamer"],
 		# Pose only: which lead is in which of a hub's sockets is recorded by each
 		# LEAD, naming the hub and "PortN".
 		[ILinkHub, "ilink_hub"],

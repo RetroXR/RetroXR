@@ -1292,6 +1292,8 @@ const ELECTRONICS := [
 ## The catch-all: whatever is neither furniture nor electronics.
 const OBJECTS := [
 	["Storage Box",     "trash_can"],
+	# Pick it up and pull the trigger: it plays its handheld (RobotGamer).
+	["Robot Gamer",     "robot_gamer"],
 ]
 
 ## Standalone spawnable props, shown on their own rather than under a console

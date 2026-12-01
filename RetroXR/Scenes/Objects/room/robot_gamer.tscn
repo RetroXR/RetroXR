@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/room/robot_gamer.gd" id="1_robot"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://imported-assets/room/robot_gamer/robot_gamer.glb" id="3_model"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_robot"]
+bounce = 0.0
+friction = 0.9
+
+; One box round the body, the boots to the top of the head (the GLB's bounds are
+; 169 x 300 x 162 mm, its feet on y = 0, facing +Z). A box rests flat where a hull of
+; the figure tips; it is a little inside the boots and the shoulder pads, so the
+; robot stands on its soles.
+[sub_resource type="BoxShape3D" id="Box_robot"]
+size = Vector3(0.15, 0.3, 0.13)
+
+[sub_resource type="BoxShape3D" id="Box_pointer"]
+size = Vector3(0.18, 0.32, 0.17)
+
+[node name="RobotGamer" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.6
+physics_material_override = SubResource("PhysMat_robot")
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("1_robot")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+shape = SubResource("Box_robot")
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+shape = SubResource("Box_pointer")
