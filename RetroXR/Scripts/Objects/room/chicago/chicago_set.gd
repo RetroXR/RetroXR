@@ -85,6 +85,13 @@ func _shader(shader_name: String) -> Shader:
 	return load(SHADERS + shader_name + ".gdshader") as Shader
 
 
+## A light's color. The data holds linear values (what the bake's lamps are); a Godot Color is sRGB. Handed over
+## as they were, the room's warm lamps came out orange and its night blue on everything Godot lights itself: the
+## wall switches, the outlets, the doors, whatever the player brings.
+static func _color(a: Array) -> Color:
+	return Color(float(a[0]), float(a[1]), float(a[2])).linear_to_srgb()
+
+
 static func _v3(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
@@ -256,7 +263,7 @@ func _build_lights() -> void:
 				l = o
 			_:
 				l = DirectionalLight3D.new()
-		l.light_color = Color(d["color"][0], d["color"][1], d["color"][2])
+		l.light_color = _color(d["color"])
 		l.light_energy = float(d["energy"])
 		l.light_specular = 0.4
 		l.shadow_enabled = false
@@ -286,13 +293,20 @@ func _build_probe() -> void:
 
 
 func _build_colliders() -> void:
-	var body := StaticBody3D.new()
-	body.name = "Colliders"
-	body.collision_layer = 1
-	body.collision_mask = 0
+	var body := _collider_body("Colliders", 1, data["colliders"])
 	body.add_to_group("poster_flat")
+	# The balcony's table and chair: on the Pickable layer alone, which what the player carries meets and the
+	# player's own body does not. A console stands on the table; the player walks through it.
+	_collider_body("PropColliders", 1 << 2, data.get("prop_colliders", []))
+
+
+func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = body_name
+	body.collision_layer = layer
+	body.collision_mask = 0
 	add_child(body)
-	for c: Array in data["colliders"]:
+	for c: Array in boxes:
 		var cs := CollisionShape3D.new()
 		cs.name = str(c[0])
 		var box := BoxShape3D.new()
@@ -300,6 +314,7 @@ func _build_colliders() -> void:
 		cs.shape = box
 		cs.position = _v3(c[1])
 		body.add_child(cs)
+	return body
 
 
 func _build_audio() -> void:
@@ -483,7 +498,7 @@ func _apply_state() -> void:
 		m.set_shader_parameter("room_light", _v3(st["room_light"]) if room_on else Vector3.ZERO)
 		m.set_shader_parameter("lamp_light", _v3(st["lamp_light"]) if balcony_on else Vector3.ZERO)
 	var amb: Array = data["ambient"][state]
-	_env.ambient_light_color = Color(amb[0][0], amb[0][1], amb[0][2])
+	_env.ambient_light_color = _color(amb[0])
 	_env.ambient_light_energy = float(amb[1])
 	var on := {"room": room_on, "balcony": balcony_on, "always": true}
 	for l: Light3D in _lights:

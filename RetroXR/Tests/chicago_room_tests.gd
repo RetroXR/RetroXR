@@ -129,6 +129,18 @@ func _the_set() -> void:
 	_eq(unbound, 0, "set/every texture is bound")
 	_ok(draws <= int(data["budget"]["draws"]), "set/within its draw budget", "%d of %d" % [draws, data["budget"]["draws"]])
 	_eq(set_node.get_node("Colliders").get_child_count(), (data["colliders"] as Array).size(), "set/its colliders")
+	# the balcony's table and chair hold what is put on them and do not stop the player (whose body skips Pickable)
+	var props := set_node.get_node_or_null("PropColliders") as StaticBody3D
+	_ok(props != null and props.get_child_count() == 2 and props.collision_layer == 1 << 2, "set/the table and chair are on the Pickable layer alone")
+	_ok(props != null and (props.collision_layer & 1019) == 0, "set/...which the player's body (mask 1019) does not meet")
+	# the lights for what the player brings: linear in the data, sRGB Colors here
+	var lamp := set_node.get_child(0)
+	for n: Node in set_node.get_children():
+		if n is OmniLight3D:
+			lamp = n
+			break
+	var lamp_color := Color(float(data["lights"][0]["color"][0]), float(data["lights"][0]["color"][1]), float(data["lights"][0]["color"][2])).linear_to_srgb()
+	_ok(lamp is OmniLight3D and (lamp as OmniLight3D).light_color.is_equal_approx(lamp_color), "set/a lamp's color is the data's linear color as sRGB")
 	var lights := 0
 	for n: Node in set_node.get_children():
 		if n is Light3D:

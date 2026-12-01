@@ -54,6 +54,19 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
   steam's `sqrt(cuv.y)` was NaN along every plume's foot, a black hairline on a Quest and a white bloom the size of
   a bus in the desktop's glow.
 
+## What Godot lights itself
+
+The wall switches, the outlets, the two hinged doors and whatever the player brings are lit by the set's three omnis,
+one faint directional and the environment's ambient, per light state (`room_data.json` `lights`, `ambient`); on a
+headset `RuntimePropVolume` builds the props' volume from the same. **The data's colors are LINEAR and the set turns
+them into sRGB `Color`s** (`_color`): handed over raw, the warm lamps were orange and the night blue, and a white
+switch plate read as a dull tan. The levels are set against the baked wall behind the switch plate: the plate reads
+about twice the wall with the lamps on (172 against 90 of 255) and stays findable in the dark (45 against 22).
+
+The balcony's table and chair are on a second body, `PropColliders`, on the Pickable layer alone: what the player
+puts down rests on the table's top and the chair's seat, and the player's body (mask 1019, no Pickable) walks
+through them.
+
 ## Doors, and what a save names
 
 - `Set/BalconyDoor` is a `VRSlidingDoor` (`doors.md`) built round the model's own leaf; the set hears `moved` and
