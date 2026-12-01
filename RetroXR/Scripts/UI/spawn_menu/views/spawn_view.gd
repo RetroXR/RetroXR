@@ -3858,6 +3858,35 @@ func _spawn_stage_for(btn: Control) -> MenuTileStage:
 	return stage
 
 
+## A tile that is HELD for more but has no colors to show in a strip (a speaker
+## cable's length and plugs, a cord's or an adapter's region, an extension
+## cable's length) wears the palette a game's tile wears for the same, in the
+## picture's corner. Without it nothing said the tile could be held.
+func _mark_hold(btn: Button) -> void:
+	var hold := btn.get_node_or_null("HoldPress") as HoldPress
+	if hold == null or not hold.hold_enabled or btn.has_node("HoldMark"):
+		return
+	var mark := Label.new()
+	mark.name = "HoldMark"
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.text = String.chr(MenuIcons.PALETTE)
+	mark.add_theme_font_override("font", MenuIcons.symbols())
+	mark.add_theme_font_size_override("font_size", 22)
+	mark.add_theme_color_override("font_color", MenuTheme.color(&"text_soft"))
+	mark.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	mark.add_theme_constant_override("outline_size", 5)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	mark.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	mark.offset_left = -40
+	mark.offset_top = -SPAWN_TILE_NAME - 34
+	mark.offset_right = -8
+	mark.offset_bottom = -SPAWN_TILE_NAME - 4
+	btn.add_child(mark)
+	if not btn.tooltip_text.contains("Hold") and not btn.tooltip_text.contains("hold"):
+		btn.tooltip_text = (btn.tooltip_text + ". " if not btn.tooltip_text.is_empty() else "") + "Hold for more choices."
+
+
 func _as_spawn_tile(btn: Button) -> void:
 	var title := btn.text.strip_edges().trim_prefix("+").strip_edges()
 	if btn.has_meta(META_TILE_TITLE):
@@ -3922,6 +3951,8 @@ func _as_spawn_tile(btn: Button) -> void:
 	if btn.has_meta(META_HOLD_VARIANTS):
 		btn.icon = null
 		_lay_variant_strip(btn)
+	else:
+		_mark_hold(btn)
 	# The outlet region a cord or adapter comes in: along the tile's top edge,
 	# not across its picture.
 	var region := btn.get_node_or_null("RegionMark") as Label

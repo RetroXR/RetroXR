@@ -40,6 +40,7 @@ const KIND_WORDS := {
 	"install": "installs",
 	"sync": "syncs",
 	"scrape": "scrapes",
+	"build": "3D tile builds",
 }
 
 ## A job began, moved, ended, or was taken off the record.

@@ -646,9 +646,108 @@ func _process(_delta: float) -> void:
 			_queue.remove_at(i)
 			_bake(job)
 			MenuFrameCosts.end("baker start", cost)
+	_say_activity(now)
 	if not _busy and _copies_out == 0 and _queue.is_empty() and _loading.is_empty() \
 			and _shipped_reading.is_empty():
+		# The last word before this stops: the job is not left saying it is building.
+		_activity_at = 0
+		_say_activity(now)
 		set_process(false)
+
+
+## ── On the Activity page ──────────────────────────────────────────────────────
+##
+## Things with no copy to read are BUILT, one at a time with a rest between (a
+## kind that has proved slow, six rests), so a page of them is minutes on a
+## Quest; and the line holds whatever was asked for, a page the player has left
+## included. A tile's spinning mark said none of that, so the line is a job:
+## how many wait, which is being built, and (Details) what they are.
+
+const ACTIVITY_KEY := "tiles:build"
+## How many waiting things the job's Details names.
+const ACTIVITY_NAMED := 8
+## How often the job is brought up to date: the line is walked to count it.
+const ACTIVITY_EVERY_MS := 250
+
+var _building: Dictionary = {}
+var _activity_at := 0
+var _activity_built := 0
+
+
+## The queued jobs that will be BUILT (no copy to read), in the order they go.
+func _waiting_builds() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for job: Dictionary in _queue:
+		if _copy_route(job).is_empty():
+			out.append(job)
+	return out
+
+
+func _say_activity(now: int) -> void:
+	if shipping or now < _activity_at:
+		return
+	_activity_at = now + ACTIVITY_EVERY_MS
+	var waiting := _waiting_builds()
+	var live := ActivityLog.is_live(Activity.job(ACTIVITY_KEY))
+	if waiting.is_empty() and not _busy:
+		if live:
+			# Off the page once the line is empty: a finished row for every page
+			# visited would bury what matters there.
+			print("[Thumbs] the 3D tiles' line is empty: %d built" % _activity_built)
+			Activity.done(ACTIVITY_KEY, "%d built" % _activity_built)
+			Activity.dismiss(ACTIVITY_KEY)
+		_activity_built = 0
+		return
+	var detail := ""
+	if _busy and not _building.is_empty():
+		detail = "Building " + build_line(_building)
+	elif now < _next_at_msec:
+		detail = "Next in %d s: one at a time, so the headset does not stutter" % ceili((_next_at_msec - now) / 1000.0)
+	elif now < _quiet_until_msec:
+		detail = "Waiting for the list to stop moving"
+	var total := _activity_built + waiting.size() + (1 if _busy else 0)
+	var how_far := float(_activity_built) / float(maxi(total, 1))
+	var parts: Array = []
+	if _busy and not _building.is_empty():
+		parts.append({"title": build_line(_building), "detail": "Building now", "figure": "", "progress": -1.0})
+	for job: Dictionary in waiting.slice(0, ACTIVITY_NAMED):
+		parts.append({"title": build_line(job), "detail": "", "figure": "", "progress": -1.0})
+	if waiting.size() > ACTIVITY_NAMED:
+		parts.append({"title": "and %d more" % (waiting.size() - ACTIVITY_NAMED), "detail": "", "figure": "", "progress": -1.0})
+	var figure := "%d waiting" % waiting.size()
+	if not live:
+		print("[Thumbs] building 3D tiles: %d waiting" % waiting.size())
+		Activity.begin(ACTIVITY_KEY, "build", "Building 3D tiles", {"detail": detail, "figure": figure,
+			"progress": how_far, "cancel": Callable(self, "drop_builds")})
+	else:
+		Activity.update(ACTIVITY_KEY, how_far, detail, figure)
+	Activity.set_parts(ACTIVITY_KEY, parts)
+
+
+## Out of the tree (the menu goes with the player on a room change) nothing is
+## built, so the job does not stay up saying it is; back in, it starts again.
+func _exit_tree() -> void:
+	if ActivityLog.is_live(Activity.job(ACTIVITY_KEY)):
+		print("[Thumbs] the menu's baker left the tree: building 3D tiles paused")
+		Activity.cancelled(ACTIVITY_KEY)
+	_activity_built = 0
+	_activity_at = 0
+
+
+## The Activity job's Cancel: what is waiting to be built is let go. A tile on
+## screen asks again when it is next placed; one on a page left behind does not.
+func drop_builds() -> void:
+	var dropped := 0
+	var kept: Array[Dictionary] = []
+	for job: Dictionary in _queue:
+		if _copy_route(job).is_empty():
+			_queued.erase(job["key"])
+			dropped += 1
+		else:
+			kept.append(job)
+	_queue = kept
+	print("[Thumbs] %d 3D tiles waiting to be built let go (Activity: Cancel)" % dropped)
+	_activity_at = 0
 
 
 ## ── Copies: several at once ───────────────────────────────────────────────────
@@ -819,6 +918,7 @@ func _ensure_stage() -> void:
 
 func _bake(job: Dictionary) -> void:
 	_busy = true
+	_building = job
 	var key: String = job["key"]
 	var rom_path: String = job["rom_path"]
 	# A kind of thing that has proved slow to build is not built again on a
@@ -983,6 +1083,7 @@ func _bake(job: Dictionary) -> void:
 		_hand_over(job, thing)
 		_say_steps(("copy of " if from_twin else "") + rom_path, build_ms, build_frames, enter_ms, pose_ms, (Time.get_ticks_usec() - hand0) / 1000.0)
 		_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
+		_activity_built += 1
 		_busy = false
 		return
 	if not _frame(thing, kind):

@@ -616,6 +616,24 @@ func _group_wanted() -> void:
 		"wanted/a copy is handed to its tile with no picture stage made")
 	copy.free()
 	fresh.queue_free()
+	# What waits to be BUILT is a job on the Activity page: how many, which, and
+	# Cancel lets them go; an empty line takes the job off the page.
+	var line := MenuThumbBaker.new()
+	for name: String in ["Alpha", "Beta", "Gamma"]:
+		var waits := {"key": "thing:t_" + name, "rom_path": "token:zz_" + name, "systemid": "", "label": name,
+			"as_case": false, "token": "zz_" + name.to_lower(), "only_thing": true}
+		line._queue.append(waits)
+		line._queued[waits["key"]] = true
+	line._say_activity(1)
+	var building := Activity.job(MenuThumbBaker.ACTIVITY_KEY)
+	_ok(ActivityLog.is_live(building) and str(building["figure"]) == "3 waiting" and (building["parts"] as Array).size() == 3
+		and str((building["parts"] as Array)[0]["title"]).ends_with("Alpha"),
+		"wanted/things waiting to be built are a job on the Activity page, each named in its Details", str(building))
+	line.drop_builds()
+	_ok(line._queue.is_empty() and line._queued.is_empty(), "wanted/its Cancel lets every waiting build go")
+	line._say_activity(1)
+	_ok(not Activity.has_job(MenuThumbBaker.ACTIVITY_KEY), "wanted/with nothing left to build the job leaves the page")
+	line.free()
 	MenuThumbBaker.curtain_only = -1
 	MenuThumbBaker.curtain_up = -1
 	if not had_no_twins:
@@ -671,6 +689,15 @@ func _group_local_counts() -> void:
 		await get_tree().process_frame
 	_ok(view._local_counts.has("nes") and view._local_count_task == -1,
 		"local_counts/and its number lands back on the view")
+	# A tile that is held for more and has no colors to show (the speaker cable's
+	# length and plugs) wears the palette mark; a plain one does not.
+	var speaker := view._spawn_tab_button(["RCA Speaker Cable", "speaker_cable"])
+	var plain := view._spawn_tab_button(["Ethernet Hub", "ethernet_hub"])
+	for btn: Button in [speaker, plain]:
+		view.add_child(btn)
+		view._as_spawn_tile(btn)
+	_ok(speaker.has_node("HoldMark") and speaker.tooltip_text.contains("Hold") and not plain.has_node("HoldMark"),
+		"local_counts/a tile that can be held says so with the palette, one that cannot does not", speaker.tooltip_text)
 
 	var browser := SystemGridBrowser.new()
 	add_child(browser)

@@ -299,6 +299,17 @@ with nothing to press. They are JOBS on one record now, and a line with no job b
   `ScreenscraperClient.MEDIA_WORDS`) and a last "N waiting" row naming the next five
   (`SpawnMenu2D.scrape_parts`, pushed on `item_changed` and `progress`). Gaining parts is a
   change of the page's SHAPE (`+p`), or the row never grows its button.
+- **Building 3D tiles is a job** (`MenuThumbBaker.ACTIVITY_KEY`, kind `build`): how many
+  things wait to be BUILT (no copy to read), which is being built, or how long until the
+  next (a slow kind rests 6 x 900 ms on a Quest), and Details naming them by `build_line`.
+  The line holds a page the player has LEFT too, which nothing said: a Quest with thirty
+  adapter mods and no previews in them spun the Power tab's tiles for minutes while the
+  player looked at Electronics (2026-12-02). Cancel (`drop_builds`) lets the waiting builds
+  go; a tile on screen asks again. The job leaves the page when the line is empty, and
+  when the baker leaves the tree.
+- **A held tile with no colors wears the palette** (`SpawnMenuSpawnView._mark_hold`): the
+  speaker cable, the power rows and the extension cable open a picker when held and said
+  nothing of it; the game tiles' mark is the one used.
 - **Per-key cancel and retry** were added where a row needs them: `RommDownloader.cancel`
   / `retry`, `CoreDownloadManager.cancel` / `retry`, `FirmwareInstaller.retry` (it had
   `cancel`), each with a `*_queued` signal for a job that has to wait. A BIOS cell's cancel
