@@ -178,20 +178,22 @@ editor converts project files. Test from a copy:
    smear; the general fix is the engine's transparent pass writing the RR guides.
 5. Godot 4.8-dev logs ~11k "causing RenderingServer synchronizations" warnings a
    run with RetroXR's separate render thread, raster or traced alike.
-9. **The 3D menu tiles crash the engine -- OPEN, and why v0.16.0 shipped no RTX build** (2026-12-02).
-   An exported v0.16.0 on template `2e7fc312f7` died 20-30 s after launch, every run, while the menu built
-   its 3D tile copies (`[Activity] running tiles:build`). The last line before it is
-   `Dumped failed shader to: …/rt_shader_hg10_v0_closest_hit.glsl` (a hit shader that does not compile,
-   problem 4); the release template then dies with nothing logged. The editor binary (`6398e7e86`) running
-   the same boot crashes with a backtrace: access violation in `InstanceUniforms::get_property_list`
-   (`servers/rendering/instance_uniforms.cpp:147`) from `CommandQueueMT::_flush` on the render thread
-   (minidumps in `%APPDATA%/RetroXR-RTX/logs/`). `thread_model.windows=1` (render on the main thread) did
-   NOT help: it died at 20 s. With `menu_live_3d` false in that user dir it ran 3 min clean, so it is the
-   tile copies (`MenuTileStage` / `MenuThumbBaker`), not the room. The earlier tests here predate 3D tiles.
-   Next: reproduce with a debug template and find which tile material's instance uniforms are walked while
-   being changed (or freed), and whether the failed hit shader leaves a half-built `InstanceUniforms`.
+9. **The 3D menu tiles crashed the engine -- FIXED** (engine `74f4cceafe`, 2026-12-02, upstream's
+   `1b414da560` cherry-picked). NVIDIA's branch was cut from 4.8-dev master before upstream fixed a
+   use-after-return: `instance_geometry_get_shader_parameter_list` and
+   `canvas_item_get_instance_shader_parameter_list` take an OUT pointer (`List<PropertyInfo> *`) but were
+   `FUNC2C`, which off the render thread only PUSHES the call and returns. The caller's stack `List` is gone
+   when the render thread runs `InstanceUniforms::get_property_list` and pushes into it: an access violation
+   at `instance_uniforms.cpp:147` from `CommandQueueMT::_flush`. RetroXR reaches it through the 3D menu tile
+   copies, which walk a copy's properties (a `GeometryInstance3D` lists its instance shader parameters)
+   off the main thread (`MenuThumbBaker._save_twin`, "copied PowerCord: 4 parts"). Stock 4.7.2 has the fix
+   (`c1bef1e2c4`, `FUNC2SC`: push and wait), which is why only the RTX build died. The release template
+   died with nothing logged 20-30 s after launch, 3 runs of 3, right after a
+   `Dumped failed shader … closest_hit.glsl` (problem 4, unrelated and not fatal); the safe thread model did
+   not help, because a WORKER thread still pushes. With `74f4cceafe` the same v0.16.0 export, live 3D on,
+   ran 180 s with the copy made. No other `FUNC?C` in `servers/` takes a pointer.
 
-## Making a release build (2026-12-02; not shipped, problem 9)
+## Making a release build (2026-12-02; v0.16.0's was held for problem 9, fixed since)
 
 What the v0.16.0 attempt did, so the next one starts here:
 
