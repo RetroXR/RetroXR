@@ -278,7 +278,10 @@ not a crash. Delete the lldb-server copy from the app dir afterwards.
 
 A Quest bug report (`adb bugreport`, or the headset's own, a zip) keeps native crashes in
 `FS/data/tombstones/tombstone_NN`: `Cmdline: com.xenu.retroxr`, the crashing thread, the
-signal, registers and a backtrace (no `logs:` section on Horizon OS). The engine frames have
+signal, registers and a backtrace (no `logs:` section on Horizon OS). **A release's engine
+symbols are a PRIVATE draft release, `symbols-v<ver>`** (release.yml, since 2026-12-02; never an asset
+of the public release, which v0.16.0 briefly had: its zip is kept off-repo by hand):
+`llvm-symbolizer --obj=libgodot_android.so 0x<pc> …` with the one in it. The engine frames have
 no names because the shipped library is stripped (`.dynsym` only), but it is built with
 plain `-s` and no LTO, so **relinking `~/godot/bin/obj` without `-s` gives the same code with
 symbols**: `scons -n verbose=yes platform=android arch=arm64 target=template_release

@@ -1275,11 +1275,31 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # The Quest engine's debug symbols, for symbolizing a headset's tombstones.
+          # The Quest engine's debug symbols, for symbolizing a headset's tombstones, are
+          # NEVER a public asset (v0.16.0 shipped them on the release page; they came off
+          # by hand). They leave dist/ before anything is published and go to a DRAFT
+          # release, symbols-$TAG: visible only to the repository's writers, and a draft
+          # makes no git tag, so it neither shows on the releases page nor runs this
+          # workflow. A failure there warns and never blocks the real release.
+          mkdir -p private-symbols
           for f in dist/libgodot_android-*-symbols.zip; do
-            if [ -e "$f" ]; then mv -v "$f" "dist/RetroXR-v$VER-quest-engine-symbols.zip"; fi
+            if [ -e "$f" ]; then mv -v "$f" "private-symbols/RetroXR-v$VER-quest-engine-symbols.zip"; fi
           done
-          ls -la dist
+          if ls dist | grep -qi symbols; then echo "::error::debug symbols left in dist/"; exit 1; fi
+          ls -la dist private-symbols
+          if [ -n "$(ls -A private-symbols)" ]; then
+            if gh release view "symbols-$TAG" > /dev/null 2>&1; then
+              gh release upload "symbols-$TAG" private-symbols/* --clobber \
+                || echo "::warning::could not refresh the private symbols draft symbols-$TAG"
+            else
+              gh release create "symbols-$TAG" --draft --target "$GITHUB_SHA" \
+                --title "Quest engine symbols for $TAG (private draft, never publish)" \
+                --notes "Debug symbols of the Quest engine shipped in $TAG, for symbolizing tombstones. Keep this a draft." \
+                private-symbols/* \
+                || echo "::warning::could not make the private symbols draft symbols-$TAG"
+            fi
+            gh release view "symbols-$TAG" --json isDraft --jq '"symbols-'"$TAG"' draft: \(.isDraft)"' || true
+          fi
           PREV=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
           [ -z "$PREV" ] && PREV=$(git rev-list --max-parents=0 HEAD)
           cat > notes.md << 'NOTES'
