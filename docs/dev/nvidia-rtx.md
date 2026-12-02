@@ -178,6 +178,49 @@ editor converts project files. Test from a copy:
    smear; the general fix is the engine's transparent pass writing the RR guides.
 5. Godot 4.8-dev logs ~11k "causing RenderingServer synchronizations" warnings a
    run with RetroXR's separate render thread, raster or traced alike.
+9. **The 3D menu tiles crash the engine -- OPEN, and why v0.16.0 shipped no RTX build** (2026-12-02).
+   An exported v0.16.0 on template `2e7fc312f7` died 20-30 s after launch, every run, while the menu built
+   its 3D tile copies (`[Activity] running tiles:build`). The last line before it is
+   `Dumped failed shader to: …/rt_shader_hg10_v0_closest_hit.glsl` (a hit shader that does not compile,
+   problem 4); the release template then dies with nothing logged. The editor binary (`6398e7e86`) running
+   the same boot crashes with a backtrace: access violation in `InstanceUniforms::get_property_list`
+   (`servers/rendering/instance_uniforms.cpp:147`) from `CommandQueueMT::_flush` on the render thread
+   (minidumps in `%APPDATA%/RetroXR-RTX/logs/`). `thread_model.windows=1` (render on the main thread) did
+   NOT help: it died at 20 s. With `menu_live_3d` false in that user dir it ran 3 min clean, so it is the
+   tile copies (`MenuTileStage` / `MenuThumbBaker`), not the room. The earlier tests here predate 3D tiles.
+   Next: reproduce with a debug template and find which tile material's instance uniforms are walked while
+   being changed (or freed), and whether the failed hit shader leaves a half-built `InstanceUniforms`.
+
+## Making a release build (2026-12-02; not shipped, problem 9)
+
+What the v0.16.0 attempt did, so the next one starts here:
+
+- `scons platform=windows target=template_release -j18` in `~/godot-rtx` (~25 min cold) gives
+  `bin/godot.windows.template_release.x86_64.exe`; the engine-rtx workflow's `targets: template_release`
+  does the same in CI.
+- Export from a FRESH detached worktree of the release tag (`git worktree add --detach
+  ~/RetroXR-rtx-release v0.16.0`, then `git submodule update --init --recursive`), never the main checkout
+  or `~/RetroXR-rtx`. `Tools/build.py windows --target both` there. Edits, committed on the detached HEAD
+  and tagged `v0.16.0-rtx` locally (never pushed: a `v*` tag runs release.yml), so the build stamp says
+  `v0.16.0-rtx` and not `-dirty`: `config/use_custom_user_dir=true` +
+  `custom_user_dir_name="RetroXR-RTX"` (4.8 writes user:// resources, menu tile copies among them, that
+  4.7 need not read back; the data root is shared, a relocated one is not followed), and the
+  "Windows Desktop" preset's `custom_template/release` pointing at the RTX template. Import with the RTX
+  editor (`--import`, then `--editor --quit` twice: 0 errors), export, and check the exe names the
+  template's commit. The export log's parse errors are DevTools probes and one test suite
+  (`archive_safety_tests`: 4.8 rejects `char(0)`), none in the game.
+- Beside the exe: every DLL in `~/godot-rtx/bin` (Streamline `bin/x64`, the three `nvngx_dlss*` held to
+  engine-rtx.yml's SHA-256s, Godot's D3D12 DLLs), NVIDIA's two licence texts (DLSS/RTX SDKs from
+  `NVIDIA/DLSS` at the DLSS tag, Streamline's `license.txt` at its tag) and a readme.
+- **The DLSS licence (NVIDIA RTX SDKs License 7.1) wants attribution**: DLSS and the NVIDIA marks on the
+  splash, the About box and the credits; naming NVIDIA as supplier on a website needs NVIDIA's written
+  approval (7.1 a). The About tab's NVIDIA section (`SpawnMenuAboutView.NVIDIA_SECTION`, shown only when
+  the engine has the `Streamline` singleton, `welcome_tests`) is the About/credits part; the splash logo
+  is not done.
+- Asset name must NOT start `RetroXR-win-` (`UpdatePlan.pick_asset` takes the first such zip, so the
+  updater could install the RTX build over the regular one): `RetroXR-RTX-windows-x86_64-<ver>-experimental.zip`.
+- The desktop is often LOCKED for a background session: a screen grab is all black. Save the root
+  viewport from inside the game instead.
 
 Headset: impossible (no stereo). A shipped build would need the fork on 4.7.2 or
 RetroXR on 4.8, and the Streamline DLLs (NVIDIA's licence) in the Windows package.
