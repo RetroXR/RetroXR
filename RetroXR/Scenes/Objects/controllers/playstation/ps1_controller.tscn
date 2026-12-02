@@ -7,9 +7,11 @@
 [ext_resource type="PackedScene" path="res://imported-assets/controllers/playstation/ps1_pad.glb" id="5_ps1model"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
-friction = 0.8
 
 ; The whole pad, grips included: 145 x 45 x 92 mm, measured off the asset.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.1449, 0.0446, 0.0916)
 
@@ -19,8 +21,7 @@ collision_mask = 196613
 mass = 0.2
 physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_ps1script")
 plug_mesh_path = "res://Scenes/Objects/controllers/playstation/ps1_plug.res"
 systemid = "psx"

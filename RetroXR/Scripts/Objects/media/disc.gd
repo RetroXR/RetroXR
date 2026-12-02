@@ -83,6 +83,12 @@ func _platter_for(d: float) -> ArrayMesh:
 ## instance in the room.
 func _apply_system_size() -> void:
 	var d := MediaDimensions.disc_diameter(systemid)
+	# Polycarbonate, 1.2 mm thick, less the 15 mm hole: a 120 mm CD is 16 g, an
+	# 80 mm GameCube disc 7 g. The scene sets none, so a disc weighed Godot's 1 kg.
+	var kg := maxf(0.002, PI * (d * d - 0.015 * 0.015) / 4.0 * 0.0012 * 1200.0)
+	if not is_equal_approx(mass, kg):
+		mass = kg
+		print_verbose("[Disc] %s (%s): mass %.3f kg from %.0f mm" % [name, systemid, kg, d * 1000.0])
 
 	var body := get_node_or_null("DiscMesh") as MeshInstance3D
 	if body != null:

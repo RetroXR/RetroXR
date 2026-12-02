@@ -20,7 +20,8 @@
 [ext_resource type="ArrayMesh" path="res://Scenes/Objects/controllers/wii/wiimote_trigger.res" id="20_trigger"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_wm"]
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.036, 0.03, 0.148)
@@ -249,8 +250,7 @@ collision_mask = 196613
 mass = 0.15
 physics_material_override = SubResource("PhysMat_wm")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_wmscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=862073052]

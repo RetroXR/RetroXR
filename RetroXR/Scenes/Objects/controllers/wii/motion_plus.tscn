@@ -8,7 +8,6 @@
 [ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="6_snapzone"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_mp"]
-friction = 0.8
 
 ; 35.5 x 24.5 x 45.5 mm, on the remote's own axes, long axis on Z.
 ;
@@ -34,6 +33,9 @@ friction = 0.8
 ; Slightly narrower and a good deal shallower than the 36 x 30 remote, which is
 ; what the real dongle is: it steps in a fraction all round so the joint reads as
 ; two parts rather than one continuous block.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.0355, 0.0245, 0.0455)
 
@@ -79,8 +81,7 @@ collision_mask = 196613
 mass = 0.05
 physics_material_override = SubResource("PhysMat_mp")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_mpscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

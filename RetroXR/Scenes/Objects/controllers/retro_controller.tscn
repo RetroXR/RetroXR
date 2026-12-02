@@ -26,7 +26,8 @@
 [ext_resource type="ArrayMesh" path="res://imported-assets/controllers/retropad/pad/CordBoot.res" id="pad_CordBoot"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.152, 0.026, 0.064)
@@ -119,8 +120,7 @@ collision_mask = 196613
 mass = 0.2
 physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_ctrlscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=579109256]

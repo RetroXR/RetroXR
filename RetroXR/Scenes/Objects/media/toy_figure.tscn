@@ -5,17 +5,18 @@
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_high"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obj"]
-friction = 0.8
 
 ; A figure (ToyFigure): an amiibo, a Skylander, an Infinity figure or a Dimensions tag, its shapes and look built from its dump.
+bounce = 0.25
+friction = 0.4
+
 [node name="ToyFigure" type="RigidBody3D"]
 collision_layer = 4
 collision_mask = 196613
 mass = 0.03
 physics_material_override = SubResource("PhysicsMaterial_obj")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_obj")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

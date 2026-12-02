@@ -39,16 +39,15 @@ size = Vector3(0.18, 0.25, 0.005)
 size = Vector3(0.01, 0.25, 0.02)
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_book"]
-bounce = 0.0
-friction = 0.8
+bounce = 0.05
+friction = 0.5
 
 [node name="PDFBook" type="RigidBody3D" groups=["book"]]
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_book")
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_bookscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

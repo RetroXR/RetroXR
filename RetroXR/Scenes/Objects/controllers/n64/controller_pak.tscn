@@ -8,7 +8,6 @@
 [ext_resource type="Material" path="res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres" id="9_plastic"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_pak"]
-friction = 0.8
 
 ; 60 x 26 x 26 mm, inserted UPWARDS into the expansion bay on the underside of
 ; the controller's centre prong, so the pak hangs below the pad once seated.
@@ -40,6 +39,9 @@ friction = 0.8
 ;   face                 0.0020
 ;   outer end -0.0160 ..  0.0020   (57 x 26, all that shows)
 ;   label               -0.0070
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.057, 0.018, 0.026)
 
@@ -58,8 +60,7 @@ collision_mask = 196613
 mass = 0.04
 physics_material_override = SubResource("PhysMat_pak")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_pakscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

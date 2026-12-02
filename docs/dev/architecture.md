@@ -196,6 +196,39 @@ the screens, so it works by pointer and with "Press by Touch" off): on by defaul
 it overrides `screen_self_lit()` and offers no "Self-Lit Screen". Saved per object as
 `screen_light: false` (absent = on); cosmetic, not on the wire. `system_tests screen_lit/`.
 
+### Loose objects fall and fly as real ones do (2026-12-02)
+
+Every loose body used to carry `linear_damp = 5` / `angular_damp = 8` (from the initial commit):
+a terminal speed of g/5 = 2 m/s, a throw dead in 0.2 s, spin gone in 90 ms, `bounce = 0` and every
+cart and disc at Godot's default 1 kg. That is what made tossing anything feel rigid. Now the media,
+controllers and paks, hand-held peripherals, consoles, expansions, covers, stands and cells carry:
+
+- **No air drag**: `linear_damp` 0, `angular_damp` 0, except things that ROLL (discs, LPs, cells:
+  `angular_damp` 0.4, because Jolt has no rolling resistance and a disc on its edge rolls for ever).
+  Sleep (0.15 / 0.1 in `project.godot`) is what settles a thing at rest, not drag.
+- **Plastic surfaces**: friction 0.4, bounce 0.25 (discs 0.35 / 0.3); rubber feet 0.9 / 0.1 (console
+  stand, GamePad cradle, sensor bar), consoles and the keyboard 0.6 / 0.1, a book 0.5 / 0.05, cells
+  their own 0.7 / 0.1. **Godot's Jolt takes the LOWER friction and ADDS the bounces** (clamped to 1,
+  `modules/jolt_physics/spaces/jolt_space_3d.cpp`), not Jolt's own sqrt/max: every room surface is
+  bounce 0, so the object's own value is the whole bounce, and its friction is what it gets on any
+  surface of 0.4 or more.
+- **Real mass**: a cart is its `MediaDimensions` box at 500 kg/m³ (`RetroCartridge.SHELL_DENSITY`,
+  a hollow shell with a board: NES 137 g, 32X 70 g, GBA 9 g), a game disc 1.2 mm of polycarbonate
+  over its diameter (`RetroDisc._apply_system_size`), fixed ones in their scenes. A light thing no
+  longer counts as a `HeldObjectPhysics` lift-out SUPPORT (`LIFT_SUPPORT_KG` 1.0): every cart did.
+- **`continuous_cd`** on all of them: at 90 Hz a 10 m/s throw moves 11 cm a tick.
+- **Throws**: the headset hand averages 7 physics ticks (xr-tools `velocity_samples`, a local patch;
+  was 5), the desktop hand now throws too (`DesktopPickup._throw_averager`: under 0.4 m/s is a
+  set-down, capped 6 m/s / 12 rad/s; a floor placement, a snap zone or the companion slot still
+  release at rest).
+
+Left damped on purpose: cords and plugs (their damping is part of the rope tuning, `rope.md`), the
+poster and printer paper (paper does fall slowly), furniture, appliances, power bricks, the TV, the
+arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tuned around it).
+`DevTools`/mod scenes set their own. `loose_physics_tests` holds the line: a real cartridge dropped
+1 m lands at gravity's speed, clacks, sleeps, and a 3 m/s throw carries 1.27 m (with the old drag:
+1.87 m/s, 0.54 m).
+
 ## Dependencies
 
 - **Copy All Errors 1.0.1** — MIT editor plugin in `RetroXR/addons/copy_all_errors/`,

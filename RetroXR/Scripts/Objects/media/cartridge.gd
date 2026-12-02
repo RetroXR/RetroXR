@@ -613,6 +613,22 @@ func _has_box_size() -> bool:
 	return MediaDimensions.has_cart_size(systemid)
 
 
+## Effective density of a moulded cartridge: a hollow shell with a board inside. Fitted to real
+## weights against CART_SIZES (NES ~130 g, SNES ~115 g, Genesis ~70 g, GBA ~10 g all land within
+## about 20%), so one number covers every system and a mod's shell.
+const SHELL_DENSITY := 500.0
+
+
+## The cart's real weight from its size. The scene sets none, so every cart weighed Godot's
+## default 1 kg: it shoved whatever it hit and counted as a "support" HeldObjectPhysics lifts
+## things out of.
+func _apply_media_mass(s: Vector3) -> void:
+	var kg := maxf(0.002, s.x * s.y * s.z * SHELL_DENSITY)
+	if not is_equal_approx(mass, kg):
+		mass = kg
+		print_verbose("[Cartridge] %s (%s): mass %.3f kg from %s" % [name, systemid, kg, s])
+
+
 ## Resize the generic cartridge to this system's real-world dimensions
 ## (MediaDimensions.CART_SIZES). All mesh/shape resources are DUPLICATED before
 ## mutation — tscn sub_resources are shared across instances, so editing them
@@ -621,6 +637,7 @@ func _apply_system_size() -> void:
 	if not _has_box_size():
 		return
 	var s := _cart_size()
+	_apply_media_mass(s)
 
 	var body := get_node_or_null("CartridgeMesh") as MeshInstance3D
 	if body and body.mesh is BoxMesh:

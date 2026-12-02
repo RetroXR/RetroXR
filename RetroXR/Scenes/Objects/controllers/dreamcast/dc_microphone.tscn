@@ -7,7 +7,6 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="5_lhand"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_dcmic"]
-friction = 0.8
 
 ; The Dreamcast Microphone (HKT-7200). 47 mm wide because it goes into the same
 ; socket as a VMU, shorter in the body than either card or pack, and with a
@@ -24,6 +23,9 @@ friction = 0.8
 ; see the note in jump_pack.tscn, which this follows exactly. The body is 40 mm
 ; long, so it spans 0..40 and the connector lands at +42.5 mm, where the card's
 ; is.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="Box_dcmic_body"]
 size = Vector3(0.047, 0.04, 0.02)
 
@@ -73,8 +75,7 @@ collision_mask = 196613
 mass = 0.045
 physics_material_override = SubResource("PhysMat_dcmic")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_dcmic")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

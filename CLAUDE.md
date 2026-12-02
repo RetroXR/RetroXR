@@ -227,6 +227,10 @@ PowerShell buffers output until exit.
   then a silent death seconds later with nothing logged. `_init_points()` must follow in the
   SAME frame; a `call_deferred` re-lay is already too late. Unfixed in the extension (§2r).
 - A cord leaves a body along its anchor's local **-Z**; assert the exit direction by SIGN.
+- **A loose object carries no air drag** (`linear_damp` 0; `angular_damp` 0, or 0.4 for a thing that
+  rolls), a real mass, `continuous_cd`, and plastic friction 0.4 / bounce 0.25 — never the old
+  5 / 8 damping, which made every toss rigid. Godot's Jolt takes the LOWER friction and ADDS bounces
+  (architecture.md "Loose objects", `loose_physics_tests`). Cords, plugs and furniture keep theirs.
 - No two same-facing coplanar faces on a generated mesh (z-fights); measure printed widths,
   never trust one from a comment.
 

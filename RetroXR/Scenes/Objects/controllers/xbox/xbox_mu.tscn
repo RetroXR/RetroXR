@@ -7,7 +7,6 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="5_lhand"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_mu"]
-friction = 0.8
 
 ; 40 x 50 x 12 mm and 25 g. AN ESTIMATE, not a measurement: nobody here has put
 ; callipers on an Xbox Memory Unit, and the pad it goes into is the primitive
@@ -23,6 +22,9 @@ friction = 0.8
 ;   of the slot; see jump_pack.tscn.
 ;
 ; The connector is the VMU's, to the millimetre, because it is the same socket.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="Box_mu_body"]
 size = Vector3(0.04, 0.05, 0.012)
 
@@ -60,8 +62,7 @@ collision_mask = 196613
 mass = 0.025
 physics_material_override = SubResource("PhysMat_mu")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_muscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

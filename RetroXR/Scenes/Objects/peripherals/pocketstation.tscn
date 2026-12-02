@@ -15,20 +15,20 @@ size = Vector3(0.042, 0.0135, 0.064)
 size = Vector3(0.046, 0.017, 0.068)
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ps"]
-bounce = 0.0
-friction = 0.8
 
 ; A memory card first: the console's slot takes anything in "memory_card" whose
 ; family is its own. It lies as a handheld does, its buttons toward the player (+Z)
 ; and its lettering the right way up, as everything the menu pictures does; the
 ; CardSeat below turns it half round in a slot, card edge leading in along -Z.
+bounce = 0.25
+friction = 0.4
+
 [node name="PocketStation" type="RigidBody3D" groups=["memory_card"]]
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_ps")
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_ps")
 card_label = "POCKETSTATION"
 

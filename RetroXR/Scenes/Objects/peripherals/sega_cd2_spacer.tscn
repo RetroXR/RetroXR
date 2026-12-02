@@ -7,7 +7,8 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="5_lhand"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_spacer"]
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="StandardMaterial3D" id="Mat_shell"]
 albedo_color = Color(0.07, 0.07, 0.075, 1)
@@ -72,8 +73,7 @@ collision_mask = 196613
 mass = 0.12
 physics_material_override = SubResource("PhysMat_spacer")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_spacer")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

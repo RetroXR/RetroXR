@@ -14,16 +14,16 @@ size = Vector3(0.188, 0.104, 0.025)
 size = Vector3(0.198, 0.114, 0.031)
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_tape"]
-bounce = 0.0
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [node name="VCRTape" type="RigidBody3D" groups=["vcr_tape"]]
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_tape")
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+mass = 0.22
+continuous_cd = true
 script = ExtResource("1_tapescript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

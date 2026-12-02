@@ -8,7 +8,6 @@
 [ext_resource type="Material" path="res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres" id="9_plastic"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_pak"]
-friction = 0.8
 
 ; The Rumble Pak (NUS-013): a neck that fills the expansion bay and a fat
 ; battery box below it holding two AAAs. That bulge is the whole silhouette of
@@ -26,6 +25,9 @@ friction = 0.8
 ;   face                 0.0020
 ;   neck     -0.0080 ..  0.0020   (57 x 26, the lip that caps the port)
 ;   battery  -0.0380 .. -0.0080   (60 x 28, the bulge)
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.06, 0.04, 0.03)
 
@@ -57,8 +59,7 @@ collision_mask = 196613
 mass = 0.07
 physics_material_override = SubResource("PhysMat_pak")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_pakscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

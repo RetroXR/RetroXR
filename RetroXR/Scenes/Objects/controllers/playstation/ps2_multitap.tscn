@@ -8,22 +8,22 @@
 size = Vector3(0.14, 0.031, 0.078)
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ps2mt"]
-bounce = 0.0
-friction = 0.8
 
 ; Sony's PlayStation 2 Multitap (SCPH-10090): a black ribbed box, A and B on one
 ; long face and C and D on the other, each a controller socket under a memory
 ; card slot, and one cord from a short end whose connector fills a console's
 ; controller port and the card slot above it. Built in code; see
 ; ps2_multitap.gd, which also places CableAttachPoint (its -Z out of the -X end).
+bounce = 0.25
+friction = 0.4
+
 [node name="Ps2Multitap" type="RigidBody3D"]
 collision_layer = 4
 collision_mask = 196613
 mass = 0.3
 physics_material_override = SubResource("PhysMat_ps2mt")
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_ps2mt")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

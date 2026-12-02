@@ -9,7 +9,6 @@
 [ext_resource type="Material" path="res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres" id="9_plastic"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_pak"]
-friction = 0.8
 
 ; The Transfer Pak (NUS-019): a plug into the controller's expansion bay, and a
 ; body deep enough to swallow most of a Game Boy cartridge.
@@ -41,6 +40,9 @@ friction = 0.8
 ;   face                 0.0020
 ;   body     -0.0260 ..  0.0020   (63 wide x 52 deep, centred 14 mm rearward)
 ;   cart slot           -0.0213   (a cartridge's ORIGIN, lying flat on the clear floor)
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.063, 0.028, 0.052)
 
@@ -73,8 +75,7 @@ collision_mask = 196613
 mass = 0.06
 physics_material_override = SubResource("PhysMat_pak")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_pakscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

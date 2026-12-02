@@ -30,12 +30,17 @@ emission_energy_multiplier = 1.6
 [sub_resource type="BoxMesh" id="BoxMesh_led"]
 size = Vector3(0.004, 0.002, 0.004)
 
+[sub_resource type="PhysicsMaterial" id="PhysMat_loose"]
+bounce = 0.25
+friction = 0.4
+
 [node name="MouseReceiver" type="RigidBody3D"]
+physics_material_override = SubResource("PhysMat_loose")
 collision_layer = 4
 collision_mask = 196613
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+mass = 0.05
+continuous_cd = true
 script = ExtResource("1_prscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

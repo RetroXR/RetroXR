@@ -7,7 +7,6 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="5_jplhand"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_jp"]
-friction = 0.8
 
 ; 47 x 55 x 22 mm and 60 g. The pack shares the VMU's 47 mm width because it
 ; goes into the same socket, is SHORTER because it carries no screen and no
@@ -28,6 +27,9 @@ friction = 0.8
 ; +12.5 mm so the body spans -15..+40 and the connector sits at +42.5, exactly
 ; where the card's does. The origin is no longer the middle of the pack; it is
 ; the card's reference point, which is the thing a shared seat needs.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="Box_jp_body"]
 size = Vector3(0.047, 0.055, 0.022)
 
@@ -66,8 +68,7 @@ collision_mask = 196613
 mass = 0.06
 physics_material_override = SubResource("PhysMat_jp")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_jpscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

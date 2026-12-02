@@ -8,13 +8,15 @@
 [ext_resource type="PackedScene" path="res://imported-assets/controllers/n64/n64_controller.glb" id="6_shell"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
-friction = 0.8
 
 ; 159.3 x 62.8 x 149.8 mm — the shell's own measured extent, printed by
 ; Tools/glb/glb_report.py, not a guess. See ATTRIBUTION.txt beside the .glb.
 ;
 ; The 62.8 mm depth includes the expansion bay block, which hangs below
 ; everything else on the shell.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.1593, 0.0628, 0.1498)
 
@@ -27,8 +29,7 @@ collision_mask = 196613
 mass = 0.2
 physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_ctrlscript")
 systemid = "n64"
 

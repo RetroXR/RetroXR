@@ -79,7 +79,10 @@ var _floor_preview: RayFloorPreview
 @export var impulse_factor : float = 1.0
 
 ## Throw velocity averaging
-@export var velocity_samples: int = 5
+## LOCAL PATCH (RetroXR): 7, not 5. At 90 Hz five samples are 55 ms, short enough that the jerk of
+## the grip opening rides into the throw; seven (~78 ms) is still the arm's swing and not the
+## wind-up. It began to matter once loose objects lost their 5/s air drag (2026-12-02).
+@export var velocity_samples: int = 7
 
 
 # Public fields

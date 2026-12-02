@@ -52,8 +52,8 @@ albedo_color = Color(0.25, 0.74, 0.78, 1)
 roughness = 0.45
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_stick"]
-bounce = 0.0
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_pointer"]
 height = 0.16
@@ -64,9 +64,8 @@ collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_stick")
 mass = 0.07
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_mic")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

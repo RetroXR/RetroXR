@@ -26,8 +26,9 @@ collision_layer = 4
 collision_mask = 196613
 mass = 0.141
 physics_material_override = SubResource("PhysMat_cell")
-angular_damp = 2.0
+angular_damp = 0.4
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_cell")
 size = "D"
 

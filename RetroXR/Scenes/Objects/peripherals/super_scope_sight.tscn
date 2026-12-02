@@ -5,9 +5,11 @@
 [ext_resource type="Script" uid="uid://b8uwrf51jd5xm" path="res://addons/godot-xr-tools/objects/grab_points/grab_point.gd" id="3_grabpoint"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_sight"]
-friction = 0.8
 
 ; Resized in code (SuperScopeSight._build).
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="Shape_sight"]
 size = Vector3(0.033, 0.0615, 0.148)
 
@@ -18,8 +20,7 @@ collision_mask = 196613
 mass = 0.05
 physics_material_override = SubResource("PhysMat_sight")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_sight")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

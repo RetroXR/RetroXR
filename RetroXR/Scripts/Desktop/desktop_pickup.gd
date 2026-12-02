@@ -106,6 +106,17 @@ const FPS_SNAP_LOCAL := Transform3D(Basis.IDENTITY, Vector3(0.20, -0.22, -0.45))
 const FPS_SNAP_COMPANION_LOCAL := Transform3D(Basis.IDENTITY, Vector3(-0.20, -0.22, -0.45))
 
 var _held_object : XRToolsPickable = null
+
+## A release carries the held object's own motion, as a headset hand's does (XRToolsFunctionPickup's
+## averager): a flick of the mouse throws, a still hand sets it down. Before 2026-12-02 every desktop
+## release was at zero speed, so nothing could be tossed. Below THROW_MIN_SPEED it is a set-down
+## (the hold's own settling is not a throw), and a mouse flick is far less exact than an arm, so
+## both speeds are capped.
+const THROW_SAMPLES := 7
+const THROW_MIN_SPEED := 0.4
+const THROW_MAX_SPEED := 6.0
+const THROW_MAX_SPIN := 12.0
+var _throw_averager := XRToolsVelocityAverager.new(THROW_SAMPLES)
 ## The held FPS-snap object was picked up with Shift, to look at rather than to aim.
 var _inspect : bool = false
 
@@ -389,10 +400,12 @@ func _physics_process(delta: float) -> void:
 	_tick_hold(delta)
 
 	if not _held_object:
+		_throw_averager.clear()
 		return
 	if get_viewport().use_xr:
 		_drop()
 		return
+	_throw_averager.add_transform(delta, _held_object.global_transform)
 
 	if _is_fps_snap():
 		# Lock weapon to camera-local FPS slot — orientation tracks camera exactly
@@ -897,10 +910,22 @@ func _drop() -> void:
 		var obj := _held_object
 		_held_object = null
 		if obj.is_picked_up() and obj.get_picked_up_by() == _hand_pivot:
+			var throw_v := Vector3.ZERO
+			var throw_w := Vector3.ZERO
 			if not placement.is_empty():
 				RayFloorPreview.place(obj, placement)
 				obj.set_meta(RayFloorPreview.PLACING_META, true)
-			obj.let_go(_hand_pivot, Vector3.ZERO, Vector3.ZERO)
+			else:
+				throw_v = _throw_averager.linear_velocity()
+				throw_w = _throw_averager.angular_velocity().limit_length(THROW_MAX_SPIN)
+				if throw_v.length() < THROW_MIN_SPEED:
+					throw_v = Vector3.ZERO
+					throw_w = Vector3.ZERO
+				else:
+					throw_v = throw_v.limit_length(THROW_MAX_SPEED)
+					print("[Desktop] %s thrown at %.2f m/s, %.1f rad/s" % [obj.name, throw_v.length(), throw_w.length()])
+			_throw_averager.clear()
+			obj.let_go(_hand_pivot, throw_v, throw_w)
 			obj.remove_meta(RayFloorPreview.PLACING_META)
 			obj.sleeping = false
 	_middle_held = false

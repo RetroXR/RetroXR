@@ -12,16 +12,15 @@ albedo_color = Color(0.44, 0.45, 0.48, 1)
 roughness = 0.55
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_cover"]
-bounce = 0.0
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [node name="PortCover" type="RigidBody3D" groups=["port_cover"]]
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_cover")
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
+continuous_cd = true
 script = ExtResource("1_cover")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

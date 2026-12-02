@@ -7,7 +7,6 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="5_lhand"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_vmu"]
-friction = 0.8
 
 ; 47 x 80 x 16 mm and 45 g, the real unit's figures (consoledatabase, weight
 ; cross-confirmed against Wikipedia). The LCD is 48 x 32 dots measuring
@@ -37,6 +36,9 @@ friction = 0.8
 ; The origin is the body's centre. A snap zone seats an object by composing its
 ; GRAB POINT, so the slot's own transform decides how deep the card sits and
 ; there is no baked-in insertion offset here.
+bounce = 0.25
+friction = 0.4
+
 [sub_resource type="BoxShape3D" id="Box_body"]
 size = Vector3(0.047, 0.08, 0.016)
 
@@ -137,8 +139,7 @@ collision_mask = 196613
 mass = 0.045
 physics_material_override = SubResource("PhysMat_vmu")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_vmuscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

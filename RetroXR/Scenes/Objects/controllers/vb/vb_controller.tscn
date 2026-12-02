@@ -7,7 +7,8 @@
 [ext_resource type="Script" uid="uid://d2fhmqypnc4e4" path="res://Scripts/Objects/widgets/vr_slider.gd" id="5_slider"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_vb"]
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wings"]
 size = Vector3(0.169, 0.02, 0.066)
@@ -104,8 +105,7 @@ collision_mask = 196613
 mass = 0.2
 physics_material_override = SubResource("PhysMat_vb")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_vbctrl")
 systemid = "virtualboy"
 

@@ -28,7 +28,8 @@
 [ext_resource type="ArrayMesh" path="res://imported-assets/controllers/lightgun/gun/Trigger.res" id="gun_Trigger"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_gun"]
-friction = 0.8
+bounce = 0.25
+friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.033, 0.136, 0.218)
@@ -81,8 +82,7 @@ collision_mask = 196613
 mass = 0.3
 physics_material_override = SubResource("PhysMat_gun")
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
+continuous_cd = true
 script = ExtResource("1_gunscript")
 trigger_pull_deg = -6.0
 
