@@ -723,6 +723,25 @@ const SOURCES := {
 			"macOS":   "parallel_gx2_libretro_{arch}.dylib.zip",
 		},
 	},
+	# The PlayStation Vita, on libretro's vita3k (git.libretro.com/libretro/
+	# vita3k-libretro, the buildbot's) with RetroXR's branch on top
+	# (RetroXR/vita3k-libretro, branch retroxr): upstream Vita3K merged past the
+	# buildbot's, and the rear touchpad as a pointer of its own on port 2
+	# (`vita3k_rear_touch`, pinned by ForcedCoreOptions), so a hand on the back
+	# and one on the screen touch at once. The buildbot's core has the rear pad
+	# only as "L2 held", which takes the front away while it is.
+	# No macOS: a hardware-rendered core, and macOS runs software ones only.
+	"vita3k": {
+		"repo":  "RetroXR/vita3k-libretro",
+		"branch": "retroxr",
+		"known_tag": "retroxr-vita3k-libretro-v1",
+		"label": "Vita3K (retroXR build)",
+		"assets": {
+			"Windows": "vita3k_libretro.dll.zip",
+			"Android": "vita3k_libretro_android.so.zip",
+			"Linux":   "vita3k_libretro.so.zip",
+		},
+	},
 }
 
 

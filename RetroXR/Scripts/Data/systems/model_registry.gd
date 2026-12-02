@@ -141,6 +141,8 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "n3ds_primitive.tscn"},
 	"psp_primitive":        {"platform": "psp", "label": "PSP", "handheld": true,
 		"scene": _SCENES + "psp_primitive.tscn"},
+	"psvita_primitive":     {"platform": "psvita", "label": "PS Vita", "handheld": true,
+		"scene": _SCENES + "psvita_primitive.tscn"},
 	"virtual_boy_primitive": {"platform": "virtualboy", "label": "Virtual Boy",
 		"scene": _SCENES + "virtual_boy_primitive.tscn"},
 	"atari_lynx":           {"platform": "atarilynx", "label": "Atari Lynx", "handheld": true,

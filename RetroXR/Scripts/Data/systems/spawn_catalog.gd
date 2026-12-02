@@ -584,7 +584,7 @@ const _TRS_KIT: Array = [
 ## offered the same kit: the jack's lead takes the sound to the speakers. The GBA's
 ## SP has none, but the platform is the GBA's and its first model does.
 const _HEADPHONE_JACK_PLATFORMS: Array = [
-	"gb", "gbc", "gba", "gamegear", "atarilynx", "psp", "nds", "n3ds", "virtualboy",
+	"gb", "gbc", "gba", "gamegear", "atarilynx", "psp", "psvita", "nds", "n3ds", "virtualboy",
 	"ngp", "ngpc", "supervision",
 ]
 

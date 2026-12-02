@@ -71,6 +71,8 @@ const SLUG_MAP := {
 	"ps3": "ps3",
 	"playstation-3": "ps3",
 	"psp": "psp",
+	"psvita": "psvita",
+	"playstation-vita": "psvita",
 
 	# Microsoft. "xbox" is both IGDB's slug and ES-DE's folder; the rest are what
 	# people call the folder to keep it apart from the 360.

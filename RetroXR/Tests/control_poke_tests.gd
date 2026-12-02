@@ -40,6 +40,7 @@ const HANDHELDS := {
 	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",
 	"n3ds": "res://Scenes/Objects/system_models/n3ds_primitive.tscn",
 	"psp": "res://Scenes/Objects/system_models/psp_primitive.tscn",
+	"psvita": "res://Scenes/Objects/system_models/psvita_primitive.tscn",
 	"lynx": "res://Scenes/Objects/system_models/atari_lynx.tscn",
 	"gamegear": "res://Scenes/Objects/system_models/game_gear.tscn",
 	"ngp": "res://Scenes/Objects/system_models/neo_geo_pocket.tscn",

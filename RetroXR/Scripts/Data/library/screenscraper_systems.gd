@@ -92,6 +92,7 @@ const SYSTEM_MAP := {
 	"ps2": 58,
 	"ps3": 59,
 	"psp": 61,
+	"psvita": 62,
 	"pokemini": 211,
 	"samcoupe": 213,
 	"satellaview": 107,

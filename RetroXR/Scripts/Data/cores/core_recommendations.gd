@@ -295,6 +295,13 @@ const RECOMMENDED := {
 		"core": "rpcs3",
 		"why":  "The only PS3 core: the buildbot's port of RPCS3, with no save states (so no rewind or netplay), and untested on Quest",
 	},
+	# RetroXR's build of libretro's Vita3K port (CoreSources): the rear touchpad on
+	# a pointer of its own. Firmware and the Vita's storage live in
+	# system/vita3k/vita3k/ (docs/dev/psvita.md).
+	"psvita": {
+		"core": "vita3k",
+		"why":  "The only PS Vita core: RetroXR's build of Vita3K, front and rear touch at once, no save states (so no rewind or netplay), and untested on Quest",
+	},
 
 	# ── Microsoft ────────────────────────────────────────────────────────────
 	# directxbox declares the system too, and is a stub that boots nothing. xemu

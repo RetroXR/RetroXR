@@ -90,6 +90,9 @@ const _ROWS := {
 	"nds_primitive":            {"internal": true, "brick": "ags_ac_adapter"},
 	"n3ds_primitive":           {"internal": true, "brick": "wap_ac_adapter"},
 	"psp_primitive":            {"internal": true, "brick": "psp_ac_adapter"},
+	# Its battery is built in. No brick yet: the PCH-ZAC1's plug is the Vita's
+	# own multi-use connector, which no PowerBrickCatalog row draws (psvita.md).
+	"psvita_primitive":         {"internal": true},
 	# Three cells in each grip, standing the long way.
 	# The US Game Gear (the model's build) takes EIAJ-03, the MK-2103 it shipped with;
 	# Japan's and Europe's took a 5.5 x 2.1 in another jack (gamegear_ac_adapter).

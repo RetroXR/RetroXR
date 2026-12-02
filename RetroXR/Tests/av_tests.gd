@@ -4623,7 +4623,7 @@ func _p_handheld_phones_over_tv() -> void:
 ## and the machines without one get none.
 func _p_jacks_on_shells() -> void:
 	var with: Array = [["gb", ""], ["gbc", ""], ["gba", ""],
-		["gamegear", ""], ["atarilynx", ""], ["psp", ""], ["nds", ""], ["n3ds", ""],
+		["gamegear", ""], ["atarilynx", ""], ["psp", ""], ["psvita", ""], ["nds", ""], ["n3ds", ""],
 		["virtualboy", ""], ["ngp", ""], ["ngpc", ""], ["supervision", ""]]
 	var without: Array = [["gba", "game_boy_advance_sp_primitive"], ["wonderswan", ""],
 		["pokemini", ""]]

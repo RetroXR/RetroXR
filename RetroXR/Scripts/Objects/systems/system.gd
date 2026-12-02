@@ -1756,6 +1756,20 @@ func feed_touch(uv: Vector2, pressed: bool) -> void:
 		_libretro.SetPointerState(0, px, py, pressed)
 
 
+## One finger on one touch surface of a machine with several (the Vita: its screen
+## on port 0's pointer, its rear touchpad on port 1's, a finger per index): `uv`
+## is 0..1 over THAT surface. Unlike feed_touch it writes only its own index
+## (SetPointerIndexState), so the screen and the touchpad, or two fingers, never
+## clear each other. Netplay as feed_touch.
+func feed_touch_point(port: int, index: int, uv: Vector2, pressed: bool) -> void:
+	if _libretro == null or not is_powered_on:
+		return
+	var px := int(clampf(uv.x, 0.0, 1.0) * 65534.0) - 32767
+	var py := int(clampf(uv.y, 0.0, 1.0) * 65534.0) - 32767
+	if not NetworkManager.netplay_set_aux_pointer(self, port, index, px, py, pressed):
+		_libretro.SetPointerIndexState(port, index, px, py, pressed)
+
+
 func _physics_process(_delta: float) -> void:
 	if not video_out_enabled:
 		return   # cables hidden and frozen — nothing to clamp

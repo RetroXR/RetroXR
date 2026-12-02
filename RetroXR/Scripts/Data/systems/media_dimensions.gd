@@ -98,6 +98,9 @@ const CART_SIZES: Dictionary = {
 	# hand out a caddy ~40% too big. Note the PSP appears in DISC_DIAMETERS too:
 	# that is the bare platter sealed inside, this is the caddy you actually hold.
 	"psp": Vector3(0.064, 0.064, 0.0042),
+	# The PS Vita game card: 22 x 30 x 2 mm (consolemods.org's cartridge table),
+	# not measured off a card here.
+	"psvita": Vector3(0.022, 0.030, 0.002),
 	# A dotcode card, which is a trading card: every e-Reader card is the same
 	# portrait 63 x 88 mm stock, Nintendo's own series and the Pokemon-e TCG
 	# cards alike. Nominal, not measured off a card.

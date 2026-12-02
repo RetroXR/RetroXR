@@ -1,0 +1,374 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/psvita_model.gd" id="1_model"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_spring_return_slider.gd" id="2_slider"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_button.gd" id="3_button"]
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/handheld_touch_pad.gd" id="4_pad"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.035, 0.035, 0.04, 1)
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Mat_back"]
+albedo_color = Color(0.055, 0.055, 0.06, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="Mat_pad"]
+albedo_color = Color(0.07, 0.07, 0.075, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_key"]
+albedo_color = Color(0.09, 0.09, 0.1, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_stick"]
+albedo_color = Color(0.06, 0.06, 0.065, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_dark"]
+albedo_color = Color(0.012, 0.012, 0.014, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_bezel"]
+albedo_color = Color(0.02, 0.02, 0.024, 1)
+roughness = 0.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_led"]
+albedo_color = Color(0.05, 0.06, 0.07, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_screen"]
+albedo_color = Color(0.02, 0.02, 0.025, 1)
+roughness = 0.05
+
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+size = Vector3(0.182, 0.0186, 0.0835)
+
+[sub_resource type="BoxMesh" id="BoxMesh_slab"]
+size = Vector3(0.0985, 0.015, 0.0835)
+
+[sub_resource type="CylinderMesh" id="Cyl_end"]
+top_radius = 0.04175
+bottom_radius = 0.04175
+height = 0.015
+
+[sub_resource type="CylinderMesh" id="Cyl_grip"]
+top_radius = 0.016
+bottom_radius = 0.016
+height = 0.0036
+
+[sub_resource type="BoxMesh" id="BoxMesh_bezel"]
+size = Vector3(0.12, 0.0004, 0.069)
+
+[sub_resource type="QuadMesh" id="QuadMesh_screen"]
+size = Vector2(0.1107, 0.0629)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dpad_h"]
+size = Vector3(0.021, 0.003, 0.0065)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dpad_v"]
+size = Vector3(0.0065, 0.003, 0.021)
+
+[sub_resource type="CylinderMesh" id="Cyl_face"]
+top_radius = 0.0042
+bottom_radius = 0.0042
+height = 0.003
+
+[sub_resource type="CylinderMesh" id="Cyl_stick"]
+top_radius = 0.0062
+bottom_radius = 0.0062
+height = 0.005
+
+[sub_resource type="BoxMesh" id="BoxMesh_ps"]
+size = Vector3(0.011, 0.002, 0.006)
+
+[sub_resource type="BoxMesh" id="BoxMesh_pill"]
+size = Vector3(0.008, 0.002, 0.0045)
+
+[sub_resource type="CylinderMesh" id="Cyl_cam"]
+top_radius = 0.002
+bottom_radius = 0.002
+height = 0.0006
+
+[sub_resource type="CylinderMesh" id="Cyl_rearcam"]
+top_radius = 0.003
+bottom_radius = 0.003
+height = 0.0008
+
+[sub_resource type="BoxMesh" id="BoxMesh_grille"]
+size = Vector3(0.006, 0.0004, 0.004)
+
+[sub_resource type="BoxMesh" id="BoxMesh_shoulder"]
+size = Vector3(0.02, 0.006, 0.004)
+
+[sub_resource type="BoxMesh" id="BoxMesh_power"]
+size = Vector3(0.008, 0.003, 0.003)
+
+[sub_resource type="BoxMesh" id="BoxMesh_vol"]
+size = Vector3(0.007, 0.003, 0.003)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cardslot"]
+size = Vector3(0.024, 0.0032, 0.0012)
+
+[sub_resource type="BoxMesh" id="BoxMesh_accport"]
+size = Vector3(0.01, 0.002, 0.0012)
+
+[sub_resource type="BoxMesh" id="BoxMesh_jack"]
+size = Vector3(0.004, 0.004, 0.0012)
+
+[sub_resource type="BoxMesh" id="BoxMesh_multi"]
+size = Vector3(0.014, 0.003, 0.0012)
+
+[sub_resource type="BoxMesh" id="BoxMesh_mcflap"]
+size = Vector3(0.016, 0.005, 0.0008)
+
+[sub_resource type="BoxMesh" id="BoxMesh_led"]
+size = Vector3(0.003, 0.0006, 0.002)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rearpad"]
+size = Vector3(0.11, 0.0006, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_front"]
+size = Vector3(0.1107, 0.004, 0.0629)
+
+[sub_resource type="BoxShape3D" id="Shape_rear"]
+size = Vector3(0.11, 0.004, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_power"]
+size = Vector3(0.01, 0.008, 0.008)
+
+[sub_resource type="BoxShape3D" id="Shape_vol"]
+size = Vector3(0.009, 0.007, 0.007)
+
+[node name="PSVitaPrimitive" type="Node3D"]
+script = ExtResource("1_model")
+
+[node name="HandheldBody" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("BoxMesh_body")
+
+[node name="BodyCenter" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0018, 0)
+mesh = SubResource("BoxMesh_slab")
+surface_material_override/0 = SubResource("Mat_body")
+
+[node name="BodyEndL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04925, 0.0018, 0)
+mesh = SubResource("Cyl_end")
+surface_material_override/0 = SubResource("Mat_body")
+
+[node name="BodyEndR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04925, 0.0018, 0)
+mesh = SubResource("Cyl_end")
+surface_material_override/0 = SubResource("Mat_body")
+
+[node name="GripL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.072, -0.0075, 0.004)
+mesh = SubResource("Cyl_grip")
+surface_material_override/0 = SubResource("Mat_back")
+
+[node name="GripR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.072, -0.0075, 0.004)
+mesh = SubResource("Cyl_grip")
+surface_material_override/0 = SubResource("Mat_back")
+
+[node name="ScreenBezel" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0095, -0.001)
+mesh = SubResource("BoxMesh_bezel")
+surface_material_override/0 = SubResource("Mat_bezel")
+
+[node name="HandheldScreen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0098, -0.001)
+mesh = SubResource("QuadMesh_screen")
+surface_material_override/0 = SubResource("Mat_screen")
+
+[node name="FrontTouch" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0098, -0.001)
+collision_layer = 1048577
+script = ExtResource("4_pad")
+pad_size = Vector2(0.1107, 0.0629)
+facing = 1.0
+port = 0
+index = 0
+label = "front"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FrontTouch"]
+shape = SubResource("Shape_front")
+
+[node name="DpadBar1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0735, 0.0108, -0.012)
+mesh = SubResource("BoxMesh_dpad_h")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="DpadBar2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0735, 0.0108, -0.012)
+mesh = SubResource("BoxMesh_dpad_v")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="StickLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.0118, 0.0125)
+mesh = SubResource("Cyl_stick")
+surface_material_override/0 = SubResource("Mat_stick")
+
+[node name="PSButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.073, 0.0103, 0.026)
+mesh = SubResource("BoxMesh_ps")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.083, 0.0108, -0.012)
+mesh = SubResource("Cyl_face")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0735, 0.0108, -0.0025)
+mesh = SubResource("Cyl_face")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0735, 0.0108, -0.0215)
+mesh = SubResource("Cyl_face")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.064, 0.0108, -0.012)
+mesh = SubResource("Cyl_face")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="StickRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.0118, 0.0125)
+mesh = SubResource("Cyl_stick")
+surface_material_override/0 = SubResource("Mat_stick")
+
+[node name="SelectButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.064, 0.0103, 0.026)
+mesh = SubResource("BoxMesh_pill")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="StartButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0745, 0.0103, 0.024)
+mesh = SubResource("BoxMesh_pill")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FrontCamera" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.061, 0.0096, -0.028)
+mesh = SubResource("Cyl_cam")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="SpeakerL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.087, 0.0095, 0)
+mesh = SubResource("BoxMesh_grille")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="SpeakerR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.087, 0.0095, 0)
+mesh = SubResource("BoxMesh_grille")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="PowerLED" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0.0096, -0.0365)
+mesh = SubResource("BoxMesh_led")
+surface_material_override/0 = SubResource("Mat_led")
+
+[node name="ShoulderL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.935444, 0, 0.353475, 0, 1, 0, -0.353475, 0, 0.935444, -0.0645378, 0.004, -0.040458)
+mesh = SubResource("BoxMesh_shoulder")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="ShoulderR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.935444, 0, -0.353475, 0, 1, 0, 0.353475, 0, 0.935444, 0.0645378, 0.004, -0.040458)
+mesh = SubResource("BoxMesh_shoulder")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="PowerSwitch" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.044, 0.004, -0.04245)
+collision_layer = 1048577
+script = ExtResource("2_slider")
+axis_local = Vector3(0, 0, 1)
+travel = 0.0015
+engage_radius = 0.02
+
+[node name="KnobMesh" type="MeshInstance3D" parent="PowerSwitch"]
+mesh = SubResource("BoxMesh_power")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PowerSwitch"]
+shape = SubResource("Shape_power")
+
+[node name="CardSlot" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.026, 0, -0.04135)
+mesh = SubResource("BoxMesh_cardslot")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="AccessoryPort" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.002, -0.04135)
+mesh = SubResource("BoxMesh_accport")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="VolumeDown" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.036, 0.004, -0.04245)
+collision_layer = 1048577
+script = ExtResource("3_button")
+depress_axis = Vector3(0, 0, 1)
+trigger_radius = 0.008
+depress_depth = 0.001
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VolumeDown"]
+shape = SubResource("Shape_vol")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="VolumeDown"]
+mesh = SubResource("BoxMesh_vol")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="VolumeUp" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.004, -0.04245)
+collision_layer = 1048577
+script = ExtResource("3_button")
+depress_axis = Vector3(0, 0, 1)
+trigger_radius = 0.008
+depress_depth = 0.001
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VolumeUp"]
+shape = SubResource("Shape_vol")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="VolumeUp"]
+mesh = SubResource("BoxMesh_vol")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="HeadsetJack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.012, 0, 0.04135)
+mesh = SubResource("BoxMesh_jack")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="MultiConnector" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0, 0.04135)
+mesh = SubResource("BoxMesh_multi")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="MemoryCardFlap" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.034, 0, 0.04195)
+mesh = SubResource("BoxMesh_mcflap")
+surface_material_override/0 = SubResource("Mat_back")
+
+[node name="RearPad" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.006, -0.004)
+mesh = SubResource("BoxMesh_rearpad")
+surface_material_override/0 = SubResource("Mat_pad")
+
+[node name="RearTouch" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0063, -0.004)
+collision_layer = 1048577
+script = ExtResource("4_pad")
+pad_size = Vector2(0.11, 0.05)
+facing = -1.0
+port = 1
+index = 2
+label = "rear"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RearTouch"]
+shape = SubResource("Shape_rear")
+
+[node name="RearCamera" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0061, -0.034)
+mesh = SubResource("Cyl_rearcam")
+surface_material_override/0 = SubResource("Mat_dark")

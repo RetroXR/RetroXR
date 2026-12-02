@@ -8,5 +8,6 @@ systemid = "psvita"
 display_name = "Sony PlayStation Vita"
 native_ports = 1
 media_type = 0
+folder_content = true
 supports_multitap = false
 multitap_ports = 0
