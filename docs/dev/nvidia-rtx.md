@@ -219,6 +219,13 @@ What the v0.16.0 attempt did, so the next one starts here:
   approval (7.1 a). The About tab's NVIDIA section (`SpawnMenuAboutView.NVIDIA_SECTION`, shown only when
   the engine has the `Streamline` singleton, `welcome_tests`) is the About/credits part; the splash logo
   is not done.
+- **The RTX build's boot splash is its own** (RTX worktree only, never master): the headset mark in the
+  bottom-right corner, `Tools/art/gen_corner_splash.py --root <rtx checkout>` writing
+  `Textures/boot_splash_rtx.png`, and in that checkout's `project.godot`
+  `boot_splash/image.windows="res://Textures/boot_splash_rtx.png"` + `boot_splash/stretch_mode.windows=1`
+  (Keep; the 16:9 canvas matches the 1280 x 720 the window opens at). Godot's splash has no position,
+  so the corner is in the picture. Check it with `ProjectSettings.get_setting_with_override()`: plain
+  `get_setting()` ignores feature overrides and reads the base image (that misled the first check).
 - Asset name must NOT start `RetroXR-win-` (`UpdatePlan.pick_asset` takes the first such zip, so the
   updater could install the RTX build over the regular one): `RetroXR-RTX-windows-x86_64-<ver>-experimental.zip`.
 - The desktop is often LOCKED for a background session: a screen grab is all black. Save the root
