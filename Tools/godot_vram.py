@@ -9,7 +9,9 @@ Debugger > Video RAM list, without the editor.
 It listens where the editor's debugger would (tcp 6007), lets the game connect (a game started
 with --remote-debug does), and after --after seconds sends the editor's own request,
 "servers:memory". The game answers "servers:memory_usage": every texture and mesh the renderer
-holds, as [path, format, type, bytes]. It prints the total, the sums by where each comes from
+holds, as [path, format, type, bytes]. It also prints the RAM side from the last
+"performance:profile_frame" the game pushed (Godot's static memory, object/resource/node counts,
+the renderer's video total, which includes what the list leaves out: render buffers, atlases). It prints the total, the sums by where each comes from
 (the game's folders, each mod) and the largest, and writes the whole list to --csv.
 
 A Quest's debug build reaches it the same way through `adb reverse tcp:6007 tcp:6007`, when it is
@@ -147,6 +149,28 @@ def source_of(path: str) -> str:
     return "(no file: made at run time)" if not path else path.split("/")[0]
 
 
+# Performance.Monitor indices (main/performance.h, 4.7) the game sends once a second as
+# "performance:profile_frame" to any connected debugger: no request needed.
+MONITORS = [(4, "static memory (Godot's allocator: engine + scripts + resources' CPU side)"),
+            (5, "static memory, peak"), (7, "objects"), (8, "resources"), (9, "nodes"),
+            (10, "orphan nodes"), (14, "video memory (renderer total)"), (15, "  of it textures"),
+            (16, "  of it buffers")]
+
+
+def print_monitors(perf) -> None:
+    if not perf:
+        print("[vram] no performance frame arrived")
+        return
+    for i, label in MONITORS:
+        if i >= len(perf) or perf[i] is None:
+            continue
+        v = perf[i]
+        if label.startswith(("objects", "resources", "nodes", "orphan")):
+            print("[vram] %-74s %10d" % (label, int(v)))
+        else:
+            print("[vram] %-74s %8.1f MB" % (label, float(v) / 1048576))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--after", type=float, default=60.0, help="seconds after the game connects")
@@ -178,6 +202,7 @@ def main() -> int:
     asked = False
     thread_id = 1
     result = None
+    perf = None
     deadline = asked_at + 120
     skipped = defaultdict(int)
     while time.time() < deadline and result is None:
@@ -206,6 +231,8 @@ def main() -> int:
                 thread_id = tid
             if name == "servers:memory_usage":
                 result = msg[2]
+            elif name == "performance:profile_frame" and isinstance(msg[2], list):
+                perf = msg[2]
         if not asked and time.time() >= asked_at:
             conn.sendall(encode_message("servers:memory", thread_id, []))
             asked = True
@@ -217,6 +244,7 @@ def main() -> int:
     if result is None:
         print("[vram] no answer (packets the decoder skipped: %s)" % dict(skipped))
         return 1
+    print_monitors(perf)
     n = int(result[0])
     rows = []
     for i in range(1, 1 + n, 4):

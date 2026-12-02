@@ -601,10 +601,13 @@ static func stand_in_ids() -> Array:
 ## half of stand_in_ids(). Only rows whose assets are present: ModelWarmer draws
 ## each of these once at boot, after their GLBs arrive, because first draw has
 ## its own cost (266 ms of pipeline compile for the Atari on a Quest 3).
+##
+## Not a shipped row a mod has replaced in place (_warms_shipped): drawing it
+## would draw the MOD's model, which the boot warm leaves to its first spawn.
 static func bespoke_ids() -> Array:
 	var out: Array = []
 	for id: String in _ROWS:
-		if not (_ROWS[id].get("requires", []) as Array).is_empty() and is_available(id):
+		if not (_ROWS[id].get("requires", []) as Array).is_empty() and _warms_shipped(id):
 			out.append(id)
 	return out
 
@@ -619,12 +622,25 @@ static func bespoke_ids() -> Array:
 static func shell_assets() -> Array:
 	var out: Array = []
 	for id: String in _ROWS:
-		if not is_available(id):
+		if not _warms_shipped(id):
 			continue
 		for path: String in _ROWS[id].get("requires", []):
 			if not out.has(path):
 				out.append(path)
 	return out
+
+
+## Whether the boot warm takes a shipped row: its assets are present and no mod
+## has replaced it in place. A replaced row's shipped GLB is never drawn (every
+## spawn and save of that id gets the mod's model), yet it used to be loaded and
+## held for the life of the process: with the player's xenu.* console mods, all
+## six bespoke shells, 45-70 MiB of texture for nothing (performance.md, "Memory
+## census"). The mod's own model is loaded on its first spawn, as every mod
+## model is (mods.md).
+static func _warms_shipped(model_id: String) -> bool:
+	if _overlay.has_override(model_id):
+		return false
+	return is_available(model_id)
 
 
 static func all_ids() -> Array:

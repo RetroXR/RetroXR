@@ -57,7 +57,11 @@ share one definition), `SystemInfo`, `ConsolePadArt`, `MediaDimensions`,
 lazily on first spawn, so boot time is not a function of how many mods are
 installed. (Since 2026-09-30 the boot warms no stand-ins at all; it still pre-loads the
 bespoke shells' GLBs.) `stand_in_ids()` / `bespoke_ids()` / `shell_assets()` read `_ROWS`
-directly for that reason — do not "fix" them to use `_table()`.
+directly for that reason — do not "fix" them to use `_table()`. A shipped row a mod
+replaces IN PLACE (`override_mod_row`, the `xenu.*` console mods) is left out of
+`bespoke_ids()` / `shell_assets()` too (`_warms_shipped`, 2026-12-02): the warm used to load
+and hold its shipped GLB, which nothing ever draws, and draw the row, which is the MOD's
+model (45-70 MiB of texture with the six console mods, performance.md "Memory census").
 
 **`RoomCatalog`** (`Scripts/Data/catalogs/room_catalog.gd`) replaced four hand-synced tables
 for one fact: `SceneManager.SCENE_PATHS` / `SCENE_TITLES` / `SLOT_ROOMS` and

@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 484
+const EXPECTED_CASES := 491
 
 var _only := ""
 var _dir := ""
@@ -434,7 +434,21 @@ func _group_registry() -> void:
 	_ok(not SystemModelRegistry.stand_in_ids().has("t.reg:box"),
 		"registry/mod row not in the warm set")
 
+	# A shipped bespoke row a mod replaces in place leaves the boot warm: its shipped
+	# GLB would be loaded and held for the life of the process and never drawn, and
+	# drawing the row would draw the mod's model, which waits for its first spawn.
+	var nes_glb: String = (SystemModelRegistry._ROWS["nes"]["requires"] as Array)[0]
+	var nes_warmed := SystemModelRegistry.is_available("nes")
+	_eq(SystemModelRegistry.bespoke_ids().has("nes"), nes_warmed, "registry/shipped shell in the warm")
+	_eq(SystemModelRegistry.shell_assets().has(nes_glb), nes_warmed, "registry/shipped GLB in the warm")
+	_eq(SystemModelRegistry.override_mod_row(
+		"nes", {"platform": "nes", "label": "Modded NES", "script": _SCRIPT}, owner), "", "registry/shell override registers")
+	_ok(not SystemModelRegistry.bespoke_ids().has("nes"), "registry/overridden shell not drawn by the warm")
+	_ok(not SystemModelRegistry.shell_assets().has(nes_glb), "registry/overridden shell's GLB not loaded by the warm")
+
 	SystemModelRegistry.drop_mod(owner)
+	_eq(SystemModelRegistry.bespoke_ids().has("nes"), nes_warmed, "registry/drop puts the shell back in the warm")
+	_eq(SystemModelRegistry.shell_assets().has(nes_glb), nes_warmed, "registry/drop puts the GLB back in the warm")
 	_ok(SystemModelRegistry.row_for("t.reg:box").is_empty(), "registry/drop removes the row")
 	_eq(str(SystemModelRegistry.resolve("wii", "wii").get("label", "")),
 		"Wii", "registry/drop restores the shipped row")

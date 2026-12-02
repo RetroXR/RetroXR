@@ -1095,3 +1095,52 @@ metal because their contacts are. The start line counts them (`[PropLighting] N 
 The constants (`METAL_ROOM_ALBEDO`, `METAL_FLOOR`/`CEILING`, `METAL_HIGHLIGHT_MAX`) were judged by eye against the
 desktop render: `bedroom_probe --stills=closet_knob --empty-room`, with and without `--shell-unshaded`
 (windowed). `prop_lighting_tests` `metal/`. Headset OWED.
+
+## Memory census: what a running room holds (desktop, 2026-12-02)
+
+The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch
+`APPDATA`), the player's 40 mods mounted, the saved 2560x1600 window. Windows' counters for the process: 3.0 GB
+private, 1.0 GB dedicated + 0.4 GB shared GPU memory. Godot's own: heap (`MEMORY_STATIC`) 651 MiB, renderer
+texture 1255 MiB + buffers 104 MiB. The engine alone (an empty project, same binary) is 45 MiB of heap.
+
+**What holds it, measured by FREEING each thing and reading what came back** (`mem_release_probe`):
+
+| | texture | buffers | heap |
+|---|---:|---:|---:|
+| `ScenePersistence`'s 246 `const := preload(...)` scenes (every spawnable object, furniture and appliances included), held from boot for the life of the process in EVERY room; measured alone in a process with no autoloads | 178.5 | 26.7 | 184.5 |
+| the desktop window's MSAA 2x at 2560x1600 | 261.6 | | |
+| its screen-space AA (SMAA, on WITH the MSAA) | 77.2 | | |
+| the rest of its buffers (Chicago's environment has SSAO on; glow costs nothing measurable) | 165.4 | 41.3 | |
+| `ModelWarmer._held`: the six shipped bespoke shells (with this player's mods ALL six rows are overridden by `xenu.*`, so the shipped GLBs it holds are never drawn; the mod's GBA is resident beside the shipped one) | 70.1 | 9.0 | 2.0 |
+| the spawn menu's 2200x1800 2D viewport | 16.0 | | |
+| the mods mounted at all (boot heap 486 vs 426 MiB with none, the `res://Tests/` rule) | ~31 | | ~60 |
+| the Chicago room itself, rig and menu included | 126.1 | 4.9 | 85.3 |
+
+**Fixed the same day: the warm leaves a row a mod replaced in place alone** (`SystemModelRegistry._warms_shipped`,
+mods.md). Measured on the same copy, Chicago settled: texture 1255.4 -> 901.3 MiB, buffers 103.8 -> 91.6, heap
+650.9 -> 630.2. Far more than `_held`'s 70 MiB: the rest was the warm DRAWING the six rows, i.e. the mods' own
+consoles, whose scenes stayed cached (`SystemModelRegistry._packed_scenes`) with what they load. Without mods the
+warm is unchanged (`mod_tests` `registry/`).
+
+`SystemIcons` (173 SVGs imported Lossless, 37 MB in the list) frees nothing when its cache is cleared: the menu's
+tiles hold the textures. The ~2.3 GB of private memory outside Godot's heap (driver, pipeline cache, libVLC,
+PDFium, mounted packs) is not attributed.
+
+**Godot's per-resource list leaves out the renderer's own textures.** `Tools/godot_vram.py` (the editor's Video RAM
+list) summed 443 MiB of textures against the 1255 MiB the texture meter reads: render-scene buffers, MSAA, SMAA,
+SSAO, atlases are RD textures that `texture_debug_usage` never sees. The tool now prints the monitors beside the
+list (from the `performance:profile_frame` the game pushes to any debugger), so the gap is visible.
+
+Recipe:
+
+```bash
+# the list + monitors of a real boot, on a COPY of user:// (never two instances on the real one)
+APPDATA=<scratch with Godot/app_userdata/RetroXR copied in> python Tools/godot_vram.py --port 6008 --after 100 \
+    --csv out.csv -- "$godot" --path RetroXR --render-thread safe res://Scenes/BootScene.tscn
+# what each suspect frees (windowed; --cached lists the resource cache at boot and after the room)
+APPDATA=<scratch> "$godot" --path RetroXR --render-thread safe --resolution 320x240 --position 20,20 \
+    res://DevTools/perf/mem_release_probe.tscn -- --scene=res://Scenes/ChicagoHighRiseScene.tscn [--cached]
+```
+
+Not measured: the Quest (its eye buffers are the compositor's and the mobile renderer's, so the window rows do not
+carry over; the preloads and the shell warm do, in ETC2/ASTC of about the same size), and a room full of objects.
