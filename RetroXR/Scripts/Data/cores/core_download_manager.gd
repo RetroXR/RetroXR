@@ -511,11 +511,27 @@ func get_core_state(core_name: String, remote_date: String) -> String:
 		return "BUSY"
 	if not manifest.is_downloaded(core_name):
 		return "Download"
-	# If we have a remote date and it differs from what we stored, offer UPDATE
+	# If we have a remote date and it differs from what we stored, offer UPDATE.
+	# A download with NO date stored is of an unknown release, so a known one is an
+	# update too: the BIOS / Extras row once queued its cores with no date, and the
+	# printer core sat a protocol behind the extension for weeks, never offered.
 	var stored_date := manifest.get_remote_date(core_name)
-	if remote_date != "" and stored_date != "" and remote_date != stored_date:
+	if remote_date != "" and remote_date != stored_date:
 		return "UPDATE"
 	return "Re-Download"
+
+
+## The newest release known of `core_name`: the last listing's, or this build's
+## own known tag before a listing has come in (CoreSources.version_of). "" when
+## neither names one.
+func latest_remote_date(core_name: String) -> String:
+	for entry: Dictionary in available_cores:
+		if str(entry.get("core_name", "")) == core_name:
+			var listed := str(entry.get("remote_date", ""))
+			if not listed.is_empty():
+				return listed
+			break
+	return CoreSources.version_of(core_name)
 
 
 # ---------------------------------------------------------------------------
@@ -530,6 +546,12 @@ func get_core_state(core_name: String, remote_date: String) -> String:
 func enqueue_core(core_name: String, remote_date: String, label: String = "") -> void:
 	if is_queued(core_name):
 		return
+	# Every download records which release it was, or it can never be offered
+	# the next one (get_core_state): a caller that knows none gets the newest known.
+	if remote_date.is_empty():
+		remote_date = latest_remote_date(core_name)
+		print("[CoreDownloadManager] %s queued with no release named; recording %s"
+				% [core_name, remote_date if not remote_date.is_empty() else "(none known)"])
 	var job := {
 		"core_name": core_name,
 		"remote_date": remote_date,

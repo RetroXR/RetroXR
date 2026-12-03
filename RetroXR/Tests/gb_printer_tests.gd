@@ -1649,6 +1649,21 @@ func _test_bios_extras_row_offers_updates() -> void:
 	_ok(bool(view.call("core_update_available", dm, GbPrinter.CORE)),
 		"with no listing yet, this build's own tag says what is newer")
 	_ok(not bool(view.call("core_update_available", null, GbPrinter.CORE)), "and with no manager, nothing is")
+	# The row itself queued its download with NO release named, so the manifest
+	# stored "" and no newer release was ever offered (a v5 printer sat a protocol
+	# behind the extension: Crystal's Pokedex PRNT said "Printer error 2").
+	dm.available_cores = [{"core_name": GbPrinter.CORE, "remote_date": "retroxr-gbprinter-libretro-v9"}]
+	dm.manifest.set_downloaded(GbPrinter.CORE, "")
+	_ok(bool(view.call("core_update_available", dm, GbPrinter.CORE)),
+		"a download recorded with no release is offered the known one")
+	dm.manifest.set_downloaded(GbPrinter.CORE, "retroxr-gbprinter-libretro-v8")
+	dm.set("_current", "busy_elsewhere")  # busy, so the job waits and nothing is fetched
+	dm.enqueue_core(GbPrinter.CORE, "", "Game Boy Printer")
+	var asked: Dictionary = dm.get("_asked").get(GbPrinter.CORE, {})
+	_eq(str(asked.get("remote_date", "")), "retroxr-gbprinter-libretro-v9",
+		"and a download queued with no release records the newest known")
+	(dm.get("_queue") as Array).clear()
+	dm.set("_current", "")
 	dm.free()
 	DirAccess.remove_absolute(scratch.path_join("cores_manifest.json"))
 	DirAccess.remove_absolute(scratch)

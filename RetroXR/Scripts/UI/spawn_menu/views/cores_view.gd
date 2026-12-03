@@ -1056,14 +1056,7 @@ func _build_bios_core_row(extra: Dictionary) -> Control:
 static func core_update_available(dm: CoreDownloadManager, core_name: String) -> bool:
 	if dm == null:
 		return false
-	var remote := ""
-	for entry: Dictionary in dm.available_cores:
-		if str(entry.get("core_name", "")) == core_name:
-			remote = str(entry.get("remote_date", ""))
-			break
-	if remote.is_empty():
-		remote = CoreSources.version_of(core_name)
-	return dm.manifest != null and dm.get_core_state(core_name, remote) == "UPDATE"
+	return dm.manifest != null and dm.get_core_state(core_name, dm.latest_remote_date(core_name)) == "UPDATE"
 
 
 ## The one-tap route for cores whose support files libretro redistributes.
