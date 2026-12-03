@@ -70,7 +70,16 @@ What the 4492 merge had to carry across, so the next one knows where to look:
 The workflow (`.github/workflows/libretro.yml`) builds every platform. Locally, WSL
 Ubuntu: the workflow's Linux flags with clang 21 (26.04 has no clang-20 on apt.llvm.org),
 the checkout mirrored into the distro's own disk WITH `.git` (ffmpeg's CMake finds its
-prebuilt by the submodule's commit). OWED until done: see "Checked, and owed".
+prebuilt by the submodule's commit). Windows locally: VS 2022 Build Tools, vcpkg at
+`C:cpkg`, Ninja (pip) and Strawberry Perl at `C:\Strawberry`, the workflow's
+`windows-ninja` preset with `-DVCPKG_TARGET_TRIPLET=x64-windows-static-md`.
+
+**Releases are the workflow's builds** (a push to `retroxr` builds every platform; the
+repository needed one push touching `.github/workflows/` before GitHub registered its
+workflows at all). v1 (`retroxr-vita3k-libretro-v1`, `4ab02bc5`) is run 46897172968's
+Windows x64, Linux x64 and Android arm64 cores, each zip the bare library, plus Vita3K's
+`COPYING.txt` as `LICENSE.txt`. **Clang takes what MSVC refuses**: a NUL byte between
+quotes built in WSL and failed only on Windows, so a WSL build is not proof for Windows.
 
 ## Firmware: in system/vita3k/vita3k/
 
@@ -148,7 +157,17 @@ screen-top, z out of the screen), through the netplay aux block like the GamePad
 - `control_poke_tests` and `av_tests` list the Vita (its caps poke, its jack faces out).
 - `DevTools/models/psvita_render_probe` (headless checks; windowed it photographs face,
   back, edges and a seated card into `probe_out/psvita/`, checked by eye 2026-12-02).
-- OWED: the core built and released (`retroxr-vita3k-libretro-v1`), a game booted, the
+- `DevTools/cores/vita3k_boot_probe` (windowed, a scratch `--root`, `--rearmode=l2` the
+  control) boots a game on the real core and taps the front (port 0) and the rear (port 1).
+  2026-12-03 on the v1 Windows core: the core loads, logs `Rear touchpad: port 2's pointer
+  (front: port 1's)` at WARN (the pin reaches it), installs the firmware from the `.pup`s
+  and runs its loader at 60 fps. The LittleBigPlanet (PCSF00021) at hand is a **Vitamin
+  dump, which Vita3K refuses** ("Archive must contain sce_sys/param.sfo"): a game needs a
+  NoNpDrm dump (`.vpk`/`.zip` with `sce_sys/param.sfo`, or a `.pkg` with its zRIF).
+  Firmware for it: Sony still serves `PSVUPDAT.PUP` 3.74 and the font package, matching
+  `~/retrobios`' hashes (which lists them; the files are not in that checkout); the
+  preinst package was not found, and the core says some games need it.
+- OWED: a game booted (a NoNpDrm dump and the preinst package), the
   rear pad measured against a game that reads it, a headset's feel of the trigger on the
   back, the cameras and microphone (stubbed in the core), saves backed up, the Quest, a
   Vita game card body, the PCH-ZAC1 adapter brick, a detailed model.
