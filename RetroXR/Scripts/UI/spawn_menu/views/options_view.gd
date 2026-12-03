@@ -907,6 +907,22 @@ func _build_debug_options(vbox: VBoxContainer) -> void:
 		"Not saved: the HUD is off again next launch, like the overlay below."))
 
 	vbox.add_child(HSeparator.new())
+	vbox.add_child(MenuStyle.header("MEMORY", 20))
+
+	# Saved, unlike everything else on this page: ScenePersistence reads it ONCE at boot
+	# (start_scene_mode), so it is an A/B across launches, read off the HUD's Memory section.
+	_toggle_row(vbox, "Load Objects in Background", AppPrefs.background_object_load,
+		func(on: bool) -> void:
+			AppPrefs.background_object_load = on
+			AppPrefs.save_prefs()
+			print("[Options] Load Objects in Background %s: takes effect at the next launch (running %s)"
+				% ["on" if on else "off", "on" if ScenePersistence.loads_in_background() else "off"]),
+		Callable(), 84,
+		"Restart required. On: an object loads in the background the first time it is spawned, which uses "
+		+ "less memory, and it appears a moment later. Off: every object loads at startup and stays loaded. "
+		+ "This launch: %s." % ("on" if ScenePersistence.loads_in_background() else "off"))
+
+	vbox.add_child(HSeparator.new())
 	vbox.add_child(MenuStyle.header("OVERLAYS", 20))
 
 	# Collision shapes. Deliberately NOT persisted: it is a look at the room, not

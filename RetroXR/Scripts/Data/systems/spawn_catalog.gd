@@ -996,15 +996,15 @@ static func socket_problems_for(owner_id: String) -> PackedStringArray:
 
 
 ## Every connector a lead the game ships has a plug for -- its A/V leads, its
-## link cables, the i.LINK cable -- read off the leads' own scenes, which the
-## game holds loaded already.
+## link cables, the i.LINK cable -- read off the leads' own scene FILES as text
+## (ConnectorScan), so none is loaded for it.
 static func game_lead_connectors() -> PackedStringArray:
 	if _game_lead_connectors.is_empty():
 		for type: String in ScenePersistence.LEAD_SCENES:
-			var packed := ScenePersistence.LEAD_SCENES[type] as PackedScene
-			if packed == null:
+			var path := str(ScenePersistence.LEAD_SCENES[type])
+			if path.is_empty():
 				continue
-			for plug: String in (ConnectorScan.of_scene(packed.resource_path)["plugs"] as PackedStringArray):
+			for plug: String in (ConnectorScan.of_scene(path)["plugs"] as PackedStringArray):
 				if not _game_lead_connectors.has(plug):
 					_game_lead_connectors.append(plug)
 	return _game_lead_connectors

@@ -114,6 +114,9 @@ var _reload_keep_player := false
 func _ready() -> void:
 	# Before the prefs: a room that changed id brings its slots to the folder the prefs now point at.
 	RoomMigration.run(ScenePersistence.ROOMS_DIR)
+	# Where ScenePersistence's object scenes were preloaded, when that line first named the class: off,
+	# they are loaded and held here as then; on, each loads in the background when first needed.
+	ScenePersistence.start_scene_mode(AppPrefs.background_object_load)
 	load_prefs()
 	scene_content_ready.connect(func(_id: String) -> void: _autosave_accum = 0.0)
 	if not DataPaths.migration_mode():

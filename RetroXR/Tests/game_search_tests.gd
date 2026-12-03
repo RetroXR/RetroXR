@@ -314,7 +314,7 @@ func _group_cart_on_the_wire() -> void:
 	# The spawning peer is Japanese: its cartridge pins "jp" as it enters the tree,
 	# before object_sync's local_spawn serializes it.
 	RegionalNames.test_region = "jp"
-	var cart := ScenePersistence.CART_SCENE.instantiate() as RetroCartridge
+	var cart := ScenePersistence.load_scene(ScenePersistence.CART_SCENE).instantiate() as RetroCartridge
 	cart.systemid = "snes"
 	cart.rom_path = unknown
 	cart.freeze = true

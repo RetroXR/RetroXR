@@ -264,7 +264,7 @@ func _branch(bname: String, at: Vector3) -> Dictionary:
 
 ## The Saturn Link Cable, pushed into both units' sockets.
 func _cable(b: Dictionary) -> void:
-	var scene := ScenePersistence.LEAD_SCENES.get("saturn_link_cable") as PackedScene
+	var scene := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES.get("saturn_link_cable"))
 	if scene == null:
 		_check("ScenePersistence knows saturn_link_cable", false)
 		return

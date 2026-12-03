@@ -154,7 +154,7 @@ func _ready() -> void:
 
 
 func _spawn(id: String, at: Vector3) -> DrawerFurniture:
-	var s := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as DrawerFurniture
+	var s := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as DrawerFurniture
 	s.position = at
 	add_child(s)
 	return s

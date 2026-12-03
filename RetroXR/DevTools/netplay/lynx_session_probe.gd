@@ -231,7 +231,7 @@ func _cable(b: Dictionary) -> void:
 	for item in SpawnCatalog.items_for("atarilynx"):
 		if str(item.get("label", "")) == "ComLynx Cable":
 			entry = item
-	var scene := ScenePersistence.LEAD_SCENES.get(str(entry.get("spawn", ""))) as PackedScene
+	var scene := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES.get(str(entry.get("spawn", ""))))
 	if scene == null:
 		_check("the spawn catalog has a ComLynx Cable", false)
 		return

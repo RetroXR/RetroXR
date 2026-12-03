@@ -109,7 +109,7 @@ func _new_arrow(s: ContractSeat) -> SeatFacingArrow:
 
 
 func _spawn(id: String, at: Vector3) -> ContractSeat:
-	var s := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as ContractSeat
+	var s := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as ContractSeat
 	s.position = at
 	add_child(s)
 	return s

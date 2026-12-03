@@ -911,7 +911,7 @@ func _group_gdrom() -> void:
 
 
 func _hk_cable(kind: String) -> Node3D:
-	var cable := (ScenePersistence.LEAD_SCENES[kind] as PackedScene).instantiate() as Node3D
+	var cable := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES[kind]).instantiate() as Node3D
 	cable.position = Vector3(0, 1.0, 2.0)
 	add_child(cable)
 	_spawned.append(cable)

@@ -114,6 +114,12 @@ var poke_controls:    bool = true
 ## the room behaved before anything consumed power: everything powers whatever its
 ## cords do. A room with no wall outlet at all powers everything either way.
 var power_simulation: bool = false
+## Debug > "Load Objects in Background" (ScenePersistence.start_scene_mode): off, every object
+## scene ScenePersistence names is loaded at boot and held for the whole run, as its old preloads
+## were; on, none is held and each loads on a loader thread the first time a spawn or a restore
+## needs it. Read ONCE at boot, so a change takes at the next launch. An A/B for memory (desktop
+## and Quest) against a first spawn's wait (performance.md "Memory census").
+var background_object_load: bool = false
 ## Whether a held TV remote floats its button grid (TVRemote). Off, the thumbstick lights the
 ## handset's own keys and a stick click presses the lit one. Until the player picks on the
 ## remote's own menu it is automatic: ON at a desk (the mouse hand has no stick to light keys
@@ -646,6 +652,7 @@ func load_prefs() -> void:
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
+	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
 	# A new key: the old "remote_button_menu" was written on every save whether chosen or not, so a
 	# false in it is the old default, not the player's pick, and would keep a desk's grid off.
 	if data.has("remote_button_menu_choice"):
@@ -728,6 +735,7 @@ func _prefs_dict() -> Dictionary:
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
 		"power_simulation": power_simulation,
+		"background_object_load": background_object_load,
 		"system_filter":    system_filter,
 		"bios_boot_override": bios_boot_override,
 		"arcade_attract_mode": arcade_attract_mode,

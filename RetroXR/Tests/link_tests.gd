@@ -2318,7 +2318,7 @@ func _test_every_lead_fits_only_its_own_machines() -> void:
 
 	# The lead side: both ends, and a junction if it has one, are the one family.
 	for id: String in _LINK_LEADS:
-		var scene := ScenePersistence.LEAD_SCENES.get(id) as PackedScene
+		var scene := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES.get(id))
 		_ok(scene != null, "%s is a spawnable lead" % id)
 		if scene == null:
 			continue

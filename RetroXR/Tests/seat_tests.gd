@@ -450,7 +450,7 @@ func _group_arrow() -> void:
 	await _frames(2)
 	_ok(true, "arrow: a seat freed in a hand takes it with it")
 	# A bed: from the pillow along the mattress toward the foot (+Z), not the edge place's sideways facing.
-	var bed := (ScenePersistence.PLAIN_SCENES["bed_captain"] as PackedScene).instantiate() as ContractSeat
+	var bed := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES["bed_captain"]).instantiate() as ContractSeat
 	bed.position = Vector3(3.0, 0.0, 0.0)
 	bed.freeze = true
 	add_child(bed)
@@ -810,7 +810,7 @@ func _group_pair() -> void:
 func _group_aim() -> void:
 	var space := get_viewport().world_3d.direct_space_state
 	for id: String in ScenePersistence.SEAT_FURNITURE_IDS:
-		var seat := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as ContractSeat
+		var seat := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as ContractSeat
 		seat.freeze = true
 		seat.transform = Transform3D(Basis(Vector3.UP, 0.7), Vector3(-6.0, 0.0, 6.0))
 		add_child(seat)
@@ -877,7 +877,7 @@ const OPEN_UNDER := {
 func _group_under() -> void:
 	var space := get_viewport().world_3d.direct_space_state
 	for id: String in OPEN_UNDER:
-		var seat := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as ContractSeat
+		var seat := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as ContractSeat
 		seat.freeze = true
 		seat.transform = Transform3D(Basis(Vector3.UP, 0.7), Vector3(6.0, 0.0, 6.0))
 		add_child(seat)
@@ -951,7 +951,7 @@ func _group_contract() -> void:
 	_make_rig()
 	await _frames(2)
 	for id: String in ScenePersistence.SEAT_FURNITURE_IDS:
-		var seat := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as ContractSeat
+		var seat := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as ContractSeat
 		_ok(seat != null, "contract: %s is a ContractSeat" % id)
 		if seat == null:
 			continue
@@ -1046,7 +1046,7 @@ func _box_body(size: Vector3, at: Vector3) -> StaticBody3D:
 
 
 func _furniture(id: String, at: Vector3) -> ContractSeat:
-	var seat := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as ContractSeat
+	var seat := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as ContractSeat
 	seat.freeze = true
 	seat.position = at
 	add_child(seat)

@@ -129,7 +129,7 @@ func _tab(ns: Nightstand) -> void:
 		"computer_desk_corner", "bed_captain"]
 	var pieces: Array[XRToolsPickable] = [ns]
 	for i in ids.size():
-		var piece := (ScenePersistence.PLAIN_SCENES[ids[i]] as PackedScene).instantiate() as XRToolsPickable
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[ids[i]]).instantiate() as XRToolsPickable
 		piece.position = Vector3(-12.0 + 4.0 * i, 0.0, -4.0)
 		piece.freeze = true
 		add_child(piece)
@@ -237,7 +237,7 @@ func _laser(ns: Nightstand) -> void:
 	var pieces: Array[XRToolsPickable] = [ns]
 	var x := -12.0
 	for id: String in ScenePersistence.PLAIN_SCENES:
-		var ps := ScenePersistence.PLAIN_SCENES[id] as PackedScene
+		var ps := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id])
 		if ps == null or not ps.resource_path.contains("/furniture/"):
 			continue
 		var piece := ps.instantiate() as XRToolsPickable
@@ -729,7 +729,7 @@ func _pull(ns: Nightstand) -> void:
 		d.open_distance() * 1000.0))
 	await _reset(ns)
 	# The Mission chest's drawers are built by FurnitureDrawers from its contract: its bottom drawer, from inside.
-	var chest := (ScenePersistence.PLAIN_SCENES["mission_chest"] as PackedScene).instantiate() as DrawerFurniture
+	var chest := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES["mission_chest"]).instantiate() as DrawerFurniture
 	chest.position = Vector3(-3.0, 0.0, 3.0)
 	add_child(chest)
 	await _ticks(3)
@@ -1089,7 +1089,7 @@ func _ray_hold(ns: Nightstand) -> void:
 ## own body and drawing and no other, carries what is in it, gets a lid while the piece is held, and saves.
 func _mission() -> void:
 	for v: Array in [["mission_nightstand", 2], ["mission_chest", 6]]:
-		var piece := (ScenePersistence.PLAIN_SCENES[v[0]] as PackedScene).instantiate() as DrawerFurniture
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[v[0]]).instantiate() as DrawerFurniture
 		piece.position = Vector3(-3.0, 0.0, 2.0) if v[0] == "mission_chest" else Vector3(3.0, 0.0, 2.0)
 		add_child(piece)
 		await _ticks(3)
@@ -1164,7 +1164,7 @@ func _mission() -> void:
 		# Saved and restored on a fresh piece.
 		var sp := ScenePersistence.new()
 		var records: Array = sp._serialize_articulated_controls(piece)
-		var fresh := (ScenePersistence.PLAIN_SCENES[v[0]] as PackedScene).instantiate() as DrawerFurniture
+		var fresh := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[v[0]]).instantiate() as DrawerFurniture
 		fresh.position = piece.position + Vector3(0, 0, 2.0)
 		add_child(fresh)
 		await _ticks(3)
@@ -1184,7 +1184,7 @@ func _mission() -> void:
 ## the bed is held, and saves. The bed is turned, so a drawer that slid along the bed's Z instead shows.
 func _beds() -> void:
 	for v: Array in [["bed_captain", 3], ["bed_waterbed", 2]]:
-		var piece := (ScenePersistence.PLAIN_SCENES[v[0]] as PackedScene).instantiate() as ContractSeat
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[v[0]]).instantiate() as ContractSeat
 		piece.transform = Transform3D(Basis(Vector3.UP, 0.6), Vector3(4.0, 0.0, -3.0))
 		add_child(piece)
 		await _ticks(3)
@@ -1260,7 +1260,7 @@ func _beds() -> void:
 		# Saved and restored on a fresh bed.
 		var sp := ScenePersistence.new()
 		var records: Array = sp._serialize_articulated_controls(piece)
-		var fresh := (ScenePersistence.PLAIN_SCENES[v[0]] as PackedScene).instantiate() as ContractSeat
+		var fresh := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[v[0]]).instantiate() as ContractSeat
 		fresh.position = Vector3(-4.0, 0.0, -6.0)
 		add_child(fresh)
 		await _ticks(3)
@@ -1284,7 +1284,7 @@ func _beds() -> void:
 func _living() -> void:
 	var at := Vector3(0.0, 0.0, -3.0)
 	for id: String in ScenePersistence.LIVING_ROOM_IDS:
-		var piece := (ScenePersistence.PLAIN_SCENES[id] as PackedScene).instantiate() as DrawerFurniture
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as DrawerFurniture
 		piece.position = at
 		piece.rotation_degrees = Vector3(0, 30, 0)
 		add_child(piece)
@@ -1718,7 +1718,7 @@ func _again_by_buttons() -> void:
 	laser.position = Vector3(0.02, 0.05, -0.1)
 	_ctrl.add_child(laser)
 	for kind in ["mission_nightstand", "mission_chest"]:
-		var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as DrawerFurniture
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as DrawerFurniture
 		piece.position = Vector3(3.0, 0.0, 2.0)
 		add_child(piece)
 		for i in 30:
@@ -1799,7 +1799,7 @@ func _ray_carry_collision() -> void:
 	_ctrl.add_child(laser)
 	await _ticks(3)
 	for kind in ["nightstand", "mission_chest"]:
-		var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as XRToolsPickable
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as XRToolsPickable
 		piece.position = Vector3(3.0, 0.0, 2.0)
 		add_child(piece)
 		for i in 30:
@@ -1886,7 +1886,7 @@ func _debug_view_after_carry(ns: Nightstand) -> void:
 ## drawn drawers were right and their collision swung out of them, more with every knock.
 func _angled_drop() -> void:
 	for kind in ["nightstand", "mission_chest"]:
-		var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as XRToolsPickable
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as XRToolsPickable
 		piece.position = Vector3(-3.0, 0.0, -3.0)
 		add_child(piece)
 		for i in 30:
@@ -1928,7 +1928,7 @@ func _angled_drop() -> void:
 ## its collision, and how far the body's own node (what the collision VIEW rides) is behind it.
 func _drag_lag() -> void:
 	for kind in ["nightstand", "mission_chest"]:
-		var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as XRToolsPickable
+		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as XRToolsPickable
 		piece.position = Vector3(-3.0, 0.0, 3.0)
 		add_child(piece)
 		for i in 30:
@@ -1958,7 +1958,7 @@ func _pickup_spill() -> void:
 	const REMOTE := preload("res://Scenes/Objects/appliances/tv_remote.tscn")
 	for kind in ["nightstand", "mission_chest"]:
 		for how in ["pull_in", "swing"]:
-			var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as XRToolsPickable
+			var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as XRToolsPickable
 			piece.position = Vector3(3.0, 0.0, -3.5)
 			add_child(piece)
 			for i in 30:
@@ -2057,7 +2057,7 @@ func _cart(at: Vector3) -> RigidBody3D:
 func _small_items() -> void:
 	for kind in ["nightstand", "mission_chest"]:
 		for how in ["pull_in", "swing"]:
-			var piece := (ScenePersistence.PLAIN_SCENES[kind] as PackedScene).instantiate() as XRToolsPickable
+			var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[kind]).instantiate() as XRToolsPickable
 			piece.position = Vector3(-3.0, 0.0, -3.5)
 			add_child(piece)
 			for i in 30:
@@ -2133,7 +2133,7 @@ func _small_items() -> void:
 ## rides and jostles by physics); and a thing a hand takes out of a carried drawer is loose again when it is let go,
 ## never left frozen in the air (xr-tools restores the freeze it FOUND, which was the carry's).
 func _held_only_while_carried() -> void:
-	var piece := (ScenePersistence.PLAIN_SCENES["nightstand"] as PackedScene).instantiate() as Nightstand
+	var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES["nightstand"]).instantiate() as Nightstand
 	piece.position = Vector3(2.5, 0.0, 3.5)
 	add_child(piece)
 	for i in 30:

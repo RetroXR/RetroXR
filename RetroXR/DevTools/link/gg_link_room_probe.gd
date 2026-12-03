@@ -71,7 +71,7 @@ func _run() -> void:
 		if str(item.get("label", "")) == "Gear-to-Gear Cable":
 			entry = item
 	_ok("the spawn menu offers a Gear-to-Gear Cable", not entry.is_empty())
-	var scene := ScenePersistence.LEAD_SCENES.get(str(entry.get("spawn", ""))) as PackedScene
+	var scene := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES.get(str(entry.get("spawn", ""))))
 	_ok("and it names a lead scene", scene != null, str(entry.get("spawn", "")))
 	if scene == null:
 		return _finish()

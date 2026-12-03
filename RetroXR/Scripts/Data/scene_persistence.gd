@@ -159,10 +159,10 @@ static func drop_mod_objects(owner_id: String) -> void:
 ## so a new prop had to be registered twice and an object registered once either
 ## vanished on the next load or could not be spawned at all.
 static func instantiate(type: String) -> Node3D:
-	var packed: PackedScene = PLAIN_SCENES.get(type, LEAD_SCENES.get(type, null))
-	if packed == null:
+	var path := scene_path_of(type)
+	if path.is_empty():
 		return null
-	return packed.instantiate() as Node3D
+	return load_scene(path).instantiate() as Node3D
 
 
 static func _instantiate_mod_object(type: String) -> Node3D:
@@ -185,254 +185,341 @@ static func _instantiate_mod_object(type: String) -> Node3D:
 ## freed cable plugs. The older run checks this after each yield and stands down.
 static var _restore_generation := 0
 
-const SYSTEM_SCENE           := preload("res://Scenes/Objects/system.tscn")
-const EXPANSION_SCENE        := preload("res://Scenes/Objects/expansion.tscn")
-const EXPANSION_COVER_SCENE  := preload("res://Scenes/Objects/expansion_cover.tscn")
-const PORT_COVER_SCENE       := preload("res://Scenes/Objects/port_cover.tscn")
-const TV_SCENE               := preload("res://Scenes/Objects/tv.tscn")
-const CART_SCENE             := preload("res://Scenes/Objects/media/cartridge.tscn")
-const DISC_SCENE             := preload("res://Scenes/Objects/media/disc.tscn")
-const UMD_DISC_SCENE         := preload("res://Scenes/Objects/media/umd_disc.tscn")
-const MEMCARD_SCENE          := preload("res://Scenes/Objects/media/memory_card.tscn")
-const GC_MEMCARD_SCENE       := preload("res://Scenes/Objects/media/gc_memory_card.tscn")
-const PS2_MEMCARD_SCENE      := preload("res://Scenes/Objects/media/ps2_memory_card.tscn")
-const BOOK_SCENE             := preload("res://Scenes/Objects/media/pdf_book.tscn")
-const GAME_CASE_SCENE        := preload("res://Scenes/Objects/media/game_case.tscn")
-const POSTER_SCENE           := preload("res://Scenes/Objects/media/poster.tscn")
-const RETRO_CONTROLLER_SCENE := preload("res://Scenes/Objects/controllers/retro_controller.tscn")
-const LIGHT_GUN_SCENE        := preload("res://Scenes/Objects/peripherals/light_gun.tscn")
-const RETRO_MULTITAP_SCENE   := preload("res://Scenes/Objects/controllers/retro_multitap.tscn")
-const NES_FOUR_SCORE_SCENE   := preload("res://Scenes/Objects/controllers/nes/nes_four_score.tscn")
-const FAMICOM_FOUR_PLAYERS_SCENE := preload("res://Scenes/Objects/controllers/famicom/famicom_four_players_adaptor.tscn")
-const NES_SATELLITE_SCENE    := preload("res://Scenes/Objects/controllers/nes/nes_satellite.tscn")
-const NES_SATELLITE_RX_SCENE := preload("res://Scenes/Objects/controllers/nes/nes_satellite_receiver.tscn")
-const PS_MULTITAP_SCENE      := preload("res://Scenes/Objects/controllers/playstation/ps_multitap.tscn")
-const PS2_MULTITAP_SCENE     := preload("res://Scenes/Objects/controllers/playstation/ps2_multitap.tscn")
-const VCR_SCENE              := preload("res://Scenes/Objects/appliances/vcr_player.tscn")
-const TAPE_SCENE             := preload("res://Scenes/Objects/media/vcr_tape.tscn")
-const DVD_SCENE              := preload("res://Scenes/Objects/appliances/dvd_player.tscn")
-const DVD_DISC_SCENE         := preload("res://Scenes/Objects/media/dvd_disc.tscn")
-const CD_PLAYER_SCENE        := preload("res://Scenes/Objects/appliances/cd_player.tscn")
-const CASSETTE_PLAYER_SCENE  := preload("res://Scenes/Objects/appliances/cassette_player.tscn")
-const AUDIO_DISC_SCENE       := preload("res://Scenes/Objects/media/audio_disc.tscn")
-const AUDIO_CASSETTE_SCENE   := preload("res://Scenes/Objects/media/audio_cassette.tscn")
-const RECORD_PLAYER_SCENE    := preload("res://Scenes/Objects/appliances/record_player.tscn")
-const VINYL_RECORD_SCENE     := preload("res://Scenes/Objects/media/vinyl_record.tscn")
-const TV_REMOTE_SCENE        := preload("res://Scenes/Objects/appliances/tv_remote.tscn")
-const COMPOSITE_CABLE_SCENE  := preload("res://Scenes/Objects/cables/composite_cable.tscn")
-const MONO_CABLE_SCENE       := preload("res://Scenes/Objects/cables/mono_composite_cable.tscn")
-const WII_AV_CABLE_SCENE     := preload("res://Scenes/Objects/system_models/wii/wii_av_cable.tscn")
-const N64_AV_CABLE_SCENE     := preload("res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn")
-const GENESIS_AV_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/genesis_av_cable.tscn")
-const SEGA32X_VIDEO_LINK_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/sega32x_video_link_cable.tscn")
-const GENESIS1_AV_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn")
-const SEGA32X_CONVERSION_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn")
-const PS2_AV_CABLE_SCENE     := preload("res://Scenes/Objects/cables/ps2_av_cable.tscn")
-const DC_AV_CABLE_SCENE      := preload("res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn")
-const VGA_CABLE_SCENE        := preload("res://Scenes/Objects/cables/vga_cable.tscn")
-const HDMI_CABLE_SCENE       := preload("res://Scenes/Objects/cables/hdmi_cable.tscn")
-## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
-const WII_COMPONENT_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_component_cable.tscn")
-const WII_SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn")
-const PS2_COMPONENT_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_component_cable.tscn")
-## S-Video leads off the same Multi Outs: the Super NES / N64 / GameCube's and a PS2's.
-const N64_SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_svideo_cable.tscn")
-const PS2_SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_svideo_cable.tscn")
-## The room's own S-Video (mini-DIN both ends) and component (five phonos each end) leads.
-const SVIDEO_CABLE_SCENE := preload("res://Scenes/Objects/cables/svideo_cable.tscn")
-const COMPONENT_CABLE_SCENE := preload("res://Scenes/Objects/cables/component_cable.tscn")
-## RGB SCART leads: one SCART plug at the set, off each Multi Out the game knows.
-const N64_SCART_CABLE_SCENE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_scart_cable.tscn")
-const WII_SCART_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_scart_cable.tscn")
-const PS2_SCART_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_scart_cable.tscn")
-const DC_SCART_CABLE_SCENE := preload("res://Scenes/Objects/system_models/dreamcast/dc_scart_cable.tscn")
-const GENESIS_SCART_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/genesis_scart_cable.tscn")
-## D-Terminal leads (Japan's one-plug component) and the aerial's adaptors.
-const WII_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/system_models/wii/wii_dterminal_cable.tscn")
-const PS2_DTERMINAL_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_dterminal_cable.tscn")
-const BALUN_SCENE := preload("res://Scenes/Objects/cables/balun_75_300.tscn")
-const TRANSFORMER_300_75_SCENE := preload("res://Scenes/Objects/cables/transformer_300_75.tscn")
-const COAX_CABLE_SCENE := preload("res://Scenes/Objects/cables/coax_cable.tscn")
-## Switch boxes with a GAME jack for a console's fixed RF lead (RfGameSwitch).
-const ATARI_SWITCH_BOX_SCENE := preload("res://Scenes/Objects/appliances/atari_switch_box.tscn")
-const ATARI_CX522_SCENE := preload("res://Scenes/Objects/appliances/atari_cx522.tscn")
-const F_TO_IEC_ADAPTER_SCENE := preload("res://Scenes/Objects/cables/f_to_iec_adapter.tscn")
-## The DVI, HDMI and DisplayPort variants' leads.
-const DVI_SL_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_sl_cable.tscn")
-const DVI_I_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_i_cable.tscn")
-const DVI_A_VGA_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_a_vga_cable.tscn")
-const HDMI_MINI_CABLE_SCENE := preload("res://Scenes/Objects/cables/hdmi_mini_cable.tscn")
-const HDMI_MICRO_CABLE_SCENE := preload("res://Scenes/Objects/cables/hdmi_micro_cable.tscn")
-const MINI_DISPLAYPORT_CABLE_SCENE := preload("res://Scenes/Objects/cables/mini_displayport_cable.tscn")
-## USB leads: USB-A to each device end, and USB-C at both ends.
-const USB_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_b_cable.tscn")
-const USB_MICRO_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_micro_b_cable.tscn")
-const USB_MINI_B_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_mini_b_cable.tscn")
-const USB_C_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_c_cable.tscn")
-const USB_C_C_CABLE_SCENE := preload("res://Scenes/Objects/cables/usb_c_c_cable.tscn")
-## DVI-D and DisplayPort leads, a computer's to a set's.
-const DVI_CABLE_SCENE := preload("res://Scenes/Objects/cables/dvi_cable.tscn")
-const DISPLAYPORT_CABLE_SCENE := preload("res://Scenes/Objects/cables/displayport_cable.tscn")
-## RGB21 (JP-21) leads: SCART's shell with Japan's pins, off the same Multi Outs.
-const N64_JP21_CABLE_SCENE := preload("res://Scenes/Objects/system_models/nintendo_64/n64_jp21_cable.tscn")
-const PS2_JP21_CABLE_SCENE := preload("res://Scenes/Objects/cables/ps2_jp21_cable.tscn")
-const GENESIS_JP21_CABLE_SCENE := preload("res://Scenes/Objects/system_models/genesis/genesis_jp21_cable.tscn")
-const JVS_CABLE_SCENE        := preload("res://Scenes/Objects/cables/jvs_cable.tscn")
-const NAOMI_POWER_CABLE_SCENE := preload("res://Scenes/Objects/cables/naomi_power_cable.tscn")
-const TRS_CABLE_SCENE        := preload("res://Scenes/Objects/cables/trs_cable.tscn")
-const TOSLINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/toslink_cable.tscn")
-const SEGA_CD_MIXING_CABLE_SCENE := preload("res://Scenes/Objects/cables/sega_cd_mixing_cable.tscn")
-const SP_PHONES_ADAPTER_SCENE := preload("res://Scenes/Objects/cables/sp_phones_adapter.tscn")
-const LINK_CABLE_SCENE       := preload("res://Scenes/Objects/cables/link_cable.tscn")
-const GB_LINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/gb_link_cable.tscn")
-const DMG_LINK_CABLE_SCENE   := preload("res://Scenes/Objects/cables/dmg_link_cable.tscn")
-const GB_LINK_ADAPTER_SCENE  := preload("res://Scenes/Objects/cables/gb_link_adapter.tscn")
-const GG_LINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/gg_link_cable.tscn")
-const WS_LINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/ws_link_cable.tscn")
-const NGP_LINK_CABLE_SCENE   := preload("res://Scenes/Objects/cables/ngp_link_cable.tscn")
-const VB_LINK_CABLE_SCENE    := preload("res://Scenes/Objects/cables/vb_link_cable.tscn")
-const COMLYNX_CABLE_SCENE    := preload("res://Scenes/Objects/cables/comlynx_cable.tscn")
-const GC_GBA_CABLE_SCENE     := preload("res://Scenes/Objects/cables/gc_gba_cable.tscn")
-const PSX_LINK_CABLE_SCENE   := preload("res://Scenes/Objects/cables/psx_link_cable.tscn")
-const SATURN_LINK_CABLE_SCENE := preload("res://Scenes/Objects/cables/saturn_link_cable.tscn")
-const JAG_LINK_CABLE_SCENE  := preload("res://Scenes/Objects/cables/jag_link_cable.tscn")
-const ILINK_CABLE_SCENE      := preload("res://Scenes/Objects/cables/ilink_cable.tscn")
-const ILINK_HUB_SCENE        := preload("res://Scenes/Objects/cables/ilink_hub.tscn")
-const GB_PRINTER_SCENE       := preload("res://Scenes/Objects/peripherals/gb_printer.tscn")
-const DMG07_ADAPTER_SCENE    := preload("res://Scenes/Objects/peripherals/dmg07_adapter.tscn")
-const ETHERNET_CABLE_SCENE   := preload("res://Scenes/Objects/cables/ethernet_cable.tscn")
-const ETHERNET_HUB_SCENE     := preload("res://Scenes/Objects/cables/ethernet_hub.tscn")
+## Every object scene this file names is a PATH, built through load_scene(). They were preloads
+## once: 246 scenes loaded the moment anything first named this class and held for the whole run,
+## ~185 MiB of RAM and ~205 MB of VRAM in every room, spawned or not (performance.md "Memory
+## census"). What a process does is AppPrefs.background_object_load, read ONCE at boot by
+## start_scene_mode() (so the option says a restart is needed):
+##   off  every one is loaded at boot and held here, as the preloads were;
+##   on   none is held: a spawn or a restore asks for its own with acquire_type() /
+##        acquire_scene(), which load it on a loader thread (ModelWarmer.acquire, which keeps it).
+## A load_scene() of one nothing loaded ahead is a main-thread load: in background mode it says
+## so, which is how a path that skips the background load shows up in a log.
+## About 48 of them are also preloaded by other scripts (the spawn menu's own 36 among them):
+## those stay loaded in either mode.
+static var _held_scenes: Array[PackedScene] = []
+static var _scene_mode_started := false
+static var _background_load := false
 
-const JAMMA_CABLE_SCENE      := preload("res://Scenes/Objects/cables/jamma_cable.tscn")
-const ARCADE_BAY_JAMMA_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_jamma.tscn")
-const ARCADE_BAY_MVS_SCENE   := preload("res://Scenes/Objects/peripherals/arcade_bay_mvs.tscn")
-const ARCADE_BAY_LASERDISC_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_laserdisc.tscn")
-const ARCADE_BAY_DISCRETE_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_discrete.tscn")
-const ARCADE_BAY_NAOMI_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_naomi.tscn")
-const ARCADE_BAY_NAOMI2_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_naomi2.tscn")
-const ARCADE_BAY_ATOMISWAVE_SCENE := preload("res://Scenes/Objects/peripherals/arcade_bay_atomiswave.tscn")
-const JVS_JAMMA_CONVERTER_SCENE := preload("res://Scenes/Objects/peripherals/jvs_jamma_converter.tscn")
-const NAOMI_DIMM_SCENE := preload("res://Scenes/Objects/peripherals/naomi_dimm_board.tscn")
-const NAOMI_GD_DRIVE_SCENE := preload("res://Scenes/Objects/peripherals/naomi_gd_drive.tscn")
-const NAOMI_KEY_SCENE := preload("res://Scenes/Objects/peripherals/naomi_key.tscn")
-const TOY_FIGURE_SCENE := preload("res://Scenes/Objects/media/toy_figure.tscn")
-const SKYLANDERS_PORTAL_SCENE := preload("res://Scenes/Objects/peripherals/toys/skylanders_portal.tscn")
-const INFINITY_BASE_SCENE := preload("res://Scenes/Objects/peripherals/toys/infinity_base.tscn")
-const DIMENSIONS_TOYPAD_SCENE := preload("res://Scenes/Objects/peripherals/toys/dimensions_toypad.tscn")
-const GD_CABLE_SCENE := preload("res://Scenes/Objects/cables/gd_cable.tscn")
-const STEREO_RCA_CABLE_SCENE := preload("res://Scenes/Objects/cables/stereo_rca_cable.tscn")
-const POWER_CORD_SCENE       := preload("res://Scenes/Objects/cables/power_cord.tscn")
-const POWER_STRIP_SCENE      := preload("res://Scenes/Objects/appliances/power_strip.tscn")
-const TRAVEL_ADAPTER_SCENE   := preload("res://Scenes/Objects/appliances/travel_adapter.tscn")
-const EXTENSION_CABLE_SCENE  := preload("res://Scenes/Objects/appliances/extension_cable.tscn")
-const NEMA_1_15_C7_CORD_SCENE := preload(
-	"res://Scenes/Objects/cables/nema_1_15_to_c7_cord.tscn")
-const NEMA_1_15_C7P_CORD_SCENE := preload(
-	"res://Scenes/Objects/cables/nema_1_15_polarized_to_c7_polarized_cord.tscn")
-const SPEAKER_PAIR_SCENE     := preload("res://Scenes/Objects/appliances/speaker_pair.tscn")
-const LOUDSPEAKER_SCENE      := preload("res://Scenes/Objects/appliances/loudspeaker.tscn")
-const SUBWOOFER_SCENE        := preload("res://Scenes/Objects/appliances/subwoofer.tscn")
-const SURROUND_AMP_SCENE     := preload("res://Scenes/Objects/appliances/surround_amp.tscn")
-const AV_SWITCH_SCENE        := preload("res://Scenes/Objects/appliances/av_switch.tscn")
-const SPEAKER_STAND_120      := preload("res://Scenes/Objects/appliances/speaker_stand_120.tscn")
-const SPEAKER_STAND_100      := preload("res://Scenes/Objects/appliances/speaker_stand_100.tscn")
-const CONSOLE_STAND_SCENE    := preload("res://Scenes/Objects/stands/console_stand.tscn")
-const SPEAKER_CABLE_SCENE    := preload("res://Scenes/Objects/cables/speaker_cable.tscn")
-const STORAGE_BOX_SCENE      := preload("res://Scenes/Objects/appliances/storage_box.tscn")
-const ROBOT_GAMER_SCENE      := preload("res://Scenes/Objects/room/robot_gamer.tscn")
-const TABLE_SCENE            := preload("res://Scenes/Objects/furniture/table.tscn")
-const NIGHTSTAND_SCENE       := preload("res://Scenes/Objects/furniture/nightstand.tscn")
-const MISSION_NIGHTSTAND_SCENE := preload("res://Scenes/Objects/furniture/mission_nightstand.tscn")
-const MISSION_CHEST_SCENE    := preload("res://Scenes/Objects/furniture/mission_chest.tscn")
+
+## Set this process's mode. SceneManager calls it at boot; a second call changes nothing.
+static func start_scene_mode(background: bool) -> void:
+	if _scene_mode_started:
+		return
+	_scene_mode_started = true
+	_background_load = background
+	var paths := all_scene_paths()
+	if background:
+		print("[ScenePersistence] object scenes: %d load in the background on first use (option on)"
+			% paths.size())
+		return
+	var t0 := Time.get_ticks_msec()
+	for path: String in paths:
+		var packed := ResourceLoader.load(path) as PackedScene
+		if packed == null:
+			push_warning("[ScenePersistence] object scene failed to load: " + path)
+			continue
+		_held_scenes.append(packed)
+	print("[ScenePersistence] object scenes: %d of %d loaded and held at boot in %d ms (option off)"
+		% [_held_scenes.size(), paths.size(), Time.get_ticks_msec() - t0])
+
+
+static func loads_in_background() -> bool:
+	return _background_load
+
+
+## Every object scene path this file names, each once: its constants and the tables' own entries.
+static func all_scene_paths() -> PackedStringArray:
+	var out := PackedStringArray()
+	var script: Script = ScenePersistence
+	for value: Variant in script.get_script_constant_map().values():
+		var found: Array = (value as Dictionary).values() if value is Dictionary else [value]
+		for v: Variant in found:
+			if v is String and (v as String).begins_with("res://") and (v as String).ends_with(".tscn") 					and not out.has(v):
+				out.append(v)
+	return out
+
+
+## The scene a plain or lead type is built from, or "" for a type neither table carries.
+static func scene_path_of(type: String) -> String:
+	return str(PLAIN_SCENES.get(type, LEAD_SCENES.get(type, "")))
+
+
+## THE way to get one of these scenes to instantiate. Held or already loaded, a cache hit.
+static func load_scene(path: Variant) -> PackedScene:
+	if path == null or str(path).is_empty():
+		return null
+	var p := str(path)
+	if not _background_load or ResourceLoader.has_cached(p):
+		return ResourceLoader.load(p) as PackedScene
+	var t0 := Time.get_ticks_usec()
+	var packed := ResourceLoader.load(p) as PackedScene
+	print("[ScenePersistence] %s loaded on the main thread (%.1f ms): nothing loaded it ahead"
+		% [p, (Time.get_ticks_usec() - t0) / 1000.0])
+	ModelWarmer.hold(p, packed)
+	return packed
+
+
+## Coroutine. In background mode, load the scene a plain or lead type is built from on a loader
+## thread (or join a load already running) before the caller instantiates it. At once otherwise.
+static func acquire_type(type: String) -> void:
+	await acquire_scene(scene_path_of(type))
+
+
+static func acquire_scene(path: String) -> void:
+	if not _background_load or path.is_empty() or ResourceLoader.has_cached(path):
+		return
+	var t0 := Time.get_ticks_msec()
+	await ModelWarmer.acquire(path)
+	print("[ScenePersistence] %s loaded in the background for a spawn: %d ms" % [path, Time.get_ticks_msec() - t0])
+
+
+const SYSTEM_SCENE           := "res://Scenes/Objects/system.tscn"
+const EXPANSION_SCENE        := "res://Scenes/Objects/expansion.tscn"
+const EXPANSION_COVER_SCENE  := "res://Scenes/Objects/expansion_cover.tscn"
+const PORT_COVER_SCENE       := "res://Scenes/Objects/port_cover.tscn"
+const TV_SCENE               := "res://Scenes/Objects/tv.tscn"
+const CART_SCENE             := "res://Scenes/Objects/media/cartridge.tscn"
+const DISC_SCENE             := "res://Scenes/Objects/media/disc.tscn"
+const UMD_DISC_SCENE         := "res://Scenes/Objects/media/umd_disc.tscn"
+const MEMCARD_SCENE          := "res://Scenes/Objects/media/memory_card.tscn"
+const GC_MEMCARD_SCENE       := "res://Scenes/Objects/media/gc_memory_card.tscn"
+const PS2_MEMCARD_SCENE      := "res://Scenes/Objects/media/ps2_memory_card.tscn"
+const BOOK_SCENE             := "res://Scenes/Objects/media/pdf_book.tscn"
+const GAME_CASE_SCENE        := "res://Scenes/Objects/media/game_case.tscn"
+const POSTER_SCENE           := "res://Scenes/Objects/media/poster.tscn"
+const RETRO_CONTROLLER_SCENE := "res://Scenes/Objects/controllers/retro_controller.tscn"
+const LIGHT_GUN_SCENE        := "res://Scenes/Objects/peripherals/light_gun.tscn"
+const RETRO_MULTITAP_SCENE   := "res://Scenes/Objects/controllers/retro_multitap.tscn"
+const NES_FOUR_SCORE_SCENE   := "res://Scenes/Objects/controllers/nes/nes_four_score.tscn"
+const FAMICOM_FOUR_PLAYERS_SCENE := "res://Scenes/Objects/controllers/famicom/famicom_four_players_adaptor.tscn"
+const NES_SATELLITE_SCENE    := "res://Scenes/Objects/controllers/nes/nes_satellite.tscn"
+const NES_SATELLITE_RX_SCENE := "res://Scenes/Objects/controllers/nes/nes_satellite_receiver.tscn"
+const PS_MULTITAP_SCENE      := "res://Scenes/Objects/controllers/playstation/ps_multitap.tscn"
+const PS2_MULTITAP_SCENE     := "res://Scenes/Objects/controllers/playstation/ps2_multitap.tscn"
+const VCR_SCENE              := "res://Scenes/Objects/appliances/vcr_player.tscn"
+const TAPE_SCENE             := "res://Scenes/Objects/media/vcr_tape.tscn"
+const DVD_SCENE              := "res://Scenes/Objects/appliances/dvd_player.tscn"
+const DVD_DISC_SCENE         := "res://Scenes/Objects/media/dvd_disc.tscn"
+const CD_PLAYER_SCENE        := "res://Scenes/Objects/appliances/cd_player.tscn"
+const CASSETTE_PLAYER_SCENE  := "res://Scenes/Objects/appliances/cassette_player.tscn"
+const AUDIO_DISC_SCENE       := "res://Scenes/Objects/media/audio_disc.tscn"
+const AUDIO_CASSETTE_SCENE   := "res://Scenes/Objects/media/audio_cassette.tscn"
+const RECORD_PLAYER_SCENE    := "res://Scenes/Objects/appliances/record_player.tscn"
+const VINYL_RECORD_SCENE     := "res://Scenes/Objects/media/vinyl_record.tscn"
+const TV_REMOTE_SCENE        := "res://Scenes/Objects/appliances/tv_remote.tscn"
+const COMPOSITE_CABLE_SCENE  := "res://Scenes/Objects/cables/composite_cable.tscn"
+const MONO_CABLE_SCENE       := "res://Scenes/Objects/cables/mono_composite_cable.tscn"
+const WII_AV_CABLE_SCENE     := "res://Scenes/Objects/system_models/wii/wii_av_cable.tscn"
+const N64_AV_CABLE_SCENE     := "res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn"
+const GENESIS_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis_av_cable.tscn"
+const SEGA32X_VIDEO_LINK_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_video_link_cable.tscn"
+const GENESIS1_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn"
+const SEGA32X_CONVERSION_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn"
+const PS2_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/ps2_av_cable.tscn"
+const DC_AV_CABLE_SCENE      := "res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn"
+const VGA_CABLE_SCENE        := "res://Scenes/Objects/cables/vga_cable.tscn"
+const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
+## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
+const WII_COMPONENT_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_component_cable.tscn"
+const WII_SVIDEO_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn"
+const PS2_COMPONENT_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_component_cable.tscn"
+## S-Video leads off the same Multi Outs: the Super NES / N64 / GameCube's and a PS2's.
+const N64_SVIDEO_CABLE_SCENE := "res://Scenes/Objects/system_models/nintendo_64/n64_svideo_cable.tscn"
+const PS2_SVIDEO_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_svideo_cable.tscn"
+## The room's own S-Video (mini-DIN both ends) and component (five phonos each end) leads.
+const SVIDEO_CABLE_SCENE := "res://Scenes/Objects/cables/svideo_cable.tscn"
+const COMPONENT_CABLE_SCENE := "res://Scenes/Objects/cables/component_cable.tscn"
+## RGB SCART leads: one SCART plug at the set, off each Multi Out the game knows.
+const N64_SCART_CABLE_SCENE := "res://Scenes/Objects/system_models/nintendo_64/n64_scart_cable.tscn"
+const WII_SCART_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_scart_cable.tscn"
+const PS2_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_scart_cable.tscn"
+const DC_SCART_CABLE_SCENE := "res://Scenes/Objects/system_models/dreamcast/dc_scart_cable.tscn"
+const GENESIS_SCART_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis_scart_cable.tscn"
+## D-Terminal leads (Japan's one-plug component) and the aerial's adaptors.
+const WII_DTERMINAL_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_dterminal_cable.tscn"
+const PS2_DTERMINAL_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_dterminal_cable.tscn"
+const BALUN_SCENE := "res://Scenes/Objects/cables/balun_75_300.tscn"
+const TRANSFORMER_300_75_SCENE := "res://Scenes/Objects/cables/transformer_300_75.tscn"
+const COAX_CABLE_SCENE := "res://Scenes/Objects/cables/coax_cable.tscn"
+## Switch boxes with a GAME jack for a console's fixed RF lead (RfGameSwitch).
+const ATARI_SWITCH_BOX_SCENE := "res://Scenes/Objects/appliances/atari_switch_box.tscn"
+const ATARI_CX522_SCENE := "res://Scenes/Objects/appliances/atari_cx522.tscn"
+const F_TO_IEC_ADAPTER_SCENE := "res://Scenes/Objects/cables/f_to_iec_adapter.tscn"
+## The DVI, HDMI and DisplayPort variants' leads.
+const DVI_SL_CABLE_SCENE := "res://Scenes/Objects/cables/dvi_sl_cable.tscn"
+const DVI_I_CABLE_SCENE := "res://Scenes/Objects/cables/dvi_i_cable.tscn"
+const DVI_A_VGA_CABLE_SCENE := "res://Scenes/Objects/cables/dvi_a_vga_cable.tscn"
+const HDMI_MINI_CABLE_SCENE := "res://Scenes/Objects/cables/hdmi_mini_cable.tscn"
+const HDMI_MICRO_CABLE_SCENE := "res://Scenes/Objects/cables/hdmi_micro_cable.tscn"
+const MINI_DISPLAYPORT_CABLE_SCENE := "res://Scenes/Objects/cables/mini_displayport_cable.tscn"
+## USB leads: USB-A to each device end, and USB-C at both ends.
+const USB_B_CABLE_SCENE := "res://Scenes/Objects/cables/usb_b_cable.tscn"
+const USB_MICRO_B_CABLE_SCENE := "res://Scenes/Objects/cables/usb_micro_b_cable.tscn"
+const USB_MINI_B_CABLE_SCENE := "res://Scenes/Objects/cables/usb_mini_b_cable.tscn"
+const USB_C_CABLE_SCENE := "res://Scenes/Objects/cables/usb_c_cable.tscn"
+const USB_C_C_CABLE_SCENE := "res://Scenes/Objects/cables/usb_c_c_cable.tscn"
+## DVI-D and DisplayPort leads, a computer's to a set's.
+const DVI_CABLE_SCENE := "res://Scenes/Objects/cables/dvi_cable.tscn"
+const DISPLAYPORT_CABLE_SCENE := "res://Scenes/Objects/cables/displayport_cable.tscn"
+## RGB21 (JP-21) leads: SCART's shell with Japan's pins, off the same Multi Outs.
+const N64_JP21_CABLE_SCENE := "res://Scenes/Objects/system_models/nintendo_64/n64_jp21_cable.tscn"
+const PS2_JP21_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_jp21_cable.tscn"
+const GENESIS_JP21_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis_jp21_cable.tscn"
+const JVS_CABLE_SCENE        := "res://Scenes/Objects/cables/jvs_cable.tscn"
+const NAOMI_POWER_CABLE_SCENE := "res://Scenes/Objects/cables/naomi_power_cable.tscn"
+const TRS_CABLE_SCENE        := "res://Scenes/Objects/cables/trs_cable.tscn"
+const TOSLINK_CABLE_SCENE    := "res://Scenes/Objects/cables/toslink_cable.tscn"
+const SEGA_CD_MIXING_CABLE_SCENE := "res://Scenes/Objects/cables/sega_cd_mixing_cable.tscn"
+const SP_PHONES_ADAPTER_SCENE := "res://Scenes/Objects/cables/sp_phones_adapter.tscn"
+const LINK_CABLE_SCENE       := "res://Scenes/Objects/cables/link_cable.tscn"
+const GB_LINK_CABLE_SCENE    := "res://Scenes/Objects/cables/gb_link_cable.tscn"
+const DMG_LINK_CABLE_SCENE   := "res://Scenes/Objects/cables/dmg_link_cable.tscn"
+const GB_LINK_ADAPTER_SCENE  := "res://Scenes/Objects/cables/gb_link_adapter.tscn"
+const GG_LINK_CABLE_SCENE    := "res://Scenes/Objects/cables/gg_link_cable.tscn"
+const WS_LINK_CABLE_SCENE    := "res://Scenes/Objects/cables/ws_link_cable.tscn"
+const NGP_LINK_CABLE_SCENE   := "res://Scenes/Objects/cables/ngp_link_cable.tscn"
+const VB_LINK_CABLE_SCENE    := "res://Scenes/Objects/cables/vb_link_cable.tscn"
+const COMLYNX_CABLE_SCENE    := "res://Scenes/Objects/cables/comlynx_cable.tscn"
+const GC_GBA_CABLE_SCENE     := "res://Scenes/Objects/cables/gc_gba_cable.tscn"
+const PSX_LINK_CABLE_SCENE   := "res://Scenes/Objects/cables/psx_link_cable.tscn"
+const SATURN_LINK_CABLE_SCENE := "res://Scenes/Objects/cables/saturn_link_cable.tscn"
+const JAG_LINK_CABLE_SCENE  := "res://Scenes/Objects/cables/jag_link_cable.tscn"
+const ILINK_CABLE_SCENE      := "res://Scenes/Objects/cables/ilink_cable.tscn"
+const ILINK_HUB_SCENE        := "res://Scenes/Objects/cables/ilink_hub.tscn"
+const GB_PRINTER_SCENE       := "res://Scenes/Objects/peripherals/gb_printer.tscn"
+const DMG07_ADAPTER_SCENE    := "res://Scenes/Objects/peripherals/dmg07_adapter.tscn"
+const ETHERNET_CABLE_SCENE   := "res://Scenes/Objects/cables/ethernet_cable.tscn"
+const ETHERNET_HUB_SCENE     := "res://Scenes/Objects/cables/ethernet_hub.tscn"
+
+const JAMMA_CABLE_SCENE      := "res://Scenes/Objects/cables/jamma_cable.tscn"
+const ARCADE_BAY_JAMMA_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_jamma.tscn"
+const ARCADE_BAY_MVS_SCENE   := "res://Scenes/Objects/peripherals/arcade_bay_mvs.tscn"
+const ARCADE_BAY_LASERDISC_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_laserdisc.tscn"
+const ARCADE_BAY_DISCRETE_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_discrete.tscn"
+const ARCADE_BAY_NAOMI_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_naomi.tscn"
+const ARCADE_BAY_NAOMI2_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_naomi2.tscn"
+const ARCADE_BAY_ATOMISWAVE_SCENE := "res://Scenes/Objects/peripherals/arcade_bay_atomiswave.tscn"
+const JVS_JAMMA_CONVERTER_SCENE := "res://Scenes/Objects/peripherals/jvs_jamma_converter.tscn"
+const NAOMI_DIMM_SCENE := "res://Scenes/Objects/peripherals/naomi_dimm_board.tscn"
+const NAOMI_GD_DRIVE_SCENE := "res://Scenes/Objects/peripherals/naomi_gd_drive.tscn"
+const NAOMI_KEY_SCENE := "res://Scenes/Objects/peripherals/naomi_key.tscn"
+const TOY_FIGURE_SCENE := "res://Scenes/Objects/media/toy_figure.tscn"
+const SKYLANDERS_PORTAL_SCENE := "res://Scenes/Objects/peripherals/toys/skylanders_portal.tscn"
+const INFINITY_BASE_SCENE := "res://Scenes/Objects/peripherals/toys/infinity_base.tscn"
+const DIMENSIONS_TOYPAD_SCENE := "res://Scenes/Objects/peripherals/toys/dimensions_toypad.tscn"
+const GD_CABLE_SCENE := "res://Scenes/Objects/cables/gd_cable.tscn"
+const STEREO_RCA_CABLE_SCENE := "res://Scenes/Objects/cables/stereo_rca_cable.tscn"
+const POWER_CORD_SCENE       := "res://Scenes/Objects/cables/power_cord.tscn"
+const POWER_STRIP_SCENE      := "res://Scenes/Objects/appliances/power_strip.tscn"
+const TRAVEL_ADAPTER_SCENE   := "res://Scenes/Objects/appliances/travel_adapter.tscn"
+const EXTENSION_CABLE_SCENE  := "res://Scenes/Objects/appliances/extension_cable.tscn"
+const NEMA_1_15_C7_CORD_SCENE := "res://Scenes/Objects/cables/nema_1_15_to_c7_cord.tscn"
+const NEMA_1_15_C7P_CORD_SCENE := "res://Scenes/Objects/cables/nema_1_15_polarized_to_c7_polarized_cord.tscn"
+const SPEAKER_PAIR_SCENE     := "res://Scenes/Objects/appliances/speaker_pair.tscn"
+const LOUDSPEAKER_SCENE      := "res://Scenes/Objects/appliances/loudspeaker.tscn"
+const SUBWOOFER_SCENE        := "res://Scenes/Objects/appliances/subwoofer.tscn"
+const SURROUND_AMP_SCENE     := "res://Scenes/Objects/appliances/surround_amp.tscn"
+const AV_SWITCH_SCENE        := "res://Scenes/Objects/appliances/av_switch.tscn"
+const SPEAKER_STAND_120      := "res://Scenes/Objects/appliances/speaker_stand_120.tscn"
+const SPEAKER_STAND_100      := "res://Scenes/Objects/appliances/speaker_stand_100.tscn"
+const CONSOLE_STAND_SCENE    := "res://Scenes/Objects/stands/console_stand.tscn"
+const SPEAKER_CABLE_SCENE    := "res://Scenes/Objects/cables/speaker_cable.tscn"
+const STORAGE_BOX_SCENE      := "res://Scenes/Objects/appliances/storage_box.tscn"
+const ROBOT_GAMER_SCENE      := "res://Scenes/Objects/room/robot_gamer.tscn"
+const TABLE_SCENE            := "res://Scenes/Objects/furniture/table.tscn"
+const NIGHTSTAND_SCENE       := "res://Scenes/Objects/furniture/nightstand.tscn"
+const MISSION_NIGHTSTAND_SCENE := "res://Scenes/Objects/furniture/mission_nightstand.tscn"
+const MISSION_CHEST_SCENE    := "res://Scenes/Objects/furniture/mission_chest.tscn"
 # The RETRO XR living-room set (DrawerFurniture, RetroXR-models generic/living-room): TV stands, bookcases, coffee
 # tables. Every drawer and sliding door is a VRDrawer, every hinged door a VRDoor's DoorHinge: articulated controls.
 const LIVING_ROOM_IDS := ["tv_stand_mission", "tv_stand_wall_unit", "tv_stand_credenza", "tv_stand_bench",
 	"tv_stand_corner", "tv_stand_cubby", "bookshelf_oak", "bookshelf_mission", "bookshelf_midcentury", "bookshelf_cube",
 	"bookshelf_pine", "coffee_table_mission", "coffee_table_midcentury", "coffee_table_glass", "coffee_table_pine",
 	"computer_desk_laminate", "computer_desk_corner", "computer_desk_mission"]
-const TV_STAND_MISSION_SCENE := preload("res://Scenes/Objects/furniture/tv_stand_mission.tscn")
-const TV_STAND_WALL_UNIT_SCENE := preload("res://Scenes/Objects/furniture/tv_stand_wall_unit.tscn")
-const TV_STAND_CREDENZA_SCENE := preload("res://Scenes/Objects/furniture/tv_stand_credenza.tscn")
-const TV_STAND_BENCH_SCENE   := preload("res://Scenes/Objects/furniture/tv_stand_bench.tscn")
-const TV_STAND_CORNER_SCENE  := preload("res://Scenes/Objects/furniture/tv_stand_corner.tscn")
-const TV_STAND_CUBBY_SCENE   := preload("res://Scenes/Objects/furniture/tv_stand_cubby.tscn")
-const BOOKSHELF_OAK_SCENE    := preload("res://Scenes/Objects/furniture/bookshelf_oak.tscn")
-const BOOKSHELF_MISSION_SCENE := preload("res://Scenes/Objects/furniture/bookshelf_mission.tscn")
-const BOOKSHELF_MIDCENTURY_SCENE := preload("res://Scenes/Objects/furniture/bookshelf_midcentury.tscn")
-const BOOKSHELF_CUBE_SCENE   := preload("res://Scenes/Objects/furniture/bookshelf_cube.tscn")
-const BOOKSHELF_PINE_SCENE   := preload("res://Scenes/Objects/furniture/bookshelf_pine.tscn")
-const COFFEE_TABLE_MISSION_SCENE := preload("res://Scenes/Objects/furniture/coffee_table_mission.tscn")
-const COFFEE_TABLE_MIDCENTURY_SCENE := preload("res://Scenes/Objects/furniture/coffee_table_midcentury.tscn")
-const COFFEE_TABLE_GLASS_SCENE := preload("res://Scenes/Objects/furniture/coffee_table_glass.tscn")
-const COFFEE_TABLE_PINE_SCENE := preload("res://Scenes/Objects/furniture/coffee_table_pine.tscn")
+const TV_STAND_MISSION_SCENE := "res://Scenes/Objects/furniture/tv_stand_mission.tscn"
+const TV_STAND_WALL_UNIT_SCENE := "res://Scenes/Objects/furniture/tv_stand_wall_unit.tscn"
+const TV_STAND_CREDENZA_SCENE := "res://Scenes/Objects/furniture/tv_stand_credenza.tscn"
+const TV_STAND_BENCH_SCENE   := "res://Scenes/Objects/furniture/tv_stand_bench.tscn"
+const TV_STAND_CORNER_SCENE  := "res://Scenes/Objects/furniture/tv_stand_corner.tscn"
+const TV_STAND_CUBBY_SCENE   := "res://Scenes/Objects/furniture/tv_stand_cubby.tscn"
+const BOOKSHELF_OAK_SCENE    := "res://Scenes/Objects/furniture/bookshelf_oak.tscn"
+const BOOKSHELF_MISSION_SCENE := "res://Scenes/Objects/furniture/bookshelf_mission.tscn"
+const BOOKSHELF_MIDCENTURY_SCENE := "res://Scenes/Objects/furniture/bookshelf_midcentury.tscn"
+const BOOKSHELF_CUBE_SCENE   := "res://Scenes/Objects/furniture/bookshelf_cube.tscn"
+const BOOKSHELF_PINE_SCENE   := "res://Scenes/Objects/furniture/bookshelf_pine.tscn"
+const COFFEE_TABLE_MISSION_SCENE := "res://Scenes/Objects/furniture/coffee_table_mission.tscn"
+const COFFEE_TABLE_MIDCENTURY_SCENE := "res://Scenes/Objects/furniture/coffee_table_midcentury.tscn"
+const COFFEE_TABLE_GLASS_SCENE := "res://Scenes/Objects/furniture/coffee_table_glass.tscn"
+const COFFEE_TABLE_PINE_SCENE := "res://Scenes/Objects/furniture/coffee_table_pine.tscn"
 # The computer desks (the same set): a tower cubby with no back, a keyboard tray, a monitor's top (furniture.md).
-const COMPUTER_DESK_LAMINATE_SCENE := preload("res://Scenes/Objects/furniture/computer_desk_laminate.tscn")
-const COMPUTER_DESK_CORNER_SCENE := preload("res://Scenes/Objects/furniture/computer_desk_corner.tscn")
-const COMPUTER_DESK_MISSION_SCENE := preload("res://Scenes/Objects/furniture/computer_desk_mission.tscn")
+const COMPUTER_DESK_LAMINATE_SCENE := "res://Scenes/Objects/furniture/computer_desk_laminate.tscn"
+const COMPUTER_DESK_CORNER_SCENE := "res://Scenes/Objects/furniture/computer_desk_corner.tscn"
+const COMPUTER_DESK_MISSION_SCENE := "res://Scenes/Objects/furniture/computer_desk_mission.tscn"
 # The RETRO XR seats and beds (ContractSeat, built from their contracts): RetroXR-models generic/seating, generic/beds.
 const SEAT_FURNITURE_IDS := ["sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury",
 	"chair_desk", "chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
 	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker"]
-const SOFA_MIDCENTURY_SCENE  := preload("res://Scenes/Objects/furniture/sofa_midcentury.tscn")
-const SOFA_OVERSTUFFED_SCENE := preload("res://Scenes/Objects/furniture/sofa_overstuffed.tscn")
-const SOFA_FUTON_SCENE       := preload("res://Scenes/Objects/furniture/sofa_futon.tscn")
-const STOOL_MISSION_SCENE    := preload("res://Scenes/Objects/furniture/stool_mission.tscn")
-const STOOL_MIDCENTURY_SCENE := preload("res://Scenes/Objects/furniture/stool_midcentury.tscn")
-const CHAIR_DESK_SCENE       := preload("res://Scenes/Objects/furniture/chair_desk.tscn")
-const CHAIR_PAPASAN_SCENE    := preload("res://Scenes/Objects/furniture/chair_papasan.tscn")
-const POUF_SCENE             := preload("res://Scenes/Objects/furniture/pouf.tscn")
-const FLOOR_CUSHION_SQUARE_SCENE := preload("res://Scenes/Objects/furniture/floor_cushion_square.tscn")
-const FLOOR_CUSHION_ROUND_SCENE := preload("res://Scenes/Objects/furniture/floor_cushion_round.tscn")
-const ZABUTON_SCENE          := preload("res://Scenes/Objects/furniture/zabuton.tscn")
-const FLIP_CHAIR_SCENE       := preload("res://Scenes/Objects/furniture/flip_chair.tscn")
-const FLOOR_PILLOW_SCENE     := preload("res://Scenes/Objects/furniture/floor_pillow.tscn")
-const FLOOR_ROCKER_SCENE     := preload("res://Scenes/Objects/furniture/floor_rocker.tscn")
-const BED_CAPTAIN_SCENE      := preload("res://Scenes/Objects/furniture/bed_captain.tscn")
-const BED_BRASS_SCENE        := preload("res://Scenes/Objects/furniture/bed_brass.tscn")
-const BED_WATERBED_SCENE     := preload("res://Scenes/Objects/furniture/bed_waterbed.tscn")
-const BED_WOODEN_SCENE       := preload("res://Scenes/Objects/furniture/bed_wooden.tscn")
-const BED_RACECAR_SCENE      := preload("res://Scenes/Objects/furniture/bed_racecar.tscn")
-const RETRO_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/retro_mouse.tscn")
-const SNES_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/snes_mouse.tscn")
-const SUPER_SCOPE_SCENE      := preload("res://Scenes/Objects/peripherals/super_scope.tscn")
-const SUPER_SCOPE_RX_SCENE   := preload("res://Scenes/Objects/peripherals/super_scope_receiver.tscn")
-const SUPER_SCOPE_SIGHT_SCENE := preload("res://Scenes/Objects/peripherals/super_scope_sight.tscn")
-const RETRO_KEYBOARD_SCENE   := preload("res://Scenes/Objects/peripherals/retro_keyboard.tscn")
-const WIIMOTE_SCENE          := preload("res://Scenes/Objects/controllers/wii/wiimote.tscn")
-const NUNCHUK_SCENE          := preload("res://Scenes/Objects/controllers/wii/nunchuk.tscn")
-const MOTION_PLUS_SCENE      := preload("res://Scenes/Objects/controllers/wii/motion_plus.tscn")
-const WIIU_GAMEPAD_SCENE     := preload("res://Scenes/Objects/controllers/wiiu/wiiu_gamepad.tscn")
-const WIIU_PRO_SCENE         := preload("res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn")
-const WIIU_CRADLE_SCENE      := preload("res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn")
-const RUMBLE_PAK_SCENE       := preload("res://Scenes/Objects/controllers/n64/rumble_pak.tscn")
-const SEGA32X_SPACER_SCENE   := preload("res://Scenes/Objects/peripherals/sega32x_spacer.tscn")
-const SEGA_CD2_SPACER_SCENE  := preload("res://Scenes/Objects/peripherals/sega_cd2_spacer.tscn")
-const VB_BATTERY_PACK_SCENE  := preload("res://Scenes/Objects/power/vb_battery_pack.tscn")
-const VB_AC_TAP_SCENE        := preload("res://Scenes/Objects/power/vb_ac_tap.tscn")
-const CONTROLLER_PAK_SCENE   := preload("res://Scenes/Objects/controllers/n64/controller_pak.tscn")
-const VMU_SCENE              := preload("res://Scenes/Objects/controllers/dreamcast/vmu_card.tscn")
-const POCKETSTATION_SCENE    := preload("res://Scenes/Objects/peripherals/pocketstation.tscn")
-const JUMP_PACK_SCENE        := preload("res://Scenes/Objects/controllers/dreamcast/jump_pack.tscn")
-const BATTERY_AA_SCENE       := preload("res://Scenes/Objects/batteries/battery_aa.tscn")
-const BATTERY_AAA_SCENE      := preload("res://Scenes/Objects/batteries/battery_aaa.tscn")
-const BATTERY_C_SCENE        := preload("res://Scenes/Objects/batteries/battery_c.tscn")
-const BATTERY_D_SCENE        := preload("res://Scenes/Objects/batteries/battery_d.tscn")
-const BATTERY_9V_SCENE       := preload("res://Scenes/Objects/batteries/battery_9v.tscn")
-const BATTERY_CR2032_SCENE   := preload("res://Scenes/Objects/batteries/battery_cr2032.tscn")
-const BATTERY_CR2025_SCENE   := preload("res://Scenes/Objects/batteries/battery_cr2025.tscn")
-const XBOX_MU_SCENE          := preload("res://Scenes/Objects/controllers/xbox/xbox_mu.tscn")
-const DC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/dreamcast/dc_microphone.tscn")
-const GC_MICROPHONE_SCENE    := preload("res://Scenes/Objects/controllers/gamecube/gc_microphone.tscn")
-const N64_VRU_SCENE          := preload("res://Scenes/Objects/controllers/n64/n64_vru.tscn")
-const N64_VRU_MIC_HOLDER_SCENE := preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_controller.tscn")
-const N64_VRU_NECK_HOLDER_SCENE := preload("res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_neck.tscn")
-const TRANSFER_PAK_SCENE     := preload("res://Scenes/Objects/controllers/n64/transfer_pak.tscn")
-const SENSOR_BAR_SCENE       := preload("res://Scenes/Objects/system_models/wii/sensor_bar.tscn")
-const RF_SWITCH_SCENE        := preload("res://Scenes/Objects/appliances/rf_switch.tscn")
-const ANTENNA_SCENE          := preload("res://Scenes/Objects/appliances/antenna.tscn")
-const PAD_RECEIVER_SCENE     := preload("res://Scenes/Objects/controllers/pad_receiver.tscn")
-const KEYBOARD_RECEIVER_SCENE := preload("res://Scenes/Objects/controllers/keyboard_receiver.tscn")
-const MOUSE_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/mouse_receiver.tscn")
+const SOFA_MIDCENTURY_SCENE  := "res://Scenes/Objects/furniture/sofa_midcentury.tscn"
+const SOFA_OVERSTUFFED_SCENE := "res://Scenes/Objects/furniture/sofa_overstuffed.tscn"
+const SOFA_FUTON_SCENE       := "res://Scenes/Objects/furniture/sofa_futon.tscn"
+const STOOL_MISSION_SCENE    := "res://Scenes/Objects/furniture/stool_mission.tscn"
+const STOOL_MIDCENTURY_SCENE := "res://Scenes/Objects/furniture/stool_midcentury.tscn"
+const CHAIR_DESK_SCENE       := "res://Scenes/Objects/furniture/chair_desk.tscn"
+const CHAIR_PAPASAN_SCENE    := "res://Scenes/Objects/furniture/chair_papasan.tscn"
+const POUF_SCENE             := "res://Scenes/Objects/furniture/pouf.tscn"
+const FLOOR_CUSHION_SQUARE_SCENE := "res://Scenes/Objects/furniture/floor_cushion_square.tscn"
+const FLOOR_CUSHION_ROUND_SCENE := "res://Scenes/Objects/furniture/floor_cushion_round.tscn"
+const ZABUTON_SCENE          := "res://Scenes/Objects/furniture/zabuton.tscn"
+const FLIP_CHAIR_SCENE       := "res://Scenes/Objects/furniture/flip_chair.tscn"
+const FLOOR_PILLOW_SCENE     := "res://Scenes/Objects/furniture/floor_pillow.tscn"
+const FLOOR_ROCKER_SCENE     := "res://Scenes/Objects/furniture/floor_rocker.tscn"
+const BED_CAPTAIN_SCENE      := "res://Scenes/Objects/furniture/bed_captain.tscn"
+const BED_BRASS_SCENE        := "res://Scenes/Objects/furniture/bed_brass.tscn"
+const BED_WATERBED_SCENE     := "res://Scenes/Objects/furniture/bed_waterbed.tscn"
+const BED_WOODEN_SCENE       := "res://Scenes/Objects/furniture/bed_wooden.tscn"
+const BED_RACECAR_SCENE      := "res://Scenes/Objects/furniture/bed_racecar.tscn"
+const RETRO_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/retro_mouse.tscn"
+const SNES_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/snes_mouse.tscn"
+const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
+const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
+const SUPER_SCOPE_SIGHT_SCENE := "res://Scenes/Objects/peripherals/super_scope_sight.tscn"
+const RETRO_KEYBOARD_SCENE   := "res://Scenes/Objects/peripherals/retro_keyboard.tscn"
+const WIIMOTE_SCENE          := "res://Scenes/Objects/controllers/wii/wiimote.tscn"
+const NUNCHUK_SCENE          := "res://Scenes/Objects/controllers/wii/nunchuk.tscn"
+const MOTION_PLUS_SCENE      := "res://Scenes/Objects/controllers/wii/motion_plus.tscn"
+const WIIU_GAMEPAD_SCENE     := "res://Scenes/Objects/controllers/wiiu/wiiu_gamepad.tscn"
+const WIIU_PRO_SCENE         := "res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn"
+const WIIU_CRADLE_SCENE      := "res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn"
+const RUMBLE_PAK_SCENE       := "res://Scenes/Objects/controllers/n64/rumble_pak.tscn"
+const SEGA32X_SPACER_SCENE   := "res://Scenes/Objects/peripherals/sega32x_spacer.tscn"
+const SEGA_CD2_SPACER_SCENE  := "res://Scenes/Objects/peripherals/sega_cd2_spacer.tscn"
+const VB_BATTERY_PACK_SCENE  := "res://Scenes/Objects/power/vb_battery_pack.tscn"
+const VB_AC_TAP_SCENE        := "res://Scenes/Objects/power/vb_ac_tap.tscn"
+const CONTROLLER_PAK_SCENE   := "res://Scenes/Objects/controllers/n64/controller_pak.tscn"
+const VMU_SCENE              := "res://Scenes/Objects/controllers/dreamcast/vmu_card.tscn"
+const POCKETSTATION_SCENE    := "res://Scenes/Objects/peripherals/pocketstation.tscn"
+const JUMP_PACK_SCENE        := "res://Scenes/Objects/controllers/dreamcast/jump_pack.tscn"
+const BATTERY_AA_SCENE       := "res://Scenes/Objects/batteries/battery_aa.tscn"
+const BATTERY_AAA_SCENE      := "res://Scenes/Objects/batteries/battery_aaa.tscn"
+const BATTERY_C_SCENE        := "res://Scenes/Objects/batteries/battery_c.tscn"
+const BATTERY_D_SCENE        := "res://Scenes/Objects/batteries/battery_d.tscn"
+const BATTERY_9V_SCENE       := "res://Scenes/Objects/batteries/battery_9v.tscn"
+const BATTERY_CR2032_SCENE   := "res://Scenes/Objects/batteries/battery_cr2032.tscn"
+const BATTERY_CR2025_SCENE   := "res://Scenes/Objects/batteries/battery_cr2025.tscn"
+const XBOX_MU_SCENE          := "res://Scenes/Objects/controllers/xbox/xbox_mu.tscn"
+const DC_MICROPHONE_SCENE    := "res://Scenes/Objects/controllers/dreamcast/dc_microphone.tscn"
+const GC_MICROPHONE_SCENE    := "res://Scenes/Objects/controllers/gamecube/gc_microphone.tscn"
+const N64_VRU_SCENE          := "res://Scenes/Objects/controllers/n64/n64_vru.tscn"
+const N64_VRU_MIC_HOLDER_SCENE := "res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_controller.tscn"
+const N64_VRU_NECK_HOLDER_SCENE := "res://Scenes/Objects/controllers/n64/n64_vru_mic_holder_neck.tscn"
+const TRANSFER_PAK_SCENE     := "res://Scenes/Objects/controllers/n64/transfer_pak.tscn"
+const SENSOR_BAR_SCENE       := "res://Scenes/Objects/system_models/wii/sensor_bar.tscn"
+const RF_SWITCH_SCENE        := "res://Scenes/Objects/appliances/rf_switch.tscn"
+const ANTENNA_SCENE          := "res://Scenes/Objects/appliances/antenna.tscn"
+const PAD_RECEIVER_SCENE     := "res://Scenes/Objects/controllers/pad_receiver.tscn"
+const KEYBOARD_RECEIVER_SCENE := "res://Scenes/Objects/controllers/keyboard_receiver.tscn"
+const MOUSE_RECEIVER_SCENE    := "res://Scenes/Objects/controllers/mouse_receiver.tscn"
 
 ## Types whose entry carries nothing but a pose — instantiate and place, no
 ## properties to apply. Types that need more are match arms in
@@ -536,51 +623,51 @@ const LEAD_SCENES := {
 	"jamma_cable": JAMMA_CABLE_SCENE,
 	"rf_switch": RF_SWITCH_SCENE,
 	# The AV selector's twin lead to the Satellaview (SatellaviewAvLead), its far plugs captive in the selector.
-	"satellaview_av_lead": preload("res://Scenes/Objects/cables/satellaview_av_lead.tscn"),
+	"satellaview_av_lead": "res://Scenes/Objects/cables/satellaview_av_lead.tscn",
 	# The AV selector's black lead out of its back (SatellaviewPinLead), its far plug captive in the selector.
-	"satellaview_pin_lead": preload("res://Scenes/Objects/cables/satellaview_pin_lead.tscn"),
+	"satellaview_pin_lead": "res://Scenes/Objects/cables/satellaview_pin_lead.tscn",
 	# The regional switches, both RfSwitch: the Famicom's HVC-003 (FamicomRfSwitch)
 	# and the PAL SNSP-003 (PalRfSwitch), whose box is its TV plug.
-	"rf_switch_famicom": preload("res://Scenes/Objects/appliances/rf_switch_famicom.tscn"),
-	"rf_switch_pal": preload("res://Scenes/Objects/appliances/rf_switch_pal.tscn"),
+	"rf_switch_famicom": "res://Scenes/Objects/appliances/rf_switch_famicom.tscn",
+	"rf_switch_pal": "res://Scenes/Objects/appliances/rf_switch_pal.tscn",
 	# Nintendo's RF Modulator (NUS-003): a lead of one plug and no cord, the block in
 	# an N64's MULTI OUT; the RF switch's plug in its RF OUT is saved under it
 	# (RfModulator, AdapterRcaPort.save_owner).
-	"n64_rf_modulator": preload("res://Scenes/Objects/system_models/nintendo_64/n64_rf_modulator.tscn"),
+	"n64_rf_modulator": "res://Scenes/Objects/system_models/nintendo_64/n64_rf_modulator.tscn",
 	# A 3.5 mm stereo plug to two phono jacks (TrsRcaAdapter): a block of one plug and no cord, as the
 	# modulator is; the phono leads in its jacks are saved under it (AdapterRcaPort.save_owner).
-	"trs_rca_adapter": preload("res://Scenes/Objects/cables/trs_rca_adapter.tscn"),
+	"trs_rca_adapter": "res://Scenes/Objects/cables/trs_rca_adapter.tscn",
 	# A SCART plug to three phono jacks (ScartAdapter, Nintendo's SNSP-015): a block of one plug and no cord in a
 	# set's SCART IN; the composite lead in its jacks is saved under it (AdapterRcaPort.save_owner).
-	"scart_adapter": preload("res://Scenes/Objects/cables/scart_adapter.tscn"),
+	"scart_adapter": "res://Scenes/Objects/cables/scart_adapter.tscn",
 	"antenna": ANTENNA_SCENE,
 	# A headset whose captive cord ends in a 3.5 mm plug (Headphones): a lead with a body on one end, like the aerial.
-	"headphones": preload("res://Scenes/Objects/appliances/headphones.tscn"),
+	"headphones": "res://Scenes/Objects/appliances/headphones.tscn",
 	"power_cord": POWER_CORD_SCENE,
 	"power_strip": POWER_STRIP_SCENE,
 	"travel_adapter": TRAVEL_ADAPTER_SCENE,
 	"extension_cable": EXTENSION_CABLE_SCENE,
 	# An AC adapter (PowerBrick): one scene for every adapter, which one in the
 	# entry's "brick" and "variant" (_restore_lead_fields).
-	"power_brick": preload("res://Scenes/Objects/power/power_brick.tscn"),
+	"power_brick": "res://Scenes/Objects/power/power_brick.tscn",
 	"nema_1_15_to_c7_cord": NEMA_1_15_C7_CORD_SCENE,
 	"nema_1_15_polarized_to_c7_polarized_cord": NEMA_1_15_C7P_CORD_SCENE,
 	# The other mains regions' leads (MainsRegions.CORDS), baked by
 	# DevTools/gen/gen_mains_cords.gd from the two above.
-	"cee_7_7_cord": preload("res://Scenes/Objects/cables/cee_7_7_cord.tscn"),
-	"europlug_c7_cord": preload("res://Scenes/Objects/cables/europlug_c7_cord.tscn"),
-	"bs_1363_cord": preload("res://Scenes/Objects/cables/bs_1363_cord.tscn"),
-	"bs_1363_c7_cord": preload("res://Scenes/Objects/cables/bs_1363_c7_cord.tscn"),
-	"as_3112_cord": preload("res://Scenes/Objects/cables/as_3112_cord.tscn"),
-	"as_3112_c7_cord": preload("res://Scenes/Objects/cables/as_3112_c7_cord.tscn"),
-	"sev_1011_cord": preload("res://Scenes/Objects/cables/sev_1011_cord.tscn"),
-	"cei_23_50_cord": preload("res://Scenes/Objects/cables/cei_23_50_cord.tscn"),
-	"ds_k_cord": preload("res://Scenes/Objects/cables/ds_k_cord.tscn"),
-	"sans_164_2_cord": preload("res://Scenes/Objects/cables/sans_164_2_cord.tscn"),
-	"nbr_14136_cord": preload("res://Scenes/Objects/cables/nbr_14136_cord.tscn"),
-	"bs_546_cord": preload("res://Scenes/Objects/cables/bs_546_cord.tscn"),
-	"is_1293_cord": preload("res://Scenes/Objects/cables/is_1293_cord.tscn"),
-	"si_32_cord": preload("res://Scenes/Objects/cables/si_32_cord.tscn"),
+	"cee_7_7_cord": "res://Scenes/Objects/cables/cee_7_7_cord.tscn",
+	"europlug_c7_cord": "res://Scenes/Objects/cables/europlug_c7_cord.tscn",
+	"bs_1363_cord": "res://Scenes/Objects/cables/bs_1363_cord.tscn",
+	"bs_1363_c7_cord": "res://Scenes/Objects/cables/bs_1363_c7_cord.tscn",
+	"as_3112_cord": "res://Scenes/Objects/cables/as_3112_cord.tscn",
+	"as_3112_c7_cord": "res://Scenes/Objects/cables/as_3112_c7_cord.tscn",
+	"sev_1011_cord": "res://Scenes/Objects/cables/sev_1011_cord.tscn",
+	"cei_23_50_cord": "res://Scenes/Objects/cables/cei_23_50_cord.tscn",
+	"ds_k_cord": "res://Scenes/Objects/cables/ds_k_cord.tscn",
+	"sans_164_2_cord": "res://Scenes/Objects/cables/sans_164_2_cord.tscn",
+	"nbr_14136_cord": "res://Scenes/Objects/cables/nbr_14136_cord.tscn",
+	"bs_546_cord": "res://Scenes/Objects/cables/bs_546_cord.tscn",
+	"is_1293_cord": "res://Scenes/Objects/cables/is_1293_cord.tscn",
+	"si_32_cord": "res://Scenes/Objects/cables/si_32_cord.tscn",
 	"speaker_cable": SPEAKER_CABLE_SCENE,
 	"mono_composite_cable": MONO_CABLE_SCENE,
 	"composite_cable": COMPOSITE_CABLE_SCENE,
@@ -602,7 +689,7 @@ const PLAIN_SCENES := {
 	# Pose only: the slide is a VRSlider, saved with the articulated controls.
 	"av_switch": AV_SWITCH_SCENE,
 	# Pose only: which input it passes it chooses itself, and its two leads are saved as leads, seated in it by name.
-	"satellaview_av_selector": preload("res://Scenes/Objects/appliances/satellaview_av_selector.tscn"),
+	"satellaview_av_selector": "res://Scenes/Objects/appliances/satellaview_av_selector.tscn",
 	# Tokens name the height in centimetres, so a third stand is a third row
 	# rather than a rename of these two.
 	"speaker_stand_120": SPEAKER_STAND_120,
@@ -1932,6 +2019,8 @@ func _entry_asset_paths(entry: Variant) -> Array:
 	if not entry is Dictionary:
 		return out
 	var rec := entry as Dictionary
+	if loads_in_background():
+		out.append_array(_entry_scene_paths(rec))
 	match str(rec.get("type", "")):
 		"system":
 			# A saved bespoke console names a GLB that may still be warming at boot.
@@ -1965,6 +2054,49 @@ func _entry_asset_paths(entry: Variant) -> Array:
 			for path in GameCaseModel.model_paths(str(rec.get("case_family", "")), str(rec.get("case_variant", ""))):
 				if ResourceLoader.exists(path):
 					out.append(path)
+	return out
+
+
+## The scenes the _LOAD_KINDS builders instantiate, every variant listed (a disc is a UMD on a PSP,
+## a card one of three families): loading a variant the entry does not use is cheap next to a
+## main-thread load in the middle of a restore.
+const _KIND_SCENES := {
+	"system": [SYSTEM_SCENE], "tv": [TV_SCENE], "expansion": [EXPANSION_SCENE],
+	"cartridge": [CART_SCENE], "disc": [DISC_SCENE, UMD_DISC_SCENE],
+	"memory_card": [MEMCARD_SCENE, GC_MEMCARD_SCENE, PS2_MEMCARD_SCENE],
+	"expansion_cover": [EXPANSION_COVER_SCENE], "port_cover": [PORT_COVER_SCENE],
+	"poster": [POSTER_SCENE], "book": [BOOK_SCENE], "game_case": [GAME_CASE_SCENE],
+	"retro_multitap": [RETRO_MULTITAP_SCENE],
+	"nes_four_score": [NES_FOUR_SCORE_SCENE], "famicom_four_players_adaptor": [FAMICOM_FOUR_PLAYERS_SCENE],
+	"nes_satellite": [NES_SATELLITE_SCENE], "ps_multitap": [PS_MULTITAP_SCENE],
+	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
+	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE],
+	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
+	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
+	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
+	"vinyl_record": [VINYL_RECORD_SCENE], "console_stand": [CONSOLE_STAND_SCENE],
+	"light_gun": [LIGHT_GUN_SCENE], "retro_controller": [RETRO_CONTROLLER_SCENE],
+}
+
+
+## Background mode only: the object scene(s) an entry is built from, so the restore's prefetch loads
+## them on loader threads with the models. A lead names its own scene by `kind`.
+func _entry_scene_paths(rec: Dictionary) -> Array:
+	var type := str(rec.get("type", ""))
+	var out: Array = []
+	var own := scene_path_of(type)
+	if not own.is_empty():
+		out.append(own)
+	for path: String in _KIND_SCENES.get(type, []):
+		if not out.has(path):
+			out.append(path)
+	var lead := str(LEAD_SCENES.get(str(rec.get("kind", "")), ""))
+	if not lead.is_empty() and not out.has(lead):
+		out.append(lead)
+	# A pad or a gun names its own scene, vetted as _instantiate_controller vets it.
+	var own_scene := str(rec.get("scene", ""))
+	if not own_scene.is_empty() and is_known_controller_scene(own_scene) 			and ResourceLoader.exists(own_scene) and not out.has(own_scene):
+		out.append(own_scene)
 	return out
 
 
@@ -3843,7 +3975,7 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
-	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE.resource_path:
+	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
 		entry["scene"] = node.scene_file_path
@@ -3902,7 +4034,7 @@ func _serialize_multitap(tap: RetroMultitap, id: int, n3d: Node3D,
 		"sockets": sockets,
 	})
 	# A tap a mod dressed in a model of its own, told apart as a pad is.
-	if tap.scene_file_path != RETRO_MULTITAP_SCENE.resource_path:
+	if tap.scene_file_path != RETRO_MULTITAP_SCENE:
 		entry["scene"] = tap.scene_file_path
 	return entry
 
@@ -4008,7 +4140,7 @@ func _serialize_satellite_receiver(rx: NesSatelliteReceiver, id: int, n3d: Node3
 
 
 func _load_satellite_receiver(_data: Dictionary) -> Node3D:
-	return NES_SATELLITE_RX_SCENE.instantiate() as Node3D
+	return load_scene(NES_SATELLITE_RX_SCENE).instantiate() as Node3D
 
 
 func _restore_satellite_receiver(root: Node, id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -4024,7 +4156,7 @@ func _restore_satellite_receiver(root: Node, id: int, obj: Node, spawned: Dictio
 
 ## Build the adapter an entry names, its switches set before _ready builds them.
 func _load_four_player(data: Dictionary) -> Node3D:
-	var scene: PackedScene = FAMICOM_FOUR_PLAYERS_SCENE
+	var scene: String = FAMICOM_FOUR_PLAYERS_SCENE
 	match str(data.get("type", "")):
 		"nes_four_score":
 			scene = NES_FOUR_SCORE_SCENE
@@ -4034,7 +4166,7 @@ func _load_four_player(data: Dictionary) -> Node3D:
 			scene = PS_MULTITAP_SCENE
 		"ps2_multitap":
 			scene = PS2_MULTITAP_SCENE
-	var adapter := scene.instantiate() as FourPlayerAdapter
+	var adapter := load_scene(scene).instantiate() as FourPlayerAdapter
 	var tap_mode := int(data.get("tap_mode", FourPlayerAdapter.MODE_4P))
 	if tap_mode == FourPlayerAdapter.MODE_2P or tap_mode == FourPlayerAdapter.MODE_4P:
 		adapter.mode = tap_mode
@@ -4083,7 +4215,7 @@ func _instantiate_multitap(data: Dictionary) -> Node3D:
 		if inst != null:
 			push_warning("[ScenePersistence] '%s' is not a multitap" % path)
 			inst.queue_free()
-	return RETRO_MULTITAP_SCENE.instantiate() as Node3D
+	return load_scene(RETRO_MULTITAP_SCENE).instantiate() as Node3D
 
 
 ## What is in each of a host's Dreamcast slots, one reference per slot and null
@@ -4311,7 +4443,7 @@ func _instantiate_controller(data: Dictionary) -> Node3D:
 			if inst != null:
 				push_warning("[ScenePersistence] '%s' is not a controller" % path)
 				inst.queue_free()
-	return RETRO_CONTROLLER_SCENE.instantiate() as Node3D
+	return load_scene(RETRO_CONTROLLER_SCENE).instantiate() as Node3D
 
 
 ## The gun the entry names, or the generic one: when the entry names no scene,
@@ -4326,7 +4458,7 @@ func _instantiate_light_gun(data: Dictionary) -> Node3D:
 		if inst != null:
 			push_warning("[ScenePersistence] '%s' is not a light gun" % path)
 			inst.queue_free()
-	return LIGHT_GUN_SCENE.instantiate() as Node3D
+	return load_scene(LIGHT_GUN_SCENE).instantiate() as Node3D
 
 
 ## What a lead has to be told before it enters the tree: its plug colour and its
@@ -4379,7 +4511,7 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 		# under this type with the scene it came from.
 		obj = _instantiate_light_gun(data)
 	elif PLAIN_SCENES.has(obj_type):
-		obj = (PLAIN_SCENES[obj_type] as PackedScene).instantiate() as Node3D
+		obj = load_scene(PLAIN_SCENES[obj_type]).instantiate() as Node3D
 		# A Controller Pak, a VMU and an Xbox Memory Unit are PLAIN_SCENES rows so
 		# the spawn menu can build one from its token, and this branch runs before
 		# _LOAD_KINDS can — so their card fields are restored HERE or nowhere.
@@ -4502,7 +4634,7 @@ const _LOAD_KINDS := {
 
 
 func _load_system(data: Dictionary) -> Node3D:
-	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	var sys := load_scene(SYSTEM_SCENE).instantiate() as RetroSystem
 	sys.systemid = SystemIds.canonical(str(data.get("systemid", "")))
 	sys.model_id = str(data.get("model_id", ""))
 	sys.model_variant = str(data.get("model_variant", ""))
@@ -4537,7 +4669,7 @@ func _load_system(data: Dictionary) -> Node3D:
 
 
 func _load_tv(data: Dictionary) -> Node3D:
-	var tv := TV_SCENE.instantiate() as RetroTV
+	var tv := load_scene(TV_SCENE).instantiate() as RetroTV
 	# Before the caller adds it to the tree: _load_shell runs from
 	# _ready. "" is _load_shell's own "stock body, strict no-op"
 	# value, so every set already in a save file restores unchanged.
@@ -4552,7 +4684,7 @@ func _load_tv(data: Dictionary) -> Node3D:
 
 
 func _load_expansion(data: Dictionary) -> Node3D:
-	var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
+	var unit := load_scene(EXPANSION_SCENE).instantiate() as RetroExpansion
 	# Before it enters the tree: RetroExpansion measures its box, its
 	# connector and its bay from this id in _ready, and a unit that
 	# arrives without one builds none of them.
@@ -4564,7 +4696,7 @@ func _load_expansion(data: Dictionary) -> Node3D:
 
 
 func _load_cartridge(data: Dictionary) -> Node3D:
-	var cart := CART_SCENE.instantiate() as RetroCartridge
+	var cart := load_scene(CART_SCENE).instantiate() as RetroCartridge
 	_apply_media_fields(cart, data)
 	return cart
 
@@ -4572,7 +4704,7 @@ func _load_cartridge(data: Dictionary) -> Node3D:
 func _load_disc(data: Dictionary) -> Node3D:
 	var disc_systemid := SystemIds.canonical(str(data.get("cart_systemid", "")))
 	var disc_scene := UMD_DISC_SCENE if disc_systemid == "psp" else DISC_SCENE
-	var disc := disc_scene.instantiate() as RetroDisc
+	var disc := load_scene(disc_scene).instantiate() as RetroDisc
 	_apply_media_fields(disc, data)
 	return disc
 
@@ -4586,7 +4718,7 @@ func _load_memory_card(data: Dictionary) -> Node3D:
 		scene = GC_MEMCARD_SCENE
 	elif family == "playstation2":
 		scene = PS2_MEMCARD_SCENE
-	var card := scene.instantiate() as MemoryCard
+	var card := load_scene(scene).instantiate() as MemoryCard
 	card.family = family
 	card.card_id = data.get("card_id", "")
 	card.card_label = data.get("card_label", "MEMORY CARD")
@@ -4601,17 +4733,17 @@ func _load_console_stand(data: Dictionary) -> Node3D:
 	if not StandCatalog.has(id):
 		push_warning("[ScenePersistence] console stand '%s' is defined by nothing installed -- skipped" % id)
 		return null
-	var stand := CONSOLE_STAND_SCENE.instantiate() as ConsoleStand
+	var stand := load_scene(CONSOLE_STAND_SCENE).instantiate() as ConsoleStand
 	stand.stand_id = id
 	return stand
 
 
 func _load_expansion_cover(_data: Dictionary) -> Node3D:
-	return EXPANSION_COVER_SCENE.instantiate() as ExpansionCover
+	return load_scene(EXPANSION_COVER_SCENE).instantiate() as ExpansionCover
 
 
 func _load_port_cover(data: Dictionary) -> Node3D:
-	var port_cover := PORT_COVER_SCENE.instantiate() as PortCover
+	var port_cover := load_scene(PORT_COVER_SCENE).instantiate() as PortCover
 	port_cover.socket_id = str(data.get("cover_socket", ""))
 	var cover_size: Array = data.get("cover_size", [])
 	if cover_size.size() == 3:
@@ -4623,7 +4755,7 @@ func _load_port_cover(data: Dictionary) -> Node3D:
 
 
 func _load_poster(data: Dictionary) -> Node3D:
-	var poster := POSTER_SCENE.instantiate() as Poster
+	var poster := load_scene(POSTER_SCENE).instantiate() as Poster
 	# Size and mode BEFORE the path: the image setter derives the
 	# sheet's dimensions and has to see the final scale.
 	poster.size_scale = float(data.get("size_scale", 1.0))
@@ -4637,7 +4769,7 @@ func _load_poster(data: Dictionary) -> Node3D:
 
 
 func _load_game_case(data: Dictionary) -> Node3D:
-	var c := GAME_CASE_SCENE.instantiate() as RetroGameCase
+	var c := load_scene(GAME_CASE_SCENE).instantiate() as RetroGameCase
 	c.rom_path = RomLibrary.relocate(str(data.get("rom_path", "")))
 	c.game_label = str(data.get("game_label", ""))
 	c.systemid = SystemIds.canonical(str(data.get("systemid", "")))
@@ -4650,7 +4782,7 @@ func _load_game_case(data: Dictionary) -> Node3D:
 
 
 func _load_book(data: Dictionary) -> Node3D:
-	var book := BOOK_SCENE.instantiate() as PDFBook
+	var book := load_scene(BOOK_SCENE).instantiate() as PDFBook
 	book.half_page_mode = data.get("half_pages", false)
 	book.size_scale = data.get("size_scale", 1.0)
 	book.hardback = data.get("hardback", false)
@@ -4676,14 +4808,14 @@ func _load_retro_multitap(data: Dictionary) -> Node3D:
 
 
 func _load_retro_mouse(data: Dictionary) -> Node3D:
-	var mouse := RETRO_MOUSE_SCENE.instantiate() as RetroMouse
+	var mouse := load_scene(RETRO_MOUSE_SCENE).instantiate() as RetroMouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse
 
 
 func _load_snes_mouse(data: Dictionary) -> Node3D:
-	var snes := SNES_MOUSE_SCENE.instantiate() as SnesMouse
+	var snes := load_scene(SNES_MOUSE_SCENE).instantiate() as SnesMouse
 	snes.sensitivity = data.get("sensitivity", 2400.0)
 	snes.stick_distance = data.get("stick_distance", 0.035)
 	return snes
@@ -4694,7 +4826,7 @@ func _load_pad_receiver(data: Dictionary) -> Node3D:
 	# swapped for another since. That is not a failure: the receiver
 	# comes back red and binds to whatever turns up
 	# (PadReceiver._resolve_or_adopt), so nothing here warns about it.
-	var rx := PAD_RECEIVER_SCENE.instantiate() as PadReceiver
+	var rx := load_scene(PAD_RECEIVER_SCENE).instantiate() as PadReceiver
 	rx.pad_guid = data.get("pad_guid", "")
 	rx.pad_name = data.get("pad_name", "")
 	rx.pad_ordinal = int(data.get("pad_ordinal", 0))
@@ -4702,15 +4834,15 @@ func _load_pad_receiver(data: Dictionary) -> Node3D:
 
 
 func _load_keyboard_receiver(_data: Dictionary) -> Node3D:
-	return KEYBOARD_RECEIVER_SCENE.instantiate() as Node3D
+	return load_scene(KEYBOARD_RECEIVER_SCENE).instantiate() as Node3D
 
 
 func _load_mouse_receiver(_data: Dictionary) -> Node3D:
-	return MOUSE_RECEIVER_SCENE.instantiate() as Node3D
+	return load_scene(MOUSE_RECEIVER_SCENE).instantiate() as Node3D
 
 
 func _load_vcr_tape(data: Dictionary) -> Node3D:
-	var tape := TAPE_SCENE.instantiate() as VCRTape
+	var tape := load_scene(TAPE_SCENE).instantiate() as VCRTape
 	tape.video_path = data.get("video_path", "")
 	tape.video_label = data.get("video_label", "")
 	tape.tape_track = maxi(0, int(data.get("tape_track", 0)))
@@ -4727,7 +4859,7 @@ func _load_vcr_tape(data: Dictionary) -> Node3D:
 
 
 func _load_dvd_disc(data: Dictionary) -> Node3D:
-	var disc := DVD_DISC_SCENE.instantiate() as DVDDisc
+	var disc := load_scene(DVD_DISC_SCENE).instantiate() as DVDDisc
 	disc.dvd_path = data.get("dvd_path", "")
 	disc.dvd_label = data.get("dvd_label", "")
 	return disc
@@ -4743,25 +4875,25 @@ func _load_composite_cable(data: Dictionary) -> Node3D:
 	# A named kind settles it. The cord-count fallback below is only
 	# for saves written before the field existed, and it cannot tell a
 	# VGA lead from any other one-cord lead.
-	var lead: PackedScene = LEAD_SCENES.get(kind, null)
-	if lead == null:
+	var lead := str(LEAD_SCENES.get(kind, ""))
+	if lead.is_empty():
 		# Two-conductor ribbon reads as a mono composite lead, which is
 		# what an old save holding one would have been.
 		lead = MONO_CABLE_SCENE if int(data.get("cords", 3)) == 2 						else COMPOSITE_CABLE_SCENE
-	obj = lead.instantiate() as Node3D
+	obj = load_scene(lead).instantiate() as Node3D
 	_restore_lead_fields(obj, data)
 	return obj
 
 
 func _load_audio_disc(data: Dictionary) -> Node3D:
-	var adisc := AUDIO_DISC_SCENE.instantiate() as AudioDisc
+	var adisc := load_scene(AUDIO_DISC_SCENE).instantiate() as AudioDisc
 	adisc.album_path = data.get("album_path", "")
 	adisc.album_label = data.get("album_label", "")
 	return adisc
 
 
 func _load_audio_cassette(data: Dictionary) -> Node3D:
-	var acass := AUDIO_CASSETTE_SCENE.instantiate() as AudioCassette
+	var acass := load_scene(AUDIO_CASSETTE_SCENE).instantiate() as AudioCassette
 	acass.album_path = data.get("album_path", "")
 	acass.album_label = data.get("album_label", "")
 	acass.tape_track = maxi(0, int(data.get("tape_track", 0)))
@@ -4773,7 +4905,7 @@ func _load_audio_cassette(data: Dictionary) -> Node3D:
 
 
 func _load_vinyl_record(data: Dictionary) -> Node3D:
-	var lp := VINYL_RECORD_SCENE.instantiate() as VinylRecord
+	var lp := load_scene(VINYL_RECORD_SCENE).instantiate() as VinylRecord
 	lp.album_path = data.get("album_path", "")
 	lp.album_label = data.get("album_label", "")
 	return lp

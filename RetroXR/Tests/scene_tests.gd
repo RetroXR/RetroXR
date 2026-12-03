@@ -214,6 +214,8 @@ func _ready() -> void:
 		_test_manifest()
 	if _want_group("registry"):
 		_test_save_registry()
+	if _want_group("scenes"):
+		_test_object_scenes()
 	if _want_group("thumbnail"):
 		await _test_thumbnail()
 	if _want_group("descendants"):
@@ -1828,6 +1830,53 @@ func _test_save_registry() -> void:
 				_ok(false, "registry/row %d (%s) is below its base class's row %d"
 					% [j, (row[0] as Script).get_global_name(), i])
 	_ok(rows.size() > 40, "registry/the table is populated (%d rows)" % rows.size())
+
+
+## The object scenes are PATHS behind one loader (Debug > "Load Objects in Background"): off, the
+## boot holds every one, as the preloads did; on, a restore prefetches each entry's own scene. A
+## table entry the path list misses would be neither held nor counted, and a load kind with no
+## scene in the prefetch would load on the main thread in the middle of a restore.
+func _test_object_scenes() -> void:
+	var paths := ScenePersistence.all_scene_paths()
+	_ok(paths.size() >= 240, "scenes/every object scene is listed (%d)" % paths.size())
+	var missing := PackedStringArray()
+	for path: String in paths:
+		if not ResourceLoader.exists(path):
+			missing.append(path)
+	_ok(missing.is_empty(), "scenes/every listed scene exists %s" % [missing])
+	var unlisted := PackedStringArray()
+	for table: Dictionary in [ScenePersistence.PLAIN_SCENES, ScenePersistence.LEAD_SCENES]:
+		for type: String in table:
+			if not paths.has(str(table[type])):
+				unlisted.append(type)
+	_ok(unlisted.is_empty(), "scenes/every table entry is in the boot list %s" % [unlisted])
+	if ScenePersistence.loads_in_background():
+		_ok(ScenePersistence._held_scenes.is_empty(), "scenes/background mode holds none")
+	else:
+		_ok(ScenePersistence._held_scenes.size() == paths.size(),
+			"scenes/the boot held all %d (%d)" % [paths.size(), ScenePersistence._held_scenes.size()])
+	_ok(ScenePersistence.load_scene("") == null and ScenePersistence.load_scene(null) == null,
+		"scenes/no path loads nothing")
+	var tv := ScenePersistence.load_scene(ScenePersistence.TV_SCENE)
+	_ok(tv != null and tv.resource_path == ScenePersistence.TV_SCENE, "scenes/a path loads its scene")
+	var unmapped := PackedStringArray()
+	for kind: String in ScenePersistence._LOAD_KINDS:
+		if not ScenePersistence._KIND_SCENES.has(kind) and ScenePersistence.scene_path_of(kind).is_empty():
+			unmapped.append(kind)
+	_ok(unmapped.is_empty(), "scenes/every load kind names the scenes a restore prefetches %s" % [unmapped])
+	var sp := ScenePersistence.new()
+	_ok(sp._entry_scene_paths({"type": "nightstand"}) == [ScenePersistence.PLAIN_SCENES["nightstand"]],
+		"scenes/a plain entry prefetches its own scene")
+	_ok((sp._entry_scene_paths({"type": "system"}) as Array).has(ScenePersistence.SYSTEM_SCENE),
+		"scenes/a built kind prefetches its builder's scene")
+	var lead_paths := sp._entry_scene_paths({"type": "composite_cable", "kind": "toslink_cable"})
+	_ok(lead_paths.has(ScenePersistence.LEAD_SCENES["toslink_cable"]), "scenes/a lead prefetches the scene its kind names")
+	_ok((sp._entry_scene_paths({"type": "no_such_type"}) as Array).is_empty(), "scenes/an unknown type prefetches nothing")
+	var nes_pad: String = ScenePersistence.CONTROLLER_SCENES[1]
+	_ok((sp._entry_scene_paths({"type": "retro_controller", "scene": nes_pad}) as Array).has(nes_pad),
+		"scenes/a pad prefetches the scene it names")
+	_ok(not (sp._entry_scene_paths({"type": "retro_controller", "scene": "res://Tests/scene_tests.tscn"}) as Array)
+		.has("res://Tests/scene_tests.tscn"), "scenes/a pad naming an unlisted scene prefetches only the generic pad")
 
 
 # ── Harness ───────────────────────────────────────────────────────────────────

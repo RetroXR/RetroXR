@@ -113,7 +113,7 @@ func _test_plug_meshes() -> void:
 	var room := Node3D.new()
 	add_child(room)
 	for token: String in MainsRegions.CORDS:
-		var cord := (ScenePersistence.LEAD_SCENES[token] as PackedScene).instantiate() as PowerCord
+		var cord := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES[token]).instantiate() as PowerCord
 		room.add_child(cord)
 		var plug := cord.wall_plug as PowerPlug
 		var socket_id := ""
@@ -165,7 +165,7 @@ func _in_holes(p: Vector2, holes: Array) -> bool:
 
 ## The connector at a cord's wall end, from its scene.
 func _cord_plug(token: String) -> String:
-	var cord := (ScenePersistence.LEAD_SCENES[token] as PackedScene).instantiate()
+	var cord := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES[token]).instantiate()
 	var plug := str(cord.get_node("WallPlug").get("connector"))
 	cord.free()
 	return plug

@@ -1506,7 +1506,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 	# before it enters the tree, as a saved card comes back (TokenKind.MEMCARD).
 	if raw.begins_with(SpawnMenuSpawnView.POCKETSTATION_CARD):
 		var card_id := raw.substr(SpawnMenuSpawnView.POCKETSTATION_CARD.length())
-		var unit := ScenePersistence.POCKETSTATION_SCENE.instantiate() as Node3D
+		await ScenePersistence.acquire_scene(ScenePersistence.POCKETSTATION_SCENE)
+		if not is_inside_tree() and not capture.is_valid():
+			return
+		var unit := ScenePersistence.load_scene(ScenePersistence.POCKETSTATION_SCENE).instantiate() as Node3D
 		unit.set("family", SpawnMenuSpawnView.POCKETSTATION_FAMILY)
 		unit.set("card_id", card_id)
 		unit.set("card_label", card_id)
@@ -1547,6 +1550,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# for its plugs, and a length in metres. Both are set before the lead
 		# enters the tree, which is when it tints its plugs and cuts its cord.
 		SpawnCatalog.TokenKind.SPEAKER_CABLE:
+			await ScenePersistence.acquire_type("speaker_cable")
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			var lead := ScenePersistence.instantiate("speaker_cable") as CompositeCable
 			if lead != null:
 				lead.plug_color_id = StringName(parsed["color"])
@@ -1557,6 +1563,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# A mains extension cable, cut to the length its row asked for before it
 		# enters the tree (ExtensionCable._ready lays the rope).
 		SpawnCatalog.TokenKind.EXTENSION_CABLE:
+			await ScenePersistence.acquire_type("extension_cable")
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			var ext := ScenePersistence.instantiate("extension_cable") as ExtensionCable
 			if ext != null:
 				ext.cord_length = parsed["length"]
@@ -1647,6 +1656,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# An AC adapter, its id and its region's model BEFORE it enters the tree: it
 		# builds its body, its plugs and its cords from them in _ready.
 		SpawnCatalog.TokenKind.POWER_BRICK:
+			await ScenePersistence.acquire_type("power_brick")
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			var brick := ScenePersistence.instantiate("power_brick") as PowerBrick
 			brick.brick_id = parsed["brick_id"]
 			brick.variant = parsed["variant"]
@@ -1719,7 +1731,11 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = LIGHT_GUN_SCENE.instantiate() as Node3D
 		_:
 			# Everything ScenePersistence can restore is spawned from that same
-			# table, so a new prop is one row there rather than a row and an arm.
+			# table, so a new prop is one row there rather than a row and an arm. With the
+			# background load on, its scene loads on a loader thread first (the room keeps drawing).
+			await ScenePersistence.acquire_type(type)
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			obj = ScenePersistence.instantiate(type)
 			if obj == null:
 				# Any other type is treated as a bare systemid (default model).

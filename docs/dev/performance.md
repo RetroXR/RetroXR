@@ -1122,9 +1122,60 @@ mods.md). Measured on the same copy, Chicago settled: texture 1255.4 -> 901.3 Mi
 consoles, whose scenes stayed cached (`SystemModelRegistry._packed_scenes`) with what they load. Without mods the
 warm is unchanged (`mod_tests` `registry/`).
 
+**The preloads are an A/B now (2026-12-03): Options > Debug > MEMORY > "Load Objects in Background"**
+(`AppPrefs.background_object_load`, default OFF, saved, read ONCE at boot: restart required). The 248 scenes
+(246 one-line preloads and two split over lines) are PATHS behind `ScenePersistence.load_scene()`;
+`start_scene_mode()`, called where `SceneManager._ready` first names the class (where the preloads fired), either
+loads and holds every one (OFF: the old behaviour, +201 MiB heap against the old preloads' +204 in the same
+process) or holds none (ON). ON, a spawn awaits `acquire_type()` and a restore prefetches each entry's own scene
+with its models (`_entry_scene_paths`, `_KIND_SCENES`), both through `ModelWarmer.acquire`, which keeps what was
+spawned; a `load_scene()` nothing loaded ahead logs `loaded on the main thread (N ms)`, and a background one
+`loaded in the background for a spawn: N ms`. About 48 of the scenes are ALSO preloaded by other scripts (36 by
+the spawn menu): those stay in either mode. `scene_tests` `scenes/`. To compare, boot each way into the same
+room on the same `APPDATA` copy and read `Tools/godot_vram.py` or the HUD's Memory section; the cost to weigh
+is the first spawn of a heavy object (the log line) on a Quest. **Desktop, measured** (windowed, scratch
+`APPDATA`, the player's mods): OFF holds 248 of 248 at boot in 3.9 s and a spawn waits 0 ms; ON a first spawn of
+`sofa_overstuffed` / `mission_chest` / `bed_waterbed` waited 123-139 / 31-46 / 31 ms on a loader thread while the
+frames ran at 16.6-17.1 ms (one 24.5 ms), `instantiate()` 0.2 ms either way. Not yet measured: the frame the
+object is first DRAWN (texture uploads, pipelines), the room's memory either way, and anything on a Quest.
+
 `SystemIcons` (173 SVGs imported Lossless, 37 MB in the list) frees nothing when its cache is cleared: the menu's
-tiles hold the textures. The ~2.3 GB of private memory outside Godot's heap (driver, pipeline cache, libVLC,
-PDFium, mounted packs) is not attributed.
+tiles hold the textures. **The private memory outside Godot's heap** (Chicago settled: 3.3 GB private, Godot's heap 0.66) was split
+with Sysinternals VMMap (`~/tools/sysinternals/vmmap64.exe -p <pid> out.csv`; mind that `_console.exe` is a
+wrapper, snapshot its CHILD) and a per-second `VirtualQueryEx` sampler beside markers written by a probe:
+
+| | private MB |
+|---|---:|
+| an EMPTY Godot project on the same binary and GPU (driver, runtime) | 801 |
+| write-combined blocks over that empty project: **Vulkan upload staging left behind by texture uploads** | +1033 |
+| the C heap over the empty project's, beyond Godot's own allocator (`MEMORY_STATIC` +616) | ~+600 |
+| other private data | +256 |
+
+The write-combined memory is the RenderingDevice's TRANSFER WORKERS (`_acquire_transfer_worker`,
+rendering_device.cpp): up to `OS::get_processor_count()` of them (20 on this laptop), each keeping a CPU-memory
+staging buffer of `next_power_of_2(the largest transfer it ever made)`, never shrunk or freed. Proven with the
+autoloads off: one 64 MiB texture uploaded, +256 MB write-combined, unchanged after the texture was freed; more
+uploads grew it to 1.2 GB. The LIVE staging is far smaller than the
+write-combined total: Godot's video total (VMA `allocationBytes`, staging included) less textures and buffers is
+~245 MB before the shell-warm fix and ~92 MB after, against 1.0-1.5 GB write-combined, so most of it is VMA slack
+(blocks partly used or kept empty, see below) or the NVIDIA driver's own. It grows with LOADING, not drawing: 246 scenes loaded but not drawn +464 MB, drawn
++2. A 4096^2 BC7 texture with mips (21.3 MB) leaves a 32 MB buffer in each worker that uploads one. Not settable
+from the project, and the same on upstream `master` (2026-11-26). Why it is several times the textures: the buffer
+is `MEMORY_ALLOCATION_TYPE_CPU` + `HOST_ACCESS_SEQUENTIAL_WRITE` (device-local preference removed), suballocated
+in VMA blocks that grow 32 -> 64 -> 128 -> 256 MB (Godot leaves VMA's 256 MiB `preferredLargeHeapBlockSize`; the
+doubling steps in a boot's timeline), a worker that grows frees its old buffer inside a block and takes a bigger
+one, and VMA keeps one EMPTY block on purpose (`VmaBlockVector::Free`). The patch to make: a worker idle for ~2 s
+of frames (not recording, not submitted) frees its staging buffer and resets `max_transfer_size` and
+`staging_buffer_size_allocated`; staging over a few MB is a DEDICATED VMA allocation so freeing it returns the
+memory. Expected: back to the empty project's ~200-240 MB once loading stops; nothing changes while it runs. It
+matters most on a Quest, where it comes out of the same memory as everything else (not measured there: a Quest
+loads on ONE loader thread, so fewer workers grow than the desktop's 20, and ETC2/ASTC sizes match BC's or
+halve them). The OTHER staging pool, `texture_update`'s (`rendering/rendering_device/staging_buffer/max_size_mb`,
+default 128, RetroXR leaves it), is a project setting and can be lowered per platform.
+
+Of the C heap, drawing those 246 scenes for the first time added ~380 MB that is not Godot's (115 pipelines
+compiled: the driver's compiler and pipeline memory); the rest is not attributed without allocation stacks
+(WPR / UMDH need an elevated shell).
 
 **Godot's per-resource list leaves out the renderer's own textures.** `Tools/godot_vram.py` (the editor's Video RAM
 list) summed 443 MiB of textures against the 1255 MiB the texture meter reads: render-scene buffers, MSAA, SMAA,

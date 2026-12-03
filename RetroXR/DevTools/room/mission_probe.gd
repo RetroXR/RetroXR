@@ -54,10 +54,10 @@ func _ready() -> void:
 	var target := Vector3(-0.1, 0.6, 0.0)
 	cam.look_at_from_position(target + (Vector3(1.2, 1.7, 2.8) - target) * scale, target)
 	cam.current = true
-	var n := (ScenePersistence.PLAIN_SCENES["mission_nightstand"] as PackedScene).instantiate() as DrawerFurniture
+	var n := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES["mission_nightstand"]).instantiate() as DrawerFurniture
 	n.position = Vector3(0.6, 0, 0)
 	add_child(n)
-	var c := (ScenePersistence.PLAIN_SCENES["mission_chest"] as PackedScene).instantiate() as DrawerFurniture
+	var c := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES["mission_chest"]).instantiate() as DrawerFurniture
 	c.position = Vector3(-0.55, 0, 0)
 	add_child(c)
 	for i in 10:

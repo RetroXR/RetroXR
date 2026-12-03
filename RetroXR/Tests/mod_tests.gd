@@ -1509,7 +1509,7 @@ script = ExtResource("1")
 		var type := str(Connectors.GAME_LEADS[connector].get("spawn", ""))
 		_ok(ScenePersistence.LEAD_SCENES.has(type),
 			"sockets/the game's lead for %s is something it can spawn" % connector)
-		var scene := (ScenePersistence.LEAD_SCENES[type] as PackedScene).resource_path
+		var scene := str(ScenePersistence.LEAD_SCENES[type])
 		_ok((ConnectorScan.of_scene(scene)["plugs"] as PackedStringArray).has(connector),
 			"sockets/and its plug is that socket's", scene)
 	var ml := _api("t.ml")
