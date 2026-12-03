@@ -124,6 +124,14 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   (`flush_stdout_on_print.debug`), ~15 ms a line on a desk: two lines a tile were most of
   what each tile seemed to cost. The copies log ONE line a page (`N copies on their tiles in
   X ms`) and name only a read over `COPY_SLOW_MS`. Never put a print back on a per-tile path.
+- **A refresh of the open page (a scrape landing, a download) builds it again in the SAME call, keeping the
+  scroll** (`SystemGridBrowser.refresh_detail`): so `open_system` must `remove_child` the old page before it frees it.
+  Only queued, the old list stood in the vbox until the frame's end, the new one was laid out under its whole height
+  and bound the rows for the top of the page, then moved up with no resize or scroll to bind it again: a BLANK page
+  until the system was reopened (2026-12-03; `spawn_menu_tests refresh/`).
+- **A tile's case is rebuilt when its BOX art or panels land, not only its wheel/label** (`spawn_scrape_ui`), and
+  it holds its discs as pictures (`RetroGameCase.picture_discs`: under the case, frozen, in no group). A game
+  downloaded from RomM gets its tile before its auto scrape finishes; it kept a blank, empty case (2026-12-03).
 
 ## Mods' previews (2026-11-29)
 

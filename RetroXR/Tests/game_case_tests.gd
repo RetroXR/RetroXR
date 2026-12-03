@@ -63,6 +63,7 @@ func _run() -> void:
 		["sim/the same steps give the same angles", _sim_deterministic],
 		["model/every variant builds with its seats and art", _model_variants],
 		["case/a new case seats its discs and keeps them while shut", _case_contents],
+		["case/a tile's case shows its discs, as pictures only", _case_picture_discs],
 		["case/a case saves and restores as itself", _case_save],
 		["case/a disc put on a hub keeps the turn the hand held it at", _case_disc_spin],
 		["case/a manual is seated shut, its reach round the booklet's middle", _case_manual_seat],
@@ -632,6 +633,39 @@ func _case_contents() -> void:
 	_ok(lift > 0.003 and lift < 0.006, "it rides up about 4 mm", str(lift))
 	_ok(c.discs()[0].global_position.distance_to(c.disc_zone(0).global_position) < 0.002, "the disc goes with it")
 	_ok(c.discs()[0].global_position.distance_to(c.disc_zone(0).global_position) < 0.002, "a disc sits on its hub")
+
+
+## A case built for its tile's picture (MenuThumbBaker._build_case) had empty hubs while a spawned one had its disc
+## (2026-12-03). Its discs are UNDER it (the tile's copy copies what is under the case), in no group (nothing that
+## walks "cartridge" may find a disc in a menu tile), touching nothing and held by no zone; a disc not on this device
+## ("") leaves its hub empty.
+func _case_picture_discs() -> void:
+	var c := CASE_SCENE.instantiate() as RetroGameCase
+	c.systemid = "psx"
+	c.rom_path = "C:/nowhere/Game (USA) (Disc 1).cue"
+	c.case_family = "jewel"
+	c.case_variant = "fatbox4"
+	c.for_picture = true
+	c.picture_discs = PackedStringArray(["C:/nowhere/Game (USA) (Disc 1).cue", "", "C:/nowhere/Game (USA) (Disc 3).cue"])
+	add_child(c)
+	c.freeze = true
+	_spawned.append(c)
+	await get_tree().process_frame
+	var shown := c.find_children("*", "RetroDisc", true, false)
+	_eq(shown.size(), 2, "the two discs on this device stand in the case, the missing one does not")
+	for d: Node in shown:
+		var disc := d as RetroDisc
+		_ok(c.is_ancestor_of(disc), "a picture's disc is under the case")
+		_ok(disc.get_groups().is_empty(), "and in no group", str(disc.get_groups()))
+		_ok(disc.freeze and disc.collision_layer == 0 and disc.collision_mask == 0, "and frozen, touching nothing")
+	for i in c._zones.size():
+		_ok(not is_instance_valid(c.disc_zone(i).picked_up_object), "no hub's zone holds a picture's disc")
+	_eq(get_tree().get_nodes_in_group("cartridge").filter(func(n: Node) -> bool: return c.is_ancestor_of(n)).size(), 0,
+		"nothing that walks the cartridges finds one")
+	# The control: a case in the room is filled by spawn_contents, never by this.
+	var room := _new_case("jewel", "single")
+	await get_tree().process_frame
+	_eq(room.find_children("*", "RetroDisc", true, false).size(), 0, "a case in the room is not given picture discs")
 
 
 ## Dropped shut, and dropped open, every kind of case comes to rest ON the floor: one convex hull, never two boxes

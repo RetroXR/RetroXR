@@ -202,7 +202,13 @@ func home_toolbar() -> HBoxContainer:
 func open_system(systemid: String) -> void:
 	_ensure_built()
 	_current_systemid = systemid
+	# Out of the page before it goes, as the toolbar's are below. Only queued, the old list stood in the vbox until
+	# the frame's end, so a refresh laid the new one out UNDER the old one's whole height: its rows were bound for
+	# the top of the page while the kept offset showed the middle, and when the old list went the new one moved up
+	# without a resize or a scroll to bind it again -- a blank page until the system was opened afresh (the owner,
+	# 2026-12-03: a GBC game downloaded from RomM and its auto scrape landing).
 	for c in _detail_vbox.get_children():
+		_detail_vbox.remove_child(c)
 		c.queue_free()
 	for c in _detail_toolbar.get_children():
 		_detail_toolbar.remove_child(c)

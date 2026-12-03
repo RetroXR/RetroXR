@@ -50,7 +50,7 @@ var token_builder: Callable = Callable()
 
 ## Bump when what a picture LOOKS like changes (the angle, the light, the size),
 ## so every saved one is baked again.
-const VERSION := 27
+const VERSION := 28                 # 28: a game's case shows its discs
 const SIZE := 256
 const DIR := "user://menu_thumbs"
 const FOV := 26.0
@@ -2800,6 +2800,7 @@ func _build_case(systemid: String, rom_path: String, label: String) -> Node3D:
 	c.case_color = str(pick["color"])
 	c.box_image = img
 	c.for_picture = true
+	c.picture_discs = discs
 	return c
 
 

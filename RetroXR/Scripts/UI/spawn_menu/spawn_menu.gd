@@ -295,7 +295,7 @@ func request_case_art(rom_path: String, systemid: String) -> void:
 
 
 func _on_case_art_downloaded(rom_path: String, _systemid: String, media_type: String, _path: String) -> void:
-	if RetroGameCase.PANEL_KINDS.has(media_type):
+	if RetroGameCase.PANEL_KINDS.has(media_type) or media_type == "box":
 		get_tree().call_group(RetroGameCase.PANEL_GROUP, &"on_panel_arrived", rom_path)
 
 

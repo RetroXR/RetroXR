@@ -30,6 +30,7 @@ func _ready() -> void:
 		get_tree().quit(1))
 
 	await _group_filter()
+	await _group_refresh_detail()
 	await _group_cartridges()
 	_group_counts()
 	_group_tokens()
@@ -883,6 +884,32 @@ func _group_filter() -> void:
 	# that lost half its systems.
 	browser._on_filter_changed("")
 	_eq(_visible_names(browser).size(), 4, "filter/clearing restores every tile")
+
+
+## A refresh of the open system page (a scrape landing, a download finishing) builds the page again in the same call.
+## The old page must be OUT of it before the new one is laid out: only queued, it stood in the page until the frame's
+## end and the new list was laid out under the old one's whole height, its rows bound for the wrong place, and the
+## page went blank (2026-12-03, a GBC game downloaded from RomM then auto-scraped).
+func _group_refresh_detail() -> void:
+	var browser := SystemGridBrowser.new()
+	add_child(browser)
+	_spawned.append(browser)
+	await get_tree().process_frame
+	browser.set_systems([{"systemid": "gbc", "name": "Game Boy Color"}])
+	var built: Array = []
+	browser.set_detail_populator(func(_sid: String, vbox: VBoxContainer) -> void:
+		var tall := Control.new()
+		tall.custom_minimum_size = Vector2(10, 4000)
+		vbox.add_child(tall)
+		built.append(tall))
+	browser.open_system("gbc")
+	await get_tree().process_frame
+	_eq(browser._detail_vbox.get_child_count(), 1, "refresh/an opened page holds its rows")
+	browser.refresh_detail()
+	_eq(browser._detail_vbox.get_child_count(), 1,
+		"refresh/a refreshed page holds only its new rows, the old ones already out of it")
+	_ok(browser._detail_vbox.get_child(0) == built[1], "refresh/and those are the rows the refresh built")
+	_ok((built[0] as Node).get_parent() == null, "refresh/the old rows left the page in the same call")
 
 
 ## The tiles the grid is currently showing.

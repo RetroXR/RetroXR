@@ -111,10 +111,13 @@ func _on_scrape_media_downloaded(rom_path: String, systemid: String, media_type:
 		_path: String) -> void:
 	# The box (or a case's own panels) is what tells a long box from a jewel case: the row's case button may now be
 	# another picture.
-	if media_type == "box" or ScreenscraperClient.PANEL_MEDIA.has(media_type):
+	var case_art := media_type == "box" or ScreenscraperClient.PANEL_MEDIA.has(media_type)
+	if case_art:
 		GameCase.forget_icon(systemid, rom_path)
 		_view._on_scrape_row_changed(rom_path, systemid)
-	if media_type != "wheel" and media_type != "label" and media_type != "manual":
+	# The box and the panels are what a tile's CASE wears (MenuThumbBaker._build_case): left out here, a disc game
+	# downloaded before its scrape finished kept the blank case its tile was first built with (the owner, 2026-12-03).
+	if not case_art and media_type != "wheel" and media_type != "label" and media_type != "manual":
 		return
 	if _view.scraped_art != null:
 		_view.scraped_art.forget(systemid, rom_path)
@@ -334,10 +337,12 @@ func _on_scrape_accepted(rom_path: String, systemid: String, result: Dictionary)
 ## until the platform was closed and reopened. Box is not, since no row draws it.
 func _on_accepted_media_downloaded(mtype: String, _path: String, systemid: String,
 		scraped_rom: String) -> void:
-	if mtype == "box" or ScreenscraperClient.PANEL_MEDIA.has(mtype):
+	var case_art := mtype == "box" or ScreenscraperClient.PANEL_MEDIA.has(mtype)
+	if case_art:
 		GameCase.forget_icon(systemid, scraped_rom)
 		_view._on_scrape_row_changed(scraped_rom, systemid)
-	if mtype != "wheel" and mtype != "label" and mtype != "manual":
+	# A tile's case wears the box and the panels: its picture and its 3D copy are made again (as above).
+	if not case_art and mtype != "wheel" and mtype != "label" and mtype != "manual":
 		return
 	# Drop what cached a miss for this ROM before the art existed.
 	if _view.scraped_art != null:
