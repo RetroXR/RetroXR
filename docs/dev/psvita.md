@@ -169,7 +169,18 @@ screen-top, z out of the screen), through the netplay aux block like the GamePad
   Firmware for it: Sony still serves `PSVUPDAT.PUP` 3.74 and the font package, matching
   `~/retrobios`' hashes (which lists them; the files are not in that checkout); the
   preinst package was not found, and the core says some games need it.
-- OWED: a game booted (a NoNpDrm dump and the preinst package), the
+- **A game boots: LittleBigPlanet (USA, PCSA00017, a NoNpDrm `.zip` with `work.bin`)**,
+  2026-12-02 on the v1 Windows core, `vita3k_boot_probe`, firmware + font package only (no
+  preinst): the studio logos, the loader, then Sackboy in the opening area, a steady 60 fps
+  at 960 x 544 for 300 s, no crash. The front tap and the rear swipe reached the core on
+  their own ports (the probe's log); a frame that shows the GAME answering the rear pad is
+  still owed (the opening changes on its own).
+- **A ROM path with non-ASCII characters is "missing" on Windows, for every system**:
+  libretro-godot's `WrapperEmuThread.cpp` checks `std::filesystem::is_regular_file` on a
+  narrow `std::string`, which Windows reads in the ANSI code page, not UTF-8
+  (`LittleBigPlanet™ PlayStation®Vita [...].zip` was refused; an ASCII hard link loaded).
+  Fix in the submodule: build the path from UTF-8. Not fixed yet.
+- OWED: the game answering the rear pad on a frame, the preinst package, the
   rear pad measured against a game that reads it, a headset's feel of the trigger on the
   back, the cameras and microphone (stubbed in the core), saves backed up, the Quest, a
   Vita game card body, the PCH-ZAC1 adapter brick, a detailed model.
