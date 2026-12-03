@@ -71,7 +71,7 @@ The workflow (`.github/workflows/libretro.yml`) builds every platform. Locally, 
 Ubuntu: the workflow's Linux flags with clang 21 (26.04 has no clang-20 on apt.llvm.org),
 the checkout mirrored into the distro's own disk WITH `.git` (ffmpeg's CMake finds its
 prebuilt by the submodule's commit). Windows locally: VS 2022 Build Tools, vcpkg at
-`C:cpkg`, Ninja (pip) and Strawberry Perl at `C:\Strawberry`, the workflow's
+`C:\vcpkg`, Ninja (pip) and Strawberry Perl at `C:\Strawberry`, the workflow's
 `windows-ninja` preset with `-DVCPKG_TARGET_TRIPLET=x64-windows-static-md`.
 
 **Releases are the workflow's builds** (a push to `retroxr` builds every platform; the
