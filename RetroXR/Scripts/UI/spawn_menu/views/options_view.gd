@@ -856,6 +856,11 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 		AppPrefs.poke_controls = on
 		AppPrefs.save_prefs()
 	)
+
+	# The blue outline on an object held in a VR hand (default off).
+	_toggle_row(vbox, "Outline Held Objects", AppPrefs.held_outline, func(on: bool) -> void:
+		AppPrefs.set_held_outline(on)
+	)
 ## The DEBUG sub-tab: which build this is, the overlays that draw over the room,
 ## and the graphics API a core is offered.
 ##

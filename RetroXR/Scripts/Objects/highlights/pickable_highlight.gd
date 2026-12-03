@@ -143,8 +143,14 @@ func _ready() -> void:
 	if parent.has_signal("dropped"):
 		parent.dropped.connect(_on_hand_dropped)
 
+	AppPrefs.held_outline_changed.connect(_on_held_outline_changed)
 	_connect_pickup_nodes.call_deferred()
 	rebuild_overlays.call_deferred()
+
+
+func _on_held_outline_changed(_on: bool) -> void:
+	if _is_hand_held:
+		_update_state()
 
 
 ## Rebuild overlays from scratch — call this after the parent's meshes change.
@@ -278,8 +284,10 @@ func _update_state() -> void:
 		_set_color(locate_color)
 		_set_overlays_visible(true)
 	elif _is_hand_held:
-		_set_color(held_color)
-		_set_overlays_visible(true)
+		# Options > General > "Outline Held Objects" (AppPrefs.held_outline, default off).
+		if AppPrefs.held_outline:
+			_set_color(held_color)
+		_set_overlays_visible(AppPrefs.held_outline)
 	elif _is_ray_held:
 		_set_color(ray_color)
 		_set_overlays_visible(true)

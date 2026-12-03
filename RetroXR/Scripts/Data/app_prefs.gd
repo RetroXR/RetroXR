@@ -27,6 +27,9 @@ signal cases_in_objects_changed(on: bool)
 ## Another menu theme was chosen (set_menu_theme). The menu is BUILT from its
 ## theme, so whoever hears this rebuilds it.
 signal menu_theme_changed(theme_id: String)
+## "Outline Held Objects" was switched (set_held_outline): every PickableHighlight
+## shows or hides the outline of what a hand holds.
+signal held_outline_changed(on: bool)
 
 const PREFS_PATH := "user://app_prefs.json"
 
@@ -108,6 +111,10 @@ var core_language: String = ""
 ## Whether a fingertip presses the buttons on pads, handhelds and the like
 ## (ControlPoke). On by default; read every frame, so a change takes at once.
 var poke_controls:    bool = true
+## "Outline Held Objects": whether an object held in a VR hand wears the blue
+## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
+## (trash, snap, remote, locate) outline either way.
+var held_outline:     bool = false
 ## "Enable Power Simulation" (MainsPower, PowerInput): on, a console, a set or a deck
 ## switches on only when a live supply reaches it -- a mains cord into a wall outlet,
 ## a strip in the wall, an AC adapter, cells in every bay. Off by default, which is how
@@ -373,6 +380,16 @@ func set_cases_in_objects(on: bool) -> bool:
 ## Switch the welcome page at start on or off, save it, and say so. False when the
 ## save did not land: the switch holds for this launch and is back as it was at the
 ## next.
+func set_held_outline(on: bool) -> bool:
+	if on == held_outline:
+		return true
+	held_outline = on
+	var saved := save_prefs()
+	print("[Prefs] held object outline -> %s%s" % [on, "" if saved else " (NOT saved)"])
+	held_outline_changed.emit(on)
+	return saved
+
+
 func set_show_welcome(on: bool) -> bool:
 	if on == show_welcome:
 		return true
@@ -651,6 +668,7 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
+	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
 	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
 	# A new key: the old "remote_button_menu" was written on every save whether chosen or not, so a
@@ -734,6 +752,7 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
+		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,
 		"system_filter":    system_filter,
