@@ -179,7 +179,9 @@ screen-top, z out of the screen), through the netplay aux block like the GamePad
   libretro-godot's `WrapperEmuThread.cpp` checks `std::filesystem::is_regular_file` on a
   narrow `std::string`, which Windows reads in the ANSI code page, not UTF-8
   (`LittleBigPlanet™ PlayStation®Vita [...].zip` was refused; an ASCII hard link loaded).
-  Fix in the submodule: build the path from UTF-8. Not fixed yet.
+  FIXED 2026-12-02 (libretro-godot `cab1c46`, `Utf8Path.hpp`: every string-to-path crossing
+  goes through `PathFromUtf8`/`PathToUtf8`; `utf8_path_test`, with the old conversion as its
+  control): LittleBigPlanet boots from its own name, 60 fps.
 - OWED: the game answering the rear pad on a frame, the preinst package, the
   rear pad measured against a game that reads it, a headset's feel of the trigger on the
   back, the cameras and microphone (stubbed in the core), saves backed up, the Quest, a
