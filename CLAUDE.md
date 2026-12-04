@@ -81,7 +81,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 - libretro-godot (the one submodule) builds from **`extensions/`** (`extensions/SConstruct`;
   `extensions/libretro-godot/Temp/SConscript` is a VariantDir, there is no `extensions/Temp/`). Output:
   `RetroXR/libretro-godot/`.
-- scons is not on PATH: Windows `~/.local/bin/scons` (2026-11-04; the old `$APPDATA/Python/Python314/Scripts/scons.exe` is gone); Linux/WSL
+- scons is not on PATH: Windows `$APPDATA/Python/Python314/Scripts/scons.exe`, which `build.py` finds by itself (`~/.local/bin/scons` does not exist, 2026-12-04); Linux/WSL
   `~/.local/bin` (`uv tool install scons` on CachyOS, `pip install --user scons` elsewhere).
 - Linux, Windows and Android each need their own callback trampoline ABI
   (`CallbackTrampolines.cpp`). macOS runs software-rendered cores only.
@@ -106,7 +106,7 @@ python Tools/place_engine.py --target debug     # local Quest export; --check on
 # the local libs: a clone of github.com/RetroXR/godot at ENGINE_COMMIT (~/godot, else
 # $RETROXR_GODOT_DIR), built for template_debug and again for template_release:
 git clone https://github.com/RetroXR/godot ~/godot && git -C ~/godot checkout "$(cat Tools/engine/ENGINE_COMMIT)"
-cd ~/godot && ANDROID_HOME=C:/android/sdk ~/.local/bin/scons platform=android arch=arm64 target=template_debug generate_apk=no -j14
+cd ~/godot && ANDROID_HOME=C:/android/sdk "$APPDATA/Python/Python314/Scripts/scons.exe" platform=android arch=arm64 target=template_debug generate_apk=no -j14
 # and once per engine move, the export templates the editor itself installs (`4.8.rc` is OUR
 # editor's version string; RC 1's official one is `4.8.rc1`): target=template_release generate_apk=yes,
 # then copy ~/godot/bin/android_source.zip and the two APKs into %APPDATA%/Godot/export_templates/4.8.rc/
