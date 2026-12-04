@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Tests/stylus_tests.gd" id="1"]
+
+[node name="StylusTests" type="Node"]
+script = ExtResource("1")

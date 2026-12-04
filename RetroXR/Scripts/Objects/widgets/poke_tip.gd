@@ -14,6 +14,10 @@
 ## touched surface, always, and — in Controllers mode only — a cone nib on the
 ## front of the controller that bends onto the same point. The Capsense modes
 ## draw a real fingertip there instead, so the nib would sit inside the hand.
+##
+## HELD TOOLS. A held object with a poke_tool_tip() -> Vector3 method (a stylus)
+## becomes the tip: tip_of returns its point, and the hand keeps poking while it
+## holds it. No nib and no fingertip snap then: the tool is the nib.
 class_name PokeTip
 extends Node3D
 
@@ -136,6 +140,9 @@ static func root_of(ctrl: Node3D) -> Vector3:
 
 
 static func _tip_of_now(ctrl: Node3D) -> Vector3:
+	var tool := held_tool(ctrl)
+	if tool:
+		return tool.call("poke_tool_tip")
 	if ctrl.has_method("capsense_index_tip"):
 		var tracked: Variant = ctrl.call("capsense_index_tip")
 		if tracked is Vector3:
@@ -160,9 +167,22 @@ static func is_poking(ctrl: Node3D) -> bool:
 	return poking
 
 
+## The held object that pokes in the hand's place (a stylus), or null.
+static func held_tool(ctrl: Node3D) -> Node3D:
+	var pk := ctrl.get_node_or_null("FunctionPickup")
+	if pk == null:
+		return null
+	var held: Variant = pk.get("picked_up_object")
+	if held is Node3D and is_instance_valid(held) and held.has_method("poke_tool_tip"):
+		return held
+	return null
+
+
 static func _is_poking_now(ctrl: Node3D) -> bool:
 	var pk := ctrl.get_node_or_null("FunctionPickup")
 	if pk == null:
+		return true
+	if held_tool(ctrl):
 		return true
 	if is_instance_valid(pk.get("picked_up_object")):
 		return false
@@ -373,7 +393,7 @@ func _process(delta: float) -> void:
 	# The nib is the Controllers-mode stand-in for a fingertip. In the Capsense
 	# modes a real finger is drawn at this point, so showing both would put the
 	# cone inside the hand.
-	_cone.visible = ControllerArt.display_mode() == AppPrefs.XRDisplayMode.CONTROLLERS
+	_cone.visible = ControllerArt.display_mode() == AppPrefs.XRDisplayMode.CONTROLLERS 		and held_tool(get_parent()) == null
 	if _cone.visible:
 		_cone_local = to_local(apex)
 		_apply_cone()
@@ -394,6 +414,8 @@ func visual_contact_target() -> Variant:
 ## normal so the joint centre can remain one fingertip radius above the face.
 func visual_contact() -> Dictionary:
 	if not visible or _blend <= 0.02 or _claim_smooth == Vector3.ZERO:
+		return {}
+	if held_tool(get_parent()):
 		return {}
 	return {
 		"point": _claim_smooth - _claim_normal * CONTACT_LIFT,

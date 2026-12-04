@@ -120,6 +120,18 @@ size = Vector3(0.011, 0.012, 0.018)
 [sub_resource type="BoxShape3D" id="BoxShape3D_volumeslider"]
 size = Vector3(0.011, 0.012, 0.018)
 
+[sub_resource type="StandardMaterial3D" id="Mat_stylus"]
+albedo_color = Color(0.62, 0.63, 0.65, 1)
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_stylus"]
+material = SubResource("Mat_stylus")
+top_radius = 0.0010
+bottom_radius = 0.0018
+height = 0.069
+radial_segments = 12
+rings = 1
+
 [node name="Primitive" type="Node3D"]
 script = ExtResource("1_model")
 
@@ -330,3 +342,10 @@ shape = SubResource("BoxShape3D_touch")
 ; +Z out of the shell, the zone on the shell's face (the socket scene says why).
 [node name="DcInPort" parent="." instance=ExtResource("90_dcport")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.038, -0.0025, -0.037)
+
+[node name="Stylus" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.055, 0, -0.00450)
+mesh = SubResource("CylinderMesh_stylus")
+
+[node name="StylusBay" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.055, 0, -0.037)

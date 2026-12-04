@@ -821,6 +821,7 @@ func _load_system_model() -> void:
 	_ports.build_accessory_port()
 	_captive_pads.spawn(_ports.zones)
 	_spawn_captive_gear()
+	_dock_stylus()
 	_build_memcard_slots()
 	# Consoles with wireless pads grow a SYNC button and the component behind it.
 	# Set up here rather than in _ready because `systemid` is an export the spawner
@@ -918,6 +919,15 @@ func _spawn_captive_gear() -> void:
 func _free_captive_gear() -> void:
 	if _gear_rack != null:
 		_gear_rack.free_all()
+
+
+## A handheld's own stylus (its model's `Stylus` mesh), taken out of the silo as a pickable that pokes (Stylus).
+var _stylus: Stylus = null
+
+
+func _dock_stylus() -> void:
+	Stylus.undock(_stylus)
+	_stylus = Stylus.dock(self, _model)
 
 
 ## The gear built with this machine, for whoever asks what came with it (ArcadeInput.engaged: a stick in a hand is somebody at the cabinet).
@@ -1571,6 +1581,7 @@ func _exit_tree() -> void:
 		power_off()
 	_captive_pads.free_pads()
 	_free_captive_gear()
+	Stylus.undock(_stylus)
 	_release_cache_protection()
 	for i in _channels.size():
 		_remove_touch_surface(i)

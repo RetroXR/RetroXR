@@ -1,0 +1,155 @@
+## Stylus self-tests: a held stylus pokes in the hand's place (PokeTip.held_tool), and a model's baked
+## stylus is docked as a pickable in a cradle at its silo (Stylus.dock).
+##
+##     "$godot" --headless --path RetroXR res://Tests/stylus_tests.tscn
+##
+## tool/   a hand holding a thing with poke_tool_tip() pokes from that tip, and still pokes;
+##         a hand holding anything else does not poke; an empty hand pokes from its finger;
+## dock/   a model with a `Stylus` mesh and a `StylusBay`: the mesh is hidden, a Stylus stands
+##         where it was, its tip is the end away from the bay, it lies in its cradle, and
+##         undock takes both away; a model with no stylus docks nothing.
+##
+## prim/   the DS and 3DS primitives dock their stylus, its tip at the front, the bay at the back.
+##
+## Exits 0 when everything passes, 1 otherwise. Writes nothing.
+extends "res://Tests/test_suite.gd"
+
+const PICKUP_STUB := "extends Node\nvar picked_up_object = null\n"
+
+
+class ToolStub extends Node3D:
+	var tip := Vector3(0.0, 0.0, -0.1)
+
+	func poke_tool_tip() -> Vector3:
+		return global_transform * tip
+
+
+func _ready() -> void:
+	suite_tag = "stylus"
+	await _tool()
+	await _dock()
+	await _primitives()
+	_finish()
+
+
+func _hand() -> Node3D:
+	var ctrl := Node3D.new()
+	ctrl.name = "Hand"
+	add_child(ctrl)
+	var pk := Node.new()
+	pk.name = "FunctionPickup"
+	var script := GDScript.new()
+	script.source_code = PICKUP_STUB
+	script.reload()
+	pk.set_script(script)
+	ctrl.add_child(pk)
+	var tip := Node3D.new()
+	tip.name = "PokeTip"
+	tip.position = Vector3(0.0, 0.0, -0.06)
+	ctrl.add_child(tip)
+	return ctrl
+
+
+func _tool() -> void:
+	var ctrl := _hand()
+	ctrl.position = Vector3(1.0, 1.0, 1.0)
+	await get_tree().process_frame
+	_ok(PokeTip.is_poking(ctrl), "tool/empty hand pokes")
+	_ok(PokeTip.tip_of(ctrl).is_equal_approx(Vector3(1.0, 1.0, 0.94)), "tool/empty hand pokes from its finger",
+			str(PokeTip.tip_of(ctrl)))
+	var other := Node3D.new()
+	add_child(other)
+	ctrl.get_node("FunctionPickup").set("picked_up_object", other)
+	await get_tree().process_frame
+	_ok(not PokeTip.is_poking(ctrl), "tool/a hand holding a box does not poke")
+	_ok(PokeTip.held_tool(ctrl) == null, "tool/a box is no tool")
+	var pen := ToolStub.new()
+	add_child(pen)
+	pen.position = Vector3(0.0, 2.0, 0.0)
+	ctrl.get_node("FunctionPickup").set("picked_up_object", pen)
+	await get_tree().process_frame
+	_ok(PokeTip.held_tool(ctrl) == pen, "tool/the stylus is the held tool")
+	_ok(PokeTip.is_poking(ctrl), "tool/a hand holding a stylus pokes")
+	_ok(PokeTip.tip_of(ctrl).is_equal_approx(Vector3(0.0, 2.0, -0.1)), "tool/it pokes from the stylus's tip",
+			str(PokeTip.tip_of(ctrl)))
+	ctrl.queue_free()
+	other.queue_free()
+	pen.queue_free()
+	await get_tree().process_frame
+
+
+func _dock() -> void:
+	var system := Node3D.new()
+	system.name = "System"
+	add_child(system)
+	system.position = Vector3(0.0, 1.0, 0.0)
+	var model := Node3D.new()
+	model.name = "Model"
+	system.add_child(model)
+	# A stylus lying along +X: 80 mm long, 4 mm thick, its silo's mouth at its +X end.
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.002
+	mesh.bottom_radius = 0.002
+	mesh.height = 0.08
+	var baked := MeshInstance3D.new()
+	baked.name = "Stylus"
+	baked.mesh = mesh
+	baked.transform = Transform3D(Basis(Vector3.BACK, -PI / 2.0), Vector3(0.05, 0.0, 0.0))
+	model.add_child(baked)
+	var bay := Node3D.new()
+	bay.name = "StylusBay"
+	bay.position = Vector3(0.09, 0.0, 0.0)
+	model.add_child(bay)
+	await get_tree().process_frame
+
+	var s := Stylus.dock(system, model)
+	_ok(s != null, "dock/a model with a stylus docks one")
+	if s == null:
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(not baked.visible, "dock/the baked mesh is hidden")
+	_ok(s.is_in_group(Stylus.GROUP), "dock/it is a stylus")
+	_ok(not s.is_in_group("spawned"), "dock/nothing saves it")
+	var tip := s.poke_tool_tip()
+	_ok(tip.distance_to(Vector3(0.01, 1.0, 0.0)) < 0.001, "dock/its tip is the end away from the bay", str(tip))
+	_ok(s.global_position.distance_to(Vector3(0.05, 1.0, 0.0)) < 0.001, "dock/it stands where the mesh was",
+			str(s.global_position))
+	_ok(is_instance_valid(s.captive_well) and s.captive_well.picked_up_object == s, "dock/it lies in its cradle")
+	_ok(s.captive_well.get_parent() == system, "dock/the cradle rides the machine")
+	var well := s.captive_well
+	Stylus.undock(s)
+	await get_tree().process_frame
+	_ok(not is_instance_valid(s) and not is_instance_valid(well), "dock/undock takes the stylus and its cradle away")
+
+	var bare := Node3D.new()
+	system.add_child(bare)
+	_ok(Stylus.dock(system, bare) == null, "dock/a model with no stylus docks nothing")
+	system.queue_free()
+	await get_tree().process_frame
+
+
+const PRIMITIVES := {
+	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",
+	"n3ds": "res://Scenes/Objects/system_models/n3ds_primitive.tscn",
+}
+
+
+func _primitives() -> void:
+	for key: String in PRIMITIVES:
+		var system := Node3D.new()
+		system.name = "System"
+		add_child(system)
+		var model := (load(PRIMITIVES[key]) as PackedScene).instantiate() as Node3D
+		system.add_child(model)
+		await get_tree().process_frame
+		var s := Stylus.dock(system, model)
+		_ok(s != null, "prim/%s docks its stylus" % key)
+		if s != null:
+			var tip := model.to_local(s.poke_tool_tip())
+			_ok(tip.z > 0.02, "prim/%s: the tip is at the front" % key, str(tip))
+			var bay := model.get_node("StylusBay") as Node3D
+			_ok(s.global_position.distance_to(bay.global_position) < 0.05, "prim/%s: it lies by its bay" % key)
+			Stylus.undock(s)
+		system.queue_free()
+		await get_tree().process_frame
