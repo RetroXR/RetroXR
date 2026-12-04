@@ -7,6 +7,7 @@ extends "res://Tests/test_suite.gd"
 const ROOM_SCENE := "res://Scenes/StarlightArcadeScene.tscn"
 const SET_SCENE := "res://Scenes/Objects/room/starlight_set.tscn"
 const BACKROOM_SCENE := "res://Scenes/Objects/room/old_arcade_backroom.tscn"
+const ROOM_DATA := "res://imported-assets/starlight_arcade/room_data.json"
 const BACKROOM_SCRIPT := preload("res://Scripts/Objects/room/starlight/old_arcade_backroom.gd")
 const SET_SCRIPT := preload("res://Scripts/Objects/room/starlight/starlight_set.gd")
 
@@ -189,6 +190,28 @@ func _backroom() -> void:
 	_ok(absf(gap.x - door.global_position.x) < 0.01, "backroom/its doorway lines up with the staff door",
 		"doorway x %.3f, door x %.3f" % [gap.x, door.global_position.x])
 	_ok(gap.z < door.global_position.z, "backroom/it stands behind the door", "%.3f vs %.3f" % [gap.z, door.global_position.z])
+	# Its north wall stands BEHIND ours, never in the same slab: its outer face once lay on our wall's own face,
+	# and the two z-fought across the whole back wall whenever the door was open. Our wall's face is the room side
+	# of the collider over the door; the old wall's face toward us is the max z of its north wall pieces.
+	var head: Array = []
+	for c: Variant in (JSON.parse_string(FileAccess.get_file_as_string(ROOM_DATA)) as Dictionary)["colliders"]:
+		if (c as Array)[0] == "wall_n_head":
+			head = c
+	_ok(not head.is_empty(), "backroom/the room data has the wall over the staff door")
+	if not head.is_empty():
+		var our_face := float(head[1][2]) + float(head[2][2]) / 2.0
+		var their_face := -INF
+		for wall_name: String in ["NorthWallL", "NorthWallR", "NorthWallTop"]:
+			var mi := back.get_node_or_null("Room/" + wall_name) as MeshInstance3D
+			if mi != null:
+				their_face = maxf(their_face, (mi.global_transform * mi.get_aabb()).end.z)
+		_ok(their_face < our_face - 0.1, "backroom/its north wall stands behind ours, never on our wall's face",
+			"their face z %.3f, ours %.3f" % [their_face, our_face])
+		# ...and its carpet reaches our wall's face, so the threshold behind the door is not a hole.
+		var floor_mi := back.get_node_or_null("Floor/MeshInstance3D") as MeshInstance3D
+		var floor_end := (floor_mi.global_transform * floor_mi.get_aabb()).end.z if floor_mi != null else -INF
+		_ok(absf(floor_end - our_face) < 0.01, "backroom/its carpet reaches the staff door's threshold",
+			"floor z %.3f, wall face %.3f" % [floor_end, our_face])
 
 	if door != null:
 		door.call("open_to", 30.0, false)

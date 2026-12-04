@@ -95,5 +95,5 @@ transform = Transform3D(-0, 0, -1, 0, 1, 0, 1, 0, -0, 6, 0.3, -0.2)
 transform = Transform3D(-0, 0, -1, 0, 1, 0, 1, 0, -0, 6, 0.3, -3)
 
 [node name="OldArcade" parent="." instance=ExtResource("9_backroom")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -4.6, 0, -9.65)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -4.6, 0, -9.8)
 door_path = NodePath("../Set/ExitDoor")

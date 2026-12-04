@@ -2,7 +2,8 @@
 
 ; RetroXR's first arcade room (Scenes/MainScene.tscn until 2026-12-01), standing behind the Starlight Arcade's
 ; STAFF ONLY door: its shell, signs, posters and lamps, with no player, colliders, outlets or furniture.
-; old_arcade_backroom.gd says how it is shown and lit.
+; old_arcade_backroom.gd says how it is shown and lit. The floor runs 0.3 m past the north wall's outer face, under
+; the Starlight's 0.15 m door reveal and this wall's own doorway, so the threshold behind the staff door has carpet.
 
 
 [ext_resource type="Script" path="res://Scripts/Objects/room/starlight/old_arcade_backroom.gd" id="1_backroom"]
@@ -12,7 +13,7 @@
 [ext_resource type="Shader" uid="uid://ck7deycag7kku" path="res://Shaders/ceiling_tiles.gdshader" id="21_ceiltiles"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
-size = Vector2(10, 10)
+size = Vector2(10, 10.3)
 
 [sub_resource type="ShaderMaterial" id="Mat_carpet"]
 render_priority = 0
@@ -152,6 +153,7 @@ script = ExtResource("1_backroom")
 [node name="Floor" type="Node3D" parent="."]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.15)
 mesh = SubResource("PlaneMesh_floor")
 surface_material_override/0 = SubResource("Mat_carpet")
 

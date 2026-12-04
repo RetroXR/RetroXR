@@ -52,8 +52,11 @@ spawn menu (seen on a Quest, 2026-12-01; the Chicago High-Rise's window had the 
 
 The crash-bar door at the back wall (`VRDoor`, `opener = PUSH_BAR`, 30 degrees, a closer) used to open onto a
 0.9 m box of nothing. The old arcade stands there now, turned half round so ITS north doorway (1.2 m, centered) is
-behind ours and the inner face of its north wall meets the back of ours (`make_scenes.py` `backroom_tf`; origin
-(-4.6, 0, -9.65)). Through the 30 degrees you see its tiled ceiling and fixtures, the green and pink neon and the
+behind ours and the OUTER face of its north wall meets the back of ours, the end of the door's 0.15 m reveals
+(`make_scenes.py` `backroom_tf`, `OLD_HALF` 5.15; origin (-4.6, 0, -9.8)). Until 2026-12-03 it was the INNER face
+(-9.65): the old wall then filled the same slab as ours, its outer face on our wall's own face, and the whole back
+wall z-fought whenever the door was open. Its carpet runs 0.3 m past that wall, to our wall's face, so the
+threshold under the door is not a hole (`backroom/` checks both). Through the 30 degrees you see its tiled ceiling and fixtures, the green and pink neon and the
 carpet.
 
 - **Shown only while the door is off its latch or open** (`door_changed`; hidden, its 28 meshes and 7 lamps cost
