@@ -451,7 +451,9 @@ jobs:
         with: { repository: RetroXR/godot, ref: "${{ steps.pin.outputs.commit }}", path: godot }
 
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: pip install 'scons==4.10.*'
+        # zstandard: 4.8's SCons compresses its embedded data with it (upstream c35c03d092); the
+        # Windows runner's Python lacks it.
+        run: pip install 'scons==4.10.*' zstandard
 
       - name: Dependencies (as Godot's CI installs them)
         if: steps.cache.outputs.cache-hit != 'true'
