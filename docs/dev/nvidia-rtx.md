@@ -73,13 +73,14 @@ editor converts project files. Test from a copy:
   master`). Its only local edits are test scaffolding, visible in `git diff`:
   `project.godot` gets `config/use_custom_user_dir=true` +
   `custom_user_dir_name="RetroXR-rtx"` (so `user://` is `%APPDATA%/RetroXR-rtx`,
-  seeded from the real one minus caches), the `RtxShot` autoload and
-  `pathtracing/max_transparency_layers=0`; `rtx/` is untracked. Never carry those,
+  seeded from the real one minus caches), the `RtxShot` autoload
+  (`RtxShot="*res://DevTools/perf/rtx_shot.gd"`) and `pathtracing/max_transparency_layers=0`. Never carry those,
   or the `.import` files the 4.8 editor rewrites, to master. GDExtension binaries,
   `.godot/` and mod packs are gitignored: copy them in. A plain copy (the first
   attempt) drifted, and runs before the user dir was set read AND wrote the
   player's real saves and prefs.
-- `rtx/rtx_shot.gd` (an autoload in the copy only): `RTX_SHOT=secs,...` saves
+- `DevTools/perf/rtx_shot.gd` (in the repo since 2026-12-04, an autoload in the copy only; it lived
+  untracked in `~/RetroXR-rtx/RetroXR/rtx/` until then): `RTX_SHOT=secs,...` saves
   the root viewport and logs luma, fps and the environment; `RTX_ENV=k=v,...`
   changes the environment at 30 s (`tonemap exposure ambient glow debug`);
   `RTX_ROOM=<id>` changes room at 12 s; `RTX_DUMP=1` lists the room shell's meshes;
