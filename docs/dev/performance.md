@@ -1289,6 +1289,29 @@ with the textures unchanged. That is also why streaming shows no saving to the O
 together (smaller blocks let freed allocations be returned). Frame time and load time with 64 MiB
 blocks are not measured yet (more, smaller allocations from the driver).
 
+### The three engine changes together, on 4.8 (Quest 3, 2026-12-04)
+
+Engine `retroxr-4.8` with `50b31f4336` (VMA blocks of 64 MiB), `dc19425a37` (an XR viewport's own
+color buffer freed while the swapchain image overrides it) and `57e738fda8` (the ETC2 encoder on
+by default for Android templates). Test APKs: the two 4.8 exports with their `libgodot_android.so`
+swapped, zipaligned (`-P 16`) and re-signed with the same debug key (an install over the app keeps
+its data). The room had 13 objects by then (11 in the 4.7.2 runs above). Two boots each:
+
+| 4.8, 64 MiB blocks | Android `Graphics` | Godot textures | Total PSS |
+|---|---:|---:|---:|
+| streaming off | 1,120 / 1,120 MB | 643 MB | 3,528 MB |
+| + viewport color freed | 983 / 1,048 MB | 574 MB | 3,393 / 3,428 MB |
+| + streaming | 758 / 757 MB | 367 MB | 3,165 / 3,173 MB |
+| + the ETC2 encoder | 757 MB | 364 MB | 3,170 MB |
+
+Against stock 4.7.2 (1,374 MB `Graphics`, ~3,690 MB PSS) that is about **-615 MB of GPU memory
+and -520 MB in all**. With 64 MiB blocks streaming's saving does reach the OS (~-250 MB): at 256
+it did not. The viewport fix shows in totals only: Godot's texture LIST still names the two
+2940 x 3080 targets, since it reads the size the texture handle claims. A headset screen capture
+showed the frame drawn as before; no new errors. 4.8's native heap is ~100-180 MB larger than
+4.7.2's, which eats into the total. Frame time, load time and a look in the headset (streamed
+texture sharpness) are not measured.
+
 ### A game's art: one texture, compressed (2026-12-03)
 
 Box art and media labels (`retro_game_case.gd`, `MediaDimensions.load_media_texture`,
