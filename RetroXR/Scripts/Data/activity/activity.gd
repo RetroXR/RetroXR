@@ -56,6 +56,9 @@ signal note_cleared(key: String)
 var _jobs: Dictionary = {}
 var _note: Dictionary = {}
 var _last_summary := ""
+## Counts every job's end, so jobs that end in the same millisecond still have an order
+## (_trim sorts on it; sort_custom does not keep equal keys in their order).
+var _ended_count := 0
 
 
 ## A job waiting its turn. `opts`: group, detail, figure, cancel, retry, open.
@@ -173,6 +176,8 @@ func _end(key: String, state: State, detail: String) -> void:
 	job["parts"] = []
 	job["progress"] = 1.0 if state == State.DONE else float(job["progress"])
 	job["ended_ms"] = Time.get_ticks_msec()
+	_ended_count += 1
+	job["ended_seq"] = _ended_count
 	job["seen"] = state != State.FAILED
 	print("[Activity] %s %s: %s%s" % [State.keys()[state].to_lower(), key, job["title"],
 		(" (" + detail + ")") if not detail.is_empty() else ""])
@@ -190,7 +195,7 @@ func _trim() -> void:
 	ended.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if (int(a["state"]) == State.FAILED) != (int(b["state"]) == State.FAILED):
 			return int(a["state"]) != State.FAILED
-		return int(a["ended_ms"]) < int(b["ended_ms"]))
+		return int(a.get("ended_seq", 0)) < int(b.get("ended_seq", 0)))
 	for job: Dictionary in ended.slice(0, over):
 		_jobs.erase(str(job["key"]))
 		job_removed.emit(str(job["key"]))
