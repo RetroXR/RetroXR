@@ -66,6 +66,8 @@ var _red: VRButton = null
 var _keys: Dictionary = {}
 ## The seated book's page hinges, cover first.
 var _book: Array = []
+## Page-picture loads under way (WorkerThreadPool ids): each is waited for, as every task must be.
+var _art_tasks: Array[int] = []
 ## The page the cartridge is open at, and the one the core has been told of.
 var _page := 0
 var _core_page := 0
@@ -504,11 +506,9 @@ func _find_page_art(cartridge: Node3D) -> void:
 	if rom.is_empty():
 		return
 	var cart_ref: WeakRef = weakref(cartridge)
-	WorkerThreadPool.add_task(func() -> void:
-		var files := page_art_files(rom)
-		if files.is_empty():
-			return
+	_art_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var faces := {}
+		var files := page_art_files(rom)
 		for n: int in files:
 			var img := Image.load_from_file(files[n])
 			if img == null or img.is_empty():
@@ -521,7 +521,22 @@ func _find_page_art(cartridge: Node3D) -> void:
 			faces["PageFront%d" % n] = img.get_region(Rect2i(half, 0, img.get_width() - half, img.get_height()))
 		for k: String in faces:
 			(faces[k] as Image).generate_mipmaps()
-		_paint_pages.call_deferred(cart_ref, faces))
+		_art_loaded.call_deferred(cart_ref, faces)))
+
+
+func _art_loaded(cart_ref: WeakRef, faces: Dictionary) -> void:
+	for id in _art_tasks.duplicate():
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			_art_tasks.erase(id)
+	if not faces.is_empty():
+		_paint_pages(cart_ref, faces)
+
+
+func _exit_tree() -> void:
+	for id in _art_tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_art_tasks.clear()
 
 
 ## A book's pictures, page number to file: <rom name>_<n>.png beside the ROM, or PicoDrive's older layout,
@@ -535,13 +550,14 @@ static func page_art_files(rom: String) -> Dictionary:
 	var titles := _header_titles(rom)
 	if titles.is_empty():
 		return {}
+	var picture := _picture()
 	var dirs: Array[String] = [rom.get_base_dir()]
 	for d in DirAccess.get_directories_at(rom.get_base_dir()):
 		dirs.append(rom.get_base_dir().path_join(d))
 	for dir in dirs:
 		var names := {}
 		for f in DirAccess.get_files_at(dir):
-			var m := _PICTURE.search(f)
+			var m := picture.search(f)
 			if m != null:
 				names[m.get_string(1).to_lower()] = true
 		if names.is_empty():
@@ -558,14 +574,17 @@ static func page_art_files(rom: String) -> Dictionary:
 	return {}
 
 
-static var _PICTURE := RegEx.create_from_string("^(.+)_[0-6][.][pP][nN][gG]$")
+## <name>_<page>.png, any case of png.
+static func _picture() -> RegEx:
+	return RegEx.create_from_string("^(.+)_[0-6][.][pP][nN][gG]$")
 
 
 ## <dir>/<stem>_<n>.png for each page that has one, matched without regard to case.
 static func _numbered(dir: String, stem: String) -> Dictionary:
 	var out := {}
+	var picture := _picture()
 	for f in DirAccess.get_files_at(dir):
-		var m := _PICTURE.search(f)
+		var m := picture.search(f)
 		if m != null and m.get_string(1).to_lower() == stem:
 			out[int(f.get_basename().get_slice("_", f.get_basename().get_slice_count("_") - 1))] = dir.path_join(f)
 	return out
