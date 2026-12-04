@@ -1116,6 +1116,7 @@ common/physics_interpolation=true
 
 [rendering]
 
+textures/streaming/enabled=true
 textures/vram_compression/import_etc2_astc=true
 reflections/reflection_atlas/reflection_count=4
 anti_aliasing/quality/msaa_3d=1

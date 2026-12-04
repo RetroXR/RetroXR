@@ -1,0 +1,47 @@
+From 86a243f8609600bac68e930437d91cbc23edc5a2 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 4 Dec 2026 10:04:12 -0800
+Subject: [PATCH] WorkerThreadPool: wake uncounted workers once the queues
+ empty at pre-exit
+
+_switch_runlevel(RUNLEVEL_PRE_EXIT_LANGUAGES) wakes every worker once. A
+worker that woke while a task was still queued did not count itself idle;
+when another worker then took that task, it found the queue empty and slept
+again uncounted, and nothing woke it: exit_languages_threads() waited for
+ever with both queues empty (6 of 20 counted, read in a debugger). Texture
+streaming keeps work in flight at quit, which made it common.
+
+The thread that counts itself idle with the queues empty now wakes every
+thread that has not, so each looks again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 66115a9b40..7879c9a31e 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -617,6 +617,18 @@ bool WorkerThreadPool::_handle_runlevel(ThreadData *p_thread_data, MutexLock<Bin
+ 					p_thread_data->pre_exited_languages = true;
+ 					runlevel_data.pre_exit_languages.num_idle_threads++;
+ 					control_cond_var.notify_all();
++					// RetroXR: _switch_runlevel() wakes every thread ONCE. A thread that woke while a task was still
++					// queued did not count itself; if another thread then took that task, it found the queue empty
++					// and went back to sleep uncounted, and nothing woke it again: exit_languages_threads() waited
++					// for ever with both queues empty (6 of 20 counted, seen in a debugger, 2026-12-04; more often
++					// with texture streaming, which keeps work in flight at quit). The queues are empty NOW, so
++					// wake every thread that has not counted itself, to look again.
++					for (uint32_t i = 0; i < threads.size(); i++) {
++						if (!threads[i].pre_exited_languages && &threads[i] != p_thread_data) {
++							threads[i].signaled = true;
++							threads[i].cond_var.notify_one();
++						}
++					}
+ 				}
+ 			}
+ 		} break;
+-- 
+2.55.0.windows.3
+

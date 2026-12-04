@@ -1255,6 +1255,16 @@ ones come to about 11 MB (estimated from the formats; not yet re-measured on the
 
 ### Texture streaming (Godot 4.8) and VMA block size, on a Quest 3 (2026-12-04)
 
+**On since 2026-12-04**: `rendering/textures/streaming/enabled=true`, and 810 model textures under
+`imported-assets/` import with `streamed_texture_2d` (`Tests/texture_import_tests.gd` holds at least
+800 of them to it). Left on the plain importer on purpose: the Chicago and Starlight lightmaps,
+panoramas and other room data (`chicago_tower/`, `starlight_arcade/`) and the six bedroom street skies,
+which the rooms' own shaders draw: streaming learns what a texture needs from a MATERIAL's feedback
+(the mobile scene shader, `TEXTURE_STREAMING`), which those do not give. A NEW model texture arrives on
+the plain importer (a GLB's extracted textures always do): switch its `.import` to the streamed one,
+keeping its uid and its `compress/normal_map`, `compress/high_quality` and `roughness/*` settings.
+A streamed texture's `get_image()` reads its full-size level from disk.
+
 Same Chicago room, the player's data, Load Objects in Background OFF, each boot counted only once it
 logged `loaded 11 objects` (a first 4.8 boot, its shader cache cold, had not finished its room at
 90 s and looked 200 MB lighter: never trust a boot that has not).

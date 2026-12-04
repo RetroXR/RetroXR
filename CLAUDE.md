@@ -90,7 +90,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC (`a98fd89c1d`) plus the 22 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC (`a98fd89c1d`) plus the 23 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
 the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), and the
@@ -496,7 +496,8 @@ in the GLB's frame.
 **3D model textures import VRAM Compressed** (ETC2/ASTC on a Quest, mipmaps, normal maps as
 normal maps): a GLB's extracted textures arrive Lossless and only the EDITOR's 3D view flips
 them. `texture_import_tests` fails CI otherwise; the rule and the High Quality call are in
-tools.md.
+tools.md. **And they STREAM** (4.8's `streamed_texture_2d`, on since 2026-12-04, rooms' lightmaps and skies
+excepted): a new one arrives on the plain importer, so switch its `.import` (performance.md, "Texture streaming").
 
 **Only add 3D assets this project has the right to ship**, with licence and attribution
 alongside (`RetroXR/imported-assets/`, credited in the About panel). The NES pad drawing is

@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream `master` at `a98fd89c1d` (4.8 RC, 2026-12-02;
-RC 1 itself is `7c97c29779`, 44 commits older) plus the 22 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`068e8d9ce8`). Everything
+RC 1 itself is `7c97c29779`, 44 commits older) plus the 23 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`86a243f860`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -19,7 +19,7 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   **the direct render target** moved its shader flag to a free bit and clears in linear, as 4.8 converts the
   clear color earlier; **the sky pass** follows it; **the shader cache save** merged with 4.8's parallel
   cache loading.
-- **New** (6): `shader-cache-load-inline-on-pool-thread` (4.8 loads shader caches as pool tasks, which would
+- **New** (7): `shader-cache-load-inline-on-pool-thread` (4.8 loads shader caches as pool tasks, which would
   bring the boot deadlock back); the two **quit hangs** found on 4.8 and present in 4.7.2 too
   (`worker-pool-languages-exit`: a render-thread pipeline compile posted while the script languages exit;
   `resource-loader-abandoned-load`: a dangling "current load" after a load abandoned at cleanup), 40/40
@@ -27,7 +27,12 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   1,374 -> ~1,020 MB on a Quest 3); **the XR viewport's own color buffer freed** while the swapchain image
   overrides it (`xr-viewport-color-release`, two 2940x3080 layers, -70 to -140 MB); and
   `etcpak-android-default`, which replaces `etc2-encoder-android` with upstream's own
-  `etcpak_export_templates` option, defaulted on for Android (`performance.md`, "The three engine changes").
+  `etcpak_export_templates` option, defaulted on for Android (`performance.md`, "The three engine changes");
+  and `worker-pool-pre-exit-wake`, a THIRD quit hang: `_switch_runlevel()` wakes each worker once, so one
+  that woke while a task was still queued did not count itself idle and, the task taken by another, slept
+  uncounted for ever (`exit_languages_threads()` waiting with both queues empty, 6 of 20 counted, read in
+  cdb). The thread that counts itself with the queues empty now wakes every uncounted one. Texture
+  streaming made it common (`seat_tests` hung 1 run in ~6 at six at a time); 72/72 clean quits after.
 - **Dropped**, upstream has them: the four backported fixes, `safe-numeric-constexpr`, the Perfetto script
   tracer.
 
@@ -44,8 +49,8 @@ unreadable to ours. Edit the project only with ours (CLAUDE.md, "Godot binary").
 
 The engine was tested before the move on the desktop (145/147 suites, the bedroom identical to 4.7.2 under
 Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
-the frame drawn as before). Texture streaming is in this engine but switched off: turning it on means
-importing textures with the streamed importer (`performance.md`, "Texture streaming").
+the frame drawn as before). Texture streaming is ON since 2026-12-04, the model textures imported with the
+streamed importer (`performance.md`, "Texture streaming").
 
 ### Desktop releases ship it too (2026-11-18)
 

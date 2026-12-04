@@ -13,6 +13,11 @@
 ## High Quality (ASTC 4x4 on a Quest) is chosen per texture and is not checked:
 ## tools.md says which textures want it and how that was measured.
 ##
+## Since 2026-12-04 most of them import with 4.8's STREAMED importer
+## (`streamed_texture_2d`, performance.md "Texture streaming"): it always
+## compresses for the GPU and always builds mipmaps, so it has neither option;
+## what still applies is the mobile file and the normal-map setting.
+##
 ## The menu's shipped tile pictures (res://Textures/menu_thumbs, 412 of them,
 ## 256 x 256 with transparency) are flat pictures, drawn at their own size: they
 ## import VRAM Compressed WITHOUT mipmaps (a quarter of RGBA8; 2026-12-03 they
@@ -26,6 +31,7 @@ extends "res://Tests/test_suite.gd"
 
 const ROOT := "res://imported-assets"
 const THUMBS := "res://Textures/menu_thumbs"
+const STREAMED := "streamed_texture_2d"
 const RASTER := ["png", "jpg", "jpeg", "webp", "tga", "bmp"]
 ## "normal" as a word of the file name: _normal, Normal_, NormalGL. Not
 ## "trees_NormalTree_Bark", which is a tree's bark.
@@ -41,20 +47,26 @@ func _ready() -> void:
 	var no_mips: Array[String] = []
 	var no_mobile: Array[String] = []
 	var normals: Array[String] = []
+	var streamed := 0
 	var normal_name := RegEx.create_from_string(NORMAL_NAME)
 	for path: String in imports:
 		var cfg := ConfigFile.new()
-		if cfg.load(path) != OK or str(cfg.get_value("remap", "importer", "")) != "texture":
+		if cfg.load(path) != OK:
+			continue
+		var importer := str(cfg.get_value("remap", "importer", ""))
+		if importer != "texture" and importer != STREAMED:
 			continue
 		var src := path.trim_suffix(".import")
 		# An .import left behind by a deleted image imports nothing.
 		if not FileAccess.file_exists(src):
 			continue
 		textures += 1
-		if int(cfg.get_value("params", "compress/mode", 0)) != 2:
+		if importer == STREAMED:
+			streamed += 1
+		elif int(cfg.get_value("params", "compress/mode", 0)) != 2:
 			lossless.append(src)
 			continue
-		if not bool(cfg.get_value("params", "mipmaps/generate", false)):
+		elif not bool(cfg.get_value("params", "mipmaps/generate", false)):
 			no_mips.append(src)
 		if not (cfg.has_section_key("remap", "path.etc2") or cfg.has_section_key("remap", "path.astc")):
 			no_mobile.append(src)
@@ -64,6 +76,9 @@ func _ready() -> void:
 
 	# A walk that finds nothing passes every case below.
 	_ok(textures >= 100, "found the model textures (%d)" % textures)
+	# The streamed importer is what keeps a far object's textures small; a mass
+	# revert to the plain one would pass every case below.
+	_ok(streamed >= 800, "most of them stream (%d of %d)" % [streamed, textures])
 	_ok(lossless.is_empty(), "every model texture imports VRAM Compressed", _list(lossless))
 	_ok(no_mips.is_empty(), "...with mipmaps", _list(no_mips))
 	_ok(no_mobile.is_empty(), "...and an ETC2 or ASTC file for the Quest", _list(no_mobile))
