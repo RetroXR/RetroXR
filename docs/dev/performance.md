@@ -1154,7 +1154,11 @@ hand in the headset; the log says `loaded in the background for a spawn: N ms`) 
 first DRAWN (texture uploads, pipelines).
 
 `SystemIcons` (173 SVGs imported Lossless, 37 MB in the list) frees nothing when its cache is cleared: the menu's
-tiles hold the textures. **The private memory outside Godot's heap** (Chicago settled: 3.3 GB private, Godot's heap 0.66) was split
+tiles hold the textures. **Compressed since 2026-12-04**: the 271 icons import VRAM Compressed, High Quality
+(BPTC on desktop, ASTC 4x4 on a Quest), with mipmaps for the 60 px list rows. Measured loading all 271: texture
+memory +103.6 -> +63.3 MB on the desktop meter, the icons' own data ~61 MB (RGBA8, no mips) -> 19.5 MB with mips.
+Plain DXT5 was tried first and blotched the small red details (a Game Boy's LED, the Genesis's arc); High Quality
+matches the SVG's raster (mean pixel error 0.51 against DXT5's 1.54). `texture_import_tests icons/` holds them. **The private memory outside Godot's heap** (Chicago settled: 3.3 GB private, Godot's heap 0.66) was split
 with Sysinternals VMMap (`~/tools/sysinternals/vmmap64.exe -p <pid> out.csv`; mind that `_console.exe` is a
 wrapper, snapshot its CHILD) and a per-second `VirtualQueryEx` sampler beside markers written by a probe:
 

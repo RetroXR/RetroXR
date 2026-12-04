@@ -24,6 +24,12 @@
 ## were Godot's default Lossless, 19 MB of the Quest's textures for 72 of them).
 ## A new one arrives Lossless unless its .import is set, which `thumbs/` catches.
 ##
+## The system icons (res://Textures/SystemIcons, 271 SVGs, 213-330 px, drawn
+## from 60 px list rows up to the compact tiles) import VRAM Compressed, High
+## Quality (BPTC on desktop, ASTC 4x4 on a Quest: DXT5 blotched their small
+## red details) WITH mipmaps, for the 60 px rows. They were Lossless without
+## mipmaps until 2026-12-04: ~61 MB loaded, ~20 MB now. `icons/` holds them.
+##
 ## Reads .import files only; no renderer, no device.
 ##
 ##   "$godot" --headless --path RetroXR res://Tests/texture_import_tests.tscn
@@ -31,6 +37,7 @@ extends "res://Tests/test_suite.gd"
 
 const ROOT := "res://imported-assets"
 const THUMBS := "res://Textures/menu_thumbs"
+const ICONS := "res://Textures/SystemIcons"
 const STREAMED := "streamed_texture_2d"
 const RASTER := ["png", "jpg", "jpeg", "webp", "tga", "bmp"]
 ## "normal" as a word of the file name: _normal, Normal_, NormalGL. Not
@@ -85,6 +92,7 @@ func _ready() -> void:
 	_ok(normals.is_empty(), "every normal map imports as a normal map", _list(normals))
 
 	_thumbs()
+	_icons()
 	_finish()
 
 
@@ -108,6 +116,30 @@ func _thumbs() -> void:
 	_ok(found >= 100, "thumbs/ found the shipped tile pictures (%d)" % found)
 	_ok(lossless.is_empty(), "thumbs/ every shipped tile picture imports VRAM Compressed", _list(lossless))
 	_ok(with_mips.is_empty(), "thumbs/ ...and without mipmaps (drawn at its own size)", _list(with_mips))
+
+
+func _icons() -> void:
+	var imports: Array[String] = []
+	var dir := DirAccess.open(ICONS)
+	if dir:
+		for f: String in dir.get_files():
+			if f.ends_with(".svg.import"):
+				imports.append(ICONS.path_join(f))
+	var found := 0
+	var wrong: Array[String] = []
+	for path: String in imports:
+		var cfg := ConfigFile.new()
+		if cfg.load(path) != OK or str(cfg.get_value("remap", "importer", "")) != "texture":
+			continue
+		if not FileAccess.file_exists(path.trim_suffix(".import")):
+			continue
+		found += 1
+		if int(cfg.get_value("params", "compress/mode", 0)) != 2 \
+				or not bool(cfg.get_value("params", "compress/high_quality", false)) \
+				or not bool(cfg.get_value("params", "mipmaps/generate", false)):
+			wrong.append(path.trim_suffix(".import"))
+	_ok(found >= 200, "icons/ found the system icons (%d)" % found)
+	_ok(wrong.is_empty(), "icons/ every system icon imports VRAM Compressed, High Quality, with mipmaps", _list(wrong))
 
 
 func _walk(dir_path: String, out: Array[String]) -> void:
