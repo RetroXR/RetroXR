@@ -1,0 +1,31 @@
+From b48ebd0f4f2edde936fc48cc5620c6c39eec6e0c Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 4 Dec 2026 01:29:35 -0800
+Subject: [PATCH] Vulkan: VMA blocks of 64 MiB, not the default 256
+
+VMA takes device memory in blocks and returns a block only once it is empty,
+keeping one empty block besides. At the default 256 MiB a Quest 3 held ~350 MB
+more GPU memory for the same textures (Android meminfo Graphics 1,374 MB against
+1,011-1,032 MB, RetroXR's Chicago room, two boots each), and memory a texture
+streamer or a freed render target gave back stayed in its block.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/vulkan/rendering_device_driver_vulkan.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 55d44b112e..ed0c36a892 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -1594,6 +1594,10 @@ Error RenderingDeviceDriverVulkan::_initialize_allocator() {
+ 	allocator_info.physicalDevice = physical_device;
+ 	allocator_info.device = vk_device;
+ 	allocator_info.instance = context_driver->instance_get();
++	// RetroXR: VMA takes device memory in blocks of this size and returns a block only once it
++	// is empty. At the default 256 MiB a Quest 3 kept ~350 MB more GPU memory for the same
++	// textures (performance.md, "VMA block size"); 64 MiB gives it back.
++	allocator_info.preferredLargeHeapBlockSize = 64 * 1024 * 1024;
+ 	const bool use_1_3_features = physical_device_properties.apiVersion >= VK_API_VERSION_1_3;
+ 	if (use_1_3_features) {
+ 		allocator_info.flags |= VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE5_BIT;

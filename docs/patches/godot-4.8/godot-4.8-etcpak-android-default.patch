@@ -1,0 +1,32 @@
+From 54aca0c18a34739531e5ea30457c0f6fec3f1015 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 4 Dec 2026 01:21:38 -0800
+Subject: [PATCH] etcpak: export templates for Android compress S3TC/ETC by
+ default
+
+RetroXR's Quest compresses PDF pages and scraped art to ETC2 at run time
+(Image.compress), which needs the encoder in the export template. Upstream's
+etcpak_export_templates option (off by default) does that; defaulting it on for
+android replaces the 4.7.2 branch's etc2-encoder-android patch, so CI and local
+builds need no extra flag. etcpak_export_templates=no still turns it off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ modules/etcpak/config.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/modules/etcpak/config.py b/modules/etcpak/config.py
+index 3c47f2908e..ab00fd9af5 100644
+--- a/modules/etcpak/config.py
++++ b/modules/etcpak/config.py
+@@ -9,7 +9,9 @@ def get_opts(platform):
+         BoolVariable(
+             "etcpak_export_templates",
+             "Enable S3TC and ETC image compression in export template builds (increases binary size)",
+-            False,
++            # RetroXR: on for Android, where the Quest compresses PDF pages and scraped art to ETC2
++            # at run time (Image.compress); it replaces the 4.7.2 branch's etc2-encoder patch.
++            platform == "android",
+         ),
+     ]
+ 

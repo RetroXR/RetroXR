@@ -121,7 +121,7 @@ SUMMARY = re.compile(
 
 
 def find_godot(explicit: str | None) -> str:
-    """Locate a Godot 4.7 binary, preferring the console build on Windows.
+    """Locate a Godot 4.8 binary, preferring the console build on Windows.
 
     The plain Windows .exe is a GUI launcher that detaches, so its stdout never
     reaches us and every suite would look like it produced no output at all.
@@ -136,12 +136,11 @@ def find_godot(explicit: str | None) -> str:
         return env
 
     candidates = [
-        Path("C:/Program Files/Godot/Godot_v4.7.2-stable_win64.exe/"
-             "Godot_v4.7.2-stable_win64_console.exe"),
-        Path.home() / "Godot/Godot_v4.7.2-stable_linux.x86_64",
-        Path("C:/Program Files/Godot/Godot_v4.7-stable_win64/"
-             "Godot_v4.7-stable_win64_console.exe"),
-        Path.home() / "Godot/Godot_v4.7-stable_linux.x86_64",
+        # RetroXR's own 4.8 editor (engine retroxr-4.8 at Tools/engine/ENGINE_COMMIT):
+        # a stock 4.8 build saves scenes this engine may not read (docs/dev/engine-patches.md).
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Godot/Godot_v4.8-retroxr_win64"
+        / "Godot_v4.8-retroxr_win64_console.exe",
+        Path.home() / "Godot/Godot_v4.8-retroxr_linux.x86_64",
         Path("/Applications/Godot.app/Contents/MacOS/Godot"),
     ]
     for c in candidates:
@@ -154,10 +153,10 @@ def find_godot(explicit: str | None) -> str:
             return found
 
     sys.exit(
-        "could not find Godot 4.7. Pass --godot <path> or set $GODOT.\n"
-        "  Windows: C:/Program Files/Godot/Godot_v4.7.2-stable_win64.exe/"
-        "Godot_v4.7-stable_win64_console.exe\n"
-        "  Linux:   ~/Godot/Godot_v4.7.2-stable_linux.x86_64"
+        "could not find Godot 4.8. Pass --godot <path> or set $GODOT.\n"
+        "  Windows: %LOCALAPPDATA%/Programs/Godot/Godot_v4.8-retroxr_win64/"
+        "Godot_v4.8-retroxr_win64_console.exe\n"
+        "  Linux:   ~/Godot/Godot_v4.8-retroxr_linux.x86_64"
     )
 
 

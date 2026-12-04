@@ -143,6 +143,16 @@ that its pages offer only with a mod running are listed in
 `res://mods/<id>/menu_copies/`: `manifest.json`, one `.scn` and one `.pic` (WebP bytes) a
 thing, `parts/` (`ModPreviews`, `Scripts/UI/spawn_menu/mod_previews.gd`, has the format).
 
+**An engine move renames shipped parts.** `MenuCopyShipper` names a part by a hash of its
+mesh's arrays AND a text form of its materials' settings, and a new Godot's materials carry
+other properties: the first re-ship under 4.8 (2026-12-04) wrote 376 new parts for meshes
+already shipped, and left 328 old ones nothing referred to (8.5 MB). The shipper never removes
+a part, so after a re-ship list the parts nothing names and delete those: search every `.scn`
+AND every part (a mesh part names its texture parts) for both kinds, `m_<20 hex>.res` (meshes)
+and `t_<20 hex>.res` (textures); all are zstd-compressed `RSCC` files, so decompress before
+searching. `menu_copy_fresh_tests` fails on a part that is gone (a first try that searched for
+`m_` alone removed every texture part, and it said so).
+
 - **Made on a desk by `Tools/bake_mod_previews.py`**, from finished packs, as a FAMILY
   (every pack of the folder), windowed, one Godot process per set of mods
   (`DevTools/mods/bake_previews`, `--bake-mods=<folder>` makes ModManager run exactly

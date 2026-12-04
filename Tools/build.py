@@ -37,10 +37,10 @@ REPO = Path(__file__).resolve().parent.parent
 GODOT_CPP = REPO / "extensions/libretro-godot/godot-cpp"
 GODOT_CPP_PROFILE = REPO / "Tools/godot_cpp_profile.json"
 
-# godot-cpp has no 4.6 or 4.7 branch: upstream master carries every API from 4.3
+# godot-cpp has no 4.6, 4.7 or 4.8 branch: upstream master carries every API from 4.3
 # on and binds the one it is told. Every extension builds against master since
 # 2026-11-10 (extensions/libretro-godot/godot-cpp), bound to this.
-GODOT_CPP_API = "api_version=4.7"
+GODOT_CPP_API = "api_version=4.8"
 
 # name, directory scons runs in (relative to REPO), where the artifacts land, and
 # the platforms the extension actually ships on.

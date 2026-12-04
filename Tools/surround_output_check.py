@@ -33,8 +33,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT = os.path.join(ROOT, "RetroXR")
 OVERRIDE = os.path.join(PROJECT, "override.cfg")
-GODOT_WIN = r"C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
-GODOT_LINUX = os.path.expanduser("~/Godot/Godot_v4.7.2-stable_linux.x86_64")
+GODOT_WIN = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Godot", "Godot_v4.8-retroxr_win64", "Godot_v4.8-retroxr_win64_console.exe")
+GODOT_LINUX = os.path.expanduser("~/Godot/Godot_v4.8-retroxr_linux.x86_64")
 
 # Godot's AudioServer.SpeakerMode for each layout.
 MODES = {"3.1": 1, "5.1": 2, "7.1": 3}

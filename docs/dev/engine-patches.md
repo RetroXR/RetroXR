@@ -2,6 +2,51 @@
 
 Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary and links here.
 
+### Godot 4.8 (2026-12-04): the engine every build ships now
+
+The project moved to 4.8 on 2026-12-04. The engine is upstream `master` at `a98fd89c1d` (4.8 RC, 2026-12-02;
+RC 1 itself is `7c97c29779`, 44 commits older) plus the 22 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`068e8d9ce8`). Everything
+below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
+
+- **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
+  attachment, the pipeline-cache size, the shader group saved from its last variant, the RD handed back at
+  `finish()`, `tick()`/`pre_draw()` queued to the render thread, the pool releasing callables before the
+  languages finish, the inline shader compile on a pool thread, the pump thread, opaque near first, the
+  shadow atlas, and the GDScript null native call.
+- **Adapted** (4): **VRS** keeps upstream's every-frame refresh for an XR map (upstream `e27f952ac4`) and
+  re-arms only `VRS_TEXTURE`, RetroXR's "Godot" foveation (Meta's map is the runtime's own and never copied);
+  **the direct render target** moved its shader flag to a free bit and clears in linear, as 4.8 converts the
+  clear color earlier; **the sky pass** follows it; **the shader cache save** merged with 4.8's parallel
+  cache loading.
+- **New** (6): `shader-cache-load-inline-on-pool-thread` (4.8 loads shader caches as pool tasks, which would
+  bring the boot deadlock back); the two **quit hangs** found on 4.8 and present in 4.7.2 too
+  (`worker-pool-languages-exit`: a render-thread pipeline compile posted while the script languages exit;
+  `resource-loader-abandoned-load`: a dangling "current load" after a load abandoned at cleanup), 40/40
+  clean quits after 3 hangs in ~25; **64 MiB VMA blocks** (`vma-64mib-blocks`, Android `Graphics`
+  1,374 -> ~1,020 MB on a Quest 3); **the XR viewport's own color buffer freed** while the swapchain image
+  overrides it (`xr-viewport-color-release`, two 2940x3080 layers, -70 to -140 MB); and
+  `etcpak-android-default`, which replaces `etc2-encoder-android` with upstream's own
+  `etcpak_export_templates` option, defaulted on for Android (`performance.md`, "The three engine changes").
+- **Dropped**, upstream has them: the four backported fixes, `safe-numeric-constexpr`, the Perfetto script
+  tracer.
+
+**Versions.** Our builds say `4.8.rc.custom_build.<hash>`, so the editor's export templates live in
+`%APPDATA%/Godot/export_templates/4.8.rc/` (copy `~/godot/bin/android_source.zip` and the two APKs there after
+`target=template_release generate_apk=yes`) and `android/.build_version` reads `4.8.rc`. CI uses the official
+RC 1 editor and templates (`4.8.rc1`, from `godotengine/godot-builds`: only stable releases are on
+`godotengine/godot`) and lays our engine over them as before. That pairing holds because the formats an
+export writes did not move between RC 1 and our base: the pack format is still 4, scripts tokenize the same,
+and exports convert text scenes to binary. One thing did: RC 1 saves a text scene with metadata as
+`format=5` and upstream reverted that after RC 1, so a scene saved by the OFFICIAL RC 1 editor can be
+unreadable to ours. Edit the project only with ours (CLAUDE.md, "Godot binary"). When 4.8 is stable, rebase
+`retroxr-4.8` onto the stable tag so CI and the engine are one version again.
+
+The engine was tested before the move on the desktop (145/147 suites, the bedroom identical to 4.7.2 under
+Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
+the frame drawn as before). Texture streaming is in this engine but switched off: turning it on means
+importing textures with the streamed importer (`performance.md`, "Texture streaming").
+
 ### Desktop releases ship it too (2026-11-18)
 
 Until then only the Quest ran the patched engine; Windows, Linux and macOS exported with the stock 4.7.2

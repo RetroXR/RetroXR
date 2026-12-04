@@ -248,7 +248,7 @@ draws its first frame, about 10-20 s on a debug build.
 
 ### "Stuck on the loading screen": which engine is it running?
 
-Read the banner first. `Godot Engine v4.7.2.stable.official…` is **stock** Godot, which
+Read the banner first. `Godot Engine v4.8.rc1.official…` (`v4.7.2.stable.official…` before 2026-12-04) is **stock** Godot, which
 deadlocks at boot on a Quest (engine-patches.md); ours prints `…custom_build…`, and boot
 now logs `[Boot] running STOCK Godot` as an error when it is not. The 2026-09-30 report
 was exactly this: a `place_engine.py --restore` used to tidy up after a probe build had

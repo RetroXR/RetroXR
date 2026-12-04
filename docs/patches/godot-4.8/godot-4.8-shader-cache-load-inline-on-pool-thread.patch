@@ -1,0 +1,47 @@
+From 54999d1488b6f2313d9d3e8210633d5f9e05b685 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 2 Dec 2026 22:54:00 -0800
+Subject: [PATCH] ShaderRD: a pool thread loads a cached shader group inline
+ too
+
+On 4.8 a shader cache load is a group task (#119123), queued by
+_load_from_cache and waited on in _compile_version_end. A pool thread that got
+there (a mesh load's mesh_generate_pipelines -> version_is_valid) waited on work
+no free worker could run: the hang "a pool thread compiles a shader group
+inline" fixed for a cold cache, back for a warm one. The pool thread now loads
+the group's variants itself, as it compiles them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ servers/rendering/renderer_rd/shader_rd.cpp | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/servers/rendering/renderer_rd/shader_rd.cpp b/servers/rendering/renderer_rd/shader_rd.cpp
+index c5e115a1af..9802fdc026 100644
+--- a/servers/rendering/renderer_rd/shader_rd.cpp
++++ b/servers/rendering/renderer_rd/shader_rd.cpp
+@@ -712,9 +712,23 @@ bool ShaderRD::_load_from_cache(Version *p_version, int p_group) {
+ 	compile_data.version = p_version;
+ 	compile_data.group = p_group;
+ 
++	p_version->group_loaded_from_cache.write[p_group] = true;
++
++	// A pool thread loads the group itself (RetroXR), for the reason it compiles one inline in
++	// _compile_version_start: a group task it then waited on in _compile_version_end could find no
++	// free worker to run it. On 4.8 a cache load is a group task too (#119123), so the hang that a
++	// cold cache caused on a Quest would come back with a warm one.
++	if (WorkerThreadPool::get_singleton()->get_thread_index() != -1) {
++		for (uint32_t i = 0; i < variant_count; i++) {
++			_load_variant_from_cache(i, compile_data);
++		}
++		p_version->group_compilation_tasks.write[p_group] = 0;
++		_compile_version_end_inline(p_version, p_group);
++		return true;
++	}
++
+ 	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &ShaderRD::_load_variant_from_cache, compile_data, variant_count, -1, true, "LoadVariantFromCache");
+ 	p_version->group_compilation_tasks.write[p_group] = group_task;
+-	p_version->group_loaded_from_cache.write[p_group] = true;
+ 
+ 	return true;
+ }

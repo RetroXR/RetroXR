@@ -1,0 +1,66 @@
+From 689fb375c9ff5bb1dc08a96ffbb4fc7c58b3884a Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 25 Nov 2026 13:38:24 +0700
+Subject: [PATCH] GDScript: a release build stops a native method call on null
+ instead of crashing
+
+The method-bind opcodes check for a null base only under DEBUG_ENABLED, so a
+release template called the method with a null `this`. On the Quest that was
+`get_tree().create_timer()` from a node outside the tree: SIGSEGV locking the
+SceneTree's mutex at null+0x120, three times in four minutes.
+
+Release now does what debug does: print the script error (function, script,
+line) and leave the function.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 4b1cf3477928888232d21ecffba6ccdf24f3116f)
+---
+ modules/gdscript/gdscript_vm.cpp | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/modules/gdscript/gdscript_vm.cpp b/modules/gdscript/gdscript_vm.cpp
+index da78d9a56c..2404141442 100644
+--- a/modules/gdscript/gdscript_vm.cpp
++++ b/modules/gdscript/gdscript_vm.cpp
+@@ -462,6 +462,17 @@ void (*type_init_function_table[])(Variant *) = {
+ #define METHOD_CALL_ON_NULL_VALUE_ERROR(method_pointer) "Cannot call method '" + (method_pointer)->get_name() + "' on a null value."
+ #define METHOD_CALL_ON_FREED_INSTANCE_ERROR(method_pointer) "Cannot call method '" + (method_pointer)->get_name() + "' on a previously freed instance."
+ 
++#ifndef DEBUG_ENABLED
++// Release builds skip the debug null check and would call the method on a null `this`.
++// Stop the function instead, as a debug build does, and say where.
++#define RELEASE_BREAK_ON_NULL_BASE(m_obj, m_method)                                                                    \
++	if (unlikely(!(m_obj))) {                                                                                          \
++		_err_print_error(String(name).utf8().get_data(), String(source).utf8().get_data(), line,                       \
++				String(METHOD_CALL_ON_NULL_VALUE_ERROR(m_method)).utf8().get_data(), false, ERR_HANDLER_SCRIPT); \
++		OPCODE_BREAK;                                                                                                   \
++	}
++#endif
++
+ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_args, int p_argcount, Callable::CallError &r_err, CallState *p_state) {
+ 	GodotProfileZoneScript(this, source, name, name, _initial_line);
+ 
+@@ -2048,6 +2059,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 				}
+ #else
+ 				Object *base_obj = base->operator Object *();
++				RELEASE_BREAK_ON_NULL_BASE(base_obj, method);
+ #endif
+ 				Variant **argptrs = instruction_args;
+ 
+@@ -2293,6 +2305,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 				}
+ #else
+ 				Object *base_obj = *VariantInternal::get_object(base);
++				RELEASE_BREAK_ON_NULL_BASE(base_obj, method);
+ #endif
+ 
+ 				Variant **argptrs = instruction_args;
+@@ -2346,6 +2359,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 				}
+ #else
+ 				Object *base_obj = *VariantInternal::get_object(base);
++				RELEASE_BREAK_ON_NULL_BASE(base_obj, method);
+ #endif
+ 				Variant **argptrs = instruction_args;
+ #ifdef DEBUG_ENABLED

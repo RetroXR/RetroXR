@@ -81,9 +81,10 @@ func _group_refused() -> void:
 
 	# A NUL would truncate the path at the OS layer, but it cannot arrive as one:
 	# Godot decodes an undecodable byte to U+FFFD before GDScript sees it. That
-	# character is what is refused, and char(0) IS it -- which is exactly why the
-	# old to_utf8_buffer().has(0) test could never fire.
-	_refused("good" + char(0) + "bin", "refused/a name mangled by an undecodable byte")
+	# character is what is refused -- which is exactly why the old
+	# to_utf8_buffer().has(0) test could never fire. (4.7's char(0) returned U+FFFD;
+	# 4.8 refuses a constant char(0) at compile time, so it is written as what it was.)
+	_refused("good" + char(0xFFFD) + "bin", "refused/a name mangled by an undecodable byte")
 	_refused("sub/bad" + char(0xFFFD) + ".bin", "refused/the replacement character anywhere")
 
 	# Empty and dot segments, which simplify away and can leave an escape behind.

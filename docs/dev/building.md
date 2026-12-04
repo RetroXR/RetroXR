@@ -20,9 +20,12 @@ because they document each build's quirks. The shared API allowlist is
 `Tools/godot_cpp_profile.json`; add a Godot class there when extension C++ starts
 including or calling it.
 
-**godot-cpp is upstream MASTER, bound to the 4.7 API** (2026-11-10; it was the 4.5
-branch). godot-cpp has no 4.6 or 4.7 branch: master carries every API from 4.3 on and is
-told which to bind. `build.py` passes `api_version=4.7` to godot-cpp and to every
+**godot-cpp is upstream MASTER, bound to the 4.8 API** (2026-12-04, with the move to 4.8; the
+4.7 API from 2026-11-10, the 4.5 branch before). godot-cpp has no 4.6, 4.7 or 4.8 branch: master
+carries every API from 4.3 on and is told which to bind. Its `extension_api-4-8.json` is 4.8 beta 2's;
+against our engine's own dump only `Node.replace_by` differs, which no extension calls (re-check with
+`--dump-extension-api` when the engine moves). Every `.gdextension` says `compatibility_minimum = "4.8"`.
+`build.py` passes `api_version=4.8` to godot-cpp and to every
 extension, and each `SConscript` sets the same default for a build by hand. The checkout
 is still `extensions/libretro-godot/godot-cpp` (that repo's submodule, `branch = master`), shared by
 all eight. What the move met: `Math_PI` / `Math_TAU` are `Math::PI` / `Math::TAU`,

@@ -10,7 +10,7 @@ about a topic, add it to that topic's doc, and only touch this file if a rule he
 
 ## Project Overview
 
-RetroXR is a VR retro-gaming room in Godot 4.7. Its core is `libretro-godot`, a GDExtension (C++, submodule, forked from SKurdt's SK.Libretro.Godot) that runs libretro emulator cores inside Godot and bridges Godot's scene system to the libretro API.
+RetroXR is a VR retro-gaming room in Godot 4.8 (RetroXR's own build, below). Its core is `libretro-godot`, a GDExtension (C++, submodule, forked from SKurdt's SK.Libretro.Godot) that runs libretro emulator cores inside Godot and bridges Godot's scene system to the libretro API.
 
 The app is `RetroXR`, package `com.xenu.retroxr`. The Godot project folder is `RetroXR/`
 (godot-xr-tools based), and the desktop data root stays `~/retroxr/{roms,books,videos,…}` —
@@ -90,9 +90,12 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-Stock 4.7.2 has eight Quest defects (and lacks a run-time ETC2 encoder, which RetroXR adds)
-fixed by `docs/patches/godot-4.7.2/godot-4.7.2-*.patch`, applied on engine
-branch `retroxr-4.7.2` in `~/godot` (github.com/RetroXR/godot). **No engine binary is committed**
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC (`a98fd89c1d`) plus the 22 commits of
+`docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
+the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
+the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), and the
+ETC2 encoder on in Android templates (upstream's `etcpak_export_templates`, defaulted on). The 4.7.2
+set (`docs/patches/godot-4.7.2/`, branch `retroxr-4.7.2`) is history now. **No engine binary is committed**
 (2026-11-19; the arm64 libs used to live in `Tools/engine/` on LFS): CI builds the Quest's, and a local
 export takes `~/godot`'s own build output (`$RETROXR_GODOT_DIR` to point elsewhere), refused unless
 it names `ENGINE_COMMIT`:
@@ -104,12 +107,15 @@ python Tools/place_engine.py --target debug     # local Quest export; --check on
 # $RETROXR_GODOT_DIR), built for template_debug and again for template_release:
 git clone https://github.com/RetroXR/godot ~/godot && git -C ~/godot checkout "$(cat Tools/engine/ENGINE_COMMIT)"
 cd ~/godot && ANDROID_HOME=C:/android/sdk ~/.local/bin/scons platform=android arch=arm64 target=template_debug generate_apk=no -j14
+# and once per engine move, the export templates the editor itself installs (`4.8.rc` is OUR
+# editor's version string; RC 1's official one is `4.8.rc1`): target=template_release generate_apk=yes,
+# then copy ~/godot/bin/android_source.zip and the two APKs into %APPDATA%/Godot/export_templates/4.8.rc/
 ```
 
 **Every release ships it** (desktops since 2026-11-18, the Quest's built in CI since 2026-11-19):
 release.yml's `engine` job builds each platform's release template, the Quest's
 `libgodot_android.so` included, from the commit in `Tools/engine/ENGINE_COMMIT`, and every export
-checks it runs that commit. Moving the engine means: commit on `retroxr-4.7.2`, push, write the new
+checks it runs that commit. Moving the engine means: commit on `retroxr-4.8`, push, write the new
 hash into `ENGINE_COMMIT`, and rebuild the two Android libs in `~/godot` for local exports
 (engine-patches.md, "Desktop releases").
 
@@ -117,7 +123,7 @@ hash into `ENGINE_COMMIT`, and rebuild the two Android libs in `~/godot` for loc
 `place_engine.py`; `RETROXR_STOCK_ENGINE=1` opts out). The gradle template is SHARED by every
 export from the checkout: never `--restore` it to tidy up after a probe. One such restore left
 it stock for four days, and stock DEADLOCKS on the loading screen (2026-09-30, 0/4 launches).
-A stock build prints `4.7.2.stable.official` and logs `[Boot] running STOCK Godot`; ours is
+A stock build prints `4.8.rc1.official` (or `.stable.official`) and logs `[Boot] running STOCK Godot`; ours is
 `custom_build`. Two patches are the caches: stock never reused the Vulkan PSO cache on
 Adreno, and never saved a shader group nothing asked for (a Quest draws in stereo, so the
 non-multiview group of most materials), so every boot recompiled both. With them the boot
@@ -178,14 +184,18 @@ the proof of validation** — headless cannot show how something looks. Encode w
 `--headless`** (the dummy renderer returns a correctly sized BLANK image, so size oracles
 pass on nothing): `--resolution 320x240 --position 20,20`.
 
-### Godot binary — use 4.7.2
+### Godot binary — RetroXR's own 4.8 editor
 
 ```
-C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe
+%LOCALAPPDATA%\Programs\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console.exe
 ```
-The doubled name is real (a FOLDER named `.exe`). Use `_console.exe`. The older
-`Godot_v4.7-stable_win64\` beside it fails every Quest export with a misleading "Android
-build version mismatch". Linux: `~/Godot/Godot_v4.7.2-stable_linux.x86_64`.
+`Tools/run_tests.py` finds it there. It is `~/godot`'s editor build at `ENGINE_COMMIT`
+(`scons platform=windows target=editor`, then both exes copied there under these names; `--version` says
+`4.8.rc.custom_build.<hash>`). Use `_console.exe`. **Never open the project with a stock 4.8 editor**:
+RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read.
+**Never with 4.7.2 either** (still in `C:\Program Files\Godot\`): it rewrites `project.godot` and every
+`.import` back. Linux: `~/Godot/Godot_v4.8-retroxr_linux.x86_64` (built the same way). CI runs the
+official 4.8 RC 1 (`GODOT_VERSION` in the workflows), which only imports and exports.
 
 ### Compile / import check
 ```bash
@@ -204,7 +214,7 @@ PowerShell buffers output until exit.
 ### Gotchas
 - **Some warnings are errors**, notably `:=` inferred from a `Variant`
   (`var x: Object = ClassDB.instantiate(...)`). Duck typing (`unsafe_method_access`) is fine.
-  4.7 also requires every path of a `Variant`-returning virtual override to return.
+  4.7+ also requires every path of a `Variant`-returning virtual override to return.
 - **A `SubViewport` with `UPDATE_ALWAYS` hangs a headless run** — test wiring, not frames.
 - **Headless noise to ignore:** OpenXR `xrCreateInstance failed`, missing GDExtension DLLs
   in the `template_debug` path, `.NET Sdk not found`, `xr_staging_shim.gd … placeholder
@@ -437,7 +447,7 @@ assembleDebug assembleRelease` in `extensions/qr-scanner-android/`, then copy
 
 ## Dependencies
 
-godot-cpp (`libretro-godot`'s submodule, **upstream master bound to the 4.7 API**, `api_version=4.7`; it has no 4.6/4.7 branch, `building.md`), SDL3 (Windows core loading + GL window; Linux GL window
+godot-cpp (`libretro-godot`'s submodule, **upstream master bound to the 4.8 API**, `api_version=4.8`; it has no 4.6/4.7/4.8 branch, `building.md`), SDL3 (Windows core loading + GL window; Linux GL window
 only; not Android), libretro-common, rcheevos (submodule), Vulkan-Headers (submodule),
 moodycamel ReaderWriterQueue, libVLC, PDFium (prebuilts committed; refresh with
 `Tools/download/download_pdfium.sh`, not the unmaintained `.ps1`), FreeSurround.

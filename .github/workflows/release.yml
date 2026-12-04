@@ -19,8 +19,8 @@ on:
         default: false
 
 env:
-  GODOT_VERSION: 4.7.2-stable
-  GODOT_TEMPLATE_DIR: 4.7.2.stable
+  GODOT_VERSION: 4.8-rc1
+  GODOT_TEMPLATE_DIR: 4.8.rc1
 
 permissions:
   contents: write
@@ -191,7 +191,7 @@ jobs:
       - name: Install Godot ${{ env.GODOT_VERSION }} and its export templates
         shell: pwsh
         run: |
-          $base = "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION"
           # Retries because a bare Invoke-WebRequest does not, and a 503 from the
           # release CDN has already thrown away a 40 minute build.
           $get = @{ MaximumRetryCount = 5; RetryIntervalSec = 15 }
@@ -286,7 +286,7 @@ jobs:
 
       - name: Put the patched engine into the Android build template
         # The stock template ships an engine with the Quest defects
-        # docs/patches/godot-4.7.2/godot-4.7.2-*.patch fix (a boot deadlock among them); the
+        # docs/patches/godot-4.8/series fix (a boot deadlock among them); the
         # engine job built the library from them at Tools/engine/ENGINE_COMMIT,
         # and place_engine.py refuses one that names another commit. Without
         # this step the APK runs stock.
@@ -408,8 +408,8 @@ jobs:
           retention-days: 14
 
   # ----------------------------------------------------------------- engine
-  # Every build ships OUR engine: Godot 4.7.2 with docs/patches/godot-4.7.2/godot-4.7.2-*.patch (RetroXR/godot, branch
-  # retroxr-4.7.2). Each platform's release template is built here from the commit pinned in
+  # Every build ships OUR engine: Godot 4.8 (upstream a98fd89c1d) with docs/patches/godot-4.8/series (RetroXR/godot, branch
+  # retroxr-4.8). Each platform's release template is built here from the commit pinned in
   # Tools/engine/ENGINE_COMMIT, cached by that commit (a release that does not move the engine builds
   # nothing), and laid over the stock one in its export job. Only the release binary is ours: an
   # --export-release never touches the debug templates or the Windows console wrapper, which stay stock.
@@ -552,7 +552,7 @@ jobs:
       - name: Install Godot ${{ env.GODOT_VERSION }} and its export templates
         shell: pwsh
         run: |
-          $base = "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION"
           # Retries because a bare Invoke-WebRequest does not, and a 503 from the
           # release CDN has already thrown away a 40 minute build.
           $get = @{ MaximumRetryCount = 5; RetryIntervalSec = 15 }
@@ -899,7 +899,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
           # Retries because a bare curl does not, and a 503 from the release CDN
           # has already thrown away a long build.
           curl -fSL --retry 5 --retry-delay 15 -o godot.zip \
@@ -1138,9 +1138,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
           curl -fSL --retry 5 --retry-delay 15 -o godot.zip \
-            "$base/Godot_v${GODOT_VERSION}_macos.universal.zip"
+            "$base/Godot_v${GODOT_VERSION}_macos.arm64.zip"
           curl -fSL --retry 5 --retry-delay 15 -o templates.tpz \
             "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
           unzip -q godot.zip -d godot-bin

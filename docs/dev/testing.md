@@ -448,23 +448,21 @@ short recording and surface it inline — don't just report that the headless im
 passed. To encode mp4 from probe PNG frames: `imageio` + `imageio-ffmpeg` are pip-installed
 (`imageio.get_writer("out.mp4", fps=15, codec="libx264", pixelformat="yuv420p")`).
 
-Godot binary (Windows) — use **Godot 4.7.2** (the project targets 4.7):
+Godot binary (Windows) — use **RetroXR's own Godot 4.8 editor** (the project is on 4.8 since 2026-12-04):
 ```
-C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe
+%LOCALAPPDATA%\Programs\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console.exe
 ```
-**The doubled name is real** — the 4.7.2 download unpacked into a FOLDER called
-`Godot_v4.7.2-stable_win64.exe` holding the exe and its `_console.exe`. The old
-`Godot_v4.7-stable_win64\` folder is still installed beside it and is NOT the one to
-use: `android/build` is stamped 4.7.2 (`android/.build_version`), so a 4.7 binary
-fails every Quest export with `Android build version mismatch: Template installed:
-4.7.2.stable / Requested version: 4.7.stable` — and that error names the template,
+It is the engine's editor build at `Tools/engine/ENGINE_COMMIT` (CLAUDE.md, "Godot binary"); `run_tests.py`
+looks there first. NOT the 4.7.2 one still in `C:\Program Files\Godot\` (it converts the project back),
+and not a stock 4.8 (engine-patches.md, "Versions"). `android/build` is stamped with the editor's version
+(`android/.build_version`, `4.8.rc`), so any other binary fails every Quest export with `Android build
+version mismatch: Template installed: ... / Requested version: ...` — and that error names the template,
 not the editor, so it reads as a broken template rather than the wrong exe.
 Use the `_console.exe` variant so stdout/stderr is captured. `$proj` below is the
 `RetroXR/` folder inside your checkout.
 
-Godot binary (Linux): `~/Godot/Godot_v4.7.2-stable_linux.x86_64`
-(the project targets Godot 4.7 — see `project.godot config/features`; `Godot_v4.6.3` also
-sits in that dir). `$proj` on Linux is `<checkout>/RetroXR`. Note Godot
+Godot binary (Linux): `~/Godot/Godot_v4.8-retroxr_linux.x86_64`, built from `ENGINE_COMMIT` the same way
+(the project targets Godot 4.8 — see `project.godot config/features`). `$proj` on Linux is `<checkout>/RetroXR`. Note Godot
 4.7 promoted "Not all code paths return a value" to a hard parse error for `Variant`-returning
 virtual overrides (bit two `_property_get_revert` overrides in godot-xr-tools — fixed with a
 trailing `return null`).
@@ -624,7 +622,7 @@ can never hang the run.
   loop the suite the runner's way (`subprocess`, piped output, 4 at a time): it was 4 in
   60 before the fix and 0 in 40 after.
 - **Debugging one of these: `Godot_..._console.exe` is only a WRAPPER.** It starts
-  `Godot_v4.7.2-stable_win64.exe` as a child and returns its exit code, so a debugger on
+  the editor exe beside it as a child and returns its exit code, so a debugger on
   the console exe sees a clean `exit` and nothing else (WinDbg's `cdbX64` showed 72
   "clean" runs that way). Give it `-o` to debug the child too, e.g.
   `cdbX64 -G -o -c "sxd -c2 \".echo AV; kn 60; lm; q\" av; g" <console exe> --headless ...`.

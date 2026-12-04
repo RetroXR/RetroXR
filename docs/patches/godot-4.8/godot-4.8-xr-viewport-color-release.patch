@@ -1,0 +1,143 @@
+From 068e8d9ce873755888be90911faffcfbe7493917 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 4 Dec 2026 01:29:36 -0800
+Subject: [PATCH] RD: free a render target's own color buffer while its color
+ is overridden
+
+An XR viewport draws into the swapchain image every frame
+(render_target_set_override), never its own color buffer, which was allocated
+when the viewport was first sized and kept for the session: on a Quest 3 two
+2940x3080 layers. Free it when a color override arrives (the viewport's texture
+then shows black, the backbuffer goes with it) and build it again if the
+override is taken away. render_target_get_rd_texture_slice now answers the
+override, as render_target_get_rd_texture already did, and the 2D backbuffer
+copies return when there is no color buffer to copy.
+
+Measured on a Quest 3 (RetroXR, 64 MiB VMA blocks): Godot's texture memory
+643 -> 574 MB, Android meminfo Graphics 1,120 -> 983/1,048 MB; the frame renders
+as before (screen capture), no new errors.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../storage_rd/texture_storage.cpp            | 70 +++++++++++++++++++
+ .../renderer_rd/storage_rd/texture_storage.h  |  1 +
+ 2 files changed, 71 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index 827c6a4af3..af35b282c5 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -4683,10 +4683,58 @@ void TextureStorage::render_target_set_override(RID p_render_target, RID p_color
+ 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+ 	ERR_FAIL_NULL(rt);
+ 
++	const bool had_color_override = rt->overridden.color.is_valid();
+ 	rt->overridden.color = p_color_texture;
+ 	rt->overridden.depth = p_depth_texture;
+ 	rt->overridden.velocity = p_velocity_texture;
+ 	rt->overridden.velocity_depth = p_velocity_depth_texture;
++
++	// RetroXR: a target whose color is overridden (an XR viewport, drawn into the
++	// swapchain image every frame) never draws into its own color buffer, which
++	// was allocated when it was first sized and kept for the whole session: on a
++	// Quest 3 two 2940x3080 layers, 54 MB. Free it when an override arrives and
++	// build it again if the override is ever taken away.
++	if (p_color_texture.is_valid() && !had_color_override) {
++		_release_render_target_color(rt);
++	} else if (p_color_texture.is_null() && had_color_override) {
++		_update_render_target(rt);
++	}
++}
++
++void TextureStorage::_release_render_target_color(RenderTarget *rt) {
++	if (rt->color.is_null()) {
++		return;
++	}
++	if (rt->backbuffer.is_valid()) {
++		RD::get_singleton()->free_rid(rt->backbuffer);
++		rt->backbuffer = RID();
++		rt->backbuffer_mipmaps.clear();
++		rt->backbuffer_uniform_set = RID(); // chain deleted
++	}
++	rt->framebuffer_uniform_set = RID(); // chain deleted
++	rt->color_slices.clear(); // freed with their parent
++	if (rt->texture.is_valid()) {
++		// The viewport's own texture (Viewport.get_texture()) was a view of the
++		// color buffer: point it at black, so anything that samples it reads
++		// black rather than a freed texture.
++		Texture *tex = get_texture(rt->texture);
++		if (RD::get_singleton()->texture_is_valid(tex->rd_texture)) {
++			RD::get_singleton()->free_rid(tex->rd_texture);
++		}
++		if (RD::get_singleton()->texture_is_valid(tex->rd_texture_srgb)) {
++			RD::get_singleton()->free_rid(tex->rd_texture_srgb);
++		}
++		RID black = texture_rd_get_default(DEFAULT_RD_TEXTURE_BLACK);
++		tex->rd_texture = RD::get_singleton()->texture_create_shared(RD::TextureView(), black);
++		tex->rd_texture_srgb = RID();
++		Vector<RID> proxies = tex->proxies;
++		for (int i = 0; i < proxies.size(); i++) {
++			texture_proxy_update(proxies[i], rt->texture);
++		}
++	}
++	RD::get_singleton()->free_rid(rt->color);
++	rt->color = RID();
++	print_verbose(vformat("RetroXR: render target %dx%d x%d: its own color buffer freed (drawn through an override)", rt->size.width, rt->size.height, rt->view_count));
+ }
+ 
+ RID TextureStorage::render_target_get_override_color(RID p_render_target) const {
+@@ -4928,6 +4976,20 @@ RID TextureStorage::render_target_get_rd_texture_slice(RID p_render_target, uint
+ 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+ 	ERR_FAIL_NULL_V(rt, RID());
+ 
++	// RetroXR: an overridden target draws into the override (as
++	// render_target_get_rd_texture already says), never its own color buffer.
++	if (rt->overridden.color.is_valid()) {
++		if (rt->view_count == 1) {
++			return rt->overridden.color;
++		}
++		ERR_FAIL_UNSIGNED_INDEX_V(p_layer, rt->view_count, RID());
++		RenderTarget::RTOverridden::SliceKey key(rt->overridden.color, p_layer);
++		if (!rt->overridden.cached_slices.has(key)) {
++			rt->overridden.cached_slices[key] = RD::get_singleton()->texture_create_shared_from_slice(RD::TextureView(), rt->overridden.color, p_layer, 0);
++		}
++		return rt->overridden.cached_slices[key];
++	}
++
+ 	if (rt->view_count == 1) {
+ 		return rt->color;
+ 	} else {
+@@ -5299,6 +5361,10 @@ void TextureStorage::render_target_copy_to_back_buffer(RID p_render_target, cons
+ 
+ 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+ 	ERR_FAIL_NULL(rt);
++	// RetroXR: an overridden target has no color buffer of its own to copy.
++	if (rt->color.is_null()) {
++		return;
++	}
+ 	if (!rt->backbuffer.is_valid()) {
+ 		_create_render_target_backbuffer(rt);
+ 	}
+@@ -5382,6 +5448,10 @@ void TextureStorage::render_target_clear_back_buffer(RID p_render_target, const
+ void TextureStorage::render_target_gen_back_buffer_mipmaps(RID p_render_target, const Rect2i &p_region) {
+ 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+ 	ERR_FAIL_NULL(rt);
++	// RetroXR: an overridden target has no color buffer of its own to copy.
++	if (rt->color.is_null()) {
++		return;
++	}
+ 
+ 	CopyEffects *copy_effects = CopyEffects::get_singleton();
+ 	ERR_FAIL_NULL(copy_effects);
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.h b/servers/rendering/renderer_rd/storage_rd/texture_storage.h
+index a06559715e..551a222fc8 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.h
+@@ -505,6 +505,7 @@ private:
+ 
+ 	void _clear_render_target(RenderTarget *rt);
+ 	void _update_render_target(RenderTarget *rt);
++	void _release_render_target_color(RenderTarget *rt);
+ 	void _create_render_target_backbuffer(RenderTarget *rt);
+ 	void _render_target_allocate_sdf(RenderTarget *rt);
+ 	void _render_target_clear_sdf(RenderTarget *rt);

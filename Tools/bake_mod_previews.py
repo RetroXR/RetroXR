@@ -52,8 +52,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 PROJECT = REPO / "RetroXR"
 GAME_MANIFEST = PROJECT / "Textures" / "menu_copies" / "manifest.json"
-GODOT = r"C:\Program Files\Godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" \
-    if os.name == "nt" else str(Path.home() / "Godot" / "Godot_v4.7.2-stable_linux.x86_64")
+GODOT = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Godot", "Godot_v4.8-retroxr_win64", "Godot_v4.8-retroxr_win64_console.exe") \
+    if os.name == "nt" else str(Path.home() / "Godot" / "Godot_v4.8-retroxr_linux.x86_64")
 ERROR_RE = re.compile(r"SCRIPT ERROR|Parse Error|SHADER ERROR")
 # A thing shaped by more mods than this is baked for all of them together and each alone.
 MOST_SUBSETS = 3

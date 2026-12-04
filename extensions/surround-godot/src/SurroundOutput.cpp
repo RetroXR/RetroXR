@@ -223,14 +223,14 @@ void SurroundOutput::_bind_methods()
 // The bus effect
 // ---------------------------------------------------------------------------
 
-void SurroundOutputInstance::_process(const void* p_src_buffer, AudioFrame* p_dst_buffer, int32_t p_frame_count)
+void SurroundOutputInstance::_process(const AudioFrame* p_src_buffer, AudioFrame* p_dst_buffer, int32_t p_frame_count)
 {
     if (p_frame_count <= 0)
         return;
     const uint32_t frames = static_cast<uint32_t>(p_frame_count);
     // Whatever else reached the bus carries on through it. In practice that is
     // the keep-awake player's silence.
-    const AudioFrame* src = static_cast<const AudioFrame*>(p_src_buffer);
+    const AudioFrame* src = p_src_buffer; // Godot 4.8 types it (const void* in 4.7)
     for (uint32_t f = 0; f < frames; ++f)
         p_dst_buffer[f] = src[f];
     const int pair = GetPair();

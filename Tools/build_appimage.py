@@ -3,7 +3,7 @@
 
     python Tools/build_appimage.py
     python Tools/build_appimage.py --steps export,package      # skip the C++ and the import
-    python Tools/build_appimage.py --godot ~/Godot/Godot_v4.7.2-stable_linux.x86_64
+    python Tools/build_appimage.py --godot ~/Godot/Godot_v4.8-retroxr_linux.x86_64
     python Tools/build_appimage.py --name RetroXR-arcade-test.AppImage --smoke
 
 The same four steps `release.yml` runs for its Linux x86_64 job, so a local AppImage is

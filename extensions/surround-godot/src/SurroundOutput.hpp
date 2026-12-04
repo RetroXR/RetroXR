@@ -112,7 +112,7 @@ class SurroundOutputInstance : public godot::AudioEffectInstance
     GDCLASS(SurroundOutputInstance, godot::AudioEffectInstance)
 
 public:
-    void _process(const void* p_src_buffer, godot::AudioFrame* p_dst_buffer, int32_t p_frame_count) override;
+    void _process(const godot::AudioFrame* p_src_buffer, godot::AudioFrame* p_dst_buffer, int32_t p_frame_count) override;
     /// Always: pair 0 is what drains the rings, and it must run whether or not
     /// the AudioServer thinks the bus has anything on it.
     bool _process_silence() const override { return true; }

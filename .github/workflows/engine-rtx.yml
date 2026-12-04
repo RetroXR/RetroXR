@@ -2,7 +2,7 @@ name: engine-rtx
 
 # A SEPARATE build of the NVIDIA RTX engine (path tracing + DLSS Ray Reconstruction) for Windows:
 # RetroXR/godot branch nvidia-pt-dlss-retroxr (NVIDIA's 4.8-dev plus our fixes, docs/dev/nvidia-rtx.md).
-# It is NOT the engine any release ships -- that stays retroxr-4.7.2 at Tools/engine/ENGINE_COMMIT,
+# It is NOT the engine any release ships -- that is retroxr-4.8 at Tools/engine/ENGINE_COMMIT,
 # built by release.yml -- and nothing here touches that job or its caches. Run by hand only.
 #
 # The artifact is a ready-to-run folder: the editor (+ console wrapper) and, beside it, the

@@ -1,0 +1,41 @@
+From 1937e333a62ae28686d00747f1d292758e4311de Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 3 Dec 2026 01:29:20 -0800
+Subject: [PATCH] ResourceLoader: a load abandoned at cleanup restores its
+ thread's state
+
+_run_load_task returned early when clear_thread_load_tasks() was cleaning,
+leaving curr_load_task (thread_local) pointing at the task the cleanup then
+freed. The next load on that worker -- a GDScript task still queued at quit --
+registered itself into the freed task's sub_tasks under thread_load_mutex and
+probed for ever; every other loader and exit_languages_threads() waited behind
+it. A hang at quit, stacks from cdb. The early return also left this load's
+MessageQueue override installed and leaked it. It now undoes both, as the
+normal exit does. Same code on upstream master and in 4.7.2.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ core/io/resource_loader.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/core/io/resource_loader.cpp b/core/io/resource_loader.cpp
+index be050c9c78..6993d6e28c 100644
+--- a/core/io/resource_loader.cpp
++++ b/core/io/resource_loader.cpp
+@@ -644,6 +644,16 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 		// with the task later.
+ 		load_task.status = THREAD_LOAD_FAILED;
+ 		thread_load_mutex.unlock();
++		// RetroXR: undo what this function set up, as the normal exit below does. clear_thread_load_tasks() frees
++		// `load_task` once this returns, and `curr_load_task` (thread_local) was left pointing at it: the next load on
++		// this worker -- a GDScript task still queued at quit -- registered itself into the freed task's sub_tasks
++		// under thread_load_mutex and probed for ever, and every loader and exit_languages_threads() waited on it (a
++		// hang at quit, desktop, cdb 2026-12-03). The message queue override this load installed went with it.
++		if (load_nesting == 0 && own_mq_override) {
++			MessageQueue::set_thread_singleton_override(nullptr);
++			memdelete(own_mq_override);
++		}
++		curr_load_task = curr_load_task_backup;
+ 		return;
+ 	}
+ 

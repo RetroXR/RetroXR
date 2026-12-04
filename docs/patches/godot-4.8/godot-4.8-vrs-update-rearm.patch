@@ -1,0 +1,144 @@
+From c6322e720378fd0c79a0556eb9f4b7be316130e1 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 9 Sep 2026 16:50:46 -0700
+Subject: [PATCH] VRS: repaint the density map whenever it has to be refilled
+
+ONCE demoted the render target's update mode to DISABLED after the first copy,
+and nothing re-armed it. RenderSceneBuffersRD::configure recreates the density
+texture with a full-rate initial fill on every MSAA or size change, so after an
+MSAA toggle the map was silently blank while the fragment-density machinery kept
+its cost: 27.9 ms against 13.2 on a Quest 3 arcade at 1.75x.
+
+The mode now stays what the caller set; a per-target flag records that the map
+needs a copy, raised by the texture, mode and update-mode setters and by the
+render buffers when they recreate the texture, cleared by the copy.
+
+(cherry picked from commit 660bd3da3ebe77bd8441ca97ec22769bedbbd8b0)
+
+On 4.8: upstream (e27f952ac4) moved the ONCE demotion into the TEXTURE branch and
+lets XR refresh every frame; kept that for XR, and the flag replaces the demotion
+for TEXTURE.
+---
+ servers/rendering/renderer_rd/effects/vrs.cpp   | 16 +++++++++++-----
+ .../storage_rd/render_scene_buffers_rd.cpp      |  2 ++
+ .../renderer_rd/storage_rd/texture_storage.cpp  | 17 +++++++++++++++++
+ .../renderer_rd/storage_rd/texture_storage.h    |  3 +++
+ 4 files changed, 33 insertions(+), 5 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/effects/vrs.cpp b/servers/rendering/renderer_rd/effects/vrs.cpp
+index fe83d67152..3fa0e0a887 100644
+--- a/servers/rendering/renderer_rd/effects/vrs.cpp
++++ b/servers/rendering/renderer_rd/effects/vrs.cpp
+@@ -118,7 +118,15 @@ void VRS::update_vrs_texture(RID p_vrs_fb, RID p_render_target) {
+ 	RSE::ViewportVRSMode vrs_mode = texture_storage->render_target_get_vrs_mode(p_render_target);
+ 	RSE::ViewportVRSUpdateMode vrs_update_mode = texture_storage->render_target_get_vrs_update_mode(p_render_target);
+ 
+-	if (vrs_mode != RSE::VIEWPORT_VRS_DISABLED && vrs_update_mode != RSE::VIEWPORT_VRS_UPDATE_DISABLED) {
++	// ONCE copies the map whenever it has to be refilled - when the texture, mode or
++	// update mode was set, and when the render buffers were rebuilt (MSAA or size
++	// change), which recreates the density texture with a full-rate initial fill.
++	// Demoting the mode to DISABLED after the first copy left that blank map in
++	// place, silently, with the density-map machinery still running at full cost.
++	// XR keeps refreshing under ONCE, as upstream has it since e27f952ac4: the
++	// runtime's density texture can change when the swapchain is recreated.
++	bool update_now = vrs_update_mode == RSE::VIEWPORT_VRS_UPDATE_ALWAYS || (vrs_update_mode == RSE::VIEWPORT_VRS_UPDATE_ONCE && (vrs_mode == RSE::VIEWPORT_VRS_XR || texture_storage->render_target_get_vrs_needs_update(p_render_target)));
++	if (vrs_mode != RSE::VIEWPORT_VRS_DISABLED && update_now) {
+ 		RD::get_singleton()->draw_command_begin_label("VRS Setup");
+ 
+ 		if (vrs_mode == RSE::VIEWPORT_VRS_TEXTURE) {
+@@ -131,10 +139,6 @@ void VRS::update_vrs_texture(RID p_vrs_fb, RID p_render_target) {
+ 					copy_vrs(rd_texture, p_vrs_fb, layers > 1);
+ 				}
+ 			}
+-
+-			if (vrs_update_mode == RSE::VIEWPORT_VRS_UPDATE_ONCE) {
+-				texture_storage->render_target_set_vrs_update_mode(p_render_target, RSE::VIEWPORT_VRS_UPDATE_DISABLED);
+-			}
+ #ifndef XR_DISABLED
+ 		} else if (vrs_mode == RSE::VIEWPORT_VRS_XR) {
+ 			Ref<XRInterface> interface = XRServer::get_singleton()->get_primary_interface();
+@@ -153,6 +157,8 @@ void VRS::update_vrs_texture(RID p_vrs_fb, RID p_render_target) {
+ #endif // XR_DISABLED
+ 		}
+ 
++		texture_storage->render_target_set_vrs_needs_update(p_render_target, false);
++
+ 		RD::get_singleton()->draw_command_end_label();
+ 	}
+ }
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+index 5b10452034..1a6c3d0f13 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+@@ -211,6 +211,8 @@ void RenderSceneBuffersRD::configure(const RenderSceneBuffersConfiguration *p_co
+ 	RID vrs_texture;
+ 	if (vrs && vrs_mode != RSE::VIEWPORT_VRS_DISABLED) {
+ 		vrs_texture = create_texture(RB_SCOPE_VRS, RB_TEXTURE, get_vrs_format(), get_vrs_usage_bits(), RD::TEXTURE_SAMPLES_1, vrs->get_vrs_texture_size(internal_size));
++		// A fresh density texture is full rate everywhere until copied into.
++		texture_storage->render_target_set_vrs_needs_update(render_target, true);
+ 	}
+ 
+ 	// (re-)configure any named buffers
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index a5157cbe50..827c6a4af3 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -5450,6 +5450,7 @@ void TextureStorage::render_target_set_vrs_mode(RID p_render_target, RSE::Viewpo
+ 	ERR_FAIL_NULL(rt);
+ 
+ 	rt->vrs_mode = p_mode;
++	rt->vrs_needs_update = true;
+ }
+ 
+ RSE::ViewportVRSMode TextureStorage::render_target_get_vrs_mode(RID p_render_target) const {
+@@ -5464,6 +5465,7 @@ void TextureStorage::render_target_set_vrs_update_mode(RID p_render_target, RSE:
+ 	ERR_FAIL_NULL(rt);
+ 
+ 	rt->vrs_update_mode = p_mode;
++	rt->vrs_needs_update = true;
+ }
+ 
+ RSE::ViewportVRSUpdateMode TextureStorage::render_target_get_vrs_update_mode(RID p_render_target) const {
+@@ -5478,6 +5480,21 @@ void TextureStorage::render_target_set_vrs_texture(RID p_render_target, RID p_te
+ 	ERR_FAIL_NULL(rt);
+ 
+ 	rt->vrs_texture = p_texture;
++	rt->vrs_needs_update = true;
++}
++
++void TextureStorage::render_target_set_vrs_needs_update(RID p_render_target, bool p_needs_update) {
++	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
++	ERR_FAIL_NULL(rt);
++
++	rt->vrs_needs_update = p_needs_update;
++}
++
++bool TextureStorage::render_target_get_vrs_needs_update(RID p_render_target) const {
++	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
++	ERR_FAIL_NULL_V(rt, false);
++
++	return rt->vrs_needs_update;
+ }
+ 
+ RID TextureStorage::render_target_get_vrs_texture(RID p_render_target) const {
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.h b/servers/rendering/renderer_rd/storage_rd/texture_storage.h
+index 0e34563a21..a06559715e 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.h
+@@ -445,6 +445,7 @@ private:
+ 		RSE::ViewportVRSMode vrs_mode = RSE::VIEWPORT_VRS_DISABLED;
+ 		RSE::ViewportVRSUpdateMode vrs_update_mode = RSE::VIEWPORT_VRS_UPDATE_ONCE;
+ 		RID vrs_texture;
++		bool vrs_needs_update = true; // The density texture must be (re)filled before the next render.
+ 
+ 		Rect2i render_region;
+ 		bool subsampled_enabled = false;
+@@ -902,6 +903,8 @@ public:
+ 	virtual void render_target_set_vrs_update_mode(RID p_render_target, RSE::ViewportVRSUpdateMode p_mode) override;
+ 	virtual RSE::ViewportVRSUpdateMode render_target_get_vrs_update_mode(RID p_render_target) const override;
+ 	virtual void render_target_set_vrs_texture(RID p_render_target, RID p_texture) override;
++	void render_target_set_vrs_needs_update(RID p_render_target, bool p_needs_update);
++	bool render_target_get_vrs_needs_update(RID p_render_target) const;
+ 	virtual RID render_target_get_vrs_texture(RID p_render_target) const override;
+ 
+ 	virtual void render_target_set_override(RID p_render_target, RID p_color_texture, RID p_depth_texture, RID p_velocity_texture, RID p_velocity_depth_texture) override;

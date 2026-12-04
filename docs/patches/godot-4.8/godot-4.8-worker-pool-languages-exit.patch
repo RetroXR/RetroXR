@@ -1,0 +1,52 @@
+From f2a606c5d595b00272d62ad0f8620ae1f7976097 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 3 Dec 2026 01:29:20 -0800
+Subject: [PATCH] WorkerThreadPool: a task posted while the languages exit runs
+ on the caller
+
+_post_tasks waited for the runlevel to leave EXIT_LANGUAGES. With the separate
+render thread that could not end: the rendering server (a pool thread) drew a
+frame queued before quit, met a pipeline it had not compiled, posted the
+compile and slept, while exit_languages_threads() on the main thread waited for
+that same thread to leave the languages. A hang at quit, every thread asleep:
+desktop Mobile renderer, about 1 run in 10, stacks from cdb. Upstream since
+5d371e3378, in 4.7.2 too.
+
+The caller is now counted out of the languages first, as it would be back in its
+loop, then runs the tasks itself, as a pool with no threads does. Nothing is
+handed to a worker that has already left the languages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 4c27e552d8..66115a9b40 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -237,6 +237,24 @@ void WorkerThreadPool::_post_tasks(Task **p_tasks, uint32_t p_count, bool p_high
+ 		return;
+ 	}
+ 
++	// RetroXR: a task posted while the languages are exiting runs on the calling thread. Waiting here for the runlevel
++	// to move on could not end when the caller is a pool thread exit_languages_threads() is itself waiting on: the
++	// rendering server's (thread_model separate) drew a frame queued before quit, compiled a pipeline it had not
++	// seen, posted the compile here and slept, while the main thread waited for it to leave the languages -- a
++	// hang at quit, every thread asleep (desktop Mobile renderer, 1 run in ~10, cdb 2026-12-03). The caller is
++	// first counted out of the languages, as it would have been back in its loop, then runs the tasks itself, as a
++	// pool with no threads does; nothing reaches a worker that has already left the languages.
++	if (runlevel == RUNLEVEL_EXIT_LANGUAGES && !p_pump_task) {
++		if (thread_ids.has(Thread::get_caller_id())) {
++			_handle_runlevel(&threads[thread_ids[Thread::get_caller_id()]], p_lock);
++		}
++		p_lock.temp_unlock();
++		for (uint32_t i = 0; i < p_count; i++) {
++			_process_task(p_tasks[i]);
++		}
++		p_lock.temp_relock();
++		return;
++	}
+ 	while (runlevel == RUNLEVEL_EXIT_LANGUAGES) {
+ 		control_cond_var.wait(p_lock);
+ 	}

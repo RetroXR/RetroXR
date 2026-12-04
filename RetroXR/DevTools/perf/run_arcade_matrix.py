@@ -2,7 +2,7 @@
 """Runs arcade_scale_probe over a matrix of configurations, one Godot process each (a core
 is never looped inside a process), and prints one table.
 
-    python RetroXR/DevTools/perf/run_arcade_matrix.py --godot ~/Godot/Godot_v4.7.2-stable_linux.x86_64 \
+    python RetroXR/DevTools/perf/run_arcade_matrix.py --godot ~/Godot/Godot_v4.8-retroxr_linux.x86_64 \
         --rom ~/retroxr/roms/mame/dino.zip --phase all --out /tmp/arcade_matrix
 
 --phase scene   cabinets only, nothing powered: N = 0 1 2 4, then at N=4 the A/B switches

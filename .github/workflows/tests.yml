@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.7.2-stable
+  GODOT_VERSION: 4.8-rc1
 
 jobs:
   tests:
@@ -54,7 +54,7 @@ jobs:
       - name: Install Godot ${{ env.GODOT_VERSION }}
         shell: pwsh
         run: |
-          $base = "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION"
           Invoke-WebRequest "$base/Godot_v${env:GODOT_VERSION}_win64.exe.zip" -OutFile godot.zip
           Expand-Archive godot.zip -DestinationPath godot-bin
           "GODOT=$PWD/godot-bin/Godot_v${env:GODOT_VERSION}_win64_console.exe" |
