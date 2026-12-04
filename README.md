@@ -30,6 +30,9 @@ Quest, upload through the app's Web File Manager.
 | `books/` | `.pdf` and `.cbz` |
 | `tv/` | `.m3u` IPTV playlists |
 
+Sega Pico books print their page pictures from `roms/sega_pico/`: `<game>_0.png` (the cover) to `<game>_6.png`
+(the spreads) beside the game, or a PicoDrive Storyware folder; see [docs/dev/pico.md](docs/dev/pico.md).
+
 Everything spawns from the **Tab** menu. Cores, defaults, core options and BIOS files are
 under **CORES**.
 
