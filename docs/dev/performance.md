@@ -1136,8 +1136,22 @@ room on the same `APPDATA` copy and read `Tools/godot_vram.py` or the HUD's Memo
 is the first spawn of a heavy object (the log line) on a Quest. **Desktop, measured** (windowed, scratch
 `APPDATA`, the player's mods): OFF holds 248 of 248 at boot in 3.9 s and a spawn waits 0 ms; ON a first spawn of
 `sofa_overstuffed` / `mission_chest` / `bed_waterbed` waited 123-139 / 31-46 / 31 ms on a loader thread while the
-frames ran at 16.6-17.1 ms (one 24.5 ms), `instantiate()` 0.2 ms either way. Not yet measured: the frame the
-object is first DRAWN (texture uploads, pipelines), the room's memory either way, and anything on a Quest.
+frames ran at 16.6-17.1 ms (one 24.5 ms), `instantiate()` 0.2 ms either way. **Quest 3, measured 2026-12-03**
+(debug export of `338263445` on engine `6ea121d9f`, the player's own Chicago room with 11 objects and their mods,
+`dumpsys meminfo` at 150 s, settled from 60 s; three boots each way, alternating, a boot counted only once its
+room logged `shell warm starts after the room's restore`): OFF holds 248 of 248 in 2.9-3.1 s at boot; ON the
+native heap is **~80 MiB smaller** (1980-2009 vs 1885-1938 MiB), Graphics the SAME (1083 vs 1082-1084 MiB: the
+scenes' textures cost the Quest nothing measurable, unlike the desktop's 166 MiB), total PSS 3177 vs 3095-3148
+MiB, and the room is ready **~1.4 s sooner** (39.5-41.2 s vs 38.8-39.5 s from the first log line: the 3 s
+preload goes, the restore's own prefetch of its scenes costs back about half). Two OFF boots instead rose
+**+263 MiB of Graphics** between 60 and 120 s and never gave it back, each while `MenuThumbBaker` built tiles
+that had no picture yet (`building 3D tiles`); one ON boot built tiles too and did not rise, so the cause is
+open (the tiles themselves are ~25 MB: 96 kept at 256 px; the transfer workers' staging, below, is the
+suspect). Two traps cost runs: a launch right after a force-stop + `prox_open` is sometimes swallowed (check
+`pidof`, launch again), and a boot that runs unfocused stalls after the prefetch with a half-built room and
+~600 MiB less memory, which reads like a saving. Not yet measured: a first spawn's wait on a Quest (needs a
+hand in the headset; the log says `loaded in the background for a spawn: N ms`) and the frame a new object is
+first DRAWN (texture uploads, pipelines).
 
 `SystemIcons` (173 SVGs imported Lossless, 37 MB in the list) frees nothing when its cache is cleared: the menu's
 tiles hold the textures. **The private memory outside Godot's heap** (Chicago settled: 3.3 GB private, Godot's heap 0.66) was split
