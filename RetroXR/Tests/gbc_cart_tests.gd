@@ -67,6 +67,8 @@ func _ready() -> void:
 		_test_menu()
 	if _wants("panel"):
 		await _test_panel()
+	if _wants("mod"):
+		await _test_mod()
 
 	_clear_fixtures()
 	await _settle_warm()
@@ -115,7 +117,8 @@ func _front(root: Node) -> Material:
 
 
 func _preset(id: StringName) -> CartridgeShellPreset:
-	return CartridgeColor.get_palette(GbcCartShell.PALETTE).find(id)
+	# The game's own, also while a mod holds the system (mod/).
+	return CartridgeColor.get_palette(CartridgeColor.SHIPPED + GbcCartShell.PALETTE).find(id)
 
 
 func _gb_preset(id: StringName) -> CartridgeShellPreset:
@@ -546,6 +549,66 @@ func _test_cartridge() -> void:
 	var dual_box := (dual.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
 	_ok(dual_box.size.is_equal_approx(MediaDimensions.CART_SIZES["gb"]), "cartridge/the Game Boy's is the Game Boy's")
 	for cart in [crystal, small, dual, from_gb, silver]:
+		cart.queue_free()
+	await get_tree().process_frame
+
+
+## What a mod's choose() said for the next ROM (_mod_choose reads it).
+static var _mod_answer: Dictionary = {}
+
+
+static func _mod_choose(_info: Dictionary) -> Dictionary:
+	return _mod_answer
+
+
+## A mod holding the gbc system (as xenu.gbcart does) whose clear body asks for the
+## game's own palette: the cartridge wears Crystal from it, on the body the answer
+## picked only. Without the `palette` key (the control) the mod's own palette, the
+## Game Boy's, has no Crystal and the shell is not painted.
+func _test_mod() -> void:
+	const MOD := "t.gbcmod"
+	var clear_body := {"id": MOD + ":clear", "model": GbcCartShell.BODY_LARGE, "size": MediaDimensions.CART_SIZE_GBC}
+	var gb_body := {"id": MOD + ":gb", "model": GbCartShell.BODY, "size": MediaDimensions.CART_SIZES["gb"]}
+	var row := {"bodies": [clear_body, gb_body], "tint": SHELL_MATERIALS,
+		"palette": CartridgeColor.PALETTE_PATHS["gb"], "choose": _mod_choose}
+	_ok(ModCartShells.register("gbc", row, MOD) == "", "mod/the test mod holds gbc")
+	var rom := _write_rom(FIXTURE + "_mod.gbc", _crystal())
+
+	_ok(CartridgeColor.get_palette("gbc").find(&"crystal") == null
+		and CartridgeColor.get_palette(CartridgeColor.SHIPPED + "gbc").find(&"crystal") != null,
+		"mod/gbc is the mod's palette, game:gbc the game's own")
+
+	_mod_answer = {"body": MOD + ":clear", "palette": "gbc", "preset": "crystal"}
+	ModCartShells._choices.clear()
+	_ok(ModCartShells.shell_finish("gbc", rom, GbcCartShell.BODY_LARGE, "")["palette"] == CartridgeColor.SHIPPED + "gbc",
+		"mod/the picked body is painted from the game's palette")
+	_ok(ModCartShells.shell_finish("gbc", rom, GbCartShell.BODY, "")["palette"] == "gbc",
+		"mod/a body the player forced keeps the mod's own")
+	var named := await _spawn(rom)
+	var front := _front(named.get_node("CartModel")) as ShaderMaterial
+	_ok(_model_path(named) == GbcCartShell.BODY_LARGE and front != null
+		and front.get_shader_parameter("tint") == _preset(&"crystal").color
+		and front.get_shader_parameter("flake_amount") > 0.0,
+		"mod/Crystal on the mod's clear body is clear blue with glitter")
+	var swatch := await _spawn(rom, &"smoke")
+	var swatch_front := _front(swatch.get_node("CartModel")) as ShaderMaterial
+	_ok(swatch_front != null and swatch_front.get_shader_parameter("tint") == _preset(&"smoke").color,
+		"mod/a forced swatch from that palette wins over the answer's")
+
+	_mod_answer = {"body": MOD + ":clear", "preset": "crystal"}
+	ModCartShells._choices.clear()
+	var unnamed := await _spawn(rom)
+	_ok(not (_front(unnamed.get_node("CartModel")) is ShaderMaterial),
+		"mod/control: with no palette named, the mod's own has no Crystal and nothing is painted")
+
+	_mod_answer = {"body": MOD + ":clear", "palette": "no_such_palette", "preset": "crystal"}
+	ModCartShells._choices.clear()
+	_ok(ModCartShells.shell_finish("gbc", rom, GbcCartShell.BODY_LARGE, "")["palette"] == "gbc",
+		"mod/a palette id the game does not have falls back to the mod's")
+
+	ModCartShells.drop_mod(MOD)
+	_mod_answer = {}
+	for cart in [named, swatch, unnamed]:
 		cart.queue_free()
 	await get_tree().process_frame
 

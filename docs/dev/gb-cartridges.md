@@ -144,10 +144,25 @@ every channel: smoke `#7e8587` opacity 0.75, Crystal `#a2c3d7` opacity 0.9 (re-f
 frost (0.45 both, so the glitter is not lost in cloud) are set from the photos, then
 the colour is fitted. Re-fit rather than retune by eye.
 
-`gbc_cart_tests` (102 cases): resources, model, branding, uv, surfaces, clear,
-glitter, kept, lookup, size, cartridge, forced, menu. Mutation-tested: dropping the
+**Under the `xenu.gbcart` mod Crystal is still Crystal** (2026-12-03). A mod that brings
+the `gbc` shells answers before `GbcCartShell`, and its palette is ITS OWN (the branded
+mod's is the Game Boy's, which has no `crystal`), so up to its 0.2.5 every clear game was
+the mod's baked smoke, Pokemon Crystal included. A mod's `choose` may now name one of the
+GAME's palettes for the body it picked (`{"body": ..., "palette": "gbc", "preset": "crystal"}`,
+docs/modding.md): `ModCartShells.shell_finish` hands the cartridge `game:gbc`
+(`CartridgeColor.SHIPPED`), which `get_palette` resolves to the shipped palette past the
+mod's hold on `gbc`. Only on that body: a body the player forces wears the mod's own
+palette. `xenu.gbcart` 0.2.6 (RetroXR-models `make_cart_mods.py`) answers it for both clear
+boards, paints only a shell that is not smoke (the smoke stays the model's authored one),
+and lists the clear shell's four materials as `tint`. `gbc_cart_render_probe --mod=<zip>`
+renders the carts on a mod's bodies (it compiles the mod's entry from the mounted file:
+an installed copy registered at boot is otherwise the class the loader gives back).
+
+`gbc_cart_tests` (110 cases): resources, model, branding, uv, surfaces, clear,
+glitter, kept, lookup, size, cartridge, forced, menu, mod. Mutation-tested: dropping the
 CGB-only rule fails 12 cases, clear presets losing their glitter
-fail 4, and dropping the Korean Gold/Silver exception fails 2.
+fail 4, dropping the Korean Gold/Silver exception fails 2, and a mod's named palette
+ignored fails 3 of `mod/`.
 
 ### 2x-cgb. The Game Boy Color itself — a stand-in of its own
 

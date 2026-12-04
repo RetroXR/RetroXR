@@ -57,6 +57,10 @@ var _then := ""
 ## beside the downloaded ones. `--search=text` narrows the list to them.
 var _romm := false
 var _search := ""
+## `--source=downloaded` (with --live): pick that entry of the page's source filter
+## as a press on the dropdown does, then say whether the things still stand and
+## where the stage measures each tile against where the tile is (filter.png).
+var _source := ""
 
 
 func _ready() -> void:
@@ -107,6 +111,8 @@ func _ready() -> void:
 			# second as waiting behind it. Nothing is fetched: the downloader is
 			# only told it has one, in memory. Shoots downloads.png.
 			_downloads = true
+		elif a.begins_with("--source="):
+			_source = a.trim_prefix("--source=")
 		elif a.begins_with("--search="):
 			_search = a.trim_prefix("--search=")
 		elif a.begins_with("--press="):
@@ -274,6 +280,10 @@ func _ready() -> void:
 			get_tree().quit(0)
 			return
 		await _shoot("live")
+		if not _source.is_empty():
+			await _pick_source(view, stage)
+			get_tree().quit(0)
+			return
 		if "--making" in OS.get_cmdline_user_args():
 			# How a tile looks while its thing is being made: every other tile's
 			# thing let go and its mark put on, as the stage does it (making.png).
@@ -331,6 +341,56 @@ func _ready() -> void:
 		await _settle(60)
 		await _shoot("pressed")
 	get_tree().quit(0)
+
+
+func _pick_source(view: Variant, stage: Node3D) -> void:
+	var drop: VRDropdown = null
+	for node: Node in (view as Node).find_children("*", "", true, false):
+		var d := node as VRDropdown
+		if d != null and d._ids.has("downloaded") and d._ids.has("local"):
+			drop = d
+	if drop == null:
+		print("[gamemenu] source: FAIL, no source filter on the page")
+		return
+	# `--scroll=PX`: down the list first, as a player is by the time they filter.
+	if _scroll != 0:
+		var sc: ScrollContainer = (view._game_tiles._stage as MenuTileStage)._scroll()
+		sc.scroll_vertical += _scroll
+		await _settle(60)
+	_say_stage("before", view, stage)
+	drop._on_toggle_pressed()
+	await _settle(10)
+	drop._on_item_pressed(_source)
+	for wait: int in [2, 30, 120]:
+		await _settle(wait)
+		_say_stage("after %s +%d" % [_source, wait], view, stage)
+	await _shoot("filter")
+	# `--refresh`: the page rebuilt under the filter, as a RomM sync landing does
+	# (SystemGridBrowser.refresh_detail keeps the filters and the scroll offset).
+	if "--refresh" in OS.get_cmdline_user_args():
+		view._cartridges_browser.refresh_detail()
+		for wait: int in [2, 30, 120]:
+			await _settle(wait)
+			_say_stage("refreshed +%d" % wait, view, stage)
+		await _shoot("refreshed")
+
+
+func _say_stage(when: String, view: Variant, stage: Variant) -> void:
+	var live: Node3D = view._game_tiles._stage
+	print("[gamemenu] %s: %d rows, stage same=%s hidden=%s (%s) standing=%d" % [when,
+		(view._romm_rows as Array).size(), is_instance_valid(stage) and live == stage, live._hidden(), live._hidden_reason(),
+		live._things.values().filter(func(h: Dictionary) -> bool:
+			return is_instance_valid(h["thing"]) and (h["thing"] as Node3D).visible).size()])
+	var scroll: ScrollContainer = live._scroll()
+	var w := scroll.get_global_transform()
+	print("[gamemenu]   window %s scroll_vertical=%d max=%s" % [Rect2(w.origin, scroll.size * w.get_scale()),
+		scroll.scroll_vertical, scroll.get_v_scroll_bar().max_value])
+	for tile: Control in live._live_tiles():
+		var hole := (live._tiles[tile] as Dictionary)["hole"] as Control
+		var h := hole.get_global_transform()
+		var t := tile.get_global_transform()
+		print("[gamemenu]   tile vis=%s at %s, hole vis=%s at %s" % [tile.is_visible_in_tree(), t.origin,
+			hole.visible, h.origin])
 
 
 ## A system's own page on the 3D panel: its tiles, then the things standing in

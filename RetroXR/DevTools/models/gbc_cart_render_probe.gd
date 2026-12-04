@@ -22,6 +22,10 @@
 ## Without --fit it renders smoke on both boards, Crystal, Crystal forced onto a
 ## dual-mode ROM, a mixed metal-flake colour on the clear body, and a dual-mode game
 ## in the Game Boy's black shell, front, back and close.
+##
+## --mod=<pack.zip> mounts a cartridge mod first (xenu.gbcart, built by RetroXR-models'
+## build_mod.py) and registers it as ModManager does, over any installed copy of it:
+## the same carts then wear the mod's bodies.
 extends Node
 
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -62,6 +66,10 @@ func _ready() -> void:
 			label_src["smoke"] = a.trim_prefix("--smoke-label=").replace("\\", "/")
 		elif a.begins_with("--crystal-label="):
 			label_src["crystal"] = a.trim_prefix("--crystal-label=").replace("\\", "/")
+		elif a.begins_with("--mod="):
+			if not _mount_mod(a.trim_prefix("--mod=").replace("\\", "/")):
+				get_tree().quit(1)
+				return
 		elif a.begins_with("--smoke=") or a.begins_with("--crystal="):
 			var kv := a.trim_prefix("--").split("=")
 			_overrides[StringName(kv[0])] = Array(kv[1].split(",")).map(func(v: String) -> float: return float(v))
@@ -89,6 +97,28 @@ func _ready() -> void:
 		await _review(label_src)
 	_cleanup()
 	get_tree().quit(0)
+
+
+## Mount `pack` (its files over an installed copy's) and register its mod.
+func _mount_mod(pack: String) -> bool:
+	if not ProjectSettings.load_resource_pack(pack, true):
+		print("[gbcrender] could not mount %s" % pack)
+		return false
+	var mod_id := pack.get_file().get_basename()
+	ModUids.register(mod_id)
+	var json: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/%s/mod.json" % mod_id))
+	var manifest := ModManifest.parse(json as Dictionary)
+	# Compiled from the mounted file: an installed copy of this mod registered its
+	# script at boot, and the loader hands that class back even with the cache
+	# bypassed (measured: the file read 0.2.6, the script 0.2.5).
+	var script := GDScript.new()
+	script.source_code = FileAccess.get_file_as_string(manifest.entry)
+	if script.reload() != OK:
+		print("[gbcrender] %s does not compile" % manifest.entry)
+		return false
+	(script.new() as RetroMod).register(ModApi.new(manifest, ModHooks.new(get_tree())))
+	print("[gbcrender] %s %s mounted; gbc shells from %s" % [mod_id, manifest.version, ModCartShells.owner_of("gbc")])
+	return true
 
 
 # ── fit ──────────────────────────────────────────────────────────────────────
@@ -207,6 +237,13 @@ func _review(label_src: Dictionary) -> void:
 		cart.global_position = Vector3((i - 2.5) * 0.075, 0.0, 0.0)
 		var model := cart.get_node_or_null("CartModel")
 		print("[gbcrender] %s: %s" % [c[0], model.scene_file_path.get_file() if model != null else "no model"])
+		if model != null and ModCartShells.has(cart.systemid):
+			var mats: Array = []
+			for s: Dictionary in CartridgeColor.shell_surfaces(model):
+				var m := (s["mesh"] as MeshInstance3D).get_active_material(s["surface"])
+				mats.append("%s:%s" % [(s["mesh"] as Node).name, m.get_class()])
+			print("[gbcrender]   mod said %s, finish %s, painted surfaces %s" % [ModCartShells.choice(cart.systemid, cart.rom_path),
+				ModCartShells.shell_finish(cart.systemid, cart.rom_path, model.scene_file_path, ""), mats])
 	await _settle()
 	var sv := _viewport(Vector2i(1600, 900))
 	var cam := Camera3D.new()

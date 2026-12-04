@@ -528,7 +528,12 @@ static func _choose(info: Dictionary) -> Dictionary:
   wrote, `market` is `"us"`, `"eu"`, `"au"`, `"jp"` or `""` (for an N64 ROM the
   header is read when the scraper said nothing). Anything else, a header title
   say, read from `rom_path` yourself. **It must be a `static func`**: your entry
-  object is not kept after `register()`.
+  object is not kept after `register()`. It may also return `"palette"`, the id
+  of one of the **game's** palettes (`"n64"`, `"gb"`, `"gbc"`, `"gba"`, `"snes"`,
+  `"nes"`): `preset` is then a colour from that palette, painted on the body this
+  answer picked (a body the player forces wears your own palette). A branded
+  Game Boy Color shell returns `{"body": ..., "palette": "gbc", "preset": "crystal"}`
+  for Pokemon Crystal. An id the game has no palette for is logged and ignored.
 - **`tint`** names the materials on your bodies that are shell plastic. Those, and
   only those, are what a colour is painted on: labels, contacts and screws keep
   their own. It is what makes your shells colourable at all. With it a held ROM row

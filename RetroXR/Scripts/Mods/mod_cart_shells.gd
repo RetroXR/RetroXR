@@ -177,7 +177,7 @@ static func default_size(systemid: String) -> Vector3:
 	return listed[0]["size"] if not listed.is_empty() else Vector3.ZERO
 
 
-## What the mod's function says about this ROM: {body, preset}, either absent.
+## What the mod's function says about this ROM: {body, preset, palette}, any absent.
 ##
 ## It is handed what the game already knows -- the system, the ROM's path and
 ## file name, the region the scraper wrote, and the market that region (or, for
@@ -231,12 +231,39 @@ static func shell_finish(systemid: String, rom_path: String, model_path: String,
 	if has(systemid):
 		if not tintable(systemid):
 			return {}
-		return {"palette": systemid, "preset": preset_for(systemid, rom_path)}
+		return {"palette": _mod_palette_id(systemid, rom_path, model_path),
+			"preset": preset_for(systemid, rom_path)}
 	var entry: Dictionary = _builtins().get(systemid, {})
 	if not entry.has("finish"):
 		return {}
 	var said: Variant = (entry["finish"] as Callable).call(systemid, rom_path, model_path, pinned)
 	return (said as Dictionary) if said is Dictionary else {}
+
+
+## Which palette a mod's body is painted from: the mod's own (the system's id), or
+## the game's own palette the mod's function named for the body it picked
+## ({"palette": "gbc"}: the branded Game Boy Color shell wears the game's Crystal).
+## Only on that body: one the player forced is the mod's to colour. An id the game
+## has no palette for is said once and the mod's own is used.
+static func _mod_palette_id(systemid: String, rom_path: String, model_path: String) -> String:
+	var said := choice(systemid, rom_path)
+	var named := str(said.get("palette", ""))
+	if named.is_empty():
+		return systemid
+	if not CartridgeColor.PALETTE_PATHS.has(named):
+		var key := "%s|%s" % [owner_of(systemid), named]
+		if not _said_unknown.has(key):
+			_said_unknown[key] = true
+			push_warning("[ModCartShells] %s named palette '%s' for %s; the game has none of that id, the mod's own is used"
+				% [owner_of(systemid), named, systemid])
+		return systemid
+	var picked := _body(systemid, str(said.get("body", "")))
+	if picked.is_empty() or str(picked["model"]) != model_path:
+		return systemid
+	return CartridgeColor.SHIPPED + named
+
+
+static var _said_unknown := {}
 
 
 ## Whatever else the game's own shell puts on a fitted body (a PAL Super Famicom

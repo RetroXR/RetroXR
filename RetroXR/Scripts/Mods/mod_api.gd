@@ -257,7 +257,11 @@ func register_media(systemid: String, dims: Dictionary) -> bool:
 ##   choose    func(info) -> {body, preset}: this ROM's body id and shell colour.
 ##             `info` is {systemid, rom_path, file, region, market}. Optional,
 ##             and either key may be left out. It must be a STATIC function: the
-##             mod's entry object is not kept after register().
+##             mod's entry object is not kept after register(). A third key,
+##             `palette`, names one of the GAME's palettes (CartridgeColor's
+##             PALETTE_PATHS id, "gbc" say) that `preset` is read from on the body
+##             it picked, in place of the mod's own: a branded clear body wears
+##             the game's Crystal.
 ##   tint      the names of the bodies' materials that are shell plastic. Those
 ##             are what a colour is painted on; with none the models keep their
 ##             own materials and the spawn menu offers no colours for them.

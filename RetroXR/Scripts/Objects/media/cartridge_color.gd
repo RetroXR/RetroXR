@@ -128,6 +128,11 @@ const HALF_BY_NODE := {
 
 const _META := &"cartridge_shell"
 
+## A palette id with this in front is the game's own palette of that id, even where
+## a mod brings that system's shells (ModCartShells: a mod's body can ask for one of
+## the game's palettes, as the branded Game Boy Color shell asks for Crystal's).
+const SHIPPED := "game:"
+
 ## Replace to use another N64 palette.
 static var palette: CartridgeShellPalette = null
 static var _palettes := {}
@@ -135,9 +140,11 @@ static var _palettes := {}
 
 ## The palette for a system, or null when it has none.
 static func get_palette(systemid := "n64") -> CartridgeShellPalette:
+	if systemid.begins_with(SHIPPED):
+		systemid = systemid.trim_prefix(SHIPPED)
 	# A mod that brings this system's shells brings their colours too, or none:
 	# the game's own palette is for the game's own mouldings.
-	if ModCartShells.has(systemid):
+	elif ModCartShells.has(systemid):
 		return ModCartShells.palette_for(systemid)
 	if systemid == "n64":
 		if palette == null:
