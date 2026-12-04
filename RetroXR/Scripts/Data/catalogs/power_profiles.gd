@@ -55,6 +55,8 @@ const _ROWS := {
 	"wiiu":       {"inlet": "dc", "plug": "wiiu_dc_plug", "brick": "wiiu_ac_adapter"},
 	# The Genesis model is the Model 2: Sega's MK-2103, the 32X's adapter too.
 	"genesis":    {"inlet": "dc", "plug": "eiaj_03", "brick": "sega_mk2103_adapter"},
+	# The Pico takes the Mega Drive 2's MK-2103 at its DC IN.
+	"sega_pico":  {"inlet": "dc", "plug": "eiaj_03", "brick": "sega_mk2103_adapter"},
 	"mastersystem": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "sms_ac_adapter"},
 	"atarijaguar": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "jaguar_ac_adapter"},
 	# The AES's PRO-POW comes with the Neo Geo mod, which registers it.

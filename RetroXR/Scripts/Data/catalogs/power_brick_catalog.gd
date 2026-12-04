@@ -189,7 +189,7 @@ static func _shipped() -> Dictionary:
 			"source": "sega/master-system/psu",
 			"variants": {"usa": _wart([57.0, 77.0, 66.7], [0.0, -44.75, -28.0])}},
 		# Sega's MK-2103: the Genesis Model 2's, the 32X's, the Nomad's and the US Game Gear's.
-		"sega_mk2103_adapter": {"label": "Sega AC Adapter (MK-2103)", "cord": Color8(26, 26, 28), "fits": ["genesis", "sega32x", "gamegear"],
+		"sega_mk2103_adapter": {"label": "Sega AC Adapter (MK-2103)", "cord": Color8(26, 26, 28), "fits": ["genesis", "sega32x", "gamegear", "sega_pico"],
 			"dc_plug": "eiaj_03", "plug_mm": [9.8, 9.8, 44.0], "source": "sega/32x/psu",
 			"variants": {"usa": mk2103_us, "jpn": mk2103_us, "eur": mk2103_eu, "ukv": mk2103_eu,
 				"aus": mk2103_eu}},
