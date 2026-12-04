@@ -1179,7 +1179,12 @@ jobs:
           set -euo pipefail
           dest="$HOME/Library/Application Support/Godot/export_templates/$GODOT_TEMPLATE_DIR"
           rm -rf tplmac && mkdir tplmac && unzip -q "$dest/macos.zip" -d tplmac
+          # A universal export copies EVERY godot_macos_release.* in the template to the one
+          # binary path, the last one winning: since 4.8 RC 2 the stock template ships a
+          # .arm64 and a .x86_64 (no .universal), and they overwrote ours. Ours is the only one.
+          rm -f tplmac/macos_template.app/Contents/MacOS/godot_macos_release.*
           cp engine-bin/godot_macos_release.universal tplmac/macos_template.app/Contents/MacOS/godot_macos_release.universal
+          ls tplmac/macos_template.app/Contents/MacOS/
           chmod +x tplmac/macos_template.app/Contents/MacOS/godot_macos_release.universal
           (cd tplmac && rm -f "$dest/macos.zip" && zip -q -r -y "$dest/macos.zip" macos_template.app)
 
