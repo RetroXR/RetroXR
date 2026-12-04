@@ -140,6 +140,10 @@ func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 	for socket_id: String in ExpansionCatalog.unit_sockets_for_host(_host.systemid):
 		if unit_socket(socket_id) != null:
 			continue
+		# A console of this platform without that connector (a TurboGrafx-16 has no
+		# PC Engine EXT BUS) grows no socket for it, and the unit fits nothing.
+		if not _host.get_model().has_unit_socket(socket_id):
+			continue
 		var socket := ExpansionPort.build_socket(_host, aabb.end.y, span,
 			ExpansionPort.GROUP_EXPANSION, accepts_unit.bind(socket_id))
 		socket.name = unit_socket_name(socket_id)
@@ -198,7 +202,20 @@ func accepts_unit(obj: Node3D, socket_id: String) -> bool:
 		return false
 	return ExpansionCatalog.host_of(unit.expansion_id) == _host.systemid \
 		and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_ABOVE \
-		and ExpansionCatalog.socket_of(unit.expansion_id) == socket_id
+		and ExpansionCatalog.socket_of(unit.expansion_id) == socket_id \
+		and not bus_taken(ExpansionCatalog.bus_of(unit.expansion_id), unit)
+
+
+## Whether a unit other than `by` already takes this console's `bus` connector (the
+## row's `bus`): the PC Engine's EXT BUS takes the CD-ROM² or the AV Booster, never
+## both. False for "".
+func bus_taken(bus: String, by: Node3D) -> bool:
+	if bus.is_empty():
+		return false
+	for unit: RetroExpansion in _units:
+		if is_instance_valid(unit) and unit != by and ExpansionCatalog.bus_of(unit.expansion_id) == bus:
+			return true
+	return false
 
 
 # --- Covers -----------------------------------------------------------------------

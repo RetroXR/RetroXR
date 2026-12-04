@@ -750,6 +750,36 @@ seats the set's lead first (the control: no Genesis on the set), then the Video 
 Cable, and pulls and re-seats each; `an unpowered 32X passes nothing`. Mutation-checked:
 no splice fails 8 checks, a 32X that tells nobody 4, a 32X that always passes 2.
 
+### A unit that takes the console's place on the set: NEC (2026-12-04)
+
+The PC Engine CD-ROM² and the AV Booster are not pass-throughs: nothing is cabled from
+the console into them. Docked, the console's picture and sound leave by the UNIT's
+sockets (`ExpansionDockAv`, the row's `dock_av`), and its own RF OUT carries nothing.
+
+- The unit's sockets are `DockAvPort` (phono) / `DockMultiAvPort` (the PC Engine's
+  5-pin DIN, `pce_av_plug`): `get_device()` is the docked console while the unit
+  carries it (`ExpansionDockAv.carrier`: docked and `ExpansionAv.passes`), else null;
+  saved under the unit (`save_owner`). HostLineOut's arrangement.
+- `AvGraph.own_links` drops a link whose `out` is `superseded`: an OUT of a console
+  whose `av_out_unit()` is a unit carrying it. Every reader of the graph then sees the
+  console only on the unit's leads.
+- Docking or undocking moves the console's outputs with no plug moving, so the unit
+  re-announces every cable in its sockets and in both consoles' (`settle`), and the
+  console has every set it reaches file it again (`refile_av_sinks`: lost, then found),
+  since a set stays on the input it first filed a machine on.
+- Stereo follows the unit: an AUDIO R jack or a DIN is stereo, the AV Booster's one
+  AUDIO is mono (`SystemAvPorts.is_stereo`).
+- The two share the EXT BUS (row `bus` = `pce_ext_bus`): a console with one takes no
+  other (`SystemExpansions.bus_taken`, `RetroExpansion._accepts_host`). The booster's
+  console socket is `pce_ext_bus`; a model without the bus says
+  `has_unit_socket("pce_ext_bus")` false and grows none.
+
+Also: NEC's AV cable (`pce_av_cable`, DIN to three phonos) is a GAME_LEADS lead for
+`pce_av_plug`, and a console model's `svideo_out_jack()` builds an S-VIDEO OUT the
+S-Video Cable takes to the set's S-VIDEO IN. `av_tests` `routing/` holds all of it (the
+PC Engine cases, the Super CD-ROM²'s DIN on a mod shell's variant, the booster in mono
+and the EXT BUS exclusivity, `an S-VIDEO OUT on a console ...`).
+
 ### The RETRO XR loudspeakers (2026-11-10)
 
 The satellite, subwoofer, both stands and the computer pair wear their RETRO XR models; the details (the phono jack in

@@ -140,6 +140,8 @@ func _ready() -> void:
 	# A unit whose LINE OUT carries its console's sound (the Sega CD Model 2's, with
 	# its MIXING input for a console that has a PHONES jack).
 	ExpansionAudio.build(self)
+	# A unit whose own A/V sockets carry the console docked in it (the CD-ROM²'s).
+	ExpansionDockAv.build(self)
 	_update_label()
 	_build_panel()
 
@@ -616,6 +618,10 @@ func _accepts_host(obj: Node3D) -> bool:
 	# The opening our plug goes up into is shut while its cover is on, as on the
 	# real console: the cover has to come off before the console stands on us.
 	if sys.port_cover_on(ExpansionCatalog.cover_socket_of(expansion_id)):
+		return false
+	# Its connector already taken by another unit (a PC Engine with an AV Booster in
+	# its EXT BUS does not dock in a CD-ROM²).
+	if sys.expansion_bus_taken(ExpansionCatalog.bus_of(expansion_id), self):
 		return false
 	return sys.systemid == ExpansionCatalog.host_of(expansion_id)
 
@@ -1476,6 +1482,7 @@ func drop_and_free() -> void:
 		_ethernet_port.drop_object()
 	ExpansionAv.drop_plugs(self)
 	ExpansionAudio.drop_plugs(self)
+	ExpansionDockAv.drop_plugs(self)
 	# The console's link port, and any lead in it, go back where they came from.
 	_release_link_port()
 	super.drop_and_free()
@@ -1496,6 +1503,11 @@ func on_av_topology_changed(_links: Array) -> void:
 ## ExpansionAudio's deferred refresh, called on the unit so a freed one drops it.
 func settle_line_out() -> void:
 	ExpansionAudio.settle(self)
+
+
+## ExpansionDockAv's deferred refresh, the same way.
+func settle_dock_av() -> void:
+	ExpansionDockAv.settle(self)
 
 
 ## The A/V IN the console's picture comes into, or null on a unit with none. With

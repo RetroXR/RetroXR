@@ -34,6 +34,13 @@
 ## today: the 32X's two sockets and the console's are all MultiAvPorts, the same
 ## cord-to-signal map, and one mini-DIN lead between two of them carries all of it.
 ##
+## ── A unit that takes the console's outputs over ────────────────────────────
+## A console docked in a unit with A/V sockets of its own (the PC Engine in its CD-ROM²)
+## is not a pass-through: no lead runs from the console to the unit. The unit's sockets
+## answer get_device() with the console (DockAvPort), so they read as the console's
+## own; and the console's real outputs are left out of every walk while the unit
+## carries it (ExpansionDockAv.superseded), so a set on its RF OUT loses it.
+##
 ## ── Several sockets through ──────────────────────────────────────────────────
 ## A pass-through can carry more than one socket on: the AV selector (AvSwitch)
 ## takes a phono trio per input and sends the SELECTED one's video, left and right
@@ -93,7 +100,12 @@ static func own_links(dev: Node3D) -> Array:
 		# the routing hot path.
 		if not plug.cable.has_method("links"):
 			continue
-		out.append_array(plug.cable.call("links"))
+		for link: Dictionary in plug.cable.call("links"):
+			# A console docked in a unit that carries its picture (ExpansionDockAv: the
+			# CD-ROM²) puts nothing out of its own sockets: the set is cabled to the unit.
+			if ExpansionDockAv.superseded(link["out"] as RcaPort):
+				continue
+			out.append(link)
 	return out
 
 

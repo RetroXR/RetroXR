@@ -251,6 +251,57 @@ func _print_legend(built: Array) -> void:
 		model.configure_av_legend(legend)
 
 
+## Whether the machine is heard in stereo now: its own sockets say (`stereo`), unless
+## it is docked in a unit whose sockets carry it (ExpansionDockAv), whose then do: a
+## PC Engine with one RF OUT is heard in stereo from its CD-ROM²'s AUDIO L and R.
+func is_stereo() -> bool:
+	var unit := ExpansionDockAv.unit_carrying(_host)
+	return ExpansionDockAv.stereo(unit) if unit != null else stereo
+
+
+## The S-VIDEO OUT, on hardware whose model has one (svideo_out_jack), or null. An
+## SvideoPort, OUT, named "SvideoOut": the S-Video Cable from it to a set's S-VIDEO IN
+## carries the picture, the phono AUDIO L / R beside it the sound.
+var svideo: SvideoPort = null
+
+
+## Build the S-VIDEO OUT where the model says its shell has one. Only on hardware that
+## wears sockets (asked from beside build), whose routing AvSource reads off all of the
+## machine's own sockets: this one is one more VIDEO output among them.
+func build_svideo() -> void:
+	var model := _host.get_model()
+	if model == null or is_instance_valid(svideo):
+		return
+	var seat: Dictionary = model.svideo_out_jack()
+	if seat.is_empty():
+		return
+	var scene: PackedScene = load("res://Scenes/Objects/cables/svideo_port.tscn")
+	if scene == null:
+		push_warning("[RetroSystem] svideo_port.tscn did not load; no S-VIDEO OUT built")
+		return
+	var port := scene.instantiate() as SvideoPort
+	port.name = "SvideoOut"
+	port.direction = RcaPort.Direction.OUT
+	_host.add_child(port)
+	var xf := model.global_transform
+	var n: Vector3 = (xf.basis.orthonormalized()
+		* (seat.get("normal", Vector3.BACK) as Vector3)).normalized()
+	var up_hint: Vector3 = xf.basis.orthonormalized() * (seat.get("up", Vector3.UP) as Vector3)
+	if absf(up_hint.normalized().dot(n)) > 0.99:
+		up_hint = xf.basis.orthonormalized() * Vector3.FORWARD
+	var x := up_hint.cross(n).normalized()
+	var at: Vector3 = xf * (seat.get("position", Vector3.ZERO) as Vector3)
+	port.global_transform = Transform3D(Basis(x, n.cross(x), n), at + n * float(seat.get("proud", 0.0)))
+	# A detailed shell moulds its own socket; the socket model drawn over it is a second
+	# one. A stand-in has none. A seat can say otherwise with `drawn`.
+	var jack := port.get_node_or_null("SvideoSocket") as Node3D
+	if jack != null:
+		jack.visible = not bool(seat.get("drawn", model.has_baked_shell()))
+	svideo = port
+	print("[RetroSystem] %s: S-VIDEO OUT built (%s)" % [_host.systemid,
+		"the shell draws it" if jack != null and not jack.visible else "socket drawn"])
+
+
 ## Called (through RetroSystem.on_av_topology_changed) by a CompositeCable whenever
 ## a plug is seated or pulled anywhere on it.
 ##
@@ -259,9 +310,21 @@ func _print_legend(built: Array) -> void:
 ## voices are then played AT that one speaker, which is what a mono feed into one
 ## input sounds like — two coincident sources sum, no downmix needed.
 func on_topology_changed() -> void:
-	var feed := AvSource.resolve(_host, stereo)
+	var feed := AvSource.resolve(_host, is_stereo())
 	cord_summary = feed.summary()
 	apply_feed(feed.video_sinks, feed.audio_sink, feed.left, feed.right)
+
+
+## Have every sink file this machine again: lost, then found, so a set it stays on
+## works out afresh which of its inputs that is. A sink is otherwise told only when the
+## machine arrives or leaves, and a machine whose outputs moved under it while the set
+## stayed its sink (docked in a CD-ROM², whose own lead is on another input of the same
+## set: ExpansionDockAv) would stay filed on the old input.
+func refile_sinks() -> void:
+	for sink in sinks:
+		if is_instance_valid(sink):
+			sink.on_av_source_lost(_host)
+			sink.on_av_source_found(_host)
 
 
 func apply_feed(video_devs: Array[RetroTV], audio_dev: Node3D, l: int, r: int) -> void:

@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="1_rcaport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/dock_av_port.gd" id="2_script"]
+
+; A phono socket on an expansion unit whose picture or sound is the console's docked in
+; it (DockAvPort): the plain phono socket with its device answered by ExpansionDockAv.
+; Built OUT with its channel set by ExpansionDockAv from the unit's row (`dock_av`).
+[node name="DockAvPort" instance=ExtResource("1_rcaport")]
+script = ExtResource("2_script")
+direction = 0

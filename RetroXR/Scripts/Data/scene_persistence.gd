@@ -315,6 +315,7 @@ const N64_AV_CABLE_SCENE     := "res://Scenes/Objects/system_models/nintendo_64/
 const GENESIS_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis_av_cable.tscn"
 const SEGA32X_VIDEO_LINK_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_video_link_cable.tscn"
 const GENESIS1_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn"
+const PCE_AV_CABLE_SCENE := "res://Scenes/Objects/cables/pce_av_cable.tscn"
 const SEGA32X_CONVERSION_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn"
 const PS2_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/ps2_av_cable.tscn"
 const DC_AV_CABLE_SCENE      := "res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn"
@@ -552,6 +553,9 @@ const LEAD_SCENES := {
 	# The Model 1's own lead, and Sega's Conversion Cable between a Model 1 and the
 	# Video Link Cable (AvAdapter: its socket is saved under it, CompositeCable._seat_of).
 	"genesis1_av_cable": GENESIS1_AV_CABLE_SCENE,
+	# NEC's AV cable: the PC Engine's 5-pin DIN to three phonos (a mod's SuperGrafx,
+	# the Super CD-ROM²'s AV OUT).
+	"pce_av_cable": PCE_AV_CABLE_SCENE,
 	"sega32x_conversion_cable": SEGA32X_CONVERSION_CABLE_SCENE,
 	"dc_av_cable": DC_AV_CABLE_SCENE,
 	"ps2_av_cable": PS2_AV_CABLE_SCENE,

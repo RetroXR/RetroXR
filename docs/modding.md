@@ -626,6 +626,27 @@ another depth), `connector`/`seat_yaw` place a unit that goes in a cartridge slo
 mouth, +Y toward the plug's latch, the origin on the mouth's face. The socket then
 draws nothing of its own. One mod holds a unit's shell.
 
+**A unit the set is cabled to** (the CD-ROM² Interface Unit, the Super CD-ROM², the
+AV Booster) has `dock_av`: its A/V OUT sockets, which carry the console docked in or
+on it, and while they do the console's own outputs (its RF OUT) carry nothing.
+
+```gdscript
+"dock_av": {
+    "VideoOut":  {"connector": "composite_plug", "channel": "video"},
+    "AudioLOut": {"connector": "composite_plug", "channel": "audio_l"},
+    "AudioROut": {"connector": "composite_plug", "channel": "audio_r"},
+}
+# or one DIN: {"AvOut": {"connector": "pce_av_plug"}}
+```
+
+`connector` is `composite_plug` (one phono, `channel` `video`, `audio_l` or
+`audio_r`; no `audio_r` means mono) or a multi-way socket (`pce_av_plug`). Each
+socket goes where the shell has an empty named `<name>Port` (`VideoOutPort`,
+`AvOutPort`, on the face of the jack's mouth), else at the spec's `at` (a `Vector3`
+in the shell GLB's frame), else across the back of the box. It faces out of the
+face of the unit's `size` box nearest that point (a DIN stands key up); add
+`"drawn": false` to have the game draw the jack. Set it on
+the row or per variant (`"variants": {"super": {"dock_av": {...}}}`).
 **A card that goes in place of a cover** (a GameCube's Serial Port 1, a fat PS2's
 EXPANSION BAY) is the console mod's business. Its model places the card's socket
 in `configure_unit_socket(socket_id, socket)` and, if the shell has a cover there,
@@ -1143,6 +1164,7 @@ are `RcaPlug` (an A/V lead) and `LinkPlug` (a link lead).
 | `n64_av_plug` | Nintendo Multi Out (Super NES, Nintendo 64, GameCube) |
 | `wii_av_plug` | the Wii's AV Multi Out (the same shell, other pins) |
 | `dc_av_plug`, `genesis_av_plug` | Dreamcast AV OUT; Genesis Model 2 A/V OUT (a Saturn mod uses it too) |
+| `pce_av_plug` | the PC Engine's 5-pin DIN AV OUT (SuperGrafx, CoreGrafx, the Super CD-ROM²): NEC's AV cable, `pce_av_cable`, video and stereo to three phonos. Put `Scenes/Objects/cables/pce_av_port.tscn` on the console (see below) |
 | `ps2_av_multi` | PlayStation and PlayStation 2 AV MULTI OUT |
 | `link_plug`, `gg_link_plug`, `ws_link_plug`, `comlynx_plug`, `ngp_link_plug`, `vb_link_plug` | handheld link sockets |
 | `psx_link_plug`, `saturn_link_plug`, `jag_link_plug`, `ilink_plug` | console link sockets |
@@ -1183,7 +1205,16 @@ api.register_model({"id": "xenu.ps2:scph30001r", "platform": "ps2", ...,
 ```
 
 `"composite_plug"` in the list means phono jacks; a row with no `sockets` at all is
-taken to wear them, as the stand-in box does. Its controller port is its
+taken to wear them, as the stand-in box does. A console whose A/V OUT is one
+multi-way socket wears it from its model: `av_ports_are_multi_way()` true,
+`av_multi_port_scene()` the socket's scene (`pce_av_port.tscn` for the PC Engine
+DIN, +Z out of the panel, +Y down), `av_port_channels()` what its cords carry
+(`[VIDEO, AUDIO_L, AUDIO_R]`), and `configure_av_ports(ports)` places `ports[0]` at
+the model's marker; the row lists the connector (`["pce_av_plug"]`), which also
+puts the game's lead on the card. An S-VIDEO OUT beside the phonos (the PC-FX's)
+comes from `svideo_out_jack()`, returning `{"position", "normal"}` (and optionally
+`"up"`, `"proud"`, `"drawn"`) in the model's frame; list `"svideo_plug"` and the
+card offers the S-Video Cable. Its controller port is its
 platform's and is not listed (a model whose ports are not overrides
 `get_controller_connector()`). The first time the console is built, its mod's page
 in the MODS tab says if the list and the console disagree.

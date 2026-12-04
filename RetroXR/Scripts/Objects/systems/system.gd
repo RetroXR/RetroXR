@@ -565,6 +565,8 @@ func _ready() -> void:
 	# nothing plays until a lead is run to the set, as it did on the real thing.
 	if _model.uses_av_ports():
 		_av.build()
+		# An S-VIDEO OUT beside them, on the model that has one (the PC-FX's).
+		_av.build_svideo()
 		# A console wired to its RF lead (a 2600's, a 5200's): the lead's console end
 		# goes in the RfOut just built.
 		_rf_lead.spawn()
@@ -3018,7 +3020,21 @@ func controls_state() -> Dictionary:
 ## AvSource.resolve is given. A mono machine's one audio cord is not "crossed" in
 ## whichever jack it lands (TvPanel.miswired).
 func av_is_stereo() -> bool:
-	return _av_stereo
+	return _av.is_stereo()
+
+
+## The expansion unit whose own A/V sockets carry this machine's picture and sound now
+## (ExpansionDockAv: the CD-ROM² it is docked in), or null. While there is one, this
+## machine's own outputs carry nothing (AvGraph leaves them out).
+func av_out_unit() -> RetroExpansion:
+	return ExpansionDockAv.unit_carrying(self)
+
+
+## Re-resolve where the picture and sound go and have every set it reaches file it
+## again (SystemAvPorts.refile_sinks): its outputs moved without a plug moving.
+func refile_av_sinks() -> void:
+	_av.on_topology_changed()
+	_av.refile_sinks()
 
 
 ## POWER to a position, for the menu's switch. A handheld's power is a slide, and
@@ -3410,6 +3426,12 @@ func _build_builtin_ethernet_port() -> void:
 ## The units themselves, for whoever needs the objects rather than the names.
 func get_expansions() -> Array[RetroExpansion]:
 	return _expansions.units()
+
+
+## Whether a unit other than `by` already takes this console's `bus` connector
+## (ExpansionCatalog's `bus`: the PC Engine's EXT BUS).
+func expansion_bus_taken(bus: String, by: Node3D) -> bool:
+	return _expansions.bus_taken(bus, by)
 
 
 # ── Expansion launch ──────────────────────────────────────────────────────────

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/pce_av_port.tscn" id="1_pceport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/dock_multi_av_port.gd" id="2_script"]
+
+; The PC Engine's 5-pin DIN AV OUT on an expansion unit, carrying the console docked in
+; it (DockMultiAvPort): the Super CD-ROM²'s. The console's own socket (pce_av_port.tscn)
+; with its device answered by ExpansionDockAv. `connector` is written here as well as in
+; the base scene: a script swapped onto an instance keeps it only if it is said again.
+[node name="PceAvDockPort" instance=ExtResource("1_pceport")]
+script = ExtResource("2_script")
+connector = "pce_av_plug"

@@ -1,0 +1,89 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="1_snapzone"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/multi_av_port.gd" id="2_portscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="3_snaphigh"]
+
+; The plug's own body, so the ghost reads as "the round plug goes here": the DIN
+; plug's moulding is about 16 mm round.
+[sub_resource type="CylinderMesh" id="CylinderMesh_plug_ghost"]
+top_radius = 0.008
+bottom_radius = 0.008
+height = 0.02
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="Mat_plug_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.45)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_jack_ring"]
+albedo_color = Color(0.72, 0.72, 0.7, 1)
+metallic = 0.85
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_jack_face"]
+albedo_color = Color(0.04, 0.04, 0.045, 1)
+roughness = 0.8
+
+[sub_resource type="CylinderMesh" id="CylMesh_jack_ring"]
+material = SubResource("Mat_jack_ring")
+top_radius = 0.0078
+bottom_radius = 0.0078
+height = 0.001
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="CylMesh_jack_face"]
+material = SubResource("Mat_jack_face")
+top_radius = 0.0064
+bottom_radius = 0.0064
+height = 0.0012
+radial_segments = 24
+
+; NEC's A/V OUT -- the round 5-pin DIN (180 degrees) on the PC Engine CoreGrafx, the
+; SuperGrafx, the Super CD-ROM² and the Duo: composite video, left and right audio, +5 V
+; and ground. Takes only "pce_av_plug", NEC's AV cable (pce_av_cable.tscn); the Genesis
+; Model 1's 8-pin DIN is the same shell with other pins, and a lead for one is no lead
+; for the other.
+;
+; A MultiAvPort, so the cord index decides the signal: cord 0 yellow VIDEO, 1 white L,
+; 2 red R. A console with this socket says av_ports_are_multi_way() and names this scene
+; in av_multi_port_scene(); its av_port_channels() say whether it is stereo (the
+; CoreGrafx's sound on both pins is mono, the SuperGrafx's stereo). The zone sits where a
+; seated plug's ORIGIN belongs -- its moulded body's front face, which stops on the
+; panel -- placed by the model, its +Z out of the panel and its +Y DOWN (the plug's snap
+; grab point carries a half turn about X, so the plug then stands key up).
+;
+; grab_distance 25 mm, as the Genesis's: an empty socket with a long reach swallows
+; clicks meant for the jacks beside it.
+[node name="PceAvPort" instance=ExtResource("1_snapzone")]
+grab_distance = 0.025
+script = ExtResource("2_portscript")
+connector = "pce_av_plug"
+
+[node name="SnapHighlight" type="Node3D" parent="."]
+script = ExtResource("3_snaphigh")
+
+; Back along -Z from the mating face, where the body sits once seated. A cylinder
+; stands along Y, so it is laid over onto Z.
+[node name="HighlightMesh" type="MeshInstance3D" parent="SnapHighlight"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.01)
+mesh = SubResource("CylinderMesh_plug_ghost")
+surface_material_override/0 = SubResource("Mat_plug_ghost")
+
+; The socket drawn, for a face that moulds none (MultiAvPort.draw_jack): the metal ring
+; and the black insert of a DIN socket. HIDDEN here: a console's or a unit's shell
+; moulds its own. Its origin is the panel face, 0.5 mm behind the zone.
+[node name="PanelJack" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0005)
+visible = false
+
+[node name="Ring" type="MeshInstance3D" parent="PanelJack"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+mesh = SubResource("CylMesh_jack_ring")
+
+[node name="Face" type="MeshInstance3D" parent="PanelJack"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.0001)
+mesh = SubResource("CylMesh_jack_face")

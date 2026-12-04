@@ -58,6 +58,11 @@ const LABELS := {
 	# Conversion Cable (600-6412) are the plugs that fit it.
 	"genesis1_av_plug": "a Sega Model 1 A/V OUT plug (8-pin DIN)",
 	"ps2_av_multi": "a PlayStation 2 AV MULTI plug",
+	# NEC's A/V OUT on the PC Engine CoreGrafx, the SuperGrafx, the Super CD-ROM² and
+	# the Duo: a 5-pin DIN (180 degrees) carrying composite video and left and right
+	# audio (with +5 V and ground), which NEC's AV cable takes to a yellow, a white and a
+	# red phono. pce_av_port.tscn is the socket, pce_av_cable.tscn the lead.
+	"pce_av_plug": "a PC Engine AV plug (5-pin DIN)",
 	"link_plug": "a Game Boy Color link plug",
 	"agb_link_plug": "a Game Boy Advance link plug",
 	"dmg_link_plug": "an original Game Boy link plug",
@@ -270,6 +275,9 @@ const GAME_LEADS := {
 	# The Model 1's own lead for a mod's Model 1 (the game has no model of it).
 	"genesis1_av_plug": {"spawn": "genesis1_av_cable", "label": "Video Monitor Cable (Model 1)"},
 	"wii_av_plug": {"spawn": "wii_av_cable", "label": "AV Cable"},
+	# NEC's AV cable, for a mod's SuperGrafx or CoreGrafx and the Super CD-ROM²'s AV OUT
+	# (the game has no model of any of them).
+	"pce_av_plug": {"spawn": "pce_av_cable", "label": "PC Engine AV Cable"},
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.

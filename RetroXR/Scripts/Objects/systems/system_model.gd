@@ -635,6 +635,22 @@ func phones_with_av_ports() -> bool:
 	return false
 
 
+## Where this shell's S-VIDEO OUT is, or {} for hardware without one (the default).
+##
+## `{"position": Vector3, "normal": Vector3}` in THIS node's frame: the middle of the
+## socket's mouth on the shell's face and that face's outward normal, as
+## headphone_jack(). Optional: `up` (the key's side, default +Y), `proud` (how far off
+## the face the zone stands, where the S-Video plug's nose stops; default 0) and `drawn`
+## (whether the shell moulds the socket; default has_baked_shell(): the socket's own
+## model is drawn only on a stand-in). SystemAvPorts.build_svideo builds an SvideoPort
+## OUT named "SvideoOut" there, on hardware that wears A/V sockets
+## (av_port_channels): the game's S-Video Cable from it to a set's S-VIDEO IN carries
+## the picture, the machine's phono AUDIO L / R the sound. List "svideo_plug" in the
+## row's `sockets`. The PC-FX's.
+func svideo_out_jack() -> Dictionary:
+	return {}
+
+
 ## Where this shell's EXT.2 accessory socket is, or {} for hardware without one.
 ## Same form as headphone_jack(). The Game Boy Advance SP's: it has no jack, and
 ## its headphone adapter (PhonesAdapter) plugs in here instead.
@@ -999,6 +1015,14 @@ func configure_expansion_socket(_socket: Node3D) -> void:
 ## Model 2's receptacle takes it on the drive's left wall, whatever the console's width).
 func expansion_foot(aabb: AABB) -> Vector3:
 	return Vector3(0.0, aabb.position.y, 0.0)
+
+
+## Whether this console has the connector a unit's own socket stands for
+## (ExpansionCatalog's row `socket`). True by default: every console of the platform
+## grows it. A model of a console without it says false, and grows no socket: the
+## TurboGrafx-16 has no PC Engine EXT BUS ("pce_ext_bus", the AV Booster's).
+func has_unit_socket(_socket_id: String) -> bool:
+	return true
 
 
 ## Place a socket of a unit's own (ExpansionCatalog's row `socket`), which RetroSystem

@@ -342,6 +342,12 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Extension Spacer (Model 1)", "spawn": "sega_cd2_spacer"},
 		{"kind": "peripheral", "label": "Sound Mixing Cable", "spawn": "sega_cd_mixing_cable"},
 	],
+	# With a PC Engine docked, the set is cabled to the CD-ROM² (ExpansionDockAv): the
+	# Interface Unit's phono jacks take the Composite Cable, and the SUPER CD-ROM²'s 5-pin
+	# DIN AV OUT (a mod's shell) NEC's AV cable. On the CD-ROM²'s card, after the unit.
+	"tg-cd": [
+		{"kind": "peripheral", "label": "PC Engine AV Cable", "spawn": "pce_av_cable"},
+	],
 	# A cabinet's bay is its own object now (ArcadeBayUnit), and the harness lead joins one standing
 	# elsewhere to a cabinet. Every cabinet's card offers every kind: a bay clipped into another kind's
 	# cabinet is what makes the cabinet play that system.
@@ -906,6 +912,10 @@ static func _items_for(systemid: String) -> Array:
 		var spawn := str(lead["spawn"])
 		if not _listed(items, spawn) and not _listed(mod_rows, spawn):
 			items.append({"kind": "peripheral", "label": str(lead["label"]), "spawn": spawn})
+	# A console with an S-VIDEO OUT of its own (a mod's PC-FX) takes the room's S-Video
+	# Cable: a room lead, so no socket's game lead names it, but the card says it fits.
+	if sockets.has("svideo_plug") and not _listed(items, "svideo_cable"):
+		items.append({"kind": "peripheral", "label": "S-Video Cable", "spawn": "svideo_cable"})
 	# And the S-Video and component leads off the same socket, which no mod lead
 	# replaces: a different cable, not a stand-in (Connectors.BETTER_LEADS).
 	for socket: String in sockets:

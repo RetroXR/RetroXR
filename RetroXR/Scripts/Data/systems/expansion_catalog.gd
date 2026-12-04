@@ -111,6 +111,16 @@
 ##               A/V IN takes the Genesis's A/V OUT through Sega's Video Link Cable
 ##               and its A/V OUT goes to the set (ExpansionAv, AvGraph).
 ##               Absent, the unit has no A/V sockets.
+##   dock_av     for a unit whose OWN A/V sockets carry the console docked in it, the
+##               console's own outputs then carrying nothing (ExpansionDockAv): the PC
+##               Engine CD-ROM²'s phono VIDEO and AUDIO L / R, the Super CD-ROM²'s 5-pin
+##               DIN. {socket name: {connector, channel, at, drawn}}: `connector`
+##               "composite_plug" (with `channel` "video", "audio_l" or "audio_r") or
+##               "pce_av_plug"; `at` where the shell draws it, a point in its GLB frame
+##               (an empty named "<socket name>Port" in the shell wins; neither, the
+##               back of the box). The socket name is saved: never renamed. A mod's
+##               shell sets its own, per variant. Absent, the console's own outputs
+##               stay its picture.
 ##   access_led  which of the core's LEDs (libretro's LED interface) is the unit's
 ##               ACCESS lamp, its shell's `AccessLed` mesh: 0 for snes9x's Satellaview,
 ##               1 for genesis_plus_gx's Sega CD (whose LED 0 is the Z80 running,
@@ -161,6 +171,10 @@
 ##               a cartridge goes in and out of the slot behind the lid. The console
 ##               grows the socket (RetroSystem._build_unit_sockets) and the model
 ##               places it (RetroSystemModel.configure_unit_socket). Absent, "".
+##   bus         the console connector the unit takes, for units that share one: a
+##               console with a unit of that bus on it takes no other. The PC Engine's
+##               EXT BUS ("pce_ext_bus"): the CD-ROM²'s Interface Unit and the AV
+##               Booster. Absent, "".
 ##   ethernet_port
 ##               a network adapter's RJ45 socket, on the face left outside the
 ##               console, and the link-bus port its core attaches the cable on:
@@ -268,6 +282,7 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/sega_saturn_ultraman_rom.gd"),
 	preload("res://Scripts/Data/systems/expansions/sega_saturn_vcd_card.gd"),
 	preload("res://Scripts/Data/systems/expansions/pc_engine_cd.gd"),
+	preload("res://Scripts/Data/systems/expansions/pce_av_booster.gd"),
 	preload("res://Scripts/Data/systems/expansions/jaguar_cd.gd"),
 	preload("res://Scripts/Data/systems/expansions/ereader.gd"),
 	preload("res://Scripts/Data/systems/expansions/ereader_plus.gd"),
@@ -288,7 +303,7 @@ const _ORDER: Array = [
 	"sega_cd", "sega_cd_ram_cart", "sega_32x", "sonic_knuckles", "power_base_converter", "fm_sound_unit",
 	"sega_saturn_ram_cart", "sega_saturn_extram_1m", "sega_saturn_extram_4m",
 	"sega_saturn_kof95_rom", "sega_saturn_ultraman_rom", "sega_saturn_vcd_card",
-	"pc_engine_cd", "jaguar_cd", "ereader", "ereader_plus", "ereader_usa",
+	"pc_engine_cd", "pce_av_booster", "jaguar_cd", "ereader", "ereader_plus", "ereader_usa",
 	"gamecube_broadband_adapter", "ps2_network_adapter", "game_boy_player",
 ]
 
@@ -426,8 +441,10 @@ const FIELDS := {
 	"av_socket": "",
 	"av_in": null,
 	"av_out": null,
+	"dock_av": {},
 	"cap_color": Color(0, 0, 0, 0),
 	"socket": "",
+	"bus": "",
 	"cover_socket": "",
 	"ethernet_port": -1,
 	"jack": null,
@@ -512,6 +529,9 @@ const _SHELL_FIELDS := {
 	# Where the shell draws its A/V IN and A/V OUT (ExpansionAv), on a unit whose
 	# row has them.
 	"av_in": TYPE_VECTOR3, "av_out": TYPE_VECTOR3,
+	# The unit's own A/V sockets for the console docked in it (ExpansionDockAv), on a
+	# unit that has them: each market's molding has its own.
+	"dock_av": TYPE_DICTIONARY,
 	# Where the shell's link socket and plug are -- on a unit whose row has them;
 	# a shell does not give a unit a socket its hardware never had.
 	"link_socket": TYPE_TRANSFORM3D, "link_plug": TYPE_VECTOR3,
@@ -600,6 +620,14 @@ static func av_jack_of(id: String, which: String) -> Variant:
 	return _field(id, which)
 
 
+## The unit's own A/V sockets for the console docked in it (the row docs' `dock_av`),
+## {socket name: spec}, or {} for a unit whose console keeps its own outputs. `id` may
+## be a shell_key, for a variant whose molding has sockets of its own.
+static func dock_av_of(id: String) -> Dictionary:
+	var jacks: Variant = _field(id, "dock_av")
+	return (jacks as Dictionary).duplicate(true) if jacks is Dictionary else {}
+
+
 ## The socket that carries the console's link port up through the unit (the row
 ## docs' `link_socket`), or null for a unit that passes none through.
 static func link_socket_of(id: String) -> Variant:
@@ -674,6 +702,11 @@ static func _check_shell_fields(fields: Dictionary, checked: Dictionary) -> Stri
 			value = float(value)
 		if typeof(value) != _SHELL_FIELDS[key]:
 			return "%s is the wrong type" % key
+		if key == "dock_av":
+			var why := ExpansionDockAv.problem(value)
+			if not why.is_empty():
+				return why
+			value = (value as Dictionary).duplicate(true)
 		checked[key] = value
 	if checked.has("shell"):
 		var shell := str(checked["shell"])
@@ -1316,6 +1349,11 @@ static func host_takes_top_unit(host: String) -> bool:
 		if mount_of(id) == MOUNT_ABOVE and socket_of(id).is_empty():
 			return true
 	return false
+
+
+## The console connector a unit takes, when units share one (the row docs' `bus`), or "".
+static func bus_of(id: String) -> String:
+	return str(_field(id, "bus"))
 
 
 ## Which console socket a MOUNT_ABOVE unit goes into: "" for the ExpansionSocket
