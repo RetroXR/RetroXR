@@ -302,7 +302,12 @@ jobs:
           grep -aE "SCRIPT ERROR|Parse Error|SHADER ERROR|Failed to load|Failed to instantiate" import-editor2.log \
             | grep -avE "xrCreateInstance|\.NET Sdk|xr_staging_shim" \
             > errors.log || true
-          if [ -s errors.log ]; then cat errors.log; echo "::error::import reported errors"; exit 1; fi
+          if [ -s errors.log ]; then
+            cat errors.log
+            # What a script error does not say: why an extension (and the classes it adds) is missing.
+            grep -ahiE "GDExtension|dlopen|Library not loaded|image not found|code signature|incompatible|Can't open dynamic library" import-*.log | sort | uniq -c | head -40 || true
+            echo "::error::import reported errors"; exit 1
+          fi
           echo "import clean"
 
       # Bounded, because there is no timeout on a step by default and the job
@@ -601,7 +606,12 @@ jobs:
           # none is excused - a load failure here is a real one.
           grep -aE "SCRIPT ERROR|Parse Error|SHADER ERROR|Failed to load|Failed to instantiate" import-editor2.log \
             | grep -avE "xrCreateInstance|\.NET Sdk|xr_staging_shim" > errors.log || true
-          if [ -s errors.log ]; then cat errors.log; echo "::error::import reported errors"; exit 1; fi
+          if [ -s errors.log ]; then
+            cat errors.log
+            # What a script error does not say: why an extension (and the classes it adds) is missing.
+            grep -ahiE "GDExtension|dlopen|Library not loaded|image not found|code signature|incompatible|Can't open dynamic library" import-*.log | sort | uniq -c | head -40 || true
+            echo "::error::import reported errors"; exit 1
+          fi
           echo "import clean"
 
       - name: Export the Windows desktop build
@@ -965,7 +975,12 @@ jobs:
           pass editor2 --editor --quit
           grep -aE "SCRIPT ERROR|Parse Error|SHADER ERROR|Failed to load|Failed to instantiate" import-editor2.log \
             | grep -avE "xrCreateInstance|\.NET Sdk|xr_staging_shim" > errors.log || true
-          if [ -s errors.log ]; then cat errors.log; echo "::error::import reported errors"; exit 1; fi
+          if [ -s errors.log ]; then
+            cat errors.log
+            # What a script error does not say: why an extension (and the classes it adds) is missing.
+            grep -ahiE "GDExtension|dlopen|Library not loaded|image not found|code signature|incompatible|Can't open dynamic library" import-*.log | sort | uniq -c | head -40 || true
+            echo "::error::import reported errors"; exit 1
+          fi
           echo "import clean"
 
       - name: Export the Linux build
@@ -1182,7 +1197,12 @@ jobs:
           pass editor2 --editor --quit
           grep -aE "SCRIPT ERROR|Parse Error|SHADER ERROR|Failed to load|Failed to instantiate" import-editor2.log \
             | grep -avE "xrCreateInstance|\.NET Sdk|xr_staging_shim" > errors.log || true
-          if [ -s errors.log ]; then cat errors.log; echo "::error::import reported errors"; exit 1; fi
+          if [ -s errors.log ]; then
+            cat errors.log
+            # What a script error does not say: why an extension (and the classes it adds) is missing.
+            grep -ahiE "GDExtension|dlopen|Library not loaded|image not found|code signature|incompatible|Can't open dynamic library" import-*.log | sort | uniq -c | head -40 || true
+            echo "::error::import reported errors"; exit 1
+          fi
           echo "import clean"
 
       - name: Export the macOS build
