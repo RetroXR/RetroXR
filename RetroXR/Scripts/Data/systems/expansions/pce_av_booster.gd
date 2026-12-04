@@ -7,9 +7,11 @@ extends RefCounted
 const ID := "pce_av_booster"
 
 # The original PC Engine (PI-TG001) has RF OUT and nothing else; the AV Booster plugs
-# into its EXT BUS at the back and puts its picture and sound out of phono jacks:
-# VIDEO and one AUDIO, since the EXT BUS carries the composite video and the console's
-# mixed MONO sound (pce.nesdev.org's EXT BUS pinout: CompV, Audio-C). With it in, the
+# into its EXT BUS at the back and puts its picture and sound out of three phono jacks:
+# VIDEO, AUDIO L (marked MONO) and AUDIO R. The EXT BUS carries the composite video and
+# the CPU's stereo sound (pce.nesdev.org's EXT BUS pinout: CompV, Audio-L and Audio-R;
+# Audio-C is only mixed into the console's own mono RF output), so the booster is the
+# original PC Engine heard in stereo. With it in, the
 # set is cabled to the booster (ExpansionDockAv) and the console's RF OUT carries
 # nothing here. It takes no media and runs off the console.
 #
@@ -21,7 +23,7 @@ const ID := "pce_av_booster"
 # other (SystemExpansions.bus_taken).
 #
 # The plain box: a card's frame (RetroSystem seats it through the back, its +Y out of
-# the console), its two jacks on the face that stands out. A mod dresses it
+# the console), its three jacks on the face that stands out. A mod dresses it
 # (override_expansion_shell: shell, size, `dock_av` with each jack's `at` or a
 # "<name>Port" empty), as xenu.pcecd dresses pc_engine_cd.
 const ROW := {
@@ -34,7 +36,12 @@ const ROW := {
 	"loader": MediaDimensions.LOADER_NONE,
 	"dock_av": {
 		"VideoOut": {"connector": "composite_plug", "channel": "video"},
-		"AudioOut": {"connector": "composite_plug", "channel": "audio_l"},
+		# The white jack is marked L (MONO): on the hardware, a lead in it alone carries
+		# both channels. The game does not model that for a stereo source's jacks (AvSource
+		# plays a lone L cord on its one speaker), so here, as on any stereo console, the
+		# white cord alone is the left channel.
+		"AudioLOut": {"connector": "composite_plug", "channel": "audio_l"},
+		"AudioROut": {"connector": "composite_plug", "channel": "audio_r"},
 	},
 }
 

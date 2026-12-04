@@ -767,8 +767,12 @@ sockets (`ExpansionDockAv`, the row's `dock_av`), and its own RF OUT carries not
   re-announces every cable in its sockets and in both consoles' (`settle`), and the
   console has every set it reaches file it again (`refile_av_sinks`: lost, then found),
   since a set stays on the input it first filed a machine on.
-- Stereo follows the unit: an AUDIO R jack or a DIN is stereo, the AV Booster's one
-  AUDIO is mono (`SystemAvPorts.is_stereo`).
+- Stereo follows the unit: an AUDIO R jack or a DIN is stereo (`SystemAvPorts.is_stereo`).
+  The AV Booster has VIDEO, AUDIO L and AUDIO R, as the PI-AD2 does: the EXT BUS carries
+  the CPU's Audio-L and Audio-R (pce.nesdev.org's EXT BUS pinout; Audio-C is mixed only
+  into the console's own mono output), so it is stereo (it had one mono AUDIO until
+  2026-12-04). Its white jack is marked L (MONO); a lone L cord is not summed to mono,
+  as on any stereo source.
 - The two share the EXT BUS (row `bus` = `pce_ext_bus`): a console with one takes no
   other (`SystemExpansions.bus_taken`, `RetroExpansion._accepts_host`). The booster's
   console socket is `pce_ext_bus`; a model without the bus says
@@ -777,7 +781,7 @@ sockets (`ExpansionDockAv`, the row's `dock_av`), and its own RF OUT carries not
 Also: NEC's AV cable (`pce_av_cable`, DIN to three phonos) is a GAME_LEADS lead for
 `pce_av_plug`, and a console model's `svideo_out_jack()` builds an S-VIDEO OUT the
 S-Video Cable takes to the set's S-VIDEO IN. `av_tests` `routing/` holds all of it (the
-PC Engine cases, the Super CD-ROM²'s DIN on a mod shell's variant, the booster in mono
+PC Engine cases, the Super CD-ROM²'s DIN on a mod shell's variant, the booster in stereo
 and the EXT BUS exclusivity, `an S-VIDEO OUT on a console ...`).
 
 ### The RETRO XR loudspeakers (2026-11-10)

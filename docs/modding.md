@@ -629,6 +629,9 @@ draws nothing of its own. One mod holds a unit's shell.
 **A unit the set is cabled to** (the CD-ROM² Interface Unit, the Super CD-ROM², the
 AV Booster) has `dock_av`: its A/V OUT sockets, which carry the console docked in or
 on it, and while they do the console's own outputs (its RF OUT) carry nothing.
+The CD-ROM² and the AV Booster both have the three phonos below (a shell names their
+mouths `VideoOutPort`, `AudioLOutPort`, `AudioROutPort`), so a booster is stereo; a mod's
+Super CD-ROM² variant gives its DIN instead.
 
 ```gdscript
 "dock_av": {

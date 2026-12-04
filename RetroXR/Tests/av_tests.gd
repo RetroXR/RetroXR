@@ -202,7 +202,7 @@ func _run() -> void:
 		["routing/a PC Engine docked in the CD-ROM² is seen through the unit's jacks, not its own", _r_pce_cd_dock],
 		["routing/the Super CD-ROM²'s DIN AV OUT carries the docked console", _r_pce_cd_super_din],
 		["routing/a mod's dock sockets are checked when its shell is registered", _r_pce_cd_dock_fields],
-		["routing/the AV Booster's jacks carry the PC Engine it is in, in mono", _r_pce_av_booster],
+		["routing/the AV Booster's jacks carry the PC Engine it is in, in stereo", _r_pce_av_booster],
 		["routing/the AV Booster and the CD-ROM² share the EXT BUS, and a console without one takes no booster", _r_pce_ext_bus],
 		["routing/an S-VIDEO OUT on a console takes the S-Video Cable to the set's S-VIDEO IN", _r_console_svideo_out],
 		["routing/the primitive Genesis box wears the mini-DIN and takes both 32X leads", _r_genesis_box_minidin],
@@ -5201,7 +5201,8 @@ func _r_pce_cd_dock_fields() -> void:
 	ExpansionCatalog.drop_mod("test.pcecd")
 
 
-## The AV Booster in a stand-in PC Engine's EXT BUS: VIDEO and one AUDIO.
+## The AV Booster in a stand-in PC Engine's EXT BUS: VIDEO, AUDIO L and AUDIO R (the EXT
+## BUS carries the CPU's Audio-L and Audio-R).
 func _r_pce_av_booster() -> void:
 	var tv := _tv()
 	var pce := await _tg16()
@@ -5210,24 +5211,27 @@ func _r_pce_av_booster() -> void:
 	_ok(socket != null, "a PC Engine grows its EXT BUS socket")
 	var booster := await _nec_unit("pce_av_booster", pce)
 	var v := booster.get_node_or_null("VideoOut") as DockAvPort
-	var a := booster.get_node_or_null("AudioOut") as DockAvPort
-	_ok(v != null and a != null and a.channel == RcaPort.Channel.AUDIO_L, "the booster has VIDEO and one AUDIO")
-	if socket == null or v == null:
+	var a := booster.get_node_or_null("AudioLOut") as DockAvPort
+	var r := booster.get_node_or_null("AudioROut") as DockAvPort
+	_ok(v != null and a != null and r != null and a.channel == RcaPort.Channel.AUDIO_L
+		and r.channel == RcaPort.Channel.AUDIO_R, "the booster has VIDEO, AUDIO L and AUDIO R")
+	_ok(booster.get_node_or_null("AudioOut") == null, "and no lone AUDIO")
+	if socket == null or v == null or r == null:
 		return
-	_ok(not ExpansionDockAv.stereo(booster), "and is mono")
+	_ok(ExpansionDockAv.stereo(booster), "and is stereo")
 	var own := _out_ports(pce)
 	var own_lead := await _lead([[0, own[0], _input_ports(tv, RetroTV.Source.COMPOSITE_1)[0]]])
 	var ins := _input_ports(tv, RetroTV.Source.COMPOSITE_4)
-	var lead := await _lead([[0, v, ins[0]], [1, a, ins[1]]])
+	var lead := await _lead([[0, v, ins[0]], [1, a, ins[1]], [2, r, ins[2]]])
 	_check_eq(_which_input(tv, pce), RetroTV.Source.COMPOSITE_1, "control: loose, the booster carries nothing")
 	_ok(socket.snap_filter.call(booster), "the EXT BUS takes the booster")
 	socket.pick_up_object(booster)
 	await _wait(40)
 	_ok(pce.get_expansions().has(booster) and pce.av_out_unit() == booster, "in, it carries the console")
 	_check_eq(_which_input(tv, pce), RetroTV.Source.COMPOSITE_4, "the set files the console on the booster's input")
-	_ok(not pce.av_is_stereo(), "heard in mono")
-	_check_eq(pce.audio_speakers().get("left"), 0, "its one channel on the left speaker")
-	_check_eq(pce.audio_speakers().get("right"), 0, "and the right channel with it")
+	_ok(pce.av_is_stereo(), "heard in stereo")
+	_check_eq(pce.audio_speakers().get("left"), 0, "left on the left speaker")
+	_check_eq(pce.audio_speakers().get("right"), 1, "right on the right")
 	_ok(own_lead != null and lead != null, "both leads stayed in")
 
 
