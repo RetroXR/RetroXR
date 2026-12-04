@@ -6,8 +6,10 @@
 
 ; A 9V battery (IEC 6LR61, 26.2 x 17.0 x 48.4 mm, about 45 g), built in
 ; RetroXR-models generic/battery-9v. Its middle at the origin, its terminals
-; toward +Z (the + stud on +X), the label's front toward +Y. The box covers the
-; body and the snaps' height.
+; toward -Z (the + stud on -X), the label's front toward +Y. The print reads with
+; the terminals as its top, so this way round it is upright as the menu sees it
+; (from +Z, above): the model is turned half round about Y for that. The box
+; covers the body and the snaps' height.
 
 [sub_resource type="BoxShape3D" id="Shape_cell"]
 size = Vector3(0.0262, 0.017, 0.0484)
@@ -34,6 +36,7 @@ size = "9V"
 shape = SubResource("Shape_cell")
 
 [node name="Model" parent="." instance=ExtResource("3_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="PickableHighlight" type="Node3D" parent="."]
 script = ExtResource("2_pickhigh")
