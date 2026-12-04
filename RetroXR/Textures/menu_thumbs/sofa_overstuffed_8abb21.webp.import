@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ciiy7to2sip4i"
-path="res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.ctex"
+path.s3tc="res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.s3tc.ctex"
+path.etc2="res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/sofa_overstuffed_8abb21.webp"
-dest_files=["res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.ctex"]
+dest_files=["res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.s3tc.ctex", "res://.godot/imported/sofa_overstuffed_8abb21.webp-03439a0bb938dd9f569f06eb1f0fe2c3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

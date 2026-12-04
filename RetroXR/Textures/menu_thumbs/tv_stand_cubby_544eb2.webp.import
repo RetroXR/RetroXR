@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5k5mimwfqffk"
-path="res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.ctex"
+path.s3tc="res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.s3tc.ctex"
+path.etc2="res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/tv_stand_cubby_544eb2.webp"
-dest_files=["res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.ctex"]
+dest_files=["res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.s3tc.ctex", "res://.godot/imported/tv_stand_cubby_544eb2.webp-d1de54f1101239433240c656bed0729f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

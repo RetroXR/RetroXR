@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c07i87er0lo4l"
-path="res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.ctex"
+path.s3tc="res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.s3tc.ctex"
+path.etc2="res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_saturn_placeholder_a3c3f8.webp"
-dest_files=["res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.ctex"]
+dest_files=["res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.s3tc.ctex", "res://.godot/imported/model_saturn_placeholder_a3c3f8.webp-ba0f39743cc9e5910d83023b126bdbab.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

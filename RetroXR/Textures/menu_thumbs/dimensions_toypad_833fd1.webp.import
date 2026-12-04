@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfimp1ausrlvs"
-path="res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.ctex"
+path.s3tc="res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.s3tc.ctex"
+path.etc2="res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/dimensions_toypad_833fd1.webp"
-dest_files=["res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.ctex"]
+dest_files=["res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.s3tc.ctex", "res://.godot/imported/dimensions_toypad_833fd1.webp-dfed819f94ae88b5ce578f216246416d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

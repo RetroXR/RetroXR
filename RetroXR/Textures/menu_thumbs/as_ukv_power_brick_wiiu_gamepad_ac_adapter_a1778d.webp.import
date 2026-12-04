@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4l5x6dgcwqpp"
-path="res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.ctex"
+path.s3tc="res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.s3tc.ctex"
+path.etc2="res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp"
-dest_files=["res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.ctex"]
+dest_files=["res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.s3tc.ctex", "res://.godot/imported/as_ukv_power_brick_wiiu_gamepad_ac_adapter_a1778d.webp-2e04e5472272e211be1e4e6f9bab69aa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

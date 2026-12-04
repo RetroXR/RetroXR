@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bv0pr2s62rsta"
-path="res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.ctex"
+path.s3tc="res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.s3tc.ctex"
+path.etc2="res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_atari5200_placeholder_2699ef.webp"
-dest_files=["res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.ctex"]
+dest_files=["res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.s3tc.ctex", "res://.godot/imported/model_atari5200_placeholder_2699ef.webp-77901108c7463017022edd5839b51d89.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

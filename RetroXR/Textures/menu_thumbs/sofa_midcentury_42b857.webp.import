@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://k13hjqa2upta"
-path="res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.ctex"
+path.s3tc="res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.s3tc.ctex"
+path.etc2="res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/sofa_midcentury_42b857.webp"
-dest_files=["res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.ctex"]
+dest_files=["res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.s3tc.ctex", "res://.godot/imported/sofa_midcentury_42b857.webp-7a5ba849d5f86e6acea520471e780602.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

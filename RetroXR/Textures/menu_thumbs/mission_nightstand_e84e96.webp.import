@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7x8oi81ngt01"
-path="res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.ctex"
+path.s3tc="res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.s3tc.ctex"
+path.etc2="res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/mission_nightstand_e84e96.webp"
-dest_files=["res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.ctex"]
+dest_files=["res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.s3tc.ctex", "res://.godot/imported/mission_nightstand_e84e96.webp-6a4b301edb814842a4ae2b60b50cc481.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

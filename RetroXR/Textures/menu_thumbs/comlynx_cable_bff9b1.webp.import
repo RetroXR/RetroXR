@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://sf1fae7xm813"
-path="res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.ctex"
+path.s3tc="res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.s3tc.ctex"
+path.etc2="res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/comlynx_cable_bff9b1.webp"
-dest_files=["res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.ctex"]
+dest_files=["res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.s3tc.ctex", "res://.godot/imported/comlynx_cable_bff9b1.webp-f9bdb7cc7484bfea32890fd3e3c6d389.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

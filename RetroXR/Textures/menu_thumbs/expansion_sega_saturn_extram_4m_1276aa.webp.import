@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dx4ua8hs8kv30"
-path="res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.ctex"
+path.s3tc="res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_sega_saturn_extram_4m_1276aa.webp"
-dest_files=["res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.ctex"]
+dest_files=["res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.s3tc.ctex", "res://.godot/imported/expansion_sega_saturn_extram_4m_1276aa.webp-063c32c1e64d1c42b0d5401b64aa149d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

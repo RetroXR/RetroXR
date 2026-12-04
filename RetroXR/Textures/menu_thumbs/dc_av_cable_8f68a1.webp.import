@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rcpx2udux5ej"
-path="res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.ctex"
+path.s3tc="res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.s3tc.ctex"
+path.etc2="res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/dc_av_cable_8f68a1.webp"
-dest_files=["res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.ctex"]
+dest_files=["res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.s3tc.ctex", "res://.godot/imported/dc_av_cable_8f68a1.webp-3a78f765953f54ae655ec3b2b89e2630.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

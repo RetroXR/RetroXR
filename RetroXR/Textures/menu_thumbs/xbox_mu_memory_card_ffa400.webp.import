@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1y6m6autn14k"
-path="res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.ctex"
+path.s3tc="res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.s3tc.ctex"
+path.etc2="res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/xbox_mu_memory_card_ffa400.webp"
-dest_files=["res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.ctex"]
+dest_files=["res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.s3tc.ctex", "res://.godot/imported/xbox_mu_memory_card_ffa400.webp-57ebad3680e25a8fc9a986780dc968e9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

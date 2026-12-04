@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dj2uwbyqx7lpb"
-path="res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.ctex"
+path.s3tc="res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.s3tc.ctex"
+path.etc2="res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/speaker_stand_100_5573ca.webp"
-dest_files=["res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.ctex"]
+dest_files=["res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.s3tc.ctex", "res://.godot/imported/speaker_stand_100_5573ca.webp-a5f88d67c8795d0003fe96fffbfcdebc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

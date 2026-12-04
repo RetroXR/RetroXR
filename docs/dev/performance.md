@@ -1209,3 +1209,104 @@ APPDATA=<scratch> "$godot" --path RetroXR --render-thread safe --resolution 320x
 
 Not measured: the Quest (its eye buffers are the compositor's and the mobile renderer's, so the window rows do not
 carry over; the preloads and the shell warm do, in ETC2/ASTC of about the same size), and a room full of objects.
+
+### The Quest's textures, resource by resource (Chicago room, 2026-12-03)
+
+Measured with `Tools/godot_vram.py --listen-only` against a Quest 3 debug build exported with
+`command_line/extra_args="--remote-debug tcp://127.0.0.1:6007 --render-thread safe"` and
+`adb reverse tcp:6007 tcp:6007` (the list is empty with the separate render thread), 90 s after
+boot into the player's Chicago room, Load Objects in Background OFF (the player's setting).
+Renderer: 641 MB of textures, 59 MB of buffers; the list names 530 MB of it in 2,855 resources.
+
+| What | MB | Note |
+|---|---:|---|
+| Render targets ("Render Target (Internal)") | 130 | see below |
+| Furniture (seating 43.5, living-room 38.8, beds 12.4, mission 5.2) | 100 | NOT in the room: held by the 248 boot-time object scenes; "Load Objects in Background" ON drops them |
+| Run-time textures | 51 | 26 of it is 100 menu-tile pictures at 256 x 256 RGBA8 (uncompressed) |
+| Chicago (lightmaps, sky 4096 x 2608) | 40 | the room's own |
+| `Textures/SystemIcons` | 38 | 161 icons, all held |
+| Appliances | ~40 | the decks' print atlases, 2-4.4 MB each |
+| `Textures/menu_thumbs` | 19 | shipped tile pictures |
+| Mods (n64pad, gbc, gb, 3ds, s32xcart, gbcart) | ~45 | 20 MB of it is **BPTC**, a desktop-only format: an Adreno cannot sample it, so it is decoded to RGBA8 at load and costs ~4x what the list says |
+| Normal maps (ETC2_RG11) | 85 | every 1024 px furniture normal map |
+
+**The render targets:**
+- **2940 x 3080 RGB8, two of them, 54 MB: the root (XR) viewport's own color texture, which nothing
+  draws into.** Under XR, `RendererViewport::draw_viewports` sets the swapchain image as the render
+  target's override every frame and never clears it, and `_update_render_target` skips an overridden
+  target -- but the texture it allocated when the viewport was first sized is never freed
+  (`TextureStorage::render_target_set_override` only stores the override). An engine patch can free it
+  when a color override arrives (and rebuild it if the override is ever cleared).
+- 2200 x 1800 RGBA8 x2, 30 MB: the spawn menu's `Viewport2Din3D`, held while the menu is hidden.
+- 2200 x 1653 RGBA8 x2, 28 MB: another full-width panel, not yet identified.
+- 800 x 620 RGBA8 x6, 11 MB: `core_options_panel.tscn` inside every `system.tscn`: each console in the
+  room carries its own options panel viewport while it is hidden.
+
+**Cartridge labels:** the room's two Game Boy labels are 600 x 528 ETC2_RGB8, 0.21 MB each
+(1.61 MB as RGBA8 before `MediaArtCache` reached cartridges).
+
+**Menu tile pictures, compressed since (2026-12-03):** every tile picture is 256 x 256 with
+transparency. The 412 shipped ones (`Textures/menu_thumbs`) import VRAM Compressed without mipmaps
+(`texture_import_tests thumbs/` holds them there: a new one imports Lossless by default), and the
+ones baked or saved here are compressed on a worker by `MediaArtCache.compress_flat` (a fresh bake
+is saved whole, then its texture is swapped for the compressed one with `set_image`). 256 KB -> 64 KB
+each (DXT5 / ETC2 RGBA8, measured), so the census's 26 MB of run-time tiles and 19 MB of shipped
+ones come to about 11 MB (estimated from the formats; not yet re-measured on the Quest).
+
+### Texture streaming (Godot 4.8) and VMA block size, on a Quest 3 (2026-12-04)
+
+Same Chicago room, the player's data, Load Objects in Background OFF, each boot counted only once it
+logged `loaded 11 objects` (a first 4.8 boot, its shader cache cold, had not finished its room at
+90 s and looked 200 MB lighter: never trust a boot that has not).
+
+**Texture streaming** (engine `retroxr-4.8`, test worktree `godot-4.8`): the 863 VRAM-compressed
+textures under `imported-assets/` re-imported with `streamed_texture_2d`; the control is the SAME
+build with `rendering/textures/streaming/enabled=false`.
+
+| | streaming off | streaming on |
+|---|---:|---:|
+| Godot textures | 641 MB | 434 MB |
+| `imported-assets` textures | 239 MB | 30 MB |
+| Android `Graphics` (meminfo) | 1,107 MB | 1,110 MB |
+
+Most of the 207 MB is the furniture the 248 boot-time object scenes hold and nothing draws: streamed,
+it never leaves its smallest level. But **Android's figure does not move**: Godot's "video memory" is
+VMA's `allocationBytes` (live allocations, `get_total_memory_used`), while the OS is charged for the
+256 MiB blocks VMA keeps, and the space freed stays inside them. Not looked at in a headset (a near
+texture's sharpness after it streams up is unverified).
+
+**VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
+`_initialize_allocator` change; normal build as the control), two boots each:
+
+| | 256 MiB blocks (stock) | 64 MiB blocks |
+|---|---:|---:|
+| Android `Graphics` | 1,374 / 1,374 MB | 1,032 / 1,011 MB |
+| Total PSS | 3,691 / 3,680 MB | 3,246 / 3,134 MB |
+| Godot textures | ~641 MB | 635 / 613 MB |
+
+**About 350 MB of the Quest's GPU memory is VMA block slack**, given back by the block size alone,
+with the textures unchanged. That is also why streaming shows no saving to the OS: the two belong
+together (smaller blocks let freed allocations be returned). Frame time and load time with 64 MiB
+blocks are not measured yet (more, smaller allocations from the driver).
+
+### A game's art: one texture, compressed (2026-12-03)
+
+Box art and media labels (`retro_game_case.gd`, `MediaDimensions.load_media_texture`,
+`MediaLabelLoader`, the baker's label) all go through `MediaArtCache` now:
+
+- **Compressed** where the GPU reads it: ETC2 on a Quest (the patched engine's encoder; a stock
+  engine has none and keeps RGBA8), S3TC on desktop, decided once by a 4x4 trial and logged as
+  `[MediaArt] ... mode N`. A PlayStation case's 1,508 x 680 RGBA8 scan with mipmaps is about
+  5.5 MiB; compressed it is about 1/8 of that (arithmetic from the format, not measured in a room).
+  Made on a worker thread, as the decode already was.
+- **Shared**: one texture per picture file (path + modified time + size) and cut, held weakly,
+  so every case of the same game and every disc of a set wearing one label is one texture. A tile's
+  copy keys the small one separately, so it is NOT shared with the room's full one.
+- **Small for the menu**: a thing built `for_picture` keeps its art at 512 px at most. Measured,
+  nine PSX tiles: 22 textures, 26.0 MiB -> 2.0 MiB. (The "11 MiB a game" said earlier came from
+  the hardware page, `--system=psx`, not the games page.)
+- A layout reads the scan's ORIGINAL size from `MediaArtCache.source_size` (a compressed texture is
+  padded to 4 px blocks), and whether a sticker is see-through from `MediaArtCache.has_alpha`
+  (a compressed texture cannot be read pixel by pixel).
+
+Quest numbers (ETC2 encode time on a worker, the room's saving) are OWED.

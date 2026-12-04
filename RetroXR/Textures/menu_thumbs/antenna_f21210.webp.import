@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdd2dfa8xpp3n"
-path="res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.ctex"
+path.s3tc="res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.s3tc.ctex"
+path.etc2="res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/antenna_f21210.webp"
-dest_files=["res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.ctex"]
+dest_files=["res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.s3tc.ctex", "res://.godot/imported/antenna_f21210.webp-5feaf092e0be52cf8330a0d3270241dd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

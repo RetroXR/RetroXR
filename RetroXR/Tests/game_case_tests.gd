@@ -2191,7 +2191,9 @@ func _art_size(c: RetroGameCase) -> Vector2i:
 		for s in mi.mesh.get_surface_count():
 			var m := mi.get_surface_override_material(s) as BaseMaterial3D
 			if m != null and m.albedo_texture is ImageTexture and m.albedo_texture.get_width() > 256:
-				return Vector2i(m.albedo_texture.get_width(), m.albedo_texture.get_height())
+				# The scan's size as the layout reads it: compressed, the texture itself is padded to 4 px blocks
+				# (MediaArtCache).
+				return MediaArtCache.source_size(m.albedo_texture)
 	return Vector2i.ZERO
 
 

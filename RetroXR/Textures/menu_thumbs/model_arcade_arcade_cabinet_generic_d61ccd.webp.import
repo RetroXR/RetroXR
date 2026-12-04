@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnoiqk0xpwv4a"
-path="res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.ctex"
+path.s3tc="res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.s3tc.ctex"
+path.etc2="res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_arcade_arcade_cabinet_generic_d61ccd.webp"
-dest_files=["res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.ctex"]
+dest_files=["res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.s3tc.ctex", "res://.godot/imported/model_arcade_arcade_cabinet_generic_d61ccd.webp-6f3c01c57bcfe6b939d84439a66e1fbc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

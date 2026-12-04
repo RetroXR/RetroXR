@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ct80egn0um71r"
-path="res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.ctex"
+path.s3tc="res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.s3tc.ctex"
+path.etc2="res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/cei_23_50_cord_068e1d.webp"
-dest_files=["res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.ctex"]
+dest_files=["res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.s3tc.ctex", "res://.godot/imported/cei_23_50_cord_068e1d.webp-3357ad1703e91bafd15b5001afabddc3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

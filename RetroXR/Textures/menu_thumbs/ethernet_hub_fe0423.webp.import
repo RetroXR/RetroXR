@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d384xc23e8gt"
-path="res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.ctex"
+path.s3tc="res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.s3tc.ctex"
+path.etc2="res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/ethernet_hub_fe0423.webp"
-dest_files=["res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.ctex"]
+dest_files=["res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.s3tc.ctex", "res://.godot/imported/ethernet_hub_fe0423.webp-e29de46a93eb0d257810fc42dbcd114e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

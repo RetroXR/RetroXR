@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddbp1j5okd6bs"
-path="res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.ctex"
+path.s3tc="res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.s3tc.ctex"
+path.etc2="res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_eur_power_brick_nes_ac_adapter_c2e90c.webp"
-dest_files=["res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.ctex"]
+dest_files=["res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.s3tc.ctex", "res://.godot/imported/as_eur_power_brick_nes_ac_adapter_c2e90c.webp-51d2ecaef2967a8b0214d937a2b25792.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

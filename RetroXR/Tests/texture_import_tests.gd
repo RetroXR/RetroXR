@@ -13,12 +13,19 @@
 ## High Quality (ASTC 4x4 on a Quest) is chosen per texture and is not checked:
 ## tools.md says which textures want it and how that was measured.
 ##
+## The menu's shipped tile pictures (res://Textures/menu_thumbs, 412 of them,
+## 256 x 256 with transparency) are flat pictures, drawn at their own size: they
+## import VRAM Compressed WITHOUT mipmaps (a quarter of RGBA8; 2026-12-03 they
+## were Godot's default Lossless, 19 MB of the Quest's textures for 72 of them).
+## A new one arrives Lossless unless its .import is set, which `thumbs/` catches.
+##
 ## Reads .import files only; no renderer, no device.
 ##
 ##   "$godot" --headless --path RetroXR res://Tests/texture_import_tests.tscn
 extends "res://Tests/test_suite.gd"
 
 const ROOT := "res://imported-assets"
+const THUMBS := "res://Textures/menu_thumbs"
 const RASTER := ["png", "jpg", "jpeg", "webp", "tga", "bmp"]
 ## "normal" as a word of the file name: _normal, Normal_, NormalGL. Not
 ## "trees_NormalTree_Bark", which is a tree's bark.
@@ -62,7 +69,30 @@ func _ready() -> void:
 	_ok(no_mobile.is_empty(), "...and an ETC2 or ASTC file for the Quest", _list(no_mobile))
 	_ok(normals.is_empty(), "every normal map imports as a normal map", _list(normals))
 
+	_thumbs()
 	_finish()
+
+
+func _thumbs() -> void:
+	var imports: Array[String] = []
+	_walk(THUMBS, imports)
+	var found := 0
+	var lossless: Array[String] = []
+	var with_mips: Array[String] = []
+	for path: String in imports:
+		var cfg := ConfigFile.new()
+		if cfg.load(path) != OK or str(cfg.get_value("remap", "importer", "")) != "texture":
+			continue
+		if not FileAccess.file_exists(path.trim_suffix(".import")):
+			continue
+		found += 1
+		if int(cfg.get_value("params", "compress/mode", 0)) != 2:
+			lossless.append(path.trim_suffix(".import"))
+		elif bool(cfg.get_value("params", "mipmaps/generate", false)):
+			with_mips.append(path.trim_suffix(".import"))
+	_ok(found >= 100, "thumbs/ found the shipped tile pictures (%d)" % found)
+	_ok(lossless.is_empty(), "thumbs/ every shipped tile picture imports VRAM Compressed", _list(lossless))
+	_ok(with_mips.is_empty(), "thumbs/ ...and without mipmaps (drawn at its own size)", _list(with_mips))
 
 
 func _walk(dir_path: String, out: Array[String]) -> void:

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://clwg3sibdpamr"
-path="res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.ctex"
+path.s3tc="res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_gamecube_broadband_adapter_a43708.webp"
-dest_files=["res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.ctex"]
+dest_files=["res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.s3tc.ctex", "res://.godot/imported/expansion_gamecube_broadband_adapter_a43708.webp-40381edd4c768b9eb1084b102a92483b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://crcnqptxv1sur"
-path="res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.ctex"
+path.s3tc="res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.s3tc.ctex"
+path.etc2="res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/wii_svideo_cable_152e87.webp"
-dest_files=["res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.ctex"]
+dest_files=["res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.s3tc.ctex", "res://.godot/imported/wii_svideo_cable_152e87.webp-cba72521fe9d8d2bdd381fb16226b048.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

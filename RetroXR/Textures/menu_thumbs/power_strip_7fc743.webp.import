@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbgg7e8hjw81y"
-path="res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.ctex"
+path.s3tc="res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.s3tc.ctex"
+path.etc2="res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/power_strip_7fc743.webp"
-dest_files=["res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.ctex"]
+dest_files=["res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.s3tc.ctex", "res://.godot/imported/power_strip_7fc743.webp-7d79a460b5ff6c095f4b2ad1543653e2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

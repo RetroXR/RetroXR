@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cgarr6ctjcnik"
-path="res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.ctex"
+path.s3tc="res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.s3tc.ctex"
+path.etc2="res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_ngpc_neo_geo_pocket_color_255309.webp"
-dest_files=["res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.ctex"]
+dest_files=["res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.s3tc.ctex", "res://.godot/imported/model_ngpc_neo_geo_pocket_color_255309.webp-8ea929a7f00f8ee69d92e4443ca9d4fa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

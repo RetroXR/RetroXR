@@ -11,6 +11,12 @@ signal art_ready(slot: StringName, texture: Texture2D)
 
 ## Cut each picture to its middle square (the record's round label).
 var square := false
+## For a medium built for the menu (RetroCartridge.for_picture): each picture is
+## kept at a tile's size. Every picture is shared and compressed (MediaArtCache).
+var picture := false
+## What each picture is kept under (MediaArtCache.key_of): "media:label" shares a ROM's label with
+## MediaDimensions.load_media_texture and the menu's baker.
+var kind := "label"
 
 var _slots: Dictionary = {}   # StringName -> Slot
 
@@ -62,8 +68,21 @@ func _step(key: StringName, slot: Slot) -> void:
 	if slot.path.is_empty():
 		art_ready.emit(key, null)
 		return
-	slot.job = {"path": slot.path, "square": square}
-	slot.task = WorkerThreadPool.add_task(MediaLabelArt.decode_into.bind(slot.job))
+	# The same picture already made, by another medium of the same game or its tile: that one texture.
+	var art_key := MediaArtCache.key_of(kind, [slot.path], "square" if square else "")
+	var have := MediaArtCache.find(art_key, picture)
+	if have != null:
+		art_ready.emit(key, have)
+		return
+	slot.job = {"path": slot.path, "square": square, "key": art_key}
+	var job := slot.job
+	var small := picture
+	slot.task = WorkerThreadPool.add_task(func() -> void:
+		MediaLabelArt.decode_into(job)
+		# Made as its texture will hold it (smaller for a tile, compressed), still off the main thread.
+		var img := job.get("image") as Image
+		if img != null:
+			job["source_size"] = MediaArtCache.finish(img, small), false, "media label")
 	set_process(true)
 
 
@@ -82,5 +101,6 @@ func _process(_delta: float) -> void:
 			_step(key, slot)
 			busy = busy or slot.task != -1
 			continue
-		art_ready.emit(key, MediaLabelArt.texture_from(slot.job.get("image") as Image))
+		art_ready.emit(key, MediaArtCache.adopt(str(slot.job.get("key", "")), slot.job.get("image") as Image,
+			slot.job.get("source_size", Vector2i.ZERO), picture))
 	set_process(busy)

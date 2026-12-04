@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjalketfkdbpp"
-path="res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.ctex"
+path.s3tc="res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.s3tc.ctex"
+path.etc2="res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/dvd_player_66da58.webp"
-dest_files=["res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.ctex"]
+dest_files=["res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.s3tc.ctex", "res://.godot/imported/dvd_player_66da58.webp-3474a599eab8245a23cdc02e10bf61bf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6r1ew0k6f0p1"
-path="res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.ctex"
+path.s3tc="res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.s3tc.ctex"
+path.etc2="res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_wonderswan_wonderswan_0ad8c8.webp"
-dest_files=["res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.ctex"]
+dest_files=["res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.s3tc.ctex", "res://.godot/imported/model_wonderswan_wonderswan_0ad8c8.webp-81f77921d2bf8387435767b51d5f4786.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

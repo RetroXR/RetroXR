@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxrimaq2w0uji"
-path="res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.ctex"
+path.s3tc="res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.s3tc.ctex"
+path.etc2="res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/ps1_dualshock_43eb9a.webp"
-dest_files=["res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.ctex"]
+dest_files=["res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.s3tc.ctex", "res://.godot/imported/ps1_dualshock_43eb9a.webp-cb5a3cf87c9745af609bc5f1a78b0efa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

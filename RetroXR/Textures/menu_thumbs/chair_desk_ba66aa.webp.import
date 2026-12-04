@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsxdf0l0vkjlm"
-path="res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.ctex"
+path.s3tc="res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.s3tc.ctex"
+path.etc2="res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/chair_desk_ba66aa.webp"
-dest_files=["res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.ctex"]
+dest_files=["res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.s3tc.ctex", "res://.godot/imported/chair_desk_ba66aa.webp-814fd6a7aac56f02ed7808790016a573.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

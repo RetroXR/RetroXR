@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7285ffhdfvnf"
-path="res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.ctex"
+path.s3tc="res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.s3tc.ctex"
+path.etc2="res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_sega_pico_placeholder_f57164.webp"
-dest_files=["res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.ctex"]
+dest_files=["res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.s3tc.ctex", "res://.godot/imported/model_sega_pico_placeholder_f57164.webp-5af83d75f0be6c2b56559f8a7b9521a1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

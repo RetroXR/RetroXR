@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmov27dbq8whv"
-path="res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.ctex"
+path.s3tc="res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.s3tc.ctex"
+path.etc2="res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/arcade_bay_laserdisc_bc07ed.webp"
-dest_files=["res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.ctex"]
+dest_files=["res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.s3tc.ctex", "res://.godot/imported/arcade_bay_laserdisc_bc07ed.webp-881a0748cf806fc59d3931948e04634e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7ptw4uvaej2e"
-path="res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.ctex"
+path.s3tc="res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.s3tc.ctex"
+path.etc2="res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/loudspeaker_4155ea.webp"
-dest_files=["res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.ctex"]
+dest_files=["res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.s3tc.ctex", "res://.godot/imported/loudspeaker_4155ea.webp-c6da39d9f40e52ac4966f1993c5c9179.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

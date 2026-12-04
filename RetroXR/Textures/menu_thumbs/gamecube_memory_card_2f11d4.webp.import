@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://df8txxmbpeyy7"
-path="res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.ctex"
+path.s3tc="res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.s3tc.ctex"
+path.etc2="res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/gamecube_memory_card_2f11d4.webp"
-dest_files=["res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.ctex"]
+dest_files=["res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.s3tc.ctex", "res://.godot/imported/gamecube_memory_card_2f11d4.webp-eee7531545a5b278637fa6062328dd90.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

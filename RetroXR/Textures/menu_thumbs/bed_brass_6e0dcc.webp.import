@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dumvpof3w356k"
-path="res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.ctex"
+path.s3tc="res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.s3tc.ctex"
+path.etc2="res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/bed_brass_6e0dcc.webp"
-dest_files=["res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.ctex"]
+dest_files=["res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.s3tc.ctex", "res://.godot/imported/bed_brass_6e0dcc.webp-fb92235deb96c1c52ebac002f3976ba7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

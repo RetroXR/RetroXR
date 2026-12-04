@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6k6mh57clkhx"
-path="res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.ctex"
+path.s3tc="res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.s3tc.ctex"
+path.etc2="res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/stool_mission_8da149.webp"
-dest_files=["res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.ctex"]
+dest_files=["res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.s3tc.ctex", "res://.godot/imported/stool_mission_8da149.webp-32551999bb8bbda5609571ec96d9a7ed.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

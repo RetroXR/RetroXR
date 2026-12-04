@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bamru7yxjrpcx"
-path="res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.ctex"
+path.s3tc="res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.s3tc.ctex"
+path.etc2="res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp"
-dest_files=["res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.ctex"]
+dest_files=["res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.s3tc.ctex", "res://.godot/imported/as_usa_power_brick_tg16_ac_adapter_3d06e1.webp-0674a88837dd0d80fc0bc35891ce29c7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

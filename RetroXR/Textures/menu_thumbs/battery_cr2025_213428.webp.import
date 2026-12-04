@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cehw70svk2mpb"
-path="res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.ctex"
+path.s3tc="res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.s3tc.ctex"
+path.etc2="res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/battery_cr2025_213428.webp"
-dest_files=["res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.ctex"]
+dest_files=["res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.s3tc.ctex", "res://.godot/imported/battery_cr2025_213428.webp-906b60080409f7f367aca05c93d9b0c5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

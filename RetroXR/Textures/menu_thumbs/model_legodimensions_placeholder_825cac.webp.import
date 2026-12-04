@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c2mq5lbg3e0yu"
-path="res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.ctex"
+path.s3tc="res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.s3tc.ctex"
+path.etc2="res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_legodimensions_placeholder_825cac.webp"
-dest_files=["res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.ctex"]
+dest_files=["res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.s3tc.ctex", "res://.godot/imported/model_legodimensions_placeholder_825cac.webp-8bbbbfeb678e0867eca3bb562f16136a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vsgtant1cmj8"
-path="res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.ctex"
+path.s3tc="res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.s3tc.ctex"
+path.etc2="res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/av_switch_08be67.webp"
-dest_files=["res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.ctex"]
+dest_files=["res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.s3tc.ctex", "res://.godot/imported/av_switch_08be67.webp-e4e829c77fd696d05218a83a87f05e58.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://02t1cyi7rkuc"
-path="res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.ctex"
+path.s3tc="res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.s3tc.ctex"
+path.etc2="res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_amigacd32_placeholder_db8f54.webp"
-dest_files=["res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.ctex"]
+dest_files=["res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.s3tc.ctex", "res://.godot/imported/model_amigacd32_placeholder_db8f54.webp-fed10f7c9d39e7948704ce44c2a4f03a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

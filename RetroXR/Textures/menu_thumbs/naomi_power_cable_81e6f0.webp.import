@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqnvqj20a2vs2"
-path="res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.ctex"
+path.s3tc="res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.s3tc.ctex"
+path.etc2="res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/naomi_power_cable_81e6f0.webp"
-dest_files=["res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.ctex"]
+dest_files=["res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.s3tc.ctex", "res://.godot/imported/naomi_power_cable_81e6f0.webp-4b9737c4ea6f027dd646819b1ccf8a24.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

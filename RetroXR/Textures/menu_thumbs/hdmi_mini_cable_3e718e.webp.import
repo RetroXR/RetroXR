@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ck1137j5f6sw1"
-path="res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.ctex"
+path.s3tc="res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.s3tc.ctex"
+path.etc2="res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/hdmi_mini_cable_3e718e.webp"
-dest_files=["res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.ctex"]
+dest_files=["res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.s3tc.ctex", "res://.godot/imported/hdmi_mini_cable_3e718e.webp-e58ecbf5340f8ef324b0a4d1d2f70d70.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

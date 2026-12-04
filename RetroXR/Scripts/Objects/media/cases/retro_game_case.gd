@@ -145,8 +145,11 @@ const CARD_BASIS := {"ps2": Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1,
 @export var case_family := ""
 @export var case_variant := ""
 @export var case_color := ""
-## The decoded box-texture, handed in by whoever already loaded it; else the case loads its own.
+## The decoded box-texture, handed in by whoever already loaded it; else the case loads its own. Let go once its
+## texture is made (MediaArtCache): a case kept no copy of its art in memory beside the GPU's.
 var box_image: Image
+## Its art is being made (_apply_art, on a worker): a picture taken now is of a case with no cover (picture_pending).
+var _art_busy := false
 ## Built to have its picture taken (MenuThumbBaker), not to be in the room: it
 ## asks for nothing. A case in the room asks the scraper for the panels its
 ## game lacks, and a page of tiles would have started a page of scrapes.
@@ -375,6 +378,7 @@ func _show_picture_discs() -> void:
 		disc.rom_path = picture_discs[i]
 		disc.game_label = game_label
 		disc.systemid = systemid
+		disc.for_picture = true
 		disc.freeze = true
 		disc.collision_layer = 0
 		disc.collision_mask = 0
@@ -1260,11 +1264,19 @@ func _update_reach() -> void:
 
 # ------------------------------------------------------------------ art
 func _load_art() -> void:
+	# The same game's art already made, by a case in the room or on a tile: drawn from that one texture.
+	var have := MediaArtCache.find(_art_key(), for_picture)
+	if have != null:
+		model.apply_box_texture(have)
+		return
+	_art_busy = true
 	if MediaCaseArt.is_kind(media_kind):
 		# A CD's or a DVD's: the player's own pictures beside it, RetroXR's paper for the rest.
 		var sheet := await MediaCaseArt.decode(self, media_kind, media_path, game_label, case_family, case_variant)
 		if sheet != null and is_inside_tree():
 			_apply_art(sheet)
+		else:
+			_art_busy = false
 		return
 	var img: Image = null
 	# The case's three panels as ScreenScraper cut them, when the scraper has them; else the one wrap, split by the
@@ -1278,6 +1290,8 @@ func _load_art() -> void:
 			img = await decode_image(get_tree(), path)
 	if img != null and is_inside_tree():
 		_apply_art(img)
+	else:
+		_art_busy = false
 
 
 ## Ask for this game's three panels when it has not got them: a game scraped before its scrape took them. A jewel
@@ -1309,10 +1323,44 @@ func on_panel_arrived(rom: String) -> void:
 	_load_art()
 
 
+## The art made into its texture off this thread, shared with every case of the same game and cut, smaller for a
+## picture and compressed where the GPU takes it (MediaArtCache). `img` is the case's own to change.
 func _apply_art(img: Image) -> void:
-	if not img.has_mipmaps():
-		img.generate_mipmaps()
-	model.apply_box_texture(ImageTexture.create_from_image(img))
+	_art_busy = true
+	var key := _art_key()
+	var tex: Texture2D = MediaArtCache.find(key, for_picture)
+	if tex == null:
+		tex = await MediaArtCache.make(get_tree(), key, img, for_picture)
+	if box_image == img:
+		box_image = null
+	_art_busy = false
+	if tex == null or not is_instance_valid(model):
+		print("[GameCase] %s: its box art made no texture" % name)
+		return
+	model.apply_box_texture(tex)
+
+
+## The key this case's art is kept under (MediaArtCache): the pictures it is made from and how they are cut for this
+## case. "" for a case with none, whose art is its own.
+func _art_key() -> String:
+	var cut := "%s/%s" % [case_family, case_variant]
+	if MediaCaseArt.is_kind(media_kind):
+		return MediaArtCache.key_of("media_case:" + media_kind, [media_path], cut + "/" + game_label)
+	if rom_path.is_empty() or systemid.is_empty():
+		return ""
+	var panels := box_panel_paths(systemid, rom_path)
+	if not panels.is_empty():
+		var paths: Array = []
+		for kind: String in PANEL_KINDS:
+			paths.append(str(panels.get(kind, "")))
+		return MediaArtCache.key_of("case_panels", paths, cut)
+	var path := box_art_path(systemid, rom_path)
+	return "" if path.is_empty() else MediaArtCache.key_of("case_wrap", [path], cut)
+
+
+## Its cover is still being made: the thumbnail baker waits for it (MenuThumbBaker._await_late_art).
+func picture_pending() -> bool:
+	return _art_busy
 
 
 ## The box-texture file for a game, or "" (resolved on the main thread: RomLibrary's folders are not threadsafe).

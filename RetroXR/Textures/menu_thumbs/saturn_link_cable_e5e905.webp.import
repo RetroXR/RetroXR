@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvi88rw4i2d5m"
-path="res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.ctex"
+path.s3tc="res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.s3tc.ctex"
+path.etc2="res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/saturn_link_cable_e5e905.webp"
-dest_files=["res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.ctex"]
+dest_files=["res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.s3tc.ctex", "res://.godot/imported/saturn_link_cable_e5e905.webp-b6117be5bafa0ad7be3446b9b4458b36.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

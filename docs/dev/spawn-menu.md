@@ -210,6 +210,11 @@ mipmaps (3 MB a cover). `MenuTwinParts.lighten` runs on the save's worker before
   and stays in its copy.
 - **A painted picture stays in its copy, compressed** (lossy WebP 0.85, lossless for a
   normal map). It is not a part: it goes when its copy does, so parts never need collecting.
+- **A game's own art (box art, disc and cartridge labels) is made at a tile's size, 512 px at
+  most, and kept GPU-compressed** (`MediaArtCache`, `TWIN_VERSION` 4, 2026-12-03): a thing built
+  `for_picture` (a case, its hub discs, a cartridge or disc from the baker) asks for the small
+  one. Nine PlayStation games on their tiles drew 26.0 MiB of art at the full scans, 2.0 MiB
+  now (`game_menu_probe --games=psx --live` prints the sum).
 - **Nothing live is changed**: a material is duplicated before its picture is swapped, and a
   mesh is saved without its path being taken (unlike `MenuCopyShipper`, which is offline).
 - **One copy at a time** (`MenuTwinParts._one`). Several at once ended the process with a
@@ -419,3 +424,7 @@ books and posters have not been looked at (none on the dev machine), nor a heads
 
 OWED: a headset and a Quest for all of it (legibility, the rail, tiles, the boxes' cost and
 look), pointer clicks on the pop-out card, the curved panel, scrolling with live tiles.
+- **Tile pictures are compressed too** (2026-12-03): shipped ones import VRAM Compressed with no
+  mipmaps (`texture_import_tests thumbs/`: re-check the `.import` after `menu_look_probe --ship`,
+  which writes new ones that Godot imports Lossless), baked and saved ones go through
+  `MediaArtCache.compress_flat` on a worker. A quarter of RGBA8 each.

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://l4ttoqhulkav"
-path="res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.ctex"
+path.s3tc="res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.s3tc.ctex"
+path.etc2="res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/wiimote_5dff1f.webp"
-dest_files=["res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.ctex"]
+dest_files=["res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.s3tc.ctex", "res://.godot/imported/wiimote_5dff1f.webp-711885eab878f1e3264efbb566156dfa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

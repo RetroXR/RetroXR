@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpitldo0bpv7p"
-path="res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.ctex"
+path.s3tc="res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.s3tc.ctex"
+path.etc2="res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_wiiu_wiiu_932082.webp"
-dest_files=["res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.ctex"]
+dest_files=["res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.s3tc.ctex", "res://.godot/imported/model_wiiu_wiiu_932082.webp-c2bd35689b876263f81259d2d8f52562.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

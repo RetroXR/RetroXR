@@ -363,6 +363,7 @@ func _mod_picture(token: String, file: String) -> Texture2D:
 		var img := Image.new()
 		if img.load_webp_from_buffer(FileAccess.get_file_as_bytes(file)) != OK:
 			img = null
+		MediaArtCache.compress_flat(img)
 		_decoded_lock.lock()
 		_decoded.append([key, "token:" + token, img])
 		_decoded_lock.unlock(), false, "menu mod picture read")
@@ -588,6 +589,9 @@ func _load_saved(key: String, rom_path: String, file: String) -> void:
 	set_process(true)
 	BackgroundTask.start(func() -> void:
 		var img := Image.load_from_file(ProjectSettings.globalize_path(file))
+		# Drawn at its own size on the panel: compressed here, off the main thread,
+		# a quarter of the memory (MediaArtCache.compress_flat).
+		MediaArtCache.compress_flat(img)
 		_decoded_lock.lock()
 		_decoded.append([key, rom_path, img])
 		_decoded_lock.unlock(), false, "menu thumbnail read")
@@ -1145,7 +1149,8 @@ func _bake(job: Dictionary) -> void:
 		return
 	var t2 := Time.get_ticks_usec()
 
-	_keep(key, ImageTexture.create_from_image(img))
+	var tex := ImageTexture.create_from_image(img)
+	_keep(key, tex)
 	_queued.erase(key)
 	_stats["baked"] = int(_stats["baked"]) + 1
 	_stats["build_ms"] = float(_stats["build_ms"]) + enter_ms
@@ -1164,7 +1169,12 @@ func _bake(job: Dictionary) -> void:
 		if err == OK:
 			err = DirAccess.rename_absolute(file + ".tmp", file)
 		if err != OK:
-			print("[Thumbs] could not save %s (%s)" % [file, error_string(err)]), false, "menu thumbnail write")
+			print("[Thumbs] could not save %s (%s)" % [file, error_string(err)])
+		# Saved whole; the tile then gets the compressed picture in the same
+		# texture (set_image keeps the object every tile holding it draws).
+		MediaArtCache.compress_flat(img)
+		if img.is_compressed():
+			tex.set_image.call_deferred(img), false, "menu thumbnail write")
 	_next_at_msec = Time.get_ticks_msec() + (rest_msec() * 6 if _is_slow(cost_class) else rest_msec())
 	_busy = false
 	baked.emit(rom_path)
@@ -1394,8 +1404,13 @@ const TWIN_DIR := "user://menu_thumbs/twins"
 ## copy of this machine's, as the shipped pictures are.
 const SHIPPED_COPIES := "res://Textures/menu_copies"
 ## The ship step is running: nothing is read from a copy (every thing is built
-## for real), and each copy made is written to SHIPPED_COPIES.
-static var shipping := false
+## for real), and each copy made is written to SHIPPED_COPIES. Its art is then
+## never compressed (MediaArtCache.compress): a copy made on a desk is read on a
+## Quest, which cannot draw a desk's S3TC.
+static var shipping := false:
+	set(value):
+		shipping = value
+		MediaArtCache.compress = not value
 ## With `shipping`: only the parts are written (MenuCopyShipper.repair_only).
 static var repairing := false
 ## Where the ship step writes instead of SHIPPED_COPIES: a mod's own menu_copies
@@ -1656,7 +1671,9 @@ static func _refresh_touch() -> void:
 ## swapped for PropLighting's prop shader (its room volume with them).
 ## 3: a thing with a model_variant of its own (a GunCon) was copied in the color
 ## it comes in, whatever color was asked for (SystemModelRegistry.set_variant_of).
-const TWIN_VERSION := 3
+## 4: a copy's box art and labels kept at a tile's size and compressed
+## (MediaArtCache): a copy of a PlayStation case held its 1300 x 680 scan raw.
+const TWIN_VERSION := 4
 
 
 ## Keyed as a picture is (VERSION, the thing, the mods, the art) and by
@@ -2735,6 +2752,7 @@ func _build(job: Dictionary) -> Node3D:
 	cart.rom_path = rom_path
 	cart.game_label = label
 	cart.systemid = systemid
+	cart.for_picture = true
 	return cart
 
 
@@ -2747,7 +2765,14 @@ func _prepare_label(systemid: String, rom_path: String) -> void:
 	var paths: Array = MediaDimensions.media_image_paths(systemid, rom_path, "label")
 	if paths.is_empty():
 		return
+	# The game's label already made (its cartridge in the room, another tile): the same texture, nothing decoded.
+	var key := MediaDimensions.media_key(systemid, rom_path, "label")
+	var have := MediaArtCache.find(key, true)
+	if have != null:
+		MediaDimensions.prepared_labels[rom_path] = have
+		return
 	var box: Array = []
+	var size := [Vector2i.ZERO]
 	var lock := Mutex.new()
 	BackgroundTask.start(func() -> void:
 		var img: Image = null
@@ -2756,7 +2781,8 @@ func _prepare_label(systemid: String, rom_path: String) -> void:
 			if img != null:
 				break
 		if img != null:
-			img.generate_mipmaps()
+			# Kept at a tile's size and compressed (MediaArtCache), made here off the main thread.
+			size[0] = MediaArtCache.finish(img, true)
 		lock.lock()
 		box.append(img)
 		lock.unlock(), false, "menu thumbnail label")
@@ -2769,7 +2795,7 @@ func _prepare_label(systemid: String, rom_path: String) -> void:
 		await get_tree().process_frame
 	var decoded := box[0] as Image
 	if decoded != null:
-		MediaDimensions.prepared_labels[rom_path] = ImageTexture.create_from_image(decoded)
+		MediaDimensions.prepared_labels[rom_path] = MediaArtCache.adopt(key, decoded, size[0], true)
 
 
 func _build_case(systemid: String, rom_path: String, label: String) -> Node3D:

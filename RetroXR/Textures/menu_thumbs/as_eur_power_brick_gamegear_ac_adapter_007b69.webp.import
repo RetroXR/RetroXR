@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1s0l247r2yuy"
-path="res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.ctex"
+path.s3tc="res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.s3tc.ctex"
+path.etc2="res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_eur_power_brick_gamegear_ac_adapter_007b69.webp"
-dest_files=["res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.ctex"]
+dest_files=["res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.s3tc.ctex", "res://.godot/imported/as_eur_power_brick_gamegear_ac_adapter_007b69.webp-ada400f5633729d06583f2fda53737a0.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

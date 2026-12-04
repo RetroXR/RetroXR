@@ -553,7 +553,7 @@ static var prepared_labels: Dictionary = {}
 ## The scraper saves support-texture media to
 ## <roms_root>/<systemid>/media/label/<rom_basename>.<ext> (screenscraper_client
 ## download_all_media), named after the ROM file — mirror _load_wheel_texture.
-static func load_label_texture(systemid: String, rom_path: String) -> Texture2D:
+static func load_label_texture(systemid: String, rom_path: String, picture := false) -> Texture2D:
 	# One made ahead of time, off the main thread, for exactly this object
 	# (MenuThumbBaker): decoding a label scan here is 25 ms on a desktop.
 	if prepared_labels.has(rom_path):
@@ -569,17 +569,26 @@ static func load_label_texture(systemid: String, rom_path: String) -> Texture2D:
 			return null
 		art.generate_mipmaps()
 		return ImageTexture.create_from_image(art)
-	return load_media_texture(systemid, rom_path, "label")
+	return load_media_texture(systemid, rom_path, "label", picture)
 
 
 ## The image for a medium's edge label (a 64DD disk's spine), from
 ## <roms_root>/<systemid>/media/spine/<rom_basename>.<ext>, or null.
-static func load_spine_texture(systemid: String, rom_path: String) -> Texture2D:
-	return load_media_texture(systemid, rom_path, "spine")
+static func load_spine_texture(systemid: String, rom_path: String, picture := false) -> Texture2D:
+	return load_media_texture(systemid, rom_path, "spine", picture)
 
 
 ## A ROM's image from one of its media folders, named after the ROM file.
-static func load_media_texture(systemid: String, rom_path: String, folder: String) -> Texture2D:
+## `picture`: for a thing built for the menu (RetroCartridge.for_picture), kept at a tile's size and compressed,
+## here on the main thread (a small picture: a few ms). The room's full one is decoded as it was and not
+## compressed here: that would be an encode on the main thread at every spawn.
+static func load_media_texture(systemid: String, rom_path: String, folder: String, picture := false) -> Texture2D:
+	# One texture for every cartridge, disc and tile of the same game (MediaArtCache): the room's copy of a game and
+	# its tile's drew two.
+	var key := media_key(systemid, rom_path, folder)
+	var have := MediaArtCache.find(key, picture)
+	if have != null:
+		return have
 	var img := load_media_image(systemid, rom_path, folder)
 	if img == null:
 		return null
@@ -587,8 +596,16 @@ static func load_media_texture(systemid: String, rom_path: String, folder: Strin
 	# both of which are read at a glancing angle in VR. Without mips the print shimmers as the
 	# head moves. (The project's no-mipmaps rule is about emulator SCREENS, where sharp aliased
 	# pixel art is the point — the opposite case.)
+	if picture:
+		return MediaArtCache.adopt(key, img, MediaArtCache.finish(img, true), true)
 	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	return MediaArtCache.adopt(key, img, img.get_size(), false)
+
+
+## The key a ROM's picture from `folder` is shared under (MediaArtCache): the file load_media_image reads first.
+static func media_key(systemid: String, rom_path: String, folder: String) -> String:
+	var paths := media_image_paths(systemid, rom_path, folder)
+	return "" if paths.is_empty() else MediaArtCache.key_of("media:" + folder, [paths[0]])
 
 
 ## The same image as load_media_texture, before it becomes a texture, or null.

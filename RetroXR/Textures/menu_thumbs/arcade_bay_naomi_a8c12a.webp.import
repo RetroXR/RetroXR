@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cngkiwgg7h0rc"
-path="res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.ctex"
+path.s3tc="res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.s3tc.ctex"
+path.etc2="res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/arcade_bay_naomi_a8c12a.webp"
-dest_files=["res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.ctex"]
+dest_files=["res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.s3tc.ctex", "res://.godot/imported/arcade_bay_naomi_a8c12a.webp-45fe5381de027682fa4b51af1f4f9603.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -269,6 +269,8 @@ func _ready() -> void:
 		# A thing a bake, a bake every 120 ms and a few frames each.
 		await _settle(600)
 		var stage: Node3D = view._game_tiles._stage
+		if stage != null:
+			count_textures(stage)
 		print("[gamemenu] stage: %s, %d things built, baker %s" % [stage != null,
 			stage._things.size() if stage != null else 0, view._thumbs.stats()])
 		if _orbit:
@@ -887,3 +889,69 @@ func _shoot(shot: String) -> void:
 func _settle(frames: int) -> void:
 	for i in frames:
 		await get_tree().process_frame
+
+
+## Every distinct texture the things standing on the tiles draw with, summed from
+## each one's own format and size (performance.md, "Memory census": Godot's list
+## sees almost none of the textures made at run time). Imported ones (a file of
+## their own) are shared with the room; made ones are a game's art.
+static func count_textures(stage: Node3D, tag := "[gamemenu]") -> void:
+	var seen := {}
+	var made := 0
+	var made_n := 0
+	var files := 0
+	var rows: Array = []
+	for entry: Variant in stage._things.values():
+		var thing := (entry as Dictionary).get("thing") as Node3D
+		if not is_instance_valid(thing):
+			continue
+		var nodes: Array[Node] = [thing]
+		nodes.append_array(thing.find_children("*", "MeshInstance3D", true, false))
+		for node: Node in nodes:
+			var drawn := node as MeshInstance3D
+			if drawn == null or drawn.mesh == null:
+				continue
+			var mats: Array[Material] = [drawn.material_override]
+			for i in drawn.mesh.get_surface_count():
+				mats.append(drawn.get_surface_override_material(i))
+				mats.append(drawn.mesh.surface_get_material(i))
+			for mat: Material in mats:
+				for tex: Texture2D in _textures_of(mat):
+					if seen.has(tex.get_instance_id()):
+						continue
+					seen[tex.get_instance_id()] = true
+					var img := tex.get_image()
+					if img == null:
+						continue
+					var bytes := img.get_data_size()
+					var path := tex.resource_path
+					if not path.is_empty() and not path.contains("::"):
+						files += bytes
+					else:
+						made += bytes
+						made_n += 1
+						rows.append([bytes, "%s %dx%d format %s from %s" % [thing.name, img.get_width(), img.get_height(),
+							str(img.get_format()), path if not path.is_empty() else "(made here)"]])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+	print(tag + " textures of %d things: made at run time %d, %.1f MiB; imported (shared with the room) %.1f MiB"
+		% [stage._things.size(), made_n, made / 1048576.0, files / 1048576.0])
+	print(tag + " art made so far: %d pictures, %.1f ms on workers (%.1f ms each), compression mode %d"
+		% [MediaArtCache.made, MediaArtCache.made_usec / 1000.0,
+		MediaArtCache.made_usec / 1000.0 / maxi(MediaArtCache.made, 1), MediaArtCache.compression_mode()])
+	for row: Array in rows:
+		print(tag + "   %.2f MiB %s" % [int(row[0]) / 1048576.0, row[1]])
+
+
+static func _textures_of(mat: Material) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	if mat is BaseMaterial3D:
+		for prop: String in MenuTwinParts.PICTURES:
+			var t: Variant = mat.get(prop)
+			if t is Texture2D:
+				out.append(t)
+	elif mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+		for u: Dictionary in (mat as ShaderMaterial).shader.get_shader_uniform_list():
+			var t: Variant = (mat as ShaderMaterial).get_shader_parameter(str(u["name"]))
+			if t is Texture2D:
+				out.append(t)
+	return out

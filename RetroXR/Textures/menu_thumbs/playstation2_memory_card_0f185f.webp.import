@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4m2idhpy8omt"
-path="res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.ctex"
+path.s3tc="res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.s3tc.ctex"
+path.etc2="res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/playstation2_memory_card_0f185f.webp"
-dest_files=["res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.ctex"]
+dest_files=["res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.s3tc.ctex", "res://.godot/imported/playstation2_memory_card_0f185f.webp-cf531e2606cc2a9d94e3cb097f085224.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

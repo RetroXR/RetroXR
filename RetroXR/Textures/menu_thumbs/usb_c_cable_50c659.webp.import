@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfoh3dy5mr2bi"
-path="res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.ctex"
+path.s3tc="res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.s3tc.ctex"
+path.etc2="res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/usb_c_cable_50c659.webp"
-dest_files=["res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.ctex"]
+dest_files=["res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.s3tc.ctex", "res://.godot/imported/usb_c_cable_50c659.webp-179cf20850fff986b770f9c69fd00fef.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

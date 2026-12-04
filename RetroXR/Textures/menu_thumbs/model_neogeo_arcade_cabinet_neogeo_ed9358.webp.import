@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cete68cfspefv"
-path="res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.ctex"
+path.s3tc="res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.s3tc.ctex"
+path.etc2="res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_neogeo_arcade_cabinet_neogeo_ed9358.webp"
-dest_files=["res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.ctex"]
+dest_files=["res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.s3tc.ctex", "res://.godot/imported/model_neogeo_arcade_cabinet_neogeo_ed9358.webp-487c8b66f89957c8d2cbf19bb418a4ee.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

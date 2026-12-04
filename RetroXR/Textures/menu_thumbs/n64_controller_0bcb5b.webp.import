@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://iywgx0q46s7o"
-path="res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.ctex"
+path.s3tc="res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.s3tc.ctex"
+path.etc2="res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/n64_controller_0bcb5b.webp"
-dest_files=["res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.ctex"]
+dest_files=["res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.s3tc.ctex", "res://.godot/imported/n64_controller_0bcb5b.webp-66d3a0acf04e88626f5d7acf0bedd6ec.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

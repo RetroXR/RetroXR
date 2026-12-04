@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d265bqqjgd3ld"
-path="res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.ctex"
+path.s3tc="res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.s3tc.ctex"
+path.etc2="res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/wii_scart_cable_b87bd2.webp"
-dest_files=["res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.ctex"]
+dest_files=["res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.s3tc.ctex", "res://.godot/imported/wii_scart_cable_b87bd2.webp-c637774e2eb101c405423332327b7fcf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

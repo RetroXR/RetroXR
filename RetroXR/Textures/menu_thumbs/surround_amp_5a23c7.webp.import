@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ghxly6cf3axh"
-path="res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.ctex"
+path.s3tc="res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.s3tc.ctex"
+path.etc2="res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/surround_amp_5a23c7.webp"
-dest_files=["res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.ctex"]
+dest_files=["res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.s3tc.ctex", "res://.godot/imported/surround_amp_5a23c7.webp-0e2fc6cec6b4ffbc2628054a60ad73d2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

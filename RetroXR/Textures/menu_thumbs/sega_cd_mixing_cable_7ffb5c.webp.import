@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dpi2sqedtct00"
-path="res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.ctex"
+path.s3tc="res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.s3tc.ctex"
+path.etc2="res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/sega_cd_mixing_cable_7ffb5c.webp"
-dest_files=["res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.ctex"]
+dest_files=["res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.s3tc.ctex", "res://.godot/imported/sega_cd_mixing_cable_7ffb5c.webp-83af1eccd8a1ceae1be65b00108a3b91.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

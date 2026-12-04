@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dldngsl88naas"
-path="res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.ctex"
+path.s3tc="res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.s3tc.ctex"
+path.etc2="res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/chair_papasan_37bb39.webp"
-dest_files=["res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.ctex"]
+dest_files=["res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.s3tc.ctex", "res://.godot/imported/chair_papasan_37bb39.webp-d74204d4c0b646a569e7d0fed5754bb0.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

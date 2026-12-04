@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1rcicoq1tqag"
-path="res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.ctex"
+path.s3tc="res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.s3tc.ctex"
+path.etc2="res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_aus_power_brick_sega_mk2103_adapter_555169.webp"
-dest_files=["res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.ctex"]
+dest_files=["res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.s3tc.ctex", "res://.godot/imported/as_aus_power_brick_sega_mk2103_adapter_555169.webp-e54ce8092d2d3ac1a4c428dfc668dadb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

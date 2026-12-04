@@ -567,7 +567,7 @@ func _test_cartridge() -> void:
 		"cartridge/its Japanese release spawns grey")
 	var label := CartridgeLabel.find_label(usa_model) if usa_model != null else null
 	var art := (label.get_active_material(0) as BaseMaterial3D).albedo_texture if label != null else null
-	_ok(label != null and label.visible and art != null and art.get_width() == 522,
+	_ok(label != null and label.visible and art != null and MediaArtCache.source_size(art).x == 522,
 		"cartridge/the scraped label is painted on the front sticker")
 	_ok(usa.get_node_or_null("ModelLabelArt") == null and not (usa.get_node("GameLabel") as Label3D).visible,
 		"cartridge/no quad and no title over the art")

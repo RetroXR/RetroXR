@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bv0cuhdqqf41o"
-path="res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.ctex"
+path.s3tc="res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.s3tc.ctex"
+path.etc2="res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/bookshelf_cube_e35711.webp"
-dest_files=["res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.ctex"]
+dest_files=["res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.s3tc.ctex", "res://.godot/imported/bookshelf_cube_e35711.webp-bbfd63b31c29628b36d955c942498f44.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

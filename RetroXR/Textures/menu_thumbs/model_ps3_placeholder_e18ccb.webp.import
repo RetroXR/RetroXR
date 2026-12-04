@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://wy2rs24mlwwh"
-path="res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.ctex"
+path.s3tc="res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.s3tc.ctex"
+path.etc2="res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_ps3_placeholder_e18ccb.webp"
-dest_files=["res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.ctex"]
+dest_files=["res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.s3tc.ctex", "res://.godot/imported/model_ps3_placeholder_e18ccb.webp-41b19413778f5c9846e901d2b2a3bc03.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

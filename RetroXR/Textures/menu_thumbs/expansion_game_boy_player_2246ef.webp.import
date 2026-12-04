@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ced4jcsvccy71"
-path="res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.ctex"
+path.s3tc="res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_game_boy_player_2246ef.webp"
-dest_files=["res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.ctex"]
+dest_files=["res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.s3tc.ctex", "res://.godot/imported/expansion_game_boy_player_2246ef.webp-d76ffb25e0a941a39caccf6ef4bfc9fd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

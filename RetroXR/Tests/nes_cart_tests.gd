@@ -389,7 +389,7 @@ func _test_cartridge() -> void:
 	_ok(model != null and model.scene_file_path == _path(), "cartridge/an NES ROM spawns the model")
 	var label := CartridgeLabel.find_label(model) if model != null else null
 	var art := (label.get_active_material(0) as BaseMaterial3D).albedo_texture if label != null else null
-	_ok(label != null and label.visible and art != null and art.get_width() == 365,
+	_ok(label != null and label.visible and art != null and MediaArtCache.source_size(art).x == 365,
 		"cartridge/the scraped label is painted on the sticker")
 	var fold := _part(model, "Label_Fold") if model != null else null
 	_ok(fold != null and fold.get_surface_override_material(0) == null, "cartridge/the fold keeps its plain paper")

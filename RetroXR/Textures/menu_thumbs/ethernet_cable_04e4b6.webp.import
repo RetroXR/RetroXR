@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dp8ttvfarps06"
-path="res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.ctex"
+path.s3tc="res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.s3tc.ctex"
+path.etc2="res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/ethernet_cable_04e4b6.webp"
-dest_files=["res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.ctex"]
+dest_files=["res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.s3tc.ctex", "res://.godot/imported/ethernet_cable_04e4b6.webp-916a80d547e9b4b08cd9d8e4a58f2479.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

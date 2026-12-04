@@ -479,8 +479,11 @@ func apply_box_texture(texture: Texture2D) -> Error:
 	if family == "keep":
 		var n := _art("Keep_Art", texture, Vector3.ONE, Vector3.ZERO)
 		return OK if n == 3 * levels.size() else ERR_DOES_NOT_EXIST
-	var w := float(texture.get_width())
-	var h := float(texture.get_height())
+	# The scan's own shape, not the texture's: a picture's art is kept smaller (MediaArtCache), and every share below
+	# is of the scan.
+	var scan := MediaArtCache.source_size(texture)
+	var w := float(scan.x)
+	var h := float(scan.y)
 	var lay := jewel_layout(variant)
 	var b := h * float(lay["back"]) / w
 	var s := h * float(lay["spine"]) / w

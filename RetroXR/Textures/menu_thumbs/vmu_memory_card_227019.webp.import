@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1mk8kxnp6f4p"
-path="res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.ctex"
+path.s3tc="res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.s3tc.ctex"
+path.etc2="res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/vmu_memory_card_227019.webp"
-dest_files=["res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.ctex"]
+dest_files=["res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.s3tc.ctex", "res://.godot/imported/vmu_memory_card_227019.webp-3687d8330bd785ddbde60674030ceb5a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

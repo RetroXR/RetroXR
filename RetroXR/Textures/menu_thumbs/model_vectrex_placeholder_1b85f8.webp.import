@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dbd00furw1r7x"
-path="res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.ctex"
+path.s3tc="res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.s3tc.ctex"
+path.etc2="res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_vectrex_placeholder_1b85f8.webp"
-dest_files=["res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.ctex"]
+dest_files=["res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.s3tc.ctex", "res://.godot/imported/model_vectrex_placeholder_1b85f8.webp-da90e0135b130cc7221fd794d767dc9e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

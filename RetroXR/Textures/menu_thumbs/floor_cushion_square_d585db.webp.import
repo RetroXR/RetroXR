@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dss1e3n2ni62l"
-path="res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.ctex"
+path.s3tc="res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.s3tc.ctex"
+path.etc2="res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/floor_cushion_square_d585db.webp"
-dest_files=["res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.ctex"]
+dest_files=["res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.s3tc.ctex", "res://.godot/imported/floor_cushion_square_d585db.webp-13839bcae8c8192af18577a7575cd36b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

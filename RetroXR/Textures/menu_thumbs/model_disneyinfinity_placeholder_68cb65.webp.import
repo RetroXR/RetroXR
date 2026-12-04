@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddtaklpdtk5ot"
-path="res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.ctex"
+path.s3tc="res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.s3tc.ctex"
+path.etc2="res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_disneyinfinity_placeholder_68cb65.webp"
-dest_files=["res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.ctex"]
+dest_files=["res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.s3tc.ctex", "res://.godot/imported/model_disneyinfinity_placeholder_68cb65.webp-edf9b7ceee450a57b43095e1f6764c6f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

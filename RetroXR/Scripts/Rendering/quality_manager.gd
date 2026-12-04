@@ -411,6 +411,8 @@ func _ready() -> void:
 	# What keeps redrawing the cached spot/omni shadow maps (performance.md, "What dirties the shadows").
 	if OS.has_environment("XENU_SHADOW_DIRTY_PROBE"):
 		add_child(load("res://Scripts/Objects/systems/shadow_dirty_probe.gd").new())
+	# A [Memory] line whenever Godot's memory moves by 8 MiB (performance.md, "Memory census").
+	add_child(MemoryWatch.new())
 	# The old full-frame readback needed a 30-frame Quest throttle. The new path
 	# transfers only an older, completed 12x8 pass, so both renderers use this cadence.
 	screen_light_interval = 6

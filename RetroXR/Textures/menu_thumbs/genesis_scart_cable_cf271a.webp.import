@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvsg04qk0if4x"
-path="res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.ctex"
+path.s3tc="res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.s3tc.ctex"
+path.etc2="res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/genesis_scart_cable_cf271a.webp"
-dest_files=["res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.ctex"]
+dest_files=["res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.s3tc.ctex", "res://.godot/imported/genesis_scart_cable_cf271a.webp-b7a12d4bcc0d01dafa452f6847b5abfb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

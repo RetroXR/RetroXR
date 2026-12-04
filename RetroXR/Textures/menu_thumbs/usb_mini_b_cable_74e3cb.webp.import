@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4bsufadmu4m0"
-path="res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.ctex"
+path.s3tc="res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.s3tc.ctex"
+path.etc2="res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/usb_mini_b_cable_74e3cb.webp"
-dest_files=["res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.ctex"]
+dest_files=["res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.s3tc.ctex", "res://.godot/imported/usb_mini_b_cable_74e3cb.webp-d840b7a6f70c529b663dcb53a36d91e1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

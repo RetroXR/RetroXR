@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://crmms1o8fy47l"
-path="res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.ctex"
+path.s3tc="res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.s3tc.ctex"
+path.etc2="res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/computer_desk_mission_9ce09a.webp"
-dest_files=["res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.ctex"]
+dest_files=["res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.s3tc.ctex", "res://.godot/imported/computer_desk_mission_9ce09a.webp-9744cd2af100b9d7e2c20c0a03b4a684.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tu82datdk17p"
-path="res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.ctex"
+path.s3tc="res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.s3tc.ctex"
+path.etc2="res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/atari_2600_cx30_e97a98.webp"
-dest_files=["res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.ctex"]
+dest_files=["res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.s3tc.ctex", "res://.godot/imported/atari_2600_cx30_e97a98.webp-e4b7ba7034e26e9617ce64415c6bfb6e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

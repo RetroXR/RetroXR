@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://43t2uenrlvim"
-path="res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.ctex"
+path.s3tc="res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.s3tc.ctex"
+path.etc2="res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_stand_ps2_vertical_stand_eecd8c.webp"
-dest_files=["res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.ctex"]
+dest_files=["res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.s3tc.ctex", "res://.godot/imported/console_stand_ps2_vertical_stand_eecd8c.webp-521b22b25698c24607c16b2cee7188a5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

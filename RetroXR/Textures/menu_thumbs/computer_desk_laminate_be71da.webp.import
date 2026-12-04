@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6xll30whe4uw"
-path="res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.ctex"
+path.s3tc="res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.s3tc.ctex"
+path.etc2="res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/computer_desk_laminate_be71da.webp"
-dest_files=["res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.ctex"]
+dest_files=["res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.s3tc.ctex", "res://.godot/imported/computer_desk_laminate_be71da.webp-a9726ee06f33f3c050100016f577c4f4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

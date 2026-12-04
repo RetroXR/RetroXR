@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://13jjjm3u1aev"
-path="res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.ctex"
+path.s3tc="res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.s3tc.ctex"
+path.etc2="res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_n3ds_n3ds_primitive_cbd017.webp"
-dest_files=["res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.ctex"]
+dest_files=["res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.s3tc.ctex", "res://.godot/imported/model_n3ds_n3ds_primitive_cbd017.webp-9d1f82c2f7966cf87348a91d83542384.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

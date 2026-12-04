@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2oq7n6f76r35"
-path="res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.ctex"
+path.s3tc="res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.s3tc.ctex"
+path.etc2="res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/wiiu_gamepad_70c45f.webp"
-dest_files=["res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.ctex"]
+dest_files=["res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.s3tc.ctex", "res://.godot/imported/wiiu_gamepad_70c45f.webp-2411770b0f4e926e546dff1c1da286e4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

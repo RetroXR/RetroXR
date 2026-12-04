@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddvd731yq0qwd"
-path="res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.ctex"
+path.s3tc="res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.s3tc.ctex"
+path.etc2="res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/n64_vru_neck_holder_c38e60.webp"
-dest_files=["res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.ctex"]
+dest_files=["res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.s3tc.ctex", "res://.godot/imported/n64_vru_neck_holder_c38e60.webp-240d99bbe983023c12bb6b24fa0dd2f2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

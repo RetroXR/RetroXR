@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cc8g3lrpy2sre"
-path="res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.ctex"
+path.s3tc="res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.s3tc.ctex"
+path.etc2="res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/robot_gamer_5317f4.webp"
-dest_files=["res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.ctex"]
+dest_files=["res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.s3tc.ctex", "res://.godot/imported/robot_gamer_5317f4.webp-6e48a592ad3032a8303cc86869dc9e16.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

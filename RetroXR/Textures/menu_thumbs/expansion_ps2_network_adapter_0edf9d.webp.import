@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c62p24attoc8f"
-path="res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.ctex"
+path.s3tc="res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_ps2_network_adapter_0edf9d.webp"
-dest_files=["res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.ctex"]
+dest_files=["res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.s3tc.ctex", "res://.godot/imported/expansion_ps2_network_adapter_0edf9d.webp-751f555b1008e03510c1249353494058.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

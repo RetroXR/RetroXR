@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d4jivs3bx1tuh"
-path="res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.ctex"
+path.s3tc="res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.s3tc.ctex"
+path.etc2="res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/gg_link_cable_5dc165.webp"
-dest_files=["res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.ctex"]
+dest_files=["res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.s3tc.ctex", "res://.godot/imported/gg_link_cable_5dc165.webp-beb021a3e1473e08764c8aeff1001d2d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

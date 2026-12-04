@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hcf36htx8wsu"
-path="res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.ctex"
+path.s3tc="res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.s3tc.ctex"
+path.etc2="res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_usa_power_brick_wii_ac_adapter_82776d.webp"
-dest_files=["res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.ctex"]
+dest_files=["res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.s3tc.ctex", "res://.godot/imported/as_usa_power_brick_wii_ac_adapter_82776d.webp-9b3ab0b0b4e3d7b77c389dff39d1d06b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

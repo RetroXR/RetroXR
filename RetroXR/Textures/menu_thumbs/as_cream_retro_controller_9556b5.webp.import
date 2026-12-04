@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cj7v3kul8ue0y"
-path="res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.ctex"
+path.s3tc="res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.s3tc.ctex"
+path.etc2="res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_cream_retro_controller_9556b5.webp"
-dest_files=["res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.ctex"]
+dest_files=["res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.s3tc.ctex", "res://.godot/imported/as_cream_retro_controller_9556b5.webp-9269aee2f47996c38feec3e91dbd7b8c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

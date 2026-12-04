@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bit0f1b6xqy3o"
-path="res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.ctex"
+path.s3tc="res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.s3tc.ctex"
+path.etc2="res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/nes_satellite_a63a58.webp"
-dest_files=["res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.ctex"]
+dest_files=["res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.s3tc.ctex", "res://.godot/imported/nes_satellite_a63a58.webp-2469f0b2b7be62e70e4caffc6ab4dea9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

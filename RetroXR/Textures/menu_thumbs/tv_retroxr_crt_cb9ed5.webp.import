@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2w4ophpc8tf5"
-path="res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.ctex"
+path.s3tc="res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.s3tc.ctex"
+path.etc2="res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/tv_retroxr_crt_cb9ed5.webp"
-dest_files=["res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.ctex"]
+dest_files=["res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.s3tc.ctex", "res://.godot/imported/tv_retroxr_crt_cb9ed5.webp-f83404a822e10fac944a8fa69b75b9df.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

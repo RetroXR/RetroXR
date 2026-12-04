@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ck7akui84u04u"
-path="res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.ctex"
+path.s3tc="res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.s3tc.ctex"
+path.etc2="res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/rf_switch_0086c9.webp"
-dest_files=["res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.ctex"]
+dest_files=["res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.s3tc.ctex", "res://.godot/imported/rf_switch_0086c9.webp-931786a9fd2af5323f0876c8a1bb594d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bt0oljggy5x64"
-path="res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.ctex"
+path.s3tc="res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.s3tc.ctex"
+path.etc2="res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/mini_displayport_cable_9f373a.webp"
-dest_files=["res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.ctex"]
+dest_files=["res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.s3tc.ctex", "res://.godot/imported/mini_displayport_cable_9f373a.webp-8cebca52cf6597e6221d3b80d16ce236.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

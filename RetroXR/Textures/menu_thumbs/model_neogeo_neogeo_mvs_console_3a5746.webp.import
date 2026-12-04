@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://botlu4iw8q8m6"
-path="res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.ctex"
+path.s3tc="res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.s3tc.ctex"
+path.etc2="res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_neogeo_neogeo_mvs_console_3a5746.webp"
-dest_files=["res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.ctex"]
+dest_files=["res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.s3tc.ctex", "res://.godot/imported/model_neogeo_neogeo_mvs_console_3a5746.webp-c9f4f7ab91338968373e51aad1e8463d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

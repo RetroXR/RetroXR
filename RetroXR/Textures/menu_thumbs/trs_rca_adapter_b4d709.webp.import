@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bei0jchqyqaik"
-path="res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.ctex"
+path.s3tc="res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.s3tc.ctex"
+path.etc2="res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/trs_rca_adapter_b4d709.webp"
-dest_files=["res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.ctex"]
+dest_files=["res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.s3tc.ctex", "res://.godot/imported/trs_rca_adapter_b4d709.webp-50af8e2595727fd382aaab9d5204e535.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

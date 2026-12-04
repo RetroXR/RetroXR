@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdhwyjq77j8s5"
-path="res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.ctex"
+path.s3tc="res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.s3tc.ctex"
+path.etc2="res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/retro_keyboard_479550.webp"
-dest_files=["res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.ctex"]
+dest_files=["res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.s3tc.ctex", "res://.godot/imported/retro_keyboard_479550.webp-8ff050fa2e9fa373bb47d89fa858313e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

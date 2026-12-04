@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d348oovydx4qx"
-path="res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.ctex"
+path.s3tc="res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.s3tc.ctex"
+path.etc2="res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_spectravideo_pc_tower_4c1000.webp"
-dest_files=["res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.ctex"]
+dest_files=["res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.s3tc.ctex", "res://.godot/imported/model_spectravideo_pc_tower_4c1000.webp-6fbddf338f500788d054fcef3db163eb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
