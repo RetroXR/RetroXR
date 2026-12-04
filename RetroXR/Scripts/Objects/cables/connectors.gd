@@ -94,6 +94,8 @@ const LABELS := {
 	# The Atari 2600's CO10472: a 3.5 mm mono phone plug into POWER ADAPTER (atari/2600/psu).
 	"ts_3_5_plug": "a 3.5 mm mono phone plug",
 	"colecovision_dc_plug": "a ColecoVision power supply plug",
+	# The Neo Geo CD's POWCD-J: a keyed nose with three socket tubes, two over one (snk/neo-geo/cd/psu).
+	"neogeocd_dc_plug": "a Neo Geo CD AC adapter plug",
 	# The Channel F's: its transformer's cord runs into a grommet in the back, no plug.
 	"channelf_cord": "a Channel F power cord",
 	"n64_psu_dock": "a Nintendo 64 power supply",
