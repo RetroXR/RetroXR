@@ -9,6 +9,7 @@
 ## pen/    the pen is captive gear on a cord into PenCordAnchor, lying in its channel, poking from its tip;
 ## fit/    the lid's and the channel's collision, the cartridge going in down the lid's face.
 ## system/ a RetroSystem spawned as sega_pico wears it: the pen built and wired, the slot at the lid's seat.
+## art/    page pictures found by the ROM's name, or by its header title with alias.txt and the prefix rule;
 ## book/   a box cartridge seated gets card pages that turn by hand, top of either stack only; the page is the
 ##         number turned; PicoDrive's spreads beside the ROM are printed on the pages' faces.
 ##
@@ -54,6 +55,7 @@ func _ready() -> void:
 	await _pen()
 	await _fit()
 	await _system()
+	_art_lookup()
 	_finish()
 
 
@@ -283,3 +285,42 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+func _fake_rom(path: String, title: String) -> void:
+	var data := PackedByteArray()
+	data.resize(0x200)
+	data.fill(0x20)
+	var t := title.to_ascii_buffer()
+	for i in t.size():
+		data[0x150 + i] = t[i]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(data)
+	f.close()
+
+
+func _art_lookup() -> void:
+	var dir := ProjectSettings.globalize_path("user://pico_art_tests")
+	var art := dir.path_join("Storyware")
+	DirAccess.make_dir_recursive_absolute(art)
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	for f in ["sonic the hedgehog's_0.png", "sonic the hedgehog's_1.png", "sonic_1.png", "Crayola Create A World_2.PNG"]:
+		img.save_png(art.path_join(f))
+	var alias := FileAccess.open(art.path_join("alias.txt"), FileAccess.WRITE)
+	alias.store_string("# comment\nCrayola: Create A World = Crayola Create A World\n")
+	alias.close()
+	_fake_rom(dir.path_join("Sonic Gameworld (USA).md"), "SONIC THE HEDGEHOG'S  GAMEWORLD")
+	_fake_rom(dir.path_join("Crayola (USA).md"), "Crayola: Create A World")
+	_fake_rom(dir.path_join("Other (USA).md"), "NOTHING LIKE IT")
+	img.save_png(dir.path_join("Other (USA)_3.png"))
+	var sonic := RetroSystemModelPico.page_art_files(dir.path_join("Sonic Gameworld (USA).md"))
+	_ok(sonic.size() == 2 and str(sonic.get(1, "")).ends_with("sonic the hedgehog's_1.png"),
+			"art/the header's title finds the longest picture name it begins with", str(sonic))
+	var crayola := RetroSystemModelPico.page_art_files(dir.path_join("Crayola (USA).md"))
+	_ok(crayola.size() == 1 and crayola.has(2), "art/alias.txt renames a title", str(crayola))
+	var other := RetroSystemModelPico.page_art_files(dir.path_join("Other (USA).md"))
+	_ok(other.size() == 1 and other.has(3), "art/pictures named for the ROM file come first", str(other))
+	for d in [art, dir]:
+		for f in DirAccess.get_files_at(d):
+			DirAccess.remove_absolute(d.path_join(f))
+		DirAccess.remove_absolute(d)

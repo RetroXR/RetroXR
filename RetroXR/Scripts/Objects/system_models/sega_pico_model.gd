@@ -496,25 +496,18 @@ func _read_pages() -> void:
 
 # ── the pages' pictures ───────────────────────────────────────────────────────
 
-## PicoDrive's page pictures, beside the ROM: <name>_0.png the cover, <name>_1 to _6 the spreads (2:1),
+## PicoDrive's page pictures (page_art_files): <name>_0.png the cover, <name>_1 to _6 the spreads (2:1),
 ## whose left half is the back of the page just turned and right half the front of the next. Read off the
 ## main thread; a page without one stays white.
 func _find_page_art(cartridge: Node3D) -> void:
 	var rom := str(cartridge.get("rom_path"))
 	if rom.is_empty():
 		return
-	var base := rom.get_basename()
-	var files := {}
-	for n in PAGE_COUNT:
-		for ext in ["png", "PNG"]:
-			var f := "%s_%d.%s" % [base, n, ext]
-			if FileAccess.file_exists(f):
-				files[n] = f
-				break
-	if files.is_empty():
-		return
 	var cart_ref: WeakRef = weakref(cartridge)
 	WorkerThreadPool.add_task(func() -> void:
+		var files := page_art_files(rom)
+		if files.is_empty():
+			return
 		var faces := {}
 		for n: int in files:
 			var img := Image.load_from_file(files[n])
@@ -529,6 +522,82 @@ func _find_page_art(cartridge: Node3D) -> void:
 		for k: String in faces:
 			(faces[k] as Image).generate_mipmaps()
 		_paint_pages.call_deferred(cart_ref, faces))
+
+
+## A book's pictures, page number to file: <rom name>_<n>.png beside the ROM, or PicoDrive's older layout,
+## a folder beside the ROMs (or in one below them) named for the title in the ROM's header: the longest
+## <name>_<n>.png whose name begins that title, case and spacing aside, after the folder's alias.txt
+## ("HEADER TITLE = picture name"). Reads files: call it off the main thread.
+static func page_art_files(rom: String) -> Dictionary:
+	var files := _numbered(rom.get_base_dir(), rom.get_file().get_basename().to_lower())
+	if not files.is_empty():
+		return files
+	var titles := _header_titles(rom)
+	if titles.is_empty():
+		return {}
+	var dirs: Array[String] = [rom.get_base_dir()]
+	for d in DirAccess.get_directories_at(rom.get_base_dir()):
+		dirs.append(rom.get_base_dir().path_join(d))
+	for dir in dirs:
+		var names := {}
+		for f in DirAccess.get_files_at(dir):
+			var m := _PICTURE.search(f)
+			if m != null:
+				names[m.get_string(1).to_lower()] = true
+		if names.is_empty():
+			continue
+		var alias := _aliases(dir.path_join("alias.txt"))
+		for title: String in titles:
+			var t: String = alias.get(title, title)
+			var best := ""
+			for n: String in names:
+				if t.begins_with(n) and n.length() > best.length():
+					best = n
+			if not best.is_empty():
+				return _numbered(dir, best)
+	return {}
+
+
+static var _PICTURE := RegEx.create_from_string("^(.+)_[0-6][.][pP][nN][gG]$")
+
+
+## <dir>/<stem>_<n>.png for each page that has one, matched without regard to case.
+static func _numbered(dir: String, stem: String) -> Dictionary:
+	var out := {}
+	for f in DirAccess.get_files_at(dir):
+		var m := _PICTURE.search(f)
+		if m != null and m.get_string(1).to_lower() == stem:
+			out[int(f.get_basename().get_slice("_", f.get_basename().get_slice_count("_") - 1))] = dir.path_join(f)
+	return out
+
+
+## The overseas then the domestic title in a Mega Drive header (0x150, 0x120), lower case, single-spaced.
+static func _header_titles(rom: String) -> Array[String]:
+	var out: Array[String] = []
+	var f := FileAccess.open(rom, FileAccess.READ)
+	if f == null or f.get_length() < 0x180:
+		return out
+	f.seek(0x120)
+	var h := f.get_buffer(0x60)
+	for at in [0x30, 0x00]:
+		var t := " ".join(h.slice(at, at + 0x30).get_string_from_ascii().to_lower().split(" ", false))
+		if not t.is_empty() and not out.has(t):
+			out.append(t)
+	return out
+
+
+static func _aliases(path: String) -> Dictionary:
+	var out := {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return out
+	for line in f.get_as_text().split("\n"):
+		line = line.strip_edges()
+		if line.begins_with("#") or not line.contains("="):
+			continue
+		var k := " ".join(line.get_slice("=", 0).to_lower().split(" ", false))
+		out[k] = " ".join(line.get_slice("=", 1).to_lower().split(" ", false))
+	return out
 
 
 func _paint_pages(cart_ref: WeakRef, faces: Dictionary) -> void:
