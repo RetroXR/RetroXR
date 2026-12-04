@@ -51,6 +51,8 @@ const TONGUES := {
 	"colecovision_dc_plug": [20.0, 14.5, 11.0],
 	# The POWCD-J's keystone nose, its lower corners cut, over the console's three pins (snk/neo-geo/cd/psu).
 	"neogeocd_dc_plug": [9.8, 8.5, 10.5],
+	# The CD32 adapter's DIN: the round skirt 13.2 across, 9.5 long (common/din.py).
+	"amiga_din4_dc_plug": [13.2, 13.2, 9.5],
 	# The PS Vita's multi-use plug: its metal shell 13.3 x 3.6, 6.3 out of the boot (sony/vita/common/vita_ports.py PLUG).
 	"psvita_multi_plug": [13.3, 3.6, 6.3],
 	# The Channel F's cord in its grommet (fairchild/channel-f/console): a short stub.
