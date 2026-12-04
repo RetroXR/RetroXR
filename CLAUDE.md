@@ -90,7 +90,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC (`a98fd89c1d`) plus the 23 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC 2 (`5ba7e0ac41`, merged in) plus the 23 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
 the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), and the
@@ -192,10 +192,11 @@ pass on nothing): `--resolution 320x240 --position 20,20`.
 `Tools/run_tests.py` finds it there. It is `~/godot`'s editor build at `ENGINE_COMMIT`
 (`scons platform=windows target=editor`, then both exes copied there under these names; `--version` says
 `4.8.rc.custom_build.<hash>`). Use `_console.exe`. **Never open the project with a stock 4.8 editor**:
-RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read.
+RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read
+(RC 2 has the revert, but only ours is `ENGINE_COMMIT`).
 **Never with 4.7.2 either** (still in `C:\Program Files\Godot\`): it rewrites `project.godot` and every
 `.import` back. Linux: `~/Godot/Godot_v4.8-retroxr_linux.x86_64` (built the same way). CI runs the
-official 4.8 RC 1 (`GODOT_VERSION` in the workflows), which only imports and exports.
+official 4.8 RC 2 (`GODOT_VERSION` in the workflows), which only imports and exports.
 
 ### Compile / import check
 ```bash

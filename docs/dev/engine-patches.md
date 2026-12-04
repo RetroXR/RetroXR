@@ -4,9 +4,9 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
-The project moved to 4.8 on 2026-12-04. The engine is upstream `master` at `a98fd89c1d` (4.8 RC, 2026-12-02;
-RC 1 itself is `7c97c29779`, 44 commits older) plus the 23 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`86a243f860`). Everything
+The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8 RC 2 (`5ba7e0ac41`, 2026-12-04;
+merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 23 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`3b0889df94`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -39,13 +39,13 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
 **Versions.** Our builds say `4.8.rc.custom_build.<hash>`, so the editor's export templates live in
 `%APPDATA%/Godot/export_templates/4.8.rc/` (copy `~/godot/bin/android_source.zip` and the two APKs there after
 `target=template_release generate_apk=yes`) and `android/.build_version` reads `4.8.rc`. CI uses the official
-RC 1 editor and templates (`4.8.rc1`, from `godotengine/godot-builds`: only stable releases are on
+RC 2 editor and templates (`4.8.rc2`, from `godotengine/godot-builds`: only stable releases are on
 `godotengine/godot`) and lays our engine over them as before. That pairing holds because the formats an
-export writes did not move between RC 1 and our base: the pack format is still 4, scripts tokenize the same,
+export writes are RC 2's own: the pack format is still 4, scripts tokenize the same,
 and exports convert text scenes to binary. One thing did: RC 1 saves a text scene with metadata as
 `format=5` and upstream reverted that after RC 1, so a scene saved by the OFFICIAL RC 1 editor can be
-unreadable to ours. Edit the project only with ours (CLAUDE.md, "Godot binary"). When 4.8 is stable, rebase
-`retroxr-4.8` onto the stable tag so CI and the engine are one version again.
+unreadable to ours (RC 2 has the revert). Edit the project only with ours (CLAUDE.md, "Godot binary"). When 4.8 is stable, merge the stable
+release into `retroxr-4.8` (as RC 2 was) so CI and the engine are one version again.
 
 The engine was tested before the move on the desktop (145/147 suites, the bedroom identical to 4.7.2 under
 Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
