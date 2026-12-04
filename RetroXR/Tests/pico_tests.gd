@@ -9,8 +9,10 @@
 ## pen/    the pen is captive gear on a cord into PenCordAnchor, lying in its channel, poking from its tip;
 ## fit/    the lid's and the channel's collision, the cartridge going in down the lid's face.
 ## system/ a RetroSystem spawned as sega_pico wears it: the pen built and wired, the slot at the lid's seat.
+## book/   a box cartridge seated gets card pages that turn by hand, top of either stack only; the page is the
+##         number turned; PicoDrive's spreads beside the ROM are printed on the pages' faces.
 ##
-## Exits 0 when everything passes, 1 otherwise. Writes nothing.
+## Exits 0 when everything passes, 1 otherwise. Its page pictures go in user://pico_tests and are removed.
 extends "res://Tests/test_suite.gd"
 
 const SCENE := "res://Scenes/Objects/system_models/sega_pico_primitive.tscn"
@@ -71,7 +73,7 @@ func _scene() -> void:
 		return
 	_host.add_child(_model)
 	await _frames()
-	for node_name in ["PadTouch", "RedButton", "PagePrev", "PageNext", "PageLabel", "Lid/CartSeat", "PenCordAnchor", "AvSeat"]:
+	for node_name in ["PadTouch", "RedButton", "Lid/CartSeat", "PenCordAnchor", "AvSeat"]:
 		_ok(_model.get_node_or_null(node_name) != null, "scene/it has %s" % node_name)
 	_ok(_model.get_controller_port_count() == 0, "scene/no controller ports: the pen is wired")
 
@@ -126,7 +128,6 @@ func _pages() -> void:
 	await _frames(5)
 	_ok(_notches(lib.mouse, RetroSystemModelPico.MOUSE_WHEEL_DOWN) == 2, "page/two pages on, two notches down", str(lib.mouse))
 	_ok(_notches(lib.mouse, RetroSystemModelPico.MOUSE_WHEEL_UP) == 0, "page/and none up")
-	_ok((_model.get_node("PageLabel") as Label3D).text == "PAGE 2", "page/the label says so")
 	lib.mouse.clear()
 	_model.turn_pages(-1)
 	await _frames(3)
@@ -207,6 +208,78 @@ func _system() -> void:
 	var ports := sys.find_children("*", "MultiAvPort", true, false)
 	_ok(ports.size() == 1 and (ports[0] as Node3D).global_position.distance_to(
 			(model.get_node("AvSeat") as Node3D).global_position) < 0.001, "system/A/V OUT on the right side", str(ports))
+	var shown: Array[String] = []
+	for z in sys.find_children("ControllerPort*", "Node3D", true, false):
+		if (z as Node3D).is_visible_in_tree():
+			shown.append(str(z.name))
+	_ok(shown.is_empty(), "system/no controller port shown", str(shown))
+	await _book(sys, model as RetroSystemModelPico)
 	sys.queue_free()
 	for i in 3:
 		await get_tree().process_frame
+
+
+func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
+	var dir := "user://pico_tests"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var rom := ProjectSettings.globalize_path(dir.path_join("Book.md"))
+	for n in 7:
+		var img := Image.create(480 if n > 0 else 240, 240, false, Image.FORMAT_RGB8)
+		img.fill(Color(0.1 * n, 0.5, 0.9))
+		if n > 0:
+			img.fill_rect(Rect2i(240, 0, 240, 240), Color(0.9, 0.1 * n, 0.2))
+		img.save_png(ProjectSettings.globalize_path(dir.path_join("Book_%d.png" % n)))
+	var cart := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	cart.systemid = "sega_pico"
+	cart.rom_path = rom
+	add_child(cart)
+	for i in 10:
+		await get_tree().physics_frame
+	sys.restore_cartridge(cart)
+	for i in 30:
+		await get_tree().physics_frame
+	var pages: Array = cart.get_meta("pico_pages", [])
+	_ok(pages.size() == RetroSystemModelPico.TURNING, "book/a box cartridge gets six turning pages", str(pages.size()))
+	var faces := 0
+	for k in range(1, 7).map(func(n): return "PageFront%d" % n) + range(6).map(func(n): return "PageBack%d" % n):
+		if cart.find_child(k, true, false) != null:
+			faces += 1
+	_ok(faces == 12, "book/with twelve printed faces", str(faces))
+	if pages.size() == RetroSystemModelPico.TURNING:
+		var p0 := pages[0] as PicoPageHinge
+		var p1 := pages[1] as PicoPageHinge
+		_ok(p0._can_engage() and not p1._can_engage(), "book/only the cover turns first")
+		var cover := cart.find_child("Page0", true, false) as Node3D
+		var was := cover.global_position
+		p0._apply(179.0, true)
+		p1._apply(178.0, true)
+		await _frames(3)
+		_ok(model.get_page() == 2, "book/two turned read as page 2", str(model.get_page()))
+		_ok(not p0._can_engage() and p1._can_engage() and (pages[2] as PicoPageHinge)._can_engage(),
+				"book/then only the tops of the two stacks move")
+		var moved := cart.to_local(cover.global_position) - cart.to_local(was)
+		_ok(moved.x < -0.12, "book/the cover went over to the left", str(moved))
+		var second := cart.find_child("Page1", true, false) as Node3D
+		var above := cart.to_local(second.global_position).z - cart.to_local(cover.global_position).z
+		_ok(above > 0.0005, "book/the page turned last lies on the cover, not under it", str(above))
+		p1._apply(120.0, true)
+		for i in 60:
+			await get_tree().process_frame
+		_ok(p1.get_rotation_deg() > 170.0, "book/a page let go past upright falls over", str(p1.get_rotation_deg()))
+	for i in 30:
+		await get_tree().process_frame
+	var front := cart.find_child("PageFront1", true, false) as MeshInstance3D
+	var mat := front.get_surface_override_material(0) as BaseMaterial3D if front != null else null
+	_ok(mat != null and mat.albedo_texture != null, "book/a spread's right half is on the next page's front")
+	if mat != null and mat.albedo_texture != null:
+		var c := mat.albedo_texture.get_image().get_pixel(10, 10)
+		_ok(c.r > 0.8 and c.b < 0.4, "book/its own half, not the other", str(c))
+	var back := cart.find_child("PageBack0", true, false) as MeshInstance3D
+	var bmat := back.get_surface_override_material(0) as BaseMaterial3D if back != null else null
+	_ok(bmat != null and bmat.albedo_texture != null and bmat.albedo_texture.get_image().get_pixel(10, 10).b > 0.8,
+			"book/and its left half on the turned page's back")
+	sys.eject_cartridge() if sys.has_method("eject_cartridge") else null
+	cart.queue_free()
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)

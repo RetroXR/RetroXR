@@ -9,6 +9,10 @@
 ##   the four keys  the joypad's directions;
 ##   the pages      the wheel: one notch a page, down to turn on, up to turn back (the core counts them).
 ## The pen is wired to the console (PicoPen, built by the gear rack) and its tip pokes.
+##
+## The book's pages turn by hand (PicoPageHinge): a cartridge model's PageHinge0..5 empties, or, on a plain
+## box cartridge, card pages built here. The page is the number turned, as the console's six sensors read it.
+## PicoDrive's page pictures beside the ROM (<name>_0.png the cover, _1 to _6 the spreads) are printed on them.
 class_name RetroSystemModelPico
 extends RetroSystemModelDefault
 
@@ -39,14 +43,29 @@ const PAD_POS := Vector3(0.016, 0.0285, 0.007)
 const RED_POS := Vector3(-0.139, 0.028, 0.009)
 const KEYS_POS := Vector3(-0.139, 0.028, 0.068)
 const KEY_OFF := 0.016
-const PAGE_ROW_Z := -0.090
+
+## The pages that turn (the last is stuck to the tray), and each turned page's lift over the one before.
+const TURNING := 6
+const STACK_DEG := 0.8
+## A box cartridge's card pages (sega/pico/cart: 151.6 x 150, about 1 thick, their middle 28.6 above the
+## body's, their left edge 6 in from its left, hinged 2 in from it).
+const CARD_SIZE := Vector2(0.1516, 0.150)
+const CARD_T := 0.0008
+const CARD_PITCH := 0.0009
+const CARD_Y := 0.0286
+const CARD_INSET := 0.006
+const CARD_HINGE := 0.002
+## Each page's index tab, in its hinge's frame: the grab (152.5 out, 49.65 up less 19.0 a page).
+const TAB_X := 0.1525
+const TAB_Y := 0.04965
+const TAB_PITCH := 0.019
+const TAB_BOX := Vector3(0.022, 0.026, 0.012)
 
 var _pad: PicoPad = null
 var _red: VRButton = null
 var _keys: Dictionary = {}
-var _page_prev: VRButton = null
-var _page_next: VRButton = null
-var _page_label: Label3D = null
+## The seated book's page hinges, cover first.
+var _book: Array = []
 ## The page the cartridge is open at, and the one the core has been told of.
 var _page := 0
 var _core_page := 0
@@ -73,10 +92,14 @@ func get_controller_port_count() -> int:
 	return 0
 
 
+## No sockets: the pen is wired in (captive_gear), so none is shown.
+func has_controller_sockets() -> bool:
+	return false
+
+
 func _ready() -> void:
 	_build_pad()
 	_build_keys()
-	_build_pages()
 	await get_tree().process_frame
 	if is_inside_tree() and _pad != null:
 		for node in XrControllers.all(get_tree()):
@@ -124,15 +147,13 @@ func _on_pen_press(pressed: bool) -> void:
 	_pen_down = pressed
 
 
-## Turn the cartridge's pages by `by` (the page buttons), within the book.
+## Turn the core's page by `by`, within the book (the pages read it themselves: _read_pages).
 func turn_pages(by: int) -> void:
 	set_page(_page + by)
 
 
 func set_page(page: int) -> void:
 	_page = clampi(page, 0, PAGE_COUNT - 1)
-	if _page_label != null:
-		_page_label.text = "PAGE %d" % _page
 
 
 func get_page() -> int:
@@ -146,7 +167,7 @@ func on_power_on() -> void:
 	_core_page = 0
 	_sent_mouse = -1
 	_sent_pad = -1
-	set_page(0)
+	_read_pages()
 
 
 func on_power_off() -> void:
@@ -284,22 +305,6 @@ func _build_keys() -> void:
 		_keys[bit] = _button("Key%d" % bit, KEYS_POS + (row[0] as Vector3), 0.0075, 0.004, row[1] as Color)
 
 
-func _build_pages() -> void:
-	_page_prev = _button("PagePrev", Vector3(-0.012, 0.028, PAGE_ROW_Z), 0.007, 0.004, Color(0.95, 0.8, 0.2))
-	_page_next = _button("PageNext", Vector3(0.044, 0.028, PAGE_ROW_Z), 0.007, 0.004, Color(0.95, 0.8, 0.2))
-	_page_prev.button_pressed.connect(turn_pages.bind(-1))
-	_page_next.button_pressed.connect(turn_pages.bind(1))
-	_page_label = Label3D.new()
-	_page_label.name = "PageLabel"
-	_page_label.font_size = 32
-	_page_label.pixel_size = 0.0004
-	_page_label.modulate = Color(0.2, 0.2, 0.3)
-	_page_label.outline_size = 0
-	add_child(_page_label)
-	_page_label.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0.016, 0.0285, PAGE_ROW_Z))
-	set_page(0)
-
-
 func _button(node_name: String, pos: Vector3, radius: float, height: float, color: Color) -> VRButton:
 	var b := VRButton.new()
 	b.name = node_name
@@ -328,3 +333,236 @@ func _button(node_name: String, pos: Vector3, radius: float, height: float, colo
 	add_child(b)
 	b.position = pos + Vector3(0, height * 0.5, 0)
 	return b
+
+
+# ── the book's pages ──────────────────────────────────────────────────────────
+
+func play_cartridge_insert(cartridge: Node3D, _slot: Node3D) -> void:
+	_book = pages_of(cartridge)
+	_read_pages()
+
+
+func play_cartridge_eject(_cartridge: Node3D, _slot: Node3D) -> void:
+	_book = []
+	set_page(0)
+
+
+## A book's page hinges, cover first, made the first time it is seated: on its model's PageHinge0..5
+## empties, or on card pages built here for a plain box cartridge.
+func pages_of(cartridge: Node3D) -> Array:
+	if cartridge == null:
+		return []
+	if cartridge.has_meta("pico_pages"):
+		return cartridge.get_meta("pico_pages")
+	if cartridge.find_child("PageHinge0", true, false) == null and not _build_cards(cartridge):
+		return []
+	var pages: Array = []
+	for j in TURNING:
+		var hinge := cartridge.find_child("PageHinge%d" % j, true, false) as Node3D
+		if hinge == null:
+			return []
+		pages.append(_rig(hinge, j))
+	# Each page pivots at its own height in the stack, so turned over it would keep that height and the cover
+	# would lie on top: it is lowered as it turns to where the stack is mirrored, the first turned at the bottom.
+	var hinges: Array = pages.map(func(g: PicoPageHinge) -> Node3D: return g.get_parent().get_parent().get_parent().get_parent())
+	for j in pages.size():
+		var g := pages[j] as PicoPageHinge
+		g.stack = pages
+		var frame := g.get_parent().get_parent().get_parent() as Node3D
+		var drop := (hinges[j] as Node3D).to_local((hinges[pages.size() - 1 - j] as Node3D).global_position).z
+		g.rotation_changed.connect(func(deg: float) -> void:
+			frame.position.z = drop * clampf(deg / 180.0, 0.0, 1.0)
+			_read_pages())
+	cartridge.set_meta("pico_pages", pages)
+	_follow_cover(cartridge, pages[0])
+	_find_page_art(cartridge)
+	return pages
+
+
+## A page's hinge frame: its -Z along the page (+X), turning up (+Z) and over to -X.
+func _rig(hinge: Node3D, j: int) -> PicoPageHinge:
+	var frame := Node3D.new()
+	frame.name = "Turn"
+	hinge.add_child(frame)
+	frame.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
+	var turn := Node3D.new()
+	turn.name = "Page"
+	frame.add_child(turn)
+	var inner := Node3D.new()
+	inner.name = "Leaf"
+	turn.add_child(inner)
+	inner.basis = frame.basis.inverse()
+	for c in hinge.get_children():
+		if c != frame:
+			c.reparent(inner, false)
+	var grab := PicoPageHinge.new()
+	grab.name = "PageGrab%d" % j
+	grab.target = turn
+	grab.min_deg = 0.0
+	grab.max_deg = 180.0 - STACK_DEG * j
+	grab.box_engages = true
+	grab.grip_engages = true
+	grab.engage_radius = 0.03
+	grab.index = j
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = TAB_BOX
+	grab.add_child(shape)
+	inner.add_child(grab)
+	grab.position = Vector3(TAB_X, TAB_Y - TAB_PITCH * j, 0.0)
+	return grab
+
+
+## Seven card pages on a box cartridge's face, laid out as a model's are (PageHinge<j> on the hinge line,
+## its page out along +X, PageFront<j> and PageBack<j> its printed faces, the last page stuck down).
+func _build_cards(cartridge: Node3D) -> bool:
+	var body := cartridge.get_node_or_null("CartridgeMesh") as MeshInstance3D
+	if body == null or not (body.mesh is BoxMesh):
+		return false
+	var s := (body.mesh as BoxMesh).size
+	var card := StandardMaterial3D.new()
+	card.albedo_color = Color(0.95, 0.94, 0.91)
+	card.roughness = 0.6
+	var face := StandardMaterial3D.new()
+	face.albedo_color = Color.WHITE
+	face.roughness = 0.55
+	var x_hinge := -s.x / 2.0 + CARD_INSET + CARD_HINGE
+	var mid := CARD_SIZE.x / 2.0 - CARD_HINGE
+	for j in PAGE_COUNT:
+		var z := s.z / 2.0 + (PAGE_COUNT - 1 - j) * CARD_PITCH + CARD_T / 2.0
+		var holder: Node3D = cartridge
+		var at := Vector3(x_hinge + mid, CARD_Y, z)
+		if j < TURNING:
+			holder = Node3D.new()
+			holder.name = "PageHinge%d" % j
+			cartridge.add_child(holder)
+			holder.position = Vector3(x_hinge, CARD_Y, z)
+			at = Vector3(mid, 0.0, 0.0)
+		var sheet := MeshInstance3D.new()
+		sheet.name = "Page%d" % j if j < TURNING else "Pages"
+		var box := BoxMesh.new()
+		box.size = Vector3(CARD_SIZE.x, CARD_SIZE.y, CARD_T)
+		sheet.mesh = box
+		sheet.material_override = card
+		holder.add_child(sheet)
+		sheet.position = at
+		if j > 0:
+			_card_face(holder, "PageFront%d" % j, at + Vector3(0, 0, CARD_T / 2.0 + 0.00005), false, face)
+		if j < TURNING:
+			_card_face(holder, "PageBack%d" % j, at - Vector3(0, 0, CARD_T / 2.0 + 0.00005), true, face)
+	return true
+
+
+func _card_face(holder: Node3D, node_name: String, at: Vector3, back: bool, mat: Material) -> void:
+	var q := MeshInstance3D.new()
+	q.name = node_name
+	var quad := QuadMesh.new()
+	quad.size = CARD_SIZE
+	quad.material = mat
+	q.mesh = quad
+	holder.add_child(q)
+	# A back face reads upright from behind, as a turned page shows it.
+	q.transform = Transform3D(Basis(Vector3.UP, PI) if back else Basis(), at)
+
+
+## What lies on the cover turns with it: a box cartridge's label and the title printed when there is no
+## art. They stay the cartridge's children, where it looks for them; a RemoteTransform3D carries them.
+func _follow_cover(cartridge: Node3D, cover: PicoPageHinge) -> void:
+	var leaf := cover.get_parent() as Node3D
+	var lift := 0.0
+	if cartridge.find_child("Label", true, false) == null:
+		# A box cartridge's label sat on its face; the pages now lie over it.
+		lift = (PAGE_COUNT - 1) * CARD_PITCH + CARD_T
+	for node_name in ["LabelMesh", "GameLabel"]:
+		var n := cartridge.get_node_or_null(node_name) as Node3D
+		if n == null or (node_name == "LabelMesh" and lift == 0.0):
+			continue
+		var follow := RemoteTransform3D.new()
+		follow.name = "%sFollow" % node_name
+		leaf.add_child(follow)
+		follow.global_transform = n.global_transform.translated(cartridge.global_basis.z.normalized() * lift)
+		follow.update_scale = false
+		follow.remote_path = follow.get_path_to(n)
+
+
+## The sensors see one more slot uncovered for every page turned.
+func _read_pages() -> void:
+	var n := 0
+	for g in _book:
+		if is_instance_valid(g) and (g as PicoPageHinge).turned():
+			n += 1
+	set_page(n)
+
+
+# ── the pages' pictures ───────────────────────────────────────────────────────
+
+## PicoDrive's page pictures, beside the ROM: <name>_0.png the cover, <name>_1 to _6 the spreads (2:1),
+## whose left half is the back of the page just turned and right half the front of the next. Read off the
+## main thread; a page without one stays white.
+func _find_page_art(cartridge: Node3D) -> void:
+	var rom := str(cartridge.get("rom_path"))
+	if rom.is_empty():
+		return
+	var base := rom.get_basename()
+	var files := {}
+	for n in PAGE_COUNT:
+		for ext in ["png", "PNG"]:
+			var f := "%s_%d.%s" % [base, n, ext]
+			if FileAccess.file_exists(f):
+				files[n] = f
+				break
+	if files.is_empty():
+		return
+	var cart_ref: WeakRef = weakref(cartridge)
+	WorkerThreadPool.add_task(func() -> void:
+		var faces := {}
+		for n: int in files:
+			var img := Image.load_from_file(files[n])
+			if img == null or img.is_empty():
+				continue
+			if n == 0:
+				faces["Label"] = img
+				continue
+			var half := img.get_width() / 2
+			faces["PageBack%d" % (n - 1)] = img.get_region(Rect2i(0, 0, half, img.get_height()))
+			faces["PageFront%d" % n] = img.get_region(Rect2i(half, 0, img.get_width() - half, img.get_height()))
+		for k: String in faces:
+			(faces[k] as Image).generate_mipmaps()
+		_paint_pages.call_deferred(cart_ref, faces))
+
+
+func _paint_pages(cart_ref: WeakRef, faces: Dictionary) -> void:
+	var cartridge := cart_ref.get_ref() as Node3D
+	if cartridge == null or not is_instance_valid(cartridge):
+		return
+	for k: String in faces:
+		var face := cartridge.find_child(k, true, false) as MeshInstance3D
+		if k == "Label":
+			if face == null:
+				face = cartridge.get_node_or_null("LabelMesh") as MeshInstance3D
+			# The scraper's cover art wins; the book's own cover only fills in.
+			if face == null or face.get_surface_override_material(0) != null:
+				continue
+			var title := cartridge.get_node_or_null("GameLabel") as Node3D
+			if title != null:
+				title.visible = false
+		if face == null:
+			continue
+		if face.mesh is BoxMesh:
+			# A box spreads a texture over its six sides: the label is a quad on its face.
+			var box := face.mesh as BoxMesh
+			var quad := QuadMesh.new()
+			quad.size = Vector2(box.size.x, box.size.y)
+			quad.material = box.material
+			face.mesh = quad
+		_paint(face, faces[k])
+
+
+func _paint(face: MeshInstance3D, img: Image) -> void:
+	var source := face.get_active_material(0) as BaseMaterial3D
+	var mat := source.duplicate() as BaseMaterial3D if source != null else StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_repeat = false
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	face.set_surface_override_material(0, mat)
