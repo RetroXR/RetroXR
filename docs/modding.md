@@ -668,6 +668,23 @@ until a mod dresses it: `api.dress(&"PortCover", socket_id, cb)`, and check
 `cover.socket_id` in `cb`, which is called for every cover. It fits that socket and
 no other. xenu.gamecube and xenu.ps2 are the worked examples.
 
+**A unit the console has built in.** Any console can have units built in. If your
+console has a unit on its board that the original takes in a socket, return the unit's
+id from your model. This works for any unit that plugs into a socket on that console.
+For example, an N64 clone with the Expansion Pak's memory on its board returns this.
+
+```gdscript
+func builtin_expansions() -> Array[String]:
+    return ["expansion_pak"]
+```
+
+The console then has no socket for that unit, and the core is told the unit is there.
+A fresh console gets nothing in that socket and no cover over it. On an N64 that means
+no Jumper Pak and no bay lid. The game ignores an id that is not a unit with a socket
+on your console's system and logs a warning. When a room saved
+with an older version of your model loads, a unit of the built-in kind in that socket
+is removed. Any other unit there is set down beside the console.
+
 ## Rooms, props, cabinets and controllers
 
 ```gdscript
