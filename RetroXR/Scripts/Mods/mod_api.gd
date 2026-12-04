@@ -285,6 +285,34 @@ func register_cart_shell(systemid: String, row: Dictionary) -> bool:
 	return true
 
 
+## A toys-to-life figure's own model: an amiibo, a Skylander, a Disney Infinity
+## figure or a Lego Dimensions minifigure, in place of the standee the game
+## stands it as. `systemid` is the figure's line (amiibo, skylanders,
+## disneyinfinity, legodimensions) and `key` says WHICH figure, by what its tag
+## says it is (never a hash of the dump, which holds the tag's UID and its save):
+##
+##   amiibo        16 hex digits, the id amiibo databases list (head + tail)
+##   skylanders    "<character id>" or "<character id>/<variant id>"
+##   any line      "name:<file name>", the dump's name without its extension
+##
+## `row` is {scene, on_base}: `scene` the whole figure, base included, its origin
+## the middle of the base's underside, +Y up, its front toward +Z; `on_base` true
+## stands it on the game's own base instead. ModFigureModels has the details.
+## Call once per figure; one mod holds a key.
+func register_figure_model(systemid: String, key: String, row: Dictionary) -> bool:
+	systemid = SystemIds.canonical(systemid)
+	var holder := ModFigureModels.owner_of(systemid, key)
+	if not holder.is_empty() and holder != id:
+		_warn("%s figure %s already has a model from mod '%s'; this mod's is not used"
+			% [systemid, key, holder])
+		return false
+	var err := ModFigureModels.register(systemid, key, row, id)
+	if not err.is_empty():
+		return _fail("figure model %s %s: %s" % [systemid, key, err])
+	_note("media", "%s figure %s" % [systemid, ModFigureModels.normalize_key(systemid, key)])
+	return true
+
+
 ## Play this platform on a core the game already has, reading `extensions`.
 ##
 ## What gives a platform its Games tile: tiles are the platforms installed cores
@@ -837,6 +865,7 @@ func withdraw() -> void:
 	ConsolePadArt.drop_mod(id)
 	MediaDimensions.drop_mod(id)
 	ModCartShells.drop_mod(id)
+	ModFigureModels.drop_mod(id)
 	ExpansionCatalog.drop_mod(id)
 	ArcadeBayShells.drop_mod(id)
 	ScreenscraperSystems.drop_mod(id)

@@ -13,6 +13,7 @@
 ##   zone/     a real amiibo on a real Area3D: set, lifted, set again, power cycled
 ##   base/     a base's lead in a socket, figures on and off its spots, a republish
 ##   options/  the core options a Wii U's bases pin
+##   models/   a mod's model for one figure: keys, which wins, the shapes, a withdraw
 extends "res://Tests/test_suite.gd"
 
 const FIGURE_SCENE := preload("res://Scenes/Objects/media/toy_figure.tscn")
@@ -94,6 +95,8 @@ func _run() -> void:
 		await _group_base()
 	if _want("options"):
 		_group_options()
+	if _want("models"):
+		await _group_models()
 
 
 ## An amiibo's bytes: the lock, CC and config an NTAG215 has, `id` at 0x54.
@@ -456,3 +459,120 @@ func _group_options() -> void:
 	_eq(both.get("cemu_emulate_infinity_base"), "disabled", "options/ a base not plugged in is off")
 	_ok(ForcedCoreOptions.toy_bases("dolphin", "wii", [ToyBase.PORTAL] as Array[String]).is_empty(),
 		"options/ nothing is pinned on another core")
+
+
+# ── models/ ──────────────────────────────────────────────────────────────────
+
+const MODEL_A := "user://figure_tests_model_a.tscn"
+const MODEL_B := "user://figure_tests_model_b.tscn"
+
+
+## A figure model: one box `size` standing on the origin, with a body in it.
+static func _save_model(path: String, size: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "Figure"
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = Vector3(0, size.y * 0.5, 0)
+	root.add_child(mi)
+	mi.owner = root
+	var body := StaticBody3D.new()
+	body.name = "Stray"
+	root.add_child(body)
+	body.owner = root
+	var packed := PackedScene.new()
+	packed.pack(root)
+	ResourceSaver.save(packed, path)
+	root.free()
+
+
+## A Skylander whose block 1 says character `id`, variant `variant`.
+static func _skylander_of(id: int, variant: int) -> PackedByteArray:
+	var b := _skylander()
+	b[0x10] = id & 0xFF
+	b[0x11] = id >> 8
+	b[0x1C] = variant & 0xFF
+	b[0x1D] = variant >> 8
+	return b
+
+
+func _box_of(fig: ToyFigure, path: NodePath) -> BoxShape3D:
+	var col := fig.get_node_or_null(path) as CollisionShape3D
+	return null if col == null else col.shape as BoxShape3D
+
+
+func _group_models() -> void:
+	const S := FigureShelves.SKYLANDERS
+	const A := FigureShelves.AMIIBO
+	const D := FigureShelves.DIMENSIONS
+	_eq(FigureShelves.skylander_id(_skylander_of(300, 0x3000)), "300/12288", "models/ a Skylander's id and variant from block 1")
+	_eq(FigureShelves.row_for(S, _write("models/Spyro.sky", _skylander_of(404, 0))).get("id"), "404/0",
+		"models/ and its shelf row carries them")
+	_eq(ModFigureModels.normalize_key(A, "0x00000000-00000002"), "0000000000000002", "models/ an amiibo key, separators and 0x dropped")
+	_eq(ModFigureModels.normalize_key(A, "00000000000000GG"), "", "models/ not hex: no key")
+	_eq(ModFigureModels.normalize_key(S, "0x194 / 1"), "404/1", "models/ a Skylander key in hex")
+	_eq(ModFigureModels.normalize_key(S, "404/1/2"), "", "models/ three parts: no key")
+	_eq(ModFigureModels.normalize_key(D, "Name:Batman.BIN"), "name:batman", "models/ a name key, its extension and case dropped")
+	_eq(ModFigureModels.normalize_key(D, "1234"), "", "models/ a Dimensions id is not a key (encrypted)")
+
+	_save_model(MODEL_A, Vector3(0.03, 0.07, 0.02))
+	_save_model(MODEL_B, Vector3(0.02, 0.05, 0.02))
+	ModFigureModels.drop_mod("t.one")
+	ModFigureModels.drop_mod("t.two")
+	_ok(not ModFigureModels.register("nes", "name:x", {"scene": MODEL_A}, "t.one").is_empty(), "models/ refused for a line that is no figure line")
+	_ok(not ModFigureModels.register(S, "name:x", {"scene": "user://missing.tscn"}, "t.one").is_empty(), "models/ refused with no scene")
+	_eq(ModFigureModels.register(S, "404", {"scene": MODEL_A}, "t.one"), "", "models/ a character's model")
+	_eq(ModFigureModels.register(S, "404/1", {"scene": MODEL_B}, "t.one"), "", "models/ and its variant's")
+	_eq(ModFigureModels.register(D, "name:Batman", {"scene": MODEL_B, "on_base": true}, "t.one"), "", "models/ a tag by its name, on the base")
+	_eq(ModFigureModels.register(A, "0000000000000002", {"scene": MODEL_A}, "t.one"), "", "models/ an amiibo by its id")
+	_ok(not ModFigureModels.register(S, "0x194", {"scene": MODEL_B}, "t.two").is_empty(), "models/ another mod is refused the same key")
+	_eq(ModFigureModels.owner_of(S, "404"), "t.one", "models/ and the first keeps it")
+
+	var plain := _figure(S, _write("models/Spyro.sky", _skylander_of(404, 0)), Vector3(0, 0, 2))
+	var dark := _figure(S, _write("models/Dark Spyro.sky", _skylander_of(404, 1)), Vector3(0.1, 0, 2))
+	var other := _figure(S, _write("models/Gill Grunt.sky", _skylander_of(14, 0)), Vector3(0.2, 0, 2))
+	var batman := _figure(D, _write("models/Batman.bin", _sized(180, 0x04)), Vector3(0.3, 0, 2))
+	var mario_bytes := _amiibo(540, 0)
+	mario_bytes[0x5B] = 0x02
+	var mario := _figure(A, _write("models/Mario.bin", mario_bytes), Vector3(0.4, 0, 2))
+	var card := _figure(A, _write("models/Amiibo Cards/Mario.bin", mario_bytes), Vector3(0.5, 0, 2))
+	await _frames(1)
+	_ok(plain.has_node("Model") and not plain.has_node("Standee") and not plain.has_node("Base") and not plain.has_node("Name"),
+		"models/ a character with a model wears it, its own base and all")
+	var shape := _box_of(plain, "CollisionShape3D")
+	_ok(shape != null and shape.size.is_equal_approx(Vector3(0.03, 0.07, 0.02))
+		and (plain.get_node("CollisionShape3D") as Node3D).position.is_equal_approx(Vector3(0, 0.035, 0)),
+		"models/ its shape is the model's bounds, standing on the origin", str(shape.size if shape else null))
+	var aimed := _box_of(plain, "PointerArea/CollisionShape3D")
+	_ok(aimed != null and aimed.size.y > 0.07, "models/ and the pointer's box covers it")
+	var stray := plain.get_node_or_null("Model/Stray") as CollisionObject3D
+	_ok(stray != null and stray.collision_layer == 0 and stray.collision_mask == 0, "models/ a body in the model is switched off")
+	_ok((_box_of(dark, "CollisionShape3D") as BoxShape3D).size.is_equal_approx(Vector3(0.02, 0.05, 0.02)),
+		"models/ the variant's own model wins over the character's")
+	_ok(other.has_node("Standee") and not other.has_node("Model"), "models/ a figure with none stays a standee")
+	_ok(batman.has_node("Base") and batman.has_node("Model") and batman.has_node("Name") and batman.has_node("ModelShape"),
+		"models/ on_base: the line's base, the model on it, the name kept")
+	var h := float(ToyFigure.LOOKS[D]["h"])
+	_ok(is_equal_approx((batman.get_node("Model") as Node3D).position.y, h), "models/ standing on the base's top")
+	_ok(mario.has_node("Model"), "models/ an amiibo found by its id")
+	_ok(card.is_card() and card.has_node("Card") and not card.has_node("Model"), "models/ a card with the same id stays a card")
+
+	# Its id beats another mod's name key for the same figure.
+	_eq(ModFigureModels.register(S, "name:Spyro", {"scene": MODEL_B}, "t.two"), "", "models/ a name key from another mod")
+	var again := _figure(S, _write("models/Spyro.sky", _skylander_of(404, 0)), Vector3(0.6, 0, 2))
+	await _frames(1)
+	_ok((_box_of(again, "CollisionShape3D") as BoxShape3D).size.is_equal_approx(Vector3(0.03, 0.07, 0.02)),
+		"models/ the tag's id wins over a file name")
+
+	ModFigureModels.drop_mod("t.one")
+	ModFigureModels.drop_mod("t.two")
+	var after := _figure(S, _write("models/Spyro.sky", _skylander_of(404, 0)), Vector3(0.7, 0, 2))
+	await _frames(1)
+	_ok(after.has_node("Standee") and not after.has_node("Model"), "models/ withdrawn, a figure is a standee again")
+	for n: Node in [plain, dark, other, batman, mario, card, again, after]:
+		n.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(MODEL_A))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(MODEL_B))
+	await _frames(2)

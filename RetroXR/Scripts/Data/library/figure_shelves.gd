@@ -33,7 +33,7 @@ const KIND_DIMENSIONS := 3
 
 const SPECS := {
 	AMIIBO: {"exts": ["bin"], "read": 540},
-	SKYLANDERS: {"exts": ["sky", "bin", "dump", "dmp"], "size": 1024, "kind": KIND_SKYLANDER},
+	SKYLANDERS: {"exts": ["sky", "bin", "dump", "dmp"], "size": 1024, "kind": KIND_SKYLANDER, "read": 32},
 	INFINITY: {"exts": ["bin"], "size": 320, "kind": KIND_INFINITY},
 	DIMENSIONS: {"exts": ["bin"], "size": 180, "kind": KIND_DIMENSIONS},
 }
@@ -100,6 +100,25 @@ static func figure_id(bytes: PackedByteArray) -> String:
 	return bytes.slice(_ID_AT, _ID_AT + 8).hex_encode() if bytes.size() >= _ID_AT + 8 else ""
 
 
+## A Skylander's character and variant, "<id>/<variant>" in decimal: the
+## little-endian words at 0x10 and 0x1C of block 1, which is not encrypted.
+static func skylander_id(bytes: PackedByteArray) -> String:
+	if bytes.size() < 0x1E:
+		return ""
+	return "%d/%d" % [bytes[0x10] | (bytes[0x11] << 8), bytes[0x1C] | (bytes[0x1D] << 8)]
+
+
+## What the tag says the figure IS, the key a mod's model is found by
+## (ModFigureModels), or "" for a line whose id is encrypted on the tag.
+static func figure_key(systemid: String, bytes: PackedByteArray) -> String:
+	match systemid:
+		AMIIBO:
+			return figure_id(bytes)
+		SKYLANDERS:
+			return skylander_id(bytes)
+	return ""
+
+
 ## True when an amiibo at this path is a card rather than a figure.
 static func is_card_path(path: String) -> bool:
 	return path.replace("\\", "/").get_base_dir().to_lower().contains("card")
@@ -129,7 +148,7 @@ static func row_for(systemid: String, path: String, root: String = "") -> Dictio
 		"series": series,
 		"label": name if series.is_empty() else "%s (%s)" % [name, series],
 		"is_card": systemid == AMIIBO and is_card_path(path),
-		"id": figure_id(bytes) if systemid == AMIIBO else "",
+		"id": figure_key(systemid, bytes),
 	}
 
 

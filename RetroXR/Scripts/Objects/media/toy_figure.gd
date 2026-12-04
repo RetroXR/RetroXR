@@ -89,13 +89,13 @@ func _build() -> void:
 		add_child(name_label)
 		return
 	var look: Dictionary = LOOKS[systemid]
+	var modded := ModFigureModels.lookup(systemid, figure)
+	if not modded.is_empty() and _build_model(modded, look, col, aim, name_label):
+		return
 	var r := float(look["r"])
 	var h := float(look["h"])
 	var standee: Vector2 = look["standee"]
-	var cyl := CylinderShape3D.new()
-	cyl.radius = r
-	cyl.height = h
-	_shape(col, cyl, Vector3(0, h * 0.5, 0))
+	_build_base(look, col)
 	var stand := BoxShape3D.new()
 	stand.size = Vector3(standee.x, standee.y, 0.004)
 	var stand_col := CollisionShape3D.new()
@@ -105,16 +105,32 @@ func _build() -> void:
 	var aimed_box := BoxShape3D.new()
 	aimed_box.size = Vector3(r * 2.0 + 0.004, h + standee.y + 0.004, r * 2.0 + 0.004)
 	_shape(aim, aimed_box, Vector3(0, (h + standee.y) * 0.5, 0))
+	var quad := QuadMesh.new()
+	quad.size = standee
+	_mesh("Standee", quad, Transform3D(Basis.IDENTITY, Vector3(0, h + standee.y * 0.5, 0)), _art(art))
+	_print_name(look, name_label)
+
+
+## The line's round base: its shape in `col` and its mesh.
+func _build_base(look: Dictionary, col: CollisionShape3D) -> void:
+	var r := float(look["r"])
+	var h := float(look["h"])
+	var cyl := CylinderShape3D.new()
+	cyl.radius = r
+	cyl.height = h
+	_shape(col, cyl, Vector3(0, h * 0.5, 0))
 	var base := CylinderMesh.new()
 	base.top_radius = r
 	base.bottom_radius = r
 	base.height = h
 	_mesh("Base", base, Transform3D(Basis.IDENTITY, Vector3(0, h * 0.5, 0)), _mat(look["color"]))
-	var quad := QuadMesh.new()
-	quad.size = standee
-	_mesh("Standee", quad, Transform3D(Basis.IDENTITY, Vector3(0, h + standee.y * 0.5, 0)), _art(art))
-	# The name round the base's front, as a figure's base is printed; on a toy
-	# tag, which is too thin to print round, across its top in front of the figure.
+
+
+## The name round the base's front, as a figure's base is printed; on a toy
+## tag, which is too thin to print round, across its top in front of the figure.
+func _print_name(look: Dictionary, name_label: Label3D) -> void:
+	var r := float(look["r"])
+	var h := float(look["h"])
 	name_label.width = r * 2.0 * 9500.0
 	if h < 0.005:
 		name_label.modulate = Color(0.15, 0.15, 0.15)
@@ -123,6 +139,80 @@ func _build() -> void:
 		name_label.modulate = Color(0.92, 0.92, 0.92) if (look["color"] as Color).get_luminance() < 0.5 else Color(0.12, 0.12, 0.12)
 		name_label.transform = Transform3D(Basis.IDENTITY, Vector3(0, h * 0.5, r + 0.0004))
 	add_child(name_label)
+
+
+## A mod's model for this figure (ModFigureModels) in place of the standee: the
+## whole figure, or on the line's base with `on_base`. Its shapes are the
+## model's bounds. False, with nothing built, when the model cannot be used, and
+## the figure stands as a standee.
+func _build_model(row: Dictionary, look: Dictionary, col: CollisionShape3D,
+		aim: CollisionShape3D, name_label: Label3D) -> bool:
+	var scene_path := str(row["scene"])
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		print("[Figures] %s: mod '%s' model %s is not a scene; standee instead" % [label(), row["owner"], scene_path])
+		return false
+	var model := packed.instantiate() as Node3D
+	if model == null:
+		print("[Figures] %s: mod '%s' model %s has no Node3D root; standee instead" % [label(), row["owner"], scene_path])
+		return false
+	var on_base := bool(row.get("on_base", false))
+	var floor_y := float(look["h"]) if on_base else 0.0
+	model.name = "Model"
+	model.position.y = floor_y
+	# Looks only: the figure is the one body.
+	var disarmed := 0
+	for n: Node in model.find_children("*", "CollisionObject3D", true, false):
+		var body := n as CollisionObject3D
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.process_mode = Node.PROCESS_MODE_DISABLED
+		disarmed += 1
+	add_child(model)
+	var box := _bounds_of(model)
+	if box.size.x <= 0.0 or box.size.y <= 0.0 or box.size.z <= 0.0:
+		print("[Figures] %s: mod '%s' model %s draws nothing; standee instead" % [label(), row["owner"], scene_path])
+		remove_child(model)
+		model.free()
+		return false
+	var whole := box
+	if on_base:
+		_build_base(look, col)
+		var on_top := CollisionShape3D.new()
+		on_top.name = "ModelShape"
+		add_child(on_top)
+		var shape := BoxShape3D.new()
+		shape.size = box.size
+		_shape(on_top, shape, box.get_center())
+		var r := float(look["r"])
+		whole = box.merge(AABB(Vector3(-r, 0, -r), Vector3(r * 2.0, float(look["h"]), r * 2.0)))
+		_print_name(look, name_label)
+	else:
+		var shape := BoxShape3D.new()
+		shape.size = box.size
+		_shape(col, shape, box.get_center())
+		name_label.free()
+	var aimed := BoxShape3D.new()
+	aimed.size = whole.size + Vector3(0.004, 0.004, 0.004)
+	_shape(aim, aimed, whole.get_center())
+	print("[Figures] %s wears mod '%s' model %s (key %s, %s, %.0f x %.0f x %.0f mm%s)" % [label(), row["owner"],
+		scene_path, row["key"], "on the base" if on_base else "its own base",
+		box.size.x * 1000.0, box.size.y * 1000.0, box.size.z * 1000.0,
+		", %d body(ies) in it switched off" % disarmed if disarmed > 0 else ""])
+	return true
+
+
+## What `node`'s meshes cover, in this figure's frame.
+func _bounds_of(node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var to_local := global_transform.affine_inverse()
+	for n: Node in node.find_children("*", "VisualInstance3D", true, false):
+		var vi := n as VisualInstance3D
+		var box := (to_local * vi.global_transform) * vi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
 
 
 func _shape(col: CollisionShape3D, shape: Shape3D, at: Vector3) -> void:

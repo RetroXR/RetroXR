@@ -559,6 +559,51 @@ a second is told who has it on its page in the MODS tab and is not used. A
 console seats a cartridge by the system's size, so bodies much larger than the
 real cartridge will not sit in the slot.
 
+### Toys-to-life figures
+
+The game stands every amiibo, Skylander, Disney Infinity figure and Lego
+Dimensions minifigure as a standee on its line's base. A mod gives one figure
+its real model, by saying WHICH figure:
+
+```gdscript
+# Mario (Super Smash Bros.), by the id amiibo databases list (head + tail).
+api.register_figure_model("amiibo", "0000000000000002", {
+    "scene": "res://mods/you.figures/amiibo/mario.tscn",
+})
+# Spyro, every variant; and Dark Spyro, his variant 1, a model of its own.
+api.register_figure_model("skylanders", "404", {"scene": "res://mods/you.figures/sky/spyro.tscn"})
+api.register_figure_model("skylanders", "404/1", {"scene": "res://mods/you.figures/sky/dark_spyro.tscn"})
+# Lego Dimensions and Infinity are matched by the dump's file name, standing on
+# the game's own toy tag.
+api.register_figure_model("legodimensions", "name:Batman", {
+    "scene": "res://mods/you.figures/dims/batman.tscn",
+    "on_base": true,
+})
+```
+
+**The key is what the tag says the figure is, never a hash of the file.** A dump
+holds its tag's serial number and the game's save (a Skylander's level and gold,
+an amiibo's game data), so two copies of one character hash differently and a
+copy's hash changes as it is played.
+
+- **amiibo**: 16 hex digits, the figure's id (bytes 0x54-0x5B of the dump),
+  which amiibo databases list as `head` then `tail`. Case, `0x` and separators
+  are ignored. An amiibo **card** stays a card.
+- **skylanders**: `"<character id>"` or `"<character id>/<variant id>"`, the
+  little-endian words at 0x10 and 0x1C of the dump, decimal or `0x` hex. A
+  variant's own model wins over its character's.
+- **any line**: `"name:<file name>"`, the dump's name without its extension, any
+  case. Infinity and Dimensions ids are encrypted on the tag, so these lines are
+  matched by name for now. An id key wins over a name key.
+
+The scene is **the whole figure, its base included**: origin at the middle of the
+base's underside (that is where the tag is, and what a portal or touchpoint
+reads), +Y up, front toward +Z, in metres. With `"on_base": true` it stands on
+the game's base for that line instead, its origin on the base's top, and the
+name stays printed round the base. The model is looks only: the figure's
+collision is a box fitted to the model's meshes, and any physics body inside it
+is switched off. One mod holds a key; a second is told who has it.
+
 ### Expansion units' shells, and the covers over their sockets
 
 An expansion unit -- an e-Reader, a 32X, a network adapter -- is the game's, drawn
