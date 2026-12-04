@@ -27,3 +27,8 @@ func well_reach() -> float:
 
 func hint_height() -> float:
 	return 0.08
+
+
+## White, as on the US and European pens (sega/pico/controller).
+func cord_color() -> Color:
+	return Color(0.88, 0.87, 0.83)

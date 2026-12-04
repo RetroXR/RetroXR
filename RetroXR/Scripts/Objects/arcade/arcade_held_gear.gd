@@ -103,10 +103,18 @@ func _add_cord_to_scene() -> void:
 	_rope.start_node = _cable_attach
 	_rope.end_node = cord_anchor
 	_rope.end_anchor_offset = Vector3.ZERO
+	var jacket := cord_color()
+	if jacket.a > 0.0:
+		_rope.rope_color = jacket
 	CaptiveCord.resize(_rope, cord_length)
 	_rope._init_points()
 	if cord_route.size() >= 2 and not CaptiveCord.lay(_rope, cord_route):
 		push_warning("[Arcade] %s %d/%d: the cord's route was refused by the rope" % [kind, player, side])
+
+
+## The cord's jacket; clear (the default) keeps the cable scene's.
+func cord_color() -> Color:
+	return Color(0, 0, 0, 0)
 
 
 ## The cord (null before it exists, and for a thing with no cabinet).
