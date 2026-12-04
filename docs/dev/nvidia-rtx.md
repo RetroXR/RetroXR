@@ -41,7 +41,8 @@ v310.9.16 DLLs below, each held to this machine's SHA-256. It is never what a re
 **Runtime DLLs are not in the repo.** The engine `LoadLibrary`s `sl.interposer.dll`
 from beside the executable; without it DLSS silently does not exist. Copy
 `bin/x64/*.dll` from the Streamline SDK release matching the headers' MINOR
-(`sl_version.h` 2.10.0 -> `NVIDIA-RTX/Streamline` release `v2.10.3`, 213 MB zip)
+(`sl_version.h` 2.14.16 -> `NVIDIA-RTX/Streamline` release `v2.14.16`, 276 MB zip; 2.10.0 -> `v2.10.3`
+before 2026-12-04)
 into `bin/`. Streamline verifies NVIDIA's signature on each and logs it.
 
 **The DLSS model DLLs are NVIDIA's own SDK's, newer than Streamline's** (2026-11-12): `nvngx_dlss.dll`,
@@ -52,6 +53,17 @@ generation, second-gen Ray Reconstruction), from `github.com/NVIDIA/DLSS` tag `v
 plugins over the air (2.14.16 here, `C:/ProgramData/NVIDIA/NGX/models/sl_*`). Which DLL is really in use is read
 off the running engine's modules (the child `godot.windows.editor.x86_64.exe`, not the console wrapper), never the
 log: Streamline does not log the `nvngx` it opens. RetroXR sets no DLSS preset (Streamline's default).
+
+**Streamline 2.14.16 (2026-12-04, engine `3f044bbf65` on `nvidia-pt-dlss-retroxr-4.8`).** The headers are
+the release's stock `include/` with the one edit the 2.10 copy carried: the `[[deprecated]]` on the
+`PFun_slSetTag` alias in `sl_core_api.h` stays commented out. Every DLSS / DLSS-D preset kept its value,
+so the engine compiles unchanged (its Super Resolution presets count up from F, which 2.14 calls
+deprecated; RetroXR sets none). The 2.14.16 SDK bundles the SAME DLSS models, 310.9.16, byte for byte,
+so the overlay above is now a no-op. Checked on the RTX 5070 with a throwaway project: plugins load and
+verify, DLSS and Ray Reconstruction report available, frames render in `SCALING_3D_MODE_DLSS`. The same
+run with the 2.10.3 DLLs beside the exe came out identical: the runtime takes either header version, and
+the driver's own over-the-air plugins are loaded either way, so only the modules list says which ran.
+DLSS 5 ("3D-guided neural rendering") is in no public Streamline release yet.
 
 ## Our fix on top: `4bdd1f149b`
 

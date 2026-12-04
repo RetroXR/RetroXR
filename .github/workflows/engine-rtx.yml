@@ -1,16 +1,17 @@
 name: engine-rtx
 
 # A SEPARATE build of the NVIDIA RTX engine (path tracing + DLSS Ray Reconstruction) for Windows:
-# RetroXR/godot branch nvidia-pt-dlss-retroxr (NVIDIA's 4.8-dev plus our fixes, docs/dev/nvidia-rtx.md).
+# RetroXR/godot branch nvidia-pt-dlss-retroxr-4.8 (retroxr-4.8 + NVIDIA's nvidia-pt-dlss-dev + our fixes,
+# docs/dev/nvidia-rtx.md; the 4.7-era nvidia-pt-dlss-retroxr is the old one).
 # It is NOT the engine any release ships -- that is retroxr-4.8 at Tools/engine/ENGINE_COMMIT,
 # built by release.yml -- and nothing here touches that job or its caches. Run by hand only.
 #
 # The artifact is a ready-to-run folder: the editor (+ console wrapper) and, beside it, the
 # runtime DLLs the engine LoadLibrary()s and the repo does not carry. Without sl.interposer.dll
 # DLSS silently does not exist. Streamline is the SDK release whose MINOR matches the branch's
-# headers (sl_version.h 2.10.x -> v2.10.3), and the DLSS model DLLs are NVIDIA/DLSS v310.9.16 laid
-# over Streamline's bundled 310.5.2, exactly as the test machine's bin/ (hashes below are that
-# machine's files; a mismatch fails the run rather than ship something untested).
+# headers (sl_version.h 2.14.x -> v2.14.16), and the DLSS model DLLs are NVIDIA/DLSS v310.9.16, which
+# Streamline 2.14.16 bundles byte for byte (hashes below are the test machine's files; a mismatch
+# fails the run rather than ship something untested).
 #
 # Run it on the RetroXR-rtx worktree only, never the main checkout: opening the project with
 # 4.8-dev re-imports it into 4.8's formats.
@@ -20,7 +21,7 @@ on:
     inputs:
       ref:
         description: "RetroXR/godot branch, tag or commit to build"
-        default: nvidia-pt-dlss-retroxr
+        default: nvidia-pt-dlss-retroxr-4.8
         required: true
       targets:
         description: "What to build"
@@ -36,10 +37,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  STREAMLINE_TAG: v2.10.3
+  STREAMLINE_TAG: v2.14.16
   DLSS_TAG: v310.9.16
-  SHA_SL_INTERPOSER: fabb19bb6495d743182c1bc51bcbbdc4481acc3dcaf445403f0b304a31a56ccc
-  SHA_SL_COMMON: eca8c0f1d4af654103a2f8b315e91fcd54ee4437570ac20c90ab78131c791274
+  SHA_SL_INTERPOSER: b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf
+  SHA_SL_COMMON: 38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75
   SHA_NVNGX_DLSS: d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e
   SHA_NVNGX_DLSSD: b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee
   SHA_NVNGX_DLSSG: 8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7
