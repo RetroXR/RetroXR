@@ -96,6 +96,8 @@ const LABELS := {
 	"colecovision_dc_plug": "a ColecoVision power supply plug",
 	# The Neo Geo CD's POWCD-J: a keyed nose with three socket tubes, two over one (snk/neo-geo/cd/psu).
 	"neogeocd_dc_plug": "a Neo Geo CD AC adapter plug",
+	# The PS Vita PCH-1000's multi-use connector: the PCH-ZUC1 cable's plug, its shell 13.3 x 3.6 (sony/vita/common).
+	"psvita_multi_plug": "a PS Vita multi-use connector plug",
 	# The Channel F's: its transformer's cord runs into a grommet in the back, no plug.
 	"channelf_cord": "a Channel F power cord",
 	"n64_psu_dock": "a Nintendo 64 power supply",
