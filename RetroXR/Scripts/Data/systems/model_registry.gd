@@ -106,6 +106,9 @@ const _ROWS: Dictionary = {
 	"genesis":              {"platform": "genesis", "label": "Genesis (Model 2)", "sockets": ["genesis_av_plug"],
 		"script": "res://Scripts/Objects/system_models/genesis_model.gd",
 		"requires": ["res://imported-assets/consoles/genesis/genesis_console.glb"]},
+	# Primitive geometry at the sizes of RetroXR-models' sega/pico/console: pad, keys, pages and a pen on a cord.
+	"sega_pico":            {"platform": "sega_pico", "label": "Sega Pico", "sockets": ["genesis_av_plug"],
+		"scene": _SCENES + "sega_pico_primitive.tscn"},
 	# --- computers ------------------------------------------------------------
 	# One row across every computer platform rather than eighteen near-identical
 	# ones. The tower is a single model that happens to fit them all; copies would

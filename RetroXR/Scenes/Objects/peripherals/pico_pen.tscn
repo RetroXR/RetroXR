@@ -1,0 +1,82 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/pico_pen.gd" id="1_pen"]
+[ext_resource type="Script" path="res://addons/godot-xr-tools/objects/grab_points/grab_point.gd" id="2_grab"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_hl"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_pen"]
+friction = 0.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_pen"]
+radius = 0.009
+height = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.89, 0.67, 0.0, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="Cyl_body"]
+material = SubResource("Mat_body")
+top_radius = 0.0085
+bottom_radius = 0.009
+height = 0.13
+radial_segments = 16
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="Mat_tip"]
+albedo_color = Color(0.93, 0.93, 0.91, 1)
+roughness = 0.5
+
+[sub_resource type="CylinderMesh" id="Cyl_tip"]
+material = SubResource("Mat_tip")
+top_radius = 0.0015
+bottom_radius = 0.0085
+height = 0.02
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxShape3D" id="Box_pointer"]
+size = Vector3(0.03, 0.03, 0.16)
+
+[node name="PicoPen" type="RigidBody3D" groups=["arcade_gear"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.03
+physics_material_override = SubResource("PhysicsMaterial_pen")
+freeze_mode = 1
+linear_damp = 3.0
+angular_damp = 6.0
+script = ExtResource("1_pen")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, -0.01)
+shape = SubResource("CapsuleShape3D_pen")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)
+mesh = SubResource("Cyl_body")
+
+[node name="TipCone" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -0.075)
+mesh = SubResource("Cyl_tip")
+
+[node name="Tip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.085)
+
+[node name="CableAttachPoint" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.066)
+
+[node name="GrabPoint" type="Marker3D" parent="."]
+visible = false
+script = ExtResource("2_grab")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("3_hl")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.01)
+shape = SubResource("Box_pointer")

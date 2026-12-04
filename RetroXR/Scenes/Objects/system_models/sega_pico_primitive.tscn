@@ -1,0 +1,162 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/sega_pico_model.gd" id="1_pico"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_base"]
+albedo_color = Color(0.349, 0.749, 0.745, 1)
+roughness = 0.42
+
+[sub_resource type="StandardMaterial3D" id="Mat_channel"]
+albedo_color = Color(0.204, 0.502, 0.502, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_lid"]
+albedo_color = Color(0.329, 0.353, 0.627, 1)
+roughness = 0.38
+
+[sub_resource type="StandardMaterial3D" id="Mat_bay"]
+albedo_color = Color(0.243, 0.259, 0.486, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_pad"]
+albedo_color = Color(0.980, 0.965, 0.894, 1)
+roughness = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_red"]
+albedo_color = Color(0.812, 0.145, 0.153, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_trim"]
+albedo_color = Color(0.925, 0.769, 0.157, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_port"]
+albedo_color = Color(0.094, 0.094, 0.102, 1)
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="Box_BaseMain"]
+material = SubResource("Mat_base")
+size = Vector3(0.3365, 0.028, 0.286)
+
+[sub_resource type="BoxMesh" id="Box_ChannelFloor"]
+material = SubResource("Mat_channel")
+size = Vector3(0.022, 0.016, 0.286)
+
+[sub_resource type="BoxMesh" id="Box_RightRail"]
+material = SubResource("Mat_base")
+size = Vector3(0.0205, 0.028, 0.286)
+
+[sub_resource type="BoxMesh" id="Box_PadSheet"]
+material = SubResource("Mat_pad")
+size = Vector3(0.225, 0.001, 0.168)
+
+[sub_resource type="BoxMesh" id="Box_Pod"]
+material = SubResource("Mat_lid")
+size = Vector3(0.062, 0.001, 0.164)
+
+[sub_resource type="BoxMesh" id="Box_Hood"]
+material = SubResource("Mat_red")
+size = Vector3(0.027, 0.006, 0.026)
+
+[sub_resource type="BoxMesh" id="Box_Grommet"]
+material = SubResource("Mat_trim")
+size = Vector3(0.004, 0.01, 0.01)
+
+[sub_resource type="BoxMesh" id="Box_LidShell"]
+material = SubResource("Mat_lid")
+size = Vector3(0.379, 0.245, 0.03)
+
+[sub_resource type="BoxMesh" id="Box_Ledge"]
+material = SubResource("Mat_lid")
+size = Vector3(0.379, 0.041, 0.022)
+
+[sub_resource type="BoxMesh" id="Box_PagesBay"]
+material = SubResource("Mat_bay")
+size = Vector3(0.16, 0.16, 0.001)
+
+[sub_resource type="BoxMesh" id="Box_CartBay"]
+material = SubResource("Mat_bay")
+size = Vector3(0.185, 0.198, 0.001)
+
+[sub_resource type="BoxMesh" id="Box_Socket"]
+material = SubResource("Mat_port")
+size = Vector3(0.112, 0.0012, 0.015)
+
+[node name="SegaPicoModel" type="Node3D"]
+script = ExtResource("1_pico")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Lid" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.882948, 0.469472, 0, -0.469472, 0.882948, 0, 0.01, -0.15)
+
+[node name="BaseMain" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02125, 0.014, -0.007)
+mesh = SubResource("Box_BaseMain")
+
+[node name="ChannelFloor" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.158, 0.008, -0.007)
+mesh = SubResource("Box_ChannelFloor")
+
+[node name="RightRail" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17925, 0.014, -0.007)
+mesh = SubResource("Box_RightRail")
+
+[node name="PadSheet" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.016, 0.0285, 0.007)
+mesh = SubResource("Box_PadSheet")
+
+[node name="Pod" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.139, 0.0284, 0.019)
+mesh = SubResource("Box_Pod")
+
+[node name="Hood" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.158, 0.038, -0.066)
+mesh = SubResource("Box_Hood")
+
+[node name="Grommet" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1915, 0.02, -0.125)
+mesh = SubResource("Box_Grommet")
+
+[node name="LidShell" type="MeshInstance3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1345, -0.019)
+mesh = SubResource("Box_LidShell")
+
+[node name="Ledge" type="MeshInstance3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0245, 0.007)
+mesh = SubResource("Box_Ledge")
+
+[node name="PagesBay" type="MeshInstance3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.097, 0.16, -0.0035)
+mesh = SubResource("Box_PagesBay")
+
+[node name="CartBay" type="MeshInstance3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0795, 0.144, -0.0035)
+mesh = SubResource("Box_CartBay")
+
+[node name="Socket" type="MeshInstance3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0793, 0.0455, 0)
+mesh = SubResource("Box_Socket")
+
+[node name="CartSeat" type="Marker3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0793, 0.1276, -0.001)
+
+[node name="NameLabel" type="Label3D" parent="Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, -0.0035)
+pixel_size = 0.0003
+text = "Sega PICO"
+font_size = 48
+outline_size = 0
+modulate = Color(0.98, 0.96, 0.9, 1)
+
+[node name="PenCordAnchor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1935, 0.02, -0.125)
+
+[node name="AvSeat" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, -1, 0, 1, 0, 0, 0.19, 0.014, -0.06)
+
+[node name="PowerSeat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.139, 0.028, -0.085)
+
+[node name="ResetSeat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.105, 0.028, -0.085)
