@@ -247,7 +247,10 @@ resting on its back board, so the spine is on the right and the cover is content
 Reading forward calls `turn_page_backward`, and a spread shows content 1 on the right and
 content 2 on the left. With an odd content count, the book adds one blank page as its back
 cover (`_content_count` < `_page_count`, `_blank_page`). The page cache is keyed by CONTENT
-index, so switching the direction renders no page again. The spine strip comes from the
+index, so switching the direction renders no page again, except with half pages: a
+right-to-left book reads each scan's RIGHT half first (`_crop_to_half`), so its halves are
+cached in `_half_rtl/` (`_cache_suffix`). `book_tests` `rtl_half/` checks it, left to right
+the control. The spine strip comes from the
 cover's RIGHT edge (`_spine_strip_from(src, right_edge)`), and the back board updates it.
 `book_tests` `rtl/` covers it.
 

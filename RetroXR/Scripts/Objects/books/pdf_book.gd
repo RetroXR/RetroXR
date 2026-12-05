@@ -625,7 +625,7 @@ func _load_pdf_internal(path: String) -> void:
 	_base_height = _export_height
 	_base_width = _export_height * aspect
 
-	_cache_dir = "user://pdf_cache/" + pdf_path.md5_text() + ("_half/" if half_page_mode else "/")
+	_cache_dir = "user://pdf_cache/" + pdf_path.md5_text() + _cache_suffix()
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 
 	_start_closed()
@@ -662,7 +662,7 @@ func _load_remote(path: String, generation: int) -> void:
 	_base_width = _export_height * (_page_width / maxf(_page_height, 1.0))
 	# The server, the chapter and its version: a chapter id alone is only unique on
 	# its own server (KavitaPages.cache_key).
-	_cache_dir = "user://pdf_cache/" + remote.cache_key() + ("_half/" if half_page_mode else "/")
+	_cache_dir = "user://pdf_cache/" + remote.cache_key() + _cache_suffix()
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 	_start_closed()
 	_apply_dimensions()
@@ -749,7 +749,7 @@ func _load_cbz(path: String) -> void:
 		_base_width = _export_height * 0.65
 	_base_height = _export_height
 
-	_cache_dir = "user://pdf_cache/" + path.md5_text() + ("_half/" if half_page_mode else "/")
+	_cache_dir = "user://pdf_cache/" + path.md5_text() + _cache_suffix()
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 
 	_start_closed()
@@ -1229,6 +1229,9 @@ func _get_page_texture(page_index: int) -> ImageTexture:
 
 ## Crop a source image to the half selected by a logical page index (half-page
 ## mode only; passthrough otherwise). Even logical pages = left half.
+## One half of a two-page scan. Content reads a scan's halves in the book's own
+## direction: the left half first, or in a right-to-left book (manga) the right
+## half first, as its reader reads the spread.
 func _crop_to_half(img: Image, page_index: int) -> Image:
 	if not half_page_mode or img == null:
 		return img
@@ -1236,8 +1239,17 @@ func _crop_to_half(img: Image, page_index: int) -> Image:
 	var half_w := img.get_width() / 2
 	if half_w <= 0:
 		return img
-	var x := 0 if page_index % 2 == 0 else half_w
+	var first := page_index % 2 == 0
+	var x := 0 if first != is_right_to_left() else half_w
 	return img.get_region(Rect2i(x, 0, half_w, img.get_height()))
+
+
+## The page cache's folder under the book's: content is the same image either way
+## round, but for half pages, whose halves a right-to-left book takes the other way.
+func _cache_suffix() -> String:
+	if not half_page_mode:
+		return "/"
+	return "_half_rtl/" if is_right_to_left() else "_half/"
 
 
 ## Queue a page for background rendering if not already pending.
