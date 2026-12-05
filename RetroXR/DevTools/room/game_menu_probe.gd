@@ -256,6 +256,39 @@ func _ready() -> void:
 		await _shoot("second")
 		get_tree().quit(0)
 		return
+	# `--marquee`: point at the tile (use --game=N for one whose name is cut short) and shoot
+	# its name three times as it slides (marquee_0..2.png), then its card, whose title does
+	# the same for as long as the card is up (marquee_card_0..1.png).
+	if "--marquee" in OS.get_cmdline_user_args():
+		# The first tile on screen whose name is cut short, unless --game named one that is.
+		if not (tile.get_node("Name/HoverMarquee") as HoverMarquee).overflows():
+			for cell: Control in view._romm_list._pool:
+				if cell.visible and (cell.get_node("Name/HoverMarquee") as HoverMarquee).overflows():
+					tile = cell
+					_game = view._romm_list._slot_index[view._romm_list._pool.find(cell)]
+					break
+		var name_btn := tile.get_node("Name") as Button
+		var slide := name_btn.get_node("HoverMarquee") as HoverMarquee
+		print("[gamemenu] marquee: '%s' overflows=%s (%.0f px of text in %.0f)" % [name_btn.text, slide.overflows(),
+			slide._text_px, slide._room().size.x])
+		(tile.get_node("Picture") as Button).mouse_entered.emit()
+		for i in 3:
+			await _settle(45)
+			print("[gamemenu] marquee %d: running=%s at %.0f px, phase %d" % [i, slide.is_running(), slide._at, slide._phase])
+			await _shoot("marquee_%d" % i)
+		(tile.get_node("Picture") as Button).mouse_exited.emit()
+		await _settle(5)
+		print("[gamemenu] marquee after leaving: running=%s, name color alpha %.1f" % [slide.is_running(),
+			name_btn.get_theme_color(&"font_color").a])
+		view._game_tiles.show_menu(_game, tile)
+		for i in 2:
+			await _settle(70)
+			var title_slide: HoverMarquee = (view._game_tiles._popout.card_ui() as DropdownOptions2D)._title_marquee
+			print("[gamemenu] marquee card %d: running=%s at %.0f px (%.0f px of title in %.0f, overflows=%s)" % [i,
+				title_slide.is_running(), title_slide._at, title_slide._text_px, title_slide._room().size.x, title_slide.overflows()])
+			await _shoot("marquee_card_%d" % i)
+		get_tree().quit(0)
+		return
 	if _wheel:
 		(tile.get_node("Picture") as Button).mouse_entered.emit()
 		await _settle(12)

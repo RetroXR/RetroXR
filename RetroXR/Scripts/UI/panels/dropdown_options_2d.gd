@@ -30,6 +30,7 @@ var list_rows := false
 var _panel: PanelContainer = null
 
 var _list: GridContainer = null
+var _title_marquee: HoverMarquee = null
 ## What the card is about (a game's name), over the list. Hidden on a dropdown.
 var _title: Label = null
 const TITLE_PX := 60
@@ -72,6 +73,10 @@ func _build() -> void:
 	_title.add_theme_color_override("font_color", COLOR_TITLE)
 	_title.visible = false
 	column.add_child(_title)
+	# A name too long for the card slides past for as long as the card is up: the card
+	# is only there while its game is being dealt with.
+	_title_marquee = HoverMarquee.attach(_title)
+	_title_marquee.always = true
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -169,6 +174,8 @@ func set_title(text: String, font_size: int = 34) -> void:
 	_title.text = text
 	_title.add_theme_font_size_override("font_size", font_size)
 	_title.visible = not text.is_empty()
+	if _title_marquee != null:
+		_title_marquee.refresh()
 
 
 ## Pixel size this list wants, so the panel can size itself to fit. A grid

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 299
+const EXPECTED_CASES := 309
 
 var _stage: Control = null
 
@@ -49,6 +49,7 @@ func _ready() -> void:
 	await _group_rebuild()
 	_group_swatch()
 	await _group_dropdown()
+	await _group_marquee()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -71,6 +72,67 @@ func _swatch_by_hand(color: Color) -> Image:
 			fill.a = clampf(mid + 0.5 - d, 0.0, 1.0)
 			img.set_pixel(x, y, fill)
 	return img
+
+
+# ── marquee/ — a name too long for its place slides past while pointed at ─────
+
+func _group_marquee() -> void:
+	var box := Control.new()
+	box.size = Vector2(400, 60)
+	add_child(box)
+	var btn := Button.new()
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn.text = "The Legend of Zelda: Majora's Mask 3D (USA) (En,Fr,Es)"
+	btn.add_theme_color_override("font_color", Color(0.9, 0.8, 0.7))
+	btn.size = Vector2(120, 40)
+	box.add_child(btn)
+	var picture := Button.new()
+	box.add_child(picture)
+	var slide := HoverMarquee.attach(btn, [picture])
+	await get_tree().process_frame
+	_ok(slide.overflows() and not slide.is_running() and not slide.is_processing(),
+		"marquee/a name cut short does nothing until it is pointed at")
+	picture.mouse_entered.emit()
+	_ok(slide.is_running() and is_zero_approx(btn.get_theme_color(&"font_color").a),
+		"marquee/pointed at (its picture counts), it draws the name itself and the button's own text is blanked")
+	slide._process(HoverMarquee.START_SECONDS + 0.01)
+	slide._process(0.5)
+	_ok(slide._at > 10.0, "marquee/and the name moves left", "%.1f px" % slide._at)
+	for i in 400:
+		slide._process(0.1)
+		if slide._phase == 2:
+			break
+	_ok(slide._phase == 2 and is_equal_approx(slide._at, slide._text_px - slide.size.x),
+		"marquee/as far as its end and no farther", "%.1f of %.1f" % [slide._at, slide._text_px - slide.size.x])
+	# The row recycled under the pointer: another game's name starts over; one that fits stops it.
+	btn.text = "Another Game With a Name That Is Also Far Too Long For It"
+	slide._process(0.016)
+	_ok(slide.is_running() and slide._at < 2.0, "marquee/another name in the same row starts from its beginning")
+	btn.text = "Short"
+	slide._process(0.016)
+	_ok(not slide.is_running(), "marquee/and a name that fits is left alone")
+	btn.text = "The Legend of Zelda: Majora's Mask 3D (USA) (En,Fr,Es)"
+	slide.refresh()
+	picture.mouse_exited.emit()
+	_ok(not slide.is_running() and not slide.is_processing()
+		and btn.get_theme_color(&"font_color").is_equal_approx(Color(0.9, 0.8, 0.7)),
+		"marquee/let go of, it stops and the button has its own color back")
+	# A card's title: for as long as it is shown, pointed at or not.
+	var title := Label.new()
+	title.clip_text = true
+	title.text = "The Legend of Zelda: Majora's Mask 3D"
+	title.size = Vector2(120, 30)
+	title.visible = false
+	box.add_child(title)
+	var title_slide := HoverMarquee.attach(title)
+	title_slide.always = true
+	_ok(not title_slide.is_running(), "marquee/a card's title does not run while the card is put away")
+	title.visible = true
+	_ok(title_slide.is_running(), "marquee/and runs for as long as it is up, unpointed at")
+	title.visible = false
+	_ok(not title_slide.is_running(), "marquee/and stops with it")
+	box.free()
 
 
 # ── dropdown/ — a dropdown's list: what it covers, when it closes, how it is drawn ─

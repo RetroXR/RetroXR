@@ -315,6 +315,9 @@ func _build_tile() -> Control:
 	wheel.offset_right = -26
 	wheel.visible = false
 	name_btn.add_child(wheel)
+	# A name too long for its tile slides past while the tile is pointed at (its picture or
+	# its name), where it otherwise ends in "...".
+	HoverMarquee.attach(name_btn, [tile.get_node_or_null("Picture")])
 	return tile
 
 
