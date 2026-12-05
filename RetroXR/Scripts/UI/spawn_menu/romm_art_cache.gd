@@ -27,6 +27,9 @@ signal art_ready(rom_id: int, texture: Texture2D)
 const MAX_CONCURRENT := 4
 ## Textures held in RAM. Modelled on pdf_book.gd's _trim_texture_cache.
 const MAX_TEXTURES := 200
+## The largest a cover is drawn: a game tile's picture (SpawnGameTiles.ART_BOX; restated, the
+## tiles' script reads this cache). A cover larger than this is scaled to fit it.
+const BOX := Vector2i(288, 384)
 ## Textures promoted per frame, so a burst of decodes can't stall the frame.
 const DECODE_BUDGET_PER_FRAME := 4
 
@@ -173,6 +176,7 @@ func _start_decode(rom_id: int, path: String) -> void:
 ## the texture is left to the main thread.
 func _decode_task(rom_id: int, path: String) -> void:
 	var img := Image.load_from_file(path)
+	shape(img)
 	_decoded_mutex.lock()
 	_decoded.append({"rom_id": rom_id, "image": img})
 	_decoded_mutex.unlock()
@@ -205,6 +209,34 @@ func _promote_decoded() -> void:
 		_trim_textures()
 		art_ready.emit(rom_id, tex)
 		promoted += 1
+
+
+## Any thread: make `img` what a cover's texture should hold, in place: no larger than it is
+## drawn, whole 4x4 blocks, and compressed (MediaArtCache.compress_flat: BC1 on a desk, ETC2
+## on a Quest). A cover was uploaded as it came off the disk, RGBA at its file's size: 0.33 MiB
+## each, 65 MiB of texture memory once the 200 this cache keeps had been scrolled past
+## (measured on the NES page, 2026-12-05). The block formats need a size in whole blocks, so
+## one is scaled by up to three pixels a side to have it.
+static func shape(img: Image) -> void:
+	if img == null or img.is_empty() or img.is_compressed():
+		return
+	var w := img.get_width()
+	var h := img.get_height()
+	var scale := minf(1.0, minf(float(BOX.x) / float(w), float(BOX.y) / float(h)))
+	var fit_w := maxi(4, int(floor(w * scale / 4.0)) * 4)
+	var fit_h := maxi(4, int(floor(h * scale / 4.0)) * 4)
+	if fit_w != w or fit_h != h:
+		img.resize(fit_w, fit_h, Image.INTERPOLATE_BILINEAR)
+	MediaArtCache.compress_flat(img)
+
+
+## Let go of every cover held: the page that showed them has been left. Their files stay on
+## the disk, and a page that wants one decodes it again off the main thread.
+func release() -> int:
+	var held := _textures.size()
+	_textures.clear()
+	_lru_order.clear()
+	return held
 
 
 func _mark_used(rom_id: int) -> void:

@@ -1375,7 +1375,16 @@ func _gather_textures(what: Object, at: String, found: Dictionary, seen: Diction
 
 
 
+## Texture memory now, and how many covers the two art caches hold.
+func _say_textures_now(when: String, view: Variant) -> void:
+	print("[gamemenu] textures %s: %.0f MiB in all; the caches hold %d RomM covers and %d scraped pictures" % [when,
+		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+		(view.romm_art._textures as Dictionary).size() if view.romm_art != null else 0,
+		(view.scraped_art._textures as Dictionary).size() if view.scraped_art != null else 0])
+
+
 func _time_scroll(view: Variant, menu: Control) -> void:
+	_say_textures_now("before any games page is opened", view)
 	MenuFrameCosts.on = true
 	MenuFrameCosts.take()
 	MenuFrameCosts.totals()
@@ -1447,6 +1456,16 @@ func _time_scroll(view: Variant, menu: Control) -> void:
 		print("[gamemenu]   dragging, menu code: " + drag_code)
 		print("[gamemenu]   at rest, menu code: " + MenuFrameCosts.totals())
 	print("[gamemenu] baker %s" % [view._thumbs.stats()])
+	_say_textures_now("after scrolling the list at five depths", view)
+	# Down the whole list, a screen at a time, as fast as the covers can come.
+	for at: int in range(0, int(top), 600):
+		sc.scroll_vertical = at
+		await _settle(8)
+	await _settle(240)
+	_say_textures_now("after going down the whole list a screen at a time", view)
+	view._cartridges_browser._on_detail_back()
+	await _settle(180)
+	_say_textures_now("back at the systems", view)
 
 
 ## [avg ms, worst ms, late] over `frames` frames, scrolling `step` px in each.

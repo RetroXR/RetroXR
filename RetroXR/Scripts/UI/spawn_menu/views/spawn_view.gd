@@ -434,6 +434,8 @@ func _build() -> void:
 		# Back at the systems: the kept tiles hold no game's art while no page shows them.
 		if _game_tiles != null and _cartridges_browser.current_systemid().is_empty():
 			_game_tiles.page_left()
+			_release_covers("back at the systems")
+			_covers_held_for = ""
 	)
 	tabs.add_child(_cartridges_browser)
 	_build_global_search_bar()
@@ -1778,6 +1780,11 @@ Off: the game in its case, and the small button the disc."
 		_game_tiles = SpawnGameTiles.new(self)
 	# The tiles' art from the page before goes whichever page this is.
 	_game_tiles.page_left()
+	# And the covers held for it, when this is another system's page (a refresh of the same
+	# page keeps them: its tiles are about to ask for the same ones).
+	if systemid != _covers_held_for:
+		_release_covers("the %s page opened" % systemid)
+	_covers_held_for = systemid
 	if as_tiles:
 		_romm_list = _tile_list_for(vbox)
 	else:
@@ -1843,6 +1850,21 @@ func _build_global_search_bar() -> void:
 	go.custom_minimum_size = Vector2(120, 52)
 	go.pressed.connect(func() -> void: _open_global_search(_gs_home_edit.text))
 	bar.add_child(go)
+
+
+## The system whose games page the RomM cover cache was last filled for.
+var _covers_held_for := ""
+
+
+## The covers a games page gathered are let go when the page is left: the cache keeps the last
+## 200 it showed, and kept them with nothing on screen to show them (back at the systems, on
+## another system's page), 65 MiB of texture memory before they were compressed.
+func _release_covers(why: String) -> void:
+	if romm_art == null:
+		return
+	var held := romm_art.release()
+	if held > 0:
+		print("[Menu] %d RomM covers let go (%s)" % [held, why])
 
 
 ## The games pages' tile list: ONE, kept from page to page, so its tiles are built and put in

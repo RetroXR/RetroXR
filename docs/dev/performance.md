@@ -1626,3 +1626,17 @@ data and is the thing to take off the main thread next. Texture memory read the 
 page and back at the systems (426 and 434 MiB): the kept tiles pin nothing, and the covers are
 the art caches' to keep or drop, as before. Dragging, the same two runs: 0-6 late frames of 90
 at each depth. `menu_layout_tests list/` (a kept child never leaves the tree).
+
+**What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
+the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page
+is opened. A page's own share was its RomM covers, and it was large for what it is: a cover
+went to the GPU as it came off the disk, RGBA at its file's size (0.33 MiB each), the cache
+keeps the last 200 shown (`RommArtCache.MAX_TEXTURES`), and it kept them with nothing on screen
+to show them. Scrolled through, the NES page stood at 480-482 MiB and stayed there back at the
+systems. Now a cover is shaped on its worker (`RommArtCache.shape`: no larger than a tile's
+picture, whole 4x4 blocks, `MediaArtCache.compress_flat`) and the cache is emptied when the page
+is left for the systems or for another system's page (`_release_covers`; a refresh of the same
+page keeps them). Same route: 439-440 MiB with all 200 held, 431 back at the systems with none.
+The covers drawn on tiles read the same in a side-by-side crop. NOT done: `ScrapedArtCache`
+(box art and logos of games on the disk, 120 kept, uncompressed, with mipmaps where asked) has
+the same shape and was not measured, this page's games all being on the server.

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 320
+const EXPECTED_CASES := 324
 
 var _stage: Control = null
 
@@ -146,6 +146,31 @@ func _group_list() -> void:
 		"list/and is hidden, not freed, under a page that does not show it")
 	_eq(pages, ["nes", "snes", "list_page"], "list/each page was populated once")
 	browser.free()
+
+	# A RomM cover is held at the size it is drawn, in whole blocks, compressed; and the cache
+	# lets every one go when its page is left.
+	var cover := Image.create(603, 811, false, Image.FORMAT_RGBA8)
+	cover.fill(Color(0.6, 0.2, 0.3))
+	var raw := cover.get_data().size()
+	RommArtCache.shape(cover)
+	_ok(cover.get_width() <= RommArtCache.BOX.x and cover.get_height() <= RommArtCache.BOX.y
+		and cover.get_width() % 4 == 0 and cover.get_height() % 4 == 0,
+		"list/a cover is scaled to the tile it is drawn on, in whole 4x4 blocks", str(cover.get_size()))
+	if MediaArtCache.compression_mode() >= 0:
+		_ok(cover.is_compressed() and cover.get_data().size() * 8 <= cover.get_width() * cover.get_height() * 4,
+			"list/and compressed: an eighth of its pixels' bytes or less",
+			"%d bytes for %s (%d as it came)" % [cover.get_data().size(), cover.get_size(), raw])
+	else:
+		_ok(not cover.is_compressed(), "list/and left as it is where this build has no encoder")
+	var small := Image.create(130, 186, false, Image.FORMAT_RGB8)
+	RommArtCache.shape(small)
+	_eq(small.get_size(), Vector2i(128, 184), "list/a small cover is not scaled up, only trimmed to whole blocks")
+	var covers := RommArtCache.new()
+	covers._textures[7] = PlaceholderTexture2D.new()
+	covers._lru_order.append(7)
+	_ok(covers.release() == 1 and covers._textures.is_empty() and covers._lru_order.is_empty(),
+		"list/the cache lets go of every cover when its page is left")
+	covers.free()
 
 
 # ── marquee/ — a name too long for its place slides past while pointed at ─────
