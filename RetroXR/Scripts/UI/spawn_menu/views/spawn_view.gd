@@ -4969,11 +4969,16 @@ func _fit_options_card() -> void:
 		return
 	var card := _options_popout.card_ui() as SpawnOptionsCard
 	_dress_options_card(card.content())
+	# What stands at the card's foot (SPAWN) is dressed as what is on it.
+	var foot := card.panel().find_child("Foot", true, false) as Control
+	if foot != null and foot.visible:
+		_dress_options_card(foot)
 	_options_popout.show_card_for(host, _options_anchor, card.wanted_px(host.viewport_size.y - 80.0))
 
 
-## The color wheel's width on the card.
+## The color wheel's width on the card, and the room a slider's value is given.
 const CARD_WHEEL := 190.0
+const CARD_VALUE := 42.0
 
 
 ## The same rows on a card a third the menu's width. Every question was built
@@ -5008,14 +5013,30 @@ func _dress_options_card(content: Control) -> void:
 			for part: Node in mixer.get_children():
 				if part != wheel and part is Control:
 					(part as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					# The sliders' names, which share one width (_add_custom_shell): the
+					# width of the longest at the card's smaller text, so the sliders
+					# beside them get what that gives back.
+					var named: Array[Label] = []
+					var name_width := 0.0
 					for label: Node in part.find_children("*", "Label", true, false):
-						(label as Label).add_theme_font_size_override("font_size", 15)
-						if (label as Label).custom_minimum_size.x > 90.0:
-							(label as Label).custom_minimum_size.x = 90.0
+						var shown := label as Label
+						shown.add_theme_font_size_override("font_size", 15)
+						if shown.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and shown.custom_minimum_size.x > CARD_VALUE:
+							# A slider's value ("212°", "100%"): the room that takes at this size.
+							shown.custom_minimum_size.x = CARD_VALUE
+						elif shown.custom_minimum_size.x > 90.0:
+							named.append(shown)
+							name_width = maxf(name_width, shown.get_theme_font("font").get_string_size(
+								shown.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 6.0)
+					for shown: Label in named:
+						shown.custom_minimum_size.x = minf(name_width, 90.0)
 					for slider: Node in part.find_children("*", "HSlider", true, false):
 						(slider as Control).custom_minimum_size.x = 90.0
 	for node: Node in content.find_children("*", "Button", true, false):
 		var btn := node as Button
+		# Drawn by themselves at a size of their own: not a row to be made a card's height.
+		if btn is CartBodyTile or btn is ShellSwatch:
+			continue
 		if btn.name == &"SpawnVariant":
 			for state: String in ["normal", "hover", "pressed"]:
 				btn.remove_theme_stylebox_override(state)
@@ -5083,75 +5104,146 @@ static func _paint_swatch(btn: Button, color: Color) -> void:
 		btn.add_theme_stylebox_override(state, chosen)
 
 
+## What the Shell heading reads while nothing else is chosen or pointed at.
+const AUTO_SHELL_NAME := "Auto (from the ROM)"
+## Between a palette's standard, released and never-used shells, beside the
+## swatches' own spacing.
+const SHELL_GROUP_GAP := 6.0
+## The box the shell's heading, swatches and mixer are in.
+const SHELL_SECTION := &"ShellSection"
+
+
 ## Shell, and for an N64, Super NES or Game Boy the body, of a cartridge (an NES
 ## cartridge has one body, so only its shell: grey, or the Zelda gold). Picked
 ## and then SPAWN is pressed; `spawn` takes the options dictionary. The swatches are
 ## the colors of what `rom_path` will spawn as (_shell_palettes) -- the system's own
 ## CartridgeColor palette, a Game Boy or Game Boy Color cartridge both shells', the
-## Game Boy Camera only its own -- then a colour the player mixes.
+## Game Boy Camera only its own -- and a color the player mixes.
+##
+## Bodies are chips in a row that wraps, so a system may have any number of them.
+## Shells are squares of their plastic (ShellSwatch), the name of the one chosen
+## or pointed at read beside the heading; Custom's wheel and sliders open under
+## its swatch only while it is the choice. SPAWN is at the card's foot, under the
+## scroll: it was the last row of fourteen, below the fold.
 func _show_cart_spawn_options(systemid: String, label: String, spawn: Callable, rom_path := "") -> void:
 	var vbox := _open_spawn_options_panel(label)
 	var chosen := {"shell_preset": "", "shell_color": "", "shell_flake": false, "body_region": ""}
-	var auto_color := Color(0.18, 0.18, 0.35)
 
-	# A mod's shells are only offered colours when it said what they go on. Made
+	# A mod's shells are only offered colors when it said what they go on. Made
 	# before the Body row, whose choice can turn a cartridge into a camera and so
 	# refill the swatches.
 	var shell_group := ButtonGroup.new()
-	var auto_shell: Button = null
+	var auto_shell: ShellSwatch = null
 	var swatches: VBoxContainer = null
+	var shell_name: Label = null
 	if not ModCartShells.has(systemid) or ModCartShells.tintable(systemid):
-		auto_shell = _swatch_button("Auto (from the ROM)", auto_color, shell_group)
+		auto_shell = ShellSwatch.create(AUTO_SHELL_NAME, Color.BLACK, shell_group, ShellSwatch.Kind.AUTO)
+		auto_shell.name = "ShellAuto"
 		auto_shell.button_pressed = true
 		auto_shell.pressed.connect(_pick_shell.bind(chosen, "", "", false))
-		swatches = MenuStyle.vbox(10)
+		swatches = MenuStyle.vbox(6)
+		swatches.name = "ShellSwatches"
+		shell_name = MenuStyle.label(AUTO_SHELL_NAME, MenuTheme.metric(&"hint_font"), MenuTheme.color(&"text_soft"))
+		shell_name.name = "ShellName"
+		shell_name.set_meta(ShellSwatch.CHOSEN_NAME, AUTO_SHELL_NAME)
+		shell_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shell_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		shell_name.clip_text = true
+		auto_shell.name_on(shell_name)
+
+	# With Live 3D tiles on, every body is a picture of the cartridge in it and
+	# in the shell chosen so far; a system with one body gets that one picture.
+	var pictures: CartBodyPictures = null
+	if CartBodyPictures.wanted(_thumbs) and ExpansionCatalog.adapter_for_rom(rom_path).is_empty():
+		pictures = CartBodyPictures.new()
+		pictures.setup(_thumbs, systemid, rom_path, label)
+		add_child(pictures)
+		chosen["on_shell"] = func() -> void:
+			if is_instance_valid(pictures):
+				pictures.set_shell(str(chosen["shell_preset"]), str(chosen["shell_color"]), bool(chosen["shell_flake"]))
+	print("[Menu] cart hold card: %s %s, bodies as %s" % [systemid, rom_path.get_file(),
+		"pictures" if pictures != null else "chips"])
 
 	# The first body is the default, and leaves body_region empty.
 	var body_options: Array = []
 	if ModCartShells.has(systemid):
 		var mod_bodies := ModCartShells.bodies(systemid)
 		if mod_bodies.size() > 1:
-			body_options = [["Auto (from the ROM)", ""]]
+			body_options = [["Auto", ""]]
 			for mod_body: Dictionary in mod_bodies:
 				body_options.append([str(mod_body["label"]), str(mod_body["id"])])
 	elif systemid == "n64":
-		body_options = [["Auto (from the ROM)", ""],
+		body_options = [["Auto", ""],
 				["USA / PAL", N64CartShell.REGION_USA], ["Japan", N64CartShell.REGION_JPN]]
 	elif systemid == SnesCartShell.SYSTEMID:
-		body_options = [["Auto (from the ROM)", ""],
+		body_options = [["Auto", ""],
 				["Type A (groove)", SnesCartShell.TYPE_A], ["Type B (recess)", SnesCartShell.TYPE_B],
 				["Super Famicom / PAL", SnesCartShell.SFC]]
 	elif GbCartShell.is_shell(systemid):
-		body_options = [["Auto (from the ROM)", ""], ["Game Boy", GbcCartShell.BODY_GB],
+		body_options = [["Auto", ""], ["Game Boy", GbcCartShell.BODY_GB],
 				["Game Boy Color (clear)", GbcCartShell.BODY_GBC],
 				["Game Boy Camera", GbCameraShell.BODY_CAMERA]]
 	if not body_options.is_empty():
 		vbox.add_child(MenuStyle.header("Body"))
-		var bodies := GridContainer.new()
+		var bodies := HFlowContainer.new()
 		bodies.name = "Bodies"
-		bodies.columns = 4
 		bodies.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bodies.add_theme_constant_override("h_separation", 10)
-		bodies.add_theme_constant_override("v_separation", 10)
+		bodies.add_theme_constant_override("h_separation", 8)
+		bodies.add_theme_constant_override("v_separation", 8)
 		vbox.add_child(bodies)
 		var body_group := ButtonGroup.new()
 		for body: Array in body_options:
-			var body_btn := _swatch_button(body[0], auto_color, body_group)
+			var body_btn: Button = null
+			if pictures != null:
+				var tile := CartBodyTile.create(body[0], body_group)
+				pictures.add(tile, body[1])
+				body_btn = tile
+			else:
+				body_btn = Button.new()
+				body_btn.text = body[0]
+				body_btn.theme_type_variation = &"Chip"
+				body_btn.custom_minimum_size.y = MenuTheme.metric(&"chip_height")
+				body_btn.toggle_mode = true
+				body_btn.button_group = body_group
 			body_btn.button_pressed = body[1] == ""
+			if body[1] == "":
+				body_btn.tooltip_text = "The body this ROM's cartridge came in"
 			body_btn.pressed.connect(func() -> void:
 				chosen["body_region"] = body[1]
 				if swatches != null:
-					_fill_shell_swatches(swatches, systemid, rom_path, chosen, auto_shell))
+					_fill_shell_swatches(swatches, systemid, rom_path, chosen, auto_shell, shell_name))
 			bodies.add_child(body_btn)
+	elif pictures != null:
+		# One body: no choice to make, and still the picture the colors are tried on.
+		var only := CartBodyTile.create("")
+		only.name = "ShellPreview"
+		only.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		vbox.add_child(only)
+		pictures.add(only, "")
 
 	if swatches != null:
-		vbox.add_child(MenuStyle.header("Shell"))
-		vbox.add_child(auto_shell)
-		vbox.add_child(swatches)
-		_fill_shell_swatches(swatches, systemid, rom_path, chosen, auto_shell)
-		_add_custom_shell(vbox, shell_group, chosen)
+		# Everything about the shell in one box, shown while the chosen body takes
+		# a color (_fill_shell_swatches).
+		var section := MenuStyle.vbox(10)
+		section.name = SHELL_SECTION
+		vbox.add_child(section)
+		var shell_head := MenuStyle.hbox(12)
+		shell_head.add_child(MenuStyle.header("Shell"))
+		shell_head.add_child(shell_name)
+		section.add_child(shell_head)
+		var own := HFlowContainer.new()
+		own.name = "ShellOwn"
+		own.add_theme_constant_override("h_separation", 6)
+		own.add_theme_constant_override("v_separation", 6)
+		section.add_child(own)
+		own.add_child(auto_shell)
+		_add_custom_shell(section, own, shell_group, chosen, shell_name)
+		section.add_child(swatches)
+		_fill_shell_swatches(swatches, systemid, rom_path, chosen, auto_shell, shell_name)
 
-	vbox.add_child(MenuStyle.spacer(6))
+	var foot := _spawn_options_foot(vbox)
+	if foot == vbox:
+		vbox.add_child(MenuStyle.spacer(6))
 	var go := MenuStyle.row_button("  +  SPAWN", 26, 0, 80, false)
 	go.name = "SpawnVariant"
 	go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 8))
@@ -5163,7 +5255,16 @@ func _show_cart_spawn_options(systemid: String, label: String, spawn: Callable, 
 				options[key] = value
 		_close_spawn_options_panel()
 		spawn.call(options))
-	vbox.add_child(go)
+	foot.add_child(go)
+
+
+## Where an options panel's SPAWN goes: the card's foot, which does not scroll
+## with the choices, or the end of the rows on the page that covers the menu
+## (the Classic theme, and a menu with no panel to hang a card on).
+func _spawn_options_foot(rows: VBoxContainer) -> Container:
+	if _on_options_card():
+		return (_options_popout.card_ui() as SpawnOptionsCard).foot()
+	return rows
 
 
 ## The palettes a hold menu offers, [title, palette] each: the Game Boy Camera's
@@ -5176,7 +5277,7 @@ static func _shell_palettes(systemid: String, camera: bool) -> Array:
 	if GbCartShell.is_shell(systemid) and not ModCartShells.has(systemid):
 		return [["Game Boy", CartridgeColor.get_palette(GbCartShell.SYSTEMID)],
 				["Game Boy Color", CartridgeColor.get_palette(GbcCartShell.PALETTE)]]
-	# Null for a mod's shells that came with no colours of their own.
+	# Null for a mod's shells that came with no colors of their own.
 	var own := CartridgeColor.get_palette(systemid)
 	return [["", own]] if own != null else []
 
@@ -5193,8 +5294,21 @@ static func _spawns_camera(systemid: String, rom_path: String, body_region: Stri
 ## A hold menu's shell swatches, into `box`, for what `chosen` spawns. Asked again
 ## on every Body pick, and refilled only when it turns a cartridge into the camera
 ## or back; a swatch that goes with the old ones gives the choice back to Auto.
+## `readout` is the label beside the Shell heading, which each swatch names itself on.
 static func _fill_shell_swatches(box: VBoxContainer, systemid: String, rom_path: String,
-		chosen: Dictionary, auto_shell: Button) -> void:
+		chosen: Dictionary, auto_shell: Button, readout: Label = null) -> void:
+	# The colors go with the body: one that would not be painted is offered none,
+	# and a color picked for the body before it is dropped.
+	var section := box.get_parent() as Control
+	if section != null and section.name == SHELL_SECTION:
+		var takes := _body_takes_color(systemid, rom_path, str(chosen["body_region"]))
+		if section.visible != takes:
+			print("[Menu] cart hold card: %s body '%s' %s" % [systemid, str(chosen["body_region"]),
+				"takes a color" if takes else "takes no color, the shell choices are put away"])
+		section.visible = takes
+		if not takes and not (str(chosen["shell_preset"]).is_empty() and str(chosen["shell_color"]).is_empty()):
+			auto_shell.button_pressed = true
+			_pick_shell(chosen, "", "", false)
 	var camera := _spawns_camera(systemid, rom_path, str(chosen["body_region"]))
 	if box.has_meta(&"camera") and bool(box.get_meta(&"camera")) == camera:
 		return
@@ -5207,56 +5321,78 @@ static func _fill_shell_swatches(box: VBoxContainer, systemid: String, rom_path:
 		child.queue_free()
 	for entry: Array in _shell_palettes(systemid, camera):
 		var palette: CartridgeShellPalette = entry[1]
-		for section: Array in [
-				["Standard", CartridgeShellPreset.Availability.STANDARD],
-				["Released", CartridgeShellPreset.Availability.RELEASED],
-				# Offered by Nintendo and never used: listed after the released ones,
-				# untitled.
-				["", CartridgeShellPreset.Availability.OFFERED_ONLY]]:
-			var presets := palette.with_availability(section[1])
+		# Titled only where there are several to tell apart (a Game Boy's two shells).
+		if not str(entry[0]).is_empty():
+			box.add_child(MenuStyle.hint(entry[0]))
+		# One wrapping run of a palette's shells: the standard plastic, the ones a
+		# release used, then those offered by Nintendo and never used, a gap between
+		# each. A line and a caption for each was three rows to hold one grey square.
+		var row := HFlowContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("h_separation", 6)
+		row.add_theme_constant_override("v_separation", 6)
+		box.add_child(row)
+		for availability: CartridgeShellPreset.Availability in [
+				CartridgeShellPreset.Availability.STANDARD,
+				CartridgeShellPreset.Availability.RELEASED,
+				CartridgeShellPreset.Availability.OFFERED_ONLY]:
+			var presets := palette.with_availability(availability)
 			if presets.is_empty():
 				continue
-			var title: String = section[0]
-			if not entry[0].is_empty() and not title.is_empty():
-				title = "%s, %s" % [entry[0], title.to_lower()]
-			if not title.is_empty():
-				box.add_child(MenuStyle.hint(title))
-			var grid := GridContainer.new()
-			grid.columns = 4
-			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_theme_constant_override("h_separation", 10)
-			grid.add_theme_constant_override("v_separation", 10)
-			box.add_child(grid)
+			if row.get_child_count() > 0:
+				var gap := Control.new()
+				gap.custom_minimum_size = Vector2(SHELL_GROUP_GAP, ShellSwatch.SIDE)
+				gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				row.add_child(gap)
 			for preset: CartridgeShellPreset in presets:
-				# A two-tone shell is shown by its front half, the one facing the player.
-				var shown := palette.find(preset.front) if preset.is_two_tone() else preset
-				var swatch := _swatch_button(preset.display_name,
-					(shown if shown != null else preset).color, auto_shell.button_group)
+				var swatch := ShellSwatch.of_preset(preset, palette, auto_shell.button_group)
 				swatch.pressed.connect(_pick_shell.bind(chosen, String(preset.id), "", false))
-				grid.add_child(swatch)
+				swatch.name_on(readout)
+				row.add_child(swatch)
+
+
+## Whether the body `body_region` gives this ROM is painted in a shell color at
+## all, asked the way the cartridge itself decides (RetroCartridge._paint_model):
+## the camera wears its own colors, and any other body the finish
+## ModCartShells.shell_finish names for its model, which is none for a mod's
+## body that said nothing of its plastic.
+static func _body_takes_color(systemid: String, rom_path: String, body_region: String) -> bool:
+	if _spawns_camera(systemid, rom_path, body_region):
+		return true
+	var model := RetroCartridge.body_model_for(systemid, rom_path, body_region, &"")
+	return not ModCartShells.shell_finish(systemid, rom_path, model, "").is_empty()
 
 
 ## One shell choice replaces the last: a preset id, or a mixed "#rrggbb" and
-## whether it is metal flake. Empty preset and colour is Auto.
+## whether it is metal flake. Empty preset and color is Auto. `chosen`'s
+## "on_shell", where the card has pictures of its bodies, is told.
 static func _pick_shell(chosen: Dictionary, preset: String, color: String, flake: bool) -> void:
 	chosen["shell_preset"] = preset
 	chosen["shell_color"] = color
 	chosen["shell_flake"] = flake
+	if chosen.has("on_shell"):
+		(chosen["on_shell"] as Callable).call()
 
 
-## A colour of the player's own: a swatch in the shell group wearing it, and
-## below it a colour wheel with the hue, saturation and brightness sliders and a
-## Metal flakes switch beside it. The wheel shows hue and saturation at a glance
-## and picks both in one drag; the sliders set each exactly, and the two follow
-## each other. Not Godot's ColorPicker, whose wheel and fields are sized for a
-## mouse, whose hex field wants a keyboard, and whose eyedropper cannot see out of
-## a headset. Touching any of them picks the swatch; so does pressing it.
-func _add_custom_shell(vbox: VBoxContainer, shell_group: ButtonGroup, chosen: Dictionary) -> void:
-	vbox.add_child(MenuStyle.hint("Custom"))
-	var swatch := _swatch_button("", CUSTOM_SHELL_START, shell_group)
+## A color of the player's own: a swatch in the shell group, beside Auto in
+## `own`, wearing the color inside a ring of hues, and under that row a color
+## wheel with the hue, saturation and brightness sliders and a Metal flakes
+## switch beside it. The mixer is there only while Custom is the choice: open on
+## every card it was most of the card's height, for the one player in ten who
+## mixes. The wheel shows hue and saturation at a glance and picks both in one
+## drag; the sliders set each exactly, and the two follow each other. Not Godot's
+## ColorPicker, whose wheel and fields are sized for a mouse, whose hex field
+## wants a keyboard, and whose eyedropper cannot see out of a headset. Touching
+## any of them picks the swatch; so does pressing it.
+func _add_custom_shell(vbox: VBoxContainer, own: Container, shell_group: ButtonGroup,
+		chosen: Dictionary, readout: Label) -> void:
+	var swatch := ShellSwatch.create("", CUSTOM_SHELL_START, shell_group, ShellSwatch.Kind.CUSTOM)
 	swatch.name = "ShellCustom"
-	vbox.add_child(swatch)
+	own.add_child(swatch)
+	swatch.name_on(readout)
 	var mixer := MenuStyle.hbox(28)
+	mixer.name = "ShellMixer"
+	mixer.visible = false
 	vbox.add_child(mixer)
 	var wheel := HsvWheel.create(CUSTOM_SHELL_WHEEL)
 	wheel.name = "ShellWheel"
@@ -5265,6 +5401,7 @@ func _add_custom_shell(vbox: VBoxContainer, shell_group: ButtonGroup, chosen: Di
 	mixer.add_child(controls)
 	var sliders: Array[HSlider] = []
 	var readouts: Array[Label] = []
+	var names: Array[Label] = []
 	for row: Array in [["Hue", "ShellHue", 359.0, CUSTOM_SHELL_START.h * 360.0],
 			["Saturation", "ShellSaturation", 100.0, CUSTOM_SHELL_START.s * 100.0],
 			["Brightness", "ShellBrightness", 100.0, CUSTOM_SHELL_START.v * 100.0]]:
@@ -5274,6 +5411,22 @@ func _add_custom_shell(vbox: VBoxContainer, shell_group: ButtonGroup, chosen: Di
 		slider.value = row[3]
 		sliders.append(slider)
 		readouts.append(parts[1])
+		if parts.size() > 2:
+			names.append(parts[2])
+	# Where a row is name, slider, value on one line, the SLIDER takes the room
+	# the row has and the names are one width, so the three sliders line up: the
+	# name took it before and left a short slider beside a gap.
+	var name_width := 0.0
+	for shown: Label in names:
+		# By its text: a label that may wrap says its least width is no width.
+		name_width = maxf(name_width, shown.get_theme_font("font").get_string_size(shown.text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, shown.get_theme_font_size("font_size")).x + 4.0)
+	for shown: Label in names:
+		shown.size_flags_horizontal = Control.SIZE_FILL
+		shown.custom_minimum_size.x = name_width
+	if not names.is_empty():
+		for slider in sliders:
+			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var flake := MenuStyle.switch_row(controls, "Metal flakes", false, 22, 56)
 	flake.name = "ShellFlake"
 
@@ -5281,8 +5434,9 @@ func _add_custom_shell(vbox: VBoxContainer, shell_group: ButtonGroup, chosen: Di
 		var c := Color.from_hsv(sliders[0].value / 360.0, sliders[1].value / 100.0,
 			sliders[2].value / 100.0)
 		var hex := "#" + c.to_html(false)
-		_paint_swatch(swatch, c)
-		swatch.text = "Custom  %s%s" % [hex, "  metal flakes" if flake.button_pressed else ""]
+		swatch.color = c
+		swatch.flakes = flake.button_pressed
+		swatch.say("Custom  %s%s" % [hex, "  metal flakes" if flake.button_pressed else ""])
 		wheel.set_hsv(sliders[0].value / 360.0, sliders[1].value / 100.0, sliders[2].value / 100.0)
 		readouts[0].text = "%d°" % int(sliders[0].value)
 		readouts[1].text = "%d%%" % int(sliders[1].value)
@@ -5293,6 +5447,7 @@ func _add_custom_shell(vbox: VBoxContainer, shell_group: ButtonGroup, chosen: Di
 			swatch.button_pressed = true
 			_pick_shell(chosen, "", hex, flake.button_pressed)
 	refresh.call(false)
+	swatch.toggled.connect(func(on: bool) -> void: mixer.visible = on)
 	for slider in sliders:
 		slider.value_changed.connect(func(_v: float) -> void: refresh.call(true))
 	flake.toggled.connect(func(_on: bool) -> void: refresh.call(true))

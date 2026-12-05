@@ -1703,6 +1703,153 @@ func _group_hold() -> void:
 	press_text.call("+  SPAWN")
 	_eq(sent["options"], {"shell_preset": "blue"}, "hold/a palette swatch after mixing drops the mix")
 
+	# The card's look: shells are squares of their plastic that name themselves on
+	# the heading, bodies are chips, and the mixer is there only for Custom.
+	view._show_cart_spawn_options("n64", "Selftest", spawn)
+	var find_text := func(text: String) -> Button:
+		for b: Node in view._spawn_options_panel.find_children("*", "Button", true, false):
+			if (b as Button).text.strip_edges() == text:
+				return b as Button
+		return null
+	var readout := panel_part.call("ShellName") as Label
+	var mixer := panel_part.call("ShellMixer") as Control
+	var blue := find_text.call("Blue") as ShellSwatch
+	var two_tone := find_text.call("Gold front, silver back") as ShellSwatch
+	_ok(blue != null and blue.custom_minimum_size == Vector2(ShellSwatch.SIDE, ShellSwatch.SIDE)
+		and blue.get_parent() is HFlowContainer, "hold/a shell is a square swatch in a row that wraps")
+	_ok(two_tone != null and two_tone.back.a > 0.0 and not two_tone.back.is_equal_approx(two_tone.color)
+		and blue.back.a == 0.0, "hold/a two-tone shell's swatch is its two halves, a plain one's is one")
+	_ok(readout != null and readout.text == SpawnMenuSpawnView.AUTO_SHELL_NAME,
+		"hold/the Shell heading reads Auto while nothing else is chosen")
+	two_tone.mouse_entered.emit()
+	_eq(readout.text, "Gold front, silver back", "hold/a swatch pointed at reads its name out")
+	two_tone.mouse_exited.emit()
+	_eq(readout.text, SpawnMenuSpawnView.AUTO_SHELL_NAME, "hold/and the chosen one's again once the pointer leaves")
+	blue.button_pressed = true
+	two_tone.mouse_entered.emit()
+	two_tone.mouse_exited.emit()
+	_eq(readout.text, "Blue", "hold/a chosen swatch is the name the heading goes back to")
+	_ok(mixer != null and not mixer.visible, "hold/the color mixer is put away while a palette shell is chosen")
+	custom = panel_part.call("ShellCustom") as Button
+	custom.button_pressed = true
+	custom.pressed.emit()
+	_ok(mixer.visible and readout.text == custom.text and custom.text.begins_with("Custom"),
+		"hold/choosing Custom opens the mixer and the heading reads the mix", readout.text)
+	(panel_part.call("ShellHue") as HSlider).value = 300.0
+	_eq(readout.text, custom.text, "hold/and follows the color as it is mixed")
+	blue.button_pressed = true
+	_ok(not mixer.visible, "hold/a palette shell after it puts the mixer away again")
+	var bodies_row := panel_part.call("Bodies") as Control
+	var usa := find_text.call("USA / PAL") as Button
+	_ok(bodies_row is HFlowContainer and usa != null and usa.get_parent() == bodies_row
+		and usa.theme_type_variation == &"Chip" and not (usa is ShellSwatch),
+		"hold/the bodies are chips in a row that wraps, however many there are")
+	view._close_spawn_options_panel()
+
+	# The colors go with the body: asked the way the cartridge decides what it paints.
+	for takes: String in ["n64", "snes", "gb", "gbc", "gba", "nes"]:
+		_ok(SpawnMenuSpawnView._body_takes_color(takes, "", ""), "hold/a %s cartridge's body takes a shell color" % takes)
+	var untinted := {"bodies": [{"id": "t.notint:plain", "label": "Plain", "size": Vector3(0.116, 0.075, 0.018),
+		"model": "res://imported-assets/carts/nintendo_64/n64_cartridge_usa.glb"}]}
+	_eq(ModCartShells.register("n64", untinted, "t.notint"), "", "hold/(a mod's N64 body with no tint registers)")
+	_ok(not SpawnMenuSpawnView._body_takes_color("n64", "", "t.notint:plain"),
+		"hold/a mod's body that named no shell plastic takes none")
+	ModCartShells.drop_mod("t.notint")
+	# A body that takes none is offered none: the section goes, and a color picked before it with it.
+	view._show_cart_spawn_options("n64", "Selftest", spawn)
+	var section := panel_part.call(String(SpawnMenuSpawnView.SHELL_SECTION)) as Control
+	var swatch_box := panel_part.call("ShellSwatches") as VBoxContainer
+	var auto_swatch := panel_part.call("ShellAuto") as Button
+	var picked := {"shell_preset": "blue", "shell_color": "", "shell_flake": false, "body_region": ""}
+	_ok(section != null and section.visible and swatch_box.get_parent() == section,
+		"hold/the shell's heading, swatches and mixer are one section, shown for a body that takes a color")
+	ModCartShells.register("n64", untinted, "t.notint")
+	SpawnMenuSpawnView._fill_shell_swatches(swatch_box, "n64", "", picked, auto_swatch)
+	_ok(not section.visible and str(picked["shell_preset"]).is_empty() and auto_swatch.button_pressed,
+		"hold/a body that takes no color puts the section away and drops the color picked", str(picked))
+	ModCartShells.drop_mod("t.notint")
+	SpawnMenuSpawnView._fill_shell_swatches(swatch_box, "n64", "", picked, auto_swatch)
+	_ok(section.visible, "hold/and a body that takes one brings it back")
+	view._close_spawn_options_panel()
+
+	# Pictures of the bodies: each tile is the cartridge SPAWN would give, repainted as the shell is picked.
+	view._thumbs = MenuThumbBaker.new()
+	view.add_child(view._thumbs)
+	CartBodyPictures.forced = 1
+	view._show_cart_spawn_options("n64", "Selftest", spawn)
+	var keeper := view.find_child("BodyPictures", false, false) as CartBodyPictures
+	var japan_tile := find_text.call("Japan") as CartBodyTile
+	_ok(keeper != null and japan_tile != null and japan_tile.get_parent() is HFlowContainer,
+		"hold/with pictures on, a body is a tile in the wrapping row and still found by its name")
+	for i in 240:
+		await get_tree().process_frame
+		if keeper.settled() and keeper.cartridge_of(N64CartShell.REGION_JPN) != null:
+			break
+	var jp := keeper.cartridge_of(N64CartShell.REGION_JPN)
+	var us := keeper.cartridge_of(N64CartShell.REGION_USA)
+	_ok(jp != null and us != null and keeper.cartridge_of("") != null, "hold/every body's cartridge is built for its tile")
+	_ok(jp != null and us != null and jp._body_model() != us._body_model() and jp._body_model().contains("jpn"),
+		"hold/each tile's cartridge is in its own body", "%s / %s" % [jp._body_model() if jp != null else "", us._body_model() if us != null else ""])
+	_ok(jp != null and jp.get_parent() == japan_tile.stage() and not jp.is_in_group("spawned") and jp.freeze,
+		"hold/it stands on the tile's own stage, frozen and out of the room's groups")
+	var shell_of := func(cart: RetroCartridge) -> String:
+		var said := PackedStringArray()
+		for surface: Dictionary in CartridgeColor.shell_surfaces(cart.get_node("CartModel")):
+			var mat := (surface["mesh"] as MeshInstance3D).get_surface_override_material(int(surface["surface"]))
+			var std := mat as BaseMaterial3D
+			said.append(str(std.albedo_color) if std != null else (str(mat.get_class()) if mat != null else "own"))
+		return ",".join(said)
+	var grey: String = shell_of.call(jp)
+	(find_text.call("Red") as Button).button_pressed = true
+	(find_text.call("Red") as Button).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(keeper.cartridge_of(N64CartShell.REGION_JPN) == jp and jp.shell_preset == &"red" and shell_of.call(jp) != grey,
+		"hold/a swatch repaints the cartridge already on the tile", "%s -> %s" % [grey, shell_of.call(jp)])
+	var fresh := await view._thumbs.build_medium("n64", "", "Selftest", {"body_region": N64CartShell.REGION_JPN, "shell_preset": "red"})
+	add_child(fresh)
+	_eq(shell_of.call(jp), shell_of.call(fresh), "hold/and it is painted as one spawned in that shell is")
+	(panel_part.call("ShellHue") as HSlider).value = 120.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(jp.shell_color.begins_with("#") and jp.shell_preset == &"" and shell_of.call(jp) != shell_of.call(fresh),
+		"hold/a color being mixed is painted on it too", jp.shell_color)
+	fresh.queue_free()
+	view._close_spawn_options_panel()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not is_instance_valid(keeper) and not is_instance_valid(jp), "hold/closing the card frees its pictures and their cartridges")
+	CartBodyPictures.forced = 0
+	view._show_cart_spawn_options("n64", "Selftest", spawn)
+	_ok(not ((find_text.call("Japan") as Button) is CartBodyTile) and view.find_child("BodyPictures", false, false) == null,
+		"hold/with pictures off the bodies are chips and nothing is built")
+	view._close_spawn_options_panel()
+	CartBodyPictures.forced = -1
+
+	# The card's foot: SPAWN stands under the scroll, and the card is that much taller.
+	var card := (load("res://Scenes/UI/spawn_options_card.tscn") as PackedScene).instantiate() as SpawnOptionsCard
+	holder.add_child(card)
+	card.open("Selftest").add_child(MenuStyle.spacer(400))
+	var bare := card.wanted_px(100000.0).y
+	var foot_btn := Button.new()
+	foot_btn.custom_minimum_size = Vector2(0, 54)
+	card.foot().add_child(foot_btn)
+	var scroll_of := func(n: Node) -> ScrollContainer:
+		var at := n.get_parent()
+		while at != null and not (at is ScrollContainer):
+			at = at.get_parent()
+		return at as ScrollContainer
+	_ok(scroll_of.call(foot_btn) == null and scroll_of.call(card.content()) != null,
+		"hold/the card's foot is outside the scroll its rows are in")
+	_ok(card.wanted_px(100000.0).y >= bare + 54.0 * SpawnOptionsCard.UI_SCALE,
+		"hold/and the card grows by what stands there", "%s then %s" % [bare, card.wanted_px(100000.0).y])
+	card.clear()
+	await get_tree().process_frame
+	_ok(is_equal_approx(card.wanted_px(100000.0).y, SpawnOptionsCard.MIN_HEIGHT * SpawnOptionsCard.UI_SCALE)
+		and not is_instance_valid(foot_btn),
+		"hold/emptied, the card's foot is emptied with it")
+	card.queue_free()
+
 	# The colour wheel beside the sliders: each follows the other.
 	view._show_cart_spawn_options("n64", "Selftest", spawn)
 	await get_tree().process_frame

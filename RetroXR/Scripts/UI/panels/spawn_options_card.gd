@@ -33,6 +33,7 @@ var _title: Label = null
 var _scroll: ScrollContainer = null
 var _content: VBoxContainer = null
 var _head: Control = null
+var _foot: VBoxContainer = null
 
 
 func _ready() -> void:
@@ -76,6 +77,13 @@ func _ready() -> void:
 	_content.name = "Content"
 	_scroll.add_child(_content)
 	_content.minimum_size_changed.connect(func() -> void: content_resized.emit())
+	# Under the scroll, never in it: what acts on the choices above (SPAWN) stays
+	# in reach however long they run. Out of the column while it holds nothing.
+	_foot = MenuStyle.vbox(8)
+	_foot.name = "Foot"
+	_foot.visible = false
+	column.add_child(_foot)
+	_foot.minimum_size_changed.connect(func() -> void: content_resized.emit())
 
 
 ## The card's own panel: what the view keeps as "the options panel" and
@@ -95,12 +103,22 @@ func content() -> VBoxContainer:
 	return _content
 
 
+## The card's foot, under the scrolling rows: shown once something is put there.
+func foot() -> VBoxContainer:
+	_foot.visible = true
+	return _foot
+
+
 func clear() -> void:
 	if _content == null:
 		return
 	for child: Node in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
+	for child: Node in _foot.get_children():
+		_foot.remove_child(child)
+		child.queue_free()
+	_foot.visible = false
 
 
 ## How big the card wants its quad, in the quad's own pixels: its width, and as
@@ -108,5 +126,6 @@ func clear() -> void:
 func wanted_px(most_px: float) -> Vector2:
 	var head_h := _head.get_combined_minimum_size().y if _head != null else 40.0
 	var inside := _content.get_combined_minimum_size().y if _content != null else 0.0
-	var tall := maxf(MIN_HEIGHT, head_h + 8.0 + inside + PAD * 2.0 + 6.0)
+	var foot_h := _foot.get_combined_minimum_size().y + 8.0 if _foot != null and _foot.visible else 0.0
+	var tall := maxf(MIN_HEIGHT, head_h + 8.0 + inside + foot_h + PAD * 2.0 + 6.0)
 	return Vector2(WIDTH * UI_SCALE, minf(tall * UI_SCALE, most_px))

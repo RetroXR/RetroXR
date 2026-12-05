@@ -937,41 +937,11 @@ func _ensure_stage() -> void:
 	_viewport.positional_shadow_atlas_size = 0
 	add_child(_viewport)
 
-	var env := Environment.new()
-	_env = env
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	_camera = Camera3D.new()
-	_camera.environment = env
-	_camera.fov = FOV
-	_camera.near = 0.01
-	_camera.far = 10.0
-	# Never eased between where it was and where it is: the project smooths
-	# what moves between physics ticks, and a camera put in front of one thing
-	# after another was DRAWN where it had stood for the thing before. Every
-	# picture was taken from its neighbor's camera: a small thing after a big
-	# one came out a speck, a big one after a small one came out cropped.
-	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_viewport.add_child(_camera)
-	# The flag: make_current() does not work inside a SubViewport.
-	_camera.current = true
-
-	var sun := DirectionalLight3D.new()
-	_sun = sun
-	sun.shadow_enabled = false
-	sun.light_energy = 0.55
-	sun.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
-	_viewport.add_child(sun)
-
-	_stage = Node3D.new()
-	_stage.name = "Stage"
-	# Not a room prop (PropLighting): a thing is drawn and copied as it is.
-	_stage.set_meta(PropLighting.META_SKIP, true)
-	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_viewport.add_child(_stage)
+	var dressed := dress_stage(_viewport)
+	_env = dressed["env"]
+	_camera = dressed["camera"]
+	_sun = dressed["sun"]
+	_stage = dressed["stage"]
 	# The ship step's things must come out the same every time: a loose plug fell a
 	# millimeter or two, more or less, in the frames before its copy was taken.
 	if shipping:
@@ -2809,12 +2779,21 @@ func _build(job: Dictionary) -> Node3D:
 		print("[Thumbs] %s is pictured as the unit it spawns as: %s, shell %s" % [rom_path.get_file(), adapter,
 			market_shell if not market_shell.is_empty() else "as it comes"])
 		return unit
+	return await build_medium(systemid, rom_path, label)
+
+
+## A game's cartridge or disc as a press spawns it, built and not placed, in the
+## body and shell `options` ask for (a hold card's: body_region, shell_preset,
+## shell_color, shell_flake), which with none are the ROM's own.
+func build_medium(systemid: String, rom_path: String, label: String, options: Dictionary = {}) -> RetroCartridge:
+	var body_region := str(options.get("body_region", ""))
+	var shell_preset := StringName(str(options.get("shell_preset", "")))
 	# As SpawnMenuController spawns one: its body off the loader threads first.
 	# The press's own rule (SpawnForm): an arcade game's CHD and a NAOMI GD-ROM
 	# game are discs too, and a CHD has no cartridge body to read.
 	var is_disc := SpawnForm.is_disc(systemid, rom_path)
 	var body := "" if SpawnForm.is_arcade_disc(systemid, rom_path) \
-		else RetroCartridge.body_model_for(systemid, rom_path, "", &"")
+		else RetroCartridge.body_model_for(systemid, rom_path, body_region, shell_preset)
 	if not body.is_empty() and ResourceLoader.exists(body):
 		await ModelWarmer.acquire(body)
 	var sticker := SnesCartShell.rear_sticker_file(body, systemid, rom_path)
@@ -2828,6 +2807,10 @@ func _build(job: Dictionary) -> Node3D:
 	cart.rom_path = rom_path
 	cart.game_label = label
 	cart.systemid = systemid
+	cart.body_region = body_region
+	cart.shell_preset = shell_preset
+	cart.shell_color = str(options.get("shell_color", ""))
+	cart.shell_flake = bool(options.get("shell_flake", false))
 	cart.for_picture = true
 	return cart
 
@@ -2909,6 +2892,52 @@ func _build_case(systemid: String, rom_path: String, label: String) -> Node3D:
 ## Stand the camera where the whole of `thing` fills the picture. False when it
 ## draws nothing.
 func _frame(thing: Node3D, kind: String) -> bool:
+	return frame_camera(_camera, thing, kind)
+
+
+## What a picture is taken with, put into `viewport`: the light a thing is shown
+## in, the camera and the node things stand under. {env, camera, sun, stage}.
+## One definition, so a picture drawn elsewhere (a hold card's body tiles,
+## CartBodyTile) is lit as a tile's is.
+static func dress_stage(viewport: SubViewport) -> Dictionary:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var camera := Camera3D.new()
+	camera.environment = env
+	camera.fov = FOV
+	camera.near = 0.01
+	camera.far = 10.0
+	# Never eased between where it was and where it is: the project smooths
+	# what moves between physics ticks, and a camera put in front of one thing
+	# after another was DRAWN where it had stood for the thing before. Every
+	# picture was taken from its neighbor's camera: a small thing after a big
+	# one came out a speck, a big one after a small one came out cropped.
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	viewport.add_child(camera)
+	# The flag: make_current() does not work inside a SubViewport.
+	camera.current = true
+
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = false
+	sun.light_energy = 0.55
+	sun.rotation_degrees = Vector3(-38.0, 28.0, 0.0)
+	viewport.add_child(sun)
+
+	var stage := Node3D.new()
+	stage.name = "Stage"
+	# Not a room prop (PropLighting): a thing is drawn and copied as it is.
+	stage.set_meta(PropLighting.META_SKIP, true)
+	stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	viewport.add_child(stage)
+	return {"env": env, "camera": camera, "sun": sun, "stage": stage}
+
+
+## Stand `camera` where `thing` fills its picture, seen as its `kind` is (VIEW_FROM).
+static func frame_camera(camera: Camera3D, thing: Node3D, kind: String) -> bool:
 	var box := visual_box(thing)
 	if box.size.length() <= 0.00001:
 		return false
@@ -2930,9 +2959,33 @@ func _frame(thing: Node3D, kind: String) -> bool:
 		distance = maxf(distance, toward + maxf(x, y) / slope)
 		depth = maxf(depth, absf(toward))
 	distance = maxf(distance, 0.02)
-	_camera.near = maxf(0.005, distance - depth * 1.5 - 0.01)
-	_camera.far = distance + depth * 2.0 + 0.05
-	_camera.global_transform = Transform3D(look, center + from * distance)
+	camera.near = maxf(0.005, distance - depth * 1.5 - 0.01)
+	camera.far = distance + depth * 2.0 + 0.05
+	camera.global_transform = Transform3D(look, center + from * distance)
+	return true
+
+
+## A built thing put on a picture's `stage` as a bake puts one on its own: in no
+## group, frozen, given the frames its label takes to arrive, then stopped.
+## False when it left on the way.
+func stand_for_picture(thing: Node3D, stage: Node3D) -> bool:
+	for group: StringName in thing.get_groups():
+		thing.remove_from_group(group)
+	var body := thing as RigidBody3D
+	if body != null:
+		body.freeze = true
+	stage.add_child(thing)
+	# It joins groups as it enters the tree: out of them again.
+	for group: StringName in thing.get_groups():
+		thing.remove_from_group(group)
+	for i in 2:
+		await get_tree().process_frame
+	if not is_instance_valid(thing):
+		return false
+	await _await_late_art(thing)
+	if not is_instance_valid(thing):
+		return false
+	thing.process_mode = Node.PROCESS_MODE_DISABLED
 	return true
 
 

@@ -341,17 +341,9 @@ func _apply_cart_model() -> void:
 		ModelMaterialFix.demetal(glb)
 	if systemid == "n64dd" and Nintendo64DD.is_dev_disk(rom_path):
 		Nintendo64DD.paint_dev_disk(glb)
-	# The camera, the game's or a mod's: in the camera's own colors (GbCameraShell).
-	if GbCartShell.is_shell(systemid) and GbCameraShell.is_camera_model(glb):
-		_paint_camera(glb)
-	else:
-		# The mod's shell colour (only where it said which of its materials are shell
-		# plastic; otherwise the body keeps its own whatever was asked for), else the
-		# game's own shell's for this ROM; then whatever else that shell puts on (a
-		# PAL Super Famicom cartridge's rear sticker).
-		var finish := ModCartShells.shell_finish(systemid, rom_path, path, fallback_market)
-		if not finish.is_empty():
-			_paint_shell(glb, str(finish["palette"]), StringName(str(finish["preset"])))
+	# Its shell's color, then whatever else that shell puts on (a PAL Super Famicom
+	# cartridge's rear sticker); a camera has none.
+	if not _paint_model(glb, path):
 		ModCartShells.dress_body(glb, systemid, rom_path, path, fallback_market)
 	for nm: String in _LABEL_MESHES:
 		_model_label = glb.find_child(nm, true, false) as MeshInstance3D
@@ -366,6 +358,42 @@ func _apply_cart_model() -> void:
 	var shutter := get_node_or_null("Shutter")
 	if shutter != null:
 		shutter.queue_free()
+
+
+## Paint the body at `path` in the shell this cartridge asks for. True for the
+## camera, the game's or a mod's, which wears the camera's own colors (GbCameraShell).
+## Otherwise the mod's shell color (only where it said which of its materials are
+## shell plastic; a body that named none keeps its own whatever was asked for), else
+## the game's own shell's for this ROM.
+func _paint_model(glb: Node3D, path: String) -> bool:
+	if GbCartShell.is_shell(systemid) and GbCameraShell.is_camera_model(glb):
+		_paint_camera(glb)
+		return true
+	var finish := ModCartShells.shell_finish(systemid, rom_path, path, fallback_market)
+	if not finish.is_empty():
+		_paint_shell(glb, str(finish["palette"]), StringName(str(finish["preset"])))
+	return false
+
+
+## Take another shell and paint the body already built in it: what the spawn
+## menu's hold card does to its pictures while a color is picked or mixed
+## (CartBodyPictures). CartridgeColor keeps every surface's own material, so a
+## shell is painted over the last as over a new body. False, and nothing
+## painted, when that shell goes with ANOTHER body (a Game Boy Color swatch on a
+## Game Boy cartridge left on Auto): a body is built once, so the caller builds
+## a new cartridge.
+func reshell(preset: StringName, color: String, flake: bool) -> bool:
+	var before := _body_model()
+	shell_preset = preset
+	shell_color = color
+	shell_flake = flake
+	var now := _body_model()
+	if now != before:
+		return false
+	var glb := get_node_or_null("CartModel") as Node3D
+	if glb != null:
+		_paint_model(glb, now)
+	return true
 
 
 ## The camera's color: a mixed one, else the one forced if it is the camera's or the

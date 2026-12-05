@@ -88,6 +88,61 @@ game's menu) shares the class and keeps density 1 and its own buttons. `menu_lay
 dropdown/`; `game_menu_probe -- --games=psx --live --source=downloaded --dropdown` (dropdown.png,
 left.png, grid.png).
 
+**The cartridge hold card (2026-12-05).** A cartridge's Body and Shell questions
+(`SpawnMenuSpawnView._show_cart_spawn_options`) are built from these parts, and a new body or
+palette goes through them, never back to painted bars.
+
+- **Bodies wrap in an `HFlowContainer`** (`Bodies`), so any number fit. With Live 3D tiles on
+  each is a **`CartBodyTile`** (`Scripts/UI/widgets/cart_body_tile.gd`): a picture of the
+  cartridge itself, this ROM's label on it, in that body and in the shell chosen so far; a
+  system with one body gets that one picture (`ShellPreview`). Otherwise they are `Chip`
+  toggles. Either way the Button's `text` is the body's name.
+- **`CartBodyPictures`** (`Scripts/UI/spawn_menu/cart_body_pictures.gd`) keeps the tiles true:
+  it builds each cartridge through the baker (`MenuThumbBaker.build_medium` +
+  `stand_for_picture`, lit by the shared `dress_stage`), and on every shell change
+  **repaints the cartridges already built** (`RetroCartridge.reshell`: `CartridgeColor` keeps
+  each surface's own material, so a shell is painted over the last) and has each tile draw
+  ONE frame (`UPDATE_ONCE`, never `UPDATE_ALWAYS`). `reshell` answers false when the shell
+  brings ANOTHER body (a Game Boy Color swatch on the Auto tile): that tile gets a new
+  cartridge. It is told through `chosen["on_shell"]`, which `_pick_shell` calls. **It is a
+  child of the VIEW, not of the card's rows**: a node freed while one of its own awaits is out
+  cannot be resumed, so it outlives the rows by that await and frees itself.
+  `CartBodyPictures.wanted()` is the gate: Live 3D on, a real renderer, and
+  `MenuThumbBaker.may_build_now()`, so **a headset keeps the chips unless Build 3D Tiles Right
+  Away is on** (nothing is built in front of the player). Measured on a desk: 15-90 ms a
+  cartridge, the Game Boy Camera 290; a Quest is OWED.
+- **The colors go with the body** (`_body_takes_color`, asked as the cartridge decides what it
+  paints: the camera, else a non-empty `ModCartShells.shell_finish` for the body's model).
+  `ShellSection` (heading, swatches, mixer) is hidden for a body that takes none, and a color
+  picked before it is dropped. On master that is a mod's body that named no `tint`; with
+  several mods' bodies on one system it becomes a per-body answer with no change here.
+- **A shell is a `ShellSwatch`** (`Scripts/UI/widgets/shell_swatch.gd`): a 56 px square of the
+  plastic, a two-tone shell its two halves, a clear one a lighter inner edge, a metal-flake one
+  its flakes, `AUTO` and the hue-ringed `CUSTOM` beside each other in `ShellOwn`. Its `text` IS
+  the shell's name but is never drawn (clear ink), which is why the suites still find a shell
+  by its text; the name is read on `ShellName`, beside the Shell heading, while a swatch is
+  pointed at, and goes back to the chosen one's (`ShellSwatch.name_on`, the label's `chosen`
+  meta; the swatch's own methods, not lambdas holding both nodes). A palette is one wrapping
+  run, standard / released / never-used with a gap between, titled only where there are
+  several (a Game Boy's two shells).
+- **The mixer (`ShellMixer`) is visible only while Custom is the choice**, and on a row that
+  is name, slider, value on one line the SLIDER takes the row's room (names one width, sized
+  to the card's text by `_dress_options_card`).
+- **SPAWN goes in `SpawnOptionsCard.foot()`**, under the scroll (`_spawn_options_foot`; on
+  Classic's page it is still the last row). The card was 951 px of content with SPAWN below
+  the fold; an N64's is 410 with its three body pictures.
+- `_dress_options_card` skips `CartBodyTile` and `ShellSwatch` (it makes any button 60 px tall
+  or more a 40 px row).
+
+`spawn_menu_tests hold/` (`CartBodyPictures.forced = 1` builds the pictures headless);
+`game_menu_probe -- --games=n64 --search=<a downloaded game> --hold=@game [--pick=Blue|@custom]
+[--point=<name>] [--no-mods] [--theme=retroxr_classic]` (game_card.png, game_card_pick.png).
+The probe prints `Lambda capture ... was freed` at quit with or without this card: not this
+card's. The console color, cable and plug questions still use `_swatch_button` bars. One
+shell choice is ONE color: a front and a back picked apart, and a mod's body that wants its
+palette without the mixer, are not expressible yet. Pointer hover on the card in a headset
+is OWED.
+
 ## Mod pages
 
 `MenuPageCatalog`: `register_mod_page`, `pages_under(host)`, `add_tabs(host, tabs, menu)`

@@ -44,6 +44,11 @@ var _curved := false
 ## `--hold=PlayStation`: with --system, hold the tile of that name and shoot
 ## the card its question is put on.
 var _hold := ""
+## `--pick=Blue` (with --hold=@game): press the card's button of that text, or
+## `--pick=@custom` its Custom swatch, and shoot the card again (game_card_pick.png).
+## `--point=Gold front, silver back` points at one first, for the name it reads out.
+var _pick := ""
+var _point := ""
 ## `--turn=GameCube`: with --system, point at the tile of that name and turn it
 ## to its next color twice and back once, shooting the carousel as it goes
 ## (turn_NN.png, slowed tenfold). The defaults it writes are put back.
@@ -82,6 +87,10 @@ func _ready() -> void:
 			_then = a.trim_prefix("--then=")
 		elif a.begins_with("--hold="):
 			_hold = a.trim_prefix("--hold=")
+		elif a.begins_with("--pick="):
+			_pick = a.trim_prefix("--pick=")
+		elif a.begins_with("--point="):
+			_point = a.trim_prefix("--point=")
 		elif a.begins_with("--scroll="):
 			_scroll = int(a.trim_prefix("--scroll="))
 		elif a.begins_with("--turn="):
@@ -371,10 +380,43 @@ func _ready() -> void:
 		await _settle(40)
 		view._fit_options_card()
 		await _settle(10)
+		if not is_instance_valid(view._options_popout):
+			# A theme with no card (Classic): the question is a page over the menu.
+			if _pick == "@custom":
+				var custom := view._spawn_options_panel.find_child("ShellCustom", true, false) as Button
+				custom.button_pressed = true
+				custom.pressed.emit()
+				await _settle(20)
+			print("[gamemenu] game page: no card in this theme, the options cover the menu")
+			await _shoot("game_page")
+			get_tree().quit(0)
+			return
 		var held_card: SpawnOptionsCard = view._options_popout.card_ui()
 		print("[gamemenu] game card: content needs %s, card is %s logical px wide" % [
 			held_card.content().get_combined_minimum_size(), SpawnOptionsCard.WIDTH])
 		await _shoot("game_card")
+		if not _pick.is_empty() or not _point.is_empty():
+			var picked: Button = null
+			var pointed: Button = null
+			for node: Node in held_card.panel().find_children("*", "Button", true, false):
+				var b := node as Button
+				if (_pick == "@custom" and b.name == &"ShellCustom") or b.text.strip_edges() == _pick:
+					picked = b
+				if not _point.is_empty() and b.text.strip_edges() == _point:
+					pointed = b
+			if picked != null:
+				picked.button_pressed = true
+				picked.pressed.emit()
+			if pointed != null:
+				pointed.mouse_entered.emit()
+			print("[gamemenu] picked %s, pointed at %s" % [
+				picked.text if picked != null else "nothing", pointed.text if pointed != null else "nothing"])
+			await _settle(40)
+			view._fit_options_card()
+			await _settle(10)
+			print("[gamemenu] game card after the pick: content needs %s" % [
+				held_card.content().get_combined_minimum_size()])
+			await _shoot("game_card_pick")
 		get_tree().quit(0)
 		return
 	view._game_tiles.show_menu(_game, tile)
