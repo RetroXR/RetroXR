@@ -159,6 +159,14 @@ the camera opens at 18 s (MPEG), its save prompt sits over the live picture for 
 minutes untouched, and the hand at 150 s confirms it and goes on to the main menu.
 MPEG only on both: LRPS2's missing JPEG encoder is not needed by either game.
 
+**In a furnished room**: `--room=bedroom --furnish` loads the bedroom WITHOUT its player
+rig (the rig restores the player's last save slot from `user://`, which a scratch
+USERPROFILE does not redirect), so the room is bare and the probe stands the game's
+own sofa, bookcase, coffee table, TV stand and TV in front of the camera, and the
+camera on a nightstand. `--preview` writes what the lens sees and the camera in the
+room, with no core, to choose a framing (`--at`, `--look`). EyeToy: Play shows that
+room live, mirrored, behind its title, its Playroom and its menus.
+
 **Netplay**: no PS2 core is vetted for a session (`NetplayCores`), but a console with
 an EyeToy plugged in is refused one anyway (`net_boot_spec` answers `{}`, and the
 player is told why), as the Game Boy Camera is: each peer would film its own room.
