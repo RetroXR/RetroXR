@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _test_pages_are_etc2_on_a_mobile_gpu()
 	_test_saved_manual_follows_its_folder()
 	await _test_right_to_left()
+	await _test_right_to_left_half_pages()
 	await _test_hardback_cover_turns_on_its_hinge()
 
 	_finish()
@@ -65,6 +66,56 @@ func _test_right_to_left() -> void:
 	book.queue_free()
 	await _settle()
 	_remove_tree("user://pdf_cache/" + cbz.md5_text())
+	DirAccess.remove_absolute(cbz)
+
+
+## Manga scanned as two-page spreads: with half pages on, a right-to-left book
+## reads each scan's RIGHT half first. The first version read the left half first
+## either way. Left to right is the control.
+func _test_right_to_left_half_pages() -> void:
+	var zip := ZIPPacker.new()
+	zip.open(CBZ_PATH)
+	for i in 2:
+		var spread := Image.create(40, 28, false, Image.FORMAT_RGB8)
+		spread.fill_rect(Rect2i(0, 0, 20, 28), Color(0.8, 0.1, 0.1))
+		spread.fill_rect(Rect2i(20, 0, 20, 28), Color(0.1, 0.1, 0.8))
+		zip.start_file("page_%02d.png" % i)
+		zip.write_file(spread.save_png_to_buffer())
+		zip.close_file()
+	zip.close()
+	var cbz := ProjectSettings.globalize_path(CBZ_PATH)
+	for rtl: bool in [false, true]:
+		var book := BOOK_SCENE.instantiate() as PDFBook
+		book.freeze = true
+		book.half_page_mode = true
+		if rtl:
+			book.reading_direction = PDFBook.ReadingDirection.RIGHT_TO_LEFT
+		book.pdf_path = cbz
+		add_child(book)
+		await _settle()
+		# Book page of content 0 (the cover) and of content 1.
+		var cover_page := book._page_count - 1 if rtl else 0
+		var next_page := book._page_count - 2 if rtl else 1
+		book._get_page_texture(cover_page)
+		book._get_page_texture(next_page)
+		await _drain_renders(book)
+		var first := book._get_page_texture(cover_page)
+		var second := book._get_page_texture(next_page)
+		var tag := "rtl_half/%s" % ("right to left" if rtl else "left to right")
+		var want_first := Color(0.1, 0.1, 0.8) if rtl else Color(0.8, 0.1, 0.1)
+		var got_first := first.get_image().get_pixel(2, 2) if first != book._loading_texture else Color.BLACK
+		var got_second := second.get_image().get_pixel(2, 2) if second != book._loading_texture else Color.BLACK
+		# 8-bit PNG round trip: 0.1 comes back 0.102.
+		var near := func(c: Color) -> bool: return absf(c.r - want_first.r) < 0.02 and absf(c.b - want_first.b) < 0.02
+		_ok(near.call(got_first) and not near.call(got_second),
+			"%s: the scan's %s half is read first" % [tag, "right" if rtl else "left"],
+			"first %s, second %s" % [got_first, got_second])
+		_ok(book._cache_dir.ends_with("_half_rtl/" if rtl else "_half/"), "%s: its halves are cached apart" % tag,
+			book._cache_dir)
+		book.queue_free()
+		await _settle()
+	_remove_tree("user://pdf_cache/" + cbz.md5_text() + "_half")
+	_remove_tree("user://pdf_cache/" + cbz.md5_text() + "_half_rtl")
 	DirAccess.remove_absolute(cbz)
 
 
