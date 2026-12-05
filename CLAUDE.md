@@ -90,10 +90,11 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC 2 (`5ba7e0ac41`, merged in) plus the 23 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC 2 (`5ba7e0ac41`, merged in) plus the 24 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
-the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), and the
+the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), a block-compressed
+texture's upload staging sized to its data and not four times it (performance.md, "Hitches as a game list opens"), and the
 ETC2 encoder on in Android templates (upstream's `etcpak_export_templates`, defaulted on). The 4.7.2
 set (`docs/patches/godot-4.7.2/`, branch `retroxr-4.7.2`) is history now. **No engine binary is committed**
 (2026-11-19; the arm64 libs used to live in `Tools/engine/` on LFS): CI builds the Quest's, and a local

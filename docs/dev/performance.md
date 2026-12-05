@@ -1537,8 +1537,8 @@ against 12.5) waits on the kernel finding pages. The frame is the render thread 
 `vertex_buffer_create` -> `_acquire_transfer_worker` -> `_wait_for_transfer_worker`, a blocking
 `vkWaitForFences` on a worker's submitted upload.
 
-Fix (engine): `docs/patches/godot-4.8/godot-4.8-staging-block-rows.patch`, commit `157c2dc245` on
-the LOCAL branch `retroxr-4.8-staging-block-rows` (on ENGINE_COMMIT, NOT pushed, NOT in `series`):
+Fix (engine): `docs/patches/godot-4.8/godot-4.8-staging-block-rows.patch`, commit `157c2dc245`, the
+head of `retroxr-4.8` and `ENGINE_COMMIT` since 2026-12-05 (in `series`; the next release ships it):
 `to_allocate = pitch * (height / block_h)`. Profiling build, lists drained, three rounds
 alternating (`XENU_STAGING_LOOSE=1` there puts the old size back, the control): old 113 / 85 /
 97 + 91 ms with one or two 64 MiB host-visible blocks taken; fixed 45 / 66 / 43 ms, the page's own

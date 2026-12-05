@@ -1,7 +1,7 @@
 # Godot 4.8 patches
 
 RetroXR's engine is upstream Godot `master` at `a98fd89c1d` (4.8 RC, 2026-12-02) plus
-these 22 commits, in this order, on branch `retroxr-4.8` of github.com/RetroXR/godot.
+these 24 commits, in this order, on branch `retroxr-4.8` of github.com/RetroXR/godot.
 `Tools/engine/ENGINE_COMMIT` pins its head; every release builds that commit.
 
 Rebuild the branch from a clean upstream checkout:

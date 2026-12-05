@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8 RC 2 (`5ba7e0ac41`, 2026-12-04;
-merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 23 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`3b0889df94`). Everything
+merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 24 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`157c2dc245`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -19,7 +19,7 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   **the direct render target** moved its shader flag to a free bit and clears in linear, as 4.8 converts the
   clear color earlier; **the sky pass** follows it; **the shader cache save** merged with 4.8's parallel
   cache loading.
-- **New** (7): `shader-cache-load-inline-on-pool-thread` (4.8 loads shader caches as pool tasks, which would
+- **New** (8): `shader-cache-load-inline-on-pool-thread` (4.8 loads shader caches as pool tasks, which would
   bring the boot deadlock back); the two **quit hangs** found on 4.8 and present in 4.7.2 too
   (`worker-pool-languages-exit`: a render-thread pipeline compile posted while the script languages exit;
   `resource-loader-abandoned-load`: a dangling "current load" after a load abandoned at cleanup), 40/40
@@ -33,6 +33,12 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   uncounted for ever (`exit_languages_threads()` waiting with both queues empty, 6 of 20 counted, read in
   cdb). The thread that counts itself with the queues empty now wakes every uncounted one. Texture
   streaming made it common (`seat_tests` hung 1 run in ~6 at six at a time); 72/72 clean quits after.
+  And `staging-block-rows` (2026-12-05, the 24th): `_texture_initialize` reserved `pitch * height` of upload
+  staging for a block-compressed level, `block_h` times its data (four times for BC7 / ETC2 RGBA8 / ASTC 4x4;
+  upstream has the same line), so a 2048 x 2048 texture's transfer worker kept a 32 MiB staging buffer where
+  8 MiB holds it. On a desk with Windows' free page lists empty that was one or two frames of 85-125 ms as a
+  menu page filled (`performance.md`, "Hitches as a game list opens with Live 3D tiles"); on any platform it
+  is host memory held for nothing. Measured on the desktop only.
 - **Dropped**, upstream has them: the four backported fixes, `safe-numeric-constexpr`, the Perfetto script
   tracer.
 
