@@ -26,6 +26,10 @@ var page_total := 0
 var page_size := Vector2i(2, 3)
 ## A PDF on the server: its pages are asked for as images (extractPdf).
 var is_pdf := false
+## Which version of the chapter this is (its size and modification time, from the
+## browser's row), carried in the path so a changed file is a new cache.
+var revision := ""
+var _file_name := ""
 var _active := 0
 
 
@@ -33,8 +37,18 @@ static func is_remote(path: String) -> bool:
 	return path.begins_with(SCHEME)
 
 
-static func path_for(chapter: int) -> String:
-	return SCHEME + str(chapter)
+## `revision` is the row's (bytes and lastModifiedUtc): a replaced file is a new
+## path, so its pages are not the old file's cached ones.
+static func path_for(chapter: int, revision := "") -> String:
+	return SCHEME + str(chapter) + ("" if revision.is_empty() else "?rev=" + revision.md5_text().left(12))
+
+
+static func revision_of(path: String) -> String:
+	var query := path.get_slice("?", 1) if path.contains("?") else ""
+	for pair: String in query.split("&", false):
+		if pair.begins_with("rev="):
+			return pair.trim_prefix("rev=")
+	return ""
 
 
 static func chapter_of(path: String) -> int:
@@ -44,6 +58,7 @@ static func chapter_of(path: String) -> int:
 ## Learn the chapter's page count and shape. "" when it opened, else why not.
 func open(host: Node, path: String) -> String:
 	chapter_id = chapter_of(path)
+	revision = revision_of(path)
 	config.load_config()
 	if chapter_id <= 0:
 		return "Not a Kavita book"
@@ -55,7 +70,8 @@ func open(host: Node, path: String) -> String:
 		return "Kavita: " + KavitaClient.describe_error(info)
 	var data: Dictionary = info.data
 	page_total = int(data.get("pages", 0))
-	is_pdf = str(data.get("fileName", "")).get_extension().to_lower() == "pdf"
+	_file_name = str(data.get("fileName", ""))
+	is_pdf = _file_name.get_extension().to_lower() == "pdf"
 	if page_total <= 0:
 		return "Kavita lists no pages"
 	var dims: Dictionary = await KavitaClient.request_json(host, config,
@@ -69,6 +85,14 @@ func open(host: Node, path: String) -> String:
 	print("[Kavita] streaming chapter %d: %d pages, %dx%d%s" % [chapter_id, page_total,
 		page_size.x, page_size.y, ", a PDF" if is_pdf else ""])
 	return ""
+
+
+## The book's page cache name: the SERVER, the chapter and its version. A chapter
+## id is only unique on its server, and a file replaced there keeps its id, so the
+## id alone gave a second server's chapter 12 the first one's pages. The file name
+## and page count also part a chapter opened from an older path with no revision.
+func cache_key() -> String:
+	return ("%s\n%d\n%s\n%s\n%d" % [config.base_url, chapter_id, revision, _file_name, page_total]).md5_text()
 
 
 ## Fetch one page's image into `to_path`. {ok, code, error}. Waits its turn
@@ -87,12 +111,7 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 	return res
 
 
-## A page's bytes as an image, on any thread. Null when they are not one.
+## A page's bytes as an image, on any thread. Null when they are not one the
+## reader can show (KavitaClient.DECODABLE).
 static func decode(bytes: PackedByteArray) -> Image:
-	var img := Image.new()
-	var err := ERR_FILE_UNRECOGNIZED
-	match KavitaClient.image_extension(bytes):
-		"png": err = img.load_png_from_buffer(bytes)
-		"jpg": err = img.load_jpg_from_buffer(bytes)
-		"webp": err = img.load_webp_from_buffer(bytes)
-	return img if err == OK and not img.is_empty() else null
+	return KavitaClient.decode_image(bytes)

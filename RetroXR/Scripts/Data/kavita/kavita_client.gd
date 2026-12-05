@@ -3,7 +3,8 @@
 ## Every call sends the Auth Key as `x-api-key` (Kavita 0.8.9's way for a client).
 ## A server that refuses that header (an older Kavita, whose per-user API key is
 ## only exchanged for a JWT) gets one exchange through /api/Plugin/authenticate,
-## and the token it returns is used from then on for that server and key.
+## and the token it returns is used from then on for that server and key. A
+## token is a JWT and runs out: a 401 on one is a new exchange, not a dead key.
 ##
 ## Redirects are never followed: a redirect to another host would carry the key
 ## with it.
@@ -16,6 +17,11 @@ const PLUGIN_NAME := "RetroXR"
 ## A JWT from /api/Plugin/authenticate, and the server + key it was issued for.
 static var _bearer := ""
 static var _bearer_for := ""
+## The server + key whose exchange the server REFUSED (401/403): not asked again.
+## A network error or a 5xx is not a refusal, and the next call tries again.
+static var _refused_for := ""
+## Formats a page or cover can be decoded in here (Godot's loaders).
+const DECODABLE := ["png", "jpg", "webp", "bmp"]
 
 
 ## {ok, code, error, data} for a JSON endpoint. `host` parents the HTTPRequest.
@@ -54,6 +60,7 @@ static func fetch_comic_as_cbz(host: Node, cfg: KavitaConfig, chapter_id: int, p
 			pages = int((info.data as Dictionary).get("pages", 0))
 	if pages <= 0:
 		return {"ok": false, "code": 0, "error": "Kavita gave no page count", "data": null}
+	var skipped := 0
 	var part := path + ".part"
 	var page_tmp := path + ".page"
 	var zip := ZIPPacker.new()
@@ -72,6 +79,15 @@ static func fetch_comic_as_cbz(host: Node, cfg: KavitaConfig, chapter_id: int, p
 		if ext.is_empty():
 			res = {"ok": false, "code": 0, "error": "page %d is not an image" % (page + 1), "data": null}
 			break
+		if not ext in DECODABLE:
+			# A picture the reader cannot draw (a GIF, an AVIF): the rest of the
+			# chapter is still worth having, so this page is left out, and said.
+			skipped += 1
+			print("[Kavita] chapter %d page %d is a %s, which the reader cannot show: left out"
+				% [chapter_id, page + 1, ext.to_upper()])
+			if on_progress.is_valid():
+				on_progress.call(page + 1, pages)
+			continue
 		zip.start_file("%04d.%s" % [page + 1, ext])
 		zip.write_file(bytes)
 		zip.close_file()
@@ -85,11 +101,15 @@ static func fetch_comic_as_cbz(host: Node, cfg: KavitaConfig, chapter_id: int, p
 	if DirAccess.rename_absolute(part, path) != OK:
 		DirAccess.remove_absolute(part)
 		return {"ok": false, "code": 0, "error": "could not save the file", "data": null}
-	print("[Kavita] chapter %d saved as %s" % [chapter_id, path])
+	print("[Kavita] chapter %d saved as %s (%d of %d pages)" % [chapter_id, path, pages - skipped, pages])
+	res["skipped"] = skipped
 	return res
 
 
-## "png", "jpg" or "webp" from an image's first bytes, "" for anything else.
+## An image's format from its first bytes: "png", "jpg", "webp", "bmp", "gif" or
+## "avif", "" for anything else (an HTML error page). Kavita serves a page in
+## whatever format its archive holds, so more than the three it makes covers in
+## arrive; DECODABLE says which of them can be shown.
 static func image_extension(bytes: PackedByteArray) -> String:
 	if bytes.size() < 12:
 		return ""
@@ -99,7 +119,25 @@ static func image_extension(bytes: PackedByteArray) -> String:
 		return "jpg"
 	if bytes.slice(0, 4).get_string_from_ascii() == "RIFF" and bytes.slice(8, 12).get_string_from_ascii() == "WEBP":
 		return "webp"
+	if bytes[0] == 0x42 and bytes[1] == 0x4D:
+		return "bmp"
+	if bytes.slice(0, 4).get_string_from_ascii() == "GIF8":
+		return "gif"
+	if bytes.slice(4, 8).get_string_from_ascii() == "ftyp" and bytes.slice(8, 11).get_string_from_ascii() == "avi":
+		return "avif"
 	return ""
+
+
+## The bytes as an Image, on any thread; null for a format not in DECODABLE.
+static func decode_image(bytes: PackedByteArray) -> Image:
+	var img := Image.new()
+	var err := ERR_FILE_UNRECOGNIZED
+	match image_extension(bytes):
+		"png": err = img.load_png_from_buffer(bytes)
+		"jpg": err = img.load_jpg_from_buffer(bytes)
+		"webp": err = img.load_webp_from_buffer(bytes)
+		"bmp": err = img.load_bmp_from_buffer(bytes)
+	return img if err == OK and not img.is_empty() else null
 
 
 ## Ask the server whether this key works: its libraries, so a pass also says what
@@ -139,10 +177,14 @@ static func _send(host: Node, cfg: KavitaConfig, endpoint: String, method: int,
 		on_progress: Callable = Callable()) -> Dictionary:
 	if cfg.base_url.is_empty() or cfg.auth_key.is_empty():
 		return {"ok": false, "code": 0, "error": "Kavita is not set up", "data": null}
+	var id := _identity(cfg)
 	var res := await _raw(host, cfg.base_url + endpoint, _headers(cfg), method, body, download_to, timeout, on_progress)
-	# Refused the header and no token tried yet: the older exchange, then once more.
-	if int(res.code) == 401 and _bearer_for != _identity(cfg):
-		print("[Kavita] %s refused x-api-key (401); trying /api/Plugin/authenticate" % endpoint)
+	if int(res.code) == 401 and _refused_for != id:
+		if not _bearer.is_empty() and _bearer_for == id:
+			# A JWT runs out (Kavita's last hours, not a session): ask for a new one.
+			print("[Kavita] %s refused the token (401): it has run out; exchanging the key again" % endpoint)
+		else:
+			print("[Kavita] %s refused x-api-key (401); trying /api/Plugin/authenticate" % endpoint)
 		if await _exchange_key(host, cfg):
 			res = await _raw(host, cfg.base_url + endpoint, _headers(cfg), method, body, download_to, timeout, on_progress)
 	if not res.ok:
@@ -151,17 +193,23 @@ static func _send(host: Node, cfg: KavitaConfig, endpoint: String, method: int,
 	return res
 
 
-## The pre-0.8.9 way: the key for a JWT. Remembers a refusal too, so a bad key
-## is not exchanged again on every call.
+## The pre-0.8.9 way: the key for a JWT. Remembers a refusal (the server said 401
+## or 403), so a bad key is not exchanged again on every call; anything else (no
+## reply, a 5xx) is tried again next time.
 static func _exchange_key(host: Node, cfg: KavitaConfig) -> bool:
 	_bearer = ""
-	_bearer_for = _identity(cfg)
+	_bearer_for = ""
 	var url := "%s/api/Plugin/authenticate?apiKey=%s&pluginName=%s" % [
 		cfg.base_url, cfg.auth_key.uri_encode(), PLUGIN_NAME]
 	var res := await _raw(host, url, PackedStringArray(), HTTPClient.METHOD_POST, null, "", 30.0)
 	if res.ok and res.data is Dictionary:
 		_bearer = str((res.data as Dictionary).get("token", ""))
-	print("[Kavita] key exchange %s (HTTP %d)" % ["gave a token" if not _bearer.is_empty() else "failed", int(res.code)])
+	if not _bearer.is_empty():
+		_bearer_for = _identity(cfg)
+	elif int(res.code) == 401 or int(res.code) == 403:
+		_refused_for = _identity(cfg)
+	print("[Kavita] key exchange %s (HTTP %d)" % ["gave a token" if not _bearer.is_empty()
+		else ("refused" if _refused_for == _identity(cfg) else "failed, tried again next call"), int(res.code)])
 	return not _bearer.is_empty()
 
 
