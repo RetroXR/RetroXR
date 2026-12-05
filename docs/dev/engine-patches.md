@@ -15,7 +15,8 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   languages finish, the inline shader compile on a pool thread, the pump thread, opaque near first, the
   shadow atlas, and the GDScript null native call.
 - **Adapted** (4): **VRS** keeps upstream's every-frame refresh for an XR map (upstream `e27f952ac4`) and
-  re-arms only `VRS_TEXTURE`, RetroXR's "Godot" foveation (Meta's map is the runtime's own and never copied);
+  re-arms only `VRS_TEXTURE`, RetroXR's "Godot" foveation (Meta's map is the runtime's own and never copied;
+  the game has used only Meta's since 2026-12-05, so the patch no longer has a caller in RetroXR);
   **the direct render target** moved its shader flag to a free bit and clears in linear, as 4.8 converts the
   clear color earlier; **the sky pass** follows it; **the shader cache save** merged with 4.8's parallel
   cache loading.

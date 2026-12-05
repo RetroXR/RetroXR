@@ -750,13 +750,16 @@ eye buffer 0.8, the same pose; `Tools/perf/quest_eye_pass.py <trace>...` prints 
   shader, 176 ALU, is worth reading), then fewer bins (MSAA, eye buffer), then draws. MSAA comes back for free
   only once the geometry it multiplies is small.
 
-### Meta's foveation is the default; RetroXR's own map flashed black (2026-11-29)
+### Meta's foveation is the only one; RetroXR's own map flashed black (2026-11-29, removed 2026-12-05)
 
-`QualityManager.foveation_method` (Graphics > Foveation Method, saved as `foveation_method`): **Meta**
-(default) gives the renderer the headset's density map through `VRS_XR`; **Godot** is RetroXR's own
-generated map (`VRS_TEXTURE`, the sections below). The Godot map put fully black frames on a Quest 3's
-screen, about one in three (screen captures 5 of 15 black with it, 0 of 30 with foveation off), and a
-picture fixed in space after an eye buffer change. Not chased into the engine.
+Foveation is the headset's own density map, given to the renderer through `VRS_XR`
+(`QualityManager.apply_foveation`). RetroXR's own generated map (`VRS_TEXTURE`, the "Godot" choice of the old
+Graphics > Foveation Method row, the sections below) put fully black frames on a Quest 3's screen, about one in
+three (screen captures 5 of 15 black with it, 0 of 30 with foveation off), and a picture fixed in space after an
+eye buffer change. Not chased into the engine: on 2026-12-05 the map, its menu row, the saved
+`foveation_method` key (now ignored on load) and the `vrsprobe.cfg` knobs that drove it (`vrs_mode`,
+`vrs_radius`, `vrs_strength`) were deleted. The sections below that measure "our map" are history; the
+`fov_pattern` probe still measures what Meta's map really does.
 
 - Meta's density maps exist only on eye images made while the OpenXR foveation level is ABOVE ZERO.
   The project creates them at 0 (`xr/openxr/foveation_level=0`), which is why the runtime used to log

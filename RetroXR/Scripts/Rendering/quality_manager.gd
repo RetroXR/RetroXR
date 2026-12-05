@@ -35,16 +35,12 @@ enum Preset { LOW, MEDIUM, HIGH, CUSTOM }
 ## over-samples the periphery anyway. Where it works it pays for the eye-buffer
 ## scale outright (12.92 ms / 71 fps against 17.04 / 56 at x1.229, Quest 3).
 ##
-## The Quest runtime's XR_FB density-map path is deliberately not used here: on
-## this Godot 4.7 / Quest 3 Vulkan stack both it and the subsampled-image variant
-## cause Adreno GPU hangs. Instead we attach Godot's generated, ordinary VRS
-## texture. Each eye gets an explicit (0, 0) NDC focus, i.e. its optical centre.
+## The edges are shaded by the headset's own density map (XR_FB_foveation, the
+## renderer taking it through VRS_XR). RetroXR made its own map once (VRS_TEXTURE,
+## "Godot" on the Graphics page); on a Quest 3 it put fully black frames on screen,
+## about one in three (screen captures 5 of 15 black with it, 0 of 30 without,
+## 2026-11-29), and it was removed on 2026-12-05 (performance.md).
 enum Foveation { OFF, LOW, MEDIUM, HIGH, MAX }
-## Who shades the edges at the lower rate. META: the headset's own density map (XR_FB_foveation, the renderer
-## taking it through VRS_XR). GODOT: RetroXR's map, made here and handed to the viewport (VRS_TEXTURE), which on a
-## Quest 3 put fully black frames on screen, about one in three (screen captures 5 of 15 black with it, 0 of 30
-## without, 2026-11-29). Saved; META by default.
-enum FoveationMethod { META, GODOT }
 
 ## Physics steps one rendered frame may owe. Physics ticks at 90 Hz against a
 ## 72 Hz display, so a frame that overruns owes several steps, paying them makes
@@ -54,51 +50,6 @@ enum FoveationMethod { META, GODOT }
 ## frame fell from 98 to 32 ms and the frame rate rose from 67 to 71; the many
 ## small clips this trades for are what the sleep and interpolation hide.
 const MAX_PHYSICS_STEPS := 2
-
-## The map is RetroXR's own (_make_foveation_map), not XRVRS's. Distance is
-## measured from the LENS centre as a fraction of the way to the buffer's edge in
-## that direction: 0 at the centre, 1 on each edge, more in the corners.
-## `min_radius` is the percentage of that way kept at full rate, `strength` the
-## coarseness reached AT the edge (1 = the coarsest the density map allows, and
-## the ramp carries on past it into the corners).
-##
-## XRVRS measured in texels from the focus against half the buffer's SHORT side,
-## whatever the direction. A Quest 3's lens centre is 40% down and 62% across the
-## eye (temple side), so "60% of the short half" was reached 29% of the eye height
-## below the centre and never above it inside the visible lens: HIGH left the
-## bottom third of the view at the coarsest rate and nothing else (2026-11-13).
-## These are an even ring instead, wide in the middle like the system's own FFR.
-##
-## Every tier is a STEP (strength 10), because that is all a Quest 3 does with the
-## map. Measured with the `fov_pattern` probe (one colour a fragment, read back
-## from a capture by Tools/perf/fov_pattern_map.py): the Adreno 740 shades at full
-## rate or in 2x2 blocks and NOTHING coarser, whatever the map asks, and it goes
-## to 2x2 about a fifth of the way to the edge AFTER the map reaches its coarsest
-## value. A gentle ramp therefore foveates nothing and still pays for the density
-## map: radius 33 strength 1 was full rate over the whole visible lens and cost
-## 32.3 ms against 24.5 with foveation off.
-##
-## 2026-11-13, arcade, release, eye buffer 1.229x (2064x2163), MSAA 4x, governor
-## off, one still view (GPU ms a frame, where 2x2 begins as a fraction of the way
-## to the edge):  OFF 24.5 | LOW 28.7, ~0.9 | MEDIUM 27.1, ~0.75 | HIGH 27.0, ~0.6
-## | MAX 24.8, ~0.35. The old HIGH was 28.0 and the old MAX 23.2. In that view NO
-## tier beats OFF: the density map has a fixed cost and the pass is vertex-bound
-## there (performance.md). Foveation pays where the pass is fragment-bound, as at
-## 1.75x on 2026-09-08 (OFF 24.8 ms, old MAX 11.9).
-const FOVEATION_TIERS := {
-	Foveation.LOW: {"min_radius": 60.0, "strength": 10.0},
-	Foveation.MEDIUM: {"min_radius": 44.0, "strength": 10.0},
-	Foveation.HIGH: {"min_radius": 28.0, "strength": 10.0},
-	Foveation.MAX: {"min_radius": 5.0, "strength": 10.0},
-}
-## Eye-buffer pixels to one texel of the generated map. The engine copies it into
-## its own density texture (one texel to 32 px on an Adreno) by UV, nearest.
-const FOVEATION_MAP_TEXEL := 32
-## How often (in 12-frame waits) the map's focus is checked again after it is
-## made. The per-view projection is a PLACEHOLDER until the runtime has located
-## its views, and not a symmetric one: a Quest 3 answered (0.115, 0.0) at boot
-## and (0.243, 0.193) once running, so "is it off-centre yet" told nothing.
-const FOVEATION_FOCUS_CHECKS := 40
 
 ## Render scale and the eye buffer are deliberately absent: both are a taste call
 ## about how much resolution to buy, not a quality tier, so a preset never moves
@@ -297,31 +248,13 @@ var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
 var auto_adjust: bool = false
 var foveation_level: Foveation = Foveation.HIGH
-var foveation_method: FoveationMethod = FoveationMethod.META
 ## Whether the eye images in use were made while Meta's level was above zero: only then do they carry the
 ## headset's density maps. They are made at the first frame (after the first apply_foveation) and again at every
-## eye buffer resize, so a switch to META later in a session lacks them until the next resize or launch
-## (foveation_method_needs_restart()).
+## eye buffer resize.
 var _meta_images := false
 var _foveation_applied := false
-## The generated map (a Texture2DArray, a layer an eye): the viewport holds only
-## its RID, so this reference is what keeps it alive.
-var _vrs_generator: Object
-var _vrs_refresh_serial: int = 0
-## How many more times the focus is checked against the live projection.
-var _vrs_focus_tries: int = FOVEATION_FOCUS_CHECKS
-## What the live map was made from, so a check that finds nothing moved makes nothing.
-var _vrs_map_key: Array = []
-## Whether the requested generated texture and its viewport attachment are live.
+## Whether the viewport reads the headset's density map (VRS_XR on a live XR interface).
 var _foveation_live: bool = false
-## QA overrides for the VRS knobs, set by `vrsprobe.cfg` and normally unset.
-## The tier table is what ships; these exist because a foveation level that is
-## attached and measurably doing NOTHING cannot be told apart from one that is
-## working without turning the knobs by hand on the device.
-var _vrs_radius_override: float = -1.0
-var _vrs_strength_override: float = -1.0
-## "texture" (Godot's generated map) or "xr" (the runtime's own density map).
-var _vrs_mode_override: String = ""
 ## vrsprobe.cfg "subsampled": true keeps XR_FB subsampled images on where the
 ## foveation paths otherwise force them off. The project setting must be on
 ## too: the swapchain is created that way at session start.
@@ -477,8 +410,6 @@ func _read_vrs_overrides() -> void:
 	var cfg := JsonStore.read_dict(path, "QualityManager")
 	if cfg.is_empty():
 		return
-	if cfg.has("vrs_mode"):
-		_vrs_mode_override = str(cfg["vrs_mode"])
 	if cfg.has("subsampled"):
 		_subsampled_override = bool(cfg["subsampled"])
 	if cfg.has("no_governor"):
@@ -505,10 +436,6 @@ func _read_vrs_overrides() -> void:
 	if cfg.has("no_flat"):
 		PropLighting.flatten_enabled = not bool(cfg["no_flat"])
 		print("[VRSProbe] flat prop shaders %s" % ("off" if bool(cfg["no_flat"]) else "on"))
-	if cfg.has("vrs_radius"):
-		_vrs_radius_override = float(cfg["vrs_radius"])
-	if cfg.has("vrs_strength"):
-		_vrs_strength_override = float(cfg["vrs_strength"])
 	if cfg.has("boot_scene"):
 		# Boot straight into a named scene, so a bare room can be measured on the
 		# same build, the same headset and the same eye buffer as the real one.
@@ -532,8 +459,7 @@ func _read_vrs_overrides() -> void:
 	if cfg.has("boot_foveation"):
 		foveation_level = clampi(int(cfg["boot_foveation"]),
 			Foveation.OFF, Foveation.MAX) as Foveation
-	print("[VRSProbe] boot overrides: mode '%s', foveation %d"
-		% [_vrs_mode_override, int(foveation_level)])
+	print("[VRSProbe] boot overrides: foveation %d" % int(foveation_level))
 
 
 ## The probe cfg to read, user:// first, or "" when there is none (the normal
@@ -679,12 +605,6 @@ func _run_vrs_probe() -> void:
 		if available:
 			fs.set("enabled", bool(cfg["frame_synthesis"]))
 			print("[VRSProbe] frame synthesis enabled=%s" % fs.call("is_enabled"))
-	if cfg.has("vrs_radius"):
-		_vrs_radius_override = float(cfg["vrs_radius"])
-	if cfg.has("vrs_strength"):
-		_vrs_strength_override = float(cfg["vrs_strength"])
-	if cfg.has("vrs_mode"):
-		_vrs_mode_override = str(cfg["vrs_mode"])
 	if cfg.has("foveation"):
 		print("[VRSProbe] foveation -> %d" % int(cfg["foveation"]))
 		foveation_level = clampi(int(cfg["foveation"]), Foveation.OFF, Foveation.MAX) as Foveation \
@@ -1694,8 +1614,8 @@ func set_auto_adjust(on: bool) -> void:
 	save_prefs()
 
 
-## This requires Vulkan VRS and Godot's generator, but not the unstable runtime
-## XR_FB foveation extension.
+## A headset on Vulkan with a live OpenXR interface. Whether the runtime gave the eye images density maps
+## is its own to say (see _apply_meta_foveation).
 func supports_foveation() -> bool:
 	if _desktop or not ClassDB.class_exists("XRVRS"):
 		return false
@@ -1728,51 +1648,28 @@ func set_foveation_level(level: int) -> void:
 	save_prefs()
 
 
-## Attach a conventional two-layer VRS texture. This intentionally keeps every
-## XR_FB setting at zero/off: the generated image is a normal Godot texture and
-## does not ask the Quest runtime to create or import a fragment-density map.
+## The headset's own foveation: Meta's level on the interface, VRS_XR on the root viewport.
 func apply_foveation() -> void:
 	var xr := XRServer.find_interface("OpenXR")
 	var root := get_tree().root
-	var meta := uses_meta_foveation()
 	if xr != null and xr.is_initialized():
 		xr.set("foveation_with_subsampled_images", _subsampled_override)
 		xr.set("foveation_dynamic", false)
-		# Under META the level never drops to zero, foveation off included (the renderer then just does not read
-		# the map): eye images made at zero have no density maps, and a resize remakes them at the level of the
-		# moment, which would leave the next "on" with nothing to read.
-		xr.set("foveation_level", _meta_level() if meta else int(Foveation.OFF))
-	if meta and not _foveation_applied:
+		# The level never drops to zero, foveation off included (the renderer then just does not read the map):
+		# eye images made at zero have no density maps, and a resize remakes them at the level of the moment,
+		# which would leave the next "on" with nothing to read.
+		xr.set("foveation_level", _meta_level())
+	if not _foveation_applied:
 		_meta_images = true
 	_foveation_applied = true
-	_vrs_refresh_serial += 1
-	_vrs_focus_tries = FOVEATION_FOCUS_CHECKS
+	# MSAA stays on under foveation (see apply_msaa()).
+	apply_msaa()
 	if foveation_level == Foveation.OFF or not supports_foveation():
 		root.vrs_mode = Viewport.VRS_DISABLED
 		RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
-		_vrs_generator = null
 		_foveation_live = false
-		apply_msaa()
 		return
-	if meta:
-		apply_msaa()
-		_apply_meta_foveation(xr)
-		return
-	# MSAA stays on under foveation. It was forced off here for a hang that was
-	# later traced to a constant fragment shader, and then kept off because the
-	# pair measured 28 ms - which was the density texture going blank on the
-	# MSAA rebuild, not the pair itself. See apply_msaa().
-	apply_msaa()
-	_generate_centered_vrs()
-
-
-## Whether the headset's own foveation is the one in use (the setting, or vrsprobe.cfg "vrs_mode": "xr").
-func uses_meta_foveation() -> bool:
-	if _vrs_mode_override == "xr":
-		return true
-	if not _vrs_mode_override.is_empty():
-		return false
-	return foveation_method == FoveationMethod.META
+	_apply_meta_foveation(xr)
 
 
 ## Meta's level for ours: it has three (low, medium, high), so MAX is its high, and OFF its low (apply_foveation).
@@ -1785,8 +1682,6 @@ func _apply_meta_foveation(xr: XRInterface) -> void:
 	var root := get_tree().root
 	RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
 	root.vrs_mode = Viewport.VRS_XR
-	_vrs_generator = null
-	_vrs_map_key = []
 	_foveation_live = xr != null and xr.is_initialized()
 	# Whether the runtime really gave the eye images density maps is the runtime's to say: logcat's
 	# SwapChain_Vulkan_Foveated "Imported foveation resources" (yes) or "chain has no foveation images" (no).
@@ -1795,190 +1690,11 @@ func _apply_meta_foveation(xr: XRInterface) -> void:
 		"made at Meta level zero: no density maps until the next eye buffer resize or launch"])
 
 
-## Switched to META in a session whose eye images were made without Meta's density maps: it does nothing until
-## they are made again. The Graphics page says so.
-func foveation_method_needs_restart() -> bool:
-	return uses_meta_foveation() and not _meta_images
-
-
-func set_foveation_method(method: int) -> void:
-	foveation_method = clampi(method, FoveationMethod.META, FoveationMethod.GODOT) as FoveationMethod
-	print("[QualityManager] foveation method -> %s" % ("Meta" if foveation_method == FoveationMethod.META else "Godot"))
-	apply_foveation()
-	save_prefs()
-
-
-func _generate_centered_vrs() -> void:
-	var xr := XRServer.find_interface("OpenXR")
-	var root := get_tree().root
-	if xr == null or not xr.is_initialized():
-		_foveation_live = false
-		return
-	var size: Vector2 = xr.get_render_target_size()
-	if size.x <= 0.0 or size.y <= 0.0:
-		_foveation_live = false
-		return
-	if _vrs_mode_override == "runtime":
-		# The ORIGINAL path: the runtime owns the density map and Godot's own VRS
-		# stays out of it entirely. Not VRS_XR, which asks the viewport to fetch
-		# a texture from the interface - a different mechanism, and the one that
-		# measured nothing. The eye-buffer ladder documented above was taken with
-		# this on ("foveation HIGH"), including 72 Hz at 1.75x.
-		root.vrs_mode = Viewport.VRS_DISABLED
-		RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
-		xr.set("foveation_with_subsampled_images", _subsampled_override)
-		xr.set("foveation_dynamic", false)
-		xr.set("foveation_level", int(foveation_level))
-		_vrs_generator = null
-		_foveation_live = true
-		print("[QualityManager] runtime foveation level %d, eye %dx%d"
-			% [int(foveation_level), int(size.x), int(size.y)])
-		return
-	var tier: Dictionary = FOVEATION_TIERS[foveation_level]
-	var radius: float = _vrs_radius_override if _vrs_radius_override >= 0.0 \
-		else tier["min_radius"]
-	var strength: float = _vrs_strength_override if _vrs_strength_override >= 0.0 \
-		else tier["strength"]
-	# One focus per eye, at the lens centre, not the buffer centre. A Quest
-	# eye frustum is asymmetric - wider toward the temple and downward - so the
-	# straight-ahead ray lands off-centre in the buffer, and a map pinned to
-	# (0, 0) puts its full-rate spot where the player is not looking. This is
-	# the engine's own recipe for its VRS_XR map: project a point straight
-	# ahead through the view's projection and keep the NDC x, y.
-	var foci := _lens_foci(xr, size)
-	if _vrs_focus_tries > 0:
-		# The projection may still be the runtime's placeholder (see
-		# FOVEATION_FOCUS_CHECKS): make the map from it so something is live,
-		# and look again. A look that finds the same focus makes nothing.
-		_vrs_focus_tries -= 1
-		_recheck_vrs_focus()
-	var map_size := Vector2i(ceili(size.x / FOVEATION_MAP_TEXEL), ceili(size.y / FOVEATION_MAP_TEXEL))
-	var key := [map_size, radius, strength, _snapped_foci(foci)]
-	if key == _vrs_map_key and _vrs_generator != null and root.vrs_mode == Viewport.VRS_TEXTURE:
-		_foveation_live = true
-		return
-	var map := _make_foveation_map(map_size, foci, radius, strength)
-	if map == null:
-		push_error("[QualityManager] failed to generate the foveation map (%s)" % map_size)
-		_foveation_live = false
-		_vrs_map_key = []
-		return
-	RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), map.get_rid())
-	root.vrs_mode = Viewport.VRS_TEXTURE
-	root.vrs_update_mode = Viewport.VRS_UPDATE_ONCE
-	_vrs_generator = map
-	_vrs_map_key = key
-	_foveation_live = true
-	print(("[QualityManager] foveation map level %d, radius %.1f, strength %.2f, "
-		+ "eye texture %dx%d, map %dx%d, foci %s, msaa %d, post_aa %d") % [
-		int(foveation_level), radius, strength, int(size.x), int(size.y),
-		map_size.x, map_size.y, foci, root.msaa_3d, root.screen_space_aa])
-
-
-## The lens centres last read from the runtime (NDC, an eye each), or empty before the first read.
-var _lens_foci_cache := PackedVector2Array()
-## A render-thread read is on its way back (see _lens_foci).
-var _lens_foci_pending := false
-
-
-## Each eye's lens centre: a point straight ahead projected through that view's projection, NDC x, y.
-## OpenXR answers get_projection_for_view ONLY on the render thread. With the render thread separate
-## (thread_model 2, the Quest since v0.14.0) every call from here failed with
-## `!rendering_server->is_on_render_thread()` and a backtrace, each retry, and the map was built on (0, 0).
-## Off the render thread the read is queued THERE and comes back through _on_lens_foci; this call uses the
-## last value read meanwhile. On the render thread already (single-threaded, the desktop), it reads inline.
-func _lens_foci(xr: XRInterface, size: Vector2) -> PackedVector2Array:
-	if RenderingServer.is_on_render_thread():
-		_lens_foci_cache = _read_lens_foci(xr, size)
-		return _lens_foci_cache
-	if not _lens_foci_pending:
-		_lens_foci_pending = true
-		RenderingServer.call_on_render_thread(func() -> void:
-			_on_lens_foci.call_deferred(_read_lens_foci(xr, size)))
-	var out := _lens_foci_cache.duplicate()
-	while out.size() < 2:
-		out.push_back(Vector2.ZERO)
-	return out
-
-
-static func _read_lens_foci(xr: XRInterface, size: Vector2) -> PackedVector2Array:
-	var foci := PackedVector2Array()
-	if xr == null or size.y <= 0.0:
-		return foci
-	for v in int(xr.get_view_count()):
-		var proj: Projection = xr.get_projection_for_view(v, size.x / size.y, 0.1, 1000.0)
-		var h: Vector4 = proj * Vector4(0.0, 0.0, 999.9, 1.0)
-		var focus := Vector2.ZERO
-		if absf(h.w) > 0.0001:
-			focus = Vector2(h.x / h.w, h.y / h.w)
-		foci.push_back(focus)
-	while foci.size() < 2:
-		foci.push_back(Vector2.ZERO)
-	return foci
-
-
-## A render-thread read is back (main thread). A changed centre rebuilds the map once; the same one does nothing.
-func _on_lens_foci(foci: PackedVector2Array) -> void:
-	_lens_foci_pending = false
-	var changed := _snapped_foci(foci) != _snapped_foci(_lens_foci_cache)
-	_lens_foci_cache = foci
-	if changed and foveation_level != Foveation.OFF and _vrs_generator != null:
-		print("[QualityManager] lens centres read on the render thread: %s" % [foci])
-		_generate_centered_vrs()
-
-
-static func _snapped_foci(foci: PackedVector2Array) -> Array:
-	var out := []
-	for f in foci:
-		out.append(f.snappedf(0.002))
-	return out
-
-
-## How coarse the eye is shaded at `uv` (0-1 across the eye buffer, v down), for a
-## lens centre at `focus` (NDC, y up): 0 is full rate, 1 the coarsest the density
-## map allows. The distance is a fraction of the way from the lens centre to the
-## buffer's edge on that side, so every edge is reached at 1 whatever the eye
-## buffer's size and however far off-centre the lens is. See FOVEATION_TIERS.
-static func foveation_coarseness(uv: Vector2, focus: Vector2, radius_pct: float, strength: float) -> float:
-	var centre := Vector2((focus.x + 1.0) * 0.5, (1.0 - focus.y) * 0.5).clamp(
-		Vector2(0.05, 0.05), Vector2(0.95, 0.95))
-	var d := uv - centre
-	var reach := Vector2(1.0 - centre.x if d.x > 0.0 else centre.x,
-		1.0 - centre.y if d.y > 0.0 else centre.y)
-	var inner := clampf(radius_pct / 100.0, 0.0, 0.99)
-	return clampf(((d / reach).length() - inner) / (1.0 - inner) * strength, 0.0, 1.0)
-
-
-## The density map the viewport is given: RG8, a layer an eye, in the engine's
-## "unified" VRS encoding (0 = full rate, 255 = coarsest, the same in R and G).
-static func _make_foveation_map(map_size: Vector2i, foci: PackedVector2Array,
-		radius_pct: float, strength: float) -> Texture2DArray:
-	if map_size.x < 1 or map_size.y < 1 or foci.is_empty():
-		return null
-	var images: Array[Image] = []
-	for focus in foci:
-		var data := PackedByteArray()
-		data.resize(map_size.x * map_size.y * 2)
-		var i := 0
-		for y in map_size.y:
-			for x in map_size.x:
-				var uv := Vector2((x + 0.5) / map_size.x, (y + 0.5) / map_size.y)
-				var value := int(roundf(255.0 * foveation_coarseness(uv, focus, radius_pct, strength)))
-				data[i] = value
-				data[i + 1] = value
-				i += 2
-		images.append(Image.create_from_data(map_size.x, map_size.y, false, Image.FORMAT_RG8, data))
-	var map := Texture2DArray.new()
-	if map.create_from_images(images) != OK:
-		return null
-	return map
-
-
 ## `vrsprobe.cfg` "fov_pattern": true covers the whole view with one random colour
 ## a FRAGMENT. Where the density map shades one fragment for a block of pixels the
 ## block comes out one colour, so a screen capture measures the rate the GPU really
 ## used in every part of each eye (Tools/perf/fov_pattern_map.py reads it) - the
-## map this script generates says only what was ASKED for. Probe only, never saved.
+## level asked for says only what was ASKED for. Probe only, never saved.
 ##
 ## "fov_load": N makes every one of those fragments N sines dearer, which turns any
 ## room into a fragment-bound one: with it, foveation off against MAX says whether
@@ -2015,34 +1731,10 @@ void fragment() {
 	print("[VRSProbe] foveation pattern on: one colour a fragment over the whole view, load %d" % load)
 
 
-## Look at the focus again a few frames on, without touching the resize serial's
-## meaning: a newer request (a level, an eye buffer) supersedes this one.
-func _recheck_vrs_focus() -> void:
-	var serial := _vrs_refresh_serial
-	_refresh_vrs_after_resize(serial)
-
-
-## OpenXR rebuilds its swapchain asynchronously after an eye-buffer change. Wait
-## until that has settled, then regenerate the VRS texture at the new dimensions.
-func _schedule_vrs_refresh() -> void:
-	_vrs_refresh_serial += 1
-	_vrs_focus_tries = FOVEATION_FOCUS_CHECKS
-	var serial := _vrs_refresh_serial
-	_refresh_vrs_after_resize(serial)
-
-
-func _refresh_vrs_after_resize(serial: int) -> void:
-	for frame in 12:
-		await get_tree().process_frame
-	if serial == _vrs_refresh_serial and foveation_level != Foveation.OFF:
-		_generate_centered_vrs()
-
-
-## Whether a generated texture is owned and its viewport VRS mode is set.
+## Whether the root viewport reads the headset's density map.
 func foveation_live() -> bool:
-	var mode := get_tree().root.vrs_mode
 	return foveation_level != Foveation.OFF and _foveation_live \
-		and (mode == Viewport.VRS_TEXTURE or mode == Viewport.VRS_XR)
+		and get_tree().root.vrs_mode == Viewport.VRS_XR
 
 
 ## Window mode and resolution were the only GRAPHICS rows that reset every launch,
@@ -2383,30 +2075,19 @@ func set_runtime_eye_ceiling(ceiling: float) -> void:
 	_resize_eye_buffer(eye_buffer_scale if ceiling < 0.0 else minf(eye_buffer_scale, ceiling))
 
 
-## Set the eye buffer's size. The foveation map is sized FROM the eye buffer, so
-## it is taken off the viewport first and a new one made once the swapchain has
-## the new size (_refresh_vrs_after_resize): left on, every frame until then
-## built a framebuffer of the new eye buffer and the old map, which Godot refuses
-## ("All textures in a framebuffer should be the same size", a null framebuffer,
-## a draw list that never began) -- the quality governor stepping the eye buffer
-## down on a Quest drew 12 frames that way.
+## Set the eye buffer's size. Meta's density map comes with each eye image, so
+## nothing of ours has a size to outgrow. (RetroXR's own map did, and left bound
+## across a resize it made framebuffers Godot refused -- "All textures in a
+## framebuffer should be the same size".)
 func _resize_eye_buffer(scale: float) -> void:
 	var xr := XRServer.find_interface("OpenXR")
-	# Only RetroXR's own map has a size to outgrow; Meta's comes with each eye image, which this remakes, and at
-	# Meta's level of the moment, so from here on they carry its density maps.
-	var refresh := foveation_live() and get_tree().root.vrs_mode == Viewport.VRS_TEXTURE
-	if uses_meta_foveation() and not _meta_images:
+	# Meta's density map comes with each eye image, which this remakes at Meta's level of the moment, so from
+	# here on they carry it.
+	if not _meta_images:
 		_meta_images = true
 		print("[QualityManager] eye images remade at a Meta foveation level above zero")
-	if refresh:
-		var root := get_tree().root
-		root.vrs_mode = Viewport.VRS_DISABLED
-		RenderingServer.viewport_set_vrs_texture(root.get_viewport_rid(), RID())
 	xr.set("render_target_size_multiplier", scale)
-	print("[QualityManager] eye buffer x%.3f%s" % [scale,
-		": foveation map off until it is made again at the new size" if refresh else ""])
-	if refresh:
-		_schedule_vrs_refresh()
+	print("[QualityManager] eye buffer x%.3f" % scale)
 
 
 func _room_prop_volume(room: Node3D) -> void:
@@ -2524,8 +2205,6 @@ func load_prefs() -> void:
 		auto_adjust = auto
 	foveation_level = clampi(JsonStore.get_int(data, "foveation_level", foveation_level),
 		Foveation.OFF, Foveation.MAX) as Foveation
-	foveation_method = FoveationMethod.GODOT if str(data.get("foveation_method", "meta")) == "godot" \
-		else FoveationMethod.META
 	var glow: Variant = data.get("glow_enabled")
 	if typeof(glow) == TYPE_BOOL:
 		glow_enabled = glow
@@ -2565,7 +2244,6 @@ func save_prefs() -> void:
 		"display_rate": display_rate,
 		"auto_adjust": auto_adjust,
 		"foveation_level": int(foveation_level),
-		"foveation_method": "godot" if foveation_method == FoveationMethod.GODOT else "meta",
 		"glow_enabled": glow_enabled,
 		"screen_lights_enabled": screen_lights_enabled,
 		"crt_fast": crt_fast,
