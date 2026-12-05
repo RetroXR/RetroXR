@@ -431,6 +431,9 @@ func _build() -> void:
 	)
 	_cartridges_browser.active_scroll_changed.connect(func(_s: ScrollContainer):
 		_update_cartridges_inner_scroll()
+		# Back at the systems: the kept tiles hold no game's art while no page shows them.
+		if _game_tiles != null and _cartridges_browser.current_systemid().is_empty():
+			_game_tiles.page_left()
 	)
 	tabs.add_child(_cartridges_browser)
 	_build_global_search_bar()
@@ -1771,18 +1774,20 @@ Off: the game in its case, and the small button the disc."
 	_romm_empty_label.visible = false
 	vbox.add_child(_romm_empty_label)
 
-	_romm_list = VirtualRowList.new()
-	_romm_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if _game_tiles == null:
 		_game_tiles = SpawnGameTiles.new(self)
+	# The tiles' art from the page before goes whichever page this is.
+	_game_tiles.page_left()
 	if as_tiles:
-		_game_tiles.attach(_romm_list)
+		_romm_list = _tile_list_for(vbox)
 	else:
+		_romm_list = VirtualRowList.new()
+		_romm_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_romm_list.row_height = 100
 		_romm_list.set_row_builder(_build_blank_rom_row)
 		_romm_list.set_row_binder(_bind_rom_row)
-	_romm_list.window_moved.connect(_schedule_cover_prune)
-	vbox.add_child(_romm_list)
+		_romm_list.window_moved.connect(_schedule_cover_prune)
+		vbox.add_child(_romm_list)
 
 	# Start before the first rebuild, or the empty list reads "add ROMs here"
 	# while a sync is in fact already running.
@@ -1838,6 +1843,36 @@ func _build_global_search_bar() -> void:
 	go.custom_minimum_size = Vector2(120, 52)
 	go.pressed.connect(func() -> void: _open_global_search(_gs_home_edit.text))
 	bar.add_child(go)
+
+
+## The games pages' tile list: ONE, kept from page to page, so its tiles are built and put in
+## the tree once. A page used to make its own, and with it 30 tiles of 18 nodes, each 1-1.5 ms
+## to build and 2.5-4.3 ms to put in the tree: 180-300 ms in the frame after every click on a
+## system, and again at every refresh of the page (a scrape or a sync landing). Kept, a page
+## binds the tiles that are there (0.85 ms each). A control moved to another parent leaves the
+## tree and enters it again, at the same cost, so the list stays where it is, in the browser's
+## detail page (SystemGridBrowser.META_KEPT), and is hidden while a page that is not tiles is up.
+## It holds no art between pages (SpawnGameTiles.page_left). performance.md, 2026-12-05.
+var _tile_list: VirtualRowList = null
+
+
+func _tile_list_for(vbox: VBoxContainer) -> VirtualRowList:
+	if is_instance_valid(_tile_list) and _tile_list.get_parent() == vbox:
+		# After what this page has put above it (its empty-page line).
+		vbox.move_child(_tile_list, -1)
+		# Nothing shown until this page's rows are counted: a row bound now would be the last page's.
+		_tile_list.set_row_count(0)
+		_tile_list.visible = true
+		return _tile_list
+	_tile_list = VirtualRowList.new()
+	_tile_list.name = "GameTiles"
+	_tile_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tile_list.set_meta(SystemGridBrowser.META_KEPT, true)
+	_game_tiles.attach(_tile_list)
+	_tile_list.window_moved.connect(_schedule_cover_prune)
+	vbox.add_child(_tile_list)
+	print("[Menu] games pages' tile list made: kept from page to page from here on")
+	return _tile_list
 
 
 func _open_global_search(query: String) -> void:

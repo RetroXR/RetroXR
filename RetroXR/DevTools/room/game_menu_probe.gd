@@ -1401,6 +1401,30 @@ func _time_scroll(view: Variant, menu: Control) -> void:
 		(view._romm_rows as Array).size(), call_ms, worst, late])
 	print("[gamemenu]   menu code: " + MenuFrameCosts.totals())
 	await _settle(240)
+	# Back to the systems and in again (`--then=<system>` for another system's page): an open
+	# with the tiles already there.
+	for again: String in ([_then, _games] if not _then.is_empty() else [_games]):
+		var vmem := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+		view._cartridges_browser._on_detail_back()
+		await _settle(60)
+		var vmem_home := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+		MenuFrameCosts.take()
+		began = Time.get_ticks_usec()
+		view._cartridges_browser.open_system(again)
+		call_ms = (Time.get_ticks_usec() - began) / 1000.0
+		worst = 0.0
+		late = 0
+		prev = Time.get_ticks_usec()
+		for i in 90:
+			await get_tree().process_frame
+			var now2 := Time.get_ticks_usec()
+			var ms2 := (now2 - prev) / 1000.0
+			prev = now2
+			worst = maxf(worst, ms2)
+			late += 1 if ms2 > 13.9 else 0
+		print("[gamemenu] open %s again: %d rows, %d tiles kept; the call %.1f ms, then worst frame %.1f ms, %d of 90 late; textures %.0f MiB on the page, %.0f at the systems" % [
+			again, (view._romm_rows as Array).size(), (view._romm_list as VirtualRowList)._pool.size(), call_ms, worst, late, vmem, vmem_home])
+		await _settle(200)
 	var list: VirtualRowList = view._romm_list
 	var sc: ScrollContainer = list._scroll
 	var top := float(sc.get_v_scroll_bar().max_value) - sc.size.y

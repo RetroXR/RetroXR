@@ -1601,3 +1601,28 @@ read from the index 0.29, the picture 0.21, nodes and signals 0.15). After, two 
 busier; a quiet comparison is OWED, and so is a page where the games are on the disk and
 their 3D things arrive while it scrolls (the probe's NES games are all on the server).
 `menu_layout_tests list/`.
+
+**The tiles are kept from page to page (2026-12-05, later).** A games page made its own
+`VirtualRowList`, and so its own 30 tiles, on every open AND on every refresh of the open page
+(a scrape or a sync landing). There is one list now (`SpawnMenuSpawnView._tile_list_for`),
+marked `SystemGridBrowser.META_KEPT` so `open_system` hides it instead of freeing it, and a page
+binds the tiles that are there. **It must stay where it is**: a control moved to another parent
+leaves the tree and enters it again at the same cost (5.7 ms a tile measured for a re-add), so
+the saving is in never leaving the tree, not in keeping the objects. `SpawnGameTiles.page_left`
+(a page populated, or back at the systems) frees the stage and its things as before, clears
+every kept tile's cover and logo, and sets the list's count to 0 (hidden behind another page it
+still hears the scroll bar). Same probe with `--then=psx`, two runs:
+
+| | the click itself | the frame after |
+|---|---|---|
+| NES, first open of the session (tiles built) | 60-66 ms | 177-189 ms |
+| PlayStation after it (10,705 rows) | 287-312 ms | 19-24 ms |
+| NES again (2,740 rows) | 87-100 ms | 10-12 ms |
+
+The frame after the click is gone (248-387 ms before). **What is left is all in the click, and
+it is the rows**: `_rebuild_romm_rows` walks every index row in GDScript (about 25 us a row:
+60 ms for 2,740, ~260 ms for 10,705) and then binds the 30 tiles (25 ms). That walk is plain
+data and is the thing to take off the main thread next. Texture memory read the same on the
+page and back at the systems (426 and 434 MiB): the kept tiles pin nothing, and the covers are
+the art caches' to keep or drop, as before. Dragging, the same two runs: 0-6 late frames of 90
+at each depth. `menu_layout_tests list/` (a kept child never leaves the tree).

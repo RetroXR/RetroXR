@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 317
+const EXPECTED_CASES := 320
 
 var _stage: Control = null
 
@@ -111,6 +111,41 @@ func _group_list() -> void:
 	list.rebind_visible()
 	_eq(binds[0] - before, list.visible_indices().size(), "list/data that changed binds every row on screen, at once")
 	scroll.free()
+
+	# A page's child kept for the next page (the games pages' tile list): it stays in the tree,
+	# hidden, with what it holds, where the page's other children are taken out and freed.
+	var browser := SystemGridBrowser.new()
+	add_child(browser)
+	await get_tree().process_frame
+	var pages: Array[String] = []
+	var kept := Control.new()
+	kept.set_meta(SystemGridBrowser.META_KEPT, true)
+	var kept_child := Label.new()
+	kept.add_child(kept_child)
+	var passing: Array[Control] = []
+	# Left the tree even once, and what it holds was put in the tree again: the cost kept for.
+	var left: Array[int] = [0]
+	kept.tree_exited.connect(func() -> void: left[0] += 1)
+	browser.set_detail_populator(func(systemid: String, vbox: VBoxContainer) -> void:
+		pages.append(systemid)
+		if kept.get_parent() == null:
+			vbox.add_child(kept)
+		kept.visible = systemid != "list_page"
+		var mine := Label.new()
+		passing.append(mine)
+		vbox.add_child(mine))
+	browser.open_system("nes")
+	var first_page := passing[0]
+	browser.open_system("snes")
+	_ok(left[0] == 0 and not kept.is_queued_for_deletion() and kept_child.is_inside_tree() and kept.visible
+		and first_page.get_parent() == null,
+		"list/a kept child never leaves the tree across pages, and the page's own children do",
+		"left the tree %d times" % left[0])
+	browser.open_system("list_page")
+	_ok(left[0] == 0 and not kept.is_queued_for_deletion() and not kept.visible,
+		"list/and is hidden, not freed, under a page that does not show it")
+	_eq(pages, ["nes", "snes", "list_page"], "list/each page was populated once")
+	browser.free()
 
 
 # ── marquee/ — a name too long for its place slides past while pointed at ─────

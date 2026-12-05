@@ -868,6 +868,35 @@ func _open_card(rows: Array, f: Dictionary) -> void:
 	print("[Menu] game menu: %s (%d things to do)" % [f["label"], rows.size()])
 
 
+## The page these tiles were showing is left: for another system's, for a page that is not
+## tiles, or for the systems. The tiles stay (the list is kept from page to page, spawn_view
+## `_tile_list_for`); what they showed goes: a game's menu, the stage and the things standing on
+## it (as when each page had a list of its own and the stage went with it), and every tile's
+## cover and logo, so that a kept tile pins no texture its cache has let go of.
+func page_left() -> void:
+	close_menu()
+	if is_instance_valid(_stage):
+		_stage.queue_free()
+	_stage = null
+	if not is_instance_valid(_list):
+		return
+	var cleared := 0
+	for tile: Control in _list._pool:
+		if not is_instance_valid(tile) or not tile.has_meta(&"bound_index"):
+			continue
+		(tile.get_node("Picture/Art") as TextureRect).texture = null
+		(tile.get_node("Name/Wheel") as TextureRect).texture = null
+		tile.remove_meta(&"bound_index")
+		tile.remove_meta(&"bound_facts")
+		cleared += 1
+	if cleared > 0:
+		print("[Menu] games page left: %d kept tiles let go of their art" % cleared)
+	# And it lists nothing until a page counts its rows: hidden behind another page it still
+	# hears the scroll bar, and with the last page's count it would bind rows nobody sees.
+	if _list.get_row_count() > 0:
+		_list.set_row_count(0)
+
+
 func close_menu() -> void:
 	if is_instance_valid(_popout) and _popout.visible:
 		_popout.hide_panel()
