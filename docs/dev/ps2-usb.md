@@ -129,8 +129,11 @@ game and the lower socket's lens is the picture (`EyeToy.feeds_camera`).
   now carries ARMSX2's OV519 + OV7648 device (`usb-eyetoy.cpp`, without its
   microphone) beside the GunCon 2, created by `USB.cpp`'s `USB_DEV_EYETOY` when
   `USBSetEyeToy` says so, and `cam-libretro.cpp` is its `VideoDevice`. It makes MPEG
-  (jo_mpeg) and the Capture Eye's YUV400; it has no JPEG encoder and says so once.
-- ARMSX2 (`ARMSX2/`) keeps its own device; for a libretro build `pcsx2/CMakeLists.txt`
+  (jo_mpeg) and the Capture Eye's YUV400; it has no JPEG encoder and says so once. Released as
+  `retroxr-pcsx2-libretro-v8` (`CoreSources`), the first LRPS2 with the EyeToy: v7 and
+  older have no `pcsx2_usb{1,2}` and film nothing.
+- ARMSX2 (`ARMSX2/`, RetroXR/ARMSX2 branch `retroxr`, unreleased: the buildbot's ARMSX2 has
+  none of this) keeps its own device; for a libretro build `pcsx2/CMakeLists.txt`
   swaps the DirectShow / V4L2 / AVFoundation / no-op backends for
   `usb-eyetoy/cam-libretro.cpp`, which also makes JPEG (libjpeg). `armsx2_usb{1,2}` set
   `USB{n}/Type = webcam` through `ApplySettings`.

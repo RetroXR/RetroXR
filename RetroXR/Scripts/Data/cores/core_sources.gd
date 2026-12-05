@@ -174,7 +174,7 @@ const SOURCES := {
 	# hidden as well.
 	"pcsx2": {
 		"repo":  "RetroXR/ps2",
-		"known_tag": "retroxr-pcsx2-libretro-v7",
+		"known_tag": "retroxr-pcsx2-libretro-v8",
 		"label": "LRPS2 (retroXR build)",
 		"hidden_on": ["Android"],
 		"assets": {
