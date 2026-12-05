@@ -21,7 +21,7 @@ func prepare(path: String) -> bool:
 	if cover != null:
 		pages.append({"cover": true})
 	for index in package.spine.size():
-		var text: String = package.chapter_text(index)
+		var text: String = package.chapter_text(index, renderer.body_px())
 		chapters.append(text)
 		# A chapter of pictures and next to no text (a title page, or a whole
 		# comic): each picture is a page of its own.
