@@ -198,7 +198,8 @@ func _tether() -> void:
 					at.distance_to(from), reach()])
 			drop()
 	else:
-		PlugTether.reel_in(self, at, from, reach())
+		# Pulled where the cord is tied on, so it turns and hangs from it (CableHaul), not slid by its middle.
+		global_position += CableHaul.haul(self, at, from, reach())
 
 
 # ── held ─────────────────────────────────────────────────────────────────────

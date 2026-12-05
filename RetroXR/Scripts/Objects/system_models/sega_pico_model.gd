@@ -183,12 +183,29 @@ func on_power_off() -> void:
 
 func captive_gear() -> Array:
 	var host := get_parent() as Node3D
-	var entry := get_node_or_null("PenCordAnchor") as Node3D
+	var entry := cord_entry(get_node_or_null("PenCordAnchor") as Node3D)
 	if host == null or entry == null:
 		return []
 	var to_host := host.global_transform.affine_inverse() * global_transform
 	return [{"scene": PEN_SCENE, "kind": "pico_pen", "player": 0, "side": 0, "cord": PEN_CORD,
 			"entry": entry, "rest": to_host * Transform3D(Basis(), PEN_REST), "front": Vector3.RIGHT}]
+
+
+## Where the pen's cord is tied: a shapeless Area3D at the grommet. The rope leaves out the first collision object
+## above each end, and tied to the anchor itself that is the console's body, so the cord went through the console.
+func cord_entry(anchor: Node3D) -> Node3D:
+	if anchor == null:
+		return null
+	var entry := anchor.get_node_or_null("CordEntry") as Area3D
+	if entry == null:
+		entry = Area3D.new()
+		entry.name = "CordEntry"
+		entry.collision_layer = 0
+		entry.collision_mask = 0
+		entry.monitoring = false
+		entry.monitorable = false
+		anchor.add_child(entry)
+	return entry
 
 
 # ── fitting out ───────────────────────────────────────────────────────────────

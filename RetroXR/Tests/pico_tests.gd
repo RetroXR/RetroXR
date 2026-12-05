@@ -150,7 +150,8 @@ func _pen() -> void:
 	if rows.is_empty():
 		return
 	var row: Dictionary = rows[0]
-	_ok(row["entry"] == _model.get_node("PenCordAnchor"), "pen/its cord goes into PenCordAnchor")
+	_ok(row["entry"] is Area3D and (row["entry"] as Node).get_parent() == _model.get_node("PenCordAnchor"),
+			"pen/its cord goes into PenCordAnchor, on its own collision object (so the cord meets the console)")
 	var rack := ArcadeGearRack.new(_host)
 	rack.spawn(rows, _model)
 	await _frames(3)
@@ -203,7 +204,8 @@ func _system() -> void:
 	_ok(pens.size() == 1 and pens[0] is PicoPen, "system/its pen is built", str(pens))
 	if pens.size() == 1:
 		var pen := pens[0] as PicoPen
-		_ok(pen.cord() != null and pen.cord().end_node == model.get_node("PenCordAnchor"), "system/on its cord into the console")
+		_ok(pen.cord() != null and pen.cord().end_node == model.get_node("PenCordAnchor/CordEntry"), "system/on its cord into the console")
+		await _hang(pen, model)
 	var slot := sys.get("_cartridge_slot") as Node3D
 	var seat := model.get_node("Lid/CartSeat") as Node3D
 	_ok(slot != null and slot.global_position.distance_to(seat.global_position) < 0.001, "system/the slot is at the lid's seat")
@@ -324,3 +326,23 @@ func _art_lookup() -> void:
 		for f in DirAccess.get_files_at(d):
 			DirAccess.remove_absolute(d.path_join(f))
 		DirAccess.remove_absolute(d)
+
+
+## Let go of past its cord's reach, the pen hangs from its tail (CableHaul pulls where the cord is tied on), then goes back.
+func _hang(pen: PicoPen, model: Node) -> void:
+	if is_instance_valid(pen.captive_well) and pen.captive_well.picked_up_object == pen:
+		pen.captive_well.drop_object()
+	await get_tree().physics_frame
+	var entry := model.get_node("PenCordAnchor/CordEntry") as Node3D
+	pen.global_transform = Transform3D(Basis(Vector3.UP, PI / 2.0), entry.global_position + Vector3(0.3, -0.9, 0.0))
+	pen.linear_velocity = Vector3.ZERO
+	pen.angular_velocity = Vector3.ZERO
+	for i in 180:
+		await get_tree().physics_frame
+	var tail := pen.cord_boss()
+	var tip := pen.poke_tool_tip()
+	var inv := PhysicsServer3D.body_get_direct_state(pen.get_rid()).inverse_inertia
+	print("[pico] hung pen: tail %s tip %s, from entry %.3f m (cord %.2f), inverse inertia %s" % [tail, tip,
+			tail.distance_to(entry.global_position), pen.reach(), inv])
+	_ok(tail.y - tip.y > 0.05, "system/a pen let go of past its cord hangs from its tail, tip down", "%.3f" % (tail.y - tip.y))
+	_ok(tail.distance_to(entry.global_position) < pen.reach() * 1.3, "system/and the cord holds it", "%.3f" % tail.distance_to(entry.global_position))
