@@ -24,6 +24,7 @@ signal render_finished
 var _rendering: bool = false
 var _current_text: String = ""
 var _page_px: Vector2i = Vector2i(680, BASE_HEIGHT_PX)
+var _body_px: int = int(round(BASE_HEIGHT_PX * FONT_FRACTION))
 
 
 func _ready() -> void:
@@ -81,6 +82,7 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	_clip.position = Vector2(margin_x, _page_px.y * MARGIN_TOP)
 	_clip.size = Vector2(_page_px.x - 2.0 * margin_x, _page_px.y * (1.0 - MARGIN_TOP - MARGIN_BOTTOM))
 	var font_px: int = maxi(int(round(BASE_HEIGHT_PX * FONT_FRACTION * text_scale)), 8)
+	_body_px = font_px
 	for override_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
 		_label.add_theme_font_size_override(override_name, font_px)
 	_label.add_theme_color_override("default_color", INK)
@@ -92,6 +94,11 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	_folio.size = Vector2(_page_px.x, font_px)
 	_current_text = ""
 	_label.text = ""
+
+
+## The body text's size in pixels, which a chapter's headings are sized from.
+func body_px() -> int:
+	return _body_px
 
 
 func page_height() -> float:

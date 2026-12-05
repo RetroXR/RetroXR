@@ -10,23 +10,32 @@ extends RefCounted
 ## unknown or slightly-off markup just falls through as stripped tags around kept text.
 ##
 ## Handling summary:
-##   h1-h6      -> [font_size=N]...[/font_size], one blank line after
+##   h1-h6      -> [font_size=N]...[/font_size], N a step up from the body size the
+##                 page is set in (convert()'s body_px), one blank line after
 ##   p, br      -> paragraph breaks / line breaks
 ##   b, strong  -> [b]...[/b]        i, em -> [i]...[/i]        u -> [u]...[/u]
 ##   blockquote -> [indent]...[/indent]
 ##   ul, li     -> "• " bullets, nested lists indented one level further
 ##   ol, li     -> "N. " numbered bullets, nested lists indented one level further
-##   img        -> stripped, replaced with a "[image omitted]" placeholder line
+##   img, image -> stripped, replaced with a "[image omitted]" placeholder line (an SVG
+##                 <image>, as a Calibre title page shows its picture, is one too)
 ##   a          -> tag stripped, link text kept
 ##   head/script/style/title -> element and its whole text content dropped
 ##   anything else -> tag stripped, inner text kept
-## Entities: &amp; &lt; &gt; &quot; &#39; &nbsp; (named and numeric decimal/hex) decoded.
+## Entities: numeric (decimal/hex) and the named ones of HTML's Latin-1 set plus its
+## common punctuation (&rsquo; &mdash; &hellip; ...), in one pass; an unknown name is
+## left as written. &nbsp; is a plain space.
 ## Runs of whitespace collapse to a single space; the tag/text tokenizer, not layout, owns
 ## line breaks, so authors' source indentation never leaks into the rendered page.
 
-const HEADING_SIZES := {
-	"h1": 28, "h2": 24, "h3": 21, "h4": 19, "h5": 17, "h6": 16,
+## Each heading's size over the body text's. They were fixed pixels (28 for an h1)
+## while the page sets its body at 43 px, so every heading came out smaller than
+## the text under it.
+const HEADING_SCALES := {
+	"h1": 1.6, "h2": 1.4, "h3": 1.25, "h4": 1.12, "h5": 1.05, "h6": 1.0,
 }
+## The body size TextPageRenderer sets by default (1536 px page x 0.028).
+const DEFAULT_BODY_PX := 43
 
 ## Elements whose entire content (tags and text alike) is dropped.
 const SKIP_CONTENT_TAGS := ["head", "script", "style", "title"]
@@ -39,14 +48,45 @@ const TRANSPARENT_TAGS := [
 ]
 
 const TAG_RE := "<(/?)\\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(/?)\\s*>"
-const NUMERIC_ENTITY_RE := "&#(x[0-9a-fA-F]+|[0-9]+);"
+const ENTITY_RE := "&(#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);"
+## Named entities this decodes, to their code points. Generated from Python's
+## html.entities: Latin-1 (160-255) and the punctuation books use.
+const NAMED_ENTITIES := {
+	"amp": 38, "lt": 60, "gt": 62, "quot": 34, "apos": 39,
+	"nbsp": 160, "iexcl": 161, "cent": 162, "pound": 163, "curren": 164, "yen": 165,
+	"brvbar": 166, "sect": 167, "uml": 168, "copy": 169, "ordf": 170, "laquo": 171, "not": 172,
+	"shy": 173, "reg": 174, "macr": 175, "deg": 176, "plusmn": 177, "sup2": 178, "sup3": 179,
+	"acute": 180, "micro": 181, "para": 182, "middot": 183, "cedil": 184, "sup1": 185,
+	"ordm": 186, "raquo": 187, "frac14": 188, "frac12": 189, "frac34": 190, "iquest": 191,
+	"Agrave": 192, "Aacute": 193, "Acirc": 194, "Atilde": 195, "Auml": 196, "Aring": 197,
+	"AElig": 198, "Ccedil": 199, "Egrave": 200, "Eacute": 201, "Ecirc": 202, "Euml": 203,
+	"Igrave": 204, "Iacute": 205, "Icirc": 206, "Iuml": 207, "ETH": 208, "Ntilde": 209,
+	"Ograve": 210, "Oacute": 211, "Ocirc": 212, "Otilde": 213, "Ouml": 214, "times": 215,
+	"Oslash": 216, "Ugrave": 217, "Uacute": 218, "Ucirc": 219, "Uuml": 220, "Yacute": 221,
+	"THORN": 222, "szlig": 223, "agrave": 224, "aacute": 225, "acirc": 226, "atilde": 227,
+	"auml": 228, "aring": 229, "aelig": 230, "ccedil": 231, "egrave": 232, "eacute": 233,
+	"ecirc": 234, "euml": 235, "igrave": 236, "iacute": 237, "icirc": 238, "iuml": 239,
+	"eth": 240, "ntilde": 241, "ograve": 242, "oacute": 243, "ocirc": 244, "otilde": 245,
+	"ouml": 246, "divide": 247, "oslash": 248, "ugrave": 249, "uacute": 250, "ucirc": 251,
+	"uuml": 252, "yacute": 253, "thorn": 254, "yuml": 255, "OElig": 338, "oelig": 339,
+	"Scaron": 352, "scaron": 353, "Yuml": 376, "fnof": 402, "circ": 710, "tilde": 732,
+	"ensp": 8194, "emsp": 8195, "thinsp": 8201, "zwnj": 8204, "zwj": 8205, "lrm": 8206,
+	"rlm": 8207, "ndash": 8211, "mdash": 8212, "lsquo": 8216, "rsquo": 8217, "sbquo": 8218,
+	"ldquo": 8220, "rdquo": 8221, "bdquo": 8222, "dagger": 8224, "Dagger": 8225, "bull": 8226,
+	"hellip": 8230, "permil": 8240, "prime": 8242, "Prime": 8243, "lsaquo": 8249, "rsaquo": 8250,
+	"oline": 8254, "frasl": 8260, "euro": 8364, "trade": 8482, "larr": 8592, "uarr": 8593,
+	"rarr": 8594, "darr": 8595, "harr": 8596, "minus": 8722, "le": 8804, "ge": 8805, "ne": 8800,
+	"infin": 8734, "asymp": 8776, "hearts": 9829, "spades": 9824, "clubs": 9827, "diams": 9830,
+	"loz": 9674, "alpha": 945, "beta": 946, "gamma": 947, "delta": 948, "pi": 960, "mu": 956,
+	"sigma": 963, "omega": 969, "lambda": 955, "theta": 952,
+}
 const WHITESPACE_RE := "[ \\t\\r\\n]+"
 ## XML prolog, DOCTYPE and comments: not tags (TAG_RE needs a letter first), so without
 ## this they would leak into the text as "<?xml version=..." on a book's first page.
 const PROLOG_RE := "<\\?[\\s\\S]*?\\?>|<!DOCTYPE[^>]*>|<!--[\\s\\S]*?-->"
 
 static var _tag_regex: RegEx = null
-static var _numeric_entity_regex: RegEx = null
+static var _entity_regex: RegEx = null
 static var _whitespace_regex: RegEx = null
 static var _prolog_regex: RegEx = null
 
@@ -56,16 +96,17 @@ static func _ensure_regexes() -> void:
 		return
 	_tag_regex = RegEx.new()
 	_tag_regex.compile(TAG_RE)
-	_numeric_entity_regex = RegEx.new()
-	_numeric_entity_regex.compile(NUMERIC_ENTITY_RE)
+	_entity_regex = RegEx.new()
+	_entity_regex.compile(ENTITY_RE)
 	_whitespace_regex = RegEx.new()
 	_whitespace_regex.compile(WHITESPACE_RE)
 	_prolog_regex = RegEx.new()
 	_prolog_regex.compile(PROLOG_RE)
 
 
-## Converts one XHTML document/fragment's markup into BBCode text.
-static func convert(raw_xhtml: String) -> String:
+## Converts one XHTML document/fragment's markup into BBCode text. `body_px` is the
+## size the page sets its body text in, which the headings are sized from.
+static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String:
 	_ensure_regexes()
 	var xhtml: String = _prolog_regex.sub(raw_xhtml, "", true)
 
@@ -79,11 +120,11 @@ static func convert(raw_xhtml: String) -> String:
 	while pos < length:
 		var m: RegExMatch = _tag_regex.search(xhtml, pos)
 		if m == null:
-			out += _emit_text(xhtml.substr(pos), skip_depth)
+			out = _append_text(out, _emit_text(xhtml.substr(pos), skip_depth))
 			break
 
 		if m.get_start() > pos:
-			out += _emit_text(xhtml.substr(pos, m.get_start() - pos), skip_depth)
+			out = _append_text(out, _emit_text(xhtml.substr(pos, m.get_start() - pos), skip_depth))
 
 		var closing: bool = m.get_string(1) == "/"
 		var tag: String = m.get_string(2).to_lower()
@@ -103,11 +144,11 @@ static func convert(raw_xhtml: String) -> String:
 				skip_depth += 1
 			continue
 
-		if HEADING_SIZES.has(tag):
+		if HEADING_SCALES.has(tag):
 			if closing:
 				out += "[/font_size]\n\n"
 			else:
-				out += "[font_size=%d]" % HEADING_SIZES[tag]
+				out += "[font_size=%d]" % maxi(roundi(body_px * float(HEADING_SCALES[tag])), 8)
 				if self_closing:
 					out += "[/font_size]\n\n"
 			continue
@@ -147,7 +188,7 @@ static func convert(raw_xhtml: String) -> String:
 						out += "\n"
 				else:
 					out += "\n"
-			"img":
+			"img", "image":
 				if not closing:
 					out += "[image omitted]\n"
 			_:
@@ -171,42 +212,52 @@ static func _list_bullet(list_stack: Array) -> String:
 
 
 ## Decodes entities and collapses whitespace in one text run; "" while inside a
-## SKIP_CONTENT_TAGS element (its text never reaches the output). A text run that is
-## pure whitespace AND spans a line break is source pretty-printing (indentation between
-## tags), so it is dropped; a lone inline space (e.g. between "</span> <span>") has no
-## line break and is kept, or "Hello"/"World" either side of it would run together.
+## SKIP_CONTENT_TAGS element (its text never reaches the output). A run that is only
+## whitespace is one space, as a browser makes it: an "</em>" and a "<strong>"
+## on the next source line are two words. Where that space would start a line, _append_text drops it, so the
+## indentation between block tags still never reaches the page.
 static func _emit_text(raw: String, skip_depth: int) -> String:
 	if skip_depth > 0 or raw == "":
 		return ""
-	if raw.strip_edges() == "" and raw.contains("\n"):
-		return ""
+	if raw.strip_edges() == "":
+		return " "
 	var decoded := _decode_entities(raw).replace("[", "[lb]")
 	return _whitespace_regex.sub(decoded, " ", true)
 
 
+## `out` with `text` after it, less a leading space where the line is still empty
+## or already ends in one.
+static func _append_text(out: String, text: String) -> String:
+	if text.begins_with(" ") and (out.is_empty() or out.ends_with("\n") or out.ends_with(" ")):
+		text = text.lstrip(" ")
+	return out + text
+
+
+## Numeric and named entities, in ONE pass so a decoded "&" never starts another
+## ("&amp;lt;" reads "&lt;", not "<"). A name not in NAMED_ENTITIES stays as written.
 static func _decode_entities(text: String) -> String:
-	var result := text
-	var start := 0
-	while true:
-		var m: RegExMatch = _numeric_entity_regex.search(result, start)
-		if m == null:
-			break
+	if not text.contains("&"):
+		return text
+	var result := ""
+	var at := 0
+	for m: RegExMatch in _entity_regex.search_all(text):
+		result += text.substr(at, m.get_start() - at)
+		at = m.get_end()
 		var body: String = m.get_string(1)
-		var code_point: int
-		if body.begins_with("x") or body.begins_with("X"):
-			code_point = ("0x" + body.substr(1)).hex_to_int()
-		else:
-			code_point = body.to_int()
-		var replacement: String = char(code_point) if code_point > 0 else ""
-		result = result.substr(0, m.get_start()) + replacement + result.substr(m.get_end())
-		start = m.get_start() + replacement.length()
-	result = result.replace("&nbsp;", " ")
-	result = result.replace("&quot;", "\"")
-	result = result.replace("&apos;", "'")
-	result = result.replace("&lt;", "<")
-	result = result.replace("&gt;", ">")
-	result = result.replace("&amp;", "&")
-	return result
+		var code_point := -1
+		if body.begins_with("#x") or body.begins_with("#X"):
+			code_point = ("0x" + body.substr(2)).hex_to_int()
+		elif body.begins_with("#"):
+			code_point = body.substr(1).to_int()
+		elif body == "nbsp":
+			code_point = 32
+		elif NAMED_ENTITIES.has(body):
+			code_point = int(NAMED_ENTITIES[body])
+		if code_point > 0:
+			result += char(code_point)
+		elif code_point < 0:
+			result += m.get_string()
+	return result + text.substr(at)
 
 
 ## Trims stray leading/trailing whitespace left by block-tag spacing and collapses three

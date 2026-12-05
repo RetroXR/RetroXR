@@ -103,7 +103,8 @@ func _read_package(data: PackedByteArray, base: String, files: PackedStringArray
 	return true
 
 
-func chapter_text(index: int) -> String:
+## A chapter as BBCode, its headings sized from `body_px` (the page's body text).
+func chapter_text(index: int, body_px: int = XHTML.DEFAULT_BODY_PX) -> String:
 	if index < 0 or index >= spine.size() or path.is_empty():
 		return ""
 	var zip := ZIPReader.new()
@@ -111,7 +112,7 @@ func chapter_text(index: int) -> String:
 		return ""
 	var data := zip.read_file(spine[index])
 	zip.close()
-	return XHTML.convert(data.get_string_from_utf8())
+	return XHTML.convert(data.get_string_from_utf8(), body_px)
 
 
 func cover_image() -> Image:
