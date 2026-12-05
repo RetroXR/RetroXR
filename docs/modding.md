@@ -541,6 +541,11 @@ static func _choose(info: Dictionary) -> Dictionary:
   always wear their own materials and no colours are offered for them.
 - **`palette`** is a `CartridgeShellPalette` resource: named colours, shown as
   swatches beside the mixer, and what `preset` names. It needs `tint`.
+- **`mix`**: `false` leaves the color mixer out for your bodies, so the palette's
+  colors are the only ones a player can pick. Use it for a shell that is only
+  right in its own colors (a printed or two-shot shell that a flat color would
+  ruin). It needs `palette`, and is `true` when left out. To offer no colors at
+  all, leave `tint` out instead.
 - **`uv_label`**: your label mesh is UV-mapped as the sticker itself (UV 0-1 is
   the art). Without it the art is laid over the mesh as a quad. Either way the
   mesh is called `Label`.
@@ -598,7 +603,10 @@ differently here.
   names that the default bodies do not use, or the game paints those too.
 
 When a player holds a ROM row in the spawn menu, the Body row lists your bodies
-after the defaults. Picking one shows your colours in place of the system's. The
+after the defaults, each as a picture of the cartridge in it (or by name where
+3D tiles are off). The colors offered always go with the body that is picked:
+yours with your palette, without the mixer if you said `"mix": false`, and with
+no color choices at all if you named no `tint`. Picking one shows your colours in place of the system's. The
 player can put any ROM in your body this way, and their pick wins over every
 claim. If the system has a single default body, the row also gets a Standard
 button for it. The game saves the player's pick with the cartridge. If your mod

@@ -247,7 +247,7 @@ func register_media(systemid: String, dims: Dictionary) -> bool:
 
 ## The cartridge shells for a system, and which one a ROM wears.
 ##
-## `row` is {bodies, choose, palette, uv_label}:
+## `row` is {bodies, choose, tint, palette, mix, uv_label}:
 ##
 ##   bodies    [{id, label, model, size}]: each shape a cartridge can be. `id` is
 ##             namespaced and is saved with a cartridge the player forced it on;
@@ -267,6 +267,9 @@ func register_media(systemid: String, dims: Dictionary) -> bool:
 ##             own materials and the spawn menu offers no colours for them.
 ##   palette   a CartridgeShellPalette resource of shell colours, the swatches
 ##             beside the colour mixer. Needs `tint`.
+##   mix       false leaves the color mixer out for these bodies: the palette's
+##             colors are the only ones offered (a printed shell a flat color
+##             would ruin). Needs `palette`. True when left out.
 ##   uv_label  the bodies' label mesh is UV-mapped as the sticker itself.
 ##
 ## It replaces the game's own shells for that system, all of them, and one mod

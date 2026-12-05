@@ -142,9 +142,14 @@ static func _parse(row: Dictionary, owner_id: String) -> Dictionary:
 	# Colours with nothing to put them on would be swatches that do nothing.
 	if palette != null and tint.is_empty():
 		return {"error": "a palette needs tint: the names of the materials it colours"}
+	# `mix: false` keeps the player's own color off these bodies: the palette's
+	# colors or none. With no palette that leaves nothing to pick.
+	var mix := bool(row.get("mix", true))
+	if not mix and palette == null:
+		return {"error": "mix false needs a palette: its colors are then the only ones offered (leave tint out for bodies that take no color at all)"}
 
 	return {"entry": {"owner": owner_id, "bodies": accepted, "palette": palette,
-		"choose": choose, "uv_label": bool(row.get("uv_label", false)), "tint": tint}}
+		"choose": choose, "uv_label": bool(row.get("uv_label", false)), "tint": tint, "mix": mix}}
 
 
 static func has(systemid: String) -> bool:
@@ -173,6 +178,20 @@ static func palette_for(systemid: String) -> CartridgeShellPalette:
 ## spawn menu offers no colours for them.
 static func tintable(systemid: String) -> bool:
 	return not ((_shells.get(systemid, {}) as Dictionary).get("tint", []) as Array).is_empty()
+
+
+## Whether the body at `model` may be given a color of the player's own mixing
+## (the hold menu's Custom swatch, its wheel and sliders) beside its palette. A
+## row says `mix: false` for bodies that are only right in their own colors: a
+## printed or two-shot shell a flat color would ruin. The row is the body's own
+## when a mod added it, else the mod's that holds the system; the game's own
+## bodies always mix. The spawn menu's rule only: a cartridge that already
+## carries a mixed color (a save from before the mod said so) still wears it.
+static func mixes(systemid: String, model: String) -> bool:
+	var row := _added_row_of(systemid, model)
+	if row.is_empty():
+		row = _shells.get(systemid, {})
+	return bool(row.get("mix", true))
 
 
 ## Whether some mod's shells name `material_name` as shell plastic. Asked by

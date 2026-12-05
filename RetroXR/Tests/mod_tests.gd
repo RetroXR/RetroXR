@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 541
+const EXPECTED_CASES := 556
 
 var _only := ""
 var _dir := ""
@@ -1934,6 +1934,83 @@ func _group_cartadd() -> void:
 	_ok(sent["options"] == {"body_region": "t.ca:special", "shell_preset": "t.ca:purple"},
 		"cartadd/spawning sends the picked body and colour", str(sent["options"]))
 	view._close_spawn_options_panel()
+
+	# What a body is offered is the body's own: the game's take a mixed color, an
+	# added body with a palette and `mix: false` its palette only, one with no tint none.
+	var plain_model := _save_body("ca_plain", alt_size)
+	var plain_api := _api("t.cp")
+	_ok(not plain_api.add_cart_bodies("n64", {"bodies": [
+		{"id": "t.cp:plain", "label": "Added Plain", "model": plain_model, "size": alt_size}], "mix": false}),
+		"cartadd/mix false with no palette is refused: it would leave nothing to pick")
+	_ok(plain_api.add_cart_bodies("n64", {"bodies": [
+		{"id": "t.cp:plain", "label": "Added Plain", "model": plain_model, "size": alt_size}]}),
+		"cartadd/a body that names no tint is added", plain_api.errors_text())
+	_ok(api.add_cart_bodies("n64", {
+		"bodies": [{"id": "t.ca:special", "label": "Added Special", "model": special, "size": special_size}],
+		"palette": palette_path, "tint": ["T_Shell_Plastic"], "choose": _claim_special, "mix": false}),
+		"cartadd/the first mod's row is given again with mix false", api.errors_text())
+	_ok(ModCartShells.mixes("n64", game_usa) and not ModCartShells.mixes("n64", special)
+		and ModCartShells.mixes("n64", plain_model), "cartadd/mix is the row's own answer, and the game's bodies always mix")
+	view._show_cart_spawn_options("n64", "Selftest", spawn, usa_rom)
+	var shell_section := view._spawn_options_panel.find_child(String(SpawnMenuSpawnView.SHELL_SECTION), true, false) as Control
+	var custom_swatch := view._spawn_options_panel.find_child("ShellCustom", true, false) as Button
+	var mixer := view._spawn_options_panel.find_child("ShellMixer", true, false) as Control
+	_ok(shell_section.visible and custom_swatch.visible, "cartadd/the game's body is offered colors and the mixer")
+	(view._spawn_options_panel.find_child("ShellHue", true, false) as HSlider).value = 40.0
+	_ok(custom_swatch.button_pressed and mixer.visible, "cartadd/(a color is mixed for the game's body)")
+	press_text.call("Added Special")
+	_ok(shell_section.visible and not custom_swatch.visible and not mixer.visible and (texts.call() as PackedStringArray).has("Added Purple"),
+		"cartadd/a mix-false body keeps its palette and loses the mixer")
+	press_text.call("+  SPAWN")
+	_ok(sent["options"] == {"body_region": "t.ca:special"}, "cartadd/and the color mixed before it is dropped",
+		str(sent["options"]))
+	view._show_cart_spawn_options("n64", "Selftest", spawn, usa_rom)
+	shell_section = view._spawn_options_panel.find_child(String(SpawnMenuSpawnView.SHELL_SECTION), true, false) as Control
+	press_text.call("Red")
+	press_text.call("Added Plain")
+	_ok(not shell_section.visible, "cartadd/a body with no tint is offered no colors at all")
+	press_text.call("+  SPAWN")
+	_ok(sent["options"] == {"body_region": "t.cp:plain"}, "cartadd/and a swatch picked before it is dropped",
+		str(sent["options"]))
+	view._show_cart_spawn_options("n64", "Selftest", spawn, usa_rom)
+	shell_section = view._spawn_options_panel.find_child(String(SpawnMenuSpawnView.SHELL_SECTION), true, false) as Control
+	press_text.call("Added Plain")
+	press_text.call("Japan")
+	_ok(shell_section.visible and (view._spawn_options_panel.find_child("ShellCustom", true, false) as Button).visible,
+		"cartadd/going back to one of the game's bodies brings the colors and the mixer back")
+	view._close_spawn_options_panel()
+
+	# With pictures on, the added body's tile is its own cartridge, painted in its own palette.
+	view._thumbs = MenuThumbBaker.new()
+	view.add_child(view._thumbs)
+	CartBodyPictures.forced = 1
+	view._show_cart_spawn_options("n64", "Selftest", spawn, usa_rom)
+	var keeper := view.find_child("BodyPictures", false, false) as CartBodyPictures
+	for i in 240:
+		await get_tree().process_frame
+		if keeper.settled() and keeper.cartridge_of("t.ca:special") != null:
+			break
+	var pictured := keeper.cartridge_of("t.ca:special")
+	_ok(pictured != null and pictured.get_node_or_null("CartModel/Shell") != null,
+		"cartadd/the added body's tile shows a cartridge in that body")
+	press_text.call("Added Special")
+	press_text.call("Added Purple")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(pictured != null and is_instance_valid(pictured) and _shown(pictured.get_node("CartModel"), "Shell").is_equal_approx(Color(0.4, 0.1, 0.6)),
+		"cartadd/and it is painted as its palette's swatch is picked")
+	var game_pictured := keeper.cartridge_of(N64CartShell.REGION_USA)
+	_ok(game_pictured != null and game_pictured.shell_preset == &"t.ca:purple"
+		and game_pictured._body_model() == forced_usa,
+		"cartadd/the game's body beside it stays the game's body")
+	view._close_spawn_options_panel()
+	CartBodyPictures.forced = -1
+	await get_tree().process_frame
+	plain_api.withdraw()
+	_ok(api.add_cart_bodies("n64", {
+		"bodies": [{"id": "t.ca:special", "label": "Added Special", "model": special, "size": special_size}],
+		"palette": palette_path, "tint": ["T_Shell_Plastic"], "choose": _claim_special}),
+		"cartadd/(the first mod's row as it was)", api.errors_text())
 
 	# A system with a single default body gains a Body row with a Standard choice.
 	var sysid := "t_cartadd"

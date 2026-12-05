@@ -114,8 +114,11 @@ palette goes through them, never back to painted bars.
 - **The colors go with the body** (`_body_takes_color`, asked as the cartridge decides what it
   paints: the camera, else a non-empty `ModCartShells.shell_finish` for the body's model).
   `ShellSection` (heading, swatches, mixer) is hidden for a body that takes none, and a color
-  picked before it is dropped. On master that is a mod's body that named no `tint`; with
-  several mods' bodies on one system it becomes a per-body answer with no change here.
+  picked before it is dropped: a mod's body that named no `tint`, per body where mods ADD
+  bodies to a system (`ModApi.add_cart_bodies`). The swatches are refilled by
+  `ModCartShells.palette_key` (an added body offers its row's palette alone), and the Custom
+  swatch is shown by `_body_mixes` (`ModCartShells.mixes`: a row's `mix: false` is "my
+  palette only", and a color mixed before is dropped).
 - **A shell is a `ShellSwatch`** (`Scripts/UI/widgets/shell_swatch.gd`): a 56 px square of the
   plastic, a two-tone shell its two halves, a clear one a lighter inner edge, a metal-flake one
   its flakes, `AUTO` and the hue-ringed `CUSTOM` beside each other in `ShellOwn`. Its `text` IS
@@ -136,12 +139,13 @@ palette goes through them, never back to painted bars.
 
 `spawn_menu_tests hold/` (`CartBodyPictures.forced = 1` builds the pictures headless);
 `game_menu_probe -- --games=n64 --search=<a downloaded game> --hold=@game [--pick=Blue|@custom]
-[--point=<name>] [--no-mods] [--theme=retroxr_classic]` (game_card.png, game_card_pick.png).
+[--point=<name>] [--no-mods] [--theme=retroxr_classic] [--add-bodies --body=<name>]`
+(game_card.png, game_card_body.png, game_card_pick.png; `--add-bodies` adds a palette-only
+body and a no-tint body to the system as two mods would, plain boxes, for the run).
 The probe prints `Lambda capture ... was freed` at quit with or without this card: not this
 card's. The console color, cable and plug questions still use `_swatch_button` bars. One
-shell choice is ONE color: a front and a back picked apart, and a mod's body that wants its
-palette without the mixer, are not expressible yet. Pointer hover on the card in a headset
-is OWED.
+shell choice is ONE color: a front and a back picked apart is not expressible yet. Pointer
+hover on the card in a headset is OWED.
 
 ## Mod pages
 

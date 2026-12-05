@@ -5326,6 +5326,18 @@ static func _fill_shell_swatches(box: VBoxContainer, systemid: String, rom_path:
 		if not takes and not (str(chosen["shell_preset"]).is_empty() and str(chosen["shell_color"]).is_empty()):
 			auto_shell.button_pressed = true
 			_pick_shell(chosen, "", "", false)
+		# And the player's own color with it: a body whose mod said its palette is
+		# all it comes in has no Custom swatch, and a color mixed before is dropped.
+		var custom := section.find_child("ShellCustom", true, false) as Button
+		if custom != null:
+			var mixes := _body_mixes(systemid, rom_path, str(chosen["body_region"]))
+			if custom.visible != mixes:
+				print("[Menu] cart hold card: %s body '%s' %s" % [systemid, str(chosen["body_region"]),
+					"takes a mixed color" if mixes else "comes in its palette only, the mixer is put away"])
+			custom.visible = mixes
+			if not mixes and not str(chosen["shell_color"]).is_empty():
+				auto_shell.button_pressed = true
+				_pick_shell(chosen, "", "", false)
 	var camera := _spawns_camera(systemid, rom_path, str(chosen["body_region"]))
 	# The swatches change when the pick moves to a body with a different palette.
 	var model := RetroCartridge.body_model_for(systemid, rom_path, str(chosen["body_region"]), &"")
@@ -5381,6 +5393,15 @@ static func _body_takes_color(systemid: String, rom_path: String, body_region: S
 		return true
 	var model := RetroCartridge.body_model_for(systemid, rom_path, body_region, &"")
 	return not ModCartShells.shell_finish(systemid, rom_path, model, "").is_empty()
+
+
+## Whether the body `body_region` gives this ROM is offered a color of the
+## player's own mixing beside its palette (ModCartShells.mixes). The camera is the
+## game's whoever holds the system, and always is.
+static func _body_mixes(systemid: String, rom_path: String, body_region: String) -> bool:
+	if _spawns_camera(systemid, rom_path, body_region):
+		return true
+	return ModCartShells.mixes(systemid, RetroCartridge.body_model_for(systemid, rom_path, body_region, &""))
 
 
 ## One shell choice replaces the last: a preset id, or a mixed "#rrggbb" and

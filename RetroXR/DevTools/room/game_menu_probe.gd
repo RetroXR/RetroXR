@@ -49,6 +49,13 @@ var _hold := ""
 ## `--point=Gold front, silver back` points at one first, for the name it reads out.
 var _pick := ""
 var _point := ""
+## `--add-bodies` (with --hold=@game): two bodies added to the game's system as a
+## mod's are (ModCartShells.add_bodies), for this run only: "Demo (palette only)"
+## with a palette of its own and `mix: false`, and "Demo (no colors)" with no
+## tint. Plain boxes written under user://: what is shown is how the card treats
+## an added body, not a model. `--body=<name>` picks a Body before --pick.
+var _add_bodies := false
+var _body := ""
 ## `--turn=GameCube`: with --system, point at the tile of that name and turn it
 ## to its next color twice and back once, shooting the carousel as it goes
 ## (turn_NN.png, slowed tenfold). The defaults it writes are put back.
@@ -87,6 +94,10 @@ func _ready() -> void:
 			_then = a.trim_prefix("--then=")
 		elif a.begins_with("--hold="):
 			_hold = a.trim_prefix("--hold=")
+		elif a == "--add-bodies":
+			_add_bodies = true
+		elif a.begins_with("--body="):
+			_body = a.trim_prefix("--body=")
 		elif a.begins_with("--pick="):
 			_pick = a.trim_prefix("--pick=")
 		elif a.begins_with("--point="):
@@ -372,6 +383,8 @@ func _ready() -> void:
 		get_tree().quit(0)
 		return
 	if _hold == "@game":
+		if _add_bodies:
+			_add_demo_bodies()
 		# Hold the game's picture: its cartridge's body and shell, on the card.
 		(tile.find_child("HoldPress", true, false) as HoldPress).held.emit()
 		var frame := tile.get_global_transform()
@@ -395,6 +408,16 @@ func _ready() -> void:
 		print("[gamemenu] game card: content needs %s, card is %s logical px wide" % [
 			held_card.content().get_combined_minimum_size(), SpawnOptionsCard.WIDTH])
 		await _shoot("game_card")
+		if not _body.is_empty():
+			for node: Node in held_card.panel().find_children("*", "Button", true, false):
+				if (node as Button).text.strip_edges() == _body:
+					(node as Button).button_pressed = true
+					(node as Button).pressed.emit()
+					print("[gamemenu] body picked: %s" % _body)
+			await _settle(40)
+			view._fit_options_card()
+			await _settle(10)
+			await _shoot("game_card_body")
 		if not _pick.is_empty() or not _point.is_empty():
 			var picked: Button = null
 			var pointed: Button = null
@@ -433,6 +456,50 @@ func _ready() -> void:
 		await _settle(60)
 		await _shoot("pressed")
 	get_tree().quit(0)
+
+
+## Two added bodies for --add-bodies, registered as a mod's rows are.
+func _add_demo_bodies() -> void:
+	var dir := "user://game_menu_probe_added"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var size := Vector3(0.116, 0.076, 0.018)
+	var paths: Array[String] = []
+	for body_name: String in ["tinted", "plain"]:
+		var root := Node3D.new()
+		root.name = "Body"
+		var shell := MeshInstance3D.new()
+		shell.name = "Shell"
+		var box := BoxMesh.new()
+		box.size = size
+		var plastic := StandardMaterial3D.new()
+		plastic.resource_name = "ProbeDemo_Plastic" if body_name == "tinted" else "ProbeDemo_Own"
+		plastic.albedo_color = Color(0.55, 0.55, 0.58)
+		box.material = plastic
+		shell.mesh = box
+		root.add_child(shell)
+		shell.owner = root
+		var packed := PackedScene.new()
+		packed.pack(root)
+		var path := "%s/%s.tscn" % [dir, body_name]
+		ResourceSaver.save(packed, path)
+		root.free()
+		paths.append(path)
+	var palette := CartridgeShellPalette.new()
+	var presets: Array[CartridgeShellPreset] = []
+	for row: Array in [["probe.demo:teal", "Demo Teal", Color(0.1, 0.6, 0.6)], ["probe.demo:orange", "Demo Orange", Color(0.95, 0.5, 0.1)]]:
+		var preset := CartridgeShellPreset.new()
+		preset.id = StringName(row[0])
+		preset.display_name = row[1]
+		preset.color = row[2]
+		presets.append(preset)
+	palette.presets = presets
+	ResourceSaver.save(palette, dir + "/palette.tres")
+	var said := ModCartShells.add_bodies(_games, {"bodies": [{"id": "probe.demo:tinted", "label": "Demo (palette only)",
+		"model": paths[0], "size": size}], "palette": dir + "/palette.tres", "tint": ["ProbeDemo_Plastic"], "mix": false}, "probe.demo")
+	var said2 := ModCartShells.add_bodies(_games, {"bodies": [{"id": "probe.plain:plain", "label": "Demo (no colors)",
+		"model": paths[1], "size": size}]}, "probe.plain")
+	print("[gamemenu] added demo bodies to %s: %s / %s" % [_games, said if not said.is_empty() else "ok",
+		said2 if not said2.is_empty() else "ok"])
 
 
 func _pick_source(view: Variant, stage: Node3D, menu: Control) -> void:

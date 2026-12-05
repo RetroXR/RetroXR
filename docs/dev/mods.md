@@ -182,6 +182,17 @@ Still OWED: a cartridge mod for a system the game has NO body for, one whose bod
 differ in size, and any of it on a Quest -- that mod's bodies are 72 mesh nodes
 each, against the shipped Quest tier's 9.
 
+**What a body is offered is the body's own answer (2026-12-05).** The hold card asks per
+chosen body, never per system: `SpawnMenuSpawnView._body_takes_color` (a non-empty
+`ModCartShells.shell_finish` for the body's model, which is `{}` for a row with no `tint`)
+shows or hides the whole Shell section, `_fill_shell_swatches` refills the swatches by
+`palette_key`, and `ModCartShells.mixes(systemid, model)` (a row's `mix`, default true; false
+needs a palette) shows or hides the Custom swatch and its mixer. A choice the new body does
+not offer goes back to Auto. `mix` is the menu's rule only: a cartridge already carrying a
+mixed color still wears it. One shell choice is still ONE color (`shell_preset` or
+`shell_color` + `shell_flake`): a row cannot declare parts to color apart.
+`mod_tests cartadd/`, `spawn_menu_tests hold/`.
+
 **Mods can add cartridge bodies alongside the system default (2026-11-27).**
 `ModApi.add_cart_bodies` passes a mod's row to `ModCartShells.add_bodies`, and any number
 of mods can add rows for one system. The default bodies come from the game's shells, or
