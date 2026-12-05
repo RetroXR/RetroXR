@@ -593,6 +593,7 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 	await _settle(20)
 	MenuFrameCosts.on = "--fill-time" in OS.get_cmdline_user_args()
 	MenuFrameCosts.take()
+	MenuFrameCosts.totals()
 	var opened := Time.get_ticks_usec()
 	view._systems_browser.open_system(_system)
 	if "--fill-time" in OS.get_cmdline_user_args():
@@ -698,6 +699,10 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			(last_change - opened) / 1000.0, frames, worst, slow, view._thumbs.stats()])
 		for line in spikes:
 			print("[gamemenu] spike" + line)
+		# What the menu's own code spent on the whole fill, late frame or not.
+		print("[gamemenu] menu code over the fill: " + MenuFrameCosts.totals())
+		if "--textures" in OS.get_cmdline_user_args():
+			_say_textures(view._spawn_stages)
 		_say_build_profile()
 		return
 	await _settle(700)
@@ -1212,3 +1217,93 @@ static func _textures_of(mat: Material) -> Array[Texture2D]:
 			if t is Texture2D:
 				out.append(t)
 	return out
+
+
+## --textures: every texture the things standing in the tiles hold, by any property of any node or
+## resource under a stage, largest first. An upload stall is made of these (performance.md).
+func _say_textures(stages: Dictionary) -> void:
+	var found := {}
+	var seen := {}
+	for id: int in stages:
+		var stage: Node = stages[id]
+		if is_instance_valid(stage):
+			_gather_textures(stage, "", found, seen, 0)
+	var rows: Array = []
+	var total := 0.0
+	for tex: Texture2D in found:
+		var fmt := RenderingServer.texture_get_format(tex.get_rid())
+		var img := tex.get_image()
+		var bytes := float(img.get_data_size()) if img != null else 0.0
+		total += bytes
+		rows.append([bytes, "%5.1f MiB %dx%d format %d %s '%s' at %s" % [bytes / 1048576.0, tex.get_width(), tex.get_height(), fmt,
+			tex.get_class(), tex.resource_path.right(70), found[tex]]])
+	rows.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	print("[gamemenu] textures the standing things hold: %d, %.1f MiB" % [rows.size(), total / 1048576.0])
+	for row: Array in rows.slice(0, 16):
+		print("[gamemenu]   %s" % row[1])
+	# And their mesh buffers, which go to the GPU through the same transfers.
+	var meshes := {}
+	for id: int in stages:
+		var stage: Node = stages[id]
+		if not is_instance_valid(stage):
+			continue
+		for node: Node in stage.find_children("*", "MeshInstance3D", true, false):
+			var mesh := (node as MeshInstance3D).mesh
+			if mesh == null or meshes.has(mesh):
+				continue
+			var largest := 0
+			var sum := 0
+			var verts := 0
+			for i in mesh.get_surface_count():
+				var surf := RenderingServer.mesh_get_surface(mesh.get_rid(), i)
+				verts += int(surf.get("vertex_count", 0))
+				for part: String in ["vertex_data", "attribute_data", "skin_data", "index_data"]:
+					var size := (surf.get(part, PackedByteArray()) as PackedByteArray).size()
+					largest = maxi(largest, size)
+					sum += size
+				for lod: Dictionary in surf.get("lods", []):
+					sum += (lod.get("index_data", PackedByteArray()) as PackedByteArray).size()
+			meshes[mesh] = [sum, "%5.1f MiB in all, largest buffer %.1f MiB, %d surfaces, %d vertices: %s on %s" % [sum / 1048576.0,
+				largest / 1048576.0, mesh.get_surface_count(), verts, mesh.resource_path.right(60), stage.get_path_to(node)]]
+	var mesh_rows: Array = meshes.values()
+	mesh_rows.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	var mesh_total := 0.0
+	for row: Array in mesh_rows:
+		mesh_total += float(row[0])
+	print("[gamemenu] meshes the standing things hold: %d, %.1f MiB" % [mesh_rows.size(), mesh_total / 1048576.0])
+	for row: Array in mesh_rows.slice(0, 12):
+		print("[gamemenu]   %s" % row[1])
+
+
+func _gather_textures(what: Object, at: String, found: Dictionary, seen: Dictionary, depth: int) -> void:
+	if what == null or seen.has(what.get_instance_id()) or depth > 8:
+		return
+	seen[what.get_instance_id()] = true
+	if what is Texture2D and not (what is ViewportTexture):
+		if not found.has(what):
+			found[what] = at
+		return
+	for prop: Dictionary in what.get_property_list():
+		if int(prop["usage"]) & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 and prop["type"] != TYPE_OBJECT:
+			continue
+		var value: Variant = what.get(prop["name"])
+		if value is Resource:
+			_gather_textures(value as Resource, "%s.%s" % [at, prop["name"]], found, seen, depth + 1)
+		elif value is Array:
+			for one: Variant in value as Array:
+				if one is Resource:
+					_gather_textures(one as Resource, "%s.%s[]" % [at, prop["name"]], found, seen, depth + 1)
+	if what is MeshInstance3D and (what as MeshInstance3D).mesh != null:
+		for i in (what as MeshInstance3D).mesh.get_surface_count():
+			var mat := (what as MeshInstance3D).get_active_material(i)
+			if mat != null:
+				_gather_textures(mat, "%s:surface%d" % [at, i], found, seen, depth + 1)
+			if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+				for u: Dictionary in (mat as ShaderMaterial).shader.get_shader_uniform_list():
+					var value: Variant = (mat as ShaderMaterial).get_shader_parameter(u["name"])
+					if value is Texture2D:
+						_gather_textures(value as Texture2D, "%s:surface%d.%s" % [at, i, u["name"]], found, seen, depth + 1)
+	if what is Node:
+		for child: Node in (what as Node).get_children(true):
+			_gather_textures(child, "%s/%s" % [at.get_file() if depth > 3 else at, child.name], found, seen, depth if child is Node else depth + 1)
+

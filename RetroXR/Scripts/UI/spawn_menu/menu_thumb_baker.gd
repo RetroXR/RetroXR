@@ -162,6 +162,7 @@ static func keep_count() -> int:
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	set_process(false)
+	_list_saved()
 	# A desk run that behaves as a headset does (built only behind a curtain).
 	if OS.get_environment("XENU_CURTAIN_ONLY") == "1":
 		curtain_only = 1
@@ -241,7 +242,7 @@ func get_or_request(systemid: String, rom_path: String, label: String, as_case: 
 	if _failed.has(key) or _put_off(key) or _queued.has(key) or _loading.has(key):
 		return null
 	var file := DIR.path_join(key + ".png")
-	if FileAccess.file_exists(file):
+	if _is_saved(key):
 		_load_saved(key, rom_path, file)
 		return null
 	_queued[key] = true
@@ -322,7 +323,7 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 		# A thing a running mod may change shows its own picture once one is made
 		# here, and the shipped one until then (asked for below, as any other).
 		var touched := needs_own_build(token)
-		if not touched or not FileAccess.file_exists(DIR.path_join(_token_key(token) + ".png")):
+		if not touched or not _is_saved(_token_key(token)):
 			var shipped := _shipped_picture(token)
 			if shipped != null:
 				if touched:
@@ -339,7 +340,7 @@ func get_or_request_token(token: String, bake_shipped := false) -> Texture2D:
 		return null
 	var file := DIR.path_join(key + ".png")
 	# The ship step builds every thing for real, a picture saved here or not.
-	if FileAccess.file_exists(file) and not shipping:
+	if _is_saved(key) and not shipping:
 		_load_saved(key, "token:" + token, file)
 		return null
 	_queued[key] = true
@@ -586,6 +587,62 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 
 # ── Saved pictures ────────────────────────────────────────────────────────────
 
+## ── Which pictures are saved ─────────────────────────────────────────────────
+##
+## Asked of a list, not of the disk: FileAccess.file_exists was 0.13-0.17 ms a call
+## on a desk (4,700 files in the folder, an antivirus behind every lookup), a tile
+## asks three times as it is built and shown, and a page of 20 spent 12 ms of this
+## thread on it (2026-12-05, performance.md). The folder is listed once, on a
+## worker; until that is in, the disk is asked as before. This baker is the only
+## thing that writes or removes a picture here, and says so (_note_saved). A file
+## gone behind its back reads as "could not read" and is made again.
+var _saved: Dictionary = {}
+var _saved_listed := false
+## Written or removed while the listing ran: key -> there, laid over it when it lands.
+var _saved_since: Dictionary = {}
+
+
+func _list_saved() -> void:
+	var began := Time.get_ticks_msec()
+	# Held weakly: a menu torn down while the folder is read (a suite, a room change) is not
+	# kept by its listing, and the listing does not call into it.
+	var me: WeakRef = weakref(self)
+	BackgroundTask.start(func() -> void:
+		var names := DirAccess.get_files_at(DIR)
+		var baker := me.get_ref() as MenuThumbBaker
+		if baker != null:
+			baker._take_saved_list.call_deferred(names, began), false, "menu thumbnails listed")
+
+
+func _take_saved_list(names: PackedStringArray, began: int) -> void:
+	for file: String in names:
+		if file.ends_with(".png"):
+			_saved[file.trim_suffix(".png")] = true
+	for key: String in _saved_since:
+		if bool(_saved_since[key]):
+			_saved[key] = true
+		else:
+			_saved.erase(key)
+	_saved_since.clear()
+	_saved_listed = true
+	print("[Thumbs] %d saved pictures listed in %d ms (off this thread)" % [_saved.size(), Time.get_ticks_msec() - began])
+
+
+func _is_saved(key: String) -> bool:
+	if _saved_listed:
+		return _saved.has(key)
+	return FileAccess.file_exists(DIR.path_join(key + ".png"))
+
+
+func _note_saved(key: String, there: bool) -> void:
+	if not _saved_listed:
+		_saved_since[key] = there
+	elif there:
+		_saved[key] = true
+	else:
+		_saved.erase(key)
+
+
 func _load_saved(key: String, rom_path: String, file: String) -> void:
 	_loading[key] = true
 	set_process(true)
@@ -617,6 +674,7 @@ func _take_decoded(limit: int) -> void:
 			# Half written, or not a picture: bake it again next time it is asked for.
 			print("[Thumbs] could not read %s.png; it will be made again" % key)
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR.path_join(key + ".png")))
+			_note_saved(key, false)
 			continue
 		_keep(key, ImageTexture.create_from_image(img))
 		_stats["loaded"] = int(_stats["loaded"]) + 1
@@ -1166,6 +1224,9 @@ func _bake(job: Dictionary) -> void:
 	# Encoded off the main thread, written aside and renamed: a reader never
 	# meets half a PNG.
 	var file := ProjectSettings.globalize_path(DIR.path_join(key + ".png"))
+	# Said now, not when the write ends: until then its texture is held here (_keep, above), and
+	# a write that fails is found out by the read that follows it (_take_decoded), which says so.
+	_note_saved(key, true)
 	BackgroundTask.start(func() -> void:
 		var err := img.save_png(file + ".tmp")
 		if err == OK:

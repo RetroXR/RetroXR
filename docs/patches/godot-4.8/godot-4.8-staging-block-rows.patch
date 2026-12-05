@@ -1,0 +1,47 @@
+From 157c2dc24598ed3a6e8015a47823e9956851b0f6 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sat, 5 Dec 2026 04:58:33 -0800
+Subject: [PATCH] RenderingDevice: reserve a block-compressed texture's own
+ size of staging, not block_h times it
+
+_texture_initialize() sized each level's staging as pitch * height, where pitch is the bytes in one
+ROW OF BLOCKS and height is in pixels. A level holds height / block_h such rows, so every 4x4 block
+format (BC2-BC7, ETC2 RGBA8, ASTC 4x4) reserved four times its data and BC1 / ETC2 RGB twice. Only
+the real bytes were ever written; the rest was reserved and never used. A 2048x2048 BC7 texture with
+mipmaps (5.6 MiB) reserved 22.4 MiB, so the transfer worker that uploaded it created and KEPT a
+32 MiB staging buffer where 8 MiB holds it.
+
+Measured on Windows (RTX 5070 laptop) opening a menu page whose three 2048x2048 textures load on
+three workers at once, with Windows' free and zeroed page lists empty (memory "available" but all
+of it standby file cache, the usual state after a build or an update): the engine took one or two
+fresh 64 MiB host-visible blocks and one frame ran 85-113 ms (the render thread waiting in
+_wait_for_transfer_worker); with this, one 32 MiB block and 41-66 ms. With zeroed pages on hand
+neither stalls. Pictures drawn through both paths are identical.
+
+texture_update() and texture_get_data() reserve region_pitch * region_h the same way (in the
+per-frame staging blocks, which are reused); they are not changed here.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ servers/rendering/rendering_device.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index 7c068ef6bd..0249b88c8e 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -2264,7 +2264,10 @@ Error RenderingDevice::_texture_initialize(RID p_texture, uint32_t p_layer, cons
+ 				uint32_t pitch = get_compressed_image_format_pixels_shifted(texture->format, width * pixel_size * block_w);
+ 				uint32_t pitch_step = driver->api_trait_get(RDD::API_TRAIT_TEXTURE_DATA_ROW_PITCH_STEP);
+ 				pitch = STEPIFY(pitch, pitch_step);
+-				uint32_t to_allocate = get_compressed_image_format_pixels_shifted(texture->format, pitch * height);
++				// A level is height / block_h rows of blocks, each `pitch` bytes long. This reserved pitch * height, block_h
++				// times what a block-compressed level holds: a 2048x2048 BC7 texture with its mipmaps (5.6 MiB) took 22.4 MiB
++				// of staging, so the transfer worker that uploaded it kept a 32 MiB staging buffer instead of an 8 MiB one.
++				uint32_t to_allocate = pitch * (height / block_h);
+ 
+ 				if (copy_pass) {
+ 					const uint8_t *read_ptr_mipmap_layer = read_ptr_mipmap + (tight_mip_size / depth) * z;
+-- 
+2.55.0.windows.3
+

@@ -1375,7 +1375,7 @@ always did. Probe, the same machine and load, two runs a leg: that frame went 27
 no S3TC encoder: `[MediaArt] this build has no encoder` and art stays uncompressed (more VRAM,
 no stall).
 
-### A pipeline cache that is full (fixed in the engine, patch pending)
+### A pipeline cache that is full (a patch exists; NOT recommended as written, see the end)
 
 `user://vulkan/pipelines.forward_plus.<gpu>.cache` on an RTX 5070 laptop GPU stood at 98.8 MiB
 (103,584,784 bytes) and had not changed since it filled. Every launch compiled the same pipelines
@@ -1388,7 +1388,7 @@ nothing**, and Godot saves the cache only when it GROWS (its own FIXME in
 shaders long since edited away stay in it until it fills: a development machine fills it first,
 a player's in time.
 
-Fix (engine): `docs/patches/godot-4.8/godot-4.8-pso-cache-full.patch`, commit `cd938907a0` on the
+Fix (engine): `docs/patches/godot-4.8/godot-4.8-pso-cache-full.patch`, commit `121f2e8887` on the
 LOCAL branch `retroxr-4.8-pso-full-cache` (on ENGINE_COMMIT, NOT pushed, NOT yet in `series` or
 `ENGINE_COMMIT`: moving the engine is engine-patches.md's recipe). The Vulkan driver chains creation feedback into
 every graphics/compute pipeline and counts misses (`pipeline_cache_misses()`; -1 on drivers that
@@ -1398,6 +1398,32 @@ did NOT change, it is full: the file is removed (`[PSO] The pipeline cache is fu
 log) and the next launch builds a new one from what it uses. Measured, starting from the full
 cache: run 1 removed it (57 missed), run 2 started cold and saved 10.6 MiB, runs 3 and 4 missed 0
 and compiled nothing over 30 ms (16 before). One cold launch is the price, once.
+
+**The same verdict comes from a cache another BUILD wrote (2026-12-05), and removing it is right
+there too.** A cache the stock editor saved, loaded by the profiling build (the same commit plus
+this patch, so a Vulkan device with one more extension enabled): all 298 pipelines of a menu page
+missed and the cache took none (13.2 MiB, nowhere near full) -> removed; the next launch saved
+13.3 MiB and the one after missed 0. A renamed copy of the same build misses 0, so it is the
+build's device setup and not the exe's name. Stock never heals this: the cache does not grow, so
+it is never saved, and the build misses everything for ever. So the first launch after the patch
+lands removes the old cache once; a launch with no cache was no slower here (worst frame 35 ms
+against 29-45 with one), the driver's own disk cache serving it. The log line names both causes
+(`[PSO] The pipeline cache (N MiB) took none of the M pipelines ...`). A miss is not always a slow
+compile: only the full cache's 57 were (16 over 30 ms).
+
+**And the full cache no longer costs a frame (2026-12-05, the old file put back).** The 98.8 MiB
+file and a fresh 13.3 MiB one, alternated on the same build and route, two rounds: old 92-95
+missed, bytes unchanged, 10-11 late frames, worst 29-32 ms, last thing standing at 563-574 ms;
+fresh 0 missed, 9-10 late, worst 27-30 ms, 493-502 ms. So the old file is ~70 ms of a page's fill
+and no hitch. The hitches of 2026-12-04 needed BOTH the full cache and pipelines made at first
+draw on the render thread (the MSAA mismatch below); with those made at load, on the loaders'
+threads, a miss holds no frame. **The patch should not be applied as it stands:** its rule
+(missed and unchanged -> remove) fires on any cache the driver answers that way, the hit bit does
+not say a creation was slow (Khronos: set when the cache avoided most of the work; clear also
+means the driver's own cache served it), it compares a 32-bit hash where the investigation
+compared bytes, and nothing measured here still needs it. If it is ever wanted, the rule to write
+is one on COST (the feedback's `duration` summed over missed pipelines, across launches, the old
+file kept until a new one is shown to be better), not on the hit bit alone.
 
 ### What was left after those two (2026-12-05)
 
@@ -1440,34 +1466,91 @@ after the page opens.
 readied on a worker (`_load_copy`; ~1.5 ms a tile on the main thread to hand it over), its meshes,
 textures and shaders created there too. What is left on the main thread is the 2D tile: Controls
 enter the scene tree there and nowhere else. `_tile_rows` spends its 8 ms a frame (2 on a Quest) on
-2-3 tiles: **a tile is 3-3.5 ms** in an editor build with 295 mods (its picture's lookup 1 ms
-(`get_or_request_token`: `FileAccess.file_exists` 0.17 ms a call and the shipped-picture lookup),
-its three controls 0.8, the move from the row list into the flow 0.7, a color strip 1-2.5), plus
-`MenuTileStage._place` 1.5-7 ms a frame. That is nine frames of 16-28 ms. The page's own build
-(`_populate_systems_detail`, 25 ms: `add_child` of 20 rows 8, `card_count`'s two directory
-listings 4) is the one late frame flat tiles have too. Not done, in the order they would pay:
-build a tile once (it is built as a row Button, then moved and rebuilt as a tile); know which
-pictures exist from one directory listing a page instead of a `file_exists` a tile; a release
-build's GDScript is unmeasured here.
+2-3 tiles. **The tile build alone does not make a frame late** (flat tiles: the same build, one late
+frame, the page's own); with Live 3D the same 8 ms lands on frames that also place the things
+(`MenuTileStage.place`, 1.5-7 ms while they arrive), take them from the baker (~1.3 ms each) and
+draw them, and that is the nine or ten frames of 16-28 ms.
+
+**The 2D tile, measured part by part** (`MenuFrameCosts.totals()`, printed by the probe as
+`menu code over the fill`; the PSX page, 20 tiles, an editor build, 295 mods, page lists not
+drained): `tile rows` 78-79 ms a page, **3.9 ms a tile**:
+
+| part of a tile | ms a tile | what it is |
+|---|---|---|
+| entering the tree in its flow (`add_child`) | 1.27 | 18-21 nodes a tile; 0.3 of it the seven `node_added` listeners a probe has (the room has more) |
+| its picture (`get_or_request_token`) | 1.15 | first time a token is asked: which mods touch it 0.47 (with its log line), `file_exists` twice 0.3, the key, the shipped picture's request |
+| name, blank mark and picture controls | 0.53 | three controls and their theme overrides |
+| shown (`visible = true`) | 0.30 | it waited hidden as a row |
+| color strip or hold mark | 0.25-0.35 | a panel, a box and up to five swatches |
+| hole, signals, badges, leaving the row list | 0.2 | |
+
+and before any of that the page builds every row as a Button and adds it to the list
+(`_populate_systems_detail`, 14-19 ms in the one frame, 4 of it the listeners). Building a tile's
+contents BEFORE it enters the tree was tried and is no faster: the same cost moves into
+`add_child` (controls and strip 18 -> 11 ms a page, `add_child` 15-19 -> 25-27).
+
+**Fixed: which pictures are saved is read off one listing.** `FileAccess.file_exists` was
+0.13-0.17 ms a call (4,700 files in `user://menu_thumbs`, an antivirus behind each lookup) and a
+tile asks three times as it is built and shown. `MenuThumbBaker` lists the folder once on a worker
+(`_list_saved`; the disk is asked until that lands), and keeps the list as it writes and removes
+(`_note_saved`). Four rounds alternating with the disk asked: `tile rows` 71.6 / 84.7 / 75.7 /
+86.8 ms a page -> 61.7 / 61.1 / 76.7 / 67.9 (median 80 -> 65). `menu_layout_tests thumbs/saved`.
+
+**Not done, in the order they would pay** (each a change to how the page is built, not a tweak):
+a tile built ONCE, in its flow, instead of as a row that enters the list, is hidden, leaves it and
+enters again (the first entry, the hide and the show: ~1 ms a tile and most of the page's own late
+frame); the color strip as one drawn control instead of eight nodes (~0.5 ms a tile that has
+one); the `node_added` listeners, 2.5 us a call each, every node, every listener (a tile is ~20
+nodes and enters twice). And two costs of the STAGE that are not the tile's: every page's stage
+runs `_process` every frame and `place()` four times a second whether or not its list is in view
+(ten stages: 0.4 ms a frame and ~76 of a fill's 130 placings, hidden ones), and `place()` walks
+every tile in GDScript (~20 us a tile a call). Unmeasured on a Quest, where each is 3-4 times as
+much of a frame. A release build's GDScript is unmeasured here.
 
 **A material made in script has its shader set up on the main thread.** `shader_create_from_code`
 runs on the calling thread, and a material created outside a resource load reaches it through the
 idle `flush_changes`: one such, 26.5 ms on the main thread in a capture (`_load_from_cache` twice,
 12.5 ms each). Which material it was is not traced.
 
-**An upload stall that came and went (open).** In four runs in a row (three on the stock editor,
-one on the Tracy build), one frame 160-260 ms after the page opened ran 75-120 ms. Captured once: the render thread
-80 ms in `RenderingDevice::vertex_buffer_create` -> `_acquire_transfer_worker` ->
-`_wait_for_transfer_worker` (a blocking `vkWaitForFences`: a transfer worker whose staging buffer
-cannot fit the next upload submits and WAITS), a loading worker's `texture_create` 83 ms on the
-same kind of wait, both ending within a millisecond of three workers' `ShaderRD::_load_from_cache`
-(30-38 ms each, 12.5 uncontended), with a fresh 64 MiB host-visible VMA block allocated 10 ms
-before. Then it did not happen in the next 19 runs at the same settings, so whatever set it up
-was a state of the machine and not only of the page. Two things tried and NOT shown to matter: copies read
-two at a time instead of six (no stall in three runs, none in two of the three at six), and a large
-staging buffer given memory of its own instead of a slice of the 64 MiB block (profiling build
-only, `XENU_STAGING_SHARED=1` the control: no stall in five runs of EITHER leg). Until it can be
-made to happen on demand nothing is known to fix it; the capture recipe is above.
+**The 75-120 ms frame: fresh memory for upload staging, four times what the textures need (engine
+bug, patch pending).** In four runs in a row one frame 160-260 ms after the page opened ran
+75-120 ms, then not once in the next 19. What set it up is a state of the MACHINE: **Windows' free
+and zeroed page lists empty** (Task Manager still says 13-16 GiB "available", all of it standby
+file cache), the usual state after a build, a big copy or an update (the four stalled runs fell
+inside a Windows Update / Store run with VSS snapshots). Made to happen on demand, stock editor,
+alternating: lists drained (read files until `\Memory\Free & Zero Page List Bytes` is ~0) ->
+two frames of 92-118 and 114-125 ms in EVERY run; refilled (allocate, touch and free 10 GiB) ->
+none, worst 30-32 ms, three rounds. A memory hog leaving 1 GiB stalls too; 20 spinning threads and
+six writers of fake DLLs (CPU, disk and antivirus load) do not.
+
+What needs the memory: `RenderingDevice::_texture_initialize` sizes each level's staging as
+`pitch * height`, where `pitch` is the bytes in one ROW OF BLOCKS and `height` is in pixels. A
+level holds `height / block_h` such rows, so every 4x4 block format (BC2-BC7, ETC2 RGBA8, ASTC 4x4)
+reserves FOUR times its data, BC1 / ETC2 RGB twice (upstream master has the same line, 2026-12-05).
+Only the real bytes are written. A page's three 2048 x 2048 mod textures (5.6 MiB each with
+mipmaps: the PlayStation's and PS one's decal sheets, BC7, and the GunCon's normal map, BC5) load
+on three workers at once, each reserves 22.4 MiB, and each transfer worker creates and KEEPS a
+32 MiB staging buffer (`next_power_of_2`) where 8 MiB holds it: 96 MiB of host-visible memory, so
+VMA takes one or two fresh 64 MiB blocks from Windows mid-fill, and every thread touching new
+memory then (the staging copies, three workers' `ShaderRD::_load_from_cache`, 30-38 ms each
+against 12.5) waits on the kernel finding pages. The frame is the render thread in
+`vertex_buffer_create` -> `_acquire_transfer_worker` -> `_wait_for_transfer_worker`, a blocking
+`vkWaitForFences` on a worker's submitted upload.
+
+Fix (engine): `docs/patches/godot-4.8/godot-4.8-staging-block-rows.patch`, commit `157c2dc245` on
+the LOCAL branch `retroxr-4.8-staging-block-rows` (on ENGINE_COMMIT, NOT pushed, NOT in `series`):
+`to_allocate = pitch * (height / block_h)`. Profiling build, lists drained, three rounds
+alternating (`XENU_STAGING_LOOSE=1` there puts the old size back, the control): old 113 / 85 /
+97 + 91 ms with one or two 64 MiB host-visible blocks taken; fixed 45 / 66 / 43 ms, the page's own
+first frame the worst, one 32 MiB block. Pictures of the page through both paths are identical
+(`--live`, pixel for pixel). `texture_update` and `texture_get_data` reserve `region_pitch *
+region_h` the same way, in the per-frame staging blocks, which are reused: not changed. Tried
+first and NOT the cause: copies read two at a time instead of six, and a large staging buffer
+given memory of its own instead of a slice of the 64 MiB block (it still stalls: the cost is the
+fresh memory, wherever it is carved from). What is left under the drained lists is one fresh
+64 MiB DEVICE-local block (the textures themselves) and no late frame from it. **Reproducing a
+"came and went" hitch: look at the page lists before the run** (`typeperf "\Memory\Free & Zero
+Page List Bytes" -sc 1`); a run's own exit refills them, which is why a second run is clean.
 
 **Things with no copy yet** (`XENU_NO_TWINS=1` builds every one): 3.0-3.1 s to fill a page, worst
 frames 135-298 ms, 27-31 late. A real build needs the main thread as written (`_ready` runs only

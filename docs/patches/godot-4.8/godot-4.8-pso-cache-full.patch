@@ -1,4 +1,4 @@
-From cd938907a0bd1ce10acf41dcef402c97e4f3578b Mon Sep 17 00:00:00 2001
+From 121f2e8887b831f1103f859832e7c33289929b78 Mon Sep 17 00:00:00 2001
 From: Ryan McClelland <rymcclel@gmail.com>
 Date: Fri, 4 Dec 2026 23:51:29 -0800
 Subject: [PATCH] Vulkan: start a new pipeline cache when the driver stops
@@ -13,14 +13,22 @@ exit a cache that missed pipelines is serialized even when it did not grow and w
 bytes changed; one that missed pipelines and did not change is full, and is removed so the next
 launch builds a new one from what it uses.
 
+The same answer (pipelines missed, bytes unchanged) comes from a cache ANOTHER BUILD wrote: one
+saved by the engine without this change, loaded by one with it, missed all 298 pipelines of a
+menu page and took none (13.2 MiB, far from full); removed, the next launch saved 13.3 MiB and
+the one after missed 0. So the first launch after this change lands removes the old cache once.
+A launch with no cache was no slower here (worst frame 35 ms against 29-45 with one): the
+driver's own disk cache serves it. The log line says both causes.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
  .../vulkan/rendering_device_driver_vulkan.cpp | 33 +++++++++++++++++++
  .../vulkan/rendering_device_driver_vulkan.h   |  5 +++
- servers/rendering/rendering_device.cpp        | 27 ++++++++++++++-
+ servers/rendering/rendering_device.cpp        | 29 +++++++++++++++-
  servers/rendering/rendering_device.h          |  6 ++++
  servers/rendering/rendering_device_driver.h   |  2 ++
- 5 files changed, 72 insertions(+), 1 deletion(-)
+ 5 files changed, 74 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
 index ed0c36a892..c2bdb2572b 100644
@@ -133,7 +141,7 @@ index d123f31239..c6c4030958 100644
  	/*******************/
  	/**** RENDERING ****/
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index 7c068ef6bd..0a2c4fca47 100644
+index 7c068ef6bd..e4bafcc682 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
 @@ -8869,6 +8869,7 @@ Error RenderingDevice::initialize(RenderingContextDriver *p_context, DisplayServ
@@ -158,7 +166,7 @@ index 7c068ef6bd..0a2c4fca47 100644
  		} else {
  			float save_interval = GLOBAL_GET("rendering/rendering_device/pipeline_cache/save_chunk_size_mb");
  			must_save = difference > 0 && difference / (1024.0f * 1024.0f) >= save_interval;
-@@ -8945,16 +8951,35 @@ void RenderingDevice::_save_pipeline_cache(void *p_data) {
+@@ -8945,16 +8951,37 @@ void RenderingDevice::_save_pipeline_cache(void *p_data) {
  
  	self->_thread_safe_.lock();
  	Vector<uint8_t> cache_blob = self->driver->pipeline_cache_serialize();
@@ -172,9 +180,11 @@ index 7c068ef6bd..0a2c4fca47 100644
 +	if (blob_hash == self->pipeline_cache_file_hash) {
 +		int64_t missed = misses - self->pipeline_cache_misses_at_save;
 +		if (missed > 0) {
-+			// Pipelines were compiled that the cache does not have, and it took none of them: it is
-+			// full and will never take one. Start a new one next launch, which compiles what it uses.
-+			print_line(vformat("[PSO] The pipeline cache is full (%.1f MiB) and took none of the %d pipelines compiled this run: removed, so the next launch starts a new one (%s).",
++			// Pipelines were made that the cache does not have, and it took none of them. Seen two ways on
++			// NVIDIA: a cache that is full (98.8 MiB), and one another build of the engine wrote, with a
++			// different device setup (every pipeline missed and none was taken). Neither ever takes one,
++			// so start a new one next launch, which this build then finds everything in.
++			print_line(vformat("[PSO] The pipeline cache (%.1f MiB) took none of the %d pipelines this run made without it (it is full, or another build of the engine wrote it): removed, so the next launch starts a new one (%s).",
 +					cache_blob.size() / (1024.0f * 1024.0f), missed, self->pipeline_cache_file_path));
 +			DirAccess::remove_absolute(self->pipeline_cache_file_path);
 +			self->pipeline_cache_file_hash = 0;

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 281
+const EXPECTED_CASES := 286
 
 var _stage: Control = null
 
@@ -547,6 +547,34 @@ func _group_thumbs() -> void:
 	_eq(baker.get_or_request("snes", "C:/roms/snes/a.sfc", "A", false), null, "thumbs/and a tile is given no picture")
 	_eq(baker._queue.size(), 0, "thumbs/with nothing queued for one")
 	_ok(not baker.is_processing(), "thumbs/and the baker asleep")
+
+	# Which pictures are saved is read off one listing of the folder, not asked of the disk a tile
+	# at a time. A baker of its own, never in the tree: its listing is the one handed to it here.
+	var lister := MenuThumbBaker.new()
+	var probe_key := "zz_menu_layout_tests_saved"
+	var probe_file := ProjectSettings.globalize_path(MenuThumbBaker.DIR.path_join(probe_key + ".png"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.DIR))
+	var made := FileAccess.open(probe_file, FileAccess.WRITE)
+	if made != null:
+		made.store_string("not a picture")
+		made.close()
+	_ok(lister._is_saved(probe_key) and not lister._is_saved("zz_no_such_picture"),
+		"thumbs/saved: before the folder is listed, the disk is asked")
+	lister._note_saved("zz_written_meanwhile", true)
+	lister._note_saved("zz_removed_meanwhile", false)
+	lister._take_saved_list(PackedStringArray(["zz_listed.png", "zz_removed_meanwhile.png", "wanted.json", "zz_half.png.tmp"]), 0)
+	_ok(lister._is_saved("zz_listed") and not lister._is_saved(probe_key),
+		"thumbs/saved: once listed, the list answers and the disk is not asked")
+	_ok(not lister._is_saved("wanted") and not lister._is_saved("zz_half") and not lister._is_saved("zz_half.png"),
+		"thumbs/saved: only whole pictures are on it")
+	_ok(lister._is_saved("zz_written_meanwhile") and not lister._is_saved("zz_removed_meanwhile"),
+		"thumbs/saved: what was written or removed while the folder was read is laid over the listing")
+	lister._note_saved("zz_listed", false)
+	lister._note_saved("zz_new", true)
+	_ok(not lister._is_saved("zz_listed") and lister._is_saved("zz_new"),
+		"thumbs/saved: and a picture written or removed after is on it at once")
+	DirAccess.remove_absolute(probe_file)
+	lister.free()
 
 	var key := baker._key_for("psx", "C:/roms/psx/a.chd", false)
 	_eq(baker._key_for("psx", "C:/roms/psx/a.chd", false), key, "thumbs/a game's picture has one key")
