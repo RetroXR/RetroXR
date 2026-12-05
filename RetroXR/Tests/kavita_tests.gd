@@ -31,6 +31,7 @@ func _ready() -> void:
 	_browser()
 	_profiles()
 	_cache()
+	_art()
 	await _stream()
 	_finish()
 
@@ -155,6 +156,47 @@ func _client() -> void:
 	_ok(not res.ok and not FileAccess.file_exists(out) and not FileAccess.file_exists(out + ".part"),
 		"client/ a refused download leaves no file or .part")
 
+	# A token runs out (a JWT; Kavita's last hours): the next 401 on it is a new
+	# exchange. The first version never exchanged again for that server, so every
+	# call failed until the app restarted.
+	var state := {"n": 0, "valid": ""}
+	srv = MultiServer.new()
+	srv.start(func(head: String) -> String:
+		if head.begins_with("POST /api/Plugin/authenticate?apiKey=KEY5&"):
+			state.n += 1
+			state.valid = "T%d" % state.n
+			return _reply(200, '{"token":"%s"}' % state.valid)
+		if not str(state.valid).is_empty() and head.contains("Authorization: Bearer %s" % state.valid):
+			return _reply(200, "[]")
+		return _reply(401, ""))
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	cfg.auth_key = "KEY5"
+	res = await KavitaClient.request_json(self, cfg, "/api/Library/libraries")
+	_ok(res.ok, "client/ an older server gives a token", str(res))
+	state.valid = ""
+	res = await KavitaClient.request_json(self, cfg, "/api/Library/libraries")
+	srv.stop()
+	_ok(res.ok and int(state.n) == 2, "client/ a token that ran out is exchanged for a new one",
+		"%s, %d exchanges" % [str(res), int(state.n)])
+
+	# An exchange that got no answer (a 5xx here) is not a refusal: the next call tries again.
+	var tries := {"n": 0}
+	srv = MultiServer.new()
+	srv.start(func(head: String) -> String:
+		if head.begins_with("POST /api/Plugin/authenticate?apiKey=KEY6&"):
+			tries.n += 1
+			return _reply(500, "") if int(tries.n) == 1 else _reply(200, '{"token":"U1"}')
+		if head.contains("Authorization: Bearer U1"):
+			return _reply(200, "[]")
+		return _reply(401, ""))
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	cfg.auth_key = "KEY6"
+	res = await KavitaClient.request_json(self, cfg, "/api/Library/libraries")
+	_ok(not res.ok, "client/ a server error on the exchange fails that call")
+	res = await KavitaClient.request_json(self, cfg, "/api/Library/libraries")
+	srv.stop()
+	_ok(res.ok, "client/ and the next call exchanges again, as it was no refusal", str(res))
+
 
 func _comic() -> void:
 	var png := Image.create(2, 2, false, Image.FORMAT_RGBA8)
@@ -164,6 +206,10 @@ func _comic() -> void:
 	_eq(KavitaClient.image_extension(png_bytes), "png", "comic/ a PNG is known by its bytes")
 	_eq(KavitaClient.image_extension(jpg_bytes), "jpg", "comic/ a JPEG is known by its bytes")
 	_eq(KavitaClient.image_extension("not an image at all".to_utf8_buffer()), "", "comic/ text is no image")
+	var gif_bytes := PackedByteArray([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 2, 0, 2, 0, 0, 0, 0, 0x3B])
+	_eq(KavitaClient.image_extension(gif_bytes), "gif", "comic/ a GIF is known by its bytes")
+	_eq(KavitaClient.image_extension("BM------------".to_ascii_buffer()), "bmp", "comic/ a BMP is known by its bytes")
+	_eq(KavitaClient.image_extension(PackedByteArray([0, 0, 0, 0x1C]) + "ftypavif----".to_ascii_buffer()), "avif", "comic/ an AVIF is known by its bytes")
 
 	var cfg := KavitaConfig.new()
 	cfg.enabled = true
@@ -173,6 +219,12 @@ func _comic() -> void:
 		if head.contains("chapterId=5&page=0&") and head.contains("apiKey=CK"):
 			return _reply_bytes(200, png_bytes)
 		if head.contains("chapterId=5&page=1&") and head.contains("apiKey=CK"):
+			return _reply_bytes(200, jpg_bytes)
+		if head.contains("chapterId=6&page=0&"):
+			return _reply_bytes(200, png_bytes)
+		if head.contains("chapterId=6&page=1&"):
+			return _reply_bytes(200, gif_bytes)
+		if head.contains("chapterId=6&page=2&"):
 			return _reply_bytes(200, jpg_bytes)
 		return _reply(404, ""))
 	cfg.base_url = "http://127.0.0.1:%d" % srv.port
@@ -188,6 +240,15 @@ func _comic() -> void:
 	_eq(zip.read_file("0001.png"), png_bytes, "comic/ a page's bytes as served")
 	zip.close()
 	_eq(seen, [[1, 2], [2, 2]], "comic/ progress after each page")
+	DirAccess.remove_absolute(out)
+	# A page the reader cannot draw (a GIF) is left out, and the rest kept: the
+	# first version failed the whole download on it.
+	res = await KavitaClient.fetch_comic_as_cbz(self, cfg, 6, 3, out)
+	_ok(res.ok and int(res.get("skipped", 0)) == 1, "comic/ a GIF page does not fail the download", str(res))
+	zip = ZIPReader.new()
+	_ok(zip.open(out) == OK and zip.get_files() == PackedStringArray(["0001.png", "0003.jpg"]),
+		"comic/ and is left out, the pages either side kept")
+	zip.close()
 	DirAccess.remove_absolute(out)
 	# A missing page fails the whole book, and leaves nothing behind.
 	res = await KavitaClient.fetch_comic_as_cbz(self, cfg, 5, 3, out)
@@ -283,6 +344,21 @@ func _cache() -> void:
 func _stream() -> void:
 	_eq(KavitaPages.chapter_of(KavitaPages.path_for(42)), 42, "stream/ a chapter id round trips through its path")
 	_ok(not KavitaPages.is_remote("C:/books/a.cbz"), "stream/ a file is not a stream")
+	_eq(KavitaPages.chapter_of(KavitaPages.path_for(42, "1234:2026-01-01")), 42, "stream/ and with its revision")
+	_eq(KavitaPages.revision_of(KavitaPages.path_for(42, "1234:2026-01-01")), "1234:2026-01-01".md5_text().left(12),
+		"stream/ the revision rides in the path")
+	var on_a := KavitaPages.new()
+	on_a.config.base_url = "http://a.example"
+	on_a.chapter_id = 12
+	var on_b := KavitaPages.new()
+	on_b.config.base_url = "http://b.example"
+	on_b.chapter_id = 12
+	_ok(on_a.cache_key() != on_b.cache_key(), "stream/ chapter 12 on two servers is two page caches")
+	var newer := KavitaPages.new()
+	newer.config.base_url = "http://a.example"
+	newer.chapter_id = 12
+	newer.revision = "changed"
+	_ok(on_a.cache_key() != newer.cache_key(), "stream/ and a replaced file is a new one")
 	var red := Image.create(20, 30, false, Image.FORMAT_RGBA8)
 	red.fill(Color.RED)
 	var blue := Image.create(20, 30, false, Image.FORMAT_RGBA8)
@@ -321,6 +397,8 @@ func _stream() -> void:
 		"stream/ a page is fetched, decoded and shown")
 	var cached := FileAccess.file_exists(book._cache_dir + "page_001.png") or FileAccess.file_exists(book._cache_dir + "page_001.etc2")
 	_ok(cached, "stream/ and kept in the page cache for next time")
+	_ok(book._cache_dir.begins_with("user://pdf_cache/" + book._remote.cache_key()),
+		"stream/ under the server's and version's name, not the chapter id's", book._cache_dir)
 	var cache_dir := book._cache_dir
 	book.queue_free()
 	srv.stop()
@@ -328,6 +406,34 @@ func _stream() -> void:
 	for f: String in DirAccess.get_files_at(cache_dir):
 		DirAccess.remove_absolute(cache_dir.path_join(f))
 	DirAccess.remove_absolute(cache_dir)
+
+
+## The cover cache keeps its fetches when the Books tab takes the list out and puts
+## it back (every rebuild), and lets go of them only when freed.
+func _art() -> void:
+	var cfg := KavitaConfig.new()
+	cfg.base_url = "http://127.0.0.1:9"
+	cfg.auth_key = "AK"
+	var holder := Node.new()
+	add_child(holder)
+	var art := KavitaArtCache.new()
+	art.setup(cfg)
+	holder.add_child(art)
+	var part := "user://__kavita_art_test.img.part"
+	var f := FileAccess.open(part, FileAccess.WRITE)
+	f.store_string("half a cover")
+	f.close()
+	var http := HTTPRequest.new()
+	http.download_file = part
+	art.add_child(http)
+	art._active["k"] = http
+	holder.remove_child(art)
+	holder.add_child(art)
+	_ok(art._active.has("k") and is_instance_valid(http), "art/ a tab rebuild keeps the covers in flight")
+	art.free()
+	_ok(not FileAccess.file_exists(part), "art/ freed, a cover in flight leaves no .part behind")
+	DirAccess.remove_absolute(part)
+	holder.free()
 
 
 static func _reply_bytes(code: int, body: PackedByteArray) -> String:

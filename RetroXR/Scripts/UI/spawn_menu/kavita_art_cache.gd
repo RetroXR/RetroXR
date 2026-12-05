@@ -66,14 +66,25 @@ func _process(_delta: float) -> void:
 		_start_fetch(_queue.pop_front())
 
 
-func _exit_tree() -> void:
+## Torn down when FREED, never on leaving the tree: SpawnView takes the browser
+## out and puts it back on every Books tab rebuild, and a teardown in _exit_tree
+## cancelled the covers in flight each time, left their HTTPRequests and .part
+## files behind, and kept those rows blank until they were bound again.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
 	# Every pool task is waited on: one left unclaimed outlives GDScript at quit.
 	for key: String in _decoding.keys():
 		WorkerThreadPool.wait_for_task_completion(_decoding[key])
 	_decoding.clear()
+	var cancelled := 0
 	for http: HTTPRequest in _active.values():
 		if is_instance_valid(http):
 			http.cancel_request()
+			DirAccess.remove_absolute(http.download_file)
+			cancelled += 1
+	if cancelled > 0 or not _queue.is_empty():
+		print("[Kavita] cover cache freed: %d fetches cancelled, %d not started" % [cancelled, _queue.size()])
 	_active.clear()
 	_queue.clear()
 
@@ -134,15 +145,9 @@ func _start_decode(key: String, kind: String, id: int, path: String) -> void:
 ## Pool thread. Kavita stores covers as PNG, JPEG or WebP, so the format is read
 ## from the bytes, never from a file name.
 func _decode_task(key: String, kind: String, id: int, path: String) -> void:
-	var bytes := FileAccess.get_file_as_bytes(path)
-	var img := Image.new()
-	var err := ERR_FILE_UNRECOGNIZED
-	match KavitaClient.image_extension(bytes):
-		"png": err = img.load_png_from_buffer(bytes)
-		"jpg": err = img.load_jpg_from_buffer(bytes)
-		"webp": err = img.load_webp_from_buffer(bytes)
+	var img := KavitaClient.decode_image(FileAccess.get_file_as_bytes(path))
 	_decoded_mutex.lock()
-	_decoded.append({"key": key, "kind": kind, "id": id, "image": img if err == OK else null})
+	_decoded.append({"key": key, "kind": kind, "id": id, "image": img})
 	_decoded_mutex.unlock()
 
 

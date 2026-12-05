@@ -660,7 +660,9 @@ func _load_remote(path: String, generation: int) -> void:
 	_apply_reading_direction()
 	_base_height = _export_height
 	_base_width = _export_height * (_page_width / maxf(_page_height, 1.0))
-	_cache_dir = "user://pdf_cache/" + path.md5_text() + ("_half/" if half_page_mode else "/")
+	# The server, the chapter and its version: a chapter id alone is only unique on
+	# its own server (KavitaPages.cache_key).
+	_cache_dir = "user://pdf_cache/" + remote.cache_key() + ("_half/" if half_page_mode else "/")
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 	_start_closed()
 	_apply_dimensions()
@@ -707,7 +709,7 @@ func _load_cbz(path: String) -> void:
 		return
 
 	# Filter entries to supported image types, sort naturally
-	var IMAGE_EXTS := ["jpg", "jpeg", "png", "webp"]
+	var IMAGE_EXTS := ["jpg", "jpeg", "png", "webp", "bmp"]
 	var entries: Array[String] = []
 	for entry: String in reader.get_files():
 		if entry.get_extension().to_lower() in IMAGE_EXTS:
@@ -776,6 +778,8 @@ func _decode_cbz_page(page_index: int) -> Image:
 		decode_err = img.load_png_from_buffer(data)
 	elif ext == "webp":
 		decode_err = img.load_webp_from_buffer(data)
+	elif ext == "bmp":
+		decode_err = img.load_bmp_from_buffer(data)
 	else:  # jpg / jpeg
 		decode_err = img.load_jpg_from_buffer(data)
 	if decode_err != OK:

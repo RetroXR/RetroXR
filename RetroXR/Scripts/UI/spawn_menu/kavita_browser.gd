@@ -569,7 +569,7 @@ func _bind_book_row(row: Control, index: int) -> void:
 		if bool(book.get("streams", false)):
 			# Read straight off the server; the download button keeps a copy.
 			main.tooltip_text = "Read from Kavita without downloading"
-			main.pressed.connect(_open_book.bind(book, KavitaPages.path_for(id)))
+			main.pressed.connect(_open_book.bind(book, KavitaPages.path_for(id, str(book.revision))))
 		else:
 			main.tooltip_text = "Download from Kavita (%s)" % ByteSize.human(int(book.bytes))
 			main.pressed.connect(_enqueue.bind(book))
@@ -659,7 +659,9 @@ func _pump() -> void:
 	_active_id = 0
 	if res.ok:
 		print("[Kavita] chapter %d downloaded to %s" % [int(book.id), book.path])
-		Activity.done(key, "downloaded")
+		var skipped := int(res.get("skipped", 0))
+		Activity.done(key, "downloaded" if skipped == 0 else
+			"downloaded, %d page%s in a format the reader cannot show left out" % [skipped, "" if skipped == 1 else "s"])
 		KavitaCache.touch(str(book.path))
 		var keep := open_book_paths(self)
 		keep.append(str(book.path))
