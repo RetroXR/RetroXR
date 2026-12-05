@@ -22,6 +22,9 @@ static var _bearer_for := ""
 static var _refused_for := ""
 ## Formats a page or cover can be decoded in here (Godot's loaders).
 const DECODABLE := ["png", "jpg", "webp", "bmp"]
+## Comic pages asked for at once, and how far ahead of the page being written.
+const COMIC_FETCHES := 4
+const COMIC_AHEAD := 8
 
 
 ## {ok, code, error, data} for a JSON endpoint. `host` parents the HTTPRequest.
@@ -62,19 +65,45 @@ static func fetch_comic_as_cbz(host: Node, cfg: KavitaConfig, chapter_id: int, p
 		return {"ok": false, "code": 0, "error": "Kavita gave no page count", "data": null}
 	var skipped := 0
 	var part := path + ".part"
-	var page_tmp := path + ".page"
 	var zip := ZIPPacker.new()
 	if zip.open(part) != OK:
 		return {"ok": false, "code": 0, "error": "could not write the file", "data": null}
-	print("[Kavita] chapter %d: fetching %d pages into a CBZ" % [chapter_id, pages])
-	var res: Dictionary = {"ok": true, "code": 200, "error": "", "data": null}
-	for page in pages:
+	print("[Kavita] chapter %d: fetching %d pages into a CBZ, %d at a time" % [chapter_id, pages, COMIC_FETCHES])
+	var t0 := Time.get_ticks_msec()
+	# Pages are asked for COMIC_FETCHES at a time (one at a time was 52 s for 69
+	# pages from a Raspberry Pi: every page waited out a whole round trip), and
+	# written to the ZIP strictly in order as each next one lands. Fetches run at
+	# most COMIC_AHEAD pages past the writer, so a slow page holds few in memory.
+	var state := {"next": 0, "active": 0, "landed": {}}
+	var fetch_one := func(page: int) -> void:
+		var tmp := "%s.page%d" % [path, page]
 		# apiKey in the query as well as the header: Kavita's image endpoints read it there.
-		res = await _send(host, cfg, "/api/Reader/image?chapterId=%d&page=%d&extractPdf=false&apiKey=%s"
-			% [chapter_id, page, cfg.auth_key.uri_encode()], HTTPClient.METHOD_GET, null, page_tmp, 60.0)
-		if not res.ok:
+		var got: Dictionary = await _send(host, cfg, "/api/Reader/image?chapterId=%d&page=%d&extractPdf=false&apiKey=%s"
+			% [chapter_id, page, cfg.auth_key.uri_encode()], HTTPClient.METHOD_GET, null, tmp, 60.0)
+		got["bytes"] = FileAccess.get_file_as_bytes(tmp) if got.ok else PackedByteArray()
+		DirAccess.remove_absolute(tmp)
+		state.landed[page] = got
+		state.active -= 1
+	var res: Dictionary = {"ok": true, "code": 200, "error": "", "data": null}
+	var page := 0
+	while page < pages:
+		while int(state.active) < COMIC_FETCHES and int(state.next) < pages and int(state.next) - page < COMIC_AHEAD:
+			state.active += 1
+			fetch_one.call(int(state.next))
+			state.next += 1
+		if not (state.landed as Dictionary).has(page):
+			if not is_instance_valid(host) or not host.is_inside_tree():
+				res = {"ok": false, "code": 0, "error": "menu closed", "data": null}
+				break
+			await host.get_tree().process_frame
+			continue
+		var got: Dictionary = state.landed[page]
+		(state.landed as Dictionary).erase(page)
+		if not got.ok:
+			res = got
+			res.erase("bytes")
 			break
-		var bytes := FileAccess.get_file_as_bytes(page_tmp)
+		var bytes: PackedByteArray = got.bytes
 		var ext := image_extension(bytes)
 		if ext.is_empty():
 			res = {"ok": false, "code": 0, "error": "page %d is not an image" % (page + 1), "data": null}
@@ -85,16 +114,19 @@ static func fetch_comic_as_cbz(host: Node, cfg: KavitaConfig, chapter_id: int, p
 			skipped += 1
 			print("[Kavita] chapter %d page %d is a %s, which the reader cannot show: left out"
 				% [chapter_id, page + 1, ext.to_upper()])
-			if on_progress.is_valid():
-				on_progress.call(page + 1, pages)
-			continue
-		zip.start_file("%04d.%s" % [page + 1, ext])
-		zip.write_file(bytes)
-		zip.close_file()
+		else:
+			zip.start_file("%04d.%s" % [page + 1, ext])
+			zip.write_file(bytes)
+			zip.close_file()
+		page += 1
 		if on_progress.is_valid():
-			on_progress.call(page + 1, pages)
+			on_progress.call(page, pages)
 	zip.close()
-	DirAccess.remove_absolute(page_tmp)
+	if res.ok:
+		print("[Kavita] chapter %d: %d pages in %d ms" % [chapter_id, pages, Time.get_ticks_msec() - t0])
+	else:
+		# Fetches still in flight finish on their own and remove their own files.
+		print("[Kavita] chapter %d stopped at page %d: %s" % [chapter_id, page + 1, res.error])
 	if not res.ok:
 		DirAccess.remove_absolute(part)
 		return res

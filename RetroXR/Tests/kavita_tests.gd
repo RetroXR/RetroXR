@@ -212,6 +212,12 @@ func _comic() -> void:
 	_eq(KavitaClient.image_extension("BM------------".to_ascii_buffer()), "bmp", "comic/ a BMP is known by its bytes")
 	_eq(KavitaClient.image_extension(PackedByteArray([0, 0, 0, 0x1C]) + "ftypavif----".to_ascii_buffer()), "avif", "comic/ an AVIF is known by its bytes")
 
+	# Ten pages, each its own colour: several are in flight at once.
+	var many: Array[PackedByteArray] = []
+	for k in 10:
+		var im := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		im.fill(Color(k / 10.0, 0.5, 0.5))
+		many.append(im.save_png_to_buffer())
 	var cfg := KavitaConfig.new()
 	cfg.enabled = true
 	cfg.auth_key = "CK"
@@ -221,6 +227,9 @@ func _comic() -> void:
 			return _reply_bytes(200, png_bytes)
 		if head.contains("chapterId=5&page=1&") and head.contains("apiKey=CK"):
 			return _reply_bytes(200, jpg_bytes)
+		for k in 10:
+			if head.contains("chapterId=9&page=%d&" % k):
+				return _reply_bytes(200, many[k])
 		if head.contains("chapterId=6&page=0&"):
 			return _reply_bytes(200, png_bytes)
 		if head.contains("chapterId=6&page=1&"):
@@ -241,6 +250,16 @@ func _comic() -> void:
 	_eq(zip.read_file("0001.png"), png_bytes, "comic/ a page's bytes as served")
 	zip.close()
 	_eq(seen, [[1, 2], [2, 2]], "comic/ progress after each page")
+	DirAccess.remove_absolute(out)
+	# Fetched four at a time, written in page order, every page its own bytes.
+	res = await KavitaClient.fetch_comic_as_cbz(self, cfg, 9, 10, out)
+	zip = ZIPReader.new()
+	var in_order: bool = res.ok and zip.open(out) == OK and zip.get_files().size() == 10
+	if in_order:
+		for k in 10:
+			in_order = in_order and zip.get_files()[k] == "%04d.png" % (k + 1) and zip.read_file(zip.get_files()[k]) == many[k]
+	zip.close()
+	_ok(in_order, "comic/ ten pages fetched several at a time land in order, each its own", str(res))
 	DirAccess.remove_absolute(out)
 	# A page the reader cannot draw (a GIF) is left out, and the rest kept: the
 	# first version failed the whole download on it.
