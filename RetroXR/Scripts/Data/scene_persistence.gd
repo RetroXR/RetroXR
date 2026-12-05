@@ -343,6 +343,8 @@ const PS2_DTERMINAL_CABLE_SCENE := "res://Scenes/Objects/cables/ps2_dterminal_ca
 const BALUN_SCENE := "res://Scenes/Objects/cables/balun_75_300.tscn"
 const TRANSFORMER_300_75_SCENE := "res://Scenes/Objects/cables/transformer_300_75.tscn"
 const COAX_CABLE_SCENE := "res://Scenes/Objects/cables/coax_cable.tscn"
+## A loose phono-to-phono RF lead: a console's RF OUT jack to a switch box's GAME jack.
+const RF_GAME_CABLE_SCENE := "res://Scenes/Objects/cables/rf_game_cable.tscn"
 ## Switch boxes with a GAME jack for a console's fixed RF lead (RfGameSwitch).
 const ATARI_SWITCH_BOX_SCENE := "res://Scenes/Objects/appliances/atari_switch_box.tscn"
 const ATARI_CX522_SCENE := "res://Scenes/Objects/appliances/atari_cx522.tscn"
@@ -591,6 +593,7 @@ const LEAD_SCENES := {
 	"balun_75_300": BALUN_SCENE,
 	"transformer_300_75": TRANSFORMER_300_75_SCENE,
 	"coax_cable": COAX_CABLE_SCENE,
+	"rf_game_cable": RF_GAME_CABLE_SCENE,
 	"atari_switch_box": ATARI_SWITCH_BOX_SCENE,
 	"atari_cx522": ATARI_CX522_SCENE,
 	"f_to_iec_adapter": F_TO_IEC_ADAPTER_SCENE,

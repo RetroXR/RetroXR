@@ -1272,6 +1272,8 @@ const ELECTRONICS := [
 	["300-75 Ohm Transformer", "transformer_300_75"],
 	# A male F plug at each end: an F socket to a set's F aerial socket.
 	["Coax Cable", "coax_cable"],
+	# A phono plug at each end: a console's RF OUT jack (an Intellivision's) to a switch box's GAME jack.
+	["RF Game Cable", "rf_game_cable"],
 	# An F-type lead into a PAL set's Belling-Lee aerial socket.
 	["F to Belling-Lee Adapter", "f_to_iec_adapter"],
 	["3.5 mm Cable",   "trs_cable"],
