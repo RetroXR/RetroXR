@@ -396,6 +396,12 @@ func _group_builtin() -> void:
 
 	# The control is the same model with nothing listed. It must look like any N64.
 	var plain := await _clone_console([])
+	var plain_spec := {}
+	plain._stamp_builtin_units(plain_spec)
+	_ok(not plain_spec.has("builtin_units"), "builtin/ a console with none built in stamps nothing")
+	_ok(plain._builtin_units_match({}), "builtin/ and boots against a host with none")
+	_ok(not plain._builtin_units_match({"builtin_units": ["expansion_pak"]}),
+		"builtin/ but not against a host with the memory built in")
 	_ok(plain.get_node_or_null("ExpansionSocket") != null, "builtin/ with nothing built in the console has its bay socket")
 	_eq(Array(plain.expansion_ids()), ["jumper_pak"], "builtin/ and a fresh one seats a Jumper Pak")
 	_eq(_pak_pins(plain), "True/disabled", "builtin/ and the core runs with 4 MB")
@@ -412,6 +418,26 @@ func _group_builtin() -> void:
 	var jumper := await _unit("jumper_pak")
 	_ok(not clone.expansion_hardware().accepts_unit(pak, ""), "builtin/ it takes no Expansion Pak")
 	_ok(not clone.expansion_hardware().accepts_unit(jumper, ""), "builtin/ and no Jumper Pak")
+	# A live join (a probe's, a MOUNT_ABOVE join) is refused, never freed: only a save
+	# restore sets a unit aside.
+	clone.restore_expansion(pak)
+	await _wait(5)
+	_ok(is_instance_valid(pak) and pak.get_host() == null,
+		"builtin/ a live join of the built-in kind is refused and the unit stays in the room")
+	_ok(not pak.can_hold_things(), "builtin/ an Expansion Pak can hold nothing")
+	# The cached list is the console's, not the caller's.
+	var copy := clone.expansion_hardware().builtin_ids()
+	copy.append("jumper_pak")
+	_eq(Array(clone.expansion_hardware().builtin_ids()), ["expansion_pak"],
+		"builtin/ a caller changing the list it was given changes nothing")
+	# Netplay: each peer pins the core from its own model, so the host's list goes
+	# with the boot and a peer whose model differs is refused.
+	var spec := {}
+	clone._stamp_builtin_units(spec)
+	_eq(spec.get("builtin_units"), ["expansion_pak"], "builtin/ the host's built-in units go with the boot")
+	_ok(clone._builtin_units_match(spec), "builtin/ a peer with the same built-in units boots")
+	_ok(not clone._builtin_units_match({}), "builtin/ a host with none refuses this peer")
+	_ok(clone.net_boot_failure.contains("built in"), "builtin/ and says why", clone.net_boot_failure)
 	_ok(clone.get_node_or_null("ExpansionFoot") != null, "builtin/ it still stands on a 64DD")
 	var dd := await _unit("nintendo_64dd")
 	await _bolt(clone, dd)
@@ -438,6 +464,18 @@ func _group_builtin() -> void:
 		{"id": 2, "type": "expansion", "expansion_id": "expansion_pak", "position": [40.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
 		{"id": 3, "type": "expansion", "expansion_id": "jumper_pak", "position": [40.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
 	])
+	# The same room again, with the lid on the bay and two Jumper Paks.
+	var room2 := Node3D.new()
+	add_child(room2)
+	_spawned.append(room2)
+	var back2 := ScenePersistence.new().instantiate_objects(room2, [
+		{"id": 1, "type": "system", "systemid": "n64", "model_id": _BUILTIN_MODEL,
+			"position": [60.0, 1.0, 0.0], "rotation": [0.0, 0.0, 0.0], "expansions": [2, 3],
+			"expansion_cover": 4, "ignore_gravity": true},
+		{"id": 2, "type": "expansion", "expansion_id": "jumper_pak", "position": [60.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
+		{"id": 3, "type": "expansion", "expansion_id": "jumper_pak", "position": [60.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
+		{"id": 4, "type": "expansion_cover", "position": [60.0, 1.05, 0.0], "rotation": [0.0, 0.0, 0.0]},
+	])
 	var saved := back.get(1) as RetroSystem
 	var saved_jumper := back.get(3) as RetroExpansion
 	var saved_pak: Variant = back.get(2)
@@ -450,6 +488,19 @@ func _group_builtin() -> void:
 	if saved != null and is_instance_valid(saved_jumper):
 		var local := saved.global_transform.affine_inverse() * saved_jumper.global_position
 		_ok(local.x > saved.body_aabb().end.x, "builtin/ and set down beside the console", str(local))
+	var saved2 := back2.get(1) as RetroSystem
+	var j1 := back2.get(2) as RetroExpansion
+	var j2 := back2.get(3) as RetroExpansion
+	var lid := back2.get(4) as Node3D
+	_ok(is_instance_valid(lid) and saved2.get_expansion_cover() == null,
+		"builtin/ a saved lid over the built-in bay is on no bay")
+	if is_instance_valid(lid):
+		var lid_local := saved2.global_transform.affine_inverse() * lid.global_position
+		_ok(lid_local.x > saved2.body_aabb().end.x, "builtin/ and is set down beside the console, not left where the bay was", str(lid_local))
+	if is_instance_valid(j1) and is_instance_valid(j2):
+		var a := saved2.global_transform.affine_inverse() * j1.global_position
+		var b := saved2.global_transform.affine_inverse() * j2.global_position
+		_ok(absf(a.x - b.x) >= j1.size().x, "builtin/ two units set down in one restore do not start inside each other", "%s %s" % [a, b])
 	_BUILTIN_FIXTURE.listed = []
 	SystemModelRegistry.drop_mod(_BUILTIN_OWNER)
 	await _clear()

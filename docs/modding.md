@@ -683,7 +683,10 @@ A fresh console gets nothing in that socket and no cover over it. On an N64 that
 no Jumper Pak and no bay lid. The game ignores an id that is not a unit with a socket
 on your console's system and logs a warning. When a room saved
 with an older version of your model loads, a unit of the built-in kind in that socket
-is removed. Any other unit there is set down beside the console.
+is removed when nothing can be in it (a pak). Any other unit there, and a lid or cover
+over that socket, is set down beside the console. In a netplay session every player
+needs the same version of your model: a peer whose console lists different built-in
+units is refused, because its core would be told different hardware.
 
 ## Rooms, props, cabinets and controllers
 

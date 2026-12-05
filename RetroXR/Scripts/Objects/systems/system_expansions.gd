@@ -44,6 +44,9 @@ var _units: Array[RetroExpansion] = []
 ## builtin_ids() fills these from the model the first time it is asked.
 var _builtin: Array[String] = []
 var _builtin_read := false
+## How far along the console's +X side the next thing set aside goes past its
+## edge (_set_down_beside), so two set down in one restore do not start inside each other.
+var _aside_along := 0.0
 
 
 func setup(host: RetroSystem) -> void:
@@ -239,11 +242,20 @@ func expansion_cover() -> Node3D:
 
 
 ## Put a saved lid back on. The host builds the bay first (restore_expansion_cover).
+## A room saved before the model listed a built-in unit for the bay has a lid on a
+## bay this console no longer has: it is set down beside the console, not left
+## hanging where the bay was.
 func restore_expansion_cover(cover: Node3D) -> void:
+	if cover == null:
+		return
 	var model := _host.get_model()
 	var zone := model.expansion_cover_slot() if model != null else null
-	if zone != null and cover != null:
+	if zone != null:
 		zone.pick_up_object(cover)
+	elif filled_by_builtin(""):
+		print("[RetroSystem] the saved bay lid has no bay on model %s (%s is built in). It is set down beside the console."
+			% [_model_name(), ", ".join(_read_builtin())])
+		_set_down_beside(cover)
 
 
 ## True while the cover over `socket_id` is in its slot on this console. False
@@ -314,12 +326,19 @@ func port_covers() -> Dictionary:
 
 
 ## Put a saved cover back over `socket_id`. The host builds the sockets first
-## (restore_port_cover).
+## (restore_port_cover). A cover saved over a socket a built-in unit fills now is
+## set down beside the console, as the bay lid is.
 func restore_port_cover(socket_id: String, cover: Node3D) -> void:
+	if cover == null:
+		return
 	var model := _host.get_model()
 	var zone := model.port_cover_slot(socket_id) if model != null else null
-	if zone != null and cover != null:
+	if zone != null:
 		zone.pick_up_object(cover)
+	elif not socket_id.is_empty() and filled_by_builtin(socket_id):
+		print("[RetroSystem] the saved cover over '%s' has no socket on model %s (%s is built in). It is set down beside the console."
+			% [socket_id, _model_name(), ", ".join(_read_builtin())])
+		_set_down_beside(cover)
 
 
 # --- The units ------------------------------------------------------------------
@@ -396,15 +415,23 @@ func hardware_ids() -> Array[String]:
 		var card := ExpansionCatalog.network_adapter_for(_host.systemid)
 		if not card.is_empty() and not out.has(card):
 			out.append(card)
-	for id in builtin_ids():
+	for id in _read_builtin():
 		if not out.has(id):
 			out.append(id)
 	return out
 
 
-## The model's built-in units (RetroSystemModel.builtin_expansions). Only this
-## system's MOUNT_ABOVE units are kept, because only they have a socket to fill.
+## The model's built-in units (RetroSystemModel.builtin_expansions), a copy. Only
+## this system's MOUNT_ABOVE units are kept, because only they have a socket to
+## fill, and only for a socket this model has (has_unit_socket): a TurboGrafx-16
+## model listing a PC Engine EXT BUS unit would otherwise pin hardware that
+## console cannot have.
 func builtin_ids() -> Array[String]:
+	return _read_builtin().duplicate()
+
+
+## builtin_ids' cache itself, for the callers here that only read it.
+func _read_builtin() -> Array[String]:
 	if _builtin_read:
 		return _builtin
 	var model := _host.get_model()
@@ -418,6 +445,11 @@ func builtin_ids() -> Array[String]:
 			push_warning("[RetroSystem] model %s lists '%s' as built in, but that is no unit with a socket on a %s console. The id is ignored."
 				% [_model_name(), id, _host.systemid])
 			continue
+		var socket_id := ExpansionCatalog.socket_of(id)
+		if not socket_id.is_empty() and not model.has_unit_socket(socket_id):
+			push_warning("[RetroSystem] model %s lists '%s' as built in, but it has no '%s' connector for that unit. The id is ignored."
+				% [_model_name(), id, socket_id])
+			continue
 		if not _builtin.has(id):
 			_builtin.append(id)
 	if not _builtin.is_empty():
@@ -428,26 +460,44 @@ func builtin_ids() -> Array[String]:
 
 ## True when a built-in unit goes into `socket_id` ("" is the shared ExpansionSocket).
 func filled_by_builtin(socket_id: String) -> bool:
-	for id in builtin_ids():
+	for id in _read_builtin():
 		if ExpansionCatalog.socket_of(id) == socket_id:
 			return true
 	return false
 
 
 ## A room saved before the model listed its built-in units can hold a unit for a
-## socket that one of them fills. A unit of a built-in kind is freed, and any
-## other unit is set down beside the console.
+## socket that one of them fills. A unit of a built-in kind that can hold nothing
+## (a pak) is freed. Any other unit is set down beside the console, a built-in kind
+## that has a bay, an accessory mount or a socket included, so a game, an
+## accessory or a lead in it is never freed with it. Only the save restore comes
+## here (RetroSystem.restore_expansion refuses a live join instead).
 func set_aside_restored(unit: RetroExpansion) -> void:
-	if builtin_ids().has(unit.expansion_id):
+	if _read_builtin().has(unit.expansion_id) and not unit.can_hold_things():
 		print("[RetroSystem] the saved %s is built into model %s now, so it is taken out of the room"
 			% [unit.expansion_id, _model_name()])
 		unit.queue_free()
 		return
-	var aside := _host.body_aabb()
-	unit.global_position = _host.global_transform * Vector3(
-		aside.end.x + 0.04, aside.position.y + 0.01, aside.get_center().z)
+	_set_down_beside(unit)
 	print("[RetroSystem] the saved %s has no socket on model %s, because %s is built in there. It is set down beside the console."
-		% [unit.expansion_id, _model_name(), ", ".join(builtin_ids())])
+		% [unit.expansion_id, _model_name(), ", ".join(_read_builtin())])
+
+
+## Stand `thing` on the console's floor level just past its +X side, square with
+## the console, clear of the shell by its own half width and of whatever was set
+## down before it. Its own half height above the floor so its middle is not under
+## the surface the console stands on; gravity settles the rest.
+func _set_down_beside(thing: Node3D) -> void:
+	var aside := _host.body_aabb()
+	var half := Vector3(0.03, 0.02, 0.03)
+	if thing.has_method("size"):
+		var s: Variant = thing.call("size")
+		if s is Vector3 and (s as Vector3).x > 0.0:
+			half = (s as Vector3) * 0.5
+	var x := aside.end.x + 0.02 + _aside_along + half.x
+	_aside_along += half.x * 2.0 + 0.02
+	thing.global_transform = Transform3D(_host.global_basis.orthonormalized(),
+		_host.global_transform * Vector3(x, aside.position.y + half.y + 0.005, aside.get_center().z))
 
 
 ## The model's id for a log line.
