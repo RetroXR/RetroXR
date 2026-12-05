@@ -9,6 +9,10 @@ var renderer: SubViewport
 var pages: Array[Dictionary] = []
 var chapters: Array[String] = []
 var cover: Image
+## Bumped when the text layout changes (the converter, the renderer's page,
+## margins or fonts): part of the book's page cache name, so pages laid out the
+## old way are not shown.
+const LAYOUT_VERSION := 2
 
 
 func prepare(path: String) -> bool:
@@ -65,11 +69,31 @@ func picture_aspect() -> float:
 func render(index: int) -> Image:
 	if index < 0 or index >= pages.size():
 		return null
-	var page := pages[index]
+	if not is_text(index):
+		return picture(index)
+	return await render_text(index)
+
+
+## A page of text, which only the main thread can lay out and draw.
+func is_text(index: int) -> bool:
+	return index >= 0 and index < pages.size() and not pages[index].has("cover") and not pages[index].has("image")
+
+
+## A picture page (the cover, or one of a chapter's pictures) decoded.
+func picture(index: int) -> Image:
+	return picture_of(pages[index], package, cover)
+
+
+## The same from what a page is made of, with no node: a pool thread holds these
+## (the package and the cover are RefCounted), never the provider, which a book
+## frees when it loads another file while the thread may still be running.
+static func picture_of(page: Dictionary, epub: RefCounted, cover_image: Image) -> Image:
 	if page.has("cover"):
-		return cover.duplicate() as Image
-	if page.has("image"):
-		return package.image_at(str(page["member"]))
-	var texture: ImageTexture = await renderer.render_page(
-		chapters[int(page["chapter"])], int(page["line"]), str(index + 1))
-	return texture.get_image() if texture != null else null
+		return cover_image.duplicate() as Image if cover_image != null else null
+	return epub.image_at(str(page["member"]))
+
+
+## A page of text through the renderer's viewport. Main thread only.
+func render_text(index: int) -> Image:
+	var page := pages[index]
+	return await renderer.render_page(chapters[int(page["chapter"])], int(page["line"]), str(index + 1))
