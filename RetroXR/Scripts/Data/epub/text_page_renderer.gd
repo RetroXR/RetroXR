@@ -123,9 +123,10 @@ func line_count() -> int:
 	return _label.get_line_count()
 
 
-## Renders the page starting at `first_line` of `bbcode`. Returns null when the viewport
-## produced no image (headless), in which case the rig shows blank paper.
-func render_page(bbcode: String, first_line: int, folio_text: String) -> ImageTexture:
+## Renders the page starting at `first_line` of `bbcode`, read back once as an Image
+## (the book makes its own texture, mipmaps and cache file from it, off the main
+## thread). Null when the viewport produced no image (headless): blank paper.
+func render_page(bbcode: String, first_line: int, folio_text: String) -> Image:
 	while _rendering:
 		await render_finished
 	_rendering = true
@@ -137,13 +138,12 @@ func render_page(bbcode: String, first_line: int, folio_text: String) -> ImageTe
 	_folio.text = folio_text
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
-	var result: ImageTexture = null
+	var result: Image = null
 	var viewport_texture: ViewportTexture = get_texture()
 	if viewport_texture != null:
 		var image: Image = viewport_texture.get_image()
 		if image != null and not image.is_empty():
-			image.generate_mipmaps()
-			result = ImageTexture.create_from_image(image)
+			result = image
 	_rendering = false
 	render_finished.emit()
 	return result

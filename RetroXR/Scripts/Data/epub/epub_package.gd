@@ -10,6 +10,9 @@ var title: String = ""
 var spine: PackedStringArray = []
 var error: String = ""
 var cover_path: String = ""
+## Every member of the archive, read once at open: a picture page asks whether
+## its member is there without listing the ZIP again.
+var _files := {}
 
 
 func open(file_path: String) -> bool:
@@ -22,6 +25,9 @@ func open(file_path: String) -> bool:
 	if zip.open(file_path) != OK:
 		return _fail("Could not open EPUB")
 	var files := zip.get_files()
+	_files.clear()
+	for f: String in files:
+		_files[f] = true
 	if not files.has("META-INF/container.xml"):
 		zip.close()
 		return _fail("EPUB has no container")
@@ -126,7 +132,8 @@ func chapter_image(index: int) -> Image:
 	return _image_at(members[0]) if not members.is_empty() else null
 
 
-## One archive member decoded, or null.
+## One archive member decoded, or null. Safe on a pool thread: it opens its own
+## reader, as a ZIPReader is not to be shared between threads.
 func image_at(member: String) -> Image:
 	return _image_at(member)
 
@@ -154,11 +161,10 @@ func chapter_images(index: int) -> PackedStringArray:
 
 
 func _image_at(member: String) -> Image:
+	if not _files.has(member):
+		return null
 	var zip := ZIPReader.new()
 	if zip.open(path) != OK:
-		return null
-	if not zip.get_files().has(member):
-		zip.close()
 		return null
 	var data := zip.read_file(member)
 	zip.close()

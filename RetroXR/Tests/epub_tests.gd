@@ -58,10 +58,48 @@ func _ready() -> void:
 	var second: Image = await provider.render(provider.pages.find(comic[1]))
 	_check(second != null and second.get_pixel(0, 0).is_equal_approx(Color.BLUE), "each picture page shows its own picture")
 	provider.queue_free()
+	await _book_caches_pages()
 	DirAccess.remove_absolute(FIXTURE)
 	# The summary line Tools/run_tests.py reads (TestSuite's format).
 	print("[epub] RESULT %d passed, %d failed: %s" % [checks - failures, failures, "FAIL" if failures else "PASS"])
 	get_tree().quit(1 if failures else 0)
+
+
+## The book itself: a picture page is decoded off the main thread and kept in the
+## page cache, so the next read of it is a decode from disk as a PDF's is. The
+## first version cached nothing and decoded every picture on the main thread.
+func _book_caches_pages() -> void:
+	var book := (load("res://Scenes/Objects/media/pdf_book.tscn") as PackedScene).instantiate() as PDFBook
+	book.freeze = true
+	book.pdf_path = FIXTURE
+	add_child(book)
+	for i in 600:
+		if book._page_count > 0:
+			break
+		await get_tree().process_frame
+	_check(book._page_count > 0, "a book opens the EPUB")
+	var pages: Array = book._epub_provider.pages
+	var picture := -1
+	for i in pages.size():
+		if (pages[i] as Dictionary).has("image"):
+			picture = i
+	book._get_page_texture(picture)
+	for i in 600:
+		if book._texture_cache.has(picture):
+			break
+		await get_tree().process_frame
+	var file := book._cache_dir + "page_%03d.png" % picture
+	_check(book._texture_cache.has(picture), "a picture page reaches the book")
+	_check(FileAccess.file_exists(file) or FileAccess.file_exists(file.get_basename() + ".etc2"),
+		"and is kept in the book's page cache: " + book._cache_dir)
+	_check(book._cache_dir != "user://pdf_cache/" + FIXTURE.md5_text() + "/",
+		"under a name with the file's time and the layout's version")
+	var dir := book._cache_dir
+	book.queue_free()
+	await get_tree().process_frame
+	for f: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
 
 
 ## The converter alone: each case a bug that shipped in the first version.

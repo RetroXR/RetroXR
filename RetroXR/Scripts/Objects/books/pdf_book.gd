@@ -571,6 +571,12 @@ func _load_epub(path: String, generation: int) -> void:
 	_base_width = _export_height * _page_width
 	if aspect > 0.0:
 		print("[PDFBook] EPUB of pictures: page shape %.3f from its art" % aspect)
+	# Pages are cached like a PDF's, so a page read once comes off disk on the pool.
+	# The file's time and the layout's version are in the name: a changed book or
+	# a new layout is a new cache.
+	_cache_dir = "user://pdf_cache/" + ("%s\n%d\nepub%d" % [path, FileAccess.get_modified_time(path),
+		EPUB_PROVIDER.LAYOUT_VERSION]).md5_text() + "/"
+	DirAccess.make_dir_recursive_absolute(_cache_dir)
 	_start_closed()
 	_apply_dimensions()
 	_consume_pending_page()
@@ -1267,9 +1273,6 @@ func _request_page_render(page_index: int) -> void:
 		# The blank back cover of an odd right-to-left book: plain paper.
 		call_deferred("_on_page_rendered", page_index, _blank_page(), null)
 		return
-	if _format == _Format.EPUB:
-		_render_epub_page(page_index, content, _epub_generation, _epub_provider)
-		return
 
 	@warning_ignore("integer_division")
 	var src_index := content / 2 if half_page_mode else content
@@ -1317,6 +1320,10 @@ func _request_page_render(page_index: int) -> void:
 		))
 		return
 
+	if _format == _Format.EPUB:
+		_render_epub_page(page_index, content, cache_path, compress, blocks_path, rtl)
+		return
+
 	if _format == _Format.REMOTE:
 		if _remote == null:
 			_pending_renders.erase(page_index)
@@ -1358,16 +1365,44 @@ func _request_page_render(page_index: int) -> void:
 	))
 
 
-func _render_epub_page(page_index: int, content: int, generation: int, provider: Node) -> void:
+## An EPUB page not in the cache yet. A picture is decoded on the pool, as a CBZ
+## page is; text can only be drawn on the main thread (a viewport), and what
+## follows it, the cache file and the compression, goes to the pool. Either way
+## the page is cached, so the next read is a pool decode.
+func _render_epub_page(page_index: int, content: int, cache_path: String, compress: bool,
+		blocks_path: String, rtl: bool) -> void:
+	var provider := _epub_provider
 	if not is_instance_valid(provider):
 		_pending_renders.erase(page_index)
 		return
-	var img: Image = await provider.render(content)
-	if generation != _epub_generation:
+	var generation := _epub_generation
+	var img: Image = null
+	if not provider.is_text(content):
+		var page: Dictionary = provider.pages[content]
+		var epub: RefCounted = provider.package
+		var cover_image: Image = provider.cover
+		_render_tasks.append(WorkerThreadPool.add_task(func():
+			var pic: Image = EPUB_PROVIDER.picture_of(page, epub, cover_image)
+			_fit_page(pic)
+			if pic and not compress:
+				_save_page_atomically(pic, cache_path)
+			var strip := _finish_page(pic, content, compress, blocks_path, rtl)
+			call_deferred("_on_page_rendered", page_index, pic, strip)
+		))
 		return
-	_fit_page(img)
-	var strip := _spine_strip_from(img, is_right_to_left()) if content == 0 and compress_pages else null
-	_on_page_rendered(page_index, img, strip)
+	img = await provider.render_text(content)
+	if generation != _epub_generation or not is_inside_tree():
+		return
+	if img == null:
+		_pending_renders.erase(page_index)
+		return
+	_render_tasks.append(WorkerThreadPool.add_task(func():
+		_fit_page(img)
+		if not compress:
+			_save_page_atomically(img, cache_path)
+		var strip := _finish_page(img, content, compress, blocks_path, rtl)
+		call_deferred("_on_page_rendered", page_index, img, strip)
+	))
 
 
 ## Plain paper at the page's shape, for the blank back cover of an odd
