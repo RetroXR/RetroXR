@@ -849,6 +849,37 @@ choice; the angles themselves never are, and a restored book starts flat. What t
 is each peer's own too: its own rays in its own room, and only its own fingertips (a peer's
 hand pushing the page another peer is holding is not seen by the holder).
 
+### EPUB and Kavita (2026-12-05)
+
+**EPUB** (`Scripts/Data/epub/`): `EpubPackage` reads the container, package and spine
+straight from the ZIP; `xhtml_to_bbcode.gd` turns a chapter into the BBCode subset a
+`RichTextLabel` draws (a hand-rolled tokenizer, not `XMLParser`, so one bad tag does not
+blank a chapter); `TextPageRenderer` lays a chapter out once at page width and draws a page
+through its own `SubViewport` (`UPDATE_ONCE`, read back once). A chapter that is only
+pictures (an `<img>` or an SVG `<image>`) is a page per picture; a book mostly of pictures
+takes their shape. Headings are sized from the body size the renderer sets (`body_px`);
+named entities are HTML's Latin-1 set and common punctuation, decoded in one pass.
+**Pages go through the page cache like a PDF's** (`_render_epub_page`): pictures decode on
+the pool, text is drawn on the main thread and saved/compressed on the pool, and the cache
+name carries the file's time and `EpubPageProvider.LAYOUT_VERSION` (bump it when the
+converter or the page layout changes). Laying out every chapter at open is still main-thread
+work, a chapter a frame. `epub_tests`.
+
+**Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Kavita):
+`KavitaClient` sends the Auth Key as `x-api-key` (0.8.9+); an older server refuses it and
+the key is exchanged for a JWT at `/api/Plugin/authenticate`. **A JWT runs out: a 401 on
+the token is a new exchange**, and only a 401/403 from the exchange is remembered as a
+refused key. Redirects are never followed (they would carry the key). A comic or PDF
+streams (`kavita://chapter/<id>?rev=<...>`, `KavitaPages`): its page cache is named from the
+server, the chapter and its revision (`KavitaPages.cache_key`), never the chapter id alone,
+which is only unique on its server. A download (an `Activity` job) keeps a copy under
+OPTIONS > Kavita's budget (`KavitaCache`, least recently used first, never a book open in
+the room); a CBR/CB7/CBT is saved as a CBZ of Kavita's page images, and a page in a format
+Godot cannot decode (GIF, AVIF) is left out and counted, not a failed download. A Manga
+library or a right-to-left reading profile spawns the book right to left. `kavita_tests`
+(fake servers); `DevTools/net/kavita_live_probe` runs the client against a real server
+(`KAVITA_URL`, `KAVITA_KEY`). A real EPUB from Kavita, a headset and a Quest are OWED.
+
 ### Not done
 
 - Bending **along** the spine axis (a magazine held by its bottom edge folding over at the
