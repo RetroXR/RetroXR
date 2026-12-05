@@ -3109,6 +3109,7 @@ func all_forced_options(core: String) -> Dictionary:
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
 	out.merge(ForcedCoreOptions.toy_bases(core, systemid, ToyBase.kinds_on(self)), true)
+	out.merge(ForcedCoreOptions.eyetoy(core, systemid, EyeToy.sockets_on(self)), true)
 	for storage: ConsoleStorage in _storages:
 		out.merge(storage.forced_options_for(core), true)
 	return out
@@ -4245,6 +4246,35 @@ func refresh_multitap_option() -> void:
 			continue
 		if str(_options_values.get(key, "")) != str(opts[key]):
 			set_core_option(key, str(opts[key]))
+
+
+## Tell a RUNNING core which of its USB sockets hold an EyeToy
+## (ForcedCoreOptions.eyetoy), after one was plugged in or pulled. Both PS2 cores
+## read it live and plug the camera in or out of their emulated USB port then, as
+## the console does with a camera plugged in while a game runs. A core that has
+## said its options and has no such key (an older LRPS2 or ARMSX2 build) has no
+## EyeToy: said, and skipped.
+func refresh_eyetoy_option() -> void:
+	if not is_powered_on:
+		return
+	var opts := ForcedCoreOptions.eyetoy(_resolve_core(), systemid, EyeToy.sockets_on(self))
+	for key: String in opts:
+		if core_options_known() and not core_declares_option(key):
+			push_warning("[RetroSystem] %s has no %s option: this build has no EyeToy" % [_resolve_core(), key])
+			continue
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
+			print("[RetroSystem] %s = %s" % [key, opts[key]])
+
+
+## How many USB-A sockets this machine has (SystemPorts.build_usb), and which of
+## them `zone` is, from 0, or -1.
+func usb_socket_count() -> int:
+	return _ports.usb_zones.size() if _ports != null else 0
+
+
+func usb_socket_index(zone: Node) -> int:
+	return _ports.usb_zones.find(zone) if _ports != null else -1
 
 
 ## Every cabinet socket `plug` is in, in order: two for the Four Score's block,

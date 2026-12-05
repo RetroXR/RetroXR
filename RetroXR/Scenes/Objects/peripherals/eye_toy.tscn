@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/eye_toy.gd" id="1_obj"]
+[ext_resource type="Script" path="res://addons/godot-xr-tools/objects/grab_points/grab_point.gd" id="2_grab"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_high"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obj"]
+friction = 0.4
+bounce = 0.25
+
+; Sony's EyeToy USB camera for the PlayStation 2 (EyeToy): its head, stand, lens
+; and lead are built in code. 173 g (Wikipedia).
+[node name="EyeToy" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.173
+physics_material_override = SubResource("PhysicsMaterial_obj")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_obj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+
+[node name="GrabPoint" type="Marker3D" parent="."]
+visible = false
+script = ExtResource("2_grab")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("3_high")

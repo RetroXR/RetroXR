@@ -409,6 +409,7 @@ const NAOMI_GD_DRIVE_SCENE := "res://Scenes/Objects/peripherals/naomi_gd_drive.t
 const NAOMI_KEY_SCENE := "res://Scenes/Objects/peripherals/naomi_key.tscn"
 const TOY_FIGURE_SCENE := "res://Scenes/Objects/media/toy_figure.tscn"
 const SKYLANDERS_PORTAL_SCENE := "res://Scenes/Objects/peripherals/toys/skylanders_portal.tscn"
+const EYE_TOY_SCENE := "res://Scenes/Objects/peripherals/eye_toy.tscn"
 const INFINITY_BASE_SCENE := "res://Scenes/Objects/peripherals/toys/infinity_base.tscn"
 const DIMENSIONS_TOYPAD_SCENE := "res://Scenes/Objects/peripherals/toys/dimensions_toypad.tscn"
 const GD_CABLE_SCENE := "res://Scenes/Objects/cables/gd_cable.tscn"
@@ -784,6 +785,8 @@ const PLAIN_SCENES := {
 	"skylanders_portal": SKYLANDERS_PORTAL_SCENE,
 	"infinity_base": INFINITY_BASE_SCENE,
 	"dimensions_toypad": DIMENSIONS_TOYPAD_SCENE,
+	# The PlayStation 2's EyeToy (EyeToy): the console its lead is in ("system") and its socket.
+	"eye_toy": EYE_TOY_SCENE,
 	"light_gun": LIGHT_GUN_SCENE,
 	# Slots written before the rename say "ray_gun".
 	"ray_gun": LIGHT_GUN_SCENE,
@@ -2374,6 +2377,7 @@ static func _restore_kind_rows() -> Array:
 		[WiiUGamePadCradle, &"_restore_wiiu_cradle"],
 		[SensorBar, &"_restore_sensor_bar"],
 		[ToyBase, &"_restore_toy_base"],
+		[EyeToy, &"_restore_eye_toy"],
 		[GcMicrophone, &"_restore_gc_microphone"],
 		[Dmg07Adapter, &"_restore_dmg07"],
 		[N64Vru, &"_restore_n64_vru"],
@@ -2603,6 +2607,13 @@ func _restore_toy_base(root: Node, _id: int, obj: Node, spawned: Dictionary, rec
 	var sys := _resolve_ref(root, spawned, rec.get("system"))
 	if sys != null:
 		(obj as ToyBase).restore_connection(sys, str(rec.get("socket", "")))
+
+
+func _restore_eye_toy(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var cam := obj as EyeToy
+	var sys := _resolve_ref(root, spawned, rec.get("system"))
+	if sys != null:
+		cam.restore_connection(sys, str(rec.get("socket", "")))
 
 
 func _restore_sensor_bar(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -3397,6 +3408,7 @@ static func _save_kind_rows() -> Array:
 		[NaomiKey, "naomi_key", &"_naomi_key_fields"],
 		[ToyFigure, "toy_figure", &"_toy_figure_fields"],
 		[ToyBase, "", &"_toy_base_entry"],
+		[EyeToy, "eye_toy", &"_eye_toy_fields"],
 		# The pose and the board standing in it; its type is its kind's.
 		[ArcadeBayUnit, "", &"_arcade_bay_entry"],
 		[Table, "table"],
@@ -3620,6 +3632,16 @@ func _n64_vru_fields(vru: N64Vru, node_to_id: Dictionary) -> Dictionary:
 func _n64_vru_mic_holder_entry(holder: N64VruMicHolder, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var type := "n64_vru_neck_holder" if holder.kind == "neck" else "n64_vru_mic_holder"
 	return _base(id, type, n3d).merged({"mic": _ref(node_to_id, holder.held_unit()), "pad": _ref(node_to_id, holder.mounted_on)})
+
+
+## An EyeToy: the socket its lead is in, if any. How far its head is tilted is
+## its TiltGrab hinge's, saved with every other control (CONTROL_GROUP).
+func _eye_toy_fields(cam: EyeToy, node_to_id: Dictionary) -> Dictionary:
+	var fields := {}
+	if cam.host != null and not cam.socket_name().is_empty():
+		fields["system"] = _ref(node_to_id, cam.host)
+		fields["socket"] = cam.socket_name()
+	return fields
 
 
 func _gb_printer_fields(printer: GbPrinter, _node_to_id: Dictionary) -> Dictionary:

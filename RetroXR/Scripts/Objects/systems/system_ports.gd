@@ -1534,10 +1534,17 @@ func filter_port_input(lib_port: int, pad: Dictionary) -> Dictionary:
 
 
 ## The plug in the USB socket of this number, or null.
+## The plug in USB socket `lib_port` that the core's port of that number is told
+## about, or null. A plug whose device is RETRO_DEVICE_NONE (the EyeToy: a camera,
+## not an input) never is: the pad in the controller port keeps the libretro
+## port, and the device reaches the core through its own option instead.
 func usb_plug_at(lib_port: int) -> Node3D:
 	if lib_port < 0 or lib_port >= usb_plugs.size() or not is_instance_valid(usb_plugs[lib_port]):
 		return null
-	return usb_plugs[lib_port]
+	var plug: Node3D = usb_plugs[lib_port]
+	if "device_type" in plug and int(plug.get("device_type")) == RetroSystem.RETRO_DEVICE_NONE:
+		return null
+	return plug
 
 
 ## Tell the core what is on its port `lib_port`: the device in the USB socket of

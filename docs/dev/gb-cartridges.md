@@ -306,7 +306,7 @@ grey smudge (the GBC boards are dark photos). `gbc_cart_render_probe -- --camera
 (windowed, the player's mods) films it beside smoke and Crystal; `--camera-color=` tries a
 colour, `--frames=0` takes the stills alone.
 
-**It is a camera, on mGBA** (2026-10-14). The lens is a `GbCameraEye`
+**It is a camera, on mGBA** (2026-10-14). The lens is a `GbCameraEye` (a `CameraEye` since 2026-12-05: the feed is shared with the EyeToy's lens, `ps2-usb.md`)
 (`CartModel/Overhang/LensKnob/KnobPivot/LensEye`), a node a tenth of a millimetre outside
 the glass. While the cartridge is in a running machine's own slot and the core has
 STARTED its camera, the room is drawn from there into a 128 × 112 viewport and each

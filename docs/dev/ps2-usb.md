@@ -92,3 +92,67 @@ centred, the offscreen leg has none, and RELOAD held at the middle takes it away
 the offscreen leg does. The same RELOAD leg on the extension before the fix keeps it
 centred. The calibration screen comes up at about 24 s: a chord before it is lost,
 which is why `--then` calibrates at 30.
+
+## The EyeToy
+
+Sony's USB camera (SLEH-00031) is a room object, `EyeToy`
+(`Scripts/Objects/peripherals/eye_toy.gd`, `Scenes/Objects/peripherals/eye_toy.tscn`,
+spawned from the PS2's card as "EyeToy USB Camera"). It is a PRIMITIVE stand-in: the
+ridged black head, the lens and its focus ring, the LED, the round top plate, on a
+foot and a yoke whose cheeks carry the head on an axle through its middle. The whole
+is Wikipedia's 44 × 53 × 89 mm (58 wide with the cheeks); every other size, the tilt
+range (25° up, 15° down) and the angle of view are ESTIMATES. The head tilts on the
+trigger (a `VRHinge`, `TiltGrab`, saved and synced as every control is); the grip
+carries the camera. Its lead is the toy bases' captive USB-A lead (`toy_base_cable.tscn`).
+
+**It sends no input.** Its plug carries `device_type` 0 (`RETRO_DEVICE_NONE`), and
+`SystemPorts.usb_plug_at` skips such a plug, so the pad in the controller port of the
+same number keeps its libretro port; a GunCon 2 in the other socket is unaffected.
+What reaches the core is an OPTION, pinned both ways from which sockets hold one
+(`ForcedCoreOptions.eyetoy`): RetroXR's LRPS2 `pcsx2_usb{1,2}` and ARMSX2
+`armsx2_usb{1,2}`, `eyetoy` or `none`. Both cores read it live, so a camera plugged
+in or pulled while a game runs is plugged into the emulated USB port then
+(`RetroSystem.refresh_eyetoy_option`, called by the camera when its console changes).
+pcee2 has no EyeToy and is told nothing.
+
+**The picture is the room**, by the libretro camera interface (env
+`GET_CAMERA_INTERFACE`, `RETRO_CAMERA_BUFFER_RAW_FRAMEBUFFER`, 320 × 240 XRGB8888).
+The lens is an `EyeToyEye`, a `CameraEye`: the Game Boy Camera's feed
+(`gb-cartridges.md` §2x-cam), lifted into a base class both lenses share (the
+viewport, the rate, the read back, passthrough). The core starts its camera when the
+game opens the EyeToy, and the lens films only then; the LED lights with it. A core
+has ONE camera interface, so with a camera in each socket both are EyeToys to the
+game and the lower socket's lens is the picture (`EyeToy.feeds_camera`).
+
+**In the cores** (both in `~/libretro-cores-retroxr/`):
+- LRPS2 (`ps2/`, branch `retroxr`) had no EyeToy at all: `pcsx2/USB/libretro-usb/`
+  now carries ARMSX2's OV519 + OV7648 device (`usb-eyetoy.cpp`, without its
+  microphone) beside the GunCon 2, created by `USB.cpp`'s `USB_DEV_EYETOY` when
+  `USBSetEyeToy` says so, and `cam-libretro.cpp` is its `VideoDevice`. It makes MPEG
+  (jo_mpeg) and the Capture Eye's YUV400; it has no JPEG encoder and says so once.
+- ARMSX2 (`ARMSX2/`) keeps its own device; for a libretro build `pcsx2/CMakeLists.txt`
+  swaps the DirectShow / V4L2 / AVFoundation / no-op backends for
+  `usb-eyetoy/cam-libretro.cpp`, which also makes JPEG (libjpeg). `armsx2_usb{1,2}` set
+  `USB{n}/Type = webcam` through `ApplySettings`.
+- Both ask for the camera at load, start it from `retro_run` while a device has it
+  open and stop it when none has (libretro calls start/stop only from `retro_run`),
+  scale the frontend's frame to what the game asked for by nearest sample, and flip it
+  when the game sets the sensor's mirror bit. The first picture after an open is
+  black, as a webcam backend's is. Logged at WARN as `(EyeToy) libretro camera …`.
+
+**Measured** (2026-12-05, `DevTools/cores/eyetoy_feed_probe`, windowed, scratch home,
+EyeToy: Play (USA) on LRPS2). The game opens the camera at 15 s (JPEG, then MPEG with
+the mirror on); the setup film before its first camera screen ignores the pad, and
+that screen, the memory card's Yes / No drawn over the live picture, comes about 170 s
+in. Two walls, a bright quarter on each on the camera's right: the default leg shows
+the front wall's yellow quarter top LEFT (the game mirrors), `--away` (camera turned
+round) the back wall's cyan quarter bottom left, `--none` the game's "EyeToy USB camera
+… not detected". The probe gives port 0 a joypad (`SetControllerPortDevice`): with no
+pad plugged in it is NONE and the core reads no buttons. How it looks:
+`DevTools/models/eye_toy_render_probe` (windowed). `eye_toy_tests`.
+
+OWED: ARMSX2 on a Quest (the only place its libretro core builds besides Linux),
+EyeToy: Play 2 and the other games, a game played by moving in front of it, a
+headset, passthrough filming the real room, netplay (nothing sends the picture: each
+peer would film its own room, so a session should keep the camera off, as the Game
+Boy Camera's `net_boot_spec` does), and the real camera's microphone.

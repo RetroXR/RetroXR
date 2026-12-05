@@ -114,6 +114,9 @@ const _PERIPHERALS: Dictionary = {
 		# RetroXR's LRPS2 build (Ps2Multitap); its connector fills the console's
 		# card slot as well, as the PlayStation's does.
 		{"kind": "peripheral", "label": "Multitap (SCPH-10090)", "spawn": "ps2_multitap"},
+		# Sony's USB camera (EyeToy): its lead goes in a front USB socket, and the
+		# room in front of its lens is what the game sees.
+		{"kind": "peripheral", "label": "EyeToy USB Camera", "spawn": "eye_toy"},
 	],
 	"gc": [
 		{"kind": "peripheral", "label": "Memory Card", "spawn": "memory_card"},

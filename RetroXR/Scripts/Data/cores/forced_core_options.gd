@@ -275,6 +275,29 @@ static func toy_bases(core: String, systemid: String, kinds: Array[String]) -> D
 	}
 
 
+## Which of a PlayStation 2's front USB sockets hold an EyeToy (EyeToy), to
+## RetroXR's PS2 cores: LRPS2 (pcsx2, fork past v7) `pcsx2_usb{1,2}` and ARMSX2
+## `armsx2_usb{1,2}`, "eyetoy" or "none". Both read it live and plug the camera in
+## or out of their emulated USB port, and ask the frontend for its picture
+## through the libretro camera interface. Pinned both ways, so an empty socket is
+## "none" whatever a previous run left. `sockets` is one bool per USB socket.
+## docs/dev/ps2-usb.md "The EyeToy".
+static func eyetoy(core: String, systemid: String, sockets: Array[bool]) -> Dictionary:
+	if systemid != "ps2":
+		return {}
+	var prefix := ""
+	if core.begins_with("pcsx2"):
+		prefix = "pcsx2_usb"
+	elif core.begins_with("armsx2"):
+		prefix = "armsx2_usb"
+	else:
+		return {}
+	var out := {}
+	for k in 2:
+		out["%s%d" % [prefix, k + 1]] = "eyetoy" if k < sockets.size() and sockets[k] else "none"
+	return out
+
+
 ## What is in each PlayStation card slot, to RetroXR's pcsx_rearmed (fork v6+):
 ## `pcsx_rearmed_memcard{1,2}_device` = "pocketstation" for a seated PocketStation,
 ## whose own kernel (Pokket's core, linked into the fork) then answers the console, so
