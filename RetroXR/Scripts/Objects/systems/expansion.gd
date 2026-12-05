@@ -1308,6 +1308,23 @@ func get_bay_count() -> int:
 	return _media.size()
 
 
+## True when anything can be in or on this unit: a bay for media, a clip-on
+## accessory's mount, or a socket a lead goes into. A console model that has the
+## unit built in frees a saved one only when this is false (SystemExpansions.
+## set_aside_restored): freeing a unit that can hold something could take the
+## player's game, accessory or lead with it, whichever order a restore reaches them in.
+func can_hold_things() -> bool:
+	if get_bay_count() > 0 or _accessory_mount != null or _ethernet_port != null:
+		return true
+	if av_through_in() != null or av_through_out() != null \
+			or not ExpansionDockAv.sockets(self).is_empty():
+		return true
+	for port_name: String in [ExpansionAudio.LEFT_NAME, ExpansionAudio.RIGHT_NAME, ExpansionAudio.MIXING_NAME]:
+		if get_node_or_null(port_name) != null:
+			return true
+	return false
+
+
 ## What is in one of this unit's bays, or null.
 ##
 ## Range-checked rather than indexed, because slot 1 is asked of every unit by

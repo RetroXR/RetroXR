@@ -2637,6 +2637,7 @@ func net_boot_spec(core: String) -> Dictionary:
 		if not splash.is_empty():
 			game_boot["boot_options"] = splash
 		_stamp_arcade_boot(game_boot, core)
+		_stamp_builtin_units(game_boot)
 		FirmwareDigest.stamp(game_boot, core)
 		return game_boot
 	if not BiosBoot.can_boot_empty(core, systemid):
@@ -2645,6 +2646,7 @@ func net_boot_spec(core: String) -> Dictionary:
 		"boot_options": BiosBoot.empty_boot_options(core, systemid),
 	}
 	FirmwareDigest.stamp(empty_boot, core)
+	_stamp_builtin_units(empty_boot)
 	if BiosBoot.boots_with_no_content(core, systemid):
 		empty_boot["mode"] = "no_content"
 	else:
@@ -2669,6 +2671,8 @@ func net_prepare_boot(spec: Dictionary) -> bool:
 		net_boot_failure = FirmwareDigest.failure_text(core, diff)
 		push_warning("[RetroSystem] netplay: %s" % net_boot_failure)
 		return false
+	if not _builtin_units_match(spec):
+		return false
 	match str(spec.get("mode", "rom")):
 		"rom":
 			_net_no_content_override = false
@@ -2692,6 +2696,38 @@ func net_prepare_boot(spec: Dictionary) -> bool:
 			rom_path = BiosBoot.empty_media_for(core, systemid)
 			_net_no_content_override = false
 			return not rom_path.is_empty()
+	return false
+
+
+## The units the host's console model has built in (SystemExpansions.builtin_ids),
+## sorted. Each peer pins the core's hardware from its OWN copy of the model, so a
+## peer whose model lists none (a mod missing or older, or resolved to the default)
+## would boot an N64 with 4 MB against the host's 8 MB and part at frame zero.
+## Left out when there are none, which is also what a host from before built-in
+## units sends.
+func _stamp_builtin_units(boot: Dictionary) -> void:
+	var ids := _expansions.builtin_ids()
+	if ids.is_empty():
+		return
+	ids.sort()
+	boot["builtin_units"] = ids
+
+
+## The client's half of _stamp_builtin_units: its console must have the same units
+## built in as the host's, or the two cores are told different hardware.
+func _builtin_units_match(spec: Dictionary) -> bool:
+	var theirs: Array[String] = []
+	for id: Variant in (spec.get("builtin_units", []) as Array):
+		theirs.append(str(id))
+	theirs.sort()
+	var mine := _expansions.builtin_ids()
+	mine.sort()
+	if theirs == mine:
+		return true
+	net_boot_failure = "the host's %s has %s built in, this one's has %s (console model '%s'). Install the host's version of the console model's mod." % [
+		systemid, ", ".join(theirs) if not theirs.is_empty() else "nothing",
+		", ".join(mine) if not mine.is_empty() else "nothing", model_id]
+	push_warning("[RetroSystem] netplay: %s" % net_boot_failure)
 	return false
 
 
@@ -3397,9 +3433,15 @@ func restore_expansion(unit: RetroExpansion) -> void:
 			return
 	elif mount == ExpansionCatalog.MOUNT_ABOVE:
 		var socket_id := ExpansionCatalog.socket_of(unit.expansion_id)
-		# A built-in unit fills this socket, so a saved unit has nowhere to go.
+		# A built-in unit fills this socket, so a saved unit has nowhere to go. Only
+		# a save restore sets it aside (or frees a pak); a live join is refused and the
+		# unit is left as it is, never taken out of the room.
 		if _expansions.filled_by_builtin(socket_id):
-			_expansions.set_aside_restored(unit)
+			if is_restoring_from_save():
+				_expansions.set_aside_restored(unit)
+			else:
+				push_warning("[RetroSystem] %s refused: model '%s' has %s built in, which fills its socket"
+					% [unit.expansion_id, model_id, ", ".join(_expansions.builtin_ids())])
 			return
 		var socket := _expansions.unit_socket(socket_id)
 		if socket != null and _expansions.accepts_unit(unit, socket_id):

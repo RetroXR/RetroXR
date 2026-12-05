@@ -698,7 +698,23 @@ seated there. On an N64 this means no Jumper Pak and no bay lid. `hardware_ids()
 counts the built-in unit, so the forced core options treat it as installed. On an N64
 this pins the core to 8 MB. `ids()` leaves it out, because boot recipes and saves list
 only seated units. When a saved room lists a unit for that socket, `set_aside_restored`
-frees a unit of the built-in kind and sets any other unit down beside the console.
+frees a unit of the built-in kind that can hold nothing (a pak; `RetroExpansion.can_hold_things`)
+and sets any other unit down beside the console, a built-in kind with a bay, an accessory
+mount or a socket included, so a game or lead in it is never freed with it. Things set down
+in one restore stand side by side, each clear of the shell by its own half width. A saved
+bay lid or port cover over a socket a built-in unit fills is set down beside the console the
+same way (the N64 model builds its lid's slot only with the bay socket). Only the save
+restore does this: `restore_expansion` outside a restore (a probe's or a MOUNT_ABOVE join)
+refuses the unit and leaves it where it is.
+
+`builtin_ids()` also drops an id whose socket the model does not have (`has_unit_socket`:
+a TurboGrafx-16 model listing an EXT BUS unit), and returns a copy.
+
+**Netplay:** each peer pins the core from its OWN copy of the model, so the host's
+built-in ids go with the boot (`builtin_units` in `net_boot_spec`, left out when there are
+none) and a peer whose console has different ones is refused with `net_boot_failure`
+naming both lists. Without it, a peer missing the mod would boot an N64 with 4 MB against
+the host's 8 MB.
 
 Some units keep a feature on the unit object itself, and a built-in unit has no object.
 A network adapter's RJ45 socket and a Backup RAM Cartridge's save file are two such
