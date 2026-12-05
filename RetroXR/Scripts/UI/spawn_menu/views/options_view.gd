@@ -1856,8 +1856,9 @@ func _save_romm_config() -> void:
 
 
 ## The Kavita server the Books tab browses, signed in with an Auth Key (Kavita's
-## Preferences > Clients), never a password. Pasting the OPDS URL from that page
-## into either field fills in both.
+## Preferences > Clients) or by a username and password that are exchanged for the
+## account's key once and never kept. Pasting the OPDS URL from that page into the
+## URL or key field fills in both.
 func _build_kavita_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(10))
 	var cfg := KavitaConfig.new()
@@ -1876,7 +1877,7 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
 	var refresh_note := func() -> void:
 		note.visible = not cfg.is_encrypted()
-		note.text = "! Unencrypted (http). Your Auth Key is sent in the clear."
+		note.text = "! Unencrypted (http). Your Auth Key, and a password you sign in with, are sent in the clear."
 	# A pasted OPDS URL holds the server AND the key: fill both, whichever field
 	# it went into.
 	var take_opds := func(text: String) -> bool:
@@ -1900,6 +1901,12 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(note)
 	refresh_note.call()
 
+	# VRDropdown, never OptionButton: every Viewport2Din3D click fires twice.
+	var mode_drop := VRDropdown.create("Sign in with",
+		[["Auth Key", KavitaConfig.AUTH_KEY], ["Username + password", KavitaConfig.AUTH_PASSWORD]],
+		cfg.auth_mode, 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
+	vbox.add_child(mode_drop)
+
 	ui.key = _add_options_text_field(vbox, "Auth Key", cfg.auth_key,
 		func(text: String) -> void:
 			if take_opds.call(text):
@@ -1908,8 +1915,55 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 	, true)
 
+	ui.user = _add_options_text_field(vbox, "Username", cfg.username,
+		func(text: String) -> void:
+			cfg.username = text.strip_edges()
+			cfg.save_config())
+	# Never written anywhere: handed to KavitaClient.sign_in once and cleared.
+	ui.password = _add_options_text_field(vbox, "Password", "", func(_text: String) -> void: pass, true)
+
+	var signin_btn := Button.new()
+	signin_btn.text = "  Sign in  "
+	signin_btn.custom_minimum_size = Vector2(0, 56)
+	signin_btn.add_theme_font_size_override("font_size", 18)
+	var last_press := {"frame": -1}
+	signin_btn.pressed.connect(func() -> void:
+		# Signing in is not idempotent, and a Viewport2Din3D click arrives twice.
+		if last_press.frame == Engine.get_process_frames():
+			return
+		last_press.frame = Engine.get_process_frames()
+		var user := (ui.user as LineEdit).text.strip_edges()
+		var password := (ui.password as LineEdit).text
+		(ui.password as LineEdit).text = ""
+		Activity.note("Signing in to Kavita…", ActivityLog.Tone.BUSY, 0.0, "kavita:conn")
+		var res: Dictionary = await KavitaClient.sign_in(self, cfg, user, password)
+		if res.ok:
+			cfg.save_config()
+			(ui.key as LineEdit).text = cfg.auth_key
+			Activity.note("Signed in to Kavita as %s; its Auth Key is saved" % res.user, ActivityLog.Tone.DONE,
+				ActivityLog.NOTE_SECONDS, "kavita:conn")
+		else:
+			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "kavita:conn"))
+	vbox.add_child(signin_btn)
+
+	# The key row for a pasted key; username, password and Sign in otherwise. A
+	# key fetched by signing in still works from the key row afterwards.
+	var show_mode := func() -> void:
+		var by_password := cfg.auth_mode == KavitaConfig.AUTH_PASSWORD
+		(ui.key as LineEdit).get_parent().visible = not by_password
+		(ui.user as LineEdit).get_parent().visible = by_password
+		(ui.password as LineEdit).get_parent().visible = by_password
+		signin_btn.visible = by_password
+	mode_drop.item_selected.connect(func(id: Variant) -> void:
+		cfg.auth_mode = str(id)
+		cfg.save_config()
+		print("[Kavita] sign in with -> %s" % cfg.auth_mode)
+		show_mode.call())
+	show_mode.call()
+
 	vbox.add_child(MenuStyle.hint("In Kavita: Preferences > Clients. Copy an Auth Key, or the "
-		+ "OPDS URL (it ends in the key). The account needs download permission."))
+		+ "OPDS URL (it ends in the key), or sign in once with your username and password: "
+		+ "only the Auth Key that gives is kept. The account needs download permission."))
 
 	# Downloaded books past this go, least recently used first (KavitaCache).
 	var usage := MenuStyle.label("", 15, MenuStyle.COLOR_DESC)

@@ -6,8 +6,10 @@
 ## Kavita signs a client in with an AUTH KEY (the user's dashboard, Preferences >
 ## Clients), sent as the `x-api-key` header. The OPDS URL Kavita shows on the same
 ## page ends in that key, so pasting the whole OPDS URL fills in both the server
-## and the key (`apply_opds_url`). No password is ever asked for or kept: a leaked
-## key can be revoked from the server, a leaked password cannot.
+## and the key (`apply_opds_url`). A player may sign in with a username and
+## password instead (AUTH_PASSWORD): KavitaClient.sign_in sends them once and keeps
+## only the Auth Key Kavita answers with. No password is ever kept: a leaked key can
+## be revoked from the server, a leaked password cannot.
 class_name KavitaConfig
 extends RefCounted
 
@@ -19,6 +21,12 @@ var enabled: bool = false
 ## Disk the books downloaded from Kavita may take; the least recently used go
 ## first past it (KavitaCache). Streamed pages are not counted.
 var cache_budget_gb: float = 5.0
+## How OPTIONS > Kavita asks for the key: pasted, or fetched by signing in.
+const AUTH_KEY := "key"
+const AUTH_PASSWORD := "login"
+var auth_mode: String = AUTH_KEY
+## The account last signed in with. Shown back in its field; means nothing to a request.
+var username: String = ""
 
 
 ## True when there is enough configured to attempt a request.
@@ -92,6 +100,10 @@ func load_config() -> void:
 	auth_key = JsonStore.get_string(data, "auth_key", "").strip_edges()
 	enabled = JsonStore.get_bool(data, "enabled", false)
 	cache_budget_gb = maxf(JsonStore.get_float(data, "cache_budget_gb", 5.0), 0.1)
+	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_KEY)
+	if auth_mode != AUTH_PASSWORD:
+		auth_mode = AUTH_KEY
+	username = JsonStore.get_string(data, "username", "")
 	print("[KavitaConfig] Loaded config (server=%s enabled=%s key=%s)"
 		% [base_url, enabled, "set" if not auth_key.is_empty() else "none"])
 
@@ -104,6 +116,8 @@ func save_config() -> bool:
 		"auth_key": auth_key,
 		"enabled": enabled,
 		"cache_budget_gb": cache_budget_gb,
+		"auth_mode": auth_mode,
+		"username": username,
 	}, "KavitaConfig")
 
 

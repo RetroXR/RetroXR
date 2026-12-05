@@ -867,7 +867,10 @@ work, a chapter a frame. `epub_tests`.
 
 **Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Kavita):
 `KavitaClient` sends the Auth Key as `x-api-key` (0.8.9+); an older server refuses it and
-the key is exchanged for a JWT at `/api/Plugin/authenticate`. **A JWT runs out: a 401 on
+the key is exchanged for a JWT at `/api/Plugin/authenticate`. OPTIONS > Kavita can also **sign in
+with a username and password** (`KavitaClient.sign_in`, `/api/Account/login`): sent once, the
+answer's `apiKey` is saved as the Auth Key and the password is written nowhere (the field is
+cleared on the press; a refusal is never retried, as Kavita locks an account after a few). **A JWT runs out: a 401 on
 the token is a new exchange**, and only a 401/403 from the exchange is remembered as a
 refused key. Redirects are never followed (they would carry the key). A comic or PDF
 streams (`kavita://chapter/<id>?rev=<...>`, `KavitaPages`): its page cache is named from the

@@ -27,6 +27,7 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	await _client()
+	await _sign_in()
 	await _comic()
 	_browser()
 	_profiles()
@@ -406,6 +407,46 @@ func _stream() -> void:
 	for f: String in DirAccess.get_files_at(cache_dir):
 		DirAccess.remove_absolute(cache_dir.path_join(f))
 	DirAccess.remove_absolute(cache_dir)
+
+
+## A username and password are sent once to /api/Account/login, and only the Auth
+## Key Kavita answers with is kept; the password is written nowhere.
+func _sign_in() -> void:
+	var srv := MultiServer.new()
+	srv.start(func(head: String) -> String:
+		if head.begins_with("POST /api/Account/login ") and head.contains("Content-Type: application/json"):
+			return _reply(200, '{"username":"ryan","apiKey":"SIGNED1","token":"jwt"}')
+		return _reply(404, ""))
+	var cfg := KavitaConfig.new()
+	cfg.enabled = true
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	var res: Dictionary = await KavitaClient.sign_in(self, cfg, "ryan", "hunter2")
+	srv.stop()
+	_ok(res.ok and cfg.auth_key == "SIGNED1" and cfg.username == "ryan", "signin/ the account's Auth Key is what is kept", str(res))
+	_ok(srv.heads.size() == 1, "signin/ one request, no retry")
+
+	var path := KavitaConfig.config_path()
+	var saved: Variant = _snapshot_file(path)
+	cfg.auth_mode = KavitaConfig.AUTH_PASSWORD
+	cfg.save_config()
+	var text := FileAccess.get_file_as_string(path)
+	var back := KavitaConfig.new()
+	back.load_config()
+	_restore_file(path, saved)
+	_ok(not text.contains("hunter2") and not text.contains("password"), "signin/ the password is written nowhere")
+	_ok(back.auth_mode == KavitaConfig.AUTH_PASSWORD and back.username == "ryan" and back.auth_key == "SIGNED1",
+		"signin/ the way in, the username and the key come back")
+
+	# A refusal (Kavita locks an account after a few) is said once and changes nothing.
+	srv = MultiServer.new()
+	srv.start(func(_head: String) -> String: return _reply(401, ""))
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	res = await KavitaClient.sign_in(self, cfg, "ryan", "wrong")
+	srv.stop()
+	_ok(not res.ok and str(res.error).contains("refused") and cfg.auth_key == "SIGNED1" and srv.heads.size() == 1,
+		"signin/ a refused password says so, is not retried, and keeps the key", str(res))
+	res = await KavitaClient.sign_in(self, cfg, "ryan", "")
+	_ok(not res.ok, "signin/ no password, no request")
 
 
 ## The cover cache keeps its fetches when the Books tab takes the list out and puts

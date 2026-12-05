@@ -140,6 +140,32 @@ static func decode_image(bytes: PackedByteArray) -> Image:
 	return img if err == OK and not img.is_empty() else null
 
 
+## Sign in with a username and password, once: /api/Account/login answers with
+## the account's Auth Key (its OPDS key), which goes into `cfg` and is saved; the
+## password goes nowhere. {ok, error, user}. Kavita locks an account after a few
+## wrong passwords, so a refusal is reported as it is and never retried.
+static func sign_in(host: Node, cfg: KavitaConfig, user: String, password: String) -> Dictionary:
+	if cfg.base_url.is_empty() or user.is_empty() or password.is_empty():
+		return {"ok": false, "error": "Enter the server URL, a username and a password"}
+	var res := await _raw(host, cfg.base_url + "/api/Account/login", PackedStringArray(), HTTPClient.METHOD_POST,
+		{"username": user, "password": password}, "", 30.0)
+	var code := int(res.code)
+	if code == 401 or code == 403:
+		print("[Kavita] sign-in as '%s' refused (HTTP %d)" % [user, code])
+		return {"ok": false, "error": "Kavita refused the username or password (several wrong tries lock the account, or the server allows only single sign-on)"}
+	if not res.ok or not (res.data is Dictionary):
+		print("[Kavita] sign-in as '%s' failed: %s" % [user, describe_error(res)])
+		return {"ok": false, "error": "Kavita: " + describe_error(res)}
+	var key := str((res.data as Dictionary).get("apiKey", "")).strip_edges()
+	if key.is_empty():
+		print("[Kavita] sign-in as '%s' answered with no Auth Key" % user)
+		return {"ok": false, "error": "Kavita signed in but gave no Auth Key; copy one from Preferences > Clients"}
+	cfg.auth_key = key
+	cfg.username = user
+	print("[Kavita] signed in as '%s'; its Auth Key is kept (%d chars), the password is not" % [user, key.length()])
+	return {"ok": true, "error": "", "user": str((res.data as Dictionary).get("username", user))}
+
+
 ## Ask the server whether this key works: its libraries, so a pass also says what
 ## the key can see. {ok: bool, summary: String}.
 static func test_connection(host: Node, cfg: KavitaConfig) -> Dictionary:
