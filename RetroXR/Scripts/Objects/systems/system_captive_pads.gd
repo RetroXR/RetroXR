@@ -41,6 +41,7 @@ func spawn(port_zones: Array) -> void:
 	var rests: Array = _host.get_model().captive_controller_rests()
 	var mounts: Array = _host.get_model().captive_gun_mounts() \
 		if _host.get_model().has_method("captive_gun_mounts") else []
+	var wells: bool = _host.get_model().captive_controller_wells()
 	var parent: Node = _host.get_tree().current_scene
 	if parent == null:
 		parent = _host.get_parent()
@@ -80,7 +81,7 @@ func spawn(port_zones: Array) -> void:
 			# A gun on a swivel mount is fixed to the cabinet: it turns about its pivot and never leaves, so it
 			# has no well to be taken out of and put back in.
 			(pad as LightGun).fix_to_mount(mount["pivot"] as Node3D, mount["local"] as Vector3, bool(mount["lever"]))
-		elif i < rests.size():
+		elif wells and i < rests.size():
 			_build_controller_well(i, rests[i] as Transform3D, pad)
 
 

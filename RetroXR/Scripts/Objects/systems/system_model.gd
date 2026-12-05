@@ -346,6 +346,13 @@ func captive_controller_rests() -> Array[Transform3D]:
 	return []
 
 
+## Whether each rest is also a well the pad snaps back into when let go. False for a
+## console with no place to keep its pads (a Channel F's lie beside it): they start at
+## their rests and fall where they are dropped.
+func captive_controller_wells() -> bool:
+	return true
+
+
 ## The path each of those cords takes while its pad is at rest, in this model's
 ## own frame, as a PackedVector3Array running from the pad's cable boss to the
 ## console's cord exit. One entry per captive controller; [] leaves every cord to
