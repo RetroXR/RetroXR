@@ -1063,6 +1063,8 @@ func _bake(job: Dictionary) -> void:
 		thing = await _build(job)
 		if thing != null and job.has("token"):
 			thing.set_meta(&"_menu_token", str(job["token"]))
+		if thing != null:
+			_as_picture_subject(thing)
 	var build_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	var build_frames := Engine.get_process_frames() - frame0
 	if thing == null or not is_instance_valid(thing):
@@ -2785,6 +2787,26 @@ func _fail(key: String, rom_path: String, why: String) -> void:
 	_queued.erase(key)
 	_next_at_msec = Time.get_ticks_msec() + rest_msec()
 	_busy = false
+
+
+## `thing`, built and not yet in the tree, is going to be looked at and nothing else: it is
+## frozen, taken out of its groups and stripped of its layers the moment it is in (above, and
+## MenuTileStage._strip). So what only a thing in the ROOM needs is not made for it at all:
+## its hover outlines (PickableHighlight.META_PICTURE) and its collision. A shape that is
+## disabled before it enters the tree is never given to the physics server; left on, a console's
+## twelve were 196 ms of the frame it was built in, and its outlines 70 (the N64, measured with
+## game_menu_probe --build-profile; performance.md, 2026-12-05).
+func _as_picture_subject(thing: Node3D) -> void:
+	thing.set_meta(PickableHighlight.META_PICTURE, true)
+	var off := 0
+	for node: Node in thing.find_children("*", "CollisionShape3D", true, false):
+		(node as CollisionShape3D).disabled = true
+		off += 1
+	for node: Node in thing.find_children("*", "CollisionPolygon3D", true, false):
+		(node as CollisionPolygon3D).disabled = true
+		off += 1
+	if off > 12:
+		print("[Thumbs] %s: %d collision shapes left out of its build (it is only looked at)" % [thing.name, off])
 
 
 ## The thing itself, as the menu would spawn it, not yet in the tree.

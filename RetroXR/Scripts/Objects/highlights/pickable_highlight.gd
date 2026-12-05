@@ -153,6 +153,25 @@ func _on_held_outline_changed(_on: bool) -> void:
 		_update_state()
 
 
+## On the root of a thing built to be LOOKED AT (a spawn-menu tile's picture or its 3D copy,
+## MenuThumbBaker): nothing points at it or picks it up, so it gets no outline overlays. A real
+## build of one console made 410 of them, 70 ms of the frame it was built in, for a thing that
+## is frozen, stripped of its layers and never highlighted (performance.md, 2026-12-05).
+const META_PICTURE := &"_menu_picture"
+
+
+## Is this highlight's object (or what it is part of) a picture's subject?
+func _for_picture() -> bool:
+	var node: Node = get_parent()
+	for i in 8:
+		if node == null:
+			return false
+		if node.has_meta(META_PICTURE):
+			return true
+		node = node.get_parent()
+	return false
+
+
 ## Rebuild overlays from scratch — call this after the parent's meshes change.
 func rebuild_overlays() -> void:
 	for overlay in _overlays:
@@ -160,6 +179,8 @@ func rebuild_overlays() -> void:
 			overlay.queue_free()
 	_overlays.clear()
 	_overlay_sources.clear()
+	if _for_picture():
+		return
 
 	var parent := get_parent()
 	if parent:

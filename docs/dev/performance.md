@@ -1669,3 +1669,18 @@ compiling and the machine paging (45 GiB committed on 31): not reproduced, the s
 worst was 106 ms. **Not decided:** a desk builds in front of the player and a headset never
 does (`headset_rules`; the tile keeps its picture until a loading curtain). Making a desk
 follow the headset's rule is the only thing here that ends the real-build frames outright.
+
+**What a real build of a console is made of, and what a tile never needed (2026-12-05, last).**
+`XENU_NO_TWINS=1 game_menu_probe -- --system=n64 --fill-time --build-profile` charges each
+node's cost to what made it. The N64's console entered the tree in 364 ms and its pad in 149:
+196 ms of the page was TWELVE collision shapes given to the physics server, and 70 ms 410 hover
+outline overlays, for things that are frozen, taken out of their groups and stripped of their
+layers the moment they stand (`MenuTileStage._strip`). A thing built for a picture is marked
+before it enters the tree (`MenuThumbBaker._as_picture_subject`: `PickableHighlight.META_PICTURE`
+on its root, every `CollisionShape3D` in it disabled), and `PickableHighlight` makes no overlays
+under that mark. Same run: the page's builds 564 -> 346 ms, the console's entry 364 -> 210 ms,
+the worst frame 503 -> 306 ms; the things look the same on their tiles. **Still a long frame.**
+What is left in it, by the profile: twelve shapes ADDED by script after the entry (68 ms, not
+reached by the pre-entry pass), the model and its finish each made TWICE for a color variant
+(`n64_model.gd` x2 and `n64_finish.gd` x2, ~95 ms), fourteen nodes of the expansions built with
+the console (41 ms), and the body itself (20 ms).

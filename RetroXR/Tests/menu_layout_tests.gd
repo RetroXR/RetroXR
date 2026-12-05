@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 328
+const EXPECTED_CASES := 330
 
 var _stage: Control = null
 
@@ -191,6 +191,25 @@ func _group_list() -> void:
 	MenuThumbBaker.touch_override = updated.duplicate(true)
 	_ok(keyer._token_key("model:3ds:a.console:unit") != key_before,
 		"list/a mod that could change it updated: its copy is made again")
+	# A thing built to be looked at is given no collision and no hover outlines.
+	var subject := RigidBody3D.new()
+	var hull := CollisionShape3D.new()
+	hull.shape = BoxShape3D.new()
+	subject.add_child(hull)
+	var part := Node3D.new()
+	subject.add_child(part)
+	var outline := PickableHighlight.new()
+	part.add_child(outline)
+	var in_room := Node3D.new()
+	var room_outline := PickableHighlight.new()
+	in_room.add_child(room_outline)
+	keyer._as_picture_subject(subject)
+	_ok(hull.disabled and subject.has_meta(PickableHighlight.META_PICTURE),
+		"list/a thing built for its tile has its collision shapes left out before it enters the tree")
+	_ok(outline._for_picture() and not room_outline._for_picture(),
+		"list/and its parts make no hover outlines, where a thing in the room does")
+	subject.free()
+	in_room.free()
 	MenuThumbBaker.touch_override = was_override
 	keyer.free()
 
