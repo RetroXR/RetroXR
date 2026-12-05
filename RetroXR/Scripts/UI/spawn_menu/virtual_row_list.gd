@@ -46,18 +46,17 @@ var columns: int = 1:
 		if value == columns:
 			return
 		columns = value
-		# A slot is `index % pool size`, and which items share the window changed.
-		_slot_index.fill(-1)
 		_first_bound = -1
 		_update_extent()
-		_relayout(true)
+		# Every row moves; a row is bound again only where its slot holds another item now.
+		_relayout(false, true)
 
 ## Space between items, across and down. The last line keeps its gap below it,
 ## so `row_height` is an item's height plus `gap.y`.
 var gap: Vector2 = Vector2.ZERO:
 	set(value):
 		gap = value
-		_relayout(true)
+		_relayout(false, true)
 
 var _count: int = 0
 var _builder: Callable = Callable()
@@ -79,7 +78,7 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	clip_contents = false
 	_attach_scroll()
-	resized.connect(func() -> void: _relayout(true))
+	resized.connect(func() -> void: _relayout(false, true))
 	_relayout(true)
 
 
@@ -163,6 +162,15 @@ func rebind_visible() -> void:
 
 ## Re-bind one row, if it is on screen. Binding is not cheap, so anything that
 ## changes a single row (download progress) must not rebind the whole window.
+## The row showing `index` now, or null when it is not on screen.
+func row_for_index(index: int) -> Control:
+	var n := _pool.size()
+	if _first_bound < 0 or n == 0 or index < _first_bound or index >= _first_bound + n:
+		return null
+	var slot := index % n
+	return _pool[slot] if _pool[slot].visible and _slot_index[slot] == index else null
+
+
 func rebind_index(index: int) -> void:
 	var n := _pool.size()
 	if _first_bound < 0 or _binder.is_null() or n == 0:
@@ -226,10 +234,57 @@ func _on_scroll(_value: float) -> void:
 	_relayout(false)
 
 
-## `force` re-binds even when the window didn't move (data changed, resize).
-func _relayout(force: bool) -> void:
+## `force` re-binds every row even when the window didn't move: the DATA changed (the rows
+## were counted again, the binder changed, a caller asked). `placed` is geometry: the list was
+## resized, or its columns or gap were set; every row is laid out again and one is bound only
+## where its slot holds another item now.
+##
+## Geometry passes are gathered and run once, at the end of the frame, and a forced pass asked
+## for before the list has a width waits for the one that gives it one. A page of 2,740 games
+## used to lay itself out four times in the frame it opened (as a list of one column with no
+## width, then 291 px wide, then five columns, then at its real height), building 6, 9, 45 and
+## 50 rows and binding 110 for the 50 it ended with (performance.md, 2026-12-05).
+func _relayout(force: bool, placed: bool = false) -> void:
+	if placed and not force:
+		_queue_relayout()
+		return
+	_lay_out(force, placed)
+
+
+var _relayout_queued := false
+## A forced pass that could not run yet (no width): owed to the next pass.
+var _force_owed := false
+
+
+func _queue_relayout() -> void:
+	if _relayout_queued:
+		return
+	_relayout_queued = true
+	_flush_relayout.call_deferred()
+
+
+func _flush_relayout() -> void:
+	_relayout_queued = false
+	_lay_out(false, true)
+
+
+func _lay_out(force: bool, placed: bool) -> void:
+	var cost := MenuFrameCosts.begin()
+	_lay_out_rows(force, placed)
+	MenuFrameCosts.end("list layout", cost)
+
+
+func _lay_out_rows(force: bool, placed: bool) -> void:
 	if not is_inside_tree() or _builder.is_null() or _binder.is_null():
 		return
+	if size.x <= 0.0 and _count > 0:
+		# Not laid out by its parent yet: there is no column to put a row in. The resize that
+		# gives it a width queues the pass that does this one's work.
+		_force_owed = _force_owed or force
+		return
+	if _force_owed:
+		force = true
+		_force_owed = false
 	if _scroll == null:
 		_attach_scroll()
 		if _scroll == null:
@@ -250,7 +305,7 @@ func _relayout(force: bool) -> void:
 	var first_line := clampi(_first_visible_line() - overscan, 0, maxi(0, lines - visible_lines))
 	var first := first_line * columns
 
-	if not force and first == _first_bound and _pool.size() >= visible_rows:
+	if not force and not placed and first == _first_bound and _pool.size() >= visible_rows:
 		return
 
 	_ensure_pool(visible_rows)

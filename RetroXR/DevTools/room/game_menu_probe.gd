@@ -182,6 +182,13 @@ func _ready() -> void:
 		view.romm_config.enabled = true
 		print("[gamemenu] RomM shown: %s (in memory only)" % view._romm_shown())
 	var opened_at := Time.get_ticks_msec()
+	# `--scroll-time`: what opening a big library costs, and what scrolling it costs at five
+	# depths (frames over 13.9 ms are late: 72 Hz). Use with --romm for a synced index of
+	# thousands, with or without --live.
+	if "--scroll-time" in OS.get_cmdline_user_args():
+		await _time_scroll(view, menu)
+		get_tree().quit(0)
+		return
 	view._cartridges_browser.open_system(_games)
 	if _live:
 		# How long the page takes to fill: until the stage's count of things stands
@@ -1366,3 +1373,72 @@ func _gather_textures(what: Object, at: String, found: Dictionary, seen: Diction
 		for child: Node in (what as Node).get_children(true):
 			_gather_textures(child, "%s/%s" % [at.get_file() if depth > 3 else at, child.name], found, seen, depth if child is Node else depth + 1)
 
+
+
+func _time_scroll(view: Variant, menu: Control) -> void:
+	MenuFrameCosts.on = true
+	MenuFrameCosts.take()
+	MenuFrameCosts.totals()
+	var began := Time.get_ticks_usec()
+	view._cartridges_browser.open_system(_games)
+	var call_ms := (Time.get_ticks_usec() - began) / 1000.0
+	# The frames the open itself makes late.
+	var worst := 0.0
+	var late := 0
+	var prev := Time.get_ticks_usec()
+	var first_frames := PackedStringArray()
+	for i in 90:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var ms := (now - prev) / 1000.0
+		prev = now
+		worst = maxf(worst, ms)
+		late += 1 if ms > 13.9 else 0
+		if i < 4:
+			first_frames.append("%.0f ms (menu code: %s)" % [ms, MenuFrameCosts.take(2.0)])
+	print("[gamemenu]   the first frames after the call: " + "; ".join(first_frames))
+	print("[gamemenu] open %s: %d rows; the call %.1f ms, then worst frame %.1f ms, %d of 90 late" % [_games,
+		(view._romm_rows as Array).size(), call_ms, worst, late])
+	print("[gamemenu]   menu code: " + MenuFrameCosts.totals())
+	await _settle(240)
+	var list: VirtualRowList = view._romm_list
+	var sc: ScrollContainer = list._scroll
+	var top := float(sc.get_v_scroll_bar().max_value) - sc.size.y
+	print("[gamemenu] list: %d rows, %d pooled tiles, %d px tall" % [list.get_row_count(), list._pool.size(), int(top)])
+	for part: float in [0.0, 0.25, 0.5, 0.75, 0.97]:
+		sc.scroll_vertical = int(top * part)
+		await _settle(90)
+		MenuFrameCosts.totals()
+		var stage: Variant = view._game_tiles._stage if view._game_tiles != null else null
+		# A steady drag: 40 px a frame for 90 frames.
+		var dragged: Array = await _frames_while(sc, 40, 90)
+		var drag_code := MenuFrameCosts.totals()
+		await _settle(60)
+		MenuFrameCosts.totals()
+		var rest: Array = await _frames_while(sc, 0, 90)
+		print("[gamemenu] at %3d%% (row ~%d): dragging avg %.1f ms, worst %.1f, %d of 90 late | at rest avg %.1f ms, worst %.1f | things held %d, nodes %d" % [
+			int(part * 100), list.first_visible_index(), dragged[0], dragged[1], dragged[2], rest[0], rest[1],
+			(stage._things as Dictionary).size() if is_instance_valid(stage) else 0,
+			int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+		print("[gamemenu]   dragging, menu code: " + drag_code)
+		print("[gamemenu]   at rest, menu code: " + MenuFrameCosts.totals())
+	print("[gamemenu] baker %s" % [view._thumbs.stats()])
+
+
+## [avg ms, worst ms, late] over `frames` frames, scrolling `step` px in each.
+func _frames_while(sc: ScrollContainer, step: int, frames: int) -> Array:
+	var sum := 0.0
+	var worst := 0.0
+	var late := 0
+	var prev := Time.get_ticks_usec()
+	for i in frames:
+		if step != 0:
+			sc.scroll_vertical += step
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var ms := (now - prev) / 1000.0
+		prev = now
+		sum += ms
+		worst = maxf(worst, ms)
+		late += 1 if ms > 13.9 else 0
+	return [sum / frames, worst, late]

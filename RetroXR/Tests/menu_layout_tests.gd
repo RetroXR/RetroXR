@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 309
+const EXPECTED_CASES := 317
 
 var _stage: Control = null
 
@@ -50,6 +50,7 @@ func _ready() -> void:
 	_group_swatch()
 	await _group_dropdown()
 	await _group_marquee()
+	await _group_list()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -72,6 +73,44 @@ func _swatch_by_hand(color: Color) -> Image:
 			fill.a = clampf(mid + 0.5 - d, 0.0, 1.0)
 			img.set_pixel(x, y, fill)
 	return img
+
+
+# ── list/ — VirtualRowList: what is bound, and when ──────────────────────────
+
+func _group_list() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(600, 400)
+	add_child(scroll)
+	var list := VirtualRowList.new()
+	list.row_height = 100
+	scroll.add_child(list)
+	var binds: Array[int] = [0]
+	list.set_row_builder(func() -> Control: return Control.new())
+	list.set_row_binder(func(_row: Control, _index: int) -> void: binds[0] += 1)
+	list.set_row_count(200)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var pool := list._pool.size()
+	_ok(pool > 0 and binds[0] == pool, "list/as it opens, each row on screen is bound once",
+		"%d binds for %d rows" % [binds[0], pool])
+	# Geometry: gathered and laid out once, and a row whose item has not changed is not bound.
+	var before := binds[0]
+	list.gap = Vector2(4, 4)
+	list.gap = Vector2(6, 6)
+	_eq(binds[0], before, "list/a gap set twice lays nothing out at once")
+	await get_tree().process_frame
+	_eq(binds[0], before, "list/and when it is laid out, rows keeping their items are not bound again")
+	list.columns = 4
+	await get_tree().process_frame
+	var grown := list._pool.size()
+	_ok(binds[0] - before <= grown and grown > pool, "list/more columns bind the rows that are new, once",
+		"%d more binds, the pool %d -> %d" % [binds[0] - before, pool, grown])
+	_ok(list.row_for_index(0) != null and list.row_for_index(199) == null,
+		"list/the row showing an item can be asked for, and is null off screen")
+	before = binds[0]
+	list.rebind_visible()
+	_eq(binds[0] - before, list.visible_indices().size(), "list/data that changed binds every row on screen, at once")
+	scroll.free()
 
 
 # ── marquee/ — a name too long for its place slides past while pointed at ─────
@@ -144,10 +183,12 @@ func _group_dropdown() -> void:
 	page.add_child(drop)
 	await get_tree().process_frame
 	_ok(not VRDropdown.open_in_panel(), "dropdown/with none open, nothing is drawn over the panel")
+	_eq(drop._opt_btns.size(), 0, "dropdown/the in-panel list's buttons are not made until that list is opened")
 	# No Viewport2Din3D here: the list opens in the panel, over what the panel shows.
 	drop._on_toggle_pressed()
 	_ok(drop.is_open() and not drop.lists_in_popout() and VRDropdown.open_in_panel(),
 		"dropdown/a list opened in the panel covers what is under it")
+	_eq(drop._opt_btns.size(), 3, "dropdown/and has a button for each option then")
 	# On a quad of its own in front of the panel it covers nothing in it: 3D tiles stay.
 	var quad := DropdownPanel.new()
 	drop._popout = quad

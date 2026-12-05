@@ -1561,3 +1561,43 @@ in the tree) and happens once a thing, after which its copy exists. In it: cable
 built and freed again (68 ms a page), hover-highlight overlays (~55 ms, 380 nodes), mods' dress
 hooks (77 ms). Shipping copies for mod things, as the 410 shipped ones do, removes it.
 
+
+## A big library's page: the freeze as it opens, the hitch as it scrolls (desktop, 2026-12-05)
+
+Measured with `DevTools/room/game_menu_probe -- --games=nes --romm --live --scroll-time` (the
+synced NES index, 2,740 rows; an editor build, 295 mods, other sessions running, so runs differ
+by a third and only ranges are given). The probe times the `open_system` call and the frames
+after it, then drags the list 40 px a frame at five depths.
+
+**Opening it froze for 0.5-0.9 s** (the call 162-254 ms, then one frame of 346-643 ms):
+
+- **The list laid itself out four times in that frame**: as one column with no width (6 rows),
+  291 px wide (9), five columns (45), at its real height (50). Each pass built more rows and,
+  because a slot is `index % pool size` and the pool had grown, bound every row again: 110-161
+  binds for the 50 it ended with. `VirtualRowList` now tells DATA from GEOMETRY: a forced pass
+  (count, binder, `rebind_visible`) binds every row at once as before, and waits for a width;
+  a geometry pass (resize, columns, gap) is gathered and run once at the end of the frame and
+  binds only a row whose slot holds another item (`_relayout(force, placed)`).
+- **Three lines of overscan each way is 30 tiles on a five-column grid**, for 15 on screen.
+  The tile grid keeps one line (`SpawnGameTiles.attach`): 30 pooled tiles, not 50.
+- **Every dropdown built its in-panel list's buttons when its options were set**, though on a
+  3D panel the list is the popout's own: the region filter's 40 options were 33 ms of the
+  open. They are built when that list is first opened (`VRDropdown._build_inline`).
+
+After: the call 58-121 ms, the frame 248-387 ms. **What is left is the tile itself**: a game
+tile is 18 nodes and costs 1.0-1.5 ms to build, **2.5-4.3 ms to put in the tree** (1.8 of it the
+probe's seven `node_added` listeners, at ~14 us a listener a node; the room has more) and
+0.85 ms to bind, so 30 of them are 180-300 ms in one frame. Before that, `_rebuild_romm_rows`
+walks all 2,740 index rows in GDScript (50-80 ms). Neither is fixed: why a Control costs
+140 us to enter this tree with no listener at all is the next thing to find (the Tracy build).
+
+**Scrolling hitched at every depth** (9-19 of 90 dragged frames over 13.9 ms, worst ~30 ms),
+not more the further down: a new line is five binds inside one relayout (6.5-9.5 ms on a
+6 ms frame), **and each tile was bound twice**, once as it came into view and again, whole,
+when its cover landed (169 binds for 85 tiles). A cover landing now sets the art alone
+(`SpawnGameTiles.refresh_art`, from the facts kept at the bind); a bind is 0.85 ms (the row
+read from the index 0.29, the picture 0.21, nodes and signals 0.15). After, two runs: 9 / 3 /
+3 / 1 / 1 late frames of 90 at the five depths, and 16 / 17 / 17 / 0 / 15 with the machine
+busier; a quiet comparison is OWED, and so is a page where the games are on the disk and
+their 3D things arrive while it scrolls (the probe's NES games are all on the server).
+`menu_layout_tests list/`.

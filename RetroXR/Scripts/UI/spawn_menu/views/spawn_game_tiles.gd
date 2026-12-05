@@ -78,6 +78,10 @@ func attach(list: VirtualRowList) -> void:
 	_stage = null
 	list.gap = Vector2(GAP, GAP)
 	list.row_height = PICTURE_HEIGHT + NAME_HEIGHT + GAP
+	# One line kept ready above and below, not the list's three: a line here is `columns`
+	# tiles, and three each way was 30 tiles built, put in the tree and bound for the 15 on
+	# screen (a tile is 18 nodes; 50 of them were most of the freeze as a big page opened).
+	list.overscan = 1
 	list.set_row_builder(_build_tile)
 	list.set_row_binder(_bind_tile)
 	list.resized.connect(_fit_columns)
@@ -512,6 +516,54 @@ var _picture_is_wheel := false
 ## Fill a recycled tile for `index`. Runs on every scroll, so it is cheap and
 ## disconnects whatever it connected last time. Tiles are pooled: everything a
 ## branch sets only sometimes is set here every time.
+## The tile's picture, the logo under it and the name it shows where it has neither: the part
+## of a bind that art landing changes.
+func _bind_art(tile: Control, f: Dictionary) -> void:
+	var systemid: String = f["systemid"]
+	var local_path: String = f["local_path"]
+	var local := not local_path.is_empty()
+	var picture := tile.get_node("Picture") as Button
+	var art := picture.get_node("Art") as TextureRect
+	var title := picture.get_node("Title") as Label
+	var name_btn := tile.get_node("Name") as Button
+	var wheel := name_btn.get_node("Wheel") as TextureRect
+	art.texture = _picture_for(f)
+	# Under the picture, the game's wheel art (its logo) in place of its name; the
+	# name where it has none, or where the logo is already the picture.
+	var logo: Texture2D = null
+	if local and not _picture_is_wheel:
+		logo = _view.scraped_art.get_or_request(systemid, local_path.get_file(), "wheel", WHEEL_SIZE, true)
+	wheel.texture = logo
+	wheel.visible = logo != null
+	if logo != null:
+		name_btn.text = String.chr(NEXT_GLYPH)
+		name_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		name_btn.tooltip_text = "%s: more to do with this game (saves, manual, case, delete)" % f["label"]
+	else:
+		name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
+		name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_btn.tooltip_text = "More to do with this game: saves, manual, case, delete"
+	# The file's own name, as it would be printed on a blank label.
+	title.text = ""
+	if art.texture == null:
+		title.text = _view._row_filename(local_path, f["entry"]).get_file().get_basename()
+		if title.text.is_empty():
+			title.text = str(f["label"])
+
+
+## A game's art landed (its cover, its logo): show it on the tile that is showing that game,
+## and do nothing else. This was a whole bind: the row read from the index again, every signal
+## taken off and put back, the stage asked again, for a picture. Scrolling a library whose
+## covers were still arriving bound every tile twice (performance.md, 2026-12-05).
+## False when no tile shows `index` as it was last bound (the caller binds it whole).
+func refresh_art(index: int) -> bool:
+	var tile := _list.row_for_index(index) if is_instance_valid(_list) else null
+	if tile == null or int(tile.get_meta(&"bound_index", -1)) != index or not tile.has_meta(&"bound_facts"):
+		return false
+	_bind_art(tile, tile.get_meta(&"bound_facts"))
+	return true
+
+
 func _bind_tile(tile: Control, index: int) -> void:
 	if index < 0 or index >= _view._romm_rows.size():
 		return
@@ -542,30 +594,9 @@ func _bind_tile(tile: Control, index: int) -> void:
 	picture.disabled = false
 	(picture.get_node("Badges/HoldMark") as Label).visible = false
 	name_btn.pressed.connect(show_menu.bind(index, tile))
-
-	art.texture = _picture_for(f)
-	# Under the picture, the game's wheel art (its logo) in place of its name; the
-	# name where it has none, or where the logo is already the picture. A tile is
-	# bound again when its art lands, the logo among it (_on_scraped_art_ready).
-	var logo: Texture2D = null
-	if local and not _picture_is_wheel:
-		logo = _view.scraped_art.get_or_request(systemid, local_path.get_file(), "wheel", WHEEL_SIZE, true)
-	wheel.texture = logo
-	wheel.visible = logo != null
-	if logo != null:
-		name_btn.text = String.chr(NEXT_GLYPH)
-		name_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		name_btn.tooltip_text = "%s: more to do with this game (saves, manual, case, delete)" % f["label"]
-	else:
-		name_btn.text = "%s  %s" % [f["label"], String.chr(NEXT_GLYPH)]
-		name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		name_btn.tooltip_text = "More to do with this game: saves, manual, case, delete"
-	# The file's own name, as it would be printed on a blank label.
-	title.text = ""
-	if art.texture == null:
-		title.text = _view._row_filename(local_path, f["entry"]).get_file().get_basename()
-		if title.text.is_empty():
-			title.text = str(f["label"])
+	tile.set_meta(&"bound_facts", f)
+	tile.set_meta(&"bound_index", index)
+	_bind_art(tile, f)
 
 	var stage := _stage_for(tile)
 	if stage != null:

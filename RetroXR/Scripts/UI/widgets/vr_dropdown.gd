@@ -74,6 +74,8 @@ var _floated_to: Control = null
 var _panel: PanelContainer
 var _list: GridContainer
 var _opt_btns: Array[Button] = []
+## The options changed since the in-panel list's buttons were last made (_build_inline).
+var _inline_stale := false
 var _ids: Array = []
 var _options: Array = []
 var _current_id: Variant = null
@@ -174,11 +176,26 @@ func set_options(options: Array, current_id: Variant) -> void:
 	for c in _list.get_children():
 		c.queue_free()
 		_list.remove_child(c)
-
 	for entry: Array in _options:
+		_ids.append(entry[1])
+	# The in-panel list's buttons are made when that list is first OPENED, not here: on a 3D
+	# panel the list is the popout's (DropdownPanel draws its own), and these were built for
+	# every dropdown on every page and never shown. A games page's region filter alone was
+	# 33 ms of the frame its page opened in (40 regions; performance.md, 2026-12-05).
+	_inline_stale = true
+	_refresh_labels()
+	close()
+
+
+## The in-panel list's buttons, for the options as they stand.
+func _build_inline() -> void:
+	if not _inline_stale:
+		return
+	_inline_stale = false
+	for i in _options.size():
+		var entry: Array = _options[i]
 		var opt_label := entry[0] as String
 		var opt_id: Variant = entry[1]
-		_ids.append(opt_id)
 
 		var btn := Button.new()
 		btn.add_theme_font_override("font", MenuIcons.symbols())
@@ -208,8 +225,6 @@ func set_options(options: Array, current_id: Variant) -> void:
 		_opt_btns.append(btn)
 
 	_apply_disabled()
-	_refresh_labels()
-	close()
 
 
 ## Gray these ids out and refuse them. Does not change the selection.
@@ -386,6 +401,7 @@ func _open_panel() -> void:
 	_is_open = true
 	if popout_3d and _open_popout():
 		return
+	_build_inline()
 	if not float_panel:
 		_panel.visible = true
 		return

@@ -2095,6 +2095,12 @@ func _on_ereader_cards_warm(systemid: String) -> void:
 ## case. Hashing 361 GiB to build a list is not an option, so MD5 is only
 ## consulted when a local hash happens to be cached already.
 func _rebuild_romm_rows() -> void:
+	var cost := MenuFrameCosts.begin()
+	_rebuild_romm_rows_now()
+	MenuFrameCosts.end("games page rows", cost)
+
+
+func _rebuild_romm_rows_now() -> void:
 	var systemid := _romm_detail_systemid
 	if systemid.is_empty():
 		return
@@ -4704,7 +4710,9 @@ func _flush_landed_art() -> void:
 			var cat_index := int(model.get("index", -1))
 			hit = cat_index >= 0 and ids.has(romm_catalog.rom_id_at(cat_index))
 		if hit:
-			_romm_list.rebind_index(i)
+			# Tiles take the art alone; a row of the classic list is bound whole.
+			if _game_tiles == null or not _game_tiles.refresh_art(i):
+				_romm_list.rebind_index(i)
 
 
 func _system_label(systemid: String) -> String:
