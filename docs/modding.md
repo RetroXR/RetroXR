@@ -1876,8 +1876,8 @@ and again whenever a mod it shares a thing with is updated. The order is build, 
 
 ```powershell
 Godot_v4.8-retroxr_win64_console.exe --headless --path D:\RetroXR-master\RetroXR --script res://DevTools/mods/pack_mod.gd -- --id=you.mymod
-python D:\RetroXR-master\Toolsake_mod_previews.py --packs D:older\of\zips --out D:aked
-Godot_v4.8-retroxr_win64_console.exe --headless --path D:\RetroXR-master\RetroXR --script res://DevTools/mods/pack_mod.gd -- --check=D:aked\you.mymod.zip
+python D:\RetroXR-master\Tools\bake_mod_previews.py --packs D:\folder\of\zips --out D:\baked
+Godot_v4.8-retroxr_win64_console.exe --headless --path D:\RetroXR-master\RetroXR --script res://DevTools/mods/pack_mod.gd -- --check=D:\baked\you.mymod.zip
 ```
 
 `--check=<zip> --no-previews` passes a pack with none, for one that is not for players.
