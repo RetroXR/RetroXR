@@ -72,6 +72,22 @@ the menu's scripts read the theme while they load, and the reverse is a cycle
 - `ChipBar`'s deferred callbacks check `is_instance_valid`: a menu torn down mid-frame
   otherwise raises script errors in suites.
 
+**Dropdowns (2026-12-05).** A `VRDropdown`'s list is its own quad in front of the panel
+(`DropdownPanel`), and three rules go with that. **It covers nothing in the panel**: the tiles'
+"is something over us" rule asks `VRDropdown.open_in_panel()` (true only for a list drawn IN the
+panel, where there is no Viewport2Din3D), not "is one open", which turned every 3D tile on a page
+flat for as long as a filter's list was. **It closes when its dropdown goes out of sight**
+(`NOTIFICATION_VISIBILITY_CHANGED`, both dropdown classes): the quad hangs off the host panel, so
+hiding the page did not hide it and it stayed over the next page. **It is drawn at the host's
+scale**: the toggle's rect goes to the popout in the host's own pixels, ORIGIN AND SIZE through
+its transform (the unscaled size was half the toggle, so the list opened over the toggle and to
+its left), and `DropdownOptions2D.set_density` lays the list out in logical pixels and draws it
+doubled, as `SpawnMenu2D.ui_scale` does the menu, with the toggle's own text size, rows as tall
+as the toggle, `RowButton` rows and the chosen one held down in the accent. A card of ACTIONS (a
+game's menu) shares the class and keeps density 1 and its own buttons. `menu_layout_tests
+dropdown/`; `game_menu_probe -- --games=psx --live --source=downloaded --dropdown` (dropdown.png,
+left.png, grid.png).
+
 ## Mod pages
 
 `MenuPageCatalog`: `register_mod_page`, `pages_under(host)`, `add_tabs(host, tabs, menu)`

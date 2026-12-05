@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 286
+const EXPECTED_CASES := 299
 
 var _stage: Control = null
 
@@ -48,6 +48,7 @@ func _ready() -> void:
 	await _group_assets()
 	await _group_rebuild()
 	_group_swatch()
+	await _group_dropdown()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -70,6 +71,68 @@ func _swatch_by_hand(color: Color) -> Image:
 			fill.a = clampf(mid + 0.5 - d, 0.0, 1.0)
 			img.set_pixel(x, y, fill)
 	return img
+
+
+# ── dropdown/ — a dropdown's list: what it covers, when it closes, how it is drawn ─
+
+func _group_dropdown() -> void:
+	var page := VBoxContainer.new()
+	add_child(page)
+	var drop := VRDropdown.create("Source", [["All", "all"], ["Downloaded", "downloaded"], ["Local only", "local"]], "all")
+	page.add_child(drop)
+	await get_tree().process_frame
+	_ok(not VRDropdown.open_in_panel(), "dropdown/with none open, nothing is drawn over the panel")
+	# No Viewport2Din3D here: the list opens in the panel, over what the panel shows.
+	drop._on_toggle_pressed()
+	_ok(drop.is_open() and not drop.lists_in_popout() and VRDropdown.open_in_panel(),
+		"dropdown/a list opened in the panel covers what is under it")
+	# On a quad of its own in front of the panel it covers nothing in it: 3D tiles stay.
+	var quad := DropdownPanel.new()
+	drop._popout = quad
+	quad.visible = true
+	_ok(drop.lists_in_popout() and not VRDropdown.open_in_panel(),
+		"dropdown/a list on its own quad in front of the panel does not: the tiles keep their things")
+	quad.visible = false
+	_ok(VRDropdown.open_in_panel(), "dropdown/and with the quad put away the list is the panel's again")
+	drop._popout = null
+	quad.free()
+	# Its page left for another: the list goes with it.
+	page.visible = false
+	_ok(not drop.is_open() and VRDropdown._open_dropdown == null,
+		"dropdown/a list left open closes when its page goes out of sight")
+	page.visible = true
+	_ok(not drop.is_open(), "dropdown/and does not come back with the page")
+	page.free()
+
+	# The list itself: drawn at the host's scale, in the theme's rows, with room for its own edge.
+	var list := DropdownOptions2D.new()
+	add_child(list)
+	_eq(list.edge(), 3, "dropdown/a card drawn as laid out has a three pixel edge")
+	list.set_density(2.0)
+	_ok(list.scale.is_equal_approx(Vector2(2, 2)) and is_equal_approx(list.anchor_right, 0.5)
+		and is_equal_approx(list.anchor_bottom, 0.5),
+		"dropdown/on a panel drawn doubled the list is laid out in half the viewport and drawn doubled")
+	_eq(list.edge(), 2, "dropdown/and its edge is two of its own pixels, not six on the panel")
+	list.list_rows = true
+	list.set_options([["All", "all"], ["Local only", "local"]], "local", null, 18)
+	var rows := list._list.get_children()
+	_ok(rows.size() == 2 and (rows[0] as Button).theme_type_variation == &"RowButton"
+		and not (rows[0] as Button).button_pressed and (rows[1] as Button).button_pressed,
+		"dropdown/a list's rows are the theme's rows and the chosen one is held down")
+	list.list_rows = false
+	list.set_options([["Spawn", "spawn"], ["Delete", "delete", null, &"DangerButton"]], &"__none__", null, 34)
+	rows = list._list.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	_ok((rows[0] as Button).theme_type_variation == &"" and not (rows[0] as Button).toggle_mode
+		and (rows[1] as Button).theme_type_variation == &"DangerButton",
+		"dropdown/a card of actions keeps its own buttons")
+	var bare := DropdownOptions2D.wanted_size(5, 1, 200.0, 52)
+	var edged := DropdownOptions2D.wanted_size(5, 1, 200.0, 52, 2)
+	_eq(edged - bare, Vector2(4, 4), "dropdown/a list's size has room for its edge, so five rows need no scroll bar")
+	var font := ThemeDB.fallback_font
+	_ok(DropdownOptions2D.column_px([["Downloaded + local", "x"]], font, 18, 0.0, false) + 24.0
+		== DropdownOptions2D.column_px([["Downloaded + local", "x"]], font, 18, 0.0, true),
+		"dropdown/and a list that shows every row keeps no room for a scroll bar")
+	list.free()
 
 
 func _group_swatch() -> void:

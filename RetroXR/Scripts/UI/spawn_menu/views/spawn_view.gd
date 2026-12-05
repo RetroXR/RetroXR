@@ -3850,18 +3850,21 @@ const META_TILE_NOTE := &"tile_note"
 var _spawn_stages: Dictionary = {}
 
 
-## Is something drawn over the tiles: the options page for a thing being
-## spawned (a cable's length and color), a dropdown's list, a game's menu? The
-## things standing in their boxes are in the room, behind the menu, and a page
-## laid over their tiles does not hide them by itself: they showed through it
-## as the outlines of their boxes.
+## Is something drawn over the tiles IN the panel: the options page for a thing
+## being spawned (a cable's length and color), a dropdown's list where it has no
+## quad of its own? The things standing in their boxes are in the room, behind
+## the menu, and a page laid over their tiles does not hide them by itself: they
+## showed through it as the outlines of their boxes. A list or card on its own
+## quad in front of the panel (DropdownPanel) hides what is behind it by standing
+## there, and is not counted.
 func _tiles_covered() -> bool:
 	# The page over the menu covers every tile; the card is a quad of its own
 	# in front of them and covers what is behind it by standing there.
 	if is_instance_valid(_spawn_options_panel) and _spawn_options_panel.is_visible_in_tree() \
 			and not _on_options_card():
 		return true
-	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
+	# A dropdown's list drawn in the panel; not one on a quad of its own in front of it.
+	if VRDropdown.open_in_panel():
 		return true
 	return _game_tiles != null and _game_tiles._covered()
 

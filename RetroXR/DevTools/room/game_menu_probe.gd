@@ -291,7 +291,7 @@ func _ready() -> void:
 			return
 		await _shoot("live")
 		if not _source.is_empty():
-			await _pick_source(view, stage)
+			await _pick_source(view, stage, menu)
 			get_tree().quit(0)
 			return
 		if "--making" in OS.get_cmdline_user_args():
@@ -353,7 +353,7 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 
-func _pick_source(view: Variant, stage: Node3D) -> void:
+func _pick_source(view: Variant, stage: Node3D, menu: Control) -> void:
 	var drop: VRDropdown = null
 	for node: Node in (view as Node).find_children("*", "", true, false):
 		var d := node as VRDropdown
@@ -370,6 +370,32 @@ func _pick_source(view: Variant, stage: Node3D) -> void:
 	_say_stage("before", view, stage)
 	drop._on_toggle_pressed()
 	await _settle(10)
+	# `--dropdown`: leave the list open instead of picking from it. What the tiles do under it
+	# (dropdown.png: the things still stand, but for what the list itself hides), and what
+	# becomes of it when its page is left for another (left.png: it closes).
+	if "--dropdown" in OS.get_cmdline_user_args():
+		await _settle(40)
+		_say_stage("dropdown open", view, stage)
+		print("[gamemenu] dropdown: open=%s, the one open=%s" % [drop.is_open(), VRDropdown._open_dropdown == drop])
+		await _shoot("dropdown")
+		menu.call("show_page", "options")
+		await _settle(40)
+		print("[gamemenu] left the page: open=%s, any open=%s, its list drawn=%s" % [drop.is_open(),
+			VRDropdown._open_dropdown != null, is_instance_valid(drop._popout) and drop._popout.visible])
+		await _shoot("left")
+		# And a list of several columns, on the Graphics page (grid.png).
+		menu.call("show_page", "graphics")
+		await _settle(30)
+		for node: Node in menu.find_children("*", "", true, false):
+			var grid := node as VRDropdown
+			if grid != null and grid._grid_cols > 1 and grid.is_visible_in_tree():
+				grid._on_toggle_pressed()
+				await _settle(30)
+				print("[gamemenu] grid dropdown '%s': %d columns, %d options, open=%s" % [grid._label.text,
+					grid._grid_cols, grid._ids.size(), grid.is_open()])
+				break
+		await _shoot("grid")
+		return
 	drop._on_item_pressed(_source)
 	for wait: int in [2, 30, 120]:
 		await _settle(wait)

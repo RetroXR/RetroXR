@@ -49,18 +49,34 @@ func _ready() -> void:
 ## host        : the Viewport2Din3D the dropdown lives in
 ## toggle_rect : the toggle's rect in host viewport pixels
 ## options     : [[label, id, (Texture2D)], ...]
+## density     : the host's pixels to one of its logical pixels (2 on the spawn menu, which is
+##               drawn at twice its logical size). The list is laid out in logical pixels and
+##               drawn at the same scale as the panel behind it; `font_size` and `row_px` are
+##               logical. At 1 nothing is scaled, as before.
 func show_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, options: Array,
 			  current_id: Variant, font: Font = null, columns: int = 1,
-			  disabled: Array = []) -> void:
+			  disabled: Array = [], density: float = 1.0, font_size: int = 22,
+			  row_px: int = DropdownOptions2D.ROW_H) -> void:
 	var ui := _ensure_ui() as DropdownOptions2D
 	if ui == null:
 		return
-	_size_to(host, toggle_rect, DropdownOptions2D.wanted_size(options.size(), columns,
-		DropdownOptions2D.column_px(options, font, 22)))
-	ui.row_height = DropdownOptions2D.ROW_H
+	ui.set_density(density)
+	ui.list_rows = true
+	var cols := maxi(1, columns)
+	# No narrower than its toggle; wider only for an option that needs it. On an unscaled
+	# panel a column keeps its old 300 pixels.
+	var room := 2.0 * (DropdownOptions2D.PAD + ui.edge())
+	var at_least := 300.0 if density <= 1.01 else maxf(120.0, (toggle_rect.size.x / density - room) / cols - 4.0)
+	# Will it scroll? Only then does a column keep room for the bar.
+	var tall := DropdownOptions2D.wanted_size(options.size(), cols, 0.0, row_px, ui.edge()).y
+	var scrolls := density <= 1.01 or tall > MAX_PANEL_PX_H
+	var want := DropdownOptions2D.wanted_size(options.size(), cols,
+		DropdownOptions2D.column_px(options, font, font_size, at_least, scrolls), row_px, ui.edge())
+	_size_to(host, toggle_rect, want * density, MAX_PANEL_PX_H * density)
+	ui.row_height = row_px
 	ui.set_title("")
-	ui.set_options(options, current_id, font, 22, columns, disabled)
-	_place(host, toggle_rect)
+	ui.set_options(options, current_id, font, font_size, columns, disabled)
+	_place(host, toggle_rect, 6.0 * density)
 
 
 ## A card of ACTIONS rather than of choices: nothing is ticked, the rows are
@@ -151,9 +167,9 @@ func _size_to(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, want: Vector2,
 		resize.call()
 
 
-func _place(host: XRToolsViewport2DIn3D, toggle_rect: Rect2) -> void:
+func _place(host: XRToolsViewport2DIn3D, toggle_rect: Rect2, gap: float = 6.0) -> void:
 	var px := _viewport.viewport_size
-	_flat_at = _local_for(host, toggle_rect, px.x, px.y)
+	_flat_at = _local_for(host, toggle_rect, px.x, px.y, gap)
 	_host_curve = host.get_node_or_null("CurvedPanel") as CurvedPanel
 	if _host_curve != null and not _host_curve.curve_changed.is_connected(_follow_host):
 		_host_curve.curve_changed.connect(_follow_host)
@@ -215,9 +231,8 @@ func hide_panel() -> void:
 ## Place the popout just under the toggle, clamped so it cannot hang off the
 ## host panel, and flipped above the toggle when there is no room below.
 func _local_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2,
-				px_w: float, px_h: float) -> Vector3:
+				px_w: float, px_h: float, gap: float = 6.0) -> Vector3:
 	var vp := host.viewport_size
-	var gap := 6.0
 
 	var x_px := toggle_rect.position.x + toggle_rect.size.x * 0.5
 	var top_px := toggle_rect.position.y + toggle_rect.size.y + gap

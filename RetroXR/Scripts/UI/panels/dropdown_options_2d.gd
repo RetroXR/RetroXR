@@ -19,6 +19,15 @@ const PAD := 10
 ## A row's height. A dropdown's list keeps ROW_H; a card of ACTIONS (a game's
 ## menu) asks for taller rows, because each is a thing to press, not to read.
 var row_height: int = ROW_H
+## The viewport's pixels to one logical pixel of this card (set_density): 1 draws
+## it as laid out; 2 lays it out at half the viewport and draws it doubled, as the
+## spawn menu is, so a list reads at the size of the toggle that opened it.
+var density := 1.0
+## A dropdown's LIST: its rows are the theme's RowButton and the current one is
+## held down in the accent, as a chosen tab is. A card of actions leaves this off
+## and keeps the buttons it had.
+var list_rows := false
+var _panel: PanelContainer = null
 
 var _list: GridContainer = null
 ## What the card is about (a game's name), over the list. Hidden on a dropdown.
@@ -43,12 +52,8 @@ func _build() -> void:
 	# The card is the root of its own viewport, so the menu's Theme does not
 	# reach it by itself.
 	theme = MenuTheme.theme()
-	var sb := MenuStyle.rounded(COLOR_BG, 8)
-	sb.border_color = MenuTheme.color(&"popout_border")
-	for side in ["border_width_left", "border_width_right",
-			"border_width_top", "border_width_bottom"]:
-		sb.set(side, 3)
-	panel.add_theme_stylebox_override("panel", sb)
+	_panel = panel
+	_dress_panel()
 	add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -82,6 +87,38 @@ func _build() -> void:
 	scroll.add_child(_list)
 
 
+## The card's own edge and corners, from the theme: the theme's corner, and an
+## edge of about three viewport pixels however the card is scaled (two logical
+## pixels on a card drawn doubled, where three would be six on the panel).
+func _dress_panel() -> void:
+	if _panel == null:
+		return
+	var sb := MenuStyle.rounded(COLOR_BG, MenuTheme.metric(&"radius"))
+	sb.border_color = MenuTheme.color(&"popout_border")
+	sb.set_border_width_all(edge())
+	_panel.add_theme_stylebox_override("panel", sb)
+
+
+## The edge's width in this card's own (logical) pixels.
+func edge() -> int:
+	return maxi(1, int(round(3.0 / maxf(density, 0.01))))
+
+
+## Draw the card at `d` viewport pixels to one of its own: laid out in a `1 / d`
+## part of the viewport and scaled up to fill it (the spawn menu's own arrangement,
+## SpawnMenu2D.ui_scale), so the theme's sizes mean on the card what they mean on
+## the panel behind it.
+func set_density(d: float) -> void:
+	d = maxf(d, 0.01)
+	if is_equal_approx(d, density):
+		return
+	density = d
+	scale = Vector2(d, d)
+	anchor_right = 1.0 / d
+	anchor_bottom = 1.0 / d
+	_dress_panel()
+
+
 ## options: Array of [display_name: String, id: Variant, (Texture2D), (variation)].
 ## The fourth element is a Button theme variation (&"DangerButton"), for a card
 ## whose rows are actions.
@@ -100,11 +137,18 @@ func set_options(options: Array, current_id: Variant, font: Font = null,
 		btn.custom_minimum_size = Vector2(0, row_height)
 		if entry.size() > 3 and entry[3] is StringName and entry[3] != &"":
 			btn.theme_type_variation = entry[3]
+		elif list_rows:
+			# A list's rows are the menu's rows, and the one chosen is held down
+			# in the accent (the variation's own pressed look and text colors).
+			btn.theme_type_variation = &"RowButton"
+			btn.toggle_mode = true
+			btn.button_pressed = _same(entry[1], current_id)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", font_size)
-		btn.add_theme_color_override("font_color", COLOR_TITLE)
+		if not list_rows:
+			btn.add_theme_color_override("font_color", COLOR_TITLE)
 		# The tick is a Nerd Font glyph. The caller's font is the panel's, and it
 		# cannot draw one, so it goes in with the glyph table behind it.
 		btn.add_theme_font_override("font", MenuIcons.with_symbols(font))
@@ -131,10 +175,12 @@ func set_title(text: String, font_size: int = 34) -> void:
 ## dropdown (render scale, MSAA) must keep its columns or it becomes a very
 ## long single column.
 static func wanted_size(option_count: int, columns: int, col_px: float = 300.0,
-		row_px: int = ROW_H) -> Vector2:
+		row_px: int = ROW_H, edge_px: int = 0) -> Vector2:
 	var cols := maxi(1, columns)
 	var rows := int(ceil(float(option_count) / float(cols)))
-	return Vector2(PAD * 2 + cols * col_px, PAD * 2 + rows * (row_px + 4))
+	# `edge_px`: the card's border, which is room its list does not have. Left out, a list
+	# was a few pixels short of its rows and grew a scroll bar it had no use for.
+	return Vector2((PAD + edge_px) * 2 + cols * col_px, (PAD + edge_px) * 2 + rows * (row_px + 4))
 
 
 ## How wide one column must be for its widest option, as set_options draws it:
@@ -142,7 +188,8 @@ static func wanted_size(option_count: int, columns: int, col_px: float = 300.0,
 ## own margins, and the scroll bar beside the list. Never under `at_least`. The
 ## list used to be the toggle's width whatever it held, and a long option such as
 ## "Australia / New Zealand (Type I)" ran off its right edge.
-static func column_px(options: Array, font: Font, font_size: int = 22, at_least: float = 300.0) -> float:
+static func column_px(options: Array, font: Font, font_size: int = 22, at_least: float = 300.0,
+		scroll_bar: bool = true) -> float:
 	var f := MenuIcons.with_symbols(font)
 	var widest := 0.0
 	for entry: Array in options:
@@ -151,8 +198,9 @@ static func column_px(options: Array, font: Font, font_size: int = 22, at_least:
 		if entry.size() > 2 and entry[2] is Texture2D:
 			w += 32 + 4
 		widest = maxf(widest, w)
-	# The button's style margins, and the fat scroll bar (MenuStyle.fat_vscroll_bar, 24).
-	return maxf(at_least, widest + 2 * 12 + 24 + 8)
+	# The button's style margins, and the fat scroll bar (MenuStyle.fat_vscroll_bar, 24) where
+	# the list will have one: a list that shows every row keeps no room for a bar it never draws.
+	return maxf(at_least, widest + 2 * 14 + (24 if scroll_bar else 0) + 8)
 
 
 func _choose(id: Variant) -> void:

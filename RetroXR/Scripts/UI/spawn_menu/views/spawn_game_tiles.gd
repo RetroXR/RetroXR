@@ -425,18 +425,19 @@ func _stage_for(tile: Control) -> MenuTileStage:
 	return _stage
 
 
-## Is something drawn over the list IN the panel: an open dropdown's list, or a
-## page (a game's saves, its details) laid over the whole view? A thing standing
-## in its box would show through the hole its tile cuts in any of them.
-## Not this game's menu (_popout): that is a quad of its own, DropdownPanel's
-## Z_OFFSET in front of the panel, and the things stand behind the panel's face,
-## so it hides them as anything in front would. Counted, every game on the page
-## turned flat for as long as one game's menu was open.
+## Is something drawn over the list IN the panel: a dropdown's list where it has
+## no quad of its own (VRDropdown.open_in_panel), or a page (a game's saves, its
+## details) laid over the whole view? A thing standing in its box would show
+## through the hole its tile cuts in any of them.
+## Not this game's menu (_popout), nor a filter's list: each is a quad of its own,
+## DropdownPanel's Z_OFFSET in front of the panel, and the things stand behind the
+## panel's face, so it hides them as anything in front would. Counted, every game
+## on the page turned flat for as long as one game's menu, or one filter, was open.
 func _covered() -> bool:
 	if is_instance_valid(_view._spawn_options_panel) and _view._spawn_options_panel.is_visible_in_tree() \
 			and not _view._on_options_card():
 		return true
-	if VRDropdown._open_dropdown != null and is_instance_valid(VRDropdown._open_dropdown):
+	if VRDropdown.open_in_panel():
 		return true
 	var parent := _view.get_parent()
 	if parent == null:

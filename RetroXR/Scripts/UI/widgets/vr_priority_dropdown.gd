@@ -175,10 +175,24 @@ func _open_popout() -> bool:
 	var host := _host_viewport()
 	if _ensure_popout() == null:
 		return false
-	var rect := Rect2(_toggle.global_position, _toggle.size)
+	# In the host's own pixels, size as well as origin (see VRDropdown._open_popout).
+	var at := _toggle.get_global_transform()
+	var rect := Rect2(at.origin, _toggle.size * at.get_scale())
 	_popout.show_priority_for(host, rect, _title, _items, _order,
 		_label.get_theme_font("font"))
 	return true
+
+
+## Its card is showing as a quad of its own in front of the panel (VRDropdown.open_in_panel).
+func lists_in_popout() -> bool:
+	return _is_open and is_instance_valid(_popout) and _popout.visible
+
+
+## Closed when it goes out of sight with its card open (see VRDropdown._notification).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and _is_open and not is_visible_in_tree():
+		print("[Dropdown] '%s' went out of sight with its card open: closed" % _title)
+		close()
 
 
 ## No 3D host: the same card, under the row. It has no ✕ there; the toggle
