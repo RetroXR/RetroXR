@@ -11,6 +11,7 @@ var checks := 0
 func _ready() -> void:
 	_converter()
 	_faces()
+	_page_clip()
 	var zip := ZIPPacker.new()
 	_check(zip.open(FIXTURE) == OK, "create fixture")
 	_add(zip, "META-INF/container.xml", '<container><rootfiles><rootfile full-path="OPS/package.opf"/></rootfiles></container>')
@@ -116,6 +117,25 @@ func _faces() -> void:
 		"italics are the italic cut")
 
 
+## Each page shows its own lines and none of the next page's: the text area was
+## drawn whole, so the top of the next page's first line showed under the last.
+func _page_clip() -> void:
+	var renderer: SubViewport = preload("res://Scripts/Data/epub/text_page_renderer.gd").create()
+	add_child(renderer)
+	renderer.configure(Vector2(0.65, 1.0), Color(0.95, 0.93, 0.87))
+	var text := ""
+	for i in 60:
+		text += "Paragraph %d runs on for a while so that it wraps over two lines or three at this size.\n\n" % i
+	var starts: PackedInt32Array = renderer.paginate(text)
+	var lbl: RichTextLabel = renderer._label
+	var exact := starts.size() > 2
+	for k in starts.size() - 1:
+		var want: float = lbl.get_line_offset(starts[k + 1]) - lbl.get_line_offset(starts[k])
+		exact = exact and absf(renderer.visible_height(starts[k]) - want) < 0.5 and want <= renderer.page_height() + 0.01
+	_check(exact, "a page is clipped at its own last line (%d pages)" % starts.size())
+	renderer.queue_free()
+
+
 ## The converter alone: each case a bug that shipped in the first version.
 func _converter() -> void:
 	var heading := XHTML.convert("<h1>Chapter One</h1><p>Body</p>", 40)
@@ -128,6 +148,11 @@ func _converter() -> void:
 	_check(words == "He was [i]very[/i] [b]angry[/b]", "a line break between two inline elements is a space: " + words)
 	var blocks := XHTML.convert("<body>\n  <p>One</p>\n  <p>Two</p>\n  <ul>\n    <li>Item</li>\n  </ul>\n</body>")
 	_check(blocks == "One\n\nTwo\n\n• Item", "indentation between block tags never reaches the page: " + blocks.c_escape())
+	var gutenberg := XHTML.convert('<div>before using this eBook.</div>\n<div class="container"><p><strong>Title</strong>: Alice</p></div>')
+	_check(gutenberg == "before using this eBook.\n\n[b]Title[/b]: Alice",
+		"text straight in a div ends its line; the next block does not run into it: " + gutenberg.c_escape())
+	var divs := XHTML.convert("<div>One</div><div>Two</div><section><div>Three</div></section>")
+	_check(divs == "One\nTwo\nThree", "each div is a line of its own: " + divs.c_escape())
 	_check(XHTML.convert('<svg><image xlink:href="cover.jpeg"/></svg>').contains("[image omitted]"),
 		"an SVG <image> is a picture, as an <img> is")
 

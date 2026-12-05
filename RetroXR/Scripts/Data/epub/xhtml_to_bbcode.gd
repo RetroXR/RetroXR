@@ -20,6 +20,8 @@ extends RefCounted
 ##   img, image -> stripped, replaced with a "[image omitted]" placeholder line (an SVG
 ##                 <image>, as a Calibre title page shows its picture, is one too)
 ##   a          -> tag stripped, link text kept
+##   div, section, article, header, footer, figure, tr, ... (LINE_TAGS) -> a line of
+##                 their own; a <p> opened after running text starts a paragraph
 ##   head/script/style/title -> element and its whole text content dropped
 ##   anything else -> tag stripped, inner text kept
 ## Entities: numeric (decimal/hex) and the named ones of HTML's Latin-1 set plus its
@@ -42,9 +44,16 @@ const SKIP_CONTENT_TAGS := ["head", "script", "style", "title"]
 
 ## Elements with no meaningful content of their own - stripped without a placeholder.
 const TRANSPARENT_TAGS := [
-	"a", "span", "div", "html", "body", "header", "footer", "section", "article",
-	"nav", "figure", "figcaption", "small", "sup", "sub", "abbr", "cite", "code",
-	"pre", "hr", "table", "thead", "tbody", "tr", "td", "th",
+	"a", "span", "html", "body", "small", "sup", "sub", "abbr", "cite", "code",
+	"thead", "tbody", "td", "th",
+]
+
+## Block elements with no markup of their own: each starts and ends on a line of
+## its own. They were transparent, so text sitting straight in a <div> ran into
+## the next block (Project Gutenberg's header: "...using this eBook. Title: ...").
+const LINE_TAGS := [
+	"div", "section", "article", "header", "footer", "nav", "figure", "figcaption",
+	"pre", "hr", "table", "tr", "aside", "address", "main", "dl", "dt", "dd",
 ]
 
 const TAG_RE := "<(/?)\\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(/?)\\s*>"
@@ -157,6 +166,9 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 			"p":
 				if closing or self_closing:
 					out += "\n\n"
+				else:
+					# Opened after running text (a <div>'s own words): a new paragraph.
+					out = _paragraph_break(out)
 			"br":
 				out += "\n"
 			"b", "strong":
@@ -192,7 +204,9 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 				if not closing:
 					out += "[image omitted]\n"
 			_:
-				pass  # unknown/transparent tags (including TRANSPARENT_TAGS) are stripped
+				if tag in LINE_TAGS:
+					out = _line_break(out)
+				# anything else (TRANSPARENT_TAGS, unknown tags) is stripped
 
 	return _finalize(out)
 
@@ -223,6 +237,22 @@ static func _emit_text(raw: String, skip_depth: int) -> String:
 		return " "
 	var decoded := _decode_entities(raw).replace("[", "[lb]")
 	return _whitespace_regex.sub(decoded, " ", true)
+
+
+## `out` ending a line: a newline unless it already ends one (or nothing is written).
+static func _line_break(out: String) -> String:
+	var trimmed := out.rstrip(" ")
+	if trimmed.is_empty() or trimmed.ends_with("\n"):
+		return trimmed
+	return trimmed + "\n"
+
+
+## `out` ending a paragraph: a blank line after it unless there is one already.
+static func _paragraph_break(out: String) -> String:
+	var trimmed := out.rstrip(" ")
+	if trimmed.is_empty() or trimmed.ends_with("\n\n"):
+		return trimmed
+	return trimmed + ("\n" if trimmed.ends_with("\n") else "\n\n")
 
 
 ## `out` with `text` after it, less a leading space where the line is still empty

@@ -33,6 +33,8 @@ signal render_finished
 var _rendering: bool = false
 var _current_text: String = ""
 var _page_px: Vector2i = Vector2i(680, BASE_HEIGHT_PX)
+## The text area's full height, which pagination fills; _clip is cut to each page's.
+var _page_h: float = 840.0
 var _body_px: int = int(round(BASE_HEIGHT_PX * FONT_FRACTION))
 
 
@@ -90,6 +92,7 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	var margin_x: float = _page_px.x * MARGIN_X
 	_clip.position = Vector2(margin_x, _page_px.y * MARGIN_TOP)
 	_clip.size = Vector2(_page_px.x - 2.0 * margin_x, _page_px.y * (1.0 - MARGIN_TOP - MARGIN_BOTTOM))
+	_page_h = _clip.size.y
 	var font_px: int = maxi(int(round(BASE_HEIGHT_PX * FONT_FRACTION * text_scale)), 8)
 	_body_px = font_px
 	for override_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
@@ -143,7 +146,26 @@ static func _weighted(base: Font, weight: int) -> FontVariation:
 
 
 func page_height() -> float:
-	return _clip.size.y
+	return _page_h
+
+
+## How much of the text area the page starting at `first_line` fills: down to the
+## bottom of the last line that fits, as page_starts() cut it. The text area was
+## drawn whole, so the top of the next page's first line showed under the last
+## (20 px of it on page 136 of Alice, read as a line cut in half).
+func visible_height(first_line: int) -> float:
+	var count := _label.get_line_count()
+	if count == 0 or first_line < 0 or first_line >= count:
+		return _page_h
+	var top := _label.get_line_offset(first_line)
+	var shown := 0.0
+	for i in range(first_line, count):
+		var bottom: float = _label.get_line_offset(i + 1) if i + 1 < count else float(_label.get_content_height())
+		if bottom - top > _page_h + TextPaginator.EPSILON:
+			break
+		shown = bottom - top
+	# A line taller than a page still gets its page (page_starts), cut by the area.
+	return shown if shown > 0.0 else _page_h
 
 
 func page_pixels() -> Vector2i:
@@ -176,8 +198,14 @@ func render_page(bbcode: String, first_line: int, folio_text: String) -> Image:
 	if first_line > 0 and first_line < _label.get_line_count():
 		offset = _label.get_line_offset(first_line)
 	_label.position = Vector2(0.0, -offset)
+	_clip.size.y = visible_height(first_line)
 	_folio.text = folio_text
 	render_target_update_mode = SubViewport.UPDATE_ONCE
+	# TWO frames: with the separate render thread, the readback after one was
+	# the viewport from before its first draw, so the first page drawn came out
+	# black (every time, whichever page; measured in a window with Alice). The
+	# page cache would have kept it.
+	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var result: Image = null
 	var viewport_texture: ViewportTexture = get_texture()
