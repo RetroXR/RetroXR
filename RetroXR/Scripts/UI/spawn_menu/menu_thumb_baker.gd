@@ -426,13 +426,15 @@ func _token_key(token: String) -> String:
 		_keys_stamp = stamp
 		_keys.clear()
 	if not _keys.has("token:" + token):
-		# A thing the game ships is keyed by the mods that change it, and no
-		# others; one it does not (a mod's) by every running mod, as before.
+		# A thing the game ships is keyed by the mods that change it, and no others. One it has no
+		# record of (a mod's own console, a model only a mod's page shows) is keyed by the mods
+		# that COULD change it (could_touch), not by every running mod as it was: keyed by all
+		# of them, one mod installed or updated threw away the copy of every such thing, and each
+		# was built for real again, on this thread, the next time its page was opened (a console:
+		# one frame of 216 ms; 297 mods running, none shipping a copy; 2026-12-05).
 		_read_manifest()
 		var known := _manifest.has(token) or not ModPreviews.row_of(token).is_empty()
-		# The running mods as _refresh_touch (above) read them, not asked of Mods again: with 295 mods
-		# running that is 1.8 ms a token, and a page's mod-made things each asked (22 ms of a page's fill).
-		var mods := mods_touching(token) if known else (_touch_running if _touch_running_known else Mods.fingerprint())
+		var mods := mods_touching(token) if known else could_touch(token)
 		# One of the player's own media (MediaTokens) is its FILE: a cover changed
 		# beside an album, or a tape recorded over, is another picture.
 		var medium := MediaTokens.parse(token)
@@ -1637,6 +1639,43 @@ static func mods_touching(token: String) -> PackedStringArray:
 	if not out.is_empty():
 		print("[Thumbs] %s is changed by %s: its shipped copy and picture step aside" % [token, ", ".join(out)])
 	return out
+
+
+## The running mods that COULD change a thing the game has no record of, as "id@version"s,
+## sorted: the mods its token names (the one that made it, one that overrides an id in it), and
+## every mod that hooks a class or replaces a shipped file, since what the thing is made of is
+## not known. A mod that only adds things of its own is not among them, and updating it leaves
+## this thing's copy alone.
+static func could_touch(token: String) -> PackedStringArray:
+	_refresh_touch()
+	var versions: Dictionary = _touch.get("versions", {})
+	if _reach_stamp != _touch_stamp:
+		_reach_stamp = _touch_stamp
+		_reach.clear()
+		for by: Variant in (_touch.get("classes", {}) as Dictionary).values():
+			if by is Dictionary:
+				_reach.merge(by)
+		for owner: Variant in (_touch.get("shadowed", {}) as Dictionary).values():
+			_reach[str(owner)] = true
+		print("[Thumbs] %d of %d running mods hook a class or replace a shipped file: a thing the game has no record of is keyed by those and the mods its token names"
+			% [_reach.size(), versions.size()])
+	var owners := _reach.duplicate()
+	var ids: Dictionary = _touch.get("ids", {})
+	for part: String in token.split(":", false):
+		if ids.has(part):
+			owners[str(ids[part])] = true
+		elif versions.has(part):
+			owners[part] = true
+	var out := PackedStringArray()
+	for owner: String in owners:
+		out.append(str(versions.get(owner, owner)))
+	out.sort()
+	return out
+
+
+## Mods that reach beyond their own things (a class hook, a replaced file), for the stamp below.
+static var _reach: Dictionary = {}
+static var _reach_stamp := "?"
 
 
 ## The running mods that MATCH `token`'s thing, by a hook on one of its classes, an

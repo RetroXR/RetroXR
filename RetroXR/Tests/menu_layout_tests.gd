@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 325
+const EXPECTED_CASES := 328
 
 var _stage: Control = null
 
@@ -171,6 +171,28 @@ func _group_list() -> void:
 	_ok(covers.release() == 1 and covers._textures.is_empty() and covers._lru_order.is_empty(),
 		"list/the cache lets go of every cover when its page is left")
 	covers.free()
+
+	# A thing the game has no record of (a mod's own console) is keyed by the mods that could
+	# change it, not by every running mod: another mod's update leaves its copy alone.
+	var was_override: Variant = MenuThumbBaker.touch_override
+	var mods_now := {"versions": {"a.console": "a.console@1.0", "b.dresser": "b.dresser@2.0", "c.console": "c.console@1.0"},
+		"classes": {"TVRemote": {"b.dresser": true}}, "ids": {}, "shadowed": {}}
+	MenuThumbBaker.touch_override = mods_now
+	var keyer := MenuThumbBaker.new()
+	_eq(Array(MenuThumbBaker.could_touch("model:3ds:a.console:unit")), ["a.console@1.0", "b.dresser@2.0"],
+		"list/a mod's own thing could be changed by its mod and by a mod that hooks a class, and by no other")
+	var key_before := keyer._token_key("model:3ds:a.console:unit")
+	var updated: Dictionary = mods_now.duplicate(true)
+	(updated["versions"] as Dictionary)["c.console"] = "c.console@1.1"
+	MenuThumbBaker.touch_override = updated
+	_eq(keyer._token_key("model:3ds:a.console:unit"), key_before,
+		"list/another mod updated: the thing's copy keeps its key (it was thrown away, and built again on this thread)")
+	(updated["versions"] as Dictionary)["b.dresser"] = "b.dresser@2.1"
+	MenuThumbBaker.touch_override = updated.duplicate(true)
+	_ok(keyer._token_key("model:3ds:a.console:unit") != key_before,
+		"list/a mod that could change it updated: its copy is made again")
+	MenuThumbBaker.touch_override = was_override
+	keyer.free()
 
 
 # ── marquee/ — a name too long for its place slides past while pointed at ─────

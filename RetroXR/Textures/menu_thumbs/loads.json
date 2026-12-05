@@ -17,6 +17,9 @@
 	"game:c64:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:channelf:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
 	"game:gamegear:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
@@ -50,8 +53,16 @@
 	"game:genesis:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:n3ds:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
 	"game:n64:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
+	],
+	"game:naomi2:media": [
+		"res://Scenes/Objects/media/disc.tscn",
+		"res://Scenes/Objects/media/disc_120mm.res",
+		"res://Shaders/disc.gdshader"
 	],
 	"game:nes:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
@@ -140,6 +151,11 @@
 	"game:sufami:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:virtualboy:media": [
+		"res://Scenes/Objects/media/cartridge.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/port_cover.tscn"
+	],
 	"game:wiiu:case": [
 		"res://Scenes/Objects/media/game_case.tscn",
 		"res://imported-assets/media/keep_case/dvd_wiiu_mobile.glb",
@@ -201,6 +217,9 @@
 	"token:as:70120:ps2_multitap": [
 		"res://Scenes/Objects/controllers/playstation/ps2_multitap.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:as:ape_escape:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:asia:expansion:sega_cd": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -381,6 +400,9 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:as:biohazard_outbreak:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:black:ilink_hub": [
 		"res://Scenes/Objects/cables/ilink_hub.tscn",
 		"res://Scenes/Objects/cables/ilink_port.tscn"
@@ -422,6 +444,15 @@
 	"token:as:black:pocketstation": [
 		"res://Scenes/Objects/peripherals/pocketstation.tscn",
 		"res://Scenes/Objects/peripherals/pocketstation_model.tscn"
+	],
+	"token:as:black:ps1_controller": [
+		"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:black:sensor_bar": [
 		"res://Scenes/Objects/system_models/wii/sensor_bar.tscn"
@@ -637,8 +668,41 @@
 		"res://Scenes/Objects/peripherals/pocketstation.tscn",
 		"res://Scenes/Objects/peripherals/pocketstation_model.tscn"
 	],
+	"token:as:crystal:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:derby_stallion_04:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:diamond_black:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:dokodemo_issho:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:emerald:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:emerald:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:emerald_green:playstation_memory_card": [
 		"res://Scenes/Objects/media/memory_card.tscn",
@@ -759,6 +823,9 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:everybodys_golf_4:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:extreme_green:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -778,6 +845,9 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:genso_suikoden_4:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:gold:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -850,6 +920,12 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:as:gt4_prologue:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:hajime_no_ippo_2:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:ice_blue:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -862,6 +938,15 @@
 	],
 	"token:as:island_blue:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:island_blue:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:jp:controller_pak_memory_card": [
 		"res://Scenes/Objects/controllers/n64/controller_pak.tscn",
@@ -1118,6 +1203,9 @@
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
 	],
+	"token:as:lots_of_toro:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:m1_eu:expansion:sega_cd": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -1177,6 +1265,18 @@
 	"token:as:midnight_blue:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
+	"token:as:midnight_blue:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:momotaro_dentetsu:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:noe:expansion:super_game_boy": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -1199,10 +1299,16 @@
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
 	],
+	"token:as:onimusha_3:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:orange:playstation_memory_card": [
 		"res://Scenes/Objects/media/memory_card.tscn",
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
+	],
+	"token:as:pawapuro_11:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:pikachu:gb_printer": [
 		"res://Scenes/Objects/peripherals/gb_printer.tscn",
@@ -1291,6 +1397,15 @@
 		"res://Scenes/Objects/media/memory_card.tscn",
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
+	],
+	"token:as:red:ps1_controller": [
+		"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:red:retro_controller": [
 		"res://Scenes/Objects/controllers/retro_controller.tscn",
@@ -1388,10 +1503,40 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:as:smoke:ps1_controller": [
+		"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:smoke_gray:ps1_dualshock": [
+		"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:sonic_heroes:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:super_robot_wars_mx:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:taiko_no_tatsujin:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:ten_million:playstation_memory_card": [
 		"res://Scenes/Objects/media/memory_card.tscn",
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
+	],
+	"token:as:toro_shooting_star:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as:ukv:expansion:super_game_boy": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -1633,6 +1778,15 @@
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
 	],
+	"token:as:white:ps1_controller": [
+		"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
 	"token:as:white:wiiu_pro_controller": [
 		"res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn",
 		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
@@ -1645,6 +1799,12 @@
 	"token:as:white_1019:gamecube_memory_card": [
 		"res://Scenes/Objects/media/gc_memory_card.tscn"
 	],
+	"token:as:wild_arms_acf:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:winning_eleven_8:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
 	"token:as:yellow:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -1656,6 +1816,9 @@
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:as:zen_black:playstation2_memory_card": [
+		"res://Scenes/Objects/media/ps2_memory_card.tscn"
+	],
+	"token:as:zeta_gundam:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
 	"token:as_3112_c7_cord": [
@@ -2198,7 +2361,6 @@
 	"token:dvi_a_vga_cable": [
 		"res://Scenes/Objects/cables/dvi_a_vga_cable.tscn",
 		"res://imported-assets/connectors/vga_plug/vga_plug.glb",
-		"res://Textures/menu_copies/parts/m_670d3388308559d6cb7e.res",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/dvi_plug/dvi_plug_dvia.glb",
 		"res://imported-assets/connectors/dvi_plug/dvi_plug_dvia_grain_normal.png",
@@ -2352,6 +2514,15 @@
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:expansion:pce_av_booster": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Scenes/Objects/cables/dock_av_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn"
+	],
 	"token:expansion:power_base_converter": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -2431,6 +2602,9 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:eye_toy": [
+		"res://Scenes/Objects/peripherals/eye_toy.tscn"
 	],
 	"token:f_to_iec_adapter": [
 		"res://Scenes/Objects/cables/f_to_iec_adapter.tscn",
@@ -2775,7 +2949,6 @@
 		"res://imported-assets/connectors/mini_displayport_plug/mini_displayport_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/displayport_plug/displayport_plug.glb",
-		"res://Textures/menu_copies/parts/m_4d2aa0febca0f32b9078.res",
 		"res://imported-assets/connectors/displayport_plug/displayport_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
@@ -2884,35 +3057,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -2922,7 +3069,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:arcade:arcade_cabinet_generic": [
 		"res://Scenes/Objects/system.tscn",
@@ -3006,35 +3165,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3044,7 +3177,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:atarijaguar:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -3086,35 +3231,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3124,7 +3243,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:atomiswave:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -3148,35 +3279,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3186,7 +3291,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:cdtv:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -3246,35 +3363,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3284,7 +3375,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:dreamcast:dreamcast": [
 		"res://Scenes/Objects/system.tscn",
@@ -3577,6 +3680,8 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/nds_primitive.tscn",
+		"res://Scenes/Objects/cables/nds_dc_port.tscn",
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
@@ -3697,35 +3802,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3735,7 +3814,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:pc98:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
@@ -3849,6 +3940,19 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:psvita:psvita_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/psvita_primitive.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model:psx:playstation": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3946,6 +4050,19 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:sega_pico:sega_pico": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/sega_pico_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/system_models/genesis/genesis_av_port.tscn",
+		"res://Scenes/Objects/system_models/genesis/genesis_av_jack.res"
 	],
 	"token:model:sg-1000:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -4192,35 +4309,9 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
-		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
-		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
-		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
-		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
-		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
-		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
-		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
-		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
-		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
-		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
-		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
-		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
-		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
-		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
-		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
-		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
-		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
-		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
-		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
-		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
-		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
-		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
-		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
-		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
-		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -4230,7 +4321,19 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
 	],
 	"token:model:xbox360:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -4295,6 +4398,32 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model_as:advance_wars:gba:game_boy_advance": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:all_blacks:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:ana:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4350,6 +4479,17 @@
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:battle_royale:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
 	],
 	"token:model_as:berry:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -4437,6 +4577,17 @@
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
 	],
+	"token:model_as:boktai:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:camouflage_blue:ngpc:neo_geo_pocket_color": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4511,6 +4662,17 @@
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/cell_slot.tscn"
+	],
+	"token:model_as:classic_nes:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
 	],
 	"token:model_as:clear:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -4652,6 +4814,17 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:donkey_kong:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:eu:genesis:genesis": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4663,6 +4836,39 @@
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
 		"res://Scenes/Objects/system_models/genesis/genesis_av_port.tscn",
 		"res://Scenes/Objects/system_models/genesis/genesis_av_jack.res"
+	],
+	"token:model_as:famicom:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:famicom_20th:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:final_fantasy_tactics:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
 	],
 	"token:model_as:fire_orange:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
@@ -4753,6 +4959,32 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:gold:gba:game_boy_advance": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:gold:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:gold:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4765,6 +4997,17 @@
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
+	],
+	"token:model_as:gold_24k:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
 	],
 	"token:model_as:grape:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -4890,6 +5133,72 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:ique_dragon:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:ique_mario:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:ique_mario_20th:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:ique_mario_20th_red:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:ique_mario_vs_dk:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
+	"token:model_as:ique_mario_white:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:jp:genesis:genesis": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4972,6 +5281,21 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:midnight_blue:gba:game_boy_advance": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model_as:midnight_blue:gbc:game_boy_color_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -5008,6 +5332,36 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:milky_blue:gba:game_boy_advance": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model_as:milky_pink:gba:game_boy_advance": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
@@ -5452,6 +5806,17 @@
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
 	],
+	"token:model_as:spicelime:gba:game_boy_advance_sp_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/link_port.tscn",
+		"res://Scenes/Objects/cables/ext2_port.tscn"
+	],
 	"token:model_as:sun_orange:n64:nintendo_64": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -5626,7 +5991,6 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
-		"res://Textures/menu_copies/parts/m_4bf825ba260bc9a80e2a.res",
 		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
@@ -5775,6 +6139,14 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:pce_av_cable": [
+		"res://Scenes/Objects/cables/pce_av_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Shaders/cable.gdshader"
 	],
 	"token:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
@@ -5985,6 +6357,14 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
 	],
+	"token:rf_game_cable": [
+		"res://Scenes/Objects/cables/rf_game_cable.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:rf_switch": [
 		"res://Scenes/Objects/appliances/rf_switch.tscn",
 		"res://Scenes/Objects/appliances/rf_switch_body.res",
@@ -6114,7 +6494,6 @@
 	"token:sega_cd_mixing_cable": [
 		"res://Scenes/Objects/cables/sega_cd_mixing_cable.tscn",
 		"res://imported-assets/connectors/trs_plug/trs_plug_black.glb",
-		"res://Textures/menu_copies/parts/m_de7761bd50c61564eb64.res",
 		"res://imported-assets/connectors/trs_plug/trs_plug_black_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
@@ -6776,7 +7155,6 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
-		"res://Textures/menu_copies/parts/m_4bf825ba260bc9a80e2a.res",
 		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
@@ -6787,7 +7165,6 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/svideo_plug/svideo_plug.glb",
-		"res://Textures/menu_copies/parts/m_4fed21d19d655080f0f1.res",
 		"res://imported-assets/connectors/svideo_plug/svideo_plug_grain_normal.png",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Shaders/cable.gdshader"

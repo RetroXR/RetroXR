@@ -3846,7 +3846,7 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 	# 3-3.5 ms on a desk (2026-12-05, an editor build, 295 mods running: its
 	# picture's lookup 1, its three controls 0.8, the move into the flow 0.7, a
 	# color strip 1-2.5; performance.md), not the 0.6 this once said.
-	var budget_us := 2000 if MenuThumbBaker._on_quest() and not LoadingOverlay.is_active() else 8000
+	var budget_us := _tile_budget_us()
 	var flow: HFlowContainer = null
 	for child: Node in vbox.get_children():
 		# A tab that was just cleared still holds what it is about to lose:
@@ -3885,6 +3885,23 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 			btn.visible = true
 		tiled += 1
 	MenuFrameCosts.end("tile rows (%d)" % tiled, began if MenuFrameCosts.on else 0)
+
+
+## How long one frame may spend making rows into tiles: a quarter of the display's own frame,
+## so the frame still fits with everything else it draws (the things arriving on their tiles,
+## the room). It was a flat 8 ms on a desk, which is more than a WHOLE frame at 144 Hz and most
+## of one at 72: every frame of a page's fill was late (8 to 12 frames of 18-35 ms on each open
+## of a system's page, measured 2026-12-05), whatever else was fixed. Behind a loading curtain
+## nobody is looking, and it takes what it needs.
+func _tile_budget_us() -> int:
+	if LoadingOverlay.is_active():
+		return 8000
+	if MenuThumbBaker._on_quest():
+		return 2000
+	var hz := DisplayServer.screen_get_refresh_rate()
+	if hz <= 1.0:
+		hz = 60.0
+	return clampi(int(250000.0 / hz), 1500, 4000)
 
 
 ## Rows of `vbox` not made tiles yet: hidden until they are, on the next frame.

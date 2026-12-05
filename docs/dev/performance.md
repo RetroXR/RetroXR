@@ -1640,3 +1640,32 @@ page keeps them). Same route: 439-440 MiB with all 200 held, 431 back at the sys
 The covers drawn on tiles read the same in a side-by-side crop. NOT done: `ScrapedArtCache`
 (box art and logos of games on the disk, 120 kept, uncompressed, with mipmaps where asked) has
 the same shape and was not measured, this page's games all being on the server.
+
+**Opening a system's page with 3D tiles: what still blocks, and why (2026-12-05, later still).**
+`game_menu_probe -- --system=3ds|n64|psx --fill-time --spike-ms=14`, 297 mods running. A thing
+with a saved copy stands from it (read and made on a worker); **a thing with none is BUILT FOR
+REAL, on the main thread, in front of the player** on a desk: a console is 150+ nodes (a
+Libretro node, 14 areas, 10 audio players, 18 shapes), `model:3ds:placeholder` was one frame of
+216 ms and two of 44 and 55, and Godot enters a scene into the tree on the main thread only.
+Three things made that common:
+
+- **None of the 297 mods ships copies** (`[ModPreviews] 0 of 297 running mods ship previews`),
+  so every mod-made thing is built on the player's machine the first time it is shown.
+- **A thing the game has no record of was keyed by EVERY running mod**, so one mod installed or
+  updated threw the copy of every such thing away. It is keyed now by the mods that could
+  change it (`MenuThumbBaker.could_touch`: the mods its token names, and those that hook a class
+  or replace a shipped file, 104 of the 297 here). The change orphaned the old copies ONCE: the
+  PlayStation page, all mod consoles, took 5.1 s to fill with 54 late frames (worst 252 ms)
+  on its next open, which is also what any mod update used to cost.
+- **Seven of the game's own things had no shipped copy** (`rf_game_cable`, `eye_toy`, the Vita
+  and Pico and DS stand-ins, the PC Engine's AV cable and booster): shipped now (`--stale`).
+
+From copies, a page still has about eight frames of 15-29 ms while its things arrive (the
+Nintendo 64 page, two runs each way). The tile slice is a quarter of the display's own frame
+now (`_tile_budget_us`; it was a flat 8 ms, more than a whole frame at 144 Hz), which did not
+move that count here: the late frames are the things being handed over and first drawn. One
+first-ever open of the N64 page on a new engine build held a frame 2.6 s with 15 pipelines
+compiling and the machine paging (45 GiB committed on 31): not reproduced, the second open's
+worst was 106 ms. **Not decided:** a desk builds in front of the player and a headset never
+does (`headset_rules`; the tile keeps its picture until a loading curtain). Making a desk
+follow the headset's rule is the only thing here that ends the real-build frames outright.
