@@ -75,7 +75,7 @@ func _scene() -> void:
 		return
 	_host.add_child(_model)
 	await _frames()
-	for node_name in ["PadTouch", "RedButton", "Lid/CartSeat", "PenCordAnchor", "AvSeat"]:
+	for node_name in ["PadTouch", "RedButton", "LidTurn/Lid/CartSeat", "LidTurn/Lid/LidGrab", "PenCordAnchor", "AvSeat"]:
 		_ok(_model.get_node_or_null(node_name) != null, "scene/it has %s" % node_name)
 	_ok(_model.get_controller_port_count() == 0, "scene/no controller ports: the pen is wired")
 
@@ -207,7 +207,7 @@ func _system() -> void:
 		_ok(pen.cord() != null and pen.cord().end_node == model.get_node("PenCordAnchor/CordEntry"), "system/on its cord into the console")
 		await _hang(pen, model)
 	var slot := sys.get("_cartridge_slot") as Node3D
-	var seat := model.get_node("Lid/CartSeat") as Node3D
+	var seat := (model as RetroSystemModelPico).lid_part("CartSeat")
 	_ok(slot != null and slot.global_position.distance_to(seat.global_position) < 0.001, "system/the slot is at the lid's seat")
 	var ports := sys.find_children("*", "MultiAvPort", true, false)
 	_ok(ports.size() == 1 and (ports[0] as Node3D).global_position.distance_to(
@@ -282,6 +282,7 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	var bmat := back.get_surface_override_material(0) as BaseMaterial3D if back != null else null
 	_ok(bmat != null and bmat.albedo_texture != null and bmat.albedo_texture.get_image().get_pixel(10, 10).b > 0.8,
 			"book/and its left half on the turned page's back")
+	await _lid(sys, model, cart)
 	sys.eject_cartridge() if sys.has_method("eject_cartridge") else null
 	cart.queue_free()
 	for f in DirAccess.get_files_at(dir):
@@ -346,3 +347,35 @@ func _hang(pen: PicoPen, model: Node) -> void:
 			tail.distance_to(entry.global_position), pen.reach(), inv])
 	_ok(tail.y - tip.y > 0.05, "system/a pen let go of past its cord hangs from its tail, tip down", "%.3f" % (tail.y - tip.y))
 	_ok(tail.distance_to(entry.global_position) < pen.reach() * 1.3, "system/and the cord holds it", "%.3f" % tail.distance_to(entry.global_position))
+
+
+## The lid folds down over the base with the book in it, and what is on it goes with it; let go short of halfway, it falls open.
+func _lid(sys: RetroSystem, model: RetroSystemModelPico, cart: Node3D) -> void:
+	var hinge := model.lid_hinge()
+	_ok(hinge != null and hinge.get_parent() == model.lid_node(), "lid/it has a hinge, taken by its top edge")
+	if hinge == null:
+		return
+	var slot := sys.get("_cartridge_slot") as Node3D
+	var seat := model.lid_part("CartSeat")
+	var box := sys.get_node_or_null("LidCollisionShape3D") as Node3D
+	var box_was := sys.to_local(box.global_position) if box != null else Vector3.ZERO
+	var cart_was := model.to_local(cart.global_position)
+	hinge._apply(RetroSystemModelPico.LID_CLOSED_DEG, true)
+	for i in 10:
+		await get_tree().physics_frame
+	_ok(model.lid_closed(), "lid/shut at %d degrees" % int(RetroSystemModelPico.LID_CLOSED_DEG))
+	var face_n := model.global_basis.inverse() * model.lid_node().global_basis.z
+	_ok(face_n.y < -0.99, "lid/its face turned down onto the base", str(face_n))
+	# The lid frame's front at the box's face: on the deck, 28 mm up.
+	var face := model.to_local(model.lid_node().global_transform * Vector3(0.0, 0.13, RetroSystemModelPico._LID_POS.z + RetroSystemModelPico._LID_BOX.z / 2.0))
+	_ok(absf(face.y - 0.028) < 0.002 and face.z > -0.15 + 0.12, "lid/its face lies on the deck, out over the base", str(face))
+	_ok(slot.global_position.distance_to(seat.global_position) < 0.001, "lid/the cartridge's slot goes with it")
+	var cart_now := model.to_local(cart.global_position)
+	_ok(cart_now.distance_to(cart_was) > 0.1 and cart_now.y < 0.08, "lid/and the book in it", "%s -> %s" % [cart_was, cart_now])
+	_ok(box != null and sys.to_local(box.global_position).distance_to(box_was) > 0.1, "lid/and its collision")
+	hinge._apply(40.0, true)
+	for i in 60:
+		await get_tree().process_frame
+	_ok(hinge.get_rotation_deg() < 0.5, "lid/let go short of halfway, it falls open onto its foot", "%.1f" % hinge.get_rotation_deg())
+	_ok(slot.global_position.distance_to(seat.global_position) < 0.001 and model.to_local(cart.global_position).distance_to(cart_was) < 0.002,
+			"lid/open again, the book is back where it was")

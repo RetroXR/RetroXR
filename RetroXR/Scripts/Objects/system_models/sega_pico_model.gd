@@ -10,6 +10,8 @@
 ##   the pages      the wheel: one notch a page, down to turn on, up to turn back (the core counts them).
 ## The pen is wired to the console (PicoPen, built by the gear rack) and its tip pokes.
 ##
+## The lid folds down over the base on its hinge (PicoLidHinge, taken by its top edge); what is on it rides it.
+##
 ## The book's pages turn by hand (PicoPageHinge): a cartridge model's PageHinge0..5 empties, or, on a plain
 ## box cartridge, card pages built here. The page is the number turned, as the console's six sensors read it.
 ## PicoDrive's page pictures beside the ROM (<name>_0.png the cover, _1 to _6 the spreads) are printed on them.
@@ -44,6 +46,16 @@ const RED_POS := Vector3(-0.139, 0.028, 0.009)
 const KEYS_POS := Vector3(-0.139, 0.028, 0.068)
 const KEY_OFF := 0.016
 
+## The lid shut: turned this far toward the child, its face on the deck (sega/pico/console: the closed console
+## stands on the lid's foot with the base folded up against it, 118 = 90 + the lid's 28 degree lean).
+const LID_CLOSED_DEG := 118.0
+## The lid turns about a line this far over the knuckles' axis: about the knuckles themselves its face would close
+## 14 mm into the deck (the face is 4 from the axis, the deck 18 over it), and the open lid is the same either way.
+const LID_AXIS_LIFT := 0.0095
+## The lid's grab: along its top edge (the handle), standing just above it so a pointer meets it before the body.
+const LID_GRAB_BOX := Vector3(0.30, 0.02, 0.05)
+const LID_GRAB_AT := Vector3(0.0, 0.266, -0.012)
+
 ## The pages that turn (the last is stuck to the tray), and each turned page's lift over the one before.
 const TURNING := 6
 const STACK_DEG := 0.8
@@ -66,6 +78,8 @@ var _red: VRButton = null
 var _keys: Dictionary = {}
 ## The seated book's page hinges, cover first.
 var _book: Array = []
+var _lid_turn: Node3D = null
+var _lid_hinge: PicoLidHinge = null
 ## Page-picture loads under way (WorkerThreadPool ids): each is waited for, as every task must be.
 var _art_tasks: Array[int] = []
 ## The page the cartridge is open at, and the one the core has been told of.
@@ -102,6 +116,8 @@ func has_controller_sockets() -> bool:
 func _ready() -> void:
 	_build_pad()
 	_build_keys()
+	_build_lid()
+	_ride_inlet()
 	await get_tree().process_frame
 	if is_inside_tree() and _pad != null:
 		for node in XrControllers.all(get_tree()):
@@ -183,7 +199,7 @@ func on_power_off() -> void:
 
 func captive_gear() -> Array:
 	var host := get_parent() as Node3D
-	var entry := cord_entry(get_node_or_null("PenCordAnchor") as Node3D)
+	var entry := cord_entry(lid_part("PenCordAnchor"))
 	if host == null or entry == null:
 		return []
 	var to_host := host.global_transform.affine_inverse() * global_transform
@@ -220,9 +236,10 @@ func configure_collision(host: Node3D) -> void:
 		col.position = _BASE_POS
 		var body := col.get_parent() as CollisionObject3D
 		_add_box(body, "ChannelCollisionShape3D", _CHANNEL_BOX, Transform3D(Basis(), _CHANNEL_POS))
-		var lid := get_node_or_null("Lid") as Node3D
+		var lid := lid_node()
 		if lid != null:
-			_add_box(body, "LidCollisionShape3D", _LID_BOX, lid.transform * Transform3D(Basis(), _LID_POS))
+			_add_box(body, "LidCollisionShape3D", _LID_BOX, _in_model(lid) * Transform3D(Basis(), _LID_POS))
+			ride_lid(body.get_node("LidCollisionShape3D") as Node3D)
 
 
 func _add_box(body: CollisionObject3D, node_name: String, size: Vector3, xf: Transform3D) -> void:
@@ -244,17 +261,20 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 
 
 func _seat(btn: Node3D, seat_path: String) -> void:
-	var seat := get_node_or_null(seat_path) as Node3D
+	var seat := lid_part(seat_path)
 	if btn == null or seat == null:
 		return
 	btn.global_transform = seat.global_transform
 	btn.scale = Vector3(0.4, 0.4, 0.4)
+	if on_lid(seat):
+		ride_lid(btn)
 
 
 func configure_cartridge_slot(slot: Node3D) -> void:
-	var seat := get_node_or_null("Lid/CartSeat") as Node3D
+	var seat := lid_part("CartSeat")
 	if seat != null:
 		slot.global_transform = seat.global_transform
+		ride_lid(slot)
 	var v := slot.get_node_or_null("SlotVisual") as MeshInstance3D
 	if v != null:
 		v.visible = false
@@ -262,7 +282,7 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 
 ## Down the lid's face, tab first into the socket in its ledge.
 func get_cartridge_insert_direction() -> Vector3:
-	var lid := get_node_or_null("Lid") as Node3D
+	var lid := lid_node()
 	return -lid.global_transform.basis.y.normalized() if lid != null else Vector3.DOWN
 
 
@@ -279,10 +299,12 @@ func configure_av_ports(ports: Array) -> void:
 	if ports.is_empty():
 		return
 	var port := ports[0] as Node3D
-	var seat := get_node_or_null("AvSeat") as Node3D
+	var seat := lid_part("AvSeat")
 	if port == null or seat == null:
 		return
-	port.transform = seat.transform
+	port.transform = _in_model(seat)
+	if on_lid(seat):
+		ride_lid(port)
 	if port is MultiAvPort:
 		(port as MultiAvPort).draw_jack(true)
 
@@ -671,3 +693,109 @@ func _paint(face: MeshInstance3D, img: Image) -> void:
 	mat.texture_repeat = false
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	face.set_surface_override_material(0, mat)
+
+
+# ── the lid ───────────────────────────────────────────────────────────────────
+
+## The lid's node (its parts and seats under it), wherever its hinge has put it.
+func lid_node() -> Node3D:
+	return (_lid_turn.get_node_or_null("Lid") if _lid_turn != null else get_node_or_null("Lid")) as Node3D
+
+
+## A seat or anchor of this model by name, on the lid or off it.
+func lid_part(part_name: String) -> Node3D:
+	var n := get_node_or_null(part_name) as Node3D
+	var lid := lid_node()
+	if n == null and lid != null:
+		n = lid.find_child(part_name, true, false) as Node3D
+	return n
+
+
+func on_lid(n: Node) -> bool:
+	var lid := lid_node()
+	return n != null and lid != null and lid.is_ancestor_of(n)
+
+
+func lid_closed() -> bool:
+	return _lid_hinge != null and _lid_hinge.closed()
+
+
+func lid_hinge() -> PicoLidHinge:
+	return _lid_hinge
+
+
+## A node of ours in this model's frame, without needing the tree.
+func _in_model(n: Node3D) -> Transform3D:
+	var xf := n.transform
+	var p := n.get_parent() as Node3D
+	while p != null and p != self:
+		xf = p.transform * xf
+		p = p.get_parent() as Node3D
+	return xf
+
+
+## The lid on its hinge: "Lid" moves under LidTurn, which turns about X on the line LID_AXIS_LIFT over the lid's
+## own origin (the knuckles' axis).
+func _build_lid() -> void:
+	var lid := get_node_or_null("Lid") as Node3D
+	if lid == null or _lid_turn != null:
+		return
+	var at := lid.transform.origin + Vector3(0.0, LID_AXIS_LIFT, 0.0)
+	_lid_turn = Node3D.new()
+	_lid_turn.name = "LidTurn"
+	add_child(_lid_turn)
+	_lid_turn.position = at
+	remove_child(lid)
+	_lid_turn.add_child(lid)
+	lid.transform = Transform3D(lid.transform.basis, lid.transform.origin - at)
+	_lid_hinge = PicoLidHinge.new()
+	_lid_hinge.name = "LidGrab"
+	_lid_hinge.target = _lid_turn
+	_lid_hinge.min_deg = 0.0
+	_lid_hinge.max_deg = LID_CLOSED_DEG
+	_lid_hinge.box_engages = true
+	_lid_hinge.engage_radius = 0.05
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = LID_GRAB_BOX
+	_lid_hinge.add_child(shape)
+	lid.add_child(_lid_hinge)
+	_lid_hinge.position = LID_GRAB_AT
+
+
+## Something of the machine's on the lid (the cartridge's slot, a jack, the lid's collision) follows it as it turns.
+func ride_lid(node: Node3D) -> void:
+	var lid := lid_node()
+	if node == null or lid == null:
+		return
+	if not node.is_inside_tree() or not lid.is_inside_tree():
+		ride_lid.call_deferred(node)
+		return
+	var rider_name := "Ride%d" % node.get_instance_id()
+	if lid.has_node(rider_name):
+		return
+	var r := RemoteTransform3D.new()
+	r.name = rider_name
+	r.update_scale = false
+	lid.add_child(r)
+	r.global_transform = node.global_transform.orthonormalized()
+	r.remote_path = r.get_path_to(node)
+
+
+## The DC jack goes in the model's DcInAnchor after the machine is built (SystemPower, deferred): once it is
+## there, it rides the lid when the anchor is on it.
+func _ride_inlet() -> void:
+	var mouth := lid_part("DcInAnchor")
+	if mouth == null or not on_lid(mouth):
+		return
+	for i in 120:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var host := get_parent()
+		if host == null:
+			continue
+		for port: Node in host.find_children("*", "Port", true, false):
+			if port is DcPort and not is_ancestor_of(port) and (port as Node3D).global_position.distance_to(mouth.global_position) < 0.01:
+				ride_lid(port as Node3D)
+				return
