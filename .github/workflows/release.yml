@@ -449,7 +449,7 @@ jobs:
           path: |
             engine-bin
             engine-symbols
-          key: engine-template-v2-${{ matrix.id }}-${{ steps.pin.outputs.commit }}
+          key: engine-template-v3-${{ matrix.id }}-${{ steps.pin.outputs.commit }}
 
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
@@ -484,16 +484,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../engine-bin
+          # etcpak_export_templates on the desktops too: project.godot turns compress_with_gpu off,
+          # so menu tiles and scraped art compress to S3TC on a worker (etcpak) instead of on Betsy's
+          # second Vulkan device, whose creation stalled the main device's texture creation ~200 ms
+          # as the game list opened (performance.md, "Betsy"). Android has it by the engine's default.
+          # Changing these flags means bumping the cache key above (v3), or the old templates stay.
           case "${{ matrix.platform }}" in
             windows)
-              scons platform=windows target=template_release arch=x86_64 production=yes
+              scons platform=windows target=template_release arch=x86_64 production=yes etcpak_export_templates=yes
               cp bin/godot.windows.template_release.x86_64.exe ../engine-bin/windows_release_x86_64.exe ;;
             linuxbsd)
-              scons platform=linuxbsd target=template_release arch=${{ matrix.arch }} production=yes
+              scons platform=linuxbsd target=template_release arch=${{ matrix.arch }} production=yes etcpak_export_templates=yes
               cp bin/godot.linuxbsd.template_release.${{ matrix.arch }} ../engine-bin/linux_release.${{ matrix.arch }} ;;
             macos)
-              scons platform=macos target=template_release arch=arm64 production=yes
-              scons platform=macos target=template_release arch=x86_64 production=yes
+              scons platform=macos target=template_release arch=arm64 production=yes etcpak_export_templates=yes
+              scons platform=macos target=template_release arch=x86_64 production=yes etcpak_export_templates=yes
               lipo -create bin/godot.macos.template_release.arm64 bin/godot.macos.template_release.x86_64 \
                 -output ../engine-bin/godot_macos_release.universal ;;
             android)

@@ -61,6 +61,7 @@ var _search := ""
 ## as a press on the dropdown does, then say whether the things still stand and
 ## where the stage measures each tile against where the tile is (filter.png).
 var _source := ""
+var _added := {}
 
 
 func _ready() -> void:
@@ -85,6 +86,13 @@ func _ready() -> void:
 			_scroll = int(a.trim_prefix("--scroll="))
 		elif a.begins_with("--turn="):
 			_turn = a.trim_prefix("--turn=")
+		elif a == "--flat":
+			# The control for --fill-time: Live 3D off (in memory, never saved).
+			AppPrefs.menu_live_3d = false
+		elif a == "--gpu-compress":
+			# The control for the Betsy stall: pictures compressed on Betsy's second GPU device,
+			# as before project.godot turned compress_with_gpu off (in memory, never saved).
+			ProjectSettings.set_setting("rendering/textures/vram_compression/compress_with_gpu", true)
 		elif a == "--curved":
 			_curved = true
 		elif a == "--wheel":
@@ -410,9 +418,12 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			if tabs.get_tab_title(i) == "Systems":
 				tabs.current_tab = i
 	await _settle(20)
+	MenuFrameCosts.on = "--fill-time" in OS.get_cmdline_user_args()
+	MenuFrameCosts.take()
 	var opened := Time.get_ticks_usec()
 	view._systems_browser.open_system(_system)
 	if "--fill-time" in OS.get_cmdline_user_args():
+		print("[gamemenu] open_system(%s) itself: %.1f ms (opened at %d ms on the clock)" % [_system, (Time.get_ticks_usec() - opened) / 1000.0, opened / 1000])
 		# How long until every tile on screen has its thing standing, and what the
 		# frames cost meanwhile. XENU_NO_TWINS=1 is the control: every thing built
 		# for real, no copy read (the game's shipped ones, a pack's or this machine's).
@@ -422,13 +433,72 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		var worst := 0.0
 		var slow := 0
 		var frames := 0
+		# Each frame over SPIKE_MS is named with what the engine says it did in it:
+		# the main thread's own process time, pipelines compiled (by kind) and video
+		# memory added, so a spike reads as script, compile or upload.
+		var pipes := [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
+				Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW,
+				Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]
+		var pipe_was: Array[float] = []
+		for p: int in pipes:
+			pipe_was.append(Performance.get_monitor(p))
+		var vmem_was := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+		var spikes: Array[String] = []
+		# Render CPU time per viewport (and the frame's setup), so a spike in the
+		# draw says WHICH viewport's draw it is.
+		var vps: Array[Viewport] = [get_tree().root]
+		for n: Node in get_tree().root.find_children("*", "SubViewport", true, false):
+			vps.append(n as Viewport)
+		for vp: Viewport in vps:
+			RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+		# Phase stamps: physics tick(s), process done, draw begun, draw done.
+		var marks := {}
+		get_tree().physics_frame.connect(func() -> void: marks["physics"] = Time.get_ticks_usec())
+		RenderingServer.frame_pre_draw.connect(func() -> void: marks["pre_draw"] = Time.get_ticks_usec())
+		RenderingServer.frame_post_draw.connect(func() -> void: marks["post_draw"] = Time.get_ticks_usec())
+		var tex_was := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)
+		get_tree().node_added.connect(func(n: Node) -> void:
+			var what := n.get_class()
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+				what += "(%d surf)" % (n as MeshInstance3D).mesh.get_surface_count()
+			_added[what] = int(_added.get(what, 0)) + 1)
 		while Time.get_ticks_usec() - last_change < 1500000 and Time.get_ticks_usec() - opened < 120000000:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
 			var ms := (now - frame_at) / 1000.0
+			var phases := "last physics %+.1f, pre_draw %+.1f, post_draw %+.1f ms from the frame's start" % [
+				(int(marks.get("physics", 0)) - frame_at) / 1000.0, (int(marks.get("pre_draw", 0)) - frame_at) / 1000.0,
+				(int(marks.get("post_draw", 0)) - frame_at) / 1000.0]
 			frame_at = now
 			frames += 1
 			worst = maxf(worst, ms)
+			var compiled: Array[int] = []
+			for i in pipes.size():
+				var v := Performance.get_monitor(pipes[i])
+				compiled.append(int(v - pipe_was[i]))
+				pipe_was[i] = v
+			var vmem := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+			var tex := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)
+			var added := _added
+			_added = {}
+			var menu_costs := MenuFrameCosts.take(1.0)
+			if ms > 50.0:
+				spikes.append("    menu code: " + menu_costs)
+				spikes.append("    phases: " + phases)
+				var per := PackedStringArray(["setup %.1f" % RenderingServer.get_frame_setup_time_cpu()])
+				for vp: Viewport in vps:
+					if is_instance_valid(vp):
+						var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+						var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+						if cpu + gpu > 2.0:
+							per.append("%s cpu %.1f gpu %.1f" % [vp.get_path(), cpu, gpu])
+				spikes.append("    render ms: " + ", ".join(per))
+				spikes.append("    textures %+.1f MiB; nodes added in the frame before: %s" % [(tex - tex_was) / 1048576.0, str(added)])
+				spikes.append("  frame %d at %.0f ms: %.1f ms, process %.1f ms, pipelines canvas/mesh/surface/draw/spec %s, vmem %+.1f MiB" % [
+					frames, (now - opened) / 1000.0, ms, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+					str(compiled), (vmem - vmem_was) / 1048576.0])
+			vmem_was = vmem
+			tex_was = tex
 			if ms > 1000.0 / 72.0:
 				slow += 1
 			var standing := 0
@@ -442,6 +512,8 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		print("[gamemenu] fill %s (%s): %d things standing, the last %.0f ms after the page opened; %d frames, worst %.1f ms, %d over 13.9 ms; baker %s" % [
 			_system, "BUILT, no copies" if OS.has_environment("XENU_NO_TWINS") else "from copies", last,
 			(last_change - opened) / 1000.0, frames, worst, slow, view._thumbs.stats()])
+		for line in spikes:
+			print("[gamemenu] spike" + line)
 		return
 	await _settle(700)
 	var stages: Dictionary = view._spawn_stages

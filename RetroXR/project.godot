@@ -1118,6 +1118,7 @@ common/physics_interpolation=true
 
 textures/streaming/enabled=true
 textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/compress_with_gpu=false
 reflections/reflection_atlas/reflection_count=4
 anti_aliasing/quality/msaa_3d=1
 pathtracing/max_transparency_layers=0

@@ -1,0 +1,229 @@
+From cd938907a0bd1ce10acf41dcef402c97e4f3578b Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 4 Dec 2026 23:51:29 -0800
+Subject: [PATCH] Vulkan: start a new pipeline cache when the driver stops
+ taking pipelines into a full one
+
+The cache was saved only when it grew. NVIDIA's (RTX 5070 laptop, 98.8 MiB) took nothing more once
+full and evicted nothing, so it never grew again and every launch compiled the same pipelines
+(16 over 30 ms on opening one menu page). The Vulkan driver now chains
+VK_EXT_pipeline_creation_feedback into every graphics and compute pipeline and counts application
+cache misses (pipeline_cache_misses(); -1 where a driver cannot say, which keeps the old rule). At
+exit a cache that missed pipelines is serialized even when it did not grow and written only if its
+bytes changed; one that missed pipelines and did not change is full, and is removed so the next
+launch builds a new one from what it uses.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../vulkan/rendering_device_driver_vulkan.cpp | 33 +++++++++++++++++++
+ .../vulkan/rendering_device_driver_vulkan.h   |  5 +++
+ servers/rendering/rendering_device.cpp        | 27 ++++++++++++++-
+ servers/rendering/rendering_device.h          |  6 ++++
+ servers/rendering/rendering_device_driver.h   |  2 ++
+ 5 files changed, 72 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index ed0c36a892..c2bdb2572b 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -585,6 +585,7 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
+ 	_register_requested_device_extension(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_MAINTENANCE_2_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME, false);
++	_register_requested_device_extension(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_EXT_ASTC_DECODE_MODE_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME, false);
+@@ -5356,6 +5357,8 @@ bool RenderingDeviceDriverVulkan::pipeline_cache_create(const Vector<uint8_t> &p
+ 
+ 	pipelines_cache.current_size = 0;
+ 	pipelines_cache.buffer.resize(sizeof(PipelineCacheHeader));
++	pipelines_cache.creation_feedback = enabled_device_extension_names.has(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME);
++	pipelines_cache.misses.set(0);
+ 
+ 	// Parse.
+ 	{
+@@ -5433,6 +5436,10 @@ size_t RenderingDeviceDriverVulkan::pipeline_cache_query_size() {
+ 	return pipelines_cache.current_size;
+ }
+ 
++int64_t RenderingDeviceDriverVulkan::pipeline_cache_misses() {
++	return pipelines_cache.creation_feedback ? (int64_t)pipelines_cache.misses.get() : -1;
++}
++
+ Vector<uint8_t> RenderingDeviceDriverVulkan::pipeline_cache_serialize() {
+ 	DEV_ASSERT(pipelines_cache.vk_cache);
+ 
+@@ -6323,10 +6330,23 @@ RDD::PipelineID RenderingDeviceDriverVulkan::render_pipeline_create(
+ 
+ 	VkPipeline vk_pipeline = VK_NULL_HANDLE;
+ 
++	VkPipelineCreationFeedbackEXT creation_feedback = {};
++	VkPipelineCreationFeedbackCreateInfoEXT creation_feedback_info = {};
++	if (pipelines_cache.creation_feedback) {
++		creation_feedback_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO_EXT;
++		creation_feedback_info.pNext = pipeline_create_info.pNext;
++		creation_feedback_info.pPipelineCreationFeedback = &creation_feedback;
++		pipeline_create_info.pNext = &creation_feedback_info;
++	}
++
+ 	POWERVR_ROGUE_SHADER_CRASH_WORKAROUND_MUTEX_LOCK
+ 	VkResult err = vkCreateGraphicsPipelines(vk_device, pipelines_cache.vk_cache, 1, &pipeline_create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_PIPELINE), &vk_pipeline);
+ 	POWERVR_ROGUE_SHADER_CRASH_WORKAROUND_MUTEX_UNLOCK
+ 
++	if (err == VK_SUCCESS && (creation_feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT_EXT) && !(creation_feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT_EXT)) {
++		pipelines_cache.misses.increment();
++	}
++
+ 	// Don't print error for VK_ERROR_UNKNOWN on Adreno 660.
+ 	if (unlikely(err == VK_ERROR_UNKNOWN && driver_workarounds.dont_print_on_render_pipeline_creation_failure)) {
+ 		return PipelineID();
+@@ -6842,10 +6862,23 @@ RDD::PipelineID RenderingDeviceDriverVulkan::compute_pipeline_create(ShaderID p_
+ 
+ 	VkPipeline vk_pipeline = VK_NULL_HANDLE;
+ 
++	VkPipelineCreationFeedbackEXT creation_feedback = {};
++	VkPipelineCreationFeedbackCreateInfoEXT creation_feedback_info = {};
++	if (pipelines_cache.creation_feedback) {
++		creation_feedback_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO_EXT;
++		creation_feedback_info.pNext = pipeline_create_info.pNext;
++		creation_feedback_info.pPipelineCreationFeedback = &creation_feedback;
++		pipeline_create_info.pNext = &creation_feedback_info;
++	}
++
+ 	POWERVR_ROGUE_SHADER_CRASH_WORKAROUND_MUTEX_LOCK
+ 	VkResult err = vkCreateComputePipelines(vk_device, pipelines_cache.vk_cache, 1, &pipeline_create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_PIPELINE), &vk_pipeline);
+ 	POWERVR_ROGUE_SHADER_CRASH_WORKAROUND_MUTEX_UNLOCK
+ 
++	if (err == VK_SUCCESS && (creation_feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT_EXT) && !(creation_feedback.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT_EXT)) {
++		pipelines_cache.misses.increment();
++	}
++
+ 	ERR_FAIL_COND_V_MSG(err, PipelineID(), vformat("Couldn't create Vulkan compute pipelines (VkResult error %d).", err));
+ 
+ 	return PipelineID(vk_pipeline);
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+index d123f31239..c6c4030958 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -33,6 +33,7 @@
+ #include "core/templates/hash_map.h"
+ #include "core/templates/paged_allocator.h"
+ #include "core/templates/rb_map.h"
++#include "core/templates/safe_refcount.h"
+ #include "drivers/vulkan/rendering_context_driver_vulkan.h"
+ #include "drivers/vulkan/rendering_shader_container_vulkan.h"
+ #include "servers/rendering/rendering_device_driver.h"
+@@ -600,6 +601,9 @@ private:
+ 		size_t current_size = 0;
+ 		Vector<uint8_t> buffer; // Header then data.
+ 		VkPipelineCache vk_cache = VK_NULL_HANDLE;
++		// RetroXR: pipelines the driver says it did NOT find in this cache (VK_EXT_pipeline_creation_feedback).
++		bool creation_feedback = false;
++		SafeNumeric<uint64_t> misses;
+ 	};
+ 
+ 	static int caching_instance_count;
+@@ -620,6 +624,7 @@ public:
+ 	virtual void pipeline_cache_free() override final;
+ 	virtual size_t pipeline_cache_query_size() override final;
+ 	virtual Vector<uint8_t> pipeline_cache_serialize() override final;
++	virtual int64_t pipeline_cache_misses() override final;
+ 
+ 	/*******************/
+ 	/**** RENDERING ****/
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index 7c068ef6bd..0a2c4fca47 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -8869,6 +8869,7 @@ Error RenderingDevice::initialize(RenderingContextDriver *p_context, DisplayServ
+ 		pipeline_cache_file_path += ".cache";
+ 
+ 		Vector<uint8_t> cache_data = _load_pipeline_cache();
++		pipeline_cache_file_hash = cache_data.is_empty() ? 0 : hash_murmur3_buffer(cache_data.ptr(), cache_data.size());
+ 		pipeline_cache_enabled = driver->pipeline_cache_create(cache_data);
+ 		if (pipeline_cache_enabled) {
+ 			pipeline_cache_size = driver->pipeline_cache_query_size();
+@@ -8920,7 +8921,12 @@ void RenderingDevice::update_pipeline_cache(bool p_closing) {
+ 		bool must_save = false;
+ 
+ 		if (p_closing) {
+-			must_save = difference > 0;
++			// A cache that missed pipelines but did not grow is either changed in place or full:
++			// _save_pipeline_cache() tells the two apart by its bytes.
++			int64_t misses = driver->pipeline_cache_misses();
++			must_save = difference > 0 || misses > pipeline_cache_misses_at_save;
++			print_verbose(vformat("PSO cache at exit: %.1f MiB (%.1f MiB when last saved or loaded), %d pipelines not found in it since, %s.",
++					new_pipelines_cache_size / (1024.0f * 1024.0f), pipeline_cache_size / (1024.0f * 1024.0f), misses - pipeline_cache_misses_at_save, must_save ? "saving" : "nothing to save"));
+ 		} else {
+ 			float save_interval = GLOBAL_GET("rendering/rendering_device/pipeline_cache/save_chunk_size_mb");
+ 			must_save = difference > 0 && difference / (1024.0f * 1024.0f) >= save_interval;
+@@ -8945,16 +8951,35 @@ void RenderingDevice::_save_pipeline_cache(void *p_data) {
+ 
+ 	self->_thread_safe_.lock();
+ 	Vector<uint8_t> cache_blob = self->driver->pipeline_cache_serialize();
++	int64_t misses = self->driver->pipeline_cache_misses();
+ 	self->_thread_safe_.unlock();
+ 
+ 	if (cache_blob.is_empty()) {
+ 		return;
+ 	}
++	uint32_t blob_hash = hash_murmur3_buffer(cache_blob.ptr(), cache_blob.size());
++	if (blob_hash == self->pipeline_cache_file_hash) {
++		int64_t missed = misses - self->pipeline_cache_misses_at_save;
++		if (missed > 0) {
++			// Pipelines were compiled that the cache does not have, and it took none of them: it is
++			// full and will never take one. Start a new one next launch, which compiles what it uses.
++			print_line(vformat("[PSO] The pipeline cache is full (%.1f MiB) and took none of the %d pipelines compiled this run: removed, so the next launch starts a new one (%s).",
++					cache_blob.size() / (1024.0f * 1024.0f), missed, self->pipeline_cache_file_path));
++			DirAccess::remove_absolute(self->pipeline_cache_file_path);
++			self->pipeline_cache_file_hash = 0;
++		} else {
++			print_verbose(vformat("PSO cache unchanged (%.1f MiB): not written.", cache_blob.size() / (1024.0f * 1024.0f)));
++		}
++		self->pipeline_cache_misses_at_save = misses;
++		return;
++	}
+ 	print_verbose(vformat("Updated PSO cache (%.1f MiB)", cache_blob.size() / (1024.0f * 1024.0f)));
+ 
+ 	Ref<FileAccess> f = FileAccess::open(self->pipeline_cache_file_path, FileAccess::WRITE, nullptr);
+ 	if (f.is_valid()) {
+ 		f->store_buffer(cache_blob);
++		self->pipeline_cache_file_hash = blob_hash;
++		self->pipeline_cache_misses_at_save = misses;
+ 	}
+ }
+ 
+diff --git a/servers/rendering/rendering_device.h b/servers/rendering/rendering_device.h
+index f54a109b61..4bd206e35d 100644
+--- a/servers/rendering/rendering_device.h
++++ b/servers/rendering/rendering_device.h
+@@ -1245,6 +1245,12 @@ private:
+ 
+ 	bool pipeline_cache_enabled = false;
+ 	size_t pipeline_cache_size = 0;
++	// RetroXR: a driver can stop taking pipelines into a cache that is full (NVIDIA's froze at
++	// ~99 MiB, mostly pipelines of shaders long gone), and then every launch compiles the same
++	// pipelines again while the file never changes. The driver's count of pipelines it did not
++	// find in the cache when last saved, and the hash of the bytes last read or written.
++	int64_t pipeline_cache_misses_at_save = 0;
++	uint32_t pipeline_cache_file_hash = 0;
+ 	String pipeline_cache_file_path;
+ 	WorkerThreadPool::TaskID pipeline_cache_save_task = WorkerThreadPool::INVALID_TASK_ID;
+ 
+diff --git a/servers/rendering/rendering_device_driver.h b/servers/rendering/rendering_device_driver.h
+index e6bb1dfd62..98d80f8322 100644
+--- a/servers/rendering/rendering_device_driver.h
++++ b/servers/rendering/rendering_device_driver.h
+@@ -603,6 +603,8 @@ public:
+ 	virtual void pipeline_cache_free() = 0;
+ 	virtual size_t pipeline_cache_query_size() = 0;
+ 	virtual Vector<uint8_t> pipeline_cache_serialize() = 0;
++	// RetroXR: how many pipelines made so far the driver did not find in the cache, or -1 where it cannot say.
++	virtual int64_t pipeline_cache_misses() { return -1; }
+ 
+ 	/*******************/
+ 	/**** RENDERING ****/
+-- 
+2.55.0.windows.3
+

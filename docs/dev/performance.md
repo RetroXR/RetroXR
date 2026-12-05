@@ -1347,3 +1347,54 @@ Box art and media labels (`retro_game_case.gd`, `MediaDimensions.load_media_text
   (a compressed texture cannot be read pixel by pixel).
 
 Quest numbers (ETC2 encode time on a worker, the room's saving) are OWED.
+
+## Hitches as a game list opens with Live 3D tiles (desktop, 2026-12-04)
+
+Measured with `DevTools/room/game_menu_probe -- --system=psx --fill-time` (spike frames over 50 ms,
+each with its pipeline-compile counts, VRAM delta, nodes added and per-viewport render time) and a
+Tracy build of the engine (`profiler=tracy`, Tracy 0.15; `tracy-capture -f`, `tracy-csvexport -u`).
+Two causes, neither about texture size, so texture streaming does not touch them.
+
+### Betsy's second Vulkan device (fixed in the project)
+
+The frame after a game page opened ran 215-280 ms, every time, with Live 3D on and never with it off.
+In Tracy, the main thread spent ~180-200 ms in a single `vkCreateImage` for a tile texture
+(512 x 512 took as long as 2048 x 2048, and `vkAllocateMemory` itself took 0.3-1.1 ms: neither
+size nor VMA blocks). Meanwhile, on a worker, `MediaArtCache.compression_mode()`'s 4x4 trial
+`Image.compress(COMPRESS_S3TC)` was running for 530 ms: with `compress_with_gpu` on (Godot's
+default), S3TC goes to **Betsy**, whose first picture creates a whole second `RenderingDevice`
+(`create_local_rendering_device`) and compiles its shaders. Creating that device held up the main
+device's texture creation. A desktop RELEASE template could not do it any other way: etcpak (the
+CPU encoder) was compiled only into editors and Android templates.
+
+The fix: `rendering/textures/vram_compression/compress_with_gpu=false` (project.godot), and
+release.yml builds the desktop templates with `etcpak_export_templates=yes` (cache key v3). Menu
+tiles and scraped art now compress to S3TC on the worker that makes them, as the Quest's ETC2
+always did. Probe, the same machine and load, two runs a leg: that frame went 279.8 / 278.7 ms
+(`--gpu-compress`, the control) -> 59.8 / 56.7 ms. A desktop template built WITHOUT the flag has
+no S3TC encoder: `[MediaArt] this build has no encoder` and art stays uncompressed (more VRAM,
+no stall).
+
+### A pipeline cache that is full (fixed in the engine, patch pending)
+
+`user://vulkan/pipelines.forward_plus.<gpu>.cache` on an RTX 5070 laptop GPU stood at 98.8 MiB
+(103,584,784 bytes) and had not changed since it filled. Every launch compiled the same pipelines
+again (StandardMaterial3D ubershaders, `loading_card`, `connector`, mod pad shaders: 10-16 over
+30 ms each, 180-300 ms render-thread waits in the worst frames). Instrumented: after 379 pipeline
+creations, 57 of them cache MISSES (`VK_EXT_pipeline_creation_feedback`), the driver's cache was
+byte-for-byte what was loaded. **NVIDIA's cache, once full, takes nothing more and evicts
+nothing**, and Godot saves the cache only when it GROWS (its own FIXME in
+`pipeline_cache_query_size`). Godot's cache header carries no engine version, so pipelines for
+shaders long since edited away stay in it until it fills: a development machine fills it first,
+a player's in time.
+
+Fix (engine): `docs/patches/godot-4.8/godot-4.8-pso-cache-full.patch`, commit `cd938907a0` on the
+LOCAL branch `retroxr-4.8-pso-full-cache` (on ENGINE_COMMIT, NOT pushed, NOT yet in `series` or
+`ENGINE_COMMIT`: moving the engine is engine-patches.md's recipe). The Vulkan driver chains creation feedback into
+every graphics/compute pipeline and counts misses (`pipeline_cache_misses()`; -1 on drivers that
+cannot say, which keeps the old rule). At exit, a cache that missed pipelines is serialized even
+when it did not grow; written only if its bytes changed; and if it missed pipelines and its bytes
+did NOT change, it is full: the file is removed (`[PSO] The pipeline cache is full ...` in the
+log) and the next launch builds a new one from what it uses. Measured, starting from the full
+cache: run 1 removed it (57 missed), run 2 started cold and saved 10.6 MiB, runs 3 and 4 missed 0
+and compiled nothing over 30 ms (16 before). One cold launch is the price, once.

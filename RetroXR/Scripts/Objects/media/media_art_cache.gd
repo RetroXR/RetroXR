@@ -198,7 +198,12 @@ static func key_of(kind: String, paths: Array, cut := "") -> String:
 
 ## What this build compresses a picture to: ETC2 where the GPU takes it (a
 ## Quest), S3TC on a desk, -1 where it takes neither or the build has no
-## encoder. Decided once, with a 4x4 trial.
+## encoder. Decided once, with a 4x4 trial. Both are etcpak's, on the CPU:
+## project.godot turns `compress_with_gpu` off, because Betsy (Godot's GPU
+## encoder for S3TC) makes a second Vulkan device on its first picture, and
+## that stalled the main device's texture creation ~200 ms as a game list
+## opened (performance.md, "Betsy"). A desktop template built without
+## `etcpak_export_templates` has no encoder: pictures stay uncompressed.
 static func compression_mode() -> int:
 	_mode_lock.lock()
 	if _mode == -2:
