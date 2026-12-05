@@ -20,7 +20,7 @@
 ##             the menu's: a room change (the menu leaving the tree) stops none
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 75
+const EXPECTED_CASES := 81
 
 var _heard: Array = []
 
@@ -41,8 +41,56 @@ func _ready() -> void:
 	_page()
 	_button()
 	_library()
+	_sync_queue()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
+
+
+## A catalog that is in the middle of one platform, with no thread behind it.
+class BusyCatalog extends RommCatalog:
+	var busy_with := "psx"
+	func is_syncing() -> bool:
+		return not busy_with.is_empty()
+	func syncing_systemid() -> String:
+		return busy_with
+
+
+# ── queue/ — a sync asked for while another runs is a QUEUED job ──────────────
+#
+# On the real record (the autoload): the options view writes there. Its keys are
+# this suite's own and every one is taken off again.
+func _sync_queue() -> void:
+	var view := SpawnMenuOptionsView.new()
+	var catalog := BusyCatalog.new()
+	view.romm_catalog = catalog
+	var key := "romm:sync:zz_ngp"
+	# As the player found it: the platform failed, and Retry is pressed while another syncs.
+	Activity.begin(key, "sync", "Syncing Neo Geo Pocket", {"group": "romm:sync"})
+	Activity.fail(key, "Could not reach the server")
+	view.queue_romm_sync(["zz_ngp"], false)
+	var job: Dictionary = Activity.job(key)
+	_eq([int(job.get("state", -1)), str(job.get("group", ""))], [ActivityLog.State.QUEUED, "romm:sync"],
+		"queue/a sync asked for behind another is a queued job, not a failed row that did nothing")
+	_ok(str(job.get("detail", "")).contains("psx"), "queue/and says what it is waiting for", str(job.get("detail", "")))
+	view.queue_romm_sync(["zz_ngp"], false)
+	_eq(view._romm_sync_queue.size(), 1, "queue/asked for twice, it waits once")
+	# Its cancel takes it out of the queue, and off the record.
+	_ok(Activity.press(key, "cancel") and view._romm_sync_queue.is_empty() and not Activity.has_job(key),
+		"queue/its cancel takes it out of the queue")
+	# The queue's owner emptying it (Stop) takes the waiting jobs with it.
+	view.queue_romm_sync(["zz_ngp", "zz_lynx"], false)
+	view._clear_sync_queue()
+	_ok(not Activity.has_job(key) and not Activity.has_job("romm:sync:zz_lynx") and view._romm_sync_queue.is_empty(),
+		"queue/a queue that is cleared takes its waiting jobs off the record")
+	# What it waits for is said again when the platform in front changes.
+	view.queue_romm_sync(["zz_ngp"], false)
+	catalog.busy_with = "snes"
+	view.pump_romm_sync_queue()
+	_ok(str(Activity.job(key).get("detail", "")).contains("snes"), "queue/and it names the platform now in front",
+		str(Activity.job(key).get("detail", "")))
+	view._clear_sync_queue()
+	catalog.free()
+	view.free()
 
 
 func _new() -> ActivityLog:

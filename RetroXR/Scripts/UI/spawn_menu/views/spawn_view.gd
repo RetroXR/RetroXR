@@ -1790,7 +1790,14 @@ Off: the game in its case, and the small button the disc."
 		var pid := int((_romm_platforms[systemid] as Dictionary).get("id", 0))
 		print("[RommSync] %s opened with no index at %s (platform id %d)"
 			% [systemid, RommCatalog.index_path(systemid), pid])
-		if pid > 0:
+		# Through the queue, never straight to the catalog: it syncs one platform at a time and
+		# IGNORES a call made while it is busy, so a page opened during another platform's sync
+		# was never synced at all (it sat empty under "Syncing from RomM...", which was the other
+		# platform's, until it was opened again). Queued, it starts now when nothing is syncing
+		# and otherwise waits its turn as a QUEUED job on the Activity record.
+		if pid > 0 and _menu != null:
+			_menu.queue_romm_sync([systemid], true)
+		elif pid > 0:
 			romm_catalog.sync_platform(systemid, pid, true)
 
 	# Grouping the dotcode cards opens every strip file to learn its length —
@@ -2246,8 +2253,11 @@ func _romm_update_empty_label() -> void:
 		# Ahead of the sync check: a sync that is still "running" against a dead
 		# server is not news the player can use.
 		_romm_empty_label.text = "RomM is unreachable — only local files are listed."
-	elif romm_catalog.is_syncing():
+	elif romm_catalog.is_syncing() and romm_catalog.syncing_systemid() == _romm_detail_systemid:
 		_romm_empty_label.text = "Syncing from RomM…"
+	elif int(Activity.job("romm:sync:" + _romm_detail_systemid).get("state", -1)) == ActivityLog.State.QUEUED:
+		# Its turn has not come: RomM is asked for one platform at a time.
+		_romm_empty_label.text = "Waiting to sync from RomM: %s is syncing first." 			% _system_label(romm_catalog.syncing_systemid())
 	else:
 		_romm_empty_label.text = "Add ROMs to %s/ to see them here." \
 			% RomLibrary.rom_dir_for_system(_romm_detail_systemid)

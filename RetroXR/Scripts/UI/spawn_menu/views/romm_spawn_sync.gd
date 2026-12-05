@@ -155,6 +155,9 @@ func _on_romm_sync_started(systemid: String, total: int) -> void:
 	})
 	# The toolbar button is this platform's stop button for as long as this runs.
 	update_resync_btn()
+	# A page that was waiting its turn says it is syncing now.
+	if systemid == _view._romm_detail_systemid:
+		_view._romm_update_empty_label()
 
 
 func _on_romm_sync_progress(systemid: String, done: int, total: int) -> void:

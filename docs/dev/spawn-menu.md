@@ -322,6 +322,16 @@ with nothing to press. They are JOBS on one record now, and a line with no job b
   later note replace it and `clear_note` take it down. History is the session's, 50 rows.
   An autoload because the menu is built again on a theme or mod change and leaves the
   tree with the player on every room change.
+- **A RomM sync that must wait is a QUEUED job** (2026-12-05). RomM is asked for one platform
+  at a time and `RommCatalog.sync_platform` IGNORES a call made while it is busy, so every ask
+  goes through `SpawnMenuOptionsView.queue_romm_sync`, which says each waiting platform on the
+  record (`_say_queued`: "Waiting for <the one in front> to finish", its Cancel takes it out of
+  the queue; the sync starting begins the same job). Before, Retry on a failed sync pressed
+  while another ran changed nothing on the page, and a platform page opened during another's
+  sync called the catalog directly and was never synced at all (it sat empty under "Syncing
+  from RomM...", which was the other platform's). The page now says "Waiting to sync from
+  RomM: <platform> is syncing first." `activity_tests queue/`. The memory card panel's own
+  first sync (`memory_card_panel.gd`) still calls the catalog directly.
 - **Callables are methods, never lambdas**, on anything that can be freed (a view, the
   menu): a method's connection and its Callable go dead with their object; a lambda that
   captured it does not, and the record outlives every menu.

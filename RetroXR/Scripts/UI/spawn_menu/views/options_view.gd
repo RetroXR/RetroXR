@@ -2307,7 +2307,7 @@ func _on_romm_sync_all_pressed() -> void:
 		# Cleared BEFORE the abort: aborting announces itself, and the SPAWN tab
 		# answers that by advancing the queue. Stopping one platform only to
 		# watch the next start does not read as a cancel.
-		_romm_sync_queue.clear()
+		_clear_sync_queue()
 		romm_catalog.abort_sync()
 		if dropped > 0:
 			Activity.note("%d queued platform%s dropped"
@@ -2321,7 +2321,7 @@ func _on_romm_sync_all_pressed() -> void:
 	if _platforms().is_empty():
 		romm_platforms_requested.emit()
 		return
-	_romm_sync_queue.clear()
+	_clear_sync_queue()
 	for systemid: String in _platforms():
 		_romm_sync_queue.append({"sid": systemid, "full": true})
 	pump_romm_sync_queue()
@@ -2355,17 +2355,76 @@ func _is_queued(sid: String) -> bool:
 ## starts no sync, and nothing pumps the queue again except a sync FINISHING —
 ## so one unmapped platform used to strand every entry behind it.
 func pump_romm_sync_queue() -> void:
-	if romm_catalog.is_syncing():
+	if not romm_catalog.is_syncing():
+		while not _romm_sync_queue.is_empty():
+			var entry: Dictionary = _romm_sync_queue.pop_front()
+			var systemid := str(entry.get("sid", ""))
+			var pid := int((_platforms().get(systemid, {}) as Dictionary).get("id", 0))
+			if pid <= 0:
+				print("[RommSync] %s skipped: no server platform id" % systemid)
+				_forget_queued_job(systemid)
+				continue
+			if romm_catalog.sync_platform(systemid, pid, bool(entry.get("full", true))):
+				break
+	_say_queued()
+
+
+## Every platform still waiting its turn is a QUEUED job on the Activity record, under the one
+## that is syncing. Without it a platform asked for while another synced (Retry on a failed
+## sync, the toolbar's resync, a stale platform found at menu open) went into this queue and
+## nothing anywhere said so: Retry looked dead, its failed row unchanged, until the sync in
+## front finished minutes later (2026-12-05). Its cancel takes it out of the queue; the sync
+## starting begins the same job (RommSpawnSync), and that gives it its stop and its retry.
+func _say_queued() -> void:
+	if _romm_sync_queue.is_empty():
 		return
-	while not _romm_sync_queue.is_empty():
-		var entry: Dictionary = _romm_sync_queue.pop_front()
+	var ahead := romm_catalog.syncing_systemid() if romm_catalog != null else ""
+	var wait := "Waiting for %s to finish" % _sync_label(ahead) if not ahead.is_empty() else "Waiting its turn"
+	for entry: Dictionary in _romm_sync_queue:
 		var systemid := str(entry.get("sid", ""))
-		var pid := int((_platforms().get(systemid, {}) as Dictionary).get("id", 0))
-		if pid <= 0:
-			print("[RommSync] %s skipped: no server platform id" % systemid)
+		var key := "romm:sync:" + systemid
+		var was: Dictionary = Activity.job(key)
+		if int(was.get("state", -1)) == ActivityLog.State.QUEUED and str(was.get("detail", "")) == wait:
 			continue
-		if romm_catalog.sync_platform(systemid, pid, bool(entry.get("full", true))):
-			return
+		print("[RommSync] %s queued behind %s (%d waiting)" % [systemid,
+			ahead if not ahead.is_empty() else "nothing", _romm_sync_queue.size()])
+		Activity.queue(key, "sync", "Syncing %s" % _sync_label(systemid), {
+			"group": "romm:sync",
+			"detail": wait,
+			"cancel": _drop_queued_sync.bind(systemid),
+		})
+
+
+## A queued job's cancel: out of the queue before its turn comes.
+func _drop_queued_sync(systemid: String) -> void:
+	var before := _romm_sync_queue.size()
+	var kept: Array[Dictionary] = []
+	for entry: Dictionary in _romm_sync_queue:
+		if str(entry.get("sid", "")) != systemid:
+			kept.append(entry)
+	_romm_sync_queue = kept
+	print("[RommSync] %s taken out of the queue (%d -> %d waiting)" % [systemid, before, _romm_sync_queue.size()])
+	_forget_queued_job(systemid)
+	_update_romm_sync_btn()
+
+
+## The queue emptied by its owner (Stop, or Sync All starting over): its waiting jobs go too.
+func _clear_sync_queue() -> void:
+	for entry: Dictionary in _romm_sync_queue:
+		_forget_queued_job(str(entry.get("sid", "")))
+	_romm_sync_queue.clear()
+
+
+func _forget_queued_job(systemid: String) -> void:
+	var key := "romm:sync:" + systemid
+	if int(Activity.job(key).get("state", -1)) == ActivityLog.State.QUEUED:
+		Activity.cancelled(key)
+
+
+func _sync_label(systemid: String) -> String:
+	var db: Variant = _menu.get("core_db") if _menu != null else null
+	var named := str(db.call("get_systemname_for_id", systemid)) if db != null else ""
+	return named if not named.is_empty() else systemid
 
 
 ## Public: the menu owns the RomM sync signals, and a finished sync must move
