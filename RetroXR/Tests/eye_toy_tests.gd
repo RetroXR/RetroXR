@@ -140,6 +140,15 @@ func _group_plug() -> void:
 	_ok(cam.host == null, "plug/loose, it has no console")
 	_eq(EyeToy.sockets_on(sys), [false, false] as Array[bool], "plug/the console counts no camera")
 
+	# A disc on disk, so a session would have something to share: the control for
+	# the camera's refusal below.
+	var disc := OS.get_temp_dir().path_join("eye_toy_tests_%d.iso" % OS.get_process_id())
+	var f := FileAccess.open(disc, FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([1, 2, 3, 4]))
+	f.close()
+	sys.rom_path = disc
+	_ok(not sys.net_boot_spec("pcsx2").is_empty(), "plug/with no camera, a session would share the disc")
+
 	cam.restore_connection(sys, "UsbPort1")
 	await _frames(14)
 	_eq(cam.host, sys, "plug/in the PS2's first USB socket, it is that console's")
@@ -153,6 +162,8 @@ func _group_plug() -> void:
 	_ok(str(opts.get("pcsx2_usb1", "")) == "eyetoy" and str(opts.get("pcsx2_usb2", "")) == "none",
 		"plug/a start pins socket 1's option to the camera", str(opts))
 	_ok(cam.feeds_camera(), "plug/its lens is the one the console's core films with")
+	_eq(sys.net_boot_spec("pcsx2"), {},
+		"plug/a console filming its own room is not shared in a session (runs for the host only)")
 
 	# A second one in socket 2: both are EyeToys to the game, socket 1 is the picture.
 	var cam2 := await _camera(Vector3(-0.3, 0, -0.6))
@@ -169,6 +180,11 @@ func _group_plug() -> void:
 	_ok(cam2.feeds_camera(), "plug/and the camera in socket 2 is the picture now")
 	opts = sys.all_forced_options("pcsx2")
 	_ok(str(opts.get("pcsx2_usb1", "")) == "none", "plug/socket 1 is pinned empty again", str(opts))
+	(sys.get_node("UsbPort2") as XRToolsSnapZone).drop_object()
+	await _frames(14)
+	_ok(not sys.net_boot_spec("pcsx2").is_empty(), "plug/both pulled, it can be shared again")
+	sys.rom_path = ""
+	DirAccess.remove_absolute(disc)
 	await _clear()
 
 

@@ -7,6 +7,7 @@
 ##     ... -- ... --usb=2      # the camera in the second socket (default 1)
 ##     ... -- ... --none       # control: no camera plugged in at all
 ##     ... -- ... --away       # control: the camera turned to face the OTHER wall
+##     ... -- ... --wave=S     # from S seconds on, a hand waves where the game draws "Yes"
 ##
 ## WINDOWED, never --headless: the lens draws the room, and the dummy renderer
 ## draws nothing.
@@ -29,7 +30,13 @@
 ## Measured with EyeToy: Play (USA) on RetroXR's LRPS2 (2026-12-05): its first
 ## camera screen is the "format the memory card?" Yes/No, drawn over the live
 ## picture, about 170 s in (the setup film before it ignores the pad); all three
-## legs as above.
+## legs as above, and nothing but the hand ever leaves that screen (400 s
+## without it). With --wave=200 the hand PLAYS: it says Yes, goes Single Player
+## Game -> Beat Freak -> "Bangin'" and hits the top-right speaker (225, 500, 980
+## points; 1111 the next round). EyeToy: Play 2 (USA) opens the camera at 18 s
+## and shows its save prompt over the picture; --wave=150 confirms it ("Creating
+## game data file") and goes on to the main menu, whose Start is top LEFT, out
+## of the hand's way.
 ##
 ## The data root is written (the core's memory card, its settings), so this
 ## refuses to run unless the data root holds a file named probe_home.txt, which a
@@ -56,6 +63,8 @@ var _rom := ""
 var _usb := 1
 var _none := false
 var _away := false
+var _wave_from := -1.0
+var _hand: MeshInstance3D = null
 var _shots := ""
 var _lib: Object = null
 
@@ -71,6 +80,8 @@ func _ready() -> void:
 			_seconds = float(s.substr("--seconds=".length()))
 		elif s == "--none":
 			_none = true
+		elif s.begins_with("--wave="):
+			_wave_from = float(s.substr("--wave=".length()))
 		elif s == "--away":
 			_away = true
 		elif s.begins_with("--shots="):
@@ -93,6 +104,8 @@ func _ready() -> void:
 
 func _run() -> bool:
 	_build_walls()
+	if _wave_from >= 0.0:
+		_make_hand()
 	var sys := (load(SYS_SCENE) as PackedScene).instantiate() as Node3D
 	sys.set("systemid", "ps2")
 	sys.set("rom_path", _rom)
@@ -154,6 +167,8 @@ func _run() -> bool:
 				(" (%s)" % [_lib.call("GetCameraFrameSize")]) if active else ""])
 		if cam != null and cam.eye().is_filming():
 			filming_seen = true
+		if _hand != null:
+			_move_hand(at)
 		if at >= next_press:
 			await _tap(BTN_START if presses % 2 == 0 else BTN_CROSS)
 			print("[probe] t=%5.1f  pressed %s" % [at, "START" if presses % 2 == 0 else "CROSS"])
@@ -174,6 +189,8 @@ func _run() -> bool:
 func _leg() -> String:
 	if _none:
 		return "none"
+	if _wave_from >= 0.0:
+		return "wave_usb%d" % _usb
 	return ("away_usb%d" if _away else "usb%d") % _usb
 
 
@@ -206,6 +223,36 @@ func _build_walls() -> void:
 		var at := Vector3(-q, q, z) if front else Vector3(q, -q, z)
 		_quad(at + Vector3(0, 0, -0.01 if front else 0.01), Vector2(WALL_SIZE * 0.5, WALL_SIZE * 0.5),
 			_flat(Color(1.0, 0.85, 0.1) if front else Color(0.1, 0.9, 1.0)), front)
+
+
+## A hand-sized bright patch in front of the camera, where EyeToy: Play draws
+## its "Yes" (top, right of the middle on its MIRRORED screen: so up and to the
+## camera's LEFT, the world's +X). Made at the start, hidden until --wave's time.
+## At 1.2 m the 35.4-degree lens takes in 0.77 m top to bottom and 1.02 across;
+## "Yes" is drawn about 0.68 across and 0.1 down, which is 0.18 m left of the
+## middle and 0.31 up.
+const HAND_AT := Vector3(0.18, 0.31, 1.2)
+
+
+func _make_hand() -> void:
+	_hand = MeshInstance3D.new()
+	var m := QuadMesh.new()
+	m.size = Vector2(0.14, 0.18)
+	_hand.mesh = m
+	_hand.material_override = _flat(Color(1.0, 0.95, 0.9))
+	_hand.visible = false
+	add_child(_hand)
+	_hand.global_transform = Transform3D(Basis(Vector3.UP, PI), RIG_AT + HAND_AT)
+
+
+## A wave: side to side, 2.5 times a second, 0.12 m either way.
+func _move_hand(at: float) -> void:
+	var on := at >= _wave_from
+	if on != _hand.visible:
+		_hand.visible = on
+		print("[probe] t=%5.1f  the hand %s" % [at, "starts waving over Yes" if on else "is down"])
+	if on:
+		_hand.global_position = RIG_AT + HAND_AT + Vector3(0.12 * sin(at * TAU * 2.5), 0, 0)
 
 
 func _quad(at: Vector3, size: Vector2, mat: Material, front: bool) -> void:

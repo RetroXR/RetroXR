@@ -2526,6 +2526,11 @@ func _report_netplay_blocked() -> void:
 			"a Game Boy Camera films its own player's room, so it runs for the host only",
 			self, {})
 		return
+	if EyeToy.sockets_on(self).has(true):
+		NetworkManager.netplay_blocked.emit(
+			"an EyeToy films its own player's room, so this PlayStation 2 runs for the host only",
+			self, {})
+		return
 	var resolved_core := _resolve_core()
 	var why := NetplayCores.why_not_capable(resolved_core)
 	if why.is_empty():
@@ -2604,6 +2609,9 @@ func net_boot_spec(core: String) -> Dictionary:
 	# which is the blank (CameraHandler hands exactly that to a machine in a
 	# session), so the camera boots for the host alone and keeps its picture.
 	if GbCameraShell.is_camera_rom(rom_path):
+		return {}
+	# An EyeToy films its own player's room the same way (EyeToy.sockets_on).
+	if EyeToy.sockets_on(self).has(true):
 		return {}
 	var empty_extension := BiosBoot.empty_media_extension(core, systemid)
 	var generated_empty := BiosBoot.empty_media_file(empty_extension,

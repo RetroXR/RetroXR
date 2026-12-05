@@ -148,11 +148,24 @@ in. Two walls, a bright quarter on each on the camera's right: the default leg s
 the front wall's yellow quarter top LEFT (the game mirrors), `--away` (camera turned
 round) the back wall's cyan quarter bottom left, `--none` the game's "EyeToy USB camera
 … not detected". The probe gives port 0 a joypad (`SetControllerPortDevice`): with no
-pad plugged in it is NONE and the core reads no buttons. How it looks:
+pad plugged in it is NONE and the core reads no buttons.
+
+**Played by motion** (2026-12-05, `--wave=S`: a pale hand-sized patch waving side to
+side in front of the camera where the game draws its top-right button). EyeToy: Play:
+Yes, Single Player Game, Beat Freak, the track "Bangin'", and points scored on the
+top-right speaker (225, 500, 980; 1111 the next round), every step by the hand; the
+same run without the hand never left the Yes / No screen in 400 s. EyeToy: Play 2:
+the camera opens at 18 s (MPEG), its save prompt sits over the live picture for two
+minutes untouched, and the hand at 150 s confirms it and goes on to the main menu.
+MPEG only on both: LRPS2's missing JPEG encoder is not needed by either game.
+
+**Netplay**: no PS2 core is vetted for a session (`NetplayCores`), but a console with
+an EyeToy plugged in is refused one anyway (`net_boot_spec` answers `{}`, and the
+player is told why), as the Game Boy Camera is: each peer would film its own room.
+`eye_toy_tests` checks both ways against a disc the same console WOULD share. How it looks:
 `DevTools/models/eye_toy_render_probe` (windowed). `eye_toy_tests`.
 
-OWED: ARMSX2 on a Quest (the only place its libretro core builds besides Linux),
-EyeToy: Play 2 and the other games, a game played by moving in front of it, a
-headset, passthrough filming the real room, netplay (nothing sends the picture: each
-peer would film its own room, so a session should keep the camera off, as the Game
-Boy Camera's `net_boot_spec` does), and the real camera's microphone.
+OWED: ARMSX2 on a Quest (the only place its libretro core builds besides Linux; its
+x86 Linux build stops in the recompiler, `iCore.cpp`, upstream of this, so only the
+two changed files were compiled), a headset, passthrough filming the real room, a
+real person playing, the other EyeToy games, and the real camera's microphone.
