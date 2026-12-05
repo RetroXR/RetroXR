@@ -871,3 +871,20 @@ drifted: `ps2` and `psp` claimed `DISC_INSERT` though a
 sliding tray and a hinged UMD door are both `DISC_TRAY`, and `scummvm` claimed
 `CARTRIDGE` though it is deliberately a CD system. `DISC_INSERT` means the Wii and
 only the Wii.
+
+## A pack is not ready to ship without its menu previews (2026-12-05)
+
+`pack_mod.gd --check=<zip>` REFUSES a pack whose previews are not baked into it
+(`ModPreviewCheck.pack_problem`: no `menu_copies/manifest.json`, a format this build would not
+use, or a manifest stamped for another version of the mod). `--id` cannot bake (the bake works
+on the finished zip) and ends by saying the pack is not ready; the order is build, bake
+(`Tools/bake_mod_previews.py`), check. Found the day it was added: all 272 loadable packs in
+the checkout carried previews of an OLDER format (twin 3 / picture 26 against 4 / 28), which
+the menu refuses whole, so the game said `0 of 297 running mods ship previews` and built every
+mod-made thing on the main thread. **Bumping `MenuThumbBaker.TWIN_VERSION` or `VERSION` makes
+every published pack's previews dead: the packs must be baked and published again.**
+`ModPreviewCheck` restates those numbers because the packer runs as `--script`, before any
+autoload, where `ModPreviews` and `MenuThumbBaker` do not compile (`spawn_menu_tests previews/`
+holds them equal). The bake itself needs every pack in `--packs` to LOAD: one that does not
+(`xenu.starlightarcade`, absorbed by the game; `xenu.robotgamer`, a shipped object type now)
+fails the first run and the bake then writes nothing for any mod.

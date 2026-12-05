@@ -492,6 +492,29 @@ func _group_previews() -> void:
 	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty() and ModPreviews.unbaked().size() == 1,
 		"previews/a pack baked for another copy format counts as an old pack")
 
+	# The packer's gate (pack_mod.gd --check, ModPreviewCheck): a pack is not ready to ship
+	# until previews of THIS format, baked for THIS version of the mod, are in it.
+	_eq([ModPreviewCheck.FORMAT, ModPreviewCheck.TWIN, ModPreviewCheck.PICTURE, ModPreviewCheck.DIR],
+		[ModPreviews.FORMAT, MenuThumbBaker.TWIN_VERSION, MenuThumbBaker.VERSION, ModPreviews.DIR],
+		"previews/the packer's check knows the formats the menu reads (it restates them: it runs before any autoload)")
+	var pack_root := "res://mods/a.shell/"
+	var baked := {"format": ModPreviews.FORMAT, "twin": MenuThumbBaker.TWIN_VERSION, "picture": MenuThumbBaker.VERSION,
+		"mod": "a.shell@1.0.0", "copies": [{"token": "pad", "file": "pad.scn", "picture": "pad.pic"}]}
+	var members := PackedStringArray([pack_root + "mod.json", pack_root + "menu_copies/manifest.json",
+		pack_root + "menu_copies/pad.scn", pack_root + "menu_copies/pad.pic"])
+	_eq(ModPreviewCheck.pack_problem("a.shell", "1.0.0", baked, members, pack_root), "",
+		"previews/a pack with its previews baked for this version is ready to ship")
+	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", {}, members, pack_root).contains("ships no menu previews"),
+		"previews/a pack with none is refused")
+	_ok(ModPreviewCheck.pack_problem("a.shell", "1.1.0", baked, members, pack_root).contains("baked for a.shell@1.0.0"),
+		"previews/and so is a new version carrying the old version's previews")
+	var stale: Dictionary = baked.duplicate(true)
+	stale["twin"] = MenuThumbBaker.TWIN_VERSION - 1
+	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", stale, members, pack_root).contains("another format"),
+		"previews/and previews of a format this build would not use")
+	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", baked, members.slice(0, 3), pack_root).contains("not in the pack"),
+		"previews/and a manifest naming a file the pack does not hold")
+
 	MenuThumbBaker._manifest["pad"]["s"] = "game2"
 	run.call({"a.shell": "a.shell@1.0.0", "x": "x@1"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
 	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/the game's own thing changed since: refused")
