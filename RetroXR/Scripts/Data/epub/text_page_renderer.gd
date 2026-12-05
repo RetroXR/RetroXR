@@ -13,6 +13,15 @@ const MARGIN_TOP := 0.08
 const MARGIN_BOTTOM := 0.1
 const FONT_FRACTION := 0.028
 const INK := Color(0.16, 0.13, 0.11)
+## Open Sans (OFL, fonts/OpenSans-LICENSE), upright and italic, as variable fonts:
+## the engine's own font has no bold or italic face, so [b] and [i] were drawn
+## synthetic, the bold smeared. The body keeps the weight the default font had
+## near enough (500), bold is a real 750, italics are the italic cut.
+const FONT_UPRIGHT := "res://fonts/OpenSans-Variable.ttf"
+const FONT_ITALIC := "res://fonts/OpenSans-Italic-Variable.ttf"
+const BODY_WEIGHT := 500
+const BOLD_WEIGHT := 750
+static var _faces: Dictionary = {}
 
 signal render_finished
 
@@ -86,6 +95,11 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	for override_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
 		_label.add_theme_font_size_override(override_name, font_px)
 	_label.add_theme_color_override("default_color", INK)
+	var faces := book_faces()
+	for slot: String in faces:
+		_label.add_theme_font_override(slot, faces[slot])
+	if faces.has("normal_font"):
+		_folio.add_theme_font_override("font", faces["normal_font"])
 	_label.position = Vector2.ZERO
 	_label.size = Vector2(_clip.size.x, 1000000.0)
 	_folio.add_theme_font_size_override("font_size", maxi(int(font_px * 0.75), 8))
@@ -99,6 +113,33 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 ## The body text's size in pixels, which a chapter's headings are sized from.
 func body_px() -> int:
 	return _body_px
+
+
+## The page's four faces, made once: {normal_font, bold_font, italics_font,
+## bold_italics_font}. Empty when the font files are missing (the label keeps the
+## engine's font and its synthetic bold).
+static func book_faces() -> Dictionary:
+	if not _faces.is_empty():
+		return _faces
+	if not ResourceLoader.exists(FONT_UPRIGHT) or not ResourceLoader.exists(FONT_ITALIC):
+		push_warning("[EPUB] book fonts missing; pages fall back to the default font")
+		return {}
+	var upright: Font = load(FONT_UPRIGHT)
+	var italic: Font = load(FONT_ITALIC)
+	_faces = {
+		"normal_font": _weighted(upright, BODY_WEIGHT),
+		"bold_font": _weighted(upright, BOLD_WEIGHT),
+		"italics_font": _weighted(italic, BODY_WEIGHT),
+		"bold_italics_font": _weighted(italic, BOLD_WEIGHT),
+	}
+	return _faces
+
+
+static func _weighted(base: Font, weight: int) -> FontVariation:
+	var face := FontVariation.new()
+	face.base_font = base
+	face.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	return face
 
 
 func page_height() -> float:

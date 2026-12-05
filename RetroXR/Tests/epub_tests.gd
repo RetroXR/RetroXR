@@ -10,6 +10,7 @@ var checks := 0
 
 func _ready() -> void:
 	_converter()
+	_faces()
 	var zip := ZIPPacker.new()
 	_check(zip.open(FIXTURE) == OK, "create fixture")
 	_add(zip, "META-INF/container.xml", '<container><rootfiles><rootfile full-path="OPS/package.opf"/></rootfiles></container>')
@@ -100,6 +101,19 @@ func _book_caches_pages() -> void:
 	for f: String in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## A page has real bold and italic faces: the engine's font has neither, and its
+## synthetic bold smeared.
+func _faces() -> void:
+	var faces: Dictionary = preload("res://Scripts/Data/epub/text_page_renderer.gd").book_faces()
+	var wght := TextServerManager.get_primary_interface().name_to_tag("wght")
+	_check(faces.size() == 4, "a page has its four faces")
+	var bold := faces.get("bold_font") as FontVariation
+	_check(bold != null and int(bold.variation_opentype.get(wght, 0)) == 750, "bold is a real weight, not synthetic")
+	var italic := faces.get("italics_font") as FontVariation
+	_check(italic != null and italic.base_font != (faces.get("normal_font") as FontVariation).base_font,
+		"italics are the italic cut")
 
 
 ## The converter alone: each case a bug that shipped in the first version.

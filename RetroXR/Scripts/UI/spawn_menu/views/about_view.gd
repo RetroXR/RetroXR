@@ -30,6 +30,7 @@ const SECTIONS: Array = [
 		["Nerd Fonts",       "Ryan L McIntyre", "MIT"],
 		["Noto Color Emoji (region flags)", "Google", "OFL 1.1"],
 		["Michroma (RETRO XR appliance lettering and displays)", "The Michroma Project Authors", "OFL 1.1"],
+		["Open Sans (EPUB pages)", "The Open Sans Project Authors", "OFL 1.1"],
 		["RomM",             "RomM contributors", "AGPL v3"],
 		["Kavita (logo)",    "Kavita contributors", "GPL v3"],
 		["buram (Sega CD backup RAM)", "Ian Karlsson", "MIT"],

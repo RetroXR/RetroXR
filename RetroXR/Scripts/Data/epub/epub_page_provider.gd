@@ -12,7 +12,7 @@ var cover: Image
 ## Bumped when the text layout changes (the converter, the renderer's page,
 ## margins or fonts): part of the book's page cache name, so pages laid out the
 ## old way are not shown.
-const LAYOUT_VERSION := 2
+const LAYOUT_VERSION := 3
 
 
 func prepare(path: String) -> bool:
