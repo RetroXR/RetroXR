@@ -46,6 +46,8 @@ To read from a **Kavita** server:
 1. Open **OPTIONS > Kavita** (beside RomM) and switch it on.
 2. Enter the server URL and an **Auth Key** from Kavita's Preferences > Clients. You can
    paste the OPDS URL from that page instead, which ends in the key and fills in both fields.
+   Or set **Sign in with** to Username + password and press **Sign in**: RetroXR keeps the Auth
+   Key Kavita answers with and never stores the password.
 3. Open the **Books** tab. Your Kavita libraries are at the bottom, with a search box that
    covers every library. Pick a library, then a series.
 
@@ -58,7 +60,7 @@ room.
 
 A book's reading direction comes from Kavita: the reading profile set for its series or
 library, or right to left for a library of the Manga type. The Kavita account needs download
-permission. RetroXR never asks for your password. It saves the server URL and key in
+permission. RetroXR never stores your password. It saves the server URL and key in
 `kavita_config.json` beside `romm_config.json`, and you can revoke the key from Kavita. Use
 an HTTPS URL to encrypt the connection. Reading progress is saved on the device only.
 
