@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 278
+const EXPECTED_CASES := 281
 
 var _stage: Control = null
 
@@ -47,10 +47,44 @@ func _ready() -> void:
 	await _group_guard()
 	await _group_assets()
 	await _group_rebuild()
+	_group_swatch()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
+
+
+# ── swatch/ ───────────────────────────────────────────────────────────────────
+
+## A color's swatch is filled and ringed by the engine (SpawnMenuSpawnView._hold_icon);
+## it was drawn a pixel at a time, which is kept here as what it must still be.
+func _swatch_by_hand(color: Color) -> Image:
+	const SIZE := 34
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var mid := (SIZE - 1) * 0.5
+	var ring := Color(0.92, 0.94, 1.0)
+	for y in SIZE:
+		for x in SIZE:
+			var d := Vector2(x - mid, y - mid).length()
+			var fill := ring if d > mid - 4.0 else Color(color, 1.0)
+			fill.a = clampf(mid + 0.5 - d, 0.0, 1.0)
+			img.set_pixel(x, y, fill)
+	return img
+
+
+func _group_swatch() -> void:
+	for color: Color in [Color(0.83, 0.12, 0.31), Color(0.02, 0.03, 0.05, 0.4)]:
+		var made := SpawnMenuSpawnView._hold_icon(color).get_image()
+		var by_hand := _swatch_by_hand(color)
+		var differ := 0
+		for y in by_hand.get_height():
+			for x in by_hand.get_width():
+				if made.get_pixel(x, y) != by_hand.get_pixel(x, y):
+					differ += 1
+		_ok(made.get_size() == by_hand.get_size() and differ == 0,
+			"swatch/#%s is the picture drawn a pixel at a time" % color.to_html(), "%d pixels differ" % differ)
+	_ok(SpawnMenuSpawnView._hold_icon(Color(0.83, 0.12, 0.31)) == SpawnMenuSpawnView._hold_icon(Color(0.83, 0.12, 0.31)),
+		"swatch/a color asked for again is the same texture")
 
 
 # ── theme/ ────────────────────────────────────────────────────────────────────

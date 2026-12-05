@@ -1275,21 +1275,41 @@ func _slide_variant_strip(row: Control, dots: Array[TextureRect], turned: int) -
 static var _hold_icons: Dictionary = {}
 
 
+## What every swatch has whatever its color, drawn once: the light ring with its
+## eased edge and the clear corners round it, and where those lie (alpha 1 there,
+## 0 over the disc the color fills).
+static var _swatch_ring: Image = null
+static var _swatch_ring_mask: Image = null
+const SWATCH_SIZE := 34
+const SWATCH_RING := Color(0.92, 0.94, 1.0)
+const SWATCH_RING_WIDTH := 4.0
+
+
 ## A round swatch of `color` in a light ring, 34 px across, its edge eased.
+##
+## The color is a fill and the ring is laid over it, both by the engine: drawn a
+## pixel at a time here (1,156 set_pixel calls a color) a swatch was about a
+## millisecond, and a tile with a strip of colors shows seven, so the first tile
+## with a strip took a whole frame by itself as a system's page filled (8-9 ms of
+## its 14, DevTools/room/game_menu_probe --fill-time, 2026-12-05). The pixels are
+## the same ones (menu_layout_tests swatch/).
 static func _hold_icon(color: Color) -> Texture2D:
 	var key := color.to_html()
 	if _hold_icons.has(key):
 		return _hold_icons[key]
-	const SIZE := 34
-	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	var mid := (SIZE - 1) * 0.5
-	var ring := Color(0.92, 0.94, 1.0)
-	for y in SIZE:
-		for x in SIZE:
-			var d := Vector2(x - mid, y - mid).length()
-			var fill := ring if d > mid - 4.0 else Color(color, 1.0)
-			fill.a = clampf(mid + 0.5 - d, 0.0, 1.0)
-			img.set_pixel(x, y, fill)
+	if _swatch_ring == null:
+		_swatch_ring = Image.create(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+		_swatch_ring_mask = Image.create(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+		var mid := (SWATCH_SIZE - 1) * 0.5
+		for y in SWATCH_SIZE:
+			for x in SWATCH_SIZE:
+				var d := Vector2(x - mid, y - mid).length()
+				if d > mid - SWATCH_RING_WIDTH:
+					_swatch_ring.set_pixel(x, y, Color(SWATCH_RING, clampf(mid + 0.5 - d, 0.0, 1.0)))
+					_swatch_ring_mask.set_pixel(x, y, Color.WHITE)
+	var img := Image.create(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(color, 1.0))
+	img.blit_rect_mask(_swatch_ring, _swatch_ring_mask, Rect2i(0, 0, SWATCH_SIZE, SWATCH_SIZE), Vector2i.ZERO)
 	var tex := ImageTexture.create_from_image(img)
 	_hold_icons[key] = tex
 	return tex
@@ -3735,10 +3755,12 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 		return
 	var began := Time.get_ticks_usec()
 	var tiled := 0
-	# A page's rows become tiles a few a frame: a tile is about 0.6 ms on a desk
-	# and three or four times that on a Quest, where a frame has only a
-	# millisecond or two to spare, and an 11-tile page was a 70 ms frame. Rows
-	# still waiting are hidden, so the list never shows them as rows.
+	# A page's rows become tiles a few a frame: an 11-tile page was a 70 ms frame
+	# on a Quest, where a frame has only a millisecond or two to spare. Rows still
+	# waiting are hidden, so the list never shows them as rows. A tile measured
+	# 3-3.5 ms on a desk (2026-12-05, an editor build, 295 mods running: its
+	# picture's lookup 1, its three controls 0.8, the move into the flow 0.7, a
+	# color strip 1-2.5; performance.md), not the 0.6 this once said.
 	var budget_us := 2000 if MenuThumbBaker._on_quest() and not LoadingOverlay.is_active() else 8000
 	var flow: HFlowContainer = null
 	for child: Node in vbox.get_children():
@@ -3777,6 +3799,7 @@ func _tile_rows(vbox: VBoxContainer) -> void:
 			btn.remove_meta(META_TILE_WAITING)
 			btn.visible = true
 		tiled += 1
+	MenuFrameCosts.end("tile rows (%d)" % tiled, began if MenuFrameCosts.on else 0)
 
 
 ## Rows of `vbox` not made tiles yet: hidden until they are, on the next frame.

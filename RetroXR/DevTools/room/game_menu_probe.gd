@@ -403,6 +403,173 @@ func _say_stage(when: String, view: Variant, stage: Variant) -> void:
 			hole.visible, h.origin])
 
 
+## ── What a thing's build costs this thread, by node (--build-profile) ────────
+##
+## A thing with no copy is built for real: its scene's nodes enter the tree and
+## every _ready runs, here. The tree says when each node has entered (node_added,
+## after its own enter-tree notification and _enter_tree) and when each is ready
+## (`ready`, after its _ready), and nothing else runs between two of those in one
+## go, so the time from one event to the next is the later node's own: its
+## entering (the engine's side: a body into its space, a mesh into the scenario)
+## or its _ready less whatever its children took. A node made INSIDE a parent's
+## _ready carries the parent's code that made it, so an entering is charged to
+## the script BUILDING it ("made by": the nearest scripted ancestor not ready
+## yet). The first event of a frame is charged nothing (the time before
+## it is the frame's, not the node's). Controls are left out: the page's own
+## tiles are not a thing's build.
+var _prof: Dictionary = {}
+var _prof_count: Dictionary = {}
+var _prof_last := 0
+var _prof_frame := -1
+var _heard: Dictionary = {}
+var _hooked: Dictionary = {}
+var _hooked_calls: Dictionary = {}
+var _heard_since := 0
+
+
+func _profile_builds() -> void:
+	# Every listener already on node_added, timed where it runs (in the tree, on
+	# a thing's real parts): each is taken off and put back behind a stopwatch,
+	# in the same order. What they take is theirs, not the entering node's.
+	for held: Dictionary in get_tree().node_added.get_connections():
+		var heard := held["callable"] as Callable
+		var owner := heard.get_object()
+		var script := owner.get_script() as Script if owner != null else null
+		var said := "%s.%s" % [script.resource_path.get_file() if script != null else str(owner), heard.get_method()]
+		# The mods' own hooks, each behind a stopwatch too: what ModHooks takes
+		# less what its watchers take is its own looking-up.
+		if owner is ModHooks:
+			var watchers: Array = owner.get("_node_watchers")
+			print("[gamemenu] ModHooks: %d watchers on %d names: %s" % [watchers.size(),
+				(owner.get("_watched") as Dictionary).size(), ", ".join((owner.get("_watched") as Dictionary).keys())])
+			for w: Dictionary in watchers:
+				var cb := w["cb"] as Callable
+				var mine := "%s on %s" % [w["owner"], w["cls"]]
+				w["cb"] = func(n: Node) -> void:
+					var began := Time.get_ticks_usec()
+					cb.call(n)
+					_hooked[mine] = int(_hooked.get(mine, 0)) + Time.get_ticks_usec() - began
+					_hooked_calls[mine] = int(_hooked_calls.get(mine, 0)) + 1
+		get_tree().node_added.disconnect(heard)
+		get_tree().node_added.connect(func(n: Node) -> void:
+			if not heard.is_valid():
+				return
+			var began := Time.get_ticks_usec()
+			heard.call(n)
+			var took := Time.get_ticks_usec() - began
+			if not n is Control:
+				_heard[said] = int(_heard.get(said, 0)) + took
+				_heard_since += took)
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if n is Control:
+			return
+		_prof_charge("made by " + _prof_maker(n))
+		if not n.is_node_ready():
+			n.ready.connect(func() -> void: _prof_charge("ready " + _prof_name(n)), CONNECT_ONE_SHOT))
+
+
+## The script building `n`: its nearest ancestor with a script of its own that is
+## not ready yet (a thing's parts are made in some _ready above them), or the
+## node itself when none is.
+static func _prof_maker(n: Node) -> String:
+	var up := n.get_parent()
+	while up != null:
+		var script := up.get_script() as Script
+		if script != null and not up.is_node_ready() and not script.resource_path.is_empty():
+			return script.resource_path.get_file()
+		up = up.get_parent()
+	# Nothing above it is still being readied: it was put in the tree later (a
+	# model that came off a loader thread, a part made in a coroutine, a thing
+	# moved to its tile). Named by what it stands under.
+	up = n.get_parent()
+	while up != null:
+		var script := up.get_script() as Script
+		if script != null and not script.resource_path.is_empty():
+			return "nothing being readied (%s under %s)" % [_prof_name(n), script.resource_path.get_file()]
+		up = up.get_parent()
+	return "nothing being readied (%s)" % _prof_name(n)
+
+
+static func _prof_name(n: Node) -> String:
+	var script := n.get_script() as Script
+	var said := n.get_class()
+	if script != null and not script.resource_path.is_empty():
+		said += " " + script.resource_path.get_file()
+	return said
+
+
+func _prof_charge(what: String) -> void:
+	var now := Time.get_ticks_usec()
+	var frame := Engine.get_process_frames()
+	if frame == _prof_frame:
+		_prof[what] = int(_prof.get(what, 0)) + now - _prof_last - _heard_since
+		_prof_count[what] = int(_prof_count.get(what, 0)) + 1
+	_prof_frame = frame
+	_prof_last = now
+	_heard_since = 0
+
+
+func _say_build_profile() -> void:
+	if _prof.is_empty():
+		return
+	var names := _prof.keys()
+	names.sort_custom(func(a: String, b: String) -> bool: return int(_prof[a]) > int(_prof[b]))
+	var total := 0
+	for name: String in names:
+		total += int(_prof[name])
+	print("[gamemenu] build profile: %.1f ms charged to %d kinds of node" % [total / 1000.0, names.size()])
+	for name: String in names.slice(0, 40):
+		print("[gamemenu] profile %8.1f ms  x%-4d %s" % [int(_prof[name]) / 1000.0, int(_prof_count[name]), name])
+	for said: String in _heard:
+		print("[gamemenu] heard %8.1f ms  %s" % [int(_heard[said]) / 1000.0, said])
+	var hooks := _hooked.keys()
+	hooks.sort_custom(func(a: String, b: String) -> bool: return int(_hooked[a]) > int(_hooked[b]))
+	var hooked := 0
+	var calls := 0
+	for mine: String in hooks:
+		hooked += int(_hooked[mine])
+		calls += int(_hooked_calls[mine])
+	print("[gamemenu] mods' hooks: %.1f ms in %d calls of %d hooks" % [hooked / 1000.0, calls, hooks.size()])
+	for mine: String in hooks.slice(0, 15):
+		print("[gamemenu] hook %8.1f ms  x%-4d %s" % [int(_hooked[mine]) / 1000.0, int(_hooked_calls[mine]), mine])
+	_say_listeners()
+
+
+## What each node_added listener costs a node that enters the tree: every one of
+## them runs for every part of every thing built. Each is called LISTENER_RUNS
+## times with a bare Node3D and a MeshInstance3D that are in no tree (freed after).
+const LISTENER_RUNS := 2000
+
+
+func _say_listeners() -> void:
+	var plain := Node3D.new()
+	var drawn := MeshInstance3D.new()
+	drawn.mesh = BoxMesh.new()
+	var rows: Array = []
+	for held: Dictionary in get_tree().node_added.get_connections():
+		var heard := held["callable"] as Callable
+		if heard.get_object() == self or not heard.is_valid():
+			continue
+		var took: Array[float] = []
+		for node: Node in [plain, drawn]:
+			var began := Time.get_ticks_usec()
+			for i in LISTENER_RUNS:
+				heard.call(node)
+			took.append(float(Time.get_ticks_usec() - began) / LISTENER_RUNS)
+		var owner := heard.get_object()
+		var script := owner.get_script() as Script if owner != null else null
+		rows.append([took[0] + took[1], "%6.1f us a Node3D, %6.1f us a MeshInstance3D: %s.%s" % [took[0], took[1],
+			script.resource_path.get_file() if script != null else str(owner), heard.get_method()]])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	var sum := 0.0
+	for row: Array in rows:
+		sum += float(row[0]) / 2.0
+		print("[gamemenu] listener " + str(row[1]))
+	print("[gamemenu] %d node_added listeners, %.0f us a node between them" % [rows.size(), sum])
+	plain.free()
+	drawn.free()
+
+
 ## A system's own page on the 3D panel: its tiles, then the things standing in
 ## their boxes, one of them pointed at, and the page from the side.
 func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
@@ -417,6 +584,12 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 		for i in tabs.get_tab_count():
 			if tabs.get_tab_title(i) == "Systems":
 				tabs.current_tab = i
+	if "--project-msaa" in OS.get_cmdline_user_args():
+		# The control for the pipelines made at load: the engine told project.godot's MSAA level (2x) again,
+		# as it was before QualityManager.apply_msaa told it the window's (in memory, never saved).
+		ProjectSettings.set_setting(QualityManager.MSAA_SETTING, Viewport.MSAA_2X)
+		print("[gamemenu] control: the engine makes load-time pipelines for MSAA %d, the window draws at %d" % [
+			Viewport.MSAA_2X, get_tree().root.msaa_3d])
 	await _settle(20)
 	MenuFrameCosts.on = "--fill-time" in OS.get_cmdline_user_args()
 	MenuFrameCosts.take()
@@ -444,13 +617,22 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			pipe_was.append(Performance.get_monitor(p))
 		var vmem_was := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
 		var spikes: Array[String] = []
+		# --spike-ms=14 names every frame a 72 Hz headset would have dropped.
+		var spike_ms := 50.0
+		for arg: String in OS.get_cmdline_user_args():
+			if arg.begins_with("--spike-ms="):
+				spike_ms = float(arg.trim_prefix("--spike-ms="))
 		# Render CPU time per viewport (and the frame's setup), so a spike in the
 		# draw says WHICH viewport's draw it is.
 		var vps: Array[Viewport] = [get_tree().root]
 		for n: Node in get_tree().root.find_children("*", "SubViewport", true, false):
 			vps.append(n as Viewport)
-		for vp: Viewport in vps:
-			RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+		# Only when asked (--render-ms): each read waits for the render thread, 3-16 ms of the frame it
+		# is asked in (Tracy, 2026-12-05), so with --spike-ms low every late frame made the next one late.
+		var render_ms := "--render-ms" in OS.get_cmdline_user_args()
+		if render_ms:
+			for vp: Viewport in vps:
+				RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 		# Phase stamps: physics tick(s), process done, draw begun, draw done.
 		var marks := {}
 		get_tree().physics_frame.connect(func() -> void: marks["physics"] = Time.get_ticks_usec())
@@ -462,6 +644,8 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
 				what += "(%d surf)" % (n as MeshInstance3D).mesh.get_surface_count()
 			_added[what] = int(_added.get(what, 0)) + 1)
+		if "--build-profile" in OS.get_cmdline_user_args():
+			_profile_builds()
 		while Time.get_ticks_usec() - last_change < 1500000 and Time.get_ticks_usec() - opened < 120000000:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
@@ -482,12 +666,12 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			var added := _added
 			_added = {}
 			var menu_costs := MenuFrameCosts.take(1.0)
-			if ms > 50.0:
+			if ms > spike_ms:
 				spikes.append("    menu code: " + menu_costs)
 				spikes.append("    phases: " + phases)
 				var per := PackedStringArray(["setup %.1f" % RenderingServer.get_frame_setup_time_cpu()])
 				for vp: Viewport in vps:
-					if is_instance_valid(vp):
+					if render_ms and is_instance_valid(vp):
 						var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
 						var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
 						if cpu + gpu > 2.0:
@@ -514,6 +698,7 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			(last_change - opened) / 1000.0, frames, worst, slow, view._thumbs.stats()])
 		for line in spikes:
 			print("[gamemenu] spike" + line)
+		_say_build_profile()
 		return
 	await _settle(700)
 	var stages: Dictionary = view._spawn_stages

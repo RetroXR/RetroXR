@@ -2121,9 +2121,32 @@ func effective_msaa() -> Viewport.MSAA:
 ## The patched engine repaints the density map itself after a render-buffer
 ## rebuild (see docs/dev/engine-patches.md and docs/patches/godot-4.7.2/godot-4.7.2-vrs-update-rearm.patch); the
 ## stock 4.7.2 left it blank after an MSAA change, 28.1 ms instead of 13.2.
+##
+## The project setting follows the window, because the ENGINE reads it, not the
+## window: a mesh's pipelines are made as it LOADS (on the loading thread, so a
+## worker's and not a frame's), for the sample count in
+## `rendering/anti_aliasing/quality/msaa_3d`, read every frame
+## (RenderForwardClustered / RenderForwardMobile
+## `_update_global_pipeline_data_requirements_from_project`). project.godot says
+## 2x; a player on 4x had every one of those made for a framebuffer nothing
+## draws to, and made AGAIN at the thing's first draw, on the render thread,
+## with this thread waiting for it. Eight menu tiles' copies, the same eight
+## each way, twice: 54 pipelines made at first draw and a 68-69 ms frame, 16 and
+## 18-19 ms with the setting right (DevTools, 2026-12-05; performance.md). Set
+## in memory, never saved. The governor's own step down in a room does NOT move
+## it (quality_governor.gd): a change re-makes every pipeline of every surface
+## in the scene, which is not measured on a headset in the middle of a room.
 func apply_msaa() -> void:
 	var root := get_tree().root
 	root.msaa_3d = effective_msaa()
+	var told := int(ProjectSettings.get_setting(MSAA_SETTING, -1))
+	if told != int(root.msaa_3d):
+		ProjectSettings.set_setting(MSAA_SETTING, int(root.msaa_3d))
+		print("[QualityManager] MSAA %d: pipelines made at load are for this level now (the engine was told %d)" % [
+			int(root.msaa_3d), told])
+
+
+const MSAA_SETTING := "rendering/anti_aliasing/quality/msaa_3d"
 
 
 func set_post_aa(mode: int) -> void:

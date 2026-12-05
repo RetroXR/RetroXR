@@ -429,7 +429,9 @@ func _token_key(token: String) -> String:
 		# others; one it does not (a mod's) by every running mod, as before.
 		_read_manifest()
 		var known := _manifest.has(token) or not ModPreviews.row_of(token).is_empty()
-		var mods := mods_touching(token) if known else Mods.fingerprint()
+		# The running mods as _refresh_touch (above) read them, not asked of Mods again: with 295 mods
+		# running that is 1.8 ms a token, and a page's mod-made things each asked (22 ms of a page's fill).
+		var mods := mods_touching(token) if known else (_touch_running if _touch_running_known else Mods.fingerprint())
 		# One of the player's own media (MediaTokens) is its FILE: a cover changed
 		# beside an album, or a tape recorded over, is another picture.
 		var medium := MediaTokens.parse(token)
@@ -1509,6 +1511,10 @@ static var _touch_stamp := "-"
 ## Set when the running mods change (Mods' signals, connected in _ready): the index
 ## is read again then, rather than the mod list fingerprinted once a frame.
 static var _touch_dirty := true
+## Mods.fingerprint() as it stood when the index was last rebuilt (the stamp is these, joined), for a
+## key that names every running mod (_token_key). Not known under a suite's touch_override.
+static var _touch_running := PackedStringArray()
+static var _touch_running_known := false
 
 
 static func _mods_changed() -> void:
@@ -1645,6 +1651,7 @@ static var touch_override: Variant = null
 ## Rebuilt when the running mods change (looked at once a frame at most).
 static func _refresh_touch() -> void:
 	if touch_override is Dictionary:
+		_touch_running_known = false
 		var stamp := str(touch_override.hash())
 		if stamp != _touch_stamp:
 			_touch_stamp = stamp
@@ -1657,7 +1664,9 @@ static func _refresh_touch() -> void:
 	_touch_dirty = false
 	var tree := Engine.get_main_loop() as SceneTree
 	var mods: Node = tree.root.get_node_or_null(^"/root/Mods") if tree != null else null
-	var stamp := ",".join(mods.call("fingerprint")) if mods != null else ""
+	_touch_running = mods.call("fingerprint") if mods != null else PackedStringArray()
+	_touch_running_known = mods != null
+	var stamp := ",".join(_touch_running)
 	if stamp == _touch_stamp:
 		return
 	_touch_stamp = stamp
@@ -1714,20 +1723,26 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 	var began := Time.get_ticks_msec()
 	var box := {}
 	# Handed back on this thread (call_deferred): the box is never touched by two at once.
-	var land := func(made: Node3D) -> void:
+	var land := func(made: Node3D, steps: String) -> void:
 		box["copy"] = made
+		box["steps"] = steps
 		box["done"] = true
 		last_copy_frame = Engine.get_process_frames()
 	BackgroundTask.start(func() -> void:
+		var t0 := Time.get_ticks_usec()
 		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+		var t1 := Time.get_ticks_usec()
 		var made := packed.instantiate() as Node3D if packed != null else null
+		var t2 := Time.get_ticks_usec()
 		if made != null:
 			ready_copy(made)
+		var steps := "waited %.0f ms for a thread, read %.0f, made %.0f, readied %.0f" % [
+			t0 / 1000.0 - began, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (Time.get_ticks_usec() - t2) / 1000.0]
 		# High priority: Godot runs low-priority tasks on at most 30% of the pool
 		# (worker_thread_pool.cpp), which on a Quest's four threads is ONE, so the
 		# copy_slots() read at once took turns there. How many run is copy_slots()'s
 		# to say (two of four on a Quest), not the pool's.
-		land.call_deferred(made), true, "menu thing copy read")
+		land.call_deferred(made, steps), true, "menu thing copy read")
 	while not box.has("done"):
 		await get_tree().process_frame
 	var twin := box.get("copy") as Node3D
@@ -1743,8 +1758,8 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 	# which was most of what each tile seemed to cost (2026-11-29).
 	var took := Time.get_ticks_msec() - began
 	if took >= COPY_SLOW_MS:
-		print("[Thumbs] %scopy %s: read, made and readied in %d ms off this thread (slow)" % [
-			"shipped " if shipped else "", twin_name.left(24), took])
+		print("[Thumbs] %scopy %s: read, made and readied in %d ms off this thread (slow: %s)" % [
+			"shipped " if shipped else "", twin_name.left(24), took, box.get("steps", "")])
 	return twin
 
 

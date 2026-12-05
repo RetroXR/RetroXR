@@ -1398,3 +1398,80 @@ did NOT change, it is full: the file is removed (`[PSO] The pipeline cache is fu
 log) and the next launch builds a new one from what it uses. Measured, starting from the full
 cache: run 1 removed it (57 missed), run 2 started cold and saved 10.6 MiB, runs 3 and 4 missed 0
 and compiled nothing over 30 ms (16 before). One cold launch is the price, once.
+
+### What was left after those two (2026-12-05)
+
+Same probe, `--system=psx --fill-time --spike-ms=14` (a frame over 13.9 ms is late: 72 Hz), eight
+things from copies and 20 tiles, nothing else on the GPU. **`viewport_get_measured_render_time_*`
+waits for the render thread (3-16 ms a call): the probe reads it only with `--render-ms` now**, or
+late frames breed late frames and the count is the probe's own.
+
+**The engine made load-time pipelines for the wrong MSAA level (fixed in the project).**
+`_update_global_pipeline_data_requirements_from_project()` (clustered and mobile) takes the sample
+count from the PROJECT SETTING `rendering/anti_aliasing/quality/msaa_3d`, re-read every frame,
+not from the viewport. project.godot says 2x; every desktop preset draws 4x. So each mesh's
+pipelines were compiled at load, on the loader's thread, for a level nothing draws at, and again at
+first draw on the render thread. `QualityManager.apply_msaa()` now sets the setting (in memory,
+never saved) to what it gives the window. Eight copies alone: 54 draw-time pipelines and a
+68-69 ms frame before, 16 and 18-19 ms after. The menu, three runs a leg: 0 draw-time compiles
+against 23-37 (`--project-msaa` puts the setting back, the control). It holds for every first draw
+in the game, not the menu only. A Quest's default is 2x, so it already matched. OWED: the quality
+governor's step to MSAA off (`quality_governor.gd` sets the viewport directly and does not move
+the setting; unmeasured on a headset).
+
+**Script in the tile builder (fixed).** A color swatch was drawn in GDScript, 1,156 `set_pixel`
+calls a color (8-9 ms in a frame with new colors): `_hold_icon` fills and blits a ring made once
+(`menu_layout_tests swatch/` holds it to the old picture pixel for pixel). And `_token_key` asked
+`Mods.fingerprint()` for every thing a mod makes: 1.8 ms each with 295 mods running, 22 ms of a
+page; it reads what `_refresh_touch` already read.
+
+Where a page stands, three runs each:
+
+| | late frames | worst | draw-time compiles |
+|---|---|---|---|
+| flat tiles (`--flat`) | 1 (the page's own build) | 28-34 ms | 0 |
+| Live 3D, as committed | 9-11 | 29 ms | 0 |
+| Live 3D, MSAA setting as before (`--project-msaa`) | 11-13 | 28-32 ms | 23-37 |
+
+(Before the day's work and with the probe's own reads in, 16-23.) The last copy stands ~500 ms
+after the page opens.
+
+**What the late frames are now, and what must be on the main thread.** A copy is read, made and
+readied on a worker (`_load_copy`; ~1.5 ms a tile on the main thread to hand it over), its meshes,
+textures and shaders created there too. What is left on the main thread is the 2D tile: Controls
+enter the scene tree there and nowhere else. `_tile_rows` spends its 8 ms a frame (2 on a Quest) on
+2-3 tiles: **a tile is 3-3.5 ms** in an editor build with 295 mods (its picture's lookup 1 ms
+(`get_or_request_token`: `FileAccess.file_exists` 0.17 ms a call and the shipped-picture lookup),
+its three controls 0.8, the move from the row list into the flow 0.7, a color strip 1-2.5), plus
+`MenuTileStage._place` 1.5-7 ms a frame. That is nine frames of 16-28 ms. The page's own build
+(`_populate_systems_detail`, 25 ms: `add_child` of 20 rows 8, `card_count`'s two directory
+listings 4) is the one late frame flat tiles have too. Not done, in the order they would pay:
+build a tile once (it is built as a row Button, then moved and rebuilt as a tile); know which
+pictures exist from one directory listing a page instead of a `file_exists` a tile; a release
+build's GDScript is unmeasured here.
+
+**A material made in script has its shader set up on the main thread.** `shader_create_from_code`
+runs on the calling thread, and a material created outside a resource load reaches it through the
+idle `flush_changes`: one such, 26.5 ms on the main thread in a capture (`_load_from_cache` twice,
+12.5 ms each). Which material it was is not traced.
+
+**An upload stall that came and went (open).** In four runs in a row (three on the stock editor,
+one on the Tracy build), one frame 160-260 ms after the page opened ran 75-120 ms. Captured once: the render thread
+80 ms in `RenderingDevice::vertex_buffer_create` -> `_acquire_transfer_worker` ->
+`_wait_for_transfer_worker` (a blocking `vkWaitForFences`: a transfer worker whose staging buffer
+cannot fit the next upload submits and WAITS), a loading worker's `texture_create` 83 ms on the
+same kind of wait, both ending within a millisecond of three workers' `ShaderRD::_load_from_cache`
+(30-38 ms each, 12.5 uncontended), with a fresh 64 MiB host-visible VMA block allocated 10 ms
+before. Then it did not happen in the next 19 runs at the same settings, so whatever set it up
+was a state of the machine and not only of the page. Two things tried and NOT shown to matter: copies read
+two at a time instead of six (no stall in three runs, none in two of the three at six), and a large
+staging buffer given memory of its own instead of a slice of the 64 MiB block (profiling build
+only, `XENU_STAGING_SHARED=1` the control: no stall in five runs of EITHER leg). Until it can be
+made to happen on demand nothing is known to fix it; the capture recipe is above.
+
+**Things with no copy yet** (`XENU_NO_TWINS=1` builds every one): 3.0-3.1 s to fill a page, worst
+frames 135-298 ms, 27-31 late. A real build needs the main thread as written (`_ready` runs only
+in the tree) and happens once a thing, after which its copy exists. In it: cable and plug meshes
+built and freed again (68 ms a page), hover-highlight overlays (~55 ms, 380 nodes), mods' dress
+hooks (77 ms). Shipping copies for mod things, as the 410 shipped ones do, removes it.
+
