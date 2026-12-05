@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 324
+const EXPECTED_CASES := 325
 
 var _stage: Control = null
 
@@ -598,6 +598,25 @@ func _group_chips() -> void:
 	tabs.current_tab = 3
 	_ok((bar._chips["Power"] as Button).button_pressed, "chips/a tab changed by code lights its chip too")
 	box.queue_free()
+
+	# A tab's icon (RomM's and Kavita's logos on OPTIONS) takes room in its chip:
+	# an expand_icon chip left it out of the chip's size and drew it 0 px wide.
+	var logo := ImageTexture.create_from_image(Image.create(64, 64, false, Image.FORMAT_RGBA8))
+	var marked := _tabs(["Logo", "Plain"])
+	marked.set_tab_icon(0, logo)
+	var mbox := TabStrip.wrap(marked)
+	_stage.add_child(mbox)
+	var mbar := mbox.get_child(0) as ChipBar
+	var with_icon := (mbar._chips["Logo"] as Button).get_combined_minimum_size().x
+	var plain := Button.new()
+	plain.theme_type_variation = &"Chip"
+	plain.text = "Logo"
+	_stage.add_child(plain)
+	var room := float(MenuTheme.metric(&"chip_height") - 12)
+	_ok(with_icon >= plain.get_combined_minimum_size().x + room, "chips/a tab's icon widens its chip by the icon",
+		"%.0f px with the icon, %.0f without, icon %.0f" % [with_icon, plain.get_combined_minimum_size().x, room])
+	plain.queue_free()
+	mbox.queue_free()
 
 	MenuTheme.use(MenuThemeTokens.CLASSIC_ID)
 	var old := TabStrip.wrap(_tabs(["Systems", "Books", "Videos", "Power"]), {"Media": ["Books", "Videos"]})

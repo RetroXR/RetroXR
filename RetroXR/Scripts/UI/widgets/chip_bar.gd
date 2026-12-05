@@ -155,9 +155,13 @@ func _chip(key: String, text: String, icon: Texture2D, sub: bool, on_press: Call
 	if sub:
 		btn.add_theme_font_size_override("font_size", SUB_FONT)
 	if icon != null:
+		# NOT expand_icon: an expanded icon is left out of the button's minimum
+		# size, and a chip is only as wide as its word, so the RomM and Kavita
+		# logos were drawn zero pixels wide. icon_max_width alone scales the logo
+		# to the chip's height, and the chip grows to hold it.
 		btn.icon = icon
-		btn.expand_icon = true
 		btn.add_theme_constant_override("icon_max_width", height - 12)
+		btn.add_theme_constant_override("h_separation", 8)
 	# Release mode, and the bar sets which chip is on: a Viewport2Din3D click can
 	# arrive as two presses, which would toggle a self-toggling chip back off.
 	btn.pressed.connect(func() -> void: on_press.call())
