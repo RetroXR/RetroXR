@@ -673,10 +673,13 @@ static var stat_place_ms := 0.0
 static var stat_place_worst_ms := 0.0
 
 
-## Every 2 s while this stage holds things and none of them stands: why, by
-## count (a headset showed none of them, with the things built, handed over and
-## held, and no line said why).
+## While this stage holds things and none of them stands: why, by count (a
+## headset showed none of them, with the things built, handed over and held, and
+## no line said why). Looked at every 2 s, SAID only when it changes: the same
+## line every 2 s for as long as a page is off screen buried the log (2026-12-05).
+## Things standing again clears it, so the next time none stands is said again.
 var _why_at := 0
+var _why_said := ""
 
 
 func _say_why(hidden: bool, clip: Rect2) -> void:
@@ -707,10 +710,15 @@ func _say_why(hidden: bool, clip: Rect2) -> void:
 		elif thing.visible:
 			drawn += 1
 	if drawn > 0:
+		_why_said = ""
 		return
-	print("[TileStage] %s: %d things held, none standing: hidden %s (%s), %d tiles: %d not visible, %d outside the list's window%s, %d with no thing" % [
-		name, _things.size(), hidden, _hidden_reason(), tiles, unseen, clipped,
-		(" (" + sample + ")") if not sample.is_empty() else "", no_thing])
+	var why := "%d things held, none standing: hidden %s (%s), %d tiles: %d not visible, %d outside the list's window%s, %d with no thing" % [
+		_things.size(), hidden, _hidden_reason(), tiles, unseen, clipped,
+		(" (" + sample + ")") if not sample.is_empty() else "", no_thing]
+	if why == _why_said:
+		return
+	_why_said = why
+	print("[TileStage] %s: %s" % [name, why])
 
 
 ## Why the things are hidden, or "" when they are not.
