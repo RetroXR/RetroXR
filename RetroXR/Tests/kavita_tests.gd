@@ -9,6 +9,7 @@
 ##   comic/    a CBR from Kavita is saved as a CBZ of its page images, in order
 ##   browser/  which chapters get a row, what they are named, what they save as
 ##   profile/  which way a book reads: series profile, library profile, default, Manga
+##   tiles/    a book's tile says where it is, and a copy on the device stands in it
 ##   cache/    the download budget removes the least recently used, never a kept one
 ##   stream/   a kavita://chapter/<id> book opens off the server with nothing downloaded
 extends "res://Tests/test_suite.gd"
@@ -33,6 +34,7 @@ func _ready() -> void:
 	_profiles()
 	_cache()
 	_art()
+	_tiles()
 	await _stream()
 	_finish()
 
@@ -300,6 +302,14 @@ func _browser() -> void:
 	_eq(trade.get("name"), "Volume 1", "browser/ a volume-only book is named by its volume, not -100000")
 	var special := b._book_of({"name": "100000"}, {"id": 101, "title": "Annual", "files": [{"extension": "cbz"}]})
 	_eq(special.get("name"), "Annual", "browser/ a real title still wins")
+	# Five volumes that Kavita names for their collection (Captain N on a real server).
+	var same: Array = []
+	for n in [1, 2]:
+		same.append(b._book_of({"name": str(n)}, {"id": 200 + n, "titleName": "Book Collection", "files": [{"extension": "pdf"}]}))
+	same.append(b._book_of({"name": "3"}, {"id": 210, "titleName": "The Finale", "files": [{"extension": "pdf"}]}))
+	KavitaBrowser._name_apart(same)
+	_eq(same[1].get("name"), "Volume 2 · Book Collection", "browser/ books sharing a title are told apart by their volume")
+	_eq(same[2].get("name"), "The Finale", "browser/ and a title of its own is left alone")
 	b._library = {"name": "Manga", "type": KavitaBrowser.LIBRARY_MANGA}
 	_ok(bool(b._book_of(vol, {"id": 11, "files": [{"extension": "cbz"}]}).get("right_to_left")),
 		"browser/ a book from a Manga library reads right to left")
@@ -324,6 +334,145 @@ func _profiles() -> void:
 	b._profiles = [{"kind": 0, "readingDirection": 1, "seriesIds": [], "libraryIds": []}]
 	_ok(b._right_to_left_for(11, comics), "profile/ a default profile set right to left reads everything that way")
 	b.free()
+
+
+## Stands in for the view the browser's tiles are among: it records what each
+## tile was asked to stand, "" for a tile that shows only its picture.
+class FakeTileHost:
+	extends RefCounted
+	var stood: Array[String] = []
+
+	func stand_on_tile(_tile: Control, _hole: Control, _art: TextureRect, token: String) -> Texture2D:
+		stood.append(token)
+		return null
+
+	func tile_stage(_tile: Control) -> MenuTileStage:
+		return null
+
+
+func _tiles() -> void:
+	var config_path := KavitaConfig.config_path()
+	var saved: Variant = _snapshot_file(config_path)
+	# Switched off: a browser in the tree then asks no server for anything.
+	KavitaConfig.new().save_config()
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+	var holder := ScrollContainer.new()
+	holder.size = Vector2(800, 600)
+	add_child(holder)
+	var host := FakeTileHost.new()
+	var b := KavitaBrowser.new()
+	b.tile_host = host
+	holder.add_child(b)
+	_ok(not b.visible, "tiles/ a browser with Kavita switched off is hidden")
+	b._identity = "https://h|tiles"
+	b._series = {"id": 3, "name": "Saga"}
+	b._library = {"id": 2, "type": KavitaBrowser.LIBRARY_MANGA}
+	b._page = "books"
+	var vol := {"name": "1"}
+	var comic := b._book_of(vol, {"id": 21, "titleName": "Comic", "pages": 9, "files": [{"extension": "cbz", "bytes": 5000}]})
+	var epub := b._book_of(vol, {"id": 22, "titleName": "Prose", "files": [{"extension": "epub", "bytes": 700}]})
+	var kept := b._book_of(vol, {"id": 23, "titleName": "Kept", "pages": 4, "files": [{"extension": "pdf", "bytes": 900}]})
+	b._rows = [comic, epub, kept]
+
+	b._make_list("book")
+	_ok(b._list.gap.x > 0.0 and b._list.row_height > int(SpawnMenuSpawnView.SPAWN_TILE.y),
+		"tiles/ in a theme with tiles a series' books are a grid of tiles")
+	var tile := b._build_tile() as Button
+	b.add_child(tile)
+	_eq(tile.theme_type_variation, &"Tile", "tiles/ a tile wears the theme's Tile")
+	var state := tile.get_node("State") as Label
+	var art := tile.get_node("Art") as TextureRect
+	var keep := tile.get_node("Keep") as Button
+	var del := tile.get_node("Delete") as Button
+	var opened: Array = []
+	b.book_selected.connect(func(path: String, rtl: bool) -> void: opened.append([path, rtl]))
+
+	# On the server, and its pages can be read from there.
+	b._bind_book_tile(tile, 0)
+	_eq((tile.get_node("TileName") as Label).text, "Comic", "tiles/ a book's name is under its picture")
+	_ok(keep.visible and not del.visible and state.text.is_empty(),
+		"tiles/ a book read off the server offers to keep a copy, and wears no download glyph")
+	_ok(not host.stood.has(MediaTokens.make(MediaTokens.BOOK, str(comic.path))),
+		"tiles/ and no book stands in the tile of one that is not on this device")
+	tile.pressed.emit()
+	_ok(opened.size() == 1 and KavitaPages.is_remote(str(opened[0][0])) and bool(opened[0][1]),
+		"tiles/ pressed, it is read from Kavita, right to left in a Manga library", str(opened))
+
+	# On the server, in a format that has to come down first.
+	b._bind_book_tile(tile, 1)
+	_eq(state.text, String.chr(MenuIcons.DOWNLOAD), "tiles/ an EPUB on the server wears the download glyph")
+	_ok(art.modulate.a < 1.0 and not keep.visible, "tiles/ over a dimmed cover, with no second download button")
+	var press := tile.pressed.get_connections()
+	_ok(press.size() == 1 and (press[0]["callable"] as Callable).get_method() == &"_enqueue",
+		"tiles/ and a press downloads it")
+
+	# Coming down.
+	b._active_id = 22
+	b._active_pct = 42
+	b._bind_book_tile(tile, 1)
+	_eq(state.text, "42%", "tiles/ a book coming down says how far")
+	_ok(is_equal_approx((tile.get_node("Ring") as ProgressRing).fraction, 0.42), "tiles/ in a ring filled that far")
+	_ok(tile.pressed.get_connections().is_empty(), "tiles/ and a press on it does nothing")
+	b._active_id = 0
+
+	# A copy on this device: the book itself stands in the tile.
+	DirAccess.make_dir_recursive_absolute(str(kept.path).get_base_dir())
+	var f := FileAccess.open(str(kept.path), FileAccess.WRITE)
+	f.store_string("%PDF-")
+	f.close()
+	b._bind_book_tile(tile, 2)
+	_eq(host.stood.back() if not host.stood.is_empty() else "-", MediaTokens.make(MediaTokens.BOOK, str(kept.path)),
+		"tiles/ a downloaded book stands in its tile as a book of the Books tab does")
+	_ok(del.visible and not keep.visible and state.text.is_empty() and is_equal_approx(art.modulate.a, 1.0),
+		"tiles/ with delete in its corner and nothing over it")
+	_ok(not bool(tile.get_meta(&"flies_as_shown", true)),
+		"tiles/ a right-to-left book leaves as a copy of what was made, not the one standing")
+	opened.clear()
+	tile.pressed.emit()
+	_ok(opened.size() == 1 and str(opened[0][0]) == str(kept.path), "tiles/ pressed, the copy on the device opens")
+
+	# The pooled tile scrolls onto a book that is not here: nothing stands.
+	b._bind_book_tile(tile, 0)
+	_eq(host.stood.back(), "", "tiles/ rebound to a book on the server, the standing book leaves")
+	_ok(not del.visible and is_equal_approx(art.modulate.a, 1.0), "tiles/ and takes its delete button with it")
+
+	# Delete is two presses, the first only arms it.
+	b._bind_book_tile(tile, 2)
+	b._on_delete_pressed(kept)
+	_ok(FileAccess.file_exists(str(kept.path)), "tiles/ one press on delete removes nothing")
+	b._bind_book_tile(tile, 2)
+	_eq(del.text, String.chr(MenuIcons.ERROR), "tiles/ and the button says it is armed")
+	b._on_delete_pressed(kept)
+	_ok(not FileAccess.file_exists(str(kept.path)), "tiles/ the second deletes the copy")
+	b._bind_book_tile(tile, 2)
+	_ok(keep.visible and not del.visible and host.stood.back() == "",
+		"tiles/ and the tile is a book on the server again")
+
+	# A library and a series are the same tile, with nothing laid over it.
+	b._rows = [{"id": 1, "name": "Comics"}]
+	b._bind_library_tile(tile, 0)
+	_eq((tile.get_node("TileName") as Label).text, "Comics", "tiles/ a library is a tile under its name")
+	_ok(state.text.is_empty() and not keep.visible and not del.visible, "tiles/ with nothing left on it of the book it showed")
+	b._rows = [{"id": 5, "name": "Saga"}]
+	b._bind_series_tile(tile, 0)
+	_ok((tile.pressed.get_connections()[0]["callable"] as Callable).get_method() == &"_open_series",
+		"tiles/ a series' tile opens the series")
+
+	DirAccess.remove_absolute(str(kept.path).get_base_dir())
+	holder.queue_free()
+
+	# A theme without tiles keeps the rows.
+	MenuTheme.use(MenuThemeTokens.CLASSIC_ID)
+	var holder2 := ScrollContainer.new()
+	add_child(holder2)
+	var c := KavitaBrowser.new()
+	holder2.add_child(c)
+	c._make_list("book")
+	_ok(c._list.row_height == KavitaBrowser.ROW_HEIGHT and is_zero_approx(c._list.gap.x),
+		"tiles/ in a theme without tiles the books are rows, as they were")
+	holder2.queue_free()
+	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
+	_restore_file(config_path, saved)
 
 
 func _cache() -> void:

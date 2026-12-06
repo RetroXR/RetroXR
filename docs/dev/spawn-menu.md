@@ -505,6 +505,21 @@ the tile's box, and pressed, it flies out to the room.
   the tree (`MediaLabelLoader.is_busy`, `PDFBook.picture_pending`); stopped and copied two
   frames in, it was a blank disc for ever. A medium's token key holds its file's time, so a
   changed cover is another picture.
+- **Kavita's pages on the Books tab are the same tiles** (`KavitaBrowser`, 2026-12-06): the
+  libraries, a library's series under their covers and a series' books, one pooled grid a
+  page. A book's tile says where the book is as a game's does: its cover with a keep-a-copy
+  corner where Kavita serves its pages (press = read it from the server), dimmed under the
+  download glyph where it must come down first (EPUB), a percent in a `ProgressRing` while
+  it does, and **a copy on this device stands in the tile as a book**
+  (`SpawnMenuSpawnView.stand_on_tile` with its `media:book:<path>` token, the Books tab's
+  own stage), with delete in its corner. `stand_on_tile(tile, hole, art, "")` takes the
+  thing out again: a pooled tile calls it at every bind. A right-to-left book leaves as a
+  copy of what was made (`note_press(tile, false)`), since the one standing was built left
+  to right. Books of a series that share a title are named by their volume first
+  (`_name_apart`). `kavita_tests tiles/`; `game_menu_probe -- --tab=Books --live
+  --kavita=<library> [--kavita-keep]` shoots the pages against the server OPTIONS > Kavita
+  names (seen 2026-12-06 on a desk: four libraries, five series, a PDF kept and standing).
+  A headset and a Quest OWED.
 - In a theme without tiles (Classic) the rows are as they were.
 
 `game_menu_probe -- --tab=CDs` (Videos, Records, Tapes, DVDs, Books, Posters) shoots a tab

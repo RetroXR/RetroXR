@@ -3208,6 +3208,8 @@ func _populate_books_tab() -> void:
 	# Kavita's libraries under the books on this device, hidden while it is not set up.
 	if not is_instance_valid(_kavita_browser):
 		_kavita_browser = KavitaBrowser.new()
+		# A book downloaded from Kavita stands in its tile as a book of this tab does.
+		_kavita_browser.tile_host = self
 		_kavita_browser.book_selected.connect(spawn_kavita_book_requested.emit)
 		_books_vbox.add_child(_kavita_browser)
 	else:
@@ -3462,6 +3464,48 @@ func _bind_media_tile(btn: Button, item: Dictionary, medium: String) -> void:
 			del.text = String.chr(MenuIcons.DELETE_FOREVER)
 			if _media_delete_armed_btn == del:
 				_media_delete_armed_btn = null
+
+
+## A tile of another list on this view's pages (Kavita's books) that stands one
+## of the player's media while `token` names one, and shows only its flat picture
+## while it is "": the thing stands in the tile's box as on a media tile, and its
+## baked picture lands on `art` when it is made (_fill_spawn_tiles). The picture
+## there is now is returned, null until one is made. The tile is pooled: called
+## at every bind, with whatever the tile stands for now.
+func stand_on_tile(tile: Control, hole: Control, art: TextureRect, token: String) -> Texture2D:
+	var old := str(tile.get_meta(META_SPAWN_TOKEN, ""))
+	tile.set_meta(META_SPAWN_TOKEN, token)
+	if old != token:
+		if _spawn_tile_art.has(old):
+			(_spawn_tile_art[old] as Array).erase(art)
+		if not token.is_empty():
+			if not _spawn_tile_art.has(token):
+				_spawn_tile_art[token] = []
+			(_spawn_tile_art[token] as Array).append(art)
+	if not art.has_meta(&"_stands_watched"):
+		art.set_meta(&"_stands_watched", true)
+		art.tree_exiting.connect(func() -> void:
+			var mine := str(tile.get_meta(META_SPAWN_TOKEN, ""))
+			if _spawn_tile_art.has(mine):
+				(_spawn_tile_art[mine] as Array).erase(art))
+	# A tile that stood nothing and stands nothing asks for no stage.
+	if not (old.is_empty() and token.is_empty()):
+		var stage := _spawn_stage_for(tile)
+		if stage != null:
+			stage.assign_token(tile, hole, art, token)
+		else:
+			art.visible = true
+			hole.visible = false
+	if token.is_empty() or _thumbs == null:
+		return null
+	return _thumbs.get_or_request_token(token, false)
+
+
+## The stage standing things in the tiles of the list `tile` scrolls in, for a
+## tile of another list on this view's pages; null in a flat scene or with live
+## 3D off.
+func tile_stage(tile: Control) -> MenuTileStage:
+	return _spawn_stage_for(tile)
 
 
 ## A tile's small button in a corner of its picture, over the box.

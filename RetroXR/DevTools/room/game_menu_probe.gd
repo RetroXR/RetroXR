@@ -32,6 +32,13 @@ var _orbit := false
 var _spawn := false
 var _downloads := false
 var _tab := ""
+## `--kavita=<library>` (with --tab=Books): open that Kavita library and its first
+## series on the Books tab, against the server OPTIONS > Kavita names (needs the
+## network): kavita_home.png, kavita_series.png, kavita_books.png. `--kavita-keep`
+## also downloads the series' smallest book, as its tile's button does, and
+## shoots it coming down and standing in its tile (kavita_down.png, kavita_kept.png).
+var _kavita := ""
+var _kavita_keep := false
 var _spawn_other := false
 
 
@@ -134,6 +141,10 @@ func _ready() -> void:
 			# Posters): its tiles, then the things standing in them, one pointed at.
 			# Writes tab.png, tab_hover.png and tab_side.png.
 			_tab = a.trim_prefix("--tab=")
+		elif a.begins_with("--kavita="):
+			_kavita = a.trim_prefix("--kavita=")
+		elif a == "--kavita-keep":
+			_kavita_keep = true
 		elif a == "--downloads":
 			# With --romm: the first server game shown as coming down (42%) and the
 			# second as waiting behind it. Nothing is fetched: the downloader is
@@ -1124,6 +1135,9 @@ func _shoot_tab(menu: Control, view: Variant, camera: Camera3D) -> void:
 		print("[gamemenu] tab: FAIL, no tab titled '%s'" % _tab)
 		return
 	await _settle(600)
+	if not _kavita.is_empty():
+		await _shoot_kavita(menu)
+		return
 	var stages := 0
 	var things := 0
 	var first: Control = null
@@ -1148,6 +1162,67 @@ func _shoot_tab(menu: Control, view: Variant, camera: Camera3D) -> void:
 	camera.look_at(Vector3(-0.05, 0.05, 0.0))
 	await _settle(10)
 	await _shoot("tab_side")
+
+
+## Kavita's pages on the Books tab, driven as presses on its tiles drive them.
+func _shoot_kavita(menu: Control) -> void:
+	var found := menu.find_children("*", "KavitaBrowser", true, false)
+	var browser := found[0] as KavitaBrowser if not found.is_empty() else null
+	if browser == null or not browser.visible:
+		print("[gamemenu] kavita: FAIL, no Kavita browser on the Books tab (is OPTIONS > Kavita set up?)")
+		return
+	var loaded := func() -> bool: return browser._status.text.is_empty()
+	await _until(func() -> bool: return not browser._libraries.is_empty(), 900)
+	await _settle(120)
+	await _shoot("kavita_home")
+	var library := {}
+	for one: Dictionary in browser._libraries:
+		if str(one.get("name", "")) == _kavita:
+			library = one
+	if library.is_empty():
+		print("[gamemenu] kavita: FAIL, no library '%s' among %s" % [_kavita,
+			str(browser._libraries.map(func(l: Dictionary) -> String: return str(l.get("name", ""))))])
+		return
+	browser._open_library(library)
+	await _until(loaded, 1800)
+	await _settle(600)
+	print("[gamemenu] kavita %s: %d series as %s" % [_kavita, browser._series_all.size(),
+		"tiles" if browser._tiled else "rows"])
+	await _shoot("kavita_series")
+	if browser._series_all.is_empty():
+		return
+	browser._open_series(browser._series_all[0])
+	await _until(loaded, 1800)
+	await _settle(600)
+	print("[gamemenu] kavita series '%s': %d book(s)" % [browser._series.get("name", ""), browser._books_all.size()])
+	await _shoot("kavita_books")
+	if not _kavita_keep or browser._books_all.is_empty():
+		return
+	var book: Dictionary = browser._books_all[0]
+	for one: Dictionary in browser._books_all:
+		if int(one.bytes) < int(book.bytes):
+			book = one
+	browser._enqueue(book)
+	await _until(func() -> bool: return browser._active_pct > 0 or browser._active_id == 0, 600)
+	await _shoot("kavita_down")
+	await _until(func() -> bool: return browser._active_id == 0, 7200)
+	print("[gamemenu] kavita kept '%s': %s" % [book.name, "on the device" if FileAccess.file_exists(str(book.path)) else "FAILED"])
+	await _settle(900)
+	var standing := 0
+	for one: Variant in _all_stages():
+		var stage := one as MenuTileStage
+		if is_instance_valid(stage):
+			standing += stage._things.size()
+	print("[gamemenu] kavita: %d thing(s) standing in tiles" % standing)
+	await _shoot("kavita_kept")
+
+
+## Wait for `done`, at most `frames` frames.
+func _until(done: Callable, frames: int) -> void:
+	for i in frames:
+		if done.call():
+			return
+		await get_tree().process_frame
 
 
 ## The tile's picture pressed, as a hand presses it: what stands in it flies out
