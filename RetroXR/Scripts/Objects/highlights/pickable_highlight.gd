@@ -433,6 +433,7 @@ func _sync_material_params() -> void:
 static func forget_outline_mesh(src_mesh: Mesh) -> void:
 	if src_mesh != null:
 		_outline_mesh_cache.erase(src_mesh.get_rid())
+		MeshArraysCache.forget(src_mesh)
 
 
 static func _get_outline_mesh(src_mesh: Mesh) -> Mesh:
@@ -450,40 +451,84 @@ static func _get_outline_mesh(src_mesh: Mesh) -> Mesh:
 ## Copy of src_mesh with normals averaged across vertices that share a position.
 ## Hard edges duplicate vertices with diverging face normals; inflating along
 ## those tears the hull open at corners, so the outline copy needs them merged.
+##
+## Positions and indices come from MeshArraysCache, not surface_get_arrays: that
+## is a GPU read back, which stalls every frame in flight (performance.md "Mesh
+## reads"), and ShadowMerge has usually read the same surfaces already. The
+## smoothing itself is a GDScript loop over every vertex (~2 us each: 126 ms the
+## first time a big console was hovered, 2026-12-05), so its result is kept on
+## disk beside the surfaces and worked out once per model, not once per launch.
 static func _build_smoothed_mesh(src_mesh: Mesh) -> Mesh:
-	var snap := Vector3(1e-4, 1e-4, 1e-4)
-	var accum: Dictionary = {}
-	var all_arrays: Array = []
-
-	for s in src_mesh.get_surface_count():
-		var arrays := src_mesh.surface_get_arrays(s)
-		all_arrays.append(arrays)
-		var normals_v = arrays[Mesh.ARRAY_NORMAL]
-		if normals_v == null:
-			continue
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var normals: PackedVector3Array = normals_v
-		for i in verts.size():
-			var k := verts[i].snapped(snap)
-			accum[k] = accum.get(k, Vector3.ZERO) + normals[i]
+	var t0 := Time.get_ticks_usec()
+	var count := src_mesh.get_surface_count()
+	var surfs: Array = []
+	for s in count:
+		surfs.append(MeshArraysCache.surface(src_mesh, s))
+	var t_read := Time.get_ticks_usec()
+	var smoothed_all: Variant = MeshArraysCache.derived(src_mesh, OUTLINE_NORMALS_TAG)
+	var from_disk := _fits(smoothed_all, surfs)
+	if not from_disk:
+		smoothed_all = _smooth_normals(surfs)
+		MeshArraysCache.keep_derived(src_mesh, OUTLINE_NORMALS_TAG, smoothed_all)
 
 	var out := ArrayMesh.new()
-	for s in src_mesh.get_surface_count():
-		var arrays: Array = all_arrays[s]
-		var normals_v = arrays[Mesh.ARRAY_NORMAL]
-		if normals_v != null:
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var normals: PackedVector3Array = normals_v
-			var smoothed := PackedVector3Array()
-			smoothed.resize(verts.size())
-			for i in verts.size():
-				var n: Vector3 = accum[verts[i].snapped(snap)]
-				smoothed[i] = n.normalized() if n.length_squared() > 1e-12 else normals[i]
-			arrays[Mesh.ARRAY_NORMAL] = smoothed
+	for s in count:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = (surfs[s] as Array)[1]
+		arrays[Mesh.ARRAY_NORMAL] = (smoothed_all as Array)[s]
+		arrays[Mesh.ARRAY_INDEX] = (surfs[s] as Array)[3]
 		# surface_get_primitive_type is only exposed on ArrayMesh; PrimitiveMesh
 		# surfaces are always triangles.
 		var primitive := Mesh.PRIMITIVE_TRIANGLES
 		if src_mesh is ArrayMesh:
 			primitive = (src_mesh as ArrayMesh).surface_get_primitive_type(s)
 		out.add_surface_from_arrays(primitive, arrays)
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if not from_disk or ms > 4.0:
+		print("[Highlight] outline of %s traced in %.1f ms (surfaces %.1f ms, normals %s)" % [
+			src_mesh.resource_path if not src_mesh.resource_path.is_empty() else src_mesh.get_class(), ms,
+			(t_read - t0) / 1000.0, "from disk" if from_disk else "worked out"])
+	return out
+
+
+const OUTLINE_NORMALS_TAG := "outline_normals"
+
+
+## Smoothed normals kept on disk still match these surfaces (one array a surface, one normal a vertex).
+static func _fits(kept: Variant, surfs: Array) -> bool:
+	if not (kept is Array) or (kept as Array).size() != surfs.size():
+		return false
+	for s in surfs.size():
+		var n: Variant = (kept as Array)[s]
+		if not (n is PackedVector3Array) or (n as PackedVector3Array).size() != ((surfs[s] as Array)[1] as PackedVector3Array).size():
+			return false
+	return true
+
+
+## Each vertex's normal summed with every other at the same (snapped) position, across all surfaces.
+static func _smooth_normals(surfs: Array) -> Array:
+	var snap := Vector3(1e-4, 1e-4, 1e-4)
+	var accum: Dictionary = {}
+	var keys: Array = []
+	for arr: Array in surfs:
+		var verts: PackedVector3Array = arr[1]
+		var normals: PackedVector3Array = arr[2]
+		var surf_keys := PackedVector3Array()
+		surf_keys.resize(verts.size())
+		for i in verts.size():
+			var k := verts[i].snapped(snap)
+			surf_keys[i] = k
+			accum[k] = accum.get(k, Vector3.ZERO) + normals[i]
+		keys.append(surf_keys)
+	var out: Array = []
+	for s in surfs.size():
+		var normals: PackedVector3Array = (surfs[s] as Array)[2]
+		var surf_keys: PackedVector3Array = keys[s]
+		var smoothed := PackedVector3Array()
+		smoothed.resize(surf_keys.size())
+		for i in surf_keys.size():
+			var n: Vector3 = accum[surf_keys[i]]
+			smoothed[i] = n.normalized() if n.length_squared() > 1e-12 else normals[i]
+		out.append(smoothed)
 	return out

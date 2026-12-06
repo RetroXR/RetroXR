@@ -173,10 +173,30 @@ func _run() -> void:
 	_ok(ok, "switch/on again merges again")
 	proxy = _main_proxy(obj)
 
-	# Hiding a part re-merges without it.
+	# The proxy draws exactly its parts' triangles, where they stand on the body (indices offset natively).
+	var want := PackedStringArray()
+	for mi: MeshInstance3D in [shell, base, cap]:
+		var rel := obj.global_transform.affine_inverse() * mi.global_transform
+		want.append_array(_tri_keys(rel * mi.mesh.get_faces()))
+	want.sort()
+	var got := _tri_keys(proxy.mesh.get_faces())
+	got.sort()
+	_ok(got == want, "proxy/its triangles are its parts' own, each on its own vertices", "%d against %d" % [got.size(), want.size()])
+
+	# Hiding a part re-merges without it, and keeps the meshes of the groups it left alone.
 	var proxy_id := proxy.get_instance_id()
+	# Weakly: a reference held here would keep the old mesh alive by itself.
+	var far_mesh: WeakRef = null
+	for p in _proxies(obj):
+		if p.visibility_range_end == 5.0:
+			far_mesh = weakref(p.mesh)
 	base.visible = false
 	ok = await _wait_until(func() -> bool: return _merged(obj) and _main_proxy(obj).get_instance_id() != proxy_id, 4.0)
+	var far_after: Mesh = null
+	for p in _proxies(obj):
+		if p.visibility_range_end == 5.0:
+			far_after = p.mesh
+	_ok(far_mesh != null and far_after != null and far_after == far_mesh.get_ref(), "remerge/a group no part of which changed keeps its mesh, not rebuilt")
 	_ok(ok and _verts(_main_proxy(obj).mesh) == _verts(shell.mesh) + _verts(cap.mesh),
 		"visibility/a part hidden on its object leaves the merge")
 	base.visible = true
@@ -207,6 +227,18 @@ func _run() -> void:
 
 	await _reads_case()
 	await _disk_case()
+
+
+## Each triangle of a face list as one comparable string (positions rounded to 0.1 mm), for a set compare.
+func _tri_keys(faces: PackedVector3Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for t in faces.size() / 3:
+		var corners := PackedStringArray()
+		for k in 3:
+			corners.append(str(faces[3 * t + k].snapped(Vector3(1e-4, 1e-4, 1e-4))))
+		corners.sort()
+		out.append("|".join(corners))
+	return out
 
 
 ## An ArrayMesh of a box (what a model's parts are: read back from the GPU unless the disk cache has it).

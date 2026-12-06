@@ -19,6 +19,7 @@ static var cache_dir := "user://shadow_merge_cache"
 static var counts := {"readbacks": 0, "disk_hits": 0, "disk_writes": 0}
 
 ## "mesh id:surface" -> [WeakRef mesh, PackedVector3Array verts, PackedVector3Array normals, PackedInt32Array indices]
+## and, once asked for, [4] the float index triples (`triangles`).
 static var _arrays: Dictionary = {}
 static var _build_key := ""
 
@@ -32,6 +33,74 @@ static func surface(mesh: Mesh, s: int) -> Array:
 ## The surface's positions.
 static func vertices(mesh: Mesh, s: int) -> PackedVector3Array:
 	return surface(mesh, s)[1]
+
+
+## The surface's triangles as FLOAT index triples (one Vector3 a triangle), so a merge can add a vertex offset to
+## every index natively (`Transform3D(Basis.IDENTITY, Vector3(o, o, o)) * triangles`) and turn the result back with
+## `ints_of`. The same rebase as a GDScript loop cost ~0.3 us an index: 250 ms for a big console's 810k (ShadowMerge,
+## 2026-12-05). Exact while every index stays under 2^24. Empty for a surface that is not whole triangles.
+static func triangles(mesh: Mesh, s: int) -> PackedVector3Array:
+	var arr := surface(mesh, s)
+	if arr.size() > 4:
+		return arr[4]
+	var indices: PackedInt32Array = arr[3]
+	var out := PackedVector3Array()
+	if indices.size() % 3 == 0:
+		out = PackedFloat32Array(Array(indices)).to_byte_array().to_vector3_array()
+	else:
+		push_warning("[MeshArraysCache] %s surface %d: %d indices are not whole triangles" % [mesh.resource_path, s, indices.size()])
+	arr.append(out)
+	return out
+
+
+## Float index triples (`triangles`) back to the indices a mesh takes, natively.
+static func ints_of(tris: PackedVector3Array) -> PackedInt32Array:
+	return PackedInt32Array(Array(tris.to_byte_array().to_float32_array()))
+
+
+## A value worked out from every surface of `mesh` (the outline's smoothed normals), kept on disk beside the
+## surfaces under `tag`, so it is worked out once per model and not once per launch. Null when none is kept, or the
+## mesh cannot be named across launches (_disk_key).
+static func derived(mesh: Mesh, tag: String) -> Variant:
+	var key := _derived_key(mesh, tag)
+	if key.is_empty():
+		return null
+	var f := FileAccess.open(_disk_file(key), FileAccess.READ)
+	if f == null:
+		return null
+	var stored: Variant = f.get_var()
+	f.close()
+	if not (stored is Array) or (stored as Array).size() != 2 or not (stored[0] is String) or stored[0] != key:
+		return null
+	counts["disk_hits"] += 1
+	return stored[1]
+
+
+## Keep `value` (worked out from `mesh`) on disk under `tag`, for `derived`.
+static func keep_derived(mesh: Mesh, tag: String, value: Variant) -> void:
+	var key := _derived_key(mesh, tag)
+	if key.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(cache_dir)
+	var f := FileAccess.open(_disk_file(key), FileAccess.WRITE)
+	if f == null:
+		push_warning("[MeshArraysCache] cannot write %s (%s)" % [_disk_file(key), error_string(FileAccess.get_open_error())])
+		return
+	f.store_var([key, value])
+	f.close()
+	counts["disk_writes"] += 1
+
+
+static func _derived_key(mesh: Mesh, tag: String) -> String:
+	if mesh == null:
+		return ""
+	var parts := PackedStringArray([tag])
+	for s in mesh.get_surface_count():
+		var k := _disk_key(mesh, s)
+		if k.is_empty():
+			return ""
+		parts.append(k)
+	return "\n".join(parts)
 
 
 ## What Mesh.get_faces() gives — every triangle of every triangle surface, three positions each — from the cache.
@@ -103,6 +172,15 @@ static func read_back(mesh: Mesh, s: int) -> Array:
 			f.close()
 			counts["disk_writes"] += 1
 	return out
+
+
+## Drop what memory holds of `mesh`, whose geometry was rebuilt in place (same resource, new arrays): the next ask
+## reads it again. The disk is left alone; a mesh with a disk key changes its key when its arrays change.
+static func forget(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for s in mesh.get_surface_count():
+		_arrays.erase("%d:%d" % [mesh.get_instance_id(), s])
 
 
 ## Forget what is in memory and the counts, as a new launch would (the disk cache stays). For the tests.

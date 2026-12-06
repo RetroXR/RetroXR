@@ -69,6 +69,36 @@ func _run() -> void:
 		and _same_faces(again, kept.get_faces()), "cache/the next launch reads it from disk, the same faces",
 		str(MeshArraysCache.counts))
 
+	# Float index triples: the same indices back, and offset natively, the same as adding to each one.
+	var idx: PackedInt32Array = MeshArraysCache.surface(kept, 0)[3]
+	var tris := MeshArraysCache.triangles(kept, 0)
+	_eq(tris.size() * 3, idx.size(), "triangles/one triple a triangle")
+	_ok(MeshArraysCache.ints_of(tris) == idx, "triangles/back to the very indices")
+	var shifted := PackedInt32Array()
+	for i in idx: shifted.append(i + 1_000_003)
+	var b := 1_000_003.0
+	_ok(MeshArraysCache.ints_of(Transform3D(Basis.IDENTITY, Vector3(b, b, b)) * tris) == shifted,
+		"triangles/offset natively, every index plus the offset")
+
+	# A value worked out from a mesh, kept on disk under a tag: the next launch finds it; another tag does not.
+	MeshArraysCache.keep_derived(kept, "test_tag", [PackedVector3Array([Vector3.UP])])
+	MeshArraysCache.reset()
+	var found: Variant = MeshArraysCache.derived(kept, "test_tag")
+	_ok(found is Array and (found as Array)[0] == PackedVector3Array([Vector3.UP]), "derived/kept across a launch", str(found))
+	_ok(MeshArraysCache.derived(kept, "other_tag") == null, "derived/another tag finds nothing")
+	_ok(MeshArraysCache.derived(am, "test_tag") == null, "derived/a mesh made at run time keeps nothing on disk")
+
+	# A mesh rebuilt in place is read again once forgotten.
+	var live := ArrayMesh.new()
+	live.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tri)
+	MeshArraysCache.vertices(live, 0)
+	var moved := tri.duplicate()
+	moved[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(5, 1, 0), Vector3(6, 1, 0), Vector3(5, 1, 1)])
+	live.clear_surfaces()
+	live.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, moved)
+	MeshArraysCache.forget(live)
+	_eq(MeshArraysCache.vertices(live, 0)[0], Vector3(5, 1, 0), "forget/a mesh rebuilt in place is read again")
+
 
 func _remove_dir(dir: String) -> void:
 	if not DirAccess.dir_exists_absolute(dir):

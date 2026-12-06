@@ -87,6 +87,8 @@ var _watch_carry := 0.0
 var _proxy_meshes: Dictionary = {}
 ## GPU reads this frame may still make (READS_PER_FRAME).
 var _reads_left := READS_PER_FRAME
+## Why a merged object is queued again (object id -> the part and what it did), said once it re-merges.
+var _why: Dictionary = {}
 ## The counts as the queue last started filling (empty while it is empty): for _report_batch.
 var _batch: Dictionary = {}
 
@@ -194,7 +196,7 @@ func _on_node_added(node: Node) -> void:
 		return
 	var obj := _owner_object(node)
 	if obj != null:
-		_touch(obj.get_instance_id())
+		_touch(obj.get_instance_id(), "%s added" % node.name)
 
 
 func _on_node_removed(node: Node) -> void:
@@ -206,7 +208,7 @@ func _on_node_removed(node: Node) -> void:
 		node.remove_meta(META_PART)
 		var obj := _owner_object(node)
 		if obj != null:
-			_touch(obj.get_instance_id())
+			_touch(obj.get_instance_id(), "%s removed" % node.name)
 		return
 	var id := node.get_instance_id()
 	if _objects.has(id):
@@ -214,13 +216,15 @@ func _on_node_removed(node: Node) -> void:
 
 
 func _on_part_visibility(id: int) -> void:
-	_touch(id)
+	_touch(id, "a part shown or hidden")
 
 
 ## Re-merge an object we know (or are about to) once it has been quiet for QUIET_MSEC.
-func _touch(id: int) -> void:
+func _touch(id: int, why := "") -> void:
 	if _objects.has(id) or _queue.has(id):
 		_queue[id] = Time.get_ticks_msec() + QUIET_MSEC
+		if _objects.has(id) and not why.is_empty():
+			_why[id] = why
 
 
 ## The spawned object a node belongs to: its nearest ancestor (or itself) in the "spawned" group.
@@ -270,11 +274,22 @@ func _forget(id: int) -> void:
 	_unmerge(id)
 	_objects.erase(id)
 	_queue.erase(id)
+	_why.erase(id)
 
 
 func _merge(obj: Node3D) -> void:
 	var id := obj.get_instance_id()
+	var again := _objects.has(id)
+	var t0 := Time.get_ticks_usec()
 	var rec := _record(obj)
+	# The proxies' meshes, held through this merge: _unmerge frees the proxies, and _proxy_meshes only keeps weak
+	# references, so a re-merge (one part shown, hidden or moved) rebuilt every group of the object, the ones that
+	# did not change too. Held, an unchanged group finds its mesh again by its signature.
+	var keep_meshes: Array[Mesh] = []
+	for w: WeakRef in rec["proxies"]:
+		var old_proxy := w.get_ref() as MeshInstance3D
+		if is_instance_valid(old_proxy) and old_proxy.mesh != null:
+			keep_meshes.append(old_proxy.mesh)
 	_unmerge(id)
 	var movers: Dictionary = rec["movers"]
 	var animated := _animated_nodes(obj)
@@ -355,6 +370,7 @@ func _merge(obj: Node3D) -> void:
 		# next frame. Until then its parts cast as they always did (the decals' OFF is recorded and undone).
 		_queue[id] = Time.get_ticks_msec()
 		return
+	var built := 0
 	for plan: Array in plans:
 		var g: Dictionary = plan[0]
 		var parts: Array = g["parts"]
@@ -366,6 +382,7 @@ func _merge(obj: Node3D) -> void:
 			mesh = _build_mesh(parts, rels)
 			if mesh == null:
 				continue
+			built += 1
 			_proxy_meshes[key] = weakref(mesh)
 			if _proxy_meshes.size() > 4096:
 				_prune_proxy_meshes()
@@ -390,6 +407,13 @@ func _merge(obj: Node3D) -> void:
 			mi.set_meta(META_PART, int(mi.cast_shadow))
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rec["parts"].append([weakref(mi), rels[i], mi.mesh, weakref(body), bool((g["watch"] as Array)[i])])
+	# A merged object merged AGAIN is a frame spent in play: say what caused it and what it cost.
+	var why: String = _why.get(id, "")
+	_why.erase(id)
+	if again:
+		print("[ShadowMerge] re-merged %s (%s): %d of %d shadow meshes built, %d reused, %.1f ms" % [
+			obj.name, why if not why.is_empty() else "queued again", built, plans.size(), plans.size() - built,
+			(Time.get_ticks_usec() - t0) / 1000.0])
 
 
 func _is_mover_node(node: Node) -> bool:
@@ -500,28 +524,33 @@ func _prune_proxy_meshes() -> void:
 func _build_mesh(parts: Array, rels: Array[Transform3D]) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
+	# Indices as float triples, offset natively per surface (MeshArraysCache.triangles): rebased one by one in
+	# GDScript they were most of a merge, ~35 ms for one big console as a part of it moved in play.
+	var tris := PackedVector3Array()
 	for i in parts.size():
 		var mi: MeshInstance3D = parts[i]
 		var rel: Transform3D = rels[i]
 		var nrel := Transform3D(rel.basis.inverse().transposed(), Vector3.ZERO)
 		for s in mi.mesh.get_surface_count():
 			var surf := _surface(mi.mesh, s)
-			var base := verts.size()
+			var surf_tris := MeshArraysCache.triangles(mi.mesh, s)
+			if surf_tris.is_empty():
+				continue
+			var base := float(verts.size())
 			verts.append_array(rel * (surf[1] as PackedVector3Array))
 			normals.append_array(nrel * (surf[2] as PackedVector3Array))
-			var src: PackedInt32Array = surf[3]
-			var at := indices.size()
-			indices.resize(at + src.size())
-			for k in src.size():
-				indices[at + k] = src[k] + base
-	if verts.is_empty() or indices.is_empty():
+			tris.append_array(Transform3D(Basis.IDENTITY, Vector3(base, base, base)) * surf_tris)
+	if verts.is_empty() or tris.is_empty():
+		return null
+	if verts.size() >= 1 << 24:
+		# Past a float's exact integers the offset indices would be wrong: leave these parts casting on their own.
+		push_warning("[ShadowMerge] %d vertices on one body: too many to merge" % verts.size())
 		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = MeshArraysCache.ints_of(tris)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
@@ -551,6 +580,7 @@ func _watch(delta: float) -> void:
 			var mi := (p[0] as WeakRef).get_ref() as MeshInstance3D
 			var body := (p[3] as WeakRef).get_ref() as Node3D
 			if not is_instance_valid(mi) or not is_instance_valid(body) or mi.mesh != p[2]:
+				_why[id] = "a part freed or given another mesh"
 				_queue[id] = Time.get_ticks_msec()
 				break
 			if not bool(p[4]):
@@ -559,6 +589,7 @@ func _watch(delta: float) -> void:
 			var was: Transform3D = p[1]
 			if rel.origin.distance_squared_to(was.origin) > 1e-8 or not _basis_close(rel.basis, was.basis):
 				(rec["movers"] as Dictionary)[mi.get_instance_id()] = true
+				_why[id] = "%s moved on its body (a mover from now on)" % mi.name
 				_queue[id] = Time.get_ticks_msec()
 				break
 	if _watch_carry > float(_watch_keys.size()):

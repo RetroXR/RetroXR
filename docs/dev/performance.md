@@ -433,6 +433,19 @@ What it was, and what changed:
   largest single cost). Overlays are now built with no mesh and traced the first time they SHOW (cached per mesh
   as before); `WidgetOutline.set_source` likewise traces on the first `sync(true)`. The first hover of a model not
   outlined before pays its trace then (a few ms; a big console's many meshes, more).
+- **That first hover was a 126 ms hitch, and ShadowMerge's re-merges 35 ms, in play (2026-12-05, the profiler:
+  `PickableHighlight._build_smoothed_mesh` x39, `ShadowMerge._build_mesh`).** Both were GDScript loops over every
+  vertex or index, measured on 216k vertices / 810k indices: the index rebase of a merge 247 ms, the outline's
+  normal smoothing 417-532 ms (the editor build; `SurfaceTool.generate_normals` is no faster, 495). Now: the
+  rebase is native (`MeshArraysCache.triangles` holds the indices as float triples, offset with one
+  `Transform3D` and turned back by `ints_of`: 28 ms for the same 810k, exact below 2^24 vertices); the outline
+  reads through `MeshArraysCache` and not `surface_get_arrays` (no GPU read), and keeps its smoothed normals on
+  disk beside the surfaces (`MeshArraysCache.derived`, tag `outline_normals`), so the smoothing runs once per
+  model ever. A re-merge also REBUILT every group of its object, the unchanged ones too: `_unmerge` freed the
+  proxies and `_proxy_meshes` holds weak references; `_merge` now holds the old meshes through itself
+  (`shadow_merge_tests` `remerge/`). Each re-merge says why and what it cost: `[ShadowMerge] re-merged <obj>
+  (<cause>): N of M shadow meshes built ...`; an outline worked out or slow, `[Highlight] outline of <mesh> traced`.
+  Left: the first hover of a model never outlined on this machine still runs the smoothing loop once.
 - **Every control walked the whole tree for the controllers**: `find_children("*", "XRController3D")` in each
   VRButton/VRKnob/VRSlider/VRHinge/PageGrab/pad `_ready`, 2.5 s for 230 buttons. `XrControllers.all(tree)` answers
   the same list and walks again only when a controller enters or leaves the tree.
