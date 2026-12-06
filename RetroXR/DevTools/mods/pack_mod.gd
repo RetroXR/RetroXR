@@ -283,13 +283,26 @@ func _check_one(path: String) -> bool:
 	if not r.error.is_empty():
 		print("[pack] FAILED verification: %s" % r.error)
 		return false
-	var manifest: ModManifest = null
+	# The manifest the loader takes (ModManager._manifest_from, which cannot be named here: it
+	# does not compile under --script): a PACK's, the one listing `members`, holding the others;
+	# else the first. Taking the first always judged a platform pack as one of its members and
+	# refused the pack's own files as "another mod's namespace".
+	var found: Array[ModManifest] = []
 	for member: String in r.files():
 		if member.begins_with(ModManifest.NAMESPACE_ROOT) and member.ends_with("/mod.json") \
 				and member.count("/") == 4:
-			manifest = ModManifest.parse(r.read_json(member))
-			break
+			found.append(ModManifest.parse(r.read_json(member)))
 	r.close()
+	var manifest: ModManifest = found[0] if not found.is_empty() else null
+	var others: Array[ModManifest] = []
+	for m: ModManifest in found:
+		if m.is_pack():
+			manifest = m
+	for m: ModManifest in found:
+		if m != manifest:
+			others.append(m)
+	if manifest != null and manifest.is_pack() and manifest.error.is_empty():
+		manifest.adopt_members(others)
 	if manifest == null:
 		print("[pack] FAILED verification: no mod.json under res://mods/<id>/")
 		return false
@@ -310,19 +323,26 @@ func _verify(path: String, manifest: ModManifest, expected: Array = []) -> bool:
 	var files := r.files()
 	var found := ModManifest.parse(r.read_json(manifest.own_root() + "mod.json"))
 	var thumb := r.read(manifest.own_root() + ModManifest.THUMBNAIL_NAME)
-	var previews_file := manifest.own_root() + ModPreviewCheck.DIR + "/manifest.json"
-	var previews: Dictionary = r.read_json(previews_file) if files.has(previews_file) else {}
-	# What the pack holds now, to hold against what its previews were baked from.
-	var members: Array = []
-	if not previews.is_empty():
+	# Each mod in the container carries its own previews, baked from its own files: the pack's
+	# own id, then (a platform pack) every member. [id, root, previews, what it holds now].
+	var baked: Array = []
+	for id: String in [manifest.id] + Array(manifest.members):
+		var root := "%s%s/" % [ModManifest.NAMESPACE_ROOT, id]
+		var previews_file := root + ModPreviewCheck.DIR + "/manifest.json"
+		var previews: Dictionary = r.read_json(previews_file) if files.has(previews_file) else {}
+		var held: Array = []
 		for member: String in files:
-			if ModPreviewCheck.counted(member, manifest.id):
+			if ModPreviewCheck.counted(member, id):
 				var bytes := r.read(member)
 				var md5 := HashingContext.new()
 				md5.start(HashingContext.HASH_MD5)
 				if not bytes.is_empty():
 					md5.update(bytes)
-				members.append([member, bytes.size(), md5.finish().hex_encode()])
+				held.append([member, bytes.size(), md5.finish().hex_encode()])
+		# A pack that is only a manifest over its members (xenu.arcade) has nothing of its own to show.
+		if previews.is_empty() and held.is_empty() and manifest.is_pack() and id == manifest.id:
+			continue
+		baked.append([id, root, previews, held])
 	r.close()
 	if not found.error.is_empty():
 		print("[pack] FAILED verification: manifest unreadable: %s" % found.error)
@@ -339,7 +359,9 @@ func _verify(path: String, manifest: ModManifest, expected: Array = []) -> bool:
 	if not thumb_err.is_empty():
 		print("[pack] FAILED verification: %s" % thumb_err)
 		return false
-	if not ResourceLoader.exists(manifest.entry) and not files.has(manifest.entry):
+	# A pack's manifest may have no entry of its own (its members have theirs).
+	if not (manifest.entry.is_empty() and manifest.is_pack()) \
+			and not ResourceLoader.exists(manifest.entry) and not files.has(manifest.entry):
 		print("[pack] FAILED verification: entry script %s is not in the pack"
 			% manifest.entry)
 		return false
@@ -347,7 +369,12 @@ func _verify(path: String, manifest: ModManifest, expected: Array = []) -> bool:
 		if not files.has(member):
 			print("[pack] FAILED verification: %s is missing from the pack" % member)
 			return false
-	var unbaked := ModPreviewCheck.pack_problem(previews, files, manifest.own_root(), ModPreviewCheck.fingerprint(members))
+	var unbaked := ""
+	for b: Array in baked:
+		var problem := ModPreviewCheck.pack_problem(b[2], files, b[1], ModPreviewCheck.fingerprint(b[3]))
+		if not problem.is_empty():
+			unbaked = ("" if b[0] == manifest.id else "member %s: " % b[0]) + problem
+			break
 	if not unbaked.is_empty() and _previews_wanted:
 		print("[pack] FAILED verification: NOT READY TO SHIP: %s" % unbaked)
 		return false

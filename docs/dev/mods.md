@@ -900,7 +900,19 @@ autoloads yet, so `AppPrefs`/`QualityManager`/... are "Identifier not found", th
 compiles, and Godot exits 0 having printed no verdict: `--check` passed every pack. It uses
 `DataPaths` now. **A check that passes ends with `[pack] READY`; no verdict line means nothing
 was checked.** Anything new `pack_mod.gd` names must compile under `--script` (test it the way
-it is run). `--check=<folder>` checks every zip in one launch (300 packs, 83 s).
+it is run). `--check=<folder>` checks every zip in one launch (300 packs, 83 s). **A platform pack
+is checked as the loader reads it** (`ModManager._manifest_from`, restated in the packer because
+`ModManager` does not compile under `--script`): the manifest listing `members`, holding the others,
+no entry needed of its own, and EVERY member's previews checked against that member's files.
+Taking the first `mod.json` judged 13 of 31 packs as one of their members ("writes into another
+mod's namespace" on the pack's own files). Controls: the old unbaked `xenu.nes` refused, the new
+one with `xenu.famicom`'s previews taken out refused as `member xenu.famicom`.
+
+**Installing on a Quest is an upload through the game's own server** (quest-device.md), never
+`adb push`; replacing a mounted pack is safe (the server writes `.part` and renames it; the
+running game keeps the old file until it restarts). A Quest holds MEMBER zips, a desktop the
+platform packs: give each what it has. A file list written by Python on Windows ends each name
+in `\r`, which curl reads as part of the name (`(26) Failed to open/read local data`).
 
 **Bake inputs are the models repo's MEMBER zips** (`~/RetroXR-models/mods/packs/*.zip`, the
 packs a platform pack is built from), never the single-mod builds in this checkout's
