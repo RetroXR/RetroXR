@@ -240,15 +240,25 @@ static func _send(host: Node, cfg: KavitaConfig, endpoint: String, method: int,
 	if int(res.code) == 401 and _refused_for != id:
 		if not _bearer.is_empty() and _bearer_for == id:
 			# A JWT runs out (Kavita's last hours, not a session): ask for a new one.
-			print("[Kavita] %s refused the token (401): it has run out; exchanging the key again" % endpoint)
+			print("[Kavita] %s refused the token (401): it has run out; exchanging the key again" % hush(endpoint))
 		else:
-			print("[Kavita] %s refused x-api-key (401); trying /api/Plugin/authenticate" % endpoint)
+			print("[Kavita] %s refused x-api-key (401); trying /api/Plugin/authenticate" % hush(endpoint))
 		if await _exchange_key(host, cfg):
 			res = await _raw(host, cfg.base_url + endpoint, _headers(cfg), method, body, download_to, timeout, on_progress)
 	if not res.ok:
 		push_warning("[Kavita] %s %s failed: %s (HTTP %d)" % [
-			"POST" if method == HTTPClient.METHOD_POST else "GET", endpoint, res.error, int(res.code)])
+			"POST" if method == HTTPClient.METHOD_POST else "GET", hush(endpoint), res.error, int(res.code)])
 	return res
+
+
+## `endpoint` as it may be logged: the Auth Key some calls carry in their query
+## (`apiKey=`, the page images) left out. It was written to the log whole.
+static func hush(endpoint: String) -> String:
+	var at := endpoint.find("apiKey=")
+	if at < 0:
+		return endpoint
+	var end := endpoint.find("&", at)
+	return endpoint.left(at) + "apiKey=…" + (endpoint.substr(end) if end >= 0 else "")
 
 
 ## The pre-0.8.9 way: the key for a JWT. Remembers a refusal (the server said 401

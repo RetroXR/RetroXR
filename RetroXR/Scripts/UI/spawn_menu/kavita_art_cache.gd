@@ -18,6 +18,13 @@ signal art_ready(kind: String, id: int, texture: Texture2D)
 const MAX_CONCURRENT := 4
 const DECODE_BUDGET_PER_FRAME := 4
 const MAX_TEXTURES := 200
+## How many goes a cover that did not arrive gets (a timeout, a 5xx), and how
+## long one that used them all is left alone before a tile may ask again.
+const MAX_TRIES := 3
+const GIVE_UP_SECONDS := 60.0
+## Covers asked for and not started. Past this the oldest ask is dropped: its
+## tile has scrolled away, and asks again if it comes back.
+const MAX_WAITING := 60
 
 ## Decoded covers outlive one browser (the Books tab is rebuilt on every visit).
 static var _textures: Dictionary = {}   ## "<identity>|<kind>:<id>" -> Texture2D
@@ -29,8 +36,17 @@ var _active: Dictionary = {}     ## key -> HTTPRequest
 var _decoding: Dictionary = {}   ## key -> WorkerThreadPool task id
 var _decoded: Array[Dictionary] = []
 var _decoded_mutex := Mutex.new()
+## key -> when it may be asked for again, in msec ticks; INF for a cover the
+## server does not have. It was for good whatever went wrong, so one timeout
+## (a small server busy with a download) left that tile blank until the menu
+## was built again: a page of covers with holes in it (2026-12-06).
 var _dead: Dictionary = {}
+## Jobs waiting out a pause before their next go: each has `at`, msec ticks.
+var _retries: Array[Dictionary] = []
+## Seconds before the second go, doubled for the third. A suite shortens it.
+var retry_delay := 2.0
 var _failed_logged := false
+var _gave_up := 0
 
 
 func setup(config: KavitaConfig) -> void:
@@ -44,8 +60,15 @@ func get_or_request(kind: String, id: int, revision: String = "") -> Texture2D:
 	var key := _key(kind, id)
 	if _textures.has(key):
 		return _textures[key]
-	if _dead.has(key) or _active.has(key) or _decoding.has(key):
+	if _dead.has(key):
+		if Time.get_ticks_msec() < float(_dead[key]):
+			return null
+		_dead.erase(key)
+	if _active.has(key) or _decoding.has(key):
 		return null
+	for job: Dictionary in _retries:
+		if job.key == key:
+			return null
 	var disk := _disk_path(kind, id, revision)
 	if FileAccess.file_exists(disk):
 		_start_decode(key, kind, id, disk)
@@ -56,14 +79,23 @@ func get_or_request(kind: String, id: int, revision: String = "") -> Texture2D:
 	var param := "seriesId" if kind == "series" else "chapterId"
 	var url := "%s/api/Image/%s-cover?%s=%d&apiKey=%s" % [
 		_config.base_url, kind, param, id, _config.auth_key.uri_encode()]
-	_queue.append({"key": key, "kind": kind, "id": id, "url": url, "path": disk})
+	_queue.append({"key": key, "kind": kind, "id": id, "url": url, "path": disk, "tries": 0})
+	if _queue.size() > MAX_WAITING:
+		_queue.pop_front()
 	return null
 
 
 func _process(_delta: float) -> void:
 	_promote_decoded()
+	var now := Time.get_ticks_msec()
+	for i in range(_retries.size() - 1, -1, -1):
+		if now >= int(_retries[i].at):
+			_queue.append(_retries[i])
+			_retries.remove_at(i)
+	# The last asked for first: those are the tiles on screen now, and a list
+	# scrolled through left them waiting behind every cover it had passed.
 	while _active.size() < MAX_CONCURRENT and not _queue.is_empty():
-		_start_fetch(_queue.pop_front())
+		_start_fetch(_queue.pop_back())
 
 
 ## Torn down when FREED, never on leaving the tree: SpawnView takes the browser
@@ -87,6 +119,7 @@ func _notification(what: int) -> void:
 		print("[Kavita] cover cache freed: %d fetches cancelled, %d not started" % [cancelled, _queue.size()])
 	_active.clear()
 	_queue.clear()
+	_retries.clear()
 
 
 func _identity() -> String:
@@ -111,7 +144,7 @@ func _start_fetch(job: Dictionary) -> void:
 	var http := HTTPRequest.new()
 	http.use_threads = true
 	http.max_redirects = 0
-	http.timeout = 15.0
+	http.timeout = 30.0
 	http.download_file = part
 	add_child(http)
 	_active[job.key] = http
@@ -122,18 +155,39 @@ func _start_fetch(job: Dictionary) -> void:
 			if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300 \
 					or DirAccess.rename_absolute(part, disk) != OK:
 				DirAccess.remove_absolute(part)
-				_dead[job.key] = true
-				# Once per browser: a server with no covers would say it 40 times a page.
-				if not _failed_logged:
-					_failed_logged = true
-					print("[Kavita] %s cover %d not fetched (HTTP %d, result %d); its row keeps its title only"
-						% [job.kind, job.id, code, result])
+				_on_fetch_failed(job, result, code)
 				return
 			_start_decode(job.key, job.kind, job.id, disk))
 	if http.request(job.url, _config.auth_headers()) != OK:
 		_active.erase(job.key)
 		http.queue_free()
-		_dead[job.key] = true
+		_dead[job.key] = INF
+
+
+## A cover did not arrive. No reply, a timeout, a 5xx or a 429 is the server
+## being busy or away: tried again after a pause, and after MAX_TRIES left
+## alone for a minute, then asked for again when a tile wants it. Anything else
+## (a 404: the book has no cover) is not asked for again.
+func _on_fetch_failed(job: Dictionary, result: int, code: int) -> void:
+	var passing := result != HTTPRequest.RESULT_SUCCESS or code >= 500 or code == 429
+	var tries := int(job.get("tries", 0)) + 1
+	if passing and tries < MAX_TRIES:
+		job["tries"] = tries
+		job["at"] = Time.get_ticks_msec() + int(retry_delay * 1000.0 * tries)
+		_retries.append(job)
+	elif passing:
+		_dead[job.key] = Time.get_ticks_msec() + GIVE_UP_SECONDS * 1000.0
+		_gave_up += 1
+	else:
+		_dead[job.key] = INF
+	# The first, and then every tenth given up on: a server with no covers
+	# would say it 40 times a page.
+	if not _failed_logged or (passing and tries >= MAX_TRIES and _gave_up % 10 == 0):
+		_failed_logged = true
+		print("[Kavita] %s cover %d not fetched (HTTP %d, result %d, go %d of %d): %s; %d given up on so far"
+			% [job.kind, job.id, code, result, tries, MAX_TRIES,
+			"tried again" if passing and tries < MAX_TRIES else ("left for %d s" % int(GIVE_UP_SECONDS) if passing else "the server has none"),
+			_gave_up])
 
 
 func _start_decode(key: String, kind: String, id: int, path: String) -> void:
@@ -165,7 +219,7 @@ func _promote_decoded() -> void:
 			_decoding.erase(key)
 		var img: Image = item.image
 		if img == null or img.is_empty():
-			_dead[key] = true
+			_dead[key] = INF
 			continue
 		var tex := ImageTexture.create_from_image(img)
 		_textures[key] = tex

@@ -34,6 +34,7 @@ func _ready() -> void:
 	_profiles()
 	_cache()
 	_art()
+	await _art_retry()
 	_tiles()
 	await _stream()
 	_finish()
@@ -643,6 +644,54 @@ func _art() -> void:
 	_ok(not FileAccess.file_exists(part), "art/ freed, a cover in flight leaves no .part behind")
 	DirAccess.remove_absolute(part)
 	holder.free()
+
+
+
+## A cover that did not arrive (a busy server) is asked for again; one the
+## server does not have is not.
+func _art_retry() -> void:
+	var img := Image.create(4, 6, false, Image.FORMAT_RGB8)
+	img.fill(Color.RED)
+	var png := img.save_png_to_buffer()
+	var srv := MultiServer.new()
+	var seen := {"cover": 0}
+	_ok(srv.start(func(head: String) -> String:
+		if head.contains("chapterId=404"):
+			return _reply(404, "")
+		seen.cover += 1
+		return _reply(503, "") if int(seen.cover) == 1 else _reply_bytes(200, png)), "art/ fake server listens")
+	var cfg := KavitaConfig.new()
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	cfg.auth_key = "retry-%d" % Time.get_ticks_usec()
+	var art := KavitaArtCache.new()
+	art.setup(cfg)
+	art.retry_delay = 0.05
+	add_child(art)
+	var got: Array = []
+	art.art_ready.connect(func(_kind: String, id: int, _tex: Texture2D) -> void: got.append(id))
+	_ok(art.get_or_request("chapter", 7) == null, "art/ a cover not fetched yet is null")
+	art.get_or_request("chapter", 404)
+	for i in 600:
+		if got.has(7) and art._dead.size() == 1:
+			break
+		await get_tree().process_frame
+	_ok(got.has(7) and art.get_or_request("chapter", 7) != null,
+		"art/ a cover the server was too busy for is asked for again, and arrives", "asked %d time(s)" % int(seen.cover))
+	_ok(art._dead.size() == 1 and is_inf(float(art._dead.values()[0])) and art._retries.is_empty(),
+		"art/ a cover the server does not have is not asked for again", str(art._dead))
+	# Asked for in the order a list scrolled past them: the newest go first.
+	for id in range(100, 100 + KavitaArtCache.MAX_WAITING + 5):
+		art.get_or_request("chapter", id)
+	_ok(art._queue.size() == KavitaArtCache.MAX_WAITING and int(art._queue.back().id) == 100 + KavitaArtCache.MAX_WAITING + 4
+		and int(art._queue.front().id) == 105, "art/ the covers waiting are the last asked for, the oldest dropped")
+	art._queue.clear()
+	srv.stop()
+	DirAccess.remove_absolute(art._disk_path("chapter", 7, ""))
+	DirAccess.remove_absolute(art._disk_path("chapter", 7, "").get_base_dir())
+	DirAccess.remove_absolute(art._disk_path("chapter", 7, "").get_base_dir().get_base_dir())
+	art.free()
+	_eq(KavitaClient.hush("/api/Reader/image?chapterId=1&apiKey=SECRET&page=0"), "/api/Reader/image?chapterId=1&apiKey=…&page=0",
+		"client/ the Auth Key in a call's query is left out of the log")
 
 
 static func _reply_bytes(code: int, body: PackedByteArray) -> String:
