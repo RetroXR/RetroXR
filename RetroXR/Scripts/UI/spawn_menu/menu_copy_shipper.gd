@@ -18,7 +18,13 @@ extends RefCounted
 const PARTS := "res://Textures/menu_copies/parts"
 
 ## Where the parts go (a suite gives a scratch folder).
-var parts := PARTS
+var parts := PARTS:
+	set(value):
+		# Another owner's folder (a bake of several mods' things in one process): what was
+		# swapped for the last owner's parts is looked at again for this one.
+		if value != parts:
+			_done.clear()
+		parts = value
 ## Folders of parts already shipped (the game's, for a mod's bake): a part found
 ## there by its name, which is its content, is referred to and not written again.
 var known_parts := PackedStringArray()
@@ -79,13 +85,45 @@ func _resource(res: Resource, prop: String) -> Resource:
 	return out
 
 
-static func _own_file(res: Resource) -> bool:
-	return not res.resource_path.is_empty() and not res.resource_path.contains("::")
+## Has it a file of its own, to be referred to where it is? Not a part this process wrote
+## beside ANOTHER owner: a mesh two mods' things share takes the path of the first part
+## written of it (take_over_path), and the second mod's copy would refer into the first
+## mod's pack, which need not be there with it. Such a one is written again, here.
+func _own_file(res: Resource) -> bool:
+	var path := res.resource_path
+	if path.is_empty() or path.contains("::"):
+		return false
+	if not path.contains("/menu_copies/parts/"):
+		return true
+	var dir := path.get_base_dir()
+	return dir == parts or known_parts.has(dir)
+
+
+## A texture part this process wrote beside another owner, brought here under the same name
+## (its name is its content): the file's bytes copied, never encoded a second time, or the
+## lossy picture read back would hash to another name than this owner's own run gives it.
+func _carried(tex: Texture2D) -> Texture2D:
+	var path := tex.resource_path
+	if path.contains("::") or not path.contains("/menu_copies/parts/") or not path.get_file().begins_with("t_"):
+		return null
+	var part := path.get_file()
+	var there := _shipped_part(part)
+	if there.is_empty():
+		there = parts.path_join(part)
+		var err := DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(there))
+		if err != OK:
+			push_warning("[MenuCopyShipper] could not bring %s to %s (%s)" % [path, there, error_string(err)])
+			return null
+		wrote_parts += 1
+	return load(there) as Texture2D
 
 
 func _texture(tex: Texture2D, normal: bool) -> Texture2D:
 	if _own_file(tex):
 		return tex
+	var carried := _carried(tex)
+	if carried != null:
+		return carried
 	var img := tex.get_image()
 	if img == null or img.is_empty():
 		return tex

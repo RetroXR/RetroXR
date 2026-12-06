@@ -893,3 +893,33 @@ autoload, where `ModPreviews` and `MenuThumbBaker` do not compile (`spawn_menu_t
 holds them equal). The bake itself needs every pack in `--packs` to LOAD: one that does not
 (`xenu.starlightarcade`, absorbed by the game; `xenu.robotgamer`, a shipped object type now)
 fails the first run and the bake then writes nothing for any mod.
+
+**The packer ran NOTHING under `--script` until 2026-12-05, and still exited 0.** It named
+`RomLibrary` (for the default `--out`), which names half the game; under `--script` there are no
+autoloads yet, so `AppPrefs`/`QualityManager`/... are "Identifier not found", the script never
+compiles, and Godot exits 0 having printed no verdict: `--check` passed every pack. It uses
+`DataPaths` now. **A check that passes ends with `[pack] READY`; no verdict line means nothing
+was checked.** Anything new `pack_mod.gd` names must compile under `--script` (test it the way
+it is run). `--check=<folder>` checks every zip in one launch (300 packs, 83 s).
+
+**Bake inputs are the models repo's MEMBER zips** (`~/RetroXR-models/mods/packs/*.zip`, the
+packs a platform pack is built from), never the single-mod builds in this checkout's
+`RetroXR/mods/*.zip`. **A bake's base pass rewrites `Textures/menu_copies/manifest.json`'s `s`
+(the game's signature of each thing it ships) and that file must be committed WITH the baked
+packs**: every mod copy records the game signature it was measured against (`base`), and the menu
+refuses one whose `base` differs from the shipped manifest ("the game's own thing has changed
+since"). It goes stale whenever what a tile build draws changes (`d65af5cbb`, no hover outlines
+on a tile's build, changed 252 of 417), which `menu_copy_fresh_tests` does not look at.
+
+**Speed: a launch is ~25 s of startup for under a second a thing** (performance.md "Why a
+launch takes 44 s"), so the bake puts many mods' runs in ONE launch (`Family.merged`): two runs
+share a process only if neither's mods are in the other's things' matching set (the game's own
+rule, from the full pass), with no shared token and distinct owners; each owner's copies are
+still written under its own folder (`MenuThumbBaker.ship_dir` per group), a copy that refers
+into another owner's folder is refused as `stray`, and a merged launch that fails is run again
+one run at a time. 2026-12-05, 300 member packs, 10 at a time: 228 per-mod runs in 40 launches,
+111 + 252 trial runs in 26 + 25, the whole bake ~35 min (it was hours one run a launch). Most
+launches still hold ONE mod: a mod that hooks a widely used class matches ~150 things and can
+share with nothing. **A stopped bake leaves its staged copies in `RetroXR/mods/<id>/menu_copies`
+and `_bake_*` folders**: run `take_away(fam)` under `Lock()` (moves them to `--work/_written`)
+and delete `_bake_*`, or the next bake's `bring_back` refuses to start.

@@ -32,7 +32,10 @@
 ## so one pack runs everywhere. thumbnail.png alone goes in as the plain PNG,
 ## since the Mods page reads it without mounting the pack.
 ##
-## --check=<pack> puts a pack made some other way through the same verification.
+## --check=<pack> puts a pack made some other way through the same verification; --check=<folder>
+## checks every .zip in it in this one run and fails if any fails. A check that passes ends with
+## "[pack] READY"; a run that prints no verdict line has not checked anything (a script that does
+## not compile under --script is not run at all, and Godot still exits 0).
 ##
 ## A PACK IS NOT READY TO SHIP UNTIL ITS MENU PREVIEWS ARE BAKED INTO IT, and --check
 ## REFUSES one that is not (ModPreviewCheck.pack_problem: no menu_copies/manifest.json, previews
@@ -122,7 +125,10 @@ func _init() -> void:
 		return
 
 	if out.is_empty():
-		out = "%s/%s.zip" % [RomLibrary.default_mods_root(), mod_id]
+		# DataPaths, never RomLibrary.default_mods_root(): RomLibrary names half the game, which
+		# does not compile under --script (no autoloads yet), and Godot then runs NOTHING and
+		# exits 0 -- so a --check said nothing and passed every pack (2026-12-05).
+		out = "%s/%s.zip" % [DataPaths.media_root("mods"), mod_id]
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 
 	var members := PackedStringArray()
@@ -253,6 +259,26 @@ var _previews_wanted := true
 ## Verify a pack made some other way -- an --export-pack one -- with the same
 ## checks, reading its manifest out of the pack itself.
 func _check(path: String) -> bool:
+	if DirAccess.dir_exists_absolute(path):
+		var names := Array(DirAccess.get_files_at(path)).filter(func(n: String) -> bool: return n.ends_with(".zip"))
+		names.sort()
+		var refused: Array[String] = []
+		for n: String in names:
+			print("[pack] -- %s" % n)
+			if not _check_one(path.path_join(n)):
+				refused.append(n)
+		print("[pack] checked %d packs in %s: %d ready, %d refused%s" % [names.size(), path,
+			names.size() - refused.size(), refused.size(), (": " + ", ".join(refused)) if refused else ""])
+		if refused.is_empty() and not names.is_empty():
+			print("[pack] READY")
+		return refused.is_empty() and not names.is_empty()
+	var ok := _check_one(path)
+	if ok:
+		print("[pack] READY")
+	return ok
+
+
+func _check_one(path: String) -> bool:
 	var r := ModPackReader.open(path)
 	if not r.error.is_empty():
 		print("[pack] FAILED verification: %s" % r.error)

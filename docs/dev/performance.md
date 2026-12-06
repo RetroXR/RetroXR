@@ -1694,3 +1694,26 @@ What is left in it, by the profile: twelve shapes ADDED by script after the entr
 reached by the pre-entry pass), the model and its finish each made TWICE for a color variant
 (`n64_model.gd` x2 and `n64_finish.gd` x2, ~95 ms), fourteen nodes of the expansions built with
 the console (41 ms), and the body itself (20 ms).
+
+## Why a launch takes 44 s: compiling the game's scripts (desktop, 2026-12-05)
+
+Timed line by line (one preview-bake launch, `--verbose`, each line stamped as it arrived): the
+engine and Vulkan are up at 1.2 s and the game's first line (`[Boot]`) comes at 25.4 s. All of
+that is ONE load: `res://Scripts/Mods/mod_manager.gd`, the first game autoload, starts loading
+at 2.9 s and completes at 24.4 s; everything else in the window loads inside it. Godot keeps no
+compiled copy of a script between runs, and compiling a script compiles every class it NAMES and
+loads every scene it `preload`s, all the way down; `mod_manager.gd` names ~200 classes. A probe
+reading `ResourceLoader.has_cached` when the first scene's `_ready` ran: **849 of the game's 1019
+scripts (287,000 of 320,000 lines, 90%) and 328 of its 523 scenes** are loaded before any game
+code runs. Every launch pays it (each test suite too), the player's behind the loading screen
+(an export stores scripts pre-tokenized, which skips only the first step; not measured).
+Compiling on first use instead would move it into play as main-thread hitches, so it is left.
+
+The rest of that launch: **2.9 s mounting ONE mod of 22 files**, which is not the mod -- the
+first pack mounted while running from the project folder makes `ProjectSettings` add the whole
+`res://` tree as a `PackedSourceDirectory`, file by file (89,805 files in 3,180 folders, 23,200
+of them in `.godot`); an export runs from a pack already and skips it. 3.5 s of
+`ScenePersistence` holding 251 object scenes (the background scene-loading option off, the
+default). ~5 s building the menu and settling. A second launch with the shader caches kept
+measured the same (42.0 vs 44.3 s): it is not shaders. What this cost the preview bake, and
+what was done about it: mods.md, "A pack is not ready to ship without its menu previews".

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import contextlib
 import hashlib
 import itertools
 import json
@@ -57,6 +58,10 @@ GODOT = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Godot", "G
 ERROR_RE = re.compile(r"SCRIPT ERROR|Parse Error|SHADER ERROR")
 # A thing shaped by more mods than this is baked for all of them together and each alone.
 MOST_SUBSETS = 3
+# One process for several runs (Family.merged): how many things and how many mods at most. Its
+# own numbers and not --jobs: a merged run is kept by what was in it.
+MOST_TOKENS = 120
+MOST_MODS = 60
 
 
 def say(text: str) -> None:
@@ -148,10 +153,11 @@ class Family:
             todo += self.deps[m]
         return frozenset(out)
 
-    def run(self, name: str, mods, owner: str, tokens, list_only=False, tag="") -> dict:
-        """One Godot run; its report. Kept, and not made again for the same packs and tokens."""
+    def run(self, name: str, mods, owner: str, tokens, list_only=False, tag="", groups=None) -> dict:
+        """One Godot run; its report. Kept, and not made again for the same packs and tokens.
+        `groups` ([{"owner", "tag", "tokens"}]): several owners' things in the one run."""
         stamp = hashlib.md5(json.dumps([sorted((m, self.content[m]) for m in mods), owner, tokens, tag,
-                                        self.game]).encode()).hexdigest()
+                                        self.game] + ([groups] if groups else [])).encode()).hexdigest()
         here = self.work / f"{name}_{stamp[:6]}"
         report = here / "report.json"
         done = here / "done.txt"
@@ -180,8 +186,15 @@ class Family:
                f"--owner={owner}", f"--tokens={arg}", f"--report={report.as_posix()}", f"--tag={tag}"]
         if list_only:
             cmd.append("--list-only")
+        if groups:
+            (here / "groups.json").write_text(json.dumps(groups), encoding="utf-8")
+            cmd.append(f"--groups={(here / 'groups.json').as_posix()}")
         began = time.time()
-        with self.owner_locks[owner], open(here / "log.txt", "w", encoding="utf-8", errors="replace") as log:
+        # Every owner it writes beside, taken in one order: two runs never wait on each other.
+        owners = sorted({g["owner"] for g in groups}) if groups else [owner]
+        with contextlib.ExitStack() as held, open(here / "log.txt", "w", encoding="utf-8", errors="replace") as log:
+            for o in owners:
+                held.enter_context(self.owner_locks[o])
             proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
             try:
                 proc.wait(timeout=3300)
@@ -202,11 +215,68 @@ class Family:
             self.errors.append(f"run {name}: mods running differ: missing {sorted(want - set(data['running']))}")
             say(f"  FAILED {name}: not every mod loaded")
             return {"things": {}, "failed": tokens if tokens != "walk" else [], "running": []}
+        # A copy that refers into another owner's folder is no copy to ship: as if not built.
+        for t in [t for t, row in data["things"].items() if row.get("stray")]:
+            self.errors.append(f"run {name}: {t} refers outside its owner's folder: {data['things'][t]['stray'][:3]}")
+            del data["things"][t]
+            data["failed"].append(t)
         n_err = len(ERROR_RE.findall(text))
         say(f"  {name}: {len(data['things'])} things, {len(data['failed'])} failed, {time.time() - began:.0f} s"
+            + (f", {len(groups)} runs in one, {len(mods)} mods" if groups and len(groups) > 1 else "")
             + (f", {n_err} script errors" if n_err else ""))
         done.write_text(stamp)
         return data
+
+    def merged(self, label: str, jobs: list[dict], matching: dict) -> dict:
+        """Many runs in few processes. `jobs`: [{"key", "closure" (the mods it runs), "owner", "tag",
+        "tokens"}]; returns {key: {token: row}}, each as that run alone would have reported it.
+
+        A run is 40 s of the game starting and under a second for each thing, so a run a mod
+        was nearly all waiting. Two runs go into one process when neither's mods MATCH any of
+        the other's things beyond what that run has running itself (`matching`, the game's own
+        rule for which mods can change a thing, which a pack's copies are chosen by too): each
+        thing is then built with exactly the mods that can shape it that its own run had. The
+        check against the run with every mod on stands as before behind every look taken here."""
+        for j in jobs:
+            j["closure"] = frozenset(j["closure"])
+            j["avoid"] = frozenset(m for t in j["tokens"] for m in matching.get(t, ())) - j["closure"]
+        bins: list[dict] = []
+        for j in sorted(jobs, key=lambda j: (-len(j["avoid"]), -len(j["tokens"]), sorted(j["closure"]), j["owner"], j["tag"])):
+            mine = set(j["tokens"])
+            for b in bins:
+                if (len(b["tokens"]) + len(mine) <= MOST_TOKENS and len(b["mods"] | j["closure"]) <= MOST_MODS
+                        and not (j["closure"] & b["avoid"]) and not (b["mods"] & j["avoid"])
+                        and not (b["tokens"] & mine) and (j["owner"], j["tag"]) not in b["owners"]):
+                    break
+            else:
+                b = {"jobs": [], "mods": set(), "avoid": set(), "tokens": set(), "owners": set()}
+                bins.append(b)
+            b["jobs"].append(j)
+            b["mods"] |= j["closure"]
+            b["avoid"] |= j["avoid"]
+            b["tokens"] |= mine
+            b["owners"].add((j["owner"], j["tag"]))
+        if jobs:
+            say(f"  {len(jobs)} runs in {len(bins)} processes")
+
+        def one(b: dict) -> dict:
+            def go(js: list[dict]) -> dict:
+                groups = [{"owner": j["owner"], "tag": j["tag"], "tokens": sorted(j["tokens"])} for j in js]
+                mods = sorted(set().union(*(j["closure"] for j in js)))
+                tag = hashlib.md5(json.dumps([mods, groups]).encode()).hexdigest()[:6]
+                return self.run(f"{label}_{tag}", mods, groups[0]["owner"], sorted(t for g in groups for t in g["tokens"]),
+                                groups=groups)
+            r = go(b["jobs"])
+            if r["running"] or len(b["jobs"]) == 1:
+                return {j["key"]: {t: r["things"][t] for t in j["tokens"] if t in r["things"]} for j in b["jobs"]}
+            say(f"  that process did not finish: its {len(b['jobs'])} runs one at a time")
+            return {j["key"]: go([j])["things"] for j in b["jobs"]}
+
+        out: dict = {}
+        with cf.ThreadPoolExecutor(self.jobs) as ex:
+            for got in ex.map(one, sorted(bins, key=lambda b: -len(b["tokens"]))):
+                out.update(got)
+        return out
 
     def sharded(self, name: str, mods, tokens: list[str]) -> dict:
         """The same set of mods over many tokens, in several processes."""
@@ -329,12 +399,9 @@ def bake(fam: Family, everyone: list[str], args) -> int:
 
     alone_tokens = {m: sorted(t for t in matching if m in matching[t] and can_exist(t, fam.closure([m])))
                     for m in everyone}
-    alone: dict[str, dict] = {}
-    with cf.ThreadPoolExecutor(fam.jobs) as ex:
-        futs = {m: ex.submit(fam.run, f"alone_{m}", sorted(fam.closure([m])), m, alone_tokens[m])
-                for m in everyone if alone_tokens[m]}
-        for m, f in futs.items():
-            alone[m] = f.result()["things"]
+    alone: dict[str, dict] = fam.merged("alone", [
+        {"key": m, "closure": fam.closure([m]), "owner": m, "tag": "", "tokens": alone_tokens[m]}
+        for m in everyone if alone_tokens[m]], matching)
 
     # A look: what one set of mods (closed under dependencies) makes of one thing.
     looks: dict[tuple[str, frozenset[str]], tuple[str, dict]] = {}   # -> (carrier, report row)
@@ -400,12 +467,11 @@ def bake(fam: Family, everyone: list[str], args) -> int:
             for carrier, ts in by_carrier.items():
                 tag = "_" + hashlib.md5(",".join(sorted(closure)).encode()).hexdigest()[:6]
                 jobs.append((closure, carrier, sorted(ts), tag))
-        with cf.ThreadPoolExecutor(fam.jobs) as ex:
-            futs = [(j, ex.submit(fam.run, f"set_{j[1]}{j[3]}", sorted(j[0]), j[1], j[2], False, j[3])) for j in jobs]
-            for (closure, carrier, _, _), f in futs:
-                got = f.result()["things"]
-                for t, row in got.items():
-                    looks[(t, closure)] = (carrier, row)
+        got = fam.merged("set", [{"key": (j[0], j[1]), "closure": j[0], "owner": j[1], "tag": j[3], "tokens": j[2]}
+                                 for j in jobs], matching)
+        for (closure, carrier), things in got.items():
+            for t, row in things.items():
+                looks[(t, closure)] = (carrier, row)
 
     run_sets("sets")
 
@@ -434,16 +500,14 @@ def bake(fam: Family, everyone: list[str], args) -> int:
         if not trial:
             break
         say(f"  trying {len(trial)} more sets")
-        with cf.ThreadPoolExecutor(fam.jobs) as ex:
-            futs = []
-            for closure, ts in trial.items():
-                tag = "_" + hashlib.md5(",".join(sorted(closure)).encode()).hexdigest()[:6]
-                futs.append((closure, ex.submit(fam.run, f"try{tag}", sorted(closure), f"_bake_try{tag}", sorted(ts),
-                                                False, tag)))
-            tried = {}
-            for closure, f in futs:
-                for t, row in f.result()["things"].items():
-                    tried[(t, closure)] = row["s"]
+        trials = []
+        for closure, ts in trial.items():
+            tag = "_" + hashlib.md5(",".join(sorted(closure)).encode()).hexdigest()[:6]
+            trials.append({"key": closure, "closure": closure, "owner": f"_bake_try{tag}", "tag": tag, "tokens": sorted(ts)})
+        tried = {}
+        for closure, things in fam.merged("try", trials, matching).items():
+            for t, row in things.items():
+                tried[(t, closure)] = row["s"]
         for t in bad:
             now = expected(t)
             for m in sorted(matching[t] - shaping[t]):
