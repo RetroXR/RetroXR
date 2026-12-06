@@ -24,6 +24,10 @@
 class_name EyeToy
 extends XRToolsPickable
 
+## The lamp over the lens went on or off (the game started or stopped filming):
+## a mod that dresses the camera lights its own lamp from this.
+signal led_changed(lit: bool)
+
 const GROUP := &"eye_toy"
 const CABLE_SCENE := preload("res://Scenes/Objects/peripherals/toy_base_cable.tscn")
 const LABEL := "EyeToy USB Camera"
@@ -159,9 +163,11 @@ func _build() -> void:
 	glass.top_radius = 0.0062
 	glass.bottom_radius = 0.0062
 	glass.height = 0.0006
+	# Its back face on the ring's front, never in that plane: a glass disc whose
+	# front lay on the ring's front face z-fought with it.
 	var glass_mat := _mat(Color(0.01, 0.012, 0.02), 0.05)
 	glass_mat.metallic_specular = 0.9
-	_mesh(head, "LensGlass", glass, Vector3(0, 0, front + 0.0137), glass_mat, along_z)
+	_mesh(head, "LensGlass", glass, Vector3(0, 0, front + 0.0143), glass_mat, along_z)
 	# A screw either side of the lens.
 	for side in [-1.0, 1.0]:
 		var screw := CylinderMesh.new()
@@ -185,7 +191,7 @@ func _build() -> void:
 	# The camera: at the glass, looking out of it (EyeToyEye sets its own basis).
 	_eye = EyeToyEye.new()
 	_eye.name = "LensEye"
-	_eye.position = mid + Vector3(0, 0, front + 0.0145)
+	_eye.position = mid + Vector3(0, 0, front + 0.0150)
 	_head_pivot.add_child(_eye)
 
 	# The lead leaves the back of the head, along -Z.
@@ -377,6 +383,12 @@ func _show_led(lit: bool) -> void:
 	_led_mat.emission_enabled = lit
 	_led_mat.albedo_color = LED_ON.darkened(0.3) if lit else LED_OFF
 	print("[EyeToy] the game %s its camera" % ("is filming with" if lit else "stopped"))
+	led_changed.emit(lit)
+
+
+## Whether the lamp over the lens is lit (the game is filming).
+func is_led_lit() -> bool:
+	return _led_lit
 
 
 ## Whether this camera's lens is the one its console's core films with: a core
