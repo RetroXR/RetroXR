@@ -48,8 +48,23 @@ func _test_right_to_left() -> void:
 	book.reading_direction = PDFBook.ReadingDirection.RIGHT_TO_LEFT
 	book.pdf_path = cbz
 	add_child(book)
+	# What a tile's picture of the book waits for (MenuThumbBaker): the file being
+	# opened, then its two boards' pages, and nothing else.
+	_ok(book.picture_pending(), "preview/a book whose file is not open yet is not ready for its picture")
 	await _settle()
 	await _drain_renders(book)
+	_ok(not book.picture_pending() and book._texture_cache.has(book._page_count - 1),
+		"preview/it is ready once its cover's page is in")
+	book._pending_renders[2] = true
+	_ok(not book.picture_pending(), "preview/a page inside the book being rendered does not hold its picture up")
+	book._pending_renders.erase(2)
+	book._pending_renders[0] = true
+	_ok(book.picture_pending(), "preview/a board's page being rendered does")
+	book._pending_renders.erase(0)
+	var missing := _spawn_book("user://__no_such_book.cbz")
+	await _settle()
+	_ok(not missing.picture_pending(), "preview/a book whose file will never open is not waited for")
+	missing.queue_free()
 	_eq(book.net_get_page()["state"], PDFBook.BookState.LAST_PAGE, "rtl/starts shut on its back board")
 	_ok(book._page_count == 6 and book._content_count == 5, "rtl/five pages get a sixth, blank",
 		"%d book pages, %d content" % [book._page_count, book._content_count])

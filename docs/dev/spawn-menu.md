@@ -505,6 +505,13 @@ the tile's box, and pressed, it flies out to the room.
   the tree (`MediaLabelLoader.is_busy`, `PDFBook.picture_pending`); stopped and copied two
   frames in, it was a blank disc for ever. A medium's token key holds its file's time, so a
   changed cover is another picture.
+  **The wait is by the clock (`LATE_ART_SECONDS`, 20 s) and a thing whose pictures never
+  came is not kept** (2026-12-06): it was 180 frames, and a book reported EVERY page being
+  rendered, the fifteen fetched ahead included, so a book never read before (one just
+  downloaded from Kavita) was taken with its "Loading page" cover and saved that way for
+  good. `PDFBook.picture_pending()` is now its file still opening or one of its two boards'
+  pages; a give-up frees the thing, saves nothing and fails the job for the session
+  (`book_tests preview/`). A book's key carries `|cover`, so pictures made before are made again.
 - **Kavita's pages on the Books tab are the same tiles** (`KavitaBrowser`, 2026-12-06): the
   libraries, a library's series under their covers and a series' books, one pooled grid a
   page. A book's tile says where the book is as a game's does: its cover with a keep-a-copy

@@ -424,10 +424,23 @@ var _render_mutex := Mutex.new()
 var _pending_renders: Dictionary = {}  # page_index -> true
 
 
-## A page is still being rendered (its cover among them): the book is not yet
-## as it will look. A tile's picture of it waits for this (MenuThumbBaker).
+## The book is not yet as a picture of it shut will show it: its file is still
+## being opened (or waits to be tried again), or a board's own page is still
+## being rendered. A tile's picture of it waits for this (MenuThumbBaker). Only
+## the two boards count: it was every page asked for, the fifteen fetched ahead
+## among them, and a book never read before (one just downloaded, with no page
+## cache) was still rendering those when the baker gave up and kept a cover
+## saying "Loading page" (2026-12-06).
 func picture_pending() -> bool:
-	return not _pending_renders.is_empty()
+	if pdf_path.is_empty():
+		return false
+	if _page_count == 0:
+		return not _load_failed
+	return _pending_renders.has(0) or _pending_renders.has(_page_count - 1)
+
+
+## The file would not open and nothing will try it again.
+var _load_failed := false
 ## Worker tasks nobody has waited on yet. The pool keeps a finished task, and the
 ## lambda it ran, until somebody does; left to engine shutdown that lambda is
 ## destroyed after GDScript is, and the process segfaults on quit.
@@ -532,6 +545,7 @@ func toggle_options_ui(camera: Node3D) -> void:
 ## Open a PDF or CBZ file and configure the book.
 func load_pdf(path: String) -> void:
 	_cleanup()
+	_load_failed = false
 	_loading = true
 	pdf_path = path
 	_loading = false
@@ -2067,11 +2081,14 @@ func _fail_or_retry(path: String, reason: String) -> void:
 			if is_inside_tree() and _page_count == 0 and pdf_path == path:
 				load_pdf(path))
 		_show_load_failure("Opening" + char(8230))
+		# Tried again in a moment: not failed yet.
+		_load_failed = false
 		return
 	_show_load_failure(reason)
 
 
 func _show_load_failure(reason: String) -> void:
+	_load_failed = true
 	_fit_collision_to_cover()
 	net_set_download_status(reason)
 

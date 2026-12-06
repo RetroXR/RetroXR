@@ -439,6 +439,10 @@ func _token_key(token: String) -> String:
 		# beside an album, or a tape recorded over, is another picture.
 		var medium := MediaTokens.parse(token)
 		var changed := str(FileAccess.get_modified_time(str(medium[1]))) if not medium.is_empty() else ""
+		# A book's picture made before 2026-12-06 may be of its "Loading page"
+		# cover (taken before the cover was in): another key, so it is made again.
+		if not medium.is_empty() and str(medium[0]) == MediaTokens.BOOK:
+			changed += "|cover"
 		_keys["token:" + token] = "\n".join(PackedStringArray([str(VERSION), "token", token,
 			",".join(mods), AppPrefs.mains_region, changed])).md5_text()
 	return _keys["token:" + token]
@@ -1096,7 +1100,13 @@ func _bake(job: Dictionary) -> void:
 		# paper coming to rest): taken after two frames it was sometimes there.
 		for i in (SHIP_SETTLE_FRAMES if shipping else 2):
 			await get_tree().process_frame
-		await _await_late_art(thing)
+		if not await _await_late_art(thing) and is_instance_valid(thing):
+			# Never kept as it is: its picture and its copy are saved for good,
+			# and a book's cover then said "Loading page" on its tile for ever.
+			# Nothing is saved, so the next launch asks again.
+			thing.queue_free()
+			_fail(key, rom_path, "its own pictures never came")
+			return
 	if not is_instance_valid(thing):
 		_fail(key, rom_path, "it left before its picture")
 		return
@@ -2023,8 +2033,10 @@ func write_copy_manifest() -> Error:
 	return OK
 
 
-## How long a thing's own pictures are waited for, in frames.
-const LATE_ART_FRAMES := 180
+## How long a thing's own pictures are waited for, in seconds. It was 180
+## frames, which is 3 s at 60 Hz and 1.5 s at 120: less than a book's first
+## cover takes on a file never read before.
+const LATE_ART_SECONDS := 20.0
 
 
 ## A medium decodes the pictures it wears off this thread after it enters the
@@ -2032,14 +2044,20 @@ const LATE_ART_FRAMES := 180
 ## two frames in, it was a blank disc for ever. Waited for here, while it can
 ## still run: whatever under it is a MediaLabelLoader that is busy, or says
 ## `picture_pending`. Not for ever: a picture that never lands leaves it plain.
-func _await_late_art(thing: Node3D) -> void:
-	for i in LATE_ART_FRAMES:
-		if not is_instance_valid(thing) or not _art_pending(thing):
-			if i > 0:
-				print("[Thumbs] %s: its own pictures were in after %d frame(s)" % [thing.name if is_instance_valid(thing) else "(gone)", i])
-			return
+## False when they had not come by then (the thing is still valid).
+func _await_late_art(thing: Node3D) -> bool:
+	var began := Time.get_ticks_msec()
+	var frames := 0
+	while is_instance_valid(thing) and _art_pending(thing):
+		if Time.get_ticks_msec() - began > int(LATE_ART_SECONDS * 1000.0):
+			print("[Thumbs] %s: still waiting for its own pictures after %.0f s" % [thing.name, LATE_ART_SECONDS])
+			return false
+		frames += 1
 		await get_tree().process_frame
-	print("[Thumbs] %s: still waiting for its own pictures after %d frames, taken as it is" % [thing.name, LATE_ART_FRAMES])
+	if frames > 0:
+		print("[Thumbs] %s: its own pictures were in after %d frame(s), %d ms" % [
+			thing.name if is_instance_valid(thing) else "(gone)", frames, Time.get_ticks_msec() - began])
+	return true
 
 
 static func _art_pending(thing: Node3D) -> bool:
@@ -3043,7 +3061,11 @@ func stand_for_picture(thing: Node3D, stage: Node3D) -> bool:
 		await get_tree().process_frame
 	if not is_instance_valid(thing):
 		return false
-	await _await_late_art(thing)
+	if not await _await_late_art(thing):
+		# Its pictures never came: it is not shown as it is.
+		if is_instance_valid(thing):
+			thing.queue_free()
+		return false
 	if not is_instance_valid(thing):
 		return false
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
