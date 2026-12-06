@@ -408,7 +408,10 @@ host's to change: `ModSessionPlan`); **a MOUNTED
 pack's file is never replaced or deleted in-session** — the move is written to
 `user://mods.json` and made by `_apply_pending` at the next launch, before discovery.
 mod.io uploads are **zip only**, and `pack_mod.gd` refuses a mod with no 16:9
-`thumbnail.png` (the loader still accepts old packs). `mod_browser_tests`; how the tab
+`thumbnail.png` (the loader still accepts old packs). **A mod.io file's changelog says WHAT
+CHANGED, never the version number again**: `modio_upload.py` writes "Version <v>." unless it is
+given `--changelog "<what changed>"`, so pass one on every upload (per pack where they differ:
+what was added, fixed or rebuilt, in a player's words). `mod_browser_tests`; how the tab
 looks is `DevTools/mods/mods_view_probe` (windowed; `-- --live` for the real catalogue). A
 real download was measured 2026-10-06 (`DevTools/mods/modio_live_probe`, needs the network).
 A real PACK is still OWED — never present the fake-server cases as that.
