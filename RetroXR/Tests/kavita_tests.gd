@@ -35,7 +35,7 @@ func _ready() -> void:
 	_cache()
 	_art()
 	await _art_retry()
-	_tiles()
+	await _tiles()
 	await _stream()
 	_finish()
 
@@ -458,6 +458,29 @@ func _tiles() -> void:
 	b._bind_series_tile(tile, 0)
 	_ok((tile.pressed.get_connections()[0]["callable"] as Callable).get_method() == &"_open_series",
 		"tiles/ a series' tile opens the series")
+
+	# The header's button: rows in place of tiles, from what the page holds.
+	var was_tiles := AppPrefs.book_tiles
+	b._page = "books"
+	b._books_all = [comic, epub, kept]
+	b._make_list("book")
+	b._set_tiled(false)
+	_ok(b._list.row_height == KavitaBrowser.ROW_HEIGHT and is_zero_approx(b._list.gap.x) and b._list.get_row_count() == 3
+		and not AppPrefs.book_tiles, "tiles/ the header's button shows the same books as rows, and that is remembered")
+	_eq(b._view_btn.text, String.chr(MenuIcons.VIEW_TILES), "tiles/ and then offers the tiles")
+	b._set_tiled(true)
+	_ok(b._list.gap.x > 0.0 and b._list.get_row_count() == 3, "tiles/ pressed again, they are tiles")
+	AppPrefs.set_book_tiles(was_tiles)
+	# The header can be kept somewhere that does not scroll with the list.
+	var pinned := VBoxContainer.new()
+	add_child(pinned)
+	b.pin_head(pinned)
+	_ok(b._filter.is_inside_tree() and pinned.is_ancestor_of(b._filter) and not b.is_ancestor_of(b._filter),
+		"tiles/ a pinned header is out of the browser, in the box it was given")
+	b.free()
+	await get_tree().process_frame
+	_eq(pinned.get_child_count(), 0, "tiles/ and goes when the browser does")
+	pinned.queue_free()
 
 	DirAccess.remove_absolute(str(kept.path).get_base_dir())
 	holder.queue_free()

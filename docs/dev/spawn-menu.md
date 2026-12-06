@@ -532,6 +532,11 @@ the tile's box, and pressed, it flies out to the room.
   `AppPrefs.books_source`. The browser stays in the tree on the folder's side, hidden
   (`KavitaBrowser.shown`), so a download carries on, and asks its server nothing until its
   side is opened. Not set up, there are no chips. `spawn_menu_tests books_sides/`.
+- **The Books tab's head does not scroll** (2026-12-06): the tab is a box of `Head` (the
+  two sides' chips, then Kavita's back / title / reload / tiles-or-rows / filter / status,
+  `KavitaBrowser.pin_head`) over the `List` scroll, as the games' toolbar is kept above the
+  games. Kavita's header button swaps tiles for rows from what the page already holds
+  (`AppPrefs.book_tiles`, `_set_tiled`); a theme without tiles has rows and no button.
 - **Kavita's pages on the Books tab are the same tiles** (`KavitaBrowser`, 2026-12-06): the
   libraries, a library's series under their covers and a series' books, one pooled grid a
   page. A book's tile says where the book is as a game's does: its cover with a keep-a-copy

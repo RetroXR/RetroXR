@@ -53,6 +53,15 @@ var shown := true:
 	set(value):
 		shown = value
 		visible = shown and _config.is_configured()
+		if is_instance_valid(_head):
+			_head.visible = visible
+
+## Back, the title, reload, the tiles-or-rows button, the filter or search and
+## the status line: one box, so the Books tab can keep it above its scrolling
+## list as the games' toolbar is kept (pin_head). Until it is pinned it is this
+## node's first child, and the page scrolls away under nothing.
+var _head: VBoxContainer
+var _view_btn: Button
 
 ## Tiles (the theme's `spawn_tiles`), read once as the browser is built: the
 ## menu is built again for another theme.
@@ -93,8 +102,12 @@ var _delete_armed := 0
 
 
 func _ready() -> void:
-	_tiled = MenuTheme.flag(&"spawn_tiles")
+	_tiled = MenuTheme.flag(&"spawn_tiles") and AppPrefs.book_tiles
 	add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	_head = VBoxContainer.new()
+	_head.name = "KavitaHead"
+	_head.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	add_child(_head)
 	_art = KavitaArtCache.new()
 	add_child(_art)
 	_art.art_ready.connect(func(_kind: String, _id: int, _tex: Texture2D) -> void:
@@ -103,7 +116,7 @@ func _ready() -> void:
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
-	add_child(header)
+	_head.add_child(header)
 	_back = Button.new()
 	_back.add_theme_font_override("font", MenuIcons.symbols())
 	_back.text = "%s  Back" % String.chr(MenuIcons.BACK)
@@ -138,18 +151,29 @@ func _ready() -> void:
 	_reload.tooltip_text = "Reload from Kavita"
 	_reload.pressed.connect(_reload_page)
 	header.add_child(_reload)
-	add_child(HSeparator.new())
+	# Tiles or rows, as the games' toolbar has it; only a theme with tiles has both.
+	_view_btn = Button.new()
+	_view_btn.theme_type_variation = &"QuietButton"
+	_view_btn.focus_mode = Control.FOCUS_NONE
+	_view_btn.add_theme_font_override("font", MenuIcons.symbols())
+	_view_btn.add_theme_font_size_override("font_size", 24)
+	_view_btn.custom_minimum_size = Vector2(64, 52)
+	_view_btn.visible = MenuTheme.flag(&"spawn_tiles")
+	_view_btn.pressed.connect(func() -> void: _set_tiled(not _tiled))
+	header.add_child(_view_btn)
+	_say_view()
+	_head.add_child(HSeparator.new())
 
 	_filter = LineEdit.new()
 	_filter.clear_button_enabled = true
 	_filter.custom_minimum_size = Vector2(0, 52)
 	_filter.text_changed.connect(func(_t: String) -> void: _apply_filter())
-	add_child(_filter)
+	_head.add_child(_filter)
 
 	# A search over every library, on the home page: the Games tab's search bar.
 	_search_row = HBoxContainer.new()
 	_search_row.add_theme_constant_override("separation", 8)
-	add_child(_search_row)
+	_head.add_child(_search_row)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search Kavita…"
 	_search.clear_button_enabled = true
@@ -166,7 +190,8 @@ func _ready() -> void:
 	_status = Label.new()
 	_status.theme_type_variation = &"HintLabel"
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_status)
+	_status.visible = false
+	_head.add_child(_status)
 
 	_tiles = GridContainer.new()
 	_tiles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -178,11 +203,66 @@ func _ready() -> void:
 	refresh()
 
 
+## Keep the header (back, title, buttons, filter, status) in `host`, outside the
+## list's scroll, so it stays in view while the tiles scroll under it.
+func pin_head(host: Control) -> void:
+	if not is_instance_valid(_head) or _head.get_parent() == host:
+		return
+	_head.get_parent().remove_child(_head)
+	host.add_child(_head)
+	_head.visible = visible
+
+
+func _notification(what: int) -> void:
+	# Pinned elsewhere, the header is no child of this node: it goes with it.
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_head) and _head.get_parent() != self:
+		_head.queue_free()
+
+
+## The status line, which takes no room while it has nothing to say: empty, it
+## was a gap between the filter and the tiles.
+func _say(text: String) -> void:
+	_status.text = text
+	_status.visible = not text.is_empty()
+
+
+func _say_view() -> void:
+	_view_btn.text = String.chr(MenuIcons.VIEW_LIST if _tiled else MenuIcons.VIEW_TILES)
+	_view_btn.tooltip_text = "Show these as a list" if _tiled else "Show these as tiles"
+
+
+## Tiles or rows (the header's button): the page is laid out again from what it
+## already holds, nothing is asked of the server.
+func _set_tiled(on: bool) -> void:
+	if on == _tiled:
+		return
+	_tiled = on
+	AppPrefs.set_book_tiles(on)
+	_say_view()
+	print("[Kavita] %s shown as %s" % [_page, "tiles" if on else "a list"])
+	if is_instance_valid(_list):
+		_list.queue_free()
+	_list = null
+	for child in _tiles.get_children():
+		child.queue_free()
+	_tiles.visible = _page == "home" and not _tiled
+	match _page:
+		"home":
+			_build_tiles()
+		"series", "search":
+			_make_list("series")
+			_apply_filter()
+		"books":
+			_make_list("book")
+			_apply_filter()
+
+
 ## Read the settings again. Called by SpawnView each time the Books tab is built,
 ## so a server or key changed under OPTIONS shows here without a restart.
 func refresh() -> void:
 	_config.load_config()
 	visible = shown and _config.is_configured()
+	_head.visible = visible
 	# Not on show: the server is asked for nothing until its side is opened.
 	if not visible:
 		return
@@ -215,7 +295,7 @@ func _set_page(page: String, title: String) -> void:
 		_list.queue_free()
 	_list = null
 	_rows.clear()
-	_status.text = ""
+	_say("")
 
 
 func _go_back() -> void:
@@ -246,12 +326,12 @@ func _show_home() -> void:
 		_build_tiles()
 		return
 	var token := _load_token
-	_status.text = "Loading libraries…"
+	_say("Loading libraries…")
 	var res: Dictionary = await KavitaClient.request_json(self, _config, "/api/Library/libraries")
 	if token != _load_token:
 		return
 	if not res.ok or not (res.data is Array):
-		_status.text = "Could not load libraries: %s." % KavitaClient.describe_error(res)
+		_say("Could not load libraries: %s." % KavitaClient.describe_error(res))
 		return
 	_libraries = res.data
 	print("[Kavita] %d librar%s" % [_libraries.size(), "y" if _libraries.size() == 1 else "ies"])
@@ -264,7 +344,7 @@ func _show_home() -> void:
 
 
 func _build_tiles() -> void:
-	_status.text = "" if not _libraries.is_empty() else "This Auth Key can see no libraries."
+	_say("" if not _libraries.is_empty() else "This Auth Key can see no libraries.")
 	if _tiled:
 		if not is_instance_valid(_list):
 			_make_list("library")
@@ -300,13 +380,13 @@ func _show_search(query: String) -> void:
 	_make_list("series")
 	_series_all.clear()
 	var token := _load_token
-	_status.text = "Searching…"
+	_say("Searching…")
 	var res: Dictionary = await KavitaClient.request_json(self, _config,
 		"/api/Search/search?queryString=%s&includeChapterAndFiles=false" % q.uri_encode())
 	if token != _load_token:
 		return
 	if not res.ok or not (res.data is Dictionary):
-		_status.text = "Search failed: %s." % KavitaClient.describe_error(res)
+		_say("Search failed: %s." % KavitaClient.describe_error(res))
 		return
 	# A search result names its series as seriesId; the series page reads id.
 	for hit: Dictionary in (res.data as Dictionary).get("series", []):
@@ -314,7 +394,7 @@ func _show_search(query: String) -> void:
 			"libraryId": int(hit.get("libraryId", 0)), "libraryName": str(hit.get("libraryName", ""))})
 	print("[Kavita] search '%s': %d series" % [q, _series_all.size()])
 	_apply_filter()
-	_status.text = "" if not _series_all.is_empty() else "Nothing on Kavita matches."
+	_say("" if not _series_all.is_empty() else "Nothing on Kavita matches.")
 
 
 func _library_by_id(id: int) -> Dictionary:
@@ -350,7 +430,7 @@ func _open_library(library: Dictionary) -> void:
 	_make_list("series")
 	_series_all.clear()
 	var token := _load_token
-	_status.text = "Loading series…"
+	_say("Loading series…")
 	# Pages of a hundred, the list filling as each lands: a large library is
 	# thousands of series.
 	var page := 1
@@ -362,7 +442,7 @@ func _open_library(library: Dictionary) -> void:
 		if token != _load_token:
 			return
 		if not res.ok or not (res.data is Array):
-			_status.text = "Could not load series: %s." % KavitaClient.describe_error(res)
+			_say("Could not load series: %s." % KavitaClient.describe_error(res))
 			return
 		_series_all.append_array(res.data)
 		_apply_filter()
@@ -371,7 +451,7 @@ func _open_library(library: Dictionary) -> void:
 		page += 1
 	print("[Kavita] %s: %d series (library type %s%s)" % [_title.text, _series_all.size(),
 		str(library.get("type", "?")), ", manga: right to left" if int(library.get("type", -1)) == LIBRARY_MANGA else ""])
-	_status.text = "" if not _series_all.is_empty() else "No series in this library."
+	_say("" if not _series_all.is_empty() else "No series in this library.")
 
 
 func _open_series(series: Dictionary) -> void:
@@ -385,13 +465,13 @@ func _open_series(series: Dictionary) -> void:
 	_make_list("book")
 	_books_all.clear()
 	var token := _load_token
-	_status.text = "Loading books…"
+	_say("Loading books…")
 	var res: Dictionary = await KavitaClient.request_json(self, _config,
 		"/api/Series/volumes?seriesId=%d" % int(series.get("id", 0)))
 	if token != _load_token:
 		return
 	if not res.ok or not (res.data is Array):
-		_status.text = "Could not load books: %s." % KavitaClient.describe_error(res)
+		_say("Could not load books: %s." % KavitaClient.describe_error(res))
 		return
 	var skipped := 0
 	for volume: Dictionary in res.data:
@@ -405,7 +485,7 @@ func _open_series(series: Dictionary) -> void:
 	_name_apart(_books_all)
 	_apply_filter()
 	# It said "Loading books…" for as long as the page was open.
-	_status.text = "" if not _books_all.is_empty() else "No books here that RetroXR can open."
+	_say("" if not _books_all.is_empty() else "No books here that RetroXR can open.")
 
 
 ## One row's worth of a chapter, or {} for a format the reader cannot open.

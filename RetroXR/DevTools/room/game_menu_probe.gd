@@ -1214,6 +1214,25 @@ func _shoot_kavita(menu: Control) -> void:
 	await _settle(600)
 	print("[gamemenu] kavita series '%s': %d book(s)" % [browser._series.get("name", ""), browser._books_all.size()])
 	await _shoot("kavita_books")
+	# Scrolled: the chips and the header stay where they are. Then as rows, by
+	# the header's button, and back.
+	var scroll: Node = browser.get_parent()
+	while scroll != null and not (scroll is ScrollContainer):
+		scroll = scroll.get_parent()
+	if scroll != null:
+		(scroll as ScrollContainer).scroll_vertical = 260
+		await _settle(60)
+		print("[gamemenu] kavita scrolled to %d" % (scroll as ScrollContainer).scroll_vertical)
+		await _shoot("kavita_scrolled")
+		(scroll as ScrollContainer).scroll_vertical = 0
+	if browser._view_btn.visible:
+		var tiles := AppPrefs.book_tiles
+		browser._view_btn.pressed.emit()
+		await _settle(120)
+		await _shoot("kavita_rows")
+		browser._view_btn.pressed.emit()
+		AppPrefs.set_book_tiles(tiles)
+		await _settle(120)
 	if not _kavita_keep or browser._books_all.is_empty():
 		return
 	var book: Dictionary = browser._books_all[0]

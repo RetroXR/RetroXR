@@ -293,6 +293,9 @@ var menu_theme: String = ""
 const BOOKS_LOCAL := "local"
 const BOOKS_KAVITA := "kavita"
 var books_source: String = BOOKS_LOCAL
+## Kavita's series and books as tiles (in a theme that has them), or as rows:
+## the button in its header, as the games' toolbar has for games.
+var book_tiles: bool = true
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -361,6 +364,14 @@ func set_system_hidden(systemid: String, hidden: bool) -> void:
 
 ## Show the cases in SPAWN > Objects or not, save it, and say so. False when the save did not land.
 ## Choose a menu theme. True when it was saved.
+func set_book_tiles(on: bool) -> void:
+	if on == book_tiles:
+		return
+	book_tiles = on
+	var saved := save_prefs()
+	print("[Prefs] Kavita's books shown as %s%s" % ["tiles" if on else "a list", "" if saved else " (NOT saved)"])
+
+
 func set_books_source(source: String) -> void:
 	if source == books_source or source not in [BOOKS_LOCAL, BOOKS_KAVITA]:
 		return
@@ -733,6 +744,7 @@ func load_prefs() -> void:
 	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
 	tile_copies_kept    = clampi(int(data.get("tile_copies_kept", tile_copies_kept)), TILE_COPIES_LEAST, TILE_COPIES_MOST)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
+	book_tiles          = JsonStore.get_bool(data, "book_tiles", book_tiles)
 	var books := JsonStore.get_string(data, "books_source", books_source)
 	books_source = books if books in [BOOKS_LOCAL, BOOKS_KAVITA] else BOOKS_LOCAL
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
@@ -805,6 +817,7 @@ func _prefs_dict() -> Dictionary:
 		"tile_copies_kept":  tile_copies_kept,
 		"menu_theme":        menu_theme,
 		"books_source":      books_source,
+		"book_tiles":        book_tiles,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

@@ -3174,11 +3174,15 @@ func _group_books_sides() -> void:
 	_spawned.append(view)
 	view._books_vbox = VBoxContainer.new()
 	scroll.add_child(view._books_vbox)
+	# What the tab keeps above its scrolling list.
+	view._books_head = VBoxContainer.new()
+	add_child(view._books_head)
+	_spawned.append(view._books_head)
 
 	# Not set up: the tab is the folder's alone, as it was.
 	KavitaConfig.new().save_config()
 	view._populate_books_tab()
-	_ok(view._books_vbox.get_node_or_null("BookSources") == null and not view._kavita_browser.visible,
+	_ok(view._books_head.get_node_or_null("BookSources") == null and not view._kavita_browser.visible,
 		"books_sides/without Kavita set up there are no chips and no Kavita")
 
 	# Set up (a server nothing listens on): two chips, the folder's side on.
@@ -3188,7 +3192,7 @@ func _group_books_sides() -> void:
 	cfg.auth_key = "sides"
 	cfg.save_config()
 	view._populate_books_tab()
-	var chips := view._books_vbox.get_node_or_null("BookSources")
+	var chips := view._books_head.get_node_or_null("BookSources")
 	var local := chips.get_node_or_null(AppPrefs.BOOKS_LOCAL) as Button if chips != null else null
 	var kavita := chips.get_node_or_null(AppPrefs.BOOKS_KAVITA) as Button if chips != null else null
 	if local == null or kavita == null:
@@ -3204,7 +3208,7 @@ func _group_books_sides() -> void:
 		kavita.pressed.emit()
 		for f in 3:
 			await get_tree().process_frame
-		chips = view._books_vbox.get_node_or_null("BookSources")
+		chips = view._books_head.get_node_or_null("BookSources")
 		var folder_things := 0
 		for child: Node in view._books_vbox.get_children():
 			# The folder's side is its tiles, its rows, or the line saying it is empty.
@@ -3213,6 +3217,9 @@ func _group_books_sides() -> void:
 		_ok(AppPrefs.books_source == AppPrefs.BOOKS_KAVITA and view._kavita_browser == browser and browser.visible
 			and folder_things == 0, "books_sides/the Kavita chip shows Kavita alone, in the same browser",
 			"%d thing(s) of the folder left" % folder_things)
+		_ok(chips != null and chips.get_parent() == view._books_head and browser._head.get_parent() == view._books_head
+			and chips.get_index() < browser._head.get_index(),
+			"books_sides/the chips and Kavita's header are above the list, not scrolled with it")
 		_ok(chips != null and (chips.get_node(AppPrefs.BOOKS_KAVITA) as Button).button_pressed
 			and not (chips.get_node(AppPrefs.BOOKS_LOCAL) as Button).button_pressed,
 			"books_sides/and its chip is the one that is on")

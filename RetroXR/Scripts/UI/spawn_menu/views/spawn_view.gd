@@ -199,6 +199,9 @@ var _controllers_vbox: VBoxContainer = null
 var _power_vbox: VBoxContainer
 var _objects_vbox: VBoxContainer
 var _books_vbox: VBoxContainer = null
+## What stays above the Books tab's scrolling list: the two sides' chips and
+## Kavita's header, as the games' toolbar stays above the games.
+var _books_head: VBoxContainer = null
 var _kavita_browser: KavitaBrowser = null
 ## The TVs tab's rows. Kept so a mod applied mid-session can add its cabinets.
 var _tvs_vbox: VBoxContainer = null
@@ -448,9 +451,18 @@ func _build() -> void:
 	Mods.mods_applied.connect(_on_mods_applied)
 
 	# Books tab — lists PDFs from the books root directory
+	var books_tab := VBoxContainer.new()
+	books_tab.name = "Books"
+	books_tab.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	tabs.add_child(books_tab)
+	_books_head = VBoxContainer.new()
+	_books_head.name = "Head"
+	_books_head.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	books_tab.add_child(_books_head)
 	var books_scroll := ScrollContainer.new()
-	books_scroll.name = "Books"
-	tabs.add_child(books_scroll)
+	books_scroll.name = "List"
+	books_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	books_tab.add_child(books_scroll)
 	_spawn_tab_scrolls.append(books_scroll)
 	MenuStyle.fat_vscroll_bar(books_scroll)
 	_books_vbox = VBoxContainer.new()
@@ -3187,9 +3199,11 @@ func _populate_books_tab() -> void:
 	if is_instance_valid(_kavita_browser) and _kavita_browser.get_parent() == _books_vbox:
 		_books_vbox.remove_child(_kavita_browser)
 	# Out now, not at the frame's end: the new row is found by this name.
-	var old_chips := _books_vbox.get_node_or_null("BookSources")
+	# Above the list where the tab has a head (a suite's bare list has none).
+	var head: Control = _books_head if is_instance_valid(_books_head) else _books_vbox
+	var old_chips := head.get_node_or_null("BookSources")
 	if old_chips != null:
-		_books_vbox.remove_child(old_chips)
+		head.remove_child(old_chips)
 		old_chips.queue_free()
 	_clear_vbox(_books_vbox)
 	# With Kavita set up the tab has two sides, picked on a row of chips under
@@ -3216,7 +3230,8 @@ func _populate_books_tab() -> void:
 				AppPrefs.set_books_source(str(side[0]))
 				_populate_books_tab.call_deferred())
 			chips.add_child(chip)
-		_books_vbox.add_child(chips)
+		head.add_child(chips)
+		head.move_child(chips, 0)
 	var books: Array[Dictionary] = []
 	if not on_kavita:
 		books = RomLibrary.scan_books()
@@ -3252,6 +3267,8 @@ func _populate_books_tab() -> void:
 		_kavita_browser.shown = on_kavita
 		_books_vbox.add_child(_kavita_browser)
 		_kavita_browser.refresh()
+	if is_instance_valid(_books_head):
+		_kavita_browser.pin_head(_books_head)
 	print("[SpawnView] Books: %s" % ("Kavita's side" if on_kavita else
 		("the books folder, Kavita on the other chip" if two_sides else "the books folder")))
 
