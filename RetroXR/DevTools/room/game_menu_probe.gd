@@ -1070,6 +1070,18 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			view._options_anchor = Rect2(frame.origin, held.size * frame.get_scale())
 			view._fit_options_card()
 			await _settle(40)
+			# A card of picture choices (a console's colors): until each has its
+			# picture, or a minute, and how many never got one.
+			var waiting := 0
+			for i in 3600:
+				waiting = 0
+				for blank: Node in (view._spawn_options_panel as Node).find_children("Blank", "Panel", true, false):
+					if (blank as Control).visible:
+						waiting += 1
+				if waiting == 0:
+					break
+				await get_tree().process_frame
+			print("[gamemenu] options card: %d choices still without a picture" % waiting)
 			var popout: Node3D = view._options_popout
 			print("[gamemenu] options card: made=%s visible=%s size=%s on_card=%s" % [popout != null,
 				popout != null and popout.visible, popout._viewport.viewport_size if popout != null else Vector2.ZERO,

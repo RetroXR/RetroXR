@@ -4409,7 +4409,9 @@ func _show_region_spawn_options(row: Dictionary) -> void:
 	var chosen := {"v": _power_row_default(row)}
 	vbox.add_child(MenuStyle.header("Outlet Region"))
 	var group := ButtonGroup.new()
-	var list := MenuStyle.vbox(8)
+	# On the card each model is a picture of it; on the page over the menu, a row.
+	var pictures := _card_pictures()
+	var list: Container = _picture_flow("Variants") if pictures else MenuStyle.vbox(8)
 	list.name = "Variants"
 	vbox.add_child(list)
 	var make_default := MenuStyle.row_button("  MAKE DEFAULT", 22, 0, 64, false)
@@ -4420,17 +4422,26 @@ func _show_region_spawn_options(row: Dictionary) -> void:
 		make_default.disabled = is_default
 		make_default.text = "  DEFAULT FOR THIS ROW" if is_default else "  MAKE DEFAULT"
 	for v: Dictionary in row.get("variants", []):
-		var tile := Button.new()
+		var tile: Button = null
 		var kind := MainsRegions.plug_type(str(v.get("plug", "")))
-		tile.text = "  %s    %s%s" % [PowerSpawnRows.mark_of(v), str(v["label"]),
-			"  (%s)" % kind if not kind.is_empty() else ""]
-		tile.custom_minimum_size = Vector2(0, 64)
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tile.add_theme_font_override("font", MenuIcons.symbols())
-		tile.add_theme_font_size_override("font_size", 22)
-		tile.toggle_mode = true
-		tile.button_group = group
+		if pictures:
+			# The region's outlet glyph leads the name, as it does on the row.
+			var shown := _picture_choice("%s %s%s" % [PowerSpawnRows.mark_of(v), str(v["label"]),
+				" (%s)" % kind if not kind.is_empty() else ""], str(v.get("token", "")),
+				Color(0, 0, 0, 0), group, "%s (%s)" % [str(row.get("label", "")), str(v["label"])])
+			(shown.get_node("Caption") as Label).add_theme_font_override("font", MenuIcons.symbols())
+			tile = shown
+		else:
+			tile = Button.new()
+			tile.text = "  %s    %s%s" % [PowerSpawnRows.mark_of(v), str(v["label"]),
+				"  (%s)" % kind if not kind.is_empty() else ""]
+			tile.custom_minimum_size = Vector2(0, 64)
+			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			tile.add_theme_font_override("font", MenuIcons.symbols())
+			tile.add_theme_font_size_override("font_size", 22)
+			tile.toggle_mode = true
+			tile.button_group = group
 		tile.button_pressed = str(v["id"]) == str((chosen["v"] as Dictionary).get("id", ""))
 		tile.pressed.connect(func() -> void:
 			chosen["v"] = v
@@ -5175,6 +5186,49 @@ func _held_tile_rect() -> Rect2:
 	return Rect2(middle.get_center(), Vector2.ZERO)
 
 
+## Are a held card's choices pictures of what each gives? On the pop-out card,
+## where a tile was held to ask; the page laid over the menu (Classic, a flat
+## scene) keeps its painted bars.
+func _card_pictures() -> bool:
+	return _thumbs != null and _on_options_card()
+
+
+## One choice on a held tile's card, as a picture of what it gives: the spawn
+## token's own picture, the one its menu tile wears (shipped, a mod's, or baked
+## here), landing through _fill_spawn_tiles like any tile's. Until there is one,
+## and for a thing none is made of, a square of `color`. `said` is what the
+## loading screen calls the thing if it has to be built.
+func _picture_choice(label: String, token: String, color: Color, group: ButtonGroup, said := "") -> CartBodyTile:
+	var tile := CartBodyTile.create(label, group)
+	tile.plain(color)
+	if token.is_empty():
+		return tile
+	if not said.is_empty() and MenuThumbBaker.token_name(token) != said:
+		MenuThumbBaker.name_token(token, said)
+	var art := tile.picture()
+	if not _spawn_tile_art.has(token):
+		_spawn_tile_art[token] = []
+	(_spawn_tile_art[token] as Array).append(art)
+	art.tree_exiting.connect(func() -> void:
+		if _spawn_tile_art.has(token):
+			(_spawn_tile_art[token] as Array).erase(art))
+	var tex := _thumbs.get_or_request_token(token, _bake_shipped)
+	tile.show_texture(tex)
+	if tex == null:
+		print("[Menu] options card: %s (%s) has no picture yet, asked for" % [label, token])
+	return tile
+
+
+## The box a card's picture choices wrap in.
+static func _picture_flow(p_name: String) -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	flow.name = p_name
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	return flow
+
+
 ## A button painted in the colour it stands for. `group` makes it one of a set
 ## of which the chosen one wears a bright border.
 static func _swatch_button(text: String, color: Color, group: ButtonGroup = null) -> Button:
@@ -5656,19 +5710,36 @@ func _show_model_spawn_options(systemid: String, item: Dictionary, base: String 
 
 	vbox.add_child(MenuStyle.header("Color"))
 	var group := ButtonGroup.new()
-	var grid := GridContainer.new()
-	grid.name = "Variants"
-	grid.columns = 4
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	# On the card each color is a picture of the thing in it; on the page over
+	# the menu, a bar painted that color.
+	var pictures := _card_pictures()
+	var grid: Container = null
+	if pictures:
+		grid = _picture_flow("Variants")
+	else:
+		var bars := GridContainer.new()
+		bars.name = "Variants"
+		bars.columns = 4
+		bars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bars.add_theme_constant_override("h_separation", 10)
+		bars.add_theme_constant_override("v_separation", 10)
+		grid = bars
 	vbox.add_child(grid)
+	print("[Menu] color card: %s, %d colors as %s" % [row_token, variants.size(),
+		"pictures" if pictures else "bars"])
 	for i in variants.size():
 		var variant: Dictionary = variants[i]
 		var id := str(variant.get("id", ""))
-		var swatch := _swatch_button(str(variant.get("label", id)),
-			SystemModelRegistry.variant_color(variant), group)
 		var asked := "" if i == 0 else id
+		var named := str(variant.get("label", id))
+		var swatch: Button = null
+		if pictures:
+			swatch = _picture_choice(named, _in_color(base, asked) if not base.is_empty()
+				else SpawnCatalog.spawn_token(systemid, item, asked),
+				SystemModelRegistry.variant_color(variant), group,
+				"%s (%s)" % [str(item.get("label", "")), named])
+		else:
+			swatch = _swatch_button(named, SystemModelRegistry.variant_color(variant), group)
 		swatch.button_pressed = asked == chosen["variant"]
 		grid.add_child(swatch)
 

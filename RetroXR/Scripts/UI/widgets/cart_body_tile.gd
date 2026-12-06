@@ -13,6 +13,10 @@
 ## Never UPDATE_ALWAYS. The world is made when the first thing arrives: a tile
 ## still waiting for one is a plate and a name.
 ##
+## The other held cards' choices (a console's colors, a cord's regions) are the
+## same tile with a picture made elsewhere: the spawn token's own, the one its
+## menu tile wears (picture(), show_texture(), plain()).
+##
 ## It is a Button whose `text` is the body's name, as ShellSwatch's is its
 ## shell's: found by its text, drawn here (the caption is a Label of its own,
 ## which can wrap and trim).
@@ -139,6 +143,39 @@ func show_thing(p_thing: Node3D, kind := "cartridge") -> void:
 	if _picture.texture == null and _viewport != null:
 		_picture.texture = _viewport.get_texture()
 	redraw()
+
+
+## The tile's picture, for a caller that fills it with a picture made elsewhere
+## (a spawn token's baked one, SpawnMenuSpawnView._picture_choice) and not with a
+## thing stood on stage().
+func picture() -> TextureRect:
+	return _picture
+
+
+## What the tile shows until it has a picture, and for a thing no picture is made
+## of: a square of the color it stands for (a console's plastic). Named "Blank",
+## as a spawn tile's is, so whoever lands the picture puts it away.
+func plain(color: Color) -> void:
+	if color.a <= 0.0 or has_node("Blank"):
+		return
+	var blank := Panel.new()
+	blank.name = "Blank"
+	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blank.add_theme_stylebox_override("panel", MenuStyle.rounded(color, 8))
+	var inset := PICTURE * 0.2
+	blank.position = _picture.position + Vector2(inset, inset)
+	blank.size = Vector2(PICTURE - inset * 2.0, PICTURE - inset * 2.0)
+	blank.visible = _picture.texture == null
+	add_child(blank)
+	move_child(blank, 0)
+
+
+## A picture made elsewhere, or null for none yet (plain() stays).
+func show_texture(tex: Texture2D) -> void:
+	_picture.texture = tex
+	var blank := get_node_or_null("Blank") as Control
+	if blank != null:
+		blank.visible = tex == null
 
 
 ## Draw the thing once more: it changed (a new shell, its label arrived).

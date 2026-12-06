@@ -143,7 +143,20 @@ palette goes through them, never back to painted bars.
 (game_card.png, game_card_body.png, game_card_pick.png; `--add-bodies` adds a palette-only
 body and a no-tint body to the system as two mods would, plain boxes, for the run).
 The probe prints `Lambda capture ... was freed` at quit with or without this card: not this
-card's. The console color, cable and plug questions still use `_swatch_button` bars. One
+card's.
+
+**The color and region cards are pictures too (2026-12-06).** On the pop-out card
+(`_card_pictures`: the card, not the page laid over the menu, which keeps its bars and rows),
+`_show_model_spawn_options` (a console's, pad's, card's or battery's colors) and
+`_show_region_spawn_options` (a cord's or adapter's regions) make each choice a `CartBodyTile`
+through `_picture_choice`: the picture is the choice's own SPAWN TOKEN's, the one its menu tile
+wears (`get_or_request_token`, registered in `_spawn_tile_art` so `_fill_spawn_tiles` lands it),
+so nothing is stood on the card. Until it is in, and where none is made (a headset that puts
+the build off), the tile shows a square of the color (`CartBodyTile.plain`, a child named
+`Blank`). A color with no shipped or saved picture is baked the first time the card is opened (ten of
+an N64's thirteen on a desk, a few seconds). `game_menu_probe -- --system=n64 "--hold=Nintendo 64"` (card.png; it waits
+for the pictures and prints how many never came). The speaker cable's and the extension cable's
+cards (lengths, plug colors) still use `_swatch_button` bars. A headset is OWED. One
 shell choice is ONE color: a front and a back picked apart is not expressible yet. Pointer
 hover on the card in a headset is OWED.
 
