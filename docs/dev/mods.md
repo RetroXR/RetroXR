@@ -935,3 +935,14 @@ launches still hold ONE mod: a mod that hooks a widely used class matches ~150 t
 share with nothing. **A stopped bake leaves its staged copies in `RetroXR/mods/<id>/menu_copies`
 and `_bake_*` folders**: run `take_away(fam)` under `Lock()` (moves them to `--work/_written`)
 and delete `_bake_*`, or the next bake's `bring_back` refuses to start.
+
+**One mod is `--one <id>` (2026-12-06), not the family.** `--only` still runs the list and the
+every-mod pass over all 300 packs, and both are keyed on every pack's contents, so ONE changed
+pack makes them again whatever `--reuse` keeps: `xenu.gbcart` 0.3.0 took an hour to be told it
+has no menu thing at all. `--one` mounts the mod and what it depends on, lists, builds what it
+matches or adds, and compares with the signatures the game ships (`manifest.json`'s `s`, the
+ones a copy's `base` is held to): two or three launches, 50 s for `xenu.gbcart`, the same
+manifest as the family bake wrote. It leaves out what only the family knows and says so per
+thing (`NOT BAKED ... the family bake can`): a thing shaped together with another mod, other
+packs' `noop` for a thing this mod adds, the check against every mod running. Run on a
+body-only mod; the path that writes copies (a mod that adds menu things) has NOT been run.
