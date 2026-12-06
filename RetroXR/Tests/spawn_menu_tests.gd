@@ -62,6 +62,7 @@ func _ready() -> void:
 	await _group_locate()
 	await _group_media_list()
 	await _group_media_tiles()
+	await _group_books_sides()
 	await _group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
@@ -3151,6 +3152,80 @@ func _group_spawn_form() -> void:
 		"%d uses" % tiles.count("SpawnForm.case_first("))
 	_ok(baker.contains("SpawnForm.is_disc(systemid, rom_path)") and ctl.contains("SpawnForm.is_disc(systemid, rom_path)"),
 		"form/the picture and the press ask the same disc rule")
+
+
+# ── books_sides/ — the Books tab's two sides: the folder, and Kavita ──────────
+
+## With Kavita set up the Books tab has a row of two chips under the media's
+## own, and each side has the page to itself. Kavita was under every book of
+## the folder, a long scroll away.
+func _group_books_sides() -> void:
+	if not _wanted("books_sides/"):
+		return
+	var config_path := KavitaConfig.config_path()
+	var saved: Variant = _snapshot_file(config_path)
+	var was := AppPrefs.books_source
+	AppPrefs.books_source = AppPrefs.BOOKS_LOCAL
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(800, 900)
+	add_child(scroll)
+	_spawned.append(scroll)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._books_vbox = VBoxContainer.new()
+	scroll.add_child(view._books_vbox)
+
+	# Not set up: the tab is the folder's alone, as it was.
+	KavitaConfig.new().save_config()
+	view._populate_books_tab()
+	_ok(view._books_vbox.get_node_or_null("BookSources") == null and not view._kavita_browser.visible,
+		"books_sides/without Kavita set up there are no chips and no Kavita")
+
+	# Set up (a server nothing listens on): two chips, the folder's side on.
+	var cfg := KavitaConfig.new()
+	cfg.enabled = true
+	cfg.base_url = "http://127.0.0.1:9"
+	cfg.auth_key = "sides"
+	cfg.save_config()
+	view._populate_books_tab()
+	var chips := view._books_vbox.get_node_or_null("BookSources")
+	var local := chips.get_node_or_null(AppPrefs.BOOKS_LOCAL) as Button if chips != null else null
+	var kavita := chips.get_node_or_null(AppPrefs.BOOKS_KAVITA) as Button if chips != null else null
+	if local == null or kavita == null:
+		_ok(false, "books_sides/with Kavita set up the tab has a chip for each side")
+	else:
+		_ok(local.button_pressed and not kavita.button_pressed and local.theme_type_variation == &"Chip",
+			"books_sides/with Kavita set up the tab has two chips, the folder's on")
+		_ok(not view._kavita_browser.visible and view._kavita_browser._identity.is_empty(),
+			"books_sides/on the folder's side Kavita is hidden and its server is asked for nothing")
+		_ok(view._kavita_browser.get_parent() == view._books_vbox,
+			"books_sides/but its browser is still in the tree, for a download to carry on")
+		var browser := view._kavita_browser
+		kavita.pressed.emit()
+		for f in 3:
+			await get_tree().process_frame
+		chips = view._books_vbox.get_node_or_null("BookSources")
+		var folder_things := 0
+		for child: Node in view._books_vbox.get_children():
+			# The folder's side is its tiles, its rows, or the line saying it is empty.
+			if child != chips and child != view._kavita_browser and not child.is_queued_for_deletion() 					and (child is VirtualRowList or child is Label or child is Button):
+				folder_things += 1
+		_ok(AppPrefs.books_source == AppPrefs.BOOKS_KAVITA and view._kavita_browser == browser and browser.visible
+			and folder_things == 0, "books_sides/the Kavita chip shows Kavita alone, in the same browser",
+			"%d thing(s) of the folder left" % folder_things)
+		_ok(chips != null and (chips.get_node(AppPrefs.BOOKS_KAVITA) as Button).button_pressed
+			and not (chips.get_node(AppPrefs.BOOKS_LOCAL) as Button).button_pressed,
+			"books_sides/and its chip is the one that is on")
+		(chips.get_node(AppPrefs.BOOKS_LOCAL) as Button).pressed.emit()
+		for f in 3:
+			await get_tree().process_frame
+		_ok(AppPrefs.books_source == AppPrefs.BOOKS_LOCAL and not browser.visible,
+			"books_sides/the folder's chip puts Kavita away again")
+	if is_instance_valid(view._kavita_browser):
+		view._kavita_browser.queue_free()
+	AppPrefs.set_books_source(was)
+	AppPrefs.books_source = was
+	_restore_file(config_path, saved)
 
 
 # ── media_tiles/ — a medium is a tile, named by a token of its own ────────────

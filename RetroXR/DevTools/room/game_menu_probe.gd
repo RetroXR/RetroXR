@@ -1136,6 +1136,12 @@ func _shoot_tab(menu: Control, view: Variant, camera: Camera3D) -> void:
 		return
 	await _settle(600)
 	if not _kavita.is_empty():
+		# The folder's side as it is, then Kavita's chip (in memory: the player's
+		# own choice of side is not written over).
+		await _shoot("books_folder")
+		AppPrefs.books_source = AppPrefs.BOOKS_KAVITA
+		view._populate_books_tab()
+		await _settle(60)
 		await _shoot_kavita(menu)
 		return
 	var stages := 0

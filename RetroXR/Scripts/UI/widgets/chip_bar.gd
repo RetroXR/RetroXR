@@ -145,6 +145,18 @@ func _with_arrows(scroll: ScrollContainer, height: int) -> HBoxContainer:
 
 
 func _chip(key: String, text: String, icon: Texture2D, sub: bool, on_press: Callable) -> Button:
+	var btn := plain_chip(text, icon, sub)
+	# Release mode, and the bar sets which chip is on: a Viewport2Din3D click can
+	# arrive as two presses, which would toggle a self-toggling chip back off.
+	btn.pressed.connect(func() -> void: on_press.call())
+	_chips[("sub:" if sub else "") + key] = btn
+	return btn
+
+
+## One chip as the bar draws it, for a row of them that is not a TabContainer's
+## (the Books tab's two sources). Whoever makes it says which is on
+## (`set_pressed_no_signal`), as the bar does for its own.
+static func plain_chip(text: String, icon: Texture2D = null, sub := false) -> Button:
 	var btn := Button.new()
 	btn.theme_type_variation = &"Chip"
 	btn.text = text
@@ -162,10 +174,6 @@ func _chip(key: String, text: String, icon: Texture2D, sub: bool, on_press: Call
 		btn.icon = icon
 		btn.add_theme_constant_override("icon_max_width", height - 12)
 		btn.add_theme_constant_override("h_separation", 8)
-	# Release mode, and the bar sets which chip is on: a Viewport2Din3D click can
-	# arrive as two presses, which would toggle a self-toggling chip back off.
-	btn.pressed.connect(func() -> void: on_press.call())
-	_chips[("sub:" if sub else "") + key] = btn
 	return btn
 
 

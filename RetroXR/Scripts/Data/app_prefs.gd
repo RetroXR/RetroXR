@@ -288,6 +288,11 @@ var tile_copies_kept: int = TILE_COPIES_DEFAULT
 ## before any mod has, and a theme's mod may be switched off for a while. The
 ## menu draws the default in its place and leaves this alone.
 var menu_theme: String = ""
+## Which side of the Books tab was shown last: BOOKS_LOCAL (the books folder) or
+## BOOKS_KAVITA. Only read while Kavita is set up.
+const BOOKS_LOCAL := "local"
+const BOOKS_KAVITA := "kavita"
+var books_source: String = BOOKS_LOCAL
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
 ## soon as it lands. Off, each one waits for its review (what it replaces, what
 ## it needs) and lands switched off, as every download used to. The switch is on
@@ -356,6 +361,14 @@ func set_system_hidden(systemid: String, hidden: bool) -> void:
 
 ## Show the cases in SPAWN > Objects or not, save it, and say so. False when the save did not land.
 ## Choose a menu theme. True when it was saved.
+func set_books_source(source: String) -> void:
+	if source == books_source or source not in [BOOKS_LOCAL, BOOKS_KAVITA]:
+		return
+	books_source = source
+	var saved := save_prefs()
+	print("[Prefs] Books tab shows %s%s" % [source, "" if saved else " (NOT saved)"])
+
+
 func set_menu_theme(theme_id: String) -> bool:
 	if theme_id == menu_theme:
 		return true
@@ -720,6 +733,8 @@ func load_prefs() -> void:
 	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
 	tile_copies_kept    = clampi(int(data.get("tile_copies_kept", tile_copies_kept)), TILE_COPIES_LEAST, TILE_COPIES_MOST)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
+	var books := JsonStore.get_string(data, "books_source", books_source)
+	books_source = books if books in [BOOKS_LOCAL, BOOKS_KAVITA] else BOOKS_LOCAL
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -789,6 +804,7 @@ func _prefs_dict() -> Dictionary:
 		"tiles_build_now":   tiles_build_now,
 		"tile_copies_kept":  tile_copies_kept,
 		"menu_theme":        menu_theme,
+		"books_source":      books_source,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,

@@ -512,6 +512,13 @@ the tile's box, and pressed, it flies out to the room.
   good. `PDFBook.picture_pending()` is now its file still opening or one of its two boards'
   pages; a give-up frees the thing, saves nothing and fails the job for the session
   (`book_tests preview/`). A book's key carries `|cover`, so pictures made before are made again.
+- **The Books tab has two sides while Kavita is set up** (2026-12-06): a row of two chips
+  under the media's own, "On this device" (the books folder) and "Kavita"
+  (`_populate_books_tab`'s `BookSources`, `ChipBar.plain_chip`), each with the page to
+  itself; Kavita was under every book of the folder. The side last shown is
+  `AppPrefs.books_source`. The browser stays in the tree on the folder's side, hidden
+  (`KavitaBrowser.shown`), so a download carries on, and asks its server nothing until its
+  side is opened. Not set up, there are no chips. `spawn_menu_tests books_sides/`.
 - **Kavita's pages on the Books tab are the same tiles** (`KavitaBrowser`, 2026-12-06): the
   libraries, a library's series under their covers and a series' books, one pooled grid a
   page. A book's tile says where the book is as a game's does: its cover with a keep-a-copy

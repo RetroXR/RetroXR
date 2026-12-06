@@ -47,6 +47,13 @@ const PROFILE_RIGHT_TO_LEFT := 1
 ## null in a suite: the tiles then show their covers and nothing stands.
 var tile_host: Object = null
 
+## Whether the Books tab is showing Kavita's side (SpawnMenuSpawnView's chips).
+## Off, the browser stays in the tree, hidden: a download carries on.
+var shown := true:
+	set(value):
+		shown = value
+		visible = shown and _config.is_configured()
+
 ## Tiles (the theme's `spawn_tiles`), read once as the browser is built: the
 ## menu is built again for another theme.
 var _tiled := false
@@ -175,7 +182,8 @@ func _ready() -> void:
 ## so a server or key changed under OPTIONS shows here without a restart.
 func refresh() -> void:
 	_config.load_config()
-	visible = _config.is_configured()
+	visible = shown and _config.is_configured()
+	# Not on show: the server is asked for nothing until its side is opened.
 	if not visible:
 		return
 	var identity := _config.base_url + "\n" + _config.auth_key

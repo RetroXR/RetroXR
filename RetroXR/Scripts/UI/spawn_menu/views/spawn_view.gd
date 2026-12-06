@@ -3186,9 +3186,43 @@ func _populate_books_tab() -> void:
 	# Kept across rebuilds, so a Kavita download carries on while the tab repopulates.
 	if is_instance_valid(_kavita_browser) and _kavita_browser.get_parent() == _books_vbox:
 		_books_vbox.remove_child(_kavita_browser)
+	# Out now, not at the frame's end: the new row is found by this name.
+	var old_chips := _books_vbox.get_node_or_null("BookSources")
+	if old_chips != null:
+		_books_vbox.remove_child(old_chips)
+		old_chips.queue_free()
 	_clear_vbox(_books_vbox)
-	var books := RomLibrary.scan_books()
-	if books.is_empty():
+	# With Kavita set up the tab has two sides, picked on a row of chips under
+	# the media's own: the books folder, and the server. Each has the page to
+	# itself (Kavita was under every book of the folder, a long scroll away).
+	var kavita := KavitaConfig.new()
+	kavita.load_config()
+	var two_sides := kavita.is_configured()
+	var on_kavita := two_sides and AppPrefs.books_source == AppPrefs.BOOKS_KAVITA
+	if two_sides:
+		var chips := HBoxContainer.new()
+		chips.name = "BookSources"
+		chips.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+		for side: Array in [[AppPrefs.BOOKS_LOCAL, "On this device", null],
+				[AppPrefs.BOOKS_KAVITA, "Kavita", MenuIcons.kavita_mark()]]:
+			var chip := ChipBar.plain_chip(str(side[1]), side[2] as Texture2D, true)
+			chip.name = str(side[0])
+			chip.set_pressed_no_signal((side[0] == AppPrefs.BOOKS_KAVITA) == on_kavita)
+			chip.pressed.connect(func() -> void:
+				# Pressed again on the side showing: it stays on, nothing is built again.
+				if AppPrefs.books_source == str(side[0]):
+					chip.set_pressed_no_signal(true)
+					return
+				AppPrefs.set_books_source(str(side[0]))
+				_populate_books_tab.call_deferred())
+			chips.add_child(chip)
+		_books_vbox.add_child(chips)
+	var books: Array[Dictionary] = []
+	if not on_kavita:
+		books = RomLibrary.scan_books()
+	if on_kavita:
+		pass
+	elif books.is_empty():
 		var hint := Label.new()
 		hint.text = "No books found in the books folder."
 		hint.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
@@ -3204,17 +3238,22 @@ func _populate_books_tab() -> void:
 			btn.add_theme_font_size_override("font_size", 24)
 			btn.pressed.connect(spawn_manual_requested.emit.bind(book["path"]))
 			_books_vbox.add_child(btn)
-	_books_vbox.add_child(MenuStyle.spacer(8))
-	# Kavita's libraries under the books on this device, hidden while it is not set up.
+	# Kavita's side. The browser is in the tree on either side (hidden on the
+	# folder's), so a download and its covers carry on; hidden too while Kavita
+	# is not set up.
 	if not is_instance_valid(_kavita_browser):
 		_kavita_browser = KavitaBrowser.new()
 		# A book downloaded from Kavita stands in its tile as a book of this tab does.
 		_kavita_browser.tile_host = self
 		_kavita_browser.book_selected.connect(spawn_kavita_book_requested.emit)
+		_kavita_browser.shown = on_kavita
 		_books_vbox.add_child(_kavita_browser)
 	else:
+		_kavita_browser.shown = on_kavita
 		_books_vbox.add_child(_kavita_browser)
 		_kavita_browser.refresh()
+	print("[SpawnView] Books: %s" % ("Kavita's side" if on_kavita else
+		("the books folder, Kavita on the other chip" if two_sides else "the books folder")))
 
 
 func _populate_videos_tab() -> void:
