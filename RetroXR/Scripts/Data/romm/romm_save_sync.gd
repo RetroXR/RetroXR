@@ -28,6 +28,12 @@ signal conflict_forked(key: String, forked_save_id: String, label: String)
 
 enum Action { NOTHING, PUSH, PULL, CONFLICT }
 
+## Each sync is a job on the Activity page under this prefix + its key: queued
+## while another runs (several games stopping together, a card's saves), then
+## running, then what it did. One that found nothing to move leaves no record,
+## or every flush of a game in play would add a line.
+const ACTIVITY_PREFIX := "romm:save:"
+
 ## Floor on how often one save may be uploaded, as a guard against a core that
 ## rewrites SAVE_RAM constantly. It is NOT the main rate limit — the C++ dirty
 ## check already is, and it fires on emulated frames, so on a slow device
@@ -583,6 +589,7 @@ func enqueue(sram_path: String, rom_id: int, core_name: String,
 		"base_url": config.base_url, "headers": config.auth_headers(),
 		"record": record_for(sram_path).duplicate(),
 	})
+	_say_queued(k, label)
 	_pump()
 
 
@@ -595,6 +602,8 @@ func _pump() -> void:
 	var job: Dictionary = _queue.pop_front()
 	_busy = true
 	_current_key = str(job["key"])
+	Activity.begin(activity_key(_current_key), "sync", _activity_title(job), {
+		"group": "romm:saves", "detail": "Comparing with RomM", "cancel": Callable()})
 	sync_started.emit(str(job["key"]), str(job["label"]))
 	_thread = Thread.new()
 	_thread.start(_worker.bind(job))
@@ -623,6 +632,7 @@ func push_card_save(key: String, rom_id: int, core_name: String, slot: String,
 		"base_url": config.base_url, "headers": config.auth_headers(),
 		"record": (_state.get(key, {}) as Dictionary).duplicate(),
 	})
+	_say_queued(key, label)
 	_pump()
 
 
@@ -813,8 +823,65 @@ func _done(job: Dictionary, action: String, ok: bool, detail: String,
 		save_state()
 		if action == "push" or action == "conflict":
 			_last_upload[k] = Time.get_unix_time_from_system()
+	_say_done(str(job["key"]), action, ok, detail)
 	sync_finished.emit(str(job["key"]), action, ok, detail)
 	_pump()
+
+
+# ── Activity ──────────────────────────────────────────────────────────────────
+
+static func activity_key(key: String) -> String:
+	return ACTIVITY_PREFIX + key
+
+
+static func _activity_title(job: Dictionary) -> String:
+	var label := str(job.get("label", ""))
+	if label.is_empty():
+		label = str(job.get("path", "")).get_file().get_basename()
+	if label.is_empty():
+		label = str(job.get("key", ""))
+	return "Syncing save · %s" % label
+
+
+## A sync that has to wait behind another is on the Activity page from now, with
+## a cancel that takes it out of the queue. One that starts at once is said by
+## _pump alone.
+func _say_queued(key: String, label: String) -> void:
+	if not _busy:
+		return
+	print("[SaveSync] %s queued behind %s (%d waiting)" % [key, _current_key, _queue.size()])
+	Activity.queue(activity_key(key), "sync", _activity_title({"key": key, "label": label}), {
+		"group": "romm:saves", "detail": "Waiting for another sync",
+		"cancel": cancel_queued.bind(key)})
+
+
+func _say_done(key: String, action: String, ok: bool, detail: String) -> void:
+	var akey := activity_key(key)
+	if not ok:
+		Activity.fail(akey, detail if not detail.is_empty() else "Sync failed")
+		return
+	match action:
+		"push":
+			Activity.done(akey, "Uploaded to RomM")
+		"pull":
+			Activity.done(akey, "Downloaded from RomM")
+		"conflict":
+			Activity.done(akey, "Both copies changed: RomM's is kept as a save of its own")
+		_:
+			# Already in step: nothing happened worth a line.
+			Activity.cancelled(akey)
+
+
+## Take a sync that has not started out of the queue (its Activity cancel).
+## The one running is left to finish: it may be halfway through a write.
+func cancel_queued(key: String) -> void:
+	for i in range(_queue.size()):
+		if str(_queue[i]["key"]) == key:
+			_queue.remove_at(i)
+			print("[SaveSync] %s taken out of the queue (%d waiting)" % [key, _queue.size()])
+			Activity.cancelled(activity_key(key))
+			return
+	print("[SaveSync] cancel of %s: not waiting (running or gone)" % key)
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────

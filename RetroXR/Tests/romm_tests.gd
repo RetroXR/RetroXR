@@ -88,6 +88,7 @@ func _ready() -> void:
 	await _test_state_overwrite_and_delete()
 	_test_state_server_only()
 	_test_state_restore()
+	_test_sync_activity()
 	await _test_rom_id_resolve()
 	_test_gamelist_one_entry_per_rom()
 	_test_gamelist_dedupe()
@@ -3090,3 +3091,88 @@ func _test_rom_hasher() -> void:
 	for leaf in ["rom.bin", "empty.bin", "big.bin"]:
 		DirAccess.remove_absolute(dir.path_join(leaf))
 	DirAccess.remove_absolute(dir)
+
+
+# ---------------------------------------------------------------------------
+# Save syncs and state uploads run one at a time. Those waiting behind another
+# were on no page at all (2026-12-05): each is now on the Activity page as
+# queued, cancellable there, and a sync that moved nothing leaves no record.
+# Both services are held "busy" so no thread or request ever starts, and
+# nothing here writes the real ledgers.
+# ---------------------------------------------------------------------------
+
+func _test_sync_activity() -> void:
+	var cfg := RommConfig.new()
+	cfg.enabled = true
+	cfg.base_url = "http://127.0.0.1:1"
+	cfg.token = "x"
+	cfg.backup_enabled = true
+
+	var saves := RommSaveSync.new()
+	saves.config = cfg
+	saves._busy = true
+	saves._current_key = "fceumm/Running/aaa.srm"
+	var path := CoreDownloadManager.default_core_root().path_join("save") 		.path_join("fceumm").path_join("Waiting").path_join("bbb.srm")
+	saves.enqueue(path, 7, "fceumm", "bbb", "Waiting Game")
+	var key := RommSaveSync.key_for(path)
+	var job := Activity.job(RommSaveSync.activity_key(key))
+	_eq(int(job.get("state", -1)), ActivityLog.State.QUEUED,
+		"sync-activity/a save sync waiting its turn is on the Activity page as queued")
+	_ok(str(job.get("title", "")).contains("Waiting Game"), "sync-activity/named by its game",
+		str(job.get("title", "")))
+	_ok((job.get("cancel", Callable()) as Callable).is_valid(), "sync-activity/and can be cancelled there")
+	(job["cancel"] as Callable).call()
+	_eq(saves._queue.size(), 0, "sync-activity/its cancel takes it out of the queue")
+	_ok(Activity.job(RommSaveSync.activity_key(key)).is_empty(), "sync-activity/and off the page")
+
+	saves.push_card_save("card:X/BASLUS-1", 9, "pcsx_rearmed", "BASLUS-1", "Card Game",
+		PackedByteArray([1, 2, 3]))
+	_eq(int(Activity.job(RommSaveSync.activity_key("card:X/BASLUS-1")).get("state", -1)),
+		ActivityLog.State.QUEUED, "sync-activity/a memory card save waiting is queued too")
+	saves.cancel_queued("card:X/BASLUS-1")
+
+	# How a sync that ran ends on the page.
+	var ends := {"push": ActivityLog.State.DONE, "pull": ActivityLog.State.DONE,
+		"conflict": ActivityLog.State.DONE}
+	for action: String in ends:
+		var k := "selftest/" + action
+		Activity.begin(RommSaveSync.activity_key(k), "sync", "t", {})
+		saves._say_done(k, action, true, "")
+		_eq(int(Activity.job(RommSaveSync.activity_key(k)).get("state", -1)), ends[action],
+			"sync-activity/a %s ends done" % action)
+		Activity.dismiss(RommSaveSync.activity_key(k))
+	Activity.begin(RommSaveSync.activity_key("selftest/fail"), "sync", "t", {})
+	saves._say_done("selftest/fail", "push", false, "Cannot reach RomM")
+	var failed := Activity.job(RommSaveSync.activity_key("selftest/fail"))
+	_eq(int(failed.get("state", -1)), ActivityLog.State.FAILED, "sync-activity/a failure stays, failed")
+	_eq(str(failed.get("detail", "")), "Cannot reach RomM", "sync-activity/saying why")
+	Activity.dismiss(RommSaveSync.activity_key("selftest/fail"))
+	Activity.begin(RommSaveSync.activity_key("selftest/same"), "sync", "t", {})
+	saves._say_done("selftest/same", "nothing", true, "")
+	_ok(Activity.job(RommSaveSync.activity_key("selftest/same")).is_empty(),
+		"sync-activity/a sync that moved nothing leaves no line")
+	saves.free()
+
+	var states := RommStateSync.new()
+	states.config = cfg
+	states._busy = true
+	states._current_key = "running"
+	var core := "__state_selftest"
+	var state_path := StatePaths.state_path(core, "Queued Game.nes", _STATE_ID)
+	DirAccess.make_dir_recursive_absolute(state_path.get_base_dir())
+	var f := FileAccess.open(state_path, FileAccess.WRITE)
+	f.store_string("x")
+	f.close()
+	states.enqueue(core, "Queued Game.nes", _STATE_ID, 5)
+	var skey := RommStateSync.key_for(state_path)
+	var sjob := Activity.job(RommStateSync.activity_key(skey))
+	_eq(int(sjob.get("state", -1)), ActivityLog.State.QUEUED,
+		"sync-activity/a state upload waiting its turn is on the Activity page as queued")
+	_ok(str(sjob.get("title", "")).contains("Queued Game"), "sync-activity/named by its game",
+		str(sjob.get("title", "")))
+	states.cancel_queued(skey)
+	_ok(states._queue.is_empty() and Activity.job(RommStateSync.activity_key(skey)).is_empty(),
+		"sync-activity/and its cancel takes it off the queue and the page")
+	DirAccess.remove_absolute(state_path)
+	DirAccess.remove_absolute(state_path.get_base_dir())
+	states.free()

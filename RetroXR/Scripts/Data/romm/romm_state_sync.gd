@@ -30,6 +30,10 @@ signal upload_finished(key: String, ok: bool, detail: String)
 ## A listing came back: state_id -> server record, for one game.
 signal listed(rom_id: int, ok: bool, states: Array, detail: String)
 
+## Each upload is a job on the Activity page under this prefix + its key:
+## queued while another uploads, then running, then backed up or failed.
+const ACTIVITY_PREFIX := "romm:state:"
+
 var config: RommConfig = null
 
 ## Ledger key -> record.
@@ -168,7 +172,13 @@ func enqueue(core_name: String, rom_path: String, state_id: String, rom_id: int)
 		"rom_id": rom_id, "core": core_name,
 		"base_url": config.base_url, "headers": config.auth_headers(),
 		"server_id": int((_state.get(k, {}) as Dictionary).get("server_id", 0)),
+		"title": "Backing up save state · %s" % rom_path.get_file().get_basename(),
 	})
+	if _busy:
+		print("[StateSync] %s queued behind %s (%d waiting)" % [k, _current_key, _queue.size()])
+		Activity.queue(activity_key(k), "sync", str(_queue.back()["title"]), {
+			"group": "romm:states", "detail": "Waiting for another upload",
+			"cancel": cancel_queued.bind(k)})
 	_pump()
 
 
@@ -181,6 +191,8 @@ func _pump() -> void:
 	var job: Dictionary = _queue.pop_front()
 	_busy = true
 	_current_key = str(job["key"])
+	Activity.begin(activity_key(_current_key), "sync", str(job["title"]), {
+		"group": "romm:states", "detail": "Uploading to RomM", "cancel": Callable()})
 	upload_started.emit(_current_key)
 	_thread = Thread.new()
 	_thread.start(_worker.bind(job))
@@ -242,8 +254,28 @@ func _finish(job: Dictionary, ok: bool, server_id: int, detail: String) -> void:
 		push_warning("[StateSync] %s: %s" % [k, detail])
 	_state[k] = rec
 	save_state()
+	if ok:
+		Activity.done(activity_key(k), "Backed up to RomM")
+	else:
+		Activity.fail(activity_key(k), detail if not detail.is_empty() else "Upload failed")
 	upload_finished.emit(k, ok, detail)
 	_pump()
+
+
+static func activity_key(key: String) -> String:
+	return ACTIVITY_PREFIX + key
+
+
+## Take an upload that has not started out of the queue (its Activity cancel).
+## The one running is left to finish.
+func cancel_queued(key: String) -> void:
+	for i in range(_queue.size()):
+		if str(_queue[i]["key"]) == key:
+			_queue.remove_at(i)
+			print("[StateSync] %s taken out of the queue (%d waiting)" % [key, _queue.size()])
+			Activity.cancelled(activity_key(key))
+			return
+	print("[StateSync] cancel of %s: not waiting (running or gone)" % key)
 
 
 # ── Listing and restoring ─────────────────────────────────────────────────────
