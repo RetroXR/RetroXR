@@ -70,6 +70,13 @@ var _menu: Node = null
 var _server_address_label: Label = null
 var _romm_status_label: Label = null
 var _storage_usage_label: Label = null
+## The Storage page's SPACE USED list and CACHES rows (kind -> {size: Label,
+## button: Button}), filled in from one measure on a worker (_measure_storage).
+var _space_used_box: VBoxContainer = null
+var _cache_rows: Dictionary = {}
+var _storage_measuring := false
+var _storage_measure_again := false
+var _cache_total := 0
 ## The Storage page's last scan and which categories are ticked. Held rather than
 ## rescanned on confirm, so what gets deleted is what was shown.
 var _cleanup_panel: VBoxContainer = null
@@ -1184,6 +1191,13 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 	_refresh_storage_usage()
 
 	vbox.add_child(MenuStyle.spacer(16))
+	vbox.add_child(MenuStyle.header("SPACE USED", 20))
+	_space_used_box = VBoxContainer.new()
+	_space_used_box.add_theme_constant_override("separation", 2)
+	_space_used_box.add_child(MenuStyle.label("Counting...", 15, MenuStyle.COLOR_DESC))
+	vbox.add_child(_space_used_box)
+
+	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("MENU TILES", 20))
 	var tiles_saved := MenuStyle.label("Saved on this device: counting...", 15, MenuStyle.COLOR_DESC)
 	var count_tiles := func() -> void:
@@ -1250,6 +1264,13 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 	count_tiles.call()
 
 	vbox.add_child(MenuStyle.spacer(16))
+	vbox.add_child(MenuStyle.header("CACHES", 20))
+	_cache_rows.clear()
+	for kind: String in StorageCaches.ORDER:
+		_add_cache_row(vbox, kind)
+	_measure_storage()
+
+	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("CLEAN UP", 20))
 
 	var scan_row := MenuStyle.hbox(10)
@@ -1289,6 +1310,143 @@ func _add_storage_path(vbox: VBoxContainer, label_text: String, path: String) ->
 	path_lbl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	row.add_child(path_lbl)
 	vbox.add_child(row)
+
+
+## One cache: its name, what it takes, and a Clear that asks twice. Everything
+## in a cache is made again by itself, but each thing made again is a wait, and
+## the shader cache's is a slow launch.
+func _add_cache_row(vbox: VBoxContainer, kind: String) -> void:
+	var row := MenuStyle.hbox(10)
+	var name_lbl := MenuStyle.label(str(StorageCaches.LABELS[kind]), 16, MenuStyle.COLOR_TITLE)
+	name_lbl.custom_minimum_size = Vector2(380, 0)
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(name_lbl)
+	# One line, never wrapped, as the 3D tiles' figure: a wrapped small label is
+	# moved to the hint bar by MenuSettingGrid._floor_labels.
+	var size_lbl := MenuStyle.label("counting...", 15, MenuStyle.COLOR_DESC)
+	size_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	size_lbl.clip_text = true
+	size_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(size_lbl)
+	var btn := Button.new()
+	btn.text = "Clear"
+	btn.custom_minimum_size = Vector2(180, 52)
+	btn.disabled = true
+	var armed := [false]
+	btn.pressed.connect(func() -> void:
+		var why := StorageCaches.busy_reason(kind, get_tree())
+		if not why.is_empty():
+			Activity.note("%s: %s" % [StorageCaches.LABELS[kind], why], ActivityLog.Tone.FAILED,
+				ActivityLog.NOTE_FAIL_SECONDS, "storage")
+			return
+		if not armed[0]:
+			armed[0] = true
+			btn.text = "Press again"
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(btn) and armed[0]:
+					armed[0] = false
+					btn.text = "Clear")
+			return
+		armed[0] = false
+		btn.disabled = true
+		btn.text = "Clearing..."
+		var keep := StorageCaches.keep_for(kind, get_tree())
+		print("[Storage] clearing %s (%d folders kept: in use)" % [kind, keep.size()])
+		var me: WeakRef = weakref(self)
+		BackgroundTask.start(func() -> void:
+			var res := StorageCaches.clear(kind, keep)
+			SpawnMenuOptionsView._cache_cleared.call_deferred(me, kind, res), false, "storage clear " + kind))
+	row.add_child(btn)
+	vbox.add_child(row)
+	_explain(row, str(StorageCaches.EXPLAIN[kind]))
+	_cache_rows[kind] = {"size": size_lbl, "button": btn}
+
+
+static func _cache_cleared(me: WeakRef, kind: String, res: Dictionary) -> void:
+	var removed := int(res["removed"])
+	var text := "Cleared %s: %s" % [str(StorageCaches.LABELS[kind]).to_lower(), ByteSize.human(int(res["freed"]))]
+	if int(res["kept"]) > 0 or int(res["failed"]) > 0:
+		text += ", %d in use kept" % (int(res["kept"]) + int(res["failed"]))
+	Activity.note(text if removed > 0 else "%s: nothing to clear" % StorageCaches.LABELS[kind], ActivityLog.Tone.DONE)
+	var view := me.get_ref() as SpawnMenuOptionsView
+	if kind == StorageCaches.MENU_PICTURES:
+		var loop := Engine.get_main_loop() as SceneTree
+		MenuThumbBaker.forget_saved_pictures(loop)
+	if view != null and is_instance_valid(view):
+		var row: Dictionary = view._cache_rows.get(kind, {})
+		if not row.is_empty() and is_instance_valid(row["button"]):
+			(row["button"] as Button).text = "Clear"
+		view._measure_storage()
+
+
+## Measure every cache, then the SPACE USED list, on a worker: the caches first,
+## a few seconds; the player's data walks every scraped picture and save and is
+## the long one. A press while one is out asks for one more after it.
+func _measure_storage() -> void:
+	if _storage_measuring:
+		_storage_measure_again = true
+		return
+	_storage_measuring = true
+	var me: WeakRef = weakref(self)
+	BackgroundTask.start(func() -> void:
+		var began := Time.get_ticks_msec()
+		var caches := StorageCaches.measure_all()
+		SpawnMenuOptionsView._caches_measured.call_deferred(me, caches, Time.get_ticks_msec() - began)
+		began = Time.get_ticks_msec()
+		var used := StorageCaches.space_used()
+		SpawnMenuOptionsView._space_measured.call_deferred(me, used, Time.get_ticks_msec() - began),
+		false, "storage measure")
+
+
+static func _caches_measured(me: WeakRef, caches: Dictionary, msec: int) -> void:
+	var view := me.get_ref() as SpawnMenuOptionsView
+	if view == null or not is_instance_valid(view):
+		return
+	var total := 0
+	var summary := PackedStringArray()
+	for kind: String in caches:
+		var c: Dictionary = caches[kind]
+		total += int(c["bytes"])
+		summary.append("%s %s" % [kind, ByteSize.human(int(c["bytes"]))])
+		var row: Dictionary = view._cache_rows.get(kind, {})
+		if row.is_empty() or not is_instance_valid(row["size"]):
+			continue
+		var n := int(c["files"])
+		(row["size"] as Label).text = "empty" if n == 0 else "%s, %d file%s" % [ByteSize.human(int(c["bytes"])), n, "" if n == 1 else "s"]
+		var btn := row["button"] as Button
+		if btn.text == "Clear" or btn.text == "Clearing...":
+			btn.text = "Clear"
+			btn.disabled = n == 0
+	view._cache_total = total
+	print("[Storage] caches measured in %d ms: %s" % [msec, ", ".join(summary)])
+
+
+static func _space_measured(me: WeakRef, used: Array, msec: int) -> void:
+	var view := me.get_ref() as SpawnMenuOptionsView
+	if view == null or not is_instance_valid(view):
+		return
+	view._storage_measuring = false
+	if is_instance_valid(view._space_used_box):
+		for child: Node in view._space_used_box.get_children():
+			child.queue_free()
+		var rows: Array = used.duplicate()
+		if view.romm_cache != null:
+			rows.insert(4, ["Downloaded games (RomM)", view.romm_cache.total_bytes()])
+		rows.append(["Caches (below)", view._cache_total])
+		var summary := PackedStringArray()
+		for pair: Array in rows:
+			var line := MenuStyle.hbox(10)
+			var name_lbl := MenuStyle.label(str(pair[0]), 16, MenuStyle.COLOR_TITLE)
+			name_lbl.custom_minimum_size = Vector2(380, 0)
+			line.add_child(name_lbl)
+			line.add_child(MenuStyle.label(ByteSize.human(int(pair[1])), 15, MenuStyle.COLOR_DESC))
+			view._space_used_box.add_child(line)
+			summary.append("%s %s" % [pair[0], ByteSize.human(int(pair[1]))])
+		print("[Storage] space used measured in %d ms: %s" % [msec, ", ".join(summary)])
+	if view._storage_measure_again:
+		view._storage_measure_again = false
+		view._measure_storage()
 
 
 func _refresh_storage_usage() -> void:
@@ -1526,6 +1684,7 @@ func _on_cleanup_removed(res: Dictionary) -> void:
 			_cleanup_selected[kind] = true
 	_rebuild_cleanup_panel()
 	_refresh_storage_usage()
+	_measure_storage()
 
 
 ## Which region's console names the tiles wear. Folders and search are not
@@ -1968,7 +2127,7 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 	# Downloaded books past this go, least recently used first (KavitaCache).
 	var usage := MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
 	var show_usage := func() -> void:
-		usage.text = "Downloaded books use %s of %s" % [ByteSize.human(KavitaCache.usage_bytes()),
+		usage.text = "Downloaded books and covers use %s of %s" % [ByteSize.human(KavitaCache.usage_bytes()),
 			ByteSize.human(cfg.cache_budget_bytes())]
 	_add_options_text_field(vbox, "Download budget (GB)", str(cfg.cache_budget_gb),
 		func(text: String) -> void:

@@ -10,7 +10,8 @@
 ##   browser/  which chapters get a row, what they are named, what they save as
 ##   profile/  which way a book reads: series profile, library profile, default, Manga
 ##   tiles/    a book's tile says where it is, and a copy on the device stands in it
-##   cache/    the download budget removes the least recently used, never a kept one
+##   cache/    the download budget removes the least recently used, never a kept one;
+##             covers count against it and go first
 ##   stream/   a kavita://chapter/<id> book opens off the server with nothing downloaded
 extends "res://Tests/test_suite.gd"
 
@@ -529,6 +530,26 @@ func _cache() -> void:
 	KavitaCache.touch(open_book)
 	var used := JsonStore.read_dict(dir.path_join(KavitaCache.USED_FILE))
 	_ok(float(used.get("3-open.pdf", 0.0)) > 300.0 and not used.has("1-old.cbz"), "cache/ opening a book marks it used; removed ones leave the record")
+	# Covers count against the budget and go before any book (2026-12-06: they
+	# were neither counted nor removed). 800 KB of books + 300 KB of covers under
+	# 900 KB: the covers alone are enough, so every book stays.
+	var covers := dir.path_join(KavitaCache.COVERS_DIR)
+	DirAccess.make_dir_recursive_absolute(covers)
+	for i in 3:
+		var fa := FileAccess.open(covers.path_join("series_%d.img" % i), FileAccess.WRITE)
+		var b := PackedByteArray()
+		b.resize(100 * 1024)
+		fa.store_buffer(b)
+		fa.close()
+	write.call("covers/series_9.img.part", 500)
+	removed = KavitaCache.evict(dir, 900 * 1024, PackedStringArray())
+	_eq(removed, 2, "cache/ covers: two covers go to fit, no book")
+	_ok(FileAccess.file_exists(open_book) and FileAccess.file_exists(fresh), "cache/ covers go before any book")
+	_eq(DirAccess.get_files_at(covers).size(), 2, "cache/ one cover and the partial one are left")
+	_ok(FileAccess.file_exists(covers.path_join("series_9.img.part")), "cache/ a cover being fetched is not removed")
+	for f: String in DirAccess.get_files_at(covers):
+		DirAccess.remove_absolute(covers.path_join(f))
+	DirAccess.remove_absolute(covers)
 	for f: String in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)

@@ -334,6 +334,28 @@ when next asked. The Storage page's descriptions are on the hint bar and as tool
 by `MenuSettingGrid._floor_labels`, so the saved-sizes figure beside the button is one
 unwrapped line.
 
+**SPACE USED and CACHES** (2026-12-06, `StorageCaches`, `storage_caches_tests`). CACHES is one
+row per thing kept only to save time (`StorageCaches.ORDER`: netplay files received, rendered
+book pages, core copies and partial BIOS downloads, menu tile pictures, the mesh cache, Kavita
+covers, mod.io pictures, RA badges + patched Satellaview games, the shader cache, old logs),
+each with its size and a Clear that asks twice; SPACE USED is the player's own data (cores,
+BIOS, saves, states, RomM games, scraped art, Kavita books, prints), measured and never
+offered. Nothing a press takes is the player's. What a press leaves is decided by
+`_clearable`: a core copy under a minute old (it may be between its copy and its load: Core.cpp
+holds a mutex for that window GDScript cannot share), a `.part` under an hour old, the running
+`godot.log`, and every page folder of a book open in the room (`keep_for`, read on the main
+thread from `PDFBook.page_cache_dir()`); netplay files refuse in a session (`busy_reason`).
+Clearing the menu pictures tells every live `MenuThumbBaker` to forget its saved list
+(`forget_saved_pictures`, group `menu_thumb_bakers`). **Sizes are `FileAccess.get_size`, never
+an open**: opening each file was 16 ms a file on Windows (5264 mesh files, 84 s; SPACE USED
+95 s), the static call 0.2 ms (caches 4.5 s, SPACE USED 4.5 s, one desktop library). The
+caches are measured first and filled in, then SPACE USED. Leftover core copies are also swept
+once at launch (`sweep_core_copies_at_launch`, BootScene, before any room), on top of
+Core.cpp's own sweep at every core start. The Vulkan pipeline cache is NOT a row: the engine
+writes it back from memory at quit, so a clear from inside the process does nothing. Windowed
+look: `menu_look_probe --only=OPTIONS --tabs=STORAGE --tab-wait=25 --scrolls=3`. Quest sizes
+and a headset OWED.
+
 ## A spawn flies out of its tile (2026-12-01)
 
 Pressing a tile makes the object as before (`SpawnMenuController._place_spawned`: in the

@@ -4,12 +4,20 @@
 ## a `used.json` of when each book was last downloaded or opened. Over the budget,
 ## the least recently used go first. A book open in the room is never removed,
 ## nor the one just fetched, and only files in that folder are ever touched.
+##
+## The covers the Books tab fetched (KavitaArtCache, `covers/` inside the same
+## folder) count against the same budget and go FIRST, oldest first: one is a
+## few KB fetched again in a moment, a book is a download the player asked for.
+## They were neither counted nor removed, so browsing a big server grew a folder
+## no budget saw (2026-12-06).
 class_name KavitaCache
 extends RefCounted
 
 
 const ROOT := "user://kavita_cache"
 const USED_FILE := "used.json"
+## Covers, in a server's folder (KavitaArtCache writes them).
+const COVERS_DIR := "covers"
 
 
 static func dir_for(config: KavitaConfig) -> String:
@@ -24,12 +32,19 @@ static func touch(path: String) -> void:
 	JsonStore.write_dict(dir.path_join(USED_FILE), used, "KavitaCache")
 
 
-## Bytes the downloaded books take, over every server's folder.
-static func usage_bytes() -> int:
+## Bytes the downloaded books and their covers take, over every server's folder;
+## the books alone with `with_covers` false (OPTIONS > Storage lists the covers
+## as a cache of their own).
+static func usage_bytes(with_covers := true) -> int:
 	var total := 0
 	for sub: String in DirAccess.get_directories_at(ROOT):
-		for f: String in _books_in(ROOT.path_join(sub)):
-			total += _size_of(ROOT.path_join(sub).path_join(f))
+		var dir := ROOT.path_join(sub)
+		for f: String in _books_in(dir):
+			total += _size_of(dir.path_join(f))
+		if not with_covers:
+			continue
+		for f: String in _covers_in(dir):
+			total += _size_of(dir.path_join(COVERS_DIR).path_join(f))
 	return total
 
 
@@ -39,15 +54,40 @@ static func usage_bytes() -> int:
 static func evict(dir: String, budget_bytes: int, keep: PackedStringArray) -> int:
 	var books := _books_in(dir)
 	var used := _read_used(dir)
+	var covers := _covers_in(dir)
 	var total := 0
 	for f: String in books:
 		total += _size_of(dir.path_join(f))
+	for f: String in covers:
+		total += _size_of(dir.path_join(COVERS_DIR).path_join(f))
 	if total <= budget_bytes:
 		return 0
+	var removed := 0
+	# Covers first, the oldest written first.
+	var cover_dir := dir.path_join(COVERS_DIR)
+	var dated: Array = []
+	for f: String in covers:
+		dated.append([FileAccess.get_modified_time(cover_dir.path_join(f)), f])
+	dated.sort()
+	var covers_gone := 0
+	var covers_freed := 0
+	for pair: Array in dated:
+		if total <= budget_bytes:
+			break
+		var path := cover_dir.path_join(str(pair[1]))
+		var size := _size_of(path)
+		if DirAccess.remove_absolute(path) == OK:
+			total -= size
+			covers_gone += 1
+			covers_freed += size
+	if covers_gone > 0:
+		removed += covers_gone
+		print("[KavitaCache] removed %d covers (%s), oldest first" % [covers_gone, ByteSize.human(covers_freed)])
+	if total <= budget_bytes:
+		return removed
 	# Oldest first; a book with no record (from before the record) counts as oldest.
 	books.sort_custom(func(a: String, b: String) -> bool:
 		return float(used.get(a, 0.0)) < float(used.get(b, 0.0)))
-	var removed := 0
 	for f: String in books:
 		if total <= budget_bytes:
 			break
@@ -73,6 +113,18 @@ static func _books_in(dir: String) -> Array[String]:
 		if f == USED_FILE or f.ends_with(".part") or f.ends_with(".page") or f.ends_with(".tmp"):
 			continue
 		out.append(f)
+	return out
+
+
+## Every finished cover in the folder: not a download in flight.
+static func _covers_in(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	var covers := dir.path_join(COVERS_DIR)
+	if not DirAccess.dir_exists_absolute(covers):
+		return out
+	for f: String in DirAccess.get_files_at(covers):
+		if not f.ends_with(".part") and not f.ends_with(".tmp"):
+			out.append(f)
 	return out
 
 

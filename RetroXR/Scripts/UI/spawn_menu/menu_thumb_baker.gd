@@ -53,6 +53,8 @@ var token_builder: Callable = Callable()
 const VERSION := 28                 # 28: a game's case shows its discs
 const SIZE := 256
 const DIR := "user://menu_thumbs"
+## Every live baker, for OPTIONS > Storage to tell when it cleared the pictures.
+const GROUP := &"menu_thumb_bakers"
 const FOV := 26.0
 
 # Loaded on first use, never preloaded: these scenes reach the menu's own
@@ -160,6 +162,7 @@ static func keep_count() -> int:
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	set_process(false)
 	_list_saved()
@@ -502,10 +505,11 @@ static func saved_sizes() -> Dictionary:
 		for f: String in DirAccess.get_files_at(dir):
 			if not str(pair[2]).is_empty() and f.get_extension() != str(pair[2]):
 				continue
-			var file := FileAccess.open(dir.path_join(f), FileAccess.READ)
-			if file == null:
+			# The static size: an open a file was seconds over thousands (StorageCaches._size_of).
+			var size := FileAccess.get_size(dir.path_join(f))
+			if size < 0:
 				continue
-			row["bytes"] = int(row["bytes"]) + file.get_length()
+			row["bytes"] = int(row["bytes"]) + size
 			# A copy is its .scn; whatever else is beside it (a picture, a note) is its weight, not another copy.
 			if str(pair[1]) == "pictures" or f.ends_with(".scn"):
 				row["count"] = int(row["count"]) + 1
@@ -638,6 +642,24 @@ func _is_saved(key: String) -> bool:
 	if _saved_listed:
 		return _saved.has(key)
 	return FileAccess.file_exists(DIR.path_join(key + ".png"))
+
+
+## OPTIONS > Storage deleted every saved picture (StorageCaches.MENU_PICTURES):
+## forget them, or each tile would ask the disk for a file that is gone. The
+## ones shown keep their textures; the rest are made again as they are asked for.
+static func forget_saved_pictures(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	var n := 0
+	for node: Node in tree.get_nodes_in_group(GROUP):
+		var baker := node as MenuThumbBaker
+		if baker == null:
+			continue
+		baker._saved.clear()
+		baker._saved_since.clear()
+		baker._saved_listed = true
+		n += 1
+	print("[Thumbs] saved pictures cleared; %d live baker%s told" % [n, "" if n == 1 else "s"])
 
 
 func _note_saved(key: String, there: bool) -> void:

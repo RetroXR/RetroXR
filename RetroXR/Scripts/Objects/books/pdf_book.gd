@@ -4460,3 +4460,9 @@ func _cleanup() -> void:
 		_grab_left.set_enabled(false)
 	# A previous failure's message must not outlive the book it was about.
 	net_set_download_status("")
+
+
+## The folder this book's rendered pages are kept in (user://pdf_cache/...), or
+## "" before one opened: OPTIONS > Storage leaves it alone while the book is here.
+func page_cache_dir() -> String:
+	return _cache_dir

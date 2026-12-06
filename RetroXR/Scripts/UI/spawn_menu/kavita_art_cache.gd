@@ -134,7 +134,7 @@ func _disk_path(kind: String, id: int, revision: String) -> String:
 	var name := "%s_%d" % [kind, id]
 	if not revision.is_empty():
 		name += "_" + revision.md5_text().left(12)
-	return "user://kavita_cache/%s/covers/%s.img" % [_identity(), name]
+	return KavitaCache.ROOT.path_join(_identity()).path_join(KavitaCache.COVERS_DIR).path_join(name + ".img")
 
 
 func _start_fetch(job: Dictionary) -> void:

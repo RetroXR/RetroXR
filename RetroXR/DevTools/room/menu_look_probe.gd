@@ -50,6 +50,11 @@ var _ship := false
 var _copies := false
 var _repair := false
 var _wait := 8.0
+## `--tab-wait=S`: seconds on each tab before its still (a page that measures
+## on a worker, OPTIONS > Storage); `--scrolls=N`: N more stills of each tab,
+## each a page further down.
+var _tab_wait := 0.0
+var _scrolls := 0
 var _theme := ""
 ## Never in the tree: only its spawn code is borrowed.
 var _controller: Node3D = null
@@ -75,6 +80,10 @@ func _ready() -> void:
 			_copies = true
 		elif a.begins_with("--wait="):
 			_wait = float(a.trim_prefix("--wait="))
+		elif a.begins_with("--tab-wait="):
+			_tab_wait = float(a.trim_prefix("--tab-wait="))
+		elif a.begins_with("--scrolls="):
+			_scrolls = int(a.trim_prefix("--scrolls="))
 		elif a.begins_with("--tabs="):
 			_tabs = a.trim_prefix("--tabs=").to_upper().split(",", false)
 		elif a.begins_with("--system="):
@@ -151,7 +160,16 @@ func _ready() -> void:
 			await _settle(30)
 			if _pictures:
 				await get_tree().create_timer(_wait).timeout
+			if _tab_wait > 0.0:
+				await get_tree().create_timer(_tab_wait).timeout
 			await _shoot("%s_%s" % [label, tabs.get_tab_title(i)])
+			for k in _scrolls:
+				for node: Node in tabs.find_children("*", "ScrollContainer", true, false):
+					var sc := node as ScrollContainer
+					if sc.is_visible_in_tree():
+						sc.scroll_vertical += int(sc.size.y * 0.9)
+				await _settle(10)
+				await _shoot("%s_%s_down%d" % [label, tabs.get_tab_title(i), k + 1])
 	if _ship:
 		_ship_pictures()
 	print("[lookprobe] wrote %d stills to %s" % [_shots, ProjectSettings.globalize_path(_out)])

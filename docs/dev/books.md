@@ -880,7 +880,8 @@ streams (`kavita://chapter/<id>?rev=<...>`, `KavitaPages`): its page cache is na
 server, the chapter and its revision (`KavitaPages.cache_key`), never the chapter id alone,
 which is only unique on its server. A download (an `Activity` job) keeps a copy under
 OPTIONS > Kavita's budget (`KavitaCache`, least recently used first, never a book open in
-the room); a CBR/CB7/CBT is saved as a CBZ of Kavita's page images, and a page in a format
+the room; the Books tab's covers, `covers/` in the same folder, count against it and go
+FIRST, oldest first: they were neither counted nor removed, 245 MB on one library, 2026-12-06); a CBR/CB7/CBT is saved as a CBZ of Kavita's page images, and a page in a format
 Godot cannot decode (GIF, AVIF) is left out and counted, not a failed download. A Manga
 library or a right-to-left reading profile spawns the book right to left. `kavita_tests`
 (fake servers); `DevTools/net/kavita_live_probe` runs the client against a real server
