@@ -104,6 +104,11 @@ adb shell monkey -p com.xenu.retroxr 1                           # GodotApp isn'
     → `{"saved":1}`; it replaces a `shell` file in place. Windows curl wants a relative
     or Windows path, not `/c/...`, and the PC's adb daemon can die mid-run and take the
     forward with it: re-check `adb forward --list` per file.
+    **`run-as com.xenu.retroxr` cannot reach `/sdcard`** (Permission denied on `cp`/`rm` under
+    `Android/data/com.xenu.retroxr/files/`, 2026-12-05), so it is no way to make a pushed file
+    the app's; it does read `files/` (`run-as ... cat files/logs/godot.log` is the game's log).
+    With the Web File Manager off, `adb push` over a pack still works (stop the app first, so a
+    mounted pack is not rewritten under it); the file is then `shell`'s until an upload replaces it.
   - **Under `roms/` the page also says what the LIBRARY will make of each entry**
     (`RomFolderNotes`, yellow, advice only): the system and the types it takes, a file
     of another type, a subfolder the scan never enters (`roms/gba/Golden Sun/`), a
