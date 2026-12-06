@@ -23,7 +23,7 @@
 ##
 ## Overlays use a smoothed-normal copy of each source mesh (cached per mesh) so
 ## hard edges don't tear the inflated hull open at corners. The copy is traced
-## the first time an overlay is shown, not when the object is built.
+## after the overlay first shows, using the source geometry in the meantime.
 class_name PickableHighlight
 extends Node3D
 
@@ -93,6 +93,9 @@ var _source_params: Dictionary = {}
 # Smoothed-normal outline meshes, keyed by source mesh RID. Static so identical
 # meshes across many pickables (e.g. spawned cartridges) share one copy.
 static var _outline_mesh_cache: Dictionary = {}
+# One build across all visible pickables and widgets bounds the work per frame.
+static var _building: Mesh
+static var _build_stale := false
 
 var _is_highlighted:   bool = false
 var _is_ray_held:      bool = false
@@ -195,13 +198,8 @@ func _collect_overlays(node: Node) -> void:
 		if child is MeshInstance3D and not child.is_in_group("outline_exclude"):
 			var src := child as MeshInstance3D
 			var overlay := MeshInstance3D.new()
-			# No mesh yet: the smoothed copy is traced the first time this overlay
-			# SHOWS (_set_overlays_visible, _process). Traced here, every pickable's
-			# copies were built in its _ready, and a restore paid for all of them at
-			# once: 1,372 traces in a 151-object room, each surface_get_arrays a
-			# round trip to a render thread busy uploading that room's textures --
-			# the largest single cost of the restore (DevTools/perf/restore_perf_probe,
-			# 2026-11-10). Most objects in a room are never outlined at all.
+			# A restored room can contain thousands of these. Leave them empty
+			# until visible, then use the source mesh while its smooth copy builds.
 			overlay.mesh = null
 			overlay.transform = parent_inv * src.global_transform
 			overlay.material_override = _mask_material
@@ -375,11 +373,9 @@ func _set_overlays_visible(shown: bool) -> void:
 		var overlay := _overlays[i]
 		if not is_instance_valid(overlay):
 			continue
-		if shown and i < _overlay_sources.size() and is_instance_valid(_overlay_sources[i]):
+		if shown and is_instance_valid(_overlay_sources[i]) and _overlay_sources[i].is_visible_in_tree():
 			var src := _overlay_sources[i]
 			var was_hidden := not overlay.visible
-			# First show: trace it now (see _collect_overlays). Cached per mesh, so
-			# a second object of the same model pays nothing.
 			var outline_mesh := _get_outline_mesh(src.mesh)
 			if overlay.mesh != outline_mesh:
 				overlay.mesh = outline_mesh
@@ -393,7 +389,7 @@ func _set_overlays_visible(shown: bool) -> void:
 				# then spends the first frame sliding the overlay in from the stale
 				# pose, which is the frame the player sees.
 				overlay.reset_physics_interpolation()
-			overlay.visible = src.is_visible_in_tree()
+			overlay.visible = true
 		else:
 			overlay.visible = false
 
@@ -403,12 +399,16 @@ func _process(_delta: float) -> void:
 	for i in range(mini(_overlays.size(), _overlay_sources.size())):
 		var overlay := _overlays[i]
 		var src := _overlay_sources[i]
-		if is_instance_valid(overlay) and is_instance_valid(src):
+		if not is_instance_valid(overlay):
+			continue
+		if is_instance_valid(src) and src.is_visible_in_tree():
 			var outline_mesh := _get_outline_mesh(src.mesh)
 			if overlay.mesh != outline_mesh:
 				overlay.mesh = outline_mesh
 			overlay.transform = parent_inv * src.global_transform
-			overlay.visible = src.is_visible_in_tree()
+			overlay.visible = true
+		else:
+			overlay.visible = false
 
 
 func _set_color(color: Color) -> void:
@@ -432,6 +432,8 @@ func _sync_material_params() -> void:
 ## overlay asking for it traces it again.
 static func forget_outline_mesh(src_mesh: Mesh) -> void:
 	if src_mesh != null:
+		if _building == src_mesh:
+			_build_stale = true
 		_outline_mesh_cache.erase(src_mesh.get_rid())
 		MeshArraysCache.forget(src_mesh)
 
@@ -443,40 +445,51 @@ static func _get_outline_mesh(src_mesh: Mesh) -> Mesh:
 	var cached: Mesh = _outline_mesh_cache.get(key)
 	if cached:
 		return cached
-	var smoothed := _build_smoothed_mesh(src_mesh)
-	_outline_mesh_cache[key] = smoothed
-	return smoothed
+	if _building == null:
+		_building = src_mesh
+		_build_stale = false
+		_prepare_outline(src_mesh)
+	return src_mesh
 
 
-## Copy of src_mesh with normals averaged across vertices that share a position.
-## Hard edges duplicate vertices with diverging face normals; inflating along
-## those tears the hull open at corners, so the outline copy needs them merged.
-##
-## Positions and indices come from MeshArraysCache, not surface_get_arrays: that
-## is a GPU read back, which stalls every frame in flight (performance.md "Mesh
-## reads"), and ShadowMerge has usually read the same surfaces already. The
-## smoothing itself is a GDScript loop over every vertex (~2 us each: 126 ms the
-## first time a big console was hovered, 2026-12-05), so its result is kept on
-## disk beside the surfaces and worked out once per model, not once per launch.
-static func _build_smoothed_mesh(src_mesh: Mesh) -> Mesh:
-	var t0 := Time.get_ticks_usec()
+## Only the source mesh is needed to draw the first frame. Read and upload at most
+## one surface per frame, and give the vertex loop immutable arrays on a worker.
+static func _prepare_outline(src_mesh: Mesh) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
 	var count := src_mesh.get_surface_count()
 	var surfs: Array = []
 	for s in count:
-		surfs.append(MeshArraysCache.surface(src_mesh, s))
-	var t_read := Time.get_ticks_usec()
+		await tree.process_frame
+		if _build_stale:
+			_building = null
+			return
+		surfs.append(MeshArraysCache.surface(src_mesh, s).duplicate())
 	var smoothed_all: Variant = MeshArraysCache.derived(src_mesh, OUTLINE_NORMALS_TAG)
-	var from_disk := _fits(smoothed_all, surfs)
-	if not from_disk:
-		smoothed_all = _smooth_normals(surfs)
-		MeshArraysCache.keep_derived(src_mesh, OUTLINE_NORMALS_TAG, smoothed_all)
+	if _fits(smoothed_all, surfs):
+		_upload_outline(src_mesh, surfs, smoothed_all)
+	else:
+		BackgroundTask.start(func() -> void:
+			var normals := _smooth_normals(surfs)
+			_upload_outline.call_deferred(src_mesh, surfs, normals, true), false, "smooth outline normals")
 
+
+static func _upload_outline(src_mesh: Mesh, surfs: Array, normals: Array, save_normals := false) -> void:
+	if _build_stale:
+		_building = null
+		return
+	if save_normals:
+		MeshArraysCache.keep_derived(src_mesh, OUTLINE_NORMALS_TAG, normals)
+	var tree := Engine.get_main_loop() as SceneTree
 	var out := ArrayMesh.new()
-	for s in count:
+	for s in surfs.size():
+		await tree.process_frame
+		if _build_stale:
+			_building = null
+			return
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = (surfs[s] as Array)[1]
-		arrays[Mesh.ARRAY_NORMAL] = (smoothed_all as Array)[s]
+		arrays[Mesh.ARRAY_NORMAL] = normals[s]
 		arrays[Mesh.ARRAY_INDEX] = (surfs[s] as Array)[3]
 		# surface_get_primitive_type is only exposed on ArrayMesh; PrimitiveMesh
 		# surfaces are always triangles.
@@ -484,12 +497,8 @@ static func _build_smoothed_mesh(src_mesh: Mesh) -> Mesh:
 		if src_mesh is ArrayMesh:
 			primitive = (src_mesh as ArrayMesh).surface_get_primitive_type(s)
 		out.add_surface_from_arrays(primitive, arrays)
-	var ms := (Time.get_ticks_usec() - t0) / 1000.0
-	if not from_disk or ms > 4.0:
-		print("[Highlight] outline of %s traced in %.1f ms (surfaces %.1f ms, normals %s)" % [
-			src_mesh.resource_path if not src_mesh.resource_path.is_empty() else src_mesh.get_class(), ms,
-			(t_read - t0) / 1000.0, "from disk" if from_disk else "worked out"])
-	return out
+	_outline_mesh_cache[src_mesh.get_rid()] = out
+	_building = null
 
 
 const OUTLINE_NORMALS_TAG := "outline_normals"

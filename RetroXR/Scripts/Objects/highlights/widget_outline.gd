@@ -16,7 +16,7 @@
 ## outline_depth_prepass.gdshader, which writes ref 1 — that is exactly the bug
 ## this helper exists to stop recurring.)
 ##
-## The overlay mesh is PickableHighlight's smoothed-normal copy, not the raw mesh:
+## The overlay starts on the source mesh and adopts PickableHighlight's smoothed copy:
 ## hard edges duplicate vertices with diverging normals, and inflating along those
 ## tears the hull open at corners — very visible on box-shaped button caps. That
 ## helper is static and caches by mesh RID, so overlays share one copy repo-wide.
@@ -50,11 +50,6 @@ const FADE_END := 10.0
 
 var _outline_material: ShaderMaterial = null
 var _source: MeshInstance3D = null
-# Source mesh the current overlay was built from, so sync() can notice a swap
-# (set_button_mesh / set_knob_mesh adopt GLB geometry after load).
-var _built_from: Mesh = null
-# The source's geometry changed in place since the overlay was built (source_changed).
-var _stale := false
 
 
 ## Build an outline overlay and parent it to owner_node.
@@ -148,7 +143,6 @@ func _init() -> void:
 func set_source(src: MeshInstance3D) -> void:
 	_source = src
 	mesh = null
-	_built_from = null
 
 
 ## The source mesh was rebuilt in place (same resource, new geometry). The copy
@@ -158,7 +152,6 @@ func set_source(src: MeshInstance3D) -> void:
 func source_changed() -> void:
 	if is_instance_valid(_source) and _source.mesh != null:
 		PickableHighlight.forget_outline_mesh(_source.mesh)
-	_stale = true
 
 
 func set_color(color: Color) -> void:
@@ -187,13 +180,13 @@ func sync(shown: bool) -> void:
 	if not is_instance_valid(_source):
 		visible = false
 		return
-	# Pick up a runtime mesh swap on the source itself, or trace it for the first
-	# time (set_source) -- only when it is to be seen.
-	if shown and (_source.mesh != _built_from or _stale):
-		_stale = false
-		_rebuild()
-	if not shown or mesh == null \
-			or not (outline_hidden_source or _source.is_visible_in_tree()):
+	if not shown or not (outline_hidden_source or _source.is_visible_in_tree()):
+		visible = false
+		return
+	var outline_mesh := PickableHighlight._get_outline_mesh(_source.mesh)
+	if mesh != outline_mesh:
+		mesh = outline_mesh
+	if mesh == null:
 		visible = false
 		return
 	# The pose the source is being DRAWN at this frame, not the one it holds in the
@@ -208,13 +201,3 @@ func sync(shown: bool) -> void:
 	# spend a couple of frames sliding it in from there.
 	global_transform = _source.get_global_transform_interpolated()
 	visible = true
-
-
-func _rebuild() -> void:
-	if not is_instance_valid(_source) or _source.mesh == null:
-		mesh = null
-		_built_from = null
-		visible = false
-		return
-	_built_from = _source.mesh
-	mesh = PickableHighlight._get_outline_mesh(_built_from)

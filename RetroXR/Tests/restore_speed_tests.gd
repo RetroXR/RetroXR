@@ -114,9 +114,10 @@ func _outline() -> void:
 	_ok(overlay != null, "outline/a pickable's mesh gets an overlay when it is built")
 	_ok(overlay != null and overlay.mesh == null, "outline/...with no outline traced yet")
 	body.highlight_updated.emit(body, true)
-	_ok(overlay != null and overlay.mesh != null and overlay.visible, "outline/hovered, it is traced and shown")
-	_ok(overlay != null and overlay.mesh == PickableHighlight._get_outline_mesh(src.mesh),
-		"outline/...from the per-mesh cache")
+	_ok(overlay != null and overlay.mesh == src.mesh and overlay.visible, "outline/first hover shows the source immediately")
+	var refined := await _wait_until(func(): return overlay != null and overlay.mesh != src.mesh and overlay.mesh != null)
+	_ok(refined and overlay.mesh == PickableHighlight._get_outline_mesh(src.mesh),
+		"outline/visible outline switches to the shared smoothed mesh")
 	body.highlight_updated.emit(body, false)
 	_ok(overlay != null and not overlay.visible, "outline/and hidden again when the hover ends")
 	# A control's outline: the same, through WidgetOutline.
@@ -131,7 +132,7 @@ func _outline() -> void:
 	wo.sync(false)
 	_ok(wo.mesh == null and not wo.visible, "outline/...nor while it stays hidden")
 	wo.sync(true)
-	_ok(wo.mesh != null and wo.visible, "outline/...and is traced the first time it shows")
+	_ok(wo.mesh == cap.mesh and wo.visible, "outline/...and first shows immediately with its source")
 	body.queue_free()
 	cap.queue_free()
 	holder.queue_free()
