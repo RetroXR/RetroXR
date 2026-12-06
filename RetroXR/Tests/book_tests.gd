@@ -253,6 +253,16 @@ func _test_loaded_book() -> void:
 	_ok((fresh.get_node("PointerArea/CollisionShape3D") as CollisionShape3D).shape
 		!= (pointer_area.get_child(0) as CollisionShape3D).shape,
 		"closed/pointer shape is this book's own, not the scene's shared one")
+	# A book not read yet (spawning, or its file never opened) is two boards with
+	# plain paper between them; they stood apart with nothing between, seen through.
+	var unread := fresh.get_node_or_null("UnreadBlock") as MeshInstance3D
+	var gap := absf((fresh.get_node("Cover") as Node3D).position.z - (fresh.get_node("BackCover") as Node3D).position.z)
+	_ok(unread != null and unread.visible and unread.mesh is BoxMesh
+		and (unread.mesh as BoxMesh).size.z <= gap and (unread.mesh as BoxMesh).size.z >= gap * 0.8,
+		"unread/a book not read yet has paper filling the gap between its boards", "gap %.3f" % gap)
+	_ok(((fresh.get_node("Spine/SpineMesh") as MeshInstance3D).mesh as BoxMesh).size.z >= gap,
+		"unread/and a spine that reaches both boards")
+	_ok(not book.has_node("UnreadBlock"), "unread/a loaded book has its own page stacks instead")
 	fresh.free()
 
 	book.set_page(PDFBook.BookState.OPEN, 0)

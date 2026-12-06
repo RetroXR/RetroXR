@@ -539,7 +539,10 @@ of them is a texture problem, which is the trap. Read the symptoms this way:
 | **no pages at all** | both stacks are authored `visible = false`; only `_set_state()` shows them. A loaded CLOSED book always shows the right-hand block. |
 | **collision beside the cover** | the authored boxes are an open spread centred on the SPINE, and `_update_collision_shape()` is only reached from `_set_state()`. |
 
-So **cream = loading, navy = failed**, and a book with no page block never loaded. The
+So **cream = loading, navy = failed**. A book not read yet (spawning, or failed) has plain
+paper between its navy boards, the scene's `UnreadBlock` (2026-12-06: the boards stood apart
+with nothing between them); `_apply_dimensions()` removes it for the real page stacks, so
+**a book that still has `UnreadBlock` never loaded**. The
 `user://pdf_cache/<md5>/` directory is the other tell: `load_pdf` creates it the moment the
 file opens (`pdf_book.gd:440`), so if it is absent the load died before that line.
 

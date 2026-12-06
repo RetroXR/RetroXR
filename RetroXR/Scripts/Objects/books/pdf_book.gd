@@ -798,6 +798,13 @@ func _decode_cbz_page(page_index: int) -> Image:
 func _apply_dimensions() -> void:
 	if _page_count == 0:
 		return
+	# The plain paper between the covers of a book not read yet (the scene's
+	# UnreadBlock: without it the two boards stood apart with nothing between
+	# them, seen through from every edge) gives way to the real page stacks.
+	var unread := get_node_or_null("UnreadBlock")
+	if unread != null:
+		remove_child(unread)
+		unread.queue_free()
 	# Resizing rebuilds every mesh, so a page in someone's hand has to go first.
 	_abort_grab()
 	_clear_flights()
