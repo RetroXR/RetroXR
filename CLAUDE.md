@@ -188,9 +188,9 @@ pass on nothing): `--resolution 320x240 --position 20,20`.
 ### Godot binary — RetroXR's own 4.8 editor
 
 ```
-%LOCALAPPDATA%\Programs\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console.exe
+C:\Program Files\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console.exe
 ```
-`Tools/run_tests.py` finds it there. It is `~/godot`'s editor build at `ENGINE_COMMIT`
+`Tools/run_tests.py` finds it there (moved from `%LOCALAPPDATA%\Programs\Godot\` 2026-12-05; still tried). It is `~/godot`'s editor build at `ENGINE_COMMIT`
 (`scons platform=windows target=editor`, then both exes copied there under these names; `--version` says
 `4.8.rc.custom_build.<hash>`). Use `_console.exe`. **Never open the project with a stock 4.8 editor**:
 RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read

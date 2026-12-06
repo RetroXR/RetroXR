@@ -138,6 +138,8 @@ def find_godot(explicit: str | None) -> str:
     candidates = [
         # RetroXR's own 4.8 editor (engine retroxr-4.8 at Tools/engine/ENGINE_COMMIT):
         # a stock 4.8 build saves scenes this engine may not read (docs/dev/engine-patches.md).
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Godot/Godot_v4.8-retroxr_win64"
+        / "Godot_v4.8-retroxr_win64_console.exe",
         Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Godot/Godot_v4.8-retroxr_win64"
         / "Godot_v4.8-retroxr_win64_console.exe",
         Path.home() / "Godot/Godot_v4.8-retroxr_linux.x86_64",

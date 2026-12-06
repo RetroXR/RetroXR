@@ -39,6 +39,9 @@ const ROOT := "res://imported-assets"
 const THUMBS := "res://Textures/menu_thumbs"
 const ICONS := "res://Textures/SystemIcons"
 const STREAMED := "streamed_texture_2d"
+# Drawn by shaders that never read UV (the street projects its panoramas from VERTEX), so 4.8's
+# streaming gets no feedback for them and leaves them at their smallest mip: never streamed.
+const NEVER_STREAMED := ["res://imported-assets/bedroom/street/"]
 const RASTER := ["png", "jpg", "jpeg", "webp", "tga", "bmp"]
 ## "normal" as a word of the file name: _normal, Normal_, NormalGL. Not
 ## "trees_NormalTree_Bark", which is a tree's bark.
@@ -55,6 +58,7 @@ func _ready() -> void:
 	var no_mobile: Array[String] = []
 	var normals: Array[String] = []
 	var streamed := 0
+	var wrongly_streamed: Array[String] = []
 	var normal_name := RegEx.create_from_string(NORMAL_NAME)
 	for path: String in imports:
 		var cfg := ConfigFile.new()
@@ -70,6 +74,9 @@ func _ready() -> void:
 		textures += 1
 		if importer == STREAMED:
 			streamed += 1
+			for dir: String in NEVER_STREAMED:
+				if src.begins_with(dir):
+					wrongly_streamed.append(src)
 		elif int(cfg.get_value("params", "compress/mode", 0)) != 2:
 			lossless.append(src)
 			continue
@@ -85,7 +92,8 @@ func _ready() -> void:
 	_ok(textures >= 100, "found the model textures (%d)" % textures)
 	# The streamed importer is what keeps a far object's textures small; a mass
 	# revert to the plain one would pass every case below.
-	_ok(streamed >= 800, "most of them stream (%d of %d)" % [streamed, textures])
+	_ok(streamed >= 790, "most of them stream (%d of %d)" % [streamed, textures])
+	_ok(wrongly_streamed.is_empty(), "nothing a UV-less shader draws streams (it stays blurry)", _list(wrongly_streamed))
 	_ok(lossless.is_empty(), "every model texture imports VRAM Compressed", _list(lossless))
 	_ok(no_mips.is_empty(), "...with mipmaps", _list(no_mips))
 	_ok(no_mobile.is_empty(), "...and an ETC2 or ASTC file for the Quest", _list(no_mobile))

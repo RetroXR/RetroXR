@@ -1272,6 +1272,16 @@ the plain importer (a GLB's extracted textures always do): switch its `.import` 
 keeping its uid and its `compress/normal_map`, `compress/high_quality` and `roughness/*` settings.
 A streamed texture's `get_image()` reads its full-size level from disk.
 
+**What decides it is UV, not "a room's own shader"**: the mobile scene shader writes feedback only
+where the shader uses `UV` (`scene_forward_mobile.glsl`, `UV_USED` or `STREAMING_LOD_USED`), so a
+texture sampled at coordinates computed any other way streams to its smallest mip and stays there.
+The bedroom's street (`street_projection.gdshaderinc` projects its panoramas from `VERTEX`) shipped
+that way for a day: its twelve `bg`/`fg` photos, two leaf masks and the TV mask were swept in with
+the model textures, and the window showed a pale blue wash with only the 3D proxies (post, mailbox,
+bike) keeping a shape. They are plain again and `texture_import_tests` refuses a streamed one under
+`bedroom/street/` (`NEVER_STREAMED`); `bedroom_probe --stills=window --empty-room` is the picture.
+Any new shader that samples without `UV` needs its textures added there.
+
 Same Chicago room, the player's data, Load Objects in Background OFF, each boot counted only once it
 logged `loaded 11 objects` (a first 4.8 boot, its shader cache cold, had not finished its room at
 90 s and looked 200 MB lighter: never trust a boot that has not).
