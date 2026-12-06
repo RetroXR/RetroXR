@@ -37,6 +37,10 @@ var _groups: Array = []
 var _tokens_arg := ""
 var _report := ""
 var _list_only := false
+## `--mine=<mod id>` (with --tokens=walk): of everything the menu stands for, only the things
+## that mod matches or adds are built and reported; `listed` in the report says how many the
+## walk found. One launch for one mod's bake (bake_mod_previews.py --one).
+var _mine := ""
 var _verify := false
 var _controller: Node3D = null
 
@@ -65,6 +69,8 @@ func _ready() -> void:
 			_report = "user://bake_verify.json"
 		elif a == "--list-only":
 			_list_only = true
+		elif a.begins_with("--mine="):
+			_mine = a.trim_prefix("--mine=")
 		elif a == "--repair":
 			MenuThumbBaker.repairing = true
 	if _owner.is_empty() or _tokens_arg.is_empty() or _report.is_empty():
@@ -106,6 +112,15 @@ func _ready() -> void:
 	tokens.sort()
 	print("[bake] %d things" % tokens.size())
 	MenuThumbBaker._refresh_touch()
+	var listed := tokens.size()
+	var walked: Array = tokens.duplicate() if not _mine.is_empty() else []
+	if not _mine.is_empty():
+		# The walk made every tile it passed ask for its thing: some four hundred builds this
+		# mod's few would wait behind (and be given up on, 90 s with nothing moving).
+		baker.drop_builds()
+		tokens = tokens.filter(func(t: Variant) -> bool:
+			return str(t).split(":").has(_mine) or MenuThumbBaker.matching_mods(str(t), {}).has(_mine))
+		print("[bake] %d of them %s matches or adds" % [tokens.size(), _mine])
 	if _verify:
 		MenuThumbBaker.shipping = false
 		_check(tokens)
@@ -142,7 +157,7 @@ func _ready() -> void:
 					print("[bake] %s refers outside its owner's folder: %s" % [token, ", ".join(PackedStringArray(stray.keys()))])
 			things[token] = out
 	print("[bake] %d built, %d not: %s" % [things.size(), failed.size(), ", ".join(failed)])
-	var wrote := JsonStore.write_text(_report, JSON.stringify({"running": running, "things": things,
+	var wrote := JsonStore.write_text(_report, JSON.stringify({"running": running, "things": things, "listed": listed, "walked": walked,
 		"failed": failed, "region": AppPrefs.mains_region, "format": ModPreviews.FORMAT,
 		"twin": MenuThumbBaker.TWIN_VERSION, "picture": MenuThumbBaker.VERSION}), "bake")
 	print("[bake] %s" % ("DONE" if wrote else "could not write the report"))

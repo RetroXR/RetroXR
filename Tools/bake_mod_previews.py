@@ -29,8 +29,8 @@ will have in the pack, and taken away again at the end.
 
 --only writes just those packs (the family is still needed beside them).
 
---one <id> bakes ONE mod with nothing beside it but what it depends on, in two or three
-launches (about a minute): what it adds, and what it changes of the game's own things, against
+--one <id> bakes ONE mod with nothing beside it but what it depends on, in one launch
+(under a minute; a second launch when it depends on mods and matches things it does not own): what it adds, and what it changes of the game's own things, against
 the signatures the game ships. No copy for a thing it shapes together with another mod and no
 check against every mod running (bake_one says what it leaves out); the family bake is for that.
 
@@ -68,6 +68,9 @@ MOST_SUBSETS = 3
 # One process for several runs (Family.merged): how many things and how many mods at most. Its
 # own numbers and not --jobs: a merged run is kept by what was in it.
 MOST_TOKENS = 120
+# What a --one run does in its launch (bake_previews.gd --mine): raise it when that changes, so
+# a run kept from before is made again.
+ONE_RUN = 2
 MOST_MODS = 60
 
 
@@ -114,6 +117,8 @@ class Family:
         self.version: dict[str, str] = {}
         self.content: dict[str, str] = {}
         self.fingerprint: dict[str, str] = {}
+        # The zip as it was given (self.pack may be a copy with its previews taken out).
+        self.source: dict[str, Path] = {}
         self.deps: dict[str, set[str]] = {}
         for z in sorted(packs.glob("*.zip")):
             # --one: the mod and what it depends on are the whole family.
@@ -134,6 +139,7 @@ class Family:
                                and i.filename[len(root):] not in ("mod.json", "thumbnail.png"))
                 self.fingerprint[mod] = hashlib.md5(("\n".join(lines) + "\n").encode("utf-8")).hexdigest()
                 self.pack[mod] = z
+                self.source[mod] = z
                 if len(own) != len(f.infolist()):
                     bare = work / "_bare" / f"{mod}_{self.content[mod][:8]}.zip"
                     if not bare.exists():
@@ -163,11 +169,11 @@ class Family:
             todo += self.deps[m]
         return frozenset(out)
 
-    def run(self, name: str, mods, owner: str, tokens, list_only=False, tag="", groups=None) -> dict:
+    def run(self, name: str, mods, owner: str, tokens, list_only=False, tag="", groups=None, mine="") -> dict:
         """One Godot run; its report. Kept, and not made again for the same packs and tokens.
         `groups` ([{"owner", "tag", "tokens"}]): several owners' things in the one run."""
         stamp = hashlib.md5(json.dumps([sorted((m, self.content[m]) for m in mods), owner, tokens, tag,
-                                        self.game] + ([groups] if groups else [])).encode()).hexdigest()
+                                        self.game] + ([groups] if groups else []) + ([mine, ONE_RUN] if mine else [])).encode()).hexdigest()
         here = self.work / f"{name}_{stamp[:6]}"
         report = here / "report.json"
         done = here / "done.txt"
@@ -196,6 +202,8 @@ class Family:
                f"--owner={owner}", f"--tokens={arg}", f"--report={report.as_posix()}", f"--tag={tag}"]
         if list_only:
             cmd.append("--list-only")
+        if mine:
+            cmd.append(f"--mine={mine}")
         if groups:
             (here / "groups.json").write_text(json.dumps(groups), encoding="utf-8")
             cmd.append(f"--groups={(here / 'groups.json').as_posix()}")
@@ -407,6 +415,10 @@ def write_pack(fam: Family, out_dir: Path, m: str, copies: list, noop: dict, lis
             new.write(src / f, prefix + f)
         new.writestr(prefix + "manifest.json", json.dumps(manifest, separators=(",", ":")))
     tmp.replace(dest)
+    # Kept beside the runs: what --one carries over when a pack comes back from a build bare.
+    kept = fam.work / "_manifests" / f"{m}.json"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(manifest, separators=(",", ":")), encoding="utf-8")
     grew = dest.stat().st_size - fam.pack[m].stat().st_size
     say(f"  {m}: {len(rows)} copies, {len(noop)} things it only matches, +{grew / 1e6:.2f} MB")
     return grew
@@ -429,8 +441,19 @@ def needed_packs(packs: Path, mod: str) -> set[str]:
     return out
 
 
+def last_manifest(fam: Family, mod: str) -> dict:
+    """The previews manifest `mod` had before this bake: in the zip as given, else the last one written here."""
+    try:
+        with zipfile.ZipFile(fam.source[mod]) as f:
+            return json.loads(f.read(f"mods/{mod}/menu_copies/manifest.json"))
+    except KeyError:
+        pass
+    kept = fam.work / "_manifests" / f"{mod}.json"
+    return json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+
+
 def bake_one(fam: Family, mod: str, args) -> int:
-    """ONE mod's previews, in two or three launches and no family: the mod with what it depends
+    """ONE mod's previews, in ONE launch (a second for a mod with dependencies) and no family: the mod with what it depends
     on, against the signatures the game ships (Textures/menu_copies/manifest.json's `s`, the
     very ones the menu compares a copy's `base` to).
 
@@ -447,22 +470,16 @@ def bake_one(fam: Family, mod: str, args) -> int:
     def owner_of(token: str) -> str:
         return next((p for p in token.split(":") if p in fam.pack), "")
 
-    say(f"list ({', '.join(sorted(closure))})")
-    listed = fam.run(f"one_list_{mod}", sorted(closure), "_bake_list", "walk", list_only=True)
-    if not listed["running"]:
-        return 1
-    mine = sorted(t for t, row in listed["things"].items() if mod in row.get("matching", []) or owner_of(t) == mod)
-    say(f"  {len(listed['things'])} things, {len(mine)} of them {mod} matches or adds")
-    if not mine:
-        write_pack(fam, args.out, mod, [], {}, listed, lambda t: "")
-        return 1 if fam.errors else 0
-
-    say("build")
-    built = fam.run(f"one_{mod}", sorted(closure), mod, mine)["things"]
-    if fam.errors:
-        for e in fam.errors:
+    # ONE launch: the game walks its pages, keeps what this mod matches or adds, builds those.
+    say(f"walk and build ({', '.join(sorted(closure))})")
+    listed = fam.run(f"one_{mod}", sorted(closure), mod, "walk", mine=mod)
+    if not listed["running"] or fam.errors or listed["failed"]:
+        for e in fam.errors + [f"{t}: could not be built" for t in listed["failed"]]:
             say("ERROR " + e)
         return 1
+    built = listed["things"]
+    mine = sorted(built)
+    say(f"  {listed.get('listed', '?')} things in the menu, {len(mine)} of them {mod} matches or adds")
     # What each thing draws before this mod: with only what it depends on, else as the game ships it.
     start = {t: game[t]["s"] for t in mine if t in game and game[t].get("s")}
     shaped_below = set()
@@ -497,6 +514,19 @@ def bake_one(fam: Family, mod: str, args) -> int:
             copies.append((t, frozenset([mod]), closure, row))
     for line in left:
         say(f"  NOT BAKED {line} (the menu builds it; the family bake can)")
+    # What only the family could see is carried over from the last bake: the things OTHER mods
+    # add that this one matches and leaves alone. Without them, running this mod beside another
+    # would have the menu refuse the other's copy of each such thing and build it.
+    before = last_manifest(fam, mod)
+    # Every one this run did not build: the things other mods add, and the few of the game's own
+    # this mod is only seen to match once the thing is BUILT (its row names its classes; the
+    # walk has no row yet), which the family's every-mod pass found.
+    carried = {t: s for t, s in before.get("noop", {}).items() if t not in built}
+    noop.update(carried)
+    pairs = sum(1 for r in before.get("copies", []) if r.get("with") != [mod])
+    say(f"  carried over from the last bake: {len(carried)} things it only matches that this run did not build"
+        + (f"; {pairs} copies it had made together with other mods are NOT (the family bake's)" if pairs else "")
+        + ("" if before else " (no earlier manifest: none known)"))
     say("write")
     write_pack(fam, args.out, mod, copies, noop, listed, game_base)
     for e in fam.errors:

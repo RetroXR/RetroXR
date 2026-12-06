@@ -936,13 +936,26 @@ share with nothing. **A stopped bake leaves its staged copies in `RetroXR/mods/<
 and `_bake_*` folders**: run `take_away(fam)` under `Lock()` (moves them to `--work/_written`)
 and delete `_bake_*`, or the next bake's `bring_back` refuses to start.
 
-**One mod is `--one <id>` (2026-12-06), not the family.** `--only` still runs the list and the
-every-mod pass over all 300 packs, and both are keyed on every pack's contents, so ONE changed
-pack makes them again whatever `--reuse` keeps: `xenu.gbcart` 0.3.0 took an hour to be told it
-has no menu thing at all. `--one` mounts the mod and what it depends on, lists, builds what it
-matches or adds, and compares with the signatures the game ships (`manifest.json`'s `s`, the
-ones a copy's `base` is held to): two or three launches, 50 s for `xenu.gbcart`, the same
-manifest as the family bake wrote. It leaves out what only the family knows and says so per
-thing (`NOT BAKED ... the family bake can`): a thing shaped together with another mod, other
-packs' `noop` for a thing this mod adds, the check against every mod running. Run on a
-body-only mod; the path that writes copies (a mod that adds menu things) has NOT been run.
+**One mod is `--one <id>` (2026-12-06), not the family; `build_mod.py --previews` uses it.**
+`--only` still runs the list, the base and the every-mod pass over all 300 packs, each keyed on
+every pack's contents, so ONE changed pack makes them again whatever `--reuse` keeps:
+`xenu.gbcart` 0.3.0 took an hour to be told it has no menu thing at all. `--one` is ONE launch
+with the mod and what it depends on (`bake_previews.gd --mine=<id>`: the walk, then only the
+things that mod matches or adds are built) against the signatures the game ships
+(`manifest.json`'s `s`, the ones a copy's `base` is held to): 50 s for a mod of one thing, 70-85 s
+for a console pack of 32-45, 133 s for `xenu.spphones`' 160. Measured against the family bake's
+own output on six packs (gbcart, dcpad, dreamcast, gamecube, ps2, spphones): the WHOLE manifest
+equal on each, and the six pass `pack_mod.gd --check`. Three things made that true:
+- **The walk queues a build for every tile it passes** (~400): the mod's own things waited behind
+  them and the probe's 90 s stall guard gave up. `--mine` drops the queue after the walk.
+- **What only the family can see is carried over from the mod's last manifest** (in the zip as
+  given, else `--work/_manifests/<id>.json`, which every bake now writes): its `noop` entries for
+  things this run did not build, which are the things OTHER mods add and a few of the game's own
+  that a mod is only seen to match once the thing is built (`rumble_pak`, the N64 and GBA
+  consoles for `xenu.gamecube`). Without them, running the mod beside another has the menu refuse
+  the other's copy and build the thing.
+- **A kept `--one` run is keyed by `ONE_RUN`**: raise it when `--mine` changes what a launch does
+  (runs kept from before the queue fix were taken again and proved nothing).
+Left to the family bake, and said per thing or in the carry-over line: a copy for a thing shaped
+together with ANOTHER mod (none of those six has one), a new mod's `noop` for other mods' things
+(it has no last manifest), and the check against every mod running.
