@@ -199,6 +199,7 @@ func _build() -> void:
 	if art != null:
 		art.art_ready.connect(_on_art_ready)
 	if downloader != null:
+		downloader.job_queued.connect(_on_job_queued)
 		downloader.job_started.connect(_on_job_started)
 		downloader.job_progress.connect(_on_job_progress)
 		downloader.job_retrying.connect(_on_job_retrying)
@@ -1390,6 +1391,17 @@ func _drop_needs(key: String, discard: bool) -> void:
 				downloader.cancel(dkey)
 		elif discard and (entry["staged"] as Array).has(dkey):
 			discard_review(dkey)
+
+
+## A download waiting behind another (Update all, a mod's needs) is on the
+## Activity page from the moment it is asked for, as a core's is, not only once
+## its turn comes. A pack's members are the pack's one job, as below.
+func _on_job_queued(key: String, label: String) -> void:
+	if _packs_page.owns(key):
+		return
+	Activity.queue(_toast_key(key), "download", label, {"group": "mods", "detail": "Waiting",
+		"cancel": Callable(downloader, "cancel").bind(key)})
+	_refresh_tile(key)
 
 
 func _on_job_started(key: String, label: String, _job_total: int) -> void:

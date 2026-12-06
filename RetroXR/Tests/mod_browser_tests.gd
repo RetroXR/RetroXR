@@ -214,6 +214,27 @@ func _group_update() -> void:
 	m.free()
 	d.free()
 
+	# Update all queues every mod at once and the downloader runs one: those
+	# waiting behind it are on the Activity page as queued, not missing from it.
+	var view := SpawnMenuModsView.create(null)
+	var dl := ModDownloader.new()
+	view.downloader = dl
+	dl.job_queued.connect(view._on_job_queued)
+	dl.job_cancelled.connect(view._on_job_cancelled)
+	dl._current_key = "modio-500"   # one downloading; nothing is fetched
+	dl.enqueue("modio-501", "Second", "http://127.0.0.1:1/x", 0, "", {"modio_id": 501})
+	var queued := Activity.job(SpawnMenuModsView._toast_key("modio-501"))
+	_ok(not queued.is_empty(), "update/a download waiting its turn is on the Activity page")
+	_eq(int(queued.get("state", -1)), ActivityLog.State.QUEUED, "update/and it says it is queued")
+	_ok((queued.get("cancel", Callable()) as Callable).is_valid(), "update/and it can be cancelled from there")
+	dl.cancel("modio-501")
+	_ok(not ActivityLog.is_live(Activity.job(SpawnMenuModsView._toast_key("modio-501"))),
+		"update/cancelled from the queue, it is no longer live")
+	Activity.dismiss(SpawnMenuModsView._toast_key("modio-501"))
+	dl._current_key = ""
+	dl.free()
+	view.free()
+
 
 # ── mounted/ ──────────────────────────────────────────────────────────────────
 

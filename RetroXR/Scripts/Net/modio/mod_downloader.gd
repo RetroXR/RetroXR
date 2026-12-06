@@ -22,6 +22,10 @@ extends Node
 const _MANAGER := preload("res://Scripts/Mods/mod_manager.gd")
 
 ## key identifies the job for the UI and the toast; it is the caller's to choose.
+## A job that must wait behind another, said once as it joins the queue (one that
+## starts at once says job_started alone). Update all queued every mod but the
+## first silently, so the Activity page never showed them.
+signal job_queued(key: String, label: String)
 signal job_started(key: String, label: String, total_bytes: int)
 signal job_progress(key: String, received: int, total: int)
 signal job_retrying(key: String, attempt: int, max_attempts: int, reason: String)
@@ -87,6 +91,10 @@ func enqueue(key: String, label: String, url: String, size: int, md5: String,
 		return
 	_queue.append({"key": key, "label": label, "url": url, "size": size,
 		"md5": md5.to_lower(), "source": source})
+	if is_busy():
+		print("[ModDownloader] Queued %s (%s) behind %s, %d waiting" % [key, label,
+			_current_key, _queue.size()])
+		job_queued.emit(key, label)
 	_pump()
 
 
