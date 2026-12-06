@@ -2619,15 +2619,6 @@ func _build_retroachievements_options(vbox: VBoxContainer) -> void:
 			RA.config.save_config()
 	, true)
 
-	# The single most common RetroAchievements support issue: the site's control
-	# panel shows a "Web API key", which is a different and longer value used for
-	# read-only queries. It cannot unlock anything. The token wanted here is the
-	# one RetroArch caches as cheevos_token.
-	vbox.add_child(MenuStyle.hint(
-		"The connect token is what RetroArch stores as cheevos_token — not the "
-		+ "Web API key from the website, which cannot unlock achievements. "
-		+ "Signing in with a password fetches the right token for you."))
-
 	_ra_password_rows = [_ra_user_edit.get_parent(), _ra_password_edit.get_parent()]
 	_ra_token_rows = [_ra_token_edit.get_parent()]
 	_apply_ra_auth_rows()
