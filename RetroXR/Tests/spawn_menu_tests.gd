@@ -483,8 +483,20 @@ func _group_previews() -> void:
 		"previews/an old pack that matches the thing too: no copy fits, it is built here")
 	_ok(ModPreviews.unbaked() == PackedStringArray(["a.phones"]), "previews/and the old pack is named as legacy")
 
+	# A version is a label: the copy names WHICH mods it was baked with, and that is what is matched.
 	run.call({"a.shell": "a.shell@1.1.0"}, {"a.shell": shell}, {"Pad": {"a.shell": true}})
-	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a copy baked at another version is refused")
+	_ok(not MenuThumbBaker.mod_copy_of("pad").is_empty(),
+		"previews/a copy is taken whatever version its mods are at now: a bump is not another look")
+	var by_id := shell.duplicate(true)
+	for row: Dictionary in by_id["copies"]:
+		row["with"] = ["a.shell"]
+		row["needs"] = ["a.shell"]
+	run.call({"a.shell": "a.shell@3.0.0"}, {"a.shell": by_id}, {"Pad": {"a.shell": true}})
+	_ok(not MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/and so is one that names its mods by id alone")
+	var needs_other := shell.duplicate(true)
+	(needs_other["copies"][0] as Dictionary)["needs"] = ["a.shell", "a.gone"]
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": needs_other}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a copy that needs a mod that is not running is refused")
 
 	var other_format := shell.duplicate()
 	other_format["twin"] = MenuThumbBaker.TWIN_VERSION + 1
@@ -493,26 +505,40 @@ func _group_previews() -> void:
 		"previews/a pack baked for another copy format counts as an old pack")
 
 	# The packer's gate (pack_mod.gd --check, ModPreviewCheck): a pack is not ready to ship
-	# until previews of THIS format, baked for THIS version of the mod, are in it.
+	# until previews of THIS format, baked from the files it holds NOW, are in it.
 	_eq([ModPreviewCheck.FORMAT, ModPreviewCheck.TWIN, ModPreviewCheck.PICTURE, ModPreviewCheck.DIR],
 		[ModPreviews.FORMAT, MenuThumbBaker.TWIN_VERSION, MenuThumbBaker.VERSION, ModPreviews.DIR],
 		"previews/the packer's check knows the formats the menu reads (it restates them: it runs before any autoload)")
 	var pack_root := "res://mods/a.shell/"
+	var own_files := [[pack_root + "pad.glb", 120, "aa"], [pack_root + "mod_main.gd", 40, "bb"]]
+	var as_baked := ModPreviewCheck.fingerprint(own_files)
+	_eq(ModPreviewCheck.fingerprint([["mods/a.shell/mod_main.gd", 40, "bb"], ["mods/a.shell/pad.glb", 120, "aa"]]), as_baked,
+		"previews/a pack's fingerprint is of its files, in whatever order and with or without res://")
+	_ok(ModPreviewCheck.counted(pack_root + "pad.glb", "a.shell") and not ModPreviewCheck.counted(pack_root + "mod.json", "a.shell")
+		and not ModPreviewCheck.counted(pack_root + "thumbnail.png", "a.shell")
+		and not ModPreviewCheck.counted(pack_root + "menu_copies/pad.scn", "a.shell")
+		and not ModPreviewCheck.counted("res://mods/b.other/pad.glb", "a.shell"),
+		"previews/it leaves out the previews themselves, the mod.json (the version lives there) and another mod's files")
 	var baked := {"format": ModPreviews.FORMAT, "twin": MenuThumbBaker.TWIN_VERSION, "picture": MenuThumbBaker.VERSION,
-		"mod": "a.shell@1.0.0", "copies": [{"token": "pad", "file": "pad.scn", "picture": "pad.pic"}]}
+		"mod": "a.shell@1.0.0", "content": as_baked, "copies": [{"token": "pad", "file": "pad.scn", "picture": "pad.pic"}]}
 	var members := PackedStringArray([pack_root + "mod.json", pack_root + "menu_copies/manifest.json",
 		pack_root + "menu_copies/pad.scn", pack_root + "menu_copies/pad.pic"])
-	_eq(ModPreviewCheck.pack_problem("a.shell", "1.0.0", baked, members, pack_root), "",
-		"previews/a pack with its previews baked for this version is ready to ship")
-	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", {}, members, pack_root).contains("ships no menu previews"),
+	_eq(ModPreviewCheck.pack_problem(baked, members, pack_root, as_baked), "",
+		"previews/a pack whose previews were baked from the files it holds is ready to ship, at any version")
+	_ok(ModPreviewCheck.pack_problem({}, members, pack_root, as_baked).contains("ships no menu previews"),
 		"previews/a pack with none is refused")
-	_ok(ModPreviewCheck.pack_problem("a.shell", "1.1.0", baked, members, pack_root).contains("baked for a.shell@1.0.0"),
-		"previews/and so is a new version carrying the old version's previews")
+	var changed := ModPreviewCheck.fingerprint([[pack_root + "pad.glb", 121, "cc"], [pack_root + "mod_main.gd", 40, "bb"]])
+	_ok(changed != as_baked and ModPreviewCheck.pack_problem(baked, members, pack_root, changed).contains("have changed since"),
+		"previews/and so is one whose files have changed since its previews were baked")
+	var unstamped: Dictionary = baked.duplicate(true)
+	unstamped.erase("content")
+	_ok(ModPreviewCheck.pack_problem(unstamped, members, pack_root, as_baked).contains("do not say what they were baked from"),
+		"previews/and one whose previews do not say what they were baked from")
 	var stale: Dictionary = baked.duplicate(true)
 	stale["twin"] = MenuThumbBaker.TWIN_VERSION - 1
-	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", stale, members, pack_root).contains("another format"),
+	_ok(ModPreviewCheck.pack_problem(stale, members, pack_root, as_baked).contains("another format"),
 		"previews/and previews of a format this build would not use")
-	_ok(ModPreviewCheck.pack_problem("a.shell", "1.0.0", baked, members.slice(0, 3), pack_root).contains("not in the pack"),
+	_ok(ModPreviewCheck.pack_problem(baked, members.slice(0, 3), pack_root, as_baked).contains("not in the pack"),
 		"previews/and a manifest naming a file the pack does not hold")
 
 	MenuThumbBaker._manifest["pad"]["s"] = "game2"
@@ -525,7 +551,10 @@ func _group_previews() -> void:
 	var needy := shell.duplicate(true)
 	needy["copies"][0]["needs"] = ["a.shell@1.0.0", "a.plug@3.0.0"]
 	run.call({"a.shell": "a.shell@1.0.0", "a.plug": "a.plug@3.0.1"}, {"a.shell": needy}, {"Pad": {"a.shell": true}})
-	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/what the mod depends on is at another version: refused")
+	_ok(not MenuThumbBaker.mod_copy_of("pad").is_empty(),
+		"previews/what the mod depends on is running, at whatever version: the copy is taken")
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": needy}, {"Pad": {"a.shell": true}})
+	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/and refused when what it depends on is not running")
 
 	var regional := shell.duplicate(true)
 	regional["copies"][0]["r"] = 1

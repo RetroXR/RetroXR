@@ -876,7 +876,12 @@ only the Wii.
 
 `pack_mod.gd --check=<zip>` REFUSES a pack whose previews are not baked into it
 (`ModPreviewCheck.pack_problem`: no `menu_copies/manifest.json`, a format this build would not
-use, or a manifest stamped for another version of the mod). `--id` cannot bake (the bake works
+use, or a pack whose own files have changed since its previews were baked: the manifest carries
+their fingerprint, `content`, which `--check` takes again from the zip). **No version number is
+compared, at the packer or in the game** (the same day's second thought): `ModPreviews.mod_id`
+reads a copy's `with` and `needs` as mod ids, where "id@version" was matched whole, so one
+mod's bump threw away every other pack's copy of each thing it shapes and a pack rebuilt with
+only its number changed lost its own. A version is a label, not a look. `--id` cannot bake (the bake works
 on the finished zip) and ends by saying the pack is not ready; the order is build, bake
 (`Tools/bake_mod_previews.py`), check. Found the day it was added: all 272 loadable packs in
 the checkout carried previews of an OLDER format (twin 3 / picture 26 against 4 / 28), which

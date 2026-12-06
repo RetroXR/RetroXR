@@ -98,15 +98,31 @@ static func _take(id: String, data: Dictionary) -> void:
 			for i: Variant in row.get(key, []):
 				out.append(str(names[int(i)]))
 			row[key] = out
-		var with := PackedStringArray(row.get("with", []))
+		var with := PackedStringArray()
+		for named: Variant in row.get("with", []):
+			with.append(mod_id(named))
 		with.sort()
 		row["with"] = with
+		var needs := PackedStringArray()
+		for named: Variant in row.get("needs", []):
+			needs.append(mod_id(named))
+		row["needs"] = needs
 		row["owner"] = id
 		row["region"] = str(data.get("region", ""))
 		var token := str(row["token"])
 		if not _copies.has(token):
 			_copies[token] = []
 		(_copies[token] as Array).append(row)
+
+
+## The mod a copy names: its id. A copy says WHICH mods it was baked with, and that is all
+## that is read: packs baked before 2026-12-05 wrote "id@version", and the version was matched
+## too, so one mod's version bump threw away every other pack's copy of each thing it shapes,
+## and a pack rebuilt with nothing changed but its number lost its own. A version is a label,
+## not what the thing looks like. What keeps a copy from going stale is the packer's check
+## (ModPreviewCheck): a pack whose files have changed since its previews were baked does not ship.
+static func mod_id(named: Variant) -> String:
+	return str(named).get_slice("@", 0)
 
 
 ## The running mods that ship no previews this build can read.
@@ -172,17 +188,17 @@ static func copy_of(token: String, versions: Dictionary, game_sig: String, shape
 
 
 static func _problem(token: String, row: Dictionary, versions: Dictionary, game_sig: String, shapers: Callable) -> String:
-	var running := {}
-	for id: String in versions:
-		running[str(versions[id])] = true
 	for need: Variant in row.get("needs", []):
-		if not running.has(str(need)):
+		if not versions.has(mod_id(need)):
 			return "%s is not running" % need
 	if not _same_base(str(row.get("base", "")), game_sig):
 		return "the game's own thing has changed since"
 	if bool(row.get("r", false)) and not token.begins_with("as:") and str(row["region"]) != AppPrefs.mains_region:
 		return "baked for outlet region %s" % row["region"]
-	var here: PackedStringArray = shapers.call(row)
+	var here := PackedStringArray()
+	for named: Variant in shapers.call(row):
+		here.append(mod_id(named))
+	here.sort()
 	if here != (row["with"] as PackedStringArray):
 		return "shaped here by %s" % (", ".join(here) if not here.is_empty() else "no mod")
 	return ""

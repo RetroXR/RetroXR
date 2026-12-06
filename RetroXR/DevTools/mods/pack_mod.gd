@@ -36,7 +36,8 @@
 ##
 ## A PACK IS NOT READY TO SHIP UNTIL ITS MENU PREVIEWS ARE BAKED INTO IT, and --check
 ## REFUSES one that is not (ModPreviewCheck.pack_problem: no menu_copies/manifest.json, previews
-## of another format, or previews baked for another version of the mod). Without them every
+## of another format, or a pack whose files have changed since its previews were baked: they
+## carry a fingerprint of the files, and the mod's version is not looked at). Without them every
 ## thing the pack adds or changes is built on the player's machine the first time its tile
 ## shows, a long frame each. Building a pack (--id) cannot bake it, the bake works on the
 ## finished zip, so --id ends by saying the pack is not ready; the order is
@@ -285,6 +286,17 @@ func _verify(path: String, manifest: ModManifest, expected: Array = []) -> bool:
 	var thumb := r.read(manifest.own_root() + ModManifest.THUMBNAIL_NAME)
 	var previews_file := manifest.own_root() + ModPreviewCheck.DIR + "/manifest.json"
 	var previews: Dictionary = r.read_json(previews_file) if files.has(previews_file) else {}
+	# What the pack holds now, to hold against what its previews were baked from.
+	var members: Array = []
+	if not previews.is_empty():
+		for member: String in files:
+			if ModPreviewCheck.counted(member, manifest.id):
+				var bytes := r.read(member)
+				var md5 := HashingContext.new()
+				md5.start(HashingContext.HASH_MD5)
+				if not bytes.is_empty():
+					md5.update(bytes)
+				members.append([member, bytes.size(), md5.finish().hex_encode()])
 	r.close()
 	if not found.error.is_empty():
 		print("[pack] FAILED verification: manifest unreadable: %s" % found.error)
@@ -309,14 +321,14 @@ func _verify(path: String, manifest: ModManifest, expected: Array = []) -> bool:
 		if not files.has(member):
 			print("[pack] FAILED verification: %s is missing from the pack" % member)
 			return false
-	var unbaked := ModPreviewCheck.pack_problem(manifest.id, manifest.version, previews, files, manifest.own_root())
+	var unbaked := ModPreviewCheck.pack_problem(previews, files, manifest.own_root(), ModPreviewCheck.fingerprint(members))
 	if not unbaked.is_empty() and _previews_wanted:
 		print("[pack] FAILED verification: NOT READY TO SHIP: %s" % unbaked)
 		return false
 	print("[pack] verified: the loader can read %s %s"
 		% [manifest.id, manifest.version])
 	if unbaked.is_empty():
-		print("[pack] its menu previews are baked for this version: ready to ship")
+		print("[pack] its menu previews are baked from these files: ready to ship")
 	else:
 		print("[pack] NOT READY TO SHIP YET: %s; then --check the baked zip" % unbaked)
 	return true

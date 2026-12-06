@@ -92,11 +92,16 @@ class Lock:
 
 
 class Family:
-    def __init__(self, packs: Path, work: Path, godot: str, jobs: int):
+    def __init__(self, packs: Path, work: Path, godot: str, jobs: int, shards: int = 0):
         self.work, self.godot, self.jobs = work, godot, jobs
+        # How many processes a shared pass (base, full) is split over. Its own number, not --jobs:
+        # a finished shard is kept by its name and its tokens, so the same split is needed to take
+        # it again, and a bake stopped and started with more jobs made both passes a second time.
+        self.shards = shards or jobs
         self.pack: dict[str, Path] = {}
         self.version: dict[str, str] = {}
         self.content: dict[str, str] = {}
+        self.fingerprint: dict[str, str] = {}
         self.deps: dict[str, set[str]] = {}
         for z in sorted(packs.glob("*.zip")):
             with zipfile.ZipFile(z) as f:
@@ -106,6 +111,13 @@ class Family:
                 own = [i for i in f.infolist() if not i.filename.startswith(f"mods/{mod}/menu_copies/")]
                 # What the pack IS, its previews aside: a baked pack is baked again as it was.
                 self.content[mod] = hashlib.md5(json.dumps(sorted((i.filename, i.CRC) for i in own)).encode()).hexdigest()
+                # The fingerprint the packer's check takes again from the zip (ModPreviewCheck.fingerprint):
+                # the mod's own files less its previews, its mod.json (the version is a label) and thumbnail.
+                root = f"mods/{mod}/"
+                lines = sorted(f"{i.filename}\t{i.file_size}\t{hashlib.md5(f.read(i.filename)).hexdigest()}"
+                               for i in own if i.filename.startswith(root) and not i.filename.endswith("/")
+                               and i.filename[len(root):] not in ("mod.json", "thumbnail.png"))
+                self.fingerprint[mod] = hashlib.md5(("\n".join(lines) + "\n").encode("utf-8")).hexdigest()
                 self.pack[mod] = z
                 if len(own) != len(f.infolist()):
                     bare = work / "_bare" / f"{mod}_{self.content[mod][:8]}.zip"
@@ -198,10 +210,10 @@ class Family:
 
     def sharded(self, name: str, mods, tokens: list[str]) -> dict:
         """The same set of mods over many tokens, in several processes."""
-        n = self.jobs
+        n = self.shards
         shards = [tokens[i::n] for i in range(n) if tokens[i::n]]
         things, failed = {}, []
-        with cf.ThreadPoolExecutor(n) as ex:
+        with cf.ThreadPoolExecutor(min(n, self.jobs)) as ex:
             for r in ex.map(lambda p: self.run(f"{name}{p[0]}", mods, f"_bake_{name}{p[0]}", p[1]), enumerate(shards)):
                 things.update(r["things"])
                 failed += r["failed"]
@@ -215,6 +227,9 @@ def main() -> int:
     ap.add_argument("--work", type=Path, default=REPO / "build_out" / "mod_previews")
     ap.add_argument("--only", default="")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--shards", type=int, default=0,
+                    help="processes a shared pass (base, full) is split over; default --jobs. Give the number an "
+                         "interrupted bake used to take its finished passes again with another --jobs")
     ap.add_argument("--godot", default=GODOT)
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--reuse", action="store_true", help="take finished --reuse runs though the game has new commits")
@@ -226,7 +241,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     if args.reuse:
         say("reusing finished runs whatever the game's commit")
-    fam = Family(args.packs.resolve(), args.work.resolve(), args.godot, args.jobs)
+    fam = Family(args.packs.resolve(), args.work.resolve(), args.godot, args.jobs, args.shards)
     if args.reuse:
         fam.game = ""
     everyone = sorted(fam.pack)
@@ -474,8 +489,9 @@ def bake(fam: Family, everyone: list[str], args) -> int:
         src = PROJECT / "mods" / m / "menu_copies"
         names, index, rows, files = [], {}, [], set()
         for t, with_, closure, row in sorted(copies[m], key=lambda x: (x[0], sorted(x[1]))):
-            out = {"token": t, "with": sorted(fam.version[x] for x in with_),
-                   "needs": sorted(fam.version[x] for x in closure), "file": row["file"],
+            # By id: which mods, not which versions of them (ModPreviews.mod_id).
+            out = {"token": t, "with": sorted(with_),
+                   "needs": sorted(closure), "file": row["file"],
                    "picture": row.get("picture", ""), "base": game_base(t)}
             if row.get("r"):
                 out["r"] = 1
@@ -496,7 +512,8 @@ def bake(fam: Family, everyone: list[str], args) -> int:
             fam.errors.append(f"{m}: written files are missing: {missing[:4]}")
             continue
         manifest = {"format": listed["format"], "twin": listed["twin"], "picture": listed["picture"],
-                    "mod": fam.version[m], "region": listed["region"], "names": names, "noop": noops[m],
+                    "mod": fam.version[m], "content": fam.fingerprint[m], "region": listed["region"],
+                    "names": names, "noop": noops[m],
                     "copies": rows}
         dest = args.out / f"{m}.zip"
         tmp = dest.with_suffix(".tmp")

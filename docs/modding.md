@@ -1868,9 +1868,10 @@ used. A pack without previews, or with previews from another version of RetroXR,
 works the old way.
 
 **Check the baked zip before you upload it.** `pack_mod.gd --check=<zip>` refuses a pack that
-is not ready to ship: one with no previews, with previews baked for another version of the
-mod (bump the version, bake again), or with previews of a format this RetroXR would not use
-(RetroXR changed how it stores them: bake again). Without them every thing the pack adds or
+is not ready to ship: one with no previews, one whose files have changed since its previews
+were baked (bake again), or with previews of a format this RetroXR would not use (RetroXR
+changed how it stores them: bake again). Your mod's version number plays no part: the previews
+carry a fingerprint of the pack's own files, and a version bump alone leaves them good. Without them every thing the pack adds or
 changes is built on the player's machine the first time its tile shows, a long frame each,
 and again whenever a mod it shares a thing with is updated. The order is build, bake, check:
 
