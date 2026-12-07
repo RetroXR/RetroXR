@@ -52,6 +52,10 @@ const NEAR_GROUND_DISTANCE := 1.0
 ## shoved/tipped from under the player) and ignored, to avoid launching them.
 const MAX_GROUND_VELOCITY := 5.0
 
+## RetroXR: how far below the last floor stood on a falling body is taken to have
+## left the world, and is put back on that floor (_rescue_if_fell_out).
+const FELL_OUT_DISTANCE := 30.0
+
 
 ## If true, the player body performs physics processing and movement
 @export var enabled : bool = true: set = set_enabled
@@ -166,6 +170,15 @@ var _player_height_override_lerp : float = 0.0
 
 # Previous ground node
 var _previous_ground_node : Node3D = null
+
+# RetroXR: a head under the shortest body has been logged (once until it stands again)
+var _short_view_logged := false
+
+# RetroXR: the origin where the body last stood on the ground, and the body's height
+# then, for _rescue_if_fell_out
+var _last_ground_origin := Transform3D()
+var _last_ground_body_y := 0.0
+var _has_last_ground := false
 
 # Previous ground local position
 var _previous_ground_local : Vector3 = Vector3.ZERO
@@ -377,6 +390,8 @@ func _physics_process(delta: float) -> void:
 	# Orient the player towards (potentially modified) gravity
 	slew_up(-gravity.normalized(), 5.0 * delta)
 
+	_rescue_if_fell_out()
+
 	# If we moved our player, emit signal
 	var delta_transform : Transform3D = global_transform * current_transform.inverse()
 	if delta_transform.origin.length() > 0.001:
@@ -384,6 +399,30 @@ func _physics_process(delta: float) -> void:
 
 	# And we're done!
 	_in_physics_movement = false
+
+
+## RetroXR: a body that has fallen out of the world is put back on the last floor it
+## stood on. Whatever let it through (a head under the floor stood the feet under it,
+## 2026-12-07; a room's hole; a teleport off its edge), a fall with no floor under it
+## never ends, and the only way back was to quit. FELL_OUT_DISTANCE below that floor is
+## far past any drop a room has.
+func _rescue_if_fell_out() -> void:
+	if on_ground:
+		_last_ground_origin = origin_node.global_transform
+		_last_ground_body_y = global_position.dot(up_player)
+		_has_last_ground = true
+		return
+	if not _has_last_ground:
+		return
+	var below := _last_ground_body_y - global_position.dot(up_player)
+	if below < FELL_OUT_DISTANCE:
+		return
+	print("[PlayerBody] fell %.1f m out of the world: put back where it last stood (origin %s, head %.2f m over the origin)"
+			% [below, str(_last_ground_origin.origin), camera_node.transform.origin.y])
+	velocity = Vector3.ZERO
+	ground_velocity = Vector3.ZERO
+	origin_node.global_transform = _last_ground_origin
+	_update_body_under_camera(0.0)
 
 
 ## RetroXR: the vertical part of the view's movement while standing on the ground.
@@ -440,6 +479,7 @@ func _steady_on_ground(movement : Vector3, seated : Vector3, exclusive : bool) -
 ##
 ## Call it with the body disabled, then enable.
 func reset_for_new_world() -> void:
+	_has_last_ground = false
 	velocity = Vector3.ZERO
 	ground_velocity = Vector3.ZERO
 	ground_node = null
@@ -683,10 +723,11 @@ func _update_body_under_camera(delta : float) -> void:
 	var adj_player_head_height : float = player_head_height * XRServer.world_scale
 
 	# Calculate the player height based on the camera position in the origin and the calibration
+	var view_height : float = (camera_node.transform.origin.y
+			+ adj_player_head_height
+			+ (player_height_offset * XRServer.world_scale))
 	var player_height: float = clamp(
-			camera_node.transform.origin.y
-					+ adj_player_head_height
-					+ (player_height_offset * XRServer.world_scale),
+			view_height,
 			player_height_min * XRServer.world_scale,
 			player_height_max * XRServer.world_scale)
 
@@ -728,6 +769,10 @@ func _update_body_under_camera(delta : float) -> void:
 	# Ensure player height makes mathematical sense
 	player_height = max(player_height, adj_player_radius)
 
+	# RetroXR: the height the body is growing toward, and whether a ceiling stops it
+	var wanted_height : float = player_height
+	var ceiling_stops : bool = false
+
 	# Test if the player is trying to get taller
 	var current_height : float = _capsule_shape.height
 	if player_height > current_height:
@@ -757,6 +802,7 @@ func _update_body_under_camera(delta : float) -> void:
 		# Use the ceiling collision information to decide how much to grow the
 		# player height
 		var safe := _head_shape_cast.get_closest_collision_safe_fraction()
+		ceiling_stops = safe < 1.0
 		player_height = max(
 			reduced_height + grow * safe,
 			current_height)
@@ -771,7 +817,26 @@ func _update_body_under_camera(delta : float) -> void:
 	var camera_transform := camera_node.global_transform
 	target_transform.basis = origin_node.global_transform.basis
 	target_transform.origin = camera_transform.origin
-	target_transform.origin += up_player * (adj_player_head_height - player_height)
+	# RetroXR: the feet stand no lower than the view's own height puts them. The capsule
+	# is never shorter than player_height_min, so a head under that (a headset taken off
+	# and set down on the floor, a desk or a lap, or one reporting a pose at the floor
+	# while it is off) stood the feet that far UNDER the floor -- 0.3 m and more -- and
+	# the body fell through it, taking the view with it for ever: "whenever I put the
+	# headset back on I fall to hell" (2026-12-07, player_body_tests low/). The capsule
+	# keeps its minimum; only where it stands is the view's.
+	# And a capsule still growing toward the view's height under an open sky is seated by
+	# the height it is growing to, not the one it has reached: seated by its own it hung
+	# over the floor while it grew, dropped, and took the view down with it (30 cm when
+	# the headset went back on, a few mm at spawn). Under a ceiling it hangs as before,
+	# which is what keeps the head out of the ceiling.
+	var seat_height : float = minf(player_height if ceiling_stops else wanted_height, view_height)
+	if seat_height < player_height - 0.05 and not _short_view_logged:
+		_short_view_logged = true
+		print("[PlayerBody] head %.2f m over the origin is under the shortest body (%.2f m): feet kept on the floor"
+				% [camera_node.transform.origin.y, player_height])
+	elif seat_height >= player_height:
+		_short_view_logged = false
+	target_transform.origin += up_player * (adj_player_head_height - seat_height)
 
 	# The camera/eyes are towards the front of the body, so move the body back slightly
 	var forward_dir := _estimate_body_forward_dir()

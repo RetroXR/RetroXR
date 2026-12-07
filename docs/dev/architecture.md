@@ -250,6 +250,17 @@ arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tun
   **Dropping a fresh upstream copy over this silently reverts all of it**, and the
   symptoms are grabs and teardown, which no headless suite covers. Diff before
   upgrading: `git log --oneline -- RetroXR/addons/godot-xr-tools`.
+  **The player body stands its feet where the VIEW's height puts them, never lower**
+  (2026-12-07): the capsule's `player_height_min` (0.4 m on the rig) used to set the
+  feet too, so a head under it — a headset taken off and set down, or reporting a
+  pose at the floor while off — stood the feet up to 0.4 m under the floor and the
+  player fell for ever once it went back on. A capsule still growing on open ground
+  is seated by the height it is growing to (it hung, dropped and dipped the view
+  30 cm); under a ceiling it hangs as upstream does. A body that falls
+  `FELL_OUT_DISTANCE` (30 m) below its last floor anyway is put back there, logged
+  `[PlayerBody] fell …`. The Height Offset still works by standing the feet under
+  the floor (the floor lifts the view), capped by `player_height_max` (2.5 m: +1.0
+  gives a 1.6 m head +0.8). `player_body_tests`.
 - **vlc-godot** (libVLC) — the `VlcPlayer` GDExtension; single video backend for both the DVD
   player and the VHS/VCR. Replaced `eirteam.ffmpeg` (dropped 2026-07-14; libVLC also does x265).
 - **godot-pdfium** (PDFium) — the `PDFRenderer` GDExtension for rendering PDF pages (books) to
