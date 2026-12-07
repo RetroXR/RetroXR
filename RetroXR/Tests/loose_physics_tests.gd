@@ -15,6 +15,7 @@ const LOOSE_SCENES := [
 	"res://Scenes/Objects/controllers/nes/nes_controller.tscn",
 	"res://Scenes/Objects/controllers/wii/wiimote.tscn",
 	"res://Scenes/Objects/peripherals/light_gun.tscn",
+	"res://Scenes/Objects/appliances/tv_remote.tscn",
 	"res://Scenes/Objects/system.tscn",
 	"res://Scenes/Objects/batteries/battery_aa.tscn",
 ]

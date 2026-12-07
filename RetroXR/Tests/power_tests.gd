@@ -738,6 +738,17 @@ func _brick(id: String, variant: String, at: Vector3) -> PowerBrick:
 	return brick
 
 
+## The body that IS the adapter falls and flies as a loose object (architecture.md
+## "Loose objects"), whichever node its form made it.
+func _loose(body: RigidBody3D, what: String) -> void:
+	var pm := body.physics_material_override if body != null else null
+	_ok(body != null and body.linear_damp <= 0.1 and body.angular_damp <= 0.5 and body.continuous_cd
+		and pm != null and pm.friction <= 0.61 and pm.bounce > 0.0,
+		"brick/%s falls and flies: no air drag, continuous collision, a material that slides and bounces" % what,
+		"damp %s/%s ccd %s friction %s bounce %s" % [body.linear_damp if body else -1.0, body.angular_damp if body else -1.0,
+			body.continuous_cd if body else false, pm.friction if pm else -1.0, pm.bounce if pm else -1.0])
+
+
 func _test_brick() -> void:
 	var plate := _new_room()
 	var fc := await _machine("famicom", "famicom")
@@ -750,6 +761,9 @@ func _test_brick() -> void:
 	_ok(wart.get_node_or_null("Body") == null and wart.wall_plug != null, "brick/its body is its wall plug")
 	_eq(wart.wall_plug.connector, "nema_1_15_plug", "brick/with Japan's blades")
 	_eq(wart.dc_plug.connector, "barrel_5_5x2_1", "brick/and a 5.5 x 2.1 plug")
+	_loose(wart.wall_plug, "a wall wart's body (its wall plug)")
+	_ok(wart.dc_plug.linear_damp > 1.0, "brick/its DC plug on the cord keeps the rope's damping",
+		"linear_damp %s" % wart.dc_plug.linear_damp)
 	if jack == null:
 		await _clear()
 		return
@@ -773,6 +787,9 @@ func _test_brick() -> void:
 	_eq(pal.wall_plug.connector, "cee_7_16_plug", "brick/on a Europlug")
 	_eq(pal.dc_plug.connector, "barrel_5_5x2_5", "brick/its plug a 5.5 x 2.5")
 	_ok(pal.dc_plug.is_in_group(jack.snap_require), "brick/which goes into a 5.5 x 2.1 jack too")
+	_loose(pal.get_node_or_null("Body") as RigidBody3D, "an in-line brick's body")
+	_ok(pal.wall_plug.linear_damp > 1.0, "brick/its mains plug on the cord keeps the rope's damping",
+		"linear_damp %s" % pal.wall_plug.linear_damp)
 	var snes := _brick("snes_ac_adapter", "usa", Vector3(0, 0.3, 1))
 	await _wait(2)
 	_ok(not snes.dc_plug.is_in_group(jack.snap_require), "brick/a Super NES plug does not")
@@ -792,6 +809,7 @@ func _test_brick() -> void:
 	var module := _brick("n64_psu", "usa", Vector3(1.5, 0.3, 0.5))
 	await _wait(4)
 	_eq(module.form, "dock", "brick/the NUS-002 docks")
+	_loose(module.dc_plug, "the N64 module (its DC plug)")
 	_ok(_on_box_face(module.dc_plug, "AcAnchor"), "brick/its mains cord leaves the module, not the air",
 		_anchor_off(module.dc_plug, "AcAnchor"))
 	_ok(dock != null and module.dc_plug.is_in_group(dock.snap_require), "brick/into the N64's back")

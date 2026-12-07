@@ -223,7 +223,10 @@ controllers and paks, hand-held peripherals, consoles, expansions, covers, stand
   release at rest).
 
 Left damped on purpose: cords and plugs (their damping is part of the rope tuning, `rope.md`), the
-poster and printer paper (paper does fall slowly), furniture, appliances, power bricks, the TV, the
+poster and printer paper (paper does fall slowly), furniture, appliances, a power brick's plugs that
+hang on its cords (the ADAPTER itself, whichever body its form makes it -- a brick's Body, a wall
+wart's WallPlug, the N64 module's DcPlug -- is loose: `PowerBrick._loosen`, 0.6 / 0.1, `power_tests`
+`brick/`; it was missed because the scene's root is a Node3D, 2026-12-07), the TV, the
 arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tuned around it).
 `DevTools`/mod scenes set their own. `loose_physics_tests` holds the line: a real cartridge dropped
 1 m lands at gravity's speed, clacks, sleeps, and a 3 m/s throw carries 1.27 m (with the old drag:

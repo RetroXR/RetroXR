@@ -79,6 +79,7 @@ func _ready() -> void:
 	_spec = PowerBrickCatalog.variant(brick_id, variant)
 	form = str(_spec.get("form", "wall_wart"))
 	_build()
+	_loosen(spawn_hold_target())
 	_colour_cords()
 	for plug: PowerPlug in [wall_plug, dc_plug]:
 		if plug != null:
@@ -87,6 +88,27 @@ func _ready() -> void:
 		dc_plug.connector if dc_plug != null else "-",
 		", prongs %s" % wall_plug.connector if wall_plug != null else ""])
 	_build_ropes.call_deferred()
+
+
+## The adapter itself -- the body the hand carries, whichever node its form made it
+## (spawn_hold_target: a brick's Body, a wall wart's WallPlug, the N64 module's DcPlug)
+## -- falls and flies as a console does (architecture.md "Loose objects"): no air drag,
+## continuous collision, a dense plastic box's 0.6 / 0.1. It carried a cord plug's 5 / 8
+## damping and 0.8-0.9 friction, so a dropped adapter sank at 2 m/s and a toss died in
+## the air. A plug that only hangs on a cord keeps the scene's damping: it is part of the
+## rope's tuning (rope.md), as a controller's plug is.
+func _loosen(body: RigidBody3D) -> void:
+	if body == null:
+		return
+	body.linear_damp = 0.0
+	body.angular_damp = 0.0
+	body.continuous_cd = true
+	var mat := PhysicsMaterial.new()
+	mat.friction = 0.6
+	mat.bounce = 0.1
+	body.physics_material_override = mat
+	print("[Power] brick %s (%s): its %s is the adapter, a loose body (no drag, ccd, 0.6/0.1, %.2f kg)"
+		% [brick_id, form, body.name, body.mass])
 
 
 ## Both leads in the real part's colour (the row's `cord`, the model's own `*_Cord`
