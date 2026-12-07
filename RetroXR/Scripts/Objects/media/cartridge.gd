@@ -1158,9 +1158,16 @@ func spine_strip_mesh() -> MeshInstance3D:
 ## when there is no art.
 func _dress_uv_label(tex: Texture2D) -> void:
 	var model := get_node_or_null("CartModel")
-	if tex == null or model == null or CartridgeLabel.apply_texture(model, tex) != OK:
+	var err := ERR_UNAVAILABLE if tex == null or model == null else CartridgeLabel.apply_texture(model, tex)
+	if err != OK:
+		print("[Cartridge] %s: the title goes on the sticker (art %s, model %s: %s)" % [rom_path.get_file(),
+			"none" if tex == null else "%dx%d" % [tex.get_width(), tex.get_height()],
+			_body_model().get_file() if model != null else "none", CartridgeLabel.describe_failure(model, err)])
 		_title_on_model_face()
 		return
+	if not for_picture:
+		print("[Cartridge] %s: label art %dx%d painted on %s" % [rom_path.get_file(), tex.get_width(), tex.get_height(),
+			_body_model().get_file()])
 	var glbl := get_node_or_null("GameLabel") as Label3D
 	if glbl != null:
 		glbl.visible = false
@@ -1202,6 +1209,9 @@ func _apply_label_art() -> void:
 		return
 	var paths := MediaDimensions.media_image_paths(systemid, rom_path, "label")
 	if paths.is_empty():
+		if not for_picture:
+			print("[Cartridge] %s: no label scan in media/label of %s" % [rom_path.get_file(),
+				RomLibrary.rom_dirs_for_system(systemid)])
 		_dress_label_art(null)
 		return
 	var have := MediaArtCache.find(MediaDimensions.media_key(systemid, rom_path, "label"), for_picture)

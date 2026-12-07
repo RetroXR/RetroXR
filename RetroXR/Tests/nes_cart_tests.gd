@@ -12,6 +12,8 @@ extends "res://Tests/test_suite.gd"
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const SYSTEMID := "nes"
 const FIXTURE := "__nescart_selftest"
+## A second scan, never decoded before its cartridge is built, so its art comes off the worker.
+const FIXTURE_LATE := "__nescart_selftest_late"
 const UV_MIN_WIDTH := 0.00005
 
 ## Every part of the molding, the sticker, the connector and the fasteners.
@@ -58,6 +60,8 @@ func _ready() -> void:
 		_test_paint()
 	if _wants("cartridge"):
 		await _test_cartridge()
+	if _wants("prop"):
+		await _test_prop_shader()
 
 	_clear_fixture()
 	await _settle_warm()
@@ -124,6 +128,7 @@ func _label_dir() -> String:
 
 func _clear_fixture() -> void:
 	DirAccess.remove_absolute(_label_dir().path_join(FIXTURE + ".png"))
+	DirAccess.remove_absolute(_label_dir().path_join(FIXTURE_LATE + ".png"))
 
 
 # ── groups ────────────────────────────────────────────────────────────────────
@@ -412,6 +417,44 @@ func _test_cartridge() -> void:
 		"cartridge/a color mixed at spawn paints the shell")
 	for cart in [with_art, zelda, forced_gold, forced_grey, mixed]:
 		cart.queue_free()
+	await get_tree().process_frame
+
+
+## On a headset PropLighting puts the sticker on its prop shader a frame after the cartridge enters the room,
+## and a room cartridge's art is decoded on a worker, so it lands after that. It used to be refused (the
+## active material was not a BaseMaterial3D) and the title was printed on the blank sticker: every
+## UV-labelled cartridge in 0.17.0 on a Quest.
+func _test_prop_shader() -> void:
+	var img := Image.create(365, 600, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.1, 0.8, 0.3))
+	DirAccess.make_dir_recursive_absolute(_label_dir())
+	img.save_png(_label_dir().path_join(FIXTURE_LATE + ".png"))
+	var cart := CART_SCENE.instantiate() as RetroCartridge
+	cart.systemid = SYSTEMID
+	cart.rom_path = "/roms/%s/%s.nes" % [SYSTEMID, FIXTURE_LATE]
+	cart.game_label = "Selftest"
+	cart.freeze = true
+	add_child(cart)
+	var label := CartridgeLabel.find_label(cart.get_node("CartModel"))
+	_ok(label.get_surface_override_material(0) == null,
+		"prop/the scan is still being decoded when the cartridge is in the room")
+	# What PropLighting._convert does to a sticker it finds with no override.
+	var prop := ShaderMaterial.new()
+	prop.shader = load(PropLighting.PROP_SHADER) as Shader
+	label.set_surface_override_material(0, prop)
+	for i in 120:
+		await get_tree().process_frame
+		var loader := cart.get_node_or_null("LabelLoader")
+		if loader != null and not bool(loader.call("is_busy")):
+			break
+	await get_tree().process_frame
+	var painted := label.get_active_material(0) as BaseMaterial3D
+	_ok(painted != null and painted.albedo_texture != null
+		and MediaArtCache.source_size(painted.albedo_texture).x == 365,
+		"prop/the scan lands on a sticker already on the prop shader",
+		label.get_active_material(0).get_class() if label.get_active_material(0) != null else "none")
+	_ok(not (cart.get_node("GameLabel") as Label3D).visible, "prop/no title printed over it")
+	cart.queue_free()
 	await get_tree().process_frame
 
 

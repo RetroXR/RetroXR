@@ -26,6 +26,24 @@ static func apply_file(cartridge: Node, image_path: String) -> Error:
 	image.generate_mipmaps()
 	return apply_texture(cartridge, ImageTexture.create_from_image(image))
 
+## Why apply_texture refused, for a log line: what it found where the sticker should be.
+static func describe_failure(cartridge: Node, err: Error) -> String:
+	if cartridge == null:
+		return "no model"
+	if err == ERR_UNAVAILABLE:
+		return "no art"
+	var label := find_label(cartridge)
+	if label == null:
+		return "no mesh named %s" % [LABEL_NAMES]
+	if label.mesh == null:
+		return "%s has no mesh" % label.name
+	var surfaces := label.mesh.get_surface_count()
+	var active := label.get_active_material(0) if surfaces > 0 else null
+	var own := label.mesh.surface_get_material(0) if surfaces > 0 else null
+	return "%s: %d surfaces, material %s over the mesh's %s (%s)" % [label.name, surfaces,
+		active.get_class() if active != null else "none", own.get_class() if own != null else "none",
+		error_string(err)]
+
 static func apply_texture(cartridge: Node, texture: Texture2D) -> Error:
 	if texture == null:
 		return ERR_INVALID_PARAMETER
@@ -33,6 +51,12 @@ static func apply_texture(cartridge: Node, texture: Texture2D) -> Error:
 	if label == null or label.mesh == null or label.mesh.get_surface_count() != 1:
 		return ERR_DOES_NOT_EXIST
 	var source := label.get_active_material(0) as BaseMaterial3D
+	if source == null:
+		# On a headset PropLighting may already have put the sticker on its prop shader (a ShaderMaterial
+		# override, a frame after the cartridge entered the room), and a room cartridge's art lands later than
+		# that: it is decoded on a worker (MediaLabelLoader). The sticker's own material is still the mesh's.
+		# Refusing here left every UV-labelled cartridge in a headset with its title for a label (0.17.0).
+		source = label.mesh.surface_get_material(0) as BaseMaterial3D
 	if source == null:
 		return ERR_INVALID_DATA
 	var material := source.duplicate() as BaseMaterial3D

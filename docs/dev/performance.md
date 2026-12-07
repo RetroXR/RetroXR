@@ -1128,6 +1128,22 @@ are unchanged to the eye (`bedroom_probe --stills=tv_corner,desk --shell-unshade
 time and a headset look OWED.** The Sega CD stand-in (`SegaCd2Primitive`) is on Godot's lighting (it sets
 `material_override`, which `PropLighting` passes by); its blacks were RGB 18 (0.6% linear) and are now 38.
 
+## Anything painted on a prop AFTER it enters the room finds the prop shader (2026-12-07)
+
+`PropLighting` converts a mesh one deferred frame after `node_added`, as a `ShaderMaterial` SURFACE OVERRIDE, and
+only a surface with no override of its own. So code that dresses a surface later, from a worker's result or a
+signal, meets that override where it expected the authored `BaseMaterial3D`. That shipped in 0.17.0: the room
+cartridge's label moved onto a worker (`MediaLabelLoader`, "box art, labels and menu tiles kept compressed"),
+landed after the conversion, and `CartridgeLabel.apply_texture` (`get_active_material(0) as BaseMaterial3D`)
+refused it, so every UV-labelled cartridge on a Quest showed its title on a blank sticker (NES, 3DS, ...) while
+its menu tile (`META_SKIP`, synchronous label) was right and the desktop (no `ShellLighting`, no conversion) was
+too. The N64 sticker escaped because its material is not one `_supported` takes. **Start from the mesh's own
+`surface_get_material(i)` when the active material is not a `BaseMaterial3D`**, as `apply_texture` now does; the
+painted override (anisotropic filter, no repeat) is then one `PropLighting` leaves alone. A headless suite never
+sees the race, so `nes_cart_tests` `prop/` puts the prop shader on the sticker by hand before the scan lands.
+Found on the headset with a throwaway diagnostic MOD (`on_node_added(&"RetroCartridge", ...)`, logging the
+sticker's material a few seconds later), which needs no APK build: a mod's GDScript runs in a release build.
+
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
 The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch
