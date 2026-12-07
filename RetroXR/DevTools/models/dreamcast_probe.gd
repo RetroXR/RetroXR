@@ -123,8 +123,8 @@ func _ready() -> void:
 	# AV OUT.
 	var av := sys.find_child("AvMultiOut", true, false) as Node3D
 	var av_mouth := model.find_child("AvOut", true, false) as Node3D
-	_ok(av is DcAvPort and av_mouth != null and av.global_position.distance_to(av_mouth.global_position) < 1e-4,
-		"AV OUT is a DcAvPort on the tunnel mouth")
+	_ok(av is MultiAvPort and av_mouth != null and av.global_position.distance_to(av_mouth.global_position) < 1e-4,
+		"AV OUT is a MultiAvPort on the tunnel mouth")
 
 	if DisplayServer.get_name() != "headless":
 		await _render(sys, model, av as XRToolsSnapZone)

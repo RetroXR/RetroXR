@@ -68,9 +68,9 @@ func _run() -> void:
 	await _frames(300)
 	_ok("both Jaguars powered on", _systems[0].is_powered_on and _systems[1].is_powered_on)
 
-	var ports: Array[JagLinkPort] = []
+	var ports: Array[PsxLinkPort] = []
 	for sys in _systems:
-		ports.append(sys.find_child("JagLinkPort", true, false) as JagLinkPort)
+		ports.append(sys.find_child("JagLinkPort", true, false) as PsxLinkPort)
 	_ok("each Jaguar wears a DSP port", ports.count(null) == 0)
 	if ports.count(null) > 0:
 		return _finish()

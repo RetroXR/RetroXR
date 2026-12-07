@@ -241,9 +241,9 @@ func _run() -> void:
 	quad.add_child(surf)
 	await _frames(4)
 	var centre := Vector3(0.0, 5.0, 0.0)
-	_check(not surf._tip_on_screen(centre + Vector3(0, 0, 0.009), 1.0),
+	_check(not surf._tip_on_screen(centre + Vector3(0, 0, 0.009), TVTouchSurface.HALF_THICKNESS + TVTouchSurface.GLASS_TOLERANCE, TVTouchSurface.EDGE_SLACK),
 		"9 mm off the glass no longer engages")
-	_check(surf._tip_on_screen(centre + Vector3(0, 0, 0.005), 1.0),
+	_check(surf._tip_on_screen(centre + Vector3(0, 0, 0.005), TVTouchSurface.HALF_THICKNESS + TVTouchSurface.GLASS_TOLERANCE, TVTouchSurface.EDGE_SLACK),
 		"5 mm off the glass does")
 	_touches.clear()
 	_put_tip(centre + Vector3(0.0, 0.0, 0.003))

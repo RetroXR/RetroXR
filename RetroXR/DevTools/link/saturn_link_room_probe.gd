@@ -62,9 +62,9 @@ func _run() -> void:
 		_systems.append(sys)
 	await get_tree().process_frame
 
-	var ports: Array[SaturnLinkPort] = []
+	var ports: Array[PsxLinkPort] = []
 	for sys in _systems:
-		ports.append(sys.find_child("SaturnLinkPort", true, false) as SaturnLinkPort)
+		ports.append(sys.find_child("SaturnLinkPort", true, false) as PsxLinkPort)
 	_ok("each Saturn carries a Communication Connector", ports.count(null) == 0)
 	if ports.count(null) > 0:
 		return _finish()

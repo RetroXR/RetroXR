@@ -92,7 +92,9 @@ func _run() -> void:
 				"RETROXR_CRT".to_ascii_buffer(), 0, "Cartridge".to_ascii_buffer(), 0, _pattern(1500)))
 		else:
 			DirAccess.remove_absolute(cart_path)
-	var opts := SaturnStorage.forced_options(core, cart)
+	var opts := SaturnStorage.forced_options(core)
+	opts.merge(ForcedCoreOptions.saturn_cart(core, "saturn",
+		[SaturnStorage.CART_FAMILY] if cart else []))
 	CoreOptionsStore.merge_values(root_dir, core, opts)
 	print("[satprobe] core=%s rom=%s options=%s" % [core, rom, str(opts)])
 	_list("staged", memory_path, cart_path)
