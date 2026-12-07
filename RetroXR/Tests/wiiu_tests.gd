@@ -4,7 +4,7 @@
 ##     "$godot" --headless --path RetroXR res://Tests/wiiu_tests.tscn
 ##     "$godot" --headless --path RetroXR res://Tests/wiiu_tests.tscn -- --only=pairing
 ##
-## Groups: model views pairing ids touch axes cradle
+## Groups: model views pairing ids touch axes cradle stylus
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -62,6 +62,8 @@ func _ready() -> void:
 		_test_the_wii_u_moves_to_parallel_gx2()
 	if _wants("usb"):
 		await _test_the_pro_controller_takes_a_mini_b_lead()
+	if _wants("stylus"):
+		await _test_the_gamepad_stylus_comes_out()
 
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -587,3 +589,58 @@ func _test_the_pro_controller_takes_a_mini_b_lead() -> void:
 		"usb/right way up and into it")
 	port.drop_object()
 	await _wait(2)
+
+
+# ── stylus/ ──────────────────────────────────────────────────────────────────
+
+## The GamePad's stylus, out of its silo in the top edge as the DS's is (Stylus): the stand-in's own,
+## and a dressed model's in its place (the xenu.wiiugamepad mod's scan carries Stylus and StylusBay).
+func _test_the_gamepad_stylus_comes_out() -> void:
+	var pad := await _pad(GAMEPAD_SCENE) as WiiUGamePad
+	await _wait(2)
+	var s := pad.stylus()
+	_ok(s != null, "stylus/ the stand-in GamePad's stylus is a pickable of its own")
+	if s == null:
+		return
+	var tip := pad.to_local(s.poke_tool_tip())
+	# In along +Z from the top edge (-Z): the tip is the end deep in the silo, not the head at the edge.
+	_ok(tip.z > 0.0 and absf(tip.x - WiiUGamePad.STYLUS_X) < 0.003,
+		"stylus/ its tip is the end that goes in first, at the silo's x", str(tip))
+	_ok(s.captive_well != null and pad.is_ancestor_of(s.captive_well),
+		"stylus/ it lies in a cradle on the GamePad")
+	var baked := pad.get_node("Model/Stylus") as MeshInstance3D
+	_ok(not baked.visible, "stylus/ and the model's own mesh is hidden while it is out")
+
+	# A model dressed over the stand-in, with its own stylus (a long box along +Y here, as the scan's
+	# pulls out along its +Y, turned into the pad's frame by the shell's transform).
+	var model := pad.get_node("Model") as Node3D
+	var shell := Node3D.new()
+	shell.name = "ModShell"
+	var theirs := MeshInstance3D.new()
+	theirs.name = "Stylus"
+	var rod := BoxMesh.new()
+	rod.size = Vector3(0.004, 0.004, 0.09)
+	theirs.mesh = rod
+	theirs.position = Vector3(-0.05, 0.0, -0.02)
+	shell.add_child(theirs)
+	var their_bay := Node3D.new()
+	their_bay.name = "StylusBay"
+	their_bay.position = Vector3(-0.05, 0.0, -0.065)
+	shell.add_child(their_bay)
+	model.add_child(shell)
+	pad._dock_stylus()
+	var dressed := pad.stylus()
+	_ok(dressed != null and (dressed.get_node("Mesh") as MeshInstance3D).mesh == rod,
+		"stylus/ a dressed model's own stylus is the one taken out")
+	_ok(model.get_node_or_null("Stylus") == null and model.get_node_or_null("StylusBay") == null,
+		"stylus/ and the stand-in's stylus and silo go")
+	_ok(not is_instance_valid(s) or s.is_queued_for_deletion(), "stylus/ the stand-in's pickable with them")
+	if dressed != null:
+		var dtip := pad.to_local(dressed.poke_tool_tip())
+		_ok(dtip.z > -0.02, "stylus/ the dressed one's tip is its end away from its own silo mouth", str(dtip))
+
+	pad.get_parent().remove_child(pad)
+	_ok(pad.stylus() == null, "stylus/ out of the tree, the GamePad takes its stylus with it")
+	add_child(pad)
+	await _wait(2)
+	_ok(pad.stylus() != null, "stylus/ and back in, it is built again")
