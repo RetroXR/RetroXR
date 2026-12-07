@@ -306,6 +306,8 @@ func _service(version: String, body: String, ok := true) -> AppUpdateService:
 	svc.arch = "x86_64"
 	svc.allow_in_editor = true
 	svc.opener = func(_url: String) -> void: svc.set_meta("opened", true)
+	# As an install the player can update: never the folder this test's Godot runs from.
+	svc.write_check = func(_folder: String) -> bool: return true
 	svc.fetcher = func(_url: String, done: Callable) -> void:
 		done.call(ok, body, "" if ok else "Could not reach GitHub.")
 	add_child(svc)

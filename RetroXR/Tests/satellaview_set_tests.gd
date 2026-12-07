@@ -57,6 +57,15 @@ func _wait(frames: int) -> void:
 		await get_tree().process_frame
 
 
+## `secs` of the game's own clock. The selector looks at its inputs every POLL_S seconds: a count of frames was
+## a tenth of that on a quick headless run under load, the selector had not looked yet, and which routing check
+## failed changed from run to run.
+func _seconds(secs: float) -> void:
+	var until := Time.get_ticks_msec() + int(secs * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+
 func _new_room() -> WallOutlet:
 	_room = Node3D.new()
 	_room.name = "SvRoom"
@@ -382,17 +391,17 @@ func _test_selector() -> void:
 		deck_out[c].pick_up_object(deck_lead.get_node("PlugA%d" % c) as RcaPlug)
 		rear[c].pick_up_object(deck_lead.get_node("PlugB%d" % c) as RcaPlug)
 		await _wait(3)
-	await _wait(40)
+	await _seconds(SatellaviewSelector.POLL_S * 3.0)
 	_eq(sel.selected, 1, "selector/routing/the console off: it passes the back (the VCR)")
 	_ok(_filed(tv, deck) and not _filed(tv, sfc), "selector/routing/and the set files the VCR")
 	sfc.is_powered_on = true
-	await _wait(50)
+	await _seconds(SatellaviewSelector.POLL_S * 3.0)
 	_eq(sel.selected, 0, "selector/routing/the console on: it passes the Super Famicom")
 	_ok(_filed(tv, sfc) and sfc.connected_tv == tv, "selector/routing/and the set files the console, as if cabled directly")
 	_ok(AvGraph.source_of(sel.get_node("TvVideo") as RcaPort).get_device() == sfc,
 		"selector/routing/AvGraph follows its TV cable back to the console's own output")
 	sfc.is_powered_on = false
-	await _wait(50)
+	await _seconds(SatellaviewSelector.POLL_S * 3.0)
 	_eq(sel.selected, 1, "selector/routing/the console off again: back to the VCR")
 	AppPrefs.power_simulation = true
 	# A box a save restores makes no leads: the save has them.

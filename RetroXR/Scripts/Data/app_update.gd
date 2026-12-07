@@ -64,6 +64,11 @@ var fetcher: Callable
 var prefs_path := PREFS_PATH
 ## Opens the release page; replaced by a test, which must not open a browser.
 var opener: Callable = OS.shell_open
+## (folder: String) -> bool: may files be made in the folder the app runs from?
+## Replaced by a test, whose answer would otherwise be the folder its Godot runs
+## from (C:\Program Files needs administrator rights, and the install plan then
+## named that before the rule the test was about). Empty is the real check.
+var write_check: Callable
 var current_version := ""
 var os_name := ""
 var arch := ""
@@ -186,7 +191,7 @@ func _on_release(ok: bool, body: String, why: String) -> void:
 		return
 	_plan = UpdatePlan.install_plan(os_name, OS.get_executable_path(),
 		_appimage(), str((verdict["asset"] as Dictionary).get("name", "")),
-		ProjectSettings.globalize_path(STAGING_DIR), _can_write)
+		ProjectSettings.globalize_path(STAGING_DIR), write_check if write_check.is_valid() else _can_write)
 	# A file GitHub lists no digest for cannot be checked, and an unchecked file
 	# never replaces the app: the player gets the release page instead.
 	if can_auto_install() and str((verdict["asset"] as Dictionary).get("sha256", "")).is_empty():
