@@ -385,7 +385,7 @@ func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> Shad
 	var mapped := src.metallic_texture != null 		or (src is ORMMaterial3D and (src as ORMMaterial3D).orm_texture != null)
 	var metal: float = 0.0 if mapped else src.metallic
 	out.set_shader_parameter("metallic", metal)
-	out.set_shader_parameter("roughness", src.roughness)
+	out.set_shader_parameter("roughness", _roughness_of(src, metal))
 	if metal > 0.0:
 		_metals += 1
 
@@ -409,6 +409,23 @@ func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> Shad
 
 	_set_volume(out, volume)
 	return out
+
+
+## The level a roughness MAP is taken to hold, which the prop shader does not
+## sample. A glTF's scalar beside a map is a multiplier, 1.0 as exported, so a
+## mapped plastic read as fully rough and lost all its sheen; the Genesis shell's
+## map averages 0.61, its slot and labels 0.43-0.48 (measured 2026-12-07).
+const MAPPED_ROUGHNESS := 0.6
+
+
+## The scalar roughness the prop shader is given for `src`. A metal keeps its
+## scalar as before (its look was judged against the desktop on that).
+static func _roughness_of(src: BaseMaterial3D, metal: float) -> float:
+	var mapped := src.roughness_texture != null \
+		or (src is ORMMaterial3D and (src as ORMMaterial3D).orm_texture != null)
+	if mapped and metal <= 0.0:
+		return src.roughness * MAPPED_ROUGHNESS
+	return src.roughness
 
 
 func _set_volume(mat: ShaderMaterial, volume: Dictionary) -> void:

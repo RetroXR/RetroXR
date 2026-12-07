@@ -1112,6 +1112,22 @@ The constants (`METAL_ROOM_ALBEDO`, `METAL_FLOOR`/`CEILING`, `METAL_HIGHLIGHT_MA
 desktop render: `bedroom_probe --stills=closet_knob --empty-room`, with and without `--shell-unshaded`
 (windowed). `prop_lighting_tests` `metal/`. Headset OWED.
 
+## Plastic's sheen on the headset's prop shader (2026-12-07)
+
+A non-metal on `pbr_prop_unshaded` was albedo times irradiance and nothing else, so a BLACK console lost the one
+thing that shows its shape: the Genesis (GLB albedo ~0.004 linear) drew on a Quest as a featureless black blob,
+while the desktop and the spawn menu's 3D tile (off `PropLighting`, lit by its own OmniLight) showed its moulding by
+its sheen. The shader now mirrors the room off a non-metal too: Schlick from `DIELECTRIC_F0` 0.04 (Godot's default
+`specular`), the grazing rise damped by roughness, with the SAME hemispheric room and capped highlight the metal
+path uses (`dielectric_specular` uniform, 1 by default; 0 skips it). **A roughness MAP is not sampled** either: a
+glTF's scalar beside one is 1.0, which read as fully matte, so `PropLighting` gives a mapped non-metal
+`MAPPED_ROUGHNESS` 0.6 (the Genesis shell's map averages 0.61); a metal keeps its scalar. Judged windowed with
+`DevTools/models/sega_dark_probe` (`--empty-room`, with and without `--shell-unshaded`); the bedroom's other props
+are unchanged to the eye (`bedroom_probe --stills=tv_corner,desk --shell-unshaded`, term on/off).
+`prop_lighting_tests` `sheen/`. Cost is a reflect, two `pow`s and a few multiplies per prop fragment: **Quest frame
+time and a headset look OWED.** The Sega CD stand-in (`SegaCd2Primitive`) is on Godot's lighting (it sets
+`material_override`, which `PropLighting` passes by); its blacks were RGB 18 (0.6% linear) and are now 38.
+
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
 The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch

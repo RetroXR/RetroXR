@@ -110,10 +110,13 @@ const FEET := [Vector2(124.0, -74.0), Vector2(124.0, 74.0), Vector2(-140.0, -74.
 ## A hair proud of the face an inlay is drawn on, so the two are never coplanar.
 const PROUD := 0.2
 
-const SHELL_RGB := Color8(18, 18, 19)
+## Black ABS is about 2% reflective, not the 0.6% that RGB 18 is: that drew the
+## drive as a hole in the room on a Quest, where nothing lights it as closely as
+## the menu tile's own lamp does (2026-12-07, `DevTools/models/sega_dark_probe`).
+const SHELL_RGB := Color8(38, 38, 40)
 const SKIRT_RGB := Color8(52, 53, 56)
-const LID_RGB := Color8(16, 16, 17)
-const DARK_RGB := Color8(6, 6, 7)
+const LID_RGB := Color8(34, 34, 36)
+const DARK_RGB := Color8(16, 16, 17)
 
 var _mats := {}
 

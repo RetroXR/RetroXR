@@ -40,6 +40,8 @@ uniform float normal_scale : hint_range(0.0, 2.0) = 1.0;
 // white paint on a headset while the desktop showed it chrome.
 uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness : hint_range(0.0, 1.0) = 1.0;
+// How much of a non-metal's specular is drawn (see DIELECTRIC_F0). 0 skips it.
+uniform float dielectric_specular : hint_range(0.0, 1.0) = 1.0;
 uniform vec3 uv1_scale = vec3(1.0);
 uniform vec3 uv1_offset = vec3(0.0);
 
@@ -98,6 +100,9 @@ const float METAL_ROOM_ALBEDO = 0.35;
 const float METAL_HIGHLIGHT_MAX = 3.0;
 // The reflected room's level looking down and looking up, about METAL_ROOM_ALBEDO.
 const float METAL_FLOOR = 0.3;
+// A plastic's (or paint's, or wood's) reflectance face on: Godot's default
+// `specular` 0.5 is this 4%.
+const float DIELECTRIC_F0 = 0.04;
 const float METAL_CEILING = 1.6;
 
 varying vec3 v_world_pos;
@@ -190,24 +195,38 @@ void fragment() {
 
 	vec3 light = mix(outside_light, lit, inside);
 	vec3 colour = albedo * light;
+	// What the surface mirrors, shared by a metal and by plastic. No probe or
+	// cube map here: the volume's dominant light direction stands in for the
+	// bright part of the room (a highlight that tightens with smoothness) and
+	// the irradiance for the rest. Per-eye VIEW, so the highlight sits right in
+	// each eye.
+	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 r = reflect(-v, n);
+	float gloss = 1.0 - roughness;
+	float power = exp2(10.0 * gloss + 1.0);
+	float rl = max(dot(r, l), 0.0);
+	float lobe = pow(rl, power) * (power + 2.0) * 0.125 * dr.a;
+	// The room a ray sees is lighter above (walls, ceiling, the lamp) than
+	// below (floor, furniture tops): a flat constant made the knob a disc.
+	float sky = mix(METAL_FLOOR, METAL_CEILING, smoothstep(-0.7, 0.8, r.y));
+	vec3 room = mix(outside_light, irr, inside);
+	float nv = clamp(dot(n, v), 0.0, 1.0);
+	if (dielectric_specular > 0.0 && metallic < 1.0) {
+		// Plastic mirrors 4% of the room face on, more toward grazing. Left out,
+		// a black console was albedo times irradiance and nothing else: the
+		// Genesis (albedo ~0.004 linear) drew as a featureless black blob on a
+		// Quest while the desktop and the menu tile showed its moulding by its
+		// sheen (2026-12-07, `DevTools/models/sega_dark_probe`). The grazing
+		// rise is damped by roughness: a matte surface's edge does not mirror.
+		float f = DIELECTRIC_F0 + (1.0 - DIELECTRIC_F0) * pow(1.0 - nv, 5.0) * gloss * gloss;
+		vec3 spec = room * (METAL_ROOM_ALBEDO * sky + min(lobe, METAL_HIGHLIGHT_MAX));
+		colour = mix(colour, spec, f * dielectric_specular);
+	}
 	if (metallic > 0.0) {
-		// A metal mirrors the room instead of scattering into it. No probe or
-		// cube map here: the volume's dominant light direction stands in for
-		// the bright part of the room (a highlight that tightens with
-		// smoothness) and the irradiance for the rest. Per-eye VIEW, so the
-		// highlight sits right in each eye.
-		vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-		vec3 r = reflect(-v, n);
-		float gloss = 1.0 - roughness;
-		float power = exp2(10.0 * gloss + 1.0);
-		float lobe = pow(max(dot(r, l), 0.0), power) * (power + 2.0) * 0.125 * dr.a;
+		// A metal mirrors the room instead of scattering into it.
 		// A broad sheen around the highlight, so a curved metal shows its form.
-		float sheen = pow(max(dot(r, l), 0.0), max(power * 0.0625, 1.0)) * dr.a;
-		// The room a ray sees is lighter above (walls, ceiling, the lamp) than
-		// below (floor, furniture tops): a flat constant made the knob a disc.
-		float sky = mix(METAL_FLOOR, METAL_CEILING, smoothstep(-0.7, 0.8, r.y));
-		vec3 room = mix(outside_light, irr, inside);
-		vec3 fresnel = mix(albedo, vec3(1.0), pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0));
+		float sheen = pow(rl, max(power * 0.0625, 1.0)) * dr.a;
+		vec3 fresnel = mix(albedo, vec3(1.0), pow(1.0 - nv, 5.0));
 		vec3 mirror = fresnel * room
 			* (METAL_ROOM_ALBEDO * (sky + sheen) + min(lobe, METAL_HIGHLIGHT_MAX));
 		colour = mix(colour, mirror, metallic);

@@ -73,6 +73,36 @@ func _ready() -> void:
 	_ok(orm_mat != null and is_zero_approx(float(orm_mat.get_shader_parameter("metallic"))),
 		"metal/orm: an ORM-packed material is not flattened into all-metal")
 
+	# Plastic keeps a sheen: with diffuse light alone the Genesis (black, its
+	# roughness in a MAP the shader never samples, the glTF scalar 1.0 beside it)
+	# drew as a featureless black blob on a Quest. A mapped non-metal is given the
+	# map's typical level; a metal keeps its scalar; both variants draw the term.
+	var black_src := StandardMaterial3D.new()
+	black_src.albedo_color = Color(0.06, 0.06, 0.06)
+	black_src.roughness_texture = PlaceholderTexture2D.new()
+	var black := _mesh(black_src)
+	room.add_child(black)
+	var shiny_metal_src := StandardMaterial3D.new()
+	shiny_metal_src.metallic = 1.0
+	shiny_metal_src.roughness = 0.4
+	shiny_metal_src.roughness_texture = PlaceholderTexture2D.new()
+	var shiny_metal := _mesh(shiny_metal_src)
+	room.add_child(shiny_metal)
+	await get_tree().process_frame
+	var black_mat := black.get_surface_override_material(0) as ShaderMaterial
+	_ok(black_mat != null and is_equal_approx(float(black_mat.get_shader_parameter("roughness")),
+		PropLighting.MAPPED_ROUGHNESS), "sheen/a mapped plastic's roughness is the map's level, not the 1.0 scalar")
+	var shiny_mat := shiny_metal.get_surface_override_material(0) as ShaderMaterial
+	_ok(shiny_mat != null and is_equal_approx(float(shiny_mat.get_shader_parameter("roughness")), 0.4),
+		"sheen/a metal keeps its scalar roughness")
+	_ok(plain_mat != null and is_equal_approx(float(plain_mat.get_shader_parameter("roughness")), plain_src.roughness),
+		"sheen/an unmapped plastic keeps its scalar roughness")
+	for code: String in [(load(PropLighting.PROP_SHADER) as Shader).code, two_sided]:
+		_ok(code.contains("if (dielectric_specular > 0.0 && metallic < 1.0)")
+			and code.contains("colour = mix(colour, spec, f * dielectric_specular);")
+			and code.contains("uniform float dielectric_specular : hint_range(0.0, 1.0) = 1.0;"),
+			"sheen/a non-metal mirrors the room (dielectric specular on by default)")
+
 	# The spawn menu's tile stages are, by the tree, inside the room: what stands
 	# there is not a prop (META_SKIP), arriving after the start or there before it.
 	var stage := Node3D.new()
