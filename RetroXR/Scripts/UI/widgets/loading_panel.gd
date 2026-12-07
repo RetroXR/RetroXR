@@ -79,6 +79,36 @@ var _c_percent: Label = null
 var _c_detail: Label = null
 var _c_bar: Control = null
 var _layer_scale: float = 1.0
+var _c_frame: Control = null
+
+# The robot gamer on the card's top edge, as pixel art: one of several scenes (playing on a CRT,
+# a handheld in a beanbag, VR, a split-screen couch, records, a VHS, magazines), picked at random
+# once per launch. Tools/art/gen_loading_gamer.py makes the sheets and the list. A scene may have
+# an intro that plays once each time the card goes up; the rest loops for as long as it is up
+# (the card goes the moment loading finishes).
+const GamerVariants := preload("res://Scripts/UI/widgets/loading_gamer_variants.gd")
+const GAMER_SHADER := "res://Shaders/loading_sprite.gdshader"
+## The scene this launch shows, an index into GamerVariants.ALL: picked on first use.
+static var _gamer_pick := -1
+## A probe's switch: show this scene by name instead of a random one ("" for random).
+static var gamer_variant := ""
+## Two of the card's pixels to one of the art's: 25 mm in the headset, 2 px of the flat screen.
+const GAMER_SCALE := 2
+## How far in from the card's rounded corners the scene stays, in the card's pixels.
+const GAMER_EDGE_MARGIN := 24
+## Where along the card's top edge the scene sits, 0 as far left as it goes to 1 as far right:
+## picked at random with the scene, once per launch. A probe may set it (negative: random).
+static var gamer_slide := -1.0
+## One pixel of the card's layout in the headset (its rhythm is laid out in flat-screen pixels).
+const CARD_PIXEL_M := 0.0125
+var _gamer_3d: MeshInstance3D = null
+var _gamer_material: ShaderMaterial = null
+var _gamer_2d: TextureRect = null
+var _gamer_atlas: AtlasTexture = null
+var _gamer_last_frame: int = -1
+var _gamer: Dictionary = {}
+## _animation_time when the card last went up: the intro counts from here.
+var _gamer_t0: float = 0.0
 
 
 func _ensure() -> void:
@@ -97,6 +127,7 @@ func _ensure() -> void:
 	if bar != null:
 		_progress_material = bar.get_surface_override_material(0) as ShaderMaterial
 	_resolved = true
+	_build_gamer_3d()
 	_apply_theme()
 	_fit_detail(_detail_label != null and not _detail_label.text.is_empty())
 	if _use_2d():
@@ -106,6 +137,9 @@ func _ensure() -> void:
 func _ready() -> void:
 	_ensure()
 	visibility_changed.connect(_sync_layer_visibility)
+	visibility_changed.connect(func() -> void:
+		if visible:
+			_restart_gamer())
 	if _following:
 		_follow_player(0.0, true)
 	_apply_progress()
@@ -116,8 +150,10 @@ func _process(delta: float) -> void:
 	if _following:
 		_follow_player(delta)
 	_update_status_label()
+	_update_gamer()
 	if _layer != null and _layer.visible:
 		_fit_2d()
+		_place_gamer_2d()
 		_c_bar.queue_redraw()
 
 
@@ -298,6 +334,7 @@ func set_detail(rows: PackedStringArray) -> void:
 ## rhythm's pixels, 12.5 mm each) and raised by half of it, the rest staying put.
 const DETAIL_ROW_M := 0.55
 const CARD_HEIGHT_M := 4.46
+const CARD_WIDTH_M := 7.0
 const CARD_Y := 1.65
 
 
@@ -311,8 +348,9 @@ func _fit_detail(shown: bool) -> void:
 		return
 	var card := _screen.get_node("Card") as MeshInstance3D
 	var height := CARD_HEIGHT_M if shown else CARD_HEIGHT_M - DETAIL_ROW_M
-	mat.set_shader_parameter("card_size", Vector2(7.0, height))
+	mat.set_shader_parameter("card_size", Vector2(CARD_WIDTH_M, height))
 	card.position.y = CARD_Y if shown else CARD_Y + DETAIL_ROW_M * 0.5
+	_place_gamer_3d(card.position.y + height * 0.5)
 
 
 func set_progress(value: float) -> void:
@@ -379,6 +417,7 @@ func reset() -> void:
 	_status_override = ""
 	_last_percent = -1
 	_progress_material.set_shader_parameter("failed", false)
+	_restart_gamer()
 	set_detail(PackedStringArray())
 	_apply_progress()
 
@@ -462,6 +501,25 @@ func _build_2d() -> void:
 	frame.add_theme_stylebox_override("panel", box)
 	frame.custom_minimum_size = Vector2(560, 0)
 	centre.add_child(frame)
+	_c_frame = frame
+
+	# The robot gamer, standing on the frame's top edge. Not in a container: it sits outside
+	# the card, and _place_gamer_2d() puts it there every frame.
+	if _gamer.is_empty():
+		_gamer = _gamer_variant()
+	var gpx: Vector2i = _gamer["size"]
+	_gamer_atlas = AtlasTexture.new()
+	_gamer_atlas.atlas = load(_gamer["sheet"])
+	_gamer_atlas.region = Rect2(0, 0, gpx.x, gpx.y)
+	_gamer_2d = TextureRect.new()
+	_gamer_2d.name = "Gamer2D"
+	_gamer_2d.texture = _gamer_atlas
+	_gamer_2d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gamer_2d.stretch_mode = TextureRect.STRETCH_SCALE
+	_gamer_2d.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_gamer_2d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root_2d.add_child(_gamer_2d)
+	_gamer_last_frame = -1
 
 	# The rhythm, top to bottom (the headset's card is laid out from these same numbers,
 	# a pixel to 12.5 mm): logo, wordmark, the title, the step, the bar, percent, detail.
@@ -547,6 +605,106 @@ func _fit_2d() -> void:
 	_layer.transform = Transform2D().scaled(Vector2(k, k))
 	_root_2d.position = Vector2.ZERO
 	_root_2d.size = size / k
+
+
+# ── The robot gamer ───────────────────────────────────────────────────────────
+
+## The scene for this launch: the probe's choice if it made one, else one at random, kept for
+## every loading screen until the app quits.
+static func _gamer_variant() -> Dictionary:
+	var all: Array = GamerVariants.ALL
+	if not gamer_variant.is_empty():
+		for v: Dictionary in all:
+			if v["name"] == gamer_variant:
+				return v
+	if _gamer_pick < 0 or _gamer_pick >= all.size():
+		_gamer_pick = randi() % all.size()
+	return all[_gamer_pick]
+
+
+## The scene's offset from the card's center, in the card's pixels: somewhere along the top edge,
+## clear of the corners. card_w and scene_w in the same units.
+static func _gamer_offset(card_w: float, scene_w: float) -> float:
+	if gamer_slide < 0.0:
+		gamer_slide = randf()
+	var room := maxf(0.0, card_w * 0.5 - GAMER_EDGE_MARGIN - scene_w * 0.5)
+	return lerpf(-room, room, clampf(gamer_slide, 0.0, 1.0))
+
+
+## The headset's: a quad on the screen, its bottom row on the card's top edge.
+func _build_gamer_3d() -> void:
+	if _screen == null or _gamer_3d != null:
+		return
+	_gamer = _gamer_variant()
+	var px: Vector2i = _gamer["size"]
+	var quad := QuadMesh.new()
+	quad.size = Vector2(px) * GAMER_SCALE * CARD_PIXEL_M
+	_gamer_material = ShaderMaterial.new()
+	_gamer_material.shader = load(GAMER_SHADER)
+	_gamer_material.set_shader_parameter("sheet", load(_gamer["sheet"]))
+	_gamer_material.set_shader_parameter("frames", int(_gamer["frames"]))
+	_gamer_material.set_shader_parameter("frame_px", float(px.x))
+	# Over the card (22) and with the logo and the bar (23-24): it overlaps neither.
+	_gamer_material.render_priority = 24
+	_gamer_3d = MeshInstance3D.new()
+	_gamer_3d.name = "Gamer"
+	_gamer_3d.mesh = quad
+	_gamer_3d.material_override = _gamer_material
+	_gamer_3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_screen.add_child(_gamer_3d)
+	_place_gamer_3d(CARD_Y + CARD_HEIGHT_M * 0.5)
+
+
+## top: the card's top edge on the screen (it stays put when the detail row comes and goes).
+func _place_gamer_3d(top: float) -> void:
+	if _gamer_3d == null:
+		return
+	var size := (_gamer_3d.mesh as QuadMesh).size
+	var card_w := CARD_WIDTH_M / CARD_PIXEL_M
+	var x := _gamer_offset(card_w, size.x / CARD_PIXEL_M) * CARD_PIXEL_M
+	_gamer_3d.position = Vector3(x, top + size.y * 0.5, -10.0)
+
+
+## The intro once from when the card went up, then the loop.
+func _gamer_frame() -> int:
+	var n := int(_gamer["frames"])
+	var intro := int(_gamer["loop_from"])
+	var i := int((_animation_time - _gamer_t0) / float(_gamer["frame_s"]))
+	return i if i < intro else intro + (i - intro) % (n - intro)
+
+
+func _restart_gamer() -> void:
+	_gamer_t0 = _animation_time
+	_gamer_last_frame = -1
+
+
+func _update_gamer() -> void:
+	if _gamer.is_empty():
+		return
+	var f := _gamer_frame()
+	if f == _gamer_last_frame:
+		return
+	_gamer_last_frame = f
+	if _gamer_material != null:
+		_gamer_material.set_shader_parameter("frame", f)
+	if _gamer_atlas != null:
+		var px: Vector2i = _gamer["size"]
+		_gamer_atlas.region = Rect2(f * px.x, 0, px.x, px.y)
+
+
+## The flat screen's, on the frame's top edge where the slide puts it. A whole number of screen pixels to an
+## art pixel at every window size (the layer itself scales by any fraction), so it never shimmers.
+func _place_gamer_2d() -> void:
+	if _gamer_2d == null or _c_frame == null:
+		return
+	var k := _layer_scale
+	var px := maxf(1.0, roundf(GAMER_SCALE * k))
+	var size := Vector2(_gamer["size"] as Vector2i) * px / k
+	var r := _c_frame.get_global_rect()
+	var at := Vector2(r.get_center().x + _gamer_offset(r.size.x, size.x) - size.x * 0.5,
+			r.position.y - size.y)
+	_gamer_2d.position = (at * k).round() / k
+	_gamer_2d.size = size
 
 
 ## A CanvasLayer is not hidden by its parent Node3D's visibility, so suspend() and resume()

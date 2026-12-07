@@ -3,7 +3,11 @@
 ## state, and photographs each. WINDOWED:
 ##
 ##     "$godot" --path RetroXR --resolution 1280x720 res://DevTools/room/loading_2d_probe.tscn \
-##         -- --out=/tmp/loading2d
+##         -- --out=/tmp/loading2d [--gamer=vhs] [--slide=0.5]
+##
+## --gamer= picks the robot gamer scene on the card's top edge (a name in
+## Scripts/UI/widgets/loading_gamer_variants.gd) instead of a random one, and --slide= where
+## along the top edge it sits, 0 (far left) to 1 (far right).
 extends Node3D
 
 
@@ -12,6 +16,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.trim_prefix("--out=")
+		elif a.begins_with("--gamer="):
+			LoadingPanel.gamer_variant = a.trim_prefix("--gamer=")
+		elif a.begins_with("--slide="):
+			LoadingPanel.gamer_slide = float(a.trim_prefix("--slide="))
 	DirAccess.make_dir_recursive_absolute(out)
 	get_tree().create_timer(60.0).timeout.connect(func() -> void: get_tree().quit(1))
 	var cam := Camera3D.new()
