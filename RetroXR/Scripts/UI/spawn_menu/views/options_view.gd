@@ -71,11 +71,19 @@ var _server_address_label: Label = null
 var _romm_status_label: Label = null
 var _storage_usage_label: Label = null
 ## The Storage page's SPACE USED list and CACHES rows (kind -> {size: Label,
-## button: Button}), filled in from one measure on a worker (_measure_storage).
+## button: Button}), filled in by a scan the player asks for (_measure_storage).
 var _space_used_box: VBoxContainer = null
 var _cache_rows: Dictionary = {}
 var _storage_measuring := false
 var _storage_measure_again := false
+## The measure's own thread: never the worker pool (see _measure_storage).
+var _storage_thread: Thread = null
+## Measures started by this view, for the log and storage_caches_tests.
+var _storage_measures := 0
+## The Storage page's Scan now button: nothing is measured until it is pressed.
+var _storage_scan_btn: Button = null
+## The scan's job on the Activity page.
+const STORAGE_SCAN_KEY := "storage:scan"
 var _cache_total := 0
 ## The Storage page's last scan and which categories are ticked. Held rather than
 ## rescanned on confirm, so what gets deleted is what was shown.
@@ -1192,9 +1200,24 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 
 	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("SPACE USED", 20))
+	# Measured only when asked: a walk of every scraped picture and video takes
+	# minutes for a big library on a Quest. v0.17.0 measured as the menu was built
+	# at boot, under the boot curtain, and a 200 GB data folder kept it up for
+	# 41 minutes (2026-12-06).
+	var scan_storage_row := MenuStyle.hbox(10)
+	_storage_scan_btn = Button.new()
+	_storage_scan_btn.text = "%s  Scan now" % String.chr(MenuIcons.SCRAPE)
+	_storage_scan_btn.add_theme_font_override("font", MenuIcons.symbols())
+	_storage_scan_btn.add_theme_font_size_override("font_size", 17)
+	_storage_scan_btn.custom_minimum_size = Vector2(280, 52)
+	_storage_scan_btn.pressed.connect(_measure_storage)
+	scan_storage_row.add_child(_storage_scan_btn)
+	vbox.add_child(scan_storage_row)
+	_explain(scan_storage_row, "Measures how much space your data and each cache below take. A big "
+		+ "library can take minutes; it runs in the background and shows on the Activity page.")
 	_space_used_box = VBoxContainer.new()
 	_space_used_box.add_theme_constant_override("separation", 2)
-	_space_used_box.add_child(MenuStyle.label("Counting...", 15, MenuStyle.COLOR_DESC))
+	_space_used_box.add_child(MenuStyle.label("Not scanned yet.", 15, MenuStyle.COLOR_DESC))
 	vbox.add_child(_space_used_box)
 
 	vbox.add_child(MenuStyle.spacer(16))
@@ -1268,7 +1291,6 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 	_cache_rows.clear()
 	for kind: String in StorageCaches.ORDER:
 		_add_cache_row(vbox, kind)
-	_measure_storage()
 
 	vbox.add_child(MenuStyle.spacer(16))
 	vbox.add_child(MenuStyle.header("CLEAN UP", 20))
@@ -1323,7 +1345,7 @@ func _add_cache_row(vbox: VBoxContainer, kind: String) -> void:
 	row.add_child(name_lbl)
 	# One line, never wrapped, as the 3D tiles' figure: a wrapped small label is
 	# moved to the hint bar by MenuSettingGrid._floor_labels.
-	var size_lbl := MenuStyle.label("counting...", 15, MenuStyle.COLOR_DESC)
+	var size_lbl := MenuStyle.label("not scanned", 15, MenuStyle.COLOR_DESC)
 	size_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	size_lbl.clip_text = true
@@ -1332,7 +1354,8 @@ func _add_cache_row(vbox: VBoxContainer, kind: String) -> void:
 	var btn := Button.new()
 	btn.text = "Clear"
 	btn.custom_minimum_size = Vector2(180, 52)
-	btn.disabled = true
+	# Clearing needs no scan first (it asks twice); a scan that finds the cache
+	# empty switches it off.
 	var armed := [false]
 	btn.pressed.connect(func() -> void:
 		var why := StorageCaches.busy_reason(kind, get_tree())
@@ -1377,26 +1400,66 @@ static func _cache_cleared(me: WeakRef, kind: String, res: Dictionary) -> void:
 		var row: Dictionary = view._cache_rows.get(kind, {})
 		if not row.is_empty() and is_instance_valid(row["button"]):
 			(row["button"] as Button).text = "Clear"
-		view._measure_storage()
+		# Said here, not measured again: a scan walks everything, which is the
+		# player's to ask for (Scan now).
+		if not row.is_empty() and is_instance_valid(row["size"]):
+			(row["size"] as Label).text = "cleared, %s freed" % ByteSize.human(int(res["freed"]))
 
 
-## Measure every cache, then the SPACE USED list, on a worker: the caches first,
-## a few seconds; the player's data walks every scraped picture and save and is
-## the long one. A press while one is out asks for one more after it.
+## Measure every cache, then the SPACE USED list: the caches first, a few
+## seconds; the player's data walks every scraped picture and save and is the
+## long one (minutes over a Quest's shared storage, for a big library). A press
+## while one is out asks for one more after it.
+##
+## On a THREAD OF ITS OWN, never the worker pool: a low-priority pool task gets
+## one thread on a Quest, the same one every threaded resource load waits for,
+## so a long walk there held up the room's loads and anything spawned meanwhile.
 func _measure_storage() -> void:
 	if _storage_measuring:
 		_storage_measure_again = true
 		return
 	_storage_measuring = true
+	_storage_measures += 1
+	_join_storage_thread()
+	StorageCaches.stop_walks = false
+	if is_instance_valid(_storage_scan_btn):
+		_storage_scan_btn.disabled = true
+		_storage_scan_btn.text = "%s  Scanning..." % String.chr(MenuIcons.SCRAPE)
+	Activity.begin(STORAGE_SCAN_KEY, "scan", "Measuring storage", {"detail": "Caches", "progress": 0.0,
+		"cancel": func() -> void:
+			print("[Storage] scan cancelled from the Activity page")
+			StorageCaches.stop_walks = true})
 	var me: WeakRef = weakref(self)
-	BackgroundTask.start(func() -> void:
+	_storage_thread = Thread.new()
+	_storage_thread.start(func() -> void:
 		var began := Time.get_ticks_msec()
 		var caches := StorageCaches.measure_all()
 		SpawnMenuOptionsView._caches_measured.call_deferred(me, caches, Time.get_ticks_msec() - began)
 		began = Time.get_ticks_msec()
-		var used := StorageCaches.space_used()
-		SpawnMenuOptionsView._space_measured.call_deferred(me, used, Time.get_ticks_msec() - began),
-		false, "storage measure")
+		var used := StorageCaches.space_used(func(what: String, done: int, parts: int) -> void:
+			SpawnMenuOptionsView._scan_says.call_deferred(what, 0.1 + 0.9 * float(done) / float(maxi(parts, 1))))
+		SpawnMenuOptionsView._space_measured.call_deferred(me, used, Time.get_ticks_msec() - began,
+			StorageCaches.stop_walks),
+		Thread.PRIORITY_LOW)
+	print("[Storage] measuring caches and space used on a thread of its own (#%d)" % _storage_measures)
+
+
+## Main thread: where the scan has got to, on its Activity job.
+static func _scan_says(what: String, progress: float) -> void:
+	Activity.update(STORAGE_SCAN_KEY, progress, what)
+
+
+## Waits for the measure's thread to end; told to stop first when `stop`, so a
+## view going away does not wait out a whole walk.
+func _join_storage_thread(stop := false) -> void:
+	if _storage_thread == null:
+		return
+	if stop and _storage_thread.is_alive():
+		StorageCaches.stop_walks = true
+		print("[Storage] measure stopped: the view is going away")
+	if _storage_thread.is_started():
+		_storage_thread.wait_to_finish()
+	_storage_thread = null
 
 
 static func _caches_measured(me: WeakRef, caches: Dictionary, msec: int) -> void:
@@ -1422,11 +1485,32 @@ static func _caches_measured(me: WeakRef, caches: Dictionary, msec: int) -> void
 	print("[Storage] caches measured in %d ms: %s" % [msec, ", ".join(summary)])
 
 
-static func _space_measured(me: WeakRef, used: Array, msec: int) -> void:
+static func _space_measured(me: WeakRef, used: Array, msec: int, stopped := false) -> void:
+	# The job ends whatever became of the view: it is the player's record.
+	if stopped:
+		print("[Storage] scan stopped after %d ms: nothing shown" % msec)
+		Activity.cancelled(STORAGE_SCAN_KEY)
+	else:
+		var total := 0
+		for pair: Array in used:
+			total += int(pair[1])
+		Activity.done(STORAGE_SCAN_KEY, "%s of your data, in %.0f s" % [ByteSize.human(total), msec / 1000.0])
+	StorageCaches.stop_walks = false
 	var view := me.get_ref() as SpawnMenuOptionsView
 	if view == null or not is_instance_valid(view):
 		return
 	view._storage_measuring = false
+	view._join_storage_thread()
+	if is_instance_valid(view._storage_scan_btn):
+		view._storage_scan_btn.disabled = false
+		view._storage_scan_btn.text = "%s  Scan now" % String.chr(MenuIcons.SCRAPE)
+	if stopped:
+		view._storage_measure_again = false
+		if is_instance_valid(view._space_used_box):
+			for child: Node in view._space_used_box.get_children():
+				child.queue_free()
+			view._space_used_box.add_child(MenuStyle.label("Scan stopped.", 15, MenuStyle.COLOR_DESC))
+		return
 	if is_instance_valid(view._space_used_box):
 		for child: Node in view._space_used_box.get_children():
 			child.queue_free()
@@ -1486,6 +1570,7 @@ func _exit_tree() -> void:
 	# A Thread freed while running prints "destroyed without its completion having
 	# been realized" and leaves the worker writing into a freed view.
 	_join_cleanup_thread()
+	_join_storage_thread(true)
 
 
 func _join_cleanup_thread() -> void:
@@ -1684,7 +1769,6 @@ func _on_cleanup_removed(res: Dictionary) -> void:
 			_cleanup_selected[kind] = true
 	_rebuild_cleanup_panel()
 	_refresh_storage_usage()
-	_measure_storage()
 
 
 ## Which region's console names the tiles wear. Folders and search are not

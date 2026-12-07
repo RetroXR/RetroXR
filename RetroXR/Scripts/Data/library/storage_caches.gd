@@ -184,22 +184,44 @@ static func sweep_core_copies_at_launch() -> void:
 
 
 ## Bytes the player's own data and the big caches take, for the Space used
-## list: [[label, bytes], ...]. Worker; walks every system's media folder.
-static func space_used() -> Array:
+## list: [[label, bytes], ...]. Worker; walks every system's media folder, the
+## long part (minutes for a big library on a Quest's shared storage). `say`, if
+## given, is called with (what, parts done, parts) before each part, on this
+## thread.
+static func space_used(say := Callable()) -> Array:
 	var lib := CoreDownloadManager.default_core_root()
-	var media := 0
 	var roms := ProjectSettings.globalize_path(RomLibrary.default_roms_root())
-	if DirAccess.dir_exists_absolute(roms):
-		for sys: String in DirAccess.get_directories_at(roms):
-			media += _dir_bytes(roms.path_join(sys).path_join("media"))
+	var systems := DirAccess.get_directories_at(roms) if DirAccess.dir_exists_absolute(roms) else PackedStringArray()
+	var parts := 6 + systems.size()
+	var at := [0]
+	var step := func(what: String) -> void:
+		if say.is_valid():
+			say.call(what, at[0], parts)
+		at[0] += 1
+	step.call("Cores")
+	var cores := _dir_bytes(lib.path_join("cores"))
+	step.call("BIOS and system files")
+	var bios := _dir_bytes(lib.path_join("system"))
+	step.call("Saves and memory cards")
+	var saves := _dir_bytes(lib.path_join("save"))
+	step.call("Save states")
+	var states := _dir_bytes(StatePaths.states_root())
+	var media := 0
+	for sys: String in systems:
+		step.call("Scraped art and videos: %s" % sys)
+		media += _dir_bytes(roms.path_join(sys).path_join("media"))
+	step.call("Kavita books")
+	var kavita := KavitaCache.usage_bytes(false)
+	step.call("Game Boy prints")
+	var prints := _dir_bytes(DataPaths.media_root(GbPrinter.PRINTS_DIR))
 	return [
-		["Cores", _dir_bytes(lib.path_join("cores"))],
-		["BIOS and system files", _dir_bytes(lib.path_join("system"))],
-		["Saves and memory cards", _dir_bytes(lib.path_join("save"))],
-		["Save states", _dir_bytes(StatePaths.states_root())],
+		["Cores", cores],
+		["BIOS and system files", bios],
+		["Saves and memory cards", saves],
+		["Save states", states],
 		["Scraped art and videos", media],
-		["Kavita books", KavitaCache.usage_bytes(false)],
-		["Game Boy prints", _dir_bytes(DataPaths.media_root(GbPrinter.PRINTS_DIR))],
+		["Kavita books", kavita],
+		["Game Boy prints", prints],
 	]
 
 
@@ -259,7 +281,14 @@ static func _clearable(kind: String, path: String, now: int, keep: PackedStringA
 	return true
 
 
+## Set to end every walk early (the view measuring went away): what is found
+## after it is not wanted, and a walk of a big library takes minutes.
+static var stop_walks := false
+
+
 static func _walk(dir: String, out: PackedStringArray) -> void:
+	if stop_walks:
+		return
 	var abs_dir := ProjectSettings.globalize_path(dir)
 	if not DirAccess.dir_exists_absolute(abs_dir):
 		return

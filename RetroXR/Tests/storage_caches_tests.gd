@@ -6,6 +6,11 @@
 ##             of a book open in the room
 ##   prune/    clearing leaves no empty folders under a cache, but keeps its root
 ##   busy/     the netplay files are not cleared in a session
+##   boot/     the Storage page measures only when Scan now is pressed, never
+##             as the menu is built or the page is shown (v0.17.0 walked a 200 GB
+##             data folder under the boot curtain for 41 minutes), on a thread of
+##             its own, not the pool, and as a job on the Activity page
+##   walk/     a walk told to stop finds nothing more
 ##
 ## Nothing here clears a real cache: the rules are asked of paths in a scratch
 ## folder, and `measure_all` only reads.
@@ -21,6 +26,8 @@ func _ready() -> void:
 	_in_use()
 	_prune()
 	_busy()
+	_walks_stop()
+	await _measured_when_shown()
 	_finish()
 
 
@@ -116,3 +123,51 @@ func _clean() -> void:
 	for f: String in files:
 		DirAccess.remove_absolute(f)
 	StorageCaches._prune_empty(root, true)
+
+
+func _walks_stop() -> void:
+	var dir := _make(SCRATCH.path_join("walk/a.bin")).get_base_dir()
+	var found := PackedStringArray()
+	StorageCaches._walk(dir, found)
+	_eq(found.size(), 1, "walk/ a walk finds what is there")
+	StorageCaches.stop_walks = true
+	found.clear()
+	StorageCaches._walk(dir, found)
+	StorageCaches.stop_walks = false
+	_eq(found.size(), 0, "walk/ a walk told to stop finds nothing")
+	_clean()
+
+
+func _measured_when_shown() -> void:
+	var holder := Control.new()
+	holder.visible = false
+	add_child(holder)
+	var view := SpawnMenuOptionsView.new()
+	holder.add_child(view)
+	var page := VBoxContainer.new()
+	view.add_child(page)
+	view._build_storage_options(page)
+	await get_tree().process_frame
+	_eq(view._storage_measures, 0,
+		"boot/ a Storage page built out of sight measures nothing (the menu builds every page at boot)")
+	holder.visible = true
+	await get_tree().process_frame
+	_eq(view._storage_measures, 0, "boot/ shown, it still measures nothing until asked")
+	var pooled := BackgroundTask.pending()
+	view._storage_scan_btn.pressed.emit()
+	_eq(view._storage_measures, 1, "boot/ Scan now measures")
+	_eq(BackgroundTask.pending(), pooled,
+		"boot/ on a thread of its own, not the worker pool the room's loads wait on")
+	_ok(not Activity.job(SpawnMenuOptionsView.STORAGE_SCAN_KEY).is_empty(), "boot/ the scan is a job on the Activity page")
+	# By the clock: this machine's real caches are walked, and headless frames are quick.
+	var until := Time.get_ticks_msec() + 120000
+	while view._storage_measuring and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	var job: Dictionary = Activity.job(SpawnMenuOptionsView.STORAGE_SCAN_KEY)
+	_ok(job.is_empty() or int(job.get("state", -1)) != ActivityLog.State.RUNNING,
+		"boot/ and its job ends with the scan", str(job.get("state", "")))
+	_ok(view._storage_scan_btn.text.ends_with("Scan now") and not view._storage_scan_btn.disabled,
+		"boot/ and Scan now can be pressed again")
+	holder.queue_free()
+	await get_tree().process_frame
+	StorageCaches.stop_walks = false
