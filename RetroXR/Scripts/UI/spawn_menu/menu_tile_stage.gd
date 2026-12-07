@@ -115,6 +115,10 @@ var _spins: Dictionary = {}
 var _poll := 0.0
 ## Anything that covers the list hides every thing: set by the tiles' owner.
 var covered: Callable = Callable()
+## The deepest any box here may go, 0 for no limit past MAX_DEPTH: a stage on a
+## card has only the gap between the card and the menu behind it, and a box dug
+## past that ran into the menu (a thing too deep is made smaller instead).
+var depth_cap := 0.0
 
 
 static func enabled() -> bool:
@@ -231,6 +235,15 @@ func _drop_all() -> void:
 		var want: Dictionary = _tiles[tile]
 		(want["art"] as CanvasItem).visible = true
 		(want["hole"] as Control).visible = false
+
+
+## Put away now with all it holds, its list staying (a card emptied to be filled
+## again): what it stood is not kept for the next time.
+func put_away() -> void:
+	print("[TileStage] %s put away with %d things" % [name, _things.size()])
+	if _baker != null and is_instance_valid(_baker):
+		_baker.remove_taker(_take)
+	queue_free()
 
 
 func _leave_with_list() -> void:
@@ -538,6 +551,17 @@ func _give_up(key: String) -> Dictionary:
 	set_process(true)
 	place.call_deferred()
 	return {"thing": thing, "at": at}
+
+
+## Nothing here is pointed at any more: what was lifted goes back into its box.
+## A card opened in front of the panel says so: the held tile's thing, lifted
+## toward the eye, stood among the card's own boxes behind its holes.
+func clear_hover() -> void:
+	if _hover_key.is_empty():
+		return
+	print("[TileStage] %s: %s no longer pointed at" % [name, _hover_key])
+	_hover_key = ""
+	set_process(true)
 
 
 func hover(tile: Control, on: bool) -> void:
@@ -901,7 +925,7 @@ func _stand_now(thing: Node3D, held: Dictionary, key: String, rect: Rect2, vp: V
 	# Growing into a box another just left: from nothing, quick and eased to rest.
 	if _grows.has(key):
 		share *= 1.0 - pow(1.0 - clampf(float(_grows[key]), 0.0, 1.0), 3.0)
-	var fitted := rest_fit(box, str(held["kind"]), rect.size.x * m_per_px, rect.size.y * m_per_px)
+	var fitted := rest_fit(box, str(held["kind"]), rect.size.x * m_per_px, rect.size.y * m_per_px, depth_cap)
 	var faced: Basis = fitted["faced"]
 	var span: Vector3 = fitted["span"]
 	var fit := float(fitted["fit"])
@@ -937,8 +961,8 @@ static func _flat_of(rect: Rect2, vp: Vector2, screen: Vector2) -> Vector2:
 ## How a thing of `kind` whose meshes fill `box` stands in a tile `wide` by
 ## `tall` (meters) AT REST: `{faced, span, fit, depth}`: how it is turned to
 ## face out, how much room it takes as it stands, how much it is scaled, and
-## how deep its box is dug.
-static func rest_fit(box: AABB, kind: String, wide: float, tall: float) -> Dictionary:
+## how deep its box is dug. `cap` > 0 is the deepest a box may go (depth_cap).
+static func rest_fit(box: AABB, kind: String, wide: float, tall: float, cap := 0.0) -> Dictionary:
 	var facing: Vector3 = FACING.get(kind, Vector3.ZERO)
 	# A thing that stands up (a light gun, a bottle of a console) is seen from
 	# its side already: tipping it toward the eye shows the top of a thin edge.
@@ -971,7 +995,11 @@ static func rest_fit(box: AABB, kind: String, wide: float, tall: float) -> Dicti
 	# thin, fits the shallow one, and is held to it: turned as it is while
 	# pointed at, a case let grow to its face came out of its tile twice the size.
 	var deepest := MAX_DEPTH if kind in ["thing", "cable"] else DEPTH
-	var depth := clampf(span.z * fit / FILL_DEPTH, DEPTH, deepest)
+	var shallowest := DEPTH
+	if cap > 0.0:
+		deepest = minf(deepest, cap)
+		shallowest = minf(shallowest, cap)
+	var depth := clampf(span.z * fit / FILL_DEPTH, shallowest, deepest)
 	fit = minf(fit, depth * FILL_DEPTH / maxf(span.z, 0.0001))
 	return {"faced": faced, "span": span, "fit": fit, "depth": depth}
 
@@ -1048,7 +1076,7 @@ func _hidden_by_panel(key: String, rect: Rect2, clip: Rect2, vp: Vector2, m_per_
 	# been made yet is taken at half its size, so that it is asked for at all.
 	var body := Rect2(rect.get_center() - rect.size * 0.25, rect.size * 0.5)
 	if held.has("box"):
-		var fitted := rest_fit(held["box"], str(held.get("kind", "")), rect.size.x * per_px, rect.size.y * per_px)
+		var fitted := rest_fit(held["box"], str(held.get("kind", "")), rect.size.x * per_px, rect.size.y * per_px, depth_cap)
 		var took := Vector2((fitted["span"] as Vector3).x, (fitted["span"] as Vector3).y) * float(fitted["fit"]) / per_px
 		body = Rect2(rect.get_center() - took * 0.5, took)
 		depth_px = float(fitted["depth"]) / per_px

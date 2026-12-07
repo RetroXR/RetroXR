@@ -23,6 +23,9 @@ const PRIORITY_2D := preload("res://Scenes/UI/priority_options_2d.tscn")
 ## Metres in front of the host panel. Far enough to clear it without landing in
 ## a different focal plane from the menu behind it.
 const Z_OFFSET := 0.035
+## How far in front of the host THIS card stands: Z_OFFSET, unless its owner needs
+## room behind it (a card whose choices stand 3D things in boxes behind its holes).
+var z_offset := Z_OFFSET
 const MAX_PANEL_PX_H := 620.0
 const MIN_PANEL_PX_W := 320.0
 
@@ -121,7 +124,7 @@ func show_card_for(host: XRToolsViewport2DIn3D, anchor: Rect2, want: Vector2) ->
 	at.x = clampf(at.x, px.x * 0.5 + 8.0, maxf(px.x * 0.5 + 8.0, vp.x - px.x * 0.5 - 8.0))
 	at.y = clampf(at.y, px.y * 0.5 + 8.0, maxf(px.y * 0.5 + 8.0, vp.y - px.y * 0.5 - 8.0))
 	_flat_at = Vector3((at.x / vp.x - 0.5) * host.screen_size.x,
-		-(at.y / vp.y - 0.5) * host.screen_size.y, Z_OFFSET)
+		-(at.y / vp.y - 0.5) * host.screen_size.y, z_offset)
 	_host_curve = host.get_node_or_null("CurvedPanel") as CurvedPanel
 	if _host_curve != null and not _host_curve.curve_changed.is_connected(_follow_host):
 		_host_curve.curve_changed.connect(_follow_host)
@@ -192,7 +195,7 @@ func _follow_host() -> void:
 			_curve.set_curved(false, false)
 		return
 
-	transform = _host_curve.surface_pose(_flat_at.x, _flat_at.y, Z_OFFSET)
+	transform = _host_curve.surface_pose(_flat_at.x, _flat_at.y, z_offset)
 	_arrive()
 	if _curve == null:
 		return
@@ -204,7 +207,7 @@ func _follow_host() -> void:
 	if r <= 0.0:
 		_curve.set_curved(false, false)
 	else:
-		_curve.curve_radius = maxf(r - Z_OFFSET, 0.05)
+		_curve.curve_radius = maxf(r - z_offset, 0.05)
 		_curve.set_curved(true, false)
 
 
@@ -222,6 +225,22 @@ func _arrive() -> void:
 ## first tap of any dropdown.
 func prewarm() -> void:
 	_ensure_ui()
+
+
+## The card's own quad: what a MenuTileStage stands things behind.
+func screen() -> XRToolsViewport2DIn3D:
+	_ensure_ui()
+	return _viewport
+
+
+## Holes cut in the card (a rect drawn blend_disabled) show what stands behind
+## them, by alpha scissor; otherwise the card is opaque, as every card was.
+func set_see_through(on: bool) -> void:
+	_ensure_ui()
+	var mode := XRToolsViewport2DIn3D.TransparancyMode.SCISSOR if on 		else XRToolsViewport2DIn3D.TransparancyMode.OPAQUE
+	if _viewport.transparent != mode:
+		_viewport.transparent = mode
+		print("[Dropdown] %s: see-through %s, %.3f m in front of its panel" % [name, on, z_offset])
 
 
 func hide_panel() -> void:
@@ -246,7 +265,7 @@ func _local_for(host: XRToolsViewport2DIn3D, toggle_rect: Rect2,
 	return Vector3(
 		(x_px / vp.x - 0.5) * host.screen_size.x,
 		-(y_px / vp.y - 0.5) * host.screen_size.y,
-		Z_OFFSET)
+		z_offset)
 
 
 func _ensure_ui() -> Control:

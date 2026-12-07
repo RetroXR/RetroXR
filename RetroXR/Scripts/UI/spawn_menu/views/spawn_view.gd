@@ -5023,6 +5023,15 @@ const OPTIONS_CARD := preload("res://Scenes/UI/spawn_options_card.tscn")
 ## is on a 3D panel; and the tile it was opened from, in the panel's pixels.
 var _options_popout: DropdownPanel = null
 var _options_anchor := Rect2()
+## With live 3D on, a held card's picture choices stand their things in boxes
+## behind holes in the card (MenuTileStage), so the card stands this far off the
+## menu and its boxes go at most this deep: a box behind the card ran into the
+## menu at the usual 3.5 cm, and a console's needs about 6 (a choice's picture
+## is 9 cm across). The menu tile's own thing, lifted toward the eye as it is
+## pointed at, also stops short of the card there instead of poking through it.
+const CARD_3D_Z := 0.09
+const CARD_3D_DEPTH := 0.075
+var _card_stage: MenuTileStage = null
 
 
 ## Where a held tile's question goes: a card in front of the tile, on a 3D
@@ -5039,6 +5048,14 @@ func _open_spawn_options_panel(title: String) -> VBoxContainer:
 			host.add_child(_options_popout)
 		var card := _options_popout.card_ui() as SpawnOptionsCard
 		if card != null:
+			var live := MenuTileStage.enabled() and _thumbs != null
+			_options_popout.z_offset = CARD_3D_Z if live else DropdownPanel.Z_OFFSET
+			_options_popout.set_see_through(live)
+			# The held tile was pointed at, so its thing is lifted out of the panel,
+			# where the card's boxes now stand: back into its own box with it.
+			for node: Node in host.get_children():
+				if node is MenuTileStage:
+					(node as MenuTileStage).clear_hover()
 			if not card.close_requested.is_connected(_close_spawn_options_panel):
 				card.close_requested.connect(_close_spawn_options_panel)
 				card.content_resized.connect(func() -> void: _fit_options_card.call_deferred())
@@ -5074,6 +5091,9 @@ func _open_spawn_options_panel(title: String) -> VBoxContainer:
 
 
 func _close_spawn_options_panel() -> void:
+	if is_instance_valid(_card_stage):
+		_card_stage.put_away()
+	_card_stage = null
 	# The card's panel is the card's own: it is emptied and put away, not freed.
 	if _on_options_card():
 		_options_popout.hide_panel()
@@ -5233,7 +5253,54 @@ func _picture_choice(label: String, token: String, color: Color, group: ButtonGr
 	tile.show_texture(tex)
 	if tex == null:
 		print("[Menu] options card: %s (%s) has no picture yet, asked for" % [label, token])
+	_stand_on_choice(tile, art, token)
 	return tile
+
+
+## The stage standing the card's picture choices' things, made with its first
+## choice; null off the card, in a flat scene or with live 3D off.
+func _card_stage_for() -> MenuTileStage:
+	if is_instance_valid(_card_stage):
+		return _card_stage
+	if not _card_pictures() or not MenuTileStage.enabled():
+		return null
+	var screen := _options_popout.screen()
+	var card := _options_popout.card_ui() as SpawnOptionsCard
+	if screen == null or card == null:
+		return null
+	_card_stage = MenuTileStage.new()
+	_card_stage.name = "CardTileStage"
+	_card_stage.depth_cap = CARD_3D_DEPTH
+	screen.add_child(_card_stage)
+	_card_stage.setup(screen, card.content(), _thumbs)
+	print("[Menu] options card: its choices stand in 3D (boxes up to %.3f m deep, card %.3f m off the menu)"
+		% [CARD_3D_DEPTH, _options_popout.z_offset])
+	return _card_stage
+
+
+## A picture choice on the card is a tile of its own: its thing stands in a box
+## behind a hole where its picture is, and comes forward when pointed at, as a
+## menu tile's does. The picture stays until the thing has been made.
+func _stand_on_choice(tile: CartBodyTile, art: TextureRect, token: String) -> void:
+	var stage := _card_stage_for()
+	if stage == null:
+		return
+	var hole := ColorRect.new()
+	hole.name = "Hole"
+	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hole.material = SpawnGameTiles._hole_material()
+	hole.position = art.position
+	hole.size = art.size
+	hole.visible = false
+	tile.add_child(hole)
+	tile.move_child(hole, art.get_index() + 1)
+	stage.assign_token(tile, hole, art, token)
+	tile.mouse_entered.connect(func() -> void:
+		if is_instance_valid(_card_stage):
+			_card_stage.hover(tile, true))
+	tile.mouse_exited.connect(func() -> void:
+		if is_instance_valid(_card_stage):
+			_card_stage.hover(tile, false))
 
 
 ## The box a card's picture choices wrap in.

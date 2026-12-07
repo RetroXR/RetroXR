@@ -1082,6 +1082,21 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 					break
 				await get_tree().process_frame
 			print("[gamemenu] options card: %d choices still without a picture" % waiting)
+			# With live 3D on, each choice's thing stands behind a hole of its own
+			# (SpawnMenuSpawnView._stand_on_choice): until all do, or a minute.
+			var holes: Array[Control] = []
+			var standing := 0
+			for i in 3600:
+				holes.clear()
+				standing = 0
+				for hole: Node in (view._spawn_options_panel as Node).find_children("Hole", "ColorRect", true, false):
+					holes.append(hole as Control)
+					if (hole as Control).visible:
+						standing += 1
+				if standing == holes.size():
+					break
+				await get_tree().process_frame
+			print("[gamemenu] options card: %d of %d choices stand in 3D" % [standing, holes.size()])
 			var popout: Node3D = view._options_popout
 			print("[gamemenu] options card: made=%s visible=%s size=%s on_card=%s" % [popout != null,
 				popout != null and popout.visible, popout._viewport.viewport_size if popout != null else Vector2.ZERO,
@@ -1091,6 +1106,14 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 			camera.look_at(Vector3(-0.05, 0.05, 0.0))
 			await _settle(10)
 			await _shoot("card_side")
+			if not holes.is_empty() and is_instance_valid(view._card_stage):
+				var pointed := holes[mini(5, holes.size() - 1)].get_parent() as Control
+				view._card_stage.hover(pointed, true)
+				camera.position = Vector3(0.0, 0.0, 0.83)
+				camera.look_at(Vector3(0.0, 0.0, 0.0))
+				await _settle(60)
+				print("[gamemenu] options card: pointed at %s" % (pointed as Button).text)
+				await _shoot("card_hover")
 			return
 	camera.position = Vector3(0.62, 0.05, 0.62)
 	camera.look_at(Vector3(-0.05, 0.05, 0.0))
