@@ -4,7 +4,7 @@
 ##     "$godot" --headless --path RetroXR res://Tests/wiiu_tests.tscn
 ##     "$godot" --headless --path RetroXR res://Tests/wiiu_tests.tscn -- --only=pairing
 ##
-## Groups: model views pairing ids touch axes cradle stylus
+## Groups: model views pairing ids touch axes cradle stylus trash
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -64,6 +64,8 @@ func _ready() -> void:
 		await _test_the_pro_controller_takes_a_mini_b_lead()
 	if _wants("stylus"):
 		await _test_the_gamepad_stylus_comes_out()
+	if _wants("trash"):
+		await _test_a_binned_wii_u_lets_go_of_its_pads()
 
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -648,3 +650,35 @@ func _test_the_gamepad_stylus_comes_out() -> void:
 	add_child(pad)
 	await _wait(2)
 	_ok(pad.stylus() != null, "stylus/ and back in, it is built again")
+
+
+# ── trash/ ───────────────────────────────────────────────────────────────────
+
+## A Wii U binned in the storage box with its GamePad and a Pro Controller paired: both let go of it as it
+## leaves. Neither sits in a socket, so before this nothing told them, and every frame each sent its input to
+## the console's Libretro node while Vanish freed it a piece at a time; a Quest release build crashed in
+## Libretro::SetJoypadState (2026-12-06). A debug build stops the call as a SCRIPT ERROR instead, which the
+## runner fails this suite on.
+func _test_a_binned_wii_u_lets_go_of_its_pads() -> void:
+	var sys := await _console()
+	var pad := await _pad(GAMEPAD_SCENE) as WiiUGamePad
+	var pro := await _pad(PRO_SCENE)
+	var link := sys.get_wii_link()
+	_eq([link.pair(pad), link.pair(pro)], [0, 1], "trash/ the GamePad and a Pro Controller pair")
+	_ok(pad.get("_connected_system") == sys, "trash/ the GamePad is bound to the console")
+	Trash.delete_with_dependents(sys)
+	# The shrink (0.3 s), then out of the tree: from that frame on the pads must be free of it, while it is
+	# still an object (once freed, a reference to it reads as null either way and proves nothing).
+	var until := Time.get_ticks_msec() + 3000
+	while is_instance_valid(sys) and sys.is_inside_tree() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	_ok(is_instance_valid(sys) and pad.get("_connected_system") != sys and pro.get("_connected_system") != sys,
+		"trash/ as it leaves the tree, both pads let go of it, before its core is freed")
+	# Then the console freed over the following frames, the pads sending input every one.
+	while is_instance_valid(sys) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	await _wait(10)
+	_ok(not is_instance_valid(sys), "trash/ the console is freed")
+	_ok(pad.get("_connected_system") == null and pro.get("_connected_system") == null,
+		"trash/ and both pads let go of it as it left (they sent their input to its freed core before)")
+	_ok(is_instance_valid(pad) and is_instance_valid(pro), "trash/ the wireless pads themselves stay in the room")

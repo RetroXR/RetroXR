@@ -1581,6 +1581,7 @@ static func _live(v: Variant) -> Object:
 func _exit_tree() -> void:
 	if is_powered_on:
 		power_off()
+	_release_held_ports()
 	_captive_pads.free_pads()
 	_free_captive_gear()
 	Stylus.undock(_stylus)
@@ -1590,6 +1591,25 @@ func _exit_tree() -> void:
 	_video_lead.free_cables()
 	_rf_lead.free_lead()
 	super._exit_tree()
+
+
+## Let go of everything bound to a port that is not part of this machine: a
+## wireless pad above all (a paired GamePad, Pro Controller or Wii Remote), which
+## sits in no socket, so nothing else tells it the console is gone. A console
+## binned in the storage box leaves the tree and is then freed a piece at a time
+## over the next frames (Vanish._bury), its Libretro node among the first; a pad
+## still bound went on sending its frame to that node and crashed the Quest in
+## Libretro::SetJoypadState (2026-12-06; a release build does not check for a
+## freed object there). A wired pad is let go of the same way: harmless, as the
+## bin empties the console's sockets first.
+func _release_held_ports() -> void:
+	var holders := port_holders()
+	for port in holders.size():
+		var holder: Node = holders[port]
+		if not is_instance_valid(holder) or is_ancestor_of(holder):
+			continue
+		print("[RetroSystem] %s leaving: lets go of %s on port %d" % [name, holder.name, port])
+		detach_expanded_controller(port, holder as Node3D, false)
 
 
 # --- Cable management ---
