@@ -5,6 +5,10 @@
 ##
 ##     "$godot" --path RetroXR --resolution 320x240 --position 20,20 \
 ##         res://DevTools/models/sega_dark_probe.tscn -- --empty-room [--shell-unshaded] --out=<dir>
+##
+## `--pack=<zip>` (repeatable) mounts a mod pack in-process and `--models=<scene>,<scene>`
+## stands those scenes in place of the shipped Genesis and Sega CD stand-in: the
+## players' consoles are the `xenu.genesis1/2` and `xenu.segacd` models.
 extends Node3D
 
 const SCENE := preload("res://Scenes/BedroomScene.tscn")
@@ -28,9 +32,15 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	var models := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
+		elif arg.begins_with("--pack="):
+			print("[probe] mounted %s: %s" % [arg.get_slice("=", 1),
+				ProjectSettings.load_resource_pack(arg.get_slice("=", 1))])
+		elif arg.begins_with("--models="):
+			models = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(_out)
 	var room := SCENE.instantiate()
 	var rig := room.get_node_or_null("PlayerRig")
@@ -59,12 +69,15 @@ func _run() -> void:
 		globe.light_energy = 0.6
 
 	# Added under the ROOM, as a spawned machine is, so PropLighting sees them.
-	var genesis := (load(GENESIS_GLB) as PackedScene).instantiate() as Node3D
+	var genesis := (load(models[0] if models.size() > 0 else GENESIS_GLB) as PackedScene).instantiate() as Node3D
 	genesis.name = "ProbeGenesis"
 	room.add_child(genesis)
 	genesis.global_position = Vector3(0.10, 0.70, -0.55)
 	genesis.rotation_degrees.y = 15.0
-	var scd := SegaCd2Primitive.new()
+	var scd: Node3D = SegaCd2Primitive.new()
+	if models.size() > 1:
+		scd.free()
+		scd = (load(models[1]) as PackedScene).instantiate() as Node3D
 	scd.name = "ProbeSegaCd"
 	room.add_child(scd)
 	scd.global_position = Vector3(0.50, 0.70, -0.60)

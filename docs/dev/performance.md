@@ -1124,7 +1124,7 @@ glTF's scalar beside one is 1.0, which read as fully matte, so `PropLighting` gi
 `MAPPED_ROUGHNESS` 0.6 (the Genesis shell's map averages 0.61); a metal keeps its scalar. Judged windowed with
 `DevTools/models/sega_dark_probe` (`--empty-room`, with and without `--shell-unshaded`); the bedroom's other props
 are unchanged to the eye (`bedroom_probe --stills=tv_corner,desk --shell-unshaded`, term on/off).
-`prop_lighting_tests` `sheen/`. Cost is a reflect, two `pow`s and a few multiplies per prop fragment: **Quest frame
+**The players' consoles are the MOD models** (`xenu.genesis1`/`xenu.genesis2`/`xenu.segacd`, flat StandardMaterial3D blacks `#0e0e0f`-`#121213` with scalar roughness, no maps, every surface on the prop shader): `sega_dark_probe --pack=<zip> --models=<scene>,<scene>` stands them in the room, and on the headset path they were black slabs with only their print and metal showing until this term; with it their vents, dome and seams read as the desktop's do (upward faces a little greyer, the room's reflection being brightest looking up). `prop_lighting_tests` `sheen/`. Cost is a reflect, two `pow`s and a few multiplies per prop fragment: **Quest frame
 time and a headset look OWED.** The Sega CD stand-in (`SegaCd2Primitive`) is on Godot's lighting (it sets
 `material_override`, which `PropLighting` passes by); its blacks were RGB 18 (0.6% linear) and are now 38.
 
