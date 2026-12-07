@@ -1,0 +1,88 @@
+From f7b1e4315dd09f06750a6c3d4705eb89f54caf2f Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 7 Dec 2026 11:08:37 -0800
+Subject: [PATCH] OpenXR: give the main thread the main swapchain's size
+ whenever the render thread makes one
+
+e27f952ac4 keeps the main swapchain when the recommended size shrinks, and process() mirrors that by
+only ever growing the main thread's copy of its size. But pre_draw_viewport() also remakes the
+swapchain when subsampled images are switched on or off, at the recommended size of the moment,
+which can be smaller (an eye buffer scale below 1 applied as Meta foveation starts). The main thread
+went on sizing the XR viewport at the old size, and draw_viewports() skipped every frame for good
+('XR viewport has not been resized to the XR render target size yet'): a black headset at full frame
+rate on a Quest 3 with RetroXR's Eye Buffer at 85%. create_main_swapchains() now records the size it
+made (under a mutex) and process() adopts a newly made size before its grow check.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ modules/openxr/openxr_api.cpp | 21 +++++++++++++++++++++
+ modules/openxr/openxr_api.h   |  7 +++++++
+ 2 files changed, 28 insertions(+)
+
+diff --git a/modules/openxr/openxr_api.cpp b/modules/openxr/openxr_api.cpp
+index 32a6e369ba..099b11fd7f 100644
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -1333,6 +1333,17 @@ bool OpenXRAPI::create_main_swapchains(const Size2i &p_size) {
+ 	ERR_FAIL_COND_V(session == XR_NULL_HANDLE, false);
+ 
+ 	render_state.main_swapchain_size = p_size;
++	{
++		// LOCAL PATCH (RetroXR): the main thread keeps its own copy of this size (get_render_target_size() off the
++		// render thread), and process() only ever GROWS it, to match the grow-only rule in pre_draw_viewport(). But the
++		// swapchain is also remade when subsampled images are switched on or off, at the recommended size of the moment,
++		// which may be SMALLER: an eye buffer scale below 1 applied as Meta foveation starts. The main thread then went
++		// on sizing the XR viewport at the old size, and draw_viewports() skipped every frame for good ("XR viewport has
++		// not been resized to the XR render target size yet"): a black headset at full frame rate. Say what was made.
++		MutexLock lock(made_swapchain_mutex);
++		made_swapchain_size = p_size;
++		made_swapchain_count++;
++	}
+ 	uint32_t sample_count = 1;
+ 
+ 	// We start with our color swapchain...
+@@ -2708,6 +2719,16 @@ bool OpenXRAPI::process() {
+ 		return false;
+ 	}
+ 
++	// LOCAL PATCH (RetroXR): a swapchain the render thread has made since the last frame is the size, whichever way it
++	// went (see create_main_swapchains).
++	{
++		MutexLock lock(made_swapchain_mutex);
++		if (made_swapchain_count != made_swapchain_seen) {
++			made_swapchain_seen = made_swapchain_count;
++			main_swapchain_size = made_swapchain_size;
++		}
++	}
++
+ 	// Store the swapchain size for the main thread.
+ 	// Needs to match the logic in pre_draw_viewport().
+ 	Size2i recommended_size = get_recommended_target_size();
+diff --git a/modules/openxr/openxr_api.h b/modules/openxr/openxr_api.h
+index 638eb908ac..5f757d2442 100644
+--- a/modules/openxr/openxr_api.h
++++ b/modules/openxr/openxr_api.h
+@@ -38,6 +38,7 @@
+ #include "core/math/projection.h"
+ #include "core/math/transform_3d.h"
+ #include "core/math/vector2.h"
++#include "core/os/mutex.h"
+ #include "core/string/ustring.h"
+ #include "core/templates/rid_owner.h"
+ #include "core/templates/vector.h"
+@@ -152,6 +153,12 @@ private:
+ 	double render_target_size_multiplier = 1.0;
+ 	Rect2i render_region;
+ 	Size2i main_swapchain_size;
++	// LOCAL PATCH (RetroXR): the size the render thread last made the main swapchain at, and how many times it has
++	// made one, so process() takes a swapchain remade SMALLER as well (see create_main_swapchains).
++	Mutex made_swapchain_mutex;
++	Size2i made_swapchain_size;
++	uint64_t made_swapchain_count = 0;
++	uint64_t made_swapchain_seen = 0;
+ 
+ 	OpenXRGraphicsExtensionWrapper *graphics_extension = nullptr;
+ 	XrSystemGraphicsProperties graphics_properties;
+-- 
+2.55.0.windows.3
+

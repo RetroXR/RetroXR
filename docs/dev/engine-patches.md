@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8 RC 2 (`5ba7e0ac41`, 2026-12-04;
-merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 24 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`157c2dc245`). Everything
+merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 25 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`f7b1e4315d`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -42,6 +42,17 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   is host memory held for nothing. Measured on the desktop only.
 - **Dropped**, upstream has them: the four backported fixes, `safe-numeric-constexpr`, the Perfetto script
   tracer.
+  And `xr-swapchain-size-sync` (2026-12-07, the 25th): upstream `e27f952ac4` keeps the main swapchain when the
+  recommended size shrinks, and `OpenXRAPI::process()` mirrors that by only GROWING the main thread's copy of its size
+  (`main_swapchain_size`, what `get_render_target_size()` answers off the render thread). But `pre_draw_viewport()`
+  also remakes the swapchain when subsampled images switch on or off, at the recommended size of the moment, which can
+  be SMALLER: an eye buffer below 1x (RetroXR's Eye Buffer 85%) applied as Meta foveation starts. The main thread went
+  on sizing the XR viewport at the old size and `draw_viewports()` skipped every frame for good (`XR viewport has not
+  been resized to the XR render target size yet`, 2,527 times in a player's log): a black headset at 72 fps with the
+  game running behind it, from v0.17.0 (the move to 4.8). 4.7.2 remade the swapchain whenever the size changed and both
+  threads used the recommended size, so they never parted. `create_main_swapchains()` now records the size it made under
+  a mutex and `process()` adopts a newly made size before its grow check. A player stuck on it gets in once with
+  `vrsprobe.cfg` `{"boot_eye_buffer": 1.0}` in the data folder (read once, deleted) and sets Eye Buffer to 100%.
 
 **Versions.** Our builds say `4.8.rc.custom_build.<hash>`, so the editor's export templates live in
 `%APPDATA%/Godot/export_templates/4.8.rc/` (copy `~/godot/bin/android_source.zip` and the two APKs there after
