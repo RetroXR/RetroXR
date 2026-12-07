@@ -608,6 +608,10 @@ func _test_the_gamepad_stylus_comes_out() -> void:
 		"stylus/ its tip is the end that goes in first, at the silo's x", str(tip))
 	_ok(s.captive_well != null and pad.is_ancestor_of(s.captive_well),
 		"stylus/ it lies in a cradle on the GamePad")
+	# A hand takes it within the cradle's reach of the cradle's origin: that must be the head at the top
+	# edge, where it is reached for, not the stylus's middle inside the body (2 cm in, over the right stick).
+	var seat := pad.to_local(s.captive_well.global_position)
+	_ok(seat.z < -WiiUGamePad.BODY.z * 0.5 + 0.005, "stylus/ it is taken at its head, by the top edge", str(seat))
 	var baked := pad.get_node("Model/Stylus") as MeshInstance3D
 	_ok(not baked.visible, "stylus/ and the model's own mesh is hidden while it is out")
 

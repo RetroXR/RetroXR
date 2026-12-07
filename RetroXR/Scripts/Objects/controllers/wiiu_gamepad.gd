@@ -175,11 +175,15 @@ func _build_model() -> void:
 	rod.height = STYLUS_LEN
 	rod.radial_segments = 12
 	rod.rings = 1
-	rod.material = _mk_mat(STYLUS_COLOR, 0.35)
-	stylus.mesh = rod
-	# The cylinder's +Y (its narrow top, the tip) turned to +Z, into the body.
+	# Its origin at the HEAD, as the scan's stylus has it: the dock seats the
+	# stylus's cradle at the mesh's origin and a hand takes it within 4 cm of
+	# there (Stylus.WELL_REACH). From the cylinder's middle that ball sat 2 cm
+	# inside the top edge, over the right stick, and never reached the silo.
+	stylus.mesh = _from_its_base(rod, _mk_mat(STYLUS_COLOR, 0.35))
+	# The cylinder's +Y (its narrow top, the tip) turned to +Z, into the body;
+	# the head 2 mm out of the top edge.
 	stylus.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5),
-		Vector3(STYLUS_X, STYLUS_Y, -BODY.z * 0.5 - STYLUS_OUT + STYLUS_LEN * 0.5))
+		Vector3(STYLUS_X, STYLUS_Y, -BODY.z * 0.5 - STYLUS_OUT))
 	stylus.set_meta(STAND_IN_STYLUS, true)
 	model.add_child(stylus)
 	var bay := Node3D.new()
@@ -224,6 +228,20 @@ func _ready() -> void:
 
 
 var _stylus: Stylus = null
+
+
+## `shape` as one surface of `mat`, moved up so its base (its -Y end) is the origin.
+static func _from_its_base(shape: PrimitiveMesh, mat: Material) -> ArrayMesh:
+	var arrays := shape.get_mesh_arrays()
+	var verts := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var lift := Vector3(0.0, shape.get_aabb().size.y * 0.5, 0.0)
+	for i in verts.size():
+		verts[i] += lift
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, mat)
+	return out
 
 
 ## Take the stylus out of the model's silo as a pickable (Stylus.dock), or
