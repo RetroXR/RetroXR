@@ -175,10 +175,9 @@ func _build_model() -> void:
 	rod.height = STYLUS_LEN
 	rod.radial_segments = 12
 	rod.rings = 1
-	# Its origin at the HEAD, as the scan's stylus has it: the dock seats the
-	# stylus's cradle at the mesh's origin and a hand takes it within 4 cm of
-	# there (Stylus.WELL_REACH). From the cylinder's middle that ball sat 2 cm
-	# inside the top edge, over the right stick, and never reached the silo.
+	# Its origin at the HEAD, as the scan's stylus has it. (Stylus.dock now
+	# finds the head end itself and seats the cradle there, a hand taking it
+	# within Stylus.WELL_REACH; this origin keeps the mesh honest anyway.)
 	stylus.mesh = _from_its_base(rod, _mk_mat(STYLUS_COLOR, 0.35))
 	# The cylinder's +Y (its narrow top, the tip) turned to +Z, into the body;
 	# the head 2 mm out of the top edge.

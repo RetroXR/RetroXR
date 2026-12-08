@@ -113,8 +113,11 @@ func _dock() -> void:
 	_ok(not s.is_in_group("spawned"), "dock/nothing saves it")
 	var tip := s.poke_tool_tip()
 	_ok(tip.distance_to(Vector3(0.01, 1.0, 0.0)) < 0.001, "dock/its tip is the end away from the bay", str(tip))
-	_ok(s.global_position.distance_to(Vector3(0.05, 1.0, 0.0)) < 0.001, "dock/it stands where the mesh was",
+	_ok(s.global_position.distance_to(Vector3(0.09, 1.0, 0.0)) < 0.001, "dock/its origin is its head, by the bay",
 			str(s.global_position))
+	_ok(s.captive_well.global_position.distance_to(Vector3(0.09, 1.0, 0.0)) < 0.001,
+			"dock/a hand takes it at its head, not its middle", str(s.captive_well.global_position))
+	_ok(s.to_global(s.center_of_mass).distance_to(Vector3(0.05, 1.0, 0.0)) < 0.001, "dock/its mass stays in its middle")
 	_ok(is_instance_valid(s.captive_well) and s.captive_well.picked_up_object == s, "dock/it lies in its cradle")
 	_ok(s.captive_well.get_parent() == system, "dock/the cradle rides the machine")
 	var well := s.captive_well
@@ -150,6 +153,10 @@ func _primitives() -> void:
 			_ok(tip.z > 0.02, "prim/%s: the tip is at the front" % key, str(tip))
 			var bay := model.get_node("StylusBay") as Node3D
 			_ok(s.global_position.distance_to(bay.global_position) < 0.05, "prim/%s: it lies by its bay" % key)
+			# The reach ball is round its head at the bay, not mid-stylus over the face buttons / d-pad.
+			var seat := model.to_local(s.captive_well.global_position)
+			_ok(seat.distance_to(bay.position) < 0.01, "prim/%s: a hand takes it at its head, by the bay" % key,
+					"%s vs bay %s" % [str(seat), str(bay.position)])
 			Stylus.undock(s)
 		system.queue_free()
 		await get_tree().process_frame

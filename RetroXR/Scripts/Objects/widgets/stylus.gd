@@ -12,8 +12,8 @@ extends XRToolsPickable
 
 const SNAP_ZONE_SCENE := preload("res://addons/godot-xr-tools/objects/snap_zone.tscn")
 const GROUP := "stylus"
-## How near its seat a stylus let go of goes back in (m).
-const WELL_REACH := 0.04
+## How near its head a hand takes a docked stylus out, and how near its seat one let go of goes back in (m).
+const WELL_REACH := 0.06
 ## How far its reach to the cradle counts for the grab driver's preview (XRToolsGrabDriver asks `preview_radius`).
 const PREVIEW_RADIUS := 0.02
 ## Its inertia, as a multiple of a solid rod's: Jolt gives a body this light a metre ball's otherwise (ArcadeToken).
@@ -49,10 +49,23 @@ static func dock(system: Node3D, model: Node3D) -> Stylus:
 	var bay := model.find_child("StylusBay", true, false) as Node3D
 	var mesh_xf := baked.global_transform
 	var body_xf := Transform3D(mesh_xf.basis.orthonormalized(), mesh_xf.origin)
+	var mouth_world := bay.global_position if bay != null else model.global_position
+	# The body's origin is the stylus's HEAD (the end at the silo's mouth): the cradle stands at the origin and a
+	# hand takes the stylus within WELL_REACH of it, so a mesh with its origin mid-stylus (the DS and 3DS
+	# stand-ins) put that ball inside the console, over its face buttons and d-pad, where a grip meant for the
+	# console pulled the stylus out instead.
+	var first := _box_in(body_xf.affine_inverse() * mesh_xf, baked.mesh.get_aabb())
+	var first_axis := _long_axis(first.size)
+	var first_mouth := body_xf.affine_inverse() * mouth_world
+	var head := first.get_center()
+	var f_lo := first.position[first_axis]
+	var f_hi := f_lo + first.size[first_axis]
+	head[first_axis] = f_lo if absf(f_lo - first_mouth[first_axis]) <= absf(f_hi - first_mouth[first_axis]) else f_hi
+	body_xf.origin = body_xf * head
 	var to_body := body_xf.affine_inverse() * mesh_xf
 	var box := _box_in(to_body, baked.mesh.get_aabb())
 	var axis := _long_axis(box.size)
-	var mouth := body_xf.affine_inverse() * (bay.global_position if bay != null else model.global_position)
+	var mouth := body_xf.affine_inverse() * mouth_world
 	var lo := box.position[axis]
 	var hi := box.position[axis] + box.size[axis]
 	var tip := box.get_center()
@@ -72,6 +85,9 @@ static func dock(system: Node3D, model: Node3D) -> Stylus:
 	s.inertia = Vector3.ONE * (s.mass * length * length / 12.0) * INERTIA_SCALE
 	s.inertia[axis] = s.mass * radius * radius * 0.5 * INERTIA_SCALE
 	s.continuous_cd = true
+	# Its mass stays in its middle, whichever end the origin is.
+	s.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	s.center_of_mass = box.get_center()
 	s.tip_local = tip
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
@@ -114,7 +130,8 @@ static func dock(system: Node3D, model: Node3D) -> Stylus:
 	well.global_transform = body_xf
 	s.captive_well = well
 	well.pick_up_object(s)
-	print("[Stylus] docked in %s: %.1f mm long, tip %s" % [model.name, length * 1000.0, str(tip)])
+	print("[Stylus] docked in %s: %.1f mm long, tip %s, taken within %.0f mm of its head" % [
+		model.name, length * 1000.0, str(tip), WELL_REACH * 1000.0])
 	return s
 
 
