@@ -21,13 +21,14 @@ const CORE_TEMP := "core_temp"
 const MENU_PICTURES := "menu_pictures"
 const MESHES := "meshes"
 const KAVITA_COVERS := "kavita_covers"
+const KOMGA_COVERS := "komga_covers"
 const MOD_PICTURES := "mod_pictures"
 const OTHER := "other"
 const SHADERS := "shaders"
 const LOGS := "logs"
 
 const ORDER: Array[String] = [NETPLAY, BOOK_PAGES, CORE_TEMP, MENU_PICTURES, MESHES,
-	KAVITA_COVERS, MOD_PICTURES, OTHER, SHADERS, LOGS]
+	KAVITA_COVERS, KOMGA_COVERS, MOD_PICTURES, OTHER, SHADERS, LOGS]
 
 const LABELS := {
 	NETPLAY: "Netplay files received",
@@ -36,6 +37,7 @@ const LABELS := {
 	MENU_PICTURES: "Menu tile pictures",
 	MESHES: "Model shape cache",
 	KAVITA_COVERS: "Kavita covers",
+	KOMGA_COVERS: "Komga covers",
 	MOD_PICTURES: "mod.io pictures",
 	OTHER: "Achievement badges and patched games",
 	SHADERS: "Shader cache",
@@ -54,6 +56,7 @@ const EXPLAIN := {
 	MESHES: "The shapes of models, kept so they need not be read back from the graphics card. "
 		+ "Read again the next time each is used, with a short stutter.",
 	KAVITA_COVERS: "Series and book covers from your Kavita server. Fetched again as you browse.",
+	KOMGA_COVERS: "Series and book covers from your Komga server. Fetched again as you browse.",
 	MOD_PICTURES: "Preview pictures from mod.io. Fetched again when the MODS tab shows them.",
 	OTHER: "RetroAchievements badge pictures and the patched copies of Satellaview games. Both are "
 		+ "made again when wanted.",
@@ -210,8 +213,8 @@ static func space_used(say := Callable()) -> Array:
 	for sys: String in systems:
 		step.call("Scraped art and videos: %s" % sys)
 		media += _dir_bytes(roms.path_join(sys).path_join("media"))
-	step.call("Kavita books")
-	var kavita := KavitaCache.usage_bytes(false)
+	step.call("Kavita and Komga books")
+	var servers := KavitaCache.usage_bytes(false) + KavitaCache.usage_bytes(false, KomgaConfig.CACHE_ROOT)
 	step.call("Game Boy prints")
 	var prints := _dir_bytes(DataPaths.media_root(GbPrinter.PRINTS_DIR))
 	return [
@@ -220,7 +223,7 @@ static func space_used(say := Callable()) -> Array:
 		["Saves and memory cards", saves],
 		["Save states", states],
 		["Scraped art and videos", media],
-		["Kavita books", kavita],
+		["Kavita and Komga books", servers],
 		["Game Boy prints", prints],
 	]
 
@@ -250,10 +253,9 @@ static func _files_of(kind: String) -> PackedStringArray:
 		MESHES:
 			_walk(MeshArraysCache.cache_dir, out)
 		KAVITA_COVERS:
-			var root := ProjectSettings.globalize_path(KavitaCache.ROOT)
-			if DirAccess.dir_exists_absolute(root):
-				for sub: String in DirAccess.get_directories_at(root):
-					_walk(root.path_join(sub).path_join(KavitaCache.COVERS_DIR), out)
+			_walk_covers(KavitaCache.ROOT, out)
+		KOMGA_COVERS:
+			_walk_covers(KomgaConfig.CACHE_ROOT, out)
 		MOD_PICTURES:
 			_walk(ModArtCache.CACHE_DIR, out)
 		OTHER:
@@ -284,6 +286,14 @@ static func _clearable(kind: String, path: String, now: int, keep: PackedStringA
 ## Set to end every walk early (the view measuring went away): what is found
 ## after it is not wanted, and a walk of a big library takes minutes.
 static var stop_walks := false
+
+
+## Every cover of every server's folder under `root` (KavitaCache's layout).
+static func _walk_covers(root_path: String, out: PackedStringArray) -> void:
+	var root := ProjectSettings.globalize_path(root_path)
+	if DirAccess.dir_exists_absolute(root):
+		for sub: String in DirAccess.get_directories_at(root):
+			_walk(root.path_join(sub).path_join(KavitaCache.COVERS_DIR), out)
 
 
 static func _walk(dir: String, out: PackedStringArray) -> void:

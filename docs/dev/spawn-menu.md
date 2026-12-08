@@ -547,13 +547,15 @@ the tile's box, and pressed, it flies out to the room.
   good. `PDFBook.picture_pending()` is now its file still opening or one of its two boards'
   pages; a give-up frees the thing, saves nothing and fails the job for the session
   (`book_tests preview/`). A book's key carries `|cover`, so pictures made before are made again.
-- **The Books tab has two sides while Kavita is set up** (2026-12-06): a row of two chips
-  under the media's own, "On this device" (the books folder) and "Kavita"
+- **The Books tab has a side per server that is set up** (2026-12-06, Komga added 2026-12-08): a row of chips
+  under the media's own, "On this device" (the books folder), "Kavita" and "Komga"
   (`_populate_books_tab`'s `BookSources`, `ChipBar.plain_chip`), each with the page to
   itself; Kavita was under every book of the folder. The side last shown is
-  `AppPrefs.books_source`. The browser stays in the tree on the folder's side, hidden
-  (`KavitaBrowser.shown`), so a download carries on, and asks its server nothing until its
-  side is opened. Not set up, there are no chips. `spawn_menu_tests books_sides/`.
+  `AppPrefs.books_source` (a pick whose server is switched off shows the folder and is kept). Each
+  browser (`MediaBrowser`) stays in the tree on the folder's side, hidden
+  (`shown`), so a download carries on, and asks its server nothing until its
+  side is opened. None set up, there are no chips. **OPTIONS > Kavita is OPTIONS > Media**: a Kavita and a
+  Komga section on one page. `spawn_view` names no browser class (a cycle): it loads the scripts. `spawn_menu_tests books_sides/`.
 - **The Books tab's head does not scroll** (2026-12-06): the tab is a box of `Head` (the
   two sides' chips, then Kavita's back / title / reload / tiles-or-rows / filter / status,
   `KavitaBrowser.pin_head`) over the `List` scroll, as the games' toolbar is kept above the

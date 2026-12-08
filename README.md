@@ -43,7 +43,7 @@ inside text are not supported.
 
 To read from a **Kavita** server:
 
-1. Open **OPTIONS > Kavita** (beside RomM) and switch it on.
+1. Open **OPTIONS > Media** (beside RomM), Kavita section, and switch it on.
 2. Enter the server URL and an **Auth Key** from Kavita's Preferences > Clients. You can
    paste the OPDS URL from that page instead, which ends in the key and fills in both fields.
    Or set **Sign in with** to Username + password and press **Sign in**: RetroXR keeps the Auth
@@ -54,7 +54,7 @@ To read from a **Kavita** server:
 Press a comic's or a PDF's title to read it from the server page by page, without downloading
 it first. Press its download button to keep a copy on the device. EPUBs are always downloaded,
 and a CBR, CB7 or CBT comic is saved as a CBZ built from the page images Kavita serves.
-Downloads stay under the storage limit set on the Kavita tab (5 GB by default). Past that limit,
+Downloads stay under the storage limit set on the Media page (5 GB by default). Past that limit,
 RetroXR deletes the least recently used books first and keeps any book that is open in the
 room.
 
@@ -63,6 +63,18 @@ library, or right to left for a library of the Manga type. The Kavita account ne
 permission. RetroXR never stores your password. It saves the server URL and key in
 `kavita_config.json` beside `romm_config.json`, and you can revoke the key from Kavita. Use
 an HTTPS URL to encrypt the connection. Reading progress is saved on the device only.
+
+To read from a **Komga** server, the same page has a Komga section:
+
+1. Open **OPTIONS > Media**, Komga section, and switch it on.
+2. Enter the server URL and an **API key** (Komga's account settings > API keys), or set
+   **Sign in with** to Username + password and press **Sign in**: RetroXR keeps the key Komga
+   makes and never stores the password.
+3. Open the **Books** tab and pick **Komga** beside "On this device" and Kavita.
+
+Comics and PDFs read page by page from the server; a CBZ can be kept on the device, and EPUBs
+are downloaded. Komga only serves books it has analysed: scan a library in Komga if a book is
+missing. The server URL and key are in `komga_config.json` beside `kavita_config.json`.
 
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
