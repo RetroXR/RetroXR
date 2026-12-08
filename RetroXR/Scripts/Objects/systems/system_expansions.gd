@@ -115,9 +115,10 @@ func build_hardware() -> XRToolsGrabPointSnap:
 ## Expansion Pak the player installed, or nothing; seeding on top of that would
 ## leave a second Jumper Pak with nowhere to go, since the socket holds one
 ## object and the save's own restore_expansion call would simply evict this one
-## un-tracked.
-func _seed_default_occupant(socket: XRToolsSnapZone) -> void:
-	var default_id := ExpansionCatalog.default_occupant_for(_host.systemid)
+## un-tracked. `socket_id` is the unit socket's id ("" the shared one): the
+## Dreamcast's Modem Adapter comes in its own bay.
+func _seed_default_occupant(socket: XRToolsSnapZone, socket_id := "") -> void:
+	var default_id := ExpansionCatalog.default_occupant_for(_host.systemid, socket_id)
 	if default_id.is_empty():
 		return
 	var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
@@ -162,6 +163,7 @@ func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 		# must not put a fresh one back. A restore's covers are the save's.
 		if not _host.is_restoring_from_save():
 			_seed_port_cover(socket_id)
+			_seed_default_occupant(socket, socket_id)
 
 
 ## The covered openings in the console's floor that a unit it stands on fills

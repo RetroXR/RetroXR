@@ -55,6 +55,8 @@ func _ready() -> void:
 		_test_catalog()
 	if _want("options"):
 		_test_forced_options()
+	if _want("dreamcast"):
+		_test_dreamcast_bay()
 	if _want("hub"):
 		await _test_hub_scene()
 	if _want("adapter"):
@@ -284,6 +286,31 @@ func _test_forced_options() -> void:
 	_ok(ForcedCoreOptions.ethernet_adapter("mednafen_psx_hw", "psx", [NETWORK_ADAPTER]).is_empty()
 		and ForcedCoreOptions.ethernet_adapter("play", "ps2", [NETWORK_ADAPTER]).is_empty(),
 		"options/ and a core with no cable is told nothing")
+	# The Dreamcast's Broadband Adapter: flycast emulates it, and the fork's link makes its port the cable.
+	_eq(ForcedCoreOptions.ethernet_adapter("flycast", "dreamcast", ["dreamcast_modem"]),
+		{"reicast_emulate_bba": "disabled", "reicast_bba_link": "disabled"},
+		"options/ a Dreamcast with its modem has no Broadband Adapter")
+	_eq(ForcedCoreOptions.ethernet_adapter("flycast", "dreamcast", ["dreamcast_broadband_adapter"]),
+		{"reicast_emulate_bba": "enabled", "reicast_bba_link": "enabled"},
+		"options/ with the Broadband Adapter in the bay, flycast emulates it on the cable")
+	_ok(ForcedCoreOptions.ethernet_adapter("flycast", "naomi", ["dreamcast_broadband_adapter"]).is_empty(),
+		"options/ and NAOMI on the same core is told nothing")
+
+
+func _test_dreamcast_bay() -> void:
+	_eq(ExpansionCatalog.socket_of("dreamcast_modem"), "dreamcast_bay", "dreamcast/ the modem goes in the bay")
+	_eq(ExpansionCatalog.socket_of("dreamcast_broadband_adapter"), "dreamcast_bay", "dreamcast/ and so does the Broadband Adapter")
+	_ok(ExpansionCatalog.unit_sockets_for_host("dreamcast").has("dreamcast_bay"), "dreamcast/ so a Dreamcast grows that socket")
+	_eq(ExpansionCatalog.default_occupant_for("dreamcast", "dreamcast_bay"), "dreamcast_modem",
+		"dreamcast/ a fresh Dreamcast comes with the modem in its bay")
+	_eq(ExpansionCatalog.default_occupant_for("dreamcast"), "", "dreamcast/ and nothing on the shared socket")
+	_eq(ExpansionCatalog.default_occupant_for("n64"), "jumper_pak", "dreamcast/ the N64's Jumper Pak is unchanged")
+	_eq(ExpansionCatalog.ethernet_port_of("dreamcast_broadband_adapter"), 4,
+		"dreamcast/ the Broadband Adapter is link port 4, past the four controller sockets")
+	_eq(ExpansionCatalog.ethernet_port_of("dreamcast_modem"), -1, "dreamcast/ the modem has no RJ45")
+	_eq(ExpansionCatalog.network_adapter_for("dreamcast"), "dreamcast_broadband_adapter",
+		"dreamcast/ a Dreamcast's adapter is the Broadband Adapter")
+	_ok(not ExpansionCatalog.host_takes_top_unit("dreamcast"), "dreamcast/ and nothing stands on a Dreamcast's roof")
 
 
 # ── the hub ───────────────────────────────────────────────────────────────────

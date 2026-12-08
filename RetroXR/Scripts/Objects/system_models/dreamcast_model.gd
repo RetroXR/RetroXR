@@ -376,6 +376,20 @@ func configure_av_ports(ports: Array) -> void:
 	(ports[0] as Node3D).global_transform = mouth.global_transform
 
 
+## The bay at the right rear that takes the Modem Adapter or the Broadband Adapter
+## (ExpansionCatalog's "dreamcast_bay"): only a shell that has it, marked by its
+## BaySeat empty (RetroXR-models' sega/dreamcast/console, the xenu.dreamcast mod,
+## whose model script places the socket). This model's own shell draws the modem as
+## part of the case, so it grows no socket and no modem comes in it.
+const BAY_SOCKET := "dreamcast_bay"
+
+
+func has_unit_socket(socket_id: String) -> bool:
+	if socket_id == BAY_SOCKET:
+		return _marker("BaySeat") != null
+	return super(socket_id)
+
+
 func configure_cable_attach(attach_point: Node3D) -> void:
 	var mouth := _marker("AvOut")
 	if mouth != null:

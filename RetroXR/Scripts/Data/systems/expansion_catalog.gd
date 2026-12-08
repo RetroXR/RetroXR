@@ -295,6 +295,8 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/gamecube_broadband_adapter.gd"),
 	preload("res://Scripts/Data/systems/expansions/ps2_network_adapter.gd"),
 	preload("res://Scripts/Data/systems/expansions/game_boy_player.gd"),
+	preload("res://Scripts/Data/systems/expansions/dreamcast_modem.gd"),
+	preload("res://Scripts/Data/systems/expansions/dreamcast_broadband_adapter.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -310,6 +312,7 @@ const _ORDER: Array = [
 	"sega_saturn_kof95_rom", "sega_saturn_ultraman_rom", "sega_saturn_vcd_card",
 	"pc_engine_cd", "pce_av_booster", "jaguar_cd", "ereader", "ereader_plus", "ereader_usa",
 	"gamecube_broadband_adapter", "ps2_network_adapter", "game_boy_player",
+	"dreamcast_modem", "dreamcast_broadband_adapter",
 ]
 
 
@@ -1339,9 +1342,12 @@ static func cap_color_of(id: String) -> Color:
 ## with two rows both marked default_occupant would be a data error, not a
 ## real machine — so the first match wins rather than asserting, the same
 ## tolerance every other lookup here extends to a malformed row.
-static func default_occupant_for(host: String) -> String:
+##
+## `socket` picks the socket it comes in: "" the shared one (the N64's Jumper
+## Pak), or a unit socket's id (the Dreamcast's Modem Adapter, "dreamcast_bay").
+static func default_occupant_for(host: String, socket := "") -> String:
 	for id: String in ids_for_host(host):
-		if bool((ROWS[id] as Dictionary).get("default_occupant", false)):
+		if bool((ROWS[id] as Dictionary).get("default_occupant", false)) and socket_of(id) == socket:
 			return id
 	return ""
 

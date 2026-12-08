@@ -116,7 +116,16 @@ static func mod_platform(core: String, systemid: String) -> Dictionary:
 ## The PS2 fork's pcsx2_dev9_eth: "link" is the cable, "disabled" no adapter.
 ## "enabled" (Sockets, the host's network) is not a piece of hardware and is not
 ## offered by the room. Read when content loads.
+##
+## flycast: the Dreamcast's Broadband Adapter in its bay in place of the Modem
+## Adapter. reicast_emulate_bba is the adapter instead of the modem, and our fork's
+## reicast_bba_link makes its port the cable rather than flycast's Internet; both
+## are read at load and both are pinned, on with the adapter and off without
+## (docs/dev/ethernet-lan.md, "The Dreamcast").
 static func ethernet_adapter(core: String, systemid: String, expansions: Array) -> Dictionary:
+	if core.begins_with("flycast") and SystemIds.canonical(systemid) == "dreamcast":
+		var on := "enabled" if expansions.has("dreamcast_broadband_adapter") else "disabled"
+		return {"reicast_emulate_bba": on, "reicast_bba_link": on}
 	if core.begins_with("dolphin") and (systemid == "gc" or systemid == "wii"):
 		var bba := systemid == "gc" and expansions.has("gamecube_broadband_adapter")
 		return {"dolphin_gc_sp1": "15" if bba else "255"}
