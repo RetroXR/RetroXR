@@ -177,6 +177,19 @@ func _cup_rides(sys: RigidBody3D, cash: ArcadeCashBox) -> void:
 	sys.global_position -= Vector3(0.6, 0.0, 0.3)
 	await _wait(4)
 	sys.freeze = false
+	# Grabbed on a ray (the desktop pointer: is_picked_up() does not count it), it comes out of the cup with the ray.
+	var holder := Node3D.new()
+	add_child(holder)
+	token.ray_holder = holder
+	token.ray_grabbed.emit(token, holder)
+	var away := token.global_position + Vector3(0.0, 0.25, 0.30)
+	for i in 10:
+		token.global_position = away
+		await get_tree().physics_frame
+	_ok(token.global_position.distance_to(away) < 0.001 and not cup.has(token), "grabbed on a ray, the coin comes out of the cup",
+		"%.3f m from the ray's point" % token.global_position.distance_to(away))
+	token.ray_holder = null
+	holder.queue_free()
 
 
 ## A door taken down (a morph) with a coin still on its way in: the coin comes back out in front of the cabinet.

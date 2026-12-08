@@ -339,9 +339,18 @@ func _lie_in_cup(coin: MeshInstance3D) -> void:
 		machine = machine.get_parent()
 	if machine != null:
 		token.add_collision_exception_with(machine)
-		token.picked_up.connect(func(_by: Variant) -> void:
-			if is_instance_valid(token) and is_instance_valid(machine):
-				token.remove_collision_exception_with(machine), CONNECT_ONE_SHOT)
+	# Taken out (by a hand, or on a ray: the desktop pointer's grab, which is_picked_up() does not count), it is the hand's: no
+	# longer the cup's to keep in place (kept there, a coin grabbed on a ray was put back in the cup every tick and could not
+	# be taken out; the owner, 2026-12-08: "I can't seem to grab the coin out of the return tray"), and solid to its cabinet.
+	var taken := func(_a: Variant = null, _b: Variant = null) -> void:
+		if not is_instance_valid(token):
+			return
+		token.remove_meta(&"cup_rel")
+		_cup_tokens.erase(token)
+		if is_instance_valid(machine):
+			token.remove_collision_exception_with(machine)
+	token.picked_up.connect(taken, CONNECT_ONE_SHOT)
+	token.ray_grabbed.connect(taken, CONNECT_ONE_SHOT)
 	# Held where it lies in the cup as the cup moves: the room's, it stayed in the air where the cabinet had been when the
 	# cabinet was carried or morphed (_physics_process keeps it there).
 	token.set_meta(&"cup_rel", global_transform.affine_inverse() * token.global_transform)
@@ -518,7 +527,7 @@ func _physics_process(_delta: float) -> void:
 	if _cup_tokens.is_empty():
 		return
 	for t: ArcadeToken in _cup_tokens:
-		if is_instance_valid(t) and t.freeze and not t.is_picked_up() and t.has_meta(&"cup_rel"):
+		if is_instance_valid(t) and t.freeze and not t.is_picked_up() and t.ray_holder == null and t.has_meta(&"cup_rel"):
 			t.global_transform = global_transform * (t.get_meta(&"cup_rel") as Transform3D)
 
 
