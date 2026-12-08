@@ -693,7 +693,7 @@ const SOURCES := {
 	"xemu": {
 		"repo":  "RetroXR/xemu",
 		"branch": "retroxr",
-		"known_tag": "retroxr-xemu-libretro-v3",
+		"known_tag": "retroxr-xemu-libretro-v4",
 		"label": "xemu (retroXR build)",
 		# No macOS: the OpenGL renderer makes its context through an SDL window on
 		# the core's own thread, and Cocoa only creates windows on the main one.
