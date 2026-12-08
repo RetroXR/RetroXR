@@ -133,6 +133,27 @@ func on_power_off() -> void:
 		_power_slider.set_value_no_signal(0.0)
 
 
+## A key reached this machine's core: `retrok` is libretro's RETROK_* code, `down` true for the press
+## and false for the release. Called from RetroSystem._core_key, which EVERY key to the core passes
+## through, whatever sent it -- the player's real keyboard bound to this machine (PhysicalKeyboard), a
+## RetroKeyboard or KeyboardReceiver in its port, a menu's tapped keys, or this model pressing one of
+## its own keys by calling the host's `_core_key(code, down)`. Only state changes arrive (a held key's
+## auto-repeat does not), and every press is followed by its release, even on unbind, focus loss,
+## power off and despawn. A model with keys of its own moves the matching key here; it must only
+## animate, never call `_core_key` back (the host ignores such a call's echo, so it cannot loop, but the
+## key would reach the core twice). Netplay: it fires on the machine whose keyboard typed it, not on the
+## other peers'.
+func on_core_key(_retrok: int, _down: bool) -> void:
+	pass
+
+
+## True for hardware with a keyboard of its own (the Odyssey 2's membrane, a home computer's
+## case): the machine's menu then offers "Physical Keyboard", to type on it with the player's real
+## one. A SystemInfo `computer` system offers it whatever its model says.
+func builtin_keyboard() -> bool:
+	return false
+
+
 # --- power SLIDE switches ----------------------------------------------------
 #
 # Several consoles power on with a slide, not a push: the Genesis rocker travels
@@ -1067,6 +1088,53 @@ func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
 	ExpansionPort.seat_through_back(zone,
 		ExpansionCatalog.socket_size(str(host.get("systemid")), socket_id),
 		Vector3(center.x, center.y, box.position.z))
+
+
+# ── media kinds and the sockets of units on a lead ─────────────────────────────
+
+## The media kinds (MediaForm.KIND_*) this console's OWN slot takes, for a machine
+## whose games came on several media and whose slot is for one of them: a
+## Commodore 64 model's cartridge port is ["cart"], and its tapes and disks go
+## into a Datasette and a 1541 on their leads. Empty, the default, takes every
+## kind, as every console did before (the PC tower stand-in seats any C64 piece in
+## its 5.25-inch drive, so a bare C64 plays every game). Read by
+## RetroSystem.accepts_media.
+func accepted_media_kinds() -> Array:
+	return []
+
+
+## Place the socket a unit on a lead (ExpansionCatalog MOUNT_LEAD, its row's
+## `lead_connector`) plugs into: the Datasette's cassette edge, the 1541's serial
+## DIN. `socket` is a UnitLeadPort, a child of the console, whose +Z points out of
+## the socket's mouth (the way a plug arrives from) and +Y to the plug's key. A
+## model whose shell has the socket puts it there, most simply with
+## place_lead_socket_at(socket, its anchor empty). The default spreads them along
+## the middle of the back panel, one per connector, `index` of `count` from the left
+## as the console is seen from behind.
+func configure_lead_socket(_connector: String, socket: Node3D, index: int = 0, count: int = 1) -> void:
+	var host := socket.get_parent()
+	if host == null or not host.has_method("body_aabb"):
+		return
+	var box: AABB = host.call("body_aabb")
+	if box.size.x <= 0.0:
+		return
+	var c := box.get_center()
+	var pitch := minf(0.05, box.size.x / float(count + 1))
+	var x := c.x + (float(index) - float(count - 1) * 0.5) * pitch
+	# +Z out of the back: the plug arrives from behind and goes in toward the front.
+	socket.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(x, c.y, box.position.z))
+
+
+## Put a lead socket on an anchor empty of this model's shell whose +Z is the way
+## the plug goes IN (RetroXR-models' convention: the C64's CassetteAnchor and
+## SerialAnchor, "the plug goes in along +Z, its key up"). The socket faces the
+## other way, out of the mouth, with the same up.
+func place_lead_socket_at(socket: Node3D, anchor: Node3D) -> void:
+	var host := socket.get_parent() as Node3D
+	if host == null or anchor == null or not anchor.is_inside_tree():
+		return
+	var rel := host.global_transform.affine_inverse() * anchor.global_transform
+	socket.transform = Transform3D(rel.basis.orthonormalized() * Basis(Vector3.UP, PI), rel.origin)
 
 
 ## The slot this model's expansion-bay cover goes into, or null on a model with

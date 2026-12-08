@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 556
+const EXPECTED_CASES := 581
 
 var _only := ""
 var _dir := ""
@@ -405,6 +405,19 @@ func _group_registry() -> void:
 	_eq(str(SystemModelRegistry.resolve("", "nes").get("id", "")),
 		"nes", "registry/shipped default unchanged")
 
+	# A computer's own body outranks the stand-in every computer shares: a mod row for
+	# the 64 is its default, and a computer without one keeps the tower.
+	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "pc_tower",
+		"registry/a computer defaults to the shared tower")
+	_eq(SystemModelRegistry.register_mod_row(
+		"t.reg:breadbin", {"platform": "c64", "label": "Breadbin", "script": _SCRIPT}, owner), "",
+		"registry/a computer's own row registers")
+	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "t.reg:breadbin",
+		"registry/a computer's own row beats the shared tower")
+	_eq(str(SystemModelRegistry.resolve("", "vic20").get("id", "")), "pc_tower",
+		"registry/another computer keeps the tower")
+	_ok(SystemModelRegistry.rows_for("c64").size() == 2, "registry/the tower is still offered")
+
 	_ok(not SystemModelRegistry.register_mod_row( "t.reg:box", {"platform": "nes", "label": "X", "script": _SCRIPT}, owner).is_empty(),
 		"registry/duplicate refused")
 	_ok(not SystemModelRegistry.register_mod_row( "nes", {"platform": "nes", "label": "X", "script": _SCRIPT}, owner).is_empty(),
@@ -722,6 +735,29 @@ func _group_media() -> void:
 	# A shipped platform must be untouched by any of this.
 	_eq(MediaDimensions.disc_loader("nes"), MediaDimensions.LOADER_NONE,
 		"media/shipped nes unchanged")
+
+	# A game's medium by its file (MediaForm): a mod's "extensions" rows.
+	_eq(MediaForm.kind_for("amiga", "/roms/amiga/Game.adf"), MediaForm.KIND_FLOPPY,
+		"media/an Amiga disk is a 3.5 in floppy, as its system is")
+	_eq(MediaDimensions.register_mod_media("amiga", {"extensions": {".TAP": "tape"}}, "t.kinds"), "",
+		"media/a mod gives a system a per-extension medium")
+	_eq(MediaForm.kind_for("amiga", "/roms/amiga/Game.tap"), MediaForm.KIND_TAPE,
+		"media/its tapes are tapes (the dot and the case do not matter)")
+	_eq(MediaForm.kind_for("amiga", "/roms/amiga/Game.adf"), MediaForm.KIND_FLOPPY,
+		"media/and its other files stay the system's medium")
+	_ok(MediaDimensions.uses_floppy("amiga") and MediaDimensions.cart_size("amiga") == MediaDimensions.FLOPPY_SIZE,
+		"media/an extensions-only row leaves the system's own media answers")
+	_eq(MediaDimensions.cart_size("amiga", "/roms/amiga/Game.tap"), MediaForm.TAPE_SIZE,
+		"media/a tape is cassette-sized")
+	_ok(not MediaDimensions.register_mod_media("amiga", {"extensions": {"tap": "reel"}}, "t.kinds").is_empty(),
+		"media/a kind that is not one is refused")
+	_ok(not MediaDimensions.register_mod_media("amiga", {"extensions": ["tap"]}, "t.kinds").is_empty(),
+		"media/and extensions that are not a dictionary")
+	MediaDimensions.drop_mod("t.kinds")
+	_eq(MediaForm.kind_for("amiga", "/roms/amiga/Game.tap"), MediaForm.KIND_FLOPPY,
+		"media/dropping the mod takes its rows")
+	_eq(MediaForm.kind_for("c64", "/roms/c64/Game.tap"), MediaForm.KIND_TAPE,
+		"media/and leaves the game's own C64 rows")
 
 	# Without a scraper mapping a platform's carts stay blank for ever, and
 	# nothing anywhere says why — so the mapping is a first-class registration.
@@ -1398,6 +1434,8 @@ func _group_standins() -> void:
 		"sockets/a PlayStation 2's pad port is a PlayStation's")
 	_eq(Connectors.controller_port_of("genesis"), Connectors.controller_port_of("atari2600"),
 		"sockets/a Genesis's is an Atari 2600's: the DE-9")
+	_eq(Connectors.controller_port_of("c64"), Connectors.controller_port_of("atari2600"),
+		"sockets/a Commodore 64's is an Atari 2600's: the DE-9")
 	_ok(Connectors.controller_port_of("snes") != Connectors.controller_port_of("nes"),
 		"sockets/a Super NES's is not a NES's")
 	var ds := _api("t.ds")
@@ -1814,6 +1852,41 @@ func _group_cartshell() -> void:
 		"cartshell/a cartridge is the box again")
 	_ok(CartridgeColor.get_palette(sysid) == null, "cartshell/and the palette is gone")
 	_ok(not MediaDimensions.has_cart_size(sysid), "cartshell/and the size")
+
+	# A computer's cartridge shell says which of its system's media it is for
+	# ("kinds"): a C64 .crt wears it, a .d64 keeps the 5.25 in disk and a .tap the
+	# cassette.
+	var kinds_api := _api("t.cs")
+	_ok(not kinds_api.register_cart_shell("c64", {"bodies": [
+		{"id": "t.cs:usa", "model": usa, "size": usa_size}], "kinds": ["cartridge"]}),
+		"cartshell/a kind that is not a medium is refused")
+	kinds_api.withdraw()
+	kinds_api = _api("t.cs")
+	_ok(kinds_api.register_cart_shell("c64", {"bodies": [
+		{"id": "t.cs:usa", "model": usa, "size": usa_size}], "kinds": ["cart"]}),
+		"cartshell/a C64 cartridge shell for cartridges registers", kinds_api.errors_text())
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.crt", "", &""), usa,
+		"cartshell/a .crt wears it")
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.d64", "", &""), FloppyShell.BODY_525,
+		"cartshell/a .d64 keeps the 5.25 in disk")
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.tap", "", &""), "",
+		"cartshell/a .tap keeps no body (it wears the cassette)")
+	_eq(MediaDimensions.cart_size("c64", "/roms/c64/Game.crt"), usa_size,
+		"cartshell/the .crt is the shell's size")
+	_eq(MediaDimensions.cart_size("c64", "/roms/c64/Game.d64", FloppyShell.BODY_525), FloppyShell.SIZE_525,
+		"cartshell/and the disk the disk's")
+	var c64_tape := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	c64_tape.systemid = "c64"
+	c64_tape.rom_path = "/roms/c64/Game.tap"
+	c64_tape.freeze = true
+	add_child(c64_tape)
+	await get_tree().process_frame
+	_ok(c64_tape.tape_shell() != null and c64_tape.get_node_or_null("CartModel") == null,
+		"cartshell/and a tape piece wears the cassette, not the shell")
+	c64_tape.free()
+	kinds_api.withdraw()
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.d64", "", &""), FloppyShell.BODY_525,
+		"cartshell/withdrawn, the C64 is as it was")
 
 
 # ── cartadd/ ──────────────────────────────────────────────────────────────────

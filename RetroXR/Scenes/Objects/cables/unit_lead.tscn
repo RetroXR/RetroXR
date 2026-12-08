@@ -1,0 +1,76 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/unit_lead.gd" id="1_lead"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/unit_lead_plug.gd" id="2_plug"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="5_highlight"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="6_grab"]
+
+[sub_resource type="BoxShape3D" id="Shape_plug"]
+size = Vector3(0.022, 0.014, 0.03)
+
+[sub_resource type="BoxShape3D" id="Shape_pointer"]
+size = Vector3(0.034, 0.026, 0.034)
+
+[sub_resource type="BoxMesh" id="Mesh_plug"]
+size = Vector3(0.022, 0.014, 0.03)
+
+[sub_resource type="PhysicsMaterial" id="Phys_plug"]
+friction = 0.8
+
+; ── UnitLead: a free-standing unit's own cord (ExpansionCatalog MOUNT_LEAD) ──────
+;
+; The rope starts at the unit's CableAnchor (UnitLead.attach) and ends in this plug,
+; whose connector and stand-in block are the unit row's (UnitLead.PLUG_SIZES). The
+; root hangs off the current scene, as CaptiveMainsCord's does.
+[node name="UnitLead" type="Node3D"]
+script = ExtResource("1_lead")
+
+[node name="LeadPlug" type="RigidBody3D" parent="."]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("Phys_plug")
+mass = 0.04
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plug")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeadPlug"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+shape = SubResource("Shape_plug")
+
+[node name="PlugTip" type="MeshInstance3D" parent="LeadPlug"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+mesh = SubResource("Mesh_plug")
+
+[node name="PointerArea" type="StaticBody3D" parent="LeadPlug"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeadPlug/PointerArea"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+shape = SubResource("Shape_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="LeadPlug"]
+script = ExtResource("5_highlight")
+
+[node name="SnapGrabPoint" parent="LeadPlug" instance=ExtResource("6_grab")]
+transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0,0,0)
+
+; 1.0 m of round cord at 25 mm segments; UnitLead.attach resizes it to the row's
+; lead_length before it enters the tree.
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 40
+segment_length = 0.025
+constraint_iterations = 8
+bend_stiffness = 0.20
+tube_radius = 0.0022
+tube_sides = 8
+smoothing = 2
+rope_color = Color(0.05,0.05,0.055,1)
+surface_collision_mask = 7
+collision_radius = 0.0045
+self_collision = true
+end_align_stiffness = 0.72
+end_stiffness = 0.48
+end_stiff_segments = 2

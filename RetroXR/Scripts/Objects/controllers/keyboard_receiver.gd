@@ -113,12 +113,10 @@ func _send_key(event: InputEventKey, pressed: bool) -> bool:
 	var character := int(event.unicode)
 	if character == 0 and keycode >= 32 and keycode <= 126:
 		character = keycode
-	# Netplay: key events ride the deterministic frame schedule.
-	if NetworkManager.netplay_queue_key(_connected_system, keycode, pressed, character):
-		return true
-	# Port 0, as every keyboard in this project reports — a keyboard claims no
-	# port of its own on a computer system (SystemPorts.claims_port_device).
-	lib.SetKeyState(0, keycode, pressed, character)
+	# Through the machine's one key path: the netplay schedule, else port 0 (a
+	# keyboard claims no port of its own on a computer, SystemPorts.claims_port_device),
+	# and the model hears it to move its own key (RetroSystemModel.on_core_key).
+	_connected_system._core_key(keycode, pressed, character)
 	return true
 
 
@@ -128,8 +126,6 @@ func _release_all() -> void:
 	if not is_instance_valid(_connected_system):
 		_down.clear()
 		return
-	var lib: Libretro = _connected_system.get_libretro_node()
-	if lib != null:
-		for keycode: int in _down:
-			lib.SetKeyState(0, keycode, false, 0)
+	for keycode: int in _down:
+		_connected_system._core_key(keycode, false)
 	_down.clear()

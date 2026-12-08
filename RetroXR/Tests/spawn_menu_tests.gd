@@ -3134,6 +3134,32 @@ func _group_spawn_form() -> void:
 		"form/a disc system's game and an arcade game's CHD are discs; a cartridge and a board are not")
 	_eq([SpawnForm.is_arcade_disc("arcade", "/roms/arcade/kinst/kinst.chd"), SpawnForm.is_arcade_disc("psx", "/roms/psx/Game.chd")],
 		[true, false], "form/and only the arcade's CHD is an ARCADE disc, the kind with no cartridge body")
+	# A game's medium by its file (MediaForm), for a system whose games came on
+	# several: the C64's. Every other system keeps its one medium.
+	var c64_kinds := {}
+	for ext: String in ["crt", "tap", "t64", "d64", "d71", "d80", "d81", "d82", "g64", "g41", "x64",
+			"nib", "nbz", "prg", "p00", "zip", "TAP"]:
+		c64_kinds[ext] = MediaForm.kind_for("c64", "/roms/c64/Game." + ext)
+	_eq(c64_kinds, {"crt": "cart", "tap": "tape", "t64": "tape", "d64": "floppy525", "d71": "floppy525",
+			"d80": "floppy525", "d81": "floppy", "d82": "floppy525", "g64": "floppy525", "g41": "floppy525",
+			"x64": "floppy525", "nib": "floppy525", "nbz": "floppy525", "prg": "floppy525", "p00": "floppy525",
+			"zip": "floppy525", "TAP": "tape"},
+		"form/a C64 game is the medium its file is; anything else a 5.25 in disk")
+	_eq([MediaForm.kind_for("snes", "/roms/snes/Game.tap"), MediaForm.kind_for("psx", "/roms/psx/Game.crt"),
+			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("vic20", "/roms/vic20/Game.tap")],
+		["cart", "disc", "floppy", "floppy"], "form/other systems keep their one medium whatever the file")
+	_eq([SpawnForm.is_disc("c64", "/roms/c64/Game.d64"), SpawnForm.is_disc("c64", "/roms/c64/Game.tap")],
+		[false, false], "form/no C64 piece is a disc")
+	var m3u_dir := OS.get_user_data_dir().path_join("spawn_form_m3u")
+	DirAccess.make_dir_recursive_absolute(m3u_dir)
+	var m3u := m3u_dir.path_join("Game.m3u")
+	var f := FileAccess.open(m3u, FileAccess.WRITE)
+	f.store_string("# side list
+Game (Side A).tap
+Game (Side B).tap
+")
+	f.close()
+	_eq(MediaForm.kind_for("c64", m3u), "tape", "form/a playlist is its first entry's medium")
 	var was := AppPrefs.tile_spawns_disc
 	AppPrefs.tile_spawns_disc = false
 	_eq([SpawnForm.case_first(true), SpawnForm.case_first(false)], [true, false],

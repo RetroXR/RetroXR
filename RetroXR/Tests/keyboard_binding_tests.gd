@@ -1,0 +1,314 @@
+## keyboard_binding_tests -- the player's real keyboard bound to a machine or a RetroKeyboard
+## (PhysicalKeyboard), and every key to a core passing RetroSystem._core_key so the model hears it
+## (RetroSystemModel.on_core_key).
+##
+## No core runs: each machine's keys go to `core_key_sink` instead of its Libretro node, and
+## "powered on" is the flag alone. Key events are made by hand and handed to the binding the way
+## `_unhandled_key_input` hands them; a headset is `PhysicalKeyboard.xr_override`.
+##
+##   "$godot" --headless --path RetroXR res://Tests/keyboard_binding_tests.tscn
+extends "res://Tests/test_suite.gd"
+
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const KEYBOARD_SCENE := "res://Scenes/Objects/peripherals/retro_keyboard.tscn"
+
+const RK_A := 97
+const RK_RETURN := 13
+const RK_LSHIFT := 304
+const RK_F1 := 282
+
+var _spawned: Array = []
+
+
+## A model that writes down what it hears, and (with `echo`) presses a key back from inside the hook.
+class KeyModel extends RetroSystemModel:
+	var heard: Array = []
+	var host: Node = null
+	var echo := false
+
+	func on_core_key(retrok: int, down: bool) -> void:
+		heard.append([retrok, down])
+		if echo and host != null:
+			host.call("_core_key", retrok, down)
+
+
+func _ready() -> void:
+	suite_tag = "kbd"
+	get_tree().create_timer(90.0).timeout.connect(func() -> void:
+		print("[kbd] FAIL  timed out")
+		get_tree().quit(1))
+	PhysicalKeyboard.xr_override = true
+	await _offered()
+	await _system_binding()
+	await _releases()
+	await _one_target()
+	await _model_keys()
+	await _retro_keyboard()
+	await _persistence()
+	PhysicalKeyboard.xr_override = null
+	await _clear()
+	_finish()
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame
+
+
+func _machine(systemid: String) -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.systemid = systemid
+	sys.position = Vector3(_spawned.size() * 2.0, 0, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(6)
+	return sys
+
+
+## The machine's model swapped for a KeyModel (the built one kept, to put back), its keys into `sent`.
+func _wire(sys: RetroSystem, sent: Array) -> KeyModel:
+	var model := KeyModel.new()
+	model.host = sys
+	sys.set_meta("real_model", sys._model)
+	sys._model = model
+	_spawned.append(model)
+	sys.core_key_sink = func(code: int, down: bool) -> void: sent.append([code, down])
+	return model
+
+
+func _key(keycode: Key, pressed: bool, echo := false, location := KEY_LOCATION_UNSPECIFIED,
+		ctrl := false) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = keycode
+	e.pressed = pressed
+	e.echo = echo
+	e.location = location
+	e.ctrl_pressed = ctrl
+	return e
+
+
+func _clear() -> void:
+	for n: Object in _spawned:
+		if n is RetroSystem and is_instance_valid(n) and (n as RetroSystem).has_meta("real_model"):
+			(n as RetroSystem)._model = (n as RetroSystem).get_meta("real_model")
+	for n: Object in _spawned:
+		if is_instance_valid(n):
+			if n is Node and (n as Node).is_inside_tree():
+				(n as Node).queue_free()
+			elif not (n is RefCounted):
+				n.free()
+	_spawned.clear()
+	await _wait(6)
+
+
+# ── cases ─────────────────────────────────────────────────────────────────────
+
+func _offered() -> void:
+	var c64 := await _machine("c64")
+	var snes := await _machine("snes")
+	_ok(PhysicalKeyboard.offered_for(c64), "offer/a home computer offers Physical Keyboard in a headset")
+	_ok(not PhysicalKeyboard.offered_for(snes), "offer/a console with no keys does not")
+	var keyed := KeyModel.new()
+	_spawned.append(keyed)
+	snes.set_meta("real_model", snes._model)
+	snes._model = keyed
+	_ok(not PhysicalKeyboard.offered_for(snes), "offer/nor one whose model has none (builtin_keyboard false)")
+	PhysicalKeyboard.xr_override = false
+	_ok(not PhysicalKeyboard.offered_for(c64), "offer/off a headset it is not offered (F3 / Scroll Lock is the desktop's)")
+	PhysicalKeyboard.xr_override = true
+	await _clear()
+
+
+func _system_binding() -> void:
+	var c64 := await _machine("c64")
+	var other := await _machine("c64")
+	var sent: Array = []
+	var other_sent: Array = []
+	var model := _wire(c64, sent)
+	var other_model := _wire(other, other_sent)
+	var pk := PhysicalKeyboard.bind_system(c64)
+	_ok(PhysicalKeyboard.bound_to(c64) and PhysicalKeyboard.current() == pk, "bind/the machine is bound")
+	_ok(not pk.handle_key(_key(KEY_A, true)), "bind/powered off: the key is not the machine's")
+	_eq(sent, [], "bind/powered off: nothing reaches the core")
+	c64.is_powered_on = true
+	_ok(pk.handle_key(_key(KEY_A, true)), "bind/powered on: the key is consumed")
+	_eq(sent, [[RK_A, true]], "bind/A down reaches that machine's core")
+	_eq(model.heard, [[RK_A, true]], "bind/and its model hears it (on_core_key)")
+	_eq(other_sent, [], "bind/the other machine's core gets nothing")
+	_eq(other_model.heard, [], "bind/nor its model")
+	pk.handle_key(_key(KEY_A, true, true))
+	pk.handle_key(_key(KEY_A, true, true))
+	_eq(sent.size(), 1, "repeat/auto-repeat (echo) sends nothing more")
+	_ok(pk.handle_key(_key(KEY_B, true, true)) and sent.size() == 1,
+		"repeat/an echo of a key pressed before the binding was live is consumed and sends nothing")
+	pk.handle_key(_key(KEY_A, true))
+	_eq(sent.size(), 1, "repeat/a second press of a key already down sends nothing")
+	pk.handle_key(_key(KEY_A, false))
+	_eq(sent, [[RK_A, true], [RK_A, false]], "bind/A up follows")
+	_eq(model.heard, [[RK_A, true], [RK_A, false]], "bind/on_core_key (code, true) then (code, false)")
+	pk.handle_key(_key(KEY_A, false))
+	_eq(sent.size(), 2, "repeat/a release of a key not down sends nothing")
+	pk.handle_key(_key(KEY_F1, true))
+	pk.handle_key(_key(KEY_ENTER, true))
+	_eq(sent.slice(2), [[RK_F1, true], [RK_RETURN, true]], "keys/F1 and RETURN translate")
+	pk.release_all("test")
+	sent.clear()
+	PhysicalKeyboard.xr_override = false
+	_ok(not pk.handle_key(_key(KEY_A, true)), "desktop/off a headset a bound keyboard is not live: the key is the player's")
+	_eq(sent, [], "desktop/and nothing reaches the core")
+	PhysicalKeyboard.xr_override = true
+	PhysicalKeyboard.unbind(c64)
+	await _clear()
+
+
+func _releases() -> void:
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	_wire(c64, sent)
+	c64.is_powered_on = true
+	var pk := PhysicalKeyboard.bind_system(c64)
+	pk.handle_key(_key(KEY_A, true))
+	pk.handle_key(_key(KEY_SHIFT, true, false, KEY_LOCATION_LEFT))
+	_eq(sent, [[RK_A, true], [RK_LSHIFT, true]], "release/A and left SHIFT down")
+	sent.clear()
+	PhysicalKeyboard.unbind(c64)
+	await _wait(2)
+	sent.sort()
+	_eq(sent, [[RK_A, false], [RK_LSHIFT, false]], "release/unbinding lets every key go")
+	_ok(not PhysicalKeyboard.bound_to(c64) and PhysicalKeyboard.current() == null, "release/and the binding is gone")
+
+	pk = PhysicalKeyboard.bind_system(c64)
+	sent.clear()
+	pk.handle_key(_key(KEY_A, true))
+	c64.is_powered_on = false
+	pk._process(0.0)
+	_eq(sent, [[RK_A, true], [RK_A, false]], "release/power off lets the key go")
+	c64.is_powered_on = true
+	pk._process(0.0)
+	sent.clear()
+	pk.handle_key(_key(KEY_A, true))
+	pk._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_eq(sent, [[RK_A, true], [RK_A, false]], "release/losing focus lets the key go")
+	sent.clear()
+	pk.handle_key(_key(KEY_A, true))
+	_ok(pk.handle_key(_key(KEY_SCROLLLOCK, true)), "pause/Scroll Lock is the binding's, consumed")
+	_eq(sent, [[RK_A, true], [RK_A, false]], "pause/handing the keys back lets the key go")
+	_ok(not pk.handle_key(_key(KEY_A, true)), "pause/and keys are the player's again")
+	pk.handle_key(_key(KEY_F12, true, false, KEY_LOCATION_UNSPECIFIED, true))
+	_ok(not pk.paused and pk.handle_key(_key(KEY_A, true)), "pause/Ctrl+F12 takes them back")
+	sent.clear()
+	c64.remove_child(pk)
+	_eq(sent, [[RK_A, false]], "release/leaving the tree (scene change, despawn) lets the key go")
+	c64.add_child(pk)
+	PhysicalKeyboard.unbind(c64)
+	await _clear()
+
+
+func _one_target() -> void:
+	var a := await _machine("c64")
+	var b := await _machine("c64")
+	var a_sent: Array = []
+	var b_sent: Array = []
+	_wire(a, a_sent)
+	_wire(b, b_sent)
+	a.is_powered_on = true
+	b.is_powered_on = true
+	var pa := PhysicalKeyboard.bind_system(a)
+	pa.handle_key(_key(KEY_A, true))
+	var pb := PhysicalKeyboard.bind_system(b)
+	await _wait(2)
+	_ok(not PhysicalKeyboard.bound_to(a) and PhysicalKeyboard.bound_to(b),
+		"one/one keyboard, one target: binding a second frees the first")
+	_eq(a_sent, [[RK_A, true], [RK_A, false]], "one/and the first's held key is let go")
+	pb.handle_key(_key(KEY_A, true))
+	_eq(b_sent, [[RK_A, true]], "one/keys now go to the second")
+	PhysicalKeyboard.unbind(b)
+	await _clear()
+
+
+func _model_keys() -> void:
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	var model := _wire(c64, sent)
+	c64._core_key(RK_RETURN, true)
+	c64._core_key(RK_RETURN, false)
+	_eq(model.heard, [[RK_RETURN, true], [RK_RETURN, false]], "model/a key the model presses itself is heard too")
+	model.heard.clear()
+	sent.clear()
+	model.echo = true
+	c64._core_key(RK_A, true)
+	_eq(model.heard, [[RK_A, true]], "model/a model that presses back from the hook is not called again (no loop)")
+	_eq(sent.size(), 2, "model/both presses reach the core")
+	await _clear()
+
+
+func _retro_keyboard() -> void:
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	var model := _wire(c64, sent)
+	c64.is_powered_on = true
+	var kb := (load(KEYBOARD_SCENE) as PackedScene).instantiate() as RetroKeyboard
+	kb.position = Vector3(0, 2, 0)
+	kb.freeze = true
+	add_child(kb)
+	_spawned.append(kb)
+	await _wait(4)
+	var row: Array = kb.options_choices()
+	_ok(row.size() == 1 and str(row[0]["caption"]) == "Physical keyboard" and int(row[0]["selected"]) == 0,
+		"board/its menu offers Physical keyboard, None chosen", str(row))
+	PhysicalKeyboard.xr_override = false
+	_eq(kb.options_choices(), [], "board/off a headset the row is not there")
+	PhysicalKeyboard.xr_override = true
+	kb.options_choose(0, 1)
+	var pk := PhysicalKeyboard.of(kb)
+	_ok(pk != null, "board/choosing Keyboard binds it")
+	_ok(not pk.handle_key(_key(KEY_A, true)), "board/unplugged: the key is not its")
+	kb._connected_system = c64
+	kb._port_index = 0
+	var idx: int = kb._key_index_by_code.get(RK_A, -1)
+	var cap := kb._keys[idx]["mesh"] as MeshInstance3D if idx >= 0 else null
+	var rest := cap.position.y if cap != null else 0.0
+	_ok(pk.handle_key(_key(KEY_A, true)), "board/plugged: the key is its")
+	_eq(sent, [[RK_A, true]], "board/A reaches the machine it is plugged into")
+	_eq(model.heard, [[RK_A, true]], "board/and the machine's model hears it")
+	_ok(cap != null and cap.position.y < rest, "board/its own A cap sinks")
+	sent.clear()
+	kb.on_unplugged()
+	_eq(sent, [[RK_A, false]], "board/unplugging lets the key go")
+	_ok(cap != null and is_equal_approx(cap.position.y, rest), "board/and the cap comes back up")
+	# The desktop's F3 capture path goes through the same _core_key: the model hears it.
+	kb._connected_system = c64
+	kb._port_index = 0
+	model.heard.clear()
+	kb._handle_os_key(_key(KEY_ENTER, true), true)
+	_eq(model.heard, [[RK_RETURN, true]], "capture/a captured key reaches the model too")
+	kb._release_all()
+	_eq(model.heard, [[RK_RETURN, true], [RK_RETURN, false]], "capture/and letting capture go lets it go")
+	kb.options_choose(0, 0)
+	_ok(not PhysicalKeyboard.bound_to(kb), "board/None unbinds")
+	kb.on_unplugged()
+	await _clear()
+
+
+func _persistence() -> void:
+	var c64 := await _machine("c64")
+	var persist := ScenePersistence.new("keyboard_binding_test")
+	var entry := persist._serialize_system(c64, 1, c64, {})
+	_ok(not entry.has("physical_keyboard"), "save/an unbound machine adds nothing")
+	PhysicalKeyboard.bind_system(c64)
+	entry = persist._serialize_system(c64, 1, c64, {})
+	_ok(entry.get("physical_keyboard", false) == true, "save/a bound machine is saved bound")
+	PhysicalKeyboard.unbind(c64)
+	var back := persist._load_system(entry) as RetroSystem
+	_ok(back != null and PhysicalKeyboard.bound_to(back), "save/and comes back bound")
+	if back != null:
+		PhysicalKeyboard.unbind(back)
+		back.free()
+	var plain := persist._load_system(persist._serialize_system(c64, 1, c64, {})) as RetroSystem
+	_ok(plain != null and not PhysicalKeyboard.bound_to(plain), "save/an unbound one comes back unbound")
+	if plain != null:
+		plain.free()
+	await _clear()

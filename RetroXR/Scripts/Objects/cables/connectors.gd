@@ -28,6 +28,14 @@ const PHONO := "composite_plug"
 ## A connector with no row here is "a plug", which is honest if unhelpful.
 const LABELS := {
 	"composite_plug": "a phono plug",
+	# The Commodore 64's units on a lead (ExpansionDefs.MOUNT_LEAD): the Datasette's
+	# plug onto the cassette port's 12-way edge, the 1541's into the serial port.
+	"cbm_cassette": "a Commodore cassette (12-way edge) plug",
+	"cbm_serial": "a 6-pin DIN serial plug",
+	# The Commodore 64's own (mods: xenu.c64): its power supply's 7-pin DIN and its
+	# 8-pin AUDIO/VIDEO DIN.
+	"c64_power_plug": "a Commodore 64 power plug (7-pin DIN)",
+	"c64_av_plug": "a Commodore 64 A/V plug (8-pin DIN)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
@@ -250,6 +258,10 @@ const CONTROLLER_PORTS := {
 	"atari2600": "de9_controller",
 	"mastersystem": "de9_controller",
 	"genesis": "de9_controller",
+	# The Commodore 64 took the Atari joystick port as it was: an Atari stick or paddle
+	# works in it, a Sega pad for the stick and its first button, and the 64's own
+	# joysticks in an Atari.
+	"c64": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and

@@ -1095,6 +1095,70 @@ func _group_floppy() -> void:
 	var paper35 := model35.find_child("Label", true, false) as Node3D if model35 != null else null
 	_ok(paper35 != null and paper35.is_visible_in_tree(), "floppy/its paper label stays under any art")
 	await _clear()
+	await _floppy_media_kinds()
+
+
+## A piece of a C64 game is the medium its file is (MediaForm): a .crt a
+## cartridge-shaped box, a .tap the compact cassette, a .d64 the 5.25 in disk, each
+## carrying its kind. A console model whose slot takes only cartridges refuses the
+## other two.
+func _floppy_media_kinds() -> void:
+	var tape := await _cart_rom("c64", "/roms/c64/Game.tap")
+	var cass := tape.get_node_or_null("TapeShell") as Node3D
+	_ok(tape.media_kind == MediaForm.KIND_TAPE and cass is CompactCassette and cass.visible,
+		"floppy/a C64 .tap is a tape, wearing the compact cassette", tape.media_kind)
+	_ok(tape.get_node_or_null("CartModel") == null and not (tape.get_node("CartridgeMesh") as Node3D).visible,
+		"floppy/with no disk on it, and the stand-in box hidden")
+	var box := (tape.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(box != null and box.size.is_equal_approx(MediaForm.TAPE_SIZE),
+		"floppy/its box the cassette's 100.4 x 63.8 x 12 mm", str(box.size if box != null else Vector3.ZERO))
+	var title := tape.get_node_or_null("GameLabel") as Label3D
+	_ok(title != null and title.position.is_equal_approx(CompactCassette.TITLE_AT),
+		"floppy/its title written on side A's label")
+	var crt := await _cart_rom("c64", "/roms/c64/Game.crt")
+	_ok(crt.media_kind == MediaForm.KIND_CART and crt.get_node_or_null("CartModel") == null
+			and crt.get_node_or_null("TapeShell") == null and (crt.get_node("CartridgeMesh") as Node3D).visible,
+		"floppy/a .crt is a cartridge, the box")
+	var crt_box := (crt.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(crt_box != null and crt_box.size.is_equal_approx(MediaForm.CART_SIZES["c64"]),
+		"floppy/a C64 cartridge's size", str(crt_box.size if crt_box != null else Vector3.ZERO))
+	var d64 := await _cart_rom("c64", "/roms/c64/Game.d64")
+	var worn := d64.get_node_or_null("CartModel") as Node3D
+	_ok(d64.media_kind == MediaForm.KIND_FLOPPY_525 and worn != null
+			and worn.scene_file_path == FloppyShell.BODY_525,
+		"floppy/a .d64 the 5.25 in disk")
+
+	# A slot for one medium (a C64 model's cartridge port).
+	var sys := await _console("pc_tower", "c64")
+	_ok(sys.accepts_media(tape) and sys.accepts_media(d64) and sys.accepts_media(crt),
+		"floppy/the tower stand-in takes every C64 medium")
+	var real_model: RetroSystemModel = sys._model
+	var cart_only := GDScript.new()
+	cart_only.source_code = "extends RetroSystemModel
+func accepted_media_kinds() -> Array:
+	return [\"cart\"]
+"
+	cart_only.reload()
+	var stub := cart_only.new() as RetroSystemModel
+	sys._model = stub
+	_ok(sys.accepts_media(crt) and not sys.accepts_media(tape) and not sys.accepts_media(d64),
+		"floppy/a model whose slot takes cartridges refuses the tape and the disk")
+	sys._model = real_model
+	stub.free()
+	await _clear()
+
+
+func _cart_rom(systemid: String, rom: String) -> Node3D:
+	var cart := CART_SCENE.instantiate() as Node3D
+	cart.systemid = systemid
+	cart.rom_path = rom
+	cart.game_label = "Game"
+	cart.position = Vector3(_spawned.size() * 0.3, 3, 0)
+	cart.freeze = true
+	add_child(cart)
+	_spawned.append(cart)
+	await _wait(10)
+	return cart
 
 
 # --- pak/ : the expansion port on the back of an N64 controller ----------------

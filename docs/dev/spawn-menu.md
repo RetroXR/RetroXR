@@ -580,6 +580,29 @@ the tile's box, and pressed, it flies out to the room.
 on the 3D panel with the things standing in it. Seen with one album and two videos; DVDs,
 books and posters have not been looked at (none on the dev machine), nor a headset.
 
+## A game's medium by its file (2026-12-08)
+
+A system whose games came on several media chooses each game's by its file:
+`MediaForm.kind_for(systemid, rom_path)` (`Scripts/Data/library/media_form.gd`) is
+`cart`, `tape`, `floppy525`, `floppy` or `disc`. With no rows for a system it is the
+system's one medium (`system_kind`: a disc system's disc, `FLOPPY_525_SYSTEMS` the
+5.25-inch disk, `FLOPPY_SYSTEMS` the 3.5, else a cartridge), so nothing else changed. The
+game ships the C64's rows (`crt` cart; `tap`, `t64` tape; `d81` the 3.5-inch disk, since a
+1581 disk is one; `d64 d71 d80 d82 g64 g41 x64 nib nbz prg p00` the 5.25; anything else the
+system's); an `.m3u` is its first entry's; mods add rows with `register_media`'s
+`extensions`.
+
+Everything that shapes a piece asks it: `SpawnForm.is_disc`, `FloppyShell.cart_body` (the
+5.25 or 3.5 body, else none), `MediaDimensions.cart_size` (a tape is
+`MediaForm.TAPE_SIZE`, a C64 cartridge 68.47 x 88.87 x 20.1 mm) and `ModCartShells`
+(a shell row's `kinds`). The spawner and the tile baker set `RetroCartridge.media_kind`;
+the room saves it as `medium` on a several-media system's pieces only, and an entry
+without it is worked out again in `_ready`. A tape piece wears `CompactCassette` as
+`TapeShell` (head edge -Y, side A +Z, its title on side A's paper, the scraped label on
+`LabelA`). Slots filter by it: `RetroSystemModel.accepted_media_kinds()` on a console's
+own slot (`RetroSystem._takes_media_kind`), a unit row's `media_kinds` on its bay.
+Tests: `spawn_menu_tests form/`, `bay_tests floppy/`, `mod_tests media/` and `cartshell/`.
+
 ## Checks
 
 `menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`

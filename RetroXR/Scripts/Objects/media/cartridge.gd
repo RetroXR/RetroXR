@@ -37,6 +37,13 @@ const PACK_PANEL_PATH := "res://Scenes/UI/bsx_pack_panel.tscn"
 ## back-filled when the cartridge is inserted into a console — used to resolve
 ## the core name for the save-recovery list.
 @export var systemid: String = ""
+## What physical medium this piece is (MediaForm.KIND_*): a C64 .crt a cartridge, a
+## .tap a cassette, a .d64 a 5.25-inch disk. Set by the spawner and saved with the
+## room; empty, it is worked out from systemid and rom_path in _ready, so a piece
+## from an older save gets the same answer. Slots that take only some kinds
+## (RetroSystemModel.accepted_media_kinds, a unit row's media_kinds) read it.
+@export var media_kind: String = ""
+
 ## Built for the menu (MenuThumbBaker, a case's hubs on a tile), not the room: its label is kept at a tile's size
 ## (MediaArtCache). Set before _ready.
 var for_picture := false
@@ -203,6 +210,8 @@ func desktop_click_action() -> void:
 func _ready() -> void:
 	if save_id.is_empty():
 		save_id = "%08x%08x" % [randi(), randi()]
+	if media_kind.is_empty():
+		media_kind = MediaForm.kind_for(systemid, rom_path)
 	_update_label()
 	_apply_system_size()
 	_apply_cart_model()
@@ -344,7 +353,7 @@ func _apply_cart_model() -> void:
 		ArcadeShadowBudget.trim(glb)    # a bare PCB: its chips and capacitors are all under 10 cm
 	# Moulded plastic exported with a high metallicFactor reads as a dark mirror
 	# rather than a grey shell — the NES cart ships metallic 0.76.
-	var mod_shell := ModCartShells.has(systemid) or ModCartShells.is_added_body(systemid, path)
+	var mod_shell := ModCartShells.is_mod_body(systemid, path)
 	# A mod's body is its author's own PBR, like the game's own authored ones.
 	if not _AUTHORED_MATERIALS.has(systemid) and not mod_shell:
 		ModelMaterialFix.demetal(glb)
@@ -650,7 +659,7 @@ func _update_label() -> void:
 ## Does this cartridge take its box from MediaDimensions.CART_SIZES? A disc of the arcade system
 ## does not, though its systemid has a row there: the row is the BOARD's.
 func _has_box_size() -> bool:
-	return MediaDimensions.has_cart_size(systemid)
+	return MediaDimensions.has_cart_size(systemid) or kind() == MediaForm.KIND_TAPE
 
 
 ## Effective density of a moulded cartridge: a hollow shell with a board inside. Fitted to real
@@ -743,6 +752,41 @@ func _apply_system_size() -> void:
 		pointer_col.shape = pshape
 
 	_apply_floppy_shell()
+	_apply_tape_shell()
+
+
+## The kind this piece is, worked out if nothing set it yet (a piece built in code
+## before _ready).
+func kind() -> String:
+	return media_kind if not media_kind.is_empty() else MediaForm.kind_for(systemid, rom_path)
+
+
+## A cassette instead of a cartridge, for a tape game (MediaForm.KIND_TAPE: a C64
+## .tap or .t64): the game's own Compact Cassette (CompactCassette, generic/
+## audio-cassette) in place of the box, its side A on +Z like a cartridge's label
+## and its head edge at -Y where a cartridge's connector is, so it goes into a
+## Datasette head edge first. Its side A label carries the scraped art, or plain
+## paper with the game's name written on it. Idempotent, like the disks' dress.
+func _apply_tape_shell() -> void:
+	if kind() != MediaForm.KIND_TAPE or has_node("CartModel"):
+		return
+	if get_node_or_null("TapeShell") == null:
+		var tape := CompactCassette.new()
+		tape.name = "TapeShell"
+		add_child(tape)
+		print_verbose("[Media] %s: a tape, wearing the compact cassette" % rom_path.get_file())
+	for n: String in ["CartridgeMesh", "LabelMesh"]:
+		var hide := get_node_or_null(n) as Node3D
+		if hide != null:
+			hide.visible = false
+	var lbl := get_node_or_null("GameLabel") as Label3D
+	if lbl != null and lbl.position != CompactCassette.TITLE_AT:
+		CompactCassette.write_on_label(lbl)
+
+
+## The cassette a tape piece wears, or null.
+func tape_shell() -> CompactCassette:
+	return get_node_or_null("TapeShell") as CompactCassette
 
 
 ## A 3.5-inch disk instead of a moulded cartridge, for the machines that loaded
@@ -759,9 +803,10 @@ func _apply_system_size() -> void:
 ## Fresh materials, never the scene's: cartridge.tscn's Mat_cart and Mat_label are
 ## shared sub_resources, so tinting one would repaint every cartridge in the room.
 func _apply_floppy_shell() -> void:
-	if not MediaDimensions.uses_floppy(systemid) or has_node("CartModel"):
+	var k := kind()
+	if (k != MediaForm.KIND_FLOPPY and k != MediaForm.KIND_FLOPPY_525) or has_node("CartModel"):
 		return
-	if MediaDimensions.uses_floppy_525(systemid):
+	if k == MediaForm.KIND_FLOPPY_525:
 		_apply_minifloppy_shell()
 		return
 	var s := _cart_size()
@@ -1243,6 +1288,17 @@ func _apply_label_art() -> void:
 ## Put `tex` (null: no scan) on the label face. Missing art keeps the existing generic label + title text fallback.
 ## Fresh material every time — never mutate the shared Mat_label sub_resource.
 func _dress_label_art(tex: Texture2D) -> void:
+	# A tape's art goes on its cassette's side A label; the title stays on the paper
+	# when there is none.
+	var tape := tape_shell()
+	if tape != null:
+		if not tape.is_node_ready():
+			await tape.ready
+		tape.set_label("LabelA", tex, _LABEL_PAPER)
+		var title := get_node_or_null("GameLabel") as Label3D
+		if title != null:
+			title.visible = tex == null
+		return
 	if _model_label != null and _SPINE_LABELS.has(systemid):
 		_dress_spine_label(tex)
 		return

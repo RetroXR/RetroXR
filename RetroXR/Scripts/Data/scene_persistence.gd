@@ -54,6 +54,9 @@ const _STRING_FIELDS := [
 	"case_family", "case_variant", "case_color",
 	# A music CD's case ("cd") or a DVD's ("dvd") instead of a game's, and the album or DVD it is for.
 	"media_kind", "media_path",
+	# What medium a game piece of a several-media system is (MediaForm.KIND_*: a C64
+	# .tap's "tape"), RetroCartridge.media_kind.
+	"medium",
 ]
 const _NUMBER_FIELDS := [
 	"lid_angle", "scale_factor", "stereo_mode", "size_scale", "page_state",
@@ -1836,6 +1839,20 @@ static func _entry_validation_error(entry: Dictionary, ids: Dictionary) -> Strin
 		var cord_ref := _reference_validation_error(cord.get("device"), ids)
 		if not cord_ref.is_empty():
 			return "mains_cord.device %s" % cord_ref
+	if entry.has("unit_lead"):
+		if not entry["unit_lead"] is Dictionary:
+			return "unit_lead is not a dictionary"
+		var lead := entry["unit_lead"] as Dictionary
+		for field: String in ["position", "rotation"]:
+			if lead.has(field):
+				var lead_pose := _vec3_validation_error(lead[field])
+				if not lead_pose.is_empty():
+					return "unit_lead %s %s" % [field, lead_pose]
+		if lead.has("port") and not lead["port"] is String:
+			return "unit_lead.port is not a string"
+		var lead_ref := _reference_validation_error(lead.get("device"), ids)
+		if not lead_ref.is_empty():
+			return "unit_lead.device %s" % lead_ref
 	if entry.has("body"):
 		if not entry["body"] is Dictionary:
 			return "body is not a dictionary"
@@ -2510,6 +2527,14 @@ func _restore_expansion(root: Node, _id: int, obj: Node, spawned: Dictionary, re
 	var accessory := _resolve_ref(root, spawned, rec.get("accessory")) as Node3D
 	if accessory:
 		(obj as RetroExpansion).restore_accessory(accessory)
+	# A unit on a lead: its plug back in the socket it was in (which joins it to that
+	# console again), or lying where it was.
+	var saved_lead: Variant = rec.get("unit_lead")
+	var lead := (obj as RetroExpansion).get_lead()
+	if saved_lead is Dictionary and lead != null:
+		var lead_rec := (saved_lead as Dictionary).duplicate()
+		lead_rec["device"] = _resolve_ref(root, spawned, lead_rec.get("device"))
+		lead.restore_record(lead_rec)
 
 
 func _restore_transfer_pak(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -2715,6 +2740,8 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 		# Controller), which goes back the way the Nunchuk does.
 		(obj as Wiimote).restore_extension(
 			_resolve_ref(root, spawned, rec.get("extension")) as Node3D)
+	if obj is RetroKeyboard and bool(rec.get("physical_keyboard", false)):
+		(obj as RetroKeyboard).set_physical_keyboard(true)
 	if obj is RetroController:
 		(obj as RetroController).set_physical_pad(str(rec.get("pad_guid", "")),
 			int(rec.get("pad_ordinal", 0)), str(rec.get("pad_name", "")))
@@ -3129,6 +3156,10 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 		# console's own slot, on top of the 32X.
 		if unit.nested_in() != null:
 			continue
+		# A unit on a lead (the Datasette, the 1541) is joined by its cord's plug,
+		# which its own entry's `lead` puts back in the socket.
+		if ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_LEAD:
+			continue
 		units.append(_ref(node_to_id, unit))
 	if not units.is_empty():
 		result["expansions"] = units
@@ -3148,6 +3179,9 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	if not sys.pad_guid.is_empty():
 		result["pad_guid"] = sys.pad_guid
 		result["pad_ordinal"] = sys.pad_ordinal
+	# The headset's real keyboard bound to it (PhysicalKeyboard), likewise only when set.
+	if PhysicalKeyboard.bound_to(sys):
+		result["physical_keyboard"] = true
 	# The core the player picked for THIS machine (empty = its system's default).
 	if not sys.core_name.is_empty():
 		result["core_name"] = sys.core_name
@@ -3694,6 +3728,13 @@ func _expansion_fields(unit: RetroExpansion, node_to_id: Dictionary) -> Dictiona
 		# room saved before units took accessories, so read with a default.
 		"accessory": _ref(node_to_id, unit.get_accessory()),
 	}
+	# The cord of a unit on a lead (`unit_lead`; a DMG-07's `lead` is another thing): where its plug lies, or the console socket it is
+	# in. Only on such a unit, so no other room changes.
+	var lead := unit.get_lead()
+	if lead != null and lead.is_inside_tree():
+		var rec := lead.save_record()
+		rec["device"] = _ref(node_to_id, rec.get("device") as Node)
+		fields["unit_lead"] = rec
 	# The unit's own memory, so its saves come back with it and are not minted
 	# afresh under a new name.
 	return fields.merged(_card_fields(unit))
@@ -3940,6 +3981,10 @@ func _media_fields(cart: RetroCartridge, _node_to_id: Dictionary = {}) -> Dictio
 	return fields
 
 
+	# Only on a system whose games come on several media (a C64's cartridge, tape or
+	# disk), so no other room changes.
+	if MediaForm.has_rows(cart.systemid) and not cart.media_kind.is_empty():
+		fields["medium"] = cart.media_kind
 func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var obj_type := "retro_controller"
 	if node is Wiimote:
@@ -4005,6 +4050,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
+	if node is RetroKeyboard and PhysicalKeyboard.bound_to(node):
+		entry["physical_keyboard"] = true
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -4673,6 +4720,8 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.core_name = str(data.get("core_name", ""))
 	sys.ignore_gravity = bool(data.get("ignore_gravity", false))
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))
+	if bool(data.get("physical_keyboard", false)):
+		PhysicalKeyboard.bind_system(sys)
 	sys.attract_override = clampi(int(data.get("attract", ArcadeAttract.OVERRIDE_FOLLOW)),
 		ArcadeAttract.OVERRIDE_FOLLOW, ArcadeAttract.OVERRIDE_OFF)
 	# Through TouchFeel.ordered, so a hand-edited save cannot put lift-off inside touch.
@@ -4978,6 +5027,8 @@ func _apply_media_fields(cart: RetroCartridge, data: Dictionary) -> void:
 ## kept because the model packs' probes (RetroXR-models/mods/probes) still call
 ## them by these names.
 func _serialize_node(node: Node, id: int, node_to_id: Dictionary) -> Dictionary:
+	# Absent (any room saved before, or a one-medium system): worked out in _ready.
+	cart.media_kind = str(data.get("medium", ""))
 	return serialize_node(node, id, node_to_id)
 
 

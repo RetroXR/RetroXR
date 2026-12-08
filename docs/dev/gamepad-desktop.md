@@ -109,3 +109,48 @@ synthetic event does not move. The service reads events and InputMap actions (wh
 drive), so the main pad, the last device, the map, the mouse events it sends, the prompts and the merge are
 all tested; `held_state` -> `GamepadBindings.poll` (the held game actually reading a real pad) and the feel
 of the sticks are not, and stay OWED a real pad.
+
+## The keyboard's binding, for a headset (`PhysicalKeyboard`, 2026-12-08)
+
+**Status: BUILT, tested with synthetic events only (`Tests/keyboard_binding_tests`); no Bluetooth or USB
+keyboard has been paired to a Quest with this work.** The keyboard's answer to a controller's "Physical
+controller" row. In a headset, a home computer's (SystemInfo `computer`) or a keyed console's
+(`RetroSystemModel.builtin_keyboard()`) machine menu has **Controllers > Physical Keyboard** (None /
+Keyboard), a `VRDropdown` built like the handheld's "Physical Controller" row and placed above the port
+rows; a `RetroKeyboard`'s own object menu has the row "Physical keyboard", as a pad's has "Physical
+controller". Choosing Keyboard binds the real keyboard there: every key the machine knows types on it and
+moves its key, nothing held, no capture. One keyboard, one target (binding another frees the first, its
+held keys let go). Saved with the room on the target (`physical_keyboard: true` on the system's or the
+board's entry, written only when bound). A bound machine or a machine whose model has keys forces lockstep
+netplay (`_requires_lockstep_input`): keys ride the lockstep event tail, never rollback.
+
+**Not on a desktop, by the player's word**: off a headset the keyboard is the player (WASD), and a desktop
+player sends keys to a game as before, holding the RetroKeyboard and pressing F3 / Scroll Lock
+(`ScrollLockCapture`, unchanged). So the row is hidden off a headset (`PhysicalKeyboard.in_xr`), and a
+binding restored on a desktop is kept but never live. The capture path now goes through
+`RetroSystem._core_key` too, so the machine's model hears those keys as well.
+
+- **One key path.** `RetroSystem._core_key(code, down, character = 0)` is where every key to a core goes:
+  this binding, a RetroKeyboard (VR caps, capture, binding), a `KeyboardReceiver`, the model's own keys
+  (the Odyssey 2's), the DIP and service taps. It calls `RetroSystemModel.on_core_key(retrok, down)` first
+  (a model calling `_core_key` back from inside the hook gets no second call, so no loop), then the netplay
+  schedule (`netplay_queue_key`), else `SetKeyState(0, ...)`. A remote peer's typing reaches the core
+  through the C++ gate, not `_core_key`, so the other peers' models do not animate it.
+- **Live** = in XR, the target can take keys (machine powered on; board plugged in), not typing into a
+  text field (`TypingGuard`), no held device's capture on, not paused. Polled each frame; going not-live
+  releases every key.
+- **Only changes**: echoes, a second press of a held key and a release of a key never pressed send
+  nothing (echoes are still consumed). Every key down is released on unbind, power off, unplug, pause,
+  window focus loss (`NOTIFICATION_APPLICATION_FOCUS_OUT` / `WM_WINDOW_FOCUS_OUT`) and leaving the tree
+  (despawn, scene change, reparent). The RetroKeyboard's capture path now also tracks its real keys
+  (`_os_down`) and lets them go when capture ends; before, a key held as capture ended stayed down.
+- **Out**: Scroll Lock or Ctrl+F12 hands the keys back (and takes them again), the binding kept; only
+  while the target can take keys. Not F3 (a computer's own F3) nor Escape (the C64's RUN/STOP).
+- **Quest delivery (unverified)**: Godot's Android input handler turns a hardware keyboard's key events into
+  ordinary `InputEventKey`s on the main input path; nothing in RetroXR's GDScript consumes keys before
+  `_unhandled_key_input` except a focused text field. Owed on a headset: that a paired keyboard reaches
+  the app while immersive at all, `location` for left/right Shift and Ctrl (GodotKeyToRetroKey returns 0
+  for a Shift with no location), and Escape: `application/config/quit_on_go_back` is at its default (on),
+  so a keyboard whose Escape Android reports as BACK may close the app.
+- Logs: `[Keyboard]` (bind, unbind, live changes with the reasons, releases), `[CoreOptions2D]` /
+  `[CoreOptionsPanel]` for the row.

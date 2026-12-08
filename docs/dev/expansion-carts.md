@@ -720,3 +720,33 @@ Some units keep a feature on the unit object itself, and a built-in unit has no 
 A network adapter's RJ45 socket and a Backup RAM Cartridge's save file are two such
 features, so a model that lists those units does not get them. The cases in
 `expansion_tests builtin/` use an N64.
+
+
+## Units on their own cord: MOUNT_LEAD (2026-12-08)
+
+`ExpansionDefs.MOUNT_LEAD` is a unit that stands free and joins its console by a plug: the
+C64's `c64_datasette` (`lead_connector` `cbm_cassette`, `media_kinds` `[tape]`, a lidded
+tray) and `c1541` (`cbm_serial`, `[floppy525]`, a slot with a door lever, `swap_live`).
+The unit builds no foot and no socket (`_build_connector`); `_build_lead` hangs a `UnitLead`
+(`Scripts/Objects/cables/unit_lead.gd`, `CaptiveMainsCord`'s arrangement: the rope from
+the shell's `CableAnchor` or a back-face `LeadExit`, a `UnitLeadPlug` of the connector,
+reeled by `PlugTether`, pulled out by `MainsSync.release` when the unit is carried past
+its reach). The console builds one `UnitLeadPort` per connector its units' rows name
+(`SystemExpansions.build_lead_sockets`, `<Connector>LeadSocket`), placed by
+`RetroSystemModel.configure_lead_socket` (default: across the back panel;
+`place_lead_socket_at(socket, anchor)` for a model's anchor whose +Z is the way in). The
+port's `snap_filter` takes only the plug of a unit for that console's system.
+
+The seat is the join: `Port._announce` -> `UnitLead.on_plug_seating_changed` ->
+`RetroExpansion.bind_to_host` / `unbind_from_host`, the calls a docked unit uses, without
+the collision exception or `SeatedCollision` (the unit stands apart). `restore_expansion`
+plugs the cord in. The console's `expansions` list leaves lead units out; the unit's entry
+carries `unit_lead` ({position, rotation, device, port}, `UnitLead.save_record`), restored in
+`_restore_expansion` and validated like `mains_cord`.
+
+Boot: `c1541.gd`'s BOOT rows (`c64|c1541`, `c64|c64_datasette`, `c64|c1541|c64_datasette`)
+list `host` (the cartridge in the C64's port), then `expansion_media:c1541`, then
+`expansion_media:c64_datasette`, with no core pinned. A disk changed in a powered 1541 goes
+through `SystemTray.request_disk_op` (`RetroSystem._swap_unit_media_live`, row
+`swap_live`); with no disk control it waits for the next power-on and says so. The 1541's
+`access_led` is 0, unverified against vice_x64sc. Tests: `expansion_tests lead/`.

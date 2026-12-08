@@ -2912,6 +2912,7 @@ func build_medium(systemid: String, rom_path: String, label: String, options: Di
 	cart.shell_preset = shell_preset
 	cart.shell_color = str(options.get("shell_color", ""))
 	cart.shell_flake = bool(options.get("shell_flake", false))
+	cart.media_kind = MediaForm.kind_for(systemid, rom_path)
 	cart.for_picture = true
 	return cart
 

@@ -446,6 +446,12 @@ func _requires_lockstep_input() -> bool:
 			var core := str(_machine_specs[i].get("core", "")) if i < _machine_specs.size() else ""
 			if model != null and model.has_method("is_handheld") and model.is_handheld() 					and not NetplayCores.handheld_rollback_capable(core):
 				return true
+			# Keys ride the lockstep event tail, never the native live slot: a machine the
+			# player's real keyboard is bound to, or one with keys of its own, cannot roll back.
+			if model != null and model.has_method("builtin_keyboard") and model.builtin_keyboard():
+				return true
+		if PhysicalKeyboard.bound_to(machine):
+			return true
 		if NetMachine.has(machine, "port_holders"):
 			var controllers: Array = machine.port_holders()
 			for controller: Variant in controllers:

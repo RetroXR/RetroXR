@@ -29,7 +29,17 @@ static func is_body(model_path: String) -> bool:
 	return model_path == BODY_35 or model_path == BODY_525
 
 
-static func cart_body(systemid: String, _rom_path: String, _body_region: String,
+## By the FILE's medium (MediaForm): a C64 .d64 is the 5.25-inch disk, a .d81 the
+## 3.5-inch one, and a .crt or a .tap is no disk at all ("": the cartridge's box, or
+## the cassette RetroCartridge puts on a tape).
+static func cart_body(systemid: String, rom_path: String, _body_region: String,
 		_shell_preset: StringName, _pinned: String) -> String:
-	var path := BODY_525 if MediaDimensions.uses_floppy_525(systemid) else BODY_35
+	var path := ""
+	match MediaForm.kind_for(systemid, rom_path):
+		MediaForm.KIND_FLOPPY_525:
+			path = BODY_525
+		MediaForm.KIND_FLOPPY:
+			path = BODY_35
+		_:
+			return ""
 	return path if ResourceLoader.exists(path) else ""

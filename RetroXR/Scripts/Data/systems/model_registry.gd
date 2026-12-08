@@ -495,12 +495,24 @@ static func _serves(row: Dictionary, platform: String) -> bool:
 
 
 ## Every available row for a platform, in author order. The first is its default.
+##
+## Except that a row shared across several platforms (the PC tower, every computer's
+## stand-in) goes after the rows that are this platform's own: a mod that gives the
+## Commodore 64 its breadbin makes that the 64's default, where load order alone
+## would have left the tower first. A platform with only the shared row keeps it.
 static func rows_for(platform: String) -> Array:
-	var out: Array = []
+	var own: Array = []
+	var shared: Array = []
 	for id: String in _table():
-		if _serves(_table()[id], platform) and is_available(id):
-			out.append(_row(id))
-	return out
+		var row: Dictionary = _table()[id]
+		if not _serves(row, platform) or not is_available(id):
+			continue
+		var field: Variant = row.get("platform", "")
+		if field is Array and (field as Array).size() > 1:
+			shared.append(_row(id))
+		else:
+			own.append(_row(id))
+	return own + shared
 
 
 static func is_available(model_id: String) -> bool:

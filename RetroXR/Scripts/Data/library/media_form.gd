@@ -1,0 +1,162 @@
+## MediaForm — what PHYSICAL medium one game file is: a cartridge, a tape, a 5.25-inch
+## disk, a 3.5-inch disk or a disc.
+##
+## Most systems had one medium, and their answer is the system's (MediaDimensions:
+## a disc system's games are discs, a floppy system's disks). A home computer had
+## several: a Commodore 64 game came on a cartridge, a cassette or a 1541 disk, and
+## which one is in the FILE's extension (.crt, .tap, .d64). kind_for answers per
+## file, so the spawn menu, the tile's picture, the body a piece wears, its size and
+## every slot that filters by kind agree.
+##
+## The default is the system's own answer, so a system with no row here behaves as
+## it always did. Rows are per system, by lower-case extension; a mod adds its own
+## through register_media's "extensions" (ModApi.register_media,
+## MediaDimensions.register_mod_media).
+##
+## Statics over plain values only: nothing of the menu, nothing in the tree.
+class_name MediaForm
+extends RefCounted
+
+const KIND_CART := "cart"
+const KIND_TAPE := "tape"
+const KIND_FLOPPY_525 := "floppy525"
+const KIND_FLOPPY := "floppy"
+const KIND_DISC := "disc"
+
+const KINDS: Array[String] = [KIND_CART, KIND_TAPE, KIND_FLOPPY_525, KIND_FLOPPY, KIND_DISC]
+
+## The compact cassette's own bounds (generic/audio-cassette, side A +Z, head edge
+## -Y): 100.4 x 63.8 x 12 mm. A tape piece is that size, whatever its system.
+const TAPE_SIZE := Vector3(0.1004, 0.0638, 0.012)
+
+## A cartridge piece of a system whose default medium is not a cartridge, by
+## systemid, in the cartridge frame (connector -Y, label +Z). The Commodore 64's is
+## Commodore's own black shell (RetroXR-models commodore/c64/cart: 68.47 x 88.87 x
+## 20.1). A system not listed takes the generic cartridge.
+const CART_SIZES := {
+	"c64": Vector3(0.06847, 0.08887, 0.0201),
+}
+
+## Per-system extension -> kind. Only what differs from the system's default needs a
+## row, but listing a system's own medium too documents it and costs nothing.
+##
+## The Commodore 64 (VICE's autostart formats): .crt is a cartridge image; .tap and
+## .t64 are tapes (a .t64 is a tape ARCHIVE, a cassette's files, so it goes in the
+## Datasette); the 1541/1571/8050-family images and the raw GCR ones are 5.25-inch
+## disks. .d81 is the 1581's 3.5-inch disk, so it is the 3.5-inch one. A bare program
+## (.prg, .p00) was loaded from disk on a real machine: the 5.25-inch disk.
+const EXTENSIONS := {
+	"c64": {
+		"crt": KIND_CART,
+		"tap": KIND_TAPE, "t64": KIND_TAPE,
+		"d64": KIND_FLOPPY_525, "d71": KIND_FLOPPY_525, "d80": KIND_FLOPPY_525,
+		"d82": KIND_FLOPPY_525, "g64": KIND_FLOPPY_525, "g41": KIND_FLOPPY_525,
+		"x64": KIND_FLOPPY_525, "nib": KIND_FLOPPY_525, "nbz": KIND_FLOPPY_525,
+		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
+		"d81": KIND_FLOPPY,
+	},
+}
+
+## systemid -> {ext: kind} a mod added (register_media "extensions"), laid over
+## EXTENSIONS row by row; systemid -> owner, to take them back.
+static var _mod_rows: Dictionary = {}
+static var _mod_owners: Dictionary = {}
+## A playlist's first entry's extension, by path, read once.
+static var _playlist_first: Dictionary = {}
+
+
+## The kind a system's games are when the file says nothing: today's per-system
+## answer (a disc system's discs, a 5.25-inch or 3.5-inch floppy system's disks,
+## else a cartridge).
+static func system_kind(systemid: String) -> String:
+	if MediaDimensions.is_disc_system(systemid):
+		return KIND_DISC
+	if MediaDimensions.uses_floppy_525(systemid):
+		return KIND_FLOPPY_525
+	if MediaDimensions.uses_floppy(systemid):
+		return KIND_FLOPPY
+	return KIND_CART
+
+
+## The kind of `rom_path` on `systemid`. An .m3u's first entry decides for it; a
+## .zip, or any extension no row names, is the system's default.
+static func kind_for(systemid: String, rom_path: String) -> String:
+	var fallback := system_kind(systemid)
+	if rom_path.is_empty():
+		return fallback
+	var ext := rom_path.get_extension().to_lower()
+	if ext == "m3u":
+		ext = _playlist_first_ext(rom_path)
+	var kind := row_kind(systemid, ext)
+	return kind if not kind.is_empty() else fallback
+
+
+## The kind a row (a mod's, then the game's) names for this extension, or "".
+static func row_kind(systemid: String, ext: String) -> String:
+	if ext.is_empty():
+		return ""
+	var modded: Dictionary = _mod_rows.get(systemid, {})
+	if modded.has(ext):
+		return str(modded[ext])
+	return str((EXTENSIONS.get(systemid, {}) as Dictionary).get(ext, ""))
+
+
+## Whether this system's games can be more than one kind (it has a row).
+static func has_rows(systemid: String) -> bool:
+	return EXTENSIONS.has(systemid) or _mod_rows.has(systemid)
+
+
+## The size of a piece of `kind` for `systemid`, or Vector3.ZERO where the
+## system's own sizing answers (MediaDimensions.cart_size asks this first).
+static func size_of_kind(systemid: String, kind: String) -> Vector3:
+	match kind:
+		KIND_TAPE:
+			return TAPE_SIZE
+		KIND_CART:
+			return CART_SIZES.get(systemid, MediaDimensions.CART_SIZE_DEFAULT)
+		KIND_FLOPPY_525:
+			return MediaDimensions.FLOPPY_525_SIZE
+		KIND_FLOPPY:
+			return MediaDimensions.FLOPPY_SIZE
+	return Vector3.ZERO
+
+
+## The first entry's extension of a playlist, "" when it cannot be read.
+static func _playlist_first_ext(path: String) -> String:
+	if _playlist_first.has(path):
+		return _playlist_first[path]
+	var ext := ""
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f != null:
+		while not f.eof_reached():
+			var line := f.get_line().strip_edges()
+			if line.is_empty() or line.begins_with("#"):
+				continue
+			ext = line.get_extension().to_lower()
+			break
+		f.close()
+	_playlist_first[path] = ext
+	return ext
+
+
+## A mod's rows for a system: {ext: kind}. "" when accepted, else why not.
+static func register_mod_rows(systemid: String, rows: Variant, owner_id: String) -> String:
+	if not rows is Dictionary:
+		return "extensions must be a dictionary of extension -> kind"
+	var clean := {}
+	for ext: Variant in (rows as Dictionary):
+		var kind := str((rows as Dictionary)[ext])
+		if not KINDS.has(kind):
+			return "extension '%s': '%s' is not a kind (%s)" % [ext, kind, ", ".join(KINDS)]
+		clean[str(ext).to_lower().trim_prefix(".")] = kind
+	_mod_rows[systemid] = clean
+	_mod_owners[systemid] = owner_id
+	print("[Media] %s: %d extension row(s) from %s" % [systemid, clean.size(), owner_id])
+	return ""
+
+
+static func drop_mod(owner_id: String) -> void:
+	for systemid: String in _mod_owners.keys():
+		if _mod_owners[systemid] == owner_id:
+			_mod_rows.erase(systemid)
+			_mod_owners.erase(systemid)

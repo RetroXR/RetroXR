@@ -18,6 +18,11 @@ const MOUNT_ABOVE := 1
 ## consoles they attach to has a port on its roof -- modelling them as boxes
 ## that stand on top grew a socket on machines that never had one.
 const MOUNT_CARTRIDGE := 2
+## The unit stands FREE, anywhere, and is joined to its console by its own cord: a
+## plug of its row's `lead_connector` on the end of it, seated in the console's
+## socket of that connector (UnitLeadPort). Plugged in, it is attached as a docked
+## unit is; pulled out, detached. The Commodore 64's Datasette and 1541.
+const MOUNT_LEAD := 3
 
 ## Which object holds the battery for a stack: the medium that was loaded, or
 ## the UNIT itself.

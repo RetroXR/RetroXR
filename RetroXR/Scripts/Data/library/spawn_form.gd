@@ -20,7 +20,8 @@ static func is_arcade_disc(systemid: String, rom_path: String) -> bool:
 ## Does `rom_path` spawn as a disc: a disc system's game, an arcade game's CHD,
 ## a NAOMI GD-ROM game (its disc for the drive; the key chip is its own button).
 static func is_disc(systemid: String, rom_path: String) -> bool:
-	return MediaDimensions.is_disc_system(systemid) or is_arcade_disc(systemid, rom_path) \
+	return MediaForm.kind_for(systemid, rom_path) == MediaForm.KIND_DISC \
+		or is_arcade_disc(systemid, rom_path) \
 		or NaomiGdRom.is_gd_game(systemid, rom_path)
 
 

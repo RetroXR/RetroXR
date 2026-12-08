@@ -416,6 +416,19 @@ static func cart_size(systemid: String, rom_path := "", body_model := "") -> Vec
 			return FLOPPY_SIZE
 		if mod_row.has("cart_size"):
 			return mod_row["cart_size"] as Vector3
+	# A system whose games come on more than one medium (MediaForm: a C64 .crt is a
+	# cartridge, a .tap a cassette, a .d64 a 5.25-inch disk) is sized by the file's.
+	if not rom_path.is_empty() and MediaForm.has_rows(systemid):
+		var kind := MediaForm.kind_for(systemid, rom_path)
+		if kind != MediaForm.system_kind(systemid):
+			var by_kind := MediaForm.size_of_kind(systemid, kind)
+			if kind == MediaForm.KIND_FLOPPY_525 and body_model == FloppyShell.BODY_525:
+				return FloppyShell.SIZE_525
+			# A mod's cartridge shell for the system, asked without its body: its first.
+			if kind == MediaForm.KIND_CART and ModCartShells.applies(systemid, rom_path):
+				return ModCartShells.default_size(systemid)
+			if by_kind != Vector3.ZERO:
+				return by_kind
 	# A floppy system with a row of its own (the 64DD) is sized by that row.
 	if FLOPPY_SYSTEMS.has(systemid) and not CART_SIZES.has(systemid):
 		# The 5.25-inch model is thicker than the slab through its flaps and tab.
@@ -675,6 +688,10 @@ static func media_file_path(systemid: String, rom_path: String, folder: String, 
 ##   disc_finish    Dictionary  as DISC_FINISHES rows
 ##   slot_load      bool     front slot rather than a hinged tray
 ##   front_tray     bool     tray slides from the front face
+##   extensions     Dictionary  file extension -> MediaForm kind ("tap": "tape"),
+##                  for a system whose games came on several media. Kept by
+##                  MediaForm, not here: a row of ONLY extensions replaces none
+##                  of the system's own answers.
 static var _mod_media: Dictionary = {}
 ## systemid -> the mod that contributed it, so it can be taken back again.
 static var _mod_owners: Dictionary = {}
@@ -697,6 +714,15 @@ static func register_mod_media(systemid: String, dims: Dictionary,
 			return "case must be {family: \"jewel\" or \"keep\", variant, color}"
 		if GameCaseModel.variant_contract(str(c["family"]), str((c as Dictionary).get("variant", ""))).is_empty():
 			return "case variant '%s' is not a %s case" % [(c as Dictionary).get("variant", ""), c["family"]]
+	if dims.has("extensions"):
+		var err := MediaForm.register_mod_rows(systemid, dims["extensions"], owner_id)
+		if not err.is_empty():
+			return err
+		dims = dims.duplicate(true)
+		dims.erase("extensions")
+		# Only the extensions: the system's own sizes and loader stay the game's.
+		if dims.is_empty():
+			return ""
 	_mod_media[systemid] = dims.duplicate(true)
 	_mod_owners[systemid] = owner_id
 	return ""
@@ -707,6 +733,7 @@ static func register_mod_media(systemid: String, dims: Dictionary,
 ## a shipped default per key, rather than resolving a whole row, so there is no
 ## merged table for the overlay to serve. What was missing was only the owner.
 static func drop_mod(owner_id: String) -> void:
+	MediaForm.drop_mod(owner_id)
 	for systemid: String in _mod_owners.keys():
 		if _mod_owners[systemid] != owner_id:
 			continue

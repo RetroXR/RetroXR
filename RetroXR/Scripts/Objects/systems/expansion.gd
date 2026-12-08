@@ -132,6 +132,8 @@ func _ready() -> void:
 	_build_accessory_mount()
 	_build_ethernet_port()
 	_build_link_relay()
+	# A unit that stands free on its own cord (MOUNT_LEAD): the Datasette, the 1541.
+	_build_lead()
 	# A unit with a supply of its own (the 32X's adapter jack).
 	ExpansionPower.build(self)
 	# A unit the console's picture passes through (the 32X's A/V IN and OUT). After
@@ -293,7 +295,7 @@ func _build_shell(s: Vector3) -> void:
 	if not albedo.is_empty():
 		ModelMaterialFix.retexture(shell, "shell", albedo)
 
-	var led := shell.find_child("AccessLed", true, false) as MeshInstance3D
+	var led := shell.find_child(str(ExpansionCatalog.field_of(_shell_id(), "led_node")), true, false) as MeshInstance3D
 	if led != null and led.get_active_material(0) is BaseMaterial3D:
 		_led_mat = (led.get_active_material(0) as BaseMaterial3D).duplicate()
 		_led_mat.emission_enabled = false
@@ -511,6 +513,10 @@ func _fit_label() -> void:
 func _build_connector() -> void:
 	var s := size()
 	var span := Vector2(s.x, s.z)
+	# A unit on a lead has neither a foot nor a socket: it stands where it is put,
+	# and its cord's plug is what joins it (_build_lead).
+	if ExpansionCatalog.mount_of(expansion_id) == ExpansionCatalog.MOUNT_LEAD:
+		return
 	if ExpansionCatalog.mount_of(expansion_id) == ExpansionCatalog.MOUNT_CARTRIDGE:
 		# We ARE the cartridge -- the console's own slot takes us, and joining the
 		# group that slot accepts is most of it.
@@ -649,8 +655,10 @@ func _bind_host(sys: RetroSystem) -> void:
 	_host = sys
 	print("[RetroExpansion] %s: on %s (%s)" % [expansion_id, sys.name, sys.systemid])
 	# The seated machine is frozen and rides us through the scene graph; without
-	# this the two boxes fight at the face they are pressed together at.
-	add_collision_exception_with(sys)
+	# this the two boxes fight at the face they are pressed together at. A unit on a
+	# lead stands apart, and bumps into its console as anything else would.
+	if not _on_lead():
+		add_collision_exception_with(sys)
 	_except_accessory_from(sys, true)
 	sys.attach_expansion(self)
 	# Our plug fills the opening its cover came off: the cover cannot go back
@@ -686,7 +694,8 @@ func _unbind_host() -> void:
 	if is_instance_valid(was):
 		print("[RetroExpansion] %s: off %s (%s)" % [expansion_id, was.name, was.systemid])
 		SeatedCollision.withdraw(was, self)
-		remove_collision_exception_with(was)
+		if not _on_lead():
+			remove_collision_exception_with(was)
 		_except_accessory_from(was, false)
 		was.detach_expansion(self)
 		was.block_port_cover(ExpansionCatalog.cover_socket_of(expansion_id), false)
@@ -698,7 +707,8 @@ func _unbind_host() -> void:
 
 ## The console's socket holding this unit, or null for a unit the console stands on.
 func _holding_zone() -> Node3D:
-	if ExpansionCatalog.mount_of(expansion_id) == ExpansionCatalog.MOUNT_BELOW:
+	var mount := ExpansionCatalog.mount_of(expansion_id)
+	if mount == ExpansionCatalog.MOUNT_BELOW or mount == ExpansionCatalog.MOUNT_LEAD:
 		return null
 	var driver: Variant = VrHold.grab_driver(self)
 	if driver == null or not is_instance_valid(driver.primary):
@@ -726,6 +736,163 @@ func bind_to_host(sys: RetroSystem) -> void:
 
 func unbind_from_host() -> void:
 	_unbind_host()
+
+
+# ── a unit on a lead (MOUNT_LEAD) ─────────────────────────────────────────────
+
+## The cord of a unit on a lead, or null (UnitLead).
+var _lead: UnitLead = null
+## The node a disk turns shut behind it (the row's `lever_node`), and its tween.
+var _lever: Node3D = null
+var _lever_rest := Basis.IDENTITY
+var _lever_tween: Tween = null
+var _lever_shut := false
+
+
+func _on_lead() -> bool:
+	return ExpansionCatalog.mount_of(expansion_id) == ExpansionCatalog.MOUNT_LEAD
+
+
+## A unit on a lead gets its cord: from the shell's `lead_anchor` empty (the
+## Datasette's and the 1541's CableAnchor), its -Z the way the cord leaves, else
+## from the middle of the box's back face. Its plug is the row's `lead_connector`.
+func _build_lead() -> void:
+	if not _on_lead():
+		return
+	var connector := ExpansionCatalog.lead_connector_of(expansion_id)
+	if connector.is_empty():
+		push_warning("[Expansion] %s is MOUNT_LEAD with no lead_connector: no cord" % expansion_id)
+		return
+	var exit := _shell_node(str(ExpansionCatalog.field_of(_shell_id(), "lead_anchor")))
+	if exit == null:
+		var s := size()
+		exit = Node3D.new()
+		exit.name = "LeadExit"
+		add_child(exit)
+		# -Z out of the back face, so the cord leaves backward.
+		exit.position = Vector3(0.0, -s.y * 0.25, -s.z * 0.5)
+	var lever_name := str(ExpansionCatalog.field_of(_shell_id(), "lever_node"))
+	if _lever == null and not lever_name.is_empty():
+		_lever = _shell_node(lever_name)
+		if _lever != null:
+			_lever_rest = _lever.basis
+	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() 			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
+		_build_stand_in_led(size())
+	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
+	print("[Expansion] %s: on its own %.2f m cord to %s" % [expansion_id,
+		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")), Connectors.label_of(connector)])
+
+
+## The cord, or null on a unit that is not on one.
+func get_lead() -> UnitLead:
+	return _lead if is_instance_valid(_lead) else null
+
+
+## The kind of a unit's one flat medium (a cassette), or "" for a disc or a unit
+## that takes several kinds: what decides whether its well is a disc's or a box's.
+func _flat_media_kind() -> String:
+	var kinds := ExpansionCatalog.media_kinds_of(expansion_id)
+	if kinds.size() == 1 and str(kinds[0]) == MediaForm.KIND_TAPE:
+		return MediaForm.KIND_TAPE
+	return ""
+
+
+## The size of what goes into this unit's bay: the kind its row takes, where it
+## names one (a 1541's 5.25-inch disk), else its media system's cartridge.
+func _bay_media_size(media: String) -> Vector3:
+	var kinds := ExpansionCatalog.media_kinds_of(expansion_id)
+	if kinds.size() == 1:
+		var k := MediaForm.size_of_kind(media, str(kinds[0]))
+		if k != Vector3.ZERO:
+			return k
+	return MediaDimensions.cart_size(media)
+
+
+## The stand-in's cassette door: a box well in the roof the cassette lies in side A
+## up, its head edge toward the front (+Z), and a lid over it hinged at the back,
+## raised by the cassette's thickness so it shuts over one.
+func _build_flat_well(s: Vector3, media: String) -> void:
+	var m := _bay_media_size(media)
+	var well := MeshInstance3D.new()
+	well.name = "WellMouth"
+	var box := BoxMesh.new()
+	box.size = Vector3(m.x + 0.006, ExpansionShell.WELL_THICKNESS, m.y + 0.006)
+	well.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = ExpansionShell.MOUTH_COLOUR
+	well.set_surface_override_material(0, mat)
+	_body.add_child(well)
+	well.position = Vector3(0.0, s.y * 0.5 + 0.0002 - ExpansionShell.WELL_THICKNESS * 0.5, 0.0)
+	_tray.media_local_basis = Basis(Vector3.RIGHT, -PI * 0.5)
+	_tray.seat_offset = Vector3(0.0, m.z * 0.5 + 0.0004, 0.0)
+	_tray.lid_pivot = ExpansionShell.build_lid(self, s)
+	_tray.lid_pivot.position.y += m.z + 0.001
+	var open := ExpansionCatalog.lid_open_deg_of(_shell_id())
+	_tray.lid_open_deg = -absf(open) if not is_nan(open) else -35.0
+
+
+## The stand-in's door lever across the slot: a bar on the front face over the
+## mouth, turned shut (across it) by a disk going in.
+func _build_stand_in_lever(s: Vector3) -> void:
+	var lever_name := str(ExpansionCatalog.field_of(_shell_id(), "lever_node"))
+	if lever_name.is_empty():
+		return
+	var pivot := Node3D.new()
+	pivot.name = lever_name
+	add_child(pivot)
+	pivot.position = Vector3(0.0, -s.y * 0.2, s.z * 0.5 + 0.004)
+	var bar := MeshInstance3D.new()
+	bar.name = "Lever"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.012, 0.05, 0.008)
+	bar.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.12, 0.13)
+	bar.set_surface_override_material(0, mat)
+	pivot.add_child(bar)
+	_lever = pivot
+	_lever_rest = pivot.basis
+
+
+## The stand-in's ACTIVITY lamp, beside the slot.
+func _build_stand_in_led(s: Vector3) -> void:
+	var led := MeshInstance3D.new()
+	led.name = str(ExpansionCatalog.field_of(_shell_id(), "led_node"))
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.008, 0.004, 0.002)
+	led.mesh = mesh
+	_led_mat = StandardMaterial3D.new()
+	_led_mat.albedo_color = Color(0.25, 0.05, 0.04)
+	_led_mat.emission = Color(1.0, 0.12, 0.05)
+	_led_mat.emission_energy_multiplier = 2.5
+	_led_mat.emission_enabled = false
+	led.set_surface_override_material(0, _led_mat)
+	_body.add_child(led)
+	led.position = Vector3(s.x * 0.3, -s.y * 0.2, s.z * 0.5 + 0.001)
+	host_changed.connect(_watch_access_led)
+
+
+## The door lever shut behind a disk going in, and open again when it comes out
+## (the row's `lever_closed_deg` about `lever_axis`).
+func _turn_lever(closed: bool) -> void:
+	if _lever == null or not is_instance_valid(_lever):
+		return
+	_lever_shut = closed
+	var deg := float(ExpansionCatalog.field_of(_shell_id(), "lever_closed_deg"))
+	var axis: Vector3 = ExpansionCatalog.field_of(_shell_id(), "lever_axis")
+	var target := _lever_rest * Basis(axis.normalized(), deg_to_rad(deg)) if closed else _lever_rest
+	if _lever_tween != null and _lever_tween.is_valid():
+		_lever_tween.kill()
+	if not is_inside_tree():
+		_lever.basis = target
+		return
+	_lever_tween = create_tween()
+	_lever_tween.tween_property(_lever, "quaternion", target.get_rotation_quaternion(), 0.15)
+
+
+## Whether the door lever is turned shut (for tests and the save's reading of it).
+func lever_closed() -> bool:
+	return _lever != null and _lever_shut
 
 
 # ── the media bay ─────────────────────────────────────────────────────────────
@@ -793,13 +960,16 @@ func _build_slot_bay(s: Vector3, media: String) -> void:
 	# At the mouth of the slit, a third of the way up the front face -- or where
 	# the shell's socket marker says a seated disk sits.
 	_bays[0].position = Vector3(0.0, -s.y * 0.2, s.z * 0.5)
-	var socket := _shell_node("SocketMarker")
+	var anchor_name := str(ExpansionCatalog.field_of(_shell_id(), "media_anchor"))
+	var anchor := _shell_node(anchor_name) if not anchor_name.is_empty() else null
+	var socket := anchor if anchor != null else _shell_node("SocketMarker")
 	var seated := Vector3.ZERO
 	if socket != null:
 		seated = to_local(socket.global_position)
 		_bays[0].position = Vector3(seated.x, seated.y, s.z * 0.5)
 	if _shell == null:
 		ExpansionShell.build_slit(_body, s, media)
+		_build_stand_in_lever(s)
 	# The ride in and out, the grab hand-off and the collision exception, all
 	# from the same component the slot-loading consoles use. Its `host` is
 	# typed PhysicsBody3D rather than RetroSystem precisely so a second kind
@@ -812,7 +982,7 @@ func _build_slot_bay(s: Vector3, media: String) -> void:
 	# measured from the media itself, roughly two thirds swallowed, the head
 	# stays out in the room where a hand can reach it -- which is what a
 	# loaded 64DD looks like.
-	var media_size := MediaDimensions.cart_size(media)
+	var media_size := _bay_media_size(media)
 	# A flat disk goes in the way you hold it: LABEL UP, shutter first.
 	# The media is modelled with its label on +Z and its shutter at +Y,
 	# so a quarter turn back about X lays the label upward and points the
@@ -842,8 +1012,13 @@ func _build_slot_bay(s: Vector3, media: String) -> void:
 		_slot.insert_depth = media_size.y * 0.5 - _SHELL_DISK_PROUD
 		# Or to the marker itself, for media whose end stays out of the mouth: the
 		# marker is where its middle comes to rest.
-		if ExpansionCatalog.slot_marker_depth_of(expansion_id):
+		if ExpansionCatalog.slot_marker_depth_of(expansion_id) or anchor != null:
 			_slot.insert_depth = s.z * 0.5 - seated.z
+	# A shell's media anchor is the seated medium's own frame (the 1541's DiskAnchor:
+	# label up, slid in along -Z): the slot holds it that way round.
+	if anchor != null:
+		_slot.media_local_basis = (global_transform.affine_inverse() * anchor.global_transform).basis.orthonormalized() 			if anchor.is_inside_tree() else (_shell.transform * anchor.transform).basis.orthonormalized()
+		print("[Expansion] %s: its slot seats a medium at the shell's %s" % [expansion_id, anchor_name])
 	add_child(_slot)
 	_slot.inserted.connect(_on_media_in)
 	_slot.removed.connect(_on_media_out)
@@ -927,12 +1102,20 @@ func _build_tray_bay(s: Vector3, media: String, loader: int) -> void:
 	_tray.host = self
 	_tray.slot = _bays[0]
 	var shell_lid := _shell_node("LidPivot")
-	var shell_seat := _shell_node("DiscSeat")
+	var anchor_name := str(ExpansionCatalog.field_of(_shell_id(), "media_anchor"))
+	var shell_seat := _shell_node(anchor_name) if not anchor_name.is_empty() else null
+	if shell_seat == null:
+		shell_seat = _shell_node("DiscSeat")
+	var flat_kind := _flat_media_kind()
 	if ExpansionCatalog.lid_of(expansion_id) and shell_lid != null and shell_seat != null:
 		# A shell with its own lid and well (the Sega CD Model 2's, on the drive to
 		# the right of where the console stands): the disc lies where it says, and its
 		# lid is what swings.
 		_bays[0].position = to_local(shell_seat.global_position) if shell_seat.is_inside_tree() 			else _shell.transform * shell_seat.position
+		# A medium that is not a disc lies in it as the anchor says (the Datasette's
+		# CassetteAnchor: side A up, head edge toward the keys).
+		if not flat_kind.is_empty():
+			_tray.media_local_basis = _xf_in_self(shell_seat).basis.orthonormalized()
 		# Its lid is spring-loaded, as a PlayStation's is: OPEN releases the latch and
 		# the spring takes it up, OPEN again does nothing, and a hand shuts it. The
 		# tray keeps the gates (disc in, disc out) and the hinge moves the lid, so the
@@ -955,8 +1138,11 @@ func _build_tray_bay(s: Vector3, media: String, loader: int) -> void:
 		# A LID. The disc lies in a well in the roof and the lid swings up off
 		# it, the way a PlayStation or a GameCube opens.
 		_bays[0].position = Vector3(0.0, s.y * 0.5, 0.0)
-		ExpansionShell.build_well(_body, s, media, loader)
-		_tray.lid_pivot = ExpansionShell.build_lid(self, s)
+		if flat_kind.is_empty():
+			ExpansionShell.build_well(_body, s, media, loader)
+			_tray.lid_pivot = ExpansionShell.build_lid(self, s)
+		else:
+			_build_flat_well(s, media)
 		add_child(_tray)
 	else:
 		# A DRAWER, and the same one a PlayStation 2 runs: a mouth in the front
@@ -1175,6 +1361,9 @@ func _accepts_media(obj: Node3D) -> bool:
 		return false
 	var mid := str(obj.get("systemid"))
 	var media := ExpansionCatalog.media_of(expansion_id)
+	# A bay for one of its system's media (the Datasette's tapes, the 1541's disks).
+	if not _takes_kind(obj):
+		return false
 	if mid.is_empty() or mid == media:
 		return true
 	# A cartridge the unit passes through to the console (a Genesis game in a 32X).
@@ -1186,9 +1375,29 @@ func _accepts_media(obj: Node3D) -> bool:
 	return media == GbCartShell.SYSTEMID and GbCartShell.is_shell(mid)
 
 
+## Whether this unit's bay takes the piece's medium (the row's `media_kinds`, empty:
+## every kind). Said once per piece when it refuses, as a hand hovers there a while.
+func _takes_kind(obj: Node3D) -> bool:
+	var kinds := ExpansionCatalog.media_kinds_of(expansion_id)
+	if kinds.is_empty() or not obj.has_method("kind"):
+		return true
+	var kind := str(obj.call("kind"))
+	if kinds.has(kind):
+		return true
+	if not _kind_refusals.has(obj.get_instance_id()):
+		_kind_refusals[obj.get_instance_id()] = true
+		print("[Expansion] %s takes %s, not a %s (%s)" % [expansion_id, kinds, kind,
+			str(obj.get("rom_path")).get_file()])
+	return false
+
+
+var _kind_refusals: Dictionary = {}
+
+
 func _on_media_in(media: Node3D, slot := 0) -> void:
 	if slot >= _media.size():
 		return
+	_turn_lever(true)
 	_media[slot] = media
 	print("[RetroExpansion] %s: game in bay %d: %s" % [expansion_id, slot + 1, media.get("rom_path")])
 	if _slot == null:
@@ -1217,6 +1426,7 @@ func _on_media_out(slot := 0) -> void:
 		remove_collision_exception_with(was)
 		SeatedCollision.withdraw(self, was as CollisionObject3D)
 	_media[slot] = null
+	_turn_lever(false)
 	_unbind_nested(was)
 	_seat_on_floor(ExpansionCatalog.media_of(expansion_id))
 	_swing_flaps(false)

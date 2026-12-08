@@ -37,6 +37,9 @@
 ##            mixing lead from a Model 1's PHONES)
 ##   markets/ a mod's shell for a unit with another market's molding: a unit of
 ##            that market wears its own, at its own size, by its own tongue
+##   lead/    the units on a cord (MOUNT_LEAD): the C64's Datasette and 1541, their
+##            sockets on the console, joined by the plug and parted by pulling it,
+##            the kinds each bay takes, the boot order and the saved plug
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -1635,6 +1638,8 @@ func _run() -> void:
 		await _group_lockon()
 	if _want("ramadapter"):
 		await _group_ramadapter()
+	if _want("lead"):
+		await _group_lead()
 
 
 # ── segacd2/ — the Sega CD Model 2 ──────────────────────────────────────────
@@ -3756,3 +3761,116 @@ func _group_markets() -> void:
 	ExpansionCatalog.drop_mod(owner)
 	_ok(ExpansionCatalog.row(id) == plain and ExpansionCatalog.row(key) == plain
 		and ExpansionCatalog.shell_key(id, "jpn") == id, "markets/ withdrawn, the unit is exactly what it was")
+
+
+# ── lead/ — units on their own cord (MOUNT_LEAD) ──────────────────────────────
+
+
+## The Commodore 64's Datasette and 1541 stand free and join the computer by their
+## cords' plugs: seated in the console's socket of their connector they are its
+## units, as a docked unit is; pulled out, they are not. Each bay takes only its
+## medium, and the machine boots the cartridge in its own port, else the disk in
+## the 1541, else the tape.
+func _group_lead() -> void:
+	_ok(ExpansionCatalog.mount_of("c64_datasette") == ExpansionCatalog.MOUNT_LEAD
+			and ExpansionCatalog.mount_of("c1541") == ExpansionCatalog.MOUNT_LEAD,
+		"lead/the Datasette and the 1541 stand on their own cords")
+	_ok(Array(ExpansionCatalog.lead_connectors_for_host("c64")) == ["cbm_serial", "cbm_cassette"],
+		"lead/a C64 grows a serial and a cassette socket", str(ExpansionCatalog.lead_connectors_for_host("c64")))
+	_ok(_spawn_card_has("c64", "c64_datasette") and _spawn_card_has("c64", "c1541"),
+		"lead/both are offered on the C64's card")
+	_ok(ExpansionCatalog.lead_connectors_for_host("nes").is_empty(), "lead/a console with none grows none")
+
+	var c64 := await _console("c64")
+	var serial := c64.lead_socket("cbm_serial")
+	var cassette := c64.lead_socket("cbm_cassette")
+	_ok(serial != null and cassette != null and serial.connector == "cbm_serial"
+			and cassette.connector == "cbm_cassette",
+		"lead/the console's two lead sockets, each of its connector")
+	if serial == null or cassette == null:
+		await _clear()
+		return
+	var box := c64.body_aabb()
+	var at := c64.global_transform.affine_inverse() * serial.global_position
+	_ok(absf(at.z - box.position.z) < 0.002 and serial.global_basis.z.dot(-c64.global_basis.z) > 0.99,
+		"lead/the default places them on the back panel, facing out of it", str(at))
+	var tape_deck := await _unit("c64_datasette")
+	var drive := await _unit("c1541")
+	# Beside the computer, within their cords' reach of its back.
+	tape_deck.global_position = c64.global_position + Vector3(-0.3, 0.0, -0.3)
+	drive.global_position = c64.global_position + Vector3(0.35, 0.0, -0.35)
+	await _wait(5)
+	tape_deck.get_lead().park_plug()
+	drive.get_lead().park_plug()
+	await _wait(5)
+	var deck_lead := tape_deck.get_lead()
+	var drive_lead := drive.get_lead()
+	_ok(deck_lead != null and drive_lead != null and deck_lead.is_inside_tree()
+			and deck_lead.plug.connector == "cbm_cassette" and drive_lead.plug.connector == "cbm_serial",
+		"lead/each wears a cord ending in its own plug")
+	_ok(tape_deck.get_host() == null and drive.get_host() == null, "lead/loose, neither is joined")
+	_ok(not drive_lead.plug.is_in_group(cassette.snap_require)
+			and not deck_lead.plug.is_in_group(serial.snap_require),
+		"lead/the 1541's DIN does not fit the cassette edge")
+
+	# Joined by the plug, parted by pulling it.
+	serial.pick_up_object(drive_lead.plug)
+	await _wait(5)
+	_ok(drive.get_host() == c64 and c64.expansion_ids().has("c1541"),
+		"lead/the 1541's plug in the serial port joins it to the C64")
+	_ok(not drive.has_method("get_socket") or drive.get_socket() == null,
+		"lead/with no socket or foot of its own")
+	serial.drop_object()
+	await _wait(5)
+	_ok(drive.get_host() == null and not c64.expansion_ids().has("c1541"),
+		"lead/pulled out, it is parted from the C64")
+	c64.restore_expansion(drive)
+	c64.restore_expansion(tape_deck)
+	await _wait(5)
+	_ok(drive.get_host() == c64 and tape_deck.get_host() == c64,
+		"lead/restore_expansion plugs each cord into its socket", str(c64.expansion_ids()))
+
+	# The kinds each bay takes.
+	var tape := await _cart("c64", "/roms/c64/Game.tap", "Game")
+	var disk := await _cart("c64", "/roms/c64/Game.d64", "Game")
+	var cart := await _cart("c64", "/roms/c64/Game.crt", "Game")
+	_ok(tape_deck._accepts_media(tape) and not tape_deck._accepts_media(disk)
+			and not tape_deck._accepts_media(cart),
+		"lead/the Datasette takes a tape and refuses a disk and a cartridge")
+	_ok(drive._accepts_media(disk) and not drive._accepts_media(tape),
+		"lead/the 1541 takes a disk and refuses a tape")
+
+	# Boot order: cartridge, else disk, else tape.
+	tape_deck.restore_media_in_slot(tape)
+	drive.restore_media_in_slot(disk)
+	await _wait(5)
+	var spec := c64.expansion_boot()
+	_ok(not spec.is_empty() and str(spec.get("core", "")).is_empty(),
+		"lead/the C64 with both units has a recipe, on its own core")
+	_ok(c64.expansion_launch().expansion_roms(spec)[0] == "/roms/c64/Game.d64",
+		"lead/no cartridge: the disk in the 1541 boots", str(c64.expansion_launch().expansion_roms(spec)))
+	var slot := c64.get_node("CartridgeSlot") as XRToolsSnapZone
+	slot.pick_up_object(cart)
+	await _wait(20)
+	_ok(c64.expansion_launch().expansion_roms(c64.expansion_boot())[0] == "/roms/c64/Game.crt",
+		"lead/a cartridge in the computer boots first")
+	slot.drop_object()
+	await _wait(5)
+	serial.drop_object()
+	await _wait(5)
+	_ok(c64.expansion_launch().expansion_roms(c64.expansion_boot()) == ["/roms/c64/Game.tap"],
+		"lead/the 1541 unplugged: the tape boots",
+		str(c64.expansion_launch().expansion_roms(c64.expansion_boot())))
+	# The lever turned shut behind the disk.
+	_ok(drive.lever_closed(), "lead/the 1541's door lever turned shut behind the disk")
+
+	# Saved and put back: the plug's socket on the unit's entry, not the console's list.
+	var persistence := ScenePersistence.new()
+	var ids := {c64: 1, tape_deck: 2, drive: 3}
+	var fields: Dictionary = persistence._expansion_fields(tape_deck, ids)
+	_ok(fields.has("unit_lead") and str((fields["unit_lead"] as Dictionary).get("port", "")) == "CbmCassetteLeadSocket",
+		"lead/the Datasette's entry records its plug's socket", str(fields.get("unit_lead", {})))
+	var dfields: Dictionary = persistence._expansion_fields(drive, ids)
+	_ok(dfields.has("unit_lead") and str((dfields["unit_lead"] as Dictionary).get("port", "")).is_empty(),
+		"lead/and the unplugged 1541's, none")
+	await _clear()

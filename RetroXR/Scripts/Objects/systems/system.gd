@@ -3353,6 +3353,18 @@ func attach_expansion(unit: RetroExpansion) -> void:
 	_update_name_label()
 
 
+## Build the sockets the cords of this console's units on a lead go into (the
+## C64's cassette edge and serial DIN), if not built yet. SystemExpansions
+## .build_lead_sockets; public for a restore that lands before _ready's build.
+func build_lead_sockets() -> void:
+	_expansions.build_lead_sockets()
+
+
+## This console's socket for a unit's lead of `connector`, or null.
+func lead_socket(connector: String) -> UnitLeadPort:
+	return _expansions.lead_socket(connector)
+
+
 func detach_expansion(unit: RetroExpansion) -> void:
 	if unit == null or not _expansions.units().has(unit):
 		return
@@ -3425,8 +3437,30 @@ func _swiped_strip_path(card: Node3D, strip: int) -> String:
 
 ## A disk going into or out of an expansion's own bay. The machine's boot media
 ## can change without anything touching the console's cartridge slot.
-func on_expansion_media_changed(_unit: RetroExpansion) -> void:
+func on_expansion_media_changed(unit: RetroExpansion) -> void:
 	_update_name_label()
+	_swap_unit_media_live(unit)
+
+
+## A disk changed in a unit's drive while the machine runs (the 1541's door, the
+## row's `swap_live`): the core is told through its disk control, as a disk swap in
+## the console's own drive is (SystemTray.request_disk_op), so the program running
+## finds the new disk in drive 8. Without disk control it is read at the next
+## power-on, and says so.
+func _swap_unit_media_live(unit: RetroExpansion) -> void:
+	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
+		return
+	var path := unit.get_loaded_media_path()
+	if not _disc_tray.supports_disk_control():
+		print("[Expansion] %s: disk %s while running; %s has no disk control, so it counts at the next power-on"
+			% [unit.expansion_id, "in" if not path.is_empty() else "out", resolve_core_name()])
+		return
+	if path.is_empty():
+		print("[Expansion] %s: disk out while running -> the core's drive opened" % unit.expansion_id)
+		_disc_tray.request_disk_op(DISK_OP_EJECT, "")
+	else:
+		print("[Expansion] %s: disk in while running -> %s into the core's drive" % [unit.expansion_id, path.get_file()])
+		_disc_tray.request_disk_op(DISK_OP_CLOSE, path)
 
 
 ## Bolt `unit` on from the console's side. Used by the save restore and by a
@@ -3450,6 +3484,16 @@ func restore_expansion(unit: RetroExpansion) -> void:
 		# the hardware.
 		if _cartridge_slot != null and accepts_media(unit):
 			_cartridge_slot.pick_up_object(unit)
+			return
+	elif mount == ExpansionCatalog.MOUNT_LEAD:
+		# Its cord's plug into our socket for it: the seat is what joins them
+		# (UnitLead.on_plug_seating_changed), as a hand's would be.
+		build_lead_sockets()
+		var port := lead_socket(ExpansionCatalog.lead_connector_of(unit.expansion_id))
+		var lead := unit.get_lead()
+		if port != null and lead != null and lead.plug.is_inside_tree():
+			if not port.has_snapped_object():
+				port.pick_up_object(lead.plug)
 			return
 	elif mount == ExpansionCatalog.MOUNT_ABOVE:
 		var socket_id := ExpansionCatalog.socket_of(unit.expansion_id)
@@ -3846,16 +3890,26 @@ func _tap_core_keys(keys: Array) -> void:
 	_core_keys_busy = false
 
 
-## One key to the core, the way a keyboard does it (keyboard_receiver `_send_key`): through the netplay
-## schedule when a session is running, else straight to port 0.
-func _core_key(code: int, down: bool) -> void:
+## One key to the core: through the netplay schedule when a session is running, else straight to port
+## 0. EVERY key this machine's core gets comes through here -- a bound PhysicalKeyboard, a
+## RetroKeyboard or KeyboardReceiver in a port, the model's own keys, a menu's tapped keys -- so the
+## model hears each one first (RetroSystemModel.on_core_key) and can move its key. A model that calls
+## this from inside on_core_key gets no second hook (no loop).
+func _core_key(code: int, down: bool, character: int = 0) -> void:
+	if not _in_key_hook and is_instance_valid(_model):
+		_in_key_hook = true
+		_model.on_core_key(code, down)
+		_in_key_hook = false
 	if core_key_sink.is_valid():
 		core_key_sink.call(code, down)
 		return
-	if NetworkManager.netplay_queue_key(self, code, down, 0):
+	if NetworkManager.netplay_queue_key(self, code, down, character):
 		return
 	if _libretro != null:
-		_libretro.SetKeyState(0, code, down, 0)
+		_libretro.SetKeyState(0, code, down, character)
+
+
+var _in_key_hook := false
 
 
 ## Toggle the core options panel open or closed.
@@ -4579,6 +4633,10 @@ func accepts_media(obj: Node3D) -> bool:
 	if unit != null:
 		return ExpansionCatalog.host_of(unit.expansion_id) == systemid \
 			and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_CARTRIDGE
+	# A slot for one of the system's media (a C64 model's cartridge port) refuses its
+	# others: the tape goes in the Datasette, the disk in the 1541.
+	if not _takes_media_kind(obj):
+		return false
 	if _belongs_here(obj, _MEDIA_COMPAT):
 		return true
 	# A cabinet whose bay takes several systems (JAMMA boards and NAOMI carts) takes a board of any of them; the
@@ -4593,6 +4651,31 @@ func accepts_media(obj: Node3D) -> bool:
 	if not ("systemid" in obj):
 		return false
 	return ExpansionCatalog.host_slot_media(systemid).has(str(obj.get("systemid")))
+
+
+## The objects a kind refusal was already logged for, so a hand hovering one at the
+## slot says it once.
+var _kind_refusals_said: Dictionary = {}
+
+
+## Whether the model's slot takes this piece's medium (RetroSystemModel
+## .accepted_media_kinds: empty takes all). A piece with no kind (not a game piece)
+## is not this gate's to refuse.
+func _takes_media_kind(obj: Node3D) -> bool:
+	if _model == null or not ("media_kind" in obj):
+		return true
+	var kinds: Array = _model.accepted_media_kinds()
+	if kinds.is_empty():
+		return true
+	var kind := str(obj.call("kind")) if obj.has_method("kind") else str(obj.get("media_kind"))
+	if kinds.has(kind):
+		return true
+	var key := obj.get_instance_id()
+	if not _kind_refusals_said.has(key):
+		_kind_refusals_said[key] = true
+		print("[Media] %s (%s): its slot takes %s, not a %s (%s)" % [name, systemid, kinds, kind,
+			str(obj.get("rom_path")).get_file()])
+	return false
 
 
 ## What this console's controller ports take: its model's say, else its

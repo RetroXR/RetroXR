@@ -148,12 +148,51 @@ static func _parse(row: Dictionary, owner_id: String) -> Dictionary:
 	if not mix and palette == null:
 		return {"error": "mix false needs a palette: its colors are then the only ones offered (leave tint out for bodies that take no color at all)"}
 
+	# The media kinds these bodies are for (MediaForm.KIND_*): a computer's
+	# cartridge shell says ["cart"], so its system's disks and tapes keep the game's
+	# own bodies. Absent or empty, every piece of the system wears them, as before.
+	var kinds_given: Variant = row.get("kinds", [])
+	if not (kinds_given is Array):
+		return {"error": "kinds must be a list of media kinds (%s)" % ", ".join(MediaForm.KINDS)}
+	var kinds: Array[String] = []
+	for k: Variant in (kinds_given as Array):
+		if not MediaForm.KINDS.has(str(k)):
+			return {"error": "kinds: '%s' is not a media kind (%s)" % [k, ", ".join(MediaForm.KINDS)]}
+		kinds.append(str(k))
+
 	return {"entry": {"owner": owner_id, "bodies": accepted, "palette": palette,
-		"choose": choose, "uv_label": bool(row.get("uv_label", false)), "tint": tint, "mix": mix}}
+		"choose": choose, "uv_label": bool(row.get("uv_label", false)), "tint": tint, "mix": mix,
+		"kinds": kinds}}
 
 
 static func has(systemid: String) -> bool:
 	return _shells.has(systemid)
+
+
+## Whether the mod's shells for this system dress THIS piece: a mod holds the
+## system and its row's `kinds` (empty: all) takes the piece's medium
+## (MediaForm.kind_for). A C64 cartridge shell with kinds ["cart"] leaves a .d64
+## the 5.25-inch disk and a .tap the cassette.
+static func applies(systemid: String, rom_path: String) -> bool:
+	if not _shells.has(systemid):
+		return false
+	return _row_takes(_shells[systemid], systemid, rom_path)
+
+
+static func _row_takes(row: Dictionary, systemid: String, rom_path: String) -> bool:
+	var kinds: Array = row.get("kinds", [])
+	return kinds.is_empty() or kinds.has(MediaForm.kind_for(systemid, rom_path))
+
+
+## Whether `model` is one of a mod's bodies for this system (its own row's or an
+## added one), so the game leaves its materials as the author made them.
+static func is_mod_body(systemid: String, model: String) -> bool:
+	if model.is_empty():
+		return false
+	for body: Dictionary in ((_shells.get(systemid, {}) as Dictionary).get("bodies", []) as Array):
+		if str(body["model"]) == model:
+			return true
+	return is_added_body(systemid, model)
 
 
 ## The mod that brings this system's shells, or "".
@@ -316,11 +355,15 @@ static func added_model(systemid: String, rom_path: String, forced_body: String)
 		return ""
 	if not forced_body.is_empty():
 		for row: Dictionary in (_added[systemid] as Array):
+			if not _row_takes(row, systemid, rom_path):
+				continue
 			var forced := _row_body(row, forced_body)
 			if not forced.is_empty():
 				return str(forced["model"])
 		return ""
 	for row: Dictionary in (_added[systemid] as Array):
+		if not _row_takes(row, systemid, rom_path):
+			continue
 		var claimed := _row_body(row, str(_added_choice(row, systemid, rom_path).get("body", "")))
 		if not claimed.is_empty():
 			return str(claimed["model"])
@@ -364,7 +407,7 @@ static func label_is_uv(systemid: String, model: String, game_default: bool) -> 
 	var row := _added_row_of(systemid, model)
 	if not row.is_empty():
 		return bool(row["uv_label"])
-	return uv_label(systemid) if has(systemid) else game_default
+	return uv_label(systemid) if is_mod_body(systemid, model) else game_default
 
 
 static func _added_row_of(systemid: String, model: String) -> Dictionary:
@@ -405,8 +448,12 @@ static func picks_body(systemid: String) -> bool:
 ## the game's own shell's. "" keeps the procedural box.
 static func body_model(systemid: String, rom_path: String, body_region: String,
 		shell_preset: StringName, pinned: String) -> String:
-	if has(systemid):
+	if applies(systemid, rom_path):
 		return model_for(systemid, rom_path, body_region)
+	if has(systemid):
+		print_verbose("[Media] %s: %s's shells are for %s; a %s piece keeps the game's own body"
+			% [rom_path.get_file(), owner_of(systemid), _shells[systemid]["kinds"],
+				MediaForm.kind_for(systemid, rom_path)])
 	var entry: Dictionary = _builtins().get(systemid, {})
 	if not entry.has("body"):
 		return ""
@@ -426,7 +473,7 @@ static func shell_finish(systemid: String, rom_path: String, model_path: String,
 			return {}
 		return {"palette": palette_key(systemid, model_path),
 			"preset": StringName(str(_added_choice(row, systemid, rom_path).get("preset", "")))}
-	if has(systemid):
+	if applies(systemid, rom_path):
 		if not tintable(systemid):
 			return {}
 		return {"palette": _mod_palette_id(systemid, rom_path, model_path),
@@ -468,7 +515,7 @@ static var _said_unknown := {}
 ## cartridge's rear sticker). A mod's body is left as its author made it.
 static func dress_body(body: Node3D, systemid: String, rom_path: String, model_path: String,
 		pinned: String) -> void:
-	if has(systemid) or is_added_body(systemid, model_path):
+	if applies(systemid, rom_path) or is_added_body(systemid, model_path):
 		return
 	var entry: Dictionary = _builtins().get(systemid, {})
 	if entry.has("dress"):

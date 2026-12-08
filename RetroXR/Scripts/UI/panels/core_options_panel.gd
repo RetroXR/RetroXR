@@ -111,6 +111,7 @@ func _ensure_ui_connected() -> void:
 	ui.options_reset_requested.connect(_on_options_reset_requested)
 	ui.port_device_changed.connect(_on_port_device_changed)
 	ui.pad_device_changed.connect(_on_pad_device_changed)
+	ui.keyboard_binding_changed.connect(_on_keyboard_binding_changed)
 	ui.video_out_toggled.connect(_on_video_out_toggled)
 	ui.ignore_gravity_toggled.connect(_on_ignore_gravity_toggled)
 	ui.screen_glow_toggled.connect(_on_screen_glow_toggled)
@@ -149,6 +150,7 @@ func _populate() -> void:
 		_system.ignore_gravity, _system.pad_guid, _system.pad_ordinal, _shown_volume,
 		_system.supports_cabinet_art_toggle(), _system.cabinet_art_enabled,
 		_system.attract_override if _system.supports_cabinet_art_toggle() else -1)
+	ui.populate_keyboard(PhysicalKeyboard.offered_for(_system), PhysicalKeyboard.bound_to(_system))
 	ui.populate_screen_glow(_system.get_screen_glow())
 	ui.populate_screen_settings(_system.get_screen_settings_title(),
 		_system.get_screen_param_specs(), _system.get_screen_params())
@@ -452,6 +454,16 @@ func _on_pad_device_changed(guid: String, ordinal: int) -> void:
 		print("[CoreOptionsPanel] physical pad → '%s' #%d" % [guid, ordinal])
 		_system.pad_guid = guid
 		_system.pad_ordinal = ordinal
+
+
+## Controllers tab: the player's real keyboard types on this machine, or stops (PhysicalKeyboard).
+func _on_keyboard_binding_changed(bound: bool) -> void:
+	if _system and is_instance_valid(_system):
+		print("[CoreOptionsPanel] physical keyboard -> %s" % ("bound" if bound else "none"))
+		if bound:
+			PhysicalKeyboard.bind_system(_system)
+		else:
+			PhysicalKeyboard.unbind(_system)
 
 
 # ── Placement, for FloatingObjectPanel3D ─────────────────────────────────────

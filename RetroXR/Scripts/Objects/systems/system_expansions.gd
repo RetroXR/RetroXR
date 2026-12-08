@@ -94,6 +94,7 @@ func build_hardware() -> XRToolsGrabPointSnap:
 
 	_build_unit_sockets(aabb, span)
 	_build_cover_sockets()
+	build_lead_sockets()
 
 	if ExpansionCatalog.host_stands_on_unit(sysid) \
 			and _host.get_node_or_null("ExpansionFoot") == null:
@@ -165,6 +166,33 @@ func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 			_seed_port_cover(socket_id)
 			if _host.get_model().seeds_unit_occupant(socket_id):
 				_seed_default_occupant(socket, socket_id)
+
+
+## The sockets the cords of units on a lead plug into (ExpansionCatalog
+## MOUNT_LEAD): one per connector this console's units' plugs are (the C64's
+## cassette edge, its serial DIN), named UnitLeadPort.node_name_for(connector) and
+## placed by the model (RetroSystemModel.configure_lead_socket). Idempotent, and
+## safe before the model has meshes (a restore landing first): the model is asked
+## again only for a socket not built yet.
+func build_lead_sockets() -> void:
+	var model := _host.get_model()
+	if model == null:
+		return
+	var connectors := ExpansionCatalog.lead_connectors_for_host(_host.systemid)
+	for i in connectors.size():
+		var connector: String = connectors[i]
+		if lead_socket(connector) != null:
+			continue
+		var port := UnitLeadPort.make(connector)
+		_host.add_child(port)
+		model.configure_lead_socket(connector, port, i, connectors.size())
+		print("[Expansion] %s: %s for %s at %s" % [_host.name, port.name,
+			Connectors.label_of(connector), port.position])
+
+
+## The console's lead socket for `connector`, or null.
+func lead_socket(connector: String) -> UnitLeadPort:
+	return _host.get_node_or_null(UnitLeadPort.node_name_for(connector)) as UnitLeadPort
 
 
 ## The covered openings in the console's floor that a unit it stands on fills

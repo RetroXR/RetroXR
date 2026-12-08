@@ -1,0 +1,44 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="1_snapzone"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/unit_lead_port.gd" id="2_port"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="3_snaphigh"]
+
+; UnitLeadPort: the console's socket for a unit's own cord (MOUNT_LEAD). Its
+; connector is set by the console from the unit row before it enters the tree.
+; PLACEHOLDER GEOMETRY: a dark mouth and a ghost of the plug; a console model's
+; shell draws the real socket. +Z is out of the mouth.
+
+[sub_resource type="BoxMesh" id="BoxMesh_mouth"]
+size = Vector3(0.024, 0.012, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="Mat_mouth"]
+albedo_color = Color(0.012, 0.012, 0.015, 1)
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="BoxMesh_ghost"]
+size = Vector3(0.026, 0.014, 0.03)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.45)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+[node name="UnitLeadPort" instance=ExtResource("1_snapzone")]
+grab_distance = 0.06
+script = ExtResource("2_port")
+
+[node name="Mouth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0055)
+mesh = SubResource("BoxMesh_mouth")
+surface_material_override/0 = SubResource("Mat_mouth")
+
+[node name="SnapHighlight" type="Node3D" parent="."]
+script = ExtResource("3_snaphigh")
+
+[node name="HighlightMesh" type="MeshInstance3D" parent="SnapHighlight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("BoxMesh_ghost")
+surface_material_override/0 = SubResource("Mat_ghost")

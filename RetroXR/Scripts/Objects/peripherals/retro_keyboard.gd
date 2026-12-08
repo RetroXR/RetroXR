@@ -161,6 +161,8 @@ var _key_outline: WidgetOutline = null
 # keyboard's Shift is down (so passthrough typing relabels the caps too).
 var _labels_shifted := false
 var _os_shift_held := false
+# RETROK codes a real keyboard holds down through capture, so letting capture go lets them go.
+var _os_down: Dictionary = {}
 
 ## Nerd Font: keyboard — shown off the near edge of the board while Scroll Lock
 ## capture is on.
@@ -450,6 +452,9 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 
 func on_unplugged() -> void:
 	print("[RetroKeyboard] unplugged from port %d" % _port_index)
+	var bound := PhysicalKeyboard.of(self)
+	if bound != null:
+		bound.release_all("unplugged")
 	_release_all()
 	_set_capture(false)
 	_connected_system = null
@@ -714,6 +719,9 @@ func _release_all() -> void:
 		if idx >= 0:
 			_set_key(idx, false)
 	_hand_pressed.clear()
+	for keycode: int in _os_down.keys():
+		_os_key(keycode, false, 0)
+	_os_down.clear()
 	_os_shift_held = false
 	_refresh_shift_labels()
 
@@ -761,10 +769,8 @@ func _send_key(keycode: int, down: bool) -> void:
 				character = keycode - 32           # uppercase letters
 			elif SHIFT_MAP.has(keycode):
 				character = int(SHIFT_MAP[keycode])  # US shifted symbols ($, :, ...)
-	# Netplay: key events ride the deterministic frame schedule.
-	if NetworkManager.netplay_queue_key(_connected_system, keycode, down, character):
-		return
-	_connected_system.get_libretro_node().SetKeyState(0, keycode, down, character)
+	# The machine's one key path: netplay schedule, else port 0, and its model hears it.
+	_connected_system._core_key(keycode, down, character)
 
 
 ## Real-keyboard passthrough: while this board is PICKED UP and plugged, keys
@@ -799,22 +805,63 @@ func _handle_os_key(event: InputEventKey, pressed: bool) -> bool:
 	var keycode: int = lib.GodotKeyToRetroKey(event)
 	if keycode == 0:
 		return false
-	var unicode := int(event.unicode)
-	# A real Shift relabels the caps just like an on-board SHIFT does.
+	var character := int(event.unicode)
+	if character == 0 and keycode >= 32 and keycode <= 126:
+		character = keycode
+	if pressed:
+		_os_down[keycode] = true
+	else:
+		_os_down.erase(keycode)
+	_os_key(keycode, pressed, character)
+	return true
+
+
+## One real key on this board, from capture or a bound PhysicalKeyboard: a real Shift relabels
+## the caps as an on-board SHIFT does, the matching cap sinks, and the key goes to the machine.
+func _os_key(keycode: int, pressed: bool, character: int) -> void:
 	if keycode in [RK.lshift, RK.rshift]:
 		_os_shift_held = pressed
 		_refresh_shift_labels()
-	# Visual: sink the matching virtual keycap.
 	var idx: int = _key_index_by_code.get(keycode, -1)
 	if idx >= 0:
 		_set_cap_pressed(_keys[idx], pressed)
-	var character := unicode
-	if character == 0 and keycode >= 32 and keycode <= 126:
-		character = keycode
-	if NetworkManager.netplay_queue_key(_connected_system, keycode, pressed, character):
-		return true
-	_connected_system.get_libretro_node().SetKeyState(0, keycode, pressed, character)
-	return true
+	if _connected_system != null:
+		_connected_system._core_key(keycode, pressed, character)
+
+
+# ── Physical keyboard (PhysicalKeyboard) ─────────────────────────────────────
+# The headset's paired keyboard bound to this board from its menu, as a pad's
+# "Physical controller" binds a real pad: typed keys sink these caps and go to the
+# machine it is plugged into, nothing held and no capture.
+
+func set_physical_keyboard(on: bool) -> void:
+	if on:
+		PhysicalKeyboard.bind(self, _os_key, _translate_key,
+			func() -> bool: return _connected_system != null, "the keyboard (%s)" % name)
+	else:
+		PhysicalKeyboard.unbind(self)
+
+
+func _translate_key(event: InputEventKey) -> int:
+	if _connected_system == null:
+		return 0
+	var lib: Libretro = _connected_system.get_libretro_node()
+	return lib.GodotKeyToRetroKey(event) if lib != null else 0
+
+
+## The generic object menu's row (ObjectOptionsPanel), in a headset only: off one the
+## real keyboard is the player's, and reaches this board by holding it and pressing F3.
+func options_choices() -> Array:
+	if not PhysicalKeyboard.in_xr(self):
+		return []
+	return [{"caption": "Physical keyboard", "items": ["None", "Keyboard"],
+		"selected": 1 if PhysicalKeyboard.bound_to(self) else 0,
+		"note": "A Bluetooth or USB keyboard paired to the headset: it types on this keyboard and moves its keys."}]
+
+
+func options_choose(row: int, item: int) -> void:
+	if row == 0:
+		set_physical_keyboard(item == 1)
 
 # ── Capture teardown ──────────────────────────────────────────────────────────
 

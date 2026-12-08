@@ -24,6 +24,9 @@ signal port_device_changed(port: int, device_id: int)
 ## Which physical gamepad drives this machine. Handhelds only — everything with a
 ## controller port takes a PadReceiver plugged into it instead.
 signal pad_device_changed(guid: String, ordinal: int)
+## Bind (true) or free (false) the player's real keyboard to this machine (PhysicalKeyboard).
+## Computers and keyed consoles, in a headset only.
+signal keyboard_binding_changed(bound: bool)
 ## System-tab toggle: show/hide the console's video-out cables.
 signal video_out_toggled(enabled: bool)
 ## System-tab toggle: float in place where dropped (no gravity).
@@ -84,6 +87,9 @@ var _controllers_rows: VBoxContainer
 var _show_pad_picker := false
 var _pad_guid := ""
 var _pad_ordinal := 0
+## Computers and keyed consoles in a headset -- see _add_keyboard_row.
+var _show_keyboard_picker := false
+var _keyboard_bound := false
 var _system_scroll: ScrollContainer
 var _video_out_row: HBoxContainer = null
 var _volume_box: VBoxContainer = null
@@ -1463,9 +1469,11 @@ func _refresh_controllers() -> void:
 	# the pad picker is the only controller setting it has.
 	if _show_pad_picker:
 		_add_pad_row()
+	if _show_keyboard_picker:
+		_add_keyboard_row()
 
 	if _controller_info.is_empty():
-		if not _show_pad_picker:
+		if not _show_pad_picker and not _show_keyboard_picker:
 			_show_controllers_placeholder()
 		return
 
@@ -1499,6 +1507,34 @@ func _add_controller_row(entry: Dictionary) -> void:
 		port_device_changed.emit(port, int(device_id))
 	)
 
+	_controllers_rows.add_child(drop)
+	_controllers_rows.add_child(HSeparator.new())
+
+
+## Whether the "Physical Keyboard" row shows, and what it says. Rebuilds the tab only on a change.
+func populate_keyboard(show: bool, bound: bool) -> void:
+	if show == _show_keyboard_picker and bound == _keyboard_bound:
+		return
+	_show_keyboard_picker = show
+	_keyboard_bound = bound
+	if _controllers_rows != null:
+		_refresh_controllers()
+
+
+## Whether the player's real keyboard types on this machine: the keyboard's
+## "Physical Controller" row, placed and built the same way. A headset's paired
+## Bluetooth/USB keyboard -- off a headset the keyboard is the player's and reaches
+## a game through a held keyboard's F3 / Scroll Lock, so this row is not offered.
+func _add_keyboard_row() -> void:
+	var options: Array = [["None", "none"], ["Keyboard", "keyboard"]]
+	var drop := VRDropdown.create("Physical Keyboard", options,
+		"keyboard" if _keyboard_bound else "none", 1, Vector2(300, 48), 16)
+	drop.name = "PhysicalKeyboardRow"
+	drop.item_selected.connect(func(value: Variant) -> void:
+		_keyboard_bound = str(value) == "keyboard"
+		print("[CoreOptions2D] physical keyboard -> %s" % str(value))
+		keyboard_binding_changed.emit(_keyboard_bound)
+	)
 	_controllers_rows.add_child(drop)
 	_controllers_rows.add_child(HSeparator.new())
 

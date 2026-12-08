@@ -1,0 +1,32 @@
+## Commodore Datasette (C2N / 1530) -- the C64's cassette recorder, on its own cord.
+##
+## One of the units on a lead (ExpansionDefs.MOUNT_LEAD): it stands free beside the
+## computer, and its cord ends in the edge plug that goes onto the C64's cassette
+## port (connector "cbm_cassette", the 12-way edge at the back). Plugged in, it is
+## the machine's tape drive: a tape game (MediaForm.KIND_TAPE, a .tap or .t64) goes
+## under its lid, and the machine boots it when no cartridge and no disk comes first
+## (the BOOT rows in c1541.gd). PLAY and the other keys are a mod's shell's to draw;
+## VICE starts a tape itself when it is handed one.
+extends RefCounted
+
+const ID := "c64_datasette"
+
+const ROW := {
+	"label": "Datasette",
+	"host": "c64",
+	"media": "c64",
+	"media_kinds": [MediaForm.KIND_TAPE],
+	"mount": ExpansionDefs.MOUNT_LEAD,
+	# Commodore's 1530: 195 wide, 49 high, 151 deep (RetroXR-models commodore/c64/datasette).
+	"size": Vector3(0.195, 0.049, 0.151),
+	"loader": MediaDimensions.LOADER_TRAY,
+	"lid": true,
+	"lead_connector": "cbm_cassette",
+	"lead_length": 0.8,
+	# The cassette lies in its door side A up, its head edge toward the keys (+Z).
+	"media_anchor": "CassetteAnchor",
+	"lid_open_deg": 35.0,
+}
+
+
+const BOOT := {}

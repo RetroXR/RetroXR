@@ -1855,6 +1855,10 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 ## A NAOMI GD-ROM game's key chip (the chip button on its row), into the hand like anything spawned.
 func _on_spawn_key_requested(rom_path: String) -> void:
 	var key := (load("res://Scenes/Objects/peripherals/naomi_key.tscn") as PackedScene).instantiate() as NaomiKey
+	# Its medium, from the file (MediaForm): a C64 .crt a cartridge, a .tap a cassette.
+	cart.media_kind = MediaForm.kind_for(systemid, rom_path)
+	if MediaForm.has_rows(systemid):
+		print("[Media] %s spawns as a %s (%s)" % [rom_path.get_file(), cart.media_kind, systemid])
 	key.rom_path = rom_path
 	_place_spawned(key, "peripheral")
 

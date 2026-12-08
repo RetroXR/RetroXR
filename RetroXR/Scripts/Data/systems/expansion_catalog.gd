@@ -229,6 +229,36 @@
 ##               the front (+Z). The hit box then sits on the face the cap is in.
 ##   eject_travel
 ##               how far that cap travels, in metres. Absent, 4 mm.
+##   media_kinds the media kinds (MediaForm.KIND_*) its own bay takes, for a unit
+##               of a system whose games came on several media: the Datasette's
+##               ["tape"], the 1541's ["floppy525"]. Empty takes every kind.
+##   lead_connector
+##               MOUNT_LEAD only: the connector of the plug on the end of its cord,
+##               and of the console socket that takes it (UnitLeadPort, placed by
+##               RetroSystemModel.configure_lead_socket): "cbm_cassette" for the
+##               Datasette's edge plug, "cbm_serial" for the 1541's 6-pin DIN.
+##   lead_length the cord's length, metres. Absent, 1.0.
+##   lead_anchor the shell's empty the cord leaves from, along its local -Z (out of
+##               the case). Absent, "CableAnchor"; without the empty, the middle of
+##               the box's back face.
+##   lead_plug_model, lead_plug_transform
+##               a model the cord's plug wears in place of its stand-in block, and
+##               where it goes in the plug's frame (the plug goes into its socket
+##               along its +Z; its cord leaves along -Z; +Y is the key side).
+##   media_anchor
+##               the shell's empty a seated medium's middle goes to, its basis the
+##               medium's own seated frame (a cassette's side A up and head edge
+##               toward the keys in the Datasette: CassetteAnchor; a disk's label up
+##               and head window in in the 1541: DiskAnchor). Absent, "DiscSeat" for
+##               a lidded tray and the slot's own SocketMarker.
+##   lever_node  the shell's node turned closed while a disk is in its slot, and
+##               open again when it comes out (the 1541's door lever: LeverPivot),
+##               by `lever_closed_deg` about `lever_axis` in its own frame.
+##   led_node    the shell's mesh lit by the core LED `access_led`. Absent,
+##               "AccessLed" (the 1541's is ActivityLED).
+##   swap_live   a medium changed in this unit's bay while the machine runs goes to
+##               the core through its disk control (ReplaceDiskImage), as a disk
+##               swap does, instead of waiting for the next power-on (the 1541).
 ##   default_occupant
 ##               this unit comes pre-installed on a bare console — a Jumper
 ##               Pak, not something a player goes looking for. RetroSystem
@@ -254,6 +284,7 @@ extends RefCounted
 const MOUNT_BELOW := ExpansionDefs.MOUNT_BELOW
 const MOUNT_ABOVE := ExpansionDefs.MOUNT_ABOVE
 const MOUNT_CARTRIDGE := ExpansionDefs.MOUNT_CARTRIDGE
+const MOUNT_LEAD := ExpansionDefs.MOUNT_LEAD
 const SAVE_OWNER_MEDIA := ExpansionDefs.SAVE_OWNER_MEDIA
 const SAVE_OWNER_UNIT := ExpansionDefs.SAVE_OWNER_UNIT
 
@@ -297,6 +328,8 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/game_boy_player.gd"),
 	preload("res://Scripts/Data/systems/expansions/dreamcast_modem.gd"),
 	preload("res://Scripts/Data/systems/expansions/dreamcast_broadband_adapter.gd"),
+	preload("res://Scripts/Data/systems/expansions/c1541.gd"),
+	preload("res://Scripts/Data/systems/expansions/c64_datasette.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -313,6 +346,7 @@ const _ORDER: Array = [
 	"pc_engine_cd", "pce_av_booster", "jaguar_cd", "ereader", "ereader_plus", "ereader_usa",
 	"gamecube_broadband_adapter", "ps2_network_adapter", "game_boy_player",
 	"dreamcast_modem", "dreamcast_broadband_adapter",
+	"c1541", "c64_datasette",
 ]
 
 
@@ -464,6 +498,18 @@ const FIELDS := {
 	"slot_pull_out": false,
 	"eject_axis": null,
 	"eject_travel": NAN,
+	"media_kinds": [],
+	"lead_connector": "",
+	"lead_length": 1.0,
+	"lead_anchor": "CableAnchor",
+	"lead_plug_model": "",
+	"lead_plug_transform": Transform3D.IDENTITY,
+	"media_anchor": "",
+	"lever_node": "",
+	"lever_axis": Vector3(0, 0, 1),
+	"lever_closed_deg": 0.0,
+	"led_node": "AccessLed",
+	"swap_live": false,
 }
 
 
@@ -554,6 +600,13 @@ const _SHELL_FIELDS := {
 	# is not where the stand-in's is (the Sega CD Model 2's, pressed down on the swept
 	# corner, where the stand-in's plate presses into its sloped nose).
 	"eject_axis": TYPE_VECTOR3, "eject_travel": TYPE_FLOAT,
+	# A unit on a lead (MOUNT_LEAD): which empty its cord leaves from, and the model its
+	# plug wears and where; the empties a seated medium goes to and the lever a disk
+	# closes, and the mesh its access LED lights (see the row docs).
+	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT,
+	"lead_plug_model": TYPE_STRING, "lead_plug_transform": TYPE_TRANSFORM3D,
+	"media_anchor": TYPE_STRING, "lever_node": TYPE_STRING, "lever_axis": TYPE_VECTOR3,
+	"lever_closed_deg": TYPE_FLOAT, "led_node": TYPE_STRING,
 }
 
 ## unit id -> {owner, fields, variants: {variant id -> fields}}.
@@ -707,7 +760,7 @@ static func _check_shell_fields(fields: Dictionary, checked: Dictionary) -> Stri
 		if not _SHELL_FIELDS.has(key):
 			return "'%s' is not something a shell can set (%s)" % [key, ", ".join(_SHELL_FIELDS.keys())]
 		var value: Variant = fields[key]
-		if (key == "seat_yaw" or key == "seat_y") and value is int:
+		if (key == "seat_yaw" or key == "seat_y" or key == "lead_length" or key == "lever_closed_deg") and value is int:
 			value = float(value)
 		if typeof(value) != _SHELL_FIELDS[key]:
 			return "%s is the wrong type" % key
@@ -721,6 +774,9 @@ static func _check_shell_fields(fields: Dictionary, checked: Dictionary) -> Stri
 		var shell := str(checked["shell"])
 		if shell.is_empty() or not ResourceLoader.exists(shell):
 			return "shell does not exist: %s" % shell
+	var plug_model := str(checked.get("lead_plug_model", ""))
+	if not plug_model.is_empty() and not ResourceLoader.exists(plug_model):
+		return "lead_plug_model does not exist: %s" % plug_model
 	if checked.has("size"):
 		var size: Vector3 = checked["size"]
 		if size.x <= 0.0 or size.y <= 0.0 or size.z <= 0.0:
@@ -1431,6 +1487,32 @@ static func unit_sockets_for_host(host: String) -> Array[String]:
 		if mount_of(id) == MOUNT_ABOVE and not socket.is_empty() and not out.has(socket):
 			out.append(socket)
 	return out
+
+
+## The media kinds a unit's bay takes (the row's `media_kinds`); empty takes all.
+static func media_kinds_of(id: String) -> Array:
+	return _field(id, "media_kinds")
+
+
+## The connector of a MOUNT_LEAD unit's plug (the row's `lead_connector`), or "".
+static func lead_connector_of(id: String) -> String:
+	return str(_field(id, "lead_connector")) if mount_of(id) == MOUNT_LEAD else ""
+
+
+## The connectors of the lead sockets this console grows, one per connector, in
+## ROWS order.
+static func lead_connectors_for_host(host: String) -> Array[String]:
+	var out: Array[String] = []
+	for id: String in ids_for_host(host):
+		var c := lead_connector_of(id)
+		if not c.is_empty() and not out.has(c):
+			out.append(c)
+	return out
+
+
+## A row field read through the unit's shell (the shell's own lead and anchor names).
+static func field_of(id: String, key: String) -> Variant:
+	return _field(id, key)
 
 
 ## True when the console itself stands on something — the reason it grows a foot
