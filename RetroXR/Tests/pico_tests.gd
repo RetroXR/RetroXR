@@ -218,6 +218,7 @@ func _system() -> void:
 			shown.append(str(z.name))
 	_ok(shown.is_empty(), "system/no controller port shown", str(shown))
 	await _book(sys, model as RetroSystemModelPico)
+	await _tabs(sys)
 	sys.queue_free()
 	for i in 3:
 		await get_tree().process_frame
@@ -327,6 +328,63 @@ func _art_lookup() -> void:
 		for f in DirAccess.get_files_at(d):
 			DirAccess.remove_absolute(d.path_join(f))
 		DirAccess.remove_absolute(d)
+
+
+## A book whose pages lie inside its body (sega/pico/cart: the hinges 7.5 to 12.5 under the rims' face), as the
+## desktop aims at it: the top page's tab takes the reticle, not the cartridge around it, and a tab that cannot
+## turn yet leaves the cartridge to it.
+func _tabs(sys: RetroSystem) -> void:
+	var cart := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	cart.systemid = "sega_pico"
+	add_child(cart)
+	for i in 10:
+		await get_tree().physics_frame
+	var box := ((cart.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D).size
+	for j in RetroSystemModelPico.TURNING:
+		var hinge := Node3D.new()
+		hinge.name = "PageHinge%d" % j
+		cart.add_child(hinge)
+		hinge.position = Vector3(box.x / 2.0 - RetroSystemModelPico.TAB_X - 0.02, box.y / 2.0 - 0.084,
+				box.z / 2.0 - 0.0075 - 0.001 * j)
+	sys.restore_cartridge(cart)
+	for i in 30:
+		await get_tree().physics_frame
+	var pages: Array = cart.get_meta("pico_pages", [])
+	_ok(pages.size() == RetroSystemModelPico.TURNING, "tabs/a model's six hinges are rigged", str(pages.size()))
+	if pages.size() != RetroSystemModelPico.TURNING:
+		cart.queue_free()
+		return
+	var grabber := Node3D.new()
+	add_child(grabber)
+	var space := cart.get_world_3d().direct_space_state
+	var out := cart.global_basis.z.normalized()
+	var tilt := cart.global_basis.y.normalized() * 0.6
+	var aim := func(page: PicoPageHinge, slant: Vector3) -> Object:
+		var at := page.global_position
+		var d := (out + slant).normalized()
+		var t := InteractionResolver.resolve_desktop(space, at + d * 0.6, at - d * 0.05, grabber)
+		return t.action_node if t != null else null
+	for j in RetroSystemModelPico.TURNING:
+		var page := pages[j] as PicoPageHinge
+		var got: Object = aim.call(page, Vector3.ZERO)
+		if j == 0:
+			_ok(got == page, "tabs/the cover's tab takes the reticle", str(got))
+			_ok(aim.call(page, tilt) == page, "tabs/from above too", str(aim.call(page, tilt)))
+		else:
+			_ok(got != page, "tabs/page %d's tab, under the cover, does not" % j, str(got))
+	for j in 5:
+		(pages[j] as PicoPageHinge)._apply(179.0 - j, true)
+	await _frames(3)
+	var last := pages[5] as PicoPageHinge
+	_ok(aim.call(last, Vector3.ZERO) == last, "tabs/the last page's tab, the deepest, takes it once it is on top",
+			str(aim.call(last, Vector3.ZERO)))
+	_ok(aim.call(last, tilt) == last, "tabs/from above too", str(aim.call(last, tilt)))
+	if sys.has_method("eject_cartridge"):
+		sys.eject_cartridge()
+	cart.queue_free()
+	grabber.queue_free()
+	for i in 3:
+		await get_tree().process_frame
 
 
 ## Let go of past its cord's reach, the pen hangs from its tail (CableHaul pulls where the cord is tied on), then goes back.

@@ -28,6 +28,12 @@ func _can_engage() -> bool:
 	return true
 
 
+## A page that cannot turn yet (one above it unturned, or one lying on it) leaves the pointer to what is behind:
+## the tabs overlap down the book's edge, and a locked one in front would swallow the click meant for the top.
+func accepts_pointer_at(_at: Vector3) -> bool:
+	return _can_engage()
+
+
 func _on_idle(delta: float) -> void:
 	var deg := get_rotation_deg()
 	var goal := max_deg if deg > 90.0 else min_deg

@@ -72,6 +72,8 @@ const TAB_X := 0.1525
 const TAB_Y := 0.04965
 const TAB_PITCH := 0.019
 const TAB_BOX := Vector3(0.022, 0.026, 0.012)
+## How far a tab's grab stands in front of the cartridge's face (_raise_tabs).
+const TAB_PROUD := 0.001
 
 var _pad: PicoPad = null
 var _red: VRButton = null
@@ -403,6 +405,7 @@ func pages_of(cartridge: Node3D) -> Array:
 		if hinge == null:
 			return []
 		pages.append(_rig(hinge, j))
+	_raise_tabs(cartridge, pages)
 	# Each page pivots at its own height in the stack, so turned over it would keep that height and the cover
 	# would lie on top: it is lowered as it turns to where the stack is mirrored, the first turned at the bottom.
 	var hinges: Array = pages.map(func(g: PicoPageHinge) -> Node3D: return g.get_parent().get_parent().get_parent().get_parent())
@@ -418,6 +421,36 @@ func pages_of(cartridge: Node3D) -> Array:
 	_follow_cover(cartridge, pages[0])
 	_find_page_art(cartridge)
 	return pages
+
+
+## Each tab's grab stood up to the cartridge's face, TAB_PROUD in front of it. A model's pages lie inside its
+## body (sega/pico/cart: 7.5 to 12.5 under the rims), and the cartridge's collision and pointer boxes are its
+## whole body, so a tab's own box, 6 either side of its page, stood behind the face: a desktop ray met the
+## cartridge first, and a control only beats what encloses it within ENCLOSURE_DEPTH, so the reticle took the
+## cartridge out instead. Raised from the page up to the face (at rest, the box's +Z is the cartridge's), a tab
+## is the first thing the ray meets; a tab that cannot turn yet declines it (PicoPageHinge.accepts_pointer_at).
+## Card pages on a box cartridge lie on its face already, and keep their boxes.
+func _raise_tabs(cartridge: Node3D, pages: Array) -> void:
+	var front := -INF
+	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
+		var col := cartridge.get_node_or_null(path) as CollisionShape3D
+		if col != null and col.shape is BoxShape3D:
+			var face := cartridge.to_local(col.to_global(Vector3(0, 0, (col.shape as BoxShape3D).size.z / 2.0)))
+			front = maxf(front, face.z)
+	if front == -INF:
+		return
+	for g: PicoPageHinge in pages:
+		var leaf := g.get_parent() as Node3D
+		if leaf.global_basis.z.normalized().dot(cartridge.global_basis.z.normalized()) < 0.99:
+			continue
+		var at := cartridge.to_local(g.global_position)
+		var face_z := g.to_local(cartridge.to_global(Vector3(at.x, at.y, front))).z + TAB_PROUD
+		var shape := g.get_node_or_null("TabBox") as CollisionShape3D
+		if shape == null or face_z <= TAB_BOX.z / 2.0:
+			continue
+		var box := shape.shape as BoxShape3D
+		box.size = Vector3(TAB_BOX.x, TAB_BOX.y, face_z + TAB_BOX.z / 2.0)
+		shape.position = Vector3(0, 0, (face_z - TAB_BOX.z / 2.0) / 2.0)
 
 
 ## A page's hinge frame: its -Z along the page (+X), turning up (+Z) and over to -X.
@@ -446,6 +479,7 @@ func _rig(hinge: Node3D, j: int) -> PicoPageHinge:
 	grab.engage_radius = 0.03
 	grab.index = j
 	var shape := CollisionShape3D.new()
+	shape.name = "TabBox"
 	shape.shape = BoxShape3D.new()
 	(shape.shape as BoxShape3D).size = TAB_BOX
 	grab.add_child(shape)
