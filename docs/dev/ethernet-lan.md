@@ -194,10 +194,16 @@ its header has the usage):
   `XEMU_LIBRETRO_LOG` reopens the WHOLE process's stdout, so the probe's own
   `[lan]` lines land in that file.
 
+- **Halo 2**, two Xboxes (2026-12-08, the fork rebased on upstream xemu, GL and Vulkan, same
+  `lan_probe` roots): each console makes a profile on first boot (Create New Profile, DONE,
+  Don't Sign In; later boots offer it), then SYSTEM LINK; the host's Create New Game appears in
+  the other's AVAILABLE GAMES as "Pregame (open)", it joins (2 players in party; Halo 2 renames
+  a second Halo0001), and Slayer on Ivory Tower plays with both clocks and scoreboards agreeing.
+
 Not yet run: more than two GameCubes, and a GameCube and a PS2 on one hub with cores
 (the room's walk for that is tested; the cores ignore each other's frames by design),
 six PS2s inside the room itself rather than the probe, Xboxes cabled in the room
-(the walk is tested, `ethernet_tests xbox/`), more than two Xboxes, Halo 2, the
+(the walk is tested, `ethernet_tests xbox/`), more than two Xboxes, the
 Quest (one machine per DLL copy on Android too, untested) and an Xbox and another
 console on one hub with cores.
 

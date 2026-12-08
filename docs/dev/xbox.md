@@ -153,6 +153,23 @@ texture uploads). The map load is a 0.7-0.9 s loading screen. No stall lined up 
 traffic: every one had a compile or a texture upload on one of the two machines (an uncabled
 in-game comparison was not run; the judder above was measured cabled and is not the cable's).
 
+**Halo 2 is heavier** (2026-12-08, same rig, the fork rebased on upstream; one ~2-minute
+scripted Slayer match per row, two consoles; a "hitch" is a frame over half as long again as
+the 33 ms median):
+
+| renderer, caches | frames reaching the frontend | hitches (console 1 / 2) | stalls over 100 ms |
+|---|---|---|---|
+| GL, first session | about half, in the worst stretch | 26-42 a 10 s window at worst | dozens, up to 1.1 s |
+| GL, second | 100% | 16 / 16 | 16 |
+| Vulkan, first | 99-100% | 35 / 25 | many, up to 1.2 s |
+| Vulkan, second | 100% | 8 / 11 | 7 |
+
+Every stall left is the first sight of something: new shaders or Vulkan pipelines (spawns are
+random, so a second session still meets new ones), and in GL a surface download with its texture
+conversions, Halo 2's render-to-texture effects. Between them play holds 33 ms. Vulkan compiles
+far more pipelines than GL compiles programs (945 / 440 in its first session) but, once cached,
+was the smoother of the two here.
+
 ## Saves, and how they reach RomM
 
 Every game saves to the console's hard disk. The core copies `system/xemu/xbox_hdd.qcow2` and
