@@ -109,6 +109,13 @@ func foot() -> VBoxContainer:
 	return _foot
 
 
+## The wheel or a stick on the card: its rows scroll, never the menu behind it
+## (SpawnMenuController finds this on whatever panel the pointer is on).
+func scroll_active(pixels: float) -> void:
+	if _scroll != null:
+		_scroll.scroll_vertical += int(pixels)
+
+
 func clear() -> void:
 	if _content == null:
 		return

@@ -543,9 +543,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-	# Desktop: scroll wheel scrolls the options panel under the reticle, or falls
-	# back to the visible spawn menu (when no object is held — pickup's push/pull
-	# consumes the wheel first while holding).
+	# Desktop: the scroll wheel scrolls the panel under the reticle and nothing
+	# else: the spawn menu, an options panel, or a card standing in front of the
+	# menu (a held tile's colors). Aimed at no panel, it scrolls nothing (it used
+	# to fall back to the open menu, which also took the wheel from the card in
+	# front of it). No object held -- pickup's push/pull has the wheel then.
 	if event is InputEventMouseButton:
 		var mbe := event as InputEventMouseButton
 		var scroll_px := 0.0
@@ -564,12 +566,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			var ui := _raycast_scrollable_ui()
 			if ui:
-				ui.scroll_active(scroll_px)
-				get_viewport().set_input_as_handled()
-			elif _viewport_node.visible:
-				var spawn_menu := _get_menu()
-				if spawn_menu:
-					spawn_menu.scroll_active(scroll_px)
+				_scroll_ui(ui, scroll_px)
 				get_viewport().set_input_as_handled()
 
 
@@ -681,9 +678,12 @@ func _process_menu(delta: float) -> void:
 
 	var pixels := _compute_scroll_pixels(delta, raw_y)
 	if pixels != 0.0:
-		var spawn_menu := _get_menu()
-		if spawn_menu:
-			spawn_menu.scroll_active(pixels)
+		# The panel the stick's laser is on: the menu, or a card standing in front
+		# of it (a held tile's colors), which is the menu's child and so counted as
+		# "over the menu" above, but scrolls its own rows, not the menu's.
+		var ui := _pointer_scrollable_ui(_right_pointer if right_over else _left_pointer)
+		if ui:
+			_scroll_ui(ui, pixels)
 
 
 ## Drive stick scroll on any visible options panel whose viewport a pointer is over.
@@ -713,7 +713,7 @@ func _process_core_options_scroll(delta: float) -> void:
 	if pixels != 0.0:
 		var opts_ui := _get_scrollable_ui(any_vp)
 		if opts_ui:
-			opts_ui.scroll_active(pixels)
+			_scroll_ui(opts_ui, pixels)
 
 
 ## Shared scroll-pixel calculation used by both menu and core-options scroll paths.
@@ -798,15 +798,50 @@ func _find_core_options_viewport(pointer: XRToolsFunctionPointer) -> XRToolsView
 
 ## Get the scrollable options UI from a panel viewport node — the 2D root of any
 ## panel that exposes scroll_active(pixels) (CoreOptions2D, TVOptions2D,
-## SpawnMenu2D, …). Null if the viewport is hidden or its UI can't scroll.
+## SpawnMenu2D, SpawnOptionsCard, …), or of a popout list with a ScrollContainer
+## of its own (a dropdown's, the priority list's). Null if the viewport is hidden
+## or its UI can't scroll.
 func _get_scrollable_ui(viewport_node: XRToolsViewport2DIn3D) -> Control:
 	if not viewport_node.is_visible_in_tree():
 		return null
 	var vp := viewport_node.get_node_or_null("Viewport") as SubViewport
 	if vp and vp.get_child_count() > 0:
 		var ui := vp.get_child(0)
-		if ui is Control and ui.has_method("scroll_active"):
+		if ui is Control and (ui.has_method("scroll_active") or _own_scroll(ui as Control) != null):
 			return ui as Control
+	return null
+
+
+## Scroll a UI found by _get_scrollable_ui: its own scroll_active, else the list
+## it holds.
+func _scroll_ui(ui: Control, pixels: float) -> void:
+	if ui.has_method("scroll_active"):
+		ui.scroll_active(pixels)
+		return
+	var scroll := _own_scroll(ui)
+	if scroll != null:
+		scroll.scroll_vertical += int(pixels)
+
+
+## A popout's visible vertical list, for one with no scroll_active.
+static func _own_scroll(ui: Control) -> ScrollContainer:
+	for node: Node in ui.find_children("*", "ScrollContainer", true, false):
+		var scroll := node as ScrollContainer
+		if scroll.is_visible_in_tree() and scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+			return scroll
+	return null
+
+
+## The scrollable UI of the panel a laser is on (the menu, a card in front of it,
+## an options panel), or null.
+func _pointer_scrollable_ui(pointer: XRToolsFunctionPointer) -> Control:
+	if not pointer or not pointer.last_target:
+		return null
+	var node: Node = pointer.last_target
+	while node:
+		if node is XRToolsViewport2DIn3D:
+			return _get_scrollable_ui(node as XRToolsViewport2DIn3D)
+		node = node.get_parent()
 	return null
 
 

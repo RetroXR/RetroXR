@@ -4464,7 +4464,10 @@ func _show_region_spawn_options(row: Dictionary) -> void:
 			chosen["v"] = v
 			show_default.call())
 		list.add_child(tile)
-	vbox.add_child(MenuStyle.spacer(6))
+	# In the card's foot, never scrolled out of sight under the models.
+	var foot := _spawn_options_foot(vbox)
+	if foot == vbox:
+		vbox.add_child(MenuStyle.spacer(6))
 	show_default.call()
 	make_default.pressed.connect(func() -> void:
 		AppPrefs.set_spawn_default(key, str((chosen["v"] as Dictionary).get("id", "")))
@@ -4473,16 +4476,17 @@ func _show_region_spawn_options(row: Dictionary) -> void:
 		refresh_power_tab()
 		if _systems_browser != null:
 			_systems_browser.refresh_detail())
-	vbox.add_child(make_default)
+	foot.add_child(make_default)
 	var go := MenuStyle.row_button("  +  SPAWN", 26, 0, 80, false)
 	go.name = "SpawnVariant"
 	go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 8))
 	go.pressed.connect(func() -> void:
 		var v: Dictionary = chosen["v"]
+		print("[Menu] region card SPAWN: %s -> %s" % [key, v.get("token", "")])
 		_close_spawn_options_panel()
 		if not v.is_empty():
 			spawn_requested.emit(str(v["token"])))
-	vbox.add_child(go)
+	foot.add_child(go)
 
 
 ## The Objects tab's rows: its own and the mods', then every case when the option is on.
@@ -5827,7 +5831,12 @@ func _show_model_spawn_options(systemid: String, item: Dictionary, base: String 
 		swatch.button_pressed = asked == chosen["variant"]
 		grid.add_child(swatch)
 
-	vbox.add_child(MenuStyle.spacer(6))
+	# MAKE DEFAULT and SPAWN in the card's foot, under the colors and never
+	# scrolled away with them: on a card of 34 DS Lite colors they were at the end
+	# of the list, out of sight, and the wheel scrolled the menu behind the card.
+	var foot := _spawn_options_foot(vbox)
+	if foot == vbox:
+		vbox.add_child(MenuStyle.spacer(6))
 	var make_default := MenuStyle.row_button("  MAKE DEFAULT", 22, 0, 64, false)
 	make_default.name = "MakeDefault"
 	var show_default := func() -> void:
@@ -5846,16 +5855,18 @@ func _show_model_spawn_options(systemid: String, item: Dictionary, base: String 
 		# The row behind the panel shows the new default's swatch.
 		if _systems_browser != null:
 			_systems_browser.refresh_detail())
-	vbox.add_child(make_default)
+	foot.add_child(make_default)
 	var go := MenuStyle.row_button("  +  SPAWN", 26, 0, 80, false)
 	go.name = "SpawnVariant"
 	go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 8))
 	go.pressed.connect(func() -> void:
 		var variant: String = chosen["variant"]
+		var token := _in_color(base, variant) if not base.is_empty() \
+			else SpawnCatalog.spawn_token(systemid, item, variant)
+		print("[Menu] color card SPAWN: %s -> %s" % [row_token, token])
 		_close_spawn_options_panel()
-		spawn_requested.emit(_in_color(base, variant) if not base.is_empty()
-			else SpawnCatalog.spawn_token(systemid, item, variant)))
-	vbox.add_child(go)
+		spawn_requested.emit(token))
+	foot.add_child(go)
 
 
 ## How long a lead is and what colour its plugs are. Two choices, so they are
@@ -5897,7 +5908,9 @@ func _show_lead_spawn_options(label: String, token: String) -> void:
 		swatch.pressed.connect(func() -> void: chosen["color"] = String(id))
 		grid.add_child(swatch)
 
-	vbox.add_child(MenuStyle.spacer(6))
+	var foot := _spawn_options_foot(vbox)
+	if foot == vbox:
+		vbox.add_child(MenuStyle.spacer(6))
 	var go := MenuStyle.row_button("  +  SPAWN", 26, 0, 80, false)
 	go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 8))
 	go.pressed.connect(func() -> void:
@@ -5911,7 +5924,7 @@ func _show_lead_spawn_options(label: String, token: String) -> void:
 		spawn_requested.emit("%s:%s:%s" % [token,
 			"" if colour == CompositeCable.SHIPPED_PLUG_COLOR else colour,
 			"" if is_equal_approx(metres, CompositeCable.SHIPPED_LENGTH) else str(metres)]))
-	vbox.add_child(go)
+	foot.add_child(go)
 
 
 ## A game's saves and achievements, without going and finding the cartridge.
