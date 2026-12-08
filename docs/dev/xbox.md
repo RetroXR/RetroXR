@@ -118,6 +118,41 @@ a lone Xbox is always console 1; only a ninth is refused. The point of it is
 system link: ethernet-lan.md "The Xbox". Every loaded copy stays pinned in
 memory (~100 MB a launch), as before.
 
+## Smooth play: what stuttered and what is left (2026-12-07)
+
+Measured with the core's `XEMU_LIBRETRO_PACE=1` (README: one WARN line per console every
+10 s with the guest's flip intervals, the new frames reaching the frontend, `retro_run`
+intervals and frame waits, shader compiles in the window, and a line per frame over 50 ms
+on the process clock, so two consoles' stalls can be lined up). Two Xboxes, Halo system link,
+`lan_probe --core=xemu` (`~/xbox_lan`), GL renderer (the desktop default), RTX 5070 Ti. A
+screenshot from the probe costs a frame itself: never shoot in a window being measured.
+
+Three causes, all in the fork:
+
+1. **Judder, on every Xbox, with or without a cable.** The guest's vblank came from the core's
+   own 60 Hz clock and `retro_run` from the frontend's; a 30 fps game's flip then landed now just
+   before, now just after the frontend took a frame: 9-28 frames of 50 ms (then one of 17) every
+   10 s while the guest itself flipped at a steady 33. Now every `retro_run` posts the vblank as
+   it returns (the clock only while the frontend is not calling): 0 such frames, worst 36 ms.
+2. **The GL shader cache was never reused.** Its startup list is written only at a shutdown the
+   libretro machine never has, so every session compiled every shader again (100-230 ms each,
+   in the NVIDIA driver, and it holds up the OTHER console's GL work too: 55-85 ms frames with
+   no compile of their own). Now the list is rewritten 5 s after new shaders; the loader also
+   leaked the list's file handle, which on Windows made every rewrite fail. Compiles per session
+   went 31/32 -> 0/1 for the same play.
+3. **`retro_run` blocked up to 100 ms** for a frame while the GPU emulation was busy (a level
+   loading), holding the frontend, its audio and the vblanks; now 20 ms (normal waits are 2-6,
+   15 at most), and the last frame is shown again.
+
+Left: a shader seen for the very first time on this install still compiles synchronously
+(xemu's GL and Vulkan renderers both do; asynchronous compiling would mean skipping draws, a
+renderer project of its own). Once seen it is cached, and the two consoles share the room's one
+`system/xemu` cache. Warm, a 2.5-minute match (running, fire, grenades, melee, jumps on both)
+held 33 ms with no stall, apart from one 67 ms frame at the session's first plasma shot (two
+texture uploads). The map load is a 0.7-0.9 s loading screen. No stall lined up with link
+traffic: every one had a compile or a texture upload on one of the two machines (an uncabled
+in-game comparison was not run; the judder above was measured cabled and is not the cable's).
+
 ## Saves, and how they reach RomM
 
 Every game saves to the console's hard disk. The core copies `system/xemu/xbox_hdd.qcow2` and
