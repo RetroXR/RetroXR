@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://core_release_probe_01"]
+
+[ext_resource type="Script" path="res://DevTools/cores/core_release_probe.gd" id="1_relprobe"]
+
+[node name="CoreReleaseProbe" type="Node"]
+script = ExtResource("1_relprobe")

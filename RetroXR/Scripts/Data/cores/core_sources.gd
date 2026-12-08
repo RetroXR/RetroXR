@@ -517,10 +517,17 @@ const SOURCES := {
 	# dynarec's fastmem had nothing behind it, and the core died one frame in.
 	# Measured on a Quest 3: dead at frame 1 before, 1375 frames at 60 fps after.
 	#
+	# v12 cables the Broadband Adapter to the link bus (reicast_bba_link, link
+	# port 4, the "ethernet" wire; ethernet-lan.md) and lets two copies of the
+	# core share a process on Windows (each copy's fault handler used to kill the
+	# process over the other's fastmem faults). v13 fixes a Vulkan device loss
+	# whenever a game blanks the screen: a 1x1 frame was published while 640x480
+	# was announced (Quake III's intro-to-menu cut, every time).
+	#
 	# flycast is GPLv2, so the source for these binaries sits on the tag.
 	"flycast": {
 		"repo":  "RetroXR/flycast",
-		"known_tag": "retroxr-flycast-libretro-v11",
+		"known_tag": "retroxr-flycast-libretro-v13",
 		"label": "Flycast (retroXR build)",
 		"assets": {
 			"Windows": "flycast_libretro.dll.zip",
