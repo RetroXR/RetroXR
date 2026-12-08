@@ -594,6 +594,38 @@ func add_peripherals(systemid: String, items: Array) -> bool:
 	return true
 
 
+## Add a coin a cabinet's coin slots take, beside the game's token, quarter and 100 yen: a row for it, with its designs,
+## goes on every card with a coin slot (arcade, Atomiswave, NAOMI, NAOMI 2), and it works as theirs do: any coin slot takes
+## it, the slot shows it going in, a cash box keeps it, a coin return gives it back.
+##
+## `kind` names the coin (no colon or space: "it_100_lire"). `row`:
+##
+##   label      the spawn menu's row ("100 Lire")
+##   glb        its model: one file, or with variants one per design, %s standing for the variant's id
+##              ("res://mods/<id>/model/it_100_lire_%s.glb"). Faces along +Y and -Y, centered, real size in metres.
+##   diameter   metres (0.010 to 0.050)
+##   thickness  metres (0.0005 to 0.006)
+##   mass       kilograms (0.0005 to 0.05)
+##   variants   optional [{id, label}], its designs; the hold menu picks one
+##   default    optional, the variant a coin with none named is (the first when left out)
+##
+## A coin whose mod is gone becomes the game's token where a saved cash box holds it.
+func add_coin(kind: String, row: Dictionary) -> bool:
+	var err := ArcadeCoins.register_mod_coin(kind, row, id)
+	if not err.is_empty():
+		return _fail("coin %s: %s" % [kind, err])
+	var item := {"label": str(row["label"]), "spawn": ArcadeCoins.MOD_SPAWN_PREFIX + kind}
+	if not (row.get("variants", []) as Array).is_empty():
+		item["variants"] = (row["variants"] as Array).duplicate(true)
+	for card: String in ArcadeCoins.COIN_CARDS:
+		err = SpawnCatalog.register_mod_peripherals(card, [item], id)
+		if not err.is_empty():
+			return _fail("coin %s on %s: %s" % [kind, card, err])
+	_note("coin", str(row["label"]))
+	print("[Mods] %s added the coin %s (%d designs)" % [id, kind, (row.get("variants", []) as Array).size()])
+	return true
+
+
 ## Offer colors for a row this mod does not own: something of the game's that
 ## the mod only dresses (the N64 controller, the Wii Remote), named by the spawn
 ## token its row has on the card. The row can then be held to pick one, as a
@@ -915,6 +947,7 @@ func withdraw() -> void:
 	PowerBrickCatalog.drop_mod(id)
 	BatteryCell.drop_mod(id)
 	ArcadeDressing.drop_mod(id)
+	ArcadeCoins.drop_mod(id)
 	ArcadeProfiles.drop_mod(id)
 	MenuThemeCatalog.drop_mod(id)
 	MenuPageCatalog.drop_mod(id)

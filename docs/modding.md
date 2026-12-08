@@ -337,6 +337,27 @@ stand-in's markers (`CartAnchor`, `VgaAnchor`, `JvsInAnchor`, `KeyAnchor`, `Disc
 sit where the model draws them. What the board does -- its sockets, its cords, the NAOMI's hookup (docs/dev/naomi-jvs.md) --
 stays the game's.
 
+### Coins
+
+A cabinet's coin slots take the game's RETRO XR token, a US quarter and a 100 yen coin. A mod adds a coin of its own with
+`api.add_coin(kind, row)`, and it then works as those do: any coin slot takes it, the slot shows it going in, a cash box
+keeps it (and a saved room's box keeps it too), and a coin return gives the same coin back. Its row, with its designs to
+pick from by holding it, goes on every card with a coin slot: arcade, Atomiswave, NAOMI and NAOMI 2.
+
+```gdscript
+api.add_coin("it_100_lire", {
+	"label": "100 Lire",
+	"glb": "res://mods/xenu.lire/model/it_100_lire_%s.glb",   # one per design; one file and no %s for a coin with none
+	"diameter": 0.0278, "thickness": 0.0018, "mass": 0.008,   # metres and kilograms
+	"variants": [{"id": "minerva", "label": "Minerva (1955-1989)"}, {"id": "small", "label": "Small (1990-2001)"}],
+	"default": "minerva",                                     # optional: the first design when left out
+})
+```
+
+The model lies with its faces along +Y and -Y, centered, at its real size in metres. A coin's kind has no colon or space
+and cannot be one of the game's own. A saved cash box holding a coin whose mod is no longer installed gives back the
+game's token in its place.
+
 ### Dressing the arcade cabinet
 
 `api.dress_arcade_cabinet("<mod_id>:<name>", row)` lays your look over the parts the cabinet builds,

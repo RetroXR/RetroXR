@@ -4,6 +4,8 @@
 ## a cash box keeps which ones it holds (ArcadeCashPhysics, its box's KINDS_META). A coin is named by its key, "<kind>:<variant>"
 ## ("token" alone for the token).
 ##
+## A mod adds coins of its own (ModApi.add_coin, register_mod_coin below); they work as these do.
+##
 ## The models are built in RetroXR-models (generic/arcade-token, generic/coin-us-quarter, generic/coin-jp-100-yen) and copied
 ## to imported-assets/arcade/: each variant of a coin its own GLB, the coin's faces looking along +Y and -Y.
 class_name ArcadeCoins
@@ -41,17 +43,103 @@ const KINDS := {
 		"radius": 0.0113, "thickness": 0.0017, "mass": 0.0048, "default": "sakura", "variants": YEN_VARIANTS},
 }
 
+## Coins mods add (ModApi.add_coin): kind -> the same fields as KINDS, and "owner", the mod's id. A coin key whose kind is
+## neither here nor in KINDS (its mod gone) is the token's, so a cash box saved with one still opens.
+static var _mod_kinds := {}
+
 static var _meshes := {}
+
+## Which cards' spawn menus offer the coins: every one with a coin slot (the arcade's, the Atomiswave's, the NAOMI's).
+const COIN_CARDS: Array[String] = ["arcade", "atomiswave", "naomi", "naomi2"]
+## A mod coin's spawn token: this and its kind ("coin:it_100_lire"); the spawn menu builds it with ArcadeToken.build.
+const MOD_SPAWN_PREFIX := "coin:"
+
+
+## Whether `kind` is a coin, the game's or a mod's.
+static func has_kind(kind: String) -> bool:
+	return KINDS.has(kind) or _mod_kinds.has(kind)
+
+
+## A coin's fields (KINDS' keys), the token's for an unknown kind.
+static func spec(kind: String) -> Dictionary:
+	if KINDS.has(kind):
+		return KINDS[kind]
+	return _mod_kinds.get(kind, KINDS[TOKEN])
+
+
+## Adds a mod's coin (ModApi.add_coin has the fields); "" or what is wrong with it.
+static func register_mod_coin(kind: String, row: Dictionary, owner_id: String) -> String:
+	if kind.is_empty() or ":" in kind or " " in kind:
+		return "a coin's kind needs a name with no colon or space in it"
+	if KINDS.has(kind):
+		return "'%s' is one of the game's own coins" % kind
+	if _mod_kinds.has(kind) and str((_mod_kinds[kind] as Dictionary).get("owner", "")) != owner_id:
+		return "coin '%s' was already added by mod '%s'" % [kind, (_mod_kinds[kind] as Dictionary)["owner"]]
+	var label := str(row.get("label", ""))
+	if label.is_empty():
+		return "a coin needs a label"
+	var glb := str(row.get("glb", ""))
+	if glb.is_empty():
+		return "a coin needs its model (glb)"
+	# Real coins run from about 14 mm (a 1 yen is 20, a dime 17.9) to 40 mm across, 1 to 4 mm thick, 0.5 to 30 g.
+	var diameter := float(row.get("diameter", 0.0))
+	var thick := float(row.get("thickness", 0.0))
+	var grams := float(row.get("mass", 0.0))
+	if diameter < 0.010 or diameter > 0.050:
+		return "diameter %.4f m is not a coin's (0.010 to 0.050)" % diameter
+	if thick < 0.0005 or thick > 0.006:
+		return "thickness %.4f m is not a coin's (0.0005 to 0.006)" % thick
+	if grams < 0.0005 or grams > 0.05:
+		return "mass %.4f kg is not a coin's (0.0005 to 0.05)" % grams
+	var variants: Array = row.get("variants", [])
+	var err := SystemModelRegistry.variants_error(variants)
+	if not err.is_empty():
+		return err
+	var default := str(row.get("default", ""))
+	if variants.is_empty():
+		if "%s" in glb:
+			return "a coin with no variants has one model: glb takes no %s"
+		default = ""
+	else:
+		if not ("%s" in glb):
+			return "a coin with variants names its models by variant: glb needs a %s"
+		if default.is_empty():
+			default = str((variants[0] as Dictionary)["id"])
+		elif not variants.any(func(v: Dictionary) -> bool: return str(v["id"]) == default):
+			return "default '%s' is not one of the variants" % default
+	_mod_kinds[kind] = {"label": label, "glb": glb, "radius": diameter * 0.5, "thickness": thick, "mass": grams,
+		"default": default, "variants": variants.duplicate(true), "owner": owner_id}
+	_forget_meshes(kind)
+	return ""
+
+
+## Takes out every coin `owner_id` added.
+static func drop_mod(owner_id: String) -> void:
+	for kind: String in _mod_kinds.keys():
+		if str((_mod_kinds[kind] as Dictionary).get("owner", "")) == owner_id:
+			_mod_kinds.erase(kind)
+			_forget_meshes(kind)
+
+
+## The kinds of the coins mods added.
+static func mod_kinds() -> Array:
+	return _mod_kinds.keys()
+
+
+static func _forget_meshes(kind: String) -> void:
+	for k: String in _meshes.keys():
+		if k == kind or k.begins_with(kind + ":"):
+			_meshes.erase(k)
 
 
 static func key(kind: String, variant: String) -> String:
-	kind = kind if KINDS.has(kind) else TOKEN
+	kind = kind if has_kind(kind) else TOKEN
 	return kind if variant.is_empty() or kind == TOKEN else "%s:%s" % [kind, variant]
 
 
 static func kind_of(coin_key: String) -> String:
 	var k := coin_key.get_slice(":", 0)
-	return k if KINDS.has(k) else TOKEN
+	return k if has_kind(k) else TOKEN
 
 
 static func variant_of(coin_key: String) -> String:
@@ -59,20 +147,20 @@ static func variant_of(coin_key: String) -> String:
 
 
 static func radius(kind: String) -> float:
-	return float((KINDS.get(kind, KINDS[TOKEN]) as Dictionary)["radius"])
+	return float(spec(kind)["radius"])
 
 
 static func mass(kind: String) -> float:
-	return float((KINDS.get(kind, KINDS[TOKEN]) as Dictionary)["mass"])
+	return float(spec(kind)["mass"])
 
 
 static func thickness(kind: String) -> float:
-	return float((KINDS.get(kind, KINDS[TOKEN]) as Dictionary)["thickness"])
+	return float(spec(kind)["thickness"])
 
 
 ## A coin's spawn menu variants, or [] for one with none.
 static func variants(kind: String) -> Array:
-	return (KINDS.get(kind, {}) as Dictionary).get("variants", [])
+	return (spec(kind) if has_kind(kind) else {}).get("variants", [])
 
 
 ## The mesh of a coin by its key: its variant's GLB (the kind's default variant when it has no file of its own), else the
@@ -81,16 +169,16 @@ static func mesh_for(coin_key: String) -> Mesh:
 	var kind := kind_of(coin_key)
 	if kind == TOKEN:
 		return ArcadeCoinModule.token_mesh()
-	var spec: Dictionary = KINDS[kind]
+	var row: Dictionary = spec(kind)
 	var variant := variant_of(coin_key)
 	if variant.is_empty():
-		variant = str(spec["default"])
+		variant = str(row["default"])
 	var k := key(kind, variant)
 	if _meshes.has(k):
 		return _meshes[k]
 	var mesh: Mesh = null
-	for v: String in [variant, str(spec["default"])]:
-		var path := str(spec["glb"]) % v
+	for v: String in [variant, str(row["default"])]:
+		var path := str(row["glb"]) % v if "%s" in str(row["glb"]) else str(row["glb"])
 		if mesh == null and ResourceLoader.exists(path):
 			var scene := load(path) as PackedScene
 			var inst := scene.instantiate() if scene != null else null
