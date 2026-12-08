@@ -1034,6 +1034,7 @@ func _dig(key: String, flat: Vector2, wide: float, tall: float, depth: float, cu
 	# Past the thing, the room its little world stands in (_dress).
 	var margin := _scenery_margin(depth)
 	_depths[key] = depth + forward + margin
+	_backs[key] = Vector4(depth + forward, margin, wide, tall)
 	# Never past the panel's own edge: the part of a cut tile's box that would
 	# be there is behind the list's solid surround anyway, and past the edge it
 	# was a gray block hanging under the menu.
@@ -1060,6 +1061,9 @@ func _dig(key: String, flat: Vector2, wide: float, tall: float, depth: float, cu
 ## How deep each held thing's box is (m), as it was last stood: what a cut tile's
 ## panel has to reach past the cut to hide.
 var _depths: Dictionary = {}
+## key -> (the thing's depth from the mouth, the room past it, the box's width and
+## height), as it was last dug (m): where a cameo's card goes.
+var _backs: Dictionary = {}
 
 
 ## How far the eye is taken to have moved toward a cut edge before the things
@@ -1312,7 +1316,8 @@ static var scenery_forced := false
 
 
 static func scenery_on() -> bool:
-	return (SCENERY_SHIPPED or scenery_forced) and AppPrefs.menu_tile_scenery 		and not TileScenes.ALL.is_empty()
+	return (SCENERY_SHIPPED or scenery_forced) and AppPrefs.menu_tile_scenery \
+		and not TileScenes.ALL.is_empty()
 
 
 static func _prepare_scenery() -> void:
@@ -1340,7 +1345,11 @@ func _scene_index(key: String) -> int:
 
 func _scenery_margin(depth: float) -> float:
 	if not scenery_on():
-		return 0.0
+		# Room only for the robot gamer's card (_run_cameo), behind the thing.
+		var room := CAMEO_MARGIN
+		if depth_cap > 0.0:
+			room = clampf(depth_cap - depth, 0.0, CAMEO_MARGIN)
+		return room if room >= CAMEO_MARGIN * 0.5 else 0.0
 	if depth_cap > 0.0:
 		var room := clampf(depth_cap - depth, 0.0, SCENERY_MARGIN)
 		return room if room >= SCENERY_LEAST else 0.0
@@ -1388,7 +1397,9 @@ static func card_z(layer_depth: float, front: float, margin: float) -> float:
 ## more for the scene; or take it away (scenery off, no room).
 func _dress(key: String, cubby: MeshInstance3D, wide: float, tall: float, front: float, margin: float) -> void:
 	var holder := cubby.get_node_or_null("Scenery") as Node3D
-	var scene := _scene_index(key) if margin > 0.0 else -1
+	# The room past the thing is dug for the cameo's card too (CAMEO_MARGIN): a world
+	# only when the scenery is on.
+	var scene := _scene_index(key) if margin > 0.0 and scenery_on() else -1
 	var mesh := _cubby_mesh_for(scene)
 	if cubby.mesh != mesh:
 		cubby.mesh = mesh
@@ -1458,18 +1469,26 @@ static func _cubby_mesh_for(scene: int) -> ArrayMesh:
 
 # ── The robot gamer's cameo ───────────────────────────────────────────────────
 ## Now and then (a minute and a half to three apart, never two at once across
-## every stage) the robot gamer crosses one whole tile on the page in a second or
-## three, on a jet ski or swinging on a vine, and is gone (TileCameo). It goes
-## over the tile, on the panel, as a sticker would: the thing stays in its box.
+## every stage) the robot gamer crosses one whole tile on the page in a few
+## seconds, on a jet ski, a vine, a balloon..., and is gone (TileCameo). Always
+## BEHIND the thing: on a card across the back of its box, in a little room dug
+## past the thing for it (CAMEO_MARGIN), or under a tile's picture. A tile whose
+## thing stands is picked first: a game's picture is often its box, solid, and
+## would hide it all.
 
 const TileCameo := preload("res://Scripts/UI/spawn_menu/tile_cameo.gd")
+const Cameos := preload("res://Scripts/UI/spawn_menu/tile_cameo_variants.gd")
 const CAMEO_FIRST_MS := Vector2i(30000, 75000)
 const CAMEO_EVERY_MS := Vector2i(90000, 180000)
+## How far past the thing every box is dug, for the cameo's card (m).
+const CAMEO_MARGIN := 0.012
 
 static var _cameo_owner: MenuTileStage = null
 static var _cameo_next_ms := -1
 static var _cameo_pick := -1
-var _cameo: Control = null
+## The cameo being read in the background (its sheet), before it plays.
+static var _cameo_loading := -1
+var _cameo: Node = null
 ## This stage's own wait after finding no whole tile: the shared time is not
 ## pushed back, or a stage with nothing on screen would hold off every other.
 var _cameo_retry_ms := 0
@@ -1478,12 +1497,22 @@ var _cameo_retry_ms := 0
 ## A probe's and a debug key's way in: the next cameo now, `pick` of
 ## tile_cameo_variants.gd's ALL (-1 any).
 static func cameo_now(pick := -1) -> void:
+	# One already playing, or a sheet on its way, gives way to this one.
+	if is_instance_valid(_cameo_owner):
+		var playing: Variant = _cameo_owner.get(&"_cameo")
+		if playing is Node and is_instance_valid(playing):
+			(playing as Node).queue_free()
+		_cameo_owner.set(&"_cameo", null)
+		_cameo_owner = null
+	_cameo_loading = -1
 	_cameo_next_ms = 0
 	_cameo_pick = pick
 
 
 func _run_cameo() -> void:
 	if is_instance_valid(_cameo):
+		if not (_cameo.call(&"showing") as bool):
+			_cameo.queue_free()
 		return
 	if _cameo_owner == self:
 		_cameo_over()
@@ -1491,10 +1520,26 @@ func _run_cameo() -> void:
 	if _cameo_next_ms < 0:
 		_cameo_next_ms = now + randi_range(CAMEO_FIRST_MS.x, CAMEO_FIRST_MS.y)
 		return
-	if now < _cameo_next_ms or now < _cameo_retry_ms 			or (is_instance_valid(_cameo_owner) and _cameo_owner != self):
+	if now < _cameo_next_ms or now < _cameo_retry_ms or Cameos.ALL.is_empty() \
+			or (is_instance_valid(_cameo_owner) and _cameo_owner != self):
 		return
-	# A whole tile on the page, seen: its thing standing or its picture showing.
-	var choices: Array[Control] = []
+	# Its sheet read off the main thread first: a frame spent reading it is a stutter.
+	if _cameo_loading < 0:
+		_cameo_loading = _cameo_pick if _cameo_pick >= 0 else randi() % Cameos.ALL.size()
+		_cameo_pick = -1
+		ResourceLoader.load_threaded_request(str(Cameos.ALL[_cameo_loading]["sheet"]))
+	var path := str(Cameos.ALL[_cameo_loading]["sheet"])
+	var status := ResourceLoader.load_threaded_get_status(path)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	if status != ResourceLoader.THREAD_LOAD_LOADED:
+		push_warning("[TileStage] a cameo's sheet would not load: %s" % path)
+		_cameo_loading = -1
+		_cameo_next_ms = now + randi_range(CAMEO_EVERY_MS.x, CAMEO_EVERY_MS.y)
+		return
+	# A whole tile on the page: one whose thing stands, with room behind it, first.
+	var boxes: Array[String] = []
+	var pictures: Array[Control] = []
 	var clip := Rect2()
 	var scroll := _scroll()
 	if scroll != null:
@@ -1503,19 +1548,38 @@ func _run_cameo() -> void:
 	for tile: Control in _live_tiles():
 		var want: Dictionary = _tiles[tile]
 		var hole := want["hole"] as Control
-		if not tile.is_visible_in_tree() or hole.get_parent() == null:
+		var art := want["art"] as Control
+		if not tile.is_visible_in_tree():
 			continue
 		var at := hole.get_global_transform()
 		var rect := Rect2(at.origin, hole.size * at.get_scale())
-		if scroll == null or clip.encloses(rect):
-			choices.append(hole)
-	if choices.is_empty():
+		if scroll != null and not clip.encloses(rect):
+			continue
+		var key := str(want["key"])
+		var cubby := _cubbies.get(key) as MeshInstance3D
+		var back: Vector4 = _backs.get(key, Vector4.ZERO)
+		if hole.visible and is_instance_valid(cubby) and cubby.visible and back.y > 0.0:
+			boxes.append(key)
+		elif art != null and art.visible:
+			pictures.append(art)
+	if boxes.is_empty() and pictures.is_empty():
 		# Nothing whole here: another stage may have one, or this one later.
 		_cameo_retry_ms = now + 2000
 		return
-	_cameo = TileCameo.play(choices[randi() % choices.size()], _cameo_pick)
-	_cameo_pick = -1
+	var info: Dictionary = Cameos.ALL[_cameo_loading]
+	var sheet := ResourceLoader.load_threaded_get(path) as Texture2D
+	_cameo_loading = -1
+	if not boxes.is_empty():
+		var key := boxes[randi() % boxes.size()]
+		var back: Vector4 = _backs[key]
+		var length := back.x + back.y
+		# Two thirds of the way back through the room past the thing.
+		var z := -(back.x + back.y * 0.67) / length
+		_cameo = TileCameo.in_box(info, sheet, _cubbies[key] as Node3D, z, back.z / back.w, _card_mesh)
+	else:
+		_cameo = TileCameo.under(info, sheet, pictures[randi() % pictures.size()])
 	if _cameo != null:
+		add_child(_cameo)
 		_cameo_owner = self
 
 
