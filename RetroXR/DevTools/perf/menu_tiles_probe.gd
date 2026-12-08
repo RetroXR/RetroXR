@@ -359,6 +359,21 @@ func _run() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot)
 		_say("shot saved to %s" % shot)
+		# XENU_TILEPERF_SHOT_CAMEO=<name>|any: then the robot gamer's cameo at once, a
+		# shot every quarter second while it plays (<shot>_cameo_NN.png).
+		var cameo := OS.get_environment("XENU_TILEPERF_SHOT_CAMEO")
+		if not cameo.is_empty():
+			var pick := -1
+			var cameos: Array = preload("res://Scripts/UI/spawn_menu/tile_cameo_variants.gd").ALL
+			for n in cameos.size():
+				if str((cameos[n] as Dictionary)["name"]) == cameo:
+					pick = n
+			MenuTileStage.cameo_now(pick)
+			for n in 18:
+				await _wait(0.25)
+				get_viewport().get_texture().get_image().save_png(
+					shot.get_basename() + "_cameo_%02d.png" % n)
+			_say("cameo shots saved")
 		_finish(0)
 		return
 

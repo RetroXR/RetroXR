@@ -84,7 +84,7 @@ var _cubby_mesh: ArrayMesh = null
 ## One for every stage, made with the menu (prepare_shared): the first box behind a
 ## tile set this material, and setting it compiled its shader on this thread, 28 ms
 ## of a Quest frame in the middle of a page filling (Perfetto, 2026-11-28).
-static var _cubby_material: StandardMaterial3D = null
+static var _cubby_material: ShaderMaterial = null
 ## A probe's switch: every thing is placed as ever but never drawn, to tell its
 ## drawing's cost from the rest (DevTools/perf/menu_tiles_probe).
 static var debug_hide_things := false
@@ -96,10 +96,9 @@ static func prepare_shared() -> void:
 	if _cubby_material != null:
 		return
 	var began := Time.get_ticks_usec()
-	_cubby_material = StandardMaterial3D.new()
-	_cubby_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_cubby_material.vertex_color_use_as_albedo = true
-	_cubby_material.cull_mode = BaseMaterial3D.CULL_BACK
+	# A lit display case: the walls' colors, a lamp's pool, shaded corners.
+	_cubby_material = ShaderMaterial.new()
+	_cubby_material.shader = preload("res://Shaders/menu_tile_box.gdshader")
 	# Asking for its RID makes its shader (BaseMaterial3D._update_shader).
 	_cubby_material.get_rid()
 	_prepare_scenery()
@@ -1178,6 +1177,8 @@ static func _make_cubby_mesh(sky_deep := Color(0, 0, 0, 0), ground_deep := Color
 	down.a = 1.0
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
+	# Into the box: the shader tells the walls apart by it.
+	var normals := PackedVector3Array()
 	# What each wall faces: the box's middle, until the collar is added.
 	var aim := {"at": Vector3(0.0, 0.0, -0.5)}
 	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: Color, cb: Color,
@@ -1195,9 +1196,13 @@ static func _make_cubby_mesh(sky_deep := Color(0, 0, 0, 0), ground_deep := Color
 			# counterclockwise normal points AWAY from.
 			if (p1 - p0).cross(p2 - p0).dot(middle - p0) > 0.0:
 				tri = [tri[0], tri[2], tri[1]]
+			var inward := (p1 - p0).cross(p2 - p0).normalized()
+			if inward.dot(middle - p0) < 0.0:
+				inward = -inward
 			for item: Array in tri:
 				verts.append(item[0])
 				colors.append(item[1])
+				normals.append(inward)
 	var l := -0.5
 	var r := 0.5
 	var t := 0.5
@@ -1212,6 +1217,7 @@ static func _make_cubby_mesh(sky_deep := Color(0, 0, 0, 0), ground_deep := Color
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
@@ -1265,7 +1271,7 @@ func _process_stage(delta: float) -> void:
 	if moving or _poll >= 0.25:
 		_poll = 0.0
 		place()
-	_walk_robot(delta)
+	_run_cameo()
 
 
 # ── The little world behind the thing ─────────────────────────────────────────
@@ -1299,8 +1305,14 @@ static var _cubby_meshes: Dictionary = {}
 var _scene_of: Dictionary = {}
 
 
+## Off: in the menu the worlds pulled the eye from the things (2026-12-07). The art,
+## its generator and all of this are kept for another try; a probe turns it on.
+const SCENERY_SHIPPED := false
+static var scenery_forced := false
+
+
 static func scenery_on() -> bool:
-	return AppPrefs.menu_tile_scenery and not TileScenes.ALL.is_empty()
+	return (SCENERY_SHIPPED or scenery_forced) and AppPrefs.menu_tile_scenery 		and not TileScenes.ALL.is_empty()
 
 
 static func _prepare_scenery() -> void:
@@ -1436,131 +1448,82 @@ static func _cubby_mesh_for(scene: int) -> ArrayMesh:
 		made = _make_cubby_mesh()
 	else:
 		var info: Dictionary = TileScenes.ALL[scene]
-		# The material takes vertex colors as linear (vertex_color_is_srgb off), and
-		# these are the scene's sRGB colors: as they were, the walls came out nearly white.
-		var sky := (info["wall_sky"] as Color).darkened(0.35).srgb_to_linear()
-		var ground := (info["wall_ground"] as Color).darkened(0.35).srgb_to_linear()
+		# sRGB, as the theme's colors are: the box's shader reads them so.
+		var sky := (info["wall_sky"] as Color).darkened(0.35)
+		var ground := (info["wall_ground"] as Color).darkened(0.35)
 		made = _make_cubby_mesh(sky, ground)
 	_cubby_meshes[scene] = made
 	return made
 
 
 # ── The robot gamer's cameo ───────────────────────────────────────────────────
-## Now and then (a minute or two apart, never two at once, across every stage)
-## the robot gamer walks through one tile's world on its middle layer: in from
-## the left, a stop beside the thing to peek out at whoever is looking in, then on
-## behind the thing and out the right.
-## It stands on the mid card's ground, in front of that card and behind the
-## nearer ones, so it is behind the thing too.
+## Now and then (a minute and a half to three apart, never two at once across
+## every stage) the robot gamer crosses one whole tile on the page in a second or
+## three, on a jet ski or swinging on a vine, and is gone (TileCameo). It goes
+## over the tile, on the panel, as a sticker would: the thing stays in its box.
 
-const CAMEO_FIRST_MS := Vector2i(20000, 45000)
-const CAMEO_EVERY_MS := Vector2i(60000, 120000)
-## Where it stops when nothing is in the way, as a share of the way across what
-## the tile shows. Beside a thing it stops in the middle of the gap (_cameo_stop).
-const CAMEO_STOP := 0.3
-## In front of the mid card, as a share of the gap to the next card.
-const CAMEO_LIFT := 0.04
+const TileCameo := preload("res://Scripts/UI/spawn_menu/tile_cameo.gd")
+const CAMEO_FIRST_MS := Vector2i(30000, 75000)
+const CAMEO_EVERY_MS := Vector2i(90000, 180000)
 
 static var _cameo_owner: MenuTileStage = null
 static var _cameo_next_ms := -1
-static var _robot_material: ShaderMaterial = null
-var _robot: MeshInstance3D = null
-var _robot_key := ""
-var _robot_t := 0.0
-var _robot_stop := CAMEO_STOP
+static var _cameo_pick := -1
+var _cameo: Control = null
+## This stage's own wait after finding no whole tile: the shared time is not
+## pushed back, or a stage with nothing on screen would hold off every other.
+var _cameo_retry_ms := 0
 
 
-## A probe's and a debug key's way in: the next cameo now.
-static func cameo_now() -> void:
+## A probe's and a debug key's way in: the next cameo now, `pick` of
+## tile_cameo_variants.gd's ALL (-1 any).
+static func cameo_now(pick := -1) -> void:
 	_cameo_next_ms = 0
+	_cameo_pick = pick
 
 
-func _walk_robot(delta: float) -> void:
-	if _robot_key.is_empty():
-		_maybe_start_cameo()
+func _run_cameo() -> void:
+	if is_instance_valid(_cameo):
 		return
-	var cubby := _cubbies.get(_robot_key) as MeshInstance3D
-	var holder := cubby.get_node_or_null("Scenery") as Node3D if is_instance_valid(cubby) else null
-	if holder == null or not holder.is_visible_in_tree() or not is_instance_valid(_robot):
-		_end_cameo()
+	if _cameo_owner == self:
+		_cameo_over()
+	var now := Time.get_ticks_msec()
+	if _cameo_next_ms < 0:
+		_cameo_next_ms = now + randi_range(CAMEO_FIRST_MS.x, CAMEO_FIRST_MS.y)
 		return
-	_robot_t += delta
-	var info: Dictionary = TileScenes.ROBOT
-	var size: Vector2i = info["size"]
-	var crop: Vector4 = holder.get_meta(&"crop", Vector4(0, 0, 1, 1))
-	var art := float(TileScenes.SIZE)
-	var left := crop.x * art
-	var right := (crop.x + crop.z) * art
-	var speed := float(info["speed"])
-	var look_s := float(info["look"]) * float(info["look_s"])
-	var stop_x := floorf(left + (right - left) * _robot_stop)
-	var x := left - size.x + speed * _robot_t
-	var pick := 0
-	if x < stop_x:
-		pick = int(_robot_t / float(info["walk_s"])) % int(info["walk"])
-	elif x < stop_x + speed * look_s:
-		pick = int(info["walk"]) + mini(int(info["look"]) - 1, int((x - stop_x) / speed / float(info["look_s"])))
-		x = stop_x
-	else:
-		x -= speed * look_s
-		pick = int(_robot_t / float(info["walk_s"])) % int(info["walk"])
-	if x >= right:
-		_end_cameo()
+	if now < _cameo_next_ms or now < _cameo_retry_ms 			or (is_instance_valid(_cameo_owner) and _cameo_owner != self):
 		return
-	if _robot.get_parent() != holder:
-		_robot.reparent(holder, false)
-	var scene: Dictionary = TileScenes.ALL[int(holder.get_meta(&"scene"))]
-	var feet := float(scene["robot_y"]) + 1.0
-	# Whole art pixels, so it stays as crisp as the cards.
-	x = floorf(x)
-	var w := float(size.x) / art / crop.z
-	var h := float(size.y) / art / crop.w
-	var cx := (x + size.x * 0.5) / art
-	var cy := (feet - size.y * 0.5) / art
-	var mid_depth := _mid_depth(scene)
-	var front := float(holder.get_meta(&"front", 0.0))
-	var margin := float(holder.get_meta(&"margin", SCENERY_MARGIN))
-	_robot.position = Vector3((cx - crop.x) / crop.z - 0.5, 0.5 - (cy - crop.y) / crop.w,
-		card_z(minf(mid_depth + CAMEO_LIFT, 1.0), front, margin))
-	_robot.scale = Vector3(w, h, 1.0)
-	_robot_material.set_shader_parameter(&"pick", pick)
+	# A whole tile on the page, seen: its thing standing or its picture showing.
+	var choices: Array[Control] = []
+	var clip := Rect2()
+	var scroll := _scroll()
+	if scroll != null:
+		var window := scroll.get_global_transform()
+		clip = Rect2(window.origin, scroll.size * window.get_scale())
+	for tile: Control in _live_tiles():
+		var want: Dictionary = _tiles[tile]
+		var hole := want["hole"] as Control
+		if not tile.is_visible_in_tree() or hole.get_parent() == null:
+			continue
+		var at := hole.get_global_transform()
+		var rect := Rect2(at.origin, hole.size * at.get_scale())
+		if scroll == null or clip.encloses(rect):
+			choices.append(hole)
+	if choices.is_empty():
+		# Nothing whole here: another stage may have one, or this one later.
+		_cameo_retry_ms = now + 2000
+		return
+	_cameo = TileCameo.play(choices[randi() % choices.size()], _cameo_pick)
+	_cameo_pick = -1
+	if _cameo != null:
+		_cameo_owner = self
 
 
-## Where in `key`'s world the robot can stop and be SEEN, as a share of the way
-## across what the tile shows, or -1 for nowhere: a thing fills most of its tile,
-## and the robot behind it is behind it. Beside a thing narrower than its tile
-## (a cartridge, a case) there is a gap at each side; under a thing shorter than
-## its tile, a strip along the ground. A box with nothing in it is all free.
-func _cameo_stop(key: String, holder: Node3D) -> float:
-	var held: Dictionary = _things.get(key, {})
-	if not held.has("box"):
-		return CAMEO_STOP
-	var wide := float(holder.get_meta(&"wide", 0.0))
-	var tall := float(holder.get_meta(&"tall", 0.0))
-	if wide <= 0.0 or tall <= 0.0:
-		return -1.0
-	var fitted := rest_fit(held["box"] as AABB, str(held.get("kind", "")), wide, tall, depth_cap)
-	var span: Vector3 = fitted["span"]
-	var share := Vector2(span.x, span.y) * float(fitted["fit"]) / Vector2(wide, tall)
-	var crop: Vector4 = holder.get_meta(&"crop", Vector4(0, 0, 1, 1))
-	var size: Vector2i = TileScenes.ROBOT["size"]
-	var across := crop.z * float(TileScenes.SIZE)
-	# Beside it: in the middle of the gap on the side that faces the panel's
-	# middle, where the eye is. The other side's gap is behind its own wall to
-	# anyone not standing square in front of the tile.
-	var gap := (1.0 - share.x) * 0.5 * across
-	if gap >= size.x + 3.0:
-		var inner := (gap - size.x) * 0.5 / across
-		var cubby := holder.get_parent() as Node3D
-		if cubby != null and cubby.position.x < 0.0:
-			return (1.0 + share.x) * 0.5 + inner
-		return inner
-	# Under it: the robot's head below the thing's lowest edge.
-	var scene: Dictionary = TileScenes.ALL[int(holder.get_meta(&"scene"))]
-	var head := (float(scene["robot_y"]) + 1.0 - size.y - crop.y * float(TileScenes.SIZE)) 		/ (crop.w * float(TileScenes.SIZE))
-	if head >= 0.5 + share.y * 0.5 + 0.02:
-		return CAMEO_STOP
-	return -1.0
+func _cameo_over() -> void:
+	_cameo = null
+	if _cameo_owner == self:
+		_cameo_owner = null
+	_cameo_next_ms = Time.get_ticks_msec() + randi_range(CAMEO_EVERY_MS.x, CAMEO_EVERY_MS.y)
 
 
 ## Under each tile's picture while the picture shows (its thing not standing yet):
@@ -1619,83 +1582,8 @@ static func _hide_backdrop(art: CanvasItem) -> void:
 		back.visible = false
 
 
-static func _mid_depth(scene: Dictionary) -> float:
-	for layer: Dictionary in scene["layers"]:
-		if str(layer["name"]) == "mid":
-			return float(layer["depth"])
-	return 0.55
-
-
-func _maybe_start_cameo() -> void:
-	var now := Time.get_ticks_msec()
-	if _cameo_next_ms < 0:
-		_cameo_next_ms = now + randi_range(CAMEO_FIRST_MS.x, CAMEO_FIRST_MS.y)
-		return
-	if now < _cameo_next_ms or not scenery_on():
-		return
-	if is_instance_valid(_cameo_owner) and _cameo_owner != self:
-		return
-	# A whole tile on the page whose box is open and dressed.
-	var choices: Array[String] = []
-	var clip := Rect2()
-	var scroll := _scroll()
-	if scroll != null:
-		var window := scroll.get_global_transform()
-		clip = Rect2(window.origin, scroll.size * window.get_scale())
-	for tile: Control in _live_tiles():
-		var want: Dictionary = _tiles[tile]
-		var key := str(want["key"])
-		var cubby := _cubbies.get(key) as MeshInstance3D
-		if not is_instance_valid(cubby) or not cubby.visible:
-			continue
-		var holder := cubby.get_node_or_null("Scenery") as Node3D
-		var hole := want["hole"] as Control
-		var at := hole.get_global_transform()
-		var rect := Rect2(at.origin, hole.size * at.get_scale())
-		if holder != null and holder.visible and (scroll == null or clip.encloses(rect)) 				and _cameo_stop(key, holder) >= 0.0:
-			choices.append(key)
-	if choices.is_empty():
-		# Nothing here to walk through: another stage, or this one later, may have one.
-		_cameo_next_ms = now + 5000
-		return
-	_robot_key = choices[randi() % choices.size()]
-	_robot_stop = _cameo_stop(_robot_key, (_cubbies[_robot_key] as Node3D).get_node("Scenery") as Node3D)
-	_robot_t = 0.0
-	_cameo_owner = self
-	_robot = MeshInstance3D.new()
-	_robot.name = "RobotCameo"
-	_robot.mesh = _card_mesh
-	_robot.material_override = _robot_material_made()
-	_robot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	(_cubbies[_robot_key] as Node3D).get_node("Scenery").add_child(_robot)
-	print("[TileStage] the robot gamer walks through %s's little world" % _robot_key)
-
-
-func _end_cameo() -> void:
-	if is_instance_valid(_robot):
-		_robot.queue_free()
-	_robot = null
-	_robot_key = ""
-	if _cameo_owner == self:
-		_cameo_owner = null
-	_cameo_next_ms = Time.get_ticks_msec() + randi_range(CAMEO_EVERY_MS.x, CAMEO_EVERY_MS.y)
-
-
-static func _robot_material_made() -> ShaderMaterial:
-	if _robot_material != null:
-		return _robot_material
-	var info: Dictionary = TileScenes.ROBOT
-	var size: Vector2i = info["size"]
-	_robot_material = ShaderMaterial.new()
-	_robot_material.shader = LAYER_SHADER
-	_robot_material.set_shader_parameter(&"sheet", load(str(info["sheet"])))
-	_robot_material.set_shader_parameter(&"frames", int(info["walk"]) + int(info["look"]))
-	_robot_material.set_shader_parameter(&"cell", size)
-	_robot_material.set_shader_parameter(&"rows", Vector2i(0, size.y))
-	return _robot_material
-
-
 func _exit_tree() -> void:
+	if is_instance_valid(_cameo):
+		_cameo.queue_free()
 	if _cameo_owner == self:
-		_cameo_owner = null
-		_cameo_next_ms = Time.get_ticks_msec() + randi_range(CAMEO_EVERY_MS.x, CAMEO_EVERY_MS.y)
+		_cameo_over()

@@ -1,7 +1,7 @@
 ## The little worlds in the tiles' boxes (MenuTileStage's scenery), on their own:
 ## the eight scenes in boxes as a tile digs them, a block standing in each where a
 ## thing would, and the camera moving side to side as a head does, so the layers'
-## parallax shows. The robot gamer walks through one. Checks that every card stands
+## parallax shows. Checks that every card stands
 ## behind the thing's deepest point and inside its box, and writes every fourth frame for a video when given --out=DIR.
 ##
 ##   "$godot" --path RetroXR res://DevTools/room/tile_scenery_probe.tscn --resolution 960x540 -- --out=C:/tmp/frames
@@ -26,6 +26,8 @@ var _fails := 0
 func _ready() -> void:
 	# The start-up card covers the view; nothing here loads.
 	LoadingOverlay.suspend()
+	# The scenery is off in the menu (MenuTileStage.SCENERY_SHIPPED): on for this.
+	MenuTileStage.scenery_forced = true
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
@@ -87,16 +89,6 @@ func _make_box(i: int, flat: Vector2) -> void:
 			_fails += 1
 			print("[probe] FAIL %s/%s at %.4f m, thing back %.4f, box %.4f" % [
 				TileScenes.ALL[i]["name"], card.name, z, thing_back, DEPTH + margin])
-	if i == 0:
-		_stage._robot_stop = _stage._cameo_stop(key, holder)
-		print("[probe] the robot stops %.3f of the way across" % _stage._robot_stop)
-		if _stage._robot_stop < 0.0:
-			_fails += 1
-		_stage._robot_key = key
-		_stage._robot = MeshInstance3D.new()
-		_stage._robot.mesh = MenuTileStage._card_mesh
-		_stage._robot.material_override = MenuTileStage._robot_material_made()
-		holder.add_child(_stage._robot)
 
 
 func _place_camera() -> void:
@@ -109,8 +101,6 @@ func _place_camera() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_place_camera()
-	if not _stage._robot_key.is_empty():
-		_stage._walk_robot(delta)
 	if not _out.is_empty() and _frame % 4 == 0 and _t > 0.3:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("%s/f_%04d.png" % [_out, _frame / 4])

@@ -435,13 +435,6 @@ func _build(vr_mode: bool) -> void:
 	vbox.add_child(MenuStyle.hint("The game itself stands in front of its tile, with real depth, "
 		+ "and the one you point at lifts and turns. Each is built once, a moment after its "
 		+ "tile first comes on screen. Off shows the flat label or cover and builds nothing."))
-	_toggle_row(vbox, "Little Worlds in Tiles", AppPrefs.menu_tile_scenery, func(on: bool) -> void:
-		AppPrefs.menu_tile_scenery = on
-		AppPrefs.save_prefs()
-		print("[Graphics] little worlds in tiles: ", on))
-	vbox.add_child(MenuStyle.hint("Behind the thing in each tile, a small scene in layers of pixel "
-		+ "art: a park in spring, a farm, a lighthouse at dusk. With Live 3D the layers stand at their "
-		+ "own depths in the tile's box. Off shows the menu's plain tiles."))
 	# A headset's own choice: a desk builds as tiles come on screen already.
 	if OS.get_name() == "Android":
 		_toggle_row(vbox, "Build 3D Tiles Right Away", AppPrefs.tiles_build_now, func(on: bool) -> void:
