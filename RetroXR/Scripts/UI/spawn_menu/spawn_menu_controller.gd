@@ -273,7 +273,7 @@ func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	spawn_menu.close_requested.connect(_hide_menu)
 	spawn_menu.spawn_cartridge_requested.connect(_on_spawn_cartridge_requested)
 	spawn_menu.spawn_view().spawn_manual_requested.connect(_on_spawn_manual_requested)
-	spawn_menu.spawn_view().spawn_kavita_book_requested.connect(_on_spawn_kavita_book_requested)
+	spawn_menu.spawn_view().spawn_server_book_requested.connect(_on_spawn_server_book_requested)
 	spawn_menu.spawn_view().spawn_key_requested.connect(_on_spawn_key_requested)
 	spawn_menu.spawn_view().spawn_case_requested.connect(_on_spawn_case_requested)
 	spawn_menu.spawn_view().spawn_poster_requested.connect(_on_spawn_poster_requested)
@@ -2078,14 +2078,15 @@ func _on_spawn_manual_requested(pdf_path: String) -> void:
 	_spawn_medium(MediaTokens.make(MediaTokens.BOOK, pdf_path))
 
 
-## A book from Kavita: a downloaded file or a kavita://chapter/<id> stream, and
-## whether Kavita reads it right to left (its reading profile, or a Manga library).
-func _on_spawn_kavita_book_requested(pdf_path: String, right_to_left: bool) -> void:
+## A book from Kavita or Komga: a downloaded file or a kavita://chapter/<id> or
+## komga://book/<id> stream, and whether its server reads it right to left (Kavita's
+## reading profile or Manga library, Komga's series setting).
+func _on_spawn_server_book_requested(pdf_path: String, right_to_left: bool) -> void:
 	var book := BOOK_SCENE.instantiate() as PDFBook
 	# Set before the path, so the first load is already the right way round.
 	if right_to_left:
 		book.reading_direction = PDFBook.ReadingDirection.RIGHT_TO_LEFT
-		print("[SpawnMenu] Kavita book reads right to left: %s" % pdf_path.get_file())
+		print("[SpawnMenu] server book reads right to left: %s" % pdf_path.get_file())
 	book.pdf_path = pdf_path
 	_place_spawned(book, "book")
 

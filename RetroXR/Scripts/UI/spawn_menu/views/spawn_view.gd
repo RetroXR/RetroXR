@@ -24,7 +24,7 @@ signal spawn_cartridge_requested(rom_path: String, game_label: String, systemid:
 		options: Dictionary)
 signal spawn_manual_requested(pdf_path: String)
 ## A book from Kavita, and whether its library reads right to left (Manga).
-signal spawn_kavita_book_requested(pdf_path: String, right_to_left: bool)
+signal spawn_server_book_requested(pdf_path: String, right_to_left: bool)
 ## A NAOMI GD-ROM game's key chip, for the game at `rom_path` (its row's chip button: the game itself spawns as its
 ## disc, and a hand holds one thing at a time).
 signal spawn_key_requested(rom_path: String)
@@ -202,7 +202,12 @@ var _books_vbox: VBoxContainer = null
 ## What stays above the Books tab's scrolling list: the two sides' chips and
 ## Kavita's header, as the games' toolbar stays above the games.
 var _books_head: VBoxContainer = null
-var _kavita_browser: KavitaBrowser = null
+## The Books tab's media-server browsers (KavitaBrowser, KomgaBrowser), one per server,
+## each kept across rebuilds. Untyped on purpose: they extend MediaBrowser, which uses
+## this class's constants, and a class that named them would be a loop GDScript
+## cannot compile (an `extends` inside a cycle). Made from their scripts at run time.
+var _kavita_browser: Node = null
+var _komga_browser: Node = null
 ## The TVs tab's rows. Kept so a mod applied mid-session can add its cabinets.
 var _tvs_vbox: VBoxContainer = null
 var _videos_vbox: VBoxContainer = null
@@ -3241,12 +3246,37 @@ static func _disconnect_all(sig: Signal) -> void:
 		sig.disconnect(c["callable"])
 
 
+## The Books tab's servers, in chip order: the pref that names the side, its name,
+## its mark, the browser's script. A server's config says whether it is set up.
+func _book_servers() -> Array[Dictionary]:
+	return [
+		{"source": AppPrefs.BOOKS_KAVITA, "name": "Kavita", "mark": MenuIcons.kavita_mark(),
+			"script": "res://Scripts/UI/spawn_menu/kavita_browser.gd", "config": KavitaConfig.new()},
+		{"source": AppPrefs.BOOKS_KOMGA, "name": "Komga", "mark": MenuIcons.komga_mark(),
+			"script": "res://Scripts/UI/spawn_menu/komga_browser.gd", "config": KomgaConfig.new()},
+	]
+
+
+func _browser_of(source: String) -> Node:
+	return _kavita_browser if source == AppPrefs.BOOKS_KAVITA else _komga_browser
+
+
+func _set_browser_of(source: String, browser: Node) -> void:
+	if source == AppPrefs.BOOKS_KAVITA:
+		_kavita_browser = browser
+	else:
+		_komga_browser = browser
+
+
 func _populate_books_tab() -> void:
 	if not _books_vbox:
 		return
-	# Kept across rebuilds, so a Kavita download carries on while the tab repopulates.
-	if is_instance_valid(_kavita_browser) and _kavita_browser.get_parent() == _books_vbox:
-		_books_vbox.remove_child(_kavita_browser)
+	var servers := _book_servers()
+	# Kept across rebuilds, so a download carries on while the tab repopulates.
+	for server: Dictionary in servers:
+		var kept := _browser_of(str(server.source))
+		if is_instance_valid(kept) and kept.get_parent() == _books_vbox:
+			_books_vbox.remove_child(kept)
 	# Out now, not at the frame's end: the new row is found by this name.
 	# Above the list where the tab has a head (a suite's bare list has none).
 	var head: Control = _books_head if is_instance_valid(_books_head) else _books_vbox
@@ -3255,22 +3285,32 @@ func _populate_books_tab() -> void:
 		head.remove_child(old_chips)
 		old_chips.queue_free()
 	_clear_vbox(_books_vbox)
-	# With Kavita set up the tab has two sides, picked on a row of chips under
-	# the media's own: the books folder, and the server. Each has the page to
-	# itself (Kavita was under every book of the folder, a long scroll away).
-	var kavita := KavitaConfig.new()
-	kavita.load_config()
-	var two_sides := kavita.is_configured()
-	var on_kavita := two_sides and AppPrefs.books_source == AppPrefs.BOOKS_KAVITA
+	# With a server set up (Kavita, Komga) the tab has a side for each, picked on
+	# a row of chips under the media's own: the books folder, and the servers. Each
+	# has the page to itself (Kavita was under every book of the folder, a long
+	# scroll away).
+	var sides: Array[Dictionary] = []
+	for server: Dictionary in servers:
+		server.config.load_config()
+		if server.config.is_configured():
+			sides.append(server)
+	var two_sides := not sides.is_empty()
+	# The side shown: the last one picked, if it is still set up, else the folder.
+	var shown_source := AppPrefs.BOOKS_LOCAL
+	for server: Dictionary in sides:
+		if AppPrefs.books_source == str(server.source):
+			shown_source = str(server.source)
 	if two_sides:
 		var chips := HBoxContainer.new()
 		chips.name = "BookSources"
 		chips.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
-		for side: Array in [[AppPrefs.BOOKS_LOCAL, "On this device", null],
-				[AppPrefs.BOOKS_KAVITA, "Kavita", MenuIcons.kavita_mark()]]:
+		var chip_rows: Array = [[AppPrefs.BOOKS_LOCAL, "On this device", null]]
+		for server: Dictionary in sides:
+			chip_rows.append([server.source, server.name, server.mark])
+		for side: Array in chip_rows:
 			var chip := ChipBar.plain_chip(str(side[1]), side[2] as Texture2D, true)
 			chip.name = str(side[0])
-			chip.set_pressed_no_signal((side[0] == AppPrefs.BOOKS_KAVITA) == on_kavita)
+			chip.set_pressed_no_signal(str(side[0]) == shown_source)
 			chip.pressed.connect(func() -> void:
 				# Pressed again on the side showing: it stays on, nothing is built again.
 				if AppPrefs.books_source == str(side[0]):
@@ -3282,9 +3322,9 @@ func _populate_books_tab() -> void:
 		head.add_child(chips)
 		head.move_child(chips, 0)
 	var books: Array[Dictionary] = []
-	if not on_kavita:
+	if shown_source == AppPrefs.BOOKS_LOCAL:
 		books = RomLibrary.scan_books()
-	if on_kavita:
+	if shown_source != AppPrefs.BOOKS_LOCAL:
 		pass
 	elif books.is_empty():
 		var hint := Label.new()
@@ -3302,24 +3342,29 @@ func _populate_books_tab() -> void:
 			btn.add_theme_font_size_override("font_size", 24)
 			btn.pressed.connect(spawn_manual_requested.emit.bind(book["path"]))
 			_books_vbox.add_child(btn)
-	# Kavita's side. The browser is in the tree on either side (hidden on the
-	# folder's), so a download and its covers carry on; hidden too while Kavita
-	# is not set up.
-	if not is_instance_valid(_kavita_browser):
-		_kavita_browser = KavitaBrowser.new()
-		# A book downloaded from Kavita stands in its tile as a book of this tab does.
-		_kavita_browser.tile_host = self
-		_kavita_browser.book_selected.connect(spawn_kavita_book_requested.emit)
-		_kavita_browser.shown = on_kavita
-		_books_vbox.add_child(_kavita_browser)
-	else:
-		_kavita_browser.shown = on_kavita
-		_books_vbox.add_child(_kavita_browser)
-		_kavita_browser.refresh()
-	if is_instance_valid(_books_head):
-		_kavita_browser.pin_head(_books_head)
-	print("[SpawnView] Books: %s" % ("Kavita's side" if on_kavita else
-		("the books folder, Kavita on the other chip" if two_sides else "the books folder")))
+	# Each server's side. A browser is in the tree on either side (hidden on the
+	# folder's and on another server's), so a download and its covers carry on;
+	# hidden too while its server is not set up.
+	for server: Dictionary in servers:
+		var source := str(server.source)
+		var on_it := source == shown_source
+		var browser := _browser_of(source)
+		if not is_instance_valid(browser):
+			browser = (load(str(server.script)) as GDScript).new() as Node
+			_set_browser_of(source, browser)
+			# A book downloaded from a server stands in its tile as a book of this tab does.
+			browser.set("tile_host", self)
+			browser.connect("book_selected", spawn_server_book_requested.emit)
+			browser.set("shown", on_it)
+			_books_vbox.add_child(browser)
+		else:
+			browser.set("shown", on_it)
+			_books_vbox.add_child(browser)
+			browser.call("refresh")
+		if is_instance_valid(_books_head):
+			browser.call("pin_head", _books_head)
+	print("[SpawnView] Books: %s" % (("%s's side" % shown_source.capitalize()) if shown_source != AppPrefs.BOOKS_LOCAL else
+		("the books folder, a server on the other chips" if two_sides else "the books folder")))
 
 
 func _populate_videos_tab() -> void:

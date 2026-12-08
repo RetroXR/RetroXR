@@ -33,6 +33,7 @@ const SECTIONS: Array = [
 		["Open Sans (EPUB pages)", "The Open Sans Project Authors", "OFL 1.1"],
 		["RomM",             "RomM contributors", "AGPL v3"],
 		["Kavita (logo)",    "Kavita contributors", "GPL v3"],
+		["Komga (logo)",     "Komga contributors", "MIT"],
 		["buram (Sega CD backup RAM)", "Ian Karlsson", "MIT"],
 		["Minimal AgX (the Starlight Arcade's and the Chicago High-Rise's tonemap)", "Missing Deadlines / Benjamin Wrensch", "MIT"],
 	], "libretro-godot began as a fork of SK.Libretro.Godot by SKurdt (MIT)."],

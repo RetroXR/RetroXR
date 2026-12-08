@@ -297,12 +297,14 @@ var tile_copies_kept: int = TILE_COPIES_DEFAULT
 ## before any mod has, and a theme's mod may be switched off for a while. The
 ## menu draws the default in its place and leaves this alone.
 var menu_theme: String = ""
-## Which side of the Books tab was shown last: BOOKS_LOCAL (the books folder) or
-## BOOKS_KAVITA. Only read while Kavita is set up.
+## Which side of the Books tab was shown last: BOOKS_LOCAL (the books folder),
+## BOOKS_KAVITA or BOOKS_KOMGA. A server's side is only read while it is set up.
 const BOOKS_LOCAL := "local"
 const BOOKS_KAVITA := "kavita"
+const BOOKS_KOMGA := "komga"
+const BOOKS_SOURCES := [BOOKS_LOCAL, BOOKS_KAVITA, BOOKS_KOMGA]
 var books_source: String = BOOKS_LOCAL
-## Kavita's series and books as tiles (in a theme that has them), or as rows:
+## A media server's series and books (Kavita's, Komga's) as tiles (in a theme that has them), or as rows:
 ## the button in its header, as the games' toolbar has for games.
 var book_tiles: bool = true
 ## Whether a mod downloaded from the mod.io browser installs and switches on as
@@ -378,11 +380,11 @@ func set_book_tiles(on: bool) -> void:
 		return
 	book_tiles = on
 	var saved := save_prefs()
-	print("[Prefs] Kavita's books shown as %s%s" % ["tiles" if on else "a list", "" if saved else " (NOT saved)"])
+	print("[Prefs] Server books shown as %s%s" % ["tiles" if on else "a list", "" if saved else " (NOT saved)"])
 
 
 func set_books_source(source: String) -> void:
-	if source == books_source or source not in [BOOKS_LOCAL, BOOKS_KAVITA]:
+	if source == books_source or source not in BOOKS_SOURCES:
 		return
 	books_source = source
 	var saved := save_prefs()
@@ -758,7 +760,7 @@ func load_prefs() -> void:
 	menu_theme          = str(data.get("menu_theme", menu_theme))
 	book_tiles          = JsonStore.get_bool(data, "book_tiles", book_tiles)
 	var books := JsonStore.get_string(data, "books_source", books_source)
-	books_source = books if books in [BOOKS_LOCAL, BOOKS_KAVITA] else BOOKS_LOCAL
+	books_source = books if books in BOOKS_SOURCES else BOOKS_LOCAL
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)

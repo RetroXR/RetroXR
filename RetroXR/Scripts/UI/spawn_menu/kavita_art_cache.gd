@@ -8,12 +8,18 @@
 ## Kavita serves covers from /api/Image/*-cover and reads the key from the
 ## `apiKey` query parameter (an <img> tag cannot send a header), so the key goes
 ## in the URL as well as the header. Neither URL nor key is ever logged.
+##
+## KomgaArtCache extends this and answers the four things a server decides: its
+## cover URL (`_url_for`), the folder covers go in (`_covers_root`), the headers
+## (`_headers`) and what to call itself in the log (`_server_name`). An id is a
+## Variant: Kavita's are ints, Komga's strings.
 class_name KavitaArtCache
 extends Node
 
 
-## A cover is ready for a row: kind is "series" or "chapter".
-signal art_ready(kind: String, id: int, texture: Texture2D)
+## A cover is ready for a row: kind is "series" or "chapter" (a book, whatever
+## the server calls it).
+signal art_ready(kind: String, id: Variant, texture: Texture2D)
 
 const MAX_CONCURRENT := 4
 const DECODE_BUDGET_PER_FRAME := 4
@@ -30,7 +36,8 @@ const MAX_WAITING := 60
 static var _textures: Dictionary = {}   ## "<identity>|<kind>:<id>" -> Texture2D
 static var _order: Array[String] = []
 
-var _config: KavitaConfig
+## KavitaConfig or KomgaConfig: base_url, auth_key and auth_headers() are all it asks.
+var _config
 var _queue: Array[Dictionary] = []
 var _active: Dictionary = {}     ## key -> HTTPRequest
 var _decoding: Dictionary = {}   ## key -> WorkerThreadPool task id
@@ -49,13 +56,18 @@ var _failed_logged := false
 var _gave_up := 0
 
 
-func setup(config: KavitaConfig) -> void:
+func setup(config) -> void:
 	_config = config
 
 
+## An id the server could have given: not 0, not empty.
+static func _is_id(id: Variant) -> bool:
+	return str(id) != "" and str(id) != "0" and not (id is int and int(id) < 0)
+
+
 ## The cover if it is in memory, else null and a fetch starts; art_ready follows.
-func get_or_request(kind: String, id: int, revision: String = "") -> Texture2D:
-	if _config == null or id <= 0:
+func get_or_request(kind: String, id: Variant, revision: String = "") -> Texture2D:
+	if _config == null or not _is_id(id):
 		return null
 	var key := _key(kind, id)
 	if _textures.has(key):
@@ -76,10 +88,7 @@ func get_or_request(kind: String, id: int, revision: String = "") -> Texture2D:
 	for job: Dictionary in _queue:
 		if job.key == key:
 			return null
-	var param := "seriesId" if kind == "series" else "chapterId"
-	var url := "%s/api/Image/%s-cover?%s=%d&apiKey=%s" % [
-		_config.base_url, kind, param, id, _config.auth_key.uri_encode()]
-	_queue.append({"key": key, "kind": kind, "id": id, "url": url, "path": disk, "tries": 0})
+	_queue.append({"key": key, "kind": kind, "id": id, "url": _url_for(kind, id), "path": disk, "tries": 0})
 	if _queue.size() > MAX_WAITING:
 		_queue.pop_front()
 	return null
@@ -116,7 +125,7 @@ func _notification(what: int) -> void:
 			DirAccess.remove_absolute(http.download_file)
 			cancelled += 1
 	if cancelled > 0 or not _queue.is_empty():
-		print("[Kavita] cover cache freed: %d fetches cancelled, %d not started" % [cancelled, _queue.size()])
+		print("[%s] cover cache freed: %d fetches cancelled, %d not started" % [_server_name(), cancelled, _queue.size()])
 	_active.clear()
 	_queue.clear()
 	_retries.clear()
@@ -126,15 +135,36 @@ func _identity() -> String:
 	return (_config.base_url + "\n" + _config.auth_key).md5_text()
 
 
-func _key(kind: String, id: int) -> String:
-	return "%s|%s:%d" % [_identity(), kind, id]
+## What the server decides, for a subclass to answer. The key goes in the URL as
+## well as the header here, which Kavita's image endpoints read it from.
+func _url_for(kind: String, id: Variant) -> String:
+	var param := "seriesId" if kind == "series" else "chapterId"
+	return "%s/api/Image/%s-cover?%s=%s&apiKey=%s" % [
+		_config.base_url, kind, param, str(id), _config.auth_key.uri_encode()]
 
 
-func _disk_path(kind: String, id: int, revision: String) -> String:
-	var name := "%s_%d" % [kind, id]
+func _headers() -> PackedStringArray:
+	return _config.auth_headers()
+
+
+## The folder every server's cover folders are in.
+func _covers_root() -> String:
+	return KavitaCache.ROOT
+
+
+func _server_name() -> String:
+	return "Kavita"
+
+
+func _key(kind: String, id: Variant) -> String:
+	return "%s|%s|%s:%s" % [_covers_root(), _identity(), kind, str(id)]
+
+
+func _disk_path(kind: String, id: Variant, revision: String) -> String:
+	var name := "%s_%s" % [kind, str(id)]
 	if not revision.is_empty():
 		name += "_" + revision.md5_text().left(12)
-	return KavitaCache.ROOT.path_join(_identity()).path_join(KavitaCache.COVERS_DIR).path_join(name + ".img")
+	return _covers_root().path_join(_identity()).path_join(KavitaCache.COVERS_DIR).path_join(name + ".img")
 
 
 func _start_fetch(job: Dictionary) -> void:
@@ -158,7 +188,7 @@ func _start_fetch(job: Dictionary) -> void:
 				_on_fetch_failed(job, result, code)
 				return
 			_start_decode(job.key, job.kind, job.id, disk))
-	if http.request(job.url, _config.auth_headers()) != OK:
+	if http.request(job.url, _headers()) != OK:
 		_active.erase(job.key)
 		http.queue_free()
 		_dead[job.key] = INF
@@ -184,13 +214,13 @@ func _on_fetch_failed(job: Dictionary, result: int, code: int) -> void:
 	# would say it 40 times a page.
 	if not _failed_logged or (passing and tries >= MAX_TRIES and _gave_up % 10 == 0):
 		_failed_logged = true
-		print("[Kavita] %s cover %d not fetched (HTTP %d, result %d, go %d of %d): %s; %d given up on so far"
-			% [job.kind, job.id, code, result, tries, MAX_TRIES,
+		print("[%s] %s cover %s not fetched (HTTP %d, result %d, go %d of %d): %s; %d given up on so far"
+			% [_server_name(), job.kind, str(job.id), code, result, tries, MAX_TRIES,
 			"tried again" if passing and tries < MAX_TRIES else ("left for %d s" % int(GIVE_UP_SECONDS) if passing else "the server has none"),
 			_gave_up])
 
 
-func _start_decode(key: String, kind: String, id: int, path: String) -> void:
+func _start_decode(key: String, kind: String, id: Variant, path: String) -> void:
 	if _decoding.has(key):
 		return
 	_decoding[key] = WorkerThreadPool.add_task(_decode_task.bind(key, kind, id, path))
@@ -198,7 +228,7 @@ func _start_decode(key: String, kind: String, id: int, path: String) -> void:
 
 ## Pool thread. Kavita stores covers as PNG, JPEG or WebP, so the format is read
 ## from the bytes, never from a file name.
-func _decode_task(key: String, kind: String, id: int, path: String) -> void:
+func _decode_task(key: String, kind: String, id: Variant, path: String) -> void:
 	var img := KavitaClient.decode_image(FileAccess.get_file_as_bytes(path))
 	_decoded_mutex.lock()
 	_decoded.append({"key": key, "kind": kind, "id": id, "image": img})
@@ -226,4 +256,4 @@ func _promote_decoded() -> void:
 		_order.append(key)
 		while _order.size() > MAX_TEXTURES:
 			_textures.erase(_order.pop_front())
-		art_ready.emit(str(item.kind), int(item.id), tex)
+		art_ready.emit(str(item.kind), item.id, tex)

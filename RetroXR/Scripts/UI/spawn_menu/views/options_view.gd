@@ -210,7 +210,7 @@ func _build() -> void:
 	if OS.get_name() == "Android":
 		_build_file_server_options(_page("File Server"))
 	_build_romm_options(_page("RomM", MenuIcons.romm_mark()))
-	_build_kavita_options(_page("Kavita", MenuIcons.kavita_mark()))
+	_build_media_options(_page("Media"))
 	_build_scraper_options(_page("Scraper"))
 	_build_retroachievements_options(_page("RetroAchievements"))
 	_build_debug_options(_page("Debug"))
@@ -2219,7 +2219,7 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 			if v > 0.0:
 				cfg.cache_budget_gb = v
 				cfg.save_config()
-				KavitaCache.evict(KavitaCache.dir_for(cfg), cfg.cache_budget_bytes(), KavitaBrowser.open_book_paths(self))
+				KavitaCache.evict(KavitaCache.dir_for(cfg), cfg.cache_budget_bytes(), KavitaCache.open_book_paths(self))
 				show_usage.call())
 	vbox.add_child(usage)
 	show_usage.call()
@@ -2234,6 +2234,138 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 		print("[Kavita] test connection: %s" % res.summary)
 		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
 			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "kavita:conn"))
+	vbox.add_child(test_btn)
+
+
+## The media servers the Books tab can browse: a section for each, Kavita's and
+## Komga's, each with its own connection and download budget.
+func _build_media_options(vbox: VBoxContainer) -> void:
+	MenuStyle.section(vbox, "Kavita")
+	_build_kavita_options(vbox)
+	MenuStyle.section(vbox, "Komga")
+	_build_komga_options(vbox)
+
+
+## Komga's section, KavitaConfig's arrangement: the server, an API key (pasted, or
+## made by signing in once), a download budget and a test.
+func _build_komga_options(vbox: VBoxContainer) -> void:
+	vbox.add_child(MenuStyle.spacer(10))
+	var cfg := KomgaConfig.new()
+	cfg.load_config()
+
+	MenuStyle.menu_switch_row(vbox, "Enable Komga library", cfg.enabled,
+			"Browse and download books from Komga on the Books tab") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.enabled = on
+			cfg.save_config()
+			print("[Komga] enabled -> %s" % on))
+
+	# Lambdas capture locals by VALUE when made, so the fields go in a dictionary
+	# the handlers share, filled in once they exist.
+	var ui := {}
+	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
+	var refresh_note := func() -> void:
+		note.visible = not cfg.is_encrypted()
+		note.text = "! Unencrypted (http). Your API key, and a password you sign in with, are sent in the clear."
+
+	ui.url = _add_options_text_field(vbox, "Server URL", cfg.base_url,
+		func(text: String) -> void:
+			cfg.base_url = KomgaConfig.normalize_url(text)
+			(ui.url as LineEdit).text = cfg.base_url
+			cfg.save_config()
+			refresh_note.call())
+	vbox.add_child(note)
+	refresh_note.call()
+
+	# VRDropdown, never OptionButton: every Viewport2Din3D click fires twice.
+	var mode_drop := VRDropdown.create("Sign in with",
+		[["API Key", KomgaConfig.AUTH_KEY], ["Username + password", KomgaConfig.AUTH_PASSWORD]],
+		cfg.auth_mode, 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
+	vbox.add_child(mode_drop)
+
+	ui.key = _add_options_text_field(vbox, "API Key", cfg.auth_key,
+		func(text: String) -> void:
+			cfg.auth_key = text.strip_edges()
+			cfg.save_config()
+	, true)
+
+	ui.user = _add_options_text_field(vbox, "Username", cfg.username,
+		func(text: String) -> void:
+			cfg.username = text.strip_edges()
+			cfg.save_config())
+	# Never written anywhere: handed to KomgaClient.sign_in once and cleared.
+	ui.password = _add_options_text_field(vbox, "Password", "", func(_text: String) -> void: pass, true)
+
+	var signin_btn := Button.new()
+	signin_btn.text = "  Sign in  "
+	signin_btn.custom_minimum_size = Vector2(0, 56)
+	signin_btn.add_theme_font_size_override("font_size", 18)
+	var last_press := {"frame": -1}
+	signin_btn.pressed.connect(func() -> void:
+		# Signing in makes a key on the server, and a Viewport2Din3D click arrives twice.
+		if last_press.frame == Engine.get_process_frames():
+			return
+		last_press.frame = Engine.get_process_frames()
+		var user := (ui.user as LineEdit).text.strip_edges()
+		var password := (ui.password as LineEdit).text
+		(ui.password as LineEdit).text = ""
+		Activity.note("Signing in to Komga…", ActivityLog.Tone.BUSY, 0.0, "komga:conn")
+		var res: Dictionary = await KomgaClient.sign_in(self, cfg, user, password)
+		if res.ok:
+			cfg.save_config()
+			(ui.key as LineEdit).text = cfg.auth_key
+			Activity.note("Signed in to Komga as %s; a new API key is saved" % res.user, ActivityLog.Tone.DONE,
+				ActivityLog.NOTE_SECONDS, "komga:conn")
+		else:
+			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "komga:conn"))
+	vbox.add_child(signin_btn)
+
+	# The key row for a pasted key; username, password and Sign in otherwise. A
+	# key made by signing in still works from the key row afterwards.
+	var show_mode := func() -> void:
+		var by_password := cfg.auth_mode == KomgaConfig.AUTH_PASSWORD
+		(ui.key as LineEdit).get_parent().visible = not by_password
+		(ui.user as LineEdit).get_parent().visible = by_password
+		(ui.password as LineEdit).get_parent().visible = by_password
+		signin_btn.visible = by_password
+	mode_drop.item_selected.connect(func(id: Variant) -> void:
+		cfg.auth_mode = str(id)
+		cfg.save_config()
+		print("[Komga] sign in with -> %s" % cfg.auth_mode)
+		show_mode.call())
+	show_mode.call()
+
+	vbox.add_child(MenuStyle.hint("In Komga: your account page > API Keys. Copy a key, or sign in once "
+		+ "with your username and password: only a new API key named RetroXR is kept, and you can "
+		+ "revoke it in Komga. The account needs the file download and page streaming roles."))
+
+	# Downloaded books past this go, least recently used first (KavitaCache).
+	var usage := MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
+	var show_usage := func() -> void:
+		usage.text = "Downloaded books and covers use %s of %s" % [
+			ByteSize.human(KavitaCache.usage_bytes(true, KomgaConfig.CACHE_ROOT)),
+			ByteSize.human(cfg.cache_budget_bytes())]
+	_add_options_text_field(vbox, "Download budget (GB)", str(cfg.cache_budget_gb),
+		func(text: String) -> void:
+			var v := text.strip_edges().to_float()
+			if v > 0.0:
+				cfg.cache_budget_gb = v
+				cfg.save_config()
+				KavitaCache.evict(cfg.cache_dir(), cfg.cache_budget_bytes(), KavitaCache.open_book_paths(self))
+				show_usage.call())
+	vbox.add_child(usage)
+	show_usage.call()
+
+	var test_btn := Button.new()
+	test_btn.text = "  Test connection  "
+	test_btn.custom_minimum_size = Vector2(0, 56)
+	test_btn.add_theme_font_size_override("font_size", 18)
+	test_btn.pressed.connect(func() -> void:
+		Activity.note("Contacting Komga…", ActivityLog.Tone.BUSY, 0.0, "komga:conn")
+		var res: Dictionary = await KomgaClient.test_connection(self, cfg)
+		print("[Komga] test connection: %s" % res.summary)
+		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
+			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "komga:conn"))
 	vbox.add_child(test_btn)
 
 
