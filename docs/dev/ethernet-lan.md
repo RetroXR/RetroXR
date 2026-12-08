@@ -200,10 +200,19 @@ its header has the usage):
   the other's AVAILABLE GAMES as "Pregame (open)", it joins (2 players in party; Halo 2 renames
   a second Halo0001), and Slayer on Ivory Tower plays with both clocks and scoreboards agreeing.
 
+- **Halo: Combat Evolved**, **three and four** Xboxes on one hub (2026-12-08, `lan_probe
+  --core=xemu --count=3|4`, roots `c0`-`c3`, the probe pinning consoles 1-4): every console lists
+  the host's game, joins, and every ENLISTED PLAYERS screen shows all of them; Slayer on Battle
+  Creek plays on all. Four consoles: all at 60 fps, 100% of each one's flips reached the
+  frontend, 10-15 frames over 50 ms each in a scripted 1.5-minute match and none over 100 ms; the
+  host sent 24,306 frames (it relays to three), each client took ~14,100. The process held
+  4.2 GB (~1 GB a console). With three, a console compiling a shader cost the other two a few
+  100-140 ms frames of their own (one GL driver in one process), as with two.
+
 Not yet run: more than two GameCubes, and a GameCube and a PS2 on one hub with cores
 (the room's walk for that is tested; the cores ignore each other's frames by design),
 six PS2s inside the room itself rather than the probe, Xboxes cabled in the room
-(the walk is tested, `ethernet_tests xbox/`), more than two Xboxes, the
+(the walk is tested, `ethernet_tests xbox/`), more than four Xboxes, the
 Quest (one machine per DLL copy on Android too, untested) and an Xbox and another
 console on one hub with cores.
 
