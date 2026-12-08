@@ -251,7 +251,8 @@ func _build_body() -> void:
 	# High too on a unit that stands in a slot (label_top), which the foot of its
 	# face is inside.
 	var mount := ExpansionCatalog.mount_of(expansion_id)
-	var front_loading := mount == ExpansionCatalog.MOUNT_BELOW
+	var front_loading := mount == ExpansionCatalog.MOUNT_BELOW \
+		or ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT
 	var label_y := (s.y * 0.5 - 0.014) \
 		if front_loading or ExpansionCatalog.label_top_of(expansion_id) else (-s.y * 0.5 + 0.010)
 	# A unit that stands in the room is read from +Z, but a unit that IS a
@@ -776,7 +777,8 @@ func _build_lead() -> void:
 		_lever = _shell_node(lever_name)
 		if _lever != null:
 			_lever_rest = _lever.basis
-	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() 			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
+	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
+			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
 		_build_stand_in_led(size())
 	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
 	print("[Expansion] %s: on its own %.2f m cord to %s" % [expansion_id,
@@ -1006,6 +1008,10 @@ func _build_slot_bay(s: Vector3, media: String) -> void:
 	# what a loaded 64DD looks like and what a hand needs to pull it
 	# back out.
 	_slot.insert_depth = media_size.y * 0.2
+	# A drive on its own cord (the 1541) swallows the whole disk, its door lever
+	# turning shut across the mouth behind it, as the real one does.
+	if ExpansionCatalog.mount_of(expansion_id) == ExpansionCatalog.MOUNT_LEAD:
+		_slot.insert_depth = media_size.y * 0.5 - _SHELL_DISK_PROUD
 	# A real drive swallows the disk to a lip; the eject button is what brings
 	# it back within reach.
 	if socket != null:
@@ -1017,7 +1023,8 @@ func _build_slot_bay(s: Vector3, media: String) -> void:
 	# A shell's media anchor is the seated medium's own frame (the 1541's DiskAnchor:
 	# label up, slid in along -Z): the slot holds it that way round.
 	if anchor != null:
-		_slot.media_local_basis = (global_transform.affine_inverse() * anchor.global_transform).basis.orthonormalized() 			if anchor.is_inside_tree() else (_shell.transform * anchor.transform).basis.orthonormalized()
+		_slot.media_local_basis = (global_transform.affine_inverse() * anchor.global_transform).basis.orthonormalized() \
+			if anchor.is_inside_tree() else (_shell.transform * anchor.transform).basis.orthonormalized()
 		print("[Expansion] %s: its slot seats a medium at the shell's %s" % [expansion_id, anchor_name])
 	add_child(_slot)
 	_slot.inserted.connect(_on_media_in)
