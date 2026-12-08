@@ -83,6 +83,8 @@ const LABELS := {
 	"barrel_3_5x1_35": "a 3.5 x 1.35 mm barrel plug",
 	"barrel_5_5x2_1": "a 5.5 x 2.1 mm barrel plug",
 	"barrel_5_5x2_5": "a 5.5 x 2.5 mm barrel plug",
+	# The TurboDuo's DC IN 10V and its HES-ACA-05 (RetroXR-models nec/pc-engine/psu-duo).
+	"barrel_6_3x3_0": "a 6.3 x 3.0 mm barrel plug",
 	"eiaj_01": "a 2.35 x 0.7 mm (EIAJ-01) barrel plug",
 	"eiaj_02": "a 4.0 x 1.7 mm (EIAJ-02) barrel plug",
 	"eiaj_03": "a 4.75 x 1.7 mm (EIAJ-03) barrel plug",
@@ -149,6 +151,7 @@ const BARRELS := {
 	"3.5x1.35": "barrel_3_5x1_35",
 	"5.5x2.1": "barrel_5_5x2_1",
 	"5.5x2.5": "barrel_5_5x2_5",
+	"6.3x3.0": "barrel_6_3x3_0",
 	"EIAJ-01": "eiaj_01",
 	"EIAJ-02": "eiaj_02",
 	"EIAJ-03": "eiaj_03",

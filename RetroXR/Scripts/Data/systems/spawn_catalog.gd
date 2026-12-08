@@ -720,6 +720,14 @@ static func _items_for(systemid: String) -> Array:
 	# 32X's Model 2 spacer), never a console or a pad.
 	if _is_expansion_media(systemid):
 		var media_items := _units_carded_here(systemid) + _peripheral_rows(systemid)
+		# Except a console with the drive built in, whose row names this card's
+		# systemid among its platforms: RetroXR-models' TurboDuo (xenu.turboduo,
+		# ["tg16", "tg-cd"]) is a CD console here and a HuCard one on the PC
+		# Engine's card. No shipped row names such a card, so this adds nothing else.
+		for row: Dictionary in SystemModelRegistry.rows_for(systemid):
+			if not bool(row.get("unlisted", false)):
+				media_items.append({"kind": "system", "model_id": row.get("id", ""),
+					"label": row.get("label", "Console")})
 		return media_items + _unit_power_items(systemid)
 
 	var primitive: Array = []
