@@ -1127,7 +1127,8 @@ def write_variants(built):
                 f'"scroll": Vector2({sx}, {sy}), "depth": {layer.depth:.2f}}},')
         lines.append("\t]},")
     lines.append("]")
-    VARIANTS_GD.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # LF, as the project's scripts are (write_text writes CRLF on Windows)
+    VARIANTS_GD.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print("wrote", VARIANTS_GD.relative_to(ROOT))
 
 
