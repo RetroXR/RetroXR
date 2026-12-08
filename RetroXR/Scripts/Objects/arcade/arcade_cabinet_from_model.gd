@@ -1111,11 +1111,58 @@ func _build_doors() -> void:
 		turn.add_child(grab)
 		_door_body(turn, db)
 		grab.position = db.get_center()
-		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = db.size.max(Vector3(0.03, 0.03, 0.03))
-		col.shape = shape
-		grab.add_child(col)
+		# The grab box is the door's bounds less its return cups' mouths: on the pointer's layer, it stood in front of a coin
+		# lying in a cup, and the pointer took the door (the owner, 2026-12-08: "the open glyph is appearing so it seems that
+		# is clouding over it"). A ray into a cup goes on to what lies there.
+		var grab_box := AABB(db.position, db.size.max(Vector3(0.03, 0.03, 0.03)))
+		var pieces: Array[AABB] = [grab_box]
+		# (the cups' markers stand on the model's root, not under their door, or have gone into their coin doors' modules:
+		# every one in the cabinet within the door's bounds)
+		for cup in find_children("ReturnCup*", "Node3D", true, false):
+			var at := turn.to_local((cup as Node3D).global_position)
+			if not grab_box.grow(0.02).has_point(at):
+				continue
+			var mouth := AABB(Vector3(at.x - CUP_MOUTH.x * 0.5, at.y - 0.005, at.z - CUP_MOUTH.z),
+				Vector3(CUP_MOUTH.x, CUP_MOUTH.y, grab_box.end.z + 0.05 - (at.z - CUP_MOUTH.z)))
+			var next: Array[AABB] = []
+			for pc in pieces:
+				next.append_array(_carve(pc, mouth))
+			pieces = next
+		for pc in pieces:
+			if pc.size.x < 0.002 or pc.size.y < 0.002 or pc.size.z < 0.002:
+				continue
+			var col := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size = pc.size
+			col.shape = shape
+			col.position = pc.get_center() - db.get_center()
+			grab.add_child(col)
+
+
+## A return cup's mouth, across, up from its floor and back from its floor's middle: what is cut out of its door's grab box.
+const CUP_MOUTH := Vector3(0.07, 0.07, 0.04)
+
+
+## `box` less `hole`: up to six boxes, none overlapping, the parts of `box` outside `hole`.
+static func _carve(box: AABB, hole: AABB) -> Array[AABB]:
+	if not box.intersects(hole):
+		return [box]
+	var out: Array[AABB] = []
+	var b := box
+	var cut := box.intersection(hole)
+	if cut.position.y > b.position.y:
+		out.append(AABB(b.position, Vector3(b.size.x, cut.position.y - b.position.y, b.size.z)))
+	if cut.end.y < b.end.y:
+		out.append(AABB(Vector3(b.position.x, cut.end.y, b.position.z), Vector3(b.size.x, b.end.y - cut.end.y, b.size.z)))
+	if cut.position.x > b.position.x:
+		out.append(AABB(Vector3(b.position.x, cut.position.y, b.position.z), Vector3(cut.position.x - b.position.x, cut.size.y, b.size.z)))
+	if cut.end.x < b.end.x:
+		out.append(AABB(Vector3(cut.end.x, cut.position.y, b.position.z), Vector3(b.end.x - cut.end.x, cut.size.y, b.size.z)))
+	if cut.position.z > b.position.z:
+		out.append(AABB(Vector3(cut.position.x, cut.position.y, b.position.z), Vector3(cut.size.x, cut.size.y, cut.position.z - b.position.z)))
+	if cut.end.z < b.end.z:
+		out.append(AABB(Vector3(cut.position.x, cut.position.y, cut.end.z), Vector3(cut.size.x, cut.size.y, b.end.z - cut.end.z)))
+	return out
 
 
 ## A NAOMI GD-ROM drive's place, at the model's GdDriveAnchor (its origin on the floor under the drive's body, its

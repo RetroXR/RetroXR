@@ -167,6 +167,10 @@ func end_presenting() -> void:
 
 func _present(delta: float) -> bool:
 	var token: ArcadeToken = ArcadeToken.held_near(get_tree(), global_position) if not _hover.is_empty() else null
+	# The coin it was showing may have gone in since (spent: freed), and a freed coin passed as an ArcadeToken stopped the game
+	# (the owner, 2026-12-08, putting a yen in)
+	if not is_instance_valid(_presenting):
+		_presenting = null
 	if token != _presenting:
 		_show_token(_presenting, true)
 		_presenting = token
@@ -182,8 +186,9 @@ func _present(delta: float) -> bool:
 	return true
 
 
-static func _show_token(token: ArcadeToken, on: bool) -> void:
-	if is_instance_valid(token) and token.has_node("Mesh"):
+## (untyped: a freed token passed as an ArcadeToken fails the call itself, before the check here)
+static func _show_token(token, on: bool) -> void:
+	if is_instance_valid(token) and (token as Node).has_node("Mesh"):
 		(token.get_node("Mesh") as Node3D).visible = on
 
 
