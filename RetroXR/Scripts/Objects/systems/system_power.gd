@@ -43,9 +43,10 @@ var _inlets: Array[Node] = []
 ## differs by model in RetroXR-models (the Saturn's ACIn, the PlayStation's ACInPort,
 ## the Dreamcast's AcInAnchor, the GameCube's and Wii's DCIn, the Jaguar's and PSone's
 ## DCInPort, the Game Boy's DCPort, the Game Gear's DcInAnchor, the Super Famicom's
-## PowerInPort, the NES's AcAdapterAnchor); none is a Port of the game's.
+## PowerInPort, the NES's AcAdapterAnchor, the Neo Geo Pockets' DcPort); none is a
+## Port of the game's.
 const MODEL_INLETS: Array[String] = ["ACIn", "ACInPort", "AcInAnchor", "DCIn", "DCInPort", "DCPort",
-	"DcInAnchor", "PowerInPort", "AcAdapterAnchor", "PsuSeat"]
+	"DcInAnchor", "PowerInPort", "AcAdapterAnchor", "PsuSeat", "DcPort"]
 ## A mouth whose face is not the body's nearest: the N64's PsuSeat is the power input
 ## on the face at the front of its rear bay, which looks straight back (-Z) from well
 ## inside the shell's outline. Every other mouth faces out of the nearest face.

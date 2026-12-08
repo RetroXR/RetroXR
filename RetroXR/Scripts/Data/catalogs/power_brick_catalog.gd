@@ -254,6 +254,14 @@ static func _shipped() -> Dictionary:
 		"lynx_ac_adapter": {"label": "Lynx AC Adapter (PAG-1200)", "cord": Color8(24, 24, 26), "fits": ["atarilynx"],
 			"dc_plug": "barrel_3_5x1_35", "plug_mm": [7.9, 7.9, 33.5], "source": "atari/lynx/psu",
 			"variants": {"usa": _wart([57.0, 78.5, 66.8], [-6.0, -44.5, -25.0])}},
+		# SNK's NEOP11020 for the Neo Geo Pocket and the Pocket Color, sold in Japan only:
+		# a small desk brick (SN-9094P, 3.15 V 150 mA) fed by a figure-eight cord in its
+		# C8 inlet, its lead fixed, on an EIAJ-01 plug, center positive, in a flat
+		# right-angle head (snk/neo-geo-pocket/psu).
+		"ngp_ac_adapter": {"label": "Neo Geo Pocket AC Adapter (NEOP11020)", "cord": Color8(26, 26, 28),
+			"fits": ["ngp", "ngpc"], "dc_plug": "eiaj_01", "plug_mm": [7.0, 29.3, 19.5],
+			"source": "snk/neo-geo-pocket/psu",
+			"variants": {"jpn": _inlet([45.0, 28.5, 71.5], [-10.4, 13.5, 49.75], [1.5, 15.9, -35.35])}},
 	}
 	return _rows_cache
 
