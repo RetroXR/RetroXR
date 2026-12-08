@@ -660,17 +660,27 @@ func _rear_steps(ab: AABB, half: float) -> Array:
 		if mi == null or mi.mesh == null or not mi.is_visible_in_tree():
 			continue
 		var xf := frame.global_transform.affine_inverse() * mi.global_transform
+		# By triangle, each over every band its heights span: by vertex, a flat back panel with corners only at its top and
+		# bottom left the bands between them empty, air where the back stands.
 		for si in mi.mesh.get_surface_count():
 			var arrays := mi.mesh.surface_get_arrays(si)
-			for v: Vector3 in arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array:
-				var q := xf * v
-				if q.z >= -0.40:
+			var verts := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			var idx := arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+			var count := idx.size() if not idx.is_empty() else verts.size()
+			for t in range(0, count - 2, 3):
+				var a := xf * verts[idx[t] if not idx.is_empty() else t]
+				var b := xf * verts[idx[t + 1] if not idx.is_empty() else t + 1]
+				var c := xf * verts[idx[t + 2] if not idx.is_empty() else t + 2]
+				var zmin := minf(a.z, minf(b.z, c.z))
+				if zmin >= -0.40:
 					continue
-				var bi := clampi(int((q.y - ab.position.y) / h * REAR_BANDS), 0, REAR_BANDS - 1)
-				var bd: Array = bands[bi]
-				bd[0] = minf(bd[0], q.z)
-				bd[1] = minf(bd[1], q.x)
-				bd[2] = maxf(bd[2], q.x)
+				var b0 := clampi(int((minf(a.y, minf(b.y, c.y)) - ab.position.y) / h * REAR_BANDS), 0, REAR_BANDS - 1)
+				var b1 := clampi(int((maxf(a.y, maxf(b.y, c.y)) - ab.position.y) / h * REAR_BANDS), 0, REAR_BANDS - 1)
+				for bi in range(b0, b1 + 1):
+					var bd: Array = bands[bi]
+					bd[0] = minf(bd[0], zmin)
+					bd[1] = minf(bd[1], minf(a.x, minf(b.x, c.x)))
+					bd[2] = maxf(bd[2], maxf(a.x, maxf(b.x, c.x)))
 	var out: Array = []
 	for bi in REAR_BANDS:
 		var bd: Array = bands[bi]
