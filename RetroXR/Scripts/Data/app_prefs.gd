@@ -269,6 +269,10 @@ var tile_spawns_disc: bool = false
 ## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
 ## Off: a tile shows its flat art, the label or the cover, and nothing is built.
 var menu_live_3d: bool = true
+## A little world stands behind the thing in each tile's box, in layers at their
+## own depths, moving (Tools/art/gen_tile_scenes.py, MenuTileStage): a park in
+## spring, a farm, a lighthouse. Off: the box is the plain one, the menu's gray.
+var menu_tile_scenery: bool = true
 ## A headset builds a thing that has no saved 3D copy the moment its tile comes
 ## on screen, as a desk does, and not behind the next loading screen
 ## (MenuThumbBaker.headset_rules). On by default (2026-12-01, the player's call:
@@ -741,6 +745,7 @@ func load_prefs() -> void:
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_disc    = JsonStore.get_bool(data, "tile_spawns_disc",    tile_spawns_disc)
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
+	menu_tile_scenery   = JsonStore.get_bool(data, "menu_tile_scenery",   menu_tile_scenery)
 	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
 	tile_copies_kept    = clampi(int(data.get("tile_copies_kept", tile_copies_kept)), TILE_COPIES_LEAST, TILE_COPIES_MOST)
 	menu_theme          = str(data.get("menu_theme", menu_theme))
@@ -813,6 +818,7 @@ func _prefs_dict() -> Dictionary:
 		"game_tiles":        game_tiles,
 		"tile_spawns_disc":  tile_spawns_disc,
 		"menu_live_3d":      menu_live_3d,
+		"menu_tile_scenery": menu_tile_scenery,
 		"tiles_build_now":   tiles_build_now,
 		"tile_copies_kept":  tile_copies_kept,
 		"menu_theme":        menu_theme,
