@@ -679,6 +679,16 @@ func _offhand() -> void:
 	_ok(not pickup._rmb_down, "offhand/nothing held and nothing stowed: the right click goes on")
 	_right(pickup, false)
 
+	# What the main hand holds stays exactly where it is while the off hand peeks (to put it in a case).
+	pickup._grab_target(b)
+	pickup._catch()
+	var rest := pickup._hand_pose(1.0)
+	pickup._peek_k = 1.0
+	_ok(pickup._hand_pose(1.0).is_equal_approx(rest),
+		"offhand/the main hand's object does not move while the off hand peeks")
+	pickup._peek_k = 0.0
+	pickup._drop()
+
 	pickup.queue_free()
 	a.queue_free()
 	b.queue_free()
