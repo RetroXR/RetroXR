@@ -798,6 +798,8 @@ func _build_board_edge() -> void:
 	var along := global_basis.z.normalized()
 	var x := (along - z * along.dot(z)).normalized()
 	port.global_transform = Transform3D(Basis(x, z.cross(x), z), edge.global_position)
+	# Pulled out, the board takes the socket and the harness's plug in it along (BoardEdgeFollow).
+	BoardEdgeFollow.attach(self, port)
 
 
 ## The cabinet end of one of its own cords seated: out of sight in the grommet, and fixed there (neither it nor the

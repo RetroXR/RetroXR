@@ -211,10 +211,11 @@ static func seed_board_harness(cabinet: Node, home: Node) -> void:
 	_trim_to_exits(jc)
 
 
-## How much more cord than the straight line between where it leaves its two plugs a board's harness lead gets: enough to
-## bend, not enough to bow (cut to the sockets' distance and CORD_SPARE, the JAMMA lead stood 12 cm up off the board's edge,
-## its plug's cord leaving 6 cm from its socket).
-const HARNESS_SPARE := 0.02
+## How much more cord than the straight line between where it leaves its two plugs a board's harness lead gets: slack enough
+## to pull the board out to the door with the plug still on its edge (BoardEdgeFollow; the owner, 2026-12-08: "when the jamma
+## board is pulled out, the plug should come with it"), hanging in a loop below the run, not bowing up off the board's edge as
+## the lead cut to the sockets' distance and CORD_SPARE did.
+const HARNESS_SPARE := 0.30
 
 
 ## Once both plugs are seated (and the cabinet's end set into its wall, ArcadeCabinetFromModel._captive_seated), the cord cut
