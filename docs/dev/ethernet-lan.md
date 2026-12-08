@@ -87,6 +87,40 @@ disk it always had; only a ninth is refused. Its Memory Units and save backup
 follow the number (`XboxStorage.unit_path(..., console)`,
 `XboxHddSaves.hdd_path(console)`).
 
+## The Dreamcast (flycast)
+
+Our flycast fork (`~/libretro-cores-retroxr/flycast`, branch `retroxr`,
+`shell/libretro/ethernet_link.cpp`) gives the Broadband Adapter (HIT-0400) a third
+network service beside picoTCP and DCNet: the link bus, **link port 4** (0-3 are the
+controller sockets, as on a GameCube), protocol `ethernet`. Core options, both read
+at load: `reicast_emulate_bba = enabled` (the adapter instead of the modem) and
+`reicast_bba_link = enabled` (its port is the cable, not flycast's Internet). The
+room must pin BOTH when the adapter is seated and both off without it.
+
+- **Pacing** is the GameCube adapter's: an SH-4 scheduler event meets the bus with a
+  1 ms promise, twice per promise (1/60 s while alone); a frame lands at the SH-4
+  cycle it is stamped for, handed to the RTL8139 on the emulation thread
+  (`bba_link_deliver`). Clock rate 200 MHz. Joined when the game first brings the
+  chip up; `retro_unload_game` detaches before stopping the machine.
+- **Every console its own MAC** (SEGA's OUI `00:d0:f1`, a random tail per run; flycast
+  stock is `0c:0a:0f:0e:00:00` for every console) and its own DHCP, 10.x.y.z/8 from the
+  MAC the request carries (a savestate can bring an older MAC back).
+- **The router is inside the console too.** DHCP names 10.0.0.1 as gateway and DNS; the
+  console answers ARP for it, "no such name" to every DNS question and a TCP reset to
+  every connection, and drops anything else sent to it. Without that, Quake III waits
+  on "Configuring..." for ever, ARPing its gateway. (Dolphin and the PS2 fork do not
+  answer for their router; a GameCube or PS2 game that looks one up would hang the same way.)
+- Env: `FLYCAST_ETH_DIAG` (meets and wait per 2 s), `FLYCAST_ETH_LOG` (one decoded line
+  a frame: ARP, IP/ports, DNS names; 400 at most), `FLYCAST_ETH_AHEAD_US`,
+  `FLYCAST_ETH_DNS_ROUTER` (every name resolves to the router: an experiment).
+
+**Several Dreamcasts in one process needed a fix of their own** (fork commit
+`ca3a29395`, Windows): each copy of the DLL installs a first-in-chain vectored
+exception handler, which sees every thread's faults, so the copy loaded last caught
+the first one's fastmem faults and fail-fasted the process (`[GPF] unhandled access`)
+seconds after boot. An access violation a copy does not own now goes on to the next
+handler. Before it, two Dreamcasts could never run in the room on Windows.
+
 ## The room half
 
 | class | what it is |
@@ -209,7 +243,24 @@ its header has the usage):
   4.2 GB (~1 GB a console). With three, a console compiling a shader cost the other two a few
   100-140 ms frames of their own (one GL driver in one process), as with two.
 
-Not yet run: more than two GameCubes, and a GameCube and a PS2 on one hub with cores
+- **Two Dreamcasts** (2026-12-08, `lan_probe --core=flycast --hw=7`, flycast fork
+  `ea331c826`): Quake III Arena (USA) on both, INTERNET GAME, each gets its own lease
+  (e.g. 10.63.218.189 and 10.93.98.199), the in-console router answers its ARP and its
+  DNS (`master.id-q3a.games.sega.net`, `master.quake3arena.com`, `authorize...`,
+  `motd...`), and both reach the ARENAS browser ("No response from master server").
+  MORE > SPECIFY with console 1's address typed on console 0, then INFO: console 0
+  ARPs 10.93.98.199, console 1's own stack answers with its MAC, and the unicast UDP
+  query (27960) arrives. Both run at the game's 30 fps; each console waits ~10% of wall
+  time at the cable (`FLYCAST_ETH_DIAG`). **No Dreamcast-to-Dreamcast GAME has been
+  played**, and with these two discs none can be: Quake III on Dreamcast is a client of
+  PC servers (no host option), and Unreal Tournament will not open its network mode
+  without a GameSpy master (`master.gamespy.com`, TCP 28900: "Unable to communicate
+  with the Master Server", also with every name pointed at the router). A PC Quake III
+  server, or a GameSpy master emulator, on the hub would be the way to either.
+
+Not yet run: a Dreamcast game that one Dreamcast hosts, Dreamcasts in the room itself
+(the adapter's room object is being modelled separately), the Quest and Linux builds of
+the fork, more than two GameCubes, and a GameCube and a PS2 on one hub with cores
 (the room's walk for that is tested; the cores ignore each other's frames by design),
 six PS2s inside the room itself rather than the probe, Xboxes cabled in the room
 (the walk is tested, `ethernet_tests xbox/`), more than four Xboxes, the
@@ -217,6 +268,12 @@ Quest (one machine per DLL copy on Android too, untested) and an Xbox and anothe
 console on one hub with cores.
 
 ## Known issues
+
+- **Quake III Arena on flycast's Vulkan renderer hangs the GPU at its main menu**
+  (2026-12-08, RTX 5070 Laptop, the shipped v11 core too, adapter on or off): the
+  process dies with no log line, Windows records a LiveKernelEvent 141 (TDR). On D3D11
+  (`--hw=7`) the same run plays. The room offers flycast Vulkan, so the game crashes the
+  room there: not the cable, and not yet investigated.
 
 - **GT4 with the hardware Vulkan GS faults the GPU at the LAN car select** (nvlddmkm
   Event 13 "WIDTH CT Violation", then a reset and VK device lost). Not the cable — the

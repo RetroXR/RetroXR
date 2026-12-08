@@ -1,6 +1,6 @@
 ## Consoles on one Ethernet hub, with the real cores: GameCubes with Broadband
-## Adapters, PlayStation 2s with Network Adapters, or Xboxes (their port is the
-## console's own).
+## Adapters, PlayStation 2s with Network Adapters, Dreamcasts with Broadband
+## Adapters, or Xboxes (their port is the console's own).
 ##
 ##   "$godot" --path RetroXR --resolution 320x240 --position 20,20 \
 ##       res://DevTools/link/lan_probe.tscn -- --core=pcsx2 --count=2 \
@@ -27,6 +27,15 @@
 ## room); the probe pins `xemu_console` = i + 1 into each root's .opt itself.
 ## Console 1 then uses <root>/save/xemu/xemu/, console N <...>/console<N>/, each
 ## with a disk copied from <root>/system/xemu/ and an EEPROM (MAC) of its own.
+##
+## flycast (--core=flycast) is pinned by the probe too: `reicast_emulate_bba` and
+## `reicast_bba_link` "enabled" in each root's .opt (the room pins both when the
+## Broadband Adapter is seated). Each Dreamcast makes its own MAC per run.
+## --bba=on (adapter, not cabled: flycast's own network) and --bba=off (no
+## adapter) are the control legs.
+##
+## --hw=<retro_hw_context_type> picks the hardware API the frontend offers every
+## core (Libretro.SetPreferredHwRender: 3 OpenGL core, 6 Vulkan, 7 D3D11).
 ##
 ## The hub is what EthernetHub does when a lead is seated: one LinkConnectGroup
 ## over every console's Ethernet port. Nothing here is a shortcut past it.
@@ -64,8 +73,9 @@ const BUTTONS := {
 	"r3": 15,
 }
 ## Matches the cores: the PS2's i.LINK cable has port 0 and its Ethernet 1; a
-## GameCube's controller sockets are 0-3 and its Broadband Adapter 4.
-const ETHERNET_PORT := {"pcsx2": 1, "dolphin": 4, "xemu": 0}
+## GameCube's controller sockets are 0-3 and its Broadband Adapter 4, and so are
+## a Dreamcast's.
+const ETHERNET_PORT := {"pcsx2": 1, "dolphin": 4, "xemu": 0, "flycast": 4}
 
 var core := "pcsx2"
 var rom := ""
@@ -77,6 +87,9 @@ var cabled_at_start := true
 var status_every := 600
 ## Seconds between one console's start and the next; 0 starts them all at once.
 var stagger := 0.0
+## flycast's adapter: link (cabled to the bus), on (flycast's own network) or off.
+var bba := "link"
+var hw := -1
 
 var _consoles: Array[Node] = []
 var _masks: Array[int] = []
@@ -114,6 +127,10 @@ func _ready() -> void:
 			cabled_at_start = false
 		elif arg.begins_with("--status-every="):
 			status_every = maxi(60, int(arg.trim_prefix("--status-every=")))
+		elif arg.begins_with("--hw="):
+			hw = int(arg.trim_prefix("--hw="))
+		elif arg.begins_with("--bba="):
+			bba = arg.trim_prefix("--bba=")
 		elif arg.begins_with("--stagger="):
 			stagger = maxf(0.0, float(arg.trim_prefix("--stagger=")))
 	_want_cable = cabled_at_start
@@ -124,6 +141,9 @@ func _ready() -> void:
 	if not out_dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(out_dir)
 
+	if hw >= 0:
+		ClassDB.class_call_static("Libretro", "SetPreferredHwRender", hw)
+		print("[lan] preferred hardware API %d" % hw)
 	for i in range(count):
 		# Six PS2s bringing up six Vulkan devices in one frame has taken the
 		# process down with nothing logged; one at a time, it starts.
@@ -132,6 +152,10 @@ func _ready() -> void:
 		if core == "xemu":
 			CoreOptionsStore.merge_values("%s/c%d" % [roots, i], core,
 				{XboxStorage.CONSOLE_OPTION: str(i + 1)})
+		elif core == "flycast":
+			CoreOptionsStore.merge_values("%s/c%d" % [roots, i], core,
+				{"reicast_emulate_bba": "disabled" if bba == "off" else "enabled",
+				"reicast_bba_link": "enabled" if bba == "link" else "disabled"})
 		var obj: Object = ClassDB.instantiate("Libretro")
 		var lib: Node = obj as Node
 		add_child(lib)
