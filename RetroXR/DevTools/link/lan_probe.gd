@@ -1,5 +1,6 @@
 ## Consoles on one Ethernet hub, with the real cores: GameCubes with Broadband
-## Adapters, or PlayStation 2s with Network Adapters.
+## Adapters, PlayStation 2s with Network Adapters, or Xboxes (their port is the
+## console's own).
 ##
 ##   "$godot" --path RetroXR --resolution 320x240 --position 20,20 \
 ##       res://DevTools/link/lan_probe.tscn -- --core=pcsx2 --count=2 \
@@ -19,6 +20,13 @@
 ## that puts the adapter's socket on the bus must already be in each root's .opt
 ## -- `pcsx2_dev9_eth = "link"`, `dolphin_gc_sp1 = "15"` -- because both cores
 ## read it once, at load, which is exactly when the room pins it.
+##
+## xemu (--core=xemu) needs no adapter option: its port is always there. What it
+## does need is a CONSOLE NUMBER per machine, because the core keeps one machine
+## per number whatever folder it is started from (XboxStorage does this in the
+## room); the probe pins `xemu_console` = i + 1 into each root's .opt itself.
+## Console 1 then uses <root>/save/xemu/xemu/, console N <...>/console<N>/, each
+## with a disk copied from <root>/system/xemu/ and an EEPROM (MAC) of its own.
 ##
 ## The hub is what EthernetHub does when a lead is seated: one LinkConnectGroup
 ## over every console's Ethernet port. Nothing here is a shortcut past it.
@@ -57,7 +65,7 @@ const BUTTONS := {
 }
 ## Matches the cores: the PS2's i.LINK cable has port 0 and its Ethernet 1; a
 ## GameCube's controller sockets are 0-3 and its Broadband Adapter 4.
-const ETHERNET_PORT := {"pcsx2": 1, "dolphin": 4}
+const ETHERNET_PORT := {"pcsx2": 1, "dolphin": 4, "xemu": 0}
 
 var core := "pcsx2"
 var rom := ""
@@ -121,6 +129,9 @@ func _ready() -> void:
 		# process down with nothing logged; one at a time, it starts.
 		if stagger > 0.0 and i > 0:
 			await get_tree().create_timer(stagger).timeout
+		if core == "xemu":
+			CoreOptionsStore.merge_values("%s/c%d" % [roots, i], core,
+				{XboxStorage.CONSOLE_OPTION: str(i + 1)})
 		var obj: Object = ClassDB.instantiate("Libretro")
 		var lib: Node = obj as Node
 		add_child(lib)

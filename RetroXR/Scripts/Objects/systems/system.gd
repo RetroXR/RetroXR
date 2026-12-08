@@ -3485,9 +3485,26 @@ func expansion_ids() -> Array[String]:
 	return _expansions.ids()
 
 
-## A shell's own RJ45 socket, for a model that says it has one (a slim PS2).
+## The consoles that have an RJ45 socket on the console itself whatever shell they
+## wear, and the link-bus port their core attaches it on: every original Xbox has
+## its Ethernet port on the back (xemu's fork, port 0: ethernet-lan.md "The Xbox").
+const BUILTIN_ETHERNET_PORTS: Dictionary = {"xbox": 0}
+
+
+## The link port of this console's own RJ45 socket, or -1 when it has none (its
+## network adapter is a card, or it has no network). The model says first, so a
+## slim PS2's shell can have one a fat PS2 has not; then the console itself.
+func builtin_ethernet_link_port() -> int:
+	var from_model := _model.builtin_ethernet_port() if _model != null else -1
+	if from_model >= 0:
+		return from_model
+	return int(BUILTIN_ETHERNET_PORTS.get(systemid, -1))
+
+
+## A console's own RJ45 socket: a model that says it has one (a slim PS2), or a
+## console that always has (the Xbox).
 func _build_builtin_ethernet_port() -> void:
-	var link_port := _model.builtin_ethernet_port()
+	var link_port := builtin_ethernet_link_port()
 	if link_port < 0 or get_node_or_null("EthernetPort") != null:
 		return
 	var scene := load("res://Scenes/Objects/cables/ethernet_port.tscn") as PackedScene

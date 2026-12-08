@@ -43,9 +43,18 @@ const HDD_FILE := "xbox_hdd.qcow2"
 
 
 ## Where the running core keeps the disk it writes to: a copy it makes, on first
-## use, of the one in its system folder.
-static func hdd_path() -> String:
-	return SramPaths.core_save_dir(CORE).path_join(CORE).path_join(HDD_FILE)
+## use, of the one in its system folder. Each CONSOLE has its own (the fork's
+## `xemu_console`, XboxStorage): console 1's is the one there has always been,
+## every other's is in a folder of it, `console<N>`, with its own EEPROM.
+static func hdd_path(console: int = 1) -> String:
+	return console_dir(SramPaths.core_save_dir(CORE), console).path_join(HDD_FILE)
+
+
+## The folder console `console` keeps its disk, EEPROM and Memory Units in, under
+## the core's own save folder `core_save_dir` (<root>/save/xemu).
+static func console_dir(core_save_dir: String, console: int) -> String:
+	var dir := core_save_dir.path_join(CORE)
+	return dir if console <= 1 else dir.path_join("console%d" % console)
 
 
 ## The files a title keeps on the disk at `hdd`.

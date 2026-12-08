@@ -20,7 +20,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before it
 ## has recorded itself. Bump when adding.
-const EXPECTED_CASES := 175
+const EXPECTED_CASES := 191
 
 const TITLE := "4d530004"
 const OTHER_TITLE := "4d530051"
@@ -60,7 +60,7 @@ func _ready() -> void:
 	_group_archive()
 	_group_unit()
 	await _group_slots()
-	await _group_one_at_a_time()
+	await _group_consoles()
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_cleanup()
@@ -575,7 +575,7 @@ func _group_slots() -> void:
 		DirAccess.remove_absolute(_dir.path_join(sub))
 
 
-# ── one/ ──────────────────────────────────────────────────────────────────────
+# ── consoles/ ─────────────────────────────────────────────────────────────────
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
@@ -592,25 +592,66 @@ func _console(systemid: String, core: String) -> RetroSystem:
 	return sys
 
 
-## xemu is one machine per process, and every console writes the same hard disk
-## image: a second Xbox is refused by the ROOM, before the core has to.
-func _group_one_at_a_time() -> void:
+## xemu keeps a machine per CONSOLE NUMBER, each with its own disk, EEPROM and
+## units: a starting Xbox takes the lowest number no running Xbox holds, and only
+## a ninth is refused. Every Xbox has its RJ45 socket on the console (link port 0).
+func _group_consoles() -> void:
+	var saved_consoles: Dictionary = XboxStorage._consoles.duplicate()
+	XboxStorage._consoles.clear()
 	var first := await _console("xbox", "xemu")
 	var second := await _console("xbox", "xemu")
 	var ps2 := await _console("ps2", "pcsx2")
-	var storage: XboxStorage = second.get_node("XboxStorage")
-	_eq(storage.busy_elsewhere("xemu"), "", "one/two Xboxes may stand in a room, both off")
+	var s1: XboxStorage = first.get_node("XboxStorage")
+	var s2: XboxStorage = second.get_node("XboxStorage")
+	_eq(s2.busy_elsewhere("xemu"), "", "consoles/two Xboxes may stand in a room, both off")
+	_eq(s1.forced_options_for("xemu"), {"xemu_console": "1"}, "consoles/an Xbox alone is console 1")
+	_eq((ps2.get_node("XboxStorage") as XboxStorage).forced_options_for("pcsx2"), {},
+		"consoles/and no other core is told a console number")
+
+	s1.call("_take_console", "xemu")
 	first.is_powered_on = true
-	_ok(not storage.busy_elsewhere("xemu").is_empty(), "one/but the second cannot start while the first runs")
-	_eq((first.get_node("XboxStorage") as XboxStorage).busy_elsewhere("xemu"), "",
-		"one/and the one running is not in its own way")
-	_eq((ps2.get_node("XboxStorage") as XboxStorage).busy_elsewhere("pcsx2"), "",
-		"one/nor in any other machine's")
+	_eq(s1.console, 1, "consoles/the first one switched on takes console 1")
+	_eq(s2.busy_elsewhere("xemu"), "", "consoles/a second may start while the first runs")
+	_eq(s2.forced_options_for("xemu"), {"xemu_console": "2"}, "consoles/and is told it is console 2")
+	s2.call("_take_console", "xemu")
+	second.is_powered_on = true
+	_eq(s2.console, 2, "consoles/which it takes")
+	_eq(s1.forced_options_for("xemu"), {"xemu_console": "1"}, "consoles/the first keeps its number while it runs")
+
+	_ok(XboxHddSaves.hdd_path(1).ends_with("xemu/xemu/xbox_hdd.qcow2"),
+		"consoles/console 1's disk is the one there has always been")
+	_ok(XboxHddSaves.hdd_path(2).ends_with("xemu/xemu/console2/xbox_hdd.qcow2"),
+		"consoles/console 2's is in a folder of its own")
+	_eq(XboxStorage.unit_path("R", 0, 1, 2), "R/save/xemu/xemu/console2/memory_unit_port1b.img",
+		"consoles/and so are its Memory Units")
+	_eq(XboxStorage.unit_path("R", 2, 0), "R/save/xemu/xemu/memory_unit_port3.img",
+		"consoles/console 1's units stay where they were")
+
+	# The first goes off: the next Xbox to start takes the number it freed.
 	first.is_powered_on = false
-	ps2.is_powered_on = true
-	_eq(storage.busy_elsewhere("xemu"), "", "one/and a running PlayStation 2 holds no Xbox back")
-	ps2.is_powered_on = false
-	for sys: RetroSystem in [first, second, ps2]:
+	var third := await _console("xbox", "xemu")
+	var s3: XboxStorage = third.get_node("XboxStorage")
+	_eq(s3.forced_options_for("xemu"), {"xemu_console": "1"}, "consoles/a number is free again once its Xbox is off")
+	_eq(s2.forced_options_for("xemu"), {"xemu_console": "2"}, "consoles/while the running one keeps its own")
+
+	# Every number held by a running Xbox: the ninth is refused, in the room's words.
+	for n: int in range(1, XboxStorage.MAX_CONSOLES + 1):
+		XboxStorage._consoles[n] = s2
+	_ok(not s3.busy_elsewhere("xemu").is_empty(), "consoles/a ninth Xbox is refused")
+	_eq(s2.busy_elsewhere("xemu"), "", "consoles/and the running one is not in its own way")
+	_eq((ps2.get_node("XboxStorage") as XboxStorage).busy_elsewhere("pcsx2"), "",
+		"consoles/nor in any other machine's")
+
+	# The RJ45 socket is the console's own, on the stand-in too.
+	var port := first.get_node_or_null("EthernetPort") as EthernetPort
+	_ok(port != null and port.link_port == 0, "consoles/an Xbox has its own Ethernet socket, on link port 0")
+	_eq(first.builtin_ethernet_link_port(), 0, "consoles/and says so")
+	_eq(ps2.builtin_ethernet_link_port(), -1, "consoles/a fat PlayStation 2's is a card, not the console's")
+	_ok(ps2.get_node_or_null("EthernetPort") == null, "consoles/so it grows no socket of its own")
+
+	second.is_powered_on = false
+	XboxStorage._consoles = saved_consoles
+	for sys: RetroSystem in [first, second, third, ps2]:
 		sys.queue_free()
 	for i: int in 10:
 		await get_tree().physics_frame

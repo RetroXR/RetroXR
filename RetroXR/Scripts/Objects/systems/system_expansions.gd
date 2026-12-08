@@ -204,8 +204,7 @@ func accepts_unit(obj: Node3D, socket_id: String) -> bool:
 	var unit := obj as RetroExpansion
 	if unit == null:
 		return false
-	var model := _host.get_model()
-	if model != null and model.builtin_ethernet_port() >= 0 \
+	if _host.builtin_ethernet_link_port() >= 0 \
 			and ExpansionCatalog.ethernet_port_of(unit.expansion_id) >= 0:
 		return false
 	# The built-in unit already fills this socket.
@@ -410,8 +409,7 @@ func ids() -> Array[String]:
 ## built-in socket is neither. The units the model has built in count here too.
 func hardware_ids() -> Array[String]:
 	var out := ids()
-	var model := _host.get_model()
-	if model != null and model.builtin_ethernet_port() >= 0:
+	if _host.builtin_ethernet_link_port() >= 0:
 		var card := ExpansionCatalog.network_adapter_for(_host.systemid)
 		if not card.is_empty() and not out.has(card):
 			out.append(card)

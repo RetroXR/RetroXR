@@ -102,14 +102,21 @@ neither firmware nor saves.
 - Diagnostics below WARN are dropped by libretro-godot; the core's user-facing failures come
   as `SET_MESSAGE` + ERROR.
 
-## One Xbox at a time
+## Several Xboxes: one machine per CONSOLE NUMBER
 
-QEMU builds its machine once per process. Since `9d29e0b3c6` the first copy of the library
-loaded owns the machine and every later copy forwards to it, so sequential launches work
-(unload, load the next disc, even from a fresh temp copy) and a SECOND running console is
-refused by the core. `XboxStorage.busy_elsewhere` refuses first, in the room's words, the way
-a second Sega CD is refused. Every loaded copy stays pinned in memory (~100 MB a launch);
-reusing one temp path per core in libretro-godot would fix that and is not done.
+QEMU builds its machine once per process copy and holds its disk open. Since
+`9d29e0b3c6` the first copy loaded owned the only machine and a second running
+console was refused. Since 2026-12-07 the core keeps a machine per console
+number (`xemu_console`, 1-8): a copy loading content drives the machine of that
+console wherever it runs, parked since an earlier game (so sequential launches
+still reuse one machine), and creates one when the console has none. Console 1
+is the disk, EEPROM and units there have always been; console N keeps its own in
+`save/xemu/xemu/console<N>/`, with a disk copied from the system folder and an
+EEPROM generated for it (its own MAC: a LAN needs one per console).
+`XboxStorage` gives a starting Xbox the lowest number no running Xbox holds, so
+a lone Xbox is always console 1; only a ninth is refused. The point of it is
+system link: ethernet-lan.md "The Xbox". Every loaded copy stays pinned in
+memory (~100 MB a launch), as before.
 
 ## Saves, and how they reach RomM
 

@@ -1,13 +1,17 @@
-## XboxStorage — what an Xbox under xemu needs from the room: only one of it
-## running, its game's saves backed up once it stops, and the Memory Units in its
+## XboxStorage — what an Xbox under xemu needs from the room: which CONSOLE it
+## is, its game's saves backed up once it stops, and the Memory Units in its
 ## controllers carried to and from the files the core keeps them in.
 ##
-## ONE AT A TIME. xemu is QEMU, and QEMU builds its machine once per process:
-## every copy of the library the frontend loads forwards to the first, so a
-## second console's load is refused by the core ("only one Xbox can run at a
-## time") — and before the core learned to refuse it, two machines opened one
-## hard disk image for writing. The room says no first, in its own words, the way
-## it does for a second Sega CD.
+## WHICH CONSOLE. xemu is QEMU, and a QEMU machine is built once and holds its
+## hard disk image open, so the core keeps a machine per console number (the
+## fork's `xemu_console`, read at load): console 1 is the disk, EEPROM and units
+## there have always been, and every other number its own copies in a folder of
+## the core's save folder -- a disk copied from the system folder and an EEPROM
+## generated for it, so each console has a MAC address of its own and a LAN of
+## Xboxes can tell them apart (ethernet-lan.md "The Xbox"). A starting Xbox takes
+## the LOWEST number no running Xbox holds: one Xbox is always console 1, and a
+## second one switched on beside it is console 2, for as long as it runs. Only a
+## ninth is refused, in the room's words.
 ##
 ## THE BACKUP. An Xbox game saves to the console's hard disk, which under xemu is
 ## one qcow2 every game shares, written by the core and never handed over: no
@@ -29,6 +33,8 @@
 ##
 ##     <root>/save/xemu/xemu/memory_unit_port<N>.img     xemu_memory_unit_port<N>    top, "A"
 ##     <root>/save/xemu/xemu/memory_unit_port<N>b.img    xemu_memory_unit_port<N>b   bottom, "B"
+##
+## (console 1; console 2's are in <root>/save/xemu/xemu/console2/, and so on.)
 ##
 ## So a seated unit's own image (save/memcards/xbox_mu/<card_id>.xmu) is STAGED
 ## into that file and the option switched on, and what the console writes is
@@ -79,6 +85,18 @@ const UNIT_DRAIN_AFTER_PULL_SEC := 6.0
 ## half a second is thirty of them.
 const UNIT_RELEASE_SEC := 0.5
 
+## The core's console numbers, 1 to 8 (the fork's `xemu_console` values).
+const MAX_CONSOLES := 8
+const CONSOLE_OPTION := "xemu_console"
+
+## Console number -> the XboxStorage of the Xbox that last started as it. Only a
+## RUNNING holder keeps the number from another Xbox (_pick_console).
+static var _consoles: Dictionary = {}
+
+## The console this Xbox is while it runs, and was the last time it ran; 0 before
+## it has ever started. Kept after a stop: the backup reads that console's disk.
+var console := 0
+
 ## "<port>:<slot>" -> {card_id, pulled_at}: which unit filled which file this
 ## run. pulled_at is 0 while seated, else the wall clock of the pull.
 var _units: Dictionary = {}
@@ -103,27 +121,64 @@ static func is_xbox_core(core: String) -> bool:
 	return core.begins_with(CORE_PREFIX)
 
 
-# --- One at a time ------------------------------------------------------------
+# --- Which console ------------------------------------------------------------
 
-## Whether this machine may start. Returns "" when ok, else the reason: another
-## Xbox is running.
+## Whether this machine may start. Returns "" when ok, else the reason: every
+## console number the core has is running.
 func busy_elsewhere(core: String) -> String:
 	if not is_xbox_core(core) or not is_instance_valid(_host):
 		return ""
-	for node: Node in _host.get_tree().get_nodes_in_group(ExpansionPort.GROUP_SYSTEM):
-		var sys := node as RetroSystem
-		if sys == null or sys == _host:
-			continue
-		if sys.is_powered_on and is_xbox_core(sys.resolve_core_name()):
-			return "Another Xbox is running, and the emulator can only be one console at a time. Power it off first."
+	if _pick_console() == 0:
+		return "%d Xboxes are running, the most the emulator can be at once. Power one off first." \
+			% MAX_CONSOLES
 	return ""
+
+
+## The lowest console number no OTHER running Xbox holds, or 0 when all are held.
+func _pick_console() -> int:
+	for n: int in range(1, MAX_CONSOLES + 1):
+		var holder: Variant = _consoles.get(n)
+		if holder == null or holder == self or not is_instance_valid(holder) \
+				or not (holder as XboxStorage)._is_running():
+			return n
+	return 0
+
+
+func _is_running() -> bool:
+	return is_instance_valid(_host) and _host.is_powered_on
+
+
+## Takes this run's console number. Called as content is staged, before the
+## forced options are written and before the host counts as powered on.
+func _take_console(core: String) -> void:
+	if not is_xbox_core(core):
+		return
+	var picked := _pick_console()
+	if picked == 0:
+		push_warning("[XboxStorage] no console number free; staying console %d" % console)
+		return
+	if picked != console:
+		print("[XboxStorage] this Xbox runs as console %d (it was %d): disk %s"
+			% [picked, console, XboxHddSaves.hdd_path(picked)])
+	console = picked
+	_consoles[console] = self
+
+
+## The console number is a core option, read when the machine is created.
+func forced_options_for(core: String) -> Dictionary:
+	if not is_xbox_core(core):
+		return {}
+	var n := console if console > 0 and _consoles.get(console) == self else _pick_console()
+	return {CONSOLE_OPTION: str(maxi(n, 1))}
 
 
 # --- Memory Units -------------------------------------------------------------
 
-## Where the core keeps one slot's unit. `port` and `slot` are 0-based.
-static func unit_path(root: String, port: int, slot: int) -> String:
-	return root.path_join("save").path_join(XboxHddSaves.CORE).path_join(XboxHddSaves.CORE) \
+## Where the core keeps one slot's unit. `port` and `slot` are 0-based; `console`
+## is the core's console number (XboxHddSaves.console_dir).
+static func unit_path(root: String, port: int, slot: int, for_console: int = 1) -> String:
+	var core_save := root.path_join("save").path_join(XboxHddSaves.CORE)
+	return XboxHddSaves.console_dir(core_save, for_console) \
 		.path_join(str(UNIT_SLOTS[slot]["file"]) % (port + 1))
 
 
@@ -184,7 +239,7 @@ func _stage(dir: String, port: int, slot: int, card: XboxMuCard) -> bool:
 	var image := _unit_image(card)
 	if image.is_empty():
 		return false
-	var path := unit_path(dir, port, slot)
+	var path := unit_path(dir, port, slot, console)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -217,7 +272,8 @@ func _unit_image(card: XboxMuCard) -> PackedByteArray:
 func drain_units() -> void:
 	for key: String in _units:
 		var bits := key.split(":")
-		var data := FileAccess.get_file_as_bytes(unit_path(_unit_dir, int(bits[0]), int(bits[1])))
+		var data := FileAccess.get_file_as_bytes(
+			unit_path(_unit_dir, int(bits[0]), int(bits[1]), console))
 		# The whole tree has to walk, not only the root: this may be read while
 		# the console is half way through writing a save.
 		if data.is_empty() or not XboxMemoryUnit.is_consistent(data):
@@ -369,6 +425,7 @@ func note_started(core: String) -> void:
 		"systemid": _host.resolve_systemid(),
 		"core": core,
 		"label": _host.content_label(),
+		"console": console,
 	}
 
 
@@ -395,7 +452,7 @@ func _backup_now() -> void:
 	if rom_id <= 0:
 		return
 	run["rom_id"] = rom_id
-	run["hdd"] = XboxHddSaves.hdd_path()
+	run["hdd"] = XboxHddSaves.hdd_path(int(run.get("console", 1)))
 	_task = WorkerThreadPool.add_task(_lift.bind(run), false, "Xbox save backup")
 
 
@@ -455,6 +512,7 @@ func busy_title() -> String:
 ## Which disc this run is, then the Memory Units into their files. Not staged in
 ## a session: xemu is not a netplay core.
 func stage_for_run(dir: String, core: String) -> void:
+	_take_console(core)
 	note_started(core)
 	stage_units_before_start(dir, core)
 

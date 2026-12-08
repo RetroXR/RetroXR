@@ -44,6 +44,49 @@ Ethernet Link Cable, `"255"` nothing. Read at boot. The MAC is Nintendo's OUI an
 random bytes, made per run and never written to the config. A CoreTiming event
 (`BBALinkTick`) polls the bus with a 1 ms promise.
 
+## The Xbox (xemu)
+
+Every original Xbox has its RJ45 socket on the console, and system link (Halo's
+SYSTEM LINK PLAY, up to 16 consoles) was two of them on a crossover cable or a
+hub: no DHCP server, the console addresses itself. Our xemu fork
+(`~/libretro-cores-retroxr/xemu`, branch `retroxr`, `ui/libretro/net.c`) puts a
+client on the NIC's QEMU hub (where standalone xemu's NAT/UDP/pcap netdev goes)
+and speaks `ethernet` on **link port 0**. Frames the NIC sends are broadcast on
+the bus; frames from the bus go to the NIC, which filters on its own MAC.
+
+**The machine is never held at a tick.** QEMU free-runs on the wall clock and
+cannot be stepped, so a 1 ms main-loop timer calls `advance(now, now + 60 s, 0)`:
+it publishes its virtual clock (ns) with a horizon far ahead, so a timed peer on
+the same hub (a PS2) is never bounded by it, and requests 0, which the
+coordinator grants at once (`ceiling >= request`). A request at its own position
+would BLOCK the QEMU main loop whenever a peer's horizon trailed it. Frames are
+handed over as they arrive; their ticks are ignored. The NIC's link
+(`qmp_set_link("nvnet.0")`) is UP while the bus has another console attached,
+which the dashboard and games read as the cable.
+
+**Several Xboxes in one process.** QEMU builds one machine per process copy and
+holds its disk open, so the core used to forward every later copy to the first
+and refuse a second console. It now keeps a registry of machines BY CONSOLE
+NUMBER (core option `xemu_console`, 1-8, read at load; README "How it works"): a
+copy loading content drives that console's machine wherever it runs (parked
+since an earlier game) and creates one only when the console has none. Each copy
+of the DLL links its own glib/SDL/QEMU statically, so two machines share nothing
+but the process. Console 1 keeps `<save>/xemu/xemu/`; console N
+`<save>/xemu/xemu/console<N>/`, a disk copied from the system folder (never in
+place) and an EEPROM **generated, never copied**: a copy carries console 1's MAC,
+and two consoles with one MAC cannot talk. Each copy registers its own Win32
+window class (`SDL_RegisterApp`, video.c) for the GL path's hidden SDL window,
+or the second console's SDL would fail to register `SDL_app`.
+
+In the room, `RetroSystem.BUILTIN_ETHERNET_PORTS` (`{"xbox": 0}`) gives every
+Xbox its socket whatever shell it wears (`builtin_ethernet_link_port()`: the
+model's hook first, as a slim PS2's). `XboxStorage` picks the console number: a
+starting Xbox takes the LOWEST no running Xbox holds, pinned through
+`forced_options_for` (`xemu_console`), so one Xbox is always console 1 with the
+disk it always had; only a ninth is refused. Its Memory Units and save backup
+follow the number (`XboxStorage.unit_path(..., console)`,
+`XboxHddSaves.hdd_path(console)`).
+
 ## The room half
 
 | class | what it is |
@@ -140,9 +183,23 @@ its header has the usage):
   card copied from another console has its configuration refused ("created on
   another console") and must make its own (Name via START's on-screen keyboard).
 
+- **Halo: Combat Evolved**, two Xboxes (2026-12-07, `lan_probe --core=xemu
+  --count=2 --stagger=5`, Rev 2 XISO cut from the redump image at 0x18300000):
+  MULTIPLAYER > SYSTEM LINK PLAY on both, console 1 creates a game (Y), console 2
+  lists it ("Accepting Players") while the host is still choosing the map, joins
+  with A, both ENLISTED PLAYERS screens show both Xboxes, one countdown, and both
+  load Battle Creek Slayer: both scoreboards list both players. Both at 60 fps
+  throughout, 2,469 / 2,230 frames each way and 0 dropped; the link goes up as the
+  hub is cabled and down at detach. The probe pins `xemu_console` = i + 1 per root.
+  `XEMU_LIBRETRO_LOG` reopens the WHOLE process's stdout, so the probe's own
+  `[lan]` lines land in that file.
+
 Not yet run: more than two GameCubes, and a GameCube and a PS2 on one hub with cores
 (the room's walk for that is tested; the cores ignore each other's frames by design),
-and six PS2s inside the room itself rather than the probe.
+six PS2s inside the room itself rather than the probe, Xboxes cabled in the room
+(the walk is tested, `ethernet_tests xbox/`), more than two Xboxes, Halo 2, the
+Quest (one machine per DLL copy on Android too, untested) and an Xbox and another
+console on one hub with cores.
 
 ## Known issues
 
@@ -161,7 +218,9 @@ hub's eight sockets with facing and a seated plug outside the box, each adapter'
 on the table and seated (owner, save round trip, facing out of the console, the core's
 option on and off), a slim shell's built-in socket, a three-PS2 LAN through a hub
 (pull a spoke, then another), two GameCubes and a PS2 across two chained hubs with
-their own ports, and a card pulled out of a console taking it off the LAN and back. `cover/`: the
+their own ports, and a card pulled out of a console taking it off the LAN and back. `xbox/`: two
+Xboxes on one lead through their built-in sockets (port 0 each), pulled apart, then an Xbox and a
+PS2 on one hub (mutation-checked: without `BUILTIN_ETHERNET_PORTS` an Xbox has no socket). `cover/`: the
 two-way gate, seeding (fresh, again, over a seated card), keying against other
 sockets and N64 lids, the save record round trip and its validation; `jack/`: a
 mod shell's jack (mutation-checked: an always-open socket fails two cases).

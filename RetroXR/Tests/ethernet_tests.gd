@@ -66,6 +66,8 @@ func _ready() -> void:
 		await _test_lan_through_a_hub()
 	if _want("mixed"):
 		await _test_gamecubes_and_ps2s_share_a_hub()
+	if _want("xbox"):
+		await _test_xbox_system_link()
 	if _want("card_out"):
 		await _test_card_out_takes_the_console_off()
 	if _want("cover"):
@@ -527,6 +529,55 @@ func _test_gamecubes_and_ps2s_share_a_hub() -> void:
 		"mixed/ each console attached on its own adapter's port")
 	_eq((leads[0].held_machines() as Array).size(), 3, "mixed/ and it is joined")
 	_eq(gc_a.net_link_bus().size(), 3, "mixed/ netplay groups the GameCubes with the PlayStation 2")
+	await _clear()
+
+
+## System link, as it was played: two Xboxes and one lead between the sockets on
+## their backs (a crossover cable), and an Xbox on a hub beside a PlayStation 2.
+## The socket is the console's own on every Xbox, on xemu's link port 0.
+func _test_xbox_system_link() -> void:
+	var a := await _console("xbox", "LinkXbox_A")
+	var b := await _console("xbox", "LinkXbox_B")
+	var socket_a := a.get_node_or_null("EthernetPort") as EthernetPort
+	var socket_b := b.get_node_or_null("EthernetPort") as EthernetPort
+	_ok(socket_a != null and socket_b != null, "xbox/ every Xbox has its socket, no card needed")
+	if socket_a == null or socket_b == null:
+		await _clear()
+		return
+	_eq(socket_a.get_machine(), a, "xbox/ and the socket is the console's")
+	_eq(a.all_forced_options("xemu").get("xemu_console"), "1", "xbox/ an Xbox alone is console 1")
+	var lead := _lead("XboxLead")
+	await get_tree().process_frame
+	socket_a.pick_up_object(lead.get_node("PlugA0"))
+	socket_b.pick_up_object(lead.get_node("PlugB0"))
+	await get_tree().process_frame
+	lead._resolve()
+	_eq(_ports_of(lead.linked_machines()), {"LinkXbox_A": 0, "LinkXbox_B": 0},
+		"xbox/ one lead joins two Xboxes, each on link port 0")
+	_eq((lead.held_machines() as Array).size(), 2, "xbox/ and the pair is joined")
+	_eq(a.net_link_bus().size(), 2, "xbox/ the sweep finds the other Xbox")
+
+	_pull(socket_b)
+	await get_tree().process_frame
+	lead._resolve()
+	_eq((lead.held_machines() as Array).size(), 0, "xbox/ pulling one end leaves no LAN")
+
+	# An Xbox and a PlayStation 2 on one hub: one LAN, each on its own port.
+	var ps2 := await _cabled_console("ps2", "LinkPS2")
+	var hub := _hub()
+	var leads: Array[EthernetCable] = [_lead("XboxHubLead_A"), _lead("XboxHubLead_P")]
+	await get_tree().process_frame
+	_pull(socket_a)
+	await get_tree().process_frame
+	socket_a.pick_up_object(leads[0].get_node("PlugA0"))
+	hub.sockets()[0].pick_up_object(leads[0].get_node("PlugB0"))
+	_socket_of(ps2).pick_up_object(leads[1].get_node("PlugA0"))
+	hub.sockets()[1].pick_up_object(leads[1].get_node("PlugB0"))
+	await get_tree().process_frame
+	for l in leads:
+		l._resolve()
+	_eq(_ports_of(leads[0].linked_machines()), {"LinkXbox_A": 0, "LinkPS2": 1},
+		"xbox/ an Xbox shares a hub with a PlayStation 2, each on its own port")
 	await _clear()
 
 
