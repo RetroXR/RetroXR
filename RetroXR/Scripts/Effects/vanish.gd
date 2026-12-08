@@ -186,10 +186,15 @@ static func _bury(node: Node) -> void:
 static func _reap() -> void:
 	var start := Time.get_ticks_usec()
 	while not _graveyard.is_empty() and Time.get_ticks_usec() - start < REAP_BUDGET_USEC:
-		var node: Node = _graveyard.back()
-		if not is_instance_valid(node):
+		# Read untyped first: something on the pile can be freed by someone else
+		# (a node that frees its own helpers as it is taken apart — deleting a DS
+		# did), and assigning a freed instance to a `Node` variable is itself the
+		# error, before any validity check could run.
+		var entry: Variant = _graveyard.back()
+		if not is_instance_valid(entry):
 			_graveyard.pop_back()
 			continue
+		var node: Node = entry
 		var n := node.get_child_count()
 		if n > 0:
 			# Children first, one subtree at a time: unhooking a child from a parent
