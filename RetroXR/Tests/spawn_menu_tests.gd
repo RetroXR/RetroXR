@@ -35,6 +35,7 @@ func _ready() -> void:
 	_group_counts()
 	_group_tokens()
 	await _group_menu_grab()
+	_group_stick_click()
 	await _group_typing_hidden()
 	_group_parse_token()
 	await _group_colors()
@@ -1179,6 +1180,48 @@ func _group_typing_hidden() -> void:
 
 
 # ── grab/ — the menu is taken by a grip PRESSED on it, by an empty hand ──────
+
+## The left stick click: while a held device owns it (`disabled`: a TV remote's OK,
+## a pad's SELECT) it opens NO menu, not even the pointed object's. The object
+## branch used to run first, so a remote aimed at a set opened the set's menu on
+## every OK. Driven through a subclass recording what the click would open.
+func _group_stick_click() -> void:
+	var src := GDScript.new()
+	src.source_code = """extends "res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"
+var host: Node3D = null
+var opened: Array = []
+func _get_pointed_options_host(_p) -> Node3D:
+	return host
+func _open_options_for(h: Node3D) -> void:
+	opened.append("options:" + str(h.name))
+func _toggle_menu() -> void:
+	opened.append("menu")
+func _hide_menu() -> void:
+	pass
+func _note_menu_verb_used() -> void:
+	pass
+"""
+	_ok(src.reload() == OK, "stickclick/the recording controller compiles")
+	var menu := Node3D.new()
+	menu.set_script(src)
+	var tv := Node3D.new()
+	tv.name = &"TV"
+	menu.set("host", tv)
+	menu.call("_on_controller_button", "primary_click")
+	_eq(menu.get("opened"), ["options:TV"], "stickclick/free hand: the click opens the pointed object's menu")
+	menu.set("host", null)
+	menu.call("_on_controller_button", "primary_click")
+	_eq(menu.get("opened"), ["options:TV", "menu"], "stickclick/pointing at nothing: the spawn menu")
+	menu.set("opened", [])
+	menu.set("disabled", true)
+	menu.set("host", tv)
+	menu.call("_on_controller_button", "primary_click")
+	menu.set("host", null)
+	menu.call("_on_controller_button", "primary_click")
+	_eq(menu.get("opened"), [], "stickclick/held device owns the click: no object menu, no spawn menu")
+	tv.free()
+	menu.free()
+
 
 ## A hand carrying a console with its grip held grabbed the menu as soon as its
 ## ray crossed it, and dragged the menu off with the console (2026-11-29): the

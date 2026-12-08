@@ -593,14 +593,20 @@ func _turn_pointed_tile(dir: int) -> bool:
 
 func _on_controller_button(action_name: String) -> void:
 	if action_name == "primary_click":
+		# Disabled means the left stick click is a held device's button (a TV
+		# remote's OK, a pad's SELECT) or a game's: it opens no menu at all. The
+		# object-menu branch used to run first, so a remote aimed at a set, with
+		# the left ray still on it, opened the set's menu on every OK.
+		if disabled:
+			print("[SpawnMenu] left stick click: menu verb disabled (a held device owns it)")
+			return
 		var host := _get_pointed_options_host(_left_pointer)
 		if host:
 			HeldHint.note_on(host, &"options_point")
 			_open_options_for(host)
 			return
-		if not disabled:
-			_note_menu_verb_used()
-			_toggle_menu()
+		_note_menu_verb_used()
+		_toggle_menu()
 
 
 ## Open (or close) whatever menu this object has. An object that grew its own
