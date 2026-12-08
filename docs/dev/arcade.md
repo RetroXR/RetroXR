@@ -63,11 +63,7 @@ a ring fills, around the crosshair on desktop and at the hand in VR; an object o
 squeeze or click never carries a 1.8 m box off; a spawn hands it over directly, no ring). While it is in a hand it is **see-through**
 (`GeometryInstance3D.transparency`, dithered per instance: no sorting or blending of a huge surface, no material to swap) so the room
 behind it can be seen, **not solid** (the held layer and no mask, for the cabinet and the bay, guns and plugs that ride with it; every loose pickable's mask
-has that layer taken out, `HeldObjectPhysics`). On release the cabinet inherits the hand’s velocity and spin. **A cabinet always comes to STAND**: its centre of mass is low (`CENTER_OF_MASS_Y`, the base and the board,
-not the marquee) and, while nobody holds it, `_physics_process` turns it back upright about the horizontal at a rate proportional to
-its tilt (`right_angular_velocity`, capped), leaving its HEADING alone. Released upright it stays upright; released leaning, or let
-fall, it rights itself. The old yaw-only axis lock kept whatever tilt it was let go at, which is why it was dropped. A frozen or
-locked cabinet is never touched: the lock in the object's options still pins it where it stands. Origin on the floor at the centre of the base, front toward +Z,
+has that layer taken out, `HeldObjectPhysics`). On release the cabinet inherits the hand’s velocity and spin. Gravity and contacts act on its low center of mass. Origin on the floor at the centre of the base, front toward +Z,
 0.66 x 1.80 x 0.87 m.
 
 ## The module contract (`ArcadeProfiles.CONTRACT_VERSION` = 1)
@@ -873,7 +869,7 @@ toward its top. `gen_arcade_cabinet.gd _cap`; the control module still finds onl
 The floor rectangle (`GroundPlacement`, 2026-10-24: aim a held cabinet at the floor and a release stood it there, upright, facing
 the player) and the see-through ghost while held or moving (`_set_ghost_materials`, a screen-space dither) were removed at the
 owner's request: a cabinet now behaves like any other object in the hand and falls where it is let go. It keeps its low center of
-mass, its spin damping and the controller that turns it back upright while nobody holds it (`_physics_process`).
+mass and spin damping.
 `ground_footprint` / `FOOTPRINT_META` stay as the description of the form's base (the form tests read them).
 
 ## The cabinet follows the game in its bay (2026-10-22)

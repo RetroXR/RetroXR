@@ -197,73 +197,6 @@ func _process(delta: float) -> void:
 ## Where a cabinet's weight is, up from the floor: the heavy base and the board and PSU in the bay,
 ## not the marquee. Low, so it resists tipping by itself.
 const CENTER_OF_MASS_Y := 0.40
-## How fast the controller turns a tilted cabinet back upright: the fraction of the tilt it
-## corrects each second, and the most it turns at, radians a second.
-const RIGHT_RATE := 5.0
-const RIGHT_MAX := 3.0
-## Under this much tilt (radians, a fifth of a degree) it is upright and the controller rests.
-const UPRIGHT_EPS := 0.0035
-## The controller takes hold of a cabinet leaning more than this (radians, two degrees) and lets go once it is back
-## within RELEASE_TILT (half a degree). Under that the floor and the cabinet's own low weight settle it, on whichever
-## edge its base boxes (never dead flat) put it.
-const ENGAGE_TILT := 0.035
-const RELEASE_TILT := 0.0087
-
-## Whether the controller is turning the cabinet upright now.
-var _righting := false
-
-
-## Whether the controller has hold of the cabinet (for the tests).
-func is_righting() -> bool:
-	return _righting
-
-
-## While nobody holds it, a cabinet tends to STAND: released upright it stays upright; released
-## leaning, or let fall, it turns back up about the horizontal. Its heading (the turn about UP) is
-## left alone, the player's to choose. A hand, a frozen or locked cabinet is never touched.
-##
-## It must also let the body SLEEP, so it only takes hold of a real lean. A velocity written wakes a Jolt body, and
-## this used to write one every tick, even upright (stripping the solver's residual turn) and against a floor holding
-## the cabinet a fraction of a degree off, where it rocked one NAOMI cabinet from one edge of its base to the other
-## (0.2 to 0.65 degrees) for good. Four cabinets in the Starlight Arcade never slept, crept micrometres a frame and kept
-## every light reaching them redrawing its shadow (2026-11-17, performance.md "What redraws the shadows").
-func _physics_process(_delta: float) -> void:
-	var body := get_parent() as RigidBody3D
-	if body == null:
-		return
-	if body.freeze or body.sleeping:
-		return
-	if body.has_method("is_picked_up") and bool(body.call("is_picked_up")):
-		_righting = false
-		return
-	var up := body.global_transform.basis.y
-	var tilt := up.angle_to(Vector3.UP)
-	if not _righting:
-		if tilt < ENGAGE_TILT:
-			return
-		_righting = true
-	elif tilt < RELEASE_TILT:
-		_righting = false
-		return
-	var w := right_angular_velocity(up, body.angular_velocity)
-	if not w.is_equal_approx(body.angular_velocity):
-		body.angular_velocity = w
-
-
-## The angular velocity that stands a body upright: `up` is the body's own up, `current` what it
-## turns at now. The turn about the world's UP is kept (a spin the player gave it); the rest is
-## the correction toward upright, proportional to the tilt and capped. Pure, for the tests.
-static func right_angular_velocity(up: Vector3, current: Vector3) -> Vector3:
-	var yaw := Vector3.UP * current.dot(Vector3.UP)
-	var tilt := up.angle_to(Vector3.UP)
-	if tilt < UPRIGHT_EPS:
-		return yaw
-	var axis := up.cross(Vector3.UP)
-	if axis.length_squared() < 1e-8:
-		axis = Vector3.RIGHT          # upside down: any horizontal axis will do
-	return yaw + axis.normalized() * minf(tilt * RIGHT_RATE, RIGHT_MAX)
-
-
 ## The modules of one kind (ArcadeProfiles.KIND_*), for the probe and the tests.
 func modules_of_kind(kind: StringName) -> Array[ArcadeModule]:
 	var out: Array[ArcadeModule] = []
@@ -1076,11 +1009,7 @@ func attach_to_host(host: Node3D) -> void:
 	_input.first_use.connect(func(kind: StringName) -> void:
 		if is_instance_valid(host) and host.has_method("attract_first_use"):
 			host.call("attract_first_use", kind))
-	# A cabinet is meant to be MOVED: it can be picked up and carried like any machine, and it
-	# always comes to STAND: its weight is low (a heavy base), and while nobody holds it a gentle
-	# controller turns it back upright about the horizontal, leaving its heading alone
-	# (_physics_process). The old yaw-only axis lock kept whatever tilt it was let go at.
-	# (The lock in the object's options still pins it where it stands.)
+	# The heavy base keeps the center of mass low during ordinary rigid-body motion.
 	if host is RigidBody3D:
 		var body := host as RigidBody3D
 		body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM

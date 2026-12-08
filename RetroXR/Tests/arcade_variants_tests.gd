@@ -27,7 +27,7 @@
 ##   shooting/   the gun cabinets are wide, with a big STRAIGHT screen (a gun held up to it must not walk in)
 ##   holster/    a gun let go goes back in its holster
 ##   neogeo/     the MVS game is a plastic cassette, the MVS a rectangular unit with the slot the cassette stands in
-##   stand/      a cabinet comes to stand: released upright it stays, released leaning it rights itself
+##   stand/      a cabinet comes to stand: released upright it stays, released in free space it keeps its tilt
 ##   seat/       each cabinet takes the board of ITS system, and gives the game up when it is pulled
 ##   art/        a board in the bay dresses the cabinet in the game's wheel and cover, and pulling it undresses it
 ##   card/       what the spawn card offers for each of the cabinets' systems
@@ -1280,21 +1280,6 @@ func _group_card() -> void:
 # --- stand ---------------------------------------------------------------------
 
 func _group_stand() -> void:
-	# The pure half: what turns a tilted body upright, and what it leaves alone.
-	var upright := RetroSystemModelArcadeCabinet.right_angular_velocity(Vector3.UP, Vector3(0, 1.5, 0))
-	_ok(upright.is_equal_approx(Vector3(0, 1.5, 0)), "stand: an upright cabinet is left alone, and so is a spin about UP")
-	var lean := Basis(Vector3.RIGHT, 0.5).y
-	var w := RetroSystemModelArcadeCabinet.right_angular_velocity(lean, Vector3.ZERO)
-	_ok(w.length() > 0.5 and absf(w.y) < 1e-4, "stand: a leaning one is turned about the horizontal, not the heading")
-	# Turning by w moves its up toward the world's up.
-	var after := (Basis(w.normalized(), w.length() * 0.05) * lean).normalized()
-	_ok(after.angle_to(Vector3.UP) < lean.angle_to(Vector3.UP), "stand: and the turn is TOWARD upright, not away")
-	var far := RetroSystemModelArcadeCabinet.right_angular_velocity(Basis(Vector3.RIGHT, 1.4).y, Vector3.ZERO)
-	_ok(far.length() <= RetroSystemModelArcadeCabinet.RIGHT_MAX + 1e-4, "stand: and it never spins faster than its cap")
-	var flipped := RetroSystemModelArcadeCabinet.right_angular_velocity(Vector3.DOWN, Vector3.ZERO)
-	_ok(flipped.length() > 0.5, "stand: even upside down it turns, about some horizontal axis")
-
-	# The physical half: a body on a floor, let go leaning and turned.
 	var ground := StaticBody3D.new()
 	ground.collision_layer = 1
 	var col := CollisionShape3D.new()
@@ -1317,24 +1302,15 @@ func _group_stand() -> void:
 		and sys.center_of_mass.y > 0.2 and sys.center_of_mass.y < 0.6,
 		"stand: its weight is low, in the base (%.2f m up)" % sys.center_of_mass.y)
 	_ok(not sys.axis_lock_angular_x and not sys.axis_lock_angular_z, "stand: and nothing locks it at the tilt it was let go at")
-	var heading := Basis(Vector3.UP, 0.9)
-	sys.global_transform = Transform3D(heading * Basis(Vector3.RIGHT, 0.45) * Basis(Vector3.BACK, -0.25), Vector3(0, 0.6, 0))
-	sys.angular_velocity = Vector3.ZERO
-	await _wait(240)
-	var tilt := sys.global_transform.basis.y.angle_to(Vector3.UP)
-	_ok(tilt < 0.02, "stand: let go leaning, it stands again (%.4f rad off)" % tilt)
-	var fwd := sys.global_transform.basis.z
-	var yaw := atan2(fwd.x, fwd.z)
-	_ok(absf(angle_difference(yaw, 0.9)) < 0.25, "stand: and still faces the way it was turned (%.2f rad)" % yaw)
-	# The controller itself, with gravity out of it (a base on a floor rights a body by weight alone, which
-	# would hide it): a body leaning in mid-air is turned upright by the controller and nothing else.
+	# A tilted cabinet at rest in free space must keep its release orientation.
 	sys.gravity_scale = 0.0
-	sys.global_transform = Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, 0.6), Vector3(5, 3, 5))
+	sys.global_transform = Transform3D(Basis(Vector3.RIGHT, 0.6), Vector3(5, 3, 5))
 	sys.angular_velocity = Vector3.ZERO
 	sys.linear_velocity = Vector3.ZERO
-	await _wait(240)
-	var floating := sys.global_transform.basis.y.angle_to(Vector3.UP)
-	_ok(floating < 0.02, "stand: with no gravity to help it, the controller alone stands it up (%.4f rad off)" % floating)
+	sys.sleeping = false
+	await _wait(30)
+	_ok(absf(sys.global_basis.y.angle_to(Vector3.UP) - 0.6) < 0.01,
+		"stand: a tilted cabinet retains its orientation in free space")
 	sys.gravity_scale = 1.0
 	# Let go upright, it stays upright.
 	sys.global_transform = Transform3D(Basis(Vector3.UP, 0.3), Vector3(0, 0.6, 0))
@@ -1377,31 +1353,6 @@ func _group_stand() -> void:
 			slept = true
 			break
 	_ok(slept, "stand: held a degree off upright, it does not push and sleeps there")
-	# A visible lean held the same way is never given up on.
-	sys.global_transform = Transform3D(Basis(Vector3.RIGHT, 0.09), Vector3(0, 0.62, 0))
-	sys.sleeping = false
-	slept = false
-	for i in 240:
-		await get_tree().physics_frame
-		if sys.sleeping:
-			slept = true
-			break
-	_ok(not slept, "stand: but held five degrees off, it keeps turning it up")
-	# Rocking on its base from one edge to the other (0.2 and 0.65 degrees, turn about, as a NAOMI cabinet in the
-	# Starlight Arcade did for good): the controller pushed it off each edge onto the other. It must not take hold.
-	var model: Node = null
-	for c in sys.get_children():
-		if c.has_method("is_righting"):
-			model = c
-	var rocking := Vector3(5, 3, 5)
-	sys.gravity_scale = 0.0
-	var took_hold := false
-	for i in 90:
-		sys.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(0.2) if i % 2 == 0 else deg_to_rad(-0.65)), rocking)
-		await get_tree().physics_frame
-		took_hold = took_hold or (model != null and bool(model.call("is_righting")))
-	_ok(model != null and not took_hold, "stand: rocking on its base a fraction of a degree, it is left alone")
-	sys.gravity_scale = 1.0
 	sys.axis_lock_angular_x = false
 	sys.axis_lock_angular_z = false
 	# A frozen one is not touched.
