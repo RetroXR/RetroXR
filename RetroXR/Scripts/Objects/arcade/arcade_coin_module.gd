@@ -325,6 +325,17 @@ func _lie_in_cup(coin: MeshInstance3D) -> void:
 	token.name = "ReturnedToken"
 	token.freeze = true
 	token.release_mode = XRToolsPickable.ReleaseMode.UNFROZEN
+	# It lies inside the cabinet's own collision (the cup is a pocket in it): held still there and touching it, it pushed the
+	# cabinet off itself for as long as it lay there, and a cabinet standing on the floor slid and rose (the owner, 2026-12-08:
+	# "sometimes the cabinet rather floats around"). Not against the cabinet it lies in until a hand takes it out.
+	var machine: Node = self
+	while machine != null and not machine is PhysicsBody3D:
+		machine = machine.get_parent()
+	if machine != null:
+		token.add_collision_exception_with(machine)
+		token.picked_up.connect(func(_by: Variant) -> void:
+			if is_instance_valid(token) and is_instance_valid(machine):
+				token.remove_collision_exception_with(machine), CONNECT_ONE_SHOT)
 	_cup_tokens.append(token)
 	while _cup_tokens.size() > CUP_MAX:
 		var old: ArcadeToken = _cup_tokens.pop_front()

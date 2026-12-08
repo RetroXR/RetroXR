@@ -82,6 +82,12 @@ const SCRIPT_DRAWER := "res://Scripts/Objects/widgets/vr_drawer.gd"
 ## (ArcadeBayModule.hide_seated_media). The game's JAMMA lead runs from the harness (JammaLead, captive) to the board's edge
 ## connector (JammaEdge, its plug coming down from JammaEdgeAim, laid on a fresh cabinet: NaomiHookup.seed_board_harness).
 @export var builtin_board := false
+## With builtin_board: the model's board is the game board itself (a mod gives the cabinet's games a cartridge body that is
+## this board: ModApi.add_cart_bodies). The model's `JammaBoard` and its levers (`DipSw*`) are hidden, and the game board
+## seated on the CartSeat shows where they were, so pulling the game out takes the board off the wall (the owner,
+## 2026-12-08: "when i pull out the jamma board it should come with it"). False: the seated board is hidden and the
+## model's stands for it.
+@export var board_is_game := false
 ## The cabinet's collision, box by box, in the model's frame (meters): when given, the whole of it, in place of the
 ## generic shell's boxes (which stood a slab across a low bay's tray and walls in front of its doors). A models repo
 ## item makes the list from its own mesh (naomi-universal's tools/collision_boxes.py).
@@ -262,6 +268,13 @@ func _build_lift_offs() -> void:
 				_cash_zone = zone
 				_cash_source = part
 			zone.preview_rail = CASH_RAIL
+			# The box's collision is hollow (a floor and walls, CashPhysics: coins lie inside it), and a slot sees an object
+			# arrive only when the object's shapes reach its grab sphere: a sphere the size of a plug's, at the box's middle,
+			# met none of them, so a box let go at its place was never taken and fell loose in the cabinet, shoving it (the
+			# owner, 2026-12-08: "when i put the coin box in the cabinet, it falls through"). Out to the nearest wall.
+			if part.mesh != null:
+				var size := part.mesh.get_aabb().size
+				zone.grab_distance = maxf(zone.grab_distance, minf(size.x, minf(size.y, size.z)) * 0.5 + 0.02)
 		if zone.picked_up_object != null:
 			_dress_lift_off(zone.picked_up_object, part, out)
 		for c in get_tree().get_nodes_in_group(PortCover.group_for(socket)):
@@ -1270,12 +1283,24 @@ func _build_bay() -> void:
 	holder.add_child(mount)
 	var seat_at := _part("CartAnchor") if builtin_board else null
 	if builtin_board:
-		m.set("hide_seated_media", true)
+		m.set("hide_seated_media", not board_is_game)
+		if board_is_game:
+			var drawn := _part("JammaBoard")
+			if drawn != null:
+				drawn.visible = false
+			for lever in _model.find_children("DipSw*", "Node3D", true, false) if _model != null else []:
+				(lever as Node3D).visible = false
 	# In the cabinet's frame: a world basis here was right only for a cabinet built facing the world's -Z. One built already
 	# turned (every cabinet a saved room restores) got a mount turned back by its own heading, and the board seated yawed in it
 	# (the owner, 2026-11-13, after several "fixed"s that were all tested on cabinets built at 0 degrees).
+	var seat_pos := (seat_at if seat_at != null else anchor).global_position
+	# A game board that is the drawn board stands where it is drawn: its middle on the drawn board's (a body is centered on its
+	# own bounds), not on the anchor, which the model puts on the board's face.
+	var drawn := _part("JammaBoard") as MeshInstance3D if builtin_board and board_is_game else null
+	if drawn != null and drawn.mesh != null:
+		seat_pos = drawn.global_transform * drawn.mesh.get_aabb().get_center()
 	mount.global_transform = Transform3D(global_basis * Basis(Vector3.UP, deg_to_rad(bay_yaw_deg)) * Basis(Vector3.BACK, deg_to_rad(bay_roll_deg)),
-		(seat_at if seat_at != null else anchor).global_position)
+		seat_pos)
 	if tray != null and tray_travel > 0.0:
 		var tb := _mesh_bounds_in(tray, m)
 		_tray_body(tray)

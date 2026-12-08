@@ -311,6 +311,13 @@ A machine that is on changes when it goes off. A cabinet spawned as yours keeps 
 the player alone or the host of a shared room makes the change; the others receive the new cabinet.
 `SystemModelRegistry.cabinet_for_romset` answers which row claims a set (the first registered wins).
 
+A cabinet whose model draws its own JAMMA board can make that board the game: give its games the board as their
+cartridge body (`api.add_cart_bodies("arcade", {...})`, its `choose` claiming the romset and its clones) and set
+`builtin_board = true` and `board_is_game = true` on the scene's `ArcadeCabinetFromModel`. The cabinet then seats no
+bay unit, hides its drawn `JammaBoard` (and its `DipSw*` levers), and holds the game board in its own slot with its
+middle where the drawn board's middle is, so the board shows in the spawn menu and in a hand, and leaves the wall
+with the game (the Konami TMNT cabinets, `xenu.tmnt` and `xenu.tmnt2`).
+
 ### A cabinet from a model, and arcade boards' looks
 
 A cabinet modeled elsewhere (a GLB) does not need hand-placed modules: give its scene's root
