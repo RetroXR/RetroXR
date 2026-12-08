@@ -2007,9 +2007,20 @@ func rebuild_system(sys: RetroSystem, model_id: String, morph_origin: String = "
 	spawned[sys_id] = made
 	# The machine first (its board, its cards), then whatever named it (its leads, a lid on it).
 	_restore_entry(root, sys_id, spawned, entries)
+	var relinked_jamma := false
+	# The harness lead of a cabinet that plays on its own board (from its harness onto the board's edge,
+	# NaomiHookup.BOARD_JAMMA_EDGE) goes with it to a machine that has no such board: the Morphing Arcade Cabinet's board
+	# plays from its bay unit, and the lead would hang from its harness by one end.
+	var has_edge := made.get_model() != null 		and made.get_model().find_child(NaomiHookup.BOARD_JAMMA_EDGE, true, false) != null
 	for id: int in spawned:
 		if id != sys_id and _mentions(entries[id], sys_id):
+			var script := (spawned[id] as Node).get_script() as Script
+			var jamma_lead := script != null and script.resource_path.ends_with("jamma_cable.gd")
+			if jamma_lead and not has_edge:
+				(spawned[id] as Node).queue_free()
+				continue
 			_restore_entry(root, id, spawned, entries)
+			relinked_jamma = relinked_jamma or jamma_lead
 	# A cabinet that plays on its own board takes no bay unit (ArcadeCabinetFromModel.builtin_board): the board comes
 	# out of the old one's unit into the new cabinet's own slot, and the unit goes.
 	var old_bay := _resolve_ref(root, spawned, rec.get("bay")) as ArcadeBayUnit
@@ -2019,6 +2030,15 @@ func rebuild_system(sys: RetroSystem, model_id: String, morph_origin: String = "
 			old_bay.slot.drop_object()
 			made.restore_cartridge(board)
 		old_bay.queue_free()
+	# A cabinet that plays on its own board comes with the harness on its edge (RetroSystemModelArcadeCabinet
+	# ._seed_board_harness), which a restore leaves to the save: when the old machine had none to give it (a JAMMA lead
+	# that was on it is seated on the new one above, a frame or so later, and must not get a second).
+	var model := made.get_model()
+	if model != null and model.has_method("_seed_board_harness") and not relinked_jamma:
+		var edge := model.find_child(NaomiHookup.BOARD_JAMMA_EDGE, true, false) as Port
+		var harness := model.find_child(NaomiHookup.CAB_JAMMA, true, false) as Port
+		if edge != null and not edge.has_snapped_object() and (harness == null or not harness.has_snapped_object()):
+			model.call("_seed_board_harness")
 	_restore_rope_layouts(made, rec)
 	_hold_still_group(root, held)
 	_let_go(held)
