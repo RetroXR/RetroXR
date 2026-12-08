@@ -1111,6 +1111,17 @@ func is_lid_open() -> bool:
 ## The board (or cassette) went into the bay: dress the cabinet in its art (system.gd
 ## `_on_cartridge_inserted`, which every drop, restore and re-dock reaches).
 func on_media_inserted(cart: Node) -> void:
+	_pending_swap = ""
+	var swap := _swap_target(cart)
+	if not swap.is_empty():
+		var host := get_parent()
+		if host != null and bool(host.get("is_powered_on")):
+			# Never under a running core, as a form: when the machine goes off (on_power_off).
+			_pending_swap = swap
+			print("[ArcadeCabinet] becoming '%s' waits: a core is running" % swap)
+		else:
+			_swap_to.call_deferred(swap)
+			return
 	_strip_game()
 	if cart == null or not cart.has_method("get_rom_path"):
 		print("[ArcadeCabinet] media inserted with no ROM path (%s): the cabinet's own form" % str(cart))
@@ -1139,6 +1150,7 @@ func on_media_inserted(cart: Node) -> void:
 
 ## The board left: the plain cabinet again, with its title, in its own form.
 func on_media_cleared() -> void:
+	_pending_swap = ""
 	_strip_game()
 	_request_form(_base_spec)
 
@@ -1152,6 +1164,54 @@ func _strip_game() -> void:
 	_strip_art()
 	_watch_descriptors = false
 	apply_game_profile(null)
+
+
+# ── a cabinet built for the game ─────────────────────────────────────────────
+
+## A cabinet asked for while a core ran (on_media_inserted): the machine becomes it when it goes off.
+var _pending_swap := ""
+
+
+## The model this machine becomes for the board `cart`, or "" to stay. The Morphing Arcade Cabinet becomes the
+## cabinet a mod built for the game (a row's `romsets`, SystemModelRegistry.cabinet_for_romset); a cabinet it
+## became turns into the one built for the next game, or back into what it was (RetroSystem.morph_origin) for a
+## game no cabinet claims. A cabinet spawned as itself keeps its form whatever goes in. Only where the room is
+## decided: alone, or the host of a shared one, whose new machine reaches the others as a spawn.
+func _swap_target(cart: Node) -> String:
+	var host := get_parent() as RetroSystem
+	if host == null or cart == null or not cart.has_method("get_rom_path"):
+		return ""
+	if NetworkManager.is_active() and not NetworkManager.is_host():
+		return ""
+	if not ArcadeProfiles.is_arcade_system(str(cart.get("systemid"))):
+		return ""
+	var claimant := SystemModelRegistry.cabinet_for_romset(str(cart.call("get_rom_path")))
+	var mine := str(SystemModelRegistry.resolve(host.model_id, host.systemid).get("id", host.model_id))
+	if claimant == mine:
+		return ""
+	if mine == SystemModelRegistry.MORPHING_CABINET:
+		return claimant
+	if not host.morph_origin.is_empty():
+		return claimant if not claimant.is_empty() else host.morph_origin
+	return ""
+
+
+## Become `model_id` (ScenePersistence.rebuild_system), its assets loaded first so the frame does not wait on them.
+func _swap_to(model_id: String) -> void:
+	var host := get_parent() as RetroSystem
+	if host == null or not host.is_inside_tree() or bool(host.get("is_powered_on")):
+		return
+	var mine := str(SystemModelRegistry.resolve(host.model_id, host.systemid).get("id", host.model_id))
+	# Back to where it came from: it is that again. Otherwise it remembers the Morphing Cabinet it started as.
+	var origin := "" if model_id == host.morph_origin else (host.morph_origin if not host.morph_origin.is_empty() else mine)
+	for path: String in SystemModelRegistry.resolve(model_id, host.systemid).get("requires", []):
+		await ModelWarmer.acquire(path)
+	if not is_instance_valid(host) or not host.is_inside_tree() or bool(host.get("is_powered_on")):
+		return
+	print("[ArcadeCabinet] '%s' becomes '%s' for the game in its bay" % [mine, model_id])
+	var made := ScenePersistence.new().rebuild_system(host, model_id, origin)
+	if made != null:
+		NetworkManager.on_local_spawn(made)
 
 
 # ── the form follows the game ────────────────────────────────────────────────
@@ -1578,6 +1638,12 @@ func on_power_on() -> void:
 
 func on_power_off() -> void:
 	_light_marquee(false)
+	if not _pending_swap.is_empty():
+		var swap := _pending_swap
+		_pending_swap = ""
+		print("[ArcadeCabinet] powered off: becoming '%s'" % swap)
+		_swap_to.call_deferred(swap)
+		return
 	if _pending_form != null:
 		var spec: Dictionary = _pending_form
 		_pending_form = null

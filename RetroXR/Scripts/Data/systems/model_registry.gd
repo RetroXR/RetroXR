@@ -242,7 +242,44 @@ static func validate_row(model_id: String, row: Dictionary) -> String:
 	var req: Variant = row.get("requires", [])
 	if not (req is Array):
 		return "requires must be an array"
+	var sets: Variant = row.get("romsets", [])
+	if not (sets is Array):
+		return "romsets must be an array of romset names"
+	for r: Variant in sets:
+		if not (r is String) or (r as String).is_empty():
+			return "romsets must be an array of romset names"
 	return _variants_error(row.get("variants", []))
+
+
+# ── A cabinet for a game: what the Morphing Arcade Cabinet turns into ────────
+#
+# A cabinet row may list the romsets it was built for (`"romsets": ["tmnt"]`, the parent
+# sets: a clone is found through ArcadeGameProfile.parent_of). When a board of one goes
+# into the Morphing Arcade Cabinet, the cabinet becomes that row's cabinet
+# (RetroSystemModelArcadeCabinet._swap_target, ScenePersistence.rebuild_system), and it
+# turns back when a game no cabinet claims goes in.
+
+## The game's own cabinet that takes the shape of the game in its bay.
+const MORPHING_CABINET := "arcade_cabinet_generic"
+
+
+## The model id of the cabinet built for `romset` (or for its parent set), or "" when no
+## row claims it. The first row registered wins.
+static func cabinet_for_romset(romset: String) -> String:
+	var key := romset.get_file().get_basename().to_lower()
+	if key.is_empty():
+		return ""
+	var parent := ArcadeGameProfile.parent_of(key)
+	var table := _table()
+	for model_id: String in table:
+		var sets: Variant = (table[model_id] as Dictionary).get("romsets", [])
+		if not (sets is Array):
+			continue
+		for r: Variant in sets:
+			var name := str(r).to_lower()
+			if name == key or (not parent.is_empty() and name == parent):
+				return model_id
+	return ""
 
 
 # ── Variants: the colors one model comes in ──────────────────────────────────

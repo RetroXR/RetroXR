@@ -303,6 +303,12 @@ func _exit_tree() -> void:
 	box.queue_free()
 
 
+## The cabinet is being built again as another model (ScenePersistence.rebuild_system): the tray is the room's and
+## goes into the new cabinet's vault, so it does not go with this one (_exit_tree).
+func before_rebuild() -> void:
+	_seated = null
+
+
 func _forget_seated() -> void:
 	if is_instance_valid(_cash_zone) and _cash_zone.picked_up_object == null:
 		_seated = null

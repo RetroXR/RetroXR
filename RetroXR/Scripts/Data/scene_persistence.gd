@@ -1952,6 +1952,96 @@ func _resolve_ref(root: Node, spawned: Dictionary, ref: Variant) -> Node:
 	return spawned.get(int(ref)) as Node
 
 
+## Build `sys` again as `model_id`, where it stands and as it was (RetroSystemModelArcadeCabinet: the Morphing
+## Arcade Cabinet becoming the cabinet a game was built for, and back). Its save entry is rebuilt with the
+## other model, and the wiring is restored as a room restore does it: what it held (the board, the cards) goes
+## back into it, and everything that pointed at it (its leads, a lid) is seated on the new one. Everything else
+## in the room stays where it is. The machine must be off. Returns the new machine, or null.
+func rebuild_system(sys: RetroSystem, model_id: String, morph_origin: String = "") -> RetroSystem:
+	var root := sys.get_parent()
+	if root == null or root.get_tree() == null:
+		return null
+	# Ids far from any count, size or index, so a field that happens to hold the same number is not read as
+	# a reference to the machine (_mentions).
+	var node_to_id: Dictionary = {}
+	var next := 900_000_001
+	for node: Node in root.get_tree().get_nodes_in_group("spawned"):
+		if node.get_parent() == root:
+			node_to_id[node] = next
+			next += 1
+	if not node_to_id.has(sys):
+		return null
+	var entries: Dictionary = {}
+	for node: Node in node_to_id:
+		entries[node_to_id[node]] = serialize_node(node, node_to_id[node], node_to_id)
+	var sys_id: int = node_to_id[sys]
+	var rec: Dictionary = (entries[sys_id] as Dictionary).duplicate(true)
+	if rec.is_empty():
+		return null
+	rec["model_id"] = model_id
+	rec["morph_origin"] = morph_origin
+	# Another model's colors are its own.
+	rec["model_variant"] = ""
+	entries[sys_id] = rec
+	# What it holds is the room's, not the machine's: out from under it before it goes, held still meanwhile.
+	var held: Dictionary = {}
+	var spawned: Dictionary = {}
+	for node: Node in node_to_id:
+		if node == sys:
+			continue
+		spawned[node_to_id[node]] = node
+		_hold_still(node, held)
+	var at := sys.global_transform
+	# What it holds that its parts would take with them (ArcadeCashBox's tray) stays: the new one is given it.
+	sys.propagate_call("before_rebuild")
+	root.remove_child(sys)
+	sys.queue_free()
+	var made := deserialize_object(rec) as RetroSystem
+	if made == null:
+		_let_go(held)
+		return null
+	made.set_meta(CoverSlots.RESTORING, true)
+	root.add_child(made)
+	made.global_transform = at
+	made.add_to_group("spawned")
+	spawned[sys_id] = made
+	# The machine first (its board, its cards), then whatever named it (its leads, a lid on it).
+	_restore_entry(root, sys_id, spawned, entries)
+	for id: int in spawned:
+		if id != sys_id and _mentions(entries[id], sys_id):
+			_restore_entry(root, id, spawned, entries)
+	# A cabinet that plays on its own board takes no bay unit (ArcadeCabinetFromModel.builtin_board): the board comes
+	# out of the old one's unit into the new cabinet's own slot, and the unit goes.
+	var old_bay := _resolve_ref(root, spawned, rec.get("bay")) as ArcadeBayUnit
+	if old_bay != null and made.get_bay() != old_bay:
+		var board := old_bay.slot.picked_up_object as RetroCartridge if old_bay.slot != null else null
+		if board != null:
+			old_bay.slot.drop_object()
+			made.restore_cartridge(board)
+		old_bay.queue_free()
+	_restore_rope_layouts(made, rec)
+	_hold_still_group(root, held)
+	_let_go(held)
+	print("[ScenePersistence] %s rebuilt as '%s'%s" % [made.systemid, model_id,
+			(" (from '%s')" % morph_origin) if not morph_origin.is_empty() else ""])
+	return made
+
+
+## Does a save entry name the object saved under `id` anywhere in it?
+static func _mentions(value: Variant, id: int) -> bool:
+	if value is Dictionary:
+		for v: Variant in (value as Dictionary).values():
+			if _mentions(v, id):
+				return true
+	elif value is Array:
+		for v: Variant in value:
+			if _mentions(v, id):
+				return true
+	elif value is int or value is float:
+		return int(value) == id
+	return false
+
+
 ## Instantiate serialized object entries under root and restore their
 ## cross-connections (two passes). Returns {id: Node3D} for the spawned set.
 ## Shared by slot loading and multiplayer world snapshots (ObjectSync).
@@ -3093,6 +3183,7 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	var result := _base(id, "system", n3d).merged({
 		"systemid": sys.systemid,
 		"model_id": sys.model_id,
+		"morph_origin": sys.morph_origin,
 		"tv": _ref(node_to_id, sys.connected_tv),
 		"cartridge": _ref(node_to_id, sys.get_snapped_cartridge()),
 		# The DS's GBA slot. Its own key, as memcard_b is, so a room saved before
@@ -4718,6 +4809,7 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.systemid = SystemIds.canonical(str(data.get("systemid", "")))
 	sys.model_id = str(data.get("model_id", ""))
 	sys.model_variant = str(data.get("model_variant", ""))
+	sys.morph_origin = str(data.get("morph_origin", ""))
 	sys.pad_guid = str(data.get("pad_guid", ""))
 	sys.pad_ordinal = int(data.get("pad_ordinal", 0))
 	sys.core_name = str(data.get("core_name", ""))

@@ -78,6 +78,10 @@ static func stale_libretro_methods() -> PackedStringArray:
 ## under (SystemModelRegistry `variants`); empty for the model as it comes. Set
 ## before the console enters the tree, as model_id is, and saved with it.
 @export var model_variant: String = ""
+## The model a cabinet was before a game turned it into this one (the Morphing Arcade
+## Cabinet, SystemModelRegistry.cabinet_for_romset), so another game turns it back; "" for
+## a machine that is what it was spawned as. Saved with it.
+@export var morph_origin: String = ""
 
 ## The id of the memory built into this console, set by a restore before the
 ## machine enters the tree. Empty mints a new one -- see ConsoleMemory.

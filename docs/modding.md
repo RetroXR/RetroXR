@@ -302,6 +302,15 @@ A cabinet you draw yourself **keeps the one form it has**: it names no row of th
 cannot take the shape of the game in its bay (no guns, panels or cockpit for the game). To change how
 the game's own cabinet LOOKS and keep that, dress it instead.
 
+A cabinet built for particular games can say which, and the Morphing Arcade Cabinet then **becomes it** when
+one of them goes in: add `"romsets": ["tmnt"]` to its row (parent sets; a clone such as `tmntua` is found
+through its parent). Put that board into the Morphing Arcade Cabinet and the cabinet is rebuilt as yours where
+it stands, with the board, its cash and its leads (`ScenePersistence.rebuild_system`); put in a game no cabinet
+claims and it turns back into the Morphing Arcade Cabinet, or into another mod's cabinet that claims that game.
+A machine that is on changes when it goes off. A cabinet spawned as yours keeps its form whatever goes in. Only
+the player alone or the host of a shared room makes the change; the others receive the new cabinet.
+`SystemModelRegistry.cabinet_for_romset` answers which row claims a set (the first registered wins).
+
 ### A cabinet from a model, and arcade boards' looks
 
 A cabinet modeled elsewhere (a GLB) does not need hand-placed modules: give its scene's root
