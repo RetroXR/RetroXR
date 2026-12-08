@@ -124,7 +124,7 @@ Measured with the core's `XEMU_LIBRETRO_PACE=1` (README: one WARN line per conso
 10 s with the guest's flip intervals, the new frames reaching the frontend, `retro_run`
 intervals and frame waits, shader compiles in the window, and a line per frame over 50 ms
 on the process clock, so two consoles' stalls can be lined up). Two Xboxes, Halo system link,
-`lan_probe --core=xemu` (`~/xbox_lan`), GL renderer (the desktop default), RTX 5070 Ti. A
+`lan_probe --core=xemu` (`~/xbox_lan`), GL renderer (the desktop default), RTX 5070 Laptop GPU. A
 screenshot from the probe costs a frame itself: never shoot in a window being measured.
 
 Three causes, all in the fork:
