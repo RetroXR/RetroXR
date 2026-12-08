@@ -49,6 +49,8 @@ var _card: Node3D = null
 ## Every controller with a hand on the card, in the order they took it.
 var _holders: Array[XRController3D] = []
 var _desktop_held := false
+## Stowed in the desktop off hand (desktop_off_hand): _desktop_held was switched off for it.
+var _off_muted := false
 var _capture: ScrollLockCapture = null
 var _pointer_block := VrPointerBlock.new()
 var _locomotion: LocomotionManager = null
@@ -101,6 +103,19 @@ func _exit_tree() -> void:
 
 # --- Who is holding it --------------------------------------------------------
 
+
+## The desktop's off hand (right click) keeps this in a hand that is not the one playing it: no keyboard or
+## pad reaches it while stowed, and it is read again once it is taken back. DesktopPickup asks through
+## propagate_call, so a script without this is simply not asked.
+func desktop_off_hand(on: bool) -> void:
+	if on and _desktop_held:
+		_desktop_held = false
+		_off_muted = true
+	elif not on and _off_muted:
+		_off_muted = false
+		_desktop_held = true
+
+
 func _on_grabbed(_pickable: Node3D, by: Node3D) -> void:
 	var pickup := by as XRToolsFunctionPickup
 	var ctrl: XRController3D = pickup.get_controller() if pickup else null
@@ -126,6 +141,7 @@ func _on_dropped(_pickable: Node3D) -> void:
 			_pointer_block.set_block(ctrl, false)
 	_holders.clear()
 	_desktop_held = false
+	_off_muted = false
 	_latch.clear()
 
 

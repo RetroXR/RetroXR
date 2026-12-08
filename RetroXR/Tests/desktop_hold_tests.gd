@@ -25,6 +25,7 @@ func _ready() -> void:
 	_rules()
 	await _inspect()
 	_capture_hides_reticle()
+	await _offhand()
 	_finish()
 
 
@@ -517,3 +518,147 @@ func _rules() -> void:
 	_ok(DesktopPickup.HAND_DEADZONE_YAW > 0.0 and DesktopPickup.HAND_DEADZONE_YAW <= 8.0
 		and DesktopPickup.HAND_DEADZONE_PITCH > 0.0 and DesktopPickup.HAND_DEADZONE_PITCH <= 8.0,
 		"rules/the dead zone is small: what is in the hand stays in front of you, not trailing")
+
+
+func _right(pickup: DesktopPickup, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_RIGHT
+	ev.pressed = pressed
+	pickup._unhandled_input(ev)
+
+
+func _tap(pickup: DesktopPickup) -> void:
+	_right(pickup, true)
+	_right(pickup, false)
+
+
+func _script_of(source: String) -> GDScript:
+	var src := GDScript.new()
+	src.source_code = source
+	src.reload()
+	return src
+
+
+## A stand-in for an input script that reads the desktop off hand's call.
+const MUTE_SRC := "extends Node\nvar calls: Array = []\nfunc desktop_off_hand(on: bool) -> void:\n\tcalls.append(on)\n"
+
+
+## The desktop OFF HAND (right click): a tap stows what is in the main hand to the side, leaving it free;
+## a tap with something stowed swaps; an empty hand takes it back; holding peeks. Nothing is re-picked
+## (the pivots swap roles), so every object's grab handlers run once.
+func _offhand() -> void:
+	var pickup := DesktopPickup.new()
+	add_child(pickup)
+	var a := _pickable_with("")
+	var b := _pickable_with("")
+	var events := {"grabbed": 0, "released": 0}
+	for o: XRToolsPickable in [a, b]:
+		o.grabbed.connect(func(_p: Variant, _by: Variant) -> void: events["grabbed"] += 1)
+		o.released.connect(func(_p: Variant, _by: Variant) -> void: events["released"] += 1)
+	var mute := Node.new()
+	mute.set_script(_script_of(MUTE_SRC))
+	a.add_child(mute)
+
+	pickup._grab_target(a)
+	var pivot_a := a.get_picked_up_by()
+	_tap(pickup)
+	_ok(pickup._held_object == null and pickup.off_held_object() == a and DesktopPickup.off_hand(a),
+		"offhand/a tap stows what is in the hand: the main hand is empty, the off hand has it")
+	_ok(not pickup.is_holding() and pickup.is_off_holding(),
+		"offhand/is_holding() is the MAIN hand only, so a spawn goes to the free hand")
+	_ok(a.get_picked_up_by() == pivot_a and a.is_picked_up(),
+		"offhand/it stays picked up by the same pivot")
+	_ok(mute.calls == [true], "offhand/its input is told it is stowed", str(mute.calls))
+
+	pickup._grab_target(a)
+	_ok(pickup._held_object == null, "offhand/what is in the off hand cannot be grabbed a second time")
+	pickup._grab_target(b)
+	_ok(pickup._held_object == b and b.get_picked_up_by() != pivot_a,
+		"offhand/the main hand takes something else, on the OTHER pivot")
+
+	var grabbed := int(events["grabbed"])
+	var released := int(events["released"])
+	var pivot_b := b.get_picked_up_by()
+	_tap(pickup)
+	_ok(pickup._held_object == a and pickup.off_held_object() == b,
+		"offhand/a tap with both hands full swaps them")
+	_ok(a.get_picked_up_by() == pivot_a and b.get_picked_up_by() == pivot_b
+		and int(events["grabbed"]) == grabbed and int(events["released"]) == released,
+		"offhand/a swap re-picks nothing: no grabbed/released on either")
+	_ok(mute.calls == [true, false], "offhand/taken back, its input is told so", str(mute.calls))
+	_ok(pickup._hand_hold and not DesktopPickup.off_hand(a) and DesktopPickup.off_hand(b),
+		"offhand/what comes back is caught in the hand")
+
+	pickup._drop()
+	_ok(pickup._held_object == null and pickup.off_held_object() == b,
+		"offhand/dropping the main object leaves the off hand alone")
+	_tap(pickup)
+	_ok(pickup._held_object == b and not pickup.is_off_holding(),
+		"offhand/a tap with an empty hand takes the stowed object back")
+	_tap(pickup)
+	_ok(pickup._held_object == null and pickup.off_held_object() == b,
+		"offhand/and a second tap stows it again")
+	pickup._tap_off_hand()
+	pickup._drop()
+
+	# The side: left by default, right when left-handed; in the middle while peeking.
+	var was := AppPrefs.left_handed
+	pickup._grab_target(a)
+	_tap(pickup)
+	for i in 80:
+		pickup._tick_off(0.05)
+	var x_default := pickup._off.pivot.global_position.x
+	AppPrefs.left_handed = true
+	for i in 80:
+		pickup._tick_off(0.05)
+	var x_left_handed := pickup._off.pivot.global_position.x
+	AppPrefs.left_handed = was
+	_ok(x_default < -0.05 and x_left_handed > 0.05,
+		"offhand/the off hand is on the left, and on the right for a left-handed player",
+		"%.3f / %.3f" % [x_default, x_left_handed])
+
+	for i in 80:
+		pickup._tick_off(0.05)
+	_right(pickup, true)
+	pickup._rmb_ms -= 1000
+	for i in 80:
+		pickup._tick_off(0.05)
+	var x_peek := pickup._off.pivot.global_position.x
+	_ok(pickup._peeking and absf(x_peek) < 0.02,
+		"offhand/holding the button brings it to the middle of the view", "%.3f" % x_peek)
+	_right(pickup, false)
+	for i in 80:
+		pickup._tick_off(0.05)
+	_ok(not pickup._peeking and pickup.off_held_object() == a and pickup._off.pivot.global_position.x < -0.05,
+		"offhand/letting go of a peek puts it back at the side and swaps nothing")
+
+	_ok(pickup._fps_local(DesktopPickup.FPS_SNAP_LOCAL).origin.x > 0.0, "offhand/the light gun slot is lower right")
+	AppPrefs.left_handed = true
+	_ok(pickup._fps_local(DesktopPickup.FPS_SNAP_LOCAL).origin.x < 0.0
+		and pickup._fps_local(DesktopPickup.FPS_SNAP_COMPANION_LOCAL).origin.x > 0.0,
+		"offhand/left-handed mirrors the light gun slot and its companion's")
+	AppPrefs.left_handed = was
+
+	# An external release (a snap zone, a script) empties the hand without a ghost.
+	a.drop()
+	_ok(not pickup.is_off_holding() and not DesktopPickup.off_hand(a),
+		"offhand/released from outside, the off hand forgets it")
+
+	# What keeps the right click for itself is never stowed, and the click is not taken.
+	for props: String in ["var desktop_fps_snap := true\n", "var desktop_shift_drop := true\n"]:
+		var own := _pickable_with(props)
+		pickup._grab_target(own)
+		_right(pickup, true)
+		_ok(not pickup._rmb_down and pickup._held_object == own,
+			"offhand/%s: the right click is its own, not the off hand's" % props.strip_edges())
+		_right(pickup, false)
+		pickup._drop()
+		own.queue_free()
+	_right(pickup, true)
+	_ok(not pickup._rmb_down, "offhand/nothing held and nothing stowed: the right click goes on")
+	_right(pickup, false)
+
+	pickup.queue_free()
+	a.queue_free()
+	b.queue_free()
+	await get_tree().process_frame

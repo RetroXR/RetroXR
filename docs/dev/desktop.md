@@ -267,6 +267,34 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   false then, and testing it lost the inspected light gun / Wii Remote / TV remote their drop. Before this (2026-10-27) Shift+click dropped everything; nothing shipped wired
   `action()` then, so only objects that use it (a mod prop such as `xenu.robotgamer`) noticed.
   `desktop_hold_tests action/`.
+- **The off hand (right click, 2026-12-08)**: a TAP stows what the main hand holds to the side of the view (left,
+  right with Options > Left-Handed, `AppPrefs.left_handed`) and frees the main hand to take something else; with
+  something stowed a tap SWAPS, and with an empty main hand it takes the stowed thing back (caught). HOLDING the
+  button past `PEEK_HOLD_S` (0.25 s) PEEKS: the stowed thing glides to the middle of the view as a caught object
+  (so a stylus in the main hand can touch its screen; a caught main object steps aside meanwhile) and goes back to
+  the side on release, swapping nothing. Where it stands is `_off_pose`: its held point at `OFF_HAND_X` to the
+  side, **pulled in so its far edge is at 85% of the way to the view's edge** (`_off_lateral`), never more than the
+  view allows; it follows the gaze with the hand's own dead zone.
+  - **Nothing is ever re-picked.** `_hand_pivot` is whichever of the two `DesktopHandPivot`s holds the MAIN object (or
+    is idle); stowing and swapping change WHICH pivot that is, so each object keeps its pivot and no `grabbed` /
+    `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release
+    with itself (`_wants_self`, `_on_hand_dropped`), so an object let go from outside (a snap zone) empties the right hand.
+  - What the off hand keeps about its object is an `OffSlot` (focus, orientation in the hand, pose to glide from).
+    `is_holding()` stays the MAIN hand only, so spawn-into-hand goes to the free hand; `is_off_holding()` /
+    `off_held_object()` / `DesktopPickup.off_hand(obj)` (meta `desktop_off_hand`) say what is stowed. A stowed object
+    cannot be grabbed again (`_grab_target`).
+  - **A stowed handheld or pad gets no keys**: `propagate_call("desktop_off_hand", [on])` reaches the input scripts
+    (`handheld_input`, `retro_controller`, `vmu_input`), which clear `_desktop_held` and set it again on the way back
+    (`_off_muted`, reset on a drop). Anything new that reads `_desktop_held` must do the same.
+  - **Not taken** when the main hand holds an FPS-snap object (the light gun, a Wii Remote: aimed, not stowed) or a
+    `desktop_shift_drop` one (a mouse, a drumstick: the right click is theirs), or one held to inspect; the click then
+    goes on. With both hands empty it goes on too.
+  - **Left-handed** also mirrors the FPS-snap slots (`_fps_local`: the light gun / Wii Remote lower LEFT, the Nunchuk's
+    companion lower right).
+  - The stowed object's controls get no pointer help (`assist_held` is for the MAIN object); while peeking they are
+    aimed at like any object's. Gamepad binding is OWED (the hint row `off_hand_desktop` shows the mouse glyph);
+    netplay of the stowed object and the feel in use are OWED. `desktop_hold_tests offhand/`,
+    `DevTools/room/hold_probe --offhand [--lefty]` (windowed, stills).
 - `Tests/desktop_hold_tests` is the pure part; `DevTools/room/hold_probe --scenario` (windowed) is the
   catch -> tip -> aim -> press -> release -> look away -> click run, with the printed truth.
 

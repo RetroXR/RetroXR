@@ -159,6 +159,8 @@ var _allow_drop := false
 var _saved_by: Node3D = null
 var _holding_ctrl: XRController3D = null    # primary holder
 var _desktop_held: bool = false
+## Stowed in the desktop off hand (desktop_off_hand): _desktop_held was switched off for it.
+var _off_muted := false
 ## Scroll Lock capture: while on, keyboard-bound RETRO_JOYPAD_* actions drive this
 ## pad instead of the player. A physical USB/Bluetooth pad is never gated by it.
 var _capture: ScrollLockCapture = null
@@ -463,6 +465,19 @@ func _physics_process(_delta: float) -> void:
 
 # ── Toggle-hold ───────────────────────────────────────────────────────────────
 
+
+## The desktop's off hand (right click) keeps this in a hand that is not the one playing it: no keyboard or
+## pad reaches it while stowed, and it is read again once it is taken back. DesktopPickup asks through
+## propagate_call, so a script without this is simply not asked.
+func desktop_off_hand(on: bool) -> void:
+	if on and _desktop_held:
+		_desktop_held = false
+		_off_muted = true
+	elif not on and _off_muted:
+		_off_muted = false
+		_desktop_held = true
+
+
 func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 	if _hint:
 		_hint.on_grabbed(by)
@@ -541,6 +556,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_saved_by = null
 		_holding_ctrl = null
 		_desktop_held = false
+		_off_muted = false
 		_latch.clear()
 		_update_locomotion_block()
 		_apply_rumble()

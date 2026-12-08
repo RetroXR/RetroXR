@@ -180,6 +180,7 @@ func _patch(node: Node) -> void:
 ## roll" rather than one axis each. See desktop_pickup.gd.
 const DESKTOP_ROTATE_GLYPHS: Array[String] = ["mouse_scroll_outline"]
 const DESKTOP_ROLL_GLYPHS: Array[String] = ["keyboard_shift_outline", "mouse_scroll_outline"]
+const DESKTOP_OFF_HAND_GLYPHS: Array[String] = ["mouse_right_outline"]
 ## VR: the FREE hand's thumbstick, and grip on that same hand for roll. Only
 ## while ray-grabbing — a direct hand grab is turned with your wrist, so the
 ## rows would be advertising a control that does nothing. See
@@ -211,6 +212,10 @@ func _on_picked_up(pickable: Variant) -> void:
 		"Use {g} to pitch and roll", HeldHint.WHEN_HELD)
 	hint.add_row(&"hand_hold_desktop", HeldHint.PLATFORM_DESKTOP, DESKTOP_ROTATE_GLYPHS,
 		"Keep scrolling down to hold it in your hand; scroll down again to square it up", HeldHint.WHEN_HELD)
+	# The off hand is the hand's own (right click); an object that keeps the right button for itself has none.
+	if obj.get("desktop_fps_snap") != true and obj.get("desktop_shift_drop") != true:
+		hint.add_row(&"off_hand_desktop", HeldHint.PLATFORM_DESKTOP, DESKTOP_OFF_HAND_GLYPHS,
+			"Click {g} to put it in your other hand and free this one; hold {g} to look at it", HeldHint.WHEN_HELD)
 
 	# Objects with a hint of their own call this from their own grab handler, and
 	# a second call only rebuilds the same panel. Objects without one — a
