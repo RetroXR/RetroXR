@@ -2009,14 +2009,16 @@ func rebuild_system(sys: RetroSystem, model_id: String, morph_origin: String = "
 	_restore_entry(root, sys_id, spawned, entries)
 	var relinked_jamma := false
 	# The harness lead of a cabinet that plays on its own board (from its harness onto the board's edge,
-	# NaomiHookup.BOARD_JAMMA_EDGE) goes with it to a machine that has no such board: the Morphing Arcade Cabinet's board
-	# plays from its bay unit, and the lead would hang from its harness by one end.
+	# NaomiHookup.BOARD_JAMMA_EDGE) is the cabinet's own and goes with it: a machine with no such board (the Morphing Arcade
+	# Cabinet's board plays from its bay unit) has none to take it, and one that has gets a fresh lead cut to its own run
+	# (below). Carried across, it kept the old cabinet's cord, and its wall end landed off the new one's grommet (the owner,
+	# 2026-12-08: "make the wire come out the right place").
 	var has_edge := made.get_model() != null 		and made.get_model().find_child(NaomiHookup.BOARD_JAMMA_EDGE, true, false) != null
 	for id: int in spawned:
 		if id != sys_id and _mentions(entries[id], sys_id):
 			var script := (spawned[id] as Node).get_script() as Script
 			var jamma_lead := script != null and script.resource_path.ends_with("jamma_cable.gd")
-			if jamma_lead and not has_edge:
+			if jamma_lead:
 				(spawned[id] as Node).queue_free()
 				continue
 			_restore_entry(root, id, spawned, entries)

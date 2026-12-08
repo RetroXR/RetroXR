@@ -755,7 +755,10 @@ func _build_leads() -> void:
 			if captive:
 				# A cabinet's own cord comes out of a grommet: its socket sits ON the surface the plug would go into (the base's
 				# ceiling), not where the marker floats a few centimetres short of it, which left the cord's end in the air.
-				var face: Variant = _surface_along(spot, -facing.z, CAPTIVE_REACH)
+				# From a little in front of the marker: one placed ON the wall's inner face (the TMNT cabinets' JammaLead) cast
+				# from there missed that face and found the wall's OUTER one, and the cord's end showed through the cabinet's
+				# side, in its art (the owner, 2026-12-08).
+				var face: Variant = _surface_along(spot + facing.z.normalized() * 0.01, -facing.z, CAPTIVE_REACH + 0.01)
 				if face != null:
 					spot = face as Vector3
 				else:
@@ -805,16 +808,66 @@ func _captive_seated(what: Node3D, port: Port) -> void:
 	# The plug sinks into the surface by its own length, so its cord comes out AT the grommet: seated at the surface, its
 	# hidden body hung below it and the cord began that far down in the air (50 mm for the VGA plug). Once per socket: a
 	# save brings the plug back seated and calls this again.
+	# Where the cord leaves the plug (RcaPlug.cable_anchor) is put on the grommet itself: a plug whose cord leaves its side
+	# (the JAMMA plug's, 55 mm off its middle) sunk by its length had its cord go into the wall 6 cm from the grommet,
+	# and a JAMMA harness rose to it from the board (the owner, 2026-12-08: "make the wire come out the right place").
 	if not port.has_meta(&"captive_sunk"):
-		var back := maxf(_mesh_bounds_in(what, port).end.z, 0.0)
-		port.set_meta(&"captive_sunk", back)
-		if back > 0.0:
-			port.global_position -= port.global_basis.z.normalized() * back
+		port.set_meta(&"captive_sunk", 0.0)
+		# Measured from where the plug IS in its socket: taken at once, a lead moved across from another cabinet (a morph)
+		# was still where that cabinet had it, and its cord went into the wall 10 cm off the grommet.
+		for i in 2:
+			await get_tree().physics_frame
+			if not is_instance_valid(what) or not is_instance_valid(port):
+				return
+		var anchor: Variant = what.get("cable_anchor")
+		var shift := Vector3.ZERO
+		if anchor is Vector3 and (anchor as Vector3) != Vector3.ZERO:
+			# Turned first so the cord leaves the plug straight out of the wall (the socket's +Z): the plug's body then lies
+			# in the wall behind the grommet, not beside it in the cabinet, where its hidden shadow still fell.
+			var grommet := port.global_position
+			# Kept in the cabinet's frame: a cabinet just rebuilt (a morph) still settles on the floor while this runs.
+			if not port.has_meta(&"captive_grommet"):
+				port.set_meta(&"captive_grommet", global_transform.affine_inverse() * grommet)
+				port.set_meta(&"captive_aim", global_basis.inverse() * port.global_basis.z.normalized())
+			var center := what.global_position
+			var out_dir := what.global_basis * (anchor as Vector3)
+			var aim := port.global_basis.z.normalized()
+			if out_dir.length() > 0.0001 and absf(out_dir.normalized().dot(aim)) < 0.9999:
+				var turn := Basis(Quaternion(out_dir.normalized(), aim))
+				port.global_transform = Transform3D(turn * port.global_basis, center + turn * (port.global_position - center))
+				what.global_transform = Transform3D(turn * what.global_basis, center)
+			shift = grommet - what.global_transform * (anchor as Vector3)
+		else:
+			shift = -port.global_basis.z.normalized() * maxf(_mesh_bounds_in(what, port).end.z, 0.0)
+		port.set_meta(&"captive_sunk", shift.length())
+		port.global_position += shift
+		what.global_position += shift
+		# Then checked where the cord really ends once the plug has settled in the moved socket, and set right: its end is
+		# just behind the inner face of the wall at the grommet. Measured once, it ended 19 mm into the wall, and on a
+		# cabinet side that thin the cord's end showed through the outside, in the side art (the owner, 2026-12-08: "it
+		# should just come out wall of that inner area").
+		if anchor is Vector3 and (anchor as Vector3) != Vector3.ZERO and port.has_meta(&"captive_grommet"):
+			for k in 4:
+				for i in 2:
+					await get_tree().physics_frame
+					if not is_instance_valid(what) or not is_instance_valid(port):
+						return
+				var target := global_transform * (port.get_meta(&"captive_grommet") as Vector3) 					- (global_basis * (port.get_meta(&"captive_aim") as Vector3)).normalized() * CAPTIVE_CORD_INSET
+				var miss := target - what.global_transform * (anchor as Vector3)
+				if miss.length() < 0.0005:
+					break
+				port.global_position += miss
+				what.global_position += miss
 	for m in what.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).visible = false
 	if what is XRToolsPickable:
 		(what as XRToolsPickable).enabled = false
 	port.enabled = false
+
+
+## How far behind the wall's inner face a captive lead's cord ends: out of sight in the grommet, well short of the wall's far
+## face (a cabinet side is 15-19 mm).
+const CAPTIVE_CORD_INSET := 0.002
 
 
 ## The first of the model's own surfaces from `from` along `dir` (world), within `reach` metres; null when none.

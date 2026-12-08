@@ -208,6 +208,35 @@ static func seed_board_harness(cabinet: Node, home: Node) -> void:
 	_add_on_run(jc, home, edge, harness)
 	edge.pick_up_object(jc.get_node("PlugA0"))
 	harness.pick_up_object(jc.get_node("PlugB0"))
+	_trim_to_exits(jc)
+
+
+## How much more cord than the straight line between where it leaves its two plugs a board's harness lead gets: enough to
+## bend, not enough to bow (cut to the sockets' distance and CORD_SPARE, the JAMMA lead stood 12 cm up off the board's edge,
+## its plug's cord leaving 6 cm from its socket).
+const HARNESS_SPARE := 0.02
+
+
+## Once both plugs are seated (and the cabinet's end set into its wall, ArcadeCabinetFromModel._captive_seated), the cord cut
+## to run from where it leaves one plug to where it leaves the other, and laid there.
+static func _trim_to_exits(cable: Node3D) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	for i in 4:
+		await tree.physics_frame
+		if not is_instance_valid(cable):
+			return
+	for r in cable.find_children("*", "VerletRope", true, false):
+		var rope := r as VerletRope
+		var a := rope.start_node as Node3D
+		var b := rope.end_node as Node3D
+		if a == null or b == null:
+			continue
+		var from := a.global_transform * rope.start_anchor_offset
+		var to := b.global_transform * rope.end_anchor_offset
+		CaptiveCord.resize(rope, from.distance_to(to) + HARNESS_SPARE)
+		rope._init_points()
 
 
 ## Add a fresh lead to the room halfway along its run, so its cords are laid there and only their ends move onto the sockets.
