@@ -1050,8 +1050,7 @@ func _end_ray_grab() -> void:
 		if not released.freeze:
 			released.sleeping = false
 	else:
-		# Apply throw velocity so the object can be tossed. LOCAL PATCH (RetroXR): not one too big to throw (an arcade cabinet: `throw_scale()` 0), which
-		# is set down where the laser let go of it.
+		# Match the hardware model’s hand-release velocity scale.
 		var throw := float(released.call("throw_scale")) if released.has_method("throw_scale") else 1.0
 		released.linear_velocity = _velocity_averager.linear_velocity() * impulse_factor * throw
 		released.angular_velocity = _velocity_averager.angular_velocity() * throw

@@ -459,8 +459,7 @@ func let_go(by: Node3D, p_linear_velocity: Vector3, p_angular_velocity: Vector3)
 			PhysicsServer3D.BODY_STATE_TRANSFORM,
 			global_transform)
 
-	# LOCAL PATCH (RetroXR): a thing too big to throw (an arcade cabinet, `throw_scale()` 0) is set down where the hand let go of it, at no speed and no
-	# turn: released with the arm swinging it left at the hand's velocity and tumbled across the room into whatever stood there.
+	# Apply the release velocity scale supplied by the hardware model.
 	var throw := float(call("throw_scale")) if has_method("throw_scale") else 1.0
 	p_linear_velocity *= throw
 	p_angular_velocity *= throw

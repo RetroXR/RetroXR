@@ -1,4 +1,4 @@
-## Arcade cabinet self-tests — a cabinet in a hand is not solid and is never thrown. Headless, no core, no ROM, no headset.
+## Arcade cabinet self-tests — a cabinet in a hand can be carried and thrown. Headless, no core, no ROM, no headset.
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/arcade_hold_tests.tscn
 ##     "$godot" --headless --path RetroXR res://Tests/arcade_hold_tests.tscn -- --only=throw
@@ -9,7 +9,7 @@
 ## Groups:
 ##   held/    carried through loose things at floor level, nothing moves: the cabinet, its bay and its guns are on the held layer with no mask; set down on a
 ##            cartridge or another cabinet, nothing is thrown
-##   throw/   let go of with the arm swinging, a cabinet is set down where the hand was (no speed, no turn); a loose pad still takes the hand's velocity
+##   throw/   let go of with the arm swinging, a cabinet and a loose pad take the hand's velocity
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -165,23 +165,15 @@ func _group_throw() -> void:
 	pad.position = Vector3(3.0, 1.0, 0.0)
 	add_child(pad)
 	await _frames(5)
-	_ok(is_equal_approx(cab.throw_scale(), 0.0) and not pad.has_method("throw_scale"),
-		"throw: a cabinet answers that none of the hand's velocity is its own; a pad answers nothing, and is thrown as ever")
 	# The arm swinging: 6 m/s sideways and 9 rad/s about the vertical.
 	var hand := FakeHand.new()
 	add_child(hand)
 	hand.global_position = cab.global_position
 	hand._pick_up_object(cab)
 	await _frames(3)
-	var rest := cab.global_position
 	hand.drop_object(Vector3(6.0, 1.0, 0.0), Vector3(0.0, 9.0, 0.0))
-	_ok(cab.linear_velocity.length() < 0.1 and cab.angular_velocity.length() < 0.1,
-		"throw: a cabinet let go of with the arm swinging leaves at no speed and no turn (%.2f m/s, %.2f rad/s)" % [cab.linear_velocity.length(), cab.angular_velocity.length()])
-	await _frames(45)
-	var travelled := Vector2(cab.global_position.x - rest.x, cab.global_position.z - rest.z).length()
-	_ok(travelled < 0.1 and cab.global_basis.y.dot(Vector3.UP) > 0.99,
-		"throw: and 45 frames later it is where the hand was (%.3f m), upright" % travelled)
-	# The control: a loose pad takes the hand's velocity, so the numbers above are the cabinet's doing and not the harness's.
+	_ok(cab.linear_velocity.is_equal_approx(Vector3(6.0, 1.0, 0.0)) and cab.angular_velocity.is_equal_approx(Vector3(0.0, 9.0, 0.0)),
+		"throw: the cabinet inherits the hand's release velocity and spin")
 	hand.global_position = pad.global_position
 	hand._pick_up_object(pad)
 	await _frames(3)

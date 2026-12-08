@@ -1103,7 +1103,7 @@ func grab_hold_seconds() -> float:
 	return _model.grab_hold_seconds() if _model != null else 0.0
 
 
-## How much of the hand's velocity a release gives this machine (RetroSystemModel.throw_scale): a cabinet is set down, not thrown.
+## How much of the hand's velocity a release gives this machine (RetroSystemModel.throw_scale).
 func throw_scale() -> float:
 	return _model.throw_scale() if _model != null else 1.0
 
