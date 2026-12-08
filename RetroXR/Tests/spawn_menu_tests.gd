@@ -3233,6 +3233,10 @@ func _group_books_sides() -> void:
 		return
 	var config_path := KavitaConfig.config_path()
 	var saved: Variant = _snapshot_file(config_path)
+	# A real komga_config.json must not change what the chips are.
+	var komga_path := KomgaConfig.config_path()
+	var komga_saved: Variant = _snapshot_file(komga_path)
+	KomgaConfig.new().save_config()
 	var was := AppPrefs.books_source
 	AppPrefs.books_source = AppPrefs.BOOKS_LOCAL
 	var scroll := ScrollContainer.new()
@@ -3297,11 +3301,50 @@ func _group_books_sides() -> void:
 			await get_tree().process_frame
 		_ok(AppPrefs.books_source == AppPrefs.BOOKS_LOCAL and not browser.visible,
 			"books_sides/the folder's chip puts Kavita away again")
-	if is_instance_valid(view._kavita_browser):
-		view._kavita_browser.queue_free()
+
+		# Komga set up as well: a third chip, and each server alone on its side.
+		var komga_cfg := KomgaConfig.new()
+		komga_cfg.enabled = true
+		komga_cfg.base_url = "http://127.0.0.1:9"
+		komga_cfg.auth_key = "sides"
+		komga_cfg.save_config()
+		view._populate_books_tab()
+		chips = view._books_head.get_node_or_null("BookSources")
+		var komga := chips.get_node_or_null(AppPrefs.BOOKS_KOMGA) as Button if chips != null else null
+		_ok(komga != null and chips.get_child_count() == 3 and not komga.button_pressed,
+			"books_sides/with Kavita and Komga set up there are three chips, the folder's on")
+		if komga != null:
+			_ok(not view._komga_browser.visible and view._komga_browser._identity.is_empty(),
+				"books_sides/Komga is hidden and asked for nothing on the folder's side")
+			komga.pressed.emit()
+			for f in 3:
+				await get_tree().process_frame
+			_ok(AppPrefs.books_source == AppPrefs.BOOKS_KOMGA and view._komga_browser.visible and not view._kavita_browser.visible,
+				"books_sides/the Komga chip shows Komga alone")
+			_ok(view._komga_browser.get_parent() == view._books_vbox,
+				"books_sides/in a browser of its own, in the tree")
+			(view._books_head.get_node("BookSources").get_node(AppPrefs.BOOKS_KAVITA) as Button).pressed.emit()
+			for f in 3:
+				await get_tree().process_frame
+			_ok(AppPrefs.books_source == AppPrefs.BOOKS_KAVITA and view._kavita_browser.visible and not view._komga_browser.visible,
+				"books_sides/and the Kavita chip puts Komga away and shows Kavita")
+		# A server switched off loses its chip and the tab shows the folder, the
+		# pick kept for when it is set up again.
+		KomgaConfig.new().save_config()
+		AppPrefs.books_source = AppPrefs.BOOKS_KOMGA
+		view._populate_books_tab()
+		chips = view._books_head.get_node_or_null("BookSources")
+		_ok(chips != null and chips.get_node_or_null(AppPrefs.BOOKS_KOMGA) == null
+			and (chips.get_node(AppPrefs.BOOKS_LOCAL) as Button).button_pressed and not view._komga_browser.visible,
+			"books_sides/with Komga switched off its chip is gone and the tab shows the folder")
+	for browser_name: StringName in [&"_kavita_browser", &"_komga_browser"]:
+		var leftover: Variant = view.get(browser_name)
+		if leftover != null and is_instance_valid(leftover):
+			(leftover as Node).queue_free()
 	AppPrefs.set_books_source(was)
 	AppPrefs.books_source = was
 	_restore_file(config_path, saved)
+	_restore_file(komga_path, komga_saved)
 
 
 # ── media_tiles/ — a medium is a tile, named by a token of its own ────────────

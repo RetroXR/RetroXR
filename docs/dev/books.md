@@ -868,9 +868,9 @@ name carries the file's time and `EpubPageProvider.LAYOUT_VERSION` (bump it when
 converter or the page layout changes). Laying out every chapter at open is still main-thread
 work, a chapter a frame. `epub_tests`.
 
-**Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Kavita):
+**Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Media):
 `KavitaClient` sends the Auth Key as `x-api-key` (0.8.9+); an older server refuses it and
-the key is exchanged for a JWT at `/api/Plugin/authenticate`. OPTIONS > Kavita can also **sign in
+the key is exchanged for a JWT at `/api/Plugin/authenticate`. OPTIONS > Media can also **sign in
 with a username and password** (`KavitaClient.sign_in`, `/api/Account/login`): sent once, the
 answer's `apiKey` is saved as the Auth Key and the password is written nowhere (the field is
 cleared on the press; a refusal is never retried, as Kavita locks an account after a few). **A JWT runs out: a 401 on
@@ -879,13 +879,36 @@ refused key. Redirects are never followed (they would carry the key). A comic or
 streams (`kavita://chapter/<id>?rev=<...>`, `KavitaPages`): its page cache is named from the
 server, the chapter and its revision (`KavitaPages.cache_key`), never the chapter id alone,
 which is only unique on its server. A download (an `Activity` job) keeps a copy under
-OPTIONS > Kavita's budget (`KavitaCache`, least recently used first, never a book open in
+OPTIONS > Media's Kavita budget (`KavitaCache`, least recently used first, never a book open in
 the room; the Books tab's covers, `covers/` in the same folder, count against it and go
 FIRST, oldest first: they were neither counted nor removed, 245 MB on one library, 2026-12-06); a CBR/CB7/CBT is saved as a CBZ of Kavita's page images, and a page in a format
 Godot cannot decode (GIF, AVIF) is left out and counted, not a failed download. A Manga
 library or a right-to-left reading profile spawns the book right to left. `kavita_tests`
 (fake servers); `DevTools/net/kavita_live_probe` runs the client against a real server
 (`KAVITA_URL`, `KAVITA_KEY`). A real EPUB from Kavita, a headset and a Quest are OWED.
+
+**Komga** (2026-12-08; `Scripts/Data/komga/`, the Books tab's `KomgaBrowser`, OPTIONS > Media > Komga,
+`komga_config.json`): a second server on the same browser. **`MediaBrowser`** (`Scripts/UI/spawn_menu/`)
+holds everything that is not a server call (tiles, rows, filter, the download queue, delete,
+`open_book_paths`) and `KavitaBrowser` / `KomgaBrowser` fill in the hooks (`_make_config`, `_make_art`,
+`_download`, `_stream_path`, `_open_library/_open_series`, `_describe_error`). **Ids are Variant (Kavita
+int, Komga string): compare them with `MediaBrowser._same`**, never `==`. Auth is `X-API-Key` (header
+only: covers and pages carry no key in the URL), or username + password once (`KomgaClient.sign_in`:
+Basic auth makes an API key, `POST /api/v2/users/me/api-keys`; only the key is kept). Pages stream as
+`komga://book/<id>?rev=<...>` (`KomgaPages`, `RemotePages` picks the reader for a path; `PDFBook`
+`_Format.REMOTE`): page numbers are 1-based, **a page is asked for with `Accept: image/jpeg, image/png,
+image/webp`** (Komga renders a PDF's pages as images only then), and **a page's width/height are null
+until the library analyses dimensions, so page 1 is measured and handed to the first `fetch_page(0)`**.
+**Komga serves pages only for a book it has ANALYSED (media status READY)**: the others get no row and the
+series page says how many and what to do. The revision is `sizeBytes:fileLastModified`, **never
+`lastModified`, which a rescan rewrites on every book** (it would make every download a new, unseen copy).
+A CBZ streams and may be kept; a RAR/CB7 comic streams but is not downloadable (there is no packer for
+Komga's pages); an EPUB downloads only. Caches: `user://komga_cache/<md5(url+key)>/` with its covers,
+listed apart on the Storage page and counted by the same LRU (`KavitaCache`, root as a parameter). `komga_tests`
+(fake server, mutation-tested), `DevTools/net/komga_live_probe` against a real server (`KOMGA_URL`,
+`KOMGA_KEY`; `KOMGA_USER`/`KOMGA_PASS` add the sign-in leg). OWED: the in-room browser with a real server,
+the password sign-in on a real server, a Komga EPUB, a headset, a Quest and a netplay session (a peer streams
+the same `komga://` path from its own server if configured identically).
 
 ### Not done
 

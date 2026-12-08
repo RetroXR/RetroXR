@@ -50,6 +50,9 @@ static func touch(path: String) -> void:
 ## for Komga's own count: the rules are the same, the folders are not shared.
 static func usage_bytes(with_covers := true, root := ROOT) -> int:
 	var total := 0
+	# A server never browsed has no folder yet: nothing to count, and no error to log.
+	if not DirAccess.dir_exists_absolute(root):
+		return 0
 	for sub: String in DirAccess.get_directories_at(root):
 		var dir := root.path_join(sub)
 		for f: String in _books_in(dir):
