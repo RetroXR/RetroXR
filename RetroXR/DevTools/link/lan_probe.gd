@@ -53,6 +53,8 @@
 ##   reset [console|all]                     press the reset button
 ##   device <console|all> <port> <id>        what is in a controller socket
 ##   status                                  frames, fps and bus traffic
+##   save <console> <file>                   the console's savestate to a file
+##   load <console|all> <file>               a savestate file into the console(s)
 ##   quit
 ##
 ## A line starting with ! skips the queue and runs at once (!cable off, !quit).
@@ -308,11 +310,39 @@ func _run(line: String) -> void:
 			_want_cable = w.size() >= 2 and w[1] == "on"
 		"status":
 			_status()
+		"save":
+			if w.size() >= 3:
+				for i in _targets(w[1]):
+					_save_state(i, w[2])
+		"load":
+			if w.size() >= 3:
+				var data := FileAccess.get_file_as_bytes(w[2])
+				if data.is_empty():
+					print("[lan] load: nothing in %s" % w[2])
+				else:
+					for i in _targets(w[1]):
+						var lib: Node = _consoles[i]
+						lib.savestate_loaded.connect(func(ok: bool) -> void:
+							print("[lan] c%d loaded %s: %s" % [i, w[2].get_file(), ok]), CONNECT_ONE_SHOT)
+						lib.RequestLoadState(data, int(lib.GetFrameCount()))
 		"quit":
 			_status()
 			get_tree().quit(0)
 		_:
 			print("[lan] ? %s" % line)
+
+
+func _save_state(i: int, path: String) -> void:
+	var lib: Node = _consoles[i]
+	lib.savestate_ready.connect(func(data: PackedByteArray, _frame: int) -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			print("[lan] save: cannot write %s" % path)
+			return
+		f.store_buffer(data)
+		f.close()
+		print("[lan] c%d saved %d bytes to %s" % [i, data.size(), path]), CONNECT_ONE_SHOT)
+	lib.RequestSaveState()
 
 
 func _status() -> void:

@@ -244,7 +244,7 @@ its header has the usage):
   100-140 ms frames of their own (one GL driver in one process), as with two.
 
 - **Two Dreamcasts** (2026-12-08, `lan_probe --core=flycast --hw=7`, flycast fork
-  `ea331c826`): Quake III Arena (USA) on both, INTERNET GAME, each gets its own lease
+  `ea331c826`; on Vulkan too after `a52ab3e9f`): Quake III Arena (USA) on both, INTERNET GAME, each gets its own lease
   (e.g. 10.63.218.189 and 10.93.98.199), the in-console router answers its ARP and its
   DNS (`master.id-q3a.games.sega.net`, `master.quake3arena.com`, `authorize...`,
   `motd...`), and both reach the ARENAS browser ("No response from master server").
@@ -269,11 +269,18 @@ console on one hub with cores.
 
 ## Known issues
 
-- **Quake III Arena on flycast's Vulkan renderer hangs the GPU at its main menu**
-  (2026-12-08, RTX 5070 Laptop, the shipped v11 core too, adapter on or off): the
-  process dies with no log line, Windows records a LiveKernelEvent 141 (TDR). On D3D11
-  (`--hw=7`) the same run plays. The room offers flycast Vulkan, so the game crashes the
-  room there: not the cable, and not yet investigated.
+- FIXED (fork `a52ab3e9f`): **Quake III Arena lost the Vulkan device at the cut from its
+  intro to its menu** (v11 and v12, adapter on or off; Windows logged a LiveKernelEvent
+  141, the process died with nothing logged; D3D11 played). Not the cable: a blanked
+  Dreamcast screen is a 1x1 texture of the border colour, flycast's libretro Vulkan context
+  published it as a 1x1 image while `video_cb` announced 640x480, and libretro-godot copies
+  the announced size out of the image (the validation layer, from MSYS2's
+  `mingw-w64-x86_64-vulkan-validation-layers` with `VK_ADD_LAYER_PATH`: "extent.width (640)
+  exceeds ... width extent (1)"). The context now draws every frame into an image of the
+  announced size ("a 1x1 frame presented as 640x238" in the log) and its images carry
+  TRANSFER_SRC. Repro: `lan_probe`'s `save`/`load` -- a state saved in the intro under
+  D3D11, loaded under Vulkan, then Start; it crashed every time, and plays after.
+  Any flycast game that blanks the screen hit the same overrun.
 
 - **GT4 with the hardware Vulkan GS faults the GPU at the LAN car select** (nvlddmkm
   Event 13 "WIDTH CT Violation", then a reset and VK device lost). Not the cable — the
