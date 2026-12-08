@@ -271,7 +271,7 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   right with Options > Left-Handed, `AppPrefs.left_handed`) and frees the main hand to take something else; with
   something stowed a tap SWAPS, and with an empty main hand it takes the stowed thing back (caught). HOLDING the
   button past `PEEK_HOLD_S` (0.25 s) PEEKS: the stowed thing glides to the middle of the view as a caught object
-  (so a stylus in the main hand can touch its screen; a caught main object steps aside meanwhile) and goes back to
+  (so a stylus in the main hand can touch its screen; the main hand's object does NOT move: a disc or cart is put into a case or console with it) and goes back to
   the side on release, swapping nothing. Where it stands is `_off_pose`: its held point at `OFF_HAND_X` to the
   side, **pulled in so its far edge is at 85% of the way to the view's edge** (`_off_lateral`), never more than the
   view allows; it follows the gaze with the hand's own dead zone.

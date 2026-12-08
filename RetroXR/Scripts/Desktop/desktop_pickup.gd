@@ -117,8 +117,6 @@ const FPS_SNAP_COMPANION_LOCAL := Transform3D(Basis.IDENTITY, Vector3(-0.20, -0.
 const OFF_HAND_X := 0.20
 const OFF_HAND_Y := -0.14
 const PEEK_HOLD_S := 0.25
-## A caught main-hand object steps this far aside (plus its radius) while the off hand peeks.
-const PEEK_YIELD_X := 0.16
 ## Set on a stowed object, for tests and for scripts that want to know.
 const OFF_HAND_META := &"desktop_off_hand"
 
@@ -948,9 +946,7 @@ func _hand_pose(t: float) -> Transform3D:
 	var target_basis := frame * _hand_cam_basis
 	var basis_now := _catch_from.basis.slerp(target_basis, k).orthonormalized()
 	var from_point := _catch_from.origin + _catch_from.basis * _hand_focus_local
-	# While the off hand peeks, a caught main object steps to the main hand's side to leave the middle free.
-	var aside := Vector3(-_off_side() * (PEEK_YIELD_X + _hand_focus_radius) * ease_in_out(_peek_k), 0.0, 0.0)
-	var to_point := global_position + frame * (_hand_point() + aside)
+	var to_point := global_position + frame * _hand_point()
 	var point_now := from_point.lerp(to_point, k)
 	return Transform3D(basis_now, point_now - basis_now * _hand_focus_local)
 
