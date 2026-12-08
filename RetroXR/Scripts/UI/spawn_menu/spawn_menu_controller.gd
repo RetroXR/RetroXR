@@ -1736,6 +1736,13 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = MOUSE_RECEIVER_SCENE.instantiate() as Node3D
 		"light_gun":
 			obj = LIGHT_GUN_SCENE.instantiate() as Node3D
+		# A cabinet's coins (ArcadeCoins): the RETRO XR token, a quarter, a 100 yen coin; the row's variant is the design.
+		"arcade_token":
+			obj = ArcadeToken.build()
+		"coin_us_quarter":
+			obj = ArcadeToken.build(ArcadeCoins.US_QUARTER)
+		"coin_jp_100yen":
+			obj = ArcadeToken.build(ArcadeCoins.JP_100_YEN)
 		_:
 			# Everything ScenePersistence can restore is spawned from that same
 			# table, so a new prop is one row there rather than a row and an arm. With the

@@ -25,6 +25,8 @@ const CAB_AUDIO_L := "NaomiAudioLIn"
 const CAB_AUDIO_R := "NaomiAudioRIn"
 const CAB_JVS := "JvsIn"
 const CAB_POWER := "BoardPowerIn"
+## The edge connector of a JAMMA board that is part of the cabinet's model (ArcadeCabinetFromModel.builtin_board).
+const BOARD_JAMMA_EDGE := "BoardJammaEdge"
 const CAB_JAMMA := "JammaPort"
 ## The converter's.
 const CONV_GROUP := "jvs_jamma_converter"
@@ -191,6 +193,21 @@ static func seed_cords(cabinet: Node, bay: Node, home: Node) -> void:
 			var plug := cable.get_node_or_null(str(seats[i][0])) as Node3D
 			if plug != null:
 				(ports[i] as Port).pick_up_object(plug)
+
+
+## A fresh cabinet whose JAMMA board is part of its model comes with its harness on the board: the game's JAMMA lead from the
+## cabinet's harness grommet (CAB_JAMMA, captive: that end hidden in the wall) to the board's edge connector (BOARD_JAMMA_EDGE),
+## cut to the run. Not on a restore: the room keeps the lead where it was left.
+static func seed_board_harness(cabinet: Node, home: Node) -> void:
+	var harness := _port(cabinet, CAB_JAMMA)
+	var edge := _port(cabinet, BOARD_JAMMA_EDGE)
+	if harness == null or edge == null or home == null or harness.has_snapped_object() or edge.has_snapped_object():
+		return
+	var jc := (load("res://Scenes/Objects/cables/jamma_cable.tscn") as PackedScene).instantiate() as Node3D
+	_cut_to_run(jc, edge, harness)
+	_add_on_run(jc, home, edge, harness)
+	edge.pick_up_object(jc.get_node("PlugA0"))
+	harness.pick_up_object(jc.get_node("PlugB0"))
 
 
 ## Add a fresh lead to the room halfway along its run, so its cords are laid there and only their ends move onto the sockets.

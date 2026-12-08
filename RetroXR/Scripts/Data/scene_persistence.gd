@@ -3756,6 +3756,9 @@ func _port_cover_fields(cover: PortCover, _node_to_id: Dictionary) -> Dictionary
 	var coins := int(cover.get_meta(ArcadeCabinetFromModel.CASH_COINS_META, 0))
 	if coins > 0:
 		fields["coins"] = coins
+		var kinds: Array = cover.get_meta(ArcadeCabinetFromModel.CASH_KINDS_META, [])
+		if kinds.any(func(k: Variant) -> bool: return not str(k).is_empty()):
+			fields["coin_kinds"] = kinds
 	return fields
 
 
@@ -4830,6 +4833,9 @@ func _load_port_cover(data: Dictionary) -> Node3D:
 	var coins := int(data.get("coins", 0))
 	if coins > 0:
 		port_cover.set_meta(ArcadeCabinetFromModel.CASH_COINS_META, coins)
+		var kinds: Array = data.get("coin_kinds", [])
+		if not kinds.is_empty():
+			port_cover.set_meta(ArcadeCabinetFromModel.CASH_KINDS_META, kinds.map(func(k: Variant) -> String: return str(k)))
 	return port_cover
 
 

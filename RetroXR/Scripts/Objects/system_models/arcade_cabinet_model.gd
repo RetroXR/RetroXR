@@ -568,6 +568,19 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 		var marker := _bay.mount_marker()
 		if marker != null:
 			_build_bay_mount(marker)
+		elif find_child(NaomiHookup.BOARD_JAMMA_EDGE, true, false) != null:
+			# Its JAMMA board is part of the model: a fresh one comes with the harness on the board's edge.
+			var sys := get_parent()
+			if sys != null and not bool(sys.get("_restoring_from_save")):
+				_seed_board_harness.call_deferred()
+
+
+func _seed_board_harness() -> void:
+	var sys := get_parent() as Node3D
+	if sys == null or not sys.is_inside_tree():
+		return
+	var home: Node = sys.get_tree().current_scene
+	NaomiHookup.seed_board_harness(self, home if home != null else sys.get_parent())
 
 
 # ── the bay is a separate object ─────────────────────────────────────────────

@@ -75,6 +75,13 @@ const SCRIPT_DRAWER := "res://Scripts/Objects/widgets/vr_drawer.gd"
 ## its marker (where the cord comes out, a grommet), hidden: the plug that seats there is hidden and fixed, and its cord
 ## hangs from there (NaomiHookup.seed_cords lays it, a metre long). A captive JVS lead has no stand-in I/O board.
 @export var captive_leads: PackedStringArray = PackedStringArray()
+## The cabinet's JAMMA board is part of the model (the Konami four-player cabinets' GX963 and GX063, screwed to the side wall
+## behind the rear door): no bay unit clips in (the owner, 2026-12-08: the generic one "shouldn't show up"). The cabinet's own
+## cartridge slot stands at the model's CartAnchor (else BoardAnchor), turned by bay_yaw_deg and bay_roll_deg, gated by the
+## board's door; a game board seated there is the board the model shows, its own stand-in hidden while it is in
+## (ArcadeBayModule.hide_seated_media). The game's JAMMA lead runs from the harness (JammaLead, captive) to the board's edge
+## connector (JammaEdge, its plug coming down from JammaEdgeAim, laid on a fresh cabinet: NaomiHookup.seed_board_harness).
+@export var builtin_board := false
 ## The cabinet's collision, box by box, in the model's frame (meters): when given, the whole of it, in place of the
 ## generic shell's boxes (which stood a slab across a low bay's tray and walls in front of its doors). A models repo
 ## item makes the list from its own mesh (naomi-universal's tools/collision_boxes.py).
@@ -134,6 +141,8 @@ const CARRY_MOVE := 0.0005
 ## (CASH_COINS_META), so a save keeps them; one that has fallen out is the room's, loose, and is not saved.
 const CASH_BOX := "CashBoxLiftOff"
 const CASH_COINS_META := &"cash_coins"
+## Which coins those are (ArcadeCoins keys; ArcadeCashPhysics.KINDS_META).
+const CASH_KINDS_META := &"cash_kinds"
 ## Tokens in a box at most (a Quest pays for every loose body): a coin past it is banked and not drawn.
 const CASH_MAX := 60
 ## The pitch tokens a save brings back are laid at, the box's sheet and its pull on the front, metres.
@@ -148,6 +157,16 @@ var _cash_zone: XRToolsSnapZone = null
 var _cash_source: MeshInstance3D = null
 ## The box last dressed here: still watched once it has left its place, which is when tokens can leave it.
 var _cash_box: PortCover = null
+## A cabinet with a cash box behind each coin door (CashBox<n>LiftOff: the Konami four-player cabinets' two, one under each pair
+## of coin entries): each box's slot, its hidden source part and the box last dressed in it, by the part's name; a player's coin
+## drops into the box nearest their coin slot (_box_for). _cash_zone, _cash_source and _cash_box stay the first box's.
+var _cash_zones := {}
+var _cash_sources := {}
+var _cash_boxes := {}
+## Each player's coin slot, in this node's frame (player -> Vector3): where their coins go in.
+var _coin_at := {}
+## Each player's coin door (player -> ArcadeCoinModule): which coin it last took (landed_key).
+var _coin_modules := {}
 ## Compatibility view for probes; the box owns its live coins, never the cabinet.
 var _cash_tokens: Array[RigidBody3D]:
 	get:
@@ -236,9 +255,12 @@ func _build_lift_offs() -> void:
 			continue
 		_loose_lift_offs[socket] = [part, out]
 		zone.has_picked_up.connect(_dress_lift_off.bind(part, out))
-		if str(part.name) == CASH_BOX:
-			_cash_zone = zone
-			_cash_source = part
+		if _is_cash_box(str(part.name)):
+			_cash_zones[str(part.name)] = zone
+			_cash_sources[str(part.name)] = part
+			if _cash_zone == null:
+				_cash_zone = zone
+				_cash_source = part
 			zone.preview_rail = CASH_RAIL
 		if zone.picked_up_object != null:
 			_dress_lift_off(zone.picked_up_object, part, out)
@@ -284,8 +306,13 @@ func _dress_loose(n: Node) -> void:
 	if spec == null or not is_instance_valid((spec as Array)[0]):
 		return
 	_wear_panel(cover, (spec as Array)[0], (spec as Array)[1])
-	if str(((spec as Array)[0] as Node).name) == CASH_BOX:
+	if _is_cash_box(str(((spec as Array)[0] as Node).name)):
 		_cash_solid(cover)
+
+
+## A cash box's part: the one box's CashBoxLiftOff, or one of several, CashBox<n>LiftOff.
+static func _is_cash_box(part_name: String) -> bool:
+	return part_name == CASH_BOX or (part_name.begins_with("CashBox") and part_name.ends_with("LiftOff"))
 
 
 ## Which way a lift-off panel faces out: for one on the top (its name starts "Top": the NAOMI Universal's TopPanelLiftOff), the
@@ -315,8 +342,9 @@ func _dress_lift_off(what: Node3D, part: MeshInstance3D, out: Vector3) -> void:
 	if cover == null:
 		return
 	_wear_panel(cover, part, out)
-	if str(part.name) == CASH_BOX:
+	if _is_cash_box(str(part.name)):
 		_cash_box = cover
+		_cash_boxes[str(part.name)] = cover
 		_cash_solid(cover)
 
 
@@ -332,22 +360,53 @@ static func _wear_panel(cover: PortCover, part: MeshInstance3D, out: Vector3) ->
 
 
 ## An accepted coin drops at the deposit position even when the box is absent.
-func _bank_coin(_player: int) -> void:
-	var box := _cash_zone.picked_up_object as PortCover if _cash_zone != null else null
+func _bank_coin(player: int) -> void:
+	var key := _box_for(player)
+	var zone := _zone_for(key)
+	var box := zone.picked_up_object as PortCover if zone != null else null
 	var state := _cash_state(box)
+	var door := _coin_modules.get(player) as Node
+	var coin_key := str(door.get("landed_key")) if door != null else ""
 	if state != null:
-		state.call("bank")
-	elif is_instance_valid(_cash_source):
+		state.call("bank", coin_key)
+		return
+	var source := _cash_sources.get(key) as MeshInstance3D if _cash_sources.size() > 1 else _cash_source
+	if is_instance_valid(source):
 		var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
-		ArcadeToken.make(_cash_drop_pose(_cash_source), room)
+		ArcadeToken.make(_cash_drop_pose(source), room, coin_key)
 
 
-## Refund from the box actually seated here, including banked overflow.
-func _unbank_coin(_player: int) -> void:
-	var box := _cash_zone.picked_up_object as PortCover if _cash_zone != null else null
+## Refund from the box actually seated under that player's slot, including banked overflow.
+func _unbank_coin(player: int) -> void:
+	var zone := _zone_for(_box_for(player))
+	var box := zone.picked_up_object as PortCover if zone != null else null
 	var state := _cash_state(box)
 	if state != null:
 		state.call("unbank")
+
+
+## A cash box's slot by its part's name: with one box, the cabinet's one (_cash_zone, which a probe or a test may set).
+func _zone_for(key: String) -> XRToolsSnapZone:
+	return _cash_zones.get(key) as XRToolsSnapZone if _cash_sources.size() > 1 else _cash_zone
+
+
+## Which cash box a player's coins drop into (its part's name): the one box, or of several the one whose part is nearest the
+## player's coin slot ("" with none).
+func _box_for(player: int) -> String:
+	if _cash_sources.size() <= 1 or not _coin_at.has(player):
+		return str(_cash_sources.keys()[0]) if not _cash_sources.is_empty() else ""
+	var slot: Vector3 = _coin_at[player]
+	var best := ""
+	var best_d := INF
+	for key: String in _cash_sources:
+		var part := _cash_sources[key] as MeshInstance3D
+		if not is_instance_valid(part) or part.mesh == null:
+			continue
+		var d := to_local(part.global_transform * part.mesh.get_aabb().get_center()).distance_to(slot)
+		if d < best_d:
+			best_d = d
+			best = key
+	return best
 
 
 ## Shared deposit volume, in the mesh's frame; independent of a removed box's pose.
@@ -448,9 +507,13 @@ static func _cash_places(inner: AABB, n: int) -> Array[Transform3D]:
 
 ## Explicit flush used by probes; every box also watches its own contents.
 func _cash_watch_tick() -> void:
-	var state := _cash_state(_cash_box)
-	if state != null:
-		state.call("watch")
+	var boxes: Array = _cash_boxes.values()
+	if not boxes.has(_cash_box):
+		boxes.append(_cash_box)
+	for box: Variant in boxes:
+		var state := _cash_state(box as PortCover) if is_instance_valid(box) else null
+		if state != null:
+			state.call("watch")
 
 
 ## A tray's solid parts, riding with it: its floor (the bottom TRAY_FLOOR of its bounds) and its lip across the front (the
@@ -701,6 +764,24 @@ func _build_leads() -> void:
 						var x := up.cross(z).normalized()
 						facing = Basis(x, z.cross(x), z)
 			port.global_transform = Transform3D(facing, spot)
+	_build_board_edge()
+
+
+## A board that is part of the model: a JAMMA socket on its edge connector (JammaEdge), the harness's plug coming onto it from
+## JammaEdgeAim (else from above), its long side (the plug's X) along the comb, which runs front to back on a board standing on
+## a side wall (the cabinet's Z), so the plug's 134 mm lie along the 28 contacts.
+func _build_board_edge() -> void:
+	var edge := _part("JammaEdge")
+	if not builtin_board or edge == null:
+		return
+	var port := NaomiHookup.make_port(NaomiHookup.BOARD_JAMMA_EDGE, "res://Scripts/Objects/cables/jamma_port.gd", "jamma_plug",
+		RcaPort.Direction.IN, -1)
+	add_child(port)
+	var aim := _part("JammaEdgeAim")
+	var z := (aim.global_position - edge.global_position).normalized() if aim != null else global_basis.y.normalized()
+	var along := global_basis.z.normalized()
+	var x := (along - z * along.dot(z)).normalized()
+	port.global_transform = Transform3D(Basis(x, z.cross(x), z), edge.global_position)
 
 
 ## The cabinet end of one of its own cords seated: out of sight in the grommet, and fixed there (neither it nor the
@@ -850,7 +931,8 @@ func _build_drive_mount() -> void:
 ## ConverterAnchor (its origin on the floor under the board, +Y up, +Z out of the cabinet's front), else on the floor straight
 ## under the board, found down the model's own meshes. A cabinet without a JAMMA harness has none.
 func _build_converter_mount() -> void:
-	if _part("JammaLead") == null:
+	# A board that is part of the model is a JAMMA board: no NAOMI goes in, so no converter either.
+	if _part("JammaLead") == null or builtin_board:
 		return
 	var xf: Transform3D
 	var at := _part("ConverterAnchor")
@@ -1119,6 +1201,8 @@ func _build_coin(n: int) -> void:
 	if slot == null:
 		return
 	var m := _module("CoinP%d" % n, SCRIPT_COIN, n - 1)
+	_coin_at[n - 1] = to_local(slot.global_position)
+	_coin_modules[n - 1] = m
 	if m.has_signal("coin_inserted"):
 		m.connect("coin_inserted", _bank_coin)
 		m.connect("coin_returned", _unbank_coin)
@@ -1179,14 +1263,19 @@ func _build_bay() -> void:
 	if tray != null:
 		tray.reparent(m, true)
 		holder = tray
+	# A board that is part of the model: the cabinet's own slot on its seat (ArcadeBayModule.configure_slot moves it there and the
+	# door gates it), no mount and so no bay unit.
 	var mount := Marker3D.new()
-	mount.name = "BayMount"
+	mount.name = "CartSeat" if builtin_board else "BayMount"
 	holder.add_child(mount)
+	var seat_at := _part("CartAnchor") if builtin_board else null
+	if builtin_board:
+		m.set("hide_seated_media", true)
 	# In the cabinet's frame: a world basis here was right only for a cabinet built facing the world's -Z. One built already
 	# turned (every cabinet a saved room restores) got a mount turned back by its own heading, and the board seated yawed in it
 	# (the owner, 2026-11-13, after several "fixed"s that were all tested on cabinets built at 0 degrees).
 	mount.global_transform = Transform3D(global_basis * Basis(Vector3.UP, deg_to_rad(bay_yaw_deg)) * Basis(Vector3.BACK, deg_to_rad(bay_roll_deg)),
-		anchor.global_position)
+		(seat_at if seat_at != null else anchor).global_position)
 	if tray != null and tray_travel > 0.0:
 		var tb := _mesh_bounds_in(tray, m)
 		_tray_body(tray)

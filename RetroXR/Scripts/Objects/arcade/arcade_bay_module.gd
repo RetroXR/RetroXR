@@ -17,6 +17,11 @@ signal door_changed(open: bool)
 @export var bay_kind: String = ArcadeProfiles.BAY_JAMMA
 ## How far the door swings, degrees from shut.
 @export var open_deg: float = 90.0
+## The board a cabinet's model draws is the board that plays (ArcadeCabinetFromModel.builtin_board): a game board seated on
+## the CartSeat goes out of sight while it is in, so the model's own board stands for it, and shows again when a hand takes it
+## out. Its collision stays, so it is taken from where the model's board is.
+@export var hide_seated_media := false
+var _hidden_media: Node3D = null
 
 var _pivot: Node3D = null
 var _hinge: VRHinge = null
@@ -63,7 +68,26 @@ func configure_slot(slot: Node3D) -> void:
 	var seat := find_child("CartSeat", true, false) as Node3D
 	if seat != null:
 		slot.global_transform = seat.global_transform
+	var zone := slot as XRToolsSnapZone
+	if hide_seated_media and zone != null:
+		zone.has_picked_up.connect(_on_media_seated)
+		zone.has_dropped.connect(_on_media_taken)
+		if zone.picked_up_object != null:
+			_on_media_seated(zone.picked_up_object)
 	_gate()
+
+
+func _on_media_seated(what: Node3D) -> void:
+	_on_media_taken()
+	if what != null:
+		_hidden_media = what
+		what.visible = false
+
+
+func _on_media_taken() -> void:
+	if is_instance_valid(_hidden_media):
+		_hidden_media.visible = true
+	_hidden_media = null
 
 
 ## Where a bay's origin goes when it is clipped in, or null on a cabinet whose bay is not separate.

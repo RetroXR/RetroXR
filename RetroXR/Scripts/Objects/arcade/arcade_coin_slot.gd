@@ -21,6 +21,8 @@ extends Area3D
 
 ## A token went in from a hand, which held it at `from` (world) as it crossed the mouth.
 signal coin_entered(from: Transform3D)
+## The coin that went in last (ArcadeCoins key; "" for the token a bare hand pinches): set before coin_entered.
+var last_key := ""
 ## A pointer pressed the slot.
 signal clicked
 
@@ -220,6 +222,7 @@ func _process(delta: float) -> void:
 		_refill = REFILL_SECONDS
 		_hide_held()
 		Haptics.click(best, true, &"coin_slot")
+		last_key = ""
 		coin_entered.emit(pose)
 
 
@@ -265,6 +268,7 @@ func _physics_process(_delta: float) -> void:
 		if now_in and not was_in:
 			var from := token.global_transform
 			_token_side.erase(id)
+			last_key = (token as ArcadeToken).coin_key() if token is ArcadeToken else ""
 			spend(token)
 			coin_entered.emit(from)
 

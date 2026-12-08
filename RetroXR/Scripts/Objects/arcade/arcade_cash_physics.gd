@@ -14,6 +14,9 @@ extends Node
 
 var _box: XRToolsPickable
 const COUNT_META := &"cash_coins"
+## Which coins the box holds (ArcadeCoins keys, one per coin lying in it, refreshed by watch()): a save keeps them, so a
+## quarter put in comes back a quarter.
+const KINDS_META := &"cash_kinds"
 const LIMIT := 60
 var tokens: Array[RigidBody3D] = []
 var _tray: MeshInstance3D
@@ -557,25 +560,26 @@ func restore(places: Array[Transform3D]) -> void:
 	if _restored or not is_instance_valid(_tray):
 		return
 	_restored = true
-	for place in places:
-		_spawn(_coin_pose(place))
+	var kinds: Array = _box.get_meta(KINDS_META, [])
+	for i in places.size():
+		_spawn(_coin_pose(places[i]), str(kinds[i]) if i < kinds.size() else "")
 
 
-func _spawn(at: Transform3D) -> void:
+func _spawn(at: Transform3D, coin_key := "") -> void:
 	var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
-	var token := ArcadeToken.make(at, room)
+	var token := ArcadeToken.make(at, room, coin_key)
 	token.continuous_cd = not _box.freeze
 	tokens.append(token)
 	_mesh_of(token)
 	_arriving[token.get_instance_id()] = Engine.get_physics_frames() + 45
 
 
-func bank() -> void:
+func bank(coin_key := "") -> void:
 	if not is_instance_valid(_tray):
 		return
 	watch()
 	if tokens.size() < LIMIT:
-		_spawn(_coin_pose(_tray.global_transform.affine_inverse() * ArcadeCabinetFromModel._cash_drop_pose(_tray)))
+		_spawn(_coin_pose(_tray.global_transform.affine_inverse() * ArcadeCabinetFromModel._cash_drop_pose(_tray)), coin_key)
 	_box.set_meta(COUNT_META, int(_box.get_meta(COUNT_META, 0)) + 1)
 
 
@@ -620,5 +624,6 @@ func watch() -> void:
 			_keep_home(token, false)
 	var lost := tokens.size() - kept.size()
 	tokens = kept
+	_box.set_meta(KINDS_META, tokens.map(func(t: RigidBody3D) -> String: return (t as ArcadeToken).coin_key() if t is ArcadeToken else ""))
 	if lost > 0:
 		_box.set_meta(COUNT_META, maxi(int(_box.get_meta(COUNT_META, 0)) - lost, tokens.size()))

@@ -55,6 +55,12 @@ const _ARCADE_BAY_ROWS: Array = [
 	{"kind": "peripheral", "label": "NAOMI GD-ROM Drive", "spawn": "naomi_gd_drive"},
 	{"kind": "peripheral", "label": "GD-ROM Cable", "spawn": "gd_cable"},
 	{"kind": "peripheral", "label": "JVS Cable", "spawn": "jvs_cable"},
+	# The coins a cabinet's slots take (ArcadeCoins; the owner, 2026-12-08), on the arcade, NAOMI and Atomiswave cards.
+	{"kind": "peripheral", "label": "RETRO XR Arcade Token", "spawn": "arcade_token"},
+	{"kind": "peripheral", "label": "US Quarter (25 cents)", "spawn": "coin_us_quarter",
+		"variants": ArcadeCoins.QUARTER_VARIANTS},
+	{"kind": "peripheral", "label": "100 Yen Coin", "spawn": "coin_jp_100yen",
+		"variants": ArcadeCoins.YEN_VARIANTS},
 ]
 
 ## A NAOMI card's: the NAOMI's own boards and parts and the leads above that a NAOMI takes (the JAMMA cable and the
@@ -76,6 +82,12 @@ const _NAOMI_ROWS: Array = [
 	{"kind": "peripheral", "label": "JVS Cable", "spawn": "jvs_cable"},
 	{"kind": "peripheral", "label": "VGA Cable", "spawn": "vga_cable"},
 	{"kind": "peripheral", "label": "Composite Cable", "spawn": "composite_cable"},
+	# The coins a cabinet's slots take (ArcadeCoins; the owner, 2026-12-08), on the arcade, NAOMI and Atomiswave cards.
+	{"kind": "peripheral", "label": "RETRO XR Arcade Token", "spawn": "arcade_token"},
+	{"kind": "peripheral", "label": "US Quarter (25 cents)", "spawn": "coin_us_quarter",
+		"variants": ArcadeCoins.QUARTER_VARIANTS},
+	{"kind": "peripheral", "label": "100 Yen Coin", "spawn": "coin_jp_100yen",
+		"variants": ArcadeCoins.YEN_VARIANTS},
 ]
 
 ## Cards whose machine is a board that goes into a cabinet: the card offers no stand-in console (the "Primitive

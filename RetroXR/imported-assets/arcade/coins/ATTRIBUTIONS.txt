@@ -1,0 +1,31 @@
+Coin faces in this folder (the game's US quarter and 100 yen coins, ArcadeCoins) are made from these photographs.
+Built in RetroXR-models: generic/coin-us-quarter and generic/coin-jp-100-yen (README, references/sources.json).
+Each texture keeps its photograph's license: CC BY and CC BY-SA need the credit below; share-alike textures stay
+share-alike. US Mint photographs: "United States Mint image" (the Mint's image policy; no endorsement implied).
+Ministry of Finance, Japan images: Public Data License 1.0, "Ministry of Finance Japan".
+
+eagle, Washington, eagle (1965-1998):
+    front: clad-1965-1998_obverse_1990P_flickr-mark-morgan.jpg: Mark Morgan from Trinidad, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:1990_US_Quarter_Washington_Head_Philadelphia_Mint_(5638893491).jpg)
+    back: clad-1965-1998_reverse_flickr-mark-morgan.jpg: Mark Morgan from Trinidad, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:US_Quarter_Eagle_(5159902617).jpg)
+silver_1964, Washington, eagle, silver (1932-1964):
+    front: silver-1932-1964_obverse_1932_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/learn/coins-and-medals/circulating-coins/quarter)
+    back: silver-1932-1964_reverse_1935_usmint-2000.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/learn/coins-and-medals/circulating-coins/quarter)
+bicentennial, Bicentennial drummer (1976):
+    front: bicentennial-1976_obverse_D_flickr-mark-morgan.jpg: Mark Morgan from Trinidad, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:US_Quarter_Bi-centennial_Washington_Head_Denver_Mint_(5272993912).jpg)
+    back: bicentennial-1976_reverse_usmint-commons.png: United States Mint, Public domain (https://commons.wikimedia.org/wiki/File:1976_Bicentennial_Quarter_Rev.png)
+delaware_1999, Delaware, Caesar Rodney (1999):
+    front: state-1999-delaware_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+    back: state-1999-delaware_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+virginia_2000, Virginia, Jamestown ships (2000):
+    front: state-2000-virginia_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+    back: state-2000-virginia_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+
+sakura, Cherry blossoms (1967-):
+    front: cupronickel-1967_obverse_1989_commons-tiagolubiana.jpg: TiagoLubiana, Public domain (https://commons.wikimedia.org/wiki/File:Moeda_de_100_ienes_1989.jpg)
+    back: cupronickel-1967_reverse_1989_commons-tiagolubiana.jpg: TiagoLubiana, Public domain (https://commons.wikimedia.org/wiki/File:Moeda_de_100_ienes_1989_reverso.jpg)
+inaho_1959, Rice ears, silver (1959-1966):
+    front: silver-rice-1959-1966_obverse_mof.jpg: Ministry of Finance, Japan, PDL1.0 (Public Data License v1.0), attribution: Ministry of Finance Japan (https://www.mof.go.jp/policy/currency/coin/general_coin/list.htm)
+    back: silver-rice-1959-1966_reverse_mof.jpg: Ministry of Finance, Japan, PDL1.0 (Public Data License v1.0), attribution: Ministry of Finance Japan (https://www.mof.go.jp/policy/currency/coin/general_coin/list.htm)
+houou_1957, Phoenix, silver (1957-1958):
+    front: silver-phoenix-1957-1958_obverse_mof.jpg: Ministry of Finance, Japan, PDL1.0 (Public Data License v1.0), attribution: Ministry of Finance Japan (https://www.mof.go.jp/policy/currency/coin/general_coin/list.htm)
+    back: silver-phoenix-1957-1958_reverse_mof.jpg: Ministry of Finance, Japan, PDL1.0 (Public Data License v1.0), attribution: Ministry of Finance Japan (https://www.mof.go.jp/policy/currency/coin/general_coin/list.htm)

@@ -23,14 +23,42 @@ const MASS := 0.008
 const INERTIA_SCALE := 2.0
 
 
-static func make(at: Transform3D, parent: Node) -> ArcadeToken:
+## Which coin this is (ArcadeCoins: "token", "us_quarter", "jp_100yen") and its design; a slot takes any of them.
+var coin_kind := ArcadeCoins.TOKEN
+var model_variant := "":
+	set(v):
+		model_variant = v
+		var mesh := get_node_or_null("Mesh") as MeshInstance3D
+		if mesh != null:
+			mesh.mesh = ArcadeCoins.mesh_for(coin_key())
+
+
+## Its key, "<kind>:<variant>" (ArcadeCoins.key): what the slot shows going in and the cash box keeps.
+func coin_key() -> String:
+	return ArcadeCoins.key(coin_kind, model_variant)
+
+
+## A coin, by its key (the token when empty or unknown), put in `parent` at `at`.
+static func make(at: Transform3D, parent: Node, coin_key := "") -> ArcadeToken:
+	var token := build(coin_key)
+	parent.add_child(token)
+	token.global_transform = at
+	return token
+
+
+## A coin, by its key, not yet in the tree (the spawn menu places it; its row's variant is set after, as model_variant).
+static func build(coin_key := "") -> ArcadeToken:
+	var kind := ArcadeCoins.kind_of(coin_key)
 	var token := ArcadeToken.new()
-	token.name = "ArcadeToken"
+	token.name = "ArcadeToken" if kind == ArcadeCoins.TOKEN else "Coin"
+	token.coin_kind = kind
+	token.model_variant = ArcadeCoins.variant_of(coin_key)
 	token.collision_layer = 4
 	token.collision_mask = 1 | 4 | TRAY_LAYER
-	token.mass = MASS
-	var r2 := ArcadeCoinModule.COIN_RADIUS * ArcadeCoinModule.COIN_RADIUS
-	token.inertia = Vector3(0.25, 0.5, 0.25) * MASS * r2 * INERTIA_SCALE
+	var m := ArcadeCoins.mass(kind)
+	var r := ArcadeCoins.radius(kind)
+	token.mass = m
+	token.inertia = Vector3(0.25, 0.5, 0.25) * m * r * r * INERTIA_SCALE
 	token.continuous_cd = true
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.6
@@ -38,23 +66,21 @@ static func make(at: Transform3D, parent: Node) -> ArcadeToken:
 	token.physics_material_override = pm
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
-	col.shape = disc_shape()
+	col.shape = disc_shape(r)
 	token.add_child(col)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Mesh"
-	mesh.mesh = ArcadeCoinModule.token_mesh()
+	mesh.mesh = ArcadeCoins.mesh_for(token.coin_key())
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	token.add_child(mesh)
 	var highlight := Node3D.new()
 	highlight.name = "PickableHighlight"
 	highlight.set_script(load("res://Scripts/Objects/highlights/pickable_highlight.gd"))
 	token.add_child(highlight)
-	parent.add_child(token)
-	token.global_transform = at
 	return token
 
 
-static var _disc: ConvexPolygonShape3D = null
+static var _discs := {}
 
 
 ## The token in a hand nearest `at`, or null.
@@ -72,12 +98,12 @@ static func held_near(tree: SceneTree, at: Vector3) -> ArcadeToken:
 	return best
 
 
-## The physics disc, one shared by every token: a ring of points at the rim on its middle plane, and each face's ring
+## The physics disc, one shared by every coin of a size: a ring of points at the rim on its middle plane, and each face's ring
 ## RIM_BEVEL in.
-static func disc_shape() -> ConvexPolygonShape3D:
-	if _disc == null:
+static func disc_shape(r := ArcadeCoinModule.COIN_RADIUS) -> ConvexPolygonShape3D:
+	var k := snappedf(r, 0.00001)
+	if not _discs.has(k):
 		var pts := PackedVector3Array()
-		var r := ArcadeCoinModule.COIN_RADIUS
 		var half := Vector3(0.0, DISC_HEIGHT * 0.5, 0.0)
 		for i in 32:
 			var a := TAU * i / 32.0
@@ -85,9 +111,10 @@ static func disc_shape() -> ConvexPolygonShape3D:
 			pts.append(c * r)
 			pts.append(c * (r - RIM_BEVEL) + half)
 			pts.append(c * (r - RIM_BEVEL) - half)
-		_disc = ConvexPolygonShape3D.new()
-		_disc.points = pts
-	return _disc
+		var disc := ConvexPolygonShape3D.new()
+		disc.points = pts
+		_discs[k] = disc
+	return _discs[k]
 
 
 func _ready() -> void:

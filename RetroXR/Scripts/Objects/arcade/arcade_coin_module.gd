@@ -61,6 +61,9 @@ static var _rattle: AudioStreamWAV = null
 static var _scrape: AudioStreamWAV = null
 static var _clunk: AudioStreamWAV = null
 static var _token_mesh: Mesh = null
+## The coins on their way in, in order (ArcadeCoins keys), and the last one in: what a cash box banks and a return gives back.
+var _keys: Array = []
+var landed_key := ""
 
 var _slot: ArcadeCoinSlot = null
 var _return_button: VRButton = null
@@ -102,7 +105,7 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 		_voice.position = _slot.position + _slot.insert_dir.normalized() * 0.08
 		_slot.set_token(token_mesh(), null)
 		_slot.clicked.connect(_on_slot_clicked)
-		_slot.coin_entered.connect(func(from: Transform3D) -> void: insert_coin_from(from, true))
+		_slot.coin_entered.connect(func(from: Transform3D) -> void: insert_coin_from(from, true, _slot.last_key))
 		_lamp = _slot.find_child("ButtonMesh", true, false) as MeshInstance3D
 	if _lamp != null and _lamp.mesh != null and _lamp.mesh.surface_get_material(0) is StandardMaterial3D:
 		# Its own copy: the blink is this door's, and the baked material is shared by every door.
@@ -199,13 +202,15 @@ func _on_slot_clicked() -> void:
 			insert_coin()
 			return
 		var from := held.global_transform
+		var held_key := held.coin_key()
 		ArcadeCoinSlot.spend(held)
-		insert_coin_from(from)
+		insert_coin_from(from, false, held_key)
 		return
 	var at := _slot.presented_pose()
 	_slot.end_presenting()
+	var shown_key := (shown as ArcadeToken).coin_key() if shown is ArcadeToken else ""
 	ArcadeCoinSlot.spend(shown)
-	insert_coin_from(at, true)
+	insert_coin_from(at, true, shown_key)
 
 
 ## The token in a hand nearest this door's slot, or null.
@@ -215,13 +220,14 @@ func held_token() -> ArcadeToken:
 
 ## A token from `from` (world): it flies to the slot's mouth turning edge-on (unless `slide_only`: a hand put it there), then
 ## slides in, and after the drop the credit is said.
-func insert_coin_from(from: Transform3D, slide_only := false) -> void:
+func insert_coin_from(from: Transform3D, slide_only := false, coin_key := "") -> void:
+	_keys.append(coin_key)
 	if _slot == null or not is_inside_tree():
 		_land()
 		return
 	var coin := MeshInstance3D.new()
 	coin.name = "Coin"
-	coin.mesh = token_mesh()
+	coin.mesh = ArcadeCoins.mesh_for(coin_key)
 	coin.top_level = true
 	coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(coin)
@@ -270,8 +276,9 @@ func _arrived() -> void:
 	_land()
 
 
-## The coin is in the box: the clunk, then the credit.
+## The coin is in the box: the clunk, then the credit. landed_key is which coin it was (ArcadeCoins), for the cash box.
 func _land() -> void:
+	landed_key = str(_keys.pop_front()) if not _keys.is_empty() else ""
 	_play(_voice)
 	coin_inserted.emit(player)
 
@@ -289,7 +296,8 @@ func return_coin() -> void:
 		return
 	var coin := MeshInstance3D.new()
 	coin.name = "ReturnedCoin"
-	coin.mesh = token_mesh()
+	coin.set_meta(&"coin_key", landed_key)
+	coin.mesh = ArcadeCoins.mesh_for(landed_key)
 	add_child(coin)
 	# From behind the plate above the cup, down into it, leaning in the cup; each one still lying there puts the next a
 	# little further forward, against it.
@@ -313,7 +321,7 @@ func _lie_in_cup(coin: MeshInstance3D) -> void:
 	remove_child(coin)
 	coin.queue_free()
 	var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
-	var token := ArcadeToken.make(at, room)
+	var token := ArcadeToken.make(at, room, str(coin.get_meta(&"coin_key", "")))
 	token.name = "ReturnedToken"
 	token.freeze = true
 	token.release_mode = XRToolsPickable.ReleaseMode.UNFROZEN
