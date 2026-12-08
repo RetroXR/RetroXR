@@ -70,11 +70,14 @@ func heartbeat(callback: Callable) -> void:
 
 
 ## GET /api/stats — {PLATFORMS, ROMS, SAVES, STATES, SCREENSHOTS,
-## TOTAL_FILESIZE_BYTES}. Public, ~100 bytes: the cheap "did anything change?"
-## poll that lets repeat menu opens skip /api/roms entirely.
+## TOTAL_FILESIZE_BYTES}. ~100 bytes: the cheap "did anything change?" poll that
+## lets repeat menu opens skip /api/roms entirely. Sent WITH credentials: it was
+## public through RomM 5.4, but 5.5 wants `roms.read`, and an unauthenticated
+## call there came back 401 and toasted "sign-in expired" on every menu open.
+## An older server just ignores the header.
 ## callback(ok: bool, stats: Dictionary)
 func stats(callback: Callable) -> void:
-	_fetch_json_async("/api/stats", false, func(ok: bool, data: Variant, _code: int) -> void:
+	_fetch_json_async("/api/stats", true, func(ok: bool, data: Variant, _code: int) -> void:
 		callback.call(ok, data if data is Dictionary else {})
 	)
 

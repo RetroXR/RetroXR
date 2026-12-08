@@ -70,8 +70,8 @@ func on_menu_shown() -> void:
 	_romm_check_for_changes()
 
 
-## The cheapest possible "did anything change?" — /api/stats is public and ~100
-## bytes. If the fingerprint matches, the library provably hasn't changed and no
+## The cheapest possible "did anything change?": /api/stats is ~100 bytes
+## (authenticated since RomM 5.5). If the fingerprint matches, the library provably hasn't changed and no
 ## /api/roms call is made at all.
 func _romm_check_for_changes() -> void:
 	var romm_config := _view.romm_config
