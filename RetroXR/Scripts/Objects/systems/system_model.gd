@@ -1041,6 +1041,14 @@ func has_unit_socket(_socket_id: String) -> bool:
 	return true
 
 
+## Whether a fresh console of this model comes with the default occupant of a unit
+## socket in it (ExpansionCatalog.default_occupant_for). True by default. A model
+## whose shell already draws that unit as part of its case says false: the game's
+## own Dreamcast, whose case has the modem molded on (dreamcast_model.gd).
+func seeds_unit_occupant(_socket_id: String) -> bool:
+	return true
+
+
 ## Place a socket of a unit's own (ExpansionCatalog's row `socket`), which RetroSystem
 ## builds on the roof like the shared one. A model whose shell has the real opening
 ## puts it there (a Saturn's Video CD Card goes in behind its battery door); one

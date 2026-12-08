@@ -377,17 +377,63 @@ func configure_av_ports(ports: Array) -> void:
 
 
 ## The bay at the right rear that takes the Modem Adapter or the Broadband Adapter
-## (ExpansionCatalog's "dreamcast_bay"): only a shell that has it, marked by its
-## BaySeat empty (RetroXR-models' sega/dreamcast/console, the xenu.dreamcast mod,
-## whose model script places the socket). This model's own shell draws the modem as
-## part of the case, so it grows no socket and no modem comes in it.
+## (ExpansionCatalog's "dreamcast_bay"). Every Dreamcast grows the socket. A shell
+## that has the bay marks it with its BaySeat empty (RetroXR-models'
+## sega/dreamcast/console, the xenu.dreamcast mod, whose model script places the
+## socket there), and a fresh one comes with the modem in it. This model's own shell
+## draws the modem as part of the case: the socket goes in through its back panel
+## (RetroSystemModel.configure_unit_socket), where the Broadband Adapter's plain box
+## takes it end-on with its RJ45 on the end left showing, and no modem is seeded.
 const BAY_SOCKET := "dreamcast_bay"
 
 
-func has_unit_socket(socket_id: String) -> bool:
+## On this model's own shell the unit's plain box slides into the right rear
+## corner lengthwise, as the real one does, unturned: inboard of the side, on the
+## floor, with BAY_HANDLE of its rear end (the RJ45's) left out of the back, so a
+## hand can take it out again and a lead reaches the jack.
+const BAY_HANDLE := 0.012
+const BAY_SIDE_INSET := 0.015
+const BAY_FLOOR_LIFT := 0.004
+
+
+func seeds_unit_occupant(socket_id: String) -> bool:
 	if socket_id == BAY_SOCKET:
 		return _marker("BaySeat") != null
 	return super(socket_id)
+
+
+## A shell with the bay (BaySeat) places its own socket (the mod's script); this
+## one's goes in its right rear corner, with a dark mouth on the back around it.
+func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
+	var zone := socket as XRToolsSnapZone
+	var host := socket.get_parent()
+	if socket_id != BAY_SOCKET or zone == null or host == null or not host.has_method("body_aabb") \
+			or _marker("BaySeat") != null:
+		super(socket_id, socket)
+		return
+	var box: AABB = host.call("body_aabb")
+	if box.size.x <= 0.0:
+		return
+	var unit := ExpansionCatalog.socket_size(str(host.get("systemid")), socket_id)
+	# the zone takes the unit's foot, the middle of its underside
+	var foot := Vector3(box.end.x - BAY_SIDE_INSET - unit.x * 0.5, box.position.y + BAY_FLOOR_LIFT,
+		box.position.z + unit.z * 0.5 - BAY_HANDLE)
+	zone.transform = Transform3D(Basis.IDENTITY, foot)
+	zone.grab_distance = 0.08
+	for plate: String in ["ConnectorPlate", "ConnectorPins"]:
+		var n := zone.get_node_or_null(plate) as Node3D
+		if n != null:
+			n.visible = false
+	var mouth := MeshInstance3D.new()
+	mouth.name = "BayMouth"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(unit.x + 0.002, unit.y + 0.002, 0.001)
+	mouth.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.08, 0.08, 0.1)
+	mouth.set_surface_override_material(0, mat)
+	mouth.position = foot + Vector3(0.0, unit.y * 0.5, -unit.z * 0.5 + BAY_HANDLE - 0.0005)
+	host.add_child(mouth)
 
 
 func configure_cable_attach(attach_point: Node3D) -> void:

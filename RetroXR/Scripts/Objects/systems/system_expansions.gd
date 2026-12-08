@@ -163,7 +163,8 @@ func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 		# must not put a fresh one back. A restore's covers are the save's.
 		if not _host.is_restoring_from_save():
 			_seed_port_cover(socket_id)
-			_seed_default_occupant(socket, socket_id)
+			if _host.get_model().seeds_unit_occupant(socket_id):
+				_seed_default_occupant(socket, socket_id)
 
 
 ## The covered openings in the console's floor that a unit it stands on fills
