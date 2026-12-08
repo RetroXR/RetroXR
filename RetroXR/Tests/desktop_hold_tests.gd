@@ -624,9 +624,30 @@ func _offhand() -> void:
 	for i in 80:
 		pickup._tick_off(0.05)
 	var x_peek := pickup._off.pivot.global_position.x
+	var y_peek := pickup._off.pivot.global_position.y
 	_ok(pickup._peeking and absf(x_peek) < 0.02,
 		"offhand/holding the button brings it to the middle of the view", "%.3f" % x_peek)
+	# Moving the mouse with the button down moves the stowed object across the view; the look stays still.
+	_ok(DesktopPickup.right_drag, "offhand/with the button down and something stowed the look-around is told to stand still")
+	var moved := InputEventMouseMotion.new()
+	moved.relative = Vector2(6.0, -4.0)
+	pickup._unhandled_input(moved)
+	for i in 80:
+		pickup._tick_off(0.05)
+	var at_rest := pickup._off.pivot.global_position
+	_ok(pickup._peek_off.x > 0.0 and pickup._peek_off.y > 0.0 and at_rest.x > x_peek and at_rest.y > y_peek,
+		"offhand/the mouse moves the stowed object right and up in the view", str(pickup._peek_off))
+	var dz_before := pickup._peek_dz
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	pickup._unhandled_input(wheel)
+	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends it further off while peeking", str(pickup._peek_dz))
 	_right(pickup, false)
+	_ok(not DesktopPickup.right_drag, "offhand/the look-around is free again with the button up")
+	pickup._unhandled_input(moved)
+	_ok(pickup._peek_off.x > 0.0 and not pickup._peeking,
+		"offhand/without the button the mouse moves nothing here")
 	for i in 80:
 		pickup._tick_off(0.05)
 	_ok(not pickup._peeking and pickup.off_held_object() == a and pickup._off.pivot.global_position.x < -0.05,

@@ -275,6 +275,12 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   the side on release, swapping nothing. Where it stands is `_off_pose`: its held point at `OFF_HAND_X` to the
   side, **pulled in so its far edge is at 85% of the way to the view's edge** (`_off_lateral`), never more than the
   view allows; it follows the gaze with the hand's own dead zone.
+  - **While peeking the mouse MOVES the stowed object across the view** (`_move_peeked`: one pixel of travel is one pixel
+    of its picture at its depth, kept inside 90% of the view; moving at once is a peek at once, no 0.25 s wait) and the
+    wheel moves it nearer / further (`_peek_wheel`: up away, down nearer). The look-around stands still meanwhile
+    (`DesktopPickup.right_drag`, read by `movement_desktop_turn.gd` as `left_drag` is). It is for bringing, say, a disc
+    case to the disc in the other hand; the offset is reset at the next peek. Whether a held disc then goes IN the case is
+    the snap zones' business, not this script's (OWED: tried with a real disc and case).
   - **Nothing is ever re-picked.** `_hand_pivot` is whichever of the two `DesktopHandPivot`s holds the MAIN object (or
     is idle); stowing and swapping change WHICH pivot that is, so each object keeps its pivot and no `grabbed` /
     `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release
