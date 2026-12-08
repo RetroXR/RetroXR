@@ -7,7 +7,7 @@
 ## stands on its floor. Its handle is a strip at the panel's right edge, so the slots and the returns on it are aimed at as
 ## before; shut, a slab behind it keeps a pointer from reaching the tray through it. The vault's room AND its mouth (the panel's
 ## thickness) are cut out of the cabinet's collision and pointer boxes (RetroSystemModelArcadeCabinet.CASH_VAULT_META); the
-## mouth is shut to coins by a wall of its own (PANEL_WALL) that stands only while the panel is shut.
+## mouth is shut to coins by a wall of its own (PANEL_WALL) that swings with the panel, and the vault is lined to coins.
 ##
 ## It is the model cabinets' cash box, the same code: an ArcadeCabinetFromModel that builds nothing but its CashBoxLiftOff, so
 ## the tray is a cover in a slot of its own (taken out, carried with its coins, put back, saved with its count), its coins are
@@ -40,6 +40,12 @@ var _panel_axis: Node3D = null
 var _panel_turn: Node3D = null
 var _pointer_slab: CollisionShape3D = null
 var _panel_wall: CollisionShape3D = null
+## The shut panel's wall in the panel's frame: it swings with the panel (_physics_process).
+var _panel_wall_rel := Transform3D.IDENTITY
+## The vault's lining to coins and trays: its floor, back, sides and top, shapes of the cabinet's body.
+var _lining: Array[CollisionShape3D] = []
+## The tray seated now, with its exception from the cabinet (cleared from the tray, where it is kept, when it comes out).
+var _excepted: PhysicsBody3D = null
 ## The box last seated in the vault (kept as the slot lets go of it on its way out of the tree).
 var _seated: PortCover = null
 
@@ -112,8 +118,9 @@ func _open_face(cabinet: Node3D, x0: float, x1: float) -> void:
 	if face == null or not face.mesh is BoxMesh:
 		return
 	var parent := face.get_parent() as Node3D
+	# By a mark, not the name: siblings of one name get names of Godot's own, and the strips of a wider form were left
 	for c in parent.get_children():
-		if str(c.name).begins_with("CoinFaceAround"):
+		if c.has_meta(&"coin_face_around"):
 			parent.remove_child(c)
 			c.queue_free()
 	face.visible = false
@@ -129,7 +136,8 @@ func _open_face(cabinet: Node3D, x0: float, x1: float) -> void:
 		if r[1] - r[0] <= 0.0005 or r[3] - r[2] <= 0.0005:
 			continue
 		var mi := MeshInstance3D.new()
-		mi.name = "CoinFaceAround"
+		mi.name = "CoinFaceAround%d" % parent.get_child_count()
+		mi.set_meta(&"coin_face_around", true)
 		var bm := BoxMesh.new()
 		bm.size = Vector3(r[1] - r[0], r[3] - r[2], fs.z)
 		mi.mesh = bm
@@ -140,8 +148,10 @@ func _open_face(cabinet: Node3D, x0: float, x1: float) -> void:
 
 ## The vault's lining: back, sides, floor and top, dark sheet.
 func _build_walls(w: float, h: float) -> void:
+	# By a mark, not the name: the five walls all asked for "VaultWall", Godot named four of them its own way, and a morph
+	# cleared only one: the four-player form's wide lining stuck through a narrower cabinet after it.
 	for c in _vault.get_children():
-		if str(c.name).begins_with("VaultWall"):
+		if c.has_meta(&"vault_wall"):
 			_vault.remove_child(c)
 			c.queue_free()
 	var dark := StandardMaterial3D.new()
@@ -153,7 +163,8 @@ func _build_walls(w: float, h: float) -> void:
 			[Vector3(t, h, d), Vector3(w * 0.5 - t * 0.5, h * 0.5, -d * 0.5)], [Vector3(w, t, d), Vector3(0, t * 0.5, -d * 0.5)],
 			[Vector3(w, t, d), Vector3(0, h - t * 0.5, -d * 0.5)]]:
 		var mi := MeshInstance3D.new()
-		mi.name = "VaultWall"
+		mi.name = "VaultWall%d" % _vault.get_child_count()
+		mi.set_meta(&"vault_wall", true)
 		var bm := BoxMesh.new()
 		bm.size = spec[0]
 		mi.mesh = bm
@@ -231,6 +242,8 @@ func _add_pointer_slab(host: Node3D, room: AABB) -> void:
 	if area == null:
 		return
 	if is_instance_valid(_pointer_slab):
+		# (out of the tree at once: still there, the new one would get a name of Godot's own)
+		_pointer_slab.get_parent().remove_child(_pointer_slab)
 		_pointer_slab.queue_free()
 	_pointer_slab = CollisionShape3D.new()
 	_pointer_slab.name = "PointerCashPanel"
@@ -250,6 +263,8 @@ func _add_panel_wall(host: Node3D, room: AABB) -> void:
 	if not host is CollisionObject3D:
 		return
 	if is_instance_valid(_panel_wall):
+		# (out of the tree at once: still there, the new one was named CashPanelWall2 and found by name by no one)
+		_panel_wall.get_parent().remove_child(_panel_wall)
 		_panel_wall.queue_free()
 	_panel_wall = CollisionShape3D.new()
 	_panel_wall.name = PANEL_WALL
@@ -258,9 +273,45 @@ func _add_panel_wall(host: Node3D, room: AABB) -> void:
 	_panel_wall.shape = wall
 	host.add_child(_panel_wall)
 	var cab := get_parent() as Node3D
-	_panel_wall.global_transform = Transform3D(cab.global_basis.orthonormalized(),
+	var shut := Transform3D(cab.global_basis.orthonormalized(),
 		cab.to_global(Vector3(room.get_center().x, room.get_center().y, room.end.z + PANEL_T * 0.5)))
-	_panel_wall.disabled = is_open()
+	# kept in the panel's frame as it stands shut: open, the wall goes where the plate is (switched off at 4 degrees, the
+	# mouth was open to coins while the plate still covered most of it)
+	var turn_shut := _panel_turn.global_transform if is_instance_valid(_panel_turn) else shut
+	if is_instance_valid(_panel_turn):
+		var r := _panel_turn.rotation
+		_panel_turn.rotation = Vector3.ZERO
+		turn_shut = _panel_turn.global_transform
+		_panel_turn.rotation = r
+	_panel_wall_rel = turn_shut.affine_inverse() * shut
+	_panel_wall.global_transform = shut
+	_add_lining(host, cab, room)
+
+
+## The vault's lining as shapes of the cabinet's body (its meshes alone were not solid: with the tray out, a coin dropped where
+## the tray had been fell through the vault's floor into the cabinet): floor, back, sides and top, each a sheet as drawn.
+func _add_lining(host: Node3D, cab: Node3D, room: AABB) -> void:
+	for c in _lining:
+		if is_instance_valid(c):
+			c.get_parent().remove_child(c)
+			c.queue_free()
+	_lining.clear()
+	var t := VAULT_WALL
+	var c0 := room.get_center()
+	for spec: Array in [
+			[Vector3(room.size.x, t, room.size.z), Vector3(c0.x, room.position.y + t * 0.5, c0.z)],
+			[Vector3(room.size.x, t, room.size.z), Vector3(c0.x, room.end.y - t * 0.5, c0.z)],
+			[Vector3(room.size.x, room.size.y, t), Vector3(c0.x, c0.y, room.position.z + t * 0.5)],
+			[Vector3(t, room.size.y, room.size.z), Vector3(room.position.x + t * 0.5, c0.y, c0.z)],
+			[Vector3(t, room.size.y, room.size.z), Vector3(room.end.x - t * 0.5, c0.y, c0.z)]]:
+		var col := CollisionShape3D.new()
+		col.name = "CashVaultLining%d" % _lining.size()
+		var box := BoxShape3D.new()
+		box.size = spec[0]
+		col.shape = box
+		host.add_child(col)
+		col.global_transform = Transform3D(cab.global_basis.orthonormalized(), cab.to_global(spec[1]))
+		_lining.append(col)
 
 
 ## Shut (within a few degrees), the slab and the wall stand; open, they are gone, and a token lying in a return cup (held still
@@ -274,8 +325,10 @@ func _physics_process(_delta: float) -> void:
 	var open := absf(_panel_turn.rotation.x) >= deg_to_rad(4.0)
 	if is_instance_valid(_pointer_slab) and _pointer_slab.disabled != open:
 		_pointer_slab.disabled = open
-	if is_instance_valid(_panel_wall) and _panel_wall.disabled != open:
-		_panel_wall.disabled = open
+	if is_instance_valid(_panel_wall):
+		var at := _panel_turn.global_transform * _panel_wall_rel
+		if not at.is_equal_approx(_panel_wall.global_transform):
+			_panel_wall.global_transform = at
 	if open and not _was_open:
 		for c in _panel_turn.get_children():
 			if c is ArcadeCoinModule:
@@ -347,13 +400,15 @@ func _make_slot(part: MeshInstance3D) -> void:
 		zone.has_picked_up.connect(func(b: Node3D) -> void:
 			_seated = b as PortCover
 			if b is PhysicsBody3D:
-				(b as PhysicsBody3D).add_collision_exception_with(host))
+				_except(b as PhysicsBody3D, host))
 		zone.has_dropped.connect(func() -> void:
 			# forgotten a moment later: on the cabinet's way out the slot lets go first, and _exit_tree still needs it
 			_forget_seated.call_deferred()
-			for b in host.get_collision_exceptions():
-				if b is PortCover and (b as PortCover).socket_id == SOCKET:
-					host.remove_collision_exception_with(b))
+			# from the tray, where it was put: cleared from the cabinet's list, which never held it, a tray taken out went on
+			# passing through its cabinet
+			if is_instance_valid(_excepted) and is_instance_valid(host):
+				_excepted.remove_collision_exception_with(host)
+			_excepted = null)
 	_cash_zone = zone
 	_cash_source = part
 	zone.preview_rail = CASH_RAIL
@@ -361,15 +416,25 @@ func _make_slot(part: MeshInstance3D) -> void:
 		_seated = zone.picked_up_object as PortCover
 		_dress_lift_off(zone.picked_up_object, part, out)
 		if host != null and zone.picked_up_object is PhysicsBody3D:
-			(zone.picked_up_object as PhysicsBody3D).add_collision_exception_with(host)
+			_except(zone.picked_up_object as PhysicsBody3D, host)
 	for c in get_tree().get_nodes_in_group(PortCover.group_for(SOCKET)):
 		_dress_loose(c)
 	if not get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.connect(_on_node_added)
 
 
+func _except(b: PhysicsBody3D, host: PhysicsBody3D) -> void:
+	if is_instance_valid(_excepted) and _excepted != b:
+		_excepted.remove_collision_exception_with(host)
+	b.add_collision_exception_with(host)
+	_excepted = b
+
+
 ## A coin door of the cabinet: its coins go into the box, and one it gives back comes out of it.
 func take_coins(coin: ArcadeCoinModule) -> void:
+	# known by its player, as a model cabinet's doors are (_build_coin): the box banks the coin that landed there (without it,
+	# every coin went in as the token)
+	_coin_modules[coin.player] = coin
 	if not coin.coin_inserted.is_connected(_bank_coin):
 		coin.coin_inserted.connect(_bank_coin)
 	if not coin.coin_returned.is_connected(_unbank_coin):

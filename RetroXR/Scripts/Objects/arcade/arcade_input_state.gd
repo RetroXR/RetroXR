@@ -73,9 +73,18 @@ static func start_lets_coins_in(frames_run: int, min_frames: int, start_pressed:
 class CoinEscrow extends RefCounted:
 	var _held: Dictionary = {}
 	var _gap := 0.0
+	## Which coin each held one is (ArcadeCoins keys), per player, oldest first: a coin given back is the newest held, and
+	## comes back as the coin it was (counted only, every refund was the door's last coin's kind: a quarter and a token held
+	## came back as two tokens).
+	var _keys: Dictionary = {}
+	var _taken_key := ""
+	var _taken_all: Dictionary = {}
 
-	func hold(player: int) -> void:
+	func hold(player: int, coin_key := "") -> void:
 		_held[player] = int(_held.get(player, 0)) + 1
+		if not _keys.has(player):
+			_keys[player] = []
+		(_keys[player] as Array).append(coin_key)
 
 	func held(player: int) -> int:
 		return int(_held.get(player, 0))
@@ -89,8 +98,15 @@ class CoinEscrow extends RefCounted:
 	func is_empty() -> bool:
 		return total() == 0
 
-	## One coin of `player`'s back out (the coin return). True when there was one to give back.
+	## One coin of `player`'s back out (the coin return): the newest held, its key then taken_key(). True when there was one.
 	func take_back(player: int) -> bool:
+		return _take(player, true)
+
+	## The key of the coin take_back last gave back ("" for one held with none).
+	func taken_key() -> String:
+		return _taken_key
+
+	func _take(player: int, newest: bool) -> bool:
 		var n := held(player)
 		if n <= 0:
 			return false
@@ -98,14 +114,25 @@ class CoinEscrow extends RefCounted:
 			_held.erase(player)
 		else:
 			_held[player] = n - 1
+		var keys: Array = _keys.get(player, [])
+		_taken_key = str(keys.pop_back() if newest else keys.pop_front()) if not keys.is_empty() else ""
+		if keys.is_empty():
+			_keys.erase(player)
 		return true
 
-	## Everything held, emptied: {player: coins}. The caller rolls them out into the return cups.
+	## Everything held, emptied: {player: coins}. The caller rolls them out into the return cups; taken_all_keys() has
+	## which coins they are.
 	func take_all() -> Dictionary:
 		var out := _held.duplicate()
+		_taken_all = _keys.duplicate(true)
 		_held.clear()
+		_keys.clear()
 		_gap = 0.0
 		return out
+
+	## {player: [keys, oldest first]} of what take_all last emptied.
+	func taken_all_keys() -> Dictionary:
+		return _taken_all
 
 	## A coin went straight into the game (not through here): the next one, held or not, keeps a pulse and a gap from it.
 	func note_pulse() -> void:
@@ -124,7 +151,8 @@ class CoinEscrow extends RefCounted:
 		var players := _held.keys()
 		players.sort()
 		var who: int = players[0]
-		take_back(who)
+		# the oldest held goes into the game: the newest stays the one a coin return gives back
+		_take(who, false)
 		_gap = ArcadeProfiles.COIN_PULSE_SECONDS + ArcadeProfiles.COIN_GAP_SECONDS
 		return who
 

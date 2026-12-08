@@ -358,7 +358,7 @@ func _on_coin(player: int, pulse: ArcadeInputState.CoinPulse) -> void:
 	if bool(_host.get("attracting")):
 		# The coin starts the game and then counts in it: held until the game is up to count it.
 		print("[Arcade] coin from player %d while the cabinet only shows its game: held, the game starts" % (player + 1))
-		_escrow.hold(player)
+		_escrow.hold(player, _landed_key(player))
 		_show_held()
 		first_use.emit(&"coin")
 		return
@@ -370,7 +370,7 @@ func _on_coin(player: int, pulse: ArcadeInputState.CoinPulse) -> void:
 		if not _escrow.is_empty() or not game_ready() or _escrow.spacing():
 			print("[Arcade] coin from player %d held: game ready=%s, %d already held, last coin still going=%s, frame %d of %d" % [
 					player + 1, str(game_ready()), _escrow.total(), str(_escrow.spacing()), frames_run(), wait_frames()])
-			_escrow.hold(player)
+			_escrow.hold(player, _landed_key(player))
 			_show_held()
 		else:
 			print("[Arcade] coin from player %d in at frame %d" % [player + 1, frames_run()])
@@ -393,10 +393,16 @@ func _on_return_pressed(player: int) -> void:
 		print("[Arcade] coin return for player %d: one coin back (%d still held)%s" % [player + 1, _escrow.total(),
 				"" if door != null else ", no door to drop it in"])
 		if door != null:
-			door.return_coin()
+			door.return_coin(_escrow.taken_key())
 		_show_held()
 	else:
 		print("[Arcade] coin return for player %d: nothing held" % (player + 1))
+
+
+## Which coin just landed at `player`'s door (ArcadeCoinModule.landed_key), "" with no door.
+func _landed_key(player: int) -> String:
+	var door := _door_of(player)
+	return door.landed_key if door != null else ""
 
 
 ## Every coin still held rolls out into its door's cup (the cabinet went off with them in it).
@@ -404,13 +410,16 @@ func _return_held() -> void:
 	if _escrow.is_empty():
 		return
 	var all := _escrow.take_all()
+	var keys := _escrow.taken_all_keys()
 	for player: int in all:
 		var door := _door_of(player)
 		print("[Arcade] %d held coin(s) of player %d %s" % [int(all[player]), player + 1,
 				"returned to the cup" if door != null else "lost: no door for that player"])
+		var held: Array = keys.get(player, [])
 		for i in int(all[player]):
 			if door != null:
-				door.return_coin()
+				# newest first, each as the coin it was
+				door.return_coin(str(held[held.size() - 1 - i]) if i < held.size() else "")
 	_show_held()
 
 

@@ -58,18 +58,33 @@ func _ready() -> void:
 	var across := 0
 	for s in sys.get_children():
 		var cs := s as CollisionShape3D
-		if cs == null or cs == wall or not cs.shape is BoxShape3D:
+		# (the vault's lining edges the mouth, a sheet on each side of it: checked below that it is no more than that)
+		if cs == null or cs == wall or not cs.shape is BoxShape3D or str(cs.name).begins_with("CashVaultLining"):
 			continue
 		var bs := (cs.shape as BoxShape3D).size
 		var cut := AABB(cs.position - bs * 0.5, bs).intersection(mouth)
 		if cut.size.x > 0.001 and cut.size.y > 0.001 and cut.size.z > 0.001:
 			across += 1
 	_eq(across, 0, "none of the cabinet's fixed boxes stands across the vault's mouth")
+	var inner := room.grow(-ArcadeCashBox.VAULT_WALL - 0.001)
+	var intruding := 0
+	for s in sys.get_children():
+		var cs := s as CollisionShape3D
+		if cs != null and str(cs.name).begins_with("CashVaultLining"):
+			var bs := (cs.shape as BoxShape3D).size
+			var cut := AABB(cs.position - bs * 0.5, bs).intersection(inner)
+			if cut.size.x > 0.0005 and cut.size.y > 0.0005 and cut.size.z > 0.0005:
+				intruding += 1
+	_eq(intruding, 0, "the vault's lining is sheets at its sides, none reaching into the room a tray moves through")
 	_ok(wall != null and not wall.disabled and (wall.shape as BoxShape3D).size.x > room.size.x - 0.001,
 		"shut, the mouth is closed to coins by a wall of the cabinet's own")
+	var wall_shut := wall.position if wall != null else Vector3.ZERO
 	panel.rotation.x = deg_to_rad(ArcadeCashBox.OPEN_DEG)
 	await _wait(5)
-	_ok(wall != null and wall.disabled, "open, that wall is gone")
+	var wall_box := AABB(wall.position - (wall.shape as BoxShape3D).size * 0.5, (wall.shape as BoxShape3D).size) if wall != null else AABB()
+	var in_mouth := wall_box.intersection(mouth)
+	_ok(wall != null and not (in_mouth.size.x > 0.001 and in_mouth.size.y > 0.001 and in_mouth.size.z > 0.001),
+		"open, that wall has swung out of the mouth with the panel")
 	for i in COINS:
 		cash.call("_bank_coin", 0)
 		await _wait(3)
@@ -154,7 +169,8 @@ func _ready() -> void:
 	_eq(own, COINS, "let go, every coin is the room's again")
 	panel.rotation.x = 0.0
 	await _wait(5)
-	_ok(wall != null and not wall.disabled, "shut again, the wall stands again")
+	_ok(wall != null and not wall.disabled and wall.position.distance_to(wall_shut) < 0.0005,
+		"shut again, the wall stands in the mouth again", "%.4f m from where it stood" % wall.position.distance_to(wall_shut))
 	_finish()
 
 

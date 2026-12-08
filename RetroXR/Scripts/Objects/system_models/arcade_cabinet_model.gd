@@ -148,8 +148,9 @@ func _collect_modules() -> void:
 	_marquee_mat = null
 	if marquee != null and marquee.mesh != null:
 		var active := marquee.get_active_material(0)
-		if active is StandardMaterial3D and active != marquee.mesh.surface_get_material(0) 				and not active.has_meta(&"arcade_own_copy"):
-			# A mod's paint (ArcadeDressing), which other cabinets share: this one lights its own copy.
+		if active is StandardMaterial3D and not active.has_meta(&"arcade_own_copy"):
+			# Its own copy to light: a mod's paint (ArcadeDressing) is shared by the cabinets it dresses, and the stock marquee's
+			# material is its mesh's, shared by every cabinet of the scene (lit or put out on one, every copy followed).
 			active = (active as StandardMaterial3D).duplicate()
 			active.set_meta(&"arcade_own_copy", true)
 			if marquee.material_override != null:
@@ -179,7 +180,9 @@ func _process(delta: float) -> void:
 	if delta < 0.0:
 		return
 	for m in _modules:
-		m.tick(delta)
+		# (a door the morph has just taken down, until the modules are collected again)
+		if is_instance_valid(m):
+			m.tick(delta)
 	_hookup_wait -= delta
 	if _hookup_wait <= 0.0:
 		_hookup_wait = HOOKUP_POLL
@@ -1207,6 +1210,11 @@ func _swap_to(model_id: String) -> void:
 	for path: String in SystemModelRegistry.resolve(model_id, host.systemid).get("requires", []):
 		await ModelWarmer.acquire(path)
 	if not is_instance_valid(host) or not host.is_inside_tree() or bool(host.get("is_powered_on")):
+		return
+	# the board that asked may have come out, or another gone in, while the model loaded
+	var now := _swap_target(host.get("_snapped_cartridge") as Node)
+	if now != model_id:
+		print("[ArcadeCabinet] not becoming '%s': the board that asked for it is no longer in the bay" % model_id)
 		return
 	print("[ArcadeCabinet] '%s' becomes '%s' for the game in its bay" % [mine, model_id])
 	var made := ScenePersistence.new().rebuild_system(host, model_id, origin)

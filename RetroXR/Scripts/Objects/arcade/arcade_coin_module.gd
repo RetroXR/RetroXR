@@ -177,7 +177,7 @@ func door_enabled() -> bool:
 ## a little way out in front of the slot.
 func insert_coin() -> void:
 	if _slot == null or not is_inside_tree():
-		_land()
+		_land("")
 		return
 	var into := _slot.insert_dir_world()
 	var start := Transform3D(_slot.slot_basis(), _slot.mouth() - into * 0.25 + Vector3.UP * 0.05)
@@ -221,10 +221,11 @@ func held_token() -> ArcadeToken:
 ## A token from `from` (world): it flies to the slot's mouth turning edge-on (unless `slide_only`: a hand put it there), then
 ## slides in, and after the drop the credit is said.
 func insert_coin_from(from: Transform3D, slide_only := false, coin_key := "") -> void:
-	_keys.append(coin_key)
 	if _slot == null or not is_inside_tree():
-		_land()
+		_land(coin_key)
 		return
+	# on its way in until it lands (_arrived): a door taken down meanwhile gives it back (_exit_tree)
+	_keys.append(coin_key)
 	var coin := MeshInstance3D.new()
 	coin.name = "Coin"
 	coin.mesh = ArcadeCoins.mesh_for(coin_key)
@@ -244,7 +245,9 @@ func insert_coin_from(from: Transform3D, slide_only := false, coin_key := "") ->
 		if is_instance_valid(coin):
 			coin.queue_free())
 	tween.tween_interval(DROP_SECONDS)
-	tween.tween_callback(_arrived)
+	# Its own key with it: popped off one queue, a coin flying in that landed after a second one slid in by hand took that
+	# one's key, and the door reported the two kinds the wrong way round.
+	tween.tween_callback(_arrived.bind(coin_key))
 
 
 ## Start → the slot's mouth on a small arc, turning from how it started to edge-on in the slot's line. No spin.
@@ -271,14 +274,15 @@ func _slide(t: float, coin: MeshInstance3D, at_mouth: Transform3D, from_hand: bo
 	coin.global_transform = Transform3D(b, at_mouth.origin.lerp(end, t))
 
 
-func _arrived() -> void:
+func _arrived(coin_key: String) -> void:
 	in_flight = maxi(in_flight - 1, 0)
-	_land()
+	_keys.erase(coin_key)
+	_land(coin_key)
 
 
 ## The coin is in the box: the clunk, then the credit. landed_key is which coin it was (ArcadeCoins), for the cash box.
-func _land() -> void:
-	landed_key = str(_keys.pop_front()) if not _keys.is_empty() else ""
+func _land(coin_key: String) -> void:
+	landed_key = coin_key
 	_play(_voice)
 	coin_inserted.emit(player)
 
@@ -287,7 +291,9 @@ func _land() -> void:
 ## (an ArcadeToken, held still where it fell until a hand takes it; the owner, 2026-11-15: "if they go to the return box, it
 ## should be pickable there and not the coin box"). For a coin the escrow gives back, and for one the cabinet could not take:
 ## either way one the door took, so coin_returned tells the cabinet it is not in its cash box.
-func return_coin() -> void:
+func return_coin(coin_key := "") -> void:
+	# the coin given back: the one named (the escrow's, ArcadeInput), else the one that just landed (one the cabinet refused)
+	var key := coin_key if not coin_key.is_empty() else landed_key
 	returned += 1
 	_play(_return_voice)
 	coin_returned.emit(player)
@@ -296,8 +302,8 @@ func return_coin() -> void:
 		return
 	var coin := MeshInstance3D.new()
 	coin.name = "ReturnedCoin"
-	coin.set_meta(&"coin_key", landed_key)
-	coin.mesh = ArcadeCoins.mesh_for(landed_key)
+	coin.set_meta(&"coin_key", key)
+	coin.mesh = ArcadeCoins.mesh_for(key)
 	add_child(coin)
 	# From behind the plate above the cup, down into it, leaning in the cup; each one still lying there puts the next a
 	# little further forward, against it.
@@ -336,6 +342,9 @@ func _lie_in_cup(coin: MeshInstance3D) -> void:
 		token.picked_up.connect(func(_by: Variant) -> void:
 			if is_instance_valid(token) and is_instance_valid(machine):
 				token.remove_collision_exception_with(machine), CONNECT_ONE_SHOT)
+	# Held where it lies in the cup as the cup moves: the room's, it stayed in the air where the cabinet had been when the
+	# cabinet was carried or morphed (_physics_process keeps it there).
+	token.set_meta(&"cup_rel", global_transform.affine_inverse() * token.global_transform)
 	_cup_tokens.append(token)
 	while _cup_tokens.size() > CUP_MAX:
 		var old: ArcadeToken = _cup_tokens.pop_front()
@@ -501,3 +510,61 @@ static func _wav(bytes: PackedByteArray) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = bytes
 	return wav
+
+
+## The tokens lying in the cup go where the cup goes (the cabinet carried, its door swung): frozen in the room, they were left
+## in the air.
+func _physics_process(_delta: float) -> void:
+	if _cup_tokens.is_empty():
+		return
+	for t: ArcadeToken in _cup_tokens:
+		if is_instance_valid(t) and t.freeze and not t.is_picked_up() and t.has_meta(&"cup_rel"):
+			t.global_transform = global_transform * (t.get_meta(&"cup_rel") as Transform3D)
+
+
+## The door taken out of the tree. A morph takes the form's doors out and frees them (remove_child, then queue_free: at this
+## point nothing says which), the coin panel moves them (reparent: back at once), the machine goes. Decided a moment later
+## (_settle): a door gone with its machine still standing gives back the coins it had been given and not yet credited (spent
+## at the slot, they were lost with their tween) in front of where it stood, and lets the tokens lying in its cup fall loose;
+## a machine gone takes them with it; a door back in the tree keeps everything.
+func _exit_tree() -> void:
+	if _keys.is_empty() and _cup_tokens.is_empty():
+		return
+	var machine: Node = get_parent()
+	while machine != null and not machine is PhysicsBody3D:
+		machine = machine.get_parent()
+	var tree := get_tree()
+	var room: Node = tree.current_scene if tree != null else null
+	var out := (machine as Node3D).global_basis.z.normalized() if machine is Node3D else Vector3.FORWARD
+	var at := (_slot.global_position if _slot != null and _slot.is_inside_tree() else global_position) + out * 0.10
+	ArcadeCoinModule._settle.call_deferred(get_instance_id(), room, machine, _keys.duplicate(), _cup_tokens.duplicate(), at)
+
+
+static func _settle(door_id: int, room: Node, machine: Node, keys: Array, tokens: Array, at: Vector3) -> void:
+	var door := instance_from_id(door_id) as ArcadeCoinModule
+	if door != null and is_instance_valid(door) and door.is_inside_tree() and not door.is_queued_for_deletion():
+		return
+	var gone := machine == null or not is_instance_valid(machine) or machine.is_queued_for_deletion() 			or not machine.is_inside_tree() or room == null or not is_instance_valid(room) or room.is_queued_for_deletion()
+	for t: Variant in tokens:
+		if not is_instance_valid(t):
+			continue
+		var tok := t as ArcadeToken
+		if not tok.freeze or tok.is_picked_up():
+			continue
+		if gone:
+			tok.queue_free()
+			continue
+		tok.remove_meta(&"cup_rel")
+		tok.remove_collision_exception_with(machine)
+		tok.global_position = at
+		tok.freeze = false
+		tok.sleeping = false
+		at += Vector3.UP * 0.01
+	if gone:
+		return
+	for key: Variant in keys:
+		var made := ArcadeToken.make(Transform3D(Basis.IDENTITY, at), room, str(key))
+		made.freeze = false
+		at += Vector3.UP * 0.01
+	if not keys.is_empty():
+		print("[Arcade] %d coin(s) on their way into a door taken down: given back in front of the cabinet" % keys.size())

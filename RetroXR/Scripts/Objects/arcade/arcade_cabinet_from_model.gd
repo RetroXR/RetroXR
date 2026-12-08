@@ -215,7 +215,7 @@ func _ready() -> void:
 			root.set_meta(RetroSystemModelArcadeCabinet.SHELL_BOXES_META, shell)
 		elif half > 0.40 + 0.01:
 			var solid: Array = root.get_meta(ArcadeCabinetBuilder.SOLID_BOXES_META, [])
-			solid.append(AABB(Vector3(-ab.size.x * 0.5, 0.0, -half), Vector3(ab.size.x, ab.size.y, half - 0.40)))
+			solid.append_array(_rear_steps(ab, half))
 			root.set_meta(ArcadeCabinetBuilder.SOLID_BOXES_META, solid)
 	# The main switch where the model has it: the cabinet's power button goes there (configure_buttons).
 	var sw := _part("PowerSwitchAnchor")
@@ -372,6 +372,11 @@ static func _wear_panel(cover: PortCover, part: MeshInstance3D, out: Vector3) ->
 	CoverSlots.wear(cover, copy, out)
 
 
+## Where each player's coins went, newest last: [box, token] per coin (the cash box it was banked in, or the loose token it
+## dropped as with no box there). A coin given back comes out of where it went.
+var _deposits := {}
+
+
 ## An accepted coin drops at the deposit position even when the box is absent.
 func _bank_coin(player: int) -> void:
 	var key := _box_for(player)
@@ -380,17 +385,43 @@ func _bank_coin(player: int) -> void:
 	var state := _cash_state(box)
 	var door := _coin_modules.get(player) as Node
 	var coin_key := str(door.get("landed_key")) if door != null else ""
+	if not _deposits.has(player):
+		_deposits[player] = []
+	var record: Array = _deposits[player]
 	if state != null:
 		state.call("bank", coin_key)
-		return
-	var source := _cash_sources.get(key) as MeshInstance3D if _cash_sources.size() > 1 else _cash_source
-	if is_instance_valid(source):
-		var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
-		ArcadeToken.make(_cash_drop_pose(source), room, coin_key)
+		record.append([box, null])
+	else:
+		var source := _cash_sources.get(key) as MeshInstance3D if _cash_sources.size() > 1 else _cash_source
+		var token: ArcadeToken = null
+		if is_instance_valid(source):
+			var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+			token = ArcadeToken.make(_cash_drop_pose(source), room, coin_key)
+		record.append([null, token])
+	# (only what a coin return could still give back is kept: the escrow holds a handful at most)
+	while record.size() > 32:
+		record.pop_front()
 
 
-## Refund from the box actually seated under that player's slot, including banked overflow.
+## A coin given back comes out of where it went: the box it was banked in (another box seated since kept its coins: taken
+## from whatever was seated, it lost one and the first kept the deposit), or the loose token it dropped as with no box there
+## (left, the refund made a second: one coin, two tokens). With no record, the box seated under the slot.
 func _unbank_coin(player: int) -> void:
+	var record: Array = _deposits.get(player, [])
+	while not record.is_empty():
+		var dep: Array = record.pop_back()
+		var token := dep[1] as ArcadeToken
+		if dep[0] == null and dep[1] != null:
+			if is_instance_valid(token) and not token.is_picked_up():
+				token.queue_free()
+				return
+			continue
+		var was := dep[0] as PortCover
+		if is_instance_valid(was):
+			var st := _cash_state(was)
+			if st != null:
+				st.call("unbank")
+				return
 	var zone := _zone_for(_box_for(player))
 	var box := zone.picked_up_object as PortCover if zone != null else null
 	var state := _cash_state(box)
@@ -568,6 +599,10 @@ func _watch_held() -> void:
 	_carry_from = p.global_transform
 	p.picked_up.connect(func(_by: Variant = null) -> void: _set_riding_solid(false))
 	p.dropped.connect(func(_by: Variant = null) -> void: _set_riding_solid(true))
+	# held on a ray too: XRToolsFunctionPickup says so by its own pair of signals, and a cabinet carried that way kept its doors
+	# and its tray solid, catching and shoving what it was carried past
+	p.ray_grabbed.connect(func(_p: Variant = null, _by: Variant = null) -> void: _set_riding_solid(false))
+	p.ray_dropped.connect(func(_p: Variant = null) -> void: _set_riding_solid(true))
 	set_physics_process(true)
 
 
@@ -588,6 +623,12 @@ func _collect_carried(was: Transform3D) -> void:
 			if not box.has_point(to_me * q):
 				all_in = false
 				break
+		# and inside the cabinet's shape, not only its box (its ends and every fourth point between)
+		if all_in:
+			for i in range(0, pts.size(), 4) + [pts.size() - 1]:
+				if not _enclosed(to_me * pts[i]):
+					all_in = false
+					break
 		if all_in:
 			_carried.append(r as Node3D)
 	for b in get_tree().root.find_children("*", "RigidBody3D", true, false):
@@ -596,9 +637,98 @@ func _collect_carried(was: Transform3D) -> void:
 		# while it was still going into its socket was left out of it)
 		var held := body is CablePlug or (body is XRToolsPickable and (body as XRToolsPickable).is_picked_up())
 		if body.freeze and not held and body != _pickable and not _pickable.is_ancestor_of(body) \
-				and not _rides_another_body(body) and box.has_point(to_me * body.global_position):
+				and not _rides_another_body(body) and box.has_point(to_me * body.global_position) \
+				and _enclosed(to_me * body.global_position):
 			_carried.append(body)
 			print("[Arcade] %s carries %s (frozen inside it as it moved)" % [name, body.name])
+
+
+## A model with no collision of its own: what of it is deeper than the generic shell's 0.40 behind the middle, as a box for
+## each of REAR_BANDS heights, each as deep and as wide as the model's own surface is in that band. One box the model's full
+## width and height filled the air behind a sloped or stepped back (the Atomiswave's) solid.
+const REAR_BANDS := 12
+
+
+func _rear_steps(ab: AABB, half: float) -> Array:
+	var bands: Array = []
+	for i in REAR_BANDS:
+		bands.append([INF, INF, -INF])  # rearmost z, x min, x max
+	var h := maxf(ab.size.y, 0.001)
+	var frame := _model.get_parent() as Node3D
+	for n in [_model] + _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi == null or mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var xf := frame.global_transform.affine_inverse() * mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(si)
+			for v: Vector3 in arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+				var q := xf * v
+				if q.z >= -0.40:
+					continue
+				var bi := clampi(int((q.y - ab.position.y) / h * REAR_BANDS), 0, REAR_BANDS - 1)
+				var bd: Array = bands[bi]
+				bd[0] = minf(bd[0], q.z)
+				bd[1] = minf(bd[1], q.x)
+				bd[2] = maxf(bd[2], q.x)
+	var out: Array = []
+	for bi in REAR_BANDS:
+		var bd: Array = bands[bi]
+		if bd[0] == INF:
+			continue
+		var y0 := ab.position.y + h * bi / REAR_BANDS
+		out.append(AABB(Vector3(bd[1], y0, bd[0]), Vector3(maxf(bd[2] - bd[1], 0.01), h / REAR_BANDS, -0.40 - bd[0])))
+	if out.is_empty():
+		out.append(AABB(Vector3(-ab.size.x * 0.5, 0.0, -half), Vector3(ab.size.x, ab.size.y, half - 0.40)))
+	return out
+
+
+static var _tri_cache := {}
+
+
+## Whether `at` (this node's frame) is inside the cabinet: what it sees in six directions, along the axes, is the cabinet's own
+## shown meshes at least ENCLOSE_HITS times. The box round every mesh alone took in the air of its corners, recesses and
+## hidden variants: a frozen thing standing beside the cabinet, under its control panel, was carried off with it.
+const ENCLOSE_HITS := 4
+const ENCLOSE_REACH := 3.0
+
+
+func _enclosed(at: Vector3) -> bool:
+	if _model == null:
+		return false
+	var meshes: Array = []
+	for n in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh != null and mi.is_visible_in_tree():
+			meshes.append(mi)
+	var hits := 0
+	var misses := 0
+	var to_me := global_transform.affine_inverse()
+	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.FORWARD, Vector3.BACK]:
+		var hit := false
+		var end := at + dir * ENCLOSE_REACH
+		for mi: MeshInstance3D in meshes:
+			var local_to := to_me * mi.global_transform
+			if not (local_to * mi.get_aabb()).intersects_segment(at, end):
+				continue
+			var tm := _tri_cache.get(mi.mesh) as TriangleMesh
+			if tm == null:
+				tm = mi.mesh.generate_triangle_mesh()
+				_tri_cache[mi.mesh] = tm
+			if tm == null:
+				continue
+			var inv := local_to.affine_inverse()
+			var o := inv * at
+			if not tm.intersect_ray(o, (inv.basis * dir).normalized()).is_empty():
+				hit = true
+				break
+		if hit:
+			hits += 1
+		else:
+			misses += 1
+			if misses > 6 - ENCLOSE_HITS:
+				return false
+	return hits >= ENCLOSE_HITS
 
 
 ## True for a body parented under ANOTHER physics body: it already rides that one, the way a poster stuck to the floor,
