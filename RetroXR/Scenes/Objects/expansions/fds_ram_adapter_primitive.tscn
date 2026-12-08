@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/systems/fds_ram_adapter_primitive.gd" id="1_shell"]
+
+; The Famicom Disk System RAM Adapter's stand-in shell. Its parts are built by the script;
+; see fds_ram_adapter_primitive.gd for the figures and their sources.
+[node name="FdsRamAdapter" type="Node3D"]
+script = ExtResource("1_shell")

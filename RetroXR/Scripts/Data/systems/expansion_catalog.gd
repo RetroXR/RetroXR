@@ -16,6 +16,10 @@
 ## ---------------
 ##   label       row text in the spawn menu, and the name printed on the unit
 ##   host        the console systemid this unit belongs to
+##   hosts       other consoles that also stand on it or take it, as `host` does; the
+##               Disk System's drive, which an NES (the game's stand-in) and a
+##               Famicom both stand on. `host` stays the one its spawn card and
+##               its save are filed under.
 ##   media       the systemid of the media its OWN bay takes ("nintendo_64dd" for
 ##               a 64DD disk). Empty when the unit takes no media of its own.
 ##   mount       MOUNT_BELOW — the console stands ON this unit (64DD, Mega-CD)
@@ -264,6 +268,7 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/expansion_pak.gd"),
 	preload("res://Scripts/Data/systems/expansions/jumper_pak.gd"),
 	preload("res://Scripts/Data/systems/expansions/fds.gd"),
+	preload("res://Scripts/Data/systems/expansions/fds_ram_adapter.gd"),
 	preload("res://Scripts/Data/systems/expansions/satellaview.gd"),
 	preload("res://Scripts/Data/systems/expansions/bsx_cart.gd"),
 	preload("res://Scripts/Data/systems/expansions/sufami_turbo.gd"),
@@ -298,7 +303,7 @@ const _UNITS: Array = [
 ## lookup just misses. Assembly walks this list rather than either source, so a
 ## unit file reordered in _UNITS cannot change it.
 const _ORDER: Array = [
-	"nintendo_64dd", "nintendo_64dd_dev", "expansion_pak", "jumper_pak", "fds", "satellaview",
+	"nintendo_64dd", "nintendo_64dd_dev", "expansion_pak", "jumper_pak", "fds", "fds_ram_adapter", "satellaview",
 	"bsx_cart", "sufami_turbo", "super_game_boy", "super_game_boy_2",
 	"sega_cd", "sega_cd_ram_cart", "sega_32x", "sonic_knuckles", "power_base_converter", "fm_sound_unit",
 	"sega_saturn_ram_cart", "sega_saturn_extram_1m", "sega_saturn_extram_4m",
@@ -398,6 +403,7 @@ static func _static_init() -> void:
 const FIELDS := {
 	"label": null,
 	"host": "",
+	"hosts": [],
 	"media": "",
 	"passes": [],
 	"mount": MOUNT_BELOW,
@@ -748,6 +754,11 @@ static func display_label_of(id: String) -> String:
 
 static func host_of(id: String) -> String:
 	return str(_field(id, "host"))
+
+
+## Does `systemid` stand on (or take) unit `id`: its `host`, or one of its `hosts`.
+static func takes_host(id: String, systemid: String) -> bool:
+	return host_of(id) == systemid or (_field(id, "hosts") as Array).has(systemid)
 
 
 static func media_of(id: String) -> String:

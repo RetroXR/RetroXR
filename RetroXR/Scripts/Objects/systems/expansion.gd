@@ -623,7 +623,7 @@ func _accepts_host(obj: Node3D) -> bool:
 	# its EXT BUS does not dock in a CD-ROM²).
 	if sys.expansion_bus_taken(ExpansionCatalog.bus_of(expansion_id), self):
 		return false
-	return sys.systemid == ExpansionCatalog.host_of(expansion_id)
+	return ExpansionCatalog.takes_host(expansion_id, sys.systemid)
 
 
 func _on_host_seated(obj: Node3D) -> void:

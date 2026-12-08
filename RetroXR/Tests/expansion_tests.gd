@@ -1633,6 +1633,8 @@ func _run() -> void:
 		await _group_markets()
 	if _want("lockon"):
 		await _group_lockon()
+	if _want("ramadapter"):
+		await _group_ramadapter()
 
 
 # ── segacd2/ — the Sega CD Model 2 ──────────────────────────────────────────
@@ -1891,6 +1893,65 @@ func _group_segacd2() -> void:
 	await _wait(25)
 	_ok(ExpansionAudio.carrier(cd) == null and (av == null or av.get("audio_sink") != tv),
 		"segacd2/ pulled out of MIXING, the set loses the console again")
+	await _clear()
+
+
+# ── ramadapter/ — the Disk System on a Famicom ─────────────────────────────────
+
+## The RAM Adapter (HVC-023) is the half of the Disk System that goes into the
+## Famicom's own cartridge slot; the drive (`fds`) is the half the Famicom stands
+## on. A Famicom boots a disk only with both, and an NES on the drive keeps the
+## stand-in row it always had.
+func _group_ramadapter() -> void:
+	_ok(ExpansionCatalog.mount_of("fds_ram_adapter") == ExpansionCatalog.MOUNT_CARTRIDGE
+			and ExpansionCatalog.host_of("fds_ram_adapter") == "famicom",
+		"ramadapter/ the adapter is a Famicom cartridge-slot unit")
+	_ok(_spawn_card_has("fds", "fds_ram_adapter"),
+		"ramadapter/ the Disk System's card offers it, beside the drive")
+	_ok(ExpansionCatalog.takes_host("fds", "famicom") and ExpansionCatalog.takes_host("fds", "nes")
+			and not ExpansionCatalog.takes_host("fds", "snes"),
+		"ramadapter/ the drive takes a Famicom as well as an NES, and nothing else")
+	_ok(ExpansionCatalog.boot_for("famicom", ["fds"]).is_empty(),
+		"ramadapter/ a Famicom on the drive alone has no Disk System recipe")
+	_ok(ExpansionCatalog.boot_for("famicom", ["fds_ram_adapter"]).is_empty(),
+		"ramadapter/ nor has the adapter with no drive")
+	_ok(str(ExpansionCatalog.boot_for("famicom", ["fds_ram_adapter", "fds"]).get("core", "")) == "fceumm",
+		"ramadapter/ with both, the machine is a Disk System on fceumm")
+	_ok(str(ExpansionCatalog.boot_for("nes", ["fds"]).get("core", "")) == "fceumm",
+		"ramadapter/ and an NES on the drive keeps its stand-in row")
+
+	var fam := await _console("famicom")
+	var adapter := await _unit("fds_ram_adapter")
+	_ok(adapter.is_in_group("cartridge"), "ramadapter/ the adapter is itself a cartridge")
+	var slot := fam._cartridge_slot as XRToolsSnapZone
+	_ok(slot != null and slot.snap_filter.call(adapter), "ramadapter/ the Famicom's slot takes it")
+	var nes := await _console("nes")
+	_ok(nes._cartridge_slot == null or not (nes._cartridge_slot as XRToolsSnapZone).snap_filter.call(adapter),
+		"ramadapter/ an NES's slot refuses it")
+	var shell := adapter.get_node_or_null("Shell") as Node3D
+	_ok(shell != null and shell.find_child("Leg", true, false) != null,
+		"ramadapter/ it wears its stand-in shell, leg and all")
+
+	var drive := await _unit("fds")
+	var base := drive.get_socket() as XRToolsSnapZone
+	_ok(base != null and base.snap_filter.call(fam) and base.snap_filter.call(nes),
+		"ramadapter/ the drive's socket takes a Famicom, and an NES as before")
+	await _bolt(fam, drive)
+	_ok(fam.expansion_ids() == ["fds"], "ramadapter/ a Famicom stands on the drive")
+	await _bolt(fam, adapter)
+	_ok(fam.expansion_ids() == ["fds", "fds_ram_adapter"],
+		"ramadapter/ and with the adapter in its slot the stack is the Disk System")
+	# The leg goes in as a cartridge's lower end: its tip where a Famicom
+	# cartridge's bottom edge would be, half the game's cartridge below the seat.
+	var leg := shell.find_child("Leg", true, false) as MeshInstance3D if shell != null else null
+	var tip := leg.global_transform * leg.get_aabb().position if leg != null else Vector3.INF
+	var floor_y := slot.global_position.y - MediaDimensions.cart_size("famicom").y * 0.5
+	_ok(absf(tip.y - floor_y) < 0.001,
+		"ramadapter/ its leg's tip rests where a cartridge's bottom edge does (%.4f vs %.4f)" % [tip.y, floor_y])
+	_ok(str(fam.expansion_launch().expansion_boot().get("core", "")) == "fceumm",
+		"ramadapter/ the assembled machine boots on fceumm")
+	await _unbolt(slot, adapter)
+	_ok(fam.expansion_ids() == ["fds"], "ramadapter/ taking the adapter out leaves the drive")
 	await _clear()
 
 
