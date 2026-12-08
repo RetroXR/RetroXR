@@ -55,6 +55,15 @@ static func chapter_of(path: String) -> int:
 	return path.trim_prefix(SCHEME).get_slice("/", 0).get_slice("?", 0).to_int() if is_remote(path) else 0
 
 
+## What RemotePages' callers ask of either server's reader.
+func server_name() -> String:
+	return "Kavita"
+
+
+func describe_error(res: Dictionary) -> String:
+	return KavitaClient.describe_error(res)
+
+
 ## Learn the chapter's page count and shape. "" when it opened, else why not.
 func open(host: Node, path: String) -> String:
 	chapter_id = chapter_of(path)

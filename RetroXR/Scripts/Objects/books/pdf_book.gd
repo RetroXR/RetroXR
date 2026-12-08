@@ -102,8 +102,9 @@ enum _Format { PDF, CBZ, EPUB, REMOTE }
 
 const EPUB_PROVIDER := preload("res://Scripts/Data/epub/epub_page_provider.gd")
 var _epub_provider: Node = null
-## A book read straight off Kavita (kavita://chapter/<id>), pages fetched as turned.
-var _remote: KavitaPages = null
+## A book read straight off a server (kavita://chapter/<id>, komga://book/<id>), pages
+## fetched as turned. A KavitaPages or a KomgaPages (RemotePages picks).
+var _remote: RefCounted = null
 var _epub_generation := 0
 
 var _state: BookState = BookState.CLOSED
@@ -551,7 +552,7 @@ func load_pdf(path: String) -> void:
 	_loading = false
 
 	var ext := path.get_extension().to_lower()
-	if KavitaPages.is_remote(path):
+	if RemotePages.is_remote(path):
 		_load_remote(path, _epub_generation)
 	elif ext == "epub":
 		_load_epub(path, _epub_generation)
@@ -656,13 +657,19 @@ func _load_pdf_internal(path: String) -> void:
 		pdf_path, _page_count, _leaf_count, _book_width, book_height])
 
 
-## A comic or PDF on Kavita, read without downloading it: the page count and
-## shape come from the server, the pages as they are wanted (_request_page_render).
+## A comic or PDF on a server (Kavita or Komga), read without downloading it: the
+## page count and shape come from the server, the pages as they are wanted
+## (_request_page_render).
 func _load_remote(path: String, generation: int) -> void:
 	_format = _Format.REMOTE
-	var remote := KavitaPages.new()
+	var remote := RemotePages.for_path(path)
+	if remote == null:
+		push_warning("[PDFBook] %s names no known server" % path)
+		_show_load_failure("This book's server is not one RetroXR knows")
+		return
 	_remote = remote
-	net_set_download_status("Opening from Kavita" + char(8230))
+	var server: String = remote.server_name()
+	net_set_download_status("Opening from %s%s" % [server, char(8230)])
 	var why: String = await remote.open(self, path)
 	if generation != _epub_generation or _remote != remote:
 		return
@@ -680,17 +687,17 @@ func _load_remote(path: String, generation: int) -> void:
 	_apply_reading_direction()
 	_base_height = _export_height
 	_base_width = _export_height * (_page_width / maxf(_page_height, 1.0))
-	# The server, the chapter and its version: a chapter id alone is only unique on
-	# its own server (KavitaPages.cache_key).
+	# The server, the book and its version: a book id alone is only unique on its
+	# own server (KavitaPages.cache_key, KomgaPages.cache_key).
 	_cache_dir = "user://pdf_cache/" + remote.cache_key() + _cache_suffix()
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 	_start_closed()
 	_apply_dimensions()
 	_consume_pending_page()
-	print("[PDFBook] Streaming from Kavita: %s (%d pages, %d leaves)" % [path, _page_count, _leaf_count])
+	print("[PDFBook] Streaming from %s: %s (%d pages, %d leaves)" % [server, path, _page_count, _leaf_count])
 
 
-## One page off Kavita: fetched to a file, decoded and finished on the pool like
+## One page off the server: fetched to a file, decoded and finished on the pool like
 ## a CBZ page, and kept in the page cache, so the next time it comes from disk.
 func _fetch_remote_page(page_index: int, content: int, src_index: int, cache_path: String,
 		compress: bool, blocks_path: String, rtl: bool) -> void:
@@ -703,10 +710,10 @@ func _fetch_remote_page(page_index: int, content: int, src_index: int, cache_pat
 	if not res.ok:
 		DirAccess.remove_absolute(tmp)
 		_pending_renders.erase(page_index)
-		push_warning("[PDFBook] Kavita page %d did not arrive: %s" % [src_index, KavitaClient.describe_error(res)])
+		push_warning("[PDFBook] %s page %d did not arrive: %s" % [remote.server_name(), src_index, remote.describe_error(res)])
 		return
 	_render_tasks.append(WorkerThreadPool.add_task(func():
-		var img := KavitaPages.decode(FileAccess.get_file_as_bytes(tmp))
+		var img := KavitaClient.decode_image(FileAccess.get_file_as_bytes(tmp))
 		DirAccess.remove_absolute(tmp)
 		img = _crop_to_half(img, content)
 		_fit_page(img)

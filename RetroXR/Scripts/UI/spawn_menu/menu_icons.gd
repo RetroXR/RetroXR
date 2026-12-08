@@ -16,6 +16,7 @@ const FONT_PATH := "res://fonts/SymbolsNerdFont-Regular.ttf"
 const SOCKETS_FONT_PATH := "res://fonts/RetroXR-Sockets.ttf"
 const ROMM_MARK_PATH := "res://Textures/RomM/romm_logo.svg"
 const KAVITA_MARK_PATH := "res://Textures/Kavita/kavita_logo.svg"
+const KOMGA_MARK_PATH := "res://Textures/Komga/komga_logo.svg"
 ## A subset of Noto Color Emoji holding only the flags below. No platform font
 ## can be trusted for them: Windows' emoji font has no flags at all.
 const FLAGS_FONT_PATH := "res://fonts/NotoColorEmoji-Flags.ttf"
@@ -183,6 +184,7 @@ static var _wrapped: Dictionary = {}
 static var _case_icons := {}
 static var _romm_mark: Texture2D = null
 static var _kavita_mark: Texture2D = null
+static var _komga_mark: Texture2D = null
 static var _flags_font: FontFile = null
 static var _disc_re: RegEx = null
 
@@ -335,6 +337,13 @@ static func kavita_mark() -> Texture2D:
 	if _kavita_mark == null and ResourceLoader.exists(KAVITA_MARK_PATH):
 		_kavita_mark = load(KAVITA_MARK_PATH)
 	return _kavita_mark
+
+
+## Komga's logo, marking its library on the Books tab and its section under OPTIONS > Media.
+static func komga_mark() -> Texture2D:
+	if _komga_mark == null and ResourceLoader.exists(KOMGA_MARK_PATH):
+		_komga_mark = load(KOMGA_MARK_PATH)
+	return _komga_mark
 
 
 ## The "Recommended" badge shown against a system's suggested core.

@@ -24,6 +24,18 @@ static func dir_for(config: KavitaConfig) -> String:
 	return ROOT.path_join((config.base_url + "\n" + config.auth_key).md5_text())
 
 
+## Every book file open in the room right now, which the budget never removes.
+## Here and not on a browser: OPTIONS asks it too, and must not need a Books tab.
+static func open_book_paths(any: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	if any == null or not any.is_inside_tree():
+		return out
+	for n: Node in any.get_tree().root.find_children("*", "RigidBody3D", true, false):
+		if n is PDFBook:
+			out.append(str((n as PDFBook).pdf_path))
+	return out
+
+
 ## Mark a book as just used, so it is the last to go.
 static func touch(path: String) -> void:
 	var dir := path.get_base_dir()
@@ -34,11 +46,12 @@ static func touch(path: String) -> void:
 
 ## Bytes the downloaded books and their covers take, over every server's folder;
 ## the books alone with `with_covers` false (OPTIONS > Storage lists the covers
-## as a cache of their own).
-static func usage_bytes(with_covers := true) -> int:
+## as a cache of their own). `root` is Komga's folder (KomgaConfig.CACHE_ROOT)
+## for Komga's own count: the rules are the same, the folders are not shared.
+static func usage_bytes(with_covers := true, root := ROOT) -> int:
 	var total := 0
-	for sub: String in DirAccess.get_directories_at(ROOT):
-		var dir := ROOT.path_join(sub)
+	for sub: String in DirAccess.get_directories_at(root):
+		var dir := root.path_join(sub)
 		for f: String in _books_in(dir):
 			total += _size_of(dir.path_join(f))
 		if not with_covers:
