@@ -114,4 +114,24 @@ into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; 
 to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
 dosbox_pure writes the .img back (it should, floppy images are written in place).
 
-Hard disks are objects only so far: how an OS install lands on one is Phase 3.4 (below, when written).
+## Phase 3.4 / 4: hard disks, the RomM sync and the CD burner (NOT built; what is known and what was decided)
+
+**Hard disks are objects only so far** (`hdd_120mb` ... `hdd_20gb`, seated in `HddBay0/1`, counted by the build, nothing more).
+Nothing connects a seated disk to a file, on purpose: dosbox_pure names its installed-OS disk after the CONTENT
+(`system/dosbox_pure/<content>.vhd`, dynamic VHD, created by its own "Boot and Install New Operating System", size chosen in the
+core's own menu), so RetroXR cannot hand the core "this disk" without owning that name, and a wrong rename touches the player's
+installed Windows. The way in that was judged safe, to build once it can be measured against a real install: the disk part carries
+an id; before a core start the id's file is MOVED (never copied, never deleted) into the core's folder under the content's name, after
+the stop it is moved back, and a disk-less PC quarantines nothing of the player's (XboxStorage's staging is the model). Needs: how
+dosbox_pure derives the name for the content a PC boots (empty media vs an ISO), a Win98 install driven through the room, and what
+"Save Difference Per Content" (the `.sav` beside it) does to the file's stability. Until then a PC's disk is whatever the core makes.
+
+**RomM sync of the disks** (not built): measured facts only. A real Windows 98 SE install is a 524 MiB virtual disk, 374 MB used, a
+dynamic VHD (block size 2 MiB). RomM's save upload takes whole files; RetroXR's upload builds its body in memory with a 30 s timeout
+(`romm_http`), so a streamed upload would be needed, and the file must not be read while the core holds it (wait after the stop, as
+the Xbox's hard disk does). With the core's "Save Difference Per Content" the disk stays immutable and only the small difference
+file would travel, which is the cheaper design; choose after measuring the sizes of a played-in install.
+
+**CD burner / blank CD-R**: not feasible INSIDE the PC. dosbox_pure emulates no CD writing, so Nero and friends have nothing to
+write to. What could exist is a burner object in the ROOM (a folder or ISO in, a "burned" disc image out into `roms/<systemid>/`);
+it is a separate feature and was not scheduled.
