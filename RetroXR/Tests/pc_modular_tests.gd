@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 212
+const EXPECTED_CASES := 220
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -215,6 +215,13 @@ func _group_gap() -> void:
 	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "gap/with no 3.5 inch drive a floppy has nowhere to go")
 	sys.power_on()
 	_ok(not sys.is_powered_on, "gap/an unbuilt machine does not start")
+	# Connectors live on the cards: with nothing in the case the back panel has none.
+	var vga := m.get_node("Back/VgaPort") as XRToolsSnapZone
+	var line_out := m.get_node("Back/LineOut") as XRToolsSnapZone
+	var kb := m.get_node("Back/Ps2Keyboard") as Node3D
+	_ok(not vga.visible and not vga.enabled, "gap/an empty case has no VGA socket")
+	_ok(not line_out.visible and not line_out.enabled, "gap/an empty case has no line out")
+	_ok(not kb.visible, "gap/an empty case has no keyboard socket")
 	await _open(m)
 	var board := _part("board_p5")
 	await _seat(m.seat("BoardSeat"), board)
@@ -230,6 +237,17 @@ func _group_gap() -> void:
 	await _seat(board.socket(slot), video)
 	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
 	await _wait(2)
+	_ok(vga.visible and vga.enabled, "gap/a video card brings the VGA socket")
+	_ok(kb.visible, "gap/a board brings the keyboard socket")
+	_ok(not line_out.visible, "gap/no sound card, no line out")
+	var snd := _part("sound_sb16")
+	for z: XRToolsSnapZone in board.sockets():
+		if z.name.begins_with("Slot") and not z.has_snapped_object() and z.snap_filter.call(snd):
+			await _seat(z, snd)
+			break
+	await _wait(2)
+	_ok(line_out.visible and line_out.enabled, "gap/a sound card brings the line out")
+	_ok(not m.get_node("Back/DviOut").visible, "gap/a card without DVI leaves the DVI socket off")
 	_eq(m.power_gap(), "", "gap/a board with a processor, memory and a video card is whole: %s" % m.power_gap())
 	var o := m.get_forced_core_options()
 	_eq(o.get("dosbox_pure_cpu_type"), "pentium_slow", "gap/a Pentium pins the Pentium core")
