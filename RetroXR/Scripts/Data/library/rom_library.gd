@@ -498,6 +498,7 @@ static func ensure_videos_root() -> void:
 ## video file, and each playlist naming at least one video, which is a tape of
 ## several recordings played in its order.
 ## Returns Array of {path: String, label: String}. `root` is for the tests.
+## TODO (not now): a film found here has no scraper (TMDB) to give it a label picture; see MediaLabelArt's header.
 static func scan_videos(root := "") -> Array[Dictionary]:
 	var dir_path := root if root != "" else default_videos_root()
 	var dir := DirAccess.open(dir_path)
