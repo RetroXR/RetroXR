@@ -111,6 +111,14 @@ var core_language: String = ""
 ## Whether a fingertip presses the buttons on pads, handhelds and the like
 ## (ControlPoke). On by default; read every frame, so a change takes at once.
 var poke_controls:    bool = true
+## A PC (DOS, Windows) takes the real keyboard and mouse when the desktop hand grabs its keyboard or its
+## mouse (PcCapture), instead of waiting for F3. Off: F3 / Scroll Lock starts it, as a controller's.
+var pc_auto_capture:  bool = true
+## Holding F3 for a second lets go of a captured PC (a tap is the PC's own F3).
+var pc_exit_hold:     bool = true
+## The chord that lets go of a captured PC, pressed and released with nothing typed between:
+## "ctrl_alt", "right_ctrl" (a virtual machine's host key) or "none" (PcExitGesture.Chord).
+var pc_exit_chord:    String = "ctrl_alt"
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -716,6 +724,10 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
+	pc_auto_capture  = JsonStore.get_bool(data, "pc_auto_capture",  pc_auto_capture)
+	pc_exit_hold     = JsonStore.get_bool(data, "pc_exit_hold",     pc_exit_hold)
+	var chord := JsonStore.get_string(data, "pc_exit_chord", pc_exit_chord)
+	pc_exit_chord = chord if PcExitGesture.CHORD_NAMES.has(chord) else "ctrl_alt"
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
 	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
@@ -808,6 +820,9 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
+		"pc_auto_capture":  pc_auto_capture,
+		"pc_exit_hold":     pc_exit_hold,
+		"pc_exit_chord":    pc_exit_chord,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,

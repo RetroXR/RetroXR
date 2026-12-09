@@ -520,6 +520,31 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 			AppPrefs.save_prefs()
 		)
 
+		# A PC (DOS, Windows) takes the real keyboard and mouse when its keyboard or mouse is grabbed,
+		# and is let go with F3 held or a Ctrl+Alt chord (PcCapture). Read when a capture starts.
+		_toggle_row(vbox, "PC Takes Keyboard and Mouse on Grab", AppPrefs.pc_auto_capture,
+			func(on: bool) -> void:
+				AppPrefs.pc_auto_capture = on
+				AppPrefs.save_prefs()
+		, Callable(), 68,
+			"Grabbing a PC's keyboard or mouse gives it every key and the mouse; off, F3 or Scroll Lock does it.")
+		_toggle_row(vbox, "Hold F3 to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
+			AppPrefs.pc_exit_hold = on
+			AppPrefs.save_prefs()
+		, Callable(), 68, "Hold F3 for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own F3.")
+		var chord_drop := VRDropdown.create("Let-go Chord", [
+				["Ctrl + Alt", "ctrl_alt"],
+				["Right Ctrl", "right_ctrl"],
+				["None", "none"],
+			], AppPrefs.pc_exit_chord, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
+		chord_drop.item_selected.connect(func(id: Variant) -> void:
+			AppPrefs.pc_exit_chord = str(id)
+			AppPrefs.save_prefs()
+		)
+		vbox.add_child(chord_drop)
+		vbox.add_child(MenuStyle.hint(
+			"Press and release the chord with nothing typed between to get the keyboard and mouse back from a PC."))
+
 		vbox.add_child(HSeparator.new())
 
 	# Height Offset slider

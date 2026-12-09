@@ -35,3 +35,35 @@ Per Content** (the image is never written again and the changes go to the save f
 or the saved differences are unusable).
 
 So the "dynamic hard disk" the PC needs already exists and RetroXR writes no image format of its own.
+
+## Phase 2: the desktop's keyboard and mouse are the PC's (2026-12-09)
+
+Grabbing a PC's keyboard or mouse with the desktop hand gives the machine the REAL keyboard and mouse: every key (WASD
+and F3 included), the pointer as relative counts, its buttons and wheel; the crosshair hides, walking is blocked and the
+mouse-look stands still. It is the controller's F3 capture (`ScrollLockCapture`) taken further, because a PC reads the whole
+keyboard and a pointer. Headsets are untouched (`PcCapture.eligible` is false under XR).
+
+| piece | job |
+|---|---|
+| `PcCapture` (static) | one state per SYSTEM: the keyboard and mouse plug into the same machine and either one held keeps it. `begin/end/exit`, `register/unregister` (what is plugged in, held or not), `dress_hint/undress_hint` |
+| `PcCaptureHub` (a child of the PC while captured) | reads `_input`, AHEAD of every `_unhandled_input` (the hand's clicks and wheel, the mouse-look), and consumes what it takes. Blocks `CHANNEL_DESKTOP_MOVE` (WASD is polled, not an event) |
+| `PcExitGesture` (pure) | the way out: see below |
+| `RetroKeyboard` / `RetroMouse` | register on plug, `begin` on a desktop grab (`AppPrefs.pc_auto_capture`), `end` on drop/unplug/free; `pc_os_key`, `pc_raw_motion`, `pc_set_button`, `pc_wheel`, `pc_capture_changed` are the hub's doors |
+
+**The way out (both on by default, Options > General, desktop)**: F3 is a key a DOS shell wants (recall the last line), so it
+cannot be the toggle it is for a controller. **HOLD F3** one second (the ring round the crosshair the long grab draws; the
+crosshair comes back while it fills) lets go; a QUICK F3 is held back until it comes up and then sent as a press of
+`TAP_SECONDS`, so the core sees it. **The chord** (Ctrl+Alt, Right Ctrl alone, or none; `pc_exit_chord`) acts when it is let
+go with NOTHING typed between, so Ctrl+Alt+Del and Ctrl+C reach the PC and only a clean tap lets go: a key already down, a
+key typed meanwhile and a mouse click each make it the PC's (`other_input`). F3 and Scroll Lock start the capture again.
+A gamepad's R3 is a synthetic F3 (`DesktopPad`), so it works the same way: tap = the PC's F3, hold = out.
+
+Things that cost something to find: the grabbing click's RELEASE must reach the hand, so the hub takes no mouse event
+until every button is up after `begin` (`_armed`); the mouse is taken only when a mouse is PLUGGED IN, otherwise the pointer
+stays the player's (look and clicks); with no keyboard plugged in the hub types straight to the machine and keeps its own
+list of keys down; everything the PC saw go down is let go of at the end (`release_all`), including on a lost window focus;
+the ring and the toggle keys are skipped while `ScrollLockCapture.is_suspended()` (a focused text field).
+
+`pc_capture_tests` (100 checks, mutation-tested: a swallowed tap, a typed key not spoiling the chord, no `release_all`, no
+re-arming each turn a case red). OWED: a real DOS/Windows session at a desk (the feel of the mouse speed against the OS
+pointer, an actual F3 in a DOS prompt), the ring's look (windowed probe), a headset (not eligible, so nothing changes there).

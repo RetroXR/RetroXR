@@ -201,6 +201,7 @@ func _add_cable_to_scene() -> void:
 ## The cable is not a child, so a despawn would otherwise leave its plug and
 ## rope standing in the room (RetroController._exit_tree).
 func _exit_tree() -> void:
+	PcCapture.end(_connected_system, self)
 	if is_instance_valid(_cable_instance):
 		_cable_instance.queue_free()
 	super._exit_tree()
@@ -212,10 +213,19 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 	_connected_system = system
 	_port_index = port_index
 	print("[RetroMouse] plugged into system port %d" % port_index)
+	PcCapture.register(system, self, &"mouse")
+	if PcCapture.eligible(system):
+		PcCapture.dress_hint(_hint)
+	if _desktop_held and AppPrefs.pc_auto_capture:
+		PcCapture.begin(system, self, "mouse plugged in while held")
 
 
 func on_unplugged() -> void:
 	print("[RetroMouse] unplugged from port %d" % _port_index)
+	PcCapture.unregister(_connected_system, self, &"mouse")
+	PcCapture.undress_hint(_hint)
+	_pc_on = false
+	_pc_reset()
 	_connected_system = null
 	_port_index = -1
 
@@ -250,6 +260,8 @@ func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 		_holding_ctrl = ctrl
 	elif by.is_in_group("desktop_hand"):
 		_desktop_held = true
+		if _connected_system != null and AppPrefs.pc_auto_capture:
+			PcCapture.begin(_connected_system, self, "mouse grabbed")
 
 
 func _on_dropped_signal(_pickable: Node3D) -> void:
@@ -257,6 +269,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_hint.on_dropped()
 	_holding_ctrl = null
 	_desktop_held = false
+	PcCapture.end(_connected_system, self)
 	_unstick()
 
 
@@ -340,6 +353,60 @@ func _apply_stick_visual() -> void:
 		Basis(fwd.cross(n), n, -fwd).orthonormalized(), pos + n * 0.001)
 
 
+# ── PC capture (PcCapture / PcCaptureHub) ────────────────────────────────────
+# A computer takes the real mouse whole: counts, buttons, wheel. The hub reads the events and calls
+# these; the surface travel of a held mouse is ignored for as long as it lasts.
+
+const WHEEL_UP_BIT := 1 << 4
+const WHEEL_DOWN_BIT := 1 << 5
+## Frames a wheel notch is held, so the core sees the edge (a one-frame pulse can be missed).
+const WHEEL_FRAMES := 2
+
+var _pc_on := false
+var _pc_motion := Vector2.ZERO
+var _pc_buttons := 0
+var _pc_wheel := 0
+var _pc_wheel_left := 0
+
+
+func pc_capture_changed(on: bool) -> void:
+	_pc_on = on
+	_pc_reset()
+
+
+func _pc_reset() -> void:
+	_pc_motion = Vector2.ZERO
+	_pc_buttons = 0
+	_pc_wheel = 0
+	_pc_wheel_left = 0
+	_carry = Vector2.ZERO
+
+
+## Relative motion of the real mouse, in counts.
+func pc_raw_motion(rel: Vector2) -> void:
+	_pc_motion += rel
+
+
+func pc_set_button(bit: int, down: bool) -> void:
+	if down:
+		_pc_buttons |= bit
+	else:
+		_pc_buttons &= ~bit
+
+
+## One wheel notch: +1 up, -1 down.
+func pc_wheel(dir: int) -> void:
+	_pc_wheel = WHEEL_UP_BIT if dir > 0 else WHEEL_DOWN_BIT
+	_pc_wheel_left = WHEEL_FRAMES
+
+
+func _pc_wheel_bits() -> int:
+	if _pc_wheel_left <= 0:
+		return 0
+	_pc_wheel_left -= 1
+	return _pc_wheel
+
+
 # ── Input reporting ───────────────────────────────────────────────────────────
 
 func _process(_delta: float) -> void:
@@ -352,8 +419,16 @@ func _process(_delta: float) -> void:
 	if _connected_system == null or _port_index < 0:
 		return
 
-	var move := _accum * sensitivity + _carry
-	_accum = Vector2.ZERO
+	var move: Vector2
+	if _pc_on:
+		# The real mouse: its own counts (the OS already applied the player's pointer speed), no
+		# travel across a surface.
+		move = _pc_motion + _carry
+		_pc_motion = Vector2.ZERO
+		_accum = Vector2.ZERO
+	else:
+		move = _accum * sensitivity + _carry
+		_accum = Vector2.ZERO
 	var dx := int(move.x)
 	var dy := int(move.y)
 	_carry = move - Vector2(dx, dy)
@@ -434,6 +509,8 @@ func _button_pose(entry: Dictionary, down: float) -> Transform3D:
 
 
 func _poll_buttons() -> int:
+	if _pc_on:
+		return _pc_buttons | _pc_wheel_bits()
 	var b := 0
 	if is_instance_valid(_holding_ctrl):
 		if _holding_ctrl.get_float("trigger") > 0.5:
