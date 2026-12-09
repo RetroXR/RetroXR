@@ -65,6 +65,13 @@ func stream_url(path: String) -> String:
 	return RemoteMedia.playable(path)
 
 
+## What to call a track or a film on a screen: the title its carrier's manifest gave a remote `path`
+## (the playlist is read first: `RomLibrary.music_tracks(album)`), the file's name for a plain one.
+## Never the id in a remote address.
+func track_title(path: String) -> String:
+	return RemoteMedia.display_name(path)
+
+
 ## What to tell the player when `path` cannot play ("" when it can).
 func problem(path: String) -> String:
 	return RemoteMedia.problem(path)

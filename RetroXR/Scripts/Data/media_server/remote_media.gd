@@ -34,6 +34,7 @@ const MAX_MANIFEST_BYTES := 262144
 ## entry path -> seconds, from the `#EXTINF` lines read (RomLibrary._parse_playlist)
 ## and from `note_length`. Memory only: a manifest is read again before it is played.
 static var _lengths := {}
+static var _titles := {}
 static var _jellyfin: JellyfinConfig = null
 static var _jellyfin_stamp := -1
 static var _subsonic: SubsonicConfig = null
@@ -155,6 +156,38 @@ static func weight_of(path: String) -> int:
 	return int(maxf(length_of(path), 0.0) * 1000000.0)
 
 
+# ── names ────────────────────────────────────────────────────────────────────
+
+## A remote entry's title as its manifest gave it (`#EXTINF:123,Title`). Said by a manifest as it is written
+## or read, so a disc or a tape that was never opened this run is named once its playlist is read.
+static func note_title(path: String, title: String) -> void:
+	var clean := title.strip_edges()
+	if is_remote(path) and not clean.is_empty():
+		_titles[path] = clean
+
+
+## The title a manifest gave `path`, "" when none has.
+static func title_of(path: String) -> String:
+	return str(_titles.get(path, ""))
+
+
+## What to call `path` on a screen: a remote entry by its title (never the id in its address: a deck listing
+## "CcfPqaguEQWwCV2IBADtMk" says nothing), "Untitled" while no manifest has named it; a file by its name
+## without the extension.
+static func display_name(path: String) -> String:
+	if is_remote(path):
+		var title := title_of(path)
+		return title if not title.is_empty() else "Untitled"
+	return path.get_file().get_basename()
+
+
+## `#EXTINF:123,Title` -> "Title" ("" when the line has none).
+static func extinf_title(line: String) -> String:
+	if not line.begins_with("#EXTINF:") or not line.contains(","):
+		return ""
+	return line.substr(line.find(",") + 1).strip_edges()
+
+
 ## `#EXTINF:123,Title` -> 123 (0 when the line is not one or says -1).
 static func extinf_seconds(line: String) -> float:
 	if not line.begins_with("#EXTINF:"):
@@ -187,6 +220,7 @@ static func write_manifest(title: String, entries: Array, side_b_from := -1) -> 
 		text += "#EXTINF:%d,%s\n%s\n" % [int(float(entry.get("seconds", 0.0))),
 			str(entry.get("title", "")).replace("\n", " "), str(entry.get("path", ""))]
 		note_length(str(entry.get("path", "")), float(entry.get("seconds", 0.0)))
+		note_title(str(entry.get("path", "")), str(entry.get("title", "")))
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_warning("[RemoteMedia] cannot write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
