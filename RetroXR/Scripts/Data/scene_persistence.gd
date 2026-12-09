@@ -4131,13 +4131,13 @@ func _media_fields(cart: RetroCartridge, _node_to_id: Dictionary = {}) -> Dictio
 	# Only a cartridge whose ROM names no region carries one (see _pin_fallback_market).
 	if not cart.fallback_market.is_empty():
 		fields["fallback_market"] = cart.fallback_market
-	return fields
-
-
 	# Only on a system whose games come on several media (a C64's cartridge, tape or
 	# disk), so no other room changes.
 	if MediaForm.has_rows(cart.systemid) and not cart.media_kind.is_empty():
 		fields["medium"] = cart.media_kind
+	return fields
+
+
 func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var obj_type := "retro_controller"
 	if node is Wiimote:
@@ -4200,11 +4200,11 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		var extension := (node as Wiimote).get_extension()
 		if extension != null:
 			entry["extension"] = _ref(node_to_id, extension)
+	if node is RetroKeyboard and PhysicalKeyboard.bound_to(node):
+		entry["physical_keyboard"] = true
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
-	if node is RetroKeyboard and PhysicalKeyboard.bound_to(node):
-		entry["physical_keyboard"] = true
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -4872,11 +4872,11 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.morph_origin = str(data.get("morph_origin", ""))
 	sys.pad_guid = str(data.get("pad_guid", ""))
 	sys.pad_ordinal = int(data.get("pad_ordinal", 0))
+	if bool(data.get("physical_keyboard", false)):
+		PhysicalKeyboard.bind_system(sys)
 	sys.core_name = str(data.get("core_name", ""))
 	sys.ignore_gravity = bool(data.get("ignore_gravity", false))
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))
-	if bool(data.get("physical_keyboard", false)):
-		PhysicalKeyboard.bind_system(sys)
 	sys.attract_override = clampi(int(data.get("attract", ArcadeAttract.OVERRIDE_FOLLOW)),
 		ArcadeAttract.OVERRIDE_FOLLOW, ArcadeAttract.OVERRIDE_OFF)
 	# Through TouchFeel.ordered, so a hand-edited save cannot put lift-off inside touch.
@@ -5183,14 +5183,14 @@ func _apply_media_fields(cart: RetroCartridge, data: Dictionary) -> void:
 	cart.shell_flake = bool(data.get("shell_flake", false))
 	cart.body_region = str(data.get("body_region", ""))
 	cart.fallback_market = str(data.get("fallback_market", ""))
+	# Absent (any room saved before, or a one-medium system): worked out in _ready.
+	cart.media_kind = str(data.get("medium", ""))
 
 
 ## The names serialize_node and deserialize_object had while they were private,
 ## kept because the model packs' probes (RetroXR-models/mods/probes) still call
 ## them by these names.
 func _serialize_node(node: Node, id: int, node_to_id: Dictionary) -> Dictionary:
-	# Absent (any room saved before, or a one-medium system): worked out in _ready.
-	cart.media_kind = str(data.get("medium", ""))
 	return serialize_node(node, id, node_to_id)
 
 
