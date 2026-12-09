@@ -28,6 +28,7 @@ func _ready() -> void:
 	await _entries()
 	await _carriers()
 	await _art()
+	await _downloads()
 	_restore_file(JellyfinConfig.config_path(), saved)
 	RemoteMedia.forget_configs()
 	_finish()
@@ -54,6 +55,8 @@ func _answer(head: String) -> String:
 		if id == "M1" and type == "Primary" or id == "S1" and type == "Primary" or id == "M2" and type in ["Backdrop", "Logo"]:
 			return _png_reply()
 		return KT._reply(404, "")
+	if target.contains("/Download"):
+		return "BYTES:200:" + Marshalls.raw_to_base64(("FILE " + target.get_slice("/Items/", 1).get_slice("/", 0)).to_utf8_buffer())
 	if target.begins_with("/Users/U1/Views"):
 		return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}')
 	if target.begins_with("/Users/U1/Items?ParentId=L1"):
@@ -235,3 +238,66 @@ func _art() -> void:
 	_eq(RemoteArt.pick({"Backdrop": "a", "Logo": "b"}, ["Thumb", "Backdrop+Logo", "Primary"]), "Backdrop+Logo", "art/ with its logo it is")
 	_ok(RemoteArt.decode(PackedByteArray([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0, 0, 0, 0, 0, 0, 0])) == null,
 		"art/ an HTML error page is not an image")
+
+
+func _downloads() -> void:
+	var srv := KT.MultiServer.new()
+	srv.start(_answer)
+	var cfg := _config_for(srv)
+	cfg.save_config()
+	RemoteMedia.forget_configs()
+	var scratch := "user://jellyfin_tests_%d" % Time.get_ticks_usec()
+	RemoteDownloads.test_root = scratch
+	# A film: one file in the videos folder, named for it, with its picture beside it.
+	var heat := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t1"}}
+	var got: Dictionary = await RemoteDownloads.download(self, heat, MediaSplitter.VHS,
+		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat", "ext": "mkv"}])
+	_ok(got.ok and got.paths.size() == 1, "download/ a film comes down", str(got))
+	_eq(str(got.paths[0]), scratch + "/videos/Heat.mkv", "download/ as <videos>/<Title>.<container>")
+	_eq(FileAccess.get_file_as_string(scratch + "/videos/Heat.mkv"), "FILE M1", "download/ the original file's bytes")
+	_ok(FileAccess.file_exists(scratch + "/videos/Heat.png"), "download/ with its picture beside it, where the tape finds it")
+	_eq(MediaLabelArt.sidecar(scratch + "/videos/Heat.mkv"), scratch + "/videos/Heat.png", "download/ (the object's own lookup)")
+	_ok(not FileAccess.file_exists(scratch + "/videos/Heat.mkv.part"), "download/ no .part is left")
+
+	# Six episodes on tapes: a playlist and a folder each, read back by the library's own code.
+	var season := {"server": "jellyfin", "id": "SE1", "kind": "season", "title": "Season 1", "art": {},
+		"series": {"id": "S1", "title": "Some Show", "art": {}}}
+	var entries: Array = []
+	for i in 6:
+		entries.append({"path": "jellyfin://video/E%d" % (i + 1), "seconds": 2700.0, "title": "Ep %d" % (i + 1), "ext": "mp4"})
+	var many: Dictionary = await RemoteDownloads.download(self, season, MediaSplitter.VHS, entries)
+	_ok(many.ok and many.paths.size() == 2, "download/ a season is a playlist per tape", str(many))
+	_eq(str(many.paths[0]), scratch + "/videos/Some Show - Season 1 - Tape 1 of 2.m3u", "download/ named as the stream's carrier is")
+	var back := RomLibrary.scan_videos(scratch + "/videos")
+	_ok(back.any(func(v: Dictionary) -> bool: return str(v.path) == str(many.paths[0])), "download/ the Videos tab lists the playlist", str(back))
+	_eq(RomLibrary.playlist_entries(str(many.paths[0]), RomLibrary.VIDEO_EXTENSIONS).size(), 3, "download/ naming its three episodes, found on disk")
+	_eq(FileAccess.get_file_as_string(scratch + "/videos/Some Show - Season 1 - Tape 1 of 2/02 Ep 2.mp4"), "FILE E2", "download/ in order")
+
+	# Music: an album is a folder of tracks with a cover.
+	var album := {"server": "jellyfin", "id": "AL", "kind": "album", "title": "Mix", "art": {"Primary": "p"}}
+	var tracks: Dictionary = await RemoteDownloads.download(self, album, MediaSplitter.CD,
+		[{"path": "jellyfin://audio/A1", "seconds": 240.0, "title": "Song one", "ext": "flac"},
+		 {"path": "jellyfin://audio/A2", "seconds": 300.0, "title": "Song two", "ext": "weird"}])
+	_ok(tracks.ok and str(tracks.paths[0]) == scratch + "/music/Mix", "download/ an album is its folder", str(tracks))
+	_ok(FileAccess.file_exists(scratch + "/music/Mix/01 Song one.flac") and FileAccess.file_exists(scratch + "/music/Mix/02 Song two.mp3"),
+		"download/ numbered tracks; an unlisted container is kept under one the library lists")
+
+	# A server that fails leaves nothing behind.
+	srv.stop()
+	var gone: Dictionary = await RemoteDownloads.download(self, heat, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat", "ext": "mkv"}])
+	_ok(not gone.ok and not FileAccess.file_exists(scratch + "/dvd/Heat.mkv") and not FileAccess.file_exists(scratch + "/dvd/Heat.mkv.part"),
+		"download/ a failed one is an error and leaves no file", str(gone))
+	RemoteDownloads.test_root = ""
+	_remove_tree(scratch)
+
+
+func _remove_tree(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for sub in dir.get_directories():
+		_remove_tree(path.path_join(sub))
+	for f in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(f))
+	DirAccess.remove_absolute(path)
