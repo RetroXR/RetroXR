@@ -8,6 +8,8 @@
 ##   the red button the mouse's right button;
 ##   the four keys  the joypad's directions;
 ##   the pages      the wheel: one notch a page, down to turn on, up to turn back (the core counts them).
+## On PicoDrive, which reads a joypad alone, the red button is B, the pen's press A and a page an L or R press, and
+## the pen's position does not reach the core (_joypad_only).
 ## The pen is wired to the console (PicoPen, built by the gear rack) and its tip pokes.
 ##
 ## The lid folds down over the base on its hinge (PicoLidHinge, taken by its top edge); what is on it rides it.
@@ -88,6 +90,12 @@ var _core_page := 0
 var _pen_down := false
 var _sent_mouse := -1
 var _sent_pad := -1
+## PicoDrive reads the Pico as a joypad alone (its libretro.c): no pointer and no mouse, so the red button is B, the pen's
+## press A and a page an L or R press (it turns on the press's edge); the pen's position does not reach it (its own
+## d-pad pen mode would walk it a pixel a frame). Asked of the machine at power on.
+var _joypad_only := false
+## A page press sent last frame, released this one so the next is an edge.
+var _page_pulse := false
 
 
 ## The pad: a HandheldTouchPad whose touch is also the pen pressing.
@@ -143,9 +151,13 @@ func _feed(host: Node) -> void:
 	for bit: int in _keys:
 		if (_keys[bit] as VRButton).is_held():
 			pad |= 1 << bit
+	if _joypad_only:
+		pad |= _joypad_extras()
 	if pad != _sent_pad:
 		lib.call("SetJoypadState", 0, pad, 0, 0, 0, 0)
 		_sent_pad = pad
+	if _joypad_only:
+		return
 	var mouse := (MOUSE_LEFT if _pen_down else 0) | (MOUSE_RIGHT if _red != null and _red.is_held() else 0)
 	# A wheel bit is one notch (the extension queues them a frame apiece): one call per page.
 	var wheel := 0
@@ -161,6 +173,24 @@ func _feed(host: Node) -> void:
 		lib.call("SetMouseState", 0, 0, 0, mouse | wheel)
 		# Cleared by the next call: an extension that holds the bit would turn on every frame.
 		_sent_mouse = -1 if wheel != 0 else mouse
+
+
+## The red button, the pen's press and a page step as PicoDrive's joypad bits (see _joypad_only).
+func _joypad_extras() -> int:
+	var bits := 0
+	if _red != null and _red.is_held():
+		bits |= 1 << ControllerBindings.JOYPAD_B
+	if _pen_down:
+		bits |= 1 << ControllerBindings.JOYPAD_A
+	if _page_pulse:
+		_page_pulse = false
+	elif _core_page != _page:
+		var on := _core_page < _page
+		_core_page += 1 if on else -1
+		_page_pulse = true
+		bits |= 1 << (ControllerBindings.JOYPAD_R if on else ControllerBindings.JOYPAD_L)
+		print("[Pico] page %s sent to the core as %s: it is at page %d of the book's %d" % ["down" if on else "up", "R" if on else "L", _core_page, _page])
+	return bits
 
 
 func _on_pen_press(pressed: bool) -> void:
@@ -191,6 +221,12 @@ func on_power_on() -> void:
 	_core_page = 0
 	_sent_mouse = -1
 	_sent_pad = -1
+	_page_pulse = false
+	var host := get_parent()
+	var core: String = host.call("resolve_core_name") if host != null and host.has_method("resolve_core_name") else ""
+	_joypad_only = core == "picodrive"
+	if _joypad_only:
+		push_warning("[Pico] running on PicoDrive: the keys, red button, pen press and pages reach it, the pen's POSITION does not (it reads no pointer); Genesis Plus GX takes the pen")
 	_read_pages()
 
 

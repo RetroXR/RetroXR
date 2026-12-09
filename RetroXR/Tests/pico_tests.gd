@@ -6,6 +6,8 @@
 ## pad/    a touch on the pad is the pointer at that point and the pen pressing (mouse left);
 ## keys/   the four keys are the joypad's directions, the red button the mouse's right;
 ## page/   turning pages sends one wheel notch a page (down on, up back), within the book;
+## picodrive/ on PicoDrive (a joypad alone) the red button is B, the pen's press A, a page an R or L press with a
+##         release between, and nothing goes to the mouse;
 ## pen/    the pen is captive gear on a cord into PenCordAnchor, lying in its channel, poking from its tip;
 ## fit/    the lid's and the channel's collision, the cartridge going in down the lid's face.
 ## system/ a RetroSystem spawned as sega_pico wears it: the pen built and wired, the slot at the lid's seat.
@@ -34,6 +36,10 @@ class HostStub extends Node3D:
 	var is_powered_on := true
 	var lib := LibStub.new()
 	var touches: Array = []
+	var core := ""
+
+	func resolve_core_name() -> String:
+		return core
 
 	func get_libretro_node() -> Object:
 		return lib
@@ -52,6 +58,7 @@ func _ready() -> void:
 	await _pad()
 	await _keys()
 	await _pages()
+	await _picodrive()
 	await _pen()
 	await _fit()
 	await _system()
@@ -142,6 +149,43 @@ func _pages() -> void:
 			"page/and the core is stepped there", str(lib.mouse))
 	_model.on_power_on()
 	_ok(_model.get_page() == 0, "page/power on is the cover")
+
+
+func _picodrive() -> void:
+	var lib := _host.lib
+	_host.core = "picodrive"
+	_model.on_power_on()
+	lib.pad.clear()
+	lib.mouse.clear()
+	var red := _model.get_node("RedButton") as VRButton
+	red.set("_pointer_pressed", true)
+	await _frames()
+	_ok(not lib.pad.is_empty() and (lib.pad.back() & (1 << ControllerBindings.JOYPAD_B)) != 0, "picodrive/the red button is B", str(lib.pad))
+	red.set("_pointer_pressed", false)
+	_model.call("_on_pen_press", true)
+	await _frames()
+	_ok(lib.pad.back() == 1 << ControllerBindings.JOYPAD_A, "picodrive/the pen's press is A alone", str(lib.pad))
+	_model.call("_on_pen_press", false)
+	await _frames()
+	lib.pad.clear()
+	_model.turn_pages(2)
+	await _frames(8)
+	var r := 1 << ControllerBindings.JOYPAD_R
+	var presses := 0
+	var back_to_back := false
+	for i: int in lib.pad.size():
+		if lib.pad[i] & r:
+			presses += 1
+			back_to_back = back_to_back or (i > 0 and (lib.pad[i - 1] & r) != 0)
+	_ok(presses == 2 and not back_to_back, "picodrive/two pages on, two R presses with a release between", str(lib.pad))
+	_ok(lib.pad.back() == 0, "picodrive/and released after", str(lib.pad))
+	lib.pad.clear()
+	_model.turn_pages(-1)
+	await _frames(4)
+	_ok(lib.pad.count(1 << ControllerBindings.JOYPAD_L) == 1, "picodrive/one back, one L press", str(lib.pad))
+	_ok(lib.mouse.is_empty(), "picodrive/nothing to the mouse", str(lib.mouse))
+	_host.core = ""
+	_model.on_power_on()
 
 
 func _pen() -> void:
