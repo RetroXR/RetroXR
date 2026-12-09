@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://DevTools/models/c1541_reinsert_probe.gd" id="1"]
+
+[node name="C1541ReinsertProbe" type="Node"]
+script = ExtResource("1")

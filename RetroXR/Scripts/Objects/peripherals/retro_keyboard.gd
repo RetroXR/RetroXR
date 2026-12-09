@@ -849,14 +849,12 @@ func _translate_key(event: InputEventKey) -> int:
 	return lib.GodotKeyToRetroKey(event) if lib != null else 0
 
 
-## The generic object menu's row (ObjectOptionsPanel), in a headset only: off one the
-## real keyboard is the player's, and reaches this board by holding it and pressing F3.
+## The generic object menu's row (ObjectOptionsPanel): the real keyboard (a headset's paired one, or
+## the desktop's) types on this board and moves its keys. Its note says how to let go.
 func options_choices() -> Array:
-	if not PhysicalKeyboard.in_xr(self):
-		return []
 	return [{"caption": "Physical keyboard", "items": ["None", "Keyboard"],
 		"selected": 1 if PhysicalKeyboard.bound_to(self) else 0,
-		"note": "A Bluetooth or USB keyboard paired to the headset: it types on this keyboard and moves its keys."}]
+		"note": "Your real keyboard types on this keyboard and moves its keys. " + PhysicalKeyboard.UNBIND_HINT}]
 
 
 func options_choose(row: int, item: int) -> void:

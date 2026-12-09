@@ -432,6 +432,14 @@ func set_button_mesh(mesh: MeshInstance3D) -> void:
 	_update_visual_state()
 
 
+## The outline traces `mesh` while the button's own (moved on a press) stays what it
+## was: a key whose cap its owner moves itself (a C64's, tweened from the core's key
+## state), so hovering it outlines the cap as a RetroKeyboard's key is.
+func set_outline_mesh(mesh: MeshInstance3D) -> void:
+	if _outline and mesh != null:
+		_outline.set_source(mesh)
+
+
 ## The mesh's geometry changed in place (the Game Boy Printer's paper bends): the
 ## outline traces it again.
 func mesh_changed() -> void:

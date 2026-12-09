@@ -117,7 +117,7 @@ func _offered() -> void:
 	snes._model = keyed
 	_ok(not PhysicalKeyboard.offered_for(snes), "offer/nor one whose model has none (builtin_keyboard false)")
 	PhysicalKeyboard.xr_override = false
-	_ok(not PhysicalKeyboard.offered_for(c64), "offer/off a headset it is not offered (F3 / Scroll Lock is the desktop's)")
+	_ok(PhysicalKeyboard.offered_for(c64), "offer/on a desktop it is offered too")
 	PhysicalKeyboard.xr_override = true
 	await _clear()
 
@@ -157,8 +157,10 @@ func _system_binding() -> void:
 	pk.release_all("test")
 	sent.clear()
 	PhysicalKeyboard.xr_override = false
-	_ok(not pk.handle_key(_key(KEY_A, true)), "desktop/off a headset a bound keyboard is not live: the key is the player's")
-	_eq(sent, [], "desktop/and nothing reaches the core")
+	_ok(pk.handle_key(_key(KEY_A, true)), "desktop/on a desktop a bound keyboard is live: the key is the machine's")
+	_eq(sent, [[RK_A, true]], "desktop/and it reaches the core")
+	pk.release_all("test")
+	sent.clear()
 	PhysicalKeyboard.xr_override = true
 	PhysicalKeyboard.unbind(c64)
 	await _clear()
@@ -194,16 +196,15 @@ func _releases() -> void:
 	_eq(sent, [[RK_A, true], [RK_A, false]], "release/losing focus lets the key go")
 	sent.clear()
 	pk.handle_key(_key(KEY_A, true))
-	_ok(pk.handle_key(_key(KEY_SCROLLLOCK, true)), "pause/Scroll Lock is the binding's, consumed")
-	_eq(sent, [[RK_A, true], [RK_A, false]], "pause/handing the keys back lets the key go")
-	_ok(not pk.handle_key(_key(KEY_A, true)), "pause/and keys are the player's again")
-	pk.handle_key(_key(KEY_F12, true, false, KEY_LOCATION_UNSPECIFIED, true))
-	_ok(not pk.paused and pk.handle_key(_key(KEY_A, true)), "pause/Ctrl+F12 takes them back")
 	sent.clear()
 	c64.remove_child(pk)
 	_eq(sent, [[RK_A, false]], "release/leaving the tree (scene change, despawn) lets the key go")
 	c64.add_child(pk)
-	PhysicalKeyboard.unbind(c64)
+	pk.handle_key(_key(KEY_A, true))
+	sent.clear()
+	_ok(pk.handle_key(_key(KEY_F12, true, false, KEY_LOCATION_UNSPECIFIED, true)), "unbind/Ctrl+F12 is the binding's, consumed")
+	_eq(sent, [[RK_A, false]], "unbind/Ctrl+F12 lets the key go")
+	_ok(not PhysicalKeyboard.bound_to(c64), "unbind/and unbinds the keyboard")
 	await _clear()
 
 
@@ -259,8 +260,9 @@ func _retro_keyboard() -> void:
 	var row: Array = kb.options_choices()
 	_ok(row.size() == 1 and str(row[0]["caption"]) == "Physical keyboard" and int(row[0]["selected"]) == 0,
 		"board/its menu offers Physical keyboard, None chosen", str(row))
+	_ok(str(row[0]["note"]).contains("Ctrl+F12"), "board/its note says Ctrl+F12 unbinds")
 	PhysicalKeyboard.xr_override = false
-	_eq(kb.options_choices(), [], "board/off a headset the row is not there")
+	_eq(kb.options_choices().size(), 1, "board/on a desktop the row is there too")
 	PhysicalKeyboard.xr_override = true
 	kb.options_choose(0, 1)
 	var pk := PhysicalKeyboard.of(kb)

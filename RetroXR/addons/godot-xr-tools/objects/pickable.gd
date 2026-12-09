@@ -146,6 +146,17 @@ func _ready():
 			_grab_points.push_back(grab_point)
 
 
+# LOCAL PATCH (RetroXR): back in the tree while still in a hand (MediaSlot hands a disk
+# taken from a drive's mouth to the room by reparenting it), the hold is noted again:
+# _exit_tree below let it go, and with nothing else held the snap zones stopped watching
+# half a second later, so the disk put straight back in fell through the drive.
+func _enter_tree():
+	if is_picked_up():
+		var by: Node3D = get_picked_up_by()
+		if is_instance_valid(by) and not (by is XRToolsSnapZone):
+			XRToolsSnapZone.note_hold(self, true)
+
+
 # Called when the node exits the tree
 func _exit_tree():
 	# LOCAL PATCH (RetroXR): a pickable freed in a hand is no longer held.

@@ -673,8 +673,8 @@ static func _legend_height(text: String, units: float) -> float:
 	return minf(0.0045, minf(top_d * 0.8 / float(lines.size()), top_w * 0.85 / (0.62 * float(longest))))
 
 
-## A button of the game's on each cap: only a touch zone (its outline never drawn);
-## the cap itself moves in _show_key, for a press from anywhere.
+## A button of the game's on each cap: a touch zone whose hover outline is the cap's
+## (set_outline_mesh); the cap itself moves in _show_key, for a press from anywhere.
 func _add_key(cap: MeshInstance3D, code: int, units: float) -> void:
 	var key := VRButton.new()
 	key.name = str(cap.name).replace("Key_", "KeyButton_")
@@ -698,6 +698,7 @@ func _add_key(cap: MeshInstance3D, code: int, units: float) -> void:
 	key.add_child(mark)
 	key.transform = cap.transform
 	add_child(key)
+	key.set_outline_mesh(cap)
 	key.depress_axis = Vector3.DOWN
 	key.button_pressed.connect(_on_key.bind(key))
 	_keys.append(key)

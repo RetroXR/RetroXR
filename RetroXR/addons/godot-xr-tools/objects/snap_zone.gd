@@ -746,6 +746,23 @@ func forget_object(target: Node3D) -> void:
 	_update_close_highlight()
 
 
+## LOCAL PATCH (RetroXR): take `target` as if it had just come into the grab area, when it
+## is inside it. An object that never left the area while this zone held it or was
+## off (a disk ejected to a drive's mouth and taken from there) gets no body_entered
+## when the zone is free again, so without this it was never a candidate and a drop
+## right at the mouth fell through the drive.
+func reconsider_object(target: Node3D) -> void:
+	if not is_instance_valid(target):
+		return
+	forget_object(target)
+	var inside := target is PhysicsBody3D and overlaps_body(target as PhysicsBody3D)
+	var shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if not inside and shape != null and shape.shape is SphereShape3D:
+		inside = target.global_position.distance_to(shape.global_position) <= (shape.shape as SphereShape3D).radius
+	if inside:
+		_on_snap_zone_body_entered(target)
+
+
 # LOCAL PATCH (RetroXR): true when the object could still be snapped here —
 # objects currently snapped INTO a snap zone (this one or a neighbor) don't
 # count. Hand-held and free-lying objects do.

@@ -1576,9 +1576,8 @@ func populate_keyboard(show: bool, bound: bool) -> void:
 
 
 ## Whether the player's real keyboard types on this machine: the keyboard's
-## "Physical Controller" row, placed and built the same way. A headset's paired
-## Bluetooth/USB keyboard -- off a headset the keyboard is the player's and reaches
-## a game through a held keyboard's F3 / Scroll Lock, so this row is not offered.
+## "Physical Controller" row, placed and built the same way, with how to let go
+## under it (PhysicalKeyboard.UNBIND_HINT).
 func _add_keyboard_row() -> void:
 	var options: Array = [["None", "none"], ["Keyboard", "keyboard"]]
 	var drop := VRDropdown.create("Physical Keyboard", options,
@@ -1590,6 +1589,12 @@ func _add_keyboard_row() -> void:
 		keyboard_binding_changed.emit(_keyboard_bound)
 	)
 	_controllers_rows.add_child(drop)
+	var hint := Label.new()
+	hint.name = "PhysicalKeyboardHint"
+	hint.text = PhysicalKeyboard.UNBIND_HINT
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.modulate = Color(1, 1, 1, 0.7)
+	_controllers_rows.add_child(hint)
 	_controllers_rows.add_child(HSeparator.new())
 
 

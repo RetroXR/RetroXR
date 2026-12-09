@@ -6,12 +6,13 @@
 ## and moves its key, with nothing held and no capture toggled. Saved with the room, on the thing it is
 ## bound to. One keyboard, one target: binding another lets go of the first.
 ##
-## **For a headset (the Quest's paired Bluetooth/USB keyboard), never a desktop.** Off a headset the
-## real keyboard IS the player (WASD), and it reaches a game the way it always has: hold the
-## RetroKeyboard and press F3 / Scroll Lock (ScrollLockCapture). So the menus offer this row only in
-## XR, and a binding restored off a headset is kept but never live. Godot on Android delivers a paired
-## keyboard as ordinary InputEventKeys through the same input path (GodotInputHandler), which nothing
-## in the Quest build consumes before `_unhandled_key_input` but a focused text field (TypingGuard).
+## **A headset's paired Bluetooth/USB keyboard, or the desktop's own.** Godot on Android delivers a
+## paired keyboard as ordinary InputEventKeys through the same input path (GodotInputHandler), which
+## nothing in the Quest build consumes before `_unhandled_key_input` but a focused text field
+## (TypingGuard). On a desktop the real keyboard is also the player's (WASD), so while a binding is
+## live walking is blocked (LocomotionManager's desktop move channel), and every key the target has
+## is its; holding a RetroKeyboard and pressing F3 / Scroll Lock (ScrollLockCapture) is still the
+## other way in, and while one is captured it wins.
 ##
 ## It is a child node of the target, named NODE_NAME, so it lives and dies with it (scene change,
 ## despawn) and the binding is found by asking the target.
@@ -19,13 +20,12 @@
 ## ── Live, and what the player keeps ──────────────────────────────────────────
 ## Bound is not always live. Keys go to the target only in XR, while it can take them (a machine
 ## powered on, a RetroKeyboard plugged in), the player is not typing into a text field (TypingGuard),
-## no held device has taken the keys with F3 / Scroll Lock (ScrollLockCapture, the explicit act wins),
-## and the player has not handed them back (`paused`). While live, the keys the target has are
-## consumed (in VR no key moves the player); every other key still reaches the game.
+## and no held device has taken the keys with F3 / Scroll Lock (ScrollLockCapture, the explicit act
+## wins). While live, the keys the target has are consumed; every other key still reaches the game.
 ##
-## Out: **Scroll Lock, or Ctrl+F12**, hands the keys back (and takes them again), keeping the binding.
-## Not F3 (a home computer has its own: the C64's F3/F4) and not Escape (the C64's RUN/STOP). The
-## menu's "None" unbinds.
+## Out: **Ctrl+F12 unbinds** (UNBIND_HINT, shown under the menus' rows), as the menu's "None" does: the
+## way back to the player's keyboard when every key is the machine's. Not F3 (a home computer has its
+## own: the C64's F3/F4) and not Escape (the C64's RUN/STOP); no C64 key is F12.
 ##
 ## ── Only state changes, and every key let go ─────────────────────────────────
 ## Auto-repeat (`is_echo`) never reaches the target, nor a second press of a key already down, nor a
@@ -36,6 +36,10 @@ class_name PhysicalKeyboard
 extends Node
 
 const NODE_NAME := "PhysicalKeyboard"
+## What the menus show under the row.
+const UNBIND_HINT := "Ctrl+F12 unbinds it and gives your keyboard back."
+## The locomotion block's owner while a binding is live on a desktop.
+const _MOVE_BLOCK := &"physical_keyboard"
 ## A suite's stand-in for "a headset is on" (null: ask the viewport).
 static var xr_override: Variant = null
 
@@ -50,9 +54,6 @@ var _translate: Callable = Callable()
 var _can_take: Callable = Callable()
 ## What it is bound to, for the log.
 var label := ""
-## True while the player has handed the keys back (Scroll Lock / Ctrl+F12). Not saved: a restored
-## binding starts with the keys on the machine, and only while it is powered on.
-var paused := false
 ## RETROK codes down through this binding.
 var _down: Dictionary = {}
 var _live := false
@@ -75,7 +76,6 @@ static func bind(target: Node, send: Callable, translate: Callable, can_take: Ca
 	pk._translate = translate
 	pk._can_take = can_take
 	pk.label = what
-	pk.paused = false
 	_bound = weakref(pk)
 	print("[Keyboard] the physical keyboard is bound to %s" % what)
 	return pk
@@ -139,10 +139,10 @@ static func in_xr(from: Node) -> bool:
 	return from != null and from.is_inside_tree() and from.get_viewport().use_xr
 
 
-## Whether a machine's menu offers "Physical Keyboard": in XR, a home computer (SystemInfo `computer`)
-## or a model with keys of its own (RetroSystemModel.builtin_keyboard).
+## Whether a machine's menu offers "Physical Keyboard": a home computer (SystemInfo `computer`) or a
+## model with keys of its own (RetroSystemModel.builtin_keyboard), in a headset or on a desktop.
 static func offered_for(sys: RetroSystem) -> bool:
-	if sys == null or not in_xr(sys):
+	if sys == null:
 		return false
 	var info := SystemInfo.for_system(sys.systemid)
 	if info != null and info.computer:
@@ -159,7 +159,7 @@ func is_live() -> bool:
 
 ## Whether keys should go to the target right now (see the header).
 func _want_live() -> bool:
-	return is_inside_tree() and in_xr(self) and not paused and not ScrollLockCapture.is_suspended() \
+	return is_inside_tree() and not ScrollLockCapture.is_suspended() \
 		and not ScrollLockCapture.any_active() and _target_ready()
 
 
@@ -179,14 +179,25 @@ func _set_live(on: bool) -> void:
 	_live = on
 	if not on:
 		release_all("no longer live")
-	print("[Keyboard] keys %s %s (xr=%s, paused=%s, typing=%s, capture=%s, ready=%s)" % [
-		"go to" if on else "do not go to", label, str(in_xr(self)), str(paused),
+	_block_walking(on and is_inside_tree() and not in_xr(self))
+	print("[Keyboard] keys %s %s (xr=%s, typing=%s, capture=%s, ready=%s)" % [
+		"go to" if on else "do not go to", label, str(in_xr(self)),
 		str(ScrollLockCapture.is_suspended()), str(ScrollLockCapture.any_active()), str(_target_ready())])
 
 
-## Scroll Lock, or Ctrl+F12: hands the keys back to the player, or takes them again.
-static func is_toggle(event: InputEventKey) -> bool:
-	return event.keycode == KEY_SCROLLLOCK or (event.keycode == KEY_F12 and event.ctrl_pressed)
+## On a desktop, WASD is the machine's while the keys are: the desktop move channel is blocked.
+func _block_walking(on: bool) -> void:
+	var tree := get_tree() if is_inside_tree() else null
+	if tree == null:
+		return
+	var loco := tree.root.find_child("LocomotionManager", true, false) as LocomotionManager
+	if loco != null:
+		loco.set_block(_MOVE_BLOCK, LocomotionManager.CHANNEL_DESKTOP_MOVE, on)
+
+
+## Ctrl+F12: unbinds, giving the player their keyboard back.
+static func is_unbind(event: InputEventKey) -> bool:
+	return event.keycode == KEY_F12 and event.ctrl_pressed
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -198,15 +209,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## One real key event. Returns true when it was the target's (the caller marks it handled). Public
 ## for the suites, which hand events in.
 func handle_key(key: InputEventKey) -> bool:
-	if is_toggle(key):
-		# Only while the target could take keys: a machine switched off leaves the key to a held
-		# device's capture or to nothing.
-		if not _target_ready():
-			return false
+	if is_unbind(key):
 		if key.is_pressed() and not key.is_echo():
-			paused = not paused
-			print("[Keyboard] %s: keys %s" % [label, "handed back to the player" if paused else "taken again"])
-			_set_live(_want_live())
+			print("[Keyboard] %s: Ctrl+F12 -- unbinding" % label)
+			unbind(get_parent())
 		return true
 	var want := _want_live()
 	if want != _live:
@@ -258,6 +264,7 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	# Despawn, scene change, or a reparent (a console into a stand): the keys go up; a reparent
-	# finds the binding live again on its next frame.
+	# finds the binding live again on its next frame. The walking block goes with them.
 	_set_live(false)
+	_block_walking(false)
 	release_all("left the tree")

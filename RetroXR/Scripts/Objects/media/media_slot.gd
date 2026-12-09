@@ -301,6 +301,10 @@ func _on_media_taken(media: Node3D) -> void:
 func _release_media(media: Node3D) -> void:
 	if is_instance_valid(media) and media.get_parent() == _holder:
 		media.reparent(get_tree().current_scene)
+	# Taken at the mouth it is still inside the slot's grab area, and never "enters" it
+	# again: the zone takes it as a candidate now, so letting go right there puts it back.
+	if is_instance_valid(media) and is_instance_valid(slot) and slot.has_method("reconsider_object"):
+		slot.reconsider_object(media)
 
 
 ## The hand let go of the media away from the slot — it's a normal body again, so

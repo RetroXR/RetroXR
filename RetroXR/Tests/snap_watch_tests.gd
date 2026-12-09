@@ -12,7 +12,40 @@ func _ready() -> void:
 	await _range_and_full()
 	await _kill_switch()
 	await _object_gate()
+	await _reparented_in_hand()
 	_finish()
+
+
+## A thing in a hand moved to another parent (MediaSlot hands a disk taken from a drive's mouth
+## to the room) is still held: the zones keep watching, so it can go straight back in.
+func _reparented_in_hand() -> void:
+	var z := _zone(Vector3(6, 0, 0), XRToolsSnapZone.SnapMode.DROPPED)
+	var holder := Node3D.new()
+	add_child(holder)
+	var thing := XRToolsPickable.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	thing.add_child(shape)
+	thing.freeze = true
+	holder.add_child(thing)
+	var hand := Node3D.new()
+	add_child(hand)
+	thing._grab_driver = XRToolsGrabDriver.create_snap(thing, Grab.new(Grabber.new(hand), thing, null, false))
+	XRToolsSnapZone.note_hold(thing, true)
+	await _frames(2)
+	_ok(z.monitoring, "reparent/a thing in a hand: the zone watches")
+	thing.reparent(self)
+	await get_tree().create_timer(XRToolsSnapZone.IDLE_OFF_DELAY + 0.2).timeout
+	await _frames(2)
+	_ok(thing.is_picked_up() and z.monitoring, "reparent/moved to another parent in the hand, it is still held: the zone keeps watching")
+	XRToolsSnapZone.note_hold(thing, false)
+	if is_instance_valid(thing._grab_driver):
+		thing._grab_driver.queue_free()
+	thing._grab_driver = null
+	thing.queue_free()
+	hand.queue_free()
+	holder.queue_free()
+	z.queue_free()
 
 
 func _zone(at: Vector3, mode: XRToolsSnapZone.SnapMode) -> XRToolsSnapZone:
