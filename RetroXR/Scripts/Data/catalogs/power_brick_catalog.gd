@@ -262,6 +262,14 @@ static func _shipped() -> Dictionary:
 			"fits": ["ngp", "ngpc"], "dc_plug": "eiaj_01", "plug_mm": [7.0, 29.3, 19.5],
 			"source": "snk/neo-geo-pocket/psu",
 			"variants": {"jpn": _inlet([45.0, 28.5, 71.5], [-10.4, 13.5, 49.75], [1.5, 15.9, -35.35])}},
+		# The Commodore 64's in-line brick, its mains cord fixed, its DC lead ending in the
+		# 7-pin DIN (DIN 45329) that goes into the computer's right side (commodore/c64/psu).
+		# Fits the game's primitive wedge only: xenu.c64 brings its own model of it for
+		# its breadbin, and its card would offer the two side by side.
+		"c64_power_supply": {"label": "Commodore 64 Power Supply", "cord": Color8(28, 26, 24),
+			"fits": ["c64_wedge"], "dc_plug": "c64_power_plug", "plug_mm": [17.0, 17.0, 34.0],
+			"source": "commodore/c64/psu",
+			"variants": {"usa": _inline([92.0, 77.2, 161.6], [0.0, 33.1, 80.8], [0.0, 33.1, -80.8])}},
 	}
 	return _rows_cache
 

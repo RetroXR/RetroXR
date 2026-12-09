@@ -45,9 +45,14 @@ const CART_SIZES := {
 ## Datasette); the 1541/1571/8050-family images and the raw GCR ones are 5.25-inch
 ## disks. .d81 is the 1581's 3.5-inch disk, so it is the 3.5-inch one. A bare program
 ## (.prg, .p00) was loaded from disk on a real machine: the 5.25-inch disk.
+## A raw cartridge dump is a cartridge too: VICE's .bin, and the No-Intro sets' ROM
+## images named for the address they sit at (.20, .40, .60, .70, .80, .a0, .b0 --
+## $2000 ... $B000), which a RomM library carries as hundreds of C64/MAX carts.
 const EXTENSIONS := {
 	"c64": {
-		"crt": KIND_CART,
+		"crt": KIND_CART, "bin": KIND_CART,
+		"20": KIND_CART, "40": KIND_CART, "60": KIND_CART, "70": KIND_CART,
+		"80": KIND_CART, "a0": KIND_CART, "b0": KIND_CART,
 		"tap": KIND_TAPE, "t64": KIND_TAPE,
 		"d64": KIND_FLOPPY_525, "d71": KIND_FLOPPY_525, "d80": KIND_FLOPPY_525,
 		"d82": KIND_FLOPPY_525, "g64": KIND_FLOPPY_525, "g41": KIND_FLOPPY_525,

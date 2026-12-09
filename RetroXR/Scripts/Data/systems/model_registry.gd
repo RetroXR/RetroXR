@@ -67,6 +67,9 @@ const _COMPUTER_PLATFORMS: Array[String] = [
 ##   handheld  played in the hand; the menu labels those differently.
 ##   requires  assets that must be present for this row to be usable. Empty means
 ##             always available. Declared now, enforced in a later phase.
+##   yields    a shipped stand-in that gives way to a mod's own model of its
+##             platform: a mod row serving the platform goes before it (rows_for).
+##             The C64's primitive wedge, which xenu.c64's breadbin replaces.
 ##
 ## Order matters: the FIRST row for a platform is that platform's default, which is
 ## what an empty model_id resolves to.
@@ -115,6 +118,12 @@ const _ROWS: Dictionary = {
 	# only be eighteen places for it to rot.
 	"pc_tower":             {"platform": _COMPUTER_PLATFORMS, "label": "PC Tower",
 		"scene": _SCENES + "pc_tower.tscn"},
+	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
+	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the
+	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. Its
+	# platform's default over the tower (rows_for), and it yields to a mod's C64.
+	"c64_wedge":            {"platform": "c64", "label": "Commodore 64 (wedge)", "yields": true,
+		"scene": _SCENES + "c64_wedge.tscn"},
 
 	# --- handhelds ------------------------------------------------------------
 	# The "(primitive)" suffix is now redundant — these are the only models their
@@ -537,8 +546,13 @@ static func _serves(row: Dictionary, platform: String) -> bool:
 ## stand-in) goes after the rows that are this platform's own: a mod that gives the
 ## Commodore 64 its breadbin makes that the 64's default, where load order alone
 ## would have left the tower first. A platform with only the shared row keeps it.
+##
+## And a shipped row that `yields` (the C64's primitive wedge) goes after the mod rows
+## that are its platform's own: the game's own body for the 64 is its default over
+## the tower, and xenu.c64's breadbin is the default over both.
 static func rows_for(platform: String) -> Array:
 	var own: Array = []
+	var yielding: Array = []
 	var shared: Array = []
 	for id: String in _table():
 		var row: Dictionary = _table()[id]
@@ -547,9 +561,11 @@ static func rows_for(platform: String) -> Array:
 		var field: Variant = row.get("platform", "")
 		if field is Array and (field as Array).size() > 1:
 			shared.append(_row(id))
+		elif bool(row.get("yields", false)) and not _overlay.is_mod(id):
+			yielding.append(_row(id))
 		else:
 			own.append(_row(id))
-	return own + shared
+	return own + yielding + shared
 
 
 static func is_available(model_id: String) -> bool:

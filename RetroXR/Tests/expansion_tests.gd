@@ -3790,10 +3790,17 @@ func _group_lead() -> void:
 	if serial == null or cassette == null:
 		await _clear()
 		return
-	var box := c64.body_aabb()
+	# The 64's own model (the wedge) puts them at its SerialAnchor and CassetteAnchor,
+	# in the back panel's openings, facing out of it.
+	var model := c64.get_model()
 	var at := c64.global_transform.affine_inverse() * serial.global_position
-	_ok(absf(at.z - box.position.z) < 0.002 and serial.global_basis.z.dot(-c64.global_basis.z) > 0.99,
-		"lead/the default places them on the back panel, facing out of it", str(at))
+	var anchors_ok := true
+	for pair: Array in [[serial, "SerialAnchor"], [cassette, "CassetteAnchor"]]:
+		var anchor := model.get_node_or_null(str(pair[1])) as Node3D if model != null else null
+		anchors_ok = anchors_ok and anchor != null \
+				and (pair[0] as Node3D).global_position.distance_to(anchor.global_position) < 0.0005 \
+				and (pair[0] as Node3D).global_basis.z.dot(-c64.global_basis.z) > 0.99
+	_ok(anchors_ok and at.z < 0.0, "lead/the model places them on the back panel, facing out of it", str(at))
 	var tape_deck := await _unit("c64_datasette")
 	var drive := await _unit("c1541")
 	# Beside the computer, within their cords' reach of its back.

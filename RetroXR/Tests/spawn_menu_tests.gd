@@ -3145,6 +3145,14 @@ func _group_spawn_form() -> void:
 			"x64": "floppy525", "nib": "floppy525", "nbz": "floppy525", "prg": "floppy525", "p00": "floppy525",
 			"zip": "floppy525", "TAP": "tape"},
 		"form/a C64 game is the medium its file is; anything else a 5.25 in disk")
+	# The raw cartridge dumps a RomM C64 library carries (VICE's .bin, No-Intro's
+	# address-named images) are cartridges, not disks.
+	var raw := {}
+	for ext: String in ["bin", "20", "40", "60", "70", "80", "a0", "b0", "A0"]:
+		raw[ext] = MediaForm.kind_for("c64", "/roms/c64/Alien Blitz (Japan, USA)." + ext)
+	_eq(raw, {"bin": "cart", "20": "cart", "40": "cart", "60": "cart", "70": "cart", "80": "cart",
+			"a0": "cart", "b0": "cart", "A0": "cart"},
+		"form/a C64 raw cartridge dump (.bin, .a0, .60 ...) is a cartridge")
 	_eq([MediaForm.kind_for("snes", "/roms/snes/Game.tap"), MediaForm.kind_for("psx", "/roms/psx/Game.crt"),
 			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("vic20", "/roms/vic20/Game.tap")],
 		["cart", "disc", "floppy", "floppy"], "form/other systems keep their one medium whatever the file")
