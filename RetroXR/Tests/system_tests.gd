@@ -2130,6 +2130,27 @@ func _test_power_on_verdict() -> void:
 	_ok(RetroSystem._load_failed_detail(refused, ["bios_CD_E.bin", "bios_CD_J.bin"] as Array[String])
 		.contains("(+1)"), "verdict/and counts the rest")
 
+	# An arcade refusal says what the core was missing, in the core's words: the game's own file is not a BIOS.
+	var bios_sets := PackedStringArray(["neogeo", "qsound"])
+	var own_hint := RetroSystem.arcade_refusal_hint("This core refused the game. | System not found: /r/tmnt2a.zip | "
+		+ "tmnt2_ada.nv NOT FOUND (tried in tmnt2a tmnt2) | Fatal error: Required files are missing, the machine "
+		+ "cannot be run.", "tmnt2a", bios_sets, "mame")
+	_ok(own_hint.contains("tmnt2a.zip lacks tmnt2_ada.nv") and own_hint.contains("FinalBurn Neo") and not own_hint.contains("BIOS"),
+		"arcade refusal/a file of the game's own set is the set's, not a BIOS: %s" % own_hint)
+	var bios_hint := RetroSystem.arcade_refusal_hint("sm1.sm1 NOT FOUND (tried in mslug neogeo) | sfix.sfix NOT FOUND "
+		+ "(tried in mslug neogeo)", "mslug", bios_sets, "mame")
+	_ok(bios_hint.contains("Missing BIOS: neogeo.zip") and not bios_hint.contains("neogeo.zip, neogeo.zip"),
+		"arcade refusal/a file looked for last in a BIOS set is that BIOS, named once: %s" % bios_hint)
+	var unknown := RetroSystem.arcade_refusal_hint("This core refused the game. | csesame2          Capriccio Sesame 2"
+		+ "                                     (Taito, 2004) | sesam             Sesam              (Merkur, 1987)",
+		"tmnt22p", bios_sets, "mame")
+	_ok(unknown.contains("no game called 'tmnt22p'"), "arcade refusal/a set name MAME does not know: %s" % unknown)
+	_eq(RetroSystem.arcade_refusal_hint("This core refused the game.", "x", bios_sets, "fbneo"), "",
+		"arcade refusal/nothing readable, nothing added")
+	for hint: String in [own_hint, bios_hint, unknown]:
+		for line: String in hint.split("\n"):
+			_ok(line.length() <= 52, "arcade refusal/line fits the card: %s" % line)
+
 
 # ---------------------------------------------------------------------------
 # Which machines belong to one replicated linked session.

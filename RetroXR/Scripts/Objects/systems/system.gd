@@ -3697,12 +3697,58 @@ func _on_content_load_failed(reason: String) -> void:
 	var toast := _machine_toast()
 	if toast != null:
 		var detail := _load_failed_detail(reason, absent)
-		# An arcade game that names a missing file needs its BIOS or device set beside it.
-		# MAME says "NOT FOUND", FinalBurn Neo "is required".
-		if ArcadeProfiles.is_cabinet_system(systemid) and (reason.contains("NOT FOUND") or reason.contains("is required")):
-			detail += "\nMAME/FBNeo games need their BIOS or device ROM sets (neogeo.zip, qsound.zip...). Get them from the core's BIOS list, or put them in the same roms folder as the game."
+		# An arcade game the core refused: what it was missing, read from the core's own words. It used to say
+		# "MAME/FBNeo games need their BIOS..." whenever any file was missing, and most often the file is the
+		# game's own (a set dumped for another version of the core): the owner kept chasing BIOS files (2026-12-08).
+		if ArcadeProfiles.is_cabinet_system(systemid):
+			var core := _resolve_core()
+			var hint := arcade_refusal_hint(reason, rom_path.get_file().get_basename(), _bios_sets_of(core), core)
+			if not hint.is_empty():
+				detail = hint
 		toast.show_notice(_display_name(), "Could not start", detail, AchievementToast.ACCENT_NOTICE)
 	_return_to_attract_if_idle()
+
+
+## What an arcade core's refusal was about, for the notice, from what the core printed (the reason carries its last
+## lines): "" when it says nothing this can read. Each line fits the card (52 characters).
+##
+## MAME names each missing file with the sets it looked in, the game's own first and a BIOS or device set last
+## ("sm1.sm1 NOT FOUND (tried in mslug neogeo)"): last a BIOS set, the BIOS is missing; otherwise the game's own
+## set is short of a file, which is a set made for another version of the core. A set name MAME does not know gets
+## a list of near names ("name   Title   (Maker, 1987)") instead.
+static func arcade_refusal_hint(reason: String, set_name: String, bios_sets: PackedStringArray, core := "") -> String:
+	var missing := RegEx.create_from_string("(\\S+) NOT FOUND \\(tried in ([^)]*)\\)")
+	var bios: Array[String] = []
+	var own: Array[String] = []
+	for m in missing.search_all(reason):
+		var sets := m.get_string(2).split(" ", false)
+		var last := sets[sets.size() - 1] if not sets.is_empty() else ""
+		if sets.size() > 0 and bios_sets.has(last):
+			if not bios.has(last + ".zip"):
+				bios.append(last + ".zip")
+		elif not own.has(m.get_string(1)):
+			own.append(m.get_string(1))
+	if not bios.is_empty():
+		return "Missing BIOS: %s.\nAdd it in OPTIONS > Cores > BIOS / Extras." % ", ".join(bios)
+	var other := "FinalBurn Neo" if core == "mame" else "MAME"
+	if not own.is_empty():
+		var more := "" if own.size() == 1 else " (+%d)" % (own.size() - 1)
+		return "%s.zip lacks %s%s:\nmade for another version. Try %s." \
+			% [set_name, own[0], more, other]
+	if RegEx.create_from_string("(?m)^\\S+ {2,}\\S.*\\(.*\\d{4}\\??\\)\\s*$").search(reason.replace(" | ", "\n")) != null:
+		return "%s has no game called '%s'.\nTry %s, or a set named for %s." \
+			% ["MAME" if core == "mame" else "This core", set_name, other, "MAME" if core == "mame" else "it"]
+	return ""
+
+
+## The BIOS and device sets a core lists ("neogeo", "qsound"): the names its .info gives, as MAME says them.
+static func _bios_sets_of(core: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for row: Dictionary in FirmwareRequirements.for_core(core):
+		var name := str(row.get("path", "")).get_file()
+		if name.get_extension().to_lower() == "zip":
+			out.append(name.get_basename())
+	return out
 
 
 ## What a refused load says. A game that needs a regional BIOS some of which is
