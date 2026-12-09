@@ -27,14 +27,16 @@ const ROW := {
 	"lead_length": 1.2,
 	"media_anchor": "DiskAnchor",
 	# The VIC-20's drive is the early one (the VIC-1540 and the first VIC-1541s): no turn
-	# lever but a flap over the slot, hung from pins at its top: popped up and swung back
-	# open, pulled down flush to latch it shut behind a disk (Service Manual 1540/1541;
-	# RetroXR-models commodore/c64/disk-drive, model vic20: 2.7 mm down, -27 degrees about
-	# +X). A shell gives its swing; the slide is the flap's 2.7 mm.
+	# lever but a door of two parts over the slot: a bar on pins that rises 2.7 mm clear of
+	# the slot when open, and the flap under it that swings back into the pocket; pulled
+	# down flush to latch both shut behind a disk (Service Manual 1540/1541; RetroXR-models
+	# commodore/c64/disk-drive, model vic20: LeverPivot 2.7 mm down, FlapPivot -32 degrees
+	# about +X).
 	"lever_node": "LeverPivot",
 	"lever_axis": Vector3(1, 0, 0),
 	"lever_closed_deg": 0.0,
 	"lever_closed_move": Vector3(0.0, -0.0027, 0.0),
+	"lever_parts": [{"node": "FlapPivot", "axis": Vector3(1, 0, 0), "closed_deg": -32.0, "closed_move": Vector3.ZERO}],
 	"led_node": "ActivityLED",
 	# UNVERIFIED: which of vice_xvic's LEDs is drive 8's; 0 is the libretro LED
 	# interface's first (as c1541.gd).
