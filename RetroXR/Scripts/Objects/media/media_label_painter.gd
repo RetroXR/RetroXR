@@ -292,6 +292,35 @@ static func _paint_spine_strip(c: Control, size: Vector2, title: String, logo: T
 	c.draw_string(f, Vector2(x, size.y / 2.0 + px * CAP_EM / 2.0), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, SPINE_INK)
 
 
+## What a disc holds, as a dark band of light lines (`lines`, at most three) for the printed ring's bottom: about
+## 60% of `side` wide, as tall as its lines need. Null for no lines or a canvas that would not draw.
+static func disc_caption(host: Node, lines: PackedStringArray, side: int) -> Image:
+	if lines.is_empty():
+		return null
+	var n := mini(3, lines.size())
+	var line_h := side * 0.065
+	var size := Vector2i(int(side * 0.6), int(line_h * n + side * 0.04))
+	var shown := lines.slice(0, n)
+	var img := await _draw_image(host, size, false,
+		func(c: Control) -> void: _paint_disc_caption(c, Vector2(size), shown, line_h), Vector2i(1, 1), SPINE_GROUND)
+	print("[LabelPainter] disc caption %s: %s" % [str(shown), "%dx%d" % [size.x, size.y] if img != null else "not drawn"])
+	return img
+
+
+static func _paint_disc_caption(c: Control, size: Vector2, lines: PackedStringArray, line_h: float) -> void:
+	var f := font()
+	c.draw_rect(Rect2(Vector2.ZERO, size), SPINE_GROUND)
+	var top := (size.y - line_h * lines.size()) / 2.0
+	for i in lines.size():
+		var start := int(line_h * 0.7 / CAP_EM)
+		var fit := fit_name(f, lines[i], size.x - line_h, line_h * 0.9, start, maxi(6, int(start * 0.4)), 1)
+		var text: PackedStringArray = fit["lines"]
+		if text.is_empty():
+			continue
+		var px := int(fit["size"])
+		_text_centred(c, f, text[0], size.x / 2.0, top + line_h * (i + 0.5) + px * CAP_EM / 2.0, px, SPINE_INK)
+
+
 ## A video tape's spine label, the one a deck and a shelf show. Cached.
 static func vhs_spine(host: Node, title: String, tape: String) -> Texture2D:
 	# Probed on the paper between the stripes and the name, 14 mm in and clear of the top edge.

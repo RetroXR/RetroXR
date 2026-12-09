@@ -36,6 +36,10 @@ const BACK_DIM := 0.45
 const LOGO_SHARE := 0.62
 
 
+## What the pictures written beside a manifest look like, bumped when how they are made changes: a manifest's
+## art is written once and then kept, so a carrier made by an older layout would wear it for ever. Written beside
+## the manifest as `Name.artv`; a different or missing one writes every slot again.
+const ART_VERSION := 3
 ## The sidecar a DVD's disc face is written as (`Name disc.png`), read by DVDDisc.
 const DISC_SUFFIX := " disc"
 ## A disc face is this many px square.
@@ -102,8 +106,13 @@ static func pick(art: Dictionary, candidates: Array) -> String:
 ## Coroutine. Write every slot of `kind` that the server can fill, beside
 ## `manifest`; returns the files written. Already-written files are left, so the
 ## same carrier asked twice costs nothing. `host` parents the HTTP requests.
-static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest: String, title := "") -> Array[String]:
+static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest: String, title := "",
+		caption := PackedStringArray()) -> Array[String]:
 	var written: Array[String] = []
+	var marker := manifest.get_basename() + ".artv"
+	var current := FileAccess.file_exists(marker) and FileAccess.get_file_as_string(marker).strip_edges() == str(ART_VERSION)
+	if not current:
+		print("[RemoteArt] %s: pictures made by another layout (or none yet), written again" % manifest.get_file())
 	var src := source_of(item)
 	var art: Dictionary = (src.art as Dictionary).duplicate()
 	# Which item each picture is of: a show's Logo, Backdrop and Banner stand in for a season's or an episode's.
@@ -118,7 +127,7 @@ static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest:
 				owners[type] = str(show.id)
 	for slot: Dictionary in slots(kind):
 		var target := RemoteMedia.sidecar_path(manifest, str(slot.suffix))
-		if FileAccess.file_exists(target):
+		if current and FileAccess.file_exists(target):
 			written.append(target)
 			continue
 		var image: Image = null
@@ -128,17 +137,24 @@ static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest:
 		else:
 			# The next candidate when the server will not hand one over.
 			for type: String in present(art, slot.candidates):
-				image = await _jellyfin_image(host, owners, art, type, kind, str(slot.suffix), title)
+				image = await _jellyfin_image(host, owners, art, type, kind, str(slot.suffix), title, caption)
 				if image != null:
 					break
 		if image == null:
 			print("[RemoteArt] %s: no picture for '%s' slot of %s (the painted label stands in)" % [
 				item.get("title", "?"), slot.suffix.strip_edges(), kind])
+			# What an older layout wrote for this slot is not this one's: it would stay, stretched.
+			if not current and FileAccess.file_exists(target):
+				DirAccess.remove_absolute(target)
 			continue
 		if image.save_png(target) == OK:
 			written.append(target)
 		else:
 			push_warning("[RemoteArt] could not write %s" % target)
+	var stamp := FileAccess.open(marker, FileAccess.WRITE)
+	if stamp != null:
+		stamp.store_string(str(ART_VERSION))
+		stamp.close()
 	return written
 
 
@@ -181,7 +197,7 @@ static func fetch_thumb(host: Node, item: Dictionary) -> Image:
 ## One Jellyfin picture, or the face made of two. Null when the server has none. `owners` says which item each
 ## picture type is of (a season's own poster, its show's logo).
 static func _jellyfin_image(host: Node, owners: Dictionary, art: Dictionary, type: String, kind: String,
-		suffix: String, title: String) -> Image:
+		suffix: String, title: String, caption := PackedStringArray()) -> Image:
 	var cfg := RemoteMedia.jellyfin_config()
 	var fetch := func(part: String) -> Image:
 		return await _jellyfin_fetch(host, cfg, str(owners.get(part, "")), part, str(art.get(part, "")))
@@ -190,10 +206,14 @@ static func _jellyfin_image(host: Node, owners: Dictionary, art: Dictionary, typ
 			"Backdrop+Logo":
 				var back: Image = await fetch.call("Backdrop")
 				var logo: Image = await fetch.call("Logo")
-				return disc_from(back, logo)
+				return disc_from(back, logo, await MediaLabelPainter.disc_caption(host, caption, DISC_SIDE))
 			"Logo":
-				return disc_from(null, await fetch.call("Logo"))
-		return await fetch.call(type)
+				return disc_from(null, await fetch.call("Logo"), await MediaLabelPainter.disc_caption(host, caption, DISC_SIDE))
+		var plate: Image = await fetch.call(type)
+		# The server's own disc print says what it says; a cover is cut square to carry the caption.
+		if plate == null or type == "Disc" or caption.is_empty():
+			return plate
+		return disc_from(null, null, await MediaLabelPainter.disc_caption(host, caption, DISC_SIDE), plate)
 	if type == "Backdrop+Logo":
 		var back2: Image = await fetch.call("Backdrop")
 		var logo2: Image = await fetch.call("Logo")
@@ -243,11 +263,13 @@ static func spine_from(host: Node, kind: String, title: String, logo: Image, ban
 
 ## A disc face (square) from a backdrop that fills it, darkened, and a logo in the printed ring's top band (the
 ## hub is not printed, so a logo in the middle would be cut by it); either may be null, and both null is null.
-static func disc_from(backdrop: Image, logo: Image) -> Image:
-	if backdrop == null and logo == null:
+static func disc_from(backdrop: Image, logo: Image, caption: Image = null, cover: Image = null) -> Image:
+	if backdrop == null and logo == null and cover == null:
 		return null
 	var out := Image.create(DISC_SIDE, DISC_SIDE, false, Image.FORMAT_RGBA8)
 	out.fill(Color(0.07, 0.07, 0.09))
+	if cover != null:
+		_cover(out, cover)
 	if backdrop != null:
 		_cover(out, backdrop)
 		dim(out, FACE_DIM)
@@ -263,6 +285,10 @@ static func disc_from(backdrop: Image, logo: Image) -> Image:
 		logo.resize(maxi(1, lw), maxi(1, lh), Image.INTERPOLATE_LANCZOS)
 		out.blend_rect(logo, Rect2i(0, 0, lw, lh),
 			Vector2i((DISC_SIDE - lw) / 2, int(DISC_SIDE * 0.11) + (bh - lh) / 2))
+	# The caption (what the disc holds) sits in the bottom band, centred, clear of the rim.
+	if caption != null and not caption.is_empty():
+		out.blend_rect(caption, Rect2i(Vector2i.ZERO, caption.get_size()),
+			Vector2i((DISC_SIDE - caption.get_width()) / 2, int(DISC_SIDE * 0.88) - caption.get_height()))
 	return out
 
 
