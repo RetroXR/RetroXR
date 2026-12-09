@@ -205,12 +205,12 @@ const RECOMMENDED := {
 		"core": "picodrive",
 		"why":  "The only core here that emulates the 32X at all",
 	},
-	# Genesis Plus GX lists the Pico too, and with no row here a data root adopted it: its Pico is incomplete (its
-	# own source says so, the ADPCM registers stubbed) and A Year at Pooh Corner and The Magic School Bus never draw a
-	# frame on it, where PicoDrive reaches their title screens with no input (2026-12-09).
+	# Stock Genesis Plus GX stubs the Pico's ADPCM, so A Year at Pooh Corner and The Magic School Bus never drew a
+	# frame on it; RetroXR's build (v9+) drains its FIFO, raises its interrupt and plays its voice at PicoDrive's pace
+	# (2026-12-09), and it alone reads the pen as a pointer -- PicoDrive's libretro port takes a joypad only.
 	"sega_pico": {
-		"core": "picodrive",
-		"why":  "Genesis Plus GX's Pico is incomplete: some Storyware never draws a frame on it",
+		"core": "genesis_plus_gx",
+		"why":  "Reads the Pico's pen where you point it, and RetroXR's build plays every Storyware with its voice",
 	},
 	"saturn": {
 		"core":    "mednafen_saturn",

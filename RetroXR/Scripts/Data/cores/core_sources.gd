@@ -237,10 +237,12 @@ const SOURCES := {
 	# cross the way the real cable wires them. Uncabled it behaves exactly as the
 	# stock core does, so there is no option to turn it on. The same core runs the
 	# Mega Drive, Master System and Sega CD rows, which also get the fork's one
-	# other change: a disabled Sega CD RAM cartridge reads as absent.
+	# other change: a disabled Sega CD RAM cartridge reads as absent. v9 runs the
+	# Sega Pico's ADPCM chip (FIFO, level 3 interrupt and voice), which the stock
+	# core stubs: without it two Storyware titles never draw a frame.
 	"genesis_plus_gx": {
 		"repo":  "RetroXR/Genesis-Plus-GX",
-		"known_tag": "retroxr-genesis_plus_gx-libretro-v8",
+		"known_tag": "retroxr-genesis_plus_gx-libretro-v9",
 		"label": "Genesis Plus GX (retroXR build)",
 		"assets": {
 			"Windows": "genesis_plus_gx_libretro.dll.zip",
