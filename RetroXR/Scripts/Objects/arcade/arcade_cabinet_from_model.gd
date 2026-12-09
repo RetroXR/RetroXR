@@ -96,6 +96,12 @@ const SCRIPT_DRAWER := "res://Scripts/Objects/widgets/vr_drawer.gd"
 ## given, in place of `solid_boxes`. Boxes level with the axes stood out in steps round anything that leans (the legs, a sloping
 ## top, a monitor's cover: the owner, 2026-11-14). Made from the model's Body by the models repo's convex decomposition.
 @export var solid_hulls: Array[PackedVector3Array] = []
+## The mains inlet's socket face, in the model's frame (meters), where the model draws one and carries no marker for it: the
+## machine's mains inlet is seated there, facing back out of the cabinet (an "ACIn" marker, SystemPower.MODEL_INLETS). Unset
+## (INF), the inlet stands where the generic rule puts it, low on the back toward the right of the cabinet's bounds, which on a
+## cabinet whose deck is wider than its body is beside the body, in the air (the owner, 2026-12-08: "the power port is just
+## flowing off to the side").
+@export var power_inlet := Vector3.INF
 ## Which of the model's variants this cabinet is (a regional build: the NAOMI Universal's JP coin entry on its panel, or its US
 ## coin door): the model's Variant<name> meshes other than this one are hidden, and a marker is looked for as <name>_<marker>
 ## first (JP_CoinSlot1), then as itself. Empty: the model as drawn.
@@ -238,10 +244,17 @@ func _ready() -> void:
 	var body := _model.find_child("Body", true, false) as MeshInstance3D
 	if root != null and body != null:
 		root.set_meta(RetroSystemModelArcadeCabinet.POINTER_MESH_META, body)
+	if power_inlet.is_finite() and _model.find_child("ACIn", true, false) == null:
+		var mouth := Node3D.new()
+		mouth.name = "ACIn"
+		mouth.position = power_inlet
+		mouth.set_meta(&"out", Vector3.FORWARD)
+		_model.add_child(mouth)
 	_build_screen(root)
 	for n in range(1, players + 1):
 		_build_panel(n)
 		_build_coin(n)
+	_tilt_shell()
 	_build_bay()
 	_build_leads()
 	_build_drive_mount()
@@ -1384,6 +1397,11 @@ func _build_panel(n: int) -> void:
 	# The deck: its plane under the controls, from rays straight down onto the cabinet's own surfaces (the caps' bottoms
 	# are under it). A panel can slope (the NAOMI Universal's does, in its meshes, not in its nodes).
 	var deck := _deck_frame(m, box)
+	var host := get_parent() as Node3D
+	if host != null:
+		# The deck and its controls' footprint, in the machine's frame, for the shell's boxes (_tilt_shell).
+		var to_host := host.global_transform.affine_inverse() * m.global_transform
+		_decks.append([to_host * deck, to_host * box])
 	# A cap sinks into the deck, along the deck's own up.
 	var press := deck.basis.z * -ArcadeControlModule.CAP_PRESS * 0.5
 	for p: Node3D in parts:
@@ -1425,6 +1443,79 @@ func _build_panel(n: int) -> void:
 	col.shape = shape
 	col.position = deck.affine_inverse() * box.get_center()
 	grip.add_child(col)
+
+
+## Each panel's deck ([its frame, its controls' box], in the machine's frame), as _build_panel found it.
+var _decks: Array = []
+## How far round its controls a deck reaches, across and front to back, for which of the shell's boxes it tops.
+const DECK_REACH := Vector2(0.10, 0.25)
+
+
+## The deck's slope in the cabinet's collision (the owner, 2026-12-08: "get the collision of the play deck to follow the
+## tilt"): a shell box under a deck that its plane runs through (the boxes are level, made from the mesh, and a sloping
+## deck's stood as a level slab at its highest, the front of the deck in the air) is cut along the plane, the part over it
+## thrown away; the rest is a convex piece, following the deck. Every other box stays a box. Only for `solid_boxes` (convex
+## `solid_hulls` follow the surfaces already).
+func _tilt_shell() -> void:
+	var host := get_parent()
+	if host == null or _decks.is_empty() or not host.has_meta(RetroSystemModelArcadeCabinet.SHELL_BOXES_META):
+		return
+	var boxes: Array = host.get_meta(RetroSystemModelArcadeCabinet.SHELL_BOXES_META)
+	var kept: Array[AABB] = []
+	var cut: Array[PackedVector3Array] = []
+	for bx: AABB in boxes:
+		var piece := PackedVector3Array()
+		for d: Array in _decks:
+			var frame := d[0] as Transform3D
+			var reach := (d[1] as AABB).grow(0.0)
+			reach.position -= Vector3(DECK_REACH.x, 0.0, DECK_REACH.y)
+			reach.size += Vector3(DECK_REACH.x, 0.0, DECK_REACH.y) * 2.0
+			var c := bx.get_center()
+			if c.x < reach.position.x or c.x > reach.end.x or c.z < reach.position.z or c.z > reach.end.z:
+				continue
+			piece = clip_box(bx, Plane(frame.basis.z.normalized(), frame.origin))
+			if not piece.is_empty():
+				break
+		if piece.is_empty():
+			kept.append(bx)
+		else:
+			cut.append(piece)
+	if cut.is_empty():
+		return
+	print("[ArcadeCabinet] %d of the shell's boxes cut to the deck's slope" % cut.size())
+	host.set_meta(RetroSystemModelArcadeCabinet.SHELL_BOXES_META, kept)
+	host.set_meta(RetroSystemModelArcadeCabinet.SHELL_HULLS_META, cut)
+
+
+## The part of `bx` under `plane` (its normal up) as a convex cloud: the box's corners under it and where its edges cross it.
+## Empty when the plane does not run through the box (all of it is under, or all over).
+static func clip_box(bx: AABB, plane: Plane) -> PackedVector3Array:
+	var corners: Array[Vector3] = []
+	for i in 8:
+		corners.append(bx.get_endpoint(i))
+	var under := 0
+	for c in corners:
+		if plane.distance_to(c) <= 0.0:
+			under += 1
+	if under == 0 or under == 8:
+		return PackedVector3Array()
+	var out := PackedVector3Array()
+	for c in corners:
+		if plane.distance_to(c) <= 0.0:
+			out.append(c)
+	for i in 8:
+		for j in range(i + 1, 8):
+			var a := corners[i]
+			var b := corners[j]
+			# an edge: two corners that differ along one axis
+			var diff := (b - a).abs()
+			if int(diff.x > 1e-6) + int(diff.y > 1e-6) + int(diff.z > 1e-6) != 1:
+				continue
+			var da := plane.distance_to(a)
+			var db := plane.distance_to(b)
+			if (da < 0.0 and db > 0.0) or (da > 0.0 and db < 0.0):
+				out.append(a.lerp(b, da / (da - db)))
+	return out
 
 
 ## The deck under a panel's controls, in `m`'s frame: its origin on the deck under the middle of `box`, +Z the deck's up,

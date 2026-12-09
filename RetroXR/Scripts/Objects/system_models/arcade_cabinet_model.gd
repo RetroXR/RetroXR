@@ -784,13 +784,67 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 		var cap: Variant = _meta_or_null(POWER_SWITCH_MESH_META)
 		if cap is MeshInstance3D and is_instance_valid(cap):
 			power_btn.set_button_mesh(cap as MeshInstance3D)
-			power_btn.depress_depth = POWER_SWITCH_TRAVEL
-			power_btn.set_depress_axis_world(-power_btn.global_basis.y)
+			if str((cap as Node).name).contains("Rocker"):
+				# A rocker rocks: it stays over to one side while the machine is on and to the other while it is off, and is not
+				# pushed in and let back out as a button is (the owner, 2026-12-08: "acts more like a button than a switch").
+				power_btn.depress_depth = 0.0
+				_rocker_hold(power_btn, cap as MeshInstance3D)
+			else:
+				power_btn.depress_depth = POWER_SWITCH_TRAVEL
+				power_btn.set_depress_axis_world(-power_btn.global_basis.y)
 	elif seat != null:
 		power_btn.global_transform = seat.global_transform
 	var lbl := power_btn.get_node_or_null("ButtonLabel") as Label3D
 	if lbl != null:
 		lbl.hide()
+
+
+## How far a rocker switch's cap tips to each side of how the model draws it, degrees.
+const ROCKER_DEG := 7.0
+var _rocker: MeshInstance3D = null
+var _rocker_button: VRButton = null
+var _rocker_rest := Transform3D.IDENTITY
+var _rocker_axis := Vector3.RIGHT
+var _rocker_pivot := Vector3.ZERO
+
+
+## Take the model's rocker as the power switch's cap: it tips about the switch's long axis (the button's +X, level across the
+## switch), round the middle of its own mesh.
+func _rocker_hold(button: VRButton, cap: MeshInstance3D) -> void:
+	if _rocker == cap:
+		_set_rocker(_powered())
+		return
+	_rocker = cap
+	_rocker_button = button
+	_rocker_rest = cap.transform
+	var parent := cap.get_parent() as Node3D
+	var axis := button.global_basis.x.normalized()
+	_rocker_axis = (parent.global_basis.inverse() * axis).normalized() if parent != null else axis
+	_rocker_pivot = cap.transform * (cap.mesh.get_aabb().get_center() if cap.mesh != null else Vector3.ZERO)
+	_set_rocker(_powered())
+
+
+func _powered() -> bool:
+	var host := get_parent()
+	return host != null and bool(host.get("is_powered_on"))
+
+
+## The rocker over to its on side or its off side.
+func _set_rocker(on: bool) -> void:
+	if not is_instance_valid(_rocker):
+		return
+	var turn := Basis(_rocker_axis, deg_to_rad(ROCKER_DEG if on else -ROCKER_DEG))
+	var about := Transform3D(Basis.IDENTITY, _rocker_pivot) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -_rocker_pivot)
+	_rocker.transform = about * _rocker_rest
+	# The button puts its cap back where it was when it is let go: where the rocker now stands.
+	if is_instance_valid(_rocker_button):
+		_rocker_button._mesh_local_origin = _rocker.position
+
+
+## The rocker's side for the tests: true when it stands on.
+func rocker_on() -> bool:
+	return is_instance_valid(_rocker) and not _rocker.transform.basis.is_equal_approx(_rocker_rest.basis) \
+		and (_rocker_rest.basis.inverse() * _rocker.transform.basis).get_euler().dot(_rocker_axis) > 0.0
 
 
 ## On the cabinet: the model's mesh (a MeshInstance3D) its pointer area takes instead of the generic boxes
@@ -892,15 +946,17 @@ func configure_collision(host: Node3D) -> void:
 	# surfaces; else the boxes.
 	var pieces: Array = []
 	var hulls: Array = get_meta(SHELL_HULLS_META, [])
-	for h in hulls:
-		var cshape := ConvexPolygonShape3D.new()
-		cshape.points = h as PackedVector3Array
-		pieces.append([cshape, Vector3.ZERO])
-	if hulls.is_empty():
+	# Both from a model whose boxes were cut to its deck's slope (ArcadeCabinetFromModel._tilt_shell): the boxes left, then the
+	# cut pieces.
+	if hulls.is_empty() or not shell.is_empty():
 		for bx: AABB in boxes:
 			var shape := BoxShape3D.new()
 			shape.size = bx.size
 			pieces.append([shape, bx.get_center()])
+	for h in hulls:
+		var cshape := ConvexPolygonShape3D.new()
+		cshape.points = h as PackedVector3Array
+		pieces.append([cshape, Vector3.ZERO])
 	var first := host.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	for i in pieces.size():
 		var col: CollisionShape3D = first if i == 0 else CollisionShape3D.new()
@@ -1602,6 +1658,7 @@ func _art_material(tex: Texture2D, alpha: bool) -> StandardMaterial3D:
 
 func on_power_on() -> void:
 	_light_marquee(true)
+	_set_rocker(true)
 	_watch_descriptors = _game != null
 	_descriptor_wait = 0.0
 	# A dancer who stood up on the platform before the machine was on: a panel attached to a machine that is off lets go, so it is taken again now.
@@ -1612,6 +1669,7 @@ func on_power_on() -> void:
 
 func on_power_off() -> void:
 	_light_marquee(false)
+	_set_rocker(false)
 	if not _pending_swap.is_empty():
 		var swap := _pending_swap
 		_pending_swap = ""

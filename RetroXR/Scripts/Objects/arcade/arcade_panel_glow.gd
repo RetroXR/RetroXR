@@ -169,11 +169,23 @@ func refresh_shape() -> void:
 	_mat.set_shader_parameter("corner", clampf(minf(size.x, size.y) * 0.15, 0.005, 0.025))
 	_mat.set_shader_parameter("ring_r", ring_radius)
 	_mat.set_shader_parameter("ring_w", ring_width)
-	_mat.set_shader_parameter("tint", color)
+	_mat.set_shader_parameter("tint", glow_tint(color))
 	_mat.set_shader_parameter("style", int(style))
 	_glyph.text = "%dP" % (player + 1)
 	_glyph.modulate = color.lightened(0.35)
 	_glyph.outline_modulate = Color(color.darkened(0.75), 0.9)
+
+
+## The glow's light for a panel of `c`: its hue at full brightness. It is added onto the deck, so a dark cap colour (TMNT's
+## navy, a deep red, a violet) gave a glow that vanished on a bright overlay, only its sweeping band showing (the owner,
+## 2026-12-08: "the aura around the joy area for players doesn't appear right"), while a yellow panel's read clearly.
+static func glow_tint(c: Color) -> Color:
+	var top := maxf(c.r, maxf(c.g, c.b))
+	if top <= 0.001:
+		return Color(1, 1, 1, c.a)
+	var full := Color(c.r / top, c.g / top, c.b / top, c.a)
+	# A little toward white, so a pure primary still lights the art under it.
+	return full.lerp(Color(1, 1, 1, c.a), 0.2)
 
 
 ## Whether it shows anything: the glow (aimed at) or the badge (taken).
