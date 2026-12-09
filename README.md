@@ -41,6 +41,10 @@ only of pictures (a graphic novel or comic) gets one page per picture. When an E
 pictures, its pages use the pictures' width-to-height ratio. Complex CSS and pictures placed
 inside text are not supported.
 
+**OPTIONS > Connectors** holds every server RetroXR can use, one page each: RomM (library and BIOS
+sync), Kavita and Komga (books and comics), Jellyfin (films, series, music) and Subsonic / Navidrome
+(music).
+
 To read from a **Kavita** server:
 
 1. Open **OPTIONS > Connectors > Kavita** and switch it on.
@@ -81,10 +85,10 @@ To play from **Jellyfin** (films, series, music) or a **Subsonic-API server** su
 1. Open **OPTIONS > Connectors > Jellyfin** (or **Subsonic**) and switch it on.
 2. Enter the server URL and sign in with your username and password (Jellyfin also takes an API
    key). RetroXR keeps only the token (Subsonic: a salt and a token), never the password.
-3. Open the **Videos**, **DVDs**, **Cassettes** or **CDs** tab and pick **Jellyfin** or **Subsonic**
+3. Open the **Videos**, **DVDs**, **Cassettes**, **CDs** or **Records** tab and pick **Jellyfin** or **Subsonic**
    beside "On this device".
 
-A film becomes a VHS tape or a DVD in its case; an album or playlist a CD or a cassette. A series, a
+A film becomes a VHS tape or a DVD in its case; an album or playlist a CD, a cassette or an LP (two sides of 22 minutes). A series, a
 season or a long album is cut by running time into as many tapes, discs or cassettes as it takes, and
 discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
 carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
