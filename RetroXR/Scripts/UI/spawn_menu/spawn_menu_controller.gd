@@ -1818,6 +1818,9 @@ func _deliver(capture: Callable, variant: String, obj: Node3D, type: String) -> 
 ## What a spawn token gives, built and NOT placed: for MenuThumbBaker, which
 ## takes its picture. Null for a token that builds nothing. The caller owns it.
 func build_for_picture(token: String) -> Node3D:
+	# Simple mode's game tile: the cabinet the game spawns as, not its board.
+	if token.begins_with(CabinetAssembly.PICTURE):
+		return await CabinetAssembly.build_picture(SYSTEM_SCENE, token)
 	var box: Array = []
 	await _on_spawn_requested(token, func(obj: Node3D, _type: String) -> void: box.append(obj))
 	return box[0] as Node3D if not box.is_empty() else null

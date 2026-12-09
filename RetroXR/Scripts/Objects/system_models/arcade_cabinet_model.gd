@@ -1073,17 +1073,22 @@ func on_media_inserted(cart: Node) -> void:
 		print("[ArcadeCabinet] media inserted with no ROM path (%s): the cabinet's own form" % str(cart))
 		_request_form(_base_spec)
 		return
-	var art := ArcadeCabinetArt.for_rom(str(cart.get("systemid")), str(cart.call("get_rom_path")))
+	dress_for(str(cart.get("systemid")), str(cart.call("get_rom_path")))
+
+
+## The cabinet as it stands for this game: the game's form, its art and its panels' profile. What a board seated in
+## it does, and what the spawn menu's simple mode pictures a game's tile with, no board in it (CabinetAssembly).
+func dress_for(systemid: String, rom_path: String) -> void:
+	var art := ArcadeCabinetArt.for_rom(systemid, rom_path)
 	# The generic cabinet follows the game: only a MAME-style romset has a profile (the Neo Geo,
 	# Daphne and DICE cabinets keep their own panels).
 	var profile: ArcadeGameProfile = null
-	if ArcadeProfiles.is_arcade_system(str(cart.get("systemid"))):
-		profile = ArcadeGameProfile.for_rom_path(str(cart.call("get_rom_path")))
+	if ArcadeProfiles.is_arcade_system(systemid):
+		profile = ArcadeGameProfile.for_rom_path(rom_path)
 	if profile != null:
-		print("[ArcadeCabinet] game profile for %s: %s" % [str(cart.call("get_rom_path")).get_file(), profile.summary()])
+		print("[ArcadeCabinet] game profile for %s: %s" % [rom_path.get_file(), profile.summary()])
 	else:
-		print("[ArcadeCabinet] %s (%s) is not a MAME romset: no game profile" % [
-				str(cart.call("get_rom_path")).get_file(), str(cart.get("systemid"))])
+		print("[ArcadeCabinet] %s (%s) is not a MAME romset: no game profile" % [rom_path.get_file(), systemid])
 	# The form first (it builds the slots the art hangs in and the panels the profile dresses).
 	_request_form(form_for(profile))
 	apply_art(art["wheel"] as Texture2D, art["cover"] as Texture2D)
@@ -1091,7 +1096,7 @@ func on_media_inserted(cart: Node) -> void:
 		apply_game_profile(profile)
 		_watch_descriptors = true
 		_descriptor_wait = 0.0
-		_ask_bezel(str(cart.call("get_rom_path")))
+		_ask_bezel(rom_path)
 
 
 ## The board left: the plain cabinet again, with its title, in its own form.

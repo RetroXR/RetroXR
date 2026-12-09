@@ -38,6 +38,8 @@ func _ready() -> void:
 		await _group_fallback()
 	if _want("menu"):
 		await _group_menu()
+	if _want("picture"):
+		await _group_picture()
 	AppPrefs.naomi_simple_cabinet = _keep_cabinet
 	_finish()
 
@@ -208,3 +210,47 @@ func _group_menu() -> void:
 	view.free()
 	SystemModelRegistry.drop_mod(SIMPLE_OWNER)
 	await get_tree().process_frame
+
+
+## Simple mode's game tile pictures the cabinet the game spawns as (CabinetAssembly.picture_token): the Morphing
+## cabinet in the game's form, a claimed game's own cabinet as itself.
+func _group_picture() -> void:
+	var rom := "C:/roms/arcade/tmnt.zip"
+	var token := CabinetAssembly.picture_token("arcade", rom)
+	var back := CabinetAssembly.parse_picture(token)
+	_eq(back.get("systemid"), "arcade", "picture: the token gives back the system")
+	_eq(back.get("model_id"), SystemModelRegistry.MORPHING_CABINET, "picture: and the cabinet")
+	_eq(back.get("rom_path"), rom, "picture: and the game, a drive letter and all")
+	_eq(CabinetAssembly.parse_picture("model:arcade:x"), {}, "picture: another token is not one")
+	var sys := await CabinetAssembly.build_picture(SYSTEM_SCENE, token)
+	_ok(sys != null and not sys.is_inside_tree(), "picture: it is built and not placed")
+	add_child(sys)
+	await _wait(4)
+	var model := sys.get_model() as RetroSystemModelArcadeCabinet
+	var want := model.form_for(ArcadeGameProfile.for_rom_path(rom)) if model != null else {}
+	_ok(model != null and not want.is_empty() and ArcadeCabinetSpecs._same_form(model.form_spec(), want)
+		and not ArcadeCabinetSpecs._same_form(model.form_spec(), model._base_spec),
+		"picture: the Morphing cabinet stands in the game's form, not its own (%s)"
+			% (model._form_label(model.form_spec()) if model != null else "no model"))
+	_eq(sys.rom_path, "", "picture: with no board in it")
+	sys.queue_free()
+
+	var row := (SystemModelRegistry.row_for(SystemModelRegistry.MORPHING_CABINET)).duplicate(true)
+	row.erase("id")
+	row["label"] = "Simple test cabinet"
+	row["romsets"] = ["simplegame"]
+	SystemModelRegistry.register_mod_row(SIMPLE_CAB, row, SIMPLE_OWNER)
+	var claimed := CabinetAssembly.picture_token("arcade", "/tmp/simple/simplegame.zip")
+	_ok(claimed.contains(SIMPLE_CAB), "picture: a claimed game's token names its own cabinet (%s)" % claimed)
+	var own := await CabinetAssembly.build_picture(SYSTEM_SCENE, claimed)
+	add_child(own)
+	await _wait(4)
+	_eq(own.model_id, SIMPLE_CAB, "picture: which is what is built")
+	own.queue_free()
+	SystemModelRegistry.drop_mod(SIMPLE_OWNER)
+	AppPrefs.naomi_simple_cabinet = "test.none:cabinet"
+	var naomi_token := CabinetAssembly.picture_token("naomi", "/tmp/simple/naomigame.zip")
+	AppPrefs.naomi_simple_cabinet = _keep_cabinet
+	_ok(naomi_token != CabinetAssembly.picture_token("naomi", "/tmp/simple/naomigame.zip")
+		or CabinetAssembly.naomi_cabinets().size() < 2, "picture: a NAOMI tile's token follows the cabinet picked")
+	await _clear()

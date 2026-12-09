@@ -13,6 +13,8 @@
 ## `--orbit` (with --live) records the camera moving round the panel, with one
 ## tile pointed at part of the way: frames f_00000.png ... at 30 a second into
 ## --out, half the window's size, for an mp4 (imageio, libx264, -crf 24).
+## `--simple` turns the arcade lists' simple mode on for the run (not saved): a game's tile stands the cabinet it
+## spawns as.
 ## `--live` photographs the games standing in front of their tiles instead
 ## (MenuTileStage): live.png once they have been built, side.png from the side
 ## where their depth shows, and hover.png with one pointed at. `--game=N` is which tile (0 is the first); `--press=delete` presses that
@@ -127,6 +129,9 @@ func _ready() -> void:
 			_curved = true
 		elif a == "--wheel":
 			_wheel = true
+		elif a == "--simple":
+			# The arcade lists' simple mode, for this run only (not saved): each game's tile stands its cabinet.
+			AppPrefs.arcade_simple = true
 		elif a == "--live":
 			_live = true
 		elif a == "--orbit":

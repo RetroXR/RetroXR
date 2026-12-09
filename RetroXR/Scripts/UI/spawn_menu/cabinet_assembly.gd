@@ -65,6 +65,52 @@ static func cabinet_for(systemid: String, rom_path: String) -> String:
 	return SystemModelRegistry.MORPHING_CABINET
 
 
+## A game tile's thing in simple mode: the cabinet the game will spawn as ("cabinetgame:<systemid>:<model id>|<rom>").
+## The model id is in it, so the tile's picture follows the NAOMI cabinet picked, and a mod's cabinet keys it by its
+## mod (MenuThumbBaker.could_touch reads the token's ":" parts).
+const PICTURE := "cabinetgame:"
+
+
+static func picture_token(systemid: String, rom_path: String) -> String:
+	return "%s%s:%s|%s" % [PICTURE, systemid, cabinet_for(systemid, rom_path), rom_path]
+
+
+## {systemid, model_id, rom_path} out of a picture token; {} for any other token.
+static func parse_picture(token: String) -> Dictionary:
+	if not token.begins_with(PICTURE) or not "|" in token:
+		return {}
+	var head := token.substr(PICTURE.length()).get_slice("|", 0)
+	var colon := head.find(":")
+	if colon < 0:
+		return {}
+	return {"systemid": head.substr(0, colon), "model_id": head.substr(colon + 1),
+		"rom_path": token.substr(token.find("|") + 1)}
+
+
+## The cabinet a picture token names, built for its picture: not placed, nothing seated, nothing wired; the Morphing
+## cabinet (and any other that follows its game) dressed as it will stand for the game, its form, art and panels, as
+## it enters the tree. A cabinet built for the game stands as itself. Null for a token that is not one.
+static func build_picture(system_scene: PackedScene, token: String) -> RetroSystem:
+	var want := parse_picture(token)
+	if want.is_empty():
+		return null
+	var model_id := str(want["model_id"])
+	for path: String in SystemModelRegistry.resolve(model_id, str(want["systemid"])).get("requires", []):
+		await ModelWarmer.acquire(path)
+	var sys := system_scene.instantiate() as RetroSystem
+	sys.model_id = model_id
+	var serves := SystemModelRegistry._serves(SystemModelRegistry.row_for(model_id), SystemIds.canonical(str(want["systemid"])))
+	sys.systemid = str(want["systemid"]) if serves else SystemModelRegistry.platform_of(model_id)
+	var claimed := not SystemModelRegistry.cabinet_for_romset(board_of(str(want["systemid"]), str(want["rom_path"]))).is_empty() \
+		and model_id != SystemModelRegistry.MORPHING_CABINET
+	if not claimed:
+		sys.ready.connect(func() -> void:
+			var model := sys.get_model() as RetroSystemModelArcadeCabinet
+			if model != null:
+				model.dress_for(str(want["systemid"]), str(want["rom_path"])), CONNECT_ONE_SHOT)
+	return sys
+
+
 ## The board's file: the row's own, or for an arcade CHD the zip it goes with.
 static func board_of(systemid: String, rom_path: String) -> String:
 	if ArcadeDiscs.applies(systemid) and ArcadeDiscs.is_disc_path(rom_path):
