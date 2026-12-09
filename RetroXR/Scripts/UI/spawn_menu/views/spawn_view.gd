@@ -3428,6 +3428,11 @@ func _media_servers(kind: String) -> Array[Dictionary]:
 		for book_server: Dictionary in _book_servers():
 			out.append({"side": str(book_server.source), "name": book_server.name, "mark": book_server.mark,
 				"config": book_server.config, "script": book_server.script})
+		# RomM's game covers: the live connection (its password is not kept on disk, so it is never reloaded here) and the
+		# synced indexes; a switch and an address are all it needs, covers are served with no sign-in.
+		if romm_config != null:
+			out.append({"side": "romm", "name": "RomM", "mark": MenuIcons.romm_mark(), "config": romm_config,
+				"script": "res://Scripts/UI/spawn_menu/romm_poster_browser.gd", "live": true})
 	return out
 
 
@@ -3439,6 +3444,10 @@ var _media_sig: Dictionary = {}
 func _servers_set_up(kind: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for server: Dictionary in _media_servers(kind):
+		if bool(server.get("live", false)):
+			if _romm_shown():
+				out.append(server)
+			continue
 		server.config.load_config()
 		if server.config.is_configured():
 			out.append(server)
@@ -3486,6 +3495,8 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 	# Switched on but with nothing to sign in with: the server would silently not appear, so say why.
 	var unsigned: Array[String] = []
 	for server: Dictionary in _media_servers(kind):
+		if bool(server.get("live", false)):
+			continue
 		server.config.load_config()
 		if bool(server.config.enabled) and not server.config.is_configured():
 			unsigned.append(str(server.name))
@@ -3548,6 +3559,9 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 				# Kavita / Komga on the Posters tab: the Books tab's browser, in poster mode.
 				browser = (load(str(server.script)) as GDScript).new() as Node
 				browser.set("poster_mode", true)
+				if bool(server.get("live", false)):
+					browser.set("config", romm_config)
+					browser.set("art", romm_art)
 				browser.connect("poster_requested", spawn_poster_requested.emit)
 				browser.set("shown", on_it)
 			else:

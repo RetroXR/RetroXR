@@ -95,7 +95,7 @@ carries a link, nothing is downloaded) and **keep** downloads the original files
 
 The **Posters** tab takes pictures from the same servers: beside "On this device" pick **Jellyfin** (posters and
 backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
-(covers of comics and books), browse as in the other tabs and press the picture button on a row to hang it as a poster.
+(covers of comics and books) or **RomM** (game covers: pick a platform you have synced, or search by name), browse as in the other tabs and press the picture button on a row to hang it as a poster.
 
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A

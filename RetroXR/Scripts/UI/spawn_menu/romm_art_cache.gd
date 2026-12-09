@@ -90,7 +90,7 @@ func get_or_request(rom_id: int, cover_path: String, systemid: String) -> Textur
 		if int(q["rom_id"]) == rom_id:
 			return null
 
-	_queue.append({"rom_id": rom_id, "url": base_url + _encode_query(cover_path), "path": disk})
+	_queue.append({"rom_id": rom_id, "url": cover_url(base_url, cover_path), "path": disk})
 	return null
 
 
@@ -262,6 +262,11 @@ static func _disk_path(systemid: String, rom_id: int, cover_path: String) -> Str
 	if ext.is_empty():
 		ext = "png"
 	return RomLibrary.rom_dir_for_system(systemid).path_join("media/romm/%d_s.%s" % [rom_id, ext])
+
+
+## The address of a cover: the server's base and RomM's path for it, the query encoded.
+static func cover_url(base: String, cover_path: String) -> String:
+	return base + _encode_query(cover_path)
 
 
 ## The ?ts= value is a raw Python datetime with spaces and colons — encode the

@@ -79,8 +79,8 @@ No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQu
 
 ## Posters (`RemotePosters`)
 
-The Posters tab has the media tabs' chips: the posters folder, and a side for each of Jellyfin, Subsonic, Kavita and
-Komga that is set up (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
+The Posters tab has the media tabs' chips: the posters folder, and a side for each of Jellyfin, Subsonic, Kavita,
+Komga and RomM that is set up (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
 `_media_servers(POSTER)` adds the book servers). A Poster reads a LOCAL file by extension, so a picked picture is written
 once as a PNG under `user://remote_media/posters/<server>_<title>_<hash>.png` (the hash is item + picture type + tag, so
 a changed picture is a new file and the same one picked twice is one) and that path goes to `spawn_poster_requested`.
@@ -89,6 +89,7 @@ a changed picture is a new file and the same one picked twice is one) and that p
 |---|---|---|---|
 | Jellyfin | `MediaServerBrowser`, `kind = POSTER` (every library, video and music) | poster (Primary), backdrop (only where the item has one); the title opens a container | `/Items/<id>/Images/<type>?maxWidth=1024`; a season/episode with none wears its show's |
 | Subsonic | the same | poster (the cover) | `getCoverArt` at `size=1024`: album, playlist, artist, a song's album |
+| RomM | `RommPosterBrowser` (a `script` side with `live`: it holds SpawnView's own `romm_config` and `romm_art`, never reads the file again, which would drop a basic sign-in's password; shown while RomM is switched on and has an address) | a game's poster button; a platform picker and a name search over the SYNCED indexes (`GameSearch.search_all` / `RommCatalog.search_dir`, on a worker, nothing asked of the server; an empty needle lists a platform from its top, 60 rows) | `RemotePosters.from_romm`: `cover_large` (else small) off `/assets`, no sign-in, the same query encoding as `RommArtCache.cover_url`; a platform never synced has no row |
 | Kavita, Komga | the Books tab's `MediaBrowser` with `poster_mode = true`: rows only, no tiles button, never a book to read or delete | a series' row has a poster button; a book's row is its cover | the cache's own `.img` file (`KavitaArtCache.cover_file`, fetched first if it is not on disk), decoded by its bytes |
 
 At most 2048 px a side (the Poster's own cap; 1024 on a Quest). A poster carries no link to its server: it is a file,

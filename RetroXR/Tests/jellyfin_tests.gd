@@ -338,6 +338,24 @@ func _posters() -> void:
 	_ok(srv.heads.any(func(h: String) -> bool: return h.contains("/Items/S1/Images/Primary")),
 		"poster/ a season with no picture of its own hangs its show's")
 
+	# RomM: a game's large cover off /assets with no sign-in, written once (the query's ?ts= is encoded).
+	var rsrv := KT.MultiServer.new()
+	rsrv.start(func(head: String) -> String:
+		return _png_reply() if head.get_slice("\r\n", 0).contains("/assets/romm/resources/roms/1/cover/big.png") else KT._reply(404, ""))
+	var base := "http://127.0.0.1:%d" % rsrv.port
+	var game := {"id": 7, "cover_large": "/assets/romm/resources/roms/1/cover/big.png?ts=2026-12-09 10:11:12", "cover_small": "/x/small.png"}
+	var romm := await RemotePosters.from_romm(self, base, game, "Super Game")
+	made.append(romm)
+	_ok(romm.begins_with(RemotePosters.ROOT) and romm.get_file().begins_with("romm_Super Game_") and FileAccess.file_exists(romm),
+		"poster/ a RomM game's cover is a PNG named for the game", romm)
+	_ok(rsrv.heads.size() == 1 and not rsrv.heads[0].to_lower().contains("authorization") and rsrv.heads[0].contains("%2010%3A11%3A12"),
+		"poster/ asked with no sign-in and the query encoded", str(rsrv.heads))
+	_eq(await RemotePosters.from_romm(self, base, game, "Super Game"), romm, "poster/ the same cover twice is one file")
+	_eq(rsrv.heads.size(), 1, "poster/ and the second asks the server for nothing")
+	_eq(await RemotePosters.from_romm(self, base, {"id": 8, "cover_large": "", "cover_small": ""}, "Bare Game"), "", "poster/ a game with no cover gives none")
+	_eq(await RemotePosters.from_romm(self, base, {"id": 9, "cover_large": "/assets/missing.png"}, "Gone"), "", "poster/ a cover the server lacks gives none")
+	rsrv.stop()
+
 	asked = srv.heads.size()
 	_eq(await RemotePosters.from_item(self, bare), "", "poster/ an item with no picture gives none")
 	_eq(await RemotePosters.from_item(self, heat, RemotePosters.TYPE_BACKDROP), "", "poster/ and a type it lacks gives none")

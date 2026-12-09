@@ -3444,6 +3444,32 @@ func _group_poster_sides() -> void:
 	_ok(view._media_browsers.get("posters|komga").visible and not sbrowser.visible, "poster_sides/and shows its browser alone")
 	_eq(AppPrefs.media_side("videos"), "local", "poster_sides/the other tabs keep their own side")
 
+	# RomM: with it switched on (and no password: a basic sign-in is not kept after a restart) the tab has its chip, and its
+	# browser holds the live connection. It does not read its file again, which would drop that password.
+	var romm := RommConfig.new()
+	romm.enabled = true
+	romm.base_url = "http://127.0.0.1:9"
+	view.romm_config = romm
+	view.romm_art = RommArtCache.new()
+	_spawned.append(view.romm_art)
+	view._populate_posters_tab()
+	var rbrowser := view._media_browsers.get("posters|romm") as RommPosterBrowser
+	_ok(rbrowser != null and rbrowser.config == romm and rbrowser.art == view.romm_art,
+		"poster_sides/RomM switched on has a browser holding the live connection")
+	_ok(view._posters_vbox.get_node("MediaSources").get_node_or_null("romm") != null, "poster_sides/and a chip")
+	(view._posters_vbox.get_node("MediaSources").get_node("romm") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "romm", "poster_sides/the RomM chip switches the tab to RomM")
+	_ok(rbrowser.visible, "poster_sides/and shows its browser")
+	var romm_seen: Array = []
+	view.spawn_poster_requested.connect(func(path: String) -> void: romm_seen.append(path))
+	rbrowser.poster_requested.emit("user://remote_media/posters/c.png")
+	_eq(romm_seen, ["user://remote_media/posters/c.png"], "poster_sides/a RomM cover spawns a poster")
+	view.romm_config = null
+	view._populate_posters_tab()
+	_ok(not view._media_browsers.has("posters|romm"), "poster_sides/without RomM its chip and browser are gone")
+
 	# A server switched off takes its chip and browser.
 	KomgaConfig.new().save_config()
 	view._populate_posters_tab()
