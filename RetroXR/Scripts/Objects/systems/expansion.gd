@@ -747,6 +747,8 @@ var _lead: UnitLead = null
 var _lever: Node3D = null
 var _lever_rest := Basis.IDENTITY
 var _lever_rest_at := Vector3.ZERO
+## The row's `lever_parts`: [node, rest basis, rest position, its row entry] each.
+var _lever_parts: Array = []
 var _lever_tween: Tween = null
 var _lever_shut := false
 
@@ -779,6 +781,13 @@ func _build_lead() -> void:
 		if _lever != null:
 			_lever_rest = _lever.basis
 			_lever_rest_at = _lever.position
+	_lever_parts.clear()
+	for entry: Variant in (ExpansionCatalog.field_of(_shell_id(), "lever_parts") as Array):
+		if not (entry is Dictionary):
+			continue
+		var part := _shell_node(str((entry as Dictionary).get("node", "")))
+		if part != null:
+			_lever_parts.append([part, part.basis, part.position, entry])
 	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
 			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
 		_build_stand_in_led(size())
@@ -891,13 +900,30 @@ func _turn_lever(closed: bool) -> void:
 	var at := _lever_rest_at + move if closed else _lever_rest_at
 	if _lever_tween != null and _lever_tween.is_valid():
 		_lever_tween.kill()
-	if not is_inside_tree():
+	var in_tree := is_inside_tree()
+	if not in_tree:
 		_lever.basis = target
 		_lever.position = at
-		return
-	_lever_tween = create_tween().set_parallel(true)
-	_lever_tween.tween_property(_lever, "quaternion", target.get_rotation_quaternion(), 0.15)
-	_lever_tween.tween_property(_lever, "position", at, 0.15)
+	else:
+		_lever_tween = create_tween().set_parallel(true)
+		_lever_tween.tween_property(_lever, "quaternion", target.get_rotation_quaternion(), 0.15)
+		_lever_tween.tween_property(_lever, "position", at, 0.15)
+	for p: Array in _lever_parts:
+		var node := p[0] as Node3D
+		if not is_instance_valid(node):
+			continue
+		var e: Dictionary = p[3]
+		var b: Basis = p[1]
+		var a: Vector3 = p[2]
+		var pb := b * Basis((e.get("axis", Vector3.RIGHT) as Vector3).normalized(), deg_to_rad(float(e.get("closed_deg", 0.0)))) \
+				if closed else b
+		var pa := a + (e.get("closed_move", Vector3.ZERO) as Vector3) if closed else a
+		if not in_tree:
+			node.basis = pb
+			node.position = pa
+		else:
+			_lever_tween.tween_property(node, "quaternion", pb.get_rotation_quaternion(), 0.15)
+			_lever_tween.tween_property(node, "position", pa, 0.15)
 
 
 ## Whether the door lever is turned shut (for tests and the save's reading of it).

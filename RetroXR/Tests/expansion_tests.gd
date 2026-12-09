@@ -3896,12 +3896,25 @@ func _group_lead() -> void:
 	var door_at: Vector3 = door.position if door != null else Vector3.ZERO
 	vdrive.call("_turn_lever", true)
 	await _wait(20)
-	_ok(door != null and vdrive.lever_closed() and (door.position - door_at).is_equal_approx(Vector3(0.0, -0.003, 0.0))
+	_ok(door != null and vdrive.lever_closed() and (door.position - door_at).is_equal_approx(Vector3(0.0, -0.0027, 0.0))
 			and door.basis.is_equal_approx(vdrive.get("_lever_rest")),
-		"lead/the VIC-20 drive's door slides 3 mm down shut, unturned", str(door.position - door_at) if door != null else "no door")
+		"lead/the VIC-20 drive's door slides 2.7 mm down shut, unturned", str(door.position - door_at) if door != null else "no door")
 	vdrive.call("_turn_lever", false)
 	await _wait(20)
 	_ok(door != null and door.position.is_equal_approx(door_at), "lead/and back up when the disk leaves")
+	# A door of two parts (lever_parts): a flap swinging on its own axis closes and opens with the lever.
+	var flap := Node3D.new()
+	flap.name = "FlapProbe"
+	vdrive.add_child(flap)
+	(vdrive.get("_lever_parts") as Array).append([flap, flap.basis, flap.position,
+		{"node": "FlapProbe", "axis": Vector3.RIGHT, "closed_deg": -27.0, "closed_move": Vector3(0.0, 0.001, 0.0)}])
+	vdrive.call("_turn_lever", true)
+	await _wait(20)
+	_ok(is_equal_approx(rad_to_deg(flap.basis.get_euler().x), -27.0) and flap.position.is_equal_approx(Vector3(0.0, 0.001, 0.0)),
+		"lead/a door's second part turns and moves shut with the lever", str(flap.basis.get_euler()) + " " + str(flap.position))
+	vdrive.call("_turn_lever", false)
+	await _wait(20)
+	_ok(flap.basis.is_equal_approx(Basis.IDENTITY) and flap.position.is_zero_approx(), "lead/and opens with it")
 
 	# Saved and put back: the plug's socket on the unit's entry, not the console's list.
 	var persistence := ScenePersistence.new()
