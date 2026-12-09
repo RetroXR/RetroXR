@@ -109,7 +109,9 @@ func open(host: Node, path: String) -> String:
 func _measure_first_page(host: Node) -> Vector2i:
 	var dir := config.cache_dir()
 	DirAccess.make_dir_recursive_absolute(dir)
-	var tmp := dir.path_join("%s.first.tmp" % book_id)
+	# This reader's own file: two copies of a book opened at once shared one,
+	# and one's rename or delete broke the other's measure.
+	var tmp := dir.path_join("%s.%d.first.tmp" % [book_id, get_instance_id()])
 	var res: Dictionary = await _fetch(host, 0, tmp)
 	if not res.ok:
 		print("[Komga] book %s: page 1 for its shape did not arrive: %s" % [book_id, KomgaClient.describe_error(res)])

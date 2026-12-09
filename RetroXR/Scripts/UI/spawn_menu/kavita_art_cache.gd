@@ -62,7 +62,17 @@ func setup(config) -> void:
 
 ## An id the server could have given: not 0, not empty.
 static func _is_id(id: Variant) -> bool:
-	return str(id) != "" and str(id) != "0" and not (id is int and int(id) < 0)
+	var text := id_text(id)
+	return text != "" and text != "0" and not (id is int and int(id) < 0)
+
+
+## An id as text: Kavita's ints, Komga's strings, and a JSON number parsed as a
+## float (12.0) written as the int it is, never "12.0" (a URL Kavita refuses and
+## a cache name that orphaned every cover kept as "series_12").
+static func id_text(id: Variant) -> String:
+	if id is float and is_finite(id) and float(id) == floorf(id):
+		return str(int(id))
+	return str(id)
 
 
 ## The cover if it is in memory, else null and a fetch starts; art_ready follows.
@@ -140,7 +150,7 @@ func _identity() -> String:
 func _url_for(kind: String, id: Variant) -> String:
 	var param := "seriesId" if kind == "series" else "chapterId"
 	return "%s/api/Image/%s-cover?%s=%s&apiKey=%s" % [
-		_config.base_url, kind, param, str(id), _config.auth_key.uri_encode()]
+		_config.base_url, kind, param, id_text(id), _config.auth_key.uri_encode()]
 
 
 func _headers() -> PackedStringArray:
@@ -157,11 +167,11 @@ func _server_name() -> String:
 
 
 func _key(kind: String, id: Variant) -> String:
-	return "%s|%s|%s:%s" % [_covers_root(), _identity(), kind, str(id)]
+	return "%s|%s|%s:%s" % [_covers_root(), _identity(), kind, id_text(id)]
 
 
 func _disk_path(kind: String, id: Variant, revision: String) -> String:
-	var name := "%s_%s" % [kind, str(id)]
+	var name := "%s_%s" % [kind, id_text(id)]
 	if not revision.is_empty():
 		name += "_" + revision.md5_text().left(12)
 	return _covers_root().path_join(_identity()).path_join(KavitaCache.COVERS_DIR).path_join(name + ".img")

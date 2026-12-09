@@ -34,6 +34,10 @@ func _server_name() -> String:
 	return "Komga"
 
 
+func _key_name() -> String:
+	return "API key"
+
+
 func _make_config():
 	return KomgaConfig.new()
 

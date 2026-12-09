@@ -29,6 +29,10 @@ func _server_name() -> String:
 	return "Kavita"
 
 
+func _key_name() -> String:
+	return "Auth Key"
+
+
 func _make_config():
 	return KavitaConfig.new()
 
@@ -165,7 +169,11 @@ func _open_library(library: Dictionary) -> void:
 		if not res.ok or not (res.data is Array):
 			_say("Could not load series: %s." % KavitaClient.describe_error(res))
 			return
-		_series_all.append_array(res.data)
+		# Ids as ints, as search stores them: JSON parses 12 as 12.0.
+		for series: Variant in res.data:
+			if series is Dictionary:
+				(series as Dictionary)["id"] = int((series as Dictionary).get("id", 0))
+				_series_all.append(series)
 		_apply_filter()
 		if (res.data as Array).size() < SERIES_PAGE:
 			break
