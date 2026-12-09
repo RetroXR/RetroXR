@@ -8,6 +8,7 @@
 ##   carriers/  an album is one CD of 80 minutes, a long one two; cassettes in sides
 ##   art/       the cover is asked for by the server's own coverArt id, written as the
 ##              CD's front; an album with none writes none
+##   poster/    the Posters tab: the cover written as a PNG once; nothing asked for when none
 extends "res://Tests/test_suite.gd"
 
 const KT := preload("res://Tests/kavita_tests.gd")
@@ -24,6 +25,7 @@ func _ready() -> void:
 	await _entries()
 	_carriers()
 	await _art()
+	await _posters()
 	_restore_file(SubsonicConfig.config_path(), saved)
 	RemoteMedia.forget_configs()
 	_finish()
@@ -171,3 +173,36 @@ func _art() -> void:
 		[{"path": "subsonic://song/s3", "seconds": 600.0, "title": "Only"}])
 	_ok(not FileAccess.file_exists(RemoteMedia.sidecar_path(gmade[0].path)), "art/ an error document is not a cover")
 	srv.stop()
+
+
+func _posters() -> void:
+	var before := DirAccess.get_files_at(RemotePosters.ROOT)
+	var srv := KT.MultiServer.new()
+	srv.start(_answer)
+	var cfg := _config_for(srv)
+	cfg.save_config()
+	RemoteMedia.forget_configs()
+	var album := {"server": "subsonic", "id": "al1", "kind": "album", "title": "First", "art": {"cover": "al-1"}}
+	_eq(RemotePosters.types_of(album), ["Primary"], "poster/ an album's cover is its poster")
+	_eq(RemotePosters.types_of({"server": "subsonic", "id": "al2", "kind": "album", "title": "Bare", "art": {}}), [],
+		"poster/ an album with no cover offers none")
+	var path := await RemotePosters.from_item(self, album)
+	_ok(path.begins_with(RemotePosters.ROOT) and FileAccess.file_exists(path) and Image.load_from_file(path) != null,
+		"poster/ the cover is written as a PNG", path)
+	_ok(srv.heads.any(func(h: String) -> bool:
+		return h.contains("getCoverArt") and h.contains("id=al-1") and h.contains("size=%d" % RemotePosters.FETCH_WIDTH)),
+		"poster/ asked by the server's coverArt id at the poster's size")
+	var asked := srv.heads.size()
+	_eq(await RemotePosters.from_item(self, album), path, "poster/ picked twice it is one file")
+	_eq(srv.heads.size(), asked, "poster/ and the second asks for nothing")
+	# An artist's picture is the same call.
+	var artist := {"server": "subsonic", "id": "ar1", "kind": "artist", "title": "Band", "art": {"cover": "al-1"}}
+	_ok(not (await RemotePosters.from_item(self, artist)).is_empty(), "poster/ an artist's picture too")
+	# "Not found" arrives as a 200 document, not an image.
+	var gone := {"server": "subsonic", "id": "al3", "kind": "album", "title": "Gone Cover", "art": {"cover": "al-9"}}
+	_eq(await RemotePosters.from_item(self, gone), "", "poster/ a cover the server says is not found gives none")
+	srv.stop()
+	# Only what this run wrote: the folder is the player's own posters cache.
+	for f in DirAccess.get_files_at(RemotePosters.ROOT):
+		if not before.has(f):
+			DirAccess.remove_absolute(RemotePosters.ROOT.path_join(f))

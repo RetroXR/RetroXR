@@ -3419,10 +3419,15 @@ var _media_browsers: Dictionary = {}
 func _media_servers(kind: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [{"side": "jellyfin", "name": "Jellyfin", "mark": MenuIcons.jellyfin_mark(),
 		"config": JellyfinConfig.new()}]
-	# Subsonic is music only.
-	if RemoteDownloads.is_audio(kind):
+	# Subsonic is music only; the Posters tab takes its covers too.
+	if RemoteDownloads.is_audio(kind) or kind == MediaServerBrowser.POSTER:
 		out.append({"side": "subsonic", "name": "Subsonic", "mark": MenuIcons.navidrome_mark(),
 			"config": SubsonicConfig.new()})
+	# The Posters tab also takes the comic and book servers' covers (their own browsers, in poster mode).
+	if kind == MediaServerBrowser.POSTER:
+		for book_server: Dictionary in _book_servers():
+			out.append({"side": str(book_server.source), "name": book_server.name, "mark": book_server.mark,
+				"config": book_server.config, "script": book_server.script})
 	return out
 
 
@@ -3453,7 +3458,7 @@ func _media_signature(kind: String) -> String:
 func _refresh_media_sides() -> void:
 	for row: Array in [["videos", MediaSplitter.VHS, _populate_videos_tab], ["dvds", MediaSplitter.DVD, _populate_dvds_tab],
 			["cds", MediaSplitter.CD, _populate_cds_tab], ["cassettes", MediaSplitter.CASSETTE, _populate_tapes_tab],
-			["records", MediaSplitter.RECORD, _populate_records_tab]]:
+			["records", MediaSplitter.RECORD, _populate_records_tab], ["posters", MediaServerBrowser.POSTER, _populate_posters_tab]]:
 		var sig := _media_signature(str(row[1]))
 		if _media_sig.get(str(row[0]), sig) != sig:
 			print("[SpawnView] %s: the servers set up changed (%s -> %s), the tab is built again" % [row[0], _media_sig[row[0]], sig])
@@ -3501,14 +3506,17 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 	if hint != null:
 		vbox.add_child(hint)
 		vbox.move_child(hint, 0)
+	# A server no longer set up: a browser kept from when it was is let go (out of the tree as the rest were).
+	var live: Array[String] = []
+	for server: Dictionary in sides:
+		live.append("%s|%s" % [tab, server.side])
+	for key: Variant in _media_browsers.keys():
+		if str(key).begins_with(tab + "|") and not live.has(str(key)):
+			var stale: Variant = _media_browsers[key]
+			if is_instance_valid(stale):
+				(stale as Node).queue_free()
+			_media_browsers.erase(key)
 	if sides.is_empty():
-		# Nothing is set up any more: a browser kept from when it was is let go.
-		for key: Variant in _media_browsers.keys():
-			if str(key).begins_with(tab + "|"):
-				var stale: Variant = _media_browsers[key]
-				if is_instance_valid(stale):
-					(stale as Node).queue_free()
-				_media_browsers.erase(key)
 		return
 	var chips := HBoxContainer.new()
 	chips.name = "MediaSources"
@@ -3534,19 +3542,28 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 	for server: Dictionary in sides:
 		var key := "%s|%s" % [tab, server.side]
 		var on_it := str(server.side) == shown_side
-		var browser := _media_browsers.get(key) as MediaServerBrowser
+		var browser: Node = _media_browsers.get(key) as Node
 		if not is_instance_valid(browser):
-			browser = MediaServerBrowser.new()
-			browser.server = str(server.side)
-			browser.kind = kind
-			browser.shown = on_it
-			browser.carriers_requested.connect(_on_media_carriers)
+			if server.has("script"):
+				# Kavita / Komga on the Posters tab: the Books tab's browser, in poster mode.
+				browser = (load(str(server.script)) as GDScript).new() as Node
+				browser.set("poster_mode", true)
+				browser.connect("poster_requested", spawn_poster_requested.emit)
+				browser.set("shown", on_it)
+			else:
+				var typed := MediaServerBrowser.new()
+				typed.server = str(server.side)
+				typed.kind = kind
+				typed.shown = on_it
+				typed.carriers_requested.connect(_on_media_carriers)
+				typed.poster_requested.connect(spawn_poster_requested.emit)
+				browser = typed
 			_media_browsers[key] = browser
 			vbox.add_child(browser)
 		else:
-			browser.shown = on_it
+			browser.set("shown", on_it)
 			vbox.add_child(browser)
-			browser.refresh()
+			browser.call("refresh")
 	print("[SpawnView] %s: %s" % [tab, "the folder" if shown_side == AppPrefs.MEDIA_SIDE_LOCAL else shown_side.capitalize() + "'s side"])
 
 
@@ -6657,7 +6674,13 @@ static func _fit_within(img: Image, box: Vector2i) -> void:
 		Image.INTERPOLATE_LANCZOS)
 
 
+## The Posters tab: the posters folder, and a side for each server set up (Jellyfin, Subsonic, Kavita, Komga),
+## whose pictures a row hangs as a poster (the media tabs' chips; `MediaServerBrowser.POSTER`).
 func _populate_posters_tab() -> void:
+	_populate_media_tab(_posters_vbox, "posters", MediaServerBrowser.POSTER, _populate_posters_local)
+
+
+func _populate_posters_local() -> void:
 	if not _posters_vbox:
 		return
 	_clear_vbox(_posters_vbox)

@@ -8,6 +8,8 @@
 ##              credential, and is NEVER in the manifest or a saved string
 ##   lengths/   a tape's length and a tape side's layout come from the manifest
 ##   decks/     a disc plays a manifest's titles; a deck lists a remote track
+##   posters/   a server's picture as a poster file: PNG under the posters folder, named for
+##              the title, capped at the Poster's own size, nothing for what is no image
 extends "res://Tests/test_suite.gd"
 
 
@@ -19,6 +21,7 @@ func _ready() -> void:
 	_play()
 	_lengths()
 	_decks()
+	_posters()
 	_finish()
 
 
@@ -196,3 +199,45 @@ func _decks() -> void:
 	var rows := RetroAudioPlayer.track_rows(PackedStringArray([RemoteMedia.song_path("r1")]), 0, "Album")
 	_ok(str(rows[0][1]).contains("Subsonic") and not str(rows[0][1]).contains("MISSING"),
 		"decks/ a remote track is listed by its server and is not MISSING", str(rows))
+
+
+func _posters() -> void:
+	var before := DirAccess.get_files_at(RemotePosters.ROOT)
+	var scratch := "user://remote_media/tmp_poster_test"
+	DirAccess.make_dir_recursive_absolute(scratch)
+	# A cover is kept as the server sent it, under a name that says nothing of its format.
+	var big := Image.create(3000, 100, false, Image.FORMAT_RGBA8)
+	big.fill(Color(0.1, 0.5, 0.9))
+	var jpg := scratch.path_join("cover.img")
+	var f := FileAccess.open(jpg, FileAccess.WRITE)
+	f.store_buffer(big.save_jpg_to_buffer(0.9))
+	f.close()
+	var made := RemotePosters.from_cover_file(jpg, "kavita", "series_1", "A / Title: with <odd> chars?")
+	_ok(not made.is_empty() and made.get_extension() == "png" and made.begins_with(RemotePosters.ROOT),
+		"posters/ a JPEG cover is written as a PNG", made)
+	_ok(not made.get_file().contains("/") and not made.get_file().contains(":") and not made.get_file().contains("?"),
+		"posters/ the title is made safe in the file's name", made.get_file())
+	var back := Image.load_from_file(made)
+	_eq(Vector2i(back.get_width(), back.get_height()), Vector2i(RemotePosters.MAX_SIDE, 68),
+		"posters/ a picture past the Poster's cap is scaled to it, in proportion")
+	var a := RemotePosters.from_cover_file(jpg, "kavita", "series_2", "Same Title")
+	var b := RemotePosters.from_cover_file(jpg, "kavita", "series_3", "Same Title")
+	_ok(a != b, "posters/ two covers with one title are two files")
+	_eq(RemotePosters.from_cover_file(jpg, "komga", "series_2", "Same Title").get_file().begins_with("komga_"), true,
+		"posters/ and the server's name leads the file's")
+	# What is no picture, or is not there: none, nothing written.
+	var junk := scratch.path_join("junk.img")
+	f = FileAccess.open(junk, FileAccess.WRITE)
+	f.store_string("<html>not found</html> and then a few more bytes")
+	f.close()
+	var files := DirAccess.get_files_at(RemotePosters.ROOT).size()
+	_eq(RemotePosters.from_cover_file(junk, "kavita", "series_9", "Junk"), "", "posters/ a page that is no image gives none")
+	_eq(RemotePosters.from_cover_file(scratch.path_join("missing.img"), "kavita", "series_9", "Missing"), "", "posters/ a file that is not there gives none")
+	_eq(RemotePosters.from_cover_file("", "kavita", "series_9", "Empty"), "", "posters/ and no path gives none")
+	_eq(DirAccess.get_files_at(RemotePosters.ROOT).size(), files, "posters/ none of them leaves a file")
+	for file: String in DirAccess.get_files_at(RemotePosters.ROOT):
+		if not before.has(file):
+			DirAccess.remove_absolute(RemotePosters.ROOT.path_join(file))
+	for file: String in DirAccess.get_files_at(scratch):
+		DirAccess.remove_absolute(scratch.path_join(file))
+	DirAccess.remove_absolute(scratch)

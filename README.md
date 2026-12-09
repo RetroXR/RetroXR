@@ -93,6 +93,10 @@ season or a long album is cut by running time into as many tapes, discs or casse
 discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
 carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
 
+The **Posters** tab takes pictures from the same servers: beside "On this device" pick **Jellyfin** (posters and
+backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
+(covers of comics and books), browse as in the other tabs and press the picture button on a row to hang it as a poster.
+
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
 book from a Kavita library of the Manga type starts out right to left.

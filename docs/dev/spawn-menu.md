@@ -557,7 +557,7 @@ the tile's box, and pressed, it flies out to the room.
   side is opened. None set up, there are no chips. **OPTIONS > Connectors** (2026-12-08) is one chip over
   the RomM, Kavita, Komga, Jellyfin and Subsonic pages (`SpawnMenuOptionsView.TAB_GROUPS`, the spawn tab's `ChipBar` groups;
   the Classic theme's wrapping pills show all five), each server its own page with its logo (Jellyfin's, and Navidrome's for Subsonic). The Videos / DVDs /
-  Cassettes / CDs / Records tabs have the same chips for Jellyfin and Subsonic (`_populate_media_tab`, `MediaServerBrowser`, docs/dev/media-servers.md); a tab
+  Cassettes / CDs / Records tabs have the same chips for Jellyfin and Subsonic (and the Posters tab, for those and Kavita and Komga: `RemotePosters`) (`_populate_media_tab`, `MediaServerBrowser`, docs/dev/media-servers.md); a tab
   already showing is built again when the player comes back from OPTIONS with a server switched on or off (`_refresh_media_sides`, by what is set up, never by
   a folder rescan), and a server switched on with no sign-in says so in a hint (`MediaHint`). `spawn_view` names no browser class (a cycle): it loads the scripts. `spawn_menu_tests books_sides/`.
 - **The Books tab's head does not scroll** (2026-12-06): the tab is a box of `Head` (the

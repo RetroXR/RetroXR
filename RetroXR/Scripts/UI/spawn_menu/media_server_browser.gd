@@ -22,10 +22,15 @@ extends VBoxContainer
 signal carriers_requested(kind: String, carriers: Array)
 ## Local paths (what the tab's folder lists now) of a finished download.
 signal downloaded(kind: String, paths: Array)
+## The Posters tab (`kind` POSTER): the picture of a row, written as a PNG on this device.
+signal poster_requested(path: String)
 
 const ROW_HEIGHT := 100
 const SERVER_JELLYFIN := "jellyfin"
 const SERVER_SUBSONIC := "subsonic"
+## The Posters tab's `kind`: the rows are the same, and a row's buttons hang its PICTURE on a
+## wall (the cover / poster, and a film's wide backdrop) instead of making a carrier.
+const POSTER := "poster"
 ## Jellyfin library types each side of the shelf shows (an empty type is a library the server did not name).
 const VIDEO_LIBRARIES := ["movies", "tvshows", "homevideos", "musicvideos", "boxsets", "playlists", ""]
 const MUSIC_LIBRARIES := ["music", "playlists", "musicvideos"]
@@ -165,6 +170,10 @@ func _audio_tab() -> bool:
 	return RemoteDownloads.is_audio(kind)
 
 
+func _poster_tab() -> bool:
+	return kind == POSTER
+
+
 func _log(text: String) -> void:
 	print("[%s] %s" % [_server_name(), text])
 
@@ -286,7 +295,8 @@ func _fetch(page: Dictionary) -> Dictionary:
 		if item.is_empty():
 			var libs: Dictionary = await JellyfinCatalog.libraries(self, _config)
 			if libs.ok:
-				var wanted: Array = MUSIC_LIBRARIES if _audio_tab() else VIDEO_LIBRARIES
+				var wanted: Array = VIDEO_LIBRARIES + MUSIC_LIBRARIES if _poster_tab() \
+					else (MUSIC_LIBRARIES if _audio_tab() else VIDEO_LIBRARIES)
 				libs.items = (libs.items as Array).filter(func(l: Dictionary) -> bool:
 					return str(l.get("collection", "")) in wanted)
 			return libs
@@ -336,6 +346,8 @@ static func opens(item: Dictionary) -> bool:
 ## episodes on a video tab; albums, playlists and songs on a music tab.
 func can_spawn(item: Dictionary) -> bool:
 	var k := str(item.get("kind", ""))
+	if _poster_tab():
+		return k not in ["library", "more"] and not RemotePosters.types_of(item).is_empty()
 	if _audio_tab():
 		return k in ["album", "playlist", "song"]
 	return k in ["movie", "series", "season", "episode"]
@@ -452,6 +464,10 @@ func _bind_row(row: Control, index: int) -> void:
 	var busy := _busy.has(key)
 	stream.disabled = busy
 	keep.disabled = busy
+	if _poster_tab():
+		_bind_poster_buttons(item, main, stream, keep, busy)
+		return
+	_dress_buttons(stream, keep, false)
 	if spawn:
 		stream.pressed.connect(_stream.bind(item))
 		keep.pressed.connect(_enqueue.bind(item))
@@ -461,6 +477,58 @@ func _bind_row(row: Control, index: int) -> void:
 	elif spawn:
 		main.tooltip_text = "Stream from %s" % _server_name()
 		main.pressed.connect(_stream.bind(item))
+
+
+## The Posters tab's row: the first button hangs the item's poster / cover, the second its wide
+## backdrop (only where the item has one); a container still opens on the title.
+func _bind_poster_buttons(item: Dictionary, main: MarqueeButton, first: Button, second: Button, busy: bool) -> void:
+	_dress_buttons(first, second, true)
+	for btn: Button in [first, second, main]:
+		_disconnect_all(btn.pressed)
+	var types := RemotePosters.types_of(item)
+	var has_first := can_spawn(item)
+	first.visible = has_first
+	second.visible = has_first and types.has(RemotePosters.TYPE_BACKDROP)
+	first.disabled = busy
+	second.disabled = busy
+	if has_first:
+		first.pressed.connect(_poster.bind(item, RemotePosters.TYPE_PRIMARY))
+		second.pressed.connect(_poster.bind(item, RemotePosters.TYPE_BACKDROP))
+	if opens(item):
+		main.tooltip_text = "Open"
+		main.pressed.connect(_open.bind(item))
+	elif has_first:
+		main.tooltip_text = "Hang its picture as a poster"
+		main.pressed.connect(_poster.bind(item, RemotePosters.TYPE_PRIMARY))
+
+
+## The row's two buttons wear the Stream / Keep glyphs, or the Posters tab's (poster, backdrop).
+func _dress_buttons(first: Button, second: Button, poster: bool) -> void:
+	first.text = String.chr(MenuIcons.POSTER if poster else MenuIcons.PLAY)
+	second.text = String.chr(MenuIcons.BACKDROP if poster else MenuIcons.DOWNLOAD)
+	first.tooltip_text = "Hang its picture as a poster" if poster else "Play from the server, nothing downloaded"
+	second.tooltip_text = "Hang its wide backdrop as a poster" if poster else "Download to this device"
+
+
+## The Posters tab: fetch `item`'s picture of `type` and hand the file to the view.
+func _poster(item: Dictionary, type: String) -> void:
+	var key := _key(item)
+	if _busy.has(key):
+		return
+	_busy[key] = true
+	_rebind()
+	_say("Fetching the picture of “%s”…" % item.title)
+	var path := await RemotePosters.from_item(self, item, type)
+	_busy.erase(key)
+	if not is_instance_valid(self):
+		return
+	_rebind()
+	if path.is_empty():
+		_say("%s has no %s picture on %s" % [item.title, "backdrop" if type == RemotePosters.TYPE_BACKDROP else "poster", _server_name()])
+		return
+	_say("")
+	_log("poster '%s' (%s): %s" % [item.title, type, path.get_file()])
+	poster_requested.emit(path)
 
 
 ## "Title · 1h 52m" / "Album · Artist": what tells two rows apart.

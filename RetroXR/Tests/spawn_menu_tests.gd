@@ -65,6 +65,7 @@ func _ready() -> void:
 	await _group_media_tiles()
 	await _group_books_sides()
 	await _group_media_sides()
+	await _group_poster_sides()
 	await _group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
@@ -3359,6 +3360,125 @@ func _group_books_sides() -> void:
 	AppPrefs.books_source = was
 	_restore_file(config_path, saved)
 	_restore_file(komga_path, komga_saved)
+
+
+# ── poster_sides/ — the Posters tab and the servers whose pictures it hangs ──
+
+## With a media or book server set up the Posters tab has the media tabs' chips: the posters folder, and a side for each of
+## Jellyfin, Subsonic, Kavita and Komga. A row of a side gives its picture to `spawn_poster_requested`.
+func _group_poster_sides() -> void:
+	if not _wanted("poster_sides/"):
+		return
+	var paths := [JellyfinConfig.config_path(), SubsonicConfig.config_path(), KavitaConfig.config_path(), KomgaConfig.config_path()]
+	var saved: Array = paths.map(func(p: String) -> Variant: return _snapshot_file(p))
+	var was: Dictionary = AppPrefs.media_sides.duplicate()
+	AppPrefs.media_sides = {}
+	for cfg: Object in [JellyfinConfig.new(), SubsonicConfig.new(), KavitaConfig.new(), KomgaConfig.new()]:
+		cfg.save_config()
+	var holder := Control.new()
+	holder.size = Vector2(800, 900)
+	add_child(holder)
+	_spawned.append(holder)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._posters_vbox = VBoxContainer.new()
+	holder.add_child(view._posters_vbox)
+
+	view._populate_posters_tab()
+	_ok(view._posters_vbox.get_node_or_null("MediaSources") == null and view._media_browsers.is_empty(),
+		"poster_sides/with no server set up the Posters tab is its folder alone")
+
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://127.0.0.1:9"
+	jf.access_token = "tok"
+	jf.user_id = "u"
+	jf.save_config()
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://127.0.0.1:9"
+	sb.username = "u"
+	sb.salt = "s"
+	sb.token = "t"
+	sb.save_config()
+	var kv := KavitaConfig.new()
+	kv.enabled = true
+	kv.base_url = "http://127.0.0.1:9"
+	kv.auth_key = "k"
+	kv.save_config()
+	var kg := KomgaConfig.new()
+	kg.enabled = true
+	kg.base_url = "http://127.0.0.1:9"
+	kg.auth_key = "k"
+	kg.save_config()
+	view._populate_posters_tab()
+	var chips := view._posters_vbox.get_node_or_null("MediaSources")
+	var names: Array = chips.get_children().map(func(c: Node) -> String: return str(c.name)) if chips != null else []
+	_eq(names, ["local", "jellyfin", "subsonic", "kavita", "komga"], "poster_sides/the folder and every server set up are a chip each")
+	var jbrowser := view._media_browsers.get("posters|jellyfin") as MediaServerBrowser
+	var sbrowser := view._media_browsers.get("posters|subsonic") as MediaServerBrowser
+	_ok(jbrowser != null and sbrowser != null and jbrowser.kind == MediaServerBrowser.POSTER and sbrowser.kind == MediaServerBrowser.POSTER,
+		"poster_sides/Jellyfin's and Subsonic's browsers hang pictures")
+	var kbrowser: Node = view._media_browsers.get("posters|komga")
+	_ok(kbrowser is MediaBrowser and bool(kbrowser.poster_mode) and view._media_browsers.get("posters|kavita") is MediaBrowser,
+		"poster_sides/Kavita's and Komga's are the Books tab's browsers in poster mode")
+	_ok(view._media_browsers.get("posters|kavita") != view._kavita_browser, "poster_sides/and not the Books tab's own")
+
+	# A picture a browser gives goes out as a poster.
+	var seen: Array = []
+	view.spawn_poster_requested.connect(func(path: String) -> void: seen.append(path))
+	jbrowser.poster_requested.emit("user://remote_media/posters/a.png")
+	kbrowser.poster_requested.emit("user://remote_media/posters/b.png")
+	_eq(seen, ["user://remote_media/posters/a.png", "user://remote_media/posters/b.png"], "poster_sides/a picture from either kind of browser spawns a poster")
+
+	(chips.get_node("subsonic") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "subsonic", "poster_sides/a chip is remembered for the Posters tab")
+	_ok(sbrowser.visible and not jbrowser.visible, "poster_sides/and shows that server alone")
+	_eq(AppPrefs.media_side("videos"), "local", "poster_sides/the other tabs keep their own side")
+
+	# A server switched off takes its chip and browser.
+	KomgaConfig.new().save_config()
+	view._populate_posters_tab()
+	_ok(not view._media_browsers.has("posters|komga") and view._posters_vbox.get_node("MediaSources").get_node_or_null("komga") == null,
+		"poster_sides/with Komga switched off its chip and browser are gone")
+
+	# The rows of a media server's browser.
+	var rows := MediaServerBrowser.new()
+	rows.kind = MediaServerBrowser.POSTER
+	var movie := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t", "Backdrop": "b"}}
+	var plain := {"server": "jellyfin", "id": "M2", "kind": "movie", "title": "Plain", "art": {"Primary": "t"}}
+	var none := {"server": "jellyfin", "id": "M3", "kind": "movie", "title": "None", "art": {}}
+	var album := {"server": "subsonic", "id": "al1", "kind": "album", "title": "First", "art": {"cover": "c"}}
+	var library := {"server": "jellyfin", "id": "L1", "kind": "library", "title": "Movies", "art": {"Primary": "t"}}
+	_ok(rows.can_spawn(movie) and rows.can_spawn(plain) and rows.can_spawn(album), "poster_sides/an item with a picture can be hung")
+	_ok(not rows.can_spawn(none) and not rows.can_spawn(library), "poster_sides/one with none, or a library, cannot")
+	var row := rows._build_row()
+	var main := row.get_node("Main") as MarqueeButton
+	var first := row.get_node("Stream") as Button
+	var second := row.get_node("Keep") as Button
+	rows._bind_poster_buttons(movie, main, first, second, false)
+	_ok(first.visible and second.visible and first.text == String.chr(MenuIcons.POSTER) and second.text == String.chr(MenuIcons.BACKDROP),
+		"poster_sides/a film with a backdrop has a poster button and a backdrop button")
+	rows._bind_poster_buttons(plain, main, first, second, false)
+	_ok(first.visible and not second.visible, "poster_sides/one without a backdrop has the poster button only")
+	rows._bind_poster_buttons(none, main, first, second, false)
+	_ok(not first.visible and not second.visible, "poster_sides/and one with no picture has neither")
+	rows._bind_poster_buttons(album, main, first, second, false)
+	_eq(first.pressed.get_connections().size() + main.pressed.get_connections().size(), 2, "poster_sides/pressing an album hangs its cover from the button and the title")
+	rows._bind_poster_buttons(movie, main, first, second, true)
+	_ok(first.disabled and second.disabled, "poster_sides/a picture on its way disables its buttons")
+	rows.free()
+	row.free()
+
+	for stale: Variant in view._media_browsers.values():
+		if is_instance_valid(stale):
+			(stale as Node).queue_free()
+	AppPrefs.media_sides = was
+	AppPrefs.save_prefs()
+	for i in paths.size():
+		_restore_file(str(paths[i]), saved[i])
 
 
 # ── media_sides/ — the Videos, DVDs, Cassettes and CDs tabs and a media server ──

@@ -14,6 +14,7 @@ Added 2026-12-09. Books (Kavita, Komga) are `books.md`'s; this is the other half
 | cutting by time | `MediaSplitter` (pure), `RemoteCarriers.plan/build` |
 | pictures | `RemoteArt` (one slot table, both servers) |
 | keeping a copy | `RemoteDownloads` |
+| pictures as posters | `RemotePosters` (Jellyfin Primary / Backdrop, Subsonic `coverArt`, Kavita and Komga covers), the Posters tab's chips |
 | boxed sets | `MediaSets`, `spawn_menu_controller._spawn_media_case(..., set_paths)` |
 | the menu | `MediaServerBrowser` on the Videos, DVDs, Cassettes, CDs, Records tabs (`spawn_view._populate_media_tab`, chips On this device / Jellyfin / Subsonic, pref `AppPrefs.media_sides`) |
 | mods | `ModApi.media_servers()` -> `ModMediaServers` |
@@ -64,6 +65,25 @@ picture of its own wears its show's. Server bytes are sniffed (PNG/JPEG/WebP), n
 
 No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQueue._run_item`, `RomLibrary.scan_videos`.
 
+## Posters (`RemotePosters`)
+
+The Posters tab has the media tabs' chips: the posters folder, and a side for each of Jellyfin, Subsonic, Kavita and
+Komga that is set up (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
+`_media_servers(POSTER)` adds the book servers). A Poster reads a LOCAL file by extension, so a picked picture is written
+once as a PNG under `user://remote_media/posters/<server>_<title>_<hash>.png` (the hash is item + picture type + tag, so
+a changed picture is a new file and the same one picked twice is one) and that path goes to `spawn_poster_requested`.
+
+| server | browser | row buttons | picture |
+|---|---|---|---|
+| Jellyfin | `MediaServerBrowser`, `kind = POSTER` (every library, video and music) | poster (Primary), backdrop (only where the item has one); the title opens a container | `/Items/<id>/Images/<type>?maxWidth=1024`; a season/episode with none wears its show's |
+| Subsonic | the same | poster (the cover) | `getCoverArt` at `size=1024`: album, playlist, artist, a song's album |
+| Kavita, Komga | the Books tab's `MediaBrowser` with `poster_mode = true`: rows only, no tiles button, never a book to read or delete | a series' row has a poster button; a book's row is its cover | the cache's own `.img` file (`KavitaArtCache.cover_file`, fetched first if it is not on disk), decoded by its bytes |
+
+At most 2048 px a side (the Poster's own cap; 1024 on a Quest). A poster carries no link to its server: it is a file,
+like one the player dropped in the folder (not part of netplay, a saved scene keeps the path). The folder is a cache the
+player can clear; a poster already hanging in a saved scene needs its file. Tests: `jellyfin_tests` / `subsonic_tests`
+`poster/`, `komga_tests poster/`, `remote_media_tests posters/`, `spawn_menu_tests poster_sides/`.
+
 ## Boxed sets
 
 `MediaSets`: the smallest keep (DVD: single/double/triple/multi5) or jewel (CD: single/double/fatbox4) case with a
@@ -108,15 +128,15 @@ makes an older RetroXR refuse the mod). No `ABSORBED_MODS`, no login import. `do
 
 ## Tests
 
-`remote_media_tests` (paths, manifest round trip, play-time URL, no token in a saved string), `media_splitter_tests`,
+`remote_media_tests` (paths, posters, manifest round trip, play-time URL, no token in a saved string), `media_splitter_tests`,
 `jellyfin_tests` / `subsonic_tests` (scripted server: catalog, entries, carriers, art slots, downloads),
 `media_sets_tests`, `spawn_menu_tests media_sides/`, `mod_tests media_servers/`, `object_sync_tests remote/`,
-`menu_layout_tests` (five Connectors pages). `DevTools/net/media_server_live_probe` reads the servers' addresses
+`menu_layout_tests` (five Connectors pages), `komga_tests poster/` (the Books browsers in poster mode). `DevTools/net/media_server_live_probe` reads the servers' addresses
 and credentials from the environment ONLY (never written to the repo).
 
 ## OWED (nothing below has been seen or run)
 
 A real Jellyfin and a real Subsonic/Navidrome, libVLC http streaming on a Quest, what a real library's art looks like
-on the objects, the tab chips/rows/buttons in a headset, the 3D object tiles with server art in the menu (the tabs list
+on the objects, the tab chips/rows/buttons in a headset, the Posters tab against a real server of each of the four kinds (poster on a wall), the 3D object tiles with server art in the menu (the tabs list
 rows with a flat cover), the disc binder and the tape/cassette boxes, a netplay session with a remote carrier,
 Jellyfin chapters as chapter marks, and the two mods updated to call `media_servers()`.

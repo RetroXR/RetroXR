@@ -10,6 +10,8 @@
 ##   entries/   a series is every episode of every season in order; a song is audio
 ##   carriers/  a season is cut by time into tapes of one length, titled as a set,
 ##              each with a manifest the playlist code reads back
+##   poster/    the Posters tab: an item's Primary or Backdrop written as a PNG once, a show's
+##              picture for a season with none, nothing asked for when there is none
 ##   art/       each slot takes its first candidate the server has, falls to the
 ##              next when it will not hand it over, writes nothing when there is none;
 ##              a season with no picture wears its show's
@@ -30,6 +32,7 @@ func _ready() -> void:
 	await _entries()
 	await _carriers()
 	await _art()
+	await _posters()
 	await _downloads()
 	await _quick_connect()
 	_restore_file(JellyfinConfig.config_path(), saved)
@@ -292,6 +295,58 @@ func _carriers() -> void:
 		MediaServerBrowser.glyph_of({"kind": "season"}) == MenuIcons.MEDIA_SEASON,
 		MediaServerBrowser.glyph_of({"kind": "folder"}) == MenuIcons.MEDIA_FOLDER],
 		[true, true, true, true, true, true], "carriers/ every row has a glyph for what it is")
+
+
+func _posters() -> void:
+	var srv := KT.MultiServer.new()
+	srv.start(_answer)
+	var cfg := _config_for(srv)
+	cfg.save_config()
+	RemoteMedia.forget_configs()
+	var heat := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t1"}}
+	var quiet := {"server": "jellyfin", "id": "M2", "kind": "movie", "title": "Quiet Film", "art": {"Primary": "p2", "Backdrop": "bd"}}
+	var season := {"server": "jellyfin", "id": "SE1", "kind": "season", "title": "Season 1", "art": {},
+		"series": {"id": "S1", "title": "Some Show", "art": {"Primary": "s1"}}}
+	var bare := {"server": "jellyfin", "id": "X9", "kind": "movie", "title": "Bare", "art": {}}
+	_eq(RemotePosters.types_of(quiet), ["Primary", "Backdrop"], "poster/ a film with both offers its poster, then its backdrop")
+	_eq(RemotePosters.types_of(heat), ["Primary"], "poster/ one with a poster only offers that")
+	_eq(RemotePosters.types_of(season), ["Primary"], "poster/ a season with none offers its show's")
+	_eq(RemotePosters.types_of(bare), [], "poster/ an item with no picture offers none")
+
+	var made: Array[String] = []
+	var path := await RemotePosters.from_item(self, heat)
+	made.append(path)
+	_ok(path.begins_with(RemotePosters.ROOT) and path.get_extension() == "png" and FileAccess.file_exists(path),
+		"poster/ the Primary is written as a PNG under the posters folder", path)
+	var img := Image.load_from_file(path)
+	_ok(img != null and img.get_width() == 64 and img.get_height() == 36, "poster/ and reads back as the picture the server sent")
+	_ok(srv.heads.any(func(h: String) -> bool:
+		return h.contains("/Items/M1/Images/Primary") and h.contains("maxWidth=%d" % RemotePosters.FETCH_WIDTH)),
+		"poster/ asked for at the poster's width")
+	var asked := srv.heads.size()
+	_eq(await RemotePosters.from_item(self, heat), path, "poster/ the same picture picked twice is one file")
+	_eq(srv.heads.size(), asked, "poster/ and the second asks the server for nothing")
+
+	var wide := await RemotePosters.from_item(self, quiet, RemotePosters.TYPE_BACKDROP)
+	made.append(wide)
+	_ok(not wide.is_empty() and wide != path, "poster/ the backdrop is a file of its own")
+	_ok(srv.heads.any(func(h: String) -> bool: return h.contains("/Items/M2/Images/Backdrop")), "poster/ asked as a Backdrop")
+
+	var shows := await RemotePosters.from_item(self, season)
+	made.append(shows)
+	_ok(srv.heads.any(func(h: String) -> bool: return h.contains("/Items/S1/Images/Primary")),
+		"poster/ a season with no picture of its own hangs its show's")
+
+	asked = srv.heads.size()
+	_eq(await RemotePosters.from_item(self, bare), "", "poster/ an item with no picture gives none")
+	_eq(await RemotePosters.from_item(self, heat, RemotePosters.TYPE_BACKDROP), "", "poster/ and a type it lacks gives none")
+	_eq(srv.heads.size(), asked, "poster/ without asking the server")
+	# The server has the tag listed and refuses it (404): none, and no file.
+	var gone := {"server": "jellyfin", "id": "M7", "kind": "movie", "title": "Gone", "art": {"Primary": "x"}}
+	_eq(await RemotePosters.from_item(self, gone), "", "poster/ a picture the server refuses gives none")
+	srv.stop()
+	for file: String in made:
+		DirAccess.remove_absolute(file)
 
 
 func _art() -> void:

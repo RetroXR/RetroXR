@@ -34,6 +34,8 @@ extends VBoxContainer
 ## profile or Manga library, Komga's series setting). `path` is a downloaded file
 ## or a stream (kavita://chapter/<id>, komga://book/<id>).
 signal book_selected(path: String, right_to_left: bool)
+## The Posters tab (`poster_mode`): a series' or a book's cover, written as a PNG on this device.
+signal poster_requested(path: String)
 
 const ROW_HEIGHT := 100
 const TILE_MIN_WIDTH := 250.0
@@ -45,6 +47,10 @@ const TILE_RING := 72.0
 ## downloaded book in its tile (`stand_on_tile`, `tile_stage`). Duck-typed, and
 ## null in a suite: the tiles then show their covers and nothing stands.
 var tile_host: Object = null
+
+## The Posters tab's browser: rows only (no 3D tiles), and a cover is what a row gives, as a
+## poster, where the Books tab's gives a book to read. Set before it enters the tree.
+var poster_mode := false
 
 ## Whether the Books tab is showing this server's side (SpawnMenuSpawnView's chips).
 ## Off, the browser stays in the tree, hidden: a download carries on.
@@ -90,6 +96,7 @@ var _last_query := ""
 var _books_from_search := false
 ## The rows on screen: the current page's series or books, filtered.
 var _rows: Array = []
+var _poster_busy: Dictionary = {}
 ## Bumped on every page change, so a reply for a page already left is dropped.
 var _load_token := 0
 
@@ -102,7 +109,7 @@ var _delete_armed: Variant = 0
 
 
 func _ready() -> void:
-	_tiled = MenuTheme.flag(&"spawn_tiles") and AppPrefs.book_tiles
+	_tiled = MenuTheme.flag(&"spawn_tiles") and AppPrefs.book_tiles and not poster_mode
 	add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
 	_head = VBoxContainer.new()
 	_head.name = _server_name() + "Head"
@@ -158,7 +165,7 @@ func _ready() -> void:
 	_view_btn.add_theme_font_override("font", MenuIcons.symbols())
 	_view_btn.add_theme_font_size_override("font_size", 24)
 	_view_btn.custom_minimum_size = Vector2(64, 52)
-	_view_btn.visible = MenuTheme.flag(&"spawn_tiles")
+	_view_btn.visible = MenuTheme.flag(&"spawn_tiles") and not poster_mode
 	_view_btn.pressed.connect(func() -> void: _set_tiled(not _tiled))
 	header.add_child(_view_btn)
 	_say_view()
@@ -711,7 +718,42 @@ func _build_series_row() -> Control:
 	row.add_theme_constant_override("separation", 8)
 	row.add_child(_cover_rect())
 	row.add_child(_title_button())
+	if poster_mode:
+		row.add_child(_poster_button())
 	return row
+
+
+## The Posters tab's button: this cover on a wall.
+func _poster_button() -> Button:
+	var btn := Button.new()
+	btn.name = "Poster"
+	btn.add_theme_font_override("font", MenuIcons.symbols())
+	btn.add_theme_font_size_override("font_size", 36)
+	btn.custom_minimum_size = Vector2(76, ROW_HEIGHT)
+	btn.tooltip_text = "Hang its cover as a poster"
+	btn.text = String.chr(MenuIcons.POSTER)
+	btn.add_theme_color_override("font_color", MenuIcons.TINT_DOWNLOAD)
+	return btn
+
+
+## A cover as a poster: the cache's file for it, written as a PNG. `kind` is "series" or "chapter".
+func _poster(kind: String, id: Variant, revision: String, title: String) -> void:
+	var key := "poster:%s:%s" % [kind, KavitaArtCache.id_text(id)]
+	if _poster_busy.has(key):
+		return
+	_poster_busy[key] = true
+	_say("Fetching the cover of “%s”…" % title)
+	var source := await _art.cover_file(kind, id, revision)
+	var path := RemotePosters.from_cover_file(source, _group(), "%s_%s" % [kind, KavitaArtCache.id_text(id)], title)
+	_poster_busy.erase(key)
+	if not is_instance_valid(self):
+		return
+	if path.is_empty():
+		_say("“%s” has no cover on %s" % [title, _server_name()])
+		return
+	_say("")
+	_log("poster '%s': %s" % [title, path.get_file()])
+	poster_requested.emit(path)
 
 
 func _bind_series_row(row: Control, index: int) -> void:
@@ -722,6 +764,11 @@ func _bind_series_row(row: Control, index: int) -> void:
 	_disconnect_all(main.pressed)
 	main.set_marquee_text("  " + str(series.get("name", "Untitled")))
 	main.pressed.connect(_open_series.bind(series))
+	if poster_mode:
+		var poster := row.get_node("Poster") as Button
+		_disconnect_all(poster.pressed)
+		poster.pressed.connect(_poster.bind("series", series.get("id", 0), _series_revision(series),
+			str(series.get("name", "Untitled"))))
 	var cover := row.get_node("Cover") as TextureRect
 	cover.texture = _art.get_or_request("series", series.get("id", 0), _series_revision(series))
 
@@ -763,6 +810,18 @@ func _bind_book_row(row: Control, index: int) -> void:
 	_disconnect_all(main.pressed)
 	main.set_marquee_text("  " + str(book.name))
 	(row.get_node("Cover") as TextureRect).texture = _art.get_or_request("chapter", id, str(book.revision))
+	if poster_mode:
+		# The Posters tab: a book is its cover, nothing to read or download here.
+		state.text = String.chr(MenuIcons.POSTER)
+		state.remove_theme_font_size_override("font_size")
+		state.add_theme_font_size_override("font_size", 36)
+		state.add_theme_color_override("font_color", MenuIcons.TINT_DOWNLOAD)
+		state.tooltip_text = "Hang its cover as a poster"
+		main.tooltip_text = "Hang its cover as a poster"
+		var hang := _poster.bind("chapter", id, str(book.revision), str(book.name))
+		state.pressed.connect(hang)
+		main.pressed.connect(hang)
+		return
 
 	pct.visible = false
 	var queued := _queue.any(func(j: Dictionary) -> bool: return _same(j.id, id))
