@@ -1017,6 +1017,7 @@ func play() -> void:
 
 func stop() -> void:
 	_stop_wind("stop")
+	ProgressSync.media_stopped(_progress_key())
 	if not is_playing:
 		return
 	# A stopped tape stays where it stopped, and the next play carries on from
@@ -1085,7 +1086,14 @@ func _open_recording() -> bool:
 	_vlc.set_volume(100)
 	_opened_msec = Time.get_ticks_msec()
 	_log_event("playing %s" % entry)
+	# A film on a server tells it where the viewer is (a local file reports nothing).
+	ProgressSync.media_started(_progress_key(), entry, _progress_state)
 	return true
+
+
+## What ProgressSync asks of this deck: where the picture is, how long it runs, whether it waits.
+func _progress_state() -> Dictionary:
+	return {"pos": _vlc_time_sec() if _vlc else -1.0, "length": _vlc_length_sec(), "paused": _paused}
 
 
 ## Go on into another recording on the same tape without stopping it: the end
@@ -1181,6 +1189,8 @@ func _on_video_finished() -> void:
 	# The end of a recording a scan or an earlier finish has already moved off.
 	if Time.get_ticks_msec() - _opened_msec < STALE_FINISH_MSEC:
 		return
+	# Played to its end: the server counts it watched (the next recording, if any, starts its own).
+	ProgressSync.media_stopped(_progress_key(), true)
 	# More on the tape: it plays on into the next recording. In a session the
 	# host decides that, and a peer follows its state there.
 	if is_playing and _rec_idx + 1 < _recordings.size():

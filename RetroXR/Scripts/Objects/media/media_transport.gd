@@ -366,6 +366,14 @@ func set_ignore_gravity(on: bool) -> void:
 		_float_lock.set_enabled(on)
 
 
+## The key this deck reports a server film or disc under (ProgressSync): one per deck.
+func _progress_key() -> String:
+	return "deck:%d" % get_instance_id()
+
+
 func _exit_tree() -> void:
+	# The room changed or the app quit with a film still running: the server is told where it stood.
+	if is_instance_valid(ProgressSync):
+		ProgressSync.media_stopped(_progress_key())
 	if _vlc:
 		_vlc.shutdown()
