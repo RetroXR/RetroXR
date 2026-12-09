@@ -7,7 +7,8 @@
 ## Jellyfin signs a client in with an ACCESS TOKEN, either an API key made in the
 ## server's dashboard (AUTH_KEY: pasted) or the token the server hands back for a
 ## username and password (AUTH_PASSWORD: JellyfinClient.sign_in sends them once and
-## keeps only the token and the account's id). No password is ever kept: a leaked
+## keeps only the token and the account's id), or the token Quick Connect hands back
+## once a signed-in device approves a code (AUTH_QUICK). No password is ever kept: a leaked
 ## token can be revoked from the server, a leaked password cannot.
 class_name JellyfinConfig
 extends RefCounted
@@ -22,6 +23,9 @@ var user_id: String = ""
 var enabled: bool = false
 const AUTH_KEY := "key"
 const AUTH_PASSWORD := "login"
+## Quick Connect: the server shows no password prompt; a code shown here is entered on a
+## device that is already signed in (JellyfinClient.quick_connect).
+const AUTH_QUICK := "quick"
 var auth_mode: String = AUTH_PASSWORD
 ## The account last signed in with. Shown back in its field.
 var username: String = ""
@@ -47,15 +51,15 @@ func is_encrypted() -> bool:
 
 
 ## The Authorization header of every request. `Token` is left out before a sign-in.
-func auth_header() -> String:
+func auth_header(with_token := true) -> String:
 	var value := 'MediaBrowser Client="RetroXR", Device="RetroXR", DeviceId="%s", Version="1.0"' % _id()
-	if not access_token.is_empty():
+	if with_token and not access_token.is_empty():
 		value += ', Token="%s"' % access_token
 	return "Authorization: " + value
 
 
-func auth_headers() -> PackedStringArray:
-	return PackedStringArray([auth_header()])
+func auth_headers(with_token := true) -> PackedStringArray:
+	return PackedStringArray([auth_header(with_token)])
 
 
 func _id() -> String:
@@ -82,7 +86,7 @@ func load_config() -> void:
 	user_id = JsonStore.get_string(data, "user_id", "")
 	enabled = JsonStore.get_bool(data, "enabled", false)
 	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_PASSWORD)
-	if auth_mode != AUTH_KEY:
+	if auth_mode != AUTH_KEY and auth_mode != AUTH_QUICK:
 		auth_mode = AUTH_PASSWORD
 	username = JsonStore.get_string(data, "username", "")
 	device_id = JsonStore.get_string(data, "device_id", "")

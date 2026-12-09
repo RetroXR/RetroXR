@@ -13,6 +13,8 @@
 ##   art/    the album's pictures go on the labels a shell draws: the game's, and a mod's (xenu.cassette wears the
 ##           same model, LabelA / LabelB), filling the label with its window cut out; only a cassette with no shell
 ##           labels at all gets the old stand-in quads, which on the model shrank the picture and hid the window
+##   fill/   a cover that does not reach the label's edges (a square one on a wide label) has them filled with a
+##           darkened blur of itself, not bare paper; one that is already the label's shape is left as it is
 ##   name/   RetroXR's own label fits the album's name as approved: one line, brackets dropped to stay on one, two
 ##           even lines (three on an LP), then cut with "..." at the smallest size; every line inside its box
 extends "res://Tests/test_suite.gd"
@@ -32,7 +34,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			_only = arg.split("=")[1]
-	for c: Array in [["shell", _t_shell], ["tape", _t_tape], ["mod", _t_mod], ["art", _t_art], ["name", _t_name]]:
+	for c: Array in [["shell", _t_shell], ["tape", _t_tape], ["mod", _t_mod], ["art", _t_art], ["fill", _t_fill], ["name", _t_name]]:
 		if not _only.is_empty() and not String(c[0]).begins_with(_only):
 			continue
 		await (c[1] as Callable).call()
@@ -53,6 +55,24 @@ func _cassette(progress: float = 0.0) -> AudioCassette:
 	_spawned.append(t)
 	t.global_position = Vector3(_spawned.size() * 0.3, 1, 0)
 	return t
+
+
+func _t_fill() -> void:
+	var paper := Color(0.9, 0.88, 0.8)
+	var square := Image.create(200, 200, false, Image.FORMAT_RGBA8)
+	square.fill(Color(0.8, 0.1, 0.1))
+	var label := Vector2(0.08, 0.03)
+	var out := CompactCassette.fit_on_paper(ImageTexture.create_from_image(square), label, paper).get_image()
+	_ok(out.get_width() == 512 and absi(out.get_height() - roundi(512 * 0.03 / 0.08)) <= 1, "fill/ the label's own proportions")
+	var edge := out.get_pixel(4, out.get_height() / 2)
+	var middle := out.get_pixel(out.get_width() / 2, out.get_height() / 2)
+	_ok(edge.r > edge.g * 2.0 and edge.r < middle.r - 0.1, "fill/ the band beside a square cover is its own red, darkened, not paper", str(edge))
+	_ok(not edge.is_equal_approx(paper) and edge != Color(0.8, 0.1, 0.1), "fill/ and not the paper's cream nor the cover's own red")
+	_ok(absf(middle.r - 0.8) < 0.02 and absf(middle.g - 0.1) < 0.02, "fill/ the cover itself stays sharp at the middle", str(middle))
+	var wide := Image.create(512, 192, false, Image.FORMAT_RGBA8)
+	wide.fill(Color(0.1, 0.1, 0.8))
+	var same := ImageTexture.create_from_image(wide)
+	_ok(CompactCassette.fit_on_paper(same, label, paper) == same, "fill/ a picture already the label's shape is used as it is")
 
 
 func _wait(frames: int) -> void:
