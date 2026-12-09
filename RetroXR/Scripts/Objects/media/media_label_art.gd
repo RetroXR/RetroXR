@@ -13,6 +13,10 @@ extends RefCounted
 ## An album that is a FOLDER takes `cover`/`folder`/`front`/`album` for side A and
 ## `back` for side B from inside it, or `Folder.png` / `Folder B.png` beside it.
 ## A medium with no side B shows side A on both, as a pressing with one design.
+##
+## TODO (not now): a film or a song with no picture beside it could be scraped -- TMDB for films and series, a
+## music database for albums -- and written here as `Name.png`, as RemoteArt writes a media server's own pictures.
+## It would plug in at ScrapeQueue._run_item and RomLibrary.scan_videos; nothing here would change.
 
 const EXTENSIONS: Array[String] = ["png", "jpg", "jpeg", "webp"]
 const ALBUM_FRONT_STEMS: Array[String] = ["cover", "folder", "front", "album"]

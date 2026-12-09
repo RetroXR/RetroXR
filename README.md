@@ -76,6 +76,19 @@ Comics and PDFs read page by page from the server; a CBZ can be kept on the devi
 are downloaded. Komga only serves books it has analysed: scan a library in Komga if a book is
 missing. The server URL and key are in `komga_config.json` beside `kavita_config.json`.
 
+To play from **Jellyfin** (films, series, music) or a **Subsonic-API server** such as Navidrome (music):
+
+1. Open **OPTIONS > Connectors > Jellyfin** (or **Subsonic**) and switch it on.
+2. Enter the server URL and sign in with your username and password (Jellyfin also takes an API
+   key). RetroXR keeps only the token (Subsonic: a salt and a token), never the password.
+3. Open the **Videos**, **DVDs**, **Cassettes** or **CDs** tab and pick **Jellyfin** or **Subsonic**
+   beside "On this device".
+
+A film becomes a VHS tape or a DVD in its case; an album or playlist a CD or a cassette. A series, a
+season or a long album is cut by running time into as many tapes, discs or cassettes as it takes, and
+discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
+carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
+
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
 book from a Kavita library of the Manga type starts out right to left.

@@ -99,9 +99,17 @@ static func problem(path: String) -> String:
 	return "%s is not signed in. Set it up in OPTIONS > Connectors > %s." % [name, name]
 
 
+## A probe's own configuration, in memory only (DevTools/net/media_server_live_probe): when set, the
+## player's saved one is not read, so a real server can be tried with nothing written to disk.
+static var live_jellyfin: JellyfinConfig = null
+static var live_subsonic: SubsonicConfig = null
+
+
 ## The configuration, read again when its file changed (a deck asks per track: the
 ## load is logged, so it is not made every time).
 static func jellyfin_config() -> JellyfinConfig:
+	if live_jellyfin != null:
+		return live_jellyfin
 	var stamp := FileAccess.get_modified_time(JellyfinConfig.config_path())
 	if _jellyfin == null or stamp != _jellyfin_stamp:
 		_jellyfin = JellyfinConfig.new()
@@ -111,6 +119,8 @@ static func jellyfin_config() -> JellyfinConfig:
 
 
 static func subsonic_config() -> SubsonicConfig:
+	if live_subsonic != null:
+		return live_subsonic
 	var stamp := FileAccess.get_modified_time(SubsonicConfig.config_path())
 	if _subsonic == null or stamp != _subsonic_stamp:
 		_subsonic = SubsonicConfig.new()
