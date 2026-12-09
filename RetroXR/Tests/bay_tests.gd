@@ -1034,7 +1034,7 @@ func _group_floppy() -> void:
 		_ok(MediaDimensions.uses_floppy(sid)
 				and MediaDimensions.cart_size(sid) == MediaDimensions.FLOPPY_525_SIZE,
 			"floppy/%s is a 5.25 in floppy machine" % sid)
-	for sid: String in ["dos", "pc98", "x1", "vic20", "amiga"]:
+	for sid: String in ["dos", "pc98", "x1", "amiga"]:
 		_ok(MediaDimensions.cart_size(sid) == MediaDimensions.FLOPPY_SIZE,
 			"floppy/%s keeps the 3.5 in disk" % sid)
 

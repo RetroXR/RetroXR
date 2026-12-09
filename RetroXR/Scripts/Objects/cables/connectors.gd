@@ -32,10 +32,12 @@ const LABELS := {
 	# plug onto the cassette port's 12-way edge, the 1541's into the serial port.
 	"cbm_cassette": "a Commodore cassette (12-way edge) plug",
 	"cbm_serial": "a 6-pin DIN serial plug",
-	# The Commodore 64's own (mods: xenu.c64): its power supply's 7-pin DIN and its
-	# 8-pin AUDIO/VIDEO DIN.
-	"c64_power_plug": "a Commodore 64 power plug (7-pin DIN)",
+	# The Commodore 64's own (mods: xenu.c64): its power supply's 7-pin DIN (the VIC-20
+	# CR's too: the id stays the 64's, saves and mods name it) and its 8-pin AUDIO/VIDEO
+	# DIN; the VIC-20's 5-pin (180 degrees) VIDEO DIN (mods: xenu.vic20).
+	"c64_power_plug": "a Commodore power plug (7-pin DIN)",
 	"c64_av_plug": "a Commodore 64 A/V plug (8-pin DIN)",
+	"vic20_av_plug": "a VIC-20 A/V plug (5-pin DIN)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
@@ -262,6 +264,8 @@ const CONTROLLER_PORTS := {
 	# works in it, a Sega pad for the stick and its first button, and the 64's own
 	# joysticks in an Atari.
 	"c64": "de9_controller",
+	# The VIC-20's one CONTROL PORT is the same Atari port (the 64 took it from the VIC).
+	"vic20": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and

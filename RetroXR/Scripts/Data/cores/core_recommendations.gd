@@ -374,6 +374,10 @@ const RECOMMENDED := {
 		"core": "fuse",
 		"why":  "The only ZX Spectrum core here",
 	},
+	"vic20": {
+		"core": "vice_xvic",
+		"why":  "The VICE build for the VIC-20, and the only VIC-20 core here",
+	},
 	"c64": {
 		"core": "vice_x64sc",
 		"why":  "The cycle-accurate VICE build; plain x64 trades that accuracy for speed neither platform needs",

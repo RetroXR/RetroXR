@@ -334,6 +334,8 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/dreamcast_broadband_adapter.gd"),
 	preload("res://Scripts/Data/systems/expansions/c1541.gd"),
 	preload("res://Scripts/Data/systems/expansions/c64_datasette.gd"),
+	preload("res://Scripts/Data/systems/expansions/vic20_1541.gd"),
+	preload("res://Scripts/Data/systems/expansions/vic20_datasette.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -351,6 +353,7 @@ const _ORDER: Array = [
 	"gamecube_broadband_adapter", "ps2_network_adapter", "game_boy_player",
 	"dreamcast_modem", "dreamcast_broadband_adapter",
 	"c1541", "c64_datasette",
+	"vic20_1541", "vic20_datasette",
 ]
 
 

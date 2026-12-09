@@ -35,6 +35,8 @@ const TAPE_SIZE := Vector3(0.1004, 0.0638, 0.012)
 ## 20.1). A system not listed takes the generic cartridge.
 const CART_SIZES := {
 	"c64": Vector3(0.06847, 0.08887, 0.0201),
+	# The VIC-20's: Commodore's wide shell (RetroXR-models commodore/vic20/cart: 138 x 78 x 15).
+	"vic20": Vector3(0.138, 0.078, 0.015),
 }
 
 ## Per-system extension -> kind. Only what differs from the system's default needs a
@@ -51,6 +53,20 @@ const CART_SIZES := {
 const EXTENSIONS := {
 	"c64": {
 		"crt": KIND_CART, "bin": KIND_CART,
+		"20": KIND_CART, "40": KIND_CART, "60": KIND_CART, "70": KIND_CART,
+		"80": KIND_CART, "a0": KIND_CART, "b0": KIND_CART,
+		"tap": KIND_TAPE, "t64": KIND_TAPE,
+		"d64": KIND_FLOPPY_525, "d71": KIND_FLOPPY_525, "d80": KIND_FLOPPY_525,
+		"d82": KIND_FLOPPY_525, "g64": KIND_FLOPPY_525, "g41": KIND_FLOPPY_525,
+		"x64": KIND_FLOPPY_525, "nib": KIND_FLOPPY_525, "nbz": KIND_FLOPPY_525,
+		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
+		"d81": KIND_FLOPPY,
+	},
+	# The VIC-20 (xvic's formats), read as the 64's: its cartridges are the raw dumps
+	# named for the address they sit at (.20 ... .b0, No-Intro's VIC-20 set) and .crt;
+	# tapes for the Datasette; the 1540/1541's 5.25-inch disks; a bare program from disk.
+	"vic20": {
+		"crt": KIND_CART, "bin": KIND_CART, "rom": KIND_CART,
 		"20": KIND_CART, "40": KIND_CART, "60": KIND_CART, "70": KIND_CART,
 		"80": KIND_CART, "a0": KIND_CART, "b0": KIND_CART,
 		"tap": KIND_TAPE, "t64": KIND_TAPE,

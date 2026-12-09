@@ -129,6 +129,7 @@ const _ROWS := {
 	# The 1541's own supply is inside it: an IEC C14 inlet on its back, the room's
 	# Power Cord going in. Off, the 64 runs without it (ExpansionPower.dead_unit).
 	"c1541":                    {"inlet": "c14"},
+	"vic20_1541":               {"inlet": "c14"},
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.
 	"sega_cd":                  {"inlet": "dc", "takes": "5.5x2.1", "brick": "sega_mk1602_adapter"},
 	# The Disk System's drive: its HVC-025 (plug UNVERIFIED) or six C cells, in a bay

@@ -3154,8 +3154,13 @@ func _group_spawn_form() -> void:
 			"a0": "cart", "b0": "cart", "A0": "cart"},
 		"form/a C64 raw cartridge dump (.bin, .a0, .60 ...) is a cartridge")
 	_eq([MediaForm.kind_for("snes", "/roms/snes/Game.tap"), MediaForm.kind_for("psx", "/roms/psx/Game.crt"),
-			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("vic20", "/roms/vic20/Game.tap")],
+			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("msx", "/roms/msx/Game.tap")],
 		["cart", "disc", "floppy", "floppy"], "form/other systems keep their one medium whatever the file")
+	_eq([MediaForm.kind_for("vic20", "/roms/vic20/Gorf (USA).a0"), MediaForm.kind_for("vic20", "/roms/vic20/Game.crt"),
+			MediaForm.kind_for("vic20", "/roms/vic20/Game.tap"), MediaForm.kind_for("vic20", "/roms/vic20/Game.d64"),
+			MediaForm.kind_for("vic20", "/roms/vic20/Game.prg")],
+		["cart", "cart", "tape", "floppy525", "floppy525"],
+		"form/the VIC-20 reads its files as the 64 does: cartridge dumps, tapes, 1541 disks")
 	_eq([SpawnForm.is_disc("c64", "/roms/c64/Game.d64"), SpawnForm.is_disc("c64", "/roms/c64/Game.tap")],
 		[false, false], "form/no C64 piece is a disc")
 	var m3u_dir := OS.get_user_data_dir().path_join("spawn_form_m3u")

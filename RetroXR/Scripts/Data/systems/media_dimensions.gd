@@ -146,12 +146,14 @@ const FLOPPY_525_SIZE := Vector3(0.1333, 0.1333, 0.0016)
 ##
 ## Left on the 3.5-inch disk, and why: DOS is mixed (11 titles on 5.25, 7 on 3.5,
 ## and CDs), the PC-98 is mostly 3.5 (13 of 18), the X1 has no disk art there at
-## all, and the VIC-20's games are cartridges and tapes.
+## all. The VIC-20 is here for its 1540/1541's disks; its cartridges and tapes are
+## MediaForm.EXTENSIONS' own rows.
 const FLOPPY_525_SYSTEMS: Dictionary = {
 	"apple2": true,
 	"atari800": true,
 	"c64": true,
 	"commodore_c128": true,
+	"vic20": true,
 	"pc88": true,
 	"x68000": true,
 }
