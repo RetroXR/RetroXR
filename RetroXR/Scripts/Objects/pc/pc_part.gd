@@ -1,0 +1,197 @@
+## PcPart — one part of a modular PC (docs/dev/pc.md, Phase 3): a board, a processor, a memory stick,
+## a card, a drive or a hard disk, a pickable of its own with a PcPartCatalog row.
+##
+## ONE class for all of them: what a part IS is its row (`part_id`, saved), and what it can hold is its
+## kind. A BOARD carries the sockets the others go in -- a processor socket, memory slots, card slots,
+## each a snap zone in ScenePersistence.MOD_ZONE_GROUP so a save keeps what is in it -- and the case
+## carries the seats the board, the drives and the disks go in (RetroSystemModelPCModular). Nothing
+## here decides what the machine is: PcBuild reads the rows off what is seated.
+##
+## Frame: the part's ORIGIN is where it seats and its +Y is up out of the socket (a card's edge
+## connector, a stick's pins, a board's PCB), so a zone with an identity turn holds it standing; a
+## drive's is its middle with the FRONT +Z. PcPartLook.body_center says where the body stands from it.
+class_name PcPart
+extends XRToolsPickable
+
+const SNAP_ZONE_SCENE := preload("res://addons/godot-xr-tools/objects/snap_zone.tscn")
+
+## Every part joins this; and "pc_part_<kind>" for its kind (a zone requires the kind it takes), and "pc_part_card"
+## for the three kinds of card, which share a slot.
+const GROUP := "pc_part"
+const CARD_GROUP := "pc_part_card"
+
+## How close a part is let go to its socket to be taken by it.
+const CAPTURE := 0.05
+
+## What a part is: a PcPartCatalog id. Set BEFORE it enters the tree: the body is built from it in _ready.
+@export var part_id := ""
+
+## Something seated in, or taken out of, one of this board's sockets (the case watches a seated board).
+signal parts_changed
+
+var _zones: Array[XRToolsSnapZone] = []
+var _kind := ""
+
+
+static func group_of_kind(kind: String) -> String:
+	return "pc_part_" + kind
+
+
+func _ready() -> void:
+	_kind = PcPartCatalog.kind_of(part_id)
+	_build()
+	super._ready()
+	add_to_group("spawned")
+	add_to_group(GROUP)
+	if not _kind.is_empty():
+		add_to_group(group_of_kind(_kind))
+		if PcPartCatalog.CARDS.has(_kind):
+			add_to_group(CARD_GROUP)
+
+
+func kind() -> String:
+	return _kind
+
+
+func label() -> String:
+	return PcPartCatalog.label_of(part_id)
+
+
+func _build() -> void:
+	var r := PcPartCatalog.row(part_id)
+	if r.is_empty():
+		push_warning("[PcPart] no part '%s' in PcPartCatalog -- an empty body" % part_id)
+		return
+	var size: Vector3 = r["size"]
+	mass = clampf(size.x * size.y * size.z * 900.0, 0.03, 1.2)
+	var centre := PcPartLook.body_center(_kind, size)
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col == null:
+		col = CollisionShape3D.new()
+		col.name = "CollisionShape3D"
+		add_child(col)
+	var box := BoxShape3D.new()
+	box.size = size
+	col.shape = box
+	col.position = centre
+	# What a hand's ray finds: the same box, a little fatter, so a thin card is not a pixel to aim at.
+	var pointer := get_node_or_null("PointerArea") as CollisionObject3D
+	if pointer != null:
+		var hit := CollisionShape3D.new()
+		var fat := BoxShape3D.new()
+		fat.size = size + Vector3(0.012, 0.012, 0.012)
+		hit.shape = fat
+		hit.position = centre
+		pointer.add_child(hit)
+	var look := Node3D.new()
+	look.name = "Look"
+	add_child(look)
+	PcPartLook.build(look, part_id)
+	if _kind == "board":
+		_build_board_sockets(r)
+	print("[PcPart] built %s (%s, %.0f x %.0f x %.0f mm)" % [part_id, _kind, size.x * 1000.0, size.y * 1000.0, size.z * 1000.0])
+
+
+# ── a board's sockets ───────────────────────────────────────────────────────────────────────
+
+func _zone(zone_name: String, at: Vector3, basis: Basis, require: String, accepts: Callable) -> XRToolsSnapZone:
+	var zone := SNAP_ZONE_SCENE.instantiate() as XRToolsSnapZone
+	zone.name = zone_name
+	# A save keeps what is in it (ScenePersistence: a zone in this group has its occupant recorded as attached).
+	zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
+	zone.snap_require = require
+	zone.snap_filter = accepts
+	zone.grab_distance = CAPTURE
+	add_child(zone)
+	zone.transform = Transform3D(basis, at)
+	zone.has_picked_up.connect(func(_p: Node3D) -> void: _on_parts_changed(zone_name, true))
+	zone.has_dropped.connect(func() -> void: _on_parts_changed(zone_name, false))
+	_zones.append(zone)
+	return zone
+
+
+func _build_board_sockets(r: Dictionary) -> void:
+	_zone("Cpu", PcCaseLayout.cpu_socket_at(), Basis.IDENTITY, group_of_kind("cpu"), _accepts_cpu)
+	for i in int(r["ram_slots"]):
+		_zone("Ram%d" % i, PcCaseLayout.ram_slot_at(i), PcCaseLayout.ram_basis(), group_of_kind("ram"), _accepts_ram)
+	var slots: Array = r["slots"]
+	for i in slots.size():
+		var bus := str(slots[i])
+		_zone("Slot%d" % i, PcCaseLayout.card_slot_at(i), Basis.IDENTITY, CARD_GROUP, _accepts_card.bind(bus))
+
+
+func _accepts_cpu(obj: Node3D) -> bool:
+	var part := obj as PcPart
+	if part == null:
+		return false
+	var classes: Array = PcPartCatalog.field(part_id, "cpu_classes", [])
+	return classes.has(PcPartCatalog.field(part.part_id, "cpu_class", ""))
+
+
+func _accepts_ram(obj: Node3D) -> bool:
+	var part := obj as PcPart
+	return part != null and PcPartCatalog.field(part.part_id, "ram_kind", "") == PcPartCatalog.field(part_id, "ram_kind", "x")
+
+
+## A slot of `bus` takes a card of that bus; one video and one sound card at most (the build reads the first of each,
+## and a second would sit in a slot doing nothing the player can see), one Voodoo.
+func _accepts_card(obj: Node3D, bus: String) -> bool:
+	var part := obj as PcPart
+	if part == null or str(PcPartCatalog.field(part.part_id, "bus", "")) != bus:
+		return false
+	var kind := part.kind()
+	for held: PcPart in seated_parts():
+		if held != part and held.kind() == kind:
+			return false
+	return true
+
+
+func _on_parts_changed(zone_name: String, seated: bool) -> void:
+	print("[PcPart] %s: %s %s" % [part_id, zone_name, "filled" if seated else "emptied"])
+	parts_changed.emit()
+
+
+## The sockets take parts and give them up only while the case is open (RetroSystemModelPCModular): a closed one
+## keeps its insides, and everything seated in them with it.
+func set_sockets_enabled(on: bool) -> void:
+	for zone: XRToolsSnapZone in _zones:
+		zone.enabled = on
+		var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+		if held != null:
+			held.enabled = on
+
+
+## Every part seated in this board's sockets.
+func seated_parts() -> Array[PcPart]:
+	var out: Array[PcPart] = []
+	for zone: XRToolsSnapZone in _zones:
+		var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+		if held != null:
+			out.append(held)
+	return out
+
+
+## The zone named `zone_name` ("Cpu", "Ram0", "Slot2"), or null.
+func socket(zone_name: String) -> XRToolsSnapZone:
+	for zone: XRToolsSnapZone in _zones:
+		if zone.name == zone_name:
+			return zone
+	return null
+
+
+func sockets() -> Array[XRToolsSnapZone]:
+	return _zones
+
+
+## What this BOARD has in it, as a PcBuild build (its own id as the board). Drives belong to the case.
+func installed_build() -> Dictionary:
+	var build := PcBuild.make(part_id)
+	for held: PcPart in seated_parts():
+		match held.kind():
+			"cpu":
+				build["cpu"] = held.part_id
+			"ram":
+				(build["ram"] as Array).append(held.part_id)
+			"video", "voodoo", "sound":
+				(build["cards"] as Array).append(held.part_id)
+	return build
