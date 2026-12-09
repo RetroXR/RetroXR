@@ -1,0 +1,114 @@
+# Media servers: Jellyfin and Subsonic / Navidrome
+
+Films, series and music from a server become **tapes, discs, cassettes and CDs** in the room.
+Added 2026-12-09. Books (Kavita, Komga) are `books.md`'s; this is the other half.
+
+## Where things are
+
+| what | where |
+|---|---|
+| connection (URL, token, quality) | OPTIONS > Connectors > Jellyfin / Subsonic (`options_view.gd` `_build_jellyfin_options`), `JellyfinConfig` / `SubsonicConfig` (`<roms root>/jellyfin_config.json`, `subsonic_config.json`) |
+| HTTP | `JellyfinClient`, `SubsonicClient` (`Scripts/Data/jellyfin/`, `subsonic/`), on `KavitaClient._raw` (no redirects, so a token never goes to another host) |
+| what a library holds | `JellyfinCatalog`, `SubsonicCatalog` (`Scripts/Data/media_server/`): plain item Dictionaries (shape in `JellyfinCatalog`'s header) |
+| a remote item as a path | `RemoteMedia`: `jellyfin://video/<id>`, `jellyfin://audio/<id>`, `subsonic://song/<id>` |
+| cutting by time | `MediaSplitter` (pure), `RemoteCarriers.plan/build` |
+| pictures | `RemoteArt` (one slot table, both servers) |
+| keeping a copy | `RemoteDownloads` |
+| boxed sets | `MediaSets`, `spawn_menu_controller._spawn_media_case(..., set_paths)` |
+| the menu | `MediaServerBrowser` on the Videos, DVDs, Cassettes, CDs tabs (`spawn_view._populate_media_tab`, chips On this device / Jellyfin / Subsonic, pref `AppPrefs.media_sides`) |
+| mods | `ModApi.media_servers()` -> `ModMediaServers` |
+| netplay | `object_sync.gd`: `remote_manifest` (inline manifest, items only) |
+
+## The one mechanism
+
+**An item is a scheme, resolved when it PLAYS, never a URL with a token in it.** `RemoteMedia.playable(path)`
+builds the URL from the CURRENT config (Jellyfin `api_key=`, Subsonic `u/t/s`: libVLC cannot send a header
+and `VlcPlayer.set_media_options` allows no custom one). The token is therefore in no save, no netplay
+snapshot, no manifest and no log.
+
+**A carrier is a local extended-M3U manifest** under `user://remote_media/<hash>/<Title>.m3u`:
+`#PLAYLIST:`, `#EXTINF:<seconds>,<title>`, the scheme entries, `#SIDE B` for a tape. The object's own
+`video_path` / `dvd_path` / `album_path` holds that path, so **save/restore, labels (`MediaTokens.label_of` =
+the file name), the VCR's multi-recording tape, `music_sides` and the tile baker work unchanged**. `RomLibrary`'s
+playlist code keeps entries that `RemoteMedia.is_remote` (it used to drop anything with `://`), `MusicLengths`
+learns lengths from `#EXTINF`, and the three play sites (`VCRPlayer._open_recording`, `RetroAudioPlayer.play`,
+`DVDPlayer.play`) call `playable()` and show a readable message when the server is not set up. A remote
+entry weighs its SECONDS, not its bytes (a URL has none), in `VCRPlayer._ensure_recordings` and
+`RetroAudioPlayer.album_progress`.
+
+**The cut is by running time, never file size** (`MediaSplitter`): VHS T-120/160/180 SP minus 5 minutes
+(fewest tapes, then least tape, ONE length for the whole set), DVD 180 minutes, CD 80, cassette C120
+(2 x 60, cut as evenly as can be). An episode or a track is never cut; an over-long item is a carrier alone.
+Titles: "Show - Season 1 - Tape 2 of 5" (`MediaSplitter.part_title`).
+
+**Two buttons on a row: stream and download.** Stream spawns the object holding the manifest (nothing comes
+down). Download keeps the ORIGINAL files in the library laid out as the same carriers
+(`RemoteDownloads`: a film `<videos>/<Title>.<ext>` + its picture; a season a folder and a playlist per tape;
+an album a folder with `cover.png`), so chapters/menus/subtitles a file holds are kept, and the result is an
+ordinary local item. `.part`, disk-space check, an `Activity` job per title (`<server>:dl:<id>`).
+
+## Pictures (`RemoteArt`)
+
+One fallback chain per slot, the same table for both servers. A slot with NO candidate writes no file, and the
+object's own painted label (`MediaLabelPainter`) stands in: nothing is blank. A season/episode with no
+picture of its own wears its show's. Server bytes are sniffed (PNG/JPEG/WebP), never trusted to match a name.
+
+| carrier | slot (sidecar) | Jellyfin, in order | Subsonic |
+|---|---|---|---|
+| VHS | face `Name.png` | Thumb, Backdrop + Logo laid on it, Primary on a painted ground | - |
+| VHS | spine `Name spine.png` | Logo, Banner | - |
+| DVD | front | Box, Primary | - |
+| DVD | back `Name back.png` | BoxRear, Backdrop darkened | - |
+| DVD | spine | Logo, Banner | - |
+| CD / cassette | front (side A; B shows A) | Primary | `coverArt` id of the item's own JSON (never made up) |
+
+No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQueue._run_item`, `RomLibrary.scan_videos`.
+
+## Boxed sets
+
+`MediaSets`: the smallest keep (DVD: single/double/triple/multi5) or jewel (CD: single/double/fatbox4) case with a
+seat per disc; a set bigger than the biggest case is split EVENLY over boxes ("Big (Box 1 of 2)"). The discs are
+separate objects named for themselves ("Show - Season 1 - Disc 2 of 3", `RetroGameCase._spawn_media_disc`).
+`media_sets_tests` checks every variant the table names has that many seats in its own contract.
+**Tapes and cassettes of a set spawn loose; the disc binder (pages, two discs a page) and a VHS slipcase /
+cassette box are NOT built.**
+
+## Netplay
+
+A carrier is a manifest of items, so the host sends its small text inline (`remote_manifest`) and **hashes and
+serves nothing**. A peer takes in only the lines that are items of a server (`RemoteMedia.clean_manifest_text`:
+a file path or an address the host names is dropped, so a manifest cannot make a peer read a file or fetch a URL
+of the host's choosing) and resolves them against ITS OWN server config. A peer without that server sees the
+"not signed in" message when it plays. Pictures are not sent: a peer's carrier wears the painted label.
+(`PEER_PATH_FIELDS` still lacks `dvd_path` and `album_path`: older, not changed here.)
+
+## Mods
+
+`xargon.jellyfin` (decoder) and `xargon.subsonic` (hi-fi) stay separate mods. On a RetroXR that has
+`api.has_method("media_servers")` they attach to the central connection (`ModMediaServers`: kinds,
+is_configured, server_url, path builders, `stream_url` for playing NOW, `plan`, `make_manifest`; never the token
+or the password); on an older one they keep their own sign-in. `ModManifest.API_VERSION` is NOT bumped (a bump
+makes an older RetroXR refuse the mod). No `ABSORBED_MODS`, no login import. `docs/modding.md` has the snippet.
+
+## Traps
+
+- A tile bakes its picture from the manifest's mtime; the sidecars are not in the key. Write art first.
+- `MediaLabelArt` reads sidecars when the object is built: art that arrives later is not seen by a built one.
+- Subsonic answers errors as HTTP 200 with `status:"failed"`; `download` must look inside the body.
+- A lambda takes a COPY of a plain local: count through a Dictionary (`RemoteDownloads.download`'s `state`).
+- A `class_name` new to a suite needs `--editor --quit` once, or the suite parse-fails.
+
+## Tests
+
+`remote_media_tests` (paths, manifest round trip, play-time URL, no token in a saved string), `media_splitter_tests`,
+`jellyfin_tests` / `subsonic_tests` (scripted server: catalog, entries, carriers, art slots, downloads),
+`media_sets_tests`, `spawn_menu_tests media_sides/`, `mod_tests media_servers/`, `object_sync_tests remote/`,
+`menu_layout_tests` (five Connectors pages). `DevTools/net/media_server_live_probe` reads the servers' addresses
+and credentials from the environment ONLY (never written to the repo).
+
+## OWED (nothing below has been seen or run)
+
+A real Jellyfin and a real Subsonic/Navidrome, libVLC http streaming on a Quest, what a real library's art looks like
+on the objects, the tab chips/rows/buttons in a headset, the 3D object tiles with server art in the menu (the tabs list
+rows with a flat cover), the disc binder and the tape/cassette boxes, a netplay session with a remote carrier,
+Jellyfin chapters as chapter marks, and the two mods updated to call `media_servers()`.

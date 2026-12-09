@@ -299,6 +299,8 @@ func _make_client() -> ScreenscraperClient:
 
 
 func _run_item(worker: Dictionary, item: Dictionary) -> void:
+	# TODO (not now): films, series and albums are not scraped (no TMDB); a media server supplies its own pictures
+	# (RemoteArt). A scraper for them would be one more kind of item here; see MediaLabelArt's header.
 	var rom := str(item["rom"])
 	var systemid := str(item["systemid"])
 	started.emit(rom, systemid)
