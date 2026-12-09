@@ -1628,7 +1628,7 @@ static func _prune_unknown_types(objects: Array, path: String) -> Array:
 			var ref: Variant = entry[field]
 			if _is_integer(ref) and dropped_ids.has(int(ref)):
 				entry[field] = null
-		for cover_field: String in ["port_covers", "cover_slots"]:
+		for cover_field: String in ["port_covers", "cover_slots", "coin_entries"]:
 			var covers: Variant = entry.get(cover_field)
 			if covers is Dictionary:
 				for socket: Variant in (covers as Dictionary):
@@ -1726,7 +1726,7 @@ static func _entry_validation_error(entry: Dictionary, ids: Dictionary) -> Strin
 			var ref_error := _reference_validation_error(ref, ids)
 			if not ref_error.is_empty():
 				return "expansions member %s" % ref_error
-	for cover_field: String in ["port_covers", "cover_slots"]:
+	for cover_field: String in ["port_covers", "cover_slots", "coin_entries"]:
 		if not entry.has(cover_field):
 			continue
 		if not entry[cover_field] is Dictionary:
@@ -2462,6 +2462,7 @@ func _restore_entry(root: Node, id: int, spawned: Dictionary, entries: Dictionar
 	_restore_articulated_controls(obj, rec.get("articulated", rec.get("hinges", [])))
 	_restore_attachment(root, obj, spawned, rec)
 	_restore_cover_slots(root, obj, spawned, rec)
+	_restore_coin_entries(root, obj, spawned, rec)
 	_restore_cell_slots(root, obj, spawned, rec)
 	_restore_mains_cord(root, obj, spawned, rec)
 
@@ -3356,6 +3357,9 @@ func serialize_node(node: Node, id: int, node_to_id: Dictionary) -> Dictionary:
 		var cover_slots := _cover_slots_field(node, node_to_id)
 		if not cover_slots.is_empty():
 			entry["cover_slots"] = cover_slots
+		var coin_entries := _coin_entries_field(node, node_to_id)
+		if not coin_entries.is_empty():
+			entry["coin_entries"] = coin_entries
 		var cell_slots := _cell_slots_field(node, node_to_id)
 		if not cell_slots.is_empty():
 			entry["cell_slots"] = cell_slots
@@ -3419,6 +3423,33 @@ func _restore_cover_slots(root: Node, obj: Node, spawned: Dictionary, entry: Dic
 		for socket: Variant in (rec as Dictionary):
 			saved[str(socket)] = _resolve_ref(root, spawned, (rec as Dictionary)[socket])
 	CoverSlots.told(obj, saved)
+
+
+## A cabinet's coin entry units (ArcadeCoinEntries): each slot, by its index as a string, and the unit in it, null for one taken
+## out. Written for every machine with entry slots, so a cabinet with no "coin_entries" is one saved before them, and gets fresh units.
+func _coin_entries_field(node: Node, node_to_id: Dictionary) -> Dictionary:
+	var entries := ArcadeCoinEntries.of(node)
+	if entries == null:
+		return {}
+	var refs := {}
+	var units := entries.units()
+	for i: int in units:
+		refs[str(i)] = _ref(node_to_id, units[i] as Node)
+	return refs
+
+
+## Hand a cabinet its units back, whether its doors are built yet or not (ArcadeCoinEntries.told).
+func _restore_coin_entries(root: Node, obj: Node, spawned: Dictionary, entry: Dictionary) -> void:
+	var rec: Variant = entry.get("coin_entries")
+	# A machine saved before it had units is told so all the same (an empty word: each slot gets a fresh unit), as CoverSlots does.
+	if not rec is Dictionary:
+		if obj is RetroSystem:
+			ArcadeCoinEntries.told(obj, {})
+		return
+	var saved := {}
+	for k: Variant in (rec as Dictionary):
+		saved[int(str(k))] = _resolve_ref(root, spawned, (rec as Dictionary)[k])
+	ArcadeCoinEntries.told(obj, saved)
 
 
 ## The battery cells in an object's bays (CellSlots): each seat with a cell in it,
@@ -3576,6 +3607,8 @@ static func _save_kind_rows() -> Array:
 		# was given one, is written by serialize_node as anything's is.)
 		[ExpansionCover, "expansion_cover"],
 		[PortCover, "port_cover", &"_port_cover_fields"],
+		# A cabinet's coin entry unit: which coin it is set for. Whether it is on a door comes from the cabinet's "coin_entries".
+		[ArcadeCoinEntry, "arcade_coin_entry", &"_coin_entry_fields"],
 		[Poster, "poster", &"_poster_fields"],
 		[PDFBook, "book", &"_book_fields"],
 		# Which case and whose game; its hinges are articulated controls, and the discs and
@@ -3873,6 +3906,10 @@ func _port_cover_fields(cover: PortCover, _node_to_id: Dictionary) -> Dictionary
 		if kinds.any(func(k: Variant) -> bool: return not str(k).is_empty()):
 			fields["coin_kinds"] = kinds
 	return fields
+
+
+func _coin_entry_fields(unit: ArcadeCoinEntry, _node_to_id: Dictionary) -> Dictionary:
+	return {"coin_kind": unit.coin_kind}
 
 
 func _poster_fields(poster: Poster, _node_to_id: Dictionary) -> Dictionary:
@@ -4787,6 +4824,7 @@ const _LOAD_KINDS := {
 	# expansion bay): which socket it fits and how big it is. Whether it is on a
 	# console comes from that console's "port_covers".
 	"port_cover": &"_load_port_cover",
+	"arcade_coin_entry": &"_load_coin_entry",
 	"poster": &"_load_poster",
 	"book": &"_load_book",
 	# A disc game's case: which case, whose game. Its discs and manual come back attached to it.
@@ -4951,6 +4989,10 @@ func _load_port_cover(data: Dictionary) -> Node3D:
 		if not kinds.is_empty():
 			port_cover.set_meta(ArcadeCabinetFromModel.CASH_KINDS_META, kinds.map(func(k: Variant) -> String: return str(k)))
 	return port_cover
+
+
+func _load_coin_entry(data: Dictionary) -> Node3D:
+	return ArcadeCoinEntry.build(str(data.get("coin_kind", ArcadeCoins.TOKEN)))
 
 
 func _load_poster(data: Dictionary) -> Node3D:

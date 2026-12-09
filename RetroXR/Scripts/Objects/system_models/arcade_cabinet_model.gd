@@ -102,6 +102,25 @@ func _ensure_cash_box() -> void:
 		_cash.take_coins(c)
 
 
+## The coin entry units' slots (ArcadeCoinEntries) behind a generated cabinet's coin doors: each unit's lit entry on its door's plate,
+## its slit where the door's slot is, its mechanism through the panel behind; the door's slot follows the slit while one is in. The
+## form's currency is its spec's "coin" (ArcadeCoins kind), the RETRO XR token when it names none. A model cabinet builds its own
+## (ArcadeCabinetFromModel); none in a preview, whose cabinet keeps its plain doors. After a morph, for the form's new doors.
+func _build_coin_entries() -> void:
+	if not is_inside_tree() or get_viewport() != get_tree().root or find_child("FromModel", true, false) != null:
+		return
+	var host := CoverSlots.host_of(self)
+	if host == null:
+		return
+	var entries := ArcadeCoinEntries.on(host)
+	var kind := str(_form_spec.get("coin", ArcadeCoins.TOKEN))
+	entries.default_kind = kind if ArcadeCoins.has_kind(kind) else ArcadeCoins.TOKEN
+	var seat := Transform3D(Basis.IDENTITY, Vector3(-ArcadeCoinEntry.SLIT.x, 0.045, 0.006))
+	for door in _coins:
+		if is_instance_valid(door) and str(door.name).begins_with("CoinDoor"):
+			entries.build(door.player, door, seat, door, true)
+
+
 ## Find the modules by type and attach the ones not attached yet (all of them on the first call; after a
 ## morph, the form's new ones: the bay and the composite input stay as they were).
 func _collect_modules() -> void:
@@ -999,6 +1018,7 @@ func attach_to_host(host: Node3D) -> void:
 	_input = ArcadeInput.new()
 	_input.name = "ArcadeInput"
 	host.add_child(_input)
+	_build_coin_entries.call_deferred()
 	var coins: Array = []
 	for c in _coins:
 		coins.append(c)
@@ -1234,6 +1254,10 @@ func morph_to(spec: Dictionary) -> void:
 			c.set_attached(false)
 	if host != null and host.has_method("before_cabinet_form"):
 		host.call("before_cabinet_form")
+	# The coin entry units on the doors about to go are held, for the doors built again (ArcadeCoinEntries).
+	var entries := ArcadeCoinEntries.of(host)
+	if entries != null:
+		entries.hold_units()
 	for child in get_children():
 		if child.has_meta(ArcadeCabinetBuilder.FORM_META):
 			remove_child(child)
@@ -1245,6 +1269,7 @@ func morph_to(spec: Dictionary) -> void:
 	_form_spec = spec
 	ArcadeDressing.apply(self, _variant, _form_spec)
 	_collect_modules()
+	_build_coin_entries()
 	_wire_stage_seats()
 	ArcadeShadowBudget.trim(self)
 	_light_marquee(_lit)
@@ -1255,6 +1280,8 @@ func morph_to(spec: Dictionary) -> void:
 		c.apply_profile(_game)
 	for door in _coins:
 		door.set_door_enabled(_game == null or door.player < _game.coin_doors())
+	if entries != null:
+		entries.release_held()
 	if host != null and host.has_method("after_cabinet_form"):
 		host.call("after_cabinet_form")
 	if _input != null:

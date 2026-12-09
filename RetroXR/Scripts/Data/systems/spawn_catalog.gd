@@ -61,6 +61,11 @@ const _ARCADE_BAY_ROWS: Array = [
 		"variants": ArcadeCoins.QUARTER_VARIANTS},
 	{"kind": "peripheral", "label": "100 Yen Coin", "spawn": "coin_jp_100yen",
 		"variants": ArcadeCoins.YEN_VARIANTS},
+	# The coin entry units a coin door's slots stand behind, one per currency (ArcadeCoinEntry; the owner, 2026-12-08): opened, a
+	# door's unit lifts off and another goes in. A mod's coin adds its own row (ModApi.add_coin).
+	{"kind": "peripheral", "label": "Coin Entry: US Quarter", "spawn": "coin_entry:us_quarter"},
+	{"kind": "peripheral", "label": "Coin Entry: 100 Yen", "spawn": "coin_entry:jp_100yen"},
+	{"kind": "peripheral", "label": "Coin Entry: RETRO XR Token", "spawn": "coin_entry:token"},
 ]
 
 ## A NAOMI card's: the NAOMI's own boards and parts and the leads above that a NAOMI takes (the JAMMA cable and the
@@ -88,6 +93,11 @@ const _NAOMI_ROWS: Array = [
 		"variants": ArcadeCoins.QUARTER_VARIANTS},
 	{"kind": "peripheral", "label": "100 Yen Coin", "spawn": "coin_jp_100yen",
 		"variants": ArcadeCoins.YEN_VARIANTS},
+	# The coin entry units a coin door's slots stand behind, one per currency (ArcadeCoinEntry; the owner, 2026-12-08): opened, a
+	# door's unit lifts off and another goes in. A mod's coin adds its own row (ModApi.add_coin).
+	{"kind": "peripheral", "label": "Coin Entry: US Quarter", "spawn": "coin_entry:us_quarter"},
+	{"kind": "peripheral", "label": "Coin Entry: 100 Yen", "spawn": "coin_entry:jp_100yen"},
+	{"kind": "peripheral", "label": "Coin Entry: RETRO XR Token", "spawn": "coin_entry:token"},
 ]
 
 ## Cards whose machine is a board that goes into a cabinet: the card offers no stand-in console (the "Primitive

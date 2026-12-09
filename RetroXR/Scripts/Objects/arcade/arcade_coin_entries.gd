@@ -1,0 +1,278 @@
+## ArcadeCoinEntries — a cabinet's coin entry units (ArcadeCoinEntry), one to each coin slot: a snap zone on the back of the coin door
+## behind the slot, swinging with the door, and the unit seated in it. One node per cabinet, "CoinEntries", on the machine (the
+## spawned RetroSystem), so it outlives its form's doors.
+##
+## Who seeds a unit, as CoverSlots does for covers. On a cabinet spawned fresh, every slot gets a unit of the cabinet's own currency
+## (default_kind: a US cabinet's quarter, the RETRO XR token on the Morphing Arcade Cabinet) as it is built. On one being restored
+## (ScenePersistence marks it CoverSlots.RESTORING) the save says (told()): each slot's unit, or null for one taken out; a slot the
+## save does not name (a save from before units) gets a fresh one. A board that turns the cabinet into another (rebuild_system) is
+## such a restore, so the units come across. A form built again in place (RetroSystemModelArcadeCabinet.morph_to) frees its doors:
+## hold_units() first and the doors built again take them back, and release_held() sets down any whose slot the new form has not.
+##
+## A seated unit dresses its slot (ArcadeCoinModule.set_entry): the slot takes coins while one is in and not while none is, and a door
+## that is the form's own (the Morphing cabinet's) moves its slot onto the unit's slit and hides its own lip and label.
+class_name ArcadeCoinEntries
+extends Node
+
+const NODE_NAME := "CoinEntries"
+## Every entry slot is in this group.
+const SLOT_GROUP := &"arcade_coin_entry_slot"
+## How near a unit must be brought to seat: its middle within this of the slot's (the entry's back on the door).
+const GRAB_DISTANCE := 0.06
+## On a restored machine: what its save said about its units (told()).
+const _SAVED := &"coin_entries_saved"
+
+## The currency a slot with no unit of its own gets (ArcadeCoins kind).
+var default_kind := ArcadeCoins.TOKEN
+## index -> its zone, and the door's module whose slot the unit dresses.
+var _slots: Dictionary = {}
+var _modules: Dictionary = {}
+## index -> the unit seated there (kept past a drop only while the drop is being looked at).
+var _units: Dictionary = {}
+## What the save said: index -> unit or null; `_told` false until then.
+var _saved: Dictionary = {}
+var _told := false
+var _settled: Dictionary = {}
+## index -> a unit held while its door is built again (hold_units).
+var _held: Dictionary = {}
+## Units let go by a machine being rebuilt are left as they are (ScenePersistence holds them still for the new one).
+var _rebuilding := false
+
+
+## The machine's CoinEntries, made on first use. `host` is the spawned machine.
+static func on(host: Node) -> ArcadeCoinEntries:
+	var entries := of(host)
+	if entries == null and host != null:
+		entries = ArcadeCoinEntries.new()
+		entries.name = NODE_NAME
+		if host.has_meta(_SAVED):
+			entries._saved = host.get_meta(_SAVED)
+			entries._told = true
+		host.add_child(entries)
+	return entries
+
+
+static func of(host: Node) -> ArcadeCoinEntries:
+	return host.get_node_or_null(NODE_NAME) as ArcadeCoinEntries if host != null else null
+
+
+## ScenePersistence's word on a restored machine's units (index -> unit or null), given whether or not its doors are built yet.
+static func told(host: Node, saved: Dictionary) -> void:
+	if host == null:
+		return
+	host.set_meta(_SAVED, saved)
+	var entries := of(host)
+	if entries != null:
+		entries.restore(saved)
+
+
+## The slot behind door `module`'s coin slot, index `index` (the slot's player order on the cabinet), under `parent` (a node that
+## swings with the door) at `seat` in its frame: the entry's back on the door, +Z out of the door's face. `move_slot`: the module's
+## slot is the door's own and follows the unit's slit. Built once per door: a door built again (a morph) builds it again.
+func build(index: int, parent: Node3D, seat: Transform3D, module: ArcadeCoinModule, move_slot: bool) -> XRToolsSnapZone:
+	var zone := slot(index)
+	if zone != null and zone.get_parent() == parent:
+		return zone
+	zone = CoverSlots.make_zone("CoinEntrySlot%d" % (index + 1), str(ArcadeCoinEntry.GROUP), GRAB_DISTANCE, parent)
+	zone.add_to_group(SLOT_GROUP)
+	zone.transform = seat
+	zone.set_meta(&"move_slot", move_slot)
+	_slots[index] = zone
+	_modules[index] = module
+	_units.erase(index)
+	zone.has_picked_up.connect(_on_seated.bind(index, zone))
+	zone.has_dropped.connect(_on_unseated.bind(index, zone))
+	if module != null:
+		module.set_entry(null, Transform3D.IDENTITY, 0.0, move_slot)
+		if not module.door_toggled.is_connected(_on_door_toggled):
+			module.door_toggled.connect(_on_door_toggled.bind(index))
+	if _held.has(index):
+		var unit := _held[index] as ArcadeCoinEntry
+		_held.erase(index)
+		_settled[index] = true
+		if is_instance_valid(unit):
+			_unhold(unit)
+			unit.global_transform = zone.global_transform
+			zone.pick_up_object(unit)
+			return zone
+	_settle(index)
+	return zone
+
+
+func slot(index: int) -> XRToolsSnapZone:
+	var zone := _slots.get(index) as XRToolsSnapZone
+	return zone if is_instance_valid(zone) and zone.is_inside_tree() else null
+
+
+## The slots' indices, in order.
+func indices() -> Array[int]:
+	var out: Array[int] = []
+	for i: int in _slots:
+		if slot(i) != null:
+			out.append(i)
+	out.sort()
+	return out
+
+
+## Each slot and its unit, null for one taken out: what a save records.
+func units() -> Dictionary:
+	var out := {}
+	for i in indices():
+		out[i] = slot(i).picked_up_object as Node3D
+	return out
+
+
+## The unit in slot `index`, or null.
+func unit_at(index: int) -> ArcadeCoinEntry:
+	var zone := slot(index)
+	return zone.picked_up_object as ArcadeCoinEntry if zone != null else null
+
+
+## The kind every seated unit is set for, "" when they differ or none is in (the cabinet's menu shows it).
+func common_kind() -> String:
+	var out := ""
+	for i in indices():
+		var unit := unit_at(i)
+		if unit == null:
+			continue
+		if out.is_empty():
+			out = unit.coin_kind
+		elif out != unit.coin_kind:
+			return ""
+	return out
+
+
+## The cabinet's menu: every slot set for `kind`, a unit of another kind taken away and one of this put in, an empty slot filled.
+func set_all(kind: String) -> void:
+	if not ArcadeCoins.has_kind(kind):
+		return
+	for i in indices():
+		var zone := slot(i)
+		var unit := zone.picked_up_object as ArcadeCoinEntry
+		if unit != null and unit.coin_kind == kind:
+			continue
+		if unit != null:
+			zone.drop_object()
+			unit.queue_free()
+		CoverSlots.seat_new(zone, ArcadeCoinEntry.build(kind))
+	print("[CoinEntries] %s: every slot set for %s" % [get_parent().name, kind])
+
+
+## The save's word (told()).
+func restore(saved: Dictionary) -> void:
+	_saved = saved
+	_told = true
+	for i in indices():
+		_settle(i)
+
+
+func _settle(index: int) -> void:
+	if _settled.has(index):
+		return
+	var host := get_parent()
+	var restoring := host != null and host.has_meta(CoverSlots.RESTORING)
+	if restoring and not _told:
+		return
+	_settled[index] = true
+	var zone := slot(index)
+	# The save's word is used once: the machine stays marked restoring, and a door built again later (a morph) is not a restore.
+	if restoring and _saved.has(index):
+		var unit: Variant = _saved[index]
+		_saved.erase(index)
+		if unit != null and is_instance_valid(unit) and not (unit as XRToolsPickable).is_picked_up():
+			CoverSlots.seat_saved(zone, unit as Node3D)
+		return
+	_seed.call_deferred(index)
+
+
+func _seed(index: int) -> void:
+	var zone := slot(index)
+	if zone == null or zone.has_snapped_object():
+		return
+	CoverSlots.seat_new(zone, ArcadeCoinEntry.build(default_kind))
+
+
+## Before a form's doors go (morph_to): each unit out of its slot and held, still and out of sight, for the door built again.
+func hold_units() -> void:
+	for i in indices():
+		var zone := slot(i)
+		var unit := zone.picked_up_object as ArcadeCoinEntry
+		_settled.erase(i)
+		if unit == null:
+			continue
+		zone.drop_object()
+		_held[i] = unit
+		unit.freeze = true
+		unit.visible = false
+		unit.set_meta(&"held_layer", unit.collision_layer)
+		unit.collision_layer = 0
+	_slots.clear()
+
+
+## After the form is built: a unit whose door the new form has not is set down loose in front of the cabinet.
+func release_held() -> void:
+	var host := get_parent() as Node3D
+	var k := 0
+	for i: int in _held.keys():
+		var unit := _held[i] as ArcadeCoinEntry
+		_held.erase(i)
+		if not is_instance_valid(unit):
+			continue
+		_unhold(unit)
+		if host != null:
+			unit.global_position = host.global_transform * Vector3(-0.15 + 0.1 * k, 0.05, 0.6)
+		k += 1
+
+
+static func _unhold(unit: ArcadeCoinEntry) -> void:
+	unit.visible = true
+	unit.freeze = false
+	if unit.has_meta(&"held_layer"):
+		unit.collision_layer = int(unit.get_meta(&"held_layer"))
+		unit.remove_meta(&"held_layer")
+
+
+## Called by ScenePersistence.rebuild_system on the machine going: its units are left to the rebuild.
+func before_rebuild() -> void:
+	_rebuilding = true
+
+
+func _on_seated(what: Node3D, index: int, zone: XRToolsSnapZone) -> void:
+	var unit := what as ArcadeCoinEntry
+	if unit == null:
+		return
+	_units[index] = unit
+	var module := _modules.get(index) as ArcadeCoinModule
+	if module != null and is_instance_valid(module):
+		module.set_entry(unit, zone.transform, ArcadeCoinEntry.SLIT_LENGTH, bool(zone.get_meta(&"move_slot", false)))
+	_show(index)
+
+
+func _on_unseated(index: int, zone: XRToolsSnapZone) -> void:
+	var unit := _units.get(index) as ArcadeCoinEntry
+	_units.erase(index)
+	var module := _modules.get(index) as ArcadeCoinModule
+	if module != null and is_instance_valid(module):
+		module.set_entry(null, Transform3D.IDENTITY, 0.0, bool(zone.get_meta(&"move_slot", false)))
+	if unit == null or not is_instance_valid(unit) or _rebuilding:
+		return
+	unit.visible = true
+	# The machine deleted with its doors shut: its units go with it.
+	var host := get_parent()
+	if host != null and host.is_queued_for_deletion():
+		unit.queue_free()
+
+
+## A door taken off the front (a game with fewer coin inputs): its unit goes out of sight and its slot takes none.
+func _on_door_toggled(on: bool, index: int) -> void:
+	_show(index)
+	var zone := slot(index)
+	if zone != null:
+		zone.enabled = on
+
+
+func _show(index: int) -> void:
+	var module := _modules.get(index) as ArcadeCoinModule
+	var unit := unit_at(index)
+	if unit != null and module != null and is_instance_valid(module):
+		unit.visible = module.door_enabled()

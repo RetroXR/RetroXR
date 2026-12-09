@@ -608,8 +608,13 @@ func add_peripherals(systemid: String, items: Array) -> bool:
 ##   mass       kilograms (0.0005 to 0.05)
 ##   variants   optional [{id, label}], its designs; the hold menu picks one
 ##   default    optional, the variant a coin with none named is (the first when left out)
+##   entry      optional, its coin entry unit's model (a GLB or scene): the lit entry a coin goes in by and the mechanism behind
+##              it, as a coin door's slot takes it (ArcadeCoinEntry). Its frame: +Z out of the entry's face, X to the right of a
+##              player facing it, the origin at the middle of the entry's back (where it seats on the door), real size in metres.
+##              Left out, the coin's unit is the game's generic one, printed COIN. Either way a "Coin Entry" row is added.
+##   entry_slit optional Vector3, the middle of the entry's slit on its face in that frame (the game's: -0.0086, 0, 0.0025)
 ##
-## A coin whose mod is gone becomes the game's token where a saved cash box holds it.
+## A coin whose mod is gone becomes the game's token where a saved cash box holds it, and its coin entry the token's.
 func add_coin(kind: String, row: Dictionary) -> bool:
 	var err := ArcadeCoins.register_mod_coin(kind, row, id)
 	if not err.is_empty():
@@ -617,8 +622,9 @@ func add_coin(kind: String, row: Dictionary) -> bool:
 	var item := {"label": str(row["label"]), "spawn": ArcadeCoins.MOD_SPAWN_PREFIX + kind}
 	if not (row.get("variants", []) as Array).is_empty():
 		item["variants"] = (row["variants"] as Array).duplicate(true)
+	var unit := {"label": ArcadeCoinEntry.label_for(kind), "spawn": ArcadeCoinEntry.SPAWN_PREFIX + kind}
 	for card: String in ArcadeCoins.COIN_CARDS:
-		err = SpawnCatalog.register_mod_peripherals(card, [item], id)
+		err = SpawnCatalog.register_mod_peripherals(card, [item, unit], id)
 		if not err.is_empty():
 			return _fail("coin %s on %s: %s" % [kind, card, err])
 	_note("coin", str(row["label"]))

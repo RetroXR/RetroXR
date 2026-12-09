@@ -39,6 +39,8 @@ signal screen_param_changed(key: String, value: Variant)
 signal cabinet_art_toggled(enabled: bool)
 ## The cabinet's own say over the arcade attract option (ArcadeAttract.OVERRIDE_*).
 signal attract_override_changed(mode: int)
+## A cabinet's coin entry units all set for another currency (ArcadeCoinEntries.set_all): the ArcadeCoins kind.
+signal coin_entry_kind_changed(kind: String)
 ## DIP tab (cabinets): open or shut the running core's own DIP screen on the game's screen.
 signal dip_menu_requested
 ## DIP tab, Game memory (cabinets): set the game's saved memory aside, or put one set aside back (a copy's stamp).
@@ -126,6 +128,12 @@ var _cabinet_art_check: VRToggle = null
 var _attract_row: HBoxContainer = null
 var _attract_button: Button = null
 var _attract_mode: int = 0
+var _coin_entry_row: HBoxContainer = null
+var _coin_entry_button: Button = null
+## The kinds the Coin Entries button steps through, their labels, and the one shown ("" when the units differ).
+var _coin_entry_kinds: Array = []
+var _coin_entry_labels: Array = []
+var _coin_entry_kind := ""
 var _tabs: TabContainer = null
 ## The slotted cartridge's UI, embedded as a tab. Driven by the cartridge's own
 ## CartridgeOptionsPanel, which owns all the save/sync/achievement logic.
@@ -498,6 +506,35 @@ func _build_ui() -> void:
 		_attract_button.text = _attract_text(_attract_mode)
 		attract_override_changed.emit(_attract_mode))
 	_attract_row.add_child(_attract_button)
+
+	# A cabinet's coin entries: every slot's unit set for one currency (the owner, 2026-12-08). A unit can also be swapped by hand
+	# behind an open coin door; this sets them all.
+	_coin_entry_row = HBoxContainer.new()
+	_coin_entry_row.custom_minimum_size = Vector2(0, 56)
+	_coin_entry_row.add_theme_constant_override("separation", 8)
+	_coin_entry_row.visible = false
+	sys_rows.add_child(_coin_entry_row)
+
+	var coin_lbl := Label.new()
+	coin_lbl.text = "Coin Entries"
+	coin_lbl.tooltip_text = "The currency the coin doors' entries are set for. Every slot still takes every coin."
+	coin_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coin_lbl.add_theme_font_size_override("font_size", 18)
+	coin_lbl.add_theme_color_override("font_color", COLOR_ROW)
+	coin_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_coin_entry_row.add_child(coin_lbl)
+
+	_coin_entry_button = Button.new()
+	_coin_entry_button.custom_minimum_size = Vector2(190, 44)
+	_coin_entry_button.add_theme_font_size_override("font_size", 16)
+	_coin_entry_button.pressed.connect(func():
+		if _suppress_signal or _coin_entry_kinds.is_empty():
+			return
+		var at := _coin_entry_kinds.find(_coin_entry_kind)
+		_coin_entry_kind = str(_coin_entry_kinds[(at + 1) % _coin_entry_kinds.size()])
+		_coin_entry_button.text = _coin_entry_text()
+		coin_entry_kind_changed.emit(_coin_entry_kind))
+	_coin_entry_row.add_child(_coin_entry_button)
 
 	# Track which scroll container is active for stick-driven scrolling
 	_active_scroll = _controls_scroll
@@ -1230,6 +1267,23 @@ func _build_screen_rows(specs: Array) -> void:
 
 
 ## The attract row's button: what this cabinet does with the global option.
+## The System tab's Coin Entries row: `kinds` the currencies a unit can be set for (empty hides the row: every machine but a cabinet
+## with entries), `labels` theirs, `current` the one the units are set for ("" when they differ).
+func populate_coin_entries(kinds: Array, labels: Array, current: String) -> void:
+	if _coin_entry_row == null:
+		return
+	_coin_entry_row.visible = not kinds.is_empty()
+	_coin_entry_kinds = kinds
+	_coin_entry_labels = labels
+	_coin_entry_kind = current
+	_coin_entry_button.text = _coin_entry_text()
+
+
+func _coin_entry_text() -> String:
+	var at := _coin_entry_kinds.find(_coin_entry_kind)
+	return str(_coin_entry_labels[at]) if at >= 0 and at < _coin_entry_labels.size() else "Mixed"
+
+
 static func _attract_text(mode: int) -> String:
 	match mode:
 		ArcadeAttract.OVERRIDE_ON:

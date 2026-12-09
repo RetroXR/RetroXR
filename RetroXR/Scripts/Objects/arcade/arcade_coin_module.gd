@@ -27,6 +27,8 @@ signal coin_inserted(player: int)
 signal return_pressed(player: int)
 ## A coin this door took (coin_inserted) came back out into the return cup: it is not the cabinet's any more.
 signal coin_returned(player: int)
+## The door was taken off the front or put back (set_door_enabled): ArcadeCoinEntries hides its coin entry unit with it.
+signal door_toggled(on: bool)
 
 ## A token flying in from a click: how fast, and the shortest and longest it takes to reach the slot's mouth.
 const FLY_SPEED := 1.4
@@ -84,6 +86,11 @@ var returned: int = 0
 var _cup_tokens: Array[ArcadeToken] = []
 ## The most tokens left lying in the cup; one more and the oldest goes.
 const CUP_MAX := 8
+## Whether a coin entry unit is seated behind the slot (ArcadeCoinEntries): the slot takes coins only while one is. True on a door
+## no entry slot was built behind (a cabinet in a preview), which takes coins as it always has.
+var _has_entry := true
+## The door's own slot as built ([transform, slot_long, slot_length]), for a slot that follows its unit's slit (set_entry).
+var _slot_home: Array = []
 
 
 func _init() -> void:
@@ -164,9 +171,42 @@ static func token_mesh() -> Mesh:
 func set_door_enabled(on: bool) -> void:
 	visible = on
 	if _slot != null:
-		_slot.set_interactive(on)
+		_slot.set_interactive(on and _has_entry)
 	if _return_button != null:
 		_return_button.set_interactive(on)
+	door_toggled.emit(on)
+
+
+## The coin entry unit seated behind the slot (ArcadeCoinEntries), or null for none: with none the slot takes no coin. `seat` is the
+## unit's pose; where `move_slot` (the Morphing cabinet's doors, whose slot is the door's own), the slot moves onto the unit's slit,
+## upright and as long as it, and the door's own lip and COIN label go, the unit's lit entry and its printed price standing there
+## instead; with no unit the plate is bare.
+func set_entry(unit: Node3D, seat: Transform3D, slit_length: float, move_slot: bool) -> void:
+	_has_entry = unit != null
+	var s := _slot if _slot != null else find_child("CoinSlot", true, false) as ArcadeCoinSlot
+	if s == null:
+		return
+	if move_slot:
+		if _slot_home.is_empty():
+			_slot_home = [s.transform, s.slot_long, s.slot_length]
+		var entry := unit as ArcadeCoinEntry
+		if entry != null:
+			s.position = seat * ArcadeCoinEntry.slit_of(entry.coin_kind)
+			s.slot_long = (seat.basis * Vector3.UP).normalized()
+			s.slot_length = slit_length
+		else:
+			s.transform = _slot_home[0]
+			s.slot_long = _slot_home[1]
+			s.slot_length = _slot_home[2]
+		for n: Node in [s.get_node_or_null("ButtonMesh"), get_node_or_null("CoinLabel")]:
+			if n is Node3D:
+				(n as Node3D).visible = false
+	s.set_interactive(visible and _has_entry)
+
+
+## Whether a coin entry unit stands behind the slot (or none is looked for).
+func has_entry() -> bool:
+	return _has_entry
 
 
 func door_enabled() -> bool:

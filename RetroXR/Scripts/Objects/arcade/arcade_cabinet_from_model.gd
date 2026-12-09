@@ -106,6 +106,9 @@ const SCRIPT_DRAWER := "res://Scripts/Objects/widgets/vr_drawer.gd"
 @export var coin_insert_dir := Vector3.DOWN
 @export var coin_slot_long := Vector3(0, 0, 1)
 @export var coin_slot_length := 0.03
+## The currency the cabinet's coin entry units are set for as it comes (ArcadeCoins kind: a US cabinet's "us_quarter"); each
+## CoinEntry<n> mesh of the model, with its CoinEntry<n>Seat, is a slot one stands in (_build_coin_entries).
+@export var coin_entry := ArcadeCoins.TOKEN
 
 var _model: Node3D = null
 ## The bodies riding the cabinet that are not it (its doors', its hatches', its tray's): the World layer while it stands, none
@@ -245,7 +248,32 @@ func _ready() -> void:
 	_build_converter_mount()
 	_build_doors()
 	_build_lift_offs.call_deferred()
+	_build_coin_entries.call_deferred()
 	_watch_held.call_deferred()
+
+
+## The coin entry units' slots (ArcadeCoinEntries): one behind each lit entry the model has (CoinEntry<n>, its back's middle
+## CoinEntry<n>Seat), on the door that carries it, so it swings with the door; the model's own entry hidden, the unit standing in its
+## place. The slot is the module's (CoinP<n>), at the model's CoinSlot<n>, which the unit's slit lines up with. Deferred, as the
+## lift-offs: the cabinet must be in its machine. None in a preview.
+func _build_coin_entries() -> void:
+	if not is_inside_tree() or get_viewport() != get_tree().root:
+		return
+	var host := CoverSlots.host_of(self)
+	if host == null:
+		return
+	var entries := ArcadeCoinEntries.on(host)
+	entries.default_kind = coin_entry if ArcadeCoins.has_kind(coin_entry) else ArcadeCoins.TOKEN
+	for n in range(1, players + 1):
+		# the entry rides its door's pivot, which _build_doors has moved out of the model into its hinge
+		var part := _door_part("CoinEntry%d" % n)
+		var seat := _part("CoinEntry%dSeat" % n)
+		if part == null or seat == null:
+			continue
+		var parent := part.get_parent() as Node3D
+		entries.build(n - 1, parent, parent.global_transform.affine_inverse() * seat.global_transform,
+			_coin_modules.get(n - 1) as ArcadeCoinModule, false)
+		part.visible = false
 
 
 ## The model's lift-off panels (<Name>LiftOff meshes): each a cover slot round the panel, the panel hidden there and worn by the
@@ -1242,6 +1270,19 @@ func _io_board(lead: Node3D) -> Node3D:
 	io.global_basis = _lead_facing("JvsLead", lead.global_position) * Basis(Vector3.UP, PI)
 	io.global_position += lead.global_position - anchor.global_position
 	return anchor
+
+
+## A part of the model that may have been moved with a door out of the model (_build_doors): looked for in the whole cabinet.
+func _door_part(part_name: String) -> Node3D:
+	var own := _part(part_name)
+	if own != null:
+		return own
+	var root := get_parent() if get_parent() != null else self
+	if not variant.is_empty():
+		var v := root.find_child(variant + "_" + part_name, true, false) as Node3D
+		if v != null:
+			return v
+	return root.find_child(part_name, true, false) as Node3D
 
 
 func _part(part_name: String) -> Node3D:

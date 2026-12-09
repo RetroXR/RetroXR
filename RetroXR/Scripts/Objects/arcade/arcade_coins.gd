@@ -107,8 +107,18 @@ static func register_mod_coin(kind: String, row: Dictionary, owner_id: String) -
 			default = str((variants[0] as Dictionary)["id"])
 		elif not variants.any(func(v: Dictionary) -> bool: return str(v["id"]) == default):
 			return "default '%s' is not one of the variants" % default
+	var entry := str(row.get("entry", ""))
+	if not entry.is_empty() and not ResourceLoader.exists(entry):
+		return "its coin entry's model does not exist: %s" % entry
+	var slit: Variant = row.get("entry_slit")
+	if slit != null and not slit is Vector3:
+		return "entry_slit is a Vector3 (metres, in the entry's frame)"
 	_mod_kinds[kind] = {"label": label, "glb": glb, "radius": diameter * 0.5, "thickness": thick, "mass": grams,
 		"default": default, "variants": variants.duplicate(true), "owner": owner_id}
+	if not entry.is_empty():
+		_mod_kinds[kind]["entry"] = entry
+	if slit is Vector3:
+		_mod_kinds[kind]["entry_slit"] = slit
 	_forget_meshes(kind)
 	return ""
 

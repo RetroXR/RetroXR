@@ -118,6 +118,7 @@ func _ensure_ui_connected() -> void:
 	ui.screen_param_changed.connect(_on_screen_param_changed)
 	ui.cabinet_art_toggled.connect(_on_cabinet_art_toggled)
 	ui.attract_override_changed.connect(_on_attract_override_changed)
+	ui.coin_entry_kind_changed.connect(_on_coin_entry_kind_changed)
 	ui.dip_menu_requested.connect(_on_dip_menu_requested)
 	ui.memory_reset_requested.connect(_on_memory_reset_requested)
 	ui.memory_restore_requested.connect(_on_memory_restore_requested)
@@ -151,6 +152,7 @@ func _populate() -> void:
 		_system.supports_cabinet_art_toggle(), _system.cabinet_art_enabled,
 		_system.attract_override if _system.supports_cabinet_art_toggle() else -1)
 	ui.populate_keyboard(PhysicalKeyboard.offered_for(_system), PhysicalKeyboard.bound_to(_system))
+	_populate_coin_entries(ui)
 	ui.populate_screen_glow(_system.get_screen_glow())
 	ui.populate_screen_settings(_system.get_screen_settings_title(),
 		_system.get_screen_param_specs(), _system.get_screen_params())
@@ -428,6 +430,25 @@ func _on_dip_menu_requested() -> void:
 func _on_attract_override_changed(mode: int) -> void:
 	if _system and is_instance_valid(_system):
 		_system.set_attract_override(mode)
+
+
+## The Coin Entries row: shown for a cabinet with entry slots (ArcadeCoinEntries), its units' currency.
+func _populate_coin_entries(ui: CoreOptions2D) -> void:
+	var entries := ArcadeCoinEntries.of(_system)
+	if entries == null or entries.indices().is_empty():
+		ui.populate_coin_entries([], [], "")
+		return
+	var kinds := ArcadeCoinEntry.kinds()
+	var labels: Array = []
+	for k: String in kinds:
+		labels.append(str(ArcadeCoins.spec(k).get("label", k)))
+	ui.populate_coin_entries(kinds, labels, entries.common_kind())
+
+
+func _on_coin_entry_kind_changed(kind: String) -> void:
+	var entries := ArcadeCoinEntries.of(_system) if _system and is_instance_valid(_system) else null
+	if entries != null:
+		entries.set_all(kind)
 
 
 ## System-tab toggle (cabinets): the game's art on the marquee and sides.

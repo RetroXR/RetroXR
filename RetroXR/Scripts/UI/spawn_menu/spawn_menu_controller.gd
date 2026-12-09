@@ -1781,6 +1781,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# A mod's coin (ModApi.add_coin): "coin:<kind>".
 		var coin when coin.begins_with(ArcadeCoins.MOD_SPAWN_PREFIX):
 			obj = ArcadeToken.build(type.substr(ArcadeCoins.MOD_SPAWN_PREFIX.length()))
+		# A coin entry unit (ArcadeCoinEntry): "coin_entry:<kind>", the game's coins' and the mods'.
+		var unit when unit.begins_with(ArcadeCoinEntry.SPAWN_PREFIX):
+			obj = ArcadeCoinEntry.build(type.substr(ArcadeCoinEntry.SPAWN_PREFIX.length()))
 		_:
 			# Everything ScenePersistence can restore is spawned from that same
 			# table, so a new prop is one row there rather than a row and an arm. With the

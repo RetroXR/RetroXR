@@ -1,0 +1,208 @@
+## The coin entry units (ArcadeCoinEntry, ArcadeCoinEntries; the owner, 2026-12-08): the lit entry and its mechanism as one swappable
+## part behind each coin slot, one per currency. On the real Morphing Arcade Cabinet standing on a floor (no mod): a unit seated behind
+## each door as it comes, the door's slot moved onto the unit's slit and its lip and label gone; a unit taken out leaves a slot that
+## takes no coin, and one put in is the slot's again; the cabinet's menu sets them all; a save names each slot's unit and each unit's
+## coin; a form built again keeps the units it has doors for and sets down the rest; a board's rebuild into another model carries them.
+extends "res://Tests/test_suite.gd"
+
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+
+
+func _ready() -> void:
+	suite_tag = "coin-entry"
+	show_pass_detail = true
+	get_tree().create_timer(150).timeout.connect(func() -> void: get_tree().quit(1))
+	var floor_body := StaticBody3D.new()
+	var floor_col := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(10, 0.1, 10)
+	floor_col.shape = floor_shape
+	floor_col.position.y = -0.05
+	floor_body.add_child(floor_col)
+	add_child(floor_body)
+	_units_build()
+	var sys := _spawn(Vector3.ZERO)
+	await _wait(120)
+	var entries := ArcadeCoinEntries.of(sys)
+	_ok(entries != null, "the cabinet has its coin entries")
+	if entries == null:
+		_finish()
+		return
+	_fresh(sys, entries)
+	await _out_and_in(sys, entries)
+	await _set_all(entries)
+	_saved(sys, entries)
+	sys = await _morph(sys, entries)
+	await _rebuild(sys)
+	_finish()
+
+
+func _spawn(at: Vector3) -> RigidBody3D:
+	var sys := SYSTEM_SCENE.instantiate() as RigidBody3D
+	sys.set("model_id", "arcade_cabinet_generic")
+	sys.set("systemid", "arcade")
+	add_child(sys)
+	sys.global_position = at
+	sys.add_to_group("spawned")
+	return sys
+
+
+func _doors(sys: Node) -> Array[ArcadeCoinModule]:
+	var out: Array[ArcadeCoinModule] = []
+	for n in sys.find_children("CoinDoor*", "Node3D", true, false):
+		if n is ArcadeCoinModule:
+			out.append(n as ArcadeCoinModule)
+	out.sort_custom(func(a: ArcadeCoinModule, b: ArcadeCoinModule) -> bool: return a.player < b.player)
+	return out
+
+
+func _slot_of(door: ArcadeCoinModule) -> ArcadeCoinSlot:
+	return door.find_child("CoinSlot", true, false) as ArcadeCoinSlot
+
+
+## Each kind's unit: its model, a box to physics, the slit where the build puts it; an unknown kind is the token's.
+func _units_build() -> void:
+	for k: String in ArcadeCoinEntry.kinds():
+		var unit := ArcadeCoinEntry.build(k)
+		var col := unit.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var box := (col.shape as BoxShape3D).size if col != null and col.shape is BoxShape3D else Vector3.ZERO
+		_ok(unit.get_node_or_null("Model") != null and ResourceLoader.exists(ArcadeCoinEntry.model_path(k)),
+			"the %s unit wears its own model" % k, ArcadeCoinEntry.model_path(k))
+		# the entry 26 x 40 in front, the mechanism 37 x 106 x 107 behind it
+		_ok(box.x > 0.035 and box.x < 0.05 and box.y > 0.10 and box.y < 0.12 and box.z > 0.10 and box.z < 0.12,
+			"the %s unit is a mechanism's size" % k, str(box))
+		unit.free()
+	var odd := ArcadeCoinEntry.build("no_such_coin")
+	_eq(odd.coin_kind, ArcadeCoins.TOKEN, "a unit for an unknown coin is the token's")
+	odd.free()
+
+
+## As it comes: a token unit behind each door, the slot on its slit, upright, taking coins; the door's lip and COIN label gone.
+func _fresh(sys: Node, entries: ArcadeCoinEntries) -> void:
+	var doors := _doors(sys)
+	_eq(entries.indices().size(), doors.size(), "a slot behind each coin door (%d)" % doors.size())
+	for i in entries.indices():
+		var unit := entries.unit_at(i)
+		_ok(unit != null and unit.coin_kind == ArcadeCoins.TOKEN, "door %d comes with a token unit" % (i + 1))
+		_ok(unit != null and unit.is_in_group("spawned"), "door %d's unit is the room's, so it saves" % (i + 1))
+	if doors.is_empty():
+		return
+	var door := doors[0]
+	var slot := _slot_of(door)
+	var zone := entries.slot(0)
+	var want := zone.transform * ArcadeCoinEntry.SLIT
+	_ok(slot.position.distance_to(want) < 0.0005, "the door's slot is on the unit's slit", "%s vs %s" % [slot.position, want])
+	_ok(slot.slot_long.dot(Vector3.UP) > 0.99, "the slot runs upright, as the slit does", str(slot.slot_long))
+	_ok(door.has_entry() and (slot.collision_layer & ArcadeCoinSlot.POINTABLE_LAYER) != 0, "the slot takes coins")
+	var lip := slot.get_node_or_null("ButtonMesh") as Node3D
+	var label := door.get_node_or_null("CoinLabel") as Node3D
+	_ok(lip != null and not lip.visible and label != null and not label.visible, "the door's own lip and COIN label are gone")
+	# the unit's face stands on the plate, the mechanism behind the panel
+	var unit := entries.unit_at(0)
+	var face := door.global_transform.affine_inverse() * unit.global_position
+	_ok(absf(face.z - 0.006) < 0.001, "the unit seats on the plate's face", str(face))
+
+
+## Taken out, the slot takes no coin; another put in is the slot's.
+func _out_and_in(_sys: Node, entries: ArcadeCoinEntries) -> void:
+	var zone := entries.slot(0)
+	var old := entries.unit_at(0)
+	var door := _doors(_sys)[0]
+	zone.drop_object()
+	await _wait(2)
+	_ok(not door.has_entry() and (_slot_of(door).collision_layer & ArcadeCoinSlot.POINTABLE_LAYER) == 0,
+		"with its unit out the slot takes no coin")
+	_ok(is_instance_valid(old) and old.visible and not old.is_picked_up(), "the unit taken out is loose")
+	var quarter := ArcadeCoinEntry.build(ArcadeCoins.US_QUARTER)
+	add_child(quarter)
+	quarter.add_to_group("spawned")
+	quarter.global_transform = zone.global_transform
+	zone.pick_up_object(quarter)
+	await _wait(2)
+	_ok(entries.unit_at(0) == quarter and door.has_entry(), "a quarter unit put in is the slot's")
+	_eq(entries.common_kind(), "", "the units differ now")
+	old.queue_free()
+
+
+## The cabinet's menu: every slot set for one currency; units of another taken away.
+func _set_all(entries: ArcadeCoinEntries) -> void:
+	var before := entries.unit_at(0)
+	entries.set_all(ArcadeCoins.JP_100_YEN)
+	await _wait(2)
+	_eq(entries.common_kind(), ArcadeCoins.JP_100_YEN, "the menu sets every slot for 100 yen")
+	_ok(not is_instance_valid(before) or before.is_queued_for_deletion(), "the units it replaced are gone")
+	entries.set_all(ArcadeCoins.US_QUARTER)
+	await _wait(2)
+	_eq(entries.common_kind(), ArcadeCoins.US_QUARTER, "and then for quarters")
+
+
+## A save: the cabinet names each slot's unit, each unit its coin.
+func _saved(sys: Node, entries: ArcadeCoinEntries) -> void:
+	var map := {sys: 1}
+	var id := 2
+	for i in entries.indices():
+		map[entries.unit_at(i)] = id
+		id += 1
+	var sp := ScenePersistence.new()
+	var rec := sp.serialize_node(sys, 1, map)
+	var field: Variant = rec.get("coin_entries")
+	_ok(field is Dictionary and (field as Dictionary).size() == entries.indices().size() and int((field as Dictionary)["0"]) == 2,
+		"the cabinet's save names each slot's unit", str(field))
+	var unit_rec := sp.serialize_node(entries.unit_at(0), 2, map)
+	_ok(str(unit_rec.get("type", "")) == "arcade_coin_entry" and str(unit_rec.get("coin_kind", "")) == ArcadeCoins.US_QUARTER,
+		"a unit's save is its coin", str(unit_rec))
+	var back := sp.deserialize_object(unit_rec) as ArcadeCoinEntry
+	_ok(back != null and back.coin_kind == ArcadeCoins.US_QUARTER, "and comes back as that coin's unit")
+	if back != null:
+		back.free()
+
+
+## A form with one coin door keeps the first door's unit and sets the second down in front; back to two, the second door gets a fresh one.
+func _morph(sys: Node, entries: ArcadeCoinEntries) -> Node:
+	var model := (sys as RetroSystem).get_model() as RetroSystemModelArcadeCabinet
+	var first := entries.unit_at(0)
+	var second := entries.unit_at(1)
+	model.morph_to(ArcadeCabinetSpecs.variant("daphne"))
+	await _wait(4)
+	_eq(entries.indices().size(), 1, "the one-door form has one slot")
+	_ok(entries.unit_at(0) == first and first.visible, "the first door's unit is on the new door")
+	_ok(is_instance_valid(second) and second.visible and not second.is_picked_up() and not second.freeze,
+		"the second, with no door to go on, is set down loose")
+	var in_front := (sys as Node3D).global_transform.affine_inverse() * second.global_position
+	_ok(in_front.z > 0.4, "in front of the cabinet", str(in_front))
+	model.morph_to(ArcadeCabinetSpecs.variant("generic"))
+	await _wait(4)
+	_eq(entries.indices().size(), 2, "two doors again")
+	_ok(entries.unit_at(0) == first, "the first unit stayed on its door")
+	_ok(entries.unit_at(1) != null and entries.unit_at(1) != second and entries.unit_at(1).coin_kind == ArcadeCoins.TOKEN,
+		"the second door gets a fresh unit of the cabinet's currency")
+	second.queue_free()
+	return sys
+
+
+## A board's rebuild into another model (here the same one) carries the units across, seated.
+func _rebuild(sys: Node) -> void:
+	var entries := ArcadeCoinEntries.of(sys)
+	var units: Array = []
+	for i in entries.indices():
+		units.append(entries.unit_at(i))
+	var made := ScenePersistence.new().rebuild_system(sys as RetroSystem, "arcade_cabinet_generic")
+	await _wait(30)
+	var now := ArcadeCoinEntries.of(made)
+	_ok(now != null and now.indices().size() == units.size(), "the rebuilt cabinet has its slots")
+	if now == null:
+		return
+	var same := true
+	for i in now.indices():
+		same = same and now.unit_at(i) == units[i]
+	_ok(same, "each slot holds the unit it held before the rebuild")
+	var count := 0
+	for n in get_tree().get_nodes_in_group(ArcadeCoinEntry.GROUP):
+		if not (n as Node).is_queued_for_deletion():
+			count += 1
+	_eq(count, units.size(), "no unit made twice")
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
