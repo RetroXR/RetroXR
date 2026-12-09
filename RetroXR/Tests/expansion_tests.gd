@@ -3780,6 +3780,13 @@ func _group_lead() -> void:
 	_ok(_spawn_card_has("c64", "c64_datasette") and _spawn_card_has("c64", "c1541"),
 		"lead/both are offered on the C64's card")
 	_ok(ExpansionCatalog.lead_connectors_for_host("nes").is_empty(), "lead/a console with none grows none")
+	# What does not boot stays in its unit's drive, through a disk-control slot of
+	# its own (c64_units_probe runs it with VICE); every other unit keeps the old way.
+	_ok(ExpansionCatalog.field_of("c1541", "unit_drive") == true
+			and ExpansionCatalog.field_of("c64_datasette", "unit_drive") == true
+			and ExpansionCatalog.field_of("c64_datasette", "swap_live") == true
+			and ExpansionCatalog.field_of("sega_cd", "unit_drive") == false,
+		"lead/the 1541 and the Datasette hold their media whatever boots; a Sega CD does not")
 
 	var c64 := await _console("c64")
 	var serial := c64.lead_socket("cbm_serial")

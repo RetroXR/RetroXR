@@ -2206,6 +2206,8 @@ func _after_core_started() -> void:
 	# swap). The emulation thread is only starting here, so this queues and is
 	# answered once the core is up.
 	_libretro.RequestDiskInfo()
+	# The units' media the machine did not boot from go into their drives.
+	_attach_unit_drives()
 	# And re-make whatever link cable this machine is on.
 	#
 	# Stopping a core takes its endpoints out of LinkCoordinator, and that cuts
@@ -3455,6 +3457,10 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
 		return
 	var path := unit.get_loaded_media_path()
+	if bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")) and _disc_tray.supports_disk_control() \
+			and (not path.is_empty() or _unit_drive_slots.has(unit.expansion_id)):
+		_attach_unit_drives(unit)
+		return
 	if not _disc_tray.supports_disk_control():
 		print("[Expansion] %s: disk %s while running; %s has no disk control, so it counts at the next power-on"
 			% [unit.expansion_id, "in" if not path.is_empty() else "out", resolve_core_name()])
@@ -3465,6 +3471,67 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	else:
 		print("[Expansion] %s: disk in while running -> %s into the core's drive" % [unit.expansion_id, path.get_file()])
 		_disc_tray.request_disk_op(DISK_OP_CLOSE, path)
+
+
+## Units with drives of their own (a row's `unit_drive`: the C64's 1541 and its
+## Datasette) whose media are in the core's drives as they are in the room's: a
+## cartridge boots, and the disk is still in drive 8 and the tape in the Datasette
+## for it (or BASIC) to load from. The boot hands the core ONE file (the BOOT rows),
+## so the rest go in once it is up, each through a disk-control slot of its unit's
+## own (Libretro.AttachUnitImage), which never ejects the image the machine booted.
+##
+## With no `changed`, the power-on: every unit's medium that did not boot. With one,
+## that unit's medium changed while running (in, or out: an empty path).
+##
+## VICE replacing ANY image empties every floppy drive, so a tape goes in first and
+## the disks after it, and a tape changed later puts the disks back in. The unit
+## ids that hold a slot are kept for the run: taking a disk out goes through its
+## slot only when there is one (a booted disk is the core's image 0, opened the old
+## way).
+var _unit_drive_slots := {}
+
+func _attach_unit_drives(changed: RetroExpansion = null) -> void:
+	if changed == null:
+		_unit_drive_slots.clear()
+	if not _disc_tray.supports_disk_control():
+		return
+	var tapes: Array[RetroExpansion] = []
+	var disks: Array[RetroExpansion] = []
+	for unit in get_expansions():
+		if not bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")):
+			continue
+		var kinds: Array = ExpansionCatalog.field_of(unit.expansion_id, "media_kinds")
+		if kinds != null and kinds.has(MediaForm.KIND_TAPE):
+			tapes.append(unit)
+		else:
+			disks.append(unit)
+	var tape_went_in := false
+	for unit in tapes:
+		var path := unit.get_loaded_media_path()
+		if changed != null and unit != changed:
+			continue
+		if changed == null and (path.is_empty() or path == rom_path):
+			continue
+		_attach_unit_image(unit, path)
+		tape_went_in = tape_went_in or not path.is_empty()
+	for unit in disks:
+		var path := unit.get_loaded_media_path()
+		if unit == changed:
+			_attach_unit_image(unit, path)
+		elif path.is_empty():
+			continue
+		elif changed == null and path != rom_path:
+			_attach_unit_image(unit, path)
+		elif tape_went_in:
+			# Emptied by the tape going in: put back, whether it booted or not.
+			_attach_unit_image(unit, path)
+
+
+func _attach_unit_image(unit: RetroExpansion, path: String) -> void:
+	print("[Expansion] %s: %s" % [unit.expansion_id,
+		("%s into its drive" % path.get_file()) if not path.is_empty() else "its medium out of its drive"])
+	_libretro.AttachUnitImage(unit.expansion_id, path)
+	_unit_drive_slots[unit.expansion_id] = true
 
 
 ## Bolt `unit` on from the console's side. Used by the save restore and by a

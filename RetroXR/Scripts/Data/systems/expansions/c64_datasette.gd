@@ -5,8 +5,9 @@
 ## port (connector "cbm_cassette", the 12-way edge at the back). Plugged in, it is
 ## the machine's tape drive: a tape game (MediaForm.KIND_TAPE, a .tap or .t64) goes
 ## under its lid, and the machine boots it when no cartridge and no disk comes first
-## (the BOOT rows in c1541.gd). PLAY and the other keys are a mod's shell's to draw;
-## VICE starts a tape itself when it is handed one.
+## (the BOOT rows in c1541.gd). When something else boots, the tape is still in the
+## Datasette for the program to load. PLAY and the other keys are a mod's shell's
+## to draw; VICE presses PLAY itself when a tape goes in.
 extends RefCounted
 
 const ID := "c64_datasette"
@@ -26,6 +27,10 @@ const ROW := {
 	# The cassette lies in its door side A up, its head edge toward the keys (+Z).
 	"media_anchor": "CassetteAnchor",
 	"lid_open_deg": 35.0,
+	# A tape changed while the machine runs goes to VICE's Datasette, and the tape
+	# stays in it whatever the machine booted (RetroSystem._attach_unit_drives).
+	"swap_live": true,
+	"unit_drive": true,
 }
 
 

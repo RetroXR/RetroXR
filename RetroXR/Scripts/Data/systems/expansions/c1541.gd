@@ -11,7 +11,9 @@
 ## cartridge in its own port if there is one, else the disk in the 1541, else the
 ## tape in the Datasette -- a real C64 starts a cartridge before anything else,
 ## and VICE autostarts whichever file it is handed. No core is pinned: the
-## console's own (vice_x64sc).
+## console's own (vice_x64sc). What does not boot is still in its unit, as on the
+## real machine: once the core is up the tape goes into the Datasette and the disk
+## into drive 8 (`unit_drive`), so the cartridge or BASIC can load from them.
 extends RefCounted
 
 const ID := "c1541"
@@ -36,6 +38,9 @@ const ROW := {
 	# interface's first.
 	"access_led": 0,
 	"swap_live": true,
+	# Its disk stays in drive 8 whatever the machine booted: a cartridge in the 64
+	# can load from it, as on the real machine (RetroSystem._attach_unit_drives).
+	"unit_drive": true,
 }
 
 

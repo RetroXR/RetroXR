@@ -259,6 +259,10 @@
 ##   swap_live   a medium changed in this unit's bay while the machine runs goes to
 ##               the core through its disk control (ReplaceDiskImage), as a disk
 ##               swap does, instead of waiting for the next power-on (the 1541).
+##   unit_drive  the unit is a drive of its own beside the machine (the C64's 1541
+##               and Datasette): its medium is in the core while the machine runs
+##               whatever booted, through a disk-control slot of its own
+##               (Libretro.AttachUnitImage; RetroSystem._attach_unit_drives).
 ##   default_occupant
 ##               this unit comes pre-installed on a bare console — a Jumper
 ##               Pak, not something a player goes looking for. RetroSystem
@@ -510,6 +514,7 @@ const FIELDS := {
 	"lever_closed_deg": 0.0,
 	"led_node": "AccessLed",
 	"swap_live": false,
+	"unit_drive": false,
 }
 
 
