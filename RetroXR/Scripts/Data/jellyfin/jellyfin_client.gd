@@ -134,8 +134,8 @@ static func num(value: Variant) -> int:
 
 ## The path of one of a title's pictures (Primary, Logo, Thumb, Banner, Box, ...),
 ## with the image's own tag so a changed picture is a new URL.
-static func image_endpoint(item_id: String, image_type: String, tag := "") -> String:
-	var path := "/Items/%s/Images/%s?maxWidth=%d&quality=90" % [item_id, image_type, IMAGE_WIDTH]
+static func image_endpoint(item_id: String, image_type: String, tag := "", width := IMAGE_WIDTH) -> String:
+	var path := "/Items/%s/Images/%s?maxWidth=%d&quality=90" % [item_id, image_type, width]
 	return path + ("&tag=" + tag.uri_encode()) if not tag.is_empty() else path
 
 

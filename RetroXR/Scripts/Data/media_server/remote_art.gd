@@ -33,6 +33,10 @@ const BACK_DIM := 0.45
 const LOGO_SHARE := 0.62
 
 
+## A list's cover is this wide at most.
+const THUMB_WIDTH := 256
+
+
 ## The slots for a carrier kind: [{suffix, candidates: [type, ...]}] in order.
 ## `candidates` are Jellyfin image types (Subsonic's one slot ignores them and takes its cover).
 static func slots(kind: String) -> Array[Dictionary]:
@@ -113,6 +117,42 @@ static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest:
 		else:
 			push_warning("[RemoteArt] could not write %s" % target)
 	return written
+
+
+## A small cover for a list row: the item's Primary (a Subsonic server's coverArt), kept on disk
+## under a name made from the item's id and picture tag so a changed cover is a new file. Null
+## when the item has none or the server will not give it. Coroutine.
+static func fetch_thumb(host: Node, item: Dictionary) -> Image:
+	var src := source_of(item)
+	var art: Dictionary = src.art
+	var subsonic := str(item.get("server", "")) == "subsonic"
+	var ref := str(art.get("cover", "")) if subsonic else str(art.get("Primary", ""))
+	if ref.is_empty():
+		return null
+	var file := RemoteMedia.ROOT.path_join("covers").path_join("%s_%s.png" % [
+		"subsonic" if subsonic else "jellyfin", ("%s_%s" % [src.id, ref]).md5_text().left(16)])
+	if FileAccess.file_exists(file):
+		var cached := Image.load_from_file(file)
+		if cached != null and not cached.is_empty():
+			return cached
+	var image: Image = null
+	if subsonic:
+		var tmp := _tmp_path()
+		var res: Dictionary = await SubsonicClient.download(host, RemoteMedia.subsonic_config(), "getCoverArt",
+			{"id": ref, "size": THUMB_WIDTH}, tmp)
+		image = _take(tmp, res)
+	else:
+		var tmp := _tmp_path()
+		var res: Dictionary = await JellyfinClient.download(host, RemoteMedia.jellyfin_config(),
+			JellyfinClient.image_endpoint(str(src.id), "Primary", ref, THUMB_WIDTH), tmp)
+		image = _take(tmp, res)
+	if image == null:
+		return null
+	if image.get_width() > THUMB_WIDTH:
+		image.resize(THUMB_WIDTH, maxi(1, image.get_height() * THUMB_WIDTH / image.get_width()), Image.INTERPOLATE_LANCZOS)
+	DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+	image.save_png(file)
+	return image
 
 
 ## One Jellyfin picture, or the face made of two. Null when the server has none.
