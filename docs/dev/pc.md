@@ -95,7 +95,7 @@ drive, no 3.5" floppy. A missing drive's face is a blank plate and its eject key
 board brings the PS/2 pair, a video card its VGA, a sound card line out and the game port; a card pulled drops its lead once the
 case has settled (2 s after it is built, so a restore seats leads first).
 
-`pc_modular_tests` (232 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
+`pc_modular_tests` (233 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
 a processor socket that takes anything each turn cases red), `DevTools/models/pc_modular_probe` (windowed; `--build=486|p5|p6`).
 
 **The core's own option table is the oracle** (`DevTools/cores/pc_options_probe`, headless, peeks the installed dosbox_pure and checks every
