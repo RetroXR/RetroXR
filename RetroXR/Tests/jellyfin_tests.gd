@@ -254,6 +254,16 @@ func _carriers() -> void:
 	_eq(plan.map(func(c: Dictionary) -> int: return int(c.capacity)), [160, 160], "carriers/ of one length, as a boxed set matches")
 	_eq(plan[0].title, "Some Show - Season 1 - Tape 1 of 2", "carriers/ each titled with its place in the set")
 	_eq([plan[0].entries.size(), plan[1].entries.size()], [3, 3], "carriers/ no episode is cut")
+	# An album over an LP's length: two records, side B cut between tracks, each named for its place.
+	var tracks: Array = []
+	for i in 12:
+		tracks.append({"path": "jellyfin://audio/t%d" % i, "seconds": 240.0, "title": "Track %d" % i})
+	var lps := RemoteCarriers.plan("Some Band - Album", tracks, MediaSplitter.RECORD)
+	_eq([lps.size(), lps[0].title, lps[1].title, lps[0].capacity], [2, "Some Band - Album - Record 1 of 2",
+		"Some Band - Album - Record 2 of 2", 44], "carriers/ an album over 44 minutes is two LPs, named for their place")
+	var made := RemoteMedia.write_manifest(str(lps[0].title), lps[0].entries, int(lps[0].side_b_from))
+	_eq(RomLibrary.playlist_side_b_from(made, RomLibrary.MUSIC_EXTENSIONS), int(lps[0].side_b_from),
+		"carriers/ an LP's manifest marks where its side B begins")
 	var disc := RemoteCarriers.plan("Some Show - Season 1", entries, MediaSplitter.DVD)
 	_eq(disc.size(), 2, "carriers/ the same six episodes are 270 minutes: two DVDs of 180")
 	_eq(RemoteCarriers.plan("Heat", [{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat"}], MediaSplitter.VHS).size(),

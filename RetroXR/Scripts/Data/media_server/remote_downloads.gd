@@ -40,7 +40,7 @@ static func root_for(kind: String) -> String:
 
 
 static func is_audio(kind: String) -> bool:
-	return kind == MediaSplitter.CD or kind == MediaSplitter.CASSETTE
+	return kind == MediaSplitter.CD or kind == MediaSplitter.CASSETTE or kind == MediaSplitter.RECORD
 
 
 ## The extension a downloaded entry is kept under.
