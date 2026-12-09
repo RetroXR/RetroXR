@@ -184,6 +184,10 @@ var hint_uses:        Dictionary = {}
 ## own "Don't Show Again", back on from OPTIONS > General. Change it through
 ## set_show_welcome, which says so to whichever of the two is not the one pressed.
 var show_welcome:     bool = true
+## The MODS tab: tiles as one-line rows, and Installed's mods under their pack.
+## Changed only through set_mods_view.
+var mods_compact:     bool = false
+var mods_group_packs: bool = true
 ## Whether SPAWN > Objects lists every case there is (each jewel and poly variant, empty: SpawnCatalog.case_rows),
 ## for a player who wants a case by itself. Off by default: a game's, an album's or a DVD's row gives it in its own.
 ## From OPTIONS > General; change it through set_cases_in_objects, which tells the list.
@@ -423,6 +427,15 @@ func set_held_outline(on: bool) -> bool:
 	print("[Prefs] held object outline -> %s%s" % [on, "" if saved else " (NOT saved)"])
 	held_outline_changed.emit(on)
 	return saved
+
+
+## How the MODS tab lists things: `key` is "mods_compact" or "mods_group_packs".
+func set_mods_view(key: String, on: bool) -> void:
+	if key not in ["mods_compact", "mods_group_packs"] or bool(get(key)) == on:
+		return
+	set(key, on)
+	var saved := save_prefs()
+	print("[Prefs] %s -> %s%s" % [key, on, "" if saved else " (NOT saved)"])
 
 
 func set_show_welcome(on: bool) -> bool:
@@ -721,6 +734,8 @@ func load_prefs() -> void:
 	show_hints       = JsonStore.get_bool(data, "show_hints",       show_hints)
 	hint_uses        = JsonStore.get_dict(data, "hint_uses",        hint_uses)
 	show_welcome     = JsonStore.get_bool(data, "show_welcome",     show_welcome)
+	mods_compact     = JsonStore.get_bool(data, "mods_compact",     mods_compact)
+	mods_group_packs = JsonStore.get_bool(data, "mods_group_packs", mods_group_packs)
 	cases_in_objects = JsonStore.get_bool(data, "cases_in_objects", cases_in_objects)
 	spatial_audio_sdk = JsonStore.get_bool(data, "spatial_audio_sdk", spatial_audio_sdk)
 	microphone_enabled = JsonStore.get_bool(data, "microphone_enabled", microphone_enabled)
@@ -805,6 +820,8 @@ func _prefs_dict() -> Dictionary:
 		"show_hints":       show_hints,
 		"hint_uses":        hint_uses,
 		"show_welcome":     show_welcome,
+		"mods_compact":     mods_compact,
+		"mods_group_packs": mods_group_packs,
 		"cases_in_objects": cases_in_objects,
 		"spatial_audio_sdk": spatial_audio_sdk,
 		"microphone_enabled": microphone_enabled,

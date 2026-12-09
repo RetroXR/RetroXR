@@ -12,7 +12,7 @@ checked until it has been seen at both ends** (`menu_look_probe --size=`).
   (the default, laid over it). Three tables: `colors`, `metrics`, `flags`.
 - `MenuTheme` (static): `color()`, `metric()`, `flag()`, `theme()`, `use(id)`.
 - `MenuThemeBuilder` builds ONE Godot `Theme` with type variations (`RailButton`, `Chip`,
-  `Tile`, `RowButton`, `PrimaryButton`, `DangerButton`, `Card`, `Group`, `GroupRow`,
+  `Tile`, `RowButton`, `PrimaryButton`, `DangerButton`, `Card`, `ArtFrame`, `Badge`, `Group`, `GroupRow`,
   `HeaderLabel`, `HintLabel` ...). A view asks for a variation or a token, never a literal.
 - `MenuStyle.COLOR_*` and `MenuIcons.TINT_*` are `static var`s refreshed from the theme.
 - `MenuThemeCatalog` (on `ModOverlayTable`) holds the shipped themes and mods' themes.

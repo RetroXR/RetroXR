@@ -11,7 +11,11 @@
 ## waiting: Install all), browse_installed (one just installed, off: the apply
 ## bar's Enable and apply now), detail_needs and review_needs /
 ## review_needs_ready (a mod that needs others, while they come down and once
-## they are in), packs, pack, pack_review, installed and installed_detail. The
+## they are in), packs, pack, pack_review, installed and installed_detail, plus
+## the filters: browse_filtered (two tags, not installed), browse_failed (mod.io
+## unreachable), browse_updates, browse_downloading, installed_updates and
+## installed_search. Look at both ends of the panel's size: `--resolution 800x550`
+## and `--resolution 2000x1300`. The
 ## Installed pages are the machine's real mods; `-- --installed=<id>` picks
 ## which one installed_detail shows. The
 ## player's own answer to mod.io's terms is not read or written: the probe keeps
@@ -42,6 +46,57 @@ class StubClient extends ModioClient:
 			callback.call_deferred(false, mods.slice(0, 0), 0, NEEDS_CONSENT)
 			return
 		callback.call_deferred(true, mods, 57, "")
+
+	## The catalogue narrowed as mod.io would narrow it, so a filter's still shows
+	## what the filter does. `fail_next` answers the next request as a dead link.
+	var fail_next := false
+
+	func list_mods_where(query: Dictionary, callback: Callable) -> void:
+		if not consent.granted():
+			callback.call_deferred(false, mods.slice(0, 0), 0, NEEDS_CONSENT)
+			return
+		if fail_next:
+			fail_next = false
+			callback.call_deferred(false, mods.slice(0, 0), 0, "Could not connect (no network)")
+			return
+		var out: Array[Dictionary] = []
+		var tags: PackedStringArray = query.get("tags", PackedStringArray())
+		var q := str(query.get("search", "")).strip_edges().to_lower()
+		for mod: Dictionary in mods:
+			if (query.get("not_ids", []) as Array).has(int(mod["id"])):
+				continue
+			if query.has("only_ids") and not (query["only_ids"] as Array).has(int(mod["id"])):
+				continue
+			if not q.is_empty() and not str(mod["name"]).to_lower().contains(q):
+				continue
+			var tagged := tags.is_empty()
+			for tag: String in (mod["tags"] as PackedStringArray):
+				tagged = tagged or tags.has(tag)
+			if tagged:
+				out.append(mod)
+		print("[probe] mod.io would be asked: ", ModioClient.loggable(query_path(query, PAGE_SIZE)))
+		callback.call_deferred(true, out, out.size() if not tags.is_empty() or query.size() > 4 else 57, "")
+
+	## The player's real mod.io mods, the first three of them with a newer file on
+	## offer, so the Updates chips and an installed tile's mark have something to say.
+	func fetch_mods(ids: Array[int], callback: Callable) -> void:
+		var out: Array[Dictionary] = []
+		for i in ids.size():
+			var rec := Mods.find_by_source("modio_id", ids[i])
+			if rec == null:
+				continue
+			var mod: Dictionary = mods[0].duplicate()
+			mod["id"] = ids[i]
+			mod["name"] = rec.manifest.name
+			mod["logo_small"] = ""
+			mod["logo_large"] = ""
+			mod["file_version"] = rec.manifest.version if i >= 3 else "9.9.9"
+			mod["file_id"] = int(Mods.source(rec.id).get("file_id", 0)) + (1 if i < 3 else 0)
+			out.append(mod)
+		callback.call_deferred(true, out, "")
+
+	func list_dependencies(_mod_id: int, callback: Callable) -> void:
+		callback.call_deferred(true, mods.slice(2, 4), "")
 
 	func fetch_terms(callback: Callable) -> void:
 		callback.call_deferred(true, {
@@ -121,8 +176,19 @@ func _ready() -> void:
 				+ "This is the text an author writes on the mod's mod.io page.",
 			"author": "xenu", "profile_url": "https://mod.io/g/retroxr/m/x%d" % i,
 			"logo_small": url if i != 5 else "", "logo_large": url if i != 5 else "",
-			"tags": PackedStringArray(["Console"]), "downloads": 1200 - i * 150,
-			"rating": "Very Positive", "date_updated": 0,
+			"tags": PackedStringArray([["Console", "Console", "Furniture", "Scene", "Console",
+				"Furniture", "Console"][i]]), "downloads": [48200, 12900, 1500, 1050, 600, 450, 12][i],
+			"rating": "Very Positive" if i < 4 else "Unrated", "date_updated": 1796000000 - i * 864000,
+			"description": ("The console, its controller and its leads, modelled from the real "
+				+ "thing.\n\nIncluded:\n- the console, with every port on its back\n- one pad\n"
+				+ "- the AV lead and the mains lead\n\nSwitch it on under Installed, then find it "
+				+ "on the spawn menu under its maker. It replaces the stand-in box the game ships. "
+				+ "It needs nothing else, and it works on a Quest and on a desktop alike.\n\n"
+				+ "Thanks to everybody who measured theirs.") if i == 0 else "",
+			"images": [{"thumb": "https://probe.invalid/logo_1.png", "full": "https://probe.invalid/logo_1.png"},
+				{"thumb": "https://probe.invalid/logo_2.png", "full": "https://probe.invalid/logo_2.png"}] if i == 0 else [],
+			"changelog": "The disc tray opens, and the pad's sticks click." if i == 0 else "",
+			"dependencies": false,
 			"file_id": 0 if i == 6 else 500 + i, "file_name": "pack.zip",
 			"file_size": (34 - i * 4) * 1048576, "file_md5": "", "file_version": "1.%d.0" % i,
 			"download_url": "https://probe.invalid/dl/%d" % i,
@@ -142,8 +208,16 @@ func _ready() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
 		margin.add_theme_constant_override(side, 14)
+	# The menu's own Theme, as SpawnMenu2D sets it on itself: without it no type
+	# variation (Tile, PrimaryButton, Chip, Badge) is drawn and the stills are not
+	# what the game shows. `-- --theme=<id>` picks another (retroxr_classic).
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--theme="):
+			MenuTheme.use(a.trim_prefix("--theme="))
+	margin.theme = MenuTheme.theme()
 	add_child(margin)
 	var view := SpawnMenuModsView.create(menu)
+	view.set_compact(OS.get_cmdline_user_args().has("--compact"), false)
 	margin.add_child(view)
 	view.ensure_fetched()
 
@@ -164,6 +238,36 @@ func _ready() -> void:
 	print("[probe] tiles=", view._grid.get_child_count(), " first tile size=",
 		(view._grid.get_child(0) as Control).size)
 	await _shot("browse")
+	# Narrowed: two tags at once, and only what is not here yet.
+	view.toggle_tag("Furniture")
+	view.toggle_tag("Scene")
+	view.set_show("new")
+	await get_tree().create_timer(0.8).timeout
+	print("[probe] filtered: tiles=", view._grid.get_child_count(), " status='", view._status_lbl.text, "'")
+	await _shot("browse_filtered")
+	# mod.io unreachable: the page that was there stays, with the reason and a way back.
+	client.fail_next = true
+	view._fetch(0)
+	await get_tree().create_timer(0.6).timeout
+	print("[probe] failed: retry=", view._retry_btn.visible, " status='", view._status_lbl.text, "'")
+	await _shot("browse_failed")
+	view._tags.clear()
+	view._sync_tag_chips()
+	# What mod.io holds a newer file of, of the player's own mods.
+	view.set_show("updates")
+	await get_tree().create_timer(0.8).timeout
+	print("[probe] updates: tiles=", view._grid.get_child_count(), " status='", view._status_lbl.text, "'")
+	await _shot("browse_updates")
+	view.set_show("all")
+	await get_tree().create_timer(0.8).timeout
+	# One coming down: the bar along its picture.
+	view._last_pct[SpawnMenuModsView._job_key(101)] = 40
+	SpawnMenuModsView.set_tile_badge(view._grid.get_child(1) as Control, "Downloading 40%")
+	SpawnMenuModsView.set_tile_progress(view._grid.get_child(1) as Control, 40.0)
+	await get_tree().create_timer(0.3).timeout
+	await _shot("browse_downloading")
+	view._last_pct.clear()
+	view._rebuild_grid()
 	view._open_browse_detail(client.mods[0])
 	await get_tree().create_timer(0.6).timeout
 	await _shot("detail")
@@ -283,6 +387,44 @@ func _ready() -> void:
 	view._tabs.current_tab = SpawnMenuModsView.INSTALLED_TAB
 	await get_tree().create_timer(0.6).timeout
 	await _shot("installed")
+	# The apply bar with a long plan: every part of the first few packs to load.
+	var many: Array = []
+	for rec: ModRecord in Mods.all_mods().slice(0, 6):
+		many.append(rec)
+		many.append_array(Mods.members_of(rec.id))
+	view.bar_plan_override = {"live": many, "unload": [], "update": [], "restart": false, "blocked": ""}
+	view._fill_banner()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("apply_bar")
+	view._bar_full = true
+	view._fill_banner()
+	await get_tree().create_timer(0.4).timeout
+	await _shot("apply_bar_full")
+	view._bar_full = false
+	view.bar_plan_override = {}
+	view._fill_banner()
+	view._installed_show = "updates"
+	view._fill_installed_body()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("installed_updates")
+	view._installed_show = "all"
+	view._installed_search.text = "atari"
+	view._fill_installed_body()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("installed_search")
+	view._installed_search.text = "dualshock"
+	view._fill_installed_body()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("installed_member_search")
+	view._installed_search.text = ""
+	var some: Array = Mods.all_mods().filter(func(r: ModRecord) -> bool: return r.manifest.is_pack())
+	if some.size() > 1:
+		view._open_groups[(some[1] as ModRecord).id] = true
+	view._fill_installed_body()
+	await get_tree().create_timer(0.6).timeout
+	await _shot("installed_group_open")
+	view._open_groups.clear()
+	view._fill_installed_body()
 	var first: Array = Mods.all_mods()
 	var pick := ""
 	for a: String in OS.get_cmdline_user_args():
@@ -313,8 +455,16 @@ func _live(menu: StubMenu) -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
 		margin.add_theme_constant_override(side, 14)
+	# The menu's own Theme, as SpawnMenu2D sets it on itself: without it no type
+	# variation (Tile, PrimaryButton, Chip, Badge) is drawn and the stills are not
+	# what the game shows. `-- --theme=<id>` picks another (retroxr_classic).
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--theme="):
+			MenuTheme.use(a.trim_prefix("--theme="))
+	margin.theme = MenuTheme.theme()
 	add_child(margin)
 	var view := SpawnMenuModsView.create(menu)
+	view.set_compact(OS.get_cmdline_user_args().has("--compact"), false)
 	margin.add_child(view)
 	view.ensure_fetched()
 	await get_tree().create_timer(4.0).timeout

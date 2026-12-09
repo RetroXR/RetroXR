@@ -70,7 +70,23 @@ var consent := ModioConsent.new()
 ## Each mod is what parse_mod returns.
 func list_mods(search: String, sort: String, offset: int, callback: Callable,
 		tag: String = "") -> void:
-	_fetch_json(list_path(search, sort, offset, PAGE_SIZE, api_key, tag),
+	_list_page(list_path(search, sort, offset, PAGE_SIZE, api_key, tag), callback)
+
+
+## One page of the catalogue, narrowed by more than a search. `query`:
+##   search, sort, offset   as list_mods
+##   tags      PackedStringArray: mods filed under ANY of them (mod.io's `tags-in`)
+##   only_ids  Array of mod.io ids: nothing but these (`id-in`)
+##   not_ids   Array of mod.io ids: everything but these (`id-not-in`)
+## mod.io does the narrowing, so a page is still PAGE_SIZE mods and the total is
+## true: hiding tiles here would leave short and empty pages.
+## callback(ok: bool, mods: Array[Dictionary], total: int, error: String)
+func list_mods_where(query: Dictionary, callback: Callable) -> void:
+	_list_page(query_path(query, PAGE_SIZE, api_key), callback)
+
+
+func _list_page(path: String, callback: Callable) -> void:
+	_fetch_json(path,
 		func(ok: bool, data: Variant, error: String) -> void:
 			if not ok or not (data is Dictionary):
 				callback.call(false, _no_rows(), 0, error if not error.is_empty() else "Unexpected reply from mod.io")
@@ -168,6 +184,30 @@ static func list_path(search: String, sort: String, offset: int, limit: int,
 	var path := _page_path("/games/%d/mods" % GAME_ID, search, sort, offset, limit, key)
 	if not tag.is_empty():
 		path += "&tags=" + tag.uri_encode()
+	return path
+
+
+## The request path for list_mods_where. Static, as list_path is.
+static func query_path(query: Dictionary, limit: int, key: String = API_KEY) -> String:
+	var path := _page_path("/games/%d/mods" % GAME_ID, str(query.get("search", "")),
+		str(query.get("sort", "")), int(query.get("offset", 0)), limit, key)
+	var tags := PackedStringArray()
+	var given: Variant = query.get("tags", [])
+	if given is Array or given is PackedStringArray:
+		for tag: Variant in given:
+			if not str(tag).is_empty():
+				tags.append(str(tag).uri_encode())
+	if tags.size() == 1:
+		path += "&tags=" + tags[0]
+	elif tags.size() > 1:
+		path += "&tags-in=" + ",".join(tags)
+	for pair: Array in [["only_ids", "id-in"], ["not_ids", "id-not-in"]]:
+		var ids := PackedStringArray()
+		for id: Variant in (query.get(pair[0], []) as Array):
+			if int(id) > 0:
+				ids.append(str(int(id)))
+		if not ids.is_empty():
+			path += "&%s=%s" % [pair[1], ",".join(ids)]
 	return path
 
 
@@ -335,6 +375,20 @@ static func parse_collection(raw: Dictionary) -> Dictionary:
 	}
 
 
+## A mod's screenshots as [{thumb, full}], skipping any with no address.
+static func _images(raw: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if raw is Array:
+		for image: Variant in (raw as Array):
+			if not (image is Dictionary):
+				continue
+			var thumb := str((image as Dictionary).get("thumb_320x180", ""))
+			var full := str((image as Dictionary).get("thumb_1280x720", (image as Dictionary).get("original", "")))
+			if not thumb.is_empty():
+				out.append({"thumb": thumb, "full": full if not full.is_empty() else thumb})
+	return out
+
+
 ## mod.io's Mod object, reduced to what the browser shows and the downloader
 ## needs. Every field is present whatever the reply left out, so no caller has to
 ## guard: an absent number is 0, an absent string "".
@@ -365,6 +419,11 @@ static func parse_mod(raw: Dictionary) -> Dictionary:
 		"downloads": int(stats.get("downloads_total", 0)),
 		"rating": str(stats.get("ratings_display_text", "")),
 		"date_updated": int(raw.get("date_updated", 0)),
+		# The author's own page text, pictures and note on this file. All three are
+		# in the listing's reply already: no request is made for them.
+		"description": str(raw.get("description_plaintext", "")).strip_edges(),
+		"images": _images(_dict(raw.get("media")).get("images")),
+		"changelog": str(file.get("changelog", "")).strip_edges(),
 		"file_id": int(file.get("id", 0)),
 		"file_name": str(file.get("filename", "")),
 		"file_size": int(file.get("filesize", 0)),

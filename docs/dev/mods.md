@@ -286,14 +286,80 @@ now and lives as long as the downloader does. Three sub-tabs: **Browse** (mod.io
 catalogue as tiles), **Packs** (its collections, `mods_packs_page.gd`) and
 **Installed** (what was Options > Mods, moved whole).
 
-- **Tiles are one fixed size** (`TILE_W` x `TILE_H`) in an `HFlowContainer` on all three
-  pages (2026-10-22): a wider menu fits more on a row instead of stretching three
-  columns. A Browse tile carries its own button (`_tile_action`), drawn in the Nerd Font
-  (`MenuIcons.DOWNLOAD` / `UPDATE`, `CLOSE`, `CHECK`): Download or Update, Cancel while
-  it comes down, Review once it waits. It goes through the same `_download` as the
+- **Tiles share a row** (`ModTileGrid`, `Scripts/UI/spawn_menu/mod_tile_grid.gd`, on all three
+  pages, 2026-12-09): the tile's own width (`TILE_W`) still decides how many fit, so a wider
+  menu fits more instead of stretching three, but the row's spare width is shared among
+  them (never past `GROW` = 1.3x) and the picture keeps its 16:9. They were one fixed size
+  in a centred HFlowContainer, which left a gutter either side at most panel widths. A tile
+  is the theme's `Tile` button: where the mod stands is a pill on the picture's corner
+  (`Badge`, `set_tile_badge`), a download is a bar along the picture's foot
+  (`set_tile_progress`; the label and bar alone are written per percent), and the foot row
+  holds one short line beside the tile's ONE control. A Browse tile's control is its own
+  button (`_tile_action`, 48 px tall, drawn in the Nerd Font: Download or Update, Cancel
+  while it comes down, Review once it waits); it goes through the same `_download` as the
   mod's page, and the tile is redrawn IN PLACE on every job event (`_refresh_tile`);
-  `_rebuild_grid` would throw the page back to its top. A Button inside the tile takes
-  the click before the tile does.
+  `_rebuild_grid` would throw the page back to its top. An Installed tile's control is the
+  mod's SWITCH (`TileSwitch`, the page's own `set_enabled`; none for a refused mod or one
+  being removed). A control inside the tile takes the click before the tile does.
+- **Filters are chips, and mod.io does the narrowing** (2026-12-09, `mod_browser_tests
+  filters/`). Browse's Show row is All / Not installed / Installed / Updates (N), one at a
+  time (`set_show`); its Tags row is mod.io's tag list, any number at once (`toggle_tag`).
+  `browse_query` turns them into `ModioClient.list_mods_where`: Not installed is
+  `id-not-in=<the installed mods' mod.io ids>`, Installed is `id-in=`, several tags are
+  `tags-in=` (a mod under ANY of them; one tag stays `tags=`). All three were measured
+  against the live API (86 mods: `id-in` of 3 gave 3, `id-not-in` 83; Console 52 +
+  Controller 5 = `tags-in` 57). **Never hide tiles from a page to filter it**: the page
+  comes up short or empty and "Page N of M" lies. The one local filter, "No other mods
+  needed", says how many it hid on the status line for that reason. Updates is
+  `fetch_mods` of every installed mod (one request, no paging) kept where
+  `browse_state` is `"update"`, with the search and tags applied here (`_matches_here`).
+  A filter on the installed mods with none of mod.io's installed asks NOTHING
+  (`browse_query` returns `{}`). The status line names what is shown ("12 mods, not
+  installed, tagged Console or TV"). A failed listing keeps the tiles that were there and
+  shows the reason with a Try again button (`_fetch_failed`); while the first page is on
+  its way the grid holds blank tiles (`_show_waiting_tiles`).
+- **One update check a session** (`_check_updates`, from `ensure_fetched` after consent, and
+  again on Refresh): `fetch_mods` of the installed mod.io ids, kept in `_latest` (mod.io id ->
+  its mod as last told, also filled by every listing). `updates_known()` / `update_for(rec)`
+  read it, which is what the two Updates chips count, what marks an Installed tile "Update
+  available" and what gives an installed mod's page its Update button with the file's
+  changelog. Nothing is downloaded by it; withdrawing consent clears it.
+- **The Installed page has a search box and its own Show chips** (All / On / Off / Updates /
+  Problems, each with its count over EVERY mod, `installed_matches`, `has_problem`). The
+  bar is built once and only `_installed_body` is redrawn (`_fill_installed_body`): a
+  search box rebuilt per keystroke loses its caret. Two mods replacing one shipped file
+  are said at the top of the list (`ModCollectionPlan.conflicts(installed_claims())`).
+- **A mod's page shows what its author wrote**: `parse_mod` keeps `description`
+  (`description_plaintext`), `images` (`media.images`, thumb + the 1280 copy) and
+  `changelog` (`modfile.changelog`), all in the LISTING's reply, so no request is made for
+  them. The page folds a long description behind Show more, shows the pictures as a strip
+  (a press puts one in the big frame), "What changed in <version>", the update date, the
+  mods it needs BY NAME with where each stands (`_fill_needs`: one `list_dependencies` per
+  mod a session, only for a mod that says it needs something), and its tags as chips that
+  go back to the catalogue narrowed to that tag (`show_tag`). The head is a flow: on a
+  narrow panel the facts go under the picture.
+- **Compact view** (the Compact chip on each page, `AppPrefs.mods_compact`, one setting for
+  all three): `_make_tile` hands over to `_make_row`, a 76 px row with the picture small at
+  its left, and every `ModTileGrid` is reshaped (`set_shape`, `ROW_W` 400 stretched up to
+  `ROW_GROW`, so two share an 1100 px panel). A row's parts keep a picture tile's names
+  (`Badge`, `State`, `Progress`, `Foot`), so `set_tile_badge` and the in-place redraw do
+  not care which it is. A suite's view never reads the pref (`create(null)`).
+- **Installed is grouped by pack to begin with** (the Group by pack chip,
+  `AppPrefs.mods_group_packs`): a pack that carries mods is one full-width row with ITS
+  switch (members follow their pack's, `ModManager.switch_of`) and an "N mods" button that
+  opens the list of what it carries (`_pack_group`, `_open_groups`); mods that are no pack
+  follow in the usual grid. A search that names a carried mod brings its pack up, opened on
+  the mods it named (`member_hits`, `installed_shows`). Off, it is the one grid it was.
+- **The apply bar counts a long plan** (`live_summary(plan, BAR_NAMES)`): a pack's mods are
+  the pack, named once (`_top_names`), and past three names it reads "Load 9 mods (A, B, C
+  and 6 more)", with Show all beside Apply now. Spelled out mod by mod, 45 packs' parts
+  took the top third of the panel. `bar_plan_override` is the probe's seam for it.
+- **The tab draws from the menu's theme** (`mod_browser_tests look/` reads the three
+  files and fails on `add_theme_stylebox_override` or a `Color(` literal): primary and
+  danger buttons are `PrimaryButton` / `DangerButton`, tiles `Tile`, the picture frame
+  `ArtFrame`, the pill `Badge`, the amber is `MenuStyle.COLOR_WARN`. It used to set a
+  "normal" box by hand on eleven buttons, which no theme could reach and which left their
+  hover and pressed states the default button's.
 - **Update all** (Browse, on the status line under the toolbar, `update_all`): every installed mod with a mod.io
   source (`modio_installed`: not already staged, coming down or waiting for review) is
   asked about in ONE request (`ModioClient.fetch_mods`, `id-in`, 100 a page; a listing
@@ -791,6 +857,14 @@ RetroXR-models repo, whose source ships no `thumbnail.png` yet.
     sizes are made on demand. `ModArtCache` marks a failed address dead for the
     session, so a logo asked for too soon after an upload stays blank until a
     restart. Seen once, on the 640 size, minutes after the upload; not reproduced.
+- **The 2026-12-09 browser, seen on a desk only** (`mods_view_probe` at 800x550, 1100x840
+  and 2000x1300, Dark and Classic, and `-- --live`): the chips, the switch on an
+  installed tile and the 48 px tile button have not been pressed by a laser in a headset.
+  **No mod on mod.io has a screenshot yet** (86 mods, `media.images` empty on each), so
+  the Pictures strip has only been seen with the probe's seeded ones, and its large copy
+  is `thumb_1280x720`, the size that answered 307 above. A "works on this device" filter
+  was left out: the game has no platforms configured on mod.io, so there is nothing to
+  filter by.
 - **Curation is ON now**: an uploaded mod is "Pending" until a game admin presses
   Activate on its page, and is not listed before that.
 - **Still unmeasured:** a Quest, a large file on a slow link, and a resume.

@@ -7,7 +7,7 @@
 ##
 ##   Button:         RailButton  Chip  Tile  TileAlt  RowButton
 ##                   PrimaryButton  DangerButton  InfoButton  QuietButton
-##   PanelContainer: Card  Overlay  Plate
+##   PanelContainer: Card  Overlay  Plate  ArtFrame  Badge
 ##   Label:          HeaderLabel  SoftLabel  HintLabel  ValueLabel
 ##
 ## RailButton and Chip are toggle buttons: `button_pressed` is "this is the page
@@ -101,6 +101,14 @@ static func build(tokens: Dictionary) -> Theme:
 	plate.content_margin_top = 6
 	plate.content_margin_bottom = 6
 	t.set_stylebox(&"panel", &"Plate", plate)
+
+	# A picture's frame before its picture arrives (a mod's tile), with no
+	# padding: the picture fills it. And the pill laid over a picture's corner
+	# that says where the thing stands ("Installed", "Update available").
+	_variation(t, &"ArtFrame", &"PanelContainer")
+	t.set_stylebox(&"panel", &"ArtFrame", _flat(c["surface"], radius))
+	_variation(t, &"Badge", &"PanelContainer")
+	t.set_stylebox(&"panel", &"Badge", _padded(c["overlay"], radius * 2, 9, 3))
 
 	# A settings group (MenuSettingGrid): the panel, and a row in it. A row is
 	# only padding, and a hairline over every row but the group's first.

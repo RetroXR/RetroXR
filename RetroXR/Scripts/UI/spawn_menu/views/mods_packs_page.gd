@@ -31,7 +31,7 @@ var _search_edit: LineEdit = null
 var _search_timer: Timer = null
 var _sort := str(ModioClient.COLLECTION_SORTS[0][1])
 var _status_lbl: Label = null
-var _grid: HFlowContainer = null
+var _grid: ModTileGrid = null
 ## Members a pack skipped because they were already coming down another way:
 ## {pack, mod, confirmed}. Once the pack is installed AND the member is, the
 ## member is recorded as the pack's too (tag_pending) -- else removing the pack
@@ -162,7 +162,11 @@ func _back_to_list() -> void:
 # ── the list ──────────────────────────────────────────────────────────────────
 
 func _build_list() -> void:
-	var bar := MenuStyle.hbox(10)
+	# A flow, as Browse's is: on a narrow panel sort and Refresh wrap under the
+	# search box instead of running off the edge.
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 10)
+	bar.add_theme_constant_override("v_separation", 8)
 	bar.custom_minimum_size = Vector2(0, 56)
 	_list.add_child(bar)
 
@@ -170,7 +174,7 @@ func _build_list() -> void:
 	_search_edit.placeholder_text = "Search packs"
 	_search_edit.clear_button_enabled = true
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_search_edit.custom_minimum_size = Vector2(0, 52)
+	_search_edit.custom_minimum_size = Vector2(260, 52)
 	_search_edit.add_theme_font_size_override("font_size", 20)
 	_search_edit.text_changed.connect(func(_t: String) -> void:
 		_search_timer.start(SpawnMenuModsView.SEARCH_DEBOUNCE))
@@ -185,6 +189,7 @@ func _build_list() -> void:
 	_list.add_child(_search_timer)
 
 	var sort_drop := VRDropdown.create("Sort", ModioClient.COLLECTION_SORTS, _sort, 1, Vector2(240, 52), 18)
+	sort_drop.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sort_drop.item_selected.connect(func(id: Variant) -> void:
 		_sort = str(id)
 		_fetch(0))
@@ -193,15 +198,15 @@ func _build_list() -> void:
 	var refresh_btn := MenuStyle.row_button("Refresh", 18, 130, 52, false)
 	refresh_btn.pressed.connect(func() -> void: _fetch(_offset))
 	bar.add_child(refresh_btn)
+	var compact := _view.compact_chip()
+	compact.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(compact)
 
 	_status_lbl = MenuStyle.label("", 16, MenuStyle.COLOR_DESC)
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(_status_lbl)
 
-	_grid = HFlowContainer.new()
-	SpawnMenuModsView._center_tiles(_grid)
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 12)
+	_grid = _view.make_grid()
 	_list.add_child(_grid)
 
 	var pager := MenuStyle.hbox(10)
@@ -258,6 +263,12 @@ func _rebuild_grid() -> void:
 	else:
 		_status_lbl.text = "%d pack%s on mod.io" % [_total, "" if _total == 1 else "s"]
 	_update_pager()
+
+
+## The tiles again, in the view just chosen (SpawnMenuModsView.set_compact).
+func redraw_tiles() -> void:
+	if _grid != null and _grid.get_child_count() > 0:
+		_rebuild_grid()
 
 
 func _update_pager() -> void:
@@ -352,7 +363,10 @@ func _fill_detail() -> void:
 	back.pressed.connect(_back_to_list)
 	_detail.add_child(back)
 
-	var head := MenuStyle.hbox(16)
+	# A flow, as a mod's page is: narrow, the facts go under the picture.
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("h_separation", 16)
+	head.add_theme_constant_override("v_separation", 10)
 	_detail.add_child(head)
 	var picture := _view._art_panel(Vector2(480, 270))
 	head.add_child(picture)
@@ -360,6 +374,7 @@ func _fill_detail() -> void:
 
 	var facts := MenuStyle.vbox(6)
 	facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	facts.custom_minimum_size = Vector2(300, 0)
 	head.add_child(facts)
 	var title := MenuStyle.label(str(pack["name"]), 26, MenuStyle.COLOR_TITLE)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -390,7 +405,7 @@ func _fill_detail() -> void:
 			"mod.io says a mod in this pack is no longer available.", 16, MenuStyle.COLOR_BTN_UPD))
 	if not ModCollectionPlan.state_text(state).is_empty():
 		facts.add_child(MenuStyle.label(ModCollectionPlan.state_text(state), 18,
-			MenuStyle.COLOR_RECOMMENDED if state == "installed" else Color(0.95, 0.75, 0.35)))
+			MenuStyle.COLOR_RECOMMENDED if state == "installed" else MenuStyle.COLOR_WARN))
 
 	var actions := MenuStyle.hbox(10)
 	facts.add_child(actions)
@@ -401,7 +416,7 @@ func _fill_detail() -> void:
 	elif _members_state == "ok" and (not fetch.is_empty() or _untagged(plan["have"], pack_id)):
 		var label := "Update pack" if state == "update" else "Install pack"
 		var get_btn := MenuStyle.row_button(label, 20, 220, 56, false)
-		get_btn.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+		get_btn.theme_type_variation = &"PrimaryButton"
 		get_btn.pressed.connect(func() -> void: _install(pack))
 		actions.add_child(get_btn)
 	if batch.is_empty() and not installed_from(pack_id).is_empty():
@@ -410,8 +425,7 @@ func _fill_detail() -> void:
 		remove.pressed.connect(func() -> void:
 			if remove.text != "Really remove?":
 				remove.text = "Really remove?"
-				remove.add_theme_stylebox_override("normal",
-					MenuStyle.rounded(MenuStyle.COLOR_BTN_CLEAR, 6))
+				remove.theme_type_variation = &"DangerButton"
 				return
 			_remove(pack))
 		actions.add_child(remove)
@@ -568,10 +582,10 @@ func _started(batch: Dictionary) -> bool:
 ## Where a pack in the queue has got to, and the button that answers for it.
 func _batch_status(batch: Dictionary, facts: VBoxContainer, actions: HBoxContainer) -> void:
 	if bool(batch["ready"]):
-		facts.add_child(MenuStyle.label("Downloaded — review it to install", 16, Color(0.95, 0.75, 0.35)))
+		facts.add_child(MenuStyle.label("Downloaded — review it to install", 16, MenuStyle.COLOR_WARN))
 		if _reviewing.is_empty() or int(_reviewing["id"]) != int(batch["id"]):
 			var review := MenuStyle.row_button("Review and install", 20, 280, 56, false)
-			review.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+			review.theme_type_variation = &"PrimaryButton"
 			review.pressed.connect(func() -> void: _open_review_of(batch))
 			actions.add_child(review)
 		return
@@ -830,7 +844,7 @@ func _fill_review() -> void:
 	_review.add_child(actions)
 	var install := MenuStyle.row_button("Install %d mod%s" % [staged.size(),
 		"" if staged.size() == 1 else "s"], 20, 260, 56, false)
-	install.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+	install.theme_type_variation = &"PrimaryButton"
 	install.pressed.connect(func() -> void: _confirm(enable.button_pressed))
 	actions.add_child(install)
 	var discard := MenuStyle.row_button("Discard", 20, 200, 56, false)

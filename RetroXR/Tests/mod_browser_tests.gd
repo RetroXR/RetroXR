@@ -76,6 +76,8 @@ func _ready() -> void:
 	if _want("packqueue"): _group_pack_queue()
 	if _want("packreturn"): _group_pack_return()
 	if _want("tiles"):     _group_tiles()
+	if _want("filters"):   _group_filters()
+	if _want("look"):      _group_look()
 	if _want("installall"): _group_install_all()
 	if _want("holes"):     _group_holes()
 	if _want("holes2"):    await _group_holes2()
@@ -1417,6 +1419,20 @@ class ClientStub extends ModioClient:
 		else:
 			callback.call(false, {}, "Not found")
 
+	## Each list_mods_where query, the page it answers with, and (when set) the
+	## error it answers with instead.
+	var queries: Array[Dictionary] = []
+	var page: Array[Dictionary] = []
+	var fail := ""
+
+	func list_mods_where(query: Dictionary, callback: Callable) -> void:
+		queries.append(query.duplicate(true))
+		if not fail.is_empty():
+			var none: Array[Dictionary] = []
+			callback.call(false, none, 0, fail)
+			return
+		callback.call(true, page, page.size(), "")
+
 	func fetch_mods(ids: Array[int], callback: Callable) -> void:
 		batches.append(ids.duplicate())
 		var mods: Array[Dictionary] = []
@@ -1510,6 +1526,345 @@ func _group_tiles() -> void:
 	stub.free()
 	view.free()
 	m.free()
+
+
+# ── filters/ ──────────────────────────────────────────────────────────────────
+
+## Browse narrows the catalogue by what is here (not installed, installed, with
+## an update) and by tags, and mod.io does the narrowing, so a page stays full.
+## Installed narrows the folder the same way, and its tiles carry the switch.
+func _group_filters() -> void:
+	# The request, as mod.io reads it (each form was checked against the live API).
+	var q := ModioClient.query_path({"search": "pad", "sort": "-date_live", "offset": 24,
+		"tags": PackedStringArray(["TV"]), "not_ids": [5, 9]}, 24, "KEY")
+	_ok(q.contains("_q=pad") and q.contains("_offset=24") and q.contains("_sort=-date_live"),
+		"filters/a narrowed page keeps its search, sort and offset", q)
+	_ok(q.contains("&tags=TV") and not q.contains("tags-in"), "filters/one tag is asked as a tag", q)
+	_ok(q.ends_with("&id-not-in=5,9"), "filters/Not installed tells mod.io which ids to leave out", q)
+	q = ModioClient.query_path({"tags": PackedStringArray(["Knick Knack", "TV"]), "only_ids": [7]}, 24, "KEY")
+	_ok(q.contains("&tags-in=Knick%20Knack,TV"), "filters/several tags ask for a mod under ANY of them", q)
+	_ok(q.ends_with("&id-in=7") and not q.contains("id-not-in"), "filters/Installed asks for those ids only", q)
+	_eq(ModioClient.query_path({}, 24, "KEY"), ModioClient.list_path("", "", 0, 24, "KEY"),
+		"filters/no filter is the plain listing")
+	_ok(not ModioClient.query_path({"not_ids": [0, -3]}, 24, "KEY").contains("id-not-in"),
+		"filters/a number that is no mod.io id is not sent")
+
+	var m := _fresh()
+	var view := SpawnMenuModsView.create(null)
+	view.auto_install_override = false
+	var stub := QueueStub.new()
+	view.downloader = stub
+	view.reviews.manager = m
+	var client := ClientStub.new()
+	client.consent.state_path = _dir.path_join("consent.json")
+	client.consent.grant("terms")
+	view.client = client
+	var mod_of := func(id: int, file_id: int) -> Dictionary:
+		return ModioClient.parse_mod(_modio_mod(id, "M%d" % id, file_id))
+
+	# Nothing of mod.io's is installed: two of the filters are answered unasked.
+	_ok(not view.browse_query(0).has("not_ids") and not view.browse_query(0).has("only_ids"),
+		"filters/All sends no ids")
+	view.set_show("installed")
+	_eq(client.queries.size(), 0, "filters/Installed with no mod.io mod here asks mod.io nothing")
+	_eq(view._status_lbl.text, "No mods from mod.io are installed.", "filters/and says so")
+	view.set_show("updates")
+	_eq(client.queries.size() + client.batches.size(), 0, "filters/nor does Updates")
+
+	m.install(_stage(m, "dl-701.zip", _pack("f.one", "1.0.0")), {"modio_id": 701, "file_id": 10})
+	m.install(_stage(m, "dl-702.zip", _pack("f.two", "1.0.0")), {"modio_id": 702, "file_id": 20})
+	m.install(_stage(m, "hand.zip", _pack("f.hand", "1.0.0")))
+	var ids: Array = Array(view.installed_modio_ids())
+	ids.sort()
+	_eq(ids, [701, 702], "filters/the installed mod.io ids leave out a mod copied in by hand")
+
+	client.page.assign([mod_of.call(800, 80)])
+	view.set_show("new")
+	_eq(client.queries.size(), 1, "filters/Not installed is one request")
+	var sent: Array = ((client.queries[0] as Dictionary).get("not_ids", []) as Array).duplicate()
+	sent.sort()
+	_eq(sent, [701, 702], "filters/that leaves the installed mods to mod.io to drop")
+	_ok((view._show_chips["new"] as Button).button_pressed and not (view._show_chips["all"] as Button).button_pressed,
+		"filters/the chip chosen is the one held down")
+	_eq(view._status_lbl.text, "1 mod, not installed", "filters/the status line names the filter")
+
+	view.set_show("installed")
+	sent = ((client.queries[1] as Dictionary).get("only_ids", []) as Array).duplicate()
+	sent.sort()
+	_eq(sent, [701, 702], "filters/Installed asks for the installed mods by id")
+
+	# Updates: every installed mod in one request, and only a changed file is listed.
+	client.replies[701] = mod_of.call(701, 11)
+	client.replies[702] = mod_of.call(702, 20)
+	client.batches.clear()
+	view.set_show("updates")
+	_eq(client.batches.size(), 1, "filters/Updates asks about the installed mods once")
+	_eq(view._mods.size(), 1, "filters/and lists only the mod mod.io holds a new file of")
+	_eq(int(view._mods[0]["id"]) if not view._mods.is_empty() else 0, 701, "filters/the one that changed")
+	_eq((view._show_chips["updates"] as Button).text, "Updates (1)", "filters/the chip counts them")
+	_eq(view._status_lbl.text, "1 mod, with an update", "filters/and the status line says what is shown")
+	_eq(view.updates_known().size(), 1, "filters/the count is kept for the Installed page")
+
+	# Tags: any number, any of them.
+	view.set_show("all")
+	view.toggle_tag("TV")
+	view.toggle_tag("Scene")
+	_eq(Array((client.queries.back() as Dictionary)["tags"]), ["TV", "Scene"], "filters/two tags are both sent")
+	_eq(view.filter_summary(), "tagged TV or Scene", "filters/and named on the status line")
+	view.toggle_tag("TV")
+	_eq(Array((client.queries.back() as Dictionary)["tags"]), ["Scene"], "filters/a second press drops a tag")
+	view.show_tag("Console")
+	_eq(Array(view._tags), ["Console"], "filters/a tag on a mod's page narrows the catalogue to it")
+	view._tags.clear()
+
+	# Mods that need others, hidden from the page mod.io sent, and said so.
+	var needy: Dictionary = mod_of.call(801, 81)
+	needy["dependencies"] = true
+	view._standalone = true
+	view._take_page([mod_of.call(800, 80), needy] as Array[Dictionary], 2, 0)
+	_eq(view._mods.size(), 1, "filters/No other mods needed leaves out a mod with needs")
+	_ok(view._status_lbl.text.contains("1 on this page needs other mods and is hidden"),
+		"filters/and the page says how many it hid", view._status_lbl.text)
+	view._standalone = false
+
+	# mod.io unreachable: the page stays, with the reason and a way to ask again.
+	view._take_page([mod_of.call(800, 80)] as Array[Dictionary], 1, 0)
+	client.fail = "Could not connect"
+	view._fetch(0)
+	_ok(view._retry_btn.visible, "filters/a failed fetch offers Try again")
+	_ok(view._status_lbl.text.contains("Could not connect"), "filters/with the reason", view._status_lbl.text)
+	_eq(view._grid.get_child_count(), 1, "filters/and keeps the tiles that were there")
+	client.fail = ""
+	view._retry_btn.pressed.emit()
+	_ok(not view._retry_btn.visible, "filters/asking again that works takes the button away")
+
+	# Installed: the same question, asked of the folder.
+	var one: ModRecord = m.mod("f.one")
+	var two: ModRecord = m.mod("f.two")
+	_ok(not view.update_for(one).is_empty() and view.update_for(two).is_empty(),
+		"filters/an installed mod knows mod.io holds a newer file of it")
+	_ok(view.installed_matches(one, "updates", "") and not view.installed_matches(two, "updates", ""),
+		"filters/Installed's Updates shows it and not the one that is current")
+	m.set_enabled("f.two", true)
+	_ok(view.installed_matches(two, "on", "") and not view.installed_matches(one, "on", ""),
+		"filters/On is the mods switched on")
+	_ok(view.installed_matches(one, "off", "") and not view.installed_matches(two, "off", ""),
+		"filters/Off the ones that are not")
+	_ok(view.installed_matches(one, "all", "ONE") and not view.installed_matches(one, "all", "two"),
+		"filters/the search matches a mod's name or id, whatever the case")
+	_ok(not view.installed_matches(one, "problems", ""), "filters/a mod with nothing wrong is no problem")
+	var tile := view._installed_tile(one)
+	var pill := tile.find_child("State", true, false) as Label
+	_ok(pill != null and pill.text == "Update available" and (tile.find_child("Badge", true, false) as Control).visible,
+		"filters/its tile is marked Update available")
+	var sw := tile.find_child("TileSwitch", true, false) as VRToggle
+	_ok(sw != null and not sw.button_pressed, "filters/an installed tile carries the mod's switch")
+	tile.free()
+	tile = view._installed_tile(two)
+	_ok(not (tile.find_child("Badge", true, false) as Control).visible, "filters/a current mod has no mark")
+	sw = tile.find_child("TileSwitch", true, false) as VRToggle
+	_ok(sw != null and sw.button_pressed, "filters/and its switch shows it is on")
+	sw.button_pressed = false
+	_ok(not m.is_enabled("f.two"), "filters/the tile's switch switches the mod")
+	tile.free()
+
+	# Grouped by pack: a pack is one row, its mods under it, found by their names.
+	m.install(_stage(m, "grp.zip", _pack_of("f.pack", {"f.part": {"name": "Lead Part"}, "f.other": {"name": "Other Part"}})))
+	var pack_rec: ModRecord = m.mod("f.pack")
+	_ok(pack_rec != null and pack_rec.manifest.is_pack(), "filters/group: a pack with two mods is installed")
+	_eq(Array(view.member_hits(pack_rec, "lead")), ["f.part"], "filters/group: a search names the mod a pack carries")
+	_ok(view.installed_shows(pack_rec, "all", "lead") and not view.installed_matches(pack_rec, "all", "lead"),
+		"filters/group: which brings its pack up though the pack's own name does not match")
+	_ok(not view.installed_shows(pack_rec, "all", "nothing-like-it"), "filters/group: and no other search does")
+	_ok(not view.installed_shows(one, "all", "lead"), "filters/group: nor a mod that is no pack")
+	var grp := view._pack_group(pack_rec, "")
+	_ok(grp.find_child("PackRow", true, false) != null and grp.find_child("Members", true, false) == null,
+		"filters/group: a pack is one row, closed")
+	_ok((grp.find_child("FoldButton", true, false) as Button).text.begins_with("2 mods"),
+		"filters/group: that says how many mods it carries")
+	_ok(grp.find_child("TileSwitch", true, false) != null, "filters/group: and has the pack's switch")
+	grp.free()
+	view._open_groups["f.pack"] = true
+	grp = view._pack_group(pack_rec, "")
+	_eq(grp.find_child("Members", true, false).get_child_count(), 2, "filters/group: opened, it lists them")
+	grp.free()
+	view._open_groups.clear()
+	grp = view._pack_group(pack_rec, "lead")
+	var listed := grp.find_child("Members", true, false)
+	_ok(listed != null and listed.get_child_count() == 1 and (listed.get_child(0) as Button).text == "Lead Part",
+		"filters/group: a search opens it on the mods it named")
+	grp.free()
+	view.set_group_packs(true, false)
+	view._installed_search.text = ""
+	view._fill_installed_body()
+	_ok(view._installed_body.find_child("PackRow", true, false) != null,
+		"filters/group: the Installed page groups by pack to begin with")
+	view.set_group_packs(false, false)
+	_ok(view._installed_body.find_child("PackRow", true, false) == null,
+		"filters/group: and is one grid with the chip off")
+	view.set_group_packs(true, false)
+
+	# The apply bar names a pack once, not mod by mod, and counts a long list.
+	var live: Array = [pack_rec] + m.members_of("f.pack") + [one, two]
+	var plan := {"live": live, "unload": [], "update": [], "restart": false, "blocked": ""}
+	_eq(view.live_summary(plan), "Load f.pack, f.one, f.two", "filters/bar: a pack's mods are the pack")
+	_eq(view.live_summary(plan, 2), "Load 3 mods (f.pack, f.one and 1 more)", "filters/bar: a long list is counted")
+	_eq(view.plan_count(plan), 3, "filters/bar: Show all says how many there are")
+	plan["live"] = m.members_of("f.pack")
+	_eq(view.live_summary(plan), "Load f.pack", "filters/bar: also when only its mods are in the plan")
+
+	# Withdrawing consent forgets what mod.io said.
+	view._withdraw()
+	_eq(view.updates_known().size(), 0, "filters/withdrawn consent forgets mod.io's answers")
+
+	client.free()
+	stub.free()
+	view.free()
+	m.free()
+
+
+# ── look/ ─────────────────────────────────────────────────────────────────────
+
+## What a tile and a mod's page are made of, and that the tab draws from the
+## menu's theme rather than from colors and boxes of its own.
+func _group_look() -> void:
+	# A wider row holds more tiles, and what is left over is shared, to a limit.
+	_eq(ModTileGrid.fit(1072.0, 304.0), Vector2(3, 349), "look/three tiles share a 1072 px row")
+	_eq(ModTileGrid.fit(1300.0, 304.0), Vector2(4, 316), "look/a wider row fits a fourth, it does not stretch three")
+	_eq(ModTileGrid.fit(250.0, 304.0), Vector2(1, 304), "look/a tile is never narrower than its own width")
+	_eq(ModTileGrid.fit(600.0, 304.0), Vector2(1, 395), "look/nor stretched past the limit to fill a row")
+	var grid := SpawnMenuModsView.tile_grid()
+	var cell := Button.new()
+	var art := Control.new()
+	cell.add_child(art)
+	cell.set_meta("picture", art)
+	grid.add_child(cell)
+	grid.size = Vector2(1072, 400)
+	grid._fit()
+	_eq(cell.custom_minimum_size.x, 349.0, "look/a tile in the grid takes its share of the row")
+	_ok(is_equal_approx(art.custom_minimum_size.y, roundf(SpawnMenuModsView.ART_H * 349.0 / SpawnMenuModsView.TILE_W)),
+		"look/and its picture keeps its shape")
+	var bare := Button.new()
+	grid.add_child(bare)
+	_eq(bare.custom_minimum_size.x, 349.0, "look/a tile with no picture is sized without one")
+	grid.free()
+
+	_eq(SpawnMenuModsView.short_count(950), "950", "look/a small count is written out")
+	_eq(SpawnMenuModsView.short_count(1234), "1.2k", "look/thousands are shortened")
+	_eq(SpawnMenuModsView.short_count(48200), "48k", "look/tens of thousands lose the decimal")
+	_eq(SpawnMenuModsView.short_count(2500000), "2.5M", "look/and millions")
+	_eq(SpawnMenuModsView.date_text(1796000000), "30 Nov 2026", "look/a mod's update date is a date")
+
+	# What the listing's reply already carries of a mod's page.
+	var raw := _modio_mod(601, "Shots", 10)
+	raw["description_plaintext"] = "  Long text.  "
+	raw["media"] = {"images": [{"thumb_320x180": "t1", "thumb_1280x720": "f1", "original": "o1"},
+		{"original": "o2"}, {"thumb_320x180": "t3", "original": "o3"}, "junk"]}
+	(raw["modfile"] as Dictionary)["changelog"] = "Fixed the tray.\n"
+	var parsed := ModioClient.parse_mod(raw)
+	_eq(str(parsed["description"]), "Long text.", "look/the author's page text is kept")
+	_eq(str(parsed["changelog"]), "Fixed the tray.", "look/and the note on the file")
+	var images: Array = parsed["images"]
+	_eq(images.size(), 2, "look/a picture with no thumbnail is left out")
+	_ok(images.size() == 2 and str(images[0]["full"]) == "f1" and str(images[1]["full"]) == "o3",
+		"look/a picture is shown large from its 1280 copy, else the original")
+	var plain := ModioClient.parse_mod(_modio_mod(602, "Bare", 10))
+	_ok((plain["images"] as Array).is_empty() and str(plain["description"]).is_empty()
+		and str(plain["changelog"]).is_empty(), "look/a mod with none of them still parses")
+
+	# A tile: the state in a pill on the picture, a bar while it comes down.
+	var view := SpawnMenuModsView.create(null)
+	var tile := view._make_tile("Name", "by somebody", "", MenuStyle.COLOR_DESC, null, "12 downloads")
+	_eq(tile.theme_type_variation, &"Tile", "look/a tile is the theme's Tile")
+	var pill := tile.find_child("Badge", true, false) as PanelContainer
+	_ok(pill != null and not pill.visible and pill.theme_type_variation == &"Badge",
+		"look/a tile with nothing to say has no pill")
+	SpawnMenuModsView.set_tile_badge(tile, "Downloading 40%")
+	_ok(pill.visible and (tile.find_child("State", true, false) as Label).text == "Downloading 40%",
+		"look/the pill says where the mod stands")
+	var bar := tile.find_child("Progress", true, false) as ProgressBar
+	_ok(bar != null and not bar.visible, "look/the progress bar is hidden at rest")
+	SpawnMenuModsView.set_tile_progress(tile, 40.0)
+	_ok(bar.visible and is_equal_approx(bar.value, 40.0), "look/and shows how far a download has got")
+	SpawnMenuModsView.set_tile_progress(tile, -1.0)
+	_ok(not bar.visible, "look/and goes when it is over")
+	_eq((tile.find_child("Foot", true, false) as Label).text, "12 downloads", "look/the foot carries the tile's own line")
+	_ok(SpawnMenuModsView.TILE_BTN_H >= 48, "look/a tile's button is tall enough for a fingertip")
+	tile.free()
+	_eq(SpawnMenuModsView.tile_stats({"downloads": 48200}), "48k downloads", "look/a Browse tile says how many have it")
+	_eq(SpawnMenuModsView.tile_stats({"downloads": 0}), "", "look/and nothing for a mod nobody has")
+
+	# A mod's page: what the author wrote, folded when long; its tags are chips.
+	var mod := ModioClient.parse_mod(raw)
+	mod["description"] = "line\n".repeat(20).strip_edges()
+	view._open_mod = mod
+	view._fill_browse_detail()
+	var body := view._browse_detail.find_child("Description", true, false) as Label
+	_ok(body != null and body.max_lines_visible == SpawnMenuModsView.DESCRIPTION_LINES,
+		"look/a long description is folded")
+	var more := view._browse_detail.find_child("ShowMore", true, false) as Button
+	_ok(more != null, "look/behind a Show more button")
+	if more != null:
+		more.pressed.emit()
+		_ok(body.max_lines_visible == -1 and more.text == "Show less", "look/which unfolds it")
+	_ok(view._browse_detail.find_child("Changelog", true, false) != null, "look/the page shows what changed")
+	_ok(view._browse_detail.find_child("Pictures", true, false) != null, "look/and the mod's pictures")
+	var tags := view._browse_detail.find_child("Tags", true, false)
+	_ok(tags != null and tags.get_child_count() == 1 and (tags.get_child(0) as Button).text == "Console",
+		"look/its tags are chips")
+	mod["description"] = "Short."
+	mod["images"] = [] as Array[Dictionary]
+	mod["changelog"] = ""
+	view._fill_browse_detail()
+	_ok(view._browse_detail.find_child("ShowMore", true, false) == null
+		and view._browse_detail.find_child("Pictures", true, false) == null
+		and view._browse_detail.find_child("Changelog", true, false) == null,
+		"look/a mod with little to show has no empty sections")
+	# The compact view: the same tile as one row, its parts under the same names.
+	view.set_compact(true, false)
+	var row := view._make_tile("Name", "by somebody", "Installed", MenuStyle.COLOR_DESC, null, "12 downloads")
+	_eq(row.custom_minimum_size, Vector2(SpawnMenuModsView.ROW_W, SpawnMenuModsView.ROW_H),
+		"look/compact: a tile is one row")
+	_ok(row.find_child("Badge", true, false) != null and row.find_child("Progress", true, false) != null
+		and (row.find_child("Foot", true, false) as Label).text == "12 downloads"
+		and (row.find_child("State", true, false) as Label).text == "Installed",
+		"look/compact: with every part a picture tile has")
+	SpawnMenuModsView.set_tile_progress(row, 10.0)
+	_ok((row.find_child("Progress", true, false) as Control).visible, "look/compact: a download shows on a row too")
+	row.free()
+	var rows := view.make_grid()
+	_eq(Vector2(rows.tile_w, rows.tile_h), Vector2(SpawnMenuModsView.ROW_W, SpawnMenuModsView.ROW_H),
+		"look/compact: a grid made now holds rows")
+	_eq(ModTileGrid.fit(1072.0, SpawnMenuModsView.ROW_W, ModTileGrid.GAP, SpawnMenuModsView.ROW_GROW),
+		Vector2(2, 530), "look/compact: two rows share a 1072 px panel")
+	rows.free()
+	_ok(view._grid.tile_h == SpawnMenuModsView.ROW_H, "look/compact: the page's own grid is reshaped")
+	view.set_compact(false, false)
+	_ok(view._grid.tile_h == SpawnMenuModsView.TILE_H and view._grid.art_h == SpawnMenuModsView.ART_H,
+		"look/compact: and goes back to picture tiles")
+
+	# The apply bar's sentence: a long list is counted, not recited.
+	_eq(SpawnMenuModsView.name_list(["A", "B"], 3), "A, B", "look/a short list of names is spelled out")
+	_eq(SpawnMenuModsView.name_list(["A", "B", "C", "D", "E"], 3), "A, B, C and 2 more",
+		"look/a long one stops at three and counts the rest")
+	_eq(SpawnMenuModsView.name_list(["A", "B", "C", "D"], 0), "A, B, C, D", "look/unless all of it is asked for")
+	view.free()
+
+	# The theme: a variation or a token, never a box or a color of the tab's own
+	# (docs/dev/spawn-menu.md). Both were all over these two files once, which is
+	# why the tab did not change with the menu's theme.
+	for path: String in ["res://Scripts/UI/spawn_menu/views/mods_view.gd",
+			"res://Scripts/UI/spawn_menu/views/mods_packs_page.gd",
+			"res://Scripts/UI/spawn_menu/mod_tile_grid.gd"]:
+		var source := FileAccess.get_file_as_string(path)
+		_ok(not source.is_empty(), "look/%s is read" % path.get_file())
+		_ok(not source.contains("add_theme_stylebox_override"),
+			"look/%s draws no box of its own" % path.get_file())
+		_ok(not source.contains("Color("), "look/%s names no color of its own" % path.get_file())
+	var built := MenuTheme.theme()
+	for variation: StringName in [&"Badge", &"ArtFrame"]:
+		_eq(built.get_type_variation_base(variation), &"PanelContainer",
+			"look/the theme draws %s" % variation)
 
 
 # ── installall/ ───────────────────────────────────────────────────────────────

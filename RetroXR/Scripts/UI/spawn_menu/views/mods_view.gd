@@ -34,14 +34,32 @@ signal scroll_changed(scroll: ScrollContainer)
 ## restarting the app (`restart`) or by loading the new mods into this room.
 signal apply_requested(restart: bool)
 
-## A tile is one size whatever the menu's width: the grids are HFlowContainers,
-## so a wider menu fits more tiles on a row instead of stretching three.
+## A tile's own size. The grids are ModTileGrids: a wider menu fits more tiles on
+## a row, and what a row has left over is shared among them (never more than
+## ModTileGrid.GROW times this width), so a row ends at the panel's edge.
 const MOD_MANAGER := preload("res://Scripts/Mods/mod_manager.gd")
 const TILE_W := 304
-const TILE_H := 288
+const TILE_H := 296
 const ART_H := 164
-const TILE_BTN_H := 40
+## The compact view: a tile is one row (a small picture, two lines, its control),
+## and a row is stretched to share the panel's width, two or three across.
+const ROW_W := 400
+const ROW_H := 76
+const ROW_ART := Vector2(108, 61)
+const ROW_GROW := 2.4
+## How many names the apply bar spells out before "and N more".
+const BAR_NAMES := 3
+## A fingertip-sized target in a headset: a logical pixel is about a millimeter.
+const TILE_BTN_H := 48
 const TILE_BTN_W := 150
+## What Browse shows of the catalogue: [id, the chip's word].
+const SHOWS := [["all", "All"], ["new", "Not installed"], ["installed", "Installed"],
+	["updates", "Updates"]]
+## What Installed shows of the folder.
+const INSTALLED_SHOWS := [["all", "All"], ["on", "On"], ["off", "Off"],
+	["updates", "Updates"], ["problems", "Problems"]]
+## A description longer than this many lines is folded behind "Show more".
+const DESCRIPTION_LINES := 8
 const UPDATE_ALL_KEY := "mods:updateall"
 ## The toast of a refused netplay join's Get (fetch_for_session).
 const SESSION_KEY := "mods:session"
@@ -72,7 +90,7 @@ var _search_edit: LineEdit = null
 var _search_timer: Timer = null
 var _sort := str(ModioClient.SORTS[0][1])
 var _status_lbl: Label = null
-var _grid: HFlowContainer = null
+var _grid: ModTileGrid = null
 var _update_all_btn: Button = null
 var _install_all_btn: Button = null
 ## True while Update all is asking mod.io about each installed mod.
@@ -89,9 +107,28 @@ var _fetching := false
 ## is dropped instead of painted over the newer one.
 var _request_serial := 0
 var _open_mod: Dictionary = {}
-var _tag := ""
-var _tag_slot: HBoxContainer = null
+## Which of SHOWS the catalogue is narrowed to.
+var _show := "all"
+var _show_chips: Dictionary = {}            ## SHOWS id -> its chip
+## The tags chosen: a mod filed under ANY of them is listed. None = every mod.
+var _tags := PackedStringArray()
+var _tag_row: HFlowContainer = null
+var _tag_chips: Dictionary = {}             ## tag -> its chip
+var _tag_clear: Button = null
 var _tags_asked := false
+## Leave out mods that need other mods. Asked of the page mod.io sent, so a page
+## can come up short; the status line says how many it hid.
+var _standalone := false
+var _standalone_chip: Button = null
+var _hidden_here := 0
+var _retry_btn: Button = null
+## mod.io's own answer for each mod it was last asked about, by its id: what the
+## Updates chips and the Installed tiles are counted from, with no request of
+## their own beyond the one check a session (_check_updates).
+var _latest: Dictionary = {}
+var _updates_checked := false
+## The frame a filter chip last took a press: one click, one change.
+var _chip_frame := -1
 var _browse_review: VBoxContainer = null    ## the question before a mod is installed
 var _open_review := ""
 
@@ -142,13 +179,30 @@ var _packs_banner: VBoxContainer = null
 ## mod's page -- the page is where the switch is, so where a change is made.
 var _installed_banner: VBoxContainer = null
 var _installed_list: VBoxContainer = null
+## The part of the list that is rebuilt; the search box above it is not, or a
+## keystroke would take the caret away.
+var _installed_body: VBoxContainer = null
+var _installed_search: LineEdit = null
+var _installed_show := "all"
+var _installed_chips: Dictionary = {}       ## INSTALLED_SHOWS id -> its chip
+## Tiles as one-line rows (AppPrefs.mods_compact), on all three pages.
+var compact := false
+var _compact_chips: Array[Button] = []
+## Installed: each multi-mod pack as one row with its mods listed under it
+## (AppPrefs.mods_group_packs), in place of one plain grid.
+var group_packs := true
+var _group_chip: Button = null
+## Pack id -> true while its list of mods is open.
+var _open_groups: Dictionary = {}
+## The apply bar spelled out in full (its Show all), until it is next empty.
+var _bar_full := false
+## A plan for the apply bar to draw in place of the loader's own (a probe's).
+var bar_plan_override: Dictionary = {}
 var _installed_detail: VBoxContainer = null
 var _open_installed := ""
 
 ## image address -> the TextureRects waiting on it.
 var _art_waiters: Dictionary = {}
-## The same placeholder behind every tile with no picture.
-var _placeholder: StyleBoxFlat = null
 ## Whole percent last shown per download, so a toast is not re-measured per chunk.
 var _last_pct: Dictionary = {}
 
@@ -167,6 +221,11 @@ static func create(menu: Node = null) -> SpawnMenuModsView:
 		v.reviews = ModReviews.new()
 		if v.downloader != null:
 			v.downloader.install_hook = v.reviews.stage
+	# The player's view, in the game. Standalone (a suite) it is the default: a
+	# suite must not read the player's settings.
+	if menu != null:
+		v.compact = AppPrefs.mods_compact
+		v.group_packs = AppPrefs.mods_group_packs
 	v._build()
 	return v
 
@@ -179,8 +238,6 @@ static func _service(menu: Node, service_name: String) -> Variant:
 
 func _build() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_placeholder = MenuStyle.rounded(MenuStyle.COLOR_NAV_INACTIVE, 6)
-
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build_browse(_page("Browse"))
@@ -237,6 +294,7 @@ func ensure_fetched() -> void:
 		return
 	_recheck_terms()
 	_ask_tags()
+	_check_updates()
 	if not _fetched and not _fetching:
 		_fetch(0)
 	if _tabs.current_tab == PACKS_TAB:
@@ -355,7 +413,7 @@ func _fill_gate(gate: VBoxContainer) -> void:
 	var answers := MenuStyle.hbox(10)
 	gate.add_child(answers)
 	var agree := MenuStyle.row_button(str(_terms["agree"]), 20, 220, 56, false)
-	agree.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+	agree.theme_type_variation = &"PrimaryButton"
 	agree.pressed.connect(func() -> void:
 		client.consent.grant(str(_terms["text"]))
 		_terms_rechecked = true
@@ -382,6 +440,10 @@ func _withdraw() -> void:
 	_needed_for.clear()
 	_quiet_cancel.clear()
 	_checking_updates = false
+	_latest.clear()
+	_needs_known.clear()
+	_updates_checked = false
+	_sync_show_chips()
 	_sync_update_all_btn()
 	_sync_install_all_btn()
 	_request_serial += 1
@@ -435,8 +497,8 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_browse_review.visible = false
 	vbox.add_child(_browse_review)
 
-	# A flow, not a row: the panel can be dragged narrower than search, sort,
-	# tag and Refresh are side by side, and a row ran its last two off the edge.
+	# A flow, not a row: the panel can be dragged narrower than search, sort
+	# and Refresh are side by side, and a row ran its last two off the edge.
 	# Narrow, the search box keeps a line to itself and the rest wrap under it.
 	var bar := HFlowContainer.new()
 	bar.add_theme_constant_override("h_separation", 10)
@@ -470,13 +532,39 @@ func _build_browse(vbox: VBoxContainer) -> void:
 		_fetch(0))
 	bar.add_child(sort_drop)
 
-	# Filled once mod.io has said which tags this game has.
-	_tag_slot = MenuStyle.hbox(0)
-	bar.add_child(_tag_slot)
-
 	var refresh_btn := MenuStyle.row_button("Refresh", 18, 130, 52, false)
-	refresh_btn.pressed.connect(func() -> void: _fetch(_offset))
+	refresh_btn.pressed.connect(func() -> void:
+		# Asked again too: a mod updated on mod.io since the tab was opened.
+		_updates_checked = false
+		_check_updates()
+		_fetch(_offset))
 	bar.add_child(refresh_btn)
+
+	# What of the catalogue is shown. Chips, not a dropdown: one press, and what
+	# is chosen stays in sight.
+	var show_row := _chip_row("Show")
+	_browse_list.add_child(show_row)
+	for pair: Array in SHOWS:
+		var id := str(pair[0])
+		var chip := _filter_chip(str(pair[1]), func() -> void: set_show(id))
+		chip.name = "Show_" + id
+		_show_chips[id] = chip
+		show_row.add_child(chip)
+	_standalone_chip = _filter_chip("No other mods needed", func() -> void:
+		_standalone = not _standalone
+		print("[ModsView] filter: mods that need others %s" % ("hidden" if _standalone else "shown"))
+		_sync_show_chips()
+		_fetch(0))
+	_standalone_chip.name = "StandaloneChip"
+	_standalone_chip.tooltip_text = "Leave out mods that need other mods to run"
+	show_row.add_child(_standalone_chip)
+	show_row.add_child(compact_chip())
+	_sync_show_chips()
+
+	# Filled once mod.io has said which tags this game has; hidden until then.
+	_tag_row = _chip_row("Tags")
+	_tag_row.visible = false
+	_browse_list.add_child(_tag_row)
 
 	# Update all sits on the status line, not in the toolbar, where it squeezed the
 	# search box on a narrow menu.
@@ -490,6 +578,12 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_status_lbl.custom_minimum_size = Vector2(220, 48)
 	_status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_row.add_child(_status_lbl)
+	# Shown when mod.io could not be reached: the reason is on the status line.
+	_retry_btn = MenuStyle.row_button("Try again", 18, 150, 48, false)
+	_retry_btn.name = "RetryButton"
+	_retry_btn.visible = false
+	_retry_btn.pressed.connect(func() -> void: _fetch(_offset))
+	status_row.add_child(_retry_btn)
 	_update_all_btn = MenuStyle.row_button("", 18, 170, 48, false)
 	_update_all_btn.name = "UpdateAllButton"
 	_update_all_btn.add_theme_font_override("font", MenuIcons.symbols())
@@ -499,15 +593,12 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_install_all_btn = MenuStyle.row_button("", 18, 200, 48, false)
 	_install_all_btn.name = "InstallAllButton"
 	_install_all_btn.add_theme_font_override("font", MenuIcons.symbols())
-	_install_all_btn.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+	_install_all_btn.theme_type_variation = &"PrimaryButton"
 	_install_all_btn.pressed.connect(install_all)
 	status_row.add_child(_install_all_btn)
 	_sync_install_all_btn()
 
-	_grid = HFlowContainer.new()
-	_center_tiles(_grid)
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 12)
+	_grid = make_grid()
 	_browse_list.add_child(_grid)
 
 	var pager := MenuStyle.hbox(10)
@@ -538,7 +629,80 @@ func _build_browse(vbox: VBoxContainer) -> void:
 	_update_pager()
 
 
-## The tag filter, built when mod.io answers. One request a session.
+# ── Filters ───────────────────────────────────────────────────────────────────
+
+## A row of filter chips behind a one-word caption. A flow: it wraps on a narrow
+## panel rather than running off it.
+func _chip_row(caption: String) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 6)
+	var cap := MenuStyle.label(caption, 16, MenuStyle.COLOR_DESC)
+	cap.custom_minimum_size = Vector2(52, ChipBar.SUB_HEIGHT)
+	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(cap)
+	return row
+
+
+## One filter chip, at the size of a tab bar's second row. The page says which
+## chips are on (set_pressed_no_signal) from its own state; the chip only reports
+## the press, once a frame -- a click in a Viewport2Din3D has arrived as two.
+func _filter_chip(text: String, on_press: Callable) -> Button:
+	var chip := ChipBar.plain_chip(text, null, true)
+	chip.pressed.connect(func() -> void:
+		var frame := Engine.get_process_frames()
+		if frame == _chip_frame:
+			return
+		_chip_frame = frame
+		on_press.call())
+	return chip
+
+
+## Narrow the catalogue to one of SHOWS and ask mod.io for it.
+func set_show(id: String) -> void:
+	if _show != id:
+		print("[ModsView] show: %s -> %s" % [_show, id])
+	_show = id
+	_sync_show_chips()
+	_fetch(0)
+
+
+## Choose or drop one tag. A mod filed under any chosen tag is listed.
+func toggle_tag(tag: String) -> void:
+	var at := _tags.find(tag)
+	if at >= 0:
+		_tags.remove_at(at)
+	else:
+		_tags.append(tag)
+	print("[ModsView] tags: %s" % (", ".join(_tags) if not _tags.is_empty() else "none"))
+	_sync_tag_chips()
+	_fetch(0)
+
+
+func _sync_show_chips() -> void:
+	var updates := updates_known().size()
+	for id: String in _show_chips:
+		var chip := _show_chips[id] as Button
+		chip.set_pressed_no_signal(id == _show)
+		if id == "updates":
+			chip.text = "Updates" if updates == 0 else "Updates (%d)" % updates
+	if _standalone_chip != null:
+		_standalone_chip.set_pressed_no_signal(_standalone)
+	for id: String in _installed_chips:
+		var chip := _installed_chips[id] as Button
+		chip.set_pressed_no_signal(id == _installed_show)
+		if id == "updates":
+			chip.text = "Updates" if updates == 0 else "Updates (%d)" % updates
+
+
+func _sync_tag_chips() -> void:
+	for tag: String in _tag_chips:
+		(_tag_chips[tag] as Button).set_pressed_no_signal(_tags.has(tag))
+	if _tag_clear != null:
+		_tag_clear.visible = not _tags.is_empty()
+
+
+## The tag chips, built when mod.io answers. One request a session.
 func _ask_tags() -> void:
 	if _tags_asked or client == null:
 		return
@@ -547,41 +711,246 @@ func _ask_tags() -> void:
 		if not ok or tags.is_empty():
 			_tags_asked = ok
 			return
-		var options: Array = [["All tags", ""]]
-		for tag: String in tags:
-			options.append([tag, tag])
-		_clear(_tag_slot)
-		var drop := VRDropdown.create("Tag", options, _tag, 1, Vector2(200, 52), 18)
-		drop.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		drop.item_selected.connect(func(id: Variant) -> void:
-			_tag = str(id)
-			_fetch(0))
-		_tag_slot.add_child(drop))
+		_fill_tag_row(tags))
+
+
+func _fill_tag_row(tags: PackedStringArray) -> void:
+	for chip: Variant in _tag_chips.values():
+		(chip as Node).queue_free()
+	_tag_chips.clear()
+	if _tag_clear != null:
+		_tag_clear.queue_free()
+	for tag: String in tags:
+		var chip := _filter_chip(tag, func() -> void: toggle_tag(tag))
+		_tag_chips[tag] = chip
+		_tag_row.add_child(chip)
+	_tag_clear = MenuStyle.row_button("Clear", 16, 90, ChipBar.SUB_HEIGHT, false)
+	_tag_clear.name = "ClearTags"
+	_tag_clear.theme_type_variation = &"QuietButton"
+	_tag_clear.pressed.connect(func() -> void:
+		_tags.clear()
+		_sync_tag_chips()
+		_fetch(0))
+	_tag_row.add_child(_tag_clear)
+	_tag_row.visible = true
+	_sync_tag_chips()
+
+
+## The mod.io id of every mod here that came from mod.io and is staying. What
+## "Not installed" leaves out and "Installed" and "Updates" ask for.
+func installed_modio_ids() -> Array[int]:
+	var out: Array[int] = []
+	var m := _manager()
+	for rec: ModRecord in m.all_mods():
+		var mid := int((m.source(rec.id) as Dictionary).get("modio_id", 0))
+		if mid > 0 and not rec.removal_staged:
+			out.append(mid)
+	return out
+
+
+## The request for the page at `offset` as the filters stand, for
+## ModioClient.list_mods_where. Empty when there is nothing to ask: a filter on
+## the installed mods with none of mod.io's installed.
+func browse_query(offset: int) -> Dictionary:
+	var ids := installed_modio_ids()
+	if _show in ["installed", "updates"] and ids.is_empty():
+		return {}
+	var query := {"search": _search_edit.text if _search_edit != null else "", "sort": _sort,
+		"offset": offset, "tags": _tags}
+	if _show == "new":
+		query["not_ids"] = ids
+	elif _show == "installed" or _show == "updates":
+		query["only_ids"] = ids
+	return query
+
+
+## Remember what mod.io just said of each of `mods`: the Updates counts and the
+## Installed tiles read it.
+func _note_latest(mods: Array[Dictionary]) -> void:
+	for mod: Dictionary in mods:
+		_latest[int(mod["id"])] = mod
+
+
+## The installed mods mod.io is known to hold a different file of, each as
+## mod.io last described it. Known from whatever has been listed this session.
+func updates_known() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var m := _manager()
+	for mid: int in installed_modio_ids():
+		if not _latest.has(mid):
+			continue
+		var key := _job_key(mid)
+		var busy := downloader != null and downloader.is_queued(key)
+		if browse_state(_latest[mid], busy, has_review(key), m) == "update":
+			out.append(_latest[mid])
+	return out
+
+
+## mod.io's description of an installed mod when it holds a newer file, else {}.
+func update_for(rec: ModRecord) -> Dictionary:
+	var mid := int((_manager().source(rec.id) as Dictionary).get("modio_id", 0))
+	if mid <= 0 or not _latest.has(mid) or rec.removal_staged:
+		return {}
+	var key := _job_key(mid)
+	var busy := downloader != null and downloader.is_queued(key)
+	return _latest[mid] if browse_state(_latest[mid], busy, has_review(key), _manager()) == "update" else {}
+
+
+## Once a session, and again on Refresh: ask mod.io about every installed mod of
+## its own in one request, so the Updates chips can count and an installed tile
+## can say an update is waiting. Never before the terms are agreed
+## (ModioClient._fetch_json refuses), and nothing is downloaded by it.
+func _check_updates() -> void:
+	if _updates_checked or client == null or not has_consent():
+		return
+	_updates_checked = true
+	var ids := installed_modio_ids()
+	if ids.is_empty():
+		return
+	var serial := _consent_serial
+	client.fetch_mods(ids, func(ok: bool, mods: Array[Dictionary], error: String) -> void:
+		if serial != _consent_serial:
+			return
+		if not ok:
+			# Asked again the next time the tab is opened.
+			_updates_checked = false
+			print("[ModsView] update check failed: %s" % error)
+			return
+		_note_latest(mods)
+		print("[ModsView] update check: %d installed from mod.io, %d answered, %d with an update" % [
+			ids.size(), mods.size(), updates_known().size()])
+		_sync_show_chips()
+		if _installed_list != null and _installed_list.visible:
+			refresh_installed())
+
+
+## Whether `mod` passes the filters mod.io was not asked to apply: the search and
+## tags, for a list fetched by id (Updates), where mod.io was told neither.
+func _matches_here(mod: Dictionary) -> bool:
+	var q := _search_edit.text.strip_edges().to_lower() if _search_edit != null else ""
+	if not q.is_empty() and not str(mod["name"]).to_lower().contains(q):
+		return false
+	if _tags.is_empty():
+		return true
+	for tag: String in (mod["tags"] as PackedStringArray):
+		if _tags.has(tag):
+			return true
+	return false
 
 
 func _fetch(offset: int) -> void:
 	if client == null:
 		_status_lbl.text = "The mod browser is unavailable in this build."
 		return
-	_fetching = true
 	_request_serial += 1
 	var serial := _request_serial
+	_retry_btn.visible = false
+	var query := browse_query(offset)
+	if query.is_empty():
+		# Nothing of mod.io's is installed: the answer is known without asking.
+		print("[ModsView] show=%s: no mods from mod.io are installed, nothing asked" % _show)
+		_fetching = false
+		_fetched = true
+		_mods.clear()
+		_total = 0
+		_offset = 0
+		_hidden_here = 0
+		_rebuild_grid()
+		return
+	_fetching = true
 	_status_lbl.text = "Asking mod.io…"
-	client.list_mods(_search_edit.text, _sort, offset,
+	if _mods.is_empty():
+		_show_waiting_tiles()
+	print("[ModsView] fetch: show=%s tags=[%s] standalone=%s offset=%d" % [
+		_show, ", ".join(_tags), _standalone, offset])
+	if _show == "updates":
+		# Every installed mod in one request, then the ones whose file differs:
+		# mod.io has no "newer than what this device has" to ask for.
+		var ids: Array[int] = []
+		for id: Variant in (query["only_ids"] as Array):
+			ids.append(int(id))
+		client.fetch_mods(ids, func(ok: bool, mods: Array[Dictionary], error: String) -> void:
+			if serial != _request_serial:
+				return
+			_fetching = false
+			if not ok:
+				_fetch_failed(error)
+				return
+			_note_latest(mods)
+			var found: Array[Dictionary] = []
+			for mod: Dictionary in updates_known():
+				if _matches_here(mod):
+					found.append(mod)
+			_take_page(found, found.size(), 0))
+		return
+	client.list_mods_where(query,
 		func(ok: bool, mods: Array[Dictionary], total: int, error: String) -> void:
 			if serial != _request_serial:
 				return
 			_fetching = false
 			if not ok:
-				# The tiles already on screen stay: a failed refresh is not a
-				# reason to take away a page the player was reading.
-				_status_lbl.text = error
+				_fetch_failed(error)
 				return
-			_fetched = true
-			_mods = mods
-			_total = total
-			_offset = offset
-			_rebuild_grid(), _tag)
+			_note_latest(mods)
+			_take_page(mods, total, offset))
+
+
+## A page of the catalogue has arrived: keep it and draw it.
+func _take_page(mods: Array[Dictionary], total: int, offset: int) -> void:
+	_fetched = true
+	_hidden_here = 0
+	_mods.clear()
+	for mod: Dictionary in mods:
+		if _standalone and bool(mod.get("dependencies", false)):
+			_hidden_here += 1
+			continue
+		_mods.append(mod)
+	_total = total
+	_offset = offset
+	_sync_show_chips()
+	_rebuild_grid()
+
+
+## mod.io did not answer. The tiles already on screen stay: a failed refresh is
+## not a reason to take away a page the player was reading. The reason and a way
+## to ask again are on the status line.
+func _fetch_failed(error: String) -> void:
+	print("[ModsView] fetch failed: %s" % error)
+	if _mods.is_empty():
+		_clear(_grid)
+	_status_lbl.text = "mod.io could not be reached: %s" % error if not error.is_empty() \
+		else "mod.io could not be reached."
+	_retry_btn.visible = true
+
+
+## Blank tiles where the page will be, while the first answer is on its way: the
+## page keeps its shape instead of jumping when the tiles arrive.
+func _show_waiting_tiles() -> void:
+	_clear(_grid)
+	for i in 6:
+		var blank := Button.new()
+		blank.theme_type_variation = &"Tile"
+		blank.disabled = true
+		blank.focus_mode = Control.FOCUS_NONE
+		blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		blank.custom_minimum_size = Vector2(TILE_W, TILE_H)
+		_grid.add_child(blank)
+
+
+## What the filters come to, for the status line: "12 mods, not installed,
+## tagged Console or TV".
+func filter_summary() -> String:
+	var parts := PackedStringArray()
+	match _show:
+		"new":       parts.append("not installed")
+		"installed": parts.append("installed here")
+		"updates":   parts.append("with an update")
+	if not _tags.is_empty():
+		parts.append("tagged " + " or ".join(_tags))
+	var q := _search_edit.text.strip_edges() if _search_edit != null else ""
+	if not q.is_empty():
+		parts.append("matching \"%s\"" % q)
+	return ", ".join(parts)
 
 
 ## `keep_scroll`: redrawn for a change made while the player was looking (an
@@ -600,12 +969,24 @@ func _rebuild_grid(keep_scroll: bool = false) -> void:
 	if art != null:
 		art.cancel_outside(wanted)
 
+	var narrowed := filter_summary()
 	if _mods.is_empty():
-		_status_lbl.text = "Nothing on mod.io matches that." \
-			if not _search_edit.text.strip_edges().is_empty() or not _tag.is_empty() \
-			else "No mods have been published yet."
+		if _show == "updates":
+			_status_lbl.text = "No mods from mod.io are installed." if installed_modio_ids().is_empty() \
+				else "Every mod from mod.io is up to date."
+		elif _show == "installed" and installed_modio_ids().is_empty():
+			_status_lbl.text = "No mods from mod.io are installed."
+		elif _show == "new" and narrowed == "not installed" and _hidden_here == 0:
+			_status_lbl.text = "You have every mod on mod.io."
+		else:
+			_status_lbl.text = "Nothing on mod.io matches that." if not narrowed.is_empty() \
+				else "No mods have been published yet."
 	else:
-		_status_lbl.text = "%d mod%s on mod.io" % [_total, "" if _total == 1 else "s"]
+		_status_lbl.text = "%d mod%s%s" % [_total, "" if _total == 1 else "s",
+			" on mod.io" if narrowed.is_empty() else ", " + narrowed]
+	if _hidden_here > 0:
+		_status_lbl.text += "  ·  %d on this page need%s other mods and %s hidden" % [_hidden_here,
+			"s" if _hidden_here == 1 else "", "is" if _hidden_here == 1 else "are"]
 	_update_pager()
 	if keep_scroll:
 		# The new tiles have no size until the next layout pass.
@@ -631,14 +1012,27 @@ func _browse_tile(mod: Dictionary) -> Button:
 	var sub := str(mod["author"])
 	if int(mod["file_size"]) > 0:
 		sub += ("  ·  " if not sub.is_empty() else "") + ByteSize.human(int(mod["file_size"]))
+	# The rating goes here, where there is a whole line; beside the button the
+	# foot has room for one short thing.
+	var rating := str(mod.get("rating", ""))
+	if not rating.is_empty() and rating != "Unrated":
+		sub += ("  ·  " if not sub.is_empty() else "") + rating
 	var key := _job_key(int(mod["id"]))
 	var busy := downloader != null and downloader.is_queued(key)
 	var state := browse_state(mod, busy, has_review(key), _manager())
 	var tile := _make_tile(str(mod["name"]), sub, state_text(state), _state_color(state),
-		_tile_action(mod, state))
+		_tile_action(mod, state), tile_stats(mod))
+	if busy:
+		set_tile_progress(tile, float(_last_pct.get(key, 0)))
 	_bind_art(tile, str(mod["logo_small"]))
 	tile.pressed.connect(func() -> void: _open_browse_detail(mod))
 	return tile
+
+
+## The foot of a Browse tile: how many have downloaded it.
+static func tile_stats(mod: Dictionary) -> String:
+	var n := int(mod.get("downloads", 0))
+	return "" if n <= 0 else "%s download%s" % [short_count(n), "" if n == 1 else "s"]
 
 
 ## The button on a Browse tile, so a mod can be fetched without opening its page:
@@ -669,7 +1063,9 @@ func _tile_action(mod: Dictionary, state: String) -> Button:
 	btn.name = "TileAction"
 	btn.add_theme_font_override("font", MenuIcons.symbols())
 	if state in ["", "update", "review"]:
-		btn.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+		btn.theme_type_variation = &"PrimaryButton"
+	# Beside the tile's small print it keeps its own width.
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	btn.pressed.connect(on_press)
 	return btn
 
@@ -780,7 +1176,7 @@ static func state_text(state: String) -> String:
 		"update":    return "Update available"
 		"staged":    return "Restart to update"
 		"busy":      return "Downloading…"
-		"review":    return "Downloaded — review to install"
+		"review":    return "Review to install"
 		"unscanned": return "Being scanned by mod.io"
 	return ""
 
@@ -788,7 +1184,7 @@ static func state_text(state: String) -> String:
 static func _state_color(state: String) -> Color:
 	match state:
 		"installed": return MenuStyle.COLOR_RECOMMENDED
-		"update", "staged", "busy", "review": return Color(0.95, 0.75, 0.35)
+		"update", "staged", "busy", "review": return MenuStyle.COLOR_WARN
 	return MenuStyle.COLOR_DESC
 
 
@@ -823,22 +1219,33 @@ func _fill_browse_detail() -> void:
 	back.pressed.connect(_close_browse_detail)
 	_browse_detail.add_child(back)
 
-	var head := MenuStyle.hbox(16)
+	# A flow: on a narrow panel the facts go under the picture instead of being
+	# squeezed into what a 480 px picture leaves of the row.
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("h_separation", 16)
+	head.add_theme_constant_override("v_separation", 10)
 	_browse_detail.add_child(head)
 	var picture := _art_panel(Vector2(480, 270))
+	picture.name = "Picture"
 	head.add_child(picture)
 	_bind_art(picture, str(mod["logo_large"]))
 
 	var facts := MenuStyle.vbox(6)
 	facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	facts.custom_minimum_size = Vector2(300, 0)
 	head.add_child(facts)
 	var title := MenuStyle.label(str(mod["name"]), 26, MenuStyle.COLOR_TITLE)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	facts.add_child(title)
-	if not str(mod["file_version"]).is_empty():
-		facts.add_child(MenuStyle.label("Version " + str(mod["file_version"]), 16, MenuStyle.COLOR_DESC))
 	if not str(mod["author"]).is_empty():
 		facts.add_child(MenuStyle.label("by " + str(mod["author"]), 18, MenuStyle.COLOR_LICENSE))
+	var version := PackedStringArray()
+	if not str(mod["file_version"]).is_empty():
+		version.append("Version " + str(mod["file_version"]))
+	if int(mod.get("date_updated", 0)) > 0:
+		version.append("updated " + date_text(int(mod["date_updated"])))
+	if not version.is_empty():
+		facts.add_child(MenuStyle.label("  ·  ".join(version), 16, MenuStyle.COLOR_DESC))
 	var lines := PackedStringArray()
 	if int(mod["file_size"]) > 0:
 		lines.append(ByteSize.human(int(mod["file_size"])))
@@ -848,11 +1255,18 @@ func _fill_browse_detail() -> void:
 		lines.append(str(mod["rating"]))
 	if not lines.is_empty():
 		facts.add_child(MenuStyle.label("  ·  ".join(lines), 16, MenuStyle.COLOR_DESC))
+	# Its tags, each a way back to the catalogue narrowed to it.
 	if not (mod["tags"] as PackedStringArray).is_empty():
-		facts.add_child(MenuStyle.label(", ".join(mod["tags"]), 16, MenuStyle.COLOR_DESC))
-	if bool(mod.get("dependencies", false)):
-		facts.add_child(MenuStyle.label("Needs other mods, which are downloaded with it.",
-			16, MenuStyle.COLOR_DESC))
+		var tag_row := HFlowContainer.new()
+		tag_row.name = "Tags"
+		tag_row.add_theme_constant_override("h_separation", 8)
+		tag_row.add_theme_constant_override("v_separation", 6)
+		facts.add_child(tag_row)
+		for tag: String in (mod["tags"] as PackedStringArray):
+			var chip := _filter_chip(tag, func() -> void: show_tag(tag))
+			chip.toggle_mode = false
+			chip.tooltip_text = "Show every mod tagged %s" % tag
+			tag_row.add_child(chip)
 
 	var busy := downloader != null and downloader.is_queued(_job_key(mod_id))
 	var state := browse_state(mod, busy, has_review(_job_key(mod_id)), _manager())
@@ -860,6 +1274,13 @@ func _fill_browse_detail() -> void:
 	state_lbl.visible = not state_lbl.text.is_empty()
 	_open_state_lbl = state_lbl
 	facts.add_child(state_lbl)
+	_open_progress = ProgressBar.new()
+	_open_progress.name = "Progress"
+	_open_progress.show_percentage = false
+	_open_progress.custom_minimum_size = Vector2(0, 10)
+	_open_progress.visible = busy
+	_open_progress.value = float(_last_pct.get(_job_key(mod_id), 0))
+	facts.add_child(_open_progress)
 
 	var actions := MenuStyle.hbox(10)
 	facts.add_child(actions)
@@ -869,16 +1290,16 @@ func _fill_browse_detail() -> void:
 		actions.add_child(cancel)
 	elif state == "review":
 		var review_btn := MenuStyle.row_button("Review and install", 20, 280, 56, false)
-		review_btn.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+		review_btn.theme_type_variation = &"PrimaryButton"
 		review_btn.pressed.connect(func() -> void: _review_from_tile(_job_key(mod_id)))
 		actions.add_child(review_btn)
 	elif state == "" or state == "update":
 		var get_btn := MenuStyle.row_button(
 			"Update" if state == "update" else "Download", 20, 200, 56, false)
-		get_btn.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+		get_btn.theme_type_variation = &"PrimaryButton"
 		get_btn.pressed.connect(func() -> void: _download(mod))
 		actions.add_child(get_btn)
-	elif state == "installed" or state == "staged":
+	if state in ["installed", "staged", "update"]:
 		var manage := MenuStyle.row_button("Manage", 20, 200, 56, false)
 		manage.pressed.connect(func() -> void:
 			var rec := Mods.find_by_source("modio_id", mod_id)
@@ -892,8 +1313,76 @@ func _fill_browse_detail() -> void:
 		summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_browse_detail.add_child(summary)
 
+	# What it needs, by name: asked of mod.io when the page opens, and only for a
+	# mod that says it needs something.
+	if bool(mod.get("dependencies", false)):
+		var needs_box := MenuStyle.vbox(2)
+		needs_box.name = "Needs"
+		_browse_detail.add_child(needs_box)
+		needs_box.add_child(MenuStyle.label("Needs other mods, which are downloaded with it.",
+			16, MenuStyle.COLOR_LICENSE))
+		_fill_needs(mod_id, needs_box)
+
+	# More pictures from its page, each shown large in the frame above on a press.
+	var images: Array = mod.get("images", [])
+	if not images.is_empty():
+		_browse_detail.add_child(_section("Pictures"))
+		var strip := HFlowContainer.new()
+		strip.name = "Pictures"
+		strip.add_theme_constant_override("h_separation", 8)
+		strip.add_theme_constant_override("v_separation", 8)
+		_browse_detail.add_child(strip)
+		var shots: Array[Dictionary] = [{"thumb": str(mod["logo_small"]), "full": str(mod["logo_large"])}]
+		for image: Variant in images:
+			shots.append(image as Dictionary)
+		for shot: Dictionary in shots:
+			var thumb := Button.new()
+			thumb.theme_type_variation = &"Tile"
+			thumb.custom_minimum_size = Vector2(176, 104)
+			thumb.clip_contents = true
+			var frame := _art_panel(Vector2(160, 90))
+			frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+			thumb.add_child(frame)
+			_bind_art(frame, str(shot["thumb"]))
+			var full := str(shot["full"])
+			thumb.pressed.connect(func() -> void: _bind_art(picture, full))
+			strip.add_child(thumb)
+
+	# The author's own page text. Long ones are folded: the buttons under it
+	# should not be a screen and a half away.
+	var description := str(mod.get("description", ""))
+	if not description.is_empty() and description != str(mod["summary"]):
+		_browse_detail.add_child(_section("About this mod"))
+		var body := MenuStyle.label(description, 16, MenuStyle.COLOR_LICENSE)
+		body.name = "Description"
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_browse_detail.add_child(body)
+		if description.length() > 600 or description.count("\n") >= DESCRIPTION_LINES:
+			body.max_lines_visible = DESCRIPTION_LINES
+			body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			var more := _narrow(MenuStyle.row_button("Show more", 16, 160, 44, false))
+			more.name = "ShowMore"
+			more.theme_type_variation = &"QuietButton"
+			more.pressed.connect(func() -> void:
+				var folded := body.max_lines_visible > 0
+				body.max_lines_visible = -1 if folded else DESCRIPTION_LINES
+				more.text = "Show less" if folded else "Show more")
+			_browse_detail.add_child(more)
+
+	# What the author says changed in the file on offer.
+	var changelog := str(mod.get("changelog", ""))
+	if not changelog.is_empty():
+		_browse_detail.add_child(_section("What changed in %s" % str(mod["file_version"])
+			if not str(mod["file_version"]).is_empty() else "What changed"))
+		var notes := MenuStyle.label(changelog, 16, MenuStyle.COLOR_LICENSE)
+		notes.name = "Changelog"
+		notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_browse_detail.add_child(notes)
+
 	_browse_detail.add_child(HSeparator.new())
-	var links := MenuStyle.hbox(10)
+	var links := HFlowContainer.new()
+	links.add_theme_constant_override("h_separation", 10)
+	links.add_theme_constant_override("v_separation", 8)
 	_browse_detail.add_child(links)
 	if not str(mod["profile_url"]).is_empty():
 		var page_btn := MenuStyle.row_button("Open on mod.io", 18, 240, 52, false)
@@ -905,6 +1394,74 @@ func _fill_browse_detail() -> void:
 	links.add_child(report)
 	_browse_detail.add_child(MenuStyle.hint(
 		"Hosted by mod.io. Reporting opens mod.io's own form in a browser."))
+
+
+## A heading inside a mod's page.
+static func _section(text: String) -> Label:
+	var l := MenuStyle.label(text, 18, MenuStyle.COLOR_TITLE)
+	l.theme_type_variation = &"HeaderLabel"
+	return l
+
+
+## "9 Dec 2026", from a Unix time as mod.io gives it.
+static func date_text(unix: int) -> String:
+	var d := Time.get_date_dict_from_unix_time(unix)
+	var months := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	return "%d %s %d" % [int(d["day"]), months[clampi(int(d["month"]) - 1, 0, 11)], int(d["year"])]
+
+
+## Back to the catalogue, narrowed to one tag: a tag on a mod's page is a way to
+## find the others like it.
+func show_tag(tag: String) -> void:
+	_tags = PackedStringArray([tag])
+	print("[ModsView] tag from a mod's page: %s" % tag)
+	_sync_tag_chips()
+	_open_mod = {}
+	_show_browse(_browse_list)
+	_fetch(0)
+
+
+## Name what mod `mod_id` needs, and say where each stands here, under `box`.
+## mod.io's answers are kept for the session: a page opened twice asks once.
+var _needs_known: Dictionary = {}
+
+
+func _fill_needs(mod_id: int, box: VBoxContainer) -> void:
+	if _needs_known.has(mod_id):
+		_write_needs(_needs_known[mod_id], box)
+		return
+	if client == null:
+		return
+	var serial := _consent_serial
+	client.list_dependencies(mod_id, func(ok: bool, mods: Array[Dictionary], error: String) -> void:
+		if serial != _consent_serial:
+			return
+		if not ok:
+			# The page is still true without the names; the download asks again.
+			print("[ModsView] mod %d: mod.io did not say what it needs (%s)" % [mod_id, error])
+			return
+		_needs_known[mod_id] = mods
+		if is_instance_valid(box):
+			_write_needs(mods, box))
+
+
+func _write_needs(mods: Array, box: VBoxContainer) -> void:
+	for need: Variant in mods:
+		var dep := need as Dictionary
+		var key := _job_key(int(dep["id"]))
+		var busy := downloader != null and downloader.is_queued(key)
+		var state := browse_state(dep, busy, has_review(key), _manager())
+		var where := "not installed"
+		match state:
+			"installed", "staged": where = "installed"
+			"update":              where = "installed, an update is available"
+			"busy":                where = "downloading"
+			"review":              where = "downloaded"
+			"nofile", "unscanned": where = "not available yet"
+		var line := MenuStyle.label("    • %s — %s" % [str(dep["name"]), where], 16,
+			MenuStyle.COLOR_LICENSE if state in ["installed", "staged", "update"] else MenuStyle.COLOR_DESC)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(line)
 
 
 ## A browser on a desktop, the headset's own on a Quest. The address goes in a
@@ -1432,6 +1989,7 @@ func _on_job_progress(key: String, received: int, total: int) -> void:
 
 ## The page of the mod that is open says how far its download is, as its tile does.
 var _open_state_lbl: Label = null
+var _open_progress: ProgressBar = null
 
 
 ## How far a download has got, on its tile and on its page if that is the one
@@ -1442,12 +2000,14 @@ func _say_download_pct(key: String, pct: int) -> void:
 	if _grid != null:
 		for i in mini(_mods.size(), _grid.get_child_count()):
 			if _job_key(int(_mods[i]["id"])) == key:
-				var on_tile := _grid.get_child(i).find_child("State", true, false) as Label
-				if on_tile != null:
-					on_tile.text = words
+				set_tile_badge(_grid.get_child(i) as Control, words)
+				set_tile_progress(_grid.get_child(i) as Control, float(pct))
 				break
 	if not _open_mod.is_empty() and _job_key(int(_open_mod["id"])) == key and is_instance_valid(_open_state_lbl):
 		_open_state_lbl.text = words
+		if is_instance_valid(_open_progress):
+			_open_progress.visible = true
+			_open_progress.value = float(pct)
 
 
 func _on_job_retrying(key: String, attempt: int, max_attempts: int, reason: String) -> void:
@@ -1680,7 +2240,7 @@ func _fill_single_review() -> void:
 	var install := MenuStyle.row_button("Install" if waiting == 0
 		else "Downloading what it needs…", 20, 220 if waiting == 0 else 360, 56, false)
 	install.disabled = waiting > 0
-	install.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+	install.theme_type_variation = &"PrimaryButton"
 	install.pressed.connect(func() -> void:
 		_report_install(key, _install_reviewed(key, enable != null and enable.button_pressed))
 		_close_single_review())
@@ -1707,6 +2267,42 @@ func _build_installed(vbox: VBoxContainer) -> void:
 	vbox.add_child(_installed_banner)
 	_installed_list = MenuStyle.vbox(10)
 	vbox.add_child(_installed_list)
+
+	# Built once, above the part that is redrawn: a search box rebuilt on every
+	# keystroke would drop the caret each time.
+	var bar := HFlowContainer.new()
+	bar.name = "InstalledBar"
+	bar.add_theme_constant_override("h_separation", 10)
+	bar.add_theme_constant_override("v_separation", 8)
+	_installed_list.add_child(bar)
+	_installed_search = LineEdit.new()
+	_installed_search.placeholder_text = "Search installed mods"
+	_installed_search.clear_button_enabled = true
+	_installed_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_installed_search.custom_minimum_size = Vector2(260, 52)
+	_installed_search.add_theme_font_size_override("font_size", 20)
+	_installed_search.text_changed.connect(func(_t: String) -> void: _fill_installed_body())
+	bar.add_child(_installed_search)
+	var show_row := _chip_row("Show")
+	_installed_list.add_child(show_row)
+	for pair: Array in INSTALLED_SHOWS:
+		var id := str(pair[0])
+		var chip := _filter_chip(str(pair[1]), func() -> void:
+			_installed_show = id
+			print("[ModsView] installed show: %s" % id)
+			_fill_installed_body())
+		chip.name = "InstalledShow_" + id
+		_installed_chips[id] = chip
+		show_row.add_child(chip)
+	show_row.add_child(compact_chip())
+	_group_chip = _filter_chip("Group by pack", func() -> void: set_group_packs(not group_packs))
+	_group_chip.name = "GroupChip"
+	_group_chip.tooltip_text = "List each pack with the mods it carries under it"
+	_group_chip.set_pressed_no_signal(group_packs)
+	show_row.add_child(_group_chip)
+	_installed_body = MenuStyle.vbox(10)
+	_installed_list.add_child(_installed_body)
+
 	_installed_detail = MenuStyle.vbox(8)
 	_installed_detail.visible = false
 	vbox.add_child(_installed_detail)
@@ -1742,41 +2338,244 @@ func refresh_installed() -> void:
 		_fill_installed_detail()
 		return
 
-	_clear(_installed_list)
-	var mods: Array = Mods.all_mods()
-	var unreadable: Array = Mods.unreadable()
+	_fill_installed_body()
+
+
+## Whether an installed mod is one of what the Installed page is showing now.
+func installed_matches(rec: ModRecord, show: String, search: String) -> bool:
+	var q := search.strip_edges().to_lower()
+	if not q.is_empty() and not rec.manifest.name.to_lower().contains(q) \
+			and not rec.manifest.author.to_lower().contains(q) and not rec.id.to_lower().contains(q):
+		return false
+	match show:
+		"on":       return _manager().is_enabled(rec.id)
+		"off":      return not _manager().is_enabled(rec.id)
+		"updates":  return not update_for(rec).is_empty() or not rec.update_staged.is_empty()
+		"problems": return has_problem(rec)
+	return true
+
+
+## installed_matches, and a pack also when the search names a mod it carries:
+## looking for "DualShock" finds the pack it came in.
+func installed_shows(rec: ModRecord, show: String, search: String) -> bool:
+	if installed_matches(rec, show, search):
+		return true
+	return not member_hits(rec, search).is_empty() and installed_matches(rec, show, "")
+
+
+## The ids of the mods pack `rec` carries whose name or id `search` names.
+func member_hits(rec: ModRecord, search: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var q := search.strip_edges().to_lower()
+	if q.is_empty() or not rec.manifest.is_pack():
+		return out
+	for id: String in rec.manifest.members:
+		var used: ModRecord = _manager().mod(id)
+		if id.to_lower().contains(q) or (used != null and used.manifest.name.to_lower().contains(q)):
+			out.append(id)
+	return out
+
+
+## Installed as one grid, or with each pack's mods under it.
+func set_group_packs(on: bool, remember: bool = true) -> void:
+	if on == group_packs:
+		return
+	group_packs = on
+	print("[ModsView] installed: %s" % ("grouped by pack" if on else "one list"))
+	if remember:
+		AppPrefs.set_mods_view("mods_group_packs", on)
+	if _group_chip != null:
+		_group_chip.set_pressed_no_signal(on)
+	_fill_installed_body()
+
+
+## One pack on the grouped Installed page: its row (always a row, the page's
+## whole width, with the pack's switch) and, opened, the mods it carries. A
+## search that names one of them opens it and lists only those.
+func _pack_group(rec: ModRecord, search: String) -> VBoxContainer:
+	var id := rec.id
+	var group := MenuStyle.vbox(4)
+	group.name = "Group_" + id.replace(".", "_")
+	var hits := member_hits(rec, search)
+	var open := _open_groups.has(id) or not hits.is_empty()
+	var members: Array = Array(rec.manifest.members)
+	var count := members.size()
+
+	var acts := MenuStyle.hbox(10)
+	var fold := MenuStyle.row_button("%d mods  %s" % [count, String.chr(MenuIcons.EXPAND)], 16, 130,
+		TILE_BTN_H, false)
+	fold.name = "FoldButton"
+	fold.theme_type_variation = &"QuietButton"
+	fold.add_theme_font_override("font", MenuIcons.symbols())
+	fold.toggle_mode = true
+	fold.set_pressed_no_signal(open)
+	fold.tooltip_text = "Hide its mods" if open else "Show the mods it carries"
+	fold.pressed.connect(func() -> void:
+		if _open_groups.has(id):
+			_open_groups.erase(id)
+		else:
+			_open_groups[id] = true
+		_fill_installed_body())
+	acts.add_child(fold)
+	var sw := _tile_switch(rec)
+	if sw != null:
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		acts.add_child(sw)
+	var by := rec.manifest.author if not rec.manifest.author.is_empty() else rec.id
+	var sub := by if rec.manifest.version.is_empty() else "Version %s  ·  %s" % [rec.manifest.version, by]
+	var newer := update_for(rec)
+	var row := _make_row(rec.manifest.name, sub, "" if newer.is_empty() else "Update available",
+		MenuStyle.COLOR_WARN, acts, installed_status_text(rec), _status_color(rec.status))
+	row.name = "PackRow"
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mod_art(row, rec)
+	row.pressed.connect(func() -> void: _open_installed_detail(id))
+	group.add_child(row)
+	if not open:
+		return group
+
+	var inset := MarginContainer.new()
+	inset.add_theme_constant_override("margin_left", 28)
+	inset.add_theme_constant_override("margin_bottom", 6)
+	group.add_child(inset)
+	var flow := HFlowContainer.new()
+	flow.name = "Members"
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	inset.add_child(flow)
+	for member: String in members:
+		if not hits.is_empty() and not hits.has(member):
+			continue
+		var used: ModRecord = _manager().mod(member)
+		var chip := ChipBar.plain_chip(member if used == null else used.manifest.name, null, true)
+		chip.toggle_mode = false
+		# Only what is NOT simply running with its pack is said: forty "Loaded"s
+		# say nothing.
+		var line := _member_line(rec, member).text.strip_edges().trim_prefix("• ")
+		chip.tooltip_text = line
+		if used == null or used.pack != id or used.status == Mods.Status.FAILED \
+				or used.status == Mods.Status.REFUSED:
+			chip.add_theme_color_override("font_color", MenuStyle.COLOR_WARN)
+		chip.pressed.connect(func() -> void: _open_installed_detail(id))
+		flow.add_child(chip)
+	return group
+
+
+## A mod that is not doing what its switch says: refused, failed, held back by a
+## mod it needs, or a pack some of whose parts did not load.
+static func has_problem(rec: ModRecord) -> bool:
+	if rec.status == Mods.Status.FAILED or rec.status == Mods.Status.REFUSED \
+			or rec.blocked_by_dependency:
+		return true
+	if rec.status == Mods.Status.LOADED and rec.manifest.is_pack():
+		for member: ModRecord in Mods.members_of(rec.id):
+			if member.status == Mods.Status.FAILED or member.status == Mods.Status.REFUSED:
+				return true
+	return false
+
+
+## The list under the Installed page's search box and chips, as they stand.
+func _fill_installed_body() -> void:
+	if _installed_body == null:
+		return
+	_clear(_installed_body)
+	_mod_arts.clear()
+	var mods: Array = _manager().all_mods()
+	var unreadable: Array = _manager().unreadable()
+	var bar := _installed_list.get_node_or_null("InstalledBar") as Control
+	var has_any := not mods.is_empty()
+	if bar != null:
+		bar.visible = has_any
+		(_installed_chips["all"] as Control).get_parent().visible = has_any
+	# Counted over every mod, not the ones in view: a chip says what pressing it
+	# would show.
+	var counts := {}
+	for pair: Array in INSTALLED_SHOWS:
+		counts[pair[0]] = 0
+	for rec: ModRecord in mods:
+		for pair: Array in INSTALLED_SHOWS:
+			if installed_matches(rec, str(pair[0]), ""):
+				counts[pair[0]] = int(counts[pair[0]]) + 1
+	for pair: Array in INSTALLED_SHOWS:
+		var chip := _installed_chips[pair[0]] as Button
+		var n := int(counts[pair[0]])
+		chip.text = str(pair[1]) if n == 0 and pair[0] != "all" else "%s (%d)" % [str(pair[1]), n]
+		chip.set_pressed_no_signal(pair[0] == _installed_show)
+
 	if mods.is_empty() and unreadable.is_empty():
-		_installed_list.add_child(MenuStyle.hint(
+		_installed_body.add_child(MenuStyle.hint(
 			"No mods installed. Get one from the Browse tab, or drop a .zip or "
 			+ ".pck in the folder below."))
 	else:
+		# Two mods replacing the same shipped file: only one of them wins, and
+		# which is not something either tile can say.
+		for line: String in ModCollectionPlan.conflicts(installed_claims()):
+			var clash := MenuStyle.label("! " + line, 16, MenuStyle.COLOR_WARN)
+			clash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_installed_body.add_child(clash)
 		# Every mod that is off and could run, switched on at once. The banner
 		# then offers to apply them, as it does after one switch.
-		var off := Mods.switchable_off()
+		var off: Array = _manager().switchable_off()
 		if not off.is_empty():
 			var enable_all := MenuStyle.row_button("Enable all (%d)" % off.size(), 20, 260, 56, false)
 			enable_all.name = "EnableAllButton"
 			enable_all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			enable_all.pressed.connect(func() -> void:
-				Mods.enable_all()
+				_manager().enable_all()
 				refresh_installed())
-			_installed_list.add_child(enable_all)
-		var grid := HFlowContainer.new()
-		_center_tiles(grid)
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 12)
-		_installed_list.add_child(grid)
+			_installed_body.add_child(enable_all)
+		var search := _installed_search.text
+		var packs: Array = []
+		var singles: Array = []
 		for rec: ModRecord in mods:
-			grid.add_child(_installed_tile(rec))
+			if not installed_shows(rec, _installed_show, search):
+				continue
+			if group_packs and rec.manifest.is_pack() and not rec.manifest.members.is_empty():
+				packs.append(rec)
+			else:
+				singles.append(rec)
+		var shown := packs.size() + singles.size()
+		if not packs.is_empty():
+			var head := MenuStyle.hbox(10)
+			_installed_body.add_child(head)
+			var title := MenuStyle.label("Packs (%d)" % packs.size(), 18, MenuStyle.COLOR_TITLE)
+			title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			head.add_child(title)
+			var all_open := packs.all(func(r: ModRecord) -> bool: return _open_groups.has(r.id))
+			var fold := MenuStyle.row_button("Collapse all" if all_open else "Expand all", 16, 150, 42, false)
+			fold.name = "FoldAllButton"
+			fold.theme_type_variation = &"QuietButton"
+			fold.pressed.connect(func() -> void:
+				for r: ModRecord in packs:
+					if all_open:
+						_open_groups.erase(r.id)
+					else:
+						_open_groups[r.id] = true
+				_fill_installed_body())
+			head.add_child(fold)
+			for rec: ModRecord in packs:
+				_installed_body.add_child(_pack_group(rec, search))
+			if not singles.is_empty():
+				_installed_body.add_child(MenuStyle.label("Single mods (%d)" % singles.size(), 18,
+					MenuStyle.COLOR_TITLE))
+		if not singles.is_empty():
+			var grid := make_grid()
+			_installed_body.add_child(grid)
+			for rec: ModRecord in singles:
+				grid.add_child(_installed_tile(rec))
+		if shown == 0 and not mods.is_empty():
+			_installed_body.add_child(MenuStyle.hint("Every installed mod is up to date."
+				if _installed_show == "updates" and _installed_search.text.strip_edges().is_empty()
+				else "No installed mod matches that."))
 		for u: Dictionary in unreadable:
-			_build_unreadable_card(_installed_list, u)
+			_build_unreadable_card(_installed_body, u)
 
-	_installed_list.add_child(HSeparator.new())
-	_installed_list.add_child(MenuStyle.hint(
+	_installed_body.add_child(HSeparator.new())
+	_installed_body.add_child(MenuStyle.hint(
 		"A mod runs with the app's full access to your ROMs, saves and network, "
 		+ "so nothing loads until you enable it. Mods from mod.io have been "
 		+ "through its scan; a file you copy in yourself has been through nothing."))
-	_installed_list.add_child(MenuStyle.hint("Folder: " + RomLibrary.default_mods_root()))
+	_installed_body.add_child(MenuStyle.hint("Folder: " + RomLibrary.default_mods_root()))
 
 
 ## The changes that have not taken effect, and ONE button for all of them.
@@ -1830,26 +2629,28 @@ func _fill_banner_into(box: VBoxContainer) -> void:
 	_clear(box)
 	var m := _manager()
 	var off := switched_off_new()
-	var plan: Dictionary = m.apply_plan()
+	var plan: Dictionary = m.apply_plan() if bar_plan_override.is_empty() else bar_plan_override
 	var restart := bool(plan["restart"])
 	box.visible = not off.is_empty() or restart or _plan_is_live(plan)
 	if not box.visible:
+		_bar_full = false
 		return
 	if not off.is_empty():
 		# A download lands OFF, and an off mod is not in the plan: without this the
 		# player had to find each one under Installed and switch it on before
 		# there was anything to apply.
 		var names := off.map(func(id: String) -> String: return str(m.mod(id).manifest.name))
+		var one := off.size() == 1
 		var head := MenuStyle.label("%s %s installed and switched off. Enable %s to load %s into this room." % [
-			", ".join(names), "is" if off.size() == 1 else "are", "it" if off.size() == 1 else "them",
-			"it" if off.size() == 1 else "them"], 18, MenuStyle.COLOR_RECOMMENDED)
+			name_list(names, 0 if _bar_full else BAR_NAMES), "is" if one else "are",
+			"it" if one else "them", "it" if one else "them"], 18, MenuStyle.COLOR_RECOMMENDED)
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(head)
 		var row := MenuStyle.hbox(10)
 		box.add_child(row)
 		var go := MenuStyle.row_button("Enable and apply now", 20, 300, 56, false)
 		go.name = "EnableApplyButton"
-		go.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+		go.theme_type_variation = &"PrimaryButton"
 		go.pressed.connect(func() -> void: _enable_and_apply(off))
 		row.add_child(go)
 		var later := MenuStyle.row_button("Leave off", 20, 200, 56, false)
@@ -1857,12 +2658,15 @@ func _fill_banner_into(box: VBoxContainer) -> void:
 			_just_installed.clear()
 			_fill_banner())
 		row.add_child(later)
+		_add_show_all(row, names.size())
 		box.add_child(HSeparator.new())
 		return
 	var text := "Some of your changes need RetroXR to restart."
 	if not restart:
-		text = "%s. Applying reloads this room, and everything in it comes back where it was." \
-			% live_summary(plan)
+		# Short by default: a pack is named once, not part by part, and a long
+		# list stops at BAR_NAMES. Forty names here pushed the page off the panel.
+		text = "%s. The room reloads with everything where it was." \
+			% live_summary(plan, 0 if _bar_full else BAR_NAMES)
 	var head2 := MenuStyle.label(text, 18, MenuStyle.COLOR_RECOMMENDED)
 	head2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(head2)
@@ -1872,13 +2676,17 @@ func _fill_banner_into(box: VBoxContainer) -> void:
 		box.add_child(HSeparator.new())
 		return
 	var why := _apply_blocker(restart)
+	var acts := MenuStyle.hbox(10)
+	box.add_child(acts)
 	var button := _narrow(MenuStyle.row_button(
 		"Restart now" if restart else "Apply now", 20, 260, 56, false))
 	button.name = "ApplyButton"
-	button.add_theme_stylebox_override("normal", MenuStyle.rounded(MenuStyle.COLOR_BTN_DL, 6))
+	button.theme_type_variation = &"PrimaryButton"
 	button.disabled = not why.is_empty()
 	button.pressed.connect(_on_apply_pressed)
-	box.add_child(button)
+	acts.add_child(button)
+	if not restart:
+		_add_show_all(acts, plan_count(plan))
 	if not why.is_empty():
 		box.add_child(MenuStyle.hint(why))
 	box.add_child(HSeparator.new())
@@ -1890,15 +2698,59 @@ static func _plan_is_live(plan: Dictionary) -> bool:
 		or not (plan.get("update", []) as Array).is_empty()
 
 
+## The bar's Show all / Show less, when there is more than the bar spells out.
+func _add_show_all(row: Control, count: int) -> void:
+	if count <= BAR_NAMES:
+		return
+	var more := MenuStyle.row_button("Show less" if _bar_full else "Show all %d" % count, 18, 170, 56, false)
+	more.name = "BarShowAll"
+	more.theme_type_variation = &"QuietButton"
+	more.pressed.connect(func() -> void:
+		_bar_full = not _bar_full
+		_fill_banner())
+	row.add_child(more)
+
+
+## "A, B, C and 9 more": at most `limit` names spelled out (0 = all of them).
+static func name_list(names: Array, limit: int = 0) -> String:
+	if limit <= 0 or names.size() <= limit:
+		return ", ".join(names)
+	return "%s and %d more" % [", ".join(names.slice(0, limit)), names.size() - limit]
+
+
+## The names of `recs` as the player knows them: a pack's parts are the pack,
+## named once, where the pack is itself installed.
+func _top_names(recs: Array) -> Array:
+	var out: Array = []
+	for r: ModRecord in recs:
+		var top: ModRecord = _manager().mod(r.pack) if not r.pack.is_empty() else r
+		var label := (top if top != null else r).manifest.name
+		if not out.has(label):
+			out.append(label)
+	return out
+
+
+## The most names one part of the apply bar's sentence holds.
+func plan_count(plan: Dictionary) -> int:
+	var unload: Array = plan.get("unload", [])
+	return maxi(_top_names(plan["live"]).size(), _top_names(unload).size())
+
+
 ## What Apply now will do, for the bar: "Load A; update B to 2.0; switch off C".
-static func live_summary(plan: Dictionary) -> String:
+## With `limit`, a list longer than that is counted: "Load 9 mods (A, B, C and 6
+## more)".
+func live_summary(plan: Dictionary, limit: int = 0) -> String:
 	var parts := PackedStringArray()
 	var names := func(recs: Array) -> String:
-		return ", ".join(recs.map(func(r: ModRecord) -> String: return r.manifest.name))
+		var tops := _top_names(recs)
+		if limit > 0 and tops.size() > limit:
+			return "%d mods (%s)" % [tops.size(), name_list(tops, limit)]
+		return ", ".join(tops)
 	if not (plan["live"] as Array).is_empty():
 		parts.append("load " + names.call(plan["live"]))
 	for r: ModRecord in (plan.get("update", []) as Array):
-		parts.append("update %s to %s" % [r.manifest.name, r.update_staged])
+		if r.pack.is_empty() or _manager().mod(r.pack) == null:
+			parts.append("update %s to %s" % [r.manifest.name, r.update_staged])
 	var off: Array = (plan.get("unload", []) as Array).filter(func(r: ModRecord) -> bool:
 		return not r.removal_staged)
 	var gone: Array = (plan.get("unload", []) as Array).filter(func(r: ModRecord) -> bool:
@@ -1979,12 +2831,32 @@ func _installed_tile(rec: ModRecord) -> Button:
 	var by := rec.manifest.author if not rec.manifest.author.is_empty() else rec.id
 	var sub := by if rec.manifest.version.is_empty() \
 		else "Version %s  ·  %s" % [rec.manifest.version, by]
+	var id := rec.id
+	# The switch is on the tile: switching a mod on or off is the commonest thing
+	# done here, and it took opening the mod's page. A refused mod and one being
+	# removed get none (the page's own rule: a switch that does nothing is worse
+	# than none).
+	var sw := _tile_switch(rec)
+	var newer := update_for(rec)
 	var tile := _make_tile(rec.manifest.name, sub,
+		"" if newer.is_empty() else "Update available", MenuStyle.COLOR_WARN, sw,
 		installed_status_text(rec), _status_color(rec.status))
 	_mod_art(tile, rec)
-	var id := rec.id
 	tile.pressed.connect(func() -> void: _open_installed_detail(id))
 	return tile
+
+
+func _tile_switch(rec: ModRecord) -> VRToggle:
+	if rec.status == Mods.Status.REFUSED or rec.removal_staged:
+		return null
+	var id := rec.id
+	var sw := VRToggle.create(_manager().is_enabled(id))
+	sw.name = "TileSwitch"
+	sw.toggled.connect(func(on: bool) -> void:
+		print("[ModsView] installed tile: %s switched %s" % [id, "on" if on else "off"])
+		_manager().set_enabled(id, on)
+		refresh_installed())
+	return sw
 
 
 ## The one line under an installed mod's name. What is WAITING comes before what
@@ -2106,6 +2978,22 @@ func _fill_installed_detail() -> void:
 		titles.add_child(MenuStyle.hint("From mod.io" if packs == 0
 			else "From mod.io, with %d pack%s" % [packs, "" if packs == 1 else "s"]))
 
+	var newer := update_for(rec)
+	if not newer.is_empty():
+		var update_row := MenuStyle.hbox(10)
+		vbox.add_child(update_row)
+		var update_btn := MenuStyle.row_button("Update to %s" % str(newer["file_version"])
+			if not str(newer["file_version"]).is_empty() else "Update", 20, 260, 56, false)
+		update_btn.name = "UpdateButton"
+		update_btn.theme_type_variation = &"PrimaryButton"
+		update_btn.pressed.connect(func() -> void: _download(newer))
+		update_row.add_child(update_btn)
+		var note := str(newer.get("changelog", ""))
+		if not note.is_empty():
+			var changed := MenuStyle.label("What changed: " + note, 16, MenuStyle.COLOR_LICENSE)
+			changed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vbox.add_child(changed)
+
 	if not manifest.description.is_empty():
 		var desc := MenuStyle.label(manifest.description, 16, MenuStyle.COLOR_LICENSE)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2184,8 +3072,7 @@ func _fill_installed_detail() -> void:
 		remove.pressed.connect(func() -> void:
 			if remove.text != "Really remove?":
 				remove.text = "Really remove?"
-				remove.add_theme_stylebox_override("normal",
-					MenuStyle.rounded(MenuStyle.COLOR_BTN_CLEAR, 6))
+				remove.theme_type_variation = &"DangerButton"
 				return
 			var out: Dictionary = Mods.remove(id)
 			if not bool(out["ok"]):
@@ -2246,21 +3133,73 @@ static func _status_color(status: int) -> Color:
 
 # ── Tiles ─────────────────────────────────────────────────────────────────────
 
-## Tiles are one size, so a row rarely ends at the panel's edge: center each
-## row in what is left over, rather than leave it all as a gutter on the right.
-## The last row lines up under the one above it, not in the middle by itself.
-static func _center_tiles(flow: HFlowContainer) -> void:
-	flow.alignment = FlowContainer.ALIGNMENT_CENTER
-	flow.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_BEGIN
+## The grid every page of this tab lays its tiles in.
+static func tile_grid() -> ModTileGrid:
+	return ModTileGrid.new(TILE_W, TILE_H, ART_H)
 
 
-## One tile: a 16:9 picture over a name, a line of small print and a badge. A
-## Button, so the whole tile is the target -- everything inside ignores the
-## pointer and lets it through.
+## A grid in the view the player chose: picture tiles, or rows.
+func make_grid() -> ModTileGrid:
+	var grid := tile_grid()
+	_shape_grid(grid)
+	return grid
+
+
+func _shape_grid(grid: ModTileGrid) -> void:
+	if grid == null:
+		return
+	if compact:
+		grid.set_shape(ROW_W, ROW_H, 0, ROW_GROW)
+	else:
+		grid.set_shape(TILE_W, TILE_H, ART_H)
+
+
+## The Compact chip of a page's toolbar. All three are one setting.
+func compact_chip() -> Button:
+	var chip := _filter_chip("Compact", func() -> void: set_compact(not compact))
+	chip.name = "CompactChip"
+	chip.tooltip_text = "List mods as rows, to see more at once"
+	chip.set_pressed_no_signal(compact)
+	_compact_chips.append(chip)
+	return chip
+
+
+## Switch every page between picture tiles and rows. `remember` is false for a
+## caller that must not write the player's settings (a suite).
+func set_compact(on: bool, remember: bool = true) -> void:
+	if on == compact:
+		return
+	compact = on
+	print("[ModsView] view: %s" % ("compact rows" if on else "picture tiles"))
+	if remember:
+		AppPrefs.set_mods_view("mods_compact", on)
+	for chip: Button in _compact_chips:
+		if is_instance_valid(chip):
+			chip.set_pressed_no_signal(on)
+	_shape_grid(_grid)
+	_shape_grid(_packs_page._grid)
+	if _fetched and _grid.get_child_count() > 0:
+		_rebuild_grid(true)
+	_packs_page.redraw_tiles()
+	if _installed_list != null and _open_installed.is_empty():
+		_fill_installed_body()
+
+
+## One tile: a 16:9 picture, a name, a line of small print, and a foot with a
+## line of its own beside the tile's one control. Where the thing stands
+## ("Installed", "Update available") is a pill on the picture's corner, and a
+## download's progress a bar along the picture's foot.
+##
+## A Button, so the whole tile is the target -- everything inside ignores the
+## pointer and lets it through, but `action` (a button or a switch), which takes
+## its own press before the tile does.
 func _make_tile(title: String, subtitle: String, badge: String, badge_color: Color,
-		action: Button = null) -> Button:
+		action: Control = null, foot: String = "", foot_color: Color = MenuStyle.COLOR_DESC) -> Button:
+	if compact:
+		return _make_row(title, subtitle, badge, badge_color, action, foot, foot_color)
 	var tile := Button.new()
-	# Fixed: a wider menu fits more tiles on a row, it does not stretch them.
+	tile.theme_type_variation = &"Tile"
+	# Its own size; a ModTileGrid widens it to fill a row.
 	tile.custom_minimum_size = Vector2(TILE_W, TILE_H)
 	tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tile.clip_contents = true
@@ -2269,7 +3208,7 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
-		margin.add_theme_constant_override(side, 6)
+		margin.add_theme_constant_override(side, 8)
 	tile.add_child(margin)
 
 	var box := MenuStyle.vbox(3)
@@ -2279,6 +3218,33 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 	var picture := _art_panel(Vector2(0, ART_H))
 	box.add_child(picture)
 	tile.set_meta("art", picture.get_meta("art"))
+	tile.set_meta("picture", picture)
+
+	# Over the picture: the pill in its top left corner, the bar along its foot.
+	var corner := MarginContainer.new()
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["margin_top", "margin_left", "margin_right"]:
+		corner.add_theme_constant_override(side, 6)
+	picture.add_child(corner)
+	var pill := PanelContainer.new()
+	pill.name = "Badge"
+	pill.theme_type_variation = &"Badge"
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pill.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	corner.add_child(pill)
+	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
+	badge_lbl.name = "State"
+	pill.add_child(badge_lbl)
+	pill.visible = not badge.is_empty()
+	var bar := ProgressBar.new()
+	bar.name = "Progress"
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(0, 8)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_END
+	bar.visible = false
+	picture.add_child(bar)
 
 	var name_lbl := MenuStyle.label(title, 18, MenuStyle.COLOR_TITLE)
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2292,17 +3258,126 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.custom_minimum_size = Vector2(0, TILE_BTN_H)
 	box.add_child(row)
-	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
-	badge_lbl.name = "State"
-	badge_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	badge_lbl.clip_text = true
-	badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(badge_lbl)
-	# Its own press, not the tile's: a Button inside the tile takes the click first.
+	var foot_lbl := MenuStyle.label(foot, 15, foot_color)
+	foot_lbl.name = "Foot"
+	foot_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	foot_lbl.clip_text = true
+	foot_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# A line too long for the tile is still readable: aim at it.
+	foot_lbl.tooltip_text = foot
+	row.add_child(foot_lbl)
+	# Its own press, not the tile's: a control inside the tile takes the click first.
 	if action != null:
 		row.add_child(action)
 	return tile
+
+
+## The same tile in the compact view: one row, with the picture small at its
+## left, the name over one line of small print, and the control at its right.
+## Every part keeps the name it has on a picture tile (Badge, State, Progress,
+## Foot), so what redraws a tile in place does not care which it is.
+func _make_row(title: String, subtitle: String, badge: String, badge_color: Color,
+		action: Control, foot: String, foot_color: Color) -> Button:
+	var tile := Button.new()
+	tile.theme_type_variation = &"Tile"
+	tile.custom_minimum_size = Vector2(ROW_W, ROW_H)
+	tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	tile.clip_contents = true
+	tile.tooltip_text = title
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["margin_top", "margin_bottom", "margin_left"]:
+		margin.add_theme_constant_override(side, 6)
+	margin.add_theme_constant_override("margin_right", 10)
+	tile.add_child(margin)
+	var row := MenuStyle.hbox(10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	var picture := _art_panel(ROW_ART)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	(picture.get_meta("none") as Label).text = ""
+	row.add_child(picture)
+	tile.set_meta("art", picture.get_meta("art"))
+	var bar := ProgressBar.new()
+	bar.name = "Progress"
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(0, 6)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_END
+	bar.visible = false
+	picture.add_child(bar)
+
+	var text := MenuStyle.vbox(2)
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(text)
+	var name_lbl := MenuStyle.label(title, 18, MenuStyle.COLOR_TITLE)
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.clip_text = true
+	text.add_child(name_lbl)
+	var small := MenuStyle.hbox(8)
+	small.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(small)
+	var foot_lbl := MenuStyle.label(foot, 15, foot_color)
+	foot_lbl.name = "Foot"
+	foot_lbl.tooltip_text = foot
+	foot_lbl.visible = not foot.is_empty()
+	small.add_child(foot_lbl)
+	var sub_lbl := MenuStyle.label(subtitle, 15, MenuStyle.COLOR_DESC)
+	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub_lbl.clip_text = true
+	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	small.add_child(sub_lbl)
+
+	var pill := PanelContainer.new()
+	pill.name = "Badge"
+	pill.theme_type_variation = &"Badge"
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pill)
+	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
+	badge_lbl.name = "State"
+	pill.add_child(badge_lbl)
+	pill.visible = not badge.is_empty()
+	if action != null:
+		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(action)
+	return tile
+
+
+## What a tile's pill says. Empty hides it.
+static func set_tile_badge(tile: Control, text: String) -> void:
+	var pill := tile.find_child("Badge", true, false) as Control
+	var lbl := tile.find_child("State", true, false) as Label
+	if pill == null or lbl == null:
+		return
+	lbl.text = text
+	pill.visible = not text.is_empty()
+
+
+## How far a tile's download has got, 0-100; negative hides the bar.
+static func set_tile_progress(tile: Control, pct: float) -> void:
+	var bar := tile.find_child("Progress", true, false) as ProgressBar
+	if bar == null:
+		return
+	bar.visible = pct >= 0.0
+	bar.value = clampf(pct, 0.0, 100.0)
+
+
+## 1234 -> "1.2k", 2500000 -> "2.5M": a count a tile has room for.
+static func short_count(n: int) -> String:
+	if n >= 1000000:
+		return "%.1fM" % (n / 1000000.0)
+	if n >= 10000:
+		return "%dk" % int(n / 1000.0)
+	if n >= 1000:
+		return "%.1fk" % (n / 1000.0)
+	return str(n)
 
 
 ## The picture frame: a dark plate that shows until the image arrives, and
@@ -2312,7 +3387,7 @@ func _art_panel(min_size: Vector2) -> PanelContainer:
 	panel.custom_minimum_size = min_size
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.clip_contents = true
-	panel.add_theme_stylebox_override("panel", _placeholder)
+	panel.theme_type_variation = &"ArtFrame"
 
 	var none := MenuStyle.label("No preview", 15, MenuStyle.COLOR_DESC)
 	none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
