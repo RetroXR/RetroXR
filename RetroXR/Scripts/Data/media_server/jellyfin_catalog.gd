@@ -165,6 +165,12 @@ static func _item(raw: Dictionary) -> Dictionary:
 		# The container the file is kept in (a download's extension): "mkv,mp4" is its first name.
 		"ext": str(raw.get("Container", "")).get_slice(",", 0).strip_edges().to_lower(),
 	}
+	if kind in ["album", "song"]:
+		# An album's artist is its AlbumArtist; a song may only list who performs it.
+		var artist := str(raw.get("AlbumArtist", "")).strip_edges()
+		if artist.is_empty() and raw.get("Artists") is Array and not (raw.get("Artists") as Array).is_empty():
+			artist = str((raw.get("Artists") as Array)[0]).strip_edges()
+		item["artist"] = artist
 	if raw.get("SeriesId") != null:
 		item["series"] = {"id": str(raw.get("SeriesId")), "title": str(raw.get("SeriesName", "")), "art": {}}
 	return item

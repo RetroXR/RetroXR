@@ -221,8 +221,8 @@ func _build() -> void:
 	_build_kavita_options(_page("Kavita", MenuIcons.kavita_mark()))
 	_build_komga_options(_page("Komga", MenuIcons.komga_mark()))
 	# No logo on these two: their licences are not ones this project can ship (CLAUDE.md, "Tools").
-	_build_jellyfin_options(_page("Jellyfin"))
-	_build_subsonic_options(_page("Subsonic"))
+	_build_jellyfin_options(_page("Jellyfin", MenuIcons.jellyfin_mark()))
+	_build_subsonic_options(_page("Subsonic", MenuIcons.navidrome_mark()))
 	_build_scraper_options(_page("Scraper"))
 	_build_retroachievements_options(_page("RetroAchievements"))
 	_build_debug_options(_page("Debug"))
@@ -2406,7 +2406,8 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 	refresh_note.call()
 
 	var mode_drop := VRDropdown.create("Sign in with",
-		[["Username + password", JellyfinConfig.AUTH_PASSWORD], ["API Key", JellyfinConfig.AUTH_KEY]],
+		[["Username + password", JellyfinConfig.AUTH_PASSWORD], ["Quick Connect", JellyfinConfig.AUTH_QUICK],
+			["API Key", JellyfinConfig.AUTH_KEY]],
 		cfg.auth_mode, 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
 	vbox.add_child(mode_drop)
 
@@ -2448,12 +2449,62 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "jellyfin:conn"))
 	vbox.add_child(signin_btn)
 
+	# Quick Connect: no password. The server makes a code, shown here, which the player enters in
+	# Jellyfin on a device already signed in (profile > Quick Connect); the token then comes back.
+	var quick_code := MenuStyle.label("", 30, MenuStyle.COLOR_BTN_UPD)
+	quick_code.name = "QuickConnectCode"
+	quick_code.visible = false
+	var quick_btn := Button.new()
+	quick_btn.name = "QuickConnect"
+	quick_btn.text = "  Get a Quick Connect code  "
+	quick_btn.custom_minimum_size = Vector2(0, 56)
+	quick_btn.add_theme_font_size_override("font_size", 18)
+	var quick := {"frame": -1, "running": false}
+	quick_btn.pressed.connect(func() -> void:
+		if quick.frame == Engine.get_process_frames():
+			return
+		quick.frame = Engine.get_process_frames()
+		# A second press while waiting gives up on that code.
+		if quick.running:
+			quick.running = false
+			return
+		quick.running = true
+		quick_btn.text = "  Cancel  "
+		Activity.note("Asking Jellyfin for a Quick Connect code…", ActivityLog.Tone.BUSY, 0.0, "jellyfin:conn")
+		var res: Dictionary = await JellyfinClient.quick_connect(self, cfg,
+			func(code: String) -> void:
+				quick_code.text = "Code  %s" % code
+				quick_code.visible = true
+				print("[Jellyfin] Quick Connect code shown on the page")
+				Activity.note("Quick Connect code %s: enter it in Jellyfin (your profile > Quick Connect)" % code,
+					ActivityLog.Tone.BUSY, 0.0, "jellyfin:conn"),
+			3.0, 300.0, func() -> bool: return not quick.running)
+		quick.running = false
+		quick_code.visible = false
+		quick_btn.text = "  Get a Quick Connect code  "
+		if res.ok:
+			save.call()
+			(ui.key as LineEdit).text = cfg.access_token
+			(ui.user as LineEdit).text = cfg.username
+			Activity.note("Signed in to Jellyfin as %s" % res.user, ActivityLog.Tone.DONE,
+				ActivityLog.NOTE_SECONDS, "jellyfin:conn")
+		elif res.get("cancelled", false):
+			Activity.note("Quick Connect cancelled", ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "jellyfin:conn")
+		else:
+			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "jellyfin:conn"))
+	vbox.add_child(quick_btn)
+	vbox.add_child(quick_code)
+
 	var show_mode := func() -> void:
 		var by_password := cfg.auth_mode == JellyfinConfig.AUTH_PASSWORD
-		(ui.key as LineEdit).get_parent().visible = not by_password
-		(ui.user as LineEdit).get_parent().visible = true
+		var by_quick := cfg.auth_mode == JellyfinConfig.AUTH_QUICK
+		(ui.key as LineEdit).get_parent().visible = cfg.auth_mode == JellyfinConfig.AUTH_KEY
+		(ui.user as LineEdit).get_parent().visible = not by_quick
 		(ui.password as LineEdit).get_parent().visible = by_password
 		signin_btn.visible = by_password
+		quick_btn.visible = by_quick
+		if not by_quick:
+			quick_code.visible = false
 	mode_drop.item_selected.connect(func(id: Variant) -> void:
 		cfg.auth_mode = str(id)
 		save.call()
@@ -2471,7 +2522,9 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 	vbox.add_child(quality_drop)
 
 	vbox.add_child(MenuStyle.hint("Sign in once with your username and password: only an access token is kept "
-		+ "(it shows in Jellyfin's Devices as RetroXR, where you can revoke it). Or make an API key in Jellyfin's "
+		+ "(it shows in Jellyfin's Devices as RetroXR, where you can revoke it). With Quick Connect nothing is "
+		+ "typed here: press the button, then enter the code it shows in Jellyfin on a device that is already "
+		+ "signed in (your profile > Quick Connect); the server must have Quick Connect switched on. Or make an API key in Jellyfin's "
 		+ "dashboard and paste it with your username. A film plays from the server as it is stored; choose "
 		+ "1080p or 720p to have Jellyfin convert it for a slower link or a headset that cannot decode it."))
 

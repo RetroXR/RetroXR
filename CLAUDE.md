@@ -506,6 +506,6 @@ tools.md. **And they STREAM** (4.8's `streamed_texture_2d`, on since 2026-12-04,
 excepted): a new one arrives on the plain importer, so switch its `.import` (performance.md, "Texture streaming").
 
 **Only add 3D assets this project has the right to ship**, with licence and attribution
-alongside (`RetroXR/imported-assets/`, credited in the About panel). The NES pad drawing is
-the repo's ONLY CC BY-SA asset: the About panel must keep crediting it and the modified file
+alongside (`RetroXR/imported-assets/`, credited in the About panel). The NES pad drawing and Jellyfin's
+logo (`Textures/Jellyfin/`, unchanged) are CC BY-SA assets: the About panel must keep crediting them and a modified file
 stays CC BY-SA. A console pad's art is drawn inside `_draw()`, not parented as a TextureRect.

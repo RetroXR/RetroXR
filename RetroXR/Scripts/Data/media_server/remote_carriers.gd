@@ -12,12 +12,19 @@ extends RefCounted
 
 
 ## "Show - Season 1" for a season, "Show - 3. Title" for an episode (a bare "Season 1"
-## says nothing in a list of many shows); anything else its own title.
+## says nothing in a list of many shows), "Artist - Album" for an album or a song (the
+## label of a cassette or a CD has only the one line, and a bare "1986" says nothing);
+## anything else its own title.
 static func title_of(item: Dictionary) -> String:
 	var show_title := str((item.get("series", {}) as Dictionary).get("title", "")) if item.get("series") is Dictionary else ""
 	if str(item.get("kind", "")) in ["season", "episode"] and not show_title.is_empty():
 		return "%s - %s" % [show_title, str(item.title)]
-	return str(item.get("title", "Untitled"))
+	var title := str(item.get("title", "Untitled"))
+	var artist := str(item.get("artist", "")).strip_edges()
+	if str(item.get("kind", "")) in ["album", "song"] and not artist.is_empty() \
+			and not title.to_lower().begins_with(artist.to_lower()):
+		return "%s - %s" % [artist, title]
+	return title
 
 
 ## Pure: the carriers `entries` (an Array of {path, seconds, title}) make for `kind`,

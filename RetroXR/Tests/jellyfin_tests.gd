@@ -3,6 +3,8 @@
 ## network; replies shaped as a real 10.9 one: PascalCase fields, RunTimeTicks).
 ## The live run is DevTools/net/jellyfin_live_probe.
 ##
+##   quick/     Quick Connect: a code is shown, the wait polls, the token is kept;
+##              switched off, expired and cancelled each say so and keep the old token
 ##   catalog/   libraries, titles, seasons, episodes: kinds, lengths from ticks,
 ##              the pictures each has; paging; a refused token says to sign in
 ##   entries/   a series is every episode of every season in order; a song is audio
@@ -29,6 +31,7 @@ func _ready() -> void:
 	await _carriers()
 	await _art()
 	await _downloads()
+	await _quick_connect()
 	_restore_file(JellyfinConfig.config_path(), saved)
 	RemoteMedia.forget_configs()
 	_finish()
@@ -83,6 +86,92 @@ func _answer(head: String) -> String:
 			+ '{"Id":"A2","Name":"Song two","Type":"Audio","RunTimeTicks":%s}],"TotalRecordCount":2}')
 			% [ticks.call(4), ticks.call(5)])
 	return KT._reply(404, "")
+
+
+## Quick Connect as a 10.9 server answers it: Initiate makes a code, Connect says
+## Authenticated after `polls` asks, AuthenticateWithQuickConnect hands the token over.
+## `state` = {mode: "ok"|"off"|"expired", asks: int, need: int}. Nothing here carries a token.
+func _quick_answer(state: Dictionary) -> Callable:
+	return func(head: String) -> String:
+		var line := head.get_slice("\r\n", 0)
+		var target := line.get_slice(" ", 1)
+		if head.contains("Token="):
+			state.token_sent = true
+		if target.begins_with("/QuickConnect/Initiate"):
+			if state.mode == "off":
+				return KT._reply(401, "")
+			return KT._reply(200, '{"Secret":"SEC1","Code":"123456","Authenticated":false}')
+		if target.begins_with("/QuickConnect/Connect"):
+			if state.mode == "expired":
+				return KT._reply(404, "")
+			state.asks += 1
+			return KT._reply(200, '{"Secret":"SEC1","Authenticated":%s}' % ("true" if state.asks >= state.need else "false"))
+		if target.begins_with("/Users/AuthenticateWithQuickConnect") and line.begins_with("POST"):
+			state.exchanged = true
+			return KT._reply(200, '{"AccessToken":"QCTOK","User":{"Id":"U9","Name":"Dana"}}')
+		return KT._reply(404, "")
+
+
+func _quick_connect() -> void:
+	var state := {"mode": "ok", "asks": 0, "need": 3}
+	var srv := KT.MultiServer.new()
+	_ok(srv.start(_quick_answer(state)), "quick/ fake server listens")
+	var cfg := _config_for(srv, "OLD")
+	var shown := {"code": ""}
+	var res: Dictionary = await JellyfinClient.quick_connect(self, cfg,
+		func(code: String) -> void: shown.code = code, 0.05, 20.0)
+	_ok(res.ok and res.user == "Dana", "quick/ an approved code signs in, as the account's own name", str(res))
+	_eq([cfg.access_token, cfg.user_id, cfg.username], ["QCTOK", "U9", "Dana"], "quick/ the token, account and name are kept")
+	_eq(shown.code, "123456", "quick/ the code is handed over to be shown")
+	_ok(state.asks == 3 and state.exchanged, "quick/ the server is asked again until the code is entered, then asked for the token")
+	_ok(not state.has("token_sent"), "quick/ no token rides on any request of the exchange, though one was kept")
+	srv.stop()
+
+	state = {"mode": "off", "asks": 0, "need": 1}
+	srv = KT.MultiServer.new()
+	srv.start(_quick_answer(state))
+	cfg = _config_for(srv, "OLD")
+	res = await JellyfinClient.quick_connect(self, cfg, Callable(), 0.05, 5.0)
+	_ok(not res.ok and str(res.error).contains("off") and cfg.access_token == "OLD",
+		"quick/ a server with Quick Connect off says so and keeps the old token", str(res))
+	srv.stop()
+
+	state = {"mode": "expired", "asks": 0, "need": 1}
+	srv = KT.MultiServer.new()
+	srv.start(_quick_answer(state))
+	cfg = _config_for(srv, "OLD")
+	res = await JellyfinClient.quick_connect(self, cfg, Callable(), 0.05, 5.0)
+	_ok(not res.ok and str(res.error).contains("expired") and cfg.access_token == "OLD",
+		"quick/ a code the server forgot says it expired", str(res))
+	srv.stop()
+
+	state = {"mode": "ok", "asks": 0, "need": 1000}
+	srv = KT.MultiServer.new()
+	srv.start(_quick_answer(state))
+	cfg = _config_for(srv, "OLD")
+	var stop := {"now": false}
+	get_tree().create_timer(0.3).timeout.connect(func() -> void: stop.now = true)
+	res = await JellyfinClient.quick_connect(self, cfg, Callable(), 0.05, 20.0, func() -> bool: return stop.now)
+	_ok(not res.ok and res.get("cancelled", false) and cfg.access_token == "OLD" and not state.has("exchanged"),
+		"quick/ cancelling ends the wait with nothing exchanged", str(res))
+	srv.stop()
+
+	state = {"mode": "ok", "asks": 0, "need": 1000}
+	srv = KT.MultiServer.new()
+	srv.start(_quick_answer(state))
+	cfg = _config_for(srv, "OLD")
+	res = await JellyfinClient.quick_connect(self, cfg, Callable(), 0.05, 0.2)
+	_ok(not res.ok and str(res.error).contains("in time") and cfg.access_token == "OLD",
+		"quick/ a code nobody enters times out", str(res))
+	srv.stop()
+
+	var anon := JellyfinConfig.new()
+	anon.access_token = "T"
+	_ok(not anon.auth_header(false).contains("Token=") and anon.auth_header().contains("Token=\"T\""),
+		"quick/ the header can be built without the kept token")
+	var round := JellyfinConfig.new()
+	round.auth_mode = JellyfinConfig.AUTH_QUICK
+	_eq(round.auth_mode, JellyfinConfig.AUTH_QUICK, "quick/ the mode is a known one")
 
 
 func _config_for(srv: Object, token := "TOK") -> JellyfinConfig:
@@ -173,6 +262,26 @@ func _carriers() -> void:
 	_eq(RemoteCarriers.title_of({"kind": "season", "title": "Season 2", "series": {"title": "Some Show"}}),
 		"Some Show - Season 2", "carriers/ a season is named for its show")
 	_eq(RemoteCarriers.title_of({"kind": "movie", "title": "Heat"}), "Heat", "carriers/ a film is its own name")
+	_eq(RemoteCarriers.title_of({"kind": "album", "title": "1986", "artist": "Some Band"}), "Some Band - 1986",
+		"carriers/ an album wears its artist, a bare year says nothing")
+	_eq(RemoteCarriers.title_of({"kind": "song", "title": "Open", "artist": "Some Band"}), "Some Band - Open",
+		"carriers/ a song wears its artist")
+	_eq(RemoteCarriers.title_of({"kind": "album", "title": "Some Band Live", "artist": "Some Band"}), "Some Band Live",
+		"carriers/ an album already named for its artist is not named twice")
+	_eq(RemoteCarriers.title_of({"kind": "playlist", "title": "Road", "artist": "Various"}), "Road",
+		"carriers/ a playlist is its own name")
+	_eq(JellyfinCatalog._item({"Id": "A", "Name": "1986", "Type": "MusicAlbum", "AlbumArtist": "Some Band"}).artist, "Some Band",
+		"carriers/ Jellyfin's album artist")
+	_eq(JellyfinCatalog._item({"Id": "S", "Name": "Open", "Type": "Audio", "Artists": ["Solo", "Guest"]}).artist, "Solo",
+		"carriers/ a song with no album artist takes the first performer")
+	# The picture a row wears until it has a cover, and when the server has none.
+	_eq([MediaServerBrowser.glyph_of({"kind": "library", "id": "artists"}) == MenuIcons.MEDIA_ARTIST,
+		MediaServerBrowser.glyph_of({"kind": "library", "id": "albums"}) == MenuIcons.MEDIA_ALBUM,
+		MediaServerBrowser.glyph_of({"kind": "library", "id": "playlists"}) == MenuIcons.MEDIA_PLAYLIST,
+		MediaServerBrowser.glyph_of({"kind": "library", "id": "L1", "collection": "movies"}) == MenuIcons.MEDIA_MOVIE,
+		MediaServerBrowser.glyph_of({"kind": "season"}) == MenuIcons.MEDIA_SEASON,
+		MediaServerBrowser.glyph_of({"kind": "folder"}) == MenuIcons.MEDIA_FOLDER],
+		[true, true, true, true, true, true], "carriers/ every row has a glyph for what it is")
 
 
 func _art() -> void:

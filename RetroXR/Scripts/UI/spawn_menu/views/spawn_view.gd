@@ -3416,10 +3416,12 @@ var _media_browsers: Dictionary = {}
 
 
 func _media_servers(kind: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = [{"side": "jellyfin", "name": "Jellyfin", "config": JellyfinConfig.new()}]
+	var out: Array[Dictionary] = [{"side": "jellyfin", "name": "Jellyfin", "mark": MenuIcons.jellyfin_mark(),
+		"config": JellyfinConfig.new()}]
 	# Subsonic is music only.
 	if RemoteDownloads.is_audio(kind):
-		out.append({"side": "subsonic", "name": "Subsonic", "config": SubsonicConfig.new()})
+		out.append({"side": "subsonic", "name": "Subsonic", "mark": MenuIcons.navidrome_mark(),
+			"config": SubsonicConfig.new()})
 	return out
 
 
@@ -3460,11 +3462,11 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 	var chips := HBoxContainer.new()
 	chips.name = "MediaSources"
 	chips.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
-	var chip_rows: Array = [[AppPrefs.MEDIA_SIDE_LOCAL, "On this device"]]
+	var chip_rows: Array = [[AppPrefs.MEDIA_SIDE_LOCAL, "On this device", null]]
 	for server: Dictionary in sides:
-		chip_rows.append([server.side, server.name])
+		chip_rows.append([server.side, server.name, server.get("mark")])
 	for side: Array in chip_rows:
-		var chip := ChipBar.plain_chip(str(side[1]), null, true)
+		var chip := ChipBar.plain_chip(str(side[1]), side[2] as Texture2D, true)
 		chip.name = str(side[0])
 		chip.set_pressed_no_signal(str(side[0]) == shown_side)
 		chip.pressed.connect(func() -> void:
