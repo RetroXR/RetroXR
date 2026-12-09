@@ -1,0 +1,237 @@
+## jellyfin_tests — Jellyfin's libraries as items a tab browses, and the carriers
+## and pictures made of them, against a scripted local server (no Jellyfin, no
+## network; replies shaped as a real 10.9 one: PascalCase fields, RunTimeTicks).
+## The live run is DevTools/net/jellyfin_live_probe.
+##
+##   catalog/   libraries, titles, seasons, episodes: kinds, lengths from ticks,
+##              the pictures each has; paging; a refused token says to sign in
+##   entries/   a series is every episode of every season in order; a song is audio
+##   carriers/  a season is cut by time into tapes of one length, titled as a set,
+##              each with a manifest the playlist code reads back
+##   art/       each slot takes its first candidate the server has, falls to the
+##              next when it will not hand it over, writes nothing when there is none;
+##              a season with no picture wears its show's
+extends "res://Tests/test_suite.gd"
+
+const KT := preload("res://Tests/kavita_tests.gd")
+
+
+func _ready() -> void:
+	suite_tag = "jellyfin"
+	# Not while the boot is still warming: a request sent then times out at once.
+	for i in 1200:
+		if ModelWarmer.is_warmed():
+			break
+		await get_tree().process_frame
+	var saved: Variant = _snapshot_file(JellyfinConfig.config_path())
+	await _catalog()
+	await _entries()
+	await _carriers()
+	await _art()
+	_restore_file(JellyfinConfig.config_path(), saved)
+	RemoteMedia.forget_configs()
+	_finish()
+
+
+func _png_reply() -> String:
+	var image := Image.create(64, 36, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.8, 0.2, 0.2))
+	return "BYTES:200:" + Marshalls.raw_to_base64(image.save_png_to_buffer())
+
+
+## A fake server holding: a Movies library (one film, one series), the series with two
+## seasons, six episodes of 45 minutes, and pictures by item id and type.
+func _answer(head: String) -> String:
+	var line := head.get_slice("\r\n", 0)
+	var target := line.get_slice(" ", 1)
+	if not head.contains("Token=\"TOK\"") and not target.contains("api_key=TOK"):
+		return KT._reply(401, "")
+	var ticks := func(min: int) -> String: return str(min * 60 * 10000000)
+	if target.contains("/Images/"):
+		var id := target.get_slice("/Items/", 1).get_slice("/", 0)
+		var type := target.get_slice("/Images/", 1).get_slice("?", 0)
+		# Heat has a Primary only; the series has Primary and a Logo that the server refuses; SE2 has nothing.
+		if id == "M1" and type == "Primary" or id == "S1" and type == "Primary" or id == "M2" and type in ["Backdrop", "Logo"]:
+			return _png_reply()
+		return KT._reply(404, "")
+	if target.begins_with("/Users/U1/Views"):
+		return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}')
+	if target.begins_with("/Users/U1/Items?ParentId=L1"):
+		return KT._reply(200, ('{"Items":['
+			+ '{"Id":"M1","Name":"Heat","Type":"Movie","RunTimeTicks":%s,"ProductionYear":1995,"ImageTags":{"Primary":"t1","Thumb":"th"}},'
+			+ '{"Id":"M2","Name":"Quiet Film","Type":"Movie","RunTimeTicks":%s,"ImageTags":{"Logo":"lg"},"BackdropImageTags":["bd"]},'
+			+ '{"Id":"S1","Name":"Some Show","Type":"Series","ImageTags":{"Primary":"s1"}}],"TotalRecordCount":450}')
+			% [ticks.call(170), ticks.call(95)])
+	if target.begins_with("/Shows/S1/Seasons"):
+		return KT._reply(200, '{"Items":[{"Id":"SE1","Name":"Season 1","Type":"Season","IndexNumber":1,"SeriesId":"S1","SeriesName":"Some Show"},'
+			+ '{"Id":"SE2","Name":"Season 2","Type":"Season","IndexNumber":2,"SeriesId":"S1","SeriesName":"Some Show"}],"TotalRecordCount":2}')
+	if target.begins_with("/Shows/S1/Episodes") and target.contains("SeasonId=SE1"):
+		return KT._reply(200, ('{"Items":[{"Id":"E1","Name":"Pilot","Type":"Episode","IndexNumber":1,"RunTimeTicks":%s},'
+			+ '{"Id":"E2","Name":"Second","Type":"Episode","IndexNumber":2,"RunTimeTicks":%s},'
+			+ '{"Id":"E3","Name":"Third","Type":"Episode","IndexNumber":3,"RunTimeTicks":%s}],"TotalRecordCount":3}')
+			% [ticks.call(45), ticks.call(45), ticks.call(45)])
+	if target.begins_with("/Shows/S1/Episodes") and target.contains("SeasonId=SE2"):
+		return KT._reply(200, ('{"Items":[{"Id":"E4","Name":"Again","Type":"Episode","IndexNumber":1,"RunTimeTicks":%s},'
+			+ '{"Id":"E5","Name":"More","Type":"Episode","IndexNumber":2,"RunTimeTicks":%s},'
+			+ '{"Id":"E6","Name":"Last","Type":"Episode","IndexNumber":3,"RunTimeTicks":%s}],"TotalRecordCount":3}')
+			% [ticks.call(45), ticks.call(45), ticks.call(45)])
+	if target.begins_with("/Playlists/P1/Items"):
+		return KT._reply(200, ('{"Items":[{"Id":"A1","Name":"Song one","Type":"Audio","RunTimeTicks":%s},'
+			+ '{"Id":"A2","Name":"Song two","Type":"Audio","RunTimeTicks":%s}],"TotalRecordCount":2}')
+			% [ticks.call(4), ticks.call(5)])
+	return KT._reply(404, "")
+
+
+func _config_for(srv: Object, token := "TOK") -> JellyfinConfig:
+	var cfg := JellyfinConfig.new()
+	cfg.enabled = true
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	cfg.access_token = token
+	cfg.user_id = "U1"
+	cfg.device_id = "dev1"
+	return cfg
+
+
+func _catalog() -> void:
+	var srv := KT.MultiServer.new()
+	_ok(srv.start(_answer), "catalog/ fake server listens")
+	var cfg := _config_for(srv)
+	var libs: Dictionary = await JellyfinCatalog.libraries(self, cfg)
+	_ok(libs.ok and libs.items.size() == 1 and libs.items[0].kind == "library" and libs.items[0].collection == "movies",
+		"catalog/ the library list, with what it holds", str(libs))
+	var lib: Dictionary = libs.items[0]
+	var res: Dictionary = await JellyfinCatalog.children(self, cfg, lib)
+	_ok(res.ok and res.items.size() == 3, "catalog/ a library's titles", str(res))
+	var heat: Dictionary = res.items[0]
+	_eq([heat.kind, heat.title, heat.seconds, heat.year, heat.audio], ["movie", "Heat", 170 * 60, 1995, false],
+		"catalog/ a film: kind, title, running time from ticks, year")
+	_eq(heat.art, {"Primary": "t1", "Thumb": "th"}, "catalog/ the pictures it has, with their tags")
+	_eq((res.items[1] as Dictionary).art, {"Logo": "lg", "Backdrop": "bd"}, "catalog/ the first backdrop's tag counts as Backdrop")
+	_eq([(res.items[2] as Dictionary).kind, (res.items[2] as Dictionary).seconds], ["series", 0], "catalog/ a series has no length of its own")
+	_ok(res.more, "catalog/ a total past one page says there is more")
+	var seasons: Dictionary = await JellyfinCatalog.children(self, cfg, res.items[2])
+	_ok(seasons.ok and seasons.items.size() == 2 and seasons.items[0].kind == "season", "catalog/ a series' seasons", str(seasons))
+	_eq(str((seasons.items[0] as Dictionary).series.title), "Some Show", "catalog/ a season knows its show")
+	var episodes: Dictionary = await JellyfinCatalog.children(self, cfg, seasons.items[0])
+	_ok(episodes.ok and episodes.items.size() == 3 and episodes.items[0].kind == "episode"
+		and episodes.items[0].index == 1 and episodes.items[0].seconds == 45 * 60, "catalog/ a season's episodes", str(episodes))
+	_eq(str((episodes.items[0] as Dictionary).series.id), "S1", "catalog/ an episode knows its show too")
+	_ok(srv.heads[0].contains("Token=\"TOK\""), "catalog/ the token rides in the Authorization header")
+	srv.stop()
+
+	srv = KT.MultiServer.new()
+	srv.start(_answer)
+	cfg = _config_for(srv, "WRONG")
+	var bad: Dictionary = await JellyfinCatalog.libraries(self, cfg)
+	srv.stop()
+	_ok(not bad.ok and str(bad.error).contains("sign in"), "catalog/ a refused token says to sign in", str(bad))
+
+
+func _entries() -> void:
+	var srv := KT.MultiServer.new()
+	srv.start(_answer)
+	var cfg := _config_for(srv)
+	var series := {"server": "jellyfin", "id": "S1", "kind": "series", "title": "Some Show", "art": {}}
+	var res: Dictionary = await JellyfinCatalog.entries_of(self, cfg, series)
+	_ok(res.ok and res.entries.size() == 6, "entries/ a series is every episode of every season", str(res))
+	_eq(res.entries.map(func(e: Dictionary) -> String: return str(e.path)),
+		["jellyfin://video/E1", "jellyfin://video/E2", "jellyfin://video/E3", "jellyfin://video/E4", "jellyfin://video/E5", "jellyfin://video/E6"],
+		"entries/ in order, as the scheme a deck resolves when it plays")
+	_eq(str(res.entries[1].title), "2. Second", "entries/ an episode says which it is")
+	_eq(float(res.entries[0].seconds), 2700.0, "entries/ with its running time")
+	var playlist := {"server": "jellyfin", "id": "P1", "kind": "playlist", "title": "Mix", "art": {}}
+	var songs: Dictionary = await JellyfinCatalog.entries_of(self, cfg, playlist)
+	_eq(songs.entries.map(func(e: Dictionary) -> String: return str(e.path)),
+		["jellyfin://audio/A1", "jellyfin://audio/A2"], "entries/ a playlist's songs go through Audio")
+	var film := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "seconds": 10200, "art": {}}
+	var one: Dictionary = await JellyfinCatalog.entries_of(self, cfg, film)
+	_eq(one.entries.size(), 1, "entries/ a film is one entry, and no request is made for it")
+	srv.stop()
+	# series: 1 seasons + 2 episodes; playlist: 1; the film: none.
+	_eq(srv.heads.size(), 4, "entries/ a series cost its seasons and each season's episodes, the film nothing")
+
+
+func _carriers() -> void:
+	# Pure: six 45-minute episodes on VHS. 270 minutes cannot go on one tape, 3 each fits a T-160 (155 free) and
+	# a T-120 (115 free) holds two: the fewest tapes, then the least tape.
+	var entries: Array = []
+	for i in 6:
+		entries.append({"path": "jellyfin://video/E%d" % (i + 1), "seconds": 2700.0, "title": "Ep %d" % (i + 1)})
+	var plan := RemoteCarriers.plan("Some Show - Season 1", entries, MediaSplitter.VHS)
+	_eq(plan.size(), 2, "carriers/ six 45-minute episodes are two tapes")
+	_eq(plan.map(func(c: Dictionary) -> int: return int(c.capacity)), [160, 160], "carriers/ of one length, as a boxed set matches")
+	_eq(plan[0].title, "Some Show - Season 1 - Tape 1 of 2", "carriers/ each titled with its place in the set")
+	_eq([plan[0].entries.size(), plan[1].entries.size()], [3, 3], "carriers/ no episode is cut")
+	var disc := RemoteCarriers.plan("Some Show - Season 1", entries, MediaSplitter.DVD)
+	_eq(disc.size(), 2, "carriers/ the same six episodes are 270 minutes: two DVDs of 180")
+	_eq(RemoteCarriers.plan("Heat", [{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat"}], MediaSplitter.VHS).size(),
+		1, "carriers/ a film is one tape")
+	_eq(RemoteCarriers.plan("Heat", [], MediaSplitter.VHS).size(), 0, "carriers/ nothing is no carrier")
+	_eq(RemoteCarriers.title_of({"kind": "season", "title": "Season 2", "series": {"title": "Some Show"}}),
+		"Some Show - Season 2", "carriers/ a season is named for its show")
+	_eq(RemoteCarriers.title_of({"kind": "movie", "title": "Heat"}), "Heat", "carriers/ a film is its own name")
+
+
+func _art() -> void:
+	var srv := KT.MultiServer.new()
+	srv.start(_answer)
+	var cfg := _config_for(srv)
+	cfg.save_config()
+	RemoteMedia.forget_configs()
+
+	# A film with a Thumb the server has not got and a Primary it has: the slot falls through to the next.
+	var heat := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Thumb": "th", "Primary": "t1"}}
+	var made: Array[Dictionary] = await RemoteCarriers.build(self, heat, MediaSplitter.VHS,
+		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat"}])
+	_eq(made.size(), 1, "art/ the carrier is made")
+	var face := RemoteMedia.sidecar_path(made[0].path)
+	_ok(FileAccess.file_exists(face), "art/ Thumb refused, the face wears the Primary", face)
+	_ok(not FileAccess.file_exists(RemoteMedia.sidecar_path(made[0].path, " spine")),
+		"art/ a spine with no Logo or Banner is not written (the painted label stands in)")
+	var img := Image.load_from_file(face)
+	_eq(Vector2i(img.get_width(), img.get_height()), Vector2i(1024, 604), "art/ a poster is set on a face of the sticker's shape")
+	_ok(MediaLabelArt.sidecar(made[0].path) == face, "art/ and the object's own lookup finds it")
+	var thumb_first := false
+	for head in srv.heads:
+		var t := (head as String).get_slice(" ", 1)
+		if t.contains("/Images/Thumb"):
+			thumb_first = true
+		if t.contains("/Images/Banner") or t.contains("/Images/Logo"):
+			thumb_first = false
+	_ok(thumb_first, "art/ the Thumb was asked for first")
+
+	# A season with no picture of its own wears the show's.
+	var season := {"server": "jellyfin", "id": "SE1", "kind": "season", "title": "Season 1", "art": {},
+		"series": {"id": "S1", "title": "Some Show", "art": {"Primary": "s1"}}}
+	var before := srv.heads.size()
+	var set_made: Array[Dictionary] = await RemoteCarriers.build(self, season, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "1. Pilot"}])
+	var asked: Array = srv.heads.slice(before).map(func(h: String) -> String: return h.get_slice(" ", 1))
+	_ok(asked.any(func(t: String) -> bool: return t.contains("/Items/S1/Images/Box") or t.contains("/Items/S1/Images/Primary")),
+		"art/ a season with none asks for its show's", str(asked))
+	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(set_made[0].path)), "art/ and wears it on the DVD's front")
+	_eq(set_made[0].title, "Some Show - Season 1", "art/ named for its show")
+
+	# Backdrop and Logo only: the face is made of both.
+	var quiet := {"server": "jellyfin", "id": "M2", "kind": "movie", "title": "Quiet Film", "art": {"Logo": "lg", "Backdrop": "bd"}}
+	var qmade: Array[Dictionary] = await RemoteCarriers.build(self, quiet, MediaSplitter.VHS,
+		[{"path": "jellyfin://video/M2", "seconds": 5700.0, "title": "Quiet Film"}])
+	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(qmade[0].path)), "art/ a Backdrop with a Logo makes the face")
+	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(qmade[0].path, " spine")), "art/ and the Logo makes the spine")
+
+	# Nothing at all: no file, and no picture is asked for.
+	var bare := {"server": "jellyfin", "id": "X9", "kind": "movie", "title": "Bare", "art": {}}
+	before = srv.heads.size()
+	var bmade: Array[Dictionary] = await RemoteCarriers.build(self, bare, MediaSplitter.VHS,
+		[{"path": "jellyfin://video/X9", "seconds": 1000.0, "title": "Bare"}])
+	_eq(srv.heads.size(), before, "art/ an item with no pictures asks for none")
+	_ok(not FileAccess.file_exists(RemoteMedia.sidecar_path(bmade[0].path)), "art/ and writes none")
+	srv.stop()
+
+	# What the slot table says, with no server.
+	_eq(RemoteArt.pick({"Primary": "a", "Box": "b"}, ["Box", "Primary"]), "Box", "art/ a DVD front takes the Box before the Primary")
+	_eq(RemoteArt.pick({"Primary": "a"}, ["Box", "Primary"]), "Primary", "art/ and the Primary without one")
+	_eq(RemoteArt.pick({"Backdrop": "a"}, ["Thumb", "Backdrop+Logo", "Primary"]), "", "art/ a backdrop with no logo is not a face of its own")
+	_eq(RemoteArt.pick({"Backdrop": "a", "Logo": "b"}, ["Thumb", "Backdrop+Logo", "Primary"]), "Backdrop+Logo", "art/ with its logo it is")
+	_ok(RemoteArt.decode(PackedByteArray([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0, 0, 0, 0, 0, 0, 0])) == null,
+		"art/ an HTML error page is not an image")
