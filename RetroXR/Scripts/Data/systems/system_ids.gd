@@ -121,6 +121,11 @@ const FOLDER_ALIASES: Dictionary = {
 		"cps", "cps1", "cps2", "cps3", "model2", "model3", "stv"],
 	"atari800": ["atarixe"],
 	"cdi": ["cdimono1", "philips-cd-i"],
+	# ES-DE's IBM PC folder is the same DOS machine; its Windows folders are RomM's win/win3x/win9x.
+	"dos": ["pc"],
+	"win": ["windows"],
+	"win3x": ["windows3x"],
+	"win9x": ["windows9x"],
 	"gameandwatch": ["lcdgames"],
 	"genesis": ["megadrive", "megadrivejp"],
 	"mastersystem": ["mark3"],
