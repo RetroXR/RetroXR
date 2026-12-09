@@ -3405,7 +3405,115 @@ func _populate_books_tab() -> void:
 		("the books folder, a server on the other chips" if two_sides else "the books folder")))
 
 
+## The Videos / DVDs / Cassettes / CDs tabs when a media server is set up (OPTIONS > Connectors):
+## a row of chips (On this device | Jellyfin | Subsonic) picks the side, as the Books tab does for
+## Kavita and Komga. A browser is kept in the tree on either side, hidden when not showing, so a
+## download carries on; with no server set up the tab is its folder alone, as it was.
+## `local` fills the folder's list (it clears the tab's box first).
+var _media_browsers: Dictionary = {}
+
+
+func _media_servers(kind: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{"side": "jellyfin", "name": "Jellyfin", "config": JellyfinConfig.new()}]
+	# Subsonic is music only.
+	if RemoteDownloads.is_audio(kind):
+		out.append({"side": "subsonic", "name": "Subsonic", "config": SubsonicConfig.new()})
+	return out
+
+
+func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: Callable) -> void:
+	if not vbox:
+		return
+	for key: Variant in _media_browsers:
+		var kept: Variant = _media_browsers[key]
+		if is_instance_valid(kept) and (kept as Node).get_parent() == vbox:
+			vbox.remove_child(kept as Node)
+	# Out now, not at the frame's end: the new row takes the name.
+	var old_chips := vbox.get_node_or_null("MediaSources")
+	if old_chips != null:
+		vbox.remove_child(old_chips)
+		old_chips.queue_free()
+	var sides: Array[Dictionary] = []
+	for server: Dictionary in _media_servers(kind):
+		server.config.load_config()
+		if server.config.is_configured():
+			sides.append(server)
+	var shown_side := AppPrefs.MEDIA_SIDE_LOCAL
+	for server: Dictionary in sides:
+		if AppPrefs.media_side(tab) == str(server.side):
+			shown_side = str(server.side)
+	if shown_side == AppPrefs.MEDIA_SIDE_LOCAL:
+		local.call()
+	else:
+		_clear_vbox(vbox)
+	if sides.is_empty():
+		# Nothing is set up any more: a browser kept from when it was is let go.
+		for key: Variant in _media_browsers.keys():
+			if str(key).begins_with(tab + "|"):
+				var stale: Variant = _media_browsers[key]
+				if is_instance_valid(stale):
+					(stale as Node).queue_free()
+				_media_browsers.erase(key)
+		return
+	var chips := HBoxContainer.new()
+	chips.name = "MediaSources"
+	chips.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	var chip_rows: Array = [[AppPrefs.MEDIA_SIDE_LOCAL, "On this device"]]
+	for server: Dictionary in sides:
+		chip_rows.append([server.side, server.name])
+	for side: Array in chip_rows:
+		var chip := ChipBar.plain_chip(str(side[1]), null, true)
+		chip.name = str(side[0])
+		chip.set_pressed_no_signal(str(side[0]) == shown_side)
+		chip.pressed.connect(func() -> void:
+			if AppPrefs.media_side(tab) == str(side[0]):
+				chip.set_pressed_no_signal(true)
+				return
+			AppPrefs.set_media_side(tab, str(side[0]))
+			_populate_media_tab.call_deferred(vbox, tab, kind, local))
+		chips.add_child(chip)
+	vbox.add_child(chips)
+	vbox.move_child(chips, 0)
+	for server: Dictionary in sides:
+		var key := "%s|%s" % [tab, server.side]
+		var on_it := str(server.side) == shown_side
+		var browser := _media_browsers.get(key) as MediaServerBrowser
+		if not is_instance_valid(browser):
+			browser = MediaServerBrowser.new()
+			browser.server = str(server.side)
+			browser.kind = kind
+			browser.shown = on_it
+			browser.carriers_requested.connect(_on_media_carriers)
+			_media_browsers[key] = browser
+			vbox.add_child(browser)
+		else:
+			browser.shown = on_it
+			vbox.add_child(browser)
+			browser.refresh()
+	print("[SpawnView] %s: %s" % [tab, "the folder" if shown_side == AppPrefs.MEDIA_SIDE_LOCAL else shown_side.capitalize() + "'s side"])
+
+
+## A title streamed from a server: each carrier of it (a film is one, a season several) is spawned
+## as the tab's object. The manifest is the carrier's file, so everything after is as for a local one.
+func _on_media_carriers(kind: String, carriers: Array) -> void:
+	for carrier: Dictionary in carriers:
+		var path := str(carrier.path)
+		match kind:
+			MediaSplitter.VHS:
+				spawn_video_requested.emit(path)
+			MediaSplitter.DVD:
+				spawn_media_case_requested.emit("dvd", path)
+			MediaSplitter.CD:
+				spawn_media_case_requested.emit("cd", path)
+			MediaSplitter.CASSETTE:
+				spawn_cassette_requested.emit(path)
+
+
 func _populate_videos_tab() -> void:
+	_populate_media_tab(_videos_vbox, "videos", MediaSplitter.VHS, _populate_videos_local)
+
+
+func _populate_videos_local() -> void:
 	if not _videos_vbox:
 		return
 	_clear_vbox(_videos_vbox)
@@ -3423,6 +3531,10 @@ func _populate_videos_tab() -> void:
 
 
 func _populate_dvds_tab() -> void:
+	_populate_media_tab(_dvds_vbox, "dvds", MediaSplitter.DVD, _populate_dvds_local)
+
+
+func _populate_dvds_local() -> void:
 	if not _dvds_vbox:
 		return
 	_clear_vbox(_dvds_vbox)
@@ -3440,11 +3552,13 @@ func _populate_dvds_tab() -> void:
 
 
 func _populate_cds_tab() -> void:
-	_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd", MediaTokens.CD)
+	_populate_media_tab(_cds_vbox, "cds", MediaSplitter.CD, func() -> void:
+		_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd", MediaTokens.CD))
 
 
 func _populate_tapes_tab() -> void:
-	_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested, "", MediaTokens.CASSETTE)
+	_populate_media_tab(_tapes_vbox, "cassettes", MediaSplitter.CASSETTE, func() -> void:
+		_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested, "", MediaTokens.CASSETTE))
 
 
 func _populate_records_tab() -> void:

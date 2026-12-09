@@ -1,0 +1,539 @@
+## A media server (Jellyfin, Subsonic) on the Videos, DVDs, Cassettes and CDs tabs:
+## the library as rows of cover and title, and on each row that can become something,
+## two buttons -- STREAM (the object that spawns carries a link, nothing is downloaded)
+## and DOWNLOAD (the original files come down into the library, chapters and menus
+## kept, the player's decision). What a title becomes is the tab's: a tape (Videos), a
+## disc in its case (DVDs and CDs), a cassette (Cassettes). A film, an album or a song
+## is one carrier; a series, a season or a long album is several, cut by running time
+## (MediaSplitter) and spawned together.
+##
+## The data is JellyfinCatalog / SubsonicCatalog's, the carriers RemoteCarriers',
+## the pictures RemoteArt's, the files RemoteDownloads'. This node is only the page
+## stack, the rows and the buttons. The connection is OPTIONS > Connectors.
+##
+## Kept across tab rebuilds (SpawnView re-parents it), so a download carries on.
+## Hidden while its server is not set up.
+class_name MediaServerBrowser
+extends VBoxContainer
+
+
+## `carriers` is RemoteCarriers.build's list: [{path, title, seconds, part, parts}], paths of
+## manifests. `kind` is the tab's MediaSplitter kind. The view spawns them.
+signal carriers_requested(kind: String, carriers: Array)
+## Local paths (what the tab's folder lists now) of a finished download.
+signal downloaded(kind: String, paths: Array)
+
+const ROW_HEIGHT := 100
+const SERVER_JELLYFIN := "jellyfin"
+const SERVER_SUBSONIC := "subsonic"
+## Jellyfin library types each side of the shelf shows (an empty type is a library the server did not name).
+const VIDEO_LIBRARIES := ["movies", "tvshows", "homevideos", "musicvideos", "boxsets", "playlists", ""]
+const MUSIC_LIBRARIES := ["music", "playlists", "musicvideos"]
+
+## "jellyfin" or "subsonic".
+var server := SERVER_JELLYFIN
+## The tab's carrier kind (MediaSplitter.VHS, DVD, CD or CASSETTE).
+var kind := MediaSplitter.VHS
+var shown := true:
+	set(value):
+		shown = value
+		visible = shown and _configured()
+
+var _config
+var _identity := ""
+var _head: VBoxContainer
+var _back: Button
+var _title: Label
+var _filter: LineEdit
+var _search_row: HBoxContainer
+var _search: LineEdit
+var _status: Label
+var _list: VirtualRowList
+## The pages, deepest last: {title, item (the container opened, {} for home), items, page, more, query}.
+var _stack: Array[Dictionary] = []
+var _rows: Array = []
+var _load_token := 0
+var _covers: Dictionary = {}
+var _covers_wanted: Dictionary = {}
+var _busy: Dictionary = {}
+var _queue: Array[Dictionary] = []
+var _downloading := false
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	_head = VBoxContainer.new()
+	_head.name = "%sHead" % server.capitalize()
+	_head.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	add_child(_head)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	_head.add_child(header)
+	_back = Button.new()
+	_back.add_theme_font_override("font", MenuIcons.symbols())
+	_back.text = "%s  Back" % String.chr(MenuIcons.BACK)
+	_back.theme_type_variation = &"QuietButton"
+	_back.focus_mode = Control.FOCUS_NONE
+	_back.custom_minimum_size = Vector2(150, 52)
+	_back.pressed.connect(_go_back)
+	header.add_child(_back)
+	_title = Label.new()
+	_title.theme_type_variation = &"HeaderLabel"
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.clip_text = true
+	header.add_child(_title)
+	var reload := Button.new()
+	reload.text = String.chr(MenuIcons.RETRY)
+	reload.theme_type_variation = &"QuietButton"
+	reload.focus_mode = Control.FOCUS_NONE
+	reload.add_theme_font_override("font", MenuIcons.symbols())
+	reload.add_theme_font_size_override("font_size", 22)
+	reload.custom_minimum_size = Vector2(64, 52)
+	reload.tooltip_text = "Reload from " + _server_name()
+	reload.pressed.connect(_reload)
+	header.add_child(reload)
+	_head.add_child(HSeparator.new())
+	_filter = LineEdit.new()
+	_filter.clear_button_enabled = true
+	_filter.placeholder_text = "Filter this page…"
+	_filter.custom_minimum_size = Vector2(0, 52)
+	_filter.text_changed.connect(func(_t: String) -> void: _apply_filter())
+	_head.add_child(_filter)
+	# A search over the whole server is Subsonic's (search3); Jellyfin is browsed by library.
+	_search_row = HBoxContainer.new()
+	_search_row.add_theme_constant_override("separation", 8)
+	_search_row.visible = false
+	_head.add_child(_search_row)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Search %s…" % _server_name()
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size = Vector2(0, 52)
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.text_submitted.connect(_run_search)
+	_search_row.add_child(_search)
+	var go := Button.new()
+	go.text = "Search"
+	go.custom_minimum_size = Vector2(120, 52)
+	go.pressed.connect(func() -> void: _run_search(_search.text))
+	_search_row.add_child(go)
+	_status = Label.new()
+	_status.theme_type_variation = &"HintLabel"
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.visible = false
+	_head.add_child(_status)
+	refresh()
+
+
+## Read the settings again (SpawnView calls it each time the tab is built).
+func refresh() -> void:
+	_config = _load_config()
+	visible = shown and _configured()
+	if is_instance_valid(_head):
+		_head.visible = visible
+	if not visible:
+		return
+	var identity := "%s\n%s" % [str(_config.base_url), str(_config.access_token if server == SERVER_JELLYFIN else _config.token)]
+	if identity != _identity or _stack.is_empty():
+		_identity = identity
+		_stack.clear()
+		_covers.clear()
+		_covers_wanted.clear()
+		_log("browsing %s for %s" % [_config.base_url, kind])
+		_open_home()
+
+
+func _load_config():
+	if server == SERVER_JELLYFIN:
+		var cfg := JellyfinConfig.new()
+		cfg.load_config()
+		return cfg
+	var sub := SubsonicConfig.new()
+	sub.load_config()
+	return sub
+
+
+func _configured() -> bool:
+	return _config != null and _config.is_configured()
+
+
+func _server_name() -> String:
+	return "Jellyfin" if server == SERVER_JELLYFIN else "Subsonic"
+
+
+func _audio_tab() -> bool:
+	return RemoteDownloads.is_audio(kind)
+
+
+func _log(text: String) -> void:
+	print("[%s] %s" % [_server_name(), text])
+
+
+func _say(text: String) -> void:
+	_status.text = text
+	_status.visible = not text.is_empty()
+
+
+# ── Pages ────────────────────────────────────────────────────────────────────
+
+func _page() -> Dictionary:
+	return _stack.back() if not _stack.is_empty() else {}
+
+
+func _open_home() -> void:
+	_push({"title": _server_name(), "item": {}, "items": [], "page": 0, "more": false})
+	await _fill_page()
+
+
+func _open(item: Dictionary) -> void:
+	_push({"title": str(item.title), "item": item, "items": [], "page": 0, "more": false})
+	await _fill_page()
+
+
+func _push(page: Dictionary) -> void:
+	_stack.append(page)
+	_load_token += 1
+	_show(page)
+
+
+func _go_back() -> void:
+	if _stack.size() <= 1:
+		return
+	_stack.pop_back()
+	_load_token += 1
+	var page := _page()
+	_show(page)
+	if (page.items as Array).is_empty():
+		await _fill_page()
+
+
+func _reload() -> void:
+	if _stack.is_empty():
+		return
+	var page := _page()
+	page.items = []
+	page.page = 0
+	page.more = false
+	_load_token += 1
+	_show(page)
+	await _fill_page()
+
+
+## The page on screen: its header and (when it has any) its rows.
+func _show(page: Dictionary) -> void:
+	_title.text = str(page.title)
+	_back.visible = _stack.size() > 1
+	_filter.text = ""
+	# Only Subsonic has a search, and only on its home.
+	_search_row.visible = server == SERVER_SUBSONIC and _stack.size() == 1
+	if is_instance_valid(_list):
+		_list.queue_free()
+	_list = null
+	_rows.clear()
+	_say("")
+	_make_list()
+	_apply_filter()
+
+
+func _make_list() -> void:
+	_list = VirtualRowList.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.row_height = ROW_HEIGHT
+	_list.set_row_builder(_build_row)
+	_list.set_row_binder(_bind_row)
+	add_child(_list)
+
+
+func _apply_filter() -> void:
+	var needle := _filter.text.strip_edges().to_lower()
+	_rows.clear()
+	for item: Dictionary in _page().get("items", []):
+		if needle.is_empty() or str(item.get("title", "")).to_lower().contains(needle):
+			_rows.append(item)
+	# The page's "load more" row stays under a filter: the matches may be further on.
+	if bool(_page().get("more", false)):
+		_rows.append({"kind": "more", "title": "Load more…", "id": "", "art": {}})
+	if is_instance_valid(_list):
+		_list.set_row_count(_rows.size())
+		_list.rebind_visible()
+
+
+## Ask the server for the page's items (the first page, or the next), a reply for a page already left dropped.
+func _fill_page() -> void:
+	var token := _load_token
+	var page := _page()
+	_say("Loading…")
+	var res: Dictionary = await _fetch(page)
+	if token != _load_token or not is_instance_valid(self):
+		return
+	if not res.ok:
+		_say("%s: %s" % [_server_name(), str(res.error)])
+		_log("page '%s' failed: %s" % [page.title, res.error])
+		return
+	(page.items as Array).append_array(res.items)
+	page.more = bool(res.get("more", false))
+	_say("" if not (page.items as Array).is_empty() else "Nothing here.")
+	_apply_filter()
+
+
+func _fetch(page: Dictionary) -> Dictionary:
+	var item: Dictionary = page.item
+	if server == SERVER_JELLYFIN:
+		if not await JellyfinClient.resolve_user(self, _config):
+			return {"ok": false, "error": "no account to browse as; sign in again in OPTIONS", "items": []}
+		_config.save_config()
+		RemoteMedia.forget_configs()
+		if item.is_empty():
+			var libs: Dictionary = await JellyfinCatalog.libraries(self, _config)
+			if libs.ok:
+				var wanted: Array = MUSIC_LIBRARIES if _audio_tab() else VIDEO_LIBRARIES
+				libs.items = (libs.items as Array).filter(func(l: Dictionary) -> bool:
+					return str(l.get("collection", "")) in wanted)
+			return libs
+		return await JellyfinCatalog.children(self, _config, item, int(page.page))
+	# Subsonic: the home is three shelves, then the real calls.
+	if item.is_empty():
+		return {"ok": true, "error": "", "more": false, "items": [
+			{"server": SERVER_SUBSONIC, "kind": "library", "id": "artists", "title": "Artists", "art": {}, "seconds": 0},
+			{"server": SERVER_SUBSONIC, "kind": "library", "id": "albums", "title": "Albums", "art": {}, "seconds": 0},
+			{"server": SERVER_SUBSONIC, "kind": "library", "id": "playlists", "title": "Playlists", "art": {}, "seconds": 0}]}
+	if str(item.kind) == "library":
+		match str(item.id):
+			"artists":
+				return await SubsonicCatalog.artists(self, _config)
+			"albums":
+				return await SubsonicCatalog.albums(self, _config, int(page.page))
+			"playlists":
+				return await SubsonicCatalog.playlists(self, _config)
+			"search":
+				return await SubsonicCatalog.search(self, _config, str(item.get("query", "")))
+	return await SubsonicCatalog.children(self, _config, item)
+
+
+func _run_search(query: String) -> void:
+	var text := query.strip_edges()
+	if text.is_empty():
+		return
+	await _open({"server": SERVER_SUBSONIC, "kind": "library", "id": "search", "title": "“%s”" % text,
+		"query": text, "art": {}, "seconds": 0})
+
+
+func _load_more() -> void:
+	var page := _page()
+	page.page = int(page.page) + 1
+	await _fill_page()
+
+
+# ── Rows ─────────────────────────────────────────────────────────────────────
+
+## What a row does. A container opens; a leaf streams. A series or album also has the two
+## buttons, for all of it.
+static func opens(item: Dictionary) -> bool:
+	return str(item.get("kind", "")) in ["library", "folder", "series", "season", "artist", "album", "playlist"]
+
+
+## Whether a row can be made into carriers on this tab: films, series, seasons and
+## episodes on a video tab; albums, playlists and songs on a music tab.
+func can_spawn(item: Dictionary) -> bool:
+	var k := str(item.get("kind", ""))
+	if _audio_tab():
+		return k in ["album", "playlist", "song"]
+	return k in ["movie", "series", "season", "episode"]
+
+
+func _build_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var cover := TextureRect.new()
+	cover.name = "Cover"
+	cover.custom_minimum_size = Vector2(72, 96)
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(cover)
+	var main := MarqueeButton.create("", 22)
+	main.name = "Main"
+	main.custom_minimum_size = Vector2(0, ROW_HEIGHT)
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(main)
+	for pair: Array in [["Stream", "Play from the server, nothing downloaded"], ["Keep", "Download to this device"]]:
+		var btn := Button.new()
+		btn.name = str(pair[0])
+		btn.add_theme_font_override("font", MenuIcons.symbols())
+		btn.add_theme_font_size_override("font_size", 36)
+		btn.custom_minimum_size = Vector2(76, ROW_HEIGHT)
+		btn.tooltip_text = str(pair[1])
+		btn.text = String.chr(MenuIcons.PLAY if pair[0] == "Stream" else MenuIcons.DOWNLOAD)
+		btn.add_theme_color_override("font_color", MenuIcons.TINT_DOWNLOAD)
+		row.add_child(btn)
+	return row
+
+
+func _bind_row(row: Control, index: int) -> void:
+	if index < 0 or index >= _rows.size():
+		return
+	var item: Dictionary = _rows[index]
+	var main := row.get_node("Main") as MarqueeButton
+	var stream := row.get_node("Stream") as Button
+	var keep := row.get_node("Keep") as Button
+	_disconnect_all(main.pressed)
+	_disconnect_all(stream.pressed)
+	_disconnect_all(keep.pressed)
+	var cover := row.get_node("Cover") as TextureRect
+	if str(item.kind) == "more":
+		main.set_marquee_text("  Load more…")
+		main.pressed.connect(_load_more)
+		cover.texture = null
+		stream.visible = false
+		keep.visible = false
+		return
+	main.set_marquee_text("  " + _row_text(item))
+	cover.texture = _cover_of(item)
+	var spawn := can_spawn(item)
+	stream.visible = spawn
+	keep.visible = spawn
+	var key := _key(item)
+	var busy := _busy.has(key)
+	stream.disabled = busy
+	keep.disabled = busy
+	if spawn:
+		stream.pressed.connect(_stream.bind(item))
+		keep.pressed.connect(_enqueue.bind(item))
+	if opens(item):
+		main.tooltip_text = "Open"
+		main.pressed.connect(_open.bind(item))
+	elif spawn:
+		main.tooltip_text = "Stream from %s" % _server_name()
+		main.pressed.connect(_stream.bind(item))
+
+
+## "Title · 1h 52m" / "Album · Artist": what tells two rows apart.
+func _row_text(item: Dictionary) -> String:
+	var parts: Array[String] = [str(item.title)]
+	if int(item.get("year", 0)) > 0 and str(item.kind) in ["movie", "series", "album"]:
+		parts[0] += " (%d)" % int(item.year)
+	if not str(item.get("artist", "")).is_empty():
+		parts.append(str(item.artist))
+	var seconds := int(item.get("seconds", 0))
+	if seconds > 0:
+		parts.append("%dh %02dm" % [seconds / 3600, (seconds % 3600) / 60] if seconds >= 3600 else "%d min" % maxi(1, seconds / 60))
+	return " · ".join(parts)
+
+
+func _key(item: Dictionary) -> String:
+	return "%s:%s" % [server, str(item.get("id", ""))]
+
+
+func _cover_of(item: Dictionary) -> Texture2D:
+	var key := _key(item)
+	if _covers.has(key):
+		return _covers[key]
+	if not _covers_wanted.has(key):
+		_covers_wanted[key] = true
+		_load_cover(item, key)
+	return null
+
+
+func _load_cover(item: Dictionary, key: String) -> void:
+	var image: Image = await RemoteArt.fetch_thumb(self, item)
+	if image == null or not is_instance_valid(self):
+		return
+	_covers[key] = ImageTexture.create_from_image(image)
+	if is_instance_valid(_list):
+		_list.rebind_visible()
+
+
+static func _disconnect_all(sig: Signal) -> void:
+	for c: Dictionary in sig.get_connections():
+		sig.disconnect(c["callable"])
+
+
+# ── Stream and download ──────────────────────────────────────────────────────
+
+## What an item plays: {ok, error, entries}.
+func _entries_of(item: Dictionary) -> Dictionary:
+	if server == SERVER_JELLYFIN:
+		return await JellyfinCatalog.entries_of(self, _config, item)
+	return await SubsonicCatalog.entries_of(self, _config, item)
+
+
+## STREAM: make the carriers (manifests, pictures) and hand them to the view to spawn.
+func _stream(item: Dictionary) -> void:
+	var key := _key(item)
+	if _busy.has(key):
+		return
+	_busy[key] = true
+	_rebind()
+	_say("Preparing “%s”…" % item.title)
+	var res: Dictionary = await _entries_of(item)
+	if not res.ok or (res.entries as Array).is_empty():
+		_busy.erase(key)
+		_say("%s: %s" % [item.title, str(res.get("error", "")) if not res.ok else "nothing to play in it"])
+		_rebind()
+		return
+	var carriers: Array[Dictionary] = await RemoteCarriers.build(self, item, kind, res.entries)
+	_busy.erase(key)
+	_say("")
+	_rebind()
+	if carriers.is_empty():
+		_say("Could not make “%s” (the manifest could not be written)" % item.title)
+		return
+	_log("streaming '%s' as %d %s carrier(s)" % [item.title, carriers.size(), kind])
+	carriers_requested.emit(kind, carriers)
+
+
+func _enqueue(item: Dictionary) -> void:
+	var key := _key(item)
+	if _busy.has(key):
+		return
+	_busy[key] = true
+	_queue.append(item)
+	Activity.queue(_job_key(item), "download", str(item.title), {"group": server + ":dl",
+		"detail": _server_name(), "cancel": _unqueue.bind(item)})
+	_rebind()
+	_pump()
+
+
+func _unqueue(item: Dictionary) -> void:
+	_queue.erase(item)
+	_busy.erase(_key(item))
+	Activity.cancelled(_job_key(item))
+	_rebind()
+
+
+func _job_key(item: Dictionary) -> String:
+	return "%s:dl:%s" % [server, str(item.get("id", ""))]
+
+
+func _pump() -> void:
+	if _downloading or _queue.is_empty():
+		return
+	_downloading = true
+	var item: Dictionary = _queue.pop_front()
+	var key := _job_key(item)
+	Activity.begin(key, "download", str(item.title), {"group": server + ":dl", "detail": _server_name(),
+		"progress": 0.0, "cancel": Callable(), "retry": _enqueue.bind(item)})
+	var res: Dictionary = await _entries_of(item)
+	var result := {"ok": false, "error": str(res.get("error", "")), "paths": []}
+	if res.ok and not (res.entries as Array).is_empty():
+		result = await RemoteDownloads.download(self, item, kind, res.entries,
+			func(done: int, total: int, file_done: int, file_total: int) -> void:
+				var frac := (float(done) + (float(file_done) / float(file_total) if file_total > 0 else 0.0)) / maxf(1.0, float(total))
+				Activity.update(key, clampf(frac, 0.0, 1.0), null, "%d of %d" % [mini(done + 1, total), total]))
+	elif res.ok:
+		result.error = "nothing to keep in it"
+	_busy.erase(_key(item))
+	_downloading = false
+	if result.ok:
+		Activity.done(key, "kept on this device")
+		downloaded.emit(kind, result.paths)
+	else:
+		Activity.fail(key, str(result.error))
+	_log("download of '%s': %s" % [item.title, "ok" if result.ok else str(result.error)])
+	_rebind()
+	_pump()
+
+
+func _rebind() -> void:
+	if is_instance_valid(_list):
+		_list.rebind_visible()

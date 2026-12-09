@@ -64,6 +64,7 @@ func _ready() -> void:
 	await _group_media_list()
 	await _group_media_tiles()
 	await _group_books_sides()
+	await _group_media_sides()
 	await _group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
@@ -3358,6 +3359,110 @@ func _group_books_sides() -> void:
 	AppPrefs.books_source = was
 	_restore_file(config_path, saved)
 	_restore_file(komga_path, komga_saved)
+
+
+# ── media_sides/ — the Videos, DVDs, Cassettes and CDs tabs and a media server ──
+
+## With Jellyfin (and, for music, Subsonic) set up each of the four tabs has a row of chips under the
+## media's own: the folder, and each server that suits it. Each side has the tab to itself.
+func _group_media_sides() -> void:
+	if not _wanted("media_sides/"):
+		return
+	var jf_path := JellyfinConfig.config_path()
+	var sb_path := SubsonicConfig.config_path()
+	var jf_saved: Variant = _snapshot_file(jf_path)
+	var sb_saved: Variant = _snapshot_file(sb_path)
+	var was: Dictionary = AppPrefs.media_sides.duplicate()
+	AppPrefs.media_sides = {}
+	JellyfinConfig.new().save_config()
+	SubsonicConfig.new().save_config()
+	var holder := Control.new()
+	holder.size = Vector2(800, 900)
+	add_child(holder)
+	_spawned.append(holder)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._videos_vbox = VBoxContainer.new()
+	view._cds_vbox = VBoxContainer.new()
+	holder.add_child(view._videos_vbox)
+	holder.add_child(view._cds_vbox)
+
+	# Not set up: the folder's list alone, as it was.
+	view._populate_videos_tab()
+	view._populate_cds_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaSources") == null and view._cds_vbox.get_node_or_null("MediaSources") == null
+		and view._media_browsers.is_empty(), "media_sides/with no server set up there are no chips and no browser")
+
+	# Jellyfin set up (nothing listens): Videos has two chips, the folder's on.
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://127.0.0.1:9"
+	jf.access_token = "tok"
+	jf.user_id = "u"
+	jf.save_config()
+	view._populate_videos_tab()
+	var chips := view._videos_vbox.get_node_or_null("MediaSources")
+	_ok(chips != null and chips.get_child_count() == 2 and (chips.get_node("local") as Button).button_pressed
+		and chips.get_node_or_null("jellyfin") != null, "media_sides/with Jellyfin set up Videos has the folder's chip and its own")
+	var browser := view._media_browsers.get("videos|jellyfin") as MediaServerBrowser
+	_ok(browser != null and not browser.visible and browser.get_parent() == view._videos_vbox,
+		"media_sides/its browser is in the tree but hidden on the folder's side, for a download to carry on")
+	_eq(browser.kind, MediaSplitter.VHS, "media_sides/Videos' browser makes tapes")
+	(chips.get_node("jellyfin") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("videos"), "jellyfin", "media_sides/the Jellyfin chip is remembered for that tab")
+	_ok(browser.visible and view._media_browsers.get("videos|jellyfin") == browser, "media_sides/and shows the same browser")
+	_eq(AppPrefs.media_side("dvds"), "local", "media_sides/another tab keeps its own side")
+
+	# Music: Subsonic is a side there and nowhere else.
+	view._populate_cds_tab()
+	chips = view._cds_vbox.get_node_or_null("MediaSources")
+	_ok(chips != null and chips.get_child_count() == 2 and chips.get_node_or_null("subsonic") == null,
+		"media_sides/Subsonic set up or not, it is no side of a video tab, and not yet of the CDs while not set up")
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://127.0.0.1:9"
+	sb.username = "u"
+	sb.salt = "s"
+	sb.token = "t"
+	sb.save_config()
+	view._populate_cds_tab()
+	view._populate_videos_tab()
+	chips = view._cds_vbox.get_node_or_null("MediaSources")
+	_eq(chips.get_child_count() if chips != null else -1, 3, "media_sides/with Subsonic set up the CDs tab has three chips")
+	_eq(view._videos_vbox.get_node("MediaSources").get_child_count(), 2, "media_sides/and Videos still two")
+	_eq(view._media_browsers.get("cds|subsonic").kind, MediaSplitter.CD, "media_sides/the CD tab's Subsonic browser makes CDs")
+
+	# A server switched off loses its chip and its browser, and the tab shows the folder.
+	JellyfinConfig.new().save_config()
+	view._populate_videos_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaSources") == null and not view._media_browsers.has("videos|jellyfin"),
+		"media_sides/with Jellyfin switched off its chip and browser are gone")
+
+	# What a streamed title becomes on each tab.
+	var seen: Array = []
+	view.spawn_video_requested.connect(func(p: String) -> void: seen.append(["video", p]))
+	view.spawn_media_case_requested.connect(func(k: String, p: String) -> void: seen.append([k, p]))
+	view.spawn_cassette_requested.connect(func(p: String) -> void: seen.append(["cassette", p]))
+	var carriers := [{"path": "a.m3u"}, {"path": "b.m3u"}]
+	view._on_media_carriers(MediaSplitter.VHS, carriers)
+	view._on_media_carriers(MediaSplitter.DVD, [{"path": "d.m3u"}])
+	view._on_media_carriers(MediaSplitter.CD, [{"path": "c.m3u"}])
+	view._on_media_carriers(MediaSplitter.CASSETTE, [{"path": "t.m3u"}])
+	_eq(seen, [["video", "a.m3u"], ["video", "b.m3u"], ["dvd", "d.m3u"], ["cd", "c.m3u"], ["cassette", "t.m3u"]],
+		"media_sides/a tape per carrier; a DVD and a CD in their cases; a cassette")
+
+	# Prefs: a side nobody knows is the folder.
+	AppPrefs.media_sides = {"videos": "plex"}
+	_eq(AppPrefs.media_side("videos"), "local", "media_sides/a side nobody knows is the folder")
+	for stale: Variant in view._media_browsers.values():
+		if is_instance_valid(stale):
+			(stale as Node).queue_free()
+	AppPrefs.media_sides = was
+	AppPrefs.save_prefs()
+	_restore_file(jf_path, jf_saved)
+	_restore_file(sb_path, sb_saved)
 
 
 # ── media_tiles/ — a medium is a tile, named by a token of its own ────────────
