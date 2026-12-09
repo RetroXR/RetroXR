@@ -432,6 +432,32 @@ func set_button_mesh(mesh: MeshInstance3D) -> void:
 	_update_visual_state()
 
 
+## The button's hit box made its cap's bounds, at rest, wherever the cap is. A model that adopts a cap off its shell
+## (set_button_mesh) keeps the box the stand-in's cap had, centred wherever the button was put: a shell whose caps
+## stand lower than the stand-in's left the box under the console's own, and the desktop pointer met the console
+## first (a control wins from inside what houses it only within InteractionResolver.ENCLOSURE_DEPTH). Call it once
+## the button stands where it will stay. False, and logged, when there is no cap or no box to fit.
+func fit_box_to_mesh() -> bool:
+	var col: CollisionShape3D = null
+	for c in get_children():
+		if c is CollisionShape3D:
+			col = c
+			break
+	if col == null or not is_instance_valid(_mesh) or _mesh.mesh == null or not is_inside_tree():
+		push_warning("[VRButton] %s: no %s to fit its box to" % [name, "box" if col == null else "cap in the tree"])
+		return false
+	var rest := _mesh.global_transform
+	if _mesh_depress_parent != null:
+		rest = _mesh_depress_parent.global_transform * Transform3D(_mesh.transform.basis, _mesh_local_origin)
+	var box := global_transform.affine_inverse() * rest * _mesh.get_aabb()
+	var shape := BoxShape3D.new()
+	shape.size = box.size.abs()
+	col.shape = shape
+	col.transform = Transform3D(Basis(), box.get_center())
+	print("[VRButton] %s: box fitted to its cap, %s at %s" % [name, shape.size, box.get_center()])
+	return true
+
+
 ## The outline traces `mesh` while the button's own (moved on a press) stays what it
 ## was: a key whose cap its owner moves itself (a C64's, tweened from the core's key
 ## state), so hovering it outlines the cap as a RetroKeyboard's key is.

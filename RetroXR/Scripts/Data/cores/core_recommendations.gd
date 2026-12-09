@@ -205,6 +205,13 @@ const RECOMMENDED := {
 		"core": "picodrive",
 		"why":  "The only core here that emulates the 32X at all",
 	},
+	# Genesis Plus GX lists the Pico too, and with no row here a data root adopted it: its Pico is incomplete (its
+	# own source says so, the ADPCM registers stubbed) and A Year at Pooh Corner and The Magic School Bus never draw a
+	# frame on it, where PicoDrive reaches their title screens with no input (2026-12-09).
+	"sega_pico": {
+		"core": "picodrive",
+		"why":  "Genesis Plus GX's Pico is incomplete: some Storyware never draws a frame on it",
+	},
 	"saturn": {
 		"core":    "mednafen_saturn",
 		"why":     "The accurate Saturn core; it needs a fast CPU and desktop has one",

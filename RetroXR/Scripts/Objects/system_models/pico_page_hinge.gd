@@ -12,6 +12,8 @@ const FALL_DEG_PER_SEC := 420.0
 ## The book's pages, cover first.
 var stack: Array = []
 var index := 0
+## A leaf the book has no spread for (PicoStoryware.limit): it lies flat as the last page, or is put away.
+var fixed := false
 
 
 func turned() -> bool:
@@ -19,6 +21,8 @@ func turned() -> bool:
 
 
 func _can_engage() -> bool:
+	if fixed:
+		return false
 	for j in stack.size():
 		var p := stack[j] as PicoPageHinge
 		if j < index and not p.turned():

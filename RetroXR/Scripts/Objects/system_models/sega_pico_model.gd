@@ -82,8 +82,6 @@ var _keys: Dictionary = {}
 var _book: Array = []
 var _lid_turn: Node3D = null
 var _lid_hinge: PicoLidHinge = null
-## Page-picture loads under way (WorkerThreadPool ids): each is waited for, as every task must be.
-var _art_tasks: Array[int] = []
 ## The page the cartridge is open at, and the one the core has been told of.
 var _page := 0
 var _core_page := 0
@@ -390,7 +388,8 @@ func _button(node_name: String, pos: Vector3, radius: float, height: float, colo
 func play_cartridge_insert(cartridge: Node3D, _slot: Node3D) -> void:
 	_book = pages_of(cartridge)
 	print("[Pico] cartridge inserted: %s, %s" % [_cart_name(cartridge),
-			"%d turning pages" % _book.size() if not _book.is_empty() else "NO pages (the book cannot turn; see the warning above)"])
+			"%d turning pages of %d" % [_book.filter(func(g: PicoPageHinge) -> bool: return not g.fixed).size(), _book.size()] \
+					if not _book.is_empty() else "NO pages (the book cannot turn; see the warning above)"])
 	_read_pages()
 
 
@@ -408,19 +407,21 @@ func _cart_name(cartridge: Node3D) -> String:
 	return str(rom).get_file() if rom != null and not str(rom).is_empty() else "'%s' (no ROM path)" % cartridge.name
 
 
-## A book's page hinges, cover first, made the first time it is seated: on its model's PageHinge0..5
-## empties, or on card pages built here for a plain box cartridge.
+## A book's page hinges, cover first, made the first time it is seated: on its model's PageHinge0..5 empties, or on
+## the card pages a plain box cartridge was given when it was made (PicoStoryware, which paints them).
 func pages_of(cartridge: Node3D) -> Array:
 	if cartridge == null:
 		return []
 	if cartridge.has_meta("pico_pages"):
 		return cartridge.get_meta("pico_pages")
+	# Made with the cartridge (RetroCartridge._ready); a cartridge with no ROM gets its card pages here.
+	PicoStoryware.dress(cartridge)
 	var own := cartridge.find_child("PageHinge0", true, false) != null
-	if not own and not _build_cards(cartridge):
+	if not own and not PicoStoryware.build_cards(cartridge):
 		push_warning("[Pico] %s: no PageHinge0 in its model and no box body (CartridgeMesh) to lay card pages on: no pages" % _cart_name(cartridge))
 		return []
 	print("[Pico] %s: rigging its pages on %s" % [_cart_name(cartridge),
-			"the model's PageHinge0..%d" % (TURNING - 1) if own else "card pages built on its box body"])
+			"its PageHinge0..%d" % (TURNING - 1) if own else "card pages built on its box body"])
 	var pages: Array = []
 	for j in TURNING:
 		var hinge := cartridge.find_child("PageHinge%d" % j, true, false) as Node3D
@@ -442,7 +443,8 @@ func pages_of(cartridge: Node3D) -> Array:
 			_read_pages(g))
 	cartridge.set_meta("pico_pages", pages)
 	_follow_cover(cartridge, pages[0])
-	_find_page_art(cartridge)
+	# A book of fewer spreads than six: its last leaves do not turn (its pictures may have come before this, or after).
+	PicoStoryware.limit(cartridge)
 	return pages
 
 
@@ -511,69 +513,19 @@ func _rig(hinge: Node3D, j: int) -> PicoPageHinge:
 	return grab
 
 
-## Seven card pages on a box cartridge's face, laid out as a model's are (PageHinge<j> on the hinge line,
-## its page out along +X, PageFront<j> and PageBack<j> its printed faces, the last page stuck down).
-func _build_cards(cartridge: Node3D) -> bool:
-	var body := cartridge.get_node_or_null("CartridgeMesh") as MeshInstance3D
-	if body == null or not (body.mesh is BoxMesh):
-		return false
-	var s := (body.mesh as BoxMesh).size
-	var card := StandardMaterial3D.new()
-	card.albedo_color = Color(0.95, 0.94, 0.91)
-	card.roughness = 0.6
-	var face := StandardMaterial3D.new()
-	face.albedo_color = Color.WHITE
-	face.roughness = 0.55
-	var x_hinge := -s.x / 2.0 + CARD_INSET + CARD_HINGE
-	var mid := CARD_SIZE.x / 2.0 - CARD_HINGE
-	for j in PAGE_COUNT:
-		var z := s.z / 2.0 + (PAGE_COUNT - 1 - j) * CARD_PITCH + CARD_T / 2.0
-		var holder: Node3D = cartridge
-		var at := Vector3(x_hinge + mid, CARD_Y, z)
-		if j < TURNING:
-			holder = Node3D.new()
-			holder.name = "PageHinge%d" % j
-			cartridge.add_child(holder)
-			holder.position = Vector3(x_hinge, CARD_Y, z)
-			at = Vector3(mid, 0.0, 0.0)
-		var sheet := MeshInstance3D.new()
-		sheet.name = "Page%d" % j if j < TURNING else "Pages"
-		var box := BoxMesh.new()
-		box.size = Vector3(CARD_SIZE.x, CARD_SIZE.y, CARD_T)
-		sheet.mesh = box
-		sheet.material_override = card
-		holder.add_child(sheet)
-		sheet.position = at
-		if j > 0:
-			_card_face(holder, "PageFront%d" % j, at + Vector3(0, 0, CARD_T / 2.0 + 0.00005), false, face)
-		if j < TURNING:
-			_card_face(holder, "PageBack%d" % j, at - Vector3(0, 0, CARD_T / 2.0 + 0.00005), true, face)
-	return true
-
-
-func _card_face(holder: Node3D, node_name: String, at: Vector3, back: bool, mat: Material) -> void:
-	var q := MeshInstance3D.new()
-	q.name = node_name
-	var quad := QuadMesh.new()
-	quad.size = CARD_SIZE
-	quad.material = mat
-	q.mesh = quad
-	holder.add_child(q)
-	# A back face reads upright from behind, as a turned page shows it.
-	q.transform = Transform3D(Basis(Vector3.UP, PI) if back else Basis(), at)
-
-
 ## What lies on the cover turns with it: a box cartridge's label and the title printed when there is no
 ## art. They stay the cartridge's children, where it looks for them; a RemoteTransform3D carries them.
 func _follow_cover(cartridge: Node3D, cover: PicoPageHinge) -> void:
 	var leaf := cover.get_parent() as Node3D
+	var boxed := cartridge.find_child("Label", true, false) == null
 	var lift := 0.0
-	if cartridge.find_child("Label", true, false) == null:
-		# A box cartridge's label sat on its face; the pages now lie over it.
+	if boxed and not cartridge.has_meta("pico_label_lift"):
+		# A box cartridge's label sat on its face; the pages now lie over it (PicoStoryware.build_cards lifts it
+		# when it lays the cards; one whose cards came from elsewhere is lifted here).
 		lift = (PAGE_COUNT - 1) * CARD_PITCH + CARD_T
 	for node_name in ["LabelMesh", "GameLabel"]:
 		var n := cartridge.get_node_or_null(node_name) as Node3D
-		if n == null or (node_name == "LabelMesh" and lift == 0.0):
+		if n == null or (node_name == "LabelMesh" and not boxed):
 			continue
 		var follow := RemoteTransform3D.new()
 		follow.name = "%sFollow" % node_name
@@ -594,177 +546,10 @@ func _read_pages(moved: PicoPageHinge = null) -> void:
 
 # ── the pages' pictures ───────────────────────────────────────────────────────
 
-## PicoDrive's page pictures (page_art_files): <name>_0.png the cover, <name>_1 to _6 the spreads (2:1),
-## whose left half is the back of the page just turned and right half the front of the next. Read off the
-## main thread; a page without one stays white.
-func _find_page_art(cartridge: Node3D) -> void:
-	var rom := str(cartridge.get("rom_path"))
-	if rom.is_empty():
-		print("[Pico] %s: no ROM path, so no page pictures to look for" % cartridge.name)
-		return
-	var cart_ref: WeakRef = weakref(cartridge)
-	_art_tasks.append(WorkerThreadPool.add_task(func() -> void:
-		var faces := {}
-		var files := page_art_files(rom)
-		for n: int in files:
-			var img := Image.load_from_file(files[n])
-			if img == null or img.is_empty():
-				push_warning("[Pico] Storyware page %d: %s did not load as an image, that page stays white" % [n, files[n]])
-				continue
-			print("[Pico] Storyware page %d loaded: %s (%dx%d)" % [n, str(files[n]).get_file(), img.get_width(), img.get_height()])
-			if n == 0:
-				faces["Label"] = img
-				continue
-			var half := img.get_width() / 2
-			faces["PageBack%d" % (n - 1)] = img.get_region(Rect2i(0, 0, half, img.get_height()))
-			faces["PageFront%d" % n] = img.get_region(Rect2i(half, 0, img.get_width() - half, img.get_height()))
-		for k: String in faces:
-			(faces[k] as Image).generate_mipmaps()
-		_art_loaded.call_deferred(cart_ref, faces)))
-
-
-func _art_loaded(cart_ref: WeakRef, faces: Dictionary) -> void:
-	for id in _art_tasks.duplicate():
-		if WorkerThreadPool.is_task_completed(id):
-			WorkerThreadPool.wait_for_task_completion(id)
-			_art_tasks.erase(id)
-	print("[Pico] %s: %s" % [_cart_name(cart_ref.get_ref() as Node3D),
-			"%d Storyware faces painted (the cover, and each spread's two halves)" % faces.size() if not faces.is_empty() else "no Storyware pictures loaded (the pages stay white)"])
-	if not faces.is_empty():
-		_paint_pages(cart_ref, faces)
-
-
-func _exit_tree() -> void:
-	for id in _art_tasks:
-		WorkerThreadPool.wait_for_task_completion(id)
-	_art_tasks.clear()
-
-
-## A book's pictures, page number to file: <rom name>_<n>.png beside the ROM, or PicoDrive's older layout,
-## a folder beside the ROMs (or in one below them) named for the title in the ROM's header: the longest
-## <name>_<n>.png whose name begins that title, case and spacing aside, after the folder's alias.txt
-## ("HEADER TITLE = picture name"). Reads files: call it off the main thread.
-## Logs where it looked and what it took (from the worker thread: print is safe there).
+## Where a book's pictures are (PicoStoryware, which paints them on the cartridge): kept here for callers that ask the
+## Pico.
 static func page_art_files(rom: String) -> Dictionary:
-	var stem := rom.get_file().get_basename().to_lower()
-	var files := _numbered(rom.get_base_dir(), stem)
-	if not files.is_empty():
-		print("[Pico] Storyware for %s: %d pictures named for the ROM beside it (%s_<n>.png), pages %s" % [rom.get_file(), files.size(), stem, str(files.keys())])
-		return files
-	var titles := _header_titles(rom)
-	if titles.is_empty():
-		print("[Pico] Storyware for %s: no %s_<n>.png beside it, and no header title to look for a PicoDrive folder by: none" % [rom.get_file(), stem])
-		return {}
-	print("[Pico] Storyware for %s: no %s_<n>.png beside it; looking by its header titles %s in %s and its subfolders" % [rom.get_file(), stem, str(titles), rom.get_base_dir()])
-	var picture := _picture()
-	var dirs: Array[String] = [rom.get_base_dir()]
-	for d in DirAccess.get_directories_at(rom.get_base_dir()):
-		dirs.append(rom.get_base_dir().path_join(d))
-	for dir in dirs:
-		var names := {}
-		for f in DirAccess.get_files_at(dir):
-			var m := picture.search(f)
-			if m != null:
-				names[m.get_string(1).to_lower()] = true
-		if names.is_empty():
-			continue
-		var alias := _aliases(dir.path_join("alias.txt"))
-		for title: String in titles:
-			var t: String = alias.get(title, title)
-			var best := ""
-			for n: String in names:
-				if t.begins_with(n) and n.length() > best.length():
-					best = n
-			if not best.is_empty():
-				var found := _numbered(dir, best)
-				print("[Pico] Storyware for %s: '%s' in %s matches title '%s'%s: %d pictures, pages %s" % [rom.get_file(), best, dir, title,
-						" (alias '%s')" % t if t != title else "", found.size(), str(found.keys())])
-				return found
-		print("[Pico] Storyware: %s has %d picture sets, none a title of %s starts with" % [dir, names.size(), rom.get_file()])
-	print("[Pico] Storyware for %s: none found" % rom.get_file())
-	return {}
-
-
-## <name>_<page>.png, any case of png.
-static func _picture() -> RegEx:
-	return RegEx.create_from_string("^(.+)_[0-6][.][pP][nN][gG]$")
-
-
-## <dir>/<stem>_<n>.png for each page that has one, matched without regard to case.
-static func _numbered(dir: String, stem: String) -> Dictionary:
-	var out := {}
-	var picture := _picture()
-	for f in DirAccess.get_files_at(dir):
-		var m := picture.search(f)
-		if m != null and m.get_string(1).to_lower() == stem:
-			out[int(f.get_basename().get_slice("_", f.get_basename().get_slice_count("_") - 1))] = dir.path_join(f)
-	return out
-
-
-## The overseas then the domestic title in a Mega Drive header (0x150, 0x120), lower case, single-spaced.
-static func _header_titles(rom: String) -> Array[String]:
-	var out: Array[String] = []
-	var f := FileAccess.open(rom, FileAccess.READ)
-	if f == null or f.get_length() < 0x180:
-		return out
-	f.seek(0x120)
-	var h := f.get_buffer(0x60)
-	for at in [0x30, 0x00]:
-		var t := " ".join(h.slice(at, at + 0x30).get_string_from_ascii().to_lower().split(" ", false))
-		if not t.is_empty() and not out.has(t):
-			out.append(t)
-	return out
-
-
-static func _aliases(path: String) -> Dictionary:
-	var out := {}
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return out
-	for line in f.get_as_text().split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("#") or not line.contains("="):
-			continue
-		var k := " ".join(line.get_slice("=", 0).to_lower().split(" ", false))
-		out[k] = " ".join(line.get_slice("=", 1).to_lower().split(" ", false))
-	return out
-
-
-func _paint_pages(cart_ref: WeakRef, faces: Dictionary) -> void:
-	var cartridge := cart_ref.get_ref() as Node3D
-	if cartridge == null or not is_instance_valid(cartridge):
-		return
-	for k: String in faces:
-		var face := cartridge.find_child(k, true, false) as MeshInstance3D
-		if k == "Label":
-			if face == null:
-				face = cartridge.get_node_or_null("LabelMesh") as MeshInstance3D
-			# The scraper's cover art wins; the book's own cover only fills in.
-			if face == null or face.get_surface_override_material(0) != null:
-				continue
-			var title := cartridge.get_node_or_null("GameLabel") as Node3D
-			if title != null:
-				title.visible = false
-		if face == null:
-			continue
-		if face.mesh is BoxMesh:
-			# A box spreads a texture over its six sides: the label is a quad on its face.
-			var box := face.mesh as BoxMesh
-			var quad := QuadMesh.new()
-			quad.size = Vector2(box.size.x, box.size.y)
-			quad.material = box.material
-			face.mesh = quad
-		_paint(face, faces[k])
-
-
-func _paint(face: MeshInstance3D, img: Image) -> void:
-	var source := face.get_active_material(0) as BaseMaterial3D
-	var mat := source.duplicate() as BaseMaterial3D if source != null else StandardMaterial3D.new()
-	mat.albedo_color = Color.WHITE
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.texture_repeat = false
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	face.set_surface_override_material(0, mat)
+	return PicoStoryware.page_art_files(rom)
 
 
 # ── the lid ───────────────────────────────────────────────────────────────────
@@ -852,6 +637,9 @@ func ride_lid(node: Node3D) -> void:
 	var rider_name := "Ride%d" % node.get_instance_id()
 	if lid.has_node(rider_name):
 		return
+	if node is VRButton and _lid_hinge != null and not _lid_hinge.yields_to.has(node):
+		_lid_hinge.yields_to.append(node as VRButton)
+		print("[Pico] %s rides the lid: the lid's grab yields the pointer to it" % node.name)
 	var r := RemoteTransform3D.new()
 	r.name = rider_name
 	r.update_scale = false

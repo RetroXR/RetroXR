@@ -585,6 +585,12 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 	# (ExpansionCatalog.variant_for_rom): that is in the key, so a copy made in
 	# another shell is not taken for it. Only a Super NES dump can be such a unit,
 	# its header read once (the key is remembered), and a game's key is unchanged.
+	# A Pico book wears its Storyware pictures (PicoStoryware): a copy made before they were there, or of other ones,
+	# is not this book.
+	if systemid == PicoStoryware.SYSTEMID:
+		var pictures := PicoStoryware.page_art_files(rom_path)
+		for n: int in pictures:
+			parts.append("storyware%d:%s:%d" % [n, str(pictures[n]).get_file(), FileAccess.get_modified_time(pictures[n])])
 	if systemid == SnesCartShell.SYSTEMID:
 		var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
 		var shell := ExpansionCatalog.variant_for_rom(adapter, rom_path) if not adapter.is_empty() else ""
@@ -2901,6 +2907,9 @@ func build_medium(systemid: String, rom_path: String, label: String, options: Di
 	if not sticker.is_empty():
 		await ModelWarmer.acquire(sticker)
 	await _prepare_label(systemid, rom_path)
+	# A Pico book's pictures, read off this thread, so the cartridge paints them as it is made and its copy has them.
+	if systemid == PicoStoryware.SYSTEMID:
+		await PicoStoryware.prepare(rom_path)
 	var scene := CART_SCENE
 	if is_disc:
 		scene = UMD_DISC_SCENE if systemid == "psp" else DISC_SCENE

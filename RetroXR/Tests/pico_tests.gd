@@ -234,6 +234,7 @@ func _system() -> void:
 			shown.append(str(z.name))
 	_ok(shown.is_empty(), "system/no controller port shown", str(shown))
 	await _book(sys, model as RetroSystemModelPico)
+	await _short_book(sys)
 	await _tabs(sys)
 	sys.queue_free()
 	for i in 3:
@@ -254,13 +255,31 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	cart.systemid = "sega_pico"
 	cart.rom_path = rom
 	add_child(cart)
-	for i in 10:
+	for i in 60:
 		await get_tree().physics_frame
+		if _painted(cart, "PageFront1"):
+			break
+	# On the cartridge from the start: spawned in the room or stood on a menu tile, not only once a Pico has it.
+	_ok(_painted(cart, "PageFront1") and _painted(cart, "PageBack0"), "book/its pictures are on its pages before it is seated")
+	var cover_tex: Texture2D = cart.get("_storyware_cover")
+	var label := cart.get_node_or_null("LabelMesh") as MeshInstance3D
+	var label_mat := label.get_surface_override_material(0) as BaseMaterial3D if label != null else null
+	_ok(cover_tex != null and label_mat != null and label_mat.albedo_texture == cover_tex,
+			"book/its _0 picture is its label", "cover %s, label %s" % [cover_tex, label_mat.albedo_texture if label_mat else null])
+	# A scraped label landing after it does not cover it.
+	cart.call("_dress_label_art", ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGB8)))
+	label_mat = label.get_surface_override_material(0) as BaseMaterial3D if label != null else null
+	_ok(label_mat != null and label_mat.albedo_texture == cover_tex, "book/a scraped label arriving later does not replace it")
+	var cover_card := cart.find_child("Page0", true, false) as Node3D
+	_ok(label != null and cover_card != null and cart.to_local(label.global_position).z > cart.to_local(cover_card.global_position).z,
+			"book/the label lies on the cover card, not under the pages",
+			"label z %.4f, cover z %.4f" % [cart.to_local(label.global_position).z, cart.to_local(cover_card.global_position).z] if label and cover_card else "")
 	sys.restore_cartridge(cart)
 	for i in 30:
 		await get_tree().physics_frame
 	var pages: Array = cart.get_meta("pico_pages", [])
 	_ok(pages.size() == RetroSystemModelPico.TURNING, "book/a box cartridge gets six turning pages", str(pages.size()))
+	_ok(pages.all(func(g: PicoPageHinge) -> bool: return not g.fixed), "book/six spreads: every leaf turns")
 	var faces := 0
 	for k in range(1, 7).map(func(n): return "PageFront%d" % n) + range(6).map(func(n): return "PageBack%d" % n):
 		if cart.find_child(k, true, false) != null:
@@ -302,6 +321,57 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	await _lid(sys, model, cart)
 	sys.eject_cartridge() if sys.has_method("eject_cartridge") else null
 	cart.queue_free()
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+
+
+func _painted(cart: Node, face_name: String) -> bool:
+	var face := cart.find_child(face_name, true, false) as MeshInstance3D
+	var mat := face.get_surface_override_material(0) as BaseMaterial3D if face != null else null
+	return mat != null and mat.albedo_texture != null
+
+
+## A book of four spreads (_0 to _4): four leaves turn, the fifth lies flat as the last page and does not, the sixth is put
+## away; turned all the way it reads as page 4.
+func _short_book(sys: RetroSystem) -> void:
+	var dir := "user://pico_tests_short"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for n in 5:
+		var img := Image.create(480 if n > 0 else 240, 240, false, Image.FORMAT_RGB8)
+		img.fill(Color(0.2, 0.1 * n, 0.6))
+		img.save_png(ProjectSettings.globalize_path(dir.path_join("Short_%d.png" % n)))
+	var cart := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	cart.systemid = "sega_pico"
+	cart.rom_path = ProjectSettings.globalize_path(dir.path_join("Short.md"))
+	add_child(cart)
+	for i in 60:
+		await get_tree().physics_frame
+		if cart.has_meta("pico_spreads"):
+			break
+	_ok(int(cart.get_meta("pico_spreads", 0)) == 4, "short/four spreads read", str(cart.get_meta("pico_spreads", 0)))
+	var fifth := cart.find_child("PageHinge5", true, false) as Node3D
+	_ok(fifth != null and not fifth.visible, "short/the leaf it has no spread for is put away before it is seated")
+	sys.restore_cartridge(cart)
+	for i in 30:
+		await get_tree().physics_frame
+	var pages: Array = cart.get_meta("pico_pages", [])
+	var model := sys.get_model() as RetroSystemModelPico
+	if pages.size() == RetroSystemModelPico.TURNING:
+		var fixed: Array = pages.map(func(g: PicoPageHinge) -> bool: return g.fixed)
+		_ok(fixed == [false, false, false, false, true, true], "short/four leaves turn, the rest do not", str(fixed))
+		_ok((cart.find_child("PageHinge4", true, false) as Node3D).is_visible_in_tree(), "short/the fifth leaf lies there as the last page")
+		for j in 4:
+			(pages[j] as PicoPageHinge)._apply(179.0 - j, true)
+		await _frames(3)
+		_ok(model.get_page() == 4 and not (pages[4] as PicoPageHinge)._can_engage(),
+				"short/turned all the way it is page 4, and the last page stays down", str(model.get_page()))
+	else:
+		_ok(false, "short/its pages are rigged", str(pages.size()))
+	if sys.has_method("eject_cartridge"):
+		sys.eject_cartridge()
+	cart.queue_free()
+	await _frames()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)

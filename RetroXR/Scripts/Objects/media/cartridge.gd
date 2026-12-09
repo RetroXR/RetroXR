@@ -216,6 +216,9 @@ func _ready() -> void:
 	_apply_system_size()
 	_apply_cart_model()
 	_apply_label_art()
+	# A Pico book wears its pages and pictures from the start (in the room and on a menu tile), not once seated.
+	if systemid == PicoStoryware.SYSTEMID:
+		PicoStoryware.dress(self)
 	picked_up.connect(_on_picked_up)
 	dropped.connect(_on_dropped)
 
@@ -682,6 +685,12 @@ func _apply_media_mass(s: Vector3) -> void:
 ## (MediaDimensions.CART_SIZES). All mesh/shape resources are DUPLICATED before
 ## mutation — tscn sub_resources are shared across instances, so editing them
 ## in place would resize every cartridge in the room.
+## How far above the box's face its label and title stand: a Pico book's card pages lie over the face, and its label
+## is on the cover (PicoStoryware.build_cards).
+func _over_face() -> float:
+	return float(get_meta("pico_label_lift", 0.0))
+
+
 func _apply_system_size() -> void:
 	if not _has_box_size():
 		return
@@ -729,7 +738,7 @@ func _apply_system_size() -> void:
 		else:
 			lm.size = Vector3(s.x * 0.8, s.y * 0.62, 0.002)
 			label_mesh.mesh = lm
-			label_mesh.position = Vector3(0, s.y * 0.125, s.z / 2.0 + 0.001)
+			label_mesh.position = Vector3(0, s.y * 0.125, s.z / 2.0 + 0.001 + _over_face())
 
 	# The title belongs to the procedural box only while there is no model. This pass runs
 	# again on every drop and every leave of a handheld's slot, and once a model's label
@@ -738,7 +747,7 @@ func _apply_system_size() -> void:
 	# time the cart was put down.
 	var lbl := get_node_or_null("GameLabel") as Label3D
 	if lbl and _model_label == null:
-		lbl.position = Vector3(0, s.y * 0.125, s.z / 2.0 + 0.0045)
+		lbl.position = Vector3(0, s.y * 0.125, s.z / 2.0 + 0.0045 + _over_face())
 		lbl.width = s.x * 2000.0
 
 	# The AIM target is the cart too, and nothing more. It was padded 40 mm across
@@ -1247,6 +1256,16 @@ var _title_waits := false
 ## this object, or for another copy of the same game) goes on at once; otherwise the scan is decoded and compressed off
 ## the main thread (MediaLabelLoader, as a disc's is) and goes on when it lands: decoded here, a 600 px scan was
 ## ~25 ms of the frame a cartridge appeared in, and it stayed raw RGBA8 (1.6 MiB a Game Boy label on a Quest).
+## A Pico book's cover from its Storyware pictures (<name>_0.png, PicoStoryware): its label from now on.
+var _storyware_cover: Texture2D = null
+
+
+func set_storyware_cover(tex: Texture2D) -> void:
+	_storyware_cover = tex
+	print("[Cartridge] %s: the Storyware cover is its label" % rom_path.get_file())
+	_dress_label_art(tex)
+
+
 func _apply_label_art() -> void:
 	# An arcade board's sticker is composed from two pictures; one prepared for this very object is handed over once.
 	if ArcadeProfiles.is_cabinet_system(systemid) or MediaDimensions.prepared_labels.has(rom_path):
@@ -1288,6 +1307,9 @@ func _apply_label_art() -> void:
 ## Put `tex` (null: no scan) on the label face. Missing art keeps the existing generic label + title text fallback.
 ## Fresh material every time — never mutate the shared Mat_label sub_resource.
 func _dress_label_art(tex: Texture2D) -> void:
+	# A Pico book's own cover picture is its label, over a scraped one, whichever arrives last.
+	if _storyware_cover != null:
+		tex = _storyware_cover
 	# A tape's art goes on its cassette's side A label; the title stays on the paper
 	# when there is none.
 	var tape := tape_shell()
@@ -1331,11 +1353,17 @@ func _dress_label_art(tex: Texture2D) -> void:
 			glbl.visible = false
 		return
 	var label_mesh := get_node_or_null("LabelMesh") as MeshInstance3D
-	if label_mesh == null or not (label_mesh.mesh is BoxMesh):
+	if label_mesh == null:
+		return
+	# Dressed already (a scraped label, then a Pico book's own cover): the label region it was laid in, and it is not
+	# moved onto the face again.
+	var redress := label_mesh.mesh is QuadMesh and label_mesh.has_meta("label_region")
+	if not redress and not (label_mesh.mesh is BoxMesh):
 		return
 	# Fit-within: shrink one axis of the label region to the texture's aspect so
 	# the art is never stretched (region set by _apply_system_size or the scene).
-	var region := (label_mesh.mesh as BoxMesh).size
+	var region: Vector3 = label_mesh.get_meta("label_region") if redress else (label_mesh.mesh as BoxMesh).size
+	label_mesh.set_meta("label_region", region)
 	var scan := MediaArtCache.source_size(tex)
 	var aspect := float(scan.x) / maxf(float(scan.y), 1.0)
 	var fitted := Vector2(region.x, region.y)
@@ -1348,7 +1376,8 @@ func _dress_label_art(tex: Texture2D) -> void:
 	var qm := QuadMesh.new()
 	qm.size = fitted
 	label_mesh.mesh = qm
-	label_mesh.position.z += region.z / 2.0 + 0.0002   # sit on the old face plane
+	if not redress:
+		label_mesh.position.z += region.z / 2.0 + 0.0002   # sit on the old face plane
 
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color.WHITE

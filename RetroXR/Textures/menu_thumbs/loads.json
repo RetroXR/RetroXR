@@ -6929,6 +6929,7 @@
 		"res://imported-assets/appliances/tv_remote/remote_mobile_atlas_lod0_orm.png",
 		"res://imported-assets/appliances/tv_remote/remote_mobile_atlas_print_lod0.png",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn",
 		"res://imported-assets/appliances/tv_remote/remote_mobile_lod1.glb",
 		"res://imported-assets/appliances/tv_remote/remote_mobile_lod1_atlas_lod1.png",
@@ -7239,5 +7240,8 @@
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod1_navy_512.jpg",
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod2_navy_256.jpg"
+	],
+	"game:sega_pico:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
 	]
 }

@@ -113,6 +113,13 @@ static func resolve_desktop(
 			elif _is_control(target) and not _is_control(found) \
 					and target.distance - found.distance <= ENCLOSURE_DEPTH:
 				return target
+			elif not _is_control(target) and target.action_node == found.action_node \
+					and target.distance - found.distance <= ENCLOSURE_DEPTH:
+				# The same object again, met on another of its surfaces at the same face (a console's pointer box
+				# and its body are both its top): not what is behind it. Ending the walk here hid every control
+				# recessed into it, however shallow -- the shell Pico's keys, 1.9 mm in.
+				exclude.append(hit.rid)
+				continue
 			else:
 				return found
 			exclude.append(hit.rid)
@@ -222,6 +229,12 @@ static func _classify(
 				return _make_target(InteractionTarget.KIND_POINTER, hit.collider as Node3D,
 					pointer_target, null, pointer_target,
 					hit.position, distance, true, false)
+			# Declined by an AREA: a volume that said "not here" is seen through, as any other volume is, and the
+			# walk goes on to what is behind it. Climbing to its parents instead made the object it hangs off the
+			# answer at the volume's own surface, in the air in front of whatever the ray was really on: the Pico
+			# lid's grab strip, declining the eject tab, gave the console 7 mm in front of the tab.
+			if pointer_target != null and node == hit.collider and hit.collider is Area3D:
+				return InteractionTarget.none()
 
 		node = node.get_parent()
 
