@@ -68,8 +68,9 @@ const _COMPUTER_PLATFORMS: Array[String] = [
 ##   requires  assets that must be present for this row to be usable. Empty means
 ##             always available. Declared now, enforced in a later phase.
 ##   yields    a shipped stand-in that gives way to a mod's own model of its
-##             platform: a mod row serving the platform goes before it (rows_for).
-##             The C64's primitive wedge, which xenu.c64's breadbin replaces.
+##             platform: while a mod row serves the platform, it is not offered
+##             (rows_for). The C64's primitive wedge, which xenu.c64's breadbin
+##             replaces. A room saved with it keeps it (resolve by id).
 ##
 ## Order matters: the FIRST row for a platform is that platform's default, which is
 ## what an empty model_id resolves to.
@@ -121,8 +122,8 @@ const _ROWS: Dictionary = {
 	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
 	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the
 	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. Its
-	# platform's default over the tower (rows_for), and it yields to a mod's C64.
-	"c64_wedge":            {"platform": "c64", "label": "Commodore 64 (wedge)", "yields": true,
+	# platform's default over the tower (rows_for), and a mod's C64 replaces it.
+	"c64_wedge":            {"platform": "c64", "label": "Commodore 64", "yields": true,
 		"scene": _SCENES + "c64_wedge.tscn"},
 
 	# --- handhelds ------------------------------------------------------------
@@ -547,9 +548,10 @@ static func _serves(row: Dictionary, platform: String) -> bool:
 ## Commodore 64 its breadbin makes that the 64's default, where load order alone
 ## would have left the tower first. A platform with only the shared row keeps it.
 ##
-## And a shipped row that `yields` (the C64's primitive wedge) goes after the mod rows
-## that are its platform's own: the game's own body for the 64 is its default over
-## the tower, and xenu.c64's breadbin is the default over both.
+## And a shipped row that `yields` (the C64's primitive wedge) is the platform's own
+## only while no mod gives the platform one: the game's own body for the 64 is its
+## default over the tower, and with xenu.c64 installed its breadbin replaces it (the
+## wedge is not offered; the tower still is).
 static func rows_for(platform: String) -> Array:
 	var own: Array = []
 	var yielding: Array = []
@@ -565,6 +567,9 @@ static func rows_for(platform: String) -> Array:
 			yielding.append(_row(id))
 		else:
 			own.append(_row(id))
+	for r: Dictionary in own:
+		if _overlay.is_mod(str(r.get("id", ""))):
+			return own + shared
 	return own + yielding + shared
 
 

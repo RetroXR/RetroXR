@@ -79,8 +79,8 @@ func _registry() -> void:
 	var err := SystemModelRegistry.register_mod_row("t.c64w:breadbin",
 		{"platform": "c64", "label": "Breadbin", "script": "res://Scripts/Objects/system_models/c64_wedge_model.gd"}, owner)
 	_eq(err, "", "registry/a mod's C64 registers")
-	_eq(_ids(SystemModelRegistry.rows_for("c64")), ["t.c64w:breadbin", MODEL_ID, "pc_tower"],
-		"registry/a mod's C64 is the default, the wedge second, the tower third")
+	_eq(_ids(SystemModelRegistry.rows_for("c64")), ["t.c64w:breadbin", "pc_tower"],
+		"registry/a mod's C64 replaces the wedge; the tower is still offered")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "t.c64w:breadbin", "registry/so an empty model id is the mod's")
 	# The mod's model takes the wedge's supply under its own (PowerProfiles._base_for).
 	_eq(str(PowerProfiles.for_machine("t.c64w:breadbin", "c64").get("plug", "")), "c64_power_plug",

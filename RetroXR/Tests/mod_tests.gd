@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 581
+const EXPECTED_CASES := 582
 
 var _only := ""
 var _dir := ""
@@ -406,8 +406,8 @@ func _group_registry() -> void:
 		"nes", "registry/shipped default unchanged")
 
 	# A computer's own body outranks the stand-in every computer shares: the 64's
-	# primitive wedge is its default over the tower, a mod row for the 64 goes before
-	# the wedge (which yields), and a computer without one keeps the tower.
+	# primitive wedge is its default over the tower, a mod row for the 64 replaces the
+	# wedge (which yields), and a computer without one keeps the tower.
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "c64_wedge",
 		"registry/the 64 defaults to its own wedge, not the shared tower")
 	_eq(SystemModelRegistry.register_mod_row(
@@ -418,7 +418,9 @@ func _group_registry() -> void:
 	_eq(str(SystemModelRegistry.resolve("", "vic20").get("id", "")), "pc_tower",
 		"registry/another computer keeps the tower")
 	_eq(SystemModelRegistry.rows_for("c64").map(func(r: Dictionary) -> String: return str(r.get("id", ""))),
-		["t.reg:breadbin", "c64_wedge", "pc_tower"], "registry/the wedge and the tower are still offered, in that order")
+		["t.reg:breadbin", "pc_tower"], "registry/the mod's 64 replaces the wedge; the tower is still offered")
+	_eq(str(SystemModelRegistry.resolve("c64_wedge", "c64").get("id", "")), "c64_wedge",
+		"registry/a room saved with the wedge keeps it")
 
 	_ok(not SystemModelRegistry.register_mod_row( "t.reg:box", {"platform": "nes", "label": "X", "script": _SCRIPT}, owner).is_empty(),
 		"registry/duplicate refused")
