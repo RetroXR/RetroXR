@@ -114,6 +114,7 @@ static func build(host: Node, item: Dictionary, kind: String, entries: Array, ar
 		on_progress := Callable(), into := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var carriers := plan(title_of(item), entries, kind)
+	var began := Time.get_ticks_msec()
 	for c: Dictionary in carriers:
 		var path := RemoteMedia.write_manifest(str(c.title), c.entries, int(c.side_b_from), into, kind)
 		if path.is_empty():
@@ -124,6 +125,7 @@ static func build(host: Node, item: Dictionary, kind: String, entries: Array, ar
 			"part": int(c.part), "parts": int(c.parts)})
 		if on_progress.is_valid():
 			on_progress.call(out.size(), carriers.size())
-	print("[RemoteCarriers] '%s' -> %d %s carrier(s) from %d entr%s" % [title_of(item), out.size(), kind,
-		entries.size(), "y" if entries.size() == 1 else "ies"])
+	RemoteArt.forget_fetched()
+	print("[RemoteCarriers] '%s' -> %d %s carrier(s) from %d entr%s in %d ms" % [title_of(item), out.size(), kind,
+		entries.size(), "y" if entries.size() == 1 else "ies", Time.get_ticks_msec() - began])
 	return out

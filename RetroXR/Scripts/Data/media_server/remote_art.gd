@@ -233,12 +233,40 @@ static func _jellyfin_image(host: Node, owners: Dictionary, art: Dictionary, typ
 	return image
 
 
+## Pictures fetched during one `RemoteCarriers.build`, by server, item, type and tag (null = the server had none): a show's
+## logo and backdrop are the same for every disc of a series, and a type it lacks is the same 404 every time. Asked for
+## once, not once a disc (Adventure Time's five discs were some forty requests, over a home server's uplink). Held as
+## decoded images, so few; `forget_fetched` lets them go at the end of the build.
+static var _fetched := {}
+const FETCH_KEEP := 8
+
+
+static func forget_fetched() -> void:
+	_fetched.clear()
+
+
+static func _remember(key: String, image: Image) -> void:
+	if _fetched.size() >= FETCH_KEEP:
+		_fetched.erase(_fetched.keys()[0])
+	_fetched[key] = image
+
+
 static func _jellyfin_fetch(host: Node, cfg: JellyfinConfig, id: String, type: String, tag: String) -> Image:
 	if id.is_empty():
 		return null
+	var key := "jellyfin|%s|%s|%s" % [id, type, tag]
+	if _fetched.has(key):
+		var held: Image = _fetched[key]
+		return held.duplicate() if held != null else null
+	var started := Time.get_ticks_msec()
 	var tmp := _tmp_path()
 	var res: Dictionary = await JellyfinClient.download(host, cfg, JellyfinClient.image_endpoint(id, type, tag), tmp)
-	return _take(tmp, res)
+	var image := _take(tmp, res)
+	print("[RemoteArt] jellyfin %s of %s: %s in %d ms" % [type, id, "%d x %d" % [image.get_width(), image.get_height()] if image != null else "none", Time.get_ticks_msec() - started])
+	# A picture the server does not have stays missing; a request that failed (the network, a timeout) is asked again.
+	if image != null or int(res.get("code", 0)) == 404:
+		_remember(key, image)
+	return image.duplicate() if image != null else null
 
 
 ## A spine of `[LOGO]  Title` (or a banner, which already says it) for a case or a tape of `kind`: the row laid flat,
@@ -303,11 +331,20 @@ static func _cover(dst: Image, src: Image) -> void:
 
 
 static func _fetch_cover(host: Node, cover_id: String) -> Image:
+	var key := "subsonic|cover|" + cover_id
+	if _fetched.has(key):
+		var held: Image = _fetched[key]
+		return held.duplicate() if held != null else null
+	var started := Time.get_ticks_msec()
 	var cfg := RemoteMedia.subsonic_config()
 	var tmp := _tmp_path()
 	var res: Dictionary = await SubsonicClient.download(host, cfg, "getCoverArt",
 		{"id": cover_id, "size": JellyfinClient.IMAGE_WIDTH}, tmp)
-	return _take(tmp, res)
+	var image := _take(tmp, res)
+	print("[RemoteArt] subsonic cover %s: %s in %d ms" % [cover_id, "%d x %d" % [image.get_width(), image.get_height()] if image != null else "none", Time.get_ticks_msec() - started])
+	if image != null or int(res.get("code", 0)) == 404:
+		_remember(key, image)
+	return image.duplicate() if image != null else null
 
 
 static func _tmp_path() -> String:
