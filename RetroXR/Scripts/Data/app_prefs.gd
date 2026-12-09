@@ -312,7 +312,7 @@ var books_source: String = BOOKS_LOCAL
 ## a media server's ("jellyfin", "subsonic"), by tab name. A server's side is only read
 ## while it is set up, and a name nobody knows is the folder.
 const MEDIA_SIDE_LOCAL := "local"
-const MEDIA_SIDES := ["local", "jellyfin", "subsonic"]
+const MEDIA_SIDES := ["local", "jellyfin", "subsonic", "kavita", "komga"]
 var media_sides: Dictionary = {}
 ## A media server's series and books (Kavita's, Komga's) as tiles (in a theme that has them), or as rows:
 ## the button in its header, as the games' toolbar has for games.

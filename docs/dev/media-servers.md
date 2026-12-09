@@ -68,7 +68,11 @@ A show's Logo, Backdrop and Banner stand in for a season's or an episode's even 
 (`write_sidecars` keeps which item each type belongs to). The spine row is drawn by `MediaLabelPainter.spine_strip` (Michroma,
 the title keeps its case) and turned by `RemoteArt.spine_from`; the disc is `DVDDisc`'s: it wears `Name disc.png` as
 `AudioDisc` wears its cover (the hub is not printed, so a logo goes in the ring and never the middle) and a disc with no
-such file keeps its title text. Streaming a title is a job on the Activity page from the press to the spawn
+such file keeps its title text. **A disc says what it holds**: a dark band in the ring's bottom ("Season 1" / "Episodes 1-6",
+one line a season for a disc spanning several) drawn by `MediaLabelPainter.disc_caption` from `RemoteCarriers.disc_lines`, which
+reads the `season` and `episode` every Jellyfin episode entry carries (`ParentIndexNumber`, `IndexNumber`); a Jellyfin `Disc`
+picture is the server's own print and keeps none. **`RemoteArt.ART_VERSION` (beside each manifest as `Name.artv`) is bumped
+whenever a layout changes**: a carrier made by an older one has every picture made again, or it would wear the old for ever. Streaming a title is a job on the Activity page from the press to the spawn
 (`MediaServerBrowser._stream`: reading the list, then "n of m" carriers), since a series takes a while.
 
 No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQueue._run_item`, `RomLibrary.scan_videos`.

@@ -3436,6 +3436,12 @@ func _group_poster_sides() -> void:
 		await get_tree().process_frame
 	_eq(AppPrefs.media_side("posters"), "subsonic", "poster_sides/a chip is remembered for the Posters tab")
 	_ok(sbrowser.visible and not jbrowser.visible, "poster_sides/and shows that server alone")
+	# The book servers' chips switch the tab to them too (they were refused as sides nobody knows).
+	(view._posters_vbox.get_node("MediaSources").get_node("komga") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "komga", "poster_sides/the Komga chip switches the tab to Komga")
+	_ok(view._media_browsers.get("posters|komga").visible and not sbrowser.visible, "poster_sides/and shows its browser alone")
 	_eq(AppPrefs.media_side("videos"), "local", "poster_sides/the other tabs keep their own side")
 
 	# A server switched off takes its chip and browser.

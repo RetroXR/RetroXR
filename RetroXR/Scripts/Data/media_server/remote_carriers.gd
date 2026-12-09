@@ -27,6 +27,56 @@ static func title_of(item: Dictionary) -> String:
 	return title
 
 
+## Pure: what a disc says it holds, one line each: "Season 1" and "Episodes 1-6" (a run), or a line a season for
+## a set that spans several ("S1 - Episodes 1-12"). A season item with no episode numbers says its own name and a
+## count; nothing is said for a movie or a song. Empty when nothing is known.
+static func disc_lines(item: Dictionary, entries: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	var seasons: Array[int] = []
+	var runs := {}
+	var unnumbered := 0
+	for entry: Variant in entries:
+		var e: Dictionary = entry
+		if not e.has("episode"):
+			continue
+		var ep := int(e.episode)
+		var sn := int(e.get("season", 0))
+		if ep <= 0:
+			unnumbered += 1
+			continue
+		if not runs.has(sn):
+			runs[sn] = [ep, ep]
+			seasons.append(sn)
+		else:
+			runs[sn][0] = mini(int(runs[sn][0]), ep)
+			runs[sn][1] = maxi(int(runs[sn][1]), ep)
+	var kind := str(item.get("kind", ""))
+	if seasons.size() == 1:
+		var r: Array = runs[seasons[0]]
+		if seasons[0] > 0:
+			out.append("Season %d" % seasons[0])
+		elif kind == "season":
+			out.append(str(item.get("title", "")))
+		out.append(_episodes_word(int(r[0]), int(r[1])))
+	elif seasons.size() > 1:
+		for sn in seasons:
+			var r2: Array = runs[sn]
+			out.append("S%d - %s" % [sn, _episodes_word(int(r2[0]), int(r2[1]))] if sn > 0 else _episodes_word(int(r2[0]), int(r2[1])))
+	elif unnumbered > 0:
+		if kind == "season":
+			out.append(str(item.get("title", "")))
+		out.append("%d episode%s" % [unnumbered, "" if unnumbered == 1 else "s"])
+	var clean := PackedStringArray()
+	for line in out:
+		if not line.strip_edges().is_empty():
+			clean.append(line)
+	return clean
+
+
+static func _episodes_word(first: int, last: int) -> String:
+	return "Episode %d" % first if first == last else "Episodes %d-%d" % [first, last]
+
+
 ## Pure: the carriers `entries` (an Array of {path, seconds, title}) make for `kind`,
 ## each {title, entries, side_b_from, seconds, part, parts, capacity}. No file is
 ## written.
@@ -64,7 +114,7 @@ static func build(host: Node, item: Dictionary, kind: String, entries: Array, ar
 		if path.is_empty():
 			continue
 		if art and is_instance_valid(host):
-			await RemoteArt.write_sidecars(host, kind, item, path, str(c.set_title))
+			await RemoteArt.write_sidecars(host, kind, item, path, str(c.set_title), disc_lines(item, c.entries))
 		out.append({"path": path, "title": str(c.title), "set_title": str(c.set_title), "seconds": float(c.seconds),
 			"part": int(c.part), "parts": int(c.parts)})
 		if on_progress.is_valid():

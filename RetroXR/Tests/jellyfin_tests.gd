@@ -406,7 +406,8 @@ func _art() -> void:
 		"series": {"id": "S2", "title": "Adventure Time", "art": {"Logo": "lg", "Backdrop": "bd"}}}
 	before = srv.heads.size()
 	var smade: Array[Dictionary] = await RemoteCarriers.build(self, dvd_season, MediaSplitter.DVD,
-		[{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "1. Pilot"}])
+		[{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "1. Pilot", "season": 1, "episode": 1},
+		{"path": "jellyfin://video/E2", "seconds": 2700.0, "title": "2. Next", "season": 1, "episode": 2}])
 	asked = srv.heads.slice(before).map(func(h: String) -> String: return h.get_slice(" ", 1))
 	_ok(asked.any(func(t: String) -> bool: return t.contains("/Items/S2/Images/Logo")) and not asked.any(func(t: String) -> bool: return t.contains("/Items/SE9/Images/Logo")),
 		"art/ the logo asked for is the show's, not the season's", str(asked))
@@ -419,6 +420,31 @@ func _art() -> void:
 	_ok(FileAccess.file_exists(disc_file), "art/ the disc has a face of the show's backdrop and logo", disc_file)
 	var dimg := Image.load_from_file(disc_file)
 	_eq(Vector2i(dimg.get_width(), dimg.get_height()), Vector2i(RemoteArt.DISC_SIDE, RemoteArt.DISC_SIDE), "art/ square")
+
+	# Pictures made by an older layout are made again: the spine is overwritten with a stub and its version removed.
+	var stub := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	stub.save_png(spine_file)
+	DirAccess.remove_absolute(smade[0].path.get_basename() + ".artv")
+	await RemoteArt.write_sidecars(self, MediaSplitter.DVD, dvd_season, smade[0].path, "Adventure Time - Season 1")
+	_eq(Image.load_from_file(spine_file).get_height(), RemoteArt.SPINE_LONG, "art/ a carrier with no version marker has its pictures made again")
+	_ok(FileAccess.file_exists(smade[0].path.get_basename() + ".artv"), "art/ and is marked as made by this layout")
+
+	# The disc says which season and episodes it holds (the lines are pure; how they look is a windowed probe's).
+	var eps := func(season: int, from: int, to: int) -> Array:
+		var l: Array = []
+		for n in range(from, to + 1):
+			l.append({"path": "jellyfin://video/x%d_%d" % [season, n], "seconds": 1.0, "title": "%d. x" % n, "season": season, "episode": n})
+		return l
+	_eq(Array(RemoteCarriers.disc_lines(dvd_season, eps.call(1, 1, 6))), ["Season 1", "Episodes 1-6"], "disc/ one season: its number and its run")
+	_eq(Array(RemoteCarriers.disc_lines(dvd_season, eps.call(2, 7, 7))), ["Season 2", "Episode 7"], "disc/ a single episode")
+	_eq(Array(RemoteCarriers.disc_lines({"kind": "series"}, eps.call(1, 11, 12) + eps.call(2, 1, 3))),
+		["S1 - Episodes 11-12", "S2 - Episodes 1-3"], "disc/ a disc spanning two seasons has a line each")
+	_eq(Array(RemoteCarriers.disc_lines({"kind": "season", "title": "Specials"}, [{"episode": 0, "title": "a"}, {"episode": 0, "title": "b"}])),
+		["Specials", "2 episodes"], "disc/ unnumbered episodes are counted under the season's name")
+	_eq(RemoteCarriers.disc_lines({"kind": "movie"}, [{"path": "jellyfin://video/M1", "seconds": 1.0, "title": "Heat"}]).size(), 0,
+		"disc/ a film says nothing")
+	_eq(JellyfinCatalog._entry({"kind": "episode", "id": "E", "title": "Pilot", "index": 3, "season": 2, "seconds": 5}, false).get("season"), 2,
+		"disc/ an episode entry knows its season")
 
 	# The disc takes its picture where it is: no Disc picture, no backdrop: the cover fills it; a logo alone is its next.
 	var cover_film := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t1"}}

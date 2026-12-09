@@ -114,12 +114,17 @@ static func _entry(item: Dictionary, audio: bool) -> Dictionary:
 	# An episode says which one it is in the label of a tape's side.
 	if str(item.kind) == "episode" and int(item.get("index", 0)) > 0:
 		title = "%d. %s" % [int(item.index), title]
-	return {
+	var entry := {
 		"path": RemoteMedia.audio_path(str(item.id)) if audio else RemoteMedia.video_path(str(item.id)),
 		"seconds": float(item.get("seconds", 0)),
 		"title": title,
 		"ext": str(item.get("ext", "")),
 	}
+	# Which season and episode it is, for the disc to say what it holds (RemoteCarriers.disc_lines).
+	if str(item.kind) == "episode":
+		entry["season"] = int(item.get("season", 0))
+		entry["episode"] = int(item.get("index", 0))
+	return entry
 
 
 ## One server item as the shared shape (see the header).
@@ -160,6 +165,7 @@ static func _item(raw: Dictionary) -> Dictionary:
 		"seconds": JellyfinClient.seconds_of(raw),
 		"year": JellyfinClient.num(raw.get("ProductionYear")),
 		"index": JellyfinClient.num(raw.get("IndexNumber")),
+		"season": JellyfinClient.num(raw.get("ParentIndexNumber")),
 		"art": tags,
 		"audio": kind in ["artist", "album", "playlist", "song"],
 		# The container the file is kept in (a download's extension): "mkv,mp4" is its first name.
