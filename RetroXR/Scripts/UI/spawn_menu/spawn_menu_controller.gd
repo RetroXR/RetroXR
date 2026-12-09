@@ -1718,6 +1718,14 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			stand.stand_id = parsed["stand_id"]
 			_deliver(capture, variant, stand, "console_stand")
 			return
+		# A new formatted floppy: the image is written into the system's ROM folder (never over a file) and spawned as that disk.
+		SpawnCatalog.TokenKind.PC_BLANK_FLOPPY:
+			var blank := BlankFloppy.create_in(BlankFloppy.folder_for(parsed["systemid"]), parsed["floppy"])
+			if blank.is_empty():
+				Activity.note("Could Not Write The Floppy Image")
+				return
+			await _on_spawn_cartridge_requested(blank, blank.get_file().get_basename(), parsed["systemid"])
+			return
 		# A prebuilt PC: the modular tower, told which preset to seat once it is in the room (its model does that).
 		SpawnCatalog.TokenKind.PC_PRESET:
 			var pc := SYSTEM_SCENE.instantiate() as RetroSystem

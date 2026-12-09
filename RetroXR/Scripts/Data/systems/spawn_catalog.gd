@@ -861,6 +861,9 @@ static func _items_for(systemid: String) -> Array:
 		for preset_id: String in PcPresets.ids():
 			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
 				"spawn": PcPresets.token(preset_id, systemid)})
+		for floppy_kind: String in BlankFloppy.kinds():
+			items.append({"kind": "peripheral", "label": BlankFloppy.label_of(floppy_kind),
+				"spawn": BlankFloppy.token(floppy_kind, systemid)})
 		for kind: String in PcPartCatalog.KINDS:
 			for part_id: String in PcPartCatalog.of_kind(kind):
 				items.append({"kind": "peripheral", "label": PcPartCatalog.label_of(part_id),
@@ -1656,6 +1659,7 @@ enum TokenKind {
 	TV_SHELL,       ## "tv:<shell>" -- shell
 	CONSOLE_STAND,  ## "console_stand:<id>" -- stand_id (a StandCatalog id)
 	PC_PART,        ## "pc_part:<id>" -- part_id (a PcPartCatalog id)
+	PC_BLANK_FLOPPY, ## "pc_blank_floppy:<kind>:<systemid>" -- a new formatted floppy image, spawned as the disk (BlankFloppy)
 	PC_PRESET,      ## "pc_preset:<preset>:<systemid>" -- a modular PC with its parts seated (PcPresets)
 	POWER_BRICK,    ## "power_brick:<id>" -- brick_id (a PowerBrickCatalog id); variant = its region's model
 	EXTENSION_CABLE, ## "extension_cable[:<length>]" -- length (metres)
@@ -1723,6 +1727,11 @@ static func parse_token(raw: String) -> Dictionary:
 	elif type.begins_with("tv:"):
 		parsed["kind"] = TokenKind.TV_SHELL
 		parsed["shell"] = type.substr("tv:".length())
+	elif type.begins_with(BlankFloppy.PREFIX):
+		var floppy_fields := type.substr(BlankFloppy.PREFIX.length()).split(":")
+		parsed["kind"] = TokenKind.PC_BLANK_FLOPPY
+		parsed["floppy"] = floppy_fields[0] if floppy_fields.size() > 0 else "floppy35"
+		parsed["systemid"] = floppy_fields[1] if floppy_fields.size() > 1 else "dos"
 	elif type.begins_with(PcPresets.PREFIX):
 		var preset_fields := type.substr(PcPresets.PREFIX.length()).split(":")
 		parsed["kind"] = TokenKind.PC_PRESET

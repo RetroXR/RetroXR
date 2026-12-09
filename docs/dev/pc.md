@@ -108,4 +108,10 @@ menu sets the `pc_preset` meta on the machine BEFORE it enters the room and the 
 left ON; a machine a save restores has no meta, so nothing is made twice. The rows hold part ids only, so a preset and the same
 parts built by hand run the same options (`pc_modular_tests preset/`).
 
+**Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on each PC card): a raw FAT12 image (3.5 inch
+1.44 MB, 5.25 inch 1.2 MB, the standard geometry; `fsck.fat -n` accepts both, which is the check that is not the code's own) written
+into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; a name is never reused, so a disk the player saved
+to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
+dosbox_pure writes the .img back (it should, floppy images are written in place).
+
 Hard disks are objects only so far: how an OS install lands on one is Phase 3.4 (below, when written).
