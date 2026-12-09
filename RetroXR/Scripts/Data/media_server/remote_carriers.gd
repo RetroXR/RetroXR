@@ -2,7 +2,7 @@
 ## discs or cassettes, and each one's manifest and pictures (RemoteMedia.write_manifest,
 ## RemoteArt). The cut is by RUNNING TIME (MediaSplitter), never by file size.
 ##
-## A carrier is {path, title, seconds, part, parts}: `path` is its manifest, the
+## A carrier is {path, title, set_title, seconds, part, parts}: `path` is its manifest, the
 ## thing the object's video_path / dvd_path / album_path holds. A film, an album, a
 ## playlist of one carrier's length, a single song: one carrier. A season, a series,
 ## a long album: several, titled "Show S1 - Tape 2 of 5" and made for ONE length
@@ -33,6 +33,7 @@ static func plan(title: String, entries: Array, kind: String) -> Array[Dictionar
 		var g: Dictionary = groups[i]
 		out.append({
 			"title": MediaSplitter.part_title(title, kind, i + 1, groups.size()),
+			"set_title": title,
 			"entries": entries.slice(int(g.from), int(g.from) + int(g.count)),
 			"side_b_from": int(g.side_b_from),
 			"seconds": float(g.seconds),
@@ -55,7 +56,7 @@ static func build(host: Node, item: Dictionary, kind: String, entries: Array, ar
 			continue
 		if art and is_instance_valid(host):
 			await RemoteArt.write_sidecars(host, kind, item, path)
-		out.append({"path": path, "title": str(c.title), "seconds": float(c.seconds),
+		out.append({"path": path, "title": str(c.title), "set_title": str(c.set_title), "seconds": float(c.seconds),
 			"part": int(c.part), "parts": int(c.parts)})
 	print("[RemoteCarriers] '%s' -> %d %s carrier(s) from %d entr%s" % [title_of(item), out.size(), kind,
 		entries.size(), "y" if entries.size() == 1 else "ies"])

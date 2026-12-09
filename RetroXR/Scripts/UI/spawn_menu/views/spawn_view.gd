@@ -38,6 +38,8 @@ signal spawn_dvd_requested(dvd_path: String)
 signal spawn_cd_requested(album_path: String)
 ## A music CD ("cd") or a DVD ("dvd") in its case, the disc inside (its row's case button, left of the name).
 signal spawn_media_case_requested(kind: String, media_path: String)
+## A boxed set of discs (a season, a multi-disc album) in one case: their manifests, in order, and the set's title.
+signal spawn_media_set_requested(kind: String, media_paths: PackedStringArray, label: String)
 signal spawn_cassette_requested(album_path: String)
 signal spawn_record_requested(album_path: String)
 signal default_core_changed(systemid: String, core_name: String)
@@ -3496,6 +3498,16 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 ## A title streamed from a server: each carrier of it (a film is one, a season several) is spawned
 ## as the tab's object. The manifest is the carrier's file, so everything after is as for a local one.
 func _on_media_carriers(kind: String, carriers: Array) -> void:
+	# Discs of a set share a case (a box each when there are more than one holds).
+	if MediaSets.capacity(kind) > 0 and carriers.size() > 1:
+		var boxes := MediaSets.boxes(kind, carriers)
+		for i in boxes.size():
+			var paths := PackedStringArray()
+			for carrier: Dictionary in boxes[i]:
+				paths.append(str(carrier.path))
+			var title := MediaSets.box_title(str((boxes[i][0] as Dictionary).get("set_title", "")), i + 1, boxes.size())
+			spawn_media_set_requested.emit(kind, paths, title)
+		return
 	for carrier: Dictionary in carriers:
 		var path := str(carrier.path)
 		match kind:

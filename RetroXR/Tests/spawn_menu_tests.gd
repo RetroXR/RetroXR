@@ -3453,6 +3453,24 @@ func _group_media_sides() -> void:
 	_eq(seen, [["video", "a.m3u"], ["video", "b.m3u"], ["dvd", "d.m3u"], ["cd", "c.m3u"], ["cassette", "t.m3u"]],
 		"media_sides/a tape per carrier; a DVD and a CD in their cases; a cassette")
 
+	# A season of DVDs is a boxed set in one case; seven are two boxes. Tapes stay loose.
+	var sets: Array = []
+	view.spawn_media_set_requested.connect(func(k: String, p: PackedStringArray, l: String) -> void: sets.append([k, Array(p), l]))
+	seen.clear()
+	var three: Array = []
+	for i in 3:
+		three.append({"path": "d%d.m3u" % i, "set_title": "Show - Season 1"})
+	view._on_media_carriers(MediaSplitter.DVD, three)
+	var seven: Array = []
+	for i in 7:
+		seven.append({"path": "s%d.m3u" % i, "set_title": "Big"})
+	view._on_media_carriers(MediaSplitter.DVD, seven)
+	view._on_media_carriers(MediaSplitter.VHS, three)
+	_eq(sets.map(func(r: Array) -> Array: return [r[0], (r[1] as Array).size(), r[2]]),
+		[["dvd", 3, "Show - Season 1"], ["dvd", 4, "Big (Box 1 of 2)"], ["dvd", 3, "Big (Box 2 of 2)"]],
+		"media_sides/discs of a set share a case, seven are two boxes")
+	_eq(seen.size(), 3, "media_sides/and tapes of a set are loose, one each (and no disc went out singly)")
+
 	# Prefs: a side nobody knows is the folder.
 	AppPrefs.media_sides = {"videos": "plex"}
 	_eq(AppPrefs.media_side("videos"), "local", "media_sides/a side nobody knows is the folder")
