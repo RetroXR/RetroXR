@@ -1,0 +1,182 @@
+## remote_media_tests — a film or a song on Jellyfin / Subsonic as something a deck
+## plays: its name in a scene, its manifest, and the URL made only at play time.
+##
+##   path/      which strings are remote, the id after the scheme, the server's name
+##   manifest/  write -> read back through RomLibrary's own playlist code: the order,
+##              the `#EXTINF` lengths, `#SIDE B`, one folder per carrier, safe names
+##   play/      the URL libVLC gets is made from the CURRENT configuration, holds the
+##              credential, and is NEVER in the manifest or a saved string
+##   lengths/   a tape's length and a tape side's layout come from the manifest
+##   decks/     a disc plays a manifest's titles; a deck lists a remote track
+extends "res://Tests/test_suite.gd"
+
+
+func _ready() -> void:
+	suite_tag = "remote"
+	MusicLengths.test_mode = true
+	_paths()
+	_manifest()
+	_play()
+	_lengths()
+	_decks()
+	_finish()
+
+
+func _paths() -> void:
+	_ok(RemoteMedia.is_remote("jellyfin://video/abc") and RemoteMedia.is_remote("jellyfin://audio/abc")
+		and RemoteMedia.is_remote("subsonic://song/42"), "path/ the three schemes are remote")
+	_ok(not RemoteMedia.is_remote("kavita://chapter/4") and not RemoteMedia.is_remote("komga://book/x")
+		and not RemoteMedia.is_remote("/home/a/b.mp4") and not RemoteMedia.is_remote("https://x/y.mp4"),
+		"path/ a book of Kavita or Komga, a file and a plain URL are not")
+	_eq(RemoteMedia.id_of("jellyfin://video/abc-123"), "abc-123", "path/ the id after the scheme")
+	_eq(RemoteMedia.id_of("/home/a/b.mp4"), "", "path/ a file has none")
+	_eq([RemoteMedia.server_name("jellyfin://audio/x"), RemoteMedia.server_name("subsonic://song/1"),
+		RemoteMedia.server_name("/a.mp3")], ["Jellyfin", "Subsonic", ""], "path/ each says its own name")
+	_eq(RemoteMedia.video_path("v1"), "jellyfin://video/v1", "path/ the builders")
+	_eq(RemoteMedia.audio_path("a1"), "jellyfin://audio/a1", "path/ for audio")
+	_eq(RemoteMedia.song_path("s1"), "subsonic://song/s1", "path/ and a song")
+
+
+func _manifest() -> void:
+	var entries := [
+		{"path": RemoteMedia.song_path("s1"), "seconds": 200.0, "title": "One"},
+		{"path": RemoteMedia.song_path("s2"), "seconds": 185.5, "title": "Two, with a comma"},
+		{"path": RemoteMedia.song_path("s3"), "seconds": 301.0, "title": "Three"},
+	]
+	var path := RemoteMedia.write_manifest("Some: Album/Title", entries, 2)
+	_ok(not path.is_empty() and FileAccess.file_exists(path), "manifest/ is written", path)
+	_ok(path.begins_with(RemoteMedia.ROOT) and path.ends_with(".m3u"), "manifest/ under the remote folder, as an m3u", path)
+	_eq(path.get_file(), "Some Album Title.m3u", "manifest/ named from the title with no separator or colon")
+	_eq(RemoteMedia.write_manifest("Some: Album/Title", entries, 2), path, "manifest/ the same carrier is the same path")
+	_ok(RemoteMedia.write_manifest("Some: Album/Title", entries, -1) != path, "manifest/ another layout is another folder")
+	var back := RomLibrary.playlist_entries(path, RomLibrary.MUSIC_EXTENSIONS)
+	_eq(Array(back), [RemoteMedia.song_path("s1"), RemoteMedia.song_path("s2"), RemoteMedia.song_path("s3")],
+		"manifest/ the playlist code reads the entries back, in order")
+	_eq(RomLibrary.playlist_side_b_from(path, RomLibrary.MUSIC_EXTENSIONS), 2, "manifest/ and where side B begins")
+	_eq([RemoteMedia.length_of(RemoteMedia.song_path("s1")), RemoteMedia.length_of(RemoteMedia.song_path("s2"))],
+		[200.0, 185.0], "manifest/ the lengths come from #EXTINF (whole seconds)")
+	_eq(RemoteMedia.length_of(RemoteMedia.song_path("nowhere")), -1.0, "manifest/ an entry nobody described has none")
+	var text := FileAccess.get_file_as_string(path)
+	_ok(text.contains("#PLAYLIST:Some: Album/Title") and text.contains("#EXTINF:185,Two, with a comma"),
+		"manifest/ the title and each entry's title are kept as written", text)
+	_eq(RemoteMedia.extinf_seconds("#EXTINF:123,x"), 123.0, "manifest/ #EXTINF parses")
+	_eq(RemoteMedia.extinf_seconds("#EXTINF:-1,Live"), 0.0, "manifest/ -1 (unknown) is no length")
+	_eq(RemoteMedia.extinf_seconds("#EXTINF:240 tvg-id=\"a\",x"), 240.0, "manifest/ attributes after the number are ignored")
+	_eq(RemoteMedia.extinf_seconds("# comment"), 0.0, "manifest/ another comment says nothing")
+	_eq(RemoteMedia.safe_name("  A/B\\C:D*E?F\"G<H>I|J  "), "A B C D E F G H I J", "manifest/ every character a file system refuses")
+	_eq(RemoteMedia.safe_name("x".repeat(200)).length(), 80, "manifest/ a name is 80 characters at most")
+	_eq(RemoteMedia.safe_name(" . "), "Untitled", "manifest/ and never empty")
+	_eq(RemoteMedia.sidecar_path(path), path.get_basename() + ".png", "manifest/ its art sits beside it")
+	_eq(RemoteMedia.sidecar_path(path, " spine"), path.get_basename() + " spine.png", "manifest/ and the spine's")
+	# Side layout: the existing album code on a manifest.
+	var sides := RomLibrary.music_sides(path)
+	_eq([(sides["a"] as PackedStringArray).size(), (sides["b"] as PackedStringArray).size(), sides["marked"]],
+		[2, 1, true], "manifest/ music_sides cuts it at #SIDE B")
+	_eq(Array(RomLibrary.music_tracks(path)).size(), 3, "manifest/ an album that is a manifest has its tracks")
+
+
+func _play() -> void:
+	var jf_path := JellyfinConfig.config_path()
+	var sb_path := SubsonicConfig.config_path()
+	var jf_saved: Variant = _snapshot_file(jf_path)
+	var sb_saved: Variant = _snapshot_file(sb_path)
+	# Not set up: nothing plays and the player is told where to fix it.
+	JellyfinConfig.new().save_config()
+	SubsonicConfig.new().save_config()
+	RemoteMedia.forget_configs()
+	_eq(RemoteMedia.playable("jellyfin://video/v1"), "", "play/ Jellyfin not set up: no URL")
+	_ok(RemoteMedia.problem("jellyfin://video/v1").contains("OPTIONS > Connectors > Jellyfin"),
+		"play/ and the message says where", RemoteMedia.problem("jellyfin://video/v1"))
+	_ok(RemoteMedia.problem("subsonic://song/s").contains("Subsonic"), "play/ the same for Subsonic")
+	_eq(RemoteMedia.problem("/home/a/b.mp4"), "", "play/ a file has no problem")
+	_eq(RemoteMedia.playable("/home/a/b.mp4"), "/home/a/b.mp4", "play/ a file is handed on as it is")
+
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://jf.lan:8096"
+	jf.access_token = "TOKEN+1"
+	jf.user_id = "U1"
+	jf.device_id = "dev1"
+	jf.save_config()
+	RemoteMedia.forget_configs()
+	var film := RemoteMedia.playable("jellyfin://video/v1")
+	_eq(film, "http://jf.lan:8096/Videos/v1/stream?static=true&MediaSourceId=v1&api_key=TOKEN%2B1",
+		"play/ a film streams as the server holds it, the token as api_key (encoded)")
+	_eq(RemoteMedia.playable("jellyfin://audio/a1"),
+		"http://jf.lan:8096/Audio/a1/stream?static=true&MediaSourceId=a1&api_key=TOKEN%2B1", "play/ a song through Audio/")
+	jf.quality = JellyfinConfig.QUALITY_720
+	jf.save_config()
+	# The file's time is whole seconds: a changed config in the same second is read by forgetting.
+	RemoteMedia.forget_configs()
+	var low := RemoteMedia.playable("jellyfin://video/v1")
+	_ok(low.contains("/Videos/v1/stream.ts?") and low.contains("MaxHeight=720") and low.contains("VideoCodec=h264")
+		and low.contains("DeviceId=dev1"), "play/ 720p asks the server to transcode down", low)
+
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://nd.lan:4533"
+	sb.username = "ann marie"
+	sb.salt = "abc123"
+	sb.token = SubsonicConfig.token_for("secret", "abc123")
+	sb.save_config()
+	RemoteMedia.forget_configs()
+	var song := RemoteMedia.playable("subsonic://song/s 9")
+	_ok(song.begins_with("http://nd.lan:4533/rest/stream.view?u=ann%20marie&t=" + sb.token
+		+ "&s=abc123&v=1.16.1&c=RetroXR&f=json") and song.ends_with("&id=s%209&format=raw"), "play/ a song: the API's own query, the id encoded, as the server holds it", song)
+	sb.max_bitrate = 128
+	sb.save_config()
+	RemoteMedia.forget_configs()
+	_ok(RemoteMedia.playable("subsonic://song/s1").ends_with("&id=s1&maxBitRate=128"), "play/ a bitrate cap makes the server transcode")
+	_eq(SubsonicConfig.token_for("secret", "abc123"), ("secretabc123").md5_text(), "play/ the token is md5(password + salt)")
+
+	# The credential reaches a libVLC URL and nothing that is kept.
+	var entries := [{"path": "jellyfin://video/v1", "seconds": 60.0, "title": "T"}, {"path": "subsonic://song/s1", "seconds": 5.0, "title": "S"}]
+	var manifest := RemoteMedia.write_manifest("Secret check", entries)
+	var kept := FileAccess.get_file_as_string(manifest)
+	_ok(not kept.contains("TOKEN") and not kept.contains(sb.token) and not kept.contains("api_key") and not kept.contains("secret"),
+		"play/ no credential in a manifest", kept)
+	var cfg_text := FileAccess.get_file_as_string(sb_path)
+	_ok(not cfg_text.contains("password") and not cfg_text.contains("\"secret\""), "play/ no password in the configuration file")
+
+	_restore_file(jf_path, jf_saved)
+	_restore_file(sb_path, sb_saved)
+	RemoteMedia.forget_configs()
+
+
+func _lengths() -> void:
+	var entries := [
+		{"path": RemoteMedia.video_path("e1"), "seconds": 1320.0, "title": "E1"},
+		{"path": RemoteMedia.video_path("e2"), "seconds": 1290.0, "title": "E2"},
+		{"path": RemoteMedia.video_path("e3"), "seconds": 1350.0, "title": "E3"}]
+	var tape := RemoteMedia.write_manifest("Lengths Tape", entries)
+	_eq(VCRTape.recording_length(tape), 3960.0, "lengths/ a tape of a manifest is as long as its entries added up")
+	_eq(VCRTape.cassette_for(3960.0), 90, "lengths/ and goes on the cassette that holds it (66 minutes: T-90)")
+	_eq(VCRTape.file_length(RemoteMedia.video_path("e2")), 1290.0, "lengths/ a remote entry's length")
+	_eq(VCRTape.file_length(RemoteMedia.video_path("unheard")), 0.0, "lengths/ one nobody described is unknown, not an error")
+	_eq(RemoteMedia.weight_of(RemoteMedia.video_path("e1")), 1320000000, "lengths/ a deck weighs it by its seconds")
+	_eq(RemoteMedia.weight_of(RemoteMedia.video_path("unheard")), 0, "lengths/ and an unknown one by nothing")
+	var songs := PackedStringArray([RemoteMedia.song_path("l1"), RemoteMedia.song_path("l2")])
+	RemoteMedia.note_length(songs[0], 100.0)
+	RemoteMedia.note_length(songs[1], 250.0)
+	_eq(Array(MusicLengths.lengths_now(songs)), [100.0, 250.0], "lengths/ the cassette's side layout asks MusicLengths and gets the server's seconds")
+	_ok(MusicLengths.all_known(songs), "lengths/ so they are all known: nothing is probed")
+	MusicLengths.remember(songs[0], 111.0)
+	_eq(MusicLengths.lengths_now(PackedStringArray([songs[0]]))[0], 111.0, "lengths/ remember() reaches the same place")
+	var asked := [false]
+	MusicLengths.request(PackedStringArray([RemoteMedia.song_path("never-measured")]), func() -> void: asked[0] = true)
+	_ok(not asked[0], "lengths/ a track on a server is never sent to the probe")
+
+
+func _decks() -> void:
+	var entries := [
+		{"path": RemoteMedia.video_path("t1"), "seconds": 1300.0, "title": "T1"},
+		{"path": RemoteMedia.video_path("t2"), "seconds": 1300.0, "title": "T2"}]
+	var disc := RemoteMedia.write_manifest("Disc of two", entries)
+	_eq(Array(DVDPlayer._titles_of(disc)), [RemoteMedia.video_path("t1"), RemoteMedia.video_path("t2")],
+		"decks/ a disc that is a manifest has a title for each entry")
+	_eq(Array(DVDPlayer._titles_of("/dvd/Movie.iso")), ["/dvd/Movie.iso"], "decks/ a disc image is its own one title")
+	_ok(DVDPlayer._is_disc_image("/dvd/Movie.iso") and DVDPlayer._is_disc_image("/dvd/x.IMG"), "decks/ an image is played by dvdnav")
+	_ok(not DVDPlayer._is_disc_image("/dvd/Movie.mkv"), "decks/ a plain video (a download) is played as a video")
+	var rows := RetroAudioPlayer.track_rows(PackedStringArray([RemoteMedia.song_path("r1")]), 0, "Album")
+	_ok(str(rows[0][1]).contains("Subsonic") and not str(rows[0][1]).contains("MISSING"),
+		"decks/ a remote track is listed by its server and is not MISSING", str(rows))
