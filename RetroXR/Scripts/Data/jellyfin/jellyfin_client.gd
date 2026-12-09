@@ -47,12 +47,10 @@ static func download(host: Node, cfg: JellyfinConfig, endpoint: String, path: St
 static func sign_in(host: Node, cfg: JellyfinConfig, user: String, password: String) -> Dictionary:
 	if cfg.base_url.is_empty() or user.is_empty() or password.is_empty():
 		return {"ok": false, "error": "Enter the server URL, a username and a password"}
-	# Without a token in the header yet: the exchange is what makes one.
-	var held := cfg.access_token
-	cfg.access_token = ""
+	# Without a token in the header: the exchange is what makes one (and a token already kept
+	# stays where it is until this one replaces it).
 	var res := await KavitaClient._raw(host, cfg.base_url + "/Users/AuthenticateByName",
-		cfg.auth_headers(), HTTPClient.METHOD_POST, {"Username": user, "Pw": password}, "", 30.0)
-	cfg.access_token = held
+		cfg.auth_headers(false), HTTPClient.METHOD_POST, {"Username": user, "Pw": password}, "", 30.0)
 	var code := int(res.code)
 	if code == 401 or code == 403:
 		print("[Jellyfin] sign-in as '%s' refused (HTTP %d)" % [user, code])
@@ -60,18 +58,79 @@ static func sign_in(host: Node, cfg: JellyfinConfig, user: String, password: Str
 	if not res.ok or not (res.data is Dictionary):
 		print("[Jellyfin] sign-in as '%s' failed: %s" % [user, describe_error(res)])
 		return {"ok": false, "error": "Jellyfin: " + describe_error(res)}
-	var data: Dictionary = res.data
+	return _adopt_session(cfg, res.data, user, "'%s'" % user)
+
+
+## Keep what a sign-in answered (AuthenticationResult): the access token and the account's id.
+## `who` only names the sign-in in the log. {ok, error, user}.
+static func _adopt_session(cfg: JellyfinConfig, data: Dictionary, user: String, who: String) -> Dictionary:
 	var token := str(data.get("AccessToken", "")).strip_edges()
 	var account: Variant = data.get("User", {})
 	var id := str((account as Dictionary).get("Id", "")) if account is Dictionary else ""
 	if token.is_empty() or id.is_empty():
-		print("[Jellyfin] sign-in as '%s' answered with no token or no account" % user)
+		print("[Jellyfin] sign-in as %s answered with no token or no account" % who)
 		return {"ok": false, "error": "Jellyfin signed in but gave no access token"}
+	if user.is_empty() and account is Dictionary:
+		user = str((account as Dictionary).get("Name", ""))
 	cfg.access_token = token
 	cfg.user_id = id
 	cfg.username = user
-	print("[Jellyfin] signed in as '%s'; a new access token is kept (%d chars), the password is not" % [user, token.length()])
+	print("[Jellyfin] signed in as %s; a new access token is kept (%d chars), the password is not" % [who, token.length()])
 	return {"ok": true, "error": "", "user": user}
+
+
+## Quick Connect, the sign-in with no password typed: the server makes a short CODE, the
+## player enters it in Jellyfin on a device that is already signed in (profile > Quick
+## Connect), and the server then hands this install a token. `on_code(code: String)` is called
+## once with the code to show; the answer is polled every `interval` seconds for up to
+## `timeout`, and `cancelled` (a Callable returning bool) ends the wait early.
+## {ok, error, user, cancelled}.
+static func quick_connect(host: Node, cfg: JellyfinConfig, on_code: Callable, interval := 3.0,
+		timeout := 300.0, cancelled: Callable = Callable()) -> Dictionary:
+	if cfg.base_url.is_empty():
+		return {"ok": false, "error": "Enter the server URL first"}
+	var started := await KavitaClient._raw(host, cfg.base_url + "/QuickConnect/Initiate",
+		cfg.auth_headers(false), HTTPClient.METHOD_POST, null, "", 30.0)
+	if not started.ok or not (started.data is Dictionary):
+		var code := int(started.code)
+		print("[Jellyfin] Quick Connect could not start: %s" % describe_error(started))
+		if code == 401 or code == 403 or code == 404:
+			return {"ok": false, "error": "Quick Connect is off on this server (Dashboard > General)"}
+		return {"ok": false, "error": "Jellyfin: " + describe_error(started)}
+	var secret := str((started.data as Dictionary).get("Secret", ""))
+	var code_text := str((started.data as Dictionary).get("Code", ""))
+	if secret.is_empty() or code_text.is_empty():
+		print("[Jellyfin] Quick Connect answered with no code")
+		return {"ok": false, "error": "Jellyfin gave no Quick Connect code"}
+	print("[Jellyfin] Quick Connect started: waiting for the code to be entered (up to %d s)" % int(timeout))
+	if on_code.is_valid():
+		on_code.call(code_text)
+	var waited := 0.0
+	while waited <= timeout:
+		if cancelled.is_valid() and bool(cancelled.call()):
+			print("[Jellyfin] Quick Connect cancelled")
+			return {"ok": false, "error": "Quick Connect cancelled", "cancelled": true}
+		var poll := await KavitaClient._raw(host, cfg.base_url + "/QuickConnect/Connect?secret=" + secret.uri_encode(),
+			cfg.auth_headers(false), HTTPClient.METHOD_GET, null, "", 30.0)
+		if not is_instance_valid(host) or not host.is_inside_tree():
+			return {"ok": false, "error": "menu closed"}
+		if poll.ok and poll.data is Dictionary and bool((poll.data as Dictionary).get("Authenticated", false)):
+			break
+		if not poll.ok and int(poll.code) != 0:
+			# 404/401: the server has forgotten the code (it keeps one for a few minutes).
+			print("[Jellyfin] Quick Connect poll failed: %s" % describe_error(poll))
+			return {"ok": false, "error": "The Quick Connect code expired; try again"}
+		await host.get_tree().create_timer(interval).timeout
+		waited += interval
+	if waited > timeout:
+		print("[Jellyfin] Quick Connect: the code was never entered")
+		return {"ok": false, "error": "Nobody entered the Quick Connect code in time"}
+	var res := await KavitaClient._raw(host, cfg.base_url + "/Users/AuthenticateWithQuickConnect",
+		cfg.auth_headers(false), HTTPClient.METHOD_POST, {"Secret": secret}, "", 30.0)
+	if not res.ok or not (res.data is Dictionary):
+		print("[Jellyfin] Quick Connect sign-in failed: %s" % describe_error(res))
+		return {"ok": false, "error": "Jellyfin: " + describe_error(res)}
+	return _adopt_session(cfg, res.data, "", "Quick Connect")
 
 
 ## With a pasted API key there is no account in the answer: find the one to browse

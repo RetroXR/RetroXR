@@ -17,6 +17,8 @@ const SOCKETS_FONT_PATH := "res://fonts/RetroXR-Sockets.ttf"
 const ROMM_MARK_PATH := "res://Textures/RomM/romm_logo.svg"
 const KAVITA_MARK_PATH := "res://Textures/Kavita/kavita_logo.svg"
 const KOMGA_MARK_PATH := "res://Textures/Komga/komga_logo.svg"
+const JELLYFIN_MARK_PATH := "res://Textures/Jellyfin/jellyfin_logo.svg"
+const NAVIDROME_MARK_PATH := "res://Textures/Navidrome/navidrome_logo.png"
 ## A subset of Noto Color Emoji holding only the flags below. No platform font
 ## can be trusted for them: Windows' emoji font has no flags at all.
 const FLAGS_FONT_PATH := "res://fonts/NotoColorEmoji-Flags.ttf"
@@ -134,6 +136,15 @@ const PLAY      := 0xF04B    # fa-play            — run a minigame off a VMU
 const STOP      := 0xF04D    # fa-stop            — power that minigame off
 const BSX_MEMORY_PACK := 0xEF5F  # fa-satellite   — a Satellaview pack we minted
 const BSX_PACK_CONTENTS := 0xEF60 # fa-satellite-dish — what is written on a pack
+const MEDIA_MOVIE    := 0xF0381   # md-movie           -- a film with no cover yet
+const MEDIA_SERIES   := 0xF0502   # md-television      -- a series
+const MEDIA_SEASON   := 0xF0D18   # md-filmstrip_box_multiple -- a season
+const MEDIA_EPISODE  := 0xF0230   # md-filmstrip       -- an episode
+const MEDIA_ARTIST   := 0xF0803   # md-account_music   -- an artist / Artists
+const MEDIA_ALBUM    := 0xF0025   # md-album           -- an album / Albums
+const MEDIA_PLAYLIST := 0xF0CB8   # md-playlist_music  -- a playlist / Playlists
+const MEDIA_SONG     := 0xF0387   # md-music_note      -- a song
+const MEDIA_FOLDER   := 0xF024B   # md-folder          -- any other container
 const LOCATE    := 0xEE2B    # fa-bell_concierge  — point me at it (SCENE > Objects)
 
 ## md-numeric_N_box by disc number. A table, not arithmetic: the font's run is
@@ -185,6 +196,8 @@ static var _case_icons := {}
 static var _romm_mark: Texture2D = null
 static var _kavita_mark: Texture2D = null
 static var _komga_mark: Texture2D = null
+static var _jellyfin_mark: Texture2D = null
+static var _navidrome_mark: Texture2D = null
 static var _flags_font: FontFile = null
 static var _disc_re: RegEx = null
 
@@ -344,6 +357,22 @@ static func komga_mark() -> Texture2D:
 	if _komga_mark == null and ResourceLoader.exists(KOMGA_MARK_PATH):
 		_komga_mark = load(KOMGA_MARK_PATH)
 	return _komga_mark
+
+
+## Jellyfin's logo, marking its chip on the Videos / DVDs / Cassettes / CDs tabs and its page
+## under OPTIONS > Connectors.
+static func jellyfin_mark() -> Texture2D:
+	if _jellyfin_mark == null and ResourceLoader.exists(JELLYFIN_MARK_PATH):
+		_jellyfin_mark = load(JELLYFIN_MARK_PATH)
+	return _jellyfin_mark
+
+
+## Navidrome's logo, which stands for every Subsonic-API server (Subsonic itself has no
+## logo this project may use): the Subsonic chip and its page under OPTIONS > Connectors.
+static func navidrome_mark() -> Texture2D:
+	if _navidrome_mark == null and ResourceLoader.exists(NAVIDROME_MARK_PATH):
+		_navidrome_mark = load(NAVIDROME_MARK_PATH)
+	return _navidrome_mark
 
 
 ## The "Recommended" badge shown against a system's suggested core.

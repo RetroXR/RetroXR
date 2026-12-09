@@ -82,6 +82,14 @@ of the host's choosing) and resolves them against ITS OWN server config. A peer 
 "not signed in" message when it plays. Pictures are not sent: a peer's carrier wears the painted label.
 (`PEER_PATH_FIELDS` still lacks `dvd_path` and `album_path`: older, not changed here.)
 
+## Sign-in, logos and labels
+
+- **Jellyfin Quick Connect** (`JellyfinClient.quick_connect`, a third "Sign in with" mode, `AUTH_QUICK`): the server makes a code, the page and an Activity note show it, the player enters it in Jellyfin (profile > Quick Connect) and the poll (every 3 s, up to 5 min, cancel = press again) ends with the token. The anonymous calls go out with `auth_headers(false)`: the kept token is never blanked while waiting, so a save in the meantime cannot lose it. Quick Connect off on the server answers 401.
+- **Logos**: Jellyfin's own icon (`Textures/Jellyfin/`, CC BY-SA 4.0, credited in About) and Navidrome's logo for Subsonic (`Textures/Navidrome/`, GPL v3), on the options pages and the tab chips (`MenuIcons.jellyfin_mark/navidrome_mark`).
+- **A row with no cover wears a glyph of what it is** (`MediaServerBrowser.glyph_of`: artist, album, playlist, movie, series, season, episode, song, folder), so no row is an empty box.
+- **An album or a song's carrier is named "Artist - Title"** (`RemoteCarriers.title_of`): the cassette and CD labels have one line, and a bare "1986" says nothing.
+- **A cover that does not reach the cassette label's edges has them filled with a darkened blur of itself** (`CompactCassette.fit_on_paper`), for every cassette, not bare cream.
+
 ## Mods
 
 `xargon.jellyfin` (decoder) and `xargon.subsonic` (hi-fi) stay separate mods. On a RetroXR that has

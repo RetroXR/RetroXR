@@ -341,6 +341,46 @@ func can_spawn(item: Dictionary) -> bool:
 	return k in ["movie", "series", "season", "episode"]
 
 
+## The glyph a row wears until (or unless) it has a cover: what the row IS.
+static func glyph_of(item: Dictionary) -> int:
+	match str(item.get("kind", "")):
+		"movie":
+			return MenuIcons.MEDIA_MOVIE
+		"series":
+			return MenuIcons.MEDIA_SERIES
+		"season":
+			return MenuIcons.MEDIA_SEASON
+		"episode":
+			return MenuIcons.MEDIA_EPISODE
+		"artist":
+			return MenuIcons.MEDIA_ARTIST
+		"album":
+			return MenuIcons.MEDIA_ALBUM
+		"playlist":
+			return MenuIcons.MEDIA_PLAYLIST
+		"song":
+			return MenuIcons.MEDIA_SONG
+		"library":
+			# Subsonic's three roots, Jellyfin's libraries by what they hold.
+			match str(item.get("id", "")):
+				"artists":
+					return MenuIcons.MEDIA_ARTIST
+				"albums":
+					return MenuIcons.MEDIA_ALBUM
+				"playlists":
+					return MenuIcons.MEDIA_PLAYLIST
+			match str(item.get("collection", "")):
+				"movies":
+					return MenuIcons.MEDIA_MOVIE
+				"tvshows":
+					return MenuIcons.MEDIA_SERIES
+				"music":
+					return MenuIcons.MEDIA_ALBUM
+				"playlists":
+					return MenuIcons.MEDIA_PLAYLIST
+	return MenuIcons.MEDIA_FOLDER
+
+
 func _build_row() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -351,6 +391,18 @@ func _build_row() -> Control:
 	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(cover)
+	# What stands in the cover's place while there is no picture (still coming, or the
+	# server has none): a glyph for what the row is, so no row is ever an empty box.
+	var glyph := Label.new()
+	glyph.name = "Glyph"
+	glyph.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.add_theme_font_override("font", MenuIcons.symbols())
+	glyph.add_theme_font_size_override("font_size", 44)
+	glyph.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.add_child(glyph)
 	var main := MarqueeButton.create("", 22)
 	main.name = "Main"
 	main.custom_minimum_size = Vector2(0, ROW_HEIGHT)
@@ -384,11 +436,15 @@ func _bind_row(row: Control, index: int) -> void:
 		main.set_marquee_text("  Load more…")
 		main.pressed.connect(_load_more)
 		cover.texture = null
+		(cover.get_node("Glyph") as Label).visible = false
 		stream.visible = false
 		keep.visible = false
 		return
 	main.set_marquee_text("  " + _row_text(item))
 	cover.texture = _cover_of(item)
+	var glyph := cover.get_node("Glyph") as Label
+	glyph.text = String.chr(glyph_of(item))
+	glyph.visible = cover.texture == null
 	var spawn := can_spawn(item)
 	stream.visible = spawn
 	keep.visible = spawn
