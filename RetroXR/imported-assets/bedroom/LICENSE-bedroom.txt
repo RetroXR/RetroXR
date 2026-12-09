@@ -15,8 +15,9 @@ credits.
 furniture/ceiling_fan.glb
     "Ceiling Fan" by lucaboechat
     https://sketchfab.com/3d-models/ceiling-fan-7fe2a7dd27b2467da79c935a32de0eb2
-    3.9k tris. Cherry blades, bronze housing, amber glass shade — fan and
-    ceiling fixture in one asset.
+    3.9k tris as downloaded; the bulb and shade decimated to 2.3k in all
+    (Tools/glb/decimate_glb_mesh.py, 2026-12-09). Cherry blades, bronze housing,
+    amber glass shade — fan and ceiling fixture in one asset.
 
 === CC0 — no attribution required, given anyway =================================
 

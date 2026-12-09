@@ -303,6 +303,10 @@ func _ready() -> void:
 	cone.top_radius = 0.0
 	cone.bottom_radius = CONE_RADIUS
 	cone.height = CONE_HEIGHT
+	# A nib this small needs 12 sides and no bands; CylinderMesh's default 64 x 4 was 704 triangles a hand.
+	cone.radial_segments = 12
+	cone.rings = 0
+	cone.cap_top = false
 	_cone.mesh = cone
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.75, 0.8, 0.9)

@@ -57,6 +57,8 @@ const STILLS: Array = [
 	["bed", Vector3(0.15, 1.45, 0.35), Vector3(2.10, 0.85, -1.60), 62.0],
 	["desk", Vector3(-0.40, 1.30, -0.75), Vector3(-1.50, 0.85, -1.80), 55.0],
 	["window", Vector3(-0.10, 1.45, -0.30), Vector3(-1.00, 1.40, -2.10), 62.0],
+	# The ceiling fan's housing and glass globe from below, close.
+	["ceiling_fan", Vector3(0.80, 1.55, 0.80), Vector3(0.0, 2.30, 0.0), 32.0],
 	# The blind's slats close and from below, for judging their crown, rounded ends and ladder strings.
 	# The street from the room's far side, steep through the window: where its proxies' parallax shows.
 	["window_side", Vector3(1.20, 1.25, -0.60), Vector3(-1.10, 1.45, -2.60), 50.0],
@@ -269,6 +271,8 @@ func _do_flythrough() -> void:
 const SWEEP_SHOTS: Array = [
 	["overview", Vector3(-2.25, 1.95, 1.95), Vector3(1.40, 0.55, -1.50), 82.0],
 	["window", Vector3(-0.10, 1.45, -0.30), Vector3(-1.00, 1.40, -2.10), 62.0],
+	# The ceiling fan's housing and glass globe from below, close.
+	["ceiling_fan", Vector3(0.80, 1.55, 0.80), Vector3(0.0, 2.30, 0.0), 32.0],
 	# The blind's slats close and from below, for judging their crown, rounded ends and ladder strings.
 	# The street from the room's far side, steep through the window: where its proxies' parallax shows.
 	["window_side", Vector3(1.20, 1.25, -0.60), Vector3(-1.10, 1.45, -2.60), 50.0],

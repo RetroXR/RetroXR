@@ -164,8 +164,10 @@ func _build_bulbs(pts: PackedVector3Array) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = bulb_radius
 	sphere.height = bulb_radius * 2.0
-	sphere.radial_segments = 8
-	sphere.rings = 4
+	# 48 triangles: a 3 cm emissive bead under bloom shows no facets, and the bedroom hangs 46 of them
+	# (8 x 4 was 80 each).
+	sphere.radial_segments = 6
+	sphere.rings = 3
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

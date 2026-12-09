@@ -87,13 +87,14 @@ func _ready() -> void:
 	floor_disk.bottom_radius = floor_disk.top_radius
 	floor_disk.height = 0.002
 	floor_disk.radial_segments = 32
+	floor_disk.rings = 0   # a disc: CylinderMesh's four side bands were 256 of its 384 triangles
 	_add_part("Floor", floor_disk, inside).position.y = -HEIGHT * 0.5 + 0.002
 
 	var rim := TorusMesh.new()
 	rim.inner_radius = RADIUS - 0.003
 	rim.outer_radius = RADIUS + 0.005
 	rim.rings = 32
-	rim.ring_segments = 8
+	rim.ring_segments = 6
 	_add_part("Rim", rim, trim).position.y = HEIGHT * 0.5
 	_mouth = Node3D.new()
 	_mouth.name = "Mouth"
@@ -111,6 +112,7 @@ func _ready() -> void:
 	lid.bottom_radius = RADIUS + 0.006
 	lid.height = 0.007
 	lid.radial_segments = 32
+	lid.rings = 0   # a disc: CylinderMesh's four side bands were 256 of its 384 triangles
 	_add_part("Lid", lid, trim, hinge).position = Vector3(0.0, 0.005, RADIUS)
 	var handle := BoxMesh.new()
 	handle.size = Vector3(0.032, 0.007, 0.009)

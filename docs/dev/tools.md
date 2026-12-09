@@ -76,6 +76,14 @@ carried alongside it.
   to preserve names, hierarchy, world placement and image names. Note the GLBs are **Git LFS**,
   so `git show HEAD:<path>` yields a pointer: pipe it through `git lfs smudge` to get a
   baseline to diff against.
+- **`Tools/glb/decimate_glb_mesh.py`** — decimate only the named meshes of a GLB
+  (`--mesh <node>=<triangles>`, the node holding the mesh or its parent) and change nothing else
+  in the file: no import/export round trip, so node names, their order, materials and images stay
+  byte for byte (a scene that names an imported part, as the bedroom's `GlowMesh` names the fan's
+  `defaultMaterial4`/`5`, keeps working). The mesh's normals are re-derived by angle and its
+  tangents rebuilt; the old data stays in the buffer unreferenced. Check the result with
+  `glb_diff.py` and a render: the fan's housing lost its stepped rings at 300 of its 464
+  triangles, so it was left whole, and its spiral bulb needs 700 of 2,086 to stay a spiral.
 - **`Tools/glb/prepare_genesis_textures.py` + `prepare_genesis.py`** — rebuild
   `genesis_console.glb` from the Model 2 download (recipe in the second file's docstring;
   the download is modelled 16 mm too flat, and `HEIGHT_KNOTS_MM` raises it to Sega's 59 mm by
