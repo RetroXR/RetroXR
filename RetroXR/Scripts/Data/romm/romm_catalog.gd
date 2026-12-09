@@ -578,7 +578,7 @@ func rom_id_at(i: int) -> int:
 ## Search one synced platform straight from its sidecars on disk, without
 ## load_index — which would swap out whichever platform the spawn menu has
 ## loaded — so it is safe on a worker and for the global game search.
-## `needle` is already folded (SearchFold). Hits are {label, fs_base, rom_id,
+## `needle` is already folded (SearchFold); empty lists the platform in order. Hits are {label, fs_base, rom_id,
 ## regions, entry}, saves kept beside a game left out, capped at `limit`.
 static func search_dir(dir: String, needle: String, limit: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -602,7 +602,8 @@ static func search_dir(dir: String, needle: String, limit: int) -> Array[Diction
 	var hidden := compute_hidden_flags(fs_bases, exts)
 	var jsonl: FileAccess = null
 	for i in folded.size():
-		if hidden[i] == 1 or not folded[i].contains(needle):
+		# An empty needle lists the platform from its top (String.contains("") is false).
+		if hidden[i] == 1 or (not needle.is_empty() and not folded[i].contains(needle)):
 			continue
 		if jsonl == null:
 			jsonl = FileAccess.open(dir.path_join("index.jsonl"), FileAccess.READ)

@@ -1,4 +1,4 @@
-## Pictures from a server (Jellyfin, Subsonic / Navidrome, Kavita, Komga) as posters.
+## Pictures from a server (Jellyfin, Subsonic / Navidrome, Kavita, Komga, RomM) as posters.
 ##
 ## A Poster reads a LOCAL image file (`Image.load_from_file`, so the extension must name the
 ## format), so a picture the player picks on a server is written once as a PNG under
@@ -11,6 +11,7 @@
 ##   Subsonic  coverArt: an album's cover, a song's album's, an artist's picture
 ##   Kavita    a series' or a book's cover, as the Books tab's list already holds it on disk
 ##   Komga     the same
+##   RomM      a game's cover (its large one), off the server's /assets
 ##
 ## Nothing here knows about the menu: a path comes back, "" when the server had no picture.
 class_name RemotePosters
@@ -78,6 +79,43 @@ static func from_cover_file(source: String, server: String, key: String, label: 
 	var image := RemoteArt.decode(FileAccess.get_file_as_bytes(source))
 	if image == null:
 		print("[RemotePosters] %s: the cover of '%s' is not an image Godot reads" % [server, label])
+		return ""
+	return _write(image, file)
+
+
+## Coroutine. The poster file for a RomM game's cover (`entry` is its index row: id, cover_large, cover_small), written
+## as a PNG; "" when the game has no cover or the server will not hand it over. RomM serves covers off /assets with
+## no sign-in (RommArtCache), so none is sent. `host` parents the request.
+static func from_romm(host: Node, base_url: String, entry: Dictionary, label: String) -> String:
+	var cover := str(entry.get("cover_large", ""))
+	if cover.is_empty():
+		cover = str(entry.get("cover_small", ""))
+	if cover.is_empty() or base_url.is_empty():
+		print("[RemotePosters] romm: '%s' has no cover" % label)
+		return ""
+	var file := _file_for("romm", "%d_%s" % [int(entry.get("id", 0)), cover], label)
+	if FileAccess.file_exists(file):
+		return file
+	var tmp := RemoteArt._tmp_path()
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = 30.0
+	http.download_file = tmp
+	host.add_child(http)
+	var url := RommArtCache.cover_url(base_url, cover)
+	if http.request(url) != OK:
+		http.queue_free()
+		print("[RemotePosters] romm: could not ask for the cover of '%s' (%s)" % [label, url])
+		return ""
+	var res: Array = await http.request_completed
+	http.queue_free()
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS or int(res[1]) < 200 or int(res[1]) >= 300:
+		DirAccess.remove_absolute(tmp)
+		print("[RemotePosters] romm: the cover of '%s' came back result %d, HTTP %d" % [label, int(res[0]), int(res[1])])
+		return ""
+	var image := RemoteArt._take(tmp, {"ok": true})
+	if image == null:
+		print("[RemotePosters] romm: the cover of '%s' is not an image Godot reads" % label)
 		return ""
 	return _write(image, file)
 
