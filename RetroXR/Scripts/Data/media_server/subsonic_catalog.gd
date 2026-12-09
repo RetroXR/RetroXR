@@ -132,7 +132,8 @@ static func _entry(song: Dictionary) -> Dictionary:
 	var title := str(song.title)
 	if int(song.get("index", 0)) > 0 and str(song.get("album_title", "")) != "":
 		title = "%d. %s" % [int(song.index), title]
-	return {"path": RemoteMedia.song_path(str(song.id)), "seconds": float(song.get("seconds", 0)), "title": title}
+	return {"path": RemoteMedia.song_path(str(song.id)), "seconds": float(song.get("seconds", 0)), "title": title,
+		"ext": str(song.get("ext", ""))}
 
 
 static func _base(raw: Dictionary, kind: String) -> Dictionary:
@@ -149,6 +150,7 @@ static func _base(raw: Dictionary, kind: String) -> Dictionary:
 		"index": SubsonicClient.num(raw.get("track")),
 		"art": art,
 		"audio": true,
+		"ext": str(raw.get("suffix", "")).to_lower(),
 	}
 
 

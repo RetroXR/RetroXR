@@ -16,7 +16,7 @@
 class_name JellyfinCatalog
 extends RefCounted
 
-const FIELDS := "RunTimeTicks,ImageTags,BackdropImageTags,ProductionYear,SeriesId,SeriesName,IndexNumber,ParentIndexNumber,ChildCount"
+const FIELDS := "Container,RunTimeTicks,ImageTags,BackdropImageTags,ProductionYear,SeriesId,SeriesName,IndexNumber,ParentIndexNumber,ChildCount"
 const PAGE := 200
 
 
@@ -118,6 +118,7 @@ static func _entry(item: Dictionary, audio: bool) -> Dictionary:
 		"path": RemoteMedia.audio_path(str(item.id)) if audio else RemoteMedia.video_path(str(item.id)),
 		"seconds": float(item.get("seconds", 0)),
 		"title": title,
+		"ext": str(item.get("ext", "")),
 	}
 
 
@@ -161,6 +162,8 @@ static func _item(raw: Dictionary) -> Dictionary:
 		"index": JellyfinClient.num(raw.get("IndexNumber")),
 		"art": tags,
 		"audio": kind in ["artist", "album", "playlist", "song"],
+		# The container the file is kept in (a download's extension): "mkv,mp4" is its first name.
+		"ext": str(raw.get("Container", "")).get_slice(",", 0).strip_edges().to_lower(),
 	}
 	if raw.get("SeriesId") != null:
 		item["series"] = {"id": str(raw.get("SeriesId")), "title": str(raw.get("SeriesName", "")), "art": {}}
