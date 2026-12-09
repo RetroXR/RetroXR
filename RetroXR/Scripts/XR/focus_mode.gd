@@ -130,7 +130,10 @@ func enter(device: Node3D) -> bool:
 		return false
 	var panels := TvFullscreen.panels_for(device)
 	if panels.is_empty():
+		print("[Focus] %s has no picture to show" % device.name)
 		return false
+	print("[Focus] %s: %d screen(s)%s" % [device.name, panels.size(),
+		", its body hidden" if _body_in_the_way(device) else ""])
 	_room = room
 	_rig_top = _top_level(self)
 	_device = weakref(device)
@@ -179,6 +182,10 @@ func leave() -> void:
 func _process(delta: float) -> void:
 	var device: Variant = _device.get_ref() if _device != null else null
 	if not is_instance_valid(device):
+		leave()
+		return
+	if not _screen.panels_live():
+		print("[Focus] %s rebuilt its screen; leaving focus" % (device as Node).name)
 		leave()
 		return
 	var menu_open := is_instance_valid(_menu_panel) and _menu_panel.visible
@@ -302,16 +309,25 @@ func _keep_set() -> Dictionary:
 			_held.erase(node)
 	var machine := _focused_machine()
 	if machine != null:
-		_keep_machine(keep, machine)
-		_keep_wired(keep, machine)
+		var hide_body := _body_in_the_way(machine)
+		if not hide_body:
+			_keep_machine(keep, machine)
+		_keep_wired(keep, machine, hide_body)
 	_keep_seated(keep)
 	return keep
 
 
 ## The devices in `machine`'s ports, their cords, and every lead on its bus with the
 ## machine at the far end.
-func _keep_wired(keep: Dictionary, machine: RetroSystem) -> void:
-	var controllers := machine.get_port_controllers()
+##
+## With `hide_body` (an arcade cabinet, _body_in_the_way) the machine itself stays hidden, and so does what it was
+## built with (a captive gun, a drumstick): resting on the hidden body it would float, and in a hand the held rule
+## keeps it. A pad in one of its front sockets is the player's and is kept.
+func _keep_wired(keep: Dictionary, machine: RetroSystem, hide_body := false) -> void:
+	var controllers := machine.get_port_controllers().duplicate()
+	if hide_body:
+		var captive := machine.captive_controllers() + machine.captive_gear()
+		controllers = controllers.filter(func(c: Variant) -> bool: return not captive.has(c))
 	for ctrl: Variant in controllers:
 		if is_instance_valid(ctrl):
 			_keep(keep, ctrl)
@@ -333,6 +349,8 @@ func _keep_wired(keep: Dictionary, machine: RetroSystem) -> void:
 			continue
 		_keep(keep, cable)
 		for entry: Dictionary in bus:
+			if hide_body and entry.get("machine") == machine:
+				continue
 			_keep_machine(keep, entry.get("machine"))
 
 
@@ -398,6 +416,16 @@ static func _bus_has(bus: Array, machine: Object) -> bool:
 		if entry is Dictionary and (entry as Dictionary).get("machine") == machine:
 			return true
 	return false
+
+
+## True for a device that IS the screen and stands in the room: an arcade cabinet. Kept drawn, its body stands
+## between the player and the floating screen (which is placed in front of them, and they were facing it); a
+## handheld is small and in the hands, and a TV's console is somewhere else. Held, it is kept by the held rule.
+func _body_in_the_way(device: Variant) -> bool:
+	if not (device is RetroSystem) or device != (_device.get_ref() if _device != null else device):
+		return false
+	var model := (device as RetroSystem).get_model()
+	return model != null and not model.is_handheld() and model.has_method("fullscreen_panels")
 
 
 ## The machine whose ports and leads count as wired: the device itself, or the

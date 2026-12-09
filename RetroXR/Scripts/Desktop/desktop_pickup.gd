@@ -665,6 +665,12 @@ static func screens_of(obj: Node) -> Array[MeshInstance3D]:
 	var device := TvFullscreen.device_from_node(obj)
 	if device == null:
 		return out
+	# A machine you carry by its screen is a handheld. An arcade cabinet has a monitor for F11 too, and caught by
+	# the hand it keeps the orientation it has rather than turning its glass to the face.
+	if device is RetroSystem:
+		var model := (device as RetroSystem).get_model()
+		if model == null or not model.is_handheld():
+			return out
 	for panel: Dictionary in TvFullscreen.panels_for(device, true):
 		var mesh := panel.get("mesh") as MeshInstance3D
 		if is_instance_valid(mesh) and mesh.mesh != null and not out.has(mesh):

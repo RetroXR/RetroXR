@@ -506,6 +506,55 @@ func current_aspect() -> float:
 	return _content_aspect
 
 
+# ── desktop fullscreen (F11) and VR focus mode ──────────────────────────────
+
+## The monitor as TvFullscreen's one PANEL (its shape is documented there), for F11 on a desk and focus mode in
+## a headset. It reads what the glass shows and never paints: the picture bound to the tube (the board's, the
+## attract's video or still, a cabled machine's; null while the tube is dark), the part of the frame the tube
+## shows (a scope game's monitor half) and the shape that part is SEEN at, which is the core's geometry and
+## never the texture's size. A bank shows its WHOLE frame there, the three monitors side by side as the frame
+## lays them out, and its centre monitor is where the picture lerps from. Empty with no tube to read.
+func fullscreen_panel() -> Dictionary:
+	if _screen == null:
+		return {}
+	return {
+		"mesh": _screen,
+		"texture_fn": _shown_picture,
+		"region": focus_region(),
+		"region_fn": focus_region,
+		"aspect_fn": focus_aspect,
+		"fit_fn": focus_fit,
+	}
+
+
+func _shown_picture() -> Texture2D:
+	if _screen == null or _screen.get_surface_override_material(0) != _material:
+		return null
+	return _material.get_shader_parameter("source_tex") as Texture2D
+
+
+## The part of the frame the window shows (0..1, y down).
+func focus_region() -> Rect2:
+	if _bank_on:
+		return Rect2(0.0, 0.0, 1.0, 1.0)
+	return _applied_part if _applied_part.has_area() else Rect2(0.0, 0.0, 1.0, 1.0)
+
+
+## The shape the window shows that part at: the picture's, else the glass's while the tube is dark.
+func focus_aspect() -> float:
+	var aspect := _geometry_aspect if _bank_on else _content_aspect
+	if aspect > 0.0:
+		return aspect
+	return glass_size.x / glass_size.y if glass_size.y > 0.0 else 4.0 / 3.0
+
+
+## How much of the glass the window's picture covers there, for where the lerp starts.
+func focus_fit() -> Vector2:
+	if _bank_on:
+		return fit_for(_geometry_aspect, glass_size)
+	return _last_fit
+
+
 func _libretro() -> Object:
 	var h := host()
 	if h != null and h.has_method("get_libretro_node"):

@@ -173,6 +173,8 @@ func _run() -> void:
 		await _audio_cases()
 	if _want("lifetime"):
 		await _lifetime_cases()
+	if _want("arcade"):
+		await _arcade_cases()
 
 
 func _layout() -> void:
@@ -613,4 +615,76 @@ func _lifetime_cases() -> void:
 	_ok(not _fs.open(tv2), "lifetime/no-op in XR")
 	get_viewport().use_xr = false
 	tv2.free()
+	await _wait(2)
+
+
+## An arcade cabinet's monitor: a RetroSystem that is no handheld, so panels_for found nothing and F11 did nothing.
+## The panel reads what the glass shows (bound picture, the core's shape, the letterbox fit, a scope game's cut).
+func _arcade_cases() -> void:
+	var cab := SYSTEM_SCENE.instantiate() as RetroSystem
+	cab.model_id = "arcade_cabinet_generic"
+	cab.systemid = "arcade"
+	cab.position = Vector3(0, 0, -0.5)
+	cab.freeze = true
+	add_child(cab)
+	await _wait(10)
+	var model := cab.get_model()
+	_ok(model != null and not model.is_handheld(), "arcade/the cabinet is no handheld")
+	if model == null:
+		cab.free()
+		return
+	# Its own tick would bind the (absent) core's picture back over the one presented here.
+	model.set_process(false)
+	var mods: Array = model.call("modules_of_kind", ArcadeProfiles.KIND_SCREEN)
+	var mon := mods[0] as ArcadeScreenModule if not mods.is_empty() else null
+	var panels := TvFullscreen.panels_for(cab)
+	_ok(panels.size() == 1, "arcade/one panel, the monitor")
+	if panels.is_empty() or mon == null:
+		cab.free()
+		return
+	_ok(panels[0]["mesh"] == model.get_builtin_screen(), "arcade/the panel is the CabinetScreen quad")
+	_ok(panels[0]["texture_fn"].call() == null, "arcade/a dark tube gives no picture")
+	_ok(is_equal_approx(panels[0]["aspect_fn"].call(), mon.glass_size.x / mon.glass_size.y),
+		"arcade/dark, the glass's own shape")
+	_ok(DesktopPickup.screens_of(cab).is_empty(),
+		"arcade/the desktop hand does not hold a cabinet by its glass")
+
+	# A vertical game: a portrait frame the core calls 3:4, on a 4:3 tube.
+	var frame := ImageTexture.create_from_image(Image.create(224, 288, false, Image.FORMAT_RGB8))
+	mon.aspect_override = 3.0 / 4.0
+	mon.present(frame, false, false, 0.016)
+	_ok(panels[0]["texture_fn"].call() == frame, "arcade/the picture bound to the tube")
+	_ok(is_equal_approx(panels[0]["aspect_fn"].call(), 0.75), "arcade/the core's shape, not the glass's")
+	_ok(panels[0]["fit_fn"].call() == mon.current_fit() and mon.current_fit().x < 1.0,
+		"arcade/starts from the pillarboxed picture on the glass")
+	_ok(_fs.open(cab), "arcade/F11 on a cabinet opens")
+	_ok(_near_corners(_corners(0), _glass_corners(model.get_builtin_screen(), mon.current_fit())),
+		"arcade/starts on the picture inside the glass")
+	_settle()
+	_ok(_fs._panels[0]["tex"] == frame, "arcade/the window draws the tube's picture")
+	_ok(_near(_rect_of(0), TvFullscreen.full_rects([0.75], _view())[0]),
+		"arcade/fills the window at the game's shape")
+
+	# A scope game's frame arrives: the monitor shows its half, and so does the window, without reopening.
+	mon.main_part = Rect2(0.0, 0.0, 0.5, 1.0)
+	mon.scope_part = Rect2(0.5, 0.0, 0.5, 1.0)
+	mon.scope_frame_aspect = 8.0 / 3.0
+	mon.aspect_override = 8.0 / 3.0
+	mon.present(frame, false, false, 0.016)
+	_ok(mon.is_cut(), "arcade/the frame is cut for the scope")
+	_fs._step(0.05)
+	_ok(_fs._panels[0]["region"] == mon.main_part, "arcade/the window follows the cut")
+	_ok(is_equal_approx(_fs._panels[0]["aspect_fn"].call(), 4.0 / 3.0), "arcade/at the monitor half's shape")
+
+	# A morph rebuilds the monitor under the overlay: it follows the new quad rather than draw a freed one.
+	var gone := MeshInstance3D.new()
+	gone.free()
+	_fs._panels[0]["mesh"] = gone
+	_fs._step(0.05)
+	_ok(_fs.is_active() and _fs._panels[0]["mesh"] == model.get_builtin_screen(),
+		"arcade/a rebuilt screen is asked for again")
+	_fs.close()
+	_settle()
+	_ok(not _fs.is_active(), "arcade/back on the glass")
+	cab.free()
 	await _wait(2)

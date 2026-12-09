@@ -91,6 +91,8 @@ func _run() -> void:
 		await _life_cases()
 	if _want("wireless"):
 		await _wireless_cases()
+	if _want("arcade"):
+		await _arcade_cases()
 
 
 func _stub(source: String, node: Node) -> Node:
@@ -733,3 +735,40 @@ func _wireless_cases() -> void:
 	_fm._room = null
 	for pad: Variant in pads:
 		link.unpair(pad)
+
+
+## An arcade cabinet: its monitor goes to the screen, and its body, which stands where the player was looking,
+## is hidden with the room instead of standing in front of the screen (a handheld's stays: it is in the hands).
+func _arcade_cases() -> void:
+	var cab := SYSTEM_SCENE.instantiate() as RetroSystem
+	cab.model_id = "arcade_cabinet_generic"
+	cab.systemid = "arcade"
+	cab.position = Vector3(0, 0, 0.5)
+	cab.freeze = true
+	add_child(cab)
+	await _wait(10)
+	var model := cab.get_model()
+	if model == null:
+		_ok(false, "arcade/the cabinet has a model")
+		cab.free()
+		return
+	_ok(_fm.enter(cab), "arcade/a cabinet is taken")
+	_ok(_fm.is_active() and _fm.screen() != null, "arcade/its monitor is on the screen")
+	_ok(not cab.visible, "arcade/the cabinet's body is hidden, not standing in front of the screen")
+	var mesh: Variant = _fm.screen()._panels[0].get("mesh")
+	_ok(mesh == model.get_builtin_screen(), "arcade/the screen shows the CabinetScreen's picture")
+	# A morph frees the monitor under focus: leave rather than call into a freed module.
+	var gone := MeshInstance3D.new()
+	gone.free()
+	_fm.screen()._panels[0]["mesh"] = gone
+	_fm._process(0.0)
+	_ok(not _fm.is_active(), "arcade/a rebuilt monitor ends focus")
+	_ok(cab.visible, "arcade/leaving draws the cabinet again")
+
+	var gb := await _handheld("gb")
+	_ok(_fm.enter(gb), "arcade/a handheld is still taken")
+	_ok(gb.visible, "arcade/a handheld's body stays drawn")
+	_fm.leave()
+	gb.free()
+	cab.free()
+	await _wait(2)

@@ -480,6 +480,17 @@ func channel_screens() -> Array[MeshInstance3D]:
 
 ## The cabinet says how many sockets it has; SystemInfo's native_ports is the
 ## console's and does not get a vote.
+## The monitor for F11 on a desk and focus mode in a headset (TvFullscreen.panels_for asks a system's model
+## first): one panel, or none on a form that has no tube. A cabinet is not a handheld, so without this it had
+## no picture to take and both did nothing.
+func fullscreen_panels() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var panel := _screen.fullscreen_panel() if _screen != null else {}
+	if not panel.is_empty():
+		out.append(panel)
+	return out
+
+
 func get_controller_port_count() -> int:
 	return _sockets.seat_count() if _sockets != null else 0
 

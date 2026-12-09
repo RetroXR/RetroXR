@@ -150,7 +150,27 @@ func _feed() -> void:
 	for i in _quads.size():
 		var fn: Callable = _panels[i]["texture_fn"]
 		var tex: Texture2D = fn.call() if fn.is_valid() else null
-		(_quads[i].material_override as ShaderMaterial).set_shader_parameter("source_tex", tex)
+		var mat := _quads[i].material_override as ShaderMaterial
+		mat.set_shader_parameter("source_tex", tex)
+		# A region that moves while the screen is up (an arcade scope game's cut, TvFullscreen.panels_for).
+		var region_fn: Callable = _panels[i].get("region_fn", Callable())
+		if region_fn.is_valid():
+			var region: Rect2 = region_fn.call()
+			if not region.is_equal_approx(_panels[i].get("region", Rect2(0, 0, 1, 1))):
+				_panels[i]["region"] = region
+				mat.set_shader_parameter("source_rect",
+					Vector4(region.position.x, region.position.y, region.size.x, region.size.y))
+
+
+## False once a panel's screen is gone (an arcade cabinet's form rebuilt its monitor): its functions point at
+## a freed object, and FocusMode leaves rather than call them.
+func panels_live() -> bool:
+	for panel: Dictionary in _panels:
+		var mesh: Variant = panel.get("mesh")
+		if (typeof(mesh) == TYPE_OBJECT and not is_instance_valid(mesh)) \
+				or not (panel["aspect_fn"] as Callable).is_valid():
+			return false
+	return true
 
 
 ## Stack the panels at their own aspects inside the current width. Returns early

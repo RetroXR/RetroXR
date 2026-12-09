@@ -128,6 +128,9 @@ static func device_from_node(node: Node) -> Node3D:
 
 
 ## One panel per picture quad on the device, or none when it has nothing to show.
+## A panel: "mesh" (the quad), "texture_fn", "region" (the part of the texture, 0..1),
+## "aspect_fn", "fit_fn", optional "flip_h"/"flip_v", and optional "region_fn" for a
+## region that moves while the picture is up (an arcade scope game's cut).
 ## A screen is listed whether or not it is lit (a switched-off handheld's, a VMU
 ## with nothing running); a handheld whose picture is out on a TV is not, since the
 ## TV shows it -- unless `even_dark`, which the desktop hand asks for: it holds a
@@ -153,6 +156,11 @@ static func panels_for(device: Node, even_dark: bool = false) -> Array[Dictionar
 	if device is RetroSystem:
 		var sys := device as RetroSystem
 		var model := sys.get_model()
+		# A model that describes its own screens in this shape: an arcade cabinet's monitor, which is not a
+		# handheld's and follows a picture of its own (attract, cabled, a scope game's part of the frame).
+		if model != null and model.has_method("fullscreen_panels"):
+			out.assign(model.call("fullscreen_panels"))
+			return out
 		if model == null or not model.is_handheld() or (model.host_picture_on_tv() and not even_dark) \
 				or not model.has_method("channel_screens"):
 			return out
@@ -192,7 +200,9 @@ func open(device: Node3D) -> bool:
 		return false
 	var panels := panels_for(device)
 	if panels.is_empty():
+		print("[Fullscreen] %s has no picture to take" % device.name)
 		return false
+	print("[Fullscreen] %s: %d screen(s) to the window" % [device.name, panels.size()])
 	_device = weakref(device)
 	_panels = panels
 	for panel: Dictionary in _panels:
@@ -229,15 +239,46 @@ func _step(delta: float) -> void:
 	var e := smoothstep(0.0, 1.0, _t)
 	var turn := smoothstep(0.0, 1.0, minf(_t / TURN_SHARE, 1.0))
 	_backdrop.color.a = e
+	if not _panels_live():
+		return
 	var full := full_rects(_aspects(), get_viewport().get_visible_rect())
 	for i in _panels.size():
 		var panel := _panels[i]
+		if panel.has("region_fn"):
+			var region: Rect2 = (panel["region_fn"] as Callable).call()
+			if not region.is_equal_approx(panel.get("region", Rect2(0, 0, 1, 1))):
+				panel["region"] = region
+				panel["uvs"] = _grid_uvs(panel)
 		var glass := picture_frame(panel["mesh"], panel["fit_fn"].call(),
 			bool(panel.get("flip_h", false)), bool(panel.get("flip_v", false)))
 		panel["points"] = _project(_between(glass, full[i], e, turn))
 		panel["tex"] = panel["texture_fn"].call()
 	_picture.queue_redraw()
 	_hold_audio()
+
+
+## False when the device's panels went away under the overlay (an arcade cabinet's
+## form rebuilt its monitor): asked again, and the overlay closes if it has none now.
+func _panels_live() -> bool:
+	var stale := false
+	for panel: Dictionary in _panels:
+		var mesh: Variant = panel.get("mesh")
+		if typeof(mesh) == TYPE_OBJECT and not is_instance_valid(mesh):
+			stale = true
+			break
+	if not stale:
+		return true
+	var device: Node3D = _device.get_ref() if _device != null else null
+	var fresh := panels_for(device) if is_instance_valid(device) else ([] as Array[Dictionary])
+	if fresh.is_empty():
+		print("[Fullscreen] the picture's screen went away; closing")
+		_teardown()
+		return false
+	print("[Fullscreen] the device rebuilt its screen; following the new one")
+	_panels = fresh
+	for panel: Dictionary in _panels:
+		panel["uvs"] = _grid_uvs(panel)
+	return true
 
 
 ## The picture `e` of the way from `glass` to `target` and `turn` of the way to

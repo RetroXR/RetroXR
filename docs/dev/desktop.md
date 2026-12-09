@@ -185,6 +185,20 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   "has a screen" with "shows a picture", and now lists its LCD as a switched-off handheld lists its
   screen (F11 draws nothing for a null picture). `even_dark` only lists a handheld whose picture is out
   on a TV, which F11 skips. Turning it turns it about that point.
+- **An arcade cabinet's monitor is an F11 / focus-mode panel too** (2026-12-08; before, `panels_for`
+  listed a RetroSystem's screens only for a HANDHELD, so both did nothing on a cabinet).
+  `panels_for` asks a system's MODEL for `fullscreen_panels()` first; `RetroSystemModelArcadeCabinet`
+  hands out `ArcadeScreenModule.fullscreen_panel()`, which READS the tube: the picture bound to it
+  (board, attract video or still, a cabled machine; null while dark), the shape from
+  `GetVideoGeometry` (never the texture's size), the letterbox fit the lerp starts from, and a scope
+  game's cut through the optional `region_fn` (a region that moves while the picture is up; F11 and
+  `FocusScreen` both follow it). A bank (TX-1) shows its WHOLE frame. A morph frees the monitor under
+  the picture: F11 asks for the panels again, focus mode leaves. `screens_of` stays HANDHELD-only, so
+  the hand never turns a carried cabinet glass-first. In a headset, focus mode HIDES the cabinet
+  (`FocusMode._body_in_the_way`: kept, it stood between the player and the screen), with what it was
+  built with (captive guns, gear) unless a hand holds it; a pad in a front socket is kept. Guns still
+  aim at the real cabinet's glass, not the floating screen, as at a TV. `tv_fullscreen_tests arcade/`,
+  `focus_mode_tests arcade/`. A headset and a real game OWED.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
   than `HAND_LOCAL`'s 40 cm (`object_distance`; everything used to sit at 40 cm whatever its size), and
