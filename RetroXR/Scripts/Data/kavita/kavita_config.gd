@@ -21,6 +21,9 @@ var enabled: bool = false
 ## Whether what the player reads, watches or hears here is reported back to the server
 ## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
 var send_progress: bool = true
+## Whether a book or a film that was left part-way on the server picks up there (a book opens
+## at its page the first time it is opened; a film seeks to where it stopped). Off by default.
+var resume_from_server: bool = false
 ## Disk the books downloaded from Kavita may take; the least recently used go
 ## first past it (KavitaCache). Streamed pages are not counted.
 var cache_budget_gb: float = 5.0
@@ -103,6 +106,7 @@ func load_config() -> void:
 	auth_key = JsonStore.get_string(data, "auth_key", "").strip_edges()
 	enabled = JsonStore.get_bool(data, "enabled", false)
 	send_progress = JsonStore.get_bool(data, "send_progress", true)
+	resume_from_server = JsonStore.get_bool(data, "resume_from_server", false)
 	cache_budget_gb = maxf(JsonStore.get_float(data, "cache_budget_gb", 5.0), 0.1)
 	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_KEY)
 	if auth_mode != AUTH_PASSWORD:
@@ -120,6 +124,7 @@ func save_config() -> bool:
 		"auth_key": auth_key,
 		"enabled": enabled,
 		"send_progress": send_progress,
+		"resume_from_server": resume_from_server,
 		"cache_budget_gb": cache_budget_gb,
 		"auth_mode": auth_mode,
 		"username": username,

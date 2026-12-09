@@ -259,6 +259,8 @@ func _book_of(raw: Dictionary, series: Dictionary) -> Dictionary:
 	var metadata: Dictionary = raw.get("metadata", {}) if raw.get("metadata", {}) is Dictionary else {}
 	var title := str(metadata.get("title", "")).strip_edges()
 	var number := str(metadata.get("number", raw.get("number", ""))).strip_edges()
+	# What Komga says the account has read (null for a book never opened): page counted from 1.
+	var progress: Dictionary = raw.get("readProgress", {}) if raw.get("readProgress", {}) is Dictionary else {}
 	return {
 		"id": id,
 		"name": title if not title.is_empty() else str(raw.get("name", "Book")),
@@ -267,6 +269,8 @@ func _book_of(raw: Dictionary, series: Dictionary) -> Dictionary:
 		"source_ext": ext,
 		"bytes": bytes,
 		"pages": KomgaClient.num(media.get("pagesCount")),
+		"read_page": KomgaClient.num(progress.get("page")),
+		"read_done": bool(progress.get("completed", false)),
 		"revision": revision,
 		"right_to_left": str(series.get("readingDirection", "")) == READING_RIGHT_TO_LEFT,
 		"streams": streams,

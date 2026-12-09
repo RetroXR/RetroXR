@@ -95,7 +95,9 @@ carries a link, nothing is downloaded) and **keep** downloads the original files
 
 What you read, watch or hear from Kavita, Komga, Jellyfin or Subsonic is sent back to that server (the page, the position, "played"),
 so its Continue Reading / Continue Watching lists follow. Each connector's page has a **Send progress to the server** switch
-(on by default); only the host of a netplay session reports.
+(on by default); only the host of a netplay session reports. Rows and tiles also say what the server holds: `page 42 / 180`,
+`read`, `watched`, `stopped at 52 min`. A second switch, **Resume from the server** (off by default), makes a book left part-way open at
+its page the first time you open it, and a Jellyfin film start from where you stopped.
 
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
