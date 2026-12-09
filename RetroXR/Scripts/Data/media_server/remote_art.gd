@@ -9,15 +9,18 @@
 ##   carrier   slot (sidecar)     Jellyfin candidates, in order            Subsonic
 ##   vhs       face   ``          Thumb > Backdrop with Logo laid on it    -
 ##                                > Primary on a painted ground
-##   vhs       spine  ` spine`    Logo > Banner                            -
+##   vhs       spine  ` spine`    Logo with the title beside it > Banner   -
 ##   dvd       front  ``          Box > Primary                            -
 ##   dvd       back   ` back`     BoxRear > Backdrop (darkened)            -
-##   dvd       spine  ` spine`    Logo > Banner                            -
+##   dvd       spine  ` spine`    Logo with the title beside it > Banner   -
+##   dvd       disc   ` disc`     Disc > Backdrop with Logo in its ring    -
+##                                > Primary (fills it) > Logo alone
 ##   cd, tape  front  ``          Primary                                  cover (coverArt)
 ##
-## A cassette's side B shows side A, as a local tape with one picture does, and a
-## DVD's disc face has no picture code today (Jellyfin's `Disc` is unused).
-## A season or episode with no picture of its own wears its show's.
+## A spine with no picture of its own is `[LOGO]  Title` in a row, light on a dark ground (the case's
+## spine turned to read down it; a tape's as it is). A cassette's side B shows side A, as a local tape
+## with one picture does. A season or episode with no picture of its own wears its show's, and its
+## Logo / Backdrop / Banner (a show's, never a season's) are the show's even when the season has a poster.
 ##
 ## TODO (out of scope now): a scraper (TMDB) would fill slots a library lacks; it
 ## plugs in at MediaLabelArt's header, ScrapeQueue._run_item and RomLibrary.scan_videos.
@@ -32,6 +35,15 @@ const FACE_DIM := 0.55
 const BACK_DIM := 0.45
 const LOGO_SHARE := 0.62
 
+
+## The sidecar a DVD's disc face is written as (`Name disc.png`), read by DVDDisc.
+const DISC_SUFFIX := " disc"
+## A disc face is this many px square.
+const DISC_SIDE := 1024
+## A spine is this many px along its length (its width follows the case's or the tape's).
+const SPINE_LONG := 1024
+## A keep case's spine is 14 mm of 183 (GameCaseModel's contract), laid out as (long, short) mm.
+const DVD_SPINE_MM := Vector2(183.0, 14.0)
 
 ## A list's cover is this wide at most.
 const THUMB_WIDTH := 256
@@ -51,6 +63,7 @@ static func slots(kind: String) -> Array[Dictionary]:
 				{"suffix": "", "candidates": ["Box", "Primary"]},
 				{"suffix": " back", "candidates": ["BoxRear", "Backdrop"]},
 				{"suffix": " spine", "candidates": ["Logo", "Banner"]},
+				{"suffix": DISC_SUFFIX, "candidates": ["Disc", "Backdrop+Logo", "Primary", "Logo"]},
 			]
 	return [{"suffix": "", "candidates": ["Primary"]}]
 
@@ -89,10 +102,20 @@ static func pick(art: Dictionary, candidates: Array) -> String:
 ## Coroutine. Write every slot of `kind` that the server can fill, beside
 ## `manifest`; returns the files written. Already-written files are left, so the
 ## same carrier asked twice costs nothing. `host` parents the HTTP requests.
-static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest: String) -> Array[String]:
+static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest: String, title := "") -> Array[String]:
 	var written: Array[String] = []
 	var src := source_of(item)
-	var art: Dictionary = src.art
+	var art: Dictionary = (src.art as Dictionary).duplicate()
+	# Which item each picture is of: a show's Logo, Backdrop and Banner stand in for a season's or an episode's.
+	var owners := {}
+	for type: Variant in art:
+		owners[type] = str(src.id)
+	var show: Dictionary = item.get("series", {}) if item.get("series") is Dictionary else {}
+	if str(item.get("server", "")) != "subsonic" and not str(show.get("id", "")).is_empty() and str(show.id) != str(src.id):
+		for type: Variant in (show.get("art", {}) as Dictionary):
+			if not art.has(type):
+				art[type] = (show.art as Dictionary)[type]
+				owners[type] = str(show.id)
 	for slot: Dictionary in slots(kind):
 		var target := RemoteMedia.sidecar_path(manifest, str(slot.suffix))
 		if FileAccess.file_exists(target):
@@ -105,7 +128,7 @@ static func write_sidecars(host: Node, kind: String, item: Dictionary, manifest:
 		else:
 			# The next candidate when the server will not hand one over.
 			for type: String in present(art, slot.candidates):
-				image = await _jellyfin_image(host, str(src.id), art, type, kind, str(slot.suffix))
+				image = await _jellyfin_image(host, owners, art, type, kind, str(slot.suffix), title)
 				if image != null:
 					break
 		if image == null:
@@ -155,15 +178,32 @@ static func fetch_thumb(host: Node, item: Dictionary) -> Image:
 	return image
 
 
-## One Jellyfin picture, or the face made of two. Null when the server has none.
-static func _jellyfin_image(host: Node, id: String, art: Dictionary, type: String, kind: String,
-		suffix: String) -> Image:
+## One Jellyfin picture, or the face made of two. Null when the server has none. `owners` says which item each
+## picture type is of (a season's own poster, its show's logo).
+static func _jellyfin_image(host: Node, owners: Dictionary, art: Dictionary, type: String, kind: String,
+		suffix: String, title: String) -> Image:
 	var cfg := RemoteMedia.jellyfin_config()
+	var fetch := func(part: String) -> Image:
+		return await _jellyfin_fetch(host, cfg, str(owners.get(part, "")), part, str(art.get(part, "")))
+	if suffix == DISC_SUFFIX:
+		match type:
+			"Backdrop+Logo":
+				var back: Image = await fetch.call("Backdrop")
+				var logo: Image = await fetch.call("Logo")
+				return disc_from(back, logo)
+			"Logo":
+				return disc_from(null, await fetch.call("Logo"))
+		return await fetch.call(type)
 	if type == "Backdrop+Logo":
-		var back := await _jellyfin_fetch(host, cfg, id, "Backdrop", str(art.Backdrop))
-		var logo := await _jellyfin_fetch(host, cfg, id, "Logo", str(art.Logo))
-		return face_from(back, logo)
-	var image := await _jellyfin_fetch(host, cfg, id, type, str(art.get(type, "")))
+		var back2: Image = await fetch.call("Backdrop")
+		var logo2: Image = await fetch.call("Logo")
+		return face_from(back2, logo2)
+	if suffix == " spine" and type in ["Logo", "Banner"]:
+		var strip: Image = await fetch.call(type)
+		if strip == null:
+			return null
+		return await spine_from(host, kind, title, strip if type == "Logo" else null, strip if type == "Banner" else null)
+	var image: Image = await fetch.call(type)
 	if image == null:
 		return null
 	if type == "Backdrop" and suffix == " back":
@@ -174,9 +214,66 @@ static func _jellyfin_image(host: Node, id: String, art: Dictionary, type: Strin
 
 
 static func _jellyfin_fetch(host: Node, cfg: JellyfinConfig, id: String, type: String, tag: String) -> Image:
+	if id.is_empty():
+		return null
 	var tmp := _tmp_path()
 	var res: Dictionary = await JellyfinClient.download(host, cfg, JellyfinClient.image_endpoint(id, type, tag), tmp)
 	return _take(tmp, res)
+
+
+## A spine of `[LOGO]  Title` (or a banner, which already says it) for a case or a tape of `kind`: the row laid flat,
+## and for a DVD's keep case turned a quarter clockwise so it reads down the spine, the logo at the top. Null when
+## nothing could be drawn.
+static func spine_from(host: Node, kind: String, title: String, logo: Image, banner: Image) -> Image:
+	var turned := kind == MediaSplitter.DVD
+	var mm := DVD_SPINE_MM if turned else MediaLabelPainter.VHS_SPINE_MM
+	var size := Vector2i(SPINE_LONG, maxi(16, roundi(SPINE_LONG * mm.y / mm.x)))
+	var strip: Image
+	if banner != null:
+		strip = Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+		_cover(strip, banner)
+	else:
+		strip = await MediaLabelPainter.spine_strip(host, title, logo, size)
+	if strip == null:
+		return null
+	if turned:
+		strip.rotate_90(CLOCKWISE)
+	return strip
+
+
+## A disc face (square) from a backdrop that fills it, darkened, and a logo in the printed ring's top band (the
+## hub is not printed, so a logo in the middle would be cut by it); either may be null, and both null is null.
+static func disc_from(backdrop: Image, logo: Image) -> Image:
+	if backdrop == null and logo == null:
+		return null
+	var out := Image.create(DISC_SIDE, DISC_SIDE, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0.07, 0.07, 0.09))
+	if backdrop != null:
+		_cover(out, backdrop)
+		dim(out, FACE_DIM)
+	if logo != null:
+		# A box 44% wide and 17% high centred on x, from 11% down: clear of the hub and inside the rim.
+		var bw := int(DISC_SIDE * 0.44)
+		var bh := int(DISC_SIDE * 0.17)
+		var lw := bw
+		var lh := int(round(float(logo.get_height()) * lw / maxf(1.0, float(logo.get_width()))))
+		if lh > bh:
+			lh = bh
+			lw = int(round(float(logo.get_width()) * lh / maxf(1.0, float(logo.get_height()))))
+		logo.resize(maxi(1, lw), maxi(1, lh), Image.INTERPOLATE_LANCZOS)
+		out.blend_rect(logo, Rect2i(0, 0, lw, lh),
+			Vector2i((DISC_SIDE - lw) / 2, int(DISC_SIDE * 0.11) + (bh - lh) / 2))
+	return out
+
+
+## `src` scaled to cover `dst` and cropped to its middle, drawn over all of it.
+static func _cover(dst: Image, src: Image) -> void:
+	var w := dst.get_width()
+	var h := dst.get_height()
+	var scale := maxf(float(w) / src.get_width(), float(h) / src.get_height())
+	src.resize(maxi(w, int(ceil(src.get_width() * scale))), maxi(h, int(ceil(src.get_height() * scale))),
+		Image.INTERPOLATE_LANCZOS)
+	dst.blit_rect(src, Rect2i((src.get_width() - w) / 2, (src.get_height() - h) / 2, w, h), Vector2i.ZERO)
 
 
 static func _fetch_cover(host: Node, cover_id: String) -> Image:
