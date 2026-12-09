@@ -776,8 +776,9 @@ func play() -> void:
 	if dvd_path.is_empty():
 		push_error("[DVDPlayer] cannot play - no disc inserted")
 		return
-	if not _vlc.open(dvd_path, true):
-		push_error("[DVDPlayer] VlcPlayer.open failed for ", dvd_path)
+	_titles = _titles_of(dvd_path)
+	_title_at = 0
+	if not _open_title():
 		return
 	_vlc.play()
 	# Full internal gain — level is controlled by the Godot 3D player (TV knob).
@@ -814,6 +815,10 @@ func stop() -> void:
 
 func _on_disc_finished() -> void:
 	_log_event("disc finished")
+	# A disc of several titles (a series on a disc) plays on into the next one.
+	if _title_at + 1 < _titles.size():
+		_step_title.call_deferred(1)
+		return
 	is_playing = false
 
 
@@ -865,12 +870,79 @@ func dvd_root_menu() -> void:
 	_net_push_state()
 
 
+## A disc that is a PLAYLIST of videos (a disc of a series streamed from a media
+## server, or several files a player put on one) holds one TITLE per entry, and the
+## chapter keys step through them; anything else is the disc itself (an image, a
+## VIDEO_TS folder, a single plain video).
+var _titles := PackedStringArray()
+var _title_at := 0
+
+
+static func _titles_of(path: String) -> PackedStringArray:
+	if RomLibrary.is_playlist(path):
+		return RomLibrary.playlist_entries(path, RomLibrary.VIDEO_EXTENSIONS)
+	return PackedStringArray([path])
+
+
+## dvdnav is for a disc image or a folder; a plain video file (a film downloaded from
+## a server) and a stream are played as a video.
+static func _is_disc_image(path: String) -> bool:
+	return DirAccess.dir_exists_absolute(path) or path.get_extension().to_lower() in ["iso", "img"]
+
+
+## Open the current title and report it; false (and a message) when it cannot play.
+func _open_title() -> bool:
+	if _titles.is_empty():
+		_osd("NO TITLES")
+		push_warning("[DVDPlayer] %s names nothing it can play" % dvd_path)
+		return false
+	var entry := _titles[_title_at]
+	var source := entry
+	var is_image := false
+	if RemoteMedia.is_remote(entry):
+		# A film on a server: the URL is made now, from the player's own sign-in, and is
+		# never logged or kept (it holds the token).
+		source = RemoteMedia.playable(entry)
+		if source.is_empty():
+			var why := RemoteMedia.problem(entry)
+			push_warning("[DVDPlayer] %s: %s" % [entry, why])
+			_osd(why)
+			return false
+	else:
+		is_image = _is_disc_image(entry)
+		if not is_image:
+			source = ProjectSettings.globalize_path(entry)
+	if not _vlc.open(source, is_image):
+		push_error("[DVDPlayer] VlcPlayer.open failed for ", entry)
+		_osd("CANNOT PLAY" if not RemoteMedia.is_remote(entry) else "%s: NO REPLY" % RemoteMedia.server_name(entry).to_upper())
+		return false
+	return true
+
+
+## NEXT / PREV on a disc of several titles: on to the next, or back to the one before.
+func _step_title(by: int) -> void:
+	var to := _title_at + by
+	if to < 0 or to >= _titles.size() or _vlc == null:
+		_osd("END" if by > 0 else "START")
+		_net_push_state()
+		return
+	_title_at = to
+	if _open_title():
+		_vlc.play()
+		_vlc.set_volume(100)
+		_osd("TITLE %d/%d" % [_title_at + 1, _titles.size()])
+		_log_event("title %d of %d: %s" % [_title_at + 1, _titles.size(), _titles[_title_at]])
+	_net_push_state()
+
+
 func dvd_next_chapter() -> void:
 	if not _mains_gate("NEXT"):
 		return
 	_log_event("pressed NEXT CHAPTER")
 	if _net_forward_cmd("next_ch"): return
-	if _vlc:
+	if _titles.size() > 1:
+		_step_title(1)
+	elif _vlc:
 		_vlc.next_chapter()
 		_osd("NEXT")
 	_net_push_state()
@@ -881,7 +953,9 @@ func dvd_prev_chapter() -> void:
 		return
 	_log_event("pressed PREV CHAPTER")
 	if _net_forward_cmd("prev_ch"): return
-	if _vlc:
+	if _titles.size() > 1:
+		_step_title(-1)
+	elif _vlc:
 		_vlc.prev_chapter()
 		_osd("PREV")
 	_net_push_state()

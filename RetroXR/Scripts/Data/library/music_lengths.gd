@@ -49,7 +49,8 @@ static func request(paths: PackedStringArray, done: Callable) -> void:
 	_load()
 	var missing := PackedStringArray()
 	for p in paths:
-		if _known(p) <= 0.0:
+		# A track on a server has no file to probe: its manifest said how long it is.
+		if _known(p) <= 0.0 and not RemoteMedia.is_remote(p):
 			missing.append(p)
 	if missing.is_empty() or test_mode or not _make_probe():
 		return
@@ -69,6 +70,9 @@ static func request(paths: PackedStringArray, done: Callable) -> void:
 
 ## Record a track's length (seconds) as measured. Also how a suite sets the lengths it lays sides out by.
 static func remember(path: String, seconds: float) -> void:
+	if RemoteMedia.is_remote(path):
+		RemoteMedia.note_length(path, seconds)
+		return
 	_load()
 	_remember_locked(path, seconds)
 
@@ -90,6 +94,8 @@ static func _finish(measured: int, of: int, done: Callable) -> void:
 
 
 static func _known(path: String) -> float:
+	if RemoteMedia.is_remote(path):
+		return RemoteMedia.length_of(path)
 	_mutex.lock()
 	var row: Variant = _cache.get(path)
 	_mutex.unlock()
