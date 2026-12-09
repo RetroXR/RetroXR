@@ -226,6 +226,10 @@ by `rooms/door/interior_door.py` in RetroXR-models: a six-panel molded leaf 36 x
 full-depth jambs, stop, colonial casing, three 3-1/2 in brass butt hinges and a brass
 knobset. It replaced a CC BY trim kit, whose credit left the About page with it.
 
+- **5.4k triangles (2026-12-09; it was 10.1k, nine tenths of it hinges and knobs).** The hardware is revolved
+  at 12 sides (knuckles, pin tips, screw heads, no underside where it sits on a plate) and the knobs at 20; the
+  leaf's molded panels are untouched. The Chicago room's `EntryDoor` is the same model.
+
 - **The hinges are split between leaf and jamb.** Knuckles 1, 3 and 5 and the jamb
   plates are `Brass_Frame`; knuckles 2 and 4, the leaf plates and their screws are
   `Hinge_Leaf`. The pin's two button tips (`Hinge_Pin`) mark the hinge line, 9.5 mm out

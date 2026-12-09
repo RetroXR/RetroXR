@@ -6,7 +6,7 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 
 `RetroXR/DevTools/models/bedroom_probe.tscn` — do NOT hand-roll another one. It carries the
 still framings for that room (overview, bed, desk, window, TV corner, bookcases,
-wardrobe, light switch) plus a flythrough: 360 deg in place at the room centre,
+wardrobe, light switch, `blind_close` for the blind's slats from below) plus a flythrough: 360 deg in place at the room centre,
 then a lap walking forward round a circle sized to clear the furniture.
 
 ```bash
