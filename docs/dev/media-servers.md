@@ -57,11 +57,19 @@ picture of its own wears its show's. Server bytes are sniffed (PNG/JPEG/WebP), n
 | carrier | slot (sidecar) | Jellyfin, in order | Subsonic |
 |---|---|---|---|
 | VHS | face `Name.png` | Thumb, Backdrop + Logo laid on it, Primary on a painted ground | - |
-| VHS | spine `Name spine.png` | Logo, Banner | - |
+| VHS | spine `Name spine.png` | Logo + the title beside it (`[LOGO] Title`, flat), Banner | - |
 | DVD | front | Box, Primary | - |
 | DVD | back `Name back.png` | BoxRear, Backdrop darkened | - |
-| DVD | spine | Logo, Banner | - |
+| DVD | spine | the same row turned a quarter clockwise so it reads DOWN the keep case's 14 x 183 mm spine (logo at the top), Banner | - |
+| DVD | disc face `Name disc.png` | Disc, Backdrop darkened with the Logo in the ring's top band, Primary (fills it), Logo alone on a dark ground | - |
 | CD / cassette | front (side A; B shows A) | Primary | `coverArt` id of the item's own JSON (never made up) |
+
+A show's Logo, Backdrop and Banner stand in for a season's or an episode's even when the season has a poster of its own
+(`write_sidecars` keeps which item each type belongs to). The spine row is drawn by `MediaLabelPainter.spine_strip` (Michroma,
+the title keeps its case) and turned by `RemoteArt.spine_from`; the disc is `DVDDisc`'s: it wears `Name disc.png` as
+`AudioDisc` wears its cover (the hub is not printed, so a logo goes in the ring and never the middle) and a disc with no
+such file keeps its title text. Streaming a title is a job on the Activity page from the press to the spawn
+(`MediaServerBrowser._stream`: reading the list, then "n of m" carriers), since a series takes a while.
 
 No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQueue._run_item`, `RomLibrary.scan_videos`.
 

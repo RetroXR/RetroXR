@@ -581,7 +581,9 @@ func _entries_of(item: Dictionary) -> Dictionary:
 	return await SubsonicCatalog.entries_of(self, _config, item)
 
 
-## STREAM: make the carriers (manifests, pictures) and hand them to the view to spawn.
+## STREAM: make the carriers (manifests, pictures) and hand them to the view to spawn. A series or a long album
+## takes a while (every episode is asked for, every picture fetched), so it is a job on the Activity page, as a
+## download is, from the press to the spawn.
 func _stream(item: Dictionary) -> void:
 	var key := _key(item)
 	if _busy.has(key):
@@ -589,21 +591,49 @@ func _stream(item: Dictionary) -> void:
 	_busy[key] = true
 	_rebind()
 	_say("Preparing “%s”…" % item.title)
+	var job := "%s:stream:%s" % [server, str(item.get("id", ""))]
+	var from := "streaming from %s" % _server_name()
+	Activity.begin(job, "download", str(item.title), {"group": server + ":stream", "detail": from + ": reading the list",
+		"progress": -1.0, "cancel": Callable(), "retry": _stream.bind(item)})
 	var res: Dictionary = await _entries_of(item)
 	if not res.ok or (res.entries as Array).is_empty():
 		_busy.erase(key)
-		_say("%s: %s" % [item.title, str(res.get("error", "")) if not res.ok else "nothing to play in it"])
+		var why := str(res.get("error", "")) if not res.ok else "nothing to play in it"
+		_say("%s: %s" % [item.title, why])
+		Activity.fail(job, why)
 		_rebind()
 		return
-	var carriers: Array[Dictionary] = await RemoteCarriers.build(self, item, kind, res.entries)
+	var entries: Array = res.entries
+	Activity.update(job, 0.0, "%s: %d item(s), making the %s" % [from, entries.size(), _carrier_word()])
+	var carriers: Array[Dictionary] = await RemoteCarriers.build(self, item, kind, entries, true,
+		func(done: int, total: int) -> void:
+			Activity.update(job, float(done) / maxf(1.0, float(total)), "%s: %d of %d" % [from, done, total]))
 	_busy.erase(key)
 	_say("")
 	_rebind()
 	if carriers.is_empty():
 		_say("Could not make “%s” (the manifest could not be written)" % item.title)
+		Activity.fail(job, "the manifest could not be written")
 		return
 	_log("streaming '%s' as %d %s carrier(s)" % [item.title, carriers.size(), kind])
+	Activity.done(job, "%d %s ready" % [carriers.size(), _carrier_word()])
 	carriers_requested.emit(kind, carriers)
+
+
+## What a carrier of this tab is called in a sentence.
+func _carrier_word() -> String:
+	match kind:
+		MediaSplitter.VHS:
+			return "tape(s)"
+		MediaSplitter.DVD:
+			return "disc(s)"
+		MediaSplitter.CD:
+			return "CD(s)"
+		MediaSplitter.CASSETTE:
+			return "cassette(s)"
+		MediaSplitter.RECORD:
+			return "record(s)"
+	return "item(s)"
 
 
 func _enqueue(item: Dictionary) -> void:

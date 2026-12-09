@@ -58,7 +58,8 @@ func _answer(head: String) -> String:
 		var id := target.get_slice("/Items/", 1).get_slice("/", 0)
 		var type := target.get_slice("/Images/", 1).get_slice("?", 0)
 		# Heat has a Primary only; the series has Primary and a Logo that the server refuses; SE2 has nothing.
-		if id == "M1" and type == "Primary" or id == "S1" and type == "Primary" or id == "M2" and type in ["Backdrop", "Logo"]:
+		if id == "M1" and type == "Primary" or id == "S1" and type == "Primary" or id == "M2" and type in ["Backdrop", "Logo"] \
+				or id == "S2" and type in ["Logo", "Backdrop"] or id == "M4" and type == "Logo":
 			return _png_reply()
 		return KT._reply(404, "")
 	if target.contains("/Download"):
@@ -395,6 +396,61 @@ func _art() -> void:
 		[{"path": "jellyfin://video/M2", "seconds": 5700.0, "title": "Quiet Film"}])
 	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(qmade[0].path)), "art/ a Backdrop with a Logo makes the face")
 	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(qmade[0].path, " spine")), "art/ and the Logo makes the spine")
+	var vspine := Image.load_from_file(RemoteMedia.sidecar_path(qmade[0].path, " spine"))
+	_eq(Vector2i(vspine.get_width(), vspine.get_height()), Vector2i(RemoteArt.SPINE_LONG, 131),
+		"art/ a tape's spine is the label's shape, laid flat: [logo] title")
+
+	# A DVD of a season: the show's logo and backdrop are the show's even though the season has a poster of its own.
+	# The spine is that logo with the title, turned down the case; the disc wears the backdrop with the logo in its ring.
+	var dvd_season := {"server": "jellyfin", "id": "SE9", "kind": "season", "title": "Season 1", "art": {"Primary": "p"},
+		"series": {"id": "S2", "title": "Adventure Time", "art": {"Logo": "lg", "Backdrop": "bd"}}}
+	before = srv.heads.size()
+	var smade: Array[Dictionary] = await RemoteCarriers.build(self, dvd_season, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "1. Pilot"}])
+	asked = srv.heads.slice(before).map(func(h: String) -> String: return h.get_slice(" ", 1))
+	_ok(asked.any(func(t: String) -> bool: return t.contains("/Items/S2/Images/Logo")) and not asked.any(func(t: String) -> bool: return t.contains("/Items/SE9/Images/Logo")),
+		"art/ the logo asked for is the show's, not the season's", str(asked))
+	var spine_file := RemoteMedia.sidecar_path(smade[0].path, " spine")
+	_ok(FileAccess.file_exists(spine_file), "art/ a DVD of a season with no spine picture gets [logo] title", spine_file)
+	var dspine := Image.load_from_file(spine_file)
+	_eq(Vector2i(dspine.get_width(), dspine.get_height()), Vector2i(78, RemoteArt.SPINE_LONG),
+		"art/ and it stands as a keep case's spine does: 14 mm by 183, the row turned to read down it")
+	var disc_file := RemoteMedia.sidecar_path(smade[0].path, RemoteArt.DISC_SUFFIX)
+	_ok(FileAccess.file_exists(disc_file), "art/ the disc has a face of the show's backdrop and logo", disc_file)
+	var dimg := Image.load_from_file(disc_file)
+	_eq(Vector2i(dimg.get_width(), dimg.get_height()), Vector2i(RemoteArt.DISC_SIDE, RemoteArt.DISC_SIDE), "art/ square")
+
+	# The disc takes its picture where it is: no Disc picture, no backdrop: the cover fills it; a logo alone is its next.
+	var cover_film := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t1"}}
+	var cmade: Array[Dictionary] = await RemoteCarriers.build(self, cover_film, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat"}])
+	var cdisc := Image.load_from_file(RemoteMedia.sidecar_path(cmade[0].path, RemoteArt.DISC_SUFFIX))
+	_ok(cdisc != null and cdisc.get_width() == 64, "art/ with only a poster the disc wears it (the disc cuts it to a square)")
+	var logo_film := {"server": "jellyfin", "id": "M4", "kind": "movie", "title": "Logo Film", "art": {"Logo": "lg"}}
+	var lmade: Array[Dictionary] = await RemoteCarriers.build(self, logo_film, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/M4", "seconds": 6000.0, "title": "Logo Film"}])
+	var ldisc := Image.load_from_file(RemoteMedia.sidecar_path(lmade[0].path, RemoteArt.DISC_SUFFIX))
+	_ok(ldisc != null and ldisc.get_width() == RemoteArt.DISC_SIDE, "art/ with a logo alone it sits on a dark ground")
+	# The disc object wears what is beside its media.
+	var disc := (load("res://Scenes/Objects/media/dvd_disc.tscn") as PackedScene).instantiate() as DVDDisc
+	disc.dvd_path = smade[0].path
+	add_child(disc)
+	var worn := false
+	for f in 240:
+		if disc._mat != null and disc._mat.get_shader_parameter("label_tex") != null:
+			worn = true
+			break
+		await get_tree().process_frame
+	_ok(worn, "art/ a DVD disc wears the disc picture beside its manifest")
+	_ok(not disc._label.visible, "art/ and its floating title steps aside for it")
+	disc.queue_free()
+	var plain_disc := (load("res://Scenes/Objects/media/dvd_disc.tscn") as PackedScene).instantiate() as DVDDisc
+	plain_disc.dvd_path = "user://no_such_dvd.iso"
+	add_child(plain_disc)
+	for f in 5:
+		await get_tree().process_frame
+	_ok(plain_disc._label.visible and plain_disc._mat.get_shader_parameter("label_tex") == null, "art/ a disc with no picture keeps its title text")
+	plain_disc.queue_free()
 
 	# Nothing at all: no file, and no picture is asked for.
 	var bare := {"server": "jellyfin", "id": "X9", "kind": "movie", "title": "Bare", "art": {}}
