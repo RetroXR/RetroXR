@@ -93,6 +93,10 @@ season or a long album is cut by running time into as many tapes, discs or casse
 discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
 carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
 
+What you read, watch or hear from Kavita, Komga, Jellyfin or Subsonic is sent back to that server (the page, the position, "played"),
+so its Continue Reading / Continue Watching lists follow. Each connector's page has a **Send progress to the server** switch
+(on by default); only the host of a netplay session reports.
+
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
 book from a Kavita library of the Manga type starts out right to left.

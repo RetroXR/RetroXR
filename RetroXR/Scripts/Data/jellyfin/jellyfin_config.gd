@@ -21,6 +21,9 @@ var access_token: String = ""
 ## key it is looked up from `username` (or the first account) on the first test.
 var user_id: String = ""
 var enabled: bool = false
+## Whether what the player reads, watches or hears here is reported back to the server
+## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
+var send_progress: bool = true
 const AUTH_KEY := "key"
 const AUTH_PASSWORD := "login"
 ## Quick Connect: the server shows no password prompt; a code shown here is entered on a
@@ -85,6 +88,7 @@ func load_config() -> void:
 	access_token = JsonStore.get_string(data, "access_token", "").strip_edges()
 	user_id = JsonStore.get_string(data, "user_id", "")
 	enabled = JsonStore.get_bool(data, "enabled", false)
+	send_progress = JsonStore.get_bool(data, "send_progress", true)
 	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_PASSWORD)
 	if auth_mode != AUTH_KEY and auth_mode != AUTH_QUICK:
 		auth_mode = AUTH_PASSWORD
@@ -105,6 +109,7 @@ func save_config() -> bool:
 		"access_token": access_token,
 		"user_id": user_id,
 		"enabled": enabled,
+		"send_progress": send_progress,
 		"auth_mode": auth_mode,
 		"username": username,
 		"device_id": _id(),
