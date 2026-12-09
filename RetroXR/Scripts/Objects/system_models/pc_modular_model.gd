@@ -1,0 +1,537 @@
+## RetroSystemModelPCModular — the PC built from parts (docs/dev/pc.md, Phase 3).
+##
+## The classic tower (RetroSystemModelPCTower) is one piece: its drives, its sockets and its picture are
+## drawn into the shell and never change. This model is the same case, OPENED: the shell's closed box
+## is replaced by four panels and a side that comes off (a CoverSlots cover on the -X side, the
+## battery door's arrangement), and what is inside is the player's:
+##
+##   BoardSeat   the motherboard, standing on the +X wall (PcPart; its processor, memory and card
+##               sockets are its own);
+##   CdBay, Floppy525Bay, Floppy35Bay   the drives, behind their faces on the front;
+##   HddBay0/1   the hard disks.
+##
+## Everything here is READ, not decided: refresh() turns what is seated into a PcBuild, and the build
+## says what is missing (power_gap: the POST a refused start prints), which options the core runs with
+## (get_forced_core_options), which sockets exist on the back panel (the board's PS/2 pair, each card's
+## outputs: "connectors live on the cards, not the case") and which drives' faces the front shows. The
+## case keeps the front audio jack and the mains inlet, which it always had.
+##
+## A tower with the PANEL ON keeps its insides: nothing in it can be taken out or put in until the
+## panel is off, as a real one. The disc tray, the floppy slots and the eject buttons are the tower's,
+## inherited; a drive missing means its media is refused (accepted_media_kinds) and its face is a blank.
+class_name RetroSystemModelPCModular
+extends RetroSystemModelPCTower
+
+const SEAT_ROOT := "PcSeats"
+const PANEL_SOCKET := "pc_side_panel"
+## The meta the spawn menu leaves on the machine to ask for a prebuilt PC (PcPresets id).
+const PRESET_META := &"pc_preset"
+## How long after the model is built a seated part is still being RESTORED rather than pulled: a plug is
+## dropped from a socket that goes away only after this.
+const SETTLE_SECONDS := 2.0
+
+## Back-panel nodes -> the connector each one is. A node whose connector the build does not offer is hidden
+## and refuses plugs.
+const BACK_CONNECTORS := {
+	"Ps2Keyboard": "ps2_keyboard", "Ps2Mouse": "ps2_mouse",
+	"VgaPort": "vga", "DviOut": "dvi", "DisplayPortOut": "displayport", "MiniDisplayPortOut": "minidisplayport",
+	"LineOut": "line_out",
+}
+
+## What each drive kind draws on the front, by the shell's own node names (the CD's tray is TrayPivot).
+const DRIVE_FACES := {
+	"cd": ["DriveCD", "DriveCDBusy", "DriveCDFrame", "DriveCDJack", "DriveCDVolume"],
+	"floppy35": ["Drive35", "Drive35Door", "Drive35Led"],
+	"floppy525": ["Drive525", "Drive525Led"],
+}
+## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
+const BLANKS := {
+	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.1455, 0.041, 0.003)],
+	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.101, 0.0255, 0.003)],
+	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.1455, 0.041, 0.003)],
+}
+
+## The build changed: a part was seated or pulled, or the panel moved.
+signal build_changed
+
+var _seats: Dictionary = {}              # seat name -> XRToolsSnapZone
+var _build: Dictionary = {}
+var _problems: Array[String] = []
+var _panel_zone: XRToolsSnapZone = null
+var _case_look: Node3D = null
+var _blanks: Dictionary = {}
+var _case_mat: Material = null
+var _settled := false
+var _controller_zones: Array = []
+var _av_ports: Array = []
+var _av_legend: Node = null
+var _eject_btn: VRButton = null
+
+
+func _ready() -> void:
+	super._ready()
+	_open_the_case()
+	_build_seats()
+	_build_panel()
+	get_tree().create_timer(SETTLE_SECONDS).timeout.connect(func() -> void:
+		_settled = true
+		refresh())
+	refresh.call_deferred()
+	# A prebuilt PC (the spawn menu sets `pc_preset` on the machine before it enters the room): its parts are made and
+	# seated once the machine is in the room. A machine a save brings back has no such meta, so nothing is made twice.
+	var host := CoverSlots.host_of(self)
+	if host != null and host.has_meta(PRESET_META):
+		install_preset.call_deferred(str(host.get_meta(PRESET_META)))
+
+
+# ── the open case ───────────────────────────────────────────────────────────────────────────
+
+## Hide the shell's closed box and draw its walls (the shell's own material, so the colour is the tower's), leaving the
+## left side to the cover.
+func _open_the_case() -> void:
+	var shell := get_node_or_null("Shell")
+	var closed := shell.find_child("Case", true, false) as MeshInstance3D if shell != null else null
+	if closed != null:
+		_case_mat = closed.get_active_material(0)
+		closed.visible = false
+	_case_look = Node3D.new()
+	_case_look.name = "OpenCase"
+	add_child(_case_look)
+	var x := PcCaseLayout.CASE_HALF_X
+	var depth := 0.437
+	var mid_z := -0.0015
+	_wall("Floor", Vector3(x * 2.0, 0.006, depth), Vector3(0, 0.003, mid_z))
+	_wall("Roof", Vector3(x * 2.0, 0.006, depth), Vector3(0, PcCaseLayout.CASE_HEIGHT - 0.003, mid_z))
+	_wall("WallRight", Vector3(0.004, PcCaseLayout.CASE_HEIGHT, depth), Vector3(x - 0.002, PcCaseLayout.CASE_HEIGHT * 0.5, mid_z))
+	_wall("WallBack", Vector3(x * 2.0, PcCaseLayout.CASE_HEIGHT, 0.004), Vector3(0, PcCaseLayout.CASE_HEIGHT * 0.5, -0.218))
+	# The drive cage's dark inside, so an empty case reads as a case.
+	var cage := _wall("Cage", Vector3(0.002, 0.30, 0.20), Vector3(x - 0.006, 0.28, 0.12))
+	cage.material_override = _dark()
+
+
+func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = wall_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	if _case_mat != null:
+		mi.material_override = _case_mat
+	else:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.784, 0.745, 0.651)
+		mi.material_override = m
+	mi.position = at
+	_case_look.add_child(mi)
+	return mi
+
+
+func _dark() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.12, 0.12, 0.13)
+	m.roughness = 0.9
+	return m
+
+
+# ── seats ───────────────────────────────────────────────────────────────────────────────────
+
+func _build_seats() -> void:
+	var root := Node3D.new()
+	root.name = SEAT_ROOT
+	add_child(root)
+	_seat(root, "BoardSeat", PcCaseLayout.board_transform(), PcPart.group_of_kind("board"), 0.10)
+	_seat(root, "CdBay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["cd"]), PcPart.group_of_kind("cd"), 0.06)
+	_seat(root, "Floppy525Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy525"]), PcPart.group_of_kind("floppy525"), 0.06)
+	_seat(root, "Floppy35Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy35"]), PcPart.group_of_kind("floppy35"), 0.06)
+	for i in PcCaseLayout.HDD_BAYS.size():
+		_seat(root, "HddBay%d" % i, Transform3D(Basis.IDENTITY, PcCaseLayout.HDD_BAYS[i]), PcPart.group_of_kind("hdd"), 0.06)
+
+
+func _seat(root: Node3D, seat_name: String, at: Transform3D, require: String, reach: float) -> void:
+	var zone := (load("res://addons/godot-xr-tools/objects/snap_zone.tscn") as PackedScene).instantiate() as XRToolsSnapZone
+	zone.name = seat_name
+	# A save keeps what is in it (ScenePersistence: a zone in this group has its occupant recorded as attached).
+	zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
+	zone.snap_require = require
+	zone.grab_distance = reach
+	zone.enabled = false                      # the panel is on until it is off
+	root.add_child(zone)
+	zone.transform = at
+	zone.has_picked_up.connect(_on_seat_filled.bind(seat_name))
+	zone.has_dropped.connect(_on_seat_emptied.bind(seat_name))
+	_seats[seat_name] = zone
+
+
+func seat(seat_name: String) -> XRToolsSnapZone:
+	return _seats.get(seat_name) as XRToolsSnapZone
+
+
+func seat_names() -> Array[String]:
+	var out: Array[String] = []
+	for n: String in _seats:
+		out.append(n)
+	return out
+
+
+func _on_seat_filled(what: Node3D, seat_name: String) -> void:
+	var part := what as PcPart
+	if part != null and not part.parts_changed.is_connected(refresh):
+		part.parts_changed.connect(refresh)
+	print("[PcModular] %s: %s seated in %s" % [get_parent().name if get_parent() != null else name,
+		part.part_id if part != null else what.name, seat_name])
+	refresh()
+
+
+func _on_seat_emptied(seat_name: String) -> void:
+	print("[PcModular] %s emptied" % seat_name)
+	refresh()
+
+
+# ── the side panel ──────────────────────────────────────────────────────────────────────────
+
+func _build_panel() -> void:
+	var host := CoverSlots.host_of(self)
+	if host == null:
+		push_warning("[PcModular] no host to hang the side panel on")
+		return
+	_panel_zone = CoverSlots.on(host).build(PANEL_SOCKET, self, PcCaseLayout.panel_transform(), PcCaseLayout.PANEL_SIZE)
+	_panel_zone.has_picked_up.connect(func(what: Node3D) -> void:
+		_dress_panel(what)
+		_panel_moved())
+	_panel_zone.has_dropped.connect(_panel_moved)
+	_panel_moved.call_deferred()
+
+
+## The panel is plain plastic until it is the case's colour.
+func _dress_panel(what: Node3D) -> void:
+	var mesh := what.get_node_or_null("Mesh") as MeshInstance3D
+	if mesh != null and _case_mat != null:
+		mesh.material_override = _case_mat
+
+
+## Whether the side panel is off: the insides are the player's.
+func panel_off() -> bool:
+	return _panel_zone != null and not _panel_zone.has_snapped_object()
+
+
+func panel_zone() -> XRToolsSnapZone:
+	return _panel_zone
+
+
+func _panel_moved() -> void:
+	var open := panel_off()
+	print("[PcModular] side panel %s" % ("OFF: the insides are open" if open else "on"))
+	for zone: XRToolsSnapZone in _seats.values():
+		zone.enabled = open
+		var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+		if held != null:
+			held.enabled = open
+			held.set_sockets_enabled(open)
+	_apply_open_pointer(open)
+	build_changed.emit()
+
+
+## Open, the case's pointer target leaves the left side clear (a ray would hit its whole box first and the parts inside
+## would never be aimed at); shut, it is the whole box again.
+func _apply_open_pointer(open: bool) -> void:
+	var host := get_parent()
+	var pointer := host.get_node_or_null("PointerArea") as CollisionObject3D if host != null else null
+	if pointer == null:
+		return
+	var whole := pointer.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if whole != null:
+		whole.disabled = open
+	var walls := pointer.get_node_or_null("OpenWalls")
+	if open and walls == null:
+		walls = Node3D.new()
+		walls.name = "OpenWalls"
+		pointer.add_child(walls)
+		var x := PcCaseLayout.CASE_HALF_X
+		for spec: Array in [
+			["Floor", Vector3(x * 2.0, 0.02, 0.44), Vector3(0, 0.01, 0)],
+			["Roof", Vector3(x * 2.0, 0.02, 0.44), Vector3(0, 0.41, 0)],
+			["Right", Vector3(0.02, 0.42, 0.44), Vector3(x - 0.01, 0.21, 0)],
+			["Back", Vector3(x * 2.0, 0.42, 0.02), Vector3(0, 0.21, -0.21)],
+			["Front", Vector3(x * 2.0, 0.42, 0.03), Vector3(0, 0.21, 0.215)],
+		]:
+			var cs := CollisionShape3D.new()
+			cs.name = str(spec[0])
+			var bs := BoxShape3D.new()
+			bs.size = spec[1]
+			cs.shape = bs
+			cs.position = spec[2]
+			walls.add_child(cs)
+	if walls != null:
+		for c: Node in walls.get_children():
+			(c as CollisionShape3D).disabled = not open
+
+
+# ── prebuilt ────────────────────────────────────────────────────────────────────────────────
+
+## Make the parts of a preset and seat them, the panel left ON (a prebuilt PC is shut, as it comes from the shop).
+func install_preset(preset_id: String) -> void:
+	if not PcPresets.has(preset_id):
+		push_warning("[PcModular] no such preset '%s'" % preset_id)
+		return
+	print("[PcModular] prebuilt: %s" % PcPresets.label_of(preset_id))
+	install_build(PcPresets.build_of(preset_id))
+
+
+## Seat a build's parts: the board first, then its processor, memory and cards in the board's own sockets, then the
+## drives in their bays. Whatever the case cannot take (no free socket, a part the catalog lacks) is logged and left out.
+func install_build(build: Dictionary) -> void:
+	var host := CoverSlots.host_of(self)
+	var room: Node = host.get_parent() if host != null else null
+	if room == null:
+		push_warning("[PcModular] install_build with no room to put the parts in")
+		return
+	var board_id := str(build.get("board", ""))
+	if board_id.is_empty():
+		refresh()
+		return
+	var board := _make_part(room, board_id)
+	if board == null:
+		return
+	seat("BoardSeat").pick_up_object(board)
+	_fill(board.socket("Cpu"), _make_part(room, str(build.get("cpu", ""))))
+	var i := 0
+	for id: Variant in build.get("ram", []):
+		_fill(board.socket("Ram%d" % i), _make_part(room, str(id)))
+		i += 1
+	for id: Variant in build.get("cards", []):
+		var card := _make_part(room, str(id))
+		if card == null:
+			continue
+		var placed := false
+		for z: XRToolsSnapZone in board.sockets():
+			if z.name.begins_with("Slot") and not z.has_snapped_object() and z.snap_filter.call(card):
+				z.pick_up_object(card)
+				placed = true
+				break
+		if not placed:
+			print("[PcModular] prebuilt: no free slot for %s; it stays loose" % card.part_id)
+	for id: Variant in build.get("drives", []):
+		var drive := _make_part(room, str(id))
+		if drive == null:
+			continue
+		var bay := _bay_for(drive.kind())
+		if bay == null:
+			print("[PcModular] prebuilt: no free bay for %s; it stays loose" % drive.part_id)
+			continue
+		bay.pick_up_object(drive)
+	_panel_moved()
+	refresh()
+
+
+func _make_part(room: Node, part_id: String) -> PcPart:
+	if part_id.is_empty():
+		return null
+	if not PcPartCatalog.has(part_id):
+		push_warning("[PcModular] prebuilt: no part '%s'" % part_id)
+		return null
+	var part := (load("res://Scenes/Objects/pc/pc_part.tscn") as PackedScene).instantiate() as PcPart
+	part.part_id = part_id
+	part.freeze = true
+	room.add_child(part)
+	var host := CoverSlots.host_of(self) as Node3D
+	if host != null:
+		part.global_position = host.global_position + Vector3(0, 0.3, 0)
+	return part
+
+
+func _fill(zone: XRToolsSnapZone, part: PcPart) -> void:
+	if zone != null and part != null:
+		zone.pick_up_object(part)
+
+
+## The first free bay a drive of this kind goes in.
+func _bay_for(kind: String) -> XRToolsSnapZone:
+	var names: Array = {"cd": ["CdBay"], "floppy35": ["Floppy35Bay"], "floppy525": ["Floppy525Bay"],
+		"hdd": ["HddBay0", "HddBay1"]}.get(kind, [])
+	for n: String in names:
+		var z := seat(n)
+		if z != null and not z.has_snapped_object():
+			return z
+	return null
+
+
+# ── the build ───────────────────────────────────────────────────────────────────────────────
+
+## What is seated, as a PcBuild: the board's own (processor, memory, cards) and the drives in the case.
+func _collect_build() -> Dictionary:
+	var board_zone := seat("BoardSeat")
+	var board := board_zone.picked_up_object as PcPart if board_zone != null and is_instance_valid(board_zone.picked_up_object) else null
+	var build := board.installed_build() if board != null else PcBuild.make()
+	var drives: Array = build["drives"]
+	for seat_name: String in _seats:
+		if seat_name == "BoardSeat":
+			continue
+		var zone: XRToolsSnapZone = _seats[seat_name]
+		var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+		if held != null:
+			drives.append(held.part_id)
+	return build
+
+
+## What the machine is now, and what each part of the case shows because of it.
+func refresh() -> void:
+	if not is_inside_tree():
+		return
+	var was_ok := _problems.is_empty() and not str(_build.get("board", "")).is_empty()
+	_build = _collect_build()
+	_problems = PcBuild.problems(_build)
+	_apply_faces()
+	_apply_connectors()
+	_apply_buttons()
+	print("[PcModular] build: %s -- %s" % [PcBuild.summary(_build),
+		"ready" if _problems.is_empty() else PcBuild.post_message(_problems)])
+	# A machine pulled apart while it runs stops, as a real one would.
+	var host := get_parent()
+	if was_ok and not _problems.is_empty() and host != null and bool(host.get("is_powered_on")) and host.has_method("power_off"):
+		print("[PcModular] %s: a part came out while it ran (%s) -- it stops" % [host.name, ", ".join(PackedStringArray(_problems))])
+		host.call("power_off")
+	build_changed.emit()
+
+
+func current_build() -> Dictionary:
+	return _build.duplicate(true)
+
+
+func problems() -> Array[String]:
+	return _problems
+
+
+## The seated drive of a kind ("cd", "floppy35", "floppy525") or null.
+func drive_part(kind: String) -> PcPart:
+	var seat_name := {"cd": "CdBay", "floppy35": "Floppy35Bay", "floppy525": "Floppy525Bay"}.get(kind, "") as String
+	var zone := seat(seat_name)
+	return zone.picked_up_object as PcPart if zone != null and is_instance_valid(zone.picked_up_object) else null
+
+
+func has_drive(kind: String) -> bool:
+	return drive_part(kind) != null
+
+
+## The front: a seated drive shows the shell's own face, a missing one a blank plate.
+func _apply_faces() -> void:
+	var shell := get_node_or_null("Shell")
+	for kind: String in DRIVE_FACES:
+		var present := has_drive(kind)
+		for node_name: String in DRIVE_FACES[kind]:
+			var n := shell.find_child(node_name, true, false) as Node3D if shell != null else null
+			if n != null:
+				n.visible = present
+		if kind == "cd":
+			_tray_pivot.visible = present
+		if kind == "floppy35" and _eject35 != null:
+			_eject35.set_active(present)
+		if kind == "floppy525" and _latch525 != null:
+			_latch525.set_active(present)
+		_blank(kind).visible = not present
+	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
+	if cd_led != null:
+		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
+
+
+func _blank(kind: String) -> MeshInstance3D:
+	var existing := _blanks.get(kind) as MeshInstance3D
+	if existing != null:
+		return existing
+	var spec: Array = BLANKS[kind]
+	var mi := MeshInstance3D.new()
+	mi.name = "Blank_" + kind
+	var bm := BoxMesh.new()
+	bm.size = spec[1]
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.70, 0.66, 0.58)
+	m.roughness = 0.6
+	mi.material_override = m
+	mi.position = spec[0]
+	add_child(mi)
+	_blanks[kind] = mi
+	return mi
+
+
+## The back panel offers what the build's board and cards bring.
+func _apply_connectors() -> void:
+	var offered := PcBuild.connectors(_build)
+	for node_name: String in BACK_CONNECTORS:
+		var n := get_node_or_null("Back/%s" % node_name) as Node3D
+		_set_connector(n, offered.has(str(BACK_CONNECTORS[node_name])))
+	# The PS/2 zones and the game port: seats 1, 2 (keyboard, mouse) and 3 (the game port, on the sound card).
+	var wanted := ["ps2_keyboard", "ps2_mouse", "game_port"]
+	for i in _controller_zones.size():
+		if i < wanted.size():
+			_set_connector(_controller_zones[i] as Node3D, offered.has(wanted[i]))
+	for port: Variant in _av_ports:
+		_set_connector(port as Node3D, offered.has("composite_out"))
+	if _av_legend != null:
+		(_av_legend as Node3D).visible = offered.has("composite_out")
+
+
+func _set_connector(node: Node3D, on: bool) -> void:
+	if node == null:
+		return
+	node.visible = on
+	if "enabled" in node:
+		node.set("enabled", on)
+	# A card pulled with a lead in it lets the lead go -- but only once the case has settled: a restore seats plugs first.
+	if not on and _settled and node is XRToolsSnapZone and (node as XRToolsSnapZone).has_snapped_object():
+		print("[PcModular] %s is gone: its lead drops" % node.name)
+		(node as XRToolsSnapZone).drop_object()
+
+
+## The eject key is the CD tray's: dead without a CD drive.
+func _apply_buttons() -> void:
+	if _eject_btn != null and is_instance_valid(_eject_btn):
+		var needs_cd := MediaDimensions.is_disc_system(_host_systemid())
+		_eject_btn.set_active(has_drive("cd") if needs_cd else true)
+
+
+# ── the hooks the machine asks ──────────────────────────────────────────────────────────────
+
+func configure_controller_ports(port_zones: Array) -> void:
+	super.configure_controller_ports(port_zones)
+	_controller_zones = port_zones
+
+
+func configure_av_ports(ports: Array) -> void:
+	super.configure_av_ports(ports)
+	_av_ports = ports
+
+
+func configure_av_legend(legend: AvLegend) -> void:
+	super.configure_av_legend(legend)
+	_av_legend = legend
+
+
+func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
+	super.configure_buttons(power_btn, reset_btn, eject_btn)
+	_eject_btn = eject_btn
+
+
+## The media kinds the drives in the case take: no drive of a kind, no media of it (a disc has nowhere to go
+## without a CD-ROM, a floppy without its drive). Nothing seated at all is "none", which no medium is.
+func accepted_media_kinds() -> Array:
+	var out: Array = []
+	if has_drive("cd"):
+		out.append(MediaForm.KIND_DISC)
+	if has_drive("floppy35"):
+		out.append(MediaForm.KIND_FLOPPY)
+	if has_drive("floppy525"):
+		out.append(MediaForm.KIND_FLOPPY_525)
+	if out.is_empty():
+		out.append("none")
+	return out
+
+
+## What the parts pin on the core: the processor, the memory, the video and sound cards. Nothing while the build is
+## incomplete (the machine will not start; power_gap says why).
+func get_forced_core_options() -> Dictionary:
+	return PcBuild.options(_build) if _problems.is_empty() else {}
+
+
+## The POST a machine with a part missing refuses to start with, "" when it is whole.
+func power_gap() -> String:
+	return PcBuild.post_message(_problems)

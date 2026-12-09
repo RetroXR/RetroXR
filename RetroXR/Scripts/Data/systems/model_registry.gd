@@ -123,6 +123,9 @@ const _ROWS: Dictionary = {
 	# only be eighteen places for it to rot.
 	"pc_tower":             {"platform": _COMPUTER_PLATFORMS, "label": "PC Tower",
 		"scene": _SCENES + "pc_tower.tscn"},
+	# The same case opened and EMPTY: the board, drives and disks are parts the player seats (docs/dev/pc.md).
+	"pc_modular":           {"platform": ["dos", "win", "win3x", "win9x"], "label": "PC Tower (build your own)",
+		"scene": _SCENES + "pc_modular.tscn"},
 	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
 	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the
 	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. The 64's

@@ -67,3 +67,45 @@ the ring and the toggle keys are skipped while `ScrollLockCapture.is_suspended()
 `pc_capture_tests` (100 checks, mutation-tested: a swallowed tap, a typed key not spoiling the chord, no `release_all`, no
 re-arming each turn a case red). OWED: a real DOS/Windows session at a desk (the feel of the mouse speed against the OS
 pointer, an actual F3 in a DOS prompt), the ring's look (windowed probe), a headset (not eligible, so nothing changes there).
+
+## Phase 3: the PC built from parts (2026-12-09)
+
+A second tower model, **`pc_modular`** ("PC Tower (build your own)", `RetroSystemModelPCModular`, offered on the dos / win /
+win3x / win9x cards beside the classic `pc_tower`, which stays the DEFAULT and untouched, so saved rooms do not change). It is
+the tower's own shell and sockets with the closed case hidden and replaced by walls, and an empty inside the player fills.
+
+**Data**: `PcPartCatalog` (rows: board / cpu / ram / video / voodoo / sound / cd / floppy35 / floppy525 / hdd; every
+`cpu_type`, `cycles`, `sblaster`, `svga`, `voodoo` value is dosbox_pure's OWN, held to the core's vocabulary by `pc_build_tests`)
+and `PcBuild` (arithmetic: what a set of part ids is, what is missing as a POST message, which core options and which back-panel
+connectors it yields). **Objects**: `PcPart` (a pickable, one scene `pc_part.tscn`, the id picks the body; built in code by
+`PcPartLook` with stable node names so a GLB can replace it later). **Where things go** (`PcCaseLayout`, all in the case's frame):
+the board stands on the +X wall (its up is the case's -X, so the cards stick out toward the open side); `BoardSeat`, `CdBay`,
+`Floppy525Bay`, `Floppy35Bay`, `HddBay0/1` are snap zones under `PcSeats` (group `MOD_ZONE_GROUP`: a save records what is in each);
+the board's own sockets (`Cpu`, `Ram<i>`, `Slot<i>`) are zones under the board part, filtered by `snap_filter` (processor class,
+SIMM or DIMM, ISA or PCI bus, one video and one sound card at most). The side panel is a `PortCover` on the -X side
+(`CoverSlots.on(host).build`); **with it on, every seat and every socket refuses** (`enabled`), and `PcPart.set_sockets_enabled`
+carries that to the parts seated in the board. While it is off the case's pointer box is swapped for wall boxes (`OpenWalls`) so a ray reaches the parts.
+
+**What the build does**: `refresh()` reads the seats into a `PcBuild` after every change. `power_gap()` (new hook on
+`RetroSystemModel`, asked by `RetroSystem.power_on` before the core starts) returns the POST ("no processor, no memory...") and
+the machine does not start; a part pulled while it runs stops it (`[PcModular]` line). `get_forced_core_options()` is the build's
+options once whole, so the core runs with the CPU, memory, video, Voodoo and sound card that are in the case (read at load; a
+change needs a restart as every forced option). `accepted_media_kinds()` is the drives seated: no CD-ROM, no disc; no 3.5"
+drive, no 3.5" floppy. A missing drive's face is a blank plate and its eject key is dead. Connectors live on the cards: the
+board brings the PS/2 pair, a video card its VGA, a sound card line out and the game port; a card pulled drops its lead once the
+case has settled (2 s after it is built, so a restore seats leads first).
+
+`pc_modular_tests` (212 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
+a processor socket that takes anything each turn cases red), `DevTools/models/pc_modular_probe` (windowed; `--build=486|p5|p6`).
+
+**Known estimates and OWED**: every part size and the layout are estimates; the look is primitive boxes. The seats' feel (the
+board's capture distance, 5 cm, against the cards) in a headset; Quest cost; a part seated in netplay is NOT announced (a
+session boots the host's build only if the host spawns the same parts: same limit as a console stand); the classic card spawn
+still makes the classic tower (decision for the owner: make the modular tower the card default and offer prebuilts, Phase 4).
+**Prebuilt PCs** (`PcPresets`, tokens `pc_preset:<preset>:<systemid>`, rows at the top of each PC card's peripherals): `dos` (486DX2-66,
+16 MB, ISA ET4000, SB16), `win3x`, `win9x` (Pentium III 500, 128 MB, S3 Trio64, Voodoo 8 MB, SB16, 8 GB disk) and `bare`. The spawn
+menu sets the `pc_preset` meta on the machine BEFORE it enters the room and the model seats the parts (`install_preset`), the panel
+left ON; a machine a save restores has no meta, so nothing is made twice. The rows hold part ids only, so a preset and the same
+parts built by hand run the same options (`pc_modular_tests preset/`).
+
+Hard disks are objects only so far: how an OS install lands on one is Phase 3.4 (below, when written).

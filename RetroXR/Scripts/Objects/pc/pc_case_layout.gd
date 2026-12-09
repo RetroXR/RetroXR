@@ -1,0 +1,82 @@
+## PcCaseLayout — where the parts of a modular PC sit: the seats on the case, and the sockets on a board.
+##
+## All of it is ARITHMETIC in two frames, kept here so it can be tested and so a detailed model
+## changes numbers, not logic:
+##
+##   case  the tower's own (docs/dev/pc.md): x across (the removable panel is on -X), y up from the
+##         floor 0..0.42, z front-to-back with the FRONT at +Z, the back panel at z = -0.22.
+##   board the board's own: its PCB is the XZ plane with the components on +Y; X is its long side
+##         (0.22 m), Z its depth (0.24 m, the back panel's side is -Z).
+##
+## The board stands against the case's +X wall, its components facing -X, the open side: board +Y is
+## case -X, board X is case up, board Z stays case Z. The processor and the memory fill its +X half
+## (case: the top), the card slots its -X half, so the cards' brackets line up down the back panel.
+class_name PcCaseLayout
+extends RefCounted
+
+# ── the case ────────────────────────────────────────────────────────────────────────────────
+
+const CASE_HALF_X := 0.095
+const CASE_HEIGHT := 0.42
+const CASE_BACK_Z := -0.22
+const CASE_FRONT_Z := 0.229
+
+## Where the board's middle stands, and the turn that stands it up on the +X wall.
+const BOARD_AT := Vector3(0.083, 0.20, -0.09)
+const BOARD_BASIS := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1))
+
+## The removable side panel's box, in the panel's own frame (a PortCover: outer face +Y), and where its
+## middle is in the case with its outer face toward -X.
+const PANEL_SIZE := Vector3(0.435, 0.004, 0.415)
+const PANEL_AT := Vector3(-0.0965, 0.21, 0.0)
+const PANEL_BASIS := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0))
+
+## Bay seats (the drive's middle; its front is +Z, 3 mm behind the bezel so the drive's face does not z-fight the case's own).
+const BAYS := {
+	"cd": Vector3(0.0, 0.3635, 0.131),
+	"floppy525": Vector3(0.0, 0.322, 0.129),
+	"floppy35": Vector3(0.0, 0.242, 0.150),
+}
+## The two hard disk bays, low in the case under the board's front edge.
+const HDD_BAYS: Array[Vector3] = [Vector3(0, 0.030, 0.150), Vector3(0, 0.062, 0.150)]
+
+
+static func board_transform() -> Transform3D:
+	return Transform3D(BOARD_BASIS, BOARD_AT)
+
+
+static func panel_transform() -> Transform3D:
+	return Transform3D(PANEL_BASIS, PANEL_AT)
+
+
+# ── a board ─────────────────────────────────────────────────────────────────────────────────
+
+## The top of a board's PCB, where a socket stands.
+const PCB_TOP := 0.0008
+## Card slots: pitch along the board's X, at this depth (the connector's middle; the bracket is 0.06 behind it).
+const SLOT_PITCH := 0.0203
+const SLOT_X0 := -0.10
+const SLOT_Z := -0.06
+## Memory slots, in the +X half: pitch along X, the stick's long side along Z.
+const RAM_PITCH := 0.013
+const RAM_X0 := 0.098
+const RAM_Z := 0.0
+## The processor socket, between the two.
+const CPU_AT := Vector3(0.020, 0.0, -0.030)
+
+
+static func cpu_socket_at() -> Vector3:
+	return Vector3(CPU_AT.x, PCB_TOP, CPU_AT.z)
+
+
+static func card_slot_at(i: int) -> Vector3:
+	return Vector3(SLOT_X0 + SLOT_PITCH * float(i), PCB_TOP, SLOT_Z)
+
+
+static func ram_slot_at(i: int) -> Vector3:
+	return Vector3(RAM_X0 - RAM_PITCH * float(i), PCB_TOP, RAM_Z)
+
+
+## A memory stick's long side is X in its own frame and a slot's is Z: a quarter turn about Y.
+static func ram_basis() -> Basis:
+	return Basis(Vector3.UP, PI * 0.5)

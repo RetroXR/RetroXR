@@ -2038,6 +2038,12 @@ func power_on() -> void:
 		push_error("RetroSystem: Cannot power on - %s" % media_gap)
 		_announce_disc_gap(media_gap)
 		return
+	# A machine built from parts (the modular PC) that is missing one says so as a POST would.
+	var hardware_gap := _model.power_gap() if _model != null else ""
+	if not hardware_gap.is_empty():
+		push_error("RetroSystem: Cannot power on - %s" % hardware_gap)
+		_announce_disc_gap(hardware_gap)
+		return
 	# A suite with no core installed stands in for one here: the machine comes up as a started core leaves it.
 	if core_start_stand_in.is_valid():
 		core_start_stand_in.call()

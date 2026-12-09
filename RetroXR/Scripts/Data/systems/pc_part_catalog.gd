@@ -69,11 +69,12 @@ const _ROWS := {
 		"cpu_type": "pentium_slow", "cycles": "77000", "size": Vector3(0.050, 0.007, 0.050),
 		"color": Color(0.2, 0.2, 0.22), "accent": Color(0.85, 0.75, 0.3)},
 	"cpu_pii_300": {"kind": "cpu", "label": "CPU: Intel Pentium II 300", "cpu_class": "p6",
-		"cpu_type": "auto", "cycles": "200000", "size": Vector3(0.140, 0.020, 0.065),
+		"cpu_type": "auto", "cycles": "200000", "size": Vector3(0.016, 0.065, 0.140),
 		"color": Color(0.12, 0.12, 0.14), "accent": Color(0.7, 0.7, 0.75)},
 	"cpu_piii_500": {"kind": "cpu", "label": "CPU: Intel Pentium III 500", "cpu_class": "p6",
-		"cpu_type": "auto", "cycles": "500000", "size": Vector3(0.140, 0.020, 0.065),
+		"cpu_type": "auto", "cycles": "500000", "size": Vector3(0.016, 0.065, 0.140),
 		"color": Color(0.12, 0.12, 0.14), "accent": Color(0.7, 0.7, 0.75)},
+	# A Slot 1 cartridge stands on its long edge: 16 mm thick, 65 mm tall, 140 mm long.
 	# ── memory ─────────────────────────────────────────────────────────────────────────────────
 	# Frame: the stick stands up from the board (+Y), its long side along X.
 	"ram_simm_1": {"kind": "ram", "label": "RAM: 1 MB SIMM", "ram_kind": "simm", "mb": 1,

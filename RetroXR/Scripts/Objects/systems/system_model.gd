@@ -570,6 +570,12 @@ func get_forced_core_options() -> Dictionary:
 	return {}
 
 
+## Why this hardware cannot start right now ("" when it can): a PC with no processor, a POST's words. Read by
+## RetroSystem.power_on, which refuses and says it.
+func power_gap() -> String:
+	return ""
+
+
 ## RETRO_JOYPAD bits this hardware has no physical control for, as a mask.
 ## Cleared from the port state before it reaches the core, whatever bound them:
 ## a core is free to hang a hotkey off a button the machine never had, and the

@@ -1,0 +1,301 @@
+## pc_modular_tests — the PC built from parts: the case that opens, the sockets that take the parts, and
+## what a seated build does to the machine (docs/dev/pc.md, Phase 3).
+##
+## Groups:
+##   registry/  the model row, the spawn token and the card rows
+##   parts/     a part builds its body, its sockets and its groups; a board's sockets refuse what does not fit
+##   case/      the panel gates the seats; what is seated is the build; the front follows the drives
+##   gap/       an incomplete machine says what it lacks and will not start; media with no drive is refused
+##   preset/    the prebuilt PCs are whole, spawn with their parts seated and the panel on
+##   save/      a part's record names its part
+##
+## Headless, no core, no ROM.
+##
+##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
+extends "res://Tests/test_suite.gd"
+
+const EXPECTED_CASES := 212
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
+
+var _only := ""
+var _spawned: Array[Node] = []
+
+
+func _ready() -> void:
+	suite_tag = "pcmod"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			_only = a.substr(7)
+	get_tree().create_timer(120.0).timeout.connect(func() -> void:
+		print("[pcmod] TIMED OUT")
+		get_tree().quit(1))
+	if _want("registry"):
+		_group_registry()
+	if _want("parts"):
+		await _group_parts()
+	if _want("case"):
+		await _group_case()
+	if _want("gap"):
+		await _group_gap()
+	if _want("preset"):
+		await _group_preset()
+	if _want("save"):
+		_group_save()
+	if _only.is_empty():
+		_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
+	_finish()
+
+
+func _want(group: String) -> bool:
+	return _only.is_empty() or _only == group
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _part(id: String, at: Vector3 = Vector3.ZERO) -> PcPart:
+	var p := PART_SCENE.instantiate() as PcPart
+	p.part_id = id
+	p.position = at + Vector3(0, 2, _spawned.size() * 0.5)
+	p.freeze = true
+	add_child(p)
+	_spawned.append(p)
+	return p
+
+
+func _pc(systemid: String = "win9x") -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = systemid
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(20)
+	return sys
+
+
+func _model(sys: RetroSystem) -> RetroSystemModelPCModular:
+	return sys.get_model() as RetroSystemModelPCModular
+
+
+## The panel off, as a player lifts it away.
+func _open(m: RetroSystemModelPCModular) -> void:
+	m.panel_zone().drop_object()
+	await _wait(4)
+
+
+func _seat(zone: XRToolsSnapZone, part: Node3D) -> void:
+	zone.pick_up_object(part)
+	await _wait(2)
+
+
+# ── registry/ ─────────────────────────────────────────────────────────────────
+
+func _group_registry() -> void:
+	_ok(SystemModelRegistry.row_for("pc_modular").has("scene"), "registry/pc_modular is a model")
+	for id: String in SpawnCatalog.PC_CARDS:
+		var ids: Array = SystemModelRegistry.rows_for(id).map(func(r: Dictionary) -> String: return str(r.get("id", "")))
+		_ok(ids.has("pc_modular") and ids.has("pc_tower"), "registry/%s offers both towers" % id)
+		_eq(ids[0], "pc_tower", "registry/%s still defaults to the classic tower" % id)
+	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
+	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
+	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
+	for id: String in SpawnCatalog.PC_CARDS:
+		var found := 0
+		for r: Variant in SpawnCatalog.items_for(id):
+			if str((r as Dictionary).get("spawn", "")).begins_with(SpawnCatalog.PC_PART_PREFIX):
+				found += 1
+		_eq(found, PcPartCatalog.ids().size(), "registry/%s card lists every part" % id)
+
+
+# ── parts/ ────────────────────────────────────────────────────────────────────
+
+func _group_parts() -> void:
+	for id: String in PcPartCatalog.ids():
+		var p := _part(id)
+		await _wait(1)
+		_eq(p.kind(), PcPartCatalog.kind_of(id), "parts/%s knows its kind" % id)
+		_ok(p.is_in_group(PcPart.group_of_kind(p.kind())), "parts/%s is in its kind's group" % id)
+		_ok(p.get_node_or_null("Look") != null, "parts/%s has a body" % id)
+	var board := _part("board_486")
+	await _wait(1)
+	_ok(not board.sockets().is_empty(), "parts/a board has sockets")
+	_ok(board.socket("Cpu") != null, "parts/a board has a processor socket")
+	var cpu := board.socket("Cpu")
+	_ok(cpu.snap_filter.call(_part("cpu_486dx33")), "parts/a 486 board takes a 486")
+	_ok(not cpu.snap_filter.call(_part("cpu_pii_300")), "parts/a 486 board refuses a Slot 1 cartridge")
+	var p6 := _part("board_p6")
+	await _wait(1)
+	_ok(p6.socket("Cpu").snap_filter.call(_part("cpu_piii_500")), "parts/a P6 board takes a Pentium III")
+	_ok(not p6.socket("Cpu").snap_filter.call(_part("cpu_486dx33")), "parts/a P6 board refuses a 486")
+	var ram := board.socket("Ram0")
+	_ok(ram.snap_filter.call(_part("ram_simm_4")), "parts/a 486 board takes a SIMM")
+	_ok(not ram.snap_filter.call(_part("ram_dimm_64")), "parts/a 486 board refuses a DIMM")
+	_ok(not cpu.snap_filter.call(_part("ram_simm_4")), "parts/the processor socket refuses memory")
+	# A card goes to its bus, one video card at a time.
+	var isa := ""
+	var pci := ""
+	for n: String in board.sockets().map(func(z: XRToolsSnapZone) -> String: return z.name):
+		if n.begins_with("Slot"):
+			isa = n if isa.is_empty() else isa
+	_ok(not isa.is_empty(), "parts/a board has card slots")
+	_ok(board.socket(isa).snap_filter.call(_part("sound_sb16")), "parts/the first card slot takes a sound card")
+
+
+# ── case/ ─────────────────────────────────────────────────────────────────────
+
+func _group_case() -> void:
+	var sys := await _pc()
+	var m := _model(sys)
+	_ok(m != null, "case/the machine wears the modular model")
+	if m == null:
+		return
+	_ok(m.panel_zone() != null, "case/the case has a side-panel socket")
+	_ok(not m.panel_off(), "case/the panel starts on")
+	for n: String in m.seat_names():
+		_ok(not m.seat(n).enabled, "case/%s refuses parts while the panel is on" % n)
+	_ok(not m.get_node("Shell").find_child("Case", true, false).visible, "case/the shell's closed box is hidden")
+	await _open(m)
+	_ok(m.panel_off(), "case/the panel lifts off")
+	for n: String in m.seat_names():
+		_ok(m.seat(n).enabled, "case/%s takes parts with the panel off" % n)
+	# Put it all in.
+	var board := _part("board_486")
+	await _seat(m.seat("BoardSeat"), board)
+	_eq(m.seat("BoardSeat").picked_up_object, board, "case/the board seats")
+	await _seat(board.socket("Cpu"), _part("cpu_486dx33"))
+	await _seat(board.socket("Ram0"), _part("ram_simm_8"))
+	await _seat(board.socket("Ram1"), _part("ram_simm_8"))
+	var cd := _part("drive_cd")
+	await _seat(m.seat("CdBay"), cd)
+	var b := m.current_build()
+	_eq(b.get("board"), "board_486", "case/the build names the board")
+	_eq(b.get("cpu"), "cpu_486dx33", "case/the build names the processor")
+	_eq(PcBuild.memory_mb(b), 16, "case/two 8 MB sticks make 16 MB")
+	_ok((b.get("drives") as Array).has("drive_cd"), "case/the build lists the CD-ROM")
+	_ok(m.has_drive("cd") and not m.has_drive("floppy35"), "case/the drives seated are the drives it has")
+	# The front follows the drives.
+	var blank_cd := m.get_node_or_null("Blank_cd") as Node3D
+	var blank_f := m.get_node_or_null("Blank_floppy35") as Node3D
+	_ok(blank_cd != null and not blank_cd.visible, "case/a CD-ROM seated: no blank plate over its bay")
+	_ok(blank_f != null and blank_f.visible, "case/no 3.5 inch drive: a blank plate")
+	_ok(m._tray_pivot.visible, "case/a CD-ROM seated shows its tray")
+	# Shut: the parts go quiet.
+	var panel := PortCover.new()
+	panel.socket_id = RetroSystemModelPCModular.PANEL_SOCKET
+	panel.size = PcCaseLayout.PANEL_SIZE
+	add_child(panel)
+	_spawned.append(panel)
+	panel.global_transform = m.panel_zone().global_transform
+	m.panel_zone().pick_up_object(panel)
+	await _wait(3)
+	_ok(not m.panel_off(), "case/the panel goes back on")
+	_ok(not board.socket("Cpu").enabled and not m.seat("CdBay").enabled, "case/shut again, the seats and the board's sockets refuse")
+	# Pulling a part out of an open case changes the build.
+	m.panel_zone().drop_object()
+	await _wait(3)
+	board.socket("Cpu").drop_object()
+	await _wait(2)
+	_ok(str(m.current_build().get("cpu", "x")).is_empty(), "case/a processor pulled is out of the build")
+	_ok(not m.problems().is_empty(), "case/and the machine is missing it")
+
+
+# ── gap/ ──────────────────────────────────────────────────────────────────────
+
+func _group_gap() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	_ok(not m.power_gap().is_empty(), "gap/an empty case has something to say")
+	_ok(m.get_forced_core_options().is_empty(), "gap/an unbuilt machine pins nothing on the core")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_DISC), "gap/with no CD-ROM a disc has nowhere to go")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "gap/with no 3.5 inch drive a floppy has nowhere to go")
+	sys.power_on()
+	_ok(not sys.is_powered_on, "gap/an unbuilt machine does not start")
+	await _open(m)
+	var board := _part("board_p5")
+	await _seat(m.seat("BoardSeat"), board)
+	await _seat(board.socket("Cpu"), _part("cpu_p5_133"))
+	await _seat(board.socket("Ram0"), _part("ram_dimm_32"))
+	var video := _part("video_s3_trio64")
+	var slot := ""
+	for z: XRToolsSnapZone in board.sockets():
+		if z.name.begins_with("Slot") and z.snap_filter.call(video):
+			slot = z.name
+			break
+	_ok(not slot.is_empty(), "gap/a Pentium board has a slot for a video card")
+	await _seat(board.socket(slot), video)
+	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(2)
+	_eq(m.power_gap(), "", "gap/a board with a processor, memory and a video card is whole: %s" % m.power_gap())
+	var o := m.get_forced_core_options()
+	_eq(o.get("dosbox_pure_cpu_type"), "pentium_slow", "gap/a Pentium pins the Pentium core")
+	_eq(o.get("dosbox_pure_memory_size"), "32", "gap/32 MB is pinned")
+	_ok(m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "gap/with a 3.5 inch drive a floppy fits")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_DISC), "gap/and a disc still has nowhere to go")
+
+
+# ── preset/ ───────────────────────────────────────────────────────────────────
+
+func _group_preset() -> void:
+	for id: String in PcPresets.ids():
+		var b := PcPresets.build_of(id)
+		if id == "bare":
+			_ok(not PcBuild.problems(b).is_empty(), "preset/bare is an empty case")
+			continue
+		_eq(PcBuild.problems(b), [], "preset/%s is a whole machine" % id)
+		_ok(PcBuild.options(b).has("dosbox_pure_memory_size"), "preset/%s pins the core" % id)
+	var t := SpawnCatalog.parse_token(PcPresets.token("win9x", "win"))
+	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PRESET, "preset/the token parses as a prebuilt PC")
+	_eq([t.get("preset"), t.get("systemid")], ["win9x", "win"], "preset/the token carries the preset and the card")
+	_eq(PcPresets.default_for("win3x"), "win3x", "preset/Windows 3.x has its own")
+	# A machine asked for the preset the way the spawn menu asks.
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(30)
+	var m := _model(sys)
+	_eq(m.power_gap(), "", "preset/a prebuilt Windows 9x PC is whole: %s" % m.power_gap())
+	_ok(not m.panel_off(), "preset/it comes with the panel on")
+	_ok(m.has_drive("cd") and m.has_drive("floppy35"), "preset/it has its CD-ROM and floppy drive")
+	_ok(m.seat("HddBay0").has_snapped_object(), "preset/it has a hard disk")
+	var o := m.get_forced_core_options()
+	_eq(o.get("dosbox_pure_memory_size"), "128", "preset/128 MB is pinned")
+	_eq(o.get("dosbox_pure_voodoo"), "8mb", "preset/the Voodoo is pinned")
+	for n: String in m.seat_names():
+		_ok(not m.seat(n).enabled, "preset/%s is shut with the panel on" % n)
+	var board := m.seat("BoardSeat").picked_up_object as PcPart
+	_ok(board != null and not board.enabled and not board.socket("Cpu").enabled, "preset/the board and its sockets are shut too")
+	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "preset/a drive in its bay cannot be pulled with the panel on")
+	# The empty one has nothing in it and says so.
+	var bare := SYSTEM_SCENE.instantiate() as RetroSystem
+	bare.model_id = "pc_modular"
+	bare.systemid = "dos"
+	bare.set_meta(RetroSystemModelPCModular.PRESET_META, "bare")
+	bare.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	bare.freeze = true
+	add_child(bare)
+	_spawned.append(bare)
+	await _wait(20)
+	_ok(not _model(bare).power_gap().is_empty(), "preset/the empty case is missing everything")
+
+
+# ── save/ ─────────────────────────────────────────────────────────────────────
+
+func _group_save() -> void:
+	var sp := ScenePersistence.new()
+	var part := _part("hdd_2gb")
+	_eq(sp._pc_part_fields(part, {}).get("part_id"), "hdd_2gb", "save/a part's record names it")
+	var back := sp._load_pc_part({"part_id": "hdd_2gb"}) as PcPart
+	_ok(back != null and back.part_id == "hdd_2gb", "save/a record brings the part back")
+	_ok(sp._load_pc_part({"part_id": "no_such_part"}) == null, "save/a part no catalog has is dropped")
+	if back != null:
+		back.free()

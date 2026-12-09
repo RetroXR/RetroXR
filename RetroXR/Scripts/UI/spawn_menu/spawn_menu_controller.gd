@@ -39,6 +39,7 @@ const PS2_MULTITAP_SCENE    := preload("res://Scenes/Objects/controllers/playsta
 # A wireless receiver for one real gamepad — plugged into a port instead of held.
 const PAD_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/pad_receiver.tscn")
 const CONSOLE_STAND_SCENE   := preload("res://Scenes/Objects/stands/console_stand.tscn")
+const PC_PART_SCENE         := preload("res://Scenes/Objects/pc/pc_part.tscn")
 # The same dongle for the real keyboard and mouse. VR only — see spawn_view.
 const KEYBOARD_RECEIVER_SCENE := preload("res://Scenes/Objects/controllers/keyboard_receiver.tscn")
 const MOUSE_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/mouse_receiver.tscn")
@@ -1716,6 +1717,20 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			var stand := CONSOLE_STAND_SCENE.instantiate() as ConsoleStand
 			stand.stand_id = parsed["stand_id"]
 			_deliver(capture, variant, stand, "console_stand")
+			return
+		# A prebuilt PC: the modular tower, told which preset to seat once it is in the room (its model does that).
+		SpawnCatalog.TokenKind.PC_PRESET:
+			var pc := SYSTEM_SCENE.instantiate() as RetroSystem
+			pc.systemid = parsed["systemid"]
+			pc.model_id = "pc_modular"
+			pc.set_meta(RetroSystemModelPCModular.PRESET_META, parsed["preset"])
+			_deliver(capture, variant, pc, "system")
+			return
+		# A part of a PC: its id BEFORE it enters the tree, where it builds its body from it.
+		SpawnCatalog.TokenKind.PC_PART:
+			var pc_part := PC_PART_SCENE.instantiate() as PcPart
+			pc_part.part_id = parsed["part_id"]
+			_deliver(capture, variant, pc_part, "pc_part")
 			return
 		# An AC adapter, its id and its region's model BEFORE it enters the tree: it
 		# builds its body, its plugs and its cords from them in _ready.
