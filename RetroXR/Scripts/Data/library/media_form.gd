@@ -106,6 +106,25 @@ static func row_kind(systemid: String, ext: String) -> String:
 	return str((EXTENSIONS.get(systemid, {}) as Dictionary).get(ext, ""))
 
 
+## The kinds this system's rows name (a mod's and the game's), each once.
+static func kinds_of(systemid: String) -> Array[String]:
+	var out: Array[String] = []
+	for table: Dictionary in [EXTENSIONS.get(systemid, {}), _mod_rows.get(systemid, {})]:
+		for kind: Variant in table.values():
+			if not out.has(str(kind)):
+				out.append(str(kind))
+	return out
+
+
+## The key a library matches a game's file by: its name without the extension, and, on a
+## system whose games are more than one kind, the kind its extension names ("frogger
+## (usa, europe)|cart"), so a cartridge and a disk of one name are two files, never one
+## standing in for the other. An extension no row names (a server's .zip) keys by name.
+static func match_key(systemid: String, stem: String, ext: String) -> String:
+	var kind := row_kind(systemid, ext.to_lower()) if has_rows(systemid) else ""
+	return stem.to_lower() if kind.is_empty() else "%s|%s" % [stem.to_lower(), kind]
+
+
 ## Whether this system's games can be more than one kind (it has a row).
 static func has_rows(systemid: String) -> bool:
 	return EXTENSIONS.has(systemid) or _mod_rows.has(systemid)

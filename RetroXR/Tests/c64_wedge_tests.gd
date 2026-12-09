@@ -18,7 +18,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 37
+const EXPECTED_CASES := 43
 const SCENE := "res://Scenes/Objects/system_models/c64_wedge.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -46,10 +46,29 @@ func _ready() -> void:
 		print("[c64w] FAIL  timed out")
 		get_tree().quit(1))
 	_registry()
+	_library_match()
 	await _keys()
 	await _system()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
+
+
+## A RomM file finds its own downloaded file, never another medium's of the same name: the
+## .nib row showed, and launched, Frogger's .crt (both "Frogger (USA, Europe)").
+func _library_match() -> void:
+	var crt := {"path": "c64/Frogger (USA, Europe).crt", "label": "Frogger (USA, Europe)"}
+	var d64 := {"path": "c64/Viking Raider (USA, Europe).d64", "label": "Viking Raider (USA, Europe)"}
+	var local := {
+		MediaForm.match_key("c64", "Frogger (USA, Europe)", "crt"): crt,
+		MediaForm.match_key("c64", "Viking Raider (USA, Europe)", "d64"): d64,
+	}
+	var stem := "frogger (usa, europe)"
+	_eq(SpawnMenuSpawnView._local_for("c64", local, stem, "crt"), crt, "match/the .crt row finds the .crt")
+	_eq(SpawnMenuSpawnView._local_for("c64", local, stem, "nib"), {}, "match/the .nib row does not take the .crt")
+	_eq(SpawnMenuSpawnView._local_for("c64", local, stem, "bin"), crt, "match/a .bin row is a cartridge: it may")
+	_eq(SpawnMenuSpawnView._local_for("c64", local, "viking raider (usa, europe)", "crt"), {}, "match/a cart row does not take the .d64")
+	_eq(SpawnMenuSpawnView._local_for("c64", local, stem, "zip"), crt, "match/a .zip names no medium: it takes the file of its name")
+	_eq(SpawnMenuSpawnView._local_for("snes", {"mario": crt}, "mario", "sfc"), crt, "match/a system of one medium keys by name as before")
 
 
 func _wait(frames: int) -> void:

@@ -2294,7 +2294,8 @@ func _rebuild_romm_rows_now() -> void:
 			# falling back to basename matching.
 			var cached_path := str(cached_by_rom.get(romm_catalog.rom_id_at(i), ""))
 			var local: Dictionary = {"path": cached_path, "label": label} \
-				if not cached_path.is_empty() else local_by_name.get(key, {})
+				if not cached_path.is_empty() else _local_for(systemid, local_by_name, key,
+					romm_catalog.fs_ext_at(i) if fast else str(romm_catalog.row(i).get("fs_name", "")).get_extension())
 			if not local.is_empty():
 				matched[key] = true
 				matched[RomLibrary.content_stem(str(local.get("path", ""))).to_lower()] = true
@@ -2436,11 +2437,44 @@ func _local_by_name(systemid: String) -> Dictionary:
 		return figs
 	# Same-stem collisions are resolved by RomLibrary: a manifest beats its tracks,
 	# and a real game beats a save or savestate that happens to sit beside it.
-	var by_name := RomLibrary.index_by_basename(
-		RomLibrary.scan_roms(systemid, [] as Array[String]),
-		CoreInfoDatabase.extensions_for_systemid(systemid))
-	_local_scan_cache[systemid] = by_name
-	return by_name
+	var exts := CoreInfoDatabase.extensions_for_systemid(systemid)
+	var scanned := RomLibrary.scan_roms(systemid, [] as Array[String])
+	if not MediaForm.has_rows(systemid):
+		var by_name := RomLibrary.index_by_basename(scanned, exts)
+		_local_scan_cache[systemid] = by_name
+		return by_name
+	# A system whose games are more than one kind (the C64: Frogger's .crt and .nib share a
+	# name): one index per kind, keyed MediaForm.match_key, so neither file stands in for the
+	# other -- the .nib's row showed, and launched, the .crt.
+	var by_kind: Dictionary = {}
+	for rom: Dictionary in scanned:
+		var kind := MediaForm.row_kind(systemid, str(rom["path"]).get_extension().to_lower())
+		if not by_kind.has(kind):
+			by_kind[kind] = [] as Array[Dictionary]
+		(by_kind[kind] as Array[Dictionary]).append(rom)
+	var keyed: Dictionary = {}
+	for kind: String in by_kind:
+		var idx := RomLibrary.index_by_basename(by_kind[kind] as Array[Dictionary], exts)
+		for stem: String in idx:
+			keyed[stem if kind.is_empty() else "%s|%s" % [stem, kind]] = idx[stem]
+	_local_scan_cache[systemid] = keyed
+	return keyed
+
+
+## The local file a server entry `stem`.`ext` is: by its kind as well as its name on a system
+## whose games are more than one kind (MediaForm.match_key). A server file no row names (a
+## .zip, unpacked here to Game.d64) takes the local file of its name of whatever kind.
+static func _local_for(systemid: String, local_by_name: Dictionary, stem: String, ext: String) -> Dictionary:
+	var key := MediaForm.match_key(systemid, stem, ext)
+	if local_by_name.has(key) or key == stem.to_lower() and not MediaForm.has_rows(systemid):
+		return local_by_name.get(key, {})
+	if key != stem.to_lower():
+		return {}
+	for kind: String in MediaForm.kinds_of(systemid):
+		var hit: Dictionary = local_by_name.get("%s|%s" % [stem.to_lower(), kind], {})
+		if not hit.is_empty():
+			return hit
+	return local_by_name.get(stem.to_lower(), {})
 
 
 ## Mint a blank pack into the broadcast folder and show it straight away.
