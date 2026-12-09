@@ -145,6 +145,8 @@ const MEDIA_ALBUM    := 0xF0025   # md-album           -- an album / Albums
 const MEDIA_PLAYLIST := 0xF0CB8   # md-playlist_music  -- a playlist / Playlists
 const MEDIA_SONG     := 0xF0387   # md-music_note      -- a song
 const MEDIA_FOLDER   := 0xF024B   # md-folder          -- any other container
+const POSTER         := 0xF02E9   # md-image           -- hang a server's picture as a poster
+const BACKDROP       := 0xF02EA   # md-image_area      -- its wide backdrop
 const LOCATE    := 0xEE2B    # fa-bell_concierge  — point me at it (SCENE > Objects)
 
 ## md-numeric_N_box by disc number. A table, not arithmetic: the font's run is
