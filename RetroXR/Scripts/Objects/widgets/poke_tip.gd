@@ -51,6 +51,9 @@ const FACE_INSET := 0.0015
 ## Contact shadow on the surface. Under the cone's own base radius so it reads as
 ## a fingertip's footprint, not a second object.
 const DISC_RADIUS := 0.005
+## A held stylus's point is far finer than a fingertip, so its contact is a small
+## OPAQUE dot (1.5 mm across) rather than the translucent fingertip footprint.
+const STYLUS_DISC_SCALE := 0.15
 
 ## The Controllers-mode nib. Its APEX sits exactly on this node's origin, so what
 ## you see is the point every widget tests against, and its base runs back toward
@@ -460,8 +463,11 @@ func _apply_disc(apex: Vector3) -> void:
 	_disc.visible = _blend > 0.02
 	if not _disc.visible:
 		return
-	_disc_mat.albedo_color = Color(0.6, 0.9, 1.0, _blend * 0.55)
+	var stylus: bool = held_tool(get_parent()) != null
+	# A stylus dot is opaque once landed; only its arrival and lift-off fade.
+	_disc_mat.albedo_color = Color(0.6, 0.9, 1.0, _blend if stylus else _blend * 0.55)
+	var s: float = STYLUS_DISC_SCALE if stylus else 1.0
 	var n: Vector3 = _claim_normal
 	var ref: Vector3 = Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP
 	var dx: Vector3 = ref.cross(n).normalized()
-	_disc.global_transform = Transform3D(Basis(dx, n, n.cross(dx)), apex)
+	_disc.global_transform = Transform3D(Basis(dx * s, n, n.cross(dx) * s), apex)
