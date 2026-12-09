@@ -439,6 +439,15 @@ func _art() -> void:
 	var dimg := Image.load_from_file(disc_file)
 	_eq(Vector2i(dimg.get_width(), dimg.get_height()), Vector2i(RemoteArt.DISC_SIDE, RemoteArt.DISC_SIDE), "art/ square")
 
+	# The pictures of one build are fetched once, not once a disc: the show's logo and backdrop for every disc of a season set.
+	var six := []
+	for n in 6:
+		six.append({"path": "jellyfin://video/Q%d" % n, "seconds": 9000.0, "title": "%d. Long" % (n + 1), "season": 1, "episode": n + 1})
+	var before_six := srv.heads.size()
+	var many: Array[Dictionary] = await RemoteCarriers.build(self, dvd_season, MediaSplitter.DVD, six)
+	var logos := srv.heads.slice(before_six).filter(func(h: String) -> bool: return h.contains("/Items/S2/Images/Logo"))
+	_ok(many.size() >= 3 and logos.size() <= 1, "speed/ the show's logo is fetched once for all %d discs, not once each" % many.size(), str(logos.size()))
+
 	# A stream the player keeps: its manifest and pictures are written into the library folder, where the tab lists them.
 	var kept_root := "user://jf_kept_library"
 	var kept: Array[Dictionary] = await RemoteCarriers.build(self, dvd_season, MediaSplitter.DVD,
