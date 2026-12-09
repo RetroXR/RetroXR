@@ -18,6 +18,8 @@ class_name SpawnMenuSpawnView
 extends Control
 
 signal spawn_requested(type: String)
+## A coin's row asked for as a stack in the hand: its token (its design in it, as spawn_requested has it) and how many.
+signal spawn_stack_requested(type: String, count: int)
 ## `options` is what the hold sub-menu forced -- "shell_preset" or "shell_color",
 ## "body_region" -- and empty for a plain click.
 signal spawn_cartridge_requested(rom_path: String, game_label: String, systemid: String,
@@ -933,6 +935,8 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 				func(v: String) -> String: return SpawnCatalog.spawn_token(systemid, item, v))
 		else:
 			btn.pressed.connect(spawn_requested.emit.bind(token))
+		if is_coin_token(token):
+			_add_stack_buttons(btn, systemid, item, token)
 		# A unit whose firmware is not installed still spawns; the row says what
 		# power-on will ask for, small and red under its name.
 		var missing := str(item.get("missing", ""))
@@ -4361,6 +4365,8 @@ func _as_spawn_tile(btn: Button) -> void:
 		btn.tooltip_text = note_text
 
 	var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+	# (here as well as at the end: a tile with no picture to make is finished here)
+	_place_stack_buttons(btn)
 	if token.is_empty() or _thumbs == null:
 		return
 	# What the loading screen calls it while its preview is baked (prebuild).
@@ -4426,6 +4432,79 @@ func _as_spawn_tile(btn: Button) -> void:
 		if art.is_visible_in_tree() and art.texture == null:
 			art.texture = _thumbs.get_or_request_token(now.call(), _bake_shipped)
 			blank.visible = art.texture == null)
+	_place_stack_buttons(btn)
+
+
+## The sizes a coin's row offers as a stack in the hand, and the node each button is ("Stack5", "Stack10").
+const COIN_STACKS: Array[int] = [5, 10]
+const STACK_BUTTON := Vector2(46, 34)
+
+
+## A coin's row (SpawnCatalog: the token, the quarter, the 100 yen coin, a mod's "coin:<kind>").
+static func is_coin_token(token: String) -> bool:
+	return token == "arcade_token" or token == "coin_us_quarter" or token == "coin_jp_100yen" \
+		or token.begins_with(ArcadeCoins.MOD_SPAWN_PREFIX)
+
+
+## "5" and "10" at the bottom of a coin's row: that many of it, stacked, in the hand (the owner, 2026-12-08: "add a button
+## label 5 and 10 on the bottom of coins to spawn 5 or 10 coins in stack thag are held"). Buttons of their own INSIDE the
+## row's: a press on one is theirs and never the row's (a child that stops the pointer), so the row still gives one coin
+## and, held, its designs. The stack is of the design the row shows.
+func _add_stack_buttons(btn: Button, systemid: String, item: Dictionary, token: String) -> void:
+	var i := 0
+	for n: int in COIN_STACKS:
+		var b := Button.new()
+		b.name = "Stack%d" % n
+		b.text = str(n)
+		b.tooltip_text = "A stack of %d in your hand" % n
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = STACK_BUTTON
+		b.add_theme_font_size_override("font_size", 20)
+		var plate := MenuStyle.rounded(Color(0.05, 0.055, 0.07, 0.72), 8)
+		var lit := MenuStyle.rounded(MenuTheme.color(&"accent"), 8)
+		b.add_theme_stylebox_override("normal", plate)
+		b.add_theme_stylebox_override("hover", lit)
+		b.add_theme_stylebox_override("pressed", lit)
+		btn.add_child(b)
+		# As a row (no tiles): at its right-hand end, side by side. _as_spawn_tile moves them. By offsets from the
+		# anchors, not a position: the row has no size yet, and a position is turned into offsets against the size it has.
+		b.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		b.offset_right = -18.0 - (STACK_BUTTON.x + 10.0) * (COIN_STACKS.size() - 1 - i)
+		b.offset_left = b.offset_right - STACK_BUTTON.x
+		b.offset_top = -STACK_BUTTON.y * 0.5
+		b.offset_bottom = STACK_BUTTON.y * 0.5
+		# What stands in the tile flies out to the hand, as for a press on the tile itself.
+		b.button_down.connect(func() -> void:
+			var stage := _spawn_stage_for(btn)
+			if stage != null:
+				stage.note_press(btn))
+		b.button_up.connect(func() -> void:
+			if not b.is_hovered():
+				MenuTileStage.forget_press(btn))
+		b.pressed.connect(func() -> void:
+			var colors: Array = item.get("variants", [])
+			var asked := token if colors.is_empty() \
+				else SpawnCatalog.spawn_token(systemid, item, _row_default(_default_key(systemid, token), colors))
+			spawn_stack_requested.emit(asked, n))
+		i += 1
+
+
+## The stack buttons of a row that is now a tile: in the picture's bottom corners, on the name's top edge, over everything
+## else in the tile.
+func _place_stack_buttons(btn: Button) -> void:
+	var i := 0
+	for n: int in COIN_STACKS:
+		var b := btn.get_node_or_null("Stack%d" % n) as Button
+		if b == null:
+			continue
+		btn.move_child(b, -1)
+		var right := i == COIN_STACKS.size() - 1
+		b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if right else Control.PRESET_BOTTOM_LEFT)
+		b.offset_left = -8.0 - STACK_BUTTON.x if right else 8.0
+		b.offset_right = b.offset_left + STACK_BUTTON.x
+		b.offset_bottom = -SPAWN_TILE_NAME - 2.0
+		b.offset_top = b.offset_bottom - STACK_BUTTON.y
+		i += 1
 
 
 ## A token's picture was baked: show it on every tile that stands for it.

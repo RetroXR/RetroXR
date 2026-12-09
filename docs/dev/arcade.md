@@ -212,7 +212,8 @@ hand, a ray), the shell follows the box: toward it at the speed its distance all
 in over 30 ms when near, never faster than it can stop from, 3 m/s at most), its speed
 changed by `MAX_CARRY_ACCEL` (8 m/s2) at most, and turned with a 30 ms critically damped
 response capped at 12 rad/s, so a wall never crosses a coin between two steps; seated in a
-snap zone it is sent the box's own pose. It extends outward by its recent corner travel (four
+snap zone it is eased the same way since 2026-12-08 (see "The shell eases into a seat too")
+and is the box's own pose once it has arrived. It extends outward by its recent corner travel (four
 times the step plus two coin thicknesses, at least 20 mm). There is no lid. CCD on coins
 in a frozen box stalled their contact motion in this case; it is disabled there and
 restored on spill or box release. The shell is top-level with `sync_to_physics` ON, so
@@ -246,46 +247,203 @@ coins' bodies are at. Abrupt stops can legitimately throw coins out of the open 
   it trails by about v2 / 12.8 (8 cm at 1 m/s, 18 cm at 1.5 m/s) and arrives a few tenths
   of a second after a fast move ends. Translation can no longer throw a coin out; tipping
   the box still pours them. The turn is not limited this way (a tilt must pour at once).
-- **A held box passes through the room; its coins meet it, and push nothing
-  (`HELD_COIN_LAYER`).** They are room bodies driven by a shell that cannot be stopped, so
-  on their own layers whatever stood in their way gave, and a cabinet weighs 1 kg: a tray
-  of thirty pulled straight out of a NAOMI Universal, an Aero City or a Blast City moved
-  the cabinet 19 to 78 mm, and moved through a cabinet's deck or side, 60 to 115 mm (the
-  owner: "why do i see the the coins and coin box 'push' the cabinet depending on where i
-  move it"; an empty tray moved nothing). Making them pass through the room with the tray
-  was tried and is NOT wanted (the owner: "the coins should have collision just like any
-  other object"). **The engine's contacts are one-way when one body's mask has the other's
-  layer and not the reverse**: the body that is not seen is immovable in that contact (the
-  Jolt module's `_try_override_collision_response`; `HeldObjectPhysics`' header says only
-  that the contact exists). So while its box is held (in a hand, on a ray, or seated in a
-  cabinet that is itself carried) a coin in the tray is on a layer no body's mask has,
-  XRPickable (19: a hand's grab area finds it there) and the tray's, and its mask stays its
-  own. Out of the tray it is on its own layer again that tick.
-  - **What blocks a coin scrapes it out of the tray**, and the shell is done with it until
-    the box is put down or seated (`_scraped`: it would run the coin over again and push
-    it, the room's now, into whatever scraped it out). A 1 kg block in a carried tray's
-    path: 0.0 mm (298 mm on the coins' own layer). A coin is scraped out when its MIDDLE
-    is `SCRAPE_DEPTH` (8 mm) past a wall or the floor of the shell under the rim (over
-    the rim it was thrown or poured, and is left alone); it is stopped then, and held to
-    1 m/s for 0.3 s (`SCRAPE_SETTLE`), and a coin still in the tray to 3 m/s against the
-    shell. **This is rough, and cannot be made fine**: Jolt lets two bodies overlap by
-    20 mm before it does anything, and a coin is 25 mm across, so a free coin under a
-    pile's weight stands up to 15 mm into a wall (measured, a 675 degrees/s spin) and no
-    smaller depth tells a coin that is held back from one that is not (a rule at 5 mm of
-    the disc let 27 of 60 free coins out through the wall of a spinning tray). The coins
-    a block holds back are a pile pressed between it and the wall, and let go they sprang
-    apart: without the limits two of sixty left at 13 m/s and landed 5 m away.
-  - **Near a slot the box fits, its coins do not meet that slot's cabinet at all**
-    (`HOME_REACH` and the tray's own length, measured from the SHELL, where the coins are;
-    its slot's cabinet always while seated). A model cabinet's collision stands within a
-    millimetre or two of its box (18 to 28 of 30 seated coins were in contact with it, at
-    rest) and in places across the way the box comes out by: one-way alone, a Blast City
-    scraped 4 of 30 out of a straight pull; measured from the box, an Aero City 2.
-  - **Do not tell a blocked coin by its contacts.** `get_colliding_bodies()` counts what is
-    within Jolt's 2 cm of speculative contact, which is every coin over a cabinet's shelf.
+- **A held box passes through the room, and so do the coins in it (2026-12-08).** The
+  owner: "sometimes the coins fall through the wall of the box alot", while carrying a box
+  or setting it down; asked what a held box's coins should do where the box passes through
+  a table or a cabinet, "Coins stay in the box". While its box is held (in a hand, on a
+  ray, seated in a cabinet that is itself carried, or still on its way into a seat) a coin
+  in the tray is on `HELD_COIN_LAYER` (a layer no body's mask has: XRPickable, 19, where a
+  hand's grab area finds it, and the tray's, by which the tray's coins meet each other)
+  with the mask `HELD_COIN_MASK`, the tray's layer alone: it meets the shell and the other
+  coins in the tray and nothing of the room. Over the rim (`RIM_CLEAR`, 4 mm) or out of the
+  tray it has its own layer and mask again on that tick, so a poured coin lands on the
+  table under it.
+  - **What this replaced.** From 2026-11-17 the held coins met the room one-way (pushed by
+    it, pushing nothing: the owner then, "the coins should have collision just like any
+    other object") and whatever blocked one scraped it out through the tray's sheet at a
+    rough 8 mm rule. A hand in a headset is stopped by nothing, so nearly every set-down
+    dips the tray into the table top. `DevTools/models/arcade_cash_leak_probe`, before:
+    `dip` (let go 1 to 6 cm into a table) lost 30 of 30 and 60 of 60, pushed up and out
+    over the rim; `brush` (carried through a block as high as the tray's middle) lost 22 of
+    30 and 56 of 60 through the wall. After: 0 on all fourteen legs at 30 and at 60 coins.
+    The scrape rule, its settle limits and the look for a nearby slot's cabinet
+    (`HOME_REACH`) are gone; a SEATED box's coins still do not meet their own cabinet
+    (`_home`), whose collision stands within a millimetre or two of the box.
+  - **Let go in a table, the box is lifted out onto it (`_let_go`).** On the box's
+    `dropped`, before `HeldObjectPhysics`' escape looks: `HeldObjectPhysics.lift_out`, asked
+    with the tray's whole bounds as one solid (its floor alone is a sheet, and the way out
+    of a thick top is then as likely down), a support, upward, no further than the tray is
+    tall. The coins come with it at the hold's end (`_hand_off`). Without it a box let go
+    6 cm into a wide top was stepped 60 cm toward the player, still buried, and thrown out
+    by the solver with its coins.
+  - **A loose box that is PUT somewhere takes its coins (`_jump_coins`).** Its own walls
+    hold them only while it moves as a body does. Moved more than 3 cm in a tick and more
+    than twice what its speed accounts for (the escape's step out of world geometry, a
+    fallen box brought back), its coins go with it as they lie.
+  - **The shell eases into a seat too.** Until 2026-12-08 a seated shell was sent the box's
+    own pose. A slot takes a box let go near it in one tick: 6 cm under its seat, the
+    shell's floor came up through the pile and threw all thirty out (the probe's `seat`
+    leg). Held either way, the shell is eased after the box (`_ease_to`); on the box, at
+    rest, it IS the box's pose (`ARRIVED`), and the coins ignore the room until it is.
   - **`DevTools/models/arcade_cash_cabinet_probe`** is the only check on a MODEL cabinet (a
     suite boots with no mods): it stands the installed NAOMI Universal (or `--model=`) on a
-    floor, banks thirty coins and pulls the box out. All three read 0.0 mm and 30 of 30.
+    floor, banks thirty coins and pulls the box out.
+- **A coin that comes to lie in a tray is that tray's (`adopt`, 2026-12-08).** Until then
+  only the coins a slot banked were. The quarters and the yen are spawned loose, and one
+  dropped into a box by hand lay there as the room's: not counted or saved, drawn on its
+  body (which trails the drawn tray with the shell, so it showed through the tray's wall)
+  and left where the shell had trailed when the carry ended (the probe's `hand_coins`: 3
+  of 30 and 9 of 30 outside the box). `watch()` (4 Hz) and the start of every hold take
+  every loose `ArcadeToken` that is not in a hand, not held still (a return cup's), under
+  the rim inside the walls (`_lies_in`), and not another container's (`_owners`, by the
+  coin's id: a cup stood in a pail). `cash_coins` and `cash_kinds` follow, so a save keeps
+  them; one taken out or poured out leaves the count as before.
+- **Round containers (`_round`).** `configure(tray, inner, round, steel)` with `round =
+  {r0, r1, y0, y1, sides}` (the inside radius at the floor and at the rim, the inside floor
+  and the rim, in the tray's frame with its axis +Y through the origin) makes the shell a
+  disc and `sides` flat walls down the taper (`round_parts`, static: the container's own
+  body wears the same parts). The walls' inner faces are INSIDE the round wall, their
+  corners on it, so a coin against one never stands through what is drawn. `_near` and
+  `_lies_in` are radial for a round one and the tray's bounds for a box.
+- **The container holds its coins by rule, not only by its walls (`_contain`, 2026-12-09).**
+  The owner, with the buckets in hand: "i'm still seeing a lot of coins fall through the cups
+  and pails as i drop it on a table. is there a better approach here?". A coin is a 3 mm disc
+  and a wall a few millimetres of collision: a container that lands at speed, or is thrown,
+  moves further in a tick than either is thick, and the solver finds the coin on the far
+  side. `DevTools/models/arcade_coin_bucket_drop_probe` (eight legs, cup and pail: dropped
+  from 5 cm, 30 cm and 1 m, set down fast, tossed along the table, let go tilted, let go
+  mid-swing, slammed down) lost 182 coins through walls and
+  floors before, 0 after. Every physics tick, after the shell is placed, each coin known to
+  be inside (`_inside`: it lay under the rim within the walls, `_lies_in`) is measured
+  against the inner faces in the tray's frame, by its real outline (`_reach`: a disc with
+  the body's bevel, at whatever angle it lies), the floor and the walls (the taper for a
+  round one):
+  - going OUT through a face faster than 5 cm/s and more than 1 mm in, or deeper than a pile
+    rests (`CONTAIN_DEEP`, 7 mm, or its middle in the face, whichever is less): the body is
+    put back on the face and loses its speed into it;
+  - resting in a face by less than that: the body is LEFT (moving it every tick kept a full
+    pail awake), and the coin is DRAWN on the face (`_nudge`, added to the mesh's offset in
+    `_draw_coins`).
+  A coin stops being inside over the rim (`RIM_CLEAR`) or out of reach (`CONTAIN_REACH`,
+  8 cm: one carried off in a hand, or put somewhere by a test). The rule holds whether the
+  container is held, loose or falling, so it is also why the coins stay in when it is shaken.
+- **Why a coin was drawn through the floor: Jolt's penetration slop.** The owner: "it will
+  visually clip through sometimes here, is this because of penetration slop?" Yes. Jolt lets
+  two bodies rest up to 2 cm into each other before it pushes them apart (the project sets
+  no other value), and under a pile's weight a 3 mm coin rests a millimetre or more into the
+  shell's floor. Lowering the slop for the whole game was measured and not taken (every
+  stack and seat in the room rests on it; `project.godot` is as it was). The coin is drawn
+  on the face instead (`_nudge`): on `arcade_coin_squirm_probe` no coin is drawn more than
+  0.6 mm through a floor or a wall.
+- **A coin ignores the room only while it is INSIDE (`_inside`), not while it is near.**
+  Until 2026-12-09 the held mask went by `_near` (in the tray's bounds with a margin). A
+  coin poured over the rim of a held container close above a table was still "near" as it
+  reached the table top, met nothing, fell through the floor, was brought back by
+  `HeldObjectPhysics`' fall recovery and fell again: most likely the owner's "coins
+  cointiniously falling in a loop" (not reproduced under the old rule; the suite's low pour
+  passes either way). A coin past the rim is the room's on that tick (`_over_mouth` keeps
+  the COUNT for one standing in the mouth).
+- **A full container falls asleep.** The owner, of a pail with a few hundred coins in it:
+  "they tend to squirm around a bit when its rather tight in there". Three causes, none of
+  them a physics parameter: the shell's pose was sent to the physics server every tick
+  whether it had moved or not, which wakes every body on it (a held pile never slept; now
+  only a changed pose is sent, `_sync`); the first containment measured a square-edged disc
+  against a beveled body and corrected resting coins by a fraction of a millimetre every
+  tick; and a coin dropped into a loose container was not its coin until the 4 Hz `watch`,
+  by when it could be part-way through the floor (a mouth `Area3D`, `_watch_mouth`, adopts
+  on entry). `DevTools/models/arcade_coin_squirm_probe` (`--coins= --kind= --held`): a pail
+  of 180 is asleep 3.7 s after it is filled, 1.8 s held; 300 in 17 s; a cup of 90 in 6.5 s,
+  and no coin is drawn more than 0.3 mm through a face. Before, all 180 were awake at
+  13 mm/s for as long as it ran.
+- **A container that goes takes its coins (2026-12-09).** The owner: "when i loaded a room,
+  there were already coins in a cup or bucket which was odd, and these coins had some odd
+  behavior like they always had the same rotation when the fell and never bounced". The
+  coins are bodies of the room's, not the container's children, and in no `spawned` group:
+  `ScenePersistence.clear_scene` freed the pail and left its sixty coins in the air. The
+  load built the pail again with its saved count, sixty more bodies in the very places the
+  old ones lay, each exactly inside another: twice the coins, pushed apart by the solver
+  along the same axis every time. Now `clear_scene` frees every `ArcadeToken` with the
+  room; a container deleted on its own (`_exit_tree` while queued for deletion) frees the
+  coins inside it; and a restore holds a container's coins still with it (`_hold_still`
+  walks `CashPhysics.tokens`), so sixty coins' weight is not on a pail that has none yet.
+  `DevTools/models/arcade_coin_bucket_load_probe` reads a save and restore.
+
+### Coin buckets (2026-12-08)
+
+`ArcadeCoinBucket` (`Scripts/Objects/arcade/arcade_coin_bucket.gd`): a red token cup and a
+galvanized coin pail (the owner: "for coins can you add a coin bucket"; asked which, "Do a
+arcade cup and metal collection pail"). Models from RetroXR-models `generic/coin-cup` and
+`generic/coin-pail` (Blender, three levels each, at `imported-assets/arcade/buckets/`: Y
+up, the origin at the middle of the outside bottom, the pail's bail a node `Handle` with
+its origin on the ears).
+
+- **Built in code round the model**, as `ArcadeToken` is: the three levels by distance,
+  a floor and flat walls 3 mm thick outward as its own collision (`CashPhysics.round_parts`),
+  the same shell on the pointer's layer (open at the top, so a ray down into it reaches a
+  coin), and a child named `CashPhysics` configured round. That name is what
+  `HeldObjectPhysics.watch_riders` and the save key on. The inside numbers in `KINDS` are
+  the models' `exports/asset_stats.json` `collision_mm`: change both together.
+- **It spawns full or empty by its row's variant** (`fills()`): tokens (the row taken as it
+  stands), quarters, 100 yen coins, each mod's coin (`ArcadeCoins.mod_kinds`, "Full of:
+  <its label>", added to the rows by `SpawnCatalog._with_coin_fills` when a mod has one), or
+  empty; 30 in the cup, 60 in the pail (the body cap, `LIMIT`). Each coin's DESIGN is drawn
+  at random from its kind's (`ArcadeCoins.variants`; the owner, 2026-12-09: "have it be a
+  random vary of the variants for yen and quarters or if any mods have variants"), so a pail
+  of quarters is eagles, bicentennials and state quarters mixed. Spawn ids `coin_bucket:cup`
+  and `coin_bucket:pail`, on every card the coins are on: arcade, Neo Geo, Daphne, DICE,
+  Atomiswave (`_ARCADE_BAY_ROWS`), NAOMI and NAOMI 2 (`_NAOMI_ROWS`). The variant fills it ONCE, in `_ready`; a saved one carries `LOADED_META` and holds
+  what it was saved holding (`ScenePersistence` type `arcade_coin_bucket`: `bucket`,
+  `coins`, `coin_kinds`), so one emptied and saved loads empty.
+- **The pail is carried by its bail, and swings (2026-12-09).** The owner: "Can you have
+  physics on the handle as thats how its grabed and can swing". Taken by its upper part
+  (the hand at least `BAIL_GRAB_OVER`, 87.5 mm, up the pail, or at range) the hold is ON THE
+  BAIL'S GRIP: `constrain_grab` (the grab driver's hook) hangs the pail from the hand as a
+  pendulum about the grip's axis (Verlet, `SWING_LENGTH` 0.21 m, lightly damped), so it
+  swings as the hand moves and keeps that swing when let go (`_let_go` adds it to the
+  release velocity). Taken by its lower half it is held as it stands, which is how it is
+  tipped and poured; the bail then hangs by its own weight in the pail's frame, stopped by
+  the rim at about 118 degrees each way with a small bounce. The other hand can take it
+  (`second_hand_grab` SWAP): from the bail to the body to pour, and back. The cup has no
+  handle and is held as any pickable.
+- `arcade_coin_bucket_tests` (59): each kind full, empty, carried, shaken, tipped, poured
+  low over a table, dropped three ways, saved and loaded; the bail; a room cleared and
+  loaded again.
+
+### A stack of coins in the hand (2026-12-09)
+
+The owner: "add a button label 5 and 10 on the bottom of coins to spawn 5 or 10 coins in
+stack thag are held". Every coin's row in the spawn menu (the token, the quarter, the
+100 yen coin, a mod's `coin:<kind>`: `SpawnMenuSpawnView.is_coin_token`) carries two
+buttons of its own, `Stack5` and `Stack10` (`_add_stack_buttons`): at the right-hand end
+of a row, and in the picture's bottom corners over the name on a tile
+(`_place_stack_buttons`, by offsets from the anchors: a position set before the tile has
+its size put them under its bottom edge, clipped). A press on one is its own and never
+the row's, so the row still gives one coin and, held, its designs. It asks
+`spawn_stack_requested(token, n)` with the design the row shows; the controller
+(`_on_spawn_stack_requested`, `_spawn_stack`) spawns the coin as ever and, once it is the
+room's, `ArcadeCoinStack.attach` puts the rest under it. A full hand makes nothing, as
+for any spawn; a netplay client gets the host's one coin.
+
+`ArcadeCoinStack` (`Scripts/Objects/arcade/arcade_coin_stack.gd`), a node of the room's
+beside its coins. Every coin of a stack is a real `ArcadeToken`. The hand holds the TOP
+one as it holds any coin; the others ride under it, each a coin's thickness further down
+its axis, frozen and on no layer (no hand takes one from the middle, no container adopts
+one, nothing is pushed by them). Then:
+
+- **let go**, they are that many loose coins where they rode, going as the top one went;
+- **the held coin put in a slot** (`ArcadeCoinSlot.spend`: dropped, then freed) leaves the
+  next one in the same hand (`_next`: the headset's pickup or the desktop's hand takes
+  it as it takes anything), so a stack is fed in coin after coin; one of the others
+  carried through a slot's mouth goes in too, and the stack closes up;
+- **deleted** in the hand (`Vanish`), the whole stack goes; the top one stood in a snap
+  zone, the rest fall loose.
+
+`arcade_coin_stack_tests` (19): the stack made, carried and turned, let go onto a table,
+ten fed into a slot, one taken from under the top, deleted, held in and dropped into a
+pail, the tiles' buttons (which rows, what they ask, where they lie as a row and as a
+tile) and the real controller's spawn into a desktop hand. A stack is not saved as one:
+a loose coin is not saved at all, and a room cleared takes them.
+
 - **The generated cabinet's vault has NO fixed collision across its mouth.** `ArcadeCashBox`
   cuts the room and the panel's thickness out of the cabinet's boxes and shuts the mouth to
   coins with a shape of its own on the cabinet's body (`CashPanelWall`), disabled while the

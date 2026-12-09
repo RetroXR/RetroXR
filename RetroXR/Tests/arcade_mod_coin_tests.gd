@@ -59,6 +59,25 @@ func _run() -> void:
 	var api := _api("test.coins")
 	_ok(api.add_coin(KIND, _row()), "add_coin takes a coin with two designs")
 	_ok(ArcadeCoins.has_kind(KIND), "it is a coin kind")
+	# The coin buckets come full of it too, of its designs mixed.
+	var offered := true
+	for card: String in ArcadeCoins.COIN_CARDS:
+		for item: Dictionary in SpawnCatalog.items_for(card):
+			if str(item.get("spawn", "")).begins_with(ArcadeCoinBucket.SPAWN_PREFIX):
+				offered = offered and (item.get("variants", []) as Array).any(func(v: Dictionary) -> bool: return str(v["id"]) == KIND) \
+					and str(((item["variants"] as Array).back() as Dictionary)["id"]) == ArcadeCoinBucket.EMPTY
+	_ok(offered, "the token cup's and the coin pail's rows offer one full of it, on every coin card")
+	var pail := ArcadeCoinBucket.build(ArcadeCoinBucket.PAIL)
+	SystemModelRegistry.set_variant_of(pail, KIND)
+	add_child(pail)
+	var held: Array = pail.get_meta(&"cash_kinds", [])
+	_ok(held.size() == 60 and held.count(ArcadeCoins.key(KIND, "eagle")) > 5 and held.count(ArcadeCoins.key(KIND, "bicentennial")) > 5
+		and held.count(ArcadeCoins.key(KIND, "eagle")) + held.count(ArcadeCoins.key(KIND, "bicentennial")) == 60,
+		"a pail spawned full of it holds sixty, of both its designs")
+	pail.free()
+	for n in get_children():
+		if n is ArcadeToken:
+			n.free()
 	_ok(is_equal_approx(ArcadeCoins.radius(KIND), 0.0139) and is_equal_approx(ArcadeCoins.thickness(KIND), 0.0018)
 		and is_equal_approx(ArcadeCoins.mass(KIND), 0.008), "its radius (half the diameter), thickness and mass")
 	var k := ArcadeCoins.key(KIND, "eagle")

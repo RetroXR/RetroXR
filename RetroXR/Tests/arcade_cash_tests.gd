@@ -92,7 +92,7 @@ func _ready() -> void:
 	hand.drop_object()
 	await _frames(180)
 	_ok(not box.freeze and _all_loose(), "loaded tray and coins remain dynamic on release")
-	_ok(_contained() >= 55, "setting down retains the loose pile", "%d remain" % _contained())
+	_eq(_contained(), 60, "setting down retains the loose pile")
 	# It stands on its drawn bottom, not on a collision floor hung under it, and stays still there (the owner, 2026-11-17: "the
 	# coin box will rather jump up and down when I set it down").
 	var worn := CoverSlots.worn_part(box)
@@ -106,16 +106,51 @@ func _ready() -> void:
 		await _frames(1)
 		ys.append(box.global_position.y)
 	_ok(ys.max() - ys.min() < 0.001, "set down, the box stays still", "%.4f m of travel" % (ys.max() - ys.min()))
+	# Coins put in by hand (the quarters and the yen are spawned loose) are the box's from then on: counted, kept by kind for
+	# a save, and carried with it. Until 2026-12-08 only what a slot banked was; one dropped in lay there as the room's.
+	var quarter := ArcadeCoins.key(ArcadeCoins.US_QUARTER, "eagle")
+	var dropped_in: Array[ArcadeToken] = []
+	for i in 3:
+		dropped_in.append(ArcadeToken.make(tray.global_transform * Transform3D(Basis.IDENTITY, Vector3(-0.04 + 0.04 * i, 0.03, 0.0)), self, quarter))
+	await _frames(120)
+	var cash := box.get_node("CashPhysics")
+	cash.watch()
+	_eq(cabinet._cash_tokens.size(), 63, "coins dropped in by hand are the box's")
+	var kinds: Array = box.get_meta(cabinet.CASH_KINDS_META, [])
+	_ok(int(box.get_meta(cabinet.CASH_COINS_META)) == 63 and kinds.count(quarter) == 3, "and counted, and kept by kind for a save",
+		"%d counted, %d quarters" % [int(box.get_meta(cabinet.CASH_COINS_META)), kinds.count(quarter)])
 	hand.global_transform = box.global_transform
 	hand._pick_up_object(box)
 	await _move(Vector3(0, 0.2, 0), 90)
 	table.queue_free()
+	var went := 0
+	for q in dropped_in:
+		if _inside(q) and q.collision_layer == cash.HELD_COIN_LAYER:
+			went += 1
+	_eq(went, 3, "and carried with it")
+	# Taken out again by a hand, they leave the count.
+	for q in dropped_in:
+		var taker := Hand.new()
+		add_child(taker)
+		taker.global_transform = q.global_transform
+		taker._pick_up_object(q)
+		await _frames(2)
+		taker.global_position += Vector3(0.5, 0.0, 0.5)
+		await _frames(4)
+		taker.drop_object()
+		taker.queue_free()
+	await _frames(30)
+	cash.watch()
+	_ok(cabinet._cash_tokens.size() == 60 and int(box.get_meta(cabinet.CASH_COINS_META)) == 60, "taken out by a hand, they leave the count",
+		"%d coins, %d counted" % [cabinet._cash_tokens.size(), int(box.get_meta(cabinet.CASH_COINS_META))])
+	for q in dropped_in:
+		q.queue_free()
 	var local_before: Array[Vector3] = []
 	for token in cabinet._cash_tokens:
 		local_before.append(_in_tray(token))
 	await _move(Vector3(-0.25, 0, 0), 45)
 	await _frames(30)
-	_ok(_contained() > 30, "shaking does not lose the pile through the floor", "%d remain" % _contained())
+	_eq(_contained(), 60, "shaking loses none of the pile")
 	_ok(_all_loose(), "shaking leaves coins unfrozen")
 	# Tilt progressively: contents must slide before the old 40-degree trigger.
 	var upright := hand.global_basis
@@ -534,12 +569,14 @@ func _run_seated() -> void:
 	_ok(off_hold < 0.0001, "carried, the box is where its hold puts it", "%.4f m off at most" % off_hold)
 	_ok(behind > 0.01, "carried at speed, the coin collider trails the box", "%.4f m behind" % behind)
 	_ok(drawn < 0.0001, "carried, the coins are drawn where they stand in the tray", "%.4f m off at most" % drawn)
+	# In a held box the coins ignore the room, as the box does (the owner, 2026-12-08: "Coins stay in the box"): they meet the
+	# tray and each other, on a layer nothing is pushed from.
 	var held_layer: int = box.get_node("CashPhysics").HELD_COIN_LAYER
 	var one_way := 0
 	for token in cabinet._cash_tokens:
-		if _inside(token) and token.collision_layer == held_layer and (token.collision_mask & 1) != 0:
+		if _inside(token) and token.collision_layer == held_layer and token.collision_mask == ArcadeToken.TRAY_LAYER:
 			one_way += 1
-	_eq(one_way, 60, "carried, its coins are solid and on the layer nothing is pushed from")
+	_eq(one_way, 60, "carried, its coins meet the tray and nothing of the room, on the layer nothing is pushed from")
 	# Between ticks too: the poses a frame is DRAWN from are interpolated (the project's physics interpolation), the tray's and
 	# each coin mesh's. Drawn on their bodies the coins trail the tray by 66 mm here; a few slide as the swing starts.
 	var drawn_mean := _drawn_sum / maxf(_drawn_count, 1)
@@ -555,9 +592,9 @@ func _run_seated() -> void:
 	_eq(own, 60, "and on their own layer again")
 	await _frames(150)
 	_ok(_contained() >= 55, "and stay in it as it lands", "%d remain" % _contained())
-	# Carried THROUGH a loose thing: the coins meet it as any coin would, and push nothing. They are driven by a collider that
-	# cannot be stopped, so on their own layers whatever they met gave (a 1 kg cabinet, 60 to 115 mm). The block scrapes
-	# them out of the tray instead, and they are the room's coins, lying on the table.
+	# Carried THROUGH a loose thing: the box passes through it, and so do the coins in it. Until 2026-12-08 they met the room
+	# (one-way: pushed by it, pushing nothing) and the block scraped them out through the tray's wall: 22 of 30 and 56 of 60
+	# in arcade_cash_leak_probe `brush`, which is what the owner saw ("the coins fall through the wall of the box alot").
 	hand.global_transform = box.global_transform
 	hand._pick_up_object(box)
 	await _move(Vector3(0, 0.03, 0), 30)
@@ -587,23 +624,21 @@ func _run_seated() -> void:
 			coin_fastest = maxf(coin_fastest, cv.length())
 	var pushed := block.global_position.distance_to(block_at)
 	_ok(before >= 50 and pushed < 0.001, "carried through a loose 1 kg block, the coins do not push it", "%.1f mm, %d coins went at it" % [pushed * 1000.0, before])
-	_ok(_contained() < before, "and the block scrapes coins out of the tray", "%d of %d left in it" % [_contained(), before])
-	var out_ok := 0
-	var out_all := 0
-	var far := 0.0
-	for node in get_tree().get_nodes_in_group(ArcadeToken.GROUP):
-		var t := node as RigidBody3D
-		if t.freeze or _inside(t):
-			continue
-		out_all += 1
-		if t.global_position.y > table_top - 0.005:
-			out_ok += 1
-		far = maxf(far, Vector2(t.global_position.x - block_at.x, t.global_position.z - block_at.z).length())
-	_ok(out_all > 0 and out_ok == out_all, "scraped out, the coins lie on the table: none fell through it", "%d of %d" % [out_ok, out_all])
-	# (squeezed between the tray's collider and the block, two of sixty left at some 13 m/s and landed 5 m away)
-	_ok(far < 0.6 and coin_fastest < 8.0, "and none was shot out of the tray", "%.2f m from the block at the farthest, %.1f m/s at the fastest" % [far, coin_fastest])
-	# (one lying beside the tray is still on the held coins' layer until the tray goes on or is put down)
+	_eq(_contained(), before, "and the block takes no coin out of the tray")
+	_ok(coin_fastest < 8.0, "and none was thrown", "%.1f m/s at the fastest" % coin_fastest)
+	# Set down INTO the table, as a hand in a headset does (nothing stops it): the tray 3 cm under the top when it is let go.
+	# The box is lifted out onto the table with its coins in it (CashPhysics._let_go). Until 2026-12-08 the table pushed the
+	# pile up through the held tray and out over its rim: 30 of 30 gone at 1 cm (arcade_cash_leak_probe `dip`).
+	await _move(Vector3(0, -0.06, 0), 30)
+	await _frames(30)
 	hand.drop_object()
+	await _frames(150)
+	var worn_low := INF
+	var worn_part := CoverSlots.worn_part(box)
+	for i in 8:
+		worn_low = minf(worn_low, (worn_part.global_transform * worn_part.get_aabb().get_endpoint(i)).y)
+	_ok(_contained() == before and absf(worn_low - table_top) < 0.004, "let go 3 cm into the table, the box stands on it with its coins",
+		"%d of %d in it, %.1f mm over the table" % [_contained(), before, (worn_low - table_top) * 1000.0])
 	await _frames(3)
 	own = 0
 	for node in get_tree().get_nodes_in_group(ArcadeToken.GROUP):
@@ -657,12 +692,16 @@ func _process(_delta: float) -> void:
 
 
 ## The farthest a coin in the tray is DRAWN from where its body stands in it: its mesh in the drawn tray, against its body in
-## the tray as its collider has it. Read after _shown.
+## the tray as its collider has it, less what its body stands through a face (it is drawn ON the face: the tray's _nudge).
+## Read after _shown.
 func _drawn_error() -> float:
 	var worst := 0.0
+	var state := box.get_node("CashPhysics")
+	var turn: Basis = (state.tray_frame() as Transform3D).basis.inverse()
 	for token in cabinet._cash_tokens:
 		if token.freeze or not _inside(token):
 			continue
 		var at := tray.to_local((token.get_node("Mesh") as Node3D).global_position)
-		worst = maxf(worst, at.distance_to(_in_tray(token)))
+		var nudge: Vector3 = state._nudge.get(token.get_instance_id(), Vector3.ZERO)
+		worst = maxf(worst, at.distance_to(_in_tray(token) + turn * nudge))
 	return worst

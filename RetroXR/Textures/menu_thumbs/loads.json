@@ -709,6 +709,34 @@
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
 	],
+	"token:as:empty:coin_bucket:cup": [
+		"res://imported-assets/arcade/buckets/coin_cup.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_normal.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_orm.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_normal_far_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_orm_512.png"
+	],
+	"token:as:empty:coin_bucket:pail": [
+		"res://imported-assets/arcade/buckets/coin_pail.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_normal.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_orm.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_normal_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_normal_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_orm_512.png"
+	],
 	"token:as:esp:expansion:super_game_boy": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -1001,6 +1029,34 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:jp_100yen:coin_bucket:cup": [
+		"res://imported-assets/arcade/buckets/coin_cup.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_normal.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_orm.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_normal_far_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_orm_512.png"
+	],
+	"token:as:jp_100yen:coin_bucket:pail": [
+		"res://imported-assets/arcade/buckets/coin_pail.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_normal.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_orm.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_normal_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_normal_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_orm_512.png"
 	],
 	"token:as:jpn:expansion:sega_32x": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -1616,6 +1672,34 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:us_quarter:coin_bucket:cup": [
+		"res://imported-assets/arcade/buckets/coin_cup.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_normal.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_orm.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_normal_far_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_orm_512.png"
+	],
+	"token:as:us_quarter:coin_bucket:pail": [
+		"res://imported-assets/arcade/buckets/coin_pail.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_normal.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_orm.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_normal_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_normal_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_orm_512.png"
+	],
 	"token:as:usa:power_brick:ags_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
@@ -2215,6 +2299,34 @@
 		"res://imported-assets/furniture/living-room/coffee_table_pine_mobile_lod1_pine_512.jpg",
 		"res://imported-assets/furniture/living-room/coffee_table_pine_mobile_lod2.glb",
 		"res://imported-assets/furniture/living-room/coffee_table_pine_mobile_lod2_pine_256.jpg"
+	],
+	"token:coin_bucket:cup": [
+		"res://imported-assets/arcade/buckets/coin_cup.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_normal.png",
+		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_orm.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_normal_far_512.png",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2_coin_cup_orm_512.png"
+	],
+	"token:coin_bucket:pail": [
+		"res://imported-assets/arcade/buckets/coin_pail.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_albedo.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_normal.png",
+		"res://imported-assets/arcade/buckets/coin_pail_coin_pail_orm.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_albedo_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_normal_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_orm_1024.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_albedo_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_normal_512.png",
+		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_orm_512.png"
 	],
 	"token:comlynx_cable": [
 		"res://Scenes/Objects/cables/comlynx_cable.tscn",

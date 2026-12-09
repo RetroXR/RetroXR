@@ -1,0 +1,30 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://duwfh6swfxum2"
+path.s3tc="res://.godot/imported/coin_cup_lod1_coin_cup_normal_far_1024.png-8ca7e0b093972cfe08478ff25328b195.s3tc.stex"
+path.etc2="res://.godot/imported/coin_cup_lod1_coin_cup_normal_far_1024.png-8ca7e0b093972cfe08478ff25328b195.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "4d9d20110f204a688ef3ac49ce5868f3"
+}
+
+[deps]
+
+source_file="res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png"
+dest_files=["res://.godot/imported/coin_cup_lod1_coin_cup_normal_far_1024.png-8ca7e0b093972cfe08478ff25328b195.s3tc.stex", "res://.godot/imported/coin_cup_lod1_coin_cup_normal_far_1024.png-8ca7e0b093972cfe08478ff25328b195.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=1
+roughness/src_normal="res://imported-assets/arcade/buckets/coin_cup_lod1_coin_cup_normal_far_1024.png"
+streaming/min_lod_override=0
+streaming/max_lod_override=0

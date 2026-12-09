@@ -268,6 +268,7 @@ func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	_menu_signature = _menu_mod_signature()
 	spawn_menu.spawn_view().spawn_requested.connect(func(token: String) -> void:
 		_on_spawn_requested(token))
+	spawn_menu.spawn_view().spawn_stack_requested.connect(_on_spawn_stack_requested)
 	# A tile's picture of a spawnable is of the thing this builds.
 	spawn_menu.spawn_view().set_token_builder(build_for_picture)
 	spawn_menu.close_requested.connect(_hide_menu)
@@ -1222,7 +1223,21 @@ static func spawn_spot(menu: Transform3D, on_floor: bool) -> Vector3:
 
 ## `on_floor_only`: the thing stands on the floor and is never handed over (a cabinet in simple mode), so a full
 ## hand does not stop it.
+## A coin's row pressed on its "5" or "10" (SpawnMenuSpawnView.spawn_stack_requested): the coin as its row spawns it, the
+## top of a stack of that many in the hand (ArcadeCoinStack).
+func _on_spawn_stack_requested(token: String, count: int) -> void:
+	_spawn_stack = count
+	await _on_spawn_requested(token)
+	_spawn_stack = 0
+
+
+## How many coins the next coin placed is the top of (0: just itself).
+var _spawn_stack := 0
+
+
 func _place_spawned(obj: Node3D, type: String, on_floor_only := false) -> void:
+	var stack := _spawn_stack
+	_spawn_stack = 0
 	var grabber := _spawn_grabber()
 	if grabber != null and _grabber_busy(grabber) and not on_floor_only:
 		obj.queue_free()
@@ -1266,6 +1281,11 @@ func _place_spawned(obj: Node3D, type: String, on_floor_only := false) -> void:
 	# local copy is converted into a spawn request the host executes (the copy
 	# is freed, so a client can't receive it in hand — it spawns placed).
 	NetworkManager.on_local_spawn(obj)
+	# The rest of a stack of coins, under this one (after its design is on it and it is the room's; not on a netplay
+	# client, whose copy has just gone: the host's coin comes alone).
+	if stack > 1 and obj is ArcadeToken and is_instance_valid(obj) and not obj.is_queued_for_deletion():
+		ArcadeCoinStack.attach(obj as ArcadeToken, stack)
+		print("[Spawn] a stack of %d %s" % [stack, (obj as ArcadeToken).coin_key()])
 	# Hand it over — except on a netplay client, whose local copy was just
 	# queue_freed by on_local_spawn (the host mints the real one, placed).
 	# A lead-type thing (a travel adapter, a power strip, an AC adapter: a Node3D
@@ -1786,6 +1806,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# A coin entry unit (ArcadeCoinEntry): "coin_entry:<kind>", the game's coins' and the mods'.
 		var unit when unit.begins_with(ArcadeCoinEntry.SPAWN_PREFIX):
 			obj = ArcadeCoinEntry.build(type.substr(ArcadeCoinEntry.SPAWN_PREFIX.length()))
+		# Something to carry coins in (ArcadeCoinBucket): "coin_bucket:cup", "coin_bucket:pail"; the row's variant is what it holds.
+		var bucket when bucket.begins_with(ArcadeCoinBucket.SPAWN_PREFIX):
+			obj = ArcadeCoinBucket.build(type.substr(ArcadeCoinBucket.SPAWN_PREFIX.length()))
 		_:
 			# Everything ScenePersistence can restore is spawned from that same
 			# table, so a new prop is one row there rather than a row and an arm. With the

@@ -44,19 +44,23 @@ var _tray_local := Transform3D.IDENTITY
 var _meshes: Dictionary = {}
 ## Whether any of them is drawn off its body.
 var _drawn_off := false
-## A coin in a HELD box (in a hand, on a ray, or seated in a cabinet that is itself carried) is as solid as any coin to what
-## it meets, and PUSHES NOTHING. It is a room body driven by a shell that cannot be stopped, so on its own layers whatever
-## stood in its way gave: a tray of thirty pulled out of a NAOMI Universal, an Aero City or a Blast City moved the cabinet
-## (1 kg) 19 to 78 mm, and moved through a cabinet's deck or side, 60 to 115 mm (the owner, 2026-11-17: "why do i see the the
-## coins and coin box 'push' the cabinet depending on where i move it"). Passing through the room with the tray, as the tray
-## does, was tried and is not wanted (the owner: "the coins should have collision just like any other object").
+## A coin in a HELD box (in a hand, on a ray, or seated in a cabinet that is itself carried) IGNORES THE ROOM, as the box
+## does: it meets the shell and the other coins in the tray, and nothing else, until it leaves the tray (over the rim: poured
+## or thrown) or the box is let go. The owner, 2026-12-08: "sometimes the coins fall through the wall of the box alot", while
+## carrying a box or setting it down; asked what a held box's coins should do where the box passes through a table or a
+## cabinet, "Coins stay in the box".
 ##
-## The engine's contacts are ONE-WAY when one body's mask has the other's layer and not the reverse: the body that is not
-## seen is immovable in that contact (the Jolt module's contact listener, _try_override_collision_response). So the coin's
-## layer is one no body's mask has, XRPickable (19: a hand's grab area finds it there) and the tray's, and its mask stays its
-## own. What blocks it for good scrapes it out through the tray's side, and it is the room's coin again, on its own layers,
-## the tick it is out of the tray (measured with that layer: the cabinets above 0.0 to 3 mm).
+## From 2026-11-17 until then they met the room one-way (pushed by it, pushing nothing: the owner then, "the coins should
+## have collision just like any other object") and whatever blocked one scraped it out through the tray's sheet. A held box
+## passes through the room, and a hand in a headset is stopped by nothing, so nearly every set-down dips the tray into the
+## table top: the table pushed the whole pile up and out (arcade_cash_leak_probe `dip`: 30 of 30 and 60 of 60 gone), and a
+## box carried through the corner of anything lost what that corner swept (`brush`: 22 of 30, 56 of 60 through the wall).
+##
+## Its layer is still one no body's mask has (XRPickable, 19: a hand's grab area finds it there; and the tray's, by which
+## the coins in the tray meet each other), so a loose coin of the room's that touches one is pushed by it and pushes nothing.
 const HELD_COIN_LAYER := (1 << 18) | ArcadeToken.TRAY_LAYER
+## What a coin in a held box meets: the shell and the tray's other coins.
+const HELD_COIN_MASK := ArcadeToken.TRAY_LAYER
 ## Whether the box's coins are on that layer now: the box is carried, or seated in a thing that is itself carried.
 var _one_way := false
 ## Every coin is looked at on the next pass, asleep or not (what it may touch has changed).
@@ -64,43 +68,20 @@ var _all_coins := false
 ## The slot the box is seated in, and the body that slot is part of.
 var _slot: Node = null
 var _slot_body: PhysicsBody3D = null
-## The cabinet the coins in the tray do not meet AT ALL: its slot's while the box is seated, and while it is carried that of
-## the nearest slot it fits within HOME_REACH and the tray's own length (its own on the way out, any on the way in), measured
-## from the SHELL, where the coins are (it trails the box by 12 cm at 1.25 m/s: from the box, an Aero City scraped 2 of 30 out
-## as the box left the reach with its coins still inside the cabinet). A cabinet's collision stands within a millimetre or two
-## of its box (18 to 28 of 30 seated coins are in contact with it, at rest) and in places across the way the box comes out by:
-## one-way coins alone, a Blast City scraped 4 of 30 out of a tray pulled straight out of it.
-const HOME_REACH := 0.2
-## Physics ticks between two looks for that slot while the box is carried.
-const HOME_LOOK_TICKS := 9
+## The cabinet the coins in a SEATED tray do not meet at all: its slot's. A cabinet's collision stands within a millimetre or
+## two of its box (18 to 28 of 30 seated coins are in contact with it, at rest).
 var _home: PhysicsBody3D = null
-var _home_wait := 0
 ## The coins excepted from _home, by instance id.
 var _home_coins: Dictionary = {}
-## The coins something has scraped out of the held tray, by instance id: the shell is done with them until the box is put
-## down or seated (it would run them over again as the tray went on, and push them, the room's now, into whatever scraped
-## them out). One is scraped out when its MIDDLE goes SCRAPE_DEPTH past a wall or the floor of the shell, under the rim (one
-## that went over the rim was thrown or poured, and is left alone: _past). It is rough, and cannot be made fine: Jolt lets
-## two bodies overlap by 20 mm before it does anything about it, and a coin is 25 mm across, so a FREE coin under a pile's
-## weight stands up to 15 mm into a wall (measured, a 675 degrees/s spin) and nothing short of that tells a coin that is
-## held back from one that is not. A rule at 5 mm of the disc let 27 of 60 free coins out through the wall of a spinning
-## tray. Nor can it be read from the coin's contacts: those count what is within Jolt's 2 cm.
-const SCRAPE_DEPTH := 0.008
-## The coins whose middle is past a face of the shell now, by instance id: true for one that went there over the rim.
-var _past: Dictionary = {}
-var _scraped: Dictionary = {}
-## The most a coin in a held tray moves against the shell, metres per second (one sliding or pouring is under 2). Held back
-## by something while the shell drives on, a coin gathers speed before it is scraped out: two of sixty left a tray carried
-## through a block at some 13 m/s and landed 5 m away. It is stopped as it is scraped out, too: what holds it has it.
+## The most a coin in a held tray moves against the shell, metres per second (one sliding or pouring is under 2).
 const MAX_COIN_SPEED := 3.0
-## And the most a scraped coin moves at all, for SCRAPE_SETTLE ticks from the one it was scraped out on. The coins a block
-## holds back are a pile pressed between it and the shell's wall, and when the wall lets them go the pile springs apart: the
-## ones at its back left at 4 to 5.6 m/s, in one step (so out of the tray's reach before any limit kept there could apply),
-## and slid 2 m across the table. They drop where they are held instead.
-const SCRAPED_SPEED := 1.0
-const SCRAPE_SETTLE := 27
-## The physics frame each scraped coin was scraped out on, by instance id.
-var _scraped_at: Dictionary = {}
+## Which container each coin lying in one is the coin of, by the coin's instance id: a coin is one container's at a time (a
+## cup stood in a pail, a box over a bucket).
+static var _owners := {}
+## A round container (a cup, a pail) in the tray's frame, its axis +Y through the origin: {"r0", "r1"} its inside radius at
+## its floor and at its rim, {"y0", "y1"} its inside floor and its rim, "sides" how many flat walls its shell has. Empty for a
+## box (the tray's bounds, its sheet CASH_SHEET).
+var _round := {}
 const FOLLOW_TAU := 0.03
 const MAX_CARRY_SPEED := 3.0
 const MAX_CARRY_TURN := 12.0
@@ -123,11 +104,36 @@ func _ready() -> void:
 	_follow = _box.global_transform
 	process_physics_priority = 100
 	_box.picked_up.connect(_held)
+	_box.dropped.connect(_let_go)
 	_refresh()
 
 
 func _held(_what: Node3D) -> void:
 	_refresh()
+
+
+## Let go a little way into what it should stand on (a table top, the floor, a shelf: nothing stops a hand in a headset, and
+## a held box passes through the room), the box is lifted out onto it before anything else looks: its coins come with it
+## (the hold's end, _hand_off, on the next tick), not pressed between the tray and the table by the solver's way out.
+## HeldObjectPhysics.lift_out's rule: a support, upward, and no further than the tray is tall. Asked with the tray's whole
+## bounds as one solid, so the way out of a thick top is up, not down through it (its floor alone is a sheet).
+func _let_go(_what: Variant = null) -> void:
+	if not is_instance_valid(_tray) or _box.freeze or _box.is_picked_up():
+		return
+	var b := _tray.mesh.get_aabb()
+	if _lift_probe == null:
+		_lift_probe = CollisionShape3D.new()
+		_lift_probe.name = "CashLiftProbe"
+		_lift_probe.disabled = true
+		var solid := BoxShape3D.new()
+		solid.size = b.size
+		_lift_probe.shape = solid
+		_box.add_child(_lift_probe)
+	_lift_probe.transform = _box.global_transform.affine_inverse() * _tray.global_transform * Transform3D(Basis.IDENTITY, b.get_center())
+	HeldObjectPhysics.lift_out(_box, _lift_probe, _box.original_collision_mask, b.size.y + 0.02)
+
+
+var _lift_probe: CollisionShape3D = null
 
 
 ## The shell where the box is held now, outside the tick (taken into a hand, dressed).
@@ -140,6 +146,7 @@ func _physics_process(delta: float) -> void:
 	# Ray grabs do not emit the body's picked_up, so how it is held is read here, after the drivers.
 	_follow_box(delta)
 	_sync()
+	_contain()
 	_draw_coins(delta)
 	for token in tokens:
 		if is_instance_valid(token):
@@ -150,30 +157,48 @@ func _physics_process(delta: float) -> void:
 		watch()
 
 
-## Where the shell goes this tick. Carried, it is eased after the box: a hand's or a ray's pose otherwise jumps the collision
-## wall through a coin between solver steps. Seated or loose, it is the box's own pose. The box is only READ.
+## Where the shell goes this tick. Held (carried, or seated), it is eased after the box: a hand's or a ray's pose otherwise
+## jumps the collision wall through a coin between solver steps, and so does a slot's as it takes the box (let go 6 cm from
+## its seat, the box is in it the next tick: sent there with it, the shell's floor came up through the pile and threw all
+## thirty coins out, arcade_cash_leak_probe `seat`, 2026-12-08; until then a seated shell was sent the box's own pose). On
+## the box, at rest, it IS the box's pose (ARRIVED). Loose, it is the box's own pose. The box is only READ.
 func _follow_box(delta: float) -> void:
 	var now := _box.global_transform
 	var mode := Mode.LOOSE
 	if _box.freeze and (_box.collision_layer & 4) == 0:
 		mode = Mode.SEATED if _box.get_picked_up_by() is XRToolsSnapZone else Mode.CARRIED
+	var was := _mode
 	if mode != _mode:
-		# A carry that ends (let go, or taken by a slot) ends with the shell wherever its easing had it.
-		if mode != Mode.CARRIED and _mode != Mode.LOOSE:
+		# A hold that ends ends with the shell wherever its easing had it: the box's own walls take over, where the box is.
+		if mode == Mode.LOOSE:
 			_hand_off(now, mode)
+		# One that starts takes every coin lying in the tray with it, where the box stood a tick ago (_follow), as they do.
+		if _mode == Mode.LOOSE and is_instance_valid(_tray):
+			adopt((_follow * _tray_local).affine_inverse())
 		_mode = mode
-	var one_way := mode == Mode.CARRIED or (mode == Mode.SEATED and _seat_carried())
+	_set_home(_home_for(mode))
+	if mode == Mode.LOOSE:
+		# A loose box that was PUT somewhere (let go inside a table, HeldObjectPhysics steps it out toward the player in one
+		# move; fallen out of the room, it is brought back): its coins go with it. Its own walls hold them only while it moves
+		# as a body does; put 60 cm away, it left all thirty in the table (arcade_cash_leak_probe `dip`).
+		var step := _follow.origin.distance_to(now.origin)
+		if was == Mode.LOOSE and step > JUMP and step > 2.0 * _box.linear_velocity.length() * delta + 0.01:
+			_jump_coins(_follow, now)
+		_follow = now
+		_follow_v = Vector3.ZERO
+		_follow_w = Vector3.ZERO
+	else:
+		_ease_to(now, delta)
+	# The coins ignore the room while the box is carried, while its seat is, and while the shell is still on its way to a seat.
+	var one_way := mode == Mode.CARRIED or (mode == Mode.SEATED and (_seat_carried() or not _follow.is_equal_approx(now)))
 	if one_way != _one_way:
 		_one_way = one_way
 		_all_coins = true
 		if not one_way:
 			_room_coins()
-	_set_home(_home_for(mode))
-	if mode != Mode.CARRIED:
-		_follow = now
-		_follow_v = Vector3.ZERO
-		_follow_w = Vector3.ZERO
-		return
+
+
+func _ease_to(now: Transform3D, delta: float) -> void:
 	var w := 1.0 / FOLLOW_TAU
 	# Toward the box at the speed its distance allows (eased in over FOLLOW_TAU when near, never faster than it can stop from
 	# when far, MAX_CARRY_SPEED at most), its speed changed by MAX_CARRY_ACCEL at most. It stays BEHIND the box, on the way the
@@ -201,6 +226,29 @@ func _follow_box(delta: float) -> void:
 		_follow_w = Vector3.ZERO
 
 
+## Further than this in a tick, and more than twice what its speed accounts for, a loose box was put where it is.
+const JUMP := 0.03
+
+
+## The coins in a loose box that was put from `from` to `to` go with it, as they lie, their motion turned with it.
+func _jump_coins(from: Transform3D, to: Transform3D) -> void:
+	if not is_instance_valid(_tray):
+		return
+	var move := to * from.affine_inverse()
+	var turn := move.basis.orthonormalized()
+	var frame := (from * _tray_local).affine_inverse()
+	for token in tokens:
+		if not is_instance_valid(token) or token.freeze:
+			continue
+		var at := token.global_transform
+		if not _near(frame * at.origin, 0.01):
+			continue
+		token.global_transform = Transform3D(turn * at.basis, move * at.origin)
+		token.linear_velocity = turn * token.linear_velocity
+		token.angular_velocity = turn * token.angular_velocity
+		token.reset_physics_interpolation()
+
+
 ## The body the box's slot is part of (a cabinet), or null.
 func _seat_body() -> PhysicsBody3D:
 	var slot: Node = _box.get_picked_up_by()
@@ -223,27 +271,9 @@ func _seat_carried() -> bool:
 	return body != null and body.freeze and (body.collision_layer & 4) == 0
 
 
-## The cabinet the tray's coins do not meet (see HOME_REACH).
+## The cabinet the tray's coins do not meet: its seat's.
 func _home_for(mode: Mode) -> PhysicsBody3D:
-	if mode == Mode.SEATED:
-		return _seat_body()
-	if mode != Mode.CARRIED:
-		return null
-	_home_wait -= 1
-	if _home_wait > 0:
-		return _home if is_instance_valid(_home) else null
-	_home_wait = HOME_LOOK_TICKS
-	var best: Node = null
-	var best_d := HOME_REACH + (_tray.mesh.get_aabb().get_longest_axis_size() if is_instance_valid(_tray) else 0.0)
-	for z in get_tree().get_nodes_in_group(CoverSlots.SLOT_GROUP):
-		var zone := z as XRToolsSnapZone
-		if zone == null or zone.snap_require.is_empty() or not _box.is_in_group(zone.snap_require):
-			continue
-		var d := zone.global_position.distance_to(_follow.origin)
-		if d < best_d:
-			best_d = d
-			best = zone
-	return _body_of(best)
+	return _seat_body() if mode == Mode.SEATED else null
 
 
 func _set_home(body: PhysicsBody3D) -> void:
@@ -274,35 +304,211 @@ func _keep_home(token: RigidBody3D, in_tray: bool) -> void:
 		_home_coins.erase(id)
 
 
-## A coin's layer: the held coins' while it is in a held tray (it meets everything and pushes nothing), its own otherwise.
+## ── Containment ──────────────────────────────────────────────────────────────
+##
+## A COIN IN THE TRAY LEAVES IT OVER THE RIM OR NOT AT ALL. Each tick every coin of the tray's that is in it (_inside) is
+## held to the tray's inside by its geometry: where its disc stands through the floor or a wall under the rim, it is put
+## back on that face and keeps none of its speed into it. The solver alone does not promise that. Jolt lets two bodies rest
+## up to 20 mm into each other before it pushes them apart (its penetration slop; the project's default, and every other
+## thing in the room is tuned to it), a coin is 3 mm thick, a cash box's sheet 1.5 mm and a bucket's wall 3: a pile's weight,
+## a set-down or a drop left coins standing half through the floor (the owner, 2026-12-08: "it will visually clip through
+## sometimes ... is this because of penetration slop?": yes) and, in a cup or a pail that was let go, out through the wall or
+## floor altogether (arcade_coin_bucket_drop_probe before this: the pail lost 7 to 60 of 60 on six of eight ways of letting
+## it go, the cup 3 and 4 of 30 on two; the owner: "still seeing a lot of coins fall through the cups and pails as i drop it
+## on a table. is there a better approach here?"). Thicker walls do not answer it (the shell's are 20 mm and more; a loose
+## bucket's own cannot be thicker than what is drawn without a ring nothing can be set down in).
+##
+## Which coins: the tray's own (`tokens`) that are IN it. One becomes that when its middle lies in the tray (_lies_in) and
+## stops when its middle is over the rim; in between nothing else ends it, so a coin thrown through a wall in one step is
+## back in the next. A coin over the rim, beside the tray or in a hand is never touched.
+var _inside := {}
+## A COIN AT REST IS NOT MOVED FROM HERE. In a full pail the coins lie pressed into each other and into its faces by a
+## millimetre or two, five at the most (the slop again: arcade_coin_squirm_probe, 180 coins in a pail and 60 in a cup, one
+## coin in nine over 1 mm through a face at rest, the deepest 5.1): that IS the pile's rest, and a coin put back on the face
+## is pressed into its neighbors, which push it out again. The first cut held every coin to the face itself, tick by tick
+## (and measured it as a square-edged disc where its body has a beveled rim), and the pile never slept: the owner,
+## 2026-12-08, "they tend to squirm around a bit when its rather tight in there"; all 180 awake after 8 s at 13 mm/s, against
+## none without the pass. So the body is put back only when it is GOING out (through a face by CONTAIN_SLACK and still
+## moving out at CONTAIN_GOING, metres per second: a drop, a throw, a tunnel) or is DEEP (CONTAIN_DEEP, past what a pile's
+## rest is: it is put back to just inside that), and is left CONTAIN_REST in. What a resting coin stands through a face is
+## taken out of how it is DRAWN instead (_nudge, by the coin's id: its mesh is drawn on the face, from CONTAIN_SEEN), which
+## moves nothing and wakes nothing.
+const CONTAIN_SLACK := 0.001
+const CONTAIN_REST := 0.0004
+const CONTAIN_GOING := 0.05
+const CONTAIN_DEEP := 0.007
+const CONTAIN_FLAT := 0.003
+const CONTAIN_SEEN := 0.0002
+var _nudge := {}
+## Further from the tray than this, a coin was not thrown through its wall (a step carries one 5 cm at the very most): it
+## was PUT there (fallen out of the room and brought back, moved by a load or a test), and is no coin of the tray's.
+const CONTAIN_REACH := 0.08
+
+
+func _contain() -> void:
+	if not _restored or not is_instance_valid(_tray) or (tokens.is_empty() and _nearby.is_empty()):
+		return
+	var shell_holds := coin_layer_active()
+	var tray := tray_frame()
+	var to_tray := tray.affine_inverse()
+	# A loose coin on its way in is the tray's from the tick its middle is in it (_watch_mouth), not a quarter second on.
+	for near_id: int in _nearby.keys():
+		var coin: Variant = _nearby[near_id]
+		if not is_instance_valid(coin):
+			_nearby.erase(near_id)
+		elif not _inside.has(near_id):
+			_adopt_one(coin as ArcadeToken, to_tray)
+	if tokens.is_empty():
+		return
+	var scale := tray.basis.get_scale().x
+	if scale < 0.0001:
+		return
+	var round := not _round.is_empty()
+	var lo := Vector3.ZERO
+	var hi := Vector3.ZERO
+	var rim := _rim()
+	if not round:
+		var b := _tray.mesh.get_aabb()
+		lo = b.position + Vector3.ONE * ArcadeCabinetFromModel.CASH_SHEET
+		hi = b.end - Vector3(ArcadeCabinetFromModel.CASH_SHEET, 0.0, ArcadeCabinetFromModel.CASH_PULL + ArcadeCabinetFromModel.CASH_SHEET)
+	var half := ArcadeToken.DISC_HEIGHT * 0.5 / scale
+	var bevel := ArcadeToken.RIM_BEVEL / scale
+	var frames := Engine.get_physics_frames()
+	var pivot := _guard.global_position if shell_holds else _box.global_position
+	var lin := _follow_v if shell_holds else _box.linear_velocity
+	var ang := _follow_w if shell_holds else _box.angular_velocity
+	for token in tokens:
+		if not is_instance_valid(token):
+			continue
+		var id := token.get_instance_id()
+		if token.freeze:
+			_inside.erase(id)
+			_drop_nudge(id)
+			continue
+		var at := token.global_transform
+		var c := to_tray * at.origin
+		if not _inside.has(id):
+			if not _lies_in(c):
+				continue
+			_inside[id] = true
+		elif (c.y > rim + RIM_CLEAR and frames >= int(_arriving.get(id, 0))) or not _near(c, CONTAIN_REACH / scale):
+			_inside.erase(id)
+			_drop_nudge(id)
+			continue
+		if token.sleeping:
+			continue
+		var n := (to_tray.basis * at.basis.y).normalized()
+		var r := ArcadeCoins.radius((token as ArcadeToken).coin_kind) / scale if token is ArcadeToken else ArcadeCoinModule.COIN_RADIUS / scale
+		# How far the disc reaches along each of the tray's axes from its middle: its body's own shape (ArcadeToken.disc_shape:
+		# its rim on its middle plane, each face's edge RIM_BEVEL in).
+		var ex := _reach(n.x, r, half, bevel)
+		var ey := _reach(n.y, r, half, bevel)
+		var ez := _reach(n.z, r, half, bevel)
+		var push := Vector3.ZERO
+		# (a disc that stands over the rim is on its way out over it: only its middle is held to the walls)
+		var clear := c.y + ey > rim
+		if round:
+			var y0 := float(_round["y0"])
+			push.y = maxf(0.0, y0 - (c.y - ey))
+			var wall := lerpf(float(_round["r0"]), float(_round["r1"]), clampf((c.y - y0) / (rim - y0), 0.0, 1.0))
+			var out := Vector2(c.x, c.z)
+			var far := out.length()
+			if far > 0.0001:
+				var u := out / far
+				var reach := far
+				if not clear:
+					# (toward the wall, and across it: a disc on edge, flat to the wall, reaches furthest at its two sides)
+					var along := _reach(n.x * u.x + n.z * u.y, r, half, bevel)
+					var across := _reach(n.z * u.x - n.x * u.y, r, half, bevel)
+					reach = maxf(far + along, sqrt(far * far + across * across))
+				if reach > wall:
+					push.x = -u.x * (reach - wall)
+					push.z = -u.y * (reach - wall)
+		else:
+			push.y = maxf(0.0, lo.y - (c.y - ey))
+			if clear:
+				ex = 0.0
+				ez = 0.0
+			if c.x - ex < lo.x:
+				push.x = lo.x - (c.x - ex)
+			elif c.x + ex > hi.x:
+				push.x = hi.x - (c.x + ex)
+			if c.z - ez < lo.z:
+				push.z = lo.z - (c.z - ez)
+			elif c.z + ez > hi.z:
+				push.z = hi.z - (c.z + ez)
+		var depth := push.length() * scale
+		var through := tray.basis * push
+		var way := through / depth if depth > 0.000001 else Vector3.UP
+		# (its speed out through the face, against the tray as it moves there)
+		var out_speed := -(token.linear_velocity - lin - ang.cross(at.origin - pivot)).dot(way)
+		var move := Vector3.ZERO
+		# (deep: past a pile's rest, or its MIDDLE through the face, a coin half out; 3 mm at the least, a flat coin's rest)
+		var deep := minf(CONTAIN_DEEP, maxf(CONTAIN_FLAT, _reach(n.dot(push / (depth / scale)), r, half, bevel) * scale))
+		if depth > deep:
+			move = through * (1.0 - (deep - CONTAIN_REST) / depth)
+		elif depth > CONTAIN_SLACK and out_speed > CONTAIN_GOING:
+			move = through * (1.0 - CONTAIN_REST / depth)
+		if move != Vector3.ZERO:
+			token.global_transform = Transform3D(at.basis, at.origin + move)
+			# It keeps its speed along the face, and none out through it.
+			if out_speed > 0.0:
+				token.linear_velocity += way * out_speed
+		# What is left of it through the face is not SEEN: it is drawn on the face (_draw_coins).
+		var seen := through - move if depth > CONTAIN_SEEN else Vector3.ZERO
+		if not seen.is_equal_approx(_nudge.get(id, Vector3.ZERO)):
+			if seen == Vector3.ZERO:
+				_nudge.erase(id)
+			else:
+				_nudge[id] = seen
+			_all_coins = true
+
+
+func _drop_nudge(id: int) -> void:
+	if _nudge.erase(id):
+		_all_coins = true
+
+
+## How far a coin's body reaches from its middle along an axis its own axis makes the cosine `along` with: the further of
+## its rim and its face's edge (radius `r`, half its height `half`, the face's edge `bevel` in from the rim).
+static func _reach(along: float, r: float, half: float, bevel: float) -> float:
+	var flat := sqrt(maxf(0.0, 1.0 - along * along))
+	return maxf(r * flat, (r - bevel) * flat + half * absf(along))
+
+
+## A coin's layers: the held coins' while it is in a held tray (it meets the tray and its coins, and nothing of the room),
+## its own otherwise.
 func _held_layer(token: RigidBody3D, on: bool) -> void:
 	if on == (token.collision_layer == HELD_COIN_LAYER):
 		return
 	if on:
 		token.collision_layer = HELD_COIN_LAYER
+		token.collision_mask = HELD_COIN_MASK
 		return
 	var own := token as XRToolsPickable
 	token.collision_layer = own.original_collision_layer if own != null else 4
+	token.collision_mask = own.original_collision_mask if own != null else (1 | 4 | ArcadeToken.TRAY_LAYER)
 
 
-## Every coin of the box is the room's again (one in a hand has the hold's layers, and gets its own back from it), and the
-## shell takes back the ones it had let go of.
+## Every coin of the box is the room's again (one in a hand has the hold's layers, and gets its own back from it).
 func _room_coins() -> void:
 	for id: int in _meshes:
 		var coin: Variant = (_meshes[id] as Array)[0]
-		if is_instance_valid(coin) and not (coin as RigidBody3D).freeze:
+		if is_instance_valid(coin) and not (coin as RigidBody3D).freeze and not _others(id):
 			_held_layer(coin as RigidBody3D, false)
-	for id: int in _scraped:
-		var coin: Variant = _scraped[id]
-		if is_instance_valid(coin) and is_instance_valid(_guard):
-			_guard.remove_collision_exception_with(coin as PhysicsBody3D)
-	_scraped.clear()
-	_scraped_at.clear()
-	_past.clear()
+
+
+## Whether the coin is another container's now.
+func _others(id: int) -> bool:
+	var other: Variant = _owners.get(id)
+	return is_instance_valid(other) and other != self
 
 
 ## A coin a hand or a ray has taken is no coin of the tray's: it meets the cabinet again wherever it is let go.
 func _coin_taken(coin: Variant, _by: Variant = null) -> void:
+	if is_instance_valid(coin):
+		_inside.erase((coin as Object).get_instance_id())
+		_drop_nudge((coin as Object).get_instance_id())
 	if is_instance_valid(coin) and coin is RigidBody3D:
 		_keep_home(coin as RigidBody3D, false)
 
@@ -321,13 +527,13 @@ func _hand_off(now: Transform3D, mode: Mode) -> void:
 	var turn := move.basis.orthonormalized()
 	var box_v := _box.linear_velocity if mode == Mode.LOOSE else Vector3.ZERO
 	var box_w := _box.angular_velocity if mode == Mode.LOOSE else Vector3.ZERO
-	var inside := _tray.mesh.get_aabb().grow(maxf(0.01, _thickness + ArcadeCoinModule.COIN_RADIUS))
+	var margin := maxf(0.01, _thickness + ArcadeCoinModule.COIN_RADIUS)
 	var frame := (shell * _tray_local).affine_inverse()
 	for token in tokens:
-		if not is_instance_valid(token) or token.freeze or _scraped.has(token.get_instance_id()):
+		if not is_instance_valid(token) or token.freeze:
 			continue
 		var at := token.global_transform
-		if not inside.has_point(frame * at.origin):
+		if not _near(frame * at.origin, margin):
 			continue
 		var to := move * at.origin
 		var slide := token.linear_velocity - _follow_v - _follow_w.cross(at.origin - shell.origin)
@@ -368,8 +574,11 @@ func _sync() -> void:
 		# remains the nearest face after the move. Never add a lid. Other room
 		# objects use the normal shell.
 		_guard_wall(maxf(0.02, _peak_travel * 4.0 + ArcadeToken.DISC_HEIGHT * 2.0))
-	_guard.global_transform = _follow
-	_guard.force_update_transform()
+	# (only when it moves: a shell told its own pose again every tick is a body that moved, to the solver, and the coins on it
+	# never sleep. A pile awake keeps creeping, some 4 mm/s for a full pail's: in a pail held still they squirmed for ever.)
+	if not _guard.global_transform.is_equal_approx(_follow):
+		_guard.global_transform = _follow
+		_guard.force_update_transform()
 
 
 ## Draw each coin in the tray where its body stands in the shell: the shell is a tick behind the box at least (the solver's
@@ -377,8 +586,8 @@ func _sync() -> void:
 ## walls by that much. Only the coin's mesh is moved, on the physics tick (the room's transforms are interpolated from ticks).
 ## Nothing to do, and nothing done, while the shell is on the box and the box is not held: seated or loose, at rest.
 ##
-## The same pass keeps what each coin may touch (HELD_COIN_LAYER, HOME_REACH): in the tray of a held box it pushes nothing,
-## out of it (thrown, poured, scraped out) it is the room's again on that tick.
+## The same pass keeps what each coin may touch (HELD_COIN_LAYER): in the tray of a held box, the tray and its coins; out of
+## it (thrown, poured) it is the room's again on that tick.
 func _draw_coins(delta: float) -> void:
 	if not is_instance_valid(_guard) or not is_instance_valid(_tray):
 		return
@@ -391,14 +600,8 @@ func _draw_coins(delta: float) -> void:
 	var skip_asleep := not off and not _drawn_off and not _all_coins
 	_all_coins = false
 	var back := minf(1.0, delta * DRAW_BACK_RATE)
-	var inside := _tray.mesh.get_aabb().grow(maxf(0.01, _thickness + ArcadeCoinModule.COIN_RADIUS))
+	var margin := maxf(0.01, _thickness + ArcadeCoinModule.COIN_RADIUS)
 	var frame := (shell * _tray_local).affine_inverse()
-	var bounds := _tray.mesh.get_aabb()
-	var rim := bounds.end.y
-	# the shell's inner faces (_guard_wall's), and how far into one a coin's middle may be before it is being held back
-	var face_lo := bounds.position + Vector3.ONE * ArcadeCabinetFromModel.CASH_SHEET
-	var face_hi := bounds.end - Vector3(ArcadeCabinetFromModel.CASH_SHEET, 0.0, ArcadeCabinetFromModel.CASH_PULL + ArcadeCabinetFromModel.CASH_SHEET)
-	var driven := maxf(SCRAPE_DEPTH, _peak_travel * 1.5)
 	var gone: Array[int] = []
 	_drawn_off = false
 	for id: int in _meshes:
@@ -413,46 +616,35 @@ func _draw_coins(delta: float) -> void:
 		var mesh := pair[1] as Node3D
 		var at := token.global_transform
 		var place := frame * at.origin
-		var in_tray := not token.freeze and inside.has_point(place)
-		var settling := false
+		var in_tray := not token.freeze and _near(place, margin)
 		if not token.freeze:
-			if _one_way and not _scraped.has(id):
-				# how far its middle is past a face of the shell
-				var into := maxf(maxf(face_lo.x - place.x, place.x - face_hi.x), maxf(face_lo.z - place.z, place.z - face_hi.z))
-				into = maxf(into, face_lo.y - place.y)
-				var past := in_tray and into > driven
-				if past and not _past.has(id):
-					_past[id] = place.y >= rim
-					# driven into the shell under its rim: held back by something, scraped out, and stopped (what holds it has it)
-					if place.y < rim:
-						_guard.add_collision_exception_with(token)
-						_scraped[id] = token
-						_scraped_at[id] = Engine.get_physics_frames()
-						token.linear_velocity = Vector3.ZERO
-						token.angular_velocity = Vector3.ZERO
-				elif not past and _past.has(id):
-					_past.erase(id)
-				if in_tray and not _scraped.has(id):
-					var against := token.linear_velocity - _follow_v
-					if against.length_squared() > MAX_COIN_SPEED * MAX_COIN_SPEED:
-						token.linear_velocity = _follow_v + against.limit_length(MAX_COIN_SPEED)
-			elif _one_way and Engine.get_physics_frames() - int(_scraped_at.get(id, 0)) < SCRAPE_SETTLE:
-				settling = true
-				if token.linear_velocity.length_squared() > SCRAPED_SPEED * SCRAPED_SPEED:
-					token.linear_velocity = token.linear_velocity.limit_length(SCRAPED_SPEED)
-			_held_layer(token, _one_way and in_tray)
+			if _one_way and in_tray:
+				var against := token.linear_velocity - _follow_v
+				if against.length_squared() > MAX_COIN_SPEED * MAX_COIN_SPEED:
+					token.linear_velocity = _follow_v + against.limit_length(MAX_COIN_SPEED)
+			# Only a coin the tray HOLDS (_contain: in it, under its rim) ignores the room. Over the rim it is the room's at
+			# once, not a coin's width further on (poured out a hand's breadth over a table, three of a pail's sixty were
+			# through the table top before they were its coins again), and so is one beside the tray or under it: by nearness
+			# alone, a coin spilled beside a tray held low fell on through the table top and the floor before it was far
+			# enough away to meet them.
+			# (one that has come to lie in another container is that one's to say)
+			if not _others(id):
+				_held_layer(token, _one_way and _inside.has(id))
 		_keep_home(token, in_tray)
-		# (a scraped coin is drawn where it is: it is the room's in all but its layer)
-		if off and in_tray and not _scraped.has(id):
-			mesh.transform = at.affine_inverse() * (shift * at)
+		# (where it is SEEN: on the face it stands a little through, _contain)
+		var nudge: Vector3 = _nudge.get(id, Vector3.ZERO) if in_tray else Vector3.ZERO
+		if off and in_tray:
+			mesh.transform = at.affine_inverse() * (shift * Transform3D(at.basis, at.origin + nudge))
 			_drawn_off = true
+			continue
+		if nudge != Vector3.ZERO:
+			mesh.transform = Transform3D(Basis.IDENTITY, at.basis.inverse() * nudge)
 			continue
 		# Out of the tray, in a hand, or the shell has arrived: back onto its body.
 		var drawn := mesh.transform
 		if not off or drawn.is_equal_approx(Transform3D.IDENTITY):
 			mesh.transform = Transform3D.IDENTITY
-			# (one just scraped out is kept in sight while it settles)
-			if not settling and not tokens.has(token):
+			if not tokens.has(token):
 				gone.append(id)
 		else:
 			mesh.transform = drawn.interpolate_with(Transform3D.IDENTITY, back)
@@ -468,7 +660,8 @@ func _mesh_of(token: RigidBody3D) -> Node3D:
 		_meshes[id] = [token, token.get_node("Mesh")]
 		_all_coins = true
 		var own := token as XRToolsPickable
-		if own != null:
+		# (once: a coin that left the tray and came back is noted again)
+		if own != null and not own.picked_up.is_connected(_coin_taken):
 			own.picked_up.connect(_coin_taken)
 			own.ray_grabbed.connect(_coin_taken)
 	return (_meshes[id] as Array)[1] as Node3D
@@ -498,26 +691,119 @@ func _guard_wall(thickness: float) -> void:
 	if is_equal_approx(t, _thickness):
 		return
 	_thickness = t
+	var local := _box.global_transform.affine_inverse() * _tray.global_transform
+	var parts := _shell_parts(t)
+	for i in parts.size():
+		_guard_shapes[i].shape = (parts[i] as Array)[0]
+		_guard_shapes[i].transform = local * ((parts[i] as Array)[1] as Transform3D)
+
+
+## The shell's solids in the tray's frame, [shape, where] each, their inner faces the tray's own and `t` thick OUTWARD: a
+## floor and four walls for a box, a floor and `sides` walls down the taper for a round one.
+func _shell_parts(t: float) -> Array:
+	if not _round.is_empty():
+		return round_parts(_round, t, t)
 	var b := _tray.mesh.get_aabb()
 	var lo := b.position + Vector3.ONE * ArcadeCabinetFromModel.CASH_SHEET
 	var hi := b.end - Vector3(ArcadeCabinetFromModel.CASH_SHEET, 0.0, ArcadeCabinetFromModel.CASH_PULL + ArcadeCabinetFromModel.CASH_SHEET)
-	var parts := [
-		AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(hi.x - lo.x + 2*t, t, hi.z - lo.z + 2*t)),
-		AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(hi.x - lo.x + 2*t, hi.y - lo.y + t, t)),
-		AABB(Vector3(lo.x - t, lo.y - t, hi.z), Vector3(hi.x - lo.x + 2*t, hi.y - lo.y + t, t)),
-		AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(t, hi.y - lo.y + t, hi.z - lo.z + 2*t)),
-		AABB(Vector3(hi.x, lo.y - t, lo.z - t), Vector3(t, hi.y - lo.y + t, hi.z - lo.z + 2*t))]
-	var local := _box.global_transform.affine_inverse() * _tray.global_transform
-	for i in 5:
-		(_guard_shapes[i].shape as BoxShape3D).size = (parts[i] as AABB).size
-		_guard_shapes[i].transform = Transform3D(local.basis, local * (parts[i] as AABB).get_center())
+	var out := []
+	for part: AABB in [
+			AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(hi.x - lo.x + 2*t, t, hi.z - lo.z + 2*t)),
+			AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(hi.x - lo.x + 2*t, hi.y - lo.y + t, t)),
+			AABB(Vector3(lo.x - t, lo.y - t, hi.z), Vector3(hi.x - lo.x + 2*t, hi.y - lo.y + t, t)),
+			AABB(Vector3(lo.x - t, lo.y - t, lo.z - t), Vector3(t, hi.y - lo.y + t, hi.z - lo.z + 2*t)),
+			AABB(Vector3(hi.x, lo.y - t, lo.z - t), Vector3(t, hi.y - lo.y + t, hi.z - lo.z + 2*t))]:
+		var shape := BoxShape3D.new()
+		shape.size = part.size
+		out.append([shape, Transform3D(Basis.IDENTITY, part.get_center())])
+	return out
 
 
-func configure(tray: MeshInstance3D, inner: AABB) -> void:
+## A round container's solids (see _round), [shape, where] each: its floor, a disc `floor_t` thick under the inside floor,
+## and `sides` flat walls `wall_t` thick outward, leaning with the taper. The walls' inner faces are INSIDE the round wall
+## (their corners on it): a coin against one never stands through what is drawn. Pure; the container's own body wears them
+## too (ArcadeCoinBucket).
+static func round_parts(round: Dictionary, wall_t: float, floor_t: float) -> Array:
+	var n := int(round["sides"])
+	var y0 := float(round["y0"])
+	var y1 := float(round["y1"])
+	var inset := cos(PI / n)
+	var r0 := float(round["r0"]) * inset
+	var r1 := float(round["r1"]) * inset
+	var out := []
+	var disc := CylinderShape3D.new()
+	disc.radius = float(round["r0"]) + wall_t
+	disc.height = floor_t
+	out.append([disc, Transform3D(Basis.IDENTITY, Vector3(0.0, y0 - floor_t * 0.5, 0.0))])
+	var lean := atan2(r1 - r0, y1 - y0)
+	var slant := Vector2(r1 - r0, y1 - y0).length()
+	var wall := BoxShape3D.new()
+	# (down past the floor by its own thickness, and each as wide as the outside of its neighbours: no gap at a corner)
+	wall.size = Vector3(2.0 * (maxf(r0, r1) / inset + wall_t) * tan(PI / n), slant + wall_t, wall_t)
+	for i in n:
+		var a := TAU * i / n
+		var u := Vector3(cos(a), 0.0, sin(a))
+		var up := u * sin(lean) + Vector3.UP * cos(lean)
+		var outward := u * cos(lean) - Vector3.UP * sin(lean)
+		var face := u * ((r0 + r1) * 0.5) + Vector3.UP * ((y0 + y1) * 0.5)
+		out.append([wall, Transform3D(Basis(up.cross(outward), up, outward), face + outward * (wall_t * 0.5) - up * (wall_t * 0.5))])
+	return out
+
+
+## Whether `place` (the tray's frame) is in the tray or within `margin` of it, any side: the reach the shell holds a coin in.
+func _near(place: Vector3, margin: float) -> bool:
+	if _round.is_empty():
+		return _tray.mesh.get_aabb().grow(margin).has_point(place)
+	var y0 := float(_round["y0"])
+	var y1 := float(_round["y1"])
+	if place.y < y0 - margin or place.y > y1 + margin:
+		return false
+	var r := lerpf(float(_round["r0"]), float(_round["r1"]), clampf((place.y - y0) / (y1 - y0), 0.0, 1.0))
+	return Vector2(place.x, place.z).length() <= r + margin
+
+
+## The tray's rim (its frame's y), and how far over it a coin's middle is still in the tray.
+const RIM_CLEAR := 0.004
+
+
+func _rim() -> float:
+	return float(_round["y1"]) if not _round.is_empty() else _tray.mesh.get_aabb().end.y
+
+
+## Whether `place` (the tray's frame) is just over the tray's mouth: past its rim by less than a coin is wide, and within it.
+func _over_mouth(place: Vector3) -> bool:
+	var rim := _rim()
+	if place.y < rim or place.y > rim + 2.0 * ArcadeCoinModule.COIN_RADIUS:
+		return false
+	if not _round.is_empty():
+		return Vector2(place.x, place.z).length() < float(_round["r1"])
+	var b := _tray.mesh.get_aabb()
+	return place.x > b.position.x and place.x < b.end.x and place.z > b.position.z and place.z < b.end.z
+
+
+## Whether `place` (the tray's frame) is IN the tray: over its floor, under its rim, inside its walls.
+func _lies_in(place: Vector3) -> bool:
+	if _round.is_empty():
+		var b := _tray.mesh.get_aabb()
+		var t := ArcadeCabinetFromModel.CASH_SHEET
+		return place.y > b.position.y and place.y < b.end.y and place.x > b.position.x + t and place.x < b.end.x - t \
+			and place.z > b.position.z + t and place.z < b.end.z - ArcadeCabinetFromModel.CASH_PULL - t
+	var y0 := float(_round["y0"])
+	var y1 := float(_round["y1"])
+	if place.y < y0 - 0.002 or place.y > y1:
+		return false
+	return Vector2(place.x, place.z).length() < lerpf(float(_round["r0"]), float(_round["r1"]), (place.y - y0) / (y1 - y0))
+
+
+## The tray, its inside (unused by a round one), and for a round container its shape (see _round). `steel`: the tray wears
+## the cash boxes' brushed sheet (a cup or a pail keeps its own materials).
+func configure(tray: MeshInstance3D, inner: AABB, round := {}, steel := true) -> void:
 	_tray = tray
 	_inner = inner
+	_round = round
 	# brushed sheet steel, not a flat gray (ArcadeCashBox.steel)
-	tray.material_override = ArcadeCashBox.steel()
+	if steel:
+		tray.material_override = ArcadeCashBox.steel()
 	if _guard == null:
 		_guard = AnimatableBody3D.new()
 		_guard.name = "CashCoinCollider"
@@ -529,21 +815,35 @@ func configure(tray: MeshInstance3D, inner: AABB) -> void:
 		_guard.collision_layer = 0
 		_guard.collision_mask = 0
 		_guard.physics_material_override = _box.physics_material_override
-		for i in 5:
+		for i in (5 if _round.is_empty() else 1 + int(_round["sides"])):
 			var shape := CollisionShape3D.new()
-			shape.shape = BoxShape3D.new()
 			_guard.add_child(shape)
 			_guard_shapes.append(shape)
 		_box.add_child(_guard)
 		_tray_local = _box.global_transform.affine_inverse() * _tray.global_transform
 		_last_tray = _tray.global_transform
 		_guard_wall(0.02)
+		_watch_mouth()
 		_refresh()
 
 
 func _exit_tree() -> void:
+	# A container that is REMOVED (deleted by the player, cleared with its room for a load) takes its coins with it: they
+	# are bodies of the room's, not its children, and a save keeps them as its count. Left behind, a load made the box
+	# again with its coins again, in the very places the old ones still lay: twice the coins, each body exactly in
+	# another (the owner, 2026-12-09: "when i loaded a room, there were already coins in a cup or bucket ... they always
+	# had the same rotation when the fell and never bounced"), and twice more on the next load.
+	if is_instance_valid(_box) and _box.is_queued_for_deletion():
+		for token in tokens:
+			if is_instance_valid(token) and not token.freeze and (_inside.has(token.get_instance_id()) or not token.is_inside_tree()):
+				token.queue_free()
 	_room_coins()
 	_set_home(null)
+	_inside.clear()
+	_nudge.clear()
+	for id: int in _owners.keys():
+		if _owners[id] == self:
+			_owners.erase(id)
 	for token in tokens:
 		if is_instance_valid(token):
 			token.continuous_cd = true
@@ -552,6 +852,9 @@ func _exit_tree() -> void:
 		if is_instance_valid(mesh):
 			(mesh as Node3D).transform = Transform3D.IDENTITY
 	_meshes.clear()
+	_nearby.clear()
+	if is_instance_valid(_mouth):
+		_mouth.queue_free()
 	if is_instance_valid(_guard):
 		_guard.queue_free()
 
@@ -570,6 +873,11 @@ func _spawn(at: Transform3D, coin_key := "") -> void:
 	var token := ArcadeToken.make(at, room, coin_key)
 	token.continuous_cd = not _box.freeze
 	tokens.append(token)
+	_owners[token.get_instance_id()] = self
+	# (as _coin_pose placed it: in the shell's tray while carried, the drawn one otherwise)
+	var frame := _follow * _tray_local if _mode == Mode.CARRIED and is_instance_valid(_guard) else _tray.global_transform
+	if _lies_in(frame.affine_inverse() * at.origin):
+		_inside[token.get_instance_id()] = true
 	_mesh_of(token)
 	_arriving[token.get_instance_id()] = Engine.get_physics_frames() + 45
 
@@ -592,9 +900,9 @@ func unbank() -> void:
 		_arriving.erase(token.get_instance_id())
 		_meshes.erase(token.get_instance_id())
 		_home_coins.erase(token.get_instance_id())
-		_scraped.erase(token.get_instance_id())
-		_past.erase(token.get_instance_id())
-		_scraped_at.erase(token.get_instance_id())
+		_owners.erase(token.get_instance_id())
+		_inside.erase(token.get_instance_id())
+		_nudge.erase(token.get_instance_id())
 		token.queue_free()
 	_box.set_meta(COUNT_META, maxi(count - 1, 0))
 
@@ -605,7 +913,6 @@ func watch() -> void:
 	# During a fast carry a contact may be inside the outward collision backing
 	# while Jolt resolves it. Do not discard it (and re-enable CCD) mid-contact.
 	var margin := maxf(0.01, _thickness + ArcadeCoinModule.COIN_RADIUS) if coin_layer_active() else 0.01
-	var inside := _tray.mesh.get_aabb().grow(margin)
 	# (the tray as the coins' bodies have it: the drawn one is ahead of them while the shell trails)
 	var frame := tray_frame().affine_inverse()
 	var kept: Array[RigidBody3D] = []
@@ -613,17 +920,93 @@ func watch() -> void:
 		if not is_instance_valid(token) or token.is_queued_for_deletion():
 			continue
 		var id := token.get_instance_id()
-		if inside.has_point(frame * token.global_position) or Engine.get_physics_frames() < int(_arriving.get(id, 0)):
+		var place := frame * token.global_position
+		# The tray's: one it holds, one still on its way in from the slot, and one just over its mouth (thrown up, it comes
+		# down in it). Not one beside the tray, under it, or lying past its rim, however near: by nearness, the six coins of
+		# a pail's sixty that came to rest against its rim, tipped out on a table, were still counted in it.
+		if (_inside.has(id) and _near(place, CONTAIN_REACH)) or Engine.get_physics_frames() < int(_arriving.get(id, 0)) \
+				or (not token.freeze and (_lies_in(place) or _over_mouth(place))):
 			kept.append(token)
 			# (one that fell out of the tray's reach and back in is drawn in it again)
 			_mesh_of(token)
 		else:
 			_arriving.erase(id)
+			_inside.erase(id)
+			_drop_nudge(id)
+			if _owners.get(id) == self:
+				_owners.erase(id)
 			token.continuous_cd = true
 			# (out of the tray: it meets the cabinet again, whether or not the pass above was running to see it go)
 			_keep_home(token, false)
 	var lost := tokens.size() - kept.size()
 	tokens = kept
-	_box.set_meta(KINDS_META, tokens.map(func(t: RigidBody3D) -> String: return (t as ArcadeToken).coin_key() if t is ArcadeToken else ""))
 	if lost > 0:
 		_box.set_meta(COUNT_META, maxi(int(_box.get_meta(COUNT_META, 0)) - lost, tokens.size()))
+	adopt(frame)
+	_box.set_meta(KINDS_META, tokens.map(func(t: RigidBody3D) -> String: return (t as ArcadeToken).coin_key() if t is ArcadeToken else ""))
+
+
+## Every loose coin that has come to lie in the tray is the tray's from here on: counted, saved, drawn in the tray and
+## carried with it. Until 2026-12-08 only the coins a slot banked were; one a player dropped in by hand (the quarters and
+## the yen are spawned loose) lay in the tray as the room's: not saved, drawn on its body (which trails the drawn tray with
+## the shell, so it showed through the tray's wall), and left where the shell had trailed when the carry ended
+## (arcade_cash_leak_probe `hand_coins`: 3 of 30 and 9 of 30 outside the box). `frame`: the room to the tray, as the coins'
+## bodies have it. Not one in a hand, held still (a return cup's), or another container's.
+func adopt(frame: Transform3D) -> void:
+	if not _restored or not is_instance_valid(_tray):
+		return
+	for n in get_tree().get_nodes_in_group(ArcadeToken.GROUP):
+		_adopt_one(n as ArcadeToken, frame)
+
+
+## One loose coin, if it lies in the tray and is no other container's: the tray's from here on, and counted.
+func _adopt_one(token: ArcadeToken, frame: Transform3D) -> void:
+	if token == null or token.freeze or token.is_queued_for_deletion() or not _lies_in(frame * token.global_position):
+		return
+	var id := token.get_instance_id()
+	var mine: Variant = _owners.get(id)
+	if is_instance_valid(mine) and ((mine as Node).get("tokens") as Array).has(token):
+		return
+	tokens.append(token)
+	_owners[id] = self
+	_inside[id] = true
+	_mesh_of(token)
+	_box.set_meta(COUNT_META, int(_box.get_meta(COUNT_META, 0)) + 1)
+
+
+## The loose coins in and just over the tray, by id (its mouth's watch): the ones _contain looks at each tick to take in.
+## Looked for four times a second among every coin in the room (watch), one dropped in was still the room's when it met the
+## floor: a loose pail's own floor, which the solver let it stand 8 mm through, where it was never "in" the tray at all (one
+## of 180 dropped into a pail, arcade_coin_squirm_probe: under the floor, the room's, uncounted).
+var _nearby := {}
+var _mouth: Area3D = null
+
+
+func _watch_mouth() -> void:
+	_mouth = Area3D.new()
+	_mouth.name = "CashCoinWatch"
+	_mouth.collision_layer = 0
+	_mouth.collision_mask = 4
+	_mouth.monitorable = false
+	var col := CollisionShape3D.new()
+	var over := 0.04
+	if not _round.is_empty():
+		var can := CylinderShape3D.new()
+		can.radius = float(_round["r1"]) + 0.005
+		can.height = float(_round["y1"]) + over
+		col.shape = can
+		col.position = Vector3(0.0, can.height * 0.5, 0.0)
+	else:
+		var b := _tray.mesh.get_aabb()
+		var block := BoxShape3D.new()
+		block.size = b.size + Vector3(0.0, over, 0.0)
+		col.shape = block
+		col.position = b.get_center() + Vector3(0.0, over * 0.5, 0.0)
+	_mouth.add_child(col)
+	_box.add_child(_mouth)
+	_mouth.transform = _box.global_transform.affine_inverse() * _tray.global_transform
+	_mouth.body_entered.connect(func(body: Node) -> void:
+		if body is ArcadeToken:
+			_nearby[body.get_instance_id()] = body)
+	_mouth.body_exited.connect(func(body: Node) -> void:
+		_nearby.erase(body.get_instance_id()))

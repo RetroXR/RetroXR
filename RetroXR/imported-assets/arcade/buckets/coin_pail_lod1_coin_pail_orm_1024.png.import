@@ -1,0 +1,30 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dpbvixn335wi2"
+path.bptc="res://.godot/imported/coin_pail_lod1_coin_pail_orm_1024.png-021b378c3d594c227e5c6e490155e741.bptc.stex"
+path.astc="res://.godot/imported/coin_pail_lod1_coin_pail_orm_1024.png-021b378c3d594c227e5c6e490155e741.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "4ef46f7c71b47b716e4424a09fdf508f"
+}
+
+[deps]
+
+source_file="res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_orm_1024.png"
+dest_files=["res://.godot/imported/coin_pail_lod1_coin_pail_orm_1024.png-021b378c3d594c227e5c6e490155e741.bptc.stex", "res://.godot/imported/coin_pail_lod1_coin_pail_orm_1024.png-021b378c3d594c227e5c6e490155e741.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=8
+roughness/src_normal="res://imported-assets/arcade/buckets/coin_pail_lod1_coin_pail_normal_1024.png"
+streaming/min_lod_override=0
+streaming/max_lod_override=0

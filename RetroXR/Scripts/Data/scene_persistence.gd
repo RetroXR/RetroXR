@@ -1130,6 +1130,15 @@ func clear_scene(root: Node) -> void:
 			node.call("drop_and_free")
 		else:
 			node.queue_free()
+	# Every coin with them. A coin a slot dropped, a box holds or a bucket poured out is a body of the room's that nothing
+	# spawned by the menu (it is in no "spawned" group), and the ones lying in a box or a bucket come back with it as its
+	# count: left, a load found the old coins where the new ones were made.
+	for coin: Node in root.get_tree().get_nodes_in_group(ArcadeToken.GROUP):
+		if not coin.is_queued_for_deletion():
+			if coin.has_method("drop_and_free"):
+				coin.call("drop_and_free")
+			else:
+				coin.queue_free()
 	Vanish.instant = false
 
 
@@ -2215,6 +2224,13 @@ const _KIND_SCENES := {
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
 	"vinyl_record": [VINYL_RECORD_SCENE], "console_stand": [CONSOLE_STAND_SCENE],
 	"light_gun": [LIGHT_GUN_SCENE], "retro_controller": [RETRO_CONTROLLER_SCENE],
+	# Built in code round their models (ArcadeCoinEntry.GLB, ArcadeCoinBucket.KINDS' levels): the models are what a restore loads.
+	"arcade_coin_entry": ["res://imported-assets/arcade/coin_entry/coin_entry_token.glb",
+		"res://imported-assets/arcade/coin_entry/coin_entry_us_quarter.glb", "res://imported-assets/arcade/coin_entry/coin_entry_jp_100yen.glb",
+		"res://imported-assets/arcade/coin_entry/coin_entry_generic.glb"],
+	"arcade_coin_bucket": ["res://imported-assets/arcade/buckets/coin_cup.glb", "res://imported-assets/arcade/buckets/coin_cup_lod1.glb",
+		"res://imported-assets/arcade/buckets/coin_cup_lod2.glb", "res://imported-assets/arcade/buckets/coin_pail.glb",
+		"res://imported-assets/arcade/buckets/coin_pail_lod1.glb", "res://imported-assets/arcade/buckets/coin_pail_lod2.glb"],
 }
 
 
@@ -2311,6 +2327,13 @@ func _hold_still(node: Node, held: Dictionary) -> void:
 			body.angular_velocity = Vector3.ZERO
 	for child in node.get_children():
 		_hold_still(child, held)
+	# The coins lying in it (a cash box, a cup, a pail: ArcadeCashPhysics) are the room's bodies, not its children: held
+	# with it, or their weight is on a thing that has none and stands on nothing, and it goes down through its table.
+	var cash := node.get_node_or_null("CashPhysics")
+	if cash != null and cash.get("tokens") is Array:
+		for coin: Variant in cash.get("tokens"):
+			if is_instance_valid(coin) and coin is RigidBody3D and not held.has((coin as Object).get_instance_id()):
+				_hold_still(coin as Node, held)
 
 
 ## The same, over everything in the "spawned" group.
@@ -3609,6 +3632,8 @@ static func _save_kind_rows() -> Array:
 		[PortCover, "port_cover", &"_port_cover_fields"],
 		# A cabinet's coin entry unit: which coin it is set for. Whether it is on a door comes from the cabinet's "coin_entries".
 		[ArcadeCoinEntry, "arcade_coin_entry", &"_coin_entry_fields"],
+		# A token cup or a coin pail: which, and the coins in it (as a cash box's are kept).
+		[ArcadeCoinBucket, "arcade_coin_bucket", &"_coin_bucket_fields"],
 		[Poster, "poster", &"_poster_fields"],
 		[PDFBook, "book", &"_book_fields"],
 		# Which case and whose game; its hinges are articulated controls, and the discs and
@@ -3910,6 +3935,18 @@ func _port_cover_fields(cover: PortCover, _node_to_id: Dictionary) -> Dictionary
 
 func _coin_entry_fields(unit: ArcadeCoinEntry, _node_to_id: Dictionary) -> Dictionary:
 	return {"coin_kind": unit.coin_kind}
+
+
+func _coin_bucket_fields(bucket: ArcadeCoinBucket, _node_to_id: Dictionary) -> Dictionary:
+	var fields := {"bucket": bucket.bucket_kind}
+	var cash := bucket.get_node_or_null("CashPhysics")
+	if cash != null:
+		cash.call("watch")
+	var coins := int(bucket.get_meta(ArcadeCabinetFromModel.CASH_COINS_META, 0))
+	if coins > 0:
+		fields["coins"] = coins
+		fields["coin_kinds"] = bucket.get_meta(ArcadeCabinetFromModel.CASH_KINDS_META, [])
+	return fields
 
 
 func _poster_fields(poster: Poster, _node_to_id: Dictionary) -> Dictionary:
@@ -4825,6 +4862,7 @@ const _LOAD_KINDS := {
 	# console comes from that console's "port_covers".
 	"port_cover": &"_load_port_cover",
 	"arcade_coin_entry": &"_load_coin_entry",
+	"arcade_coin_bucket": &"_load_coin_bucket",
 	"poster": &"_load_poster",
 	"book": &"_load_book",
 	# A disc game's case: which case, whose game. Its discs and manual come back attached to it.
@@ -4993,6 +5031,18 @@ func _load_port_cover(data: Dictionary) -> Node3D:
 
 func _load_coin_entry(data: Dictionary) -> Node3D:
 	return ArcadeCoinEntry.build(str(data.get("coin_kind", ArcadeCoins.TOKEN)))
+
+
+## A token cup or a coin pail, holding what it was saved holding (never filled again by its variant: LOADED_META).
+func _load_coin_bucket(data: Dictionary) -> Node3D:
+	var bucket := ArcadeCoinBucket.build(str(data.get("bucket", ArcadeCoinBucket.CUP)))
+	bucket.set_meta(ArcadeCoinBucket.LOADED_META, true)
+	var coins := int(data.get("coins", 0))
+	if coins > 0:
+		bucket.set_meta(ArcadeCabinetFromModel.CASH_COINS_META, coins)
+		var kinds: Array = data.get("coin_kinds", [])
+		bucket.set_meta(ArcadeCabinetFromModel.CASH_KINDS_META, kinds.map(func(k: Variant) -> String: return str(k)))
+	return bucket
 
 
 func _load_poster(data: Dictionary) -> Node3D:
