@@ -815,8 +815,38 @@ static func delete_library_entry(path: String, root: String) -> bool:
 		_remove_tree(path)
 		return not DirAccess.dir_exists_absolute(path)
 	if FileAccess.file_exists(path):
+		_remove_server_leftovers(path, root)
 		DirAccess.remove_absolute(path)
 	return not FileAccess.file_exists(path)
+
+
+## What a title kept from a media server leaves beside its entry: the pictures written with it (`Name.png`, ` back`,
+## ` spine`, ` disc`, and the `.artv` that says they are ours), and for a downloaded set the episodes its playlist names
+## in a folder of this root (the folder too, once empty). Only what the app made: a playlist without
+## RemoteMedia.MARKER, or pictures with no `.artv`, belong to the player and stay.
+static func _remove_server_leftovers(path: String, root: String) -> void:
+	var stem := path.get_basename()
+	if is_playlist(path) and RemoteMedia.is_server_made(path):
+		var base := path.get_base_dir()
+		var folders := {}
+		for entry: String in playlist_entries(path, VIDEO_EXTENSIONS + MUSIC_EXTENSIONS):
+			if RemoteMedia.is_remote(entry):
+				continue
+			var file := entry if entry.is_absolute_path() else base.path_join(entry)
+			file = file.simplify_path()
+			# Only files in a folder of this root: never the root's own files, never one outside it.
+			if file.get_base_dir().get_base_dir() == root.simplify_path() and FileAccess.file_exists(file):
+				DirAccess.remove_absolute(file)
+				folders[file.get_base_dir()] = true
+		for folder: String in folders:
+			var dir := DirAccess.open(folder)
+			if dir != null and dir.get_files().is_empty() and dir.get_directories().is_empty():
+				DirAccess.remove_absolute(folder)
+	if FileAccess.file_exists(stem + ".artv"):
+		for suffix: String in ["", " back", " spine", " disc"]:
+			if FileAccess.file_exists(stem + suffix + ".png"):
+				DirAccess.remove_absolute(stem + suffix + ".png")
+		DirAccess.remove_absolute(stem + ".artv")
 
 
 ## A linked folder is unlinked, never walked: the music it points at lives
