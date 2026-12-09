@@ -394,7 +394,7 @@ func _show_picture_discs() -> void:
 func _spawn_media_disc(path: String, seat: XRToolsSnapZone) -> void:
 	var disc: Node3D = null
 	# A disc of a boxed set from a media server is named for ITSELF ("Season 1 - Disc 2 of 3"); the case is the set's.
-	var label := path.get_file().get_basename() if path.begins_with(RemoteMedia.ROOT) else game_label
+	var label := path.get_file().get_basename() if RemoteMedia.is_manifest(path) else game_label
 	if media_kind == "dvd":
 		var dvd := DVD_DISC_SCENE.instantiate() as DVDDisc
 		dvd.dvd_path = path

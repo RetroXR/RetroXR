@@ -607,7 +607,8 @@ func _stream(item: Dictionary) -> void:
 	Activity.update(job, 0.0, "%s: %d item(s), making the %s" % [from, entries.size(), _carrier_word()])
 	var carriers: Array[Dictionary] = await RemoteCarriers.build(self, item, kind, entries, true,
 		func(done: int, total: int) -> void:
-			Activity.update(job, float(done) / maxf(1.0, float(total)), "%s: %d of %d" % [from, done, total]))
+			Activity.update(job, float(done) / maxf(1.0, float(total)), "%s: %d of %d" % [from, done, total]),
+		RemoteDownloads.root_for(kind))
 	_busy.erase(key)
 	_say("")
 	_rebind()

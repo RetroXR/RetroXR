@@ -4,6 +4,8 @@
 ##   path/      which strings are remote, the id after the scheme, the server's name
 ##   manifest/  write -> read back through RomLibrary's own playlist code: the order,
 ##              the `#EXTINF` lengths, `#SIDE B`, one folder per carrier, safe names
+##   library/   a streamed title kept in a library folder: listed by the tab "On this device" and deleted from it with
+##              its pictures (and a download's episodes), never a file the player made
 ##   play/      the URL libVLC gets is made from the CURRENT configuration, holds the
 ##              credential, and is NEVER in the manifest or a saved string
 ##   lengths/   a tape's length and a tape side's layout come from the manifest
@@ -18,6 +20,7 @@ func _ready() -> void:
 	MusicLengths.test_mode = true
 	_paths()
 	_manifest()
+	_library()
 	_play()
 	_lengths()
 	_decks()
@@ -92,6 +95,90 @@ func _manifest() -> void:
 		"names/ the debug rows show the title and the server, not the id")
 	_eq(RetroAudioPlayer.track_rows(PackedStringArray([RemoteMedia.song_path("s2")]), 0, "x")[0][1].begins_with("Two, with a comma"), true,
 		"names/ and so does the deck's track list")
+
+
+func _library() -> void:
+	var root := "user://remote_media_tests_library"
+	DirAccess.make_dir_recursive_absolute(root)
+	var entries := [{"path": RemoteMedia.video_path("e1"), "seconds": 1500.0, "title": "1. Pilot"},
+		{"path": RemoteMedia.video_path("e2"), "seconds": 1500.0, "title": "2. Next"}]
+	var path := RemoteMedia.write_manifest("Show - Season 1", entries, -1, root, "vhs")
+	_eq(path, root.path_join("Show - Season 1.m3u"), "library/ a kept stream is <folder>/<Title>.m3u, beside a download's files")
+	_ok(RemoteMedia.is_manifest(path) and RemoteMedia.is_server_made(path), "library/ and is still a manifest (netplay sends it inline)")
+	_eq(Array(RomLibrary.playlist_entries(path, RomLibrary.VIDEO_EXTENSIONS)), [RemoteMedia.video_path("e1"), RemoteMedia.video_path("e2")],
+		"library/ the playlist code reads its items")
+	_eq(RomLibrary.scan_videos(root).map(func(r: Dictionary) -> String: return str(r.label)), ["Show - Season 1"],
+		"library/ the Videos tab lists it")
+	_eq(RemoteMedia.write_manifest("Show - Season 1", entries, -1, root, "vhs"), path, "library/ the same carrier again is the same file")
+	var other := RemoteMedia.write_manifest("Show - Season 1", entries, 1, root, "cassette")
+	_eq(other.get_file(), "Show - Season 1 (cassette).m3u", "library/ other contents under the same title take the kind's name, the first kept")
+	# A download of the same title (a playlist with no mark) is never overwritten by a stream.
+	var plain := root.path_join("Mine.m3u")
+	var h := FileAccess.open(plain, FileAccess.WRITE)
+	h.store_string("#EXTM3U\nMine/01 a.mkv\n")
+	h.close()
+	var kept := RemoteMedia.write_manifest("Mine", entries, -1, root, "vhs")
+	_eq(kept.get_file(), "Mine (vhs).m3u", "library/ a list of the player's with that title stays as it was")
+	_ok(FileAccess.get_file_as_string(plain).contains("Mine/01 a.mkv") and not RemoteMedia.is_manifest(plain), "library/ and is no manifest")
+
+	# Deleting it takes its pictures; a picture with no .artv is the player's and stays.
+	for suffix: String in ["", " back", " spine", " disc"]:
+		var png := FileAccess.open(root.path_join("Show - Season 1" + suffix + ".png"), FileAccess.WRITE)
+		png.store_8(1)
+		png.close()
+	var artv := FileAccess.open(root.path_join("Show - Season 1.artv"), FileAccess.WRITE)
+	artv.store_string("4")
+	artv.close()
+	var theirs := FileAccess.open(root.path_join("Mine.png"), FileAccess.WRITE)
+	theirs.store_8(1)
+	theirs.close()
+	_ok(RomLibrary.delete_library_entry(path, root) and not FileAccess.file_exists(path), "library/ the stream is deleted from the tab")
+	var left: Array = []
+	for suffix: String in ["", " back", " spine", " disc"]:
+		if FileAccess.file_exists(root.path_join("Show - Season 1" + suffix + ".png")):
+			left.append(suffix)
+	_eq(left, [], "library/ and its four pictures with it")
+	_ok(not FileAccess.file_exists(root.path_join("Show - Season 1.artv")), "library/ and the mark that said they were ours")
+	RomLibrary.delete_library_entry(plain, root)
+	_ok(FileAccess.file_exists(root.path_join("Mine.png")), "library/ a picture the app did not make stays when the player's own list goes")
+
+	# A downloaded set: its playlist is marked, its episodes are in a folder of the root, and they go too (the folder once empty).
+	DirAccess.make_dir_recursive_absolute(root.path_join("Set"))
+	for n: String in ["01 a.mkv", "02 b.mkv"]:
+		var ep := FileAccess.open(root.path_join("Set").path_join(n), FileAccess.WRITE)
+		ep.store_8(1)
+		ep.close()
+	var keep_other := FileAccess.open(root.path_join("Set").path_join("03 other.mkv"), FileAccess.WRITE)
+	keep_other.store_8(1)
+	keep_other.close()
+	var list := root.path_join("Set.m3u")
+	var lf := FileAccess.open(list, FileAccess.WRITE)
+	lf.store_string("#EXTM3U\n%s\nSet/01 a.mkv\nSet/02 b.mkv\n" % RemoteMedia.MARKER)
+	lf.close()
+	RomLibrary.delete_library_entry(list, root)
+	_ok(not FileAccess.file_exists(root.path_join("Set/01 a.mkv")) and not FileAccess.file_exists(root.path_join("Set/02 b.mkv")),
+		"library/ a downloaded set's episodes go with its playlist")
+	_ok(FileAccess.file_exists(root.path_join("Set/03 other.mkv")), "library/ a file in that folder the list does not name stays")
+	# A list of the player's own, naming files in a folder, deletes none of them.
+	var own := root.path_join("Own.m3u")
+	var of := FileAccess.open(own, FileAccess.WRITE)
+	of.store_string("#EXTM3U\nSet/03 other.mkv\n")
+	of.close()
+	RomLibrary.delete_library_entry(own, root)
+	_ok(FileAccess.file_exists(root.path_join("Set/03 other.mkv")), "library/ a playlist the app did not mark takes no file with it")
+	_remove_dir(root)
+
+
+func _remove_dir(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.include_hidden = true
+	for f: String in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(f))
+	for d: String in dir.get_directories():
+		_remove_dir(path.path_join(d))
+	DirAccess.remove_absolute(path)
 
 
 func _play() -> void:

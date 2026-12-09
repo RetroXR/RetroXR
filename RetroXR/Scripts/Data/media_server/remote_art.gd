@@ -39,7 +39,7 @@ const LOGO_SHARE := 0.62
 ## What the pictures written beside a manifest look like, bumped when how they are made changes: a manifest's
 ## art is written once and then kept, so a carrier made by an older layout would wear it for ever. Written beside
 ## the manifest as `Name.artv`; a different or missing one writes every slot again.
-const ART_VERSION := 3
+const ART_VERSION := 4
 ## The sidecar a DVD's disc face is written as (`Name disc.png`), read by DVDDisc.
 const DISC_SUFFIX := " disc"
 ## A disc face is this many px square.

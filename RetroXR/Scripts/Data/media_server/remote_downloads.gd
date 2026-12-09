@@ -122,7 +122,7 @@ static func _one(host: Node, item: Dictionary, kind: String, carrier: Dictionary
 				DirAccess.remove_absolute(f)
 			return {"ok": false, "error": "%s: %s" % [title, res.error], "path": ""}
 	if not audio and not single:
-		var text := "#EXTM3U\n#PLAYLIST:%s\n" % title.replace("\n", " ")
+		var text := "#EXTM3U\n%s\n#PLAYLIST:%s\n" % [RemoteMedia.MARKER, title.replace("\n", " ")]
 		for i in entries.size():
 			if i == int(carrier.side_b_from):
 				text += "#SIDE B\n"

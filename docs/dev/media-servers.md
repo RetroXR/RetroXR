@@ -27,8 +27,13 @@ builds the URL from the CURRENT config (Jellyfin `api_key=`, Subsonic `u/t/s`: l
 and `VlcPlayer.set_media_options` allows no custom one). The token is therefore in no save, no netplay
 snapshot, no manifest and no log.
 
-**A carrier is a local extended-M3U manifest** under `user://remote_media/<hash>/<Title>.m3u`:
-`#PLAYLIST:`, `#EXTINF:<seconds>,<title>`, the scheme entries, `#SIDE B` for a tape. The object's own
+**A carrier is a local extended-M3U manifest**: `<library folder>/<Title>.m3u` for a title the player streams
+(`RemoteCarriers.build(..., into = RemoteDownloads.root_for(kind))`, so the tab "On this device" lists it, with its
+pictures, and DELETES it: `RomLibrary.delete_library_entry` takes the pictures with it, and a download's episodes, but only
+what carries `RemoteMedia.MARKER` / a `.artv`, never the player's own list; another list under the same title is never
+overwritten, the name takes ` (kind)`), and `user://remote_media/<hash>/<Title>.m3u` for what a peer sent or a mod made
+(`write_manifest` with no `into`). `RemoteMedia.is_manifest` is both. A manifest holds
+`#RETROXR-SERVER`, `#PLAYLIST:`, `#EXTINF:<seconds>,<title>`, the scheme entries, `#SIDE B` for a tape. The object's own
 `video_path` / `dvd_path` / `album_path` holds that path, so **save/restore, labels (`MediaTokens.label_of` =
 the file name), the VCR's multi-recording tape, `music_sides` and the tile baker work unchanged**. `RomLibrary`'s
 playlist code keeps entries that `RemoteMedia.is_remote` (it used to drop anything with `://`), `MusicLengths`

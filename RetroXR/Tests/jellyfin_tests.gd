@@ -439,6 +439,18 @@ func _art() -> void:
 	var dimg := Image.load_from_file(disc_file)
 	_eq(Vector2i(dimg.get_width(), dimg.get_height()), Vector2i(RemoteArt.DISC_SIDE, RemoteArt.DISC_SIDE), "art/ square")
 
+	# A stream the player keeps: its manifest and pictures are written into the library folder, where the tab lists them.
+	var kept_root := "user://jf_kept_library"
+	var kept: Array[Dictionary] = await RemoteCarriers.build(self, dvd_season, MediaSplitter.DVD,
+		[{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "1. Pilot", "season": 1, "episode": 1}], true, Callable(), kept_root)
+	_ok(not kept.is_empty() and str(kept[0].path).get_base_dir() == kept_root and FileAccess.file_exists(str(kept[0].path)),
+		"kept/ a streamed carrier's manifest is in the library folder", str(kept))
+	_ok(FileAccess.file_exists(RemoteMedia.sidecar_path(str(kept[0].path), " spine")) and FileAccess.file_exists(str(kept[0].path).get_basename() + ".artv"),
+		"kept/ with its pictures beside it")
+	_ok(RomLibrary.delete_library_entry(str(kept[0].path), kept_root) and not FileAccess.file_exists(RemoteMedia.sidecar_path(str(kept[0].path), " spine")),
+		"kept/ and deleting it from the library takes the pictures too")
+	DirAccess.remove_absolute(kept_root)
+
 	# Pictures made by an older layout are made again: the spine is overwritten with a stub and its version removed.
 	var stub := Image.create(2, 2, false, Image.FORMAT_RGBA8)
 	stub.save_png(spine_file)
@@ -458,7 +470,9 @@ func _art() -> void:
 	_eq(Array(RemoteCarriers.disc_lines({"kind": "series"}, eps.call(1, 11, 12) + eps.call(2, 1, 3))),
 		["S1 - Episodes 11-12", "S2 - Episodes 1-3"], "disc/ a disc spanning two seasons has a line each")
 	_eq(Array(RemoteCarriers.disc_lines({"kind": "season", "title": "Specials"}, [{"episode": 0, "title": "a"}, {"episode": 0, "title": "b"}])),
-		["Specials", "2 episodes"], "disc/ unnumbered episodes are counted under the season's name")
+		["Specials", "Episodes 1-2"], "disc/ unnumbered episodes are numbered by place, never a bare count")
+	_eq(Array(RemoteCarriers.disc_lines({"kind": "season", "title": "Season 1"}, [{"episode": 0, "title": "a"}, {"episode": 0, "title": "b"}], 6)),
+		["Season 1", "Episodes 7-8"], "disc/ and a later disc of the set carries on from where the one before ended")
 	_eq(RemoteCarriers.disc_lines({"kind": "movie"}, [{"path": "jellyfin://video/M1", "seconds": 1.0, "title": "Heat"}]).size(), 0,
 		"disc/ a film says nothing")
 	_eq(JellyfinCatalog._entry({"kind": "episode", "id": "E", "title": "Pilot", "index": 3, "season": 2, "seconds": 5}, false).get("season"), 2,
