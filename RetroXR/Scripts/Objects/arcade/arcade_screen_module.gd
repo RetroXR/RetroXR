@@ -12,12 +12,25 @@
 class_name ArcadeScreenModule
 extends ArcadeModule
 
+## The scope's lens: an eyepiece, not a tube.
 const SHADER := preload("res://Shaders/arcade_screen.gdshader")
+## The monitor and a bank's wings: the TV's CRT tube (crt_filter / crt_mobile), with the cabinet's fit, cut and brightness.
+const CRT_SHADER := preload("res://Shaders/arcade_crt.gdshader")
+const CRT_MOBILE_SHADER := preload("res://Shaders/arcade_crt_mobile.gdshader")
+## The TV's tube settings (TvDisplay's defaults) as its RGB input leaves them (TvSignal: no chroma trap, no smear): a cabinet's monitor is driven in
+## RGB from the JAMMA harness. The scanline strength is the player's (`scanlines`). The phosphor pitch is the TV's, so the mask reads the same.
+const TUBE := {
+	"crt_curvature": 0.0, "crt_corner_radius": 0.04, "crt_mask_mode": 1, "crt_mask_strength": 0.55,
+	"crt_beam_min": 0.18, "crt_beam_max": 0.35, "crt_gamma": 1.09, "crt_halation": 0.08, "crt_glow_radius": 6.0,
+	"crt_notch": 0.0, "crt_grain": 0.1, "crt_smear": 0.0, "crt_wiggle": 0.0, "crt_vignette": 0.18, "crt_brightness": 1.0,
+	"crt_glass_reflection": 0.35, "crt_glass_roughness": 0.12, "crt_glass_wear": 0.35, "crt_character": 0.35,
+}
+const MASK_PITCH_MM := 2.0
 
 ## The visible glass in metres, width x height as the quad is seen from the front.
 @export var glass_size: Vector2 = Vector2(0.38, 0.285)
-## Scanline strength handed to the shader; 0 turns them off.
-@export_range(0.0, 1.0) var scanlines: float = 0.22
+## Scanline strength handed to the tube (its `crt_scanline_strength`); 0 turns them off.
+@export_range(0.0, 1.0) var scanlines: float = 0.6
 ## Glass brightness handed to the shader (its `gain`).
 @export_range(0.5, 2.0) var gain: float = 1.1
 ## A game whose second screen is the scope's (Silent Scope, `ArcadeCabinetSpecs.scope_of`): the part of the core's frame the MONITOR shows and the
@@ -76,10 +89,7 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 	_off_material = StandardMaterial3D.new()
 	_off_material.albedo_color = Color(0.015, 0.017, 0.02)
 	_off_material.roughness = 0.12
-	_material = ShaderMaterial.new()
-	_material.shader = SHADER
-	_material.set_shader_parameter("scanlines", scanlines)
-	_material.set_shader_parameter("gain", gain)
+	_material = _tube_material()
 	if _screen != null:
 		_screen.set_surface_override_material(0, _off_material)
 	_lens_off = _off_material.duplicate() as StandardMaterial3D
@@ -94,10 +104,7 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 		var wing := find_child(wing_name, true, false) as MeshInstance3D
 		if wing == null:
 			continue
-		var material := ShaderMaterial.new()
-		material.shader = SHADER
-		material.set_shader_parameter("scanlines", scanlines)
-		material.set_shader_parameter("gain", gain)
+		var material := _tube_material()
 		wing.set_surface_override_material(0, _off_material)
 		_wings.append(wing)
 		_wing_materials.append(material)
@@ -111,10 +118,54 @@ func set_look(p_scanlines: float, p_gain: float) -> void:
 	gain = p_gain
 	for material: ShaderMaterial in [_material] + _wing_materials:
 		if material != null:
-			material.set_shader_parameter("scanlines", scanlines)
+			material.set_shader_parameter("crt_scanline_strength", scanlines)
 			material.set_shader_parameter("gain", gain)
 	if _lens_material != null:
 		_lens_material.set_shader_parameter("gain", gain)
+
+
+## The tube shader of the quality tier in use (the mobile renderer's default is the fast one), as RetroTV.crt_shader().
+static func crt_shader() -> Shader:
+	return CRT_MOBILE_SHADER if QualityManager.crt_fast else CRT_SHADER
+
+
+func _tube_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = crt_shader()
+	for key: String in TUBE:
+		material.set_shader_parameter(key, TUBE[key])
+	material.set_shader_parameter("crt_scanline_strength", scanlines)
+	material.set_shader_parameter("gain", gain)
+	material.set_shader_parameter("crt_glass_wear_tex", RetroTV.GLASS_WEAR_TEXTURE)
+	# The shared wear map turned one of four ways, so two cabinets side by side do not wear the same smudges (TvDisplay does the same).
+	var variant := int(get_instance_id() % 4)
+	material.set_shader_parameter("crt_glass_wear_flip", Vector2(float(variant & 1), float((variant >> 1) & 1)))
+	return material
+
+
+## The tube's raster and mask for a picture: `tex` cut to `part`, fitted at `fit` on a glass of `glass` metres, from a frame of `aspect`.
+## - The beam draws one line per source line: the part's rows, over the share of the glass the picture fills.
+## - A vertical game (`aspect` < 1) was played on a monitor stood on its side: its raster lines are the frame's COLUMNS and its phosphor stripes run
+##   across them, so the shader swaps the glass's axes (raster_vertical) and the counts are taken along the other axis.
+## - The phosphor pitch is a property of the glass (TvDisplay._apply_derived_crt_params): the triad count follows its width in metres.
+## Set only when what it depends on changes: this runs every frame.
+static func set_raster(material: ShaderMaterial, tex: Texture2D, part: Rect2, fit: Vector2, glass: Vector2, aspect: float) -> void:
+	var size := Vector2(320.0, 240.0) if tex == null else Vector2(tex.get_size())
+	var key := [size, part, fit, glass, aspect < 1.0 and aspect > 0.0]
+	if material.get_meta(&"raster_key", null) == key:
+		return
+	material.set_meta(&"raster_key", key)
+	var vertical: bool = key[4]
+	var source_lines := size.x * part.size.x if vertical else size.y * part.size.y
+	var share := fit.x if vertical else fit.y
+	var tube := Vector2(glass.y, glass.x) if vertical else glass
+	var triads := tube.x / (MASK_PITCH_MM * 0.001)
+	material.set_shader_parameter("raster_vertical", vertical)
+	material.set_shader_parameter("crt_scanline_count", maxf(source_lines, 16.0) / clampf(share, 0.05, 1.0))
+	material.set_shader_parameter("crt_mask_triads", triads)
+	material.set_shader_parameter("crt_mask_rows", triads * (tube.y / maxf(tube.x, 0.001)) / 1.5)
+	if size.x > 0.0 and size.y > 0.0:
+		material.set_shader_parameter("crt_source_texel_size", Vector2.ONE / size)
 
 
 func get_screen() -> MeshInstance3D:
@@ -302,12 +353,18 @@ func tick(delta: float) -> void:
 ## Show a picture: bind it to the tube, fit it to the glass (cut out of the frame for a scope game) and feed the scope's lens with the other half.
 ## What `tick` does once it has a picture; the tests call it with one.
 func present(tex: Texture2D, external: bool, attract: bool, delta: float) -> void:
+	# The tier follows the quality setting, as the TV's does (RetroTV.crt_shader), without a rebuild.
+	var tier := crt_shader()
+	if _material.shader != tier:
+		for material: ShaderMaterial in [_material] + _wing_materials:
+			material.shader = tier
 	if _material.get_shader_parameter("source_tex") != tex:
 		_material.set_shader_parameter("source_tex", tex)
 	_cast(tex)
 	if _screen.get_surface_override_material(0) != _material:
 		_screen.set_surface_override_material(0, _material)
 	_refresh_geometry(tex, external, attract)
+	set_raster(_material, tex, _applied_part, _last_fit, glass_size, _geometry_aspect if not (attract or external) else _content_aspect)
 	_update_bank(tex if _bank_on else null)
 	# A digital scope shows the game running (not its video snap on show, nor a cord from another machine): a real frame.
 	var digital := scope_zoom > 1.0 and not external and not attract
@@ -401,10 +458,13 @@ func _update_bank(tex: Texture2D) -> void:
 		var material := _wing_materials[i]
 		if material.get_shader_parameter("source_tex") != tex:
 			material.set_shader_parameter("source_tex", tex)
+		var part := bank_parts[0 if i == 0 else 2]
+		var glass := (wing.mesh as QuadMesh).size
+		var fit := fit_for(_geometry_aspect * part.size.x / part.size.y, glass)
 		if refit:
-			var part := bank_parts[0 if i == 0 else 2]
-			material.set_shader_parameter("fit_scale", fit_for(_geometry_aspect * part.size.x / part.size.y, (wing.mesh as QuadMesh).size))
+			material.set_shader_parameter("fit_scale", fit)
 			material.set_shader_parameter("view_rect", Vector4(part.position.x, part.position.y, part.size.x, part.size.y))
+		set_raster(material, tex, part, fit, glass, _geometry_aspect)
 		if wing.get_surface_override_material(0) != material:
 			wing.set_surface_override_material(0, material)
 	if tex != null and refit:

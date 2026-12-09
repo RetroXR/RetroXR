@@ -37,8 +37,8 @@ var _modules: Array[ArcadeModule] = []
 ## not on the screen module: a morph builds a new monitor, which is handed it again.
 var _screen_settings := ScreenSettings.new(
 	{"scanlines": SCREEN_SCANLINES, "gain": SCREEN_GAIN}, "arcade cabinet")
-## arcade_screen.gdshader's own defaults (and ArcadeScreenModule's).
-const SCREEN_SCANLINES := 0.22
+## ArcadeScreenModule's own defaults: the TV's scanline strength (the monitor is the TV's tube, arcade_crt.gdshader) and the glass's brightness.
+const SCREEN_SCANLINES := 0.6
 const SCREEN_GAIN := 1.1
 var _screen: ArcadeScreenModule = null
 var _bay: ArcadeBayModule = null

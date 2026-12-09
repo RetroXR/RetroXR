@@ -5269,6 +5269,22 @@ func _group_bezel() -> void:
 
 # --- monitor -------------------------------------------------------------------
 
+## The tube's raster (ArcadeScreenModule.set_raster): one beam line per source line over the share of the glass the picture fills, and a
+## vertical game's raster and mask turned with its monitor.
+func _raster_checks() -> void:
+	var img := Image.create(288, 224, false, Image.FORMAT_RGBA8)
+	var tex := ImageTexture.create_from_image(img)
+	var m := ShaderMaterial.new()
+	ArcadeScreenModule.set_raster(m, tex, Rect2(0, 0, 1, 1), Vector2(1.0, 1.0), Vector2(0.4, 0.3), 4.0 / 3.0)
+	_ok(not bool(m.get_shader_parameter("raster_vertical")) and is_equal_approx(float(m.get_shader_parameter("crt_scanline_count")), 224.0)
+			and is_equal_approx(float(m.get_shader_parameter("crt_mask_triads")), 200.0),
+		"monitor: a 224-line game is 224 lines on a 0.4 m glass of 200 triads")
+	var tall := ImageTexture.create_from_image(Image.create(224, 288, false, Image.FORMAT_RGBA8))
+	ArcadeScreenModule.set_raster(m, tall, Rect2(0, 0, 1, 1), Vector2(0.5625, 1.0), Vector2(0.4, 0.3), 224.0 / 288.0)
+	_ok(bool(m.get_shader_parameter("raster_vertical")) and absf(float(m.get_shader_parameter("crt_scanline_count")) - 224.0 / 0.5625) < 0.01
+			and is_equal_approx(float(m.get_shader_parameter("crt_mask_triads")), 150.0),
+		"monitor: a vertical game's 224 lines run up the picture, over the part of the glass it fills, the mask turned with them")
+
 ## The machine menu's Monitor tab: arcade_screen's scanlines and brightness, kept on
 ## the CABINET so a morph's new monitor (and a bank's wings, a scope's lens) wears them.
 func _group_monitor() -> void:
@@ -5281,13 +5297,16 @@ func _group_monitor() -> void:
 	sys.set_screen_param("scanlines", 0.7)
 	sys.set_screen_param("gain", 1.6)
 	var mat := _monitor_material(model)
-	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("scanlines")), 0.7)
+	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("crt_scanline_strength")), 0.7)
 			and is_equal_approx(float(mat.get_shader_parameter("gain")), 1.6),
 		"monitor: a change reaches the monitor at once")
+	_ok(mat != null and mat.shader == ArcadeScreenModule.crt_shader()
+			and is_equal_approx(float(mat.get_shader_parameter("crt_notch")), 0.0),
+		"monitor: the monitor is the TV's CRT tube, fed RGB (no chroma trap)")
 	model.morph_to(_spec("pacman"))
 	await _wait(2)
 	mat = _monitor_material(model)
-	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("scanlines")), 0.7)
+	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("crt_scanline_strength")), 0.7)
 			and is_equal_approx(float(mat.get_shader_parameter("gain")), 1.6),
 		"monitor: and a morph's new monitor wears it")
 	model.morph_to(_spec("sscope"))
@@ -5303,8 +5322,9 @@ func _group_monitor() -> void:
 	var wings: Array = screen.get("_wing_materials")
 	var wings_ok := wings.size() == 2
 	for w: ShaderMaterial in wings:
-		wings_ok = wings_ok and is_equal_approx(float(w.get_shader_parameter("scanlines")), 0.7)
+		wings_ok = wings_ok and is_equal_approx(float(w.get_shader_parameter("crt_scanline_strength")), 0.7)
 	_ok(wings_ok, "monitor: a bank's wing monitors wear it too (%d wings)" % wings.size())
+	_raster_checks()
 	var saved := sys.get_screen_param_overrides()
 	_ok(saved.size() == 2, "monitor: only what was changed is saved (%s)" % str(saved))
 	var other := await _machine()
