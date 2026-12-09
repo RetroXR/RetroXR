@@ -77,6 +77,83 @@ func problem(path: String) -> String:
 	return RemoteMedia.problem(path)
 
 
+## ── Speaking to the server as the player's own account ──
+##
+## A mod that is a whole CLIENT (a decoder that browses a library, a hi-fi that lists albums) needs more than
+## paths and a stream address, but is never handed the credential: the connection answers for it. `request`
+## and `download` make the call with the player's sign-in (the game signs it), `open_url` hands out the one
+## address to open NOW, as `stream_url` does. All three wait for the reply, so call them with `await`, from a
+## node that is in the tree (`host`: the request lives under it).
+
+## Who the connection speaks as, for the paths a server's API builds from it. Jellyfin: {user_id, user,
+## device_id}; Subsonic: {user}. Empty when `kind` is not set up. Never a secret.
+func account(kind: String) -> Dictionary:
+	match kind:
+		KIND_JELLYFIN:
+			var jf := RemoteMedia.jellyfin_config()
+			if jf.is_configured():
+				return {"user_id": jf.user_id, "user": jf.username, "device_id": jf.device_id}
+		KIND_SUBSONIC:
+			var sb := RemoteMedia.subsonic_config()
+			if sb.is_configured():
+				return {"user": sb.username}
+	return {}
+
+
+## One call to the server, as the player. Jellyfin: `endpoint` is the path with its query ("/Users/<id>/Views"),
+## `body` the JSON to send (null for none). Subsonic: `endpoint` is the method ("getAlbum"), `body` its
+## parameters (a Dictionary of name -> value; always a GET). {ok, code, error, data}: `data` is the parsed JSON
+## (Subsonic: its `subsonic-response`); code 0 = no answer, 401/403 = the player's sign-in was refused.
+func request(kind: String, host: Node, endpoint: String, method: int = HTTPClient.METHOD_GET,
+		body: Variant = null) -> Dictionary:
+	match kind:
+		KIND_JELLYFIN:
+			var jf := RemoteMedia.jellyfin_config()
+			if jf.is_configured():
+				return await JellyfinClient.request_json(host, jf, endpoint, method, body)
+		KIND_SUBSONIC:
+			var cfg := RemoteMedia.subsonic_config()
+			if cfg.is_configured():
+				return await SubsonicClient.request_json(host, cfg, endpoint, body if body is Dictionary else {})
+	return {"ok": false, "code": 0, "error": "%s is not set up" % kind, "data": null}
+
+
+## A call whose answer is a FILE (a subtitle, a cover, a song): saved to `to_path`. Arguments as `request`;
+## Subsonic's parameters go in `params`. {ok, code, error}.
+func download(kind: String, host: Node, endpoint: String, to_path: String, params: Dictionary = {}) -> Dictionary:
+	match kind:
+		KIND_JELLYFIN:
+			var jf := RemoteMedia.jellyfin_config()
+			if jf.is_configured():
+				return await JellyfinClient.download(host, jf, endpoint, to_path)
+		KIND_SUBSONIC:
+			var cfg := RemoteMedia.subsonic_config()
+			if cfg.is_configured():
+				return await SubsonicClient.download(host, cfg, endpoint, params, to_path)
+	return {"ok": false, "code": 0, "error": "%s is not set up" % kind, "data": null}
+
+
+## The address of `endpoint` to open NOW (a player cannot send a header, so it carries the credential): like
+## `stream_url`, never to be stored, logged or shown. Jellyfin: the path with its query; Subsonic: the method,
+## with `params`. "" when `kind` is not set up.
+func open_url(kind: String, endpoint: String, params: Dictionary = {}) -> String:
+	match kind:
+		KIND_JELLYFIN:
+			var jf := RemoteMedia.jellyfin_config()
+			if not jf.is_configured():
+				return ""
+			var query := ""
+			for key: Variant in params:
+				query += "&%s=%s" % [str(key).uri_encode(), str(params[key]).uri_encode()]
+			var url := jf.base_url + endpoint + query
+			url += ("&" if url.contains("?") else "?") + "api_key=" + jf.access_token.uri_encode()
+			return url
+		KIND_SUBSONIC:
+			var sb := RemoteMedia.subsonic_config()
+			return SubsonicClient.url(sb, endpoint, params) if sb.is_configured() else ""
+	return ""
+
+
 ## The carriers `entries` (Array of {path, seconds, title}) make for `carrier_kind` ("vhs", "dvd",
 ## "cd" or "cassette"), cut by running time as the menu's are: [{title, set_title, entries,
 ## side_b_from, seconds, part, parts, capacity}]. Writes nothing.

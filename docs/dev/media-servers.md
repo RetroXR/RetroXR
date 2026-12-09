@@ -185,6 +185,21 @@ is_configured, server_url, path builders, `stream_url` for playing NOW, `plan`, 
 or the password); on an older one they keep their own sign-in. `ModManifest.API_VERSION` is NOT bumped (a bump
 makes an older RetroXR refuse the mod). No `ABSORBED_MODS`, no login import. `docs/modding.md` has the snippet.
 
+**A whole CLIENT mod gets the connection as a request proxy, never the credential** (2026-12-09): `account(kind)`
+(Jellyfin `{user_id, user, device_id}`, Subsonic `{user}`; `{}` when not set up), `await request(kind, host, endpoint,
+method, body)` and `await download(kind, host, endpoint, to_path, params)` (the game makes the call as the player:
+`JellyfinClient.request_json` / `download`, `SubsonicClient.request_json` / `download`; Jellyfin's `endpoint` is the path
+with its query, Subsonic's the method name with `params`; `{ok, code, error, data}`, `code` 0 = no answer, 401/403 =
+the player's sign-in refused, a Subsonic failure carries its error code), and `open_url(kind, endpoint, params)` for the
+one address a player opens NOW (libVLC cannot send a header: Jellyfin appends `api_key`, Subsonic signs it; never stored,
+logged or shown). Nothing here is a token, and a mod_tests case keeps every method name free of "token"/"password".
+`xargon.jellyfin` 1.2 / `xargon.subsonic` 0.5 use it: on a build with `media_servers()` they connect by themselves when the
+player has set the connector up, show NO server/sign-in controls (a note pointing to OPTIONS > Connectors), and say
+"set up in OPTIONS > Connectors" while it is not; the own sign-in stays for builds without the method. A mod's suite that
+mounts it in the game must clear its adopted connection (`Central.ms = null`) to test the old flow: the mounted mod has
+taken the player's REAL one. Tests: `progress_sync_tests modapi/` (the four calls, "not set up" never reaches the player's server),
+and each mod's `tests/central_tests`.
+
 ## Traps
 
 - A tile bakes its picture from the manifest's mtime; the sidecars are not in the key. Write art first.
@@ -206,5 +221,5 @@ and credentials from the environment ONLY (never written to the repo).
 A real Jellyfin and a real Subsonic/Navidrome, libVLC http streaming on a Quest, what a real library's art looks like
 on the objects, the tab chips/rows/buttons in a headset, the Posters tab against a real server of each of the four kinds (poster on a wall), the 3D object tiles with server art in the menu (the tabs list
 rows with a flat cover), the disc binder and the tape/cassette boxes, a netplay session with a remote carrier,
-Jellyfin chapters as chapter marks, the two mods updated to call `media_servers()`, and progress sent to a real server of each of
+Jellyfin chapters as chapter marks, the two mods' central mode (`request`/`download`/`open_url`) against a real server and in a headset, and progress sent to a real server of each of
 the four kinds (a Continue Reading / Continue Watching list showing it) with the switches in a headset.

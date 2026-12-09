@@ -1465,6 +1465,30 @@ The access token and the password are never handed out; a path names an item, an
 player's own server resolves it when it plays (a saved scene, a playlist and a netplay peer
 carry the path only).
 
+**A mod that is a whole client** (it browses a library, lists albums) is handed the connection's
+*requests*, not its credential: the game makes each call as the player and returns the answer.
+Such a mod shows no server or sign-in of its own on a RetroXR that has the method, and keeps its
+sign-in for one that has not:
+
+```gdscript
+if api.has_method("media_servers"):
+    var ms = api.media_servers()
+    if ms.is_configured("jellyfin"):
+        var me: Dictionary = ms.account("jellyfin")        # {user_id, user, device_id}; never a secret
+        # `host` is a node in the tree: the request lives under it. Call with await.
+        var views: Dictionary = await ms.request("jellyfin", self, "/Users/%s/Views" % me["user_id"])
+        if views.ok:                                        # {ok, code, error, data}
+            print(views.data)
+        await ms.download("jellyfin", self, "/Videos/%s/%s/Subtitles/2/Stream.vtt" % [item, source], "user://sub.tmp")
+        var open_now: String = ms.open_url("jellyfin", "/Videos/%s/stream?static=true" % item)  # for a player; never store it
+    # Subsonic: the endpoint is the METHOD and the parameters a Dictionary:
+    var albums: Dictionary = await ms.request("subsonic", self, "getAlbumList2", HTTPClient.METHOD_GET, {"type": "newest"})
+```
+
+`code` 0 means no answer and 401/403 (Subsonic error 40/41 in `data`) means the player's sign-in was
+refused: tell the player to sign in again in OPTIONS > Connectors. When the connector is not set up
+every call answers `{ok: false, code: 0, error: "<kind> is not set up"}` and `account()` is `{}`.
+
 **An object that has to be got ready before it goes in** -- a PocketStation is
 too thick for a card slot until its cover is lifted all the way -- says so
 itself, without the socket having heard of it: set the `snap_gate` meta on the

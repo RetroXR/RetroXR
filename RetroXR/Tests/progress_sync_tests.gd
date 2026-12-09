@@ -16,6 +16,8 @@
 ##   resume/    the page / second the server says, only with the switch on, never for a guest, a finished
 ##              or just-begun thing; bookmark/ a streamed book opens at its page the first time it is opened,
 ##              and not when it came back from a saved room
+##   modapi/    a mod that is a whole client speaks to the server through ModMediaServers (the game signs the call,
+##              the credential never leaves it): account, request, download, open_url
 ##   markers/   what a server says was read or watched shows on its rows (page 42 / 180, read, watched, stopped at)
 extends "res://Tests/test_suite.gd"
 
@@ -39,6 +41,7 @@ func _ready() -> void:
 	await _netplay()
 	await _resume()
 	await _bookmark()
+	await _mod_api()
 	_finish()
 
 
@@ -711,3 +714,69 @@ func _bookmark() -> void:
 		for f: String in DirAccess.get_files_at(dir):
 			DirAccess.remove_absolute(dir.path_join(f))
 		DirAccess.remove_absolute(dir)
+
+
+# ───────────────────────────────── mod api ─────────────────────────────────
+
+func _mod_api() -> void:
+	var ms := ModMediaServers.new()
+	# The player's real connections are never touched: both kinds are an empty, unconfigured one first.
+	RemoteMedia.live_jellyfin = JellyfinConfig.new()
+	RemoteMedia.live_subsonic = SubsonicConfig.new()
+	_eq(await ms.request("jellyfin", self, "/Users/U1/Views"), {"ok": false, "code": 0, "error": "jellyfin is not set up", "data": null},
+		"modapi/ a connector that is not set up answers 'not set up', no request")
+	_eq([ms.account("jellyfin"), ms.open_url("jellyfin", "/x"), ms.open_url("plex", "/x")], [{}, "", ""], "modapi/ and has no account and no address")
+
+	var srv := KT.MultiServer.new()
+	srv.start(func(head: String) -> String:
+		var target := head.get_slice("\r\n", 0).get_slice(" ", 1)
+		if target.begins_with("/Users/U1/Views"):
+			return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies"}]}')
+		if target.begins_with("/Items/V1/Subtitles"):
+			return "BYTES:200:" + Marshalls.raw_to_base64("WEBVTT\n".to_utf8_buffer())
+		return KT._reply(404, ""))
+	var cfg := _jellyfin_config(srv)
+	cfg.username = "dana"
+	RemoteMedia.live_jellyfin = cfg
+	_eq(ms.account("jellyfin"), {"user_id": "U1", "user": "dana", "device_id": "dev1"}, "modapi/ Jellyfin: who the connection is, no secret in it")
+	var res: Dictionary = await ms.request("jellyfin", self, "/Users/U1/Views")
+	_ok(res.ok and (res.data as Dictionary).Items.size() == 1, "modapi/ Jellyfin: a call is made and answered", str(res))
+	_ok((srv.heads[0] as String).contains('Token="TOK"'), "modapi/ and signed by the game, with the player's own token")
+	res = await ms.request("jellyfin", self, "/Users/U1/Nothing")
+	_ok(not res.ok and int(res.code) == 404, "modapi/ a refusal or a miss comes back as it is (404)", str(res))
+	var file := "user://progress_sync_modapi.vtt"
+	res = await ms.download("jellyfin", self, "/Items/V1/Subtitles/1/0/Stream.vtt", file)
+	_ok(res.ok and FileAccess.get_file_as_string(file).begins_with("WEBVTT"), "modapi/ Jellyfin: a file is saved where asked", str(res))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	var url := ms.open_url("jellyfin", "/Videos/V1/stream?static=true", {"MediaSourceId": "M 1"})
+	_ok(url.begins_with("%s/Videos/V1/stream?static=true&MediaSourceId=M%%201&api_key=TOK" % cfg.base_url),
+		"modapi/ Jellyfin: the address to open now carries the credential and the parameters", url.replace("TOK", "***"))
+	srv.stop()
+	RemoteMedia.live_jellyfin = null
+
+	srv = KT.MultiServer.new()
+	srv.start(func(head: String) -> String:
+		if head.contains("/rest/getAlbum.view?") and head.contains("id=al1"):
+			return KT._reply(200, '{"subsonic-response":{"status":"ok","album":{"id":"al1","name":"First"}}}')
+		return KT._reply(200, '{"subsonic-response":{"status":"failed","error":{"code":70,"message":"nope"}}}'))
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://127.0.0.1:%d" % srv.port
+	sb.username = "ann"
+	sb.salt = "SALT"
+	sb.token = "TOKEN"
+	RemoteMedia.live_subsonic = sb
+	_eq(ms.account("subsonic"), {"user": "ann"}, "modapi/ Subsonic: who, and no salt or token")
+	res = await ms.request("subsonic", self, "getAlbum", HTTPClient.METHOD_GET, {"id": "al1"})
+	_ok(res.ok and (res.data as Dictionary).album.name == "First", "modapi/ Subsonic: a method with its parameters", str(res))
+	res = await ms.request("subsonic", self, "getAlbum", HTTPClient.METHOD_GET, {"id": "zz"})
+	_ok(not res.ok and int(res.code) == 70, "modapi/ and a server-side error is its own code", str(res))
+	var song := ms.open_url("subsonic", "stream", {"id": "s1"})
+	_ok(song.contains("/rest/stream.view?") and song.contains("id=s1") and song.contains("t=TOKEN"), "modapi/ Subsonic: the address to open now is signed")
+	srv.stop()
+	RemoteMedia.live_subsonic = null
+	var leaky: Array = []
+	for method: Dictionary in ms.get_method_list():
+		if str(method.name).contains("token") or str(method.name).contains("password") or str(method.name).contains("secret"):
+			leaky.append(method.name)
+	_eq(leaky, [], "modapi/ still no method that hands out a token, a password or a secret")
