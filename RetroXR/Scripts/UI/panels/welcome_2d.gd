@@ -46,7 +46,7 @@ const DO_VR: Array[String] = [
 	"Click the LEFT stick to open the menu. Every console, TV and game comes from it.",
 	"First, download the emulators: CORES > Download > Download All Recommended.",
 	"Put your own game files in a folder per system (snes/, n64/, psx/ ...) inside " + ROMS_TOKEN
-		+ ". Or connect a RomM server in OPTIONS > RomM.",
+		+ ". Or connect a RomM server in OPTIONS > Connectors > RomM.",
 	"Build it like the real thing: cartridge or disc in the console, AV cable to the TV, "
 		+ "controller in a port, then flip the power switch.",
 	"Grip grabs things, up close or along the laser. Something that stays in your hand "
@@ -60,7 +60,7 @@ const DO_DESKTOP: Array[String] = [
 	"Press Tab to open the menu. Every console, TV and game comes from it.",
 	"First, download the emulators: CORES > Download > Download All Recommended.",
 	"Put your own game files in a folder per system (snes/, n64/, psx/ ...) inside " + ROMS_TOKEN
-		+ ". Or connect a RomM server in OPTIONS > RomM.",
+		+ ". Or connect a RomM server in OPTIONS > Connectors > RomM.",
 	"Build it like the real thing: cartridge or disc in the console, AV cable to the TV, "
 		+ "controller in a port, then flip the power switch.",
 	"Click to pick something up and click again to put it down; Shift + click puts down "
@@ -82,7 +82,7 @@ const DONT: Array[String] = [
 const QUEST_ROMS_LINE := "Load your own game files with the Web File Manager: switch it on in " \
 	+ "OPTIONS > File Server, then open http://localhost:8080 in this headset's own browser, or " \
 	+ "the other address it shows on a phone or PC on the same Wi-Fi. Enter the PIN and upload " \
-	+ "into media > roms, a folder per system (snes, n64, psx ...). Or connect a RomM server in OPTIONS > RomM."
+	+ "into media > roms, a folder per system (snes, n64, psx ...). Or connect a RomM server in OPTIONS > Connectors > RomM."
 
 ## A Quest's own DON'T. A file that a file manager app, a PC over USB or adb puts in
 ## the app's folder belongs to that other owner (uid): RetroXR, which Android runs as

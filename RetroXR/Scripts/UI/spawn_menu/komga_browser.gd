@@ -1,10 +1,10 @@
 ## Komga on the Books tab: the pages MediaBrowser lays out, read from Komga.
-## The connection (server and API key) is OPTIONS > Media's.
+## The connection (server and API key) is OPTIONS > Connectors > Komga's.
 ##
 ## Komga's shape is flatter than Kavita's: libraries hold series and series hold
 ## books, with no volumes between. A CBZ or a PDF opens straight off the server
 ## when it is pressed (KomgaPages, nothing downloaded) and its download button
-## keeps a copy under OPTIONS > Media's budget (KavitaCache, in Komga's own
+## keeps a copy under OPTIONS > Connectors > Komga's budget (KavitaCache, in Komga's own
 ## folder). An EPUB has no page images on Komga: it is downloaded, then opened.
 ## Which way a book reads is the series' own setting (RIGHT_TO_LEFT).
 ##

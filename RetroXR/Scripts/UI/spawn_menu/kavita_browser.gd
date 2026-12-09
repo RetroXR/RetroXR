@@ -1,9 +1,9 @@
 ## Kavita on the Books tab: the pages MediaBrowser lays out, read from Kavita.
-## The connection (server and Auth Key) is OPTIONS > Media's.
+## The connection (server and Auth Key) is OPTIONS > Connectors > Kavita's.
 ##
 ## A comic or PDF opens straight off the server when it is pressed
 ## (KavitaPages, nothing downloaded); its download button keeps a copy on the
-## device, under OPTIONS > Media's budget (KavitaCache). Which way a book reads
+## device, under OPTIONS > Connectors > Kavita's budget (KavitaCache). Which way a book reads
 ## is Kavita's: its reading profile for the series or library, else a Manga
 ## library reads right to left.
 class_name KavitaBrowser

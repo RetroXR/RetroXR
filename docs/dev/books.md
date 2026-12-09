@@ -868,9 +868,9 @@ name carries the file's time and `EpubPageProvider.LAYOUT_VERSION` (bump it when
 converter or the page layout changes). Laying out every chapter at open is still main-thread
 work, a chapter a frame. `epub_tests`.
 
-**Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Media):
+**Kavita** (`Scripts/Data/kavita/`, the Books tab's `KavitaBrowser`, OPTIONS > Connectors > Kavita):
 `KavitaClient` sends the Auth Key as `x-api-key` (0.8.9+); an older server refuses it and
-the key is exchanged for a JWT at `/api/Plugin/authenticate`. OPTIONS > Media can also **sign in
+the key is exchanged for a JWT at `/api/Plugin/authenticate`. OPTIONS > Connectors > Kavita can also **sign in
 with a username and password** (`KavitaClient.sign_in`, `/api/Account/login`): sent once, the
 answer's `apiKey` is saved as the Auth Key and the password is written nowhere (the field is
 cleared on the press; a refusal is never retried, as Kavita locks an account after a few). **A JWT runs out: a 401 on
@@ -879,7 +879,7 @@ refused key. Redirects are never followed (they would carry the key). A comic or
 streams (`kavita://chapter/<id>?rev=<...>`, `KavitaPages`): its page cache is named from the
 server, the chapter and its revision (`KavitaPages.cache_key`), never the chapter id alone,
 which is only unique on its server. A download (an `Activity` job) keeps a copy under
-OPTIONS > Media's Kavita budget (`KavitaCache`, least recently used first, never a book open in
+OPTIONS > Connectors > Kavita's budget (`KavitaCache`, least recently used first, never a book open in
 the room; the Books tab's covers, `covers/` in the same folder, count against it and go
 FIRST, oldest first: they were neither counted nor removed, 245 MB on one library, 2026-12-06); a CBR/CB7/CBT is saved as a CBZ of Kavita's page images, and a page in a format
 Godot cannot decode (GIF, AVIF) is left out and counted, not a failed download. A Manga
@@ -887,7 +887,7 @@ library or a right-to-left reading profile spawns the book right to left. `kavit
 (fake servers); `DevTools/net/kavita_live_probe` runs the client against a real server
 (`KAVITA_URL`, `KAVITA_KEY`). A real EPUB from Kavita, a headset and a Quest are OWED.
 
-**Komga** (2026-12-08; `Scripts/Data/komga/`, the Books tab's `KomgaBrowser`, OPTIONS > Media > Komga,
+**Komga** (2026-12-08; `Scripts/Data/komga/`, the Books tab's `KomgaBrowser`, OPTIONS > Connectors > Komga,
 `komga_config.json`): a second server on the same browser. **`MediaBrowser`** (`Scripts/UI/spawn_menu/`)
 holds everything that is not a server call (tiles, rows, filter, the download queue, delete,
 `open_book_paths`) and `KavitaBrowser` / `KomgaBrowser` fill in the hooks (`_make_config`, `_make_art`,

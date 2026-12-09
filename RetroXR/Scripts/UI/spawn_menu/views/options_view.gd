@@ -153,6 +153,14 @@ var _audio_buffer_edit: LineEdit = null
 var _audio_buffer_hint: Label = null
 
 
+## Tabs that share one chip where the theme draws tabs as a single row: the
+## servers the game connects to (RomM's games and saves, Kavita's and Komga's
+## books), each still its own page under it. Titles as `_page` names them.
+const TAB_GROUPS := {
+	"Connectors": ["RomM", "Kavita", "Komga"],
+}
+
+
 static func create(menu: Node) -> SpawnMenuOptionsView:
 	var v := SpawnMenuOptionsView.new()
 	v._menu = menu
@@ -210,7 +218,8 @@ func _build() -> void:
 	if OS.get_name() == "Android":
 		_build_file_server_options(_page("File Server"))
 	_build_romm_options(_page("RomM", MenuIcons.romm_mark()))
-	_build_media_options(_page("Media"))
+	_build_kavita_options(_page("Kavita", MenuIcons.kavita_mark()))
+	_build_komga_options(_page("Komga", MenuIcons.komga_mark()))
 	_build_scraper_options(_page("Scraper"))
 	_build_retroachievements_options(_page("RetroAchievements"))
 	_build_debug_options(_page("Debug"))
@@ -220,7 +229,7 @@ func _build() -> void:
 	_tabs.tab_changed.connect(func(_i: int) -> void: scroll_changed.emit(active_scroll()))
 	# A mod may add a tab of its own here (ModApi.register_menu_page).
 	MenuPageCatalog.add_tabs("options", _tabs, null)
-	add_child(TabStrip.wrap(_tabs))
+	add_child(TabStrip.wrap(_tabs, TAB_GROUPS))
 
 	# What the headset can do is known only once its session is up: asked again
 	# whenever the page comes into view.
@@ -2235,15 +2244,6 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
 			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "kavita:conn"))
 	vbox.add_child(test_btn)
-
-
-## The media servers the Books tab can browse: a section for each, Kavita's and
-## Komga's, each with its own connection and download budget.
-func _build_media_options(vbox: VBoxContainer) -> void:
-	MenuStyle.section(vbox, "Kavita")
-	_build_kavita_options(vbox)
-	MenuStyle.section(vbox, "Komga")
-	_build_komga_options(vbox)
 
 
 ## Komga's section, KavitaConfig's arrangement: the server, an API key (pasted, or

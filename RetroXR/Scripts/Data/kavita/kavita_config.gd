@@ -21,7 +21,7 @@ var enabled: bool = false
 ## Disk the books downloaded from Kavita may take; the least recently used go
 ## first past it (KavitaCache). Streamed pages are not counted.
 var cache_budget_gb: float = 5.0
-## How OPTIONS > Kavita asks for the key: pasted, or fetched by signing in.
+## How OPTIONS > Connectors > Kavita asks for the key: pasted, or fetched by signing in.
 const AUTH_KEY := "key"
 const AUTH_PASSWORD := "login"
 var auth_mode: String = AUTH_KEY

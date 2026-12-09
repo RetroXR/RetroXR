@@ -339,7 +339,7 @@ static func kavita_mark() -> Texture2D:
 	return _kavita_mark
 
 
-## Komga's logo, marking its library on the Books tab and its section under OPTIONS > Media.
+## Komga's logo, marking its library on the Books tab and its page under OPTIONS > Connectors.
 static func komga_mark() -> Texture2D:
 	if _komga_mark == null and ResourceLoader.exists(KOMGA_MARK_PATH):
 		_komga_mark = load(KOMGA_MARK_PATH)

@@ -640,7 +640,7 @@ func _backup_notice(core: String, rows: Array) -> String:
 	if not SaveSync.is_available():
 		return ""
 	if StateSync.config != null and not StateSync.config.backup_enabled:
-		return "Backing up is off — turn on \"Back up saves and states\" in OPTIONS ▸ RomM."
+		return "Backing up is off — turn on \"Back up saves and states\" in OPTIONS ▸ Connectors ▸ RomM."
 	if _rom_id() <= 0:
 		# Not "RomM does not have this game" — it very often does. gamelist.json
 		# only carries a RomM id for a ROM that was DOWNLOADED from RomM; a

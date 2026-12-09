@@ -554,8 +554,9 @@ the tile's box, and pressed, it flies out to the room.
   `AppPrefs.books_source` (a pick whose server is switched off shows the folder and is kept). Each
   browser (`MediaBrowser`) stays in the tree on the folder's side, hidden
   (`shown`), so a download carries on, and asks its server nothing until its
-  side is opened. None set up, there are no chips. **OPTIONS > Kavita is OPTIONS > Media**: a Kavita and a
-  Komga section on one page. `spawn_view` names no browser class (a cycle): it loads the scripts. `spawn_menu_tests books_sides/`.
+  side is opened. None set up, there are no chips. **OPTIONS > Connectors** (2026-12-08) is one chip over
+  the RomM, Kavita and Komga pages (`SpawnMenuOptionsView.TAB_GROUPS`, the spawn tab's `ChipBar` groups;
+  the Classic theme's wrapping pills show all three), each server its own page with its logo. `spawn_view` names no browser class (a cycle): it loads the scripts. `spawn_menu_tests books_sides/`.
 - **The Books tab's head does not scroll** (2026-12-06): the tab is a box of `Head` (the
   two sides' chips, then Kavita's back / title / reload / tiles-or-rows / filter / status,
   `KavitaBrowser.pin_head`) over the `List` scroll, as the games' toolbar is kept above the
@@ -573,7 +574,7 @@ the tile's box, and pressed, it flies out to the room.
   copy of what was made (`note_press(tile, false)`), since the one standing was built left
   to right. Books of a series that share a title are named by their volume first
   (`_name_apart`). `kavita_tests tiles/`; `game_menu_probe -- --tab=Books --live
-  --kavita=<library> [--kavita-keep]` shoots the pages against the server OPTIONS > Kavita
+  --kavita=<library> [--kavita-keep]` shoots the pages against the server OPTIONS > Connectors > Kavita
   names (seen 2026-12-06 on a desk: four libraries, five series, a PDF kept and standing).
   A headset and a Quest OWED.
 - In a theme without tiles (Classic) the rows are as they were.

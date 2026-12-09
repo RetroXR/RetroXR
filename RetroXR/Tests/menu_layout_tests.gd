@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 330
+const EXPECTED_CASES := 332
 
 var _stage: Control = null
 
@@ -1610,6 +1610,16 @@ func _group_rebuild() -> void:
 	var drop := options.find_child("MenuThemePick", true, false) as VRDropdown
 	_ok(apply != null and not apply.visible, "rebuild/Apply Theme is out of sight while the theme is the one worn")
 	_ok(drop != null, "rebuild/the theme dropdown is on the General page")
+	# The servers share one chip, Connectors, over a page each (it was RomM beside
+	# a Media page of Kavita and Komga, on a crowded row).
+	var option_bars := options.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is ChipBar)
+	var obar: ChipBar = option_bars[0] if not option_bars.is_empty() else null
+	_ok(obar != null and obar._chips.has("Connectors") and not obar._chips.has("RomM")
+		and not obar._chips.has("Media"), "rebuild/OPTIONS puts its servers under one Connectors chip",
+		str(obar._chips.keys()) if obar != null else "no chip bar")
+	if obar != null and obar._chips.has("Connectors"):
+		(obar._chips["Connectors"] as Button).pressed.emit()
+		_eq(_texts(obar._sub_row), ["RomM", "Kavita", "Komga"], "rebuild/with RomM, Kavita and Komga under it")
 	if apply == null or drop == null:
 		room.queue_free()
 		return

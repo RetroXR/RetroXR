@@ -2,7 +2,7 @@
 ## KavitaBrowser and KomgaBrowser extend this: the pages, tiles, rows, the
 ## download queue and the cache budget are here, and what a server decides is
 ## not (the HOOKS at the end of the file). The connection (server and key) is
-## OPTIONS > Media's.
+## OPTIONS > Connectors > Kavita's / Komga's.
 ##
 ## In a theme with tiles (`spawn_tiles`) every page is a grid of the spawn tabs'
 ## tiles: the libraries, a library's series under their covers, and a series'
@@ -940,7 +940,7 @@ func _server_name() -> String:
 	return "Server"
 
 
-## What the server calls the credential, as OPTIONS > Media names it.
+## What the server calls the credential, as its OPTIONS > Connectors page names it.
 func _key_name() -> String:
 	return "key"
 
