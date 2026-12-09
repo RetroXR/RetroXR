@@ -68,8 +68,8 @@ func _answer(head: String) -> String:
 		return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}')
 	if target.begins_with("/Users/U1/Items?ParentId=L1"):
 		return KT._reply(200, ('{"Items":['
-			+ '{"Id":"M1","Name":"Heat","Type":"Movie","RunTimeTicks":%s,"ProductionYear":1995,"ImageTags":{"Primary":"t1","Thumb":"th"}},'
-			+ '{"Id":"M2","Name":"Quiet Film","Type":"Movie","RunTimeTicks":%s,"ImageTags":{"Logo":"lg"},"BackdropImageTags":["bd"]},'
+			+ '{"Id":"M1","Name":"Heat","Type":"Movie","RunTimeTicks":%s,"ProductionYear":1995,"ImageTags":{"Primary":"t1","Thumb":"th"},"UserData":{"Played":false,"PlaybackPositionTicks":31200000000}},'
+			+ '{"Id":"M2","Name":"Quiet Film","Type":"Movie","RunTimeTicks":%s,"ImageTags":{"Logo":"lg"},"BackdropImageTags":["bd"],"UserData":{"Played":true,"PlaybackPositionTicks":0}},'
 			+ '{"Id":"S1","Name":"Some Show","Type":"Series","ImageTags":{"Primary":"s1"}}],"TotalRecordCount":450}')
 			% [ticks.call(170), ticks.call(95)])
 	if target.begins_with("/Shows/S1/Seasons"):
@@ -202,6 +202,9 @@ func _catalog() -> void:
 	_eq([heat.kind, heat.title, heat.seconds, heat.year, heat.audio], ["movie", "Heat", 170 * 60, 1995, false],
 		"catalog/ a film: kind, title, running time from ticks, year")
 	_eq(heat.art, {"Primary": "t1", "Thumb": "th"}, "catalog/ the pictures it has, with their tags")
+	_eq([heat.played, heat.resume_seconds, (res.items[1] as Dictionary).played], [false, 52 * 60, true],
+		"catalog/ the account's own place: where Heat stopped, that Quiet Film was watched")
+	_ok(not (res.items[2] as Dictionary).has("played"), "catalog/ a series carries no played mark of its own")
 	_eq((res.items[1] as Dictionary).art, {"Logo": "lg", "Backdrop": "bd"}, "catalog/ the first backdrop's tag counts as Backdrop")
 	_eq([(res.items[2] as Dictionary).kind, (res.items[2] as Dictionary).seconds], ["series", 0], "catalog/ a series has no length of its own")
 	_ok(res.more, "catalog/ a total past one page says there is more")

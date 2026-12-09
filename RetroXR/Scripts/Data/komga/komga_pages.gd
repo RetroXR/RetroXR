@@ -147,6 +147,9 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 		if not is_instance_valid(host) or not host.is_inside_tree():
 			return {"ok": false, "code": 0, "error": "book gone", "data": null}
 		await host.get_tree().process_frame
+	# A book freed while its pages were still being asked for (despawned mid-prefetch).
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return {"ok": false, "code": 0, "error": "book gone", "data": null}
 	_active += 1
 	var res: Dictionary = await _fetch(host, page, to_path)
 	_active -= 1
@@ -156,6 +159,20 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 func _fetch(host: Node, page: int, to_path: String) -> Dictionary:
 	return await KomgaClient.download(host, config, "/api/v1/books/%s/pages/%d" % [book_id.uri_encode(), page + 1],
 		to_path, Callable(), KomgaClient.PAGE_ACCEPT)
+
+
+## The page (0-based) the account left this book on, or -1 for none: never opened, or completed.
+func fetch_progress(host: Node) -> int:
+	if book_id.is_empty():
+		return -1
+	var res: Dictionary = await KomgaClient.request_json(host, config, "/api/v1/books/%s" % book_id.uri_encode())
+	if not res.ok or not (res.data is Dictionary):
+		return -1
+	var progress: Variant = (res.data as Dictionary).get("readProgress")
+	if not (progress is Dictionary) or bool((progress as Dictionary).get("completed", false)):
+		return -1
+	var page := KomgaClient.num((progress as Dictionary).get("page")) - 1
+	return page if page > 0 and page < page_total - 1 else -1
 
 
 ## Tell Komga the reader is on `page` (0-based; Komga counts from 1). {ok, code, error}.

@@ -148,7 +148,26 @@ switched off would lose its last report from anywhere else. Never `await` it fro
   (wall time not paused, each tick credited at most 30 s: a scan to the end, a pause and a sleeping headset are no play).
 - Facts that come from memory of the APIs and are UNVERIFIED on a live server: Kavita's "finished" number, Komga's PATCH
   body, Jellyfin's session calls (`PlayMethod`, `EventName`).
-- NOT built (designed in the plan): reading progress BACK (resume), "watched"/"page 42" markers in the browsers.
+
+### Reading it back (phase 2)
+
+- **Markers, always on, nothing starts by itself**: a Kavita/Komga row and tile say `page 42 / 180` or `read`
+  (`MediaBrowser.progress_note`; `read_page`/`read_done` from Kavita's `pagesRead` and Komga's `readProgress`, which
+  `_book_of` used to drop); a Jellyfin film or episode says `watched` or `stopped at 52 min`
+  (`MediaServerBrowser.progress_note`; `played`/`resume_seconds` from `UserData`, which comes with any item asked for as
+  a user and is NOT a `Fields` name: asking for it as one is a 400 on some servers). Subsonic has none.
+- **Resume, its own switch "Resume from the server" on Kavita, Komga and Jellyfin, OFF by default**, and never for a
+  netplay guest. Asked at the moment of use, so it is where ANY client left it a moment ago:
+  - **A book is bookmarked, not opened** (`PDFBook._fetch_bookmark` after `_load_remote`; `KavitaPages` / `KomgaPages`
+    `.fetch_progress`): it spawns shut as always and the FIRST opening lands on the spread holding that page
+    (`_take_bookmark_leaf`, once; RTL counts from the other end). Never for a book that came back from a saved room or a
+    peer (`_pending_page` was set: its own place wins), none for a book never opened, finished, on page 1 or on its last.
+  - **A Jellyfin film seeks** (`ProgressSync.media_resume_seconds`: GET `/Users/{u}/Items/{id}` UserData): the VCR sets
+    its own `_resume_at` (so the deck's `_resume_tape` does the seek; a tape with a place of its own keeps it), the DVD
+    seeks once libVLC knows the length (a disc has no place of its own; each title of a disc asks for ITS entry, so an
+    episode series resumes per episode). None for watched-to-the-end, under 60 s, past 95 %, a song or a local file.
+- Headset feel of the bookmark (the first opening jumps from the cover to the spread; a hand-driven first turn animates
+  leaf 0 and then lands there) and a real server are OWED.
 
 ## Sign-in, logos and labels
 

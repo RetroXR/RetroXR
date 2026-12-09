@@ -921,7 +921,28 @@ func _open_title() -> bool:
 		return false
 	# A title on a server tells it where the viewer is (a local file or an image reports nothing).
 	ProgressSync.media_started(_progress_key(), entry, _progress_state)
+	# A disc has no place of its own: a title left part-way on the server picks up there.
+	if RemoteMedia.is_remote(entry):
+		_resume_from_server(entry)
 	return true
+
+
+## Seek to where the server says this title was left, once libVLC knows how long it runs.
+func _resume_from_server(entry: String) -> void:
+	var at: float = await ProgressSync.media_resume_seconds(entry)
+	if at <= 0.0:
+		return
+	var waited := 0.0
+	while waited < 10.0 and is_instance_valid(self) and _vlc != null:
+		# The title changed, or it was stopped, while the server was being asked: nothing to seek.
+		if _titles.is_empty() or _titles[_title_at] != entry or not is_playing:
+			return
+		if _vlc.get_length() > 0:
+			_vlc.set_position(clampf(at * 1000.0 / float(_vlc.get_length()), 0.0, 1.0))
+			_log_event("resumed %s from the server at %d s" % [entry, int(at)])
+			return
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
 
 
 ## What ProgressSync asks of this deck: where the picture is, how long it runs, whether it waits.

@@ -367,6 +367,19 @@ static func _name_apart(books: Array) -> void:
 			book.name = "%s · %s" % [place, book.name]
 
 
+## How far the server says the reader got, for a row or a tile: "page 42 / 180", "read", or ""
+## when it has never been opened (or the server does not say). Kavita's `pagesRead` and
+## Komga's `readProgress` fill `read_page` and `read_done` in `_book_of`.
+static func progress_note(book: Dictionary) -> String:
+	if bool(book.get("read_done", false)):
+		return "read"
+	var page := int(book.get("read_page", 0))
+	if page <= 0:
+		return ""
+	var total := int(book.get("pages", 0))
+	return "page %d / %d" % [page, total] if total > 0 else "page %d" % page
+
+
 func _cache_dir() -> String:
 	return _cache_root().path_join(_identity.md5_text())
 
@@ -588,7 +601,8 @@ func _bind_book_tile(tile: Control, index: int) -> void:
 	var ring := btn.get_node("Ring") as ProgressRing
 	var del := btn.get_node("Delete") as Button
 	var keep := btn.get_node("Keep") as Button
-	_reset_tile(btn, str(book.name))
+	var note := progress_note(book)
+	_reset_tile(btn, str(book.name) if note.is_empty() else "%s\n%s" % [book.name, note])
 	ring.fill = MenuTheme.color(&"progress_fill")
 	ring.track = MenuTheme.color(&"progress_track")
 	var cover := _art.get_or_request("chapter", id, str(book.revision))
@@ -808,7 +822,8 @@ func _bind_book_row(row: Control, index: int) -> void:
 	var main := row.get_node("Main") as MarqueeButton
 	_disconnect_all(state.pressed)
 	_disconnect_all(main.pressed)
-	main.set_marquee_text("  " + str(book.name))
+	var row_note := progress_note(book)
+	main.set_marquee_text("  " + str(book.name) + ("" if row_note.is_empty() else "   ·   " + row_note))
 	(row.get_node("Cover") as TextureRect).texture = _art.get_or_request("chapter", id, str(book.revision))
 	if poster_mode:
 		# The Posters tab: a book is its cover, nothing to read or download here.

@@ -541,7 +541,20 @@ func _row_text(item: Dictionary) -> String:
 	var seconds := int(item.get("seconds", 0))
 	if seconds > 0:
 		parts.append("%dh %02dm" % [seconds / 3600, (seconds % 3600) / 60] if seconds >= 3600 else "%d min" % maxi(1, seconds / 60))
+	var note := progress_note(item)
+	if not note.is_empty():
+		parts.append(note)
 	return " · ".join(parts)
+
+
+## What the server says the account did with it: "watched", "stopped at 52 min" (a minute in or more) or "".
+static func progress_note(item: Dictionary) -> String:
+	if bool(item.get("played", false)):
+		return "watched"
+	var at := int(item.get("resume_seconds", 0))
+	if at < 60:
+		return ""
+	return "stopped at %dh %02dm" % [at / 3600, (at % 3600) / 60] if at >= 3600 else "stopped at %d min" % (at / 60)
 
 
 func _key(item: Dictionary) -> String:

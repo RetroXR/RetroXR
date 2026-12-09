@@ -177,6 +177,12 @@ static func _item(raw: Dictionary) -> Dictionary:
 		if artist.is_empty() and raw.get("Artists") is Array and not (raw.get("Artists") as Array).is_empty():
 			artist = str((raw.get("Artists") as Array)[0]).strip_edges()
 		item["artist"] = artist
+	# The account's own place in it. UserData comes with every item asked for as a user (it is not a
+	# `Fields` name, and asking for it as one is a 400 on some servers).
+	var user_data: Variant = raw.get("UserData")
+	if user_data is Dictionary and kind in ["movie", "episode", "song"]:
+		item["played"] = bool((user_data as Dictionary).get("Played", false))
+		item["resume_seconds"] = int(JellyfinClient.num((user_data as Dictionary).get("PlaybackPositionTicks")) / JellyfinClient.TICKS_PER_SECOND)
 	if raw.get("SeriesId") != null:
 		item["series"] = {"id": str(raw.get("SeriesId")), "title": str(raw.get("SeriesName", "")), "art": {}}
 	return item

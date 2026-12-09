@@ -2133,6 +2133,13 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Kavita] send progress -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
+			"A book left part-way opens at that page the first time you open it") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.resume_from_server = on
+			cfg.save_config()
+			print("[Kavita] resume from server -> %s" % on))
+
 	# Lambdas capture locals by VALUE when made, so the two fields go in a
 	# dictionary the handlers share, filled in once both exist.
 	var ui := {}
@@ -2277,6 +2284,13 @@ func _build_komga_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Komga] send progress -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
+			"A book left part-way opens at that page the first time you open it") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.resume_from_server = on
+			cfg.save_config()
+			print("[Komga] resume from server -> %s" % on))
+
 	# Lambdas capture locals by VALUE when made, so the fields go in a dictionary
 	# the handlers share, filled in once they exist.
 	var ui := {}
@@ -2411,6 +2425,13 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 			cfg.send_progress = on
 			save.call()
 			print("[Jellyfin] send progress -> %s" % on))
+
+	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
+			"A film or episode left part-way starts from where you stopped") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.resume_from_server = on
+			save.call()
+			print("[Jellyfin] resume from server -> %s" % on))
 
 	var ui := {}
 	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)

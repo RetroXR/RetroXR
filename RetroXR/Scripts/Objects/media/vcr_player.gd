@@ -1088,7 +1088,22 @@ func _open_recording() -> bool:
 	_log_event("playing %s" % entry)
 	# A film on a server tells it where the viewer is (a local file reports nothing).
 	ProgressSync.media_started(_progress_key(), entry, _progress_state)
+	# The tape has no place of its own to go back to (it is the first time, or another recording): a film
+	# left part-way on the server picks up there, through the deck's own resume (_resume_tape).
+	if RemoteMedia.is_remote(entry) and not _resume_pending():
+		_resume_from_server(entry)
 	return true
+
+
+func _resume_from_server(entry: String) -> void:
+	var at: float = await ProgressSync.media_resume_seconds(entry)
+	if at <= 0.0 or not is_playing:
+		return
+	# Still this recording, and nothing else (the tape's own place, a scan) has taken over meanwhile.
+	if _rec_idx >= _recordings.size() or _recordings[_rec_idx] != entry or _resume_pending():
+		return
+	_resume_at = at
+	_log_event("resuming %s from the server at %d s" % [entry, int(at)])
 
 
 ## What ProgressSync asks of this deck: where the picture is, how long it runs, whether it waits.
