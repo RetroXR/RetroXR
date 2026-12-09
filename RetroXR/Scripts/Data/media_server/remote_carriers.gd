@@ -54,7 +54,9 @@ static func plan(title: String, entries: Array, kind: String) -> Array[Dictionar
 ## Coroutine. The manifests (and, with `art`, the pictures beside them) of `plan`'s
 ## carriers: [{path, title, seconds, part, parts}]. A carrier whose manifest cannot
 ## be written is left out and logged; the caller compares the count.
-static func build(host: Node, item: Dictionary, kind: String, entries: Array, art := true) -> Array[Dictionary]:
+## `on_progress` (done, total) is told after each carrier, for a long set to say how far it is.
+static func build(host: Node, item: Dictionary, kind: String, entries: Array, art := true,
+		on_progress := Callable()) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var carriers := plan(title_of(item), entries, kind)
 	for c: Dictionary in carriers:
@@ -62,9 +64,11 @@ static func build(host: Node, item: Dictionary, kind: String, entries: Array, ar
 		if path.is_empty():
 			continue
 		if art and is_instance_valid(host):
-			await RemoteArt.write_sidecars(host, kind, item, path)
+			await RemoteArt.write_sidecars(host, kind, item, path, str(c.set_title))
 		out.append({"path": path, "title": str(c.title), "set_title": str(c.set_title), "seconds": float(c.seconds),
 			"part": int(c.part), "parts": int(c.parts)})
+		if on_progress.is_valid():
+			on_progress.call(out.size(), carriers.size())
 	print("[RemoteCarriers] '%s' -> %d %s carrier(s) from %d entr%s" % [title_of(item), out.size(), kind,
 		entries.size(), "y" if entries.size() == 1 else "ies"])
 	return out
