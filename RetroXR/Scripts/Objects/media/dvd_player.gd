@@ -797,6 +797,7 @@ func play() -> void:
 
 
 func stop() -> void:
+	ProgressSync.media_stopped(_progress_key())
 	if not is_playing:
 		return
 	_scan_dir = 0
@@ -815,6 +816,8 @@ func stop() -> void:
 
 func _on_disc_finished() -> void:
 	_log_event("disc finished")
+	# Played to its end: the server counts it watched (the next title, if any, starts its own).
+	ProgressSync.media_stopped(_progress_key(), true)
 	# A disc of several titles (a series on a disc) plays on into the next one.
 	if _title_at + 1 < _titles.size():
 		_step_title.call_deferred(1)
@@ -916,7 +919,18 @@ func _open_title() -> bool:
 		push_error("[DVDPlayer] VlcPlayer.open failed for ", entry)
 		_osd("CANNOT PLAY" if not RemoteMedia.is_remote(entry) else "%s: NO REPLY" % RemoteMedia.server_name(entry).to_upper())
 		return false
+	# A title on a server tells it where the viewer is (a local file or an image reports nothing).
+	ProgressSync.media_started(_progress_key(), entry, _progress_state)
 	return true
+
+
+## What ProgressSync asks of this deck: where the picture is, how long it runs, whether it waits.
+func _progress_state() -> Dictionary:
+	if _vlc == null:
+		return {"pos": -1.0}
+	var length: int = _vlc.get_length()
+	return {"pos": float(_vlc.get_time()) / 1000.0, "length": float(length) / 1000.0 if length > 0 else 0.0,
+		"paused": _paused}
 
 
 ## NEXT / PREV on a disc of several titles: on to the next, or back to the one before.

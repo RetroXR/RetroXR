@@ -21,6 +21,9 @@ const CACHE_ROOT := "user://komga_cache"
 var base_url: String = ""
 var auth_key: String = ""
 var enabled: bool = false
+## Whether what the player reads, watches or hears here is reported back to the server
+## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
+var send_progress: bool = true
 ## Disk the books downloaded from Komga may take; the least recently used go
 ## first past it (KavitaCache.evict). Streamed pages are not counted.
 var cache_budget_gb: float = 5.0
@@ -75,6 +78,7 @@ func load_config() -> void:
 	base_url = normalize_url(JsonStore.get_string(data, "base_url", ""))
 	auth_key = JsonStore.get_string(data, "auth_key", "").strip_edges()
 	enabled = JsonStore.get_bool(data, "enabled", false)
+	send_progress = JsonStore.get_bool(data, "send_progress", true)
 	cache_budget_gb = maxf(JsonStore.get_float(data, "cache_budget_gb", 5.0), 0.1)
 	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_KEY)
 	if auth_mode != AUTH_PASSWORD:
@@ -91,6 +95,7 @@ func save_config() -> bool:
 		"base_url": base_url,
 		"auth_key": auth_key,
 		"enabled": enabled,
+		"send_progress": send_progress,
 		"cache_budget_gb": cache_budget_gb,
 		"auth_mode": auth_mode,
 		"username": username,

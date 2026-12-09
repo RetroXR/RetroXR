@@ -29,6 +29,10 @@ var is_pdf := false
 ## Which version of the chapter this is (its size and modification time, from the
 ## browser's row), carried in the path so a changed file is a new cache.
 var revision := ""
+## Where the chapter sits on the server, from chapter-info: Kavita's progress call names all four.
+var library_id := 0
+var series_id := 0
+var volume_id := 0
 var _file_name := ""
 var _active := 0
 
@@ -80,6 +84,9 @@ func open(host: Node, path: String) -> String:
 	var data: Dictionary = info.data
 	page_total = int(data.get("pages", 0))
 	_file_name = str(data.get("fileName", ""))
+	library_id = int(data.get("libraryId", 0))
+	series_id = int(data.get("seriesId", 0))
+	volume_id = int(data.get("volumeId", 0))
 	is_pdf = _file_name.get_extension().to_lower() == "pdf"
 	if page_total <= 0:
 		return "Kavita lists no pages"
@@ -124,3 +131,14 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 ## reader can show (KavitaClient.DECODABLE).
 static func decode(bytes: PackedByteArray) -> Image:
 	return KavitaClient.decode_image(bytes)
+
+
+## Tell Kavita the reader is on `page` (0-based). {ok, code, error}. A finished chapter is told as
+## the page count, which Kavita clamps to its last page and counts as read.
+## `host` must outlive the book (ProgressSync's autoload): the request is a child of it.
+func report_progress(host: Node, page: int, finished: bool) -> Dictionary:
+	if series_id <= 0 or chapter_id <= 0:
+		return {"ok": false, "code": 0, "error": "the chapter's place on the server is unknown", "data": null}
+	return await KavitaClient.request_json(host, config, "/api/Reader/progress", HTTPClient.METHOD_POST, {
+		"libraryId": library_id, "seriesId": series_id, "volumeId": volume_id, "chapterId": chapter_id,
+		"pageNum": page_total if finished else page})

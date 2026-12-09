@@ -120,6 +120,36 @@ of the host's choosing) and resolves them against ITS OWN server config. A peer 
 "not signed in" message when it plays. Pictures are not sent: a peer's carrier wears the painted label.
 (`PEER_PATH_FIELDS` still lacks `dvd_path` and `album_path`: older, not changed here.)
 
+## Progress sent back to the server (`ProgressSync`)
+
+A comic read from Kavita/Komga, a film or episode from Jellyfin and a song from Subsonic tell their server
+where the player got to, so its own "continue" lists and played marks stay true. **The `ProgressSync` autoload**
+(`ProgressReporter`, `media_server/progress_sync.gd`) is the one sender: the transport (`KavitaClient._raw`) makes an
+HTTPRequest a CHILD of its host and answers "menu closed" once the host leaves the tree, so a book put away or a deck
+switched off would lose its last report from anywhere else. Never `await` it from a player (`stop()` must not).
+- **Switch**: `send_progress` on all four configs (default ON, OPTIONS > Connectors > each, "Send progress to the
+  server"). Off = no request. Only a REMOTE thing reports (`kavita://` / `komga://` book, `jellyfin://` /
+  `subsonic://` entry); a local file, a downloaded copy and an EPUB have no server to tell.
+- **Netplay**: only the host (or no session) reports; a guest sends nothing and nothing applied from the wire does
+  (`ProgressReporter.allowed`: `is_event_applying`, `is_client`).
+- **Best effort**: one attempt, no retry, nothing kept for the next launch. A 401/403 (Subsonic: error 40/50) stops that
+  connector until its sign-in changes. Logged `[Progress]`; never a URL or credential (Subsonic's rides in the query).
+- **Books**: `PDFBook._report_progress` from `_report_page` (a turn the reader made; never `set_page`, a restore or a
+  peer's turn; a book put back SHUT reports nothing) -> `book_page(pages, content_page)`, sent 2 s after the last turn,
+  flushed at `_cleanup` / PREDELETE. Komga `PATCH /api/v1/books/{id}/read-progress {page (1-based), completed}`; Kavita
+  `POST /api/Reader/progress {libraryId, seriesId, volumeId, chapterId, pageNum (0-based)}` (`KavitaPages` keeps the ids
+  from `chapter-info`), a finished chapter told as the page count. Finished = the last content page was on show.
+- **Video / music**: `media_started(key, entry, reader)` at VCR `_open_recording`, DVD `_open_title` and the audio decks'
+  `play`; `media_stopped(key[, finished])` at each `stop()`, the end-of-recording / disc / track handlers and
+  `MediaTransport._exit_tree` / `RetroAudioPlayer._exit_tree` (a room change). One key per deck; starting another entry
+  ends the first. Jellyfin: `/Sessions/Playing`, `/Sessions/Playing/Progress` every 10 s (position in 100 ns ticks,
+  `IsPaused`), `/Sessions/Playing/Stopped`, one `PlaySessionId`; played to the end reports the whole length. Subsonic:
+  `scrobble submission=false` at the start and `submission=true` ONCE after half the song or four minutes **listened**
+  (wall time not paused, each tick credited at most 30 s: a scan to the end, a pause and a sleeping headset are no play).
+- Facts that come from memory of the APIs and are UNVERIFIED on a live server: Kavita's "finished" number, Komga's PATCH
+  body, Jellyfin's session calls (`PlayMethod`, `EventName`).
+- NOT built (designed in the plan): reading progress BACK (resume), "watched"/"page 42" markers in the browsers.
+
 ## Sign-in, logos and labels
 
 - **Jellyfin Quick Connect** (`JellyfinClient.quick_connect`, a third "Sign in with" mode, `AUTH_QUICK`): the server makes a code, the page and an Activity note show it, the player enters it in Jellyfin (profile > Quick Connect) and the poll (every 3 s, up to 5 min, cancel = press again) ends with the token. The anonymous calls go out with `auth_headers(false)`: the kept token is never blanked while waiting, so a save in the meantime cannot lose it. Quick Connect off on the server answers 401.
@@ -149,7 +179,7 @@ makes an older RetroXR refuse the mod). No `ABSORBED_MODS`, no login import. `do
 `remote_media_tests` (paths, posters, manifest round trip, play-time URL, no token in a saved string), `media_splitter_tests`,
 `jellyfin_tests` / `subsonic_tests` (scripted server: catalog, entries, carriers, art slots, downloads),
 `media_sets_tests`, `spawn_menu_tests media_sides/`, `mod_tests media_servers/`, `object_sync_tests remote/`,
-`menu_layout_tests` (five Connectors pages), `komga_tests poster/` (the Books browsers in poster mode). `DevTools/net/media_server_live_probe` reads the servers' addresses
+`menu_layout_tests` (five Connectors pages), `progress_sync_tests` (progress back to each server), `komga_tests poster/` (the Books browsers in poster mode). `DevTools/net/media_server_live_probe` reads the servers' addresses
 and credentials from the environment ONLY (never written to the repo).
 
 ## OWED (nothing below has been seen or run)
@@ -157,4 +187,5 @@ and credentials from the environment ONLY (never written to the repo).
 A real Jellyfin and a real Subsonic/Navidrome, libVLC http streaming on a Quest, what a real library's art looks like
 on the objects, the tab chips/rows/buttons in a headset, the Posters tab against a real server of each of the four kinds (poster on a wall), the 3D object tiles with server art in the menu (the tabs list
 rows with a flat cover), the disc binder and the tape/cassette boxes, a netplay session with a remote carrier,
-Jellyfin chapters as chapter marks, and the two mods updated to call `media_servers()`.
+Jellyfin chapters as chapter marks, the two mods updated to call `media_servers()`, and progress sent to a real server of each of
+the four kinds (a Continue Reading / Continue Watching list showing it) with the switches in a headset.

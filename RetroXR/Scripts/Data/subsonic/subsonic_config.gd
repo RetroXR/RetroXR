@@ -23,6 +23,9 @@ var username: String = ""
 var salt: String = ""
 var token: String = ""
 var enabled: bool = false
+## Whether what the player reads, watches or hears here is reported back to the server
+## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
+var send_progress: bool = true
 ## A song is streamed as the server holds it (0), or at most this many kbit/s, which
 ## makes the server transcode (a Quest on a weak link; most servers pick mp3/opus).
 var max_bitrate: int = 0
@@ -64,6 +67,7 @@ func load_config() -> void:
 	salt = JsonStore.get_string(data, "salt", "")
 	token = JsonStore.get_string(data, "token", "").strip_edges()
 	enabled = JsonStore.get_bool(data, "enabled", false)
+	send_progress = JsonStore.get_bool(data, "send_progress", true)
 	max_bitrate = maxi(int(JsonStore.get_float(data, "max_bitrate", 0.0)), 0)
 	print("[SubsonicConfig] Loaded config (server=%s enabled=%s user=%s token=%s)"
 		% [base_url, enabled, username, "set" if not token.is_empty() else "none"])
@@ -78,6 +82,7 @@ func save_config() -> bool:
 		"salt": salt,
 		"token": token,
 		"enabled": enabled,
+		"send_progress": send_progress,
 		"max_bitrate": max_bitrate,
 	}, "SubsonicConfig")
 

@@ -1236,6 +1236,36 @@ func _report_page() -> void:
 	if NetworkManager.is_active() and not NetworkManager.is_event_applying():
 		NetworkManager.report_event(NetEvents.Event.EV_BOOK_PAGE,
 			{"book": self, "state": int(_state), "leaf": _current_leaf})
+	_report_progress()
+
+
+## The furthest content page the open spread shows (0-based), or -1 when none: the book
+## page indices of a spread are the same ones _update_spread_textures draws.
+func visible_content_page() -> int:
+	var shown: Array[int] = []
+	match _state:
+		BookState.CLOSED:
+			shown = [0]
+		BookState.LAST_PAGE:
+			shown = [_page_count - 1]
+		_:
+			shown = [_current_leaf * 2 + 1, _current_leaf * 2 + 2]
+	var best := -1
+	for idx: int in shown:
+		if idx >= 0 and idx < _page_count:
+			best = maxi(best, _content_index(idx))
+	return best
+
+
+## Tell the book's own server (Kavita, Komga) where the reader is. A turn the reader made,
+## nothing applied from the wire or a restore (those never reach _report_page), and a book
+## put back shut is not "page 1". A downloaded copy has no server to tell.
+func _report_progress() -> void:
+	if _remote == null or _state == BookState.CLOSED:
+		return
+	var page := visible_content_page()
+	if page >= 0:
+		ProgressSync.book_page(_remote, page)
 
 
 # ── Async page texture loading ────────────────────────────────────────────────
@@ -1590,6 +1620,9 @@ func _reap_render_tasks(block: bool = false) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		# A book despawned with a turn still waiting to be sent: it goes now.
+		if _remote != null and is_instance_valid(ProgressSync):
+			ProgressSync.book_flush(_remote)
 		_reap_render_tasks(true)
 
 
@@ -4430,6 +4463,8 @@ func _rebuild_highlight_overlays() -> void:
 
 func _cleanup() -> void:
 	_epub_generation += 1
+	if _remote != null and is_instance_valid(ProgressSync):
+		ProgressSync.book_flush(_remote)
 	_remote = null
 	if is_instance_valid(_epub_provider):
 		_epub_provider.queue_free()

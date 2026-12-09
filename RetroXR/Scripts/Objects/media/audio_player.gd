@@ -1267,6 +1267,8 @@ func play() -> void:
 	_log_event("playing track %d of %d: %s" % [_track_idx + 1, _tracks.size(), _tracks[_track_idx]])
 	_vlc.play()
 	_vlc.set_volume(100)
+	# A song on a server tells it what is playing (a local file reports nothing).
+	ProgressSync.media_started(_progress_key(), entry, _progress_state)
 	is_playing = true
 	_paused = false
 	_scan_dir = 0
@@ -1277,7 +1279,24 @@ func play() -> void:
 	_net_push_state()
 
 
+## The key this deck reports a server song under (ProgressSync): one per deck.
+func _progress_key() -> String:
+	return "audio:%d" % get_instance_id()
+
+
+## What ProgressSync asks of this deck: where the song is, how long it runs, whether it waits.
+func _progress_state() -> Dictionary:
+	return {"pos": _vlc_time_sec() if _vlc else -1.0, "length": maxf(_vlc_length_sec(), 0.0), "paused": _paused}
+
+
+func _exit_tree() -> void:
+	# The room changed or the app quit with a song still playing.
+	if is_instance_valid(ProgressSync):
+		ProgressSync.media_stopped(_progress_key())
+
+
 func stop() -> void:
+	ProgressSync.media_stopped(_progress_key())
 	if not is_playing:
 		return
 	# A stopped tape stays where it stopped, and the next play carries on from
@@ -1307,6 +1326,8 @@ func _on_track_finished() -> void:
 		_scan_cross(_scan_dir)
 		return
 	_resume_at = 0.0
+	# Played to its end: the server counts it heard (the next track, if any, starts its own).
+	ProgressSync.media_stopped(_progress_key(), true)
 	var after := _track_after(_track_idx)
 	if after >= 0:
 		_track_idx = after

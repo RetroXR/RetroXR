@@ -2126,6 +2126,13 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Kavita] enabled -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Send progress to the server", cfg.send_progress,
+			"Tell Kavita which page you are on, so its Continue Reading list follows") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.send_progress = on
+			cfg.save_config()
+			print("[Kavita] send progress -> %s" % on))
+
 	# Lambdas capture locals by VALUE when made, so the two fields go in a
 	# dictionary the handlers share, filled in once both exist.
 	var ui := {}
@@ -2263,6 +2270,13 @@ func _build_komga_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Komga] enabled -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Send progress to the server", cfg.send_progress,
+			"Tell Komga which page you are on, so its read progress follows") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.send_progress = on
+			cfg.save_config()
+			print("[Komga] send progress -> %s" % on))
+
 	# Lambdas capture locals by VALUE when made, so the fields go in a dictionary
 	# the handlers share, filled in once they exist.
 	var ui := {}
@@ -2390,6 +2404,13 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 			cfg.enabled = on
 			save.call()
 			print("[Jellyfin] enabled -> %s" % on))
+
+	MenuStyle.menu_switch_row(vbox, "Send progress to the server", cfg.send_progress,
+			"Tell Jellyfin what you watch and where you stopped, so Continue Watching and Played follow") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.send_progress = on
+			save.call()
+			print("[Jellyfin] send progress -> %s" % on))
 
 	var ui := {}
 	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
@@ -2560,6 +2581,13 @@ func _build_subsonic_options(vbox: VBoxContainer) -> void:
 			cfg.enabled = on
 			save.call()
 			print("[Subsonic] enabled -> %s" % on))
+
+	MenuStyle.menu_switch_row(vbox, "Send progress to the server", cfg.send_progress,
+			"Tell the server which song is playing and scrobble the ones you played") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.send_progress = on
+			save.call()
+			print("[Subsonic] send progress -> %s" % on))
 
 	var ui := {}
 	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)

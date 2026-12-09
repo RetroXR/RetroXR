@@ -93,6 +93,10 @@ season or a long album is cut by running time into as many tapes, discs or casse
 discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
 carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
 
+What you read, watch or hear from Kavita, Komga, Jellyfin or Subsonic is sent back to that server (the page, the position, "played"),
+so its Continue Reading / Continue Watching lists follow. Each connector's page has a **Send progress to the server** switch
+(on by default); only the host of a netplay session reports.
+
 The **Posters** tab takes pictures from the same servers: beside "On this device" pick **Jellyfin** (posters and
 backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
 (covers of comics and books) or **RomM** (game covers: pick a platform you have synced, or search by name), browse as in the other tabs and press the picture button on a row to hang it as a poster.
