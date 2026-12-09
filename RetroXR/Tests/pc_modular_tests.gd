@@ -7,14 +7,14 @@
 ##   case/      the panel gates the seats; what is seated is the build; the front follows the drives
 ##   gap/       an incomplete machine says what it lacks and will not start; media with no drive is refused
 ##   preset/    the prebuilt PCs are whole, spawn with their parts seated and the panel on
-##   save/      a part's record names its part
+##   save/      a part's record names its part; a built PC comes back from a save with every part where it was
 ##
 ## Headless, no core, no ROM.
 ##
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 220
+const EXPECTED_CASES := 232
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -42,6 +42,7 @@ func _ready() -> void:
 		await _group_preset()
 	if _want("save"):
 		_group_save()
+		await _group_roundtrip()
 	if _only.is_empty():
 		_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -317,3 +318,60 @@ func _group_save() -> void:
 	_ok(sp._load_pc_part({"part_id": "no_such_part"}) == null, "save/a part no catalog has is dropped")
 	if back != null:
 		back.free()
+
+
+## A whole built PC through the room's own save: the machine, its board in the bay, the processor, memory and cards in the
+## board's sockets and the drives in theirs, through JSON as a slot file is, into a room that has nothing.
+func _group_roundtrip() -> void:
+	for n in _spawned:
+		if is_instance_valid(n):
+			n.queue_free()
+	_spawned.clear()
+	# What a prebuilt machine made is the room's, not the machine's: pulling the machine away leaves its parts.
+	for n in get_tree().get_nodes_in_group("pc_part"):
+		n.queue_free()
+	await _wait(5)
+	var room := Node3D.new()
+	room.name = "SaveRoom"
+	add_child(room)
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	sys.freeze = true
+	room.add_child(sys)
+	sys.add_to_group("spawned")
+	await _wait(30)
+	var before := _model(sys).current_build()
+	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
+	var sp := ScenePersistence.new()
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
+	var entries: Array = snap.get("objects", [])
+	var part_records := 0
+	for e: Variant in entries:
+		if str((e as Dictionary).get("type", "")) == "pc_part":
+			part_records += 1
+	_eq(part_records, 9, "roundtrip/the save holds the board, processor, memory, three cards and a CD-ROM, floppy drive and disk")
+	for c in room.get_children():
+		c.free()
+	await _wait(5)
+	_eq(get_tree().get_nodes_in_group("pc_part").size(), 0, "roundtrip/the room is empty before the restore")
+	sp.instantiate_objects(room, entries)
+	await _wait(40)
+	var back: RetroSystem = null
+	for c in room.get_children():
+		if c is RetroSystem:
+			back = c
+	_ok(back != null, "roundtrip/the machine comes back")
+	if back == null:
+		return
+	var m := _model(back)
+	var after := m.current_build()
+	_eq(after.get("board"), before.get("board"), "roundtrip/the board is back")
+	_eq(after.get("cpu"), before.get("cpu"), "roundtrip/the processor is back in the board")
+	_eq(after.get("ram"), before.get("ram"), "roundtrip/the memory is back in the board")
+	_eq((after.get("cards") as Array).size(), (before.get("cards") as Array).size(), "roundtrip/the cards are back")
+	_eq((after.get("drives") as Array).size(), (before.get("drives") as Array).size(), "roundtrip/the drives are back")
+	_eq(m.power_gap(), "", "roundtrip/and it is still a whole machine")
+	_ok(not m.panel_off(), "roundtrip/the panel is back on")
+	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
