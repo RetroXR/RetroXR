@@ -98,6 +98,11 @@ case has settled (2 s after it is built, so a restore seats leads first).
 `pc_modular_tests` (232 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
 a processor socket that takes anything each turn cases red), `DevTools/models/pc_modular_probe` (windowed; `--build=486|p5|p6`).
 
+**The core's own option table is the oracle** (`DevTools/cores/pc_options_probe`, headless, peeks the installed dosbox_pure and checks every
+value any part or memory size can pin): it caught `dosbox_pure_svga = et4000`, which is `svga_et4000` (the binary's strings had the name
+without its prefix, so the vocabulary read from them was wrong and every test built on it agreed with it). Memory 4 and 8 ARE offered.
+Rerun it after a core update.
+
 **Known estimates and OWED**: every part size and the layout are estimates; the look is primitive boxes. The seats' feel (the
 board's capture distance, 5 cm, against the cards) in a headset; Quest cost; a part seated in netplay is NOT announced (a
 session boots the host's build only if the host spawns the same parts: same limit as a console stand); the classic card spawn

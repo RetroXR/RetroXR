@@ -13,11 +13,12 @@ extends "res://Tests/test_suite.gd"
 
 const EXPECTED_CASES := 234
 
-## What dosbox_pure 0.9.9 offers, from its binary.
+## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
+## strings had the ET names without their `svga_` prefix, which was wrong and silent).
 const CPU_TYPES := ["auto", "386", "386_slow", "386_prefetch", "486_slow", "pentium_slow"]
 const CYCLES := ["315", "1320", "2750", "4720", "7800", "13400", "26800", "77000", "200000", "500000", "1000000", "auto", "max"]
 const SB_TYPES := ["sb16", "sbpro2", "sbpro1", "sb2", "sb1", "gb", "none"]
-const SVGA := ["svga_s3", "vesa_nolfb", "vesa_oldvbe", "et3000", "et4000", "paradise"]
+const SVGA := ["svga_s3", "vesa_nolfb", "vesa_oldvbe", "svga_et3000", "svga_et4000", "svga_paradise"]
 const MACHINES := ["svga", "vga", "ega", "cga", "tandy", "hercules", "pcjr"]
 const BUSES := ["isa", "pci"]
 
