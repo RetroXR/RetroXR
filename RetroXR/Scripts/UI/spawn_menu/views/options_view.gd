@@ -157,7 +157,7 @@ var _audio_buffer_hint: Label = null
 ## servers the game connects to (RomM's games and saves, Kavita's and Komga's
 ## books), each still its own page under it. Titles as `_page` names them.
 const TAB_GROUPS := {
-	"Connectors": ["RomM", "Kavita", "Komga"],
+	"Connectors": ["RomM", "Kavita", "Komga", "Jellyfin", "Subsonic"],
 }
 
 
@@ -220,6 +220,9 @@ func _build() -> void:
 	_build_romm_options(_page("RomM", MenuIcons.romm_mark()))
 	_build_kavita_options(_page("Kavita", MenuIcons.kavita_mark()))
 	_build_komga_options(_page("Komga", MenuIcons.komga_mark()))
+	# No logo on these two: their licences are not ones this project can ship (CLAUDE.md, "Tools").
+	_build_jellyfin_options(_page("Jellyfin"))
+	_build_subsonic_options(_page("Subsonic"))
 	_build_scraper_options(_page("Scraper"))
 	_build_retroachievements_options(_page("RetroAchievements"))
 	_build_debug_options(_page("Debug"))
@@ -2366,6 +2369,216 @@ func _build_komga_options(vbox: VBoxContainer) -> void:
 		print("[Komga] test connection: %s" % res.summary)
 		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
 			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "komga:conn"))
+	vbox.add_child(test_btn)
+
+
+## Jellyfin: films, series and music spawned as VHS tapes, DVDs, cassettes and CDs.
+## A username and password make an access token once and only the token is kept
+## (JellyfinClient.sign_in); a key made in Jellyfin's dashboard may be pasted instead.
+func _build_jellyfin_options(vbox: VBoxContainer) -> void:
+	vbox.add_child(MenuStyle.spacer(10))
+	var cfg := JellyfinConfig.new()
+	cfg.load_config()
+	# Every change is saved at once and the decks that play from the server read it again.
+	var save := func() -> void:
+		cfg.save_config()
+		RemoteMedia.forget_configs()
+
+	MenuStyle.menu_switch_row(vbox, "Enable Jellyfin", cfg.enabled,
+			"Spawn films, series and music from Jellyfin as VHS tapes, DVDs, cassettes and CDs") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.enabled = on
+			save.call()
+			print("[Jellyfin] enabled -> %s" % on))
+
+	var ui := {}
+	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
+	var refresh_note := func() -> void:
+		note.visible = not cfg.is_encrypted()
+		note.text = "! Unencrypted (http). Your token, and a password you sign in with, are sent in the clear."
+	ui.url = _add_options_text_field(vbox, "Server URL", cfg.base_url,
+		func(text: String) -> void:
+			cfg.base_url = JellyfinConfig.normalize_url(text)
+			(ui.url as LineEdit).text = cfg.base_url
+			save.call()
+			refresh_note.call())
+	vbox.add_child(note)
+	refresh_note.call()
+
+	var mode_drop := VRDropdown.create("Sign in with",
+		[["Username + password", JellyfinConfig.AUTH_PASSWORD], ["API Key", JellyfinConfig.AUTH_KEY]],
+		cfg.auth_mode, 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
+	vbox.add_child(mode_drop)
+
+	ui.key = _add_options_text_field(vbox, "API Key", cfg.access_token,
+		func(text: String) -> void:
+			cfg.access_token = text.strip_edges()
+			# The account is looked up again for a different key.
+			cfg.user_id = ""
+			save.call()
+	, true)
+	ui.user = _add_options_text_field(vbox, "Username", cfg.username,
+		func(text: String) -> void:
+			cfg.username = text.strip_edges()
+			save.call())
+	# Never written anywhere: handed to JellyfinClient.sign_in once and cleared.
+	ui.password = _add_options_text_field(vbox, "Password", "", func(_text: String) -> void: pass, true)
+
+	var signin_btn := Button.new()
+	signin_btn.text = "  Sign in  "
+	signin_btn.custom_minimum_size = Vector2(0, 56)
+	signin_btn.add_theme_font_size_override("font_size", 18)
+	var last_press := {"frame": -1}
+	signin_btn.pressed.connect(func() -> void:
+		# A Viewport2Din3D click arrives twice, and each sign-in is a session on the server.
+		if last_press.frame == Engine.get_process_frames():
+			return
+		last_press.frame = Engine.get_process_frames()
+		var user := (ui.user as LineEdit).text.strip_edges()
+		var password := (ui.password as LineEdit).text
+		(ui.password as LineEdit).text = ""
+		Activity.note("Signing in to Jellyfin…", ActivityLog.Tone.BUSY, 0.0, "jellyfin:conn")
+		var res: Dictionary = await JellyfinClient.sign_in(self, cfg, user, password)
+		if res.ok:
+			save.call()
+			(ui.key as LineEdit).text = cfg.access_token
+			Activity.note("Signed in to Jellyfin as %s" % res.user, ActivityLog.Tone.DONE,
+				ActivityLog.NOTE_SECONDS, "jellyfin:conn")
+		else:
+			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "jellyfin:conn"))
+	vbox.add_child(signin_btn)
+
+	var show_mode := func() -> void:
+		var by_password := cfg.auth_mode == JellyfinConfig.AUTH_PASSWORD
+		(ui.key as LineEdit).get_parent().visible = not by_password
+		(ui.user as LineEdit).get_parent().visible = true
+		(ui.password as LineEdit).get_parent().visible = by_password
+		signin_btn.visible = by_password
+	mode_drop.item_selected.connect(func(id: Variant) -> void:
+		cfg.auth_mode = str(id)
+		save.call()
+		print("[Jellyfin] sign in with -> %s" % cfg.auth_mode)
+		show_mode.call())
+	show_mode.call()
+
+	var quality_drop := VRDropdown.create("Film quality",
+		[["As stored", JellyfinConfig.QUALITY_DIRECT], ["1080p", JellyfinConfig.QUALITY_1080], ["720p", JellyfinConfig.QUALITY_720]],
+		cfg.quality, 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
+	quality_drop.item_selected.connect(func(id: Variant) -> void:
+		cfg.quality = str(id)
+		save.call()
+		print("[Jellyfin] film quality -> %s" % cfg.quality))
+	vbox.add_child(quality_drop)
+
+	vbox.add_child(MenuStyle.hint("Sign in once with your username and password: only an access token is kept "
+		+ "(it shows in Jellyfin's Devices as RetroXR, where you can revoke it). Or make an API key in Jellyfin's "
+		+ "dashboard and paste it with your username. A film plays from the server as it is stored; choose "
+		+ "1080p or 720p to have Jellyfin convert it for a slower link or a headset that cannot decode it."))
+
+	var test_btn := Button.new()
+	test_btn.text = "  Test connection  "
+	test_btn.custom_minimum_size = Vector2(0, 56)
+	test_btn.add_theme_font_size_override("font_size", 18)
+	test_btn.pressed.connect(func() -> void:
+		Activity.note("Contacting Jellyfin…", ActivityLog.Tone.BUSY, 0.0, "jellyfin:conn")
+		var res: Dictionary = await JellyfinClient.test_connection(self, cfg)
+		# A pasted key finds its account while testing.
+		save.call()
+		print("[Jellyfin] test connection: %s" % res.summary)
+		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
+			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "jellyfin:conn"))
+	vbox.add_child(test_btn)
+
+
+## Subsonic-API servers (Navidrome, Airsonic, gonic): songs, albums and playlists
+## spawned as cassettes and CDs. The password makes a salt and a token once and only
+## those are kept (SubsonicClient.sign_in).
+func _build_subsonic_options(vbox: VBoxContainer) -> void:
+	vbox.add_child(MenuStyle.spacer(10))
+	var cfg := SubsonicConfig.new()
+	cfg.load_config()
+	var save := func() -> void:
+		cfg.save_config()
+		RemoteMedia.forget_configs()
+
+	MenuStyle.menu_switch_row(vbox, "Enable Subsonic / Navidrome", cfg.enabled,
+			"Spawn songs, albums and playlists from a Subsonic-API server as cassettes and CDs") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.enabled = on
+			save.call()
+			print("[Subsonic] enabled -> %s" % on))
+
+	var ui := {}
+	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
+	var refresh_note := func() -> void:
+		note.visible = not cfg.is_encrypted()
+		note.text = "! Unencrypted (http). Songs are asked for with your sign-in token in the address, in the clear."
+	ui.url = _add_options_text_field(vbox, "Server URL", cfg.base_url,
+		func(text: String) -> void:
+			cfg.base_url = SubsonicConfig.normalize_url(text)
+			(ui.url as LineEdit).text = cfg.base_url
+			save.call()
+			refresh_note.call())
+	vbox.add_child(note)
+	refresh_note.call()
+
+	ui.user = _add_options_text_field(vbox, "Username", cfg.username,
+		func(text: String) -> void:
+			cfg.username = text.strip_edges()
+			save.call())
+	# Never written anywhere: handed to SubsonicClient.sign_in once and cleared.
+	ui.password = _add_options_text_field(vbox, "Password", "", func(_text: String) -> void: pass, true)
+	var signed_in := MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
+	var show_state := func() -> void:
+		signed_in.text = ("Signed in as %s" % cfg.username) if not cfg.token.is_empty() else "Not signed in"
+	var signin_btn := Button.new()
+	signin_btn.text = "  Sign in  "
+	signin_btn.custom_minimum_size = Vector2(0, 56)
+	signin_btn.add_theme_font_size_override("font_size", 18)
+	var last_press := {"frame": -1}
+	signin_btn.pressed.connect(func() -> void:
+		if last_press.frame == Engine.get_process_frames():
+			return
+		last_press.frame = Engine.get_process_frames()
+		var user := (ui.user as LineEdit).text.strip_edges()
+		var password := (ui.password as LineEdit).text
+		(ui.password as LineEdit).text = ""
+		Activity.note("Signing in to Subsonic…", ActivityLog.Tone.BUSY, 0.0, "subsonic:conn")
+		var res: Dictionary = await SubsonicClient.sign_in(self, cfg, user, password)
+		if res.ok:
+			save.call()
+			show_state.call()
+			Activity.note("Signed in to the server as %s" % res.user, ActivityLog.Tone.DONE,
+				ActivityLog.NOTE_SECONDS, "subsonic:conn")
+		else:
+			Activity.note(str(res.error), ActivityLog.Tone.FAILED, ActivityLog.NOTE_FAIL_SECONDS, "subsonic:conn"))
+	vbox.add_child(signin_btn)
+	vbox.add_child(signed_in)
+	show_state.call()
+
+	var rate_drop := VRDropdown.create("Stream quality",
+		[["As stored", "0"], ["320 kbit/s", "320"], ["192 kbit/s", "192"], ["128 kbit/s", "128"]],
+		str(cfg.max_bitrate), 1, Vector2(300, 56), MenuStyle.MENU_NAME_SIZE)
+	rate_drop.item_selected.connect(func(id: Variant) -> void:
+		cfg.max_bitrate = int(str(id))
+		save.call()
+		print("[Subsonic] stream bitrate cap -> %d" % cfg.max_bitrate))
+	vbox.add_child(rate_drop)
+
+	vbox.add_child(MenuStyle.hint("Sign in once with your username and password: a salt and a token are kept "
+		+ "(the way the Subsonic API signs a request), never the password. Navidrome, Airsonic and gonic work. "
+		+ "A song plays from the server as it is stored; choose a bitrate to have the server convert it."))
+
+	var test_btn := Button.new()
+	test_btn.text = "  Test connection  "
+	test_btn.custom_minimum_size = Vector2(0, 56)
+	test_btn.add_theme_font_size_override("font_size", 18)
+	test_btn.pressed.connect(func() -> void:
+		Activity.note("Contacting the server…", ActivityLog.Tone.BUSY, 0.0, "subsonic:conn")
+		var res: Dictionary = await SubsonicClient.test_connection(self, cfg)
+		print("[Subsonic] test connection: %s" % res.summary)
+		Activity.note(str(res.summary), ActivityLog.Tone.DONE if res.ok else ActivityLog.Tone.FAILED,
+			MenuToasts.DWELL_OK if res.ok else MenuToasts.DWELL_FAIL, "subsonic:conn"))
 	vbox.add_child(test_btn)
 
 
