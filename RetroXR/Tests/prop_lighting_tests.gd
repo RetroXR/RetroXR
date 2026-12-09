@@ -227,6 +227,54 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_ok(table.get_surface_override_material(0) == flat_wood, "re-entering converts again, sharing one stand-in")
 
+	# A surface with no normal map draws on the NO_NORMAL_MAP variant, whose vertex stage never reads TANGENT or
+	# BINORMAL (Godot unpacks and transforms them per vertex once a shader does); one with a map keeps them.
+	var bumpy_src := StandardMaterial3D.new()
+	bumpy_src.normal_enabled = true
+	bumpy_src.normal_texture = PlaceholderTexture2D.new()
+	var bumpy := _mesh(bumpy_src)
+	room.add_child(bumpy)
+	var bare_two_src := StandardMaterial3D.new()
+	bare_two_src.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bare_two := _mesh(bare_two_src)
+	room.add_child(bare_two)
+	await get_tree().process_frame
+	var bumpy_mat := bumpy.get_surface_override_material(0) as ShaderMaterial
+	_ok(bumpy_mat != null and not bumpy_mat.shader.code.contains("#define NO_NORMAL_MAP")
+		and bumpy_mat.get_shader_parameter("has_normal_tex") == true,
+		"tangents/a normal-mapped surface keeps the shader that reads its tangents")
+	_ok(plain_mat != null and plain_mat.shader.code.contains("#define NO_NORMAL_MAP")
+		and plain_mat.get_shader_parameter("has_normal_tex") == false,
+		"tangents/a surface with no normal map is on the variant without them")
+	_ok(knob_mat != null and plain_mat != null and knob_mat.shader == plain_mat.shader,
+		"tangents/every unmapped surface shares the one variant")
+	var bare_two_mat := bare_two.get_surface_override_material(0) as ShaderMaterial
+	_ok(bare_two_mat != null and bare_two_mat.shader.code.contains("#define NO_NORMAL_MAP")
+		and bare_two_mat.shader.code.contains("cull_disabled") and bare_two_mat.shader.code.contains("if (!FRONT_FACING)"),
+		"tangents/a double-sided unmapped surface is on the double-sided variant without them")
+	_ok(flat_plastic != null and flat_plastic.shader.code.contains("#define NO_NORMAL_MAP")
+		and flat_plastic.get_shader_parameter("albedo_color") == Color(0.1, 0.1, 0.105, 1),
+		"tangents/the TV plastic, flattened, is on the variant and keeps its colour")
+	_ok(flat_wood != null and not flat_wood.shader.code.contains("#define NO_NORMAL_MAP"),
+		"tangents/the normal-mapped wood keeps its tangents")
+	# The probe's switch takes every unmapped material back to the shader with tangents and returns them.
+	var moved_off := lighting.use_tangent_variant(false)
+	_ok(moved_off > 0 and not plain_mat.shader.code.contains("#define NO_NORMAL_MAP")
+		and not flat_plastic.shader.code.contains("#define NO_NORMAL_MAP")
+		and bumpy_mat.shader == lighting._shader,
+		"tangents/the probe switch puts unmapped props back on tangents, a mapped one untouched")
+	var moved_on := lighting.use_tangent_variant(true)
+	_ok(moved_on == moved_off and plain_mat.shader.code.contains("#define NO_NORMAL_MAP")
+		and bumpy_mat.shader == lighting._shader,
+		"tangents/and back onto the variant, the same materials")
+	# The define has to reach every use: the varyings, the vertex writes and the fragment's TBN.
+	var prop_code := (load(PropLighting.PROP_SHADER) as Shader).code
+	var guard := prop_code.find("#ifndef NO_NORMAL_MAP")
+	_ok(guard >= 0 and prop_code.find("varying vec3 v_world_tangent;") > guard
+		and prop_code.count("#ifndef NO_NORMAL_MAP") == 3
+		and prop_code.find("mat3(v_world_tangent, v_world_binormal, n)") > prop_code.rfind("#ifndef NO_NORMAL_MAP"),
+		"tangents/the shader guards its varyings, its vertex writes and its normal map")
+
 	room.remove_child(spawned)
 	_ok(spawned.get_surface_override_material(0) == null, "leaving room restores source material")
 	room.add_child(spawned)

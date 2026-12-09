@@ -5,7 +5,12 @@ var _room: Node
 
 func _ready() -> void:
 	get_tree().create_timer(150.0).timeout.connect(func(): print("[probe] TIMEOUT"); get_tree().quit(1))
-	_room = (load(SCENE) as PackedScene).instantiate()
+	var scene := SCENE
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--room="):
+			scene = arg.trim_prefix("--room=")
+	print("[probe] room %s" % scene)
+	_room = (load(scene) as PackedScene).instantiate()
 	add_child(_room)
 	for i in 30:
 		await get_tree().process_frame
@@ -24,8 +29,67 @@ func _ready() -> void:
 		var g: Dictionary = groups[k]
 		print("[probe] G %s|%d|%d|%d|%d" % [k, g.tris, g.draws, g.shadow, g.inst])
 	print("[probe] TOTAL visible tris=%d draws=%d shadow_draws=%d hidden_tris=%d" % [tot.tris, tot.draws, tot.shadow_draws, tot.hidden_tris])
-	await _rendered()
+	_normal_census()
+	if not OS.get_cmdline_user_args().has("--no-render"):
+		await _rendered()
 	get_tree().quit(0)
+
+
+## What PropLighting would put on the headset's prop shader, and how much of it has a normal map: the shader
+## asks Godot for tangents on every prop vertex, used or not (performance.md, "the props' vertex shader").
+## PropLighting's own rules (skipped, _supported, the normal map test of _translate), on visible meshes on
+## layer 1; vertices from the surfaces' lengths, which need no read back from the GPU.
+func _normal_census() -> void:
+	var pl := PropLighting.new()
+	var over_kinds := {}
+	var over_who := {}
+	var c := {"map_s": 0, "map_v": 0, "flat_s": 0, "flat_v": 0, "kept_s": 0, "kept_v": 0, "over_s": 0, "over_v": 0}
+	for node in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.layers & 1 == 0 or PropLighting.skipped(mi):
+			continue
+		# ShadowMerge's shadow-only proxies: desktop Forward+ only, never seen.
+		if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var verts: int = mi.mesh.surface_get_array_len(i) if mi.mesh is ArrayMesh else 0
+			if mi.material_override != null or mi.get_surface_override_material(i) != null:
+				c.over_s += 1
+				c.over_v += verts
+				var om: Material = mi.material_override if mi.material_override != null else mi.get_surface_override_material(i)
+				var kind := om.get_class()
+				if om is ShaderMaterial and (om as ShaderMaterial).shader != null:
+					kind = (om as ShaderMaterial).shader.resource_path.get_file()
+				if kind == "":
+					kind = "ShaderMaterial (built in code)"
+				over_kinds[kind] = over_kinds.get(kind, 0) + verts
+				if om is BaseMaterial3D:
+					var who := _key(mi).replace("spawned/", "") + " :: " + String(mi.name)
+					over_who[who] = over_who.get(who, 0) + verts
+				continue
+			var src := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if not pl._supported(src):
+				c.kept_s += 1
+				c.kept_v += verts
+			elif src.normal_texture != null and src.normal_enabled:
+				c.map_s += 1
+				c.map_v += verts
+			else:
+				c.flat_s += 1
+				c.flat_v += verts
+	pl.free()
+	print("[probe] N prop shader, normal map:    %d surfaces, %d vertices" % [c.map_s, c.map_v])
+	print("[probe] N prop shader, no normal map: %d surfaces, %d vertices" % [c.flat_s, c.flat_v])
+	print("[probe] N own override (not counted): %d surfaces, %d vertices" % [c.over_s, c.over_v])
+	print("[probe] N left on Godot's path:       %d surfaces, %d vertices" % [c.kept_s, c.kept_v])
+	var ks := over_kinds.keys()
+	ks.sort_custom(func(a, b): return over_kinds[a] > over_kinds[b])
+	for k in ks:
+		print("[probe] N   override %s: %d vertices" % [k, over_kinds[k]])
+	var ws := over_who.keys()
+	ws.sort_custom(func(a, b): return over_who[a] > over_who[b])
+	for w in ws.slice(0, 15):
+		print("[probe] N     %s: %d" % [w, over_who[w]])
 
 
 ## What the renderer actually drew (LODs and culling included), from a standing player's eye in five views,

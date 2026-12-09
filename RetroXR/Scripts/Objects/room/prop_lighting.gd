@@ -171,10 +171,16 @@ func _restore(id: int) -> void:
 			if surface >= mi.mesh.get_surface_count():
 				continue
 			var mat := mi.get_surface_override_material(surface) as ShaderMaterial
-			if mat != null and mat.shader != null and (mat.shader == _shader or mat.shader == _surface or mat.shader == _double):
+			if mat != null and mat.shader != null and _is_ours(mat.shader):
 				var originals: Dictionary = record.get("originals", {})
 				mi.set_surface_override_material(surface, originals.get(surface, null))
 	_converted_meshes.erase(id)
+
+
+## Whether `shader` is one PropLighting put on: the prop shader or any variant built from it. A variant left off
+## this list strands its props on the bake when they leave the room (prop_lighting_tests caught the NO_NORMAL_MAP one).
+func _is_ours(shader: Shader) -> bool:
+	return shader == _shader or shader == _surface or shader == _double or _no_normal.values().has(shader)
 
 
 func _exit_tree() -> void:
@@ -286,6 +292,8 @@ func _flatten(src: ShaderMaterial) -> ShaderMaterial:
 	out.shader = _shader
 	if src.shader.resource_path == SURFACE_SHADER:
 		_carry_surface(src, out)
+	if not bool(out.get_shader_parameter("has_normal_tex")):
+		out.shader = _without_normal_map(out.shader)
 	out.set_shader_parameter("has_emission_tex", false)
 	out.set_shader_parameter("emission_color", Vector3.ZERO)
 	out.set_shader_parameter("emission_energy", 0.0)
@@ -365,9 +373,54 @@ const NL := "\n"
 const TAB := "\t"
 
 
+## `shader` (the prop shader or one of its variants) with NO_NORMAL_MAP defined, built once each: no tangents in
+## its vertex stage (the shader's note on the define). For every surface with no normal map.
+var _no_normal: Dictionary = {}
+## Each variant's base shader, for the probe's switch below.
+var _base_of: Dictionary = {}
+
+
+## Probe switch (`vrsprobe.cfg` sweep step `"prop_tangents": true`): false puts every material on the variant back
+## on the shader that reads tangents, true undoes it, so one session measures both in the same pose. Returns the
+## materials moved.
+func use_tangent_variant(enabled: bool) -> int:
+	var moved := 0
+	for id in _materials.keys():
+		var mat := _materials[id].get_ref() as ShaderMaterial
+		if mat == null or mat.shader == null:
+			continue
+		if not enabled and _base_of.has(mat.shader.get_instance_id()):
+			mat.shader = _base_of[mat.shader.get_instance_id()]
+			moved += 1
+		elif enabled and not bool(mat.get_shader_parameter("has_normal_tex")) and _no_normal.has(mat.shader.get_instance_id()):
+			mat.shader = _no_normal[mat.shader.get_instance_id()]
+			moved += 1
+	print("[PropLighting] tangent-free variant %s on %d material(s)" % ["back" if enabled else "off", moved])
+	return moved
+
+
+func _without_normal_map(shader: Shader) -> Shader:
+	var key := shader.get_instance_id()
+	if _no_normal.has(key):
+		return _no_normal[key]
+	var code := shader.code
+	var head := "shader_type spatial;"
+	if not code.begins_with(head) or not code.contains("#ifndef NO_NORMAL_MAP"):
+		push_warning("[PropLighting] the prop shader has no NO_NORMAL_MAP variant: unmapped props keep their tangents")
+		_no_normal[key] = shader
+		return shader
+	var variant := Shader.new()
+	variant.code = head + NL + "#define NO_NORMAL_MAP" + code.substr(head.length())
+	_no_normal[key] = variant
+	_base_of[variant.get_instance_id()] = shader
+	print("[PropLighting] prop shader without tangents built (%d so far)" % _no_normal.size())
+	return variant
+
+
 func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
-	out.shader = shader
+	var normal_mapped := src.normal_texture != null and src.normal_enabled
+	out.shader = shader if normal_mapped else _without_normal_map(shader)
 	out.render_priority = src.render_priority
 	out.set_shader_parameter("uv1_scale", src.uv1_scale)
 	out.set_shader_parameter("uv1_offset", src.uv1_offset)
@@ -390,7 +443,7 @@ func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> Shad
 		_metals += 1
 
 	var normal := src.normal_texture
-	out.set_shader_parameter("has_normal_tex", normal != null and src.normal_enabled)
+	out.set_shader_parameter("has_normal_tex", normal_mapped)
 	if normal != null:
 		out.set_shader_parameter("normal_tex", normal)
 		out.set_shader_parameter("normal_scale", src.normal_scale)

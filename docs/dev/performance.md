@@ -1144,6 +1144,48 @@ sees the race, so `nes_cart_tests` `prop/` puts the prop shader on the sticker b
 Found on the headset with a throwaway diagnostic MOD (`on_node_added(&"RetroCartridge", ...)`, logging the
 sticker's material a few seconds later), which needs no APK build: a mod's GDScript runs in a release build.
 
+## The prop shader without tangents (2026-12-09)
+
+The eye pass spends a third of its GPU time shading vertices at 176 ALU a vertex ("MSAA and the draw count"). The
+prop shader read `TANGENT` and `BINORMAL` in its vertex stage for every prop, so Godot's `TANGENT_USED` path ran for
+every prop vertex: the tangent unpacked (a sine and a cosine on a compressed mesh), tangent and binormal turned into
+view space, normalized and handed on, and the shader made world-space copies of its own on top. Only a surface with a
+normal map uses any of it. `DevTools/perf/room_cost_probe -- --room=<scene> --no-render` counts it with
+PropLighting's own rules (desktop meshes, full detail): of the prop-shader vertices, **87% in a saved bedroom
+(152,631 of 174,791) and 62% in a saved Chicago room (216,536 of 350,523) have no normal map**.
+
+**`NO_NORMAL_MAP`** (`pbr_prop_unshaded.gdshader`): the tangent varyings, their vertex writes and the fragment's normal
+map are inside `#ifndef NO_NORMAL_MAP`. `PropLighting._without_normal_map` builds the variant once per base shader
+(plain, double-sided, SURFACE_UV) and gives it to every surface whose material has no normal map, the flattened TV
+plastic included; `_is_ours` knows every variant, or a prop leaving the room keeps the bake (the suite caught that).
+`prop_lighting_tests` `tangents/` (red with the variant off); `--shell-unshaded` stills of the saved bedroom with and
+without it differ only where the fan and the cords moved.
+
+**Measured on a Quest 3 (2026-12-09)**, debug export, the headset's own bedroom save (~22 objects, ~100k primitives,
+~155 draws), governor off, one session in one pose: `vrsprobe.cfg` sweep steps `"prop_tangents": true` put every
+prop back on the shader with tangents (`PropLighting.use_tangent_variant`, 263 materials) for the step and undo it.
+
+| | variant on | variant off |
+|---|---:|---:|
+| prop shader's VERTEX stage, compiled (`ovrgpuprofiler -p`, `debug.vulkan.profiler.shaderstats 1`) | 268 instr, 167 ALU, 15 outputs | 367 instr, 243 ALU, 21 outputs |
+| eye pass vertex instructions a frame (`ovrgpuprofiler -t 3 -s ...`, 2520x2640, two windows each) | 26.5 / 26.7 M | 28.9 / 28.9 M |
+| eye pass instructions per vertex shaded | 158 | 170 |
+| GPU ms, the sweep's own timer, profiler off (three pairs) | 9.80-9.93 | 9.81-10.05 |
+
+A prop vertex is 99 instructions (27%) cheaper and the eye pass shades 8% fewer vertex instructions, but in this
+light room the frame time does not move beyond its noise (~0.1 ms, +-0.15): vertices are a small part of a 10 ms
+pass here. It pays in a room as heavy as the arcade's ("MSAA and the draw count": 1-2 M vertices a pass, a third of
+the GPU). Note the prop shader's vertex stage, 367 instructions with tangents, is twice the pass average.
+**How to read the Quest's GPU** (the Perfetto `gpu.counters.oculus` / `gpu.renderstages.oculus` sources gave
+nothing without it): `adb shell ovrgpuprofiler -e` BEFORE the app starts (`-d` after); `-m -t` lists the
+render-stage metrics (21 Vertices Shaded, 22 Vertex Instructions, 25 ALU / Vertex); `-t <s> -s <ids> -P <package>`
+traces per surface and bin; `-p -t 1 -P <package>` prints each shader program's compiled stats once
+`debug.vulkan.profiler.shaderstats` is 1 before launch. Detailed mode adds GPU overhead: time with it off.
+
+The same count found two groups the prop shader never sees: materials `_supported` refuses (the connector shader,
+vertex colours, emission, transparency; 149k vertices in the bedroom) and overrides an object's own scripts paint
+(the tinted N64 shells; 85k), which stay on Godot's lit path on a headset by design. What those cost there is OWED.
+
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
 The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch

@@ -750,6 +750,8 @@ func _probe_bisect_scenes(frames: int) -> void:
 ## headset lies on a desk and a relaunch points it somewhere else: `"sweep": [{"label": "no set",
 ## "hide": ["Set"], "hide_groups": ["spawned"], "max_lights": 0, "msaa": 0, "lights_off": true, "hide_class": ["ReflectionProbe"],
 ## "debug_draw": 1}, ...]` (debug_draw 1 = unshaded: what the props would cost on a baked shader).
+## `"prop_tangents": true` puts the props on the shader that reads tangents for the step (PropLighting's
+## NO_NORMAL_MAP variant off), so "saves" is negative by what the variant saves.
 ## `lights_off` hides every Light3D; `max_lights` keeps the N strongest. The baseline is re-measured
 ## between steps, so a drift (heat, a settling room) shows instead of being read as a saving.
 func _probe_sweep(steps: Array, frames: int) -> void:
@@ -813,6 +815,13 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		if s.has("eye_buffer"):
 			eye_buffer_scale = clampf(float(s["eye_buffer"]), EYE_BUFFER_SCALE_MIN, EYE_BUFFER_SCALE_MAX)
 			apply_eye_buffer_scale()
+		# The prop shader's tangent-free variant off for this step (performance.md, "without tangents").
+		var tangent_props: Array[Node] = []
+		if bool(s.get("prop_tangents", false)):
+			for node in root.find_children("*", "Node", true, false):
+				if node is PropLighting:
+					tangent_props.append(node)
+					node.call("use_tangent_variant", false)
 		var pso0 := _probe_pso_counts()
 		var measured := await _probe_average_gpu(rid, frames)
 		var pso1 := _probe_pso_counts()
@@ -822,6 +831,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for n in hidden:
 			if is_instance_valid(n):
 				n.visible = true
+		for node in tangent_props:
+			if is_instance_valid(node):
+				node.call("use_tangent_variant", true)
 		root.msaa_3d = msaa_was
 		root.debug_draw = draw_was
 		root.mesh_lod_threshold = lod_was

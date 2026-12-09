@@ -107,16 +107,26 @@ const float METAL_CEILING = 1.6;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
+// NO_NORMAL_MAP (PropLighting._without_normal_map, for every surface with no normal map: 87% of the prop
+// vertices in a measured bedroom) leaves tangents out altogether. Reading TANGENT or BINORMAL here makes Godot
+// unpack each vertex's tangent (a sine and a cosine on a compressed mesh), turn the tangent and binormal into
+// view space and hand them on, and this shader then made world-space copies of its own: all of it per vertex,
+// on a pass the headset spends a third of its GPU time shading vertices in (performance.md). The define drops
+// both sets; `has_normal_tex` alone, a uniform, could only skip the fragment's half.
+#ifndef NO_NORMAL_MAP
 varying vec3 v_world_tangent;
 varying vec3 v_world_binormal;
+#endif
 
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+#ifndef NO_NORMAL_MAP
 	v_world_tangent = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);
 	v_world_binormal = normalize((MODEL_MATRIX * vec4(BINORMAL, 0.0)).xyz);
+#endif
 #ifdef SURFACE_UV
 	v_local_pos = VERTEX;
 	v_local_normal = normalize(NORMAL);
@@ -152,6 +162,7 @@ void fragment() {
 #endif
 
 	vec3 n = normalize(v_world_normal);
+#ifndef NO_NORMAL_MAP
 	if (has_normal_tex) {
 		// Z reconstructed, not read: a hint_normal map compresses to two-channel
 		// EAC_RG11 here, and taking a blue channel that does not exist points
@@ -163,6 +174,7 @@ void fragment() {
 		// face above, and rebuilding from the varying undid it (an open door went gray).
 		n = normalize(mat3(v_world_tangent, v_world_binormal, n) * tn);
 	}
+#endif
 
 	// Where the fragment sits in the room's volume, and whether it is in it at
 	// all. `inside` goes to 0 across the last texel rather than at the boundary,
