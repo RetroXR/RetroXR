@@ -1,6 +1,6 @@
 ## Commodore 1541 -- the disk drive on the VIC-20's serial cord.
 ##
-## The C64's 1541 (c1541.gd) on the VIC-20: the same drive (sold first as the VIC-1541)
+## The C64's 1541 (c1541.gd) on the VIC-20: the same drive family (sold first as the VIC-1541)
 ## and the same 6-pin DIN into the serial port (connector "cbm_serial"). A unit row has
 ## one host, so the VIC-20 has its own. Plugged in, it is drive 8: a disk game slides
 ## into its slot, and a disk changed while the machine runs goes to VICE (xvic)
@@ -26,9 +26,14 @@ const ROW := {
 	"lead_connector": "cbm_serial",
 	"lead_length": 1.2,
 	"media_anchor": "DiskAnchor",
+	# The VIC-20's drive is the early one (the VIC-1540 and the first VIC-1541s): no turn
+	# lever but a door over the slot, popped up when open and pulled down flush to latch it
+	# shut behind a disk (Service Manual 1540/1541; RetroXR-models commodore/c64/disk-drive,
+	# model vic20). A shell gives its tilt; the slide is the door's 3 mm.
 	"lever_node": "LeverPivot",
-	"lever_axis": Vector3(0, 0, 1),
-	"lever_closed_deg": -90.0,
+	"lever_axis": Vector3(1, 0, 0),
+	"lever_closed_deg": 0.0,
+	"lever_closed_move": Vector3(0.0, -0.003, 0.0),
 	"led_node": "ActivityLED",
 	# UNVERIFIED: which of vice_xvic's LEDs is drive 8's; 0 is the libretro LED
 	# interface's first (as c1541.gd).

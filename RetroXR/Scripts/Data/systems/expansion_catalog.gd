@@ -253,7 +253,10 @@
 ##               a lidded tray and the slot's own SocketMarker.
 ##   lever_node  the shell's node turned closed while a disk is in its slot, and
 ##               open again when it comes out (the 1541's door lever: LeverPivot),
-##               by `lever_closed_deg` about `lever_axis` in its own frame.
+##               by `lever_closed_deg` about `lever_axis` in its own frame, and moved
+##               by `lever_closed_move` (meters, in its parent's frame): a door that
+##               pushes down shut over the slot (the early VIC-1541's) slides instead
+##               of turning.
 ##   led_node    the shell's mesh lit by the core LED `access_led`. Absent,
 ##               "AccessLed" (the 1541's is ActivityLED).
 ##   swap_live   a medium changed in this unit's bay while the machine runs goes to
@@ -515,6 +518,7 @@ const FIELDS := {
 	"lever_node": "",
 	"lever_axis": Vector3(0, 0, 1),
 	"lever_closed_deg": 0.0,
+	"lever_closed_move": Vector3.ZERO,
 	"led_node": "AccessLed",
 	"swap_live": false,
 	"unit_drive": false,
@@ -614,7 +618,7 @@ const _SHELL_FIELDS := {
 	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT,
 	"lead_plug_model": TYPE_STRING, "lead_plug_transform": TYPE_TRANSFORM3D,
 	"media_anchor": TYPE_STRING, "lever_node": TYPE_STRING, "lever_axis": TYPE_VECTOR3,
-	"lever_closed_deg": TYPE_FLOAT, "led_node": TYPE_STRING,
+	"lever_closed_deg": TYPE_FLOAT, "lever_closed_move": TYPE_VECTOR3, "led_node": TYPE_STRING,
 }
 
 ## unit id -> {owner, fields, variants: {variant id -> fields}}.

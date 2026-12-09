@@ -3890,6 +3890,18 @@ func _group_lead() -> void:
 		str(c64.expansion_launch().expansion_roms(c64.expansion_boot())))
 	# The lever turned shut behind the disk.
 	_ok(drive.lever_closed(), "lead/the 1541's door lever turned shut behind the disk")
+	# The VIC-20's drive's door slides down shut instead of turning (lever_closed_move).
+	var vdrive := await _unit("vic20_1541")
+	var door := vdrive.get("_lever") as Node3D
+	var door_at: Vector3 = door.position if door != null else Vector3.ZERO
+	vdrive.call("_turn_lever", true)
+	await _wait(20)
+	_ok(door != null and vdrive.lever_closed() and (door.position - door_at).is_equal_approx(Vector3(0.0, -0.003, 0.0))
+			and door.basis.is_equal_approx(vdrive.get("_lever_rest")),
+		"lead/the VIC-20 drive's door slides 3 mm down shut, unturned", str(door.position - door_at) if door != null else "no door")
+	vdrive.call("_turn_lever", false)
+	await _wait(20)
+	_ok(door != null and door.position.is_equal_approx(door_at), "lead/and back up when the disk leaves")
 
 	# Saved and put back: the plug's socket on the unit's entry, not the console's list.
 	var persistence := ScenePersistence.new()

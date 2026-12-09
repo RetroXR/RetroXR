@@ -746,6 +746,7 @@ var _lead: UnitLead = null
 ## The node a disk turns shut behind it (the row's `lever_node`), and its tween.
 var _lever: Node3D = null
 var _lever_rest := Basis.IDENTITY
+var _lever_rest_at := Vector3.ZERO
 var _lever_tween: Tween = null
 var _lever_shut := false
 
@@ -777,6 +778,7 @@ func _build_lead() -> void:
 		_lever = _shell_node(lever_name)
 		if _lever != null:
 			_lever_rest = _lever.basis
+			_lever_rest_at = _lever.position
 	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
 			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
 		_build_stand_in_led(size())
@@ -854,6 +856,7 @@ func _build_stand_in_lever(s: Vector3) -> void:
 	pivot.add_child(bar)
 	_lever = pivot
 	_lever_rest = pivot.basis
+	_lever_rest_at = pivot.position
 
 
 ## The stand-in's ACTIVITY lamp, beside the slot.
@@ -875,21 +878,26 @@ func _build_stand_in_led(s: Vector3) -> void:
 
 
 ## The door lever shut behind a disk going in, and open again when it comes out
-## (the row's `lever_closed_deg` about `lever_axis`).
+## (the row's `lever_closed_deg` about `lever_axis`, and `lever_closed_move`: a door
+## that slides down shut).
 func _turn_lever(closed: bool) -> void:
 	if _lever == null or not is_instance_valid(_lever):
 		return
 	_lever_shut = closed
 	var deg := float(ExpansionCatalog.field_of(_shell_id(), "lever_closed_deg"))
 	var axis: Vector3 = ExpansionCatalog.field_of(_shell_id(), "lever_axis")
+	var move: Vector3 = ExpansionCatalog.field_of(_shell_id(), "lever_closed_move")
 	var target := _lever_rest * Basis(axis.normalized(), deg_to_rad(deg)) if closed else _lever_rest
+	var at := _lever_rest_at + move if closed else _lever_rest_at
 	if _lever_tween != null and _lever_tween.is_valid():
 		_lever_tween.kill()
 	if not is_inside_tree():
 		_lever.basis = target
+		_lever.position = at
 		return
-	_lever_tween = create_tween()
+	_lever_tween = create_tween().set_parallel(true)
 	_lever_tween.tween_property(_lever, "quaternion", target.get_rotation_quaternion(), 0.15)
+	_lever_tween.tween_property(_lever, "position", at, 0.15)
 
 
 ## Whether the door lever is turned shut (for tests and the save's reading of it).
