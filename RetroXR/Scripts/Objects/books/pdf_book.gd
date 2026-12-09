@@ -105,6 +105,9 @@ var _epub_provider: Node = null
 ## A book read straight off a server (kavita://chapter/<id>, komga://book/<id>), pages
 ## fetched as turned. A KavitaPages or a KomgaPages (RemotePages picks).
 var _remote: RefCounted = null
+## The page (0-based content page) a streamed book was left on, from its server: the book stays shut and the
+## first time it is opened it opens THERE (a bookmark). -1 = none. Only a freshly spawned book gets one.
+var _bookmark_page := -1
 var _epub_generation := 0
 
 var _state: BookState = BookState.CLOSED
@@ -693,8 +696,35 @@ func _load_remote(path: String, generation: int) -> void:
 	DirAccess.make_dir_recursive_absolute(_cache_dir)
 	_start_closed()
 	_apply_dimensions()
+	# A book that comes back from a saved room or a peer has its own place (set_page): the server's does
+	# not override it. Only one spawned fresh looks for a bookmark.
+	var fresh := _pending_page.is_empty()
 	_consume_pending_page()
 	print("[PDFBook] Streaming from %s: %s (%d pages, %d leaves)" % [server, path, _page_count, _leaf_count])
+	if fresh:
+		_fetch_bookmark(remote, generation)
+
+
+## Ask the server where this book was left (switch on, host or offline) and keep it as the bookmark. The book
+## is already on the table: this only decides where its first opening lands.
+func _fetch_bookmark(remote: RefCounted, generation: int) -> void:
+	var page: int = await ProgressSync.book_resume_page(remote)
+	if generation != _epub_generation or _remote != remote or page < 0:
+		return
+	# Already opened while the answer was coming: leave the reader where they are.
+	if _state != BookState.CLOSED and not (is_right_to_left() and _state == BookState.LAST_PAGE and _current_leaf == maxi(_leaf_count - 1, 0)):
+		return
+	_bookmark_page = page
+	print("[PDFBook] bookmark at page %d of %d from %s" % [page + 1, remote.page_total, remote.server_name()])
+
+
+## The leaf the bookmark lies on (and the bookmark is spent), or -1 with none.
+func _take_bookmark_leaf() -> int:
+	if _bookmark_page < 0:
+		return -1
+	var index := _bookmark_page if not is_right_to_left() else _page_count - 1 - _bookmark_page
+	_bookmark_page = -1
+	return clampi(floori((index - 1) / 2.0), 0, maxi(_leaf_count - 1, 0))
 
 
 ## One page off the server: fetched to a file, decoded and finished on the pool like
@@ -2507,8 +2537,8 @@ func turn_page_forward() -> void:
 	var before := [_state, _current_leaf]
 	match _state:
 		BookState.CLOSED:
-			_current_leaf = 0
-			if _leaf_count <= 1:
+			_current_leaf = maxi(_take_bookmark_leaf(), 0)
+			if _current_leaf >= _leaf_count - 1:
 				_set_state(BookState.LAST_PAGE)
 			else:
 				_set_state(BookState.OPEN)
@@ -2533,9 +2563,12 @@ func turn_page_backward() -> void:
 	var before := [_state, _current_leaf]
 	match _state:
 		BookState.LAST_PAGE:
-			_current_leaf = _leaf_count - 2
+			var marked := _take_bookmark_leaf()
+			_current_leaf = marked if marked >= 0 else _leaf_count - 2
 			if _current_leaf < 0:
 				_set_state(BookState.CLOSED)
+			elif _current_leaf >= _leaf_count - 1:
+				_set_state(BookState.LAST_PAGE)
 			else:
 				_set_state(BookState.OPEN)
 		BookState.OPEN:

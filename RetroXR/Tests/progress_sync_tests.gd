@@ -13,6 +13,10 @@
 ##   subsonic/  scrobble "now playing" at the start and "played" ONCE at half the song (or four minutes);
 ##              a short listen is never played; a scan past the end is not listening
 ##   netplay/   a guest sends nothing
+##   resume/    the page / second the server says, only with the switch on, never for a guest, a finished
+##              or just-begun thing; bookmark/ a streamed book opens at its page the first time it is opened,
+##              and not when it came back from a saved room
+##   markers/   what a server says was read or watched shows on its rows (page 42 / 180, read, watched, stopped at)
 extends "res://Tests/test_suite.gd"
 
 const KT := preload("res://Tests/kavita_tests.gd")
@@ -26,12 +30,15 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	_config()
+	_markers()
 	await _komga()
 	await _kavita()
 	await _book()
 	await _jellyfin()
 	await _subsonic()
 	await _netplay()
+	await _resume()
+	await _bookmark()
 	_finish()
 
 
@@ -503,3 +510,204 @@ func _netplay() -> void:
 	srv.stop()
 	RemoteMedia.live_jellyfin = null
 	ps.queue_free()
+
+
+# ───────────────────────────────── markers ─────────────────────────────────
+
+func _markers() -> void:
+	var kavita := KavitaBrowser.new()
+	kavita._identity = "https://h|K"
+	var vol := {"name": "1"}
+	var half := kavita._book_of(vol, {"id": 1, "pages": 180, "pagesRead": 42, "files": [{"extension": "cbz", "bytes": 5}]})
+	_eq([half.read_page, half.read_done, MediaBrowser.progress_note(half)], [42, false, "page 42 / 180"], "markers/ Kavita: pages read of the whole")
+	var done := kavita._book_of(vol, {"id": 2, "pages": 20, "pagesRead": 20, "files": [{"extension": "cbz", "bytes": 5}]})
+	_eq([done.read_done, MediaBrowser.progress_note(done)], [true, "read"], "markers/ Kavita: every page read is read")
+	var fresh := kavita._book_of(vol, {"id": 3, "pages": 20, "pagesRead": 0, "files": [{"extension": "cbz", "bytes": 5}]})
+	_eq(MediaBrowser.progress_note(fresh), "", "markers/ Kavita: a book never opened says nothing")
+	kavita.free()
+
+	var komga := KomgaBrowser.new()
+	komga._identity = "https://h|K"
+	var raw := {"id": "B1", "name": "f", "sizeBytes": 5, "fileLastModified": "x", "url": "/a.cbz",
+		"media": {"status": "READY", "mediaType": "application/zip", "mediaProfile": "DIVINA", "pagesCount": 9},
+		"metadata": {"title": "T", "number": "3"}}
+	var plain := {"id": "S1", "name": "Saga", "readingDirection": ""}
+	var none := komga._book_of(raw, plain)
+	_eq(MediaBrowser.progress_note(none), "", "markers/ Komga: a book with no readProgress (null) says nothing")
+	raw["readProgress"] = {"page": 4, "completed": false, "readDate": "2026-12-09"}
+	var part := komga._book_of(raw, plain)
+	_eq([part.read_page, MediaBrowser.progress_note(part)], [4, "page 4 / 9"], "markers/ Komga: the page it says, counted from 1")
+	raw["readProgress"] = {"page": 9, "completed": true}
+	_eq(MediaBrowser.progress_note(komga._book_of(raw, plain)), "read", "markers/ Komga: completed is read")
+	komga.free()
+
+	_eq(MediaServerBrowser.progress_note({"played": true}), "watched", "markers/ Jellyfin: played is watched")
+	_eq(MediaServerBrowser.progress_note({"played": false, "resume_seconds": 52 * 60}), "stopped at 52 min", "markers/ Jellyfin: where it stopped")
+	_eq(MediaServerBrowser.progress_note({"resume_seconds": 3900}), "stopped at 1h 05m", "markers/ and past an hour in hours")
+	_eq(MediaServerBrowser.progress_note({"resume_seconds": 20}), "", "markers/ a few seconds in is not worth saying")
+	_eq(MediaServerBrowser.progress_note({}), "", "markers/ nothing known, nothing said")
+
+
+# ───────────────────────────────── resume ─────────────────────────────────
+
+func _komga_answer(progress: Variant) -> Callable:
+	return func(_head: String) -> String:
+		return KT._reply(200, JSON.stringify({"id": "B1", "readProgress": progress}))
+
+
+func _resume() -> void:
+	# A Komga book.
+	var srv := KT.MultiServer.new()
+	var progress := {"v": {"page": 5, "completed": false}}
+	srv.start(func(_head: String) -> String:
+		return KT._reply(200, JSON.stringify({"id": "B1", "readProgress": progress.v})))
+	var ps := _reporter()
+	var pages := _komga_pages(srv)
+	pages.page_total = 10
+	var page: int = await ps.book_resume_page(pages)
+	_eq([page, srv.heads.size()], [-1, 0], "resume/ the switch is off by default: no answer, no request")
+	pages.config.resume_from_server = true
+	page = await ps.book_resume_page(pages)
+	_eq(page, 4, "resume/ Komga: page 5 (from 1) is page index 4")
+	_ok((srv.heads[0] as String).begins_with("GET /api/v1/books/B1 "), "resume/ asked with a plain GET of the book", str(srv.heads))
+	progress.v = {"page": 10, "completed": true}
+	_eq(await ps.book_resume_page(pages), -1, "resume/ a completed book starts over")
+	progress.v = {"page": 1, "completed": false}
+	_eq(await ps.book_resume_page(pages), -1, "resume/ page 1 is the start: nothing to bookmark")
+	progress.v = null
+	_eq(await ps.book_resume_page(pages), -1, "resume/ a book never opened (readProgress null)")
+	progress.v = {"page": 9, "completed": false}
+	_eq(await ps.book_resume_page(pages), 8, "resume/ the last but one page counts")
+	progress.v = {"page": 10, "completed": false}
+	_eq(await ps.book_resume_page(pages), -1, "resume/ the very last page does not (it is the end)")
+	progress.v = {"page": 5, "completed": false}
+	ps.force_guest = true
+	var count: int = srv.heads.size()
+	_eq([await ps.book_resume_page(pages), srv.heads.size()], [-1, count], "resume/ a guest in a session asks for nothing")
+	ps.force_guest = false
+	srv.stop()
+
+	# A Kavita chapter.
+	srv = KT.MultiServer.new()
+	var got := {"pageNum": 7}
+	srv.start(func(_head: String) -> String: return KT._reply(200, JSON.stringify(got)))
+	var chapter := _kavita_pages(srv)
+	chapter.config.resume_from_server = true
+	_eq(await ps.book_resume_page(chapter), 7, "resume/ Kavita: pageNum is the 0-based page")
+	_ok((srv.heads[0] as String).contains("/api/Reader/get-progress?chapterId=7"), "resume/ from get-progress of the chapter")
+	got.pageNum = 19
+	_eq(await ps.book_resume_page(chapter), -1, "resume/ Kavita: the last page is the end")
+	got.pageNum = 0
+	_eq(await ps.book_resume_page(chapter), -1, "resume/ Kavita: page 0 is the start")
+	srv.stop()
+
+	# A Jellyfin film.
+	srv = KT.MultiServer.new()
+	var item := {"v": {"RunTimeTicks": 100 * 60 * 10000000, "UserData": {"Played": false, "PlaybackPositionTicks": 52 * 60 * 10000000}}}
+	srv.start(func(_head: String) -> String: return KT._reply(200, JSON.stringify(item.v)))
+	var cfg := _jellyfin_config(srv)
+	RemoteMedia.live_jellyfin = cfg
+	_eq(await ps.media_resume_seconds("jellyfin://video/V1"), -1.0, "resume/ Jellyfin: the switch is off by default")
+	_eq(srv.heads.size(), 0, "resume/ and nothing was asked")
+	cfg.resume_from_server = true
+	_eq(await ps.media_resume_seconds("jellyfin://video/V1"), 3120.0, "resume/ Jellyfin: where it stopped, in seconds")
+	_ok((srv.heads[0] as String).begins_with("GET /Users/U1/Items/V1 "), "resume/ asked of the account's own item", str(srv.heads))
+	item.v = {"RunTimeTicks": 100 * 60 * 10000000, "UserData": {"Played": true, "PlaybackPositionTicks": 52 * 60 * 10000000}}
+	_eq(await ps.media_resume_seconds("jellyfin://video/V1"), -1.0, "resume/ a film watched to the end starts over")
+	item.v = {"RunTimeTicks": 100 * 60 * 10000000, "UserData": {"Played": false, "PlaybackPositionTicks": 20 * 10000000}}
+	_eq(await ps.media_resume_seconds("jellyfin://video/V1"), -1.0, "resume/ twenty seconds in is not worth resuming")
+	item.v = {"RunTimeTicks": 100 * 60 * 10000000, "UserData": {"Played": false, "PlaybackPositionTicks": 98 * 60 * 10000000}}
+	_eq(await ps.media_resume_seconds("jellyfin://video/V1"), -1.0, "resume/ past 95 % is the credits: start over")
+	count = srv.heads.size()
+	_eq(await ps.media_resume_seconds("subsonic://song/s1"), -1.0, "resume/ a song has no place to go back to")
+	_eq(await ps.media_resume_seconds("/home/x/film.mp4"), -1.0, "resume/ a local file has none either")
+	_eq(srv.heads.size(), count, "resume/ and neither asked the server")
+	srv.stop()
+	RemoteMedia.live_jellyfin = null
+	ps.queue_free()
+
+
+# ───────────────────────────────── bookmark ─────────────────────────────────
+
+func _bookmark_server(page_num: int) -> Object:
+	var srv := KT.MultiServer.new()
+	srv.start(func(head: String) -> String:
+		if head.contains("/api/Reader/chapter-info?chapterId=7 "):
+			return KT._reply(200, '{"pages": 8, "fileName": "Batgirl v01.cbz", "libraryId": 3, "seriesId": 4, "volumeId": 5}')
+		if head.contains("/api/Reader/file-dimensions?chapterId=7&"):
+			return KT._reply(200, '[{"width": 400, "height": 600, "pageNumber": 0}]')
+		if head.contains("/api/Reader/get-progress?chapterId=7 "):
+			return KT._reply(200, '{"pageNum": %d}' % page_num)
+		return KT._reply(200, "{}"))
+	return srv
+
+
+func _open_book(restored: bool) -> PDFBook:
+	var book := (load("res://Scenes/Objects/media/pdf_book.tscn") as PackedScene).instantiate() as PDFBook
+	book.freeze = true
+	book.pdf_path = KavitaPages.path_for(7)
+	if restored:
+		# What a saved room does: the book's own place, set before it has loaded.
+		book.set_page(PDFBook.BookState.CLOSED, 0)
+	add_child(book)
+	return book
+
+
+func _bookmark() -> void:
+	var srv := _bookmark_server(4)
+	var path := KavitaConfig.config_path()
+	var saved: Variant = _snapshot_file(path)
+	var cfg := KavitaConfig.new()
+	cfg.enabled = true
+	cfg.base_url = "http://127.0.0.1:%d" % srv.port
+	cfg.auth_key = "SK"
+	cfg.resume_from_server = true
+	cfg.save_config()
+	var cache_dirs: Array[String] = []
+
+	var book := _open_book(false)
+	var opened := await _wait_until(func() -> bool: return book._page_count > 0, 8.0)
+	var marked := await _wait_until(func() -> bool: return book._bookmark_page >= 0, 4.0)
+	_ok(opened and marked and book._bookmark_page == 4, "bookmark/ a fresh book is told the page the server holds", str(book._bookmark_page))
+	_eq(int(book._state), int(PDFBook.BookState.CLOSED), "bookmark/ and stays SHUT")
+	book.turn_page_forward()
+	_eq([int(book._state), book._current_leaf], [int(PDFBook.BookState.OPEN), 1], "bookmark/ the first opening lands on the spread with that page (leaf 1: pages 4 and 5)")
+	_eq(book.visible_content_page(), 4, "bookmark/ and that page is on show")
+	book.turn_page_forward()
+	_eq(book._current_leaf, 2, "bookmark/ the next turn is the next spread: the bookmark is spent")
+	cache_dirs.append(book._cache_dir)
+	book.queue_free()
+
+	# A book that came back from a saved room has its own place: the server's does not override it.
+	book = _open_book(true)
+	await _wait_until(func() -> bool: return book._page_count > 0, 8.0)
+	await _settle(0.6)
+	_eq(book._bookmark_page, -1, "bookmark/ a book restored from a saved room takes no bookmark")
+	book.turn_page_forward()
+	_eq(book._current_leaf, 0, "bookmark/ it opens on its first spread as it always did")
+	cache_dirs.append(book._cache_dir)
+	book.queue_free()
+
+	# The switch off: the server is not even asked.
+	cfg.resume_from_server = false
+	cfg.save_config()
+	var asked_before := 0
+	for head: String in srv.heads:
+		if head.contains("get-progress"):
+			asked_before += 1
+	book = _open_book(false)
+	await _wait_until(func() -> bool: return book._page_count > 0, 8.0)
+	await _settle(0.6)
+	var asked_after := 0
+	for head: String in srv.heads:
+		if head.contains("get-progress"):
+			asked_after += 1
+	_eq([book._bookmark_page, asked_after], [-1, asked_before], "bookmark/ with the switch off there is no bookmark and no request")
+	cache_dirs.append(book._cache_dir)
+	book.queue_free()
+	srv.stop()
+	_restore_file(path, saved)
+	for dir: String in cache_dirs:
+		for f: String in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir)

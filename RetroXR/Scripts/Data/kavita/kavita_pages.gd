@@ -118,6 +118,9 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 		if not is_instance_valid(host) or not host.is_inside_tree():
 			return {"ok": false, "code": 0, "error": "book gone", "data": null}
 		await host.get_tree().process_frame
+	# A book freed while its pages were still being asked for (despawned mid-prefetch).
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return {"ok": false, "code": 0, "error": "book gone", "data": null}
 	_active += 1
 	# apiKey in the query as well as the header: Kavita's image endpoints read it there.
 	var res: Dictionary = await KavitaClient.download(host, config,
@@ -131,6 +134,17 @@ func fetch_page(host: Node, page: int, to_path: String) -> Dictionary:
 ## reader can show (KavitaClient.DECODABLE).
 static func decode(bytes: PackedByteArray) -> Image:
 	return KavitaClient.decode_image(bytes)
+
+
+## The page (0-based) the account left this chapter on, or -1 for none: never opened, or read to the end.
+func fetch_progress(host: Node) -> int:
+	if chapter_id <= 0:
+		return -1
+	var res: Dictionary = await KavitaClient.request_json(host, config, "/api/Reader/get-progress?chapterId=%d" % chapter_id)
+	if not res.ok or not (res.data is Dictionary):
+		return -1
+	var page := int((res.data as Dictionary).get("pageNum", 0))
+	return page if page > 0 and page < page_total - 1 else -1
 
 
 ## Tell Kavita the reader is on `page` (0-based). {ok, code, error}. A finished chapter is told as

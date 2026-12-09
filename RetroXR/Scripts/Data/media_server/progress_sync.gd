@@ -278,6 +278,49 @@ func _subsonic_scrobble(one: Dictionary, submission: bool, what: String) -> void
 	_after("Subsonic", cfg, res, "%s %s" % [one.id, what])
 
 
+# ──────────────────────────── resume (reading back) ────────────────────────────
+
+## The page a streamed book was left on, for it to open at (0-based), or -1: the switch is off, this
+## machine is a netplay guest, or the server has nothing (never opened, or read to the end).
+func book_resume_page(pages: RefCounted) -> int:
+	if pages == null or not pages.has_method("fetch_progress") or not allowed("resume"):
+		return -1
+	var cfg: Variant = pages.get("config")
+	if cfg == null or not cfg.is_configured() or not bool(cfg.get("resume_from_server")):
+		return -1
+	var server: String = pages.call("server_name")
+	if _is_refused(server, cfg):
+		return -1
+	var page: int = await pages.call("fetch_progress", self)
+	print("[Progress] %s: resume at %s" % [server, "page %d" % (page + 1) if page >= 0 else "the start"])
+	return page
+
+
+## Where a Jellyfin film or episode was left, in seconds, or -1 (switch off, a guest, not a Jellyfin film,
+## watched to the end, under a minute in, or past 95 %). The server is asked now, so it is where the
+## player stopped in ANY client a moment ago.
+func media_resume_seconds(entry: String) -> float:
+	if not entry.begins_with("jellyfin://video/") or not allowed("resume"):
+		return -1.0
+	var cfg := RemoteMedia.jellyfin_config()
+	if not cfg.is_configured() or not bool(cfg.resume_from_server) or _is_refused("Jellyfin", cfg):
+		return -1.0
+	var res: Dictionary = await JellyfinClient.request_json(self, cfg,
+		"/Users/%s/Items/%s" % [cfg.user_id, RemoteMedia.id_of(entry).uri_encode()])
+	if not res.ok or not (res.data is Dictionary):
+		return -1.0
+	var data: Dictionary = res.data
+	var user: Variant = data.get("UserData")
+	if not (user is Dictionary) or bool((user as Dictionary).get("Played", false)):
+		return -1.0
+	var at := float(JellyfinClient.num((user as Dictionary).get("PlaybackPositionTicks"))) / JellyfinClient.TICKS_PER_SECOND
+	var length := float(JellyfinClient.seconds_of(data))
+	if at < 60.0 or (length > 0.0 and at > length * 0.95):
+		return -1.0
+	print("[Progress] Jellyfin: %s resumes at %d s" % [RemoteMedia.id_of(entry), int(at)])
+	return at
+
+
 # ─────────────────────────────── shared ───────────────────────────────
 
 func _after(server: String, cfg: Variant, res: Dictionary, what: String) -> void:
