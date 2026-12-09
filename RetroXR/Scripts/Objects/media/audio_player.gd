@@ -254,7 +254,7 @@ static func track_rows(tracks: PackedStringArray, current: int, album: String) -
 		var path := tracks[i]
 		if RemoteMedia.is_remote(path):
 			rows.append(["%s %d" % ["▶" if i == current else "  ", i + 1],
-				"%s   (%s)" % [path.get_file(), RemoteMedia.server_name(path)]])
+				"%s   (%s)" % [RemoteMedia.display_name(path), RemoteMedia.server_name(path)]])
 			continue
 		var missing := "" if FileAccess.file_exists(path) else "  MISSING"
 		rows.append(["%s %d" % ["▶" if i == current else "  ", i + 1],

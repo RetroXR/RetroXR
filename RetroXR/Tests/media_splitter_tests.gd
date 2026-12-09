@@ -6,6 +6,7 @@
 ##   dvd/      180 minutes a disc
 ##   cd/       80 minutes a disc, an album in two parts is two discs
 ##   cassette/ two sides of 60, the cut as even as it can be, a track never across it
+##   record/   an LP: two sides of 22, the cut as even as it can be, a track never across it
 ##   labels/   "Show S1 - Tape 2 of 5"
 extends "res://Tests/test_suite.gd"
 
@@ -17,6 +18,7 @@ func _ready() -> void:
 	_dvd()
 	_cd()
 	_cassette()
+	_record()
 	_labels()
 	_finish()
 
@@ -119,6 +121,41 @@ func _cassette() -> void:
 	for g: Dictionary in epic:
 		counted += int(g.count)
 	_eq(counted, 2, "cassette/ a track longer than a side keeps its place")
+
+
+func _record() -> void:
+	# 8 tracks of 5 minutes = 40: one LP, 4 a side (20 each, inside 22).
+	var one := MediaSplitter.split(_run(8, 5.0), MediaSplitter.RECORD)
+	_eq([one.size(), one[0].side_b_from, one[0].capacity], [1, 4, 44], "record/ 40 minutes is one LP, 4 tracks a side")
+	# 9 tracks of 5 = 45: no cut keeps both sides inside 22, so a second LP.
+	var two := MediaSplitter.split(_run(9, 5.0), MediaSplitter.RECORD)
+	_eq(two.size(), 2, "record/ 45 minutes is two LPs")
+	# 12 tracks of 4 = 48 is also two (24 a side is over 22), where a cassette takes it whole.
+	var twelve := MediaSplitter.split(_run(12, 4.0), MediaSplitter.RECORD)
+	_eq([twelve.size(), MediaSplitter.split(_run(12, 4.0), MediaSplitter.CASSETTE).size()], [2, 1],
+		"record/ 48 minutes is two LPs where one cassette holds it")
+	var seen := 0
+	var longest_side := 0.0
+	var starts := 0
+	for g: Dictionary in twelve:
+		seen += int(g.count)
+		longest_side = maxf(longest_side, minf(float(g.seconds), 22.0 * 60.0))
+		_eq(int(g.capacity), 44, "record/ every LP of a set is the same length")
+		starts += int(g.from)
+	_eq(seen, 12, "record/ every track is on one, once")
+	# Where each LP's side B starts, in whole tracks, and no side over 22 minutes (4-minute tracks: 5 a side).
+	for g: Dictionary in twelve:
+		var n := int(g.count)
+		_ok(int(g.side_b_from) > 0 and int(g.side_b_from) <= n and int(g.side_b_from) * 4 <= 22 and (n - int(g.side_b_from)) * 4 <= 22,
+			"record/ each side of an LP is inside 22 minutes", str(g))
+	# A track longer than a side is not cut and not lost.
+	var epic := MediaSplitter.split(PackedFloat64Array([30.0 * 60.0, 5.0 * 60.0]), MediaSplitter.RECORD)
+	var counted := 0
+	for g: Dictionary in epic:
+		counted += int(g.count)
+	_eq(counted, 2, "record/ a track longer than a side keeps its place")
+	_eq(MediaSplitter.part_title("Abbey Road", MediaSplitter.RECORD, 1, 2), "Abbey Road - Record 1 of 2", "record/ its place in a set")
+	_ok(RemoteDownloads.is_audio(MediaSplitter.RECORD), "record/ is music: the music folder and audio files")
 
 
 func _labels() -> void:

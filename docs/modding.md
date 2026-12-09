@@ -1454,6 +1454,9 @@ if api.has_method("media_servers"):
         var url := ms.stream_url(path)              # the address to open NOW; never store or show it
         var carriers := ms.plan("Show - Season 1", entries, "vhs")   # cut by running time
         var manifest := ms.make_manifest(title, entries)             # the file a tape / disc holds
+        # What to put on a screen for a track of a disc or a tape (its title, never the id in the address):
+        var tracks := RomLibrary.music_tracks(album_path)            # reads the playlist, which names them
+        var name := ms.track_title(tracks[0])
 else:
     pass  # an older RetroXR: use the mod's own connection, as before
 ```

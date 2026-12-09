@@ -13,6 +13,7 @@
 ##   DVD       180 minutes (a dual-layer disc at series quality)
 ##   CD        80 minutes (the Red Book disc)
 ##   cassette  C120: two sides of 60, a track never across the turn
+##   record    a 12" LP at 33 rpm: two sides of 22 (44 an LP), a track never across the turn
 class_name MediaSplitter
 extends RefCounted
 
@@ -21,6 +22,7 @@ const VHS := "vhs"
 const DVD := "dvd"
 const CD := "cd"
 const CASSETTE := "cassette"
+const RECORD := "record"
 
 ## The cassettes a set of tapes is put on, minutes (VCRTape.CASSETTES has more; these are
 ## the ones a series was sold on).
@@ -29,6 +31,8 @@ const VHS_FREE_MINUTES := 5
 const DVD_MINUTES := 180
 const CD_MINUTES := 80
 const CASSETTE_SIDE_MINUTES := 60
+## A 12" LP at 33 rpm keeps about 22 minutes a side at full quality.
+const RECORD_SIDE_MINUTES := 22
 
 
 ## Cut `seconds` (one length per item, in play order) into carriers of `kind`.
@@ -47,7 +51,9 @@ static func split(seconds: PackedFloat64Array, kind: String) -> Array[Dictionary
 		CD:
 			return _fill(seconds, CD_MINUTES * 60.0, CD_MINUTES)
 		CASSETTE:
-			return _split_cassettes(seconds)
+			return _split_sided(seconds, CASSETTE_SIDE_MINUTES)
+		RECORD:
+			return _split_sided(seconds, RECORD_SIDE_MINUTES)
 	push_warning("[MediaSplitter] unknown kind '%s'" % kind)
 	return []
 
@@ -65,6 +71,8 @@ static func part_title(title: String, kind: String, part: int, parts: int) -> St
 			noun = "Disc"
 		CASSETTE:
 			noun = "Cassette"
+		RECORD:
+			noun = "Record"
 	return "%s - %s %d of %d" % [title, noun, part, parts]
 
 
@@ -106,32 +114,32 @@ static func _split_tapes(seconds: PackedFloat64Array) -> Array[Dictionary]:
 	return best
 
 
-## Each cassette: two sides of at most CASSETTE_SIDE_MINUTES, the cut where the two
-## are as even as they can be (a track is never across it). Items are added while a
-## cut still keeps both sides within the limit.
-static func _split_cassettes(seconds: PackedFloat64Array) -> Array[Dictionary]:
-	var side := CASSETTE_SIDE_MINUTES * 60.0
+## Each two-sided carrier (a cassette, an LP): two sides of at most `side_minutes`, the cut
+## where the two are as even as they can be (a track is never across it). Items are added
+## while a cut still keeps both sides within the limit.
+static func _split_sided(seconds: PackedFloat64Array, side_minutes: int) -> Array[Dictionary]:
+	var side := side_minutes * 60.0
 	var groups: Array[Dictionary] = []
 	var from := 0
 	var count := 0
 	while from + count < seconds.size():
 		var trial := seconds.slice(from, from + count + 1)
 		if count > 0 and _best_cut(trial)["longest"] > side:
-			groups.append(_cassette(seconds, from, count))
+			groups.append(_sided(seconds, from, count, side_minutes))
 			from += count
 			count = 0
 			continue
 		count += 1
-	groups.append(_cassette(seconds, from, count))
+	groups.append(_sided(seconds, from, count, side_minutes))
 	return groups
 
 
-static func _cassette(seconds: PackedFloat64Array, from: int, count: int) -> Dictionary:
+static func _sided(seconds: PackedFloat64Array, from: int, count: int, side_minutes: int) -> Dictionary:
 	var items := seconds.slice(from, from + count)
 	var total := 0.0
 	for s in items:
 		total += s
-	return _group(from, count, total, CASSETTE_SIDE_MINUTES * 2, int(_best_cut(items)["at"]))
+	return _group(from, count, total, side_minutes * 2, int(_best_cut(items)["at"]))
 
 
 ## Where to cut `items` into side A and side B so the longer side is as short as it

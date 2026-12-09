@@ -126,6 +126,9 @@ static func source_rows(vlc: Object) -> Array:
 static func file_rows(path: String) -> Array:
 	if path.is_empty():
 		return [["File", "(none)"]]
+	# A film or a song on a media server: its title and the server, not the id in its address.
+	if RemoteMedia.is_remote(path):
+		return [["File", RemoteMedia.display_name(path)], ["From", RemoteMedia.server_name(path)]]
 	return [
 		["File", path.get_file()],
 		["Format", path.get_extension().to_upper()],

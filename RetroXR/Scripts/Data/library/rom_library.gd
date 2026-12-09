@@ -440,17 +440,21 @@ static func _parse_playlist(path: String, exts: Array) -> Dictionary:
 	var base := path.get_base_dir()
 	# The length an `#EXTINF` line gave the entry after it (a remote entry has no file to measure).
 	var extinf := 0.0
+	var extinf_name := ""
 	# Any line ending: a playlist saved with old-Mac CRs alone is otherwise ONE line, the whole file read as one
 	# file name (and on Android a name that long crashed the app, DataPaths.could_exist).
 	for raw: String in f.get_as_text().replace("\r\n", "\n").replace("\r", "\n").split("\n"):
 		var line := raw.strip_edges().trim_prefix(String.chr(0xFEFF))
 		if line.begins_with("#EXTINF:"):
 			extinf = RemoteMedia.extinf_seconds(line)
+			extinf_name = RemoteMedia.extinf_title(line)
 			continue
 		# A film or a song on a media server: the name stays as it is (RemoteMedia plays it).
 		if RemoteMedia.is_remote(line):
 			RemoteMedia.note_length(line, extinf)
+			RemoteMedia.note_title(line, extinf_name)
 			extinf = 0.0
+			extinf_name = ""
 			out.append(line)
 			continue
 		if line.begins_with("#") and side_b < 0 and playlist_side_marker(line) == "B":

@@ -3384,8 +3384,10 @@ func _group_media_sides() -> void:
 	_spawned.append(view)
 	view._videos_vbox = VBoxContainer.new()
 	view._cds_vbox = VBoxContainer.new()
+	view._records_vbox = VBoxContainer.new()
 	holder.add_child(view._videos_vbox)
 	holder.add_child(view._cds_vbox)
+	holder.add_child(view._records_vbox)
 
 	# Not set up: the folder's list alone, as it was.
 	view._populate_videos_tab()
@@ -3433,6 +3435,10 @@ func _group_media_sides() -> void:
 	_eq(chips.get_child_count() if chips != null else -1, 3, "media_sides/with Subsonic set up the CDs tab has three chips")
 	_eq(view._videos_vbox.get_node("MediaSources").get_child_count(), 2, "media_sides/and Videos still two")
 	_eq(view._media_browsers.get("cds|subsonic").kind, MediaSplitter.CD, "media_sides/the CD tab's Subsonic browser makes CDs")
+	view._populate_records_tab()
+	chips = view._records_vbox.get_node_or_null("MediaSources")
+	_eq(chips.get_child_count() if chips != null else -1, 3, "media_sides/the Records tab has the folder, Jellyfin and Subsonic too")
+	_eq(view._media_browsers.get("records|subsonic").kind, MediaSplitter.RECORD, "media_sides/the Records tab's Subsonic browser makes LPs")
 
 	# A server switched off loses its chip and its browser, and the tab shows the folder.
 	JellyfinConfig.new().save_config()
@@ -3445,13 +3451,16 @@ func _group_media_sides() -> void:
 	view.spawn_video_requested.connect(func(p: String) -> void: seen.append(["video", p]))
 	view.spawn_media_case_requested.connect(func(k: String, p: String) -> void: seen.append([k, p]))
 	view.spawn_cassette_requested.connect(func(p: String) -> void: seen.append(["cassette", p]))
+	view.spawn_record_requested.connect(func(p: String) -> void: seen.append(["record", p]))
 	var carriers := [{"path": "a.m3u"}, {"path": "b.m3u"}]
 	view._on_media_carriers(MediaSplitter.VHS, carriers)
 	view._on_media_carriers(MediaSplitter.DVD, [{"path": "d.m3u"}])
 	view._on_media_carriers(MediaSplitter.CD, [{"path": "c.m3u"}])
 	view._on_media_carriers(MediaSplitter.CASSETTE, [{"path": "t.m3u"}])
-	_eq(seen, [["video", "a.m3u"], ["video", "b.m3u"], ["dvd", "d.m3u"], ["cd", "c.m3u"], ["cassette", "t.m3u"]],
-		"media_sides/a tape per carrier; a DVD and a CD in their cases; a cassette")
+	view._on_media_carriers(MediaSplitter.RECORD, [{"path": "r1.m3u"}, {"path": "r2.m3u"}])
+	_eq(seen, [["video", "a.m3u"], ["video", "b.m3u"], ["dvd", "d.m3u"], ["cd", "c.m3u"], ["cassette", "t.m3u"],
+		["record", "r1.m3u"], ["record", "r2.m3u"]],
+		"media_sides/a tape per carrier; a DVD and a CD in their cases; a cassette; an LP each, loose")
 
 	# A season of DVDs is a boxed set in one case; seven are two boxes. Tapes stay loose.
 	var sets: Array = []

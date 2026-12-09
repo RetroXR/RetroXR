@@ -3521,6 +3521,8 @@ func _on_media_carriers(kind: String, carriers: Array) -> void:
 				spawn_media_case_requested.emit("cd", path)
 			MediaSplitter.CASSETTE:
 				spawn_cassette_requested.emit(path)
+			MediaSplitter.RECORD:
+				spawn_record_requested.emit(path)
 
 
 func _populate_videos_tab() -> void:
@@ -3576,7 +3578,8 @@ func _populate_tapes_tab() -> void:
 
 
 func _populate_records_tab() -> void:
-	_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested, "", MediaTokens.RECORD)
+	_populate_media_tab(_records_vbox, "records", MediaSplitter.RECORD, func() -> void:
+		_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested, "", MediaTokens.RECORD))
 
 
 ## Shared list builder for the CDs / Tapes / Records tabs — all three list the same

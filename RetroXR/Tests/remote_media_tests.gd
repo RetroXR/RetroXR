@@ -73,6 +73,22 @@ func _manifest() -> void:
 	_eq([(sides["a"] as PackedStringArray).size(), (sides["b"] as PackedStringArray).size(), sides["marked"]],
 		[2, 1, true], "manifest/ music_sides cuts it at #SIDE B")
 	_eq(Array(RomLibrary.music_tracks(path)).size(), 3, "manifest/ an album that is a manifest has its tracks")
+	# What a screen calls a track: its title from the manifest, never the id in its address.
+	_eq([RemoteMedia.display_name(RemoteMedia.song_path("s2")), RemoteMedia.title_of(RemoteMedia.song_path("s3"))],
+		["Two, with a comma", "Three"], "names/ a track is called by the title its manifest gave")
+	_eq(RemoteMedia.display_name(RemoteMedia.song_path("never-described")), "Untitled", "names/ one no manifest named is not shown as its id")
+	_eq(RemoteMedia.display_name("C:/music/Album/01 Song.flac"), "01 Song", "names/ a file keeps its name, with no extension")
+	_eq(RemoteMedia.extinf_title("#EXTINF:240,Song, with a comma"), "Song, with a comma", "names/ #EXTINF's title is all after the first comma")
+	_eq(RemoteMedia.extinf_title("#EXTINF:240"), "", "names/ and none when there is no comma")
+	# A name a fresh run has not heard yet comes back with the playlist being read, as the CD player reads it.
+	RemoteMedia._titles.clear()
+	_eq(RemoteMedia.display_name(RemoteMedia.song_path("s1")), "Untitled", "names/ (a fresh run knows none)")
+	RomLibrary.music_tracks(path)
+	_eq(RemoteMedia.display_name(RemoteMedia.song_path("s1")), "One", "names/ reading the playlist names them")
+	_eq(MediaDebug.file_rows(RemoteMedia.song_path("s1")), [["File", "One"], ["From", RemoteMedia.server_name(RemoteMedia.song_path("s1"))]],
+		"names/ the debug rows show the title and the server, not the id")
+	_eq(RetroAudioPlayer.track_rows(PackedStringArray([RemoteMedia.song_path("s2")]), 0, "x")[0][1].begins_with("Two, with a comma"), true,
+		"names/ and so does the deck's track list")
 
 
 func _play() -> void:

@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 593
+const EXPECTED_CASES := 594
 
 var _only := ""
 var _dir := ""
@@ -1333,6 +1333,7 @@ func _group_media_servers() -> void:
 	var manifest := ms.make_manifest("Film", entries)
 	_ok(not manifest.is_empty() and FileAccess.file_exists(manifest) and not FileAccess.get_file_as_string(manifest).contains("SECRETTOKEN"),
 		"media_servers/a manifest is written with no credential in it")
+	_eq(ms.track_title(ms.video_path("v1")), "Film", "media_servers/a mod can name a track by its title, not by the id in its address")
 	_restore_file(jf_path, saved)
 	RemoteMedia.forget_configs()
 	a.withdraw()
