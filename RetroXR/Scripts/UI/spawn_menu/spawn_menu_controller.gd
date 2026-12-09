@@ -1220,9 +1220,11 @@ static func spawn_spot(menu: Transform3D, on_floor: bool) -> Vector3:
 	return menu.origin + toward * (-SPAWN_FLOOR_PAST if on_floor else SPAWN_IN_FRONT)
 
 
-func _place_spawned(obj: Node3D, type: String) -> void:
+## `on_floor_only`: the thing stands on the floor and is never handed over (a cabinet in simple mode), so a full
+## hand does not stop it.
+func _place_spawned(obj: Node3D, type: String, on_floor_only := false) -> void:
 	var grabber := _spawn_grabber()
-	if grabber != null and _grabber_busy(grabber):
+	if grabber != null and _grabber_busy(grabber) and not on_floor_only:
 		obj.queue_free()
 		MenuTileStage.forget_press()
 		var spawn_menu := _get_menu()
@@ -1823,6 +1825,11 @@ func build_for_picture(token: String) -> Node3D:
 
 func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemid := "",
 		options := {}) -> void:
+	# Simple mode: the game in its cabinet, put together (CabinetAssembly), not its bare board.
+	if AppPrefs.arcade_simple and CabinetAssembly.applies(systemid) and not rom_path.is_empty() \
+			and not NetworkManager.is_client():
+		await _spawn_cabinet_with_game(rom_path, systemid)
+		return
 	# A figure's dump (an amiibo, a Skylander, ...) is a figure for its reader or base, not a cartridge.
 	if FigureShelves.handles(systemid):
 		var fig := FIGURE_SCENE.instantiate() as ToyFigure
@@ -1898,6 +1905,29 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	cart.body_region = str(options.get("body_region", ""))
 	# A GD-ROM game spawns as its disc; its key chip has its own button on the game's row (_on_spawn_key_requested).
 	_place_spawned(cart, "disc" if is_disc else "cartridge")
+
+
+## Simple mode: the cabinet built for the game, or the Morphing cabinet in the game's form, or for a NAOMI game the
+## candy cabinet picked, on the floor a stride past the menu with the game and everything it needs in it, switched
+## off. Nothing of it is seen until it is put together.
+func _spawn_cabinet_with_game(rom_path: String, systemid: String) -> void:
+	var sys := CabinetAssembly.make_cabinet(SYSTEM_SCENE, systemid, rom_path)
+	for path: String in SystemModelRegistry.resolve(sys.model_id, sys.systemid).get("requires", []):
+		await ModelWarmer.acquire(path)
+	await CabinetAssembly.warm(systemid, rom_path)
+	if not is_inside_tree():
+		sys.free()
+		return
+	print("[SimpleSpawn] %s spawns in %s" % [rom_path.get_file(), sys.model_id])
+	# The tile's board does not fly out: the cabinet appears whole.
+	MenuTileStage.forget_press()
+	sys.visible = false
+	_place_spawned(sys, "system", true)
+	if not is_instance_valid(sys) or not sys.is_inside_tree():
+		return
+	var missing := await CabinetAssembly.assemble(sys, systemid, rom_path)
+	if not missing.is_empty():
+		Activity.note("The cabinet still needs %s" % ", ".join(PackedStringArray(missing)))
 
 
 ## A NAOMI GD-ROM game's key chip (the chip button on its row), into the hand like anything spawned.

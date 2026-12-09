@@ -171,7 +171,7 @@ static func token_mesh() -> Mesh:
 func set_door_enabled(on: bool) -> void:
 	visible = on
 	if _slot != null:
-		_slot.set_interactive(on and _has_entry)
+		_slot.set_interactive(on and _has_entry and _shut)
 	if _return_button != null:
 		_return_button.set_interactive(on)
 	door_toggled.emit(on)
@@ -201,7 +201,23 @@ func set_entry(unit: Node3D, seat: Transform3D, slit_length: float, move_slot: b
 		for n: Node in [s.get_node_or_null("ButtonMesh"), get_node_or_null("CoinLabel")]:
 			if n is Node3D:
 				(n as Node3D).visible = false
-	s.set_interactive(visible and _has_entry)
+	s.set_interactive(visible and _has_entry and _shut)
+
+
+## Whether the door this module is set in is shut (ArcadeCabinetFromModel._coins_ride_doors): an open one's slot takes no coin.
+var _shut := true
+
+
+func set_door_shut(shut: bool) -> void:
+	if shut == _shut:
+		return
+	_shut = shut
+	if _slot != null:
+		_slot.set_interactive(visible and _has_entry and _shut)
+
+
+func door_shut() -> bool:
+	return _shut
 
 
 ## Whether a coin entry unit stands behind the slot (or none is looked for).

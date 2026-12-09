@@ -247,6 +247,7 @@ func _ready() -> void:
 	_build_drive_mount()
 	_build_converter_mount()
 	_build_doors()
+	_coins_ride_doors()
 	_build_lift_offs.call_deferred()
 	_build_coin_entries.call_deferred()
 	_watch_held.call_deferred()
@@ -1165,6 +1166,38 @@ func _build_doors() -> void:
 			col.shape = shape
 			col.position = pc.get_center() - db.get_center()
 			grab.add_child(col)
+
+
+## Each coin door's module (its slot, its return button and cup) onto the door it is set in, so it swings out with the door; and
+## its slot takes no coin while that door stands open (the owner, 2026-12-08: "the coin slot should move with the door and you
+## shouldn't be able to put a coin in when it's open"). Built on the cabinet, it stayed in the doorway with the door open, the
+## coin glyph floating in the hole. The door is the one whose meshes hold the slot.
+func _coins_ride_doors() -> void:
+	var turns: Array[Node] = find_children("DoorPivot", "Node3D", true, false)
+	for n: int in _coin_modules:
+		var m := _coin_modules[n] as Node3D
+		var slot := m.find_child("CoinSlot", false, false) as Node3D if m != null else null
+		if slot == null:
+			continue
+		for t: Node in turns:
+			var turn := t as Node3D
+			if turn.is_ancestor_of(m):
+				break
+			if not _mesh_bounds_in(turn, turn).grow(0.03).has_point(turn.to_local(slot.global_position)):
+				continue
+			m.reparent(turn, true)
+			var grab: Node = null
+			for c in turn.get_children():
+				if c.has_signal("rotation_changed"):
+					grab = c
+			if grab != null and m.has_method("set_door_shut"):
+				grab.connect("rotation_changed", func(deg: float) -> void: m.call("set_door_shut", absf(deg) < DOOR_SHUT_DEG))
+				m.call("set_door_shut", absf(float(grab.call("get_rotation_deg"))) < DOOR_SHUT_DEG)
+			break
+
+
+## How far a coin door may stand open and still be shut, for its slot.
+const DOOR_SHUT_DEG := 2.0
 
 
 ## A return cup's mouth, across, up from its floor and back from its floor's middle: what is cut out of its door's grab box.

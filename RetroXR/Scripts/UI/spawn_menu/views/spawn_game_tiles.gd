@@ -362,7 +362,9 @@ func _facts(index: int) -> Dictionary:
 		"has_case": not local_path.is_empty() and MediaDimensions.is_disc_system(systemid)
 			and not ArcadeDiscs.applies(systemid)
 			and not NaomiGdRom.NAOMI_SYSTEMS.has(SystemIds.canonical(systemid)),
-		"gd_game": not local_path.is_empty() and NaomiGdRom.is_gd_game(systemid, local_path),
+		# Its key chip has a button of its own, except in simple mode, where the cabinet comes with it.
+		"gd_game": not local_path.is_empty() and NaomiGdRom.is_gd_game(systemid, local_path)
+			and not (AppPrefs.arcade_simple and CabinetAssembly.applies(systemid)),
 	}
 
 

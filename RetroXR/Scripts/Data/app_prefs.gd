@@ -265,6 +265,11 @@ var game_tiles: bool = true
 ## It was `tile_spawns_case`, off by default, which a saved file may still hold;
 ## that key is not read, so everyone starts from the new default.
 var tile_spawns_disc: bool = false
+## Simple mode (the arcade game lists' toggle): pressing an arcade game spawns it in its cabinet, put together and
+## ready to plug in (CabinetAssembly), not the bare board. Off by default: the board, as it always was.
+var arcade_simple: bool = false
+## The candy cabinet a NAOMI game spawns in under simple mode, when no cabinet was built for the game.
+var naomi_simple_cabinet: String = "xenu.naomiuniversal:cabinet"
 ## The thing itself stands in front of each game's tile, in the room
 ## (MenuTileStage), with a baked picture of it where it cannot (MenuThumbBaker).
 ## Off: a tile shows its flat art, the label or the cover, and nothing is built.
@@ -744,6 +749,8 @@ func load_prefs() -> void:
 	collapsed_makers    = PackedStringArray(JsonStore.get_strings(data, "collapsed_makers"))
 	game_tiles          = JsonStore.get_bool(data, "game_tiles",          game_tiles)
 	tile_spawns_disc    = JsonStore.get_bool(data, "tile_spawns_disc",    tile_spawns_disc)
+	arcade_simple       = JsonStore.get_bool(data, "arcade_simple",       arcade_simple)
+	naomi_simple_cabinet = str(data.get("naomi_simple_cabinet", naomi_simple_cabinet))
 	menu_live_3d        = JsonStore.get_bool(data, "menu_live_3d",        menu_live_3d)
 	menu_tile_scenery   = JsonStore.get_bool(data, "menu_tile_scenery",   menu_tile_scenery)
 	tiles_build_now     = JsonStore.get_bool(data, "tiles_build_now",     tiles_build_now)
@@ -817,6 +824,8 @@ func _prefs_dict() -> Dictionary:
 		"collapsed_makers":  collapsed_makers,
 		"game_tiles":        game_tiles,
 		"tile_spawns_disc":  tile_spawns_disc,
+		"arcade_simple":     arcade_simple,
+		"naomi_simple_cabinet": naomi_simple_cabinet,
 		"menu_live_3d":      menu_live_3d,
 		"menu_tile_scenery": menu_tile_scenery,
 		"tiles_build_now":   tiles_build_now,

@@ -1620,6 +1620,48 @@ func romm_fetch_platforms() -> void:
 	)
 
 
+## The simple-mode toggle on an arcade system's games toolbar, and on a NAOMI page the candy cabinet its games go in.
+func _add_simple_mode_controls(toolbar: Control, systemid: String) -> void:
+	var simple_btn := Button.new()
+	simple_btn.toggle_mode = true
+	simple_btn.set_pressed_no_signal(AppPrefs.arcade_simple)
+	simple_btn.text = String.chr(MenuIcons.GAMEPAD)
+	simple_btn.add_theme_font_override("font", MenuIcons.symbols())
+	simple_btn.add_theme_font_size_override("font_size", 24)
+	simple_btn.custom_minimum_size = Vector2(64, 52)
+	simple_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	if NetworkManager.is_client():
+		simple_btn.disabled = true
+		simple_btn.tooltip_text = "Simple mode works when you host: a guest's spawns are made by the host"
+	else:
+		simple_btn.tooltip_text = "On: pressing a game spawns it in its cabinet, put together and ready to plug in.\nOff: the game's board, to put in a cabinet yourself."
+	toolbar.add_child(simple_btn)
+	var cabinets := CabinetAssembly.naomi_cabinets() if NaomiGdRom.NAOMI_SYSTEMS.has(SystemIds.canonical(systemid)) else []
+	var cab_drop: VRDropdown = null
+	if cabinets.size() > 1:
+		var current := AppPrefs.naomi_simple_cabinet
+		if not cabinets.any(func(r: Array) -> bool: return str(r[1]) == current):
+			current = str(cabinets[0][1])
+		cab_drop = VRDropdown.create("", cabinets, current, 1, Vector2(240, 52), 18)
+		cab_drop.size_flags_horizontal = Control.SIZE_SHRINK_END
+		cab_drop.float_panel = true
+		cab_drop.tooltip_text = "The cabinet a NAOMI game spawns in"
+		cab_drop.visible = AppPrefs.arcade_simple
+		cab_drop.item_selected.connect(func(id: Variant) -> void:
+			AppPrefs.naomi_simple_cabinet = str(id)
+			AppPrefs.save_prefs()
+			print("[Menu] simple mode: NAOMI games spawn in %s" % str(id)))
+		toolbar.add_child(cab_drop)
+	simple_btn.toggled.connect(func(on: bool) -> void:
+		AppPrefs.arcade_simple = on
+		AppPrefs.save_prefs()
+		print("[Menu] simple mode %s: a game spawns %s" % ["on" if on else "off", "in its cabinet" if on else "as its board"])
+		if is_instance_valid(cab_drop):
+			cab_drop.visible = on
+		if is_instance_valid(_romm_list):
+			_romm_list.rebind_visible())
+
+
 ## Detail page for one system: local ROMs and the RomM library, merged.
 ##
 ## Local files render immediately; the server list appears when its index is
@@ -1753,6 +1795,11 @@ Off: the game in its case, and the small button the disc."
 			if is_instance_valid(_romm_list):
 				_romm_list.rebind_visible())
 		toolbar.add_child(case_btn)
+
+	# Simple mode: an arcade game spawns in its cabinet, put together and ready to plug in (CabinetAssembly); for a
+	# NAOMI game, in the candy cabinet picked beside it.
+	if CabinetAssembly.applies(systemid):
+		_add_simple_mode_controls(toolbar, systemid)
 
 	var scrape_all := Button.new()
 	scrape_all.text = String.chr(MenuIcons.SCRAPE_ALL)
@@ -2836,7 +2883,9 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	if has_case:
 		case_btn.pressed.connect(spawn_case_requested.emit.bind(local_path, label, systemid))
 	# A NAOMI GD-ROM game (its zip with its disc image beside it): its key chip, its own button.
-	var gd_game := not local_path.is_empty() and NaomiGdRom.is_gd_game(systemid, local_path)
+	# In simple mode the cabinet comes with it, so no button.
+	var gd_game := not local_path.is_empty() and NaomiGdRom.is_gd_game(systemid, local_path) \
+		and not (AppPrefs.arcade_simple and CabinetAssembly.applies(systemid))
 	key.text = String.chr(MenuIcons.CHIP)
 	key.visible = gd_game
 	key.tooltip_text = "This game's key chip, for the DIMM board"

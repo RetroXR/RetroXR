@@ -52,6 +52,18 @@ static func build(kind: String) -> ArcadeCoinEntry:
 	col.shape = shape
 	col.position = box.get_center()
 	unit.add_child(col)
+	# What a pointer's ray meets (the desktop pointer and the laser look on layers 21 and 23, not the pickable layer): without it
+	# the unit could be taken only by a hand (the owner, 2026-12-08: "can't seem to remove the coin mechanism with the desktop pointer").
+	var pointer := StaticBody3D.new()
+	pointer.name = "PointerArea"
+	pointer.collision_layer = ArcadeCoinSlot.POINTABLE_LAYER
+	pointer.collision_mask = 0
+	var pcol := CollisionShape3D.new()
+	pcol.name = "CollisionShape3D"
+	pcol.shape = shape
+	pcol.position = box.get_center()
+	pointer.add_child(pcol)
+	unit.add_child(pointer)
 	var highlight := Node3D.new()
 	highlight.name = "PickableHighlight"
 	highlight.set_script(load("res://Scripts/Objects/highlights/pickable_highlight.gd"))
