@@ -252,6 +252,10 @@ static func track_rows(tracks: PackedStringArray, current: int, album: String) -
 	var rows: Array = []
 	for i in tracks.size():
 		var path := tracks[i]
+		if RemoteMedia.is_remote(path):
+			rows.append(["%s %d" % ["▶" if i == current else "  ", i + 1],
+				"%s   (%s)" % [path.get_file(), RemoteMedia.server_name(path)]])
+			continue
 		var missing := "" if FileAccess.file_exists(path) else "  MISSING"
 		rows.append(["%s %d" % ["▶" if i == current else "  ", i + 1],
 			"%s%s   (%s)" % [path.get_file(), missing, path.get_base_dir()]])
@@ -1008,6 +1012,9 @@ func _rebuild_tracks() -> void:
 	_track_idx = clampi(_track_idx, 0, top)
 	_track_bytes = PackedInt64Array()
 	for path: String in _tracks:
+		if RemoteMedia.is_remote(path):
+			_track_bytes.append(RemoteMedia.weight_of(path))
+			continue
 		var file := FileAccess.open(path, FileAccess.READ)
 		_track_bytes.append(file.get_length() if file != null else 0)
 
@@ -1241,8 +1248,21 @@ func play() -> void:
 	_track_idx = clampi(_track_idx, 0, _tracks.size() - 1)
 	# A netplay peer's copy lives under user://, which libVLC would take for a URL
 	# scheme it has no module for; it needs the real path.
-	if not _vlc.open(ProjectSettings.globalize_path(_tracks[_track_idx]), false):
-		push_error("[RetroAudioPlayer] VlcPlayer.open failed for ", _tracks[_track_idx])
+	var entry := _tracks[_track_idx]
+	var source := ProjectSettings.globalize_path(entry)
+	if RemoteMedia.is_remote(entry):
+		# A song on a server: the URL is made now, from the player's own sign-in, and is
+		# never logged or kept (it holds the credential).
+		source = RemoteMedia.playable(entry)
+		if source.is_empty():
+			var why := RemoteMedia.problem(entry)
+			push_warning("[RetroAudioPlayer] %s: %s" % [entry, why])
+			_show_problem(why)
+			return
+	if not _vlc.open(source, false):
+		push_error("[RetroAudioPlayer] VlcPlayer.open failed for ", entry)
+		if RemoteMedia.is_remote(entry):
+			_show_problem("%s: no reply" % RemoteMedia.server_name(entry))
 		return
 	_log_event("playing track %d of %d: %s" % [_track_idx + 1, _tracks.size(), _tracks[_track_idx]])
 	_vlc.play()
@@ -1499,7 +1519,23 @@ func _follow_sink() -> void:
 ## and the download status below, both still land somewhere.
 func _update_status() -> void:
 	if _name_label:
-		_name_label.text = player_label.to_upper()
+		_name_label.text = (_problem if not _problem.is_empty() else player_label).to_upper()
+
+
+## What a deck says in place of its name for a few seconds when it cannot play (a server
+## the player is not signed in to): a deck has no screen, and a log line cannot be read in
+## a headset.
+var _problem := ""
+
+
+func _show_problem(text: String) -> void:
+	_problem = text
+	_update_status()
+	if is_inside_tree():
+		get_tree().create_timer(5.0).timeout.connect(func() -> void:
+			if _problem == text:
+				_problem = ""
+				_update_status())
 
 
 # ── Multiplayer sync ──────────────────────────────────────────────────────────

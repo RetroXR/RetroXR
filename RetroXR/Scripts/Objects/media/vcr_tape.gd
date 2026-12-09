@@ -360,6 +360,9 @@ static func recording_length(path: String) -> float:
 
 ## One file's length in seconds from its header, or 0.
 static func file_length(path: String) -> float:
+	# A film on a media server: its manifest said how long it runs (RemoteMedia).
+	if RemoteMedia.is_remote(path):
+		return maxf(RemoteMedia.length_of(path), 0.0)
 	match path.get_extension().to_lower():
 		"mp4", "m4v", "mov":
 			return _movie_length(path)

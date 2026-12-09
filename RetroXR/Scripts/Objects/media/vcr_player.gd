@@ -1048,6 +1048,11 @@ func _ensure_recordings() -> void:
 	_rec_bytes = PackedInt64Array()
 	_rec_seconds = PackedFloat64Array()
 	for path: String in _recordings:
+		if RemoteMedia.is_remote(path):
+			# On a server: no file to weigh, its manifest said how long it runs.
+			_rec_bytes.append(RemoteMedia.weight_of(path))
+			_rec_seconds.append(maxf(RemoteMedia.length_of(path), 0.0))
+			continue
 		var file := FileAccess.open(path, FileAccess.READ)
 		_rec_bytes.append(file.get_length() if file != null else 0)
 		_rec_seconds.append(VCRTape.file_length(path))
@@ -1060,15 +1065,26 @@ func _open_recording() -> bool:
 		return false
 	# A netplay peer's copy lives under user://, which libVLC would take for a URL
 	# scheme it has no module for; it needs the real path.
-	var path := ProjectSettings.globalize_path(_recordings[_rec_idx])
+	var entry: String = _recordings[_rec_idx]
+	var path := ProjectSettings.globalize_path(entry)
+	if RemoteMedia.is_remote(entry):
+		# A film on a server: the URL is made now, from the player's own sign-in, and is
+		# never logged or kept (it holds the token).
+		path = RemoteMedia.playable(entry)
+		if path.is_empty():
+			var why := RemoteMedia.problem(entry)
+			push_warning("[VCRPlayer] %s: %s" % [entry, why])
+			_osd(why, false)
+			return false
 	if not _vlc.open(path, false):
-		push_error("[VCRPlayer] VlcPlayer.open failed for ", path)
+		push_error("[VCRPlayer] VlcPlayer.open failed for ", entry)
+		_osd("CANNOT PLAY" if not RemoteMedia.is_remote(entry) else "%s: NO REPLY" % RemoteMedia.server_name(entry).to_upper(), false)
 		return false
 	_vlc.play()
 	# Full internal gain — level is controlled by the Godot 3D player (TV knob).
 	_vlc.set_volume(100)
 	_opened_msec = Time.get_ticks_msec()
-	_log_event("playing %s" % path)
+	_log_event("playing %s" % entry)
 	return true
 
 

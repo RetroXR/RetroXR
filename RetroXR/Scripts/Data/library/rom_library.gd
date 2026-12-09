@@ -438,10 +438,21 @@ static func _parse_playlist(path: String, exts: Array) -> Dictionary:
 	if f == null:
 		return {"entries": out, "side_b_from": side_b}
 	var base := path.get_base_dir()
+	# The length an `#EXTINF` line gave the entry after it (a remote entry has no file to measure).
+	var extinf := 0.0
 	# Any line ending: a playlist saved with old-Mac CRs alone is otherwise ONE line, the whole file read as one
 	# file name (and on Android a name that long crashed the app, DataPaths.could_exist).
 	for raw: String in f.get_as_text().replace("\r\n", "\n").replace("\r", "\n").split("\n"):
 		var line := raw.strip_edges().trim_prefix(String.chr(0xFEFF))
+		if line.begins_with("#EXTINF:"):
+			extinf = RemoteMedia.extinf_seconds(line)
+			continue
+		# A film or a song on a media server: the name stays as it is (RemoteMedia plays it).
+		if RemoteMedia.is_remote(line):
+			RemoteMedia.note_length(line, extinf)
+			extinf = 0.0
+			out.append(line)
+			continue
 		if line.begins_with("#") and side_b < 0 and playlist_side_marker(line) == "B":
 			side_b = out.size()
 			continue
@@ -578,8 +589,10 @@ static func ensure_dvd_root() -> void:
 	_ensure_root("dvd")
 
 
-## Scan the dvd root. Each disc is either a subfolder containing a VIDEO_TS/ dir,
-## or a standalone .iso/.img image. Returns Array of {path: String, label: String}.
+## Scan the dvd root. Each disc is a subfolder containing a VIDEO_TS/ dir, a standalone
+## .iso/.img image, or a plain video file (a film downloaded from a media server: the
+## player plays it as a video, with no menu), or a playlist of videos that names at least
+## one that is there. Returns Array of {path: String, label: String}.
 static func scan_dvds() -> Array[Dictionary]:
 	var root := default_dvd_root()
 	var dir := DirAccess.open(root)
@@ -593,7 +606,10 @@ static func scan_dvds() -> Array[Dictionary]:
 		if dir.current_is_dir():
 			if DirAccess.dir_exists_absolute(full.path_join("VIDEO_TS")):
 				results.append({"path": full, "label": fname})
-		elif fname.get_extension().to_lower() in ["iso", "img"]:
+		elif fname.get_extension().to_lower() in ["iso", "img"] \
+				or fname.get_extension().to_lower() in VIDEO_EXTENSIONS:
+			results.append({"path": full, "label": fname.get_basename()})
+		elif is_playlist(fname) and not playlist_entries(full, VIDEO_EXTENSIONS).is_empty():
 			results.append({"path": full, "label": fname.get_basename()})
 		fname = dir.get_next()
 	dir.list_dir_end()
