@@ -1578,6 +1578,15 @@ func get_loaded_media_path(slot := 0) -> String:
 	return "" if is_tray_open() else get_media_path(slot)
 
 
+## What the machine finds in this unit's drive: the loaded medium, or nothing while a
+## unit with a supply of its own has no power (a 1541 switched off is not there).
+func drive_media_path(slot := 0) -> String:
+	var input := PowerInput.of(self)
+	if input != null and not input.is_live():
+		return ""
+	return get_loaded_media_path(slot)
+
+
 ## Seat media after a save restore, bypassing the insert ride and its noise.
 func restore_media_in_slot(media: Node3D, slot := 0) -> void:
 	if _slot != null:
@@ -1919,6 +1928,48 @@ func _except_accessory_from(sys: RetroSystem, on: bool) -> void:
 		sys.remove_collision_exception_with(_accessory)
 
 
+## The mesh of the shell's door lever (the row's `lever_node`), the largest under it,
+## or null: a unit with no shell, or no lever, or a lever with nothing drawn.
+func _shell_lever_mesh() -> MeshInstance3D:
+	var lever_name := str(ExpansionCatalog.field_of(_shell_id(), "lever_node"))
+	var lever := _shell_node(lever_name) if not lever_name.is_empty() else null
+	if lever == null:
+		return null
+	var best: MeshInstance3D = lever as MeshInstance3D
+	var best_v := best.get_aabb().get_volume() if best != null else 0.0
+	for n in lever.find_children("*", "MeshInstance3D", true, false):
+		var v := (n as MeshInstance3D).get_aabb().get_volume()
+		if v > best_v:
+			best = n as MeshInstance3D
+			best_v = v
+	return best
+
+
+## The eject press on the door lever: its hit box round the lever, the lever's mesh
+## outlined on hover, and nothing moved by the press itself (the lever turns as the
+## disk leaves, _turn_lever). The built cap and its legend go.
+func _press_on_lever(eject: VRButton, lever_mesh: MeshInstance3D) -> void:
+	var box := AABB()
+	var first := true
+	var ab := lever_mesh.get_aabb()
+	for i in 8:
+		var p := to_local(lever_mesh.global_transform * ab.get_endpoint(i))
+		box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+		first = false
+	for child in eject.get_children():
+		if child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
+			# Square across the face: the lever turns a quarter about the slot's axis, so
+			# the box covers it open and shut.
+			var across := maxf(box.size.x, box.size.y)
+			((child as CollisionShape3D).shape as BoxShape3D).size = Vector3(across, across, box.size.z) + Vector3(0.006, 0.006, 0.006)
+		elif child is Label3D:
+			(child as Label3D).visible = false
+	eject.set_button_mesh(lever_mesh)
+	eject.depress_depth = 0.0
+	print("[Expansion] %s: its door lever %s is the eject (%.0f x %.0f x %.0f mm)" % [expansion_id,
+		lever_mesh.name, box.size.x * 1000.0, box.size.y * 1000.0, box.size.z * 1000.0])
+
+
 ## The EJECT/OPEN button, placed against this unit's own box and wired to
 ## whichever bay this unit built.
 func _build_eject_button(s: Vector3, media: String) -> void:
@@ -1949,8 +2000,17 @@ func _build_eject_button(s: Vector3, media: String) -> void:
 			pos = Vector3(side * (s.x * 0.5 + 0.004), centre.y, centre.z)
 		elif axis is Vector3:
 			pos = centre
+	# No cap of its own, but a door lever on the shell (the 1541's): on the real drive
+	# the lever IS the control -- turned up, the door opens and the disk springs out --
+	# so the lever is what is pressed, and no stand-in box hangs off the front.
+	var lever_mesh := _shell_lever_mesh() if cap == null else null
+	if lever_mesh != null:
+		pos = to_local(lever_mesh.global_transform * lever_mesh.get_aabb().get_center())
 	var eject := ExpansionShell.build_eject_button(self, pos, _on_open_pressed,
 		"OPEN" if _tray != null else "EJECT")
+	if lever_mesh != null:
+		_press_on_lever(eject, lever_mesh)
+		return
 	# The shell's own button is the cap; the built one and its legend go.
 	if cap != null:
 		if side != 0.0:
@@ -1963,3 +2023,33 @@ func _build_eject_button(s: Vector3, media: String) -> void:
 		for child in eject.get_children():
 			if child is Label3D:
 				child.visible = false
+		if axis is Vector3 and (axis as Vector3).y < -0.9:
+			_reach_down_cap(eject, cap, s)
+
+
+## A cap pressed DOWN into the roof (the Datasette's EJECT key): its hit box is the
+## cap's footprint from the cap's top up to the unit's own pointer box's top, and on
+## to the front face for a key at the front edge. A pointer meets the unit's box
+## first, and a control more than InteractionResolver.ENCLOSURE_DEPTH behind that
+## is never reached: the box round the whole key, 16 mm down, never was.
+func _reach_down_cap(eject: VRButton, cap: MeshInstance3D, s: Vector3) -> void:
+	var box := AABB()
+	var ab := cap.get_aabb()
+	for i in 8:
+		var p := to_local(cap.global_transform * ab.get_endpoint(i))
+		box = AABB(p, Vector3.ZERO) if i == 0 else box.expand(p)
+	# A cap at the roof already (the Sega CD Model 2's OPEN knob) is reached as it is.
+	if s.y * 0.5 - box.end.y <= InteractionResolver.ENCLOSURE_DEPTH:
+		return
+	print("[Expansion] %s: its %s is %.1f mm under its roof; its box reaches up to it" % [expansion_id,
+		cap.name, (s.y * 0.5 - box.end.y) * 1000.0])
+	var top := maxf(box.end.y, s.y * 0.5) + 0.002
+	var bottom := box.end.y - 0.004
+	var front := s.z * 0.5 + 0.002 if s.z * 0.5 - box.end.z < 0.02 else box.end.z
+	var reach := AABB(Vector3(box.position.x, bottom, box.position.z),
+		Vector3(box.size.x, top - bottom, front - box.position.z))
+	for child in eject.get_children():
+		if child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
+			var col := child as CollisionShape3D
+			(col.shape as BoxShape3D).size = reach.size
+			col.position = eject.to_local(to_global(reach.get_center()))

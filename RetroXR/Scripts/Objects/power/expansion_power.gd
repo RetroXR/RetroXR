@@ -23,6 +23,10 @@ class_name ExpansionPower
 extends RefCounted
 
 const DC_PORT := preload("res://Scenes/Objects/cables/barrel_dc_port.tscn")
+const C14_PORT := preload("res://Scenes/Objects/cables/iec_c14_port.tscn")
+## Shell empties for a mains inlet's mouth (the 1541's PowerInletAnchor), looked for
+## before the DC ones.
+const MODEL_MAINS_INLETS: Array[String] = ["PowerInletAnchor"]
 ## The jack's name. A save names the socket a plug is in by it: never renamed.
 const INLET_NAME := "PowerInlet"
 ## The DC OUT jack, and the DcOutlet it hangs under. Saved by name: never renamed.
@@ -35,20 +39,36 @@ const MODEL_OUTLETS: Array[String] = ["DCOutPort", "DCOut"]
 ## Give `unit` its supply if its row says it takes one. Returns its PowerInput, or null.
 static func build(unit: RetroExpansion) -> PowerInput:
 	_build_signal_jacks(unit)
+	# Only the unit's own row: for_machine falls back to a stand-in's, which on a unit
+	# with none (a 64DD, which runs off its console) is some machine's C14.
+	if not PowerProfiles.has_row(unit.expansion_id):
+		return null
 	var profile := PowerProfiles.for_machine(unit.expansion_id, "")
-	if str(profile.get("inlet", "")) != "dc":
+	var inlet := str(profile.get("inlet", ""))
+	if inlet != "dc" and inlet != "c14":
 		return null
 	_build_bay(unit, profile)
 	var input := PowerInput.on(unit)
 	input.label = "%s (%s)" % [ExpansionCatalog.label_of(unit.expansion_id), unit.name]
-	var jack := DC_PORT.instantiate() as DcPort
-	jack.name = INLET_NAME
-	jack.connector = PowerProfiles.plug_of(profile)
-	unit.add_child(jack)
-	var where := place(unit, jack)
+	var jack: Port = null
+	var where := ""
+	if inlet == "c14":
+		# A supply inside the unit (the 1541's): a kettle-lead inlet the Power Cord goes in.
+		jack = C14_PORT.instantiate() as Port
+		jack.name = INLET_NAME
+		unit.add_child(jack)
+		where = place(unit, jack, MODEL_MAINS_INLETS + SystemPower.MODEL_INLETS)
+	else:
+		var dc := DC_PORT.instantiate() as DcPort
+		dc.name = INLET_NAME
+		dc.connector = PowerProfiles.plug_of(profile)
+		unit.add_child(dc)
+		jack = dc
+		where = place(unit, jack)
 	input.add_inlet(jack)
 	input.power_changed.connect(func(live: bool) -> void: _on_power_changed(unit, live))
-	print("[Power] %s: its own DC IN (%s), %s" % [input.label, jack.connector, where])
+	print("[Power] %s: its own %s (%s), %s" % [input.label, "C14 inlet" if inlet == "c14" else "DC IN",
+		jack.connector, where])
 	_build_outlet(unit, profile, input)
 	return input
 
@@ -105,7 +125,7 @@ static func _build_bay(unit: RetroExpansion, profile: Dictionary) -> void:
 ## `markers` are the shell's empties that name its place, `row_key` the expansion row's
 ## point for it (or `point` itself). A jack other than the DC IN, on a unit with no
 ## shell, goes where its point would be on the box (the shell's origin under its middle).
-static func place(unit: RetroExpansion, jack: DcPort, markers: Array = SystemPower.MODEL_INLETS,
+static func place(unit: RetroExpansion, jack: Port, markers: Array = SystemPower.MODEL_INLETS,
 		row_key := "power_jack", point: Variant = null) -> String:
 	var s := unit.size()
 	var box := AABB(-s * 0.5, s)
@@ -159,11 +179,18 @@ static func _by_points(unit: RetroExpansion) -> bool:
 	return row.get("power_out_jack") is Vector3 or not (row.get("signal_jacks", {}) as Dictionary).is_empty()
 
 
-## The unit's supply came or went: tell the console it is on, which decides.
+## The unit's supply came or went: tell the console it is on, which decides. A unit
+## on its own cord (the 1541) is a device of its own: the console runs on, and the
+## drive's disk is there for it or not (RetroExpansion.drive_media_path).
 static func _on_power_changed(unit: RetroExpansion, live: bool) -> void:
 	if not is_instance_valid(unit):
 		return
 	var host := unit.get_host()
+	if own_device(unit):
+		print("[Power] %s: %s" % [unit.expansion_id, "on" if live else "off"])
+		if host != null:
+			host.on_expansion_media_changed(unit)
+		return
 	if host != null and host._power_ctl != null:
 		host._power_ctl.on_expansion_power(unit, live)
 
@@ -174,6 +201,12 @@ static func dead_unit(host: RetroSystem) -> RetroExpansion:
 		return null
 	for unit: RetroExpansion in host._expansions.units():
 		var input := PowerInput.of(unit)
-		if is_instance_valid(unit) and input != null and not input.is_live():
+		if is_instance_valid(unit) and input != null and not input.is_live() and not own_device(unit):
 			return unit
 	return null
+
+
+## A unit on its own cord (a disk drive on the serial bus): switched off, the console
+## still runs, and only what is in it is missing, as on the real machine.
+static func own_device(unit: RetroExpansion) -> bool:
+	return ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_LEAD

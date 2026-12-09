@@ -150,7 +150,7 @@ func expansion_roms(spec: Dictionary, core := "") -> Array[String]:
 						if path.is_empty():
 							path = ExpansionCatalog.firmware_rom_path(id)
 					"expansion_media":
-						path = unit.get_loaded_media_path()
+						path = unit.drive_media_path()
 					# The second cartridge of a unit that takes two. No fallback,
 					# for the same reason the first has none: a pairing needs its
 					# halves kept apart, and a unit with only one bay filled must

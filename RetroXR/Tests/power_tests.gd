@@ -82,6 +82,8 @@ func _ready() -> void:
 		await _test_expansion()
 	if _want("units"):
 		await _test_units()
+	if _want("c1541"):
+		await _test_c1541()
 	if _want("modbrick"):
 		await _test_mod_brick()
 	if _want("spawnhand"):
@@ -1611,6 +1613,64 @@ func _test_expansion() -> void:
 	await _wait(2)
 	_ok(md.is_powered_on, "expansion/the 32X taken off, the Genesis runs alone again")
 	md.power_off()
+	unit.queue_free()
+	await _clear()
+
+
+## The 1541 has its supply inside: a C14 inlet on its back that the C13 Power Cord
+## goes into. It is a device of its own on the serial bus, so the 64 starts with it
+## switched off (it only has nothing in drive 8), and the C64 card offers the cord.
+func _test_c1541() -> void:
+	var plate := _new_room()
+	var c64 := await _machine("c64", "c64_wedge")
+	var unit := preload("res://Scenes/Objects/expansion.tscn").instantiate() as RetroExpansion
+	unit.expansion_id = "c1541"
+	unit.position = Vector3(-1, 0.5, 0)
+	unit.freeze = true
+	_room.add_child(unit)
+	unit.add_to_group("spawned")
+	await _wait(8)
+	var jack := unit.get_node_or_null(ExpansionPower.INLET_NAME) as PowerPort
+	_ok(jack != null, "c1541/the 1541 has a mains inlet of its own")
+	if jack == null:
+		await _clear()
+		return
+	_eq(jack.connector, "iec_c13_plug", "c1541/a C14, which takes the C13 Power Cord")
+	_ok(jack.transform.basis.z.dot(Vector3.BACK) < -0.99, "c1541/facing out of the back (-Z)",
+		str(jack.transform.basis.z))
+	_ok(jack.position.z < -unit.size().z * 0.4, "c1541/on the back of the drive", str(jack.position))
+	var c64_jack := PowerInput.of(c64).inlets()[0] as Node
+	var c64_brick := _brick("c64_power_supply", "usa", Vector3(0.5, 0.3, 0.5))
+	await _wait(4)
+	c64_jack.call("pick_up_object", c64_brick.dc_plug)
+	(plate.get_node("TopPort") as PowerPort).pick_up_object(c64_brick.wall_plug)
+	await _wait(3)
+	unit.bind_to_host(c64)
+	await _wait(2)
+	_ok(c64.expansion_ids().has("c1541"), "c1541/the 1541 is the 64's")
+	_ok(not PowerInput.of(unit).is_live(), "c1541/unplugged, the 1541 has no power")
+	_ok(ExpansionPower.dead_unit(c64) == null, "c1541/and that does not stop the 64")
+	c64.toggle_power()
+	await _wait(2)
+	_ok(c64.is_powered_on, "c1541/the 64 starts with its drive off")
+	c64.power_off()
+	await _wait(2)
+	var cord := load("res://Scenes/Objects/cables/power_cord.tscn").instantiate() as PowerCord
+	_room.add_child(cord)
+	await _wait(2)
+	_ok(cord.appliance_plug.is_in_group(jack.snap_require), "c1541/the Power Cord's C13 fits it")
+	jack.pick_up_object(cord.appliance_plug)
+	(plate.get_node("BottomPort") as PowerPort).pick_up_object(cord.wall_plug)
+	await _wait(4)
+	_ok(PowerInput.of(unit).is_live(), "c1541/the cord in the wall: the 1541 has power",
+		PowerInput.of(unit).describe())
+	var tokens: Array = []
+	for item: Dictionary in SpawnCatalog.items_for("c64"):
+		tokens.append(str(item.get("spawn", "")))
+	_ok(tokens.has("power_cord") or tokens.any(func(t: String) -> bool: return t.contains("cord")),
+		"c1541/the C64's card offers a power cord", str(tokens))
+	unit.unbind_from_host()
+	cord.queue_free()
 	unit.queue_free()
 	await _clear()
 

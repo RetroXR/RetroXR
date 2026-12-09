@@ -842,6 +842,10 @@ static func _items_for(systemid: String) -> Array:
 	var inlets: Array = [str(PowerProfiles.for_machine("", systemid).get("inlet", ""))]
 	for model_row: Dictionary in SystemModelRegistry.rows_for(systemid):
 		inlets.append(str(PowerProfiles.for_machine(str(model_row.get("id", "")), systemid).get("inlet", "")))
+	# And the units filed on this card with a mains supply inside (the 1541's C14).
+	for unit_id: String in ExpansionCatalog.ids_carded_on(systemid):
+		if PowerProfiles.has_row(unit_id):
+			inlets.append(str(PowerProfiles.for_machine(unit_id, "").get("inlet", "")))
 	for cord_row: Dictionary in PowerSpawnRows.cord_rows():
 		var wanted := (str(cord_row["key"]) == "cord_c7" and (inlets.has("c8") or inlets.has("c8p"))) \
 			or (str(cord_row["key"]) == "cord_c13" and inlets.has("c14"))

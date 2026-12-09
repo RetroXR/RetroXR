@@ -126,6 +126,9 @@ const _ROWS := {
 	# The 32X's ADAPTOR jack: the MK-2103's EIAJ-03, a second adapter beside the
 	# Genesis's (RetroXR-models sega/32x/console build_32x.py, its DCInPort).
 	"sega_32x":                 {"inlet": "dc", "takes": "EIAJ-03", "brick": "sega_mk2103_adapter"},
+	# The 1541's own supply is inside it: an IEC C14 inlet on its back, the room's
+	# Power Cord going in. Off, the 64 runs without it (ExpansionPower.dead_unit).
+	"c1541":                    {"inlet": "c14"},
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.
 	"sega_cd":                  {"inlet": "dc", "takes": "5.5x2.1", "brick": "sega_mk1602_adapter"},
 	# The Disk System's drive: its HVC-025 (plug UNVERIFIED) or six C cells, in a bay
@@ -157,6 +160,11 @@ static func for_machine(model_id: String, systemid: String) -> Dictionary:
 	if own is Dictionary and not (own as Dictionary).is_empty():
 		return base.merged(own as Dictionary, true)
 	return base
+
+
+## Whether `id` has a row of its own (a mod's or the game's), not one fallen back to.
+static func has_row(id: String) -> bool:
+	return extra.has(id) or _ROWS.has(id)
 
 
 static func _base_for(model_id: String, systemid: String) -> Dictionary:

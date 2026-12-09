@@ -3456,7 +3456,7 @@ func on_expansion_media_changed(unit: RetroExpansion) -> void:
 func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
 		return
-	var path := unit.get_loaded_media_path()
+	var path := unit.drive_media_path()
 	if bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")) and _disc_tray.supports_disk_control() \
 			and (not path.is_empty() or _unit_drive_slots.has(unit.expansion_id)):
 		_attach_unit_drives(unit)
@@ -3507,7 +3507,7 @@ func _attach_unit_drives(changed: RetroExpansion = null) -> void:
 			disks.append(unit)
 	var tape_went_in := false
 	for unit in tapes:
-		var path := unit.get_loaded_media_path()
+		var path := unit.drive_media_path()
 		if changed != null and unit != changed:
 			continue
 		if changed == null and (path.is_empty() or path == rom_path):
@@ -3515,7 +3515,7 @@ func _attach_unit_drives(changed: RetroExpansion = null) -> void:
 		_attach_unit_image(unit, path)
 		tape_went_in = tape_went_in or not path.is_empty()
 	for unit in disks:
-		var path := unit.get_loaded_media_path()
+		var path := unit.drive_media_path()
 		if unit == changed:
 			_attach_unit_image(unit, path)
 		elif path.is_empty():
