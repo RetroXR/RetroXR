@@ -65,9 +65,9 @@ func _init() -> void:
 			st.add_vertex(xf * v[k])
 		counts[name] = order.size() / 3
 	st.index()
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
-	mesh.surface_set_material(0, PlugMats.connector())
+	# With LODs: the bake used to save the full-detail mesh alone, so a plug behind the TV drew all its 5,410
+	# triangles (plug_materials.gd with_lods).
+	var mesh := PlugMats.with_lods(st.commit_to_arrays(), PlugMats.connector())
 	mesh.set_meta("cord_exit", _to_root(exit, root).origin)
 	root.free()
 	var err := ResourceSaver.save(mesh, DST)

@@ -149,3 +149,14 @@ static func socket_vertex() -> Color:
 
 static func brass() -> StandardMaterial3D:
 	return metal(Color(0.86, 0.78, 0.48), 0.26)
+
+
+## One-surface ArrayMesh with Godot's automatic LODs, as a model imported from a GLB gets them. A bake that builds
+## its mesh through SurfaceTool loses the import's LODs, and a plug drawn at full detail across the room cost the
+## bedroom 119k triangles for 22 RCA plugs (2026-12-09). The levels are index buffers over the same vertices, so
+## the vertex classes the connector shader reads are kept.
+static func with_lods(arrays: Array, material: Material) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, material)
+	im.generate_lods(60.0, 0.0, [])     # the scene importer's default merge angle
+	return im.get_mesh()
