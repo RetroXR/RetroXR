@@ -55,7 +55,7 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## wedge (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
 	"apple2", "atari800", "atarist", "amiga",
-	"commodore_c128", "amstradcpc", "dos", "msx",
+	"commodore_c128", "amstradcpc", "dos", "win", "win3x", "win9x", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]

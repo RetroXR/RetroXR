@@ -163,7 +163,7 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 ## onto a connector.
 ##
 ## This is every platform the PC tower is hardware for (SystemModelRegistry's
-## _COMPUTER_PLATFORMS) except scummvm and fmtowns, whose games shipped on CD and
+## _COMPUTER_PLATFORMS) except scummvm, fmtowns, win and win9x, whose games shipped on CD and
 ## which appear in DISC_DIAMETERS above, plus the C64 and the VIC-20, whose own
 ## wedges take cartridges and whose disks go in the game's 1541. Listed rather than derived for the reason the registry
 ## lists them too: this is a const table and SystemInfo is a loaded resource, so a
@@ -191,6 +191,9 @@ const FLOPPY_SYSTEMS: Dictionary = {
 	"vic20": true,
 	"amstradcpc": true,
 	"dos": true,
+	# Windows 3.x came on floppies; Windows 95/98/ME and Windows itself came on a CD
+	# (DISC_DIAMETERS below), the way scummvm and fmtowns do.
+	"win3x": true,
 	"msx": true,
 	"pc88": true,
 	"pc98": true,
@@ -236,6 +239,11 @@ const DISC_DIAMETERS: Dictionary = {
 	# The FM Towns is a computer that booted its games off CD-ROM (a vertical tray in
 	# the front of the first grey models), so it is the tower with a disc, as ScummVM is.
 	"fmtowns":               0.12,
+	# Windows (the generic slug RomM files installers and apps under) and Windows 9x
+	# (95/98/ME) came on a CD-ROM: the same tower, a disc in its tray. Windows 3.x is
+	# FLOPPY_SYSTEMS above, a 3.5-inch disk set.
+	"win":                   0.12,
+	"win9x":                 0.12,
 	"playdia":               0.12,   # top-loading, a lid over the CD
 	"hyperscan":             0.12,   # UDF CD-ROM under the player's lid
 }

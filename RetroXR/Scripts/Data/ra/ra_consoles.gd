@@ -114,6 +114,7 @@ const CONSOLE_MAP := {
 ##   atari800, commodore_c128, spectravideo, n64dd
 ##   satellaview, sufami_turbo — RA hashes these into SNES subsets, not a console
 ##   chip_8, pico8, scummvm    — no RA console
+##   win, win3x, win9x — RA has no Windows console (it has MS-DOS, which is `dos`)
 ##   xbox — rcheevos reserves RC_CONSOLE_XBOX (22) but RA has no sets and no hash
 ##          for it, and xemu publishes no memory map for one to read
 ##   psvita — RA has no console for it, and vita3k publishes no memory map
@@ -122,7 +123,7 @@ const CONSOLE_MAP := {
 ##          a memory map (rpcs3 and xenia_edge both say memory_descriptors false)
 const UNSUPPORTED := [
 	"amigacd32", "cdtv", "atari800", "commodore_c128", "spectravideo",
-	"n64dd", "satellaview", "sufami", "chip_8", "pico8", "scummvm", "xbox",
+	"n64dd", "satellaview", "sufami", "chip_8", "pico8", "scummvm", "xbox", "win", "win3x", "win9x",
 	"ps3", "xbox360", "psvita",
 ]
 

@@ -390,6 +390,18 @@ const RECOMMENDED := {
 		"core": "dosbox_pure",
 		"why":  "Boots a game straight from its archive with no mount script, which is the only DOS core that suits a room with no keyboard",
 	},
+	"win": {
+		"core": "dosbox_pure",
+		"why":  "The one DOSBox that boots an installed Windows 9x from a disk image it makes itself (Boot and Install New Operating System)",
+	},
+	"win3x": {
+		"core": "dosbox_pure",
+		"why":  "Runs Windows 3.x from its floppies or an installed disk image, with the same install flow as Windows 9x",
+	},
+	"win9x": {
+		"core": "dosbox_pure",
+		"why":  "Installs Windows 95/98/ME from the disc onto a disk image of its own, and boots it again later",
+	},
 
 	# ── Arcade ───────────────────────────────────────────────────────────────
 	# One tile for every MAME and FinalBurn core (docs/dev/arcade.md). FinalBurn Neo is the
