@@ -64,7 +64,7 @@ mesh = SubResource("Cyl_tip")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.085)
 
 [node name="CableAttachPoint" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.066)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0.066)
 
 [node name="GrabPoint" type="Marker3D" parent="."]
 visible = false

@@ -157,6 +157,8 @@ func _feed(host: Node) -> void:
 	elif _core_page > _page:
 		wheel = MOUSE_WHEEL_UP
 		_core_page -= 1
+	if wheel != 0:
+		print("[Pico] page %s sent to the core: it is at page %d of the book's %d" % ["down" if wheel == MOUSE_WHEEL_DOWN else "up", _core_page, _page])
 	if mouse != _sent_mouse or wheel != 0:
 		lib.call("SetMouseState", 0, 0, 0, mouse | wheel)
 		# Cleared by the next call: an extension that holds the bit would turn on every frame.
@@ -169,11 +171,14 @@ func _on_pen_press(pressed: bool) -> void:
 
 ## Turn the core's page by `by`, within the book (the pages read it themselves: _read_pages).
 func turn_pages(by: int) -> void:
-	set_page(_page + by)
+	set_page(_page + by, "turned by %+d" % by)
 
 
-func set_page(page: int) -> void:
+func set_page(page: int, why: String = "set") -> void:
+	var was := _page
 	_page = clampi(page, 0, PAGE_COUNT - 1)
+	if _page != was:
+		print("[Pico] page %d -> %d (%s%s)" % [was, _page, why, "" if _page == page else ", clamped from %d" % page])
 
 
 func get_page() -> int:
@@ -183,6 +188,7 @@ func get_page() -> int:
 ## The core starts at the cover: so does the book.
 func on_power_on() -> void:
 	super()
+	print("[Pico] powered on: the book back to the cover (%d page hinges seated)" % _book.size())
 	_page = 0
 	_core_page = 0
 	_sent_mouse = -1
@@ -192,6 +198,7 @@ func on_power_on() -> void:
 
 func on_power_off() -> void:
 	super()
+	print("[Pico] powered off")
 	_pen_down = false
 	if _pad != null:
 		_pad.release_all()
@@ -382,12 +389,23 @@ func _button(node_name: String, pos: Vector3, radius: float, height: float, colo
 
 func play_cartridge_insert(cartridge: Node3D, _slot: Node3D) -> void:
 	_book = pages_of(cartridge)
+	print("[Pico] cartridge inserted: %s, %s" % [_cart_name(cartridge),
+			"%d turning pages" % _book.size() if not _book.is_empty() else "NO pages (the book cannot turn; see the warning above)"])
 	_read_pages()
 
 
-func play_cartridge_eject(_cartridge: Node3D, _slot: Node3D) -> void:
+func play_cartridge_eject(cartridge: Node3D, _slot: Node3D) -> void:
+	print("[Pico] cartridge ejected: %s, it was open at page %d" % [_cart_name(cartridge), _page])
 	_book = []
-	set_page(0)
+	set_page(0, "cartridge out")
+
+
+## A cartridge as a log line names it: its ROM's file, else its node.
+func _cart_name(cartridge: Node3D) -> String:
+	if cartridge == null or not is_instance_valid(cartridge):
+		return "<none>"
+	var rom = cartridge.get("rom_path")
+	return str(rom).get_file() if rom != null and not str(rom).is_empty() else "'%s' (no ROM path)" % cartridge.name
 
 
 ## A book's page hinges, cover first, made the first time it is seated: on its model's PageHinge0..5
@@ -397,12 +415,17 @@ func pages_of(cartridge: Node3D) -> Array:
 		return []
 	if cartridge.has_meta("pico_pages"):
 		return cartridge.get_meta("pico_pages")
-	if cartridge.find_child("PageHinge0", true, false) == null and not _build_cards(cartridge):
+	var own := cartridge.find_child("PageHinge0", true, false) != null
+	if not own and not _build_cards(cartridge):
+		push_warning("[Pico] %s: no PageHinge0 in its model and no box body (CartridgeMesh) to lay card pages on: no pages" % _cart_name(cartridge))
 		return []
+	print("[Pico] %s: rigging its pages on %s" % [_cart_name(cartridge),
+			"the model's PageHinge0..%d" % (TURNING - 1) if own else "card pages built on its box body"])
 	var pages: Array = []
 	for j in TURNING:
 		var hinge := cartridge.find_child("PageHinge%d" % j, true, false) as Node3D
 		if hinge == null:
+			push_warning("[Pico] %s: PageHinge%d missing (the book needs %d): no pages" % [_cart_name(cartridge), j, TURNING])
 			return []
 		pages.append(_rig(hinge, j))
 	_raise_tabs(cartridge, pages)
@@ -416,7 +439,7 @@ func pages_of(cartridge: Node3D) -> Array:
 		var drop := (hinges[j] as Node3D).to_local((hinges[pages.size() - 1 - j] as Node3D).global_position).z
 		g.rotation_changed.connect(func(deg: float) -> void:
 			frame.position.z = drop * clampf(deg / 180.0, 0.0, 1.0)
-			_read_pages())
+			_read_pages(g))
 	cartridge.set_meta("pico_pages", pages)
 	_follow_cover(cartridge, pages[0])
 	_find_page_art(cartridge)
@@ -561,12 +584,12 @@ func _follow_cover(cartridge: Node3D, cover: PicoPageHinge) -> void:
 
 
 ## The sensors see one more slot uncovered for every page turned.
-func _read_pages() -> void:
+func _read_pages(moved: PicoPageHinge = null) -> void:
 	var n := 0
 	for g in _book:
 		if is_instance_valid(g) and (g as PicoPageHinge).turned():
 			n += 1
-	set_page(n)
+	set_page(n, "page %d turned %s" % [moved.index, "over" if moved.turned() else "back"] if moved != null else "pages read")
 
 
 # ── the pages' pictures ───────────────────────────────────────────────────────
@@ -577,6 +600,7 @@ func _read_pages() -> void:
 func _find_page_art(cartridge: Node3D) -> void:
 	var rom := str(cartridge.get("rom_path"))
 	if rom.is_empty():
+		print("[Pico] %s: no ROM path, so no page pictures to look for" % cartridge.name)
 		return
 	var cart_ref: WeakRef = weakref(cartridge)
 	_art_tasks.append(WorkerThreadPool.add_task(func() -> void:
@@ -585,7 +609,9 @@ func _find_page_art(cartridge: Node3D) -> void:
 		for n: int in files:
 			var img := Image.load_from_file(files[n])
 			if img == null or img.is_empty():
+				push_warning("[Pico] Storyware page %d: %s did not load as an image, that page stays white" % [n, files[n]])
 				continue
+			print("[Pico] Storyware page %d loaded: %s (%dx%d)" % [n, str(files[n]).get_file(), img.get_width(), img.get_height()])
 			if n == 0:
 				faces["Label"] = img
 				continue
@@ -602,6 +628,8 @@ func _art_loaded(cart_ref: WeakRef, faces: Dictionary) -> void:
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_art_tasks.erase(id)
+	print("[Pico] %s: %s" % [_cart_name(cart_ref.get_ref() as Node3D),
+			"%d Storyware faces painted (the cover, and each spread's two halves)" % faces.size() if not faces.is_empty() else "no Storyware pictures loaded (the pages stay white)"])
 	if not faces.is_empty():
 		_paint_pages(cart_ref, faces)
 
@@ -616,13 +644,18 @@ func _exit_tree() -> void:
 ## a folder beside the ROMs (or in one below them) named for the title in the ROM's header: the longest
 ## <name>_<n>.png whose name begins that title, case and spacing aside, after the folder's alias.txt
 ## ("HEADER TITLE = picture name"). Reads files: call it off the main thread.
+## Logs where it looked and what it took (from the worker thread: print is safe there).
 static func page_art_files(rom: String) -> Dictionary:
-	var files := _numbered(rom.get_base_dir(), rom.get_file().get_basename().to_lower())
+	var stem := rom.get_file().get_basename().to_lower()
+	var files := _numbered(rom.get_base_dir(), stem)
 	if not files.is_empty():
+		print("[Pico] Storyware for %s: %d pictures named for the ROM beside it (%s_<n>.png), pages %s" % [rom.get_file(), files.size(), stem, str(files.keys())])
 		return files
 	var titles := _header_titles(rom)
 	if titles.is_empty():
+		print("[Pico] Storyware for %s: no %s_<n>.png beside it, and no header title to look for a PicoDrive folder by: none" % [rom.get_file(), stem])
 		return {}
+	print("[Pico] Storyware for %s: no %s_<n>.png beside it; looking by its header titles %s in %s and its subfolders" % [rom.get_file(), stem, str(titles), rom.get_base_dir()])
 	var picture := _picture()
 	var dirs: Array[String] = [rom.get_base_dir()]
 	for d in DirAccess.get_directories_at(rom.get_base_dir()):
@@ -643,7 +676,12 @@ static func page_art_files(rom: String) -> Dictionary:
 				if t.begins_with(n) and n.length() > best.length():
 					best = n
 			if not best.is_empty():
-				return _numbered(dir, best)
+				var found := _numbered(dir, best)
+				print("[Pico] Storyware for %s: '%s' in %s matches title '%s'%s: %d pictures, pages %s" % [rom.get_file(), best, dir, title,
+						" (alias '%s')" % t if t != title else "", found.size(), str(found.keys())])
+				return found
+		print("[Pico] Storyware: %s has %d picture sets, none a title of %s starts with" % [dir, names.size(), rom.get_file()])
+	print("[Pico] Storyware for %s: none found" % rom.get_file())
 	return {}
 
 
@@ -795,6 +833,12 @@ func _build_lid() -> void:
 	_lid_hinge.add_child(shape)
 	lid.add_child(_lid_hinge)
 	_lid_hinge.position = LID_GRAB_AT
+	# Logged on the change only: the hinge reports every degree as it falls.
+	var shut := [_lid_hinge.closed()]
+	_lid_hinge.rotation_changed.connect(func(_deg: float) -> void:
+		if _lid_hinge.closed() != shut[0]:
+			shut[0] = _lid_hinge.closed()
+			print("[Pico] lid %s" % ("shut" if shut[0] else "opened")))
 
 
 ## Something of the machine's on the lid (the cartridge's slot, a jack, the lid's collision) follows it as it turns.

@@ -164,6 +164,22 @@ func _pen() -> void:
 		var tip := _model.to_local(pen.poke_tool_tip())
 		_ok(tip.z < -0.05 and absf(tip.x - 0.158) < 0.002, "pen/its tip is under the hood, toward the lid", str(tip))
 		_ok(pen.cord() != null, "pen/it has its cord")
+		# A cord leaves its tie-on point along that point's -Z (VerletRope start_exit_axis): pointing at the tip,
+		# the cord ran back through the pen and came out of its belly.
+		var attach := pen.find_child("CableAttachPoint", true, false) as Node3D
+		var tail := pen.to_local(pen.poke_tool_tip()).direction_to(Vector3.ZERO)
+		if attach != null:
+			var out := pen.global_basis.inverse() * -attach.global_basis.z.normalized()
+			_ok(out.dot(tail) > 0.95, "pen/the cord leaves out of its tail, not back through the pen", str(out))
+		if pen.cord() != null and attach != null:
+			for i in 30:
+				await get_tree().physics_frame
+			var pts: PackedVector3Array = pen.cord().get_points()
+			var second := pen.to_local(pts[1]) - attach.position if pts.size() > 1 else Vector3.ZERO
+			_ok(pts.size() > 1 and second.dot(tail) > 0.0, "pen/the cord's first segment runs away from the tail",
+					"second point %s from the tie-on, tail %s" % [second, tail])
+		else:
+			_ok(false, "pen/it has a CableAttachPoint and a cord")
 	rack.free_all()
 	await _frames()
 
