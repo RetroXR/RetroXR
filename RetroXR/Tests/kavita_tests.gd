@@ -689,6 +689,20 @@ func _art() -> void:
 	DirAccess.remove_absolute(part)
 	holder.free()
 
+	# A library's series arrive as raw JSON, where 12 parses as 12.0: its cover is
+	# still asked for and kept as series 12 (it was seriesId=12.0, series_12.0).
+	var ids := KavitaArtCache.new()
+	ids.setup(cfg)
+	var parsed: Variant = (JSON.parse_string('{"id": 12}') as Dictionary).id
+	_ok(parsed is float, "art/ (JSON parses a series id as a float)")
+	_eq(KavitaArtCache.id_text(parsed), "12", "art/ a whole float id is written as its int")
+	_ok(ids._url_for("series", parsed).contains("seriesId=12&"), "art/ its cover URL asks for the int", ids._url_for("series", parsed))
+	_eq(ids._disk_path("series", parsed, "r"), ids._disk_path("series", 12, "r"), "art/ and its cover is the one kept for the int")
+	_eq(ids._key("series", parsed), ids._key("series", 12), "art/ one cover in memory, not two")
+	_ok(MediaBrowser._same(parsed, 12) and not MediaBrowser._same(12.5, 12) and MediaBrowser._same("B1", "B1"),
+		"art/ and the browser takes the two for one book")
+	ids.free()
+
 
 
 ## A cover that did not arrive (a busy server) is asked for again; one the

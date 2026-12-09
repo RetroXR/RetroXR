@@ -366,6 +366,23 @@ func _tiles() -> void:
 	# A RAR: readable, never downloadable.
 	b._bind_book_tile(tile, 3)
 	_ok(not keep.visible and tile.pressed.get_connections().size() == 1, "tiles/ a RAR comic is read off the server and has no keep button")
+	# Nor in a list row (Classic, or tiles off): its download glyph kept a .cbr
+	# the reader cannot open, which then opened in place of the stream.
+	var row := b._build_book_row()
+	b.add_child(row)
+	b._bind_book_row(row, 3)
+	var row_state := row.get_node("State") as Button
+	_ok(row_state.text.is_empty() and row_state.pressed.get_connections().is_empty(),
+		"tiles/ a RAR comic's list row offers no download", row_state.text)
+	var row_main := row.get_node("Main") as Button
+	_ok(row_main.pressed.get_connections().size() == 1
+		and (row_main.pressed.get_connections()[0]["callable"] as Callable).get_method() == &"_open_book",
+		"tiles/ and pressed, it is read off the server")
+	b._enqueue(rar)
+	_ok(b._queue.is_empty() and not KavitaArtCache._is_id(b._active_id), "tiles/ and the queue refuses it")
+	b._bind_book_row(row, 1)
+	_eq(row_state.text, String.chr(MenuIcons.DOWNLOAD), "tiles/ an EPUB's row still offers its download")
+	row.free()
 
 	# A copy on this device stands in the tile.
 	DirAccess.make_dir_recursive_absolute(str(kept.path).get_base_dir())

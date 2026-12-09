@@ -321,7 +321,7 @@ func _reload_page() -> void:
 
 
 func _build_tiles() -> void:
-	_say("" if not _libraries.is_empty() else "This Auth Key can see no libraries.")
+	_say("" if not _libraries.is_empty() else "This %s can see no libraries." % _key_name())
 	if _tiled:
 		if not is_instance_valid(_list):
 			_make_list("library")
@@ -783,6 +783,12 @@ func _bind_book_row(row: Control, index: int) -> void:
 		state.pressed.connect(_on_delete_pressed.bind(book))
 		main.tooltip_text = "Open the copy on this device"
 		main.pressed.connect(_open_book.bind(book, path))
+	elif not bool(book.get("downloadable", true)):
+		# Read off the server only (a RAR comic): no copy to keep, as on its tile.
+		state.text = ""
+		state.tooltip_text = ""
+		main.tooltip_text = "Read from %s" % _server_name()
+		main.pressed.connect(_open_book.bind(book, _stream_path(book)))
 	else:
 		state.add_theme_font_size_override("font_size", 44)
 		state.text = String.chr(MenuIcons.DOWNLOAD)
@@ -840,6 +846,9 @@ func _on_delete_pressed(book: Dictionary) -> void:
 
 func _enqueue(book: Dictionary) -> void:
 	var id: Variant = book.id
+	if not bool(book.get("downloadable", true)):
+		_log("book %s is not downloadable (%s), read from the server only" % [str(id), book.get("source_ext", "?")])
+		return
 	if not KavitaArtCache._is_id(id) or _same(id, _active_id) \
 			or _queue.any(func(j: Dictionary) -> bool: return _same(j.id, id)):
 		return
@@ -931,6 +940,11 @@ func _server_name() -> String:
 	return "Server"
 
 
+## What the server calls the credential, as OPTIONS > Media names it.
+func _key_name() -> String:
+	return "key"
+
+
 ## The Activity group and job-key prefix, "kavita" or "komga".
 func _group() -> String:
 	return _server_name().to_lower()
@@ -996,6 +1010,7 @@ func _log(text: String) -> void:
 
 
 ## Whether two ids name the same book: Kavita's are ints, Komga's strings, and a
-## JSON number may arrive as a float, so they are compared as text.
+## JSON number may arrive as a float, so they are compared as text, a whole float
+## written as its int (`str(12.0)` is "12.0").
 static func _same(a: Variant, b: Variant) -> bool:
-	return str(a) == str(b)
+	return KavitaArtCache.id_text(a) == KavitaArtCache.id_text(b)

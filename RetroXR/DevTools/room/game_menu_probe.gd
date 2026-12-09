@@ -1277,9 +1277,9 @@ func _shoot_kavita(menu: Control, browser_class := "KavitaBrowser", prefix := "k
 		if int(one.bytes) < int(book.bytes):
 			book = one
 	browser._enqueue(book)
-	await _until(func() -> bool: return browser._active_pct > 0 or browser._active_id == 0, 600)
+	await _until(func() -> bool: return browser._active_pct > 0 or not KavitaArtCache._is_id(browser._active_id), 600)
 	await _shoot(prefix + "_down")
-	await _until(func() -> bool: return browser._active_id == 0, 7200)
+	await _until(func() -> bool: return not KavitaArtCache._is_id(browser._active_id), 7200)
 	print("[gamemenu] " + prefix + " kept '%s': %s" % [book.name, "on the device" if FileAccess.file_exists(str(book.path)) else "FAILED"])
 	await _settle(900)
 	var standing := 0
