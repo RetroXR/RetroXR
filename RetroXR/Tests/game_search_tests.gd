@@ -11,7 +11,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- a case that never RAN is
 ## not a case that passed.
-const EXPECTED_CASES := 106
+const EXPECTED_CASES := 111
 
 var _root := ""
 
@@ -33,6 +33,7 @@ func _ready() -> void:
 	_group_region_objects()
 	_group_cart_on_the_wire()
 	_group_index()
+	_group_poster_rows()
 	_group_search_all()
 
 	_wipe(_root)
@@ -386,6 +387,23 @@ func _put(path: String, bytes: PackedByteArray) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_buffer(bytes)
 	f.close()
+
+
+## The Posters tab's RomM list: a name over several platforms (GameSearch), or a platform's own first rows.
+func _group_poster_rows() -> void:
+	var a := _root.path_join("poster_a")
+	var b := _root.path_join("poster_b")
+	_write_index(a, [["Pokemon Ruby", "Pokemon Ruby.gba", 21], ["Metroid Fusion", "Metroid Fusion.gba", 22]])
+	_write_index(b, [["Pokemon Red", "Pokemon Red.gb", 31]])
+	var jobs := [{"systemid": "gba", "name": "Game Boy Advance", "index_dir": a}, {"systemid": "gb", "name": "Game Boy", "index_dir": b}]
+	var found := RommPosterBrowser.find(jobs, "pokemon")
+	_eq(found.rows.map(func(r: Dictionary) -> int: return int(r.rom_id)), [31, 21], "poster_rows/a name is found on every platform, the one it starts with first")
+	_eq(found.rows.map(func(r: Dictionary) -> String: return str(r.system_name)), ["Game Boy", "Game Boy Advance"], "poster_rows/each row says its platform")
+	var listing := RommPosterBrowser.find([jobs[0]], "")
+	_eq(listing.rows.size(), 2, "poster_rows/a platform with nothing typed lists its games")
+	_eq(RommPosterBrowser.find(jobs, "").rows.size(), 0, "poster_rows/all platforms with nothing typed list nothing")
+	_ok(not RommPosterBrowser.find([jobs[0]], "metroid").truncated and RommPosterBrowser.find([jobs[0]], "metroid").rows[0].entry.has("name"),
+		"poster_rows/a row carries the index entry the cover is read from")
 
 
 func _group_index() -> void:
