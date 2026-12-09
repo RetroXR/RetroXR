@@ -124,7 +124,14 @@ func _apply_system_size() -> void:
 
 	var lbl := get_node_or_null("GameLabel") as Label3D
 	if lbl:
-		lbl.width = d * 1600.0
+		# Written above the hole, between the clamp ring and the rim (r 0.2d..0.4d), as on a
+		# hand-written CD-R: centred, two lines of it covered the hole. The label's up is the
+		# disc's -Z. The band's width stays inside the chord at its outer edge (0.6d).
+		lbl.position = Vector3(lbl.position.x, lbl.position.y, -0.3 * d)
+		# The disc's shader blends (depth_prepass_alpha), and off the disc's centre the title
+		# sorted behind it and vanished: drawn after the disc, always.
+		lbl.render_priority = 1
+		fit_title(lbl, Vector2(0.55 * d, 0.18 * d))
 
 	var pointer_col := get_node_or_null("PointerArea/CollisionShape3D") as CollisionShape3D
 	if pointer_col and pointer_col.shape is CylinderShape3D:

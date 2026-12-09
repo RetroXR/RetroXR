@@ -657,6 +657,42 @@ func _update_label() -> void:
 	var spine := get_node_or_null("SpineTitle") as Label3D
 	if spine:
 		spine.text = game_label
+	if lbl and lbl.has_meta(_TITLE_BOX):
+		fit_title(lbl, lbl.get_meta(_TITLE_BOX))
+
+
+const _TITLE_BOX := &"title_box"
+## The title's largest glyph: the authored 16 px at 0.4 mm a pixel (6.4 mm).
+const _TITLE_PIXEL_MAX := 0.0004
+const _TITLE_PIXEL_MIN := 0.00004
+
+
+## Wrap the title inside `box` (metres, the label's own X and Y) and shrink it until every
+## line, and its longest word, fits there. Before this the label had a width and no wrap,
+## so a long title ran off the cartridge in one line. Remembered on the label, so a later
+## title change (_update_label) fits the same box.
+static func fit_title(lbl: Label3D, box: Vector2) -> void:
+	if lbl == null or box.x <= 0.0 or box.y <= 0.0:
+		return
+	lbl.set_meta(_TITLE_BOX, box)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var font: Font = lbl.font if lbl.font != null else ThemeDB.fallback_font
+	var p := _TITLE_PIXEL_MAX
+	if font != null and not lbl.text.is_empty():
+		# The outline stands outside the glyphs on every side.
+		var pad := float(lbl.outline_size)
+		while p > _TITLE_PIXEL_MIN:
+			var width_px := box.x / p
+			var sz := font.get_multiline_string_size(lbl.text, HORIZONTAL_ALIGNMENT_CENTER,
+				width_px - pad, lbl.font_size, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+				| TextServer.BREAK_ADAPTIVE)
+			if (sz.x + pad) * p <= box.x and (sz.y + pad) * p <= box.y:
+				break
+			p *= 0.9
+	lbl.pixel_size = maxf(p, _TITLE_PIXEL_MIN)
+	lbl.width = box.x / lbl.pixel_size
+	print_verbose("[Cartridge] title '%s' fitted in %.1f x %.1f mm: %.1f mm glyphs" % [lbl.text,
+		box.x * 1000.0, box.y * 1000.0, lbl.pixel_size * lbl.font_size * 1000.0])
 
 
 ## Does this cartridge take its box from MediaDimensions.CART_SIZES? A disc of the arcade system
@@ -748,7 +784,8 @@ func _apply_system_size() -> void:
 	var lbl := get_node_or_null("GameLabel") as Label3D
 	if lbl and _model_label == null:
 		lbl.position = Vector3(0, s.y * 0.125, s.z / 2.0 + 0.0045 + _over_face())
-		lbl.width = s.x * 2000.0
+		# The label region's 80% x 62% (above), less a margin.
+		fit_title(lbl, Vector2(s.x * 0.8, s.y * 0.62) * 0.9)
 
 	# The AIM target is the cart too, and nothing more. It was padded 40 mm across
 	# and 25 mm through so a ray could find a small card from across the room, and
@@ -885,7 +922,7 @@ func _apply_floppy_shell() -> void:
 		if lbl != null:
 			lbl.position = Vector3(label_mesh.position.x, label_mesh.position.y,
 				label_mesh.position.z + 0.0007)
-			lbl.width = lm.size.x * 2000.0
+			fit_title(lbl, Vector2(lm.size.x, lm.size.y) * 0.9)
 
 
 ## The 5.25-inch disk instead, for the machines in MediaDimensions.FLOPPY_525_SYSTEMS:
@@ -968,7 +1005,7 @@ func _apply_minifloppy_shell() -> void:
 		if lbl != null:
 			lbl.position = Vector3(label_mesh.position.x, label_mesh.position.y,
 				label_mesh.position.z + 0.0005)
-			lbl.width = lm.size.x * 2000.0
+			fit_title(lbl, Vector2(lm.size.x, lm.size.y) * 0.9)
 
 
 ## One round opening in the 5.25-inch jacket: a disc through it, `through` thick so
@@ -1131,8 +1168,7 @@ func _title_on_model_face() -> void:
 		return
 	var c := ab.get_center()
 	lbl.position = Vector3(c.x, c.y, ab.position.z + ab.size.z + 0.0006)
-	# Same 80%-of-the-face wrap width the procedural cart uses.
-	lbl.width = ab.size.x * 2000.0
+	fit_title(lbl, Vector2(ab.size.x, ab.size.y) * 0.9)
 	lbl.visible = true
 
 
