@@ -55,7 +55,7 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive and
 ## sony_hb75p_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
-	"amstradcpc", "dos",
+	"amstradcpc", "dos", "win", "win3x", "win9x",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]

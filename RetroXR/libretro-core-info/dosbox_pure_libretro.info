@@ -12,6 +12,7 @@ display_version = "0.9.9"
 manufacturer = "Microsoft"
 systemname = "DOS"
 systemid = "dos"
+secondary_systemids = "win:iso,cue,chd,ins,img,vhd,zip,dosz,m3u,m3u8,exe,bat,conf|win3x:img,ima,vhd,zip,dosz,m3u,m3u8,exe,bat,conf|win9x:iso,cue,chd,ins,img,vhd,zip,dosz,m3u,m3u8,exe,bat,conf"
 
 # Libretro Features
 database = "DOS"
