@@ -1,0 +1,62 @@
+## From an item on a server to the carriers that are made of it: how many tapes,
+## discs or cassettes, and each one's manifest and pictures (RemoteMedia.write_manifest,
+## RemoteArt). The cut is by RUNNING TIME (MediaSplitter), never by file size.
+##
+## A carrier is {path, title, seconds, part, parts}: `path` is its manifest, the
+## thing the object's video_path / dvd_path / album_path holds. A film, an album, a
+## playlist of one carrier's length, a single song: one carrier. A season, a series,
+## a long album: several, titled "Show S1 - Tape 2 of 5" and made for ONE length
+## (a boxed set matches). The spawn menu puts a set in a box (M5's MediaBoxset).
+class_name RemoteCarriers
+extends RefCounted
+
+
+## "Show - Season 1" for a season, "Show - 3. Title" for an episode (a bare "Season 1"
+## says nothing in a list of many shows); anything else its own title.
+static func title_of(item: Dictionary) -> String:
+	var show_title := str((item.get("series", {}) as Dictionary).get("title", "")) if item.get("series") is Dictionary else ""
+	if str(item.get("kind", "")) in ["season", "episode"] and not show_title.is_empty():
+		return "%s - %s" % [show_title, str(item.title)]
+	return str(item.get("title", "Untitled"))
+
+
+## Pure: the carriers `entries` (an Array of {path, seconds, title}) make for `kind`,
+## each {title, entries, side_b_from, seconds, part, parts, capacity}. No file is
+## written.
+static func plan(title: String, entries: Array, kind: String) -> Array[Dictionary]:
+	var seconds := PackedFloat64Array()
+	for entry: Dictionary in entries:
+		seconds.append(float(entry.get("seconds", 0.0)))
+	var groups := MediaSplitter.split(seconds, kind)
+	var out: Array[Dictionary] = []
+	for i in groups.size():
+		var g: Dictionary = groups[i]
+		out.append({
+			"title": MediaSplitter.part_title(title, kind, i + 1, groups.size()),
+			"entries": entries.slice(int(g.from), int(g.from) + int(g.count)),
+			"side_b_from": int(g.side_b_from),
+			"seconds": float(g.seconds),
+			"part": i + 1,
+			"parts": groups.size(),
+			"capacity": int(g.capacity),
+		})
+	return out
+
+
+## Coroutine. The manifests (and, with `art`, the pictures beside them) of `plan`'s
+## carriers: [{path, title, seconds, part, parts}]. A carrier whose manifest cannot
+## be written is left out and logged; the caller compares the count.
+static func build(host: Node, item: Dictionary, kind: String, entries: Array, art := true) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var carriers := plan(title_of(item), entries, kind)
+	for c: Dictionary in carriers:
+		var path := RemoteMedia.write_manifest(str(c.title), c.entries, int(c.side_b_from))
+		if path.is_empty():
+			continue
+		if art and is_instance_valid(host):
+			await RemoteArt.write_sidecars(host, kind, item, path)
+		out.append({"path": path, "title": str(c.title), "seconds": float(c.seconds),
+			"part": int(c.part), "parts": int(c.parts)})
+	print("[RemoteCarriers] '%s' -> %d %s carrier(s) from %d entr%s" % [title_of(item), out.size(), kind,
+		entries.size(), "y" if entries.size() == 1 else "ies"])
+	return out
