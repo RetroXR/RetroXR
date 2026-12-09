@@ -1439,6 +1439,29 @@ api.on_mains_region_changed(func(r: String) -> void: _wear_plug_for(r))
 api.register_mains_region("xenu.mains:ar", {...})  # a MainsRegions.REGIONS entry
 ```
 
+**The player's Jellyfin and Subsonic / Navidrome connections** are RetroXR's own now
+(OPTIONS > Connectors, `ModMediaServers`). A mod that plays from them -- a decoder, a hi-fi --
+takes them instead of asking the player to sign in again, and its tapes, discs and
+cassettes match the menu's. **An older RetroXR has no such call, so ask first and keep your
+own sign-in as the fallback** (`API_VERSION` is not bumped for this on purpose: a bump would
+make an older RetroXR refuse the mod rather than let it fall back):
+
+```gdscript
+if api.has_method("media_servers"):
+    var ms = api.media_servers()
+    if ms.is_configured("jellyfin"):
+        var path := ms.video_path(item_id)          # "jellyfin://video/<id>", what you keep and save
+        var url := ms.stream_url(path)              # the address to open NOW; never store or show it
+        var carriers := ms.plan("Show - Season 1", entries, "vhs")   # cut by running time
+        var manifest := ms.make_manifest(title, entries)             # the file a tape / disc holds
+else:
+    pass  # an older RetroXR: use the mod's own connection, as before
+```
+
+The access token and the password are never handed out; a path names an item, and the
+player's own server resolves it when it plays (a saved scene, a playlist and a netplay peer
+carry the path only).
+
 **An object that has to be got ready before it goes in** -- a PocketStation is
 too thick for a card slot until its cover is lifted all the way -- says so
 itself, without the socket having heard of it: set the `snap_gate` meta on the
