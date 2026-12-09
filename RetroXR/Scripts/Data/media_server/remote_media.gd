@@ -25,8 +25,9 @@ const JELLYFIN_VIDEO := "jellyfin://video/"
 const JELLYFIN_AUDIO := "jellyfin://audio/"
 const SUBSONIC_SONG := "subsonic://song/"
 const SCHEMES := [JELLYFIN_VIDEO, JELLYFIN_AUDIO, SUBSONIC_SONG]
-## Manifests and the art beside them. Not a library folder: nothing scans it, and a
-## carrier is not a file a player can delete from a list.
+## Manifests a peer sent or a mod made, and the art beside them. Not a library folder: nothing scans it. A title the
+## player streams from the menu is written into the library folder instead (write_manifest `into`), to be listed and
+## deleted there.
 const ROOT := "user://remote_media"
 ## A manifest a peer sends is refused past this size (a season of 300 episodes is about 30 KB).
 const MAX_MANIFEST_BYTES := 262144
@@ -199,42 +200,85 @@ static func extinf_seconds(line: String) -> float:
 
 # ── manifests ────────────────────────────────────────────────────────────────
 
+## The line a manifest or playlist made from a media server carries (a comment, so every player ignores it): what
+## the library may clean up with it when the player deletes it (its pictures; a download's episodes).
+const MARKER := "#RETROXR-SERVER"
+
+
 ## Write a carrier's manifest and return its path. `entries` is an Array of
 ## {path: String, seconds: float, title: String}; `side_b_from` is the entry index
-## where side B begins (-1: no marker). The folder is named from the contents, so the
-## same carrier is the same path every time (a tile's baked picture stays valid, a
-## saved scene finds it again).
-static func write_manifest(title: String, entries: Array, side_b_from := -1) -> String:
+## where side B begins (-1: no marker). By default the folder is named from the
+## contents, so the same carrier is the same path every time (a tile's baked picture
+## stays valid, a saved scene finds it again). With `into` (a library folder: a
+## streamed title the player keeps) it is `<into>/<Title>.m3u`, the way a download is,
+## so the tab "On this device" lists it and can delete it. A file already there with other
+## contents (a download of the same title, a cassette's sides on a CD's page) is never
+## overwritten: the name takes ` (tag)` instead.
+static func write_manifest(title: String, entries: Array, side_b_from := -1, into := "", tag := "stream") -> String:
+	var text := "#EXTM3U\n%s\n#PLAYLIST:%s\n" % [MARKER, title.replace("\n", " ")]
 	var key := title
-	for entry: Variant in entries:
-		key += "\n" + str((entry as Dictionary).get("path", ""))
-	key += "\n%d" % side_b_from
-	var dir := ROOT.path_join(key.md5_text().left(16))
-	DirAccess.make_dir_recursive_absolute(dir)
-	var path := dir.path_join(safe_name(title) + ".m3u")
-	var text := "#EXTM3U\n#PLAYLIST:%s\n" % title.replace("\n", " ")
 	for i in entries.size():
 		var entry: Dictionary = entries[i]
+		key += "\n" + str(entry.get("path", ""))
 		if i == side_b_from:
 			text += "#SIDE B\n"
 		text += "#EXTINF:%d,%s\n%s\n" % [int(float(entry.get("seconds", 0.0))),
 			str(entry.get("title", "")).replace("\n", " "), str(entry.get("path", ""))]
 		note_length(str(entry.get("path", "")), float(entry.get("seconds", 0.0)))
 		note_title(str(entry.get("path", "")), str(entry.get("title", "")))
+	key += "\n%d" % side_b_from
+	var path := ""
+	if into.is_empty():
+		var dir := ROOT.path_join(key.md5_text().left(16))
+		DirAccess.make_dir_recursive_absolute(dir)
+		path = dir.path_join(safe_name(title) + ".m3u")
+	else:
+		DirAccess.make_dir_recursive_absolute(into)
+		path = into.path_join(safe_name(title) + ".m3u")
+		if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) != text:
+			path = into.path_join(safe_name("%s (%s)" % [title, tag]) + ".m3u")
+			print("[RemoteMedia] '%s' is already a different list in %s: kept as %s" % [title, into, path.get_file()])
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_warning("[RemoteMedia] cannot write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
 		return ""
 	f.store_string(text)
 	f.close()
-	print("[RemoteMedia] manifest '%s': %d entr%s%s" % [title, entries.size(),
-		"y" if entries.size() == 1 else "ies", ", side B from %d" % side_b_from if side_b_from >= 0 else ""])
+	print("[RemoteMedia] manifest '%s': %d entr%s%s%s" % [title, entries.size(),
+		"y" if entries.size() == 1 else "ies", ", side B from %d" % side_b_from if side_b_from >= 0 else "",
+		" in " + into if not into.is_empty() else ""])
 	return path
 
 
-## Whether `path` is a manifest this device wrote (or took in from a peer), under the remote folder.
+## Whether a playlist was made by this app from a media server (a stream's manifest or a download's list): it carries
+## MARKER among its first lines.
+static func is_server_made(path: String) -> bool:
+	if path.get_extension().to_lower() != "m3u" or path.contains("..") or not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	for i in 4:
+		if f.eof_reached():
+			break
+		if f.get_line().strip_edges() == MARKER:
+			return true
+	return false
+
+
+## Whether `path` is a manifest of a server's items this device wrote (or took in from a peer): under the remote
+## folder, or a library playlist made from a server whose entries are items (a streamed title the player kept).
 static func is_manifest(path: String) -> bool:
-	return path.begins_with(ROOT + "/") and path.get_extension().to_lower() == "m3u" and not path.contains("..")
+	if path.get_extension().to_lower() != "m3u" or path.contains(".."):
+		return false
+	if path.begins_with(ROOT + "/"):
+		return true
+	if not is_server_made(path):
+		return false
+	for raw: String in FileAccess.get_file_as_string(path).replace("\r\n", "\n").split("\n"):
+		if is_remote(raw.strip_edges()):
+			return true
+	return false
 
 
 ## A manifest's text as a peer is sent it, kept ONLY as far as it is the kind of thing a manifest says:

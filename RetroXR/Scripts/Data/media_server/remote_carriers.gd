@@ -28,9 +28,10 @@ static func title_of(item: Dictionary) -> String:
 
 
 ## Pure: what a disc says it holds, one line each: "Season 1" and "Episodes 1-6" (a run), or a line a season for
-## a set that spans several ("S1 - Episodes 1-12"). A season item with no episode numbers says its own name and a
-## count; nothing is said for a movie or a song. Empty when nothing is known.
-static func disc_lines(item: Dictionary, entries: Array) -> PackedStringArray:
+## a set that spans several ("S1 - Episodes 1-12"). A season whose episodes carry no number (the server lists none) is
+## numbered by place: `first` is how many episodes the set's earlier carriers hold, so a second disc says "Episodes 7-12",
+## never a bare count. Nothing is said for a movie or a song. Empty when nothing is known.
+static func disc_lines(item: Dictionary, entries: Array, first := 0) -> PackedStringArray:
 	var out := PackedStringArray()
 	var seasons: Array[int] = []
 	var runs := {}
@@ -65,7 +66,7 @@ static func disc_lines(item: Dictionary, entries: Array) -> PackedStringArray:
 	elif unnumbered > 0:
 		if kind == "season":
 			out.append(str(item.get("title", "")))
-		out.append("%d episode%s" % [unnumbered, "" if unnumbered == 1 else "s"])
+		out.append(_episodes_word(first + 1, first + unnumbered))
 	var clean := PackedStringArray()
 	for line in out:
 		if not line.strip_edges().is_empty():
@@ -97,6 +98,8 @@ static func plan(title: String, entries: Array, kind: String) -> Array[Dictionar
 			"part": i + 1,
 			"parts": groups.size(),
 			"capacity": int(g.capacity),
+			# How many entries the carriers before this one hold (a disc's place in its set).
+			"first": int(g.from),
 		})
 	return out
 
@@ -105,16 +108,18 @@ static func plan(title: String, entries: Array, kind: String) -> Array[Dictionar
 ## carriers: [{path, title, seconds, part, parts}]. A carrier whose manifest cannot
 ## be written is left out and logged; the caller compares the count.
 ## `on_progress` (done, total) is told after each carrier, for a long set to say how far it is.
+## `into` is a library folder (RemoteDownloads.root_for): the manifests and pictures are written there, as a download's
+## are, so a streamed title stays in the tab "On this device" and can be deleted from it.
 static func build(host: Node, item: Dictionary, kind: String, entries: Array, art := true,
-		on_progress := Callable()) -> Array[Dictionary]:
+		on_progress := Callable(), into := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var carriers := plan(title_of(item), entries, kind)
 	for c: Dictionary in carriers:
-		var path := RemoteMedia.write_manifest(str(c.title), c.entries, int(c.side_b_from))
+		var path := RemoteMedia.write_manifest(str(c.title), c.entries, int(c.side_b_from), into, kind)
 		if path.is_empty():
 			continue
 		if art and is_instance_valid(host):
-			await RemoteArt.write_sidecars(host, kind, item, path, str(c.set_title), disc_lines(item, c.entries))
+			await RemoteArt.write_sidecars(host, kind, item, path, str(c.set_title), disc_lines(item, c.entries, int(c.first)))
 		out.append({"path": path, "title": str(c.title), "set_title": str(c.set_title), "seconds": float(c.seconds),
 			"part": int(c.part), "parts": int(c.parts)})
 		if on_progress.is_valid():
