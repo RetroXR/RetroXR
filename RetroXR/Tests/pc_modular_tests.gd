@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 232
+const EXPECTED_CASES := 233
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -289,6 +289,10 @@ func _group_preset() -> void:
 	var o := m.get_forced_core_options()
 	_eq(o.get("dosbox_pure_memory_size"), "128", "preset/128 MB is pinned")
 	_eq(o.get("dosbox_pure_voodoo"), "8mb", "preset/the Voodoo is pinned")
+	# What the machine hands the core is the build's options, through the one place that composes them.
+	var forced := sys.all_forced_options("dosbox_pure")
+	_eq([forced.get("dosbox_pure_cpu_type"), forced.get("dosbox_pure_voodoo"), forced.get("dosbox_pure_sblaster_type")],
+		["auto", "8mb", "sb16"], "preset/the core is told the CPU, the Voodoo and the sound card")
 	for n: String in m.seat_names():
 		_ok(not m.seat(n).enabled, "preset/%s is shut with the panel on" % n)
 	var board := m.seat("BoardSeat").picked_up_object as PcPart
