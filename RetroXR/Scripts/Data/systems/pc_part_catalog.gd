@@ -108,7 +108,7 @@ const _ROWS := {
 		"size": Vector3(0.014, 0.100, 0.200), "color": PCB_GREEN, "accent": Color(0.8, 0.8, 0.82),
 		"outputs": ["composite_out"]},
 	"video_et4000": {"kind": "video", "label": "Video: Tseng ET4000 (ISA, 1 MB)", "bus": "isa", "machine": "svga",
-		"svga": "et4000", "svgamem": "1", "size": Vector3(0.014, 0.100, 0.220),
+		"svga": "svga_et4000", "svgamem": "1", "size": Vector3(0.014, 0.100, 0.220),
 		"color": PCB_GREEN, "accent": Color(0.8, 0.8, 0.82), "outputs": ["vga", "composite_out"]},
 	"video_s3_trio64": {"kind": "video", "label": "Video: S3 Trio64 (PCI, 2 MB)", "bus": "pci", "machine": "svga",
 		"svga": "svga_s3", "svgamem": "2", "size": Vector3(0.014, 0.100, 0.175),
