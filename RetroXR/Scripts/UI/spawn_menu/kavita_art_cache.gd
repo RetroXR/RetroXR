@@ -104,6 +104,28 @@ func get_or_request(kind: String, id: Variant, revision: String = "") -> Texture
 	return null
 
 
+## Coroutine. The cover's file on disk, fetched first if it is not there: "" when the server has
+## none (or is not answering). A poster takes the original bytes, not the texture a row holds.
+func cover_file(kind: String, id: Variant, revision: String = "", timeout := 20.0) -> String:
+	if _config == null or not _is_id(id):
+		return ""
+	var disk := _disk_path(kind, id, revision)
+	if FileAccess.file_exists(disk):
+		return disk
+	var key := _key(kind, id)
+	# A texture kept in memory after its file went: forgotten, so the cover is fetched again.
+	_textures.erase(key)
+	get_or_request(kind, id, revision)
+	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while Time.get_ticks_msec() < deadline and is_inside_tree():
+		if FileAccess.file_exists(disk):
+			return disk
+		if _dead.has(key):
+			return ""
+		await get_tree().process_frame
+	return disk if FileAccess.file_exists(disk) else ""
+
+
 func _process(_delta: float) -> void:
 	_promote_decoded()
 	var now := Time.get_ticks_msec()

@@ -99,6 +99,10 @@ so its Continue Reading / Continue Watching lists follow. Each connector's page 
 `read`, `watched`, `stopped at 52 min`. A second switch, **Resume from the server** (off by default), makes a book left part-way open at
 its page the first time you open it, and a Jellyfin film start from where you stopped.
 
+The **Posters** tab takes pictures from the same servers: beside "On this device" pick **Jellyfin** (posters and
+backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
+(covers of comics and books), browse as in the other tabs and press the picture button on a row to hang it as a poster.
+
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
 book from a Kavita library of the Manga type starts out right to left.
