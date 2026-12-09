@@ -156,7 +156,24 @@ func nearest_to_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionar
 
 func _takeable(rope: Node) -> bool:
 	return rope.is_inside_tree() and (rope as Node3D).is_visible_in_tree() \
-			and rope.has_method("hold_point")
+			and rope.has_method("hold_point") and not is_captive(rope)
+
+
+## A cabinet's own cord (one end in a captive socket, out of the cabinet's wall: NaomiHookup.CAPTIVE_META) is not taken along
+## its length. The hand is never held back, so a cord taken there was pulled out through the cabinet's wall, and let go it hung
+## outside, the wall keeping it there (the owner, 2026-12-08: the JAMMA harness "swinging outside of the cabinet" after the
+## pointer had been round it). Its plug on the board is still taken as a plug is.
+static func is_captive(rope: Node) -> bool:
+	var cable := rope.get_parent()
+	if cable == null:
+		return false
+	for child in cable.get_children():
+		if not child.has_method("seated_port"):
+			continue
+		var port: Variant = child.call("seated_port")
+		if port is Node and (port as Node).has_meta(NaomiHookup.CAPTIVE_META):
+			return true
+	return false
 
 
 func _world() -> World3D:
