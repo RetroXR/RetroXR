@@ -652,6 +652,7 @@ func _can_pay() -> bool:
 func _on_visibility_changed() -> void:
 	if _can_pay():
 		_flush_owed()
+		_refresh_media_sides()
 
 
 func _flush_owed() -> void:
@@ -3425,6 +3426,40 @@ func _media_servers(kind: String) -> Array[Dictionary]:
 	return out
 
 
+## What each media tab last showed of the servers (which were set up): "tab" -> "jellyfin,subsonic".
+var _media_sig: Dictionary = {}
+
+
+## The servers of `kind` that are set up (OPTIONS > Connectors), read from their files afresh.
+func _servers_set_up(kind: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for server: Dictionary in _media_servers(kind):
+		server.config.load_config()
+		if server.config.is_configured():
+			out.append(server)
+	return out
+
+
+func _media_signature(kind: String) -> String:
+	var names: Array[String] = []
+	for server: Dictionary in _servers_set_up(kind):
+		names.append(str(server.side))
+	return ",".join(names)
+
+
+## The tab is on screen again (the player was in OPTIONS): a server switched on or off there is not seen by a tab that is
+## already the one showing (tab_changed does not fire for it), so each media tab whose servers changed is built again. Only
+## then: a rebuild lists the folder again.
+func _refresh_media_sides() -> void:
+	for row: Array in [["videos", MediaSplitter.VHS, _populate_videos_tab], ["dvds", MediaSplitter.DVD, _populate_dvds_tab],
+			["cds", MediaSplitter.CD, _populate_cds_tab], ["cassettes", MediaSplitter.CASSETTE, _populate_tapes_tab],
+			["records", MediaSplitter.RECORD, _populate_records_tab]]:
+		var sig := _media_signature(str(row[1]))
+		if _media_sig.get(str(row[0]), sig) != sig:
+			print("[SpawnView] %s: the servers set up changed (%s -> %s), the tab is built again" % [row[0], _media_sig[row[0]], sig])
+			(row[2] as Callable).call()
+
+
 func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: Callable) -> void:
 	if not vbox:
 		return
@@ -3437,11 +3472,24 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 	if old_chips != null:
 		vbox.remove_child(old_chips)
 		old_chips.queue_free()
-	var sides: Array[Dictionary] = []
+	var old_hint := vbox.get_node_or_null("MediaHint")
+	if old_hint != null:
+		vbox.remove_child(old_hint)
+		old_hint.queue_free()
+	var sides: Array[Dictionary] = _servers_set_up(kind)
+	_media_sig[tab] = _media_signature(kind)
+	# Switched on but with nothing to sign in with: the server would silently not appear, so say why.
+	var unsigned: Array[String] = []
 	for server: Dictionary in _media_servers(kind):
 		server.config.load_config()
-		if server.config.is_configured():
-			sides.append(server)
+		if bool(server.config.enabled) and not server.config.is_configured():
+			unsigned.append(str(server.name))
+			print("[SpawnView] %s: %s is switched on but has no sign-in (server %s, token %s)" % [tab, server.name,
+				"set" if not str(server.config.base_url).is_empty() else "empty", "set" if server.config.is_configured() else "empty"])
+	var hint: Control = null
+	if not unsigned.is_empty():
+		hint = MenuStyle.hint("%s switched on but not signed in: OPTIONS > Connectors, enter the server and sign in." % " and ".join(unsigned))
+		hint.name = "MediaHint"
 	var shown_side := AppPrefs.MEDIA_SIDE_LOCAL
 	for server: Dictionary in sides:
 		if AppPrefs.media_side(tab) == str(server.side):
@@ -3450,6 +3498,9 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 		local.call()
 	else:
 		_clear_vbox(vbox)
+	if hint != null:
+		vbox.add_child(hint)
+		vbox.move_child(hint, 0)
 	if sides.is_empty():
 		# Nothing is set up any more: a browser kept from when it was is let go.
 		for key: Variant in _media_browsers.keys():
@@ -3478,6 +3529,8 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 		chips.add_child(chip)
 	vbox.add_child(chips)
 	vbox.move_child(chips, 0)
+	if hint != null:
+		vbox.move_child(hint, 0)
 	for server: Dictionary in sides:
 		var key := "%s|%s" % [tab, server.side]
 		var on_it := str(server.side) == shown_side

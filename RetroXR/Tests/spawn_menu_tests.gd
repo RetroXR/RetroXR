@@ -3480,6 +3480,23 @@ func _group_media_sides() -> void:
 		"media_sides/discs of a set share a case, seven are two boxes")
 	_eq(seen.size(), 3, "media_sides/and tapes of a set are loose, one each (and no disc went out singly)")
 
+	# Switched on with no sign-in: no chip, but the tab says why. Signing in is seen when the tab is shown again.
+	var half := JellyfinConfig.new()
+	half.enabled = true
+	half.base_url = "http://127.0.0.1:9"
+	half.save_config()
+	view._populate_videos_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaHint") != null and view._videos_vbox.get_node_or_null("MediaSources") == null,
+		"media_sides/Jellyfin on but not signed in: a hint says so and there is no chip")
+	half.access_token = "tok"
+	half.user_id = "u"
+	half.save_config()
+	view._refresh_media_sides()
+	_ok(view._videos_vbox.get_node_or_null("MediaHint") == null and view._videos_vbox.get_node_or_null("MediaSources") != null
+		and view._videos_vbox.get_node("MediaSources").get_node_or_null("jellyfin") != null,
+		"media_sides/signing in in OPTIONS shows the chip when the tab is next shown, with no tab change")
+	JellyfinConfig.new().save_config()
+
 	# Prefs: a side nobody knows is the folder.
 	AppPrefs.media_sides = {"videos": "plex"}
 	_eq(AppPrefs.media_side("videos"), "local", "media_sides/a side nobody knows is the folder")

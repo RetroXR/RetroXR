@@ -15,7 +15,7 @@ Added 2026-12-09. Books (Kavita, Komga) are `books.md`'s; this is the other half
 | pictures | `RemoteArt` (one slot table, both servers) |
 | keeping a copy | `RemoteDownloads` |
 | boxed sets | `MediaSets`, `spawn_menu_controller._spawn_media_case(..., set_paths)` |
-| the menu | `MediaServerBrowser` on the Videos, DVDs, Cassettes, CDs tabs (`spawn_view._populate_media_tab`, chips On this device / Jellyfin / Subsonic, pref `AppPrefs.media_sides`) |
+| the menu | `MediaServerBrowser` on the Videos, DVDs, Cassettes, CDs, Records tabs (`spawn_view._populate_media_tab`, chips On this device / Jellyfin / Subsonic, pref `AppPrefs.media_sides`) |
 | mods | `ModApi.media_servers()` -> `ModMediaServers` |
 | netplay | `object_sync.gd`: `remote_manifest` (inline manifest, items only) |
 
@@ -37,7 +37,7 @@ entry weighs its SECONDS, not its bytes (a URL has none), in `VCRPlayer._ensure_
 `RetroAudioPlayer.album_progress`.
 
 **The cut is by running time, never file size** (`MediaSplitter`): VHS T-120/160/180 SP minus 5 minutes
-(fewest tapes, then least tape, ONE length for the whole set), DVD 180 minutes, CD 80, cassette C120
+(fewest tapes, then least tape, ONE length for the whole set), DVD 180 minutes, CD 80, cassette C120, record (LP) two sides of 22
 (2 x 60, cut as evenly as can be). An episode or a track is never cut; an over-long item is a carrier alone.
 Titles: "Show - Season 1 - Tape 2 of 5" (`MediaSplitter.part_title`).
 
