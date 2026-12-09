@@ -28,6 +28,8 @@ const SCHEMES := [JELLYFIN_VIDEO, JELLYFIN_AUDIO, SUBSONIC_SONG]
 ## Manifests and the art beside them. Not a library folder: nothing scans it, and a
 ## carrier is not a file a player can delete from a list.
 const ROOT := "user://remote_media"
+## A manifest a peer sends is refused past this size (a season of 300 episodes is about 30 KB).
+const MAX_MANIFEST_BYTES := 262144
 
 ## entry path -> seconds, from the `#EXTINF` lines read (RomLibrary._parse_playlist)
 ## and from `note_length`. Memory only: a manifest is read again before it is played.
@@ -183,6 +185,50 @@ static func write_manifest(title: String, entries: Array, side_b_from := -1) -> 
 	f.close()
 	print("[RemoteMedia] manifest '%s': %d entr%s%s" % [title, entries.size(),
 		"y" if entries.size() == 1 else "ies", ", side B from %d" % side_b_from if side_b_from >= 0 else ""])
+	return path
+
+
+## Whether `path` is a manifest this device wrote (or took in from a peer), under the remote folder.
+static func is_manifest(path: String) -> bool:
+	return path.begins_with(ROOT + "/") and path.get_extension().to_lower() == "m3u" and not path.contains("..")
+
+
+## A manifest's text as a peer is sent it, kept ONLY as far as it is the kind of thing a manifest says:
+## the directives and entries that are a server item's scheme. A file path, a URL or anything else is
+## dropped, so a host cannot make this device read a file of its own or fetch an address of the host's
+## choosing through a manifest. Returns "" for text with nothing of that kind in it.
+static func clean_manifest_text(text: String) -> String:
+	if text.length() > MAX_MANIFEST_BYTES:
+		return ""
+	var out := "#EXTM3U\n"
+	var entries := 0
+	for raw: String in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("#PLAYLIST:") or line.begins_with("#EXTINF:") or line == "#SIDE B":
+			out += line.replace("\n", " ") + "\n"
+		elif is_remote(line):
+			out += line + "\n"
+			entries += 1
+	return out if entries > 0 else ""
+
+
+## Take in a manifest a peer sent as `name` and `text` (clean_manifest_text keeps only items of a server);
+## the same text is the same path. Returns the path on this device, "" when nothing of it is usable.
+## The entries are the HOST's items: they play only if this player's own server has them.
+static func import_manifest(name: String, text: String) -> String:
+	var clean := clean_manifest_text(text)
+	if clean.is_empty():
+		return ""
+	var dir := ROOT.path_join("net_" + (name + "\n" + clean).md5_text().left(16))
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join(safe_name(name.get_basename()) + ".m3u")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("[RemoteMedia] cannot write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
+		return ""
+	f.store_string(clean)
+	f.close()
+	print("[RemoteMedia] took in a peer's manifest '%s'" % path.get_file())
 	return path
 
 

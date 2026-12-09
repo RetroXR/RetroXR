@@ -46,6 +46,11 @@ class StubNM extends Node:
 		handoff_calls.append([system, port, owner])
 
 
+class StubClientNM extends StubNM:
+	func is_host() -> bool: return false
+	func is_client() -> bool: return true
+
+
 class MockPowerHost extends Node3D:
 	var is_powered_on := false
 	var toggles := 0
@@ -337,6 +342,7 @@ func _ready() -> void:
 		await _test_registry_lifecycle()
 	if _want("paths"):
 		_test_peer_paths()
+		_test_remote_manifest()
 	var pair: Pair = null
 	if _needs_network():
 		pair = await _make_pair()
@@ -382,6 +388,60 @@ func _needs_network() -> bool:
 ## the spawned node holds, registering it for serving. Unfiltered, that is an
 ## arbitrary-file-read: name a file anywhere on the host, have the host spawn a
 ## book pointing at it, fetch it back. Needs no network — the filter is pure.
+## A tape, disc or cassette made from a media server (Jellyfin, Subsonic) is a manifest of ITEMS: the host sends
+## its small text inline, a peer takes in only the lines that are items of a server (never a path or an address
+## the host names) and plays them from its own server. Nothing is hashed or transferred; no token is in it.
+func _test_remote_manifest() -> void:
+	var entries := [{"path": "jellyfin://video/E1", "seconds": 2700.0, "title": "Pilot"},
+		{"path": "jellyfin://video/E2", "seconds": 2700.0, "title": "Second"}]
+	var manifest := RemoteMedia.write_manifest("Sync Show - Tape 1 of 2", entries)
+	var nm := StubNM.new()
+	add_child(nm)
+	var host := NetObjectSync.new()
+	nm.add_child(host)
+	var tape := VCR_TAPE.instantiate() as VCRTape
+	tape.video_path = manifest
+	var entry := {}
+	host._augment_file_fields(tape, entry)
+	_ok(entry.get("remote_manifest") is Dictionary and str(entry.remote_manifest.text).contains("jellyfin://video/E2")
+		and str(entry.remote_manifest.prop) == "video_path", "remote/the host sends the manifest inline")
+	_ok(not entry.has("file_md5") and not tape.has_meta("net_hashing"), "remote/and hashes and serves nothing")
+
+	# A peer's entry to the host: only items of a server survive.
+	var hostile := "#EXTM3U\n#PLAYLIST:Evil\n/etc/passwd\nfile:///etc/hosts\nhttp://evil.example/x.mp4\n#EXTINF:60,Ok\njellyfin://video/E9\n"
+	var taken: Dictionary = host._local_paths_only({"type": "vcr_tape",
+		"remote_manifest": {"prop": "video_path", "name": "Evil.m3u", "text": hostile}})
+	var path := str(taken.get("video_path", ""))
+	_ok(RemoteMedia.is_manifest(path) and FileAccess.file_exists(path), "remote/a peer's manifest is taken in under the remote folder", path)
+	var body := FileAccess.get_file_as_string(path)
+	_ok(body.contains("jellyfin://video/E9") and not body.contains("passwd") and not body.contains("evil.example")
+		and not body.contains("/etc/hosts"), "remote/with only the items of a server in it, no file path and no address", body)
+	_ok(not taken.has("remote_manifest"), "remote/and the carrier is not adopted twice")
+	var nothing: Dictionary = host._local_paths_only({"type": "vcr_tape",
+		"remote_manifest": {"prop": "video_path", "name": "Evil.m3u", "text": "/etc/passwd\n"}})
+	_eq(nothing.get("video_path"), "", "remote/a manifest with no item of a server is refused")
+	var elsewhere: Dictionary = host._local_paths_only({"type": "book",
+		"remote_manifest": {"prop": "pdf_path", "name": "x.m3u", "text": "jellyfin://video/E1\n"}, "pdf_path": "/etc/passwd"})
+	_eq(elsewhere.get("pdf_path"), "", "remote/a manifest cannot fill a field that is not a carrier's (the book's path stays refused)")
+
+	# The client: takes the host's manifest in, and never blanks one it holds.
+	var cnm := StubClientNM.new()
+	add_child(cnm)
+	var client := NetObjectSync.new()
+	cnm.add_child(client)
+	var peer_tape := VCR_TAPE.instantiate() as VCRTape
+	client._resolve_file_fields(peer_tape, entry)
+	_ok(RemoteMedia.is_manifest(peer_tape.video_path) and FileAccess.get_file_as_string(peer_tape.video_path).contains("jellyfin://video/E1"),
+		"remote/a peer's tape points at the manifest it took in", peer_tape.video_path)
+	var held := peer_tape.video_path
+	client._resolve_file_fields(peer_tape, {"file_md5": "", "file_size": 0})
+	_eq(peer_tape.video_path, held, "remote/and a later file-info follow-up does not blank it")
+	for n: Node in [tape, peer_tape]:
+		n.free()
+	nm.queue_free()
+	cnm.queue_free()
+
+
 func _test_peer_paths() -> void:
 	# Under a stub manager, as every case here: NetObjectSync asks its parent is_active() every frame, and the suite is no manager.
 	var nm := StubNM.new()

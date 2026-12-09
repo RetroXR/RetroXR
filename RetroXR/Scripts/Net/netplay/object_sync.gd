@@ -546,9 +546,22 @@ const PEER_PATH_FIELDS := ["pdf_path", "image_path", "rom_path", "video_path"]
 func _local_paths_only(entry: Dictionary) -> Dictionary:
 	var root := DataPaths.media_root()
 	var out := entry.duplicate(true)
+	# The field a manifest of items filled: this device wrote that file itself, it is not the peer's path.
+	var taken_prop := ""
+	# A peer's carrier from a media server: its manifest is taken in (items only), never its path.
+	if out.get("remote_manifest") is Dictionary:
+		var carried: Dictionary = out["remote_manifest"]
+		var prop := str(carried.get("prop", ""))
+		out.erase("remote_manifest")
+		if prop in ["video_path", "dvd_path", "album_path"]:
+			var taken := RemoteMedia.import_manifest(str(carried.get("name", "")), str(carried.get("text", "")))
+			out[prop] = taken
+			taken_prop = prop if not taken.is_empty() else ""
+			if taken.is_empty():
+				push_warning("[NetObjectSync] refused a peer's media-server manifest (%s)" % str(carried.get("name", "")))
 	for key: String in PEER_PATH_FIELDS:
 		var raw := str(out.get(key, ""))
-		if raw.is_empty():
+		if raw.is_empty() or key == taken_prop:
 			continue
 		var p := raw.simplify_path()
 		if p == root or p.begins_with(root + "/"):
@@ -1566,6 +1579,13 @@ func _augment_file_fields(node: Node, entry: Dictionary) -> void:
 	var d := _file_desc(node)
 	if d.is_empty():
 		return
+	# A carrier made from a media server (Jellyfin, Subsonic) is a small manifest of items, not files: it goes
+	# inline, and a peer resolves each item against ITS OWN server. No token is in it; no hashing, no transfer.
+	var held := str(node.get(d["prop"]))
+	if RemoteMedia.is_manifest(held):
+		entry["remote_manifest"] = {"prop": str(d["prop"]), "name": held.get_file(),
+			"text": FileAccess.get_file_as_string(held)}
+		return
 	# Music albums are folders of tracks, and a tape may be a playlist of several
 	# recordings — carry the set's name (for the peer's verify-by-name fast path)
 	# plus a per-file manifest (name/md5/size) IN PLAY ORDER so a peer without it
@@ -1644,6 +1664,17 @@ func _resolve_file_fields(node: Node, entry: Dictionary) -> void:
 	var prop := str(d["prop"])
 	var kind := str(d["kind"])
 	var path := str(node.get(prop))
+	if entry.get("remote_manifest") is Dictionary:
+		var carried: Dictionary = entry["remote_manifest"]
+		var taken := RemoteMedia.import_manifest(str(carried.get("name", "")), str(carried.get("text", "")))
+		if str(carried.get("prop", "")) == prop and not taken.is_empty():
+			node.set(prop, taken)
+		else:
+			push_warning("[NetObjectSync] a peer's media-server manifest was not usable (%s)" % str(carried.get("name", "")))
+		return
+	# What this device already holds of a server's is its own: never blanked for want of a file.
+	if RemoteMedia.is_manifest(path):
+		return
 	# A playlist tape arrives as one (its manifest follow-up has no path in it).
 	if _is_file_set(d, path) or entry.has("album_name"):
 		# 1) keep the host's path if it exists locally (same machine / shared lib).
