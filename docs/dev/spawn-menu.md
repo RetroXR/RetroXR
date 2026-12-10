@@ -220,6 +220,25 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
 - **A tile's case is rebuilt when its BOX art or panels land, not only its wheel/label** (`spawn_scrape_ui`), and
   it holds its discs as pictures (`RetroGameCase.picture_discs`: under the case, frozen, in no group). A game
   downloaded from RomM gets its tile before its auto scrape finishes; it kept a blank, empty case (2026-12-03).
+- **A CD-ROM or floppy downloaded from RomM arrives with its pictures** (`RommDiscArt`, 2026-12-10; the film
+  analogue is `RemoteArt`, `media-servers.md` "Pictures"). The download's worker, before it announces the game,
+  asks `GET /api/roms/{id}` ONCE (the synced list keeps only the cover on purpose: provider blobs bloat a 59 000-row
+  index) and files what the SERVER holds into the empty `media/` slots the scraper writes and every consumer reads:
+  a disc gets `box_front` (box2d of ScreenScraper, LaunchBox, the gamelist, then the cover large/small), `box_back`,
+  `box_side` and `label` (the provider's `physical` disc scan, else the cover cut to its centred square); a floppy
+  gets `label` only (the physical scan, else a LANDSCAPE cover: a portrait one on a label is a stamp, the title
+  text is better). **Only an EMPTY slot is written** (a scrape or the player's file is never replaced; a later
+  scrape replaces ours as it replaces any: its disc scans are the real thing). A candidate that 404s, is an error
+  page or will not decode is skipped for the next; a slot with none stays empty and the object's title text stands
+  in. **A provider's own `*_url` is never fetched** (another host's, or a `file://` of the machine that scanned:
+  it would hand a third party the player's address); `/assets` needs no authorization. The kind is decided on the
+  main thread (`kind_of`: disc / floppy, arcade boards and cabinets excluded), the fetch never fails a download
+  and logs `[RommArt]`. **A case with a front but not all three panels nor a wrap wears the front with RetroXR's
+  own paper for the rest** (`RetroGameCase.partial_art_paths` -> `MediaCaseArt.decode(.., found)`, as a CD's or a
+  DVD's does); it used to wear nothing unless the scrape got all three. `romm_disc_art_tests` (in-process HTTP
+  server; mutation-checked). OWED: a live RomM server's real field names and paths (read from RomM's source:
+  `ss_metadata.box2d_path`, `physical_path`, `path_cover_large`, `/assets/romm/resources/` prefix), the look of a
+  partial sheet (windowed probe), per-disc labels of a multi-disc game (`physical_extra_discs`), a headset.
 
 ## Mods' previews (2026-11-29)
 
