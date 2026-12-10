@@ -71,7 +71,7 @@
     "pc_build_tests": 255,
     "pc_boot_tests": 63,
     "pc_disk_tests": 71,
-    "pc_modular_tests": 577,
+    "pc_modular_tests": 583,
     "pc_post_tests": 107,
     "pc_systems_tests": 48,
     "pocketstation_tests": 72,
