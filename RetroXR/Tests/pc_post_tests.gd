@@ -137,8 +137,8 @@ func _group_machine() -> void:
 	var plain := await _pc("bare")
 	_ok((plain.get_model() as RetroSystemModelPCModular).pre_core_lines("").size() > 0, "machine/an empty case still has words")
 	var again := await _pc("dos_pc")
-	var disk_lines := (again.get_model() as RetroSystemModelPCModular).pre_core_lines("")
-	_ok(String(_boot(disk_lines)).ends_with("found. Booting in normal mode"), "machine/a PC with a disk seated boots normally (%s)" % [_boot(disk_lines)])
+	var disk_lines := (again.get_model() as RetroSystemModelPCModular).pre_core_lines("/roms/win9x/Win98 Setup.iso")
+	_ok(String(_boot(disk_lines)).ends_with("no operating system on it. Booting Win98 Setup directly"), "machine/a PC with a blank disk seated boots the media (%s)" % [_boot(disk_lines)])
 	_ok(String(_boot(disk_lines)).begins_with("Hard disk RETROXR VHD-"), "machine/and names the disk")
 
 

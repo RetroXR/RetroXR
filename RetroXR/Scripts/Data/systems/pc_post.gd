@@ -3,11 +3,13 @@
 ## Pure: a build (PcBuild's dictionary), the disks' descriptions and the boot media's name in, the lines of a POST out, in the
 ## manner of an Award/AMI BIOS of the late nineties but in plain words. The last lines are the decision the machine makes:
 ##
-##   a hard disk seated      "Hard disk <details> found. Booting in normal mode"
-##   none                    "Hard disk not found, booting <media> directly"
+##   a disk with an OS       "Hard disk <details> found. Booting in normal mode"
+##   a disk without one      "Hard disk <details> found, no operating system on it. Booting <media> directly"
+##   no disk                 "Hard disk not found, booting <media> directly"
+##   nothing to boot         an error that asks for a media
 ##
-## The first is the real PC (an operating system installed on the disk, which stays), the second the "consolized" one that
-## boots whatever is put in it. The text is RetroXR's own: no vendor's name or logo.
+## The first is the real PC (an operating system installed on the disk, which stays), the others the "consolized" one that
+## boots whatever is put in it (PcBoot decides which). The text is RetroXR's own: no vendor's name or logo.
 class_name PcPost
 extends RefCounted
 
@@ -30,7 +32,7 @@ static func media_name(path: String) -> String:
 
 
 ## `disks`: one description per hard disk seated (a PcPost.disk_label). `media`: media_name().
-static func lines(build: Dictionary, disks: Array, media: String, date_text := "") -> Array[String]:
+static func lines(build: Dictionary, disks: Array, media: String, date_text := "", kind := "") -> Array[String]:
 	var out: Array[String] = []
 	out.append("RetroXR Modular BIOS v1.0, A Past Loss Preventer Ally")
 	out.append("Copyright (C) 1984-2000, RetroXR")
@@ -66,7 +68,7 @@ static func lines(build: Dictionary, disks: Array, media: String, date_text := "
 	if floppies.size() > 1:
 		out.append("Detecting Floppy drive B   ... %s" % floppies[1])
 	out.append("")
-	out.append_array(boot_lines(disks, media))
+	out.append_array(boot_lines(disks, media, kind))
 	if not date_text.is_empty():
 		out.append("")
 		out.append(date_text)
@@ -74,7 +76,13 @@ static func lines(build: Dictionary, disks: Array, media: String, date_text := "
 
 
 ## The decision, in the words the screen uses.
-static func boot_lines(disks: Array, media: String) -> Array[String]:
+## `kind`: a PcBoot.KIND_*; "" keeps the earlier rule (a disk seated means normal mode).
+static func boot_lines(disks: Array, media: String, kind := "") -> Array[String]:
+	if kind == PcBoot.KIND_NONE:
+		return ["Boot error: no operating system on the hard disk and no media inserted.",
+			"Insert a floppy disk or a CD-ROM, then switch the PC on again."]
+	if kind == PcBoot.KIND_MEDIA and not disks.is_empty():
+		return ["Hard disk %s found, no operating system on it. Booting %s directly" % [str(disks[0]), media]]
 	if not disks.is_empty():
 		return ["Hard disk %s found. Booting in normal mode" % str(disks[0])]
 	return ["Hard disk not found, booting %s directly" % media]
