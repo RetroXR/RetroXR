@@ -51,12 +51,12 @@ keyboard and a pointer. Headsets are untouched (`PcCapture.eligible` is false un
 | `RetroKeyboard` / `RetroMouse` | register on plug, `begin` on a desktop grab (`AppPrefs.pc_auto_capture`), `end` on drop/unplug/free; `pc_os_key`, `pc_raw_motion`, `pc_set_button`, `pc_wheel`, `pc_capture_changed` are the hub's doors |
 
 **The way out (both on by default, Options > General, desktop)**: F3 is a key a DOS shell wants (recall the last line), so it
-cannot be the toggle it is for a controller. **HOLD F3** one second (the ring round the crosshair the long grab draws; the
-crosshair comes back while it fills) lets go; a QUICK F3 is held back until it comes up and then sent as a press of
+is always the PC's. **HOLD SCROLL LOCK** (the key that grabs and lets go everywhere else; its lamp shows the capture) one second (the ring round the crosshair the long grab draws; the
+crosshair comes back while it fills) lets go; a QUICK Scroll Lock is held back until it comes up and then sent as a press of
 `TAP_SECONDS`, so the core sees it. **The chord** (Ctrl+Alt, Right Ctrl alone, or none; `pc_exit_chord`) acts when it is let
 go with NOTHING typed between, so Ctrl+Alt+Del and Ctrl+C reach the PC and only a clean tap lets go: a key already down, a
 key typed meanwhile and a mouse click each make it the PC's (`other_input`). F3 and Scroll Lock start the capture again.
-A gamepad's R3 is a synthetic F3 (`DesktopPad`), so it works the same way: tap = the PC's F3, hold = out.
+A gamepad's R3 is a synthetic F3 (`DesktopPad`, a press-and-release): a PC's own F3, it cannot hold, so a pad has no way out of a PC capture of its own yet (the chord and the hold are keyboard ones).
 
 Things that cost something to find: the grabbing click's RELEASE must reach the hand, so the hub takes no mouse event
 until every button is up after `begin` (`_armed`); the mouse is taken only when a mouse is PLUGGED IN, otherwise the pointer

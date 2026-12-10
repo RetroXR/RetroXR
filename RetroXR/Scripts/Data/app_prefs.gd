@@ -114,7 +114,7 @@ var poke_controls:    bool = true
 ## A PC (DOS, Windows) takes the real keyboard and mouse when the desktop hand grabs its keyboard or its
 ## mouse (PcCapture), instead of waiting for F3. Off: F3 / Scroll Lock starts it, as a controller's.
 var pc_auto_capture:  bool = true
-## Holding F3 for a second lets go of a captured PC (a tap is the PC's own F3).
+## Holding Scroll Lock for a second lets go of a captured PC (a tap is the PC's own Scroll Lock; F3 is always the PC's).
 var pc_exit_hold:     bool = true
 ## The chord that lets go of a captured PC, pressed and released with nothing typed between:
 ## "ctrl_alt", "right_ctrl" (a virtual machine's host key) or "none" (PcExitGesture.Chord).

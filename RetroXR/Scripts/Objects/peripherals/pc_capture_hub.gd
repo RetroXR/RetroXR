@@ -9,7 +9,7 @@
 ## Keys go to the keyboard plugged into the PC when there is one (its caps sink as typed) and
 ## straight to the machine when there is none; the mouse's motion, buttons and wheel go to the
 ## mouse plugged in, and are left alone, look and clicks included, when there is none to take them.
-## F3 and the chord are the way out (PcExitGesture). A mouse button held when the capture starts (the
+## Scroll Lock held and the chord are the way out (PcExitGesture). A mouse button held when the capture starts (the
 ## click that picked the device up) is let through until it comes up, so the hand sees its own release.
 class_name PcCaptureHub
 extends Node
@@ -23,7 +23,7 @@ var _armed := false
 var _loco: LocomotionManager = null
 ## RETROK codes sent straight to the machine (no keyboard plugged in), so letting go lets them go.
 var _down: Dictionary = {}
-## F3 taps held back and now down for the core: [{event, left}]
+## Scroll Lock taps held back and now down for the core: [{event, left}]
 var _taps: Array[Dictionary] = []
 var _last_ring := -1.0
 ## When each key went down (msec, by PcCaptureHub.key_id), so a key let go too soon is held for its dwell.
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_armed = not _button_down()
 	_find_locomotion.call_deferred()
 	_show_system_keyboard()
-	print("[PcCapture] hub up on %s: hold F3 %s, chord %s, mouse %s, pad pointer %s" % [system.name,
+	print("[PcCapture] hub up on %s: hold Scroll Lock %s, chord %s, mouse %s, pad pointer %s" % [system.name,
 		"on" if gesture.hold_enabled else "off", AppPrefs.pc_exit_chord,
 		"taken" if PcCapture.mouse_of(system) != null else "not plugged in (left to the player)",
 		AppPrefs.pc_pad_mouse])
@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 	if not _armed and not _button_down():
 		_armed = true
 	if gesture.update(delta) == PcExitGesture.Out.EXIT:
-		PcCapture.exit(system, "F3 held")
+		PcCapture.exit(system, "Scroll Lock held")
 		return
 	_pad_pointer(delta)
 	var ring := gesture.progress()
@@ -123,7 +123,7 @@ func _hide_system_keyboard() -> void:
 	print("[PcCapture] the system keyboard is put away")
 
 
-## Let go of every key this hub pressed on its own and any F3 tap still down, and forget the gesture.
+## Let go of every key this hub pressed on its own and any Scroll Lock tap still down, and forget the gesture.
 func release_all() -> void:
 	for code: int in _down.keys():
 		system.call("_core_key", code, false, 0)
@@ -151,7 +151,7 @@ func _on_key(ev: InputEventKey) -> void:
 			if PcVirtualKeys.is_virtual(ev) and PcVirtualKeys.expand(ev).is_empty():
 				print("[PcCapture] virtual key U+%04X has no key on a US layout: not typed" % ev.unicode)
 		PcExitGesture.Out.TAP:
-			# F3 came up before the ring filled: it was a key for the PC after all.
+			# Scroll Lock came up before the ring filled: it was a key for the PC after all.
 			var press := ev.duplicate() as InputEventKey
 			press.pressed = true
 			_send(press, true)

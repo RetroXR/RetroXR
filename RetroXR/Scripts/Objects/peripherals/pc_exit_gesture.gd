@@ -1,15 +1,13 @@
 ## PcExitGesture — how a player lets go of a PC that has their keyboard and mouse.
 ##
-## While a PC owns the real keyboard (PcCapture) every key is the machine's, F3 included, so the
-## toggle a controller or a handheld uses (ScrollLockCapture: F3 / Scroll Lock) cannot also be the
-## way out: a DOS shell wants F3 (recall the last command). Two ways out instead, both on by default
+## While a PC owns the real keyboard (PcCapture) every key is the machine's, F3 included (a DOS shell recalls its last command with it),
+## so a TAP of the toggle keys a controller or a handheld uses (ScrollLockCapture: F3 / Scroll Lock) is not the way out. Scroll Lock,
+## the key that grabs and lets go everywhere else (its lamp shows the capture), is the way out HELD. Two ways out, both on by default
 ## and both switchable (Options > Desktop):
 ##
-##   * HOLD F3 for HOLD_SECONDS, with the ring round the crosshair the long grab draws. A QUICK
-##     tap of F3 is a plain F3 for the PC: it is held back until the key comes up (or the hold
+##   * HOLD SCROLL LOCK for HOLD_SECONDS, with the ring round the crosshair the long grab draws. A QUICK
+##     tap of Scroll Lock is a plain Scroll Lock for the PC: it is held back until the key comes up (or the hold
 ##     completes), and then sent as a press that lasts TAP_SECONDS, so the core sees it.
-##   * SCROLL LOCK, a tap: the toggle a controller's capture uses (the keyboard's Scroll Lock lamp shows the capture), and a key no DOS
-##     program wants. Always on, so a player who switched the F3 hold off still has a one-key way out.
 ##   * A CHORD, the way a virtual machine lets go: Ctrl+Alt (or Right Ctrl on its own, the
 ##     VirtualBox host key) PRESSED AND LET GO WITH NOTHING TYPED BETWEEN. A third key while they
 ##     are down (Ctrl+Alt+Del, Ctrl+Alt+F1...) is the PC's, which is why the chord acts on the way
@@ -21,14 +19,14 @@ class_name PcExitGesture
 extends RefCounted
 
 ## What the caller does with the key it just gave: send it on, keep it from the PC, let go of the
-## PC, or send a quick F3 (a press and a short release) that was held back.
+## PC, or send a quick Scroll Lock (a press and a short release) that was held back.
 enum Out { FORWARD, SWALLOW, EXIT, TAP }
 
 ## Which chord lets go (AppPrefs.pc_exit_chord).
 enum Chord { CTRL_ALT, RIGHT_CTRL, NONE }
 
 const HOLD_SECONDS := 1.0
-## How long a held-back F3 tap is down for the core (a few frames: a core polls once a frame).
+## How long a held-back Scroll Lock tap is down for the core (a few frames: a core polls once a frame).
 const TAP_SECONDS := 0.06
 
 const CHORD_NAMES := {"ctrl_alt": Chord.CTRL_ALT, "right_ctrl": Chord.RIGHT_CTRL, "none": Chord.NONE}
@@ -55,9 +53,7 @@ static func chord_from_name(chord_name: String) -> int:
 
 ## One key transition (never an auto-repeat). `right` is the key's right-hand location.
 func key(keycode: int, pressed: bool, right := false) -> int:
-	if keycode == KEY_SCROLLLOCK:
-		return Out.EXIT if pressed else Out.SWALLOW
-	if keycode == KEY_F3 and hold_enabled:
+	if keycode == KEY_SCROLLLOCK and hold_enabled:
 		return _f3_key(pressed)
 	if keycode == KEY_CTRL or keycode == KEY_ALT:
 		return _modifier(keycode, pressed, right)
@@ -73,7 +69,7 @@ func other_input() -> void:
 		_live = false
 
 
-## Step the F3 hold by `delta` seconds; EXIT the frame it completes, FORWARD otherwise.
+## Step the Scroll Lock hold by `delta` seconds; EXIT the frame it completes, FORWARD otherwise.
 func update(delta: float) -> int:
 	if _f3 and not _f3_done:
 		_f3_t += delta

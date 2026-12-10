@@ -3,8 +3,8 @@
 ##
 ## Grabbing a computer's keyboard or mouse hands the whole of both to the machine, which is the
 ## controller's F3 capture taken further -- and F3 is then a key the PC wants, so the way out is a
-## HELD F3 or a Ctrl+Alt chord, never a plain F3. Every case here is a way that goes wrong in play:
-## a quick F3 that exits (a DOS shell recalls its last line with it), a Ctrl+Alt+Del that lets go
+## HELD Scroll Lock or a Ctrl+Alt chord, never a plain Scroll Lock. Every case here is a way that goes wrong in play:
+## a quick Scroll Lock that exits, a Ctrl+Alt+Del that lets go
 ## instead of reaching the PC, a key left down in the machine after the hand let go, a mouse button
 ## held across the grab that the hand never sees released.
 ##
@@ -178,28 +178,27 @@ func _key(g: PcExitGesture, code: int, pressed: bool, right := false) -> int:
 func _group_gesture() -> void:
 	var O := PcExitGesture.Out
 	var g := PcExitGesture.new()
-	# A quick F3 is the PC's own key.
-	_eq(_key(g, KEY_F3, true), O.SWALLOW, "gesture/F3 down is held back")
+	# A quick Scroll Lock is the PC's own key.
+	_eq(_key(g, KEY_SCROLLLOCK, true), O.SWALLOW, "gesture/Scroll Lock down is held back")
 	_eq(g.update(0.2), O.FORWARD, "gesture/a short hold has not let go yet")
 	_ok(g.progress() > 0.1 and g.progress() < 0.3, "gesture/the ring fills with the hold (%.2f)" % g.progress())
-	_eq(_key(g, KEY_F3, false), O.TAP, "gesture/F3 up before the ring is full is a tap for the PC")
-	_eq(g.progress(), 0.0, "gesture/the ring empties when F3 comes up")
-	# A held F3 lets go, once.
-	_key(g, KEY_F3, true)
-	_eq(g.update(0.6), O.FORWARD, "gesture/0.6 s of F3 is not enough")
-	_eq(g.update(0.6), O.EXIT, "gesture/past a second of F3 lets go")
+	_eq(_key(g, KEY_SCROLLLOCK, false), O.TAP, "gesture/Scroll Lock up before the ring is full is a tap for the PC")
+	_eq(g.progress(), 0.0, "gesture/the ring empties when Scroll Lock comes up")
+	# A held Scroll Lock lets go, once.
+	_key(g, KEY_SCROLLLOCK, true)
+	_eq(g.update(0.6), O.FORWARD, "gesture/0.6 s of Scroll Lock is not enough")
+	_eq(g.update(0.6), O.EXIT, "gesture/past a second of Scroll Lock lets go")
 	_eq(g.update(0.5), O.FORWARD, "gesture/it lets go once, not every frame after")
-	_eq(_key(g, KEY_F3, false), O.SWALLOW, "gesture/the F3 that let go is not also typed")
-	# Scroll Lock, as on a controller, lets go with one tap.
+	_eq(_key(g, KEY_SCROLLLOCK, false), O.SWALLOW, "gesture/the Scroll Lock that let go is not also typed")
+	# F3 is always the PC's own key.
 	g = PcExitGesture.new()
-	_eq(_key(g, KEY_SCROLLLOCK, true), O.EXIT, "gesture/a Scroll Lock tap lets go of the PC")
-	_eq(_key(g, KEY_SCROLLLOCK, false), O.SWALLOW, "gesture/and its release is not typed")
-	g.hold_enabled = false
-	_eq(_key(g, KEY_SCROLLLOCK, true), O.EXIT, "gesture/also with the F3 hold switched off")
+	_eq(_key(g, KEY_F3, true), O.FORWARD, "gesture/F3 down reaches the PC")
+	_eq(g.progress(), 0.0, "gesture/F3 draws no ring")
+	_eq(_key(g, KEY_F3, false), O.FORWARD, "gesture/F3 up reaches the PC too")
 	g = PcExitGesture.new()
-	# Off: F3 is just a key.
+	# Off: Scroll Lock is just a key.
 	g.hold_enabled = false
-	_eq(_key(g, KEY_F3, true), O.FORWARD, "gesture/with the hold off F3 reaches the PC")
+	_eq(_key(g, KEY_SCROLLLOCK, true), O.FORWARD, "gesture/with the hold off Scroll Lock reaches the PC")
 	_eq(g.progress(), 0.0, "gesture/with the hold off there is no ring")
 	g.hold_enabled = true
 	g.reset()
@@ -263,7 +262,7 @@ func _group_gesture() -> void:
 		"gesture/an unknown chord name falls back to Ctrl+Alt")
 	# The ring is cleared by a reset (a capture that ended mid-hold).
 	g.chord = PcExitGesture.Chord.CTRL_ALT
-	_key(g, KEY_F3, true)
+	_key(g, KEY_SCROLLLOCK, true)
 	g.update(0.5)
 	g.reset()
 	_eq(g.progress(), 0.0, "gesture/a reset empties the ring")
@@ -389,22 +388,22 @@ func _group_hub_keys() -> void:
 	hub._input(echo)
 	_eq(sys.keys.size(), before, "keys/an auto-repeat is not sent again")
 
-	# F3 tap: a press now, a release a moment later.
+	# Scroll Lock tap: a press now, a release a moment later.
 	sys.keys.clear()
-	hub._input(_ev(KEY_F3, true))
-	_eq(sys.keys.size(), 0, "keys/F3 down is held back")
-	hub._input(_ev(KEY_F3, false))
-	_eq(sys.keys, [[KEY_F3, true, 0]], "keys/a quick F3 reaches the PC as a press")
-	_ok(PcCapture.is_on(sys), "keys/a quick F3 does not let go")
+	hub._input(_ev(KEY_SCROLLLOCK, true))
+	_eq(sys.keys.size(), 0, "keys/Scroll Lock down is held back")
+	hub._input(_ev(KEY_SCROLLLOCK, false))
+	_eq(sys.keys, [[KEY_SCROLLLOCK, true, 0]], "keys/a quick Scroll Lock reaches the PC as a press")
+	_ok(PcCapture.is_on(sys), "keys/a quick Scroll Lock does not let go")
 	hub._process(PcExitGesture.TAP_SECONDS + 0.01)
-	_eq(sys.last(), [KEY_F3, false, 0], "keys/the tap is released a moment later")
+	_eq(sys.last(), [KEY_SCROLLLOCK, false, 0], "keys/the tap is released a moment later")
 
-	# F3 held: the ring, then out.
-	hub._input(_ev(KEY_F3, true))
+	# Scroll Lock held: the ring, then out.
+	hub._input(_ev(KEY_SCROLLLOCK, true))
 	hub._process(0.5)
 	_ok(PcCapture.exit_progress() > 0.4, "keys/the ring reaches the crosshair (%.2f)" % PcCapture.exit_progress())
 	hub._process(0.6)
-	_ok(not PcCapture.is_on(sys), "keys/a held F3 lets go of the PC")
+	_ok(not PcCapture.is_on(sys), "keys/a held Scroll Lock lets go of the PC")
 	_eq(PcCapture.exit_progress(), 0.0, "keys/the ring is gone after it")
 	await get_tree().process_frame
 
@@ -417,15 +416,15 @@ func _group_hub_keys() -> void:
 	_ok(not PcCapture.is_on(sys), "keys/Ctrl+Alt lets go of the PC")
 	await get_tree().process_frame
 
-	# Whatever the PC saw go down is let go of at the end (a key held while F3 is held).
+	# Whatever the PC saw go down is let go of at the end (a key held while Scroll Lock is held).
 	sys.keys.clear()
 	PcCapture.begin(sys, holder, "test")
 	hub = _hub(sys)
 	hub._input(_ev(KEY_SHIFT, true))
 	hub._input(_ev(KEY_D, true))
-	hub._input(_ev(KEY_F3, true))
+	hub._input(_ev(KEY_SCROLLLOCK, true))
 	hub._process(1.1)
-	_ok(not PcCapture.is_on(sys), "keys/F3 held with keys down still lets go")
+	_ok(not PcCapture.is_on(sys), "keys/Scroll Lock held with keys down still lets go")
 	var downs := sys.keys.filter(func(k: Array) -> bool: return k[1]).map(func(k: Array) -> int: return k[0])
 	var ups := sys.keys.filter(func(k: Array) -> bool: return not k[1]).map(func(k: Array) -> int: return k[0])
 	_eq(downs.size(), 2, "keys/two keys went down in the PC")
@@ -738,12 +737,12 @@ func _group_pad() -> void:
 
 func _group_prefs() -> void:
 	_eq(_app_prefs_default("pc_auto_capture"), true, "prefs/a grab takes the PC's input by default")
-	_eq(_app_prefs_default("pc_exit_hold"), true, "prefs/holding F3 lets go by default")
+	_eq(_app_prefs_default("pc_exit_hold"), true, "prefs/holding Scroll Lock lets go by default")
 	_eq(_app_prefs_default("pc_exit_chord"), "ctrl_alt", "prefs/Ctrl+Alt lets go by default")
 	var back := _app_prefs_round_trip({"pc_auto_capture": false, "pc_exit_hold": false,
 		"pc_exit_chord": "right_ctrl"})
 	_eq(back.get("pc_auto_capture"), false, "prefs/auto capture is saved and loaded")
-	_eq(back.get("pc_exit_hold"), false, "prefs/the F3 hold switch is saved and loaded")
+	_eq(back.get("pc_exit_hold"), false, "prefs/the Scroll Lock hold switch is saved and loaded")
 	_eq(back.get("pc_exit_chord"), "right_ctrl", "prefs/the chord is saved and loaded")
 	var bad := _app_prefs_round_trip({"pc_exit_chord": "hyper_space"})
 	_eq(bad.get("pc_exit_chord"), "ctrl_alt", "prefs/an unknown chord loads as Ctrl+Alt")

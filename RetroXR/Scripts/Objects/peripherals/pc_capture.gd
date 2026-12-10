@@ -9,7 +9,7 @@
 ## One state per SYSTEM, not per device: the keyboard and the mouse plug into the same machine and
 ## either one holding it keeps it. The first holder makes a PcCaptureHub on the machine (the node
 ## that reads the input), the last one letting go frees it. `exit()` is the player's own way out
-## (PcExitGesture: hold F3, or Ctrl+Alt): it ends the capture for everyone and the devices stay in
+## (PcExitGesture: hold Scroll Lock, or Ctrl+Alt): it ends the capture for everyone and the devices stay in
 ## the hand until they are put down.
 ##
 ## Static, like ScrollLockCapture's registry: the devices are far apart in the tree and ask each
@@ -17,7 +17,7 @@
 class_name PcCapture
 extends RefCounted
 
-## F3 and Scroll Lock start a capture the player ended (Ctrl+Alt, hold F3), as they toggle a controller's.
+## F3 and Scroll Lock start a capture the player ended (Ctrl+Alt, hold Scroll Lock), as they toggle a controller's.
 const TOGGLE_KEYS: Array[int] = [KEY_SCROLLLOCK, KEY_F3]
 
 ## system instance id -> {system: WeakRef, holders: {device iid: WeakRef}, hub: WeakRef}
@@ -104,7 +104,7 @@ static func any_on() -> bool:
 	return false
 
 
-## How far round the exit ring is (the hold of F3), for the crosshair.
+## How far round the exit ring is (the hold of Scroll Lock), for the crosshair.
 static var _progress := 0.0
 
 static func exit_progress() -> float:
