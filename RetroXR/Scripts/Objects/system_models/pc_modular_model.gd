@@ -494,12 +494,6 @@ func _apply_faces() -> void:
 				n.visible = present
 		if kind == "cd":
 			_tray_pivot.visible = present
-			if not present and _idle_open:
-				# The drive was taken out with its tray out: the shell's tray goes home with it, silently.
-				_idle_open = false
-				_tray_pivot.position = _tray_rest
-				if _eject_btn != null and is_instance_valid(_eject_btn):
-					_eject_btn.set_latched_pressed(false)
 		if kind == "floppy35" and _eject35 != null:
 			_eject35.set_active(present)
 		if kind == "floppy525" and _latch525 != null:
@@ -717,17 +711,62 @@ const FLOPPY_LENGTH_M := 0.094
 const FLOPPY525_LENGTH_M := 0.1333
 
 
+## The CD-ROM is the machine's disc drive on every platform, so the primary slot is the tray's well; a platform whose media are
+## floppies gets its floppy drive as a second one beside it (secondary_media_zone).
+func disc_loader() -> int:
+	return MediaDimensions.LOADER_TRAY
+
+
+func forces_disc_loader() -> bool:
+	return true
+
+
+var _floppy_zone: XRToolsSnapZone = null
+
+
 func configure_cartridge_slot(slot: Node3D) -> void:
-	super(slot)
+	var pivot: Node3D = $TrayPivot
+	slot.position = pivot.transform * (pivot.get_node("DiscSeat") as Node3D).position
+	var v := slot.get_node_or_null("SlotVisual") as MeshInstance3D
+	if v != null:
+		v.visible = false
 	var sid := _host_systemid()
-	if MediaDimensions.is_disc_system(sid):
+	if MediaDimensions.is_disc_system(sid) or _floppy_zone != null:
 		return
-	# The snap zone seats media by its centre: half the disk's length behind the point it should reach.
+	# A floppy platform: the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
+	# tower puts that platform's floppy. The snap zone seats media by its centre: half the disk's length behind the point it
+	# should reach.
+	# Without its signals (the machine's own handlers are on the primary), groups and the rest: a plain copy of the node and its shapes.
+	var zone := slot.duplicate(Node.DUPLICATE_SCRIPTS | Node.DUPLICATE_USE_INSTANTIATION) as XRToolsSnapZone
+	zone.name = "FloppySlot"
+	slot.get_parent().add_child(zone)
+	var seat := ($Front/Floppy525Seat as Node3D).transform if MediaDimensions.uses_floppy_525(sid) else ($Front/FloppySeat as Node3D).transform
+	zone.transform = seat
 	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(sid) else FLOPPY_LENGTH_M
-	var t := slot.transform
+	var t := zone.transform
 	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - length * 0.5
-	slot.transform = t
-	print("[PcModular] floppy seat: %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+	zone.transform = t
+	zone.enabled = true
+	_floppy_zone = zone
+	var host := get_parent()
+	if host != null and host.has_method("attach_secondary_slot"):
+		host.call("attach_secondary_slot", zone)
+	if not zone.has_picked_up.is_connected(_on_media_seated):
+		zone.has_picked_up.connect(_on_media_seated)
+	print("[PcModular] floppy drive: its own slot beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+
+
+## A disk goes in the floppy drive (a disc in the tray).
+func secondary_media_zone(media: Node3D) -> XRToolsSnapZone:
+	if _floppy_zone == null or media == null:
+		return null
+	var kind := str(media.call("kind")) if media.has_method("kind") else str(media.get("media_kind"))
+	return _floppy_zone if kind == MediaForm.KIND_FLOPPY or kind == MediaForm.KIND_FLOPPY_525 else null
+
+
+## The floppy drive's zone where there is one (the eject controls work on it), else the tray's.
+func _host_slot() -> XRToolsSnapZone:
+	return _floppy_zone if _floppy_zone != null else super()
 
 
 ## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
@@ -810,11 +849,8 @@ static func media_sound_of(media_path: String) -> String:
 
 
 # --- the CD tray -----------------------------------------------------------------------------------------
-# The tray's slide is the tower's (play_open / play_close); here it makes its sound, and a floppy platform's EJECT (no disc loader)
-# works it as well.
-
-var _idle_open := false
-
+# The tray is the machine's own disc drive on every platform (disc_loader below: SystemTray / MediaTray build it as for any
+# console); its slide is the tower's (play_open / play_close), and here it makes its sound.
 
 func play_open() -> void:
 	super.play_open()
@@ -824,25 +860,6 @@ func play_open() -> void:
 func play_close() -> void:
 	super.play_close()
 	_sfx().play(PcSfxBank.TRAY, 0.93, -3.0)
-
-
-func has_idle_tray() -> bool:
-	return has_drive("cd")
-
-
-func idle_tray_open() -> bool:
-	return _idle_open
-
-
-func toggle_idle_tray() -> void:
-	_idle_open = not _idle_open
-	print("[Pc] CD tray %s (nothing to load on this platform)" % ("out" if _idle_open else "in"))
-	if _idle_open:
-		play_open()
-	else:
-		play_close()
-	if _eject_btn != null and is_instance_valid(_eject_btn):
-		_eject_btn.set_latched_pressed(_idle_open)
 
 
 func _sfx() -> PcSfx:

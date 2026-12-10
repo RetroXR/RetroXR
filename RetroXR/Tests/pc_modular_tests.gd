@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 472
+const EXPECTED_CASES := 484
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -106,17 +106,32 @@ func _voices(m: Node3D) -> int:
 	return n
 
 
-## The CD tray comes out when EJECT is pressed, on a disc platform (Windows: the tray loader) AND on a floppy one (DOS: no loader, so
-## the machine's own idle tray), and makes its sound; the button's wording follows it.
+## A disc held over the open tray, let go: whether the machine's tray took it.
+func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
+	var pose := Transform3D(zone.global_basis.orthonormalized(), zone.global_position + Vector3(0.0, 0.04, 0.0))
+	var hand := Node3D.new()
+	hand.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+	add_child(hand)
+	_spawned.append(hand)
+	hand.global_transform = pose
+	media.global_transform = pose
+	media.call("pick_up", hand)
+	await _wait(40)
+	media.call("let_go", hand, Vector3.ZERO, Vector3.ZERO)
+	await _wait(10)
+
+
+## The CD tray is the machine's disc drive on EVERY platform (SystemTray / MediaTray, the same code as any console): EJECT slides it
+## out and makes its sound, a disc held over it is taken, and on a floppy platform the floppy drive is a second slot beside it.
 func _group_tray() -> void:
 	for systemid: String in ["win9x", "dos"]:
 		var sys := await _pc(systemid)
 		var m := _model(sys)
 		await _open(m)
-		_ok(not m.has_idle_tray(), "tray/%s: no CD-ROM, no tray to slide" % systemid)
+		_eq(sys.disc_tray().loader, MediaDimensions.LOADER_TRAY, "tray/%s: the machine's disc loader is a tray" % systemid)
 		await _seat(m.seat("CdBay"), _part("drive_cd"))
 		await _wait(3)
-		var tray: SystemTray = sys.get("_disc_tray")
+		var tray := sys.disc_tray()
 		var rest := m.get_disc_lid_pivot().position
 		tray.press_eject()
 		_eq(_voices(m), 1, "tray/%s: the opening is heard" % systemid)
@@ -124,10 +139,50 @@ func _group_tray() -> void:
 		var out := m.get_disc_lid_pivot().position
 		_ok(out.z - rest.z > 0.12, "tray/%s: EJECT slides the tray out (%.3f m)" % [systemid, out.z - rest.z])
 		_eq(tray.eject_label(), "Close tray", "tray/%s: and the button then says Close tray" % systemid)
+		var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+		disc.set("systemid", systemid)
+		disc.set("rom_path", "/tmp/Windows 98.iso")
+		add_child(disc)
+		_spawned.append(disc)
+		await _wait(3)
+		await _hold_over(sys, disc, tray.media_tray.slot)
+		_ok(tray.media_tray.has_media(), "tray/%s: a disc held over the open tray goes in it" % systemid)
 		tray.press_eject()
 		await get_tree().create_timer(1.2).timeout
-		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home" % systemid)
+		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home with the disc" % systemid)
 		_eq(tray.eject_label(), "Open tray", "tray/%s: and says Open tray" % systemid)
+		_eq(sys.get_snapped_cartridge(), disc, "tray/%s: the machine reads the disc" % systemid)
+	# A floppy platform's floppy: its own slot, and the two drives take one medium at a time.
+	var dos := await _pc("dos")
+	var dm := _model(dos)
+	await _open(dm)
+	await _seat(dm.seat("CdBay"), _part("drive_cd"))
+	await _seat(dm.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var floppy_zone := dm.get_node("../FloppySlot") as XRToolsSnapZone
+	_ok(floppy_zone != null and floppy_zone != dos.disc_tray().media_tray.slot, "tray/dos: the floppy drive is a slot of its own beside the tray")
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	disk.set("systemid", "dos")
+	disk.set("rom_path", "/tmp/Disk 1.img")
+	add_child(disk)
+	_spawned.append(disk)
+	await _wait(3)
+	_ok(dm.secondary_media_zone(disk) == floppy_zone, "tray/dos: a floppy belongs to the floppy drive")
+	_ok(not dos.accepts_media(disk), "tray/dos: and the tray's own gate refuses it")
+	await _hold_over(dos, disk, floppy_zone)
+	_eq(dos.get_snapped_cartridge(), disk, "tray/dos: a floppy let go at the floppy drive is read by the machine")
+	_eq(dos.rom_path, "/tmp/Disk 1.img", "tray/dos: and is its content")
+	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc2.set("systemid", "dos")
+	disc2.set("rom_path", "/tmp/Other.iso")
+	add_child(disc2)
+	_spawned.append(disc2)
+	await _wait(3)
+	_ok(not dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is refused (one medium at a time)")
+	floppy_zone.drop_object()
+	await _wait(3)
+	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
+	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
 
 
 # ── registry/ ─────────────────────────────────────────────────────────────────
