@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 248
+const EXPECTED_CASES := 251
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -126,6 +126,10 @@ func _group_options() -> void:
 	var o := PcBuild.options(_good())
 	_eq(o["dosbox_pure_cpu_type"], "pentium_slow", "options/a Pentium is dosbox_pure's pentium_slow")
 	_eq(o["dosbox_pure_cycles"], "77000", "options/and its 77000 cycles")
+	_eq(o["dosbox_pure_cycles_max"], "none", "options/a fixed rate has no limit")
+	var p3 := PcBuild.options(PcBuild.make("board_p6", "cpu_piii_500", ["ram_dimm_64"], ["video_s3_trio64"]))
+	_eq(p3["dosbox_pure_cycles"], "auto", "options/a Pentium III is not promised a fixed 500000 cycles a millisecond: the host sets the pace")
+	_eq(p3["dosbox_pure_cycles_max"], "500000", "options/and never faster than the processor was")
 	_eq(o["dosbox_pure_memory_size"], "64", "options/two 32 MB sticks are 64")
 	_eq(o["dosbox_pure_machine"], "svga", "options/a Trio64 is the svga machine")
 	_eq(o["dosbox_pure_svga"], "svga_s3", "options/its chip")
