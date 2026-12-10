@@ -596,6 +596,12 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 		var shell := ExpansionCatalog.variant_for_rom(adapter, rom_path) if not adapter.is_empty() else ""
 		if not shell.is_empty():
 			parts.append("shell:" + shell)
+	# A computer's game is a cartridge, a tape or a disk by its file (MediaForm): the
+	# medium and its body are in the key, so a copy made in another body (a C64 tape
+	# in the 5.25-inch disk's jacket, before ModCartShells took kinds) is not this one.
+	if not as_case and MediaForm.has_rows(systemid):
+		parts.append("medium:%s:%s" % [MediaForm.kind_for(systemid, rom_path),
+			RetroCartridge.body_model_for(systemid, rom_path, "", &"")])
 	var key := "\n".join(parts).md5_text()
 	_keys[memo] = key
 	return key

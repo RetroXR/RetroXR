@@ -150,7 +150,7 @@ static func _parse(row: Dictionary, owner_id: String) -> Dictionary:
 
 	# The media kinds these bodies are for (MediaForm.KIND_*): a computer's
 	# cartridge shell says ["cart"], so its system's disks and tapes keep the game's
-	# own bodies. Absent or empty, every piece of the system wears them, as before.
+	# own bodies. Absent or empty, the system's own medium wears them (_row_takes).
 	var kinds_given: Variant = row.get("kinds", [])
 	if not (kinds_given is Array):
 		return {"error": "kinds must be a list of media kinds (%s)" % ", ".join(MediaForm.KINDS)}
@@ -170,7 +170,7 @@ static func has(systemid: String) -> bool:
 
 
 ## Whether the mod's shells for this system dress THIS piece: a mod holds the
-## system and its row's `kinds` (empty: all) takes the piece's medium
+## system and its row's `kinds` (empty: the system's own) takes the piece's medium
 ## (MediaForm.kind_for). A C64 cartridge shell with kinds ["cart"] leaves a .d64
 ## the 5.25-inch disk and a .tap the cassette.
 static func applies(systemid: String, rom_path: String) -> bool:
@@ -179,9 +179,15 @@ static func applies(systemid: String, rom_path: String) -> bool:
 	return _row_takes(_shells[systemid], systemid, rom_path)
 
 
+## A row that names no kinds is for the system's own medium (MediaForm.system_kind): a
+## C64 disk shell from before media kinds (xenu.floppy525) put its 5.25-inch jacket on
+## every .tap, the cassette lying on it, and sized the tape as the disk.
 static func _row_takes(row: Dictionary, systemid: String, rom_path: String) -> bool:
 	var kinds: Array = row.get("kinds", [])
-	return kinds.is_empty() or kinds.has(MediaForm.kind_for(systemid, rom_path))
+	var kind := MediaForm.kind_for(systemid, rom_path)
+	if kinds.is_empty():
+		return kind == MediaForm.system_kind(systemid)
+	return kinds.has(kind)
 
 
 ## Whether `model` is one of a mod's bodies for this system (its own row's or an

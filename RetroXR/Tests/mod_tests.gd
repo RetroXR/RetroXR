@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 583
+const EXPECTED_CASES := 592
 
 var _only := ""
 var _dir := ""
@@ -1893,6 +1893,46 @@ func _group_cartshell() -> void:
 	kinds_api.withdraw()
 	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.d64", "", &""), FloppyShell.BODY_525,
 		"cartshell/withdrawn, the C64 is as it was")
+
+	# A shell that names no kinds (xenu.floppy525, from before them) is for the
+	# system's own medium: the C64's 5.25 in disk wears it, and a .tap stays the
+	# cassette at the cassette's size (it wore the jacket, the cassette on it).
+	var key_before := MenuThumbBaker.new()
+	var disk_key := key_before._key_for("c64", "/roms/c64/Game.d64", false)
+	var tape_key := key_before._key_for("c64", "/roms/c64/Game.tap", false)
+	key_before.free()
+	var disk_api := _api("t.cs")
+	_ok(disk_api.register_cart_shell("c64", {"bodies": [
+		{"id": "t.cs:usa", "model": usa, "size": usa_size}]}),
+		"cartshell/a C64 shell naming no kinds registers", disk_api.errors_text())
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.d64", "", &""), usa,
+		"cartshell/kindless: a .d64 wears it")
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.tap", "", &""), "",
+		"cartshell/kindless: a .tap does not")
+	_eq(RetroCartridge.body_model_for("c64", "/roms/c64/Game.crt", "", &""), "",
+		"cartshell/kindless: nor a .crt")
+	_eq(MediaDimensions.cart_size("c64", "/roms/c64/Game.tap"), MediaForm.TAPE_SIZE,
+		"cartshell/kindless: the tape is the cassette's size")
+	var kindless_tape := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	kindless_tape.systemid = "c64"
+	kindless_tape.rom_path = "/roms/c64/Game.tap"
+	kindless_tape.freeze = true
+	add_child(kindless_tape)
+	await get_tree().process_frame
+	var tape_col := kindless_tape.get_node("CollisionShape3D") as CollisionShape3D
+	_ok(kindless_tape.tape_shell() != null and kindless_tape.get_node_or_null("CartModel") == null,
+		"cartshell/kindless: a tape piece wears the cassette alone")
+	_eq((tape_col.shape as BoxShape3D).size, MediaForm.TAPE_SIZE, "cartshell/kindless: and its box is the cassette's")
+	kindless_tape.free()
+	# A tile's picture and copy are keyed by the medium's body: one made in another
+	# body is made again.
+	var key_after := MenuThumbBaker.new()
+	_ok(key_after._key_for("c64", "/roms/c64/Game.d64", false) != disk_key,
+		"cartshell/kindless: a disk's tile picture is made again in its new body")
+	_eq(key_after._key_for("c64", "/roms/c64/Game.tap", false), tape_key,
+		"cartshell/kindless: a tape's is as without the shell")
+	key_after.free()
+	disk_api.withdraw()
 
 
 # ── cartadd/ ──────────────────────────────────────────────────────────────────

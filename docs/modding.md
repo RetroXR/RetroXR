@@ -609,7 +609,8 @@ static func _choose(info: Dictionary) -> Dictionary:
   the art). Without it the art is laid over the mesh as a quad. Either way the
   mesh is called `Label`.
 - **`kinds`**: the media kinds your bodies are for (see `extensions` above). Left
-  out, every piece of the system wears them. **A computer's cartridge shell passes
+  out, the system's own medium wears them (a C64's 5.25-inch disk, not its tapes or
+  cartridges). **A computer's cartridge shell passes
   `"kinds": ["cart"]`**, so its disks and tapes keep the game's 5.25-inch disk and
   cassette; `add_cart_bodies` rows take it too.
 
