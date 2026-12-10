@@ -63,6 +63,7 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("spawned")
 	add_to_group(GROUP)
+	_build_face_buttons()
 	if _kind == "cd":
 		picked_up.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
 		dropped.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
@@ -71,6 +72,77 @@ func _ready() -> void:
 		add_to_group(group_of_kind(_kind))
 		if PcPartCatalog.CARDS.has(_kind):
 			add_to_group(CARD_GROUP)
+
+
+## A floppy drive's own controls, on its own face: the 3.5 in drive's eject button and the 5.25 in drive's turning latch. The case
+## is dumb: it builds none, a drive brings what it has and tells the case it was pressed (RetroSystemModelPCModular.drive_button_pressed).
+const FACE_BUTTONS := {
+	"floppy35": ["Eject", Vector3(0.016, 0.009, 0.012)],
+	"floppy525": ["Latch", Vector3(0.030, 0.012, 0.012)],
+}
+const LATCH_OPEN_TURN := PI * 0.5
+const LATCH_TURN_SEC := 0.16
+
+var _latch_tween: Tween = null
+
+
+func _build_face_buttons() -> void:
+	if not FACE_BUTTONS.has(_kind):
+		return
+	var look := get_node_or_null("Look") as Node3D
+	var spec: Array = FACE_BUTTONS[_kind]
+	var mesh := look.find_child(str(spec[0]), true, false) as MeshInstance3D if look != null else null
+	if mesh == null:
+		push_warning("[PcPart] %s: no %s on its face to make a button of" % [part_id, spec[0]])
+		return
+	var b := VRButton.new()
+	b.name = str(spec[0]) + "Button"
+	b.position = mesh.position
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = spec[1]
+	col.shape = shape
+	b.add_child(col)
+	mesh.get_parent().remove_child(mesh)
+	mesh.name = "ButtonMesh"
+	mesh.position = Vector3.ZERO
+	b.add_child(mesh)
+	b.depress_axis = Vector3(0, 0, -1)
+	b.depress_depth = 0.0012
+	look.add_child(b)
+	b.button_pressed.connect(_on_face_button)
+
+
+## The case this drive is seated in, whose `drive_button_pressed` a press goes to; null on a loose part.
+func host_case() -> Node:
+	var zone := get_picked_up_by() as XRToolsSnapZone
+	var node: Node = zone
+	while node != null:
+		if node.has_method("drive_button_pressed"):
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _on_face_button() -> void:
+	var model := host_case()
+	if model == null:
+		print("[PcPart] %s: its button pressed, but it is not in a case: nothing to eject" % part_id)
+		return
+	print("[PcPart] %s: its button pressed" % part_id)
+	model.call("drive_button_pressed", _kind)
+
+
+## The 5.25 in drive's latch turns across the slot (shut) or a quarter turn (open).
+func turn_latch(open: bool) -> void:
+	var lever := find_child("LatchButton", true, false) as Node3D
+	if lever == null:
+		return
+	if _latch_tween != null and _latch_tween.is_valid():
+		_latch_tween.kill()
+	_latch_tween = create_tween()
+	_latch_tween.tween_property(lever, "rotation:z", LATCH_OPEN_TURN if open else 0.0, LATCH_TURN_SEC) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## A CD-ROM's dark opening shows on the loose drive; seated in the case the tray's own plate shuts the bay.

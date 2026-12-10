@@ -288,4 +288,11 @@ the 3.5 in one has its slot, an eject button and a lamp. **The floppy's mouth is
 a shaded beige, and go dark only while a disk is in, whose back end is then what stands in it; the 3.5 in door is shut empty and aside
 with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
-Owed: the eject button on a drive part's OWN face (the working eject is still the shell's, on the main bay's face).
+**The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zone`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
+
+## Why the passthrough never started (2026-12-10)
+
+`PcCapture.eligible` asks the machine `is_computer()`, and **`RetroSystem` had no such method** (it lived on its `SystemPorts` child): `has_method`
+was false on every real machine, so no PC ever took the real keyboard and mouse, by grab, aim or Scroll Lock. The suites only used
+fakes that answered. `RetroSystem.is_computer()` forwards now; `pc_modular_tests capture/` asks the REAL machine (mutation: rename it, both go red).
+The aim bug above was real too but hid behind this one.

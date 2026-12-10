@@ -4498,6 +4498,13 @@ func reannounce_port(i: int) -> void:
 	_ports.reannounce_port(i)
 
 
+## Whether this is a home computer (DOS, Windows, Amiga...): SystemPorts' answer, asked of the machine BY NAME because PcCapture
+## (the keyboard and mouse passthrough) does. It was only on the ports node, so `has_method("is_computer")` was false on every real
+## machine and no PC ever took the real keyboard and mouse, by grab or by aim: only the suite's fake machines said yes.
+func is_computer() -> bool:
+	return _ports != null and _ports.is_computer()
+
+
 ## The id the RUNNING core understands for a peripheral -- see
 ## SystemPorts.core_device_id.
 func core_device_id(device_type: int, lib_port: int,
