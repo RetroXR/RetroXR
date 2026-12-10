@@ -172,8 +172,9 @@ var _peek_k : float = 0.0
 ## carried to it. Eased back as the peek ends.
 var _peek_off := Vector2.ZERO
 var _peek_dz : float = 0.0
-## True while the right button is down with something stowed AND something in the main hand: the look-around
-## ignores the mouse, which moves the main hand's object instead (MovementDesktopTurn asks, as it does about left_drag).
+## True while the right button is down with something stowed: the look-around ignores the mouse for as long as it
+## is down, which moves the main hand's object instead if there is one (MovementDesktopTurn asks, as it does about
+## left_drag). It does not depend on the main hand, so a disc that a socket takes mid-drag does not let the view go.
 static var right_drag : bool = false
 
 var _companion_object : XRToolsPickable = null
@@ -397,8 +398,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						_grab_dist = clampf(_grab_dist - SCROLL_STEP, MIN_DIST, MAX_DIST)
 					get_viewport().set_input_as_handled()
 
-	elif event is InputEventMouseMotion and _rmb_down and _peek_moves_main():
-		_move_peeked(event as InputEventMouseMotion)
+	elif event is InputEventMouseMotion and _rmb_down and is_off_holding():
+		# The button is down with something stowed: the view stays where it is whatever the main hand holds, so
+		# what is carried can be aimed at. With nothing to carry the motion is simply taken.
+		if _peek_moves_main():
+			_move_peeked(event as InputEventMouseMotion)
 		get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _pending_click != null:
@@ -473,7 +477,7 @@ func _turn_held(motion: InputEventMouseMotion) -> void:
 
 func _physics_process(delta: float) -> void:
 	_clear_stale_left()
-	right_drag = _rmb_down and _peek_moves_main()
+	right_drag = _rmb_down and is_off_holding()
 	_update_reticle_highlight()
 	_tick_hold(delta)
 	_tick_off(delta)
@@ -1075,7 +1079,7 @@ func _on_right_button(pressed: bool) -> void:
 		_rmb_down = true
 		_rmb_ms = Time.get_ticks_msec()
 		_peeking = false
-		right_drag = _peek_moves_main()
+		right_drag = is_off_holding()
 		get_viewport().set_input_as_handled()
 	elif _rmb_down:
 		var was_peek := _peeking

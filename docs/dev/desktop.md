@@ -281,7 +281,7 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
     scroll that would catch / release it). The stowed object stays at the middle: a disc or cart in the main hand is
     CARRIED to a case or console in the off hand. The look-around stands still meanwhile (`DesktopPickup.right_drag`,
     read by `movement_desktop_turn.gd` as `left_drag` is) -- only with something in the main hand that can move
-    (`_peek_moves_main`: not an FPS-snap object); with the main hand empty the mouse looks round as usual. Both ray-held
+    (`_peek_moves_main`: not an FPS-snap object). **The view stands still for as long as the button is down with something stowed, whatever the main hand holds** (it used to depend on the main hand, so a disc taken by a socket mid-drag let the view go and aiming got hard); with the main hand empty the motion is simply taken. Both ray-held
     and caught objects follow (`_physics_process` / `_hand_pose`), eased back as the peek ends; the offset is reset at the
     next peek. Whether a held disc then goes IN the case is the snap zones' business, not this script's (OWED: tried
     with a real disc and case).

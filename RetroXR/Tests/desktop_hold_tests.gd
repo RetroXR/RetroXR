@@ -669,7 +669,12 @@ func _offhand() -> void:
 	# An empty main hand has nothing to carry: the mouse looks round as usual.
 	pickup._drop()
 	_right(pickup, true)
-	_ok(not DesktopPickup.right_drag, "offhand/with the main hand empty the right button leaves the look alone")
+	_ok(DesktopPickup.right_drag, "offhand/with the main hand empty the view still stands still while the button is down")
+	var look := InputEventMouseMotion.new()
+	look.relative = Vector2(9.0, 3.0)
+	var off_before_look := pickup._peek_off
+	pickup._unhandled_input(look)
+	_ok(pickup._peek_off == off_before_look, "offhand/and nothing is carried then")
 	_right(pickup, false)
 
 	_ok(pickup._fps_local(DesktopPickup.FPS_SNAP_LOCAL).origin.x > 0.0, "offhand/the light gun slot is lower right")
