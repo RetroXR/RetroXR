@@ -2302,7 +2302,8 @@ func _rebuild_romm_rows_now() -> void:
 					romm_catalog.fs_ext_at(i) if fast else str(romm_catalog.row(i).get("fs_name", "")).get_extension())
 			if not local.is_empty():
 				matched[key] = true
-				matched[RomLibrary.content_stem(str(local.get("path", ""))).to_lower()] = true
+				var lp := str(local.get("path", ""))
+				matched[MediaForm.match_key(systemid, RomLibrary.content_stem(lp), lp.get_extension())] = true
 
 			for r: String in regions:
 				regions_seen[r] = true
