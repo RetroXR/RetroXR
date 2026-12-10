@@ -251,3 +251,15 @@ floppy drive seated in `ExtraBay` was a drive the slot (which follows it, see ab
 disk: `_accepts_secondary` said no, the log said only "its own test refused it". `_has_floppy(kind)` looks in the own bay and the spare
 one. A real zone was driven with a held disk to find it (the main bay took it, the spare one did not): a `[Snap] ... _accepts_secondary
 refused it` line with no `[Media]` line after it is this gate. `pc_modular_tests extra/`.
+
+## The disk is linked when its image appears (2026-12-10)
+
+A first install used to be adopted only when the core stopped: a kill, a crash or a power cut in an hour-long Windows install left the
+image in `system/dosbox_pure/` under the ISO's name with nothing saying whose it was. Now the link is written the moment the file
+exists: `PcDiskStorage` watches the running core every 2 s while a blank disk is in the case (`PcDisks.note_made`) and writes
+`made: [{id, name}]` into the manifest in the core's folder (stage also writes `blank: [ids]`); the image itself stays where the core
+holds it open. `PcDisks.adopt_run` moves linked images home when the core lets go (a held file stays, the link survives, the timer
+retries), and `PcDisks.recover` (run at the next start before anything is staged) does the same after a crash, linking by order an
+image nobody watched. The disk object's id is asked into the room's save at the same moments (`SceneManager.autosave_soon`, which
+only brings the periodic autosave forward and respects its gates and switch). Owed: a kill mid-install on a real Windows 98 run.
+`pc_disk_tests link/`.

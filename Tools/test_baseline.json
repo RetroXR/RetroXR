@@ -70,7 +70,7 @@
     "pc_blank_floppy_tests": 48,
     "pc_build_tests": 248,
     "pc_boot_tests": 54,
-    "pc_disk_tests": 55,
+    "pc_disk_tests": 71,
     "pc_modular_tests": 513,
     "pc_post_tests": 107,
     "pc_systems_tests": 48,

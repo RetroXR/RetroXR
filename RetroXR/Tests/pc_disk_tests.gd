@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 54
+const EXPECTED_CASES := 70
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const SCRATCH := "user://pc_disk_tests"
 
@@ -26,6 +26,7 @@ func _ready() -> void:
 	_group_run()
 	_group_adopt()
 	_group_crash()
+	_group_link()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -176,6 +177,49 @@ func _group_crash() -> void:
 	_eq(PcDisks.recover(sys_dir, disks), {}, "crash/with nothing to recover it does nothing")
 
 
+# ── link/ ─────────────────────────────────────────────────────────────────────
+## The link between the image an install makes and the disk it belongs to is written when the image APPEARS, not when the run
+## ends: whatever kills the run afterwards still finds it.
+
+func _group_link() -> void:
+	var d := _dirs("link")
+	var sys_dir: String = d["sys"]
+	var disks: String = d["disks"]
+	_put(sys_dir.path_join("Player's own.vhd"), "player's")
+	var m := PcDisks.stage(sys_dir, disks, ["0a1b2c3d"])
+	_eq(m.get("blank", []), ["0a1b2c3d"], "link/the manifest names the blank disk")
+	_eq(PcDisks.note_made(sys_dir, m).size(), 0, "link/nothing is linked before the core makes an image")
+	_put(sys_dir.path_join("Windows 98 SE (Full Boot CD).vhd"), "windows, half installed")
+	var links := PcDisks.note_made(sys_dir, m)
+	_eq(links, [{"id": "0a1b2c3d", "name": "Windows 98 SE (Full Boot CD).vhd"}], "link/the image is linked to the blank disk the moment it exists")
+	_eq(PcDisks.read_manifest(sys_dir).get("made", []), links, "link/and the link is on disk, not only in memory")
+	_ok(FileAccess.file_exists(sys_dir.path_join("Windows 98 SE (Full Boot CD).vhd")), "link/the image is not moved while the core holds it")
+	_eq(PcDisks.note_made(sys_dir, m).size(), 0, "link/a second look links nothing again")
+	_eq(_read(sys_dir.path_join("Player's own.vhd")), "player's", "link/the player's own image is never linked")
+	# The process dies here. The next start finishes the adoption from the manifest on disk.
+	var r := PcDisks.recover(sys_dir, disks)
+	_eq(r.get("adopted", 0), 1, "link/after a crash the next start adopts it")
+	_eq(_read(PcDisks.disk_path(disks, "0a1b2c3d")), "windows, half installed", "link/as that disk's file, byte for byte")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.MANIFEST)), "link/and forgets the manifest")
+	# A run nobody watched (no link was written): recovering still adopts the image, by order.
+	var d2 := _dirs("link2")
+	PcDisks.stage(d2["sys"], d2["disks"], ["11223344"])
+	_put((d2["sys"] as String).path_join("Install.vhd"), "unwatched")
+	var r2 := PcDisks.recover(d2["sys"], d2["disks"])
+	_eq(r2.get("adopted", 0), 1, "link/an install nobody watched is adopted by recover too")
+	_eq(_read(PcDisks.disk_path(d2["disks"], "11223344")), "unwatched", "link/with its bytes")
+	# A file the core still holds: it stays, the link survives for the next try.
+	var d3 := _dirs("link3")
+	var m3 := PcDisks.stage(d3["sys"], d3["disks"], ["55667788"])
+	_put((d3["sys"] as String).path_join("Held.vhd"), "held")
+	PcDisks.note_made(d3["sys"], m3)
+	_put(PcDisks.disk_path(d3["disks"], "55667788"), "someone made this")
+	var r3 := PcDisks.adopt_run(d3["sys"], d3["disks"], m3)
+	_eq((r3["moved"] as Array).size(), 0, "link/a disk that already has its file never takes an image over it")
+	_eq(_read(PcDisks.disk_path(d3["disks"], "55667788")), "someone made this", "link/and keeps its bytes")
+	_ok(FileAccess.file_exists((d3["sys"] as String).path_join("Held.vhd")), "link/the image stays where the core put it")
+
+
 # ── storage/ ──────────────────────────────────────────────────────────────────
 
 func _machine(preset: String, systemid: String) -> RetroSystem:
@@ -210,6 +254,8 @@ func _group_storage() -> void:
 	_ok(not st.is_holding_files(), "storage/a blank disk mounts nothing")
 	# The core installs a system, then the machine stops.
 	_put((d["sys"] as String).path_join("Windows 98 SE (Full Boot CD).vhd"), "windows installed")
+	st._on_watch()
+	_eq(PcDisks.read_manifest(d["sys"]).get("made", []), [{"id": part.disk_id, "name": "Windows 98 SE (Full Boot CD).vhd"}], "storage/the running machine links the image as soon as it sees it")
 	st.after_stop(root, "dosbox_pure")
 	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed", "storage/the install is the blank disk's file after the stop")
 	_eq(_read((d["sys"] as String).path_join("Player's own.vhd")), "player's", "storage/the player's own image is untouched")
