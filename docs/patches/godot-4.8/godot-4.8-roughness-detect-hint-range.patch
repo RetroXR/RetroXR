@@ -1,0 +1,57 @@
+From 89c7d291f03a88269843129fad848166273982d8 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 10 Dec 2026 01:24:08 -0800
+Subject: [PATCH] Materials: detect a roughness texture only by a roughness
+ hint, not by any hint
+
+The editor's roughness detection tested
+
+    hint >= HINT_ROUGHNESS_R || hint <= HINT_ROUGHNESS_GRAY
+
+which every hint passes, so every texture a 3D material draws was taken
+for a roughness map. Its channel was then read as hint - HINT_ROUGHNESS_R,
+negative for any other hint, and the importer wrote channel + 2 back into
+the texture's .import: a normal map (HINT_ROUGHNESS_NORMAL, one below)
+became roughness/mode=1 with itself as roughness/src_normal, and a texture
+whose hint lies further below became mode=-5, no value of the enum, beside
+an unrelated normal map. Each editor session that drew a material rewrote
+its textures' .import files that way (some 180 in one RetroXR checkout).
+
+Same line in the RD and GLES3 material storage; upstream has it too.
+Measured with a box, an albedo and a normal map: before, the normal map
+was reported "used as a roughness map" and got mode=1; after, it keeps
+mode=0, and the normal-map and 3D detections still apply.
+---
+ drivers/gles3/storage/material_storage.cpp                    | 2 +-
+ servers/rendering/renderer_rd/storage_rd/material_storage.cpp | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gles3/storage/material_storage.cpp b/drivers/gles3/storage/material_storage.cpp
+index ec4cfe450e..1674ab7e8e 100644
+--- a/drivers/gles3/storage/material_storage.cpp
++++ b/drivers/gles3/storage/material_storage.cpp
+@@ -957,7 +957,7 @@ void MaterialData::update_textures(const HashMap<StringName, Variant> &p_paramet
+ 						}
+ 						tex->detect_normal_callback(tex->detect_normal_callback_ud);
+ 					}
+-					if (tex->detect_roughness_callback && (p_texture_uniforms[i].hint >= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R || p_texture_uniforms[i].hint <= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_GRAY)) {
++					if (tex->detect_roughness_callback && (p_texture_uniforms[i].hint >= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R && p_texture_uniforms[i].hint <= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_GRAY)) {
+ 						//find the normal texture
+ 						roughness_detect_texture = tex;
+ 						roughness_channel = RSE::TextureDetectRoughnessChannel(p_texture_uniforms[i].hint - ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R);
+diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+index 05f9d8841a..393c249822 100644
+--- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+@@ -1011,7 +1011,7 @@ void MaterialStorage::MaterialData::update_textures(const HashMap<StringName, Va
+ 						}
+ 						tex->detect_normal_callback(tex->detect_normal_callback_ud);
+ 					}
+-					if (tex->detect_roughness_callback && (p_texture_uniforms[i].hint >= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R || p_texture_uniforms[i].hint <= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_GRAY)) {
++					if (tex->detect_roughness_callback && (p_texture_uniforms[i].hint >= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R && p_texture_uniforms[i].hint <= ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_GRAY)) {
+ 						//find the normal texture
+ 						roughness_detect_texture = tex;
+ 						roughness_channel = RSE::TextureDetectRoughnessChannel(p_texture_uniforms[i].hint - ShaderLanguage::ShaderNode::Uniform::HINT_ROUGHNESS_R);
+-- 
+2.53.0.windows.1
+

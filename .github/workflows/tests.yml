@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.8-rc2
+  GODOT_VERSION: 4.8-rc3
 
 jobs:
   tests:
