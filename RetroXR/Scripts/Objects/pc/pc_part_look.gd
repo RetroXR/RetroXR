@@ -70,6 +70,9 @@ static func _box(root: Node3D, node_name: String, size: Vector3, at: Vector3, co
 
 ## Where the board's keyboard socket stands along its X (case: up); the mouse is 24 mm below it and the game port 57 mm.
 const IO_KEYBOARD_X := 0.090
+## The board's I/O block along its X: keyboard (+17.5 mm over the socket's centre) down to the board's own edge, past the parallel port
+## (the two serial ports are 9-pin D-subs below the game port, 94.6 and 128.4 mm under the keyboard socket, then the long 25-pin one).
+const IO_BLOCK_LENGTH := 0.2175
 
 
 static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: Dictionary) -> void:
@@ -92,13 +95,14 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	# The board's own back edge, at the top of the case (the board's +X): the keyboard and mouse sockets above, then the game port, which
 	# leave the case with the board; each with its icon above it on a steel strip like a card's bracket. The card slots are the other end.
 	var back := -size.z * 0.5
-	_box(root, "IoBlock", Vector3(0.100, 0.016, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - 0.050, 0.008, back + 0.006), STEEL, 0.4, 0.8)
-	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057}
+	# The block runs from above the keyboard socket to below the second serial port (COM2).
+	_box(root, "IoBlock", Vector3(IO_BLOCK_LENGTH, 0.016, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - IO_BLOCK_LENGTH * 0.5, 0.008, back + 0.006), STEEL, 0.4, 0.8)
+	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057, "serial_1": -0.0946, "serial_2": -0.1284, "parallel": -0.1733}
 	for id: String in io_at:
 		var x := IO_KEYBOARD_X + float(io_at[id])
 		var cs := connector(root, id, Vector3(x, 0.002, back), false)
 		# The connector's length along X: a D-sub lies along the edge (long side), a PS/2 is round.
-		var half := (0.0384 if id == "game_port" else cs.x) * 0.5
+		var half := (0.0384 if id == "game_port" else (float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else cs.x)) * 0.5
 		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 - 0.001, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
 
 
@@ -166,6 +170,16 @@ const JACK_MESHES := {
 }
 ## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
 const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
+## The serial ports' DE-9 shell (30.8 x 12.5 mm, 2.2 mm of it standing out): COM1 and COM2 on the board, nothing plugs in them yet.
+const DE9_SIZE := Vector3(0.0308, 0.0125, 0.0022)
+## The parallel port's DB-25 shell (53 x 12.5 mm flange): LPT1, the long one, below COM2.
+const DB25_SIZE := Vector3(0.0530, 0.0125, 0.0022)
+## The connector ids of the board's two serial ports (PcBuild.BOARD_CONNECTORS), and its parallel port.
+const SERIAL_PORTS: Array[String] = ["serial_1", "serial_2"]
+const PARALLEL_PORT := "parallel"
+## Every D-sub the board's back edge carries, by connector id: its shell (the game port's DA-15, the serial ports' DE-9, the parallel port's DB-25).
+const DSUB_ROWS := {"game_port": [8, 7], "serial_1": [5, 4], "serial_2": [5, 4], "parallel": [13, 12]}
+const DSUB_SIZES := {"game_port": DA15_SIZE, "serial_1": DE9_SIZE, "serial_2": DE9_SIZE, "parallel": DB25_SIZE}
 
 
 ## The icon of a connector, a Label3D at `at` on the part, facing -Z with its up along the part's +X (the case's up once seated: a board
@@ -193,9 +207,9 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	root.add_child(holder)
 	var jack: Node3D = null
 	var box := AABB(Vector3(-0.005, -0.005, 0), Vector3(0.010, 0.010, 0.008))
-	if connector_id == "game_port":
+	if DSUB_SIZES.has(connector_id):
 		var mi := MeshInstance3D.new()
-		mi.mesh = _da15_mesh()
+		mi.mesh = _dsub_mesh(DSUB_SIZES[connector_id] as Vector3, DSUB_ROWS[connector_id])
 		jack = mi
 		box = mi.mesh.get_aabb()
 	elif JACK_MESHES.has(connector_id) and ResourceLoader.exists(str(JACK_MESHES[connector_id])):
@@ -227,13 +241,14 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	return box.size
 
 
-## A DA-15: a trapezoid steel shell with its rim, a dark face and 2 x 8 pins. The mouth is on +Z, the flange at z 0.
-static func _da15_mesh() -> ArrayMesh:
-	var w := DA15_SIZE.x
-	var h := DA15_SIZE.y
+## A D-sub of `size` (width, height, depth): the trapezoid shell and two rows of pins at the standard 2.77 mm pitch, `row_pins` a row
+## (a DA-15 is 8 over 7, a DE-9 5 over 4, a DB-25 13 over 12). The mouth is on +Z, the flange at z 0.
+static func _dsub_mesh(size: Vector3, row_pins: Array) -> ArrayMesh:
+	var w := size.x
+	var h := size.y
 	var inset := 0.0036
 	var t := 0.0008
-	var d := DA15_SIZE.z
+	var d := size.z
 	var outer: Array[Vector2] = [Vector2(-w * 0.5, h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(w * 0.5 - inset, -h * 0.5), Vector2(-w * 0.5 + inset, -h * 0.5)]
 	var inner: Array[Vector2] = [Vector2(-w * 0.5 + t, h * 0.5 - t), Vector2(w * 0.5 - t, h * 0.5 - t), Vector2(w * 0.5 - inset - t * 0.6, -h * 0.5 + t), Vector2(-w * 0.5 + inset + t * 0.6, -h * 0.5 + t)]
 	var steel := SurfaceTool.new()
@@ -255,7 +270,7 @@ static func _da15_mesh() -> ArrayMesh:
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_quad(dark, Vector3(inner[1].x, inner[1].y, d * 0.4), Vector3(inner[0].x, inner[0].y, d * 0.4), Vector3(inner[3].x, inner[3].y, d * 0.4), Vector3(inner[2].x, inner[2].y, d * 0.4))
 	for row in 2:
-		var cols := 8 if row == 0 else 7
+		var cols := int(row_pins[row])
 		for c in cols:
 			var px := (float(c) - (cols - 1) * 0.5) * 0.0027
 			var py := 0.0027 * (0.5 if row == 0 else -0.5)

@@ -140,8 +140,9 @@ static func options(build: Dictionary) -> Dictionary:
 	return out
 
 
-## What every motherboard carries on its own back edge.
-const BOARD_CONNECTORS: Array[String] = ["ps2_keyboard", "ps2_mouse", "game_port"]
+## What every motherboard carries on its own back edge: the PS/2 pair, the game port, two 9-pin serial ports (COM1, COM2) and the long
+## 25-pin parallel port (LPT1): drawn and offered, nothing plugs into them yet.
+const BOARD_CONNECTORS: Array[String] = ["ps2_keyboard", "ps2_mouse", "game_port", "serial_1", "serial_2", "parallel"]
 
 
 ## The connectors the build offers on the back panel, by name: the board's own I/O (PS/2 keyboard and mouse, the game
