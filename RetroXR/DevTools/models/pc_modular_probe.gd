@@ -151,6 +151,14 @@ func _run() -> void:
 	await _shot("4_built_front", base + Vector3(0.05, 0.4, 0.8), base + Vector3(0, 0.25, 0))
 	await _shot("5_front_close", base + Vector3(0.0, 0.33, 0.55), base + Vector3(0, 0.29, 0.2))
 	await _shot("6_back", base + Vector3(0.25, 0.3, -0.75), base + Vector3(0, 0.2, -0.2))
+	await _shot("12_inlet_back", base + Vector3(0.0, 0.12, -0.55), base + Vector3(0.05, 0.08, -0.22))
+	await _shot("13_inlet_side", base + Vector3(-0.45, 0.10, -0.12), base + Vector3(0.05, 0.075, -0.19))
+	await _shot("14_io_back", base + Vector3(0.12, 0.27, -0.55), base + Vector3(0.05, 0.27, -0.22))
+	var psu_node := m.get_node("OpenCase/PowerSupply") as Node3D
+	await _shot("15_psu_from_open_side", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
+	psu_node.visible = false
+	await _shot("16_wall_no_psu", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
+	psu_node.visible = true
 	await _shot("7_inside_psu", base + Vector3(-0.55, 0.35, -0.45), base + Vector3(0, 0.1, -0.1))
 	# The loose parts, from behind, as a hand holds them: what each carries on its own back edge or bracket.
 	var board_loose := _part("board_p5")

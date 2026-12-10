@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 440
+const EXPECTED_CASES := 460
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -258,6 +258,39 @@ func _group_gap() -> void:
 			break
 	await _wait(2)
 	_ok(line_out.visible and line_out.enabled, "gap/a sound card brings the line out")
+	# The parts' own connectors are the ones drawn: the case draws none, and its plug zones stand on them.
+	await _wait(40)
+	var holders := m._connector_holders()
+	_ok(holders.has("vga") and holders.has("line_out") and holders.has("ps2_keyboard") and holders.has("game_port"),
+		"gap/the board and the cards bring their own connector models: %s" % str(holders.keys()))
+	_ok((kb as MeshInstance3D).mesh == null, "gap/the case does not draw a PS/2 socket of its own")
+	var zk := m._controller_zones[0] as Node3D
+	var zm := m._controller_zones[1] as Node3D
+	var zg := m._controller_zones[2] as Node3D
+	_ok(zk.global_position.y > zm.global_position.y and zm.global_position.y > zg.global_position.y,
+		"gap/the board's sockets stand keyboard, then mouse, then the game port, from the top")
+	_ok(zk.global_position.y > m.global_position.y + 0.25, "gap/and at the top of the back, not the middle")
+	var fan := m.get_node("Shell/FanGrille") as Node3D
+	_ok(fan.position.x < -0.05, "gap/the fan is on the side of the back wall the board's sockets are not (%.3f)" % fan.position.x)
+	var wall_glyphs := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"].filter(func(n: String) -> bool: return (m.get_node("Back/%s" % n) as Node3D).visible)
+	_ok(wall_glyphs.is_empty(), "gap/the wall draws no icon of its own: %s" % str(wall_glyphs))
+	var kb_holder := holders["ps2_keyboard"] as Node3D
+	var kb_glyph := (kb_holder.get_parent() as Node3D).get_node_or_null("Glyph_ps2_keyboard") as Label3D
+	_ok(kb_glyph != null and kb_glyph.text == TransportGlyphs.glyph("keyboard"), "gap/the board carries its own keyboard icon")
+	var vga_glyph := (holders["vga"] as Node3D).get_parent().get_node_or_null("Glyph_vga") as Label3D
+	_ok(vga_glyph != null and vga_glyph.text == TransportGlyphs.glyph("vga"), "gap/and the video card its own monitor icon")
+	_ok(vga_glyph != null and absf(vga_glyph.global_position.z - (holders["vga"] as Node3D).global_position.z) < 0.004, "gap/on the bracket's face")
+	_ok(not (vga.get_node("VgaJack") as Node3D).visible, "gap/nor a VGA socket inside its zone")
+	var pairs := [[vga, "vga"], [line_out, "line_out"], [m._controller_zones[0], "ps2_keyboard"], [m._controller_zones[1], "ps2_mouse"], [m._controller_zones[2], "game_port"]]
+	for pair: Array in pairs:
+		var zn := pair[0] as Node3D
+		var h := holders.get(pair[1]) as Node3D
+		if h == null:
+			_ok(false, "gap/%s has a connector on a part" % pair[1])
+			continue
+		var d := m.to_local(zn.global_position) - m.to_local(h.global_position)
+		_ok(absf(d.x) < 0.0015 and absf(d.y) < 0.0015, "gap/the %s zone is on its part's connector (off by %.1f, %.1f mm)" % [pair[1], d.x * 1000.0, d.y * 1000.0])
+		_ok(d.z < 0.0 and d.z > -0.012, "gap/and its plug stands %.1f mm out from the flange" % (-d.z * 1000.0))
 	_ok(not m.get_node("Back/DviOut").visible, "gap/a card without DVI leaves the DVI socket off")
 	_eq(m.power_gap(), "", "gap/a board with a processor, memory and a video card is whole: %s" % m.power_gap())
 	var o := m.get_forced_core_options()

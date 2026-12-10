@@ -48,7 +48,8 @@ const DRIVE_FACES := {
 }
 ## The power supply block: 140 x 80 x 140 mm, on the floor against the back wall, under the board and behind the inlet.
 const PSU_SIZE := Vector3(0.14, 0.08, 0.14)
-const PSU_AT := Vector3(0.015, 0.046, -0.146)
+## y 0.049: the mains inlet's housing (y 0.0639..0.0861) stands inside the block with 3 mm to spare, not flush with its top.
+const PSU_AT := Vector3(0.015, 0.049, -0.146)
 ## The shell's own bay plates (tower_mobile.glb): hidden, the drive faces and Blank_<kind> replace them.
 const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 ## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
@@ -57,6 +58,26 @@ const BLANKS := {
 	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.101, 0.0255, 0.003)],
 	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.1455, 0.041, 0.003)],
 }
+
+## The back wall's outer face, where the case used to draw its own connectors and where a part's flange stands now. A plug's
+## zone keeps the standoff it was authored with from here (VGA 7.5 mm proud, the PS/2 sockets 2 mm...).
+const BACK_FACE_Z := -0.2215
+## The case's own connector SOCKETS, which are only zones now: the part's own connector is what is drawn. Back/ node -> [connector
+## the part brings, the silkscreen glyph that names it ("" = none)].
+const FOLLOWED := {
+	"VgaPort": ["vga", ""], "LineOut": ["line_out", ""], "DviOut": ["dvi", ""],
+	"DisplayPortOut": ["displayport", ""], "MiniDisplayPortOut": ["minidisplayport", ""],
+}
+## The PS/2 and game port zones the machine builds (seats 1-3), the same way.
+const FOLLOWED_CONTROLLER := [["ps2_keyboard", ""], ["ps2_mouse", ""], ["game_port", ""]]
+## The silkscreen icons the shell draws on the wall (Back/): the parts carry their own now (PcPartLook.glyph), so these stay hidden.
+const WALL_GLYPHS := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"]
+## The fan in the back wall moves to the other side of it (the board's sockets are at the top, on the board's side): metres along X.
+const FAN_SHIFT_X := -0.09
+## What a zone draws of a socket (the part has the real one): hidden, the zone and its highlight stay.
+const SOCKET_VISUALS := ["VgaJack", "TrsJack", "DviSocket", "DisplayPortSocket", "MiniDisplayPortSocket"]
+## How long after a change the zones keep re-reading the parts' connectors (a part is carried into its seat for a moment).
+const FOLLOW_SECONDS := 1.0
 
 ## The build changed: a part was seated or pulled, or the panel moved.
 signal build_changed
@@ -73,11 +94,15 @@ var _controller_zones: Array = []
 var _av_ports: Array = []
 var _av_legend: Node = null
 var _eject_btn: VRButton = null
+var _authored: Dictionary = {}           # case node -> its pose in this model as authored (before it followed a part's connector)
+var _follow_left := 0.0
 
 
 func _ready() -> void:
 	super._ready()
 	_open_the_case()
+	_hide_case_sockets()
+	_move_fan()
 	_build_seats()
 	_build_panel()
 	get_tree().create_timer(SETTLE_SECONDS).timeout.connect(func() -> void:
@@ -415,6 +440,9 @@ func refresh() -> void:
 	_problems = PcBuild.problems(_build)
 	_apply_faces()
 	_apply_connectors()
+	_follow_connectors()
+	_follow_left = FOLLOW_SECONDS
+	set_process(true)
 	_apply_buttons()
 	print("[PcModular] build: %s -- %s" % [PcBuild.summary(_build),
 		"ready" if _problems.is_empty() else PcBuild.post_message(_problems)])
@@ -498,6 +526,105 @@ func _blank(kind: String) -> MeshInstance3D:
 	add_child(mi)
 	_blanks[kind] = mi
 	return mi
+
+
+## The parts bring their own connectors (PcPartLook.connector), poking out of the back wall, so the case draws none of its own:
+## the shell's PS/2 sockets and the sockets inside the zones are not drawn.
+func _hide_case_sockets() -> void:
+	for node_name: String in WALL_GLYPHS:
+		var lbl := get_node_or_null("Back/%s" % node_name) as Node3D
+		if lbl != null:
+			lbl.visible = false
+	for node_name: String in ["Ps2Keyboard", "Ps2Mouse"]:
+		var mi := get_node_or_null("Back/%s" % node_name) as MeshInstance3D
+		if mi != null:
+			mi.mesh = null
+	for node_name: String in FOLLOWED:
+		var zone := get_node_or_null("Back/%s" % node_name)
+		if zone == null:
+			continue
+		for visual: String in SOCKET_VISUALS:
+			var v := zone.get_node_or_null(visual) as Node3D
+			if v != null:
+				v.visible = false
+
+
+## The fan grille and its hole, to the side of the back wall the board's sockets are not on.
+func _move_fan() -> void:
+	for node_name: String in ["FanGrille", "FanHole"]:
+		var fan := get_node_or_null("Shell/%s" % node_name) as Node3D
+		if fan != null:
+			fan.position.x += FAN_SHIFT_X
+
+
+func _process(delta: float) -> void:
+	_follow_left -= delta
+	if _follow_left <= 0.0:
+		set_process(false)
+		return
+	_follow_connectors()
+
+
+## The connector of each kind the seated parts bring, found by the holder PcPartLook.connector names: the board's first, then the cards'.
+func _connector_holders() -> Dictionary:
+	var out: Dictionary = {}
+	var board_zone := seat("BoardSeat")
+	var board := board_zone.picked_up_object as PcPart if board_zone != null and is_instance_valid(board_zone.picked_up_object) else null
+	if board == null:
+		return out
+	var parts: Array[PcPart] = [board]
+	parts.append_array(board.seated_parts())
+	for part: PcPart in parts:
+		for holder: Node in part.find_children("Port_*", "Node3D", true, false):
+			var id := holder.name.trim_prefix("Port_")
+			if not out.has(id):
+				out[id] = holder
+	return out
+
+
+## The zones a plug seats in stand on the parts' connectors: a connector comes out of the wall
+## where its board or card is, and the case's own sockets follow it rather than being drawn in a second place.
+func _follow_connectors() -> void:
+	if not is_inside_tree():
+		return
+	var holders := _connector_holders()
+	var entries: Array = []
+	for i in _controller_zones.size():
+		if i < FOLLOWED_CONTROLLER.size():
+			entries.append([_controller_zones[i], FOLLOWED_CONTROLLER[i][0]])
+	for node_name: String in FOLLOWED:
+		entries.append([get_node_or_null("Back/%s" % node_name), FOLLOWED[node_name][0]])
+	for entry: Array in entries:
+		var zone := entry[0] as Node3D
+		if zone == null:
+			continue
+		var home := _authored_pose(zone)
+		var holder := holders.get(str(entry[1])) as Node3D
+		var target := home
+		if holder != null:
+			var at := to_local(holder.global_position)
+			target.origin = Vector3(at.x, at.y, at.z + (home.origin.z - BACK_FACE_Z))
+		_place(zone, target)
+
+
+## A node's pose in this model as the scene authored it, remembered the first time it is asked.
+func _authored_pose(node: Node3D) -> Transform3D:
+	if not _authored.has(node):
+		_authored[node] = global_transform.affine_inverse() * node.global_transform
+	return _authored[node]
+
+
+## Put `node` at `pose` (in this model), taking a plug seated in it along.
+func _place(node: Node3D, pose: Transform3D) -> void:
+	var now := global_transform.affine_inverse() * node.global_transform
+	if now.origin.is_equal_approx(pose.origin) and now.basis.is_equal_approx(pose.basis):
+		return
+	var zone := node as XRToolsSnapZone
+	var plug := zone.picked_up_object as Node3D if zone != null and is_instance_valid(zone.picked_up_object) else null
+	var carried := node.global_transform.affine_inverse() * plug.global_transform if plug != null else Transform3D.IDENTITY
+	node.global_transform = global_transform * pose
+	if plug != null:
+		plug.global_transform = node.global_transform * carried
 
 
 ## The back panel offers what the build's board and cards bring.
