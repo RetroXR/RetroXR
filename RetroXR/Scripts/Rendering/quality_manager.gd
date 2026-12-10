@@ -513,6 +513,15 @@ func _run_vrs_probe() -> void:
 		print("[VRSProbe] armed: %s, in %d frames" % [JSON.stringify(cfg), after])
 		for i in after:
 			await get_tree().process_frame
+	# The welcome page stands in front of the player at every launch, and nobody is in the headset to press Done:
+	# every probe run of 2026-12-09 measured the room with a 1.1 m opaque page (and its menu clip) in front of it.
+	# Put away, NOT marked seen (WelcomePanel.put_away), so the player's setting is untouched. "keep_welcome": true
+	# leaves it up.
+	if not bool(cfg.get("keep_welcome", false)):
+		for node in get_tree().root.find_children("*", "Node3D", true, false):
+			if node is WelcomePanel:
+				(node as WelcomePanel).put_away("vrsprobe")
+				print("[VRSProbe] welcome page put away for the measurement")
 	if cfg.has("eye_buffer"):
 		print("[VRSProbe] eye_buffer -> %.2f" % float(cfg["eye_buffer"]))
 		# Applied, never saved: a probe value that outlives the run is a graphics
@@ -964,15 +973,32 @@ func _probe_pso_counts() -> Array[int]:
 		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION))]
 
 
+## The sweep's GPU reads, summed on the render thread (`_probe_read_gpu`).
+var _probe_gpu_sum := 0.0
+var _probe_gpu_n := 0
+
+
 func _probe_average_gpu(rid: RID, frames: int) -> float:
 	# The first frames after a visibility change still carry the old picture.
 	for i in 10:
 		await get_tree().process_frame
-	var total := 0.0
+	# Read on the render thread, as QualityGovernor does: from here the call waits for it every frame
+	# ("causing RenderingServer synchronizations on every frame"), thousands of warnings a sweep on a Quest and
+	# a stall in the very frames being measured.
+	_probe_gpu_sum = 0.0
+	_probe_gpu_n = 0
 	for i in frames:
 		await get_tree().process_frame
-		total += RenderingServer.viewport_get_measured_render_time_gpu(rid)
-	return total / float(frames)
+		RenderingServer.call_on_render_thread(_probe_read_gpu.bind(rid))
+	# The last reads queued run within a frame or two.
+	for i in 3:
+		await get_tree().process_frame
+	return _probe_gpu_sum / float(maxi(_probe_gpu_n, 1))
+
+
+func _probe_read_gpu(rid: RID) -> void:
+	_probe_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	_probe_gpu_n += 1
 
 
 ## Where the process step goes, by script. The engine's own script profiler

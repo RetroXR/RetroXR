@@ -1234,6 +1234,20 @@ tube collar, the time lever, the blinds' rails and wand, cable breakouts, a mod 
 lit group's cost 0.96 / 0.88 -> 0.54 / 0.36 ms. Read that as a few tenths of a millisecond: it is near the sweep's
 noise (the same run's prop-shader step read -0.72 on a baseline that dipped to 9.19).
 
+## Correction: the welcome page was up in every probe run of 2026-12-09
+
+The 2200x1653 surface the traces showed redrawn every third frame (~0.24 ms) was `WelcomePanel`, throttled at 30 a
+second, standing 1.1 m wide in front of the headset: it comes up at every launch and nobody was there to press Done.
+`room_cost_probe --viewports` lists every SubViewport with its size and update mode (the two 2x2 ones drawn each frame
+are the TVs' phosphor buffers while a set is off). A vrsprobe run now puts the page away once armed (not marked seen;
+`"keep_welcome": true` keeps it), and its sweep reads the GPU timer on the render thread, as QualityGovernor does
+(it waited for that thread every frame: 5,000-12,000 warnings a run, now 0). The A/B results above stand (both arms
+had the page); the absolute ones did not. The headset's bedroom without it: baseline 10.3-10.9 ms, **all content
+hidden 4.1 ms** (5.2 with the page), so the room's content is ~6.7 ms; lit StandardMaterial3D (adopt hook in)
+0.35 / 0.89, window glass 0.31. The sweep's noise did not shrink with the sync gone: repeat a step to read a few
+tenths. The boot's two MSAA lines (4x, then the player's off, the same millisecond in QualityManager._ready, before
+anything loads) cost nothing.
+
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
 The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch

@@ -36,6 +36,8 @@ func _ready() -> void:
 	_normal_census()
 	if OS.get_cmdline_user_args().has("--lit"):
 		_lit_census()
+	if OS.get_cmdline_user_args().has("--viewports"):
+		_viewport_census()
 	if not OS.get_cmdline_user_args().has("--no-render"):
 		await _rendered()
 	get_tree().quit(0)
@@ -236,3 +238,19 @@ func _sum(d: Dictionary) -> int:
 	for v in d.values():
 		n += int(v)
 	return n
+
+
+## `--viewports`: every SubViewport, its size, when it redraws, and whether the node it hangs from is visible: an
+## off-screen surface redrawn every few frames showed in a Quest trace (2200x1653, ~0.24 ms a frame) with no name.
+func _viewport_census() -> void:
+	const MODES := ["DISABLED", "ONCE", "WHEN_VISIBLE", "WHEN_PARENT_VISIBLE", "ALWAYS"]
+	for node in get_tree().root.find_children("*", "SubViewport", true, false):
+		var vp := node as SubViewport
+		var holder := vp.get_parent()
+		var shown := "?"
+		if holder is Node3D:
+			shown = str((holder as Node3D).is_visible_in_tree())
+		elif holder is CanvasItem:
+			shown = str((holder as CanvasItem).is_visible_in_tree())
+		print("[probe] V %dx%d  %-19s  holder visible %-5s  3d %s  %s" % [vp.size.x, vp.size.y,
+			MODES[vp.render_target_update_mode], shown, str(not vp.disable_3d), String(get_tree().root.get_path_to(vp)).right(110)])
