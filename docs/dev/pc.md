@@ -232,3 +232,14 @@ with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a 
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
 **The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zone`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
 
+## The CD-ROM drive is a part of its own (2026-12-10)
+
+The case is dumb: a drive carries its own model, the case draws nothing of it. A CD-ROM part (`PcPartLook._cd_drive`) wears the beige
+faceplate cut round the tray's opening (`CD_HOLE_*`), the lamp (`Busy`), the headphone jack, the volume wheel, the vents, the anchor the
+EJECT key stands at (`EjectButtonAnchor`) and its tray (`TrayRig/Tray`, the RETRO XR `tray_mobile.glb` at `CD_TRAY_REST`, flush with
+the plate). A loose drive therefore shows its tray in the opening, with no dark hole (the old `Opening` and `PcPart._dress_opening` are
+gone for the CD). The machine's own tray code (`SystemTray`/`MediaTray`) needs a stable `TrayPivot` at build time and slides it, so the
+case keeps that pivot as an invisible CARRIER (the disc rides on it; the shell's `DriveCD*` faces and its `Tray` stay hidden) and
+`_sync_cd_drive()` puts a `RemoteTransform3D` (`CdTrayFollow`) under it that moves the seated part's `TrayRig`; a drive taken out has
+its rig put back at rest, and EJECT is placed at the part's anchor. Not done: a CD drive in the spare bay (no tray logic there).
+
