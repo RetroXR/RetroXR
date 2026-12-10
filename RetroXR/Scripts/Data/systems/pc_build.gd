@@ -107,6 +107,9 @@ static func options(build: Dictionary) -> Dictionary:
 		else:
 			out["dosbox_pure_cycles"] = cycles
 			out["dosbox_pure_cycles_max"] = "none"
+	# The core's own start-menu setting "exit emulator immediately after auto started game ends": a Windows shutdown, or a
+	# game that was started by itself, ends the run (the room switches the PC off) instead of leaving the core's menu on screen.
+	out["dosbox_pure_menu_time"] = "0"
 	out["dosbox_pure_memory_size"] = memory_option(memory_mb(build))
 	var video := ""
 	var voodoo_mb := 0

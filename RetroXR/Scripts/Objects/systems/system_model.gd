@@ -507,6 +507,12 @@ func drive_slots() -> bool:
 	return false
 
 
+## True where the machine switches itself off when its core asks to quit (the PC: Windows shut down, a game ended, with the
+## start menu pinned to exit). A console's core quitting is a crash or a menu choice and keeps the old behaviour.
+func powers_off_on_core_quit() -> bool:
+	return false
+
+
 ## The second drive's snap zone (the PC's floppy), or null.
 func floppy_zone() -> XRToolsSnapZone:
 	return null

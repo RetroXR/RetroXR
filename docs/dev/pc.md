@@ -411,3 +411,21 @@ the name from a stub (logged when the stub is written: `[PcBoot] stub stamped ..
 changes the hash, as it does in the core. `pc_boot_tests stub/`. The data in older `-HASH.sav` files of other stamps is not
 recoverable by this, only by renaming a file to the current name. Still true: **the second hard disk OBJECT is mounted by nothing**
 (a blank disk waits for an install that makes its image; only the first disk is the OS image); making it a real D: is not built.
+
+### The PC switches itself off when Windows is shut down or the game ends (2026-12-10)
+
+Before, DOSBox Pure's own screen stayed up after "It's now safe to turn off your computer" or a game's exit (`Z:PUREMENU -FINISH`, the
+start menu again), and the machine looked hung. Two halves, both needed:
+
+1. **The core exits on its own:** `PcBuild.options` pins `dosbox_pure_menu_time = 0` ("exit emulator immediately after auto started
+   game ends"). In the core's `Menu::Run` (dosbox_pure_osd.h) `-FINISH` with `menu_time` 0..98 and an auto-started game (`runsoloexe`
+   or `DBP_Run::autoboot.use` -- our `AUTOBOOT.DBP` OS boot is the latter) sets `first_shell->exit`, and `retro_run` then answers
+   `RETRO_ENVIRONMENT_SHUTDOWN` (dosbox_pure_libretro.cpp, `DBPSTATE_EXITED`). A Windows shutdown is `DBP_OnBIOSPoweroff` -> `-FINISH`,
+   so it takes the same road; a Windows RESTART is `DBP_OnBIOSReboot` and does not. **A DOS disc with several programs still shows the
+   core's menu** (it is a menu, not an auto-started game); only an unambiguous start ends the run.
+2. **The room hears it:** libretro-godot's `Wrapper::Shutdown` (the SHUTDOWN env call) used to stop the thread and tell nobody, so the
+   machine stayed `is_powered_on` over a dead core. It now emits `Libretro.core_shutdown` (deferred, before the stop is signalled);
+   `RetroSystem._on_core_shutdown` calls `power_off()` where the model says `powers_off_on_core_quit()` (the PC only; a console whose
+   core quits keeps the old behaviour). A library built before the signal exists logs `[RetroSystem] this libretro-godot build has no
+   core_shutdown signal` and the PC hangs on the core's screen as before -- **rebuild the extension (every platform) for it**.
+   `pc_modular_tests quit/`, `pc_build_tests options/`. A real Windows 98 shutdown and a real game's exit are OWED (no real core was run).

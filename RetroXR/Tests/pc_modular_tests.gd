@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 559
+const EXPECTED_CASES := 564
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -48,6 +48,8 @@ func _ready() -> void:
 	if _want("drives"):
 		_group_drives_pure()
 		await _group_drives()
+	if _want("quit"):
+		await _group_quit()
 	if _want("save"):
 		_group_save()
 		await _group_roundtrip()
@@ -225,6 +227,20 @@ func _group_drives_pure() -> void:
 
 
 ## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.
+## The core asking to quit (Windows shut down, the game ended) switches the PC off; a console's model keeps its old behaviour.
+func _group_quit() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	_ok(m.powers_off_on_core_quit(), "quit/the PC's model switches the machine off when its core quits")
+	_ok(not RetroSystemModel.new().powers_off_on_core_quit(), "quit/any other model keeps the machine on")
+	sys.is_powered_on = true
+	sys._on_core_shutdown()
+	_ok(not sys.is_powered_on, "quit/the core's quit powers the PC off")
+	sys._on_core_shutdown()
+	_ok(not sys.is_powered_on, "quit/a second one with the PC already off is harmless")
+	_eq(PcBuild.options({"board": "board_486", "cards": []}).get("dosbox_pure_menu_time"), "0", "quit/the core is pinned to exit when the game ends, not to show its menu")
+
+
 func _group_drives() -> void:
 	var sys := await _pc("dos")
 	var m := _model(sys)
