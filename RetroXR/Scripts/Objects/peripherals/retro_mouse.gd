@@ -107,6 +107,8 @@ var _pending_port_restore: Dictionary = {}
 # Hold state
 var _holding_ctrl: XRController3D = null
 var _desktop_held := false
+## The desktop crosshair is on this mouse (highlighted): a toggle key gives its computer the keyboard and mouse without picking it up.
+var _aimed := false
 
 # Sticky-surface state
 var _stuck := false
@@ -155,6 +157,7 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
+	highlight_updated.connect(func(_p: Variant, on: bool) -> void: _aimed = on)
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
 	# No VR drop row: in VR the mouse lets go on a plain grip release. The
@@ -262,6 +265,12 @@ func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 		_desktop_held = true
 		if _connected_system != null and AppPrefs.pc_auto_capture:
 			PcCapture.begin(_connected_system, self, "mouse grabbed")
+
+
+## Aimed at, not held, and the toggle key came: the computer it is plugged into takes the real keyboard and mouse.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not _desktop_held and PcCapture.aimed_toggle(_connected_system, self, _aimed, event as InputEventKey):
+		get_viewport().set_input_as_handled()
 
 
 func _on_dropped_signal(_pickable: Node3D) -> void:

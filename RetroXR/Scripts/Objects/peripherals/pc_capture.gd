@@ -41,6 +41,17 @@ static func is_toggle_key(keycode: int) -> bool:
 	return TOGGLE_KEYS.has(keycode)
 
 
+## A keyboard or mouse plugged into a computer, aimed at (highlighted by the desktop crosshair, NOT in the hand), takes the toggle key
+## as the keyboard and mouse of that computer, the way an arcade panel is attached to by aiming at it: nothing to pick up. True when
+## the key was taken. `device` is the one aimed at; a capture already running is the hub's.
+static func aimed_toggle(system: Object, device: Node, aimed: bool, key: InputEventKey) -> bool:
+	if not aimed or key == null or not key.pressed or key.is_echo() or not is_toggle_key(key.keycode):
+		return false
+	if system == null or not eligible(system) or is_on(system):
+		return false
+	return begin(system, device, "aimed at + toggle key")
+
+
 ## `holder` took the PC in its hand. Returns whether the capture is on for it now.
 static func begin(system: Object, holder: Node, why := "grab") -> bool:
 	if not eligible(system):

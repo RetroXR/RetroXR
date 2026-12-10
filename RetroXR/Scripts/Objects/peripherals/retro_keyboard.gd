@@ -107,6 +107,8 @@ var device_type: int = RETRO_DEVICE_KEYBOARD
 var _connected_system: RetroSystem = null
 ## Held by the desktop hand (not a controller): what lets a PC take the real keyboard (PcCapture).
 var _desktop_held := false
+## The desktop crosshair is on this board (highlighted): a toggle key gives its computer the keyboard and mouse without picking it up.
+var _aimed := false
 var _port_index: int = -1
 
 
@@ -183,6 +185,7 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
+	highlight_updated.connect(func(_p: Variant, on: bool) -> void: _aimed = on)
 	_build_layout()
 	_build_keys()
 	for led_name: String in LED_NAMES:
@@ -801,6 +804,11 @@ func _send_key(keycode: int, down: bool) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or key.is_echo():
+		return
+
+	# Aimed at and not held: the same toggle key hands the computer the real keyboard and mouse.
+	if not _desktop_held and PcCapture.aimed_toggle(_connected_system, self, _aimed, key):
+		get_viewport().set_input_as_handled()
 		return
 
 	# On a PC the toggle keys (re)start the PC capture; the keys it is already running on are

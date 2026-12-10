@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 166
+const EXPECTED_CASES := 176
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -348,6 +348,27 @@ func _group_capture() -> void:
 	_ok(PcCapture.is_on(sys) == false, "capture/exit with a freed holder still ends it")
 	_ok(PcCapture.is_toggle_key(KEY_F3) and PcCapture.is_toggle_key(KEY_SCROLLLOCK)
 		and not PcCapture.is_toggle_key(KEY_A), "capture/F3 and Scroll Lock are the toggle keys")
+	# Aimed at, not held: a toggle key takes the keyboard and mouse of the computer it is plugged into.
+	var kb2 := FakeKeyboard.new()
+	add_child(kb2)
+	_ok(not PcCapture.aimed_toggle(sys, kb2, false, _ev(KEY_F3, true)), "aim/not aimed at, the toggle key does nothing")
+	_ok(not PcCapture.is_on(sys), "aim/and no capture began")
+	_ok(not PcCapture.aimed_toggle(sys, kb2, true, _ev(KEY_A, true)), "aim/aimed at, an ordinary key is not the toggle")
+	_ok(not PcCapture.aimed_toggle(sys, kb2, true, _ev(KEY_F3, false)), "aim/a key coming up is not the toggle")
+	var echo := _ev(KEY_F3, true)
+	echo.echo = true
+	_ok(not PcCapture.aimed_toggle(sys, kb2, true, echo), "aim/an auto-repeat is not the toggle")
+	_ok(PcCapture.aimed_toggle(sys, kb2, true, _ev(KEY_F3, true)), "aim/aimed at, F3 gives the computer the keyboard and mouse")
+	_ok(PcCapture.is_on(sys), "aim/the capture is on with nothing picked up")
+	_ok(not PcCapture.aimed_toggle(sys, kb2, true, _ev(KEY_SCROLLLOCK, true)), "aim/a capture already running is the hub's: no second begin")
+	PcCapture.exit(sys, "cleanup")
+	_ok(PcCapture.aimed_toggle(sys, kb2, true, _ev(KEY_SCROLLLOCK, true)), "aim/Scroll Lock does it too")
+	PcCapture.exit(sys, "cleanup")
+	var plain := NotAComputer.new()
+	add_child(plain)
+	_ok(not PcCapture.aimed_toggle(plain, kb2, true, _ev(KEY_F3, true)), "aim/not on a machine that is not a computer")
+	plain.queue_free()
+	kb2.queue_free()
 	PcCapture.clear()
 	sys.queue_free()
 	mouse.queue_free()
