@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 82
+const EXPECTED_CASES := 84
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -74,6 +74,10 @@ func _group_screen() -> void:
 	var lines: Array[String] = ["one", "two", "three"]
 	screen.start(lines, 0.05, 0.1)
 	_ok(screen.texture() != null, "screen/it has a picture to hand over")
+	var logo := screen.logo_rect()
+	_ok(logo.size.x > 0.0 and is_equal_approx(logo.end.x, float(PreCoreScreen.SIZE.x) - PreCoreScreen.LOGO_MARGIN) and is_equal_approx(logo.position.y, PreCoreScreen.LOGO_MARGIN),
+		"screen/the logo is in the top right corner: %s" % logo)
+	_ok(logo.end.y < float(PreCoreScreen.SIZE.y) / 2.0 and logo.position.x > float(PreCoreScreen.SIZE.x) * 0.7, "screen/and it is small, clear of the text")
 	_eq(screen.lines_shown(), 0, "screen/nothing is typed yet")
 	screen._process(0.06)
 	_eq(screen.lines_shown(), 2, "screen/lines come one every step")

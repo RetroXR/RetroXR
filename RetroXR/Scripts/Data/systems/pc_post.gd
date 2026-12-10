@@ -32,7 +32,7 @@ static func media_name(path: String) -> String:
 ## `disks`: one description per hard disk seated (a PcPost.disk_label). `media`: media_name().
 static func lines(build: Dictionary, disks: Array, media: String, date_text := "") -> Array[String]:
 	var out: Array[String] = []
-	out.append("RetroXR Modular BIOS v1.0, An Energy Star Ally")
+	out.append("RetroXR Modular BIOS v1.0, A Past Loss Preventer Ally")
 	out.append("Copyright (C) 1984-2000, RetroXR")
 	out.append("")
 	var board := str(build.get("board", ""))
