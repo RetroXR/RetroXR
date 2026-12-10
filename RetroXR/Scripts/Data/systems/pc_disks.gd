@@ -155,6 +155,40 @@ static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictiona
 	return manifest
 
 
+## A staged disk that is not in the core's system folder but at `path` (a companion: see stage_companion). Written to the manifest so a
+## crash finds it where it was left.
+static func staged_path(system_dir: String, entry: Dictionary) -> String:
+	var path := str(entry.get("path", ""))
+	return path if not path.is_empty() else system_dir.path_join(str(entry.get("name", "")))
+
+
+## A SECOND hard disk, made the machine's D: (docs/dev/pc.md, "The second disk"): dosbox_pure mounts a file named `<content path>.img`
+## as the third IDE drive of an OS it boots (dosbox_pure_run.h BootOS), where it otherwise puts the writable virtual disk of the
+## content. So the disk's file goes to `target` for the run, like a staged one goes into the system folder, and comes home with the
+## others (restore reads the entry's path). A file already at `target` is set aside by name, never overwritten. Returns true when the
+## disk is in place; the manifest (already staged by stage()) gains the entry and is written again.
+static func stage_companion(system_dir: String, disks_dir: String, id: String, target: String, manifest: Dictionary) -> bool:
+	var from := disk_path(disks_dir, id)
+	if not FileAccess.file_exists(from):
+		push_error("[PcDisk] disk %s has no file to mount as the second disk (%s)" % [id, from])
+		return false
+	if FileAccess.file_exists(target):
+		var aside := _free_name(target.get_base_dir(), target.get_file().get_basename() + " (found)", target.get_extension())
+		print("[PcDisk] %s was already there: kept as %s" % [target.get_file(), aside])
+		if DirAccess.rename_absolute(target, target.get_base_dir().path_join(aside)) != OK:
+			push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [target, id])
+			return false
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var err := DirAccess.rename_absolute(from, target)
+	if err != OK:
+		push_error("[PcDisk] cannot move %s to %s (error %d): disk %s is not mounted this run" % [from, target, err, id])
+		return false
+	(manifest["staged"] as Array).append({"id": id, "name": target.get_file(), "path": target})
+	_write_manifest(system_dir, manifest)
+	print("[PcDisk] disk %s is the second disk (D:): %s -> %s" % [id, from, target])
+	return true
+
+
 ## After a run: every staged disk goes home. A disk the core still holds open (Windows will not move an open file) is
 ## reported in `left`, and tried again by the caller. Returns {back: [id], left: [id]}.
 static func restore(system_dir: String, disks_dir: String, manifest: Dictionary) -> Dictionary:
@@ -163,13 +197,13 @@ static func restore(system_dir: String, disks_dir: String, manifest: Dictionary)
 	for entry: Variant in manifest.get("staged", []):
 		var e := entry as Dictionary
 		var id := str(e.get("id", ""))
-		var from := system_dir.path_join(str(e.get("name", "")))
+		var from := staged_path(system_dir, e)
 		var to := disk_path(disks_dir, id)
 		if not FileAccess.file_exists(from):
 			print("[PcDisk] disk %s is not in the core's folder any more: nothing to bring back" % id)
 			continue
 		if FileAccess.file_exists(to):
-			push_error("[PcDisk] %s already exists: disk %s stays in the core's folder as %s" % [to, id, from.get_file()])
+			push_error("[PcDisk] %s already exists: disk %s stays where it is as %s" % [to, id, from])
 			continue
 		if DirAccess.rename_absolute(from, to) == OK:
 			back.append(id)

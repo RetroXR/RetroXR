@@ -409,8 +409,8 @@ and the same bytes come out every run, so the virtual disk keeps its name. The s
 `-C07F9BFC.sav` the owner's last D: was saved under: that D: comes back with the next start. `PcBoot.virtual_disk_save_name` computes
 the name from a stub (logged when the stub is written: `[PcBoot] stub stamped ... saved as ...`); a changed `bootos_dfreespace`
 changes the hash, as it does in the core. `pc_boot_tests stub/`. The data in older `-HASH.sav` files of other stamps is not
-recoverable by this, only by renaming a file to the current name. Still true: **the second hard disk OBJECT is mounted by nothing**
-(a blank disk waits for an install that makes its image; only the first disk is the OS image); making it a real D: is not built.
+recoverable by this, only by renaming a file to the current name. (Superseded 2026-12-10, below: **the second hard disk object is now the D:**, and the virtual disk of the stub is not made while it is
+mounted.)
 
 ### The PC switches itself off when Windows is shut down or the game ends (2026-12-10)
 
@@ -441,3 +441,31 @@ parallel port (`PcPartLook.IO_ROW_Y`); the column along X is as long as before. 
 offers them, but **nothing plugs into them yet and the case's back wall has no zone for them**: they are put there for the serial/parallel
 devices to come (a mouse, a modem, a printer). No `Connectors` kind exists for their plugs; add one (not the Atari `de9_controller`) when the
 first device is built. `pc_modular_tests serial/`.
+
+### The second disk is a real D: (2026-12-10)
+
+A case with two hard disk objects ran with the second one mounted by nothing: only the system disk (C:) reached the core, and the "D:" the
+owner saw in Windows was the content's writable VIRTUAL disk. Now, on a run of the boot stub (an installed system, `PcBoot`), **the first
+seated disk that is not the one with the system is the machine's second hard disk** (`PcDiskStorage._second_disk`).
+
+- **How the core takes it:** `dosbox_pure_run.h` `BootOS` mounts a file named `<content path>.img` (here `RetroXR PC Boot.zip.img`, beside the
+  stub, `PcBoot.companion_path`) as the machine's THIRD IDE drive -- `imageDiskList['E']`, the secondary master (ide.cpp
+  `IDE_SetupControllers`: C is the primary master, D (empty) is where the CD-ROM goes, E the secondary master) -- and, only when that mount
+  fails, makes the content's virtual disk there instead. A `.vhd` is read by the same constructor as the OS image (a sparse VHD is found by
+  its footer), so the disk object's own file goes there unchanged. Windows 98 therefore sees HD1 = C:, HD2 = **D:**, and the CD-ROM after
+  them (E:): hard disks get their letters before CD-ROMs, as on a real PC. (The system disk keeps the primary master; the CD stays on
+  the primary slave, which Windows 9x needs -- the core's comment: a hard disk on the slave would hide it.)
+- **The file moves, as the others do** (`PcDisks.stage_companion`): `<data root>/pc_disks/<id>.vhd` goes to `<stub>.img` for the run and
+  comes home with the others after the stop (`restore` reads the manifest entry's `path`; `recover` finds it after a crash). A file already at
+  that path is set aside as `... (found).img`, never overwritten. The disk is NOT staged into the core's system folder as well (the core would list it as
+  an OS to boot). A run on a disc (an install) has no stub to carry it: every disk is staged as before.
+- **A blank second disk is made by RetroXR** (`PcBlankDisk`): a dynamic VHD of 1 GB (1023.75 MB, whole cylinders) with one FAT16 partition
+  from sector 63, formatted, so Windows has a drive to give a letter to the moment it boots; only the first 2 MiB block is stored, so the file
+  is ~2 MB until something is written. FAT16 stops at 2000 MB here (65524 clusters of 32 KB). Read back by the core's own rules in `pc_blank_disk_tests`;
+  **checked once with qemu-img (`info`, `convert` to raw), sfdisk (one 0x0E partition at 63), fsck.fat (no errors, 65501 clusters of 16 KB) and
+  mtools (a file copied in and read out)**, on 32 / 512 / 1024 / 2000 MB. Never over a file that exists.
+- **What changes for the owner:** the old virtual D: (`RetroXR PC Boot-C07F9BFC.sav`) is not mounted while a second disk is in the case -- its
+  file stays where it is untouched and comes back when the second disk is taken out. Windows asks for its drivers the first time it
+  sees the new drive. The sticker of the second disk reads "1024 MB" after its first run.
+- **Not verified:** a real Windows 98 boot with two disks (the core's CHS geometry from our boot sector, the IDE detection, a write to D: that
+  survives the stop). `pc_boot_tests second/`, `pc_blank_disk_tests`.

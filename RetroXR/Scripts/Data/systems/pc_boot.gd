@@ -60,6 +60,13 @@ static func stub_path(core_root: String) -> String:
 	return core_root.path_join("temp").path_join("%s.zip" % STUB_NAME)
 
 
+## The file the core mounts as the machine's second hard disk (D: in Windows) when it boots an OS: `<content path>.img`, written as
+## `dbp_content_path + ".img"` in dosbox_pure_run.h BootOS. It must be a hard disk image (a VHD the core reads is one); when it is
+## there the content's own virtual disk is NOT made.
+static func companion_path(stub: String) -> String:
+	return stub + ".img"
+
+
 ## The save the core reads for that content.
 static func save_path(save_dir: String) -> String:
 	return save_dir.path_join("%s.pure.zip" % STUB_NAME)
