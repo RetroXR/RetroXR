@@ -483,22 +483,36 @@ func has_drive(kind: String) -> bool:
 	return drive_part(kind) != null
 
 
-## The front: a seated drive shows the shell's own face, a missing one a blank plate.
+## The case is dumb: the floppy drives bring their own face and controls (PcPart / PcPartLook), so the shell's floppy faces, levers and
+## buttons are never shown. A missing drive is a blank plate.
+const SHELL_FLOPPY_PARTS := ["Drive35", "Drive35Door", "Drive35Led", "Drive35Eject", "Drive525", "Drive525Led", "Drive525Lever"]
+
+
+## No eject button or latch of the case's own: the drive parts carry them.
+func _build_floppy_controls() -> void:
+	pass
+
+
+## The front: a seated CD drive shows the shell's own face (its tray is the case's), a missing drive a blank plate.
 func _apply_faces() -> void:
 	var shell := get_node_or_null("Shell")
+	if shell != null:
+		for node_name: String in SHELL_FLOPPY_PARTS:
+			var f := shell.find_child(node_name, true, false) as Node3D
+			if f != null:
+				f.visible = false
 	for kind: String in DRIVE_FACES:
 		var present := has_drive(kind)
+		if kind != "cd":
+			_blank(kind).visible = not present
+			continue
 		for node_name: String in DRIVE_FACES[kind]:
 			var n := shell.find_child(node_name, true, false) as Node3D if shell != null else null
 			if n != null:
 				n.visible = present
-		if kind == "cd":
-			_tray_pivot.visible = present
-		if kind == "floppy35" and _eject35 != null:
-			_eject35.set_active(present)
-		if kind == "floppy525" and _latch525 != null:
-			_latch525.set_active(present)
+		_tray_pivot.visible = present
 		_blank(kind).visible = not present
+	_sync_floppy_zone()
 	_dress_floppy_slot()
 	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
 	if cd_led != null:
@@ -728,6 +742,7 @@ func also_takes_media_of() -> Array:
 
 
 var _floppy_zone: XRToolsSnapZone = null
+var _floppy_drive_there := true
 
 
 ## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it). It
@@ -736,28 +751,65 @@ func _pop_of(is_525: bool) -> float:
 	return maxf(0.0, (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 - FLOPPY_OUT_M)
 
 
+## The floppy drive that takes this platform's disks: the drive part of the right size in its own bay or in the spare one. The CASE
+## decides nothing about it; a drive is where it is seated.
+func floppy_drive() -> PcPart:
+	var kind := "floppy525" if MediaDimensions.uses_floppy_525(_host_systemid()) else "floppy35"
+	var main := drive_part(kind)
+	if main != null:
+		return main
+	var extra := seat(EXTRA_SEAT)
+	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
+	return part if part != null and part.kind() == kind else null
+
+
+## The disk slot is the DRIVE's mouth: the zone stands at the seated floppy drive's own height wherever it is, and takes nothing
+## where there is no drive.
+func _sync_floppy_zone() -> void:
+	if _floppy_zone == null:
+		return
+	var drive := floppy_drive()
+	var has := drive != null
+	if has:
+		var at := to_local(drive.global_position)
+		var t := _floppy_zone.transform
+		t.origin.x = at.x
+		t.origin.y = at.y
+		_floppy_zone.transform = t
+	# Only a drive coming or going switches the slot: an eject keeps it shut until a hand has the disk.
+	if has != _floppy_drive_there:
+		_floppy_drive_there = has
+		_floppy_zone.enabled = has
+		print("[PcModular] floppy drive %s: its slot is %s" % ["seated" if has else "gone", "open" if has else "shut"])
+
+
 ## What the floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
-## the disk is what stands in it, and that is dark (the shell's door is pushed aside by it). The same for a drive part's own face.
+## the disk is what stands in it, and that is dark. A drive part's own face is all there is: the case draws no floppy.
 func _dress_floppy_slot() -> void:
-	var is_525 := MediaDimensions.uses_floppy_525(_host_systemid())
 	var has_disk := _floppy_zone != null and is_instance_valid(_floppy_zone.picked_up_object)
 	var shade := Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = shade
 	mat.roughness = 0.7
-	var shell := get_node_or_null("Shell")
-	var face := "Drive525" if is_525 else "Drive35"
-	var mi := shell.find_child(face, true, false) as MeshInstance3D if shell != null else null
-	if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 1:
-		mi.set_surface_override_material(1, mat)
-	var door := shell.find_child("Drive35Door", true, false) as Node3D if shell != null else null
-	if door != null and not is_525:
-		door.visible = has_drive("floppy35") and not has_disk
-	var part := drive_part("floppy525" if is_525 else "floppy35")
+	var part := floppy_drive()
 	var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
 	if opening != null:
 		opening.material_override = mat
 	print("[PcModular] floppy drive mouth: %s" % ("a disk in it" if has_disk else "empty"))
+
+
+## A drive part's button was pressed: a floppy drive's eject (the 3.5 in button, the 5.25 in latch) -- the same path a hand pulling the disk
+## takes, then the disk is left half out for a hand to take.
+func drive_button_pressed(kind: String) -> void:
+	if kind == "floppy35" or kind == "floppy525":
+		_on_floppy_eject(kind == "floppy525")
+
+
+## The 5.25 in latch turns on the drive part itself.
+func _turn_latch(open: bool) -> void:
+	var drive := floppy_drive()
+	if drive != null and drive.kind() == "floppy525":
+		drive.turn_latch(open)
 
 
 func configure_cartridge_slot(slot: Node3D) -> void:
