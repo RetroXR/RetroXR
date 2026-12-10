@@ -87,6 +87,10 @@ static func post_message(problem_list: Array[String]) -> String:
 	return "" if problem_list.is_empty() else "POST: " + ", ".join(PackedStringArray(problem_list))
 
 
+## From this many cycles a millisecond a processor is run "auto, limited to it" and not at a fixed rate (the Pentium II and III).
+const FIXED_CYCLES_MAX := 200000
+
+
 ## The core options the build pins. Empty for a build with no board (the classic tower). Every option
 ## an installed part is silent about is pinned to its OFF value, so a card pulled between runs takes
 ## its hardware with it (the saved option file would otherwise keep it).
@@ -97,7 +101,16 @@ static func options(build: Dictionary) -> Dictionary:
 	var cpu := str(build.get("cpu", ""))
 	if not cpu.is_empty():
 		out["dosbox_pure_cpu_type"] = str(PcPartCatalog.field(cpu, "cpu_type", "auto"))
-		out["dosbox_pure_cycles"] = str(PcPartCatalog.field(cpu, "cycles", "auto"))
+		var cycles := str(PcPartCatalog.field(cpu, "cycles", "auto"))
+		if cycles.is_valid_int() and int(cycles) >= FIXED_CYCLES_MAX:
+			# A fixed 500000 cycles a millisecond is a promise the host has to keep: it cannot on a slower machine or under the
+			# interpreter (SELinux pin), and the guest then runs behind its own clock -- Windows lags, the sound breaks up. "auto"
+			# with this as its LIMIT runs as fast as the host allows, up to what the processor was.
+			out["dosbox_pure_cycles"] = "auto"
+			out["dosbox_pure_cycles_max"] = cycles
+		else:
+			out["dosbox_pure_cycles"] = cycles
+			out["dosbox_pure_cycles_max"] = "none"
 	out["dosbox_pure_memory_size"] = memory_option(memory_mb(build))
 	var video := ""
 	var voodoo_mb := 0
