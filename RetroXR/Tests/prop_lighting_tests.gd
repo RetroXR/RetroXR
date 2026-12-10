@@ -275,6 +275,36 @@ func _ready() -> void:
 		and prop_code.find("mat3(v_world_tangent, v_world_binormal, n)") > prop_code.rfind("#ifndef NO_NORMAL_MAP"),
 		"tangents/the shader guards its varyings, its vertex writes and its normal map")
 
+	# An override its owner OFFERS (CartridgeColor's plain shell colour) goes on the bake like a mesh material, and a
+	# repaint offered again is translated afresh; one nobody offered stays the object's own.
+	var shell := _mesh(StandardMaterial3D.new())
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.8, 0.1, 0.1)
+	shell.set_surface_override_material(0, paint)
+	PropLighting.offer(shell, 0)
+	room.add_child(shell)
+	await get_tree().process_frame
+	var painted_mat := shell.get_surface_override_material(0) as ShaderMaterial
+	_ok(painted_mat != null and painted_mat.get_shader_parameter("albedo_color") == Color(0.8, 0.1, 0.1),
+		"adopt/an offered override arriving with its mesh is on the bake, in its colour")
+	paint.albedo_color = Color(0.1, 0.2, 0.9)
+	shell.set_surface_override_material(0, paint)
+	PropLighting.offer(shell, 0)
+	var repainted := shell.get_surface_override_material(0) as ShaderMaterial
+	_ok(repainted != null and repainted.get_shader_parameter("albedo_color") == Color(0.1, 0.2, 0.9),
+		"adopt/a repaint offered again is translated at once, in the new colour")
+	_ok(led.get_active_material(0) == led_mat, "adopt/an override nobody offered stays the object's own")
+	room.remove_child(shell)
+	_ok(shell.get_surface_override_material(0) == paint, "adopt/leaving the room puts the painted material back")
+	shell.free()
+	var tile_shell := _mesh(StandardMaterial3D.new())
+	var tile_paint := StandardMaterial3D.new()
+	tile_shell.set_surface_override_material(0, tile_paint)
+	shelf.add_child(tile_shell)
+	PropLighting.offer(tile_shell, 0)
+	await get_tree().process_frame
+	_ok(tile_shell.get_surface_override_material(0) == tile_paint, "adopt/an offer under a menu tile stage is not taken")
+
 	room.remove_child(spawned)
 	_ok(spawned.get_surface_override_material(0) == null, "leaving room restores source material")
 	room.add_child(spawned)

@@ -11,7 +11,11 @@ func _ready() -> void:
 			scene = arg.trim_prefix("--room=")
 	print("[probe] room %s" % scene)
 	_room = (load(scene) as PackedScene).instantiate()
-	add_child(_room)
+	# The room as the CURRENT SCENE, as the game has it: restored objects are parented to it, and PropLighting
+	# converts only what is under the room (under this probe node instead, nothing restored was converted).
+	get_tree().root.add_child.call_deferred(_room)
+	await get_tree().process_frame
+	get_tree().current_scene = _room
 	for i in 30:
 		await get_tree().process_frame
 	var waited := 0
@@ -30,6 +34,8 @@ func _ready() -> void:
 		print("[probe] G %s|%d|%d|%d|%d" % [k, g.tris, g.draws, g.shadow, g.inst])
 	print("[probe] TOTAL visible tris=%d draws=%d shadow_draws=%d hidden_tris=%d" % [tot.tris, tot.draws, tot.shadow_draws, tot.hidden_tris])
 	_normal_census()
+	if OS.get_cmdline_user_args().has("--lit"):
+		_lit_census()
 	if not OS.get_cmdline_user_args().has("--no-render"):
 		await _rendered()
 	get_tree().quit(0)
@@ -169,3 +175,64 @@ func _walk(n: Node, groups: Dictionary, tot: Dictionary) -> void:
 				tot.hidden_tris += tris
 	for c in n.get_children():
 		_walk(c, groups, tot)
+
+
+## `--lit` (with `--shell-unshaded`, the headset's lighting path): every visible surface still on a LIT material once
+## PropLighting has converted what it will, by object, with what kept it lit (QualityManager's census reasons).
+func _lit_census() -> void:
+	var by_owner := {}
+	var reasons := {}
+	var total := 0
+	for node in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i) as BaseMaterial3D
+			if m == null or m.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL:
+				continue
+			var r: Array[String] = []
+			if PropLighting.skipped(mi): r.append("skip_meta")
+			if mi.material_override != null: r.append("material_override")
+			if mi.get_surface_override_material(i) != null: r.append("surface_override")
+			if not (mi.layers & 1): r.append("layer")
+			if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: r.append("transparency")
+			if m.cull_mode == BaseMaterial3D.CULL_FRONT: r.append("cull_front")
+			if m.no_depth_test: r.append("no_depth_test")
+			if m.depth_draw_mode != BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY: r.append("depth_draw")
+			if m.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: r.append("filter")
+			if not m.texture_repeat: r.append("repeat")
+			if m.uv1_triplanar or m.uv2_triplanar: r.append("triplanar")
+			if m.vertex_color_use_as_albedo: r.append("vertex_color")
+			if m.emission_enabled: r.append("emission")
+			if m.grow: r.append("grow")
+			if m.next_pass != null: r.append("next_pass")
+			var why := "+".join(r) if not r.is_empty() else "(none)"
+			var who := _key(mi).replace("spawned/", "")
+			var owner_row: Dictionary = by_owner.get(who, {})
+			var leaf := "%s [%s]" % [String(mi.name), why]
+			owner_row[leaf] = int(owner_row.get(leaf, 0)) + 1
+			by_owner[who] = owner_row
+			reasons[why] = int(reasons.get(why, 0)) + 1
+			total += 1
+	print("[probe] L %d lit surfaces" % total)
+	var rk := reasons.keys()
+	rk.sort_custom(func(a, b): return reasons[a] > reasons[b])
+	for k in rk:
+		print("[probe] L   reason %-48s %d" % [k, reasons[k]])
+	var ok := by_owner.keys()
+	ok.sort_custom(func(a, b): return _sum(by_owner[a]) > _sum(by_owner[b]))
+	for o in ok:
+		print("[probe] L owner %s: %d" % [o, _sum(by_owner[o])])
+		var leaves: Dictionary = by_owner[o]
+		var lk := leaves.keys()
+		lk.sort_custom(func(a, b): return leaves[a] > leaves[b])
+		for l in lk.slice(0, 6):
+			print("[probe] L     %d x %s" % [leaves[l], l])
+
+
+func _sum(d: Dictionary) -> int:
+	var n := 0
+	for v in d.values():
+		n += int(v)
+	return n

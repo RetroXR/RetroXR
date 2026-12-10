@@ -751,7 +751,10 @@ func _probe_bisect_scenes(frames: int) -> void:
 ## "hide": ["Set"], "hide_groups": ["spawned"], "max_lights": 0, "msaa": 0, "lights_off": true, "hide_class": ["ReflectionProbe"],
 ## "debug_draw": 1}, ...]` (debug_draw 1 = unshaded: what the props would cost on a baked shader).
 ## `"prop_tangents": true` puts the props on the shader that reads tangents for the step (PropLighting's
-## NO_NORMAL_MAP variant off), so "saves" is negative by what the variant saves.
+## NO_NORMAL_MAP variant off), so "saves" is negative by what the variant saves. `"tonemap": 0` sets every
+## WorldEnvironment's tonemapper (Environment.ToneMapper) for the step: the per-fragment tonemap's price.
+## `"hide_shader": ["street_layer.gdshader", "StandardMaterial3D:1", "runtime"]` hides every geometry drawing
+## with one of them (a file name, a BaseMaterial3D by shading mode, or a shader built in code).
 ## `lights_off` hides every Light3D; `max_lights` keeps the N strongest. The baseline is re-measured
 ## between steps, so a drift (heat, a settling room) shows instead of being read as a saving.
 func _probe_sweep(steps: Array, frames: int) -> void:
@@ -784,6 +787,14 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					continue
 				var box := g.global_transform * g.get_aabb()
 				if (small > 0.0 and box.size.length() < small) or (far > 0.0 and cam != null 						and box.get_center().distance_to(cam.global_position) > far):
+					hide_node.call(g)
+		# By what draws it: every visible geometry with a surface on one of the named shaders (file name, or
+		# "StandardMaterial3D:<shading mode>", or "runtime" for a shader built in code, PropLighting's variants).
+		var shader_names: Array = s.get("hide_shader", [])
+		if not shader_names.is_empty():
+			for gi: Node in root.find_children("*", "GeometryInstance3D", true, false):
+				var g := gi as GeometryInstance3D
+				if g.is_visible_in_tree() and _probe_draws_with(g, shader_names):
 					hide_node.call(g)
 		for c: Variant in s.get("hide_class", []):
 			for node in root.find_children("*", String(c), true, false):
@@ -822,6 +833,15 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 				if node is PropLighting:
 					tangent_props.append(node)
 					node.call("use_tangent_variant", false)
+		# The environment's tonemapper for the step (an Environment.ToneMapper int): drawing straight to the target,
+		# every fragment runs it, overdrawn ones included, so 0 (Linear) prices the curve per fragment.
+		var tonemaps: Dictionary = {}
+		if s.has("tonemap"):
+			for we in root.find_children("*", "WorldEnvironment", true, false):
+				var env := (we as WorldEnvironment).environment
+				if env != null:
+					tonemaps[env] = env.tonemap_mode
+					env.tonemap_mode = int(s["tonemap"]) as Environment.ToneMapper
 		var pso0 := _probe_pso_counts()
 		var measured := await _probe_average_gpu(rid, frames)
 		var pso1 := _probe_pso_counts()
@@ -834,6 +854,8 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for node in tangent_props:
 			if is_instance_valid(node):
 				node.call("use_tangent_variant", true)
+		for env: Environment in tonemaps:
+			env.tonemap_mode = tonemaps[env]
 		root.msaa_3d = msaa_was
 		root.debug_draw = draw_was
 		root.mesh_lod_threshold = lod_was
@@ -846,6 +868,30 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 			apply_eye_buffer_scale()
 		print("[VRSProbe] sweep %-28s gpu %6.2f ms (baseline %6.2f, saves %6.2f)  hid %d  lights %d  draws %d  prims %d" % [
 			str(s.get("label", "?")), measured, baseline, baseline - measured, hidden.size(), lights.size(), draws, prims])
+
+
+## Whether `g` draws any surface with one of `names` (the sweep's "hide_shader").
+func _probe_draws_with(g: GeometryInstance3D, names: Array) -> bool:
+	var mats: Array[Material] = [g.material_override]
+	if g is MeshInstance3D and (g as MeshInstance3D).mesh != null:
+		var mi := g as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			mats.append(mi.get_active_material(i))
+	elif g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null:
+		var mesh := (g as MultiMeshInstance3D).multimesh.mesh
+		if mesh != null:
+			for i in mesh.get_surface_count():
+				mats.append(mesh.surface_get_material(i))
+	for m in mats:
+		var key := ""
+		if m is BaseMaterial3D:
+			key = "StandardMaterial3D:%d" % int((m as BaseMaterial3D).shading_mode)
+		elif m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+			var path := (m as ShaderMaterial).shader.resource_path
+			key = "runtime" if path.is_empty() else path.get_file()
+		if not key.is_empty() and names.has(key):
+			return true
+	return false
 
 
 ## What the visible geometry is actually drawn with: material class and shading mode, by count.

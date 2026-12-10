@@ -1186,6 +1186,48 @@ The same count found two groups the prop shader never sees: materials `_supporte
 vertex colours, emission, transparency; 149k vertices in the bedroom) and overrides an object's own scripts paint
 (the tinted N64 shells; 85k), which stay on Godot's lit path on a headset by design. What those cost there is OWED.
 
+## Where a light room's GPU goes on a Quest 3, and what does NOT pay (2026-12-09)
+
+The headset's bedroom save (~22 objects), debug export, eye buffer x1.5 (2520x2640), MSAA off, foveation 3,
+governor off, `vrsprobe.cfg` sweeps (each step against a fresh baseline; noise ~+-0.3 ms) and `ovrgpuprofiler`:
+
+- **The eye pass (~10 ms)**: Render 4.35, StoreColor 1.95 (the tiles written out: ~53 MB a frame at x1.5),
+  Preempt 1.93 (the compositor taking the GPU mid-pass), Binning 0.81 (`ovrgpuprofiler -t 3 -s ...` stages).
+- **Hide one group at a time and almost nothing moves** (placed objects 0.77, string lights and their wash light
+  0.65, all lights 0.32, shell 0.21, fixtures 0.11, street and unshaded within noise). **Hide all content at once
+  and the frame is 5.2 ms against 9.7**: the content costs ~4.5 ms together, because a hidden group's pixels are then
+  shaded by whatever is behind it (no walls -> the street). The 5.2 ms floor is the eye buffer's store, the
+  compositor and the sky. Sweep key: several `hide` names and `hide_groups` in one step.
+- **Fragments are 93% of shader time**, 249 instructions a fragment on average, 0.44 fragments per eye pixel
+  (foveation shades the edges coarse: overdraw is not the problem here).
+- **The per-fragment tonemap (direct-to-target path) does not pay to remove**: Linear instead of Filmic
+  (sweep key `"tonemap": 0`) cuts 26 instructions a fragment (249 -> 223, 10%) and moves the frame -0.26 / +0.71 /
+  -0.11 ms, noise. **Shader size does not cost either**: instruction cache misses 0.03%.
+- So, keeping the eye buffer, the lever left is our own fragment shaders on large surfaces (shell, street layers,
+  the prop shader), not the engine. This room sits at ~10 ms against 72 Hz's 13.9.
+
+## What each shader costs, and the lit surfaces left on a headset (2026-12-09)
+
+Sweep key `"hide_shader"` hides every geometry drawing with a named shader (a file name, `StandardMaterial3D:<shading
+mode>`, or `runtime` for one built in code, PropLighting's variants). The headset's bedroom save, eye x1.5, governor
+off, against a fresh baseline each (noise ~+-0.3 ms; a hidden group's pixels are then drawn by what is behind it):
+**lit StandardMaterial3D 0.96 / 0.88 ms** (141 surfaces lit per pixel by 4 real lights), street and sky 0.51,
+**window glass 0.47 (2 draws: a blended pane over a large area)**, connectors and cables 0.27, shell 0.22, the prop
+shader 0.19 (320 surfaces), N64 cartridge shaders 0.18, blind slats ~0.
+
+**Which surfaces stay lit, and why**: `room_cost_probe -- --no-render --lit --shell-unshaded` (the headset path on a
+desktop) lists them by object with the rule that kept each. The probe makes the room the CURRENT SCENE, as the game
+does: under the probe node, restored objects were never converted and 150 surfaces looked lit for no reason. In the
+desktop's saved bedroom, 95 lit, half of them cartridge shells: `CartridgeColor` paints a plain colour as a
+StandardMaterial3D override and PropLighting leaves overrides alone. **`PropLighting.offer(mesh, surface)`**: the code
+that paints an override offers it (META_ADOPT); PropLighting translates it like a mesh material, whichever arrives
+first, keeps the painted material to restore, and re-translates when it is offered again after a repaint.
+CartridgeColor offers every plain-colour surface (not flake, clear or frost, which are shaders of their own). 95 -> 63
+lit (a cartridge 6 -> 2: its label and a rear shell surface keep texture repeat off); renders of eight cartridges on
+the headset path match with and without (49 px). `prop_lighting_tests` `adopt/`. Left lit: the TV's button caps and
+tube collar, the time lever, the blinds' rails and wand, cable breakouts, a mod TV's see-through parts, `repeat` off.
+**OWED: the headset's lit cost with the hook (the same two steps).**
+
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
 The Chicago High-Rise with an EMPTY slot, booted through `BootScene` on a copy of a player's `user://` (scratch

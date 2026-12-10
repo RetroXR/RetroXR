@@ -54,6 +54,31 @@ const SURFACE_SHADER := "res://Shaders/pbr_surface.gdshader"
 ## them carrying the prop shader (MenuThumbBaker.make_twin).
 const META_SKIP := &"_prop_lighting_skip"
 
+## On a MeshInstance3D: the surfaces whose OVERRIDE its owner offers for the bake (`offer`). An override is
+## otherwise the object's own and left alone (its scripts may keep it and change it); one that is painted once and
+## only ever repainted by the code that offers it can be translated like a mesh material. The cartridges' plain
+## shell colours (CartridgeColor) were half the lit surfaces left in a measured bedroom (2026-12-09).
+const META_ADOPT := &"_prop_lighting_adopt"
+
+## The PropLighting converting the room now, for `offer`. Null off a headset (no ShellLighting).
+static var _active: PropLighting = null
+
+
+## Offer surface `surface` of `mi` for the bake: its override, a BaseMaterial3D, is translated as a mesh material
+## would be, now if the room is being converted and the mesh is in it, else when the mesh is converted. Call it
+## again after every repaint: the translation is redone from the override as it is then.
+static func offer(mi: MeshInstance3D, surface: int) -> void:
+	if mi == null:
+		return
+	var list: Array = mi.get_meta(META_ADOPT, [])
+	if not list.has(surface):
+		list.append(surface)
+		mi.set_meta(META_ADOPT, list)
+	var active := _active
+	if active != null and is_instance_valid(active) and is_instance_valid(active._room) \
+			and active._room.is_ancestor_of(mi) and not skipped(mi):
+		active._convert(mi)
+
 
 ## Whether `node` is under a node marked META_SKIP (itself included).
 static func skipped(node: Node) -> bool:
@@ -120,6 +145,7 @@ func _ready() -> void:
 
 
 func _start(room: Node3D, shader: Shader, volume: Dictionary) -> void:
+	_active = self
 	_room = room
 	_shader = shader
 	_volume = volume
@@ -184,6 +210,8 @@ func _is_ours(shader: Shader) -> bool:
 
 
 func _exit_tree() -> void:
+	if _active == self:
+		_active = null
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 	if get_tree().node_removed.is_connected(_on_node_removed):
@@ -222,6 +250,22 @@ func _convert(mi: MeshInstance3D) -> void:
 		# except the two in FLAT_SHADERS, which are replaced AS overrides and
 		# put back on restore.
 		var override := mi.get_surface_override_material(i)
+		# An override its owner offered (META_ADOPT): translated afresh each time, since a repaint changes the
+		# same material in place, and the override kept to put back.
+		if override is BaseMaterial3D and (mi.get_meta(META_ADOPT, []) as Array).has(i) \
+				and _supported(override as BaseMaterial3D):
+			var painted := override as BaseMaterial3D
+			var adopted := _translate(painted,
+				_shader if painted.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
+			_materials[painted.get_instance_id()] = weakref(adopted)
+			mi.set_surface_override_material(i, adopted)
+			surfaces.append(i)
+			_converted += 1
+			var aid := mi.get_instance_id()
+			if not _converted_meshes.has(aid):
+				_converted_meshes[aid] = {"mesh": weakref(mi), "surfaces": [] as Array[int], "originals": {}}
+			(_converted_meshes[aid]["originals"] as Dictionary)[i] = painted
+			continue
 		if override != null:
 			var flat := _flatten(override as ShaderMaterial)
 			if flat == null:

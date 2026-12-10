@@ -358,6 +358,9 @@ static func _paint_surface(mi: MeshInstance3D, i: int, finish: Variant) -> void:
 		pm.albedo_color = _shaded(finish, shade)
 		pm.roughness = source.roughness
 	mi.set_surface_override_material(i, pm)
+	# A plain colour is painted once and only ever repainted here: on a headset it goes on the room's bake like
+	# any mesh material, not on Godot's light loop (PropLighting.offer; a no-op elsewhere).
+	PropLighting.offer(mi, i)
 
 
 static func _is_solid_flake(finish: Variant) -> bool:
