@@ -98,23 +98,61 @@ func stage_for_run(dir: String, core: String) -> void:
 		var other := node as PcPart
 		if other != null and not other.disk_id.is_empty():
 			taken.append(other.disk_id)
-	var ids: Array = []
-	_blank_ids = []
 	for part: PcPart in parts:
 		if part.disk_id.is_empty():
 			part.disk_id = PcDisks.new_id(taken)
 			taken.append(part.disk_id)
 			print("[PcDisk] a new disk object gets id %s" % part.disk_id)
+	# The run that boots an installed system also gets the machine's SECOND disk as its D: (a file the core mounts beside the
+	# stub). It is not staged with the rest: it goes where the core looks for it, and a blank one is formatted first.
+	var second := _second_disk(parts)
+	var ids: Array = []
+	_blank_ids = []
+	for part: PcPart in parts:
+		if part == second:
+			continue
 		ids.append(part.disk_id)
 		if not FileAccess.file_exists(PcDisks.disk_path(_disks_dir, part.disk_id)):
 			_blank_ids.append(part.disk_id)
+	var second_ready := false
+	if second != null:
+		var second_file := PcDisks.disk_path(_disks_dir, second.disk_id)
+		second_ready = FileAccess.file_exists(second_file) or PcBlankDisk.create(second_file)
+		if not second_ready:
+			push_error("[PcDisk] %s: the second disk %s could not be made: the machine starts without a D:" % [_host.name, second.disk_id])
 	_manifest = PcDisks.stage(_system_dir, _disks_dir, ids)
+	if second_ready and not PcDisks.stage_companion(_system_dir, _disks_dir, second.disk_id, PcBoot.companion_path(_host.rom_path), _manifest):
+		push_error("[PcDisk] %s: the second disk %s is not mounted this run" % [_host.name, second.disk_id])
 	# The ids are in the room's save from now on, not at the next periodic one: a crash must find the disk object by the id its file is named.
 	_save_room_soon()
 	_start_watch()
 	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
 		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
 	_note_os_boot(dir)
+
+
+## Is this run the boot stub's (an installed system, started without the core's menu)?
+func _is_stub_run() -> bool:
+	return _host.rom_path.get_file() == "%s.zip" % PcBoot.STUB_NAME
+
+
+## The disk that becomes D: on a run of the boot stub: the first seated disk that is not the one with the operating system (C:). Null
+## for any other run (an install from a disc has no stub to carry the file) and when no seated disk holds a system.
+func _second_disk(parts: Array[PcPart]) -> PcPart:
+	if not _is_stub_run():
+		return null
+	var os_id := ""
+	for part: PcPart in parts:
+		if PcBoot.has_os(_disks_dir, part.disk_id):
+			os_id = part.disk_id
+			break
+	if os_id.is_empty():
+		return null
+	for part: PcPart in parts:
+		if part.disk_id != os_id:
+			print("[PcDisk] %s: disk %s boots (C:), disk %s is the second disk (D:)" % [_host.name, os_id, part.disk_id])
+			return part
+	return null
 
 
 ## A run on the boot stub (PcBoot: an installed OS wins over any media) gets the save that makes the core start the OS image of
