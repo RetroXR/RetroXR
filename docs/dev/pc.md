@@ -429,3 +429,12 @@ start menu again), and the machine looked hung. Two halves, both needed:
    core quits keeps the old behaviour). A library built before the signal exists logs `[RetroSystem] this libretro-godot build has no
    core_shutdown signal` and the PC hangs on the core's screen as before -- **rebuild the extension (every platform) for it**.
    `pc_modular_tests quit/`, `pc_build_tests options/`. A real Windows 98 shutdown and a real game's exit are OWED (no real core was run).
+
+### The board's serial and parallel ports (2026-12-10)
+
+Every board carries, besides the PS/2 pair and the game port, **two 9-pin serial ports (`serial_1` / `serial_2`, COM1 / COM2) and the long
+25-pin parallel port (`parallel`, LPT1)**, in that order below the game port on its back edge (`PcPartLook.DSUB_SIZES`: the DA-15 game port
+38.4 mm, the DE-9 30.8 mm, the DB-25 53 mm; one `_dsub_mesh(size, row_pins)` draws all of them, pins 8/7, 5/4, 13/12). They are in
+`PcBuild.BOARD_CONNECTORS`, so the build offers them, but **nothing plugs into them yet and the case's back wall has no zone for them**:
+they are the board's own connectors, put there for the serial/parallel devices to come (a mouse, a modem, a printer). No `Connectors` kind
+exists for their plugs; add one (not the Atari `de9_controller`) when the first device is built. `pc_modular_tests serial/`.

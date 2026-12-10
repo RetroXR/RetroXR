@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 564
+const EXPECTED_CASES := 578
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -810,6 +810,28 @@ func _group_front() -> void:
 	var gp_mesh := board_gp.get_node("Jack") as MeshInstance3D if board_gp != null else null
 	var gp_box := board.global_transform.affine_inverse() * gp_mesh.global_transform * gp_mesh.get_aabb() if gp_mesh != null else AABB()
 	_ok(gp_box.size.x > gp_box.size.y * 1.3, "ports/the board's game port lies flat along its back edge: %s" % gp_box.size)
+	# Two 9-pin serial ports (COM1, COM2) and the long 25-pin parallel port below the game port, each a D-sub lying flat along the edge.
+	var com_ids: Array[String] = ["serial_1", "serial_2", PcPartLook.PARALLEL_PORT]
+	var com_boxes: Array[AABB] = []
+	for id: String in com_ids:
+		var holder := board.find_child("Port_%s" % id, true, false) as Node3D
+		_ok(holder != null, "serial/the board has %s" % id)
+		_ok(sound.find_child("Port_%s" % id, true, false) == null, "serial/a sound card does not draw %s" % id)
+		var jack := holder.get_node("Jack") as MeshInstance3D if holder != null else null
+		var jb := board.global_transform.affine_inverse() * jack.global_transform * jack.get_aabb() if jack != null else AABB()
+		com_boxes.append(jb)
+		var want := (PcPartLook.DSUB_SIZES[id] as Vector3).x
+		_ok(absf(jb.size.x - want) < 0.0005 and jb.size.x > jb.size.y * 1.3, "serial/%s is a %.1f mm D-sub, flat along the edge: %s" % [id, want * 1000.0, jb.size])
+	_ok(absf((PcPartLook.DSUB_SIZES["serial_1"] as Vector3).x - 0.0308) < 0.0001 and absf((PcPartLook.DB25_SIZE.x) - 0.053) < 0.0001, "serial/a DE-9 is 30.8 mm and the DB-25 53 mm")
+	var board_half := (PcPartCatalog.field("board_486", "size", Vector3(0.22, 0.02, 0.24)) as Vector3).x * 0.5
+	if com_boxes.size() == 3:
+		_ok(not com_boxes[0].intersects(com_boxes[1]) and not com_boxes[1].intersects(com_boxes[2]) and not com_boxes[0].intersects(gp_box), "serial/COM1, COM2, LPT1 and the game port do not overlap")
+		_ok(com_boxes[0].end.x < gp_box.position.x and com_boxes[1].end.x < com_boxes[0].position.x and com_boxes[2].end.x < com_boxes[1].position.x,
+			"serial/they stand below the game port: COM1, COM2, then the parallel port")
+		_ok(com_boxes[2].position.x > -board_half, "serial/and all of them are on the board (%.1f mm to spare)" % ((com_boxes[2].position.x + board_half) * 1000.0))
+		var io_block := board.find_child("IoBlock", true, false) as MeshInstance3D
+		var io_box := board.global_transform.affine_inverse() * io_block.global_transform * io_block.get_aabb() if io_block != null else AABB()
+		_ok(io_box.position.x <= com_boxes[2].position.x and io_box.position.x >= -board_half - 0.001, "serial/the steel I/O block reaches under the parallel port and stops at the board")
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 
