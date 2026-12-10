@@ -297,6 +297,36 @@ func _ready() -> void:
 	room.remove_child(shell)
 	_ok(shell.get_surface_override_material(0) == paint, "adopt/leaving the room puts the painted material back")
 	shell.free()
+	# A shell of two surfaces painted one at a time, as CartridgeColor's loop does: offering the first must leave the
+	# second as it is, or the loop reads the prop shader as the second's source (the 2026-12-09 headset error).
+	var two := MeshInstance3D.new()
+	var two_mesh := ArrayMesh.new()
+	var box_arrays := BoxMesh.new().get_mesh_arrays()
+	for k in 2:
+		two_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box_arrays)
+		two_mesh.surface_set_material(k, StandardMaterial3D.new())
+	two.mesh = two_mesh
+	room.add_child(two)
+	var first_paint := StandardMaterial3D.new()
+	first_paint.albedo_color = Color(0.2, 0.7, 0.2)
+	two.set_surface_override_material(0, first_paint)
+	PropLighting.offer(two, 0)
+	_ok(two.get_surface_override_material(1) == null and two.get_active_material(1) is BaseMaterial3D,
+		"adopt/offering one surface leaves the mesh's other surfaces alone")
+	var second_paint := StandardMaterial3D.new()
+	second_paint.albedo_color = Color(0.7, 0.2, 0.2)
+	two.set_surface_override_material(1, second_paint)
+	PropLighting.offer(two, 1)
+	await get_tree().process_frame
+	var s0 := two.get_surface_override_material(0) as ShaderMaterial
+	var s1 := two.get_surface_override_material(1) as ShaderMaterial
+	_ok(s0 != null and s1 != null and s0.get_shader_parameter("albedo_color") == Color(0.2, 0.7, 0.2)
+		and s1.get_shader_parameter("albedo_color") == Color(0.7, 0.2, 0.2),
+		"adopt/both painted surfaces end on the bake, each in its own colour")
+	room.remove_child(two)
+	_ok(two.get_surface_override_material(0) == first_paint and two.get_surface_override_material(1) == second_paint,
+		"adopt/and leaving the room gives both painted materials back")
+	two.free()
 	var tile_shell := _mesh(StandardMaterial3D.new())
 	var tile_paint := StandardMaterial3D.new()
 	tile_shell.set_surface_override_material(0, tile_paint)

@@ -1222,7 +1222,11 @@ desktop's saved bedroom, 95 lit, half of them cartridge shells: `CartridgeColor`
 StandardMaterial3D override and PropLighting leaves overrides alone. **`PropLighting.offer(mesh, surface)`**: the code
 that paints an override offers it (META_ADOPT); PropLighting translates it like a mesh material, whichever arrives
 first, keeps the painted material to restore, and re-translates when it is offered again after a repaint.
-CartridgeColor offers every plain-colour surface (not flake, clear or frost, which are shaders of their own). 95 -> 63
+CartridgeColor offers every plain-colour surface (not flake, clear or frost, which are shaders of their own). **`offer` adopts that ONE surface**: the
+first version converted the whole mesh, which put a shell's other, not yet painted surfaces on the bake in the middle
+of CartridgeColor's paint loop; it then read the prop shader as their source and failed (`resource_name` on Nil,
+32 times in a desktop `--shell-unshaded` restore, 9 on the headset: read a probe's SCRIPT ERROR lines, not only its
+own). 95 -> 63
 lit (a cartridge 6 -> 2: its label and a rear shell surface keep texture repeat off); renders of eight cartridges on
 the headset path match with and without (49 px). `prop_lighting_tests` `adopt/`. Left lit: the TV's button caps and
 tube collar, the time lever, the blinds' rails and wand, cable breakouts, a mod TV's see-through parts, `repeat` off.

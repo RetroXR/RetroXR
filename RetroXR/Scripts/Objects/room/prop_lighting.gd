@@ -76,8 +76,11 @@ static func offer(mi: MeshInstance3D, surface: int) -> void:
 		mi.set_meta(META_ADOPT, list)
 	var active := _active
 	if active != null and is_instance_valid(active) and is_instance_valid(active._room) \
-			and active._room.is_ancestor_of(mi) and not skipped(mi):
-		active._convert(mi)
+			and active._room.is_ancestor_of(mi) and not skipped(mi) and mi.layers & active.layers != 0:
+		# That surface ONLY. Converting the whole mesh here put its other, not yet painted shell surfaces on the
+		# bake in the middle of CartridgeColor's paint loop, which then read the prop shader as their source and
+		# failed (`resource_name` on Nil, a cartridge left half painted: 2026-12-09, on the headset).
+		active._adopt(mi, surface)
 
 
 ## Whether `node` is under a node marked META_SKIP (itself included).
@@ -250,21 +253,7 @@ func _convert(mi: MeshInstance3D) -> void:
 		# except the two in FLAT_SHADERS, which are replaced AS overrides and
 		# put back on restore.
 		var override := mi.get_surface_override_material(i)
-		# An override its owner offered (META_ADOPT): translated afresh each time, since a repaint changes the
-		# same material in place, and the override kept to put back.
-		if override is BaseMaterial3D and (mi.get_meta(META_ADOPT, []) as Array).has(i) \
-				and _supported(override as BaseMaterial3D):
-			var painted := override as BaseMaterial3D
-			var adopted := _translate(painted,
-				_shader if painted.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
-			_materials[painted.get_instance_id()] = weakref(adopted)
-			mi.set_surface_override_material(i, adopted)
-			surfaces.append(i)
-			_converted += 1
-			var aid := mi.get_instance_id()
-			if not _converted_meshes.has(aid):
-				_converted_meshes[aid] = {"mesh": weakref(mi), "surfaces": [] as Array[int], "originals": {}}
-			(_converted_meshes[aid]["originals"] as Dictionary)[i] = painted
+		if _adopt(mi, i):
 			continue
 		if override != null:
 			var flat := _flatten(override as ShaderMaterial)
@@ -295,6 +284,30 @@ func _convert(mi: MeshInstance3D) -> void:
 			_converted_meshes[mesh_id]["surfaces"].append_array(surfaces)
 		else:
 			_converted_meshes[mesh_id] = {"mesh": weakref(mi), "surfaces": surfaces, "originals": {}}
+
+
+## Surface `i` of `mi`, when its override is one its owner offered (META_ADOPT): translated afresh each time,
+## since a repaint changes the same material in place, and the override kept to put back. False when it is not
+## an offered, supported BaseMaterial3D (an override already translated included).
+func _adopt(mi: MeshInstance3D, i: int) -> bool:
+	if mi.mesh == null or i >= mi.mesh.get_surface_count():
+		return false
+	var painted := mi.get_surface_override_material(i) as BaseMaterial3D
+	if painted == null or not (mi.get_meta(META_ADOPT, []) as Array).has(i) or not _supported(painted):
+		return false
+	var adopted := _translate(painted,
+		_shader if painted.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
+	_materials[painted.get_instance_id()] = weakref(adopted)
+	mi.set_surface_override_material(i, adopted)
+	_converted += 1
+	var id := mi.get_instance_id()
+	if not _converted_meshes.has(id):
+		_converted_meshes[id] = {"mesh": weakref(mi), "surfaces": [] as Array[int], "originals": {}}
+	var record: Dictionary = _converted_meshes[id]
+	(record["originals"] as Dictionary)[i] = painted
+	if not (record["surfaces"] as Array).has(i):
+		(record["surfaces"] as Array).append(i)
+	return true
 
 
 # Leave features this shader cannot reproduce on their authored material. In
