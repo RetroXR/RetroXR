@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 52
+const EXPECTED_CASES := 53
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const SCRATCH := "user://pc_boot_tests"
 const MIB := 1024 * 1024
@@ -165,7 +165,8 @@ func _group_machine() -> void:
 	_eq(model.pre_core_hold(""), 1.0, "machine/no error to read")
 	var os_lines := model.pre_core_lines("/r/Doom.zip")
 	_ok(os_lines.any(func(l: String) -> bool: return l.ends_with("found. Booting in normal mode")), "machine/the BIOS says normal mode")
-	var seat := sys.get_node_or_null("CartridgeSlot") as Node3D
+	var seat := sys.get_node_or_null("FloppySlot") as Node3D
+	_ok(seat != null, "machine/a floppy platform's floppy drive is a slot of its own")
 	if seat != null:
 		var out_m := seat.transform.origin.z + MediaDimensions.FLOPPY_SIZE.y * 0.5 - PcCaseLayout.EXTRA_FRONT_Z
 		_ok(out_m > 0.005 and out_m < 0.03, "machine/a floppy goes into its drive: %.0f mm outside, not hanging off the front" % (out_m * 1000.0))

@@ -33,16 +33,17 @@ const PANEL_SIZE := Vector3(0.435, 0.004, 0.415)
 const PANEL_AT := Vector3(-0.0965, 0.21, 0.0)
 const PANEL_BASIS := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0))
 
-## Bay seats (the drive's middle; its front is +Z, 3 mm behind the bezel so the drive's face does not z-fight the case's own).
+## Bay seats (the drive's middle; its front is +Z). A drive's own faceplate stands 1 mm PROUD of the case's front (0.229), as a card's
+## bracket stands out of the back: flush with it (the seats used to put the front plate exactly on 0.229) the two faces z-fought.
 const BAYS := {
-	"cd": Vector3(0.0, 0.3635, 0.131),
-	"floppy525": Vector3(0.0, 0.322, 0.129),
-	"floppy35": Vector3(0.0, 0.242, 0.150),
+	"cd": Vector3(0.0, 0.3635, 0.132),
+	"floppy525": Vector3(0.0, 0.322, 0.130),
+	"floppy35": Vector3(0.0, 0.242, 0.151),
 }
 ## The spare bay in the front's gap between the 5.25 inch bay and the 3.5 inch one: a second CD-ROM or floppy drive. A drive's front
 ## stands EXTRA_FRONT_Z (a little proud of the case's fascia, which is solid there), so its seat's depth follows the drive's own.
 const EXTRA_BAY_Y := 0.278
-const EXTRA_FRONT_Z := 0.2305
+const EXTRA_FRONT_Z := 0.2315
 const EXTRA_KINDS: Array[String] = ["cd", "floppy35", "floppy525"]
 
 ## The two hard disk bays, low in the case under the board's front edge.

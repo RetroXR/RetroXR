@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 472
+const EXPECTED_CASES := 512
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -106,28 +106,145 @@ func _voices(m: Node3D) -> int:
 	return n
 
 
-## The CD tray comes out when EJECT is pressed, on a disc platform (Windows: the tray loader) AND on a floppy one (DOS: no loader, so
-## the machine's own idle tray), and makes its sound; the button's wording follows it.
+## A disc of a console that is not a PC.
+func _fake_other_system_disc() -> Node3D:
+	var d := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	d.set("systemid", "psx")
+	d.set("rom_path", "/tmp/Game.cue")
+	add_child(d)
+	_spawned.append(d)
+	return d
+
+
+## A disc held over the open tray, let go: whether the machine's tray took it.
+func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
+	var pose := Transform3D(zone.global_basis.orthonormalized(), zone.global_position + Vector3(0.0, 0.04, 0.0))
+	var hand := Node3D.new()
+	hand.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+	add_child(hand)
+	_spawned.append(hand)
+	hand.global_transform = pose
+	media.global_transform = pose
+	media.call("pick_up", hand)
+	await _wait(40)
+	media.call("let_go", hand, Vector3.ZERO, Vector3.ZERO)
+	await _wait(10)
+
+
+## The CD tray is the machine's disc drive on EVERY platform (SystemTray / MediaTray, the same code as any console): EJECT slides it
+## out and makes its sound, a disc held over it is taken, and on a floppy platform the floppy drive is a second slot beside it.
 func _group_tray() -> void:
 	for systemid: String in ["win9x", "dos"]:
 		var sys := await _pc(systemid)
 		var m := _model(sys)
 		await _open(m)
-		_ok(not m.has_idle_tray(), "tray/%s: no CD-ROM, no tray to slide" % systemid)
-		await _seat(m.seat("CdBay"), _part("drive_cd"))
+		_eq(sys.disc_tray().loader, MediaDimensions.LOADER_TRAY, "tray/%s: the machine's disc loader is a tray" % systemid)
+		var cd_part := _part("drive_cd")
+		var own_rig := cd_part.find_child("TrayRig", true, false) as Node3D
+		_ok(own_rig != null and own_rig.find_child("*", true, false) != null, "tray/%s: a loose CD-ROM carries its own tray model" % systemid)
+		_ok(cd_part.find_child("EjectButtonAnchor", true, false) != null and cd_part.find_child("Busy", true, false) != null, "tray/%s: and its own lamp and EJECT key place" % systemid)
+		await _seat(m.seat("CdBay"), cd_part)
 		await _wait(3)
-		var tray: SystemTray = sys.get("_disc_tray")
+		_ok(cd_part.find_child("Opening", true, false) == null, "tray/%s: the CD-ROM has no dark hole of its own: its tray fills the opening" % systemid)
+		_ok(not (m.get_disc_lid_pivot().get_node("Tray") as Node3D).visible, "tray/%s: the case draws no tray of its own" % systemid)
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: seated, the drive's tray sits on the case's carrier" % systemid)
+		var tray := sys.disc_tray()
 		var rest := m.get_disc_lid_pivot().position
 		tray.press_eject()
 		_eq(_voices(m), 1, "tray/%s: the opening is heard" % systemid)
 		await get_tree().create_timer(1.2).timeout
 		var out := m.get_disc_lid_pivot().position
 		_ok(out.z - rest.z > 0.12, "tray/%s: EJECT slides the tray out (%.3f m)" % [systemid, out.z - rest.z])
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: the drive's own tray went out with it" % systemid)
 		_eq(tray.eject_label(), "Close tray", "tray/%s: and the button then says Close tray" % systemid)
+		var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+		disc.set("systemid", systemid)
+		disc.set("rom_path", "/tmp/Windows 98.iso")
+		add_child(disc)
+		_spawned.append(disc)
+		await _wait(3)
+		await _hold_over(sys, disc, tray.media_tray.slot)
+		_ok(tray.media_tray.has_media(), "tray/%s: a disc held over the open tray goes in it" % systemid)
 		tray.press_eject()
 		await get_tree().create_timer(1.2).timeout
-		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home" % systemid)
+		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home with the disc" % systemid)
 		_eq(tray.eject_label(), "Open tray", "tray/%s: and says Open tray" % systemid)
+		_eq(sys.get_snapped_cartridge(), disc, "tray/%s: the machine reads the disc" % systemid)
+	# A floppy platform's floppy: its own slot, and the two drives take one medium at a time.
+	var dos := await _pc("dos")
+	var dm := _model(dos)
+	await _open(dm)
+	await _seat(dm.seat("CdBay"), _part("drive_cd"))
+	await _seat(dm.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var floppy_zone := dm.get_node("../FloppySlot") as XRToolsSnapZone
+	_ok(floppy_zone != null and floppy_zone != dos.disc_tray().media_tray.slot, "tray/dos: the floppy drive is a slot of its own beside the tray")
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	disk.set("systemid", "dos")
+	disk.set("rom_path", "/tmp/Disk 1.img")
+	add_child(disk)
+	_spawned.append(disk)
+	await _wait(3)
+	_ok(dm.secondary_media_zone(disk) == floppy_zone, "tray/dos: a floppy belongs to the floppy drive")
+	_ok(not dos.accepts_media(disk), "tray/dos: and the tray's own gate refuses it")
+	await _hold_over(dos, disk, floppy_zone)
+	_eq(dos.get_snapped_cartridge(), disk, "tray/dos: a floppy let go at the floppy drive is read by the machine")
+	_eq(dos.rom_path, "/tmp/Disk 1.img", "tray/dos: and is its content")
+	var part35 := dm.drive_part("floppy35")
+	var opening35 := part35.find_child("Opening", true, false) as MeshInstance3D
+	var mouth := opening35.material_override as StandardMaterial3D
+	_ok(mouth != null and mouth.albedo_color.v < 0.1, "floppy/a disk in the drive: the back of the disk is what stands in its mouth (dark)")
+	_ok(part35.find_child("EjectButton", true, false) is VRButton, "floppy/the 3.5 in drive carries its own eject button")
+	_ok(dm.get_node_or_null("Floppy35EjectButton") == null and dm.get_node_or_null("Floppy525LatchButton") == null, "floppy/and the case builds none of its own")
+	_ok(is_equal_approx(dm._pop_of(false), (0.094 * 0.5 - 0.022)), "floppy/the eject springs a 3.5 in disk out to half its length")
+	_ok(is_equal_approx(dm._pop_of(true), 0.1333 * 0.5 - 0.022), "floppy/and a 5.25 in one too")
+	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc2.set("systemid", "dos")
+	disc2.set("rom_path", "/tmp/Other.iso")
+	add_child(disc2)
+	_spawned.append(disc2)
+	await _wait(3)
+	_ok(not dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is refused (one medium at a time)")
+	# The slot is the DRIVE's: it stands at the seated floppy drive wherever that is, and takes nothing where there is none.
+	var bare_dos := await _pc("dos")
+	var bm := _model(bare_dos)
+	await _open(bm)
+	var bare_zone := bm.get_node("../FloppySlot") as XRToolsSnapZone
+	await _seat(bm.seat("ExtraBay"), _part("drive_floppy35"))
+	await _wait(3)
+	_ok(bare_zone.enabled and is_equal_approx(bare_zone.position.y, PcCaseLayout.EXTRA_BAY_Y), "floppy/a floppy drive in the spare bay: the slot stands at it (y %s)" % bare_zone.position.y)
+	bm.seat("ExtraBay").drop_object()
+	await _wait(3)
+	_ok(not bare_zone.enabled, "floppy/and with no drive the slot takes nothing")
+	var win_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	win_disc.set("systemid", "win9x")
+	win_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(win_disc)
+	_spawned.append(win_disc)
+	await _wait(3)
+	var win_pc := await _pc("win9x")
+	await _seat(_model(win_pc).seat("CdBay"), _part("drive_cd"))
+	var dos_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	dos_disc.set("systemid", "dos")
+	dos_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(dos_disc)
+	_spawned.append(dos_disc)
+	await _wait(3)
+	_ok(win_pc.accepts_media(dos_disc) and not win_pc.accepts_media(_fake_other_system_disc()), "tray/a Windows PC takes the same CD from the DOS list, and not another console's disc")
+	# The drive's own eject button: the disk leaves the drive and is left half out for a hand.
+	var z_in: float = disk.global_position.z
+	(part35.find_child("EjectButton", true, false) as VRButton).button_pressed.emit()
+	await _wait(30)
+	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "floppy/the drive's own eject button takes the disk out of the machine")
+	_ok(absf((disk.global_position - dm.global_position).dot(dm.global_basis.z) - (z_in - dm.global_position.z) - dm._pop_of(false)) < 0.004,
+		"floppy/and springs it out by the half-length step")
+	floppy_zone.drop_object()
+	await _wait(3)
+	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
+	var empty_mouth := opening35.material_override as StandardMaterial3D
+	_ok(empty_mouth != null and empty_mouth.albedo_color.v > 0.5, "floppy/empty, the mouth is the beige recess and not a black hole")
+	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
+	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
 
 
 # ── registry/ ─────────────────────────────────────────────────────────────────
@@ -467,7 +584,10 @@ func _group_front() -> void:
 	# One drive in: its face, and only its.
 	await _seat(m.seat("Floppy525Bay"), _part("drive_floppy525"))
 	var face := shell.find_child("Drive525", true, false) as Node3D
-	_ok(face != null and face.visible, "front/a 5.25 inch drive seated shows its face")
+	_ok(face != null and not face.visible, "front/the case's own 5.25 inch face is never drawn: the drive has its own")
+	var drive525 := m.drive_part("floppy525")
+	_ok(drive525.find_child("StepPad", true, false) != null and drive525.find_child("LatchHousing", true, false) != null, "front/a 5.25 inch drive seated shows its own face")
+	_ok(drive525.find_child("LatchButton", true, false) is VRButton, "front/and carries its own latch")
 	_ok(not (m.get_node("Blank_floppy525") as Node3D).visible, "front/and no plate over it")
 	var cd_face := shell.find_child("DriveCD", true, false) as Node3D
 	_ok(cd_face != null and not cd_face.visible, "front/the CD face is still not drawn")
@@ -482,8 +602,10 @@ func _group_front() -> void:
 	_ok(is_equal_approx(second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))), 0.0) or second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))) < 0.003,
 		"extra/the drive's front stands at the fascia (%s)" % second.global_position)
 	_ok((m.current_build().get("drives") as Array).has("drive_floppy35"), "extra/it is in the build")
+	_ok(m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/a floppy drive in the spare bay takes its disks (the media gate counts it)")
 	extra.drop_object()
 	await _wait(3)
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/and with it gone the disks are refused again")
 	var stranger := _part("hdd_disk")
 	_ok(not extra.snap_filter.call(stranger) and extra.snap_filter.call(_part("drive_floppy525")), "extra/a hard disk is refused, a floppy drive is not")
 	await _seat(extra, _part("drive_cd"))

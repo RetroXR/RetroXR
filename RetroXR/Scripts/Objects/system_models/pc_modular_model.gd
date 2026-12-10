@@ -483,31 +483,106 @@ func has_drive(kind: String) -> bool:
 	return drive_part(kind) != null
 
 
-## The front: a seated drive shows the shell's own face, a missing one a blank plate.
+## A floppy drive of this kind anywhere in the case: its own bay or the spare one (a disk goes in whichever it is seated in).
+func _has_floppy(kind: String) -> bool:
+	if drive_part(kind) != null:
+		return true
+	var extra := seat(EXTRA_SEAT)
+	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
+	return part != null and part.kind() == kind
+
+
+## The case is dumb: the floppy drives bring their own face and controls (PcPart / PcPartLook), so the shell's floppy faces, levers and
+## buttons are never shown. A missing drive is a blank plate.
+const SHELL_FLOPPY_PARTS := ["Drive35", "Drive35Door", "Drive35Led", "Drive35Eject", "Drive525", "Drive525Led", "Drive525Lever"]
+
+
+## No eject button or latch of the case's own: the drive parts carry them.
+func _build_floppy_controls() -> void:
+	pass
+
+
+## The front: a seated CD drive shows the shell's own face (its tray is the case's), a missing drive a blank plate.
 func _apply_faces() -> void:
 	var shell := get_node_or_null("Shell")
+	if shell != null:
+		for node_name: String in SHELL_FLOPPY_PARTS:
+			var f := shell.find_child(node_name, true, false) as Node3D
+			if f != null:
+				f.visible = false
 	for kind: String in DRIVE_FACES:
 		var present := has_drive(kind)
+		if kind != "cd":
+			_blank(kind).visible = not present
+			continue
+		# The CD-ROM draws its own face, lamp, jack, volume wheel and tray (PcPartLook._cd_drive): the case's copies stay hidden.
 		for node_name: String in DRIVE_FACES[kind]:
 			var n := shell.find_child(node_name, true, false) as Node3D if shell != null else null
 			if n != null:
-				n.visible = present
-		if kind == "cd":
-			_tray_pivot.visible = present
-			if not present and _idle_open:
-				# The drive was taken out with its tray out: the shell's tray goes home with it, silently.
-				_idle_open = false
-				_tray_pivot.position = _tray_rest
-				if _eject_btn != null and is_instance_valid(_eject_btn):
-					_eject_btn.set_latched_pressed(false)
-		if kind == "floppy35" and _eject35 != null:
-			_eject35.set_active(present)
-		if kind == "floppy525" and _latch525 != null:
-			_latch525.set_active(present)
+				n.visible = false
+		var case_tray := _tray_pivot.get_node_or_null("Tray") as Node3D
+		if case_tray != null:
+			case_tray.visible = false
+		# The carrier stays visible: a disc rides on it.
+		_tray_pivot.visible = present
 		_blank(kind).visible = not present
+	_sync_cd_drive()
+	_sync_floppy_zone()
+	_dress_floppy_slot()
 	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
 	if cd_led != null:
 		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
+
+
+## The CD-ROM's tray is the PART's (its `TrayRig`); the case keeps only the invisible carrier the machine's tray code slides and the disc
+## rides on. While a drive sits in the main bay a RemoteTransform3D on the carrier moves the part's rig with it; the carrier's rest is
+## where the part's own tray rests (the bay puts the drive at the same place), and the EJECT key stands at the part's anchor.
+const CD_FOLLOW := "CdTrayFollow"
+
+
+func _sync_cd_drive() -> void:
+	var part := drive_part("cd")
+	var rig := part.find_child("TrayRig", true, false) as Node3D if part != null else null
+	var follow := _tray_pivot.get_node_or_null(CD_FOLLOW) as RemoteTransform3D
+	if follow == null:
+		follow = RemoteTransform3D.new()
+		follow.name = CD_FOLLOW
+		follow.use_global_coordinates = true
+		follow.update_position = true
+		follow.update_rotation = true
+		follow.update_scale = false
+		_tray_pivot.add_child(follow)
+	var was: Node3D = _cd_rig if is_instance_valid(_cd_rig) else null
+	if rig == was:
+		_place_eject_button(part)
+		return
+	if was != null:
+		# The drive left the bay (or was swapped): its tray goes back to the drive's own rest, whatever the carrier did.
+		follow.remote_path = NodePath()
+		was.transform = Transform3D(Basis.IDENTITY, PcPartLook.CD_TRAY_REST)
+	_cd_rig = rig
+	if rig != null:
+		follow.remote_path = follow.get_path_to(rig)
+		_tray_pivot.position = _tray_rest
+		print("[Pc] CD drive seated: its tray (%s) follows the carrier" % rig.get_path())
+	else:
+		follow.remote_path = NodePath()
+		print("[Pc] CD drive removed: the carrier has no tray to move")
+	_place_eject_button(part)
+
+
+## EJECT stands on the drive's own face when one is seated, else where the case would put it.
+func _place_eject_button(part: PcPart) -> void:
+	if _eject_btn == null or not is_instance_valid(_eject_btn):
+		return
+	var anchor := part.find_child("EjectButtonAnchor", true, false) as Node3D if part != null else null
+	if anchor != null:
+		_eject_btn.position = to_local(anchor.global_position)
+	else:
+		_eject_btn.position = $Front/EjectButtonAnchor.position
+
+
+var _cd_rig: Node3D = null
 
 
 func _blank(kind: String) -> MeshInstance3D:
@@ -717,17 +792,157 @@ const FLOPPY_LENGTH_M := 0.094
 const FLOPPY525_LENGTH_M := 0.1333
 
 
-func configure_cartridge_slot(slot: Node3D) -> void:
-	super(slot)
-	var sid := _host_systemid()
-	if MediaDimensions.is_disc_system(sid):
+## The CD-ROM is the machine's disc drive on every platform, so the primary slot is the tray's well; a platform whose media are
+## floppies gets its floppy drive as a second one beside it (secondary_media_zone).
+func disc_loader() -> int:
+	return MediaDimensions.LOADER_TRAY
+
+
+func forces_disc_loader() -> bool:
+	return true
+
+
+## The PC takes a disc or a disk of any of its platforms: the same Windows CD is in the DOS list and the Windows one.
+func also_takes_media_of() -> Array:
+	return ["dos", "win3x", "win", "win9x"]
+
+
+var _floppy_zone: XRToolsSnapZone = null
+var _floppy_drive_there := true
+## A drive has been in: a room being loaded seats the disk before the drive it is in, and that disk waits for it.
+var _floppy_drive_was_in := false
+
+
+## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it). It
+## stands FLOPPY_OUT_M out already, so the spring is the rest of the way to the middle.
+func _pop_of(is_525: bool) -> float:
+	return maxf(0.0, (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 - FLOPPY_OUT_M)
+
+
+## The floppy drive that takes this platform's disks: the drive part of the right size in its own bay or in the spare one. The CASE
+## decides nothing about it; a drive is where it is seated.
+func floppy_drive() -> PcPart:
+	var kind := "floppy525" if MediaDimensions.uses_floppy_525(_host_systemid()) else "floppy35"
+	var main := drive_part(kind)
+	if main != null:
+		return main
+	var extra := seat(EXTRA_SEAT)
+	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
+	return part if part != null and part.kind() == kind else null
+
+
+## The disk slot is the DRIVE's mouth: the zone stands at the seated floppy drive's own height wherever it is, and takes nothing
+## where there is no drive.
+func _sync_floppy_zone() -> void:
+	if _floppy_zone == null:
 		return
-	# The snap zone seats media by its centre: half the disk's length behind the point it should reach.
+	var drive := floppy_drive()
+	var has := drive != null
+	if has:
+		var at := to_local(drive.global_position)
+		var t := _floppy_zone.transform
+		t.origin.x = at.x
+		t.origin.y = at.y
+		_floppy_zone.transform = t
+	# Only a drive coming or going switches the slot: an eject keeps it shut until a hand has the disk.
+	var left := _floppy_drive_was_in and not has
+	_floppy_drive_was_in = has
+	if has != _floppy_drive_there:
+		_floppy_drive_there = has
+		_floppy_zone.enabled = has
+		print("[PcModular] floppy drive %s: its slot is %s" % ["seated" if has else "gone", "open" if has else "shut"])
+		if left:
+			_drop_disk_of_gone_drive()
+
+
+## The drive was pulled with a disk in it. A shut slot lets nothing take what it holds, so the disk would hang where the drive's mouth
+## was: it is let go in front of the case instead, and the machine hears it leave as from any eject.
+func _drop_disk_of_gone_drive() -> void:
+	var disk := _floppy_zone.picked_up_object as Node3D if is_instance_valid(_floppy_zone.picked_up_object) else null
+	if disk == null:
+		return
+	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(_host_systemid()) else FLOPPY_LENGTH_M
+	_floppy_zone.drop_object()
+	if disk.is_inside_tree() and is_inside_tree():
+		disk.global_position += global_basis.z.normalized() * length
+	print("[PcModular] the floppy drive left with %s in it: the disk is let go in front of the case" % disk.name)
+
+
+## What the floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
+## the disk is what stands in it, and that is dark. A drive part's own face is all there is: the case draws no floppy.
+func _dress_floppy_slot() -> void:
+	var has_disk := _floppy_zone != null and is_instance_valid(_floppy_zone.picked_up_object)
+	var shade := Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = shade
+	mat.roughness = 0.7
+	var part := floppy_drive()
+	var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
+	if opening != null:
+		opening.material_override = mat
+	print("[PcModular] floppy drive mouth: %s" % ("a disk in it" if has_disk else "empty"))
+
+
+## A drive part's button was pressed: a floppy drive's eject (the 3.5 in button, the 5.25 in latch) -- the same path a hand pulling the disk
+## takes, then the disk is left half out for a hand to take.
+func drive_button_pressed(kind: String) -> void:
+	if kind == "floppy35" or kind == "floppy525":
+		_on_floppy_eject(kind == "floppy525")
+
+
+## The 5.25 in latch turns on the drive part itself.
+func _turn_latch(open: bool) -> void:
+	var drive := floppy_drive()
+	if drive != null and drive.kind() == "floppy525":
+		drive.turn_latch(open)
+
+
+func configure_cartridge_slot(slot: Node3D) -> void:
+	var pivot: Node3D = $TrayPivot
+	slot.position = pivot.transform * (pivot.get_node("DiscSeat") as Node3D).position
+	var v := slot.get_node_or_null("SlotVisual") as MeshInstance3D
+	if v != null:
+		v.visible = false
+	var sid := _host_systemid()
+	if MediaDimensions.is_disc_system(sid) or _floppy_zone != null:
+		return
+	# A floppy platform: the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
+	# tower puts that platform's floppy. The snap zone seats media by its centre: half the disk's length behind the point it
+	# should reach.
+	# Without its signals (the machine's own handlers are on the primary), groups and the rest: a plain copy of the node and its shapes.
+	var zone := slot.duplicate(Node.DUPLICATE_SCRIPTS | Node.DUPLICATE_USE_INSTANTIATION) as XRToolsSnapZone
+	zone.name = "FloppySlot"
+	slot.get_parent().add_child(zone)
+	var seat := ($Front/Floppy525Seat as Node3D).transform if MediaDimensions.uses_floppy_525(sid) else ($Front/FloppySeat as Node3D).transform
+	zone.transform = seat
 	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(sid) else FLOPPY_LENGTH_M
-	var t := slot.transform
+	var t := zone.transform
 	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - length * 0.5
-	slot.transform = t
-	print("[PcModular] floppy seat: %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+	zone.transform = t
+	zone.enabled = true
+	_floppy_zone = zone
+	var host := get_parent()
+	if host != null and host.has_method("attach_secondary_slot"):
+		host.call("attach_secondary_slot", zone)
+	if not zone.has_picked_up.is_connected(_on_media_seated):
+		zone.has_picked_up.connect(_on_media_seated)
+	zone.has_picked_up.connect(func(_what: Node3D) -> void: _dress_floppy_slot())
+	zone.has_dropped.connect(_dress_floppy_slot)
+	_dress_floppy_slot()
+	print("[PcModular] floppy drive: its own slot beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+
+
+## A disk goes in the floppy drive (a disc in the tray).
+func secondary_media_zone(media: Node3D) -> XRToolsSnapZone:
+	if _floppy_zone == null or media == null:
+		return null
+	var kind := str(media.call("kind")) if media.has_method("kind") else str(media.get("media_kind"))
+	return _floppy_zone if kind == MediaForm.KIND_FLOPPY or kind == MediaForm.KIND_FLOPPY_525 else null
+
+
+## The floppy drive's zone where there is one (the eject controls work on it), else the tray's.
+func _host_slot() -> XRToolsSnapZone:
+	return _floppy_zone if _floppy_zone != null else super()
 
 
 ## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
@@ -810,11 +1025,8 @@ static func media_sound_of(media_path: String) -> String:
 
 
 # --- the CD tray -----------------------------------------------------------------------------------------
-# The tray's slide is the tower's (play_open / play_close); here it makes its sound, and a floppy platform's EJECT (no disc loader)
-# works it as well.
-
-var _idle_open := false
-
+# The tray is the machine's own disc drive on every platform (disc_loader below: SystemTray / MediaTray build it as for any
+# console); its slide is the tower's (play_open / play_close), and here it makes its sound.
 
 func play_open() -> void:
 	super.play_open()
@@ -824,25 +1036,6 @@ func play_open() -> void:
 func play_close() -> void:
 	super.play_close()
 	_sfx().play(PcSfxBank.TRAY, 0.93, -3.0)
-
-
-func has_idle_tray() -> bool:
-	return has_drive("cd")
-
-
-func idle_tray_open() -> bool:
-	return _idle_open
-
-
-func toggle_idle_tray() -> void:
-	_idle_open = not _idle_open
-	print("[Pc] CD tray %s (nothing to load on this platform)" % ("out" if _idle_open else "in"))
-	if _idle_open:
-		play_open()
-	else:
-		play_close()
-	if _eject_btn != null and is_instance_valid(_eject_btn):
-		_eject_btn.set_latched_pressed(_idle_open)
 
 
 func _sfx() -> PcSfx:
@@ -865,9 +1058,9 @@ func accepted_media_kinds() -> Array:
 	var out: Array = []
 	if has_drive("cd"):
 		out.append(MediaForm.KIND_DISC)
-	if has_drive("floppy35"):
+	if _has_floppy("floppy35"):
 		out.append(MediaForm.KIND_FLOPPY)
-	if has_drive("floppy525"):
+	if _has_floppy("floppy525"):
 		out.append(MediaForm.KIND_FLOPPY_525)
 	if out.is_empty():
 		out.append("none")
