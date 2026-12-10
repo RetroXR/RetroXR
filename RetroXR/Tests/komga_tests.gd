@@ -550,6 +550,42 @@ func _stream() -> void:
 	_ok(srv.heads.back().contains("Accept: image/jpeg, image/png, image/webp") and srv.heads.back().contains("X-API-Key: SK"),
 		"stream/ asked for as an image, with the key in its header")
 	DirAccess.remove_absolute(to)
+
+	# A book opened before opens with no request at all: its shape was kept.
+	var shape_file := reader.shape_path()
+	_ok(not shape_file.is_empty() and FileAccess.file_exists(shape_file), "shape/ the first open keeps the book's page count and shape", shape_file)
+	var asked := srv.heads.size()
+	var again := KomgaPages.new()
+	again.config = cfg
+	again.config_given = true
+	why = await again.open(self, KomgaPages.path_for(BOOK_ID, "r1"))
+	_ok(why.is_empty() and again.page_total == 2 and again.page_size == Vector2i(20, 30),
+		"shape/ a second open has the same pages and shape", why)
+	_eq(srv.heads.size(), asked, "shape/ and asks the server for nothing: no list, no page 1")
+	_eq(again.cache_key(), reader.cache_key(), "shape/ and lands in the same page cache as the first open")
+	var newer_rev := KomgaPages.new()
+	newer_rev.config = cfg
+	newer_rev.config_given = true
+	await newer_rev.open(self, KomgaPages.path_for(BOOK_ID, "r2"))
+	_ok(srv.heads.size() > asked, "shape/ a replaced file (another revision) asks the server again")
+	var no_rev := KomgaPages.new()
+	no_rev.config = cfg
+	no_rev.config_given = true
+	_eq(no_rev.shape_path(), "", "shape/ with no book there is nothing to key it by")
+	no_rev.book_id = BOOK_ID
+	_eq(no_rev.shape_path(), "", "shape/ and with no revision a shape is never kept")
+	var broken := FileAccess.open(shape_file, FileAccess.WRITE)
+	broken.store_string("{\"pages\": 0}")
+	broken.close()
+	asked = srv.heads.size()
+	var fixed := KomgaPages.new()
+	fixed.config = cfg
+	fixed.config_given = true
+	why = await fixed.open(self, KomgaPages.path_for(BOOK_ID, "r1"))
+	_ok(why.is_empty() and fixed.page_total == 2 and srv.heads.size() > asked,
+		"shape/ a saved shape that makes no sense is not believed: the server is asked", why)
+	_rm_dir(cfg.cache_dir())
+
 	var gone := KomgaPages.new()
 	gone.config = cfg
 	gone.config_given = true
@@ -600,3 +636,14 @@ func _remote() -> void:
 	_ok(RemotePages.is_remote("komga://book/ABC") and RemotePages.is_remote("kavita://chapter/4") and not RemotePages.is_remote("/a/b.pdf"),
 		"remote/ either server's path is a stream, a file is not")
 	_eq([KomgaPages.new().server_name(), KavitaPages.new().server_name()], ["Komga", "Kavita"], "remote/ each says its own name")
+
+
+## A scratch folder and what is in it.
+func _rm_dir(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for sub in DirAccess.get_directories_at(path):
+		_rm_dir(path.path_join(sub))
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	DirAccess.remove_absolute(path)
