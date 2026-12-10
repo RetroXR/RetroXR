@@ -1761,9 +1761,9 @@ func _test_bios_boot_table() -> void:
 			"table/%s names a real system" % key)
 		var row: Dictionary = BiosBoot._ROWS[key]
 		# The Wii's is the System Menu in its NAND, the Wii U's its Wii U Menu in
-		# mlc01: no .info declares either.
+		# mlc01: no .info declares either. VICE carries the Commodore ROMs inside.
 		_ok(not (row.get("boot_rom", []) as Array).is_empty() or bool(row.get("wii_menu", false))
-			or bool(row.get("wiiu_menu", false)),
+			or bool(row.get("wiiu_menu", false)) or bool(row.get("rom_in_core", false)),
 			"table/%s declares a boot rom" % key)
 		for opt_key: String in (row.get("splash", {}) as Dictionary):
 			_ok(not opt_key.strip_edges().is_empty(), "table/%s option %s is named" % [key, opt_key])
@@ -1799,6 +1799,25 @@ func _test_bios_boot_table() -> void:
 		"table/and a GameCube, into its IPL")
 	_ok(not BiosBoot.boots_with_no_content("pcee2", "ps2"),
 		"table/but not on pcee2, which refuses a no-content start")
+	# The C64 and the VIC-20 start to BASIC with nothing in them (measured), and
+	# their ROMs are in VICE, so no file gates it.
+	for pair: Array in [["vice_x64sc", "c64"], ["vice_xvic", "vic20"]]:
+		_ok(BiosBoot.boots_with_no_content(pair[0], pair[1]),
+			"table/a %s on %s starts with nothing in it" % [pair[1], pair[0]])
+		_ok(BiosBoot.boot_rom_present(pair[0], pair[1]),
+			"table/its BASIC is in the core, no BIOS file wanted")
+		_ok(BiosBoot.can_boot_empty(pair[0], pair[1]),
+			"table/so an empty %s switches on" % pair[1])
+		_ok(BiosBoot.empty_boot_options(pair[0], pair[1]).is_empty()
+				and BiosBoot.splash_options(pair[0], pair[1]).is_empty(),
+			"table/and pins no core options")
+		_eq(BiosBoot.boot_rom_paths(pair[0], pair[1]), [],
+			"table/nor fingerprints a firmware file")
+	_ok(not BiosBoot.can_boot_empty("vice_x64", "c64"),
+		"table/unmeasured plain x64 keeps saying no game")
+	for sys_id: String in ["c64", "vic20"]:
+		_ok(BiosBoot.can_boot_empty(CoreRecommendations.core_for(sys_id), sys_id),
+			"table/the %s's recommended core is the one measured" % sys_id)
 	_eq(BiosBoot.empty_media_file("cue").get_file(), "no_disc.cue",
 		"table/the zero-byte image keeps its name")
 	var sheet_path := BiosBoot.empty_media_for("mednafen_saturn", "saturn")

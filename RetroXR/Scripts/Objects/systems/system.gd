@@ -3462,6 +3462,11 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 			and (not path.is_empty() or _unit_drive_slots.has(unit.expansion_id)):
 		_attach_unit_drives(unit)
 		return
+	# A tape laid in an open Datasette it did not boot from: nothing of this unit's is
+	# in the core yet (it goes in when the lid shuts), so the drive must not be opened.
+	if bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")) and path.is_empty() \
+			and unit.is_tray_open() and (rom_path.is_empty() or unit.get_media_path() != rom_path):
+		return
 	if not _disc_tray.supports_disk_control():
 		print("[Expansion] %s: disk %s while running; %s has no disk control, so it counts at the next power-on"
 			% [unit.expansion_id, "in" if not path.is_empty() else "out", resolve_core_name()])

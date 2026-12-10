@@ -344,6 +344,32 @@ const _ROWS := {
 		"media_needs_boot_rom": true,
 		"why": "Boots the console's own dashboard with no disc in the tray",
 	},
+
+	# ── Commodore ────────────────────────────────────────────────────────────
+	# Switched on empty, a C64 or a VIC-20 lands in BASIC at READY., and with a
+	# Datasette or a 1541 plugged in the player types LOAD. The KERNAL and BASIC
+	# ROMs are built into VICE, so there is no file to require: `rom_in_core`
+	# makes boot_rom_present true for the row. No empty_options: VICE has no
+	# option between an empty start and BASIC (autostart acts only on content).
+	#
+	# MEASURED 2026-12-10 with DevTools/cores/commodore_basic_probe, one core per
+	# process, through power_on with nothing in the machine: both cores take the
+	# null game (disk control up, no images) and draw READY. -- the C64's "64K RAM
+	# SYSTEM 38911 BASIC BYTES FREE", the VIC-20's "3583 BYTES FREE". With a 1541
+	# and a Datasette on their leads, a disk put in afterwards answers LOAD"$",8 /
+	# LIST and a tape answers LOAD with FOUND (VICE presses PLAY itself).
+	"vice_x64sc/c64": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC with nothing in it, ready to LOAD from a tape or disk",
+	},
+	"vice_xvic/vic20": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC with nothing in it, ready to LOAD from a tape or disk",
+	},
 }
 
 
@@ -491,6 +517,9 @@ static func boot_rom_present(core_name: String, systemid: String) -> bool:
 	var row := entry(core_name, systemid)
 	if row.is_empty():
 		return false
+	# The ROMs ship inside the core (VICE's KERNAL and BASIC).
+	if bool(row.get("rom_in_core", false)):
+		return true
 	if bool(row.get("wii_menu", false)):
 		return WiiSystemMenu.is_installed()
 	if bool(row.get("wiiu_menu", false)):

@@ -1226,6 +1226,10 @@ func _build_tray_bay(s: Vector3, media: String, loader: int) -> void:
 		_tray.closed.connect(func() -> void: _disc_bay.slide(false))
 	_tray.loaded.connect(_on_media_in)
 	_tray.unloaded.connect(_on_media_out)
+	# A tape laid in an open Datasette reaches the running core when the lid shuts.
+	if bool(ExpansionCatalog.field_of(expansion_id, "swap_live")):
+		_tray.opened.connect(_notify_host_media)
+		_tray.closed.connect(_notify_host_media)
 	_build_eject_button(s, media)
 
 
