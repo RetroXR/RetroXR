@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 196
+const EXPECTED_CASES := 197
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -423,12 +423,17 @@ func _group_hub_keys() -> void:
 	_eq(sys.last(), [KEY_SCROLLLOCK, false, 0], "keys/the tap is released a moment later")
 
 	# Scroll Lock held: the ring, then out.
+	var reticle := _RingProbe.new()
+	reticle.add_to_group("desktop_reticle")
+	add_child(reticle)
 	hub._input(_ev(KEY_SCROLLLOCK, true))
 	hub._process(0.5)
 	_ok(PcCapture.exit_progress() > 0.4, "keys/the ring reaches the crosshair (%.2f)" % PcCapture.exit_progress())
 	hub._process(0.6)
 	_ok(not PcCapture.is_on(sys), "keys/a held Scroll Lock lets go of the PC")
 	_eq(PcCapture.exit_progress(), 0.0, "keys/the ring is gone after it")
+	_ok(reticle.last > 0.4 and reticle.last_call == 0.0, "keys/the crosshair's ring is told to go too, not left filled (was %.2f, last word %.2f)" % [reticle.last, reticle.last_call])
+	reticle.queue_free()
 	await get_tree().process_frame
 
 	# Ctrl+Alt out.
@@ -827,3 +832,13 @@ func _group_prefs() -> void:
 	_eq(back.get("pc_exit_chord"), "right_ctrl", "prefs/the chord is saved and loaded")
 	var bad := _app_prefs_round_trip({"pc_exit_chord": "hyper_space"})
 	_eq(bad.get("pc_exit_chord"), "ctrl_alt", "prefs/an unknown chord loads as Ctrl+Alt")
+
+
+## Stands in for the desktop crosshair: remembers the biggest fill it was told and the last one.
+class _RingProbe extends Node:
+	var last := 0.0
+	var last_call := -1.0
+
+	func set_hold_progress(p: float) -> void:
+		last_call = p
+		last = maxf(last, p)

@@ -135,6 +135,18 @@ static func set_exit_progress(p: float) -> void:
 	_progress = p
 
 
+## The ring is gone: the crosshair's too. The hub that filled it is freed on the way out, and its own last word to the crosshair was
+## the ring's last fill (the circle stayed in the middle of the screen after F3 was held to leave).
+static func _clear_ring() -> void:
+	var had := _progress > 0.0
+	_progress = 0.0
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null:
+		tree.call_group("desktop_reticle", "set_hold_progress", 0.0)
+	if had:
+		print("[PcCapture] the exit ring is put away")
+
+
 ## A keyboard or a mouse plugged into `system` (held or on the desk): the hub hands it the input.
 ## `kind` is &"keyboard" or &"mouse".
 static func register(system: Object, device: Node, kind: StringName) -> void:
@@ -180,7 +192,7 @@ static func _finish(system: Object, why: String) -> void:
 	if hub != null:
 		hub.release_all()
 		hub.queue_free()
-	_progress = 0.0
+	_clear_ring()
 	print("[PcCapture] %s: the keyboard and mouse are yours again (%s)" % [(system as Node).name, why])
 	_tell(system, false)
 
@@ -232,4 +244,4 @@ static func clear() -> void:
 			node.queue_free()
 	_states.clear()
 	_plugged.clear()
-	_progress = 0.0
+	_clear_ring()

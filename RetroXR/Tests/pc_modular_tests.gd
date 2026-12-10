@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 512
+const EXPECTED_CASES := 514
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -605,8 +605,10 @@ func _group_front() -> void:
 	_ok(is_equal_approx(second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))), 0.0) or second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))) < 0.003,
 		"extra/the drive's front stands at the fascia (%s)" % second.global_position)
 	_ok((m.current_build().get("drives") as Array).has("drive_floppy35"), "extra/it is in the build")
+	_ok(m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/a floppy drive in the spare bay takes its disks (the media gate counts it)")
 	extra.drop_object()
 	await _wait(3)
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/and with it gone the disks are refused again")
 	var stranger := _part("hdd_disk")
 	_ok(not extra.snap_filter.call(stranger) and extra.snap_filter.call(_part("drive_floppy525")), "extra/a hard disk is refused, a floppy drive is not")
 	await _seat(extra, _part("drive_cd"))

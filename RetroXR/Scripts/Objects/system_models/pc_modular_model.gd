@@ -483,6 +483,15 @@ func has_drive(kind: String) -> bool:
 	return drive_part(kind) != null
 
 
+## A floppy drive of this kind anywhere in the case: its own bay or the spare one (a disk goes in whichever it is seated in).
+func _has_floppy(kind: String) -> bool:
+	if drive_part(kind) != null:
+		return true
+	var extra := seat(EXTRA_SEAT)
+	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
+	return part != null and part.kind() == kind
+
+
 ## The case is dumb: the floppy drives bring their own face and controls (PcPart / PcPartLook), so the shell's floppy faces, levers and
 ## buttons are never shown. A missing drive is a blank plate.
 const SHELL_FLOPPY_PARTS := ["Drive35", "Drive35Door", "Drive35Led", "Drive35Eject", "Drive525", "Drive525Led", "Drive525Lever"]
@@ -1030,9 +1039,9 @@ func accepted_media_kinds() -> Array:
 	var out: Array = []
 	if has_drive("cd"):
 		out.append(MediaForm.KIND_DISC)
-	if has_drive("floppy35"):
+	if _has_floppy("floppy35"):
 		out.append(MediaForm.KIND_FLOPPY)
-	if has_drive("floppy525"):
+	if _has_floppy("floppy525"):
 		out.append(MediaForm.KIND_FLOPPY_525)
 	if out.is_empty():
 		out.append("none")
