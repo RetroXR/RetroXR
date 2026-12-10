@@ -494,6 +494,7 @@ func _init() -> void:
 	_saturn = _add_storage(SaturnStorage.new(), "SaturnStorage") as SaturnStorage
 	_three_do = _add_storage(ThreeDoStorage.new(), "ThreeDoStorage") as ThreeDoStorage
 	_xbox = _add_storage(XboxStorage.new(), "XboxStorage") as XboxStorage
+	_pc_disk = _add_storage(PcDiskStorage.new(), "PcDiskStorage") as PcDiskStorage
 	_audio = SystemAudio.new()
 	_audio.name = "SystemAudio"
 	add_child(_audio)
@@ -2117,6 +2118,12 @@ func power_on() -> void:
 	if not media_gap.is_empty():
 		push_error("RetroSystem: Cannot power on - %s" % media_gap)
 		_announce_disc_gap(media_gap)
+		return
+	# A machine built from parts (the modular PC) that is missing one says so as a POST would.
+	var hardware_gap := _model.power_gap() if _model != null else ""
+	if not hardware_gap.is_empty():
+		push_error("RetroSystem: Cannot power on - %s" % hardware_gap)
+		_announce_disc_gap(hardware_gap)
 		return
 	# A suite with no core installed stands in for one here: the machine comes up as a started core leaves it.
 	if core_start_stand_in.is_valid():
@@ -4620,6 +4627,11 @@ func three_do_storage() -> ThreeDoStorage:
 	return _three_do
 
 
+## Read by another PC's PcDiskStorage, deciding whether the core's folder is free.
+func pc_disk_storage() -> PcDiskStorage:
+	return _pc_disk
+
+
 ## The memory built into this console, or null on one with none -- see
 ## ConsoleMemory.
 func console_memory() -> ConsoleMemory:
@@ -6107,9 +6119,12 @@ var _three_do: ThreeDoStorage = null
 ## One Xbox at a time, and its game's saves lifted off the shared hard disk for
 ## RomM once it stops. Inert on every other machine -- see XboxStorage.
 var _xbox: XboxStorage = null
+## A modular PC's hard disks, moved into dosbox_pure's folder for a run and home after it. Inert on every other
+## machine -- see PcDiskStorage.
+var _pc_disk: PcDiskStorage = null
 ## The memory built into the console, on one with any -- see ConsoleMemory.
 var _console_memory: ConsoleMemory = null
-## All five storages, in lifecycle order -- see ConsoleStorage and _init.
+## Every storage, in lifecycle order -- see ConsoleStorage and _init.
 var _storages: Array[ConsoleStorage] = []
 ## What a stacked expansion hands the core at boot - see ExpansionLaunch.
 var _expansion_launch: ExpansionLaunch = null

@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Objects/system_models/pc_tower.tscn" id="1_tower"]
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/pc_modular_model.gd" id="2_modular"]
+
+; The tower, opened: the same shell, sockets and tray, its closed case replaced by walls and a side
+; that comes off, and its drives, board and disks the player's (RetroSystemModelPCModular builds them).
+[node name="PCTowerModel" instance=ExtResource("1_tower")]
+script = ExtResource("2_modular")

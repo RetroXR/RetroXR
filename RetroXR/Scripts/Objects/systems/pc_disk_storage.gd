@@ -1,0 +1,167 @@
+## PcDiskStorage — a modular PC's hard disks, moved into dosbox_pure's folder for a run and home after it.
+##
+## What a disk object is, why it is moved and not pointed at, and what happens to the image a first install makes is in
+## PcDisks (the pure half, which a suite drives in a scratch folder). This node is the lifecycle: it stages the seated
+## disks before content starts, pins the option that keeps what Windows writes, and brings every disk home after the
+## core stops, adopting what a new install made into the blank disk that was in the machine.
+##
+## Built for every machine and inert on all but a modular PC running dosbox_pure with a disk seated, like its siblings.
+## One PC with disks at a time (the folder is the core's, shared by every machine on it), which is what busy_elsewhere says.
+class_name PcDiskStorage
+extends ConsoleStorage
+
+const CORE := "dosbox_pure"
+## Keep what is written on C: on the disk image (the core's default). A saved "Discard" would throw an installed system away
+## every time, which is not what a disk in a case means.
+const OPTION_KEEP := {"dosbox_pure_bootos_ramdisk": "false"}
+## The core writes the image's last blocks as it unloads, on its own thread: coming home keeps trying for a while.
+const HOME_RETRY_SEC := 2.0
+const HOME_GIVE_UP_SEC := 20.0
+
+## Tests: a folder to keep the disks in, in place of the data root's.
+var disks_dir_override := ""
+var _manifest: Dictionary = {}
+var _system_dir := ""
+var _disks_dir := ""
+var _blank_ids: Array = []
+var _timer: Timer = null
+var _give_up_at := 0.0
+
+
+func _exit_tree() -> void:
+	_bring_home()
+
+
+func is_holding_files() -> bool:
+	return not (_manifest.get("staged", []) as Array).is_empty()
+
+
+## The seated hard disks of this machine (empty on every other machine).
+func _disks() -> Array[PcPart]:
+	var out: Array[PcPart] = []
+	if not is_instance_valid(_host):
+		return out
+	var model := _host.get_model() as RetroSystemModel if _host.has_method("get_model") else null
+	if model != null and model.has_method("hdd_parts"):
+		for p: Variant in model.call("hdd_parts"):
+			out.append(p as PcPart)
+	return out
+
+
+func _keeps_disks(core: String) -> bool:
+	return core == CORE and not _disks().is_empty()
+
+
+func forced_options_for(core: String) -> Dictionary:
+	return OPTION_KEEP.duplicate() if _keeps_disks(core) else {}
+
+
+func busy_title() -> String:
+	return "PC disks in use"
+
+
+func busy_elsewhere(core: String) -> String:
+	if not _keeps_disks(core):
+		return ""
+	for node: Node in _host.get_tree().get_nodes_in_group(ExpansionPort.GROUP_SYSTEM):
+		var sys := node as RetroSystem
+		if sys == null or sys == _host:
+			continue
+		var other := sys.pc_disk_storage()
+		if other == null or not other.is_holding_files():
+			continue
+		if sys.is_powered_on:
+			return "Another PC is using its disks. Power it off first."
+		return "Another PC is still putting its disks away. Try again in a few seconds."
+	return ""
+
+
+# --- before the core starts ---------------------------------------------------
+
+func stage_for_run(dir: String, core: String) -> void:
+	_finish()
+	if core != CORE:
+		return
+	_system_dir = dir.path_join("system").path_join(CORE)
+	_disks_dir = disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+	# A run that did not get to put its disks away: they go home before anything else.
+	PcDisks.recover(_system_dir, _disks_dir)
+	var parts := _disks()
+	if parts.is_empty():
+		return
+	var taken: Array = []
+	for node: Node in get_tree().get_nodes_in_group(PcPart.GROUP):
+		var other := node as PcPart
+		if other != null and not other.disk_id.is_empty():
+			taken.append(other.disk_id)
+	var ids: Array = []
+	_blank_ids = []
+	for part: PcPart in parts:
+		if part.disk_id.is_empty():
+			part.disk_id = PcDisks.new_id(taken)
+			taken.append(part.disk_id)
+			print("[PcDisk] a new disk object gets id %s" % part.disk_id)
+		ids.append(part.disk_id)
+		if not FileAccess.file_exists(PcDisks.disk_path(_disks_dir, part.disk_id)):
+			_blank_ids.append(part.disk_id)
+	_manifest = PcDisks.stage(_system_dir, _disks_dir, ids)
+	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
+		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
+
+
+# --- after it stops -----------------------------------------------------------
+
+func after_stop(_dir: String, core: String) -> void:
+	if core != CORE or _manifest.is_empty():
+		return
+	_give_up_at = Time.get_unix_time_from_system() + HOME_GIVE_UP_SEC
+	_bring_home()
+	if not _manifest.is_empty():
+		_start_timer()
+
+
+func _start_timer() -> void:
+	if _timer == null:
+		_timer = Timer.new()
+		_timer.name = "PcDiskHomeTimer"
+		_timer.wait_time = HOME_RETRY_SEC
+		_timer.timeout.connect(_on_tick)
+		add_child(_timer)
+	_timer.start()
+
+
+func _on_tick() -> void:
+	_bring_home()
+	if _manifest.is_empty():
+		_finish()
+	elif Time.get_unix_time_from_system() >= _give_up_at:
+		push_error("[PcDisk] %s: the core still holds a disk after %d s -- it stays in %s (a manifest remembers it for the next start)"
+			% [_host.name, int(HOME_GIVE_UP_SEC), _system_dir])
+		_finish()
+
+
+## Every staged disk home; then the install's image to its blank disk; then the manifest forgotten. A disk the core holds
+## stays staged and is tried again.
+func _bring_home() -> void:
+	if _manifest.is_empty():
+		return
+	var result := PcDisks.restore(_system_dir, _disks_dir, _manifest)
+	var left: Array = result["left"]
+	if not left.is_empty():
+		var still: Array = []
+		for entry: Variant in _manifest["staged"]:
+			if left.has(str((entry as Dictionary).get("id", ""))):
+				still.append(entry)
+		_manifest["staged"] = still
+		return
+	var made := PcDisks.made_during(_system_dir, _manifest)
+	if not made.is_empty() and not _blank_ids.is_empty():
+		PcDisks.adopt(_system_dir, _disks_dir, _blank_ids, made)
+	PcDisks.clear_manifest(_system_dir)
+	_manifest = {}
+	_blank_ids = []
+
+
+func _finish() -> void:
+	if _timer != null:
+		_timer.stop()

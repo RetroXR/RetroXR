@@ -1,0 +1,242 @@
+## pc_disk_tests — a modular PC's hard disk files (PcDisks, PcDiskStorage): moved into dosbox_pure's folder for a run, home
+## after it, the install's image adopted by the blank disk, and nothing ever copied over, overwritten or deleted.
+##
+## The folders are scratch ones under user://; the player's data root and libretro root are never touched (the storage takes
+## its disks folder through `disks_dir_override`). A "disk" here is a file of known bytes: what the core writes inside a VHD
+## is not this layer's business, so the checks are that the SAME BYTES arrive where they should and that every other file
+## in the core's folder is exactly as it was.
+##
+##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
+extends "res://Tests/test_suite.gd"
+
+const EXPECTED_CASES := 54
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const SCRATCH := "user://pc_disk_tests"
+
+var _spawned: Array[Node] = []
+
+
+func _ready() -> void:
+	suite_tag = "pcdisk"
+	get_tree().create_timer(60.0).timeout.connect(func() -> void:
+		push_error("[pcdisk] TIMEOUT")
+		get_tree().quit(1))
+	_clean(SCRATCH)
+	_group_ids()
+	_group_run()
+	_group_adopt()
+	_group_crash()
+	await _group_storage()
+	_clean(SCRATCH)
+	for n in _spawned:
+		if is_instance_valid(n):
+			n.queue_free()
+	if EXPECTED_CASES > 0:
+		_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
+	_finish()
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+func _dirs(tag: String) -> Dictionary:
+	var base := SCRATCH.path_join(tag)
+	var sys_dir := ProjectSettings.globalize_path(base.path_join("system/dosbox_pure"))
+	var disks := ProjectSettings.globalize_path(base.path_join("pc_disks"))
+	DirAccess.make_dir_recursive_absolute(sys_dir)
+	DirAccess.make_dir_recursive_absolute(disks)
+	return {"sys": sys_dir, "disks": disks, "root": ProjectSettings.globalize_path(base)}
+
+
+func _put(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+
+
+func _read(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "<missing>"
+
+
+func _clean(path: String) -> void:
+	var abs := ProjectSettings.globalize_path(path) if path.begins_with("user://") else path
+	if not DirAccess.dir_exists_absolute(abs):
+		return
+	for d in DirAccess.get_directories_at(abs):
+		_clean(abs.path_join(d))
+	for f in DirAccess.get_files_at(abs):
+		DirAccess.remove_absolute(abs.path_join(f))
+	DirAccess.remove_absolute(abs)
+
+
+# ── ids/ ──────────────────────────────────────────────────────────────────────
+
+func _group_ids() -> void:
+	var id := PcDisks.new_id()
+	_ok(PcDisks.is_valid_id(id), "ids/a new id is eight hex digits (%s)" % id)
+	_ok(not PcDisks.is_valid_id("ABCDEF12") and not PcDisks.is_valid_id("abc") and not PcDisks.is_valid_id("../../etc"),
+		"ids/a capital, a short one and a path are not ids")
+	var seen := {}
+	for _i in 50:
+		seen[PcDisks.new_id()] = true
+	_ok(seen.size() > 45, "ids/fifty new ones are nearly all different (%d)" % seen.size())
+	_eq(PcDisks.stage_name("0a1b2c3d"), "PC Hard Disk 0a1b2c3d.vhd", "ids/a staged disk's name in the core's list")
+	_eq(PcDisks.id_of_stage_name("PC Hard Disk 0a1b2c3d.vhd"), "0a1b2c3d", "ids/and the id read back from it")
+	_eq(PcDisks.id_of_stage_name("Windows 98 SE (Full Boot CD).vhd"), "", "ids/another name is no disk of ours")
+	var d := _dirs("ids")
+	_put((d["sys"] as String).path_join("a.VHD"), "x")
+	_put((d["sys"] as String).path_join("b.img"), "x")
+	_put((d["sys"] as String).path_join("c.txt"), "x")
+	_put((d["sys"] as String).path_join("d.sav"), "x")
+	_eq(Array(PcDisks.images_in(d["sys"])), ["a.VHD", "b.img"], "ids/only disk images are listed, whatever the case")
+
+
+# ── run/ ──────────────────────────────────────────────────────────────────────
+
+func _group_run() -> void:
+	var d := _dirs("run")
+	var sys_dir: String = d["sys"]
+	var disks: String = d["disks"]
+	var own := sys_dir.path_join("Windows 98 SE (Full Boot CD).vhd")
+	_put(own, "the player's own install")
+	_put(PcDisks.disk_path(disks, "0a1b2c3d"), "disk one bytes")
+	var m := PcDisks.stage(sys_dir, disks, ["0a1b2c3d", "ffffffff"])
+	_eq((m["staged"] as Array).size(), 1, "run/the disk with a file is mounted, the blank one is not")
+	_eq(_read(sys_dir.path_join(PcDisks.stage_name("0a1b2c3d"))), "disk one bytes", "run/it arrives in the core's folder byte for byte")
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(disks, "0a1b2c3d")), "run/and is MOVED: nothing is left in the disks folder")
+	_eq(_read(own), "the player's own install", "run/the player's own image is untouched")
+	_ok((m["before"] as Array).has("Windows 98 SE (Full Boot CD).vhd"), "run/the manifest says what the folder held")
+	_ok(FileAccess.file_exists(sys_dir.path_join(PcDisks.MANIFEST)), "run/a manifest is on disk for a crash")
+	# While it ran the core wrote into the image: the bytes that come home are the changed ones.
+	_put(sys_dir.path_join(PcDisks.stage_name("0a1b2c3d")), "disk one bytes, then Windows wrote")
+	var r := PcDisks.restore(sys_dir, disks, m)
+	_eq(r["back"], ["0a1b2c3d"], "run/the disk goes home")
+	_eq(_read(PcDisks.disk_path(disks, "0a1b2c3d")), "disk one bytes, then Windows wrote", "run/with what was written")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.stage_name("0a1b2c3d"))), "run/and is gone from the core's folder")
+	_eq(_read(own), "the player's own install", "run/the player's own image is still untouched")
+
+	# Never overwrite: a file in the way on the way in is set aside, one on the way home keeps the disk where it is.
+	var d2 := _dirs("run2")
+	_put(PcDisks.disk_path(d2["disks"], "0a1b2c3d"), "ours")
+	_put((d2["sys"] as String).path_join(PcDisks.stage_name("0a1b2c3d")), "somebody's file")
+	var m2 := PcDisks.stage(d2["sys"], d2["disks"], ["0a1b2c3d"])
+	_eq(_read((d2["sys"] as String).path_join(PcDisks.stage_name("0a1b2c3d"))), "ours", "run/a file in the way is not overwritten: the disk is mounted")
+	_eq(_read((d2["sys"] as String).path_join("PC Hard Disk 0a1b2c3d (found).vhd")), "somebody's file", "run/and the file that was there is kept by name")
+	_put(PcDisks.disk_path(d2["disks"], "0a1b2c3d"), "a new file at home")
+	var r2 := PcDisks.restore(d2["sys"], d2["disks"], m2)
+	_eq(r2["back"], [], "run/a disk is not brought home over a file that is there")
+	_eq(_read(PcDisks.disk_path(d2["disks"], "0a1b2c3d")), "a new file at home", "run/the file at home is untouched")
+	_eq(_read((d2["sys"] as String).path_join(PcDisks.stage_name("0a1b2c3d"))), "ours", "run/and the disk stays where it is, not lost")
+
+
+# ── adopt/ ────────────────────────────────────────────────────────────────────
+
+func _group_adopt() -> void:
+	var d := _dirs("adopt")
+	var sys_dir: String = d["sys"]
+	var disks: String = d["disks"]
+	var own := sys_dir.path_join("Old install.vhd")
+	_put(own, "old")
+	var m := PcDisks.stage(sys_dir, disks, ["0a1b2c3d"])
+	_eq(PcDisks.made_during(sys_dir, m).size(), 0, "adopt/nothing is made before the core installs")
+	# The core installs: a new image, named after the content.
+	_put(sys_dir.path_join("Windows 98 SE (Full Boot CD).vhd"), "windows installed")
+	var made := PcDisks.made_during(sys_dir, m)
+	_eq(Array(made), ["Windows 98 SE (Full Boot CD).vhd"], "adopt/the image the core made is found, the older one is not")
+	var moved := PcDisks.adopt(sys_dir, disks, ["0a1b2c3d"], made)
+	_eq(moved.size(), 1, "adopt/the blank disk takes it")
+	_eq(_read(PcDisks.disk_path(disks, "0a1b2c3d")), "windows installed", "adopt/byte for byte")
+	_ok(not FileAccess.file_exists(sys_dir.path_join("Windows 98 SE (Full Boot CD).vhd")), "adopt/and it is MOVED")
+	_eq(_read(own), "old", "adopt/an older image of the player's is never taken")
+	# Two images, one blank disk: the first is taken, the other stays.
+	var d2 := _dirs("adopt2")
+	_put((d2["sys"] as String).path_join("A.vhd"), "a")
+	_put((d2["sys"] as String).path_join("B.vhd"), "b")
+	var moved2 := PcDisks.adopt(d2["sys"], d2["disks"], ["0a1b2c3d"], PackedStringArray(["A.vhd", "B.vhd"]))
+	_eq(moved2.size(), 1, "adopt/one blank disk takes one image")
+	_ok(FileAccess.file_exists((d2["sys"] as String).path_join("B.vhd")), "adopt/the other stays where the core put it")
+	# A disk that already has its file takes nothing.
+	_put(PcDisks.disk_path(d2["disks"], "11111111"), "keep")
+	var moved3 := PcDisks.adopt(d2["sys"], d2["disks"], ["11111111"], PackedStringArray(["B.vhd"]))
+	_eq(moved3.size(), 0, "adopt/a disk that has its file is never replaced")
+	_eq(_read(PcDisks.disk_path(d2["disks"], "11111111")), "keep", "adopt/and keeps its bytes")
+
+
+# ── crash/ ────────────────────────────────────────────────────────────────────
+
+func _group_crash() -> void:
+	var d := _dirs("crash")
+	var sys_dir: String = d["sys"]
+	var disks: String = d["disks"]
+	_put(PcDisks.disk_path(disks, "0a1b2c3d"), "survives a crash")
+	PcDisks.stage(sys_dir, disks, ["0a1b2c3d"])
+	# The process dies here: no restore. The next start recovers from the manifest.
+	var r := PcDisks.recover(sys_dir, disks)
+	_eq((r.get("back", []) as Array), ["0a1b2c3d"], "crash/the next start puts the disk home")
+	_eq(_read(PcDisks.disk_path(disks, "0a1b2c3d")), "survives a crash", "crash/with its bytes")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.MANIFEST)), "crash/and forgets the manifest")
+	_eq(PcDisks.recover(sys_dir, disks), {}, "crash/with nothing to recover it does nothing")
+
+
+# ── storage/ ──────────────────────────────────────────────────────────────────
+
+func _machine(preset: String, systemid: String) -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = systemid
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, preset)
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	return sys
+
+
+func _group_storage() -> void:
+	var sys := _machine("dos_pc", "dos")
+	await get_tree().create_timer(0.6).timeout
+	await get_tree().process_frame
+	var d := _dirs("storage")
+	var root: String = d["root"]
+	var st := sys.pc_disk_storage()
+	_ok(st != null, "storage/every machine has one")
+	st.disks_dir_override = d["disks"]
+	var model := sys.get_model()
+	_eq((model.call("hdd_parts") as Array).size(), 1, "storage/the machine has a disk in it")
+	_eq(st.forced_options_for("dosbox_pure"), {"dosbox_pure_bootos_ramdisk": "false"}, "storage/with a disk the core is told to keep what Windows writes")
+	_eq(st.forced_options_for("mame"), {}, "storage/another core is told nothing")
+	_put((d["sys"] as String).path_join("Player's own.vhd"), "player's")
+	st.stage_for_run(root, "dosbox_pure")
+	var part := (model.call("hdd_parts") as Array)[0] as PcPart
+	_ok(PcDisks.is_valid_id(part.disk_id), "storage/the disk gets an id the first time it is mounted (%s)" % part.disk_id)
+	_ok(not st.is_holding_files(), "storage/a blank disk mounts nothing")
+	# The core installs a system, then the machine stops.
+	_put((d["sys"] as String).path_join("Windows 98 SE (Full Boot CD).vhd"), "windows installed")
+	st.after_stop(root, "dosbox_pure")
+	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed", "storage/the install is the blank disk's file after the stop")
+	_eq(_read((d["sys"] as String).path_join("Player's own.vhd")), "player's", "storage/the player's own image is untouched")
+	# Second run: the disk is mounted, changes come home.
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(st.is_holding_files(), "storage/the second run mounts the disk")
+	_eq(_read((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id))), "windows installed", "storage/with the system on it")
+	_put((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id)), "windows installed + a save game")
+	st.after_stop(root, "dosbox_pure")
+	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed + a save game", "storage/what the core wrote is home")
+	_ok(not st.is_holding_files(), "storage/and the machine holds nothing")
+	# Another core: inert.
+	st.stage_for_run(root, "mame")
+	_ok(not st.is_holding_files(), "storage/another core stages nothing")
+	# The consolized machine has nothing to mount.
+	var plain := _machine("dos", "dos")
+	await get_tree().create_timer(0.6).timeout
+	var pst := plain.pc_disk_storage()
+	pst.disks_dir_override = d["disks"]
+	_eq(pst.forced_options_for("dosbox_pure"), {}, "storage/a PC with no disk pins nothing")
+	pst.stage_for_run(root, "dosbox_pure")
+	_ok(not pst.is_holding_files(), "storage/and mounts nothing")
+	# One PC with disks at a time.
+	st.stage_for_run(root, "dosbox_pure")
+	var second := _machine("dos_pc", "dos")
+	await get_tree().create_timer(0.6).timeout
+	_ok(second.pc_disk_storage().busy_elsewhere("dosbox_pure") != "", "storage/a second PC with a disk waits while the first holds the folder")
+	_eq(pst.busy_elsewhere("dosbox_pure"), "", "storage/a PC with no disk never waits")
+	st.after_stop(root, "dosbox_pure")
+	_eq(second.pc_disk_storage().busy_elsewhere("dosbox_pure"), "", "storage/and may start once the first has put its disk away")
