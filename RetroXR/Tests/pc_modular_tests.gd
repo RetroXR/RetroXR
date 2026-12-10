@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 435
+const EXPECTED_CASES := 440
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -428,11 +428,22 @@ func _group_front() -> void:
 	var vga := card.find_child("Port_vga", true, false) as Node3D
 	_ok(vga != null and vga.is_visible_in_tree(), "ports/and it is drawn")
 	_ok(vga != null and vga.position.z < -PcPartLook.CARD_CONNECTOR_BACK, "ports/behind the card's bracket line, standing out of it")
+	# The D-sub stands with its long axis UP the bracket (not across it, which hung its ears off the bracket's edges), in the card's own frame.
+	var vga_mesh := vga.get_node("Jack") as MeshInstance3D if vga != null else null
+	var in_card := card.global_transform.affine_inverse() * vga_mesh.global_transform * vga_mesh.get_aabb() if vga_mesh != null else AABB()
+	_ok(in_card.size.y > in_card.size.x * 1.3, "ports/the VGA's long side runs up the bracket: %s" % in_card.size)
+	_ok(in_card.size.x <= 0.0181, "ports/and it is no wider than the bracket: %.4f" % in_card.size.x)
 	var sound := _part("sound_sbpro2")
 	_ok(sound.find_child("Port_line_out", true, false) != null, "ports/a sound card shows its line out")
 	var board := _part("board_486")
 	_ok(board.find_child("Port_ps2_keyboard", true, false) != null and board.find_child("Port_ps2_mouse", true, false) != null,
 		"ports/a motherboard shows its keyboard and mouse sockets")
+	var board_gp := board.find_child("Port_game_port", true, false) as Node3D
+	_ok(board_gp != null, "ports/and its game port (the sound card has none)")
+	_ok(sound.find_child("Port_game_port", true, false) == null, "ports/a sound card does not draw the game port")
+	var gp_mesh := board_gp.get_node("Jack") as MeshInstance3D if board_gp != null else null
+	var gp_box := board.global_transform.affine_inverse() * gp_mesh.global_transform * gp_mesh.get_aabb() if gp_mesh != null else AABB()
+	_ok(gp_box.size.x > gp_box.size.y * 1.3, "ports/the board's game port lies flat along its back edge: %s" % gp_box.size)
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 

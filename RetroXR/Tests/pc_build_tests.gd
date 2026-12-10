@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 237
+const EXPECTED_CASES := 238
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -172,8 +172,10 @@ func _group_misc() -> void:
 	_eq(PcBuild.drive_kind_for("dos"), "floppy35", "drives/DOS loads from a 3.5 in floppy")
 	_eq(PcBuild.drive_kind_for("scummvm"), "cd", "drives/ScummVM is a CD")
 	var c := PcBuild.connectors(_good())
-	_ok(c.has("ps2_keyboard") and c.has("ps2_mouse"), "connectors/the board brings the PS/2 pair")
-	_ok(c.has("vga") and c.has("line_out") and c.has("game_port"), "connectors/the cards bring VGA, line out and the game port")
+	_ok(c.has("ps2_keyboard") and c.has("ps2_mouse") and c.has("game_port"), "connectors/the board brings the PS/2 pair and the game port")
+	_ok(c.has("vga") and c.has("line_out"), "connectors/the cards bring VGA and line out")
+	_ok(PcPartCatalog.of_kind("sound").all(func(i: String) -> bool: return not PcPartCatalog.field(i, "outputs", []).has("game_port")),
+		"connectors/no sound card carries the game port: it is the board's")
 	_ok(PcBuild.connectors(PcBuild.make("board_p5", "cpu_p5_133", ["ram_dimm_32"])).has("vga") == false,
 		"connectors/no video card, no VGA socket")
 	_eq(PcBuild.connectors(PcBuild.EMPTY), [] as Array[String], "connectors/no board, no sockets at all")

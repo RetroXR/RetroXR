@@ -84,11 +84,12 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	_box(root, "Battery", Vector3(0.020, 0.004, 0.020), Vector3(-0.09, 0.0028, 0.095), STEEL, 0.4, 0.8)
 	_box(root, "Chipset", Vector3(0.030, 0.003, 0.030), Vector3(0.0, 0.0023, 0.075), BLACK)
 	_box(root, "BiosChip", Vector3(0.012, 0.004, 0.025), Vector3(-0.045, 0.0028, 0.08), accent, 0.5)
-	# The board's own back edge: the keyboard and mouse sockets, which leave the case with the board.
+	# The board's own back edge: the keyboard and mouse sockets and the game port, which leave the case with the board.
 	var back := -size.z * 0.5
-	_box(root, "IoBlock", Vector3(0.036, 0.016, 0.012), Vector3(-size.x * 0.5 + 0.045, 0.008, back + 0.006), BLACK, 0.6)
+	_box(root, "IoBlock", Vector3(0.100, 0.016, 0.012), Vector3(-size.x * 0.5 + 0.072, 0.008, back + 0.006), BLACK, 0.6)
 	connector(root, "ps2_keyboard", Vector3(-size.x * 0.5 + 0.036, 0.002, back))
 	connector(root, "ps2_mouse", Vector3(-size.x * 0.5 + 0.054, 0.002, back))
+	connector(root, "game_port", Vector3(-size.x * 0.5 + 0.092, 0.002, back), false)
 
 
 static func _cpu(root: Node3D, size: Vector3, color: Color, accent: Color, c: Vector3, cpu_class: String) -> void:
@@ -147,8 +148,9 @@ const COMPOSITE_JACK := "res://Scenes/Objects/cables/rca_jack.tscn"
 const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
 
 
-## One connector at `at` (its flange face; its bottom edge up the bracket), the mouth toward -Z. Returns its size.
-static func connector(root: Node3D, connector_id: String, at: Vector3) -> Vector3:
+## One connector at `at` (its flange face; its bottom edge up the bracket), the mouth toward -Z. Returns its size. `long_up`:
+## a D-sub stands with its long side up (on a card's bracket); a board's lies flat along its back edge.
+static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: bool = true) -> Vector3:
 	var holder := Node3D.new()
 	holder.name = "Port_%s" % connector_id
 	root.add_child(holder)
@@ -177,9 +179,16 @@ static func connector(root: Node3D, connector_id: String, at: Vector3) -> Vector
 		mi.position = Vector3(0, 0, 0.004)
 		jack = mi
 	# Socket on +Z of the model; half a turn about Y puts its mouth on -Z with up kept. Centred across the bracket.
+	# A D-sub (VGA, the game port) is wider than it is tall as the game models it, but on a card it stands with its long axis
+	# UP the bracket, as a real one does: a further quarter turn about Z, which swaps the box's two sides.
 	var centre := box.get_center()
+	var turn_up := long_up and box.size.x > box.size.y * 1.3
 	jack.name = "Jack"
-	jack.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(centre.x, -centre.y, 0))
+	if turn_up:
+		jack.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, PI), Vector3(centre.y, centre.x, 0))
+		box = AABB(Vector3.ZERO, Vector3(box.size.y, box.size.x, box.size.z))
+	else:
+		jack.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(centre.x, -centre.y, 0))
 	holder.add_child(jack)
 	holder.position = at + Vector3(0, box.size.y * 0.5, 0)
 	return box.size

@@ -506,7 +506,7 @@ func _apply_connectors() -> void:
 	for node_name: String in BACK_CONNECTORS:
 		var n := get_node_or_null("Back/%s" % node_name) as Node3D
 		_set_connector(n, offered.has(str(BACK_CONNECTORS[node_name])))
-	# The PS/2 zones and the game port: seats 1, 2 (keyboard, mouse) and 3 (the game port, on the sound card).
+	# The PS/2 zones and the game port: seats 1, 2 (keyboard, mouse) and 3 (the game port, on the board).
 	var wanted := ["ps2_keyboard", "ps2_mouse", "game_port"]
 	for i in _controller_zones.size():
 		if i < wanted.size():

@@ -113,7 +113,7 @@ the machine does not start; a part pulled while it runs stops it (`[PcModular]` 
 options once whole, so the core runs with the CPU, memory, video, Voodoo and sound card that are in the case (read at load; a
 change needs a restart as every forced option). `accepted_media_kinds()` is the drives seated: no CD-ROM, no disc; no 3.5"
 drive, no 3.5" floppy. A missing drive's face is a blank plate and its eject key is dead. Connectors live on the cards: the
-board brings the PS/2 pair, a video card its VGA, a sound card line out and the game port; a card pulled drops its lead once the
+board brings the PS/2 pair and the game port, a video card its VGA, a sound card line out; a card pulled drops its lead once the
 case has settled (2 s after it is built, so a restore seats leads first).
 
 `pc_modular_tests` (233 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
