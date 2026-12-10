@@ -765,6 +765,17 @@ meets on its page, and on the thinner half of an open book the other half's bloc
 `book_tests` rays just past each edge and just over/under each face, in all three states.
 Collision does not follow the flop bend.
 
+### A finger on a page has no laser
+
+The trigger that pinches a page (the fingertip in a `PageGrab` zone) is also the hand's laser
+press, and the VR laser sees no Area3D: the zones, the `PointerArea` and the book's pick-up
+body (layer 3) are all invisible to it, so it went straight through the book and pressed what
+stood behind. Reported 2026-12-10: taking a page of a book lying on a sofa sat the player down
+on the cushion (`SeatTrigger`'s `LaserBody`). `PageGrab` now holds a `VrPointerBlock` on every
+hand whose tip is in the zone or that has the page latched, and gives it back when the tip
+leaves, the trigger lets go, the zone is switched off or freed (`book_tests laser/`). A headset
+run OWED. The desktop resolver walks areas and bodies nearest first, so it never had this.
+
 ### A page dragged with a pointer
 
 The desktop reticle and the VR laser latch a page with PRESSED and used to move it on MOVED —

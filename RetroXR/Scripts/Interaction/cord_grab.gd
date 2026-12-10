@@ -122,8 +122,12 @@ func nearest_to_point(point: Vector3, reach: float) -> Dictionary:
 	return best
 
 
-## The same down a ray. A cord behind something solid is not taken.
-func nearest_to_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
+## The same down a ray. A cord behind something solid is not taken, nor one further down
+## the ray than `in_front` (how far along it the pointer already met something it works:
+## a door, a button, a page). The occlusion test below sees bodies only, and a cord passing
+## just beside a lid's edge is reached by a line that misses the lid: a click that shut the
+## Datasette's door took the wire behind it as well.
+func nearest_to_ray(origin: Vector3, dir: Vector3, max_dist: float, in_front: float = INF) -> Dictionary:
 	var best := {}
 	var best_d := REACH
 	for k in range(_all_ropes().size() - 1, -1, -1):
@@ -135,6 +139,8 @@ func nearest_to_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionar
 			continue
 		var hit: Dictionary = rope.closest_point_to_ray(origin, dir, max_dist)
 		if int(hit.get("index", -1)) < 0:
+			continue
+		if float(hit.get("ray_distance", 0.0)) >= in_front:
 			continue
 		var d := float(hit.distance)
 		if d > best_d:
@@ -393,8 +399,10 @@ func _process_desk(look: bool) -> void:
 		carry(DESK_KEY, cam.global_position - cam.global_transform.basis.z * h.dist)
 	elif look:
 		var hit := {}
-		if not cam.is_holding() and not cam.aimed_target().can_grab:
-			hit = nearest_to_ray(cam.global_position, -cam.global_transform.basis.z, DESK_MAX_DIST)
+		var aimed := cam.aimed_target()
+		if not cam.is_holding() and not aimed.can_grab:
+			hit = nearest_to_ray(cam.global_position, -cam.global_transform.basis.z, DESK_MAX_DIST,
+				aimed.distance if aimed.is_valid() else INF)
 		_mark(DESK_KEY, hit)
 
 
@@ -405,9 +413,10 @@ func _desk_camera() -> DesktopPickup:
 	return cam as DesktopPickup
 
 
-## A desk click that found nothing to pick up: is there a cord under it?
-func desk_click(origin: Vector3, dir: Vector3) -> bool:
-	var hit := nearest_to_ray(origin, dir, DESK_MAX_DIST)
+## A desk click that found nothing to pick up: is there a cord under it, nearer than
+## `in_front` (what the pointer pressed instead, if anything)?
+func desk_click(origin: Vector3, dir: Vector3, in_front: float = INF) -> bool:
+	var hit := nearest_to_ray(origin, dir, DESK_MAX_DIST, in_front)
 	if hit.is_empty():
 		return false
 	var at: Vector3 = hit.position

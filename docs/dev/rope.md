@@ -418,6 +418,9 @@ found by DISTANCE instead, and only by a hand that has nothing else to take.
   and is not muted by a drawer or hinge; the pickup is switched off while the cord
   is held and back on at release. At a desk `DesktopPickup._try_grab` asks
   `CordGrab.desk_click` LAST, when the crosshair found nothing to pick up (the same 2 cm from the ray, and not through anything solid);
+  and only NEARER along the ray than what the pointer met (`nearest_to_ray`'s `in_front`, the resolved target's
+  distance; the bead too). The solid test sees bodies on the line to the cord's nearest point, which skirts a lid's edge:
+  shutting the Datasette's door with a click took the wire behind it as well (2026-12-10, `rope_tests hold/`);
   the wheel moves it along the ray and the next click lets go. A pale bead marks
   the spot a hand would take, looked for ten times a second.
 - **Reach**: the hand is never held back (2026-11-14; it was clamped to the

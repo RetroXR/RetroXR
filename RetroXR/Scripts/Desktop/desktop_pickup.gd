@@ -478,8 +478,11 @@ func _try_grab(inspect := false) -> void:
 	var interaction := _resolve_interaction_target(true)
 	if not interaction.can_grab or not is_instance_valid(interaction.action_node):
 		# Nothing to pick up there. A cable has no body for the ray to find: it is
-		# asked last, by distance to the ray.
-		if CordGrab.instance != null 				and CordGrab.instance.desk_click(global_position, -global_transform.basis.z):
+		# asked last, by distance to the ray -- and only in FRONT of what the pointer
+		# met, which this same press works (a door, a button): one click, one thing.
+		var in_front := interaction.distance if interaction.is_valid() else INF
+		if CordGrab.instance != null \
+				and CordGrab.instance.desk_click(global_position, -global_transform.basis.z, in_front):
 			get_viewport().set_input_as_handled()
 		return
 	# The resolver now runs down the POINTER's ray, which reaches twice as far as

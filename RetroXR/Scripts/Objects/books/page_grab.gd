@@ -66,6 +66,12 @@ var _pointer: Node3D = null
 var drag_point: Callable = Callable()
 ## Off until the book has pages and a spread on this side to turn.
 var _enabled := false
+## The laser of a hand whose fingertip is on this page (in the zone, or latched)
+## is OFF. The trigger that pinches the page is also the laser's press, and the
+## laser sees no Area3D: it went straight through the book and pressed whatever
+## stood behind it -- a sofa cushion's seat trigger sat the player down as the
+## page was taken. A hand working the page directly is not pointing at anything.
+var _laser_block := VrPointerBlock.new()
 
 
 func _ready() -> void:
@@ -91,6 +97,7 @@ func set_enabled(on: bool) -> void:
 	_sync_shapes()
 	if not on:
 		_release()
+		_sync_laser_blocks()
 
 
 ## A zone that is off must not be in the way either. Ignoring pointer_event is
@@ -123,9 +130,15 @@ func is_hovering() -> bool:
 	return _enabled and not is_held() and (_pointer_hover or _hovering_ctrl() != null)
 
 
+func _exit_tree() -> void:
+	for ctrl in _controllers:
+		_laser_block.set_block(ctrl, false)
+
+
 func _process(_delta: float) -> void:
 	if not _enabled:
 		return
+	_sync_laser_blocks()
 
 	for ctrl in _controllers:
 		if ctrl != null and ctrl.get_float(TRIGGER_ACTION) < TRIGGER_OFF:
@@ -201,12 +214,25 @@ func _pointer_drag_point() -> Variant:
 ## First active, non-holding controller whose poke tip is inside the zone.
 func _hovering_ctrl() -> XRController3D:
 	for ctrl in _controllers:
-		if ctrl == null or not ctrl.get_is_active() or not PokeTip.is_poking(ctrl):
-			continue
-		var local: Vector3 = to_local(PokeTip.tip_of(ctrl))
-		if absf(local.x) <= reach.x and absf(local.y) <= reach.y and absf(local.z) <= reach.z:
+		if _tip_in_zone(ctrl):
 			return ctrl
 	return null
+
+
+func _tip_in_zone(ctrl: XRController3D) -> bool:
+	if not is_instance_valid(ctrl) or not ctrl.get_is_active() or not PokeTip.is_poking(ctrl):
+		return false
+	var local: Vector3 = to_local(PokeTip.tip_of(ctrl))
+	return absf(local.x) <= reach.x and absf(local.y) <= reach.y and absf(local.z) <= reach.z
+
+
+## Block each hand's laser while its fingertip is on this page or has it latched
+## (see `_laser_block`); give it back the moment it leaves.
+func _sync_laser_blocks() -> void:
+	for ctrl in _controllers:
+		if not is_instance_valid(ctrl):
+			continue
+		_laser_block.set_block(ctrl, _enabled and (ctrl == _ctrl or _tip_in_zone(ctrl)))
 
 
 func _release() -> void:

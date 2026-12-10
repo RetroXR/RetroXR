@@ -2292,6 +2292,20 @@ func _group_hold() -> void:
 	add_child(grab)
 	grab.set_process(false)
 	await _settle(200)
+	# A click is one thing: the cord is taken only IN FRONT of what the pointer met (a
+	# door the same click shuts), never behind it. Reported: shutting the Datasette's
+	# door with the desktop pointer took the wire behind it too.
+	var aim_at := rope.point_position(15)
+	var aim_from := aim_at + Vector3(0.0, 0.3, 0.6)
+	var aim_dir := (aim_at - aim_from).normalized()
+	var cord_d := aim_from.distance_to(aim_at)
+	var open_ray := grab.nearest_to_ray(aim_from, aim_dir, 5.0)
+	var behind := grab.nearest_to_ray(aim_from, aim_dir, 5.0, cord_d - 0.1)
+	var in_front := grab.nearest_to_ray(aim_from, aim_dir, 5.0, cord_d + 0.1)
+	_ok(open_ray.get("rope") == rope and behind.is_empty() and in_front.get("rope") == rope,
+		"hold/a cord behind what the pointer met is not taken, one in front of it is",
+		"free ray %s, a door 0.1 m before it %s, 0.1 m past it %s" % [
+				not open_ray.is_empty(), not behind.is_empty(), not in_front.is_empty()])
 	var from: Vector3 = rope.point_position(10)
 	var taken := grab.take(7, rope, 10, from)
 	var far := rope.point_position(0) + Vector3(-1.0, 1.0, 0)
