@@ -633,48 +633,52 @@ func _offhand() -> void:
 		"offhand/holding the button brings it to the middle of the view", "%.3f" % x_peek)
 	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest),
 		"offhand/the main hand's object does not move while the off hand peeks")
-	# The mouse with the button down moves what the MAIN hand holds across the view, never the stowed object;
+	# The mouse with the button down moves the STOWED object across the view, never what the main hand holds;
 	# the look stays still.
-	_ok(DesktopPickup.right_drag, "offhand/with the button down and both hands full the look-around is told to stand still")
+	_ok(DesktopPickup.right_drag, "offhand/with the button down and something stowed the look-around is told to stand still")
+	var y_peek := pickup._off.pivot.global_position.y
 	var moved := InputEventMouseMotion.new()
 	moved.relative = Vector2(6.0, -4.0)
 	pickup._unhandled_input(moved)
 	for i in 80:
 		pickup._tick_off(0.05)
-	pickup._peek_k = 1.0
-	var b_moved := pickup._hand_pose(1.0).origin
-	_ok(pickup._peek_off.x > 0.0 and pickup._peek_off.y > 0.0 and b_moved.x > b_rest.origin.x and b_moved.y > b_rest.origin.y,
-		"offhand/the mouse moves the main hand's object right and up in the view", str(pickup._peek_off))
-	_ok(is_equal_approx(pickup._off.pivot.global_position.x, x_peek),
-		"offhand/and the stowed object stays where it is")
+	var at_rest := pickup._off.pivot.global_position
+	_ok(pickup._peek_off.x > 0.0 and pickup._peek_off.y > 0.0 and at_rest.x > x_peek and at_rest.y > y_peek,
+		"offhand/the mouse moves the stowed object right and up in the view", str(pickup._peek_off))
+	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest),
+		"offhand/and what the main hand holds stays where it is")
+	# Anywhere in the view: a long drag reaches the far edge, not a part of the way.
+	var far := InputEventMouseMotion.new()
+	far.relative = Vector2(100000.0, 0.0)
+	pickup._unhandled_input(far)
+	var cam_fov := 75.0
+	var z := absf(pickup._point_for(pickup._off.focus_width, pickup._off.focus_radius).z + pickup._peek_dz)
+	var half_w := z * tan(deg_to_rad(cam_fov) * 0.5) * pickup.get_viewport().get_visible_rect().size.x / pickup.get_viewport().get_visible_rect().size.y
+	_ok(is_equal_approx(pickup._peek_off.x, half_w), "offhand/it can be taken all the way to the edge of the view", "%.3f / %.3f" % [pickup._peek_off.x, half_w])
+	pickup._unhandled_input(moved)
 	var dz_before := pickup._peek_dz
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 	wheel.pressed = true
 	pickup._unhandled_input(wheel)
-	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends the main hand's object further off while peeking", str(pickup._peek_dz))
+	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends the stowed object further off while peeking", str(pickup._peek_dz))
 	_right(pickup, false)
 	_ok(not DesktopPickup.right_drag, "offhand/the look-around is free again with the button up")
 	var off_before := pickup._peek_off
 	pickup._unhandled_input(moved)
 	_ok(pickup._peek_off == off_before and not pickup._peeking,
 		"offhand/without the button the mouse moves nothing here")
-	pickup._peek_k = 0.0
-	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest),
-		"offhand/with the peek over the main hand's object is where it was")
 	for i in 80:
 		pickup._tick_off(0.05)
 	_ok(not pickup._peeking and pickup.off_held_object() == a and pickup._off.pivot.global_position.x < -0.05,
 		"offhand/letting go of a peek puts it back at the side and swaps nothing")
-	# An empty main hand has nothing to carry: the mouse looks round as usual.
+	# An empty main hand: the view still stands still while the button is down, and the stowed object follows the mouse.
 	pickup._drop()
 	_right(pickup, true)
 	_ok(DesktopPickup.right_drag, "offhand/with the main hand empty the view still stands still while the button is down")
-	var look := InputEventMouseMotion.new()
-	look.relative = Vector2(9.0, 3.0)
-	var off_before_look := pickup._peek_off
-	pickup._unhandled_input(look)
-	_ok(pickup._peek_off == off_before_look, "offhand/and nothing is carried then")
+	var before_empty := pickup._peek_off
+	pickup._unhandled_input(moved)
+	_ok(pickup._peek_off != before_empty, "offhand/and the stowed object follows the mouse then too")
 	_right(pickup, false)
 
 	_ok(pickup._fps_local(DesktopPickup.FPS_SNAP_LOCAL).origin.x > 0.0, "offhand/the light gun slot is lower right")

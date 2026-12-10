@@ -275,16 +275,17 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   the side on release, swapping nothing. Where it stands is `_off_pose`: its held point at `OFF_HAND_X` to the
   side, **pulled in so its far edge is at 85% of the way to the view's edge** (`_off_lateral`), never more than the
   view allows; it follows the gaze with the hand's own dead zone.
-  - **While peeking the mouse MOVES THE MAIN HAND's object across the view, never the stowed one** (`_move_peeked`: one
-    pixel of travel is one pixel of its picture at its depth, kept inside 90% of the view; moving at once is a peek at
-    once, no 0.25 s wait) and the wheel moves it nearer / further (`_peek_wheel`: up away, down nearer; it replaces the
-    scroll that would catch / release it). The stowed object stays at the middle: a disc or cart in the main hand is
-    CARRIED to a case or console in the off hand. The look-around stands still meanwhile (`DesktopPickup.right_drag`,
-    read by `movement_desktop_turn.gd` as `left_drag` is) -- only with something in the main hand that can move
-    (`_peek_moves_main`: not an FPS-snap object). **The view stands still for as long as the button is down with something stowed, whatever the main hand holds** (it used to depend on the main hand, so a disc taken by a socket mid-drag let the view go and aiming got hard); with the main hand empty the motion is simply taken. Both ray-held
-    and caught objects follow (`_physics_process` / `_hand_pose`), eased back as the peek ends; the offset is reset at the
-    next peek. Whether a held disc then goes IN the case is the snap zones' business, not this script's (OWED: tried
-    with a real disc and case).
+  - **While the right button is down the mouse MOVES THE STOWED OBJECT wherever you want in the view, never the main hand's**
+    (`_move_peeked`: one pixel of travel is one pixel of its picture at its depth, out to the very edge of the view; moving
+    at once is a peek at once, no 0.25 s wait) and the wheel moves it nearer / further (`_peek_wheel`: up away, down
+    nearer; it replaces the scroll that would catch / release the main object). The view stands still for as long as the
+    button is down with something stowed (`DesktopPickup.right_drag`, read by `movement_desktop_turn.gd` as `left_drag`
+    is), whatever the main hand holds. **The left button works the stowed thing's controls as it does any object's**: open
+    and close a case (its lid), click the disc inside it to take it into the free main hand, drop a disc held in the main
+    hand onto it. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
+    next peek. This went round three times (the mouse moving the stowed object, then the main hand's, then the stowed
+    object again, 2026-12-10): the player's aim is a case held still in view with the other hand free to work it.
+    Whether a disc then goes IN the case is the snap zones' business, not this script's (OWED: tried with a real disc and case).
   - **Nothing is ever re-picked.** `_hand_pivot` is whichever of the two `DesktopHandPivot`s holds the MAIN object (or
     is idle); stowing and swapping change WHICH pivot that is, so each object keeps its pivot and no `grabbed` /
     `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release

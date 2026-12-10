@@ -166,15 +166,14 @@ var _rmb_down : bool = false
 var _rmb_ms : int = 0
 var _peeking : bool = false
 var _peek_k : float = 0.0
-## While the right button is down with something stowed, the mouse MOVES THE MAIN HAND's object in the view
-## (metres across the view, at its depth) and the wheel moves it nearer or further (`_peek_dz`): the thing in
-## the off hand (a case, a console) stays put at the middle and what is in the main hand (a disc, a cart) is
-## carried to it. Eased back as the peek ends.
+## While the right button is down with something stowed, the mouse MOVES THE OFF HAND's object wherever you want
+## in the view (metres across the view, at its depth) and the wheel moves it nearer or further (`_peek_dz`); the
+## main hand's object does not move, and the left button works the stowed thing's controls as it does any object's
+## (open and close a case, take a disc out, put it back). It goes back to the side when the button comes up.
 var _peek_off := Vector2.ZERO
 var _peek_dz : float = 0.0
 ## True while the right button is down with something stowed: the look-around ignores the mouse for as long as it
-## is down, which moves the main hand's object instead if there is one (MovementDesktopTurn asks, as it does about
-## left_drag). It does not depend on the main hand, so a disc that a socket takes mid-drag does not let the view go.
+## is down, which moves the stowed object instead (MovementDesktopTurn asks, as it does about left_drag).
 static var right_drag : bool = false
 
 var _companion_object : XRToolsPickable = null
@@ -367,7 +366,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mbe.pressed and CordGrab.instance != null and CordGrab.instance.desk_holding():
 					CordGrab.instance.desk_scroll(1)
 					get_viewport().set_input_as_handled()
-				elif _peeking and _peek_moves_main():
+				elif _peeking:
 					if mbe.pressed:
 						_peek_wheel(-1.0)
 					get_viewport().set_input_as_handled()
@@ -382,7 +381,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mbe.pressed and CordGrab.instance != null and CordGrab.instance.desk_holding():
 					CordGrab.instance.desk_scroll(-1)
 					get_viewport().set_input_as_handled()
-				elif _peeking and _peek_moves_main():
+				elif _peeking:
 					if mbe.pressed:
 						_peek_wheel(1.0)
 					get_viewport().set_input_as_handled()
@@ -399,10 +398,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _rmb_down and is_off_holding():
-		# The button is down with something stowed: the view stays where it is whatever the main hand holds, so
-		# what is carried can be aimed at. With nothing to carry the motion is simply taken.
-		if _peek_moves_main():
-			_move_peeked(event as InputEventMouseMotion)
+		# The button is down with something stowed: the view stays where it is and the stowed object follows the mouse.
+		_move_peeked(event as InputEventMouseMotion)
 		get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _pending_click != null:
@@ -503,9 +500,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Standard ray-hold: slide along camera forward at the stored distance
 		var fwd := -global_transform.basis.z.normalized()
-		var k := ease_in_out(_peek_k)
-		_hand_pivot.global_position = global_position + fwd * (_grab_dist - _peek_dz * k) \
-			+ global_basis.x.normalized() * (_peek_off.x * k) + global_basis.y.normalized() * (_peek_off.y * k)
+		_hand_pivot.global_position = global_position + fwd * _grab_dist
 		_release_companion()
 
 
@@ -954,9 +949,7 @@ func _hand_pose(t: float) -> Transform3D:
 	var target_basis := frame * _hand_cam_basis
 	var basis_now := _catch_from.basis.slerp(target_basis, k).orthonormalized()
 	var from_point := _catch_from.origin + _catch_from.basis * _hand_focus_local
-	var k_peek := ease_in_out(_peek_k)
-	var carried := Vector3(_peek_off.x, _peek_off.y, _peek_dz) * k_peek
-	var to_point := global_position + frame * (_hand_point() + carried)
+	var to_point := global_position + frame * _hand_point()
 	var point_now := from_point.lerp(to_point, k)
 	return Transform3D(basis_now, point_now - basis_now * _hand_focus_local)
 
@@ -1208,18 +1201,7 @@ func _clear_off(let_go: bool) -> void:
 		print("[Desktop] off hand: %s let go" % slot.object.name)
 
 
-## The mouse and the wheel move the MAIN hand's object during a peek, when there is one it can move (not an
-## FPS-snap object, which is locked to the view).
-func _peek_moves_main() -> bool:
-	return is_off_holding() and _held_object != null and not _is_fps_snap()
-
-
-## Where the main hand's object stands on the view's axis (negative: ahead), so a pixel can be turned into metres.
-func _main_depth() -> float:
-	return _hand_point().z if _hand_hold else -_grab_dist
-
-
-## The peek starts: the stowed object comes to the middle of the view, and what the main hand carries has not been moved yet.
+## The peek starts: the stowed object comes to the middle of the view, not moved by the mouse yet.
 func _start_peek() -> void:
 	if _peeking:
 		return
@@ -1229,29 +1211,25 @@ func _start_peek() -> void:
 	print("[Desktop] off hand: peek, %s into the view" % _off_name())
 
 
-## The mouse, right button down: the MAIN hand's object follows it across the view, as a cursor would (one pixel
-## of travel is one pixel of its picture, at its depth), over the stowed object, which stays where it is.
-## Moving at once is a peek at once.
+## The mouse, right button down: the STOWED object follows it across the view, as a cursor would (one pixel of
+## travel is one pixel of its picture, at its depth), anywhere in the view. Moving at once is a peek at once.
 func _move_peeked(motion: InputEventMouseMotion) -> void:
 	_start_peek()
 	var size := get_viewport().get_visible_rect().size
 	var cam := get_viewport().get_camera_3d()
 	var fov := cam.fov if cam != null else 75.0
-	var z := absf(_main_depth() + _peek_dz)
+	var z := absf(_point_for(_off.focus_width, _off.focus_radius).z + _peek_dz)
 	var half_h := z * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5)
 	var per_px := 2.0 * half_h / maxf(size.y, 1.0)
 	_peek_off += Vector2(motion.relative.x, -motion.relative.y) * per_px
 	var half_w := half_h * size.x / maxf(size.y, 1.0)
-	_peek_off = Vector2(clampf(_peek_off.x, -half_w * 0.9, half_w * 0.9),
-		clampf(_peek_off.y, -half_h * 0.9, half_h * 0.9))
+	_peek_off = Vector2(clampf(_peek_off.x, -half_w, half_w), clampf(_peek_off.y, -half_h, half_h))
 
 
-## The wheel while peeking: up sends the main hand's object away, down brings it nearer (as on the ray).
+## The wheel while peeking: up sends the stowed object away, down brings it nearer (as on the ray).
 func _peek_wheel(dir: float) -> void:
-	var base := _main_depth()
-	var far := -MAX_DIST if not _hand_hold else -1.5
-	var near := -MIN_DIST if not _hand_hold else -HAND_FOCUS_MIN
-	var z := clampf(base + _peek_dz + dir * SCROLL_STEP, far, near)
+	var base := _point_for(_off.focus_width, _off.focus_radius).z
+	var z := clampf(base + _peek_dz + dir * SCROLL_STEP, -1.5, -HAND_FOCUS_MIN)
 	_peek_dz = z - base
 
 
@@ -1285,7 +1263,7 @@ func _off_pose() -> Transform3D:
 	var target_basis := frame * _off.cam_basis
 	var k := ease_in_out(_off.blend)
 	var basis_now := _off.catch_from.basis.slerp(target_basis, k).orthonormalized()
-	var center := _point_for(_off.focus_width, _off.focus_radius)
+	var center := _point_for(_off.focus_width, _off.focus_radius) + Vector3(_peek_off.x, _peek_off.y, _peek_dz)
 	var lateral := _off_lateral(center.z, _off.focus_radius)
 	var side_point := Vector3(_off_side() * lateral, center.y + OFF_HAND_Y, center.z)
 	var to_point := global_position + frame * side_point.lerp(center, ease_in_out(_peek_k))
