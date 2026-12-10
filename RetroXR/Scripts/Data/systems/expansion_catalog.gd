@@ -82,6 +82,9 @@
 ##               CartFloor (where a cartridge in the unit's own slot rests its
 ##               bottom edge; the 32X) and Flap_Front / Flap_Back (slot flaps
 ##               origined on their hinges, swung open while a cartridge is in).
+##   body        the unit's own built body (UnitBody: "c1530", "c1541", ...) worn in place
+##               of the plain box when no mod's shell dresses it: the real unit's shape
+##               at its sizes, its empties named as a shell's are.
 ##   shell_albedo
 ##               a colour map swapped onto the shell's "shell" material, for a
 ##               second unit that is the same casting in a different finish.
@@ -477,6 +480,7 @@ const FIELDS := {
 	"default_occupant": false,
 	"save_owner": SAVE_OWNER_MEDIA,
 	"shell": "",
+	"body": "",
 	"shell_albedo": "",
 	"shell_lods": [],
 	"shell_offset": Vector3.ZERO,

@@ -40,6 +40,9 @@
 ##   lead/    the units on a cord (MOUNT_LEAD): the C64's Datasette and 1541, their
 ##            sockets on the console, joined by the plug and parted by pulling it,
 ##            the kinds each bay takes, the boot order and the saved plug
+##   body/    the built bodies the Commodore units wear with no mod (UnitBody): their
+##            parts and empties, their sizes and triangles, the doors' travel, a disk
+##            clear of the VIC-1541's open door, and a mod's shell replacing the body
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -1640,6 +1643,8 @@ func _run() -> void:
 		await _group_ramadapter()
 	if _want("lead"):
 		await _group_lead()
+	if _want("body"):
+		await _group_body()
 
 
 # ── segacd2/ — the Sega CD Model 2 ──────────────────────────────────────────
@@ -3925,4 +3930,120 @@ func _group_lead() -> void:
 	var dfields: Dictionary = persistence._expansion_fields(drive, ids)
 	_ok(dfields.has("unit_lead") and str((dfields["unit_lead"] as Dictionary).get("port", "")).is_empty(),
 		"lead/and the unplugged 1541's, none")
+	await _clear()
+
+
+# ── body/ — the Commodore units' built bodies (UnitBody) ──────────────────────
+
+
+## A unit's mesh `mi`'s bounds in the unit's frame, from its vertices (a turned part's
+## own box turned would be loose).
+func _box_in(unit: Node3D, mi: MeshInstance3D) -> AABB:
+	var xf := unit.global_transform.affine_inverse() * mi.global_transform
+	var box := AABB()
+	var first := true
+	for i in mi.mesh.get_surface_count():
+		for v: Vector3 in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+			var p := xf * v
+			box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+			first = false
+	return box
+
+
+## With no mod's shell, each Commodore unit wears its built body: the real unit's shape at
+## its row's size, with the empties its slot, door, lid, cord and lamp are placed by.
+func _group_body() -> void:
+	var parts := {
+		"c64_datasette": ["Body", "EjectButton", "LidPivot/Lid", "CassetteAnchor", "CableAnchor"],
+		"vic20_datasette": ["Body", "EjectButton", "LidPivot/Lid", "CassetteAnchor", "CableAnchor"],
+		"c1541": ["Body", "LeverPivot/Lever", "ActivityLED", "DiskAnchor", "Serial1Anchor", "PowerInletAnchor"],
+		"vic20_1541": ["Body", "LeverPivot/Lever", "FlapPivot/Flap", "ActivityLED", "DiskAnchor", "Serial1Anchor",
+			"PowerInletAnchor"],
+	}
+	for id: String in parts:
+		var kind := str(ExpansionCatalog.field_of(id, "body"))
+		var tris := UnitBody.triangle_count(kind)
+		_ok(tris >= 300 and tris <= 3000, "body/%s's body (%s) is cheap: %d triangles" % [id, kind, tris])
+		var unit := await _unit(id)
+		var shell := unit.get_node_or_null("Shell") as Node3D
+		_ok(shell != null and shell.scene_file_path.is_empty() and unit.get("_shell") == shell,
+			"body/%s wears its built body as its shell" % id)
+		if shell == null:
+			continue
+		var missing: Array = []
+		for path: String in parts[id]:
+			if shell.get_node_or_null(path) == null:
+				missing.append(path)
+		_ok(missing.is_empty(), "body/%s has its parts and empties" % id, str(missing))
+		_ok(not (unit.get_node("NameLabel") as Node3D).visible and not (unit.get_node("Body") as Node3D).visible,
+			"body/%s: no gray box and no name written on it" % id)
+		var s := unit.size()
+		var ab := AABB()
+		var first := true
+		var surfaces := 0
+		for n in shell.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			var b := _box_in(unit, mi)
+			ab = b if first else ab.merge(b)
+			first = false
+			surfaces += mi.mesh.get_surface_count()
+		_ok(absf(ab.size.x - s.x) < 0.001 and absf(ab.position.y + s.y * 0.5) < 0.0005 and ab.end.y < s.y * 0.5 + 0.0035
+				and ab.position.z > -s.z * 0.5 - 0.012 and ab.end.z < s.z * 0.5 + 0.0145,
+			"body/%s is the row's size (%s), only its knobs and sockets standing off it" % [id, str(s)], str(ab))
+		_ok(surfaces <= 16, "body/%s draws in few surfaces" % id, str(surfaces))
+	await _clear()
+
+	# The 1541's lever: along the top of the slot open, a quarter turn down across it shut.
+	var drive := await _unit("c1541")
+	var lever := drive.get("_lever") as Node3D
+	var lever_mesh := drive.get_node("Shell/LeverPivot/Lever") as MeshInstance3D
+	var anchor := drive.get_node("Shell/DiskAnchor") as Node3D
+	var disk_y := (drive.global_transform.affine_inverse() * anchor.global_transform).origin.y
+	var open_box := _box_in(drive, lever_mesh)
+	_ok(lever != null and lever.name == "LeverPivot" and open_box.position.y > disk_y + 0.002,
+		"body/the 1541's lever lies above the slot open", str(open_box))
+	drive.call("_turn_lever", true)
+	await _wait(20)
+	var shut_box := _box_in(drive, lever_mesh)
+	_ok(drive.lever_closed() and shut_box.position.y < disk_y - 0.02 and shut_box.end.y > disk_y,
+		"body/and turned shut it hangs down across the slot", str(shut_box))
+	await _clear()
+
+	# The VIC-1541's door: open, a disk slides in under the bar and over the flap, from the
+	# front to its seat; shut, the bar is down across its path and the flap upright.
+	var vdrive := await _unit("vic20_1541")
+	var bar := vdrive.get_node("Shell/LeverPivot/Lever") as MeshInstance3D
+	var flap := vdrive.get_node("Shell/FlapPivot/Flap") as MeshInstance3D
+	var seat := vdrive.global_transform.affine_inverse() * (vdrive.get_node("Shell/DiskAnchor") as Node3D).global_transform
+	var vs := vdrive.size()
+	const DISK := 0.1333
+	const THICK := 0.0019
+	var path := AABB(Vector3(seat.origin.x - DISK * 0.5, seat.origin.y - THICK * 0.5, seat.origin.z - DISK * 0.5),
+		Vector3(DISK, THICK, vs.z * 0.5 + 0.01 - (seat.origin.z - DISK * 0.5)))
+	_ok(not path.intersects(_box_in(vdrive, bar)) and not path.intersects(_box_in(vdrive, flap)),
+		"body/the VIC-1541's door open: a disk passes it, front to seat",
+		"path %s bar %s flap %s" % [path, _box_in(vdrive, bar), _box_in(vdrive, flap)])
+	var flap_pivot := vdrive.get_node("Shell/FlapPivot") as Node3D
+	var flap_rest := flap_pivot.basis
+	vdrive.call("_turn_lever", true)
+	await _wait(20)
+	var bar_shut := _box_in(vdrive, bar)
+	var flap_shut := _box_in(vdrive, flap)
+	_ok(bar_shut.position.y < seat.origin.y - THICK * 0.5 and bar_shut.end.y > seat.origin.y + THICK * 0.5,
+		"body/shut, its bar is down across the disk's path", str(bar_shut))
+	_ok(flap_pivot.basis.is_equal_approx(flap_rest * Basis(Vector3.RIGHT, deg_to_rad(-32.0))) and flap_shut.size.z < 0.005
+			and flap_shut.size.y > 0.018,
+		"body/and its flap swung 32 degrees up to stand upright", str(flap_shut))
+	await _clear()
+
+	# A mod's shell replaces the body.
+	var owner := "t.body"
+	var model := ExpansionCatalog.shell_of("ereader_usa")
+	_eq(ExpansionCatalog.register_mod_shell("c1541", {"shell": model, "size": Vector3(0.2, 0.097, 0.374)}, owner), "",
+		"body/a mod dresses the 1541")
+	var dressed := await _unit("c1541")
+	var worn := dressed.get_node_or_null("Shell") as Node3D
+	_ok(worn != null and not worn.scene_file_path.is_empty() and worn.get_node_or_null("DiskAnchor") == null,
+		"body/and it wears the mod's shell, not the built body", str(worn.scene_file_path) if worn != null else "none")
+	ExpansionCatalog.drop_mod(owner)
 	await _clear()

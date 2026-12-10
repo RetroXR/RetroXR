@@ -30,6 +30,11 @@ const ROW := {
 	# A tape changed while the machine runs goes to VICE's Datasette, and the tape
 	# stays in it whatever the machine booted (RetroSystem._attach_unit_drives).
 	"swap_live": true,
+	# Its own built body (UnitBody), the cassette's place and the door on it; EJECT is its
+	# key, pressed 8 down.
+	"body": "c1530",
+	"eject_axis": Vector3(0.0, -1.0, 0.0),
+	"eject_travel": 0.008,
 	"unit_drive": true,
 }
 

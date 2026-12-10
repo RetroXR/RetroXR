@@ -230,6 +230,8 @@ func _build_body() -> void:
 	_body.set_surface_override_material(0, mat)
 	_build_cap(s)
 	_build_shell(s)
+	if _shell == null:
+		_build_unit_body()
 
 	var shape := $CollisionShape3D as CollisionShape3D
 	var box := BoxShape3D.new()
@@ -296,6 +298,28 @@ func _build_shell(s: Vector3) -> void:
 	if not albedo.is_empty():
 		ModelMaterialFix.retexture(shell, "shell", albedo)
 
+	_adopt_shell_led(shell)
+
+
+## A unit no mod dresses whose row names a `body` (UnitBody): it wears that, built at the
+## real unit's sizes with its empties named as a shell's are, so everything below that
+## reads the shell (its slot's anchor, the door, the lid, the cord, the lamp) reads it.
+func _build_unit_body() -> void:
+	var kind := str(ExpansionCatalog.field_of(expansion_id, "body"))
+	if kind.is_empty():
+		return
+	var built := UnitBody.instantiate(kind)
+	if built == null:
+		push_warning("[Expansion] %s: no body '%s'" % [expansion_id, kind])
+		return
+	add_child(built)
+	_shell = built
+	_body.visible = false
+	_adopt_shell_led(built)
+
+
+## The shell's lamp (the row's `led_node`) lit by the core's LED, on its own material.
+func _adopt_shell_led(shell: Node3D) -> void:
 	var led := shell.find_child(str(ExpansionCatalog.field_of(_shell_id(), "led_node")), true, false) as MeshInstance3D
 	if led != null and led.get_active_material(0) is BaseMaterial3D:
 		_led_mat = (led.get_active_material(0) as BaseMaterial3D).duplicate()

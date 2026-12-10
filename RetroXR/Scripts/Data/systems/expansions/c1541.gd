@@ -40,6 +40,9 @@ const ROW := {
 	"swap_live": true,
 	# Its disk stays in drive 8 whatever the machine booted: a cartridge in the 64
 	# can load from it, as on the real machine (RetroSystem._attach_unit_drives).
+	# Its own built body (UnitBody); the cord leaves from its first SERIAL socket.
+	"body": "c1541",
+	"lead_anchor": "Serial1Anchor",
 	"unit_drive": true,
 }
 
