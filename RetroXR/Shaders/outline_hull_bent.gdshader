@@ -20,12 +20,20 @@
 // only an outline while it is an OVERLAY beside a mesh that is still rendering.
 // Give it `material_override` on the object itself and it reads as a solid blob.
 //
-// What is lost against the stencil pair: the x-ray. That version disables the
-// depth test and uses the stencil to carve the middle out, so an outline shows
-// through furniture and walls; this one is depth-tested and is hidden by
-// whatever is in front of it. Disabling the depth test HERE does not recover the
-// effect, it just fills the silhouette in, because there is nothing left to carve
-// with. That is the trade a foveated session makes.
+// The x-ray, without a stencil. The stencil pair disables the depth test and uses
+// the stencil to carve the middle out, so an outline shows through furniture,
+// walls and the player's own hand. This one gets the same result from the depth
+// buffer: the primer ahead of it (outline_hull_primer.gdshader) stamps the
+// object's screen footprint AT the near plane, and the band is drawn a hair
+// BEHIND that stamp, in front of everything else. So it is rejected inside the
+// footprint and nowhere outside it. Before this, the band sat at the object's own
+// depth and anything in front of it hid it: reaching for a cable plug, the hand
+// covered the whole plug, and the plug showed no outline at all on a Quest.
+//
+// That needs the band drawn AFTER the scene, so it writes ALPHA, which puts it in
+// the transparent pass with the primer (render_priority orders the two there:
+// primer, then band). Drawn in the opaque pass it would be painted over by any
+// opaque thing drawn after it, its depth_draw_never leaving nothing to stop it.
 shader_type spatial;
 render_mode cull_front, unshaded, depth_draw_never, shadows_disabled;
 
@@ -69,15 +77,18 @@ void vertex() {
 	}
 
 	POSITION = PROJECTION_MATRIX * vec4(view_pos, 1.0);
+	// Just behind the primer's stamp (NDC z 1.0, the NEAR end: Godot's Vulkan
+	// projection is reverse-Z) and in front of anything real. 1e-4 clears a
+	// 24-bit depth buffer's step many times over, and puts the band at about
+	// 1.0001 near-plane distances, where nothing in the room is drawn.
+	POSITION.z = POSITION.w * (1.0 - 1e-4);
 }
 
 void fragment() {
 	float dist_fade = 1.0 - smoothstep(fade_start, fade_end, v_view_dist);
 	// unshaded skips EMISSION, so the HDR glow goes through ALBEDO, exactly as
-	// outline.gdshader does it. What is deliberately NOT copied is that shader's
-	// ALPHA write: it is there to force the stencil pair into the transparent
-	// pass, and writing ALPHA here would do the same, dropping the depth test
-	// this outline needs to stay a ring. So the distance fade dims the band
-	// instead of dissolving it.
-	ALBEDO = outline_color.rgb * (1.0 + glow_strength) * dist_fade;
+	// outline.gdshader does it, and the ALPHA write that puts it in the
+	// transparent pass (see the header) is that shader's too.
+	ALBEDO = outline_color.rgb * (1.0 + glow_strength);
+	ALPHA  = outline_color.a * dist_fade;
 }
