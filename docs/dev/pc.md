@@ -278,3 +278,14 @@ pointer target that is never a grab target, so `DesktopPickup._update_reticle_hi
 (`pc_capture_tests` had only faked the aim). Now the hand asks what the ray is on and tells it: `DesktopPickup._aim_owner` walks up
 from the hit to the first node with `set_desktop_aimed(on)` (RetroKeyboard, RetroMouse), `_aimed` is that OR the highlight. A toggle
 key refused says why in the log (`[PcCapture] F3 pressed, ... is not aimed at` / `cannot be captured`). `pc_capture_tests aimray/`.
+
+## The floppy drives' faces (2026-12-10)
+
+A drive part's faceplate is the beige of the shell's own drive faces (`PcPartLook.FACE_BEIGE`, the CD-ROM's), not the grey body. The 5.25
+in drive is drawn after a real one (latch housing with a recess, the latch across it, the slot, a stepped moulding below, the lamp);
+the 3.5 in one has its slot, an eject button and a lamp. **The floppy's mouth is not black while empty**
+(`RetroSystemModelPCModular._dress_floppy_slot`: the slot surface of the shell's `Drive35`/`Drive525` and a drive part's `Opening` take
+a shaded beige, and go dark only while a disk is in, whose back end is then what stands in it; the 3.5 in door is shut empty and aside
+with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
+Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
+Owed: the eject button on a drive part's OWN face (the working eject is still the shell's, on the main bay's face).

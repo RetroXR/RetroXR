@@ -43,7 +43,7 @@ const BAYS := {
 ## The spare bay in the front's gap between the 5.25 inch bay and the 3.5 inch one: a second CD-ROM or floppy drive. A drive's front
 ## stands EXTRA_FRONT_Z (a little proud of the case's fascia, which is solid there), so its seat's depth follows the drive's own.
 const EXTRA_BAY_Y := 0.278
-const EXTRA_FRONT_Z := 0.2305
+const EXTRA_FRONT_Z := 0.2315
 const EXTRA_KINDS: Array[String] = ["cd", "floppy35", "floppy525"]
 
 ## The two hard disk bays, low in the case under the board's front edge.
