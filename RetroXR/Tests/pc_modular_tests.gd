@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 584
+const EXPECTED_CASES := 591
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -201,6 +201,7 @@ class OldRecorder extends RefCounted:
 func _group_drives_pure() -> void:
 	var rec := DriveRecorder.new()
 	var d := PcDrives.new()
+	d.must_exist = false
 	_eq(d.start({PcDrives.CD: "/x/Win98.iso"}, "/x/Win98.iso", rec), [], "drives/a CD the core booted on is its own image: no slot")
 	_eq(rec.calls, [], "drives/and the core hears nothing")
 	_ok(not d.change(PcDrives.CD, "", rec) and rec.calls.is_empty(), "drives/the boot medium taken out: the PC keeps running, nothing to tell the core")
@@ -210,6 +211,7 @@ func _group_drives_pure() -> void:
 	_ok(not d.change(PcDrives.CD, "", rec), "drives/an empty drive emptied again says nothing")
 	rec = DriveRecorder.new()
 	d = PcDrives.new()
+	d.must_exist = false
 	var done := d.start({PcDrives.CD: "/x/Win98.iso", PcDrives.FLOPPY: "/x/Boot.img"}, "/x/RetroXR PC Boot.zip", rec)
 	_eq(done, [PcDrives.CD, PcDrives.FLOPPY], "drives/an OS boot (a stub content): both media go into slots")
 	_eq(rec.calls, [[PcDrives.CD, "Win98.iso"], [PcDrives.FLOPPY, "Boot.img"]], "drives/the CD first, then the floppy")
@@ -219,11 +221,32 @@ func _group_drives_pure() -> void:
 	_ok(d.has_slot(PcDrives.CD) and d.has_slot(PcDrives.FLOPPY), "drives/each drive has a slot")
 	var old := OldRecorder.new()
 	d = PcDrives.new()
+	d.must_exist = false
 	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", old)
 	_eq(old.calls, [[PcDrives.CD, "A.iso"]], "drives/a build without AttachDriveImage falls back to the older slot call")
 	d = PcDrives.new()
+	d.must_exist = false
 	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", RefCounted.new())
 	_ok(not d.has_slot(PcDrives.CD), "drives/a core with neither call gets none (and no crash)")
+	# A medium whose file is not there never reaches the core (a library disc that was never downloaded: "not recognised", then the
+	# eject crashed the session).
+	var gone := "/nonexistent_retroxr_dir/Haunted House.iso"
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.start({PcDrives.CD: gone}, "/stub", rec)
+	_eq(rec.calls, [], "drives/a CD whose file is gone is not given to the core")
+	_ok(not d.has_slot(PcDrives.CD), "drives/and opens no slot")
+	_ok(not d.change(PcDrives.CD, "", rec) and rec.calls.is_empty(), "drives/taking it out again tells the core nothing (no slot to open)")
+	_ok(d.change(PcDrives.CD, gone, rec) == true and rec.calls.is_empty(), "drives/put in again while the file is still gone: nothing reaches the core")
+	var real := OS.get_temp_dir().path_join("retroxr_pc_drives_real.iso")
+	var f := FileAccess.open(real, FileAccess.WRITE)
+	f.store_8(0)
+	f.close()
+	_ok(d.change(PcDrives.CD, real, rec), "drives/a disc whose file is there goes in")
+	_eq(rec.calls, [[PcDrives.CD, "retroxr_pc_drives_real.iso"]], "drives/to the CD drive's slot")
+	d.change(PcDrives.CD, gone, rec)
+	_eq(rec.calls.back(), [PcDrives.CD, ""], "drives/a missing one replacing it takes the old disc out and puts nothing in")
+	DirAccess.remove_absolute(real)
 
 
 ## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.
@@ -250,6 +273,7 @@ func _group_drives() -> void:
 	await _wait(3)
 	var rec := DriveRecorder.new()
 	sys.drive_core_override = rec
+	sys._pc_drives.must_exist = false
 	sys.core_name = "dosbox_pure"
 	sys.is_powered_on = true
 	sys.disc_tray().has_disk_control = true

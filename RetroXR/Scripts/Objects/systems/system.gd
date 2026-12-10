@@ -3714,13 +3714,28 @@ func _attach_pc_drives() -> void:
 		paths[unit] = _pc_medium_path(unit)
 	# On an OS boot rom_path is our stub, which no drive holds: both media go into slots.
 	_pc_drives.start(paths, rom_path, _drive_core())
+	for unit in PcDrives.UNITS:
+		_toast_missing_medium(str(paths[unit]))
 
 
 ## A drive's medium changed while the PC runs: its slot in the core follows.
 func pc_drive_changed(unit: String) -> void:
 	if not drive_slots_active() or NetworkManager.is_event_applying():
 		return
-	_pc_drives.change(unit, _pc_medium_path(unit), _drive_core())
+	var path := _pc_medium_path(unit)
+	_pc_drives.change(unit, path, _drive_core())
+	_toast_missing_medium(path)
+
+
+## A medium whose file is gone is never given to the core (PcDrives): say so where the player can read it, not only in the log.
+func _toast_missing_medium(path: String) -> void:
+	if path.is_empty() or path.contains("://") or FileAccess.file_exists(path):
+		return
+	print("[PcDrives] %s: the file is not there, the drive stays empty" % path)
+	var gone_toast := _machine_toast()
+	if gone_toast != null:
+		gone_toast.show_notice(_display_name(), "Disc not found",
+			"%s is missing (deleted, moved or never downloaded), so the drive stays empty." % path.get_file(), AchievementToast.ACCENT_WAITING)
 
 
 func _attach_unit_image(unit: RetroExpansion, path: String) -> void:

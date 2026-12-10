@@ -469,3 +469,13 @@ seated disk that is not the one with the system is the machine's second hard dis
   sees the new drive. The sticker of the second disk reads "1024 MB" after its first run.
 - **Not verified:** a real Windows 98 boot with two disks (the core's CHS geometry from our boot sector, the IDE detection, a write to D: that
   survives the stop). `pc_boot_tests second/`, `pc_blank_disk_tests`.
+
+
+## A drive's medium whose file is gone (2026-12-10)
+
+A disc of a library entry whose file was never downloaded (or was moved) was put in the CD tray of a running Windows 98: the core said
+`Unable to open CD-ROM image file`, the drive showed nothing, and taking the disc out again crashed the session -- on a build with the
+older `AttachUnitImage`, which re-selects the slot and re-mounts before it ejects. `PcDrives._put` now hands the core only a file that
+exists (`must_exist`, off in the suites that hand over made-up paths): a missing one logs `[PcDrives]`, shows a "Disc not found" toast
+(`System._toast_missing_medium`) and leaves the drive as it was (a medium already in that slot is taken out, a drive with no slot opens
+none). `pc_modular_tests` `drives/`. The crash itself is not reproduced against a real core; the guard keeps the path from being taken.

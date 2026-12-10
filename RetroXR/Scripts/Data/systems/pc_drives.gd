@@ -18,6 +18,9 @@ const UNITS := [CD, FLOPPY]
 var _shown := {}
 ## unit -> true once the core has a slot for it.
 var _slot := {}
+## A medium whose file is not there is never given to the core (it cannot open it, says so, and the next eject of that slot crashed the
+## session, 2026-12-10: a disc of a library entry whose file was gone). A suite that hands over made-up paths switches it off.
+var must_exist := true
 
 
 ## The power-on: `paths` is unit -> the medium seated now ("" = none), `content` what the core was started on. A
@@ -64,7 +67,19 @@ func shown(unit: String) -> String:
 	return str(_shown.get(unit, ""))
 
 
+## Is `path` a medium the core can be given: a file that is there (anything with a scheme is not a file here and is passed on).
+func _readable(path: String) -> bool:
+	return path.is_empty() or not must_exist or path.contains("://") or FileAccess.file_exists(path)
+
+
 func _put(core: Object, unit: String, path: String) -> void:
+	if not _readable(path):
+		# Never hand over what is not there. A medium already in this drive's slot is taken out instead (the new one replaces it in the
+		# drive, and the drive is empty); a drive with no slot has nothing in it to take out.
+		push_error("[PcDrives] %s: %s is not there (the file is gone or never downloaded): the drive stays empty" % [unit, path])
+		if not bool(_slot.get(unit, false)):
+			return
+		path = ""
 	print("[PcDrives] %s: %s" % [unit, ("%s into its drive" % path.get_file()) if not path.is_empty() else "its medium out of the drive"])
 	if core == null:
 		print("[PcDrives] %s: no core to tell" % unit)
