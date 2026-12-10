@@ -31,6 +31,7 @@ const SECTIONS: Array = [
 		["Noto Color Emoji (region flags)", "Google", "OFL 1.1"],
 		["Michroma (RETRO XR appliance lettering and displays)", "The Michroma Project Authors", "OFL 1.1"],
 		["Open Sans (EPUB pages)", "The Open Sans Project Authors", "OFL 1.1"],
+		["DejaVu Sans Mono (the PC's BIOS screen)", "Bitstream, Tavmjong Bah, DejaVu contributors", "Bitstream Vera licence"],
 		["RomM",             "RomM contributors", "AGPL v3"],
 		["Kavita (logo)",    "Kavita contributors", "GPL v3"],
 		["Komga (logo)",     "Komga contributors", "MIT"],

@@ -1,0 +1,123 @@
+## PreCoreScreen — a picture a machine shows BEFORE its core starts: lines of text on a black screen, typed out, then held.
+##
+## The PC's POST (PcPost): RetroSystem.power_on runs it between the checks and the start of the core, and get_video_texture()
+## hands this screen's texture to every set that is sent the machine's picture until it is done. It draws through its own
+## SubViewport, redrawn ONLY when a line is added (UPDATE_ONCE, never UPDATE_ALWAYS: a headless run hangs on that), in DejaVu Sans
+## Mono, white on black, 80 columns by 25 rows.
+class_name PreCoreScreen
+extends Node
+
+signal finished
+
+const SIZE := Vector2i(640, 400)
+const FONT_PATH := "res://fonts/DejaVuSansMono.ttf"
+const FONT_SIZE := 16
+const LINE_HEIGHT := 16
+
+var _lines: Array[String] = []
+var _shown := 0
+var _step := 0.12
+var _hold := 1.2
+var _elapsed := 0.0
+var _done := false
+var _viewport: SubViewport
+var _canvas: Control
+var _font: Font
+
+
+## Begin: `lines` appear one every `step` seconds, then the screen is held `hold` seconds and `finished` is emitted.
+func start(lines: Array[String], step: float, hold: float) -> void:
+	_lines = lines.duplicate()
+	_step = maxf(step, 0.001)
+	_hold = maxf(hold, 0.0)
+	_shown = 0
+	_elapsed = 0.0
+	_done = false
+	if _viewport == null:
+		_build()
+	print("[PreCoreScreen] start: %d lines, %.2f s a line, held %.1f s" % [_lines.size(), _step, _hold])
+	_redraw()
+	set_process(true)
+
+
+func texture() -> Texture2D:
+	return _viewport.get_texture() if _viewport != null else null
+
+
+func lines_shown() -> int:
+	return _shown
+
+
+func line_count() -> int:
+	return _lines.size()
+
+
+func shown_lines() -> Array[String]:
+	return _lines.slice(0, _shown)
+
+
+func is_done() -> bool:
+	return _done
+
+
+## Go straight to the end (the machine was switched off or the player does not want to wait): the text is complete and held no longer.
+func finish_now() -> void:
+	if _done:
+		return
+	_shown = _lines.size()
+	_redraw()
+	_complete()
+
+
+func _process(delta: float) -> void:
+	if _done:
+		return
+	_elapsed += delta
+	var want := mini(_lines.size(), int(_elapsed / _step) + 1)
+	if want != _shown:
+		_shown = want
+		_redraw()
+	if _shown >= _lines.size() and _elapsed >= float(_lines.size()) * _step + _hold:
+		_complete()
+
+
+func _complete() -> void:
+	_done = true
+	set_process(false)
+	print("[PreCoreScreen] done (%d lines)" % _shown)
+	finished.emit()
+
+
+func _build() -> void:
+	_font = load(FONT_PATH) as Font
+	if _font == null:
+		push_warning("[PreCoreScreen] %s did not load: the fallback font draws the text" % FONT_PATH)
+		_font = ThemeDB.fallback_font
+	_viewport = SubViewport.new()
+	_viewport.name = "PostViewport"
+	_viewport.size = SIZE
+	_viewport.disable_3d = true
+	_viewport.transparent_bg = false
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_viewport)
+	_canvas = Control.new()
+	_canvas.name = "Canvas"
+	_canvas.size = Vector2(SIZE)
+	_canvas.draw.connect(_on_draw)
+	_viewport.add_child(_canvas)
+
+
+func _redraw() -> void:
+	if _canvas == null:
+		return
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _on_draw() -> void:
+	_canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color.BLACK)
+	var rows := SIZE.y / LINE_HEIGHT
+	var first := maxi(0, _shown - rows)
+	for i in range(first, _shown):
+		var y := float((i - first) * LINE_HEIGHT) + float(FONT_SIZE) * 0.85
+		_canvas.draw_string(_font, Vector2(8, y), _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, Color(0.86, 0.86, 0.86))
