@@ -142,8 +142,52 @@ func _run() -> void:
 				break
 	await _seat(m.seat("CdBay"), _part("drive_cd"))
 	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
-	await _seat(m.seat("HddBay0"), _part("hdd_2gb"))
+	await _seat(m.seat("HddBay0"), _part("hdd_disk"))
+	await _seat(m.seat("HddBay1"), _part("hdd_disk"))
+	await _seat(m.seat("ExtraBay"), _part("drive_floppy525"))
 	await _wait(5)
 	print("[probe] build: %s -- gap: '%s'" % [PcBuild.summary(m.current_build()), m.power_gap()])
 	await _shot("3_built_side", open_cam, base + Vector3(0, 0.21, 0))
 	await _shot("4_built_front", base + Vector3(0.05, 0.4, 0.8), base + Vector3(0, 0.25, 0))
+	await _shot("5_front_close", base + Vector3(0.0, 0.33, 0.55), base + Vector3(0, 0.29, 0.2))
+	await _shot("6_back", base + Vector3(0.25, 0.3, -0.75), base + Vector3(0, 0.2, -0.2))
+	await _shot("12_inlet_back", base + Vector3(0.0, 0.12, -0.55), base + Vector3(0.05, 0.08, -0.22))
+	await _shot("13_inlet_side", base + Vector3(-0.45, 0.10, -0.12), base + Vector3(0.05, 0.075, -0.19))
+	await _shot("14_io_back", base + Vector3(0.12, 0.27, -0.55), base + Vector3(0.05, 0.27, -0.22))
+	var psu_node := m.get_node("OpenCase/PowerSupply") as Node3D
+	await _shot("15_psu_from_open_side", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
+	psu_node.visible = false
+	await _shot("16_wall_no_psu", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
+	psu_node.visible = true
+	await _shot("7_inside_psu", base + Vector3(-0.55, 0.35, -0.45), base + Vector3(0, 0.1, -0.1))
+	# The loose parts, from behind, as a hand holds them: what each carries on its own back edge or bracket.
+	var board_loose := _part("board_p5")
+	var card_loose := _part("video_cga")
+	var sound_loose := _part("sound_sb16")
+	board_loose.global_position = Vector3(-1.2, 1.0, 3.0)
+	card_loose.global_position = Vector3(-1.2 + 0.40, 1.0, 3.0)
+	sound_loose.global_position = Vector3(-1.2 + 0.50, 1.0, 3.0)
+	await _wait(3)
+	await _shot("10_loose_board_back", Vector3(-1.2, 1.1, 2.4), Vector3(-1.2, 1.0, 2.85))
+	await _shot("11_loose_cards_back", Vector3(-0.72, 1.12, 2.5), Vector3(-0.72, 1.04, 2.9))
+	await _screen("8_bios_with_disks", m.pre_core_lines("/roms/win9x/Win98.iso"))
+	m.seat("HddBay0").drop_object()
+	m.seat("HddBay1").drop_object()
+	await _wait(3)
+	await _screen("9_bios_no_disk", m.pre_core_lines("/roms/win9x/Win98 Setup.iso"))
+
+
+## The power-on screen's own picture, as a sets would be sent it.
+func _screen(shot_name: String, lines: Array[String]) -> void:
+	var screen := PreCoreScreen.new()
+	add_child(screen)
+	screen.start(lines, 0.001, 0.0)
+	screen.finish_now()
+	await _wait(3)
+	await RenderingServer.frame_post_draw
+	var tex := screen.texture()
+	if out_dir.is_empty() or tex == null:
+		return
+	tex.get_image().save_png("%s/%s.png" % [out_dir, shot_name])
+	print("[probe] wrote %s" % shot_name)
+	screen.queue_free()

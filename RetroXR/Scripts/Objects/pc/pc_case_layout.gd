@@ -22,7 +22,9 @@ const CASE_BACK_Z := -0.22
 const CASE_FRONT_Z := 0.229
 
 ## Where the board's middle stands, and the turn that stands it up on the +X wall.
-const BOARD_AT := Vector3(0.083, 0.20, -0.09)
+## z: the board's back edge, where its connectors and the cards' brackets stand, 1.5 mm proud of the back wall (its outer face is -0.22), so the
+## sockets come OUT of the case: the board is 0.24 deep, its middle 0.12 in from that edge.
+const BOARD_AT := Vector3(0.083, 0.20, -0.1015)
 const BOARD_BASIS := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1))
 
 ## The removable side panel's box, in the panel's own frame (a PortCover: outer face +Y), and where its
@@ -37,8 +39,19 @@ const BAYS := {
 	"floppy525": Vector3(0.0, 0.322, 0.129),
 	"floppy35": Vector3(0.0, 0.242, 0.150),
 }
+## The spare bay in the front's gap between the 5.25 inch bay and the 3.5 inch one: a second CD-ROM or floppy drive. A drive's front
+## stands EXTRA_FRONT_Z (a little proud of the case's fascia, which is solid there), so its seat's depth follows the drive's own.
+const EXTRA_BAY_Y := 0.278
+const EXTRA_FRONT_Z := 0.2305
+const EXTRA_KINDS: Array[String] = ["cd", "floppy35", "floppy525"]
+
 ## The two hard disk bays, low in the case under the board's front edge.
 const HDD_BAYS: Array[Vector3] = [Vector3(0, 0.030, 0.150), Vector3(0, 0.062, 0.150)]
+
+
+## Where the spare bay's seat is for a drive `depth` metres deep (its middle; the front plate is 3 mm thick).
+static func extra_bay_at(depth: float) -> Vector3:
+	return Vector3(0.0, EXTRA_BAY_Y, EXTRA_FRONT_Z - 0.003 - depth * 0.5)
 
 
 static func board_transform() -> Transform3D:

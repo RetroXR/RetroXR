@@ -65,7 +65,7 @@ the machine does not start; a part pulled while it runs stops it (`[PcModular]` 
 options once whole, so the core runs with the CPU, memory, video, Voodoo and sound card that are in the case (read at load; a
 change needs a restart as every forced option). `accepted_media_kinds()` is the drives seated: no CD-ROM, no disc; no 3.5"
 drive, no 3.5" floppy. A missing drive's face is a blank plate and its eject key is dead. Connectors live on the cards: the
-board brings the PS/2 pair, a video card its VGA, a sound card line out and the game port; a card pulled drops its lead once the
+board brings the PS/2 pair and the game port, a video card its VGA, a sound card line out; a card pulled drops its lead once the
 case has settled (2 s after it is built, so a restore seats leads first).
 
 `pc_modular_tests` (233 checks, mutation-tested: seats that never open, an empty `power_gap`, a disc taken with no CD-ROM,
@@ -133,3 +133,75 @@ file would travel, which is the cheaper design; choose after measuring the sizes
 **CD burner / blank CD-R**: not feasible INSIDE the PC. dosbox_pure emulates no CD writing, so Nero and friends have nothing to
 write to. What could exist is a burner object in the ROOM (a folder or ISO in, a "burned" disc image out into `roms/<systemid>/`);
 it is a separate feature and was not scheduled.
+
+
+## Phase 5: the tower itself, the BIOS screen, the sounds and the manual (2026-12-10)
+
+**The PC cards (`dos`, `win`, `win3x`, `win9x`) have ONE tower, `pc_modular`, labelled "PC Tower"**; the closed `pc_tower` row stays for the
+other computers (it serves their list, `_SHARED_TOWER_PLATFORMS`) and for a room saved with it (`resolve()` takes a saved id whatever the
+platform). **A PC spawned bare is a whole one, with NO hard disk** (`SpawnMenuController._give_default_pc`: the card's prebuilt, `PcPresets.default_for`):
+direct emulation is the default, a disk makes it a real PC (the manual says so). `pc_modular_tests registry/`.
+
+**Every piece in the case is a real part**: the shell's own bay plates (`Bay35Blank`, `Bay525Blank`) are hidden (`SHELL_BLANKS`) and a missing
+drive's front is a plain plate of the tower's own plastic (`Blank_<kind>`); the old dark "cage" slab (it stuck out of the roof) is gone. The
+**power supply** is a black block on the floor at the back behind the mains inlet (`OpenCase/PowerSupply`, `PSU_SIZE`/`PSU_AT`), the case's own, not a
+part, not removable. **The spare bay** (`ExtraBay`, `PcCaseLayout.EXTRA_*`, the gap between the 5.25 and the 3.5 inch bays) takes a second CD-ROM
+or floppy drive (`snap_filter` on kind); its seat is moved in depth when a drive is in so the drive's front stands at the fascia whatever its
+depth. It counts in the build's `drives`, but **media is still read through the main drive of each kind** (the shell has one tray and two
+floppy seats): a second drive is hardware, not a second slot. **Two hard disks** were already two bays (`HddBay0/1`); the core lists every disk
+in its folder. `pc_modular_tests front/ extra/ ports/ reach/`.
+
+**Parts**: a loose part is taken from anywhere on its body (`PcPart.give_reach`: a body-sized `reach_box` on the seat's snap zone, the
+zone's ball grown to hold it; the board's zone yields to the parts seated in its own sockets, `_board_gate`); a part is named for what it
+is ("CPU Intel Pentium III 500"), not "RigidBody3D". **The connectors live on the parts and show wherever the part is** (`PcPartLook.connector`):
+the game's own socket models (`vga_jack.res`, `trs_jack.res`, `rca_jack.tscn`, the PS/2 jacks), a procedural DA-15 for the game port (the game has
+no model of it), on the card's bracket / the board's back edge, mouth toward -Z. They are MODELS, not ports: a lead is not plugged into a loose
+card (the case's back panel still owns the working sockets and shows each only while the part that brings it is in).
+
+**The BIOS screen** (`PcPost` text, `PreCoreScreen` the picture, `RetroSystem._run_pre_core_screen`, the model's `pre_core_lines`): between the
+power-on checks and the start of the core (before anything is staged) the sets that are sent the machine's picture get a black text screen
+(DejaVu Sans Mono, 80 x 25, a SubViewport redrawn only per line) typed out in about three seconds: the board, the processor, the memory, the
+cards, what it detects on each drive, and then **"Hard disk <RETROXR VHD-id (size)> found. Booting in normal mode"** with a disk seated or
+**"Hard disk not found, booting <media> directly"** without one (media = the file's name, or the DOSBox Pure menu). `get_video_texture()` returns it
+while it shows; switching off during it cancels the start (`power_off` while `_post_running`). Not used on the netplay start (`net_start_core` never
+reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own (no vendor's name). `pc_post_tests`.
+
+**Sounds** (`PcSfxBank` synthesised, `PcSfx` the node; PageSfx's arrangement, nothing shipped): the BIOS beep and the fan as the POST starts
+(`pre_core_started`), the drive that reads the boot media after it (a floppy's seek and read, a CD-ROM spinning up: by extension,
+`media_sound_of`), a low fan loop for as long as the PC is on (`on_power_on`/`on_power_off`), a click when a keyboard cap goes DOWN (only then;
+the space bar has its own), a mouse button's click down and a softer one up. **A recording wins: any `res://Audio/pc/<name>.wav|ogg|mp3`**
+(`beep floppy cd fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
+ear's estimates. OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+
+**The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a five-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
+figure; plain ASCII) into `user://manuals/` when the spawn row `pc_manual` is used and spawns as an ordinary PDFBook, so no file ships and the
+export filter is untouched. It explains the parts, the assembly, the two modes and the BIOS messages. `pc_post_tests manual/` (the book's own
+renderer opens it).
+
+
+## What the PC boots (2026-12-10)
+
+The BIOS screen now runs BEFORE the core's start is refused for want of a media, and the machine decides (`PcBoot`, pure):
+
+| hard disk with an OS | media in a drive | what boots | the BIOS says |
+|---|---|---|---|
+| yes | any | **the OS** (the media is ignored) | "Hard disk X found. Booting in normal mode" |
+| no (none, or a blank one) | yes | the media (the install, DOS, a game) | "Hard disk X found, no operating system on it. Booting M directly" / "Hard disk not found, booting M directly" |
+| no | no | **nothing**: the error screen is held 6 s, the PC stays off, a toast says "No boot media" | "Boot error: no operating system on the hard disk and no media inserted." / "Insert a floppy disk or a CD-ROM, then switch the PC on again." |
+
+"Has an OS" = the disk object's file in `pc_disks/` exists, is 7 MiB or more and a whole number of 512-byte sectors (what the core would list as a
+boot image; an install adopted by the disk, `PcBoot.has_os`). **How the OS is started without the core's menu**: dosbox_pure remembers "Run
+Installed Operating System" in an `AUTOBOOT.DBP` file inside the content's save (`<save dir>/<content name>.pure.zip`, line 1 `O*<image name without
+.vhd>`; source: `dosbox_pure_run.h` `ReadAutoBoot`/`WriteAutoBoot`). So an OS boot hands the core a **stub content of ours** (`<core root>/temp/RetroXR PC
+Boot.zip`, one note in it) and `PcDiskStorage._note_os_boot` writes that save naming the staged disk (`PC Hard Disk <id>`). Stub and save are RetroXR's
+alone (rewritten every run); no media or save of the player's is touched. `RetroSystem.power_on` asks the model's `boot_plan` right after the hardware
+check, swaps `rom_path` for the stub on an OS boot, and runs the error screen (`_run_pre_core_screen(true)`) when there is nothing to boot; `_post_media`
+keeps what the player had in the drive for the screen's words. `pc_boot_tests` (52; mutation-tested: plan, stub swap, boot note).
+
+OWED: **the real core.** The AUTOBOOT mechanism is read from the source, not run (the Linux extension here is stale: `SetSaveRegion*` missing), so a
+real Windows install booted from its disk with no media in the drive is the thing to try first. If the core ignores the note it shows its own menu,
+where "Run Installed Operating System" lists the staged disk. With an OS on disk and a media in the drive the media is NOT readable from that
+system (one content at a time); a second drive's media likewise.
+
+
+**A computer has no composite video (2026-12-10):** the case's own RCA row and its legend are always hidden, no card lists `composite_out` (CGA / Hercules / EGA now carry a `vga` D-sub, the nearest thing the room draws), and `PcPartLook.connector` has no RCA branch. **The back wall draws nothing of its own (2026-12-10).** The connectors and their silkscreen icons are the PARTS' (`PcPartLook.connector` / `.glyph`): the board's sit on a steel strip (`IoBlock`) at the TOP of its back edge (keyboard, mouse, then the game port; `IO_KEYBOARD_X`), a card's on its bracket, and they stand 1.5 mm proud of the wall, mouths outside (`PcCaseLayout.BOARD_AT.z`: the board's back edge on the wall's outer face). The case keeps only the plug ZONES, and `RetroSystemModelPCModular._follow_connectors` stands each on its part's connector (`_authored_pose` remembers where the scene put it, the authored standoff from `BACK_FACE_Z` is kept, a seated plug is carried along; it re-reads for `FOLLOW_SECONDS` after every change, because a part is carried into its seat). The shell's PS/2 meshes, the zones' own jack models and the wall's glyph labels are hidden; the fan grille moved to the other side (`FAN_SHIFT_X`). The composite (RCA) row is still the case's own. `pc_modular_tests` `gap/`; stills 6, 10, 11, 12, 14 of `pc_modular_probe`. A card seated with a lead in it, a saved room from before this and the headset OWED.

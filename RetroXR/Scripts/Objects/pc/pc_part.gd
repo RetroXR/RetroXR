@@ -30,11 +30,23 @@ const CAPTURE := 0.05
 ## mounted for a run and saved with the part, so the same object finds its system again in any room and any PC.
 @export var disk_id := ""
 
+## A hand takes a seated part from anywhere on its body, this far round it as well (XRToolsSnapZone.reach_box): the zone's
+## own ball is 5-10 cm round the origin, which a desktop hand cannot be put inside and a headset hand misses on a big board.
+const REACH_MARGIN := 0.02
+
 ## Something seated in, or taken out of, one of this board's sockets (the case watches a seated board).
 signal parts_changed
 
 var _zones: Array[XRToolsSnapZone] = []
 var _kind := ""
+
+
+## A catalog label as a node name: the characters Godot refuses in one taken out ("CPU: Intel 486DX-33" -> "CPU Intel 486DX-33").
+static func node_name_of(id: String) -> String:
+	var text := PcPartCatalog.label_of(id) if PcPartCatalog.has(id) else ""
+	for bad in [":", ".", "@", "/", "\"", "%"]:
+		text = text.replace(bad, "")
+	return text.strip_edges()
 
 
 static func group_of_kind(kind: String) -> String:
@@ -43,6 +55,10 @@ static func group_of_kind(kind: String) -> String:
 
 func _ready() -> void:
 	_kind = PcPartCatalog.kind_of(part_id)
+	# Named for what it is ("CPU Intel Pentium III 500"), in the tree, in the logs and wherever a name is shown.
+	var shown := node_name_of(part_id)
+	if not shown.is_empty():
+		name = shown
 	_build()
 	super._ready()
 	add_to_group("spawned")
@@ -108,8 +124,12 @@ func _zone(zone_name: String, at: Vector3, basis: Basis, require: String, accept
 	zone.grab_distance = CAPTURE
 	add_child(zone)
 	zone.transform = Transform3D(basis, at)
-	zone.has_picked_up.connect(func(_p: Node3D) -> void: _on_parts_changed(zone_name, true))
-	zone.has_dropped.connect(func() -> void: _on_parts_changed(zone_name, false))
+	zone.has_picked_up.connect(func(p: Node3D) -> void:
+		give_reach(zone, p as PcPart)
+		_on_parts_changed(zone_name, true))
+	zone.has_dropped.connect(func() -> void:
+		clear_reach(zone)
+		_on_parts_changed(zone_name, false))
 	_zones.append(zone)
 	return zone
 
@@ -153,6 +173,47 @@ func _accepts_card(obj: Node3D, bus: String) -> bool:
 func _on_parts_changed(zone_name: String, seated: bool) -> void:
 	print("[PcPart] %s: %s %s" % [part_id, zone_name, "filled" if seated else "emptied"])
 	parts_changed.emit()
+
+
+## The hand reach a seat gives the part in it: its body's box in the zone's frame (the part sits at the zone's own
+## transform), a margin round it, and the zone's ball grown to hold the box so the hand's area sees the zone anywhere on it.
+## `gate` (a world point -> bool) is asked of a hand already inside.
+static func give_reach(zone: XRToolsSnapZone, part: PcPart, gate := Callable()) -> void:
+	if zone == null or part == null:
+		return
+	var size: Vector3 = PcPartCatalog.field(part.part_id, "size", Vector3.ZERO)
+	if size == Vector3.ZERO:
+		return
+	var center := PcPartLook.body_center(part.kind(), size)
+	var core := AABB(center - size * 0.5, size)
+	zone.reach_core = core
+	zone.reach_box = core.grow(REACH_MARGIN)
+	zone.reach_gate = gate.bind(zone) if gate.is_valid() else Callable()
+	var far := 0.0
+	for i in 8:
+		far = maxf(far, zone.reach_box.get_endpoint(i).length())
+	var shape := zone.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape != null and shape.shape is SphereShape3D:
+		(shape.shape as SphereShape3D).radius = maxf(zone.grab_distance, far)
+
+
+static func clear_reach(zone: XRToolsSnapZone) -> void:
+	if zone == null:
+		return
+	zone.reach_box = AABB()
+	zone.reach_core = AABB()
+	zone.reach_gate = Callable()
+	var shape := zone.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape != null and shape.shape is SphereShape3D:
+		(shape.shape as SphereShape3D).radius = zone.grab_distance
+
+
+## A hand inside a part seated in this BOARD's socket is reaching for that part, not for the board under it.
+func _board_gate(hand: Vector3, _zone: XRToolsSnapZone) -> bool:
+	for z: XRToolsSnapZone in _zones:
+		if is_instance_valid(z.picked_up_object) and z.reaches(hand) >= 0.0:
+			return false
+	return true
 
 
 ## The sockets take parts and give them up only while the case is open (RetroSystemModelPCModular): a closed one
