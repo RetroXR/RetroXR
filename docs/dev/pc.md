@@ -225,3 +225,28 @@ ear's estimates. OWED: listening to them in a headset, a drive sound when a medi
 figure; plain ASCII) into `user://manuals/` when the spawn row `pc_manual` is used and spawns as an ordinary PDFBook, so no file ships and the
 export filter is untouched. It explains the parts, the assembly, the two modes and the BIOS messages. `pc_post_tests manual/` (the book's own
 renderer opens it).
+
+
+## What the PC boots (2026-12-10)
+
+The BIOS screen now runs BEFORE the core's start is refused for want of a media, and the machine decides (`PcBoot`, pure):
+
+| hard disk with an OS | media in a drive | what boots | the BIOS says |
+|---|---|---|---|
+| yes | any | **the OS** (the media is ignored) | "Hard disk X found. Booting in normal mode" |
+| no (none, or a blank one) | yes | the media (the install, DOS, a game) | "Hard disk X found, no operating system on it. Booting M directly" / "Hard disk not found, booting M directly" |
+| no | no | **nothing**: the error screen is held 6 s, the PC stays off, a toast says "No boot media" | "Boot error: no operating system on the hard disk and no media inserted." / "Insert a floppy disk or a CD-ROM, then switch the PC on again." |
+
+"Has an OS" = the disk object's file in `pc_disks/` exists, is 7 MiB or more and a whole number of 512-byte sectors (what the core would list as a
+boot image; an install adopted by the disk, `PcBoot.has_os`). **How the OS is started without the core's menu**: dosbox_pure remembers "Run
+Installed Operating System" in an `AUTOBOOT.DBP` file inside the content's save (`<save dir>/<content name>.pure.zip`, line 1 `O*<image name without
+.vhd>`; source: `dosbox_pure_run.h` `ReadAutoBoot`/`WriteAutoBoot`). So an OS boot hands the core a **stub content of ours** (`<core root>/temp/RetroXR PC
+Boot.zip`, one note in it) and `PcDiskStorage._note_os_boot` writes that save naming the staged disk (`PC Hard Disk <id>`). Stub and save are RetroXR's
+alone (rewritten every run); no media or save of the player's is touched. `RetroSystem.power_on` asks the model's `boot_plan` right after the hardware
+check, swaps `rom_path` for the stub on an OS boot, and runs the error screen (`_run_pre_core_screen(true)`) when there is nothing to boot; `_post_media`
+keeps what the player had in the drive for the screen's words. `pc_boot_tests` (52; mutation-tested: plan, stub swap, boot note).
+
+OWED: **the real core.** The AUTOBOOT mechanism is read from the source, not run (the Linux extension here is stale: `SetSaveRegion*` missing), so a
+real Windows install booted from its disk with no media in the drive is the thing to try first. If the core ignores the note it shows its own menu,
+where "Run Installed Operating System" lists the staged disk. With an OS on disk and a media in the drive the media is NOT readable from that
+system (one content at a time); a second drive's media likewise.

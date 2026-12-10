@@ -558,13 +558,52 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 	_eject_btn = eject_btn
 
 
+## Tests: a folder the disks are looked for in, in place of the data root's; where the boot stub is written.
+var disks_dir_override := ""
+var stub_override := ""
+
+
+func _disks_dir() -> String:
+	return disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+
+
+## The seated disk with an operating system on it (the first), or null.
+func os_disk() -> PcPart:
+	for part: PcPart in hdd_parts():
+		if PcBoot.has_os(_disks_dir(), part.disk_id):
+			return part
+	return null
+
+
+## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
+## (`content`): if it cannot be written the PC falls back to what the media says.
+func boot_plan(media_path: String) -> Dictionary:
+	var disk := os_disk()
+	var result := _decide(media_path)
+	if str(result["kind"]) == PcBoot.KIND_OS:
+		var content := stub_override if not stub_override.is_empty() else PcBoot.stub_path(CoreDownloadManager.default_core_root())
+		if PcBoot.write_stub(content):
+			result["content"] = content
+		else:
+			push_error("[PcModular] the boot stub cannot be written: the operating system on disk %s is not started" % disk.disk_id)
+			result = PcBoot.plan("", media_path)
+	print("[PcModular] boot plan: %s (media: %s)" % [result["kind"], media_path.get_file() if not media_path.is_empty() else "none"])
+	return result
+
+
+## The decision alone (no files written): what the POST says and how long it is held.
+func _decide(media_path: String) -> Dictionary:
+	var disk := os_disk()
+	return PcBoot.plan(disk.disk_id if disk != null else "", media_path)
+
+
 ## The POST before the core: the build as the BIOS finds it, then which way the machine boots (PcPost).
 func pre_core_lines(media_path: String) -> Array[String]:
 	var disks: Array = []
 	for part: PcPart in hdd_parts():
 		var bytes := 0
 		if not part.disk_id.is_empty():
-			var path := PcDisks.disk_path(PcDisks.disks_root(), part.disk_id)
+			var path := PcDisks.disk_path(_disks_dir(), part.disk_id)
 			if FileAccess.file_exists(path):
 				var f := FileAccess.open(path, FileAccess.READ)
 				if f != null:
@@ -572,9 +611,15 @@ func pre_core_lines(media_path: String) -> Array[String]:
 		disks.append(PcPost.disk_label(part.disk_id, bytes))
 	var d := Time.get_date_dict_from_system()
 	var stamp := "%02d/%02d/%04d" % [d["month"], d["day"], d["year"]]
-	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp)
-	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path)))))
+	var kind := str(_decide(media_path)["kind"])
+	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp, kind)
+	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path), kind))))
 	return lines
+
+
+## How long the screen is held once typed: an error stays long enough to be read.
+func pre_core_hold(media_path: String) -> float:
+	return 6.0 if str(_decide(media_path)["kind"]) == PcBoot.KIND_NONE else 1.0
 
 
 ## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.
@@ -584,7 +629,9 @@ func pre_core_started(_media_path: String) -> void:
 
 
 func pre_core_finished(media_path: String) -> void:
-	play_media_read(media_path)
+	# An installed system boots from the hard disk: no drive reads.
+	if str(_decide(media_path)["kind"]) == PcBoot.KIND_MEDIA:
+		play_media_read(media_path)
 
 
 ## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game

@@ -181,6 +181,8 @@ var attracting: bool = false
 var _pre_core: PreCoreScreen = null
 var _post_running := false
 var _post_cancelled := false
+## What the player had in the drive when the PC started (the POST names it even when an installed OS boots instead).
+var _post_media := ""
 ## True while the core running is one an attract started: nobody at the cabinet for ArcadeAttract.IDLE_SECONDS
 ## puts it away again.
 var attract_session: bool = false
@@ -2052,6 +2054,23 @@ func power_on() -> void:
 		push_error("RetroSystem: Cannot power on - %s" % hardware_gap)
 		_announce_disc_gap(hardware_gap)
 		return
+	# A PC decides what it boots (PcBoot): an installed OS wins over a media, a media over nothing, and with neither the BIOS
+	# says so and the machine stays off. An OS boot hands the core a stub content of ours (its save makes the core run the OS).
+	_post_media = rom_path
+	if _model != null and _model.has_method("boot_plan"):
+		var pc_plan: Dictionary = _model.call("boot_plan", rom_path)
+		match str(pc_plan.get("kind", "")):
+			"os":
+				print("[RetroSystem] %s: the operating system on the hard disk boots (media: %s)" % [name, rom_path.get_file() if not rom_path.is_empty() else "none"])
+				rom_path = str(pc_plan["content"])
+			"none":
+				print("[RetroSystem] %s: nothing to boot -- no operating system on disk and no media" % name)
+				var none_toast := _machine_toast()
+				if none_toast != null:
+					none_toast.show_notice(_display_name(), "No boot media",
+						"Put a floppy disk or a CD-ROM in, then switch it on.", AchievementToast.ACCENT_WAITING)
+				await _run_pre_core_screen(true)
+				return
 	# A suite with no core installed stands in for one here: the machine comes up as a started core leaves it.
 	if core_start_stand_in.is_valid():
 		core_start_stand_in.call()
@@ -2190,10 +2209,10 @@ func power_on() -> void:
 
 ## The model's own screen before the core (its pre_core_lines), shown for as long as it takes to type out. False when the machine was
 ## switched off meanwhile (the start must not go on); true when there was none or it ran its course.
-func _run_pre_core_screen() -> bool:
+func _run_pre_core_screen(stop_after := false) -> bool:
 	if _model == null or not _model.has_method("pre_core_lines"):
 		return true
-	var lines: Array[String] = _model.call("pre_core_lines", rom_path)
+	var lines: Array[String] = _model.call("pre_core_lines", _post_media)
 	if lines.is_empty():
 		return true
 	_post_running = true
@@ -2201,8 +2220,9 @@ func _run_pre_core_screen() -> bool:
 	_pre_core = PreCoreScreen.new()
 	_pre_core.name = "PreCoreScreen"
 	add_child(_pre_core)
-	_pre_core.start(lines, 0.09, 1.0)
-	_model.call("pre_core_started", rom_path)
+	var hold := float(_model.call("pre_core_hold", _post_media)) if _model.has_method("pre_core_hold") else 1.0
+	_pre_core.start(lines, 0.09, hold)
+	_model.call("pre_core_started", _post_media)
 	await _pre_core.finished
 	var cancelled := _post_cancelled or not is_inside_tree()
 	if is_instance_valid(_pre_core):
@@ -2213,8 +2233,13 @@ func _run_pre_core_screen() -> bool:
 	if cancelled:
 		print("[RetroSystem] %s: the start after its power-on screen is dropped" % name)
 		_model.on_power_off()
+	elif stop_after:
+		# The screen was an error: the machine ends as it began, off.
+		print("[RetroSystem] %s: the power-on error screen has run its course: the machine stays off" % name)
+		_model.on_power_off()
+		return false
 	else:
-		_model.call("pre_core_finished", rom_path)
+		_model.call("pre_core_finished", _post_media)
 	return not cancelled
 
 
