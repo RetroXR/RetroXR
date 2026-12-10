@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 247
+const EXPECTED_CASES := 248
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -198,3 +198,6 @@ func _group_selinux() -> void:
 	_ok(pinned.is_empty() or pinned == {"dosbox_pure_cpu_core": "normal"}, "selinux/dosbox_pure is pinned to the interpreter or left alone")
 	_eq(pinned.is_empty(), not ForcedCoreOptions.selinux_blocks_execheap(), "selinux/the pin follows the policy of this machine")
 	_ok(not PcBuild.options(PcPresets.build_of("win9x")).has("dosbox_pure_cpu_core"), "selinux/a PC build never pins the CPU core itself")
+	# The real read: a kernel file reports a length of 0, and the first version read nothing from one, so the pin never applied.
+	if OS.get_name() == "Linux" and FileAccess.file_exists("/proc/sys/kernel/ostype"):
+		_eq(ForcedCoreOptions._read_small("/proc/sys/kernel/ostype"), "Linux", "selinux/a kernel file (reported length 0) is read, not skipped")
