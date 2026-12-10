@@ -494,6 +494,12 @@ func _apply_faces() -> void:
 				n.visible = present
 		if kind == "cd":
 			_tray_pivot.visible = present
+			if not present and _idle_open:
+				# The drive was taken out with its tray out: the shell's tray goes home with it, silently.
+				_idle_open = false
+				_tray_pivot.position = _tray_rest
+				if _eject_btn != null and is_instance_valid(_eject_btn):
+					_eject_btn.set_latched_pressed(false)
 		if kind == "floppy35" and _eject35 != null:
 			_eject35.set_active(present)
 		if kind == "floppy525" and _latch525 != null:
@@ -801,6 +807,42 @@ static func media_sound_of(media_path: String) -> String:
 		"iso", "cue", "chd", "mdf", "nrg":
 			return "cd"
 	return ""
+
+
+# --- the CD tray -----------------------------------------------------------------------------------------
+# The tray's slide is the tower's (play_open / play_close); here it makes its sound, and a floppy platform's EJECT (no disc loader)
+# works it as well.
+
+var _idle_open := false
+
+
+func play_open() -> void:
+	super.play_open()
+	_sfx().play(PcSfxBank.TRAY, 1.0, -2.0)
+
+
+func play_close() -> void:
+	super.play_close()
+	_sfx().play(PcSfxBank.TRAY, 0.93, -3.0)
+
+
+func has_idle_tray() -> bool:
+	return has_drive("cd")
+
+
+func idle_tray_open() -> bool:
+	return _idle_open
+
+
+func toggle_idle_tray() -> void:
+	_idle_open = not _idle_open
+	print("[Pc] CD tray %s (nothing to load on this platform)" % ("out" if _idle_open else "in"))
+	if _idle_open:
+		play_open()
+	else:
+		play_close()
+	if _eject_btn != null and is_instance_valid(_eject_btn):
+		_eject_btn.set_latched_pressed(_idle_open)
 
 
 func _sfx() -> PcSfx:
