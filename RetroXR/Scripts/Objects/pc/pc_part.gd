@@ -30,6 +30,12 @@ const CAPTURE := 0.05
 ## mounted for a run and saved with the part, so the same object finds its system again in any room and any PC.
 @export var disk_id := ""
 
+## What is written on a hard disk's sticker (PcDisks.clean_label); "" shows PcDisks.DEFAULT_LABEL. Saved with the part.
+@export var disk_label := ""
+
+## The capacity the disk's file declared the last time it was readable (the file is out of reach while a run holds it).
+var _disk_bytes := 0
+
 ## A hand takes a seated part from anywhere on its body, this far round it as well (XRToolsSnapZone.reach_box): the zone's
 ## own ball is 5-10 cm round the origin, which a desktop hand cannot be put inside and a headset hand misses on a big board.
 const REACH_MARGIN := 0.02
@@ -145,6 +151,58 @@ func kind() -> String:
 	return _kind
 
 
+# ── a hard disk's sticker ───────────────────────────────────────────────────────────────────
+
+## The name on the sticker.
+func disk_title() -> String:
+	return disk_label if not disk_label.is_empty() else PcDisks.DEFAULT_LABEL
+
+
+## The capacity line: the file's virtual size, "NEW" while there is no image.
+func disk_size_line() -> String:
+	if PcDisks.is_valid_id(disk_id):
+		var bytes := PcDisks.virtual_size(PcDisks.disk_path(PcDisks.disks_root(), disk_id))
+		if bytes > 0:
+			_disk_bytes = bytes
+	return PcDisks.size_text(_disk_bytes)
+
+
+## The player wrote a name. Returns what the sticker took.
+func set_disk_label(text: String) -> String:
+	var clean := PcDisks.clean_label(text)
+	if clean == disk_label:
+		return disk_label
+	print("[PcDisk] %s: sticker '%s' -> '%s'" % [name, disk_label, clean])
+	disk_label = clean
+	refresh_disk_label()
+	return disk_label
+
+
+## Draw the sticker again (the name changed, or an install made the image and the size is known now).
+func refresh_disk_label() -> void:
+	if _kind != "hdd":
+		return
+	PcPartLook.write_sticker(get_node_or_null("Look") as Node3D, disk_title(), disk_size_line())
+
+
+## Menu rows (ObjectOptionsPanel): a hard disk's name is editable.
+func options_text() -> Array:
+	if _kind != "hdd":
+		return []
+	return [{"caption": "Label (written on the disk's sticker)", "text": disk_title(), "max": PcDisks.LABEL_MAX}]
+
+
+func options_set_text(row: int, text: String) -> void:
+	if _kind == "hdd" and row == 0:
+		set_disk_label(text)
+
+
+func options_info() -> Array:
+	if _kind != "hdd":
+		return []
+	return [["Capacity", disk_size_line()]]
+
+
 func label() -> String:
 	return PcPartCatalog.label_of(part_id)
 
@@ -179,6 +237,7 @@ func _build() -> void:
 	look.name = "Look"
 	add_child(look)
 	PcPartLook.build(look, part_id)
+	refresh_disk_label()
 	if _kind == "board":
 		_build_board_sockets(r)
 	print("[PcPart] built %s (%s, %.0f x %.0f x %.0f mm)" % [part_id, _kind, size.x * 1000.0, size.y * 1000.0, size.z * 1000.0])

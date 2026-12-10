@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 53
+const EXPECTED_CASES := 56
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const SCRATCH := "user://pc_boot_tests"
 const MIB := 1024 * 1024
@@ -224,6 +224,25 @@ func _group_power() -> void:
 	pc2.core_start_stand_in = func() -> void: started2[0] = true
 	await pc2.power_on()
 	_ok(started2[0], "power/the other PC starts too")
+	# Only the hard disk: every drive taken out of the case, and the disk's system still boots (it needs no drive).
+	var solo := await _machine("dos_pc")
+	var solo_model := solo.get_model() as RetroSystemModelPCModular
+	for seat_name: String in ["CdBay", "Floppy35Bay", "Floppy525Bay", "ExtraBay"]:
+		var zone := solo_model.seat(seat_name)
+		if zone != null and is_instance_valid(zone.picked_up_object):
+			var gone: Node = zone.picked_up_object
+			zone.drop_object()
+			gone.queue_free()
+	await get_tree().process_frame
+	solo_model.disks_dir_override = d
+	solo_model.stub_override = PcBoot.stub_path(d)
+	solo_model.hdd_parts()[0].disk_id = "3f9a12cd"
+	_ok(not solo_model.has_drive("cd") and not solo_model.has_drive("floppy35"), "solo/the case has no drive at all")
+	var solo_started: Array = [false]
+	solo.core_start_stand_in = func() -> void: solo_started[0] = true
+	await solo.power_on()
+	_ok(solo_started[0] and solo.is_powered_on, "solo/with only a hard disk (no CD-ROM, no floppy) the machine boots from it")
+	_eq(solo.rom_path, solo_model.stub_override, "solo/on the stub content, the disk's system")
 
 
 # ── storage/ ──────────────────────────────────────────────────────────────────

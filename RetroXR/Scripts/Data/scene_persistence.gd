@@ -4102,6 +4102,8 @@ func _pc_part_fields(part: PcPart, _node_to_id: Dictionary) -> Dictionary:
 	var fields := {"part_id": part.part_id}
 	if not part.disk_id.is_empty():
 		fields["disk_id"] = part.disk_id
+	if not part.disk_label.is_empty():
+		fields["disk_label"] = part.disk_label
 	return fields
 
 
@@ -5033,6 +5035,7 @@ func _load_pc_part(data: Dictionary) -> Node3D:
 	part.part_id = id
 	var disk := str(data.get("disk_id", ""))
 	part.disk_id = disk if PcDisks.is_valid_id(disk) else ""
+	part.disk_label = PcDisks.clean_label(str(data.get("disk_label", "")))
 	return part
 
 

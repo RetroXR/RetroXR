@@ -361,3 +361,22 @@ to `AttachUnitImage` with a log line when a build lacks it. **Both the submodule
 for the fix to reach the core.** `pc_modular_tests drives/` (a recorder in place of the core, `RetroSystem.drive_core_override`).
 **Owed:** a real Windows 98 run (does the guest see the media change? does a floppy show in A:?); `.dosz`/`.zip` are not floppy images
 (a game archive in the floppy zone is mounted by dosbox_pure as whatever its extension says).
+
+## The hard disk's sticker: a name and a capacity (2026-12-10)
+
+The white label on a hard disk object (`PcPartLook._sticker_text`, two `Label3D`s lying on its top face, text up toward the back) says
+what the player wrote and the image's size: `WINDOWS 98 SE` / `500 MB`, `NEW DISK` / `NEW` for a disk with no image yet. The name is
+`PcPart.disk_label`, saved with the part (`disk_label` in the record, next to `disk_id`), upper case, one line, at most
+`PcDisks.LABEL_MAX` (14) characters; it is NOT written into the image's FAT volume label (the core owns that file). The size is the
+VHD footer's "current size" (`PcDisks.virtual_size`, big-endian at offset 48 of the last 512 bytes; the capacity the guest sees, not
+the file's length, which grows as it is written), read when the sticker is drawn and again when a run's files are home
+(`PcDiskStorage._refresh_stickers`); while a run holds the file the last known size stays. A Label3D has no shrink-to-fit, so
+`PcPartLook.sticker_font` sizes the text to the sticker's width. It is edited in the object's menu: `ObjectOptions2D.set_texts` /
+`text_committed` and `ObjectOptionsPanel` read `options_text()` / `options_set_text(row, text)` off any object (a general hook, the
+way `options_choices()` is); a field being typed in is never rewritten, and Enter lets go of the focus so the kept (upper-case) text
+shows. On a headset the field takes the system keyboard like the other fields (not verified on a Quest). Not done: pre-filling the
+name from the ISO an install came from. `pc_modular_tests label/`; a still of the sticker was checked windowed.
+
+**A PC with only hard disks (no CD-ROM, no floppy) boots from the disk's system** (`pc_boot_tests solo/`, the stand-in core): the
+decision never looked at a drive. A crash on a real core there is dosbox_pure's dynamic recompiler on a machine whose SELinux denies
+executable heap (the pin, 2026-12-10 "SELinux"), which only a rebuilt AppImage carries; not reproduced against a real core.

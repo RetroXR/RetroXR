@@ -271,6 +271,52 @@ static func _da15_mesh() -> ArrayMesh:
 	return mesh
 
 
+## The sticker's two lines, on the white label (written by write_sticker once the part knows its name and size).
+const STICKER_PIXEL := 0.0004
+
+
+static func _sticker_text(root: Node3D, size: Vector3) -> void:
+	var top := size.y * 0.5 + 0.0012
+	var width := size.x * 0.7 * 0.92
+	for line: String in ["StickerTitle", "StickerSize"]:
+		var t := Label3D.new()
+		t.name = line
+		t.pixel_size = STICKER_PIXEL
+		t.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		t.position = Vector3(0, top, -size.z * 0.12 if line == "StickerTitle" else size.z * 0.14)
+		t.modulate = Color(0.08, 0.08, 0.1)
+		t.outline_size = 0
+		t.shaded = false
+		t.double_sided = false
+		t.width = width / STICKER_PIXEL
+		t.autowrap_mode = TextServer.AUTOWRAP_OFF
+		t.set_meta("sticker_width_px", width / STICKER_PIXEL)
+		root.add_child(t)
+
+
+## A font size that fits `chars` characters in `width_px` (a Label3D has no shrink-to-fit), within [min_px, max_px].
+static func sticker_font(chars: int, width_px: float, max_px: int, min_px: int = 12) -> int:
+	if chars <= 0:
+		return max_px
+	return clampi(int(floorf(width_px / (0.62 * float(chars)))), min_px, max_px)
+
+
+## Put `title` and `size_line` on a hard disk's sticker; false with no sticker under `root`.
+static func write_sticker(root: Node3D, title: String, size_line: String) -> bool:
+	if root == null:
+		return false
+	var t := root.get_node_or_null("StickerTitle") as Label3D
+	var s := root.get_node_or_null("StickerSize") as Label3D
+	if t == null or s == null:
+		return false
+	var width_px := float(t.get_meta("sticker_width_px", 150.0))
+	t.text = title
+	t.font_size = sticker_font(title.length(), width_px, 40)
+	s.text = size_line
+	s.font_size = sticker_font(size_line.length(), width_px, 28)
+	return true
+
+
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	for v: Vector3 in [a, b, c, a, c, d]:
 		st.add_vertex(v)
@@ -283,6 +329,7 @@ static func _drive(root: Node3D, size: Vector3, color: Color, accent: Color, kin
 	_box(root, "Body", size, Vector3.ZERO, color, 0.55, 0.15)
 	if kind == "hdd":
 		_box(root, "Label", Vector3(size.x * 0.7, 0.001, size.z * 0.6), Vector3(0, size.y * 0.5 + 0.0005, 0), accent, 0.8)
+		_sticker_text(root, size)
 		_box(root, "Pcb", Vector3(size.x * 0.9, 0.001, size.z * 0.85), Vector3(0, -size.y * 0.5 - 0.0005, 0), Color(0.1, 0.4, 0.2))
 		return
 	# The faceplate is the beige of the case's own drive faces (the shell's CD-ROM), whatever the body's metal; what it carries by kind.

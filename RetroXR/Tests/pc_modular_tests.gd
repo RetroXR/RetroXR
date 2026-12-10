@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 539
+const EXPECTED_CASES := 559
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -43,6 +43,8 @@ func _ready() -> void:
 		await _group_reach()
 	if _want("front"):
 		await _group_front()
+	if _want("label"):
+		_group_label()
 	if _want("drives"):
 		_group_drives_pure()
 		await _group_drives()
@@ -132,6 +134,49 @@ func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
 	await _wait(40)
 	media.call("let_go", hand, Vector3.ZERO, Vector3.ZERO)
 	await _wait(10)
+
+
+## A hard disk's sticker: the name the player writes and the capacity its image declares.
+func _group_label() -> void:
+	_eq(PcDisks.clean_label("  windows 98 se\n"), "WINDOWS 98 SE", "label/a name is upper case, one line, trimmed")
+	_eq(PcDisks.clean_label("A very long disk name indeed"), "A VERY LONG DI", "label/and at most 14 characters")
+	_eq(PcDisks.clean_label(""), "", "label/an empty name stays empty (the default is shown, not stored)")
+	var path := "user://pc_label_probe.vhd"
+	var footer := PackedByteArray()
+	footer.resize(512)
+	for i in 8:
+		footer[i] = "conectix".unicode_at(i)
+	var size := 524288000  # 500 MiB
+	for i in 8:
+		footer[48 + i] = (size >> (8 * (7 - i))) & 0xFF
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([1, 2, 3]))
+	f.store_buffer(footer)
+	f.close()
+	_eq(PcDisks.virtual_size(path), 524288000, "label/a VHD's capacity is read from its footer, big-endian")
+	_eq(PcDisks.size_text(524288000), "500 MB", "label/and written as megabytes")
+	_eq(PcDisks.size_text(1610612736), "1.5 GB", "label/or gigabytes")
+	_eq(PcDisks.size_text(0), "NEW", "label/no image yet: NEW")
+	var junk := FileAccess.open(path, FileAccess.WRITE)
+	junk.store_buffer(PackedByteArray([1, 2, 3]))
+	junk.close()
+	_eq(PcDisks.virtual_size(path), 0, "label/a file that is no VHD declares nothing")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_eq(PcDisks.virtual_size("user://nothing_here.vhd"), 0, "label/and a missing one neither")
+	var disk := _part("hdd_disk")
+	var title := disk.get_node("Look/StickerTitle") as Label3D
+	var size_line := disk.get_node("Look/StickerSize") as Label3D
+	_eq(title.text, PcDisks.DEFAULT_LABEL, "label/a new disk's sticker says NEW DISK")
+	_eq(size_line.text, "NEW", "label/with NEW under it: no image yet")
+	_eq(disk.set_disk_label("windows"), "WINDOWS", "label/a name written is kept upper case")
+	_eq(title.text, "WINDOWS", "label/and the sticker shows it")
+	_ok(title.rotation_degrees.is_equal_approx(Vector3(-90, 0, 0)) and title.position.y > 0.0, "label/the text lies on the sticker's top face, readable from above")
+	_ok(PcPartLook.sticker_font(14, 150.0, 40) < PcPartLook.sticker_font(4, 150.0, 40), "label/a longer name is set smaller to fit the sticker")
+	_ok(PcPartLook.sticker_font(1, 150.0, 40) == 40 and PcPartLook.sticker_font(100, 150.0, 40) == 12, "label/within the size limits")
+	_eq(disk.options_text().size(), 1, "label/the disk's menu offers a text field")
+	disk.options_set_text(0, "games")
+	_eq(title.text, "GAMES", "label/written in the menu, the sticker follows")
+	_eq(_part("drive_cd").options_text(), [], "label/another part has no such field")
 
 
 ## Records the disk-control calls a PC's drives make.
@@ -839,6 +884,7 @@ func _group_roundtrip() -> void:
 	var before := _model(sys).current_build()
 	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
 	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
+	(_model(sys).hdd_parts()[0] as PcPart).set_disk_label("windows 98")
 	var sp := ScenePersistence.new()
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
 	var entries: Array = snap.get("objects", [])
@@ -871,4 +917,5 @@ func _group_roundtrip() -> void:
 	_ok(not m.panel_off(), "roundtrip/the panel is back on")
 	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
 	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
+	_eq((m.hdd_parts()[0] as PcPart).disk_label if m.hdd_parts().size() == 1 else "", "WINDOWS 98", "roundtrip/the disk's label is saved and comes back")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
