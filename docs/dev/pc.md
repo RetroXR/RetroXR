@@ -243,3 +243,11 @@ case keeps that pivot as an invisible CARRIER (the disc rides on it; the shell's
 `_sync_cd_drive()` puts a `RemoteTransform3D` (`CdTrayFollow`) under it that moves the seated part's `TrayRig`; a drive taken out has
 its rig put back at rest, and EJECT is placed at the part's anchor. Not done: a CD drive in the spare bay (no tray logic there).
 
+
+## A floppy drive in the spare bay (2026-12-10)
+
+**The media gate counts the spare bay.** `accepted_media_kinds()` asked `has_drive(kind)`, which looks at the drive's OWN bay only, so a
+floppy drive seated in `ExtraBay` was a drive the slot (which follows it, see above) stood at and the machine's gate still refused every
+disk: `_accepts_secondary` said no, the log said only "its own test refused it". `_has_floppy(kind)` looks in the own bay and the spare
+one. A real zone was driven with a held disk to find it (the main bay took it, the spare one did not): a `[Snap] ... _accepts_secondary
+refused it` line with no `[Media]` line after it is this gate. `pc_modular_tests extra/`.
