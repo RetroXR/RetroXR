@@ -70,6 +70,13 @@ static func _box(root: Node3D, node_name: String, size: Vector3, at: Vector3, co
 
 ## Where the board's keyboard socket stands along its X (case: up); the mouse is 24 mm below it and the game port 57 mm.
 const IO_KEYBOARD_X := 0.090
+## The board's I/O block along its X: from above the keyboard socket (+17.5 mm over its centre) down past the game port.
+const IO_BLOCK_LENGTH := 0.100
+## Its height off the board (Y): three rows of connectors.
+const IO_BLOCK_HEIGHT := 0.052
+## Where each row of the I/O block starts up the board's Y (a connector's lower face): the PS/2 pair and the game port, then COM1 / COM2,
+## then the parallel port.
+const IO_ROW_Y := {"ps2_keyboard": 0.002, "serial_1": 0.0215, "serial_2": 0.0215, "parallel": 0.0365}
 
 
 static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: Dictionary) -> void:
@@ -92,13 +99,16 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	# The board's own back edge, at the top of the case (the board's +X): the keyboard and mouse sockets above, then the game port, which
 	# leave the case with the board; each with its icon above it on a steel strip like a card's bracket. The card slots are the other end.
 	var back := -size.z * 0.5
-	_box(root, "IoBlock", Vector3(0.100, 0.016, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - 0.050, 0.008, back + 0.006), STEEL, 0.4, 0.8)
-	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057}
+	# The shield is as long as the first row and three rows deep: the serial ports (COM1, COM2) lie BESIDE the keyboard, mouse and game port
+	# (the next row up the board's Y, which is across the back wall in the case), the long parallel port beside them, so the column down the
+	# back wall is no longer than before and clears the cards' brackets.
+	_box(root, "IoBlock", Vector3(IO_BLOCK_LENGTH, IO_BLOCK_HEIGHT, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - IO_BLOCK_LENGTH * 0.5, IO_BLOCK_HEIGHT * 0.5, back + 0.006), STEEL, 0.4, 0.8)
+	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057, "serial_1": -0.0125, "serial_2": -0.0463, "parallel": -0.010}
 	for id: String in io_at:
 		var x := IO_KEYBOARD_X + float(io_at[id])
-		var cs := connector(root, id, Vector3(x, 0.002, back), false)
+		var cs := connector(root, id, Vector3(x, float(IO_ROW_Y.get(id, IO_ROW_Y["ps2_keyboard"])), back), false)
 		# The connector's length along X: a D-sub lies along the edge (long side), a PS/2 is round.
-		var half := (0.0384 if id == "game_port" else cs.x) * 0.5
+		var half := (0.0384 if id == "game_port" else (float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else cs.x)) * 0.5
 		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 - 0.001, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
 
 
@@ -166,6 +176,16 @@ const JACK_MESHES := {
 }
 ## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
 const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
+## The serial ports' DE-9 shell (30.8 x 12.5 mm, 2.2 mm of it standing out): COM1 and COM2 on the board, nothing plugs in them yet.
+const DE9_SIZE := Vector3(0.0308, 0.0125, 0.0022)
+## The parallel port's DB-25 shell (53 x 12.5 mm flange): LPT1, the long one, below COM2.
+const DB25_SIZE := Vector3(0.0530, 0.0125, 0.0022)
+## The connector ids of the board's two serial ports (PcBuild.BOARD_CONNECTORS), and its parallel port.
+const SERIAL_PORTS: Array[String] = ["serial_1", "serial_2"]
+const PARALLEL_PORT := "parallel"
+## Every D-sub the board's back edge carries, by connector id: its shell (the game port's DA-15, the serial ports' DE-9, the parallel port's DB-25).
+const DSUB_ROWS := {"game_port": [8, 7], "serial_1": [5, 4], "serial_2": [5, 4], "parallel": [13, 12]}
+const DSUB_SIZES := {"game_port": DA15_SIZE, "serial_1": DE9_SIZE, "serial_2": DE9_SIZE, "parallel": DB25_SIZE}
 
 
 ## The icon of a connector, a Label3D at `at` on the part, facing -Z with its up along the part's +X (the case's up once seated: a board
@@ -193,9 +213,9 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	root.add_child(holder)
 	var jack: Node3D = null
 	var box := AABB(Vector3(-0.005, -0.005, 0), Vector3(0.010, 0.010, 0.008))
-	if connector_id == "game_port":
+	if DSUB_SIZES.has(connector_id):
 		var mi := MeshInstance3D.new()
-		mi.mesh = _da15_mesh()
+		mi.mesh = _dsub_mesh(DSUB_SIZES[connector_id] as Vector3, DSUB_ROWS[connector_id])
 		jack = mi
 		box = mi.mesh.get_aabb()
 	elif JACK_MESHES.has(connector_id) and ResourceLoader.exists(str(JACK_MESHES[connector_id])):
@@ -227,13 +247,14 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	return box.size
 
 
-## A DA-15: a trapezoid steel shell with its rim, a dark face and 2 x 8 pins. The mouth is on +Z, the flange at z 0.
-static func _da15_mesh() -> ArrayMesh:
-	var w := DA15_SIZE.x
-	var h := DA15_SIZE.y
+## A D-sub of `size` (width, height, depth): the trapezoid shell and two rows of pins at the standard 2.77 mm pitch, `row_pins` a row
+## (a DA-15 is 8 over 7, a DE-9 5 over 4, a DB-25 13 over 12). The mouth is on +Z, the flange at z 0.
+static func _dsub_mesh(size: Vector3, row_pins: Array) -> ArrayMesh:
+	var w := size.x
+	var h := size.y
 	var inset := 0.0036
 	var t := 0.0008
-	var d := DA15_SIZE.z
+	var d := size.z
 	var outer: Array[Vector2] = [Vector2(-w * 0.5, h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(w * 0.5 - inset, -h * 0.5), Vector2(-w * 0.5 + inset, -h * 0.5)]
 	var inner: Array[Vector2] = [Vector2(-w * 0.5 + t, h * 0.5 - t), Vector2(w * 0.5 - t, h * 0.5 - t), Vector2(w * 0.5 - inset - t * 0.6, -h * 0.5 + t), Vector2(-w * 0.5 + inset + t * 0.6, -h * 0.5 + t)]
 	var steel := SurfaceTool.new()
@@ -255,7 +276,7 @@ static func _da15_mesh() -> ArrayMesh:
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_quad(dark, Vector3(inner[1].x, inner[1].y, d * 0.4), Vector3(inner[0].x, inner[0].y, d * 0.4), Vector3(inner[3].x, inner[3].y, d * 0.4), Vector3(inner[2].x, inner[2].y, d * 0.4))
 	for row in 2:
-		var cols := 8 if row == 0 else 7
+		var cols := int(row_pins[row])
 		for c in cols:
 			var px := (float(c) - (cols - 1) * 0.5) * 0.0027
 			var py := 0.0027 * (0.5 if row == 0 else -0.5)
@@ -271,6 +292,52 @@ static func _da15_mesh() -> ArrayMesh:
 	return mesh
 
 
+## The sticker's two lines, on the white label (written by write_sticker once the part knows its name and size).
+const STICKER_PIXEL := 0.0004
+
+
+static func _sticker_text(root: Node3D, size: Vector3) -> void:
+	var top := size.y * 0.5 + 0.0012
+	var width := size.x * 0.7 * 0.92
+	for line: String in ["StickerTitle", "StickerSize"]:
+		var t := Label3D.new()
+		t.name = line
+		t.pixel_size = STICKER_PIXEL
+		t.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		t.position = Vector3(0, top, -size.z * 0.12 if line == "StickerTitle" else size.z * 0.14)
+		t.modulate = Color(0.08, 0.08, 0.1)
+		t.outline_size = 0
+		t.shaded = false
+		t.double_sided = false
+		t.width = width / STICKER_PIXEL
+		t.autowrap_mode = TextServer.AUTOWRAP_OFF
+		t.set_meta("sticker_width_px", width / STICKER_PIXEL)
+		root.add_child(t)
+
+
+## A font size that fits `chars` characters in `width_px` (a Label3D has no shrink-to-fit), within [min_px, max_px].
+static func sticker_font(chars: int, width_px: float, max_px: int, min_px: int = 12) -> int:
+	if chars <= 0:
+		return max_px
+	return clampi(int(floorf(width_px / (0.62 * float(chars)))), min_px, max_px)
+
+
+## Put `title` and `size_line` on a hard disk's sticker; false with no sticker under `root`.
+static func write_sticker(root: Node3D, title: String, size_line: String) -> bool:
+	if root == null:
+		return false
+	var t := root.get_node_or_null("StickerTitle") as Label3D
+	var s := root.get_node_or_null("StickerSize") as Label3D
+	if t == null or s == null:
+		return false
+	var width_px := float(t.get_meta("sticker_width_px", 150.0))
+	t.text = title
+	t.font_size = sticker_font(title.length(), width_px, 40)
+	s.text = size_line
+	s.font_size = sticker_font(size_line.length(), width_px, 28)
+	return true
+
+
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	for v: Vector3 in [a, b, c, a, c, d]:
 		st.add_vertex(v)
@@ -283,6 +350,7 @@ static func _drive(root: Node3D, size: Vector3, color: Color, accent: Color, kin
 	_box(root, "Body", size, Vector3.ZERO, color, 0.55, 0.15)
 	if kind == "hdd":
 		_box(root, "Label", Vector3(size.x * 0.7, 0.001, size.z * 0.6), Vector3(0, size.y * 0.5 + 0.0005, 0), accent, 0.8)
+		_sticker_text(root, size)
 		_box(root, "Pcb", Vector3(size.x * 0.9, 0.001, size.z * 0.85), Vector3(0, -size.y * 0.5 - 0.0005, 0), Color(0.1, 0.4, 0.2))
 		return
 	# The faceplate is the beige of the case's own drive faces (the shell's CD-ROM), whatever the body's metal; what it carries by kind.

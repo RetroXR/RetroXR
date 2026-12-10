@@ -23,6 +23,8 @@ var _object: Node3D = null
 var _info_drawn: Array = []
 ## The same for the object's choices (`options_choices()`).
 var _choices_drawn: Array = []
+## The same for the object's text fields (`options_text()`).
+var _texts_drawn: Array = []
 ## How much taller than it would otherwise be the page has been made, to hold
 ## those rows.
 var _info_px := 0.0
@@ -111,6 +113,7 @@ func _populate() -> void:
 	if not _ui_connected:
 		ui.close_requested.connect(hide_panel)
 		ui.choice_made.connect(_on_choice_made)
+		ui.text_committed.connect(_on_text_committed)
 		ui.debug_action.connect(_on_debug_action)
 		_ui_connected = true
 	ui.populate(_display_name())
@@ -129,6 +132,7 @@ func _populate() -> void:
 	ui.enable_debug(is_instance_valid(_object) and _object.has_method("debug_state"))
 	_info_drawn = []
 	_choices_drawn = []
+	_texts_drawn = []
 	_debug_actions_drawn = []
 	_debug_wait = 0.0
 	_refresh_info()
@@ -139,6 +143,12 @@ func _populate() -> void:
 func _on_choice_made(row: int, item: int) -> void:
 	if is_instance_valid(_object) and _object.has_method("options_choose"):
 		_object.call("options_choose", row, item)
+
+
+## A text written on the page, handed to the object (`options_set_text(row, text)`); the field shows what it kept on the next frame.
+func _on_text_committed(row: int, text: String) -> void:
+	if is_instance_valid(_object) and _object.has_method("options_set_text"):
+		_object.call("options_set_text", row, text)
 
 
 ## A Debug tab button pressed, handed to the object (`debug_act(row, item)`); the
@@ -185,6 +195,14 @@ func _refresh_info() -> void:
 	if choices != _choices_drawn:
 		_choices_drawn = choices
 		ui.set_choices(choices)
+		return
+	# What the object lets the player write, [{caption, text, max}]: the fields are updated in place, never under a cursor.
+	var texts: Array = []
+	if _object.has_method("options_text"):
+		texts = _object.call("options_text")
+	if texts != _texts_drawn:
+		_texts_drawn = texts
+		ui.set_texts(texts)
 		return
 	_fit_page(ui)
 

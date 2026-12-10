@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 247
+const EXPECTED_CASES := 254
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -125,12 +125,17 @@ func _group_problems() -> void:
 func _group_options() -> void:
 	var o := PcBuild.options(_good())
 	_eq(o["dosbox_pure_cpu_type"], "pentium_slow", "options/a Pentium is dosbox_pure's pentium_slow")
-	_eq(o["dosbox_pure_cycles"], "77000", "options/and its 77000 cycles")
+	_eq(o["dosbox_pure_cycles"], "auto", "options/a Pentium is not promised a fixed rate: the host sets the pace")
+	_eq(o["dosbox_pure_cycles_max"], "77000", "options/and never faster than the 77000 cycles it was")
+	var p3 := PcBuild.options(PcBuild.make("board_p6", "cpu_piii_500", ["ram_dimm_64"], ["video_s3_trio64"]))
+	_eq(p3["dosbox_pure_cycles"], "auto", "options/a Pentium III is not promised a fixed 500000 cycles a millisecond: the host sets the pace")
+	_eq(p3["dosbox_pure_cycles_max"], "500000", "options/and never faster than the processor was")
 	_eq(o["dosbox_pure_memory_size"], "64", "options/two 32 MB sticks are 64")
 	_eq(o["dosbox_pure_machine"], "svga", "options/a Trio64 is the svga machine")
 	_eq(o["dosbox_pure_svga"], "svga_s3", "options/its chip")
 	_eq(o["dosbox_pure_svgamem"], "2", "options/and its 2 MB")
 	_eq(o["dosbox_pure_voodoo"], "off", "options/no Voodoo card pins the Voodoo off")
+	_eq(o["dosbox_pure_menu_time"], "0", "options/the core exits when the game or Windows ends (the room switches the PC off)")
 	_eq(o["dosbox_pure_sblaster_type"], "sb16", "options/a Sound Blaster 16 card")
 	_eq(o["dosbox_pure_gus"], "false", "options/and no Gravis")
 	# A pulled card takes its hardware with it.
@@ -148,7 +153,8 @@ func _group_options() -> void:
 	_eq(og["dosbox_pure_sblaster_type"], "none", "options/and a Sound Blaster off")
 	_eq(og["dosbox_pure_machine"], "cga", "options/a CGA card is the cga machine")
 	_ok(not og.has("dosbox_pure_svga") and not og.has("dosbox_pure_svgamem"), "options/and pins no svga chip")
-	_eq(og["dosbox_pure_cycles"], "26800", "options/a 486DX2-66 is 26800 cycles")
+	_eq(og["dosbox_pure_cycles"], "auto", "options/a 486DX2-66 is 'auto' too")
+	_eq(og["dosbox_pure_cycles_max"], "26800", "options/limited to its 26800 cycles")
 	# Memory steps, rounded down, capped by the board.
 	_eq(PcBuild.memory_option(0), "none", "memory/no sticks disable extended memory")
 	_eq(PcBuild.memory_option(2), "none", "memory/2 MB is below the core's first step")
@@ -174,6 +180,7 @@ func _group_misc() -> void:
 	_eq(PcBuild.drive_kind_for("scummvm"), "cd", "drives/ScummVM is a CD")
 	var c := PcBuild.connectors(_good())
 	_ok(c.has("ps2_keyboard") and c.has("ps2_mouse") and c.has("game_port"), "connectors/the board brings the PS/2 pair and the game port")
+	_ok(c.has("serial_1") and c.has("serial_2") and c.has("parallel"), "connectors/and two serial ports and the parallel port")
 	_ok(c.has("vga") and c.has("line_out"), "connectors/the cards bring VGA and line out")
 	_ok(PcPartCatalog.of_kind("sound").all(func(i: String) -> bool: return not PcPartCatalog.field(i, "outputs", []).has("game_port")),
 		"connectors/no sound card carries the game port: it is the board's")
@@ -198,3 +205,9 @@ func _group_selinux() -> void:
 	_ok(pinned.is_empty() or pinned == {"dosbox_pure_cpu_core": "normal"}, "selinux/dosbox_pure is pinned to the interpreter or left alone")
 	_eq(pinned.is_empty(), not ForcedCoreOptions.selinux_blocks_execheap(), "selinux/the pin follows the policy of this machine")
 	_ok(not PcBuild.options(PcPresets.build_of("win9x")).has("dosbox_pure_cpu_core"), "selinux/a PC build never pins the CPU core itself")
+	# The real read: a kernel file reports a length of 0, and the first version read nothing from one, so the pin never applied.
+	if OS.get_name() == "Linux" and FileAccess.file_exists("/proc/sys/kernel/ostype"):
+		_eq(ForcedCoreOptions._read_small("/proc/sys/kernel/ostype"), "Linux", "selinux/a kernel file (reported length 0) is read, not skipped")
+	else:
+		# Counted all the same, so the suite has one case count on every platform.
+		_ok(true, "selinux/no kernel file to read on this platform")

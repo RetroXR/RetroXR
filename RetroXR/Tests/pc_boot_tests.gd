@@ -4,8 +4,9 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 53
+const EXPECTED_CASES := 91
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
 const MIB := 1024 * 1024
 
@@ -23,6 +24,8 @@ func _ready() -> void:
 	await _group_machine()
 	await _group_power()
 	await _group_storage()
+	await _group_second()
+	await _group_lent()
 	_clean()
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -128,6 +131,16 @@ func _group_files() -> void:
 	_eq(stub.get_file(), "RetroXR PC Boot.zip", "files/the stub is named for RetroXR")
 	_ok(PcBoot.write_stub(stub) and FileAccess.file_exists(stub), "files/the stub is written")
 	_ok(_zip_text(stub, "README.TXT").begins_with("RetroXR PC"), "files/and is a zip the core can open, with its note in it")
+	# The stub's stamp is fixed: dosbox_pure names the machine's writable D: after a hash of the content's files' dates and times, and a
+	# stub stamped with the clock lost whatever was written there at the next run (a game installed on D:).
+	_eq(PcBoot._crc32("123456789".to_ascii_buffer(), 0), 0xCBF43926, "stub/the CRC is zlib's (the check value of the standard)")
+	_eq(PcBoot.virtual_disk_save_name(stub), "RetroXR PC Boot-C07F9BFC.sav", "stub/its virtual disk is the one the owner's D: was saved as")
+	var stub2 := d.path_join("again/RetroXR PC Boot.zip")
+	OS.delay_msec(2100)
+	_ok(PcBoot.write_stub(stub2), "stub/written again two seconds later")
+	_eq(FileAccess.get_file_as_bytes(stub2), FileAccess.get_file_as_bytes(stub), "stub/the same bytes: nothing of the clock is in it")
+	_eq(PcBoot.virtual_disk_save_name(stub2), PcBoot.virtual_disk_save_name(stub), "stub/so the same virtual disk, run after run")
+	_eq(PcBoot.virtual_disk_save_name(d.path_join("ok.vhd")), "", "stub/a file that is no zip has none")
 	var save := _dir("save")
 	_ok(PcBoot.write_autoboot(save, "3f9a12cd"), "files/the OS-boot save is written")
 	_eq(PcBoot.save_path(save).get_file(), "RetroXR PC Boot.pure.zip", "files/under the name the core reads for that content")
@@ -224,6 +237,25 @@ func _group_power() -> void:
 	pc2.core_start_stand_in = func() -> void: started2[0] = true
 	await pc2.power_on()
 	_ok(started2[0], "power/the other PC starts too")
+	# Only the hard disk: every drive taken out of the case, and the disk's system still boots (it needs no drive).
+	var solo := await _machine("dos_pc")
+	var solo_model := solo.get_model() as RetroSystemModelPCModular
+	for seat_name: String in ["CdBay", "Floppy35Bay", "Floppy525Bay", "ExtraBay"]:
+		var zone := solo_model.seat(seat_name)
+		if zone != null and is_instance_valid(zone.picked_up_object):
+			var gone: Node = zone.picked_up_object
+			zone.drop_object()
+			gone.queue_free()
+	await get_tree().process_frame
+	solo_model.disks_dir_override = d
+	solo_model.stub_override = PcBoot.stub_path(d)
+	solo_model.hdd_parts()[0].disk_id = "3f9a12cd"
+	_ok(not solo_model.has_drive("cd") and not solo_model.has_drive("floppy35"), "solo/the case has no drive at all")
+	var solo_started: Array = [false]
+	solo.core_start_stand_in = func() -> void: solo_started[0] = true
+	await solo.power_on()
+	_ok(solo_started[0] and solo.is_powered_on, "solo/with only a hard disk (no CD-ROM, no floppy) the machine boots from it")
+	_eq(solo.rom_path, solo_model.stub_override, "solo/on the stub content, the disk's system")
 
 
 # ── storage/ ──────────────────────────────────────────────────────────────────
@@ -252,4 +284,141 @@ func _group_storage() -> void:
 	sys.rom_path = "/r/Win98 Setup.iso"
 	st.stage_for_run(root, "dosbox_pure")
 	_ok(not FileAccess.file_exists(PcBoot.save_path(save)), "storage/a run on a media writes no boot note")
+	st.after_stop(root, "dosbox_pure")
+
+
+# ── second/ ───────────────────────────────────────────────────────────────────
+
+## A seated hard disk object in bay `bay` of `model` (the side panel opened first).
+func _seat_disk(model: RetroSystemModelPCModular, bay: String, id: String) -> PcPart:
+	model.panel_zone().drop_object()
+	await get_tree().process_frame
+	var part := PART_SCENE.instantiate() as PcPart
+	part.part_id = "hdd_disk"
+	part.freeze = true
+	part.position = Vector3(0, 3, 0)
+	add_child(part)
+	_spawned.append(part)
+	model.seat(bay).pick_up_object(part)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	part.disk_id = id
+	return part
+
+
+## The second hard disk is the machine's D: (docs/dev/pc.md, "The second disk"): on a run of the boot stub its file goes where the core
+## mounts it beside the stub (`<stub>.img`), a blank one is formatted first, and it comes home with what the guest wrote.
+func _group_second() -> void:
+	var d := _dir("second")
+	var root := _dir("second_root")
+	var sys_dir := root.path_join("system/dosbox_pure")
+	DirAccess.make_dir_recursive_absolute(sys_dir)
+	var save := root.path_join("save/dosbox_pure")
+	var sys := await _machine("dos_pc")
+	var model := sys.get_model() as RetroSystemModelPCModular
+	var st := sys.pc_disk_storage()
+	st.disks_dir_override = d
+	st.save_dir_override = save
+	model.hdd_parts()[0].disk_id = "a0af23bd"
+	_file(PcDisks.disk_path(d, "a0af23bd"), 8 * MIB)
+	var second := await _seat_disk(model, "HddBay1", "1d636715")
+	_eq(model.hdd_parts().size(), 2, "second/the case holds two hard disks")
+	var stub := PcBoot.stub_path(d)
+	var companion := PcBoot.companion_path(stub)
+	_eq(companion, stub + ".img", "second/the file the core mounts as the third IDE drive is the content's path plus .img")
+	# A run on the stub: the system disk is C:, the blank disk is made a real, formatted disk and is D:.
+	sys.rom_path = stub
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(FileAccess.file_exists(companion), "second/the second disk is where the core mounts it")
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "1d636715")), "second/and moved out of the disks folder, not copied")
+	_ok(PcDisks.virtual_size(companion) >= 1000 * MIB, "second/it is a formatted VHD of about a gigabyte (%d bytes)" % PcDisks.virtual_size(companion))
+	_ok(FileAccess.file_exists(sys_dir.path_join(PcDisks.stage_name("a0af23bd"))), "second/the system disk is in the core's folder as before")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.stage_name("1d636715"))), "second/the second disk is NOT there, listed as an OS candidate")
+	_eq(_zip_text(PcBoot.save_path(save), "AUTOBOOT.DBP"), "O*PC Hard Disk a0af23bd", "second/the core still boots the system disk")
+	_ok(st._blank_ids.is_empty(), "second/no disk waits for an install")
+	# The guest writes to D:; the machine stops: it all comes home.
+	var made := FileAccess.open(companion, FileAccess.READ_WRITE)
+	made.seek(1000000)
+	made.store_string("written on D:")
+	made.close()
+	var size_before := FileAccess.open(companion, FileAccess.READ).get_length()
+	var written_before := FileAccess.get_file_as_bytes(companion)
+	st.after_stop(root, "dosbox_pure")
+	_ok(not FileAccess.file_exists(companion), "second/the stop takes it out from beside the stub")
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "1d636715")), "second/and puts it home")
+	_eq(FileAccess.get_file_as_bytes(PcDisks.disk_path(d, "1d636715")), written_before, "second/with what was written to it, byte for byte")
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "second/the system disk is home too")
+	# The next run mounts the same disk again (it is not made anew).
+	st.stage_for_run(root, "dosbox_pure")
+	_eq(FileAccess.get_file_as_bytes(companion), written_before, "second/the second run mounts the disk with its data, not a new one")
+	st.after_stop(root, "dosbox_pure")
+	# A crash: the run did not get to put it away. The next start finds it by its path.
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(FileAccess.file_exists(companion), "second/a run holds the second disk")
+	var recovered := PcDisks.recover(sys_dir, d)
+	_ok(not FileAccess.file_exists(companion) and FileAccess.file_exists(PcDisks.disk_path(d, "1d636715")), "second/a crashed run's second disk is brought home from beside the stub (%s)" % str(recovered))
+	# A file already at that path is set aside, never overwritten.
+	var squatter := FileAccess.open(companion, FileAccess.WRITE)
+	squatter.store_string("someone's")
+	squatter.close()
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(FileAccess.file_exists(companion) and PcDisks.virtual_size(companion) > 0, "second/the disk takes its place over a stray file")
+	_eq(FileAccess.get_file_as_string(companion.get_base_dir().path_join("RetroXR PC Boot.zip (found).img")), "someone's", "second/and the stray file is kept beside it, untouched")
+	st.after_stop(root, "dosbox_pure")
+	# A run on a disc (an install) mounts no second disk: nothing carries it.
+	sys.rom_path = "/r/Win98 Setup.iso"
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(not FileAccess.file_exists("/r/Win98 Setup.iso.img"), "second/a run on a disc has no D: file")
+	_ok(FileAccess.file_exists(sys_dir.path_join(PcDisks.stage_name("1d636715"))), "second/and every disk is staged into the core's folder as before")
+	st.after_stop(root, "dosbox_pure")
+	# The system on the SECOND bay's disk: the first bay's blank disk is the D:.
+	var sys2 := await _machine("dos_pc")
+	var model2 := sys2.get_model() as RetroSystemModelPCModular
+	var st2 := sys2.pc_disk_storage()
+	var d2 := _dir("second_b")
+	st2.disks_dir_override = d2
+	st2.save_dir_override = save
+	model2.hdd_parts()[0].disk_id = "c0ffee01"
+	var other := await _seat_disk(model2, "HddBay1", "5ca1ab1e")
+	_file(PcDisks.disk_path(d2, "5ca1ab1e"), 8 * MIB)
+	sys2.rom_path = PcBoot.stub_path(d2)
+	st2.stage_for_run(root, "dosbox_pure")
+	_ok(FileAccess.file_exists(PcBoot.companion_path(PcBoot.stub_path(d2))) and FileAccess.file_exists(sys_dir.path_join(PcDisks.stage_name("5ca1ab1e"))),
+		"second/the system is on the second bay's disk: it boots, the first bay's blank disk is D:")
+	st2.after_stop(root, "dosbox_pure")
+	_ok(other != null and second != null, "second/(both disk objects stayed)")
+
+
+## A run that died with its disks still in the core's folder: the NEXT start finds the system again (the boot plan looks in the disks' own
+## folder, so a lent disk read as "no operating system", 2026-12-10).
+func _group_lent() -> void:
+	var d := _dir("lent")
+	var root := _dir("lent_root")
+	var sys_dir := root.path_join("system/dosbox_pure")
+	DirAccess.make_dir_recursive_absolute(sys_dir)
+	var sys := await _machine("dos_pc")
+	var model := sys.get_model() as RetroSystemModelPCModular
+	var st := sys.pc_disk_storage()
+	st.disks_dir_override = d
+	st.core_root_override = root
+	st.save_dir_override = root.path_join("save/dosbox_pure")
+	model.disks_dir_override = d
+	model.hdd_parts()[0].disk_id = "a0af23bd"
+	_file(PcDisks.disk_path(d, "a0af23bd"), 8 * MIB)
+	sys.rom_path = PcBoot.stub_path(d)
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/the run has the disk in the core's folder")
+	# The process dies: nothing puts it away (the new process holds no manifest in memory).
+	st._manifest = {}
+	_eq(str(model._decide("")["kind"]), PcBoot.KIND_NONE, "lent/left there, the plan finds no operating system (the bug)")
+	st.recover_left_disks()
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/the next start brings the disk home")
+	_eq(str(model._decide("")["kind"]), PcBoot.KIND_OS, "lent/and the plan boots the operating system again")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.MANIFEST)), "lent/the manifest is forgotten")
+	st.recover_left_disks()
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/a start with nothing left changes nothing")
+	# A machine that holds its disks is not touched.
+	st.stage_for_run(root, "dosbox_pure")
+	st.recover_left_disks()
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")) and st.is_holding_files(), "lent/a run in progress keeps its disks")
 	st.after_stop(root, "dosbox_pure")
