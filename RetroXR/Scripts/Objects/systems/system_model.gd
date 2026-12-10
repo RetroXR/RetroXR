@@ -501,6 +501,17 @@ func secondary_media_zone(_media: Node3D) -> XRToolsSnapZone:
 	return null
 
 
+## True where each drive of the machine has a disk-control slot of its own in the core (a PC's CD-ROM and floppy, PcDrives): both
+## drives can hold a medium at once and either changes while the machine runs.
+func drive_slots() -> bool:
+	return false
+
+
+## The second drive's snap zone (the PC's floppy), or null.
+func floppy_zone() -> XRToolsSnapZone:
+	return null
+
+
 ## Lift the seated cartridge out of `slot` (CartridgeEjector). Returns it, or null.
 ## A shell with a lever of its own calls this from its lever's button.
 func eject_cartridge(slot: XRToolsSnapZone) -> RigidBody3D:

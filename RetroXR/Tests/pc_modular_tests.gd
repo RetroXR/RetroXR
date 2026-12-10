@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 514
+const EXPECTED_CASES := 539
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -43,6 +43,9 @@ func _ready() -> void:
 		await _group_reach()
 	if _want("front"):
 		await _group_front()
+	if _want("drives"):
+		_group_drives_pure()
+		await _group_drives()
 	if _want("save"):
 		_group_save()
 		await _group_roundtrip()
@@ -131,6 +134,116 @@ func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
 	await _wait(10)
 
 
+## Records the disk-control calls a PC's drives make.
+class DriveRecorder extends RefCounted:
+	var calls: Array = []
+
+	func AttachDriveImage(unit: String, path: String) -> void:
+		calls.append([unit, path.get_file()])
+
+
+## The older call only: a build that predates AttachDriveImage.
+class OldRecorder extends RefCounted:
+	var calls: Array = []
+
+	func AttachUnitImage(unit: String, path: String) -> void:
+		calls.append([unit, path.get_file()])
+
+
+## PcDrives on its own: which drive's slot the core is told about, and when.
+func _group_drives_pure() -> void:
+	var rec := DriveRecorder.new()
+	var d := PcDrives.new()
+	_eq(d.start({PcDrives.CD: "/x/Win98.iso"}, "/x/Win98.iso", rec), [], "drives/a CD the core booted on is its own image: no slot")
+	_eq(rec.calls, [], "drives/and the core hears nothing")
+	_ok(not d.change(PcDrives.CD, "", rec) and rec.calls.is_empty(), "drives/the boot medium taken out: the PC keeps running, nothing to tell the core")
+	_ok(d.change(PcDrives.CD, "/x/Other.iso", rec), "drives/another CD put in goes to the core")
+	_eq(rec.calls, [[PcDrives.CD, "Other.iso"]], "drives/into the CD drive's slot")
+	_ok(d.change(PcDrives.CD, "", rec) and rec.calls.back() == [PcDrives.CD, ""], "drives/and out again through that slot")
+	_ok(not d.change(PcDrives.CD, "", rec), "drives/an empty drive emptied again says nothing")
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	var done := d.start({PcDrives.CD: "/x/Win98.iso", PcDrives.FLOPPY: "/x/Boot.img"}, "/x/RetroXR PC Boot.zip", rec)
+	_eq(done, [PcDrives.CD, PcDrives.FLOPPY], "drives/an OS boot (a stub content): both media go into slots")
+	_eq(rec.calls, [[PcDrives.CD, "Win98.iso"], [PcDrives.FLOPPY, "Boot.img"]], "drives/the CD first, then the floppy")
+	d.change(PcDrives.FLOPPY, "", rec)
+	d.change(PcDrives.FLOPPY, "/x/Disk2.img", rec)
+	_eq(rec.calls.slice(2), [[PcDrives.FLOPPY, ""], [PcDrives.FLOPPY, "Disk2.img"]], "drives/a floppy swapped while running: out, then in, its own slot each time")
+	_ok(d.has_slot(PcDrives.CD) and d.has_slot(PcDrives.FLOPPY), "drives/each drive has a slot")
+	var old := OldRecorder.new()
+	d = PcDrives.new()
+	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", old)
+	_eq(old.calls, [[PcDrives.CD, "A.iso"]], "drives/a build without AttachDriveImage falls back to the older slot call")
+	d = PcDrives.new()
+	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", RefCounted.new())
+	_ok(not d.has_slot(PcDrives.CD), "drives/a core with neither call gets none (and no crash)")
+
+
+## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.
+func _group_drives() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	await _open(m)
+	await _seat(m.seat("CdBay"), _part("drive_cd"))
+	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var rec := DriveRecorder.new()
+	sys.drive_core_override = rec
+	sys.core_name = "dosbox_pure"
+	sys.is_powered_on = true
+	sys.disc_tray().has_disk_control = true
+	_ok(m.drive_slots() and sys.drive_slots_active(), "drives/a running PC on dosbox_pure with a disk control uses a slot per drive")
+	var zone := m.floppy_zone()
+	var tray := sys.disc_tray()
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc.set("systemid", "dos")
+	disc.set("rom_path", "/tmp/Win98 SE.iso")
+	add_child(disc)
+	_spawned.append(disc)
+	await _wait(3)
+	await _hold_over(sys, disc, tray.media_tray.slot)
+	_ok(rec.calls.is_empty(), "drives/a disc laid on the OPEN tray tells the core nothing (the lid is the sensor)")
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls, [[PcDrives.CD, "Win98 SE.iso"]], "drives/the lid shut over the disc puts it in the CD drive's slot")
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	disk.set("systemid", "dos")
+	disk.set("rom_path", "/tmp/Boot.img")
+	add_child(disk)
+	_spawned.append(disk)
+	await _wait(3)
+	_ok(zone.snap_filter.call(disk), "drives/a floppy is accepted with a disc in the CD drive")
+	await _hold_over(sys, disk, zone)
+	_eq(rec.calls.back(), [PcDrives.FLOPPY, "Boot.img"], "drives/and goes to the floppy drive's own slot, beside the CD")
+	_eq(sys.get_snapped_cartridge(), disc, "drives/the content stays the disc: the floppy is the second medium")
+	_eq(sys.rom_path, "/tmp/Win98 SE.iso", "drives/and so does the machine's rom path")
+	var n := rec.calls.size()
+	zone.drop_object()
+	await _wait(3)
+	_eq(rec.calls.slice(n), [[PcDrives.FLOPPY, ""]], "drives/the floppy out opens ITS slot only")
+	_eq(sys.get_snapped_cartridge(), disc, "drives/and the disc is still what the machine reads")
+	n = rec.calls.size()
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls.slice(n), [[PcDrives.CD, ""]], "drives/the lid open takes the disc out of the CD drive's slot")
+	tray.media_tray.call("_on_media_taken", disc)
+	await _wait(3)
+	_ok(not tray.media_tray.has_media(), "drives/the disc taken from the open tray: the tray is empty")
+	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc2.set("systemid", "dos")
+	disc2.set("rom_path", "/tmp/Game Disc.iso")
+	add_child(disc2)
+	_spawned.append(disc2)
+	await _wait(3)
+	await _hold_over(sys, disc2, tray.media_tray.slot)
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls.back(), [PcDrives.CD, "Game Disc.iso"], "drives/another disc after the first one: the drive takes it (it did not before)")
+	sys.is_powered_on = false
+
+
 ## The CD tray is the machine's disc drive on EVERY platform (SystemTray / MediaTray, the same code as any console): EJECT slides it
 ## out and makes its sound, a disc held over it is taken, and on a floppy platform the floppy drive is a second slot beside it.
 func _group_tray() -> void:
@@ -204,7 +317,7 @@ func _group_tray() -> void:
 	add_child(disc2)
 	_spawned.append(disc2)
 	await _wait(3)
-	_ok(not dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is refused (one medium at a time)")
+	_ok(dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is accepted too (each drive has a slot of its own in the core)")
 	# The passthrough asks the REAL machine whether it is a computer: it once could not answer (the suites' fakes could).
 	_ok(dos.has_method("is_computer") and dos.is_computer() and PcCapture.eligible(dos), "capture/a real DOS PC can take the real keyboard and mouse")
 	# The slot is the DRIVE's: it stands at the seated floppy drive wherever that is, and takes nothing where there is none.

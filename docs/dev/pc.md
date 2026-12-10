@@ -335,3 +335,29 @@ only brings the periodic autosave forward and respects its gates and switch). Ow
 `pc_disk_tests link/`.
 
 **The pin did not apply until 2026-12-10 17:08.** `_read_small` used `FileAccess.get_file_as_string`, and Godot sees a sysfs file as 0 bytes long, so both files read `""`, `blocks_execheap` was false and the interpreter was never pinned (the suite only tested the pure `blocks_execheap(strings)`). A Win98 install then crashed at 17:05 with the same `AVC denied { execheap }` + `segfault at <heap address> ip <same>` as the first one. It reads the line through `FileAccess.open`+`get_line` now, with a case that reads a real kernel file (`/proc/sys/kernel/ostype`). Whether the interpreter then gets a full Windows 98 install through is not measured.
+
+## One slot per drive: a CD and a floppy at once, swapped while running (2026-12-10)
+
+**The report:** a floppy put in a running Windows 98 never appeared, and once the CD was taken out no other could be put in.
+**Why (read from the log and dosbox_pure's source):** the OS boot hands the core a stub content whose disk control reports
+`images=0`; `SystemTray.hot_swap_in` returns at once for a machine with a CD tray (the lid is the sensor), so a floppy put in a
+running PC was never told to the core at all, and the lid's CLOSE went to `replace_image_index(disc_index, ...)`, which dosbox_pure
+refuses past its list (and the extension then had no "add a slot first"). The machine also read ONE medium at a time.
+
+**Now (`PcDrives`, `RetroSystem` `drive_slots_model()` / `pc_drive_changed()`, the model's `drive_slots()` / `floppy_zone()`):**
+each drive has its own disk-control slot, made the first time it is used. dosbox_pure mounts per image and by type (a floppy image
+-> A:, a CD -> D:) and `set_eject_state` only touches the CURRENT slot's drive, so one slot per drive swaps one drive without
+touching the other. At power-on every medium that is not what the core booted on goes into its slot (an OS boot: both); while
+running, the CD follows the LID (open = its slot emptied, shut over a disc = that disc in; a disc laid on an open tray says
+nothing) and the floppy follows the disk coming and going. **The content stays ONE medium** (`_snapped_cartridge`, `rom_path`, what
+a save keeps): the other seated one is `_drive_extra`, known to the core only through its drive's slot, and the one-medium-at-a-time
+gates are gone for this model (the media gate, `_accepts_secondary`). Only one medium is saved in the room, as before.
+Taking the BOOT medium out tells the core nothing (the PC keeps running on it; there is no slot of that drive to open).
+
+**`replace_image_index` unmounts the CURRENT index's drive** (dosbox_pure), so `AttachUnitImage` (the C64's units: replace first,
+then select) would take out the CD when the floppy is attached. The extension grew `Libretro.AttachDriveImage` (libretro-godot
+`feat/drive-slots`, 784bf95: the slot selected BEFORE its image is replaced, no tray normalising); `PcDrives` calls it and falls back
+to `AttachUnitImage` with a log line when a build lacks it. **Both the submodule commit and a rebuild of the extension are needed
+for the fix to reach the core.** `pc_modular_tests drives/` (a recorder in place of the core, `RetroSystem.drive_core_override`).
+**Owed:** a real Windows 98 run (does the guest see the media change? does a floppy show in A:?); `.dosz`/`.zip` are not floppy images
+(a game archive in the floppy zone is mounted by dosbox_pure as whatever its extension says).

@@ -913,6 +913,14 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 	print("[PcModular] floppy drive: its own slot beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
 
 
+func drive_slots() -> bool:
+	return true
+
+
+func floppy_zone() -> XRToolsSnapZone:
+	return _floppy_zone
+
+
 ## A disk goes in the floppy drive (a disc in the tray).
 func secondary_media_zone(media: Node3D) -> XRToolsSnapZone:
 	if _floppy_zone == null or media == null:

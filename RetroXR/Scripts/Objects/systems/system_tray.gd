@@ -618,6 +618,12 @@ func sync_core() -> void:
 	# schedules the op for everyone, so applying one here would double it.
 	if NetworkManager.is_event_applying():
 		return
+	# A PC's CD-ROM has a slot of its own in the core (PcDrives): the lid opening takes its medium out of the drive, shutting it over a disc puts
+	# that in, whatever the other drive holds and whatever the core booted on.
+	if _host.drive_slots_model():
+		print("[RetroSystem] Lid %s: the PC's CD drive follows" % ["open" if open else "shut"])
+		_host.pc_drive_changed(PcDrives.CD)
+		return
 	var disc := seated_disc_path()
 	# A BIOS does not boot a disc swapped in under it (measured on pcsx_rearmed and
 	# mednafen_saturn), so a disc shut into a BIOS run starts the machine again.

@@ -2033,6 +2033,8 @@ func power_on() -> void:
 	# machine boots from the stack, not from the console's own slot, and both of
 	# those read rom_path.
 	rom_path = _disc_tray.boot_disc_path()
+	if drive_slots_model():
+		rom_path = _pc_boot_media(rom_path)
 	_disc_tray.left_running = false
 	# A game that runs from a board AND a disc starts with both in the bay.
 	var disc_gap := arcade_disc_gap()
@@ -2284,6 +2286,7 @@ func _after_core_started() -> void:
 	_libretro.RequestDiskInfo()
 	# The units' media the machine did not boot from go into their drives.
 	_attach_unit_drives()
+	_attach_pc_drives()
 	# And re-make whatever link cable this machine is on.
 	#
 	# Stopping a core takes its endpoints out of LinkCoordinator, and that cuts
@@ -3634,6 +3637,87 @@ static func can_attach_unit_images() -> bool:
 	return false
 
 
+# ── A PC's two drives (PcDrives) ───────────────────────────────────────────────
+#
+# A PC reads its CD-ROM and its floppy at once and either changes while it runs, so each drive has its own slot in
+# the core's disk-control list. `_snapped_cartridge` / `rom_path` stay ONE medium (the content: what boots, what a save
+# keeps); the other seated one is `_drive_extra`, known to the core only through its drive's slot.
+
+var _pc_drives := PcDrives.new()
+var _drive_extra: Node3D = null
+## A suite's recorder for the core's disk-control calls (null: the real Libretro node).
+var drive_core_override: Object = null
+
+
+func _drive_core() -> Object:
+	return drive_core_override if drive_core_override != null else _libretro
+
+
+## True where the model gives each drive a slot of its own (the modular PC): gates and bookkeeping follow it.
+func drive_slots_model() -> bool:
+	return _model != null and _model.drive_slots()
+
+
+## True while those slots are in use: the model asks for them and a core that has a disk control runs.
+func drive_slots_active() -> bool:
+	return drive_slots_model() and is_powered_on and _disc_tray != null and _disc_tray.supports_disk_control() \
+		and resolve_core_name().contains("dosbox")
+
+
+## The path of the medium in `unit`'s drive: "" with none, and "" for a CD whose tray is open (a lid up reads nothing).
+func _pc_medium_path(unit: String) -> String:
+	var medium: Node3D = null
+	if unit == PcDrives.CD:
+		var tray := _disc_tray.media_tray if _disc_tray != null else null
+		if tray != null and not _disc_tray.open:
+			medium = tray.get_media()
+	elif _model != null:
+		var zone := _model.floppy_zone()
+		if zone != null:
+			medium = zone.picked_up_object as Node3D
+	if not is_instance_valid(medium) or not medium.has_method("get_rom_path"):
+		return ""
+	return str(medium.get_rom_path())
+
+
+## Whether `medium` is in one of the two drives now.
+func _pc_medium_seated(medium: Node3D) -> bool:
+	if not is_instance_valid(medium):
+		return false
+	var zone := _model.floppy_zone() if _model != null else null
+	if zone != null and zone.picked_up_object == medium:
+		return true
+	var tray := _disc_tray.media_tray if _disc_tray != null else null
+	return tray != null and tray.get_media() == medium
+
+
+## What a PC starts on: the CD in a shut tray, else the floppy, else what the machine found (`found`).
+func _pc_boot_media(found: String) -> String:
+	for unit in PcDrives.UNITS:
+		var path := _pc_medium_path(unit)
+		if not path.is_empty():
+			return path
+	return found
+
+
+## The power-on: the media not booted from go into their drives' slots.
+func _attach_pc_drives() -> void:
+	if not drive_slots_active():
+		return
+	var paths := {}
+	for unit in PcDrives.UNITS:
+		paths[unit] = _pc_medium_path(unit)
+	# On an OS boot rom_path is our stub, which no drive holds: both media go into slots.
+	_pc_drives.start(paths, rom_path, _drive_core())
+
+
+## A drive's medium changed while the PC runs: its slot in the core follows.
+func pc_drive_changed(unit: String) -> void:
+	if not drive_slots_active() or NetworkManager.is_event_applying():
+		return
+	_pc_drives.change(unit, _pc_medium_path(unit), _drive_core())
+
+
 func _attach_unit_image(unit: RetroExpansion, path: String) -> void:
 	if not can_attach_unit_images():
 		return
@@ -4863,7 +4947,7 @@ func _follow_media_system(media: Node3D) -> void:
 ## The cartridge slot's snap filter, public for the spawner and the suites.
 func accepts_media(obj: Node3D) -> bool:
 	# One medium at a time on a machine with a second drive: while the other drive holds one, this one takes none.
-	if _primary_slot != null and _snapped_cartridge != null and _snapped_cartridge != obj:
+	if _primary_slot != null and _snapped_cartridge != null and _snapped_cartridge != obj and not drive_slots_model():
 		return false
 	# ...and a medium the model seats in its second drive does not go in the primary one.
 	if not _asking_secondary and _model != null and _model.secondary_media_zone(obj) != null:
@@ -5098,7 +5182,7 @@ var _asking_secondary := false
 ## Whether the second drive `zone` takes `obj` now: a medium the model gives it, through the machine's own gate, and nothing else
 ## read already (one medium at a time).
 func _accepts_secondary(obj: Node3D, zone: XRToolsSnapZone) -> bool:
-	if _model == null or _model.secondary_media_zone(obj) != zone or _snapped_cartridge != null:
+	if _model == null or _model.secondary_media_zone(obj) != zone or (_snapped_cartridge != null and not drive_slots_model()):
 		return false
 	_asking_secondary = true
 	var ok := accepts_media(obj)
@@ -5107,6 +5191,11 @@ func _accepts_secondary(obj: Node3D, zone: XRToolsSnapZone) -> bool:
 
 
 func _on_secondary_inserted(media: Node3D, zone: XRToolsSnapZone) -> void:
+	# A PC reads BOTH drives: with the other one holding the machine's content this disk is the second medium, and goes
+	# to its drive's slot in the core without becoming the content.
+	if drive_slots_model() and _snapped_cartridge != null and _snapped_cartridge != media:
+		_drive_extra_seated(media, zone)
+		return
 	if _primary_slot == null:
 		_primary_slot = _cartridge_slot
 	_cartridge_slot = zone
@@ -5114,13 +5203,42 @@ func _on_secondary_inserted(media: Node3D, zone: XRToolsSnapZone) -> void:
 	_on_cartridge_inserted(media)
 
 
+## A PC's second medium seated: not the content, a drive of its own.
+func _drive_extra_seated(media: Node3D, zone: XRToolsSnapZone) -> void:
+	_drive_extra = media
+	print("[RetroSystem] %s: %s is the second medium (the content stays %s)" % [systemid, str(media.get("rom_path")).get_file(), rom_path.get_file()])
+	if zone != null:
+		add_collision_exception_with(media)
+		_lend_cart_collision(media, zone)
+	pc_drive_changed(PcDrives.FLOPPY if zone != null and zone == _model.floppy_zone() else PcDrives.CD)
+
+
+## A medium left a PC's drive: when the content is still seated, it was the second one. True when that was it.
+func _drive_extra_gone() -> bool:
+	if _snapped_cartridge == null or not _pc_medium_seated(_snapped_cartridge):
+		return false
+	var gone := _drive_extra
+	_drive_extra = null
+	print("[RetroSystem] %s: the second medium left (the content stays %s)" % [systemid, rom_path.get_file()])
+	if is_instance_valid(gone):
+		remove_collision_exception_with(gone)
+		SeatedCollision.withdraw(self, gone as CollisionObject3D)
+	pc_drive_changed(PcDrives.FLOPPY)
+	pc_drive_changed(PcDrives.CD)
+	return true
+
+
 func _on_secondary_removed(zone: XRToolsSnapZone) -> void:
+	if drive_slots_model() and _drive_extra_gone():
+		return
 	if _cartridge_slot != zone:
 		return
 	_on_cartridge_removed()
 	if _primary_slot != null:
 		_cartridge_slot = _primary_slot
 		_primary_slot = null
+	if drive_slots_model():
+		pc_drive_changed(PcDrives.FLOPPY)
 
 
 ## The counterpart to restore_cartridge, for a remote peer taking the cart out.
@@ -5466,6 +5584,11 @@ func _on_cartridge_inserted(cartridge: Node3D) -> void:
 		unit.bind_to_host(self)
 		return
 
+	# A PC reading its other drive already: this one is the second medium (its drive's slot in the core), not the content.
+	if drive_slots_model() and _snapped_cartridge != null and _snapped_cartridge != cartridge:
+		_drive_extra_seated(cartridge, null)
+		return
+
 	_snapped_cartridge = cartridge
 	_follow_media_system(cartridge)
 	# Prevent the frozen kinematic cartridge from physically pushing the system body.
@@ -5519,6 +5642,10 @@ func _on_cartridge_removed() -> void:
 			remove_collision_exception_with(held)
 			held.unbind_from_host()
 			return
+
+	# A PC's second medium leaving (the content is still seated): the content keeps running, its drive's slot opens.
+	if drive_slots_model() and _drive_extra_gone():
+		return
 
 	if _snapped_cartridge:
 		print("[RetroSystem] %s (%s): game out: %s" % [name, systemid, rom_path])
