@@ -252,6 +252,174 @@ disk: `_accepts_secondary` said no, the log said only "its own test refused it".
 one. A real zone was driven with a held disk to find it (the main bay took it, the spare one did not): a `[Snap] ... _accepts_secondary
 refused it` line with no `[Media]` line after it is this gate. `pc_modular_tests extra/`.
 
+## The disk is linked when its image appears (2026-12-10)
+
+A first install used to be adopted only when the core stopped: a kill, a crash or a power cut in an hour-long Windows install left the
+image in `system/dosbox_pure/` under the ISO's name with nothing saying whose it was. Now the link is written the moment the file
+exists: `PcDiskStorage` watches the running core every 2 s while a blank disk is in the case (`PcDisks.note_made`) and writes
+`made: [{id, name}]` into the manifest in the core's folder (stage also writes `blank: [ids]`); the image itself stays where the core
+holds it open. `PcDisks.adopt_run` moves linked images home when the core lets go (a held file stays, the link survives, the timer
+retries), and `PcDisks.recover` (run at the next start before anything is staged) does the same after a crash, linking by order an
+image nobody watched. The disk object's id is asked into the room's save at the same moments (`SceneManager.autosave_soon`, which
+only brings the periodic autosave forward and respects its gates and switch). Owed: a kill mid-install on a real Windows 98 run.
+`pc_disk_tests link/`.
+
+**The pin did not apply until 2026-12-10 17:08.** `_read_small` used `FileAccess.get_file_as_string`, and Godot sees a sysfs file as 0 bytes long, so both files read `""`, `blocks_execheap` was false and the interpreter was never pinned (the suite only tested the pure `blocks_execheap(strings)`). A Win98 install then crashed at 17:05 with the same `AVC denied { execheap }` + `segfault at <heap address> ip <same>` as the first one. It reads the line through `FileAccess.open`+`get_line` now, with a case that reads a real kernel file (`/proc/sys/kernel/ostype`). Whether the interpreter then gets a full Windows 98 install through is not measured.
+
+## One slot per drive: a CD and a floppy at once, swapped while running (2026-12-10)
+
+**The report:** a floppy put in a running Windows 98 never appeared, and once the CD was taken out no other could be put in.
+**Why (read from the log and dosbox_pure's source):** the OS boot hands the core a stub content whose disk control reports
+`images=0`; `SystemTray.hot_swap_in` returns at once for a machine with a CD tray (the lid is the sensor), so a floppy put in a
+running PC was never told to the core at all, and the lid's CLOSE went to `replace_image_index(disc_index, ...)`, which dosbox_pure
+refuses past its list (and the extension then had no "add a slot first"). The machine also read ONE medium at a time.
+
+**Now (`PcDrives`, `RetroSystem` `drive_slots_model()` / `pc_drive_changed()`, the model's `drive_slots()` / `floppy_zone()`):**
+each drive has its own disk-control slot, made the first time it is used. dosbox_pure mounts per image and by type (a floppy image
+-> A:, a CD -> D:) and `set_eject_state` only touches the CURRENT slot's drive, so one slot per drive swaps one drive without
+touching the other. At power-on every medium that is not what the core booted on goes into its slot (an OS boot: both); while
+running, the CD follows the LID (open = its slot emptied, shut over a disc = that disc in; a disc laid on an open tray says
+nothing) and the floppy follows the disk coming and going. **The content stays ONE medium** (`_snapped_cartridge`, `rom_path`, what
+a save keeps): the other seated one is `_drive_extra`, known to the core only through its drive's slot, and the one-medium-at-a-time
+gates are gone for this model (the media gate, `_accepts_secondary`). Only one medium is saved in the room, as before.
+Taking the BOOT medium out tells the core nothing (the PC keeps running on it; there is no slot of that drive to open).
+
+**`replace_image_index` unmounts the CURRENT index's drive** (dosbox_pure), so `AttachUnitImage` (the C64's units: replace first,
+then select) would take out the CD when the floppy is attached. The extension grew `Libretro.AttachDriveImage` (libretro-godot
+`feat/drive-slots`, 784bf95: the slot selected BEFORE its image is replaced, no tray normalising); `PcDrives` calls it and falls back
+to `AttachUnitImage` with a log line when a build lacks it. **Both the submodule commit and a rebuild of the extension are needed
+for the fix to reach the core.** `pc_modular_tests drives/` (a recorder in place of the core, `RetroSystem.drive_core_override`).
+**Owed:** a real Windows 98 run (does the guest see the media change? does a floppy show in A:?); `.dosz`/`.zip` are not floppy images
+(a game archive in the floppy zone is mounted by dosbox_pure as whatever its extension says).
+
+## The hard disk's sticker: a name and a capacity (2026-12-10)
+
+The white label on a hard disk object (`PcPartLook._sticker_text`, two `Label3D`s lying on its top face, text up toward the back) says
+what the player wrote and the image's size: `WINDOWS 98 SE` / `500 MB`, `NEW DISK` / `NEW` for a disk with no image yet. The name is
+`PcPart.disk_label`, saved with the part (`disk_label` in the record, next to `disk_id`), upper case, one line, at most
+`PcDisks.LABEL_MAX` (14) characters; it is NOT written into the image's FAT volume label (the core owns that file). The size is the
+VHD footer's "current size" (`PcDisks.virtual_size`, big-endian at offset 48 of the last 512 bytes; the capacity the guest sees, not
+the file's length, which grows as it is written), read when the sticker is drawn and again when a run's files are home
+(`PcDiskStorage._refresh_stickers`); while a run holds the file the last known size stays. A Label3D has no shrink-to-fit, so
+`PcPartLook.sticker_font` sizes the text to the sticker's width. It is edited in the object's menu: `ObjectOptions2D.set_texts` /
+`text_committed` and `ObjectOptionsPanel` read `options_text()` / `options_set_text(row, text)` off any object (a general hook, the
+way `options_choices()` is); a field being typed in is never rewritten, and Enter lets go of the focus so the kept (upper-case) text
+shows. On a headset the field takes the system keyboard like the other fields (not verified on a Quest). Not done: pre-filling the
+name from the ISO an install came from. `pc_modular_tests label/`; a still of the sticker was checked windowed.
+
+**A PC with only hard disks (no CD-ROM, no floppy) boots from the disk's system** (`pc_boot_tests solo/`, the stand-in core): the
+decision never looked at a drive. A crash on a real core there is dosbox_pure's dynamic recompiler on a machine whose SELinux denies
+executable heap (the pin, 2026-12-10 "SELinux"), which only a rebuilt AppImage carries; not reproduced against a real core.
+
+## Cycles: no processor is promised a fixed rate (2026-12-10)
+
+The classic tower pins no cycles (dosbox_pure's own "auto": it keeps real time and gives the guest what the host can spare). The
+modular PC pinned each processor's period figure as a FIXED rate, and numeric cycles are a promise (`cycles_numeric` in dosbox_pure:
+no throttle target). 500000 cycles a millisecond is a Pentium III 500: the host has to execute that many guest cycles every
+millisecond or the guest runs behind its own clock (Windows lags, the sound breaks up). Reported on Fedora with the SELinux pin on
+(interpreter), where it cannot be met; a slower host cannot meet it either. **Every processor** (a first version limited this to the
+Pentium II/III) now pins `cycles = auto` with `cycles_max` = its figure ("auto limit 500000": as fast as the host allows, never
+faster than the processor was); only a processor with a non-numeric figure keeps it as is, with `cycles_max = none`.
+`pc_build_tests options/`. Not measured on a running Windows, and old games' period timing under "auto limit" is not checked: if a
+slow processor's games drift, a fixed rate for the slow ones is the way back (one line in `PcBuild.options`).
+
+## D: was lost every run: the stub's time (2026-12-10)
+
+**The report:** a game installed on D: of a Windows booted from the hard disk was gone the next run, and the second hard disk object
+still said NEW DISK / NEW. **D: is not the second disk object.** While the core boots an OS image it gives the machine a writable
+VIRTUAL disk (the D: of that Windows; `dosbox_pure_bootos_dfreespace` MB of free space) and saves it as `<save dir>/<content>-<HASH>.sav`
+(dosbox_pure_libretro.cpp `DBP_GetSaveFile`, `SFT_VIRTUALDISK`): HASH is a CRC32 over the content's files' names, sizes, DOS dates and times,
+started from `0x11111111 - 1024 + dfreespace`. The stub (`RetroXR PC Boot.zip`) was rewritten every run with ZIPPacker, which stamps the
+clock: a new hash each run, so the next run looked for a save that did not exist. Both `.sav` files in the owner's save folder
+(`-4DACA7A5` from a stub stamped 17:40:44, `-C07F9BFC` from 18:54:32) were reproduced from those times with the formula, which is
+how it was proved.
+
+**Now:** `PcBoot.write_stub` stamps its one entry with a FIXED time (`STUB_DOS_DATE/TIME`, local and central headers patched in place)
+and the same bytes come out every run, so the virtual disk keeps its name. The stamp is 2026-12-10 18:54:32, the time whose hash is the
+`-C07F9BFC.sav` the owner's last D: was saved under: that D: comes back with the next start. `PcBoot.virtual_disk_save_name` computes
+the name from a stub (logged when the stub is written: `[PcBoot] stub stamped ... saved as ...`); a changed `bootos_dfreespace`
+changes the hash, as it does in the core. `pc_boot_tests stub/`. The data in older `-HASH.sav` files of other stamps is not
+recoverable by this, only by renaming a file to the current name. (Superseded 2026-12-10, below: **the second hard disk object is now the D:**, and the virtual disk of the stub is not made while it is
+mounted.)
+
+### The PC switches itself off when Windows is shut down or the game ends (2026-12-10)
+
+Before, DOSBox Pure's own screen stayed up after "It's now safe to turn off your computer" or a game's exit (`Z:PUREMENU -FINISH`, the
+start menu again), and the machine looked hung. Two halves, both needed:
+
+1. **The core exits on its own:** `PcBuild.options` pins `dosbox_pure_menu_time = 0` ("exit emulator immediately after auto started
+   game ends"). In the core's `Menu::Run` (dosbox_pure_osd.h) `-FINISH` with `menu_time` 0..98 and an auto-started game (`runsoloexe`
+   or `DBP_Run::autoboot.use` -- our `AUTOBOOT.DBP` OS boot is the latter) sets `first_shell->exit`, and `retro_run` then answers
+   `RETRO_ENVIRONMENT_SHUTDOWN` (dosbox_pure_libretro.cpp, `DBPSTATE_EXITED`). A Windows shutdown is `DBP_OnBIOSPoweroff` -> `-FINISH`,
+   so it takes the same road; a Windows RESTART is `DBP_OnBIOSReboot` and does not. **A DOS disc with several programs still shows the
+   core's menu** (it is a menu, not an auto-started game); only an unambiguous start ends the run.
+2. **The room hears it:** libretro-godot's `Wrapper::Shutdown` (the SHUTDOWN env call) used to stop the thread and tell nobody, so the
+   machine stayed `is_powered_on` over a dead core. It now emits `Libretro.core_shutdown` (deferred, before the stop is signalled);
+   `RetroSystem._on_core_shutdown` calls `power_off()` where the model says `powers_off_on_core_quit()` (the PC only; a console whose
+   core quits keeps the old behaviour). A library built before the signal exists logs `[RetroSystem] this libretro-godot build has no
+   core_shutdown signal` and the PC hangs on the core's screen as before -- **rebuild the extension (every platform) for it**.
+   `pc_modular_tests quit/`, `pc_build_tests options/`. A real Windows 98 shutdown and a real game's exit are OWED (no real core was run).
+
+### The board's serial and parallel ports (2026-12-10)
+
+Every board carries, besides the PS/2 pair and the game port, **two 9-pin serial ports (`serial_1` / `serial_2`, COM1 / COM2) and the long
+25-pin parallel port (`parallel`, LPT1)** (`PcPartLook.DSUB_SIZES`: the DA-15 game port 38.4 mm, the DE-9 30.8 mm, the DB-25 53 mm; one
+`_dsub_mesh(size, row_pins)` draws all of them, pins 8/7, 5/4, 13/12). **They lie BESIDE the first row, not under it** (the owner's first
+build stacked them down the back wall, past the game port and into the cards' brackets): the I/O shield (`IoBlock`) is three rows deep up the
+board's Y, which is across the back wall in the case -- row 1 keyboard / mouse / game port, row 2 COM1 and COM2 side by side, row 3 the
+parallel port (`PcPartLook.IO_ROW_Y`); the column along X is as long as before. They are in `PcBuild.BOARD_CONNECTORS`, so the build
+offers them, but **nothing plugs into them yet and the case's back wall has no zone for them**: they are put there for the serial/parallel
+devices to come (a mouse, a modem, a printer). No `Connectors` kind exists for their plugs; add one (not the Atari `de9_controller`) when the
+first device is built. `pc_modular_tests serial/`.
+
+### The second disk is a real D: (2026-12-10)
+
+A case with two hard disk objects ran with the second one mounted by nothing: only the system disk (C:) reached the core, and the "D:" the
+owner saw in Windows was the content's writable VIRTUAL disk. Now, on a run of the boot stub (an installed system, `PcBoot`), **the first
+seated disk that is not the one with the system is the machine's second hard disk** (`PcDiskStorage._second_disk`).
+
+- **How the core takes it:** `dosbox_pure_run.h` `BootOS` mounts a file named `<content path>.img` (here `RetroXR PC Boot.zip.img`, beside the
+  stub, `PcBoot.companion_path`) as the machine's THIRD IDE drive -- `imageDiskList['E']`, the secondary master (ide.cpp
+  `IDE_SetupControllers`: C is the primary master, D (empty) is where the CD-ROM goes, E the secondary master) -- and, only when that mount
+  fails, makes the content's virtual disk there instead. A `.vhd` is read by the same constructor as the OS image (a sparse VHD is found by
+  its footer), so the disk object's own file goes there unchanged. Windows 98 therefore sees HD1 = C:, HD2 = **D:**, and the CD-ROM after
+  them (E:): hard disks get their letters before CD-ROMs, as on a real PC. (The system disk keeps the primary master; the CD stays on
+  the primary slave, which Windows 9x needs -- the core's comment: a hard disk on the slave would hide it.)
+- **The file moves, as the others do** (`PcDisks.stage_companion`): `<data root>/pc_disks/<id>.vhd` goes to `<stub>.img` for the run and
+  comes home with the others after the stop (`restore` reads the manifest entry's `path`; `recover` finds it after a crash). A file already at
+  that path is set aside as `... (found).img`, never overwritten. The disk is NOT staged into the core's system folder as well (the core would list it as
+  an OS to boot). A run on a disc (an install) has no stub to carry it: every disk is staged as before.
+- **A blank second disk is made by RetroXR** (`PcBlankDisk`): a dynamic VHD of 1 GB (1023.75 MB, whole cylinders) with one FAT16 partition
+  from sector 63, formatted, so Windows has a drive to give a letter to the moment it boots; only the first 2 MiB block is stored, so the file
+  is ~2 MB until something is written. FAT16 stops at 2000 MB here (65524 clusters of 32 KB). Read back by the core's own rules in `pc_blank_disk_tests`;
+  **checked once with qemu-img (`info`, `convert` to raw), sfdisk (one 0x0E partition at 63), fsck.fat (no errors, 65501 clusters of 16 KB) and
+  mtools (a file copied in and read out)**, on 32 / 512 / 1024 / 2000 MB. Never over a file that exists.
+- **What changes for the owner:** the old virtual D: (`RetroXR PC Boot-C07F9BFC.sav`) is not mounted while a second disk is in the case -- its
+  file stays where it is untouched and comes back when the second disk is taken out. Windows asks for its drivers the first time it
+  sees the new drive. The sticker of the second disk reads "1024 MB" after its first run.
+- **Not verified:** a real Windows 98 boot with two disks (the core's CHS geometry from our boot sector, the IDE detection, a write to D: that
+  survives the stop). `pc_boot_tests second/`, `pc_blank_disk_tests`.
+
+
+## A drive's medium whose file is gone (2026-12-10)
+
+A disc of a library entry whose file was never downloaded (or was moved) was put in the CD tray of a running Windows 98: the core said
+`Unable to open CD-ROM image file`, the drive showed nothing, and taking the disc out again crashed the session -- on a build with the
+older `AttachUnitImage`, which re-selects the slot and re-mounts before it ejects. `PcDrives._put` now hands the core only a file that
+exists (`must_exist`, off in the suites that hand over made-up paths): a missing one logs `[PcDrives]`, shows a "Disc not found" toast
+(`System._toast_missing_medium`) and leaves the drive as it was (a medium already in that slot is taken out, a drive with no slot opens
+none). `pc_modular_tests` `drives/`. The crash itself is not reproduced against a real core; the guard keeps the path from being taken.
+
+## Disks left in the core's folder by a crash are brought home BEFORE the boot is decided (2026-12-10)
+
+`PcDisks.recover` ran only inside `stage_for_run`, i.e. after `boot_plan` had looked for an installed system in `<data root>/pc_disks/`.
+A run that died (the CD-eject crash) left the Windows disk lent in `system/dosbox_pure/` with its manifest, so the next power-on said
+"no operating system on the hard disk" and the PC stayed off. `System` now calls `PcDiskStorage.recover_left_disks()` right before
+`boot_plan`: it reads the manifest of the core's folder and brings the disks home (the second disk beside the stub included), and does
+nothing while this or another PC holds its disks (a running machine's files are in use). `pc_boot_tests` `lent/`.
+
 ## Disks and drives: the rules easy to break
 
+- **The core's folder and its manifest are one run's at a time**, and an install onto a blank disk counts (`PcDiskStorage.is_using_core_folder`; `is_holding_files` does not see it). A PC with no hard disk leaves both alone.
+- **The content may leave before the second medium**, so a medium is the second one when it is in no drive any more, not only while the content is seated.
 - **A drive pulled with a disk in it lets the disk go in front of the case.** A room being loaded seats the disk BEFORE the drive, and that disk stays.

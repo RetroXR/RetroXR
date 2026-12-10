@@ -45,6 +45,53 @@ static func is_valid_id(id: String) -> bool:
 	return true
 
 
+## The text on a hard disk's sticker when nobody wrote one.
+const DEFAULT_LABEL := "NEW DISK"
+const LABEL_MAX := 14
+
+
+## A label as the sticker takes it: control characters out, upper case, one line, at most LABEL_MAX (14) characters. "" stays "" (the
+## default is shown, not stored).
+static func clean_label(text: String) -> String:
+	var out := ""
+	for c in text.strip_edges().to_upper():
+		if c.unicode_at(0) >= 32 and c.unicode_at(0) != 127:
+			out += c
+	return out.left(LABEL_MAX).strip_edges()
+
+
+## The capacity a VHD file declares (its footer's "current size", big-endian, offset 48 of the 512-byte footer that ends the file),
+## or 0 for a file that is missing, too short or no VHD. The file is read, never changed.
+static func virtual_size(path: String) -> int:
+	if not FileAccess.file_exists(path):
+		return 0
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return 0
+	var length := f.get_length()
+	if length < 512:
+		return 0
+	f.seek(length - 512)
+	var footer := f.get_buffer(512)
+	if footer.size() < 56 or footer.slice(0, 8).get_string_from_ascii() != "conectix":
+		return 0
+	var size := 0
+	for i in 8:
+		size = (size << 8) | footer[48 + i]
+	return size
+
+
+## "524 MB", "1.5 GB"; "NEW" for 0 (no image yet: the install makes it).
+static func size_text(bytes: int) -> String:
+	if bytes <= 0:
+		return "NEW"
+	var mb := float(bytes) / 1048576.0
+	if mb >= 1024.0:
+		var gb := mb / 1024.0
+		return ("%d GB" % int(gb)) if absf(gb - roundf(gb)) < 0.05 else ("%.1f GB" % gb)
+	return "%d MB" % int(roundf(mb))
+
+
 static func disk_path(disks_dir: String, id: String) -> String:
 	return disks_dir.path_join("%s.vhd" % id)
 
@@ -78,11 +125,14 @@ static func images_in(dir: String) -> PackedStringArray:
 static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(system_dir)
 	DirAccess.make_dir_recursive_absolute(disks_dir)
-	var manifest := {"staged": [], "before": []}
+	# `blank`: the disks with no file yet (an install will make theirs); `made`: which image the core made for which of them, written the
+	# moment it appears (note_made), so a crash after that still knows whose it is.
+	var manifest := {"staged": [], "before": [], "blank": [], "made": []}
 	for id: Variant in ids:
 		var from := disk_path(disks_dir, str(id))
 		if not FileAccess.file_exists(from):
 			print("[PcDisk] disk %s has no file yet: the core's install will make it" % id)
+			(manifest["blank"] as Array).append(str(id))
 			continue
 		var name := stage_name(str(id))
 		var to := system_dir.path_join(name)
@@ -105,6 +155,40 @@ static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictiona
 	return manifest
 
 
+## A staged disk that is not in the core's system folder but at `path` (a companion: see stage_companion). Written to the manifest so a
+## crash finds it where it was left.
+static func staged_path(system_dir: String, entry: Dictionary) -> String:
+	var path := str(entry.get("path", ""))
+	return path if not path.is_empty() else system_dir.path_join(str(entry.get("name", "")))
+
+
+## A SECOND hard disk, made the machine's D: (docs/dev/pc.md, "The second disk"): dosbox_pure mounts a file named `<content path>.img`
+## as the third IDE drive of an OS it boots (dosbox_pure_run.h BootOS), where it otherwise puts the writable virtual disk of the
+## content. So the disk's file goes to `target` for the run, like a staged one goes into the system folder, and comes home with the
+## others (restore reads the entry's path). A file already at `target` is set aside by name, never overwritten. Returns true when the
+## disk is in place; the manifest (already staged by stage()) gains the entry and is written again.
+static func stage_companion(system_dir: String, disks_dir: String, id: String, target: String, manifest: Dictionary) -> bool:
+	var from := disk_path(disks_dir, id)
+	if not FileAccess.file_exists(from):
+		push_error("[PcDisk] disk %s has no file to mount as the second disk (%s)" % [id, from])
+		return false
+	if FileAccess.file_exists(target):
+		var aside := _free_name(target.get_base_dir(), target.get_file().get_basename() + " (found)", target.get_extension())
+		print("[PcDisk] %s was already there: kept as %s" % [target.get_file(), aside])
+		if DirAccess.rename_absolute(target, target.get_base_dir().path_join(aside)) != OK:
+			push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [target, id])
+			return false
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var err := DirAccess.rename_absolute(from, target)
+	if err != OK:
+		push_error("[PcDisk] cannot move %s to %s (error %d): disk %s is not mounted this run" % [from, target, err, id])
+		return false
+	(manifest["staged"] as Array).append({"id": id, "name": target.get_file(), "path": target})
+	_write_manifest(system_dir, manifest)
+	print("[PcDisk] disk %s is the second disk (D:): %s -> %s" % [id, from, target])
+	return true
+
+
 ## After a run: every staged disk goes home. A disk the core still holds open (Windows will not move an open file) is
 ## reported in `left`, and tried again by the caller. Returns {back: [id], left: [id]}.
 static func restore(system_dir: String, disks_dir: String, manifest: Dictionary) -> Dictionary:
@@ -113,13 +197,13 @@ static func restore(system_dir: String, disks_dir: String, manifest: Dictionary)
 	for entry: Variant in manifest.get("staged", []):
 		var e := entry as Dictionary
 		var id := str(e.get("id", ""))
-		var from := system_dir.path_join(str(e.get("name", "")))
+		var from := staged_path(system_dir, e)
 		var to := disk_path(disks_dir, id)
 		if not FileAccess.file_exists(from):
 			print("[PcDisk] disk %s is not in the core's folder any more: nothing to bring back" % id)
 			continue
 		if FileAccess.file_exists(to):
-			push_error("[PcDisk] %s already exists: disk %s stays in the core's folder as %s" % [to, id, from.get_file()])
+			push_error("[PcDisk] %s already exists: disk %s stays where it is as %s" % [to, id, from])
 			continue
 		if DirAccess.rename_absolute(from, to) == OK:
 			back.append(id)
@@ -141,6 +225,68 @@ static func made_during(system_dir: String, manifest: Dictionary) -> PackedStrin
 		if not known.has(f):
 			out.append(f)
 	return out
+
+
+## WHILE the core runs: link each image it has made to a blank disk, the moment the file exists (not when the run ends: a crash, a
+## kill or a power cut between the two would lose whose disk it is). Written into the manifest in the core's folder. The image is NOT
+## moved (the core holds it open); adopt_run moves it when the core lets go. Returns the links made now: [{id, name}].
+static func note_made(system_dir: String, manifest: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var made_links: Array = manifest.get("made", [])
+	var taken_names := {}
+	var linked_ids := {}
+	for e: Variant in made_links:
+		taken_names[str((e as Dictionary).get("name", ""))] = true
+		linked_ids[str((e as Dictionary).get("id", ""))] = true
+	var free_blank: Array = []
+	for id: Variant in manifest.get("blank", []):
+		if not linked_ids.has(str(id)):
+			free_blank.append(str(id))
+	if free_blank.is_empty():
+		return out
+	for name: String in made_during(system_dir, manifest):
+		if taken_names.has(name) or free_blank.is_empty():
+			continue
+		var id: String = free_blank.pop_front()
+		var link := {"id": id, "name": name}
+		made_links.append(link)
+		out.append(link)
+		print("[PcDisk] the core made %s: it is disk %s's (linked now, moved home when the core lets go)" % [name, id])
+	if not out.is_empty():
+		manifest["made"] = made_links
+		_write_manifest(system_dir, manifest)
+	return out
+
+
+## The images the core made go to the disks they were linked to (note_made), and a blank disk with no link takes what is left
+## in the old way, by order. Returns {moved: [{id, from, to}], left: [name]}: an image the core still holds open (Windows will not
+## move one) is in `left` and tried again by the caller.
+static func adopt_run(system_dir: String, disks_dir: String, manifest: Dictionary) -> Dictionary:
+	var moved: Array[Dictionary] = []
+	var left: Array = []
+	DirAccess.make_dir_recursive_absolute(disks_dir)
+	# What appeared and was never linked (the run was never watched): link it now.
+	note_made(system_dir, manifest)
+	var kept: Array = []
+	for entry: Variant in manifest.get("made", []):
+		var e := entry as Dictionary
+		var id := str(e.get("id", ""))
+		var from := system_dir.path_join(str(e.get("name", "")))
+		var to := disk_path(disks_dir, id)
+		if not FileAccess.file_exists(from):
+			print("[PcDisk] %s (disk %s's) is not in the core's folder any more" % [from.get_file(), id])
+			continue
+		if FileAccess.file_exists(to):
+			push_error("[PcDisk] %s already exists: the image %s the core made for disk %s stays in %s" % [to, from.get_file(), id, system_dir])
+			continue
+		if DirAccess.rename_absolute(from, to) != OK:
+			left.append(from.get_file())
+			kept.append(e)
+			continue
+		moved.append({"id": id, "from": from, "to": to})
+		print("[PcDisk] disk %s is the system the core installed: %s -> %s" % [id, from.get_file(), to])
+	manifest["made"] = kept
+	return {"moved": moved, "left": left}
 
 
 ## A blank disk (one with no file) takes the images the core made, one each, in order. The rest stay where they are.
@@ -173,7 +319,10 @@ static func recover(system_dir: String, disks_dir: String) -> Dictionary:
 	if manifest.is_empty():
 		return {}
 	var result := restore(system_dir, disks_dir, manifest)
-	if (result["left"] as Array).is_empty():
+	# An install the crash cut short: its image is adopted by the disk it was linked to when it appeared.
+	var adopted := adopt_run(system_dir, disks_dir, manifest)
+	result["adopted"] = (adopted["moved"] as Array).size()
+	if (result["left"] as Array).is_empty() and (adopted["left"] as Array).is_empty():
 		clear_manifest(system_dir)
 	print("[PcDisk] a run left disks in the core's folder: %s" % JSON.stringify(result))
 	return result
@@ -191,6 +340,10 @@ static func clear_manifest(system_dir: String) -> void:
 	var path := system_dir.path_join(MANIFEST)
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+static func write_manifest(system_dir: String, manifest: Dictionary) -> void:
+	_write_manifest(system_dir, manifest)
 
 
 static func _write_manifest(system_dir: String, manifest: Dictionary) -> void:

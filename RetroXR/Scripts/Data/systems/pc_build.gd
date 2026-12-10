@@ -97,7 +97,19 @@ static func options(build: Dictionary) -> Dictionary:
 	var cpu := str(build.get("cpu", ""))
 	if not cpu.is_empty():
 		out["dosbox_pure_cpu_type"] = str(PcPartCatalog.field(cpu, "cpu_type", "auto"))
-		out["dosbox_pure_cycles"] = str(PcPartCatalog.field(cpu, "cycles", "auto"))
+		var cycles := str(PcPartCatalog.field(cpu, "cycles", "auto"))
+		if cycles.is_valid_int():
+			# A fixed rate is a promise the host has to keep (numeric cycles switch dosbox_pure's pacing off): where it cannot -- a slow host,
+			# the interpreter under the SELinux pin -- the guest runs behind its own clock, Windows lags and the sound breaks up. "auto" with
+			# the processor's figure as its LIMIT runs as fast as the host allows, never faster than the processor was.
+			out["dosbox_pure_cycles"] = "auto"
+			out["dosbox_pure_cycles_max"] = cycles
+		else:
+			out["dosbox_pure_cycles"] = cycles
+			out["dosbox_pure_cycles_max"] = "none"
+	# The core's own start-menu setting "exit emulator immediately after auto started game ends": a Windows shutdown, or a
+	# game that was started by itself, ends the run (the room switches the PC off) instead of leaving the core's menu on screen.
+	out["dosbox_pure_menu_time"] = "0"
 	out["dosbox_pure_memory_size"] = memory_option(memory_mb(build))
 	var video := ""
 	var voodoo_mb := 0
@@ -128,8 +140,9 @@ static func options(build: Dictionary) -> Dictionary:
 	return out
 
 
-## What every motherboard carries on its own back edge.
-const BOARD_CONNECTORS: Array[String] = ["ps2_keyboard", "ps2_mouse", "game_port"]
+## What every motherboard carries on its own back edge: the PS/2 pair, the game port, two 9-pin serial ports (COM1, COM2) and the long
+## 25-pin parallel port (LPT1): drawn and offered, nothing plugs into them yet.
+const BOARD_CONNECTORS: Array[String] = ["ps2_keyboard", "ps2_mouse", "game_port", "serial_1", "serial_2", "parallel"]
 
 
 ## The connectors the build offers on the back panel, by name: the board's own I/O (PS/2 keyboard and mouse, the game
