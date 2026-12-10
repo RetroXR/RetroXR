@@ -277,14 +277,159 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 
 
 static func _drive(root: Node3D, size: Vector3, color: Color, accent: Color, kind: String) -> void:
+	if kind == "cd":
+		_cd_drive(root, size, color, accent)
+		return
 	_box(root, "Body", size, Vector3.ZERO, color, 0.55, 0.15)
 	if kind == "hdd":
 		_box(root, "Label", Vector3(size.x * 0.7, 0.001, size.z * 0.6), Vector3(0, size.y * 0.5 + 0.0005, 0), accent, 0.8)
 		_box(root, "Pcb", Vector3(size.x * 0.9, 0.001, size.z * 0.85), Vector3(0, -size.y * 0.5 - 0.0005, 0), Color(0.1, 0.4, 0.2))
 		return
-	# A front plate (the case's own bezel is drawn over it), and the slot or tray it has.
-	_box(root, "Front", Vector3(size.x, size.y, 0.003), Vector3(0, 0, size.z * 0.5 + 0.0015), color.lightened(0.05), 0.5)
-	# A CD-ROM draws no dark opening: its tray (the case's own TrayPivot) shuts the bay with its plate, and a black box here was the
-	# hole left in the front once the tray was back in.
-	if kind != "cd":
-		_box(root, "Opening", Vector3(size.x * 0.78, 0.004, 0.001), Vector3(0, size.y * 0.1, size.z * 0.5 + 0.0033), accent)
+	# The faceplate is the beige of the case's own drive faces (the shell's CD-ROM), whatever the body's metal; what it carries by kind.
+	var front_z := size.z * 0.5 + 0.003
+	_box(root, "Front", Vector3(size.x, size.y, 0.003), Vector3(0, 0, size.z * 0.5 + 0.0015), FACE_BEIGE, 0.5)
+	match kind:
+		"floppy525":
+			_floppy525_face(root, size, front_z, accent)
+		"floppy35":
+			_floppy35_face(root, size, front_z, accent)
+		_:
+			pass
+
+## Where the CD drive's tray stands at rest in the DRIVE's frame (middle, front +Z): the tray model's own pivot, 17.6 mm above the middle and
+## 28 mm forward, which puts its fascia flush with the faceplate. The case slides a carrier of its own (its TrayPivot) and this rig follows it.
+const CD_TRAY_REST := Vector3(0.0, 0.0176, 0.028)
+## The opening the tray's fascia shows through: 135 x 19.5 mm, from 5 mm under the drive's middle.
+const CD_HOLE_X := 0.0675
+const CD_HOLE_Y0 := -0.005
+const CD_HOLE_Y1 := 0.0145
+const TRAY_MODEL := "res://imported-assets/consoles/pc_tower/tray_mobile.glb"
+
+
+## A CD-ROM drive as a part of its own: the beige faceplate round the tray's opening, the lamp, the headphone jack and the volume
+## wheel, the tray itself (the RETRO XR tray model, in a rig the case's carrier moves) and the anchor the EJECT key stands at. The
+## case draws none of it.
+static func _cd_drive(root: Node3D, size: Vector3, color: Color, accent: Color) -> void:
+	var front := size.z * 0.5
+	var depth_open := 0.035          # the part of the body behind the faceplate that is open round the tray's mouth
+	# The body: solid at the back, a frame round the mouth at the front.
+	var solid := size.z - depth_open
+	_box(root, "Body", Vector3(size.x, size.y, solid), Vector3(0, 0, -size.z * 0.5 + solid * 0.5), color, 0.55, 0.15)
+	_mouth_frame(root, "BodyFront", size, front - depth_open * 0.5, depth_open, color, 0.55, 0.15)
+	# The faceplate, 3 mm, with the opening cut.
+	_mouth_frame(root, "Front", size, front + 0.0015, 0.003, FACE_BEIGE, 0.5, 0.0)
+	var front_z := front + 0.003
+	# Lamp, headphone jack, volume wheel and vents on the strip under the opening (measured off the shell's own drive face).
+	_box(root, "Busy", Vector3(0.006, 0.0022, 0.0011), Vector3(0.040, -0.0142 + 0.0011, front_z + 0.0005), Color(0.16, 0.15, 0.14), 0.15)
+	_round(root, "Jack", 0.0032, 0.0023, Vector3(-0.0620, -0.0127, front_z), accent)
+	_round(root, "Volume", 0.0030, 0.0021, Vector3(-0.0478, -0.0127, front_z), FACE_BEIGE.darkened(0.12))
+	for i in 8:
+		_box(root, "Vent%d" % i, Vector3(0.0009, 0.0095, 0.0006), Vector3(0.0035 + float(i) * 0.0021 - 0.0075, -0.0130, front_z + 0.0003), accent.lightened(0.1))
+	# Where the machine's EJECT key stands, proud of the plate.
+	var anchor := Marker3D.new()
+	anchor.name = "EjectButtonAnchor"
+	anchor.position = Vector3(0.062, -0.01315, front_z + 0.002)
+	root.add_child(anchor)
+	# The tray, at rest, in a rig of its own.
+	var rig := Node3D.new()
+	rig.name = "TrayRig"
+	rig.position = CD_TRAY_REST
+	root.add_child(rig)
+	if ResourceLoader.exists(TRAY_MODEL):
+		var tray := (load(TRAY_MODEL) as PackedScene).instantiate()
+		tray.name = "Tray"
+		rig.add_child(tray)
+	else:
+		push_warning("[PcPartLook] no tray model at %s: the CD drive has no tray to show" % TRAY_MODEL)
+
+
+## A slab of the drive's front with the tray's opening cut out of it (four boxes round the hole), `depth` thick, centred on z `at`.
+static func _mouth_frame(root: Node3D, node_name: String, size: Vector3, at: float, depth: float, color: Color, rough: float, metal: float) -> void:
+	var w := size.x
+	var hy := size.y * 0.5
+	var y0 := CD_HOLE_Y0
+	var y1 := CD_HOLE_Y1
+	_box(root, node_name + "Top", Vector3(w, hy - y1, depth), Vector3(0, (hy + y1) * 0.5, at), color, rough, metal)
+	_box(root, node_name + "Bottom", Vector3(w, y0 + hy, depth), Vector3(0, (y0 - hy) * 0.5, at), color, rough, metal)
+	var side := (w * 0.5 - CD_HOLE_X)
+	for sgn: float in [-1.0, 1.0]:
+		_box(root, "%sSide%s" % [node_name, "L" if sgn < 0.0 else "R"], Vector3(side, y1 - y0, depth),
+			Vector3(sgn * (CD_HOLE_X + side * 0.5), (y0 + y1) * 0.5, at), color, rough, metal)
+
+
+## A round knob or socket standing off the plate, axis along Z.
+static func _round(root: Node3D, node_name: String, radius: float, height: float, at: Vector3, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = 16
+	mi.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.4
+	mi.material_override = mat
+	mi.position = at + Vector3(0, 0, height * 0.5)
+	mi.rotation = Vector3(PI * 0.5, 0, 0)
+	root.add_child(mi)
+
+
+## The beige of the shell's drive faces (tower_mobile.glb's DriveCD / Drive525 / Drive35 material).
+const FACE_BEIGE := Color(0.8471, 0.8078, 0.7137)
+
+
+## A 5.25 in floppy drive's face, after the real ones: the long disk slot, the stepped moulding round the latch, a recess above
+## it, the turning latch across the slot and the activity lamp. x is read as a fraction of the width from the left.
+static func _floppy525_face(root: Node3D, size: Vector3, front_z: float, accent: Color) -> void:
+	var w := size.x
+	var h := size.y
+	var relief := FACE_BEIGE.darkened(0.13)
+	# The slot, a little above the middle, nearly the whole width. Kept as "Opening": the loose part's disk mouth.
+	_box(root, "Opening", Vector3(w * 0.84, h * 0.085, 0.001), Vector3(0.0, h * 0.075, front_z + 0.0003), accent)
+	# Above the slot: the housing the latch turns in, a raised block with a recess along its top edge.
+	_step(root, "LatchHousing", w, h, 0.22, 0.66, 0.145, 0.45, front_z, relief)
+	_box(root, "Groove", Vector3(w * 0.40, h * 0.045, 0.0006), Vector3((0.44 - 0.5) * w, h * 0.405, front_z + 0.0013), accent.lightened(0.2))
+	# Below it: the stepped moulding, a low pad and a taller block at its right.
+	_step(root, "StepPad", w, h, 0.22, 0.50, -0.40, 0.0, front_z, relief)
+	_step(root, "StepBlock", w, h, 0.50, 0.66, -0.47, 0.0, front_z, relief)
+	# The latch: a lever across the housing, shut. (The case's own 5.25 bay turns the shell's lever; this one is the part's face.)
+	_box(root, "Latch", Vector3(w * 0.19, h * 0.21, 0.0022), Vector3((0.365 - 0.5) * w, h * 0.27, front_z + 0.0024), FACE_BEIGE.lightened(0.05), 0.5)
+	# The activity lamp, a round lens at the left.
+	_lamp(root, "Led", Vector3((0.07 - 0.5) * w, h * 0.32, front_z), 0.0022)
+
+
+## A raised block of the face between two fractions of its width (from the left) and two of its height (from the middle, up).
+static func _step(root: Node3D, node_name: String, w: float, h: float, x0: float, x1: float, y0: float, y1: float,
+		front_z: float, color: Color) -> void:
+	_box(root, node_name, Vector3(w * (x1 - x0), h * (y1 - y0), 0.0012),
+		Vector3((0.5 * (x0 + x1) - 0.5) * w, h * 0.5 * (y0 + y1), front_z + 0.0006), color, 0.55)
+
+
+## A 3.5 in floppy drive's face: the slot, the push-button eject at the right and the lamp at the left.
+static func _floppy35_face(root: Node3D, size: Vector3, front_z: float, accent: Color) -> void:
+	var w := size.x
+	var h := size.y
+	_box(root, "Opening", Vector3(w * 0.70, h * 0.13, 0.001), Vector3(0.0, h * 0.14, front_z + 0.0003), accent)
+	_box(root, "Eject", Vector3(w * 0.15, h * 0.22, 0.0018), Vector3(w * 0.26, -h * 0.26, front_z + 0.0009), FACE_BEIGE.darkened(0.06), 0.5)
+	_lamp(root, "Led", Vector3(-w * 0.30, -h * 0.26, front_z), 0.0018)
+
+
+## A small round indicator lens standing a hair off the plate, unlit grey.
+static func _lamp(root: Node3D, node_name: String, at: Vector3, radius: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = 0.0012
+	cm.radial_segments = 16
+	mi.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.15, 0.14)
+	mat.roughness = 0.15
+	mi.material_override = mat
+	mi.position = at + Vector3(0, 0, 0.0006)
+	mi.rotation = Vector3(PI * 0.5, 0, 0)
+	root.add_child(mi)

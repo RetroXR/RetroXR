@@ -13,7 +13,7 @@ its model and `dosbox_pure` for its core (a SECONDARY systemid of the core: `sec
 
 | id | spawns | why |
 |---|---|---|
-| `dos` | 3.5" floppy | unchanged (a CD of a DOS game is still a floppy: the table is per system, not per file) |
+| `dos` | 3.5" floppy | floppy images and archives are floppies; a CD image (iso cue chd mdf nrg) is a disc, for the PC's tray (`MediaForm.EXTENSIONS`) |
 | `win3x` | 3.5" floppy (`FLOPPY_SYSTEMS`) | Windows 3.x came on floppies |
 | `win`, `win9x` | CD-ROM (`DISC_DIAMETERS`, 12 cm) | Windows 95/98/ME installers and apps came on a CD |
 
@@ -206,4 +206,52 @@ system (one content at a time); a second drive's media likewise.
 
 **A computer has no composite video (2026-12-10):** the case's own RCA row and its legend are always hidden, no card lists `composite_out` (CGA / Hercules / EGA now carry a `vga` D-sub, the nearest thing the room draws), and `PcPartLook.connector` has no RCA branch. **The back wall draws nothing of its own (2026-12-10).** The connectors and their silkscreen icons are the PARTS' (`PcPartLook.connector` / `.glyph`): the board's sit on a steel strip (`IoBlock`) at the TOP of its back edge (keyboard, mouse, then the game port; `IO_KEYBOARD_X`), a card's on its bracket, and they stand 1.5 mm proud of the wall, mouths outside (`PcCaseLayout.BOARD_AT.z`: the board's back edge on the wall's outer face). The case keeps only the plug ZONES, and `RetroSystemModelPCModular._follow_connectors` stands each on its part's connector (`_authored_pose` remembers where the scene put it, the authored standoff from `BACK_FACE_Z` is kept, a seated plug is carried along; it re-reads for `FOLLOW_SECONDS` after every change, because a part is carried into its seat). The shell's PS/2 meshes, the zones' own jack models and the wall's glyph labels are hidden; the fan grille moved to the other side (`FAN_SHIFT_X`). The composite (RCA) row is still the case's own. `pc_modular_tests` `gap/`; stills 6, 10, 11, 12, 14 of `pc_modular_probe`. A card seated with a lead in it, a saved room from before this and the headset OWED.
 
-**The CD tray (2026-12-10).** On a platform with a disc loader (Windows) EJECT runs MediaTray as always; on a floppy one (DOS, Windows 3.x: `LOADER_NONE`) the button used to do nothing, so `SystemTray.on_eject_pressed` asks the model's `has_idle_tray()` and the modular PC slides its tray (`toggle_idle_tray`, nothing to load; the button says Open/Close tray). Both paths make the tray sound (`play_open` / `play_close`). The CD drive part draws no dark opening of its own: with the tray in, the tray's plate is what shows. `pc_modular_tests tray/`.
+**The CD tray and the floppy drive are two slots (2026-12-10).** The CD-ROM is the machine's disc drive on EVERY platform: `RetroSystemModelPCModular.disc_loader()` is `LOADER_TRAY` and `forces_disc_loader()` makes `SystemTray.build` take it even where the platform has no disc loader (DOS, Windows 3.x), so the tray is the general `SystemTray` / `MediaTray` (EJECT, gating, seating, spin, core disk control, save, netplay) with no PC copy of any of it. On a floppy platform the floppy drive is a SECOND slot beside it: the model builds `FloppySlot` (a copy of the primary zone at the platform's floppy seat), says which medium goes there (`secondary_media_zone`: floppy kinds) and `RetroSystem.attach_secondary_slot` listens to it. **The machine reads ONE medium at a time**: while the floppy holds one, `_cartridge_slot` IS that zone (so the seat animation, collision lending, save and netplay read the right one) and goes back to the tray's when it leaves; each drive refuses while the other holds a medium, and `restore_cartridge` routes a floppy to its zone. `SystemTray.seated_disc_path()` is only what is IN the tray (`content_in_other_drive()`), so an open tray does not block a floppy boot. A CD image is a disc on the floppy platforms too (`MediaForm.EXTENSIONS` rows for `dos` / `win3x`: iso cue chd mdf nrg; before, a DOS list's Windows ISO spawned as a floppy and no tray took it). Both tray moves make the tray sound (`play_open` / `play_close`). The loose CD drive part draws its dark opening (without it a spawned drive was a bare rectangle) and `PcPart._dress_opening` hides it once the part is seated, so the tray's plate shows and no black hole is left. **A Windows or DOS disc fits any PC**: a machine keeps its own systemid, but `RetroSystemModel.also_takes_media_of()` (the modular PC: dos, win3x, win, win9x) widens `accepts_media`'s gate, because the same ISO is listed under `dos` and `windows9x` and a disc of the "other" system was refused without a word. `pc_modular_tests tray/`. Owed: a real boot from a CD or a floppy on a DOS PC through the new slots, netplay, a restored room with a disc / floppy in a DOS PC, headset.
+
+## SELinux and the dynamic CPU core (2026-12-10)
+
+**The Windows 98 installer killed the whole app at its disk size menu** (three identical coredumps in one day: SIGSEGV, SEGV_ACCERR,
+rip on a heap page, ONE core frame under it at the same offset). The journal had it: `AVC denied { execheap }`. dosbox_pure's "auto" CPU
+core uses the DYNAMIC recompiler for protected mode (Windows 9x, its installer), which keeps its code cache on the heap and makes
+it executable; Fedora's SELinux, enforcing with `selinuxuser_execheap` off, refuses, and the first compiled block faults. DOS in real
+mode (the interpreter) never met it, which is why only the installer did. **`ForcedCoreOptions.dosbox_cpu_core`** pins
+`dosbox_pure_cpu_core = normal` (the interpreter) when `/sys/fs/selinux/enforce` is 1 and `/sys/fs/selinux/booleans/selinuxuser_execheap`
+reads 0 (Linux only, read once, one `[Core]` warning): slower, and it runs. The cure that keeps the speed is the player's:
+`sudo setsebool -P selinuxuser_execheap 1`. `pc_build_tests selinux/` holds the policy reading (the pin is the machine's own, so the
+suite checks the pin FOLLOWS it, not that it is on). OWED: a Windows 98 install through the interpreter at 500000 cycles (speed
+unmeasured), and the same install with the boolean on.
+
+## The floppy drives' faces (2026-12-10)
+
+A drive part's faceplate is the beige of the shell's own drive faces (`PcPartLook.FACE_BEIGE`, the CD-ROM's), not the grey body. The 5.25
+in drive is drawn after a real one (latch housing with a recess, the latch across it, the slot, a stepped moulding below, the lamp);
+the 3.5 in one has its slot, an eject button and a lamp. **The floppy's mouth is not black while empty**
+(`RetroSystemModelPCModular._dress_floppy_slot`: the slot surface of the shell's `Drive35`/`Drive525` and a drive part's `Opening` take
+a shaded beige, and go dark only while a disk is in, whose back end is then what stands in it; the 3.5 in door is shut empty and aside
+with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
+Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
+**The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zone`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
+
+## The CD-ROM drive is a part of its own (2026-12-10)
+
+The case is dumb: a drive carries its own model, the case draws nothing of it. A CD-ROM part (`PcPartLook._cd_drive`) wears the beige
+faceplate cut round the tray's opening (`CD_HOLE_*`), the lamp (`Busy`), the headphone jack, the volume wheel, the vents, the anchor the
+EJECT key stands at (`EjectButtonAnchor`) and its tray (`TrayRig/Tray`, the RETRO XR `tray_mobile.glb` at `CD_TRAY_REST`, flush with
+the plate). A loose drive therefore shows its tray in the opening, with no dark hole (the old `Opening` and `PcPart._dress_opening` are
+gone for the CD). The machine's own tray code (`SystemTray`/`MediaTray`) needs a stable `TrayPivot` at build time and slides it, so the
+case keeps that pivot as an invisible CARRIER (the disc rides on it; the shell's `DriveCD*` faces and its `Tray` stay hidden) and
+`_sync_cd_drive()` puts a `RemoteTransform3D` (`CdTrayFollow`) under it that moves the seated part's `TrayRig`; a drive taken out has
+its rig put back at rest, and EJECT is placed at the part's anchor. Not done: a CD drive in the spare bay (no tray logic there).
+
+
+## A floppy drive in the spare bay (2026-12-10)
+
+**The media gate counts the spare bay.** `accepted_media_kinds()` asked `has_drive(kind)`, which looks at the drive's OWN bay only, so a
+floppy drive seated in `ExtraBay` was a drive the slot (which follows it, see above) stood at and the machine's gate still refused every
+disk: `_accepts_secondary` said no, the log said only "its own test refused it". `_has_floppy(kind)` looks in the own bay and the spare
+one. A real zone was driven with a held disk to find it (the main bay took it, the spare one did not): a `[Snap] ... _accepts_secondary
+refused it` line with no `[Media]` line after it is this gate. `pc_modular_tests extra/`.
+
+## Disks and drives: the rules easy to break
+
+- **A drive pulled with a disk in it lets the disk go in front of the case.** A room being loaded seats the disk BEFORE the drive, and that disk stays.
