@@ -19,7 +19,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 48
+const EXPECTED_CASES := 50
 const SCENE := "res://Scenes/Objects/system_models/c64_wedge.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -99,6 +99,12 @@ func _registry() -> void:
 	var card: Array = SpawnCatalog.items_for("c64").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
 	_ok(not card.has("vga_cable") and not card.has("dvi_cable") and not card.has("trs_cable"),
 		"registry/the 64's card offers none of the tower's leads", str(card))
+	# The wedge IS the keyboard, and the machine takes no PC mouse.
+	_ok(not card.has("retro_keyboard") and not card.has("retro_mouse"),
+		"registry/the 64's card offers no keyboard or mouse", str(card))
+	var dos_card: Array = SpawnCatalog.items_for("dos").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(dos_card.has("retro_keyboard") and dos_card.has("retro_mouse"),
+		"registry/another computer's card keeps them", str(dos_card))
 	_ok(SystemModelRegistry.stand_in_ids().has(MODEL_ID) and SystemModelRegistry.platform_of(MODEL_ID) == "c64",
 		"registry/a stand-in of the 64's own, warmed at boot")
 	# A mod's own C64 (xenu.c64's breadbin) goes before it.

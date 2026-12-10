@@ -1295,6 +1295,14 @@ func _group_tokens() -> void:
 	var short := SpawnCatalog.model_of_token("model:")
 	_ok(short.size() == 2 and short[0].is_empty() and short[1].is_empty(),
 		"tokens/a token cut short answers with nothing, and does not throw")
+	# A computer's card offers the keyboard and mouse, but not one whose case is the
+	# keyboard (the C64's and the VIC-20's wedges).
+	var kb := {}
+	for sys: String in ["dos", "c64", "vic20"]:
+		var spawns: Array = SpawnCatalog.items_for(sys).map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+		kb[sys] = [spawns.has("retro_keyboard"), spawns.has("retro_mouse")]
+	_eq(kb, {"dos": [true, true], "c64": [false, false], "vic20": [false, false]},
+		"tokens/keyboard and mouse rows on a computer's card, not on the C64's or the VIC-20's")
 
 	# Asked for in one of its colors, the color is a field of its own in front
 	# and the rest reads back as it did.

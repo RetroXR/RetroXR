@@ -459,6 +459,10 @@ const _COMPUTER_INPUT: Array = [
 	{"kind": "peripheral", "label": "Mouse", "spawn": "retro_mouse"},
 ]
 
+## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges) and that
+## take no PC mouse: _COMPUTER_INPUT is not on their cards.
+const _OWN_KEYBOARD: Array[String] = ["c64", "vic20"]
+
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has
 ## neither. It does not replace the composite lead on those cards — VGA carries no
@@ -938,7 +942,8 @@ static func _items_for(systemid: String) -> Array:
 		items.append(link_item)
 	var info := SystemInfo.for_system(systemid)
 	if info != null and info.computer:
-		items.append_array(_COMPUTER_INPUT.duplicate(true))
+		if not _OWN_KEYBOARD.has(systemid):
+			items.append_array(_COMPUTER_INPUT.duplicate(true))
 		# The leads for the tower's VGA, DVI, DisplayPort and line-out sockets: not on
 		# the card of a computer the tower is not offered for (the C64's and the
 		# VIC-20's wedges have none of them).

@@ -20,7 +20,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 37
+const EXPECTED_CASES := 39
 const SCENE := "res://Scenes/Objects/system_models/vic20_wedge.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -101,6 +101,12 @@ func _registry() -> void:
 	var card: Array = SpawnCatalog.items_for("vic20").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
 	_ok(not card.has("vga_cable") and not card.has("dvi_cable") and not card.has("trs_cable"),
 		"registry/the card offers none of the tower's leads", str(card))
+	# The wedge IS the keyboard, and the machine takes no PC mouse.
+	_ok(not card.has("retro_keyboard") and not card.has("retro_mouse"),
+		"registry/the card offers no keyboard or mouse", str(card))
+	var dos_card: Array = SpawnCatalog.items_for("dos").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(dos_card.has("retro_keyboard") and dos_card.has("retro_mouse"),
+		"registry/another computer's card keeps them", str(dos_card))
 
 
 # ── keys/ ─────────────────────────────────────────────────────────────────────
