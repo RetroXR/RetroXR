@@ -26,6 +26,12 @@ var _down: Dictionary = {}
 ## F3 taps held back and now down for the core: [{event, left}]
 var _taps: Array[Dictionary] = []
 var _last_ring := -1.0
+## When each key went down (msec, by PcCaptureHub.key_id), so a key let go too soon is held for its dwell.
+var _down_at: Dictionary = {}
+
+## A key stays down at least this long on the board (seconds): a virtual keyboard sends the press and the
+## release in one frame, and a cap that sinks for a frame is a cap nobody saw move.
+const KEY_DWELL := 0.08
 
 
 func _ready() -> void:
@@ -88,6 +94,7 @@ func release_all() -> void:
 	for tap: Dictionary in _taps:
 		_send(tap["event"] as InputEventKey, false)
 	_taps.clear()
+	_down_at.clear()
 	var kb := PcCapture.keyboard_of(system)
 	if kb != null and kb.has_method("pc_release_keys"):
 		kb.call("pc_release_keys")
@@ -101,7 +108,10 @@ func _on_key(ev: InputEventKey) -> void:
 		return
 	match gesture.key(ev.keycode, ev.pressed, ev.location == KEY_LOCATION_RIGHT):
 		PcExitGesture.Out.FORWARD:
-			_send(ev, ev.pressed)
+			for e: InputEventKey in PcVirtualKeys.expand(ev):
+				_deliver(e)
+			if PcVirtualKeys.is_virtual(ev) and PcVirtualKeys.expand(ev).is_empty():
+				print("[PcCapture] virtual key U+%04X has no key on a US layout: not typed" % ev.unicode)
 		PcExitGesture.Out.TAP:
 			# F3 came up before the ring filled: it was a key for the PC after all.
 			var press := ev.duplicate() as InputEventKey
@@ -142,6 +152,32 @@ func _on_mouse(event: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+static func key_id(ev: InputEventKey) -> int:
+	return int(ev.keycode) * 4 + int(ev.location)
+
+
+## One key transition with its dwell: a release that comes before KEY_DWELL is held back, and a press of a key whose
+## release is still held back sends that release first (the PC sees it up, then down, as it was typed).
+func _deliver(ev: InputEventKey) -> void:
+	var id := key_id(ev)
+	if ev.pressed:
+		for tap: Dictionary in _taps.duplicate():
+			if tap.get("id", -1) == id:
+				_taps.erase(tap)
+				_send(tap["event"] as InputEventKey, false)
+		_down_at[id] = Time.get_ticks_msec()
+		_send(ev, true)
+		return
+	var age := (Time.get_ticks_msec() - int(_down_at.get(id, -100000))) / 1000.0
+	_down_at.erase(id)
+	if age < KEY_DWELL:
+		var release := ev.duplicate() as InputEventKey
+		release.pressed = false
+		_taps.append({"event": release, "left": KEY_DWELL - age, "id": id})
+		return
+	_send(ev, false)
 
 
 ## One key to the PC: the plugged-in keyboard types it (its caps sink), else the machine hears it.

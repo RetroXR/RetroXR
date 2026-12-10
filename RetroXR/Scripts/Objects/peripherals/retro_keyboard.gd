@@ -841,6 +841,15 @@ func pc_capture_changed(on: bool) -> void:
 ## Takes the whole event: GodotKeyToRetroKey reads its `location` to tell the
 ## left and right Shift/Ctrl/Alt/Super apart, which a bare keycode cannot.
 func _handle_os_key(event: InputEventKey, pressed: bool) -> bool:
+	# A virtual keyboard sends a character and no key: it becomes the key (and the Shift) a real one would have sent.
+	if PcVirtualKeys.is_virtual(event):
+		var expanded := PcVirtualKeys.expand(event)
+		if expanded.is_empty():
+			print("[Keyboard] virtual key U+%04X has no key on a US layout: not typed" % event.unicode)
+			return false
+		for e: InputEventKey in expanded:
+			_handle_os_key(e, e.pressed)
+		return true
 	var lib: Libretro = _connected_system.get_libretro_node()
 	if lib == null:
 		return false

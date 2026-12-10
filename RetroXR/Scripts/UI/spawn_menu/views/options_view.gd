@@ -532,6 +532,10 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 			AppPrefs.pc_exit_hold = on
 			AppPrefs.save_prefs()
 		, Callable(), 68, "Hold F3 for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own F3.")
+		_toggle_row(vbox, "Mouse Moves on the Desk", AppPrefs.pc_mouse_desk_travel, func(on: bool) -> void:
+			AppPrefs.pc_mouse_desk_travel = on
+			AppPrefs.save_prefs()
+		, Callable(), 68, "While a PC has the mouse, the mouse on the desk slides as you move yours. Off, it stays under the hand.")
 		var chord_drop := VRDropdown.create("Let-go Chord", [
 				["Ctrl + Alt", "ctrl_alt"],
 				["Right Ctrl", "right_ctrl"],

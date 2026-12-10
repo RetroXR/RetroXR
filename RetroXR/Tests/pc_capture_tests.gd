@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 101
+const EXPECTED_CASES := 137
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -92,13 +92,80 @@ func _ready() -> void:
 	_group_gesture()
 	await _group_capture()
 	await _group_hub_keys()
+	await _group_virtual()
 	await _group_hub_mouse()
 	await _group_real_mouse()
+	await _group_desk()
 	_group_prefs()
 
 	PcCapture.clear()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
+
+
+# ── virtual/ ──────────────────────────────────────────────────────────────────
+
+## A character with no key, as a virtual keyboard sends it.
+func _vkey(c: int, pressed: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.unicode = c
+	ev.pressed = pressed
+	return ev
+
+
+func _codes(events: Array[InputEventKey]) -> Array:
+	return events.map(func(e: InputEventKey) -> Array: return [e.keycode, e.pressed])
+
+
+func _group_virtual() -> void:
+	_ok(PcVirtualKeys.is_virtual(_vkey(97, true)), "virtual/a character with no keycode is a virtual key")
+	_ok(not PcVirtualKeys.is_virtual(_ev(KEY_A, true)), "virtual/a keycode is a real key")
+	_eq(_codes(PcVirtualKeys.expand(_ev(KEY_A, true))), [[KEY_A, true]], "virtual/a real key is left as it is")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(97, true))), [[KEY_A, true]], "virtual/a lower-case letter is its key")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(65, true))), [[KEY_SHIFT, true], [KEY_A, true]], "virtual/a capital is Shift then its key")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(65, false))), [[KEY_A, false], [KEY_SHIFT, false]], "virtual/and Shift comes up after it")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(33, true))), [[KEY_SHIFT, true], [KEY_1, true]], "virtual/! is Shift+1")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(58, true))), [[KEY_SHIFT, true], [KEY_SEMICOLON, true]], "virtual/: is Shift+;")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(49, true))), [[KEY_1, true]], "virtual/a digit is its key")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(32, true))), [[KEY_SPACE, true]], "virtual/a space is the space bar")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(10, true))), [[KEY_ENTER, true]], "virtual/a newline is Enter")
+	_eq(_codes(PcVirtualKeys.expand(_vkey(8, true))), [[KEY_BACKSPACE, true]], "virtual/a backspace is Backspace")
+	_eq(PcVirtualKeys.expand(_vkey(0x20AC, true)).size(), 0, "virtual/a character with no key here is not typed")
+	_eq(PcVirtualKeys.expand(_vkey(65, true))[1].unicode, 65, "virtual/the key carries its character")
+
+	PcCapture.clear()
+	var sys := _machine()
+	var holder := Node.new()
+	add_child(holder)
+	PcCapture.begin(sys, holder, "test")
+	var hub := _hub(sys)
+	hub._input(_vkey(72, true))
+	_eq(sys.keys, [[KEY_SHIFT, true, 0], [KEY_H, true, 72]], "virtual/a capital H typed through the hub is Shift down, H down")
+	hub._input(_vkey(72, false))
+	_eq(sys.keys.size(), 2, "virtual/a release in the same frame is held for its dwell")
+	hub._process(PcCaptureHub.KEY_DWELL + 0.01)
+	_eq(sys.keys.slice(2), [[KEY_H, false, 72], [KEY_SHIFT, false, 0]], "virtual/then H comes up, then Shift")
+	# A key struck again before its release went out: up first, then down.
+	sys.keys.clear()
+	hub._input(_ev(KEY_Z, true))
+	hub._input(_ev(KEY_Z, false))
+	hub._input(_ev(KEY_Z, true))
+	_eq(sys.keys.map(func(k: Array) -> bool: return k[1]), [true, false, true], "virtual/a quick second strike is up, then down")
+	hub._input(_ev(KEY_Z, false))
+	hub._process(PcCaptureHub.KEY_DWELL + 0.01)
+	_eq(sys.last()[1], false, "virtual/and it ends up")
+	# A key held longer than the dwell is let go at once.
+	sys.keys.clear()
+	hub._input(_ev(KEY_Q, true))
+	await get_tree().create_timer(PcCaptureHub.KEY_DWELL + 0.05).timeout
+	hub._input(_ev(KEY_Q, false))
+	_eq(sys.last(), [KEY_Q, false, KEY_Q], "virtual/a key held past the dwell comes up at once")
+	# Letting go of the capture lets go of what is still held back.
+	hub._input(_ev(KEY_E, true))
+	hub._input(_ev(KEY_E, false))
+	hub.release_all()
+	_eq(sys.last()[1], false, "virtual/release_all flushes a held-back release")
+	PcCapture.clear()
 
 
 # ── gesture/ ──────────────────────────────────────────────────────────────────
@@ -301,6 +368,7 @@ func _group_hub_keys() -> void:
 	hub._input(_ev(KEY_A, true))
 	_eq(sys.last(), [KEY_A, true, KEY_A], "keys/a letter reaches the machine, with its character")
 	hub._input(_ev(KEY_A, false))
+	hub._process(PcCaptureHub.KEY_DWELL + 0.01)
 	_eq(sys.last(), [KEY_A, false, KEY_A], "keys/and its release")
 	# WASD is the PC's, not the player's.
 	hub._input(_ev(KEY_W, true))
@@ -499,6 +567,76 @@ func _group_real_mouse() -> void:
 	_ok(not ids.has(&"pc_exit_hold") and not ids.has(&"pc_exit_chord"), "realmouse/and takes them off again")
 	hint.queue_free()
 	mouse.queue_free()
+	await get_tree().process_frame
+
+
+# ── desk/ ─────────────────────────────────────────────────────────────────────
+
+func _group_desk() -> void:
+	var lim := RetroMouse.DESK_TRAVEL_LIMIT
+	_eq(RetroMouse.travel_after(Vector2.ZERO, Vector2(2400, 0), 2400.0, lim), Vector2(lim, 0), "desk/a metre of counts is clamped to the mat")
+	_eq(RetroMouse.travel_after(Vector2.ZERO, Vector2(120, -240), 2400.0, lim), Vector2(0.05, -0.1), "desk/counts are metres over the sensitivity")
+	_eq(RetroMouse.travel_after(Vector2(0.01, 0), Vector2(0, 0), 0.0, lim), Vector2(0.01, 0), "desk/no sensitivity moves nothing")
+	_eq(RetroMouse.travel_recentred(Vector2(0.1, 0), 0.2, 0.5), Vector2(0.1, 0), "desk/a mouse just moved stays put")
+	_ok(RetroMouse.travel_recentred(Vector2(0.1, 0), 2.0, 0.5).x < 0.1, "desk/a still mouse drifts back to the hand")
+
+	# A floor 20 cm square, and a mouse stuck to it.
+	var floor_body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4, 0.1, 0.4)
+	shape.shape = box
+	floor_body.add_child(shape)
+	floor_body.position = Vector3(0, -0.05, 0)
+	add_child(floor_body)
+	var mouse := (load("res://Scenes/Objects/peripherals/retro_mouse.tscn") as PackedScene).instantiate() as RetroMouse
+	add_child(mouse)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	mouse._stuck = true
+	mouse._plane = Plane(Vector3.UP, Vector3.ZERO)
+	mouse._visual.top_level = true
+	mouse._apply_stick_visual()
+	var home := mouse._visual.global_position
+	var right := mouse._visual.global_transform.basis.x
+	var fwd := -mouse._visual.global_transform.basis.z
+
+	mouse._desk_follow(Vector2(120, 0), 0.016)
+	var d := mouse._visual.global_position - home
+	_ok(absf(d.dot(right) - 0.05) < 0.002, "desk/counts to the right slide the mouse right by metres (%s)" % d.dot(right))
+	mouse._desk_follow(Vector2(0, 120), 0.016)
+	d = mouse._visual.global_position - home
+	_ok(absf(d.dot(fwd) + 0.05) < 0.002, "desk/counts down pull the mouse toward the user (%s)" % d.dot(fwd))
+	mouse._desk_follow(Vector2(24000, 0), 0.016)
+	_ok(mouse._desk_travel.x <= lim + 0.0001, "desk/it stops at the mat's edge (%s)" % mouse._desk_travel.x)
+	# The hand's spot is near the floor's right edge (x = 0.2): a move that would leave it is refused.
+	mouse.global_position = Vector3(0.12, 0, 0)
+	mouse._plane = Plane(Vector3.UP, Vector3.ZERO)
+	mouse._desk_travel = Vector2(0.05, 0)
+	mouse._desk_follow(Vector2(200, 0), 0.016)
+	_ok(absf(mouse._desk_travel.x - 0.05) < 0.0001, "desk/it does not go out over the floor's edge (%s)" % mouse._desk_travel.x)
+	mouse._desk_follow(Vector2(-240, 0), 0.016)
+	_ok(mouse._desk_travel.x < 0.0, "desk/and comes back the other way (%s)" % mouse._desk_travel.x)
+	# The core's counts are what they were.
+	mouse.pc_capture_changed(true)
+	mouse.pc_raw_motion(Vector2(30, -12))
+	_eq(mouse._pc_motion, Vector2(30, -12), "desk/the counts the core gets are untouched")
+	# Switched off in the options: it stays under the hand.
+	var was := AppPrefs.pc_mouse_desk_travel
+	AppPrefs.pc_mouse_desk_travel = false
+	mouse._desk_travel = Vector2.ZERO
+	mouse._desk_follow(Vector2(120, 0), 0.016)
+	_eq(mouse._desk_travel, Vector2.ZERO, "desk/with the option off the mouse does not travel")
+	AppPrefs.pc_mouse_desk_travel = was
+	# Lifted: a mouse let go of gives its travel back.
+	mouse._desk_travel = Vector2(0.1, 0.1)
+	mouse._unstick()
+	_eq(mouse._desk_travel, Vector2.ZERO, "desk/a mouse lifted off the desk forgets its travel")
+	_eq(_app_prefs_default("pc_mouse_desk_travel"), true, "desk/travel is on by default")
+	_eq(_app_prefs_round_trip({"pc_mouse_desk_travel": false}).get("pc_mouse_desk_travel"), false, "desk/the option is saved and loaded")
+
+	mouse.queue_free()
+	floor_body.queue_free()
 	await get_tree().process_frame
 
 

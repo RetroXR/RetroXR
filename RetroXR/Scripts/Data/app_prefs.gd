@@ -119,6 +119,9 @@ var pc_exit_hold:     bool = true
 ## The chord that lets go of a captured PC, pressed and released with nothing typed between:
 ## "ctrl_alt", "right_ctrl" (a virtual machine's host key) or "none" (PcExitGesture.Chord).
 var pc_exit_chord:    String = "ctrl_alt"
+## A captured PC's mouse slides over the desk by what the real mouse reports (RetroMouse), instead of
+## staying where the hand holds it. Visual only: the counts the core gets are the same either way.
+var pc_mouse_desk_travel: bool = true
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -726,6 +729,7 @@ func load_prefs() -> void:
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
 	pc_auto_capture  = JsonStore.get_bool(data, "pc_auto_capture",  pc_auto_capture)
 	pc_exit_hold     = JsonStore.get_bool(data, "pc_exit_hold",     pc_exit_hold)
+	pc_mouse_desk_travel = JsonStore.get_bool(data, "pc_mouse_desk_travel", pc_mouse_desk_travel)
 	var chord := JsonStore.get_string(data, "pc_exit_chord", pc_exit_chord)
 	pc_exit_chord = chord if PcExitGesture.CHORD_NAMES.has(chord) else "ctrl_alt"
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
@@ -823,6 +827,7 @@ func _prefs_dict() -> Dictionary:
 		"pc_auto_capture":  pc_auto_capture,
 		"pc_exit_hold":     pc_exit_hold,
 		"pc_exit_chord":    pc_exit_chord,
+		"pc_mouse_desk_travel": pc_mouse_desk_travel,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,
