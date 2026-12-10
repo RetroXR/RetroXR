@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 490
+const EXPECTED_CASES := 497
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -185,6 +185,13 @@ func _group_tray() -> void:
 	await _hold_over(dos, disk, floppy_zone)
 	_eq(dos.get_snapped_cartridge(), disk, "tray/dos: a floppy let go at the floppy drive is read by the machine")
 	_eq(dos.rom_path, "/tmp/Disk 1.img", "tray/dos: and is its content")
+	var mouth := (dm.get_node("Shell").find_child("Drive35", true, false) as MeshInstance3D).get_surface_override_material(1) as StandardMaterial3D
+	var part35 := dm.drive_part("floppy35")
+	_ok(mouth != null and mouth.albedo_color.v < 0.1, "floppy/a disk in the drive: the back of the disk is what stands in its mouth (dark)")
+	_ok(not (dm.get_node("Shell").find_child("Drive35Door", true, false) as Node3D).visible, "floppy/and the door is pushed aside")
+	_ok((part35.find_child("Opening", true, false) as MeshInstance3D).material_override == mouth, "floppy/a drive part's own mouth follows it")
+	_ok(is_equal_approx(dm._pop_of(false), (0.094 * 0.5 - 0.022)), "floppy/the eject springs a 3.5 in disk out to half its length")
+	_ok(is_equal_approx(dm._pop_of(true), 0.1333 * 0.5 - 0.022), "floppy/and a 5.25 in one too")
 	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
 	disc2.set("systemid", "dos")
 	disc2.set("rom_path", "/tmp/Other.iso")
@@ -210,6 +217,9 @@ func _group_tray() -> void:
 	floppy_zone.drop_object()
 	await _wait(3)
 	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
+	var empty_mouth := (dm.get_node("Shell").find_child("Drive35", true, false) as MeshInstance3D).get_surface_override_material(1) as StandardMaterial3D
+	_ok(empty_mouth != null and empty_mouth.albedo_color.v > 0.5, "floppy/empty, the mouth is the beige recess and not a black hole")
+	_ok((dm.get_node("Shell").find_child("Drive35Door", true, false) as Node3D).visible, "floppy/and the door is shut")
 	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
 	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
 

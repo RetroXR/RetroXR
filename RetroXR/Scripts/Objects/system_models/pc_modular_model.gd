@@ -499,6 +499,7 @@ func _apply_faces() -> void:
 		if kind == "floppy525" and _latch525 != null:
 			_latch525.set_active(present)
 		_blank(kind).visible = not present
+	_dress_floppy_slot()
 	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
 	if cd_led != null:
 		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
@@ -729,6 +730,36 @@ func also_takes_media_of() -> Array:
 var _floppy_zone: XRToolsSnapZone = null
 
 
+## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it). It
+## stands FLOPPY_OUT_M out already, so the spring is the rest of the way to the middle.
+func _pop_of(is_525: bool) -> float:
+	return maxf(0.0, (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 - FLOPPY_OUT_M)
+
+
+## What the floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
+## the disk is what stands in it, and that is dark (the shell's door is pushed aside by it). The same for a drive part's own face.
+func _dress_floppy_slot() -> void:
+	var is_525 := MediaDimensions.uses_floppy_525(_host_systemid())
+	var has_disk := _floppy_zone != null and is_instance_valid(_floppy_zone.picked_up_object)
+	var shade := Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = shade
+	mat.roughness = 0.7
+	var shell := get_node_or_null("Shell")
+	var face := "Drive525" if is_525 else "Drive35"
+	var mi := shell.find_child(face, true, false) as MeshInstance3D if shell != null else null
+	if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 1:
+		mi.set_surface_override_material(1, mat)
+	var door := shell.find_child("Drive35Door", true, false) as Node3D if shell != null else null
+	if door != null and not is_525:
+		door.visible = has_drive("floppy35") and not has_disk
+	var part := drive_part("floppy525" if is_525 else "floppy35")
+	var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
+	if opening != null:
+		opening.material_override = mat
+	print("[PcModular] floppy drive mouth: %s" % ("a disk in it" if has_disk else "empty"))
+
+
 func configure_cartridge_slot(slot: Node3D) -> void:
 	var pivot: Node3D = $TrayPivot
 	slot.position = pivot.transform * (pivot.get_node("DiscSeat") as Node3D).position
@@ -758,6 +789,9 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 		host.call("attach_secondary_slot", zone)
 	if not zone.has_picked_up.is_connected(_on_media_seated):
 		zone.has_picked_up.connect(_on_media_seated)
+	zone.has_picked_up.connect(func(_what: Node3D) -> void: _dress_floppy_slot())
+	zone.has_dropped.connect(_dress_floppy_slot)
+	_dress_floppy_slot()
 	print("[PcModular] floppy drive: its own slot beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
 
 
