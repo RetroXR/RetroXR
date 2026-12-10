@@ -189,4 +189,4 @@ var _vr_near := false
 func _refresh() -> void:
 	if _glow == null:
 		return
-	_glow.set_state(_hovered or _vr_near, attached or held)
+	_glow.set_state(_hovered or _vr_near, attached or held, _hovered)

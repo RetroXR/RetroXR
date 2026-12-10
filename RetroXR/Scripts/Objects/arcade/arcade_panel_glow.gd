@@ -121,6 +121,7 @@ var _glyph: Label3D = null
 var _strength := 0.0
 var _aimed := false
 var _taken := false
+var _pointed := false
 var _t := 0.0
 var _pop := 0.0
 ## Seconds the current aim has lasted (the glow's greeting), and since the panel was taken (the badge's).
@@ -210,7 +211,9 @@ func is_lit() -> bool:
 
 
 ## Aimed at (or a hand near), and taken (attached or held).
-func set_state(aimed: bool, taken: bool) -> void:
+## `pointed`: the aim is a pointer (the desktop crosshair, a VR laser), which is meant, so the glow stays while it does; a hand
+## merely near the panel only gets the greeting (the owner, 2026-12-10: on desktop the crosshair's glow had faded away).
+func set_state(aimed: bool, taken: bool, pointed := false) -> void:
 	if taken and not _taken:
 		_pop = 1.0
 		_badge_t = 0.0
@@ -218,6 +221,7 @@ func set_state(aimed: bool, taken: bool) -> void:
 		_aim_t = 0.0
 	_aimed = aimed
 	_taken = taken
+	_pointed = pointed and aimed
 	set_process(true)
 
 
@@ -227,7 +231,7 @@ func _process(delta: float) -> void:
 	_badge_t += delta
 	# Lit when an aim arrives at a panel nobody has taken, for GLOW_HOLD; then it fades away gently though the aim stays. A
 	# taken panel does not glow: the hand on it is playing.
-	var greeting := _aimed and not _taken and _aim_t < GLOW_HOLD
+	var greeting := _aimed and not _taken and (_pointed or _aim_t < GLOW_HOLD)
 	var rate := FADE if greeting or not _aimed or _taken else GLOW_LEAVE
 	_strength = move_toward(_strength, 1.0 if greeting else 0.0, delta * rate)
 	_pop = maxf(0.0, _pop - delta * 4.0)
