@@ -379,6 +379,8 @@ var _desk_travel := Vector2.ZERO
 var _desk_idle := 0.0
 var _pc_motion := Vector2.ZERO
 var _pc_buttons := 0
+## The buttons as of the last frame, for the click sound (PcSfx).
+var _sfx_bits := 0
 var _pc_wheel := 0
 var _pc_wheel_left := 0
 
@@ -563,6 +565,12 @@ static func _norm(s: String) -> String:
 
 
 func _animate_buttons(buttons: int) -> void:
+	# A button going down or up is heard once (the bits that changed since the last frame).
+	var changed := buttons ^ _sfx_bits
+	if changed != 0:
+		_sfx_bits = buttons
+		if is_inside_tree():
+			PcSfx.of(self).mouse_button((buttons & changed) != 0)
 	for e: Dictionary in _anim_btns:
 		var node: MeshInstance3D = e["node"]
 		var down := 1.0 if (buttons & int(e["bit"])) != 0 else 0.0

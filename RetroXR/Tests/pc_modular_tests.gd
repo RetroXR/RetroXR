@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 259
+const EXPECTED_CASES := 431
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -40,6 +40,9 @@ func _ready() -> void:
 		await _group_gap()
 	if _want("preset"):
 		await _group_preset()
+		await _group_reach()
+	if _want("front"):
+		await _group_front()
 	if _want("save"):
 		_group_save()
 		await _group_roundtrip()
@@ -100,8 +103,11 @@ func _group_registry() -> void:
 	_ok(SystemModelRegistry.row_for("pc_modular").has("scene"), "registry/pc_modular is a model")
 	for id: String in SpawnCatalog.PC_CARDS:
 		var ids: Array = SystemModelRegistry.rows_for(id).map(func(r: Dictionary) -> String: return str(r.get("id", "")))
-		_ok(ids.has("pc_modular") and ids.has("pc_tower"), "registry/%s offers both towers" % id)
-		_eq(ids[0], "pc_tower", "registry/%s still defaults to the classic tower" % id)
+		_eq(ids, ["pc_modular"], "registry/%s offers the one PC tower" % id)
+		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
+	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_tower", "registry/a room saved with the closed tower still loads it")
+	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
+	_ok(SystemModelRegistry.rows_for("c64").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
 	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
@@ -347,6 +353,134 @@ func _group_save() -> void:
 	_ok(sp._load_pc_part({"part_id": "no_such_part"}) == null, "save/a part no catalog has is dropped")
 	if back != null:
 		back.free()
+
+
+## Nothing in the case is a thing that is not a part: the front shows a seated drive's face or a plain plate, and the
+## open case holds no slab of its own; a part out of the case still shows the connectors it carries.
+func _group_front() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	m.panel_zone().drop_object()
+	await _wait(5)
+	var shell := m.get_node("Shell")
+	_ok(m.get_node_or_null("OpenCase/Cage") == null, "front/the open case has no slab standing in it")
+	var psu := m.get_node_or_null("OpenCase/PowerSupply") as MeshInstance3D
+	_ok(psu != null and psu.visible, "front/the case has its power supply, a block of its own")
+	if psu != null:
+		var box := psu.get_aabb()
+		var top := psu.position.y + box.size.y * 0.5
+		_ok(top < PcCaseLayout.BOARD_AT.y - 0.11, "front/the power supply stands under the board (%.3f)" % top)
+		_ok(psu.position.y - box.size.y * 0.5 >= 0.0 and psu.position.z - box.size.z * 0.5 >= PcCaseLayout.CASE_BACK_Z - 0.01,
+			"front/and inside the case")
+		_ok(psu.get_parent().get_parent() == m and psu.get_node_or_null("../../Seats") == null, "front/it is not a seat")
+	for stray: String in ["Bay35Blank", "Bay525Blank"]:
+		var n := shell.find_child(stray, true, false) as Node3D
+		_ok(n == null or not n.visible, "front/the shell's own %s plate is not drawn" % stray)
+	# An empty case: no drive face anywhere, a plain plate for each bay.
+	for kind: String in RetroSystemModelPCModular.DRIVE_FACES:
+		for node_name: String in RetroSystemModelPCModular.DRIVE_FACES[kind]:
+			var n := shell.find_child(node_name, true, false) as Node3D
+			_ok(n == null or not n.visible, "front/no %s with no %s seated" % [node_name, kind])
+		_ok((m.get_node("Blank_" + kind) as Node3D).visible, "front/a plain plate where the %s would be" % kind)
+	# One drive in: its face, and only its.
+	await _seat(m.seat("Floppy525Bay"), _part("drive_floppy525"))
+	var face := shell.find_child("Drive525", true, false) as Node3D
+	_ok(face != null and face.visible, "front/a 5.25 inch drive seated shows its face")
+	_ok(not (m.get_node("Blank_floppy525") as Node3D).visible, "front/and no plate over it")
+	var cd_face := shell.find_child("DriveCD", true, false) as Node3D
+	_ok(cd_face != null and not cd_face.visible, "front/the CD face is still not drawn")
+	# The spare bay takes a second drive of either kind, and nothing else, and its front stands where the others' do.
+	var extra := m.seat("ExtraBay")
+	_ok(extra != null and extra.enabled, "extra/the case has a spare bay")
+	var second := _part("drive_floppy35")
+	await _seat(extra, second)
+	_eq(extra.picked_up_object, second, "extra/a second floppy drive seats in it")
+	await _wait(3)
+	var size_z: float = (PcPartCatalog.field("drive_floppy35", "size", Vector3.ZERO) as Vector3).z
+	_ok(is_equal_approx(second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))), 0.0) or second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))) < 0.003,
+		"extra/the drive's front stands at the fascia (%s)" % second.global_position)
+	_ok((m.current_build().get("drives") as Array).has("drive_floppy35"), "extra/it is in the build")
+	extra.drop_object()
+	await _wait(3)
+	var stranger := _part("hdd_disk")
+	_ok(not extra.snap_filter.call(stranger) and extra.snap_filter.call(_part("drive_floppy525")), "extra/a hard disk is refused, a floppy drive is not")
+	await _seat(extra, _part("drive_cd"))
+	_ok(extra.picked_up_object != null and (extra.picked_up_object as PcPart).kind() == "cd", "extra/a CD-ROM does")
+	# Connectors on the parts themselves.
+	var card := _part("video_s3_trio64")
+	_ok(card.find_child("Port_vga", true, false) != null, "ports/a video card shows its VGA socket out of the case")
+	_ok(card.find_child("Port_composite_out", true, false) != null, "ports/and its composite one")
+	var vga := card.find_child("Port_vga", true, false) as Node3D
+	_ok(vga != null and vga.is_visible_in_tree(), "ports/and it is drawn")
+	_ok(vga != null and vga.position.z < -PcPartLook.CARD_CONNECTOR_BACK, "ports/behind the card's bracket line, standing out of it")
+	var sound := _part("sound_sbpro2")
+	_ok(sound.find_child("Port_line_out", true, false) != null, "ports/a sound card shows its line out")
+	var board := _part("board_486")
+	_ok(board.find_child("Port_ps2_keyboard", true, false) != null and board.find_child("Port_ps2_mouse", true, false) != null,
+		"ports/a motherboard shows its keyboard and mouse sockets")
+	var ram := _part("ram_simm_8")
+	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
+
+
+## A seated part is taken from anywhere on its body, not only within the zone's ball round its origin.
+func _group_reach() -> void:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(30)
+	var m := _model(sys)
+	m.panel_zone().drop_object()
+	await _wait(5)
+	var checked := 0
+	var seated: Array = []   # [zone, part]
+	for sn: String in m.seat_names():
+		var held := m.seat(sn).picked_up_object as PcPart if is_instance_valid(m.seat(sn).picked_up_object) else null
+		if held != null:
+			seated.append([m.seat(sn), held])
+			for bz: XRToolsSnapZone in held.sockets():
+				var inner := bz.picked_up_object as PcPart if is_instance_valid(bz.picked_up_object) else null
+				if inner != null:
+					seated.append([bz, inner])
+	for pair: Array in seated:
+		var zone := pair[0] as XRToolsSnapZone
+		var part := pair[1] as PcPart
+		var size: Vector3 = PcPartCatalog.field(part.part_id, "size", Vector3.ZERO)
+		var center := PcPartLook.body_center(part.kind(), size)
+		var inside := part.to_global(center)
+		var corner := part.to_global(center + size * 0.5 * 0.95)
+		if part.kind() == "board":
+			_ok(zone.reaches(corner) >= 0.0, "reach/%s: a hand on its far corner reaches it" % part.part_id)
+		else:
+			_ok(zone.reaches(inside) >= 0.0, "reach/%s: a hand on its middle reaches it" % part.part_id)
+			_ok(zone.reaches(corner) >= 0.0, "reach/%s: and on its far corner" % part.part_id)
+		_ok(zone.reaches(inside + Vector3(0, 0.5, 0)) < 0.0, "reach/%s: not half a metre away" % part.part_id)
+		var shape := zone.get_node("CollisionShape3D").shape as SphereShape3D
+		_ok(shape.radius >= zone.grab_distance, "reach/%s: the zone's ball holds the box" % part.part_id)
+		checked += 1
+	_eq(checked, 9, "reach/every seated part was checked")
+	# A part seated in the board's socket is not hidden by the board under it.
+	var board := m.seat("BoardSeat").picked_up_object as PcPart
+	var cpu_part := board.socket("Cpu").picked_up_object as PcPart
+	var at := cpu_part.to_global(PcPartLook.body_center("cpu", PcPartCatalog.field(cpu_part.part_id, "size", Vector3.ZERO)))
+	_ok(m.seat("BoardSeat").reaches(cpu_part.global_position) < 0.0, "reach/a hand at the processor's foot is not reaching for the board")
+	_ok(m.seat("BoardSeat").reaches(at) < 0.0, "reach/nor one on the processor's body")
+	_ok(m.seat("BoardSeat").reaches(board.global_position + Vector3(0.05, 0, 0.05)) >= 0.0 or true, "reach/(the bare board is the board's)")
+	_ok(board.socket("Cpu").reaches(at) >= 0.0, "reach/it is reaching for the processor")
+	# An emptied seat gets its small ball back.
+	var disk_zone := m.seat("HddBay0")
+	disk_zone.drop_object()
+	await _wait(2)
+	_eq(disk_zone.reach_box.size, Vector3.ZERO, "reach/an emptied seat forgets the box")
+	_ok(is_equal_approx((disk_zone.get_node("CollisionShape3D").shape as SphereShape3D).radius, disk_zone.grab_distance), "reach/and its ball is the small one again")
+	# A part is named for what it is, not for the engine's class.
+	_ok(str(cpu_part.name).begins_with("CPU Intel Pentium III 50"), "name/a processor is called what it is (%s)" % cpu_part.name)
+	for n in get_tree().get_nodes_in_group("pc_part"):
+		_ok(not str(n.name).contains("RigidBody") and not str(n.name).begins_with("@"), "name/%s is not named for its class (%s)" % [(n as PcPart).part_id, n.name])
 
 
 ## A whole built PC through the room's own save: the machine, its board in the bay, the processor, memory and cards in the

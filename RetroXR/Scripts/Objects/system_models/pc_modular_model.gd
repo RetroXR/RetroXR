@@ -23,6 +23,8 @@ class_name RetroSystemModelPCModular
 extends RetroSystemModelPCTower
 
 const SEAT_ROOT := "PcSeats"
+## The spare bay: a second CD-ROM or floppy drive, in the gap in the front.
+const EXTRA_SEAT := "ExtraBay"
 const PANEL_SOCKET := "pc_side_panel"
 ## The meta the spawn menu leaves on the machine to ask for a prebuilt PC (PcPresets id).
 const PRESET_META := &"pc_preset"
@@ -44,6 +46,11 @@ const DRIVE_FACES := {
 	"floppy35": ["Drive35", "Drive35Door", "Drive35Led"],
 	"floppy525": ["Drive525", "Drive525Led"],
 }
+## The power supply block: 140 x 80 x 140 mm, on the floor against the back wall, under the board and behind the inlet.
+const PSU_SIZE := Vector3(0.14, 0.08, 0.14)
+const PSU_AT := Vector3(0.015, 0.046, -0.146)
+## The shell's own bay plates (tower_mobile.glb): hidden, the drive faces and Blank_<kind> replace them.
+const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 ## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
 const BLANKS := {
 	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.1455, 0.041, 0.003)],
@@ -104,9 +111,26 @@ func _open_the_case() -> void:
 	_wall("Roof", Vector3(x * 2.0, 0.006, depth), Vector3(0, PcCaseLayout.CASE_HEIGHT - 0.003, mid_z))
 	_wall("WallRight", Vector3(0.004, PcCaseLayout.CASE_HEIGHT, depth), Vector3(x - 0.002, PcCaseLayout.CASE_HEIGHT * 0.5, mid_z))
 	_wall("WallBack", Vector3(x * 2.0, PcCaseLayout.CASE_HEIGHT, 0.004), Vector3(0, PcCaseLayout.CASE_HEIGHT * 0.5, -0.218))
-	# The drive cage's dark inside, so an empty case reads as a case.
-	var cage := _wall("Cage", Vector3(0.002, 0.30, 0.20), Vector3(x - 0.006, 0.28, 0.12))
-	cage.material_override = _dark()
+	# The power supply: a black block low at the back, behind the mains inlet (the inlet is its socket). It is the
+	# case's own and is not a part: nothing seats in it and it cannot be taken out.
+	var psu := MeshInstance3D.new()
+	psu.name = "PowerSupply"
+	var psu_mesh := BoxMesh.new()
+	psu_mesh.size = PSU_SIZE
+	psu.mesh = psu_mesh
+	var psu_mat := StandardMaterial3D.new()
+	psu_mat.albedo_color = Color(0.06, 0.06, 0.065)
+	psu_mat.roughness = 0.55
+	psu_mat.metallic = 0.3
+	psu.material_override = psu_mat
+	psu.position = PSU_AT
+	_case_look.add_child(psu)
+	# The shell's own bay blanks sit behind and between the drive faces: a drive seated or not, a plate of ours
+	# (Blank_<kind>) or the drive's own face is what shows, so nothing else is drawn on the front.
+	for stray: String in SHELL_BLANKS:
+		var n := shell.find_child(stray, true, false) as Node3D if shell != null else null
+		if n != null:
+			n.visible = false
 
 
 func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
@@ -126,13 +150,6 @@ func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
 	return mi
 
 
-func _dark() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.12, 0.13)
-	m.roughness = 0.9
-	return m
-
-
 # ── seats ───────────────────────────────────────────────────────────────────────────────────
 
 func _build_seats() -> void:
@@ -143,6 +160,8 @@ func _build_seats() -> void:
 	_seat(root, "CdBay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["cd"]), PcPart.group_of_kind("cd"), 0.06)
 	_seat(root, "Floppy525Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy525"]), PcPart.group_of_kind("floppy525"), 0.06)
 	_seat(root, "Floppy35Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy35"]), PcPart.group_of_kind("floppy35"), 0.06)
+	_seat(root, EXTRA_SEAT, Transform3D(Basis.IDENTITY, PcCaseLayout.extra_bay_at(0.19)), PcPart.GROUP, 0.06)
+	seat(EXTRA_SEAT).snap_filter = _accepts_extra
 	for i in PcCaseLayout.HDD_BAYS.size():
 		_seat(root, "HddBay%d" % i, Transform3D(Basis.IDENTITY, PcCaseLayout.HDD_BAYS[i]), PcPart.group_of_kind("hdd"), 0.06)
 
@@ -162,6 +181,11 @@ func _seat(root: Node3D, seat_name: String, at: Transform3D, require: String, re
 	_seats[seat_name] = zone
 
 
+func _accepts_extra(obj: Node3D) -> bool:
+	var part := obj as PcPart
+	return part != null and PcCaseLayout.EXTRA_KINDS.has(part.kind())
+
+
 func seat(seat_name: String) -> XRToolsSnapZone:
 	return _seats.get(seat_name) as XRToolsSnapZone
 
@@ -177,12 +201,21 @@ func _on_seat_filled(what: Node3D, seat_name: String) -> void:
 	var part := what as PcPart
 	if part != null and not part.parts_changed.is_connected(refresh):
 		part.parts_changed.connect(refresh)
+	# The spare bay's seat sits as deep as the drive in it needs for its front to stand where the others' do.
+	if seat_name == EXTRA_SEAT and part != null:
+		var depth: float = (PcPartCatalog.field(part.part_id, "size", Vector3(0, 0, 0.19)) as Vector3).z
+		seat(seat_name).position = PcCaseLayout.extra_bay_at(depth)
+	# A hand takes the part from anywhere on it, a board's own sockets' parts first.
+	PcPart.give_reach(seat(seat_name), part, part._board_gate if part != null and part.kind() == "board" else Callable())
 	print("[PcModular] %s: %s seated in %s" % [get_parent().name if get_parent() != null else name,
 		part.part_id if part != null else what.name, seat_name])
 	refresh()
 
 
 func _on_seat_emptied(seat_name: String) -> void:
+	PcPart.clear_reach(seat(seat_name))
+	if seat_name == EXTRA_SEAT:
+		seat(seat_name).position = PcCaseLayout.extra_bay_at(0.19)
 	print("[PcModular] %s emptied" % seat_name)
 	refresh()
 
@@ -453,10 +486,14 @@ func _blank(kind: String) -> MeshInstance3D:
 	var bm := BoxMesh.new()
 	bm.size = spec[1]
 	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.70, 0.66, 0.58)
-	m.roughness = 0.6
-	mi.material_override = m
+	# The tower's own plastic, so a missing drive is a plate of the front and not a darker thing in it.
+	if _case_mat != null:
+		mi.material_override = _case_mat
+	else:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.70, 0.66, 0.58)
+		m.roughness = 0.6
+		mi.material_override = m
 	mi.position = spec[0]
 	add_child(mi)
 	_blanks[kind] = mi
@@ -519,6 +556,69 @@ func configure_av_legend(legend: AvLegend) -> void:
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	super.configure_buttons(power_btn, reset_btn, eject_btn)
 	_eject_btn = eject_btn
+
+
+## The POST before the core: the build as the BIOS finds it, then which way the machine boots (PcPost).
+func pre_core_lines(media_path: String) -> Array[String]:
+	var disks: Array = []
+	for part: PcPart in hdd_parts():
+		var bytes := 0
+		if not part.disk_id.is_empty():
+			var path := PcDisks.disk_path(PcDisks.disks_root(), part.disk_id)
+			if FileAccess.file_exists(path):
+				var f := FileAccess.open(path, FileAccess.READ)
+				if f != null:
+					bytes = int(f.get_length())
+		disks.append(PcPost.disk_label(part.disk_id, bytes))
+	var d := Time.get_date_dict_from_system()
+	var stamp := "%02d/%02d/%04d" % [d["month"], d["day"], d["year"]]
+	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp)
+	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path)))))
+	return lines
+
+
+## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.
+func pre_core_started(_media_path: String) -> void:
+	_sfx().play(PcSfxBank.BEEP, 1.0, -4.0)
+	_sfx().fan(true)
+
+
+func pre_core_finished(media_path: String) -> void:
+	play_media_read(media_path)
+
+
+## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
+## folder or archive on the hard disk) is silent.
+func play_media_read(media_path: String) -> void:
+	match media_sound_of(media_path):
+		"floppy":
+			_sfx().play(PcSfxBank.FLOPPY, 1.0, -3.0)
+		"cd":
+			_sfx().play(PcSfxBank.CD, 1.0, -4.0)
+
+
+## "floppy", "cd" or "" for the medium a path is.
+static func media_sound_of(media_path: String) -> String:
+	match media_path.get_extension().to_lower():
+		"img", "ima", "dsk", "vfd", "flp", "fdi":
+			return "floppy"
+		"iso", "cue", "chd", "mdf", "nrg":
+			return "cd"
+	return ""
+
+
+func _sfx() -> PcSfx:
+	return PcSfx.of(self)
+
+
+func on_power_on() -> void:
+	super.on_power_on()
+	_sfx().fan(true)
+
+
+func on_power_off() -> void:
+	super.on_power_off()
+	_sfx().fan(false)
 
 
 ## The media kinds the drives in the case take: no drive of a kind, no media of it (a disc has nowhere to go

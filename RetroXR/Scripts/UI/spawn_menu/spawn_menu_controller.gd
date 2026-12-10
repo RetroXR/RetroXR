@@ -1603,6 +1603,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			sys.systemid = systemid
 			sys.model_id = model_id
 			sys.model_variant = parsed["model_variant"]
+			_give_default_pc(sys)
 			_deliver(capture, variant, sys, type)
 			return
 		# A machine that bolts onto a console.
@@ -1734,6 +1735,16 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			pc.set_meta(RetroSystemModelPCModular.PRESET_META, parsed["preset"])
 			_deliver(capture, variant, pc, "system")
 			return
+		# The PC Building Manual: a PDF the game writes into user://manuals/ the first time, spawned as a book.
+		SpawnCatalog.TokenKind.PC_MANUAL:
+			var manual_path := PcManual.ensure_file()
+			if manual_path.is_empty():
+				Activity.note("Could Not Write The Manual")
+				return
+			var manual := BOOK_SCENE.instantiate() as PDFBook
+			manual.pdf_path = manual_path
+			_deliver(capture, variant, manual, "book")
+			return
 		# A part of a PC: its id BEFORE it enters the tree, where it builds its body from it.
 		SpawnCatalog.TokenKind.PC_PART:
 			var pc_part := PC_PART_SCENE.instantiate() as PcPart
@@ -1844,9 +1855,20 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 				# Any other type is treated as a bare systemid (default model).
 				var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 				sys.systemid = type
+				_give_default_pc(sys)
 				obj = sys
 	if obj:
 		_deliver(capture, variant, obj, type)
+
+
+## A PC spawned bare is a whole one: the prebuilt consolized PC of its card (no hard disk: put a floppy or a disc in and it
+## boots; a disk seated makes it a real PC, docs/dev/pc.md), not an empty case.
+func _give_default_pc(sys: RetroSystem) -> void:
+	if not SpawnCatalog.PC_CARDS.has(sys.systemid) or sys.has_meta(RetroSystemModelPCModular.PRESET_META):
+		return
+	if not (sys.model_id.is_empty() or sys.model_id == "pc_modular"):
+		return
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, PcPresets.default_for(sys.systemid))
 
 
 ## Where a built thing goes: the room, or whoever asked for it instead.

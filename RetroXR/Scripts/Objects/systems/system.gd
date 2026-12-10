@@ -177,6 +177,10 @@ var lift_mm: float = -1.0
 var touch_haptic: float = TouchFeel.HAPTIC_DEFAULT
 ## True while it is on and only SHOWING its game: no core is running, `is_powered_on` stays false.
 var attracting: bool = false
+## The machine's own screen before its core starts (PreCoreScreen), while it shows.
+var _pre_core: PreCoreScreen = null
+var _post_running := false
+var _post_cancelled := false
 ## True while the core running is one an attract started: nobody at the cabinet for ArcadeAttract.IDLE_SECONDS
 ## puts it away again.
 var attract_session: bool = false
@@ -1334,6 +1338,9 @@ func audio_speakers() -> Dictionary:
 ## Null before the first frame and while nothing is running, and a different object
 ## after a resolution change, so callers read it per frame instead of caching it.
 func get_video_texture() -> Texture2D:
+	# A machine's own screen before its core starts (the PC's POST): the sets are sent that until it is done.
+	if _pre_core != null and not _pre_core.is_done():
+		return _pre_core.texture()
 	return _libretro.GetVideoTexture() if _libretro != null else null
 
 
@@ -1989,7 +1996,7 @@ func request_attract_media() -> void:
 ##                    the session and leave peers on a different machine.
 ##   net_start_core / net_stop_core   what NetplaySession drives on every peer.
 func power_on() -> void:
-	if is_powered_on or attracting:
+	if is_powered_on or attracting or _post_running:
 		return
 	# No supply, no machine: not even its attract (SystemPower says why on its card).
 	# Before the attract branch, so an unplugged cabinet does not show its game either.
@@ -2102,6 +2109,11 @@ func power_on() -> void:
 	# handed a blank disc, which is what a console with a closed empty tray is.
 	rom_path = str(verdict["rom"])
 
+	# A machine with a screen of its own before the core (the PC's POST) shows it now, with every check behind it and nothing
+	# staged yet; switching off while it shows cancels the start.
+	if not await _run_pre_core_screen():
+		return
+
 	# The same question as slot_empty, asked again on the OTHER side of that
 	# substitution, which is why it cannot reuse it: a machine handed blank media
 	# now has a non-empty rom_path while still being a console with nothing in
@@ -2174,6 +2186,36 @@ func power_on() -> void:
 	# the lid is a whole tray cycle rather than a swap under a closed tray.
 	if _disc_tray.open:
 		_disc_tray.sync_core()
+
+
+## The model's own screen before the core (its pre_core_lines), shown for as long as it takes to type out. False when the machine was
+## switched off meanwhile (the start must not go on); true when there was none or it ran its course.
+func _run_pre_core_screen() -> bool:
+	if _model == null or not _model.has_method("pre_core_lines"):
+		return true
+	var lines: Array[String] = _model.call("pre_core_lines", rom_path)
+	if lines.is_empty():
+		return true
+	_post_running = true
+	_post_cancelled = false
+	_pre_core = PreCoreScreen.new()
+	_pre_core.name = "PreCoreScreen"
+	add_child(_pre_core)
+	_pre_core.start(lines, 0.09, 1.0)
+	_model.call("pre_core_started", rom_path)
+	await _pre_core.finished
+	var cancelled := _post_cancelled or not is_inside_tree()
+	if is_instance_valid(_pre_core):
+		_pre_core.queue_free()
+	_pre_core = null
+	_post_running = false
+	_post_cancelled = false
+	if cancelled:
+		print("[RetroSystem] %s: the start after its power-on screen is dropped" % name)
+		_model.on_power_off()
+	else:
+		_model.call("pre_core_finished", rom_path)
+	return not cancelled
 
 
 ## Refuse the power-on when a storage says another machine holds what this run
@@ -2422,6 +2464,12 @@ func power_off() -> void:
 	if attracting:
 		_leave_attract()
 		return
+	if _post_running:
+		print("[RetroSystem] Switched off during its power-on screen: the start is cancelled")
+		_post_cancelled = true
+		if _pre_core != null:
+			_pre_core.finish_now()
+		return
 	if not is_powered_on:
 		return
 	print("[RetroSystem] Powering off")
@@ -2527,7 +2575,7 @@ func toggle_power() -> void:
 			# Non-netplay core: emulation runs on the host only — send the intent.
 			NetworkManager.report_event(NetEvents.Event.EV_SYS_POWER, {"sys": self})
 			return
-	if is_powered_on or attracting:
+	if is_powered_on or attracting or _post_running:
 		power_off()
 	else:
 		power_on()

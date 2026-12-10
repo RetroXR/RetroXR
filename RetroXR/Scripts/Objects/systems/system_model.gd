@@ -570,6 +570,21 @@ func get_forced_core_options() -> Dictionary:
 	return {}
 
 
+## The lines of a screen this hardware shows before the core starts (a PC's POST), typed out on every set that is sent its picture.
+## Empty: the core starts at once, as every other machine does. `media_path` is what it will boot (may be empty).
+func pre_core_lines(_media_path: String) -> Array[String]:
+	return []
+
+
+## The pre-core screen began / ended (see pre_core_lines): a machine makes its power-on sounds here. `media_path` is what it will boot.
+func pre_core_started(_media_path: String) -> void:
+	pass
+
+
+func pre_core_finished(_media_path: String) -> void:
+	pass
+
+
 ## Why this hardware cannot start right now ("" when it can): a PC with no processor, a POST's words. Read by
 ## RetroSystem.power_on, which refuses and says it.
 func power_gap() -> String:

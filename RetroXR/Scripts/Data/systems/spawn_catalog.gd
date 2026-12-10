@@ -858,6 +858,7 @@ static func _items_for(systemid: String) -> Array:
 			"spawn": CONSOLE_STAND_PREFIX + stand_id})
 	# The prebuilt PCs, then the parts of a PC (PcPartCatalog) by kind, on the cards of the machine the modular tower is.
 	if PC_CARDS.has(systemid):
+		items.append({"kind": "peripheral", "label": "PC Building Manual", "spawn": PcManual.TOKEN})
 		for preset_id: String in PcPresets.ids():
 			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
 				"spawn": PcPresets.token(preset_id, systemid)})
@@ -1661,6 +1662,7 @@ enum TokenKind {
 	PC_PART,        ## "pc_part:<id>" -- part_id (a PcPartCatalog id)
 	PC_BLANK_FLOPPY, ## "pc_blank_floppy:<kind>:<systemid>" -- a new formatted floppy image, spawned as the disk (BlankFloppy)
 	PC_PRESET,      ## "pc_preset:<preset>:<systemid>" -- a modular PC with its parts seated (PcPresets)
+	PC_MANUAL,      ## "pc_manual" -- the PC Building Manual, a PDF the game writes itself (PcManual)
 	POWER_BRICK,    ## "power_brick:<id>" -- brick_id (a PowerBrickCatalog id); variant = its region's model
 	EXTENSION_CABLE, ## "extension_cable[:<length>]" -- length (metres)
 	MOD,            ## "mod:<type>" -- mod_type
@@ -1737,6 +1739,8 @@ static func parse_token(raw: String) -> Dictionary:
 		parsed["kind"] = TokenKind.PC_PRESET
 		parsed["preset"] = preset_fields[0] if preset_fields.size() > 0 else "bare"
 		parsed["systemid"] = preset_fields[1] if preset_fields.size() > 1 else "dos"
+	elif type == PcManual.TOKEN:
+		parsed["kind"] = TokenKind.PC_MANUAL
 	elif type.begins_with(PC_PART_PREFIX):
 		parsed["kind"] = TokenKind.PC_PART
 		parsed["part_id"] = type.substr(PC_PART_PREFIX.length())

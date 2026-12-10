@@ -723,6 +723,9 @@ func _set_key(index: int, down: bool) -> void:
 ## duplicate it and could only ever drift.
 func _set_cap_pressed(key: Dictionary, down: bool) -> void:
 	var sink := PRESS_TRAVEL if down else 0.0
+	# Heard as it goes down (and only then: a cap already down, or a release, is silent); the space bar has a sound of its own.
+	if down and (key["mesh"] as MeshInstance3D).position.y > float(key["base_y"]) - PRESS_TRAVEL * 0.5:
+		PcSfx.of(self).key(int(key.get("keycode", 0)) == 32)
 	(key["mesh"] as MeshInstance3D).position.y = float(key["base_y"]) - sink
 	var lbl := key["label"] as Label3D
 	if lbl != null:
