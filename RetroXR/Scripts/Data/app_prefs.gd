@@ -308,6 +308,12 @@ const BOOKS_KAVITA := "kavita"
 const BOOKS_KOMGA := "komga"
 const BOOKS_SOURCES := [BOOKS_LOCAL, BOOKS_KAVITA, BOOKS_KOMGA]
 var books_source: String = BOOKS_LOCAL
+## The side of the Videos, DVDs, Cassettes and CDs tabs shown last: "local" (the folder) or
+## a media server's ("jellyfin", "subsonic"), by tab name. A server's side is only read
+## while it is set up, and a name nobody knows is the folder.
+const MEDIA_SIDE_LOCAL := "local"
+const MEDIA_SIDES := ["local", "jellyfin", "subsonic", "kavita", "komga", "romm"]
+var media_sides: Dictionary = {}
 ## A media server's series and books (Kavita's, Komga's) as tiles (in a theme that has them), or as rows:
 ## the button in its header, as the games' toolbar has for games.
 var book_tiles: bool = true
@@ -393,6 +399,19 @@ func set_books_source(source: String) -> void:
 	books_source = source
 	var saved := save_prefs()
 	print("[Prefs] Books tab shows %s%s" % [source, "" if saved else " (NOT saved)"])
+
+
+func media_side(tab: String) -> String:
+	var side := str(media_sides.get(tab, MEDIA_SIDE_LOCAL))
+	return side if side in MEDIA_SIDES else MEDIA_SIDE_LOCAL
+
+
+func set_media_side(tab: String, side: String) -> void:
+	if side not in MEDIA_SIDES or media_side(tab) == side:
+		return
+	media_sides[tab] = side
+	var saved := save_prefs()
+	print("[Prefs] %s tab shows %s%s" % [tab, side, "" if saved else " (NOT saved)"])
 
 
 func set_menu_theme(theme_id: String) -> bool:
@@ -776,6 +795,12 @@ func load_prefs() -> void:
 	book_tiles          = JsonStore.get_bool(data, "book_tiles", book_tiles)
 	var books := JsonStore.get_string(data, "books_source", books_source)
 	books_source = books if books in BOOKS_SOURCES else BOOKS_LOCAL
+	media_sides = {}
+	var sides: Variant = data.get("media_sides")
+	if sides is Dictionary:
+		for tab: Variant in sides:
+			if str((sides as Dictionary)[tab]) in MEDIA_SIDES:
+				media_sides[str(tab)] = str((sides as Dictionary)[tab])
 	mods_auto_install   = JsonStore.get_bool(data, "mods_auto_install",   mods_auto_install)
 	bedroom_time_of_day = clampf(JsonStore.get_float(data, "bedroom_time_of_day",
 		bedroom_time_of_day), 0.0, 1.0)
@@ -851,6 +876,7 @@ func _prefs_dict() -> Dictionary:
 		"tile_copies_kept":  tile_copies_kept,
 		"menu_theme":        menu_theme,
 		"books_source":      books_source,
+		"media_sides":       media_sides,
 		"book_tiles":        book_tiles,
 		"mods_auto_install": mods_auto_install,
 		"bedroom_time_of_day": bedroom_time_of_day,

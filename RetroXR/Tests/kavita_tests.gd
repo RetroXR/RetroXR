@@ -769,6 +769,8 @@ static func _reply(code: int, body: String) -> String:
 class MultiServer extends RefCounted:
 	var port := 0
 	var heads: Array[String] = []
+	## The body of each request (parallel to `heads`; "" for a GET).
+	var bodies: Array[String] = []
 	var _server := TCPServer.new()
 	var _thread := Thread.new()
 	var _stop := false
@@ -807,6 +809,21 @@ class MultiServer extends RefCounted:
 				else:
 					OS.delay_msec(2)
 			var head := got.get_string_from_utf8().get_slice("\r\n\r\n", 0)
+			# A POST/PATCH's body may arrive after the head: read as many bytes as it says.
+			var body_bytes := got.slice(head.to_utf8_buffer().size() + 4) if got.size() > head.to_utf8_buffer().size() + 4 else PackedByteArray()
+			var want := 0
+			for line: String in head.split("\r\n"):
+				if line.to_lower().begins_with("content-length:"):
+					want = line.get_slice(":", 1).strip_edges().to_int()
+			give_up = Time.get_ticks_msec() + 1000
+			while body_bytes.size() < want and Time.get_ticks_msec() < give_up and not _stop:
+				peer.poll()
+				var more := peer.get_available_bytes()
+				if more > 0:
+					body_bytes.append_array(peer.get_data(more)[1])
+				else:
+					OS.delay_msec(2)
+			bodies.append(body_bytes.get_string_from_utf8())
 			heads.append(head)
 			var reply := answer.call(head) as String
 			if reply.begins_with("BYTES:"):

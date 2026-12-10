@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 582
+const EXPECTED_CASES := 594
 
 var _only := ""
 var _dir := ""
@@ -62,6 +62,7 @@ func _ready() -> void:
 	if _want("tvdefaults"):  _group_tv_defaults()
 	if _want("attach"):      _group_attach()
 	if _want("mains"):       _group_mains()
+	if _want("media_servers"): _group_media_servers()
 	if _want("coresys"):     _group_coresys()
 
 	_cleanup()
@@ -1297,6 +1298,45 @@ func _group_mains() -> void:
 		"mains/withdrawing an earlier mod leaves a later mod's region of the same id")
 	c.withdraw()
 	_ok(not MainsRegions.has(rid), "mains/and that mod's withdraw takes it")
+
+
+## What a mod is handed for the player's Jellyfin and Subsonic connections: no token anywhere, the
+## builders and the splitter, and a way for an older RetroXR's mod to ask whether it is there.
+func _group_media_servers() -> void:
+	var a := _api("t.ms")
+	_ok(a.has_method("media_servers"), "media_servers/a mod can ask whether this RetroXR has them (has_method)")
+	_eq(ModManifest.API_VERSION, 1, "media_servers/and the API version is not bumped, which would make an older RetroXR refuse the mod")
+	var ms: ModMediaServers = a.media_servers()
+	_eq(Array(ms.kinds()), ["jellyfin", "subsonic"], "media_servers/the two kinds")
+	_eq([ms.video_path("v1"), ms.audio_path("a1"), ms.song_path("s1")],
+		["jellyfin://video/v1", "jellyfin://audio/a1", "subsonic://song/s1"], "media_servers/path builders")
+	_ok(ms.is_remote("subsonic://song/s1") and not ms.is_remote("/a.mp3"), "media_servers/which paths are remote")
+	var jf_path := JellyfinConfig.config_path()
+	var saved: Variant = _snapshot_file(jf_path)
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://jf.lan:8096"
+	jf.access_token = "SECRETTOKEN"
+	jf.user_id = "u"
+	jf.save_config()
+	RemoteMedia.forget_configs()
+	_ok(ms.is_configured("jellyfin") and not ms.is_configured("plex"), "media_servers/configured is the player's, an unknown kind never")
+	_eq(ms.server_url("jellyfin"), "http://jf.lan:8096", "media_servers/the address for a line on screen")
+	_ok(ms.stream_url("jellyfin://video/v1").begins_with("http://jf.lan:8096/Videos/v1/stream"), "media_servers/a stream address to play now")
+	var leaky: Array = []
+	for method: Dictionary in ms.get_method_list():
+		if str(method.name).contains("token") or str(method.name).contains("password"):
+			leaky.append(method.name)
+	_eq(leaky, [], "media_servers/no method hands out the token or the password")
+	var entries := [{"path": ms.video_path("v1"), "seconds": 7200.0, "title": "Film"}]
+	_eq(ms.plan("Film", entries, "vhs").size(), 1, "media_servers/a mod can cut by running time as the menu does")
+	var manifest := ms.make_manifest("Film", entries)
+	_ok(not manifest.is_empty() and FileAccess.file_exists(manifest) and not FileAccess.get_file_as_string(manifest).contains("SECRETTOKEN"),
+		"media_servers/a manifest is written with no credential in it")
+	_eq(ms.track_title(ms.video_path("v1")), "Film", "media_servers/a mod can name a track by its title, not by the id in its address")
+	_restore_file(jf_path, saved)
+	RemoteMedia.forget_configs()
+	a.withdraw()
 
 
 # ── standins/ ─────────────────────────────────────────────────────────────────

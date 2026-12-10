@@ -250,7 +250,10 @@ static func paint_label(meshes: Array, texture: Texture2D, paper: Color) -> void
 		mi.set_surface_override_material(0, m)
 
 
-## `texture` letterboxed onto paper of the label's proportions (`size`, its width and height), at the middle.
+## `texture` fitted whole onto a label of these proportions (`size`, its width and height), at the middle.
+## What the picture does not reach (a square cover on a wide label leaves a band either side) is not left as bare
+## paper: it is filled with the picture itself, enlarged to cover the label, blurred and darkened, so the label is
+## never empty and the sharp cover stands out of it. `paper` is only the ground under a picture with no pixels.
 static func fit_on_paper(texture: Texture2D, size: Vector2, paper: Color) -> Texture2D:
 	# Already the label's shape (RetroXR's own label is drawn so): as it is, at its own resolution and mipmaps.
 	if texture is ImageTexture and size.y > 0.0 and texture.get_height() > 0 \
@@ -267,12 +270,33 @@ static func fit_on_paper(texture: Texture2D, size: Vector2, paper: Color) -> Tex
 	var canvas := Image.create(WIDTH, h, false, Image.FORMAT_RGBA8)
 	canvas.fill(paper)
 	var scale := minf(float(WIDTH) / src.get_width(), float(h) / src.get_height())
+	if scale < float(WIDTH) / src.get_width() - 0.001 or scale < float(h) / src.get_height() - 0.001:
+		canvas = _filled_ground(src, WIDTH, h, paper)
 	var w2 := maxi(1, roundi(src.get_width() * scale))
 	var h2 := maxi(1, roundi(src.get_height() * scale))
 	src.resize(w2, h2, Image.INTERPOLATE_LANCZOS)
 	canvas.blend_rect(src, Rect2i(0, 0, w2, h2), Vector2i((WIDTH - w2) / 2, (h - h2) / 2))
 	canvas.generate_mipmaps()
 	return ImageTexture.create_from_image(canvas)
+
+
+## The label-sized ground behind a fitted picture: `src` enlarged to cover the whole of it (the middle kept),
+## blurred by a trip through a tiny copy, and darkened. `paper` shows through where `src` is transparent.
+static func _filled_ground(src: Image, width: int, height: int, paper: Color) -> Image:
+	var ground := src.duplicate() as Image
+	var cover := maxf(float(width) / ground.get_width(), float(height) / ground.get_height())
+	ground.resize(maxi(width, ceili(ground.get_width() * cover)), maxi(height, ceili(ground.get_height() * cover)),
+		Image.INTERPOLATE_BILINEAR)
+	ground = ground.get_region(Rect2i((ground.get_width() - width) / 2, (ground.get_height() - height) / 2, width, height))
+	ground.resize(maxi(2, width / 24), maxi(2, height / 24), Image.INTERPOLATE_BILINEAR)
+	ground.resize(width, height, Image.INTERPOLATE_CUBIC)
+	var base := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	base.fill(paper)
+	base.blend_rect(ground, Rect2i(0, 0, width, height), Vector2i.ZERO)
+	var shade := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	shade.fill(Color(0.0, 0.0, 0.0, 0.45))
+	base.blend_rect(shade, Rect2i(0, 0, width, height), Vector2i.ZERO)
+	return base
 
 
 ## Put the cassette's name label on side A's paper. Its text stays the game's (the album's name, or a download's

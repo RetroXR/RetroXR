@@ -241,6 +241,9 @@ func _book_of(volume: Dictionary, chapter: Dictionary) -> Dictionary:
 		"source_ext": ext,
 		"bytes": bytes,
 		"pages": int(chapter.get("pages", 0)),
+		# What Kavita says the account has read: the page count when it is finished.
+		"read_page": int(chapter.get("pagesRead", 0)),
+		"read_done": int(chapter.get("pages", 0)) > 0 and int(chapter.get("pagesRead", 0)) >= int(chapter.get("pages", 0)),
 		"revision": revision,
 		"right_to_left": _right_to_left_for(int(_series.get("id", 0)), _library),
 		# Kavita serves a comic's or a PDF's pages as images: those read without downloading.

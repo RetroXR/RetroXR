@@ -1439,6 +1439,56 @@ api.on_mains_region_changed(func(r: String) -> void: _wear_plug_for(r))
 api.register_mains_region("xenu.mains:ar", {...})  # a MainsRegions.REGIONS entry
 ```
 
+**The player's Jellyfin and Subsonic / Navidrome connections** are RetroXR's own now
+(OPTIONS > Connectors, `ModMediaServers`). A mod that plays from them -- a decoder, a hi-fi --
+takes them instead of asking the player to sign in again, and its tapes, discs and
+cassettes match the menu's. **An older RetroXR has no such call, so ask first and keep your
+own sign-in as the fallback** (`API_VERSION` is not bumped for this on purpose: a bump would
+make an older RetroXR refuse the mod rather than let it fall back):
+
+```gdscript
+if api.has_method("media_servers"):
+    var ms = api.media_servers()
+    if ms.is_configured("jellyfin"):
+        var path := ms.video_path(item_id)          # "jellyfin://video/<id>", what you keep and save
+        var url := ms.stream_url(path)              # the address to open NOW; never store or show it
+        var carriers := ms.plan("Show - Season 1", entries, "vhs")   # cut by running time
+        var manifest := ms.make_manifest(title, entries)             # the file a tape / disc holds
+        # What to put on a screen for a track of a disc or a tape (its title, never the id in the address):
+        var tracks := RomLibrary.music_tracks(album_path)            # reads the playlist, which names them
+        var name := ms.track_title(tracks[0])
+else:
+    pass  # an older RetroXR: use the mod's own connection, as before
+```
+
+The access token and the password are never handed out; a path names an item, and the
+player's own server resolves it when it plays (a saved scene, a playlist and a netplay peer
+carry the path only).
+
+**A mod that is a whole client** (it browses a library, lists albums) is handed the connection's
+*requests*, not its credential: the game makes each call as the player and returns the answer.
+Such a mod shows no server or sign-in of its own on a RetroXR that has the method, and keeps its
+sign-in for one that has not:
+
+```gdscript
+if api.has_method("media_servers"):
+    var ms = api.media_servers()
+    if ms.is_configured("jellyfin"):
+        var me: Dictionary = ms.account("jellyfin")        # {user_id, user, device_id}; never a secret
+        # `host` is a node in the tree: the request lives under it. Call with await.
+        var views: Dictionary = await ms.request("jellyfin", self, "/Users/%s/Views" % me["user_id"])
+        if views.ok:                                        # {ok, code, error, data}
+            print(views.data)
+        await ms.download("jellyfin", self, "/Videos/%s/%s/Subtitles/2/Stream.vtt" % [item, source], "user://sub.tmp")
+        var open_now: String = ms.open_url("jellyfin", "/Videos/%s/stream?static=true" % item)  # for a player; never store it
+    # Subsonic: the endpoint is the METHOD and the parameters a Dictionary:
+    var albums: Dictionary = await ms.request("subsonic", self, "getAlbumList2", HTTPClient.METHOD_GET, {"type": "newest"})
+```
+
+`code` 0 means no answer and 401/403 (Subsonic error 40/41 in `data`) means the player's sign-in was
+refused: tell the player to sign in again in OPTIONS > Connectors. When the connector is not set up
+every call answers `{ok: false, code: 0, error: "<kind> is not set up"}` and `account()` is `{}`.
+
 **An object that has to be got ready before it goes in** -- a PocketStation is
 too thick for a card slot until its cover is lifted all the way -- says so
 itself, without the socket having heard of it: set the `snap_gate` meta on the

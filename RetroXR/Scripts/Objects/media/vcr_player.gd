@@ -1017,6 +1017,7 @@ func play() -> void:
 
 func stop() -> void:
 	_stop_wind("stop")
+	ProgressSync.media_stopped(_progress_key())
 	if not is_playing:
 		return
 	# A stopped tape stays where it stopped, and the next play carries on from
@@ -1048,6 +1049,11 @@ func _ensure_recordings() -> void:
 	_rec_bytes = PackedInt64Array()
 	_rec_seconds = PackedFloat64Array()
 	for path: String in _recordings:
+		if RemoteMedia.is_remote(path):
+			# On a server: no file to weigh, its manifest said how long it runs.
+			_rec_bytes.append(RemoteMedia.weight_of(path))
+			_rec_seconds.append(maxf(RemoteMedia.length_of(path), 0.0))
+			continue
 		var file := FileAccess.open(path, FileAccess.READ)
 		_rec_bytes.append(file.get_length() if file != null else 0)
 		_rec_seconds.append(VCRTape.file_length(path))
@@ -1060,16 +1066,49 @@ func _open_recording() -> bool:
 		return false
 	# A netplay peer's copy lives under user://, which libVLC would take for a URL
 	# scheme it has no module for; it needs the real path.
-	var path := ProjectSettings.globalize_path(_recordings[_rec_idx])
+	var entry: String = _recordings[_rec_idx]
+	var path := ProjectSettings.globalize_path(entry)
+	if RemoteMedia.is_remote(entry):
+		# A film on a server: the URL is made now, from the player's own sign-in, and is
+		# never logged or kept (it holds the token).
+		path = RemoteMedia.playable(entry)
+		if path.is_empty():
+			var why := RemoteMedia.problem(entry)
+			push_warning("[VCRPlayer] %s: %s" % [entry, why])
+			_osd(why, false)
+			return false
 	if not _vlc.open(path, false):
-		push_error("[VCRPlayer] VlcPlayer.open failed for ", path)
+		push_error("[VCRPlayer] VlcPlayer.open failed for ", entry)
+		_osd("CANNOT PLAY" if not RemoteMedia.is_remote(entry) else "%s: NO REPLY" % RemoteMedia.server_name(entry).to_upper(), false)
 		return false
 	_vlc.play()
 	# Full internal gain — level is controlled by the Godot 3D player (TV knob).
 	_vlc.set_volume(100)
 	_opened_msec = Time.get_ticks_msec()
-	_log_event("playing %s" % path)
+	_log_event("playing %s" % entry)
+	# A film on a server tells it where the viewer is (a local file reports nothing).
+	ProgressSync.media_started(_progress_key(), entry, _progress_state)
+	# The tape has no place of its own to go back to (it is the first time, or another recording): a film
+	# left part-way on the server picks up there, through the deck's own resume (_resume_tape).
+	if RemoteMedia.is_remote(entry) and not _resume_pending():
+		_resume_from_server(entry)
 	return true
+
+
+func _resume_from_server(entry: String) -> void:
+	var at: float = await ProgressSync.media_resume_seconds(entry)
+	if at <= 0.0 or not is_playing:
+		return
+	# Still this recording, and nothing else (the tape's own place, a scan) has taken over meanwhile.
+	if _rec_idx >= _recordings.size() or _recordings[_rec_idx] != entry or _resume_pending():
+		return
+	_resume_at = at
+	_log_event("resuming %s from the server at %d s" % [entry, int(at)])
+
+
+## What ProgressSync asks of this deck: where the picture is, how long it runs, whether it waits.
+func _progress_state() -> Dictionary:
+	return {"pos": _vlc_time_sec() if _vlc else -1.0, "length": _vlc_length_sec(), "paused": _paused}
 
 
 ## Go on into another recording on the same tape without stopping it: the end
@@ -1165,6 +1204,8 @@ func _on_video_finished() -> void:
 	# The end of a recording a scan or an earlier finish has already moved off.
 	if Time.get_ticks_msec() - _opened_msec < STALE_FINISH_MSEC:
 		return
+	# Played to its end: the server counts it watched (the next recording, if any, starts its own).
+	ProgressSync.media_stopped(_progress_key(), true)
 	# More on the tape: it plays on into the next recording. In a session the
 	# host decides that, and a peer follows its state there.
 	if is_playing and _rec_idx + 1 < _recordings.size():

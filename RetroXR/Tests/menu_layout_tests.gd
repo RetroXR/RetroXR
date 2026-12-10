@@ -1619,7 +1619,7 @@ func _group_rebuild() -> void:
 		str(obar._chips.keys()) if obar != null else "no chip bar")
 	if obar != null and obar._chips.has("Connectors"):
 		(obar._chips["Connectors"] as Button).pressed.emit()
-		_eq(_texts(obar._sub_row), ["RomM", "Kavita", "Komga"], "rebuild/with RomM, Kavita and Komga under it")
+		_eq(_texts(obar._sub_row), ["RomM", "Kavita", "Komga", "Jellyfin", "Subsonic"], "rebuild/with RomM, Kavita, Komga, Jellyfin and Subsonic under it")
 	if apply == null or drop == null:
 		room.queue_free()
 		return

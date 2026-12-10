@@ -715,6 +715,12 @@ func on_scene_content_ready(cb: Callable) -> void:
 	_note("hook", "waits for a room")
 
 
+## The player's Jellyfin and Subsonic / Navidrome connections (ModMediaServers). A mod that must
+## also run on an older RetroXR asks `api.has_method("media_servers")` first.
+func media_servers() -> ModMediaServers:
+	return ModMediaServers.new()
+
+
 func _scene_manager() -> Node:
 	var loop := Engine.get_main_loop() as SceneTree
 	return loop.root.get_node_or_null("SceneManager") if loop != null else null

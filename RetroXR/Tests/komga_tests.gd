@@ -13,6 +13,9 @@
 ##             queue; a RAR is read off the server and not offered for download
 ##   cache/    Komga's own folder is counted apart from Kavita's
 ##   art/      covers come with the header alone
+##   poster/   the Posters tab: a cover's own file written as a PNG once, fetched first when
+##             it is not on disk; the browser in poster mode has rows only, a button that
+##             hangs the cover and no book to read or download
 ##   stream/   a komga://book/<id> book opens off the server with nothing downloaded,
 ##             its shape measured when Komga lists none
 extends "res://Tests/test_suite.gd"
@@ -38,6 +41,7 @@ func _ready() -> void:
 	await _tiles()
 	_cache()
 	await _art()
+	await _poster_rows()
 	await _stream()
 	_remote()
 	_finish()
@@ -470,7 +474,6 @@ func _art() -> void:
 		if got.size() == 2 and art._dead.size() == 1:
 			break
 		await get_tree().process_frame
-	srv.stop()
 	_ok(got.has("chapter:" + BOOK_ID) and got.has("series:SER1"), "art/ a book's and a series' cover arrive", str(got))
 	var all := "\n".join(srv.heads)
 	_ok(all.contains("GET /api/v1/books/%s/thumbnail " % BOOK_ID) and all.contains("GET /api/v1/series/SER1/thumbnail "),
@@ -478,6 +481,22 @@ func _art() -> void:
 	_ok(not all.contains("apiKey") and all.contains("X-API-Key: " + cfg.auth_key), "art/ with the key in the header and never in the URL")
 	_ok(art.get_or_request("chapter", BOOK_ID) != null, "art/ and a cover that arrived is in memory")
 	_ok(art._dead.size() == 1 and is_inf(float(art._dead.values()[0])), "art/ a book with no cover is not asked for again", str(art._dead))
+	# The Posters tab takes the cover's own file: kept as the server sent it, so a poster is made from it.
+	var cover_file: String = await art.cover_file("chapter", BOOK_ID)
+	_ok(not cover_file.is_empty() and FileAccess.file_exists(cover_file), "poster/ a cover on disk is its file", cover_file)
+	var poster := RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book")
+	var before_posters := DirAccess.get_files_at(RemotePosters.ROOT)
+	_ok(poster.begins_with(RemotePosters.ROOT) and poster.get_extension() == "png" and Image.load_from_file(poster) != null,
+		"poster/ written as a PNG under the posters folder", poster)
+	_eq(RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book"), poster, "poster/ the same cover is one file")
+	_eq(DirAccess.get_files_at(RemotePosters.ROOT).size(), before_posters.size(), "poster/ and made no second")
+	var fetched: String = await art.cover_file("series", "SER2")
+	_ok(not fetched.is_empty() and FileAccess.file_exists(fetched), "poster/ a cover not on disk is fetched first", fetched)
+	_eq(await art.cover_file("chapter", "NOCOVER"), "", "poster/ a book the server has no cover for gives none")
+	_eq(await art.cover_file("chapter", ""), "", "poster/ and no id gives none")
+	DirAccess.remove_absolute(poster)
+	DirAccess.remove_absolute(fetched)
+	srv.stop()
 	var path := art._disk_path("chapter", BOOK_ID, "")
 	_ok(path.begins_with(KomgaConfig.CACHE_ROOT), "art/ covers are kept in Komga's folder, not Kavita's", path)
 	for p: String in [path, art._disk_path("series", "SER1", "")]:
@@ -486,6 +505,51 @@ func _art() -> void:
 	DirAccess.remove_absolute(covers)
 	DirAccess.remove_absolute(covers.get_base_dir())
 	art.free()
+
+
+## The Posters tab's browser: the same list with a button that hangs the cover, never a book to read.
+func _poster_rows() -> void:
+	var config_path := KomgaConfig.config_path()
+	var saved: Variant = _snapshot_file(config_path)
+	KomgaConfig.new().save_config()
+	var holder := Control.new()
+	add_child(holder)
+	var b := KomgaBrowser.new()
+	b.poster_mode = true
+	holder.add_child(b)
+	_ok(not b._tiled and not b._view_btn.visible, "poster/ a poster browser is rows only: no tiles, no tiles button")
+	var series := {"id": "S1", "name": "Saga"}
+	b._rows = [series]
+	var row := b._build_series_row()
+	b.add_child(row)
+	_ok(row.get_node_or_null("Poster") != null, "poster/ a series row has a poster button")
+	b._bind_series_row(row, 0)
+	var main := row.get_node("Main") as Button
+	var hang := row.get_node("Poster") as Button
+	_eq(hang.text, String.chr(MenuIcons.POSTER), "poster/ wearing the poster glyph")
+	_eq(hang.pressed.get_connections().size(), 1, "poster/ which hangs the cover")
+	_eq((main.pressed.get_connections()[0]["callable"] as Callable).get_method(), &"_open_series", "poster/ while the title still opens the series")
+	b._bind_series_row(row, 0)
+	_eq(hang.pressed.get_connections().size(), 1, "poster/ and rebinding a row does not stack presses")
+	var book := b._book_of(_raw("BOOKA", "DIVINA", "application/zip"), {"id": "S1", "name": "Saga", "readingDirection": "LEFT_TO_RIGHT"})
+	b._rows = [book]
+	var brow := b._build_book_row()
+	b.add_child(brow)
+	b._bind_book_row(brow, 0)
+	var state := brow.get_node("State") as Button
+	var bmain := brow.get_node("Main") as Button
+	_ok(state.text == String.chr(MenuIcons.POSTER) and state.pressed.get_connections().size() == 1
+		and bmain.pressed.get_connections().size() == 1, "poster/ a book row's buttons both hang its cover, with nothing to download or delete")
+	# Not asked of a server: nothing is signed in, so the cover is none and the tab says so.
+	var got: Array = []
+	b.poster_requested.connect(func(path: String) -> void: got.append(path))
+	await b._poster("chapter", "BOOKA", "", "A Book")
+	_ok(got.is_empty() and b._status.visible and b._status.text.contains("no cover"), "poster/ a book with no cover says so and spawns nothing", b._status.text)
+	var plain := KomgaBrowser.new()
+	holder.add_child(plain)
+	_ok(plain._view_btn.visible == MenuTheme.flag(&"spawn_tiles"), "poster/ the Books tab's browser keeps its tiles button")
+	holder.queue_free()
+	_restore_file(config_path, saved)
 
 
 func _stream() -> void:

@@ -41,6 +41,10 @@ only of pictures (a graphic novel or comic) gets one page per picture. When an E
 pictures, its pages use the pictures' width-to-height ratio. Complex CSS and pictures placed
 inside text are not supported.
 
+**OPTIONS > Connectors** holds every server RetroXR can use, one page each: RomM (library and BIOS
+sync), Kavita and Komga (books and comics), Jellyfin (films, series, music) and Subsonic / Navidrome
+(music).
+
 To read from a **Kavita** server:
 
 1. Open **OPTIONS > Connectors > Kavita** and switch it on.
@@ -75,6 +79,29 @@ To read from a **Komga** server, the same page has a Komga section:
 Comics and PDFs read page by page from the server; a CBZ can be kept on the device, and EPUBs
 are downloaded. Komga only serves books it has analysed: scan a library in Komga if a book is
 missing. The server URL and key are in `komga_config.json` beside `kavita_config.json`.
+
+To play from **Jellyfin** (films, series, music) or a **Subsonic-API server** such as Navidrome (music):
+
+1. Open **OPTIONS > Connectors > Jellyfin** (or **Subsonic**) and switch it on.
+2. Enter the server URL and sign in with your username and password (Jellyfin also takes an API
+   key). RetroXR keeps only the token (Subsonic: a salt and a token), never the password.
+3. Open the **Videos**, **DVDs**, **Cassettes**, **CDs** or **Records** tab and pick **Jellyfin** or **Subsonic**
+   beside "On this device".
+
+A film becomes a VHS tape or a DVD in its case; an album or playlist a CD, a cassette or an LP (two sides of 22 minutes). A series, a
+season or a long album is cut by running time into as many tapes, discs or cassettes as it takes, and
+discs of one set share a case. Each row has two buttons: **play** streams from the server (the object
+carries a link, nothing is downloaded) and **keep** downloads the original files into your library.
+
+What you read, watch or hear from Kavita, Komga, Jellyfin or Subsonic is sent back to that server (the page, the position, "played"),
+so its Continue Reading / Continue Watching lists follow. Each connector's page has a **Send progress to the server** switch
+(on by default); only the host of a netplay session reports. Rows and tiles also say what the server holds: `page 42 / 180`,
+`read`, `watched`, `stopped at 52 min`. A second switch, **Resume from the server** (off by default), makes a book left part-way open at
+its page the first time you open it, and a Jellyfin film start from where you stopped.
+
+The **Posters** tab takes pictures from the same servers: beside "On this device" pick **Jellyfin** (posters and
+backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
+(covers of comics and books) or **RomM** (game covers: pick a platform you have synced, or search by name), browse as in the other tabs and press the picture button on a row to hang it as a poster.
 
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A

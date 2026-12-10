@@ -64,6 +64,8 @@ func _ready() -> void:
 	await _group_media_list()
 	await _group_media_tiles()
 	await _group_books_sides()
+	await _group_media_sides()
+	await _group_poster_sides()
 	await _group_spawn_form()
 	await _group_case_rows()
 	_group_copy()
@@ -3358,6 +3360,305 @@ func _group_books_sides() -> void:
 	AppPrefs.books_source = was
 	_restore_file(config_path, saved)
 	_restore_file(komga_path, komga_saved)
+
+
+# ── poster_sides/ — the Posters tab and the servers whose pictures it hangs ──
+
+## With a media or book server set up the Posters tab has the media tabs' chips: the posters folder, and a side for each of
+## Jellyfin, Subsonic, Kavita and Komga. A row of a side gives its picture to `spawn_poster_requested`.
+func _group_poster_sides() -> void:
+	if not _wanted("poster_sides/"):
+		return
+	var paths := [JellyfinConfig.config_path(), SubsonicConfig.config_path(), KavitaConfig.config_path(), KomgaConfig.config_path()]
+	var saved: Array = paths.map(func(p: String) -> Variant: return _snapshot_file(p))
+	var was: Dictionary = AppPrefs.media_sides.duplicate()
+	AppPrefs.media_sides = {}
+	for cfg: Object in [JellyfinConfig.new(), SubsonicConfig.new(), KavitaConfig.new(), KomgaConfig.new()]:
+		cfg.save_config()
+	var holder := Control.new()
+	holder.size = Vector2(800, 900)
+	add_child(holder)
+	_spawned.append(holder)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._posters_vbox = VBoxContainer.new()
+	holder.add_child(view._posters_vbox)
+
+	view._populate_posters_tab()
+	_ok(view._posters_vbox.get_node_or_null("MediaSources") == null and view._media_browsers.is_empty(),
+		"poster_sides/with no server set up the Posters tab is its folder alone")
+
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://127.0.0.1:9"
+	jf.access_token = "tok"
+	jf.user_id = "u"
+	jf.save_config()
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://127.0.0.1:9"
+	sb.username = "u"
+	sb.salt = "s"
+	sb.token = "t"
+	sb.save_config()
+	var kv := KavitaConfig.new()
+	kv.enabled = true
+	kv.base_url = "http://127.0.0.1:9"
+	kv.auth_key = "k"
+	kv.save_config()
+	var kg := KomgaConfig.new()
+	kg.enabled = true
+	kg.base_url = "http://127.0.0.1:9"
+	kg.auth_key = "k"
+	kg.save_config()
+	view._populate_posters_tab()
+	var chips := view._posters_vbox.get_node_or_null("MediaSources")
+	var names: Array = chips.get_children().map(func(c: Node) -> String: return str(c.name)) if chips != null else []
+	_eq(names, ["local", "jellyfin", "subsonic", "kavita", "komga"], "poster_sides/the folder and every server set up are a chip each")
+	var jbrowser := view._media_browsers.get("posters|jellyfin") as MediaServerBrowser
+	var sbrowser := view._media_browsers.get("posters|subsonic") as MediaServerBrowser
+	_ok(jbrowser != null and sbrowser != null and jbrowser.kind == MediaServerBrowser.POSTER and sbrowser.kind == MediaServerBrowser.POSTER,
+		"poster_sides/Jellyfin's and Subsonic's browsers hang pictures")
+	var kbrowser: Node = view._media_browsers.get("posters|komga")
+	_ok(kbrowser is MediaBrowser and bool(kbrowser.poster_mode) and view._media_browsers.get("posters|kavita") is MediaBrowser,
+		"poster_sides/Kavita's and Komga's are the Books tab's browsers in poster mode")
+	_ok(view._media_browsers.get("posters|kavita") != view._kavita_browser, "poster_sides/and not the Books tab's own")
+
+	# A picture a browser gives goes out as a poster.
+	var seen: Array = []
+	view.spawn_poster_requested.connect(func(path: String) -> void: seen.append(path))
+	jbrowser.poster_requested.emit("user://remote_media/posters/a.png")
+	kbrowser.poster_requested.emit("user://remote_media/posters/b.png")
+	_eq(seen, ["user://remote_media/posters/a.png", "user://remote_media/posters/b.png"], "poster_sides/a picture from either kind of browser spawns a poster")
+
+	(chips.get_node("subsonic") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "subsonic", "poster_sides/a chip is remembered for the Posters tab")
+	_ok(sbrowser.visible and not jbrowser.visible, "poster_sides/and shows that server alone")
+	# The book servers' chips switch the tab to them too (they were refused as sides nobody knows).
+	(view._posters_vbox.get_node("MediaSources").get_node("komga") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "komga", "poster_sides/the Komga chip switches the tab to Komga")
+	_ok(view._media_browsers.get("posters|komga").visible and not sbrowser.visible, "poster_sides/and shows its browser alone")
+	_eq(AppPrefs.media_side("videos"), "local", "poster_sides/the other tabs keep their own side")
+
+	# RomM: with it switched on (and no password: a basic sign-in is not kept after a restart) the tab has its chip, and its
+	# browser holds the live connection. It does not read its file again, which would drop that password.
+	var romm := RommConfig.new()
+	romm.enabled = true
+	romm.base_url = "http://127.0.0.1:9"
+	view.romm_config = romm
+	view.romm_art = RommArtCache.new()
+	_spawned.append(view.romm_art)
+	view._populate_posters_tab()
+	var rbrowser := view._media_browsers.get("posters|romm") as RommPosterBrowser
+	_ok(rbrowser != null and rbrowser.config == romm and rbrowser.art == view.romm_art,
+		"poster_sides/RomM switched on has a browser holding the live connection")
+	_ok(view._posters_vbox.get_node("MediaSources").get_node_or_null("romm") != null, "poster_sides/and a chip")
+	(view._posters_vbox.get_node("MediaSources").get_node("romm") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("posters"), "romm", "poster_sides/the RomM chip switches the tab to RomM")
+	_ok(rbrowser.visible, "poster_sides/and shows its browser")
+	var romm_seen: Array = []
+	view.spawn_poster_requested.connect(func(path: String) -> void: romm_seen.append(path))
+	rbrowser.poster_requested.emit("user://remote_media/posters/c.png")
+	_eq(romm_seen, ["user://remote_media/posters/c.png"], "poster_sides/a RomM cover spawns a poster")
+	view.romm_config = null
+	view._populate_posters_tab()
+	_ok(not view._media_browsers.has("posters|romm"), "poster_sides/without RomM its chip and browser are gone")
+
+	# A server switched off takes its chip and browser.
+	KomgaConfig.new().save_config()
+	view._populate_posters_tab()
+	_ok(not view._media_browsers.has("posters|komga") and view._posters_vbox.get_node("MediaSources").get_node_or_null("komga") == null,
+		"poster_sides/with Komga switched off its chip and browser are gone")
+
+	# The rows of a media server's browser.
+	var rows := MediaServerBrowser.new()
+	rows.kind = MediaServerBrowser.POSTER
+	var movie := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t", "Backdrop": "b"}}
+	var plain := {"server": "jellyfin", "id": "M2", "kind": "movie", "title": "Plain", "art": {"Primary": "t"}}
+	var none := {"server": "jellyfin", "id": "M3", "kind": "movie", "title": "None", "art": {}}
+	var album := {"server": "subsonic", "id": "al1", "kind": "album", "title": "First", "art": {"cover": "c"}}
+	var library := {"server": "jellyfin", "id": "L1", "kind": "library", "title": "Movies", "art": {"Primary": "t"}}
+	_ok(rows.can_spawn(movie) and rows.can_spawn(plain) and rows.can_spawn(album), "poster_sides/an item with a picture can be hung")
+	_ok(not rows.can_spawn(none) and not rows.can_spawn(library), "poster_sides/one with none, or a library, cannot")
+	var row := rows._build_row()
+	var main := row.get_node("Main") as MarqueeButton
+	var first := row.get_node("Stream") as Button
+	var second := row.get_node("Keep") as Button
+	rows._bind_poster_buttons(movie, main, first, second, false)
+	_ok(first.visible and second.visible and first.text == String.chr(MenuIcons.POSTER) and second.text == String.chr(MenuIcons.BACKDROP),
+		"poster_sides/a film with a backdrop has a poster button and a backdrop button")
+	rows._bind_poster_buttons(plain, main, first, second, false)
+	_ok(first.visible and not second.visible, "poster_sides/one without a backdrop has the poster button only")
+	rows._bind_poster_buttons(none, main, first, second, false)
+	_ok(not first.visible and not second.visible, "poster_sides/and one with no picture has neither")
+	rows._bind_poster_buttons(album, main, first, second, false)
+	_eq(first.pressed.get_connections().size() + main.pressed.get_connections().size(), 2, "poster_sides/pressing an album hangs its cover from the button and the title")
+	rows._bind_poster_buttons(movie, main, first, second, true)
+	_ok(first.disabled and second.disabled, "poster_sides/a picture on its way disables its buttons")
+	rows.free()
+	row.free()
+
+	for stale: Variant in view._media_browsers.values():
+		if is_instance_valid(stale):
+			(stale as Node).queue_free()
+	AppPrefs.media_sides = was
+	AppPrefs.save_prefs()
+	for i in paths.size():
+		_restore_file(str(paths[i]), saved[i])
+
+
+# ── media_sides/ — the Videos, DVDs, Cassettes and CDs tabs and a media server ──
+
+## With Jellyfin (and, for music, Subsonic) set up each of the four tabs has a row of chips under the
+## media's own: the folder, and each server that suits it. Each side has the tab to itself.
+func _group_media_sides() -> void:
+	if not _wanted("media_sides/"):
+		return
+	var jf_path := JellyfinConfig.config_path()
+	var sb_path := SubsonicConfig.config_path()
+	var jf_saved: Variant = _snapshot_file(jf_path)
+	var sb_saved: Variant = _snapshot_file(sb_path)
+	var was: Dictionary = AppPrefs.media_sides.duplicate()
+	AppPrefs.media_sides = {}
+	JellyfinConfig.new().save_config()
+	SubsonicConfig.new().save_config()
+	var holder := Control.new()
+	holder.size = Vector2(800, 900)
+	add_child(holder)
+	_spawned.append(holder)
+	var view := SpawnMenuSpawnView.new()
+	_spawned.append(view)
+	view._videos_vbox = VBoxContainer.new()
+	view._cds_vbox = VBoxContainer.new()
+	view._records_vbox = VBoxContainer.new()
+	holder.add_child(view._videos_vbox)
+	holder.add_child(view._cds_vbox)
+	holder.add_child(view._records_vbox)
+
+	# Not set up: the folder's list alone, as it was.
+	view._populate_videos_tab()
+	view._populate_cds_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaSources") == null and view._cds_vbox.get_node_or_null("MediaSources") == null
+		and view._media_browsers.is_empty(), "media_sides/with no server set up there are no chips and no browser")
+
+	# Jellyfin set up (nothing listens): Videos has two chips, the folder's on.
+	var jf := JellyfinConfig.new()
+	jf.enabled = true
+	jf.base_url = "http://127.0.0.1:9"
+	jf.access_token = "tok"
+	jf.user_id = "u"
+	jf.save_config()
+	view._populate_videos_tab()
+	var chips := view._videos_vbox.get_node_or_null("MediaSources")
+	_ok(chips != null and chips.get_child_count() == 2 and (chips.get_node("local") as Button).button_pressed
+		and chips.get_node_or_null("jellyfin") != null, "media_sides/with Jellyfin set up Videos has the folder's chip and its own")
+	var browser := view._media_browsers.get("videos|jellyfin") as MediaServerBrowser
+	_ok(browser != null and not browser.visible and browser.get_parent() == view._videos_vbox,
+		"media_sides/its browser is in the tree but hidden on the folder's side, for a download to carry on")
+	_eq(browser.kind, MediaSplitter.VHS, "media_sides/Videos' browser makes tapes")
+	(chips.get_node("jellyfin") as Button).pressed.emit()
+	for f in 3:
+		await get_tree().process_frame
+	_eq(AppPrefs.media_side("videos"), "jellyfin", "media_sides/the Jellyfin chip is remembered for that tab")
+	_ok(browser.visible and view._media_browsers.get("videos|jellyfin") == browser, "media_sides/and shows the same browser")
+	_eq(AppPrefs.media_side("dvds"), "local", "media_sides/another tab keeps its own side")
+
+	# Music: Subsonic is a side there and nowhere else.
+	view._populate_cds_tab()
+	chips = view._cds_vbox.get_node_or_null("MediaSources")
+	_ok(chips != null and chips.get_child_count() == 2 and chips.get_node_or_null("subsonic") == null,
+		"media_sides/Subsonic set up or not, it is no side of a video tab, and not yet of the CDs while not set up")
+	var sb := SubsonicConfig.new()
+	sb.enabled = true
+	sb.base_url = "http://127.0.0.1:9"
+	sb.username = "u"
+	sb.salt = "s"
+	sb.token = "t"
+	sb.save_config()
+	view._populate_cds_tab()
+	view._populate_videos_tab()
+	chips = view._cds_vbox.get_node_or_null("MediaSources")
+	_eq(chips.get_child_count() if chips != null else -1, 3, "media_sides/with Subsonic set up the CDs tab has three chips")
+	_eq(view._videos_vbox.get_node("MediaSources").get_child_count(), 2, "media_sides/and Videos still two")
+	_eq(view._media_browsers.get("cds|subsonic").kind, MediaSplitter.CD, "media_sides/the CD tab's Subsonic browser makes CDs")
+	view._populate_records_tab()
+	chips = view._records_vbox.get_node_or_null("MediaSources")
+	_eq(chips.get_child_count() if chips != null else -1, 3, "media_sides/the Records tab has the folder, Jellyfin and Subsonic too")
+	_eq(view._media_browsers.get("records|subsonic").kind, MediaSplitter.RECORD, "media_sides/the Records tab's Subsonic browser makes LPs")
+
+	# A server switched off loses its chip and its browser, and the tab shows the folder.
+	JellyfinConfig.new().save_config()
+	view._populate_videos_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaSources") == null and not view._media_browsers.has("videos|jellyfin"),
+		"media_sides/with Jellyfin switched off its chip and browser are gone")
+
+	# What a streamed title becomes on each tab.
+	var seen: Array = []
+	view.spawn_video_requested.connect(func(p: String) -> void: seen.append(["video", p]))
+	view.spawn_media_case_requested.connect(func(k: String, p: String) -> void: seen.append([k, p]))
+	view.spawn_cassette_requested.connect(func(p: String) -> void: seen.append(["cassette", p]))
+	view.spawn_record_requested.connect(func(p: String) -> void: seen.append(["record", p]))
+	var carriers := [{"path": "a.m3u"}, {"path": "b.m3u"}]
+	view._on_media_carriers(MediaSplitter.VHS, carriers)
+	view._on_media_carriers(MediaSplitter.DVD, [{"path": "d.m3u"}])
+	view._on_media_carriers(MediaSplitter.CD, [{"path": "c.m3u"}])
+	view._on_media_carriers(MediaSplitter.CASSETTE, [{"path": "t.m3u"}])
+	view._on_media_carriers(MediaSplitter.RECORD, [{"path": "r1.m3u"}, {"path": "r2.m3u"}])
+	_eq(seen, [["video", "a.m3u"], ["video", "b.m3u"], ["dvd", "d.m3u"], ["cd", "c.m3u"], ["cassette", "t.m3u"],
+		["record", "r1.m3u"], ["record", "r2.m3u"]],
+		"media_sides/a tape per carrier; a DVD and a CD in their cases; a cassette; an LP each, loose")
+
+	# A season of DVDs is a boxed set in one case; seven are two boxes. Tapes stay loose.
+	var sets: Array = []
+	view.spawn_media_set_requested.connect(func(k: String, p: PackedStringArray, l: String) -> void: sets.append([k, Array(p), l]))
+	seen.clear()
+	var three: Array = []
+	for i in 3:
+		three.append({"path": "d%d.m3u" % i, "set_title": "Show - Season 1"})
+	view._on_media_carriers(MediaSplitter.DVD, three)
+	var seven: Array = []
+	for i in 7:
+		seven.append({"path": "s%d.m3u" % i, "set_title": "Big"})
+	view._on_media_carriers(MediaSplitter.DVD, seven)
+	view._on_media_carriers(MediaSplitter.VHS, three)
+	_eq(sets.map(func(r: Array) -> Array: return [r[0], (r[1] as Array).size(), r[2]]),
+		[["dvd", 3, "Show - Season 1"], ["dvd", 4, "Big (Box 1 of 2)"], ["dvd", 3, "Big (Box 2 of 2)"]],
+		"media_sides/discs of a set share a case, seven are two boxes")
+	_eq(seen.size(), 3, "media_sides/and tapes of a set are loose, one each (and no disc went out singly)")
+
+	# Switched on with no sign-in: no chip, but the tab says why. Signing in is seen when the tab is shown again.
+	var half := JellyfinConfig.new()
+	half.enabled = true
+	half.base_url = "http://127.0.0.1:9"
+	half.save_config()
+	view._populate_videos_tab()
+	_ok(view._videos_vbox.get_node_or_null("MediaHint") != null and view._videos_vbox.get_node_or_null("MediaSources") == null,
+		"media_sides/Jellyfin on but not signed in: a hint says so and there is no chip")
+	half.access_token = "tok"
+	half.user_id = "u"
+	half.save_config()
+	view._refresh_media_sides()
+	_ok(view._videos_vbox.get_node_or_null("MediaHint") == null and view._videos_vbox.get_node_or_null("MediaSources") != null
+		and view._videos_vbox.get_node("MediaSources").get_node_or_null("jellyfin") != null,
+		"media_sides/signing in in OPTIONS shows the chip when the tab is next shown, with no tab change")
+	JellyfinConfig.new().save_config()
+
+	# Prefs: a side nobody knows is the folder.
+	AppPrefs.media_sides = {"videos": "plex"}
+	_eq(AppPrefs.media_side("videos"), "local", "media_sides/a side nobody knows is the folder")
+	for stale: Variant in view._media_browsers.values():
+		if is_instance_valid(stale):
+			(stale as Node).queue_free()
+	AppPrefs.media_sides = was
+	AppPrefs.save_prefs()
+	_restore_file(jf_path, jf_saved)
+	_restore_file(sb_path, sb_saved)
 
 
 # ── media_tiles/ — a medium is a tile, named by a token of its own ────────────

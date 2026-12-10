@@ -38,6 +38,8 @@ signal spawn_dvd_requested(dvd_path: String)
 signal spawn_cd_requested(album_path: String)
 ## A music CD ("cd") or a DVD ("dvd") in its case, the disc inside (its row's case button, left of the name).
 signal spawn_media_case_requested(kind: String, media_path: String)
+## A boxed set of discs (a season, a multi-disc album) in one case: their manifests, in order, and the set's title.
+signal spawn_media_set_requested(kind: String, media_paths: PackedStringArray, label: String)
 signal spawn_cassette_requested(album_path: String)
 signal spawn_record_requested(album_path: String)
 signal default_core_changed(systemid: String, core_name: String)
@@ -650,6 +652,7 @@ func _can_pay() -> bool:
 func _on_visibility_changed() -> void:
 	if _can_pay():
 		_flush_owed()
+		_refresh_media_sides()
 
 
 func _flush_owed() -> void:
@@ -3406,7 +3409,212 @@ func _populate_books_tab() -> void:
 		("the books folder, a server on the other chips" if two_sides else "the books folder")))
 
 
+## The Videos / DVDs / Cassettes / CDs tabs when a media server is set up (OPTIONS > Connectors):
+## a row of chips (On this device | Jellyfin | Subsonic) picks the side, as the Books tab does for
+## Kavita and Komga. A browser is kept in the tree on either side, hidden when not showing, so a
+## download carries on; with no server set up the tab is its folder alone, as it was.
+## `local` fills the folder's list (it clears the tab's box first).
+var _media_browsers: Dictionary = {}
+
+
+func _media_servers(kind: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{"side": "jellyfin", "name": "Jellyfin", "mark": MenuIcons.jellyfin_mark(),
+		"config": JellyfinConfig.new()}]
+	# Subsonic is music only; the Posters tab takes its covers too.
+	if RemoteDownloads.is_audio(kind) or kind == MediaServerBrowser.POSTER:
+		out.append({"side": "subsonic", "name": "Subsonic", "mark": MenuIcons.navidrome_mark(),
+			"config": SubsonicConfig.new()})
+	# The Posters tab also takes the comic and book servers' covers (their own browsers, in poster mode).
+	if kind == MediaServerBrowser.POSTER:
+		for book_server: Dictionary in _book_servers():
+			out.append({"side": str(book_server.source), "name": book_server.name, "mark": book_server.mark,
+				"config": book_server.config, "script": book_server.script})
+		# RomM's game covers: the live connection (its password is not kept on disk, so it is never reloaded here) and the
+		# synced indexes; a switch and an address are all it needs, covers are served with no sign-in.
+		if romm_config != null:
+			out.append({"side": "romm", "name": "RomM", "mark": MenuIcons.romm_mark(), "config": romm_config,
+				"script": "res://Scripts/UI/spawn_menu/romm_poster_browser.gd", "live": true})
+	return out
+
+
+## What each media tab last showed of the servers (which were set up): "tab" -> "jellyfin,subsonic".
+var _media_sig: Dictionary = {}
+
+
+## The servers of `kind` that are set up (OPTIONS > Connectors), read from their files afresh.
+func _servers_set_up(kind: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for server: Dictionary in _media_servers(kind):
+		if bool(server.get("live", false)):
+			if _romm_shown():
+				out.append(server)
+			continue
+		server.config.load_config()
+		if server.config.is_configured():
+			out.append(server)
+	return out
+
+
+func _media_signature(kind: String) -> String:
+	var names: Array[String] = []
+	for server: Dictionary in _servers_set_up(kind):
+		names.append(str(server.side))
+	return ",".join(names)
+
+
+## The tab is on screen again (the player was in OPTIONS): a server switched on or off there is not seen by a tab that is
+## already the one showing (tab_changed does not fire for it), so each media tab whose servers changed is built again. Only
+## then: a rebuild lists the folder again.
+func _refresh_media_sides() -> void:
+	for row: Array in [["videos", MediaSplitter.VHS, _populate_videos_tab], ["dvds", MediaSplitter.DVD, _populate_dvds_tab],
+			["cds", MediaSplitter.CD, _populate_cds_tab], ["cassettes", MediaSplitter.CASSETTE, _populate_tapes_tab],
+			["records", MediaSplitter.RECORD, _populate_records_tab], ["posters", MediaServerBrowser.POSTER, _populate_posters_tab]]:
+		var sig := _media_signature(str(row[1]))
+		if _media_sig.get(str(row[0]), sig) != sig:
+			print("[SpawnView] %s: the servers set up changed (%s -> %s), the tab is built again" % [row[0], _media_sig[row[0]], sig])
+			(row[2] as Callable).call()
+
+
+func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: Callable) -> void:
+	if not vbox:
+		return
+	for key: Variant in _media_browsers:
+		var kept: Variant = _media_browsers[key]
+		if is_instance_valid(kept) and (kept as Node).get_parent() == vbox:
+			vbox.remove_child(kept as Node)
+	# Out now, not at the frame's end: the new row takes the name.
+	var old_chips := vbox.get_node_or_null("MediaSources")
+	if old_chips != null:
+		vbox.remove_child(old_chips)
+		old_chips.queue_free()
+	var old_hint := vbox.get_node_or_null("MediaHint")
+	if old_hint != null:
+		vbox.remove_child(old_hint)
+		old_hint.queue_free()
+	var sides: Array[Dictionary] = _servers_set_up(kind)
+	_media_sig[tab] = _media_signature(kind)
+	# Switched on but with nothing to sign in with: the server would silently not appear, so say why.
+	var unsigned: Array[String] = []
+	for server: Dictionary in _media_servers(kind):
+		if bool(server.get("live", false)):
+			continue
+		server.config.load_config()
+		if bool(server.config.enabled) and not server.config.is_configured():
+			unsigned.append(str(server.name))
+			print("[SpawnView] %s: %s is switched on but has no sign-in (server %s, token %s)" % [tab, server.name,
+				"set" if not str(server.config.base_url).is_empty() else "empty", "set" if server.config.is_configured() else "empty"])
+	var hint: Control = null
+	if not unsigned.is_empty():
+		hint = MenuStyle.hint("%s switched on but not signed in: OPTIONS > Connectors, enter the server and sign in." % " and ".join(unsigned))
+		hint.name = "MediaHint"
+	var shown_side := AppPrefs.MEDIA_SIDE_LOCAL
+	for server: Dictionary in sides:
+		if AppPrefs.media_side(tab) == str(server.side):
+			shown_side = str(server.side)
+	if shown_side == AppPrefs.MEDIA_SIDE_LOCAL:
+		local.call()
+	else:
+		_clear_vbox(vbox)
+	if hint != null:
+		vbox.add_child(hint)
+		vbox.move_child(hint, 0)
+	# A server no longer set up: a browser kept from when it was is let go (out of the tree as the rest were).
+	var live: Array[String] = []
+	for server: Dictionary in sides:
+		live.append("%s|%s" % [tab, server.side])
+	for key: Variant in _media_browsers.keys():
+		if str(key).begins_with(tab + "|") and not live.has(str(key)):
+			var stale: Variant = _media_browsers[key]
+			if is_instance_valid(stale):
+				(stale as Node).queue_free()
+			_media_browsers.erase(key)
+	if sides.is_empty():
+		return
+	var chips := HBoxContainer.new()
+	chips.name = "MediaSources"
+	chips.add_theme_constant_override("separation", int(MenuTheme.metric(&"gap")))
+	var chip_rows: Array = [[AppPrefs.MEDIA_SIDE_LOCAL, "On this device", null]]
+	for server: Dictionary in sides:
+		chip_rows.append([server.side, server.name, server.get("mark")])
+	for side: Array in chip_rows:
+		var chip := ChipBar.plain_chip(str(side[1]), side[2] as Texture2D, true)
+		chip.name = str(side[0])
+		chip.set_pressed_no_signal(str(side[0]) == shown_side)
+		chip.pressed.connect(func() -> void:
+			if AppPrefs.media_side(tab) == str(side[0]):
+				chip.set_pressed_no_signal(true)
+				return
+			AppPrefs.set_media_side(tab, str(side[0]))
+			_populate_media_tab.call_deferred(vbox, tab, kind, local))
+		chips.add_child(chip)
+	vbox.add_child(chips)
+	vbox.move_child(chips, 0)
+	if hint != null:
+		vbox.move_child(hint, 0)
+	for server: Dictionary in sides:
+		var key := "%s|%s" % [tab, server.side]
+		var on_it := str(server.side) == shown_side
+		var browser: Node = _media_browsers.get(key) as Node
+		if not is_instance_valid(browser):
+			if server.has("script"):
+				# Kavita / Komga on the Posters tab: the Books tab's browser, in poster mode.
+				browser = (load(str(server.script)) as GDScript).new() as Node
+				browser.set("poster_mode", true)
+				if bool(server.get("live", false)):
+					browser.set("config", romm_config)
+					browser.set("art", romm_art)
+				browser.connect("poster_requested", spawn_poster_requested.emit)
+				browser.set("shown", on_it)
+			else:
+				var typed := MediaServerBrowser.new()
+				typed.server = str(server.side)
+				typed.kind = kind
+				typed.shown = on_it
+				typed.carriers_requested.connect(_on_media_carriers)
+				typed.poster_requested.connect(spawn_poster_requested.emit)
+				browser = typed
+			_media_browsers[key] = browser
+			vbox.add_child(browser)
+		else:
+			browser.set("shown", on_it)
+			vbox.add_child(browser)
+			browser.call("refresh")
+	print("[SpawnView] %s: %s" % [tab, "the folder" if shown_side == AppPrefs.MEDIA_SIDE_LOCAL else shown_side.capitalize() + "'s side"])
+
+
+## A title streamed from a server: each carrier of it (a film is one, a season several) is spawned
+## as the tab's object. The manifest is the carrier's file, so everything after is as for a local one.
+func _on_media_carriers(kind: String, carriers: Array) -> void:
+	# Discs of a set share a case (a box each when there are more than one holds).
+	if MediaSets.capacity(kind) > 0 and carriers.size() > 1:
+		var boxes := MediaSets.boxes(kind, carriers)
+		for i in boxes.size():
+			var paths := PackedStringArray()
+			for carrier: Dictionary in boxes[i]:
+				paths.append(str(carrier.path))
+			var title := MediaSets.box_title(str((boxes[i][0] as Dictionary).get("set_title", "")), i + 1, boxes.size())
+			spawn_media_set_requested.emit(kind, paths, title)
+		return
+	for carrier: Dictionary in carriers:
+		var path := str(carrier.path)
+		match kind:
+			MediaSplitter.VHS:
+				spawn_video_requested.emit(path)
+			MediaSplitter.DVD:
+				spawn_media_case_requested.emit("dvd", path)
+			MediaSplitter.CD:
+				spawn_media_case_requested.emit("cd", path)
+			MediaSplitter.CASSETTE:
+				spawn_cassette_requested.emit(path)
+			MediaSplitter.RECORD:
+				spawn_record_requested.emit(path)
+
+
 func _populate_videos_tab() -> void:
+	_populate_media_tab(_videos_vbox, "videos", MediaSplitter.VHS, _populate_videos_local)
+
+
+func _populate_videos_local() -> void:
 	if not _videos_vbox:
 		return
 	_clear_vbox(_videos_vbox)
@@ -3424,6 +3632,10 @@ func _populate_videos_tab() -> void:
 
 
 func _populate_dvds_tab() -> void:
+	_populate_media_tab(_dvds_vbox, "dvds", MediaSplitter.DVD, _populate_dvds_local)
+
+
+func _populate_dvds_local() -> void:
 	if not _dvds_vbox:
 		return
 	_clear_vbox(_dvds_vbox)
@@ -3441,15 +3653,18 @@ func _populate_dvds_tab() -> void:
 
 
 func _populate_cds_tab() -> void:
-	_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd", MediaTokens.CD)
+	_populate_media_tab(_cds_vbox, "cds", MediaSplitter.CD, func() -> void:
+		_populate_music_vbox(_cds_vbox, "💿", spawn_cd_requested, "cd", MediaTokens.CD))
 
 
 func _populate_tapes_tab() -> void:
-	_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested, "", MediaTokens.CASSETTE)
+	_populate_media_tab(_tapes_vbox, "cassettes", MediaSplitter.CASSETTE, func() -> void:
+		_populate_music_vbox(_tapes_vbox, "🎵", spawn_cassette_requested, "", MediaTokens.CASSETTE))
 
 
 func _populate_records_tab() -> void:
-	_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested, "", MediaTokens.RECORD)
+	_populate_media_tab(_records_vbox, "records", MediaSplitter.RECORD, func() -> void:
+		_populate_music_vbox(_records_vbox, "🎶", spawn_record_requested, "", MediaTokens.RECORD))
 
 
 ## Shared list builder for the CDs / Tapes / Records tabs — all three list the same
@@ -6474,7 +6689,13 @@ static func _fit_within(img: Image, box: Vector2i) -> void:
 		Image.INTERPOLATE_LANCZOS)
 
 
+## The Posters tab: the posters folder, and a side for each server set up (Jellyfin, Subsonic, Kavita, Komga),
+## whose pictures a row hangs as a poster (the media tabs' chips; `MediaServerBrowser.POSTER`).
 func _populate_posters_tab() -> void:
+	_populate_media_tab(_posters_vbox, "posters", MediaServerBrowser.POSTER, _populate_posters_local)
+
+
+func _populate_posters_local() -> void:
 	if not _posters_vbox:
 		return
 	_clear_vbox(_posters_vbox)
