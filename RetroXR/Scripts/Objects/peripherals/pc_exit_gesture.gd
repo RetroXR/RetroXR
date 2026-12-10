@@ -1,12 +1,12 @@
 ## PcExitGesture — how a player lets go of a PC that has their keyboard and mouse.
 ##
 ## While a PC owns the real keyboard (PcCapture) every key is the machine's, F3 included (a DOS shell recalls its last command with it),
-## so a TAP of the toggle keys a controller or a handheld uses (ScrollLockCapture: F3 / Scroll Lock) is not the way out. Scroll Lock,
-## the key that grabs and lets go everywhere else (its lamp shows the capture), is the way out HELD. Two ways out, both on by default
+## so a TAP of the toggle keys a controller or a handheld uses (ScrollLockCapture: F3 / Scroll Lock) cannot be the way out: the PC wants
+## them. The same keys HELD are. Two ways out, both on by default
 ## and both switchable (Options > Desktop):
 ##
-##   * HOLD SCROLL LOCK for HOLD_SECONDS, with the ring round the crosshair the long grab draws. A QUICK
-##     tap of Scroll Lock is a plain Scroll Lock for the PC: it is held back until the key comes up (or the hold
+##   * HOLD F3 or SCROLL LOCK (the keys that toggle a controller's capture) for HOLD_SECONDS, with the ring round the crosshair the long grab draws. A QUICK
+##     tap of either is that key for the PC: it is held back until the key comes up (or the hold
 ##     completes), and then sent as a press that lasts TAP_SECONDS, so the core sees it.
 ##   * A CHORD, the way a virtual machine lets go: Ctrl+Alt (or Right Ctrl on its own, the
 ##     VirtualBox host key) PRESSED AND LET GO WITH NOTHING TYPED BETWEEN. A third key while they
@@ -35,6 +35,7 @@ var hold_enabled := true
 var chord: int = Chord.CTRL_ALT
 
 var _f3 := false
+var _f3_code := 0
 var _f3_t := 0.0
 var _f3_done := false
 
@@ -53,7 +54,11 @@ static func chord_from_name(chord_name: String) -> int:
 
 ## One key transition (never an auto-repeat). `right` is the key's right-hand location.
 func key(keycode: int, pressed: bool, right := false) -> int:
-	if keycode == KEY_SCROLLLOCK and hold_enabled:
+	if (keycode == KEY_SCROLLLOCK or keycode == KEY_F3) and hold_enabled:
+		# The two keys a controller's capture toggles on (ScrollLockCapture). One at a time: a second is the PC's.
+		if _f3 and keycode != _f3_code:
+			return Out.FORWARD
+		_f3_code = keycode
 		return _f3_key(pressed)
 	if keycode == KEY_CTRL or keycode == KEY_ALT:
 		return _modifier(keycode, pressed, right)

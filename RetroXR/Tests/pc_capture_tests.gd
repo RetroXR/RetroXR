@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 165
+const EXPECTED_CASES := 166
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -190,11 +190,13 @@ func _group_gesture() -> void:
 	_eq(g.update(0.6), O.EXIT, "gesture/past a second of Scroll Lock lets go")
 	_eq(g.update(0.5), O.FORWARD, "gesture/it lets go once, not every frame after")
 	_eq(_key(g, KEY_SCROLLLOCK, false), O.SWALLOW, "gesture/the Scroll Lock that let go is not also typed")
-	# F3 is always the PC's own key.
+	# F3 is a toggle key of the controllers too: the same hold lets go, and a tap is the PC's F3.
 	g = PcExitGesture.new()
-	_eq(_key(g, KEY_F3, true), O.FORWARD, "gesture/F3 down reaches the PC")
-	_eq(g.progress(), 0.0, "gesture/F3 draws no ring")
-	_eq(_key(g, KEY_F3, false), O.FORWARD, "gesture/F3 up reaches the PC too")
+	_eq(_key(g, KEY_F3, true), O.SWALLOW, "gesture/F3 down is held back like Scroll Lock")
+	_eq(_key(g, KEY_F3, false), O.TAP, "gesture/a quick F3 is the PC's own")
+	_key(g, KEY_F3, true)
+	_eq(g.update(1.1), O.EXIT, "gesture/a held F3 lets go")
+	_eq(_key(g, KEY_SCROLLLOCK, true), O.FORWARD, "gesture/a second toggle key while one is held is the PC's")
 	g = PcExitGesture.new()
 	# Off: Scroll Lock is just a key.
 	g.hold_enabled = false

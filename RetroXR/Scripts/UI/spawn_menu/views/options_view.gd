@@ -521,17 +521,17 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		)
 
 		# A PC (DOS, Windows) takes the real keyboard and mouse when its keyboard or mouse is grabbed,
-		# and is let go with Scroll Lock held or a Ctrl+Alt chord (PcCapture). Read when a capture starts.
+		# and is let go with F3 or Scroll Lock held or a Ctrl+Alt chord (PcCapture). Read when a capture starts.
 		_toggle_row(vbox, "PC Takes Keyboard and Mouse on Grab", AppPrefs.pc_auto_capture,
 			func(on: bool) -> void:
 				AppPrefs.pc_auto_capture = on
 				AppPrefs.save_prefs()
 		, Callable(), 68,
 			"Grabbing a PC's keyboard or mouse gives it every key and the mouse; off, F3 or Scroll Lock does it.")
-		_toggle_row(vbox, "Hold Scroll Lock to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
+		_toggle_row(vbox, "Hold F3 or Scroll Lock to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
 			AppPrefs.pc_exit_hold = on
 			AppPrefs.save_prefs()
-		, Callable(), 68, "Hold Scroll Lock for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own Scroll Lock; F3 is always the PC's.")
+		, Callable(), 68, "Hold F3 or Scroll Lock for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own key.")
 		_toggle_row(vbox, "Mouse Moves on the Desk", AppPrefs.pc_mouse_desk_travel, func(on: bool) -> void:
 			AppPrefs.pc_mouse_desk_travel = on
 			AppPrefs.save_prefs()
