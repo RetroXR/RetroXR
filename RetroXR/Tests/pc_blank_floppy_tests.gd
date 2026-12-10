@@ -10,7 +10,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_blank_floppy_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 40
+const EXPECTED_CASES := 47
 
 
 func _ready() -> void:
@@ -21,6 +21,7 @@ func _ready() -> void:
 	_group_image()
 	_group_files()
 	_group_menu()
+	await _group_picture()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -106,3 +107,53 @@ func _wipe(dir: String) -> void:
 	for f in d.get_files():
 		d.remove(f)
 	DirAccess.remove_absolute(dir)
+
+
+## A menu tile's picture (and its standing model) is a disk BUILT FOR LOOKING AT: nothing is written into the player's ROM
+## folder and nothing lands in the room or a hand. (It once did both, on every menu open: the picture baker asked the spawn
+## token for its thing, and the token made a real disk and spawned it.)
+func _group_picture() -> void:
+	var rom_dir := BlankFloppy.folder_for("dos")
+	var before := _blank_files(rom_dir)
+	var scene_before := SceneManager.current_scene_id
+	SceneManager.current_scene_id = "test"
+	var ctl := Node3D.new()
+	ctl.position = Vector3(0, 1.2, 0)
+	ctl.name = "SpawnMenuController"
+	ctl.set_script(load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	var menu_viewport := (load("res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn") as PackedScene).instantiate() as XRToolsViewport2DIn3D
+	menu_viewport.name = "SpawnMenuViewport"
+	menu_viewport.scene = load("res://Scenes/UI/spawn_menu.tscn")
+	ctl.add_child(menu_viewport)
+	add_child(ctl)
+	for i in 4:
+		await get_tree().process_frame
+	var carts_before := get_tree().get_nodes_in_group("cartridges").size()
+	for kind: String in BlankFloppy.kinds():
+		var thing := await ctl.call("build_for_picture", BlankFloppy.token(kind, "dos")) as Node3D
+		_ok(thing != null, "picture/%s has a thing to take a picture of" % kind)
+		if thing != null:
+			var made := (thing as RetroCartridge).rom_path if thing is RetroCartridge else ""
+			_ok(made.begins_with(ProjectSettings.globalize_path(BlankFloppy.PICTURE_DIR)) and FileAccess.file_exists(made),
+				"picture/%s is a disk from the scratch folder (%s)" % [kind, made])
+			_ok(not thing.is_inside_tree(), "picture/and it is not put in the room")
+			thing.free()
+	var after := _blank_files(rom_dir)
+	var fresh: Array[String] = []
+	for f in after:
+		if not before.has(f):
+			fresh.append(f)
+	_eq(fresh, [] as Array[String], "picture/no disk is written into the ROM folder")
+	for f in fresh:
+		DirAccess.remove_absolute(rom_dir.path_join(f))
+	SceneManager.current_scene_id = scene_before
+	ctl.queue_free()
+	await get_tree().process_frame
+
+
+func _blank_files(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(dir):
+		if f.begins_with("Blank") and f.to_lower().ends_with(".img"):
+			out.append(f)
+	return out

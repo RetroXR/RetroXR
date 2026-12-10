@@ -1721,6 +1721,14 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			return
 		# A new formatted floppy: the image is written into the system's ROM folder (never over a file) and spawned as that disk.
 		SpawnCatalog.TokenKind.PC_BLANK_FLOPPY:
+			# Asked for its PICTURE (a tile, or its standing model): a disk of the same shape from the scratch folder. Writing one
+			# into the ROM folder and putting it in the player's hand, as this once did on every menu open, is for a real spawn only.
+			if capture.is_valid():
+				var shown := BlankFloppy.picture_file(parsed["floppy"])
+				if shown.is_empty():
+					return
+				await _on_spawn_cartridge_requested(shown, shown.get_file().get_basename(), parsed["systemid"], {}, capture)
+				return
 			var blank := BlankFloppy.create_in(BlankFloppy.folder_for(parsed["systemid"]), parsed["floppy"])
 			if blank.is_empty():
 				Activity.note("Could Not Write The Floppy Image")
@@ -1895,7 +1903,7 @@ func build_for_picture(token: String) -> Node3D:
 
 
 func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemid := "",
-		options := {}) -> void:
+		options := {}, capture: Callable = Callable()) -> void:
 	# Simple mode: the game in its cabinet, put together (CabinetAssembly), not its bare board.
 	if AppPrefs.arcade_simple and CabinetAssembly.applies(systemid) and not rom_path.is_empty() \
 			and not NetworkManager.is_client():
@@ -1979,7 +1987,7 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	if MediaForm.has_rows(systemid):
 		print("[Media] %s spawns as a %s (%s)" % [rom_path.get_file(), cart.media_kind, systemid])
 	# A GD-ROM game spawns as its disc; its key chip has its own button on the game's row (_on_spawn_key_requested).
-	_place_spawned(cart, "disc" if is_disc else "cartridge")
+	_deliver(capture, "", cart, "disc" if is_disc else "cartridge")
 
 
 ## Simple mode: the cabinet built for the game, or the Morphing cabinet in the game's form, or for a NAOMI game the

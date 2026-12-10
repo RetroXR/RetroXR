@@ -19,6 +19,9 @@ const KINDS := {
 }
 const SECTOR := 512
 const EXTENSION := "img"
+## Where a picture-only disk lives, and what it is called (the cartridge shows its file name).
+const PICTURE_DIR := "user://menu_pictures"
+const PICTURE_NAMES := {"floppy35": "Blank floppy", "floppy525": "Blank 5.25 floppy"}
 
 
 static func kinds() -> Array[String]:
@@ -109,6 +112,27 @@ static func create_in(dir: String, kind: String) -> String:
 	f.store_buffer(bytes)
 	f.close()
 	print("[BlankFloppy] wrote %s (%d bytes)" % [path, bytes.size()])
+	return path
+
+
+## A disk of `kind` made only to be PICTURED (a menu tile's picture or its standing model, MenuThumbBaker): written once into the game's own
+## scratch folder, never the player's ROM folder, so looking at the menu makes no disk. "" for an unknown kind or when it cannot be written.
+static func picture_file(kind: String) -> String:
+	var bytes := image(kind)
+	if bytes.is_empty():
+		return ""
+	var dir := ProjectSettings.globalize_path(PICTURE_DIR)
+	if DirAccess.make_dir_recursive_absolute(dir) != OK:
+		push_warning("[BlankFloppy] cannot make %s for the menu's pictures" % dir)
+		return ""
+	var path := dir.path_join("%s.%s" % [PICTURE_NAMES.get(kind, kind), EXTENSION])
+	if not FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			push_warning("[BlankFloppy] cannot write %s (error %d)" % [path, FileAccess.get_open_error()])
+			return ""
+		f.store_buffer(bytes)
+		f.close()
 	return path
 
 
