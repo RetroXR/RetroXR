@@ -164,7 +164,6 @@ const JACK_MESHES := {
 	"ps2_keyboard": "res://Scenes/Objects/cables/ps2_jack_keyboard.res",
 	"ps2_mouse": "res://Scenes/Objects/cables/ps2_jack_mouse.res",
 }
-const COMPOSITE_JACK := "res://Scenes/Objects/cables/rca_jack.tscn"
 ## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
 const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
 
@@ -199,10 +198,6 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 		mi.mesh = _da15_mesh()
 		jack = mi
 		box = mi.mesh.get_aabb()
-	elif connector_id == "composite_out" and ResourceLoader.exists(COMPOSITE_JACK):
-		jack = (load(COMPOSITE_JACK) as PackedScene).instantiate() as Node3D
-		var rm := (jack as MeshInstance3D).mesh
-		box = rm.get_aabb() if rm != null else box
 	elif JACK_MESHES.has(connector_id) and ResourceLoader.exists(str(JACK_MESHES[connector_id])):
 		var mi := MeshInstance3D.new()
 		mi.mesh = load(str(JACK_MESHES[connector_id])) as Mesh

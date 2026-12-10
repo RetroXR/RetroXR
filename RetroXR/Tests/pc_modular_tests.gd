@@ -457,7 +457,7 @@ func _group_front() -> void:
 	# Connectors on the parts themselves.
 	var card := _part("video_s3_trio64")
 	_ok(card.find_child("Port_vga", true, false) != null, "ports/a video card shows its VGA socket out of the case")
-	_ok(card.find_child("Port_composite_out", true, false) != null, "ports/and its composite one")
+	_ok(card.find_child("Port_composite_out", true, false) == null, "ports/a computer has no composite jack")
 	var vga := card.find_child("Port_vga", true, false) as Node3D
 	_ok(vga != null and vga.is_visible_in_tree(), "ports/and it is drawn")
 	_ok(vga != null and vga.position.z < -PcPartLook.CARD_CONNECTOR_BACK, "ports/behind the card's bracket line, standing out of it")
