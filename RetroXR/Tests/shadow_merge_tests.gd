@@ -110,6 +110,13 @@ func _make_object() -> RigidBody3D:
 	_box(cart, "CartShell", 0.1, Vector3(0, 0.25, 0))
 	_box(cart, "CartBoard", 0.05, Vector3(0, 0.25, 0))
 	cart.add_to_group("spawned")
+	# The object's menu: top_level, standing in the world over the object (FloatingObjectPanel3D).
+	var menu := Node3D.new()
+	menu.name = "Menu"
+	menu.top_level = true
+	obj.add_child(menu)
+	_box(menu, "MenuScreen", 0.3, Vector3(0, 0.6, 0))
+	_box(menu, "MenuList", 0.1, Vector3(0, 0.6, 0.03))
 	obj.add_to_group("spawned")
 	return obj
 
@@ -139,6 +146,8 @@ func _run() -> void:
 	_ok(not obj.get_children().has(proxy), "proxy/it is an INTERNAL child: walkers and duplicate() never see it")
 	_eq(_verts(proxy.mesh), _verts(shell.mesh) + _verts(base.mesh) + _verts(cap.mesh),
 		"proxy/it holds the shell, the base and the small button cap, nothing else")
+	_ok((obj.get_node("Menu/MenuScreen") as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
+		"menu/a top_level node's meshes (the object's menu) stay out: they stand in the world, not on the body")
 	var off := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ok(shell.cast_shadow == off and base.cast_shadow == off and cap.cast_shadow == off,
 		"parts/merged parts cast nothing themselves")
@@ -162,6 +171,15 @@ func _run() -> void:
 		"bodies/a physics body inside the object (a plug) gets its own proxy, out of the object's")
 	_ok(not _proxies(obj.get_node("Cart")).is_empty(),
 		"objects/another spawned object inside this one (a seated cart) is merged on its own")
+
+	# A list popping out of the menu is no change to the object: nothing re-merges (a re-merge while it was
+	# open put the list in the machine's shadow mesh, and the menu rose clear of it).
+	var before_id := proxy.get_instance_id()
+	var popout := _box(obj.get_node("Menu"), "Popout", 0.1, Vector3(0, 0.7, 0.03))
+	await get_tree().create_timer(float(ShadowMerge.QUIET_MSEC + 300) / 1000.0).timeout
+	_ok(_main_proxy(obj) != null and _main_proxy(obj).get_instance_id() == before_id,
+		"menu/a mesh added under the menu does not re-merge the object")
+	popout.free()
 
 	# The kill switch puts every part back and takes every proxy away; on again rebuilds.
 	ShadowMerge.set_enabled(false)

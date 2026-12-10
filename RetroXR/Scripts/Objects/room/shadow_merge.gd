@@ -23,7 +23,8 @@
 ## door ... (by node name or script, see MOVER_WORDS) or under an animated track; see-through surfaces
 ## with depth and alpha-cut ones; skinned and blend-shape meshes; ropes (a VerletRope rebuilds its mesh
 ## every frame) and everything under one; parts already OFF or SHADOWS_ONLY. Another spawned object
-## inside this one (a seated cartridge) is its own object.
+## inside this one (a seated cartridge) is its own object. Nor anything under a top_level node that is no
+## body (an object's menu, its popout list, its HeldHint): it stands in the world, not on the body.
 ##
 ## Kept honest at run time: a part that is added, removed, hidden, shown or given another mesh re-merges
 ## its object; a part found to have MOVED on its body (a watchdog visits each object about once a second)
@@ -227,14 +228,25 @@ func _touch(id: int, why := "") -> void:
 			_why[id] = why
 
 
-## The spawned object a node belongs to: its nearest ancestor (or itself) in the "spawned" group.
+## The spawned object a node belongs to: its nearest ancestor (or itself) in the "spawned" group; null
+## under an off-body node first (its menu opening a list is no change to the object).
 func _owner_object(node: Node) -> Node3D:
 	var n := node
 	while n != null:
 		if n.is_in_group("spawned"):
 			return n as Node3D
+		if off_body(n):
+			return null
 		n = n.get_parent()
 	return null
+
+
+## A top_level node that is no physics body stands in the world, not on the body above it: an object's menu
+## (FloatingObjectPanel3D) and the list a dropdown pops out in front of it. Merged, a menu's popout quad
+## became the machine's shadow mesh where it stood, the menu measured that as the machine's top and rose
+## clear of it, 56 cm at a time (the owner, 2026-12-10: the VIC-20's menu "will sometimes jump up").
+static func off_body(node: Node) -> bool:
+	return node is Node3D and (node as Node3D).top_level and not (node is PhysicsBody3D)
 
 
 # ── merge / unmerge ────────────────────────────────────────────────────────────
@@ -305,7 +317,8 @@ func _merge(obj: Node3D) -> void:
 		var mover: bool = top[2]
 		var body: Node3D = top[3]
 		if node != obj:
-			if node.is_in_group("spawned") or node.has_meta(META_PROXY) or node.is_class("VerletRope"):
+			if node.is_in_group("spawned") or node.has_meta(META_PROXY) or node.is_class("VerletRope") \
+					or off_body(node):
 				continue
 			if node is PhysicsBody3D:
 				body = node as Node3D

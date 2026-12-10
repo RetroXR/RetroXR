@@ -976,7 +976,7 @@ or script) or an animated track, unless under 4 cm (`SMALL_MOVER`: a cap moves a
 surfaces; skinned and blend-shape meshes; ropes. A flat see-through decal (thinner than 1.5 mm) casts nothing.
 Identical objects share one proxy mesh. A part added, removed, hidden, shown or given another mesh
 re-merges its object; a watchdog visits each object about once a second and makes a part that moved on its body a
-mover for good. `shadow_merge_tests` (31).
+mover for good. Nothing under a top_level node that is no body is merged or re-merges its object (`off_body`): an object's menu and its dropdown's popout quad stand in the world. Merged, a popout open as a re-merge ran was baked into the machine's proxy at the list's height, the menu's once-a-second `_measure_subject` read the proxy as the machine's top and lifted the page 56 cm clear of it, until a re-merge with the list shut put it back (2026-12-10, the VIC-20's Tab menu "sometimes jumps up" as its Physical Keyboard list opens; desktop only, as ShadowMerge is). `shadow_merge_tests` (35).
 
 **A surface's geometry is a GPU read, and a read is a stall (2026-11-17).** `surface_get_arrays` goes to
 `MeshStorage::mesh_get_surface`, which `RD::buffer_get_data`s the vertex, attribute and index buffers, and each of
