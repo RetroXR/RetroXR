@@ -3458,8 +3458,8 @@ func _test_storage_lifecycle() -> void:
 	var kinds: Array = []
 	for storage: ConsoleStorage in sys._storages:
 		kinds.append(str(storage.name))
-	_eq(kinds, ["VmuStorage", "SegaCdStorage", "SaturnStorage", "ThreeDoStorage", "XboxStorage"],
-		"storage/five storages, in lifecycle order")
+	_eq(kinds, ["VmuStorage", "SegaCdStorage", "SaturnStorage", "ThreeDoStorage", "XboxStorage", "PcDiskStorage"],
+		"storage/six storages, in lifecycle order")
 	var staged_in_session: Array = []
 	for storage: ConsoleStorage in sys._storages:
 		if storage.stages_in_session():
