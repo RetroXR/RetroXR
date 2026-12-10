@@ -483,7 +483,6 @@ func _tiles() -> void:
 	_eq(pinned.get_child_count(), 0, "tiles/ and goes when the browser does")
 	pinned.queue_free()
 
-	DirAccess.remove_absolute(str(kept.path).get_base_dir())
 	holder.queue_free()
 
 	# A theme without tiles keeps the rows.

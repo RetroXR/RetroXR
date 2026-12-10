@@ -19,6 +19,17 @@ Added 2026-12-09. Books (Kavita, Komga) are `books.md`'s; this is the other half
 | mods | `ModApi.media_servers()` -> `ModMediaServers` |
 | netplay | `object_sync.gd`: `remote_manifest` (inline manifest, items only) |
 
+**What is kept where (2026-12-10): a thing the player can own goes in the library, a piece that means nothing alone is cache.**
+A playlist/manifest and its pictures (a tape, a disc, a cassette, a CD: they can be streamed assets, but the carrier is a
+file the player can rename, edit or delete) -> the videos / dvd / music folders, `RemoteDownloads.root_for` (a half-way
+"streams but is not in the folder" is what this rule rules out; only a manifest a PEER sent or a MOD made is under
+`user://remote_media/`, `RemoteMedia.ROOT`).
+A book or comic the player DOWNLOADED -> `<data root>/books/<Server> - <Name> [<id> <revision tag>].<ext>` (`MediaBrowser._book_path`;
+flat, because the Books tab lists that folder flat; no budget touches it). Cache (`user://`): a streamed book's pages
+(`pdf_cache/`), its saved shape (Komga), covers, and any book copy an EARLIER build downloaded into `kavita_cache/` /
+`komga_cache/` (still found there while it exists, since a saved room names it by path; the LRU budget only ever
+touches the cache folder).
+
 ## The one mechanism
 
 **An item is a scheme, resolved when it PLAYS, never a URL with a token in it.** `RemoteMedia.playable(path)`
