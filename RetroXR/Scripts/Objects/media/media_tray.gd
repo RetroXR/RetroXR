@@ -34,9 +34,15 @@ signal closed()
 ## the lid is open.
 @export var slot: XRToolsSnapZone
 ## Orientation of the disc relative to the well when seated (IDENTITY = as-authored).
-@export var media_local_basis: Basis = Basis.IDENTITY
+@export var media_local_basis: Basis = Basis.IDENTITY:
+	set(value):
+		media_local_basis = value
+		_sync_preview()
 ## Where the disc sits in the well, relative to the slot origin.
-@export var seat_offset: Vector3 = Vector3.ZERO
+@export var seat_offset: Vector3 = Vector3.ZERO:
+	set(value):
+		seat_offset = value
+		_sync_preview()
 ## Optional hinged lid to animate. Rotates `lid_open_deg` about its local X when open.
 @export var lid_pivot: Node3D
 @export var lid_open_deg: float = -110.0
@@ -49,6 +55,10 @@ signal closed()
 ## lid mesh swings. Null (default): disc stays fixed under `slot`, as before.
 @export var disc_lid_pivot: Node3D
 
+
+## On a seated medium: the desktop pointer reaches it through its host's own box
+## (InteractionResolver.resolve_desktop). A tape lies 18-30 mm inside the Datasette's box.
+const SEATED_IN_HOST := &"_seated_in_host"
 
 var _media: Node3D = null
 ## Which side of a two-sided medium (an LP) is up: 0 side A, 1 side B (MediaSide). The side the hand put down, or the
@@ -76,6 +86,7 @@ func _ready() -> void:
 		slot.add_child(_holder)
 	if slot:
 		slot.has_picked_up.connect(_on_slot_captured)
+	_apply_preview()
 	# Start closed: the well can't take or give a disc until the lid opens.
 	_apply_open(false, false)
 	set_process(disc_lid_pivot != null)
@@ -88,6 +99,23 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if disc_lid_pivot != null and slot != null:
 		slot.global_transform = disc_lid_pivot.global_transform * _slot_rest_offset
+
+
+## The ghost where _accept seats: the slot's origin, turned by media_local_basis, at
+## seat_offset, as MediaSlot offers its media. By the piece's grab point a C64 tape was
+## offered standing on its connector edge over the Datasette, and lay in the door on let-go.
+## Not on a tray whose media rides a door (disc_lid_pivot): it seats under the door, not the slot.
+func _sync_preview() -> void:
+	if is_node_ready():
+		_apply_preview()
+
+
+func _apply_preview() -> void:
+	if slot == null or disc_lid_pivot != null:
+		return
+	slot.preview_at_seat = true
+	slot.preview_basis = media_local_basis
+	slot.preview_offset = seat_offset
 
 
 func has_media() -> bool:
@@ -218,6 +246,7 @@ func _accept(media: Node3D, by_hand: bool = false, yaw: float = 0.0, side: int =
 		print("[MediaTray] %s: %s on side %s up (%s)" % [host.name if is_instance_valid(host) else "?", media.name,
 			TapeSides.side_name(seated_side), "by hand" if by_hand else "restored"])
 	media.transform = Transform3D(seat, seat_offset)
+	media.set_meta(SEATED_IN_HOST, true)
 	if is_instance_valid(host):
 		host.add_collision_exception_with(media)
 	if not media.picked_up.is_connected(_on_media_taken):
@@ -240,6 +269,7 @@ func _on_media_taken(media: Node3D) -> void:
 		(media as RigidBody3D).freeze_mode = _orig_freeze_mode
 	if "restore_freeze" in media:
 		media.restore_freeze = false
+	media.remove_meta(SEATED_IN_HOST)
 	_media = null
 	# Well is empty again — accept a new disc if the lid is still open.
 	_sync_gates()

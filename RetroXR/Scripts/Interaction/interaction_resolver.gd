@@ -48,6 +48,9 @@ const POINTER_BY_AREA := &"pointer_by_area"
 ## shell carved away in front of it, which is what every other case in the room
 ## already does.
 const ENCLOSURE_DEPTH := 0.005
+## How far inside its host's box a seated medium (MediaTray.SEATED_IN_HOST) is still
+## reached through it: a tape in the Datasette's door lies 18-30 mm behind the box.
+const SEATED_DEPTH := 0.04
 
 ## How near (degrees of view) the crosshair must pass to a control on the thing in the hand for
 ## it to count as "looked at", and the least that is in metres. A held object's own shell is hit
@@ -112,6 +115,10 @@ static func resolve_desktop(
 				found = target
 			elif _is_control(target) and not _is_control(found) \
 					and target.distance - found.distance <= ENCLOSURE_DEPTH:
+				return target
+			elif _seated_in(target, found) and target.distance - found.distance <= SEATED_DEPTH:
+				# A medium seated in the thing met first, which a hand may take (an open tray's
+				# disc, the Datasette's tape with its door up): the host's box is only round it.
 				return target
 			elif not _is_control(target) and target.action_node == found.action_node \
 					and target.distance - found.distance <= ENCLOSURE_DEPTH:
@@ -259,6 +266,16 @@ static func _accepts_pointer(node: Node3D, at: Vector3, ray_from: Vector3 = Vect
 	if node.has_method("accepts_pointer_at"):
 		return bool(node.call("accepts_pointer_at", at))
 	return true
+
+
+## True when `target` is a medium a tray seated inside `found`'s object, to be taken.
+static func _seated_in(target: InteractionTarget, found: InteractionTarget) -> bool:
+	if target.kind != InteractionTarget.KIND_PICKABLE or found.kind != InteractionTarget.KIND_PICKABLE:
+		return false
+	var media := target.action_node
+	var host := found.action_node
+	return is_instance_valid(media) and is_instance_valid(host) and media.has_meta(MediaTray.SEATED_IN_HOST) \
+		and host.is_ancestor_of(media)
 
 
 ## True when this collider belongs to something a socket is holding.

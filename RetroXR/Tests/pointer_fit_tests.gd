@@ -23,12 +23,14 @@
 ##             target it used to have would have taken it (the control);
 ##   seated/   a Controller Pak in a pad: its tongue is inside the pad, so a ray
 ##             at the pad over it is the pad's, and one at the pak is the pak's.
+##             A tape in a Datasette: offered where it seats, and taken through
+##             the deck's box with the door open; the deck's with it shut.
 extends "res://Tests/test_suite.gd"
 
 ## How many cases this file contains, NOT counting the guard below — it is
 ## checked before it has recorded itself. A case that never ran is not one that
 ## passed: bump this when adding cases.
-const EXPECTED_CASES := 340
+const EXPECTED_CASES := 348
 
 ## Close enough to call two boxes the same: a tenth of a millimeter.
 const TOLERANCE := 0.0001
@@ -144,6 +146,8 @@ func _ready() -> void:
 		await _test_resolver_dressed()
 	if _want("seated"):
 		await _test_seated_pak()
+		for deck_id: String in ["c64_datasette", "vic20_datasette"]:
+			await _test_seated_tape(deck_id)
 
 	if _only.is_empty():
 		_ok(_case_count() == EXPECTED_CASES, "suite/every case ran",
@@ -598,4 +602,63 @@ func _test_seated_pak() -> void:
 	port.drop_object()
 	pad.queue_free()
 	pak.queue_free()
+	await get_tree().process_frame
+
+
+## A tape in a Datasette's door lies inside the deck's own box. The ghost a held tape is
+## offered as is where it seats (it stood on its connector edge, by the piece's grab
+## point), and the desktop ray at it takes the tape with the door up (it took the deck)
+## and the deck with the door shut.
+func _test_seated_tape(deck_id: String) -> void:
+	var deck := (load("res://Scenes/Objects/expansion.tscn") as PackedScene).instantiate() as RetroExpansion
+	deck.expansion_id = deck_id
+	_spot += 1
+	deck.position = Vector3(float(_spot) * 3.0, 1.5, 0.0)
+	deck.freeze = true
+	add_child(deck)
+	var tape := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	tape.systemid = deck_id.get_slice("_", 0)
+	tape.rom_path = "/roms/%s/Game.tap" % tape.systemid
+	tape.freeze = true
+	tape.position = deck.position + Vector3(1.0, 0.0, 0.0)
+	add_child(tape)
+	await _settle(10)
+	var tray := deck.get("_tray") as MediaTray
+	if tray == null:
+		_ok(false, "seated/%s has a tray" % deck_id)
+		deck.queue_free()
+		tape.queue_free()
+		return
+	tray.set_open(true, false)
+	await _settle(4)
+	var ghost := tray.slot.preview_pose_for(tape, 1.0)
+	deck.restore_media_in_slot(tape)
+	await _settle(6)
+	var seat := tape.global_transform
+	var turned := rad_to_deg(Quaternion(ghost.basis.orthonormalized()).angle_to(Quaternion(seat.basis.orthonormalized())))
+	_ok(ghost.origin.distance_to(seat.origin) < 0.001 and turned < 1.0,
+		"seated/%s: a held tape is offered where it seats" % deck_id,
+		"%.1f mm and %.1f degrees off" % [ghost.origin.distance_to(seat.origin) * 1000.0, turned])
+	var at := tape.global_position
+	var from := at + deck.global_basis.y * 0.45 + deck.global_basis.z * 0.45
+	var to := at + (at - from).normalized() * 0.2
+	var space := get_viewport().world_3d.direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, InteractionResolver.QUERY_MASK)
+	query.collide_with_areas = true
+	query.exclude = [tray.slot.get_rid()]
+	var first := space.intersect_ray(query)
+	_ok(not first.is_empty() and deck.is_ancestor_of(first.collider as Node) and not tape.is_ancestor_of(first.collider as Node)
+			and first.collider != tape,
+		"seated/%s: the ray meets the deck's box before the tape (the control)" % deck_id,
+		str(first.get("collider")))
+	var open := _resolve(from, to)
+	_ok(_takes(open, tape), "seated/%s: door up, the pointer takes the tape" % deck_id,
+		"got %s" % (str(open.action_node.name) if open.action_node != null else String(open.kind)))
+	tray.set_open(false, false)
+	await _settle(4)
+	var shut := _resolve(from, to)
+	_ok(_takes(shut, deck) and not _takes(shut, tape), "seated/%s: door shut, it is the deck" % deck_id,
+		"got %s" % (str(shut.action_node.name) if shut.action_node != null else String(shut.kind)))
+	deck.queue_free()
+	tape.queue_free()
 	await get_tree().process_frame
