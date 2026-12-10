@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 578
+const EXPECTED_CASES := 584
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -823,15 +823,21 @@ func _group_front() -> void:
 		var want := (PcPartLook.DSUB_SIZES[id] as Vector3).x
 		_ok(absf(jb.size.x - want) < 0.0005 and jb.size.x > jb.size.y * 1.3, "serial/%s is a %.1f mm D-sub, flat along the edge: %s" % [id, want * 1000.0, jb.size])
 	_ok(absf((PcPartLook.DSUB_SIZES["serial_1"] as Vector3).x - 0.0308) < 0.0001 and absf((PcPartLook.DB25_SIZE.x) - 0.053) < 0.0001, "serial/a DE-9 is 30.8 mm and the DB-25 53 mm")
-	var board_half := (PcPartCatalog.field("board_486", "size", Vector3(0.22, 0.02, 0.24)) as Vector3).x * 0.5
 	if com_boxes.size() == 3:
-		_ok(not com_boxes[0].intersects(com_boxes[1]) and not com_boxes[1].intersects(com_boxes[2]) and not com_boxes[0].intersects(gp_box), "serial/COM1, COM2, LPT1 and the game port do not overlap")
-		_ok(com_boxes[0].end.x < gp_box.position.x and com_boxes[1].end.x < com_boxes[0].position.x and com_boxes[2].end.x < com_boxes[1].position.x,
-			"serial/they stand below the game port: COM1, COM2, then the parallel port")
-		_ok(com_boxes[2].position.x > -board_half, "serial/and all of them are on the board (%.1f mm to spare)" % ((com_boxes[2].position.x + board_half) * 1000.0))
 		var io_block := board.find_child("IoBlock", true, false) as MeshInstance3D
 		var io_box := board.global_transform.affine_inverse() * io_block.global_transform * io_block.get_aabb() if io_block != null else AABB()
-		_ok(io_box.position.x <= com_boxes[2].position.x and io_box.position.x >= -board_half - 0.001, "serial/the steel I/O block reaches under the parallel port and stops at the board")
+		_ok(not com_boxes[0].intersects(com_boxes[1]) and not com_boxes[1].intersects(com_boxes[2]) and not com_boxes[0].intersects(com_boxes[2])
+			and not com_boxes[0].intersects(gp_box) and not com_boxes[1].intersects(gp_box) and not com_boxes[2].intersects(gp_box), "serial/COM1, COM2, LPT1 and the game port do not overlap")
+		# BESIDE the keyboard / mouse / game port row, not below it: the first row's column is no longer than it was.
+		_ok(com_boxes[0].position.y >= gp_box.end.y - 0.0005 and com_boxes[1].position.y >= gp_box.end.y - 0.0005,
+			"serial/COM1 and COM2 lie beside the game port, one row up the board (%.1f mm over it)" % ((com_boxes[0].position.y - gp_box.end.y) * 1000.0))
+		_ok(com_boxes[2].position.y >= com_boxes[0].end.y - 0.0005, "serial/and the long parallel port in the row above them")
+		for i in 3:
+			_ok(com_boxes[i].position.x >= gp_box.position.x - 0.0005, "serial/%s does not run past the game port's end of the column (%.1f mm)" % [com_ids[i], (com_boxes[i].position.x - gp_box.position.x) * 1000.0])
+			var on_shield := com_boxes[i].position.x >= io_box.position.x - 0.0005 and com_boxes[i].end.x <= io_box.end.x + 0.0005 \
+				and com_boxes[i].position.y >= io_box.position.y - 0.0005 and com_boxes[i].end.y <= io_box.end.y + 0.0005
+			_ok(on_shield, "serial/%s stands on the I/O shield (across and up)" % com_ids[i])
+		_ok(com_boxes[1].end.x <= com_boxes[0].position.x + 0.0005 or com_boxes[0].end.x <= com_boxes[1].position.x + 0.0005, "serial/COM1 and COM2 are side by side")
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 

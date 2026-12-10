@@ -433,8 +433,11 @@ start menu again), and the machine looked hung. Two halves, both needed:
 ### The board's serial and parallel ports (2026-12-10)
 
 Every board carries, besides the PS/2 pair and the game port, **two 9-pin serial ports (`serial_1` / `serial_2`, COM1 / COM2) and the long
-25-pin parallel port (`parallel`, LPT1)**, in that order below the game port on its back edge (`PcPartLook.DSUB_SIZES`: the DA-15 game port
-38.4 mm, the DE-9 30.8 mm, the DB-25 53 mm; one `_dsub_mesh(size, row_pins)` draws all of them, pins 8/7, 5/4, 13/12). They are in
-`PcBuild.BOARD_CONNECTORS`, so the build offers them, but **nothing plugs into them yet and the case's back wall has no zone for them**:
-they are the board's own connectors, put there for the serial/parallel devices to come (a mouse, a modem, a printer). No `Connectors` kind
-exists for their plugs; add one (not the Atari `de9_controller`) when the first device is built. `pc_modular_tests serial/`.
+25-pin parallel port (`parallel`, LPT1)** (`PcPartLook.DSUB_SIZES`: the DA-15 game port 38.4 mm, the DE-9 30.8 mm, the DB-25 53 mm; one
+`_dsub_mesh(size, row_pins)` draws all of them, pins 8/7, 5/4, 13/12). **They lie BESIDE the first row, not under it** (the owner's first
+build stacked them down the back wall, past the game port and into the cards' brackets): the I/O shield (`IoBlock`) is three rows deep up the
+board's Y, which is across the back wall in the case -- row 1 keyboard / mouse / game port, row 2 COM1 and COM2 side by side, row 3 the
+parallel port (`PcPartLook.IO_ROW_Y`); the column along X is as long as before. They are in `PcBuild.BOARD_CONNECTORS`, so the build
+offers them, but **nothing plugs into them yet and the case's back wall has no zone for them**: they are put there for the serial/parallel
+devices to come (a mouse, a modem, a printer). No `Connectors` kind exists for their plugs; add one (not the Atari `de9_controller`) when the
+first device is built. `pc_modular_tests serial/`.

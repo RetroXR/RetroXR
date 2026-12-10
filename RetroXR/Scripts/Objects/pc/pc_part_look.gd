@@ -70,9 +70,13 @@ static func _box(root: Node3D, node_name: String, size: Vector3, at: Vector3, co
 
 ## Where the board's keyboard socket stands along its X (case: up); the mouse is 24 mm below it and the game port 57 mm.
 const IO_KEYBOARD_X := 0.090
-## The board's I/O block along its X: keyboard (+17.5 mm over the socket's centre) down to the board's own edge, past the parallel port
-## (the two serial ports are 9-pin D-subs below the game port, 94.6 and 128.4 mm under the keyboard socket, then the long 25-pin one).
-const IO_BLOCK_LENGTH := 0.2175
+## The board's I/O block along its X: from above the keyboard socket (+17.5 mm over its centre) down past the game port.
+const IO_BLOCK_LENGTH := 0.100
+## Its height off the board (Y): three rows of connectors.
+const IO_BLOCK_HEIGHT := 0.052
+## Where each row of the I/O block starts up the board's Y (a connector's lower face): the PS/2 pair and the game port, then COM1 / COM2,
+## then the parallel port.
+const IO_ROW_Y := {"ps2_keyboard": 0.002, "serial_1": 0.0215, "serial_2": 0.0215, "parallel": 0.0365}
 
 
 static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: Dictionary) -> void:
@@ -95,12 +99,14 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	# The board's own back edge, at the top of the case (the board's +X): the keyboard and mouse sockets above, then the game port, which
 	# leave the case with the board; each with its icon above it on a steel strip like a card's bracket. The card slots are the other end.
 	var back := -size.z * 0.5
-	# The block runs from above the keyboard socket to below the second serial port (COM2).
-	_box(root, "IoBlock", Vector3(IO_BLOCK_LENGTH, 0.016, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - IO_BLOCK_LENGTH * 0.5, 0.008, back + 0.006), STEEL, 0.4, 0.8)
-	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057, "serial_1": -0.0946, "serial_2": -0.1284, "parallel": -0.1733}
+	# The shield is as long as the first row and three rows deep: the serial ports (COM1, COM2) lie BESIDE the keyboard, mouse and game port
+	# (the next row up the board's Y, which is across the back wall in the case), the long parallel port beside them, so the column down the
+	# back wall is no longer than before and clears the cards' brackets.
+	_box(root, "IoBlock", Vector3(IO_BLOCK_LENGTH, IO_BLOCK_HEIGHT, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - IO_BLOCK_LENGTH * 0.5, IO_BLOCK_HEIGHT * 0.5, back + 0.006), STEEL, 0.4, 0.8)
+	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057, "serial_1": -0.0125, "serial_2": -0.0463, "parallel": -0.010}
 	for id: String in io_at:
 		var x := IO_KEYBOARD_X + float(io_at[id])
-		var cs := connector(root, id, Vector3(x, 0.002, back), false)
+		var cs := connector(root, id, Vector3(x, float(IO_ROW_Y.get(id, IO_ROW_Y["ps2_keyboard"])), back), false)
 		# The connector's length along X: a D-sub lies along the edge (long side), a PS/2 is round.
 		var half := (0.0384 if id == "game_port" else (float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else cs.x)) * 0.5
 		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 - 0.001, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
