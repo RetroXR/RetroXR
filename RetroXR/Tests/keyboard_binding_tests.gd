@@ -45,6 +45,7 @@ func _ready() -> void:
 	await _model_keys()
 	await _retro_keyboard()
 	await _persistence()
+	await _desktop_point()
 	PhysicalKeyboard.xr_override = null
 	await _clear()
 	_finish()
@@ -317,4 +318,108 @@ func _persistence() -> void:
 	_ok(plain != null and not PhysicalKeyboard.bound_to(plain), "save/an unbound one comes back unbound")
 	if plain != null:
 		plain.free()
+	await _clear()
+
+
+## A real key event through the input path (the autoload DesktopKeyboardBind and the bound machine's own
+## node hear it as the player's would).
+func _press(keycode: Key) -> void:
+	Input.parse_input_event(_key(keycode, true))
+	await _wait(2)
+	Input.parse_input_event(_key(keycode, false))
+	await _wait(2)
+
+
+func _aim(cam: Camera3D, at: Node3D) -> void:
+	cam.global_position = at.global_position + Vector3(0.0, 0.5, 0.8)
+	cam.look_at(at.global_position + Vector3(0.0, 0.03, 0.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await _wait(2)
+
+
+func _desktop_point() -> void:
+	PhysicalKeyboard.xr_override = false
+	var c64 := await _machine("c64")
+	var snes := await _machine("snes")
+	var sent: Array = []
+	_wire(c64, sent)
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	cam.make_current()
+	await _aim(cam, snes)
+	_eq(PhysicalKeyboard.pointed_computer(get_viewport()), null, "point/a console with no keys is not a computer pointed at")
+	await _press(KEY_F3)
+	_ok(not PhysicalKeyboard.bound_to(snes), "point/F3 on it binds nothing")
+	await _aim(cam, c64)
+	_eq(PhysicalKeyboard.pointed_computer(get_viewport()), c64, "point/the crosshair on a computer finds it")
+	var hint := c64.get_node_or_null("HeldHint") as HeldHint
+	_ok(hint != null and hint._rows.any(func(r: Array) -> bool: return r[0] == PhysicalKeyboard.ROW_BIND),
+		"hint/pointing at it puts the bind row on its hint")
+
+	await _press(KEY_F3)
+	var pk := PhysicalKeyboard.of(c64)
+	_ok(pk != null and PhysicalKeyboard.current() == pk, "point/F3 on a pointed computer binds it")
+	var glyph := c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) as Label3D
+	_ok(glyph != null and glyph.visible, "glyph/bound: the keyboard glyph is shown")
+	if glyph != null:
+		var front := 0.0
+		for box: AABB in ScrollLockCapture.body_boxes(c64):
+			front = maxf(front, box.end.z)
+		_ok(glyph.position.z > front and glyph.position.y >= -0.001 and glyph.position.y < 0.05,
+			"glyph/on the table in front of its +Z edge", str(glyph.position) + " front " + str(front))
+		_ok(glyph.modulate.a < 1.0, "glyph/dimmed while switched off (the keys do not reach it)")
+	_ok(hint != null and hint._rows.any(func(r: Array) -> bool: return r[0] == PhysicalKeyboard.ROW_UNBIND),
+		"hint/bound: the row offers unbinding")
+
+	await _press(KEY_F3)
+	_ok(not PhysicalKeyboard.bound_to(c64), "point/F3 again on it (switched off) unbinds")
+	await _wait(2)
+	_eq(c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE), null, "glyph/gone once unbound")
+
+	# Switched on, the C64's own f3 is a key: F3 types it, Scroll Lock unbinds.
+	c64.is_powered_on = true
+	await _press(KEY_SCROLLLOCK)
+	_ok(PhysicalKeyboard.bound_to(c64), "point/Scroll Lock binds it too")
+	await _wait(2)
+	glyph = c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) as Label3D
+	_ok(glyph != null and glyph.visible and is_equal_approx(glyph.modulate.a, 1.0), "glyph/full while the keys reach it")
+	sent.clear()
+	await _press(KEY_F3)
+	_ok(PhysicalKeyboard.bound_to(c64), "live/F3 on the bound, running C64 is its own key: still bound")
+	_ok(sent.size() == 2, "live/and the F3 press and release reach its core", str(sent))
+	await _press(KEY_SCROLLLOCK)
+	_ok(not PhysicalKeyboard.bound_to(c64), "live/Scroll Lock unbinds it")
+
+	# Another computer bound and live does not keep F3 from the one pointed at.
+	var other := await _machine("c64")
+	_wire(other, [])
+	other.is_powered_on = true
+	PhysicalKeyboard.bind_system(other)
+	await _aim(cam, c64)
+	await _press(KEY_F3)
+	_ok(PhysicalKeyboard.bound_to(c64) and not PhysicalKeyboard.bound_to(other),
+		"point/F3 on a computer while another is bound moves the binding to it")
+	PhysicalKeyboard.unbind(c64)
+
+	# A held device that could capture has the press: nothing is bound.
+	var held := Node3D.new()
+	add_child(held)
+	_spawned.append(held)
+	var cap := ScrollLockCapture.attach(held, func() -> bool: return true, 0xF11C)
+	await _press(KEY_F3)
+	_ok(not PhysicalKeyboard.bound_to(c64), "held/F3 with a held device able to capture binds nothing")
+	_ok(not PhysicalKeyboard.desktop_toggle(_key(KEY_F3, true), c64), "held/the desktop verb declines")
+	_ok(cap.handle_key(_key(KEY_F3, true)) and cap.is_active(), "held/the held device takes the keys")
+	PhysicalKeyboard.bind_system(c64)
+	_ok(not PhysicalKeyboard.of(c64).handle_key(_key(KEY_F3, true)), "held/a bound machine leaves F3 to it as well")
+	_ok(not (c64.get_node(PhysicalKeyboard.GLYPH_NODE) as Label3D).visible, "glyph/hidden while a held device has the keys")
+	cap.release()
+	PhysicalKeyboard.unbind(c64)
+
+	# In a headset nothing changes: F3 pointed at a computer binds nothing.
+	PhysicalKeyboard.xr_override = true
+	await _press(KEY_F3)
+	_ok(not PhysicalKeyboard.bound_to(c64), "vr/in a headset F3 does not bind")
 	await _clear()

@@ -29,6 +29,7 @@ extends RefCounted
 const SYMBOL_FONT_PATH := "res://fonts/SymbolsNerdFont-Regular.ttf"
 ## Clear air between the device's +Z face and the near edge of the glyph, in metres.
 const ICON_GAP := 0.02
+const GLYPH_COLOR := Color(1.0, 0.82, 0.28)
 ## The keys that toggle capture. Either one does the whole job on its own, and
 ## both are swallowed while this host is eligible, so neither reaches the core —
 ## a captured RetroKeyboard sends a literal one from its own SCR or F3 keycap.
@@ -44,6 +45,9 @@ var _icon_size := 0.035
 const PLACE_FRONT := 0
 const PLACE_UNDER := 1
 const PLACE_NEAR_END := 2
+## Past the +Z face and standing on the body's bottom: in front of a computer's keyboard edge, on the
+## table it sits on (PhysicalKeyboard's "bound" glyph).
+const PLACE_FRONT_FOOT := 3
 var _place := PLACE_FRONT
 var _loco: LocomotionManager = null
 var _active := false
@@ -63,7 +67,27 @@ static func attach(host: Node3D, eligible: Callable, glyph: int,
 	cap._place = place
 	cap._build_icon(glyph, size)
 	cap._find_locomotion_manager.call_deferred()
+	_all[cap.get_instance_id()] = weakref(cap)
 	return cap
+
+
+## Every capture made (instance id -> WeakRef), for any_eligible().
+static var _all: Dictionary = {}
+
+
+## True while some device could take the keyboard with F3 / Scroll Lock right now (held and plugged),
+## captured or not: that device's press, which another F3 user (PhysicalKeyboard's pointed computer)
+## must leave to it.
+static func any_eligible() -> bool:
+	if _suspended:
+		return false
+	for id: int in _all.keys():
+		var cap := (_all[id] as WeakRef).get_ref() as ScrollLockCapture
+		if cap == null or not is_instance_valid(cap._host):
+			_all.erase(id)
+		elif cap._can_capture():
+			return true
+	return false
 
 
 ## The captures that are on right now (instance id -> WeakRef), for whoever wants to know whether
@@ -151,6 +175,7 @@ func refresh() -> void:
 func release() -> void:
 	_active = false
 	_on.erase(get_instance_id())
+	_all.erase(get_instance_id())
 	if _loco != null:
 		_loco.set_block(_owner(), LocomotionManager.CHANNEL_DESKTOP_MOVE, false)
 	if is_instance_valid(_icon):
@@ -186,45 +211,53 @@ func _find_locomotion_manager() -> void:
 ## Sit the glyph just past the +Z face of the device, or under its -Y edge,
 ## measured on every show: a shell model can resize the body long after attach.
 func _place_icon() -> void:
-	var clear := _icon_size * 0.5 + ICON_GAP
-	if _place == PLACE_UNDER:
-		_icon.position = Vector3(0.0, _body_bottom_y() - clear, 0.0)
-	elif _place == PLACE_NEAR_END:
-		_icon.position = Vector3(0.0, 0.0, _body_near_z() - clear)
+	place_glyph(_icon, _host, _place, _icon_size)
+
+
+## Put `icon` (a glyph of `size` metres on `host`) at `place`, measured off the host's own shapes.
+static func place_glyph(icon: Label3D, host: Node3D, place: int, size: float) -> void:
+	var clear := size * 0.5 + ICON_GAP
+	var boxes := body_boxes(host)
+	if place == PLACE_UNDER:
+		icon.position = Vector3(0.0, _bottom_y(boxes) - clear, 0.0)
+	elif place == PLACE_NEAR_END:
+		icon.position = Vector3(0.0, 0.0, _near_z(boxes) - clear)
+	elif place == PLACE_FRONT_FOOT:
+		icon.position = Vector3(0.0, _bottom_y(boxes) + size * 0.5, _reach_z(boxes) + clear)
 	else:
-		_icon.position = Vector3(0.0, 0.0, _body_reach_z() + clear)
+		icon.position = Vector3(0.0, 0.0, _reach_z(boxes) + clear)
 
 
 ## How far the host's own body reaches along its local +Z. Only the shapes that
 ## body owns count — an Area3D button, a pointer volume and the hands wrapped
 ## round the device are all children of the host, and none of them is its edge.
-func _body_reach_z() -> float:
+static func _reach_z(boxes: Array[AABB]) -> float:
 	var reach := 0.0
-	for box: AABB in _body_boxes():
+	for box: AABB in boxes:
 		reach = maxf(reach, box.end.z)
 	return reach
 
 
 ## How far the host's own body reaches along its local -Z, as a z value.
-func _body_near_z() -> float:
+static func _near_z(boxes: Array[AABB]) -> float:
 	var near := 0.0
-	for box: AABB in _body_boxes():
+	for box: AABB in boxes:
 		near = minf(near, box.position.z)
 	return near
 
 
 ## How far down the host's own body reaches along its local -Y, as a y value.
-func _body_bottom_y() -> float:
+static func _bottom_y(boxes: Array[AABB]) -> float:
 	var bottom := 0.0
-	for box: AABB in _body_boxes():
+	for box: AABB in boxes:
 		bottom = minf(bottom, box.position.y)
 	return bottom
 
 
 ## Each enabled shape the host's own body owns, as a box in the host's space.
-func _body_boxes() -> Array[AABB]:
+static func body_boxes(host: Node3D) -> Array[AABB]:
 	var out: Array[AABB] = []
-	var body := _host as CollisionObject3D
+	var body := host as CollisionObject3D
 	if body == null:
 		return out
 	for owner_id: int in body.get_shape_owners():
@@ -242,28 +275,34 @@ func _body_boxes() -> Array[AABB]:
 ## Same recipe as vr_hinge.gd's _build_icon: billboarded Label3D with the Symbols
 ## Nerd Font as a fallback, sized in metres, drawn over geometry.
 func _build_icon(glyph: int, size: float) -> void:
-	var existing := _host.get_node_or_null("CaptureHint") as Label3D
-	if existing != null:
-		_icon = existing
-	else:
-		_icon = Label3D.new()
-		_icon.name = "CaptureHint"
-		_host.add_child(_icon)
+	_icon_size = size
+	_icon = make_glyph(_host, glyph, size, "CaptureHint")
+	_place_icon()
+	_icon.visible = false
+
+
+## The glyph's look, for any "the real keyboard is this thing's" status (PhysicalKeyboard's too): a
+## Label3D named `node_name` on `host` (the one already there, if any), hidden until shown.
+static func make_glyph(host: Node3D, glyph: int, size: float, node_name: String) -> Label3D:
+	var icon := host.get_node_or_null(node_name) as Label3D
+	if icon == null:
+		icon = Label3D.new()
+		icon.name = node_name
+		host.add_child(icon)
 	var fv := FontVariation.new()
 	fv.base_font = ThemeDB.fallback_font
 	var symbols: Font = load(SYMBOL_FONT_PATH)
 	if symbols:
 		fv.fallbacks = [symbols]
-	_icon_size = size
-	_icon.font = fv
-	_icon.font_size = 96
-	_icon.pixel_size = size / 96.0
-	_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_icon.no_depth_test = true
-	_icon.render_priority = 2
-	_icon.outline_size = 18
-	_icon.outline_modulate = Color(0.0, 0.0, 0.0, 0.7)
-	_icon.text = String.chr(glyph)
-	_icon.modulate = Color(1.0, 0.82, 0.28)
-	_place_icon()
-	_icon.visible = false
+	icon.font = fv
+	icon.font_size = 96
+	icon.pixel_size = size / 96.0
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.no_depth_test = true
+	icon.render_priority = 2
+	icon.outline_size = 18
+	icon.outline_modulate = Color(0.0, 0.0, 0.0, 0.7)
+	icon.text = String.chr(glyph)
+	icon.modulate = GLYPH_COLOR
+	icon.visible = false
+	return icon

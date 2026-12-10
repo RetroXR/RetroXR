@@ -27,6 +27,20 @@
 ## way back to the player's keyboard when every key is the machine's. Not F3 (a home computer has its
 ## own: the C64's F3/F4) and not Escape (the C64's RUN/STOP); no C64 key is F12.
 ##
+## ── On a desktop: point and press F3 / Scroll Lock ──────────────────────────────
+## Pointing the crosshair at a machine that offers the row (offered_for) and pressing F3 or Scroll Lock
+## (ScrollLockCapture.TOGGLE_KEYS) binds it, as the row does; pressing it again on the bound machine
+## unbinds it. The press is heard by the DesktopKeyboardBind autoload (physical_keyboard_desktop.gd),
+## which also puts a row on the machine's HeldHint while it is pointed at. What is pointed at is the
+## Tab menu's object (InteractionResolver.options_host) when that is such a machine: a mod's computer
+## works as the game's own do. A held device that could capture the keys (ScrollLockCapture.any_eligible)
+## has the press first. On the bound machine, live, F3 stays the machine's own key when it has one
+## (the C64's and the VIC-20's f3): Scroll Lock and Ctrl+F12 unbind it then.
+##
+## While bound, a keyboard glyph (ScrollLockCapture's look) stands on the table just in front of the
+## target's +Z edge (PLACE_FRONT_FOOT), dimmed while the keys do not reach it (switched off), hidden while
+## a held device has captured them.
+##
 ## ── Only state changes, and every key let go ─────────────────────────────────
 ## Auto-repeat (`is_echo`) never reaches the target, nor a second press of a key already down, nor a
 ## release of a key it never pressed. Every key down is released when the binding goes, the keyboard
@@ -42,6 +56,15 @@ const UNBIND_HINT := "Ctrl+F12 unbinds it and gives your keyboard back."
 const _MOVE_BLOCK := &"physical_keyboard"
 ## A suite's stand-in for "a headset is on" (null: ask the viewport).
 static var xr_override: Variant = null
+## Nerd Font: keyboard, the glyph the game's captures show (RetroKeyboard.ICON_CAPTURE).
+const GLYPH := 0xF11C
+const GLYPH_SIZE := 0.035
+const GLYPH_NODE := "PhysicalKeyboardGlyph"
+const GLYPH_DIM := 0.4
+## HeldHint rows on a pointed machine.
+const ROW_BIND := &"bind_keyboard"
+const ROW_UNBIND := &"unbind_keyboard"
+const HINT_GLYPHS: Array = ["keyboard_scroll_lock_outline"]
 
 ## The one PhysicalKeyboard bound now (a WeakRef), or null.
 static var _bound: WeakRef = null
@@ -77,6 +100,7 @@ static func bind(target: Node, send: Callable, translate: Callable, can_take: Ca
 	pk._can_take = can_take
 	pk.label = what
 	_bound = weakref(pk)
+	pk._show_glyph()
 	print("[Keyboard] the physical keyboard is bound to %s" % what)
 	return pk
 
@@ -107,6 +131,10 @@ static func unbind(target: Node) -> void:
 		_bound = null
 	target.remove_child(pk)
 	pk.queue_free()
+	var glyph := target.get_node_or_null(GLYPH_NODE)
+	if glyph != null:
+		target.remove_child(glyph)
+		glyph.queue_free()
 	print("[Keyboard] the physical keyboard is no longer bound to %s" % pk.label)
 
 
@@ -171,6 +199,42 @@ func _process(_delta: float) -> void:
 	var want := _want_live()
 	if want != _live:
 		_set_live(want)
+	_update_glyph()
+
+
+# ── The glyph ─────────────────────────────────────────────────────────────────
+
+var _glyph: Label3D = null
+var _glyph_frames := 0
+
+
+func _show_glyph() -> void:
+	var host := get_parent() as Node3D
+	if host == null:
+		return
+	_glyph = ScrollLockCapture.make_glyph(host, GLYPH, GLYPH_SIZE, GLYPH_NODE)
+	_glyph_frames = 0
+	_update_glyph()
+
+
+## Shown while bound; dimmed while the keys do not reach the target, hidden while a held device has
+## them. Re-measured now and then: a model can load (and resize the body) after the binding.
+func _update_glyph() -> void:
+	if not is_instance_valid(_glyph):
+		return
+	var on := not ScrollLockCapture.any_active()
+	_glyph.visible = on
+	if not on:
+		return
+	_glyph.modulate.a = 1.0 if _live else GLYPH_DIM
+	if _glyph_frames % 30 == 0:
+		ScrollLockCapture.place_glyph(_glyph, get_parent() as Node3D,
+			ScrollLockCapture.PLACE_FRONT_FOOT, GLYPH_SIZE)
+	_glyph_frames += 1
+
+
+func glyph() -> Label3D:
+	return _glyph if is_instance_valid(_glyph) else null
 
 
 func _set_live(on: bool) -> void:
@@ -219,6 +283,14 @@ func handle_key(key: InputEventKey) -> bool:
 	var want := _want_live()
 	if want != _live:
 		_set_live(want)
+	if ScrollLockCapture.TOGGLE_KEYS.has(key.keycode) and not in_xr(self):
+		# A held device that could capture has it; a machine pointed at, other than this one, is bound by
+		# it (DesktopKeyboardBind); this one pointed at is unbound by it unless F3 is its own key, live.
+		if ScrollLockCapture.any_eligible():
+			return false
+		var pointed := pointed_computer(get_viewport())
+		if pointed != null and (pointed != get_parent() or key.keycode == KEY_SCROLLLOCK or not owns_key(key)):
+			return desktop_toggle(key, pointed)
 	if not _live or not _translate.is_valid():
 		return false
 	var code := int(_translate.call(key))
@@ -241,6 +313,68 @@ func handle_key(key: InputEventKey) -> bool:
 	if _send.is_valid():
 		_send.call(code, down, character)
 	return true
+
+
+## Whether `key` is the target's own key right now (live, and the target has it).
+func owns_key(key: InputEventKey) -> bool:
+	return _want_live() and _translate.is_valid() and int(_translate.call(key)) != 0
+
+
+# ── Desktop: point and press ──────────────────────────────────────────────────
+
+## The machine the desktop crosshair is on, when it offers the keyboard (offered_for), else null.
+static func pointed_computer(viewport: Viewport) -> RetroSystem:
+	if viewport == null or viewport.use_xr:
+		return null
+	var cam := viewport.get_camera_3d()
+	if cam == null or not cam.is_inside_tree():
+		return null
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * 10.0
+	var host := InteractionResolver.options_host(cam.get_world_3d().direct_space_state, from, to)
+	var sys := host as RetroSystem
+	return sys if sys != null and offered_for(sys) else null
+
+
+## F3 / Scroll Lock on a desktop with `pointed` under the crosshair: binds it, or unbinds it when it is
+## the one bound. Returns true when the key was this verb's (the caller marks it handled).
+static func desktop_toggle(key: InputEventKey, pointed: RetroSystem) -> bool:
+	if key == null or pointed == null or not ScrollLockCapture.TOGGLE_KEYS.has(key.keycode):
+		return false
+	if in_xr(pointed) or ScrollLockCapture.is_suspended() or ScrollLockCapture.any_eligible():
+		return false
+	if not key.is_pressed() or key.is_echo():
+		return true
+	if bound_to(pointed):
+		print("[Keyboard] %s pointed at, %s -- unbinding" % [of(pointed).label, OS.get_keycode_string(key.keycode)])
+		unbind(pointed)
+		HeldHint.note_on(pointed, ROW_UNBIND)
+	else:
+		bind_system(pointed)
+		HeldHint.note_on(pointed, ROW_BIND)
+	var hint := refresh_hint(pointed)
+	if hint != null and not pointed.is_picked_up():
+		hint.show_unheld()
+	return true
+
+
+## The pointed machine's HeldHint row: how to bind it, or how to let it go.
+static func refresh_hint(sys: RetroSystem) -> HeldHint:
+	var hint := HeldHint.for_node(sys)
+	if hint == null:
+		return null
+	hint.remove_row(ROW_BIND)
+	hint.remove_row(ROW_UNBIND)
+	var pk := of(sys)
+	if pk == null:
+		hint.add_row(ROW_BIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — bind keyboard")
+	else:
+		var f3 := InputEventKey.new()
+		f3.keycode = KEY_F3
+		f3.pressed = true
+		hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS,
+			"or Ctrl+F12 — unbind keyboard (F3 is its own key)" if pk.owns_key(f3) else "or F3 — unbind keyboard")
+	return hint
 
 
 ## Release every key still down through this binding.

@@ -64,6 +64,7 @@ SaveSync="*res://Scripts/Data/romm/romm_save_sync.gd"
 StateSync="*res://Scripts/Data/romm/romm_state_sync.gd"
 RA="*res://Scripts/Data/ra/ra_session.gd"
 HeldPhysics="*res://Scripts/Interaction/held_object_physics.gd"
+DesktopKeyboardBind="*res://Scripts/Objects/peripherals/physical_keyboard_desktop.gd"
 
 [debug]
 
