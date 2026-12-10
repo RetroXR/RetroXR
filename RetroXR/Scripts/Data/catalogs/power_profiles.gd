@@ -68,6 +68,8 @@ const _ROWS := {
 	# The Commodore 64's wedge: an external brick's 7-pin DIN in the right side, the
 	# jack in the model's DCInPort. A mod's C64 inherits this (_base_for) under its own.
 	"c64_wedge":  {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
+	# The VIC-20 CR's wedge: the same 7-pin DIN and the same supply.
+	"vic20_wedge": {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
 	# An arcade cabinet: a C14 inlet on its back, the kettle lead apart (SystemPower).
 	"arcade":     {"inlet": "c14"},
 	"daphne":     {"inlet": "c14"},

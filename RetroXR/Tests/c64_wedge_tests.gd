@@ -2,9 +2,10 @@
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/c64_wedge_tests.tscn
 ##
-## registry/ the wedge is the 64's default over the shared PC tower, which is still
-##           offered; a mod's own C64 row is the default over both; another computer
-##           keeps the tower; its supply is the 7-pin brick.
+## registry/ the wedge is the 64's only shipped model (the PC tower is not offered);
+##           a mod's own C64 row replaces it; a room saved with a tower for a 64 gets
+##           the wedge (RETIRED_ON); another computer keeps the tower; its supply is
+##           the 7-pin brick; the card offers none of the tower's video leads.
 ## keys/     66 key zones, each its own RETROK code; a key sends nothing to a machine
 ##           that is off, its down and up to one that is on; every key's cap goes 4 mm
 ##           down the plate's normal and back, whoever pressed it; SHIFT LOCK latches,
@@ -18,7 +19,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 43
+const EXPECTED_CASES := 48
 const SCENE := "res://Scenes/Objects/system_models/c64_wedge.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -88,9 +89,16 @@ func _ids(rows: Array) -> Array:
 
 func _registry() -> void:
 	var ids := _ids(SystemModelRegistry.rows_for("c64"))
-	_eq(ids, [MODEL_ID, "pc_tower"], "registry/the 64's rows: the wedge first, the shared tower still offered")
+	_eq(ids, [MODEL_ID], "registry/the 64's rows: the wedge, and no tower")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), MODEL_ID, "registry/the wedge is the 64's default")
-	_eq(str(SystemModelRegistry.resolve("", "vic20").get("id", "")), "pc_tower", "registry/the VIC-20 keeps the tower")
+	_eq(str(SystemModelRegistry.resolve("", "dos").get("id", "")), "pc_tower", "registry/another computer keeps the tower")
+	# A room saved with the tower for a 64: the wedge, and the machine adopts its id.
+	_eq(SystemModelRegistry.current_id("pc_tower", "c64"), MODEL_ID, "registry/a saved 64's tower is now its wedge")
+	_eq(str(SystemModelRegistry.resolve("pc_tower", "c64").get("id", "")), MODEL_ID, "registry/and resolves to it")
+	_eq(SystemModelRegistry.current_id("pc_tower", "dos"), "pc_tower", "registry/a DOS tower stays a tower")
+	var card: Array = SpawnCatalog.items_for("c64").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(not card.has("vga_cable") and not card.has("dvi_cable") and not card.has("trs_cable"),
+		"registry/the 64's card offers none of the tower's leads", str(card))
 	_ok(SystemModelRegistry.stand_in_ids().has(MODEL_ID) and SystemModelRegistry.platform_of(MODEL_ID) == "c64",
 		"registry/a stand-in of the 64's own, warmed at boot")
 	# A mod's own C64 (xenu.c64's breadbin) goes before it.
@@ -98,14 +106,15 @@ func _registry() -> void:
 	var err := SystemModelRegistry.register_mod_row("t.c64w:breadbin",
 		{"platform": "c64", "label": "Breadbin", "script": "res://Scripts/Objects/system_models/c64_wedge_model.gd"}, owner)
 	_eq(err, "", "registry/a mod's C64 registers")
-	_eq(_ids(SystemModelRegistry.rows_for("c64")), ["t.c64w:breadbin", "pc_tower"],
-		"registry/a mod's C64 replaces the wedge; the tower is still offered")
+	_eq(_ids(SystemModelRegistry.rows_for("c64")), ["t.c64w:breadbin"],
+		"registry/a mod's C64 replaces the wedge")
+	_eq(SystemModelRegistry.current_id("pc_tower", "c64"), "t.c64w:breadbin", "registry/a saved 64's tower is then the mod's")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "t.c64w:breadbin", "registry/so an empty model id is the mod's")
 	# The mod's model takes the wedge's supply under its own (PowerProfiles._base_for).
 	_eq(str(PowerProfiles.for_machine("t.c64w:breadbin", "c64").get("plug", "")), "c64_power_plug",
 		"registry/and inherits the 64's 7-pin supply")
 	SystemModelRegistry.drop_mod(owner)
-	_eq(_ids(SystemModelRegistry.rows_for("c64")), [MODEL_ID, "pc_tower"], "registry/the mod gone, the wedge is the default again")
+	_eq(_ids(SystemModelRegistry.rows_for("c64")), [MODEL_ID], "registry/the mod gone, the wedge is the default again")
 	var power := PowerProfiles.for_machine(MODEL_ID, "c64")
 	var brick := PowerBrickCatalog.row(str(power.get("brick", "")))
 	_ok(str(power.get("inlet", "")) == "dc" and str(brick.get("dc_plug", "")) == "c64_power_plug"
@@ -233,7 +242,7 @@ func _system() -> void:
 	var at := sys.to_local(crt.global_position)
 	_ok(sys.get_snapped_cartridge() == crt and b.z.dot(Vector3.UP) > 0.999 and (-b.y).dot(Vector3.BACK) > 0.999,
 		"system/a seated cartridge lies label up, its edge into the back along +Z", "%s %s" % [b.z, -b.y])
-	_ok(at.distance_to(RetroSystemModelC64Wedge.cartridge_middle()) < 0.001 and at.z < -RetroSystemModelC64Wedge.HD,
+	_ok(at.distance_to(model.cartridge_middle()) < 0.001 and at.z < -RetroSystemModelC64Wedge.HD,
 		"system/at the back right, sticking out of the expansion port", str(at))
 	_ok(model.get_cartridge_insert_direction().dot(sys.global_basis.z) > 0.999, "system/the insert direction is +Z")
 	# The units' sockets.

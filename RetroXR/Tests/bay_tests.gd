@@ -1057,9 +1057,12 @@ func _group_floppy() -> void:
 	_ok(disk.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("CartModel")).size() == 1,
 		"floppy/and sizing it again builds nothing twice")
 
-	var sys := await _console("pc_tower", "c64")
+	# The 64 has no tower (its wedge takes cartridges): the C128's tower takes its disk.
+	var sys := await _console("pc_tower", "commodore_c128")
 	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
 	var model := sys.get_model() as Node3D
+	disk.queue_free()
+	disk = await _cart("commodore_c128")
 	slot.pick_up_object(disk)
 	await _wait(40)
 	_ok(sys.get_snapped_cartridge() == disk, "floppy/the tower takes the disk")
@@ -1128,23 +1131,15 @@ func _floppy_media_kinds() -> void:
 			and worn.scene_file_path == FloppyShell.BODY_525,
 		"floppy/a .d64 the 5.25 in disk")
 
-	# A slot for one medium (a C64 model's cartridge port).
-	var sys := await _console("pc_tower", "c64")
-	_ok(sys.accepts_media(tape) and sys.accepts_media(d64) and sys.accepts_media(crt),
-		"floppy/the tower stand-in takes every C64 medium")
-	var real_model: RetroSystemModel = sys._model
-	var cart_only := GDScript.new()
-	cart_only.source_code = "extends RetroSystemModel
-func accepted_media_kinds() -> Array:
-	return [\"cart\"]
-"
-	cart_only.reload()
-	var stub := cart_only.new() as RetroSystemModel
-	sys._model = stub
-	_ok(sys.accepts_media(crt) and not sys.accepts_media(tape) and not sys.accepts_media(d64),
+	# A slot for one medium (a C64 model's cartridge port). The tower stand-in, still
+	# the C128's, takes every medium of a machine whose model has no say.
+	var sys := await _console("pc_tower", "commodore_c128")
+	_ok(sys.model_id == "pc_tower" and sys.get_model().accepted_media_kinds().is_empty(),
+		"floppy/the tower stand-in takes every medium", str(sys.get_model().accepted_media_kinds()))
+	# The 64's own wedge: its expansion port takes the cartridge only.
+	var wedge := await _console("c64_wedge", "c64")
+	_ok(wedge.accepts_media(crt) and not wedge.accepts_media(tape) and not wedge.accepts_media(d64),
 		"floppy/a model whose slot takes cartridges refuses the tape and the disk")
-	sys._model = real_model
-	stub.free()
 	await _clear()
 
 

@@ -142,7 +142,7 @@ func _ready() -> void:
 
 	var ids: Array = SystemModelRegistry.rows_for(CONSOLE).map(func(r: Dictionary) -> String: return str(r.get("id")))
 	print("[c64w] rows: %s" % str(ids))
-	_ok(not ids.is_empty() and ids[0] == MODEL_ID and ids.has("pc_tower"), "the wedge is the 64's default, the tower still offered")
+	_ok(not ids.is_empty() and ids[0] == MODEL_ID and not ids.has("pc_tower"), "the wedge is the 64's default, and no tower offered")
 	var sys_token := _token_for(func(i: Dictionary) -> bool:
 		return str(i.get("kind", "")) == "system" and str(i.get("model_id", "")) == MODEL_ID)
 	var sys := await _spawn_token(sys_token, func(n: Node) -> bool: return n is RetroSystem) as RetroSystem

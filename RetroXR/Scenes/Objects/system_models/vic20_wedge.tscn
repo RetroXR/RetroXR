@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/vic20_wedge_model.gd" id="1_vic20"]
+
+; The Commodore VIC-20 CR's breadbin in primitives: everything is built by the script
+; (RetroSystemModelVic20Wedge, the C64 wedge's with the VIC-20's numbers), in
+; RetroXR-models' commodore/vic20/console frame.
+
+[node name="Vic20WedgeModel" type="Node3D"]
+script = ExtResource("1_vic20")

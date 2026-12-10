@@ -1096,8 +1096,8 @@ func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
 ## whose games came on several media and whose slot is for one of them: a
 ## Commodore 64 model's cartridge port is ["cart"], and its tapes and disks go
 ## into a Datasette and a 1541 on their leads. Empty, the default, takes every
-## kind, as every console did before (the PC tower stand-in seats any C64 piece in
-## its 5.25-inch drive, so a bare C64 plays every game). Read by
+## kind, as every console did before (the PC tower stand-in seats any C128 piece in
+## its 5.25-inch drive, so a bare C128 plays every game). Read by
 ## RetroSystem.accepts_media.
 func accepted_media_kinds() -> Array:
 	return []

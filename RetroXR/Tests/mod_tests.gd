@@ -405,20 +405,20 @@ func _group_registry() -> void:
 	_eq(str(SystemModelRegistry.resolve("", "nes").get("id", "")),
 		"nes", "registry/shipped default unchanged")
 
-	# A computer's own body outranks the stand-in every computer shares: the 64's
-	# primitive wedge is its default over the tower, a mod row for the 64 replaces the
-	# wedge (which yields), and a computer without one keeps the tower.
+	# A computer's own body: the 64's primitive wedge is its default (the tower is not
+	# offered for it), a mod row for the 64 replaces the wedge (which yields), and a
+	# computer without one keeps the tower.
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "c64_wedge",
-		"registry/the 64 defaults to its own wedge, not the shared tower")
+		"registry/the 64 defaults to its own wedge")
 	_eq(SystemModelRegistry.register_mod_row(
 		"t.reg:breadbin", {"platform": "c64", "label": "Breadbin", "script": _SCRIPT}, owner), "",
 		"registry/a computer's own row registers")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "t.reg:breadbin",
-		"registry/a computer's own row beats the shared tower")
-	_eq(str(SystemModelRegistry.resolve("", "vic20").get("id", "")), "pc_tower",
+		"registry/a computer's own row is its default")
+	_eq(str(SystemModelRegistry.resolve("", "dos").get("id", "")), "pc_tower",
 		"registry/another computer keeps the tower")
 	_eq(SystemModelRegistry.rows_for("c64").map(func(r: Dictionary) -> String: return str(r.get("id", ""))),
-		["t.reg:breadbin", "pc_tower"], "registry/the mod's 64 replaces the wedge; the tower is still offered")
+		["t.reg:breadbin"], "registry/the mod's 64 replaces the wedge")
 	_eq(str(SystemModelRegistry.resolve("c64_wedge", "c64").get("id", "")), "c64_wedge",
 		"registry/a room saved with the wedge keeps it")
 

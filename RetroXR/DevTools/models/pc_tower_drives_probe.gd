@@ -68,7 +68,7 @@ func _ready() -> void:
 	if only in ["", "cd"]:
 		await _leg_cd()
 	if only in ["", "525"]:
-		await _leg_floppy("525", "c64", "Floppy525LatchButton", Vector3(0.0, 0.325, 0.23))
+		await _leg_floppy("525", "commodore_c128", "Floppy525LatchButton", Vector3(0.0, 0.325, 0.23))
 	if only in ["", "35"]:
 		await _leg_floppy("35", "dos", "Floppy35EjectButton", Vector3(0.0, 0.245, 0.23))
 	print("[pcdrives] RESULT %s (%d failed)" % ["PASS" if _fails == 0 else "FAIL", _fails])

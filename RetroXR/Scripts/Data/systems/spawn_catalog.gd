@@ -939,9 +939,13 @@ static func _items_for(systemid: String) -> Array:
 	var info := SystemInfo.for_system(systemid)
 	if info != null and info.computer:
 		items.append_array(_COMPUTER_INPUT.duplicate(true))
-		items.append(_VGA_CABLE.duplicate())
-		items.append_array(_DIGITAL_VIDEO_CABLES.duplicate(true))
-		items.append_array(_TRS_KIT.duplicate(true))
+		# The leads for the tower's VGA, DVI, DisplayPort and line-out sockets: not on
+		# the card of a computer the tower is not offered for (the C64's and the
+		# VIC-20's wedges have none of them).
+		if SystemModelRegistry.serves("pc_tower", systemid):
+			items.append(_VGA_CABLE.duplicate())
+			items.append_array(_DIGITAL_VIDEO_CABLES.duplicate(true))
+			items.append_array(_TRS_KIT.duplicate(true))
 	elif _HEADPHONE_JACK_PLATFORMS.has(systemid):
 		items.append_array(_TRS_KIT.duplicate(true))
 	if systemid == "gba":

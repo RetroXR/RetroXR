@@ -45,13 +45,17 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## table and SystemInfo is a loaded resource; a new computer system therefore has to
 ## be added HERE as well as given its .tres, or it falls back to the procedural box.
 ##
-## Not all of these were towers — a C64, a Spectrum and an Amiga 500 are wedge
-## keyboards with the machine inside — so this is a stand-in for them in the same
-## sense the procedural box was, just a far better one: it has the sockets their
-## keyboard, mouse, monitor and speakers actually plug into.
+## Not all of these were towers — a Spectrum and an Amiga 500 are wedge keyboards
+## with the machine inside — so this is a stand-in for them in the same sense the
+## procedural box was, just a far better one: it has the sockets their keyboard,
+## mouse, monitor and speakers actually plug into.
+##
+## Not the C64 and the VIC-20: each has its own wedge (c64_wedge, vic20_wedge), and
+## the tower is not offered for them. A room saved with a tower for one becomes its
+## wedge (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
 	"apple2", "atari800", "atarist", "amiga",
-	"commodore_c128", "c64", "vic20", "amstradcpc", "dos", "msx",
+	"commodore_c128", "amstradcpc", "dos", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
@@ -121,10 +125,16 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "pc_tower.tscn"},
 	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
 	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the
-	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. Its
-	# platform's default over the tower (rows_for), and a mod's C64 replaces it.
+	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. The 64's
+	# only shipped model, and a mod's C64 replaces it.
 	"c64_wedge":            {"platform": "c64", "label": "Commodore 64", "yields": true,
 		"scene": _SCENES + "c64_wedge.tscn"},
+	# The VIC-20 CR on the same wedge (RetroSystemModelVic20Wedge) at the sizes of
+	# RetroXR-models' commodore/vic20/console: one control port, the expansion port for
+	# its wide cartridges, the 64's 7-pin supply. Its only shipped model; xenu.vic20's
+	# breadbin replaces it.
+	"vic20_wedge":          {"platform": "vic20", "label": "Commodore VIC-20", "yields": true,
+		"scene": _SCENES + "vic20_wedge.tscn"},
 
 	# --- handhelds ------------------------------------------------------------
 	# The "(primitive)" suffix is now redundant — these are the only models their
@@ -450,9 +460,26 @@ const RETIRED := {
 }
 
 
-## The id this build knows `model_id` as: itself, or what a retired id became.
-static func current_id(model_id: String) -> String:
-	return str(RETIRED.get(model_id, model_id))
+## Model ids that no longer serve some platforms: id -> the systemids it was taken
+## from. A save or a peer naming one for such a platform gets that platform's
+## default (its first row, a mod's own model if one is installed), and the machine
+## adopts that id, as for RETIRED.
+const RETIRED_ON := {
+	# 2026-12-10: the tower is no longer offered for the C64 and the VIC-20; each has
+	# its own wedge.
+	"pc_tower": ["c64", "vic20"],
+}
+
+
+## The id this build knows `model_id` as: itself, or what a retired id became. Given
+## the platform, a model retired from it (RETIRED_ON) becomes the platform's default.
+static func current_id(model_id: String, platform := "") -> String:
+	var id := str(RETIRED.get(model_id, model_id))
+	if not platform.is_empty() and (RETIRED_ON.get(id, []) as Array).has(platform):
+		var rows := rows_for(platform)
+		if not rows.is_empty():
+			return str((rows[0] as Dictionary).get("id", id))
+	return id
 
 
 ## The row for `model_id`, or the best available stand-in. Never returns empty.
@@ -471,7 +498,7 @@ static func resolve(model_id: String, platform: String) -> Dictionary:
 	# "Primitive System" row were both doing.
 	if model_id == PLACEHOLDER_ID:
 		return placeholder_row()
-	model_id = current_id(model_id)
+	model_id = current_id(model_id, platform)
 	if not model_id.is_empty():
 		if _table().has(model_id):
 			if is_available(model_id):
@@ -548,10 +575,9 @@ static func _serves(row: Dictionary, platform: String) -> bool:
 ## Commodore 64 its breadbin makes that the 64's default, where load order alone
 ## would have left the tower first. A platform with only the shared row keeps it.
 ##
-## And a shipped row that `yields` (the C64's primitive wedge) is the platform's own
-## only while no mod gives the platform one: the game's own body for the 64 is its
-## default over the tower, and with xenu.c64 installed its breadbin replaces it (the
-## wedge is not offered; the tower still is).
+## And a shipped row that `yields` (the C64's and the VIC-20's primitive wedges) is the
+## platform's own only while no mod gives the platform one: with xenu.c64 installed its
+## breadbin replaces the wedge, which is not offered.
 static func rows_for(platform: String) -> Array:
 	var own: Array = []
 	var yielding: Array = []
@@ -571,6 +597,11 @@ static func rows_for(platform: String) -> Array:
 		if _overlay.is_mod(str(r.get("id", ""))):
 			return own + shared
 	return own + yielding + shared
+
+
+## Whether the row `model_id` is hardware for `platform` (false for an unknown id).
+static func serves(model_id: String, platform: String) -> bool:
+	return _table().has(model_id) and _serves(_table()[model_id], platform)
 
 
 static func is_available(model_id: String) -> bool:

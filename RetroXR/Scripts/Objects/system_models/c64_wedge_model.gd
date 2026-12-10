@@ -33,7 +33,11 @@
 ##   the RF jack, the channel switch and the user port are drawn, not wired.
 ##
 ## The row yields to a mod's own C64 (SystemModelRegistry, `yields`): with xenu.c64
-## installed its breadbin is the default, this second, the PC tower third.
+## installed its breadbin is the default and this is not offered.
+##
+## The constants are the 64's. What differs on another machine in the same case (the
+## VIC-20, RetroSystemModelVic20Wedge) is in the vars below them, which a subclass sets
+## in _init: the profile, the openings, the anchors, the keys' places, the colors.
 class_name RetroSystemModelC64Wedge
 extends RetroSystemModel
 
@@ -213,6 +217,62 @@ const KEYS: Array = [
 const FRONT_TOP := 0.055
 const KEYS_BACK_Z := -0.024
 
+# --- one machine's: the 64's, unless a subclass's _init says otherwise ---------------
+
+var hw := HW
+var hd := HD
+var floor_h := FLOOR
+var seam := SEAM
+var band_top := BAND_TOP
+var upper_profile: Array[Vector2] = UPPER_PROFILE
+var strip_f := STRIP_F
+var lower_profile: Array[Vector2] = LOWER_PROFILE
+var openings: Dictionary = OPENINGS
+var slope_f := SLOPE_F
+var slope_h := SLOPE_H
+var slope_tan := SLOPE_TAN
+## The keyboard's well: how far the top is let down under the keys (0: the plate lies
+## on the slope, the 64's).
+var key_well_depth := 0.0
+var case_color := CASE_COLOR
+var fkey_color := FKEY_COLOR
+var well_color := WELL_COLOR
+var groove_color := GROOVE
+var feet: Array[Vector2] = [Vector2(-0.134, 0.064), Vector2(0.134, 0.064), Vector2(-0.163, -0.066), Vector2(0.163, -0.066)]
+var cart_anchor := CART_ANCHOR
+var port_anchors: Array[Vector3] = PORT_ANCHORS
+var power_anchor := POWER_ANCHOR
+var rocker_at := ROCKER_AT
+var rocker_size := ROCKER_SIZE
+var serial_anchor := SERIAL_ANCHOR
+var cassette_anchor := CASSETTE_ANCHOR
+var av_anchor := AV_ANCHOR
+var led_at := LED_AT
+var cart_edge := _CART_EDGE
+var cart_mid := _CART_MIDDLE
+var cart_seat := _CART_SEAT
+## The expansion socket's body across and up, and its color.
+var cart_socket := Vector2(0.062, 0.013)
+var cart_socket_color := BLACK
+var press_dir := PRESS_DIR
+var keys: Array = KEYS
+var front_top := FRONT_TOP
+## The right side's black panel: [z0, z1, y0, y1].
+var side_panel: Array = [-0.090, 0.018, 0.0061, 0.0343]
+## How deep the panel sits in a recess cut into the end (0: on the face, the 64's), and
+## the recess's margin round it.
+var side_recess := 0.0
+var side_recess_rim := 0.002
+var legend_y := 0.0285
+var badge_text := "commodore 64"
+var badge_plate := METAL
+var badge_ink := Color(0.12, 0.12, 0.14)
+var power_plate := Color(0.42, 0.42, 0.41)
+var power_ink := Color(0.9, 0.9, 0.88)
+## The meta each key button carries its RETROK code under, and the log's tag.
+var key_meta := &"c64_key"
+var log_tag := "C64Wedge"
+
 var _host: Node3D = null
 var _rocker: MeshInstance3D = null
 ## RETROK code -> [cap node, its rest position].
@@ -251,11 +311,11 @@ func builtin_keyboard() -> bool:
 
 
 func get_controller_port_count() -> int:
-	return 2
+	return port_anchors.size()
 
 
-## CONTROL PORT 1 and 2, whatever SystemInfo says the 64 has: its native count (3)
-## is the PC tower's, whose third socket is the game port beside the PS/2 pair.
+## CONTROL PORT 1 and 2 (the VIC-20's one), whatever SystemInfo says the machine has:
+## its native count was the PC tower's, whose third socket is the game port.
 func port_count_is_fixed() -> bool:
 	return true
 
@@ -374,10 +434,10 @@ static func _box_turned(st: SurfaceTool, at: Vector3, size: Vector3, basis: Basi
 
 
 ## A side profile, (f behind the front, h up), drawn out across x0..x1.
-static func _prism(st: SurfaceTool, profile: Array[Vector2], x0: float, x1: float) -> void:
+func _prism(st: SurfaceTool, profile: Array[Vector2], x0: float, x1: float) -> void:
 	var pts: Array[Vector2] = []
 	for q in profile:
-		pts.append(Vector2(HD - q.x, q.y))     # (z, y)
+		pts.append(Vector2(hd - q.x, q.y))     # (z, y)
 	var area := 0.0
 	for i in pts.size():
 		var a := pts[i]
@@ -419,101 +479,177 @@ static func _tube(st: SurfaceTool, at: Vector3, axis: Vector3, r: float, length:
 
 
 ## How high the top is at depth z, over the keyboard's slope.
-static func top_at(z: float) -> float:
-	var f := HD - z
-	return minf(SLOPE_H + (f - SLOPE_F) * SLOPE_TAN, BAND_TOP)
+func top_at(z: float) -> float:
+	var f := hd - z
+	return minf(slope_h + (f - slope_f) * slope_tan, band_top)
+
+
+## A profile with `cuts` (polygons in its (f, h) frame) taken out of it, drawn out
+## across x0..x1, each piece left a prism of its own. A cut must open the profile from
+## an edge (a notch), never leave a hole in it.
+func _prism_cut(st: SurfaceTool, profile: Array[Vector2], x0: float, x1: float, cuts: Array) -> void:
+	var pieces: Array = [PackedVector2Array(profile)]
+	for cut: PackedVector2Array in cuts:
+		var next: Array = []
+		for piece: PackedVector2Array in pieces:
+			next.append_array(Geometry2D.clip_polygons(piece, cut))
+		pieces = next
+	for piece: PackedVector2Array in pieces:
+		var pts: Array[Vector2] = []
+		for p in piece:
+			pts.append(p)
+		_prism(st, pts, x0, x1)
+
+
+## The keyboard's well in the side profile over one span of WELL_SPANS: the top let
+## down by key_well_depth between the span's front and back.
+func _well_cut(span: Array) -> PackedVector2Array:
+	var f0 := hd - float(span[3])
+	var f1 := hd - float(span[2])
+	return PackedVector2Array([Vector2(f0, top_at(hd - f0) - key_well_depth), Vector2(f1, top_at(hd - f1) - key_well_depth),
+		Vector2(f1, 1.0), Vector2(f0, 1.0)])
+
+
+## The recess the right side's panel sits in, in the side profile.
+func _recess_cut() -> PackedVector2Array:
+	var f0 := hd - (float(side_panel[1]) + side_recess_rim)
+	var f1 := hd - (float(side_panel[0]) - side_recess_rim)
+	var h0 := float(side_panel[2]) - side_recess_rim
+	var h1 := float(side_panel[3]) + side_recess_rim
+	return PackedVector2Array([Vector2(f0, h0), Vector2(f1, h0), Vector2(f1, h1), Vector2(f0, h1)])
+
+
+## Where the right side's panel's face is: the end's face, or the recess's floor.
+func panel_x() -> float:
+	return hw - side_recess
 
 
 func _build_case() -> void:
 	var b := {}
-	var shell := _st(b, CASE_COLOR)
-	_prism(shell, UPPER_PROFILE, -HW, HW)
-	_prism(shell, LOWER_PROFILE, -HW, HW)
+	var shell := _st(b, case_color)
+	# Across the width in slabs, where the keyboard's well or the side's recess cuts
+	# the profile; one slab, uncut, for the 64.
+	var xs: Array[float] = [-hw, hw]
+	if key_well_depth > 0.0:
+		for span: Array in WELL_SPANS:
+			xs.append_array([float(span[0]), float(span[1])])
+	if side_recess > 0.0:
+		xs.append(panel_x())
+	xs.sort()
+	for i in xs.size() - 1:
+		var x0 := xs[i]
+		var x1 := xs[i + 1]
+		if x1 - x0 < 1e-6:
+			continue
+		var mid := (x0 + x1) * 0.5
+		var slab_cuts: Array = []
+		if key_well_depth > 0.0:
+			for span: Array in WELL_SPANS:
+				if mid > float(span[0]) and mid < float(span[1]):
+					slab_cuts.append(_well_cut(span))
+		if side_recess > 0.0 and mid > panel_x():
+			slab_cuts.append(_recess_cut())
+		_prism_cut(shell, upper_profile, x0, x1, slab_cuts)
+		_prism_cut(shell, lower_profile, x0, x1, slab_cuts)
 	# The back strip, cut by its openings.
-	var strip_z := HD - STRIP_F
-	var cuts: Array = OPENINGS.values()
+	var strip_z := hd - strip_f
+	var cuts: Array = openings.values()
 	cuts.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
-	var x := -HW
+	var x := -hw
 	for cut: Array in cuts:
 		var x0 := float(cut[0])
 		var x1 := float(cut[1])
 		if x0 > x:
-			_box(shell, Vector3(x, FLOOR, -HD), Vector3(x0, SEAM, strip_z))
+			_box(shell, Vector3(x, floor_h, -hd), Vector3(x0, seam, strip_z))
 		var h0 := float(cut[2])
 		var h1 := float(cut[3])
 		var depth := float(cut[4])
-		if h0 > FLOOR:
-			_box(shell, Vector3(x0, FLOOR, -HD), Vector3(x1, h0, strip_z))
-		if h1 < SEAM:
-			_box(shell, Vector3(x0, h1, -HD), Vector3(x1, SEAM, strip_z))
-		if -HD + depth < strip_z:
-			_box(shell, Vector3(x0, h0, -HD + depth), Vector3(x1, h1, strip_z))
+		if h0 > floor_h:
+			_box(shell, Vector3(x0, floor_h, -hd), Vector3(x1, h0, strip_z))
+		if h1 < seam:
+			_box(shell, Vector3(x0, h1, -hd), Vector3(x1, seam, strip_z))
+		if -hd + depth < strip_z:
+			_box(shell, Vector3(x0, h0, -hd + depth), Vector3(x1, h1, strip_z))
 		x = x1
-	_box(shell, Vector3(x, FLOOR, -HD), Vector3(HW, SEAM, strip_z))
+	_box(shell, Vector3(x, floor_h, -hd), Vector3(panel_x(), seam, strip_z))
+	if side_recess > 0.0:
+		var strip: Array[Vector2] = [Vector2(strip_f, floor_h), Vector2(strip_f, seam), Vector2(hd * 2.0, seam), Vector2(hd * 2.0, floor_h)]
+		_prism_cut(shell, strip, panel_x(), hw, [_recess_cut()])
 	# The feet.
-	var feet := _st(b, BLACK)
-	for at: Vector2 in [Vector2(-0.134, 0.064), Vector2(0.134, 0.064), Vector2(-0.163, -0.066), Vector2(0.163, -0.066)]:
-		_box(feet, Vector3(at.x - 0.0052, 0.0, at.y - 0.0052), Vector3(at.x + 0.0052, FLOOR, at.y + 0.0052))
+	var pads := _st(b, BLACK)
+	for at: Vector2 in feet:
+		_box(pads, Vector3(at.x - 0.0052, 0.0, at.y - 0.0052), Vector3(at.x + 0.0052, floor_h, at.y + 0.0052))
 	_commit(b, "Case")
 
 
 # --- the details ------------------------------------------------------------------
 
+## The keyboard's dark plate in plan, [x0, x1, z0, z1]: the main keys and f1 to f7.
+const WELL_SPANS := [[-0.1925, 0.1182, -0.0222, 0.0725], [0.1394, 0.1714, -0.0222, 0.0535]]
+
+
 func _build_details() -> void:
 	var b := {}
 	var black := _st(b, BLACK)
 	var metal := _st(b, METAL)
-	var well := _st(b, WELL_COLOR)
-	# The keyboard's well: the dark plate the caps stand out of, on the slope.
-	var tilt := Basis(Vector3.RIGHT, atan(SLOPE_TAN))
-	for span: Array in [[-0.1925, 0.1182, -0.0222, 0.0725], [0.1394, 0.1714, -0.0222, 0.0535]]:
+	var well := _st(b, well_color)
+	# The keyboard's well: the dark plate the caps stand out of, on the slope (or on
+	# the well's floor).
+	var tilt := Basis(Vector3.RIGHT, atan(slope_tan))
+	for span: Array in WELL_SPANS:
 		var z0 := float(span[2])
 		var z1 := float(span[3])
 		var zm := (z0 + z1) * 0.5
-		var len_z := (z1 - z0) / cos(atan(SLOPE_TAN))
-		_box_turned(well, Vector3((float(span[0]) + float(span[1])) * 0.5, top_at(zm) + 0.0002, zm),
+		var len_z := (z1 - z0) / cos(atan(slope_tan))
+		_box_turned(well, Vector3((float(span[0]) + float(span[1])) * 0.5, top_at(zm) - key_well_depth + 0.0002, zm),
 			Vector3(float(span[1]) - float(span[0]), 0.0008, len_z), tilt)
 	# The rear band's six grooves, 4.1 apart from f 161.
-	var groove := _st(b, GROOVE)
+	var groove := _st(b, groove_color)
 	for i in 6:
-		var z := HD - (0.161 + 0.0041 * i)
-		_box(groove, Vector3(-HW, BAND_TOP, z - 0.0009), Vector3(HW, BAND_TOP + 0.00015, z + 0.0009), ["-y"])
+		var z := hd - (0.161 + 0.0041 * i)
+		_box(groove, Vector3(-hw, band_top, z - 0.0009), Vector3(hw, band_top + 0.00015, z + 0.0009), ["-y"])
 	# Inside the back's openings: their back walls.
-	for key: String in OPENINGS:
-		var cut: Array = OPENINGS[key]
-		var wall := -HD + float(cut[4])
+	for key: String in openings:
+		var cut: Array = openings[key]
+		var wall := -hd + float(cut[4])
 		_box(black, Vector3(float(cut[0]), float(cut[2]), wall - 0.0004), Vector3(float(cut[1]), float(cut[3]), wall - 0.0001), ["+z"])
 	# The cassette and user ports: the board's edge, gold fingers on it.
 	var board := _st(b, BOARD)
 	var gold := _st(b, GOLD)
 	for key: String in ["cassette", "user"]:
-		var cut: Array = OPENINGS[key]
+		var cut: Array = openings[key]
 		var x0 := float(cut[0]) + 0.002
 		var x1 := float(cut[1]) - 0.002
-		_box(board, Vector3(x0, CASSETTE_ANCHOR.y - 0.000785, -0.1005), Vector3(x1, CASSETTE_ANCHOR.y + 0.000785, -HD + float(cut[4]) - 0.0004))
-		_box(gold, Vector3(x0 + 0.001, CASSETTE_ANCHOR.y - 0.00088, -0.1006), Vector3(x1 - 0.001, CASSETTE_ANCHOR.y + 0.00088, -0.0935))
-	# SERIAL: the 6-pin DIN, a metal skirt round a black face.
-	_tube(metal, Vector3(SERIAL_ANCHOR.x, SERIAL_ANCHOR.y, -HD + 0.006 - 0.0004), Vector3.FORWARD, 0.0072, 0.0016)
-	_tube(black, Vector3(SERIAL_ANCHOR.x, SERIAL_ANCHOR.y, -HD + 0.006 - 0.0004), Vector3.FORWARD, 0.0060, 0.0017)
-	# RF: a phono socket, not wired. The channel switch's knob.
-	_tube(metal, Vector3(0.0355, 0.0239, -HD + 0.006 - 0.0004), Vector3.FORWARD, 0.0042, 0.004)
-	_tube(black, Vector3(0.0355, 0.0239, -HD + 0.006 - 0.0004), Vector3.FORWARD, 0.0016, 0.00405)
-	_box(black, Vector3(0.0611, 0.0196, -HD + 0.0035), Vector3(0.0643, 0.0236, -HD + 0.0039))
-	# The expansion port: the 44-way socket's body, its face on the anchor.
-	_box(black, Vector3(CART_ANCHOR.x - 0.031, CART_ANCHOR.y - 0.0065, CART_ANCHOR.z), Vector3(CART_ANCHOR.x + 0.031, CART_ANCHOR.y + 0.0065, -HD + 0.023 - 0.0004))
-	# The right side: the black panel, the two DE-9 shells, POWER's DIN and the rocker.
-	_box(black, Vector3(HW, 0.0061, -0.090), Vector3(HW + 0.0003, 0.0343, 0.018), ["-x"])
-	for mouth: Vector3 in PORT_ANCHORS:
-		_box(metal, Vector3(HW + 0.0003, mouth.y - 0.0047, mouth.z - 0.0087), Vector3(mouth.x, mouth.y + 0.0047, mouth.z + 0.0087), ["-x"])
+		_box(board, Vector3(x0, cassette_anchor.y - 0.000785, cassette_anchor.z), Vector3(x1, cassette_anchor.y + 0.000785, -hd + float(cut[4]) - 0.0004))
+		_box(gold, Vector3(x0 + 0.001, cassette_anchor.y - 0.00088, cassette_anchor.z - 0.0001), Vector3(x1 - 0.001, cassette_anchor.y + 0.00088, cassette_anchor.z + 0.007))
+	# SERIAL: the 6-pin DIN, a metal skirt round a black face, on its opening's floor.
+	var serial_floor := -hd + float(openings["serial"][4]) - 0.0004
+	_tube(metal, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0072, 0.0016)
+	_tube(black, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0060, 0.0017)
+	# RF: a phono socket, not wired. The channel switch's knob. (The 64's; the VIC-20 has neither.)
+	if openings.has("rf"):
+		_tube(metal, Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004), Vector3.FORWARD, 0.0042, 0.004)
+		_tube(black, Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004), Vector3.FORWARD, 0.0016, 0.00405)
+	if openings.has("channel"):
+		_box(black, Vector3(0.0611, 0.0196, -hd + 0.0035), Vector3(0.0643, 0.0236, -hd + 0.0039))
+	# The expansion port: the card-edge socket's body, its face on the anchor.
+	var socket := _st(b, cart_socket_color)
+	_box(socket, Vector3(cart_anchor.x - cart_socket.x * 0.5, cart_anchor.y - cart_socket.y * 0.5, cart_anchor.z),
+		Vector3(cart_anchor.x + cart_socket.x * 0.5, cart_anchor.y + cart_socket.y * 0.5, -hd + float(openings["cart"][4]) - 0.0004))
+	# The right side: the black panel, the DE-9 shells, POWER's DIN and the rocker.
+	var px := panel_x()
+	_box(black, Vector3(px, float(side_panel[2]), float(side_panel[0])), Vector3(px + 0.0003, float(side_panel[3]), float(side_panel[1])), ["-x"])
+	for mouth: Vector3 in port_anchors:
+		_box(metal, Vector3(px + 0.0003, mouth.y - 0.0047, mouth.z - 0.0087), Vector3(mouth.x, mouth.y + 0.0047, mouth.z + 0.0087), ["-x"])
 		_box(black, Vector3(mouth.x, mouth.y - 0.0033, mouth.z - 0.0072), Vector3(mouth.x + 0.0002, mouth.y + 0.0033, mouth.z + 0.0072), ["-x"])
-	_tube(metal, Vector3(HW, POWER_ANCHOR.y, POWER_ANCHOR.z), Vector3.RIGHT, 0.0086, 0.0012)
-	_tube(black, Vector3(HW, POWER_ANCHOR.y, POWER_ANCHOR.z), Vector3.RIGHT, 0.0074, 0.0013)
+	_tube(metal, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.0086, maxf(power_anchor.x - px, 0.0012))
+	_tube(black, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.0074, maxf(power_anchor.x - px, 0.0012) + 0.0001)
 	# The top: the badge's plate and the POWER plate with the lamp's ring.
-	var badge := _st(b, METAL)
-	_box(badge, Vector3(-0.176, BAND_TOP, -0.065 - 0.00535), Vector3(-0.069, BAND_TOP + 0.0004, -0.065 + 0.00535), ["-y"])
-	var plate := _st(b, Color(0.42, 0.42, 0.41))
-	_box(plate, Vector3(0.1305, BAND_TOP, LED_AT.z - 0.0035), Vector3(0.1555, BAND_TOP + 0.0003, LED_AT.z + 0.0035), ["-y"])
-	_tube(black, LED_AT, Vector3.UP, 0.004, 0.0012)
+	var badge := _st(b, badge_plate)
+	_box(badge, Vector3(-0.176, band_top, -0.065 - 0.00535), Vector3(-0.069, band_top + 0.0004, -0.065 + 0.00535), ["-y"])
+	var plate := _st(b, power_plate)
+	_box(plate, Vector3(0.1305, band_top, led_at.z - 0.0035), Vector3(0.1555, band_top + 0.0003, led_at.z + 0.0035), ["-y"])
+	_tube(black, led_at, Vector3.UP, 0.004, 0.0012)
 	_commit(b, "Details", {GOLD.to_html(): 0.3, METAL.to_html(): 0.35})
 	# The lamp: a red dome of its own, so it can glow.
 	var lens := MeshInstance3D.new()
@@ -528,36 +664,39 @@ func _build_details() -> void:
 	lens.material_override = null
 	lens.set_surface_override_material(0, _mat(Color(0.45, 0.04, 0.03), 0.3))
 	add_child(lens)
-	lens.position = LED_AT + Vector3(0.0, 0.0012, 0.0)
+	lens.position = led_at + Vector3(0.0, 0.0012, 0.0)
 	_power_light_mesh = lens
 	prep_power_light(Color(1.0, 0.08, 0.05), Color(1.0, 0.15, 0.08), 0.25, 2.5)
 	# The ON rocker: a mesh of its own, the power button's cap.
 	_rocker = MeshInstance3D.new()
 	_rocker.name = "PowerSwitch"
 	var rocker_box := BoxMesh.new()
-	rocker_box.size = ROCKER_SIZE
+	rocker_box.size = rocker_size
 	_rocker.mesh = rocker_box
 	_rocker.set_surface_override_material(0, _mat(Color(0.17, 0.17, 0.18), 0.45))
 	add_child(_rocker)
-	_rocker.position = ROCKER_AT + Vector3(ROCKER_SIZE.x * 0.5, 0.0, 0.0)
+	_rocker.position = rocker_at + Vector3(rocker_size.x * 0.5, 0.0, 0.0)
 	# The printing.
-	_print("Badge", "commodore 64", Vector3(-0.1225, BAND_TOP + 0.0005, -0.065), Basis(Vector3.RIGHT, -PI * 0.5), 0.0065, Color(0.12, 0.12, 0.14))
-	_print("PowerPlate", "POWER", Vector3(0.140, BAND_TOP + 0.0004, LED_AT.z), Basis(Vector3.RIGHT, -PI * 0.5), 0.0042, Color(0.9, 0.9, 0.88))
+	_print("Badge", badge_text, Vector3(-0.1225, band_top + 0.0005, -0.065), Basis(Vector3.RIGHT, -PI * 0.5), 0.0065, badge_ink)
+	_print("PowerPlate", "POWER", Vector3(0.140, band_top + 0.0004, led_at.z), Basis(Vector3.RIGHT, -PI * 0.5), 0.0042, power_ink)
 	var side := Basis(Vector3.UP, PI * 0.5)
-	for i in 2:
-		var mouth: Vector3 = PORT_ANCHORS[i]
-		_print("PortLegend%d" % (i + 1), "CONTROL PORT %d" % (i + 1), Vector3(HW + 0.0005, 0.0285, mouth.z), side, 0.0028, Color(0.85, 0.85, 0.82))
-	_print("PowerLegend", "POWER", Vector3(HW + 0.0005, 0.0285, POWER_ANCHOR.z), side, 0.0028, Color(0.85, 0.85, 0.82))
-	_print("OnLegend", "ON", Vector3(HW + 0.0005, 0.0285, ROCKER_AT.z), side, 0.0028, Color(0.85, 0.85, 0.82))
+	for i in port_anchors.size():
+		var mouth: Vector3 = port_anchors[i]
+		var words := "CONTROL PORT %d" % (i + 1) if port_anchors.size() > 1 else "CONTROL PORT"
+		_print("PortLegend%d" % (i + 1), words, Vector3(px + 0.0005, legend_y, mouth.z), side, 0.0028, Color(0.85, 0.85, 0.82))
+	_print("PowerLegend", "POWER", Vector3(px + 0.0005, legend_y, power_anchor.z), side, 0.0028, Color(0.85, 0.85, 0.82))
+	_print("OnLegend", "ON", Vector3(px + 0.0005, legend_y, rocker_at.z), side, 0.0028, Color(0.85, 0.85, 0.82))
 	# The inlet's mouth, under the name SystemPower looks for (MODEL_INLETS).
 	var dc := Marker3D.new()
 	dc.name = "DCInPort"
 	dc.set_meta(&"out", Vector3.RIGHT)
 	add_child(dc)
-	dc.position = POWER_ANCHOR
-	for pair: Array in [["CartridgeAnchor", CART_ANCHOR], ["SerialAnchor", SERIAL_ANCHOR],
-			["CassetteAnchor", CASSETTE_ANCHOR], ["AVAnchor", AV_ANCHOR],
-			["ControlPort1Anchor", PORT_ANCHORS[0]], ["ControlPort2Anchor", PORT_ANCHORS[1]]]:
+	dc.position = power_anchor
+	var marks: Array = [["CartridgeAnchor", cart_anchor], ["SerialAnchor", serial_anchor],
+			["CassetteAnchor", cassette_anchor], ["AVAnchor", av_anchor], ["PowerAnchor", power_anchor]]
+	for i in port_anchors.size():
+		marks.append(["ControlPort%dAnchor" % (i + 1), port_anchors[i]])
+	for pair: Array in marks:
 		var m := Marker3D.new()
 		m.name = str(pair[0])
 		add_child(m)
@@ -592,15 +731,15 @@ func _label(text: String, line_h: float, color: Color) -> Label3D:
 # --- the keyboard -------------------------------------------------------------------
 
 ## A cap's frame: its local -Y is the press, x across.
-static func cap_basis() -> Basis:
-	var up := -PRESS_DIR.normalized()
+func cap_basis() -> Basis:
+	var up := -press_dir.normalized()
 	var z := Vector3.RIGHT.cross(up).normalized()
 	return Basis(Vector3.RIGHT, up, z)
 
 
 ## The press in this model's frame.
-static func press() -> Vector3:
-	return PRESS_DIR.normalized() * KEY_TRAVEL
+func press() -> Vector3:
+	return press_dir.normalized() * KEY_TRAVEL
 
 
 ## A cap's mesh, its top's middle at its origin, hanging down its -Y.
@@ -630,14 +769,14 @@ static func _cap_mesh(units: float) -> ArrayMesh:
 
 
 func _build_keyboard() -> void:
-	var keys := Node3D.new()
-	keys.name = "Keys"
-	add_child(keys)
+	var holder := Node3D.new()
+	holder.name = "Keys"
+	add_child(holder)
 	var basis := cap_basis()
 	var meshes := {}
 	var key_mat := _mat(KEY_COLOR, 0.62)
-	var fkey_mat := _mat(FKEY_COLOR, 0.62)
-	for row: Array in KEYS:
+	var fkey_mat := _mat(fkey_color, 0.62)
+	for row: Array in keys:
 		var units := float(row[4])
 		if not meshes.has(units):
 			meshes[units] = _cap_mesh(units)
@@ -646,7 +785,7 @@ func _build_keyboard() -> void:
 		cap.mesh = meshes[units]
 		var is_f := str(row[0]).begins_with("F") and str(row[0]).length() == 2
 		cap.material_override = fkey_mat if is_f else key_mat
-		keys.add_child(cap)
+		holder.add_child(cap)
 		cap.transform = Transform3D(basis, row[3])
 		var legend := str(row[1])
 		if not legend.is_empty():
@@ -659,7 +798,7 @@ func _build_keyboard() -> void:
 		if bool(row[5]):
 			_latching[code] = false
 		_add_key(cap, code, units)
-	print("[C64Wedge] keyboard: %d keys wired, %d latching" % [_caps.size(), _latching.size()])
+	print("[%s] keyboard: %d keys wired, %d latching" % [log_tag, _caps.size(), _latching.size()])
 
 
 ## A legend's line height: as big as its cap's top lets it be, 4.5 mm at most.
@@ -681,7 +820,7 @@ func _add_key(cap: MeshInstance3D, code: int, units: float) -> void:
 	key.trigger_radius = KEY_REACH
 	key.depress_depth = 0.001
 	key.state_tint = false
-	key.set_meta(&"c64_key", code)
+	key.set_meta(key_meta, code)
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
 	var box := BoxShape3D.new()
@@ -730,7 +869,7 @@ func _powered() -> bool:
 ## KEY_MIN_HOLD. A latching key goes down on one press and up on the next. Nothing
 ## goes to a computer that is off.
 func _on_key(key: VRButton) -> void:
-	var code := int(key.get_meta(&"c64_key"))
+	var code := int(key.get_meta(key_meta))
 	if not _powered():
 		return
 	if _latching.has(code):
@@ -855,8 +994,8 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 
 
 ## Where a seated cartridge's box has its middle, in this model's frame.
-static func cartridge_middle() -> Vector3:
-	return CART_ANCHOR + _CART * (_CART_MIDDLE - _CART_EDGE) + Vector3(0.0, 0.0, _CART_SEAT)
+func cartridge_middle() -> Vector3:
+	return cart_anchor + _CART * (cart_mid - cart_edge) + Vector3(0.0, 0.0, cart_seat)
 
 
 ## Into the back, toward the front: the cartridge's own -Y.
@@ -890,10 +1029,10 @@ func configure_lead_socket(connector: String, socket: Node3D, index := 0, count 
 ## flip, so the plug's wide side (+Y) is up (as xenu.c64's breadbin).
 func configure_controller_ports(port_zones: Array) -> void:
 	var into_side := Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.BACK, PI)
-	for i in range(mini(port_zones.size(), PORT_ANCHORS.size())):
+	for i in range(mini(port_zones.size(), port_anchors.size())):
 		var zone: Node3D = port_zones[i]
 		if zone != null:
-			zone.transform = Transform3D(into_side, PORT_ANCHORS[i])
+			zone.transform = Transform3D(into_side, port_anchors[i])
 	hide_port_placeholders(port_zones)
 
 
@@ -911,8 +1050,8 @@ func configure_av_ports(ports: Array) -> void:
 	var span := AV_PORT_PITCH * float(ports.size() - 1)
 	for i in ports.size():
 		var port: Node3D = ports[i]
-		port.position = Vector3(AV_ANCHOR.x - span * 0.5 + AV_PORT_PITCH * float(i), AV_ANCHOR.y,
-			AV_ANCHOR.z - AV_PORT_PROUD)
+		port.position = Vector3(av_anchor.x - span * 0.5 + AV_PORT_PITCH * float(i), av_anchor.y,
+			av_anchor.z - AV_PORT_PROUD)
 		port.rotation = Vector3(PI, 0.0, 0.0)
 
 
@@ -924,7 +1063,7 @@ func configure_av_legend(legend: AvLegend) -> void:
 
 
 func configure_cable_attach(attach_point: Node3D) -> void:
-	attach_point.position = AV_ANCHOR
+	attach_point.position = av_anchor
 	var v := attach_point.get_node_or_null("PortVisual") as MeshInstance3D
 	if v != null:
 		v.visible = false
@@ -934,8 +1073,8 @@ func configure_cable_attach(attach_point: Node3D) -> void:
 
 ## The case up to under the keys in front, and the whole rear band behind them.
 func configure_collision(host: Node3D) -> void:
-	var front := AABB(Vector3(-HW, 0.0, KEYS_BACK_Z), Vector3(HW * 2.0, FRONT_TOP, HD - KEYS_BACK_Z))
-	var rear := AABB(Vector3(-HW, 0.0, -HD), Vector3(HW * 2.0, BAND_TOP, KEYS_BACK_Z + HD))
+	var front := AABB(Vector3(-hw, 0.0, KEYS_BACK_Z), Vector3(hw * 2.0, front_top, hd - KEYS_BACK_Z))
+	var rear := AABB(Vector3(-hw, 0.0, -hd), Vector3(hw * 2.0, band_top, KEYS_BACK_Z + hd))
 	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
 		var col := host.get_node_or_null(path) as CollisionShape3D
 		if col == null or not (col.shape is BoxShape3D):

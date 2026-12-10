@@ -164,7 +164,8 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 ##
 ## This is every platform the PC tower is hardware for (SystemModelRegistry's
 ## _COMPUTER_PLATFORMS) except scummvm and fmtowns, whose games shipped on CD and
-## which appear in DISC_DIAMETERS above. Listed rather than derived for the reason the registry
+## which appear in DISC_DIAMETERS above, plus the C64 and the VIC-20, whose own
+## wedges take cartridges and whose disks go in the game's 1541. Listed rather than derived for the reason the registry
 ## lists them too: this is a const table and SystemInfo is a loaded resource, so a
 ## new computer system has to be added here as well as given its .tres.
 ##
