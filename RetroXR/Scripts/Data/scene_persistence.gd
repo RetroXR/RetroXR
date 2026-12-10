@@ -4099,7 +4099,10 @@ func _wiiu_cradle_fields(cradle: WiiUGamePadCradle, node_to_id: Dictionary) -> D
 
 
 func _pc_part_fields(part: PcPart, _node_to_id: Dictionary) -> Dictionary:
-	return {"part_id": part.part_id}
+	var fields := {"part_id": part.part_id}
+	if not part.disk_id.is_empty():
+		fields["disk_id"] = part.disk_id
+	return fields
 
 
 func _console_stand_fields(stand: ConsoleStand, node_to_id: Dictionary) -> Dictionary:
@@ -5028,6 +5031,8 @@ func _load_pc_part(data: Dictionary) -> Node3D:
 		return null
 	var part := load_scene(PC_PART_SCENE).instantiate() as PcPart
 	part.part_id = id
+	var disk := str(data.get("disk_id", ""))
+	part.disk_id = disk if PcDisks.is_valid_id(disk) else ""
 	return part
 
 

@@ -140,17 +140,37 @@ into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; 
 to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
 dosbox_pure writes the .img back (it should, floppy images are written in place).
 
-## Phase 3.4 / 4: hard disks, the RomM sync and the CD burner (NOT built; what is known and what was decided)
+## Phase 3.4 / 4: the disk, the RomM sync and the CD burner
 
-**Hard disks are objects only so far** (`hdd_120mb` ... `hdd_20gb`, seated in `HddBay0/1`, counted by the build, nothing more).
-Nothing connects a seated disk to a file, on purpose: dosbox_pure names its installed-OS disk after the CONTENT
-(`system/dosbox_pure/<content>.vhd`, dynamic VHD, created by its own "Boot and Install New Operating System", size chosen in the
-core's own menu), so RetroXR cannot hand the core "this disk" without owning that name, and a wrong rename touches the player's
-installed Windows. The way in that was judged safe, to build once it can be measured against a real install: the disk part carries
-an id; before a core start the id's file is MOVED (never copied, never deleted) into the core's folder under the content's name, after
-the stop it is moved back, and a disk-less PC quarantines nothing of the player's (XboxStorage's staging is the model). Needs: how
-dosbox_pure derives the name for the content a PC boots (empty media vs an ISO), a Win98 install driven through the room, and what
-"Save Difference Per Content" (the `.sav` beside it) does to the file's stability. Until then a PC's disk is whatever the core makes.
+## The disk (built 2026-12-10; spikes S1-S3 read from dosbox_pure's source, codeberg.org/schelling/dosbox-pure)
+
+**Two modes, one machine**: a PC with NO hard disk is the "consolized" one (put in a floppy or a disc and it boots, as before); a PC
+with a disk seated is a real PC where an OS is installed and stays. Prebuilt rows come both ways (`dos`/`dos_pc`, `win3x`/`win3x_pc`,
+`win9x`/`win9x_pc`); they are only shortcuts, the parts come out like any others.
+
+**What the core does (source-verified, not guessed)**: "Boot and Install New Operating System" makes a NEW dynamic VHD at
+`system/dosbox_pure/<content name>.vhd` (" (2)" if taken) at a size picked in ITS menu (16 MB ... 64 GB; over 2 GB is FAT32), and
+**can be handed no empty disk of ours** (spike S2: the install always creates its own file; the plan's "RetroXR makes the empty
+VHD" is therefore NOT possible, so there is no `VhdWriter` and a disk object has NO size: the old sized `hdd_*` rows are `legacy`,
+loadable, not offered; one `hdd_disk` is). "Run Installed Operating System" lists every .vhd/.img/.ima in that folder (S1: a .vhd as
+CONTENT is mounted as a FAT drive, not booted, so the disk must be in the folder). One content at a time is enough (S3: the
+installer CD, or later a game CD, is the content; the disk is in the folder), so no C++ change.
+
+**So a disk object is a FILE moved in and out** (`PcDisks` pure, `PcDiskStorage` the lifecycle, registered on every machine like the
+console storages): `HDD part.disk_id` (8 hex, saved with the part) names `<data root>/pc_disks/<id>.vhd`. Before a dosbox_pure start
+the seated disks' files are MOVED into the core's folder as `PC Hard Disk <id>.vhd` (a manifest `.retroxr_pc_disks.json` records it);
+after the stop they are moved back (retried for 20 s: Windows will not move an open file; a crash is repaired at the next start from
+the manifest); an image the core MADE during the run (not in the folder before, not staged) is ADOPTED by a blank disk of the
+machine, one each, the rest left where the core put them. **Nothing is copied, overwritten or deleted**: a file in the way is set
+aside by name (`(found)`), a disk that cannot be moved stays and is logged, the player's own `.vhd` files in that folder are never
+touched (they simply show in the core's list too). `dosbox_pure_bootos_ramdisk=false` is pinned while a disk is seated, so a saved
+"Discard" cannot throw an install away. One PC with disks at a time (`busy_elsewhere`: the folder is the core's, shared).
+`pc_disk_tests` (54, mutation-tested), `pc_modular_tests` (`preset/`, `roundtrip/` keeps the `disk_id`).
+
+OWED: a Win98 install driven through the room onto a seated disk and booted again (never run: the moves are tested on files, not
+against the core, and the first install's real file name and timing are the source's, not measured); adopting the player's EXISTING
+install (`Windows 98 SE (Full Boot CD).vhd`) as a disk object needs a UI row and the player's explicit yes (the pure side is `PcDisks.adopt`);
+a disk across file systems (rename only: a relocated data root on another volume would refuse to mount, logged).
 
 **RomM sync of the disks** (not built): measured facts only. A real Windows 98 SE install is a 524 MiB virtual disk, 374 MB used, a
 dynamic VHD (block size 2 MiB). RomM's save upload takes whole files; RetroXR's upload builds its body in memory with a 30 s timeout

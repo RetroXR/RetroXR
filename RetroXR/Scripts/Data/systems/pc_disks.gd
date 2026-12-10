@@ -1,0 +1,210 @@
+## PcDisks — where a modular PC's hard disks live, and how they reach dosbox_pure and come back
+## (docs/dev/pc.md, "The disk").
+##
+## dosbox_pure installs an operating system onto a DYNAMIC VHD it makes itself, in its system folder
+## (`system/dosbox_pure/<content>.vhd`, "<content> (2).vhd" when that is taken), at the size picked in its OWN menu (16 MB
+## to 64 GB): there is no way to hand it an empty disk to install onto, and "Run Installed Operating System" lists every
+## .vhd / .img / .ima that folder holds. So a hard disk object is a FILE in the player's data root, moved INTO that folder
+## for a run and moved back after it, and the disk a first install makes is ADOPTED by the blank disk object that was in the
+## machine. Nothing is ever copied, overwritten or deleted: a file in the way is set aside by name, a disk that cannot be
+## moved stays where it is, and a crash between the move in and the move back is repaired at the next start from a manifest.
+##
+## Pure: every function takes its folders, so a suite can run it in a scratch folder.
+class_name PcDisks
+extends RefCounted
+
+const DISK_DIR := "pc_disks"
+const MANIFEST := ".retroxr_pc_disks.json"
+const IMAGE_EXTENSIONS: Array[String] = ["vhd", "img", "ima"]
+## What a staged disk is called in the core's "Select Operating System Disk Image" list.
+const STAGE_PREFIX := "PC Hard Disk "
+const ID_LENGTH := 8
+
+
+## <data root>/pc_disks, through DataPaths so a relocated data root takes the disks with it.
+static func disks_root() -> String:
+	return DataPaths.media_root(DISK_DIR)
+
+
+## A new disk's id: eight hex digits, never in `taken`.
+static func new_id(taken: Array = []) -> String:
+	var crypto := Crypto.new()
+	for _try in 16:
+		var id := crypto.generate_random_bytes(ID_LENGTH / 2).hex_encode()
+		if not taken.has(id):
+			return id
+	return crypto.generate_random_bytes(ID_LENGTH / 2).hex_encode()
+
+
+static func is_valid_id(id: String) -> bool:
+	if id.length() != ID_LENGTH:
+		return false
+	for c in id:
+		if not "0123456789abcdef".contains(c):
+			return false
+	return true
+
+
+static func disk_path(disks_dir: String, id: String) -> String:
+	return disks_dir.path_join("%s.vhd" % id)
+
+
+static func stage_name(id: String) -> String:
+	return "%s%s.vhd" % [STAGE_PREFIX, id]
+
+
+## The id a staged name carries, or "".
+static func id_of_stage_name(file_name: String) -> String:
+	if not file_name.begins_with(STAGE_PREFIX) or not file_name.to_lower().ends_with(".vhd"):
+		return ""
+	var id := file_name.trim_prefix(STAGE_PREFIX).trim_suffix(file_name.substr(file_name.length() - 4))
+	return id if is_valid_id(id) else ""
+
+
+## Every disk image in a folder (names, sorted), whatever the case of its extension.
+static func images_in(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for f: String in DirAccess.get_files_at(dir):
+		if IMAGE_EXTENSIONS.has(f.get_extension().to_lower()):
+			out.append(f)
+	out.sort()
+	return out
+
+
+# ── a run ─────────────────────────────────────────────────────────────────────────────────
+
+## Before a run: put each of `ids`' files into `system_dir` (the ones that exist), and say what the folder held before.
+## Returns the manifest, which is also written there, so a crash can be put right: {staged: [{id, name}], before: [name]}.
+static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(system_dir)
+	DirAccess.make_dir_recursive_absolute(disks_dir)
+	var manifest := {"staged": [], "before": []}
+	for id: Variant in ids:
+		var from := disk_path(disks_dir, str(id))
+		if not FileAccess.file_exists(from):
+			print("[PcDisk] disk %s has no file yet: the core's install will make it" % id)
+			continue
+		var name := stage_name(str(id))
+		var to := system_dir.path_join(name)
+		if FileAccess.file_exists(to):
+			# Should not be there: a run that did not finish and left no manifest. Set it aside, never overwrite it.
+			var aside := _free_name(system_dir, name.get_basename() + " (found)", "vhd")
+			print("[PcDisk] %s was already in the core's folder: kept as %s" % [name, aside])
+			if DirAccess.rename_absolute(to, system_dir.path_join(aside)) != OK:
+				push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [to, id])
+				continue
+		var err := DirAccess.rename_absolute(from, to)
+		if err != OK:
+			push_error("[PcDisk] cannot move %s into %s (error %d): disk %s is not mounted this run" % [from, system_dir, err, id])
+			continue
+		(manifest["staged"] as Array).append({"id": str(id), "name": name})
+		print("[PcDisk] disk %s mounted: %s -> %s" % [id, from, to])
+	for f: String in images_in(system_dir):
+		(manifest["before"] as Array).append(f)
+	_write_manifest(system_dir, manifest)
+	return manifest
+
+
+## After a run: every staged disk goes home. A disk the core still holds open (Windows will not move an open file) is
+## reported in `left`, and tried again by the caller. Returns {back: [id], left: [id]}.
+static func restore(system_dir: String, disks_dir: String, manifest: Dictionary) -> Dictionary:
+	var back: Array = []
+	var left: Array = []
+	for entry: Variant in manifest.get("staged", []):
+		var e := entry as Dictionary
+		var id := str(e.get("id", ""))
+		var from := system_dir.path_join(str(e.get("name", "")))
+		var to := disk_path(disks_dir, id)
+		if not FileAccess.file_exists(from):
+			print("[PcDisk] disk %s is not in the core's folder any more: nothing to bring back" % id)
+			continue
+		if FileAccess.file_exists(to):
+			push_error("[PcDisk] %s already exists: disk %s stays in the core's folder as %s" % [to, id, from.get_file()])
+			continue
+		if DirAccess.rename_absolute(from, to) == OK:
+			back.append(id)
+			print("[PcDisk] disk %s home: %s" % [id, to])
+		else:
+			left.append(id)
+	return {"back": back, "left": left}
+
+
+## The disks the core MADE during the run: images in `system_dir` that were not there before and are not staged ones.
+static func made_during(system_dir: String, manifest: Dictionary) -> PackedStringArray:
+	var known := {}
+	for f: Variant in manifest.get("before", []):
+		known[str(f)] = true
+	for entry: Variant in manifest.get("staged", []):
+		known[str((entry as Dictionary).get("name", ""))] = true
+	var out := PackedStringArray()
+	for f: String in images_in(system_dir):
+		if not known.has(f):
+			out.append(f)
+	return out
+
+
+## A blank disk (one with no file) takes the images the core made, one each, in order. The rest stay where they are.
+## Returns [{id, from, to}] of what moved.
+static func adopt(system_dir: String, disks_dir: String, blank_ids: Array, made: PackedStringArray) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	DirAccess.make_dir_recursive_absolute(disks_dir)
+	var i := 0
+	for id: Variant in blank_ids:
+		if i >= made.size():
+			break
+		var to := disk_path(disks_dir, str(id))
+		if FileAccess.file_exists(to):
+			continue
+		var from := system_dir.path_join(made[i])
+		if DirAccess.rename_absolute(from, to) != OK:
+			push_error("[PcDisk] cannot adopt %s as disk %s (a file the core holds open?): left where it is" % [from, id])
+			continue
+		i += 1
+		out.append({"id": str(id), "from": from, "to": to})
+		print("[PcDisk] disk %s is the system the core installed: %s -> %s" % [id, from.get_file(), to])
+	if made.size() > i:
+		print("[PcDisk] %d more image(s) the core made stay in %s: %s" % [made.size() - i, system_dir, ", ".join(made.slice(i))])
+	return out
+
+
+## What a crash left: a manifest whose staged disks are still in the core's folder. Put them home, then forget the manifest.
+static func recover(system_dir: String, disks_dir: String) -> Dictionary:
+	var manifest := read_manifest(system_dir)
+	if manifest.is_empty():
+		return {}
+	var result := restore(system_dir, disks_dir, manifest)
+	if (result["left"] as Array).is_empty():
+		clear_manifest(system_dir)
+	print("[PcDisk] a run left disks in the core's folder: %s" % JSON.stringify(result))
+	return result
+
+
+static func read_manifest(system_dir: String) -> Dictionary:
+	var path := system_dir.path_join(MANIFEST)
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+static func clear_manifest(system_dir: String) -> void:
+	var path := system_dir.path_join(MANIFEST)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+
+static func _write_manifest(system_dir: String, manifest: Dictionary) -> void:
+	var f := FileAccess.open(system_dir.path_join(MANIFEST), FileAccess.WRITE)
+	if f == null:
+		push_error("[PcDisk] no crash-recovery manifest in %s (error %d): a crash this run would leave the disks there" % [system_dir, FileAccess.get_open_error()])
+		return
+	f.store_string(JSON.stringify(manifest))
+
+
+static func _free_name(dir: String, base: String, ext: String) -> String:
+	var n := 1
+	var candidate := "%s.%s" % [base, ext]
+	while FileAccess.file_exists(dir.path_join(candidate)):
+		n += 1
+		candidate = "%s %d.%s" % [base, n, ext]
+	return candidate
