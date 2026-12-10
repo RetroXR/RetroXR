@@ -18,8 +18,9 @@ const OPTION_KEEP := {"dosbox_pure_bootos_ramdisk": "false"}
 const HOME_RETRY_SEC := 2.0
 const HOME_GIVE_UP_SEC := 20.0
 
-## Tests: a folder to keep the disks in, in place of the data root's.
+## Tests: a folder to keep the disks in, in place of the data root's; the save folder the boot note is written in.
 var disks_dir_override := ""
+var save_dir_override := ""
 var _manifest: Dictionary = {}
 var _system_dir := ""
 var _disks_dir := ""
@@ -107,6 +108,24 @@ func stage_for_run(dir: String, core: String) -> void:
 	_manifest = PcDisks.stage(_system_dir, _disks_dir, ids)
 	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
 		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
+	_note_os_boot(dir)
+
+
+## A run on the boot stub (PcBoot: an installed OS wins over any media) gets the save that makes the core start the OS image of
+## the first staged disk that has one. A stub run with no staged OS disk is left to the core's own menu, and said.
+func _note_os_boot(dir: String) -> void:
+	if _host.rom_path.get_file() != "%s.zip" % PcBoot.STUB_NAME:
+		return
+	var staged: Array = _manifest.get("staged", [])
+	for part: PcPart in _disks():
+		for entry: Variant in staged:
+			if str((entry as Dictionary).get("id", "")) == part.disk_id \
+					and PcBoot.is_boot_image(_system_dir.path_join(str((entry as Dictionary).get("name", "")))):
+				var save_dir := save_dir_override if not save_dir_override.is_empty() else dir.path_join("save").path_join(CORE)
+				print("[PcDisk] %s: booting the operating system on disk %s" % [_host.name, part.disk_id])
+				PcBoot.write_autoboot(save_dir, part.disk_id)
+				return
+	push_error("[PcDisk] %s: started to boot an operating system but no staged disk is left to boot: the core's menu shows instead" % _host.name)
 
 
 # --- after it stops -----------------------------------------------------------

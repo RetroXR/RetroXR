@@ -23,6 +23,8 @@ class_name RetroSystemModelPCModular
 extends RetroSystemModelPCTower
 
 const SEAT_ROOT := "PcSeats"
+## The spare bay: a second CD-ROM or floppy drive, in the gap in the front.
+const EXTRA_SEAT := "ExtraBay"
 const PANEL_SOCKET := "pc_side_panel"
 ## The meta the spawn menu leaves on the machine to ask for a prebuilt PC (PcPresets id).
 const PRESET_META := &"pc_preset"
@@ -44,12 +46,38 @@ const DRIVE_FACES := {
 	"floppy35": ["Drive35", "Drive35Door", "Drive35Led"],
 	"floppy525": ["Drive525", "Drive525Led"],
 }
+## The power supply block: 140 x 80 x 140 mm, on the floor against the back wall, under the board and behind the inlet.
+const PSU_SIZE := Vector3(0.14, 0.08, 0.14)
+## y 0.049: the mains inlet's housing (y 0.0639..0.0861) stands inside the block with 3 mm to spare, not flush with its top.
+const PSU_AT := Vector3(0.015, 0.049, -0.146)
+## The shell's own bay plates (tower_mobile.glb): hidden, the drive faces and Blank_<kind> replace them.
+const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 ## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
 const BLANKS := {
 	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.1455, 0.041, 0.003)],
 	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.101, 0.0255, 0.003)],
 	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.1455, 0.041, 0.003)],
 }
+
+## The back wall's outer face, where the case used to draw its own connectors and where a part's flange stands now. A plug's
+## zone keeps the standoff it was authored with from here (VGA 7.5 mm proud, the PS/2 sockets 2 mm...).
+const BACK_FACE_Z := -0.2215
+## The case's own connector SOCKETS, which are only zones now: the part's own connector is what is drawn. Back/ node -> [connector
+## the part brings, the silkscreen glyph that names it ("" = none)].
+const FOLLOWED := {
+	"VgaPort": ["vga", ""], "LineOut": ["line_out", ""], "DviOut": ["dvi", ""],
+	"DisplayPortOut": ["displayport", ""], "MiniDisplayPortOut": ["minidisplayport", ""],
+}
+## The PS/2 and game port zones the machine builds (seats 1-3), the same way.
+const FOLLOWED_CONTROLLER := [["ps2_keyboard", ""], ["ps2_mouse", ""], ["game_port", ""]]
+## The silkscreen icons the shell draws on the wall (Back/): the parts carry their own now (PcPartLook.glyph), so these stay hidden.
+const WALL_GLYPHS := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"]
+## The fan in the back wall moves to the other side of it (the board's sockets are at the top, on the board's side): metres along X.
+const FAN_SHIFT_X := -0.09
+## What a zone draws of a socket (the part has the real one): hidden, the zone and its highlight stay.
+const SOCKET_VISUALS := ["VgaJack", "TrsJack", "DviSocket", "DisplayPortSocket", "MiniDisplayPortSocket"]
+## How long after a change the zones keep re-reading the parts' connectors (a part is carried into its seat for a moment).
+const FOLLOW_SECONDS := 1.0
 
 ## The build changed: a part was seated or pulled, or the panel moved.
 signal build_changed
@@ -66,11 +94,15 @@ var _controller_zones: Array = []
 var _av_ports: Array = []
 var _av_legend: Node = null
 var _eject_btn: VRButton = null
+var _authored: Dictionary = {}           # case node -> its pose in this model as authored (before it followed a part's connector)
+var _follow_left := 0.0
 
 
 func _ready() -> void:
 	super._ready()
 	_open_the_case()
+	_hide_case_sockets()
+	_move_fan()
 	_build_seats()
 	_build_panel()
 	get_tree().create_timer(SETTLE_SECONDS).timeout.connect(func() -> void:
@@ -104,9 +136,26 @@ func _open_the_case() -> void:
 	_wall("Roof", Vector3(x * 2.0, 0.006, depth), Vector3(0, PcCaseLayout.CASE_HEIGHT - 0.003, mid_z))
 	_wall("WallRight", Vector3(0.004, PcCaseLayout.CASE_HEIGHT, depth), Vector3(x - 0.002, PcCaseLayout.CASE_HEIGHT * 0.5, mid_z))
 	_wall("WallBack", Vector3(x * 2.0, PcCaseLayout.CASE_HEIGHT, 0.004), Vector3(0, PcCaseLayout.CASE_HEIGHT * 0.5, -0.218))
-	# The drive cage's dark inside, so an empty case reads as a case.
-	var cage := _wall("Cage", Vector3(0.002, 0.30, 0.20), Vector3(x - 0.006, 0.28, 0.12))
-	cage.material_override = _dark()
+	# The power supply: a black block low at the back, behind the mains inlet (the inlet is its socket). It is the
+	# case's own and is not a part: nothing seats in it and it cannot be taken out.
+	var psu := MeshInstance3D.new()
+	psu.name = "PowerSupply"
+	var psu_mesh := BoxMesh.new()
+	psu_mesh.size = PSU_SIZE
+	psu.mesh = psu_mesh
+	var psu_mat := StandardMaterial3D.new()
+	psu_mat.albedo_color = Color(0.06, 0.06, 0.065)
+	psu_mat.roughness = 0.55
+	psu_mat.metallic = 0.3
+	psu.material_override = psu_mat
+	psu.position = PSU_AT
+	_case_look.add_child(psu)
+	# The shell's own bay blanks sit behind and between the drive faces: a drive seated or not, a plate of ours
+	# (Blank_<kind>) or the drive's own face is what shows, so nothing else is drawn on the front.
+	for stray: String in SHELL_BLANKS:
+		var n := shell.find_child(stray, true, false) as Node3D if shell != null else null
+		if n != null:
+			n.visible = false
 
 
 func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
@@ -126,13 +175,6 @@ func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
 	return mi
 
 
-func _dark() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.12, 0.13)
-	m.roughness = 0.9
-	return m
-
-
 # ── seats ───────────────────────────────────────────────────────────────────────────────────
 
 func _build_seats() -> void:
@@ -143,6 +185,8 @@ func _build_seats() -> void:
 	_seat(root, "CdBay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["cd"]), PcPart.group_of_kind("cd"), 0.06)
 	_seat(root, "Floppy525Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy525"]), PcPart.group_of_kind("floppy525"), 0.06)
 	_seat(root, "Floppy35Bay", Transform3D(Basis.IDENTITY, PcCaseLayout.BAYS["floppy35"]), PcPart.group_of_kind("floppy35"), 0.06)
+	_seat(root, EXTRA_SEAT, Transform3D(Basis.IDENTITY, PcCaseLayout.extra_bay_at(0.19)), PcPart.GROUP, 0.06)
+	seat(EXTRA_SEAT).snap_filter = _accepts_extra
 	for i in PcCaseLayout.HDD_BAYS.size():
 		_seat(root, "HddBay%d" % i, Transform3D(Basis.IDENTITY, PcCaseLayout.HDD_BAYS[i]), PcPart.group_of_kind("hdd"), 0.06)
 
@@ -162,6 +206,11 @@ func _seat(root: Node3D, seat_name: String, at: Transform3D, require: String, re
 	_seats[seat_name] = zone
 
 
+func _accepts_extra(obj: Node3D) -> bool:
+	var part := obj as PcPart
+	return part != null and PcCaseLayout.EXTRA_KINDS.has(part.kind())
+
+
 func seat(seat_name: String) -> XRToolsSnapZone:
 	return _seats.get(seat_name) as XRToolsSnapZone
 
@@ -177,12 +226,21 @@ func _on_seat_filled(what: Node3D, seat_name: String) -> void:
 	var part := what as PcPart
 	if part != null and not part.parts_changed.is_connected(refresh):
 		part.parts_changed.connect(refresh)
+	# The spare bay's seat sits as deep as the drive in it needs for its front to stand where the others' do.
+	if seat_name == EXTRA_SEAT and part != null:
+		var depth: float = (PcPartCatalog.field(part.part_id, "size", Vector3(0, 0, 0.19)) as Vector3).z
+		seat(seat_name).position = PcCaseLayout.extra_bay_at(depth)
+	# A hand takes the part from anywhere on it, a board's own sockets' parts first.
+	PcPart.give_reach(seat(seat_name), part, part._board_gate if part != null and part.kind() == "board" else Callable())
 	print("[PcModular] %s: %s seated in %s" % [get_parent().name if get_parent() != null else name,
 		part.part_id if part != null else what.name, seat_name])
 	refresh()
 
 
 func _on_seat_emptied(seat_name: String) -> void:
+	PcPart.clear_reach(seat(seat_name))
+	if seat_name == EXTRA_SEAT:
+		seat(seat_name).position = PcCaseLayout.extra_bay_at(0.19)
 	print("[PcModular] %s emptied" % seat_name)
 	refresh()
 
@@ -382,6 +440,9 @@ func refresh() -> void:
 	_problems = PcBuild.problems(_build)
 	_apply_faces()
 	_apply_connectors()
+	_follow_connectors()
+	_follow_left = FOLLOW_SECONDS
+	set_process(true)
 	_apply_buttons()
 	print("[PcModular] build: %s -- %s" % [PcBuild.summary(_build),
 		"ready" if _problems.is_empty() else PcBuild.post_message(_problems)])
@@ -453,14 +514,117 @@ func _blank(kind: String) -> MeshInstance3D:
 	var bm := BoxMesh.new()
 	bm.size = spec[1]
 	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.70, 0.66, 0.58)
-	m.roughness = 0.6
-	mi.material_override = m
+	# The tower's own plastic, so a missing drive is a plate of the front and not a darker thing in it.
+	if _case_mat != null:
+		mi.material_override = _case_mat
+	else:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.70, 0.66, 0.58)
+		m.roughness = 0.6
+		mi.material_override = m
 	mi.position = spec[0]
 	add_child(mi)
 	_blanks[kind] = mi
 	return mi
+
+
+## The parts bring their own connectors (PcPartLook.connector), poking out of the back wall, so the case draws none of its own:
+## the shell's PS/2 sockets and the sockets inside the zones are not drawn.
+func _hide_case_sockets() -> void:
+	for node_name: String in WALL_GLYPHS:
+		var lbl := get_node_or_null("Back/%s" % node_name) as Node3D
+		if lbl != null:
+			lbl.visible = false
+	for node_name: String in ["Ps2Keyboard", "Ps2Mouse"]:
+		var mi := get_node_or_null("Back/%s" % node_name) as MeshInstance3D
+		if mi != null:
+			mi.mesh = null
+	for node_name: String in FOLLOWED:
+		var zone := get_node_or_null("Back/%s" % node_name)
+		if zone == null:
+			continue
+		for visual: String in SOCKET_VISUALS:
+			var v := zone.get_node_or_null(visual) as Node3D
+			if v != null:
+				v.visible = false
+
+
+## The fan grille and its hole, to the side of the back wall the board's sockets are not on.
+func _move_fan() -> void:
+	for node_name: String in ["FanGrille", "FanHole"]:
+		var fan := get_node_or_null("Shell/%s" % node_name) as Node3D
+		if fan != null:
+			fan.position.x += FAN_SHIFT_X
+
+
+func _process(delta: float) -> void:
+	_follow_left -= delta
+	if _follow_left <= 0.0:
+		set_process(false)
+		return
+	_follow_connectors()
+
+
+## The connector of each kind the seated parts bring, found by the holder PcPartLook.connector names: the board's first, then the cards'.
+func _connector_holders() -> Dictionary:
+	var out: Dictionary = {}
+	var board_zone := seat("BoardSeat")
+	var board := board_zone.picked_up_object as PcPart if board_zone != null and is_instance_valid(board_zone.picked_up_object) else null
+	if board == null:
+		return out
+	var parts: Array[PcPart] = [board]
+	parts.append_array(board.seated_parts())
+	for part: PcPart in parts:
+		for holder: Node in part.find_children("Port_*", "Node3D", true, false):
+			var id := holder.name.trim_prefix("Port_")
+			if not out.has(id):
+				out[id] = holder
+	return out
+
+
+## The zones a plug seats in stand on the parts' connectors: a connector comes out of the wall
+## where its board or card is, and the case's own sockets follow it rather than being drawn in a second place.
+func _follow_connectors() -> void:
+	if not is_inside_tree():
+		return
+	var holders := _connector_holders()
+	var entries: Array = []
+	for i in _controller_zones.size():
+		if i < FOLLOWED_CONTROLLER.size():
+			entries.append([_controller_zones[i], FOLLOWED_CONTROLLER[i][0]])
+	for node_name: String in FOLLOWED:
+		entries.append([get_node_or_null("Back/%s" % node_name), FOLLOWED[node_name][0]])
+	for entry: Array in entries:
+		var zone := entry[0] as Node3D
+		if zone == null:
+			continue
+		var home := _authored_pose(zone)
+		var holder := holders.get(str(entry[1])) as Node3D
+		var target := home
+		if holder != null:
+			var at := to_local(holder.global_position)
+			target.origin = Vector3(at.x, at.y, at.z + (home.origin.z - BACK_FACE_Z))
+		_place(zone, target)
+
+
+## A node's pose in this model as the scene authored it, remembered the first time it is asked.
+func _authored_pose(node: Node3D) -> Transform3D:
+	if not _authored.has(node):
+		_authored[node] = global_transform.affine_inverse() * node.global_transform
+	return _authored[node]
+
+
+## Put `node` at `pose` (in this model), taking a plug seated in it along.
+func _place(node: Node3D, pose: Transform3D) -> void:
+	var now := global_transform.affine_inverse() * node.global_transform
+	if now.origin.is_equal_approx(pose.origin) and now.basis.is_equal_approx(pose.basis):
+		return
+	var zone := node as XRToolsSnapZone
+	var plug := zone.picked_up_object as Node3D if zone != null and is_instance_valid(zone.picked_up_object) else null
+	var carried := node.global_transform.affine_inverse() * plug.global_transform if plug != null else Transform3D.IDENTITY
+	node.global_transform = global_transform * pose
+	if plug != null:
+		plug.global_transform = node.global_transform * carried
 
 
 ## The back panel offers what the build's board and cards bring.
@@ -469,15 +633,16 @@ func _apply_connectors() -> void:
 	for node_name: String in BACK_CONNECTORS:
 		var n := get_node_or_null("Back/%s" % node_name) as Node3D
 		_set_connector(n, offered.has(str(BACK_CONNECTORS[node_name])))
-	# The PS/2 zones and the game port: seats 1, 2 (keyboard, mouse) and 3 (the game port, on the sound card).
+	# The PS/2 zones and the game port: seats 1, 2 (keyboard, mouse) and 3 (the game port, on the board).
 	var wanted := ["ps2_keyboard", "ps2_mouse", "game_port"]
 	for i in _controller_zones.size():
 		if i < wanted.size():
 			_set_connector(_controller_zones[i] as Node3D, offered.has(wanted[i]))
+	# A computer has no composite video: the case's RCA row and its legend are never offered.
 	for port: Variant in _av_ports:
-		_set_connector(port as Node3D, offered.has("composite_out"))
+		_set_connector(port as Node3D, false)
 	if _av_legend != null:
-		(_av_legend as Node3D).visible = offered.has("composite_out")
+		(_av_legend as Node3D).visible = false
 
 
 func _set_connector(node: Node3D, on: bool) -> void:
@@ -519,6 +684,137 @@ func configure_av_legend(legend: AvLegend) -> void:
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	super.configure_buttons(power_btn, reset_btn, eject_btn)
 	_eject_btn = eject_btn
+
+
+## Tests: a folder the disks are looked for in, in place of the data root's; where the boot stub is written.
+var disks_dir_override := ""
+var stub_override := ""
+
+
+func _disks_dir() -> String:
+	return disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+
+
+## The seated disk with an operating system on it (the first), or null.
+func os_disk() -> PcPart:
+	for part: PcPart in hdd_parts():
+		if PcBoot.has_os(_disks_dir(), part.disk_id):
+			return part
+	return null
+
+
+## A disk goes INTO the drive: the classic tower's seat leaves 54-58 mm of it standing out in front (so it can be read from across the
+## room), which on this case, whose faces stand 0.2305 forward, reads as a floppy hanging off the front. Seated here it leaves
+## FLOPPY_OUT_M of its length outside the drive's face, a lip to take hold of; the eject button pushes it out as before.
+const FLOPPY_OUT_M := 0.022
+const FLOPPY_LENGTH_M := 0.094
+const FLOPPY525_LENGTH_M := 0.1333
+
+
+func configure_cartridge_slot(slot: Node3D) -> void:
+	super(slot)
+	var sid := _host_systemid()
+	if MediaDimensions.is_disc_system(sid):
+		return
+	# The snap zone seats media by its centre: half the disk's length behind the point it should reach.
+	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(sid) else FLOPPY_LENGTH_M
+	var t := slot.transform
+	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - length * 0.5
+	slot.transform = t
+	print("[PcModular] floppy seat: %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+
+
+## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
+## (`content`): if it cannot be written the PC falls back to what the media says.
+func boot_plan(media_path: String) -> Dictionary:
+	var disk := os_disk()
+	var result := _decide(media_path)
+	if str(result["kind"]) == PcBoot.KIND_OS:
+		var content := stub_override if not stub_override.is_empty() else PcBoot.stub_path(CoreDownloadManager.default_core_root())
+		if PcBoot.write_stub(content):
+			result["content"] = content
+		else:
+			push_error("[PcModular] the boot stub cannot be written: the operating system on disk %s is not started" % disk.disk_id)
+			result = PcBoot.plan("", media_path)
+	print("[PcModular] boot plan: %s (media: %s)" % [result["kind"], media_path.get_file() if not media_path.is_empty() else "none"])
+	return result
+
+
+## The decision alone (no files written): what the POST says and how long it is held.
+func _decide(media_path: String) -> Dictionary:
+	var disk := os_disk()
+	return PcBoot.plan(disk.disk_id if disk != null else "", media_path)
+
+
+## The POST before the core: the build as the BIOS finds it, then which way the machine boots (PcPost).
+func pre_core_lines(media_path: String) -> Array[String]:
+	var disks: Array = []
+	for part: PcPart in hdd_parts():
+		var bytes := 0
+		if not part.disk_id.is_empty():
+			var path := PcDisks.disk_path(_disks_dir(), part.disk_id)
+			if FileAccess.file_exists(path):
+				var f := FileAccess.open(path, FileAccess.READ)
+				if f != null:
+					bytes = int(f.get_length())
+		disks.append(PcPost.disk_label(part.disk_id, bytes))
+	var d := Time.get_date_dict_from_system()
+	var stamp := "%02d/%02d/%04d" % [d["month"], d["day"], d["year"]]
+	var kind := str(_decide(media_path)["kind"])
+	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp, kind)
+	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path), kind))))
+	return lines
+
+
+## How long the screen is held once typed: an error stays until the player switches the computer off (negative = for ever).
+func pre_core_hold(media_path: String) -> float:
+	return -1.0 if str(_decide(media_path)["kind"]) == PcBoot.KIND_NONE else 1.0
+
+
+## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.
+func pre_core_started(_media_path: String) -> void:
+	_sfx().play(PcSfxBank.BEEP, 1.0, -4.0)
+	_sfx().fan(true)
+
+
+func pre_core_finished(media_path: String) -> void:
+	# An installed system boots from the hard disk: no drive reads.
+	if str(_decide(media_path)["kind"]) == PcBoot.KIND_MEDIA:
+		play_media_read(media_path)
+
+
+## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
+## folder or archive on the hard disk) is silent.
+func play_media_read(media_path: String) -> void:
+	match media_sound_of(media_path):
+		"floppy":
+			_sfx().play(PcSfxBank.FLOPPY, 1.0, -3.0)
+		"cd":
+			_sfx().play(PcSfxBank.CD, 1.0, -4.0)
+
+
+## "floppy", "cd" or "" for the medium a path is.
+static func media_sound_of(media_path: String) -> String:
+	match media_path.get_extension().to_lower():
+		"img", "ima", "dsk", "vfd", "flp", "fdi":
+			return "floppy"
+		"iso", "cue", "chd", "mdf", "nrg":
+			return "cd"
+	return ""
+
+
+func _sfx() -> PcSfx:
+	return PcSfx.of(self)
+
+
+func on_power_on() -> void:
+	super.on_power_on()
+	_sfx().fan(true)
+
+
+func on_power_off() -> void:
+	super.on_power_off()
+	_sfx().fan(false)
 
 
 ## The media kinds the drives in the case take: no drive of a kind, no media of it (a disc has nowhere to go
