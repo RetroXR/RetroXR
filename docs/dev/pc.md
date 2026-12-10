@@ -333,3 +333,5 @@ retries), and `PcDisks.recover` (run at the next start before anything is staged
 image nobody watched. The disk object's id is asked into the room's save at the same moments (`SceneManager.autosave_soon`, which
 only brings the periodic autosave forward and respects its gates and switch). Owed: a kill mid-install on a real Windows 98 run.
 `pc_disk_tests link/`.
+
+**The pin did not apply until 2026-12-10 17:08.** `_read_small` used `FileAccess.get_file_as_string`, and Godot sees a sysfs file as 0 bytes long, so both files read `""`, `blocks_execheap` was false and the interpreter was never pinned (the suite only tested the pure `blocks_execheap(strings)`). A Win98 install then crashed at 17:05 with the same `AVC denied { execheap }` + `segfault at <heap address> ip <same>` as the first one. It reads the line through `FileAccess.open`+`get_line` now, with a case that reads a real kernel file (`/proc/sys/kernel/ostype`). Whether the interpreter then gets a full Windows 98 install through is not measured.

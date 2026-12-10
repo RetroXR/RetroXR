@@ -714,9 +714,12 @@ static func blocks_execheap(enforce: String, execheap: String) -> bool:
 
 
 static func _read_small(path: String) -> String:
-	if not FileAccess.file_exists(path):
+	# A sysfs file reports a length of 0 to Godot, so get_file_as_string reads NOTHING from it (the pin never applied, 2026-12-10):
+	# open it and read the line.
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
 		return ""
-	return FileAccess.get_file_as_string(path)
+	return f.get_line()
 
 
 ## Stella reads a paddle off its port's left-stick X, by default as a RATE
