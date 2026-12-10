@@ -482,19 +482,17 @@ func has_cartridge_eject() -> bool:
 	return false
 
 
-## A tray that is not a disc loader's: a PC on a floppy platform (DOS, Windows 3.x) still has a CD-ROM drive in its bay, and its
-## EJECT slides the tray out and in with nothing to load (the platform has no disc loader, so the button would do nothing).
-## Asked only on a LOADER_NONE machine; the button's wording follows idle_tray_open().
-func has_idle_tray() -> bool:
+## The model's own disc loader beats the platform's even where the platform has none (the PC: a CD-ROM drive in a DOS machine
+## whose media are floppies). Read with disc_loader(), once, as the console builds its drive.
+func forces_disc_loader() -> bool:
 	return false
 
 
-func idle_tray_open() -> bool:
-	return false
-
-
-func toggle_idle_tray() -> void:
-	pass
+## A medium the model seats in a drive of its own beside the primary slot (the PC's floppy drive, beside its CD tray): that
+## drive's snap zone, or null when the primary takes it. RetroSystem listens to it as it does to the primary one, and the
+## machine reads whichever holds a medium (one at a time).
+func secondary_media_zone(_media: Node3D) -> XRToolsSnapZone:
+	return null
 
 
 ## Lift the seated cartridge out of `slot` (CartridgeEjector). Returns it, or null.

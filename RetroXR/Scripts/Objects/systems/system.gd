@@ -4855,6 +4855,12 @@ func _follow_media_system(media: Node3D) -> void:
 ## Slot gate: does this piece of media (cartridge/disc) belong in this system?
 ## The cartridge slot's snap filter, public for the spawner and the suites.
 func accepts_media(obj: Node3D) -> bool:
+	# One medium at a time on a machine with a second drive: while the other drive holds one, this one takes none.
+	if _primary_slot != null and _snapped_cartridge != null and _snapped_cartridge != obj:
+		return false
+	# ...and a medium the model seats in its second drive does not go in the primary one.
+	if not _asking_secondary and _model != null and _model.secondary_media_zone(obj) != null:
+		return false
 	# An arcade game's disc goes in the CD-ROM bay under the JAMMA bay, never where a board stands.
 	if ArcadeDiscs.is_disc_object(obj):
 		return false
@@ -5037,7 +5043,10 @@ var _restoring_media: bool = false
 ## or from the peer whose hand put it in. A cartridge bay ignores it.
 func restore_cartridge(cartridge: Node3D, yaw: float = 0.0) -> void:
 	_restoring_media = true
-	if not _disc_tray.restore_media(cartridge, yaw):
+	var second := _model.secondary_media_zone(cartridge) if _model != null else null
+	if second != null:
+		second.pick_up_object(cartridge)
+	elif not _disc_tray.restore_media(cartridge, yaw):
 		_cartridge_slot.pick_up_object(cartridge)
 		# A saved cart is one the machine could READ, so the tray it came out of was
 		# pushed home. Pushed again inside the restore flag, so it lands latched with
@@ -5045,6 +5054,64 @@ func restore_cartridge(cartridge: Node3D, yaw: float = 0.0) -> void:
 		if has_push_tray_bay():
 			_model.push_tray_down()
 	_restoring_media = false
+
+
+## Whether the slot the machine reads now is one a disc loader owns (MediaTray / MediaSlot seat, hold and collide for it). On a machine
+## with a second drive beside the loader's (a PC's floppy) the answer follows which of the two holds the medium.
+func _slot_has_loader() -> bool:
+	return _disc_tray.has_loader_bay() and _disc_tray.owns_slot(_cartridge_slot)
+
+
+# ── A second media drive (the PC's floppy beside its CD tray) ──────────────────
+#
+# The model owns the zone and says which medium goes in it (RetroSystemModel.secondary_media_zone). The machine reads ONE
+# medium at a time: while the second drive holds one, `_cartridge_slot` IS that zone (so everything that follows the seated
+# medium -- the seat animation, the collision lending, the save, netplay -- reads the right one), and it goes back to the primary
+# when the medium leaves. The primary refuses a medium while the other drive holds one, and the other refuses likewise.
+
+## The primary slot while a second drive's zone stands in for it.
+var _primary_slot: XRToolsSnapZone = null
+
+
+## Listen to `zone`, a second drive's snap zone.
+func attach_secondary_slot(zone: XRToolsSnapZone) -> void:
+	if zone == null or zone.has_picked_up.is_connected(_on_secondary_inserted):
+		return
+	zone.has_picked_up.connect(_on_secondary_inserted.bind(zone))
+	zone.has_dropped.connect(_on_secondary_removed.bind(zone))
+	zone.snap_filter = _accepts_secondary.bind(zone)
+	print("[RetroSystem] %s: second media drive listened to (%s)" % [systemid, zone.name])
+
+
+var _asking_secondary := false
+
+
+## Whether the second drive `zone` takes `obj` now: a medium the model gives it, through the machine's own gate, and nothing else
+## read already (one medium at a time).
+func _accepts_secondary(obj: Node3D, zone: XRToolsSnapZone) -> bool:
+	if _model == null or _model.secondary_media_zone(obj) != zone or _snapped_cartridge != null:
+		return false
+	_asking_secondary = true
+	var ok := accepts_media(obj)
+	_asking_secondary = false
+	return ok
+
+
+func _on_secondary_inserted(media: Node3D, zone: XRToolsSnapZone) -> void:
+	if _primary_slot == null:
+		_primary_slot = _cartridge_slot
+	_cartridge_slot = zone
+	print("[RetroSystem] %s: the second drive reads %s" % [systemid, str(media.get("rom_path")).get_file()])
+	_on_cartridge_inserted(media)
+
+
+func _on_secondary_removed(zone: XRToolsSnapZone) -> void:
+	if _cartridge_slot != zone:
+		return
+	_on_cartridge_removed()
+	if _primary_slot != null:
+		_cartridge_slot = _primary_slot
+		_primary_slot = null
 
 
 ## The counterpart to restore_cartridge, for a remote peer taking the cart out.
@@ -5395,7 +5462,7 @@ func _on_cartridge_inserted(cartridge: Node3D) -> void:
 	# Prevent the frozen kinematic cartridge from physically pushing the system body.
 	# Slot/tray loaders let their MediaSlot/MediaTray own the exception (held until
 	# the disc is grabbed clear), so only plain cartridge decks add one here.
-	if not _disc_tray.has_loader_bay():
+	if not _slot_has_loader():
 		add_collision_exception_with(cartridge)
 	if cartridge.has_method("get_rom_path"):
 		rom_path = cartridge.get_rom_path()
@@ -5419,7 +5486,7 @@ func _on_cartridge_inserted(cartridge: Node3D) -> void:
 		_model.play_cartridge_insert(cartridge, _cartridge_slot)
 	# After the model has had its say: a handheld cuts a seated cartridge's box
 	# down to the stub that shows, and the stub is what there is to lend.
-	if not _disc_tray.has_loader_bay():
+	if not _slot_has_loader():
 		_lend_cart_collision(cartridge, _cartridge_slot)
 	# (Slot/tray loaders already seated the disc and set its grabbability through
 	# MediaSlot/MediaTray — the disc's enabled state follows the lid there.)
@@ -5453,7 +5520,7 @@ func _on_cartridge_removed() -> void:
 			_model.play_cartridge_eject(_snapped_cartridge, _cartridge_slot)
 		# Slot/tray loaders let MediaSlot/MediaTray manage (and hold) the collision
 		# exception until the disc is grabbed clear — don't drop it here.
-		if not _disc_tray.has_loader_bay():
+		if not _slot_has_loader():
 			remove_collision_exception_with(_snapped_cartridge)
 			SeatedCollision.withdraw(self, _snapped_cartridge as CollisionObject3D)
 		_snapped_cartridge = null

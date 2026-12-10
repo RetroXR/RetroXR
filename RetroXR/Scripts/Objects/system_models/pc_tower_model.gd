@@ -177,7 +177,7 @@ func _on_floppy_eject(is_525: bool) -> void:
 		return
 	var cart := host.call("get_snapped_cartridge") as RigidBody3D
 	var slot := _host_slot()
-	if cart == null or slot == null:
+	if cart == null or slot == null or slot.picked_up_object != cart:
 		print("[PCTower] %s eject pressed: no disk in the drive" % drive)
 		return
 	var seated := cart.global_transform
