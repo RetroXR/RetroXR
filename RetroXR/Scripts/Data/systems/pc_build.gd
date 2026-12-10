@@ -128,13 +128,17 @@ static func options(build: Dictionary) -> Dictionary:
 	return out
 
 
-## The connectors the build offers on the back panel, by name: the board's PS/2 pair, each card's
-## outputs. "Connectors live on the cards, not the case."
+## What every motherboard carries on its own back edge.
+const BOARD_CONNECTORS: Array[String] = ["ps2_keyboard", "ps2_mouse", "game_port"]
+
+
+## The connectors the build offers on the back panel, by name: the board's own I/O (PS/2 keyboard and mouse, the game
+## port), each card's outputs. "Connectors live on the board and the cards, not the case."
 static func connectors(build: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if str(build.get("board", "")).is_empty():
 		return out
-	out.append_array(["ps2_keyboard", "ps2_mouse"])
+	out.append_array(BOARD_CONNECTORS)
 	for id: Variant in build.get("cards", []):
 		for o: Variant in PcPartCatalog.field(str(id), "outputs", []):
 			if not out.has(str(o)):
