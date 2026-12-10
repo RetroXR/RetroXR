@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 504
+const EXPECTED_CASES := 512
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -140,10 +140,14 @@ func _group_tray() -> void:
 		await _open(m)
 		_eq(sys.disc_tray().loader, MediaDimensions.LOADER_TRAY, "tray/%s: the machine's disc loader is a tray" % systemid)
 		var cd_part := _part("drive_cd")
-		_ok((cd_part.find_child("Opening", true, false) as Node3D).visible, "tray/%s: a loose CD-ROM shows its dark opening on the front" % systemid)
+		var own_rig := cd_part.find_child("TrayRig", true, false) as Node3D
+		_ok(own_rig != null and own_rig.find_child("*", true, false) != null, "tray/%s: a loose CD-ROM carries its own tray model" % systemid)
+		_ok(cd_part.find_child("EjectButtonAnchor", true, false) != null and cd_part.find_child("Busy", true, false) != null, "tray/%s: and its own lamp and EJECT key place" % systemid)
 		await _seat(m.seat("CdBay"), cd_part)
 		await _wait(3)
-		_ok(not (cd_part.find_child("Opening", true, false) as Node3D).visible, "tray/%s: seated, the tray's plate shuts the bay (no black hole)" % systemid)
+		_ok(cd_part.find_child("Opening", true, false) == null, "tray/%s: the CD-ROM has no dark hole of its own: its tray fills the opening" % systemid)
+		_ok(not (m.get_disc_lid_pivot().get_node("Tray") as Node3D).visible, "tray/%s: the case draws no tray of its own" % systemid)
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: seated, the drive's tray sits on the case's carrier" % systemid)
 		var tray := sys.disc_tray()
 		var rest := m.get_disc_lid_pivot().position
 		tray.press_eject()
@@ -151,6 +155,7 @@ func _group_tray() -> void:
 		await get_tree().create_timer(1.2).timeout
 		var out := m.get_disc_lid_pivot().position
 		_ok(out.z - rest.z > 0.12, "tray/%s: EJECT slides the tray out (%.3f m)" % [systemid, out.z - rest.z])
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: the drive's own tray went out with it" % systemid)
 		_eq(tray.eject_label(), "Close tray", "tray/%s: and the button then says Close tray" % systemid)
 		var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
 		disc.set("systemid", systemid)

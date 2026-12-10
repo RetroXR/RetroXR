@@ -296,3 +296,15 @@ Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's 
 was false on every real machine, so no PC ever took the real keyboard and mouse, by grab, aim or Scroll Lock. The suites only used
 fakes that answered. `RetroSystem.is_computer()` forwards now; `pc_modular_tests capture/` asks the REAL machine (mutation: rename it, both go red).
 The aim bug above was real too but hid behind this one.
+
+## The CD-ROM drive is a part of its own (2026-12-10)
+
+The case is dumb: a drive carries its own model, the case draws nothing of it. A CD-ROM part (`PcPartLook._cd_drive`) wears the beige
+faceplate cut round the tray's opening (`CD_HOLE_*`), the lamp (`Busy`), the headphone jack, the volume wheel, the vents, the anchor the
+EJECT key stands at (`EjectButtonAnchor`) and its tray (`TrayRig/Tray`, the RETRO XR `tray_mobile.glb` at `CD_TRAY_REST`, flush with
+the plate). A loose drive therefore shows its tray in the opening, with no dark hole (the old `Opening` and `PcPart._dress_opening` are
+gone for the CD). The machine's own tray code (`SystemTray`/`MediaTray`) needs a stable `TrayPivot` at build time and slides it, so the
+case keeps that pivot as an invisible CARRIER (the disc rides on it; the shell's `DriveCD*` faces and its `Tray` stay hidden) and
+`_sync_cd_drive()` puts a `RemoteTransform3D` (`CdTrayFollow`) under it that moves the seated part's `TrayRig`; a drive taken out has
+its rig put back at rest, and EJECT is placed at the part's anchor. Not done: a CD drive in the spare bay (no tray logic there).
+

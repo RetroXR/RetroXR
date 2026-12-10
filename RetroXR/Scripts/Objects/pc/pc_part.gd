@@ -64,10 +64,6 @@ func _ready() -> void:
 	add_to_group("spawned")
 	add_to_group(GROUP)
 	_build_face_buttons()
-	if _kind == "cd":
-		picked_up.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
-		dropped.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
-		_dress_opening.call_deferred()
 	if not _kind.is_empty():
 		add_to_group(group_of_kind(_kind))
 		if PcPartCatalog.CARDS.has(_kind):
@@ -143,13 +139,6 @@ func turn_latch(open: bool) -> void:
 	_latch_tween = create_tween()
 	_latch_tween.tween_property(lever, "rotation:z", LATCH_OPEN_TURN if open else 0.0, LATCH_TURN_SEC) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-
-## A CD-ROM's dark opening shows on the loose drive; seated in the case the tray's own plate shuts the bay.
-func _dress_opening() -> void:
-	var opening := find_child("Opening", true, false) as Node3D
-	if opening != null:
-		opening.visible = not (get_picked_up_by() is XRToolsSnapZone)
 
 
 func kind() -> String:

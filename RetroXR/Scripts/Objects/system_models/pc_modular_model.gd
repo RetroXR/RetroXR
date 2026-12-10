@@ -506,17 +506,74 @@ func _apply_faces() -> void:
 		if kind != "cd":
 			_blank(kind).visible = not present
 			continue
+		# The CD-ROM draws its own face, lamp, jack, volume wheel and tray (PcPartLook._cd_drive): the case's copies stay hidden.
 		for node_name: String in DRIVE_FACES[kind]:
 			var n := shell.find_child(node_name, true, false) as Node3D if shell != null else null
 			if n != null:
-				n.visible = present
+				n.visible = false
+		var case_tray := _tray_pivot.get_node_or_null("Tray") as Node3D
+		if case_tray != null:
+			case_tray.visible = false
+		# The carrier stays visible: a disc rides on it.
 		_tray_pivot.visible = present
 		_blank(kind).visible = not present
+	_sync_cd_drive()
 	_sync_floppy_zone()
 	_dress_floppy_slot()
 	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
 	if cd_led != null:
 		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
+
+
+## The CD-ROM's tray is the PART's (its `TrayRig`); the case keeps only the invisible carrier the machine's tray code slides and the disc
+## rides on. While a drive sits in the main bay a RemoteTransform3D on the carrier moves the part's rig with it; the carrier's rest is
+## where the part's own tray rests (the bay puts the drive at the same place), and the EJECT key stands at the part's anchor.
+const CD_FOLLOW := "CdTrayFollow"
+
+
+func _sync_cd_drive() -> void:
+	var part := drive_part("cd")
+	var rig := part.find_child("TrayRig", true, false) as Node3D if part != null else null
+	var follow := _tray_pivot.get_node_or_null(CD_FOLLOW) as RemoteTransform3D
+	if follow == null:
+		follow = RemoteTransform3D.new()
+		follow.name = CD_FOLLOW
+		follow.use_global_coordinates = true
+		follow.update_position = true
+		follow.update_rotation = true
+		follow.update_scale = false
+		_tray_pivot.add_child(follow)
+	var was: Node3D = _cd_rig if is_instance_valid(_cd_rig) else null
+	if rig == was:
+		_place_eject_button(part)
+		return
+	if was != null:
+		# The drive left the bay (or was swapped): its tray goes back to the drive's own rest, whatever the carrier did.
+		follow.remote_path = NodePath()
+		was.transform = Transform3D(Basis.IDENTITY, PcPartLook.CD_TRAY_REST)
+	_cd_rig = rig
+	if rig != null:
+		follow.remote_path = follow.get_path_to(rig)
+		_tray_pivot.position = _tray_rest
+		print("[Pc] CD drive seated: its tray (%s) follows the carrier" % rig.get_path())
+	else:
+		follow.remote_path = NodePath()
+		print("[Pc] CD drive removed: the carrier has no tray to move")
+	_place_eject_button(part)
+
+
+## EJECT stands on the drive's own face when one is seated, else where the case would put it.
+func _place_eject_button(part: PcPart) -> void:
+	if _eject_btn == null or not is_instance_valid(_eject_btn):
+		return
+	var anchor := part.find_child("EjectButtonAnchor", true, false) as Node3D if part != null else null
+	if anchor != null:
+		_eject_btn.position = to_local(anchor.global_position)
+	else:
+		_eject_btn.position = $Front/EjectButtonAnchor.position
+
+
+var _cd_rig: Node3D = null
 
 
 func _blank(kind: String) -> MeshInstance3D:
