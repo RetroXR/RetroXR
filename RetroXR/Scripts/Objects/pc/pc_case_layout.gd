@@ -37,8 +37,19 @@ const BAYS := {
 	"floppy525": Vector3(0.0, 0.322, 0.129),
 	"floppy35": Vector3(0.0, 0.242, 0.150),
 }
+## The spare bay in the front's gap between the 5.25 inch bay and the 3.5 inch one: a second CD-ROM or floppy drive. A drive's front
+## stands EXTRA_FRONT_Z (a little proud of the case's fascia, which is solid there), so its seat's depth follows the drive's own.
+const EXTRA_BAY_Y := 0.278
+const EXTRA_FRONT_Z := 0.2305
+const EXTRA_KINDS: Array[String] = ["cd", "floppy35", "floppy525"]
+
 ## The two hard disk bays, low in the case under the board's front edge.
 const HDD_BAYS: Array[Vector3] = [Vector3(0, 0.030, 0.150), Vector3(0, 0.062, 0.150)]
+
+
+## Where the spare bay's seat is for a drive `depth` metres deep (its middle; the front plate is 3 mm thick).
+static func extra_bay_at(depth: float) -> Vector3:
+	return Vector3(0.0, EXTRA_BAY_Y, EXTRA_FRONT_Z - 0.003 - depth * 0.5)
 
 
 static func board_transform() -> Transform3D:

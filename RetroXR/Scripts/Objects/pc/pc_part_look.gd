@@ -84,6 +84,11 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	_box(root, "Battery", Vector3(0.020, 0.004, 0.020), Vector3(-0.09, 0.0028, 0.095), STEEL, 0.4, 0.8)
 	_box(root, "Chipset", Vector3(0.030, 0.003, 0.030), Vector3(0.0, 0.0023, 0.075), BLACK)
 	_box(root, "BiosChip", Vector3(0.012, 0.004, 0.025), Vector3(-0.045, 0.0028, 0.08), accent, 0.5)
+	# The board's own back edge: the keyboard and mouse sockets, which leave the case with the board.
+	var back := -size.z * 0.5
+	_box(root, "IoBlock", Vector3(0.036, 0.016, 0.012), Vector3(-size.x * 0.5 + 0.045, 0.008, back + 0.006), BLACK, 0.6)
+	connector(root, "ps2_keyboard", Vector3(-size.x * 0.5 + 0.036, 0.002, back))
+	connector(root, "ps2_mouse", Vector3(-size.x * 0.5 + 0.054, 0.002, back))
 
 
 static func _cpu(root: Node3D, size: Vector3, color: Color, accent: Color, c: Vector3, cpu_class: String) -> void:
@@ -110,17 +115,123 @@ static func _card(root: Node3D, size: Vector3, color: Color, accent: Color, c: V
 	_box(root, "Pcb", size, c, color, 0.5)
 	# The edge connector, under the card at its origin.
 	_box(root, "Edge", Vector3(size.x * 1.1, 0.008, 0.085), Vector3(0, 0.004, 0), GOLD, 0.35, 0.9)
-	# The bracket, at the bracket end (-Z), standing a little taller than the board.
-	_box(root, "Bracket", Vector3(0.002, size.y + 0.012, 0.020), Vector3(0, (size.y + 0.012) * 0.5 - 0.004, -CARD_CONNECTOR_BACK - 0.005),
-		STEEL, 0.4, 0.8)
+	# The bracket: a plate across the card's back end (normal -Z), a little taller than the board.
+	var bracket_y := size.y + 0.012
+	var bracket_z := -CARD_CONNECTOR_BACK - 0.001
+	_box(root, "Bracket", Vector3(0.018, bracket_y, 0.002), Vector3(0, bracket_y * 0.5 - 0.004, bracket_z), STEEL, 0.4, 0.8)
 	var main := accent if kind != "voodoo" else Color(0.85, 0.2, 0.15)
 	_box(root, "Chip", Vector3(size.x * 1.6, 0.003, 0.030), c + Vector3(0, size.y * 0.25, size.z * 0.1), BLACK)
 	_box(root, "ChipMain", Vector3(size.x * 1.8, 0.004, 0.022), c + Vector3(0, -size.y * 0.1, size.z * 0.2), main if kind == "voodoo" else BLACK)
-	# What the bracket carries: a port block per output, so the connectors on the case read as the card's.
+	# What the bracket carries: each output's connector, stacked up it, standing out of its outer face (so they are the
+	# card's own, visible loose or seated, and leave the case with it).
 	var outs: Array = r.get("outputs", [])
-	for i in outs.size():
-		_box(root, "Port%d" % i, Vector3(0.006, 0.012, 0.010),
-			Vector3(0.0, 0.012 + 0.02 * float(i), -CARD_CONNECTOR_BACK - 0.012), Color(0.1, 0.35, 0.8) if str(outs[i]) == "vga" else BLACK)
+	var y := 0.004
+	for o: Variant in outs:
+		var size_o := connector(root, str(o), Vector3(0, y, bracket_z - 0.001))
+		y += size_o.y + CONNECTOR_GAP
+
+
+## The connectors a part carries on its own body, drawn whether it is in a case or in a hand. They are the game's own sockets
+## (the meshes and scenes the case's back panel and the monitors use), turned so their mouths point -Z, out of the bracket or the
+## board's back edge. The case's back panel shows the same connector only while the part that brings it is seated
+## (RetroSystemModelPCModular._apply_connectors).
+const CONNECTOR_GAP := 0.004
+const JACK_MESHES := {
+	"vga": "res://Scenes/Objects/cables/vga_jack.res",
+	"line_out": "res://Scenes/Objects/cables/trs_jack.res",
+	"ps2_keyboard": "res://Scenes/Objects/cables/ps2_jack_keyboard.res",
+	"ps2_mouse": "res://Scenes/Objects/cables/ps2_jack_mouse.res",
+}
+const COMPOSITE_JACK := "res://Scenes/Objects/cables/rca_jack.tscn"
+## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
+const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
+
+
+## One connector at `at` (its flange face; its bottom edge up the bracket), the mouth toward -Z. Returns its size.
+static func connector(root: Node3D, connector_id: String, at: Vector3) -> Vector3:
+	var holder := Node3D.new()
+	holder.name = "Port_%s" % connector_id
+	root.add_child(holder)
+	var jack: Node3D = null
+	var box := AABB(Vector3(-0.005, -0.005, 0), Vector3(0.010, 0.010, 0.008))
+	if connector_id == "game_port":
+		var mi := MeshInstance3D.new()
+		mi.mesh = _da15_mesh()
+		jack = mi
+		box = mi.mesh.get_aabb()
+	elif connector_id == "composite_out" and ResourceLoader.exists(COMPOSITE_JACK):
+		jack = (load(COMPOSITE_JACK) as PackedScene).instantiate() as Node3D
+		var rm := (jack as MeshInstance3D).mesh
+		box = rm.get_aabb() if rm != null else box
+	elif JACK_MESHES.has(connector_id) and ResourceLoader.exists(str(JACK_MESHES[connector_id])):
+		var mi := MeshInstance3D.new()
+		mi.mesh = load(str(JACK_MESHES[connector_id])) as Mesh
+		jack = mi
+		box = mi.mesh.get_aabb()
+	else:
+		push_warning("[PcPart] no model for connector '%s': drawn as a plain box" % connector_id)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.010, 0.010, 0.008)
+		mi.mesh = bm
+		mi.position = Vector3(0, 0, 0.004)
+		jack = mi
+	# Socket on +Z of the model; half a turn about Y puts its mouth on -Z with up kept. Centred across the bracket.
+	var centre := box.get_center()
+	jack.name = "Jack"
+	jack.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(centre.x, -centre.y, 0))
+	holder.add_child(jack)
+	holder.position = at + Vector3(0, box.size.y * 0.5, 0)
+	return box.size
+
+
+## A DA-15: a trapezoid steel shell with its rim, a dark face and 2 x 8 pins. The mouth is on +Z, the flange at z 0.
+static func _da15_mesh() -> ArrayMesh:
+	var w := DA15_SIZE.x
+	var h := DA15_SIZE.y
+	var inset := 0.0036
+	var t := 0.0008
+	var d := DA15_SIZE.z
+	var outer: Array[Vector2] = [Vector2(-w * 0.5, h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(w * 0.5 - inset, -h * 0.5), Vector2(-w * 0.5 + inset, -h * 0.5)]
+	var inner: Array[Vector2] = [Vector2(-w * 0.5 + t, h * 0.5 - t), Vector2(w * 0.5 - t, h * 0.5 - t), Vector2(w * 0.5 - inset - t * 0.6, -h * 0.5 + t), Vector2(-w * 0.5 + inset + t * 0.6, -h * 0.5 + t)]
+	var steel := SurfaceTool.new()
+	steel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var j := (i + 1) % 4
+		_quad(steel, Vector3(outer[i].x, outer[i].y, 0), Vector3(outer[j].x, outer[j].y, 0), Vector3(outer[j].x, outer[j].y, d), Vector3(outer[i].x, outer[i].y, d))
+		_quad(steel, Vector3(inner[j].x, inner[j].y, 0), Vector3(inner[i].x, inner[i].y, 0), Vector3(inner[i].x, inner[i].y, d), Vector3(inner[j].x, inner[j].y, d))
+		_quad(steel, Vector3(outer[i].x, outer[i].y, d), Vector3(outer[j].x, outer[j].y, d), Vector3(inner[j].x, inner[j].y, d), Vector3(inner[i].x, inner[i].y, d))
+	steel.generate_normals()
+	var mesh := steel.commit()
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = STEEL
+	steel_mat.metallic = 0.85
+	steel_mat.roughness = 0.35
+	steel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, steel_mat)
+	var dark := SurfaceTool.new()
+	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_quad(dark, Vector3(inner[1].x, inner[1].y, d * 0.4), Vector3(inner[0].x, inner[0].y, d * 0.4), Vector3(inner[3].x, inner[3].y, d * 0.4), Vector3(inner[2].x, inner[2].y, d * 0.4))
+	for row in 2:
+		var cols := 8 if row == 0 else 7
+		for c in cols:
+			var px := (float(c) - (cols - 1) * 0.5) * 0.0027
+			var py := 0.0027 * (0.5 if row == 0 else -0.5)
+			var pin := 0.0007
+			_quad(dark, Vector3(px - pin, py + pin, d * 0.4 + 0.0004), Vector3(px + pin, py + pin, d * 0.4 + 0.0004), Vector3(px + pin, py - pin, d * 0.4 + 0.0004), Vector3(px - pin, py - pin, d * 0.4 + 0.0004))
+	dark.generate_normals()
+	dark.commit(mesh)
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color(0.05, 0.05, 0.055)
+	dark_mat.roughness = 0.7
+	dark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(1, dark_mat)
+	return mesh
+
+
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	for v: Vector3 in [a, b, c, a, c, d]:
+		st.add_vertex(v)
 
 
 static func _drive(root: Node3D, size: Vector3, color: Color, accent: Color, kind: String) -> void:

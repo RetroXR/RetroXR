@@ -53,9 +53,9 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## Not the C64, the VIC-20, the C128 and the Amiga: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, amiga500_wedge and amiga1000_desktop), and the tower is not
 ## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
-const _COMPUTER_PLATFORMS: Array[String] = [
+const _SHARED_TOWER_PLATFORMS: Array[String] = [
 	"apple2", "atari800", "atarist",
-	"amstradcpc", "dos", "win", "win3x", "win9x", "msx",
+	"amstradcpc", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
@@ -125,10 +125,13 @@ const _ROWS: Dictionary = {
 	# One row across every computer platform rather than eighteen near-identical
 	# ones. The tower is a single model that happens to fit them all; copies would
 	# only be eighteen places for it to rot.
-	"pc_tower":             {"platform": _COMPUTER_PLATFORMS, "label": "PC Tower",
+	# The PC cards (dos, win, win3x, win9x) do not offer it any more: their tower is pc_modular, below. The row stays,
+	# so a room saved with the closed tower still loads it (resolve() takes a saved id whatever the platform).
+	"pc_tower":             {"platform": _SHARED_TOWER_PLATFORMS, "label": "PC Tower",
 		"scene": _SCENES + "pc_tower.tscn"},
-	# The same case opened and EMPTY: the board, drives and disks are parts the player seats (docs/dev/pc.md).
-	"pc_modular":           {"platform": ["dos", "win", "win3x", "win9x"], "label": "PC Tower (build your own)",
+	# The PC's tower: the case opened, its board, drives and disks parts the player seats (docs/dev/pc.md). A machine spawned
+	# bare comes with a prebuilt consolized PC in it (SpawnMenuController), and none of this needs the closed tower.
+	"pc_modular":           {"platform": ["dos", "win", "win3x", "win9x"], "label": "PC Tower",
 		"scene": _SCENES + "pc_modular.tscn"},
 	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
 	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the

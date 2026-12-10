@@ -147,7 +147,7 @@ const _ROWS := {
 	"drive_floppy525": {"kind": "floppy525", "label": "Drive: floppy 5.25 in", "size": Vector3(0.146, 0.041, 0.200),
 		"color": DRIVE_GREY, "accent": Color(0.1, 0.1, 0.12)},
 	# The disk the OS goes on. Its size is the core's own menu choice when it installs (16 MB to 64 GB): the object has none.
-	"hdd_disk": {"kind": "hdd", "label": "Hard disk (the OS is installed on it)", "size": Vector3(0.102, 0.026, 0.146),
+	"hdd_disk": {"kind": "hdd", "label": "Hard disk", "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
 	# The five sized disks of the first modular build: still valid in a saved room, no longer offered.
 	"hdd_120mb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 120 MB", "mb": 120, "size": Vector3(0.102, 0.026, 0.146),

@@ -352,6 +352,10 @@ func _apply_stick_visual() -> void:
 		Basis(right, n, -fwd).orthonormalized(), pos + _desk_world + n * 0.001)
 
 
+## The buttons as of the last frame, for the click sound (PcSfx).
+var _sfx_bits := 0
+
+
 # ── Input reporting ───────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
@@ -517,6 +521,12 @@ static func _norm(s: String) -> String:
 
 
 func _animate_buttons(buttons: int) -> void:
+	# A button going down or up is heard once (the bits that changed since the last frame).
+	var changed := buttons ^ _sfx_bits
+	if changed != 0:
+		_sfx_bits = buttons
+		if is_inside_tree():
+			PcSfx.of(self).mouse_button((buttons & changed) != 0)
 	for e: Dictionary in _anim_btns:
 		var node: MeshInstance3D = e["node"]
 		var down := 1.0 if (buttons & int(e["bit"])) != 0 else 0.0
