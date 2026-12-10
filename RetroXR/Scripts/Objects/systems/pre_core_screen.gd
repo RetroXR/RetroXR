@@ -13,6 +13,10 @@ const SIZE := Vector2i(640, 400)
 const FONT_PATH := "res://fonts/DejaVuSansMono.ttf"
 const FONT_SIZE := 16
 const LINE_HEIGHT := 16
+## RetroXR's own take on the green-PC logo the BIOSes of the period drew in the top right corner (an arc, a star, "Retro", "PAST LOSS PREVENTER").
+const LOGO_PATH := "res://Textures/pc/retro_logo.png"
+const LOGO_WIDTH := 100.0
+const LOGO_MARGIN := 8.0
 
 var _lines: Array[String] = []
 var _shown := 0
@@ -23,6 +27,7 @@ var _done := false
 var _viewport: SubViewport
 var _canvas: Control
 var _font: Font
+var _logo: Texture2D
 
 
 ## Begin: `lines` appear one every `step` seconds, then the screen is held `hold` seconds and `finished` is emitted.
@@ -93,6 +98,9 @@ func _build() -> void:
 	if _font == null:
 		push_warning("[PreCoreScreen] %s did not load: the fallback font draws the text" % FONT_PATH)
 		_font = ThemeDB.fallback_font
+	_logo = load(LOGO_PATH) as Texture2D
+	if _logo == null:
+		push_warning("[PreCoreScreen] %s did not load: the screen has no logo" % LOGO_PATH)
 	_viewport = SubViewport.new()
 	_viewport.name = "PostViewport"
 	_viewport.size = SIZE
@@ -114,8 +122,18 @@ func _redraw() -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## Where the logo is drawn: the top right corner, `LOGO_MARGIN` in (an empty rect if the picture did not load).
+func logo_rect() -> Rect2:
+	if _logo == null:
+		return Rect2()
+	var h := LOGO_WIDTH * float(_logo.get_height()) / float(_logo.get_width())
+	return Rect2(Vector2(float(SIZE.x) - LOGO_MARGIN - LOGO_WIDTH, LOGO_MARGIN), Vector2(LOGO_WIDTH, h))
+
+
 func _on_draw() -> void:
 	_canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color.BLACK)
+	if _logo != null:
+		_canvas.draw_texture_rect(_logo, logo_rect(), false)
 	var rows := SIZE.y / LINE_HEIGHT
 	var first := maxi(0, _shown - rows)
 	for i in range(first, _shown):
