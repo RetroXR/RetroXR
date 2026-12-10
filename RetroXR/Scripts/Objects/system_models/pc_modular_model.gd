@@ -575,6 +575,27 @@ func os_disk() -> PcPart:
 	return null
 
 
+## A disk goes INTO the drive: the classic tower's seat leaves 54-58 mm of it standing out in front (so it can be read from across the
+## room), which on this case, whose faces stand 0.2305 forward, reads as a floppy hanging off the front. Seated here it leaves
+## FLOPPY_OUT_M of its length outside the drive's face, a lip to take hold of; the eject button pushes it out as before.
+const FLOPPY_OUT_M := 0.022
+const FLOPPY_LENGTH_M := 0.094
+const FLOPPY525_LENGTH_M := 0.1333
+
+
+func configure_cartridge_slot(slot: Node3D) -> void:
+	super(slot)
+	var sid := _host_systemid()
+	if MediaDimensions.is_disc_system(sid):
+		return
+	# The snap zone seats media by its centre: half the disk's length behind the point it should reach.
+	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(sid) else FLOPPY_LENGTH_M
+	var t := slot.transform
+	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - length * 0.5
+	slot.transform = t
+	print("[PcModular] floppy seat: %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+
+
 ## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
 ## (`content`): if it cannot be written the PC falls back to what the media says.
 func boot_plan(media_path: String) -> Dictionary:
@@ -617,9 +638,9 @@ func pre_core_lines(media_path: String) -> Array[String]:
 	return lines
 
 
-## How long the screen is held once typed: an error stays long enough to be read.
+## How long the screen is held once typed: an error stays until the player switches the computer off (negative = for ever).
 func pre_core_hold(media_path: String) -> float:
-	return 6.0 if str(_decide(media_path)["kind"]) == PcBoot.KIND_NONE else 1.0
+	return -1.0 if str(_decide(media_path)["kind"]) == PcBoot.KIND_NONE else 1.0
 
 
 ## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.

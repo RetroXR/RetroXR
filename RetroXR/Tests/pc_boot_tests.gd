@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 51
+const EXPECTED_CASES := 52
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const SCRATCH := "user://pc_boot_tests"
 const MIB := 1024 * 1024
@@ -150,7 +150,7 @@ func _group_machine() -> void:
 	_ok(model.os_disk() == null, "machine/a disk with no file has no system")
 	_eq(model.boot_plan("")["kind"], PcBoot.KIND_NONE, "machine/so a PC with it and no media has nothing to boot")
 	_eq(model.boot_plan("/r/Win98.iso")["kind"], PcBoot.KIND_MEDIA, "machine/and with a media boots the media (the install)")
-	_eq(model.pre_core_hold(""), 6.0, "machine/the error is held long enough to read")
+	_ok(model.pre_core_hold("") < 0.0, "machine/the error is held until the player acts")
 	var err_lines := model.pre_core_lines("")
 	_ok(err_lines.any(func(l: String) -> bool: return l.begins_with("Boot error")), "machine/the BIOS says so")
 	var inst_lines := model.pre_core_lines("/r/Win98 Setup.iso")
@@ -165,6 +165,12 @@ func _group_machine() -> void:
 	_eq(model.pre_core_hold(""), 1.0, "machine/no error to read")
 	var os_lines := model.pre_core_lines("/r/Doom.zip")
 	_ok(os_lines.any(func(l: String) -> bool: return l.ends_with("found. Booting in normal mode")), "machine/the BIOS says normal mode")
+	var seat := sys.get_node_or_null("CartridgeSlot") as Node3D
+	if seat != null:
+		var out_m := seat.transform.origin.z + MediaDimensions.FLOPPY_SIZE.y * 0.5 - PcCaseLayout.EXTRA_FRONT_Z
+		_ok(out_m > 0.005 and out_m < 0.03, "machine/a floppy goes into its drive: %.0f mm outside, not hanging off the front" % (out_m * 1000.0))
+	else:
+		_ok(false, "machine/the machine has its media slot")
 	var plain := await _machine("dos")
 	_eq((plain.get_model() as RetroSystemModelPCModular).boot_plan("/r/Doom.zip")["kind"], PcBoot.KIND_MEDIA, "machine/the consolized PC boots its media as ever")
 	_eq((plain.get_model() as RetroSystemModelPCModular).boot_plan("")["kind"], PcBoot.KIND_NONE, "machine/and has nothing to boot without one")

@@ -31,11 +31,16 @@ static func media_name(path: String) -> String:
 	return path.get_file().get_basename()
 
 
+## The BIOS's copyright line, up to the year the player's clock says.
+static func copyright_line(year := 0) -> String:
+	return "Copyright 1984 - %d, RetroXR" % (year if year > 0 else int(Time.get_date_dict_from_system()["year"]))
+
+
 ## `disks`: one description per hard disk seated (a PcPost.disk_label). `media`: media_name().
 static func lines(build: Dictionary, disks: Array, media: String, date_text := "", kind := "") -> Array[String]:
 	var out: Array[String] = []
 	out.append("RetroXR Modular BIOS v1.0, A Past Loss Preventer Ally")
-	out.append("Copyright (C) 1984-2000, RetroXR")
+	out.append(copyright_line())
 	out.append("")
 	var board := str(build.get("board", ""))
 	out.append("%s BIOS Revision 1003" % (plain(board) if not board.is_empty() else "Unknown motherboard"))
@@ -80,7 +85,7 @@ static func lines(build: Dictionary, disks: Array, media: String, date_text := "
 static func boot_lines(disks: Array, media: String, kind := "") -> Array[String]:
 	if kind == PcBoot.KIND_NONE:
 		return ["Boot error: no operating system on the hard disk and no media inserted.",
-			"Insert a floppy disk or a CD-ROM, then switch the PC on again."]
+			"Insert a floppy disk or a CD-ROM, then switch the computer on again."]
 	if kind == PcBoot.KIND_MEDIA and not disks.is_empty():
 		return ["Hard disk %s found, no operating system on it. Booting %s directly" % [str(disks[0]), media]]
 	if not disks.is_empty():
