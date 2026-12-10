@@ -381,13 +381,14 @@ name from the ISO an install came from. `pc_modular_tests label/`; a still of th
 decision never looked at a drive. A crash on a real core there is dosbox_pure's dynamic recompiler on a machine whose SELinux denies
 executable heap (the pin, 2026-12-10 "SELinux"), which only a rebuilt AppImage carries; not reproduced against a real core.
 
-## Cycles: a Pentium II/III is not promised a fixed rate (2026-12-10)
+## Cycles: no processor is promised a fixed rate (2026-12-10)
 
 The classic tower pins no cycles (dosbox_pure's own "auto": it keeps real time and gives the guest what the host can spare). The
 modular PC pinned each processor's period figure as a FIXED rate, and numeric cycles are a promise (`cycles_numeric` in dosbox_pure:
 no throttle target). 500000 cycles a millisecond is a Pentium III 500: the host has to execute that many guest cycles every
 millisecond or the guest runs behind its own clock (Windows lags, the sound breaks up). Reported on Fedora with the SELinux pin on
-(interpreter), where it cannot be met; a slower host cannot meet it either. From `PcBuild.FIXED_CYCLES_MAX` (200000) up the build now
-pins `cycles = auto` with `cycles_max` = the processor's figure ("auto limit 500000": as fast as the host allows, never faster than
-the processor was); slower processors keep the fixed rate (it is also what makes old games run at their period speed) and pin
-`cycles_max = none`. `pc_build_tests options/`. Not measured on a running Windows: the owner's report said it lagged.
+(interpreter), where it cannot be met; a slower host cannot meet it either. **Every processor** (a first version limited this to the
+Pentium II/III) now pins `cycles = auto` with `cycles_max` = its figure ("auto limit 500000": as fast as the host allows, never
+faster than the processor was); only a processor with a non-numeric figure keeps it as is, with `cycles_max = none`.
+`pc_build_tests options/`. Not measured on a running Windows, and old games' period timing under "auto limit" is not checked: if a
+slow processor's games drift, a fixed rate for the slow ones is the way back (one line in `PcBuild.options`).

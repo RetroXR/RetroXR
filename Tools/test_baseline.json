@@ -67,7 +67,7 @@
     "object_sync_tests": 145,
     "paddle_tests": 30,
     "pc_blank_floppy_tests": 48,
-    "pc_build_tests": 252,
+    "pc_build_tests": 253,
     "pc_boot_tests": 57,
     "pc_capture_tests": 198,
     "pc_disk_tests": 71,
