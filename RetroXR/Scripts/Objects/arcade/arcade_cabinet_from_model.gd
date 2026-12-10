@@ -88,6 +88,11 @@ const SCRIPT_DRAWER := "res://Scripts/Objects/widgets/vr_drawer.gd"
 ## 2026-12-08: "when i pull out the jamma board it should come with it"). False: the seated board is hidden and the
 ## model's stands for it.
 @export var board_is_game := false
+## The model's marquee is the game's own printed sheet (the TMNT cabinets' translite): the downloaded art for the game in the bay
+## (its wheel or cover, RetroSystemModelArcadeCabinet._hang_art) is never hung over it, whatever board goes in (the owner, 2026-12-10:
+## "make it so the top art can't change here for the marquee ... i don't think it's right for these"). False, for a cabinet whose
+## marquee is a stand-in (a candy cabinet's), the art covers it while a game with art is in.
+@export var own_marquee := false
 ## The cabinet's collision, box by box, in the model's frame (meters): when given, the whole of it, in place of the
 ## generic shell's boxes (which stood a slab across a low bay's tray and walls in front of its doors). A models repo
 ## item makes the list from its own mesh (naomi-universal's tools/collision_boxes.py).
@@ -198,6 +203,10 @@ func _ready() -> void:
 	_model = model.instantiate() as Node3D
 	_model.name = "Model"
 	add_child(_model)
+	if own_marquee:
+		var sheet := _model.find_child("Marquee", true, false)
+		if sheet != null:
+			sheet.set_meta(RetroSystemModelArcadeCabinet.OWN_MARQUEE_META, true)
 	var ab := _mesh_bounds(_model)
 	# The front face's middle to the base's: back by half the depth.
 	_model.position = Vector3(0.0, 0.0, -(ab.position.z + ab.size.z * 0.5))

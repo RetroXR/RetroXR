@@ -1587,6 +1587,8 @@ func _hang(slot: MeshInstance3D, tex: Texture2D, mat: StandardMaterial3D) -> voi
 
 ## On a model's marquee art layer (_model_marquee_art): the sheet's width over its height.
 const SHEET_META := &"arcade_marquee_sheet_aspect"
+## On a model's Marquee sheet: it is the game's own print, never covered by downloaded art (ArcadeCabinetFromModel.own_marquee).
+const OWN_MARQUEE_META := &"arcade_own_marquee"
 ## A wheel on a marquee sheet: how much of the sheet's height and width it may fill.
 const SHEET_WHEEL_FILL := Vector2(0.86, 0.72)
 
@@ -1596,7 +1598,7 @@ const SHEET_WHEEL_FILL := Vector2(0.86, 0.72)
 ## (the owner, 2026-11-17: "i don't see the marquee at the top being replaced by the game scrape data"). Null without a sheet.
 func _model_marquee_art() -> MeshInstance3D:
 	var mq := find_child("Marquee", true, false) as MeshInstance3D
-	if mq == null or mq.mesh == null or mq.mesh is QuadMesh:
+	if mq == null or mq.mesh == null or mq.mesh is QuadMesh or mq.has_meta(OWN_MARQUEE_META):
 		return null
 	var art := MeshInstance3D.new()
 	art.name = "MarqueeArt"
