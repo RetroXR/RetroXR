@@ -202,8 +202,10 @@ static func is_unbind(event: InputEventKey) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and handle_key(key):
-		get_viewport().set_input_as_handled()
+	# Held first: Ctrl+F12 unbinds, which takes this node out of the tree, and then it has no viewport.
+	var viewport := get_viewport()
+	if key != null and handle_key(key) and viewport != null:
+		viewport.set_input_as_handled()
 
 
 ## One real key event. Returns true when it was the target's (the caller marks it handled). Public

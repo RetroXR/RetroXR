@@ -162,7 +162,11 @@ func _system_binding() -> void:
 	pk.release_all("test")
 	sent.clear()
 	PhysicalKeyboard.xr_override = true
-	PhysicalKeyboard.unbind(c64)
+	# Ctrl+F12 through the node's own input callback: unbinding takes it out of the tree mid-call, and it
+	# then has no viewport to mark the event on (the owner's crash, 2026-12-10).
+	pk._unhandled_key_input(_key(KEY_F12, true, false, KEY_LOCATION_UNSPECIFIED, true))
+	await _wait(2)
+	_ok(not PhysicalKeyboard.bound_to(c64), "unbind/Ctrl+F12 through the input callback unbinds without an error")
 	await _clear()
 
 
