@@ -12,7 +12,11 @@
 ## An EPUB is not streamed: Komga has no page images for it.
 ##
 ## A fetched page lands in the book's own page cache like any rendered one, so a
-## page read once opens from disk after that.
+## page read once opens from disk after that. **So does the book's SHAPE** (its page count and its
+## first page's size, `shape_path`): a book opened before opens with NO request at all, where it used
+## to ask for the page list and, on a library that has not analysed its dimensions (Komga's default),
+## fetch and decode page 1 again just to learn its size, on every entry (2026-12-10). Kept only for a
+## book whose path names a revision, so a replaced file is never read with the old one's shape.
 class_name KomgaPages
 extends RefCounted
 
@@ -77,6 +81,10 @@ func open(host: Node, path: String) -> String:
 		return "Not a Komga book"
 	if not config.is_configured():
 		return "Komga is not set up"
+	if _load_shape():
+		print("[Komga] opened book %s from its saved shape: %d pages, %dx%d, no request" % [book_id, page_total,
+			page_size.x, page_size.y])
+		return ""
 	var info: Dictionary = await KomgaClient.request_json(host, config, "/api/v1/books/%s/pages" % book_id.uri_encode())
 	if int(info.get("code", 0)) == 404:
 		# A book Komga has not (re)analysed: its pages are not known to it yet.
@@ -101,8 +109,53 @@ func open(host: Node, path: String) -> String:
 			measured = "unknown, default shape"
 	if w > 0 and h > 0:
 		page_size = Vector2i(w, h)
+		_save_shape()
 	print("[Komga] streaming book %s: %d pages, %dx%d (%s)" % [book_id, page_total, page_size.x, page_size.y, measured])
 	return ""
+
+
+## Where this version of this book's shape is kept, or "" with no revision to key it by.
+func shape_path() -> String:
+	if book_id.is_empty() or revision.is_empty():
+		return ""
+	return config.cache_dir().path_join("shape").path_join("%s-%s.json" % [book_id, revision])
+
+
+## Take the page count and shape saved by an earlier open. False when there is none or it makes no sense
+## (the caller then asks the server, as before).
+func _load_shape() -> bool:
+	var path := shape_path()
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return false
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not saved is Dictionary:
+		return false
+	var pages := int((saved as Dictionary).get("pages", 0))
+	var w := int((saved as Dictionary).get("w", 0))
+	var h := int((saved as Dictionary).get("h", 0))
+	if pages <= 0 or w <= 0 or h <= 0:
+		print("[Komga] book %s: its saved shape is no use, asking the server" % book_id)
+		return false
+	page_total = pages
+	page_size = Vector2i(w, h)
+	return true
+
+
+## Keep the page count and shape just learned from the server, whole or not at all. Never fails an open.
+func _save_shape() -> void:
+	var path := shape_path()
+	if path.is_empty() or page_total <= 0:
+		return
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var part := path + ".part"
+	var f := FileAccess.open(part, FileAccess.WRITE)
+	if f == null:
+		print("[Komga] book %s: its shape could not be saved (error %d)" % [book_id, FileAccess.get_open_error()])
+		return
+	f.store_string(JSON.stringify({"pages": page_total, "w": page_size.x, "h": page_size.y}))
+	f.close()
+	if DirAccess.rename_absolute(part, path) != OK:
+		DirAccess.remove_absolute(part)
 
 
 ## Page 1, fetched and decoded for its size. (0, 0) when it would not come.
