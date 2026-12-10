@@ -321,3 +321,15 @@ refused it` line with no `[Media]` line after it is this gate. `pc_modular_tests
 static progress to 0 without telling the crosshair, and the hub's own `_exit_tree` only did when the progress was still above 0: the
 filled circle stayed in the middle of the screen. `PcCapture._clear_ring()` is now the one place that zeroes it AND calls
 `desktop_reticle.set_hold_progress(0)`. `pc_capture_tests keys/`.
+
+## The disk is linked when its image appears (2026-12-10)
+
+A first install used to be adopted only when the core stopped: a kill, a crash or a power cut in an hour-long Windows install left the
+image in `system/dosbox_pure/` under the ISO's name with nothing saying whose it was. Now the link is written the moment the file
+exists: `PcDiskStorage` watches the running core every 2 s while a blank disk is in the case (`PcDisks.note_made`) and writes
+`made: [{id, name}]` into the manifest in the core's folder (stage also writes `blank: [ids]`); the image itself stays where the core
+holds it open. `PcDisks.adopt_run` moves linked images home when the core lets go (a held file stays, the link survives, the timer
+retries), and `PcDisks.recover` (run at the next start before anything is staged) does the same after a crash, linking by order an
+image nobody watched. The disk object's id is asked into the room's save at the same moments (`SceneManager.autosave_soon`, which
+only brings the periodic autosave forward and respects its gates and switch). Owed: a kill mid-install on a real Windows 98 run.
+`pc_disk_tests link/`.

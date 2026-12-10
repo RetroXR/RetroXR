@@ -78,11 +78,14 @@ static func images_in(dir: String) -> PackedStringArray:
 static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(system_dir)
 	DirAccess.make_dir_recursive_absolute(disks_dir)
-	var manifest := {"staged": [], "before": []}
+	# `blank`: the disks with no file yet (an install will make theirs); `made`: which image the core made for which of them, written the
+	# moment it appears (note_made), so a crash after that still knows whose it is.
+	var manifest := {"staged": [], "before": [], "blank": [], "made": []}
 	for id: Variant in ids:
 		var from := disk_path(disks_dir, str(id))
 		if not FileAccess.file_exists(from):
 			print("[PcDisk] disk %s has no file yet: the core's install will make it" % id)
+			(manifest["blank"] as Array).append(str(id))
 			continue
 		var name := stage_name(str(id))
 		var to := system_dir.path_join(name)
@@ -143,6 +146,68 @@ static func made_during(system_dir: String, manifest: Dictionary) -> PackedStrin
 	return out
 
 
+## WHILE the core runs: link each image it has made to a blank disk, the moment the file exists (not when the run ends: a crash, a
+## kill or a power cut between the two would lose whose disk it is). Written into the manifest in the core's folder. The image is NOT
+## moved (the core holds it open); adopt_run moves it when the core lets go. Returns the links made now: [{id, name}].
+static func note_made(system_dir: String, manifest: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var made_links: Array = manifest.get("made", [])
+	var taken_names := {}
+	var linked_ids := {}
+	for e: Variant in made_links:
+		taken_names[str((e as Dictionary).get("name", ""))] = true
+		linked_ids[str((e as Dictionary).get("id", ""))] = true
+	var free_blank: Array = []
+	for id: Variant in manifest.get("blank", []):
+		if not linked_ids.has(str(id)):
+			free_blank.append(str(id))
+	if free_blank.is_empty():
+		return out
+	for name: String in made_during(system_dir, manifest):
+		if taken_names.has(name) or free_blank.is_empty():
+			continue
+		var id: String = free_blank.pop_front()
+		var link := {"id": id, "name": name}
+		made_links.append(link)
+		out.append(link)
+		print("[PcDisk] the core made %s: it is disk %s's (linked now, moved home when the core lets go)" % [name, id])
+	if not out.is_empty():
+		manifest["made"] = made_links
+		_write_manifest(system_dir, manifest)
+	return out
+
+
+## The images the core made go to the disks they were linked to (note_made), and a blank disk with no link takes what is left
+## in the old way, by order. Returns {moved: [{id, from, to}], left: [name]}: an image the core still holds open (Windows will not
+## move one) is in `left` and tried again by the caller.
+static func adopt_run(system_dir: String, disks_dir: String, manifest: Dictionary) -> Dictionary:
+	var moved: Array[Dictionary] = []
+	var left: Array = []
+	DirAccess.make_dir_recursive_absolute(disks_dir)
+	# What appeared and was never linked (the run was never watched): link it now.
+	note_made(system_dir, manifest)
+	var kept: Array = []
+	for entry: Variant in manifest.get("made", []):
+		var e := entry as Dictionary
+		var id := str(e.get("id", ""))
+		var from := system_dir.path_join(str(e.get("name", "")))
+		var to := disk_path(disks_dir, id)
+		if not FileAccess.file_exists(from):
+			print("[PcDisk] %s (disk %s's) is not in the core's folder any more" % [from.get_file(), id])
+			continue
+		if FileAccess.file_exists(to):
+			push_error("[PcDisk] %s already exists: the image %s the core made for disk %s stays in %s" % [to, from.get_file(), id, system_dir])
+			continue
+		if DirAccess.rename_absolute(from, to) != OK:
+			left.append(from.get_file())
+			kept.append(e)
+			continue
+		moved.append({"id": id, "from": from, "to": to})
+		print("[PcDisk] disk %s is the system the core installed: %s -> %s" % [id, from.get_file(), to])
+	manifest["made"] = kept
+	return {"moved": moved, "left": left}
+
+
 ## A blank disk (one with no file) takes the images the core made, one each, in order. The rest stay where they are.
 ## Returns [{id, from, to}] of what moved.
 static func adopt(system_dir: String, disks_dir: String, blank_ids: Array, made: PackedStringArray) -> Array[Dictionary]:
@@ -173,7 +238,10 @@ static func recover(system_dir: String, disks_dir: String) -> Dictionary:
 	if manifest.is_empty():
 		return {}
 	var result := restore(system_dir, disks_dir, manifest)
-	if (result["left"] as Array).is_empty():
+	# An install the crash cut short: its image is adopted by the disk it was linked to when it appeared.
+	var adopted := adopt_run(system_dir, disks_dir, manifest)
+	result["adopted"] = (adopted["moved"] as Array).size()
+	if (result["left"] as Array).is_empty() and (adopted["left"] as Array).is_empty():
 		clear_manifest(system_dir)
 	print("[PcDisk] a run left disks in the core's folder: %s" % JSON.stringify(result))
 	return result
@@ -191,6 +259,10 @@ static func clear_manifest(system_dir: String) -> void:
 	var path := system_dir.path_join(MANIFEST)
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+static func write_manifest(system_dir: String, manifest: Dictionary) -> void:
+	_write_manifest(system_dir, manifest)
 
 
 static func _write_manifest(system_dir: String, manifest: Dictionary) -> void:

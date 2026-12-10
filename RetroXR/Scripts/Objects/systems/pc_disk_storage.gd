@@ -17,6 +17,8 @@ const OPTION_KEEP := {"dosbox_pure_bootos_ramdisk": "false"}
 ## The core writes the image's last blocks as it unloads, on its own thread: coming home keeps trying for a while.
 const HOME_RETRY_SEC := 2.0
 const HOME_GIVE_UP_SEC := 20.0
+## How often a run is looked at for the image its install makes.
+const WATCH_SEC := 2.0
 
 ## Tests: a folder to keep the disks in, in place of the data root's; the save folder the boot note is written in.
 var disks_dir_override := ""
@@ -26,6 +28,7 @@ var _system_dir := ""
 var _disks_dir := ""
 var _blank_ids: Array = []
 var _timer: Timer = null
+var _watch: Timer = null
 var _give_up_at := 0.0
 
 
@@ -106,6 +109,9 @@ func stage_for_run(dir: String, core: String) -> void:
 		if not FileAccess.file_exists(PcDisks.disk_path(_disks_dir, part.disk_id)):
 			_blank_ids.append(part.disk_id)
 	_manifest = PcDisks.stage(_system_dir, _disks_dir, ids)
+	# The ids are in the room's save from now on, not at the next periodic one: a crash must find the disk object by the id its file is named.
+	_save_room_soon()
+	_start_watch()
 	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
 		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
 	_note_os_boot(dir)
@@ -131,6 +137,7 @@ func _note_os_boot(dir: String) -> void:
 # --- after it stops -----------------------------------------------------------
 
 func after_stop(_dir: String, core: String) -> void:
+	_stop_watch()
 	if core != CORE or _manifest.is_empty():
 		return
 	_give_up_at = Time.get_unix_time_from_system() + HOME_GIVE_UP_SEC
@@ -173,14 +180,57 @@ func _bring_home() -> void:
 				still.append(entry)
 		_manifest["staged"] = still
 		return
+	var adopted := PcDisks.adopt_run(_system_dir, _disks_dir, _manifest)
+	if not (adopted["left"] as Array).is_empty():
+		# The core still holds the image it made: tried again, and the link is on disk meanwhile.
+		PcDisks.write_manifest(_system_dir, _manifest)
+		return
 	var made := PcDisks.made_during(_system_dir, _manifest)
-	if not made.is_empty() and not _blank_ids.is_empty():
-		PcDisks.adopt(_system_dir, _disks_dir, _blank_ids, made)
+	if not made.is_empty():
+		print("[PcDisk] %d more image(s) the core made stay in %s: %s" % [made.size(), _system_dir, ", ".join(made)])
 	PcDisks.clear_manifest(_system_dir)
 	_manifest = {}
 	_blank_ids = []
 
 
 func _finish() -> void:
+	_stop_watch()
 	if _timer != null:
 		_timer.stop()
+
+
+## While the core runs and a blank disk is in the case: look for the image its install makes, and link it the moment it exists.
+func _start_watch() -> void:
+	if _blank_ids.is_empty():
+		return
+	if _watch == null:
+		_watch = Timer.new()
+		_watch.name = "PcDiskWatch"
+		_watch.wait_time = WATCH_SEC
+		_watch.timeout.connect(_on_watch)
+		add_child(_watch)
+	_watch.start()
+
+
+func _stop_watch() -> void:
+	if _watch != null:
+		_watch.stop()
+
+
+func _on_watch() -> void:
+	if _manifest.is_empty():
+		_stop_watch()
+		return
+	if not PcDisks.note_made(_system_dir, _manifest).is_empty():
+		_save_room_soon()
+	if (_manifest.get("made", []) as Array).size() >= (_manifest.get("blank", []) as Array).size():
+		_stop_watch()
+
+
+## The room's autosave next frame instead of at its interval (SceneManager.autosave_soon), where there is one.
+func _save_room_soon() -> void:
+	var sm := get_node_or_null("/root/SceneManager")
+	if sm != null and sm.has_method("autosave_soon"):
+		sm.call("autosave_soon")
+	else:
+		print("[PcDisk] no scene manager to ask for a save: the disk id waits for the periodic one")
