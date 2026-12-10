@@ -59,10 +59,16 @@
 	"game:n64:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
+	"game:n64dd:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
+	],
 	"game:naomi2:media": [
 		"res://Scenes/Objects/media/disc.tscn",
 		"res://Scenes/Objects/media/disc_120mm.res",
 		"res://Shaders/disc.gdshader"
+	],
+	"game:naomi:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
 	],
 	"game:nes:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
@@ -132,6 +138,9 @@
 		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2.glb",
 		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"game:sega_pico:media": [
+		"res://Scenes/Objects/media/cartridge.tscn"
 	],
 	"game:segacd:case": [
 		"res://Scenes/Objects/media/game_case.tscn",
@@ -213,6 +222,11 @@
 	"token:arcade_bay_naomi2": [
 		"res://Scenes/Objects/peripherals/arcade_bay_naomi2.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:arcade_token": [
+		"res://imported-assets/arcade/arcade_token.glb",
+		"res://imported-assets/arcade/arcade_token_token_albedo.png",
+		"res://imported-assets/arcade/arcade_token_token_normal.png"
 	],
 	"token:as:70120:ps2_multitap": [
 		"res://Scenes/Objects/controllers/playstation/ps2_multitap.tscn",
@@ -399,6 +413,11 @@
 		"res://Scenes/Objects/cables/rca_jack.res",
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
+	],
+	"token:as:bicentennial:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_bicentennial.glb",
+		"res://imported-assets/arcade/coins/us_quarter_bicentennial_bicentennial_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_bicentennial_bicentennial_normal.png"
 	],
 	"token:as:biohazard_outbreak:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
@@ -677,6 +696,11 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:as:delaware_1999:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_delaware_1999.glb",
+		"res://imported-assets/arcade/coins/us_quarter_delaware_1999_delaware_1999_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_delaware_1999_delaware_1999_normal.png"
+	],
 	"token:as:derby_stallion_04:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
@@ -954,6 +978,11 @@
 	"token:as:hajime_no_ippo_2:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
+	"token:as:houou_1957:coin_jp_100yen": [
+		"res://imported-assets/arcade/coins/jp_100yen_houou_1957.glb",
+		"res://imported-assets/arcade/coins/jp_100yen_houou_1957_houou_1957_albedo.png",
+		"res://imported-assets/arcade/coins/jp_100yen_houou_1957_houou_1957_normal.png"
+	],
 	"token:as:ice_blue:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -963,6 +992,11 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:as:inaho_1959:coin_jp_100yen": [
+		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959.glb",
+		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959_inaho_1959_albedo.png",
+		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959_inaho_1959_normal.png"
 	],
 	"token:as:island_blue:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
@@ -1140,6 +1174,18 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:jpn:power_brick:ngp_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/iec_c8_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_inlet.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj01_l.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj01_l_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:as:jpn:power_brick:pce_ac_adapter": [
@@ -1530,6 +1576,11 @@
 	"token:as:satin_silver:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
+	"token:as:silver_1964:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_silver_1964.glb",
+		"res://imported-assets/arcade/coins/us_quarter_silver_1964_silver_1964_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_silver_1964_silver_1964_normal.png"
+	],
 	"token:as:sky_blue:nunchuk": [
 		"res://Scenes/Objects/controllers/wii/nunchuk.tscn",
 		"res://Scenes/Objects/controllers/wii/nunchuk_body.res",
@@ -1705,6 +1756,13 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:c64_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:dmg_battery_pack": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
@@ -1846,6 +1904,11 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:as:virginia_2000:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_virginia_2000.glb",
+		"res://imported-assets/arcade/coins/us_quarter_virginia_2000_virginia_2000_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_virginia_2000_virginia_2000_normal.png"
 	],
 	"token:as:watermelon_red:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -2328,6 +2391,31 @@
 		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_normal_512.png",
 		"res://imported-assets/arcade/buckets/coin_pail_lod2_coin_pail_orm_512.png"
 	],
+	"token:coin_entry:jp_100yen": [
+		"res://imported-assets/arcade/coin_entry/coin_entry_jp_100yen.glb",
+		"res://imported-assets/arcade/coin_entry/coin_entry_jp_100yen_window_jp_100yen.png",
+		"res://imported-assets/arcade/coin_entry/coin_entry_jp_100yen_plate_jp_100yen.png"
+	],
+	"token:coin_entry:token": [
+		"res://imported-assets/arcade/coin_entry/coin_entry_token.glb",
+		"res://imported-assets/arcade/coin_entry/coin_entry_token_window_token.png",
+		"res://imported-assets/arcade/coin_entry/coin_entry_token_plate_token.png"
+	],
+	"token:coin_entry:us_quarter": [
+		"res://imported-assets/arcade/coin_entry/coin_entry_us_quarter.glb",
+		"res://imported-assets/arcade/coin_entry/coin_entry_us_quarter_window_us_quarter.png",
+		"res://imported-assets/arcade/coin_entry/coin_entry_us_quarter_plate_us_quarter.png"
+	],
+	"token:coin_jp_100yen": [
+		"res://imported-assets/arcade/coins/jp_100yen_sakura.glb",
+		"res://imported-assets/arcade/coins/jp_100yen_sakura_sakura_albedo.png",
+		"res://imported-assets/arcade/coins/jp_100yen_sakura_sakura_normal.png"
+	],
+	"token:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_eagle.glb",
+		"res://imported-assets/arcade/coins/us_quarter_eagle_eagle_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_eagle_eagle_normal.png"
+	],
 	"token:comlynx_cable": [
 		"res://Scenes/Objects/cables/comlynx_cable.tscn",
 		"res://Scenes/Objects/cables/link_cable.tscn",
@@ -2522,6 +2610,26 @@
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:expansion:c1541": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/power_port.tscn"
+	],
+	"token:expansion:c64_datasette": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:dreamcast_broadband_adapter": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Scenes/Objects/cables/ethernet_port.tscn"
+	],
+	"token:expansion:dreamcast_modem": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
 	"token:expansion:ereader": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://imported-assets/consoles/ereader/ereader.glb",
@@ -2585,6 +2693,10 @@
 		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn",
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
+	],
+	"token:expansion:fds_ram_adapter": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Scenes/Objects/expansions/fds_ram_adapter_primitive.tscn"
 	],
 	"token:expansion:fm_sound_unit": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -2702,6 +2814,19 @@
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:expansion:super_game_boy_2": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:vic20_1541": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/power_port.tscn"
+	],
+	"token:expansion:vic20_datasette": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
@@ -3028,6 +3153,35 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:media:book:C:/Users/rymcc/retroxr/books/Crime Does Not Pay 063 (1948).pdf": [
+		"res://Scenes/Objects/media/pdf_book.tscn",
+		"res://Shaders/spine.gdshader",
+		"res://Shaders/paper.gdshader",
+		"res://Shaders/page_edge.gdshader",
+		"res://Scenes/UI/book_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/UI/book_options_2d.tscn"
+	],
+	"token:media:book:C:/Users/rymcc/retroxr/books/nintendo_power_issue1.pdf": [
+		"res://Scenes/Objects/media/pdf_book.tscn",
+		"res://Shaders/spine.gdshader",
+		"res://Shaders/paper.gdshader",
+		"res://Shaders/page_edge.gdshader",
+		"res://Scenes/UI/book_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/UI/book_options_2d.tscn"
+	],
+	"token:media:case_cd:C:/Users/rymcc/retroxr/music/TexAvery-ILoveToSinga.mp3": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile.glb",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2.glb",
+		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
 	"token:media:case_cd:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
 		"res://Scenes/Objects/media/game_case.tscn",
 		"res://imported-assets/media/jewel_case/jewel_single_mobile.glb",
@@ -3039,20 +3193,212 @@
 		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:media:case_dvd:C:/Users/rymcc/retroxr/dvd/AUSTINPOWERS.ISO": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/keep_case/dvd_single_mobile.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_art_white.png",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:media:case_dvd:C:/Users/rymcc/retroxr/dvd/SHREK.ISO": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/keep_case/dvd_single_mobile.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_art_white.png",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:media:case_dvd:C:/Users/rymcc/retroxr/dvd/SHREK_3D.ISO": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/keep_case/dvd_single_mobile.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_art_white.png",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:media:case_dvd:C:/Users/rymcc/retroxr/dvd/Sita_Sings_the_Blues.img": [
+		"res://Scenes/Objects/media/game_case.tscn",
+		"res://imported-assets/media/keep_case/dvd_single_mobile.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_art_white.png",
+		"res://Shaders/case_clear_plastic.gdshader",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod1_art_white.png",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2.glb",
+		"res://imported-assets/media/keep_case/dvd_single_mobile_lod2_art_white.png",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:media:cassette:C:/Users/rymcc/retroxr/music/TexAvery-ILoveToSinga.mp3": [
+		"res://Scenes/Objects/media/audio_cassette.tscn",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile.glb",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_pack_rings_normal.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_label_white.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_shell_tile_normal.png",
+		"res://Shaders/cassette_clear_plastic.gdshader",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod1.glb",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod1_pack_rings_normal.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod1_label_white.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod1_shell_tile_normal.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod2.glb",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod2_pack_rings_normal.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod2_label_white.png",
+		"res://imported-assets/appliances/audio_cassette/cassette_mobile_lod2_shell_tile_normal.png"
+	],
 	"token:media:cassette:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
 		"res://Scenes/Objects/media/audio_cassette.tscn"
+	],
+	"token:media:poster:C:/Users/rymcc/retroxr/posters/star_PNG41474.png": [
+		"res://Scenes/Objects/media/poster.tscn",
+		"res://Shaders/poster_outline.gdshader",
+		"res://Scenes/UI/poster_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/UI/poster_options_2d.tscn"
+	],
+	"token:media:record:C:/Users/rymcc/retroxr/music/TexAvery-ILoveToSinga.mp3": [
+		"res://Scenes/Objects/media/vinyl_record.tscn",
+		"res://Scenes/Objects/media/record_lp.res",
+		"res://Shaders/vinyl.gdshader"
 	],
 	"token:media:record:C:/Users/rymcc/retroxr/music/Thriller Michael Jackson": [
 		"res://Scenes/Objects/media/vinyl_record.tscn",
 		"res://Scenes/Objects/media/record_lp.res",
 		"res://Shaders/vinyl.gdshader"
 	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/AV Sync Test (Sync-One2 1080p25).mov": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_grid_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
+	],
 	"token:media:video:C:/Users/rymcc/retroxr/videos/Big_Buck_Bunny_1080_10s_30MB.mp4": [
 		"res://Scenes/Objects/media/vcr_tape.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
 	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/Big_Buck_Bunny_360_10s_1MB.mp4": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_grid_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
+	],
 	"token:media:video:C:/Users/rymcc/retroxr/videos/bbb_sunflower_1080p_30fps_normal.mp4": [
 		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
+	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/big_buck_bunny_480p_h264.mov": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_grid_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
+	],
+	"token:media:video:C:/Users/rymcc/retroxr/videos/family1.mp4": [
+		"res://Scenes/Objects/media/vcr_tape.tscn",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_door_marks_clean_2048_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_door_marks_clean_1024_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grid_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod1_shell_grip_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2.glb",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_matte_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_door_marks_clean_512_orm.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_label_white.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_flange_pattern.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_pack_rings_normal.png",
+		"res://imported-assets/appliances/vhs_tape/vhs_mobile_clean_lod2_shell_grid_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn"
 	],
 	"token:mini_displayport_cable": [
@@ -3381,6 +3727,21 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:c64:c64_wedge": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/c64_wedge.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
 	"token:model:c64:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -3413,6 +3774,19 @@
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
+	"token:model:cdi:placeholder": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
@@ -3475,9 +3849,35 @@
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/pc_tower.tscn",
 		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
+		"res://Textures/menu_copies/parts/m_c2390b9b18a6491e7e8d.res",
+		"res://Textures/menu_copies/parts/m_271f02e76a5411da821e.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
+		"res://Textures/menu_copies/parts/m_a4faeaadcb74a8f1e4a7.res",
+		"res://Textures/menu_copies/parts/m_2acb0f560f9eebce78e6.res",
+		"res://Textures/menu_copies/parts/m_b16b2a0ac271a80dcfdf.res",
+		"res://Textures/menu_copies/parts/m_84221554531f6a61dcb0.res",
+		"res://Textures/menu_copies/parts/m_0ac0ac753e165f25d626.res",
+		"res://Textures/menu_copies/parts/m_34bb51f487291d4594f1.res",
+		"res://Textures/menu_copies/parts/m_31d94cb78f850dbded9d.res",
+		"res://Textures/menu_copies/parts/m_51df95d86de2405dde38.res",
+		"res://Textures/menu_copies/parts/m_83a49b76eccf30e02e3c.res",
+		"res://Textures/menu_copies/parts/m_c5ea55880257d3cc63d7.res",
+		"res://Textures/menu_copies/parts/m_ddde43f0f67233120be0.res",
+		"res://Textures/menu_copies/parts/m_9565ff785c1090252cd7.res",
+		"res://Textures/menu_copies/parts/m_c1b80f136bb341bfd8b0.res",
+		"res://Textures/menu_copies/parts/m_e3f553d7620b489c2074.res",
+		"res://Textures/menu_copies/parts/m_d8c641da56ba34a390d6.res",
+		"res://Textures/menu_copies/parts/m_bc64018e0c5d231264fa.res",
+		"res://Textures/menu_copies/parts/m_07b7a8a571f587041481.res",
 		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
+		"res://Textures/menu_copies/parts/m_ce8fe254c3652327f302.res",
+		"res://Textures/menu_copies/parts/m_245a07ade87596a06a3d.res",
+		"res://Textures/menu_copies/parts/m_2387d82c82e6c9aa438e.res",
 		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
+		"res://Textures/menu_copies/parts/m_cd611bff948c6fe170bc.res",
+		"res://Textures/menu_copies/parts/m_15d1ee6aad11d4b4ebc4.res",
+		"res://Textures/menu_copies/parts/m_0014fc8558f8cc6f1b4f.res",
+		"res://Textures/menu_copies/parts/m_1009015e21329862309f.res",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
@@ -3487,19 +3887,7 @@
 		"res://Scenes/Objects/cables/vga_jack.res",
 		"res://Scenes/Objects/cables/dvi_port.tscn",
 		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
-		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
-		"res://Scenes/Objects/cables/displayport_port.tscn",
-		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
-		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
-		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
-		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
-		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
-		"res://Scenes/Objects/cables/trs_port.tscn",
-		"res://Scenes/Objects/cables/trs_jack.tscn",
-		"res://Scenes/Objects/cables/trs_jack.res",
-		"res://Scenes/Objects/cables/rca_port.tscn",
-		"res://Scenes/Objects/cables/rca_jack.tscn",
-		"res://Scenes/Objects/cables/rca_jack.res"
+		"res://Textures/menu_copies/parts/m_d221215475fbe70d1979.res"
 	],
 	"token:model:dreamcast:dreamcast": [
 		"res://Scenes/Objects/system.tscn",
@@ -3529,6 +3917,7 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/famicom_primitive.tscn",
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
@@ -3792,8 +4181,6 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
-		"res://Scenes/Objects/system_models/nds_primitive.tscn",
-		"res://Scenes/Objects/cables/nds_dc_port.tscn",
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
@@ -3811,6 +4198,7 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Textures/menu_copies/parts/m_c2a1be7dc5dfbdedd80b.res",
 		"res://imported-assets/arcade/arcade_token.glb",
 		"res://imported-assets/arcade/arcade_token_token_albedo.png",
 		"res://imported-assets/arcade/arcade_token_token_normal.png",
@@ -3888,6 +4276,7 @@
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/gbc_dc_port.tscn",
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
@@ -4327,6 +4716,43 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:vic20:pc_tower": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/pc_tower.tscn",
+		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
+		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
+		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
+		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
+		"res://Scenes/Objects/cables/ps2_jack_mouse.res",
+		"res://Scenes/Objects/cables/vga_port.tscn",
+		"res://Scenes/Objects/cables/vga_jack.tscn",
+		"res://Scenes/Objects/cables/vga_jack.res",
+		"res://Scenes/Objects/cables/dvi_port.tscn",
+		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
 	"token:model:virtualboy:virtual_boy_primitive": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4470,6 +4896,42 @@
 		"res://Scenes/Objects/cables/iec_c8_port.tscn",
 		"res://Scenes/Objects/cables/iec_c8_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:zx81:pc_tower": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/pc_tower.tscn",
+		"res://imported-assets/consoles/pc_tower/tower_mobile.glb",
+		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_badgeprint_mobile.png",
+		"res://imported-assets/consoles/pc_tower/tower_mobile_decal_frontprint_mobile.png",
+		"res://imported-assets/consoles/pc_tower/tray_mobile.glb",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/ps2_jack_keyboard.res",
+		"res://Scenes/Objects/cables/ps2_jack_mouse.res",
+		"res://Scenes/Objects/cables/vga_port.tscn",
+		"res://Scenes/Objects/cables/vga_jack.tscn",
+		"res://Scenes/Objects/cables/vga_jack.res",
+		"res://Scenes/Objects/cables/dvi_port.tscn",
+		"res://imported-assets/connectors/dvi_port/dvi_socket.glb",
+		"res://imported-assets/connectors/dvi_port/dvi_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/displayport_port.tscn",
+		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
+		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/mini_displayport_port.tscn",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket.glb",
+		"res://imported-assets/connectors/mini_displayport_port/mini_displayport_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
@@ -7352,8 +7814,5 @@
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod1_navy_512.jpg",
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/zabuton_mobile_lod2_navy_256.jpg"
-	],
-	"game:sega_pico:media": [
-		"res://Scenes/Objects/media/cartridge.tscn"
 	]
 }
