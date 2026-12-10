@@ -68,7 +68,7 @@
     "paddle_tests": 30,
     "pc_blank_floppy_tests": 41,
     "pc_build_tests": 235,
-    "pc_capture_tests": 138,
+    "pc_capture_tests": 163,
     "pc_modular_tests": 234,
     "pc_systems_tests": 48,
     "pocketstation_tests": 72,

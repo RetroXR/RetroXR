@@ -536,6 +536,22 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 			AppPrefs.pc_mouse_desk_travel = on
 			AppPrefs.save_prefs()
 		, Callable(), 68, "While a PC has the mouse, the mouse on the desk slides as you move yours. Off, it stays under the hand.")
+		if OS.has_feature("android"):
+			_toggle_row(vbox, "Headset Keyboard for the PC", AppPrefs.pc_system_keyboard, func(on: bool) -> void:
+				AppPrefs.pc_system_keyboard = on
+				AppPrefs.save_prefs()
+			, Callable(), 68, "Brings up the headset's keyboard while a PC has the keyboard, and puts it away when you let go.")
+		var pad_drop := VRDropdown.create("Controller as Mouse", [
+				["Left stick points", "left"],
+				["Right stick, as a mouse", "off"],
+			], AppPrefs.pc_pad_mouse, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
+		pad_drop.item_selected.connect(func(id: Variant) -> void:
+			AppPrefs.pc_pad_mouse = str(id)
+			AppPrefs.save_prefs()
+		)
+		vbox.add_child(pad_drop)
+		vbox.add_child(MenuStyle.hint(
+			"With a PC holding the mouse: the left stick moves the pointer, RT clicks, LT right-clicks and the right stick still looks round (hold LB to point with it too)."))
 		var chord_drop := VRDropdown.create("Let-go Chord", [
 				["Ctrl + Alt", "ctrl_alt"],
 				["Right Ctrl", "right_ctrl"],

@@ -122,6 +122,12 @@ var pc_exit_chord:    String = "ctrl_alt"
 ## A captured PC's mouse slides over the desk by what the real mouse reports (RetroMouse), instead of
 ## staying where the hand holds it. Visual only: the counts the core gets are the same either way.
 var pc_mouse_desk_travel: bool = true
+## What the first gamepad does while a PC has the mouse: "left" = its left stick is the pointer and RT / LT
+## click left / right (the right stick still looks round; holding LB lends it to the pointer too); "off" = the
+## pad's own mouse events (right stick, RT, LT) reach the PC as a mouse's.
+var pc_pad_mouse: String = "left"
+## On a headset, the system keyboard comes up while a PC has the keyboard (PcCaptureHub).
+var pc_system_keyboard: bool = true
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -730,6 +736,9 @@ func load_prefs() -> void:
 	pc_auto_capture  = JsonStore.get_bool(data, "pc_auto_capture",  pc_auto_capture)
 	pc_exit_hold     = JsonStore.get_bool(data, "pc_exit_hold",     pc_exit_hold)
 	pc_mouse_desk_travel = JsonStore.get_bool(data, "pc_mouse_desk_travel", pc_mouse_desk_travel)
+	pc_system_keyboard = JsonStore.get_bool(data, "pc_system_keyboard", pc_system_keyboard)
+	var pad_mouse := JsonStore.get_string(data, "pc_pad_mouse", pc_pad_mouse)
+	pc_pad_mouse = pad_mouse if pad_mouse == "left" or pad_mouse == "off" else "left"
 	var chord := JsonStore.get_string(data, "pc_exit_chord", pc_exit_chord)
 	pc_exit_chord = chord if PcExitGesture.CHORD_NAMES.has(chord) else "ctrl_alt"
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
@@ -828,6 +837,8 @@ func _prefs_dict() -> Dictionary:
 		"pc_exit_hold":     pc_exit_hold,
 		"pc_exit_chord":    pc_exit_chord,
 		"pc_mouse_desk_travel": pc_mouse_desk_travel,
+		"pc_pad_mouse":     pc_pad_mouse,
+		"pc_system_keyboard": pc_system_keyboard,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,

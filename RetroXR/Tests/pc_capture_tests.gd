@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 137
+const EXPECTED_CASES := 162
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -96,6 +96,7 @@ func _ready() -> void:
 	await _group_hub_mouse()
 	await _group_real_mouse()
 	await _group_desk()
+	await _group_pad()
 	_group_prefs()
 
 	PcCapture.clear()
@@ -637,6 +638,92 @@ func _group_desk() -> void:
 
 	mouse.queue_free()
 	floor_body.queue_free()
+	await get_tree().process_frame
+
+
+# ── pad/ ──────────────────────────────────────────────────────────────────────
+
+var _pad_state := {}
+
+
+func _pad_read() -> Dictionary:
+	return _pad_state
+
+
+func _group_pad() -> void:
+	var was := AppPrefs.pc_pad_mouse
+	AppPrefs.pc_pad_mouse = "left"
+	_eq(PcCaptureHub.pad_counts({}, 0.1), Vector2.ZERO, "pad/a pad at rest points nowhere")
+	_eq(PcCaptureHub.pad_counts({"lx": 0.1, "ly": -0.1}, 0.1), Vector2.ZERO, "pad/a stick inside its dead zone points nowhere")
+	var full := PcCaptureHub.pad_counts({"lx": 1.0}, 0.1)
+	_ok(absf(full.x - PcCaptureHub.PAD_POINTER_SPEED * 0.1) < 0.01 and full.y == 0.0, "pad/the left stick at full tilt is the pointer speed (%s)" % full)
+	_ok(PcCaptureHub.pad_counts({"ly": 1.0}, 0.1).y > 0.0, "pad/stick down is the pointer down")
+	_eq(PcCaptureHub.pad_counts({"rx": 1.0}, 0.1), Vector2.ZERO, "pad/the right stick looks, it does not point")
+	_ok(PcCaptureHub.pad_counts({"rx": 1.0, "lb": true}, 0.1).x > 0.0, "pad/with LB the right stick points too")
+	_ok(PcCaptureHub.pad_counts({"lx": 1.0, "rx": 1.0, "lb": true}, 0.1).length() <= PcCaptureHub.PAD_POINTER_SPEED * 0.1 + 0.01, "pad/both sticks together are no faster than one")
+
+	PcCapture.clear()
+	var sys := _machine()
+	var holder := Node.new()
+	add_child(holder)
+	var mouse := FakeMouse.new()
+	add_child(mouse)
+	PcCapture.register(sys, mouse, &"mouse")
+	PcCapture.begin(sys, holder, "test")
+	var hub := _hub(sys)
+	hub.pad_source = _pad_read
+	_pad_state = {"lx": 1.0, "rt": 1.0}
+	hub._process(0.1)
+	_ok(mouse.motion.x > 0.0, "pad/the left stick moves the PC's mouse (%s)" % mouse.motion)
+	_eq(mouse.buttons, RetroMouse.MOUSE_BTN_LEFT, "pad/RT is the left button")
+	_pad_state = {"lt": 1.0}
+	hub._process(0.1)
+	_eq(mouse.buttons, RetroMouse.MOUSE_BTN_RIGHT, "pad/LT is the right button, and RT let go")
+	_pad_state = {}
+	hub._process(0.1)
+	_eq(mouse.buttons, 0, "pad/both let go")
+	_pad_state = {"rt": 1.0}
+	hub._process(0.1)
+	hub.release_all()
+	_eq(mouse.buttons, 0, "pad/letting go of the capture lets go of the pad's button")
+
+	# The pad's own mouse events (device 4242): clicks are not sent twice, the look is left alone.
+	mouse.motion = Vector2.ZERO
+	var synth := InputEventMouseButton.new()
+	synth.device = DesktopPadService.SYNTH_DEVICE
+	synth.button_index = MOUSE_BUTTON_LEFT
+	synth.pressed = true
+	hub._input(synth)
+	_eq(mouse.buttons, 0, "pad/the pad's synthetic left click is not a second click")
+	var look := InputEventMouseMotion.new()
+	look.device = DesktopPadService.SYNTH_DEVICE
+	look.relative = Vector2(9, 9)
+	hub._input(look)
+	_eq(mouse.motion, Vector2.ZERO, "pad/the right stick's look is not the PC's pointer")
+	_pad_state = {"lb": true}
+	hub._input(look)
+	_eq(mouse.motion, Vector2.ZERO, "pad/and with LB held it is not both")
+	# Pad pointer off: the pad's mouse events reach the PC as they did.
+	AppPrefs.pc_pad_mouse = "off"
+	hub._input(look)
+	_eq(mouse.motion, Vector2(9, 9), "pad/with the pointer off the right stick is the PC's mouse")
+	AppPrefs.pc_pad_mouse = "left"
+	_eq(_app_prefs_default("pc_pad_mouse"), "left", "pad/the left stick points by default")
+	_eq(_app_prefs_round_trip({"pc_pad_mouse": "off"}).get("pc_pad_mouse"), "off", "pad/the choice is saved and loaded")
+	_eq(_app_prefs_round_trip({"pc_pad_mouse": "sideways"}).get("pc_pad_mouse"), "left", "pad/an unknown choice loads as left")
+
+	_ok(PcCaptureHub.wants_system_keyboard(true, true, true), "pad/the headset's keyboard comes up on a headset")
+	_ok(not PcCaptureHub.wants_system_keyboard(true, false, true), "pad/not on a desktop")
+	_ok(not PcCaptureHub.wants_system_keyboard(false, true, true), "pad/not where the platform has none")
+	_ok(not PcCaptureHub.wants_system_keyboard(true, true, false), "pad/not when the player turned it off")
+	_eq(_app_prefs_default("pc_system_keyboard"), true, "pad/the headset keyboard is on by default")
+	_eq(_app_prefs_round_trip({"pc_system_keyboard": false}).get("pc_system_keyboard"), false, "pad/and saved and loaded")
+
+	AppPrefs.pc_pad_mouse = was
+	PcCapture.clear()
+	mouse.queue_free()
+	holder.queue_free()
+	sys.queue_free()
 	await get_tree().process_frame
 
 

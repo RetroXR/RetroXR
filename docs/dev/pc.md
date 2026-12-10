@@ -64,9 +64,30 @@ stays the player's (look and clicks); with no keyboard plugged in the hub types 
 list of keys down; everything the PC saw go down is let go of at the end (`release_all`), including on a lost window focus;
 the ring and the toggle keys are skipped while `ScrollLockCapture.is_suspended()` (a focused text field).
 
-`pc_capture_tests` (100 checks, mutation-tested: a swallowed tap, a typed key not spoiling the chord, no `release_all`, no
+`pc_capture_tests` (163 checks, mutation-tested: a swallowed tap, a typed key not spoiling the chord, no `release_all`, no
 re-arming each turn a case red). OWED: a real DOS/Windows session at a desk (the feel of the mouse speed against the OS
 pointer, an actual F3 in a DOS prompt), the ring's look (windowed probe), a headset (not eligible, so nothing changes there).
+
+### Capture, part 2: virtual keyboards, what is seen in the room, the pad (2026-12-10)
+
+- **A key with a character and no keycode** (what a virtual keyboard may send: Android's overlay, Steam's on-screen one) is
+  mapped to the US key by `PcVirtualKeys.expand` (capitals and shifted symbols come as Shift down, key down, and the reverse
+  on release; a character with no key on a US layout is logged and dropped). Both doors use it: `PcCaptureHub._on_key` and
+  `RetroKeyboard._handle_os_key`.
+- **A cap must be seen to sink**: a release that comes before `PcCaptureHub.KEY_DWELL` (80 ms) is held back until then
+  (`_deliver`), and a strike of the same key while its release is held back sends the release first. `release_all` flushes.
+- **The mouse on the desk moves with the real one** (`RetroMouse._desk_follow`, Options "Mouse Moves on the Desk",
+  `AppPrefs.pc_mouse_desk_travel`): the visual slides by counts / `sensitivity` metres in its own frame, within
+  `DESK_TRAVEL_LIMIT` (15 cm, a mat) and only where a ray finds the desk (it slides along an edge), and drifts back to the
+  hand after a second still. The counts the core gets are unchanged. Only while stuck to a surface.
+- **The pad as the mouse** (`AppPrefs.pc_pad_mouse`, default `left`): the left stick points (`PcCaptureHub.pad_counts`, the
+  pad's own curve), RT / LT click left / right, the right stick still looks (the hub does not consume the pad's synthetic
+  mouse events, `SYNTH_DEVICE`), LB lends the right stick to the pointer. `off`: the pad's mouse events (right stick, RT, LT) are
+  the PC's mouse as they were.
+- **A headset's keyboard** (`AppPrefs.pc_system_keyboard`, Android only): the hub raises Godot's overlay keyboard while it
+  lives and puts it away after.
+- OWED, on hardware: what Meta's overlay keyboard really sends (keycode? unicode? both? **spike Q1**), Steam Deck's trackpad
+  in game mode (it should arrive as relative mouse motion; **spike D1**), the feel of the pad pointer's speed, and a real PC session.
 
 ## Phase 3: the PC built from parts (2026-12-09)
 

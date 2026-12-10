@@ -33,15 +33,25 @@ var _down_at: Dictionary = {}
 ## release in one frame, and a cap that sinks for a frame is a cap nobody saw move.
 const KEY_DWELL := 0.08
 
+## The pad's pointer, in counts a second with the stick at full tilt (the stick's own curve eases the rest).
+const PAD_POINTER_SPEED := 900.0
+## Tests: the pad's state in place of the real one, as {lx, ly, rx, ry, lt, rt, lb}; empty = read the pad.
+var pad_source: Callable = Callable()
+var _system_keyboard := false
+var _pad_left := false
+var _pad_right := false
+
 
 func _ready() -> void:
 	gesture.hold_enabled = AppPrefs.pc_exit_hold
 	gesture.chord = PcExitGesture.chord_from_name(AppPrefs.pc_exit_chord)
 	_armed = not _button_down()
 	_find_locomotion.call_deferred()
-	print("[PcCapture] hub up on %s: hold F3 %s, chord %s, mouse %s" % [system.name,
+	_show_system_keyboard()
+	print("[PcCapture] hub up on %s: hold F3 %s, chord %s, mouse %s, pad pointer %s" % [system.name,
 		"on" if gesture.hold_enabled else "off", AppPrefs.pc_exit_chord,
-		"taken" if PcCapture.mouse_of(system) != null else "not plugged in (left to the player)"])
+		"taken" if PcCapture.mouse_of(system) != null else "not plugged in (left to the player)",
+		AppPrefs.pc_pad_mouse])
 
 
 func _input(event: InputEvent) -> void:
@@ -60,6 +70,7 @@ func _process(delta: float) -> void:
 	if gesture.update(delta) == PcExitGesture.Out.EXIT:
 		PcCapture.exit(system, "F3 held")
 		return
+	_pad_pointer(delta)
 	var ring := gesture.progress()
 	if not is_equal_approx(ring, _last_ring):
 		_last_ring = ring
@@ -79,11 +90,37 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	_hide_system_keyboard()
 	if _loco != null:
 		_loco.set_block(_block_owner(), LocomotionManager.CHANNEL_DESKTOP_MOVE, false)
 	if PcCapture.exit_progress() > 0.0:
 		PcCapture.set_exit_progress(0.0)
 		get_tree().call_group("desktop_reticle", "set_hold_progress", 0.0)
+
+
+## The headset's overlay keyboard (Meta's, through Godot's Android keyboard) comes up while a PC has the keyboard,
+## for a player with no keyboard to hand: what it types arrives as keys with a character and no keycode
+## (PcVirtualKeys). Whether it should: pure, so the rule is testable.
+static func wants_system_keyboard(has_virtual: bool, is_android: bool, pref: bool) -> bool:
+	return has_virtual and is_android and pref
+
+
+func _show_system_keyboard() -> void:
+	var want := wants_system_keyboard(DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD),
+		OS.has_feature("android"), AppPrefs.pc_system_keyboard)
+	if not want:
+		return
+	DisplayServer.virtual_keyboard_show("", Rect2(), DisplayServer.KEYBOARD_TYPE_DEFAULT)
+	_system_keyboard = true
+	print("[PcCapture] %s: the system keyboard is up (type on it; keys without a keycode are mapped to a US layout)" % system.name)
+
+
+func _hide_system_keyboard() -> void:
+	if not _system_keyboard:
+		return
+	_system_keyboard = false
+	DisplayServer.virtual_keyboard_hide()
+	print("[PcCapture] the system keyboard is put away")
 
 
 ## Let go of every key this hub pressed on its own and any F3 tap still down, and forget the gesture.
@@ -95,6 +132,7 @@ func release_all() -> void:
 		_send(tap["event"] as InputEventKey, false)
 	_taps.clear()
 	_down_at.clear()
+	_pad_release()
 	var kb := PcCapture.keyboard_of(system)
 	if kb != null and kb.has_method("pc_release_keys"):
 		kb.call("pc_release_keys")
@@ -128,6 +166,18 @@ func _on_mouse(event: InputEvent) -> void:
 	var mouse := PcCapture.mouse_of(system)
 	if mouse == null or not _armed:
 		return
+	if event.device == DesktopPadService.SYNTH_DEVICE and _pad_owns_pointer():
+		# The pad's own mouse events (right stick = look, RT/LT = buttons): the pointer is its left stick now,
+		# so the clicks are not sent twice and the look is left to the player unless LB lends the stick.
+		var synth_motion := event as InputEventMouseMotion
+		if synth_motion != null:
+			if _pad_lb():
+				get_viewport().set_input_as_handled()
+			return
+		var synth_button := event as InputEventMouseButton
+		if synth_button.button_index == MOUSE_BUTTON_LEFT or synth_button.button_index == MOUSE_BUTTON_MIDDLE:
+			get_viewport().set_input_as_handled()
+			return
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		mouse.call("pc_raw_motion", motion.relative)
@@ -152,6 +202,77 @@ func _on_mouse(event: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+## The pad moves the PC's pointer with its left stick, clicks with its triggers (RT left, LT right) and keeps
+## the look on the right stick; holding LB lends it the right stick as well. Off: the pad's own mouse events
+## (right stick, RT, LT) reach the PC as the mouse's, as they did.
+func _pad_owns_pointer() -> bool:
+	return AppPrefs.pc_pad_mouse == "left" and _pad_device() >= 0
+
+
+func _pad_device() -> int:
+	return 0 if pad_source.is_valid() else DesktopPad.main_device
+
+
+func _pad_state() -> Dictionary:
+	if pad_source.is_valid():
+		return pad_source.call() as Dictionary
+	var d := DesktopPad.main_device
+	return {
+		"lx": Input.get_joy_axis(d, JOY_AXIS_LEFT_X), "ly": Input.get_joy_axis(d, JOY_AXIS_LEFT_Y),
+		"rx": Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), "ry": Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y),
+		"lt": Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT), "rt": Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT),
+		"lb": Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER),
+	}
+
+
+func _pad_lb() -> bool:
+	return bool(_pad_state().get("lb", false))
+
+
+## Pointer counts a step of the pad asks for: the left stick, plus the right while LB is held (pure).
+static func pad_counts(state: Dictionary, delta: float) -> Vector2:
+	var v := DesktopPadService.stick_vector(float(state.get("lx", 0.0)), float(state.get("ly", 0.0)))
+	if bool(state.get("lb", false)):
+		v += DesktopPadService.stick_vector(float(state.get("rx", 0.0)), float(state.get("ry", 0.0)))
+	return v.limit_length(1.0) * PAD_POINTER_SPEED * delta
+
+
+func _pad_pointer(delta: float) -> void:
+	if not _armed or not _pad_owns_pointer():
+		_pad_release()
+		return
+	var mouse := PcCapture.mouse_of(system)
+	if mouse == null:
+		return
+	var state := _pad_state()
+	var counts := pad_counts(state, delta)
+	if counts != Vector2.ZERO:
+		mouse.call("pc_raw_motion", counts)
+		gesture.other_input()
+	var left := DesktopPadService._trigger(_pad_left, float(state.get("rt", 0.0)))
+	var right := DesktopPadService._trigger(_pad_right, float(state.get("lt", 0.0)))
+	if left != _pad_left:
+		_pad_left = left
+		mouse.call("pc_set_button", RetroMouse.MOUSE_BTN_LEFT, left)
+	if right != _pad_right:
+		_pad_right = right
+		mouse.call("pc_set_button", RetroMouse.MOUSE_BTN_RIGHT, right)
+
+
+## The pad lets go of the buttons it holds on the PC's mouse.
+func _pad_release() -> void:
+	if not (_pad_left or _pad_right):
+		return
+	var mouse := PcCapture.mouse_of(system)
+	if mouse != null:
+		if _pad_left:
+			mouse.call("pc_set_button", RetroMouse.MOUSE_BTN_LEFT, false)
+		if _pad_right:
+			mouse.call("pc_set_button", RetroMouse.MOUSE_BTN_RIGHT, false)
+	_pad_left = false
+	_pad_right = false
 
 
 static func key_id(ev: InputEventKey) -> int:
