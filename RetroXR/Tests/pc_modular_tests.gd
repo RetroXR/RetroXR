@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 431
+const EXPECTED_CASES := 435
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -323,6 +323,21 @@ func _group_preset() -> void:
 	_eq(pm.power_gap(), "", "preset/the consolized Windows 9x PC is whole without a disk: %s" % pm.power_gap())
 	_eq(pm.hdd_parts().size(), 0, "preset/it has no hard disk")
 	_ok(pm.has_drive("cd"), "preset/and still its CD-ROM")
+	# A second hard disk goes in the second bay: both count, both are listed, and the BIOS names primary master and slave.
+	var first_disk := _part("hdd_disk", Vector3(0, 2, 0))
+	var second := _part("hdd_disk", Vector3(0, 3, 0))
+	await _open(pm)
+	await _seat(pm.seat("HddBay0"), first_disk)
+	await _seat(pm.seat("HddBay1"), second)
+	_ok(pm.seat("HddBay1").has_snapped_object(), "preset/a second hard disk seats in the second bay")
+	_eq(pm.hdd_parts().size(), 2, "preset/and the model lists both disks")
+	_eq(pm.power_gap(), "", "preset/a PC with two disks is still whole: %s" % pm.power_gap())
+	var two := "\n".join(PackedStringArray(pm.pre_core_lines("")))
+	_ok(not two.contains("Primary Master   ... None") and not two.contains("Primary Slave    ... None"),
+		"preset/the BIOS finds a disk as primary master and as primary slave")
+	first_disk.queue_free()
+	second.queue_free()
+	await _wait(2)
 	for id: String in ["dos", "win3x", "win9x"]:
 		_ok(PcPresets.has(id) and PcPresets.has(id + "_pc"), "preset/%s comes with and without a disk" % id)
 		var with_disk: Array = PcPresets.build_of(id + "_pc")["drives"]
