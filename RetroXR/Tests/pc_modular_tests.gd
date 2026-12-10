@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 233
+const EXPECTED_CASES := 259
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -110,7 +110,11 @@ func _group_registry() -> void:
 		for r: Variant in SpawnCatalog.items_for(id):
 			if str((r as Dictionary).get("spawn", "")).begins_with(SpawnCatalog.PC_PART_PREFIX):
 				found += 1
-		_eq(found, PcPartCatalog.ids().size(), "registry/%s card lists every part" % id)
+		var offered := PcPartCatalog.ids().filter(func(i: String) -> bool: return not bool(PcPartCatalog.field(i, "legacy", false)))
+		_eq(found, offered.size(), "registry/%s card lists every part but the retired ones" % id)
+		_ok(not PcPartCatalog.of_kind("hdd").has("hdd_540mb") and PcPartCatalog.of_kind("hdd").has("hdd_disk"),
+			"registry/%s card offers one hard disk, not the sized ones" % id)
+	_ok(PcPartCatalog.has("hdd_540mb") and PcPartCatalog.kind_of("hdd_540mb") == "hdd", "registry/a sized disk of the first build still loads")
 
 
 # ── parts/ ────────────────────────────────────────────────────────────────────
@@ -275,7 +279,7 @@ func _group_preset() -> void:
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 	sys.model_id = "pc_modular"
 	sys.systemid = "win9x"
-	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
 	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
 	sys.freeze = true
 	add_child(sys)
@@ -285,7 +289,8 @@ func _group_preset() -> void:
 	_eq(m.power_gap(), "", "preset/a prebuilt Windows 9x PC is whole: %s" % m.power_gap())
 	_ok(not m.panel_off(), "preset/it comes with the panel on")
 	_ok(m.has_drive("cd") and m.has_drive("floppy35"), "preset/it has its CD-ROM and floppy drive")
-	_ok(m.seat("HddBay0").has_snapped_object(), "preset/it has a hard disk")
+	_ok(m.seat("HddBay0").has_snapped_object(), "preset/the one with a disk has a hard disk")
+	_eq(m.hdd_parts().size(), 1, "preset/and the model lists it")
 	var o := m.get_forced_core_options()
 	_eq(o.get("dosbox_pure_memory_size"), "128", "preset/128 MB is pinned")
 	_eq(o.get("dosbox_pure_voodoo"), "8mb", "preset/the Voodoo is pinned")
@@ -298,6 +303,26 @@ func _group_preset() -> void:
 	var board := m.seat("BoardSeat").picked_up_object as PcPart
 	_ok(board != null and not board.enabled and not board.socket("Cpu").enabled, "preset/the board and its sockets are shut too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "preset/a drive in its bay cannot be pulled with the panel on")
+	# The consolized one: the same machine without the disk, and just as whole.
+	var plain := SYSTEM_SCENE.instantiate() as RetroSystem
+	plain.model_id = "pc_modular"
+	plain.systemid = "win9x"
+	plain.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	plain.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	plain.freeze = true
+	add_child(plain)
+	_spawned.append(plain)
+	await _wait(30)
+	var pm := _model(plain)
+	_eq(pm.power_gap(), "", "preset/the consolized Windows 9x PC is whole without a disk: %s" % pm.power_gap())
+	_eq(pm.hdd_parts().size(), 0, "preset/it has no hard disk")
+	_ok(pm.has_drive("cd"), "preset/and still its CD-ROM")
+	for id: String in ["dos", "win3x", "win9x"]:
+		_ok(PcPresets.has(id) and PcPresets.has(id + "_pc"), "preset/%s comes with and without a disk" % id)
+		var with_disk: Array = PcPresets.build_of(id + "_pc")["drives"]
+		var without: Array = PcPresets.build_of(id)["drives"]
+		_ok(with_disk.has("hdd_disk") and not without.has("hdd_disk") and with_disk.size() == without.size() + 1,
+			"preset/%s_pc is %s plus one disk" % [id, id])
 	# The empty one has nothing in it and says so.
 	var bare := SYSTEM_SCENE.instantiate() as RetroSystem
 	bare.model_id = "pc_modular"
@@ -341,13 +366,14 @@ func _group_roundtrip() -> void:
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 	sys.model_id = "pc_modular"
 	sys.systemid = "win9x"
-	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
 	sys.freeze = true
 	room.add_child(sys)
 	sys.add_to_group("spawned")
 	await _wait(30)
 	var before := _model(sys).current_build()
 	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
+	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
 	var sp := ScenePersistence.new()
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
 	var entries: Array = snap.get("objects", [])
@@ -378,4 +404,6 @@ func _group_roundtrip() -> void:
 	_eq((after.get("drives") as Array).size(), (before.get("drives") as Array).size(), "roundtrip/the drives are back")
 	_eq(m.power_gap(), "", "roundtrip/and it is still a whole machine")
 	_ok(not m.panel_off(), "roundtrip/the panel is back on")
+	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
+	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")

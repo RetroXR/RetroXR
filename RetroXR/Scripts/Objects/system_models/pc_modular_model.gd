@@ -408,6 +408,16 @@ func drive_part(kind: String) -> PcPart:
 	return zone.picked_up_object as PcPart if zone != null and is_instance_valid(zone.picked_up_object) else null
 
 
+## The hard disks seated in the case, in bay order (PcDiskStorage mounts them).
+func hdd_parts() -> Array[PcPart]:
+	var out: Array[PcPart] = []
+	for n: String in ["HddBay0", "HddBay1"]:
+		var zone := seat(n)
+		if zone != null and is_instance_valid(zone.picked_up_object):
+			out.append(zone.picked_up_object as PcPart)
+	return out
+
+
 func has_drive(kind: String) -> bool:
 	return drive_part(kind) != null
 

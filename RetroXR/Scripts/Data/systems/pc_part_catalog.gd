@@ -23,7 +23,8 @@
 ##             outputs (the connectors on its bracket).
 ##   voodoo    bus "pci", voodoo_mb: a 3dfx add-on card (dosbox_pure emulates one; it rides ON a 2D card).
 ##   sound     bus, sblaster (dosbox_pure_sblaster_type), gus, outputs.
-##   cd/floppy*/hdd  the drive; hdd has mb (its capacity, what an installed OS can use).
+##   cd/floppy*/hdd  the drive. hdd has no size of its own: the OS install makes the disk image at the size picked in the core's
+##                   menu (PcDisks); `legacy` rows are the sized disks of the first build, loadable and not offered.
 class_name PcPartCatalog
 extends RefCounted
 
@@ -145,15 +146,19 @@ const _ROWS := {
 		"color": DRIVE_GREY, "accent": Color(0.1, 0.1, 0.12)},
 	"drive_floppy525": {"kind": "floppy525", "label": "Drive: floppy 5.25 in", "size": Vector3(0.146, 0.041, 0.200),
 		"color": DRIVE_GREY, "accent": Color(0.1, 0.1, 0.12)},
-	"hdd_120mb": {"kind": "hdd", "label": "Hard disk: 120 MB", "mb": 120, "size": Vector3(0.102, 0.026, 0.146),
+	# The disk the OS goes on. Its size is the core's own menu choice when it installs (16 MB to 64 GB): the object has none.
+	"hdd_disk": {"kind": "hdd", "label": "Hard disk (the OS is installed on it)", "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
-	"hdd_540mb": {"kind": "hdd", "label": "Hard disk: 540 MB", "mb": 540, "size": Vector3(0.102, 0.026, 0.146),
+	# The five sized disks of the first modular build: still valid in a saved room, no longer offered.
+	"hdd_120mb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 120 MB", "mb": 120, "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
-	"hdd_2gb": {"kind": "hdd", "label": "Hard disk: 2 GB", "mb": 2048, "size": Vector3(0.102, 0.026, 0.146),
+	"hdd_540mb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 540 MB", "mb": 540, "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
-	"hdd_8gb": {"kind": "hdd", "label": "Hard disk: 8 GB", "mb": 8192, "size": Vector3(0.102, 0.026, 0.146),
+	"hdd_2gb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 2 GB", "mb": 2048, "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
-	"hdd_20gb": {"kind": "hdd", "label": "Hard disk: 20 GB", "mb": 20480, "size": Vector3(0.102, 0.026, 0.146),
+	"hdd_8gb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 8 GB", "mb": 8192, "size": Vector3(0.102, 0.026, 0.146),
+		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
+	"hdd_20gb": {"kind": "hdd", "legacy": true, "label": "Hard disk: 20 GB", "mb": 20480, "size": Vector3(0.102, 0.026, 0.146),
 		"color": Color(0.55, 0.55, 0.58), "accent": Color(0.85, 0.85, 0.88)},
 }
 
@@ -181,11 +186,11 @@ static func label_of(id: String) -> String:
 	return str((_ROWS.get(id, {}) as Dictionary).get("label", id))
 
 
-## Every id of one kind, in catalog order.
+## Every id of one kind, in catalog order: what a menu offers (a legacy row is still `has`, so an old save loads).
 static func of_kind(kind: String) -> Array[String]:
 	var out: Array[String] = []
 	for id: String in _ROWS:
-		if str((_ROWS[id] as Dictionary).get("kind", "")) == kind:
+		if str((_ROWS[id] as Dictionary).get("kind", "")) == kind and not bool((_ROWS[id] as Dictionary).get("legacy", false)):
 			out.append(id)
 	return out
 

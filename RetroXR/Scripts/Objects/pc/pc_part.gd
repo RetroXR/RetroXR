@@ -26,6 +26,10 @@ const CAPTURE := 0.05
 ## What a part is: a PcPartCatalog id. Set BEFORE it enters the tree: the body is built from it in _ready.
 @export var part_id := ""
 
+## A hard disk's identity: the file it is lives in <data root>/pc_disks/<disk_id>.vhd (PcDisks). Made when the disk is first
+## mounted for a run and saved with the part, so the same object finds its system again in any room and any PC.
+@export var disk_id := ""
+
 ## Something seated in, or taken out of, one of this board's sockets (the case watches a seated board).
 signal parts_changed
 
