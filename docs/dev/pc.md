@@ -216,11 +216,11 @@ cards, what it detects on each drive, and then **"Hard disk <RETROXR VHD-id (siz
 while it shows; switching off during it cancels the start (`power_off` while `_post_running`). Not used on the netplay start (`net_start_core` never
 reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own (no vendor's name). `pc_post_tests`.
 
-**Sounds** (`PcSfxBank` synthesised, `PcSfx` the node; PageSfx's arrangement, nothing shipped): the BIOS beep and the fan as the POST starts
+**Sounds** (`PcSfxBank`, `PcSfx` the node; PageSfx's arrangement. Shipped recordings, cut by `Tools/audio/cut_pc_sounds.py` (provenance in `Audio/LICENSE-audio.txt`): beep, floppy, fan loop (.ogg), key, space, mouse down/up; the rest is synthesised: `cd` spin-up and `tray`, the CD tray sliding out and in, made by `play_open`/`play_close`): the BIOS beep and the fan as the POST starts
 (`pre_core_started`), the drive that reads the boot media after it (a floppy's seek and read, a CD-ROM spinning up: by extension,
 `media_sound_of`), a low fan loop for as long as the PC is on (`on_power_on`/`on_power_off`), a click when a keyboard cap goes DOWN (only then;
 the space bar has its own), a mouse button's click down and a softer one up. **A recording wins: any `res://Audio/pc/<name>.wav|ogg|mp3`**
-(`beep floppy cd fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
+(`beep floppy cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
 ear's estimates. OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
 
 **The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a five-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
@@ -255,3 +255,5 @@ system (one content at a time); a second drive's media likewise.
 
 
 **A computer has no composite video (2026-12-10):** the case's own RCA row and its legend are always hidden, no card lists `composite_out` (CGA / Hercules / EGA now carry a `vga` D-sub, the nearest thing the room draws), and `PcPartLook.connector` has no RCA branch. **The back wall draws nothing of its own (2026-12-10).** The connectors and their silkscreen icons are the PARTS' (`PcPartLook.connector` / `.glyph`): the board's sit on a steel strip (`IoBlock`) at the TOP of its back edge (keyboard, mouse, then the game port; `IO_KEYBOARD_X`), a card's on its bracket, and they stand 1.5 mm proud of the wall, mouths outside (`PcCaseLayout.BOARD_AT.z`: the board's back edge on the wall's outer face). The case keeps only the plug ZONES, and `RetroSystemModelPCModular._follow_connectors` stands each on its part's connector (`_authored_pose` remembers where the scene put it, the authored standoff from `BACK_FACE_Z` is kept, a seated plug is carried along; it re-reads for `FOLLOW_SECONDS` after every change, because a part is carried into its seat). The shell's PS/2 meshes, the zones' own jack models and the wall's glyph labels are hidden; the fan grille moved to the other side (`FAN_SHIFT_X`). The composite (RCA) row is still the case's own. `pc_modular_tests` `gap/`; stills 6, 10, 11, 12, 14 of `pc_modular_probe`. A card seated with a lead in it, a saved room from before this and the headset OWED.
+
+**The CD tray (2026-12-10).** On a platform with a disc loader (Windows) EJECT runs MediaTray as always; on a floppy one (DOS, Windows 3.x: `LOADER_NONE`) the button used to do nothing, so `SystemTray.on_eject_pressed` asks the model's `has_idle_tray()` and the modular PC slides its tray (`toggle_idle_tray`, nothing to load; the button says Open/Close tray). Both paths make the tray sound (`play_open` / `play_close`). The CD drive part draws no dark opening of its own: with the tray in, the tray's plate is what shows. `pc_modular_tests tray/`.

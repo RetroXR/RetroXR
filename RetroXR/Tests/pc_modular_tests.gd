@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 460
+const EXPECTED_CASES := 472
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -95,6 +95,39 @@ func _open(m: RetroSystemModelPCModular) -> void:
 func _seat(zone: XRToolsSnapZone, part: Node3D) -> void:
 	zone.pick_up_object(part)
 	await _wait(2)
+
+
+## Sounds playing now on `m`'s pooled players (the fan is its own).
+func _voices(m: Node3D) -> int:
+	var n := 0
+	for c in PcSfx.of(m).get_children():
+		if c is AudioStreamPlayer3D and c.name != "Fan" and (c as AudioStreamPlayer3D).playing:
+			n += 1
+	return n
+
+
+## The CD tray comes out when EJECT is pressed, on a disc platform (Windows: the tray loader) AND on a floppy one (DOS: no loader, so
+## the machine's own idle tray), and makes its sound; the button's wording follows it.
+func _group_tray() -> void:
+	for systemid: String in ["win9x", "dos"]:
+		var sys := await _pc(systemid)
+		var m := _model(sys)
+		await _open(m)
+		_ok(not m.has_idle_tray(), "tray/%s: no CD-ROM, no tray to slide" % systemid)
+		await _seat(m.seat("CdBay"), _part("drive_cd"))
+		await _wait(3)
+		var tray: SystemTray = sys.get("_disc_tray")
+		var rest := m.get_disc_lid_pivot().position
+		tray.press_eject()
+		_eq(_voices(m), 1, "tray/%s: the opening is heard" % systemid)
+		await get_tree().create_timer(1.2).timeout
+		var out := m.get_disc_lid_pivot().position
+		_ok(out.z - rest.z > 0.12, "tray/%s: EJECT slides the tray out (%.3f m)" % [systemid, out.z - rest.z])
+		_eq(tray.eject_label(), "Close tray", "tray/%s: and the button then says Close tray" % systemid)
+		tray.press_eject()
+		await get_tree().create_timer(1.2).timeout
+		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home" % systemid)
+		_eq(tray.eject_label(), "Open tray", "tray/%s: and says Open tray" % systemid)
 
 
 # ── registry/ ─────────────────────────────────────────────────────────────────
@@ -406,6 +439,7 @@ func _group_save() -> void:
 ## Nothing in the case is a thing that is not a part: the front shows a seated drive's face or a plain plate, and the
 ## open case holds no slab of its own; a part out of the case still shows the connectors it carries.
 func _group_front() -> void:
+	await _group_tray()
 	var sys := await _pc("dos")
 	var m := _model(sys)
 	m.panel_zone().drop_object()

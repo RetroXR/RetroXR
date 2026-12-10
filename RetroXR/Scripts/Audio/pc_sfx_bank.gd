@@ -1,6 +1,6 @@
 ## PcSfxBank — the sounds of an old PC, synthesised: nothing is shipped (PageSfx's arrangement). Every figure is an ear's estimate of
 ## what a mid-nineties beige box sounded like, not a measurement: the BIOS speaker's beep, a floppy drive's seek and read, a CD-ROM
-## spinning up, a case fan, a key, the space bar and a mouse button. Mono, 22050 Hz, 16 bit; cached after the first use.
+## spinning up, a CD tray, a case fan, a key, the space bar and a mouse button. Mono, 22050 Hz, 16 bit; cached after the first use.
 ##
 ## Deterministic (one seeded generator per sound), so a test can hold their lengths and levels.
 class_name PcSfxBank
@@ -10,6 +10,7 @@ const MIX_RATE := 22050
 const BEEP := &"beep"
 const FLOPPY := &"floppy"
 const CD := &"cd"
+const TRAY := &"tray"
 const FAN := &"fan"
 const KEY := &"key"
 const SPACE := &"space"
@@ -20,11 +21,12 @@ static var _cache: Dictionary = {}
 
 
 static func names() -> Array[StringName]:
-	return [BEEP, FLOPPY, CD, FAN, KEY, SPACE, MOUSE_DOWN, MOUSE_UP]
+	return [BEEP, FLOPPY, CD, TRAY, FAN, KEY, SPACE, MOUSE_DOWN, MOUSE_UP]
 
 
-## A recording wins over the synthesis: a file `res://Audio/pc/<name>.wav|ogg|mp3` (names above: beep, floppy, cd, fan, key, space,
-## mouse_down, mouse_up) is played instead, so a real sample can replace any of them without a code change. None ships today.
+## A recording wins over the synthesis: a file `res://Audio/pc/<name>.wav|ogg|mp3` (names above: beep, floppy, cd, tray, fan, key,
+## space, mouse_down, mouse_up) is played instead, so a real sample can replace any of them without a code change. Shipped: beep,
+## floppy, fan (a seamless loop, .ogg), key, space, mouse_down, mouse_up (Tools/audio/cut_pc_sounds.py); cd and tray are synthesised.
 const RECORDINGS_DIR := "res://Audio/pc/"
 const RECORDING_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
 
@@ -61,6 +63,8 @@ static func samples(sound: StringName) -> PackedFloat32Array:
 			return _floppy()
 		CD:
 			return _cd()
+		TRAY:
+			return _tray()
 		FAN:
 			return _fan()
 		KEY:
@@ -174,6 +178,36 @@ static func _cd() -> PackedFloat32Array:
 		out[i] = (sin(phase) * 0.10 + sin(phase * 2.03) * 0.05 + lp * 0.20) * level * env
 	for t_seek: float in [1.55, 1.72, 1.80, 2.05, 2.12]:
 		_pulse(out, int(t_seek * MIX_RATE), 0.22, 150.0, rng)
+	return out
+
+
+## A CD-ROM tray sliding out (and, a little lower, back in): the button's click, the loading motor's whine with the gear train's
+## chatter on it for the length of the slide (RetroSystemModelPCTower.tray_time, 0.9 s), and the soft knock of the stop.
+static func _tray() -> PackedFloat32Array:
+	var length := 1.0
+	var n := int(length * MIX_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(8)
+	var lp := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		# The motor runs 0.03-0.93 s: it winds up, holds and winds down with the tray's ease.
+		var run := clampf((t - 0.03) / 0.9, 0.0, 1.0)
+		var on := 1.0 if (t > 0.03 and t < 0.93) else 0.0
+		var f := 130.0 + 110.0 * sin(PI * run)
+		phase += TAU * f / MIX_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.07
+		var chatter := 0.7 + 0.3 * sin(TAU * 31.0 * t)
+		var env := on * minf(1.0, (t - 0.03) / 0.08) * minf(1.0, (0.93 - t) / 0.10)
+		out[i] = (sin(phase) * 0.10 + sin(phase * 2.01) * 0.045 + sin(phase * 3.0) * 0.02 + lp * 0.18) * chatter * env
+	_pulse(out, int(0.0 * MIX_RATE), 0.30, 700.0, rng)
+	var stop := int(0.93 * MIX_RATE)
+	for k in int(0.08 * MIX_RATE):
+		var t2 := float(k) / MIX_RATE
+		if stop + k < n:
+			out[stop + k] += sin(TAU * 85.0 * t2) * exp(-t2 * 50.0) * 0.45 + rng.randf_range(-1.0, 1.0) * exp(-t2 * 160.0) * 0.18
 	return out
 
 

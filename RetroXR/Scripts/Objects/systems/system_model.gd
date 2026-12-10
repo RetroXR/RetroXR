@@ -482,6 +482,21 @@ func has_cartridge_eject() -> bool:
 	return false
 
 
+## A tray that is not a disc loader's: a PC on a floppy platform (DOS, Windows 3.x) still has a CD-ROM drive in its bay, and its
+## EJECT slides the tray out and in with nothing to load (the platform has no disc loader, so the button would do nothing).
+## Asked only on a LOADER_NONE machine; the button's wording follows idle_tray_open().
+func has_idle_tray() -> bool:
+	return false
+
+
+func idle_tray_open() -> bool:
+	return false
+
+
+func toggle_idle_tray() -> void:
+	pass
+
+
 ## Lift the seated cartridge out of `slot` (CartridgeEjector). Returns it, or null.
 ## A shell with a lever of its own calls this from its lever's button.
 func eject_cartridge(slot: XRToolsSnapZone) -> RigidBody3D:

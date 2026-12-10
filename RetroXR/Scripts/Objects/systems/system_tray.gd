@@ -487,6 +487,11 @@ func on_eject_pressed() -> void:
 			var model := _host.get_model()
 			if model != null and model.has_cartridge_eject():
 				model.eject_cartridge(_cartridge_slot)
+			elif model != null and model.has_idle_tray():
+				print("[RetroSystem] %s: EJECT slides the drive's tray (no disc loader on this platform)" % _host.systemid)
+				model.toggle_idle_tray()
+			else:
+				print("[RetroSystem] %s: EJECT pressed, nothing to eject" % _host.systemid)
 
 
 ## What the menu's OPEN/EJECT row says, or "" for a machine without the button.
@@ -503,6 +508,9 @@ func eject_label() -> String:
 		MediaDimensions.LOADER_SLOT:
 			return "Eject disc"
 		MediaDimensions.LOADER_NONE:
+			var model := _host.get_model()
+			if model != null and model.has_idle_tray():
+				return "Close tray" if model.idle_tray_open() else "Open tray"
 			return "Eject cartridge"
 	return "Eject"
 
