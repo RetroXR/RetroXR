@@ -1226,7 +1226,9 @@ CartridgeColor offers every plain-colour surface (not flake, clear or frost, whi
 lit (a cartridge 6 -> 2: its label and a rear shell surface keep texture repeat off); renders of eight cartridges on
 the headset path match with and without (49 px). `prop_lighting_tests` `adopt/`. Left lit: the TV's button caps and
 tube collar, the time lever, the blinds' rails and wand, cable breakouts, a mod TV's see-through parts, `repeat` off.
-**OWED: the headset's lit cost with the hook (the same two steps).**
+**On the headset** (its own bedroom save, fewer painted cartridges than the desktop's): lit surfaces 187 -> 172, the
+lit group's cost 0.96 / 0.88 -> 0.54 / 0.36 ms. Read that as a few tenths of a millisecond: it is near the sweep's
+noise (the same run's prop-shader step read -0.72 on a baseline that dipped to 9.19).
 
 ## Memory census: what a running room holds (desktop, 2026-12-02)
 
