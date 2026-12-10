@@ -91,7 +91,7 @@ func _registry() -> void:
 	var ids := _ids(SystemModelRegistry.rows_for("c64"))
 	_eq(ids, [MODEL_ID], "registry/the 64's rows: the wedge, and no tower")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), MODEL_ID, "registry/the wedge is the 64's default")
-	_eq(str(SystemModelRegistry.resolve("", "dos").get("id", "")), "pc_tower", "registry/another computer keeps the tower")
+	_eq(str(SystemModelRegistry.resolve("", "amiga").get("id", "")), "pc_tower", "registry/another computer keeps the tower")
 	# A room saved with the tower for a 64: the wedge, and the machine adopts its id.
 	_eq(SystemModelRegistry.current_id("pc_tower", "c64"), MODEL_ID, "registry/a saved 64's tower is now its wedge")
 	_eq(str(SystemModelRegistry.resolve("pc_tower", "c64").get("id", "")), MODEL_ID, "registry/and resolves to it")

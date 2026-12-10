@@ -415,7 +415,7 @@ func _group_registry() -> void:
 		"registry/a computer's own row registers")
 	_eq(str(SystemModelRegistry.resolve("", "c64").get("id", "")), "t.reg:breadbin",
 		"registry/a computer's own row is its default")
-	_eq(str(SystemModelRegistry.resolve("", "dos").get("id", "")), "pc_tower",
+	_eq(str(SystemModelRegistry.resolve("", "amiga").get("id", "")), "pc_tower",
 		"registry/another computer keeps the tower")
 	_eq(SystemModelRegistry.rows_for("c64").map(func(r: Dictionary) -> String: return str(r.get("id", ""))),
 		["t.reg:breadbin"], "registry/the mod's 64 replaces the wedge")

@@ -458,7 +458,7 @@ func _group_registry() -> void:
 		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
 	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_tower", "registry/a room saved with the closed tower still loads it")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
-	_ok(SystemModelRegistry.rows_for("c64").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_ok(SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
 	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
