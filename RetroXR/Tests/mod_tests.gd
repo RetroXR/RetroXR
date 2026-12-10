@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 582
+const EXPECTED_CASES := 583
 
 var _only := ""
 var _dir := ""
@@ -1562,6 +1562,8 @@ script = ExtResource("1")
 	var modelled := _labels(sysid)
 	_ok(not modelled.has(lead), "sockets/the game's lead leaves the card", str(modelled))
 	_eq(modelled.count("Modelled AV Cable"), 1, "sockets/and the mod's is there once")
+	_ok(not ml.contributions().has("object") and (ml.contributions().get("controller", []) as Array) == ["Modelled AV Cable"],
+		"sockets/the Mods page lists the lead by its row's label, not its bare object id", str(ml.contributions()))
 	ml.withdraw()
 	_ok(_labels(sysid).has(lead), "sockets/the game's lead comes back when it goes")
 	ps.withdraw()

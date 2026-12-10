@@ -589,8 +589,15 @@ func add_peripherals(systemid: String, items: Array) -> bool:
 	var err := SpawnCatalog.register_mod_peripherals(systemid, items, id)
 	if not err.is_empty():
 		return _fail("peripherals %s: %s" % [systemid, err])
+	var objects: Array = _record.get("object", [])
 	for item: Variant in items:
 		_note("controller", str((item as Dictionary).get("label", "?")))
+		# A row spawning one of this mod's menu-less objects names it: drop the object's bare id from the Mods page.
+		var spawn := str((item as Dictionary).get("spawn", ""))
+		if spawn.begins_with("mod:"):
+			objects.erase(spawn.substr(4))
+	if _record.has("object") and objects.is_empty():
+		_record.erase("object")
 	return true
 
 
