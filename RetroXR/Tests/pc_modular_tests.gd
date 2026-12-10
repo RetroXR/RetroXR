@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 484
+const EXPECTED_CASES := 490
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -106,6 +106,16 @@ func _voices(m: Node3D) -> int:
 	return n
 
 
+## A disc of a console that is not a PC.
+func _fake_other_system_disc() -> Node3D:
+	var d := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	d.set("systemid", "psx")
+	d.set("rom_path", "/tmp/Game.cue")
+	add_child(d)
+	_spawned.append(d)
+	return d
+
+
 ## A disc held over the open tray, let go: whether the machine's tray took it.
 func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
 	var pose := Transform3D(zone.global_basis.orthonormalized(), zone.global_position + Vector3(0.0, 0.04, 0.0))
@@ -129,8 +139,11 @@ func _group_tray() -> void:
 		var m := _model(sys)
 		await _open(m)
 		_eq(sys.disc_tray().loader, MediaDimensions.LOADER_TRAY, "tray/%s: the machine's disc loader is a tray" % systemid)
-		await _seat(m.seat("CdBay"), _part("drive_cd"))
+		var cd_part := _part("drive_cd")
+		_ok((cd_part.find_child("Opening", true, false) as Node3D).visible, "tray/%s: a loose CD-ROM shows its dark opening on the front" % systemid)
+		await _seat(m.seat("CdBay"), cd_part)
 		await _wait(3)
+		_ok(not (cd_part.find_child("Opening", true, false) as Node3D).visible, "tray/%s: seated, the tray's plate shuts the bay (no black hole)" % systemid)
 		var tray := sys.disc_tray()
 		var rest := m.get_disc_lid_pivot().position
 		tray.press_eject()
@@ -179,10 +192,26 @@ func _group_tray() -> void:
 	_spawned.append(disc2)
 	await _wait(3)
 	_ok(not dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is refused (one medium at a time)")
+	var win_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	win_disc.set("systemid", "win9x")
+	win_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(win_disc)
+	_spawned.append(win_disc)
+	await _wait(3)
+	var win_pc := await _pc("win9x")
+	await _seat(_model(win_pc).seat("CdBay"), _part("drive_cd"))
+	var dos_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	dos_disc.set("systemid", "dos")
+	dos_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(dos_disc)
+	_spawned.append(dos_disc)
+	await _wait(3)
+	_ok(win_pc.accepts_media(dos_disc) and not win_pc.accepts_media(_fake_other_system_disc()), "tray/a Windows PC takes the same CD from the DOS list, and not another console's disc")
 	floppy_zone.drop_object()
 	await _wait(3)
 	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
 	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
+	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
 
 
 # ── registry/ ─────────────────────────────────────────────────────────────────

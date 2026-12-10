@@ -4876,6 +4876,8 @@ func accepts_media(obj: Node3D) -> bool:
 		return false
 	if _belongs_here(obj, _MEDIA_COMPAT):
 		return true
+	if _model != null and "systemid" in obj and _model.also_takes_media_of().has(str(obj.get("systemid"))):
+		return true
 	# A cabinet whose bay takes several systems (JAMMA boards and NAOMI carts) takes a board of any of them; the
 	# machine becomes that board's system when it seats (_follow_media_system).
 	if "systemid" in obj and _bay_systems().has(SystemIds.canonical(str(obj.get("systemid")))):

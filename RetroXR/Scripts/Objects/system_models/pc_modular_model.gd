@@ -721,6 +721,11 @@ func forces_disc_loader() -> bool:
 	return true
 
 
+## The PC takes a disc or a disk of any of its platforms: the same Windows CD is in the DOS list and the Windows one.
+func also_takes_media_of() -> Array:
+	return ["dos", "win3x", "win", "win9x"]
+
+
 var _floppy_zone: XRToolsSnapZone = null
 
 

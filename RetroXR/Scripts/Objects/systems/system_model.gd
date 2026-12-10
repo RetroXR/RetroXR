@@ -488,6 +488,12 @@ func forces_disc_loader() -> bool:
 	return false
 
 
+## Systems whose media this machine takes besides its own platform's (the PC: a Windows CD from the Windows list in a machine
+## spawned from the DOS card, and the other way round). The machine keeps its own system: only the gate widens.
+func also_takes_media_of() -> Array:
+	return []
+
+
 ## A medium the model seats in a drive of its own beside the primary slot (the PC's floppy drive, beside its CD tray): that
 ## drive's snap zone, or null when the primary takes it. RetroSystem listens to it as it does to the primary one, and the
 ## machine reads whichever holds a medium (one at a time).

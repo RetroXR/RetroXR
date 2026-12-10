@@ -284,7 +284,7 @@ static func _drive(root: Node3D, size: Vector3, color: Color, accent: Color, kin
 		return
 	# A front plate (the case's own bezel is drawn over it), and the slot or tray it has.
 	_box(root, "Front", Vector3(size.x, size.y, 0.003), Vector3(0, 0, size.z * 0.5 + 0.0015), color.lightened(0.05), 0.5)
-	# A CD-ROM draws no dark opening: its tray (the case's own TrayPivot) shuts the bay with its plate, and a black box here was the
-	# hole left in the front once the tray was back in.
-	if kind != "cd":
-		_box(root, "Opening", Vector3(size.x * 0.78, 0.004, 0.001), Vector3(0, size.y * 0.1, size.z * 0.5 + 0.0033), accent)
+	# A CD-ROM's dark opening is drawn on the LOOSE part only (PcPart hides it once seated): in the case the tray, the case's own
+	# TrayPivot, shuts the bay with its plate, and this box in front of it was the black hole left once the tray was back in.
+	var slot_h := 0.004 if kind != "cd" else 0.012
+	_box(root, "Opening", Vector3(size.x * 0.78, slot_h, 0.001), Vector3(0, size.y * 0.1, size.z * 0.5 + 0.0033), accent)
