@@ -1829,6 +1829,23 @@ func _group_look() -> void:
 		and (row.find_child("Foot", true, false) as Label).text == "12 downloads"
 		and (row.find_child("State", true, false) as Label).text == "Installed",
 		"look/compact: with every part a picture tile has")
+	# A pill and a button side by side were wider than the row (the button hung
+	# out of the tile): the pill is in the small print, and nothing but the
+	# control stands at the row's right.
+	var wide := Button.new()
+	wide.custom_minimum_size = Vector2(150, 48)
+	var upd := view._make_tile("A mod with quite a long name", "somebody  ·  34 MB  ·  Very Positive",
+		"Update available", MenuStyle.COLOR_WARN, wide, "48k downloads")
+	_ok(upd.find_child("Badge", true, false).get_parent() == upd.find_child("Foot", true, false).get_parent(),
+		"look/compact: the pill is on the small print line")
+	_ok(not (upd.find_child("Foot", true, false) as Control).visible, "look/compact: where it stands in for the foot")
+	var inner := upd.get_child(0) as Control
+	_ok(inner.get_combined_minimum_size().x <= SpawnMenuModsView.ROW_W,
+		"look/compact: a row with a pill and a button fits its own width",
+		str(inner.get_combined_minimum_size().x))
+	SpawnMenuModsView.set_tile_badge(upd, "")
+	_ok((upd.find_child("Foot", true, false) as Control).visible, "look/compact: the foot is back when the pill goes")
+	upd.free()
 	SpawnMenuModsView.set_tile_progress(row, 10.0)
 	_ok((row.find_child("Progress", true, false) as Control).visible, "look/compact: a download shows on a row too")
 	row.free()

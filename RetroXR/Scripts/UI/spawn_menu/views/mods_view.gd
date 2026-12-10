@@ -3323,10 +3323,25 @@ func _make_row(title: String, subtitle: String, badge: String, badge_color: Colo
 	var small := MenuStyle.hbox(8)
 	small.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_child(small)
+	# The pill leads the small print and stands in for the foot line while it
+	# shows. Beside the control at the row's right, "Update available" and an
+	# Update button were wider together than the row, and the button hung out
+	# of the tile.
+	tile.set_meta("row", true)
+	var pill := PanelContainer.new()
+	pill.name = "Badge"
+	pill.theme_type_variation = &"Badge"
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	small.add_child(pill)
+	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
+	badge_lbl.name = "State"
+	pill.add_child(badge_lbl)
+	pill.visible = not badge.is_empty()
 	var foot_lbl := MenuStyle.label(foot, 15, foot_color)
 	foot_lbl.name = "Foot"
 	foot_lbl.tooltip_text = foot
-	foot_lbl.visible = not foot.is_empty()
+	foot_lbl.visible = not foot.is_empty() and badge.is_empty()
 	small.add_child(foot_lbl)
 	var sub_lbl := MenuStyle.label(subtitle, 15, MenuStyle.COLOR_DESC)
 	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -3334,16 +3349,6 @@ func _make_row(title: String, subtitle: String, badge: String, badge_color: Colo
 	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	small.add_child(sub_lbl)
 
-	var pill := PanelContainer.new()
-	pill.name = "Badge"
-	pill.theme_type_variation = &"Badge"
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(pill)
-	var badge_lbl := MenuStyle.label(badge, 15, badge_color)
-	badge_lbl.name = "State"
-	pill.add_child(badge_lbl)
-	pill.visible = not badge.is_empty()
 	if action != null:
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(action)
@@ -3358,6 +3363,10 @@ static func set_tile_badge(tile: Control, text: String) -> void:
 		return
 	lbl.text = text
 	pill.visible = not text.is_empty()
+	if tile.has_meta("row"):
+		var foot := tile.find_child("Foot", true, false) as Label
+		if foot != null:
+			foot.visible = text.is_empty() and not foot.text.is_empty()
 
 
 ## How far a tile's download has got, 0-100; negative hides the bar.
