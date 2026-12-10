@@ -68,9 +68,14 @@ static func _box(root: Node3D, node_name: String, size: Vector3, at: Vector3, co
 	return mi
 
 
+## Where the board's keyboard socket stands along its X (case: up); the mouse is 24 mm below it and the game port 57 mm.
+const IO_KEYBOARD_X := 0.090
+
+
 static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: Dictionary) -> void:
 	# The PCB is the slab; the sockets stand on it. Its origin is the PCB's middle, components on +Y.
-	_box(root, "Pcb", Vector3(size.x, 0.0016, size.z), Vector3.ZERO, color, 0.5)
+	# 3 mm short of the back edge: the strip that carries the sockets (IoBlock) is what meets the wall, not a line of bare PCB.
+	_box(root, "Pcb", Vector3(size.x, 0.0016, size.z - 0.003), Vector3(0, 0, 0.0015), color, 0.5)
 	var layout := PcCaseLayout
 	_box(root, "CpuSocket", Vector3(0.052, 0.006, 0.052), layout.cpu_socket_at() + Vector3(0, 0.003, 0), BLACK)
 	for i in int(r["ram_slots"]):
@@ -84,12 +89,17 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	_box(root, "Battery", Vector3(0.020, 0.004, 0.020), Vector3(-0.09, 0.0028, 0.095), STEEL, 0.4, 0.8)
 	_box(root, "Chipset", Vector3(0.030, 0.003, 0.030), Vector3(0.0, 0.0023, 0.075), BLACK)
 	_box(root, "BiosChip", Vector3(0.012, 0.004, 0.025), Vector3(-0.045, 0.0028, 0.08), accent, 0.5)
-	# The board's own back edge: the keyboard and mouse sockets and the game port, which leave the case with the board.
+	# The board's own back edge, at the top of the case (the board's +X): the keyboard and mouse sockets above, then the game port, which
+	# leave the case with the board; each with its icon above it on a steel strip like a card's bracket. The card slots are the other end.
 	var back := -size.z * 0.5
-	_box(root, "IoBlock", Vector3(0.100, 0.016, 0.012), Vector3(-size.x * 0.5 + 0.072, 0.008, back + 0.006), BLACK, 0.6)
-	connector(root, "ps2_keyboard", Vector3(-size.x * 0.5 + 0.036, 0.002, back))
-	connector(root, "ps2_mouse", Vector3(-size.x * 0.5 + 0.054, 0.002, back))
-	connector(root, "game_port", Vector3(-size.x * 0.5 + 0.092, 0.002, back), false)
+	_box(root, "IoBlock", Vector3(0.100, 0.016, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - 0.050, 0.008, back + 0.006), STEEL, 0.4, 0.8)
+	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057}
+	for id: String in io_at:
+		var x := IO_KEYBOARD_X + float(io_at[id])
+		var cs := connector(root, id, Vector3(x, 0.002, back), false)
+		# The connector's length along X: a D-sub lies along the edge (long side), a PS/2 is round.
+		var half := (0.0384 if id == "game_port" else cs.x) * 0.5
+		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 - 0.001, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
 
 
 static func _cpu(root: Node3D, size: Vector3, color: Color, accent: Color, c: Vector3, cpu_class: String) -> void:
@@ -129,7 +139,9 @@ static func _card(root: Node3D, size: Vector3, color: Color, accent: Color, c: V
 	var y := 0.004
 	for o: Variant in outs:
 		var size_o := connector(root, str(o), Vector3(0, y, bracket_z - 0.001))
-		y += size_o.y + CONNECTOR_GAP
+		# Its icon above it, up the bracket (in the case a bracket lies across, so the icon stands beside the socket and upright).
+		glyph(root, str(o), Vector3(0, y + size_o.y + GLYPH_ROOM * 0.5, bracket_z - 0.0014), Color(0.12, 0.12, 0.1))
+		y += size_o.y + GLYPH_ROOM + CONNECTOR_GAP
 
 
 ## The connectors a part carries on its own body, drawn whether it is in a case or in a hand. They are the game's own sockets
@@ -137,6 +149,15 @@ static func _card(root: Node3D, size: Vector3, color: Color, accent: Color, c: V
 ## board's back edge. The case's back panel shows the same connector only while the part that brings it is seated
 ## (RetroSystemModelPCModular._apply_connectors).
 const CONNECTOR_GAP := 0.004
+## The silkscreen icon each connector carries (TransportGlyphs keys), on the part itself: a bracket or the board's back edge.
+const GLYPHS := {
+	"ps2_keyboard": "keyboard", "ps2_mouse": "mouse", "game_port": "gamepad",
+	"vga": "vga", "dvi": "vga", "displayport": "vga", "minidisplayport": "vga", "line_out": "speakers",
+}
+## The icon's height, and the room it takes in a stack of connectors (it stands above its own, in the bracket's length).
+const GLYPH_SIZE := 0.006
+const GLYPH_ROOM := 0.008
+const GLYPH_RASTER := 48
 const JACK_MESHES := {
 	"vga": "res://Scenes/Objects/cables/vga_jack.res",
 	"line_out": "res://Scenes/Objects/cables/trs_jack.res",
@@ -146,6 +167,23 @@ const JACK_MESHES := {
 const COMPOSITE_JACK := "res://Scenes/Objects/cables/rca_jack.tscn"
 ## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
 const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
+
+
+## The icon of a connector, a Label3D at `at` on the part, facing -Z with its up along the part's +X (the case's up once seated: a board
+## and its cards stand with X up). Nothing for a connector with no icon.
+static func glyph(root: Node3D, connector_id: String, at: Vector3, color: Color) -> void:
+	if not GLYPHS.has(connector_id):
+		return
+	var lbl := Label3D.new()
+	lbl.name = "Glyph_%s" % connector_id
+	lbl.font = TransportGlyphs.font()
+	lbl.font_size = GLYPH_RASTER
+	lbl.pixel_size = GLYPH_SIZE / float(GLYPH_RASTER)
+	lbl.text = TransportGlyphs.glyph(str(GLYPHS[connector_id]))
+	lbl.outline_size = 0
+	lbl.modulate = color
+	lbl.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)), at)
+	root.add_child(lbl)
 
 
 ## One connector at `at` (its flange face; its bottom edge up the bracket), the mouth toward -Z. Returns its size. `long_up`:
