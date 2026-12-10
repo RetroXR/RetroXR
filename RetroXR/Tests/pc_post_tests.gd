@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 91
+const EXPECTED_CASES := 106
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -169,10 +169,18 @@ func _group_sound() -> void:
 			peak = maxf(peak, absf(v))
 		_ok(data.size() > 0 and peak > 0.05 and peak <= 1.0, "sound/%s is audible and does not clip (%d samples, peak %.2f)" % [sound, data.size(), peak])
 	_ok(PcSfxBank.seconds(PcSfxBank.SPACE) > PcSfxBank.seconds(PcSfxBank.KEY), "sound/the space bar is longer than a key")
+	_ok(PcSfxBank.seconds(PcSfxBank.TRAY) > 0.8, "sound/the CD tray's sound lasts the slide")
 	_ok(PcSfxBank.samples(PcSfxBank.SPACE) != PcSfxBank.samples(PcSfxBank.KEY), "sound/and not the same sound")
 	_ok(PcSfxBank.seconds(PcSfxBank.MOUSE_DOWN) != PcSfxBank.seconds(PcSfxBank.MOUSE_UP) or PcSfxBank.samples(PcSfxBank.MOUSE_DOWN) != PcSfxBank.samples(PcSfxBank.MOUSE_UP), "sound/a mouse button down is not the same as up")
-	var fan := PcSfxBank.stream(PcSfxBank.FAN) as AudioStreamWAV
-	_ok(fan != null and fan.loop_mode == AudioStreamWAV.LOOP_FORWARD, "sound/the fan loops")
+	var fan := PcSfxBank.stream(PcSfxBank.FAN)
+	_ok(fan != null and ((fan is AudioStreamWAV and (fan as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
+			or (fan is AudioStreamOggVorbis and (fan as AudioStreamOggVorbis).loop)), "sound/the fan loops")
+	# The recordings in res://Audio/pc/ are what plays; each one is a short, sensible clip.
+	for sound: StringName in [PcSfxBank.BEEP, PcSfxBank.FLOPPY, PcSfxBank.KEY, PcSfxBank.SPACE, PcSfxBank.MOUSE_DOWN, PcSfxBank.MOUSE_UP]:
+		var rec := PcSfxBank.stream(sound)
+		_ok(rec != null and rec.get_length() > 0.05 and rec.get_length() < 2.0, "sound/%s is the recording, a short clip (%.2f s)" % [sound, rec.get_length() if rec != null else -1.0])
+		_ok(not (rec is AudioStreamWAV and (rec as AudioStreamWAV).mix_rate == PcSfxBank.MIX_RATE), "sound/and %s is not the synthesised one" % sound)
+	_ok(PcSfxBank.stream(PcSfxBank.FAN).get_length() > 5.0, "sound/the fan recording is a long loop (%.1f s)" % PcSfxBank.stream(PcSfxBank.FAN).get_length())
 	var fan_data := PcSfxBank.samples(PcSfxBank.FAN)
 	_ok(absf(fan_data[0] - fan_data[fan_data.size() - 1]) < 0.15, "sound/and its ends meet (no seam: %.3f)" % absf(fan_data[0] - fan_data[fan_data.size() - 1]))
 	var fan_peak := 0.0
