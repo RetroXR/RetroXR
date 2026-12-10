@@ -917,6 +917,11 @@ func drive_slots() -> bool:
 	return true
 
 
+## Windows shut down, or the game ended: the PC is off, not a DOSBox screen that hangs.
+func powers_off_on_core_quit() -> bool:
+	return true
+
+
 func floppy_zone() -> XRToolsSnapZone:
 	return _floppy_zone
 

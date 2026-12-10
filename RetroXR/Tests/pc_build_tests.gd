@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 252
+const EXPECTED_CASES := 253
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -135,6 +135,7 @@ func _group_options() -> void:
 	_eq(o["dosbox_pure_svga"], "svga_s3", "options/its chip")
 	_eq(o["dosbox_pure_svgamem"], "2", "options/and its 2 MB")
 	_eq(o["dosbox_pure_voodoo"], "off", "options/no Voodoo card pins the Voodoo off")
+	_eq(o["dosbox_pure_menu_time"], "0", "options/the core exits when the game or Windows ends (the room switches the PC off)")
 	_eq(o["dosbox_pure_sblaster_type"], "sb16", "options/a Sound Blaster 16 card")
 	_eq(o["dosbox_pure_gus"], "false", "options/and no Gravis")
 	# A pulled card takes its hardware with it.

@@ -578,6 +578,11 @@ func _ready() -> void:
 	_libretro.disk_control_ready.connect(_disc_tray.on_disk_control_ready)
 	_libretro.sram_flushed.connect(_memcards.on_sram_flushed)
 	_libretro.content_load_failed.connect(_on_content_load_failed)
+	# A library built before the signal has none: the PC then hangs on its core's end screen, as it did.
+	if _libretro.has_signal("core_shutdown"):
+		_libretro.core_shutdown.connect(_on_core_shutdown)
+	else:
+		print("[RetroSystem] this libretro-godot build has no core_shutdown signal: a core that quits leaves the machine on")
 	# The core's lamps (RETRO_ENVIRONMENT_GET_LED_INTERFACE) to the model's: the Amigas'
 	# DRIVE lamp. A library older than the signal has none.
 	if _libretro.has_signal("led_state"):
@@ -4065,6 +4070,15 @@ func _apply_forced_core_options(dir: String, core: String) -> void:
 
 
 # --- Core options ---
+
+## The core asked to quit (DOSBox Pure after Windows' shutdown, or a game that ended with the menu set to exit). A
+## machine that opts in (the PC) goes off like a real one; the rest stay as they were.
+func _on_core_shutdown() -> void:
+	var opts := _model != null and _model.powers_off_on_core_quit()
+	print("[RetroSystem] the core asked to quit (powered=%s, machine switches off with it=%s)" % [is_powered_on, opts])
+	if opts and is_powered_on:
+		power_off()
+
 
 ## The run never started. Until this signal existed a refused load raised
 ## nothing at all, so the machine reported is_powered_on = true and sat dark —
