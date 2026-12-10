@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 84
+const EXPECTED_CASES := 91
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -75,7 +75,7 @@ func _group_screen() -> void:
 	screen.start(lines, 0.05, 0.1)
 	_ok(screen.texture() != null, "screen/it has a picture to hand over")
 	var logo := screen.logo_rect()
-	_ok(logo.size.x > 0.0 and is_equal_approx(logo.end.x, float(PreCoreScreen.SIZE.x) - PreCoreScreen.LOGO_MARGIN) and is_equal_approx(logo.position.y, PreCoreScreen.LOGO_MARGIN),
+	_ok(logo.size.x > 0.0 and is_equal_approx(logo.end.x, float(PreCoreScreen.SIZE.x) - PreCoreScreen.LOGO_MARGIN) and is_equal_approx(logo.position.y, float(PreCoreScreen.TOP_MARGIN)),
 		"screen/the logo is in the top right corner: %s" % logo)
 	_ok(logo.end.y < float(PreCoreScreen.SIZE.y) / 2.0 and logo.position.x > float(PreCoreScreen.SIZE.x) * 0.7, "screen/and it is small, clear of the text")
 	_eq(screen.lines_shown(), 0, "screen/nothing is typed yet")
@@ -95,6 +95,23 @@ func _group_screen() -> void:
 	_ok(quick.is_done() and quick.lines_shown() == 3, "screen/finish_now completes it")
 	quick.finish_now()
 	_ok(quick.is_done(), "screen/and twice does no harm")
+	# A long line is wrapped onto the next row, never drawn off the edge.
+	var long_text := "Boot error: no operating system on the hard disk and no media inserted."
+	var rows := PreCoreScreen.wrap_line(long_text)
+	_ok(rows.size() >= 2 and rows.all(func(r: String) -> bool: return r.length() <= PreCoreScreen.COLUMNS), "screen/a long line is wrapped to the columns: %s" % str(rows))
+	_eq(" ".join(PackedStringArray(rows)), long_text, "screen/and wrapping loses no word")
+	_eq(PreCoreScreen.wrap_line(""), [""] as Array[String], "screen/an empty line stays one row")
+	_eq(PreCoreScreen.wrap_line("x".repeat(70)).size(), 2, "screen/a word longer than a row is cut")
+	# A negative hold never ends by itself: only the machine switching off ends it.
+	var forever := PreCoreScreen.new()
+	add_child(forever)
+	_spawned.append(forever)
+	forever.start(lines, 0.01, -1.0)
+	forever._process(100.0)
+	_ok(not forever.is_done() and forever.lines_shown() == 3, "screen/a negative hold never finishes by itself")
+	forever.finish_now()
+	_ok(forever.is_done(), "screen/and switching off ends it")
+	_eq(PcPost.copyright_line(2031), "Copyright 1984 - 2031, RetroXR", "screen/the copyright runs to the year")
 
 
 # ── machine/ ──────────────────────────────────────────────────────────────────

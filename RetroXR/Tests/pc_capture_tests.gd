@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 162
+const EXPECTED_CASES := 165
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -190,6 +190,13 @@ func _group_gesture() -> void:
 	_eq(g.update(0.6), O.EXIT, "gesture/past a second of F3 lets go")
 	_eq(g.update(0.5), O.FORWARD, "gesture/it lets go once, not every frame after")
 	_eq(_key(g, KEY_F3, false), O.SWALLOW, "gesture/the F3 that let go is not also typed")
+	# Scroll Lock, as on a controller, lets go with one tap.
+	g = PcExitGesture.new()
+	_eq(_key(g, KEY_SCROLLLOCK, true), O.EXIT, "gesture/a Scroll Lock tap lets go of the PC")
+	_eq(_key(g, KEY_SCROLLLOCK, false), O.SWALLOW, "gesture/and its release is not typed")
+	g.hold_enabled = false
+	_eq(_key(g, KEY_SCROLLLOCK, true), O.EXIT, "gesture/also with the F3 hold switched off")
+	g = PcExitGesture.new()
 	# Off: F3 is just a key.
 	g.hold_enabled = false
 	_eq(_key(g, KEY_F3, true), O.FORWARD, "gesture/with the hold off F3 reaches the PC")

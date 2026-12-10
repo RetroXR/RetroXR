@@ -17,6 +17,10 @@ const LINE_HEIGHT := 16
 const LOGO_PATH := "res://Textures/pc/retro_logo.png"
 const LOGO_WIDTH := 100.0
 const LOGO_MARGIN := 8.0
+## A set's picture loses a little of its top and sides: the text starts this far down, and the logo with it.
+const TOP_MARGIN := 18
+## Columns a line may take before it is wrapped onto the next (DejaVu Sans Mono 16 is ~9.6 px wide: 62 columns + the 8 px margin fit 640).
+const COLUMNS := 62
 
 var _lines: Array[String] = []
 var _shown := 0
@@ -31,10 +35,11 @@ var _logo: Texture2D
 
 
 ## Begin: `lines` appear one every `step` seconds, then the screen is held `hold` seconds and `finished` is emitted.
+## A negative `hold` holds it for ever: it ends only through finish_now() (the machine switched off).
 func start(lines: Array[String], step: float, hold: float) -> void:
 	_lines = lines.duplicate()
 	_step = maxf(step, 0.001)
-	_hold = maxf(hold, 0.0)
+	_hold = hold if hold < 0.0 else maxf(hold, 0.0)
 	_shown = 0
 	_elapsed = 0.0
 	_done = false
@@ -82,7 +87,7 @@ func _process(delta: float) -> void:
 	if want != _shown:
 		_shown = want
 		_redraw()
-	if _shown >= _lines.size() and _elapsed >= float(_lines.size()) * _step + _hold:
+	if _hold >= 0.0 and _shown >= _lines.size() and _elapsed >= float(_lines.size()) * _step + _hold:
 		_complete()
 
 
@@ -127,15 +132,38 @@ func logo_rect() -> Rect2:
 	if _logo == null:
 		return Rect2()
 	var h := LOGO_WIDTH * float(_logo.get_height()) / float(_logo.get_width())
-	return Rect2(Vector2(float(SIZE.x) - LOGO_MARGIN - LOGO_WIDTH, LOGO_MARGIN), Vector2(LOGO_WIDTH, h))
+	return Rect2(Vector2(float(SIZE.x) - LOGO_MARGIN - LOGO_WIDTH, float(TOP_MARGIN)), Vector2(LOGO_WIDTH, h))
+
+
+## One line broken at spaces into pieces of at most `columns` characters (a word longer than a row is cut). An empty line stays one row.
+static func wrap_line(text: String, columns := COLUMNS) -> Array[String]:
+	var out: Array[String] = []
+	var rest := text
+	while rest.length() > columns:
+		var cut := rest.rfind(" ", columns)
+		if cut <= 0:
+			cut = columns
+		out.append(rest.substr(0, cut).rstrip(" "))
+		rest = rest.substr(cut).lstrip(" ")
+	out.append(rest)
+	return out
+
+
+## The rows the shown lines take once wrapped.
+func display_rows() -> Array[String]:
+	var rows: Array[String] = []
+	for i in _shown:
+		rows.append_array(wrap_line(_lines[i]))
+	return rows
 
 
 func _on_draw() -> void:
 	_canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE)), Color.BLACK)
 	if _logo != null:
 		_canvas.draw_texture_rect(_logo, logo_rect(), false)
-	var rows := SIZE.y / LINE_HEIGHT
-	var first := maxi(0, _shown - rows)
-	for i in range(first, _shown):
-		var y := float((i - first) * LINE_HEIGHT) + float(FONT_SIZE) * 0.85
-		_canvas.draw_string(_font, Vector2(8, y), _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, Color(0.86, 0.86, 0.86))
+	var all := display_rows()
+	var rows := (SIZE.y - TOP_MARGIN) / LINE_HEIGHT
+	var first := maxi(0, all.size() - rows)
+	for i in range(first, all.size()):
+		var y := float(TOP_MARGIN + (i - first) * LINE_HEIGHT) + float(FONT_SIZE) * 0.85
+		_canvas.draw_string(_font, Vector2(8, y), all[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, Color(0.86, 0.86, 0.86))

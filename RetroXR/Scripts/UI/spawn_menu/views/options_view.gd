@@ -531,7 +531,7 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		_toggle_row(vbox, "Hold F3 to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
 			AppPrefs.pc_exit_hold = on
 			AppPrefs.save_prefs()
-		, Callable(), 68, "Hold F3 for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own F3.")
+		, Callable(), 68, "Hold F3 for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own F3; Scroll Lock lets go at once.")
 		_toggle_row(vbox, "Mouse Moves on the Desk", AppPrefs.pc_mouse_desk_travel, func(on: bool) -> void:
 			AppPrefs.pc_mouse_desk_travel = on
 			AppPrefs.save_prefs()

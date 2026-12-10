@@ -8,6 +8,8 @@
 ##   * HOLD F3 for HOLD_SECONDS, with the ring round the crosshair the long grab draws. A QUICK
 ##     tap of F3 is a plain F3 for the PC: it is held back until the key comes up (or the hold
 ##     completes), and then sent as a press that lasts TAP_SECONDS, so the core sees it.
+##   * SCROLL LOCK, a tap: the toggle a controller's capture uses (the keyboard's Scroll Lock lamp shows the capture), and a key no DOS
+##     program wants. Always on, so a player who switched the F3 hold off still has a one-key way out.
 ##   * A CHORD, the way a virtual machine lets go: Ctrl+Alt (or Right Ctrl on its own, the
 ##     VirtualBox host key) PRESSED AND LET GO WITH NOTHING TYPED BETWEEN. A third key while they
 ##     are down (Ctrl+Alt+Del, Ctrl+Alt+F1...) is the PC's, which is why the chord acts on the way
@@ -53,6 +55,8 @@ static func chord_from_name(chord_name: String) -> int:
 
 ## One key transition (never an auto-repeat). `right` is the key's right-hand location.
 func key(keycode: int, pressed: bool, right := false) -> int:
+	if keycode == KEY_SCROLLLOCK:
+		return Out.EXIT if pressed else Out.SWALLOW
 	if keycode == KEY_F3 and hold_enabled:
 		return _f3_key(pressed)
 	if keycode == KEY_CTRL or keycode == KEY_ALT:
