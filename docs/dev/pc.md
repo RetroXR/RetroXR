@@ -392,3 +392,22 @@ Pentium II/III) now pins `cycles = auto` with `cycles_max` = its figure ("auto l
 faster than the processor was); only a processor with a non-numeric figure keeps it as is, with `cycles_max = none`.
 `pc_build_tests options/`. Not measured on a running Windows, and old games' period timing under "auto limit" is not checked: if a
 slow processor's games drift, a fixed rate for the slow ones is the way back (one line in `PcBuild.options`).
+
+## D: was lost every run: the stub's time (2026-12-10)
+
+**The report:** a game installed on D: of a Windows booted from the hard disk was gone the next run, and the second hard disk object
+still said NEW DISK / NEW. **D: is not the second disk object.** While the core boots an OS image it gives the machine a writable
+VIRTUAL disk (the D: of that Windows; `dosbox_pure_bootos_dfreespace` MB of free space) and saves it as `<save dir>/<content>-<HASH>.sav`
+(dosbox_pure_libretro.cpp `DBP_GetSaveFile`, `SFT_VIRTUALDISK`): HASH is a CRC32 over the content's files' names, sizes, DOS dates and times,
+started from `0x11111111 - 1024 + dfreespace`. The stub (`RetroXR PC Boot.zip`) was rewritten every run with ZIPPacker, which stamps the
+clock: a new hash each run, so the next run looked for a save that did not exist. Both `.sav` files in the owner's save folder
+(`-4DACA7A5` from a stub stamped 17:40:44, `-C07F9BFC` from 18:54:32) were reproduced from those times with the formula, which is
+how it was proved.
+
+**Now:** `PcBoot.write_stub` stamps its one entry with a FIXED time (`STUB_DOS_DATE/TIME`, local and central headers patched in place)
+and the same bytes come out every run, so the virtual disk keeps its name. The stamp is 2026-12-10 18:54:32, the time whose hash is the
+`-C07F9BFC.sav` the owner's last D: was saved under: that D: comes back with the next start. `PcBoot.virtual_disk_save_name` computes
+the name from a stub (logged when the stub is written: `[PcBoot] stub stamped ... saved as ...`); a changed `bootos_dfreespace`
+changes the hash, as it does in the core. `pc_boot_tests stub/`. The data in older `-HASH.sav` files of other stamps is not
+recoverable by this, only by renaming a file to the current name. Still true: **the second hard disk OBJECT is mounted by nothing**
+(a blank disk waits for an install that makes its image; only the first disk is the OS image); making it a real D: is not built.

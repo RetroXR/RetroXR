@@ -70,9 +70,112 @@ static func autoboot_text(disk_id: String) -> String:
 	return "O*%s" % PcDisks.stage_name(disk_id).get_basename()
 
 
-## Make the stub content (a zip with one note in it), replacing any earlier one. False when the file cannot be written.
+## The stub's one entry and the time stamped on it. The stamp is FIXED, and it must be: while the core boots an OS it gives the
+## machine a writable virtual disk (the D: drive of a Windows booted from the hard disk) saved as `<content>-<HASH>.sav`, the hash
+## being a CRC of the content's files' names, sizes, DATES and TIMES (dosbox_pure_libretro.cpp DBP_GetSaveFile, SFT_VIRTUALDISK). A
+## stub written with the clock's time got a new hash every run, so what was written to D: was saved under a name the next run never
+## looked for: gone (2026-12-10: a game installed on D:). 2026-12-10 18:54:32 is the stamp of the run whose D: the player had
+## written, so that disk (RetroXR PC Boot-C07F9BFC.sav) comes back with it; the date itself means nothing.
+const STUB_ENTRY := "README.TXT"
+const STUB_TEXT := "RetroXR PC: the operating system on the hard disk is started by the core.\r\n"
+const STUB_DOS_DATE := ((2026 - 1980) << 9) | (12 << 5) | 10
+const STUB_DOS_TIME := (18 << 11) | (54 << 5) | (32 / 2)
+## dosbox_pure_bootos_dfreespace's default (the core option, MB of free space on that disk), part of the hash's start value.
+const DFREESPACE_MB := 1024
+
+
+## Make the stub content (a zip with one note in it, stamped STUB_DOS_*), replacing any earlier one. False when the file cannot be
+## written.
 static func write_stub(path: String) -> bool:
-	return _zip(path, "README.TXT", "RetroXR PC: the operating system on the hard disk is started by the core.\r\n")
+	if not _zip(path, STUB_ENTRY, STUB_TEXT):
+		return false
+	return _stamp(path, STUB_DOS_DATE, STUB_DOS_TIME)
+
+
+## The name the core saves the stub's virtual disk under, without the folder: `<stub name>-<HASH>.sav` (the hash dosbox_pure
+## computes from the files of the content, here read off the zip's own directory: size, date and time of its one entry). "" for a
+## file that is not the stub's shape.
+static func virtual_disk_save_name(stub_path: String, dfreespace_mb: int = DFREESPACE_MB) -> String:
+	var hash := virtual_disk_hash(stub_path, dfreespace_mb)
+	if hash < 0:
+		return ""
+	return "%s-%08X.sav" % [stub_path.get_file().get_basename(), hash]
+
+
+static func virtual_disk_hash(stub_path: String, dfreespace_mb: int = DFREESPACE_MB) -> int:
+	var bytes := FileAccess.get_file_as_bytes(stub_path)
+	var cd := _find(bytes, [0x50, 0x4B, 0x01, 0x02])
+	if bytes.size() < 22 or cd < 0 or cd + 46 > bytes.size():
+		return -1
+	var time := bytes.decode_u16(cd + 12)
+	var date := bytes.decode_u16(cd + 14)
+	var size := bytes.decode_u32(cd + 24)
+	var name_len := bytes.decode_u16(cd + 28)
+	var name := bytes.slice(cd + 46, cd + 46 + name_len).get_string_from_ascii()
+	var start := (0x11111111 - 1024 + dfreespace_mb) & 0xFFFFFFFF
+	var hash := _crc32(name.to_ascii_buffer(), start)
+	var arr := PackedByteArray([(size >> 24) & 255, (size >> 16) & 255, (size >> 8) & 255, size & 255,
+		(date >> 8) & 255, date & 255, (time >> 8) & 255, time & 255, 0x20])
+	return _crc32(arr, hash)
+
+
+## Put a fixed DOS date and time on a zip's every entry (local header and central directory both), in place.
+static func _stamp(path: String, dos_date: int, dos_time: int) -> bool:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var patched := 0
+	var at := 0
+	while true:
+		var local := _find(bytes, [0x50, 0x4B, 0x03, 0x04], at)
+		if local < 0:
+			break
+		bytes.encode_u16(local + 10, dos_time)
+		bytes.encode_u16(local + 12, dos_date)
+		patched += 1
+		at = local + 4
+	at = 0
+	while true:
+		var central := _find(bytes, [0x50, 0x4B, 0x01, 0x02], at)
+		if central < 0:
+			break
+		bytes.encode_u16(central + 12, dos_time)
+		bytes.encode_u16(central + 14, dos_date)
+		patched += 1
+		at = central + 4
+	if patched < 2:
+		push_error("[PcBoot] %s has no zip entry to stamp" % path)
+		return false
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_error("[PcBoot] cannot stamp %s" % path)
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	print("[PcBoot] stub stamped %04d-%02d-%02d %02d:%02d:%02d: its virtual disk is saved as %s" % [
+		1980 + (dos_date >> 9), (dos_date >> 5) & 15, dos_date & 31, dos_time >> 11, (dos_time >> 5) & 63, (dos_time & 31) * 2,
+		virtual_disk_save_name(path)])
+	return true
+
+
+static func _find(bytes: PackedByteArray, sig: Array, from: int = 0) -> int:
+	for i in range(from, bytes.size() - sig.size() + 1):
+		var ok := true
+		for j in sig.size():
+			if bytes[i + j] != int(sig[j]):
+				ok = false
+				break
+		if ok:
+			return i
+	return -1
+
+
+## zlib's crc32(data, crc) -- the form dosbox_pure's DriveCalculateCRC32 has.
+static func _crc32(data: PackedByteArray, crc: int) -> int:
+	var res := (~crc) & 0xFFFFFFFF
+	for b in data:
+		res ^= b
+		for _bit in 8:
+			res = (res >> 1) ^ (0xEDB88320 if (res & 1) == 1 else 0)
+	return (~res) & 0xFFFFFFFF
 
 
 ## Write the save that makes the core boot the disk's OS. False when it cannot be written.
