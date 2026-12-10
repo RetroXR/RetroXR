@@ -268,6 +268,12 @@ static func validate_row(model_id: String, row: Dictionary) -> String:
 	for r: Variant in sets:
 		if not (r is String) or (r as String).is_empty():
 			return "romsets must be an array of romset names"
+	var but: Variant = row.get("except_romsets", [])
+	if not (but is Array):
+		return "except_romsets must be an array of romset names"
+	for r: Variant in but:
+		if not (r is String) or (r as String).is_empty():
+			return "except_romsets must be an array of romset names"
 	return _variants_error(row.get("variants", []))
 
 
@@ -278,6 +284,10 @@ static func validate_row(model_id: String, row: Dictionary) -> String:
 # into the Morphing Arcade Cabinet, the cabinet becomes that row's cabinet
 # (RetroSystemModelArcadeCabinet._swap_target, ScenePersistence.rebuild_system), and it
 # turns back when a game no cabinet claims goes in.
+#
+# `"except_romsets": ["tmnt2pj", ...]` names clones of a listed parent the row does not
+# claim (a set that never came in this cabinet: TMNT's 2-player sets were boards for
+# other cabinets); they fall to the next row that claims them, or to no cabinet.
 
 ## The game's own cabinet that takes the shape of the game in its bay.
 const MORPHING_CABINET := "arcade_cabinet_generic"
@@ -294,6 +304,9 @@ static func cabinet_for_romset(romset: String) -> String:
 	for model_id: String in table:
 		var sets: Variant = (table[model_id] as Dictionary).get("romsets", [])
 		if not (sets is Array):
+			continue
+		var but: Variant = (table[model_id] as Dictionary).get("except_romsets", [])
+		if but is Array and (but as Array).any(func(r: Variant) -> bool: return str(r).to_lower() == key):
 			continue
 		for r: Variant in sets:
 			var name := str(r).to_lower()

@@ -23,6 +23,7 @@ func _ready() -> void:
 	row.erase("id")
 	row["label"] = "Swap test cabinet"
 	row["romsets"] = ["cabswapgame", "tmnt"]
+	row["except_romsets"] = ["tmnt2pj", "TMHT2P"]
 	var err := SystemModelRegistry.register_mod_row(CAB, row, OWNER)
 	_ok(err.is_empty(), "the test cabinet's row registers", err)
 	_rules()
@@ -44,6 +45,19 @@ func _rules() -> void:
 	_eq(SystemModelRegistry.cabinet_for_romset("sf2"), "", "an unclaimed romset names none")
 	var bad := SystemModelRegistry.validate_row("x:y", {"platform": "arcade", "scene": "res://Scenes/Objects/system.tscn", "romsets": "tmnt"})
 	_ok(not bad.is_empty(), "romsets that are not an array are refused", bad)
+	# a clone the row leaves out: not claimed through its parent, and another row naming it takes it
+	_eq(SystemModelRegistry.cabinet_for_romset("tmnt2pj"), "", "a clone in except_romsets is not claimed through its parent")
+	_eq(SystemModelRegistry.cabinet_for_romset("tmht2p.zip"), "", "except_romsets matches any case")
+	var other := (SystemModelRegistry.row_for(SystemModelRegistry.MORPHING_CABINET)).duplicate(true)
+	other.erase("id")
+	other["label"] = "Swap test candy cabinet"
+	other["romsets"] = ["tmnt2pj"]
+	var err := SystemModelRegistry.register_mod_row(CAB + "_candy", other, OWNER)
+	_ok(err.is_empty(), "a second row claiming the clone registers", err)
+	_eq(SystemModelRegistry.cabinet_for_romset("tmnt2pj"), CAB + "_candy", "the left-out clone falls to the row that names it")
+	_eq(SystemModelRegistry.cabinet_for_romset("tmntua"), CAB, "the parent's other clones stay claimed")
+	bad = SystemModelRegistry.validate_row("x:y", {"platform": "arcade", "scene": "res://Scenes/Objects/system.tscn", "except_romsets": "tmnt2pj"})
+	_ok(not bad.is_empty(), "except_romsets that are not an array are refused", bad)
 
 
 func _cabinet(model_id: String) -> RetroSystem:
