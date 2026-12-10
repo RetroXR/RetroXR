@@ -176,7 +176,7 @@ func _art() -> void:
 
 
 func _posters() -> void:
-	var before := DirAccess.get_files_at(RemotePosters.ROOT)
+	var before := DirAccess.get_files_at(RemotePosters.root())
 	var srv := KT.MultiServer.new()
 	srv.start(_answer)
 	var cfg := _config_for(srv)
@@ -187,7 +187,7 @@ func _posters() -> void:
 	_eq(RemotePosters.types_of({"server": "subsonic", "id": "al2", "kind": "album", "title": "Bare", "art": {}}), [],
 		"poster/ an album with no cover offers none")
 	var path := await RemotePosters.from_item(self, album)
-	_ok(path.begins_with(RemotePosters.ROOT) and FileAccess.file_exists(path) and Image.load_from_file(path) != null,
+	_ok(path.begins_with(RemotePosters.root()) and FileAccess.file_exists(path) and Image.load_from_file(path) != null,
 		"poster/ the cover is written as a PNG", path)
 	_ok(srv.heads.any(func(h: String) -> bool:
 		return h.contains("getCoverArt") and h.contains("id=al-1") and h.contains("size=%d" % RemotePosters.FETCH_WIDTH)),
@@ -203,6 +203,6 @@ func _posters() -> void:
 	_eq(await RemotePosters.from_item(self, gone), "", "poster/ a cover the server says is not found gives none")
 	srv.stop()
 	# Only what this run wrote: the folder is the player's own posters cache.
-	for f in DirAccess.get_files_at(RemotePosters.ROOT):
+	for f in DirAccess.get_files_at(RemotePosters.root()):
 		if not before.has(f):
-			DirAccess.remove_absolute(RemotePosters.ROOT.path_join(f))
+			DirAccess.remove_absolute(RemotePosters.root().path_join(f))

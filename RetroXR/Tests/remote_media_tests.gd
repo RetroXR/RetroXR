@@ -289,7 +289,7 @@ func _decks() -> void:
 
 
 func _posters() -> void:
-	var before := DirAccess.get_files_at(RemotePosters.ROOT)
+	var before := DirAccess.get_files_at(RemotePosters.root())
 	var scratch := "user://remote_media/tmp_poster_test"
 	DirAccess.make_dir_recursive_absolute(scratch)
 	# A cover is kept as the server sent it, under a name that says nothing of its format.
@@ -300,7 +300,7 @@ func _posters() -> void:
 	f.store_buffer(big.save_jpg_to_buffer(0.9))
 	f.close()
 	var made := RemotePosters.from_cover_file(jpg, "kavita", "series_1", "A / Title: with <odd> chars?")
-	_ok(not made.is_empty() and made.get_extension() == "png" and made.begins_with(RemotePosters.ROOT),
+	_ok(not made.is_empty() and made.get_extension() == "png" and made.begins_with(RemotePosters.root()),
 		"posters/ a JPEG cover is written as a PNG", made)
 	_ok(not made.get_file().contains("/") and not made.get_file().contains(":") and not made.get_file().contains("?"),
 		"posters/ the title is made safe in the file's name", made.get_file())
@@ -317,14 +317,34 @@ func _posters() -> void:
 	f = FileAccess.open(junk, FileAccess.WRITE)
 	f.store_string("<html>not found</html> and then a few more bytes")
 	f.close()
-	var files := DirAccess.get_files_at(RemotePosters.ROOT).size()
+	var files := DirAccess.get_files_at(RemotePosters.root()).size()
 	_eq(RemotePosters.from_cover_file(junk, "kavita", "series_9", "Junk"), "", "posters/ a page that is no image gives none")
 	_eq(RemotePosters.from_cover_file(scratch.path_join("missing.img"), "kavita", "series_9", "Missing"), "", "posters/ a file that is not there gives none")
 	_eq(RemotePosters.from_cover_file("", "kavita", "series_9", "Empty"), "", "posters/ and no path gives none")
-	_eq(DirAccess.get_files_at(RemotePosters.ROOT).size(), files, "posters/ none of them leaves a file")
-	for file: String in DirAccess.get_files_at(RemotePosters.ROOT):
+	_eq(DirAccess.get_files_at(RemotePosters.root()).size(), files, "posters/ none of them leaves a file")
+	# A poster made before they went into the library (the app's cache) still opens, and asked for again it is
+	# COPIED into the folder -- the old file stays, a saved room may name it.
+	var old_src := scratch.path_join("old.img")
+	f = FileAccess.open(old_src, FileAccess.WRITE)
+	f.store_buffer(big.save_jpg_to_buffer(0.9))
+	f.close()
+	var key := "series_old_%d" % FileAccess.get_modified_time(old_src)
+	var wanted := RemotePosters._file_for("kavita", key, "Old Title")
+	DirAccess.make_dir_recursive_absolute(RemotePosters.LEGACY_ROOT)
+	var legacy := RemotePosters.LEGACY_ROOT.path_join(wanted.get_file())
+	# A picture of its own size, so a COPY of it is told from a fresh one made from the cover.
+	var tiny := Image.create(7, 7, false, Image.FORMAT_RGBA8)
+	tiny.fill(Color.RED)
+	tiny.save_png(legacy)
+	_ok(not FileAccess.file_exists(wanted), "posters/ an old poster is not in the folder yet")
+	var copied := RemotePosters.from_cover_file(old_src, "kavita", "series_old", "Old Title")
+	_eq(copied, wanted, "posters/ asked for again, an old poster is the folder's file")
+	_ok(FileAccess.file_exists(wanted) and FileAccess.file_exists(legacy), "posters/ copied in, the old one left where a room names it")
+	_eq(Image.load_from_file(wanted).get_size(), Vector2i(7, 7), "posters/ and it is the old file itself, not a new one made from the cover")
+	DirAccess.remove_absolute(legacy)
+	for file: String in DirAccess.get_files_at(RemotePosters.root()):
 		if not before.has(file):
-			DirAccess.remove_absolute(RemotePosters.ROOT.path_join(file))
+			DirAccess.remove_absolute(RemotePosters.root().path_join(file))
 	for file: String in DirAccess.get_files_at(scratch):
 		DirAccess.remove_absolute(scratch.path_join(file))
 	DirAccess.remove_absolute(scratch)

@@ -248,7 +248,7 @@ func _book_of(volume: Dictionary, chapter: Dictionary) -> Dictionary:
 		"right_to_left": _right_to_left_for(int(_series.get("id", 0)), _library),
 		# Kavita serves a comic's or a PDF's pages as images: those read without downloading.
 		"streams": comic or ext == "cbz" or ext == "pdf",
-		"path": _cache_dir().path_join("%d-%s.%s" % [id, revision.md5_text(), saved_ext]),
+		"path": _book_path(id, revision, saved_ext, _book_name(volume, chapter)),
 	}
 
 

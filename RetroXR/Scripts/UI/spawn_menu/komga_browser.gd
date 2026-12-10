@@ -275,5 +275,5 @@ func _book_of(raw: Dictionary, series: Dictionary) -> Dictionary:
 		"right_to_left": str(series.get("readingDirection", "")) == READING_RIGHT_TO_LEFT,
 		"streams": streams,
 		"downloadable": downloadable,
-		"path": _cache_dir().path_join("%s-%s.%s" % [id, revision.md5_text(), ext]),
+		"path": _book_path(id, revision, ext, title if not title.is_empty() else str(raw.get("name", "Book"))),
 	}

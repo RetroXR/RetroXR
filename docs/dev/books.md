@@ -903,8 +903,10 @@ until the library analyses dimensions, so page 1 is measured and handed to the f
 series page says how many and what to do. The revision is `sizeBytes:fileLastModified`, **never
 `lastModified`, which a rescan rewrites on every book** (it would make every download a new, unseen copy).
 A CBZ streams and may be kept; a RAR/CB7 comic streams but is not downloadable (there is no packer for
-Komga's pages); an EPUB downloads only. Caches: `user://komga_cache/<md5(url+key)>/` with its covers,
-listed apart on the Storage page and counted by the same LRU (`KavitaCache`, root as a parameter). `komga_tests`
+Komga's pages); an EPUB downloads only. A book the player DOWNLOADS goes into the library's books folder
+(`Komga - Name [id rev].cbz`, `MediaBrowser._book_path`; no budget touches it); `user://komga_cache/<md5(url+key)>/` keeps its
+covers and the copies an earlier build downloaded, listed apart on the Storage page and counted by the same LRU
+(`KavitaCache`, root as a parameter). `komga_tests`
 (fake server, mutation-tested), `DevTools/net/komga_live_probe` against a real server (`KOMGA_URL`,
 `KOMGA_KEY`; `KOMGA_USER`/`KOMGA_PASS` add the sign-in leg). OWED: the in-room browser with a real server,
 the password sign-in on a real server, a Komga EPUB, a headset, a Quest and a netplay session (a peer streams

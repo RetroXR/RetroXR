@@ -20,6 +20,17 @@ Added 2026-12-09. Books (Kavita, Komga) are `books.md`'s; this is the other half
 | mods | `ModApi.media_servers()` -> `ModMediaServers` |
 | netplay | `object_sync.gd`: `remote_manifest` (inline manifest, items only) |
 
+**What is kept where (2026-12-10): a thing the player can own goes in the library, a piece that means nothing alone is cache.**
+A playlist/manifest and its pictures (a tape, a disc, a cassette, a CD: they can be streamed assets, but the carrier is a
+file the player can rename, edit or delete) -> the videos / dvd / music folders, `RemoteDownloads.root_for` (a half-way
+"streams but is not in the folder" is what this rule rules out; only a manifest a PEER sent or a MOD made is under
+`user://remote_media/`, `RemoteMedia.ROOT`). A poster (a single picture) -> `<data root>/posters/`, `RemotePosters.root()`.
+A book or comic the player DOWNLOADED -> `<data root>/books/<Server> - <Name> [<id> <revision tag>].<ext>` (`MediaBrowser._book_path`;
+flat, because the Books tab lists that folder flat; no budget touches it). Cache (`user://`): a streamed book's pages
+(`pdf_cache/`), its saved shape (Komga), covers, and any book copy an EARLIER build downloaded into `kavita_cache/` /
+`komga_cache/` (still found there while it exists, since a saved room names it by path; the LRU budget only ever
+touches the cache folder).
+
 ## The one mechanism
 
 **An item is a scheme, resolved when it PLAYS, never a URL with a token in it.** `RemoteMedia.playable(path)`
@@ -87,8 +98,11 @@ No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQu
 The Posters tab has the media tabs' chips: the posters folder, and a side for each of Jellyfin, Subsonic, Kavita,
 Komga and RomM that is set up (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
 `_media_servers(POSTER)` adds the book servers). A Poster reads a LOCAL file by extension, so a picked picture is written
-once as a PNG under `user://remote_media/posters/<server>_<title>_<hash>.png` (the hash is item + picture type + tag, so
-a changed picture is a new file and the same one picked twice is one) and that path goes to `spawn_poster_requested`.
+once as a PNG in the player's posters folder, `<data root>/posters/<server>_<title>_<hash>.png` (a poster is a single
+picture the player owns: it can be renamed, replaced or deleted there; the hash is item + picture type + tag, so a changed
+picture is a new file and the same one picked twice is one) and that path goes to `spawn_poster_requested`. Posters made
+before 2026-12-10 are in `user://remote_media/posters/` (`RemotePosters.LEGACY_ROOT`): they still open from there (a room
+saved the path), and asked for again one is COPIED into the posters folder, never moved.
 
 | server | browser | row buttons | picture |
 |---|---|---|---|

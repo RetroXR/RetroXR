@@ -384,6 +384,28 @@ func _cache_dir() -> String:
 	return _cache_root().path_join(_identity.md5_text())
 
 
+## Where a book's copy on this device is. A download the player asked for is a book of theirs, so it goes
+## into the library's books folder under a name a person can read (`Komga - Name [id rev].cbz`; flat, as the
+## Books tab lists that folder, and the id keeps two books of one name apart); only STREAMED pages are cache,
+## being pieces that mean nothing alone. A copy an earlier build kept in the cache folder is still the book's
+## path while it is there (a room saved it by path); the budget only ever touches the cache.
+func _book_path(id: Variant, revision: String, ext: String, title: String) -> String:
+	var legacy := _cache_dir().path_join("%s-%s.%s" % [str(id), revision.md5_text(), ext])
+	if FileAccess.file_exists(legacy):
+		return legacy
+	var shown := title.strip_edges().left(80).strip_edges()
+	# The id keeps two books of one name apart, the revision's tag makes a file REPLACED on the server a new copy
+	# (as it was in the cache): the old one stays listed for the player to delete.
+	var file := ("%s - %s [%s %s]" % [_server_name(), shown if not shown.is_empty() else "Book", str(id),
+		revision.md5_text().left(6)]).validate_filename()
+	return RomLibrary.default_books_root().path_join("%s.%s" % [file, ext])
+
+
+## Is `path` a file in this server's cache (so the budget's to keep or remove), not one in the library?
+func _in_cache(path: String) -> bool:
+	return path.begins_with(_cache_root())
+
+
 func _apply_filter() -> void:
 	var needle := _filter.text.strip_edges().to_lower()
 	var source := _libraries if _page == "home" else (
@@ -881,7 +903,7 @@ func _bind_book_row(row: Control, index: int) -> void:
 ## Spawn a book: a downloaded copy (marked as just used, so it is the last the
 ## budget removes) or a stream (RemotePages).
 func _open_book(book: Dictionary, path: String) -> void:
-	if not RemotePages.is_remote(path):
+	if not RemotePages.is_remote(path) and _in_cache(path):
 		KavitaCache.touch(path)
 	_log("opening book %s %s%s" % [str(book.id),
 		"streamed" if RemotePages.is_remote(path) else "from the device",
@@ -955,10 +977,12 @@ func _pump() -> void:
 		var skipped := int(res.get("skipped", 0))
 		Activity.done(key, "downloaded" if skipped == 0 else
 			"downloaded, %d page%s in a format the reader cannot show left out" % [skipped, "" if skipped == 1 else "s"])
-		KavitaCache.touch(str(book.path))
-		var keep := open_book_paths(self)
-		keep.append(str(book.path))
-		KavitaCache.evict(_cache_dir(), _config.cache_budget_bytes(), keep)
+		# A copy in the library is the player's: no budget decides about it.
+		if _in_cache(str(book.path)):
+			KavitaCache.touch(str(book.path))
+			var keep := open_book_paths(self)
+			keep.append(str(book.path))
+			KavitaCache.evict(_cache_dir(), _config.cache_budget_bytes(), keep)
 	else:
 		var code := int(res.get("code", 0))
 		var why := ("the account may not have download permission" if code == 401 or code == 403

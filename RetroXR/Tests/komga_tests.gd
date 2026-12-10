@@ -414,11 +414,23 @@ func _tiles() -> void:
 	srv.stop()
 	_ok(done and FileAccess.get_file_as_string(str(epub.path)) == "EPUBDATA", "tiles/ the queue downloads a book by its string id")
 	_ok(srv.heads.size() == 1 and srv.heads[0].contains("X-API-Key: TK"), "tiles/ with the key in its header, and once", str(srv.heads.size()))
-	var used := JsonStore.read_dict(str(epub.path).get_base_dir().path_join(KavitaCache.USED_FILE))
-	_ok(used.has(str(epub.path).get_file()), "tiles/ and it is marked used, as Kavita's are")
-	for file: String in DirAccess.get_files_at(str(epub.path).get_base_dir()):
-		DirAccess.remove_absolute(str(epub.path).get_base_dir().path_join(file))
-	DirAccess.remove_absolute(str(epub.path).get_base_dir())
+	# A download the player asked for is a book of theirs: in the library's books folder, named so a person can
+	# read it, and no cache budget decides about it.
+	_ok(str(epub.path).get_base_dir() == RomLibrary.default_books_root() and str(epub.path).get_file().begins_with("Komga - ")
+		and str(epub.path).contains("[BOOKB "), "tiles/ it lands in the books folder under a readable name", str(epub.path))
+	_ok(not FileAccess.file_exists(RomLibrary.default_books_root().path_join(KavitaCache.USED_FILE)),
+		"tiles/ and the library gets no cache bookkeeping beside it")
+	# A copy an earlier build left in the cache is still the book's path while it is there.
+	var old_dir: String = b._cache_dir()
+	DirAccess.make_dir_recursive_absolute(old_dir)
+	var old_copy := old_dir.path_join("BOOKB-%s.epub" % str(epub.revision).md5_text())
+	var old_file := FileAccess.open(old_copy, FileAccess.WRITE)
+	old_file.store_string("OLD")
+	old_file.close()
+	_eq(b._book_path("BOOKB", str(epub.revision), "epub", "Whatever"), old_copy, "tiles/ a copy in the old cache folder is still found there")
+	DirAccess.remove_absolute(old_copy)
+	DirAccess.remove_absolute(old_dir)
+	DirAccess.remove_absolute(str(epub.path))
 	b.free()
 	holder.queue_free()
 	_restore_file(config_path, saved)
@@ -485,11 +497,11 @@ func _art() -> void:
 	var cover_file: String = await art.cover_file("chapter", BOOK_ID)
 	_ok(not cover_file.is_empty() and FileAccess.file_exists(cover_file), "poster/ a cover on disk is its file", cover_file)
 	var poster := RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book")
-	var before_posters := DirAccess.get_files_at(RemotePosters.ROOT)
-	_ok(poster.begins_with(RemotePosters.ROOT) and poster.get_extension() == "png" and Image.load_from_file(poster) != null,
+	var before_posters := DirAccess.get_files_at(RemotePosters.root())
+	_ok(poster.begins_with(RemotePosters.root()) and poster.get_extension() == "png" and Image.load_from_file(poster) != null,
 		"poster/ written as a PNG under the posters folder", poster)
 	_eq(RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book"), poster, "poster/ the same cover is one file")
-	_eq(DirAccess.get_files_at(RemotePosters.ROOT).size(), before_posters.size(), "poster/ and made no second")
+	_eq(DirAccess.get_files_at(RemotePosters.root()).size(), before_posters.size(), "poster/ and made no second")
 	var fetched: String = await art.cover_file("series", "SER2")
 	_ok(not fetched.is_empty() and FileAccess.file_exists(fetched), "poster/ a cover not on disk is fetched first", fetched)
 	_eq(await art.cover_file("chapter", "NOCOVER"), "", "poster/ a book the server has no cover for gives none")
