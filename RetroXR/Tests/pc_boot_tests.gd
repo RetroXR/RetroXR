@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 84
+const EXPECTED_CASES := 91
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _group_power()
 	await _group_storage()
 	await _group_second()
+	await _group_lent()
 	_clean()
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -386,3 +387,38 @@ func _group_second() -> void:
 		"second/the system is on the second bay's disk: it boots, the first bay's blank disk is D:")
 	st2.after_stop(root, "dosbox_pure")
 	_ok(other != null and second != null, "second/(both disk objects stayed)")
+
+
+## A run that died with its disks still in the core's folder: the NEXT start finds the system again (the boot plan looks in the disks' own
+## folder, so a lent disk read as "no operating system", 2026-12-10).
+func _group_lent() -> void:
+	var d := _dir("lent")
+	var root := _dir("lent_root")
+	var sys_dir := root.path_join("system/dosbox_pure")
+	DirAccess.make_dir_recursive_absolute(sys_dir)
+	var sys := await _machine("dos_pc")
+	var model := sys.get_model() as RetroSystemModelPCModular
+	var st := sys.pc_disk_storage()
+	st.disks_dir_override = d
+	st.core_root_override = root
+	st.save_dir_override = root.path_join("save/dosbox_pure")
+	model.disks_dir_override = d
+	model.hdd_parts()[0].disk_id = "a0af23bd"
+	_file(PcDisks.disk_path(d, "a0af23bd"), 8 * MIB)
+	sys.rom_path = PcBoot.stub_path(d)
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/the run has the disk in the core's folder")
+	# The process dies: nothing puts it away (the new process holds no manifest in memory).
+	st._manifest = {}
+	_eq(str(model._decide("")["kind"]), PcBoot.KIND_NONE, "lent/left there, the plan finds no operating system (the bug)")
+	st.recover_left_disks()
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/the next start brings the disk home")
+	_eq(str(model._decide("")["kind"]), PcBoot.KIND_OS, "lent/and the plan boots the operating system again")
+	_ok(not FileAccess.file_exists(sys_dir.path_join(PcDisks.MANIFEST)), "lent/the manifest is forgotten")
+	st.recover_left_disks()
+	_ok(FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")), "lent/a start with nothing left changes nothing")
+	# A machine that holds its disks is not touched.
+	st.stage_for_run(root, "dosbox_pure")
+	st.recover_left_disks()
+	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")) and st.is_holding_files(), "lent/a run in progress keeps its disks")
+	st.after_stop(root, "dosbox_pure")

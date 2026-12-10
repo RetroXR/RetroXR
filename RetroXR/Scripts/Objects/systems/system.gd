@@ -2065,6 +2065,8 @@ func power_on() -> void:
 	# says so and the machine stays off. An OS boot hands the core a stub content of ours (its save makes the core run the OS).
 	_post_media = rom_path
 	if _model != null and _model.has_method("boot_plan"):
+		if _pc_disk != null:
+			_pc_disk.recover_left_disks()
 		var pc_plan: Dictionary = _model.call("boot_plan", rom_path)
 		match str(pc_plan.get("kind", "")):
 			"os":

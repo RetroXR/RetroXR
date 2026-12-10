@@ -23,6 +23,8 @@ const WATCH_SEC := 2.0
 ## Tests: a folder to keep the disks in, in place of the data root's; the save folder the boot note is written in.
 var disks_dir_override := ""
 var save_dir_override := ""
+## Tests: the core root `recover_left_disks` looks in, in place of the data root's libretro folder.
+var core_root_override := ""
 var _manifest: Dictionary = {}
 var _system_dir := ""
 var _disks_dir := ""
@@ -81,6 +83,28 @@ func busy_elsewhere(core: String) -> String:
 
 
 # --- before the core starts ---------------------------------------------------
+
+## The disks a run that never got to put them away (a crash, a killed process) left in the core's folder go home, BEFORE the boot is
+## decided: the plan looks for an installed system in the disks' own folder, so a disk still "lent" to the core read as no system at all
+## (2026-12-10: the crash on a CD eject left Windows 98's disk in system/dosbox_pure and the next start said "no operating system").
+## Nothing is touched while any PC of the room holds its files (a running machine's disks are in use).
+func recover_left_disks() -> void:
+	if is_holding_files():
+		return
+	for node: Node in _host.get_tree().get_nodes_in_group(ExpansionPort.GROUP_SYSTEM):
+		var sys := node as RetroSystem
+		var other := sys.pc_disk_storage() if sys != null else null
+		if other != null and other != self and other.is_holding_files():
+			print("[PcDisk] %s: another PC holds its disks: nothing is brought home before this start" % _host.name)
+			return
+	var root := core_root_override if not core_root_override.is_empty() else CoreDownloadManager.default_core_root()
+	var system_dir := root.path_join("system").path_join(CORE)
+	var disks_dir := disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+	if PcDisks.read_manifest(system_dir).is_empty():
+		return
+	print("[PcDisk] %s: a previous run left disks in %s: bringing them home before the boot is decided" % [_host.name, system_dir])
+	PcDisks.recover(system_dir, disks_dir)
+
 
 func stage_for_run(dir: String, core: String) -> void:
 	_finish()

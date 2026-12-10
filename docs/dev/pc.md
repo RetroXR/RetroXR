@@ -479,3 +479,11 @@ older `AttachUnitImage`, which re-selects the slot and re-mounts before it eject
 exists (`must_exist`, off in the suites that hand over made-up paths): a missing one logs `[PcDrives]`, shows a "Disc not found" toast
 (`System._toast_missing_medium`) and leaves the drive as it was (a medium already in that slot is taken out, a drive with no slot opens
 none). `pc_modular_tests` `drives/`. The crash itself is not reproduced against a real core; the guard keeps the path from being taken.
+
+## Disks left in the core's folder by a crash are brought home BEFORE the boot is decided (2026-12-10)
+
+`PcDisks.recover` ran only inside `stage_for_run`, i.e. after `boot_plan` had looked for an installed system in `<data root>/pc_disks/`.
+A run that died (the CD-eject crash) left the Windows disk lent in `system/dosbox_pure/` with its manifest, so the next power-on said
+"no operating system on the hard disk" and the PC stayed off. `System` now calls `PcDiskStorage.recover_left_disks()` right before
+`boot_plan`: it reads the manifest of the core's folder and brings the disks home (the second disk beside the stub included), and does
+nothing while this or another PC holds its disks (a running machine's files are in use). `pc_boot_tests` `lent/`.
