@@ -45,9 +45,18 @@ static func is_toggle_key(keycode: int) -> bool:
 ## as the keyboard and mouse of that computer, the way an arcade panel is attached to by aiming at it: nothing to pick up. True when
 ## the key was taken. `device` is the one aimed at; a capture already running is the hub's.
 static func aimed_toggle(system: Object, device: Node, aimed: bool, key: InputEventKey) -> bool:
-	if not aimed or key == null or not key.pressed or key.is_echo() or not is_toggle_key(key.keycode):
+	if key == null or not key.pressed or key.is_echo() or not is_toggle_key(key.keycode):
 		return false
-	if system == null or not eligible(system) or is_on(system):
+	# A toggle key seen by a keyboard or mouse plugged into a PC that nobody holds: say why it did nothing (read from a log).
+	if not aimed:
+		print("[PcCapture] %s pressed, %s is not aimed at: the crosshair must be on the keyboard or mouse" % [
+			OS.get_keycode_string(key.keycode), device.name if device != null else "the device"])
+		return false
+	if system == null or not eligible(system):
+		print("[PcCapture] %s pressed on %s but the machine cannot be captured (not a computer, or a headset)" % [
+			OS.get_keycode_string(key.keycode), device.name if device != null else "the device"])
+		return false
+	if is_on(system):
 		return false
 	return begin(system, device, "aimed at + toggle key")
 

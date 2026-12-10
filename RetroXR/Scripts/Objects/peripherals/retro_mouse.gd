@@ -109,6 +109,14 @@ var _holding_ctrl: XRController3D = null
 var _desktop_held := false
 ## The desktop crosshair is on this mouse (highlighted): a toggle key gives its computer the keyboard and mouse without picking it up.
 var _aimed := false
+var _aimed_hl := false
+var _aimed_ray := false
+
+
+## The desktop crosshair is on this object (any part of it, which the highlight is not for the key field): PcCapture's aimed toggle.
+func set_desktop_aimed(on: bool) -> void:
+	_aimed_ray = on
+	_aimed = _aimed_hl or _aimed_ray
 
 # Sticky-surface state
 var _stuck := false
@@ -157,7 +165,9 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
-	highlight_updated.connect(func(_p: Variant, on: bool) -> void: _aimed = on)
+	highlight_updated.connect(func(_p: Variant, on: bool) -> void:
+		_aimed_hl = on
+		_aimed = _aimed_hl or _aimed_ray)
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
 	# No VR drop row: in VR the mouse lets go on a plain grip release. The

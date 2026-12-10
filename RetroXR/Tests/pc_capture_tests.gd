@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 178
+const EXPECTED_CASES := 196
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -95,6 +95,7 @@ func _ready() -> void:
 	await _group_virtual()
 	await _group_hub_mouse()
 	await _group_real_mouse()
+	await _group_aim_ray()
 	await _group_desk()
 	await _group_pad()
 	_group_prefs()
@@ -603,6 +604,56 @@ func _group_real_mouse() -> void:
 	ids = hint._rows.map(func(r: Array) -> StringName: return r[0])
 	_ok(not ids.has(&"pc_exit_hold") and not ids.has(&"pc_exit_chord"), "realmouse/and takes them off again")
 	hint.queue_free()
+	mouse.queue_free()
+	await get_tree().process_frame
+
+
+# ── aimray/ ───────────────────────────────────────────────────────────────────
+
+## Aiming at a keyboard is the crosshair on its KEY FIELD, a pointer target that is never a grab target, so the desktop hand
+## never highlights the board: "aimed at" has to come from where the ray is, not from the highlight (F3 / Scroll Lock did nothing).
+func _group_aim_ray() -> void:
+	var kb := (load("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as PackedScene).instantiate() as RetroKeyboard
+	var mouse := (load("res://Scenes/Objects/peripherals/retro_mouse.tscn") as PackedScene).instantiate() as RetroMouse
+	add_child(kb)
+	add_child(mouse)
+	await get_tree().process_frame
+	for dev: Node in [kb, mouse]:
+		var tag := "aimray/" + dev.name + " "
+		_ok(not bool(dev.get("_aimed")), tag + "not aimed at to begin with")
+		dev.call("set_desktop_aimed", true)
+		_ok(bool(dev.get("_aimed")), tag + "the crosshair on it is aimed at, with no highlight")
+		dev.emit_signal("highlight_updated", dev, false)
+		_ok(bool(dev.get("_aimed")), tag + "a highlight going out does not undo the crosshair")
+		dev.call("set_desktop_aimed", false)
+		_ok(not bool(dev.get("_aimed")), tag + "the crosshair leaving ends it")
+		dev.emit_signal("highlight_updated", dev, true)
+		_ok(bool(dev.get("_aimed")), tag + "a highlight alone still counts (a ray or a hand)")
+		dev.emit_signal("highlight_updated", dev, false)
+		_ok(not bool(dev.get("_aimed")), tag + "and its going out ends it")
+	# The desktop hand: the ray on a key's field (a child of the board) is the board.
+	var pickup := DesktopPickup.new()
+	add_child(pickup)
+	pickup.set_physics_process(false)
+	var on_keys := InteractionTarget.new()
+	on_keys.kind = InteractionTarget.KIND_POINTER
+	on_keys.hit_node = kb.get_node("Keys") as Node3D
+	on_keys.pointer_event_target = kb.get_node("Keys") as Node3D
+	_eq(pickup._aim_owner(on_keys), kb, "aimray/the ray on the keys is the keyboard")
+	var on_wall := InteractionTarget.new()
+	on_wall.kind = InteractionTarget.KIND_POINTER
+	on_wall.hit_node = pickup
+	on_wall.pointer_event_target = pickup
+	_eq(pickup._aim_owner(on_wall), null, "aimray/the ray on anything else is nobody")
+	_eq(pickup._aim_owner(InteractionTarget.none()), null, "aimray/the ray on nothing is nobody")
+	pickup._set_aimed_at(kb)
+	_ok(bool(kb._aimed), "aimray/the hand tells the keyboard it is aimed at")
+	pickup._set_aimed_at(mouse)
+	_ok(not bool(kb._aimed) and bool(mouse._aimed), "aimray/moving to the mouse hands the aim over")
+	pickup._set_aimed_at(null)
+	_ok(not bool(mouse._aimed), "aimray/looking away ends it")
+	pickup.queue_free()
+	kb.queue_free()
 	mouse.queue_free()
 	await get_tree().process_frame
 

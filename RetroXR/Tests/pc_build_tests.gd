@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 238
+const EXPECTED_CASES := 247
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -33,6 +33,7 @@ func _ready() -> void:
 	_group_problems()
 	_group_options()
 	_group_misc()
+	_group_selinux()
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -180,3 +181,20 @@ func _group_misc() -> void:
 		"connectors/no video card, no VGA socket")
 	_eq(PcBuild.connectors(PcBuild.EMPTY), [] as Array[String], "connectors/no board, no sockets at all")
 	_ok("Pentium" in PcBuild.summary(_good()) and "64 MB" in PcBuild.summary(_good()), "summary/names the CPU and the memory")
+
+
+# ── selinux/ ──────────────────────────────────────────────────────────────────
+
+## The Windows 98 installer crashed the whole app on Fedora: SELinux (enforcing, selinuxuser_execheap off) refuses the dynamic CPU
+## core's heap code. The policy is read from the kernel's two files; the core is pinned to its interpreter only then.
+func _group_selinux() -> void:
+	_ok(ForcedCoreOptions.blocks_execheap("1\n", "0 0\n"), "selinux/enforcing with the boolean off blocks it")
+	_ok(not ForcedCoreOptions.blocks_execheap("1", "1 1"), "selinux/enforcing with the boolean on does not")
+	_ok(not ForcedCoreOptions.blocks_execheap("0", "0 0"), "selinux/permissive does not block")
+	_ok(not ForcedCoreOptions.blocks_execheap("", ""), "selinux/no SELinux (no files) does not block")
+	_ok(not ForcedCoreOptions.blocks_execheap("1", ""), "selinux/a missing boolean is not a block")
+	_eq(ForcedCoreOptions.dosbox_cpu_core("mgba"), {}, "selinux/another core is never pinned")
+	var pinned := ForcedCoreOptions.dosbox_cpu_core("dosbox_pure")
+	_ok(pinned.is_empty() or pinned == {"dosbox_pure_cpu_core": "normal"}, "selinux/dosbox_pure is pinned to the interpreter or left alone")
+	_eq(pinned.is_empty(), not ForcedCoreOptions.selinux_blocks_execheap(), "selinux/the pin follows the policy of this machine")
+	_ok(not PcBuild.options(PcPresets.build_of("win9x")).has("dosbox_pure_cpu_core"), "selinux/a PC build never pins the CPU core itself")

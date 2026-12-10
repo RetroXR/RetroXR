@@ -109,6 +109,14 @@ var _connected_system: RetroSystem = null
 var _desktop_held := false
 ## The desktop crosshair is on this board (highlighted): a toggle key gives its computer the keyboard and mouse without picking it up.
 var _aimed := false
+var _aimed_hl := false
+var _aimed_ray := false
+
+
+## The desktop crosshair is on this object (any part of it, which the highlight is not for the key field): PcCapture's aimed toggle.
+func set_desktop_aimed(on: bool) -> void:
+	_aimed_ray = on
+	_aimed = _aimed_hl or _aimed_ray
 var _port_index: int = -1
 
 
@@ -185,7 +193,9 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
-	highlight_updated.connect(func(_p: Variant, on: bool) -> void: _aimed = on)
+	highlight_updated.connect(func(_p: Variant, on: bool) -> void:
+		_aimed_hl = on
+		_aimed = _aimed_hl or _aimed_ray)
 	_build_layout()
 	_build_keys()
 	for led_name: String in LED_NAMES:
