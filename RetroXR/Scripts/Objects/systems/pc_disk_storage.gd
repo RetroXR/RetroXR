@@ -191,6 +191,14 @@ func _bring_home() -> void:
 	PcDisks.clear_manifest(_system_dir)
 	_manifest = {}
 	_blank_ids = []
+	_refresh_stickers()
+
+
+## The files are home: each disk's sticker shows the size its image has now.
+func _refresh_stickers() -> void:
+	for part in _disks():
+		if is_instance_valid(part):
+			part.refresh_disk_label()
 
 
 func _finish() -> void:

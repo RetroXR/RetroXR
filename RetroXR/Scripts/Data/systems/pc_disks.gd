@@ -45,6 +45,53 @@ static func is_valid_id(id: String) -> bool:
 	return true
 
 
+## The text on a hard disk's sticker when nobody wrote one.
+const DEFAULT_LABEL := "NEW DISK"
+const LABEL_MAX := 14
+
+
+## A label as the sticker takes it: control characters out, upper case, one line, at most LABEL_MAX (14) characters. "" stays "" (the
+## default is shown, not stored).
+static func clean_label(text: String) -> String:
+	var out := ""
+	for c in text.strip_edges().to_upper():
+		if c.unicode_at(0) >= 32 and c.unicode_at(0) != 127:
+			out += c
+	return out.left(LABEL_MAX).strip_edges()
+
+
+## The capacity a VHD file declares (its footer's "current size", big-endian, offset 48 of the 512-byte footer that ends the file),
+## or 0 for a file that is missing, too short or no VHD. The file is read, never changed.
+static func virtual_size(path: String) -> int:
+	if not FileAccess.file_exists(path):
+		return 0
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return 0
+	var length := f.get_length()
+	if length < 512:
+		return 0
+	f.seek(length - 512)
+	var footer := f.get_buffer(512)
+	if footer.size() < 56 or footer.slice(0, 8).get_string_from_ascii() != "conectix":
+		return 0
+	var size := 0
+	for i in 8:
+		size = (size << 8) | footer[48 + i]
+	return size
+
+
+## "524 MB", "1.5 GB"; "NEW" for 0 (no image yet: the install makes it).
+static func size_text(bytes: int) -> String:
+	if bytes <= 0:
+		return "NEW"
+	var mb := float(bytes) / 1048576.0
+	if mb >= 1024.0:
+		var gb := mb / 1024.0
+		return ("%d GB" % int(gb)) if absf(gb - roundf(gb)) < 0.05 else ("%.1f GB" % gb)
+	return "%d MB" % int(roundf(mb))
+
+
 static func disk_path(disks_dir: String, id: String) -> String:
 	return disks_dir.path_join("%s.vhd" % id)
 
