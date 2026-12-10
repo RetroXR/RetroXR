@@ -68,7 +68,7 @@ static func pages() -> Array:
 			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. A short beep, the whirr of the fan and the drive that reads your floppy or disc come with it. The fan hums at a low level for as long as the PC is on."],
 			["h2", "Keyboard and mouse"],
 			["b", "Every key and every mouse button is heard when it goes down; the space bar sounds different."],
-			["b", "On a desktop, grabbing the keyboard or the mouse gives the PC your real keyboard and mouse. Hold F3 or Scroll Lock (the ring fills) or press Ctrl and Alt together to let go. A quick tap of either is the computer's own key."],
+			["b", "On a desktop, grabbing the keyboard or the mouse gives the PC your real keyboard and mouse. Hold F3 or Scroll Lock (the ring fills) or press Ctrl and Alt together to let go. A quick tap of either is the computer's own key. Hold Alt to look round with the mouse meanwhile."],
 			["b", "In a headset, or on a Steam Deck, the on-screen keyboard comes up while you are typing."],
 			["h2", "If it will not start"],
 			["b", "The message names the missing part: a processor, memory, a video card or the motherboard."],

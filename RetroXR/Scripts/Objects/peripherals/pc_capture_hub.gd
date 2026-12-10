@@ -37,6 +37,8 @@ const KEY_DWELL := 0.08
 const PAD_POINTER_SPEED := 900.0
 ## Tests: the pad's state in place of the real one, as {lx, ly, rx, ry, lt, rt, lb}; empty = read the pad.
 var pad_source: Callable = Callable()
+## Alt is down: the real mouse's motion is the player's look, not the PC's pointer (the Alt key itself still reaches the PC).
+var _alt_down := false
 var _system_keyboard := false
 var _pad_left := false
 var _pad_right := false
@@ -137,6 +139,7 @@ func release_all() -> void:
 	if kb != null and kb.has_method("pc_release_keys"):
 		kb.call("pc_release_keys")
 	gesture.reset()
+	_alt_down = false
 	_last_ring = -1.0
 
 
@@ -144,6 +147,8 @@ func _on_key(ev: InputEventKey) -> void:
 	get_viewport().set_input_as_handled()
 	if ev.is_echo():
 		return
+	if ev.keycode == KEY_ALT:
+		_alt_down = ev.pressed
 	match gesture.key(ev.keycode, ev.pressed, ev.location == KEY_LOCATION_RIGHT):
 		PcExitGesture.Out.FORWARD:
 			for e: InputEventKey in PcVirtualKeys.expand(ev):
@@ -163,6 +168,9 @@ func _on_key(ev: InputEventKey) -> void:
 
 
 func _on_mouse(event: InputEvent) -> void:
+	# Alt held: the mouse looks round the room instead of moving the PC's pointer (nothing is sent, nothing is taken from the look).
+	if _alt_down and event is InputEventMouseMotion:
+		return
 	var mouse := PcCapture.mouse_of(system)
 	if mouse == null or not _armed:
 		return

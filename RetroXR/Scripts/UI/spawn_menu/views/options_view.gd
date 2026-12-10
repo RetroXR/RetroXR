@@ -527,7 +527,7 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 				AppPrefs.pc_auto_capture = on
 				AppPrefs.save_prefs()
 		, Callable(), 68,
-			"Grabbing a PC's keyboard or mouse gives it every key and the mouse; off, only F3 or Scroll Lock does. Aiming at either (no grab needed) and pressing F3 or Scroll Lock does it too.")
+			"Grabbing a PC's keyboard or mouse gives it every key and the mouse; off, only F3 or Scroll Lock does. Aiming at either (no grab needed) and pressing F3 or Scroll Lock does it too. Hold Alt to look round with the mouse meanwhile.")
 		_toggle_row(vbox, "Hold F3 or Scroll Lock to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
 			AppPrefs.pc_exit_hold = on
 			AppPrefs.save_prefs()

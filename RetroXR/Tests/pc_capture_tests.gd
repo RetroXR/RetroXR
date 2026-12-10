@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_capture_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 176
+const EXPECTED_CASES := 178
 
 
 ## A machine that records the keys it hears. is_computer() is what PcCapture.eligible asks.
@@ -516,6 +516,13 @@ func _group_hub_mouse() -> void:
 	hub._input(_motion(Vector2(3, -2)))
 	hub._input(_motion(Vector2(1, 1)))
 	_eq(mouse.motion, Vector2(4, -1), "mouse/relative motion is passed on as counts")
+	# Alt held: the motion is the player's look, not the PC's pointer.
+	hub._input(_ev(KEY_ALT, true))
+	hub._input(_motion(Vector2(9, 9)))
+	_eq(mouse.motion, Vector2(4, -1), "mouse/with Alt held the motion is not sent to the PC")
+	hub._input(_ev(KEY_ALT, false))
+	hub._input(_motion(Vector2(1, 0)))
+	_eq(mouse.motion, Vector2(5, -1), "mouse/Alt let go, the motion is the PC's again")
 	hub._input(_click(MOUSE_BUTTON_LEFT, true))
 	_eq(mouse.buttons, RetroMouse.MOUSE_BTN_LEFT, "mouse/left button down")
 	hub._input(_click(MOUSE_BUTTON_RIGHT, true))
