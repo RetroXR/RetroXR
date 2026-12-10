@@ -619,39 +619,58 @@ func _offhand() -> void:
 
 	for i in 80:
 		pickup._tick_off(0.05)
+	# The main hand takes b, caught; the right button then peeks a into the view.
+	pickup._grab_target(b)
+	pickup._catch()
+	pickup._hold_blend = 1.0
+	var b_rest := pickup._hand_pose(1.0)
 	_right(pickup, true)
 	pickup._rmb_ms -= 1000
 	for i in 80:
 		pickup._tick_off(0.05)
 	var x_peek := pickup._off.pivot.global_position.x
-	var y_peek := pickup._off.pivot.global_position.y
 	_ok(pickup._peeking and absf(x_peek) < 0.02,
 		"offhand/holding the button brings it to the middle of the view", "%.3f" % x_peek)
-	# Moving the mouse with the button down moves the stowed object across the view; the look stays still.
-	_ok(DesktopPickup.right_drag, "offhand/with the button down and something stowed the look-around is told to stand still")
+	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest),
+		"offhand/the main hand's object does not move while the off hand peeks")
+	# The mouse with the button down moves what the MAIN hand holds across the view, never the stowed object;
+	# the look stays still.
+	_ok(DesktopPickup.right_drag, "offhand/with the button down and both hands full the look-around is told to stand still")
 	var moved := InputEventMouseMotion.new()
 	moved.relative = Vector2(6.0, -4.0)
 	pickup._unhandled_input(moved)
 	for i in 80:
 		pickup._tick_off(0.05)
-	var at_rest := pickup._off.pivot.global_position
-	_ok(pickup._peek_off.x > 0.0 and pickup._peek_off.y > 0.0 and at_rest.x > x_peek and at_rest.y > y_peek,
-		"offhand/the mouse moves the stowed object right and up in the view", str(pickup._peek_off))
+	pickup._peek_k = 1.0
+	var b_moved := pickup._hand_pose(1.0).origin
+	_ok(pickup._peek_off.x > 0.0 and pickup._peek_off.y > 0.0 and b_moved.x > b_rest.origin.x and b_moved.y > b_rest.origin.y,
+		"offhand/the mouse moves the main hand's object right and up in the view", str(pickup._peek_off))
+	_ok(is_equal_approx(pickup._off.pivot.global_position.x, x_peek),
+		"offhand/and the stowed object stays where it is")
 	var dz_before := pickup._peek_dz
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 	wheel.pressed = true
 	pickup._unhandled_input(wheel)
-	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends it further off while peeking", str(pickup._peek_dz))
+	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends the main hand's object further off while peeking", str(pickup._peek_dz))
 	_right(pickup, false)
 	_ok(not DesktopPickup.right_drag, "offhand/the look-around is free again with the button up")
+	var off_before := pickup._peek_off
 	pickup._unhandled_input(moved)
-	_ok(pickup._peek_off.x > 0.0 and not pickup._peeking,
+	_ok(pickup._peek_off == off_before and not pickup._peeking,
 		"offhand/without the button the mouse moves nothing here")
+	pickup._peek_k = 0.0
+	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest),
+		"offhand/with the peek over the main hand's object is where it was")
 	for i in 80:
 		pickup._tick_off(0.05)
 	_ok(not pickup._peeking and pickup.off_held_object() == a and pickup._off.pivot.global_position.x < -0.05,
 		"offhand/letting go of a peek puts it back at the side and swaps nothing")
+	# An empty main hand has nothing to carry: the mouse looks round as usual.
+	pickup._drop()
+	_right(pickup, true)
+	_ok(not DesktopPickup.right_drag, "offhand/with the main hand empty the right button leaves the look alone")
+	_right(pickup, false)
 
 	_ok(pickup._fps_local(DesktopPickup.FPS_SNAP_LOCAL).origin.x > 0.0, "offhand/the light gun slot is lower right")
 	AppPrefs.left_handed = true
@@ -678,16 +697,6 @@ func _offhand() -> void:
 	_right(pickup, true)
 	_ok(not pickup._rmb_down, "offhand/nothing held and nothing stowed: the right click goes on")
 	_right(pickup, false)
-
-	# What the main hand holds stays exactly where it is while the off hand peeks (to put it in a case).
-	pickup._grab_target(b)
-	pickup._catch()
-	var rest := pickup._hand_pose(1.0)
-	pickup._peek_k = 1.0
-	_ok(pickup._hand_pose(1.0).is_equal_approx(rest),
-		"offhand/the main hand's object does not move while the off hand peeks")
-	pickup._peek_k = 0.0
-	pickup._drop()
 
 	pickup.queue_free()
 	a.queue_free()
