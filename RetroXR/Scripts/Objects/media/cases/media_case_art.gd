@@ -64,11 +64,14 @@ static func paths(media_path: String) -> Dictionary:
 ## decoded and joined on a pool thread, RetroXR's own paper drawn for what they lack. `host` is any node in the
 ## tree. Null when the host has gone.
 static func decode(host: Node, kind: String, media_path: String, title: String, family: String,
-		variant: String) -> Image:
+		variant: String, found := {}) -> Image:
 	if not is_instance_valid(host) or not host.is_inside_tree():
 		return null
 	var tree := host.get_tree()
-	var job := {"paths": paths(media_path), "kind": kind, "family": family, "variant": variant}
+	# `found`: the pictures there are, given ({"front", "back", "spine"} -> a file) by a case that is not an album's
+	# or a DVD's (a game's, whose art is only part of a sheet: RetroGameCase.partial_art_paths).
+	var job := {"paths": found if not found.is_empty() else paths(media_path), "kind": kind, "family": family,
+		"variant": variant}
 	await _on_pool(tree, _load_into.bind(job))
 	if job.has("sleeve"):
 		return job["sleeve"]

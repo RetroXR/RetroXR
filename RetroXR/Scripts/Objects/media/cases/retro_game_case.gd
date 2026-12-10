@@ -96,6 +96,8 @@ const SPREAD_OVER_SEAT := 1.4
 ## (ScreenscraperClient.PANEL_MEDIA). The group a case is told through when one lands, and the group it asks
 ## through (the spawn menu, which owns the scraper).
 const PANEL_KINDS := ScreenscraperClient.PANEL_MEDIA
+## Which media folder holds each part of a sheet for partial_art_paths: the panels' own slots.
+const PARTIAL_SLOTS := {"front": "box_front", "back": "box_back", "spine": "box_side"}
 const PANEL_GROUP := &"game_case_art"
 const PANEL_LISTENERS := &"case_art_listener"
 ## Games whose panels a case asked for before anything was there to fetch them: rom path -> system (as
@@ -1288,6 +1290,13 @@ func _load_art() -> void:
 		var path := box_art_path(systemid, rom_path)
 		if not path.is_empty():
 			img = await decode_image(get_tree(), path)
+	if img == null and is_inside_tree():
+		# Neither the three panels nor a wrap, but a front (RomM's cover, RommDiscArt): the sheet is that picture
+		# with RetroXR's own paper for the back and the spine, as a CD's or a DVD's is.
+		var partial := partial_art_paths(systemid, rom_path)
+		if not partial.is_empty():
+			img = await MediaCaseArt.decode(self, "cd" if case_family == "jewel" else "dvd", rom_path, game_label,
+				case_family, case_variant, partial)
 	if img != null and is_inside_tree():
 		_apply_art(img)
 	else:
@@ -1355,7 +1364,15 @@ func _art_key() -> String:
 			paths.append(str(panels.get(kind, "")))
 		return MediaArtCache.key_of("case_panels", paths, cut)
 	var path := box_art_path(systemid, rom_path)
-	return "" if path.is_empty() else MediaArtCache.key_of("case_wrap", [path], cut)
+	if path.is_empty():
+		var partial := partial_art_paths(systemid, rom_path)
+		if partial.is_empty():
+			return ""
+		var parts: Array = []
+		for part: String in PARTIAL_SLOTS:
+			parts.append(str(partial.get(part, "")))
+		return MediaArtCache.key_of("case_partial", parts, cut + "/" + game_label)
+	return MediaArtCache.key_of("case_wrap", [path], cut)
 
 
 ## Its cover is still being made: the thumbnail baker waits for it (MenuThumbBaker._await_late_art).
@@ -1392,6 +1409,23 @@ static func box_panel_paths(sys: String, rom: String) -> Dictionary:
 		if not out.has(kind):
 			return {}
 	return out
+
+
+## A game's pictures when it has a front but not all three panels nor a wrap ({"front", "back", "spine"} -> a file;
+## the ones it has) -- what RomM gave a downloaded disc game (RommDiscArt) -- or {} with no front. Resolved on the
+## main thread, as box_panel_paths.
+static func partial_art_paths(sys: String, rom: String) -> Dictionary:
+	var out := {}
+	if sys.is_empty() or rom.is_empty():
+		return out
+	var base := RomLibrary.content_stem(rom)
+	for part: String in PARTIAL_SLOTS:
+		for dir in RomLibrary.rom_dirs_for_system(sys):
+			for ext in [".png", ".jpg", ".jpeg", ".webp"]:
+				var p := dir.path_join("media").path_join(str(PARTIAL_SLOTS[part])).path_join(base + ext)
+				if not out.has(part) and FileAccess.file_exists(p):
+					out[part] = p
+	return out if out.has("front") else {}
 
 
 ## The size a game's box art has as ONE scan (back | spine | front), which is what GameCase.pick tells a long box

@@ -196,6 +196,9 @@ func _pump() -> void:
 		"archive_extractor": _active_archive_extractor,
 		# An arcade game's disc folder: whatever RomM serves for it, it ends up in a folder of its name.
 		"folder": is_disc_folder(entry, systemid),
+		# A disc's or a floppy's pictures (RommDiscArt), decided here: the kind reads files and caches the main
+		# thread owns.
+		"art_kind": RommDiscArt.kind_of(systemid, fs_name),
 	}
 	if _thread.start(_worker.bind(args)) != OK:
 		_thread = null
@@ -297,7 +300,19 @@ func _worker(args: Dictionary) -> void:
 	if not ArcadeDiscs.applies(systemid) or not fs_name.get_extension().is_empty():
 		_merge_gamelist.call_deferred(systemid, entry, launch_relative)
 
+	# Its cover, back, disc or floppy label off the server, before the game is announced: a case spawned from the
+	# finished download is dressed already. Best effort; never fails the download (a cancel is honoured).
+	_file_art(args, rom_id, systemid, launch_path)
 	_emit_finished.call_deferred(rom_id, true, launch_path, "")
+
+
+## Worker thread. RommDiscArt's pictures for a finished game that is a disc or a floppy, into its empty media slots.
+func _file_art(args: Dictionary, rom_id: int, systemid: String, launch_path: String) -> void:
+	var kind := str(args.get("art_kind", ""))
+	if kind.is_empty() or _abort:
+		return
+	RommDiscArt.fetch(str(args.get("base_url", "")), args.get("headers", PackedStringArray()), rom_id, kind,
+		RommCacheManifest.local_path(systemid, ""), launch_path, func() -> bool: return _abort)
 
 
 ## Is this entry an arcade game's disc folder (`thisgame`, no extension, on the arcade platform)?
