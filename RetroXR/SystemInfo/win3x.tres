@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 systemid = "win3x"
-display_name = "Windows 3.x"
+display_name = "PC (Windows 3.x)"
 native_ports = 3
 media_type = 0
 supports_multitap = false
