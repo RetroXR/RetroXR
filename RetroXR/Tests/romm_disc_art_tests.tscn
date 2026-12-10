@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Tests/romm_disc_art_tests.gd" id="1_romm_disc_art_tests"]
+
+[node name="RommDiscArtTests" type="Node"]
+script = ExtResource("1_romm_disc_art_tests")
