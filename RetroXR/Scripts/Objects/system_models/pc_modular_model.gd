@@ -638,10 +638,11 @@ func _apply_connectors() -> void:
 	for i in _controller_zones.size():
 		if i < wanted.size():
 			_set_connector(_controller_zones[i] as Node3D, offered.has(wanted[i]))
+	# A computer has no composite video: the case's RCA row and its legend are never offered.
 	for port: Variant in _av_ports:
-		_set_connector(port as Node3D, offered.has("composite_out"))
+		_set_connector(port as Node3D, false)
 	if _av_legend != null:
-		(_av_legend as Node3D).visible = offered.has("composite_out")
+		(_av_legend as Node3D).visible = false
 
 
 func _set_connector(node: Node3D, on: bool) -> void:
