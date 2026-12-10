@@ -23,6 +23,18 @@ const BADGE_SCALE := 0.75
 const BADGE_RISE := 0.13
 ## How fast the glow fades in and out (strength per second).
 const FADE := 6.0
+## The glow only greets a hand or an aim that arrives: lit this long, then it fades away at GLOW_LEAVE (strength per second)
+## though the hand stays, and comes back only when the aim moves to a panel again. In VR the hand that presses the buttons
+## is always near the panel, so a glow that lasted while it was near lit the whole game (the owner, 2026-12-10: "the
+## player just wants to press the buttons with their fingers").
+const GLOW_HOLD := 1.0
+const GLOW_LEAVE := 1.5
+## The bouncing "1P" fades with the glow, down to this much see-through once the glow has gone, and stays there while
+## the hand does (the owner, 2026-12-10: "when the glow fades... also make the text more [see-through]").
+const LABEL_DIM := 0.4
+## The badge after taking a panel: shown this long, then faded out over BADGE_FADE seconds.
+const BADGE_HOLD := 3.0
+const BADGE_FADE := 0.6
 
 const _SHADER := """
 shader_type spatial;
@@ -51,12 +63,13 @@ void fragment() {
 	float inside = 1.0 - smoothstep(-0.002, 0.002, d);
 	float g = 0.0;
 	if (style == 0) {
-		// A bright rim on the outline, a faint fill, and a band of light sweeping across.
-		float rim = exp(-abs(d) / 0.004) + 0.5 * exp(-max(d, 0.0) / 0.012) * (1.0 - inside);
-		float fill = inside * 0.10 * (0.5 + 0.5 * smoothstep(-0.05, 0.0, d));
+		// A soft rim on the outline, a faint fill, and a gentle band of light sweeping across (toned down, the owner,
+		// 2026-12-10: the brighter rim and quicker sweep were distracting).
+		float rim = 0.6 * exp(-abs(d) / 0.004) + 0.3 * exp(-max(d, 0.0) / 0.012) * (1.0 - inside);
+		float fill = inside * 0.06 * (0.5 + 0.5 * smoothstep(-0.05, 0.0, d));
 		float span = (ring_r > 0.0 ? ring_r + ring_w : half_size.x) + 0.08;
-		float sx = mix(-span, span, fract(TIME * 0.55));
-		float sweep = inside * 0.5 * exp(-pow((p.x - p.y * 0.35 - sx) / 0.025, 2.0));
+		float sx = mix(-span, span, fract(TIME * 0.35));
+		float sweep = inside * 0.22 * exp(-pow((p.x - p.y * 0.35 - sx) / 0.03, 2.0));
 		g = rim + fill + sweep;
 	} else if (style == 1) {
 		// A pool of light that breathes, brightest toward its edge, with a halo round it.
@@ -84,7 +97,7 @@ void fragment() {
 		float lit = mod(floor(ph), 3.0) < 1.0 ? 1.0 : 0.22;
 		g = (smoothstep(0.0048, 0.0025, dist) + exp(-dist / 0.004) * 0.35) * lit + inside * 0.05;
 	}
-	ALBEDO = tint.rgb * 1.6;
+	ALBEDO = tint.rgb * 1.3;
 	float edge = min(quad_half.x - abs(p.x), quad_half.y - abs(p.y));
 	float fade = smoothstep(0.0, pad, edge);
 	ALPHA = clamp(g * strength * fade * fade, 0.0, 1.0);
@@ -110,6 +123,9 @@ var _aimed := false
 var _taken := false
 var _t := 0.0
 var _pop := 0.0
+## Seconds the current aim has lasted (the glow's greeting), and since the panel was taken (the badge's).
+var _aim_t := 0.0
+var _badge_t := 0.0
 ## The strength last handed to the shader: written only when it changes (a badge shown for a whole game kept the material
 ## dirty every frame).
 var _sent_strength := -1.0
@@ -197,6 +213,9 @@ func is_lit() -> bool:
 func set_state(aimed: bool, taken: bool) -> void:
 	if taken and not _taken:
 		_pop = 1.0
+		_badge_t = 0.0
+	if aimed and not _aimed:
+		_aim_t = 0.0
 	_aimed = aimed
 	_taken = taken
 	set_process(true)
@@ -204,17 +223,29 @@ func set_state(aimed: bool, taken: bool) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_strength = move_toward(_strength, 1.0 if _aimed else 0.0, delta * FADE)
+	_aim_t += delta
+	_badge_t += delta
+	# Lit when an aim arrives at a panel nobody has taken, for GLOW_HOLD; then it fades away gently though the aim stays. A
+	# taken panel does not glow: the hand on it is playing.
+	var greeting := _aimed and not _taken and _aim_t < GLOW_HOLD
+	var rate := FADE if greeting or not _aimed or _taken else GLOW_LEAVE
+	_strength = move_toward(_strength, 1.0 if greeting else 0.0, delta * rate)
 	_pop = maxf(0.0, _pop - delta * 4.0)
 	if _strength != _sent_strength:
 		_sent_strength = _strength
 		_mat.set_shader_parameter("strength", _strength)
 	_quad.visible = _strength > 0.001
-	_glyph.visible = _aimed or _taken
+	# The "1P" bounces over a free panel while it is aimed at; a taken one shows the small badge for BADGE_HOLD, then fades.
+	var bouncing := _aimed and not _taken
+	var badge_alpha := 1.0 - clampf((_badge_t - BADGE_HOLD) / BADGE_FADE, 0.0, 1.0) if _taken else 0.0
+	var alpha := maxf(_strength, LABEL_DIM) if bouncing else badge_alpha
+	_glyph.visible = alpha > 0.001
 	if _glyph.visible:
+		_glyph.modulate.a = alpha
+		_glyph.outline_modulate.a = 0.9 * alpha
 		var rise := BADGE_RISE
 		var scale_v := Vector3.ONE * BADGE_SCALE
-		if _aimed:
+		if bouncing:
 			# A ball's bounce: fast off the floor, slow at the top, squashed for a moment where it lands.
 			var h := absf(sin(_t * PI * BOUNCE_HZ))
 			var squash := 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.3, h))
