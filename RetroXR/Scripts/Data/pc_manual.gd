@@ -1,0 +1,112 @@
+## PcManual — the PC Building Manual: a short PDF written by the game itself (SimplePdf), so there is no file to ship, license or keep in
+## step with the parts. It is made into `user://manuals/` the first time it is asked for (and again when its text changed), and spawned as an
+## ordinary PDFBook. The words are RetroXR's own; the figures it quotes are the catalog's (PcPartCatalog).
+class_name PcManual
+extends RefCounted
+
+const FILE_NAME := "PC Building Manual.pdf"
+const FOLDER := "user://manuals/"
+const TOKEN := "pc_manual"
+const TITLE := "RETRO XR PC Tower - Builder's Manual"
+
+
+## The pages: each an Array of blocks [kind, text]; kind "h1" / "h2" / "p" / "b" (bullet) / "n" (numbered) / "box" / "figure" / "gap".
+static func pages() -> Array:
+	return [
+		[
+			["title", "RETRO XR PC Tower"],
+			["sub", "Builder's Manual"],
+			["gap", ""],
+			["p", "This tower comes open. Nothing in it is painted on: the motherboard, the processor, the memory, the cards, the drives and the hard disks are parts you can pick up, put in and take out, and the machine runs on what is in it."],
+			["h2", "Two ways to run it"],
+			["box", "WITHOUT a hard disk - direct emulation. Put a floppy or a disc in and the PC starts it directly, the way a games console does. This is how every PC is spawned, and it is the right way to play a DOS or Windows game."],
+			["box", "WITH a hard disk - a real PC. An operating system is installed on the disk and stays there, as on the real thing. Slower to set up, and it is the realistic experience."],
+			["p", "Spawned PCs come without a hard disk. Put one in when you want a real PC; take it out to go back."],
+		],
+		[
+			["h1", "What you need"],
+			["p", "A PC will not start until it has the parts below. The screen says which one is missing when you press the power button."],
+			["h2", "Always"],
+			["b", "A motherboard. It decides which processors, which memory and how many cards fit."],
+			["b", "A processor that fits the board: a 486 board takes 386 and 486 processors; the Slot 1 board takes the Pentium II and III cartridges."],
+			["b", "Memory of the board's kind: SIMM sticks for the 486 board, DIMM sticks for the later one."],
+			["b", "A video card. Its VGA socket is where the monitor's cable goes."],
+			["h2", "To start something"],
+			["b", "A floppy drive (3.5 or 5.25 inch) or a CD-ROM drive for what you put in it, or a hard disk with an installed system."],
+			["h2", "If you like"],
+			["b", "A sound card (the green jack is its line out), a 3dfx Voodoo card for the games that use one, a second drive in the spare bay, a second hard disk."],
+		],
+		[
+			["h1", "Putting it together"],
+			["n", "Take the side panel off: grab it and pull. While it is on, nothing inside can be touched."],
+			["n", "Stand the motherboard against the back wall of the case, its components facing the open side."],
+			["n", "Press the processor into its socket on the board, then the memory into its slots."],
+			["n", "Put the cards in the slots at the bottom of the board. A card brings its sockets with it: the case's back panel shows a connector only while the card that has it is in."],
+			["n", "Slide the drives in at the front: the CD-ROM at the top, the 5.25 inch floppy under it, then a spare bay for a second CD-ROM or floppy drive, and the 3.5 inch floppy lower down."],
+			["n", "Hard disks go in the two bays at the bottom. The power supply is the black block at the back; it cannot be taken out."],
+			["n", "Put the side panel back."],
+			["n", "Plug the monitor's cable into the video card's VGA socket, the keyboard and the mouse into the board's PS/2 sockets, and the mains lead into the inlet at the back."],
+			["n", "Put a floppy or a disc in its drive and press the power button."],
+			["figure", "case"],
+		],
+		[
+			["h1", "Without a hard disk"],
+			["p", "The PC runs what you put in it. The BIOS screen says so:"],
+			["mono", "Hard disk not found, booting <name> directly"],
+			["p", "Use this for games. A DOS game on a floppy image, a disc image of a Windows game, an archive in the PC's folder: it starts straight away, and nothing is written to a disk."],
+			["h1", "With a hard disk"],
+			["p", "The disk is one file, kept in the PC Disks folder of your data folder, so it survives taking the disk out of the case and putting it in another PC. The BIOS screen says:"],
+			["mono", "Hard disk <name> found. Booting in normal mode"],
+			["n", "Put in a hard disk, and the floppy or the disc you install from."],
+			["n", "Start the PC. In the menu of the emulator choose to boot and install a new operating system, and follow the installer as on a real PC."],
+			["n", "From then on choose to run the installed operating system. What you install stays on the disk."],
+			["p", "A second hard disk can go in the other bay; the emulator lists every disk in it when you choose what to run."],
+			["box", "To play without installing anything, take the hard disk out: that is direct emulation again."],
+		],
+		[
+			["h1", "The BIOS screen and the sounds"],
+			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. A short beep, the whirr of the fan and the drive that reads your floppy or disc come with it. The fan hums at a low level for as long as the PC is on."],
+			["h2", "Keyboard and mouse"],
+			["b", "Every key and every mouse button is heard when it goes down; the space bar sounds different."],
+			["b", "On a desktop, grabbing the keyboard or the mouse gives the PC your real keyboard and mouse. Hold F3 (the ring fills) or press Ctrl and Alt together to let go."],
+			["b", "In a headset, or on a Steam Deck, the on-screen keyboard comes up while you are typing."],
+			["h2", "If it will not start"],
+			["b", "The message names the missing part: a processor, memory, a video card or the motherboard."],
+			["b", "A floppy or a disc is refused when the drive for it is not in the case."],
+			["b", "The side panel being on does not stop it running, but you cannot touch the parts until it is off."],
+		],
+	]
+
+
+static func text_of_blocks() -> String:
+	var out := PackedStringArray()
+	for page: Array in pages():
+		for block: Array in page:
+			out.append(str(block[1]))
+	return "\n".join(out)
+
+
+## The PDF's bytes.
+static func build() -> PackedByteArray:
+	var pdf := SimplePdf.new()
+	pdf.title = TITLE
+	for page: Array in pages():
+		pdf.add_page(page)
+	return pdf.to_bytes()
+
+
+## The file the spawn menu opens: written into user://manuals/ when it is not there or is not this build's text. Empty on a failure.
+static func ensure_file() -> String:
+	var path := FOLDER.path_join(FILE_NAME)
+	var bytes := build()
+	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == bytes:
+		return path
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FOLDER))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_error("[PcManual] could not write %s (error %d)" % [path, FileAccess.get_open_error()])
+		return ""
+	f.store_buffer(bytes)
+	f.close()
+	print("[PcManual] wrote %s (%d bytes, %d pages)" % [path, bytes.size(), pages().size()])
+	return path
