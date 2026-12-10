@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 56
+const EXPECTED_CASES := 62
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const SCRATCH := "user://pc_boot_tests"
 const MIB := 1024 * 1024
@@ -128,6 +128,16 @@ func _group_files() -> void:
 	_eq(stub.get_file(), "RetroXR PC Boot.zip", "files/the stub is named for RetroXR")
 	_ok(PcBoot.write_stub(stub) and FileAccess.file_exists(stub), "files/the stub is written")
 	_ok(_zip_text(stub, "README.TXT").begins_with("RetroXR PC"), "files/and is a zip the core can open, with its note in it")
+	# The stub's stamp is fixed: dosbox_pure names the machine's writable D: after a hash of the content's files' dates and times, and a
+	# stub stamped with the clock lost whatever was written there at the next run (a game installed on D:).
+	_eq(PcBoot._crc32("123456789".to_ascii_buffer(), 0), 0xCBF43926, "stub/the CRC is zlib's (the check value of the standard)")
+	_eq(PcBoot.virtual_disk_save_name(stub), "RetroXR PC Boot-C07F9BFC.sav", "stub/its virtual disk is the one the owner's D: was saved as")
+	var stub2 := d.path_join("again/RetroXR PC Boot.zip")
+	OS.delay_msec(2100)
+	_ok(PcBoot.write_stub(stub2), "stub/written again two seconds later")
+	_eq(FileAccess.get_file_as_bytes(stub2), FileAccess.get_file_as_bytes(stub), "stub/the same bytes: nothing of the clock is in it")
+	_eq(PcBoot.virtual_disk_save_name(stub2), PcBoot.virtual_disk_save_name(stub), "stub/so the same virtual disk, run after run")
+	_eq(PcBoot.virtual_disk_save_name(d.path_join("ok.vhd")), "", "stub/a file that is no zip has none")
 	var save := _dir("save")
 	_ok(PcBoot.write_autoboot(save, "3f9a12cd"), "files/the OS-boot save is written")
 	_eq(PcBoot.save_path(save).get_file(), "RetroXR PC Boot.pure.zip", "files/under the name the core reads for that content")
