@@ -63,10 +63,21 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("spawned")
 	add_to_group(GROUP)
+	if _kind == "cd":
+		picked_up.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
+		dropped.connect(func(_p: Variant) -> void: _dress_opening.call_deferred())
+		_dress_opening.call_deferred()
 	if not _kind.is_empty():
 		add_to_group(group_of_kind(_kind))
 		if PcPartCatalog.CARDS.has(_kind):
 			add_to_group(CARD_GROUP)
+
+
+## A CD-ROM's dark opening shows on the loose drive; seated in the case the tray's own plate shuts the bay.
+func _dress_opening() -> void:
+	var opening := find_child("Opening", true, false) as Node3D
+	if opening != null:
+		opening.visible = not (get_picked_up_by() is XRToolsSnapZone)
 
 
 func kind() -> String:
