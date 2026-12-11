@@ -317,6 +317,19 @@ Both with no texture uploads from the CPU, the sampled pictures and the thumbnai
 readback matching the host path's. Quest 3, pcsx2 Vulkan (Gauntlet, paced): 60 vs
 60 fps, readback 0.075 vs 0.258 ms, no uploads, the picture matching.
 
+More cores the same day (shared vs host copy; Quest legs unthrottled unless paced):
+
+| | fps | readback a frame |
+|---|---|---|
+| PPSSPP D3D11, Ace Combat X, desktop | 1570 vs 1219 | 0.013 vs 0.117 ms |
+| PPSSPP Vulkan, Ace Combat X, Quest 3 | 574 vs 517 | 0.037 vs 0.294 ms |
+| Azahar Vulkan, Ocarina of Time 3D (both screens, 400x480), Quest 3 | 374 vs 354 | 0.057 vs 0.290 ms |
+
+Every picture checked against the host path's. On desktop PPSSPP's and Azahar's
+Vulkan take the host path (Windows), both correct; melonDS DS renders in software
+(desktop and Quest, correct). Vita3K is untested: no Vita firmware or NoNpDrm game
+is on this machine any more (psvita.md's LittleBigPlanet run, 2026-12-02).
+
 **A shared frame carries the core's ALPHA**, which is whatever its renderer left
 there (a PS2's GS output is half alpha). The room's screens ignore it (the CRT
 shaders set `ALPHA` themselves; a StandardMaterial3D screen is opaque), but
