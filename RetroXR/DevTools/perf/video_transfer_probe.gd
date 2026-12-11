@@ -1,6 +1,8 @@
 ## Real-core transfer timing. Use an isolated --root containing cores/ and system/.
 ## Requires a real core/content and a GPU, so this is a tool rather than a test.
-## Optional: --seconds, --warmup, --save=<png> (the last frame shown), --api=<hw render>.
+## Optional: --seconds, --warmup, --save=<png> (the last frame shown), --api=<hw render>,
+## --extra=<core>|<rom> (more machines at once), --change-at=<s>:<key>=<value> (a core
+## option mid-run), --shots=<s>,... (sampled captures of every machine at those times).
 extends Node3D
 
 const CFG := "user://transfer.cfg"
@@ -66,57 +68,76 @@ func _ready() -> void:
 	var seconds := maxf(float(args.get("seconds", 15.0)), 1.0)
 	var warmup := maxf(float(args.get("warmup", 5.0)), 0.0)
 	get_tree().create_timer(seconds + warmup + 60.0).timeout.connect(func() -> void: get_tree().quit(1))
-	_lib = Libretro.new()
-	add_child(_lib)
-	if not _lib.has_method("SetVideoTransferProfiling"):
-		push_error("[transfer] rebuild libretro-godot for transfer profiling")
-		get_tree().quit(1)
-		return
-	_lib.content_load_failed.connect(func(reason: String) -> void: _failed = reason)
+	# --extra=<core>|<rom> (repeatable): more machines in the same process, each
+	# on its own screen, as a room runs them. Machine 0 is --core/--rom.
+	var specs: Array = [[core, rom]]
+	for raw: String in lines:
+		var a := raw.strip_edges()
+		if a.begins_with("--extra="):
+			var spec := a.trim_prefix("--extra=")
+			specs.append([spec.get_slice("|", 0), spec.substr(spec.find("|") + 1)])
 	var camera := Camera3D.new()
 	add_child(camera)
-	var screen := MeshInstance3D.new()
-	screen.mesh = QuadMesh.new()
-	screen.position.z = -2.0
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	screen.material_override = material
-	add_child(screen)
-	_lib.StartContent(root_dir, core, rom)
-	await get_tree().create_timer(warmup).timeout
-	_lib.call("SetVideoTransferProfiling", true)
-	var first_frame := _lib.GetFrameCount()
-	var started := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - started < seconds * 1000.0 and _failed.is_empty():
-		material.albedo_texture = _lib.GetVideoTexture()
-		await get_tree().process_frame
-	_lib.call("SetVideoTransferProfiling", false)
-	# --save-sampled=<png>: the frame as a display SAMPLES it -- drawn into a
-	# viewport and read back from there, not through the texture's own
-	# get_image() (a shared-ring Texture2DRD reads back through another path).
+	var machines: Array[Dictionary] = []
+	for i in specs.size():
+		var lib := Libretro.new()
+		add_child(lib)
+		if not lib.has_method("SetVideoTransferProfiling"):
+			push_error("[transfer] rebuild libretro-godot for transfer profiling")
+			get_tree().quit(1)
+			return
+		var m := {"lib": lib, "core": str(specs[i][0]), "rom": str(specs[i][1]), "failed": ""}
+		lib.content_load_failed.connect(func(reason: String) -> void: m["failed"] = reason)
+		var screen := MeshInstance3D.new()
+		screen.mesh = QuadMesh.new()
+		screen.position = Vector3(-1.2 * (specs.size() - 1) / 2.0 + 1.2 * i, 0.0, -2.0 - 0.3 * specs.size())
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		screen.material_override = material
+		add_child(screen)
+		m["material"] = material
+		machines.append(m)
+		lib.StartContent(root_dir, m["core"], m["rom"])
+		print("[transfer] machine %d: %s %s" % [i, m["core"], m["rom"]])
+	_lib = machines[0]["lib"]
+	# --change-at=<s>:<key>=<value>: a core option on machine 0 that many seconds
+	# into the measurement, e.g. ppsspp_internal_resolution=960x544 (a frame of a
+	# new size mid-game). --shots=<s>[,<s>...]: sampled captures of every machine
+	# at those times, <save-sampled prefix>_m<i>_<s>s.png.
+	var change := str(args.get("change-at", ""))
+	var change_at := float(change.get_slice(":", 0)) if not change.is_empty() else -1.0
+	var change_kv := change.substr(change.find(":") + 1) if not change.is_empty() else ""
+	var shots: Array[float] = []
+	for t: String in str(args.get("shots", "")).split(",", false):
+		shots.append(float(t))
 	var sampled_path := str(args.get("save-sampled", ""))
+	await get_tree().create_timer(warmup).timeout
+	for m: Dictionary in machines:
+		m["lib"].call("SetVideoTransferProfiling", true)
+		m["first"] = m["lib"].GetFrameCount()
+	var started := Time.get_ticks_msec()
+	var changed := false
+	while Time.get_ticks_msec() - started < seconds * 1000.0:
+		var t := (Time.get_ticks_msec() - started) / 1000.0
+		for m: Dictionary in machines:
+			m["material"].albedo_texture = m["lib"].GetVideoTexture()
+		if not changed and change_at >= 0.0 and t >= change_at:
+			changed = true
+			_lib.SetCoreOption(change_kv.get_slice("=", 0), change_kv.substr(change_kv.find("=") + 1))
+			print("[transfer] at %.1fs set %s" % [t, change_kv])
+		if not shots.is_empty() and t >= shots[0]:
+			var at: float = shots.pop_front()
+			if not sampled_path.is_empty():
+				for i in machines.size():
+					await _capture_sampled(machines[i]["lib"],
+						sampled_path.get_basename() + "_m%d_%ds.png" % [i, int(at)])
+		await get_tree().process_frame
+	for m: Dictionary in machines:
+		m["lib"].call("SetVideoTransferProfiling", false)
 	if not sampled_path.is_empty():
-		var vtex: Texture2D = _lib.GetVideoTexture()
-		if vtex:
-			var sv := SubViewport.new()
-			sv.size = Vector2i(vtex.get_width(), vtex.get_height())
-			sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-			var rect := TextureRect.new()
-			rect.texture = vtex
-			rect.size = Vector2(sv.size)
-			# Opaque, as a set's glass shows it: a core's alpha is meaningless.
-			var opaque := ShaderMaterial.new()
-			opaque.shader = Shader.new()
-			opaque.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR.a = 1.0; }\n"
-			rect.material = opaque
-			sv.add_child(rect)
-			add_child(sv)
-			for i in 4:
-				rect.texture = _lib.GetVideoTexture()
-				await RenderingServer.frame_post_draw
-			sv.get_texture().get_image().save_png(sampled_path)
-			print("[transfer] saved sampled " + sampled_path + " from " + vtex.get_class())
-			sv.queue_free()
+		await _capture_sampled(_lib, sampled_path)
+		for i in range(1, machines.size()):
+			await _capture_sampled(machines[i]["lib"], sampled_path.get_basename() + "_m%d.png" % i)
 	# --save=<png>: the last frame shown, to check its orientation and colors.
 	var save_path := str(args.get("save", ""))
 	if not save_path.is_empty():
@@ -128,15 +149,49 @@ func _ready() -> void:
 			print("[transfer] saved " + save_path)
 		else:
 			print("[transfer] no image to save")
-	var stats: Dictionary = _lib.call("GetVideoTransferStats")
-	stats["core"] = core
-	stats["seconds"] = (Time.get_ticks_msec() - started) / 1000.0
-	stats["frames"] = _lib.GetFrameCount() - first_frame
-	stats["failure"] = _failed
-	print("[transfer] RESULT " + JSON.stringify(stats))
-	_lib.StopContent()
+	var all_ok := true
+	for i in machines.size():
+		var m: Dictionary = machines[i]
+		var stats: Dictionary = m["lib"].call("GetVideoTransferStats")
+		stats["core"] = m["core"]
+		stats["seconds"] = (Time.get_ticks_msec() - started) / 1000.0
+		stats["frames"] = m["lib"].GetFrameCount() - int(m["first"])
+		stats["failure"] = m["failed"]
+		stats["machine"] = i
+		print("[transfer] RESULT " + JSON.stringify(stats))
+		all_ok = all_ok and str(m["failed"]).is_empty()
+	for m: Dictionary in machines:
+		m["lib"].StopContent()
 	await get_tree().create_timer(2.0).timeout
-	get_tree().quit(0 if _failed.is_empty() and int(stats["texture_update"]["calls"]) > 0 else 1)
+	get_tree().quit(0 if all_ok else 1)
+
+
+## The frame as a display SAMPLES it -- drawn into a viewport and read back
+## from there, not through the texture's own get_image() (a shared-ring
+## Texture2DRD reads back through another path). Opaque, as a set's glass shows it.
+func _capture_sampled(lib: Libretro, path: String) -> void:
+	var vtex: Texture2D = lib.GetVideoTexture()
+	if vtex == null:
+		print("[transfer] nothing to capture for " + path)
+		return
+	var sv := SubViewport.new()
+	sv.size = Vector2i(vtex.get_width(), vtex.get_height())
+	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var rect := TextureRect.new()
+	rect.texture = vtex
+	rect.size = Vector2(sv.size)
+	var opaque := ShaderMaterial.new()
+	opaque.shader = Shader.new()
+	opaque.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR.a = 1.0; }\n"
+	rect.material = opaque
+	sv.add_child(rect)
+	add_child(sv)
+	for i in 4:
+		rect.texture = lib.GetVideoTexture()
+		await RenderingServer.frame_post_draw
+	sv.get_texture().get_image().save_png(path)
+	print("[transfer] saved sampled %s (%dx%d, %s)" % [path, vtex.get_width(), vtex.get_height(), vtex.get_class()])
+	sv.queue_free()
 
 
 ## --upload-bench=0,1,4: what Godot itself spends uploading an emulator-sized

@@ -365,10 +365,31 @@ measured), so `GetVideoImage()` (the savestate thumbnail) reads a slot back
 through `SharedFrameRing::ReadBack`, a GPU copy into a texture of Godot's own;
 while the ring is on screen it never falls back to the stale host-copied image.
 
-OWED: a resolution change mid-game on a Quest (the ring is retired and rebuilt;
-the code path has not run on device), netplay rollback (muted replays drop the
-slot in flight), several machines at once, the RetroXR room itself rather than
-the probe, and a headset look.
+**Resolution changes and several machines, measured (2026-12-11)**
+(`video_transfer_probe --extra=<core>|<rom> --change-at=<s>:<key>=<value> --shots=`):
+
+- Windows, four machines at once: flycast, PPSSPP and Dolphin on D3D11 (each its
+  own ring, no CPU uploads) and mupen64plus on GL (host path), every picture
+  right. PPSSPP's `ppsspp_internal_resolution` set to 960x544 mid-game retires its
+  480x270 ring and builds a 960x540 one; flycast's own frame changes in Quake III
+  (640x480 -> 640x238 -> 640x476) do the same, the other machines undisturbed.
+  The first run dropped three frames because `D3D11Context::WaitQuery` gave up
+  after a SPIN COUNT under that load (and a slot given up on stays busy): bounded
+  by time now (2 s).
+- Quest 3, three machines: PPSSPP and Dolphin on Vulkan, mupen64plus on GL, each
+  its own ring, no CPU uploads (426 / 120 / 373 fps unthrottled); PPSSPP's change
+  to 960x540 released, rebuilt, imported and retired in 30 ms, pictures right
+  before and after.
+- **flycast and Dolphin cannot run in one process on a Quest**: flycast's emulation
+  thread dies of SIGSEGV seconds in, with the shared ring off as well
+  (`XENU_NO_SHARED_FRAMES=1`): the two cores' fault-handler fastmem, as v12 fixed
+  for two copies of flycast on Windows. Open, and not the ring's.
+- A rebuilt hardware context (SET_SYSTEM_AV_INFO with a new base size) now
+  retires the producer's ring and forgets the request (`ReinitHwRenderContext`);
+  before, one rebuilt at the same size never asked again.
+
+OWED: netplay rollback (muted replays drop the slot in flight), the RetroXR room
+itself rather than the probe, and a headset look.
 
 **The rest of the readback path, looked at the same day:**
 
