@@ -849,6 +849,16 @@ func _book_hold() -> void:
 	_ok((pickup._hand_cam_basis * Vector3.BACK).dot(eye) > 0.999 and (pickup._hand_cam_basis * Vector3.UP).y > 0.9,
 		"book/its face is to the eye and its top edge up")
 
+	# A face read in the hand has no frame round it; a thing held as before keeps its outline.
+	var outline := PickableHighlight.new()
+	book.add_child(outline)
+	pickup._dim_held_outline()
+	_ok(pickup._dimmed == outline, "book/the outline round a face read in the hand is switched off")
+	pickup._hand_face_stamp = -1
+	pickup._dim_held_outline()
+	_ok(pickup._dimmed == null, "book/a thing with no face keeps its outline")
+	pickup._hand_face_stamp = 1
+
 	# What the screen says about the fit scales the distance (a book that fills too little comes nearer).
 	var z_before := -pickup._hand_point().z
 	pickup._hand_fit_gain = 0.5

@@ -220,6 +220,7 @@ const FIT_TOLERANCE := 0.03
 var _hand_fit_gain : float = 1.0
 var _hand_fit_pass : int = FIT_PASSES
 var _hand_fit_wait : int = 0
+var _hand_fit_logged : float = 0.0
 var _dimmed : PickableHighlight = null
 ## _held_highlight's answer, and the object it is for.
 var _highlight : PickableHighlight = null
@@ -917,7 +918,10 @@ func _refit_face() -> void:
 ## the view its four corners cover, and the distance is scaled to bring that to HAND_FIT_FRACTION. Logged, so a
 ## book that is not filling the view can be read from the log.
 func _measure_fit() -> void:
-	if _hand_fit_pass >= FIT_PASSES or _hold_blend < 1.0 or not is_instance_valid(_held_object):
+	if _hand_fit_pass >= FIT_PASSES:
+		_watch_fit()
+		return
+	if _hold_blend < 1.0 or not is_instance_valid(_held_object):
 		return
 	if not _hand_cam_basis.is_equal_approx(_hand_default_basis) or left_drag or _left_turning:
 		return
@@ -926,26 +930,11 @@ func _measure_fit() -> void:
 		return
 	_hand_fit_wait = 0
 	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	var seen_xy := _face_fill(cam)
+	if seen_xy.x < 0.0:
 		_hand_fit_pass = FIT_PASSES
 		return
-	var half := Vector3(_hand_focus_width, _hand_focus_height, 0.0) * 0.5
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	for sx in [-1.0, 1.0]:
-		for sy in [-1.0, 1.0]:
-			var corner := _held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0))
-			if cam.is_position_behind(corner):
-				print("[Desktop] %s fit: a corner of the face is behind the camera, not measured" % _held_object.name)
-				_hand_fit_pass = FIT_PASSES
-				return
-			var at := cam.unproject_position(corner)
-			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.y))
-			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.y))
-	var view := get_viewport().get_visible_rect().size
-	var seen_x := (hi.x - lo.x) / maxf(view.x, 1.0)
-	var seen_y := (hi.y - lo.y) / maxf(view.y, 1.0)
-	var seen := maxf(seen_x, seen_y)
+	var seen := maxf(seen_xy.x, seen_xy.y)
 	if seen < 0.01:
 		_hand_fit_pass = FIT_PASSES
 		return
@@ -954,16 +943,60 @@ func _measure_fit() -> void:
 	var drawn := visual_bounds(_held_object).size
 	print(("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f; "
 		+ "face %.2f x %.2f m, drawn %.2f x %.2f m, node scale %s") % [
-		_held_object.name, _hand_fit_pass, seen_x * 100.0, seen_y * 100.0, HAND_FIT_FRACTION * 100.0,
+		_held_object.name, _hand_fit_pass, seen_xy.x * 100.0, seen_xy.y * 100.0, HAND_FIT_FRACTION * 100.0,
 		-_hand_point().z, cam.fov, _hand_fit_gain, _hand_focus_width, _hand_focus_height, drawn.x, drawn.y,
 		str(_held_object.global_transform.basis.get_scale())])
+	_hand_fit_logged = seen
 	if absf(off - 1.0) <= FIT_TOLERANCE:
 		_hand_fit_pass = FIT_PASSES
 		return
 	_hand_fit_gain = clampf(_hand_fit_gain * off, 0.2, 5.0)
 	var piv := _hand_pivot.global_transform
-	_catch_from = Transform3D(piv.basis, piv * _hand_focus_local - piv.basis * _hand_focus_local)
+	_catch_from = Transform3D(piv.basis, piv.origin)
 	_hold_blend = 0.0
+
+
+## The share of the view a fitted face covers, as (x, y) of the width and the height: its four corners through the
+## camera. (-1, -1) when it cannot be told (no camera, a corner behind it).
+func _face_fill(cam: Camera3D) -> Vector2:
+	if cam == null or not is_instance_valid(_held_object):
+		return Vector2(-1.0, -1.0)
+	var half := Vector3(_hand_focus_width, _hand_focus_height, 0.0) * 0.5
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var corner := _held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0))
+			if cam.is_position_behind(corner):
+				return Vector2(-1.0, -1.0)
+			var at := cam.unproject_position(corner)
+			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.y))
+			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.y))
+	var view := get_viewport().get_visible_rect().size
+	return Vector2((hi.x - lo.x) / maxf(view.x, 1.0), (hi.y - lo.y) / maxf(view.y, 1.0))
+
+
+## Once fitted, the share is looked at twice a second and a change of more than 4 points is logged with where the
+## book is: a book that is fitted and then SHRINKS (reported 2026-12-12) is read from these lines.
+func _watch_fit() -> void:
+	if _hand_face_stamp == -1 or _hold_blend < 1.0 or not is_instance_valid(_held_object):
+		return
+	_hand_fit_wait += 1
+	if _hand_fit_wait < 30:
+		return
+	_hand_fit_wait = 0
+	var cam := get_viewport().get_camera_3d()
+	var fill := _face_fill(cam)
+	if fill.x < 0.0:
+		return
+	var seen := maxf(fill.x, fill.y)
+	if absf(seen - _hand_fit_logged) < 0.04:
+		return
+	_hand_fit_logged = seen
+	var to_obj := _held_object.global_transform * _hand_focus_local - global_position
+	print("[Desktop] %s fit drift: now fills %.0f%% x %.0f%%, %.2f m from the eye (the hold says %.2f), fov %.0f, gain %.2f, blend %.2f, hand_hold %s" % [
+		_held_object.name, fill.x * 100.0, fill.y * 100.0, to_obj.length(), -_hand_point().z, cam.fov,
+		_hand_fit_gain, _hold_blend, str(_hand_hold)])
 
 
 ## Put a caught object back as it was caught: orientation as first held, hand turned to where you
@@ -1627,9 +1660,13 @@ func _update_reticle_highlight() -> void:
 func _dim_held_outline() -> void:
 	var want: PickableHighlight = null
 	if _held_object != null and not get_viewport().use_xr:
-		var t := _resolve_interaction_target(false)
-		if t != null and t.is_valid() and t.can_activate and is_instance_valid(t.pointer_event_target):
+		if _hand_hold and _hand_face_stamp != -1:
+			# A book or comic read in the hand fills the view: its outline is a frame round the page.
 			want = _held_highlight()
+		else:
+			var t := _resolve_interaction_target(false)
+			if t != null and t.is_valid() and t.can_activate and is_instance_valid(t.pointer_event_target):
+				want = _held_highlight()
 	if want == _dimmed:
 		return
 	if is_instance_valid(_dimmed):
