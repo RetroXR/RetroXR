@@ -240,10 +240,13 @@ func _process(_delta: float) -> void:
 				Haptics.click(_trigger_ctrl, false, HAPTIC_KEY)
 			_trigger_ctrl = null
 		elif follow_roll:
+			PokeTip.engage(_trigger_ctrl)
 			_track_angle(_roll_at(_trigger_ctrl, _grab_raw_prev))
 		elif rim_drag:
+			PokeTip.engage(_trigger_ctrl)
 			_track_rim(PokeTip.tip_of(_trigger_ctrl))
 		else:
+			PokeTip.engage(_trigger_ctrl)
 			_track_world_point(PokeTip.tip_of(_trigger_ctrl))
 	elif not _pointer_held:
 		# Latch a hovering hand that pulls the trigger. A hand already holding
@@ -254,8 +257,11 @@ func _process(_delta: float) -> void:
 				continue
 			var id := ctrl.get_instance_id()
 			var tip: Vector3 = PokeTip.tip_of(ctrl)
-			if _rearmed.get(id, false) \
-					and _engage_distance(tip) <= engage_radius \
+			var on_cap := _engage_distance(tip) <= engage_radius
+			if on_cap:
+				# Its trigger is the knob's now, not its laser's (PokeTip.engage).
+				PokeTip.engage(ctrl)
+			if _rearmed.get(id, false) and on_cap \
 					and ctrl.get_float(TRIGGER_ACTION) > TRIGGER_ON:
 				_rearmed[id] = false
 				_trigger_ctrl = ctrl

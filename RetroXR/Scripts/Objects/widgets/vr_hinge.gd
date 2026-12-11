@@ -230,6 +230,7 @@ func _process(delta: float) -> void:
 				or _trigger_ctrl.get_float(_grab_action) < off:
 			_trigger_ctrl = null
 		else:
+			PokeTip.engage(_trigger_ctrl)
 			_track_world_point(PokeTip.tip_of(_trigger_ctrl))
 	elif near and not _pointer_held and _poke_ctrl == null and _can_engage():
 		# Not latched (and desktop isn't dragging): latch a hovering hand that
@@ -240,8 +241,11 @@ func _process(delta: float) -> void:
 				continue
 			var id := ctrl.get_instance_id()
 			var tip: Vector3 = PokeTip.tip_of(ctrl)
-			if _rearmed.get(id, false) \
-					and _tip_in_activation_region(tip) \
+			var on_lid := _tip_in_activation_region(tip)
+			if on_lid:
+				# Its trigger is the lid's now, not its laser's (PokeTip.engage).
+				PokeTip.engage(ctrl)
+			if _rearmed.get(id, false) and on_lid \
 					and ctrl.get_float(TRIGGER_ACTION) > TRIGGER_ON:
 				_rearmed[id] = false
 				_latch(ctrl, TRIGGER_ACTION, tip)
@@ -369,6 +373,7 @@ func _process_poke(delta: float) -> void:
 		return
 	_update_poke_rearm()
 	if _poke_ctrl != null:
+		PokeTip.engage(_poke_ctrl)
 		var tip := PokeTip.tip_of(_poke_ctrl)
 		var previous: Vector3 = _poke_prev_tips.get(_poke_ctrl.get_instance_id(), tip)
 		if _qualified_poke(_poke_ctrl):

@@ -230,6 +230,41 @@ static func _rehold_pending(ctrl: Node3D) -> bool:
 	return true
 
 
+## A hand whose fingertip is ON something it works directly: a page, a lid, a knob, a
+## button. Frame-scoped like a contact claim -- claimed every frame the tip is on it or
+## the thing is latched, and gone the frame after it stops -- so there is nothing to
+## release and nothing to leak.
+##
+## THE LASER OF AN ENGAGED HAND IS OFF (function_pointer.gd, `_hand_busy`). The trigger
+## that pinches a page or takes a lid is also that laser's press, and the laser sees no
+## Area3D, which is what every one of these is: it went through the thing under the
+## finger and pressed whatever stood behind it (2026-12-10: a page taken from a book on a
+## sofa sat the player down on the cushion). One press, one thing.
+##
+## A widget calls this from the same test that decides a fingertip is on it -- before the
+## trigger, not on it, since the laser's press arrives on the same pull. A contact claim
+## (`set_contact`, `claim_box_face`) counts as engaged too. `poke_engage_tests` fails on any
+## script that reads the trigger at a fingertip and does neither.
+static var _engaged: Dictionary = {}   # controller instance id -> process frame
+
+
+static func engage(ctrl: Node3D) -> void:
+	if ctrl != null:
+		_engaged[ctrl.get_instance_id()] = Engine.get_process_frames()
+
+
+## True when `ctrl`'s fingertip was on something this frame or the last (the order the
+## widgets and the laser run in within a frame is not fixed).
+static func is_engaged(ctrl: Node3D) -> bool:
+	if ctrl == null:
+		return false
+	var since := Engine.get_process_frames() - 1
+	if int(_engaged.get(ctrl.get_instance_id(), -2)) >= since:
+		return true
+	var tip := ctrl.get_node_or_null("PokeTip") as PokeTip
+	return tip != null and tip._claim_priority >= 0 and tip._claim_frame >= since
+
+
 ## Claim this frame's contact point for `ctrl`. Claims are frame-scoped and expire
 ## on their own, so a widget never has to release one — it simply stops claiming.
 ## A controller with no PokeTip node (desktop hands) is a silent no-op.

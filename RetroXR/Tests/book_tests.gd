@@ -640,8 +640,8 @@ func _test_saved_manual_follows_its_folder() -> void:
 ## VR: the trigger that pinches a page with the fingertip is also the laser's press,
 ## and the laser sees no Area3D, so it went through the book to whatever stood behind
 ## it. Reported: taking a page of a book on a sofa sat the player down on the cushion.
-## A hand on a page (its tip in the zone, or latched) has its laser off; off the page,
-## the laser comes back.
+## A hand on a page (its tip in the zone, or latched) is ENGAGED (PokeTip.engage), which
+## turns its laser off; off the page it is free. The laser's side: poke_engage_tests.
 func _test_a_finger_on_a_page_has_no_laser() -> void:
 	var zone := PageGrab.new()
 	var shape := CollisionShape3D.new()
@@ -661,13 +661,7 @@ func _test_a_finger_on_a_page_has_no_laser() -> void:
 	XRServer.add_tracker(tracker)
 	tracker.set_pose(&"default", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO,
 		XRPose.XR_TRACKING_CONFIDENCE_HIGH)
-	var laser := Node3D.new()
-	laser.name = "FunctionPointer"
-	var ray := RayCast3D.new()
-	ray.name = "RayCast"
-	laser.add_child(ray)
-	ctrl.add_child(laser)
-	var laser_on := func() -> bool: return laser.visible and ray.enabled
+	var free_hand := func() -> bool: return not PokeTip.is_engaged(ctrl)
 	var tip_at := func(world: Vector3) -> void:
 		origin.global_position = world + Vector3(0, 0, PokeTip.TIP_FORWARD)
 		PokeTip._cache_frame = -1
@@ -676,34 +670,34 @@ func _test_a_finger_on_a_page_has_no_laser() -> void:
 	await _settle()
 	zone.set_enabled(true)
 	await _settle()
-	_ok(laser_on.call(), "laser/a hand away from the page keeps its laser")
+	_ok(free_hand.call(), "laser/a hand away from the page keeps its laser")
 
 	tip_at.call(zone.global_position)
 	await _settle()
-	_ok(not laser_on.call(), "laser/a fingertip on the page turns its laser off")
+	_ok(not free_hand.call(), "laser/a fingertip on the page turns its laser off")
 
 	tracker.set_input(&"trigger", 1.0)
 	await _settle()
 	tip_at.call(zone.global_position + Vector3(0, 0.5, 0))
 	await _settle()
-	_ok(zone.held_by() == ctrl and not laser_on.call(),
+	_ok(zone.held_by() == ctrl and not free_hand.call(),
 		"laser/a hand dragging the page keeps it off, off the zone too")
 
 	tracker.set_input(&"trigger", 0.0)
 	await _settle()
-	_ok(zone.held_by() == null and laser_on.call(), "laser/let go off the page, the laser is back")
+	_ok(zone.held_by() == null and free_hand.call(), "laser/let go off the page, the laser is back")
 
 	tip_at.call(zone.global_position)
 	await _settle()
 	zone.set_enabled(false)
 	await _settle()
-	_ok(laser_on.call(), "laser/a page that goes away gives the laser back")
+	_ok(free_hand.call(), "laser/a page that goes away gives the laser back")
 
 	zone.set_enabled(true)
 	await _settle()
 	zone.free()
-	_ok(laser_on.call() and int(laser.get_meta("block_count", 0)) == 0,
-		"laser/a page freed under the finger gives the laser back")
+	await _settle()
+	_ok(free_hand.call(), "laser/a page freed under the finger gives the laser back")
 
 	XRServer.remove_tracker(tracker)
 	origin.free()

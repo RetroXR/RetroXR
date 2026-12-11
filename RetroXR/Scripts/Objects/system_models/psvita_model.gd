@@ -131,6 +131,7 @@ func _process(delta: float) -> void:
 
 
 ## Each holding hand's trigger is a finger on the rear pad.
+# poke-engage: exempt (only a hand HOLDING the Vita, whose laser its holder already blocks: VrPointerBlock)
 func _process_rear_triggers() -> void:
 	var held: Array[XRController3D] = []
 	var driver: Variant = VrHold.grab_driver(_host)

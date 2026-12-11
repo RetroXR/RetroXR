@@ -313,11 +313,16 @@ func _process_trigger_mode() -> void:
 			_engaged_ctrl = null
 			_trigger_pressed = false
 			_update_visual_state()
+		else:
+			PokeTip.engage(_engaged_ctrl)
 		_armed = _hovering_ctrl() != null
 		return
 
 	var ctrl := _hovering_ctrl()
 	_armed = ctrl != null
+	if ctrl != null:
+		# Its trigger is the button's now, not its laser's (PokeTip.engage).
+		PokeTip.engage(ctrl)
 	if ctrl == null or ctrl.get_float(TRIGGER_ACTION) <= TRIGGER_ON:
 		return
 	if not _rearmed.get(ctrl.get_instance_id(), false):

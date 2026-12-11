@@ -70,6 +70,29 @@ a VRButton whose `press_gate` keeps a fingertip to that key alone (`av-suite.md`
   the RETRO XR appliances fired twice in a headset (the set's POWER switched itself back off). A suite's poke must
   push THROUGH the key and hold there past `CONTACT_GRACE`, or it cannot see either fault (av-suite.md).
 
+## A hand on a control has no laser (`PokeTip.engage`, 2026-12-10)
+
+**One press, one thing.** The trigger that takes a control with the fingertip (a page, a lid, a knob, a
+slider, a drawer, a trigger-mode button) is also that hand's laser press, and the VR laser sees no Area3D,
+which is what every one of these is. It went straight through the control and pressed whatever stood behind:
+taking a page of a book on a sofa sat the player down on the cushion. The rule now lives in ONE place, the
+laser (`function_pointer.gd`'s LOCAL PATCH `_hand_busy`): a hand that is `PokeTip.is_engaged` neither presses
+nor shows its beam. A hand is engaged for the frame it is claimed and the next, so nothing is released and
+nothing leaks (unlike `VrPointerBlock`'s count, which stays for objects HELD in a fist).
+
+- **What engages a hand:** `PokeTip.engage(ctrl)`, or any contact claim (`set_contact`, `claim_box_face`).
+  A control calls it from the same test that decides the tip is ON it, BEFORE the trigger (the laser's press
+  comes on the same pull), and every frame it is latched, however far the hand roams. `PageGrab`, `VRHinge`
+  (trigger region, latched, finger-pushed), `VRKnob`, `VRSlider` and `VRDrawer` (trigger mode), `VRButton`
+  (trigger mode; its contact disc already claimed hover) do.
+- **A new control** that reads the trigger at a fingertip must do the same. `poke_engage_tests scan/` fails
+  on any script under `Scripts/` that reads the trigger and `PokeTip.tip_of` and claims nothing; a script
+  whose trigger only works while the thing is HELD says so with `# poke-engage: exempt (why)` (the Vita's
+  rear pad). The scan sees only that a claim EXISTS (the hinge passed it before this fix, through its
+  finger-push contact): `widget/` is the behavioural check, a case per control.
+- The desktop never had this: its resolver walks areas and bodies nearest first. Its cord grab did (a click
+  on the Datasette's door took the wire behind it), fixed in rope.md.
+
 ## Widgets out of reach sleep (PokeWake, 2026-11-04)
 
 `VRButton`, `VRSlider` and `VRKnob` each asked `PokeTip.any_tip_within` every frame,

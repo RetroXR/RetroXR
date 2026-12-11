@@ -370,12 +370,16 @@ func _process_trigger_mode() -> void:
 				or _engaged_ctrl.get_float(TRIGGER_ACTION) < TRIGGER_OFF:
 			_engaged_ctrl = null
 		else:
+			PokeTip.engage(_engaged_ctrl)
 			_track_world_point(PokeTip.tip_of(_engaged_ctrl))
 			_armed = true
 			return
 
 	var ctrl := _hovering_ctrl()
 	_armed = ctrl != null
+	if ctrl != null:
+		# Its trigger is this control's now, not its laser's (PokeTip.engage).
+		PokeTip.engage(ctrl)
 	if ctrl == null or ctrl.get_float(TRIGGER_ACTION) <= TRIGGER_ON:
 		return
 	if not _rearmed.get(ctrl.get_instance_id(), false):

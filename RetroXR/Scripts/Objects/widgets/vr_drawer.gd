@@ -311,11 +311,15 @@ func _process_trigger_mode() -> void:
 				or _engaged_ctrl.get_float(_grab_action) < off:
 			_engaged_ctrl = null
 		else:
+			PokeTip.engage(_engaged_ctrl)
 			_track_world_point(PokeTip.tip_of(_engaged_ctrl))
 			_armed = true
 			return
 	var ctrl := _hovering_ctrl()
 	_armed = ctrl != null
+	if ctrl != null:
+		# Its trigger is this control's now, not its laser's (PokeTip.engage).
+		PokeTip.engage(ctrl)
 	if _armed != _armed_logged:
 		_armed_logged = _armed
 		print("[VRDrawer] %s: a fingertip %s the handle at %.2f" % [name, "is on" if _armed else "left", value])

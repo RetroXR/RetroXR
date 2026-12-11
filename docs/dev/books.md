@@ -771,10 +771,11 @@ The trigger that pinches a page (the fingertip in a `PageGrab` zone) is also the
 press, and the VR laser sees no Area3D: the zones, the `PointerArea` and the book's pick-up
 body (layer 3) are all invisible to it, so it went straight through the book and pressed what
 stood behind. Reported 2026-12-10: taking a page of a book lying on a sofa sat the player down
-on the cushion (`SeatTrigger`'s `LaserBody`). `PageGrab` now holds a `VrPointerBlock` on every
-hand whose tip is in the zone or that has the page latched, and gives it back when the tip
-leaves, the trigger lets go, the zone is switched off or freed (`book_tests laser/`). A headset
-run OWED. The desktop resolver walks areas and bodies nearest first, so it never had this.
+on the cushion (`SeatTrigger`'s `LaserBody`). `PageGrab` now ENGAGES every hand whose tip is
+in the zone or that has the page latched (`PokeTip.engage`, the rule every fingertip control
+follows: control-poke.md), and the laser of an engaged hand is off; the tip leaving, the
+trigger letting go, the zone switched off or freed gives it back (`book_tests laser/`). A
+headset run OWED. The desktop resolver walks areas and bodies nearest first, so it never had this.
 
 ### A page dragged with a pointer
 

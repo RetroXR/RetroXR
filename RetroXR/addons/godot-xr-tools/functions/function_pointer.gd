@@ -119,6 +119,10 @@ var _controller_right_node : XRController3D
 # The currently active controller
 var _active_controller : XRController3D
 
+# LOCAL PATCH (RetroXR): whether this hand's fingertip was on a control last frame
+# (PokeTip.is_engaged), to put the laser back the frame it leaves.
+var _hand_was_busy := false
+
 
 ## Add support for is_xr_class on XRTools classes
 func is_xr_class(xr_name:  String) -> bool:
@@ -224,11 +228,20 @@ func _process(delta):
 		_world_scale = new_world_scale
 		_update_y_offset()
 
+	# LOCAL PATCH (RetroXR): a hand whose fingertip is working a control (a page, a lid,
+	# a knob, a button: PokeTip.engage) has no laser. Its trigger is that control's, and
+	# the laser, which sees no Area3D, would press whatever is behind the control too.
+	var hand_busy := _hand_busy()
+	if hand_busy != _hand_was_busy:
+		_hand_was_busy = hand_busy
+		_update_pointer()
+
 	# Find the new pointer target
 	var new_target : Node3D
 	var new_at : Vector3
 	var suppress_area := $SuppressArea
 	if (enabled and
+		not hand_busy and
 		not $SuppressArea.has_overlapping_bodies() and
 		not $SuppressArea.has_overlapping_areas() and
 		$RayCast.is_colliding()):
@@ -239,6 +252,10 @@ func _process(delta):
 		else:
 			# Target is whatever the raycast is colliding with
 			new_target = $RayCast.get_collider()
+
+	if hand_busy:
+		$Laser.visible = false
+		$Target.visible = false
 
 	# If no current or previous collisions then skip
 	if not new_target and not last_target:
@@ -442,10 +459,23 @@ func _update_pointer() -> void:
 		_visible_hit(last_collided_at)
 	else:
 		_visible_miss()
+	# LOCAL PATCH (RetroXR): a busy hand's laser stays hidden (see _process).
+	if _hand_was_busy:
+		$Laser.visible = false
+		$Target.visible = false
+
+
+# LOCAL PATCH (RetroXR): see _process. True while this pointer's hand is on a control.
+func _hand_busy() -> bool:
+	var ctrl : XRController3D = _controller if _controller else _active_controller
+	return is_instance_valid(ctrl) and PokeTip.is_engaged(ctrl)
 
 
 # Pointer-activation button pressed handler
 func _button_pressed() -> void:
+	# LOCAL PATCH (RetroXR): the trigger is the control's under the fingertip, not the laser's.
+	if _hand_busy():
+		return
 	if $RayCast.is_colliding():
 		# Report pressed
 		target = $RayCast.get_collider()

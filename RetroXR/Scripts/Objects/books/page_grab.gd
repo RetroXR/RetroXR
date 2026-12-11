@@ -66,12 +66,6 @@ var _pointer: Node3D = null
 var drag_point: Callable = Callable()
 ## Off until the book has pages and a spread on this side to turn.
 var _enabled := false
-## The laser of a hand whose fingertip is on this page (in the zone, or latched)
-## is OFF. The trigger that pinches the page is also the laser's press, and the
-## laser sees no Area3D: it went straight through the book and pressed whatever
-## stood behind it -- a sofa cushion's seat trigger sat the player down as the
-## page was taken. A hand working the page directly is not pointing at anything.
-var _laser_block := VrPointerBlock.new()
 
 
 func _ready() -> void:
@@ -97,7 +91,6 @@ func set_enabled(on: bool) -> void:
 	_sync_shapes()
 	if not on:
 		_release()
-		_sync_laser_blocks()
 
 
 ## A zone that is off must not be in the way either. Ignoring pointer_event is
@@ -130,15 +123,10 @@ func is_hovering() -> bool:
 	return _enabled and not is_held() and (_pointer_hover or _hovering_ctrl() != null)
 
 
-func _exit_tree() -> void:
-	for ctrl in _controllers:
-		_laser_block.set_block(ctrl, false)
-
-
 func _process(_delta: float) -> void:
 	if not _enabled:
 		return
-	_sync_laser_blocks()
+	_engage_hands()
 
 	for ctrl in _controllers:
 		if ctrl != null and ctrl.get_float(TRIGGER_ACTION) < TRIGGER_OFF:
@@ -226,13 +214,13 @@ func _tip_in_zone(ctrl: XRController3D) -> bool:
 	return absf(local.x) <= reach.x and absf(local.y) <= reach.y and absf(local.z) <= reach.z
 
 
-## Block each hand's laser while its fingertip is on this page or has it latched
-## (see `_laser_block`); give it back the moment it leaves.
-func _sync_laser_blocks() -> void:
+## A hand with its fingertip on this page, or the page latched, is engaged: its laser
+## is off (PokeTip.engage). The trigger that pinches the page is the laser's press too,
+## and through the book it pressed what stood behind (a sofa's cushion sat the player down).
+func _engage_hands() -> void:
 	for ctrl in _controllers:
-		if not is_instance_valid(ctrl):
-			continue
-		_laser_block.set_block(ctrl, _enabled and (ctrl == _ctrl or _tip_in_zone(ctrl)))
+		if is_instance_valid(ctrl) and (ctrl == _ctrl or _tip_in_zone(ctrl)):
+			PokeTip.engage(ctrl)
 
 
 func _release() -> void:
