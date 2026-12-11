@@ -1193,6 +1193,11 @@ func get_forced_core_options() -> Dictionary:
 	return PcBuild.options(_build) if _problems.is_empty() else {}
 
 
+## The reset key restarts the whole machine: off, then on (the BIOS screen, the boot decision and the disks' staging all run again).
+func reset_is_power_cycle() -> bool:
+	return true
+
+
 ## The POST a machine with a part missing refuses to start with, "" when it is whole.
 func power_gap() -> String:
 	return PcBuild.post_message(_problems)
