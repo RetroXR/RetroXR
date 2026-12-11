@@ -26,6 +26,8 @@ const TUBE := {
 	"crt_glass_reflection": 0.35, "crt_glass_roughness": 0.12, "crt_glass_wear": 0.35, "crt_character": 0.35,
 }
 const MASK_PITCH_MM := 2.0
+## The player's look (set_crt_look), over TUBE.
+var _look: Dictionary = {}
 
 ## The visible glass in metres, width x height as the quad is seen from the front.
 @export var glass_size: Vector2 = Vector2(0.38, 0.285)
@@ -114,14 +116,36 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 ## monitor and a bank's wings. A scope's lens takes the brightness but never the
 ## scanlines: it is an eyepiece, not a tube.
 func set_look(p_scanlines: float, p_gain: float) -> void:
-	scanlines = p_scanlines
-	gain = p_gain
+	var look := _look.duplicate()
+	look["scanlines"] = p_scanlines
+	look["gain"] = p_gain
+	set_crt_look(look)
+
+
+## The whole of the Monitor tab (RetroSystemModelArcadeCabinet.screen_defaults' keys): `scanlines`, `gain`, `crt_enabled` and the
+## TV's crt_* tube settings, onto the monitor and a bank's wings; the lens takes `gain` only. Kept, so a tube built later wears it.
+func set_crt_look(look: Dictionary) -> void:
+	_look = look.duplicate()
+	scanlines = float(_look.get("scanlines", scanlines))
+	gain = float(_look.get("gain", gain))
 	for material: ShaderMaterial in [_material] + _wing_materials:
 		if material != null:
-			material.set_shader_parameter("crt_scanline_strength", scanlines)
-			material.set_shader_parameter("gain", gain)
+			_apply_look(material)
 	if _lens_material != null:
 		_lens_material.set_shader_parameter("gain", gain)
+
+
+## The look as uniforms. A save brings every number back as a float: the mask's mode is an int uniform and the filter a bool.
+func _apply_look(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("crt_scanline_strength", scanlines)
+	material.set_shader_parameter("gain", gain)
+	for key: String in _look:
+		if key == "crt_enabled":
+			material.set_shader_parameter(key, float(_look[key]) >= 0.5)
+		elif key == "crt_mask_mode":
+			material.set_shader_parameter(key, int(round(float(_look[key]))))
+		elif key.begins_with("crt_"):
+			material.set_shader_parameter(key, float(_look[key]))
 
 
 ## The tube shader of the quality tier in use (the mobile renderer's default is the fast one), as RetroTV.crt_shader().
@@ -134,8 +158,7 @@ func _tube_material() -> ShaderMaterial:
 	material.shader = crt_shader()
 	for key: String in TUBE:
 		material.set_shader_parameter(key, TUBE[key])
-	material.set_shader_parameter("crt_scanline_strength", scanlines)
-	material.set_shader_parameter("gain", gain)
+	_apply_look(material)
 	material.set_shader_parameter("crt_glass_wear_tex", RetroTV.GLASS_WEAR_TEXTURE)
 	# The shared wear map turned one of four ways, so two cabinets side by side do not wear the same smudges (TvDisplay does the same).
 	var variant := int(get_instance_id() % 4)

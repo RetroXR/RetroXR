@@ -5291,8 +5291,18 @@ func _group_monitor() -> void:
 	var sys := await _machine()
 	var model := sys.get_model() as RetroSystemModelArcadeCabinet
 	var keys := sys.get_screen_param_specs().map(func(sp: Dictionary) -> String: return str(sp["key"]))
-	_ok(keys == ["scanlines", "gain"] and sys.get_screen_settings_title() == "Monitor",
-		"monitor: a cabinet's menu offers Scanlines and Brightness on a Monitor tab (%s)" % str(keys))
+	_ok(keys == ["crt_enabled", "crt_mask_mode", "crt_mask_strength", "scanlines", "crt_beam_min", "crt_beam_max", "crt_gamma",
+			"crt_halation", "crt_curvature", "crt_grain", "crt_wiggle", "crt_vignette", "gain", "crt_glass_reflection",
+			"crt_glass_roughness", "crt_glass_wear", "crt_character"] and sys.get_screen_settings_title() == "Monitor",
+		"monitor: a cabinet's menu offers the TV's CRT rows on a Monitor tab (%s)" % str(keys))
+	var values := sys.get_screen_params()
+	var all_known := true
+	for spec: Dictionary in sys.get_screen_param_specs():
+		all_known = all_known and values.has(spec["key"])
+	for key: String in RetroSystemModelArcadeCabinet.TUBE_KEYS:
+		all_known = all_known and is_equal_approx(float(values[key]), float(ArcadeScreenModule.TUBE[key]))
+	_ok(all_known and int(values["crt_enabled"]) == 1,
+		"monitor: every row has a value, the tube's own to start with, and the filter is on")
 	_ok(sys.get_screen_param_overrides().is_empty(), "monitor: nothing is saved at the defaults")
 	sys.set_screen_param("scanlines", 0.7)
 	sys.set_screen_param("gain", 1.6)
@@ -5300,6 +5310,13 @@ func _group_monitor() -> void:
 	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("crt_scanline_strength")), 0.7)
 			and is_equal_approx(float(mat.get_shader_parameter("gain")), 1.6),
 		"monitor: a change reaches the monitor at once")
+	sys.set_screen_param("crt_glass_wear", 1.5)
+	sys.set_screen_param("crt_mask_mode", 3)
+	sys.set_screen_param("crt_enabled", 0)
+	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("crt_glass_wear")), 1.5)
+			and mat.get_shader_parameter("crt_mask_mode") == 3 and mat.get_shader_parameter("crt_enabled") == false,
+		"monitor: the TV's CRT rows reach the monitor too (wear %s, mask %s, filter %s)" % [mat.get_shader_parameter("crt_glass_wear"),
+			mat.get_shader_parameter("crt_mask_mode"), mat.get_shader_parameter("crt_enabled")])
 	_ok(mat != null and mat.shader == ArcadeScreenModule.crt_shader()
 			and is_equal_approx(float(mat.get_shader_parameter("crt_notch")), 0.0),
 		"monitor: the monitor is the TV's CRT tube, fed RGB (no chroma trap)")
@@ -5322,16 +5339,25 @@ func _group_monitor() -> void:
 	var wings: Array = screen.get("_wing_materials")
 	var wings_ok := wings.size() == 2
 	for w: ShaderMaterial in wings:
-		wings_ok = wings_ok and is_equal_approx(float(w.get_shader_parameter("crt_scanline_strength")), 0.7)
+		wings_ok = wings_ok and is_equal_approx(float(w.get_shader_parameter("crt_scanline_strength")), 0.7) \
+			and is_equal_approx(float(w.get_shader_parameter("crt_glass_wear")), 1.5) and w.get_shader_parameter("crt_enabled") == false
 	_ok(wings_ok, "monitor: a bank's wing monitors wear it too (%d wings)" % wings.size())
 	_raster_checks()
 	var saved := sys.get_screen_param_overrides()
-	_ok(saved.size() == 2, "monitor: only what was changed is saved (%s)" % str(saved))
+	_ok(saved.size() == 5, "monitor: only what was changed is saved (%s)" % str(saved))
 	var other := await _machine()
-	other.set_screen_params(saved)
+	# As a save reads back: every number a float.
+	var from_json := {}
+	for key: String in saved:
+		from_json[key] = float(saved[key])
+	other.set_screen_params(from_json)
 	mat = _monitor_material(other.get_model() as RetroSystemModelArcadeCabinet)
-	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("gain")), 1.6),
+	_ok(mat != null and is_equal_approx(float(mat.get_shader_parameter("gain")), 1.6)
+			and is_equal_approx(float(mat.get_shader_parameter("crt_glass_wear")), 1.5),
 		"monitor: a restored cabinet's monitor wears what was saved")
+	_ok(mat != null and mat.get_shader_parameter("crt_mask_mode") == 3 and mat.get_shader_parameter("crt_enabled") == false,
+		"monitor: a saved mask and filter switch come back as the shader's int and bool (%s, %s)" % [
+			mat.get_shader_parameter("crt_mask_mode"), mat.get_shader_parameter("crt_enabled")])
 
 
 func _monitor_material(model: RetroSystemModelArcadeCabinet) -> ShaderMaterial:

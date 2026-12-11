@@ -35,8 +35,7 @@ const SIZE_CENTER := Vector3(0.0, 0.90, 0.035)
 var _modules: Array[ArcadeModule] = []
 ## The monitor's look as the player set it (the machine menu's Monitor tab). Kept here,
 ## not on the screen module: a morph builds a new monitor, which is handed it again.
-var _screen_settings := ScreenSettings.new(
-	{"scanlines": SCREEN_SCANLINES, "gain": SCREEN_GAIN}, "arcade cabinet")
+var _screen_settings := ScreenSettings.new(screen_defaults(), "arcade cabinet")
 ## ArcadeScreenModule's own defaults: the TV's scanline strength (the monitor is the TV's tube, arcade_crt.gdshader) and the glass's brightness.
 const SCREEN_SCANLINES := 0.6
 const SCREEN_GAIN := 1.1
@@ -1702,14 +1701,49 @@ func _light_marquee(on: bool) -> void:
 
 # ── The monitor's look (the machine menu's Monitor tab) ───────────────────────
 
-## The rows the machine menu's screen tab shows (see RetroSystemModelHandheld's).
+## The monitor's settings and what they start at: `scanlines` and `gain` (Brightness, as first saved), the CRT filter switch and
+## the TV's CRT tab's tube settings at ArcadeScreenModule.TUBE's values. The cabinet is the TV's tube (the owner, 2026-12-10:
+## "the arcade cabinets should show the crt filter effects sliders just like the tv does as they use it"). Left out, as they
+## do nothing here: the TV's Persistence (no phosphor accumulator on a cabinet), Composite blend and Smear (RGB input: 0),
+## and its own Brightness (`gain` is the monitor's).
+static func screen_defaults() -> Dictionary:
+	var out := {"scanlines": SCREEN_SCANLINES, "gain": SCREEN_GAIN, "crt_enabled": 1}
+	for key: String in TUBE_KEYS:
+		out[key] = ArcadeScreenModule.TUBE[key]
+	return out
+
+
+## The TV's CRT tab's tube rows a cabinet's Monitor tab offers too, with the TV's labels, ranges and steps (TVOptions2D).
+const TUBE_KEYS := ["crt_mask_mode", "crt_mask_strength", "crt_beam_min", "crt_beam_max", "crt_gamma", "crt_halation",
+	"crt_curvature", "crt_grain", "crt_wiggle", "crt_vignette", "crt_glass_reflection", "crt_glass_roughness",
+	"crt_glass_wear", "crt_character"]
+
+
+## The rows the machine menu's screen tab shows (see RetroSystemModelHandheld's), in the TV's CRT tab's order.
 func screen_param_specs() -> Array:
 	return [
-		{"key": "scanlines", "label": "Scanlines", "min": 0.0, "max": 1.0,
-			"step": 0.02, "fmt": "%.2f"},
-		{"key": "gain", "label": "Brightness", "min": 0.5, "max": 2.0,
-			"step": 0.05, "fmt": "%.2f"},
+		{"key": "crt_enabled", "label": "CRT filter", "options": [["On", 1], ["Off", 0]]},
+		{"key": "crt_mask_mode", "label": "RGB mask", "options": [["Off", 0], ["Grille", 1], ["Slot", 2], ["Shadow", 3]]},
+		_row("crt_mask_strength", "Mask strength", 0.0, 1.0, 0.05),
+		_row("scanlines", "Scanlines", 0.0, 1.0, 0.02),
+		_row("crt_beam_min", "Beam (dark)", 0.05, 0.5, 0.01),
+		_row("crt_beam_max", "Beam (bright)", 0.05, 0.8, 0.01),
+		_row("crt_gamma", "Tube gamma", 0.8, 1.4, 0.01),
+		_row("crt_halation", "Halation", 0.0, 0.5, 0.01),
+		_row("crt_curvature", "Extra curvature", 0.0, 0.3, 0.01),
+		_row("crt_grain", "Grain", 0.0, 1.0, 0.02),
+		_row("crt_wiggle", "Wiggle", 0.0, 0.2, 0.02),
+		_row("crt_vignette", "Vignette", 0.0, 1.0, 0.05),
+		_row("gain", "Brightness", 0.5, 2.0, 0.05),
+		_row("crt_glass_reflection", "Glass reflection", 0.0, 1.0, 0.05),
+		_row("crt_glass_roughness", "Glass roughness", 0.02, 0.6, 0.02),
+		_row("crt_glass_wear", "Glass wear", 0.0, 3.0, 0.05, "%.2f×"),
+		_row("crt_character", "CRT character", 0.0, 1.0, 0.05),
 	]
+
+
+static func _row(key: String, label: String, lo: float, hi: float, step: float, fmt := "%.2f") -> Dictionary:
+	return {"key": key, "label": label, "min": lo, "max": hi, "step": step, "fmt": fmt}
 
 
 func screen_settings_title() -> String:
@@ -1737,5 +1771,4 @@ func set_screen_params(values: Dictionary) -> void:
 func _apply_screen_look() -> void:
 	if _screen == null or not is_instance_valid(_screen):
 		return
-	var v := _screen_settings.values()
-	_screen.set_look(float(v["scanlines"]), float(v["gain"]))
+	_screen.set_crt_look(_screen_settings.values())
