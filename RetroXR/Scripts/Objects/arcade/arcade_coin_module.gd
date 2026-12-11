@@ -110,9 +110,11 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 	if _slot != null:
 		_scrape_voice.position = _slot.position
 		_voice.position = _slot.position + _slot.insert_dir.normalized() * 0.08
-		_slot.set_token(token_mesh(), null)
+		_deal(_slot)
 		_slot.clicked.connect(_on_slot_clicked)
-		_slot.coin_entered.connect(func(from: Transform3D) -> void: insert_coin_from(from, true, _slot.last_key))
+		_slot.coin_entered.connect(func(from: Transform3D) -> void:
+			insert_coin_from(from, true, _slot.last_key)
+			_deal(_slot))
 		_lamp = _slot.find_child("ButtonMesh", true, false) as MeshInstance3D
 	if _lamp != null and _lamp.mesh != null and _lamp.mesh.surface_get_material(0) is StandardMaterial3D:
 		# Its own copy: the blink is this door's, and the baked material is shared by every door.
@@ -183,9 +185,12 @@ func set_door_enabled(on: bool) -> void:
 ## instead; with no unit the plate is bare.
 func set_entry(unit: Node3D, seat: Transform3D, slit_length: float, move_slot: bool) -> void:
 	_has_entry = unit != null
+	_entry_kind = coin_kind_for(unit)
 	var s := _slot if _slot != null else find_child("CoinSlot", true, false) as ArcadeCoinSlot
 	if s == null:
 		return
+	# The coin a bare hand pinches, and a click with none in hand sends in, is the one this unit is set for.
+	_deal(s)
 	if move_slot:
 		if _slot_home.is_empty():
 			_slot_home = [s.transform, s.slot_long, s.slot_length]
@@ -206,6 +211,35 @@ func set_entry(unit: Node3D, seat: Transform3D, slit_length: float, move_slot: b
 
 ## Whether the door this module is set in is shut (ArcadeCabinetFromModel._coins_ride_doors): an open one's slot takes no coin.
 var _shut := true
+## The coin the seated unit is set for (ArcadeCoins kind; "" the token): what a bare hand is handed and a click with no coin in
+## hand sends in, each time one of its designs at random.
+var _entry_kind := ""
+
+
+## The coin a unit is set for: its kind; "" (the token) for the token or no unit.
+static func coin_kind_for(unit: Node3D) -> String:
+	var entry := unit as ArcadeCoinEntry
+	if entry == null or entry.coin_kind == ArcadeCoins.TOKEN or not ArcadeCoins.has_kind(entry.coin_kind):
+		return ""
+	return entry.coin_kind
+
+
+## A coin of the kind this slot is set for, in one of its designs at random (the owner, 2026-12-10: "when it spawns a us quarter
+## or a yen, it should choose a variant of the coin at random"); "" the token, which has one.
+func roll_coin_key() -> String:
+	if _entry_kind.is_empty():
+		return ""
+	var designs := ArcadeCoins.variants(_entry_kind)
+	var design := str((designs.pick_random() as Dictionary).get("id", "")) if not designs.is_empty() \
+		else str(ArcadeCoins.spec(_entry_kind).get("default", ""))
+	return ArcadeCoins.key(_entry_kind, design)
+
+
+## The slot's bare-hand coin dealt again: one of this slot's coin's designs at random.
+func _deal(s: ArcadeCoinSlot) -> void:
+	var coin_key := roll_coin_key()
+	s.set_token(ArcadeCoins.mesh_for(coin_key), null)
+	s.bare_key = coin_key
 
 
 func set_door_shut(shut: bool) -> void:
@@ -233,7 +267,7 @@ func door_enabled() -> bool:
 ## a little way out in front of the slot.
 func insert_coin() -> void:
 	if _slot == null or not is_inside_tree():
-		_land("")
+		_land(roll_coin_key())
 		return
 	var into := _slot.insert_dir_world()
 	var start := Transform3D(_slot.slot_basis(), _slot.mouth() - into * 0.25 + Vector3.UP * 0.05)
@@ -245,7 +279,7 @@ func insert_coin() -> void:
 		var at := cam.global_position.lerp(_slot.mouth(), FROM_VIEW_SHARE) + cb.x * FROM_VIEW.x + cb.y * FROM_VIEW.y
 		# Face to the camera at first, as if just let go.
 		start = Transform3D(Basis(cam.global_basis.x, -cam.global_basis.z, cam.global_basis.y), at)
-	insert_coin_from(start)
+	insert_coin_from(start, false, roll_coin_key())
 
 
 ## The slot clicked (the desktop reticle, a laser): the token in a hand it is showing at its mouth slides in from there (the

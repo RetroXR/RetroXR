@@ -29,8 +29,10 @@ func _ready() -> void:
 		_finish()
 		return
 	_fresh(sys, entries)
+	_hand_box(sys)
 	await _out_and_in(sys, entries)
 	await _set_all(entries)
+	await _hinged_door()
 	_saved(sys, entries)
 	sys = await _morph(sys, entries)
 	await _rebuild(sys)
@@ -103,6 +105,69 @@ func _fresh(sys: Node, entries: ArcadeCoinEntries) -> void:
 	_ok(absf(face.z - 0.006) < 0.001, "the unit seats on the plate's face", str(face))
 
 
+## A fingertip has a coin in a box IN FRONT of the slot's mouth, not in a ball round it that reached behind the door.
+func _hand_box(sys: Node) -> void:
+	var slot := _slot_of(_doors(sys)[0])
+	var out := -slot.insert_dir_world()
+	var sb := slot.slot_basis()
+	_ok(slot.in_hand_box(slot.mouth() + out * 0.10), "a fingertip 10 cm in front of the slot has a coin")
+	_ok(not slot.in_hand_box(slot.mouth() - out * 0.08), "one 8 cm behind the slot, inside the door, has none")
+	_ok(not slot.in_hand_box(slot.mouth() + out * 0.05 + sb.y * 0.10), "nor one 10 cm off to the side of it")
+	_eq(slot.bare_key, "", "a token slot hands a bare hand the token")
+
+
+## A coin door that swings on a hinge (a cabinet from a model): its unit is taken anywhere on it, from behind the door only;
+## the door's grip gives way to a hand reaching the unit; and the unit is on its seat in the frame the door turns.
+func _hinged_door() -> void:
+	var host := Node3D.new()
+	host.name = "HingedHost"
+	add_child(host)
+	host.position = Vector3(3, 1, 0)
+	var axis := Node3D.new()
+	host.add_child(axis)
+	var turn := Node3D.new()
+	turn.name = "DoorPivot"
+	axis.add_child(turn)
+	var hinge := VRHinge.new()
+	hinge.target = turn
+	hinge.max_deg = 100.0
+	hinge.grip_engages = true
+	turn.add_child(hinge)
+	var entries := ArcadeCoinEntries.on(host)
+	var zone := entries.build(0, turn, Transform3D(Basis.IDENTITY, Vector3(0.05, 0.12, 0.0)), null, false)
+	if zone.has_snapped_object():
+		var seeded := zone.picked_up_object
+		zone.drop_object()
+		seeded.queue_free()
+	var unit := ArcadeCoinEntry.build(ArcadeCoins.US_QUARTER)
+	add_child(unit)
+	unit.global_transform = zone.global_transform
+	zone.pick_up_object(unit)
+	await _wait(3)
+	_ok(ArcadeCoinEntries.door_hinge_of(zone) == hinge, "the unit's slot knows the door it rides")
+	var core := zone.reach_core
+	var middle := zone.global_transform * core.get_center()
+	_ok(core.size != Vector3.ZERO and zone.reaches(middle) >= 0.0,
+		"a hand on the mechanism's middle reaches the unit (%.0f mm behind its seat)" % (-core.get_center().z * 1000.0))
+	_ok(zone.reaches(zone.global_transform * Vector3(0, 0, 0.03)) < 0.0, "a hand in front of the door does not reach it through the door")
+	var ctrl := XRController3D.new()
+	add_child(ctrl)
+	ctrl.global_position = middle
+	_ok(hinge._grip_yields(ctrl), "the door's grip gives way to a hand reaching the unit")
+	ctrl.global_position = zone.global_transform * Vector3(0, 0, 0.2)
+	_ok(not hinge._grip_yields(ctrl), "and not to a hand away from it")
+	var seat_before := zone.global_position
+	hinge.call("_apply", 70.0, true)
+	_ok(zone.global_position.distance_to(seat_before) > 0.05, "the door's turn moves the unit's seat",
+		"%.1f mm" % (zone.global_position.distance_to(seat_before) * 1000.0))
+	var off := unit.global_position.distance_to(zone.global_position)
+	_ok(off < 0.0005, "the unit is on its seat the moment the door turns", "%.1f mm off" % (off * 1000.0))
+	ctrl.queue_free()
+	host.queue_free()
+	unit.queue_free()
+	await _wait(2)
+
+
 ## Taken out, the slot takes no coin; another put in is the slot's.
 func _out_and_in(_sys: Node, entries: ArcadeCoinEntries) -> void:
 	var zone := entries.slot(0)
@@ -131,9 +196,32 @@ func _set_all(entries: ArcadeCoinEntries) -> void:
 	await _wait(2)
 	_eq(entries.common_kind(), ArcadeCoins.JP_100_YEN, "the menu sets every slot for 100 yen")
 	_ok(not is_instance_valid(before) or before.is_queued_for_deletion(), "the units it replaced are gone")
+	var door := _doors(entries.get_parent())[0]
+	var slot := _slot_of(door)
+	_eq(ArcadeCoins.kind_of(slot.bare_key), ArcadeCoins.JP_100_YEN, "a 100 yen slot hands a bare hand a 100 yen coin")
+	_ok(slot.get("_held") != null and (slot.get("_held") as MeshInstance3D).mesh == ArcadeCoins.mesh_for(slot.bare_key),
+		"and it is that coin's model at the fingertip", slot.bare_key)
+	var designs := {}
+	for i in 60:
+		designs[door.roll_coin_key()] = true
+	var known := true
+	for k: String in designs:
+		known = known and ArcadeCoins.kind_of(k) == ArcadeCoins.JP_100_YEN \
+			and ArcadeCoins.variants(ArcadeCoins.JP_100_YEN).any(func(v: Dictionary) -> bool: return v["id"] == ArcadeCoins.variant_of(k))
+	_ok(designs.size() >= 2 and known, "each coin it hands is one of the 100 yen's designs at random", str(designs.keys()))
 	entries.set_all(ArcadeCoins.US_QUARTER)
 	await _wait(2)
 	_eq(entries.common_kind(), ArcadeCoins.US_QUARTER, "and then for quarters")
+	door = _doors(entries.get_parent())[0]
+	slot = _slot_of(door)
+	_eq(ArcadeCoins.kind_of(slot.bare_key), ArcadeCoins.US_QUARTER, "a quarter slot hands a bare hand a quarter")
+	var keys: Array = door.get("_keys")
+	var queued := keys.size()
+	door.insert_coin()
+	keys = door.get("_keys")
+	_ok(keys.size() == queued + 1 and ArcadeCoins.kind_of(str(keys.back())) == ArcadeCoins.US_QUARTER
+			and not ArcadeCoins.variant_of(str(keys.back())).is_empty(),
+		"a click with no coin in hand sends a quarter in at a quarter slot", str(keys))
 
 
 ## A save: the cabinet names each slot's unit, each unit its coin.

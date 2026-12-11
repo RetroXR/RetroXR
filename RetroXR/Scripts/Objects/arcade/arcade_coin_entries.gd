@@ -82,6 +82,7 @@ func build(index: int, parent: Node3D, seat: Transform3D, module: ArcadeCoinModu
 	_units.erase(index)
 	zone.has_picked_up.connect(_on_seated.bind(index, zone))
 	zone.has_dropped.connect(_on_unseated.bind(index, zone))
+	_hook_door(zone)
 	if module != null:
 		module.set_entry(null, Transform3D.IDENTITY, 0.0, move_slot)
 		if not module.door_toggled.is_connected(_on_door_toggled):
@@ -242,6 +243,7 @@ func _on_seated(what: Node3D, index: int, zone: XRToolsSnapZone) -> void:
 	if unit == null:
 		return
 	_units[index] = unit
+	_set_reach(zone, unit)
 	var module := _modules.get(index) as ArcadeCoinModule
 	if module != null and is_instance_valid(module):
 		module.set_entry(unit, zone.transform, ArcadeCoinEntry.SLIT_LENGTH, bool(zone.get_meta(&"move_slot", false)))
@@ -261,6 +263,66 @@ func _on_unseated(index: int, zone: XRToolsSnapZone) -> void:
 	var host := get_parent()
 	if host != null and host.is_queued_for_deletion():
 		unit.queue_free()
+
+
+## The door `zone` swings with (the VRHinge whose door is above it), if any: the unit follows it in the frame the door moves (the
+## grab driver follows a zone in physics steps, and a door turned by a hand each frame left the unit a step behind it: the owner,
+## 2026-12-10: "it seems to lag behind the door slightly"), and the door's grip yields to a hand reaching the unit.
+func _hook_door(zone: XRToolsSnapZone) -> void:
+	var hinge := door_hinge_of(zone)
+	if hinge == null:
+		return
+	hinge.rotation_changed.connect(func(_deg: float) -> void: _follow(zone))
+	hinge.grip_yields.append(func(ctrl: XRController3D) -> bool: return hand_reaches(zone, ctrl))
+
+
+## The VRHinge whose door `zone` rides on, or null.
+static func door_hinge_of(zone: Node3D) -> VRHinge:
+	var at := zone.get_parent()
+	while at != null:
+		for child in at.get_children():
+			var hinge := child as VRHinge
+			if hinge != null and hinge.target != null and (hinge.target == zone or hinge.target.is_ancestor_of(zone)):
+				return hinge
+		at = at.get_parent()
+	return null
+
+
+## The seated unit put where its zone is now.
+static func _follow(zone: XRToolsSnapZone) -> void:
+	if not is_instance_valid(zone):
+		return
+	var unit := zone.picked_up_object as XRToolsPickable
+	var driver := unit.get("_grab_driver") as XRToolsGrabDriver if unit != null else null
+	if driver != null and is_instance_valid(driver):
+		driver.snap_now()
+
+
+## Whether `ctrl`, a free hand, is reaching for the unit seated in `zone` (the zone's reach, from where the hand takes hold).
+static func hand_reaches(zone: XRToolsSnapZone, ctrl: XRController3D) -> bool:
+	if not is_instance_valid(zone) or not zone.enabled or not zone.has_snapped_object() or not is_instance_valid(ctrl):
+		return false
+	var pickup := ctrl.get_node_or_null("FunctionPickup") as Node3D
+	return zone.reaches((pickup if pickup != null else ctrl).global_position) >= 0.0
+
+
+## A hand takes a seated unit anywhere on it, not only within GRAB_DISTANCE of its seat on the door's back: the mechanism stands
+## ten centimetres behind that (the owner, 2026-12-10: "i can't seem to grab the coin mechanical thing"). Only from behind the
+## door's back (the seat's -Z), so never through a shut door.
+static func _set_reach(zone: XRToolsSnapZone, unit: ArcadeCoinEntry) -> void:
+	var col := unit.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col == null or not (col.shape is BoxShape3D):
+		return
+	var size := (col.shape as BoxShape3D).size
+	var core := AABB(col.position - size * 0.5, size)
+	var reach := core.grow(REACH_MARGIN)
+	reach.size.z = maxf(minf(reach.end.z, 0.0) - reach.position.z, 0.0)
+	zone.reach_core = core
+	zone.reach_box = reach
+
+
+## How far round a seated unit a hand still takes it (metres).
+const REACH_MARGIN := 0.04
 
 
 ## A door taken off the front (a game with fewer coin inputs): its unit goes out of sight and its slot takes none.

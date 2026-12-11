@@ -23,12 +23,24 @@ extends Area3D
 signal coin_entered(from: Transform3D)
 ## The coin that went in last (ArcadeCoins key; "" for the token a bare hand pinches): set before coin_entered.
 var last_key := ""
+## The coin a bare hand pinches here: the key of the coin the unit behind the slot is set for ("" the token), so a quarter's slot
+## hands a quarter (ArcadeCoinModule.set_entry; the owner, 2026-12-10: "the token should have the token come on your fingertip...
+## the us quarter shall have the quarter... same for the yen").
+var bare_key := ""
 ## A pointer pressed the slot.
 signal clicked
 
 const POINTABLE_LAYER := 1 << 20
-## A fingertip this close to the slot has a token in it (metres).
+## A fingertip this close to the slot has a token in it (metres): loose tokens near it are watched this far round.
 const REACH := 0.15
+## Where a fingertip has a token in it: a box IN FRONT of the slot's mouth, this far out of it, this far to either side of its
+## middle along the slot and across it, and only this far in behind the mouth (the push that takes the coin through). A ball
+## round the slot reached through the door, behind it (the owner, 2026-12-10: "should be a box in FRONT of the coin mechanism
+## slot, not a sphere around a point").
+const HAND_FRONT := 0.15
+const HAND_ALONG := 0.06
+const HAND_ACROSS := 0.06
+const HAND_BEHIND := 0.03
 ## Within this the token has turned to the slot's line.
 const ALIGN_NEAR := 0.05
 ## How far past the slot's ends, and to either side of its line, a token still goes in.
@@ -202,11 +214,14 @@ func _process(delta: float) -> void:
 	_refill = maxf(0.0, _refill - delta)
 	var slot_pos := global_position
 	var best: XRController3D = null
-	var best_d := REACH
+	var best_d := INF
 	for c in _controllers:
 		if not is_instance_valid(c) or not c.get_is_active() or not PokeTip.is_poking(c):
 			continue
-		var d := PokeTip.tip_of(c).distance_to(slot_pos)
+		var tip := PokeTip.tip_of(c)
+		if not in_hand_box(tip):
+			continue
+		var d := tip.distance_to(slot_pos)
 		if d < best_d:
 			best_d = d
 			best = c
@@ -227,8 +242,17 @@ func _process(delta: float) -> void:
 		_refill = REFILL_SECONDS
 		_hide_held()
 		Haptics.click(best, true, &"coin_slot")
-		last_key = ""
+		last_key = bare_key
 		coin_entered.emit(pose)
+
+
+## Whether a fingertip at `tip` (world) is where a hand has a token: in the box in front of the mouth (HAND_FRONT etc.).
+func in_hand_box(tip: Vector3) -> bool:
+	var rel := tip - mouth()
+	var out := -rel.dot(insert_dir_world())
+	var sb := slot_basis()
+	return out >= -HAND_BEHIND and out <= HAND_FRONT \
+		and absf(rel.dot(sb.x)) <= slot_length * 0.5 + HAND_ALONG and absf(rel.dot(sb.y)) <= HAND_ACROSS
 
 
 ## Where hand `id`'s token is now (`at`, world): true when it has just gone in, its centre crossing the mouth's plane going

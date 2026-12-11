@@ -113,6 +113,10 @@ const SYMBOL_FONT_PATH := "res://fonts/SymbolsNerdFont-Regular.ttf"
 ## clamshell handhelds — a closed DS is picked up BY its lid, and that has to keep
 ## working — so this is opt-in, one line in the model that wants it.
 @export var grip_engages: bool = false
+## With grip_engages: callables (controller -> bool) that say a free hand's grip is for something else here, which then
+## neither latches the hinge nor has its pickup muted. A coin door yields to a hand reaching the coin entry unit seated on its
+## back (ArcadeCoinEntries; the owner, 2026-12-10: "for vr i can't seem to grab the coin mechanical thing").
+var grip_yields: Array[Callable] = []
 ## Desktop: degrees the mouse wheel rolls the hinge per notch while held.
 @export var wheel_step_deg: float = 10.0
 ## Icon glyph height, roughly, in metres.
@@ -252,7 +256,7 @@ func _process(delta: float) -> void:
 				break
 			# The grip is judged on the box, not the sphere — see GRIP_BOX_MARGIN.
 			if grip_engages and _rearmed_grip.get(id, false) and _tip_in_grab_box(tip) \
-					and ctrl.get_float(GRIP_ACTION) > GRIP_ON:
+					and ctrl.get_float(GRIP_ACTION) > GRIP_ON and not _grip_yields(ctrl):
 				_rearmed_grip[id] = false
 				_latch(ctrl, GRIP_ACTION, tip)
 				break
@@ -874,7 +878,7 @@ func _sync_pickup_mutes() -> void:
 			if not is_instance_valid(ctrl) or not ctrl.get_is_active():
 				continue
 			if ctrl != _trigger_ctrl and not (PokeTip.is_poking(ctrl)
-					and _tip_in_grab_box(PokeTip.tip_of(ctrl))):
+					and _tip_in_grab_box(PokeTip.tip_of(ctrl)) and not _grip_yields(ctrl)):
 				continue
 			var pickup := ctrl.get_node_or_null("FunctionPickup")
 			if pickup != null:
@@ -885,6 +889,14 @@ func _sync_pickup_mutes() -> void:
 	for pickup in want:
 		pickup.set("enabled", false)
 	_muted_pickups = want
+
+
+## Whether `ctrl`'s grip is for something else here (grip_yields).
+func _grip_yields(ctrl: XRController3D) -> bool:
+	for c: Callable in grip_yields:
+		if c.is_valid() and bool(c.call(ctrl)):
+			return true
+	return false
 
 
 ## Hand every muted pickup back — a lid that leaves with its console must not take
