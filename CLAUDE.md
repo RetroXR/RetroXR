@@ -445,6 +445,9 @@ assembleDebug assembleRelease` in `extensions/qr-scanner-android/`, then copy
 - **Input is PUSHED per port from GDScript** (`SetJoypadState`, `SetJoypadExtraButtons`,
   mouse, keys, lightgun, pointer, sensors, `SetPortDevice`) — `InputHandler` never reads the
   global `Input`, which is what lets several machines and netplay replay coexist.
+- **A hardware core's frame never leaves the GPU on a Quest** (`SharedFrameRing`, performance.md "Frames that never
+  leave the GPU"): `GetVideoTexture()` is then a ring slot's `Texture2DRD`, a different object each frame (read it per
+  frame, never cache it), and its `get_image()` returns garbage: use `GetVideoImage()`. `XENU_NO_SHARED_FRAMES=1` is the A/B switch.
 - Android heap pointer tagging is switched off at extension load (`RegisterTypes.cpp`).
 - GDScript side: `Scenes/BootScene.tscn` is the main scene on every platform and defers
   into `SceneManager.boot_room()`; `Scripts/Objects/systems/system.gd` is the per-machine

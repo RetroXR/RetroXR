@@ -91,15 +91,38 @@ func _ready() -> void:
 		material.albedo_texture = _lib.GetVideoTexture()
 		await get_tree().process_frame
 	_lib.call("SetVideoTransferProfiling", false)
+	# --save-sampled=<png>: the frame as a display SAMPLES it -- drawn into a
+	# viewport and read back from there, not through the texture's own
+	# get_image() (a shared-ring Texture2DRD reads back through another path).
+	var sampled_path := str(args.get("save-sampled", ""))
+	if not sampled_path.is_empty():
+		var vtex: Texture2D = _lib.GetVideoTexture()
+		if vtex:
+			var sv := SubViewport.new()
+			sv.size = Vector2i(vtex.get_width(), vtex.get_height())
+			sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			var rect := TextureRect.new()
+			rect.texture = vtex
+			rect.size = Vector2(sv.size)
+			sv.add_child(rect)
+			add_child(sv)
+			for i in 4:
+				rect.texture = _lib.GetVideoTexture()
+				await RenderingServer.frame_post_draw
+			sv.get_texture().get_image().save_png(sampled_path)
+			print("[transfer] saved sampled " + sampled_path + " from " + vtex.get_class())
+			sv.queue_free()
 	# --save=<png>: the last frame shown, to check its orientation and colors.
 	var save_path := str(args.get("save", ""))
 	if not save_path.is_empty():
-		var tex: Texture2D = _lib.GetVideoTexture()
-		if tex:
-			tex.get_image().save_png(save_path)
+		# GetVideoImage: the CPU copy, or for a shared-ring frame the GPU copy
+		# it reads back (a savestate thumbnail's path).
+		var img: Image = _lib.GetVideoImage()
+		if img and not img.is_empty():
+			img.save_png(save_path)
 			print("[transfer] saved " + save_path)
 		else:
-			print("[transfer] no texture to save")
+			print("[transfer] no image to save")
 	var stats: Dictionary = _lib.call("GetVideoTransferStats")
 	stats["core"] = core
 	stats["seconds"] = (Time.get_ticks_msec() - started) / 1000.0

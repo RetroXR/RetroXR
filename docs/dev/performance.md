@@ -221,53 +221,85 @@ GET_PREFERRED_HW_RENDER answers. Not yet run: a GL core on Linux, a Vulkan
 core that renders through Dolphin's surface path, netplay rollback on a
 hardware core, and a headset look at a moving picture.
 
-### What is left of the frame's trip, and why zero-copy is not worth it yet (2026-12-11)
+### Frames that never leave the GPU: the shared frame ring (2026-12-11)
 
-Every hardware frame still goes GPU -> CPU -> GPU: copied into host memory,
-converted, and uploaded again through `ImageTexture.update`. Measured on a
-Quest 3, what that costs a running machine per frame:
+Before this, every hardware frame went GPU -> CPU -> GPU: copied into host
+memory, converted, and uploaded again through `ImageTexture.update`. Measured
+on a Quest 3 before the change, what that trip cost a running machine a frame:
+emulation thread map + convert 0.10-0.13 ms (`readback_copy`; flycast's NEON
+BGRA swizzle 0.108 ms, GLideN64's memcpy 0.105, so the conversion itself is
+free); main thread `update` call 0.02-0.03 ms; Godot's own upload about 0.04 ms
+of GPU and 0.01 ms of CPU an extra 640x480 frame
+(`video_transfer_probe --upload-bench=0,1,4`: 13.94 ms frames at 72 Hz with one
+upload a frame, 13.88 with four).
 
-- emulation thread, map + convert: 0.10-0.13 ms (`readback_copy`; flycast's
-  NEON BGRA swizzle 0.108 ms, GLideN64's plain memcpy 0.105 ms, so the
-  conversion itself is free and #8 below is moot);
-- main thread, the `update` call: 0.02-0.03 ms (`texture_update`);
-- Godot's own side, which that counter cannot see:
-  `video_transfer_probe --upload-bench=0,1,4` updates a 640x480 RGBA8
-  ImageTexture 0/1/4 times a frame and reads the viewport's measured render
-  times. Quest 3 at 72 Hz: frame 13.94 ms with one upload, 13.88 with four;
-  `update` 0.028 / 0.036 ms a frame; render GPU 2.10 / 2.22 ms (the 0-upload
-  leg overlapped startup and is not comparable). About 0.04 ms of GPU and
-  0.01 ms of CPU an extra upload.
+**Now, on a Quest, the frame is copied on the GPU into a texture Godot samples
+directly** (`SharedFrameRing`, libretro-godot):
 
-So about 0.2-0.3 ms a machine a frame, spread over two threads and the GPU,
-plus the one frame of latency the async readback added. Zero-copy (the core's
-image shared with Godot's device) would remove that, and is possible on a
-Quest: its Adreno 740 has `VK_KHR_external_memory_fd`,
-`VK_ANDROID_external_memory_android_hardware_buffer`,
-`VK_KHR_external_semaphore_fd` and `VK_KHR_external_fence_fd`
-(`adb shell cmd gpu vkjson`); Godot already enables external_memory_fd when
-offered; `RenderingDevice.get_driver_resource` gives the VkDevice and
-`texture_create_from_extension` wraps a VkImage into a `Texture2DRD`. What it
-would take:
+- **Godot's device owns the images.** `SharedFrameRing::Build` allocates 4
+  slots on GODOT's VkDevice (`RenderingDevice.get_driver_resource`) with memory
+  exportable as an opaque fd (`VK_KHR_external_memory_fd`, which Godot enables
+  when offered: the Quest's Adreno 740 has it), wraps each with
+  `texture_create_from_extension` in a `Texture2DRD`, and exports one fd per
+  slot. The images are R8G8B8A8_UNORM, MUTABLE with UNORM + sRGB listed (Godot
+  samples colour through an sRGB view), optimal tiling, dedicated allocations;
+  the producer's import must describe them identically.
+- **The producer imports them.** A Vulkan core's device
+  (`VulkanContext::ImportRing`; the device is created with the external-memory
+  extensions on all three negotiation paths, `s_AppendFrameSharingExtensions`)
+  copies (`vkCmdCopyImage`, RGBA8 UNORM/SRGB) or blits (BGRA8 UNORM, the 10-bit
+  UNORMs) the core's image into a free slot, ending in SHADER_READ_ONLY; other
+  formats (sRGB BGRA, SNORM) keep the host path, as a blit would decode an sRGB
+  image and darken it. A GL core (`GlReadback::ImportRing`,
+  `GL_EXT_memory_object_fd`, present on the Quest's GLES) blits FBO 0 into the
+  slot with a Y flip, so every slot is top-down.
+- **One frame later, as the async readback.** The fence of the copy is waited
+  a refresh later; then the slot is shown (`VideoHandler::ShowShared`, a
+  main-thread command) and `GetVideoTexture()` returns that slot's Texture2DRD,
+  a different object from frame to frame (callers re-read it every frame
+  already). A slot replaced on screen is free only once Godot has drawn
+  `frame_queue_size + 2` more frames; with none free the frame is not published
+  (an unthrottled core outruns the screen anyway).
+- **Threads.** The ring is built and freed on Godot's RENDER thread
+  (`SharedFrameRing::OnRenderThread`, through `call_on_render_thread`): a Quest
+  renders on a thread of its own as desktop does (`thread_model` 2; on the main
+  thread `is_on_render_thread()` is false, measured), and `RenderingDevice`
+  refuses every other thread. The savestate readback queues the same way and
+  waits with `RenderingServer.force_sync()`. Retired images go on a list freed
+  a few frames later from any machine's `_process`, never at once (Godot may
+  still be drawing with them). A retiring ring detaches its Texture2DRDs first,
+  or a material still holding one binds a freed texture ("not a valid
+  texture").
+- **When it is not used**, frames take the async host path as before: desktop
+  Windows (Godot's device has no `external_memory_fd`; the win32 handle type
+  would be an engine patch), D3D11/D3D12 cores, a rotated frame (a blit cannot
+  turn it), a Vulkan core whose device dropped the extensions (**flycast's own
+  `VkCreateDevice` ignores `required_device_extensions`**: a fork fix), GLES2,
+  and `XENU_NO_SHARED_FRAMES=1` (the A/B switch) or `XENU_SYNC_READBACK=1`.
+  `[SharedFrames]` lines say which.
 
-- a GPU copy (a `vkCmdBlitImage`, which also does the format conversion) on
-  the core's device into a ring of 3+ exportable images, imported into
-  Godot's device with `VkImportMemoryFdInfoKHR`; the core's device must be
-  created with external_memory_fd, which the negotiation wrapper can add;
-- an ENGINE PATCH: Godot tracks an imported texture's layout from UNDEFINED,
-  and its first barrier may discard what the other device wrote;
-- cross-device synchronization: the CPU fence wait the async readback
-  already does covers "written", but knowing when Godot has finished
-  SAMPLING an image needs its frames-in-flight or external semaphores (not
-  enabled in Godot);
-- GL cores (the Quest's mupen) a different route: AHardwareBuffer shared
-  through EGLImage, which needs Godot's device to enable the AHB extension
-  (another engine patch);
-- Windows a third: `VK_KHR_external_memory_win32`, also not enabled in Godot.
+Measured on the Quest 3 (`video_transfer_probe`, 20 s after warmup, shared vs
+`XENU_NO_SHARED_FRAMES=1`; texture uploads from the CPU: 0 vs one a frame):
 
-Three platform paths and two engine patches for ~0.25 ms a machine is not the
-next thing to do. Revisit if a room with several machines running shows the
-transfer in a profile, or if the frame of latency matters in a headset.
+| | fps | emulation-thread readback a frame |
+|---|---|---|
+| mupen64plus GLideN64, Ocarina of Time (two runs each) | 493-498 vs 399 | 0.22-0.25 vs 0.39 ms |
+| Dolphin Vulkan, Mario Kart: Double Dash!!, unthrottled | 185 vs 190 (CPU-bound; noise) | 0.05 vs 0.41 ms |
+| parallel-gx2 Vulkan, Nintendo Land, 1280x720, paced | 60 vs 60 | 0.06 vs 0.47 ms |
+
+For GLideN64 that is 292 fps (the blocking glReadPixels) -> 395 (async
+readback) -> 495 (shared ring). Every picture was checked the way a display
+SAMPLES it (`--save-sampled=`, the texture drawn into a viewport and read
+back): correct for all three. **`Texture2DRD.get_image()` on a ring slot is
+NOT**: it returns the image's memory in the wrong layout (diagonal stripes,
+measured), so `GetVideoImage()` (the savestate thumbnail) reads a slot back
+through `SharedFrameRing::ReadBack`, a GPU copy into a texture of Godot's own;
+while the ring is on screen it never falls back to the stale host-copied image.
+
+OWED: a resolution change mid-game on a Quest (the ring is retired and rebuilt;
+the code path has not run on device), netplay rollback (muted replays drop the
+slot in flight), several machines at once, the RetroXR room itself rather than
+the probe, and a headset look.
 
 **The rest of the readback path, looked at the same day:**
 

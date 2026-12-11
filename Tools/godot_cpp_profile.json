@@ -43,7 +43,11 @@
     "PhysicsServer3DRenderingServerHandler",
     "PhysicsShapeQueryParameters3D",
     "ProjectSettings",
+    "RDTextureFormat",
+    "RDTextureView",
     "RefCounted",
+    "RenderingDevice",
+    "RenderingServer",
     "ResourceFormatLoader",
     "ResourceLoader",
     "RigidBody3D",
@@ -54,6 +58,7 @@
     "StreamPeerGZIP",
     "StyleBox",
     "Texture2D",
+    "Texture2DRD",
     "Window",
     "World3D"
   ]
