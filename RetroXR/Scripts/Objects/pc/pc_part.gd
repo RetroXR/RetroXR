@@ -364,10 +364,11 @@ func options_choices() -> Array:
 		var items: Array = ["This disk's own image"]
 		for img: Variant in images:
 			items.append(str((img as Dictionary)["text"]))
-		rows.append({"caption": "Disk image", "items": items, "selected": 0,
+		rows.append({"caption": "Disk image", "kind": "dropdown", "items": items, "selected": 0,
 			"note": "Images no disk in this room holds (copied in, or left by a disk taken out). Pick one to put its system on this disk: a file not named like ours is renamed, never copied. The old image is kept and can be picked again."})
 	rows.append({
 		"caption": "Label from the operating system",
+		"kind": "toggle",
 		"items": ["On", "Off"],
 		"selected": 0 if disk_label_auto else 1,
 		"note": "On: the sticker takes the name Windows or DOS gives the disk. Off: it keeps what you write. The size is always shown.",

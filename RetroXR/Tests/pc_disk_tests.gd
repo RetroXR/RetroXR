@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 147
+const EXPECTED_CASES := 153
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -275,6 +275,29 @@ func _group_images() -> void:
 	dlg._armed = ""
 	_ok(FileAccess.file_exists(disks.path_join("bbbbbbbb.vhd")), "images/a tap whose arming lapsed removes nothing")
 	dlg.queue_free()
+	# The disk's menu draws the image row as a combo and the label row as a switch (the object's page, not a row of buttons).
+	var menu_rows: Array = part.options_choices()
+	_eq(str((menu_rows[0] as Dictionary).get("kind", "")), "dropdown", "images/the image row is a combo list")
+	_eq(str((menu_rows[menu_rows.size() - 1] as Dictionary).get("kind", "")), "toggle", "images/the label row is a switch")
+	var ui := ObjectOptions2D.new()
+	add_child(ui)
+	var said: Array = []
+	ui.choice_made.connect(func(row: int, item: int) -> void: said.append([row, item]))
+	ui.set_choices(menu_rows)
+	var drops := ui.find_children("*", "VRDropdown", true, false)
+	var switches := ui.find_children("*", "VRToggle", true, false)
+	_eq(drops.size(), 1, "images/the page has one combo")
+	_eq(switches.size(), 1, "images/and one switch")
+	if drops.size() == 1:
+		(drops[0] as VRDropdown).item_selected.emit(2)
+		_eq(said, [[0, 2]], "images/picking a list entry says its row and item")
+	if switches.size() == 1:
+		var sw := switches[0] as VRToggle
+		var was := sw.button_pressed
+		said.clear()
+		sw.toggled.emit(not was)
+		_eq(said, [[menu_rows.size() - 1, 1 if was else 0]], "images/the switch says item 0 for On and 1 for Off")
+	ui.free()
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────

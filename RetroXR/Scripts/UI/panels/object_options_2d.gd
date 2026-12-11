@@ -119,7 +119,8 @@ func set_info(rows: Array) -> void:
 
 
 ## Show `rows`, each one choice the object offers: a caption, a row of buttons
-## (`items`, the `selected` one down) and, if it has one, a `note` under them. A
+## (`items`, the `selected` one down) and, if it has one, a `note` under them. A row's `kind` picks
+## another widget: "toggle" (a switch for [On, Off]) or "dropdown" (a combo list of `items`). A
 ## press says which row and item (choice_made); the object's answer comes back
 ## as the next set_choices.
 func set_choices(rows: Array) -> void:
@@ -132,18 +133,41 @@ func set_choices(rows: Array) -> void:
 		var row: Dictionary = rows[r]
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
-		box.add_child(MenuStyle.label(str(row.get("caption", "")), 13, COLOR_CAPTION))
-		var buttons := MenuStyle.hbox(6)
-		var group := ButtonGroup.new()
 		var items: Array = row.get("items", [])
-		for i in items.size():
-			var b := MenuStyle.row_button(str(items[i]), 18, 0, 44, false)
-			b.toggle_mode = true
-			b.button_group = group
-			b.button_pressed = i == int(row.get("selected", -1))
-			b.pressed.connect(func() -> void: choice_made.emit(r, i))
-			buttons.add_child(b)
-		box.add_child(buttons)
+		match str(row.get("kind", "")):
+			"toggle":
+				# A switch, caption on the left: `items` are [On, Off] and `selected` the one showing, so a switch reports
+				# item 0 when it is turned on and item 1 when it is turned off.
+				var on := int(row.get("selected", 1)) == 0
+				var line := HBoxContainer.new()
+				line.add_theme_constant_override("separation", 8)
+				var cap := MenuStyle.label(str(row.get("caption", "")), 16, COLOR_INFO)
+				cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				line.add_child(cap)
+				line.add_child(VRToggle.create(on, func(now_on: bool) -> void: choice_made.emit(r, 0 if now_on else 1)))
+				box.add_child(line)
+			"dropdown":
+				# A combo: the list opens inline (a PopupMenu cannot be clicked inside a VR panel, vr_dropdown.gd) and a pick says
+				# its item's index. The item showing is `selected`.
+				var options: Array = []
+				for i in items.size():
+					options.append([str(items[i]), i])
+				var drop := VRDropdown.create(str(row.get("caption", "")), options, int(row.get("selected", 0)), 1, Vector2(220, 44), 16)
+				drop.item_selected.connect(func(id: Variant) -> void: choice_made.emit(r, int(id)))
+				box.add_child(drop)
+			_:
+				box.add_child(MenuStyle.label(str(row.get("caption", "")), 13, COLOR_CAPTION))
+				var buttons := MenuStyle.hbox(6)
+				var group := ButtonGroup.new()
+				for i in items.size():
+					var b := MenuStyle.row_button(str(items[i]), 18, 0, 44, false)
+					b.toggle_mode = true
+					b.button_group = group
+					b.button_pressed = i == int(row.get("selected", -1))
+					b.pressed.connect(func() -> void: choice_made.emit(r, i))
+					buttons.add_child(b)
+				box.add_child(buttons)
 		var note := str(row.get("note", ""))
 		if not note.is_empty():
 			var l := MenuStyle.label(note, 13, COLOR_CAPTION)
