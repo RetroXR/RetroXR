@@ -22,8 +22,94 @@ const ID_LENGTH := 8
 
 
 ## <data root>/pc_disks, through DataPaths so a relocated data root takes the disks with it.
+const COPY_BLOCK := 4 * 1024 * 1024
+## Tests: every move goes by copy, as it does between two filesystems.
+static var copy_only_moves := false
+## Tests: every move answers as it does for a file the core still holds open.
+static var held_moves := false
+
+
 static func disks_root() -> String:
 	return DataPaths.media_root(DISK_DIR)
+
+
+## Move a file, across filesystems if it has to. A rename is all a move needs where both folders are on one filesystem, and it is
+## the only way a 2 GB image changes folders in no time. On a Quest they are NOT: the disks live in the data root (/sdcard/Android/data,
+## where the Web File Manager reaches them) and the core's folder is internal storage, so the rename failed (EXDEV), the disk was never
+## put where the core looks, and the core showed its own menu with no system on it (2026-12-11, Windows 98 on a Quest). Then the file is
+## COPIED to its new name in blocks, the sizes are compared, and only then is the original removed: a move that never leaves the file
+## in two places for good and never half-written under its final name (the copy is made as `<to>.part` and renamed).
+## Returns OK or an Error; on a failure the original is untouched and no copy of it is left.
+## A file somebody still has OPEN (Windows will not rename one: the core writing its last blocks) is ERR_BUSY and is never copied: the
+## copy would miss what is still to be written. Godot gives both failures the same code, so the file is asked: one that will not take
+## another name in its own folder is held, whatever filesystem it was going to.
+## `copy_only` skips the rename (a suite cannot make two filesystems, so it goes straight to what a Quest does).
+static func move_file(from: String, to: String, copy_only := false) -> Error:
+	if FileAccess.file_exists(to):
+		return ERR_ALREADY_EXISTS
+	if held_moves:
+		return ERR_BUSY
+	var err := ERR_UNAVAILABLE if (copy_only or copy_only_moves) else DirAccess.rename_absolute(from, to)
+	if err == OK:
+		return OK
+	if not FileAccess.file_exists(from):
+		return ERR_FILE_NOT_FOUND
+	var held := _is_held(from)
+	if held != OK:
+		print("[PcDisk] %s is still held open (or cannot be renamed): not moved to %s now" % [from.get_file(), to.get_base_dir()])
+		return held
+	print("[PcDisk] %s cannot be renamed into %s (error %d): copying it across, then removing the original" % [from.get_file(), to.get_base_dir(), err])
+	var started := Time.get_ticks_msec()
+	var part := to + ".part"
+	var src := FileAccess.open(from, FileAccess.READ)
+	if src == null:
+		push_error("[PcDisk] cannot read %s (error %d)" % [from, FileAccess.get_open_error()])
+		return FileAccess.get_open_error()
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	var dst := FileAccess.open(part, FileAccess.WRITE)
+	if dst == null:
+		push_error("[PcDisk] cannot write %s (error %d)" % [part, FileAccess.get_open_error()])
+		return FileAccess.get_open_error()
+	var total := int(src.get_length())
+	var done := 0
+	while done < total:
+		var block := src.get_buffer(mini(COPY_BLOCK, total - done))
+		if block.is_empty():
+			break
+		dst.store_buffer(block)
+		done += block.size()
+	dst.flush()
+	var written := int(dst.get_length())
+	dst.close()
+	src.close()
+	if done != total or written != total:
+		push_error("[PcDisk] copy of %s stopped at %d of %d bytes (wrote %d): the original stays, the partial copy is removed" % [from.get_file(), done, total, written])
+		DirAccess.remove_absolute(part)
+		return ERR_FILE_CANT_WRITE
+	err = DirAccess.rename_absolute(part, to)
+	if err != OK:
+		push_error("[PcDisk] cannot name the copy %s (error %d)" % [to, err])
+		DirAccess.remove_absolute(part)
+		return err
+	err = DirAccess.remove_absolute(from)
+	if err != OK:
+		push_error("[PcDisk] copied %s but cannot remove the original (error %d): the copy is removed, the original stays" % [from.get_file(), err])
+		if DirAccess.remove_absolute(to) != OK:
+			push_error("[PcDisk] and the copy %s cannot be removed either: both stay" % to)
+		return err
+	print("[PcDisk] %s moved across filesystems: %d bytes in %d ms" % [to.get_file(), total, Time.get_ticks_msec() - started])
+	return OK
+
+
+## OK when nothing holds `path` open, ERR_BUSY when it will not take another name in its own folder.
+static func _is_held(path: String) -> Error:
+	var other := path + ".moving"
+	if DirAccess.rename_absolute(path, other) != OK:
+		return ERR_BUSY
+	if DirAccess.rename_absolute(other, path) != OK:
+		push_error("[PcDisk] %s was renamed to see whether it is held and cannot be named back: it is %s now" % [path, other])
+		return ERR_FILE_CANT_WRITE
+	return OK
 
 
 ## A new disk's id: eight hex digits, never in `taken`.
@@ -118,6 +204,83 @@ static func images_in(dir: String) -> PackedStringArray:
 	return out
 
 
+## The disk images in `dir` that no disk object holds: file names, sorted. An image named like ours (`<id>.vhd`, an id of eight hex
+## digits) is listed unless its id is in `claimed`; any OTHER `.vhd` (copied in from a core's own folder, or from somewhere else) is always
+## listed, since no disk can hold it before it is given an id (adopt_file). Images are never deleted by taking a disk out of a room, so
+## the files a taken-out disk leaves are here, and so are the ones copied from another installation.
+static func unclaimed(dir: String, claimed: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for f: String in DirAccess.get_files_at(dir):
+		if f.get_extension().to_lower() != "vhd" or f.begins_with("."):
+			continue
+		var id := f.get_basename()
+		if is_valid_id(id) and f == "%s.vhd" % id and claimed.has(id):
+			continue
+		out.append(f)
+	out.sort()
+	return out
+
+
+## The id of the image `file` of `dir` once a disk can hold it. An image already named `<id>.vhd` keeps its name; any other is RENAMED
+## (moved inside its folder, never copied) to a fresh id, which is why a disk's menu does this only when the player picks the image.
+## "" (logged) when the file is not there, is no `.vhd`, or the new name would overwrite something.
+static func adopt_file(dir: String, file: String, taken: Array = []) -> String:
+	if file != file.get_file() or file.get_extension().to_lower() != "vhd" or file.begins_with("."):
+		push_warning("[PcDisk] '%s' is not a disk image of %s" % [file, dir])
+		return ""
+	var path := dir.path_join(file)
+	if not FileAccess.file_exists(path):
+		push_warning("[PcDisk] image %s is not in %s" % [file, dir])
+		return ""
+	var own := file.get_basename()
+	if is_valid_id(own) and file == "%s.vhd" % own:
+		return own
+	var used: Array = taken.duplicate()
+	for f: String in DirAccess.get_files_at(dir):
+		used.append(f.get_basename())
+	var id := new_id(used)
+	var target := disk_path(dir, id)
+	if FileAccess.file_exists(target):
+		push_warning("[PcDisk] %s already exists: %s is not renamed" % [target, file])
+		return ""
+	var err := DirAccess.rename_absolute(path, target)
+	print("[PcDisk] image %s renamed to %s.vhd (%s)" % [file, id, "ok" if err == OK else "error %d" % err])
+	return id if err == OK else ""
+
+
+## Every `.vhd` in `dir` for the disk-images page: [{file, id, bytes, volume, holders}], sorted by file name. `id` is "" for a file not named
+## like one of ours (it cannot be given to a disk, only looked at and removed); `holders` are the names `holders[id]` gives (a disk object
+## of the room holding that image), empty for an image nothing holds.
+static func inventory(dir: String, holders: Dictionary) -> Array:
+	var out: Array = []
+	for f: String in DirAccess.get_files_at(dir):
+		if f.get_extension().to_lower() != "vhd":
+			continue
+		var id := f.get_basename()
+		if not (is_valid_id(id) and f == "%s.vhd" % id):
+			id = ""
+		var path := dir.path_join(f)
+		out.append({"file": f, "id": id, "bytes": virtual_size(path), "volume": PcVolumeLabel.read(path),
+			"holders": (holders.get(id, []) as Array).duplicate() if not id.is_empty() else []})
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return str(x["file"]) < str(y["file"]))
+	return out
+
+
+## Remove one image of the disks folder, for good (the page asks twice first). Only a `.vhd` file directly in `dir`: nothing outside
+## it, no path. True when it is gone.
+static func remove_image(dir: String, file: String) -> bool:
+	if file != file.get_file() or file.get_extension().to_lower() != "vhd" or file.begins_with("."):
+		push_warning("[PcDisk] refusing to remove '%s': not a disk image of %s" % [file, dir])
+		return false
+	var path := dir.path_join(file)
+	if not FileAccess.file_exists(path):
+		push_warning("[PcDisk] %s is not there to remove" % path)
+		return false
+	var err := DirAccess.remove_absolute(path)
+	print("[PcDisk] removed image %s (%s)" % [path, "ok" if err == OK else "error %d" % err])
+	return err == OK
+
+
 # ── a run ─────────────────────────────────────────────────────────────────────────────────
 
 ## Before a run: put each of `ids`' files into `system_dir` (the ones that exist), and say what the folder held before.
@@ -143,7 +306,7 @@ static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictiona
 			if DirAccess.rename_absolute(to, system_dir.path_join(aside)) != OK:
 				push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [to, id])
 				continue
-		var err := DirAccess.rename_absolute(from, to)
+		var err := move_file(from, to)
 		if err != OK:
 			push_error("[PcDisk] cannot move %s into %s (error %d): disk %s is not mounted this run" % [from, system_dir, err, id])
 			continue
@@ -179,7 +342,7 @@ static func stage_companion(system_dir: String, disks_dir: String, id: String, t
 			push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [target, id])
 			return false
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
-	var err := DirAccess.rename_absolute(from, target)
+	var err := move_file(from, target)
 	if err != OK:
 		push_error("[PcDisk] cannot move %s to %s (error %d): disk %s is not mounted this run" % [from, target, err, id])
 		return false
@@ -205,7 +368,7 @@ static func restore(system_dir: String, disks_dir: String, manifest: Dictionary)
 		if FileAccess.file_exists(to):
 			push_error("[PcDisk] %s already exists: disk %s stays where it is as %s" % [to, id, from])
 			continue
-		if DirAccess.rename_absolute(from, to) == OK:
+		if move_file(from, to) == OK:
 			back.append(id)
 			print("[PcDisk] disk %s home: %s" % [id, to])
 		else:
@@ -279,7 +442,7 @@ static func adopt_run(system_dir: String, disks_dir: String, manifest: Dictionar
 		if FileAccess.file_exists(to):
 			push_error("[PcDisk] %s already exists: the image %s the core made for disk %s stays in %s" % [to, from.get_file(), id, system_dir])
 			continue
-		if DirAccess.rename_absolute(from, to) != OK:
+		if move_file(from, to) != OK:
 			left.append(from.get_file())
 			kept.append(e)
 			continue
@@ -302,7 +465,7 @@ static func adopt(system_dir: String, disks_dir: String, blank_ids: Array, made:
 		if FileAccess.file_exists(to):
 			continue
 		var from := system_dir.path_join(made[i])
-		if DirAccess.rename_absolute(from, to) != OK:
+		if move_file(from, to) != OK:
 			push_error("[PcDisk] cannot adopt %s as disk %s (a file the core holds open?): left where it is" % [from, id])
 			continue
 		i += 1
