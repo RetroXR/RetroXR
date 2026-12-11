@@ -212,6 +212,20 @@ func _input_for_frame(f: int) -> int:
 		if f >= 3180 and f < 3420 and (f - 3180) % 30 < 6:
 			return 1 << 3
 		return 0
+	if script_name == "neogeo":
+		# MVS: a coin (SELECT) and START every 4 s through the boot, then A on a
+		# beat through character select into a fight, so the run crosses the
+		# sound driver reset a game start makes (KOF '98's YM2610 reset).
+		var b := 0
+		if f % 240 >= 0 and f % 240 < 8 and f < 1800:
+			b |= 1 << 2            # SELECT = coin
+		if f % 240 >= 60 and f % 240 < 70 and f < 1800:
+			b |= 1 << 3            # START
+		if f >= 900 and (f % 45) < 6:
+			b |= 1 << 8            # A
+		if f >= 1500 and (f % 70) < 20:
+			b |= 1 << 7            # RIGHT
+		return b
 	var btn := 0
 	if (f >= 180 and f < 195) or (f >= 300 and f < 320):
 		btn |= 1 << 3          # START
@@ -264,10 +278,10 @@ func _process(_delta: float) -> void:
 			_next_feed += 1
 	if dump_at >= 0 and not _dumping and _saved and cur == dump_at and not _selfloading:
 		_dumping = true
-		_lib.RequestSaveState()
+		_lib.RequestSaveState(NetplaySession.STATE_CONTEXT)
 	if _phase == "A" and not _saved and cur >= save_at:
 		_saved = true
-		_lib.RequestSaveState()
+		_lib.RequestSaveState(NetplaySession.STATE_CONTEXT)
 	elif _phase == "B" and cur >= END_AT + 30:
 		_finish()
 
@@ -280,7 +294,7 @@ func _on_crc(frame: int, crc: int) -> void:
 			_write_bundle()
 			_phase = "B_LOADING"
 			print("[spike] phase A done (%d checkpoints) — loading state @%d" % [_crc_a.size(), _state_frame])
-			_lib.RequestLoadState(_state_data, _state_frame)
+			_lib.RequestLoadState(_state_data, _state_frame, NetplaySession.STATE_CONTEXT)
 	elif _phase == "B":
 		_crc_b[frame] = crc
 		print("[crcB] %d %08x" % [frame, crc])
@@ -322,7 +336,7 @@ func _try_import() -> void:
 		print("[spike] NOTE: the two builds disagree about savestate size")
 	_phase = "B_LOADING"
 	_state_frame = _import_frame
-	_lib.RequestLoadState(_state_data, _import_frame)
+	_lib.RequestLoadState(_state_data, _import_frame, NetplaySession.STATE_CONTEXT)
 
 
 func _load_bundle(path: String) -> bool:
@@ -397,7 +411,7 @@ func _on_state_ready(data: PackedByteArray, frame: int) -> void:
 	_state_frame = frame
 	if selfload and _phase == "A":
 		_selfloading = true
-		_lib.RequestLoadState(data, frame)
+		_lib.RequestLoadState(data, frame, NetplaySession.STATE_CONTEXT)
 
 
 func _on_state_loaded(ok: bool) -> void:

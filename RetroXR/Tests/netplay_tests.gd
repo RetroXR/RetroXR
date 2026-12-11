@@ -1584,6 +1584,10 @@ func _test_join() -> void:
 	_ok(jsys.lib.loaded_state, "join/from the host's savestate rather than from boot")
 	_eq(jsys.lib.loaded_state_size, NetplaySession.STATE_CHUNK_SIZE * 2 + 123,
 		"join/a multi-chunk state arrives complete")
+	# RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY (3) at both ends: a core may lay a
+	# netplay state out differently (FBNeo), so a NORMAL load of it could fail.
+	_eq(w.host_sys.lib.save_context, 3, "join/the host writes the state as a netplay one")
+	_eq(jsys.lib.load_context, 3, "join/and the newcomer reads it as one")
 	_ok(jsys.lib.GetFrameCount() > 0, "join/at the frame the game had reached")
 	_ok(await _until(func() -> bool: return not w.host_np._join_paused),
 		"join/and the pipeline is running again for everyone")
@@ -2642,6 +2646,8 @@ class MockLib extends Node:
 	var desync := false
 	var loaded_state := false
 	var loaded_state_size := 0
+	var save_context := -1   # retro_savestate_context of the last RequestSaveState
+	var load_context := -1   # and of the last RequestLoadState
 	var save_fails := false
 	var save_hangs := false
 	var load_fails := false
@@ -2764,7 +2770,8 @@ class MockLib extends Node:
 		if _count % 60 == 0:
 			netplay_crc.emit(_count, (_acc ^ 0xABCDE) & 0x3FFFFFFF if desync else _acc)
 
-	func RequestSaveState() -> void:
+	func RequestSaveState(context: int = 0) -> void:
+		save_context = context
 		if save_hangs:
 			return
 		if save_fails:
@@ -2776,7 +2783,8 @@ class MockLib extends Node:
 			d.encode_s64(0, _acc)
 		savestate_ready.emit(d, _count)
 
-	func RequestLoadState(data: PackedByteArray, frame: int) -> void:
+	func RequestLoadState(data: PackedByteArray, frame: int, context: int = 0) -> void:
+		load_context = context
 		if load_hangs:
 			return
 		if load_fails:

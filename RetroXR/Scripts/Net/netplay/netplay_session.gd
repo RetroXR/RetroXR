@@ -31,6 +31,11 @@ const CH_NPINPUT := 2   # unreliable
 ## missing, refused or wedged fails ASYNCHRONOUSLY: this deadline is the only
 ## thing standing between that and a peer reporting itself ready with no core.
 const CORE_READY_MS := 10000
+## libretro's RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY (Libretro.SAVESTATE_CONTEXT_*):
+## every state a session sends is written and read in it, as RetroArch does, so a
+## core may lay it out for the wire (FBNeo trims it and switches hiscores off).
+## Both ends must agree: a state saved in one context may not load in another.
+const STATE_CONTEXT := 3
 const SEND_WINDOW := 5          # frames of redundancy per packet
 const UNRELIABLE_PAYLOAD_MAX := 1200 # stay below ENet's 1392-byte MTU with RPC overhead
 const STALL_MS := 100           # gate stall before a reliable re-request
@@ -786,7 +791,7 @@ func _poll_core_ready() -> void:
 			var state: PackedByteArray = PackedByteArray()
 			if i < _await_states.size():
 				state = _await_states[i]
-			lib.RequestLoadState(state, _await_state_frame)
+			lib.RequestLoadState(state, _await_state_frame, STATE_CONTEXT)
 		_await_states = []
 		_join_receive_deadline = _now() + JOIN_TIMEOUT_MS
 		join_state_progress.emit(1, "loading", 0, 0)
@@ -2624,7 +2629,7 @@ func _poll_join_capture() -> void:
 		var handler := _on_savestate_for_join.bind(i)
 		if not lib.savestate_ready.is_connected(handler):
 			lib.savestate_ready.connect(handler)
-		lib.RequestSaveState()
+		lib.RequestSaveState(STATE_CONTEXT)
 
 
 func _on_savestate_for_join(data: PackedByteArray, frame: int, machine_index: int) -> void:

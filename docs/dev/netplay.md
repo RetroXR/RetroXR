@@ -509,6 +509,27 @@ passes both. `netplay_tests` `rollback` group covers the pin gate (mutation-test
 x86_64 → arm64 state leg; publishing the fork (repo, release workflow, tag,
 `CoreSources` row). The four fork fixes to the sound chip are upstreamable.
 
+**Upstream since (2026-12-11).** finalburnneo/FBNeo#2892 (2026-11-19) and
+barbudreadmon's follow-up took most of the YM2610 list above, by another route:
+`nFractionalPosition` plus the samples carried into the next frame (a new
+`YM2610 carry` state area), the EG/LFO counters, Delta-T `now_data`, and postload
+putting the saved ADPCM-A/operator fields back after its register writes. Measured
+on upstream master (`netplay_spike --spike-script=neogeo --spike-crc-from-state`,
+kof98h, state at 600, 40 checkpoints to 3000; the clock pinned in the TEST build,
+since upstream resets `kNetGame` on every serialize unless the frontend answers the
+savestate context):
+- master: 14/40 after a reload, lockstep and rollback alike; the per-area trace
+  names `YM2610 carry`, FM channels 0/1 only, from the first sound effect on.
+- master + the `REGS` reset above: the same 14/40, so it was NOT sent upstream.
+- master + `r<0xb6` → `r<0xb7` in the YM2608/YM2610/YM2612 postloads: 0/40 in
+  both legs (310 rollbacks). The loop never wrote 0xb6/0x1b6 back, so the pan masks
+  of the third channel of each bank (`OPN->pan`, unsaved) kept the pre-load
+  values. Sent as finalburnneo/FBNeo#2937. **Our fork has the same bug**: its state
+  carries no output samples, so the whole-state oracle could not see it.
+- The `kof98.zip` in `roms/mame` is FBNeo's `kof98h` (p1 61ac868a); load it under
+  that name. FBNeo still needs a backslash ROM path, so the probe put the zips in
+  `system/fbneo/`, which it searches with its own separators.
+
 ### The Game Boy Color's infrared port under netplay — 2026-10-13: lockstep measured, a real session owed
 
 The port is a link like any other (`gb-link.md`): link port 1, `gbc-ir`, two
@@ -794,10 +815,10 @@ libretro/bsnes-libretro at 6d19eef; **local only, not published**) adds
   (cothread stacks included; libco's amd64, x86, arm and aarch64 backends are serializable,
   fiber and sjlj are not and fall back to synchronized). A load is exact, but **the state is
   valid only inside the process that wrote it**: never ship it to a peer, never write it to
-  disk. So the row needs `state_transfer: false` (no late join, no resync) until
-  libretro-godot answers `RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT`, which it does not today
-  (`EnvironmentNotImplemented`). Then the ring asks for RUNAHEAD_SAME_INSTANCE and anything
-  that leaves the process for NORMAL. Also mind that session pins persist in the player's
+  disk. So the row needs `state_transfer: false` (no late join, no resync). libretro-godot
+  answers `RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT` now (see "The savestate context"), but
+  as RetroArch does: the ring is ROLLBACK_NETPLAY, not RUNAHEAD_SAME_INSTANCE, so the
+  fork would have to key its fast form off something else. Also mind that session pins persist in the player's
   `bsnes.opt`, and an offline savestate taken with the option still on would crash its next
   load.
 - SameBoy's audio accumulators (`sample_cycles`, `cycles_since_render`, `sample_fraction`)
@@ -889,6 +910,37 @@ OWED: a real FinalBurn Neo session between two machines on an arcade game (rollb
 four-player one), a game with a CHD in a session at all (FinalBurn Neo plays almost none), and the bay: docking a bay
 or a `JammaCable` is still not replicated (`arcade.md` "The bay is its own object"), so a peer that moved one can
 disagree about the cabinet's system and core.
+
+### The savestate context (`GET_SAVESTATE_CONTEXT`) — 2026-12-11
+
+libretro-godot answers `RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT`, the way RetroArch's
+`runloop.c` does: **ROLLBACK_NETPLAY for everything a session serializes** (the
+rollback ring and its rewinds, the state-CRC oracle, a late join's state at both
+ends), NORMAL for a player's own savestate. The rest of the time it is NORMAL; a
+`SavestateContextScope` holds the value around each `retro_serialize_size`,
+`retro_serialize` and `retro_unserialize` (FBNeo asks in the SIZE call too).
+`RequestSaveState(context)` / `RequestLoadState(data, frame, context)` take it from
+GDScript (default NORMAL; `NetplaySession.STATE_CONTEXT` is 3), because **a core may
+lay a state out per context**: FBNeo trims a ROLLBACK_NETPLAY state (`ACB_NET_OPT`),
+so a state must be read in the context it was written in. `netplay_tests` `join`
+checks both ends. The identity handshake's `retro_serialize_size` stays NORMAL on
+purpose: asking in ROLLBACK_NETPLAY flips FBNeo's `kNetGame` and hiscores for good.
+
+Why not RUNAHEAD_SAME_INSTANCE for the in-process ring, as the spec's words suggest:
+FBNeo reads ROLLBACK_NETPLAY as "netplay", switching hiscores off (they write RAM
+from a file each peer has its own copy of) and pinning `kNetGame`; SAME_INSTANCE
+would leave them on. Cores are written against RetroArch.
+
+**It does not replace a boot-time pin.** A session starts every peer cold, and a core
+asks this only while it serializes, after it has booted: Dolphin's
+`Core::SetForceDeterminism` must be set before boot (later clears the JIT cache),
+and FBNeo seeds its clock and random from the host as the driver starts. Those keep
+their core options (`fbneo-netplay-deterministic`, Dolphin's Deterministic Mode, the
+other `*_netplay_deterministic` pins).
+
+Cores here that ask: FBNeo (`TweakScanFlags`), virtualjaguar (skips its zero fill
+for the run-ahead contexts). A call from a core's own thread (Dolphin serializes on
+its CPU thread) finds no `Wrapper` and gets false, which a core reads as "unsupported".
 
 ## Two-sided media (2026-11-07)
 
