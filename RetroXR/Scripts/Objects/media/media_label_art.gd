@@ -92,6 +92,9 @@ static func decode_into(job: Dictionary) -> void:
 			var side := mini(image.get_width(), image.get_height())
 			image = image.get_region(Rect2i(roundi((image.get_width() - side) * 0.5),
 				roundi((image.get_height() - side) * 0.5), side, side))
+		var crop := float(job.get("crop_aspect", 0.0))
+		if crop > 0.0:
+			image = crop_band(image, crop)
 		var longest := maxi(image.get_width(), image.get_height())
 		if longest > MAX_SIDE:
 			var scale := float(MAX_SIDE) / float(longest)
@@ -101,6 +104,21 @@ static func decode_into(job: Dictionary) -> void:
 	else:
 		image = null
 	job["image"] = image
+
+
+## A cover that is taller than a label (width over height `aspect`) cut down to the band a label shows: the whole
+## width, from near the top, where a cover keeps its title. One as wide as the label is, or wider, is left whole (the
+## label fits it inside without stretching). Shared by the floppy's label, which takes a cover when its game has no scan.
+const CROP_TOP_BIAS := 0.12
+
+static func crop_band(image: Image, aspect: float) -> Image:
+	if image == null or image.is_empty() or aspect <= 0.0:
+		return image
+	var h := roundi(float(image.get_width()) / aspect)
+	if h >= image.get_height():
+		return image
+	var slack := image.get_height() - h
+	return image.get_region(Rect2i(0, roundi(float(slack) * CROP_TOP_BIAS), image.get_width(), h))
 
 
 static func texture_from(image: Image) -> ImageTexture:
