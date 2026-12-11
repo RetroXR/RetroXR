@@ -487,3 +487,14 @@ A run that died (the CD-eject crash) left the Windows disk lent in `system/dosbo
 "no operating system on the hard disk" and the PC stayed off. `System` now calls `PcDiskStorage.recover_left_disks()` right before
 `boot_plan`: it reads the manifest of the core's folder and brings the disks home (the second disk beside the stub included), and does
 nothing while this or another PC holds its disks (a running machine's files are in use). `pc_boot_tests` `lent/`.
+
+## The board's I/O plate, drawn as the real parts are (2026-12-11)
+
+`PcPartLook`: a D-sub is its FLANGE (the sizes the standard names: DE-9 30.8, DA-15 38.4, DB-25 53.0 mm wide, 12.5 high) with two hex
+jackscrews, a narrower trapezoid shell (`SHELL_NARROWER`) 7.5 mm deep and, inside, **pins for a male (COM1/COM2, `DSUB_MALE`) and sockets for a
+female (LPT1, the game port)**; metal is matte (0.35 metallic), the shiny version blew out under the room's light. Positions are
+`IO_AT` (offsets from the keyboard socket): COM1 and COM2 start at the line the parallel port starts at, 7 mm clear of the plate's end
+(a 1 mm margin read as "sticking out"), 7.5 mm between COM1 and COM2 (their `PORT_LABELS` name stands in it); the plate is 114 mm long,
+which stops 3 mm short of the highest card's bracket on a five-slot board; icons stand 2.5 mm off their sockets. **The classic tower keeps the
+game port's grey `PortRecess` because it moulds no socket there; the modular one draws its own DA-15 and hides it** (it stood inside the shell as
+a black block). `pc_modular_tests serial/` and `gap/`; `pc_modular_probe` shots 20-22 are the close-ups.

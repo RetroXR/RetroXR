@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 591
+const EXPECTED_CASES := 606
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -618,6 +618,12 @@ func _group_gap() -> void:
 	var zk := m._controller_zones[0] as Node3D
 	var zm := m._controller_zones[1] as Node3D
 	var zg := m._controller_zones[2] as Node3D
+	var recess_on: Array[String] = []
+	for z: Node3D in [zk, zm, zg]:
+		var rc := z.get_node_or_null("PortRecess") as Node3D
+		if rc != null and rc.visible:
+			recess_on.append(str(z.name))
+	_ok(recess_on.is_empty(), "gap/no grey port box stands in a zone (the game port's was a black block inside the board's DA-15): %s" % str(recess_on))
 	_ok(zk.global_position.y > zm.global_position.y and zm.global_position.y > zg.global_position.y,
 		"gap/the board's sockets stand keyboard, then mouse, then the game port, from the top")
 	_ok(zk.global_position.y > m.global_position.y + 0.25, "gap/and at the top of the back, not the middle")
@@ -861,7 +867,33 @@ func _group_front() -> void:
 			var on_shield := com_boxes[i].position.x >= io_box.position.x - 0.0005 and com_boxes[i].end.x <= io_box.end.x + 0.0005 \
 				and com_boxes[i].position.y >= io_box.position.y - 0.0005 and com_boxes[i].end.y <= io_box.end.y + 0.0005
 			_ok(on_shield, "serial/%s stands on the I/O shield (across and up)" % com_ids[i])
+			# Clear of the plate's two ends, not tangent: a 1 mm margin read as the long port sticking out past it (2026-12-11).
+			var clear := minf(com_boxes[i].position.x - io_box.position.x, io_box.end.x - com_boxes[i].end.x)
+			_ok(clear >= 0.004, "serial/%s is %.1f mm clear of the shield's ends (4 mm at least)" % [com_ids[i], clear * 1000.0])
 		_ok(com_boxes[1].end.x <= com_boxes[0].position.x + 0.0005 or com_boxes[0].end.x <= com_boxes[1].position.x + 0.0005, "serial/COM1 and COM2 are side by side")
+		# COM1 and COM2 START where the parallel port does (their high ends are level), and the plate is long enough that the keyboard, mouse
+		# and game port are not squeezed, yet stops short of the highest card's bracket (a five-slot board: slot 4, 18 mm wide).
+		_ok(absf(com_boxes[0].end.x - com_boxes[2].end.x) < 0.0005, "serial/COM1 starts at the parallel port's line (%.1f mm off)" % ((com_boxes[0].end.x - com_boxes[2].end.x) * 1000.0))
+		var bracket_top := PcCaseLayout.card_slot_at(4).x + 0.009
+		_ok(io_box.position.x >= bracket_top + 0.002, "serial/the plate stops %.1f mm short of the highest card's bracket" % ((io_box.position.x - bracket_top) * 1000.0))
+		var pitch := minf(PcPartLook.io_extent("ps2_keyboard").x - PcPartLook.io_extent("ps2_mouse").y, PcPartLook.io_extent("ps2_mouse").x - PcPartLook.io_extent("game_port").y)
+		_ok(pitch >= 0.010, "serial/keyboard, mouse and game port keep %.1f mm between them (their icons stand in it)" % (pitch * 1000.0))
+		for pid: String in PcPartLook.PORT_LABELS:
+			var lb := board.find_child("Label_%s" % pid, true, false) as Label3D
+			_ok(lb != null and lb.text == str(PcPartLook.PORT_LABELS[pid]), "serial/%s is printed %s on the plate" % [pid, PcPartLook.PORT_LABELS[pid]])
+		# Every icon and name stands clear of the connector under it and inside the plate (the keyboard's icon is the highest).
+		var plate_top := io_box.end.x
+		for gid: String in ["ps2_keyboard", "ps2_mouse", "game_port"]:
+			var gl := board.find_child("Glyph_%s" % gid, true, false) as Label3D
+			_ok(gl != null and plate_top - gl.global_position.x >= 0.003 + 0.003, "serial/the %s icon stands inside the plate (%.1f mm to its end)" % [gid, (plate_top - (gl.global_position.x if gl != null else 0.0)) * 1000.0])
+		var pins := func(id: String) -> int:
+			var holder := board.find_child("Port_%s" % id, true, false) as Node3D
+			var jm := holder.get_node("Jack") as MeshInstance3D if holder != null else null
+			return jm.mesh.get_surface_count() if jm != null else 0
+		_ok(int(pins.call("serial_1")) == 3 and int(pins.call("parallel")) == 3, "serial/a D-sub is metal, insulator and contacts")
+		var male_h := (board.find_child("Port_serial_1", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		var fem_h := (board.find_child("Port_parallel", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		_ok(male_h.size.z > 0.006 and fem_h.size.z > 0.006, "serial/a D-sub's shell stands about 7.5 mm out of its flange")
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 

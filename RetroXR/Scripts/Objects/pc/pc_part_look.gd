@@ -70,13 +70,27 @@ static func _box(root: Node3D, node_name: String, size: Vector3, at: Vector3, co
 
 ## Where the board's keyboard socket stands along its X (case: up); the mouse is 24 mm below it and the game port 57 mm.
 const IO_KEYBOARD_X := 0.090
-## The board's I/O block along its X: from above the keyboard socket (+17.5 mm over its centre) down past the game port.
-const IO_BLOCK_LENGTH := 0.100
+## The board's I/O block along its X: from above the keyboard socket (+17.5 mm over its centre) down past the game port, 14 mm longer than it was
+## so the keyboard, mouse and game port are not squeezed (it still clears the highest card's bracket by 3 mm on a five-slot board).
+const IO_BLOCK_LENGTH := 0.114
 ## Its height off the board (Y): three rows of connectors.
 const IO_BLOCK_HEIGHT := 0.052
 ## Where each row of the I/O block starts up the board's Y (a connector's lower face): the PS/2 pair and the game port, then COM1 / COM2,
 ## then the parallel port.
 const IO_ROW_Y := {"ps2_keyboard": 0.002, "serial_1": 0.0215, "serial_2": 0.0215, "parallel": 0.0365}
+
+
+## Where each connector's middle stands along the board's X, from the keyboard socket's. The parallel port (53 mm) sits 7 mm clear of the
+## plate's end (at -0.010 it left 1 mm, and its steel rim read as sticking out past it); COM1 and COM2 START at the same line as it
+## (their high ends are level with its), COM2 after COM1 with 7.5 mm between (their label stands in it); the keyboard, mouse and game port are spread over the longer plate, each icon 2.5 mm clear of its socket.
+const IO_AT := {"ps2_keyboard": -0.004, "ps2_mouse": -0.033, "game_port": -0.072, "serial_1": -0.0049, "serial_2": -0.0432, "parallel": -0.016}
+
+
+## The extent of connector `id` along the board's X, as (low, high) from the keyboard socket: the D-sub's own width, a PS/2's 17.5 mm.
+static func io_extent(id: String) -> Vector2:
+	var width := float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else 0.0175
+	var at := float(IO_AT[id])
+	return Vector2(at - width * 0.5, at + width * 0.5)
 
 
 static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: Dictionary) -> void:
@@ -103,13 +117,16 @@ static func _board(root: Node3D, size: Vector3, color: Color, accent: Color, r: 
 	# (the next row up the board's Y, which is across the back wall in the case), the long parallel port beside them, so the column down the
 	# back wall is no longer than before and clears the cards' brackets.
 	_box(root, "IoBlock", Vector3(IO_BLOCK_LENGTH, IO_BLOCK_HEIGHT, 0.012), Vector3(IO_KEYBOARD_X + 0.0175 - IO_BLOCK_LENGTH * 0.5, IO_BLOCK_HEIGHT * 0.5, back + 0.006), STEEL, 0.4, 0.8)
-	var io_at := {"ps2_keyboard": 0.0, "ps2_mouse": -0.024, "game_port": -0.057, "serial_1": -0.0125, "serial_2": -0.0463, "parallel": -0.010}
-	for id: String in io_at:
-		var x := IO_KEYBOARD_X + float(io_at[id])
+	for id: String in IO_AT:
+		var x := IO_KEYBOARD_X + float(IO_AT[id])
 		var cs := connector(root, id, Vector3(x, float(IO_ROW_Y.get(id, IO_ROW_Y["ps2_keyboard"])), back), false)
 		# The connector's length along X: a D-sub lies along the edge (long side), a PS/2 is round.
-		var half := (0.0384 if id == "game_port" else (float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else cs.x)) * 0.5
-		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 - 0.001, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
+		var half := (float((DSUB_SIZES[id] as Vector3).x) if DSUB_SIZES.has(id) else cs.x) * 0.5
+		glyph(root, id, Vector3(x + half + GLYPH_ROOM * 0.5 + 0.0015, 0.008, back - 0.0004), Color(0.12, 0.12, 0.1))
+		if PORT_LABELS.has(id):
+			# Its name in silkscreen above it (the side the icons are on), centred across the flange.
+			var row_y := float(IO_ROW_Y[id]) + float((DSUB_SIZES[id] as Vector3).y) * 0.5
+			label(root, id, str(PORT_LABELS[id]), Vector3(x + half + LABEL_HEIGHT * 0.5 + 0.0015, row_y, back - 0.0004), Color(0.12, 0.12, 0.1))
 
 
 static func _cpu(root: Node3D, size: Vector3, color: Color, accent: Color, c: Vector3, cpu_class: String) -> void:
@@ -174,18 +191,45 @@ const JACK_MESHES := {
 	"ps2_keyboard": "res://Scenes/Objects/cables/ps2_jack_keyboard.res",
 	"ps2_mouse": "res://Scenes/Objects/cables/ps2_jack_mouse.res",
 }
-## The game port's DA-15 shell (38.4 x 12.5 mm, 2.2 mm of it standing out), which the game has no model of.
-const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0022)
-## The serial ports' DE-9 shell (30.8 x 12.5 mm, 2.2 mm of it standing out): COM1 and COM2 on the board, nothing plugs in them yet.
-const DE9_SIZE := Vector3(0.0308, 0.0125, 0.0022)
-## The parallel port's DB-25 shell (53 x 12.5 mm flange): LPT1, the long one, below COM2.
-const DB25_SIZE := Vector3(0.0530, 0.0125, 0.0022)
+## A D-sub's FLANGE (width, height, depth of what stands out of it): the plate with its two jackscrews, which is the size the standard names
+## (DA-15 38.4, DE-9 30.8, DB-25 53.0 mm wide, 12.5 high); the metal shell inside it is narrower (SHELL_NARROWER) and the depth is the
+## shell's, 7.5 mm, the jackscrews 5.6.
+const DA15_SIZE := Vector3(0.0384, 0.0125, 0.0075)
+## COM1 and COM2: a DE-9, MALE (pins) on a PC.
+const DE9_SIZE := Vector3(0.0308, 0.0125, 0.0075)
+## LPT1, the long one: a DB-25, FEMALE (sockets) on a PC, as is the game port's DA-15.
+const DB25_SIZE := Vector3(0.0530, 0.0125, 0.0075)
+## The flange is this much wider than the shell it carries (30.8 / 16.9, 38.4 / 24.7 and 53.0 / 38.4 mm: about 14 mm each).
+const SHELL_NARROWER := 0.0142
+## The D-subs that are male, with pins in the shell; every other is female.
+const DSUB_MALE: Array[String] = ["serial_1", "serial_2"]
 ## The connector ids of the board's two serial ports (PcBuild.BOARD_CONNECTORS), and its parallel port.
 const SERIAL_PORTS: Array[String] = ["serial_1", "serial_2"]
 const PARALLEL_PORT := "parallel"
 ## Every D-sub the board's back edge carries, by connector id: its shell (the game port's DA-15, the serial ports' DE-9, the parallel port's DB-25).
 const DSUB_ROWS := {"game_port": [8, 7], "serial_1": [5, 4], "serial_2": [5, 4], "parallel": [13, 12]}
 const DSUB_SIZES := {"game_port": DA15_SIZE, "serial_1": DE9_SIZE, "serial_2": DE9_SIZE, "parallel": DB25_SIZE}
+
+
+## The printed names of the D-subs the icons do not cover.
+const PORT_LABELS := {"serial_1": "COM1", "serial_2": "COM2", "parallel": "LPT1"}
+## The cap height of those names, and the pixel size of the Label3D that draws them (a 32 px font).
+const LABEL_HEIGHT := 0.004
+const LABEL_FONT := 32
+
+
+## A connector's printed name, a Label3D at `at` laid like glyph(): facing -Z, its up along the part's +X, reading along +Y.
+static func label(root: Node3D, connector_id: String, text: String, at: Vector3, color: Color) -> void:
+	var lbl := Label3D.new()
+	lbl.name = "Label_%s" % connector_id
+	lbl.font_size = LABEL_FONT
+	lbl.pixel_size = LABEL_HEIGHT / float(LABEL_FONT) * 1.35
+	lbl.text = text
+	lbl.outline_size = 0
+	lbl.modulate = color
+	lbl.shaded = false
+	lbl.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)), at)
+	root.add_child(lbl)
 
 
 ## The icon of a connector, a Label3D at `at` on the part, facing -Z with its up along the part's +X (the case's up once seated: a board
@@ -215,7 +259,7 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	var box := AABB(Vector3(-0.005, -0.005, 0), Vector3(0.010, 0.010, 0.008))
 	if DSUB_SIZES.has(connector_id):
 		var mi := MeshInstance3D.new()
-		mi.mesh = _dsub_mesh(DSUB_SIZES[connector_id] as Vector3, DSUB_ROWS[connector_id])
+		mi.mesh = _dsub_mesh(DSUB_SIZES[connector_id] as Vector3, DSUB_ROWS[connector_id], DSUB_MALE.has(connector_id))
 		jack = mi
 		box = mi.mesh.get_aabb()
 	elif JACK_MESHES.has(connector_id) and ResourceLoader.exists(str(JACK_MESHES[connector_id])):
@@ -247,41 +291,60 @@ static func connector(root: Node3D, connector_id: String, at: Vector3, long_up: 
 	return box.size
 
 
-## A D-sub of `size` (width, height, depth): the trapezoid shell and two rows of pins at the standard 2.77 mm pitch, `row_pins` a row
-## (a DA-15 is 8 over 7, a DE-9 5 over 4, a DB-25 13 over 12). The mouth is on +Z, the flange at z 0.
-static func _dsub_mesh(size: Vector3, row_pins: Array) -> ArrayMesh:
+## A D-sub of `size` (the flange's width and height, the shell's depth), drawn as the real part is: the flange, its two hex jackscrews, the
+## trapezoid shell (narrower, wider at the top) and, in it, `row_pins` a row at the standard 2.77 mm pitch (a DA-15 is 8 over 7, a DE-9 5 over 4,
+## a DB-25 13 over 12): pins standing out of the insulator when `male`, sockets (a ring round a dark hole) when not. The mouth is on +Z, the
+## flange at z 0. Surfaces: 0 the metal, 1 the insulator and the holes, 2 the contacts.
+static func _dsub_mesh(size: Vector3, row_pins: Array, male: bool) -> ArrayMesh:
 	var w := size.x
 	var h := size.y
-	var inset := 0.0036
-	var t := 0.0008
 	var d := size.z
-	var outer: Array[Vector2] = [Vector2(-w * 0.5, h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(w * 0.5 - inset, -h * 0.5), Vector2(-w * 0.5 + inset, -h * 0.5)]
-	var inner: Array[Vector2] = [Vector2(-w * 0.5 + t, h * 0.5 - t), Vector2(w * 0.5 - t, h * 0.5 - t), Vector2(w * 0.5 - inset - t * 0.6, -h * 0.5 + t), Vector2(-w * 0.5 + inset + t * 0.6, -h * 0.5 + t)]
-	var steel := SurfaceTool.new()
-	steel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fl := 0.0009
+	var sw := w - SHELL_NARROWER
+	var sh := 0.0083
+	var inset := 0.0015
+	var t := 0.0004
+	var outer: Array[Vector2] = [Vector2(-sw * 0.5, sh * 0.5), Vector2(sw * 0.5, sh * 0.5), Vector2(sw * 0.5 - inset, -sh * 0.5), Vector2(-sw * 0.5 + inset, -sh * 0.5)]
+	var inner: Array[Vector2] = [Vector2(-sw * 0.5 + t, sh * 0.5 - t), Vector2(sw * 0.5 - t, sh * 0.5 - t), Vector2(sw * 0.5 - inset - t * 0.6, -sh * 0.5 + t), Vector2(-sw * 0.5 + inset + t * 0.6, -sh * 0.5 + t)]
+	var metal := SurfaceTool.new()
+	metal.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_slab(metal, Vector3(0, 0, fl * 0.5), Vector3(w, h, fl))
+	# The jackscrews: a hex standoff each side, 2.9 mm in from the flange's end, with a dark socket in its end.
+	for sx in [-1.0, 1.0]:
+		_hex(metal, Vector2(sx * (w * 0.5 - 0.0029), 0.0), 0.0027, fl, 0.0056)
 	for i in 4:
 		var j := (i + 1) % 4
-		_quad(steel, Vector3(outer[i].x, outer[i].y, 0), Vector3(outer[j].x, outer[j].y, 0), Vector3(outer[j].x, outer[j].y, d), Vector3(outer[i].x, outer[i].y, d))
-		_quad(steel, Vector3(inner[j].x, inner[j].y, 0), Vector3(inner[i].x, inner[i].y, 0), Vector3(inner[i].x, inner[i].y, d), Vector3(inner[j].x, inner[j].y, d))
-		_quad(steel, Vector3(outer[i].x, outer[i].y, d), Vector3(outer[j].x, outer[j].y, d), Vector3(inner[j].x, inner[j].y, d), Vector3(inner[i].x, inner[i].y, d))
-	steel.generate_normals()
-	var mesh := steel.commit()
-	var steel_mat := StandardMaterial3D.new()
-	steel_mat.albedo_color = STEEL
-	steel_mat.metallic = 0.85
-	steel_mat.roughness = 0.35
-	steel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, steel_mat)
+		_quad(metal, Vector3(outer[i].x, outer[i].y, fl), Vector3(outer[j].x, outer[j].y, fl), Vector3(outer[j].x, outer[j].y, d), Vector3(outer[i].x, outer[i].y, d))
+		_quad(metal, Vector3(inner[j].x, inner[j].y, fl), Vector3(inner[i].x, inner[i].y, fl), Vector3(inner[i].x, inner[i].y, d), Vector3(inner[j].x, inner[j].y, d))
+		_quad(metal, Vector3(outer[i].x, outer[i].y, d), Vector3(outer[j].x, outer[j].y, d), Vector3(inner[j].x, inner[j].y, d), Vector3(inner[i].x, inner[i].y, d))
+	metal.generate_normals()
+	var mesh := metal.commit()
+	var metal_mat := StandardMaterial3D.new()
+	metal_mat.albedo_color = Color(0.74, 0.75, 0.78)
+	metal_mat.metallic = 0.35
+	metal_mat.roughness = 0.62
+	metal_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, metal_mat)
+	# The insulator closes the shell: deeper in a female (the plug's shell goes round the sockets), a thin block in a male.
+	var face_z := 0.0024 if male else 0.0042
 	var dark := SurfaceTool.new()
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_quad(dark, Vector3(inner[1].x, inner[1].y, d * 0.4), Vector3(inner[0].x, inner[0].y, d * 0.4), Vector3(inner[3].x, inner[3].y, d * 0.4), Vector3(inner[2].x, inner[2].y, d * 0.4))
+	_quad(dark, Vector3(inner[1].x, inner[1].y, face_z), Vector3(inner[0].x, inner[0].y, face_z), Vector3(inner[3].x, inner[3].y, face_z), Vector3(inner[2].x, inner[2].y, face_z))
+	var gold := SurfaceTool.new()
+	gold.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in 2:
 		var cols := int(row_pins[row])
 		for c in cols:
-			var px := (float(c) - (cols - 1) * 0.5) * 0.0027
-			var py := 0.0027 * (0.5 if row == 0 else -0.5)
-			var pin := 0.0007
-			_quad(dark, Vector3(px - pin, py + pin, d * 0.4 + 0.0004), Vector3(px + pin, py + pin, d * 0.4 + 0.0004), Vector3(px + pin, py - pin, d * 0.4 + 0.0004), Vector3(px - pin, py - pin, d * 0.4 + 0.0004))
+			var px := (float(c) - (cols - 1) * 0.5) * 0.00277
+			var py := 0.00142 * (1.0 if row == 0 else -1.0)
+			if male:
+				# A pin: a slim post from the insulator to 1 mm short of the shell's rim.
+				var top := d - 0.0011
+				_slab(gold, Vector3(px, py, (face_z + top) * 0.5), Vector3(0.0009, 0.0009, top - face_z))
+			else:
+				# A socket: a ring of contact with a dark hole in it.
+				_slab(gold, Vector3(px, py, face_z + 0.0002), Vector3(0.0019, 0.0019, 0.0004))
+				_slab(dark, Vector3(px, py, face_z + 0.0005), Vector3(0.0011, 0.0011, 0.0004))
 	dark.generate_normals()
 	dark.commit(mesh)
 	var dark_mat := StandardMaterial3D.new()
@@ -289,7 +352,39 @@ static func _dsub_mesh(size: Vector3, row_pins: Array) -> ArrayMesh:
 	dark_mat.roughness = 0.7
 	dark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(1, dark_mat)
+	gold.generate_normals()
+	gold.commit(mesh)
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(0.9, 0.74, 0.3) if male else Color(0.8, 0.8, 0.82)
+	gold_mat.metallic = 0.7
+	gold_mat.roughness = 0.45
+	gold_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(2, gold_mat)
 	return mesh
+
+
+## A box of `size` centred on `at`, into `st` (the winding does not matter to the double-sided materials the D-sub wears).
+static func _slab(st: SurfaceTool, at: Vector3, size: Vector3) -> void:
+	var a := at - size * 0.5
+	var b := at + size * 0.5
+	_quad(st, Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z))
+	_quad(st, Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z))
+	_quad(st, Vector3(a.x, a.y, a.z), Vector3(a.x, a.y, b.z), Vector3(a.x, b.y, b.z), Vector3(a.x, b.y, a.z))
+	_quad(st, Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, b.y, a.z))
+	_quad(st, Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z))
+	_quad(st, Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z))
+
+
+## A hexagonal prism of corner radius `r` centred on `c` in x/y, from z0 to z1.
+static func _hex(st: SurfaceTool, c: Vector2, r: float, z0: float, z1: float) -> void:
+	var p: Array[Vector2] = []
+	for i in 6:
+		p.append(c + Vector2(cos(float(i) * PI / 3.0), sin(float(i) * PI / 3.0)) * r)
+	for i in 6:
+		var j := (i + 1) % 6
+		_quad(st, Vector3(p[i].x, p[i].y, z0), Vector3(p[j].x, p[j].y, z0), Vector3(p[j].x, p[j].y, z1), Vector3(p[i].x, p[i].y, z1))
+	_quad(st, Vector3(p[0].x, p[0].y, z1), Vector3(p[1].x, p[1].y, z1), Vector3(p[2].x, p[2].y, z1), Vector3(p[3].x, p[3].y, z1))
+	_quad(st, Vector3(p[0].x, p[0].y, z1), Vector3(p[3].x, p[3].y, z1), Vector3(p[4].x, p[4].y, z1), Vector3(p[5].x, p[5].y, z1))
 
 
 ## The sticker's two lines, on the white label (written by write_sticker once the part knows its name and size).
