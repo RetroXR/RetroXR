@@ -771,6 +771,91 @@ func configure_av_legend(legend: AvLegend) -> void:
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	super.configure_buttons(power_btn, reset_btn, eject_btn)
 	_eject_btn = eject_btn
+	_dress_reset(reset_btn)
+
+
+## The reset key stands to the LEFT of the power bezel, on the same line (the classic tower has none: its reset was a pinhole). The
+## player's build is a PC from the years when the key was a round cap beside the power button, so this one is round: a beige cap
+## r 5 mm in a dark ring r 7 mm, with its name printed under it as POWER is. Pressing it is RetroSystem.reset (retro_reset: the
+## machine restarts, the core stays loaded; the BIOS screen is not typed again).
+const RESET_OFFSET := Vector3(-0.040, 0.0, 0.0)
+const RESET_CAP_RADIUS := 0.005
+const RESET_RING_RADIUS := 0.007
+const RESET_CAP_DEPTH := 0.005
+const RESET_RING_COLOR := Color(0.16, 0.16, 0.17)
+const RESET_LABEL_COLOR := Color(0.42, 0.40, 0.36)
+
+
+func _dress_reset(reset_btn: VRButton) -> void:
+	if reset_btn == null:
+		push_warning("[PcModular] no reset button to place")
+		return
+	var anchor := get_node_or_null("Front/PowerButtonAnchor") as Node3D
+	if anchor == null:
+		push_warning("[PcModular] the front has no PowerButtonAnchor: the reset button stays off")
+		return
+	reset_btn.set_active(true)
+	reset_btn.position = anchor.position + RESET_OFFSET
+	if reset_btn.has_node("ResetRing"):
+		return                                  # already dressed: a second call only keeps it where it is
+	reset_btn.depress_depth = 0.003
+	reset_btn.depress_axis = Vector3(0, 0, -1)
+	reset_btn.scale = Vector3.ONE
+	var stand_in_label := reset_btn.get_node_or_null("ButtonLabel") as Node3D
+	if stand_in_label != null:
+		stand_in_label.hide()
+	# The cap: a cylinder turned so its axis is the tower's Z, the way the key travels.
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = RESET_CAP_RADIUS
+	cyl.bottom_radius = RESET_CAP_RADIUS
+	cyl.height = RESET_CAP_DEPTH
+	cyl.radial_segments = 32
+	cyl.rings = 1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CAP_COLOR
+	mat.roughness = 0.5
+	var cap := MeshInstance3D.new()
+	cap.name = "ShellCap"
+	cap.mesh = cyl
+	cap.rotation_degrees = Vector3(90, 0, 0)
+	cap.set_surface_override_material(0, mat)
+	reset_btn.add_child(cap)
+	reset_btn.set_button_mesh(cap)
+	# The ring in the plate the cap sits in: it does not travel with the cap.
+	var ring_mesh := CylinderMesh.new()
+	ring_mesh.top_radius = RESET_RING_RADIUS
+	ring_mesh.bottom_radius = RESET_RING_RADIUS
+	ring_mesh.height = 0.0006
+	ring_mesh.radial_segments = 32
+	ring_mesh.rings = 1
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = RESET_RING_COLOR
+	ring_mat.roughness = 0.8
+	var ring := MeshInstance3D.new()
+	ring.name = "ResetRing"
+	ring.mesh = ring_mesh
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	ring.position = Vector3(0, 0, 0.0004)
+	ring.set_surface_override_material(0, ring_mat)
+	reset_btn.add_child(ring)
+	var label := Label3D.new()
+	label.name = "ResetLabel"
+	label.text = "RESET"
+	label.font_size = 34
+	label.pixel_size = 0.0001
+	label.modulate = RESET_LABEL_COLOR
+	label.outline_size = 0
+	label.shaded = false
+	label.position = Vector3(0, -0.0145, 0.0004)
+	reset_btn.add_child(label)
+	# Its hit box is the cap's and a margin, not the stand-in's 30 mm block, which would lie over the power key.
+	var col := reset_btn.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null:
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.0 * RESET_RING_RADIUS, 2.0 * RESET_RING_RADIUS, 0.02)
+		col.shape = box
+		col.position = Vector3.ZERO
+	print("[PcModular] reset button: round, %.0f mm left of power, at %s" % [-RESET_OFFSET.x * 1000.0, reset_btn.position])
 
 
 ## Tests: a folder the disks are looked for in, in place of the data root's; where the boot stub is written.
