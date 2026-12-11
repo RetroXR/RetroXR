@@ -172,7 +172,13 @@ printf -- '--spike-core=fceumm
 adb push spike.cfg /data/local/tmp/
 adb shell "cat /data/local/tmp/spike.cfg | run-as com.xenu.retroxr sh -c 'cat > files/spike.cfg'"
 ```
-Then compare the `[crc]` lines against a Windows spike run.
+Then compare the `[crc]` lines against a Windows spike run. The probe-only preset is
+`Quest spike probe` (`spikeprobe`, `com.xenu.retroxr.spprobe`): give it its own
+`--spike-root` under its `files/` (cores, system, roms copied in through `run-as`).
+
+**Copy a binary off the headset with `adb exec-out`, never `adb shell … cat`**: the
+shell path mangled a 71 MB core by 193 KB (line endings), and `dlopen` refused it with
+nothing but "Failed to load core handle".
 
 ### Catching a controller that will not drop
 

@@ -477,7 +477,9 @@ two runs to name the area.
 
 What was wrong, in the order it was found:
 - **ROM path needs backslashes on Windows** (fbneo splits the directory on `\`;
-  `Z:/…` searches `.\mslug.zip`). Not a fork change — worth checking the app's path.
+  `Z:/…` searched `.\mslug.zip`). FIXED in libretro-godot 2026-12-11: a core is handed
+  the content path in native form (`NativeContentPath`, backslashes on Windows, as
+  RetroArch passes; disc swaps too); the frontend keeps its own copy as given.
 - **Host-seeded state:** the MVS uPD4990A clock is seeded from the host's local
   time and `BurnRandomInit` from `time(NULL)`, so peers differed from frame 1;
   and `<set>.fs` (MVS NVRAM) from the last run changes the next boot. Fork option
@@ -527,8 +529,8 @@ savestate context):
   values. Sent as finalburnneo/FBNeo#2937. **Our fork has the same bug**: its state
   carries no output samples, so the whole-state oracle could not see it.
 - The `kof98.zip` in `roms/mame` is FBNeo's `kof98h` (p1 61ac868a); load it under
-  that name. FBNeo still needs a backslash ROM path, so the probe put the zips in
-  `system/fbneo/`, which it searches with its own separators.
+  that name.
+- Our fork has the `r<0xb7` fix too (`6a12e2f52`, 0/40 both legs, no regression).
 
 ### The Game Boy Color's infrared port under netplay — 2026-10-13: lockstep measured, a real session owed
 
@@ -937,6 +939,10 @@ asks this only while it serializes, after it has booted: Dolphin's
 and FBNeo seeds its clock and random from the host as the driver starts. Those keep
 their core options (`fbneo-netplay-deterministic`, Dolphin's Deterministic Mode, the
 other `*_netplay_deterministic` pins).
+
+Measured on a Quest 3 too (`Quest spike probe`, our fork's v1 Android core, KOF '98):
+lockstep 0/40, rollback 0/40 through 310 rollbacks, context 3 in the ring, and the
+netplay state 415388 bytes on both platforms.
 
 Cores here that ask: FBNeo (`TweakScanFlags`), virtualjaguar (skips its zero fill
 for the run-ahead contexts). A call from a core's own thread (Dolphin serializes on
