@@ -3881,6 +3881,22 @@ func _group_lead() -> void:
 		"lead/the C64 with both units has a recipe, on its own core")
 	_ok(c64.expansion_launch().expansion_roms(spec)[0] == "/roms/c64/Game.d64",
 		"lead/no cartridge: the disk in the 1541 boots", str(c64.expansion_launch().expansion_roms(spec)))
+	# An extension older than the scripts (the Quest's .so without AttachUnitImage):
+	# a unit's medium is left for the next power-on, said once, and nothing is called.
+	_ok(RetroSystem.can_attach_unit_images(), "lead/this build's extension binds AttachUnitImage")
+	var stale_was: PackedStringArray = RetroSystem._stale_libretro.duplicate()
+	var warned_was: bool = RetroSystem._unit_images_warned
+	RetroSystem._stale_libretro.append("AttachUnitImage")
+	RetroSystem._unit_images_warned = false
+	c64._unit_drive_slots.clear()
+	c64._attach_unit_image(tape_deck, "/roms/c64/Game.tap")
+	c64._attach_unit_drives()
+	_ok(not RetroSystem.can_attach_unit_images() and RetroSystem._unit_images_warned
+			and c64._unit_drive_slots.is_empty(),
+		"lead/without AttachUnitImage the units' media wait for the next power-on, no call made",
+		str(c64._unit_drive_slots))
+	RetroSystem._stale_libretro = stale_was
+	RetroSystem._unit_images_warned = warned_was
 	var slot := c64.get_node("CartridgeSlot") as XRToolsSnapZone
 	slot.pick_up_object(cart)
 	await _wait(20)

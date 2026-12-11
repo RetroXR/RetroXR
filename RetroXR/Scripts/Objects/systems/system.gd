@@ -31,6 +31,7 @@ const LIBRETRO_API: PackedStringArray = [
 	"SetRtcPath", "SetSramRegionPath", "SetTransferPak", "SetTransferPakClock",
 	"SetControllerPortDevice", "HasControllerScreens", "GetControllerAudioVoiceId",
 	"GetCoreDebugInfo", "SetSaveRegionPath", "SetSaveRegionData", "ClearSaveRegion",
+	"AttachUnitImage",
 ]
 static var _stale_libretro: PackedStringArray = PackedStringArray()
 static var _libretro_api_checked := false
@@ -3460,6 +3461,11 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	var path := unit.drive_media_path()
 	if bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")) and _disc_tray.supports_disk_control() \
 			and (not path.is_empty() or _unit_drive_slots.has(unit.expansion_id)):
+		if not can_attach_unit_images():
+			# The old way would replace the booted image: leave it for the next power-on.
+			print("[Expansion] %s: medium %s while running; counts at the next power-on"
+				% [unit.expansion_id, "in" if not path.is_empty() else "out"])
+			return
 		_attach_unit_drives(unit)
 		return
 	# A tape laid in an open Datasette it did not boot from: nothing of this unit's is
@@ -3499,7 +3505,7 @@ var _unit_drive_slots := {}
 func _attach_unit_drives(changed: RetroExpansion = null) -> void:
 	if changed == null:
 		_unit_drive_slots.clear()
-	if not _disc_tray.supports_disk_control():
+	if not _disc_tray.supports_disk_control() or not can_attach_unit_images():
 		return
 	var tapes: Array[RetroExpansion] = []
 	var disks: Array[RetroExpansion] = []
@@ -3533,7 +3539,24 @@ func _attach_unit_drives(changed: RetroExpansion = null) -> void:
 			_attach_unit_image(unit, path)
 
 
+## Whether this process's libretro-godot binds AttachUnitImage (an Android .so older
+## than the scripts did not, and the call failed inside the Datasette lid's hinge
+## callback). Without it a unit's medium counts at the next power-on; said once.
+static var _unit_images_warned := false
+
+static func can_attach_unit_images() -> bool:
+	if not stale_libretro_methods().has("AttachUnitImage"):
+		return true
+	if not _unit_images_warned:
+		_unit_images_warned = true
+		push_warning("[RetroSystem] this build's libretro-godot is older than its scripts: no "
+			+ "AttachUnitImage, so a disk or tape put in a unit while running counts at the next power-on")
+	return false
+
+
 func _attach_unit_image(unit: RetroExpansion, path: String) -> void:
+	if not can_attach_unit_images():
+		return
 	print("[Expansion] %s: %s" % [unit.expansion_id,
 		("%s into its drive" % path.get_file()) if not path.is_empty() else "its medium out of its drive"])
 	_libretro.AttachUnitImage(unit.expansion_id, path)

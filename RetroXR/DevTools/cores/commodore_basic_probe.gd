@@ -9,9 +9,10 @@
 ## Prints [cbm] lines and saves <machine>_ready/_dir/_tape.png in --out.
 ## --relist lists the disk again after the tape; --cart starts the machine on a
 ## cartridge instead, as a control. VICE opens a tape for writing: pass a copy.
-## 2026-12-10: a tape put in AFTER a disk crashes both cores (the disk's re-attach,
-## RetroSystem._attach_unit_drives), with a cartridge boot as well; --tape-first
-## avoids it.
+## 2026-12-10: a tape put in AFTER a disk crashed both cores (the disk's re-attach
+## replaced a slot that was not the last: VICE's dupe check read its freed path);
+## fixed in libretro-godot 7392373, both orders pass with --relist listing the disk.
+## On the VIC-20 pass a VIC tape (or a blank .tap): a C64 tape's LOAD never ends.
 extends Node3D
 
 const MENU_SCRIPT := "res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"
