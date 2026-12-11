@@ -214,7 +214,7 @@ const DSUB_SIZES := {"game_port": DA15_SIZE, "serial_1": DE9_SIZE, "serial_2": D
 ## The printed names of the D-subs the icons do not cover.
 const PORT_LABELS := {"serial_1": "COM1", "serial_2": "COM2", "parallel": "LPT1"}
 ## The cap height of those names, and the pixel size of the Label3D that draws them (a 32 px font).
-const LABEL_HEIGHT := 0.004
+const LABEL_HEIGHT := 0.0028
 const LABEL_FONT := 32
 
 
