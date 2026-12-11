@@ -71,7 +71,7 @@
     "pc_boot_tests": 125,
     "pc_blank_disk_tests": 107,
     "pc_capture_tests": 198,
-    "pc_disk_tests": 164,
+    "pc_disk_tests": 174,
     "pc_modular_tests": 652,
     "pc_post_tests": 134,
     "pc_systems_tests": 48,
