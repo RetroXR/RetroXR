@@ -778,7 +778,7 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 ## player's build is a PC from the years when the key was a round cap beside the power button, so this one is round: a beige cap
 ## r 5 mm in a dark ring r 7 mm, with its name printed under it as POWER is. Pressing it is RetroSystem.reset (retro_reset: the
 ## machine restarts, the core stays loaded; the BIOS screen is not typed again).
-const RESET_OFFSET := Vector3(-0.040, 0.0, 0.0)
+const RESET_OFFSET := Vector3(-0.050, 0.0, 0.0)
 const RESET_CAP_RADIUS := 0.005
 const RESET_RING_RADIUS := 0.007
 const RESET_CAP_DEPTH := 0.005

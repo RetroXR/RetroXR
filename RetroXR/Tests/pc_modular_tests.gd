@@ -805,7 +805,7 @@ func _group_front() -> void:
 	_ok(absf(reset_key.position.y - power_key.position.y) < 0.001 and absf(reset_key.position.z - power_key.position.z) < 0.001,
 		"reset/on the power key's line and depth (%s, %s)" % [reset_key.position, power_key.position])
 	var gap_x := power_key.position.x - reset_key.position.x
-	_ok(gap_x > 0.03 and gap_x < 0.05, "reset/to the LEFT of the power key, close (%.1f mm)" % [gap_x * 1000.0])
+	_ok(gap_x > 0.04 and gap_x < 0.06, "reset/to the LEFT of the power key, close (%.1f mm)" % [gap_x * 1000.0])
 	var cap := reset_key.get_node_or_null("ShellCap") as MeshInstance3D
 	_ok(cap != null and cap.mesh is CylinderMesh, "reset/its cap is round")
 	_eq(reset_key.depress_axis, Vector3(0, 0, -1), "reset/it travels into the front, along -Z")
