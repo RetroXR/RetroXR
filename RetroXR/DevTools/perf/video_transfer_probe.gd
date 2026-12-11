@@ -40,6 +40,10 @@ func _ready() -> void:
 	for pair: String in env:
 		OS.set_environment(pair.get_slice("=", 0), pair.substr(pair.find("=") + 1))
 		print("[transfer] env " + pair)
+	if args.has("upload-bench"):
+		await _upload_bench(str(args["upload-bench"]), float(args.get("seconds", 6.0)))
+		get_tree().quit(0)
+		return
 	var root_dir := str(args.get("root", ""))
 	var core := str(args.get("core", ""))
 	var rom := str(args.get("rom", ""))
@@ -105,3 +109,68 @@ func _ready() -> void:
 	_lib.StopContent()
 	await get_tree().create_timer(2.0).timeout
 	get_tree().quit(0 if _failed.is_empty() and int(stats["texture_update"]["calls"]) > 0 else 1)
+
+
+## --upload-bench=0,1,4: what Godot itself spends uploading an emulator-sized
+## frame (640x480 RGBA8), which the transfer counters cannot see -- the
+## texture_update counter times only the API call; the staging copy and the GPU
+## copy happen in the frame's render. For each count, that many
+## ImageTexture.update calls a frame for --seconds, with the viewport's measured
+## render CPU/GPU time and the main loop's process time averaged.
+func _upload_bench(counts_arg: String, seconds: float) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var camera := Camera3D.new()
+	add_child(camera)
+	var w := 640
+	var h := 480
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.4, 0.6))
+	var screens: Array[MeshInstance3D] = []
+	var textures: Array[ImageTexture] = []
+	for i in 4:
+		var tex := ImageTexture.create_from_image(img)
+		textures.append(tex)
+		var screen := MeshInstance3D.new()
+		screen.mesh = QuadMesh.new()
+		screen.position = Vector3(-1.5 + i, 0, -3.0)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = tex
+		screen.material_override = mat
+		add_child(screen)
+		screens.append(screen)
+	var data := img.get_data()
+	for count_s: String in counts_arg.split(",", false):
+		var count := int(count_s)
+		for warm in 30:
+			await get_tree().process_frame
+		var frames := 0
+		var cpu := 0.0
+		var gpu := 0.0
+		var call_us := 0
+		var frame_us := 0
+		var last := Time.get_ticks_usec()
+		var started := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - started < seconds * 1000.0:
+			# A different byte each frame, so nothing can skip an unchanged upload.
+			data[0] = frames & 0xFF
+			var t0 := Time.get_ticks_usec()
+			for i in count:
+				img.set_data(w, h, false, Image.FORMAT_RGBA8, data)
+				textures[i % textures.size()].update(img)
+			call_us += Time.get_ticks_usec() - t0
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			frame_us += now - last
+			last = now
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) \
+				+ RenderingServer.get_frame_setup_time_cpu()
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			frames += 1
+		print("[transfer] UPLOAD %s" % JSON.stringify({
+			"uploads_per_frame": count, "frames": frames,
+			"frame_ms": frame_us / 1000.0 / frames,
+			"update_call_ms": call_us / 1000.0 / frames,
+			"render_cpu_ms": cpu / frames, "render_gpu_ms": gpu / frames,
+		}))

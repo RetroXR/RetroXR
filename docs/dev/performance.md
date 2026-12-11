@@ -221,6 +221,75 @@ GET_PREFERRED_HW_RENDER answers. Not yet run: a GL core on Linux, a Vulkan
 core that renders through Dolphin's surface path, netplay rollback on a
 hardware core, and a headset look at a moving picture.
 
+### What is left of the frame's trip, and why zero-copy is not worth it yet (2026-12-11)
+
+Every hardware frame still goes GPU -> CPU -> GPU: copied into host memory,
+converted, and uploaded again through `ImageTexture.update`. Measured on a
+Quest 3, what that costs a running machine per frame:
+
+- emulation thread, map + convert: 0.10-0.13 ms (`readback_copy`; flycast's
+  NEON BGRA swizzle 0.108 ms, GLideN64's plain memcpy 0.105 ms, so the
+  conversion itself is free and #8 below is moot);
+- main thread, the `update` call: 0.02-0.03 ms (`texture_update`);
+- Godot's own side, which that counter cannot see:
+  `video_transfer_probe --upload-bench=0,1,4` updates a 640x480 RGBA8
+  ImageTexture 0/1/4 times a frame and reads the viewport's measured render
+  times. Quest 3 at 72 Hz: frame 13.94 ms with one upload, 13.88 with four;
+  `update` 0.028 / 0.036 ms a frame; render GPU 2.10 / 2.22 ms (the 0-upload
+  leg overlapped startup and is not comparable). About 0.04 ms of GPU and
+  0.01 ms of CPU an extra upload.
+
+So about 0.2-0.3 ms a machine a frame, spread over two threads and the GPU,
+plus the one frame of latency the async readback added. Zero-copy (the core's
+image shared with Godot's device) would remove that, and is possible on a
+Quest: its Adreno 740 has `VK_KHR_external_memory_fd`,
+`VK_ANDROID_external_memory_android_hardware_buffer`,
+`VK_KHR_external_semaphore_fd` and `VK_KHR_external_fence_fd`
+(`adb shell cmd gpu vkjson`); Godot already enables external_memory_fd when
+offered; `RenderingDevice.get_driver_resource` gives the VkDevice and
+`texture_create_from_extension` wraps a VkImage into a `Texture2DRD`. What it
+would take:
+
+- a GPU copy (a `vkCmdBlitImage`, which also does the format conversion) on
+  the core's device into a ring of 3+ exportable images, imported into
+  Godot's device with `VkImportMemoryFdInfoKHR`; the core's device must be
+  created with external_memory_fd, which the negotiation wrapper can add;
+- an ENGINE PATCH: Godot tracks an imported texture's layout from UNDEFINED,
+  and its first barrier may discard what the other device wrote;
+- cross-device synchronization: the CPU fence wait the async readback
+  already does covers "written", but knowing when Godot has finished
+  SAMPLING an image needs its frames-in-flight or external semaphores (not
+  enabled in Godot);
+- GL cores (the Quest's mupen) a different route: AHardwareBuffer shared
+  through EGLImage, which needs Godot's device to enable the AHB extension
+  (another engine patch);
+- Windows a third: `VK_KHR_external_memory_win32`, also not enabled in Godot.
+
+Three platform paths and two engine patches for ~0.25 ms a machine is not the
+next thing to do. Revisit if a room with several machines running shows the
+transfer in a profile, or if the frame of latency matters in a headset.
+
+**The rest of the readback path, looked at the same day:**
+
+- **The GL surface is sized once, at the core's BASE geometry**
+  (`InitHwRenderContext`, the Quest's pbuffer and desktop's hidden window). Only
+  SET_SYSTEM_AV_INFO rebuilds it; a GL core that grows past base through
+  SET_GEOMETRY (a mode change) is read past the surface's edge: undefined
+  pixels, normally black. Vulkan sizes by base on purpose (Dolphin's swapchain
+  must equal its surface); GL reads the bottom-left `w x h` of FBO 0, so a GL
+  surface sized to MAX geometry would be harmless. Not seen in a game:
+  GLideN64 reports base = its render size. Fix if a GL core shows it.
+- **GL pack state**: the read assumes `GL_PACK_ALIGNMENT` 4 and no
+  `GL_PACK_ROW_LENGTH`/skip. No core here changes them (GLideN64 sets only
+  UNPACK alignment; flycast's GL renderer neither), so this is latent.
+- **D3D11 reads the SRV bound at pixel-shader slot 0**: that IS version 1 of
+  the interface (`libretro_d3d11.h`). Version 2 names the frame texture
+  (`set_texture`) and adds a context lock; libretro-godot offers version 1
+  only, so a core asking for 2 gets 1.
+- **CPU format conversion**: NEON for BGRA, memory-bound and free (above);
+  only the 10-bit and SNORM paths are scalar, and only Dolphin's desktop
+  surfaces produce them.
+
 Validation: both Windows extension targets built; native counter and pixel
 swizzle tests passed; the AV suite passed 370 checks; full/reference images
 were identical in all 209 cases; packed-region and OSD GPU assertions passed
