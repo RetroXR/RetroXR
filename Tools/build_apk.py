@@ -29,7 +29,7 @@ $GODOT_ANDROID_KEYSTORE_RELEASE_{PATH,USER,PASSWORD}; then from the gitignored f
 checkout (or beside the MAIN checkout, from a worktree): `retroxr-release.keystore` and
 `retroxr-release.keystore.password`, the repository's secrets pasted as `NAME` / value pairs
 (ANDROID_KEYSTORE_USER, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEYSTORE_BASE64 when the keystore
-file itself is absent: it is then written, 0600, to the cache). The keystore is opened once with the
+file itself is absent: it is then written, 0600, to a file in the cache that is deleted on exit). The keystore is opened once with the
 JDK's keytool before anything is built, so a wrong password fails in a second and not after the C++.
 
 Godot: the project is on RetroXR's own Godot 4.8 (a 4.7 refuses every .gdextension, so the import
@@ -53,6 +53,7 @@ Output: build_out/RetroXR-v<version>.apk (build_out/ is gitignored).
 from __future__ import annotations
 
 import argparse
+import atexit
 import base64
 import json
 import os
@@ -63,6 +64,7 @@ import hashlib
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -93,9 +95,9 @@ STEPS = ("engine", "build", "import", "template", "export", "check")
 ANDROID_STAMP = ".retroxr_android_commit"   # the engine commit the Android templates were built from
 
 # The natives the APK must carry, as release.yml's "Check the APK" step lists them.
-NATIVES = ("liblibretro_godot", "libarchive_godot", "libverlet_rope", "libvlc_godot",
-           "libgodot-pdfium", "libmetaxr-audio", "libgodotopenxrvendors", "libvlc.so",
-           "libpdfium.so", "libMetaXRAudioUnity.so")
+NATIVES = ("liblibretro_godot", "libarchive_godot", "libverlet_rope", "libpaper_godot",
+           "libgrab_godot", "libvlc_godot", "libgodot-pdfium", "libmetaxr-audio",
+           "libgodotopenxrvendors", "libvlc.so", "libpdfium.so", "libMetaXRAudioUnity.so")
 
 # What the import pass may print without it being our change (the same list as CI).
 IMPORT_NOISE = ("xrCreateInstance", ".NET Sdk", "xr_staging_shim")
@@ -362,12 +364,14 @@ def find_release_keystore(secrets: dict[str, str]) -> str:
         if (folder / "retroxr-release.keystore").is_file():
             return str(folder / "retroxr-release.keystore")
     if secrets.get("ANDROID_KEYSTORE_BASE64"):
-        path = CACHE / "release.keystore"
+        # Only for this run: a signing key is not left behind in a cache folder.
         CACHE.mkdir(parents=True, exist_ok=True)
-        path.touch(mode=0o600)
-        path.write_bytes(base64.b64decode(secrets["ANDROID_KEYSTORE_BASE64"]))
-        say(f"keystore decoded from ANDROID_KEYSTORE_BASE64 to {path}")
-        return str(path)
+        fd, name = tempfile.mkstemp(prefix="release-", suffix=".keystore", dir=CACHE)
+        with os.fdopen(fd, "wb") as fh:     # mkstemp creates it 0600
+            fh.write(base64.b64decode(secrets["ANDROID_KEYSTORE_BASE64"]))
+        atexit.register(lambda: Path(name).unlink(missing_ok=True))
+        say(f"keystore decoded from ANDROID_KEYSTORE_BASE64 to {name} (deleted on exit)")
+        return name
     die("no release keystore: put retroxr-release.keystore (or the .password file with "
         "ANDROID_KEYSTORE_BASE64) beside the checkout, or set $GODOT_ANDROID_KEYSTORE_RELEASE_PATH")
 
@@ -429,23 +433,31 @@ def editor_settings_path(godot: str) -> Path:
 
 
 def ensure_editor_java(godot: str, java: Path, sdk: Path) -> None:
-    """Godot reads the JDK and SDK from the editor settings; set them once, if blank."""
+    """Godot reads the JDK and SDK from the editor settings; fill them in when blank. A value
+    already there is the user's choice and is kept (said, with what was found instead)."""
     settings = editor_settings_path(godot)
     if not settings.is_file():
         die(f"no Godot editor settings at {settings}: open the editor once")
     text = settings.read_text()
     wanted = {"export/android/java_sdk_path": str(java),
               "export/android/android_sdk_path": str(sdk)}
+    changed = False
     for key, value in wanted.items():
-        line = f'{key} = "{value}"'
-        if line in text:
-            continue
-        pattern = re.compile(rf'^{re.escape(key)} = ".*"$', re.MULTILINE)
-        if not pattern.search(text):
+        pattern = re.compile(rf'^{re.escape(key)} = "(.*)"$', re.MULTILINE)
+        m = pattern.search(text)
+        if not m:
             die(f"{settings} has no `{key}` line to set")
-        text = pattern.sub(line, text, count=1)
+        if m.group(1) == value:
+            continue
+        if m.group(1):
+            say(f"keeping {key} = {m.group(1)} from the editor settings (found {value})")
+            continue
+        # A function, not a string: a path's backslashes are not escapes.
+        text = pattern.sub(lambda _m: f'{key} = "{value}"', text, count=1)
+        changed = True
         say(f"set {key} in the editor settings")
-    settings.write_text(text)
+    if changed:
+        settings.write_text(text)
 
 
 # ── engine ──────────────────────────────────────────────────────────────────────
@@ -496,11 +508,15 @@ def step_engine(godot: str | None, jobs: int, java: Path, sdk: Path,
     if need_lib or need_zip:
         say(f"building the engine's Android release template ({commit[:9]}); this takes a "
             f"while (NDK 29 from the SDK, the JDK for the gradle packaging)")
+        # release.yml's `engine` job builds this library with generate_apk=no debug_symbols=yes
+        # and no production=yes, the build tested on a headset. swappy=no is added here: a local
+        # engine checkout without the Swappy library refuses to configure without it, and Swappy
+        # is off on a Quest either way (OpenXR paces the frames).
         # generate_apk=yes is what writes android_source.zip, which the editor unpacks as
         # the build template; the library is the same one either way.
         run([build_appimage.scons_cmd(), "platform=android", "arch=arm64",
              "target=template_release", f"generate_apk={'yes' if need_zip else 'no'}",
-             "production=yes", "etcpak_export_templates=yes", f"-j{jobs}"],
+             "swappy=no", "debug_symbols=yes", f"-j{jobs}"],
             cwd=src, env={"ANDROID_HOME": str(sdk), "JAVA_HOME": str(java)})
         if not android_lib_ok(commit):
             die(f"scons finished but {android_lib()} is missing or not engine {commit[:9]}")
