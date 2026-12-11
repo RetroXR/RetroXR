@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _test_right_to_left()
 	await _test_right_to_left_half_pages()
 	await _test_hardback_cover_turns_on_its_hinge()
+	await _test_desktop_hold_face()
 
 	_finish()
 
@@ -701,3 +702,36 @@ func _remove_tree(path: String) -> void:
 		dir.remove(file)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+
+
+## What the desktop hand shows of a caught book (desktop_hold_face) is what the meshes draw: the cover's
+## box while it is shut (right of the spine), the whole spread open, the back cover on the last page; its
+## front faces +Z with the top edge +Y, and the stamp moves with the state so the hand refits.
+func _test_desktop_hold_face() -> void:
+	_write_cbz(CBZ_PATH, 6)
+	var cbz := ProjectSettings.globalize_path(CBZ_PATH)
+	var book := _spawn_book(cbz)
+	await _settle()
+	await _drain_renders(book)
+	var stamps: Array[int] = []
+	for state: int in [PDFBook.BookState.CLOSED, PDFBook.BookState.OPEN, PDFBook.BookState.LAST_PAGE]:
+		book.set_page(state, 0 if state != PDFBook.BookState.LAST_PAGE else 4)
+		await _settle()
+		var face := book.desktop_hold_face()
+		var seen := DesktopPickup.visual_bounds(book)
+		var name: String = ["shut", "open", "last page"][state]
+		_ok(not face.is_empty() and face["normal"] == Vector3.BACK and face["up"] == Vector3.UP,
+			"hold face/%s: the face is +Z with the top edge +Y" % name)
+		var centre: Vector3 = face["center"]
+		_ok(absf(float(face["height"]) - seen.size.y) < 0.02 and absf(seen.get_center().y - centre.y) < 0.02,
+			"hold face/%s: as tall as it is drawn" % name, "%.3f / %.3f" % [float(face["height"]), seen.size.y])
+		_ok(absf(float(face["width"]) - seen.size.x) < 0.02 and absf(seen.get_center().x - centre.x) < 0.02,
+			"hold face/%s: as wide as it is drawn, and centred where it is" % name,
+			"w %.3f / %.3f, x %.3f / %.3f" % [float(face["width"]), seen.size.x, centre.x, seen.get_center().x])
+		stamps.append(book.desktop_hold_stamp())
+	_ok(stamps[0] != stamps[1] and stamps[1] != stamps[2] and stamps[0] != stamps[2],
+		"hold face/the stamp tells shut, open and last page apart", str(stamps))
+	book.queue_free()
+	_remove_tree("user://pdf_cache/" + cbz.md5_text())
+	DirAccess.remove_absolute(cbz)
+	await get_tree().process_frame

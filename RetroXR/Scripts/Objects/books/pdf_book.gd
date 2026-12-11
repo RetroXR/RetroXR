@@ -845,6 +845,35 @@ func page_size() -> Vector2:
 	return Vector2(_book_width, book_height)
 
 
+## What the desktop hand shows when this book is caught (DesktopPickup._catch): the face a reader sees, in the
+## book's own space, as {center, width, height, normal, up}. The book stands upright in its own frame (the front
+## cover faces +Z, the top edge +Y, the spine at x = 0), so the face is the cover alone while it is shut (the
+## block lies to the right of the spine), the whole spread open, and the back cover on the last page.
+## {} before it has loaded. Read off the sizes, not the meshes: a page in flight must not move the hold.
+func desktop_hold_face() -> Dictionary:
+	if _page_count == 0 or _book_width <= 0.0:
+		return {}
+	var spine := _spine_width()
+	var stack_x := _book_width * 0.5 + spine * 0.5
+	var centre_x := 0.0
+	var width := 2.0 * _book_width + spine
+	match _state:
+		BookState.CLOSED:
+			centre_x = stack_x
+			width = _book_width
+		BookState.LAST_PAGE:
+			centre_x = -stack_x
+			width = _book_width
+	return {"center": Vector3(centre_x, 0.0, 0.0), "width": width, "height": book_height,
+		"normal": Vector3.BACK, "up": Vector3.UP}
+
+
+## Changes whenever desktop_hold_face() would: the state (shut / open / last page) and the size. The hand asks
+## every tick, so it is cheap, and refits the hold when this moves (a book opened in the hand fills the view).
+func desktop_hold_stamp() -> int:
+	return int(_state) + int(roundf(size_scale * 1000.0)) * 8 + (1 if _page_count > 0 else 0) * 8000000
+
+
 ## The spine's width, scaled with the book like everything else on it.
 func _spine_width() -> float:
 	return SPINE_WIDTH * size_scale

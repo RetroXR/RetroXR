@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _inspect()
 	_capture_hides_reticle()
 	await _offhand()
+	await _book_hold()
 	_finish()
 
 
@@ -710,4 +711,68 @@ func _offhand() -> void:
 	pickup.queue_free()
 	a.queue_free()
 	b.queue_free()
+	await get_tree().process_frame
+
+
+## A flat thing with a face to read (a book, a comic: desktop_hold_face) is held to FIT the view: as near as the
+## view allows with a border all round, whichever of width and height fills first, its face to the eye.
+const FACE_SRC := "var face := {\"center\": Vector3(0.1, 0.0, 0.0), \"width\": 0.5, \"height\": 0.3, \"normal\": Vector3.BACK, \"up\": Vector3.UP}\nvar stamp := 1\nfunc desktop_hold_face() -> Dictionary:\n\treturn face\nfunc desktop_hold_stamp() -> int:\n\treturn stamp\n"
+
+
+func _book_hold() -> void:
+	var vh := 2.0 * tan(deg_to_rad(75.0) * 0.5)
+	var vw := vh * 16.0 / 9.0
+	# Fits, with the border, on the side that limits it.
+	var wide := DesktopPickup.fit_distance(0.8, 0.3, 75.0, 16.0 / 9.0)
+	_ok(is_equal_approx(wide, 0.8 / (DesktopPickup.HAND_FIT_FRACTION * vw)),
+		"book/a wide face is as near as its WIDTH allows", str(wide))
+	var tall := DesktopPickup.fit_distance(0.2, 0.6, 75.0, 16.0 / 9.0)
+	_ok(is_equal_approx(tall, 0.6 / (DesktopPickup.HAND_FIT_FRACTION * vh)),
+		"book/a tall face is as near as its HEIGHT allows", str(tall))
+	for d: float in [wide, tall]:
+		_ok(d >= DesktopPickup.HAND_FOCUS_MIN and d <= DesktopPickup.HAND_FIT_MAX, "book/the distance is within the limits")
+	_ok(is_equal_approx(DesktopPickup.fit_distance(0.01, 0.01, 75.0, 16.0 / 9.0), DesktopPickup.HAND_FOCUS_MIN)
+		and is_equal_approx(DesktopPickup.fit_distance(9.0, 9.0, 75.0, 16.0 / 9.0), DesktopPickup.HAND_FIT_MAX),
+		"book/a speck is no nearer than the near limit, a wall no further than the far one")
+
+	var pickup := DesktopPickup.new()
+	add_child(pickup)
+	var book := _pickable_with(FACE_SRC)
+	pickup._grab_target(book)
+	pickup._catch()
+	var size := pickup.get_viewport().get_visible_rect().size
+	var want := DesktopPickup.fit_distance(0.5, 0.3, 75.0, size.x / maxf(size.y, 1.0))
+	_ok(is_equal_approx(pickup._hand_focus_width, 0.5) and is_equal_approx(pickup._hand_focus_height, 0.3),
+		"book/caught, it is held by its face: width and height both")
+	_ok(is_equal_approx(-pickup._hand_point().z, want) and is_zero_approx(pickup._hand_point().x),
+		"book/held in the middle of the view at the distance that fits it", str(pickup._hand_point()))
+	var eye := (-pickup._hand_point()).normalized()
+	_ok((pickup._hand_cam_basis * Vector3.BACK).dot(eye) > 0.999 and (pickup._hand_cam_basis * Vector3.UP).y > 0.9,
+		"book/its face is to the eye and its top edge up")
+
+	# Opened (or resized) in the hand: refitted, nothing jumps.
+	var piv := pickup._hand_pivot.global_transform
+	var held_before := piv * pickup._hand_focus_local
+	book.set("face", {"center": Vector3(0.0, 0.0, 0.0), "width": 1.0, "height": 0.3, "normal": Vector3.BACK, "up": Vector3.UP})
+	book.set("stamp", 2)
+	pickup._refit_face()
+	_ok(is_equal_approx(pickup._hand_focus_width, 1.0) and is_zero_approx(pickup._hold_blend),
+		"book/opened in the hand it is fitted again and eases there")
+	_ok((pickup._catch_from * pickup._hand_focus_local).is_equal_approx(held_before),
+		"book/the refit starts from where the book is, so it does not jump")
+	var stamp_now := pickup._hand_face_stamp
+	pickup._refit_face()
+	_ok(pickup._hand_face_stamp == stamp_now, "book/nothing changed, nothing refitted")
+
+	# A plain thing keeps its old hold: no face, no fit.
+	pickup._drop()
+	var plain := _pickable_with("")
+	pickup._grab_target(plain)
+	pickup._catch()
+	_ok(is_zero_approx(pickup._hand_focus_height) and pickup._hand_face_stamp == -1,
+		"book/a thing with no face is held as before")
+	pickup._drop()
+	pickup.queue_free()
+	book.queue_free()
+	plain.queue_free()
 	await get_tree().process_frame
