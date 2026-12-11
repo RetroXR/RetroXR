@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/mod_room_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 36
+const EXPECTED_CASES := 39
 
 const OWNER := "t.modroom"
 const SLOT_ROOM := "t.modroom:attic"
@@ -36,7 +36,7 @@ func _ready() -> void:
 
 	_group_slot_dir()
 	_group_switch()
-	_group_switch_poke()
+	await _group_switch_poke()
 	_group_scene_tab()
 
 	RoomCatalog.drop_mod(OWNER)
@@ -122,9 +122,10 @@ func _group_switch() -> void:
 
 # ── poke/ ─────────────────────────────────────────────────────────────────────
 
-## A fingertip works a wall switch from the room side, once per push. A finger that
-## pushed the bat down and went on through it used to land on the lower half, which
-## the throw had just made the legal one, and flip it straight back.
+## A fingertip works a wall switch as a real toggle is worked: a vertical FLICK of the
+## half the bat sticks out of, in the direction that throws it. A finger that flicked
+## it down and went on past used to land on the lower half, which the throw had just
+## made the legal one, and flip it straight back; a jab at the plate worked it too.
 func _group_switch_poke() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
@@ -136,29 +137,54 @@ func _group_switch_poke() -> void:
 	sw.add_child(btn)
 	holder.add_child(sw)
 	var gate: Callable = btn.press_gate
-	var top := btn.to_global(Vector3(0.0, 0.01, 0.01))
-	var low := btn.to_global(Vector3(0.0, -0.01, 0.01))
-	_ok(gate.is_valid(), "poke/the switch gates its button")
-	_ok(sw.lights_on and bool(gate.call(top)), "poke/on: a tip on the top half may push it down")
-	_ok(not bool(gate.call(btn.to_global(Vector3(0.0, 0.01, -0.005)))),
-		"poke/a tip behind the plate never works it")
+	_ok(gate.is_valid() and sw.lights_on, "poke/the switch gates its button, and starts on")
+
+	# Points are the button's frame: +Z out of the wall, +Y up.
+	_ok(not await _stroke(sw, btn, [Vector3(0, 0.01, 0.03), Vector3(0, 0.01, 0.022), Vector3(0, 0.01, 0.014)]),
+		"poke/a jab straight at the top half does nothing")
+	_ok(not await _stroke(sw, btn, [Vector3(0, 0.004, 0.014), Vector3(0, 0.009, 0.014), Vector3(0, 0.014, 0.014)]),
+		"poke/an upward stroke on the top half does nothing")
+	_ok(await _stroke(sw, btn, [Vector3(0, 0.02, 0.014), Vector3(0, 0.014, 0.014), Vector3(0, 0.008, 0.014)]),
+		"poke/a downward flick on the top half may throw it off")
+	_ok(not await _stroke(sw, btn, [Vector3(0, 0.02, -0.008), Vector3(0, 0.014, -0.008), Vector3(0, 0.008, -0.008)]),
+		"poke/the same flick behind the plate does nothing")
 
 	# A fingertip's press: VRButton marks the touch before it emits.
 	btn.set("_touch_pressed", true)
 	btn.button_pressed.emit()
 	btn.set("_touch_pressed", false)
-	_ok(not sw.lights_on, "poke/the push threw it off")
-	_ok(not bool(gate.call(low)), "poke/the same finger going on through the lower half does not throw it back")
+	_ok(not sw.lights_on, "poke/the flick threw it off")
+	# The hand is still in reach: hold off the re-arm poll a headless run (no hands) would pass at once.
+	sw.set_process(false)
+	_ok(not await _stroke(sw, btn, [Vector3(0, -0.02, 0.014), Vector3(0, -0.014, 0.014), Vector3(0, -0.008, 0.014)]),
+		"poke/a spent finger does not throw it, not even with an upward flick underneath")
 
 	# No hand in reach (a headless run has none): the next frame re-arms it.
 	sw._process(0.0)
-	_ok(bool(gate.call(low)), "poke/withdrawn, the lower half may flick it back up")
+	_ok(not await _stroke(sw, btn, [Vector3(0, -0.008, 0.014), Vector3(0, -0.014, 0.014), Vector3(0, -0.02, 0.014)]),
+		"poke/carrying on down past the bat does not flick it back on")
+	_ok(await _stroke(sw, btn, [Vector3(0, -0.02, 0.014), Vector3(0, -0.014, 0.014), Vector3(0, -0.008, 0.014)]),
+		"poke/an upward flick underneath may throw it on")
 
 	# A laser has no side and spends nothing.
 	btn.button_pressed.emit()
 	_ok(sw.lights_on, "poke/a pointer press throws it")
-	_ok(bool(gate.call(top)), "poke/and leaves the fingertip armed")
+	_ok(await _stroke(sw, btn, [Vector3(0, 0.02, 0.014), Vector3(0, 0.014, 0.014), Vector3(0, 0.008, 0.014)]),
+		"poke/and leaves the fingertip armed")
 	holder.free()
+
+
+## Moves a fingertip through `points`, one a frame, from rest (no motion carried over from
+## the last stroke, whose frames headless times unevenly), and answers what the gate said
+## at the last.
+func _stroke(sw: LightSwitch, btn: VRButton, points: Array) -> bool:
+	sw._samples.clear()
+	var gate: Callable = btn.press_gate
+	var ok := false
+	for p: Vector3 in points:
+		await get_tree().process_frame
+		ok = bool(gate.call(btn.to_global(p)))
+	return ok
 
 
 # ── scene tab/ ────────────────────────────────────────────────────────────────

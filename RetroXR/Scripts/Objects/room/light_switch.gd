@@ -76,6 +76,15 @@ const PLATE_FRONT := -0.0015
 ## so a finger pulled back out of the wall is not taken for a new poke.
 const SPENT_REACH := 0.3
 
+## Slowest stroke that flicks the bat, m/s along the plate's up/down. A deliberate
+## flick is several times this; a finger drifting while it rests on the bat is not.
+const MIN_FLICK_SPEED := 0.08
+## Weight of the newest frame in the smoothed fingertip velocity: enough history to
+## ride out a frame of tracking noise, little enough to follow a quick flick.
+const VELOCITY_SMOOTHING := 0.5
+## A hand unsampled for longer than this starts again from rest.
+const MAX_SAMPLE_GAP := 0.1
+
 var _button: VRButton = null
 var _lever: Node3D = null
 ## A fingertip threw the switch and has not yet backed out of reach on the room side.
@@ -83,6 +92,8 @@ var _lever: Node3D = null
 ## went on through it reached the lower half, which the gate had just made the legal
 ## one, and the switch flipped straight back: one push, two toggles.
 var _spent := false
+## Per hand (controller instance id): {pos, t, frame, v}, see _track.
+var _samples: Dictionary = {}
 
 
 # The scene save finds the room's switches through this group, not by walking
@@ -110,27 +121,66 @@ func _ready() -> void:
 	_apply()
 
 
-## Which half of the bat a poke has to land on, and it is the half the bat is
-## currently STICKING OUT of: a lever thrown up is pushed down by a finger on its
-## top, and one thrown down is flicked back up from underneath. Without the gate a
-## fingertip approaching straight through the plate works the switch either way,
-## which reads as a doorbell rather than a toggle.
+## A poke works the switch only as a real toggle is worked: a FLICK of the half the
+## bat is sticking out of, in the direction that throws it. A lever thrown up takes
+## a fingertip on its top moving DOWN; one thrown down, a fingertip underneath moving
+## UP. The stroke must be more vertical than into the wall, so a jab straight at the
+## plate does nothing, and a finger that flicked it off and carried on down past the
+## bat is moving the wrong way to flick it back on.
 ##
-## Local Y of the Button node is the plate's own up (the plate is only ever turned
-## about the room's Y to face its wall), so no basis work is needed here.
-##
-## Two more conditions make it a toggle from ONE side: the tip must be in front of
-## the plate (a finger coming back out of the wall does not throw it), and a tip that
-## has just thrown it is spent until it withdraws (see `_spent`).
+## The button's frame is the plate's (checked in all three rooms, 2026-12-11): +Z
+## out of the wall into the room, +Y up, the bat along +Z. Two more conditions: the
+## tip must be in front of the plate (a finger coming back out of the wall does not
+## throw it), and a tip that has just thrown it is spent until it withdraws (`_spent`).
 func _poke_allowed(tip: Vector3) -> bool:
 	if _button == null:
 		return true
+	var local: Vector3 = _button.to_local(tip)
+	var v := _track(tip, local)
 	if _spent:
 		return false
-	var local: Vector3 = _button.to_local(tip)
 	if local.z < PLATE_FRONT:
 		return false
-	return local.y >= POKE_DEAD_BAND if lights_on else local.y <= -POKE_DEAD_BAND
+	var on_half := local.y >= POKE_DEAD_BAND if lights_on else local.y <= -POKE_DEAD_BAND
+	if not on_half:
+		return false
+	var stroke := -v.y if lights_on else v.y
+	return stroke >= MIN_FLICK_SPEED and stroke > absf(v.z)
+
+
+## The fingertip's smoothed velocity in the button's frame, m/s. Sampled once a frame
+## per hand, while the button asks (it asks every hand each frame one is near). A hand
+## with no sample from the last MAX_SAMPLE_GAP seconds starts from rest, so a finger
+## that appears beside the bat (tracking regained) has not flicked it.
+func _track(tip: Vector3, local: Vector3) -> Vector3:
+	var key := _hand_of(tip)
+	var frame := Engine.get_process_frames()
+	var now := Time.get_ticks_usec()
+	var s: Dictionary = _samples.get(key, {})
+	if s.is_empty() or float(now - int(s.t)) * 1e-6 > MAX_SAMPLE_GAP:
+		s = {"pos": local, "t": now, "frame": frame, "v": Vector3.ZERO}
+		_samples[key] = s
+		return Vector3.ZERO
+	if int(s.frame) == frame:
+		return s.v
+	var dt := maxf(float(now - int(s.t)) * 1e-6, 1e-4)
+	var raw: Vector3 = (local - (s.pos as Vector3)) / dt
+	s.v = (s.v as Vector3).lerp(raw, VELOCITY_SMOOTHING)
+	s.pos = local
+	s.t = now
+	s.frame = frame
+	return s.v
+
+
+## The controller whose tip this is (PokeTip caches one tip per hand per frame, so the
+## match is exact), or 0 when none is: a suite calls the gate with no hands.
+func _hand_of(tip: Vector3) -> int:
+	if not is_inside_tree():
+		return 0
+	for node in XrControllers.all(get_tree()):
+		if is_instance_valid(node) and PokeTip.tip_of(node as Node3D) == tip:
+			return node.get_instance_id()
+	return 0
 
 
 ## Whether every fingertip has backed off: out of the button's release radius, and
