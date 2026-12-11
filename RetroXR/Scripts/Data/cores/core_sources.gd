@@ -66,7 +66,7 @@ const SOURCES := {
 		# URL — see base_url. It is only the version to show when GitHub cannot be
 		# reached, so an offline player still sees something truthful rather than
 		# a blank.
-		"known_tag": "retroxr-dolphin-libretro-v20",
+		"known_tag": "retroxr-dolphin-libretro-v21",  # v21: a fault it does not own goes to the previous handler (flycast + Dolphin in one process on Android)
 		"label": "Dolphin (retroXR build)",
 		# Per platform, because we only publish what we build. A platform absent
 		# here is not an error — the manager falls back to the buildbot for it.
@@ -595,7 +595,7 @@ const SOURCES := {
 	# binary — same arrangement as Dolphin, gambatte and pcsx_rearmed.
 	"mupen64plus_next": {
 		"repo":  "RetroXR/mupen64plus-libretro-nx",
-		"known_tag": "retroxr-mupen64plus-next-libretro-v9",
+		"known_tag": "retroxr-mupen64plus-next-libretro-v10",  # v10: the Android build gets the desktop release flags (+6% on a Quest 3)
 		"label": "Mupen64Plus-Next (retroXR build)",
 		"assets": {
 			"Windows": "mupen64plus_next_libretro.dll.zip",
@@ -614,7 +614,7 @@ const SOURCES := {
 	# CoreRecommendations already names for nintendo_64 on Android.
 	"mupen64plus_next_gles3": {
 		"repo":  "RetroXR/mupen64plus-libretro-nx",
-		"known_tag": "retroxr-mupen64plus-next-libretro-v9",
+		"known_tag": "retroxr-mupen64plus-next-libretro-v10",  # v10: the Android build gets the desktop release flags (+6% on a Quest 3)
 		"label": "Mupen64Plus-Next GLES3 (retroXR build)",
 		"assets": {
 			"Android": "mupen64plus_next_gles3_libretro_android.so.zip",
