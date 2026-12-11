@@ -278,6 +278,8 @@ func handle_key(key: InputEventKey) -> bool:
 	if is_unbind(key):
 		if key.is_pressed() and not key.is_echo():
 			print("[Keyboard] %s: Ctrl+F12 -- unbinding" % label)
+			# Ctrl is crouch, and it is still down: hold walking and crouching until the chord is let go.
+			_KeysUpHold.start(get_tree() if is_inside_tree() else null)
 			unbind(get_parent())
 		return true
 	var want := _want_live()
@@ -404,3 +406,30 @@ func _exit_tree() -> void:
 	_set_live(false)
 	_block_walking(false)
 	release_all("left the tree")
+
+
+## Keeps the desktop move channel (walking, crouch) blocked after Ctrl+F12 until Ctrl and F12 are both up.
+## Unbinding lifts the binding's own block at once, and crouch reads Ctrl's held state every physics frame:
+## without this the player crouched for as long as Ctrl stayed down.
+class _KeysUpHold extends Node:
+	const OWNER := &"physical_keyboard_unbind"
+	var _loco: LocomotionManager = null
+
+	static func start(tree: SceneTree) -> void:
+		if tree == null or tree.root.has_node(NodePath(String(OWNER))):
+			return
+		var loco := tree.root.find_child("LocomotionManager", true, false) as LocomotionManager
+		if loco == null:
+			return
+		var hold := _KeysUpHold.new()
+		hold.name = String(OWNER)
+		hold._loco = loco
+		loco.set_block(OWNER, LocomotionManager.CHANNEL_DESKTOP_MOVE, true)
+		tree.root.add_child(hold)
+
+	func _process(_delta: float) -> void:
+		if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_F12):
+			return
+		if is_instance_valid(_loco):
+			_loco.set_block(OWNER, LocomotionManager.CHANNEL_DESKTOP_MOVE, false)
+		queue_free()

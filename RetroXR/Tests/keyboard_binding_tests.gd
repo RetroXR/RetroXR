@@ -48,9 +48,37 @@ func _ready() -> void:
 	await _desktop_point()
 	await _menu_row("c64")
 	await _menu_row("vic20")
+	await _unbind_no_crouch()
 	PhysicalKeyboard.xr_override = null
 	await _clear()
 	_finish()
+
+
+## Ctrl+F12 unbinds while Ctrl, which is crouch, is still down: walking and crouching stay blocked until the
+## chord is let go (the owner crouched on every Ctrl+F12, 2026-12-10).
+func _unbind_no_crouch() -> void:
+	PhysicalKeyboard.xr_override = false
+	var loco := LocomotionManager.new()
+	loco.name = "LocomotionManager"
+	add_child(loco)
+	_spawned.append(loco)
+	var c64 := await _machine("c64")
+	_wire(c64, [])
+	c64.is_powered_on = true
+	PhysicalKeyboard.bind_system(c64)
+	await _wait(2)
+	Input.parse_input_event(_key(KEY_CTRL, true, false, KEY_LOCATION_LEFT, true))
+	Input.parse_input_event(_key(KEY_F12, true, false, KEY_LOCATION_UNSPECIFIED, true))
+	await _wait(3)
+	_ok(not PhysicalKeyboard.bound_to(c64), "chord/Ctrl+F12 unbinds")
+	_ok(loco.is_blocked(LocomotionManager.CHANNEL_DESKTOP_MOVE),
+		"chord/while Ctrl (crouch) is still down, walking and crouching stay blocked")
+	Input.parse_input_event(_key(KEY_F12, false, false, KEY_LOCATION_UNSPECIFIED, true))
+	Input.parse_input_event(_key(KEY_CTRL, false, false, KEY_LOCATION_LEFT))
+	await _wait(3)
+	_ok(not loco.is_blocked(LocomotionManager.CHANNEL_DESKTOP_MOVE), "chord/once the chord is let go, walking is the player's again")
+	PhysicalKeyboard.xr_override = true
+	await _clear()
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
