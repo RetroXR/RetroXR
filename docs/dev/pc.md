@@ -567,3 +567,15 @@ them. Labels lost "with a hard disk". The manual's first page says so.
 - **The PC cards** (`dos`/`win`/`win3x`/`win9x`): no composite lead; a computer **Monitor** (the TVs tab's Plain Monitor, `tv:crt_plain`), the VGA/DVI/DisplayPort leads, the Speakers pair and the 3.5 mm lead (the old condition `serves("pc_tower")` was false for the modular tower, so the PC cards had listed none of them). Other computers keep their composite lead.
 - **An image belongs to ONE disk.** The `.vhd` files in `pc_disks/` that no disk of the room holds (`PcDisks.unclaimed`: an `<id>.vhd` unless a disk has its id, and any other `.vhd` always) are offered in a disk's own menu ("Disk image" row, `PcPart.associate_image`): refused while that PC runs, for an image another disk holds, and for one that is not there. A file named like ours keeps its name; any other (a core's own VHD, one copied from elsewhere) is RENAMED to a fresh id when a disk takes it, never copied (`PcDisks.adopt_file`), and its sticker shows its file name while the guest gives none. The disk's old image is never touched and is offered in its turn. Images are never deleted by taking a disk out of the room. **The laser never lifts a SEATED part** (`XRToolsFunctionPickup._process_pointer_highlight` skips `is_picked_up()`, by design: a hand's grip takes the case's side panel, a seated disk or card); the desktop pointer does (`KIND_SNAP_PICKABLE`).
 - **Options > Storage > "PC disk images..."** (`PcDiskImagesDialog`, a panel over the page like the QR scan): every `.vhd` of the folder, its size, the name the guest gave it, which disk of THIS room holds it, and the ROM list's two-stage trash (the can turns into the warning, a second tap not in the same instant and within 3 s removes the file for good; `PcDisks.remove_image` takes a bare `.vhd` name only). A disk saved in ANOTHER room is not named. `pc_disk_tests images/`. How it looks in the menu, and in a headset, is OWED.
+
+## A disk moves across filesystems on a Quest (2026-12-11)
+
+On a Quest the data root (`/sdcard/Android/data/<package>/files`, where `pc_disks/` is and the Web File Manager reaches it) and the core's
+folder (`user://libretro`, internal storage) are two filesystems, so the `rename` that staged a disk into `system/dosbox_pure/` failed
+(EXDEV), the disk was never where the core looks, and the core showed its own start menu ("No executable file found", only "Go to Command
+Line") after a POST that had said "Hard disk ... found. Booting in normal mode" (it reads the file where it is). Every move of a disk goes
+through `PcDisks.move_file`: a rename where it works, else a copy in 4 MiB blocks to `<to>.part`, a size check, a rename to the final name and
+only then the removal of the original (it needs the free space of the image in the second place for the length of a run, and the copy runs on
+the main thread: a 400 MB image is a couple of seconds at power-on and again at power-off, a multi-gigabyte one longer; making it a background
+task is the next step if that is felt). `pc_disk_tests move/`. **A Quest run of a disk image is OWED** (the fix is proven with a forced copy, not
+on the device).

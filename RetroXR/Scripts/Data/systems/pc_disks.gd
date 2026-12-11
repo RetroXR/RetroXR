@@ -22,8 +22,69 @@ const ID_LENGTH := 8
 
 
 ## <data root>/pc_disks, through DataPaths so a relocated data root takes the disks with it.
+const COPY_BLOCK := 4 * 1024 * 1024
+## Tests: every move goes by copy, as it does between two filesystems.
+static var copy_only_moves := false
+
+
 static func disks_root() -> String:
 	return DataPaths.media_root(DISK_DIR)
+
+
+## Move a file, across filesystems if it has to. A rename is all a move needs where both folders are on one filesystem, and it is
+## the only way a 2 GB image changes folders in no time. On a Quest they are NOT: the disks live in the data root (/sdcard/Android/data,
+## where the Web File Manager reaches them) and the core's folder is internal storage, so the rename failed (EXDEV), the disk was never
+## put where the core looks, and the core showed its own menu with no system on it (2026-12-11, Windows 98 on a Quest). Then the file is
+## COPIED to its new name in blocks, the sizes are compared, and only then is the original removed: a move that never leaves the file
+## in two places for good and never half-written under its final name (the copy is made as `<to>.part` and renamed).
+## Returns OK or an Error; on a failure the original is untouched and no partial file is left.
+## `copy_only` skips the rename (a suite cannot make two filesystems, so it goes straight to what a Quest does).
+static func move_file(from: String, to: String, copy_only := false) -> Error:
+	if FileAccess.file_exists(to):
+		return ERR_ALREADY_EXISTS
+	var err := ERR_UNAVAILABLE if (copy_only or copy_only_moves) else DirAccess.rename_absolute(from, to)
+	if err == OK:
+		return OK
+	if not FileAccess.file_exists(from):
+		return ERR_FILE_NOT_FOUND
+	print("[PcDisk] %s cannot be renamed into %s (error %d): copying it across, then removing the original" % [from.get_file(), to.get_base_dir(), err])
+	var started := Time.get_ticks_msec()
+	var part := to + ".part"
+	var src := FileAccess.open(from, FileAccess.READ)
+	if src == null:
+		push_error("[PcDisk] cannot read %s (error %d)" % [from, FileAccess.get_open_error()])
+		return FileAccess.get_open_error()
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	var dst := FileAccess.open(part, FileAccess.WRITE)
+	if dst == null:
+		push_error("[PcDisk] cannot write %s (error %d)" % [part, FileAccess.get_open_error()])
+		return FileAccess.get_open_error()
+	var total := int(src.get_length())
+	var done := 0
+	while done < total:
+		var block := src.get_buffer(mini(COPY_BLOCK, total - done))
+		if block.is_empty():
+			break
+		dst.store_buffer(block)
+		done += block.size()
+	dst.flush()
+	var written := int(dst.get_length())
+	dst.close()
+	src.close()
+	if done != total or written != total:
+		push_error("[PcDisk] copy of %s stopped at %d of %d bytes (wrote %d): the original stays, the partial copy is removed" % [from.get_file(), done, total, written])
+		DirAccess.remove_absolute(part)
+		return ERR_FILE_CANT_WRITE
+	err = DirAccess.rename_absolute(part, to)
+	if err != OK:
+		push_error("[PcDisk] cannot name the copy %s (error %d)" % [to, err])
+		DirAccess.remove_absolute(part)
+		return err
+	err = DirAccess.remove_absolute(from)
+	if err != OK:
+		push_error("[PcDisk] copied %s but cannot remove the original (error %d): both stay" % [from.get_file(), err])
+	print("[PcDisk] %s moved across filesystems: %d bytes in %d ms" % [to.get_file(), total, Time.get_ticks_msec() - started])
+	return OK
 
 
 ## A new disk's id: eight hex digits, never in `taken`.
@@ -220,7 +281,7 @@ static func stage(system_dir: String, disks_dir: String, ids: Array) -> Dictiona
 			if DirAccess.rename_absolute(to, system_dir.path_join(aside)) != OK:
 				push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [to, id])
 				continue
-		var err := DirAccess.rename_absolute(from, to)
+		var err := move_file(from, to)
 		if err != OK:
 			push_error("[PcDisk] cannot move %s into %s (error %d): disk %s is not mounted this run" % [from, system_dir, err, id])
 			continue
@@ -256,7 +317,7 @@ static func stage_companion(system_dir: String, disks_dir: String, id: String, t
 			push_error("[PcDisk] cannot move %s aside: disk %s is not mounted this run" % [target, id])
 			return false
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
-	var err := DirAccess.rename_absolute(from, target)
+	var err := move_file(from, target)
 	if err != OK:
 		push_error("[PcDisk] cannot move %s to %s (error %d): disk %s is not mounted this run" % [from, target, err, id])
 		return false
@@ -282,7 +343,7 @@ static func restore(system_dir: String, disks_dir: String, manifest: Dictionary)
 		if FileAccess.file_exists(to):
 			push_error("[PcDisk] %s already exists: disk %s stays where it is as %s" % [to, id, from])
 			continue
-		if DirAccess.rename_absolute(from, to) == OK:
+		if move_file(from, to) == OK:
 			back.append(id)
 			print("[PcDisk] disk %s home: %s" % [id, to])
 		else:
@@ -356,7 +417,7 @@ static func adopt_run(system_dir: String, disks_dir: String, manifest: Dictionar
 		if FileAccess.file_exists(to):
 			push_error("[PcDisk] %s already exists: the image %s the core made for disk %s stays in %s" % [to, from.get_file(), id, system_dir])
 			continue
-		if DirAccess.rename_absolute(from, to) != OK:
+		if move_file(from, to) != OK:
 			left.append(from.get_file())
 			kept.append(e)
 			continue
@@ -379,7 +440,7 @@ static func adopt(system_dir: String, disks_dir: String, blank_ids: Array, made:
 		if FileAccess.file_exists(to):
 			continue
 		var from := system_dir.path_join(made[i])
-		if DirAccess.rename_absolute(from, to) != OK:
+		if move_file(from, to) != OK:
 			push_error("[PcDisk] cannot adopt %s as disk %s (a file the core holds open?): left where it is" % [from, id])
 			continue
 		i += 1
