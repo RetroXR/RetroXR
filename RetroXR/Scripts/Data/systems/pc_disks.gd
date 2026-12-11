@@ -118,6 +118,54 @@ static func images_in(dir: String) -> PackedStringArray:
 	return out
 
 
+## The disk images in `dir` that no disk object holds: the `<id>.vhd` files (an id of eight hex digits) whose id is not in `claimed`.
+## Images are never deleted, so a disk object taken out of a room leaves its file here, and a file copied in from another installation
+## is here from the start; either can be given to a disk through its menu (PcPart.associate_image). Sorted by id.
+static func unclaimed(dir: String, claimed: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for f: String in DirAccess.get_files_at(dir):
+		if f.get_extension().to_lower() != "vhd":
+			continue
+		var id := f.get_basename()
+		if is_valid_id(id) and not claimed.has(id) and f.to_lower() == f:
+			out.append(id)
+	out.sort()
+	return out
+
+
+## Every `.vhd` in `dir` for the disk-images page: [{file, id, bytes, volume, holders}], sorted by file name. `id` is "" for a file not named
+## like one of ours (it cannot be given to a disk, only looked at and removed); `holders` are the names `holders[id]` gives (a disk object
+## of the room holding that image), empty for an image nothing holds.
+static func inventory(dir: String, holders: Dictionary) -> Array:
+	var out: Array = []
+	for f: String in DirAccess.get_files_at(dir):
+		if f.get_extension().to_lower() != "vhd":
+			continue
+		var id := f.get_basename()
+		if not (is_valid_id(id) and f == "%s.vhd" % id):
+			id = ""
+		var path := dir.path_join(f)
+		out.append({"file": f, "id": id, "bytes": virtual_size(path), "volume": PcVolumeLabel.read(path),
+			"holders": (holders.get(id, []) as Array).duplicate() if not id.is_empty() else []})
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return str(x["file"]) < str(y["file"]))
+	return out
+
+
+## Remove one image of the disks folder, for good (the page asks twice first). Only a `.vhd` file directly in `dir`: nothing outside
+## it, no path. True when it is gone.
+static func remove_image(dir: String, file: String) -> bool:
+	if file != file.get_file() or file.get_extension().to_lower() != "vhd" or file.begins_with("."):
+		push_warning("[PcDisk] refusing to remove '%s': not a disk image of %s" % [file, dir])
+		return false
+	var path := dir.path_join(file)
+	if not FileAccess.file_exists(path):
+		push_warning("[PcDisk] %s is not there to remove" % path)
+		return false
+	var err := DirAccess.remove_absolute(path)
+	print("[PcDisk] removed image %s (%s)" % [path, "ok" if err == OK else "error %d" % err])
+	return err == OK
+
+
 # ── a run ─────────────────────────────────────────────────────────────────────────────────
 
 ## Before a run: put each of `ids`' files into `system_dir` (the ones that exist), and say what the folder held before.

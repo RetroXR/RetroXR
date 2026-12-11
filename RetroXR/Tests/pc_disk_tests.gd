@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 109
+const EXPECTED_CASES := 139
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -29,6 +29,7 @@ func _ready() -> void:
 	_group_crash()
 	_group_link()
 	_group_volume()
+	await _group_images()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -181,6 +182,79 @@ func _group_volume() -> void:
 	synced.options_choose(0, 1)
 	_poke(own, root_at, _label_entry("IGNORED"))
 	_ok(not synced.sync_volume_label(true) and synced.disk_title() == "RENAMED", "volume/with the switch off the file is not read")
+
+
+# ── images/ ───────────────────────────────────────────────────────────────────
+
+func _group_images() -> void:
+	var d := _dirs("images")
+	var disks := d["disks"] as String
+	for id: String in ["aaaaaaaa", "bbbbbbbb", "cccccccc"]:
+		_ok(PcBlankDisk.create(PcDisks.disk_path(disks, id), 16), "images/image %s is made" % id)
+	_put(disks.path_join("Windows 98 copy.vhd"), "not ours")
+	_put(disks.path_join("notes.txt"), "no")
+	_eq(PcDisks.unclaimed(disks, ["aaaaaaaa"]), PackedStringArray(["bbbbbbbb", "cccccccc"]), "images/the unclaimed ones are the id-named images no disk holds")
+	var inv := PcDisks.inventory(disks, {"aaaaaaaa": ["WINDOWS 98"]})
+	_eq(inv.size(), 4, "images/the inventory lists every .vhd, ours or not")
+	var by_file: Dictionary = {}
+	for e: Variant in inv:
+		by_file[(e as Dictionary)["file"]] = e
+	_eq((by_file["aaaaaaaa.vhd"] as Dictionary)["holders"], ["WINDOWS 98"], "images/an image names the disk holding it")
+	_eq((by_file["bbbbbbbb.vhd"] as Dictionary)["holders"], [], "images/and an unheld one none")
+	_eq((by_file["Windows 98 copy.vhd"] as Dictionary)["id"], "", "images/a file not named like ours has no id (it cannot be given to a disk)")
+	_ok(int((by_file["aaaaaaaa.vhd"] as Dictionary)["bytes"]) > 0, "images/with its size")
+	# Removal: one .vhd of the folder, nothing else.
+	_ok(not PcDisks.remove_image(disks, "../escape.vhd"), "images/a path outside the folder is refused")
+	_ok(not PcDisks.remove_image(disks, "notes.txt"), "images/a file that is no image is refused")
+	_ok(FileAccess.file_exists(disks.path_join("notes.txt")), "images/and stays")
+	_ok(PcDisks.remove_image(disks, "cccccccc.vhd") and not FileAccess.file_exists(disks.path_join("cccccccc.vhd")), "images/an image is removed")
+	_ok(not PcDisks.remove_image(disks, "cccccccc.vhd"), "images/one that is not there says so")
+	# A disk is given an image.
+	var part := PART_SCENE.instantiate() as PcPart
+	part.part_id = "hdd_disk"
+	part.disk_id = "aaaaaaaa"
+	part.disks_dir_override = disks
+	add_child(part)
+	_spawned.append(part)
+	_ok(PcBlankDisk.create(PcDisks.disk_path(disks, "dddddddd"), 16), "images/another disk's image is there")
+	var other := PART_SCENE.instantiate() as PcPart
+	other.part_id = "hdd_disk"
+	other.disk_id = "dddddddd"
+	other.disks_dir_override = disks
+	add_child(other)
+	_spawned.append(other)
+	_eq(part.unclaimed_images().size(), 1, "images/a disk is offered the images no disk of the room holds")
+	_eq(str((part.unclaimed_images()[0] as Dictionary)["id"]), "bbbbbbbb", "images/this one")
+	var rows: Array = part.options_choices()
+	_eq(str((rows[0] as Dictionary)["caption"]), "Disk image", "images/its menu has the image row first")
+	_ok(not part.associate_image("aaaaaaaa"), "images/its own image is not 'associated'")
+	_ok(not part.associate_image("dddddddd"), "images/an image another disk holds is refused")
+	_ok(not part.associate_image("eeeeeeee"), "images/and one that is not there")
+	part.options_choose(0, 1)
+	_eq(part.disk_id, "bbbbbbbb", "images/picking it in the menu gives the disk that image")
+	_ok(FileAccess.file_exists(PcDisks.disk_path(disks, "aaaaaaaa")), "images/the old image is kept")
+	part._images_at = -100.0
+	_eq(str((part.unclaimed_images()[0] as Dictionary)["id"]), "aaaaaaaa", "images/and is offered in its turn")
+	# The page.
+	var dlg := PcDiskImagesDialog.create()
+	dlg.disks_dir_override = disks
+	add_child(dlg)
+	await get_tree().process_frame
+	_eq(dlg._list.get_child_count(), 4, "images/the page has a row for each image (%d)" % dlg._list.get_child_count())
+	var del := dlg._list.get_child(0).find_child("Delete", true, false) as Button
+	var glyph := del.text
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(del.text != glyph and FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/the first tap arms the can (a warning) and removes nothing")
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/a second tap in the same instant is the viewport's double click, not a decision")
+	dlg._armed_at -= 400
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(not FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/the second tap removes it")
+	_eq(dlg._list.get_child_count(), 3, "images/and the page loses its row")
+	dlg._on_delete("bbbbbbbb.vhd", dlg._list.get_child(1).find_child("Delete", true, false) as Button)
+	dlg._armed = ""
+	_ok(FileAccess.file_exists(disks.path_join("bbbbbbbb.vhd")), "images/a tap whose arming lapsed removes nothing")
+	dlg.queue_free()
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────
