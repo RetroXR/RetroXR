@@ -901,7 +901,8 @@ func desktop_hold_face() -> Dictionary:
 ## Changes whenever desktop_hold_face() would: the state (shut / open / last page) and the size. The hand asks
 ## every tick, so it is cheap, and refits the hold when this moves (a book opened in the hand fills the view).
 func desktop_hold_stamp() -> int:
-	return int(_state) + int(roundf(size_scale * 1000.0)) * 8 + (1 if _page_count > 0 else 0) * 8000000
+	var dims := int(roundf(_book_width * 1000.0)) * 1000 + int(roundf(book_height * 1000.0))
+	return hash([int(_state), int(roundf(size_scale * 1000.0)), _page_count > 0, dims])
 
 
 ## The spine's width, scaled with the book like everything else on it.

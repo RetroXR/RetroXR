@@ -798,6 +798,10 @@ func _test_desktop_hold_face() -> void:
 		stamps.append(book.desktop_hold_stamp())
 	_ok(stamps[0] != stamps[1] and stamps[1] != stamps[2] and stamps[0] != stamps[2],
 		"hold face/the stamp tells shut, open and last page apart", str(stamps))
+	var stamp_before := book.desktop_hold_stamp()
+	book._book_width += 0.02
+	_ok(book.desktop_hold_stamp() != stamp_before, "hold face/the stamp moves with the page size, not only the state")
+	book._book_width -= 0.02
 	# Read the way a person reads: held by the OUTER edges, not hung from the middle.
 	_ok(book.desktop_reading_grips().is_empty(), "reading grips/a book nobody holds has none")
 	var pivot := Node3D.new()
