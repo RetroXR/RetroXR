@@ -750,6 +750,12 @@ func _apply_buttons() -> void:
 func configure_controller_ports(port_zones: Array) -> void:
 	super.configure_controller_ports(port_zones)
 	_controller_zones = port_zones
+	# The classic tower keeps the game port's grey recess because it moulds no socket there. Here the board draws its own DA-15 shell, so
+	# that box stood INSIDE it as a black block (2026-12-11).
+	for zone: Variant in port_zones:
+		var recess := (zone as Node).get_node_or_null("PortRecess") as MeshInstance3D if zone is Node else null
+		if recess != null:
+			recess.hide()
 
 
 func configure_av_ports(ports: Array) -> void:
