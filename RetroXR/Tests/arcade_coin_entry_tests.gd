@@ -32,6 +32,7 @@ func _ready() -> void:
 	_hand_box(sys)
 	await _out_and_in(sys, entries)
 	await _set_all(entries)
+	await _side_by_side()
 	await _hinged_door()
 	_saved(sys, entries)
 	sys = await _morph(sys, entries)
@@ -113,7 +114,35 @@ func _hand_box(sys: Node) -> void:
 	_ok(slot.in_hand_box(slot.mouth() + out * 0.10), "a fingertip 10 cm in front of the slot has a coin")
 	_ok(not slot.in_hand_box(slot.mouth() - out * 0.08), "one 8 cm behind the slot, inside the door, has none")
 	_ok(not slot.in_hand_box(slot.mouth() + out * 0.05 + sb.y * 0.10), "nor one 10 cm off to the side of it")
-	_eq(slot.bare_key, "", "a token slot hands a bare hand the token")
+	_eq(slot.bare_key, "token", "a token slot hands a bare hand the token, by the key a loose token has")
+
+
+## Two slots side by side, as a cabinet's coin entries stand in pairs (5.6 cm apart on Turtles in Time's doors): a fingertip is
+## the nearer one's only, so the coin at it is never the one beside it's.
+func _side_by_side() -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.position = Vector3(-3, 1, 0)
+	var a := ArcadeCoinSlot.new()
+	var b := ArcadeCoinSlot.new()
+	for s: ArcadeCoinSlot in [a, b]:
+		s.insert_dir = Vector3(0, 0, -1)
+		s.slot_long = Vector3.UP
+		s.slot_length = 0.028
+		holder.add_child(s)
+	a.position = Vector3(0, 0, 0)
+	b.position = Vector3(0.056, 0, 0)
+	await _wait(2)
+	var near_a := a.mouth() + Vector3(0.01, 0, 0.06)
+	_ok(a.in_hand_box(near_a) and b.in_hand_box(near_a), "a fingertip in front of one slot is in the box of the one beside it too")
+	_ok(a.claims(near_a) and not b.claims(near_a), "but only the nearer slot hands it a coin")
+	var middle := (a.mouth() + b.mouth()) * 0.5 + Vector3(0, 0, 0.06)
+	_ok(int(a.claims(middle)) + int(b.claims(middle)) == 1, "midway between them, one slot and only one")
+	b.set_interactive(false)
+	var near_b := b.mouth() + Vector3(-0.01, 0, 0.06)
+	_ok(a.claims(near_b), "a slot that takes no coin does not keep the fingertip from the one beside it")
+	holder.queue_free()
+	await _wait(2)
 
 
 ## A coin door that swings on a hinge (a cabinet from a model): its unit is taken anywhere on it, from behind the door only;
@@ -185,6 +214,18 @@ func _out_and_in(_sys: Node, entries: ArcadeCoinEntries) -> void:
 	zone.pick_up_object(quarter)
 	await _wait(2)
 	_ok(entries.unit_at(0) == quarter and door.has_entry(), "a quarter unit put in is the slot's")
+	_eq(ArcadeCoins.kind_of(_slot_of(door).bare_key), ArcadeCoins.US_QUARTER,
+		"a token unit swapped for a quarter's: the slot hands a bare hand a quarter now")
+	# What went in is what lands and what comes back: a design named going in is the one the box and the return cup get.
+	door.insert_coin_from(door.global_transform, true, "us_quarter:bicentennial")
+	await _wait(90)
+	_eq(door.landed_key, "us_quarter:bicentennial", "the coin that lands is the design that went in")
+	door.return_coin()
+	await _wait(2)
+	var back := door.find_child("ReturnedCoin", true, false)
+	_ok(back != null and str(back.get_meta(&"coin_key", "")) == "us_quarter:bicentennial"
+			and (back as MeshInstance3D).mesh == ArcadeCoins.mesh_for("us_quarter:bicentennial"),
+		"and the one given back is that design too", str(back.get_meta(&"coin_key", "")) if back != null else "none")
 	_eq(entries.common_kind(), "", "the units differ now")
 	old.queue_free()
 

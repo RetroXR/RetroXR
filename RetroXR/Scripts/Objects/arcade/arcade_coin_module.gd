@@ -225,10 +225,11 @@ static func coin_kind_for(unit: Node3D) -> String:
 
 
 ## A coin of the kind this slot is set for, in one of its designs at random (the owner, 2026-12-10: "when it spawns a us quarter
-## or a yen, it should choose a variant of the coin at random"); "" the token, which has one.
+## or a yen, it should choose a variant of the coin at random"); the token, which has one, by its key ("token", as a loose one
+## says it: an empty key is "none named" to return_coin, which then gave back the last coin that landed in its place).
 func roll_coin_key() -> String:
 	if _entry_kind.is_empty():
-		return ""
+		return ArcadeCoins.key(ArcadeCoins.TOKEN, "")
 	var designs := ArcadeCoins.variants(_entry_kind)
 	var design := str((designs.pick_random() as Dictionary).get("id", "")) if not designs.is_empty() \
 		else str(ArcadeCoins.spec(_entry_kind).get("default", ""))

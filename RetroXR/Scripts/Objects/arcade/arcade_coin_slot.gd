@@ -30,6 +30,9 @@ var bare_key := ""
 ## A pointer pressed the slot.
 signal clicked
 
+## Every coin slot: a fingertip is the nearest one's (claims).
+const GROUP := &"arcade_coin_slot"
+
 const POINTABLE_LAYER := 1 << 20
 ## A fingertip this close to the slot has a token in it (metres): loose tokens near it are watched this far round.
 const REACH := 0.15
@@ -78,6 +81,7 @@ const PRESENT_HOPS := 1.6
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	collision_layer |= POINTABLE_LAYER
 	_outline = WidgetOutline.attach(self)
 	var lamp := get_node_or_null("ButtonMesh") as MeshInstance3D
@@ -219,7 +223,7 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(c) or not c.get_is_active() or not PokeTip.is_poking(c):
 			continue
 		var tip := PokeTip.tip_of(c)
-		if not in_hand_box(tip):
+		if not claims(tip):
 			continue
 		var d := tip.distance_to(slot_pos)
 		if d < best_d:
@@ -244,6 +248,24 @@ func _process(delta: float) -> void:
 		Haptics.click(best, true, &"coin_slot")
 		last_key = bare_key
 		coin_entered.emit(pose)
+
+
+## Whether a fingertip at `tip` (world) has this slot's coin: in its box (in_hand_box) and nearer this slot's mouth than any other
+## slot's whose box it is in too. A cabinet's coin entries stand in pairs a few centimetres apart, and each slot handed the same
+## fingertip its own coin: in front of a quarter slot the token of the one beside it showed (the owner, 2026-12-11: "i still see
+## a retroxr token show up on my finger when i get near the now replaced box").
+func claims(tip: Vector3) -> bool:
+	if not in_hand_box(tip):
+		return false
+	var mine := tip.distance_to(mouth())
+	for n in get_tree().get_nodes_in_group(GROUP):
+		var other := n as ArcadeCoinSlot
+		if other == null or other == self or not other._interactive or not other.is_visible_in_tree() or not other.in_hand_box(tip):
+			continue
+		var theirs := tip.distance_to(other.mouth())
+		if theirs < mine or (is_equal_approx(theirs, mine) and other.get_instance_id() < get_instance_id()):
+			return false
+	return true
 
 
 ## Whether a fingertip at `tip` (world) is where a hand has a token: in the box in front of the mouth (HAND_FRONT etc.).
