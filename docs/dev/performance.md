@@ -76,7 +76,7 @@ while an emulation-thread sample is finishing; use multi-second windows.
 
 | Stage | Meaning | Thread |
 |---|---|---|
-| readback_total | Vulkan ReadbackToPixels, or GlReadback::Read for a GL core, CPU wall time, including synchronization and early returns | Emulation |
+| readback_total | The readback (Vulkan/D3D11/D3D12 `ReadbackToPixels`, `GlReadback::Read`) CPU wall time, including synchronization and early returns | Emulation |
 | readback_wait | Fence waits inside readback_total, including the previous submission | Emulation |
 | readback_copy | Mapping, allocating/copying/swizzling and unmapping inside readback_total | Emulation |
 | texture_update | CPU Image update/flip and ImageTexture.update call for queued frame updates | Main |
@@ -132,7 +132,7 @@ update 0.186 ms per upload. Fence waits dominate the measured readback
 path. The thread and subset caveats above apply; no zero-copy change was
 made. Player core settings and saves were isolated in temporary storage.
 
-### A GL core's frame is read back ASYNCHRONOUSLY (2026-12-11)
+### Every hardware frame is read back ASYNCHRONOUSLY (2026-12-11)
 
 `glReadPixels` into client memory made the emulation thread wait for the
 frame's whole GPU work every frame (on the Quest's tiler, all of it).
@@ -140,7 +140,7 @@ frame's whole GPU work every frame (on the Quest's tiler, all of it).
 buffer objects behind a fence and shows the PREVIOUS frame's buffer: one frame
 of display latency. A duplicated refresh (NULL data) hands over the frame in
 flight; a netplay replay discards it. A GLES2 context, a GL without buffer
-mapping or sync objects, or `XENU_GL_SYNC_READBACK=1` keeps the synchronous
+mapping or sync objects, or `XENU_SYNC_READBACK=1` keeps the synchronous
 read (`[GLReadback]` logs which and why). On Android the variable can be set
 from the probe (`--env=`); on Windows set it in the shell, since the
 extension's `getenv` reads the C runtime's copy, which `OS.set_environment`
@@ -172,10 +172,49 @@ GLideN64 stays the Quest's renderer. `ForcedCoreOptions` still pins ParaLLEl
 for a cartridge-less 64DD boot whenever the API is Vulkan, the default:
 on a Quest that boot is OWED a look.
 
-**Still synchronous**: the Vulkan path (`ReadbackToPixels` submits the copy
-and waits on that same submission's fence), D3D11 (`Map` with no
-`DO_NOT_WAIT` after `CopyResource`) and D3D12 (an INFINITE fence wait). Each
-can take the same two-buffer arrangement.
+**Vulkan, D3D11 and D3D12 work the same way** (they used to wait for their own
+copy: Vulkan on the submit's fence, D3D11 in `Map`, D3D12 on an INFINITE
+event). Each refresh copies into one of two staging slots and reads the other.
+`XENU_SYNC_READBACK=1` (`ReadbackMode.hpp`) makes all four wait for and return
+the frame they just copied, the control leg; each context logs which at init.
+A duplicated refresh shows the copy in flight, a muted replay drops it
+(`VideoHandler::FinishInFlightFrame`).
+
+- **Vulkan** now reports TWO sync indices (`get_sync_index_mask` 0x3, was 0x1),
+  and the index moves on at every refresh. Each index has its own command
+  buffer, fence and staging buffer. A refresh submits into the current index's
+  slot, reads back the other's (waiting for it), and only then moves on, so by
+  the time a core draws at index i everything the frontend last submitted at i
+  has finished: RetroArch's guarantee, which cores that never call
+  `wait_sync_index` depend on. `wait_sync_index` waits on the current index's
+  fence. The copy's command buffer ALWAYS ends in a barrier out of the
+  transfer stage now (it used to only when a layout restore or ownership
+  transfer was due): with no CPU wait, a core drawing every frame into one
+  GENERAL image would otherwise overwrite it under the copy.
+- **D3D11** copies into one of two staging textures, `Flush`es so the copy
+  starts now, and maps the other; the immediate context orders the hazards.
+- **D3D12** records onto one of two allocators and readback buffers, each
+  with the fence value its copy signals; the core's own transition out of
+  `COPY_SOURCE` orders its next draw after the copy. Waits are bounded (2 s).
+
+Measured the same way (readback per frame, async vs sync; fps unthrottled):
+
+| | readback ms | fps |
+|---|---|---|
+| Quest 3, flycast Vulkan, Quake III, two runs each | 0.19 vs 0.87 | 167-168 vs 166 |
+| Quest 3, mupen GLideN64 (GL), again with the shared switch | 0.39 vs 1.19 | 399 vs 293 |
+| Desktop, mupen ParaLLEl-RDP Vulkan | 0.04 vs 0.34 | 467 vs 398 |
+| Desktop, flycast Vulkan | 0.07 vs 0.38 | 294 vs 292 |
+| Desktop, flycast D3D11 | 0.19 vs 0.57 | 294 vs 285 |
+| Desktop, Dolphin D3D12, Mario Kart: Double Dash!! | 0.13 vs 0.46 | 146 vs 153 (one run; varies by scene) |
+
+flycast and Dolphin are CPU-bound, so the saved time is headroom rather than
+frames. Every async frame saved (`--save=`, the Quest's pulled with `adb
+exec-out`, never `adb shell cat`, which mangles a binary) came out upright with
+correct colors. `--api=vulkan|d3d11|d3d12|opengl` sets what
+GET_PREFERRED_HW_RENDER answers. Not yet run: a GL core on Linux, a Vulkan
+core that renders through Dolphin's surface path, netplay rollback on a
+hardware core, and a headset look at a moving picture.
 
 Validation: both Windows extension targets built; native counter and pixel
 swizzle tests passed; the AV suite passed 370 checks; full/reference images

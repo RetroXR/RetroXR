@@ -1,6 +1,6 @@
 ## Real-core transfer timing. Use an isolated --root containing cores/ and system/.
 ## Requires a real core/content and a GPU, so this is a tool rather than a test.
-## Optional: --seconds, --warmup, --save=<png> (the last frame shown).
+## Optional: --seconds, --warmup, --save=<png> (the last frame shown), --api=<hw render>.
 extends Node3D
 
 const CFG := "user://transfer.cfg"
@@ -27,7 +27,7 @@ func _ready() -> void:
 		var key := arg.get_slice("=", 0).trim_prefix("--")
 		var value := arg.substr(arg.find("=") + 1)
 		# --env=NAME=VALUE (repeatable): set before the core starts, e.g.
-		# XENU_GL_SYNC_READBACK=1 (the synchronous control) or XENU_UNTHROTTLED=1.
+		# XENU_SYNC_READBACK=1 (the synchronous control) or XENU_UNTHROTTLED=1.
 		# Android only: on Windows the extension's getenv reads the C runtime's
 		# copy, which OS.set_environment does not reach -- set them in the shell.
 		# --opt=key=value (repeatable): a core option, e.g. mupen64plus-rdp-plugin=parallel.
@@ -53,6 +53,12 @@ func _ready() -> void:
 	if not opts.is_empty():
 		CoreOptionsStore.merge_values(root_dir, core, opts)
 		print("[transfer] core options " + JSON.stringify(opts))
+	# --api=vulkan|d3d11|d3d12|gl...: what GET_PREFERRED_HW_RENDER answers, as
+	# the room's per-core choice would push it (AppPrefs.hw_render_choices).
+	var api := str(args.get("api", ""))
+	if not api.is_empty():
+		AppPrefs._push_hw_render(api)
+		print("[transfer] preferred hw render " + api)
 	var seconds := maxf(float(args.get("seconds", 15.0)), 1.0)
 	var warmup := maxf(float(args.get("warmup", 5.0)), 0.0)
 	get_tree().create_timer(seconds + warmup + 60.0).timeout.connect(func() -> void: get_tree().quit(1))
