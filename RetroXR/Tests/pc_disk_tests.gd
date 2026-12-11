@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 153
+const EXPECTED_CASES := 163
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -30,6 +30,7 @@ func _ready() -> void:
 	_group_link()
 	_group_volume()
 	await _group_images()
+	_group_move()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -298,6 +299,46 @@ func _group_images() -> void:
 		sw.toggled.emit(not was)
 		_eq(said, [[menu_rows.size() - 1, 1 if was else 0]], "images/the switch says item 0 for On and 1 for Off")
 	ui.free()
+
+
+# ── move/ ─────────────────────────────────────────────────────────────────────
+
+## A move across filesystems (a Quest: the data root on /sdcard, the core's folder internal) is a copy, a size check and a removal.
+func _group_move() -> void:
+	var d := _dirs("move")
+	var a := (d["disks"] as String)
+	var b := (d["sys"] as String)
+	DirAccess.make_dir_recursive_absolute(a)
+	DirAccess.make_dir_recursive_absolute(b)
+	var big := PackedByteArray()
+	big.resize(PcDisks.COPY_BLOCK * 2 + 12345)
+	for i in range(0, big.size(), 4093):
+		big[i] = (i / 4093) % 251
+	var src := a.path_join("x.vhd")
+	var f := FileAccess.open(src, FileAccess.WRITE)
+	f.store_buffer(big)
+	f.close()
+	var to := b.path_join("y.vhd")
+	_eq(PcDisks.move_file(src, to, true), OK, "move/a copy-only move succeeds")
+	_eq(FileAccess.get_file_as_bytes(to), big, "move/with every byte, over three blocks")
+	_ok(not FileAccess.file_exists(src), "move/and the original is gone")
+	_ok(not FileAccess.file_exists(to + ".part"), "move/no partial file is left behind")
+	_eq(PcDisks.move_file(src, b.path_join("z.vhd"), true), ERR_FILE_NOT_FOUND, "move/a missing source is an error, nothing is made")
+	var other := a.path_join("w.vhd")
+	_put(other, "w")
+	_eq(PcDisks.move_file(other, to, true), ERR_ALREADY_EXISTS, "move/an existing target is never overwritten")
+	_ok(FileAccess.file_exists(other) and FileAccess.get_file_as_bytes(to) == big, "move/and both files stay as they were")
+	# The same move through the lifecycle: a disk staged and brought home by copy comes back whole.
+	var ids := ["abcdef01"]
+	_put(PcDisks.disk_path(a, "abcdef01"), "disk-bytes")
+	PcDisks.copy_only_moves = true
+	var manifest := PcDisks.stage(b, a, ids)
+	_ok((manifest["staged"] as Array).size() == 1 and FileAccess.file_exists(b.path_join(PcDisks.stage_name("abcdef01"))) and not FileAccess.file_exists(PcDisks.disk_path(a, "abcdef01")),
+		"move/staging a disk across filesystems puts it in the core's folder")
+	var back := PcDisks.restore(b, a, manifest)
+	PcDisks.copy_only_moves = false
+	_eq(back["back"], ["abcdef01"], "move/and it comes home across them")
+	_eq(FileAccess.get_file_as_bytes(PcDisks.disk_path(a, "abcdef01")).get_string_from_utf8(), "disk-bytes", "move/with its bytes")
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────
