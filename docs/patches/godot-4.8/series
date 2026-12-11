@@ -24,3 +24,4 @@ godot-4.8-worker-pool-pre-exit-wake.patch
 godot-4.8-staging-block-rows.patch
 godot-4.8-xr-swapchain-size-sync.patch
 godot-4.8-roughness-detect-hint-range.patch
+godot-4.8-external-memory-win32.patch

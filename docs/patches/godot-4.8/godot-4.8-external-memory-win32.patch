@@ -1,0 +1,38 @@
+From db2b66ff96c948db3be8d6d39d81927dd0209bc4 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 11 Dec 2026 05:02:07 -0800
+Subject: [PATCH] Vulkan: request VK_KHR_external_memory_win32 on Windows
+ (optional)
+
+RetroXR imports the D3D11/D3D12 textures an emulator core draws into
+Godot's device as NT handles, so their frames are sampled where they were
+drawn instead of read back through host memory. Optional like
+VK_KHR_external_memory_fd beside it: a device without it is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/vulkan/rendering_device_driver_vulkan.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index ed0c36a892..b973ff4877 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -603,6 +603,14 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
+ 	// can and will fill the validation layers with useless info otherwise if not enabled.
+ 	_register_requested_device_extension(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, false);
+ 
++#ifdef WINDOWS_ENABLED
++	// RetroXR: lets an extension import a Windows NT handle into Godot's device
++	// (VK_KHR_external_memory_win32), so an emulator core's D3D11/D3D12 frame is
++	// sampled where it was drawn instead of read back through host memory.
++	// Optional: nothing here uses it, and a device without it is unchanged.
++	_register_requested_device_extension("VK_KHR_external_memory_win32", false);
++#endif
++
+ 	if (Engine::get_singleton()->is_generate_spirv_debug_info_enabled()) {
+ 		_register_requested_device_extension(VK_KHR_SHADER_NON_SEMANTIC_INFO_EXTENSION_NAME, true);
+ 	}
+-- 
+2.55.0.windows.3
+

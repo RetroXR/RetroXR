@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 26 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`a76bd8e473`, the 4.8-stable merge). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 27 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`db2b66ff96`, the 27th patch on the 4.8-stable merge `a76bd8e473`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -53,6 +53,11 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   threads used the recommended size, so they never parted. `create_main_swapchains()` now records the size it made under
   a mutex and `process()` adopts a newly made size before its grow check. A player stuck on it gets in once with
   `vrsprobe.cfg` `{"boot_eye_buffer": 1.0}` in the data folder (read once, deleted) and sets Eye Buffer to 100%.
+  And `external-memory-win32` (2026-12-11, the 27th): Godot's Vulkan device also requests
+  `VK_KHR_external_memory_win32` on Windows, optionally, beside the `VK_KHR_external_memory_fd` stock already asks for.
+  libretro-godot imports a D3D11/D3D12 core's shared textures into Godot's device through it (an NT handle the core's
+  device made), so the frame is sampled where it was drawn: performance.md "Frames that never leave the GPU". Without
+  it, `[SharedFrames]` says so and those cores read back through host memory as before.
   And `roughness-detect-hint-range` (2026-12-10, the 26th; an editor fix, nothing a player runs): the material
   storage (RD and GLES3) took a texture for a roughness map when `hint >= HINT_ROUGHNESS_R || hint <=
   HINT_ROUGHNESS_GRAY`, which every hint passes, and read its channel as `hint - HINT_ROUGHNESS_R`, negative for

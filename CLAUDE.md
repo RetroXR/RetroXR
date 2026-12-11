@@ -90,7 +90,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 26 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 27 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
 the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), a block-compressed

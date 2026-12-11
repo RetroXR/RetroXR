@@ -270,11 +270,27 @@ directly** (`SharedFrameRing`, libretro-godot):
   still be drawing with them). A retiring ring detaches its Texture2DRDs first,
   or a material still holding one binds a freed texture ("not a valid
   texture").
-- **When it is not used**, frames take the async host path as before: desktop
-  Windows (Godot's device has no `external_memory_fd`; the win32 handle type
-  would be an engine patch), D3D11/D3D12 cores, a rotated frame (a blit cannot
-  turn it), a Vulkan core whose device dropped the extensions (**flycast's own
-  `VkCreateDevice` ignores `required_device_extensions`**: a fork fix), GLES2,
+- **D3D11/D3D12 on Windows: the other direction** (2026-12-11). D3D shares a
+  texture only as an NT handle IT makes, which Vulkan imports but cannot make, so
+  the CORE's device owns these slots: `D3D11Context`/`D3D12Context::
+  CreateSharedSlots` makes four TYPELESS textures (`SHARED_NTHANDLE`; a shared
+  committed resource), `SharedFrameRing::BuildFromHandles` imports them into
+  Godot's device (`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT` /
+  `_D3D12_RESOURCE_BIT`, which needs `VK_KHR_external_memory_win32`: RetroXR's
+  engine patch `external-memory-win32` requests it) and closes the handles, and
+  the core copies each frame into a free slot (`CopySubresourceRegion` + an event
+  query; `CopyTextureRegion` between COMMON/COPY_DEST barriers + the fence). The
+  ring is made in the frame's own family, R8G8B8A8 or B8G8R8A8 (flycast's D3D11
+  is BGRA; Godot samples B8G8R8A8 natively), from the first frame's format. The
+  D3D device is created on GODOT's GPU, matched by adapter LUID
+  (`SharedFrameRing::GodotLuid`, asked of the render thread): on this laptop the
+  default adapter need not be the RTX that Godot draws on.
+- **When it is not used**, frames take the async host path as before: Vulkan and
+  GL cores on Windows (Godot's device has no `external_memory_fd` there; they
+  would need OPAQUE_WIN32 exports, not done), a rotated frame (a blit cannot
+  turn it), a Vulkan core whose device dropped the extensions (flycast's own
+  `VkCreateDevice` ignored `required_device_extensions` until RetroXR/flycast
+  `483691a14`, not yet in a release), an engine without the win32 patch, GLES2,
   and `XENU_NO_SHARED_FRAMES=1` (the A/B switch) or `XENU_SYNC_READBACK=1`.
   `[SharedFrames]` lines say which.
 
@@ -286,6 +302,17 @@ Measured on the Quest 3 (`video_transfer_probe`, 20 s after warmup, shared vs
 | mupen64plus GLideN64, Ocarina of Time (two runs each) | 493-498 vs 399 | 0.22-0.25 vs 0.39 ms |
 | Dolphin Vulkan, Mario Kart: Double Dash!!, unthrottled | 185 vs 190 (CPU-bound; noise) | 0.05 vs 0.41 ms |
 | parallel-gx2 Vulkan, Nintendo Land, 1280x720, paced | 60 vs 60 | 0.06 vs 0.47 ms |
+| flycast Vulkan (RetroXR/flycast `483691a14`), Quake III, paced | 60 vs 60 | 0.063 vs 0.24 ms |
+
+On Windows (RTX 5070 laptop, the patched editor), shared vs host copy:
+
+| | fps | readback a frame |
+|---|---|---|
+| flycast D3D11 (BGRA), Quake III, unthrottled | 312 vs 308 | 0.054 vs 0.186 ms |
+| Dolphin D3D12, Mario Kart: Double Dash!!, unthrottled | 246 vs 245 | 0.024 vs 0.111 ms |
+
+Both with no texture uploads from the CPU, the sampled pictures and the thumbnail
+readback matching the host path's.
 
 For GLideN64 that is 292 fps (the blocking glReadPixels) -> 395 (async
 readback) -> 495 (shared ring). Every picture was checked the way a display
