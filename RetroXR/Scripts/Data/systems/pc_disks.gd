@@ -21,14 +21,77 @@ const STAGE_PREFIX := "PC Hard Disk "
 const ID_LENGTH := 8
 
 
-## <data root>/pc_disks, through DataPaths so a relocated data root takes the disks with it.
 const COPY_BLOCK := 4 * 1024 * 1024
 ## Tests: every move goes by copy, as it does between two filesystems.
 static var copy_only_moves := false
 
 
+## Tests: behave as a Quest does.
+static var android_override := false
+## A file touched this recently may still be being written (an upload): the migration leaves it for later.
+const MIGRATE_QUIET_SEC := 20
+static var _migrating := false
+
+
+static func _android() -> bool:
+	return android_override or OS.get_name() == "Android"
+
+
+## Where the disks live. On a Quest it is INTERNAL storage beside libretro/ (DataPaths.libretro_root): the core's `system/` folder is
+## there, and a disk is moved into it for a run, which is a rename only between two folders of one filesystem (the data root,
+## /sdcard/Android/data, is another one: 2026-12-11, a copy of the whole image at every power on and off, and a disk the core never
+## saw). The price: the Web File Manager and adb reach /sdcard and not here, so an image cannot be copied in from outside on a Quest.
+## Everywhere else it is <data root>/pc_disks, through DataPaths so a relocated data root takes the disks with it.
 static func disks_root() -> String:
+	if _android():
+		return OS.get_user_data_dir().path_join(DISK_DIR)
 	return DataPaths.media_root(DISK_DIR)
+
+
+## The folder the disks were in on a Quest before they moved inside (<data root>/pc_disks), "" on every other platform.
+static func legacy_root() -> String:
+	return DataPaths.media_root(DISK_DIR) if _android() else ""
+
+
+## The images a Quest had in the old folder go to the new one, whatever their names, once and without a collision (a name taken in the
+## new folder leaves that file where it is). Returns the names moved. Files touched within `quiet_sec` are left (an upload under way).
+static func migrate_legacy(legacy: String, disks: String, quiet_sec := MIGRATE_QUIET_SEC) -> Array[String]:
+	var moved: Array[String] = []
+	if legacy.is_empty() or legacy == disks or not DirAccess.dir_exists_absolute(legacy):
+		return moved
+	DirAccess.make_dir_recursive_absolute(disks)
+	var now := Time.get_unix_time_from_system()
+	for f: String in images_in(legacy):
+		var from := legacy.path_join(f)
+		var to := disks.path_join(f)
+		if now - float(FileAccess.get_modified_time(from)) < quiet_sec:
+			print("[PcDisk] %s in the old disks folder was touched a moment ago: left for the next start" % f)
+			continue
+		if FileAccess.file_exists(to):
+			print("[PcDisk] %s is in both disk folders: the old one stays where it is" % f)
+			continue
+		if move_file(from, to) == OK:
+			moved.append(f)
+			print("[PcDisk] disk image %s moved from the old folder %s to %s" % [f, legacy, disks])
+		else:
+			push_error("[PcDisk] cannot move %s out of the old disks folder: it stays there" % f)
+	return moved
+
+
+## `migrate_legacy` on a worker thread, once at a time: an image is hundreds of MB and the move across filesystems is a copy.
+static func migrate_legacy_async() -> void:
+	var legacy := legacy_root()
+	if legacy.is_empty() or _migrating or not DirAccess.dir_exists_absolute(legacy) or images_in(legacy).is_empty():
+		return
+	_migrating = true
+	var disks := disks_root()
+	BackgroundTask.start(func() -> void:
+		migrate_legacy(legacy, disks)
+		PcDisks._finish_migration.call_deferred(), false, "PC disk images to internal storage")
+
+
+static func _finish_migration() -> void:
+	_migrating = false
 
 
 ## Move a file, across filesystems if it has to. A rename is all a move needs where both folders are on one filesystem, and it is

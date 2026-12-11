@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 163
+const EXPECTED_CASES := 173
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -31,6 +31,7 @@ func _ready() -> void:
 	_group_volume()
 	await _group_images()
 	_group_move()
+	_group_legacy()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -339,6 +340,37 @@ func _group_move() -> void:
 	PcDisks.copy_only_moves = false
 	_eq(back["back"], ["abcdef01"], "move/and it comes home across them")
 	_eq(FileAccess.get_file_as_bytes(PcDisks.disk_path(a, "abcdef01")).get_string_from_utf8(), "disk-bytes", "move/with its bytes")
+
+
+# ── legacy/ ───────────────────────────────────────────────────────────────────
+
+## A Quest keeps its disks in internal storage, beside the core's folder, so staging one is a rename; the images the old folder
+## (<data root>/pc_disks) holds are moved in once.
+func _group_legacy() -> void:
+	PcDisks.android_override = true
+	_ok(PcDisks.disks_root().begins_with(OS.get_user_data_dir()) and PcDisks.disks_root().ends_with("/pc_disks"), "legacy/on a Quest the disks are in internal storage (%s)" % PcDisks.disks_root())
+	_eq(PcDisks.legacy_root(), DataPaths.media_root("pc_disks"), "legacy/and the old folder is the data root's")
+	PcDisks.android_override = false
+	_eq(PcDisks.legacy_root(), "", "legacy/anywhere else there is no old folder")
+	_eq(PcDisks.disks_root(), DataPaths.media_root("pc_disks"), "legacy/and the disks stay in the data root")
+	var d := _dirs("legacy")
+	var old := d["disks"] as String
+	var inner := (d["root"] as String).path_join("internal")
+	_put(old.path_join("aaaaaaaa.vhd"), "A")
+	_put(old.path_join("Windows 98.vhd"), "W")
+	_put(old.path_join("notes.txt"), "n")
+	_put(old.path_join("taken.vhd"), "old")
+	DirAccess.make_dir_recursive_absolute(inner)
+	_put(inner.path_join("taken.vhd"), "new")
+	var moved := PcDisks.migrate_legacy(old, inner, 0)
+	moved.sort()
+	_eq(moved, ["Windows 98.vhd", "aaaaaaaa.vhd"], "legacy/the images are moved, whatever their names")
+	_ok(not FileAccess.file_exists(old.path_join("aaaaaaaa.vhd")) and FileAccess.get_file_as_string(inner.path_join("Windows 98.vhd")) == "W", "legacy/with their bytes, and gone from the old folder")
+	_ok(FileAccess.file_exists(old.path_join("notes.txt")), "legacy/a file that is no image stays")
+	_ok(FileAccess.get_file_as_string(inner.path_join("taken.vhd")) == "new" and FileAccess.file_exists(old.path_join("taken.vhd")), "legacy/a name taken in the new folder is never overwritten: the old file stays")
+	_put(old.path_join("fresh.vhd"), "f")
+	_eq(PcDisks.migrate_legacy(old, inner, 3600), [] as Array[String], "legacy/a file touched a moment ago (an upload) is left for later")
+	_eq(PcDisks.migrate_legacy(old, old, 0), [] as Array[String], "legacy/the same folder twice is nothing")
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────
