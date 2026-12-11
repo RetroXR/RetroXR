@@ -470,6 +470,8 @@ const _OWN_KEYBOARD: Array[String] = ["c64", "vic20"]
 ## what the real machine needed too.
 const _VGA_CABLE: Dictionary = {"kind": "peripheral", "label": "VGA Cable",
 	"spawn": "vga_cable"}
+## The computer monitor beside a PC (the TVs tab's Plain Monitor, `tv:crt_plain`): offered on the PC cards only.
+const _PC_MONITOR: Dictionary = {"kind": "peripheral", "label": "Monitor", "spawn": "tv:crt_plain"}
 ## A computer's graphics card has DVI-D and DisplayPort OUTs too (the tower's).
 const _DIGITAL_VIDEO_CABLES: Array = [
 	{"kind": "peripheral", "label": "DVI Cable", "spawn": "dvi_cable"},
@@ -960,7 +962,11 @@ static func _items_for(systemid: String) -> Array:
 		# The leads for the tower's VGA, DVI, DisplayPort and line-out sockets: not on
 		# the card of a computer the tower is not offered for (the C64's and the
 		# VIC-20's wedges have none of them).
-		if SystemModelRegistry.serves("pc_tower", systemid):
+		if SystemModelRegistry.serves("pc_tower", systemid) or PC_CARDS.has(systemid):
+			# A PC's picture goes to a computer MONITOR (the Plain Monitor of the TVs tab) by VGA, and its sound to the speakers by
+			# the 3.5 mm lead: the card lists them together, with no composite lead (2026-12-11).
+			if PC_CARDS.has(systemid):
+				items.append(_PC_MONITOR.duplicate())
 			items.append(_VGA_CABLE.duplicate())
 			items.append_array(_DIGITAL_VIDEO_CABLES.duplicate(true))
 			items.append_array(_TRS_KIT.duplicate(true))
@@ -976,7 +982,7 @@ static func _items_for(systemid: String) -> Array:
 	# the box is gone and every row lists sockets without them -- it would fit the
 	# television and nothing on the console, which is _OWN_AV_LEAD's reason.
 	var no_phono := not boxed and not rows.is_empty() and not phono
-	if not handheld and not _NO_AV_SOCKETS.has(systemid) \
+	if not handheld and not _NO_AV_SOCKETS.has(systemid) and not PC_CARDS.has(systemid) \
 			and not _OWN_AV_LEAD.has(systemid) and not no_phono:
 		items.append(_AV_CABLE.duplicate())
 	# A socket a console names needs a lead that fits it, and the mod that

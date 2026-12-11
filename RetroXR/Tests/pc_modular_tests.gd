@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 625
+const EXPECTED_CASES := 646
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -496,6 +496,13 @@ func _group_registry() -> void:
 		_eq(found, offered.size(), "registry/%s card lists every part but the retired ones" % id)
 		_ok(not PcPartCatalog.of_kind("hdd").has("hdd_540mb") and PcPartCatalog.of_kind("hdd").has("hdd_disk"),
 			"registry/%s card offers one hard disk, not the sized ones" % id)
+	for id: String in SpawnCatalog.PC_CARDS:
+		var spawns: Array = SpawnCatalog.items_for(id).map(func(it: Dictionary) -> String: return str(it.get("spawn", "")))
+		for want: String in ["tv:crt_plain", "vga_cable", "speaker_pair", "trs_cable"]:
+			_ok(spawns.has(want), "registry/%s card offers %s" % [id, want])
+		_ok(not spawns.has("av_cable") and not spawns.has("composite_cable"), "registry/%s card has no composite (RCA) lead" % id)
+	_ok(SpawnCatalog.items_for("c64").any(func(it: Dictionary) -> bool: return str(it.get("label", "")) == "Composite Cable"),
+		"registry/another computer keeps its composite lead")
 	_ok(PcPartCatalog.has("hdd_540mb") and PcPartCatalog.kind_of("hdd_540mb") == "hdd", "registry/a sized disk of the first build still loads")
 
 

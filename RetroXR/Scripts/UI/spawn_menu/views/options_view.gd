@@ -1317,6 +1317,15 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 		move_row.add_child(move_btn)
 		vbox.add_child(move_row)
 		_explain(move_row, "Choose a folder, optionally move your existing files, then restart RetroXR.")
+	var disks_row := MenuStyle.hbox(10)
+	var disks_btn := Button.new()
+	disks_btn.text = "PC disk images…"
+	disks_btn.custom_minimum_size = Vector2(280, 52)
+	disks_btn.pressed.connect(_open_pc_disk_images)
+	disks_row.add_child(disks_btn)
+	vbox.add_child(disks_row)
+	_explain(disks_row, "Every hard-disk image of your PCs, which disk holds it, and a way to remove the ones you do not want any more. "
+		+ "An image nothing holds can be given to a disk from that disk's own menu.")
 	_storage_usage_label = MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
 	_storage_usage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_storage_usage_label)
@@ -2750,6 +2759,24 @@ func _adopt_romm_token(token: String, ok_message: String) -> void:
 	_apply_romm_auth_rows()
 	Activity.note(ok_message, ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "romm:conn")
 	romm_platforms_requested.emit()
+
+
+var _pc_images_dialog: PcDiskImagesDialog = null
+var _last_pc_images_frame := -1
+
+
+## The PC disk images page, over this page (the menu lives in a viewport: no native dialog). Every Viewport2Din3D click arrives twice.
+func _open_pc_disk_images() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _last_pc_images_frame or is_instance_valid(_pc_images_dialog):
+		return
+	_last_pc_images_frame = frame
+	var host: Control = get_parent()
+	if host == null:
+		return
+	_pc_images_dialog = PcDiskImagesDialog.create(self)
+	host.add_child(_pc_images_dialog)
+	print("[Storage] PC disk images page opened")
 
 
 func _on_scan_qr_pressed() -> void:
