@@ -693,7 +693,7 @@ const SOURCES := {
 	# FBNeo's licence is non-commercial; the tag beside the binary is its source.
 	"fbneo": {
 		"repo":  "RetroXR/FBNeo",
-		"known_tag": "retroxr-fbneo-libretro-v1",
+		"known_tag": "retroxr-fbneo-libretro-v2",  # v2: the Android build gets the desktop release flags (+8% on a Quest 3)
 		"label": "FBNeo (retroXR build)",
 		"assets": {
 			"Windows": "fbneo_libretro.dll.zip",
