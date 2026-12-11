@@ -418,8 +418,84 @@ A run that died (the CD-eject crash) left the Windows disk lent in `system/dosbo
 `boot_plan`: it reads the manifest of the core's folder and brings the disks home (the second disk beside the stub included), and does
 nothing while this or another PC holds its disks (a running machine's files are in use). `pc_boot_tests` `lent/`.
 
+## The board's I/O plate, drawn as the real parts are (2026-12-11)
+
+`PcPartLook`: a D-sub is its FLANGE (the sizes the standard names: DE-9 30.8, DA-15 38.4, DB-25 53.0 mm wide, 12.5 high) with two hex
+jackscrews, a narrower trapezoid shell (`SHELL_NARROWER`) 7.5 mm deep and, inside, **pins for a male (COM1/COM2, `DSUB_MALE`) and sockets for a
+female (LPT1, the game port)**; metal is matte (0.35 metallic), the shiny version blew out under the room's light. Positions are
+`IO_AT` (offsets from the keyboard socket): COM1 and COM2 start at the line the parallel port starts at, 7 mm clear of the plate's end
+(a 1 mm margin read as "sticking out"), 7.5 mm between COM1 and COM2 (their `PORT_LABELS` name stands in it); the plate is 114 mm long,
+which stops 3 mm short of the highest card's bracket on a five-slot board; icons stand 2.5 mm off their sockets. **The classic tower keeps the
+game port's grey `PortRecess` because it moulds no socket there; the modular one draws its own DA-15 and hides it** (it stood inside the shell as
+a black block). `pc_modular_tests serial/` and `gap/`; `pc_modular_probe` shots 20-22 are the close-ups.
+
+## The disk's own name on its sticker (2026-12-11)
+
+A label set in the guest (Windows' Properties on D:, DOS `LABEL`) is read out of the VHD when the disk comes home (`PcVolumeLabel`, called from
+`PcDiskStorage._refresh_stickers`; read-only, dynamic or fixed VHD, first partition or a bare volume; the root directory's volume entry
+(attribute 0x08) wins, the boot sector's copy is the fallback, "NO NAME" is none). A label that is NEW since the last read goes on the sticker
+(`PcPart.note_volume_label`; the last one read is saved as `disk_volume`), so a name the player typed by hand stays until the guest renames the
+volume again. FAT32's root is read from its first cluster only. `pc_disk_tests volume/`, `storage/`. Not yet seen against a real Windows 98
+rename (the suite writes the entry the way DOS does).
+
+## What DOSBox Pure takes as a floppy (2026-12-11, read from its source)
+
+In the disk-control list the core mounts a medium by EXTENSION (`dosbox_pure_libretro.cpp`, the mount function): **IMG, IMA, VHD, JRC are disks**;
+ZIP / DOSZ / DOSC are game archives mounted as a DOS-level FOLDER drive (letter D when the name gives none, refused silently when D is
+taken, and never a disk the guest could read); anything else is tried as a CD image. So: a `.dosz` in the floppy drive is not a floppy, and a
+`.flp` / `.vfd` dump (the Windows 3.1 set's) is only mounted under an `.img` name. `PcDrives.core_path` lays a `.flp`/`.vfd` out as an `.img`
+copy in `save/dosbox_pure/RetroXR Floppies/` (never one of the player's files; the guest writes to the copy, so it is made once and laid out again only when the DUMP changes), and `System._toast_not_a_disk`
+says so when an archive is put in the floppy drive. `pc_modular_tests floppy/`. NOT verified: a floppy read from inside a booted Windows 98
+(the suite checks what the core is given, not what the guest sees); try an `.img` first.
+
+## The startup menu: an OS disk AND a .dosz (2026-12-11)
+
+A `.dosz`/`.zip` is a DOS game, never a disk Windows can read (previous section). A PC with an operating system on a seated disk and
+such an archive in a drive asks how to start (`PcBoot.needs_choice`, `RetroSystemModelPCModular.startup_items`), on a screen of the same
+`PreCoreScreen` as the POST, after the POST's lines (`PreCoreScreen.start_menu`):
+
+```
+RetroXR Startup Menu
+====================================
+You have both a .dosz game inserted and an OS Disk
+What do you want to do?
+   1. Start .dosz game
+   2. Start computer normally
+Enter a choice: 2
+```
+
+- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several archives: one item per game (its title), "Start computer normally"
+  last, at most nine (picked by number). A disc or a floppy image asks nothing; nor does a PC with no system on its disk (the game
+  boots as the consolized PC always did, `PcBoot.plan` ignores the choice then).
+- **Answered on the machine's own keyboard** (`RetroSystem._core_key` gives the keys to the menu while it is up and not to a core: a
+  number, the keypad's, Up/Down, Enter, so a hand pressing the caps works and so does a captured desktop keyboard) and by `ui_up`/
+  `ui_down`/`ui_accept` (a pad). A headset's virtual keyboard is OWED.
+- **The answer is not remembered.** `boot_choice` is reset by `begin_startup` at every power-on.
+- **A game chosen** = `rom_path` is the archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
+  left alone for the run (`RetroSystem.pc_game_boot`: `PcDiskStorage.stage_for_run` stages nothing). The menu runs where the OS plan is
+  made (before the verdict), and the POST is not typed twice (`post_shown`). Netplay: a game archive is the content as it was in the
+  original version; an OS boot keeps the behaviour it had (not decided).
+- If a `.dosz` is ever mounted as a disk, `archives()` is the one place to change.
+- Tests: `pc_boot_tests menu/` `power/` (a fake medium in the floppy zone, the screen driven by `_process`), `pc_post_tests menu/`.
+  Not run against a real core: the game starting from the menu with a real `dosbox_pure`, the headset and the Quest are OWED.
+
+### The consolized PC is no longer offered (2026-12-11)
+
+With the startup menu, "a PC with no disk" and "a real PC" need not be two spawn choices. The cards offer `dos_pc`, `win3x_pc`,
+`win9x_pc` and `bare` (`PcPresets.offered_ids`), and a PC spawned bare is the `_pc` one (`default_for`). A disk with no system on it
+boots a floppy or a disc directly (`PcBoot.plan`, `KIND_MEDIA`), exactly as the consolized PC did, so nothing is lost; taking the disk out
+still gives the no-disk machine. The rows `dos`/`win3x`/`win9x` stay in `PcPresets.ROWS` (`hidden`) for suites and for any room that names
+them. Labels lost "with a hard disk". The manual's first page says so.
+
+## The reset key and the disk's automatic label (2026-12-11)
+
+- **RESET** (`RetroSystemModelPCModular._dress_reset`): a round beige cap (r 5 mm) in a dark ring, 50 mm LEFT of the power bezel on its line, with "RESET" printed under it. It is the machine's own `ResetButton` (`RetroSystem.reset`, `retro_reset`: the core restarts, the BIOS screen is not typed again). Its hit box is the cap's, not the stand-in's 30 mm block. The classic tower keeps none. `pc_modular_tests front/` (`reset/`); `DevTools/models/pc_modular_probe` stills 23/24 (the probe now keeps the system's keys on screen).
+- **A disk's label follows the operating system by default** (`PcPart.disk_label_auto`, on; saved only when off). The object's menu has a "Label from the operating system" On/Off row; writing a name in the Label field switches it off and the name stays (the size line is never touched). On, the part reads the label out of its VHD ON ITS OWN whenever the file is home in `pc_disks/` and was written since the last read (`sync_volume_label`, a 2 s timer, one stat), not only after a run's stop; turning it On reads again at once. `pc_disk_tests volume/`.
+
 ## Disks and drives: the rules easy to break
 
 - **The core's folder and its manifest are one run's at a time**, and an install onto a blank disk counts (`PcDiskStorage.is_using_core_folder`; `is_holding_files` does not see it). A PC with no hard disk leaves both alone.
 - **The content may leave before the second medium**, so a medium is the second one when it is in no drive any more, not only while the content is seated.
 - **A drive pulled with a disk in it lets the disk go in front of the case.** A room being loaded seats the disk BEFORE the drive, and that disk stays.
+- **A start keeps what it decided through its power-on screen** (`_run_pre_core_screen`'s `content`): a drive changed meanwhile rewrites `rom_path`. What it was to boot gone, it begins again; a part of the board pulled out ends it.
+- **An `.flp`'s `.img` copy is the disk the guest writes to**: never refresh it because its bytes differ, never put it in the temp folder (Options > Storage empties that).

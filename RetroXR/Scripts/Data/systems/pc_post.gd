@@ -14,6 +14,8 @@ class_name PcPost
 extends RefCounted
 
 const COLUMNS := 80
+## A decision the player takes at the startup menu (PcBoot.needs_choice): the POST ends on the menu instead of a boot line.
+const KIND_CHOICE := "choice"
 const NO_MEDIA := "nothing (DOSBox Pure menu)"
 
 
@@ -83,6 +85,8 @@ static func lines(build: Dictionary, disks: Array, media: String, date_text := "
 ## The decision, in the words the screen uses.
 ## `kind`: a PcBoot.KIND_*; "" keeps the earlier rule (a disk seated means normal mode).
 static func boot_lines(disks: Array, media: String, kind := "") -> Array[String]:
+	if kind == KIND_CHOICE:
+		return ["Boot menu: this computer can start in more than one way."]
 	if kind == PcBoot.KIND_NONE:
 		return ["Boot error: no operating system on the hard disk and no media inserted.",
 			"Insert a floppy disk or a CD-ROM, then switch the computer on again."]

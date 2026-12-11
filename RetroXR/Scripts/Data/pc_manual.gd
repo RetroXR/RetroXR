@@ -19,9 +19,9 @@ static func pages() -> Array:
 			["gap", ""],
 			["p", "This tower comes open. Nothing in it is painted on: the motherboard, the processor, the memory, the cards, the drives and the hard disks are parts you can pick up, put in and take out, and the machine runs on what is in it."],
 			["h2", "Two ways to run it"],
-			["box", "WITHOUT a hard disk - direct emulation. Put a floppy or a disc in and the PC starts it directly, the way a games console does. This is how every PC is spawned, and it is the right way to play a DOS or Windows game."],
+			["box", "WITHOUT a hard disk - direct emulation. Put a floppy or a disc in and the PC starts it directly, the way a games console does. It is the right way to play a DOS or Windows game: take the hard disk out to get it."],
 			["box", "WITH a hard disk - a real PC. An operating system is installed on the disk and stays there, as on the real thing. Slower to set up, and it is the realistic experience."],
-			["p", "Spawned PCs come without a hard disk. Put one in when you want a real PC; take it out to go back."],
+			["p", "Spawned PCs come with a hard disk, still empty. Until an operating system is installed on it, a floppy or a disc in the drive starts directly as if there were no disk. Take the disk out any time to go back to direct emulation."],
 		],
 		[
 			["h1", "What you need"],
@@ -74,6 +74,20 @@ static func pages() -> Array:
 			["b", "The message names the missing part: a processor, memory, a video card or the motherboard."],
 			["b", "A floppy or a disc is refused when the drive for it is not in the case."],
 			["b", "The side panel being on does not stop it running, but you cannot touch the parts until it is off."],
+		],
+		[
+			["h1", "What a drive can read"],
+			["p", "A PC that boots from its hard disk (Windows 98 and the like) only sees what a real PC would see in its drives: a disk image in the floppy drive, a disc image in the CD-ROM drive."],
+			["box", "A .dosz or .zip game archive is NOT a disk. Windows cannot read it, in either drive. It is a DOS game packed with its own settings, and the emulator starts it as the game itself, never as a disk for Windows."],
+			["h2", "To play a .dosz"],
+			["n", "Put the .dosz in the floppy drive and press the power button."],
+			["n", "With a hard disk that holds Windows, a RetroXR Startup Menu asks: 1. Start the .dosz game, 2. Start computer normally. Press a number, or Up/Down and Enter on the PC's own keyboard. After 30 seconds with no answer the computer starts normally."],
+			["n", "The game starts directly, as on a games console, and its saves are kept with the game. The hard disk is left alone for that run, and the menu asks again next time."],
+			["n", "With no hard disk in the case, or one with no system on it, there is nothing to ask: the game starts at once."],
+			["h2", "What the floppy drive takes"],
+			["b", "Disk images: .img, .ima, .vfd and .flp. A Windows 3.1 set's .flp files work as they are."],
+			["b", "A .dosz or .zip put in the floppy drive of a PC with a hard disk says so on screen and is not read."],
+			["b", "A disc image (.iso, .cue) goes in the CD-ROM drive, with the disc tray."],
 		],
 	]
 

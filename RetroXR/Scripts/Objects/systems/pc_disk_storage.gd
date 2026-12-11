@@ -133,6 +133,9 @@ func stage_for_run(dir: String, core: String) -> void:
 	_finish()
 	if core != CORE:
 		return
+	if _host.pc_game_boot:
+		print("[PcDisk] %s: the startup menu chose a game: the disks stay where they are for this run" % _host.name)
+		return
 	var parts := _disks()
 	# The manifest in the core's folder is another PC's while that one runs: neither its disks nor the image its install is writing are
 	# a crash's leftovers. (A start with disks was refused by busy_elsewhere; this holds for the ways in that do not ask it.)
@@ -295,9 +298,15 @@ func _bring_home() -> void:
 
 ## The files are home: each disk's sticker shows the size its image has now.
 func _refresh_stickers() -> void:
+	var renamed := false
 	for part in _disks():
 		if is_instance_valid(part):
+			# What the guest named the volume (Windows' "D:" renamed) goes on the sticker.
+			if PcDisks.is_valid_id(part.disk_id) and part.note_volume_label(PcVolumeLabel.read(PcDisks.disk_path(_disks_dir, part.disk_id))):
+				renamed = true
 			part.refresh_disk_label()
+	if renamed:
+		_save_room_soon()
 
 
 func _finish() -> void:

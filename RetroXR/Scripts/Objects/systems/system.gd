@@ -195,6 +195,8 @@ var _post_running := false
 var _post_cancelled := false
 ## What the player had in the drive when the PC started (the POST names it even when an installed OS boots instead).
 var _post_media := ""
+## The startup menu was answered with a game archive: the PC runs that game on its own, its hard disk left where it is (PcDiskStorage).
+var pc_game_boot := false
 ## True while the core running is one an attract started: nobody at the cabinet for ArcadeAttract.IDLE_SECONDS
 ## puts it away again.
 var attract_session: bool = false
@@ -2144,6 +2146,14 @@ func power_on() -> void:
 	# A PC decides what it boots (PcBoot): an installed OS wins over a media, a media over nothing, and with neither the BIOS
 	# says so and the machine stays off. An OS boot hands the core a stub content of ours (its save makes the core run the OS).
 	_post_media = rom_path
+	pc_game_boot = false
+	var post_shown := false
+	if _model != null and _model.has_method("begin_startup"):
+		# Every medium in a drive, for the startup menu (an OS disk AND a game archive ask how to start).
+		var in_drives: Array = []
+		for unit in PcDrives.UNITS:
+			in_drives.append(_pc_medium_path(unit))
+		_model.call("begin_startup", in_drives)
 	if _model != null and _model.has_method("boot_plan"):
 		if _pc_disk != null:
 			# The run before may still be putting its disks away: decided now, the plan would find no operating system on them.
@@ -2160,6 +2170,11 @@ func power_on() -> void:
 			"os":
 				print("[RetroSystem] %s: the operating system on the hard disk boots (media: %s)" % [name, rom_path.get_file() if not rom_path.is_empty() else "none"])
 				rom_path = str(pc_plan["content"])
+				# An operating system AND a game archive in a drive: the startup menu asks (it comes with the POST, which is not typed twice).
+				if _model.has_method("startup_items") and not (_model.call("startup_items") as Array).is_empty():
+					if not await _run_pre_core_screen():
+						return
+					post_shown = true
 			"none":
 				print("[RetroSystem] %s: nothing to boot -- no operating system on disk and no media" % name)
 				var none_toast := _machine_toast()
@@ -2237,8 +2252,13 @@ func power_on() -> void:
 
 	# A machine with a screen of its own before the core (the PC's POST) shows it now, with every check behind it and nothing
 	# staged yet; switching off while it shows cancels the start.
-	if not await _run_pre_core_screen():
-		return
+	if not post_shown:
+		if not await _run_pre_core_screen():
+			return
+		# Another machine may have taken the shared folder while the screen showed.
+		if _refused_by_busy_storage(resolved_core):
+			_model.on_power_off()
+			return
 
 	# The same question as slot_empty, asked again on the OTHER side of that
 	# substitution, which is why it cannot reuse it: a machine handed blank media
@@ -2337,6 +2357,9 @@ func _run_pre_core_screen(stop_after := false) -> bool:
 	var lines: Array[String] = _model.call("pre_core_lines", _post_media)
 	if lines.is_empty():
 		return true
+	# What this start decided to run. A drive emptied or filled while the screen shows rewrites rom_path, which is the machine's and not
+	# this start's.
+	var content := rom_path
 	_post_running = true
 	_post_cancelled = false
 	_pre_core = PreCoreScreen.new()
@@ -2344,9 +2367,23 @@ func _run_pre_core_screen(stop_after := false) -> bool:
 	add_child(_pre_core)
 	var hold := float(_model.call("pre_core_hold", _post_media)) if _model.has_method("pre_core_hold") else 1.0
 	_pre_core.start(lines, 0.09, hold)
+	var menu_items: Array[Dictionary] = []
+	if _model.has_method("startup_items"):
+		menu_items = _model.call("startup_items")
+	if not stop_after and not menu_items.is_empty():
+		var labels: Array[String] = []
+		for item in menu_items:
+			labels.append(str(item["label"]))
+		var intro: Array[String] = _model.call("startup_intro")
+		_pre_core.start_menu(intro, labels, labels.size() - 1)
 	_model.call("pre_core_started", _post_media)
 	await _pre_core.finished
+	var picked := _pre_core.choice() if is_instance_valid(_pre_core) else -1
 	var cancelled := _post_cancelled or not is_inside_tree()
+	if not cancelled and picked >= 0 and picked < menu_items.size():
+		_apply_startup_choice(str(menu_items[picked]["choice"]))
+		if pc_game_boot:
+			content = rom_path
 	if is_instance_valid(_pre_core):
 		_pre_core.queue_free()
 	_pre_core = null
@@ -2360,9 +2397,52 @@ func _run_pre_core_screen(stop_after := false) -> bool:
 		print("[RetroSystem] %s: the power-on error screen has run its course: the machine stays off" % name)
 		_model.on_power_off()
 		return false
+	elif not _boot_content_there(content):
+		print("[RetroSystem] %s: %s left while the power-on screen showed: the start begins again" % [name, content.get_file()])
+		_model.on_power_off()
+		await power_on()
+		return false
 	else:
+		if rom_path != content:
+			print("[RetroSystem] %s: the drives changed during the power-on screen: it still boots %s" % [name, content.get_file()])
+			rom_path = content
 		_model.call("pre_core_finished", _post_media)
 	return not cancelled
+
+
+## Whether what a start decided on before its power-on screen can still be started after it: the installed system's disk is in the case,
+## or the medium in a drive.
+func _boot_content_there(content: String) -> bool:
+	if not drive_slots_model():
+		return true
+	if content.get_file() == "%s.zip" % PcBoot.STUB_NAME:
+		return _model.call("os_disk") != null
+	for unit in PcDrives.UNITS:
+		if _pc_medium_path(unit) == content:
+			return true
+	return false
+
+
+## True while the machine's own screen shows before its core (or in place of one: an error).
+func is_post_running() -> bool:
+	return _post_running
+
+
+## True while the PC's startup menu waits for an answer.
+func is_post_menu_open() -> bool:
+	return _pre_core != null and _pre_core.menu_open()
+
+
+## The startup menu's answer: the operating system as planned, or a game archive that becomes what the core starts on.
+func _apply_startup_choice(choice: String) -> void:
+	_model.set("boot_choice", choice)
+	if choice == PcBoot.CHOICE_OS:
+		print("[RetroSystem] %s: startup menu -> the computer starts normally (the operating system)" % name)
+		return
+	print("[RetroSystem] %s: startup menu -> the game %s runs on its own, the hard disk stays out of it" % [name, choice.get_file()])
+	rom_path = choice
+	_post_media = choice
+	pc_game_boot = true
 
 
 ## Refuse the power-on when a storage says another machine holds what this run
@@ -4110,9 +4190,11 @@ func _attach_pc_drives() -> void:
 	for unit in PcDrives.UNITS:
 		paths[unit] = _pc_medium_path(unit)
 	# On an OS boot rom_path is our stub, which no drive holds: both media go into slots.
+	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.start(paths, rom_path, _drive_core())
 	for unit in PcDrives.UNITS:
 		_toast_missing_medium(str(paths[unit]))
+		_toast_not_a_disk(unit, str(paths[unit]))
 
 
 ## A drive's medium changed while the PC runs: its slot in the core follows.
@@ -4120,8 +4202,26 @@ func pc_drive_changed(unit: String) -> void:
 	if not drive_slots_active() or NetworkManager.is_event_applying():
 		return
 	var path := _pc_medium_path(unit)
+	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.change(unit, path, _drive_core())
 	_toast_missing_medium(path)
+	_toast_not_a_disk(unit, path)
+
+
+## Where a floppy dump with another extension is laid out as an .img: the core's save folder, since the guest writes to the copy (the
+## temp folder is one Options > Storage empties).
+func _floppy_stage_dir() -> String:
+	return CoreDownloadManager.default_core_root().path_join("save").path_join(PcDiskStorage.CORE).path_join("RetroXR Floppies")
+
+
+## A game archive (.dosz, .zip) in the floppy drive: the core cannot read it as a disk, so say so where the player can read it.
+func _toast_not_a_disk(unit: String, path: String) -> void:
+	if unit != PcDrives.FLOPPY or not PcDrives.is_archive(path):
+		return
+	var t := _machine_toast()
+	if t != null:
+		t.show_notice(_display_name(), "Not a floppy image",
+			"%s is a game archive, not a disk image: a floppy drive reads .img / .ima (or .flp), and an archive like this is started as the game itself." % path.get_file(), AchievementToast.ACCENT_WAITING)
 
 
 ## A medium whose file is gone is never given to the core (PcDrives): say so where the player can read it, not only in the log.
@@ -4643,6 +4743,11 @@ func _tap_core_keys(keys: Array) -> void:
 ## model hears each one first (RetroSystemModel.on_core_key) and can move its key. A model that calls
 ## this from inside on_core_key gets no second hook (no loop).
 func _core_key(code: int, down: bool, character: int = 0) -> void:
+	# The PC's startup menu is answered on the machine's own keyboard: the keys go to it and not yet to a core.
+	if _pre_core != null and _pre_core.menu_open():
+		if down:
+			_pre_core.menu_key(code)
+		return
 	if not _in_key_hook and is_instance_valid(_model):
 		_in_key_hook = true
 		_model.on_core_key(code, down)

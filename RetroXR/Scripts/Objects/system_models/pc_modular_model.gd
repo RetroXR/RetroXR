@@ -448,7 +448,9 @@ func refresh() -> void:
 		"ready" if _problems.is_empty() else PcBuild.post_message(_problems)])
 	# A machine pulled apart while it runs stops, as a real one would.
 	var host := get_parent()
-	if was_ok and not _problems.is_empty() and host != null and bool(host.get("is_powered_on")) and host.has_method("power_off"):
+	# So does one still showing its power-on screen, which would start its core without the part.
+	var running := host != null and (bool(host.get("is_powered_on")) or (host.has_method("is_post_running") and bool(host.call("is_post_running"))))
+	if was_ok and not _problems.is_empty() and running and host.has_method("power_off"):
 		print("[PcModular] %s: a part came out while it ran (%s) -- it stops" % [host.name, ", ".join(PackedStringArray(_problems))])
 		host.call("power_off")
 	build_changed.emit()
@@ -750,6 +752,12 @@ func _apply_buttons() -> void:
 func configure_controller_ports(port_zones: Array) -> void:
 	super.configure_controller_ports(port_zones)
 	_controller_zones = port_zones
+	# The classic tower keeps the game port's grey recess because it moulds no socket there. Here the board draws its own DA-15 shell, so
+	# that box stood INSIDE it as a black block (2026-12-11).
+	for zone: Variant in port_zones:
+		var recess := (zone as Node).get_node_or_null("PortRecess") as MeshInstance3D if zone is Node else null
+		if recess != null:
+			recess.hide()
 
 
 func configure_av_ports(ports: Array) -> void:
@@ -765,6 +773,91 @@ func configure_av_legend(legend: AvLegend) -> void:
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	super.configure_buttons(power_btn, reset_btn, eject_btn)
 	_eject_btn = eject_btn
+	_dress_reset(reset_btn)
+
+
+## The reset key stands to the LEFT of the power bezel, on the same line (the classic tower has none: its reset was a pinhole). The
+## player's build is a PC from the years when the key was a round cap beside the power button, so this one is round: a beige cap
+## r 5 mm in a dark ring r 7 mm, with its name printed under it as POWER is. Pressing it is RetroSystem.reset (retro_reset: the
+## machine restarts, the core stays loaded; the BIOS screen is not typed again).
+const RESET_OFFSET := Vector3(-0.050, 0.0, 0.0)
+const RESET_CAP_RADIUS := 0.005
+const RESET_RING_RADIUS := 0.007
+const RESET_CAP_DEPTH := 0.005
+const RESET_RING_COLOR := Color(0.16, 0.16, 0.17)
+const RESET_LABEL_COLOR := Color(0.42, 0.40, 0.36)
+
+
+func _dress_reset(reset_btn: VRButton) -> void:
+	if reset_btn == null:
+		push_warning("[PcModular] no reset button to place")
+		return
+	var anchor := get_node_or_null("Front/PowerButtonAnchor") as Node3D
+	if anchor == null:
+		push_warning("[PcModular] the front has no PowerButtonAnchor: the reset button stays off")
+		return
+	reset_btn.set_active(true)
+	reset_btn.position = anchor.position + RESET_OFFSET
+	if reset_btn.has_node("ResetRing"):
+		return                                  # already dressed: a second call only keeps it where it is
+	reset_btn.depress_depth = 0.003
+	reset_btn.depress_axis = Vector3(0, 0, -1)
+	reset_btn.scale = Vector3.ONE
+	var stand_in_label := reset_btn.get_node_or_null("ButtonLabel") as Node3D
+	if stand_in_label != null:
+		stand_in_label.hide()
+	# The cap: a cylinder turned so its axis is the tower's Z, the way the key travels.
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = RESET_CAP_RADIUS
+	cyl.bottom_radius = RESET_CAP_RADIUS
+	cyl.height = RESET_CAP_DEPTH
+	cyl.radial_segments = 32
+	cyl.rings = 1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CAP_COLOR
+	mat.roughness = 0.5
+	var cap := MeshInstance3D.new()
+	cap.name = "ShellCap"
+	cap.mesh = cyl
+	cap.rotation_degrees = Vector3(90, 0, 0)
+	cap.set_surface_override_material(0, mat)
+	reset_btn.add_child(cap)
+	reset_btn.set_button_mesh(cap)
+	# The ring in the plate the cap sits in: it does not travel with the cap.
+	var ring_mesh := CylinderMesh.new()
+	ring_mesh.top_radius = RESET_RING_RADIUS
+	ring_mesh.bottom_radius = RESET_RING_RADIUS
+	ring_mesh.height = 0.0006
+	ring_mesh.radial_segments = 32
+	ring_mesh.rings = 1
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = RESET_RING_COLOR
+	ring_mat.roughness = 0.8
+	var ring := MeshInstance3D.new()
+	ring.name = "ResetRing"
+	ring.mesh = ring_mesh
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	ring.position = Vector3(0, 0, 0.0004)
+	ring.set_surface_override_material(0, ring_mat)
+	reset_btn.add_child(ring)
+	var label := Label3D.new()
+	label.name = "ResetLabel"
+	label.text = "RESET"
+	label.font_size = 34
+	label.pixel_size = 0.0001
+	label.modulate = RESET_LABEL_COLOR
+	label.outline_size = 0
+	label.shaded = false
+	label.position = Vector3(0, -0.0145, 0.0004)
+	reset_btn.add_child(label)
+	# Its hit box is the cap's and a margin, not the stand-in's 30 mm block, which would lie over the power key.
+	var col := reset_btn.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null:
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.0 * RESET_RING_RADIUS, 2.0 * RESET_RING_RADIUS, 0.02)
+		col.shape = box
+		col.position = Vector3.ZERO
+	print("[PcModular] reset button: round, %.0f mm left of power, at %s" % [-RESET_OFFSET.x * 1000.0, reset_btn.position])
 
 
 ## Tests: a folder the disks are looked for in, in place of the data root's; where the boot stub is written.
@@ -977,7 +1070,40 @@ func boot_plan(media_path: String) -> Dictionary:
 ## The decision alone (no files written): what the POST says and how long it is held.
 func _decide(media_path: String) -> Dictionary:
 	var disk := os_disk()
-	return PcBoot.plan(disk.disk_id if disk != null else "", media_path)
+	return PcBoot.plan(disk.disk_id if disk != null else "", media_path, boot_choice)
+
+
+## The media in the drives at this power-on and the startup menu's answer: set by RetroSystem before the boot is decided, reset each time.
+var startup_media: Array = []
+var boot_choice := ""
+
+
+func begin_startup(media_paths: Array) -> void:
+	startup_media = media_paths.duplicate()
+	boot_choice = ""
+
+
+## The startup menu's items ({"label", "choice"}: the path of an archive, or PcBoot.CHOICE_OS), [] when nothing is asked. The
+## last is "Start computer normally", which a timeout takes.
+func startup_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var disk := os_disk()
+	if disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
+		return out
+	var games := PcBoot.archives(startup_media)
+	for path in games:
+		var label := "Start .%s game" % path.get_extension().to_lower() if games.size() == 1 else "Start %s" % path.get_file().get_basename()
+		out.append({"label": label.left(50), "choice": path})
+	out.append({"label": "Start computer normally", "choice": PcBoot.CHOICE_OS})
+	return out
+
+
+## What the menu says above its items.
+func startup_intro() -> Array[String]:
+	var games := PcBoot.archives(startup_media)
+	if games.size() == 1:
+		return ["You have both a .%s game inserted and an OS Disk" % games[0].get_extension().to_lower()]
+	return ["You have %d game archives inserted and an OS Disk" % games.size()]
 
 
 ## The POST before the core: the build as the BIOS finds it, then which way the machine boots (PcPost).
@@ -995,6 +1121,8 @@ func pre_core_lines(media_path: String) -> Array[String]:
 	var d := Time.get_date_dict_from_system()
 	var stamp := "%02d/%02d/%04d" % [d["month"], d["day"], d["year"]]
 	var kind := str(_decide(media_path)["kind"])
+	if not startup_items().is_empty() and boot_choice.is_empty():
+		kind = PcPost.KIND_CHOICE
 	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp, kind)
 	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path), kind))))
 	return lines
