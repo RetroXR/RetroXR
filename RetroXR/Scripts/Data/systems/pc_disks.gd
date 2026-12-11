@@ -118,19 +118,48 @@ static func images_in(dir: String) -> PackedStringArray:
 	return out
 
 
-## The disk images in `dir` that no disk object holds: the `<id>.vhd` files (an id of eight hex digits) whose id is not in `claimed`.
-## Images are never deleted, so a disk object taken out of a room leaves its file here, and a file copied in from another installation
-## is here from the start; either can be given to a disk through its menu (PcPart.associate_image). Sorted by id.
+## The disk images in `dir` that no disk object holds: file names, sorted. An image named like ours (`<id>.vhd`, an id of eight hex
+## digits) is listed unless its id is in `claimed`; any OTHER `.vhd` (copied in from a core's own folder, or from somewhere else) is always
+## listed, since no disk can hold it before it is given an id (adopt_file). Images are never deleted by taking a disk out of a room, so
+## the files a taken-out disk leaves are here, and so are the ones copied from another installation.
 static func unclaimed(dir: String, claimed: Array) -> PackedStringArray:
 	var out := PackedStringArray()
 	for f: String in DirAccess.get_files_at(dir):
-		if f.get_extension().to_lower() != "vhd":
+		if f.get_extension().to_lower() != "vhd" or f.begins_with("."):
 			continue
 		var id := f.get_basename()
-		if is_valid_id(id) and not claimed.has(id) and f.to_lower() == f:
-			out.append(id)
+		if is_valid_id(id) and f == "%s.vhd" % id and claimed.has(id):
+			continue
+		out.append(f)
 	out.sort()
 	return out
+
+
+## The id of the image `file` of `dir` once a disk can hold it. An image already named `<id>.vhd` keeps its name; any other is RENAMED
+## (moved inside its folder, never copied) to a fresh id, which is why a disk's menu does this only when the player picks the image.
+## "" (logged) when the file is not there, is no `.vhd`, or the new name would overwrite something.
+static func adopt_file(dir: String, file: String, taken: Array = []) -> String:
+	if file != file.get_file() or file.get_extension().to_lower() != "vhd" or file.begins_with("."):
+		push_warning("[PcDisk] '%s' is not a disk image of %s" % [file, dir])
+		return ""
+	var path := dir.path_join(file)
+	if not FileAccess.file_exists(path):
+		push_warning("[PcDisk] image %s is not in %s" % [file, dir])
+		return ""
+	var own := file.get_basename()
+	if is_valid_id(own) and file == "%s.vhd" % own:
+		return own
+	var used: Array = taken.duplicate()
+	for f: String in DirAccess.get_files_at(dir):
+		used.append(f.get_basename())
+	var id := new_id(used)
+	var target := disk_path(dir, id)
+	if FileAccess.file_exists(target):
+		push_warning("[PcDisk] %s already exists: %s is not renamed" % [target, file])
+		return ""
+	var err := DirAccess.rename_absolute(path, target)
+	print("[PcDisk] image %s renamed to %s.vhd (%s)" % [file, id, "ok" if err == OK else "error %d" % err])
+	return id if err == OK else ""
 
 
 ## Every `.vhd` in `dir` for the disk-images page: [{file, id, bytes, volume, holders}], sorted by file name. `id` is "" for a file not named

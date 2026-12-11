@@ -285,7 +285,8 @@ var _images: Array = []
 var _images_at := -100.0
 
 
-## The images no disk of this room holds, newest list at most IMAGE_LIST_SEC old: [{id, text}] (text: id, size, the guest's label).
+## The images no disk of this room holds, the list at most IMAGE_LIST_SEC old: [{file, id, text}] (id "" for a file not named like
+## ours; text: its name, size and the guest's label).
 func unclaimed_images() -> Array:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _images_at < IMAGE_LIST_SEC:
@@ -295,15 +296,16 @@ func unclaimed_images() -> Array:
 	if not is_inside_tree():
 		return _images
 	var dir := _disks_folder()
-	for id: String in PcDisks.unclaimed(dir, _claimed_ids()):
+	for file: String in PcDisks.unclaimed(dir, _claimed_ids()):
 		if _images.size() >= IMAGE_ROWS_MAX:
 			break
-		var path := PcDisks.disk_path(dir, id)
-		var text := "%s  %s" % [id, PcDisks.size_text(PcDisks.virtual_size(path))]
+		var path := dir.path_join(file)
+		var text := "%s  %s" % [file.get_basename(), PcDisks.size_text(PcDisks.virtual_size(path))]
 		var volume := PcVolumeLabel.read(path)
 		if not volume.is_empty():
 			text += "  " + volume
-		_images.append({"id": id, "text": text})
+		var own := file.get_basename()
+		_images.append({"file": file, "id": own if PcDisks.is_valid_id(own) and file == "%s.vhd" % own else "", "text": text})
 	return _images
 
 
@@ -319,31 +321,34 @@ func _machine_running() -> bool:
 	return false
 
 
-## Give this disk an image no other disk holds. The disk's OWN image is not touched: it stays in the disks folder, and is offered
-## the same way from then on. Refused (logged) while the machine runs, for an id nothing holds, or one that is not there.
-func associate_image(id: String) -> bool:
-	if _kind != "hdd" or not PcDisks.is_valid_id(id):
-		return false
-	if id == disk_id:
+## Give this disk an image no other disk holds, by file name in the disks folder. A file named like ours keeps its name; any other is
+## renamed (moved, never copied) to a new id of this disk's. The disk's OWN image is not touched: it stays in the folder and is offered
+## the same way from then on. Refused (logged) while the machine runs, for an image another disk holds, or one that is not there.
+func associate_image(file: String) -> bool:
+	if _kind != "hdd" or file.is_empty():
 		return false
 	if _machine_running():
 		push_warning("[PcDisk] %s: the machine is running; the disk image is not changed" % name)
 		return false
-	if _claimed_ids().has(id):
-		push_warning("[PcDisk] %s: image %s belongs to another disk of this room" % [name, id])
+	var own := file.get_basename()
+	var named_like_ours := PcDisks.is_valid_id(own) and file == "%s.vhd" % own
+	if named_like_ours and own == disk_id:
 		return false
-	var path := PcDisks.disk_path(_disks_folder(), id)
-	if not FileAccess.file_exists(path):
-		push_warning("[PcDisk] %s: image %s is not in %s" % [name, id, _disks_folder()])
+	if named_like_ours and _claimed_ids().has(own):
+		push_warning("[PcDisk] %s: image %s belongs to another disk of this room" % [name, file])
+		return false
+	var id := PcDisks.adopt_file(_disks_folder(), file, _claimed_ids())
+	if id.is_empty():
 		return false
 	print("[PcDisk] %s: disk image %s -> %s (the old one stays in the disks folder)" % [name, disk_id, id])
 	disk_id = id
 	_label_mtime = 0
 	_images_at = -100.0
-	# The sticker follows the new image: its size now, and its own name while the automatic label is on.
+	# The sticker follows the new image: its own name while the automatic label is on; a foreign file with no name inside shows its file name.
 	if disk_label_auto:
 		disk_volume = ""
-		sync_volume_label(true)
+		if not sync_volume_label(true) and not named_like_ours:
+			_write_label(PcDisks.clean_label(own))
 	refresh_disk_label()
 	return true
 
@@ -360,7 +365,7 @@ func options_choices() -> Array:
 		for img: Variant in images:
 			items.append(str((img as Dictionary)["text"]))
 		rows.append({"caption": "Disk image", "items": items, "selected": 0,
-			"note": "Images no disk in this room holds (copied in, or left by a disk taken out). Pick one to put its system on this disk; the old image is kept and can be picked again."})
+			"note": "Images no disk in this room holds (copied in, or left by a disk taken out). Pick one to put its system on this disk: a file not named like ours is renamed, never copied. The old image is kept and can be picked again."})
 	rows.append({
 		"caption": "Label from the operating system",
 		"items": ["On", "Off"],
@@ -377,7 +382,7 @@ func options_choose(row: int, item: int) -> void:
 	if not images.is_empty():
 		if row == 0:
 			if item >= 1 and item <= images.size():
-				associate_image(str((images[item - 1] as Dictionary)["id"]))
+				associate_image(str((images[item - 1] as Dictionary)["file"]))
 			return
 		row -= 1
 	if row != 0:
