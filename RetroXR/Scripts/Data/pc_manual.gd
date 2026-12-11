@@ -19,9 +19,9 @@ static func pages() -> Array:
 			["gap", ""],
 			["p", "This tower comes open. Nothing in it is painted on: the motherboard, the processor, the memory, the cards, the drives and the hard disks are parts you can pick up, put in and take out, and the machine runs on what is in it."],
 			["h2", "Two ways to run it"],
-			["box", "WITHOUT a hard disk - direct emulation. Put a floppy or a disc in and the PC starts it directly, the way a games console does. This is how every PC is spawned, and it is the right way to play a DOS or Windows game."],
+			["box", "WITHOUT a hard disk - direct emulation. Put a floppy or a disc in and the PC starts it directly, the way a games console does. It is the right way to play a DOS or Windows game: take the hard disk out to get it."],
 			["box", "WITH a hard disk - a real PC. An operating system is installed on the disk and stays there, as on the real thing. Slower to set up, and it is the realistic experience."],
-			["p", "Spawned PCs come without a hard disk. Put one in when you want a real PC; take it out to go back."],
+			["p", "Spawned PCs come with a hard disk, still empty. Until an operating system is installed on it, a floppy or a disc in the drive starts directly as if there were no disk. Take the disk out any time to go back to direct emulation."],
 		],
 		[
 			["h1", "What you need"],
