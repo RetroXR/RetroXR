@@ -124,6 +124,34 @@ func _group_stand() -> void:
 		_ok(absf(_origin.global_position.y - want) < 0.02,
 			"stand: a Height Offset of +%.1f m stands the view %.2f m up (origin y %.4f)" % [offset, want, _origin.global_position.y])
 		_drop_rig()
+	# Options' Apply raises it in one step on a body already standing: on a trimesh floor it went through
+	# (2026-12-10). The body now glides to it.
+	var box_floor := _floor
+	_floor = StaticBody3D.new()
+	var tri := CollisionShape3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(8.0, 8.0)
+	tri.shape = plane.create_trimesh_shape()
+	_floor.add_child(tri)
+	add_child(_floor)
+	box_floor.process_mode = Node.PROCESS_MODE_DISABLED
+	for offset: float in [0.3, 0.8]:
+		await _make_rig()
+		await _ticks(30)
+		_body.player_height_offset = offset
+		var lowest := await _lowest(180)
+		_ok(lowest > -0.01 and absf(_origin.global_position.y - offset) < 0.02,
+			"stand: raising the Height Offset to +%.1f m at once lifts the view off a trimesh floor (lowest %.4f, origin y %.4f)"
+				% [offset, lowest, _origin.global_position.y])
+		_body.player_height_offset = 0.0
+		lowest = await _lowest(180)
+		_ok(lowest > -0.01 and absf(_origin.global_position.y) < 0.02,
+			"stand: and back to 0 at once lowers it onto the floor (lowest %.4f, origin y %.4f)"
+				% [lowest, _origin.global_position.y])
+		_drop_rig()
+	_floor.free()
+	_floor = box_floor
+	_floor.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 func _group_low() -> void:

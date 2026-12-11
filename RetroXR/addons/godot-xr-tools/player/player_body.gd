@@ -141,6 +141,12 @@ var ground_control_velocity : Vector2 = Vector2.ZERO
 ## Player height offset - used for height calibration
 var player_height_offset : float = 0.0
 
+## RetroXR: the offset in use, moved toward player_height_offset at HEIGHT_OFFSET_RATE. Raised in
+## one step (Options' Apply), the feet were stood the whole rise under the floor at once and went
+## through a trimesh floor (2026-12-10). NAN takes the offset at once (spawn, new room, a seat).
+const HEIGHT_OFFSET_RATE := 0.5
+var _height_offset_now : float = NAN
+
 ## Velocity of the ground under the players feet
 var ground_velocity : Vector3 = Vector3.ZERO
 
@@ -480,6 +486,7 @@ func _steady_on_ground(movement : Vector3, seated : Vector3, exclusive : bool) -
 ## Call it with the body disabled, then enable.
 func reset_for_new_world() -> void:
 	_has_last_ground = false
+	_height_offset_now = NAN
 	velocity = Vector3.ZERO
 	ground_velocity = Vector3.ZERO
 	ground_node = null
@@ -502,6 +509,7 @@ func snap_height() -> void:
 			or not is_instance_valid(camera_node):
 		return
 	var ws := XRServer.world_scale
+	_height_offset_now = player_height_offset
 	var h : float = clamp(
 			camera_node.transform.origin.y + player_head_height * ws + player_height_offset * ws,
 			player_height_min * ws, player_height_max * ws)
@@ -656,6 +664,7 @@ func calibrate_player_height() -> void:
 	var base_height : float = camera_node.transform.origin.y + (player_head_height * XRServer.world_scale)
 	var player_height : float = XRToolsUserSettings.player_height * XRServer.world_scale
 	player_height_offset = (player_height - base_height) / XRServer.world_scale
+	_height_offset_now = NAN
 
 
 ## This method sets or clears a named height override
@@ -722,10 +731,15 @@ func _update_body_under_camera(delta : float) -> void:
 	var adj_player_radius : float = player_radius * XRServer.world_scale
 	var adj_player_head_height : float = player_head_height * XRServer.world_scale
 
+	if is_nan(_height_offset_now):
+		_height_offset_now = player_height_offset
+	else:
+		_height_offset_now = move_toward(_height_offset_now, player_height_offset, HEIGHT_OFFSET_RATE * delta)
+
 	# Calculate the player height based on the camera position in the origin and the calibration
 	var view_height : float = (camera_node.transform.origin.y
 			+ adj_player_head_height
-			+ (player_height_offset * XRServer.world_scale))
+			+ (_height_offset_now * XRServer.world_scale))
 	var player_height: float = clamp(
 			view_height,
 			player_height_min * XRServer.world_scale,
