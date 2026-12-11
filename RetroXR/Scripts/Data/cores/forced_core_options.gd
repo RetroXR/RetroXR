@@ -443,11 +443,30 @@ static func disk_drive(core: String, systemid: String, expansions: Array,
 	# and the disk in the drive underneath. Reading the slot alone got this
 	# backwards for the standalone machine -- the case the pin was written for --
 	# and it went black again.
+	#
+	# Not ParaLLEl on the Android builds (the Quest's mupen64plus_next_gles3):
+	# measured on a Quest 3 with Ocarina of Time (video_transfer_probe,
+	# 2026-12-11), ParaLLEl-RDP ran at 0.65 fps after a minute -- the Adreno has
+	# no VK_EXT_external_memory_host, and the core forces the LLE RSP with it --
+	# while Angrylion ran at 84.6 fps. Until 2026-12-11 this compared the core
+	# to "mupen64plus_next" only, so a Quest never got the pin at all and its
+	# 64DD went black under GLideN64.
 	var cartridge_less := systemid == "n64dd" or media_path.is_empty()
-	if core == "mupen64plus_next" and cartridge_less:
+	if is_mupen64plus_next(core) and cartridge_less:
+		if core != "mupen64plus_next":
+			return {"mupen64plus-rdp-plugin": "angrylion"}
 		var api := AppPrefs.hw_render_for(core)
 		return {"mupen64plus-rdp-plugin": "parallel" if api == "vulkan" else "angrylion"}
 	return {}
+
+
+## mupen64plus_next under any of its names: the desktop build, and the Android
+## builds the buildbot names mupen64plus_next_gles2 / _gles3 (the Quest runs
+## _gles3). One core with one set of option keys, so a pin written for it must
+## hold for all of them -- an exact match on the desktop name silently skipped
+## every Quest.
+static func is_mupen64plus_next(core: String) -> bool:
+	return core == "mupen64plus_next" or core.begins_with("mupen64plus_next_")
 
 
 ## The Expansion Pak is a physical RAM module with no media of its own -- unlike
@@ -466,7 +485,7 @@ static func disk_drive(core: String, systemid: String, expansions: Array,
 ## already have 8 MB whether or not a player ever placed the pack.
 static func expansion_pak(core: String, expansions: Array) -> Dictionary:
 	var attached := expansions.has("expansion_pak")
-	if core == "mupen64plus_next":
+	if is_mupen64plus_next(core):
 		return {"mupen64plus-ForceDisableExtraMem": "False" if attached else "True"}
 	if core == "parallel_n64":
 		return {"parallel-n64-disable_expmem": "enabled" if attached else "disabled"}

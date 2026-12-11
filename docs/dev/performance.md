@@ -168,9 +168,14 @@ Reprojected OS dialog is currently showing").
 **ParaLLEl-RDP is unusable on a Quest**: 0.65 fps after a 60 s warmup
 (`--opt=mupen64plus-rdp-plugin=parallel`; the core warns the Adreno 740 has no
 `VK_EXT_external_memory_host`, and the core forces the LLE RSP with it).
-GLideN64 stays the Quest's renderer. `ForcedCoreOptions` still pins ParaLLEl
-for a cartridge-less 64DD boot whenever the API is Vulkan, the default:
-on a Quest that boot is OWED a look.
+GLideN64 stays the Quest's renderer. Angrylion (software, threaded) ran the
+same game at 84.6 fps there, so a cartridge-less 64DD boot, which GLideN64
+cannot draw, is pinned to Angrylion on the Android builds and to ParaLLEl on
+desktop Vulkan (`ForcedCoreOptions.disk_drive`). Until 2026-12-11 both mupen
+pins compared the core to `"mupen64plus_next"` only, so on a Quest
+(`mupen64plus_next_gles3`) neither applied: its 64DD went black and every N64
+had the Expansion Pak. `ForcedCoreOptions.is_mupen64plus_next` takes every
+build's name. A real 64DD disk on the Quest is still OWED.
 
 **Vulkan, D3D11 and D3D12 work the same way** (they used to wait for their own
 copy: Vulkan on the submit's fence, D3D11 in `Map`, D3D12 on an INFINITE

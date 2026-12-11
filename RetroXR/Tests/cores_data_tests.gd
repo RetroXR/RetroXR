@@ -28,7 +28,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 96
+const EXPECTED_CASES := 101
 
 
 var _dir := ""
@@ -314,6 +314,24 @@ func _group_forced() -> void:
 		"forced/the development unit is the same drive")
 	_eq(ForcedCoreOptions.disk_drive("parallel_n64", "n64", [], ""), {},
 		"forced/a plain N64 is left alone")
+
+	# The Quest's build of mupen64plus_next is mupen64plus_next_gles3: the same
+	# option keys, so the same pins. An exact match on the desktop name skipped
+	# every Quest (no 64DD renderer pin, every N64 with an Expansion Pak).
+	_eq(ForcedCoreOptions.disk_drive("mupen64plus_next_gles3", "n64dd", [], "")
+			.get("mupen64plus-rdp-plugin"), "angrylion",
+		"forced/a Quest's cartridge-less 64DD runs Angrylion (ParaLLEl: 0.65 fps there)")
+	_eq(ForcedCoreOptions.disk_drive("mupen64plus_next_gles3", "n64", ["nintendo_64dd"],
+			"/roms/n64/game.z64"), {},
+		"forced/with a cartridge in, the Quest keeps the player's renderer")
+	_eq(ForcedCoreOptions.expansion_pak("mupen64plus_next_gles3", [])
+			.get("mupen64plus-ForceDisableExtraMem"), "True",
+		"forced/a Quest N64 with no Expansion Pak placed has none")
+	_eq(ForcedCoreOptions.expansion_pak("mupen64plus_next_gles3", ["expansion_pak"])
+			.get("mupen64plus-ForceDisableExtraMem"), "False",
+		"forced/and one with it placed has it")
+	_ok(not ForcedCoreOptions.is_mupen64plus_next("mupen64plus"),
+		"forced/the name check does not take another core's name")
 
 	# The Expansion Pak is pinned in BOTH directions: the core's own default is
 	# "installed", so leaving it alone gives 8 MB to a machine with no pack in it.
