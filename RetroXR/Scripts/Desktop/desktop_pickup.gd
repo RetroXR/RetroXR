@@ -102,7 +102,7 @@ const HAND_FOCUS_MAX := 0.40
 ## A flat thing held by its face (a book, a comic: desktop_hold_face) is brought in until it fits the view
 ## with this fraction of the width AND of the height to spare for a border, as near as HAND_FOCUS_MIN and no
 ## further than HAND_FIT_MAX: as much of the picture as the view can hold, none of it cut off.
-const HAND_FIT_FRACTION := 0.88
+const HAND_FIT_FRACTION := 0.85
 const HAND_FIT_MAX := 1.5
 ## How fast a caught object settles into the hand (1 / seconds).
 const HAND_BLEND_RATE := 6.0
@@ -143,6 +143,7 @@ class OffSlot extends RefCounted:
 	var focus_height := 0.0
 	var focus_radius := 0.0
 	var face_stamp := -1
+	var fit_gain := 1.0
 	var grab_dist := 1.5
 	var catch_from := Transform3D.IDENTITY
 	var blend := 0.0
@@ -209,6 +210,16 @@ var _hold_blend : float = 1.0
 ## The held poking tool in the hand pivot's frame while it is posed on a touch surface; null when it is not.
 var _touch_pose_offset: Variant = null
 var _touch_pose_of: Node = null
+## A fitted face (a book) is MEASURED once it has settled: its corners projected through the real camera, and the
+## distance scaled until it fills HAND_FIT_FRACTION of the view. The sums above assume a field of view, a unit scale
+## and a face of the size the object says; a screen is the judge of all three. _hand_fit_pass counts the checks made
+## since the last (re)fit (FIT_PASSES at most), _hand_fit_wait the ticks spent settled before one.
+const FIT_PASSES := 3
+const FIT_SETTLE_TICKS := 4
+const FIT_TOLERANCE := 0.03
+var _hand_fit_gain : float = 1.0
+var _hand_fit_pass : int = FIT_PASSES
+var _hand_fit_wait : int = 0
 var _dimmed : PickableHighlight = null
 ## _held_highlight's answer, and the object it is for.
 var _highlight : PickableHighlight = null
@@ -519,6 +530,7 @@ func _physics_process(delta: float) -> void:
 	elif _hand_hold:
 		_hold_blend = minf(_hold_blend + delta * HAND_BLEND_RATE, 1.0)
 		_refit_face()
+		_measure_fit()
 		_follow_gaze(delta)
 		_hand_pivot.global_transform = _hand_pose(_hold_blend)
 		_release_companion()
@@ -831,6 +843,9 @@ func _catch() -> void:
 	_hand_focus_height = 0.0
 	_hand_focus_radius = 0.0
 	_hand_face_stamp = -1
+	_hand_fit_gain = 1.0
+	_hand_fit_pass = FIT_PASSES
+	_hand_fit_wait = 0
 	# Held by its screen(s), found the way F11 finds them: a handheld, a DS's two, a VMU's LCD,
 	# a mod's -- anything with a picture surface, with nothing to implement for the hand.
 	var facing := screen_hold(_held_object, screens_of(_held_object))
@@ -839,6 +854,7 @@ func _catch() -> void:
 		facing = _held_object.call("desktop_hold_face")
 		if not facing.is_empty() and _held_object.has_method("desktop_hold_stamp"):
 			_hand_face_stamp = int(_held_object.call("desktop_hold_stamp"))
+			_hand_fit_pass = 0
 	if not facing.is_empty():
 		_hand_focus_local = facing["center"]
 		_hand_focus_width = float(facing["width"])
@@ -881,6 +897,8 @@ func _refit_face() -> void:
 		return
 	var facing: Dictionary = _held_object.call("desktop_hold_face")
 	_hand_face_stamp = stamp
+	_hand_fit_pass = 0
+	_hand_fit_wait = 0
 	if facing.is_empty():
 		return
 	var piv := _hand_pivot.global_transform
@@ -893,6 +911,56 @@ func _refit_face() -> void:
 	_hold_blend = 0.0
 	print("[Desktop] %s changed shape in the hand: refitted to %.2f x %.2f m" % [
 		_held_object.name, _hand_focus_width, _hand_focus_height])
+
+
+## A fitted face, once settled and not turned by the player, is checked against the real camera: how much of
+## the view its four corners cover, and the distance is scaled to bring that to HAND_FIT_FRACTION. Logged, so a
+## book that is not filling the view can be read from the log.
+func _measure_fit() -> void:
+	if _hand_fit_pass >= FIT_PASSES or _hold_blend < 1.0 or not is_instance_valid(_held_object):
+		return
+	if not _hand_cam_basis.is_equal_approx(_hand_default_basis) or left_drag or _left_turning:
+		return
+	_hand_fit_wait += 1
+	if _hand_fit_wait < FIT_SETTLE_TICKS:
+		return
+	_hand_fit_wait = 0
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		_hand_fit_pass = FIT_PASSES
+		return
+	var half := Vector3(_hand_focus_width, _hand_focus_height, 0.0) * 0.5
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var corner := _held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0))
+			if cam.is_position_behind(corner):
+				print("[Desktop] %s fit: a corner of the face is behind the camera, not measured" % _held_object.name)
+				_hand_fit_pass = FIT_PASSES
+				return
+			var at := cam.unproject_position(corner)
+			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.y))
+			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.y))
+	var view := get_viewport().get_visible_rect().size
+	var seen_x := (hi.x - lo.x) / maxf(view.x, 1.0)
+	var seen_y := (hi.y - lo.y) / maxf(view.y, 1.0)
+	var seen := maxf(seen_x, seen_y)
+	if seen < 0.01:
+		_hand_fit_pass = FIT_PASSES
+		return
+	_hand_fit_pass += 1
+	var off := seen / HAND_FIT_FRACTION
+	print("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f" % [
+		_held_object.name, _hand_fit_pass, seen_x * 100.0, seen_y * 100.0, HAND_FIT_FRACTION * 100.0,
+		-_hand_point().z, cam.fov, _hand_fit_gain])
+	if absf(off - 1.0) <= FIT_TOLERANCE:
+		_hand_fit_pass = FIT_PASSES
+		return
+	_hand_fit_gain = clampf(_hand_fit_gain * off, 0.2, 5.0)
+	var piv := _hand_pivot.global_transform
+	_catch_from = Transform3D(piv.basis, piv * _hand_focus_local - piv.basis * _hand_focus_local)
+	_hold_blend = 0.0
 
 
 ## Put a caught object back as it was caught: orientation as first held, hand turned to where you
@@ -1082,7 +1150,10 @@ static func fit_distance(width: float, height: float, vfov_degrees: float, aspec
 ## Where the held point sits, in the hand's frame: straight ahead at the crosshair for a handheld
 ## held by its screen, the usual spot below it for anything else.
 func _hand_point() -> Vector3:
-	return _point_for(_hand_focus_width, _hand_focus_radius, _hand_focus_height)
+	var point := _point_for(_hand_focus_width, _hand_focus_radius, _hand_focus_height)
+	if _hand_focus_height > 0.0 and _hand_focus_width > 0.0:
+		point.z = clampf(point.z * _hand_fit_gain, -HAND_FIT_MAX, -HAND_FOCUS_MIN)
+	return point
 
 
 ## _hand_point() for any held thing, by its screen width (0 = none) and its reach.
@@ -1293,6 +1364,7 @@ func _tap_off_hand() -> void:
 		outgoing.focus_width = _hand_focus_width
 		outgoing.focus_height = _hand_focus_height
 		outgoing.face_stamp = _hand_face_stamp
+		outgoing.fit_gain = _hand_fit_gain
 		outgoing.focus_radius = _hand_focus_radius
 		outgoing.grab_dist = _grab_dist
 		outgoing.catch_from = old.global_transform
@@ -1342,6 +1414,9 @@ func _restore_main(slot: OffSlot) -> void:
 	_hand_focus_width = slot.focus_width
 	_hand_focus_height = slot.focus_height
 	_hand_face_stamp = slot.face_stamp
+	_hand_fit_gain = slot.fit_gain
+	_hand_fit_pass = 0 if slot.face_stamp != -1 else FIT_PASSES
+	_hand_fit_wait = 0
 	_hand_focus_radius = slot.focus_radius
 	_inspect = false
 	slot.object.remove_meta(OFF_HAND_META)

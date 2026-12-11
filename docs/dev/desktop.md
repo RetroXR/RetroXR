@@ -248,6 +248,14 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   the hold; `book_tests hold face/` holds the numbers to what the meshes draw. **Opened, shut or resized in the hand it is
   refitted** (`desktop_hold_stamp` moves, `_refit_face`: eased from where the book is, the held point kept, so nothing
   jumps). The same hook is open to any flat thing: return `{center, width, height, normal, up}` in the object's own space.
+  **The fit is MEASURED, not trusted** (`_measure_fit`): once the book has settled (and the player has not turned
+  it) the face's four corners are projected through the real camera and the distance is scaled by what they cover
+  against `HAND_FIT_FRACTION` (85%), up to `FIT_PASSES` times, logged as `[Desktop] <name> fit N: fills X% x Y% ...`,
+  so a book that is too small or too far is read from the log instead of guessed at (the field of view, a world
+  scale and the face's own size are all assumptions otherwise). **And it is held by its OUTER EDGES**
+  (`PDFBook.desktop_reading_grips`, which `_flop_grips` answers with for a book in a desktop hand): an open spread
+  has a grip at each side, a shut book at its cover's free edge, so `BookFlop` holds the pages out as a reader's two
+  hands do and they no longer hang from the gutter (`book_tests reading grips/`).
   Owed: how it reads in a window (the proof is a photo), a book at a very different aspect, a Quest has none of this.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
