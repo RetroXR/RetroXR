@@ -3441,6 +3441,9 @@ func pick_up(by: Node3D) -> void:
 ## such hand.
 func _flop_grips() -> Array[Vector3]:
 	var grips: Array[Vector3] = [Vector3.ZERO, Vector3.INF]
+	var desktop := desktop_reading_grips()
+	if not desktop.is_empty():
+		return desktop
 	if _grab_driver == null:
 		return grips
 	if is_instance_valid(_grab_driver.primary):
@@ -3448,6 +3451,27 @@ func _flop_grips() -> Array[Vector3]:
 	if is_instance_valid(_grab_driver.secondary):
 		grips[1] = _grab_driver.secondary.transform.origin
 	return grips
+
+
+## A book caught into the desktop hand is read the way a person reads one: held by its OUTER edges, one on each
+## side of an open spread (the cover's free edge when it is shut), so the pages are held out flat instead of
+## hanging from the middle. {} for any other hold, which keeps the grab point's own grips.
+func desktop_reading_grips() -> Array[Vector3]:
+	var none: Array[Vector3] = []
+	var by := get_picked_up_by() if is_picked_up() else null
+	if by == null or not by.is_in_group("desktop_hand") or _page_count == 0 or _book_width <= 0.0:
+		return none
+	var reach := _book_width * 0.8
+	var out: Array[Vector3] = []
+	match _state:
+		BookState.CLOSED:
+			out = [Vector3(reach, 0.0, 0.0), Vector3.INF]
+		BookState.LAST_PAGE:
+			out = [Vector3(-reach, 0.0, 0.0), Vector3.INF]
+		_:
+			var x := _spine_width() * 0.5 + reach
+			out = [Vector3(-x, 0.0, 0.0), Vector3(x, 0.0, 0.0)]
+	return out
 
 
 ## A hand is what makes a book hang. A snap zone holds it too, but a book filed

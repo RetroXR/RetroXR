@@ -750,6 +750,13 @@ func _book_hold() -> void:
 	_ok((pickup._hand_cam_basis * Vector3.BACK).dot(eye) > 0.999 and (pickup._hand_cam_basis * Vector3.UP).y > 0.9,
 		"book/its face is to the eye and its top edge up")
 
+	# What the screen says about the fit scales the distance (a book that fills too little comes nearer).
+	var z_before := -pickup._hand_point().z
+	pickup._hand_fit_gain = 0.5
+	_ok(is_equal_approx(-pickup._hand_point().z, maxf(z_before * 0.5, DesktopPickup.HAND_FOCUS_MIN)),
+		"book/a measured gain scales the distance", "%.3f -> %.3f" % [z_before, -pickup._hand_point().z])
+	pickup._hand_fit_gain = 1.0
+
 	# Opened (or resized) in the hand: refitted, nothing jumps.
 	var piv := pickup._hand_pivot.global_transform
 	var held_before := piv * pickup._hand_focus_local

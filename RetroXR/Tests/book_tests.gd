@@ -731,6 +731,30 @@ func _test_desktop_hold_face() -> void:
 		stamps.append(book.desktop_hold_stamp())
 	_ok(stamps[0] != stamps[1] and stamps[1] != stamps[2] and stamps[0] != stamps[2],
 		"hold face/the stamp tells shut, open and last page apart", str(stamps))
+	# Read the way a person reads: held by the OUTER edges, not hung from the middle.
+	_ok(book.desktop_reading_grips().is_empty(), "reading grips/a book nobody holds has none")
+	var pivot := Node3D.new()
+	pivot.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+	pivot.add_to_group("desktop_hand")
+	add_child(pivot)
+	book.set_page(PDFBook.BookState.OPEN, 2)
+	await _settle()
+	book.pick_up(pivot)
+	var grips := book.desktop_reading_grips()
+	var reach := book._book_width * 0.8
+	_ok(grips.size() == 2 and grips[0].x < -reach and grips[1].x > reach,
+		"reading grips/an open book is held by both outer edges", str(grips))
+	_ok(book._flop_grips()[0].x < -reach and book._flop_grips()[1].x > reach,
+		"reading grips/the flop is told so", str(book._flop_grips()))
+	book.set_page(PDFBook.BookState.CLOSED, 0)
+	await _settle()
+	grips = book.desktop_reading_grips()
+	_ok(grips.size() == 2 and grips[0].x > reach and not grips[1].is_finite(),
+		"reading grips/a shut book is held by its cover's free edge", str(grips))
+	book.let_go(pivot, Vector3.ZERO, Vector3.ZERO)
+	await get_tree().process_frame
+	_ok(book.desktop_reading_grips().is_empty(), "reading grips/let go, none again")
+	pivot.queue_free()
 	book.queue_free()
 	_remove_tree("user://pdf_cache/" + cbz.md5_text())
 	DirAccess.remove_absolute(cbz)
