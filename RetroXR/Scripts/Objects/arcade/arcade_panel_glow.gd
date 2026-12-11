@@ -29,9 +29,6 @@ const FADE := 6.0
 ## player just wants to press the buttons with their fingers").
 const GLOW_HOLD := 1.0
 const GLOW_LEAVE := 1.5
-## The bouncing "1P" fades with the glow, down to this much see-through once the glow has gone, and stays there while
-## the hand does (the owner, 2026-12-10: "when the glow fades... also make the text more [see-through]").
-const LABEL_DIM := 0.4
 ## The badge after taking a panel: shown this long, then faded out over BADGE_FADE seconds.
 const BADGE_HOLD := 3.0
 const BADGE_FADE := 0.6
@@ -239,10 +236,11 @@ func _process(delta: float) -> void:
 		_sent_strength = _strength
 		_mat.set_shader_parameter("strength", _strength)
 	_quad.visible = _strength > 0.001
-	# The "1P" bounces over a free panel while it is aimed at; a taken one shows the small badge for BADGE_HOLD, then fades.
+	# The "1P" bounces over a free panel while it is aimed at, and fades out WITH the glow (the owner, 2026-12-10: "make the
+	# player number fade as well at the same time as the glow"); a taken one shows the small badge for BADGE_HOLD, then fades.
 	var bouncing := _aimed and not _taken
 	var badge_alpha := 1.0 - clampf((_badge_t - BADGE_HOLD) / BADGE_FADE, 0.0, 1.0) if _taken else 0.0
-	var alpha := maxf(_strength, LABEL_DIM) if bouncing else badge_alpha
+	var alpha := _strength if bouncing else badge_alpha
 	_glyph.visible = alpha > 0.001
 	if _glyph.visible:
 		_glyph.modulate.a = alpha
