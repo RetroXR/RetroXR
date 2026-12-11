@@ -4106,6 +4106,8 @@ func _pc_part_fields(part: PcPart, _node_to_id: Dictionary) -> Dictionary:
 		fields["disk_label"] = part.disk_label
 	if not part.disk_volume.is_empty():
 		fields["disk_volume"] = part.disk_volume
+	if not part.disk_label_auto:
+		fields["disk_label_auto"] = false
 	return fields
 
 
@@ -5039,6 +5041,8 @@ func _load_pc_part(data: Dictionary) -> Node3D:
 	part.disk_id = disk if PcDisks.is_valid_id(disk) else ""
 	part.disk_label = PcDisks.clean_label(str(data.get("disk_label", "")))
 	part.disk_volume = PcDisks.clean_label(str(data.get("disk_volume", "")))
+	# On unless the player switched it off (a room saved before the switch follows the guest, as the switch's default says).
+	part.disk_label_auto = bool(data.get("disk_label_auto", true))
 	return part
 
 

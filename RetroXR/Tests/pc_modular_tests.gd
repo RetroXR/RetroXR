@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 616
+const EXPECTED_CASES := 625
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -798,6 +798,26 @@ func _group_front() -> void:
 	m.panel_zone().drop_object()
 	await _wait(5)
 	var shell := m.get_node("Shell")
+	# RESET: a round cap beside POWER, on its line, and a key that works (the classic tower has none).
+	var power_key := sys.get_node("PowerButton") as VRButton
+	var reset_key := sys.get_node("ResetButton") as VRButton
+	_ok(reset_key.visible and reset_key.monitoring, "reset/the case has a reset key, on show and live")
+	_ok(absf(reset_key.position.y - power_key.position.y) < 0.001 and absf(reset_key.position.z - power_key.position.z) < 0.001,
+		"reset/on the power key's line and depth (%s, %s)" % [reset_key.position, power_key.position])
+	var gap_x := power_key.position.x - reset_key.position.x
+	_ok(gap_x > 0.03 and gap_x < 0.05, "reset/to the LEFT of the power key, close (%.1f mm)" % [gap_x * 1000.0])
+	var cap := reset_key.get_node_or_null("ShellCap") as MeshInstance3D
+	_ok(cap != null and cap.mesh is CylinderMesh, "reset/its cap is round")
+	_eq(reset_key.depress_axis, Vector3(0, 0, -1), "reset/it travels into the front, along -Z")
+	var reset_box := (reset_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(reset_box != null and reset_box.size.x < 0.02 and reset_box.size.y < 0.02, "reset/its hit box is the cap's, not a block over the power key")
+	var power_box := (power_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(power_box == null or reset_key.position.x + reset_box.size.x * 0.5 < power_key.position.x - power_box.size.x * 0.5 + 0.0001,
+		"reset/the two hit boxes do not overlap")
+	var presses := [0]
+	reset_key.button_pressed.connect(func() -> void: presses[0] += 1)
+	reset_key.button_pressed.emit()
+	_eq(presses[0], 1, "reset/a press is announced")
 	_ok(m.get_node_or_null("OpenCase/Cage") == null, "front/the open case has no slab standing in it")
 	var psu := m.get_node_or_null("OpenCase/PowerSupply") as MeshInstance3D
 	_ok(psu != null and psu.visible, "front/the case has its power supply, a block of its own")
@@ -1048,5 +1068,6 @@ func _group_roundtrip() -> void:
 	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
 	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
 	_eq((m.hdd_parts()[0] as PcPart).disk_label if m.hdd_parts().size() == 1 else "", "WINDOWS 98", "roundtrip/the disk's label is saved and comes back")
-	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read, so a hand-typed name is not undone at the next stop")
+	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
+	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")

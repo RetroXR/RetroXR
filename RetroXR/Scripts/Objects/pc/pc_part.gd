@@ -37,6 +37,11 @@ const CAPTURE := 0.05
 ## then rewrote by hand stays until the guest renames the volume again. Saved with the part.
 @export var disk_volume := ""
 
+## True (the default): the sticker follows the volume label the operating system gives the disk (Windows' "D:" renamed, DOS's
+## `LABEL`). Off, the sticker keeps what the player wrote and the guest's label is only recorded. Writing a name in the disk's menu
+## switches it off; its Label row says so and puts it back. Saved with the part (only when off). The size line is never affected.
+@export var disk_label_auto := true
+
 ## The capacity the disk's file declared the last time it was readable (the file is out of reach while a run holds it).
 var _disk_bytes := 0
 
@@ -71,6 +76,7 @@ func _ready() -> void:
 		name = shown
 	_build()
 	super._ready()
+	_start_label_watch()
 	add_to_group("spawned")
 	add_to_group(GROUP)
 	_build_face_buttons()
@@ -171,9 +177,18 @@ func disk_size_line() -> String:
 	return PcDisks.size_text(_disk_bytes)
 
 
-## The player wrote a name. Returns what the sticker took.
+## The player wrote a name: the sticker keeps it from now on (the automatic label is switched off). Returns what the sticker took.
 func set_disk_label(text: String) -> String:
 	var clean := PcDisks.clean_label(text)
+	if clean == disk_label:
+		return disk_label
+	if disk_label_auto:
+		print("[PcDisk] %s: a name written by hand, the label stays as written (automatic label off)" % name)
+		disk_label_auto = false
+	return _write_label(clean)
+
+
+func _write_label(clean: String) -> String:
 	if clean == disk_label:
 		return disk_label
 	print("[PcDisk] %s: sticker '%s' -> '%s'" % [name, disk_label, clean])
@@ -182,17 +197,53 @@ func set_disk_label(text: String) -> String:
 	return disk_label
 
 
-## The disk is home and the guest's volume label was read: a label that is new since the last read goes on the sticker (Windows'
-## "D:" renamed). "" (no label, or "NO NAME") and a label already seen change nothing, so a name typed on the sticker is never undone.
-## Returns true when the sticker took it.
+## The guest's volume label was read. It is recorded, and with the automatic label on it goes on the sticker whenever it differs
+## from what is there. "" (no label, or "NO NAME") changes nothing. Returns true when the sticker took it.
 func note_volume_label(text: String) -> bool:
 	var clean := PcDisks.clean_label(text)
-	if clean.is_empty() or clean == disk_volume:
+	if clean.is_empty():
 		return false
-	print("[PcDisk] %s: the disk's own label is now '%s' (was '%s')" % [name, clean, disk_volume])
-	disk_volume = clean
-	set_disk_label(clean)
+	if clean != disk_volume:
+		print("[PcDisk] %s: the disk's own label is now '%s' (was '%s')" % [name, clean, disk_volume])
+		disk_volume = clean
+	if not disk_label_auto:
+		return false
+	if clean == disk_label:
+		return false
+	_write_label(clean)
 	return true
+
+
+## Where the label was last read from: the file's modified time, so a disk is read again only after something wrote it.
+var _label_mtime := 0
+## Tests: the folder the disk's file is looked for in, in place of the data root's pc_disks.
+var disks_dir_override := ""
+var _label_timer: Timer = null
+const LABEL_WATCH_SEC := 2.0
+
+
+## With the automatic label on: read the label out of the disk's file when the file is home (in the disks folder) and has been
+## written since the last read. Cheap (one stat) when nothing changed, so it runs on a timer: the sticker follows the guest by itself.
+func sync_volume_label(force := false) -> bool:
+	if _kind != "hdd" or not disk_label_auto or not PcDisks.is_valid_id(disk_id):
+		return false
+	var path := PcDisks.disk_path(disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root(), disk_id)
+	var stamp := FileAccess.get_modified_time(path) if FileAccess.file_exists(path) else 0
+	if stamp == 0 or (stamp == _label_mtime and not force):
+		return false
+	_label_mtime = stamp
+	return note_volume_label(PcVolumeLabel.read(path))
+
+
+func _start_label_watch() -> void:
+	if _kind != "hdd" or _label_timer != null:
+		return
+	_label_timer = Timer.new()
+	_label_timer.name = "VolumeLabelWatch"
+	_label_timer.wait_time = LABEL_WATCH_SEC
+	_label_timer.timeout.connect(func() -> void: sync_volume_label())
+	add_child(_label_timer)
+	_label_timer.start()
 
 
 ## Draw the sticker again (the name changed, or an install made the image and the size is known now).
@@ -212,6 +263,32 @@ func options_text() -> Array:
 func options_set_text(row: int, text: String) -> void:
 	if _kind == "hdd" and row == 0:
 		set_disk_label(text)
+
+
+## The switch: the sticker follows the operating system's label (On, the default) or keeps what the player wrote (Off).
+func options_choices() -> Array:
+	if _kind != "hdd":
+		return []
+	return [{
+		"caption": "Label from the operating system",
+		"items": ["On", "Off"],
+		"selected": 0 if disk_label_auto else 1,
+		"note": "On: the sticker takes the name Windows or DOS gives the disk. Off: it keeps what you write. The size is always shown.",
+	}]
+
+
+func options_choose(row: int, item: int) -> void:
+	if _kind != "hdd" or row != 0:
+		return
+	var on := item == 0
+	if on == disk_label_auto:
+		return
+	disk_label_auto = on
+	print("[PcDisk] %s: automatic label %s" % [name, "on" if on else "off"])
+	if on:
+		# Back on: the guest's label is read again now, or (a disk the guest never named) the last one seen is put back.
+		if not sync_volume_label(true) and not disk_volume.is_empty():
+			note_volume_label(disk_volume)
 
 
 func options_info() -> Array:

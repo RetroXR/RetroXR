@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 91
+const EXPECTED_CASES := 109
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -131,19 +131,56 @@ func _group_volume() -> void:
 	_put(junk, "this is not a virtual disk at all, only text " + "x".repeat(900))
 	_eq(PcVolumeLabel.read(junk), "", "volume/a file that is no VHD has no label")
 	_eq(PcVolumeLabel.read((d["disks"] as String).path_join("absent.vhd")), "", "volume/a missing file has no label")
-	# The part: a new label goes on the sticker; a name typed by hand stays until the guest renames again.
+	# The part: with the automatic label on (the default) the sticker follows the guest; a name written by hand switches it off and stays.
 	var part := PART_SCENE.instantiate() as PcPart
 	part.part_id = "hdd_disk"
 	add_child(part)
 	_spawned.append(part)
+	_ok(part.disk_label_auto, "volume/the automatic label is on by default")
 	_ok(part.note_volume_label("games"), "volume/a label the part has not seen goes on the sticker")
 	_eq(part.disk_title(), "GAMES", "volume/in the sticker's own spelling")
-	part.set_disk_label("my disk")
 	_ok(not part.note_volume_label("GAMES"), "volume/the same label again changes nothing")
-	_eq(part.disk_title(), "MY DISK", "volume/so a name typed by hand stays")
 	_ok(part.note_volume_label("DATA 2"), "volume/a renamed volume goes on the sticker again")
 	_ok(not part.note_volume_label(""), "volume/no label changes nothing")
 	_eq(part.disk_title(), "DATA 2", "volume/the new name is on it")
+	part.set_disk_label("my disk")
+	_ok(not part.disk_label_auto, "volume/a name written by hand switches the automatic label off")
+	_ok(not part.note_volume_label("GAMES"), "volume/and the guest's label no longer changes the sticker")
+	_eq(part.disk_title(), "MY DISK", "volume/so a name typed by hand stays")
+	_eq(part.disk_volume, "GAMES", "volume/the guest's label is still recorded")
+	# The switch in the menu: On puts the guest's label back; Off keeps what is there.
+	var rows: Array = part.options_choices()
+	_eq(rows.size(), 1, "volume/the disk's menu has the switch")
+	_eq(int((rows[0] as Dictionary)["selected"]), 1, "volume/showing Off")
+	part.options_choose(0, 0)
+	_ok(part.disk_label_auto, "volume/On is on again")
+	_eq(part.disk_title(), "GAMES", "volume/and the sticker takes the guest's label at once")
+	part.options_choose(0, 1)
+	_ok(not part.disk_label_auto and part.disk_title() == "GAMES", "volume/Off keeps the sticker as it is")
+	# A disk file home in the disks folder is read by the part itself (no need for a run's stop or the menu): the label follows on its own.
+	_eq(part.options_choices().size(), 1, "volume/still one row")
+	var other := PART_SCENE.instantiate() as PcPart
+	other.part_id = "drive_cd"
+	add_child(other)
+	_spawned.append(other)
+	_eq(other.options_choices(), [], "volume/another part has no switch")
+	var synced := PART_SCENE.instantiate() as PcPart
+	synced.part_id = "hdd_disk"
+	synced.disk_id = "0a1b2c3d"
+	synced.disks_dir_override = d["disks"] as String
+	add_child(synced)
+	_spawned.append(synced)
+	var own := PcDisks.disk_path(d["disks"] as String, "0a1b2c3d")
+	_ok(PcBlankDisk.create(own, 16) and _poke(own, root_at, _label_entry("WIN98 DATA")), "volume/a disk file the guest has named is in the disks folder")
+	_ok(synced.sync_volume_label(), "volume/the part reads it by itself")
+	_eq(synced.disk_title(), "WIN98 DATA", "volume/and the sticker shows it, with no stop and no menu")
+	_ok(not synced.sync_volume_label(), "volume/a file nobody wrote since is not read again")
+	_poke(own, root_at, _label_entry("RENAMED"))
+	_ok(synced.sync_volume_label(true), "volume/a renamed volume is read when the file is written")
+	_eq(synced.disk_title(), "RENAMED", "volume/and the sticker follows")
+	synced.options_choose(0, 1)
+	_poke(own, root_at, _label_entry("IGNORED"))
+	_ok(not synced.sync_volume_label(true) and synced.disk_title() == "RENAMED", "volume/with the switch off the file is not read")
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────
