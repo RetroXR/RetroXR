@@ -1308,13 +1308,35 @@ func _apply_label_art() -> void:
 		_dress_label_art(MediaDimensions.load_label_texture(systemid, rom_path, for_picture))
 		return
 	var paths := MediaDimensions.media_image_paths(systemid, rom_path, "label")
+	var from_cover := false
+	var from_other := false
+	if paths.is_empty() and _label_from_cover_aspect() > 0.0:
+		# A floppy with no label scan of its own wears, in this order, the game's title picture (its wheel: a logo
+		# fits the paper as a title written on it) and then its cover cut to the label's shape. A game filed before
+		# RomM's art was taken with it, or one no scraper has a disk scan of, still shows its own picture and not a
+		# bare title.
+		var wheel := MediaDimensions.media_image_paths(systemid, rom_path, "wheel")
+		if not wheel.is_empty():
+			paths = PackedStringArray([wheel[0]])
+			from_other = true
+		else:
+			var cover := MediaDimensions.cover_for_label(systemid, rom_path)
+			if not cover.is_empty():
+				paths = PackedStringArray([cover])
+				from_cover = true
+				from_other = true
+		if from_other and not for_picture:
+			print("[Cartridge] %s: no label scan, its %s %s is the label" % [rom_path.get_file(),
+				"cover" if from_cover else "wheel", paths[0].get_file()])
 	if paths.is_empty():
 		if not for_picture:
 			print("[Cartridge] %s: no label scan in media/label of %s" % [rom_path.get_file(),
 				RomLibrary.rom_dirs_for_system(systemid)])
 		_dress_label_art(null)
 		return
-	var have := MediaArtCache.find(MediaDimensions.media_key(systemid, rom_path, "label"), for_picture)
+	var have: Texture2D = null
+	if not from_other:
+		have = MediaArtCache.find(MediaDimensions.media_key(systemid, rom_path, "label"), for_picture)
 	if have != null:
 		_dress_label_art(have)
 		return
@@ -1337,7 +1359,21 @@ func _apply_label_art() -> void:
 					title.visible = true
 			_dress_label_art(tex))
 		add_child(_label_loader)
+	_label_loader.crop_aspect = _label_from_cover_aspect() if from_cover else 0.0
 	_label_loader.request({&"label": paths[0]})
+
+
+## The shape (width over height) a floppy's label takes a cover cut to, or 0 for anything that is not a floppy
+## (a cartridge's label is a scan of the cartridge, and a cover on it would be wrong).
+func _label_from_cover_aspect() -> float:
+	var k := kind()
+	if k != MediaForm.KIND_FLOPPY and k != MediaForm.KIND_FLOPPY_525:
+		return 0.0
+	var mesh := get_node_or_null("LabelMesh") as MeshInstance3D
+	var size := Vector2(0.070, 0.046) if k == MediaForm.KIND_FLOPPY else Vector2(0.105, 0.031)
+	if mesh != null and mesh.mesh is BoxMesh:
+		size = Vector2((mesh.mesh as BoxMesh).size.x, (mesh.mesh as BoxMesh).size.y)
+	return size.x / size.y
 
 
 ## Put `tex` (null: no scan) on the label face. Missing art keeps the existing generic label + title text fallback.

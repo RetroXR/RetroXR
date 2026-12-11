@@ -2566,8 +2566,33 @@ func _disc_label_off_thread() -> void:
 		await get_tree().process_frame
 	_ok(broken_title.visible and worn.call(broken) == null, "and shows once it has failed")
 	var plain: RetroDisc = make.call("__disc_label_none_selftest")
-	_ok((plain.get_node("GameLabel") as Label3D).visible and plain.get_node_or_null("LabelLoader") == null,
-		"a disc with no scan shows its title at once and decodes nothing")
+	_ok(plain.get_node_or_null("LabelLoader") == null, "a disc with no scan and no cover decodes nothing")
+	# It wears RetroXR's own face with the name (MediaLabelPainter.cd, as an album with no picture does).
+	for _i in 240:
+		if worn.call(plain) != null:
+			break
+		await get_tree().process_frame
+	_ok(worn.call(plain) != null and not (plain.get_node("GameLabel") as Label3D).visible,
+		"a disc with no scan and no cover is then drawn RetroXR's face, the title printed on it")
+	# A disc with no scan but a cover wears it cut square, printed from the hub's band out (an album's CD does).
+	var box_dir := rom_dir.path_join("media").path_join("box")
+	_make_dirs(box_dir, made)
+	var cover_file := box_dir.path_join("__disc_label_cover_selftest.png")
+	var cover := Image.create_empty(60, 90, false, Image.FORMAT_RGBA8)
+	cover.fill(Color.GREEN)
+	cover.save_png(cover_file)
+	var covered: RetroDisc = make.call("__disc_label_cover_selftest")
+	for _i in 240:
+		if worn.call(covered) != null:
+			break
+		await get_tree().process_frame
+	var ctex: Texture2D = worn.call(covered)
+	var cmat := (covered.get_node("DiscMesh") as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+	_ok(ctex != null and MediaArtCache.source_size(ctex).x == MediaArtCache.source_size(ctex).y,
+		"a disc with a cover and no scan wears the cover cut square", str(MediaArtCache.source_size(ctex)) if ctex != null else "none")
+	_ok(is_equal_approx(float(cmat.get_shader_parameter("label_r_in")), AudioDisc.PRINT_FROM),
+		"and prints it from the hub's band out")
+	DirAccess.remove_absolute(cover_file)
 	DirAccess.remove_absolute(good)
 	DirAccess.remove_absolute(bad)
 	for i in range(made.size() - 1, -1, -1):

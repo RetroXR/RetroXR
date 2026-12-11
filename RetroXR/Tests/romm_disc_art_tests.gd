@@ -2,7 +2,7 @@
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/romm_disc_art_tests.tscn [-- --only=<group>]
 ##
-## Groups: path/ plan/ image/ kind/ fetch/ case/
+## Groups: path/ plan/ image/ kind/ fetch/ case/ cover/
 ##
 ## The fetch cases run against an in-process HTTP server that answers each path with what the case scripted (the
 ## server records every request, so "it never asked" is a check too). Not covered: a real RomM server's field
@@ -39,6 +39,8 @@ func _ready() -> void:
 		_test_fetch()
 	if _group("case/"):
 		await _test_case()
+	if _group("cover/"):
+		_test_cover()
 	_clean()
 	_finish()
 
@@ -352,6 +354,46 @@ func _test_case() -> void:
 		RetroGameCase.partial_art_paths(TEST_SYSTEM, rom))
 	_ok(sheet != null and sheet.get_width() > sheet.get_height() / 2, "case/three given pictures make one sheet", "got %s" % [sheet])
 	host.queue_free()
+	_clean()
+
+
+# ---------------------------------------------------------------------------
+# cover/ -- a floppy with no label scan wears its cover cut to the label (a game filed before RomM's art came with it)
+# ---------------------------------------------------------------------------
+
+func _test_cover() -> void:
+	var rom := _dir.path_join("Old Game.dosz")
+	_eq(MediaDimensions.cover_for_label(TEST_SYSTEM, rom), "", "cover/no pictures: no cover")
+	_write_slot("box", "Old Game", _picture(20, 30, 21))
+	_ok(MediaDimensions.cover_for_label(TEST_SYSTEM, rom).ends_with("box/Old Game.png"),
+		"cover/the scraper's box is the cover")
+	_write_slot("box_front", "Old Game", _picture(24, 32, 22))
+	_ok(MediaDimensions.cover_for_label(TEST_SYSTEM, rom).ends_with("box_front/Old Game.png"),
+		"cover/the case's front panel comes before the box")
+
+	# A portrait cover is cut to the label's band: the whole width, from near the top.
+	var tall := Image.create_empty(100, 200, false, Image.FORMAT_RGB8)
+	tall.fill(Color.BLUE)
+	tall.fill_rect(Rect2i(0, 0, 100, 4), Color.RED)
+	var band := MediaLabelArt.crop_band(tall, 70.0 / 46.0)
+	_eq(band.get_width(), 100, "cover/a band keeps the whole width")
+	_eq(band.get_height(), roundi(100.0 / (70.0 / 46.0)), "cover/a band is the label's shape")
+	_ok(band.get_pixel(50, 0) == Color.BLUE, "cover/a band starts a little under the very top edge",
+		"top pixel %s" % band.get_pixel(50, 0))
+	var wide := Image.create_empty(300, 100, false, Image.FORMAT_RGB8)
+	_eq(MediaLabelArt.crop_band(wide, 70.0 / 46.0).get_height(), 100, "cover/a picture as wide as the label is left whole")
+
+	# What the loader decodes, off the main thread, is the same cut.
+	_write_slot("box_front", "tall", tall.save_png_to_buffer())
+	var path := _dir.path_join("media/box_front/tall.png")
+	var job := {"path": path, "crop_aspect": 105.0 / 31.0}
+	MediaLabelArt.decode_into(job)
+	var img := job.get("image") as Image
+	_ok(img != null and absf(float(img.get_width()) / float(img.get_height()) - 105.0 / 31.0) < 0.15,
+		"cover/the loader cuts a 5.25-inch strip", "got %s" % [img.get_size() if img != null else null])
+	var whole := {"path": path}
+	MediaLabelArt.decode_into(whole)
+	_eq((whole["image"] as Image).get_height(), 200, "cover/with no crop_aspect the picture stays whole")
 	_clean()
 
 

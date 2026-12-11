@@ -654,6 +654,19 @@ static func media_image_paths(systemid: String, rom_path: String, folder: String
 	return out
 
 
+## The picture a floppy's or a disc's label wears when its game has no label scan of its own: the game's cover from the
+## library (the case's front panel, then the scraper's box), or "" when it has none. The caller cuts it to fit
+## (MediaLabelLoader.crop_aspect, .square), so this only says WHERE it is.
+static func cover_for_label(systemid: String, rom_path: String) -> String:
+	if ArcadeProfiles.is_cabinet_system(systemid):
+		return ""
+	for folder: String in ["box_front", "box"]:
+		var found := media_image_paths(systemid, rom_path, folder)
+		if not found.is_empty():
+			return found[0]
+	return ""
+
+
 ## The path of a ROM's file in one of its media folders (<rom dir>/media/<folder>/<rom basename>.<ext>),
 ## for the first of `exts` that exists in any folder the system's ROMs live under, or "". The same search
 ## as load_media_image, for a medium that is not an image (a video snap).

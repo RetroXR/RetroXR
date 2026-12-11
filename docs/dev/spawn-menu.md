@@ -236,7 +236,14 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   and logs `[RommArt]`. **A case with a front but not all three panels nor a wrap wears the front with RetroXR's
   own paper for the rest** (`RetroGameCase.partial_art_paths` -> `MediaCaseArt.decode(.., found)`, as a CD's or a
   DVD's does); it used to wear nothing unless the scrape got all three. `romm_disc_art_tests` (in-process HTTP
-  server; mutation-checked). OWED: a live RomM server's real field names and paths (read from RomM's source:
+  server; mutation-checked). **What the object wears when its `label` slot is EMPTY is decided when it is built, not
+  when it is downloaded** (a game already on disk, or one no provider has a scan of, gets it too): a floppy takes its
+  `wheel` (the title logo, whole, on the paper), else its cover cut to the label's shape (`MediaLabelArt.crop_band`,
+  the whole width from near the top, via `MediaLabelLoader.crop_aspect`), else the title text; a CD/DVD disc takes
+  its cover cut square and printed from the hub's band out (`MediaDimensions.cover_for_label`, `AudioDisc.PRINT_FROM`),
+  else RetroXR's own face with the game's name (`MediaLabelPainter.cd`): the arrangement an album's CD has. A real
+  label scan always wins. `romm_disc_art_tests cover/`, `game_case_tests`, `DevTools/cases/floppy_cover_label_probe`
+  (windowed). OWED: a live RomM server's real field names and paths (read from RomM's source:
   `ss_metadata.box2d_path`, `physical_path`, `path_cover_large`, `/assets/romm/resources/` prefix), the look of a
   partial sheet (windowed probe), per-disc labels of a multi-disc game (`physical_extra_discs`), a headset.
 
