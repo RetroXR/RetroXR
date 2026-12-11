@@ -33,6 +33,10 @@ const CAPTURE := 0.05
 ## What is written on a hard disk's sticker (PcDisks.clean_label); "" shows PcDisks.DEFAULT_LABEL. Saved with the part.
 @export var disk_label := ""
 
+## The FAT volume label the guest had written on the disk the last time it was read (PcVolumeLabel), kept so that a sticker the player
+## then rewrote by hand stays until the guest renames the volume again. Saved with the part.
+@export var disk_volume := ""
+
 ## The capacity the disk's file declared the last time it was readable (the file is out of reach while a run holds it).
 var _disk_bytes := 0
 
@@ -176,6 +180,19 @@ func set_disk_label(text: String) -> String:
 	disk_label = clean
 	refresh_disk_label()
 	return disk_label
+
+
+## The disk is home and the guest's volume label was read: a label that is new since the last read goes on the sticker (Windows'
+## "D:" renamed). "" (no label, or "NO NAME") and a label already seen change nothing, so a name typed on the sticker is never undone.
+## Returns true when the sticker took it.
+func note_volume_label(text: String) -> bool:
+	var clean := PcDisks.clean_label(text)
+	if clean.is_empty() or clean == disk_volume:
+		return false
+	print("[PcDisk] %s: the disk's own label is now '%s' (was '%s')" % [name, clean, disk_volume])
+	disk_volume = clean
+	set_disk_label(clean)
+	return true
 
 
 ## Draw the sticker again (the name changed, or an install made the image and the size is known now).

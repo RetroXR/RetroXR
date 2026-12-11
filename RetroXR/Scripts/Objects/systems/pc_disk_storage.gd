@@ -258,9 +258,15 @@ func _bring_home() -> void:
 
 ## The files are home: each disk's sticker shows the size its image has now.
 func _refresh_stickers() -> void:
+	var renamed := false
 	for part in _disks():
 		if is_instance_valid(part):
+			# What the guest named the volume (Windows' "D:" renamed) goes on the sticker.
+			if PcDisks.is_valid_id(part.disk_id) and part.note_volume_label(PcVolumeLabel.read(PcDisks.disk_path(_disks_dir, part.disk_id))):
+				renamed = true
 			part.refresh_disk_label()
+	if renamed:
+		_save_room_soon()
 
 
 func _finish() -> void:
