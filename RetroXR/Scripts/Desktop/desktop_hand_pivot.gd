@@ -21,6 +21,10 @@ var _owner_pickup: WeakRef = null
 ## of the object the player is actually holding.
 var _drop_method: StringName = &"_on_pivot_drop_object"
 
+## The owner's method takes THIS pivot as its argument: DesktopPickup runs two hands whose roles (main
+## and off) swap, so a release has to say which pivot it came from.
+var _wants_self: bool = false
+
 
 ## The DesktopPickup this pivot belongs to, or null once it has gone. Weak on
 ## purpose — the pivot must not keep its owner alive.
@@ -36,4 +40,7 @@ func drop_object() -> void:
 		return
 	var pickup = _owner_pickup.get_ref()
 	if pickup and pickup.has_method(_drop_method):
-		pickup.call(_drop_method)
+		if _wants_self:
+			pickup.call(_drop_method, self)
+		else:
+			pickup.call(_drop_method)

@@ -58,6 +58,10 @@ func _ready() -> void:
 	await get_tree().create_timer(1.5).timeout
 	print("[hold] held: %s  object %.3f m from the camera" % [cam.call("held_object") != null,
 		sys.global_position.distance_to(cam.global_position)])
+	if OS.get_cmdline_user_args().has("--offhand"):
+		await _offhand_run(cam, sys)
+		get_tree().quit(0)
+		return
 	if OS.get_cmdline_user_args().has("--leftdrag"):
 		AppPrefs.left_drag_turn = true
 		await _left_drag_run(cam, sys)
@@ -338,6 +342,43 @@ func _left_drag_run(cam: Camera3D, sys: RetroSystem) -> void:
 	_mouse(MOUSE_BUTTON_LEFT, false)
 	await get_tree().create_timer(0.4).timeout
 	print("[hold] a click without moving: held %s (want false)" % _held(cam))
+
+
+## The off hand: a console is caught, stowed with a right click, a VMU is taken in the free hand, and a held
+## right click peeks the console into the view. Stills in --out; --lefty mirrors the side.
+func _offhand_run(cam: Camera3D, sys: RetroSystem) -> void:
+	AppPrefs.left_handed = OS.get_cmdline_user_args().has("--lefty")
+	var tag := "lefty" if AppPrefs.left_handed else "right"
+	cam.set("_grab_dist", 0.15)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN, true)
+	await get_tree().create_timer(1.2).timeout
+	await _shot("offhand_%s_1_caught.png" % tag)
+	_mouse(MOUSE_BUTTON_RIGHT, true)
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await get_tree().create_timer(1.0).timeout
+	print("[hold] stowed: main %s, off %s" % [_held(cam), cam.call("is_off_holding")])
+	var vmu := (load("res://Scenes/Objects/controllers/dreamcast/vmu_card.tscn") as PackedScene).instantiate() as Node3D
+	get_tree().current_scene.add_child(vmu)
+	vmu.add_to_group("spawned")
+	await get_tree().create_timer(1.0).timeout
+	vmu.global_position = cam.global_position + (-cam.global_transform.basis.z) * _dist
+	cam.call("grab_spawned", vmu)
+	await get_tree().create_timer(1.0).timeout
+	await _shot("offhand_%s_2_both.png" % tag)
+	_mouse(MOUSE_BUTTON_RIGHT, true)
+	await get_tree().create_timer(0.8).timeout
+	await _shot("offhand_%s_3_peek.png" % tag)
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	await get_tree().create_timer(0.8).timeout
+	print("[hold] after the peek: main is the VMU %s, off is the console %s" % [
+		cam.call("held_object") == vmu, cam.call("off_held_object") == sys])
+	await _shot("offhand_%s_4_after.png" % tag)
+
+
+func _shot(file: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join(file))
+	print("[hold] wrote %s" % file)
 
 
 ## A loose VMU, picked up and caught as --catch-only catches a console.

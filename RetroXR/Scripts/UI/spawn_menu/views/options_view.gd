@@ -520,6 +520,13 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 			AppPrefs.save_prefs()
 		)
 
+		# Mirrors the desktop hand: the off hand (right click stows what you hold) and the
+		# light gun / Wii Remote slots. Read every frame.
+		_toggle_row(vbox, "Left-Handed", AppPrefs.left_handed, func(on: bool) -> void:
+			AppPrefs.left_handed = on
+			AppPrefs.save_prefs()
+		)
+
 		vbox.add_child(HSeparator.new())
 
 	# Height Offset slider
