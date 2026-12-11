@@ -99,6 +99,11 @@ const HAND_OBJECT_FRACTION := 0.40
 const HAND_SCREEN_FRACTION := 0.30
 const HAND_FOCUS_MIN := 0.14
 const HAND_FOCUS_MAX := 0.40
+## A flat thing held by its face (a book, a comic: desktop_hold_face) is brought in until it fits the view
+## with this fraction of the width AND of the height to spare for a border, as near as HAND_FOCUS_MIN and no
+## further than HAND_FIT_MAX: as much of the picture as the view can hold, none of it cut off.
+const HAND_FIT_FRACTION := 0.88
+const HAND_FIT_MAX := 1.5
 ## How fast a caught object settles into the hand (1 / seconds).
 const HAND_BLEND_RATE := 6.0
 
@@ -135,7 +140,9 @@ class OffSlot extends RefCounted:
 	var default_basis := Basis.IDENTITY
 	var focus_local := Vector3.ZERO
 	var focus_width := 0.0
+	var focus_height := 0.0
 	var focus_radius := 0.0
+	var face_stamp := -1
 	var grab_dist := 1.5
 	var catch_from := Transform3D.IDENTITY
 	var blend := 0.0
@@ -222,6 +229,10 @@ var _hand_default_basis : Basis = Basis.IDENTITY
 ## is. Width 0 means there is no such thing, and the object is held by its origin as before.
 var _hand_focus_local : Vector3 = Vector3.ZERO
 var _hand_focus_width : float = 0.0
+## A face held to FIT the view (a book): its height too (0 for a screen, which is held by its width alone), and the
+## object's stamp when it was fitted (desktop_hold_stamp): the hold is refitted when it moves, -1 for no such object.
+var _hand_focus_height : float = 0.0
+var _hand_face_stamp : int = -1
 ## How far the held thing reaches from that point (metres): how far the gaze may stray from it
 ## before the hand has to follow, so that any part of it can be looked at.
 var _hand_focus_radius : float = 0.0
@@ -507,6 +518,7 @@ func _physics_process(delta: float) -> void:
 		_sync_companion()
 	elif _hand_hold:
 		_hold_blend = minf(_hold_blend + delta * HAND_BLEND_RATE, 1.0)
+		_refit_face()
 		_follow_gaze(delta)
 		_hand_pivot.global_transform = _hand_pose(_hold_blend)
 		_release_companion()
@@ -816,13 +828,21 @@ func _catch() -> void:
 	_hand_yaw = gaze.y
 	_hand_focus_local = Vector3.ZERO
 	_hand_focus_width = 0.0
+	_hand_focus_height = 0.0
 	_hand_focus_radius = 0.0
+	_hand_face_stamp = -1
 	# Held by its screen(s), found the way F11 finds them: a handheld, a DS's two, a VMU's LCD,
 	# a mod's -- anything with a picture surface, with nothing to implement for the hand.
 	var facing := screen_hold(_held_object, screens_of(_held_object))
+	if facing.is_empty() and _held_object.has_method("desktop_hold_face"):
+		# No screen, but a face to read: a book or a comic, shown whole and as near as the view allows.
+		facing = _held_object.call("desktop_hold_face")
+		if not facing.is_empty() and _held_object.has_method("desktop_hold_stamp"):
+			_hand_face_stamp = int(_held_object.call("desktop_hold_stamp"))
 	if not facing.is_empty():
 		_hand_focus_local = facing["center"]
 		_hand_focus_width = float(facing["width"])
+		_hand_focus_height = float(facing.get("height", 0.0))
 		var seen_all := visual_bounds(_held_object)
 		for i in 8:
 			_hand_focus_radius = maxf(_hand_focus_radius,
@@ -848,6 +868,31 @@ func _catch() -> void:
 		_hand_cam_basis = _hand_frame().inverse() * _hand_pivot.global_basis
 	_hand_default_basis = _hand_cam_basis
 	HeldHint.note_on(_held_object, &"hand_hold_desktop")
+
+
+## A caught book opened (or shut, or resized) in the hand: its face is a different size and in a different
+## place, so the hold is fitted again, eased from where it stands so nothing jumps.
+func _refit_face() -> void:
+	if _hand_face_stamp == -1 or not is_instance_valid(_held_object) \
+			or not _held_object.has_method("desktop_hold_stamp"):
+		return
+	var stamp := int(_held_object.call("desktop_hold_stamp"))
+	if stamp == _hand_face_stamp:
+		return
+	var facing: Dictionary = _held_object.call("desktop_hold_face")
+	_hand_face_stamp = stamp
+	if facing.is_empty():
+		return
+	var piv := _hand_pivot.global_transform
+	var held_point := piv * _hand_focus_local
+	_hand_focus_local = facing["center"]
+	_hand_focus_width = float(facing["width"])
+	_hand_focus_height = float(facing.get("height", 0.0))
+	_hand_focus_radius = 0.5 * Vector2(_hand_focus_width, _hand_focus_height).length()
+	_catch_from = Transform3D(piv.basis, held_point - piv.basis * _hand_focus_local)
+	_hold_blend = 0.0
+	print("[Desktop] %s changed shape in the hand: refitted to %.2f x %.2f m" % [
+		_held_object.name, _hand_focus_width, _hand_focus_height])
 
 
 ## Put a caught object back as it was caught: orientation as first held, hand turned to where you
@@ -1024,14 +1069,24 @@ static func focus_distance(width: float, vfov_degrees: float, aspect: float) -> 
 	return clampf(width / (HAND_SCREEN_FRACTION * view), HAND_FOCUS_MIN, HAND_FOCUS_MAX)
 
 
+## How far ahead a face `width` x `height` must stand to fit a camera of this vertical field of view and aspect
+## with HAND_FIT_FRACTION of each side: the nearer of the two limits is whichever fills its side first. Kept
+## between HAND_FOCUS_MIN and HAND_FIT_MAX.
+static func fit_distance(width: float, height: float, vfov_degrees: float, aspect: float) -> float:
+	var view_h := 2.0 * tan(deg_to_rad(clampf(vfov_degrees, 5.0, 170.0)) * 0.5)
+	var view_w := view_h * maxf(aspect, 0.1)
+	var d := maxf(width / (HAND_FIT_FRACTION * view_w), height / (HAND_FIT_FRACTION * view_h))
+	return clampf(d, HAND_FOCUS_MIN, HAND_FIT_MAX)
+
+
 ## Where the held point sits, in the hand's frame: straight ahead at the crosshair for a handheld
 ## held by its screen, the usual spot below it for anything else.
 func _hand_point() -> Vector3:
-	return _point_for(_hand_focus_width, _hand_focus_radius)
+	return _point_for(_hand_focus_width, _hand_focus_radius, _hand_focus_height)
 
 
 ## _hand_point() for any held thing, by its screen width (0 = none) and its reach.
-func _point_for(focus_width: float, focus_radius: float) -> Vector3:
+func _point_for(focus_width: float, focus_radius: float, focus_height := 0.0) -> Vector3:
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
 	var cam := get_viewport().get_camera_3d()
@@ -1042,6 +1097,8 @@ func _point_for(focus_width: float, focus_radius: float) -> Vector3:
 		if focus_radius > HAND_ROOM_REACH:
 			return HAND_LOCAL * (focus_radius / HAND_ROOM_REACH)
 		return HAND_LOCAL * (object_distance(focus_radius * 2.0, fov, aspect) / -HAND_LOCAL.z)
+	if focus_height > 0.0:
+		return Vector3(0.0, 0.0, -fit_distance(focus_width, focus_height, fov, aspect))
 	return Vector3(0.0, 0.0, -focus_distance(focus_width, fov, aspect))
 
 
@@ -1234,6 +1291,8 @@ func _tap_off_hand() -> void:
 		outgoing.default_basis = _hand_default_basis
 		outgoing.focus_local = _hand_focus_local
 		outgoing.focus_width = _hand_focus_width
+		outgoing.focus_height = _hand_focus_height
+		outgoing.face_stamp = _hand_face_stamp
 		outgoing.focus_radius = _hand_focus_radius
 		outgoing.grab_dist = _grab_dist
 		outgoing.catch_from = old.global_transform
@@ -1281,6 +1340,8 @@ func _restore_main(slot: OffSlot) -> void:
 	_hand_default_basis = slot.default_basis
 	_hand_focus_local = slot.focus_local
 	_hand_focus_width = slot.focus_width
+	_hand_focus_height = slot.focus_height
+	_hand_face_stamp = slot.face_stamp
 	_hand_focus_radius = slot.focus_radius
 	_inspect = false
 	slot.object.remove_meta(OFF_HAND_META)
@@ -1323,7 +1384,7 @@ func _move_peeked(motion: InputEventMouseMotion) -> void:
 	var size := get_viewport().get_visible_rect().size
 	var cam := get_viewport().get_camera_3d()
 	var fov := cam.fov if cam != null else 75.0
-	var z := absf(_point_for(_off.focus_width, _off.focus_radius).z + _peek_dz)
+	var z := absf(_point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z + _peek_dz)
 	var half_h := z * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5)
 	var per_px := 2.0 * half_h / maxf(size.y, 1.0)
 	_peek_off += Vector2(motion.relative.x, -motion.relative.y) * per_px
@@ -1333,7 +1394,7 @@ func _move_peeked(motion: InputEventMouseMotion) -> void:
 
 ## The wheel while peeking: up sends the stowed object away, down brings it nearer (as on the ray).
 func _peek_wheel(dir: float) -> void:
-	var base := _point_for(_off.focus_width, _off.focus_radius).z
+	var base := _point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z
 	var z := clampf(base + _peek_dz + dir * SCROLL_STEP, -1.5, -HAND_FOCUS_MIN)
 	_peek_dz = z - base
 
@@ -1368,7 +1429,7 @@ func _off_pose() -> Transform3D:
 	var target_basis := frame * _off.cam_basis
 	var k := ease_in_out(_off.blend)
 	var basis_now := _off.catch_from.basis.slerp(target_basis, k).orthonormalized()
-	var center := _point_for(_off.focus_width, _off.focus_radius) + Vector3(_peek_off.x, _peek_off.y, _peek_dz)
+	var center := _point_for(_off.focus_width, _off.focus_radius, _off.focus_height) + Vector3(_peek_off.x, _peek_off.y, _peek_dz)
 	var lateral := _off_lateral(center.z, _off.focus_radius)
 	var side_point := Vector3(_off_side() * lateral, center.y + OFF_HAND_Y, center.z)
 	var to_point := global_position + frame * side_point.lerp(center, ease_in_out(_peek_k))

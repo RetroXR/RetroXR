@@ -238,6 +238,17 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   that offer the keyboard); TvFullscreen also steps aside for it (`f11_is_game`). A DOS game that needs F11
   is what the switch is for. `tv_fullscreen_tests console/` (the core's side caught by `core_key_sink`,
   RETROK_F11 292). A real core and a headset OWED.
+- **A book or comic caught into the hand is held by its FACE, to fit the view** (`desktop_hold_face`, a duck-typed hook
+  `_catch` asks when there is no screen; `PDFBook` implements it): in the middle of the view, as near as it can stand
+  with `HAND_FIT_FRACTION` (88%) of the width AND of the height to spare, so the whole spread shows with a border
+  (`fit_distance`: whichever of width / height fills first; no nearer than `HAND_FOCUS_MIN`, no further than
+  `HAND_FIT_MAX` 1.5 m), its front to the eye and its top edge up (`screen_hold_basis` on the face's normal +Z and up +Y --
+  a book stands upright in its own frame, spine at x = 0). The face is read off the SIZES, not the meshes: shut it is the
+  cover (right of the spine), open the whole spread, on the last page the back cover, so a page in flight does not move
+  the hold; `book_tests hold face/` holds the numbers to what the meshes draw. **Opened, shut or resized in the hand it is
+  refitted** (`desktop_hold_stamp` moves, `_refit_face`: eased from where the book is, the held point kept, so nothing
+  jumps). The same hook is open to any flat thing: return `{center, width, height, normal, up}` in the object's own space.
+  Owed: how it reads in a window (the proof is a photo), a book at a very different aspect, a Quest has none of this.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
   than `HAND_LOCAL`'s 40 cm (`object_distance`; everything used to sit at 40 cm whatever its size), and
