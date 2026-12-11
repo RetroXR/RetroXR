@@ -1119,11 +1119,14 @@ func _group_getup() -> void:
 	_ok(open.sit() and Seat.current == open, "getup: a seat leaning 10 degrees still is")
 	open.stand()
 	open.free()
-	# In a hand: not sat on.
+	# In a hand: not sat on. The fake hold answers every question the pickable asks of it (its _enter_tree asks who
+	# holds it, and a real hold always has a primary grab): held, by no hand the test has.
 	var held_script := GDScript.new()
 	held_script.source_code = "extends Seat
 func is_picked_up() -> bool:
 	return true
+func get_picked_up_by() -> Node3D:
+	return null
 "
 	held_script.reload()
 	var held := (load("res://Tests/fixtures/seat_chair.tscn") as PackedScene).instantiate() as Seat
