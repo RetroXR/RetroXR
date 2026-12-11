@@ -952,8 +952,8 @@ func _measure_fit() -> void:
 	_hand_fit_pass += 1
 	var off := seen / HAND_FIT_FRACTION
 	var drawn := visual_bounds(_held_object).size
-	print("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f; "
-		+ "face %.2f x %.2f m, drawn %.2f x %.2f m, node scale %s" % [
+	print(("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f; "
+		+ "face %.2f x %.2f m, drawn %.2f x %.2f m, node scale %s") % [
 		_held_object.name, _hand_fit_pass, seen_x * 100.0, seen_y * 100.0, HAND_FIT_FRACTION * 100.0,
 		-_hand_point().z, cam.fov, _hand_fit_gain, _hand_focus_width, _hand_focus_height, drawn.x, drawn.y,
 		str(_held_object.global_transform.basis.get_scale())])
