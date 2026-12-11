@@ -3091,6 +3091,7 @@ func _restore_attachment(root: Node, obj: Node, spawned: Dictionary, saved: Dict
 		return
 	var host := _resolve_ref(root, spawned, (rec as Dictionary).get("to"))
 	if host == null:
+		push_warning("[ScenePersistence] %s: the object it was seated in (%s) is not in the room: it stays loose" % [obj.name, (rec as Dictionary).get("to")])
 		return
 	var zone := host.get_node_or_null(NodePath(str((rec as Dictionary).get("zone", "."))))
 	if not zone is XRToolsSnapZone:
@@ -3099,6 +3100,8 @@ func _restore_attachment(root: Node, obj: Node, spawned: Dictionary, saved: Dict
 		push_warning("[ScenePersistence] %s: no snap zone at '%s'" % [obj.name, rec["zone"]])
 		return
 	(zone as XRToolsSnapZone).pick_up_object(obj as Node3D)
+	if obj is PcPart:
+		print("[ScenePersistence] %s: seated back in %s of %s" % [obj.name, (rec as Dictionary).get("zone", "."), host.name])
 
 
 ## Articulated child transforms are not represented by the spawned object's
