@@ -4,6 +4,7 @@
     python Tools/build_apk.py --side          # the test build (debug key, com.xenu.retroxr.side)
     python Tools/build_apk.py                 # the official signing
     python Tools/build_apk.py --steps export,check           # reuse a finished build
+    python Tools/build_apk.py --godot ~/Godot/Godot_v4.8-retroxr_linux.x86_64
     python Tools/build_apk.py --java /usr/lib/sdk/openjdk17 --ndk ~/Downloads/android-ndk-r27d
 
 No argument is needed for the toolchain or the secrets: everything below is looked for, and the
@@ -11,6 +12,10 @@ JDK and the NDK are downloaded into build_out/_sdk/ when the machine has none.
 
 The same steps the `quest` job in `release.yml` runs, so a local APK is the one CI would sign:
 
+  engine    RetroXR's Godot 4.8 (Tools/engine/ENGINE_COMMIT): the editor that imports and exports
+            (built from the engine checkout when none is installed), its Android build template
+            (android_source.zip) in the folder that editor reads, and the arm64 release
+            libgodot_android.so that the template step places (Tools/place_engine.py)
   build     the arm64 GDExtensions, template_release (Tools/build.py android), and the
             Linux debug ones the editor loads so it knows the classes its scripts name
   import    Godot imports the project and fails on any script or shader error
@@ -27,7 +32,13 @@ checkout (or beside the MAIN checkout, from a worktree): `retroxr-release.keysto
 file itself is absent: it is then written, 0600, to the cache). The keystore is opened once with the
 JDK's keytool before anything is built, so a wrong password fails in a second and not after the C++.
 
-Java: Godot 4.7 reads the JDK from the EDITOR settings (`export/android/java_sdk_path`),
+Godot: the project is on RetroXR's own Godot 4.8 (a 4.7 refuses every .gdextension, so the import
+reports hundreds of unknown classes). --godot, $GODOT, then ~/Godot, ~/Applications, ~/.local/bin
+and PATH, the same lookup and the same checks as build_appimage.py. The engine checkout is
+~/godot or $RETROXR_GODOT_DIR; its Android build needs the SDK's NDK 29 (sdkmanager installs it)
+and the JDK.
+
+Java: Godot 4.8 reads the JDK from the EDITOR settings (`export/android/java_sdk_path`),
 not from $JAVA_HOME, and a headless export refuses without it. The script writes the JDK path
 there (and the Android SDK path, if empty) in $XDG_CONFIG_HOME/godot/, once. The JDK is --java,
 $JAVA_HOME, the `java` on PATH, /usr/lib/jvm or /usr/lib/sdk, build_out/_sdk/jdk17, in that order,
@@ -59,15 +70,15 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-import build_appimage  # beside this script: the Linux link workarounds (libstdc++, libvlc)
+import build_appimage  # beside this script: the Linux link workarounds, the 4.8 editor lookup
+import place_engine    # beside this script: the engine library the template step places
 
 REPO = Path(__file__).resolve().parent.parent
 PROJECT = REPO / "RetroXR"
 BUILD_OUT = REPO / "build_out"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "retroxr-apk"
-TEMPLATES = Path.home() / ".local/share/godot/export_templates"
+TEMPLATES = build_appimage.TEMPLATE_ROOT
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-EDITOR_SETTINGS = CONFIG / "godot/editor_settings-4.7.tres"
 KEYSTORE_DEFAULT = REPO / "retroxr-release.keystore"
 DEBUG_KEYSTORE = Path.home() / ".android/debug.keystore"
 SIDE_PACKAGE = "com.xenu.retroxr.side"
@@ -78,7 +89,8 @@ NDK_NAME = "android-ndk-r27d"
 NDK_REPO = "https://dl.google.com/android/repository/"
 ADOPTIUM = ("https://api.adoptium.net/v3/assets/latest/%d/hotspot"
             "?architecture=x64&image_type=jdk&os=linux&vendor=eclipse" % JDK_MAJOR)
-STEPS = ("build", "import", "template", "export", "check")
+STEPS = ("engine", "build", "import", "template", "export", "check")
+ANDROID_STAMP = ".retroxr_android_commit"   # the engine commit the Android templates were built from
 
 # The natives the APK must carry, as release.yml's "Check the APK" step lists them.
 NATIVES = ("liblibretro_godot", "libarchive_godot", "libverlet_rope", "libvlc_godot",
@@ -127,28 +139,6 @@ def run(cmd: list[str], *, cwd: Path = REPO, env: dict | None = None,
 
 
 # ── preconditions ───────────────────────────────────────────────────────────────
-
-def find_godot(explicit: str | None) -> str:
-    if explicit:
-        if not Path(explicit).exists():
-            die(f"--godot: no such file: {explicit}")
-        return explicit
-    env = os.environ.get("GODOT")
-    if env and Path(env).exists():
-        return env
-    home = Path.home()
-    candidates: list[Path] = []
-    for folder in (home / "Godot", home / "Applications", home / ".local/bin"):
-        if folder.is_dir():
-            candidates += sorted(folder.glob("Godot_v4.7*linux*x86_64"), reverse=True)
-    found = shutil.which("godot") or shutil.which("godot4")
-    if found:
-        candidates.append(Path(found))
-    for c in candidates:
-        if c.is_file():
-            return str(c)
-    die("could not find Godot 4.7. Pass --godot <path> or set $GODOT.")
-
 
 def fetch(url: str, timeout: int):
     """urlopen with a plain client name (Adoptium answers urllib's default one with a 403)."""
@@ -312,16 +302,31 @@ def fetch_ndk() -> str:
     return str(home.resolve())
 
 
+def editor_folder(godot: str) -> str:
+    """The folder of export_templates/ this editor reads (its `--version`, `4.8.rc` for ours)."""
+    version = build_appimage.godot_version(godot)
+    if not version:
+        die(f"could not read the version of {godot}")
+    return build_appimage.split_version(version)[0]
+
+
+def android_templates_ok(folder: str, commit: str) -> bool:
+    """Is the Android build template in export_templates/<folder>? One built here carries the
+    engine commit it came from and must be the pinned one; an official download has no stamp
+    (what CI exports with) and counts."""
+    d = TEMPLATES / folder
+    if not (d / "android_source.zip").is_file():
+        return False
+    stamp = d / ANDROID_STAMP
+    return not stamp.is_file() or stamp.read_text().strip() == commit
+
+
 def check_templates(godot: str) -> Path:
-    """The template folder of THIS binary's version (4.7.2.stable, not the newest 4.7*)."""
-    text = subprocess.run([godot, "--version"], capture_output=True, text=True).stdout
-    m = re.match(r"(\d+\.\d+(?:\.\d+)?\.\w+)", text.strip())
-    if not m:
-        die(f"could not read the version of {godot}: {text.strip()!r}")
-    folder = TEMPLATES / m.group(1)
+    folder = TEMPLATES / editor_folder(godot)
     if not (folder / "android_source.zip").is_file():
-        die(f"no export templates for Godot {m.group(1)} under {TEMPLATES}; install them "
-            f"from the editor (Editor > Manage Export Templates) before exporting")
+        die(f"no Android build template in {folder}, where {godot} looks: run the `engine` "
+            f"step (it is part of the default steps), or install the export templates from "
+            f"the editor (Editor > Manage Export Templates)")
     return folder
 
 
@@ -415,11 +420,20 @@ def keystore_env(java: Path, side: bool) -> dict[str, str]:
     }
 
 
-def ensure_editor_java(java: Path, sdk: Path) -> None:
+def editor_settings_path(godot: str) -> Path:
+    """The editor's settings file: editor_settings-<major>.<minor>.tres."""
+    m = re.match(r"\d+\.\d+", build_appimage.godot_version(godot))
+    if not m:
+        die(f"could not read the version of {godot}")
+    return CONFIG / f"godot/editor_settings-{m.group(0)}.tres"
+
+
+def ensure_editor_java(godot: str, java: Path, sdk: Path) -> None:
     """Godot reads the JDK and SDK from the editor settings; set them once, if blank."""
-    if not EDITOR_SETTINGS.is_file():
-        die(f"no Godot 4.7 editor settings at {EDITOR_SETTINGS}: open the editor once")
-    text = EDITOR_SETTINGS.read_text()
+    settings = editor_settings_path(godot)
+    if not settings.is_file():
+        die(f"no Godot editor settings at {settings}: open the editor once")
+    text = settings.read_text()
     wanted = {"export/android/java_sdk_path": str(java),
               "export/android/android_sdk_path": str(sdk)}
     for key, value in wanted.items():
@@ -428,10 +442,82 @@ def ensure_editor_java(java: Path, sdk: Path) -> None:
             continue
         pattern = re.compile(rf'^{re.escape(key)} = ".*"$', re.MULTILINE)
         if not pattern.search(text):
-            die(f"{EDITOR_SETTINGS} has no `{key}` line to set")
+            die(f"{settings} has no `{key}` line to set")
         text = pattern.sub(line, text, count=1)
         say(f"set {key} in the editor settings")
-    EDITOR_SETTINGS.write_text(text)
+    settings.write_text(text)
+
+
+# ── engine ──────────────────────────────────────────────────────────────────────
+
+def android_lib() -> Path:
+    return Path(place_engine._default_so("release"))
+
+
+def android_lib_ok(commit: str) -> bool:
+    """Does the engine checkout hold an arm64 release library built at the pinned commit?"""
+    lib = android_lib()
+    return (lib.is_file() and lib.stat().st_size > 1_000_000
+            and place_engine._names_commit(str(lib), commit[:9]))
+
+
+def build_editor(src: Path, jobs: int) -> str:
+    """Build RetroXR's editor from the engine checkout `src` and install it where find_godot
+    looks first (~/Godot), as build_appimage.py's `engine` step does when it has none."""
+    say(f"building RetroXR's editor ({build_appimage.engine_commit()[:9]}); this takes a while")
+    binary = build_appimage.engine_scons(src, "editor", jobs)
+    target = Path.home() / "Godot" / "Godot_v4.8-retroxr_linux.x86_64"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(binary, target)
+    target.chmod(0o755)
+    say(f"installed the editor at {target}")
+    return str(target)
+
+
+def step_engine(godot: str | None, jobs: int, java: Path, sdk: Path,
+                needs_godot: bool) -> str | None:
+    """RetroXR's engine, as build_appimage.py's `engine` step does for the desktop: the editor
+    (built when none is installed), the Android build template in the folder it reads and the
+    arm64 release library the template step places. Only what is missing is built. Returns
+    the editor."""
+    commit = build_appimage.engine_commit()
+    folder = editor_folder(godot) if godot else None
+    need_editor = godot is None and needs_godot
+    need_lib = not android_lib_ok(commit)
+    need_zip = folder is None or not android_templates_ok(folder, commit)
+    if not (need_editor or need_lib or need_zip):
+        say(f"engine {commit[:9]}: editor, Android template ({folder}) and library in place")
+        return godot
+    src = build_appimage.fetch_engine(commit)
+    if need_editor:
+        godot = build_editor(src, jobs)
+        folder = editor_folder(godot)
+        need_zip = not android_templates_ok(folder, commit)
+    if need_lib or need_zip:
+        say(f"building the engine's Android release template ({commit[:9]}); this takes a "
+            f"while (NDK 29 from the SDK, the JDK for the gradle packaging)")
+        # generate_apk=yes is what writes android_source.zip, which the editor unpacks as
+        # the build template; the library is the same one either way.
+        run([build_appimage.scons_cmd(), "platform=android", "arch=arm64",
+             "target=template_release", f"generate_apk={'yes' if need_zip else 'no'}",
+             "production=yes", "etcpak_export_templates=yes", f"-j{jobs}"],
+            cwd=src, env={"ANDROID_HOME": str(sdk), "JAVA_HOME": str(java)})
+        if not android_lib_ok(commit):
+            die(f"scons finished but {android_lib()} is missing or not engine {commit[:9]}")
+    if need_zip:
+        dest = TEMPLATES / folder
+        dest.mkdir(parents=True, exist_ok=True)
+        zip_src = src / "bin" / "android_source.zip"
+        if not zip_src.is_file():
+            die(f"scons finished but {zip_src} is missing")
+        for name in ("android_source.zip", "android_release.apk", "android_debug.apk"):
+            if (src / "bin" / name).is_file():
+                shutil.copy2(src / "bin" / name, dest / name)
+        if not (dest / "version.txt").is_file():
+            (dest / "version.txt").write_text(folder + "\n")
+        (dest / ANDROID_STAMP).write_text(commit + "\n")
+        say(f"installed the Android template into {dest} (engine {commit[:9]})")
+    return godot
 
 
 # ── build ───────────────────────────────────────────────────────────────────────
@@ -611,8 +697,8 @@ def main() -> None:
                                  epilog=__doc__.split("\n\n", 1)[1])
     ap.add_argument("--steps", default=",".join(STEPS),
                     help=f"comma list of {', '.join(STEPS)} (default: all)")
-    ap.add_argument("--godot", help="Godot 4.7 binary (default: $GODOT, then ~/Godot, "
-                                    "~/Applications, PATH)")
+    ap.add_argument("--godot", help="Godot 4.8 binary (default: $GODOT, then ~/Godot, "
+                                    "~/Applications, PATH; built by the engine step if none)")
     ap.add_argument("--ndk", help="Android NDK r27d (default: found, else downloaded to "
                                   "build_out/_sdk)")
     ap.add_argument("--java", help="JDK 17 home holding bin/keytool (default: found, else "
@@ -636,13 +722,22 @@ def main() -> None:
     out = BUILD_OUT / (f"RetroXR-v{version}-side.apk" if args.side else f"RetroXR-v{version}.apk")
     package = SIDE_PACKAGE if args.side else "com.xenu.retroxr"
     needs_godot = any(s in steps for s in ("import", "template", "export"))
-    godot = find_godot(args.godot) if needs_godot else ""
-    # keytool is also what checks the keystore, so an export needs the JDK too.
-    java = find_java(args.java) if needs_godot or "export" in steps else Path()
+    godot = build_appimage.find_godot(args.godot) if needs_godot or "engine" in steps else None
+    # keytool is also what checks the keystore, so an export needs the JDK too; the engine's
+    # gradle packaging needs it as well.
+    java = (find_java(args.java)
+            if needs_godot or "engine" in steps or "export" in steps else Path())
     sdk = find_sdk()
+    if "engine" in steps:
+        if needs_godot and not godot:
+            say("no usable Godot 4.8 editor found: building RetroXR's with the engine")
+        godot = step_engine(godot, args.jobs, java, sdk, needs_godot)
     if needs_godot:
-        say(f"Godot: {godot}")
-        ensure_editor_java(java, sdk)
+        if not godot:
+            die("could not find Godot 4.8 (~/Godot/Godot_v4.8-retroxr_linux.x86_64). Pass "
+                "--godot <path>, set $GODOT, or run the `engine` step to build it.")
+        say(f"Godot: {godot} ({build_appimage.godot_version(godot)})")
+        ensure_editor_java(godot, java, sdk)
     env = keystore_env(java, args.side) if "export" in steps else {}
 
     if "build" in steps:
