@@ -129,7 +129,7 @@ func _row(entry: Dictionary) -> Control:
 	var holders: Array = entry["holders"]
 	var used := "On disk: %s" % ", ".join(holders) if not holders.is_empty() else "No disk of this room holds it"
 	if str(entry["id"]).is_empty():
-		used = "Not named like a RetroXR disk: it cannot be given to a disk"
+		used = "Not named like a RetroXR disk: a disk's menu renames it (never copies it) when it takes it"
 	var line := MenuStyle.label(used, 14, MenuTheme.color(&"warn") if holders.is_empty() else MenuStyle.COLOR_DESC)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(line)
