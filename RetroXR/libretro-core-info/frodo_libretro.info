@@ -11,7 +11,7 @@ categories = "Emulator"
 # Hardware Information
 manufacturer = "Commodore"
 systemid = "c64"
-systemname = "C64"
+systemname = "Commodore 64"
 
 # Libretro Features
 supports_no_game = "false"

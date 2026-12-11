@@ -10,7 +10,7 @@ categories = "Emulator"
 
 # Hardware Information
 manufacturer = "Commodore"
-systemname = "C64"
+systemname = "Commodore 64"
 systemid = "c64"
 
 # Libretro Features
