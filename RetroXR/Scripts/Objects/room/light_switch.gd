@@ -67,14 +67,29 @@ const POKE_DEAD_BAND := 0.0015
 ## modeled with its origin there.
 const PIVOT := Vector3(0.0, 0.0, -0.0155)
 
+## The plate's front face, in the button's frame: the plate's back is 9.5 mm behind the
+## button's origin and the plate is 8 mm thick (gen_light_switch.gd THICK). A fingertip
+## behind this plane is inside the plate or the wall and never works the bat.
+const PLATE_FRONT := -0.0015
+
+## How far behind the plate a fingertip still counts as the hand that went through it,
+## so a finger pulled back out of the wall is not taken for a new poke.
+const SPENT_REACH := 0.3
+
 var _button: VRButton = null
 var _lever: Node3D = null
+## A fingertip threw the switch and has not yet backed out of reach on the room side.
+## Until then no poke works it. Without this, a finger that pushed the bat down and
+## went on through it reached the lower half, which the gate had just made the legal
+## one, and the switch flipped straight back: one push, two toggles.
+var _spent := false
 
 
 # The scene save finds the room's switches through this group, not by walking
 # the whole room for them (ScenePersistence.SWITCH_GROUP).
 func _init() -> void:
 	add_to_group(ScenePersistence.SWITCH_GROUP)
+	set_process(false)
 
 
 func _ready() -> void:
@@ -103,14 +118,48 @@ func _ready() -> void:
 ##
 ## Local Y of the Button node is the plate's own up (the plate is only ever turned
 ## about the room's Y to face its wall), so no basis work is needed here.
+##
+## Two more conditions make it a toggle from ONE side: the tip must be in front of
+## the plate (a finger coming back out of the wall does not throw it), and a tip that
+## has just thrown it is spent until it withdraws (see `_spent`).
 func _poke_allowed(tip: Vector3) -> bool:
 	if _button == null:
 		return true
-	var y: float = _button.to_local(tip).y
-	return y >= POKE_DEAD_BAND if lights_on else y <= -POKE_DEAD_BAND
+	if _spent:
+		return false
+	var local: Vector3 = _button.to_local(tip)
+	if local.z < PLATE_FRONT:
+		return false
+	return local.y >= POKE_DEAD_BAND if lights_on else local.y <= -POKE_DEAD_BAND
+
+
+## Whether every fingertip has backed off: out of the button's release radius, and
+## none still behind the plate within reach of it.
+func _withdrawn() -> bool:
+	var release: float = _button.trigger_radius * VRButton.RELEASE_SCALE
+	for node in XrControllers.all(get_tree()):
+		var ctrl := node as XRController3D
+		if ctrl == null or not ctrl.get_is_active():
+			continue
+		var local: Vector3 = _button.to_local(PokeTip.tip_of(ctrl))
+		var d := local.length()
+		if d <= release or (local.z < PLATE_FRONT and d <= SPENT_REACH):
+			return false
+	return true
+
+
+func _process(_delta: float) -> void:
+	if not _spent or _button == null or _withdrawn():
+		_spent = false
+		set_process(false)
+		print("[LightSwitch] %s: fingertip withdrawn, pokes re-armed" % name)
 
 
 func _on_pressed() -> void:
+	# A laser has no side and is never spent; only a fingertip's press is.
+	if _button != null and bool(_button.get("_touch_pressed")):
+		_spent = true
+		set_process(true)
 	set_lights_on(not lights_on)
 	NetworkManager.report_event(NetEvents.Event.EV_ROOM_LIGHTS,
 		{"switch": self, "on": lights_on})

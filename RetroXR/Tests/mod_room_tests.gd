@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/mod_room_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 28
+const EXPECTED_CASES := 36
 
 const OWNER := "t.modroom"
 const SLOT_ROOM := "t.modroom:attic"
@@ -36,6 +36,7 @@ func _ready() -> void:
 
 	_group_slot_dir()
 	_group_switch()
+	_group_switch_poke()
 	_group_scene_tab()
 
 	RoomCatalog.drop_mod(OWNER)
@@ -116,6 +117,47 @@ func _group_switch() -> void:
 	empty.set_lights_on(false)
 	_ok(not empty.lights_on, "switch/a gang with no group set does nothing")
 
+	holder.free()
+
+
+# ── poke/ ─────────────────────────────────────────────────────────────────────
+
+## A fingertip works a wall switch from the room side, once per push. A finger that
+## pushed the bat down and went on through it used to land on the lower half, which
+## the throw had just made the legal one, and flip it straight back.
+func _group_switch_poke() -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	var sw := LightSwitch.new()
+	sw.target = LightSwitch.Target.GROUP
+	sw.group = &"t_modroom_poke"
+	var btn := VRButton.new()
+	btn.name = "Button"
+	sw.add_child(btn)
+	holder.add_child(sw)
+	var gate: Callable = btn.press_gate
+	var top := btn.to_global(Vector3(0.0, 0.01, 0.01))
+	var low := btn.to_global(Vector3(0.0, -0.01, 0.01))
+	_ok(gate.is_valid(), "poke/the switch gates its button")
+	_ok(sw.lights_on and bool(gate.call(top)), "poke/on: a tip on the top half may push it down")
+	_ok(not bool(gate.call(btn.to_global(Vector3(0.0, 0.01, -0.005)))),
+		"poke/a tip behind the plate never works it")
+
+	# A fingertip's press: VRButton marks the touch before it emits.
+	btn.set("_touch_pressed", true)
+	btn.button_pressed.emit()
+	btn.set("_touch_pressed", false)
+	_ok(not sw.lights_on, "poke/the push threw it off")
+	_ok(not bool(gate.call(low)), "poke/the same finger going on through the lower half does not throw it back")
+
+	# No hand in reach (a headless run has none): the next frame re-arms it.
+	sw._process(0.0)
+	_ok(bool(gate.call(low)), "poke/withdrawn, the lower half may flick it back up")
+
+	# A laser has no side and spends nothing.
+	btn.button_pressed.emit()
+	_ok(sw.lights_on, "poke/a pointer press throws it")
+	_ok(bool(gate.call(top)), "poke/and leaves the fingertip armed")
 	holder.free()
 
 
