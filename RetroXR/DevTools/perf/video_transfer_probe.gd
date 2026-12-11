@@ -1,6 +1,9 @@
 ## Real-core transfer timing. Use an isolated --root containing cores/ and system/.
 ## Requires a real core/content and a GPU, so this is a tool rather than a test.
+## Optional: --seconds, --warmup, --save=<png> (the last frame shown).
 extends Node3D
+
+const CFG := "user://transfer.cfg"
 
 var _lib: Libretro
 var _failed := ""
@@ -8,16 +11,48 @@ var _failed := ""
 
 func _ready() -> void:
 	var args: Dictionary = {}
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--") and arg.contains("="):
-			args[arg.get_slice("=", 0).trim_prefix("--")] = arg.substr(arg.find("=") + 1)
+	var env: Array[String] = []
+	var opts: Dictionary = {}
+	var lines: PackedStringArray = OS.get_cmdline_user_args()
+	# A headset has no command line: the same arguments, one a line, in
+	# user://transfer.cfg, deleted once read so a crash cannot wedge a relaunch.
+	if lines.is_empty() and FileAccess.file_exists(CFG):
+		lines = FileAccess.get_file_as_string(CFG).split("\n", false)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CFG))
+		print("[transfer] args from %s: %s" % [CFG, " ".join(lines)])
+	for raw: String in lines:
+		var arg := raw.strip_edges()
+		if not (arg.begins_with("--") and arg.contains("=")):
+			continue
+		var key := arg.get_slice("=", 0).trim_prefix("--")
+		var value := arg.substr(arg.find("=") + 1)
+		# --env=NAME=VALUE (repeatable): set before the core starts, e.g.
+		# XENU_GL_SYNC_READBACK=1 (the synchronous control) or XENU_UNTHROTTLED=1.
+		# Android only: on Windows the extension's getenv reads the C runtime's
+		# copy, which OS.set_environment does not reach -- set them in the shell.
+		# --opt=key=value (repeatable): a core option, e.g. mupen64plus-rdp-plugin=parallel.
+		if key == "env":
+			env.append(value)
+		elif key == "opt":
+			opts[value.get_slice("=", 0)] = value.substr(value.find("=") + 1)
+		else:
+			args[key] = value
+	for pair: String in env:
+		OS.set_environment(pair.get_slice("=", 0), pair.substr(pair.find("=") + 1))
+		print("[transfer] env " + pair)
 	var root_dir := str(args.get("root", ""))
 	var core := str(args.get("core", ""))
 	var rom := str(args.get("rom", ""))
+	if root_dir.begins_with("user://"):
+		root_dir = ProjectSettings.globalize_path(root_dir)
 	if root_dir.is_empty() or core.is_empty() or rom.is_empty():
 		push_error("[transfer] need --root=<isolated core root> --core=<name> --rom=<path>")
+		print("[transfer] FAIL missing --root/--core/--rom")
 		get_tree().quit(2)
 		return
+	if not opts.is_empty():
+		CoreOptionsStore.merge_values(root_dir, core, opts)
+		print("[transfer] core options " + JSON.stringify(opts))
 	var seconds := maxf(float(args.get("seconds", 15.0)), 1.0)
 	var warmup := maxf(float(args.get("warmup", 5.0)), 0.0)
 	get_tree().create_timer(seconds + warmup + 60.0).timeout.connect(func() -> void: get_tree().quit(1))
@@ -46,6 +81,15 @@ func _ready() -> void:
 		material.albedo_texture = _lib.GetVideoTexture()
 		await get_tree().process_frame
 	_lib.call("SetVideoTransferProfiling", false)
+	# --save=<png>: the last frame shown, to check its orientation and colors.
+	var save_path := str(args.get("save", ""))
+	if not save_path.is_empty():
+		var tex: Texture2D = _lib.GetVideoTexture()
+		if tex:
+			tex.get_image().save_png(save_path)
+			print("[transfer] saved " + save_path)
+		else:
+			print("[transfer] no texture to save")
 	var stats: Dictionary = _lib.call("GetVideoTransferStats")
 	stats["core"] = core
 	stats["seconds"] = (Time.get_ticks_msec() - started) / 1000.0

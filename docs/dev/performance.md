@@ -76,7 +76,7 @@ while an emulation-thread sample is finishing; use multi-second windows.
 
 | Stage | Meaning | Thread |
 |---|---|---|
-| readback_total | Vulkan ReadbackToPixels CPU wall time, including synchronization and early returns | Emulation |
+| readback_total | Vulkan ReadbackToPixels, or GlReadback::Read for a GL core, CPU wall time, including synchronization and early returns | Emulation |
 | readback_wait | Fence waits inside readback_total, including the previous submission | Emulation |
 | readback_copy | Mapping, allocating/copying/swizzling and unmapping inside readback_total | Emulation |
 | texture_update | CPU Image update/flip and ImageTexture.update call for queued frame updates | Main |
@@ -131,6 +131,51 @@ frames. Mean CPU wall times: readback 0.552 ms per attempt, fence waits
 update 0.186 ms per upload. Fence waits dominate the measured readback
 path. The thread and subset caveats above apply; no zero-copy change was
 made. Player core settings and saves were isolated in temporary storage.
+
+### A GL core's frame is read back ASYNCHRONOUSLY (2026-12-11)
+
+`glReadPixels` into client memory made the emulation thread wait for the
+frame's whole GPU work every frame (on the Quest's tiler, all of it).
+`GlReadback` (libretro-godot) queues each refresh's read into one of two pixel
+buffer objects behind a fence and shows the PREVIOUS frame's buffer: one frame
+of display latency. A duplicated refresh (NULL data) hands over the frame in
+flight; a netplay replay discards it. A GLES2 context, a GL without buffer
+mapping or sync objects, or `XENU_GL_SYNC_READBACK=1` keeps the synchronous
+read (`[GLReadback]` logs which and why). On Android the variable can be set
+from the probe (`--env=`); on Windows set it in the shell, since the
+extension's `getenv` reads the C runtime's copy, which `OS.set_environment`
+does not reach.
+
+Measured with `DevTools/perf/video_transfer_probe` (mupen64plus_next,
+GLideN64, 20 s after a 10 s warmup; the core runs past 60 there, so frames
+are throughput):
+
+| | synchronous | async |
+|---|---|---|
+| Quest 3, Ocarina of Time, two runs each: fps | 292, 295 | 383, 395 (+32%) |
+| Quest 3: readback per frame | 1.19 ms | 0.38 ms |
+| Desktop, Super Mario 64, `XENU_UNTHROTTLED=1`: fps | 785 | 856 |
+| Desktop paced: readback per frame | 1.05 ms (max 6.5) | 0.17 ms (max 0.44) |
+
+The saved frames (`--save=`) came out upright with correct colors either way.
+On the Quest the probe runs as its own package (preset "Quest transfer probe",
+`com.xenu.retroxr.vtprobe`) and reads its arguments from `user://transfer.cfg`;
+copy the core and ROM into that package's files (its own `user://`), and
+`pm grant` it CAMERA/RECORD_AUDIO/POST_NOTIFICATIONS first, or its first
+launch leaves a permission dialog that blocks every later launch ("a
+Reprojected OS dialog is currently showing").
+
+**ParaLLEl-RDP is unusable on a Quest**: 0.65 fps after a 60 s warmup
+(`--opt=mupen64plus-rdp-plugin=parallel`; the core warns the Adreno 740 has no
+`VK_EXT_external_memory_host`, and the core forces the LLE RSP with it).
+GLideN64 stays the Quest's renderer. `ForcedCoreOptions` still pins ParaLLEl
+for a cartridge-less 64DD boot whenever the API is Vulkan, the default:
+on a Quest that boot is OWED a look.
+
+**Still synchronous**: the Vulkan path (`ReadbackToPixels` submits the copy
+and waits on that same submission's fence), D3D11 (`Map` with no
+`DO_NOT_WAIT` after `CopyResource`) and D3D12 (an INFINITE fence wait). Each
+can take the same two-buffer arrangement.
 
 Validation: both Windows extension targets built; native counter and pixel
 swizzle tests passed; the AV suite passed 370 checks; full/reference images
