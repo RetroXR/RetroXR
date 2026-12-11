@@ -104,6 +104,11 @@ func _ready() -> void:
 			var rect := TextureRect.new()
 			rect.texture = vtex
 			rect.size = Vector2(sv.size)
+			# Opaque, as a set's glass shows it: a core's alpha is meaningless.
+			var opaque := ShaderMaterial.new()
+			opaque.shader = Shader.new()
+			opaque.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR.a = 1.0; }\n"
+			rect.material = opaque
 			sv.add_child(rect)
 			add_child(sv)
 			for i in 4:

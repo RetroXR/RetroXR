@@ -290,7 +290,7 @@ directly** (`SharedFrameRing`, libretro-godot):
   would need OPAQUE_WIN32 exports, not done), a rotated frame (a blit cannot
   turn it), a Vulkan core whose device dropped the extensions (flycast's own
   `VkCreateDevice` ignored `required_device_extensions` until RetroXR/flycast
-  `483691a14`, not yet in a release), an engine without the win32 patch, GLES2,
+  `483691a14`, released as `retroxr-flycast-libretro-v14`), an engine without the win32 patch, GLES2,
   and `XENU_NO_SHARED_FRAMES=1` (the A/B switch) or `XENU_SYNC_READBACK=1`.
   `[SharedFrames]` lines say which.
 
@@ -311,8 +311,27 @@ On Windows (RTX 5070 laptop, the patched editor), shared vs host copy:
 | flycast D3D11 (BGRA), Quake III, unthrottled | 312 vs 308 | 0.054 vs 0.186 ms |
 | Dolphin D3D12, Mario Kart: Double Dash!!, unthrottled | 246 vs 245 | 0.024 vs 0.111 ms |
 
+| pcsx2 (LRPS2) D3D12, Gauntlet: Dark Legacy, 639x448, unthrottled | 1310 vs 1204 | 0.005 vs 0.083 ms |
+
 Both with no texture uploads from the CPU, the sampled pictures and the thumbnail
-readback matching the host path's.
+readback matching the host path's. Quest 3, pcsx2 Vulkan (Gauntlet, paced): 60 vs
+60 fps, readback 0.075 vs 0.258 ms, no uploads, the picture matching.
+
+**A shared frame carries the core's ALPHA**, which is whatever its renderer left
+there (a PS2's GS output is half alpha). The room's screens ignore it (the CRT
+shaders set `ALPHA` themselves; a StandardMaterial3D screen is opaque), but
+anything drawing the texture in 2D blends it: the desktop fullscreen view
+(`tv_fullscreen.gd`) now draws through a `COLOR.a = 1.0` canvas shader, and so does
+the probe's `--save-sampled`. (The Vulkan and GL host paths always passed alpha
+through too; only the D3D host path forced it opaque.)
+
+**Not applicable, measured:** pcsx_rearmed renders in software (no hardware
+frame to share); xemu creates its own GL context and hands over CPU frames
+(`Software rendering: core requested no hardware context`); pcsx2's D3D11
+context makes no device at all on libretro-godot's ("GS: no device could be
+created on the frontend's context (type 7)", with or without sharing: open); and
+ARMSX2 on the Quest published no image in 20 s (every refresh a dupe, with or
+without sharing: open, as the ARMSX2-on-Quest OWED in CLAUDE.md §2e-usb).
 
 For GLideN64 that is 292 fps (the blocking glReadPixels) -> 395 (async
 readback) -> 495 (shared ring). Every picture was checked the way a display

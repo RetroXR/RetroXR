@@ -56,6 +56,14 @@ func _ready() -> void:
 	add_child(_backdrop)
 	_picture = Control.new()
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A console's picture is opaque whatever its alpha says: a core's alpha is
+	# whatever its renderer left there (a PS2's GS output is half alpha), and
+	# blended over the black behind it the picture came out washed out. The
+	# glass in the room ignores it the same way.
+	var opaque := ShaderMaterial.new()
+	opaque.shader = Shader.new()
+	opaque.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR.a = 1.0; }\n"
+	_picture.material = opaque
 	_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_picture.draw.connect(_draw_panels)
 	add_child(_picture)

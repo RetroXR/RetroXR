@@ -524,12 +524,15 @@ const SOURCES := {
 	# core share a process on Windows (each copy's fault handler used to kill the
 	# process over the other's fastmem faults). v13 fixes a Vulkan device loss
 	# whenever a game blanks the screen: a 1x1 frame was published while 640x480
-	# was announced (Quake III's intro-to-menu cut, every time).
+	# was announced (Quake III's intro-to-menu cut, every time). v14 enables the
+	# device extensions the frontend asks for (it ignored them), so its Vulkan
+	# frames go into Godot's texture on the GPU with no host copy (performance.md
+	# "Frames that never leave the GPU"; Quest 3 readback 0.24 -> 0.063 ms).
 	#
 	# flycast is GPLv2, so the source for these binaries sits on the tag.
 	"flycast": {
 		"repo":  "RetroXR/flycast",
-		"known_tag": "retroxr-flycast-libretro-v13",
+		"known_tag": "retroxr-flycast-libretro-v14",
 		"label": "Flycast (retroXR build)",
 		"assets": {
 			"Windows": "flycast_libretro.dll.zip",
