@@ -43,12 +43,18 @@ static func server_root() -> String:
 
 ## Named roots exposed at the top level of the web UI. "media" is the ROM/book/
 ## video/dvd tree; "libretro" is the cores + system dir (a separate filesystem on
-## Android — internal storage — so it can't be reached by walking into "media").
+## Android — internal storage — so it can't be reached by walking into "media");
+## "pc_disks" (Android only) is the PC's hard disk images, internal storage too.
 static func _roots() -> Dictionary:
-	return {
+	var roots := {
 		"media": server_root(),
 		"libretro": CoreDownloadManager.default_core_root(),
 	}
+	# A Quest keeps the PC's hard disk images in internal storage (PcDisks.disks_root), where "media" does not reach: they get a
+	# root of their own, so a .vhd can still be uploaded or downloaded. Elsewhere they are a folder of "media" already.
+	if PcDisks.disks_root() != server_root().path_join(PcDisks.DISK_DIR):
+		roots["pc_disks"] = PcDisks.disks_root()
+	return roots
 
 
 ## The address a phone or PC on the same network opens.

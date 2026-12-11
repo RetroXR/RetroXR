@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 173
+const EXPECTED_CASES := 175
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -350,7 +350,10 @@ func _group_legacy() -> void:
 	PcDisks.android_override = true
 	_ok(PcDisks.disks_root().begins_with(OS.get_user_data_dir()) and PcDisks.disks_root().ends_with("/pc_disks"), "legacy/on a Quest the disks are in internal storage (%s)" % PcDisks.disks_root())
 	_eq(PcDisks.legacy_root(), DataPaths.media_root("pc_disks"), "legacy/and the old folder is the data root's")
+	var roots := WebFileServer._roots()
+	_ok(roots.has("pc_disks") and roots["pc_disks"] == PcDisks.disks_root(), "legacy/the web file manager shows the internal disks folder as a root of its own")
 	PcDisks.android_override = false
+	_ok(not WebFileServer._roots().has("pc_disks"), "legacy/anywhere else the disks are a folder of media and need no root")
 	_eq(PcDisks.legacy_root(), "", "legacy/anywhere else there is no old folder")
 	_eq(PcDisks.disks_root(), DataPaths.media_root("pc_disks"), "legacy/and the disks stay in the data root")
 	var d := _dirs("legacy")

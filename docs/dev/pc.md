@@ -583,3 +583,22 @@ background (`PcDisks.migrate_legacy_async`, from a disk object's `_ready` and th
 in the new folder is never overwritten, a file touched in the last 20 s is left, so the old folder still works as an inbox while the app runs).
 `PcDisks.move_file` stays as the safety net for a move that cannot be a rename (a copy in 4 MiB blocks to `<to>.part`, a size check, a rename,
 and only then the removal of the original). `pc_disk_tests move/ legacy/`. **A Quest run of a disk image is OWED.**
+
+**The Web File Manager shows it** (`WebFileServer._roots()`: on Android a root of its own, `pc_disks`, beside `media` and `libretro`, because the
+server is the app and reaches internal storage; elsewhere the disks are a folder of `media`). So a `.vhd` can be uploaded to and downloaded from a
+Quest through the page; adb still cannot (`run-as` is refused on the `.side` build, `/data/user/0` is private).
+
+**Edge cases of the split (read before touching any of this):**
+- **A file put in the OLD folder** (`<data root>/pc_disks` on /sdcard: adb push, a file manager, an old Web File Manager) is imported only when something asks:
+  a disk object's `_ready` or the Storage page's modal (`migrate_legacy_async`). It is not watched, so a file dropped while a disk is already in the room
+  waits for the next trigger. It is a copy (two filesystems), in the background, one run at a time; a file touched in the last 20 s is left (an upload
+  in progress); a name already taken in the new folder is never overwritten, the old file stays and is logged.
+- **A file `adb push`ed there is shell-owned (0644)**: the app can read it, but whether it may REMOVE it from /sdcard after the copy is NOT known. If it
+  cannot, `move_file` logs "copied ... but cannot remove the original: both stay" and still returns OK, so the image exists twice and the next import
+  skips it ("in both disk folders"). Uploads through the Web File Manager are the app's own files and go clean.
+- **The core's folder and the disks must stay on one filesystem**: a staging that cannot rename falls back to a copy of the whole image at every power on
+  and every power off (`move_file`, on the main thread: seconds for 400 MB, longer for gigabytes, and the image's size in free space while it runs).
+  Anything that moves `pc_disks/` or `libretro/` apart again brings that back.
+- **Disks are not in a backup you can take**: internal storage is the app's alone, and goes with an uninstall.
+- **A disk object restored before the import has finished** points at an id whose file is still in the old folder: it reads as "no operating system" until
+  the copy is done (a power-on in that window boots as if the disk were blank).
