@@ -1336,6 +1336,12 @@ func play_reset() -> void:
 	pass
 
 
+## Is the reset key a power cycle (the machine goes off and comes on again, POST and boot included) rather than the core's own
+## reset? True for a computer built from parts, where the key is wired to the board and a restart runs the BIOS again.
+func reset_is_power_cycle() -> bool:
+	return false
+
+
 ## Animate a cartridge ejecting from its slot before it is dropped.
 ## NOTE: by the time has_dropped fires the cartridge is already released, so
 ## this is reserved for future use (e.g. intercepting the drop earlier).

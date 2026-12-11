@@ -68,7 +68,7 @@
     "paddle_tests": 30,
     "pc_blank_floppy_tests": 48,
     "pc_build_tests": 255,
-    "pc_boot_tests": 120,
+    "pc_boot_tests": 125,
     "pc_blank_disk_tests": 107,
     "pc_capture_tests": 198,
     "pc_disk_tests": 164,

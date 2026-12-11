@@ -3133,6 +3133,25 @@ func net_set_remote_power(on: bool) -> void:
 			connected_tv.hide_osd()
 
 
+## The reset key of a computer built from parts: off, a short pause for the core to let go of its disks, then on again. Nothing at all
+## from a machine that is off (reset() returns before this). A second press while it goes round is the viewport's double click.
+const POWER_CYCLE_GAP_SEC := 1.5
+var _power_cycling := false
+
+
+func _power_cycle() -> void:
+	if _power_cycling:
+		return
+	_power_cycling = true
+	print("[RetroSystem] %s: the reset key is a power cycle: off, then on again" % name)
+	_model.play_reset()
+	power_off()
+	await get_tree().create_timer(POWER_CYCLE_GAP_SEC).timeout
+	if is_instance_valid(self) and is_inside_tree() and not is_powered_on:
+		power_on()
+	_power_cycling = false
+
+
 ## Front-panel reset: the machine restarts, the core stays loaded. Does not
 ## change button state, labels, or fire power model hooks.
 ##
@@ -3163,6 +3182,9 @@ func reset() -> void:
 			NetworkManager.report_event(NetEvents.Event.EV_SYS_RESET, {"sys": self})
 			return
 	if not is_powered_on:
+		return
+	if _model != null and _model.reset_is_power_cycle():
+		_power_cycle()
 		return
 	_model.play_reset()
 	# Re-assert the drive first. A machine coming back up should boot whatever is
