@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 606
+const EXPECTED_CASES := 607
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -984,6 +984,7 @@ func _group_roundtrip() -> void:
 	var before := _model(sys).current_build()
 	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
 	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
+	(_model(sys).hdd_parts()[0] as PcPart).note_volume_label("games d")
 	(_model(sys).hdd_parts()[0] as PcPart).set_disk_label("windows 98")
 	var sp := ScenePersistence.new()
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
@@ -1018,4 +1019,5 @@ func _group_roundtrip() -> void:
 	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
 	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
 	_eq((m.hdd_parts()[0] as PcPart).disk_label if m.hdd_parts().size() == 1 else "", "WINDOWS 98", "roundtrip/the disk's label is saved and comes back")
+	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read, so a hand-typed name is not undone at the next stop")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")

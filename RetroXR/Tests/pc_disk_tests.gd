@@ -9,8 +9,9 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 70
+const EXPECTED_CASES := 91
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
 
 var _spawned: Array[Node] = []
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_group_adopt()
 	_group_crash()
 	_group_link()
+	_group_volume()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -66,6 +68,82 @@ func _clean(path: String) -> void:
 	for f in DirAccess.get_files_at(abs):
 		DirAccess.remove_absolute(abs.path_join(f))
 	DirAccess.remove_absolute(abs)
+
+
+# ── volume/ ───────────────────────────────────────────────────────────────────
+
+## Put `bytes` at virtual byte `at` of the VHD at `path`, where a guest would (through the table), and say whether it landed.
+func _poke(path: String, at: int, bytes: PackedByteArray) -> bool:
+	var where := PcVolumeLabel.file_offset(path, at)
+	if where < 0:
+		return false
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	f.seek(where)
+	f.store_buffer(bytes)
+	f.close()
+	return true
+
+
+## A directory entry for a volume label, as DOS writes it.
+func _label_entry(text: String, attr: int = 0x08, first: int = -1) -> PackedByteArray:
+	var e := PackedByteArray()
+	e.resize(32)
+	var padded := text.rpad(11, " ")
+	for i in 11:
+		e[i] = padded.unicode_at(i)
+	e[11] = attr
+	if first >= 0:
+		e[0] = first
+	return e
+
+
+## Where the root directory of a 16 MB blank disk is, in virtual bytes.
+func _root_at() -> int:
+	var total := PcBlankDisk.total_sectors(16)
+	var fat_sectors := int(PcBlankDisk.fat_layout(total - PcBlankDisk.PARTITION_START)["fat_sectors"])
+	return (PcBlankDisk.PARTITION_START + 1 + 2 * fat_sectors) * 512
+
+
+func _group_volume() -> void:
+	var d := _dirs("volume")
+	var path := (d["disks"] as String).path_join("labelled.vhd")
+	_ok(PcBlankDisk.create(path, 16), "volume/a blank disk is made")
+	var root_at := _root_at()
+	_eq(PcVolumeLabel.read(path), "", "volume/a freshly formatted disk has no label (NO NAME is not one)")
+	# A guest renames the volume: `LABEL`, or the drive's Properties, writes a root directory entry.
+	_ok(_poke(path, root_at, _label_entry("WIN98 DATA")), "volume/the fixture writes into the allocated block")
+	_eq(PcVolumeLabel.read(path), "WIN98 DATA", "volume/the root directory's volume entry is the label")
+	# A deleted entry and a long-name piece are not labels; the live one after them is.
+	_poke(path, root_at, _label_entry("GONE", 0x08, 0xE5))
+	_eq(PcVolumeLabel.read(path), "", "volume/a deleted volume entry is no label")
+	_poke(path, root_at, _label_entry("LONG NAME", 0x0F))
+	_poke(path, root_at + 32, _label_entry("GAMES"))
+	_eq(PcVolumeLabel.read(path), "GAMES", "volume/a long-name piece is skipped and the next volume entry read")
+	_poke(path, root_at + 32, _label_entry("SUBDIR", 0x18))
+	_eq(PcVolumeLabel.read(path), "", "volume/a directory is not a volume label")
+	# With no directory entry the boot sector's copy is read.
+	_poke(path, PcBlankDisk.PARTITION_START * 512 + 43, "OLD LABEL".rpad(11, " ").to_ascii_buffer())
+	_eq(PcVolumeLabel.read(path), "OLD LABEL", "volume/with no directory entry the boot sector's label is read")
+	_poke(path, root_at, _label_entry("NEWER"))
+	_eq(PcVolumeLabel.read(path), "NEWER", "volume/and the directory entry wins over it")
+	# Not a VHD, or not there.
+	var junk := (d["disks"] as String).path_join("junk.vhd")
+	_put(junk, "this is not a virtual disk at all, only text " + "x".repeat(900))
+	_eq(PcVolumeLabel.read(junk), "", "volume/a file that is no VHD has no label")
+	_eq(PcVolumeLabel.read((d["disks"] as String).path_join("absent.vhd")), "", "volume/a missing file has no label")
+	# The part: a new label goes on the sticker; a name typed by hand stays until the guest renames again.
+	var part := PART_SCENE.instantiate() as PcPart
+	part.part_id = "hdd_disk"
+	add_child(part)
+	_spawned.append(part)
+	_ok(part.note_volume_label("games"), "volume/a label the part has not seen goes on the sticker")
+	_eq(part.disk_title(), "GAMES", "volume/in the sticker's own spelling")
+	part.set_disk_label("my disk")
+	_ok(not part.note_volume_label("GAMES"), "volume/the same label again changes nothing")
+	_eq(part.disk_title(), "MY DISK", "volume/so a name typed by hand stays")
+	_ok(part.note_volume_label("DATA 2"), "volume/a renamed volume goes on the sticker again")
+	_ok(not part.note_volume_label(""), "volume/no label changes nothing")
+	_eq(part.disk_title(), "DATA 2", "volume/the new name is on it")
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────
@@ -267,6 +345,14 @@ func _group_storage() -> void:
 	st.after_stop(root, "dosbox_pure")
 	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed + a save game", "storage/what the core wrote is home")
 	_ok(not st.is_holding_files(), "storage/and the machine holds nothing")
+	# The guest renamed the volume while it ran: the label is on the sticker once the disk is home.
+	st.stage_for_run(root, "dosbox_pure")
+	var staged := (d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id))
+	DirAccess.remove_absolute(staged)
+	_ok(PcBlankDisk.create(staged, 16), "storage/the run leaves a real disk image")
+	_ok(_poke(staged, _root_at(), _label_entry("WIN98 D")), "storage/and the guest wrote its label")
+	st.after_stop(root, "dosbox_pure")
+	_eq(part.disk_title(), "WIN98 D", "storage/the disk's own label is on its sticker once it is home")
 	# Another core: inert.
 	st.stage_for_run(root, "mame")
 	_ok(not st.is_holding_files(), "storage/another core stages nothing")

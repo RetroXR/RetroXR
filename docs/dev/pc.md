@@ -498,3 +498,12 @@ female (LPT1, the game port)**; metal is matte (0.35 metallic), the shiny versio
 which stops 3 mm short of the highest card's bracket on a five-slot board; icons stand 2.5 mm off their sockets. **The classic tower keeps the
 game port's grey `PortRecess` because it moulds no socket there; the modular one draws its own DA-15 and hides it** (it stood inside the shell as
 a black block). `pc_modular_tests serial/` and `gap/`; `pc_modular_probe` shots 20-22 are the close-ups.
+
+## The disk's own name on its sticker (2026-12-11)
+
+A label set in the guest (Windows' Properties on D:, DOS `LABEL`) is read out of the VHD when the disk comes home (`PcVolumeLabel`, called from
+`PcDiskStorage._refresh_stickers`; read-only, dynamic or fixed VHD, first partition or a bare volume; the root directory's volume entry
+(attribute 0x08) wins, the boot sector's copy is the fallback, "NO NAME" is none). A label that is NEW since the last read goes on the sticker
+(`PcPart.note_volume_label`; the last one read is saved as `disk_volume`), so a name the player typed by hand stays until the guest renames the
+volume again. FAT32's root is read from its first cluster only. `pc_disk_tests volume/`, `storage/`. Not yet seen against a real Windows 98
+rename (the suite writes the entry the way DOS does).
