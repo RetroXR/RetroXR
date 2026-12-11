@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 91
+const EXPECTED_CASES := 119
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _group_storage()
 	await _group_second()
 	await _group_lent()
+	await _group_menu()
 	_clean()
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -422,3 +423,115 @@ func _group_lent() -> void:
 	st.recover_left_disks()
 	_ok(not FileAccess.file_exists(PcDisks.disk_path(d, "a0af23bd")) and st.is_holding_files(), "lent/a run in progress keeps its disks")
 	st.after_stop(root, "dosbox_pure")
+
+
+# ── menu/ ─────────────────────────────────────────────────────────────────────
+# The startup menu (docs/dev/pc.md): an operating system on a seated disk AND a game archive in a drive ask how to start.
+
+var DOSZ := ""
+var DOSZ2 := ""
+
+
+## A medium of the drive's own kind, as far as RetroSystem._pc_medium_path asks: it has a path.
+func _fake_medium(path: String) -> Node3D:
+	var script := GDScript.new()
+	script.source_code = "extends Node3D\nfunc get_rom_path() -> String:\n\treturn %s\n" % JSON.stringify(path)
+	script.reload()
+	var node := Node3D.new()
+	node.set_script(script)
+	add_child(node)
+	_spawned.append(node)
+	return node
+
+
+func _menu_pc(d: String) -> RetroSystem:
+	var pc := await _machine("dos_pc")
+	var model := pc.get_model() as RetroSystemModelPCModular
+	model.disks_dir_override = d
+	model.stub_override = PcBoot.stub_path(d)
+	model.hdd_parts()[0].disk_id = "3f9a12cd"
+	_file(PcDisks.disk_path(d, "3f9a12cd"), 8 * MIB)
+	return pc
+
+
+## Power on with a game archive in the floppy drive; answer the menu with `answer(pc)` once it is up.
+func _run_menu(pc: RetroSystem, answer: Callable) -> void:
+	var seat := (pc.get_model() as RetroSystemModelPCModular).floppy_zone()
+	seat.picked_up_object = _fake_medium(DOSZ)
+	pc.core_start_stand_in = func() -> void: pass
+	var done: Array = [false]
+	var run := func() -> void:
+		await pc.power_on()
+		done[0] = true
+	run.call()
+	for i in 6:
+		await get_tree().process_frame
+	if pc._pre_core != null:
+		pc._pre_core._process(100.0)
+		await get_tree().process_frame
+		answer.call(pc)
+	for i in 8:
+		await get_tree().process_frame
+	seat.picked_up_object = null
+
+
+func _group_menu() -> void:
+	var d := _dir("menu")
+	DOSZ = d.path_join("Commander Keen.dosz")
+	DOSZ2 = d.path_join("Prince of Persia.dosz")
+	_file(DOSZ, 1)
+	_file(DOSZ2, 1)
+	_eq(PcBoot.archives(["", "/r/a.iso", DOSZ, DOSZ, "/r/b.ZIP"]), [DOSZ, "/r/b.ZIP"] as Array[String], "menu/the archives in the drives, each once, in order")
+	_ok(PcBoot.needs_choice("3f9a12cd", ["", DOSZ]), "menu/a system on disk and a .dosz in a drive ask")
+	_ok(not PcBoot.needs_choice("", ["", DOSZ]), "menu/no system on disk: nothing to ask, the game boots as it always did")
+	_ok(not PcBoot.needs_choice("3f9a12cd", ["/r/Win98.iso", "/r/boot.img"]), "menu/a disc or a floppy image is not a game archive")
+	_ok(not PcBoot.needs_choice("3f9a12cd", ["", ""]), "menu/nothing in the drives: nothing to ask")
+	var game := PcBoot.plan("3f9a12cd", "/r/Win98.iso", DOSZ)
+	_ok(game["kind"] == PcBoot.KIND_MEDIA and game["media"] == DOSZ and bool(game["game"]), "menu/a game chosen boots that game as media")
+	_eq(PcBoot.plan("3f9a12cd", DOSZ, PcBoot.CHOICE_OS)["kind"], PcBoot.KIND_OS, "menu/\"normally\" is the system")
+	_eq(PcBoot.plan("", "/r/Win98.iso", DOSZ)["media"], "/r/Win98.iso", "menu/with no system on disk the choice means nothing: the media boots")
+	_eq(PcPost.boot_lines([], "", PcPost.KIND_CHOICE).size(), 1, "menu/the POST ends on one line, not a boot decision")
+	# The model.
+	var pc := await _menu_pc(d)
+	var model := pc.get_model() as RetroSystemModelPCModular
+	model.begin_startup(["", DOSZ])
+	var items := model.startup_items()
+	_eq(items.size(), 2, "menu/one game: two ways to start")
+	_eq(str(items[0]["label"]), "Start .dosz game", "menu/the first is the game (the screen's own words)")
+	_eq(str(items[1]["label"]), "Start computer normally", "menu/the last is the computer")
+	_eq([str(items[0]["choice"]), str(items[1]["choice"])], [DOSZ, PcBoot.CHOICE_OS], "menu/each carries its answer")
+	_ok(model.startup_intro()[0].contains(".dosz game inserted and an OS Disk"), "menu/it says what it found")
+	_ok(model.pre_core_lines(DOSZ).any(func(l: String) -> bool: return l.begins_with("Boot menu")), "menu/the POST leads into it")
+	model.begin_startup([DOSZ, DOSZ2])
+	items = model.startup_items()
+	_eq(items.size(), 3, "menu/two games: each its own item and the computer")
+	_eq(str(items[1]["label"]), "Start Prince of Persia", "menu/by the game's title")
+	model.begin_startup(["/r/Win98.iso", ""])
+	_ok(model.startup_items().is_empty(), "menu/a disc asks nothing")
+	var plain := await _machine("dos")
+	(plain.get_model() as RetroSystemModelPCModular).begin_startup(["", DOSZ])
+	_ok((plain.get_model() as RetroSystemModelPCModular).startup_items().is_empty(), "menu/a PC with no system on disk asks nothing")
+	# The power-on: nothing answered with a key is the computer; a number is the game.
+	var by_key := await _menu_pc(d)
+	await _run_menu(by_key, func(sys: RetroSystem) -> void:
+		_ok(sys._pre_core.menu_open(), "power/the menu is up after the POST")
+		_ok(sys.is_post_menu_open(), "power/and the machine says it waits")
+		sys._core_key(49, true))
+	_eq(by_key.rom_path, DOSZ, "power/key 1: the core is started on the game")
+	_ok(by_key.pc_game_boot, "power/and the hard disk is left out of it")
+	var normal := await _menu_pc(d)
+	await _run_menu(normal, func(sys: RetroSystem) -> void: sys._core_key(50, true))
+	_eq(normal.rom_path, (normal.get_model() as RetroSystemModelPCModular).stub_override, "power/key 2: the system boots from the stub")
+	_ok(not normal.pc_game_boot, "power/and the disk is staged as ever")
+	var timed := await _menu_pc(d)
+	await _run_menu(timed, func(sys: RetroSystem) -> void: sys._pre_core._process(31.0))
+	_eq(timed.rom_path, (timed.get_model() as RetroSystemModelPCModular).stub_override, "power/30 seconds with no answer: the computer starts normally")
+	var cancelled := await _menu_pc(d)
+	await _run_menu(cancelled, func(sys: RetroSystem) -> void: sys.power_off())
+	_ok(not cancelled.is_powered_on and cancelled.rom_path != DOSZ, "power/switching off at the menu starts nothing")
+	var again := await _menu_pc(d)
+	await _run_menu(again, func(sys: RetroSystem) -> void: sys._core_key(49, true))
+	again.pc_game_boot = true
+	again.power_off()
+	await _run_menu(again, func(sys: RetroSystem) -> void: sys._core_key(50, true))
+	_ok(not again.pc_game_boot, "power/the answer is not remembered: the next start asks again")

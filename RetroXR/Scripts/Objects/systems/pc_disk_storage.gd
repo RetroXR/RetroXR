@@ -110,6 +110,9 @@ func stage_for_run(dir: String, core: String) -> void:
 	_finish()
 	if core != CORE:
 		return
+	if _host.pc_game_boot:
+		print("[PcDisk] %s: the startup menu chose a game: the disks stay where they are for this run" % _host.name)
+		return
 	_system_dir = dir.path_join("system").path_join(CORE)
 	_disks_dir = disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
 	# A run that did not get to put its disks away: they go home before anything else.

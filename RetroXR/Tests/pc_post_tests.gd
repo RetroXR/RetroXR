@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 108
+const EXPECTED_CASES := 133
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -17,6 +17,7 @@ func _ready() -> void:
 		get_tree().quit(1))
 	_group_text()
 	await _group_screen()
+	_group_menu()
 	await _group_machine()
 	await _group_sound()
 	_group_manual()
@@ -112,6 +113,80 @@ func _group_screen() -> void:
 	forever.finish_now()
 	_ok(forever.is_done(), "screen/and switching off ends it")
 	_eq(PcPost.copyright_line(2031), "Copyright 1984 - 2031, RetroXR", "screen/the copyright runs to the year")
+
+
+# ── menu/ ─────────────────────────────────────────────────────────────────────
+
+func _menu_screen(items: Array[String], default_index: int) -> PreCoreScreen:
+	var screen := PreCoreScreen.new()
+	add_child(screen)
+	_spawned.append(screen)
+	var lines: Array[String] = ["POST one", "POST two"]
+	screen.start(lines, 0.05, 0.1)
+	var intro: Array[String] = ["You have both a .dosz game inserted and an OS Disk"]
+	screen.start_menu(intro, items, default_index)
+	return screen
+
+
+func _group_menu() -> void:
+	var items: Array[String] = ["Start .dosz game", "Start computer normally"]
+	var screen := _menu_screen(items, 1)
+	screen._process(0.06)
+	_ok(not screen.menu_open() and not screen.menu_key(49), "menu/it does not come up while the POST is typed, and a key is not taken yet")
+	screen._process(0.5)
+	_ok(screen.menu_open() and not screen.is_done(), "menu/after the POST it comes up and waits")
+	var rows := screen.menu_rows()
+	_eq(rows[0], "RetroXR Startup Menu", "menu/it is titled")
+	_ok(rows[1].begins_with("====="), "menu/ruled")
+	_ok(rows.has("You have both a .dosz game inserted and an OS Disk") and rows.has("What do you want to do?"), "menu/it says what it found and asks")
+	_ok(rows.has("   1. Start .dosz game") and rows.has("   2. Start computer normally"), "menu/items are numbered")
+	_ok(rows.has("Enter a choice: 2"), "menu/the default is marked: the computer")
+	_eq(rows[screen.menu_first_item_row()], "   1. Start .dosz game", "menu/the first item row is found")
+	_eq(screen.menu_seconds_left(), 30, "menu/it waits 30 seconds")
+	screen._process(1.5)
+	_eq(screen.menu_seconds_left(), 29, "menu/and counts down")
+	screen.menu_key(273)
+	_eq(screen.menu_selected(), 0, "menu/Up moves to the game")
+	screen.menu_key(273)
+	_eq(screen.menu_selected(), 1, "menu/and wraps round")
+	screen.menu_key(274)
+	_eq(screen.menu_selected(), 0, "menu/Down wraps round the other way")
+	_ok(not screen.menu_key(65), "menu/a letter is not taken")
+	_ok(screen.menu_key(13) and screen.is_done() and screen.choice() == 0, "menu/Enter takes the marked one")
+	var by_number := _menu_screen(items, 1)
+	by_number._process(5.0)
+	by_number.menu_key(49)
+	_eq(by_number.choice(), 0, "menu/a number takes its item at once")
+	var keypad := _menu_screen(items, 0)
+	keypad._process(5.0)
+	keypad.menu_key(258)
+	_eq(keypad.choice(), 1, "menu/the keypad's numbers too")
+	var late := _menu_screen(items, 1)
+	late._process(5.0)
+	late.menu_key(51)
+	_ok(not late.is_done(), "menu/a number past the last item is nothing")
+	late._process(29.0)
+	_ok(not late.is_done(), "menu/29 seconds are not 30")
+	late._process(1.5)
+	_ok(late.is_done() and late.choice() == 1, "menu/30 seconds with no answer take the default")
+	var off := _menu_screen(items, 1)
+	off._process(5.0)
+	off.finish_now()
+	_ok(off.is_done() and off.choice() == -1, "menu/switching off answers nothing")
+	var many: Array[String] = []
+	for i in 12:
+		many.append("Game %d" % i)
+	var capped := _menu_screen(many, 11)
+	capped._process(5.0)
+	_eq(capped.menu_rows().filter(func(r: String) -> bool: return r.begins_with("   ")).size(), PreCoreScreen.MENU_MAX_ITEMS, "menu/at most nine are listed: they are picked by number")
+	_ok(capped.menu_rows().size() * PreCoreScreen.LINE_HEIGHT + PreCoreScreen.TOP_MARGIN <= PreCoreScreen.SIZE.y, "menu/and the page fits the screen")
+	var plain := PreCoreScreen.new()
+	add_child(plain)
+	_spawned.append(plain)
+	var plain_lines: Array[String] = ["a"]
+	plain.start(plain_lines, 0.05, 0.1)
+	plain._process(5.0)
+	_ok(plain.is_done() and not plain.menu_open() and plain.choice() == -1, "menu/a screen with no question just ends")
 
 
 # ── machine/ ──────────────────────────────────────────────────────────────────
@@ -241,6 +316,7 @@ func _group_manual() -> void:
 	_ok(text.to_lower().contains("without a hard disk") and text.to_lower().contains("with a hard disk"), "manual/it explains both ways to run")
 	_ok(text.contains("NOT a disk") and text.contains(".dosz") and text.contains("Windows cannot read it"), "manual/it says a .dosz archive is not read by Windows")
 	_ok(text.contains(".flp") and text.contains("To play a .dosz"), "manual/and what the floppy drive takes and how to play an archive")
+	_ok(text.contains("Startup Menu") and text.contains("30 seconds"), "manual/and the startup menu a .dosz meets on a PC with Windows")
 	_ok(text.to_lower().contains("spawned pcs come without a hard disk") or text.to_lower().contains("come without a hard disk"), "manual/and that PCs are spawned without a disk")
 	var ascii := true
 	for i in text.length():
