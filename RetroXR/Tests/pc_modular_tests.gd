@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 596
+const EXPECTED_CASES := 635
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -247,6 +247,47 @@ func _group_drives_pure() -> void:
 	d.change(PcDrives.CD, gone, rec)
 	_eq(rec.calls.back(), [PcDrives.CD, ""], "drives/a missing one replacing it takes the old disc out and puts nothing in")
 	DirAccess.remove_absolute(real)
+	# A floppy dump under another name (.flp, a Windows 3.1 set's) is the same bytes as an .img, which is the only name DOSBox Pure
+	# mounts as a disk: the core is given it under that name, from a folder of ours, and the player's file stays as it was.
+	var stage := OS.get_temp_dir().path_join("retroxr_pc_floppy_stage")
+	var flp := OS.get_temp_dir().path_join("retroxr_pc_svga.flp")
+	var ff := FileAccess.open(flp, FileAccess.WRITE)
+	ff.store_buffer(PackedByteArray([1, 2, 3, 4, 5]))
+	ff.close()
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.stage_dir = stage
+	_ok(d.change(PcDrives.FLOPPY, flp, rec), "floppy/a .flp dump goes into the floppy drive")
+	var svga := PcDrives.staged_name(flp)
+	_eq(rec.calls, [[PcDrives.FLOPPY, svga]], "floppy/under the name .img, the one the core mounts as a disk")
+	_eq(FileAccess.get_file_as_bytes(stage.path_join(svga)), PackedByteArray([1, 2, 3, 4, 5]), "floppy/with the dump's own bytes")
+	_ok(FileAccess.file_exists(flp), "floppy/and the player's file stays where it was")
+	# The guest writes to the copy: it is that disk from then on.
+	ff = FileAccess.open(stage.path_join(svga), FileAccess.WRITE)
+	ff.store_buffer(PackedByteArray([1, 2, 9, 9, 9]))
+	ff.close()
+	d.change(PcDrives.FLOPPY, "", rec)
+	d.change(PcDrives.FLOPPY, flp, rec)
+	_eq(FileAccess.get_file_as_bytes(stage.path_join(svga)), PackedByteArray([1, 2, 9, 9, 9]), "floppy/what the guest saved is still there when the disk goes back in")
+	_ok(PcDrives.staged_name("/x/Doom/Disk1.flp") != PcDrives.staged_name("/x/Keen/Disk1.flp"), "floppy/two games' Disk1 are two disks")
+	ff = FileAccess.open(flp, FileAccess.WRITE)
+	ff.store_buffer(PackedByteArray([7, 7]))
+	ff.close()
+	_eq(PcDrives.is_archive(d.core_path(PcDrives.FLOPPY, flp)), false, "floppy/a dump the player replaced is laid out again")
+	_eq(FileAccess.get_file_as_bytes(stage.path_join(svga)), PackedByteArray([7, 7]), "floppy/with its new bytes")
+	_eq(FileAccess.get_file_as_bytes(stage.path_join(svga.get_basename() + " kept 1.img")), PackedByteArray([1, 2, 9, 9, 9]), "floppy/and what the guest had saved is kept beside it")
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.must_exist = false
+	d.stage_dir = stage
+	d.change(PcDrives.FLOPPY, "/x/Boot.img", rec)
+	d.change(PcDrives.CD, "/x/Disc.flp", rec)
+	_eq(rec.calls, [[PcDrives.FLOPPY, "Boot.img"], [PcDrives.CD, "Disc.flp"]], "floppy/an .img and anything in the CD drive go through as they are")
+	_ok(PcDrives.is_archive("/x/Jazz Jackrabbit.dosz") and PcDrives.is_archive("/x/Game.ZIP") and not PcDrives.is_archive("/x/Boot.img"), "floppy/a .dosz and a .zip are game archives, an .img is not")
+	for left: String in DirAccess.get_files_at(stage):
+		DirAccess.remove_absolute(stage.path_join(left))
+	DirAccess.remove_absolute(stage)
+	DirAccess.remove_absolute(flp)
 
 
 ## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.
@@ -636,6 +677,12 @@ func _group_gap() -> void:
 	var zk := m._controller_zones[0] as Node3D
 	var zm := m._controller_zones[1] as Node3D
 	var zg := m._controller_zones[2] as Node3D
+	var recess_on: Array[String] = []
+	for z: Node3D in [zk, zm, zg]:
+		var rc := z.get_node_or_null("PortRecess") as Node3D
+		if rc != null and rc.visible:
+			recess_on.append(str(z.name))
+	_ok(recess_on.is_empty(), "gap/no grey port box stands in a zone (the game port's was a black block inside the board's DA-15): %s" % str(recess_on))
 	_ok(zk.global_position.y > zm.global_position.y and zm.global_position.y > zg.global_position.y,
 		"gap/the board's sockets stand keyboard, then mouse, then the game port, from the top")
 	_ok(zk.global_position.y > m.global_position.y + 0.25, "gap/and at the top of the back, not the middle")
@@ -682,7 +729,11 @@ func _group_preset() -> void:
 	var t := SpawnCatalog.parse_token(PcPresets.token("win9x", "win"))
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PRESET, "preset/the token parses as a prebuilt PC")
 	_eq([t.get("preset"), t.get("systemid")], ["win9x", "win"], "preset/the token carries the preset and the card")
-	_eq(PcPresets.default_for("win3x"), "win3x", "preset/Windows 3.x has its own")
+	_eq(PcPresets.default_for("win3x"), "win3x_pc", "preset/Windows 3.x has its own")
+	_eq([PcPresets.default_for("dos"), PcPresets.default_for("win")], ["dos_pc", "win9x_pc"], "preset/a PC spawned bare has a hard disk")
+	_ok(not PcPresets.offered_ids().has("dos") and not PcPresets.offered_ids().has("win9x") and PcPresets.offered_ids().has("win9x_pc") and PcPresets.offered_ids().has("bare"),
+		"preset/the cards no longer offer the consolized rows")
+	_ok(PcPresets.has("dos") and PcPresets.has("win3x") and PcPresets.has("win9x"), "preset/but a suite or an old room can still name them")
 	# A machine asked for the preset the way the spawn menu asks.
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 	sys.model_id = "pc_modular"
@@ -781,6 +832,26 @@ func _group_front() -> void:
 	m.panel_zone().drop_object()
 	await _wait(5)
 	var shell := m.get_node("Shell")
+	# RESET: a round cap beside POWER, on its line, and a key that works (the classic tower has none).
+	var power_key := sys.get_node("PowerButton") as VRButton
+	var reset_key := sys.get_node("ResetButton") as VRButton
+	_ok(reset_key.visible and reset_key.monitoring, "reset/the case has a reset key, on show and live")
+	_ok(absf(reset_key.position.y - power_key.position.y) < 0.001 and absf(reset_key.position.z - power_key.position.z) < 0.001,
+		"reset/on the power key's line and depth (%s, %s)" % [reset_key.position, power_key.position])
+	var gap_x := power_key.position.x - reset_key.position.x
+	_ok(gap_x > 0.04 and gap_x < 0.06, "reset/to the LEFT of the power key, close (%.1f mm)" % [gap_x * 1000.0])
+	var cap := reset_key.get_node_or_null("ShellCap") as MeshInstance3D
+	_ok(cap != null and cap.mesh is CylinderMesh, "reset/its cap is round")
+	_eq(reset_key.depress_axis, Vector3(0, 0, -1), "reset/it travels into the front, along -Z")
+	var reset_box := (reset_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(reset_box != null and reset_box.size.x < 0.02 and reset_box.size.y < 0.02, "reset/its hit box is the cap's, not a block over the power key")
+	var power_box := (power_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(power_box == null or reset_key.position.x + reset_box.size.x * 0.5 < power_key.position.x - power_box.size.x * 0.5 + 0.0001,
+		"reset/the two hit boxes do not overlap")
+	var presses := [0]
+	reset_key.button_pressed.connect(func() -> void: presses[0] += 1)
+	reset_key.button_pressed.emit()
+	_eq(presses[0], 1, "reset/a press is announced")
 	_ok(m.get_node_or_null("OpenCase/Cage") == null, "front/the open case has no slab standing in it")
 	var psu := m.get_node_or_null("OpenCase/PowerSupply") as MeshInstance3D
 	_ok(psu != null and psu.visible, "front/the case has its power supply, a block of its own")
@@ -879,7 +950,33 @@ func _group_front() -> void:
 			var on_shield := com_boxes[i].position.x >= io_box.position.x - 0.0005 and com_boxes[i].end.x <= io_box.end.x + 0.0005 \
 				and com_boxes[i].position.y >= io_box.position.y - 0.0005 and com_boxes[i].end.y <= io_box.end.y + 0.0005
 			_ok(on_shield, "serial/%s stands on the I/O shield (across and up)" % com_ids[i])
+			# Clear of the plate's two ends, not tangent: a 1 mm margin read as the long port sticking out past it (2026-12-11).
+			var clear := minf(com_boxes[i].position.x - io_box.position.x, io_box.end.x - com_boxes[i].end.x)
+			_ok(clear >= 0.004, "serial/%s is %.1f mm clear of the shield's ends (4 mm at least)" % [com_ids[i], clear * 1000.0])
 		_ok(com_boxes[1].end.x <= com_boxes[0].position.x + 0.0005 or com_boxes[0].end.x <= com_boxes[1].position.x + 0.0005, "serial/COM1 and COM2 are side by side")
+		# COM1 and COM2 START where the parallel port does (their high ends are level), and the plate is long enough that the keyboard, mouse
+		# and game port are not squeezed, yet stops short of the highest card's bracket (a five-slot board: slot 4, 18 mm wide).
+		_ok(absf(com_boxes[0].end.x - com_boxes[2].end.x) < 0.0005, "serial/COM1 starts at the parallel port's line (%.1f mm off)" % ((com_boxes[0].end.x - com_boxes[2].end.x) * 1000.0))
+		var bracket_top := PcCaseLayout.card_slot_at(4).x + 0.009
+		_ok(io_box.position.x >= bracket_top + 0.002, "serial/the plate stops %.1f mm short of the highest card's bracket" % ((io_box.position.x - bracket_top) * 1000.0))
+		var pitch := minf(PcPartLook.io_extent("ps2_keyboard").x - PcPartLook.io_extent("ps2_mouse").y, PcPartLook.io_extent("ps2_mouse").x - PcPartLook.io_extent("game_port").y)
+		_ok(pitch >= 0.010, "serial/keyboard, mouse and game port keep %.1f mm between them (their icons stand in it)" % (pitch * 1000.0))
+		for pid: String in PcPartLook.PORT_LABELS:
+			var lb := board.find_child("Label_%s" % pid, true, false) as Label3D
+			_ok(lb != null and lb.text == str(PcPartLook.PORT_LABELS[pid]), "serial/%s is printed %s on the plate" % [pid, PcPartLook.PORT_LABELS[pid]])
+		# Every icon and name stands clear of the connector under it and inside the plate (the keyboard's icon is the highest).
+		var plate_top := io_box.end.x
+		for gid: String in ["ps2_keyboard", "ps2_mouse", "game_port"]:
+			var gl := board.find_child("Glyph_%s" % gid, true, false) as Label3D
+			_ok(gl != null and plate_top - gl.global_position.x >= 0.003 + 0.003, "serial/the %s icon stands inside the plate (%.1f mm to its end)" % [gid, (plate_top - (gl.global_position.x if gl != null else 0.0)) * 1000.0])
+		var pins := func(id: String) -> int:
+			var holder := board.find_child("Port_%s" % id, true, false) as Node3D
+			var jm := holder.get_node("Jack") as MeshInstance3D if holder != null else null
+			return jm.mesh.get_surface_count() if jm != null else 0
+		_ok(int(pins.call("serial_1")) == 3 and int(pins.call("parallel")) == 3, "serial/a D-sub is metal, insulator and contacts")
+		var male_h := (board.find_child("Port_serial_1", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		var fem_h := (board.find_child("Port_parallel", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		_ok(male_h.size.z > 0.006 and fem_h.size.z > 0.006, "serial/a D-sub's shell stands about 7.5 mm out of its flange")
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 
@@ -970,6 +1067,7 @@ func _group_roundtrip() -> void:
 	var before := _model(sys).current_build()
 	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
 	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
+	(_model(sys).hdd_parts()[0] as PcPart).note_volume_label("games d")
 	(_model(sys).hdd_parts()[0] as PcPart).set_disk_label("windows 98")
 	var sp := ScenePersistence.new()
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
@@ -1004,4 +1102,6 @@ func _group_roundtrip() -> void:
 	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
 	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
 	_eq((m.hdd_parts()[0] as PcPart).disk_label if m.hdd_parts().size() == 1 else "", "WINDOWS 98", "roundtrip/the disk's label is saved and comes back")
+	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
+	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")

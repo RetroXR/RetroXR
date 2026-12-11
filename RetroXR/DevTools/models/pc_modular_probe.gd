@@ -110,6 +110,8 @@ func _run() -> void:
 	await _wait(30)
 	var m := sys.get_model() as RetroSystemModelPCModular
 	_keep.append(m)
+	for key_name: String in ["PowerButton", "ResetButton", "EjectButton"]:
+		_keep.append(sys.get_node(key_name))      # the keys are the system's, not the model's: without them the front shows none
 	var panel_node: Node = m.panel_zone().picked_up_object
 	_keep.append(panel_node)
 	var base := sys.global_position
@@ -150,6 +152,8 @@ func _run() -> void:
 	await _shot("3_built_side", open_cam, base + Vector3(0, 0.21, 0))
 	await _shot("4_built_front", base + Vector3(0.05, 0.4, 0.8), base + Vector3(0, 0.25, 0))
 	await _shot("5_front_close", base + Vector3(0.0, 0.33, 0.55), base + Vector3(0, 0.29, 0.2))
+	await _shot("23_reset_and_power", base + Vector3(0.03, 0.14, 0.46), base + Vector3(0.03, 0.122, 0.234))
+	await _shot("24_reset_oblique", base + Vector3(-0.12, 0.2, 0.42), base + Vector3(0.03, 0.122, 0.234))
 	await _shot("6_back", base + Vector3(0.25, 0.3, -0.75), base + Vector3(0, 0.2, -0.2))
 	await _shot("12_inlet_back", base + Vector3(0.0, 0.12, -0.55), base + Vector3(0.05, 0.08, -0.22))
 	await _shot("13_inlet_side", base + Vector3(-0.45, 0.10, -0.12), base + Vector3(0.05, 0.075, -0.19))
@@ -177,6 +181,13 @@ func _run() -> void:
 	await _wait(3)
 	await _shot("10_loose_board_back", Vector3(-1.2, 1.1, 2.4), Vector3(-1.2, 1.0, 2.85))
 	await _shot("11_loose_cards_back", Vector3(-0.72, 1.12, 2.5), Vector3(-0.72, 1.04, 2.9))
+	# The board's I/O plate close up: straight on, and from a steep angle off its long end (where the parallel port could overhang).
+	var io_block := board_loose.find_child("IoBlock", true, false) as Node3D
+	if io_block != null:
+		var c := io_block.global_position
+		await _shot("20_io_plate_front", c + Vector3(0, 0, -0.30), c)
+		await _shot("21_io_plate_oblique", c + Vector3(0.18, 0.16, -0.22), c)
+		await _shot("22_io_plate_oblique_low", c + Vector3(-0.2, -0.12, -0.2), c)
 	var cd_loose := _part("drive_cd")
 	cd_loose.global_position = Vector3(-1.2 + 0.7, 1.0, 3.0)
 	await _wait(3)
