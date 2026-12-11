@@ -90,7 +90,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8 RC 3 (`3977c58c20`, merged in, as RC 2 was) plus the 26 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 26 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, 64 MiB VMA blocks and
 the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), a block-compressed
@@ -108,9 +108,9 @@ python Tools/place_engine.py --target debug     # local Quest export; --check on
 # $RETROXR_GODOT_DIR), built for template_debug and again for template_release:
 git clone https://github.com/RetroXR/godot ~/godot && git -C ~/godot checkout "$(cat Tools/engine/ENGINE_COMMIT)"
 cd ~/godot && ANDROID_HOME=C:/android/sdk "$APPDATA/Python/Python314/Scripts/scons.exe" platform=android arch=arm64 target=template_debug generate_apk=no -j14
-# and once per engine move, the export templates the editor itself installs (`4.8.rc` is OUR
-# editor's version string; RC 1's official one is `4.8.rc1`): target=template_release generate_apk=yes,
-# then copy ~/godot/bin/android_source.zip and the two APKs into %APPDATA%/Godot/export_templates/4.8.rc/
+# and once per engine move, the export templates the editor itself installs (`4.8.stable` is OUR
+# editor's version string since the stable merge; it was `4.8.rc` before): target=template_release generate_apk=yes,
+# then copy ~/godot/bin/android_source.zip and the two APKs into %APPDATA%/Godot/export_templates/4.8.stable/
 ```
 
 **Every release ships it** (desktops since 2026-11-18, the Quest's built in CI since 2026-11-19):
@@ -192,12 +192,12 @@ C:\Program Files\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console
 ```
 `Tools/run_tests.py` finds it there (moved from `%LOCALAPPDATA%\Programs\Godot\` 2026-12-05; still tried). It is `~/godot`'s editor build at `ENGINE_COMMIT`
 (`scons platform=windows target=editor`, then both exes copied there under these names; `--version` says
-`4.8.rc.custom_build.<hash>`). Use `_console.exe`. **Never open the project with a stock 4.8 editor**:
-RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read
-(RC 2 and RC 3 have the revert, but only ours is `ENGINE_COMMIT`).
+`4.8.stable.custom_build.<hash>`). Use `_console.exe`. **Never open the project with a stock 4.8 editor**:
+RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read,
+and even 4.8-stable's editor rewrites texture `.import`s (the roughness-hint patch) and is not `ENGINE_COMMIT`.
 **Never with 4.7.2 either** (still in `C:\Program Files\Godot\`): it rewrites `project.godot` and every
 `.import` back. Linux: `~/Godot/Godot_v4.8-retroxr_linux.x86_64` (built the same way). CI runs the
-official 4.8 RC 3 (`GODOT_VERSION` in the workflows), which only imports and exports.
+official 4.8-stable (`GODOT_VERSION` in the workflows), which only imports and exports.
 
 ### Compile / import check
 ```bash

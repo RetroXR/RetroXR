@@ -121,8 +121,8 @@ def check_space(min_gb: float) -> None:
 
 
 def godot_version(godot: str) -> str:
-    """What `godot --version` prints, e.g. `4.8.rc.custom_build.5ba7e0ac4` (ours) or
-    `4.8.rc3.official.<hash>` (CI's); empty when it cannot be run."""
+    """What `godot --version` prints, e.g. `4.8.stable.custom_build.a76bd8e47` (ours) or
+    `4.8.stable.official.<hash>` (CI's); empty when it cannot be run."""
     try:
         out = subprocess.run([godot, "--headless", "--version"], capture_output=True,
                              text=True, timeout=60).stdout
@@ -159,7 +159,7 @@ def editor_problem(godot: str) -> str:
     commit = engine_commit()
     if not (build == "custom_build" and short and commit.startswith(short)):
         say(f"note: {godot} is {version}, not RetroXR's editor at {commit[:9]}; it can "
-            f"import and export (CI's release job uses the official RC 3), but the "
+            f"import and export (CI's release job uses the official 4.8), but the "
             f"export template is what must be ours")
     return ""
 
@@ -204,7 +204,7 @@ def find_godot(explicit: str | None) -> str | None:
 # of the engine is committed, so this step fetches that commit, builds it the way
 # release.yml's `engine` job does (linuxbsd template_release) and installs it where the
 # EDITOR that exports looks for export templates: the folder is named after that editor's
-# version (`4.8.rc` for ours, `4.8.rc3` for the official RC 3 CI exports with), so the
+# version (`4.8.stable` for ours and for the official 4.8 CI exports with), so the
 # template goes in by the editor's `--version`, never the engine source's. A template
 # already built for the commit is kept, and copied across when another editor wants it.
 

@@ -458,7 +458,7 @@ Godot binary (Windows) — use **RetroXR's own Godot 4.8 editor** (the project i
 It is the engine's editor build at `Tools/engine/ENGINE_COMMIT` (CLAUDE.md, "Godot binary"); `run_tests.py`
 looks there first. NOT the 4.7.2 one still in `C:\Program Files\Godot\` (it converts the project back),
 and not a stock 4.8 (engine-patches.md, "Versions"). `android/build` is stamped with the editor's version
-(`android/.build_version`, `4.8.rc`), so any other binary fails every Quest export with `Android build
+(`android/.build_version`, `4.8.stable`), so any other binary fails every Quest export with `Android build
 version mismatch: Template installed: ... / Requested version: ...` — and that error names the template,
 not the editor, so it reads as a broken template rather than the wrong exe.
 Use the `_console.exe` variant so stdout/stderr is captured. `$proj` below is the

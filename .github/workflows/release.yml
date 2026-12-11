@@ -19,8 +19,8 @@ on:
         default: false
 
 env:
-  GODOT_VERSION: 4.8-rc3
-  GODOT_TEMPLATE_DIR: 4.8.rc3
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
 
 permissions:
   contents: write

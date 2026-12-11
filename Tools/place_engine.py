@@ -64,7 +64,7 @@ def _default_so(target: str) -> str:
     return os.path.join(godot, "platform", "android", "java", "lib", "libs", target, "arm64-v8a", "libgodot_android.so")
 
 
-## True when the library's version banner (4.8.rc.custom_build.<hash>)
+## True when the library's version banner (4.8.stable.custom_build.<hash>)
 ## names `short`, the pinned commit's first nine characters, as release.yml
 ## checks every desktop binary.
 def _names_commit(so: str, short: str) -> bool:

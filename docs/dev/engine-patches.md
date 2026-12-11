@@ -4,9 +4,9 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
-The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8 RC 3 (`3977c58c20`, 2026-12-08; RC 2,
-`5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 26 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`0deaeb96f5`, the RC 3 merge). Everything
+The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 26 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`a76bd8e473`, the 4.8-stable merge). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -72,17 +72,21 @@ only a group that came from the cache and had to compile (`group_compile_remaini
 load), or that group would compile again at every launch. Checked on the desktop: the editor builds, a scratch
 project's warm-cache run logs no error and no cache miss, RetroXR's `--editor --quit` is clean. Quest OWED.
 
-**Versions.** Our builds say `4.8.rc.custom_build.<hash>`, so the editor's export templates live in
-`%APPDATA%/Godot/export_templates/4.8.rc/` (copy `~/godot/bin/android_source.zip` and the two APKs there after
-`target=template_release generate_apk=yes`) and `android/.build_version` reads `4.8.rc`. CI uses the official
-RC 3 editor and templates (`4.8.rc3`, from `godotengine/godot-builds`: only stable releases are on
-`godotengine/godot`, and an RC's commit is named in its release notes there) and lays our engine over them as before.
-That pairing holds because the formats an export writes are the RC's own: the pack format is still 4, scripts tokenize the same,
+**4.8-stable** (merged 2026-12-11, `a76bd8e473`): 18 upstream commits on RC 3, no conflict, none touching a file of
+the series (the diff from the tag to the merge is the RC 3 merge's diff from RC 3, line for line). Its Android
+change is `openxrVendorsVersion` 5.2.1 in `config.gradle` (the Android editor's), copied into the local
+`android/build/config.gradle` by hand with `.build_version` rather than reinstalling the shared template.
+
+**Versions.** Our builds say `4.8.stable.custom_build.<hash>` (`4.8.rc` until the stable merge), so the editor's export templates live in
+`%APPDATA%/Godot/export_templates/4.8.stable/` (copy `~/godot/bin/android_source.zip` and the two APKs there after
+`target=template_release generate_apk=yes`) and `android/.build_version` reads `4.8.stable`. CI uses the official
+4.8-stable editor and templates (`4.8.stable`, from `godotengine/godot-builds`) and lays our engine over them as before.
+That pairing holds because the formats an export writes are the release's own: the pack format is still 4, scripts tokenize the same,
 and exports convert text scenes to binary. One thing did: RC 1 saves a text scene with metadata as
 `format=5` and upstream reverted that after RC 1, so a scene saved by the OFFICIAL RC 1 editor can be
-unreadable to ours (RC 2 and RC 3 have the revert). Edit the project only with ours (CLAUDE.md, "Godot binary"). When 4.8 is stable, merge the stable
-release into `retroxr-4.8` (as RC 2 and RC 3 were) and move `GODOT_VERSION` / `GODOT_TEMPLATE_DIR` in both workflows
-with it, so CI and the engine are one version again.
+unreadable to ours (RC 2, RC 3 and stable have the revert). Edit the project only with ours (CLAUDE.md, "Godot binary"). A 4.8.x patch
+release goes the same way: merge its tag into `retroxr-4.8` and move `GODOT_VERSION` / `GODOT_TEMPLATE_DIR` in both
+workflows with it, so CI and the engine stay one version.
 
 The engine was tested before the move on the desktop (145/147 suites, the bedroom identical to 4.7.2 under
 Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
