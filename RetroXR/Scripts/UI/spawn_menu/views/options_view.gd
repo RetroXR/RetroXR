@@ -194,6 +194,55 @@ func show_height_offset(offset: float) -> void:
 		_height_slider.set_value_no_signal(offset)
 	if is_instance_valid(_height_label):
 		_height_label.text = "%+.2f m" % offset
+	_sync_view_apply()
+
+
+## The View sliders that wait for Apply, each [slider, display, applied, commit]:
+## display(v) writes its value label, applied() reads what is in effect, commit(v)
+## puts v in effect.
+var _view_rows: Array = []
+var _view_apply: Button = null
+
+
+func _view_row(slider: HSlider, display: Callable, applied: Callable, commit: Callable) -> void:
+	_view_rows.append([slider, display, applied, commit])
+	slider.value_changed.connect(func(v: float) -> void:
+		display.call(v)
+		_sync_view_apply())
+
+
+## The rows whose slider is off what is in effect (by more than half a step: a
+## [ / ] glide leaves the height between steps). A pinned slider is never pending.
+func _view_pending() -> Array:
+	var out: Array = []
+	for row: Array in _view_rows:
+		var slider := row[0] as HSlider
+		if is_instance_valid(slider) and slider.editable \
+				and absf(slider.value - float((row[2] as Callable).call())) > slider.step * 0.5 + 0.0001:
+			out.append(row)
+	return out
+
+
+func _sync_view_apply() -> void:
+	if is_instance_valid(_view_apply):
+		_view_apply.disabled = _view_pending().is_empty()
+
+
+func _apply_view_rows() -> void:
+	for row: Array in _view_pending():
+		(row[3] as Callable).call((row[0] as HSlider).value)
+	_sync_view_apply()
+
+
+## Back to what is in effect: a move left unapplied is not shown as the setting
+## the next time the page is opened.
+func _revert_view_rows() -> void:
+	for row: Array in _view_pending():
+		var v := float((row[2] as Callable).call())
+		(row[0] as HSlider).set_value_no_signal(v)
+		(row[1] as Callable).call(v)
+	_sync_view_apply()
+
 
 func _platforms() -> Dictionary:
 	return _menu.romm_platforms() if _menu else {}
@@ -235,7 +284,8 @@ func _build() -> void:
 	# whenever the page comes into view.
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
-			_refresh_support_rows())
+			_refresh_support_rows()
+			_revert_view_rows())
 	_refresh_support_rows.call_deferred()
 
 
@@ -429,12 +479,13 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		fov_slider.value = AppPrefs.desktop_fov
 		fov_val.text = "%d°" % int(AppPrefs.desktop_fov)
 
-		fov_slider.value_changed.connect(func(v: float) -> void:
-			fov_val.text = "%d°" % int(v)
-			AppPrefs.desktop_fov = v
-			AppPrefs.save_prefs()
-			fov_changed.emit(v)
-		)
+		_view_row(fov_slider,
+			func(v: float) -> void: fov_val.text = "%d°" % int(v),
+			func() -> float: return AppPrefs.desktop_fov,
+			func(v: float) -> void:
+				AppPrefs.desktop_fov = v
+				AppPrefs.save_prefs()
+				fov_changed.emit(v))
 
 		# Zoom (desktop only): 1.00x is the Field of View above exactly; more shows
 		# everything closer. Saved by QualityManager.
@@ -444,10 +495,10 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		var zoom_val: Label = zoom_row[1]
 		zoom_slider.value = QualityManager.zoom
 		zoom_val.text = "%.2f×" % QualityManager.zoom
-		zoom_slider.value_changed.connect(func(v: float) -> void:
-			zoom_val.text = "%.2f×" % v
-			zoom_changed.emit(v)
-		)
+		_view_row(zoom_slider,
+			func(v: float) -> void: zoom_val.text = "%.2f×" % v,
+			func() -> float: return QualityManager.zoom,
+			func(v: float) -> void: zoom_changed.emit(v))
 
 		# Mouse sensitivity (desktop only): how far the view turns per pixel of
 		# mouse-look. Saved; read by the turn provider on every motion event.
@@ -482,12 +533,13 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 
 	_height_slider = ho_slider
 	_height_label = ho_val
-	ho_slider.value_changed.connect(func(v: float) -> void:
-		ho_val.text = "%+.2f m" % v
-		AppPrefs.height_offset = v
-		AppPrefs.save_prefs()
-		height_offset_changed.emit(v)
-	)
+	_view_row(ho_slider,
+		func(v: float) -> void: ho_val.text = "%+.2f m" % v,
+		func() -> float: return AppPrefs.height_offset,
+		func(v: float) -> void:
+			AppPrefs.height_offset = v
+			AppPrefs.save_prefs()
+			height_offset_changed.emit(v))
 
 	vbox.add_child(HSeparator.new())
 
@@ -504,12 +556,13 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 		ws_slider.value = AppPrefs.world_scale
 		ws_val.text = "%.2f×" % ws_slider.value
 
-		ws_slider.value_changed.connect(func(v: float) -> void:
-			ws_val.text = "%.2f×" % v
-			AppPrefs.world_scale = v
-			AppPrefs.save_prefs()
-			world_scale_changed.emit(v)
-		)
+		_view_row(ws_slider,
+			func(v: float) -> void: ws_val.text = "%.2f×" % v,
+			func() -> float: return AppPrefs.world_scale,
+			func(v: float) -> void:
+				AppPrefs.world_scale = v
+				AppPrefs.save_prefs()
+				world_scale_changed.emit(v))
 
 		# Passthrough pins the scale to 1.0 so the virtual room stays registered
 		# with the real one. Shown as such rather than left live and inert; set
@@ -522,6 +575,23 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 
 		# Inside the guard too, or hiding the slider leaves two rules stacked.
 		vbox.add_child(HSeparator.new())
+
+	# The sliders above only show a value; Apply puts them on the view.
+	var apply := Button.new()
+	apply.name = "ApplyView"
+	apply.text = "Apply"
+	apply.theme_type_variation = &"PrimaryButton"
+	apply.focus_mode = Control.FOCUS_NONE
+	apply.custom_minimum_size = Vector2(0, 52)
+	apply.add_theme_font_size_override("font_size", MenuStyle.MENU_NAME_SIZE)
+	apply.disabled = true
+	MenuSettingGrid.mark(apply)
+	apply.pressed.connect(_apply_view_rows)
+	vbox.add_child(apply)
+	vbox.add_child(MenuStyle.hint(("Height Offset and World Scale" if MenuStyle.is_vr_mode()
+		else "Field of View, Zoom and Height Offset") + " change when you press Apply."))
+	_view_apply = apply
+	vbox.add_child(HSeparator.new())
 
 	MenuStyle.section(vbox, "Saving")
 	# Auto-save scene on switch option

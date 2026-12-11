@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 332
+const EXPECTED_CASES := 336
 
 var _stage: Control = null
 
@@ -1610,6 +1610,23 @@ func _group_rebuild() -> void:
 	var drop := options.find_child("MenuThemePick", true, false) as VRDropdown
 	_ok(apply != null and not apply.visible, "rebuild/Apply Theme is out of sight while the theme is the one worn")
 	_ok(drop != null, "rebuild/the theme dropdown is on the General page")
+	# The View sliders wait for their Apply button.
+	var view_apply := options.find_child("ApplyView", true, false) as Button
+	var ho := options._height_slider
+	_ok(view_apply != null and view_apply.disabled, "view/Apply is idle while nothing is moved")
+	if view_apply != null and ho != null:
+		var before := AppPrefs.height_offset
+		var want := before + 0.1 if before + 0.1 <= AppPrefs.HEIGHT_OFFSET_MAX else before - 0.1
+		ho.value = want
+		_ok(is_equal_approx(AppPrefs.height_offset, before) and not view_apply.disabled,
+			"view/a moved Height Offset is not in effect until Apply")
+		options._revert_view_rows()
+		_ok(absf(ho.value - before) < 0.006 and view_apply.disabled, "view/reopening drops an unapplied move")
+		ho.value = want
+		view_apply.pressed.emit()
+		_ok(absf(AppPrefs.height_offset - want) < 0.006 and view_apply.disabled, "view/Apply puts it in effect")
+		ho.value = before
+		view_apply.pressed.emit()
 	# The servers share one chip, Connectors, over a page each (it was RomM beside
 	# a Media page of Kavita and Komga, on a crowded row).
 	var option_bars := options.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is ChipBar)
