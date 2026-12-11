@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 646
+const EXPECTED_CASES := 651
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -43,6 +43,8 @@ func _ready() -> void:
 		await _group_reach()
 	if _want("front"):
 		await _group_front()
+	if _want("laser"):
+		await _group_laser()
 	if _want("label"):
 		_group_label()
 	if _want("drives"):
@@ -1078,3 +1080,25 @@ func _group_roundtrip() -> void:
 	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
 	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
+
+
+# ── laser/ ────────────────────────────────────────────────────────────────────
+
+## The VR beam (XRToolsFunctionPickup) takes what a snap zone holds, as the hand's reach does: the case's side panel was "never lit".
+func _group_laser() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	var zone := m.panel_zone()
+	var panel := zone.picked_up_object as XRToolsPickable
+	_ok(panel != null and panel.is_picked_up(), "laser/the side panel is seated in its zone")
+	var ctrl := XRController3D.new()
+	add_child(ctrl)
+	_spawned.append(ctrl)
+	var pickup := load("res://addons/godot-xr-tools/functions/function_pickup.tscn").instantiate() as XRToolsFunctionPickup
+	ctrl.add_child(pickup)
+	await _wait(3)
+	_ok(pickup._seated_in_open_zone(panel), "laser/a seated panel is reachable by the beam")
+	pickup._start_ray_grab(panel)
+	_ok(not is_instance_valid(zone.picked_up_object), "laser/the beam takes it out of its zone, which no longer believes it holds it")
+	_eq(pickup._ray_grab_object, panel, "laser/and holds it")
+	_ok(not pickup._seated_in_open_zone(panel), "laser/held by the beam it is no longer 'seated'")
