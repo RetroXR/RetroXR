@@ -159,8 +159,19 @@ func _apply_label_art() -> void:
 		_show_label_art(MediaDimensions.load_label_texture(systemid, rom_path, for_picture))
 		return
 	var paths := MediaDimensions.media_image_paths(systemid, rom_path, "label")
+	# No disc scan of its own: the game's cover, cut to its middle square, as an album's cover is its CD's face
+	# (AudioDisc, the same loader and the same print radius), and where there is no cover either RetroXR's own face
+	# with the game's name (MediaLabelPainter.cd, the one an album with no picture wears). A Wii keeps its own template.
+	var from_cover := false
 	if paths.is_empty():
-		_show_label_art(null)
+		var cover := MediaDimensions.cover_for_label(systemid, rom_path)
+		if not cover.is_empty():
+			paths = PackedStringArray([cover])
+			from_cover = true
+			if not for_picture:
+				print("[Disc] %s: no disc scan, its cover %s is the label" % [rom_path.get_file(), cover.get_file()])
+	if paths.is_empty():
+		_paint_missing_label()
 		return
 	var lbl := get_node_or_null("GameLabel") as Label3D
 	if lbl and lbl.visible:
@@ -173,7 +184,33 @@ func _apply_label_art() -> void:
 		_label_loader.kind = "media:label"
 		_label_loader.art_ready.connect(func(_slot: StringName, tex: Texture2D) -> void: _show_label_art(tex))
 		add_child(_label_loader)
+	_label_loader.square = from_cover
+	_label_print_from = AudioDisc.PRINT_FROM if from_cover else 0.0
 	_label_loader.request({&"label": paths[0]})
+
+
+## Where the print starts, metres from the centre: 0 for a scan (its own alpha carries the hole), the audio CD's band for a
+## cover or a drawn face, which are opaque to the middle.
+var _label_print_from := 0.0
+var _paint_token := 0
+
+
+## RetroXR's face for a disc with neither scan nor cover, drawn with the game's name; none for a Wii (its own template
+## in _show_label_art) or a game with no name, where the floating title stands in.
+func _paint_missing_label() -> void:
+	if systemid == "wii" or game_label.is_empty():
+		_show_label_art(null)
+		return
+	_paint_token += 1
+	var token := _paint_token
+	var face := await MediaLabelPainter.cd(self, game_label, "")
+	if not is_instance_valid(self) or token != _paint_token:
+		return
+	if face == null:
+		_show_label_art(null)
+		return
+	_label_print_from = AudioDisc.PRINT_FROM
+	_show_label_art(face)
 
 
 # _label_loader and _title_waits are RetroCartridge's (a cartridge's label decodes the same way): the title is hidden
@@ -205,6 +242,7 @@ func _set_label_tex(tex: Texture2D) -> void:
 	if mat == null:
 		return
 	mat.set_shader_parameter("label_tex", tex)
+	mat.set_shader_parameter("label_r_in", _label_print_from if tex != null else 0.0)
 
 
 ## The world basis this disc had when the hand let go of it. A bay cannot read

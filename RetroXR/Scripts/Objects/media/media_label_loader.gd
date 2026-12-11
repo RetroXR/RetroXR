@@ -11,6 +11,8 @@ signal art_ready(slot: StringName, texture: Texture2D)
 
 ## Cut each picture to its middle square (the record's round label).
 var square := false
+## Cut each picture down to a band of this width over height first (a floppy's label from a cover), 0 = whole.
+var crop_aspect := 0.0
 ## For a medium built for the menu (RetroCartridge.for_picture): each picture is
 ## kept at a tile's size. Every picture is shared and compressed (MediaArtCache).
 var picture := false
@@ -69,12 +71,15 @@ func _step(key: StringName, slot: Slot) -> void:
 		art_ready.emit(key, null)
 		return
 	# The same picture already made, by another medium of the same game or its tile: that one texture.
-	var art_key := MediaArtCache.key_of(kind, [slot.path], "square" if square else "")
+	var cut := "square" if square else ""
+	if crop_aspect > 0.0:
+		cut = "band%.2f" % crop_aspect
+	var art_key := MediaArtCache.key_of(kind, [slot.path], cut)
 	var have := MediaArtCache.find(art_key, picture)
 	if have != null:
 		art_ready.emit(key, have)
 		return
-	slot.job = {"path": slot.path, "square": square, "key": art_key}
+	slot.job = {"path": slot.path, "square": square, "crop_aspect": crop_aspect, "key": art_key}
 	var job := slot.job
 	var small := picture
 	slot.task = WorkerThreadPool.add_task(func() -> void:
