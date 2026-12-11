@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 114
+const EXPECTED_CASES := 172
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -29,6 +29,8 @@ func _ready() -> void:
 	_group_crash()
 	_group_link()
 	_group_volume()
+	await _group_images()
+	_group_move()
 	await _group_storage()
 	_clean(SCRATCH)
 	for n in _spawned:
@@ -134,6 +136,7 @@ func _group_volume() -> void:
 	# The part: with the automatic label on (the default) the sticker follows the guest; a name written by hand switches it off and stays.
 	var part := PART_SCENE.instantiate() as PcPart
 	part.part_id = "hdd_disk"
+	part.disks_dir_override = d["disks"] as String
 	add_child(part)
 	_spawned.append(part)
 	_ok(part.disk_label_auto, "volume/the automatic label is on by default")
@@ -150,15 +153,15 @@ func _group_volume() -> void:
 	_eq(part.disk_volume, "GAMES", "volume/the guest's label is still recorded")
 	# The switch in the menu: On puts the guest's label back; Off keeps what is there.
 	var rows: Array = part.options_choices()
-	_eq(rows.size(), 1, "volume/the disk's menu has the switch")
-	_eq(int((rows[0] as Dictionary)["selected"]), 1, "volume/showing Off")
-	part.options_choose(0, 0)
+	_eq(str((rows[rows.size() - 1] as Dictionary)["caption"]), "Label from the operating system", "volume/the disk's menu has the switch (last row)")
+	_eq(int((rows[rows.size() - 1] as Dictionary)["selected"]), 1, "volume/showing Off")
+	part.options_choose(part.options_choices().size() - 1, 0)
 	_ok(part.disk_label_auto, "volume/On is on again")
 	_eq(part.disk_title(), "GAMES", "volume/and the sticker takes the guest's label at once")
-	part.options_choose(0, 1)
+	part.options_choose(part.options_choices().size() - 1, 1)
 	_ok(not part.disk_label_auto and part.disk_title() == "GAMES", "volume/Off keeps the sticker as it is")
 	# A disk file home in the disks folder is read by the part itself (no need for a run's stop or the menu): the label follows on its own.
-	_eq(part.options_choices().size(), 1, "volume/still one row")
+	_ok(part.options_choices().size() >= 1, "volume/still the rows")
 	var other := PART_SCENE.instantiate() as PcPart
 	other.part_id = "drive_cd"
 	add_child(other)
@@ -178,9 +181,175 @@ func _group_volume() -> void:
 	_poke(own, root_at, _label_entry("RENAMED"))
 	_ok(synced.sync_volume_label(true), "volume/a renamed volume is read when the file is written")
 	_eq(synced.disk_title(), "RENAMED", "volume/and the sticker follows")
-	synced.options_choose(0, 1)
+	synced.options_choose(synced.options_choices().size() - 1, 1)
 	_poke(own, root_at, _label_entry("IGNORED"))
 	_ok(not synced.sync_volume_label(true) and synced.disk_title() == "RENAMED", "volume/with the switch off the file is not read")
+
+
+# ── images/ ───────────────────────────────────────────────────────────────────
+
+func _group_images() -> void:
+	var d := _dirs("images")
+	var disks := d["disks"] as String
+	for id: String in ["aaaaaaaa", "bbbbbbbb", "cccccccc"]:
+		_ok(PcBlankDisk.create(PcDisks.disk_path(disks, id), 16), "images/image %s is made" % id)
+	_put(disks.path_join("Windows 98 copy.vhd"), "not ours")
+	_put(disks.path_join("notes.txt"), "no")
+	_eq(PcDisks.unclaimed(disks, ["aaaaaaaa"]), PackedStringArray(["Windows 98 copy.vhd", "bbbbbbbb.vhd", "cccccccc.vhd"]),
+		"images/the unclaimed ones: the id-named images no disk holds, and any other .vhd")
+	var inv := PcDisks.inventory(disks, {"aaaaaaaa": ["WINDOWS 98"]})
+	_eq(inv.size(), 4, "images/the inventory lists every .vhd, ours or not")
+	var by_file: Dictionary = {}
+	for e: Variant in inv:
+		by_file[(e as Dictionary)["file"]] = e
+	_eq((by_file["aaaaaaaa.vhd"] as Dictionary)["holders"], ["WINDOWS 98"], "images/an image names the disk holding it")
+	_eq((by_file["bbbbbbbb.vhd"] as Dictionary)["holders"], [], "images/and an unheld one none")
+	_eq((by_file["Windows 98 copy.vhd"] as Dictionary)["id"], "", "images/a file not named like ours has no id (it cannot be given to a disk)")
+	_ok(int((by_file["aaaaaaaa.vhd"] as Dictionary)["bytes"]) > 0, "images/with its size")
+	# Removal: one .vhd of the folder, nothing else.
+	_ok(not PcDisks.remove_image(disks, "../escape.vhd"), "images/a path outside the folder is refused")
+	_ok(not PcDisks.remove_image(disks, "notes.txt"), "images/a file that is no image is refused")
+	_ok(FileAccess.file_exists(disks.path_join("notes.txt")), "images/and stays")
+	_ok(PcDisks.remove_image(disks, "cccccccc.vhd") and not FileAccess.file_exists(disks.path_join("cccccccc.vhd")), "images/an image is removed")
+	_ok(not PcDisks.remove_image(disks, "cccccccc.vhd"), "images/one that is not there says so")
+	# A disk is given an image.
+	var part := PART_SCENE.instantiate() as PcPart
+	part.part_id = "hdd_disk"
+	part.disk_id = "aaaaaaaa"
+	part.disks_dir_override = disks
+	add_child(part)
+	_spawned.append(part)
+	_ok(PcBlankDisk.create(PcDisks.disk_path(disks, "dddddddd"), 16), "images/another disk's image is there")
+	var other := PART_SCENE.instantiate() as PcPart
+	other.part_id = "hdd_disk"
+	other.disk_id = "dddddddd"
+	other.disks_dir_override = disks
+	add_child(other)
+	_spawned.append(other)
+	_eq(part.unclaimed_images().size(), 2, "images/a disk is offered the images no disk of the room holds")
+	_eq(str((part.unclaimed_images()[1] as Dictionary)["file"]), "bbbbbbbb.vhd", "images/an id-named one")
+	_eq(str((part.unclaimed_images()[0] as Dictionary)["id"]), "", "images/and a file with a name of its own")
+	var rows: Array = part.options_choices()
+	_eq(str((rows[0] as Dictionary)["caption"]), "Disk image", "images/its menu has the image row first")
+	_ok(not part.associate_image("aaaaaaaa.vhd"), "images/its own image is not 'associated'")
+	_ok(not part.associate_image("dddddddd.vhd"), "images/an image another disk holds is refused")
+	_ok(not part.associate_image("eeeeeeee.vhd"), "images/and one that is not there")
+	part.options_choose(0, 2)
+	_eq(part.disk_id, "bbbbbbbb", "images/picking it in the menu gives the disk that image")
+	_ok(FileAccess.file_exists(PcDisks.disk_path(disks, "aaaaaaaa")), "images/the old image is kept")
+	part._images_at = -100.0
+	var offered: Array = part.unclaimed_images().map(func(e: Dictionary) -> String: return str(e["file"]))
+	_ok(offered.has("aaaaaaaa.vhd"), "images/and is offered in its turn")
+	# A file with a name of its own (a core's VHD, or one copied from elsewhere) is RENAMED to a new id, never copied.
+	var foreign_bytes := FileAccess.get_file_as_bytes(disks.path_join("Windows 98 copy.vhd"))
+	var idx := offered.find("Windows 98 copy.vhd")
+	part.options_choose(0, idx + 1)
+	_ok(PcDisks.is_valid_id(part.disk_id) and part.disk_id != "bbbbbbbb" and part.disk_id != "aaaaaaaa", "images/a file with a name of its own gets a new id (%s)" % part.disk_id)
+	_ok(FileAccess.file_exists(PcDisks.disk_path(disks, part.disk_id)) and not FileAccess.file_exists(disks.path_join("Windows 98 copy.vhd")),
+		"images/by a rename: the new name is there, the old one is not")
+	_eq(FileAccess.get_file_as_bytes(PcDisks.disk_path(disks, part.disk_id)), foreign_bytes, "images/with the very same bytes")
+	_eq(part.disk_title(), "WINDOWS 98 COP", "images/and the sticker (14 characters) shows its name while the system gives none")
+	var held_name := PcDisks.disk_path(disks, "ffffffff")
+	_put(disks.path_join("Other.vhd"), "x")
+	_put(held_name, "taken")
+	_eq(PcDisks.adopt_file(disks, "../Other.vhd"), "", "images/a path is refused")
+	_eq(PcDisks.adopt_file(disks, "gone.vhd"), "", "images/and a file that is not there")
+	_eq(PcDisks.adopt_file(disks, "ffffffff.vhd"), "ffffffff", "images/a file named like ours keeps its name")
+	# The page.
+	var dlg := PcDiskImagesDialog.create()
+	dlg.disks_dir_override = disks
+	add_child(dlg)
+	await get_tree().process_frame
+	var vhds := Array(DirAccess.get_files_at(disks)).filter(func(f: String) -> bool: return f.get_extension() == "vhd").size()
+	_eq(dlg._list.get_child_count(), vhds, "images/the page has a row for each image (%d)" % dlg._list.get_child_count())
+	var del := dlg._list.get_child(0).find_child("Delete", true, false) as Button
+	var glyph := del.text
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(del.text != glyph and FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/the first tap arms the can (a warning) and removes nothing")
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/a second tap in the same instant is the viewport's double click, not a decision")
+	dlg._armed_at -= 400
+	dlg._on_delete("aaaaaaaa.vhd", del)
+	_ok(not FileAccess.file_exists(disks.path_join("aaaaaaaa.vhd")), "images/the second tap removes it")
+	_eq(dlg._list.get_child_count(), vhds - 1, "images/and the page loses its row")
+	dlg._on_delete("bbbbbbbb.vhd", dlg._list.get_child(1).find_child("Delete", true, false) as Button)
+	dlg._armed = ""
+	_ok(FileAccess.file_exists(disks.path_join("bbbbbbbb.vhd")), "images/a tap whose arming lapsed removes nothing")
+	dlg.queue_free()
+	# The disk's menu draws the image row as a combo and the label row as a switch (the object's page, not a row of buttons).
+	var menu_rows: Array = part.options_choices()
+	_eq(str((menu_rows[0] as Dictionary).get("kind", "")), "dropdown", "images/the image row is a combo list")
+	_eq(str((menu_rows[menu_rows.size() - 1] as Dictionary).get("kind", "")), "toggle", "images/the label row is a switch")
+	var ui := ObjectOptions2D.new()
+	add_child(ui)
+	var said: Array = []
+	ui.choice_made.connect(func(row: int, item: int) -> void: said.append([row, item]))
+	ui.set_choices(menu_rows)
+	var drops := ui.find_children("*", "VRDropdown", true, false)
+	var switches := ui.find_children("*", "VRToggle", true, false)
+	_eq(drops.size(), 1, "images/the page has one combo")
+	_eq(switches.size(), 1, "images/and one switch")
+	if drops.size() == 1:
+		(drops[0] as VRDropdown).item_selected.emit(2)
+		_eq(said, [[0, 2]], "images/picking a list entry says its row and item")
+	if switches.size() == 1:
+		var sw := switches[0] as VRToggle
+		var was := sw.button_pressed
+		said.clear()
+		sw.toggled.emit(not was)
+		_eq(said, [[menu_rows.size() - 1, 1 if was else 0]], "images/the switch says item 0 for On and 1 for Off")
+	ui.free()
+
+
+# ── move/ ─────────────────────────────────────────────────────────────────────
+
+## A move across filesystems (a Quest: the data root on /sdcard, the core's folder internal) is a copy, a size check and a removal.
+func _group_move() -> void:
+	var d := _dirs("move")
+	var a := (d["disks"] as String)
+	var b := (d["sys"] as String)
+	DirAccess.make_dir_recursive_absolute(a)
+	DirAccess.make_dir_recursive_absolute(b)
+	var big := PackedByteArray()
+	big.resize(PcDisks.COPY_BLOCK * 2 + 12345)
+	for i in range(0, big.size(), 4093):
+		big[i] = (i / 4093) % 251
+	var src := a.path_join("x.vhd")
+	var f := FileAccess.open(src, FileAccess.WRITE)
+	f.store_buffer(big)
+	f.close()
+	var to := b.path_join("y.vhd")
+	_eq(PcDisks.move_file(src, to, true), OK, "move/a copy-only move succeeds")
+	_eq(FileAccess.get_file_as_bytes(to), big, "move/with every byte, over three blocks")
+	_ok(not FileAccess.file_exists(src), "move/and the original is gone")
+	_ok(not FileAccess.file_exists(to + ".part"), "move/no partial file is left behind")
+	_eq(PcDisks.move_file(src, b.path_join("z.vhd"), true), ERR_FILE_NOT_FOUND, "move/a missing source is an error, nothing is made")
+	var other := a.path_join("w.vhd")
+	_put(other, "w")
+	_eq(PcDisks.move_file(other, to, true), ERR_ALREADY_EXISTS, "move/an existing target is never overwritten")
+	_ok(FileAccess.file_exists(other) and FileAccess.get_file_as_bytes(to) == big, "move/and both files stay as they were")
+	# A file somebody holds open: Windows will not rename it, and it is not copied either. Elsewhere an open file moves like any other.
+	var windows := OS.get_name() == "Windows"
+	for copy_only: bool in [false, true]:
+		var busy := a.path_join("held%d.vhd" % int(copy_only))
+		var busy_to := b.path_join("held%d.vhd" % int(copy_only))
+		_put(busy, "held")
+		var holder := FileAccess.open(busy, FileAccess.READ)
+		_eq(PcDisks.move_file(busy, busy_to, copy_only), ERR_BUSY if windows else OK, "move/a file held open is not moved on Windows (copy %s)" % copy_only)
+		_ok(FileAccess.file_exists(busy) == windows and FileAccess.file_exists(busy_to) != windows and not FileAccess.file_exists(busy_to + ".part"),
+			"move/and is in one place only (copy %s)" % copy_only)
+		holder.close()
+	# The same move through the lifecycle: a disk staged and brought home by copy comes back whole.
+	var ids := ["abcdef01"]
+	_put(PcDisks.disk_path(a, "abcdef01"), "disk-bytes")
+	PcDisks.copy_only_moves = true
+	var manifest := PcDisks.stage(b, a, ids)
+	_ok((manifest["staged"] as Array).size() == 1 and FileAccess.file_exists(b.path_join(PcDisks.stage_name("abcdef01"))) and not FileAccess.file_exists(PcDisks.disk_path(a, "abcdef01")),
+		"move/staging a disk across filesystems puts it in the core's folder")
+	var back := PcDisks.restore(b, a, manifest)
+	PcDisks.copy_only_moves = false
+	_eq(back["back"], ["abcdef01"], "move/and it comes home across them")
+	_eq(FileAccess.get_file_as_bytes(PcDisks.disk_path(a, "abcdef01")).get_string_from_utf8(), "disk-bytes", "move/with its bytes")
 
 
 # ── ids/ ──────────────────────────────────────────────────────────────────────

@@ -265,20 +265,128 @@ func options_set_text(row: int, text: String) -> void:
 		set_disk_label(text)
 
 
+## Every disk id some PcPart in the room holds (this one included).
+func _claimed_ids() -> Array:
+	var out: Array = []
+	for node: Node in get_tree().get_nodes_in_group(GROUP):
+		var other := node as PcPart
+		if other != null and not other.disk_id.is_empty():
+			out.append(other.disk_id)
+	return out
+
+
+func _disks_folder() -> String:
+	return disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+
+
+const IMAGE_ROWS_MAX := 6
+const IMAGE_LIST_SEC := 1.5
+var _images: Array = []
+var _images_at := -100.0
+
+
+## The images no disk of this room holds, the list at most IMAGE_LIST_SEC old: [{file, id, text}] (id "" for a file not named like
+## ours; text: its name, size and the guest's label).
+func unclaimed_images() -> Array:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _images_at < IMAGE_LIST_SEC:
+		return _images
+	_images_at = now
+	_images = []
+	if not is_inside_tree():
+		return _images
+	var dir := _disks_folder()
+	for file: String in PcDisks.unclaimed(dir, _claimed_ids()):
+		if _images.size() >= IMAGE_ROWS_MAX:
+			break
+		var path := dir.path_join(file)
+		var text := "%s  %s" % [file.get_basename(), PcDisks.size_text(PcDisks.virtual_size(path))]
+		var volume := PcVolumeLabel.read(path)
+		if not volume.is_empty():
+			text += "  " + volume
+		var own := file.get_basename()
+		_images.append({"file": file, "id": own if PcDisks.is_valid_id(own) and file == "%s.vhd" % own else "", "text": text})
+	return _images
+
+
+## Is a machine this disk is seated in running? Its image is lent to the core then, and the disk stays as it is.
+func _machine_running() -> bool:
+	for node: Node in get_tree().get_nodes_in_group("spawned"):
+		var sys := node as RetroSystem
+		if sys == null or not sys.is_powered_on:
+			continue
+		var model := sys.get_model()
+		if model != null and model.has_method("hdd_parts") and (model.call("hdd_parts") as Array).has(self):
+			return true
+	return false
+
+
+## Give this disk an image no other disk holds, by file name in the disks folder. A file named like ours keeps its name; any other is
+## renamed (moved, never copied) to a new id of this disk's. The disk's OWN image is not touched: it stays in the folder and is offered
+## the same way from then on. Refused (logged) while the machine runs, for an image another disk holds, or one that is not there.
+func associate_image(file: String) -> bool:
+	if _kind != "hdd" or file.is_empty():
+		return false
+	if _machine_running():
+		push_warning("[PcDisk] %s: the machine is running; the disk image is not changed" % name)
+		return false
+	var own := file.get_basename()
+	var named_like_ours := PcDisks.is_valid_id(own) and file == "%s.vhd" % own
+	if named_like_ours and own == disk_id:
+		return false
+	if named_like_ours and _claimed_ids().has(own):
+		push_warning("[PcDisk] %s: image %s belongs to another disk of this room" % [name, file])
+		return false
+	var id := PcDisks.adopt_file(_disks_folder(), file, _claimed_ids())
+	if id.is_empty():
+		return false
+	print("[PcDisk] %s: disk image %s -> %s (the old one stays in the disks folder)" % [name, disk_id, id])
+	disk_id = id
+	_label_mtime = 0
+	_images_at = -100.0
+	# The sticker follows the new image: its own name while the automatic label is on; a foreign file with no name inside shows its file name.
+	if disk_label_auto:
+		disk_volume = ""
+		if not sync_volume_label(true) and not named_like_ours:
+			_write_label(PcDisks.clean_label(own))
+	refresh_disk_label()
+	return true
+
+
 ## The switch: the sticker follows the operating system's label (On, the default) or keeps what the player wrote (Off).
 func options_choices() -> Array:
 	if _kind != "hdd":
 		return []
-	return [{
+	var rows: Array = []
+	# Which image this disk is: its own (the first, down) or one of the images no disk of the room holds.
+	var images := unclaimed_images()
+	if not images.is_empty():
+		var items: Array = ["This disk's own image"]
+		for img: Variant in images:
+			items.append(str((img as Dictionary)["text"]))
+		rows.append({"caption": "Disk image", "kind": "dropdown", "items": items, "selected": 0,
+			"note": "Images no disk in this room holds (copied in, or left by a disk taken out). Pick one to put its system on this disk: a file not named like ours is renamed, never copied. The old image is kept and can be picked again."})
+	rows.append({
 		"caption": "Label from the operating system",
+		"kind": "toggle",
 		"items": ["On", "Off"],
 		"selected": 0 if disk_label_auto else 1,
 		"note": "On: the sticker takes the name Windows or DOS gives the disk. Off: it keeps what you write. The size is always shown.",
-	}]
+	})
+	return rows
 
 
 func options_choose(row: int, item: int) -> void:
-	if _kind != "hdd" or row != 0:
+	if _kind != "hdd":
+		return
+	var images := unclaimed_images()
+	if not images.is_empty():
+		if row == 0:
+			if item >= 1 and item <= images.size():
+				associate_image(str((images[item - 1] as Dictionary)["file"]))
+			return
+		row -= 1
+	if row != 0:
 		return
 	var on := item == 0
 	if on == disk_label_auto:

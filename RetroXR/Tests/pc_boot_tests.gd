@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 127
+const EXPECTED_CASES := 137
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -27,6 +27,7 @@ func _ready() -> void:
 	await _group_second()
 	await _group_lent()
 	await _group_menu()
+	await _group_reset()
 	_clean()
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -586,3 +587,50 @@ func _cartridge(path: String) -> RetroCartridge:
 	add_child(cart)
 	_spawned.append(cart)
 	return cart
+
+
+# ── reset/ ────────────────────────────────────────────────────────────────────
+
+## The reset key of a computer built from parts is a power cycle: off and on again when it runs, nothing when it is off.
+func _group_reset() -> void:
+	var d := _dir("reset")
+	var pc := await _machine("dos_pc")
+	var model := pc.get_model() as RetroSystemModelPCModular
+	model.disks_dir_override = d
+	model.stub_override = PcBoot.stub_path(d)
+	model.hdd_parts()[0].disk_id = "5e1f00aa"
+	_file(PcDisks.disk_path(d, "5e1f00aa"), 8 * MIB)
+	var starts := [0]
+	pc.core_start_stand_in = func() -> void: starts[0] += 1
+	var key := pc.get_node("ResetButton") as VRButton
+	key.button_pressed.emit()
+	await get_tree().create_timer(RetroSystem.POWER_CYCLE_GAP_SEC + 0.6).timeout
+	_ok(starts[0] == 0 and not pc.is_powered_on, "reset/a press with the machine off does nothing")
+	await pc.power_on()
+	_ok(pc.is_powered_on and starts[0] == 1, "reset/the machine is on after its power key")
+	key.button_pressed.emit()
+	await get_tree().process_frame
+	_ok(not pc.is_powered_on, "reset/a press while it runs switches it off at once")
+	key.button_pressed.emit()
+	await get_tree().create_timer(RetroSystem.POWER_CYCLE_GAP_SEC + 0.8).timeout
+	_ok(pc.is_powered_on and starts[0] == 2, "reset/and on again after the pause, a whole new start (%d)" % starts[0])
+	# The core has not let go of the disk yet: a start now would find no system on it, so none is made until the disk is home.
+	var root := _dir("reset_root")
+	var st := pc.pc_disk_storage()
+	st.disks_dir_override = d
+	st.core_root_override = root
+	st.save_dir_override = root.path_join("save/dosbox_pure")
+	DirAccess.make_dir_recursive_absolute(root.path_join("system/dosbox_pure"))
+	st.stage_for_run(root, "dosbox_pure")
+	_ok(st.is_holding_files(), "reset/the running machine has its disk in the core's folder")
+	PcDisks.held_moves = true
+	key.button_pressed.emit()
+	await get_tree().create_timer(RetroSystem.POWER_CYCLE_GAP_SEC + 0.8).timeout
+	_ok(not pc.is_powered_on and starts[0] == 2, "reset/the power cycle waits while the core holds the disk")
+	await pc.power_on()
+	_ok(not pc.is_powered_on and starts[0] == 2, "reset/and the power key does not start it without its system either")
+	PcDisks.held_moves = false
+	await get_tree().create_timer(RetroSystem.POWER_CYCLE_POLL_SEC + 0.8).timeout
+	_ok(pc.is_powered_on and starts[0] == 3, "reset/once the disk is let go the machine comes on (%d)" % starts[0])
+	_eq(pc.rom_path, PcBoot.stub_path(d), "reset/and boots the operating system on it")
+	_ok(pc.get_model().reset_is_power_cycle(), "reset/it is the model that says the key is a power cycle")
