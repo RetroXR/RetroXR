@@ -507,3 +507,13 @@ A label set in the guest (Windows' Properties on D:, DOS `LABEL`) is read out of
 (`PcPart.note_volume_label`; the last one read is saved as `disk_volume`), so a name the player typed by hand stays until the guest renames the
 volume again. FAT32's root is read from its first cluster only. `pc_disk_tests volume/`, `storage/`. Not yet seen against a real Windows 98
 rename (the suite writes the entry the way DOS does).
+
+## What DOSBox Pure takes as a floppy (2026-12-11, read from its source)
+
+In the disk-control list the core mounts a medium by EXTENSION (`dosbox_pure_libretro.cpp`, the mount function): **IMG, IMA, VHD, JRC are disks**;
+ZIP / DOSZ / DOSC are game archives mounted as a DOS-level FOLDER drive (letter D when the name gives none, refused silently when D is
+taken, and never a disk the guest could read); anything else is tried as a CD image. So: a `.dosz` in the floppy drive is not a floppy, and a
+`.flp` / `.vfd` dump (the Windows 3.1 set's) is only mounted under an `.img` name. `PcDrives.core_path` lays a `.flp`/`.vfd` out as an `.img`
+copy in `<core temp>/RetroXR Floppies/` (never one of the player's files; refreshed when the bytes differ), and `System._toast_not_a_disk`
+says so when an archive is put in the floppy drive. `pc_modular_tests floppy/`. NOT verified: a floppy read from inside a booted Windows 98
+(the suite checks what the core is given, not what the guest sees); try an `.img` first.

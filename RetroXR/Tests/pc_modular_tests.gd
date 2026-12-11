@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 607
+const EXPECTED_CASES := 613
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -247,6 +247,31 @@ func _group_drives_pure() -> void:
 	d.change(PcDrives.CD, gone, rec)
 	_eq(rec.calls.back(), [PcDrives.CD, ""], "drives/a missing one replacing it takes the old disc out and puts nothing in")
 	DirAccess.remove_absolute(real)
+	# A floppy dump under another name (.flp, a Windows 3.1 set's) is the same bytes as an .img, which is the only name DOSBox Pure
+	# mounts as a disk: the core is given it under that name, from the core's temp folder, and the player's file stays as it was.
+	var stage := OS.get_temp_dir().path_join("retroxr_pc_floppy_stage")
+	var flp := OS.get_temp_dir().path_join("retroxr_pc_svga.flp")
+	var ff := FileAccess.open(flp, FileAccess.WRITE)
+	ff.store_buffer(PackedByteArray([1, 2, 3, 4, 5]))
+	ff.close()
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.stage_dir = stage
+	_ok(d.change(PcDrives.FLOPPY, flp, rec), "floppy/a .flp dump goes into the floppy drive")
+	_eq(rec.calls, [[PcDrives.FLOPPY, "retroxr_pc_svga.img"]], "floppy/under the name .img, the one the core mounts as a disk")
+	_eq(FileAccess.get_file_as_bytes(stage.path_join("retroxr_pc_svga.img")), PackedByteArray([1, 2, 3, 4, 5]), "floppy/with the dump's own bytes")
+	_ok(FileAccess.file_exists(flp), "floppy/and the player's file stays where it was")
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.must_exist = false
+	d.stage_dir = stage
+	d.change(PcDrives.FLOPPY, "/x/Boot.img", rec)
+	d.change(PcDrives.CD, "/x/Disc.flp", rec)
+	_eq(rec.calls, [[PcDrives.FLOPPY, "Boot.img"], [PcDrives.CD, "Disc.flp"]], "floppy/an .img and anything in the CD drive go through as they are")
+	_ok(PcDrives.is_archive("/x/Jazz Jackrabbit.dosz") and PcDrives.is_archive("/x/Game.ZIP") and not PcDrives.is_archive("/x/Boot.img"), "floppy/a .dosz and a .zip are game archives, an .img is not")
+	DirAccess.remove_absolute(stage.path_join("retroxr_pc_svga.img"))
+	DirAccess.remove_absolute(stage)
+	DirAccess.remove_absolute(flp)
 
 
 ## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.

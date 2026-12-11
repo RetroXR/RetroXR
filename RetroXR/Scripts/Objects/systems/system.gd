@@ -3715,9 +3715,11 @@ func _attach_pc_drives() -> void:
 	for unit in PcDrives.UNITS:
 		paths[unit] = _pc_medium_path(unit)
 	# On an OS boot rom_path is our stub, which no drive holds: both media go into slots.
+	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.start(paths, rom_path, _drive_core())
 	for unit in PcDrives.UNITS:
 		_toast_missing_medium(str(paths[unit]))
+		_toast_not_a_disk(unit, str(paths[unit]))
 
 
 ## A drive's medium changed while the PC runs: its slot in the core follows.
@@ -3725,8 +3727,25 @@ func pc_drive_changed(unit: String) -> void:
 	if not drive_slots_active() or NetworkManager.is_event_applying():
 		return
 	var path := _pc_medium_path(unit)
+	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.change(unit, path, _drive_core())
 	_toast_missing_medium(path)
+	_toast_not_a_disk(unit, path)
+
+
+## Where a floppy dump with another extension is laid out as an .img: the core's own temp folder, beside the boot stub.
+func _floppy_stage_dir() -> String:
+	return PcBoot.stub_path(CoreDownloadManager.default_core_root()).get_base_dir().path_join("RetroXR Floppies")
+
+
+## A game archive (.dosz, .zip) in the floppy drive: the core cannot read it as a disk, so say so where the player can read it.
+func _toast_not_a_disk(unit: String, path: String) -> void:
+	if unit != PcDrives.FLOPPY or not PcDrives.is_archive(path):
+		return
+	var t := _machine_toast()
+	if t != null:
+		t.show_notice(_display_name(), "Not a floppy image",
+			"%s is a game archive, not a disk image: a floppy drive reads .img / .ima (or .flp), and an archive like this is started as the game itself." % path.get_file(), AchievementToast.ACCENT_WAITING)
 
 
 ## A medium whose file is gone is never given to the core (PcDrives): say so where the player can read it, not only in the log.
