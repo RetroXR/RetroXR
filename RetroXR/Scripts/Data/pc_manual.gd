@@ -75,6 +75,19 @@ static func pages() -> Array:
 			["b", "A floppy or a disc is refused when the drive for it is not in the case."],
 			["b", "The side panel being on does not stop it running, but you cannot touch the parts until it is off."],
 		],
+		[
+			["h1", "What a drive can read"],
+			["p", "A PC that boots from its hard disk (Windows 98 and the like) only sees what a real PC would see in its drives: a disk image in the floppy drive, a disc image in the CD-ROM drive."],
+			["box", "A .dosz or .zip game archive is NOT a disk. Windows cannot read it, in either drive. It is a DOS game packed with its own settings, and the emulator starts it as the game itself, never as a disk for Windows."],
+			["h2", "To play a .dosz"],
+			["n", "Take the hard disk out of the case (or shut Windows down first and then take it out)."],
+			["n", "Put the .dosz in the floppy drive and press the power button: it starts directly, as on a games console, and its saves are kept with the game."],
+			["n", "Put the hard disk back when you want Windows again."],
+			["h2", "What the floppy drive takes"],
+			["b", "Disk images: .img, .ima, .vfd and .flp. A Windows 3.1 set's .flp files work as they are."],
+			["b", "A .dosz or .zip put in the floppy drive of a PC with a hard disk says so on screen and is not read."],
+			["b", "A disc image (.iso, .cue) goes in the CD-ROM drive, with the disc tray."],
+		],
 	]
 
 
