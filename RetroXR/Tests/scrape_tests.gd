@@ -935,6 +935,10 @@ func _group_cabinet_media() -> void:
 	sub._requested_systemeid = ScreenscraperSystems.get_systemeid("neogeo")
 	got = (sub._parse_jeu(bare) as Dictionary)["media"]
 	_ok(got.has("video"), "cabinet media: a Neo Geo MVS cabinet's game counts too")
+	# The PC platforms are ScreenScraper's own, one each (systemeinfos.php?plateforme=135..138).
+	_ok(ScreenscraperSystems.get_systemeid("dos") == 135 and ScreenscraperSystems.get_systemeid("win3x") == 136
+		and ScreenscraperSystems.get_systemeid("win9x") == 137 and ScreenscraperSystems.get_systemeid("win") == 138,
+		"systems: DOS, Windows 3.x, Windows 9x and Windows each have their own ScreenScraper platform")
 	sub._requested_systemeid = ScreenscraperSystems.get_systemeid("nes")
 	bare["systeme"] = {"id": "3", "text": "NES", "parentid": "0"}
 	got = (sub._parse_jeu(bare) as Dictionary)["media"]
