@@ -317,7 +317,7 @@ func _group_manual() -> void:
 	_ok(text.contains("NOT a disk") and text.contains(".dosz") and text.contains("Windows cannot read it"), "manual/it says a .dosz archive is not read by Windows")
 	_ok(text.contains(".flp") and text.contains("To play a .dosz"), "manual/and what the floppy drive takes and how to play an archive")
 	_ok(text.contains("Startup Menu") and text.contains("30 seconds"), "manual/and the startup menu a .dosz meets on a PC with Windows")
-	_ok(text.to_lower().contains("spawned pcs come without a hard disk") or text.to_lower().contains("come without a hard disk"), "manual/and that PCs are spawned without a disk")
+	_ok(text.to_lower().contains("spawned pcs come with a hard disk") and text.to_lower().contains("take the disk out"), "manual/and that PCs are spawned with a disk, which comes out")
 	var ascii := true
 	for i in text.length():
 		if text.unicode_at(i) > 126:

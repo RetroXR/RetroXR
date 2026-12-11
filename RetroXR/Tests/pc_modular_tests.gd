@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 613
+const EXPECTED_CASES := 616
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -695,7 +695,11 @@ func _group_preset() -> void:
 	var t := SpawnCatalog.parse_token(PcPresets.token("win9x", "win"))
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PRESET, "preset/the token parses as a prebuilt PC")
 	_eq([t.get("preset"), t.get("systemid")], ["win9x", "win"], "preset/the token carries the preset and the card")
-	_eq(PcPresets.default_for("win3x"), "win3x", "preset/Windows 3.x has its own")
+	_eq(PcPresets.default_for("win3x"), "win3x_pc", "preset/Windows 3.x has its own")
+	_eq([PcPresets.default_for("dos"), PcPresets.default_for("win")], ["dos_pc", "win9x_pc"], "preset/a PC spawned bare has a hard disk")
+	_ok(not PcPresets.offered_ids().has("dos") and not PcPresets.offered_ids().has("win9x") and PcPresets.offered_ids().has("win9x_pc") and PcPresets.offered_ids().has("bare"),
+		"preset/the cards no longer offer the consolized rows")
+	_ok(PcPresets.has("dos") and PcPresets.has("win3x") and PcPresets.has("win9x"), "preset/but a suite or an old room can still name them")
 	# A machine asked for the preset the way the spawn menu asks.
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 	sys.model_id = "pc_modular"

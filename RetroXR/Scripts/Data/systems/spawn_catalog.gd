@@ -859,7 +859,7 @@ static func _items_for(systemid: String) -> Array:
 	# The prebuilt PCs, then the parts of a PC (PcPartCatalog) by kind, on the cards of the machine the modular tower is.
 	if PC_CARDS.has(systemid):
 		items.append({"kind": "peripheral", "label": "PC Building Manual", "spawn": PcManual.TOKEN})
-		for preset_id: String in PcPresets.ids():
+		for preset_id: String in PcPresets.offered_ids():
 			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
 				"spawn": PcPresets.token(preset_id, systemid)})
 		for floppy_kind: String in BlankFloppy.kinds():

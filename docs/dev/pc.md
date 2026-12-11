@@ -548,3 +548,11 @@ Enter a choice: 2
 - If a `.dosz` is ever mounted as a disk, `archives()` is the one place to change.
 - Tests: `pc_boot_tests menu/` `power/` (a fake medium in the floppy zone, the screen driven by `_process`), `pc_post_tests menu/`.
   Not run against a real core: the game starting from the menu with a real `dosbox_pure`, the headset and the Quest are OWED.
+
+### The consolized PC is no longer offered (2026-12-11)
+
+With the startup menu, "a PC with no disk" and "a real PC" need not be two spawn choices. The cards offer `dos_pc`, `win3x_pc`,
+`win9x_pc` and `bare` (`PcPresets.offered_ids`), and a PC spawned bare is the `_pc` one (`default_for`). A disk with no system on it
+boots a floppy or a disc directly (`PcBoot.plan`, `KIND_MEDIA`), exactly as the consolized PC did, so nothing is lost; taking the disk out
+still gives the no-disk machine. The rows `dos`/`win3x`/`win9x` stay in `PcPresets.ROWS` (`hidden`) for suites and for any room that names
+them. Labels lost "with a hard disk". The manual's first page says so.
