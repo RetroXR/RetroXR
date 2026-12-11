@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 106
+const EXPECTED_CASES := 108
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -239,6 +239,8 @@ func _group_manual() -> void:
 	for must: String in ["motherboard", "hard disk", "direct emulation", "spare bay", "BIOS", "Hard disk not found, booting", "found. Booting in normal mode", "second hard disk"]:
 		_ok(text.contains(must), "manual/it says '%s'" % must)
 	_ok(text.to_lower().contains("without a hard disk") and text.to_lower().contains("with a hard disk"), "manual/it explains both ways to run")
+	_ok(text.contains("NOT a disk") and text.contains(".dosz") and text.contains("Windows cannot read it"), "manual/it says a .dosz archive is not read by Windows")
+	_ok(text.contains(".flp") and text.contains("To play a .dosz"), "manual/and what the floppy drive takes and how to play an archive")
 	_ok(text.to_lower().contains("spawned pcs come without a hard disk") or text.to_lower().contains("come without a hard disk"), "manual/and that PCs are spawned without a disk")
 	var ascii := true
 	for i in text.length():
