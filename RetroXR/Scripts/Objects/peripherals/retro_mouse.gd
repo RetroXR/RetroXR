@@ -107,6 +107,16 @@ var _pending_port_restore: Dictionary = {}
 # Hold state
 var _holding_ctrl: XRController3D = null
 var _desktop_held := false
+## The desktop crosshair is on this mouse (highlighted): a toggle key gives its computer the keyboard and mouse without picking it up.
+var _aimed := false
+var _aimed_hl := false
+var _aimed_ray := false
+
+
+## The desktop crosshair is on this object (any part of it, which the highlight is not for the key field): PcCapture's aimed toggle.
+func set_desktop_aimed(on: bool) -> void:
+	_aimed_ray = on
+	_aimed = _aimed_hl or _aimed_ray
 
 # Sticky-surface state
 var _stuck := false
@@ -155,6 +165,9 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
+	highlight_updated.connect(func(_p: Variant, on: bool) -> void:
+		_aimed_hl = on
+		_aimed = _aimed_hl or _aimed_ray)
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
 	# No VR drop row: in VR the mouse lets go on a plain grip release. The
@@ -201,6 +214,7 @@ func _add_cable_to_scene() -> void:
 ## The cable is not a child, so a despawn would otherwise leave its plug and
 ## rope standing in the room (RetroController._exit_tree).
 func _exit_tree() -> void:
+	PcCapture.end(_connected_system, self)
 	if is_instance_valid(_cable_instance):
 		_cable_instance.queue_free()
 	super._exit_tree()
@@ -212,10 +226,19 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 	_connected_system = system
 	_port_index = port_index
 	print("[RetroMouse] plugged into system port %d" % port_index)
+	PcCapture.register(system, self, &"mouse")
+	if PcCapture.eligible(system):
+		PcCapture.dress_hint(_hint)
+	if _desktop_held and AppPrefs.pc_auto_capture:
+		PcCapture.begin(system, self, "mouse plugged in while held")
 
 
 func on_unplugged() -> void:
 	print("[RetroMouse] unplugged from port %d" % _port_index)
+	PcCapture.unregister(_connected_system, self, &"mouse")
+	PcCapture.undress_hint(_hint)
+	_pc_on = false
+	_pc_reset()
 	_connected_system = null
 	_port_index = -1
 
@@ -250,6 +273,14 @@ func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 		_holding_ctrl = ctrl
 	elif by.is_in_group("desktop_hand"):
 		_desktop_held = true
+		if _connected_system != null and AppPrefs.pc_auto_capture:
+			PcCapture.begin(_connected_system, self, "mouse grabbed")
+
+
+## Aimed at, not held, and the toggle key came: the computer it is plugged into takes the real keyboard and mouse.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not _desktop_held and PcCapture.aimed_toggle(_connected_system, self, _aimed, event as InputEventKey):
+		get_viewport().set_input_as_handled()
 
 
 func _on_dropped_signal(_pickable: Node3D) -> void:
@@ -257,6 +288,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_hint.on_dropped()
 	_holding_ctrl = null
 	_desktop_held = false
+	PcCapture.end(_connected_system, self)
 	_unstick()
 
 
@@ -312,6 +344,7 @@ func _stick(point: Vector3, normal: Vector3) -> void:
 	_stuck = true
 	_plane = Plane(normal.normalized(), point)
 	_visual.top_level = true
+	_desk_travel = Vector2.ZERO
 	_apply_stick_visual()
 	_accum = Vector2.ZERO
 
@@ -323,6 +356,7 @@ func _unstick() -> void:
 	# Snap the visual back to the hand's true position.
 	_visual.top_level = false
 	_visual.transform = Transform3D.IDENTITY
+	_desk_travel = Vector2.ZERO
 	_accum = Vector2.ZERO
 
 
@@ -336,8 +370,131 @@ func _apply_stick_visual() -> void:
 	if fwd.length_squared() < 0.0001:
 		fwd = Vector3.FORWARD - n * Vector3.FORWARD.dot(n)
 	fwd = fwd.normalized()
+	var right := fwd.cross(n)
+	# A captured PC's mouse has travelled over the desk by what the real one reported.
+	pos += right * _desk_travel.x - fwd * _desk_travel.y
 	_visual.global_transform = Transform3D(
-		Basis(fwd.cross(n), n, -fwd).orthonormalized(), pos + n * 0.001)
+		Basis(right, n, -fwd).orthonormalized(), pos + n * 0.001)
+
+
+# ── PC capture (PcCapture / PcCaptureHub) ────────────────────────────────────
+# A computer takes the real mouse whole: counts, buttons, wheel. The hub reads the events and calls
+# these; the surface travel of a held mouse is ignored for as long as it lasts.
+
+const WHEEL_UP_BIT := 1 << 4
+const WHEEL_DOWN_BIT := 1 << 5
+## Frames a wheel notch is held, so the core sees the edge (a one-frame pulse can be missed).
+const WHEEL_FRAMES := 2
+
+## How far a captured PC's mouse may travel from where the hand holds it, in metres (a mouse mat).
+const DESK_TRAVEL_LIMIT := 0.15
+## Seconds without motion before the mouse drifts back to the hand, as a lifted mouse is put back.
+const DESK_RECENTRE_AFTER := 1.0
+const DESK_RECENTRE_SPEED := 0.12
+
+var _pc_on := false
+## Where the visible mouse is from the hand's spot on the desk: +x right, +y toward the user (metres).
+var _desk_travel := Vector2.ZERO
+var _desk_idle := 0.0
+var _pc_motion := Vector2.ZERO
+var _pc_buttons := 0
+## The buttons as of the last frame, for the click sound (PcSfx).
+var _sfx_bits := 0
+var _pc_wheel := 0
+var _pc_wheel_left := 0
+
+
+func pc_capture_changed(on: bool) -> void:
+	_pc_on = on
+	_pc_reset()
+
+
+func _pc_reset() -> void:
+	_pc_motion = Vector2.ZERO
+	_desk_travel = Vector2.ZERO
+	_desk_idle = 0.0
+	_pc_buttons = 0
+	_pc_wheel = 0
+	_pc_wheel_left = 0
+	_carry = Vector2.ZERO
+
+
+## Relative motion of the real mouse, in counts.
+func pc_raw_motion(rel: Vector2) -> void:
+	_pc_motion += rel
+
+
+func pc_set_button(bit: int, down: bool) -> void:
+	if down:
+		_pc_buttons |= bit
+	else:
+		_pc_buttons &= ~bit
+
+
+## One wheel notch: +1 up, -1 down.
+func pc_wheel(dir: int) -> void:
+	_pc_wheel = WHEEL_UP_BIT if dir > 0 else WHEEL_DOWN_BIT
+	_pc_wheel_left = WHEEL_FRAMES
+
+
+## The travel after `counts` more of the real mouse: counts over the sensitivity, kept within the mat.
+## Pure, so the numbers can be tested without a desk.
+static func travel_after(travel: Vector2, counts: Vector2, per_metre: float, limit: float) -> Vector2:
+	if per_metre <= 0.0:
+		return travel
+	var t := travel + counts / per_metre
+	return Vector2(clampf(t.x, -limit, limit), clampf(t.y, -limit, limit))
+
+
+## `travel` drifting back toward the hand once the mouse has been still: how a mouse is lifted and put back.
+static func travel_recentred(travel: Vector2, idle: float, delta: float) -> Vector2:
+	if idle < DESK_RECENTRE_AFTER:
+		return travel
+	return travel.move_toward(Vector2.ZERO, DESK_RECENTRE_SPEED * delta)
+
+
+## The mouse moving over the desk as the real one does, in its own frame, and stopping at the desk's
+## edge rather than sailing off it. Counts sent to the core are not touched.
+func _desk_follow(counts: Vector2, delta: float) -> void:
+	if not _stuck or not AppPrefs.pc_mouse_desk_travel:
+		return
+	if counts == Vector2.ZERO:
+		_desk_idle += delta
+		_desk_travel = travel_recentred(_desk_travel, _desk_idle, delta)
+	else:
+		_desk_idle = 0.0
+		var want := travel_after(_desk_travel, counts, sensitivity, DESK_TRAVEL_LIMIT)
+		# Whole move if the desk is still under it, else slide along the edge on one axis, else stay.
+		for cand: Vector2 in [want, Vector2(want.x, _desk_travel.y), Vector2(_desk_travel.x, want.y)]:
+			if _desk_has_surface(cand):
+				_desk_travel = cand
+				break
+	_apply_stick_visual()
+
+
+## Is there desk under the mouse at this travel? A ray from just above the plane to just below it,
+## on the same layers as the mouse's own surface ray.
+func _desk_has_surface(travel: Vector2) -> bool:
+	var saved := _desk_travel
+	_desk_travel = travel
+	var n := _plane.normal
+	var fwd := -global_transform.basis.z
+	fwd = fwd - n * fwd.dot(n)
+	if fwd.length_squared() < 0.0001:
+		fwd = Vector3.FORWARD - n * Vector3.FORWARD.dot(n)
+	fwd = fwd.normalized()
+	var at := _plane.project(global_position) + fwd.cross(n) * travel.x - fwd * travel.y
+	_desk_travel = saved
+	var q := PhysicsRayQueryParameters3D.create(at + n * 0.03, at - n * 0.03, _ray.collision_mask)
+	q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _pc_wheel_bits() -> int:
+	if _pc_wheel_left <= 0:
+		return 0
+	_pc_wheel_left -= 1
+	return _pc_wheel
 
 
 # ── Input reporting ───────────────────────────────────────────────────────────
@@ -352,8 +509,17 @@ func _process(_delta: float) -> void:
 	if _connected_system == null or _port_index < 0:
 		return
 
-	var move := _accum * sensitivity + _carry
-	_accum = Vector2.ZERO
+	var move: Vector2
+	if _pc_on:
+		# The real mouse: its own counts (the OS already applied the player's pointer speed), no
+		# travel across a surface.
+		move = _pc_motion + _carry
+		_desk_follow(_pc_motion, _delta)
+		_pc_motion = Vector2.ZERO
+		_accum = Vector2.ZERO
+	else:
+		move = _accum * sensitivity + _carry
+		_accum = Vector2.ZERO
 	var dx := int(move.x)
 	var dy := int(move.y)
 	_carry = move - Vector2(dx, dy)
@@ -418,6 +584,12 @@ static func _norm(s: String) -> String:
 
 
 func _animate_buttons(buttons: int) -> void:
+	# A button going down or up is heard once (the bits that changed since the last frame).
+	var changed := buttons ^ _sfx_bits
+	if changed != 0:
+		_sfx_bits = buttons
+		if is_inside_tree():
+			PcSfx.of(self).mouse_button((buttons & changed) != 0)
 	for e: Dictionary in _anim_btns:
 		var node: MeshInstance3D = e["node"]
 		var down := 1.0 if (buttons & int(e["bit"])) != 0 else 0.0
@@ -434,6 +606,8 @@ func _button_pose(entry: Dictionary, down: float) -> Transform3D:
 
 
 func _poll_buttons() -> int:
+	if _pc_on:
+		return _pc_buttons | _pc_wheel_bits()
 	var b := 0
 	if is_instance_valid(_holding_ctrl):
 		if _holding_ctrl.get_float("trigger") > 0.5:

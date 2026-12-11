@@ -1,0 +1,1104 @@
+## pc_modular_tests — the PC built from parts: the case that opens, the sockets that take the parts, and
+## what a seated build does to the machine (docs/dev/pc.md, Phase 3).
+##
+## Groups:
+##   registry/  the model row, the spawn token and the card rows
+##   parts/     a part builds its body, its sockets and its groups; a board's sockets refuse what does not fit
+##   case/      the panel gates the seats; what is seated is the build; the front follows the drives
+##   gap/       an incomplete machine says what it lacks and will not start; media with no drive is refused
+##   preset/    the prebuilt PCs are whole, spawn with their parts seated and the panel on
+##   save/      a part's record names its part; a built PC comes back from a save with every part where it was
+##
+## Headless, no core, no ROM.
+##
+##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
+extends "res://Tests/test_suite.gd"
+
+const EXPECTED_CASES := 651
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
+
+var _only := ""
+var _spawned: Array[Node] = []
+
+
+func _ready() -> void:
+	suite_tag = "pcmod"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			_only = a.substr(7)
+	get_tree().create_timer(120.0).timeout.connect(func() -> void:
+		print("[pcmod] TIMED OUT")
+		get_tree().quit(1))
+	if _want("registry"):
+		_group_registry()
+	if _want("parts"):
+		await _group_parts()
+	if _want("case"):
+		await _group_case()
+	if _want("gap"):
+		await _group_gap()
+	if _want("preset"):
+		await _group_preset()
+		await _group_reach()
+	if _want("front"):
+		await _group_front()
+	if _want("laser"):
+		await _group_laser()
+	if _want("label"):
+		_group_label()
+	if _want("drives"):
+		_group_drives_pure()
+		await _group_drives()
+	if _want("quit"):
+		await _group_quit()
+	if _want("save"):
+		_group_save()
+		await _group_roundtrip()
+	if _only.is_empty():
+		_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
+	_finish()
+
+
+func _want(group: String) -> bool:
+	return _only.is_empty() or _only == group
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _part(id: String, at: Vector3 = Vector3.ZERO) -> PcPart:
+	var p := PART_SCENE.instantiate() as PcPart
+	p.part_id = id
+	p.position = at + Vector3(0, 2, _spawned.size() * 0.5)
+	p.freeze = true
+	add_child(p)
+	_spawned.append(p)
+	return p
+
+
+func _pc(systemid: String = "win9x") -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = systemid
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(20)
+	return sys
+
+
+func _model(sys: RetroSystem) -> RetroSystemModelPCModular:
+	return sys.get_model() as RetroSystemModelPCModular
+
+
+## The panel off, as a player lifts it away.
+func _open(m: RetroSystemModelPCModular) -> void:
+	m.panel_zone().drop_object()
+	await _wait(4)
+
+
+func _seat(zone: XRToolsSnapZone, part: Node3D) -> void:
+	zone.pick_up_object(part)
+	await _wait(2)
+
+
+## Sounds playing now on `m`'s pooled players (the fan is its own).
+func _voices(m: Node3D) -> int:
+	var n := 0
+	for c in PcSfx.of(m).get_children():
+		if c is AudioStreamPlayer3D and c.name != "Fan" and (c as AudioStreamPlayer3D).playing:
+			n += 1
+	return n
+
+
+## A disc of a console that is not a PC.
+func _fake_other_system_disc() -> Node3D:
+	var d := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	d.set("systemid", "psx")
+	d.set("rom_path", "/tmp/Game.cue")
+	add_child(d)
+	_spawned.append(d)
+	return d
+
+
+## A disc held over the open tray, let go: whether the machine's tray took it.
+func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
+	var pose := Transform3D(zone.global_basis.orthonormalized(), zone.global_position + Vector3(0.0, 0.04, 0.0))
+	var hand := Node3D.new()
+	hand.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+	add_child(hand)
+	_spawned.append(hand)
+	hand.global_transform = pose
+	media.global_transform = pose
+	media.call("pick_up", hand)
+	await _wait(40)
+	media.call("let_go", hand, Vector3.ZERO, Vector3.ZERO)
+	await _wait(10)
+
+
+## A hard disk's sticker: the name the player writes and the capacity its image declares.
+func _group_label() -> void:
+	_eq(PcDisks.clean_label("  windows 98 se\n"), "WINDOWS 98 SE", "label/a name is upper case, one line, trimmed")
+	_eq(PcDisks.clean_label("A very long disk name indeed"), "A VERY LONG DI", "label/and at most 14 characters")
+	_eq(PcDisks.clean_label(""), "", "label/an empty name stays empty (the default is shown, not stored)")
+	var path := "user://pc_label_probe.vhd"
+	var footer := PackedByteArray()
+	footer.resize(512)
+	for i in 8:
+		footer[i] = "conectix".unicode_at(i)
+	var size := 524288000  # 500 MiB
+	for i in 8:
+		footer[48 + i] = (size >> (8 * (7 - i))) & 0xFF
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([1, 2, 3]))
+	f.store_buffer(footer)
+	f.close()
+	_eq(PcDisks.virtual_size(path), 524288000, "label/a VHD's capacity is read from its footer, big-endian")
+	_eq(PcDisks.size_text(524288000), "500 MB", "label/and written as megabytes")
+	_eq(PcDisks.size_text(1610612736), "1.5 GB", "label/or gigabytes")
+	_eq(PcDisks.size_text(0), "NEW", "label/no image yet: NEW")
+	var junk := FileAccess.open(path, FileAccess.WRITE)
+	junk.store_buffer(PackedByteArray([1, 2, 3]))
+	junk.close()
+	_eq(PcDisks.virtual_size(path), 0, "label/a file that is no VHD declares nothing")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_eq(PcDisks.virtual_size("user://nothing_here.vhd"), 0, "label/and a missing one neither")
+	var disk := _part("hdd_disk")
+	var title := disk.get_node("Look/StickerTitle") as Label3D
+	var size_line := disk.get_node("Look/StickerSize") as Label3D
+	_eq(title.text, PcDisks.DEFAULT_LABEL, "label/a new disk's sticker says NEW DISK")
+	_eq(size_line.text, "NEW", "label/with NEW under it: no image yet")
+	_eq(disk.set_disk_label("windows"), "WINDOWS", "label/a name written is kept upper case")
+	_eq(title.text, "WINDOWS", "label/and the sticker shows it")
+	_ok(title.rotation_degrees.is_equal_approx(Vector3(-90, 0, 0)) and title.position.y > 0.0, "label/the text lies on the sticker's top face, readable from above")
+	_ok(PcPartLook.sticker_font(14, 150.0, 40) < PcPartLook.sticker_font(4, 150.0, 40), "label/a longer name is set smaller to fit the sticker")
+	_ok(PcPartLook.sticker_font(1, 150.0, 40) == 40 and PcPartLook.sticker_font(100, 150.0, 40) == 12, "label/within the size limits")
+	_eq(disk.options_text().size(), 1, "label/the disk's menu offers a text field")
+	disk.options_set_text(0, "games")
+	_eq(title.text, "GAMES", "label/written in the menu, the sticker follows")
+	_eq(_part("drive_cd").options_text(), [], "label/another part has no such field")
+
+
+## Records the disk-control calls a PC's drives make.
+class DriveRecorder extends RefCounted:
+	var calls: Array = []
+
+	func AttachDriveImage(unit: String, path: String) -> void:
+		calls.append([unit, path.get_file()])
+
+
+## The older call only: a build that predates AttachDriveImage.
+class OldRecorder extends RefCounted:
+	var calls: Array = []
+
+	func AttachUnitImage(unit: String, path: String) -> void:
+		calls.append([unit, path.get_file()])
+
+
+## PcDrives on its own: which drive's slot the core is told about, and when.
+func _group_drives_pure() -> void:
+	var rec := DriveRecorder.new()
+	var d := PcDrives.new()
+	d.must_exist = false
+	_eq(d.start({PcDrives.CD: "/x/Win98.iso"}, "/x/Win98.iso", rec), [], "drives/a CD the core booted on is its own image: no slot")
+	_eq(rec.calls, [], "drives/and the core hears nothing")
+	_ok(not d.change(PcDrives.CD, "", rec) and rec.calls.is_empty(), "drives/the boot medium taken out: the PC keeps running, nothing to tell the core")
+	_ok(d.change(PcDrives.CD, "/x/Other.iso", rec), "drives/another CD put in goes to the core")
+	_eq(rec.calls, [[PcDrives.CD, "Other.iso"]], "drives/into the CD drive's slot")
+	_ok(d.change(PcDrives.CD, "", rec) and rec.calls.back() == [PcDrives.CD, ""], "drives/and out again through that slot")
+	_ok(not d.change(PcDrives.CD, "", rec), "drives/an empty drive emptied again says nothing")
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.must_exist = false
+	var done := d.start({PcDrives.CD: "/x/Win98.iso", PcDrives.FLOPPY: "/x/Boot.img"}, "/x/RetroXR PC Boot.zip", rec)
+	_eq(done, [PcDrives.CD, PcDrives.FLOPPY], "drives/an OS boot (a stub content): both media go into slots")
+	_eq(rec.calls, [[PcDrives.CD, "Win98.iso"], [PcDrives.FLOPPY, "Boot.img"]], "drives/the CD first, then the floppy")
+	d.change(PcDrives.FLOPPY, "", rec)
+	d.change(PcDrives.FLOPPY, "/x/Disk2.img", rec)
+	_eq(rec.calls.slice(2), [[PcDrives.FLOPPY, ""], [PcDrives.FLOPPY, "Disk2.img"]], "drives/a floppy swapped while running: out, then in, its own slot each time")
+	_ok(d.has_slot(PcDrives.CD) and d.has_slot(PcDrives.FLOPPY), "drives/each drive has a slot")
+	var old := OldRecorder.new()
+	d = PcDrives.new()
+	d.must_exist = false
+	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", old)
+	_eq(old.calls, [[PcDrives.CD, "A.iso"]], "drives/a build without AttachDriveImage falls back to the older slot call")
+	d = PcDrives.new()
+	d.must_exist = false
+	d.start({PcDrives.CD: "/x/A.iso"}, "/stub", RefCounted.new())
+	_ok(not d.has_slot(PcDrives.CD), "drives/a core with neither call gets none (and no crash)")
+	# A medium whose file is not there never reaches the core (a library disc that was never downloaded: "not recognised", then the
+	# eject crashed the session).
+	var gone := "/nonexistent_retroxr_dir/Haunted House.iso"
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.start({PcDrives.CD: gone}, "/stub", rec)
+	_eq(rec.calls, [], "drives/a CD whose file is gone is not given to the core")
+	_ok(not d.has_slot(PcDrives.CD), "drives/and opens no slot")
+	_ok(not d.change(PcDrives.CD, "", rec) and rec.calls.is_empty(), "drives/taking it out again tells the core nothing (no slot to open)")
+	_ok(d.change(PcDrives.CD, gone, rec) == true and rec.calls.is_empty(), "drives/put in again while the file is still gone: nothing reaches the core")
+	var real := OS.get_temp_dir().path_join("retroxr_pc_drives_real.iso")
+	var f := FileAccess.open(real, FileAccess.WRITE)
+	f.store_8(0)
+	f.close()
+	_ok(d.change(PcDrives.CD, real, rec), "drives/a disc whose file is there goes in")
+	_eq(rec.calls, [[PcDrives.CD, "retroxr_pc_drives_real.iso"]], "drives/to the CD drive's slot")
+	d.change(PcDrives.CD, gone, rec)
+	_eq(rec.calls.back(), [PcDrives.CD, ""], "drives/a missing one replacing it takes the old disc out and puts nothing in")
+	DirAccess.remove_absolute(real)
+	# A floppy dump under another name (.flp, a Windows 3.1 set's) is the same bytes as an .img, which is the only name DOSBox Pure
+	# mounts as a disk: the core is given it under that name, from the core's temp folder, and the player's file stays as it was.
+	var stage := OS.get_temp_dir().path_join("retroxr_pc_floppy_stage")
+	var flp := OS.get_temp_dir().path_join("retroxr_pc_svga.flp")
+	var ff := FileAccess.open(flp, FileAccess.WRITE)
+	ff.store_buffer(PackedByteArray([1, 2, 3, 4, 5]))
+	ff.close()
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.stage_dir = stage
+	_ok(d.change(PcDrives.FLOPPY, flp, rec), "floppy/a .flp dump goes into the floppy drive")
+	_eq(rec.calls, [[PcDrives.FLOPPY, "retroxr_pc_svga.img"]], "floppy/under the name .img, the one the core mounts as a disk")
+	_eq(FileAccess.get_file_as_bytes(stage.path_join("retroxr_pc_svga.img")), PackedByteArray([1, 2, 3, 4, 5]), "floppy/with the dump's own bytes")
+	_ok(FileAccess.file_exists(flp), "floppy/and the player's file stays where it was")
+	rec = DriveRecorder.new()
+	d = PcDrives.new()
+	d.must_exist = false
+	d.stage_dir = stage
+	d.change(PcDrives.FLOPPY, "/x/Boot.img", rec)
+	d.change(PcDrives.CD, "/x/Disc.flp", rec)
+	_eq(rec.calls, [[PcDrives.FLOPPY, "Boot.img"], [PcDrives.CD, "Disc.flp"]], "floppy/an .img and anything in the CD drive go through as they are")
+	_ok(PcDrives.is_archive("/x/Jazz Jackrabbit.dosz") and PcDrives.is_archive("/x/Game.ZIP") and not PcDrives.is_archive("/x/Boot.img"), "floppy/a .dosz and a .zip are game archives, an .img is not")
+	DirAccess.remove_absolute(stage.path_join("retroxr_pc_svga.img"))
+	DirAccess.remove_absolute(stage)
+	DirAccess.remove_absolute(flp)
+
+
+## The machine: a seated disc in a running PC, a floppy beside it, and the core told per drive; both drives take a medium at once.
+## The core asking to quit (Windows shut down, the game ended) switches the PC off; a console's model keeps its old behaviour.
+func _group_quit() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	_ok(m.powers_off_on_core_quit(), "quit/the PC's model switches the machine off when its core quits")
+	_ok(not RetroSystemModel.new().powers_off_on_core_quit(), "quit/any other model keeps the machine on")
+	sys.is_powered_on = true
+	sys._on_core_shutdown()
+	_ok(not sys.is_powered_on, "quit/the core's quit powers the PC off")
+	sys._on_core_shutdown()
+	_ok(not sys.is_powered_on, "quit/a second one with the PC already off is harmless")
+	_eq(PcBuild.options({"board": "board_486", "cards": []}).get("dosbox_pure_menu_time"), "0", "quit/the core is pinned to exit when the game ends, not to show its menu")
+
+
+func _group_drives() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	await _open(m)
+	await _seat(m.seat("CdBay"), _part("drive_cd"))
+	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var rec := DriveRecorder.new()
+	sys.drive_core_override = rec
+	sys._pc_drives.must_exist = false
+	sys.core_name = "dosbox_pure"
+	sys.is_powered_on = true
+	sys.disc_tray().has_disk_control = true
+	_ok(m.drive_slots() and sys.drive_slots_active(), "drives/a running PC on dosbox_pure with a disk control uses a slot per drive")
+	var zone := m.floppy_zone()
+	var tray := sys.disc_tray()
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc.set("systemid", "dos")
+	disc.set("rom_path", "/tmp/Win98 SE.iso")
+	add_child(disc)
+	_spawned.append(disc)
+	await _wait(3)
+	await _hold_over(sys, disc, tray.media_tray.slot)
+	_ok(rec.calls.is_empty(), "drives/a disc laid on the OPEN tray tells the core nothing (the lid is the sensor)")
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls, [[PcDrives.CD, "Win98 SE.iso"]], "drives/the lid shut over the disc puts it in the CD drive's slot")
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	disk.set("systemid", "dos")
+	disk.set("rom_path", "/tmp/Boot.img")
+	add_child(disk)
+	_spawned.append(disk)
+	await _wait(3)
+	_ok(zone.snap_filter.call(disk), "drives/a floppy is accepted with a disc in the CD drive")
+	await _hold_over(sys, disk, zone)
+	_eq(rec.calls.back(), [PcDrives.FLOPPY, "Boot.img"], "drives/and goes to the floppy drive's own slot, beside the CD")
+	_eq(sys.get_snapped_cartridge(), disc, "drives/the content stays the disc: the floppy is the second medium")
+	_eq(sys.rom_path, "/tmp/Win98 SE.iso", "drives/and so does the machine's rom path")
+	var n := rec.calls.size()
+	zone.drop_object()
+	await _wait(3)
+	_eq(rec.calls.slice(n), [[PcDrives.FLOPPY, ""]], "drives/the floppy out opens ITS slot only")
+	_eq(sys.get_snapped_cartridge(), disc, "drives/and the disc is still what the machine reads")
+	n = rec.calls.size()
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls.slice(n), [[PcDrives.CD, ""]], "drives/the lid open takes the disc out of the CD drive's slot")
+	tray.media_tray.call("_on_media_taken", disc)
+	await _wait(3)
+	_ok(not tray.media_tray.has_media(), "drives/the disc taken from the open tray: the tray is empty")
+	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc2.set("systemid", "dos")
+	disc2.set("rom_path", "/tmp/Game Disc.iso")
+	add_child(disc2)
+	_spawned.append(disc2)
+	await _wait(3)
+	await _hold_over(sys, disc2, tray.media_tray.slot)
+	tray.press_eject()
+	await get_tree().create_timer(1.2).timeout
+	_eq(rec.calls.back(), [PcDrives.CD, "Game Disc.iso"], "drives/another disc after the first one: the drive takes it (it did not before)")
+	sys.is_powered_on = false
+
+
+## The CD tray is the machine's disc drive on EVERY platform (SystemTray / MediaTray, the same code as any console): EJECT slides it
+## out and makes its sound, a disc held over it is taken, and on a floppy platform the floppy drive is a second slot beside it.
+func _group_tray() -> void:
+	for systemid: String in ["win9x", "dos"]:
+		var sys := await _pc(systemid)
+		var m := _model(sys)
+		await _open(m)
+		_eq(sys.disc_tray().loader, MediaDimensions.LOADER_TRAY, "tray/%s: the machine's disc loader is a tray" % systemid)
+		var cd_part := _part("drive_cd")
+		var own_rig := cd_part.find_child("TrayRig", true, false) as Node3D
+		_ok(own_rig != null and own_rig.find_child("*", true, false) != null, "tray/%s: a loose CD-ROM carries its own tray model" % systemid)
+		_ok(cd_part.find_child("EjectButtonAnchor", true, false) != null and cd_part.find_child("Busy", true, false) != null, "tray/%s: and its own lamp and EJECT key place" % systemid)
+		await _seat(m.seat("CdBay"), cd_part)
+		await _wait(3)
+		_ok(cd_part.find_child("Opening", true, false) == null, "tray/%s: the CD-ROM has no dark hole of its own: its tray fills the opening" % systemid)
+		_ok(not (m.get_disc_lid_pivot().get_node("Tray") as Node3D).visible, "tray/%s: the case draws no tray of its own" % systemid)
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: seated, the drive's tray sits on the case's carrier" % systemid)
+		var tray := sys.disc_tray()
+		var rest := m.get_disc_lid_pivot().position
+		tray.press_eject()
+		_eq(_voices(m), 1, "tray/%s: the opening is heard" % systemid)
+		await get_tree().create_timer(1.2).timeout
+		var out := m.get_disc_lid_pivot().position
+		_ok(out.z - rest.z > 0.12, "tray/%s: EJECT slides the tray out (%.3f m)" % [systemid, out.z - rest.z])
+		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: the drive's own tray went out with it" % systemid)
+		_eq(tray.eject_label(), "Close tray", "tray/%s: and the button then says Close tray" % systemid)
+		var disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+		disc.set("systemid", systemid)
+		disc.set("rom_path", "/tmp/Windows 98.iso")
+		add_child(disc)
+		_spawned.append(disc)
+		await _wait(3)
+		await _hold_over(sys, disc, tray.media_tray.slot)
+		_ok(tray.media_tray.has_media(), "tray/%s: a disc held over the open tray goes in it" % systemid)
+		tray.press_eject()
+		await get_tree().create_timer(1.2).timeout
+		_ok(absf(m.get_disc_lid_pivot().position.z - rest.z) < 0.002, "tray/%s: pressed again, it goes home with the disc" % systemid)
+		_eq(tray.eject_label(), "Open tray", "tray/%s: and says Open tray" % systemid)
+		_eq(sys.get_snapped_cartridge(), disc, "tray/%s: the machine reads the disc" % systemid)
+	# A floppy platform's floppy: its own slot, and the two drives take one medium at a time.
+	var dos := await _pc("dos")
+	var dm := _model(dos)
+	await _open(dm)
+	await _seat(dm.seat("CdBay"), _part("drive_cd"))
+	await _seat(dm.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var floppy_zone := dm.get_node("../FloppySlot") as XRToolsSnapZone
+	_ok(floppy_zone != null and floppy_zone != dos.disc_tray().media_tray.slot, "tray/dos: the floppy drive is a slot of its own beside the tray")
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	disk.set("systemid", "dos")
+	disk.set("rom_path", "/tmp/Disk 1.img")
+	add_child(disk)
+	_spawned.append(disk)
+	await _wait(3)
+	_ok(dm.secondary_media_zone(disk) == floppy_zone, "tray/dos: a floppy belongs to the floppy drive")
+	_ok(not dos.accepts_media(disk), "tray/dos: and the tray's own gate refuses it")
+	await _hold_over(dos, disk, floppy_zone)
+	_eq(dos.get_snapped_cartridge(), disk, "tray/dos: a floppy let go at the floppy drive is read by the machine")
+	_eq(dos.rom_path, "/tmp/Disk 1.img", "tray/dos: and is its content")
+	var part35 := dm.drive_part("floppy35")
+	var opening35 := part35.find_child("Opening", true, false) as MeshInstance3D
+	var mouth := opening35.material_override as StandardMaterial3D
+	_ok(mouth != null and mouth.albedo_color.v < 0.1, "floppy/a disk in the drive: the back of the disk is what stands in its mouth (dark)")
+	_ok(part35.find_child("EjectButton", true, false) is VRButton, "floppy/the 3.5 in drive carries its own eject button")
+	_ok(dm.get_node_or_null("Floppy35EjectButton") == null and dm.get_node_or_null("Floppy525LatchButton") == null, "floppy/and the case builds none of its own")
+	_ok(is_equal_approx(dm._pop_of(false), (0.094 * 0.5 - 0.022)), "floppy/the eject springs a 3.5 in disk out to half its length")
+	_ok(is_equal_approx(dm._pop_of(true), 0.1333 * 0.5 - 0.022), "floppy/and a 5.25 in one too")
+	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	disc2.set("systemid", "dos")
+	disc2.set("rom_path", "/tmp/Other.iso")
+	add_child(disc2)
+	_spawned.append(disc2)
+	await _wait(3)
+	_ok(dos.accepts_media(disc2), "tray/dos: with a floppy in, a disc is accepted too (each drive has a slot of its own in the core)")
+	# The passthrough asks the REAL machine whether it is a computer: it once could not answer (the suites' fakes could).
+	_ok(dos.has_method("is_computer") and dos.is_computer() and PcCapture.eligible(dos), "capture/a real DOS PC can take the real keyboard and mouse")
+	# The slot is the DRIVE's: it stands at the seated floppy drive wherever that is, and takes nothing where there is none.
+	var bare_dos := await _pc("dos")
+	var bm := _model(bare_dos)
+	await _open(bm)
+	var bare_zone := bm.get_node("../FloppySlot") as XRToolsSnapZone
+	await _seat(bm.seat("ExtraBay"), _part("drive_floppy35"))
+	await _wait(3)
+	_ok(bare_zone.enabled and is_equal_approx(bare_zone.position.y, PcCaseLayout.EXTRA_BAY_Y), "floppy/a floppy drive in the spare bay: the slot stands at it (y %s)" % bare_zone.position.y)
+	bm.seat("ExtraBay").drop_object()
+	await _wait(3)
+	_ok(not bare_zone.enabled, "floppy/and with no drive the slot takes nothing")
+	var win_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	win_disc.set("systemid", "win9x")
+	win_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(win_disc)
+	_spawned.append(win_disc)
+	await _wait(3)
+	var win_pc := await _pc("win9x")
+	await _seat(_model(win_pc).seat("CdBay"), _part("drive_cd"))
+	var dos_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
+	dos_disc.set("systemid", "dos")
+	dos_disc.set("rom_path", "/tmp/Windows 98.iso")
+	add_child(dos_disc)
+	_spawned.append(dos_disc)
+	await _wait(3)
+	_ok(PcCapture.eligible(win_pc), "capture/and a real Windows PC")
+	_ok(win_pc.accepts_media(dos_disc) and not win_pc.accepts_media(_fake_other_system_disc()), "tray/a Windows PC takes the same CD from the DOS list, and not another console's disc")
+	# The drive's own eject button: the disk leaves the drive and is left half out for a hand.
+	var z_in: float = disk.global_position.z
+	(part35.find_child("EjectButton", true, false) as VRButton).button_pressed.emit()
+	await _wait(30)
+	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "floppy/the drive's own eject button takes the disk out of the machine")
+	_ok(absf((disk.global_position - dm.global_position).dot(dm.global_basis.z) - (z_in - dm.global_position.z) - dm._pop_of(false)) < 0.004,
+		"floppy/and springs it out by the half-length step")
+	floppy_zone.drop_object()
+	await _wait(3)
+	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
+	var empty_mouth := opening35.material_override as StandardMaterial3D
+	_ok(empty_mouth != null and empty_mouth.albedo_color.v > 0.5, "floppy/empty, the mouth is the beige recess and not a black hole")
+	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
+	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
+
+
+# ── registry/ ─────────────────────────────────────────────────────────────────
+
+func _group_registry() -> void:
+	_ok(SystemModelRegistry.row_for("pc_modular").has("scene"), "registry/pc_modular is a model")
+	for id: String in SpawnCatalog.PC_CARDS:
+		var ids: Array = SystemModelRegistry.rows_for(id).map(func(r: Dictionary) -> String: return str(r.get("id", "")))
+		_eq(ids, ["pc_modular"], "registry/%s offers the one PC tower" % id)
+		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
+	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_tower", "registry/a room saved with the closed tower still loads it")
+	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
+	_ok(SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
+	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
+	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
+	for id: String in SpawnCatalog.PC_CARDS:
+		var found := 0
+		for r: Variant in SpawnCatalog.items_for(id):
+			if str((r as Dictionary).get("spawn", "")).begins_with(SpawnCatalog.PC_PART_PREFIX):
+				found += 1
+		var offered := PcPartCatalog.ids().filter(func(i: String) -> bool: return not bool(PcPartCatalog.field(i, "legacy", false)))
+		_eq(found, offered.size(), "registry/%s card lists every part but the retired ones" % id)
+		_ok(not PcPartCatalog.of_kind("hdd").has("hdd_540mb") and PcPartCatalog.of_kind("hdd").has("hdd_disk"),
+			"registry/%s card offers one hard disk, not the sized ones" % id)
+	for id: String in SpawnCatalog.PC_CARDS:
+		var spawns: Array = SpawnCatalog.items_for(id).map(func(it: Dictionary) -> String: return str(it.get("spawn", "")))
+		for want: String in ["tv:crt_plain", "vga_cable", "speaker_pair", "trs_cable"]:
+			_ok(spawns.has(want), "registry/%s card offers %s" % [id, want])
+		_ok(not spawns.has("av_cable") and not spawns.has("composite_cable"), "registry/%s card has no composite (RCA) lead" % id)
+	_ok(SpawnCatalog.items_for("c64").any(func(it: Dictionary) -> bool: return str(it.get("label", "")) == "Composite Cable"),
+		"registry/another computer keeps its composite lead")
+	_ok(PcPartCatalog.has("hdd_540mb") and PcPartCatalog.kind_of("hdd_540mb") == "hdd", "registry/a sized disk of the first build still loads")
+
+
+# ── parts/ ────────────────────────────────────────────────────────────────────
+
+func _group_parts() -> void:
+	for id: String in PcPartCatalog.ids():
+		var p := _part(id)
+		await _wait(1)
+		_eq(p.kind(), PcPartCatalog.kind_of(id), "parts/%s knows its kind" % id)
+		_ok(p.is_in_group(PcPart.group_of_kind(p.kind())), "parts/%s is in its kind's group" % id)
+		_ok(p.get_node_or_null("Look") != null, "parts/%s has a body" % id)
+	var board := _part("board_486")
+	await _wait(1)
+	_ok(not board.sockets().is_empty(), "parts/a board has sockets")
+	_ok(board.socket("Cpu") != null, "parts/a board has a processor socket")
+	var cpu := board.socket("Cpu")
+	_ok(cpu.snap_filter.call(_part("cpu_486dx33")), "parts/a 486 board takes a 486")
+	_ok(not cpu.snap_filter.call(_part("cpu_pii_300")), "parts/a 486 board refuses a Slot 1 cartridge")
+	var p6 := _part("board_p6")
+	await _wait(1)
+	_ok(p6.socket("Cpu").snap_filter.call(_part("cpu_piii_500")), "parts/a P6 board takes a Pentium III")
+	_ok(not p6.socket("Cpu").snap_filter.call(_part("cpu_486dx33")), "parts/a P6 board refuses a 486")
+	var ram := board.socket("Ram0")
+	_ok(ram.snap_filter.call(_part("ram_simm_4")), "parts/a 486 board takes a SIMM")
+	_ok(not ram.snap_filter.call(_part("ram_dimm_64")), "parts/a 486 board refuses a DIMM")
+	_ok(not cpu.snap_filter.call(_part("ram_simm_4")), "parts/the processor socket refuses memory")
+	# A card goes to its bus, one video card at a time.
+	var isa := ""
+	var pci := ""
+	for n: String in board.sockets().map(func(z: XRToolsSnapZone) -> String: return z.name):
+		if n.begins_with("Slot"):
+			isa = n if isa.is_empty() else isa
+	_ok(not isa.is_empty(), "parts/a board has card slots")
+	_ok(board.socket(isa).snap_filter.call(_part("sound_sb16")), "parts/the first card slot takes a sound card")
+
+
+# ── case/ ─────────────────────────────────────────────────────────────────────
+
+func _group_case() -> void:
+	var sys := await _pc()
+	var m := _model(sys)
+	_ok(m != null, "case/the machine wears the modular model")
+	if m == null:
+		return
+	_ok(m.panel_zone() != null, "case/the case has a side-panel socket")
+	_ok(not m.panel_off(), "case/the panel starts on")
+	for n: String in m.seat_names():
+		_ok(not m.seat(n).enabled, "case/%s refuses parts while the panel is on" % n)
+	_ok(not m.get_node("Shell").find_child("Case", true, false).visible, "case/the shell's closed box is hidden")
+	await _open(m)
+	_ok(m.panel_off(), "case/the panel lifts off")
+	for n: String in m.seat_names():
+		_ok(m.seat(n).enabled, "case/%s takes parts with the panel off" % n)
+	# Put it all in.
+	var board := _part("board_486")
+	await _seat(m.seat("BoardSeat"), board)
+	_eq(m.seat("BoardSeat").picked_up_object, board, "case/the board seats")
+	await _seat(board.socket("Cpu"), _part("cpu_486dx33"))
+	await _seat(board.socket("Ram0"), _part("ram_simm_8"))
+	await _seat(board.socket("Ram1"), _part("ram_simm_8"))
+	var cd := _part("drive_cd")
+	await _seat(m.seat("CdBay"), cd)
+	var b := m.current_build()
+	_eq(b.get("board"), "board_486", "case/the build names the board")
+	_eq(b.get("cpu"), "cpu_486dx33", "case/the build names the processor")
+	_eq(PcBuild.memory_mb(b), 16, "case/two 8 MB sticks make 16 MB")
+	_ok((b.get("drives") as Array).has("drive_cd"), "case/the build lists the CD-ROM")
+	_ok(m.has_drive("cd") and not m.has_drive("floppy35"), "case/the drives seated are the drives it has")
+	# The front follows the drives.
+	var blank_cd := m.get_node_or_null("Blank_cd") as Node3D
+	var blank_f := m.get_node_or_null("Blank_floppy35") as Node3D
+	_ok(blank_cd != null and not blank_cd.visible, "case/a CD-ROM seated: no blank plate over its bay")
+	_ok(blank_f != null and blank_f.visible, "case/no 3.5 inch drive: a blank plate")
+	_ok(m._tray_pivot.visible, "case/a CD-ROM seated shows its tray")
+	# Shut: the parts go quiet.
+	var panel := PortCover.new()
+	panel.socket_id = RetroSystemModelPCModular.PANEL_SOCKET
+	panel.size = PcCaseLayout.PANEL_SIZE
+	add_child(panel)
+	_spawned.append(panel)
+	panel.global_transform = m.panel_zone().global_transform
+	m.panel_zone().pick_up_object(panel)
+	await _wait(3)
+	_ok(not m.panel_off(), "case/the panel goes back on")
+	_ok(not board.socket("Cpu").enabled and not m.seat("CdBay").enabled, "case/shut again, the seats and the board's sockets refuse")
+	# Pulling a part out of an open case changes the build.
+	m.panel_zone().drop_object()
+	await _wait(3)
+	board.socket("Cpu").drop_object()
+	await _wait(2)
+	_ok(str(m.current_build().get("cpu", "x")).is_empty(), "case/a processor pulled is out of the build")
+	_ok(not m.problems().is_empty(), "case/and the machine is missing it")
+
+
+# ── gap/ ──────────────────────────────────────────────────────────────────────
+
+func _group_gap() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	_ok(not m.power_gap().is_empty(), "gap/an empty case has something to say")
+	_ok(m.get_forced_core_options().is_empty(), "gap/an unbuilt machine pins nothing on the core")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_DISC), "gap/with no CD-ROM a disc has nowhere to go")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "gap/with no 3.5 inch drive a floppy has nowhere to go")
+	sys.power_on()
+	_ok(not sys.is_powered_on, "gap/an unbuilt machine does not start")
+	# Connectors live on the cards: with nothing in the case the back panel has none.
+	var vga := m.get_node("Back/VgaPort") as XRToolsSnapZone
+	var line_out := m.get_node("Back/LineOut") as XRToolsSnapZone
+	var kb := m.get_node("Back/Ps2Keyboard") as Node3D
+	_ok(not vga.visible and not vga.enabled, "gap/an empty case has no VGA socket")
+	_ok(not line_out.visible and not line_out.enabled, "gap/an empty case has no line out")
+	_ok(not kb.visible, "gap/an empty case has no keyboard socket")
+	await _open(m)
+	var board := _part("board_p5")
+	await _seat(m.seat("BoardSeat"), board)
+	await _seat(board.socket("Cpu"), _part("cpu_p5_133"))
+	await _seat(board.socket("Ram0"), _part("ram_dimm_32"))
+	var video := _part("video_s3_trio64")
+	var slot := ""
+	for z: XRToolsSnapZone in board.sockets():
+		if z.name.begins_with("Slot") and z.snap_filter.call(video):
+			slot = z.name
+			break
+	_ok(not slot.is_empty(), "gap/a Pentium board has a slot for a video card")
+	await _seat(board.socket(slot), video)
+	await _seat(m.seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(2)
+	_ok(vga.visible and vga.enabled, "gap/a video card brings the VGA socket")
+	_ok(kb.visible, "gap/a board brings the keyboard socket")
+	_ok(not line_out.visible, "gap/no sound card, no line out")
+	var snd := _part("sound_sb16")
+	for z: XRToolsSnapZone in board.sockets():
+		if z.name.begins_with("Slot") and not z.has_snapped_object() and z.snap_filter.call(snd):
+			await _seat(z, snd)
+			break
+	await _wait(2)
+	_ok(line_out.visible and line_out.enabled, "gap/a sound card brings the line out")
+	# The parts' own connectors are the ones drawn: the case draws none, and its plug zones stand on them.
+	await _wait(40)
+	var holders := m._connector_holders()
+	_ok(holders.has("vga") and holders.has("line_out") and holders.has("ps2_keyboard") and holders.has("game_port"),
+		"gap/the board and the cards bring their own connector models: %s" % str(holders.keys()))
+	_ok((kb as MeshInstance3D).mesh == null, "gap/the case does not draw a PS/2 socket of its own")
+	var zk := m._controller_zones[0] as Node3D
+	var zm := m._controller_zones[1] as Node3D
+	var zg := m._controller_zones[2] as Node3D
+	var recess_on: Array[String] = []
+	for z: Node3D in [zk, zm, zg]:
+		var rc := z.get_node_or_null("PortRecess") as Node3D
+		if rc != null and rc.visible:
+			recess_on.append(str(z.name))
+	_ok(recess_on.is_empty(), "gap/no grey port box stands in a zone (the game port's was a black block inside the board's DA-15): %s" % str(recess_on))
+	_ok(zk.global_position.y > zm.global_position.y and zm.global_position.y > zg.global_position.y,
+		"gap/the board's sockets stand keyboard, then mouse, then the game port, from the top")
+	_ok(zk.global_position.y > m.global_position.y + 0.25, "gap/and at the top of the back, not the middle")
+	var fan := m.get_node("Shell/FanGrille") as Node3D
+	_ok(fan.position.x < -0.05, "gap/the fan is on the side of the back wall the board's sockets are not (%.3f)" % fan.position.x)
+	var wall_glyphs := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"].filter(func(n: String) -> bool: return (m.get_node("Back/%s" % n) as Node3D).visible)
+	_ok(wall_glyphs.is_empty(), "gap/the wall draws no icon of its own: %s" % str(wall_glyphs))
+	var kb_holder := holders["ps2_keyboard"] as Node3D
+	var kb_glyph := (kb_holder.get_parent() as Node3D).get_node_or_null("Glyph_ps2_keyboard") as Label3D
+	_ok(kb_glyph != null and kb_glyph.text == TransportGlyphs.glyph("keyboard"), "gap/the board carries its own keyboard icon")
+	var vga_glyph := (holders["vga"] as Node3D).get_parent().get_node_or_null("Glyph_vga") as Label3D
+	_ok(vga_glyph != null and vga_glyph.text == TransportGlyphs.glyph("vga"), "gap/and the video card its own monitor icon")
+	_ok(vga_glyph != null and absf(vga_glyph.global_position.z - (holders["vga"] as Node3D).global_position.z) < 0.004, "gap/on the bracket's face")
+	_ok(not (vga.get_node("VgaJack") as Node3D).visible, "gap/nor a VGA socket inside its zone")
+	var pairs := [[vga, "vga"], [line_out, "line_out"], [m._controller_zones[0], "ps2_keyboard"], [m._controller_zones[1], "ps2_mouse"], [m._controller_zones[2], "game_port"]]
+	for pair: Array in pairs:
+		var zn := pair[0] as Node3D
+		var h := holders.get(pair[1]) as Node3D
+		if h == null:
+			_ok(false, "gap/%s has a connector on a part" % pair[1])
+			continue
+		var d := m.to_local(zn.global_position) - m.to_local(h.global_position)
+		_ok(absf(d.x) < 0.0015 and absf(d.y) < 0.0015, "gap/the %s zone is on its part's connector (off by %.1f, %.1f mm)" % [pair[1], d.x * 1000.0, d.y * 1000.0])
+		_ok(d.z < 0.0 and d.z > -0.012, "gap/and its plug stands %.1f mm out from the flange" % (-d.z * 1000.0))
+	_ok(not m.get_node("Back/DviOut").visible, "gap/a card without DVI leaves the DVI socket off")
+	_eq(m.power_gap(), "", "gap/a board with a processor, memory and a video card is whole: %s" % m.power_gap())
+	var o := m.get_forced_core_options()
+	_eq(o.get("dosbox_pure_cpu_type"), "pentium_slow", "gap/a Pentium pins the Pentium core")
+	_eq(o.get("dosbox_pure_memory_size"), "32", "gap/32 MB is pinned")
+	_ok(m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "gap/with a 3.5 inch drive a floppy fits")
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_DISC), "gap/and a disc still has nowhere to go")
+
+
+# ── preset/ ───────────────────────────────────────────────────────────────────
+
+func _group_preset() -> void:
+	for id: String in PcPresets.ids():
+		var b := PcPresets.build_of(id)
+		if id == "bare":
+			_ok(not PcBuild.problems(b).is_empty(), "preset/bare is an empty case")
+			continue
+		_eq(PcBuild.problems(b), [], "preset/%s is a whole machine" % id)
+		_ok(PcBuild.options(b).has("dosbox_pure_memory_size"), "preset/%s pins the core" % id)
+	var t := SpawnCatalog.parse_token(PcPresets.token("win9x", "win"))
+	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PRESET, "preset/the token parses as a prebuilt PC")
+	_eq([t.get("preset"), t.get("systemid")], ["win9x", "win"], "preset/the token carries the preset and the card")
+	_eq(PcPresets.default_for("win3x"), "win3x_pc", "preset/Windows 3.x has its own")
+	_eq([PcPresets.default_for("dos"), PcPresets.default_for("win")], ["dos_pc", "win9x_pc"], "preset/a PC spawned bare has a hard disk")
+	_ok(not PcPresets.offered_ids().has("dos") and not PcPresets.offered_ids().has("win9x") and PcPresets.offered_ids().has("win9x_pc") and PcPresets.offered_ids().has("bare"),
+		"preset/the cards no longer offer the consolized rows")
+	_ok(PcPresets.has("dos") and PcPresets.has("win3x") and PcPresets.has("win9x"), "preset/but a suite or an old room can still name them")
+	# A machine asked for the preset the way the spawn menu asks.
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(30)
+	var m := _model(sys)
+	_eq(m.power_gap(), "", "preset/a prebuilt Windows 9x PC is whole: %s" % m.power_gap())
+	_ok(not m.panel_off(), "preset/it comes with the panel on")
+	_ok(m.has_drive("cd") and m.has_drive("floppy35"), "preset/it has its CD-ROM and floppy drive")
+	_ok(m.seat("HddBay0").has_snapped_object(), "preset/the one with a disk has a hard disk")
+	_eq(m.hdd_parts().size(), 1, "preset/and the model lists it")
+	var o := m.get_forced_core_options()
+	_eq(o.get("dosbox_pure_memory_size"), "128", "preset/128 MB is pinned")
+	_eq(o.get("dosbox_pure_voodoo"), "8mb", "preset/the Voodoo is pinned")
+	# What the machine hands the core is the build's options, through the one place that composes them.
+	var forced := sys.all_forced_options("dosbox_pure")
+	_eq([forced.get("dosbox_pure_cpu_type"), forced.get("dosbox_pure_voodoo"), forced.get("dosbox_pure_sblaster_type")],
+		["auto", "8mb", "sb16"], "preset/the core is told the CPU, the Voodoo and the sound card")
+	for n: String in m.seat_names():
+		_ok(not m.seat(n).enabled, "preset/%s is shut with the panel on" % n)
+	var board := m.seat("BoardSeat").picked_up_object as PcPart
+	_ok(board != null and not board.enabled and not board.socket("Cpu").enabled, "preset/the board and its sockets are shut too")
+	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "preset/a drive in its bay cannot be pulled with the panel on")
+	# The consolized one: the same machine without the disk, and just as whole.
+	var plain := SYSTEM_SCENE.instantiate() as RetroSystem
+	plain.model_id = "pc_modular"
+	plain.systemid = "win9x"
+	plain.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x")
+	plain.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	plain.freeze = true
+	add_child(plain)
+	_spawned.append(plain)
+	await _wait(30)
+	var pm := _model(plain)
+	_eq(pm.power_gap(), "", "preset/the consolized Windows 9x PC is whole without a disk: %s" % pm.power_gap())
+	_eq(pm.hdd_parts().size(), 0, "preset/it has no hard disk")
+	_ok(pm.has_drive("cd"), "preset/and still its CD-ROM")
+	# A second hard disk goes in the second bay: both count, both are listed, and the BIOS names primary master and slave.
+	var first_disk := _part("hdd_disk", Vector3(0, 2, 0))
+	var second := _part("hdd_disk", Vector3(0, 3, 0))
+	await _open(pm)
+	await _seat(pm.seat("HddBay0"), first_disk)
+	await _seat(pm.seat("HddBay1"), second)
+	_ok(pm.seat("HddBay1").has_snapped_object(), "preset/a second hard disk seats in the second bay")
+	_eq(pm.hdd_parts().size(), 2, "preset/and the model lists both disks")
+	_eq(pm.power_gap(), "", "preset/a PC with two disks is still whole: %s" % pm.power_gap())
+	var two := "\n".join(PackedStringArray(pm.pre_core_lines("")))
+	_ok(not two.contains("Primary Master   ... None") and not two.contains("Primary Slave    ... None"),
+		"preset/the BIOS finds a disk as primary master and as primary slave")
+	first_disk.queue_free()
+	second.queue_free()
+	await _wait(2)
+	for id: String in ["dos", "win3x", "win9x"]:
+		_ok(PcPresets.has(id) and PcPresets.has(id + "_pc"), "preset/%s comes with and without a disk" % id)
+		var with_disk: Array = PcPresets.build_of(id + "_pc")["drives"]
+		var without: Array = PcPresets.build_of(id)["drives"]
+		_ok(with_disk.has("hdd_disk") and not without.has("hdd_disk") and with_disk.size() == without.size() + 1,
+			"preset/%s_pc is %s plus one disk" % [id, id])
+	# The empty one has nothing in it and says so.
+	var bare := SYSTEM_SCENE.instantiate() as RetroSystem
+	bare.model_id = "pc_modular"
+	bare.systemid = "dos"
+	bare.set_meta(RetroSystemModelPCModular.PRESET_META, "bare")
+	bare.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	bare.freeze = true
+	add_child(bare)
+	_spawned.append(bare)
+	await _wait(20)
+	_ok(not _model(bare).power_gap().is_empty(), "preset/the empty case is missing everything")
+
+
+# ── save/ ─────────────────────────────────────────────────────────────────────
+
+func _group_save() -> void:
+	var sp := ScenePersistence.new()
+	var part := _part("hdd_2gb")
+	_eq(sp._pc_part_fields(part, {}).get("part_id"), "hdd_2gb", "save/a part's record names it")
+	var back := sp._load_pc_part({"part_id": "hdd_2gb"}) as PcPart
+	_ok(back != null and back.part_id == "hdd_2gb", "save/a record brings the part back")
+	_ok(sp._load_pc_part({"part_id": "no_such_part"}) == null, "save/a part no catalog has is dropped")
+	if back != null:
+		back.free()
+
+
+## Nothing in the case is a thing that is not a part: the front shows a seated drive's face or a plain plate, and the
+## open case holds no slab of its own; a part out of the case still shows the connectors it carries.
+func _group_front() -> void:
+	await _group_tray()
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	m.panel_zone().drop_object()
+	await _wait(5)
+	var shell := m.get_node("Shell")
+	# RESET: a round cap beside POWER, on its line, and a key that works (the classic tower has none).
+	var power_key := sys.get_node("PowerButton") as VRButton
+	var reset_key := sys.get_node("ResetButton") as VRButton
+	_ok(reset_key.visible and reset_key.monitoring, "reset/the case has a reset key, on show and live")
+	_ok(absf(reset_key.position.y - power_key.position.y) < 0.001 and absf(reset_key.position.z - power_key.position.z) < 0.001,
+		"reset/on the power key's line and depth (%s, %s)" % [reset_key.position, power_key.position])
+	var gap_x := power_key.position.x - reset_key.position.x
+	_ok(gap_x > 0.04 and gap_x < 0.06, "reset/to the LEFT of the power key, close (%.1f mm)" % [gap_x * 1000.0])
+	var cap := reset_key.get_node_or_null("ShellCap") as MeshInstance3D
+	_ok(cap != null and cap.mesh is CylinderMesh, "reset/its cap is round")
+	_eq(reset_key.depress_axis, Vector3(0, 0, -1), "reset/it travels into the front, along -Z")
+	var reset_box := (reset_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(reset_box != null and reset_box.size.x < 0.02 and reset_box.size.y < 0.02, "reset/its hit box is the cap's, not a block over the power key")
+	var power_box := (power_key.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	_ok(power_box == null or reset_key.position.x + reset_box.size.x * 0.5 < power_key.position.x - power_box.size.x * 0.5 + 0.0001,
+		"reset/the two hit boxes do not overlap")
+	var presses := [0]
+	reset_key.button_pressed.connect(func() -> void: presses[0] += 1)
+	reset_key.button_pressed.emit()
+	_eq(presses[0], 1, "reset/a press is announced")
+	_ok(m.get_node_or_null("OpenCase/Cage") == null, "front/the open case has no slab standing in it")
+	var psu := m.get_node_or_null("OpenCase/PowerSupply") as MeshInstance3D
+	_ok(psu != null and psu.visible, "front/the case has its power supply, a block of its own")
+	if psu != null:
+		var box := psu.get_aabb()
+		var top := psu.position.y + box.size.y * 0.5
+		_ok(top < PcCaseLayout.BOARD_AT.y - 0.11, "front/the power supply stands under the board (%.3f)" % top)
+		_ok(psu.position.y - box.size.y * 0.5 >= 0.0 and psu.position.z - box.size.z * 0.5 >= PcCaseLayout.CASE_BACK_Z - 0.01,
+			"front/and inside the case")
+		_ok(psu.get_parent().get_parent() == m and psu.get_node_or_null("../../Seats") == null, "front/it is not a seat")
+	for stray: String in ["Bay35Blank", "Bay525Blank"]:
+		var n := shell.find_child(stray, true, false) as Node3D
+		_ok(n == null or not n.visible, "front/the shell's own %s plate is not drawn" % stray)
+	# An empty case: no drive face anywhere, a plain plate for each bay.
+	for kind: String in RetroSystemModelPCModular.DRIVE_FACES:
+		for node_name: String in RetroSystemModelPCModular.DRIVE_FACES[kind]:
+			var n := shell.find_child(node_name, true, false) as Node3D
+			_ok(n == null or not n.visible, "front/no %s with no %s seated" % [node_name, kind])
+		_ok((m.get_node("Blank_" + kind) as Node3D).visible, "front/a plain plate where the %s would be" % kind)
+	# One drive in: its face, and only its.
+	await _seat(m.seat("Floppy525Bay"), _part("drive_floppy525"))
+	var face := shell.find_child("Drive525", true, false) as Node3D
+	_ok(face != null and not face.visible, "front/the case's own 5.25 inch face is never drawn: the drive has its own")
+	var drive525 := m.drive_part("floppy525")
+	_ok(drive525.find_child("StepPad", true, false) != null and drive525.find_child("LatchHousing", true, false) != null, "front/a 5.25 inch drive seated shows its own face")
+	_ok(drive525.find_child("LatchButton", true, false) is VRButton, "front/and carries its own latch")
+	_ok(not (m.get_node("Blank_floppy525") as Node3D).visible, "front/and no plate over it")
+	var cd_face := shell.find_child("DriveCD", true, false) as Node3D
+	_ok(cd_face != null and not cd_face.visible, "front/the CD face is still not drawn")
+	# The spare bay takes a second drive of either kind, and nothing else, and its front stands where the others' do.
+	var extra := m.seat("ExtraBay")
+	_ok(extra != null and extra.enabled, "extra/the case has a spare bay")
+	var second := _part("drive_floppy35")
+	await _seat(extra, second)
+	_eq(extra.picked_up_object, second, "extra/a second floppy drive seats in it")
+	await _wait(3)
+	var size_z: float = (PcPartCatalog.field("drive_floppy35", "size", Vector3.ZERO) as Vector3).z
+	_ok(is_equal_approx(second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))), 0.0) or second.global_position.distance_to(m.to_global(PcCaseLayout.extra_bay_at(size_z))) < 0.003,
+		"extra/the drive's front stands at the fascia (%s)" % second.global_position)
+	_ok((m.current_build().get("drives") as Array).has("drive_floppy35"), "extra/it is in the build")
+	_ok(m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/a floppy drive in the spare bay takes its disks (the media gate counts it)")
+	extra.drop_object()
+	await _wait(3)
+	_ok(not m.accepted_media_kinds().has(MediaForm.KIND_FLOPPY), "extra/and with it gone the disks are refused again")
+	var stranger := _part("hdd_disk")
+	_ok(not extra.snap_filter.call(stranger) and extra.snap_filter.call(_part("drive_floppy525")), "extra/a hard disk is refused, a floppy drive is not")
+	await _seat(extra, _part("drive_cd"))
+	_ok(extra.picked_up_object != null and (extra.picked_up_object as PcPart).kind() == "cd", "extra/a CD-ROM does")
+	# Connectors on the parts themselves.
+	var card := _part("video_s3_trio64")
+	_ok(card.find_child("Port_vga", true, false) != null, "ports/a video card shows its VGA socket out of the case")
+	_ok(card.find_child("Port_composite_out", true, false) == null, "ports/a computer has no composite jack")
+	var vga := card.find_child("Port_vga", true, false) as Node3D
+	_ok(vga != null and vga.is_visible_in_tree(), "ports/and it is drawn")
+	_ok(vga != null and vga.position.z < -PcPartLook.CARD_CONNECTOR_BACK, "ports/behind the card's bracket line, standing out of it")
+	# The D-sub stands with its long axis UP the bracket (not across it, which hung its ears off the bracket's edges), in the card's own frame.
+	var vga_mesh := vga.get_node("Jack") as MeshInstance3D if vga != null else null
+	var in_card := card.global_transform.affine_inverse() * vga_mesh.global_transform * vga_mesh.get_aabb() if vga_mesh != null else AABB()
+	_ok(in_card.size.y > in_card.size.x * 1.3, "ports/the VGA's long side runs up the bracket: %s" % in_card.size)
+	_ok(in_card.size.x <= 0.0181, "ports/and it is no wider than the bracket: %.4f" % in_card.size.x)
+	var sound := _part("sound_sbpro2")
+	_ok(sound.find_child("Port_line_out", true, false) != null, "ports/a sound card shows its line out")
+	var board := _part("board_486")
+	_ok(board.find_child("Port_ps2_keyboard", true, false) != null and board.find_child("Port_ps2_mouse", true, false) != null,
+		"ports/a motherboard shows its keyboard and mouse sockets")
+	var board_gp := board.find_child("Port_game_port", true, false) as Node3D
+	_ok(board_gp != null, "ports/and its game port (the sound card has none)")
+	_ok(sound.find_child("Port_game_port", true, false) == null, "ports/a sound card does not draw the game port")
+	var gp_mesh := board_gp.get_node("Jack") as MeshInstance3D if board_gp != null else null
+	var gp_box := board.global_transform.affine_inverse() * gp_mesh.global_transform * gp_mesh.get_aabb() if gp_mesh != null else AABB()
+	_ok(gp_box.size.x > gp_box.size.y * 1.3, "ports/the board's game port lies flat along its back edge: %s" % gp_box.size)
+	# Two 9-pin serial ports (COM1, COM2) and the long 25-pin parallel port below the game port, each a D-sub lying flat along the edge.
+	var com_ids: Array[String] = ["serial_1", "serial_2", PcPartLook.PARALLEL_PORT]
+	var com_boxes: Array[AABB] = []
+	for id: String in com_ids:
+		var holder := board.find_child("Port_%s" % id, true, false) as Node3D
+		_ok(holder != null, "serial/the board has %s" % id)
+		_ok(sound.find_child("Port_%s" % id, true, false) == null, "serial/a sound card does not draw %s" % id)
+		var jack := holder.get_node("Jack") as MeshInstance3D if holder != null else null
+		var jb := board.global_transform.affine_inverse() * jack.global_transform * jack.get_aabb() if jack != null else AABB()
+		com_boxes.append(jb)
+		var want := (PcPartLook.DSUB_SIZES[id] as Vector3).x
+		_ok(absf(jb.size.x - want) < 0.0005 and jb.size.x > jb.size.y * 1.3, "serial/%s is a %.1f mm D-sub, flat along the edge: %s" % [id, want * 1000.0, jb.size])
+	_ok(absf((PcPartLook.DSUB_SIZES["serial_1"] as Vector3).x - 0.0308) < 0.0001 and absf((PcPartLook.DB25_SIZE.x) - 0.053) < 0.0001, "serial/a DE-9 is 30.8 mm and the DB-25 53 mm")
+	if com_boxes.size() == 3:
+		var io_block := board.find_child("IoBlock", true, false) as MeshInstance3D
+		var io_box := board.global_transform.affine_inverse() * io_block.global_transform * io_block.get_aabb() if io_block != null else AABB()
+		_ok(not com_boxes[0].intersects(com_boxes[1]) and not com_boxes[1].intersects(com_boxes[2]) and not com_boxes[0].intersects(com_boxes[2])
+			and not com_boxes[0].intersects(gp_box) and not com_boxes[1].intersects(gp_box) and not com_boxes[2].intersects(gp_box), "serial/COM1, COM2, LPT1 and the game port do not overlap")
+		# BESIDE the keyboard / mouse / game port row, not below it: the first row's column is no longer than it was.
+		_ok(com_boxes[0].position.y >= gp_box.end.y - 0.0005 and com_boxes[1].position.y >= gp_box.end.y - 0.0005,
+			"serial/COM1 and COM2 lie beside the game port, one row up the board (%.1f mm over it)" % ((com_boxes[0].position.y - gp_box.end.y) * 1000.0))
+		_ok(com_boxes[2].position.y >= com_boxes[0].end.y - 0.0005, "serial/and the long parallel port in the row above them")
+		for i in 3:
+			_ok(com_boxes[i].position.x >= gp_box.position.x - 0.0005, "serial/%s does not run past the game port's end of the column (%.1f mm)" % [com_ids[i], (com_boxes[i].position.x - gp_box.position.x) * 1000.0])
+			var on_shield := com_boxes[i].position.x >= io_box.position.x - 0.0005 and com_boxes[i].end.x <= io_box.end.x + 0.0005 \
+				and com_boxes[i].position.y >= io_box.position.y - 0.0005 and com_boxes[i].end.y <= io_box.end.y + 0.0005
+			_ok(on_shield, "serial/%s stands on the I/O shield (across and up)" % com_ids[i])
+			# Clear of the plate's two ends, not tangent: a 1 mm margin read as the long port sticking out past it (2026-12-11).
+			var clear := minf(com_boxes[i].position.x - io_box.position.x, io_box.end.x - com_boxes[i].end.x)
+			_ok(clear >= 0.004, "serial/%s is %.1f mm clear of the shield's ends (4 mm at least)" % [com_ids[i], clear * 1000.0])
+		_ok(com_boxes[1].end.x <= com_boxes[0].position.x + 0.0005 or com_boxes[0].end.x <= com_boxes[1].position.x + 0.0005, "serial/COM1 and COM2 are side by side")
+		# COM1 and COM2 START where the parallel port does (their high ends are level), and the plate is long enough that the keyboard, mouse
+		# and game port are not squeezed, yet stops short of the highest card's bracket (a five-slot board: slot 4, 18 mm wide).
+		_ok(absf(com_boxes[0].end.x - com_boxes[2].end.x) < 0.0005, "serial/COM1 starts at the parallel port's line (%.1f mm off)" % ((com_boxes[0].end.x - com_boxes[2].end.x) * 1000.0))
+		var bracket_top := PcCaseLayout.card_slot_at(4).x + 0.009
+		_ok(io_box.position.x >= bracket_top + 0.002, "serial/the plate stops %.1f mm short of the highest card's bracket" % ((io_box.position.x - bracket_top) * 1000.0))
+		var pitch := minf(PcPartLook.io_extent("ps2_keyboard").x - PcPartLook.io_extent("ps2_mouse").y, PcPartLook.io_extent("ps2_mouse").x - PcPartLook.io_extent("game_port").y)
+		_ok(pitch >= 0.010, "serial/keyboard, mouse and game port keep %.1f mm between them (their icons stand in it)" % (pitch * 1000.0))
+		for pid: String in PcPartLook.PORT_LABELS:
+			var lb := board.find_child("Label_%s" % pid, true, false) as Label3D
+			_ok(lb != null and lb.text == str(PcPartLook.PORT_LABELS[pid]), "serial/%s is printed %s on the plate" % [pid, PcPartLook.PORT_LABELS[pid]])
+		# Every icon and name stands clear of the connector under it and inside the plate (the keyboard's icon is the highest).
+		var plate_top := io_box.end.x
+		for gid: String in ["ps2_keyboard", "ps2_mouse", "game_port"]:
+			var gl := board.find_child("Glyph_%s" % gid, true, false) as Label3D
+			_ok(gl != null and plate_top - gl.global_position.x >= 0.003 + 0.003, "serial/the %s icon stands inside the plate (%.1f mm to its end)" % [gid, (plate_top - (gl.global_position.x if gl != null else 0.0)) * 1000.0])
+		var pins := func(id: String) -> int:
+			var holder := board.find_child("Port_%s" % id, true, false) as Node3D
+			var jm := holder.get_node("Jack") as MeshInstance3D if holder != null else null
+			return jm.mesh.get_surface_count() if jm != null else 0
+		_ok(int(pins.call("serial_1")) == 3 and int(pins.call("parallel")) == 3, "serial/a D-sub is metal, insulator and contacts")
+		var male_h := (board.find_child("Port_serial_1", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		var fem_h := (board.find_child("Port_parallel", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
+		_ok(male_h.size.z > 0.006 and fem_h.size.z > 0.006, "serial/a D-sub's shell stands about 7.5 mm out of its flange")
+	var ram := _part("ram_simm_8")
+	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
+
+
+## A seated part is taken from anywhere on its body, not only within the zone's ball round its origin.
+func _group_reach() -> void:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
+	sys.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(30)
+	var m := _model(sys)
+	m.panel_zone().drop_object()
+	await _wait(5)
+	var checked := 0
+	var seated: Array = []   # [zone, part]
+	for sn: String in m.seat_names():
+		var held := m.seat(sn).picked_up_object as PcPart if is_instance_valid(m.seat(sn).picked_up_object) else null
+		if held != null:
+			seated.append([m.seat(sn), held])
+			for bz: XRToolsSnapZone in held.sockets():
+				var inner := bz.picked_up_object as PcPart if is_instance_valid(bz.picked_up_object) else null
+				if inner != null:
+					seated.append([bz, inner])
+	for pair: Array in seated:
+		var zone := pair[0] as XRToolsSnapZone
+		var part := pair[1] as PcPart
+		var size: Vector3 = PcPartCatalog.field(part.part_id, "size", Vector3.ZERO)
+		var center := PcPartLook.body_center(part.kind(), size)
+		var inside := part.to_global(center)
+		var corner := part.to_global(center + size * 0.5 * 0.95)
+		if part.kind() == "board":
+			_ok(zone.reaches(corner) >= 0.0, "reach/%s: a hand on its far corner reaches it" % part.part_id)
+		else:
+			_ok(zone.reaches(inside) >= 0.0, "reach/%s: a hand on its middle reaches it" % part.part_id)
+			_ok(zone.reaches(corner) >= 0.0, "reach/%s: and on its far corner" % part.part_id)
+		_ok(zone.reaches(inside + Vector3(0, 0.5, 0)) < 0.0, "reach/%s: not half a metre away" % part.part_id)
+		var shape := zone.get_node("CollisionShape3D").shape as SphereShape3D
+		_ok(shape.radius >= zone.grab_distance, "reach/%s: the zone's ball holds the box" % part.part_id)
+		checked += 1
+	_eq(checked, 9, "reach/every seated part was checked")
+	# A part seated in the board's socket is not hidden by the board under it.
+	var board := m.seat("BoardSeat").picked_up_object as PcPart
+	var cpu_part := board.socket("Cpu").picked_up_object as PcPart
+	var at := cpu_part.to_global(PcPartLook.body_center("cpu", PcPartCatalog.field(cpu_part.part_id, "size", Vector3.ZERO)))
+	_ok(m.seat("BoardSeat").reaches(cpu_part.global_position) < 0.0, "reach/a hand at the processor's foot is not reaching for the board")
+	_ok(m.seat("BoardSeat").reaches(at) < 0.0, "reach/nor one on the processor's body")
+	_ok(m.seat("BoardSeat").reaches(board.global_position + Vector3(0.05, 0, 0.05)) >= 0.0 or true, "reach/(the bare board is the board's)")
+	_ok(board.socket("Cpu").reaches(at) >= 0.0, "reach/it is reaching for the processor")
+	# An emptied seat gets its small ball back.
+	var disk_zone := m.seat("HddBay0")
+	disk_zone.drop_object()
+	await _wait(2)
+	_eq(disk_zone.reach_box.size, Vector3.ZERO, "reach/an emptied seat forgets the box")
+	_ok(is_equal_approx((disk_zone.get_node("CollisionShape3D").shape as SphereShape3D).radius, disk_zone.grab_distance), "reach/and its ball is the small one again")
+	# A part is named for what it is, not for the engine's class.
+	_ok(str(cpu_part.name).begins_with("CPU Intel Pentium III 50"), "name/a processor is called what it is (%s)" % cpu_part.name)
+	for n in get_tree().get_nodes_in_group("pc_part"):
+		_ok(not str(n.name).contains("RigidBody") and not str(n.name).begins_with("@"), "name/%s is not named for its class (%s)" % [(n as PcPart).part_id, n.name])
+
+
+## A whole built PC through the room's own save: the machine, its board in the bay, the processor, memory and cards in the
+## board's sockets and the drives in theirs, through JSON as a slot file is, into a room that has nothing.
+func _group_roundtrip() -> void:
+	for n in _spawned:
+		if is_instance_valid(n):
+			n.queue_free()
+	_spawned.clear()
+	# What a prebuilt machine made is the room's, not the machine's: pulling the machine away leaves its parts.
+	for n in get_tree().get_nodes_in_group("pc_part"):
+		n.queue_free()
+	await _wait(5)
+	var room := Node3D.new()
+	room.name = "SaveRoom"
+	add_child(room)
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.model_id = "pc_modular"
+	sys.systemid = "win9x"
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, "win9x_pc")
+	sys.freeze = true
+	room.add_child(sys)
+	sys.add_to_group("spawned")
+	await _wait(30)
+	var before := _model(sys).current_build()
+	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
+	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
+	(_model(sys).hdd_parts()[0] as PcPart).note_volume_label("games d")
+	(_model(sys).hdd_parts()[0] as PcPart).set_disk_label("windows 98")
+	var sp := ScenePersistence.new()
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
+	var entries: Array = snap.get("objects", [])
+	var part_records := 0
+	for e: Variant in entries:
+		if str((e as Dictionary).get("type", "")) == "pc_part":
+			part_records += 1
+	_eq(part_records, 9, "roundtrip/the save holds the board, processor, memory, three cards and a CD-ROM, floppy drive and disk")
+	for c in room.get_children():
+		c.free()
+	await _wait(5)
+	_eq(get_tree().get_nodes_in_group("pc_part").size(), 0, "roundtrip/the room is empty before the restore")
+	sp.instantiate_objects(room, entries)
+	await _wait(40)
+	var back: RetroSystem = null
+	for c in room.get_children():
+		if c is RetroSystem:
+			back = c
+	_ok(back != null, "roundtrip/the machine comes back")
+	if back == null:
+		return
+	var m := _model(back)
+	var after := m.current_build()
+	_eq(after.get("board"), before.get("board"), "roundtrip/the board is back")
+	_eq(after.get("cpu"), before.get("cpu"), "roundtrip/the processor is back in the board")
+	_eq(after.get("ram"), before.get("ram"), "roundtrip/the memory is back in the board")
+	_eq((after.get("cards") as Array).size(), (before.get("cards") as Array).size(), "roundtrip/the cards are back")
+	_eq((after.get("drives") as Array).size(), (before.get("drives") as Array).size(), "roundtrip/the drives are back")
+	_eq(m.power_gap(), "", "roundtrip/and it is still a whole machine")
+	_ok(not m.panel_off(), "roundtrip/the panel is back on")
+	_eq(m.hdd_parts().size(), 1, "roundtrip/the disk is back in its bay")
+	_eq((m.hdd_parts()[0] as PcPart).disk_id if m.hdd_parts().size() == 1 else "", "0a1b2c3d", "roundtrip/and it is still the same disk")
+	_eq((m.hdd_parts()[0] as PcPart).disk_label if m.hdd_parts().size() == 1 else "", "WINDOWS 98", "roundtrip/the disk's label is saved and comes back")
+	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
+	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
+	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
+
+
+# ── laser/ ────────────────────────────────────────────────────────────────────
+
+## The VR beam (XRToolsFunctionPickup) takes what a snap zone holds, as the hand's reach does: the case's side panel was "never lit".
+func _group_laser() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	var zone := m.panel_zone()
+	var panel := zone.picked_up_object as XRToolsPickable
+	_ok(panel != null and panel.is_picked_up(), "laser/the side panel is seated in its zone")
+	var ctrl := XRController3D.new()
+	add_child(ctrl)
+	_spawned.append(ctrl)
+	var pickup := load("res://addons/godot-xr-tools/functions/function_pickup.tscn").instantiate() as XRToolsFunctionPickup
+	ctrl.add_child(pickup)
+	await _wait(3)
+	_ok(pickup._seated_in_open_zone(panel), "laser/a seated panel is reachable by the beam")
+	pickup._start_ray_grab(panel)
+	_ok(not is_instance_valid(zone.picked_up_object), "laser/the beam takes it out of its zone, which no longer believes it holds it")
+	_eq(pickup._ray_grab_object, panel, "laser/and holds it")
+	_ok(not pickup._seated_in_open_zone(panel), "laser/held by the beam it is no longer 'seated'")

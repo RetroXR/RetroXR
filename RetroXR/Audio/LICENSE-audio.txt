@@ -104,6 +104,21 @@ nes/nes_tray_down_*.wav, nes_tray_up_*.wav
     anything held in a hand), which is what a fixed travel buys you.
 
 
+=== The PC (Audio/pc/) — clips supplied by the project owner =====================
+
+Cut by Tools/audio/cut_pc_sounds.py from four long clips (named as downloaded from
+Freesound / Pixabay; licence per their pages, supplied by the project owner —
+CONFIRM before a release that the licence of each allows redistribution):
+
+    freesound_community-old-desktop-pc-booting-24280.mp3   beep.wav (7.24 s, 880 Hz), floppy.wav (10.2-11.1 s)
+    voicebosch-mouse-click-198485.mp3                      mouse_down.wav, mouse_up.wav (the first click)
+    matthewvakaliuk73627-computer-keyboard-typing-290582.mp3   key.wav, space.wav
+    freesound_community-computer-hum-78343.mp3             fan.ogg (a seamless loop, cross-faded at 10 s, levelled to RMS 0.09)
+
+    The boot clip sits on a constant hum, so beep and floppy are high-passed above it.
+    The CD tray's sound (tray) and the CD spin-up (cd) are synthesised: no clip was supplied.
+
+
 === Import settings are load-bearing ============================================
 
 Every .wav here MUST import with compress/mode=0 (uncompressed PCM). The

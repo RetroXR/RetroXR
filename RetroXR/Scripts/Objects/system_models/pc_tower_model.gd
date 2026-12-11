@@ -160,6 +160,11 @@ func _turn_latch(open: bool) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
+## How far the eject springs the disk out of its drive, in metres along +Z.
+func _pop_of(is_525: bool) -> float:
+	return FLOPPY525_POP if is_525 else FLOPPY35_POP
+
+
 ## The 3.5 in drive's button (is_525 false) or the 5.25 in drive's latch (true).
 func _on_floppy_eject(is_525: bool) -> void:
 	var drive := "5.25 in" if is_525 else "3.5 in"
@@ -177,7 +182,7 @@ func _on_floppy_eject(is_525: bool) -> void:
 		return
 	var cart := host.call("get_snapped_cartridge") as RigidBody3D
 	var slot := _host_slot()
-	if cart == null or slot == null:
+	if cart == null or slot == null or slot.picked_up_object != cart:
 		print("[PCTower] %s eject pressed: no disk in the drive" % drive)
 		return
 	var seated := cart.global_transform
@@ -186,7 +191,7 @@ func _on_floppy_eject(is_525: bool) -> void:
 	slot.drop_object()
 	cart.freeze = true
 	cart.global_transform = seated
-	var out := global_basis.z.normalized() * (FLOPPY525_POP if is_525 else FLOPPY35_POP)
+	var out := global_basis.z.normalized() * _pop_of(is_525)
 	var tw := cart.create_tween()
 	tw.tween_property(cart, "global_position", seated.origin + out, FLOPPY_POP_SEC) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

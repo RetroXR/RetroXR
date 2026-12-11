@@ -431,6 +431,7 @@ const AV_SWITCH_SCENE        := "res://Scenes/Objects/appliances/av_switch.tscn"
 const SPEAKER_STAND_120      := "res://Scenes/Objects/appliances/speaker_stand_120.tscn"
 const SPEAKER_STAND_100      := "res://Scenes/Objects/appliances/speaker_stand_100.tscn"
 const CONSOLE_STAND_SCENE    := "res://Scenes/Objects/stands/console_stand.tscn"
+const PC_PART_SCENE          := "res://Scenes/Objects/pc/pc_part.tscn"
 const SPEAKER_CABLE_SCENE    := "res://Scenes/Objects/cables/speaker_cable.tscn"
 const STORAGE_BOX_SCENE      := "res://Scenes/Objects/appliances/storage_box.tscn"
 const ROBOT_GAMER_SCENE      := "res://Scenes/Objects/room/robot_gamer.tscn"
@@ -2222,7 +2223,7 @@ const _KIND_SCENES := {
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
-	"vinyl_record": [VINYL_RECORD_SCENE], "console_stand": [CONSOLE_STAND_SCENE],
+	"vinyl_record": [VINYL_RECORD_SCENE], "console_stand": [CONSOLE_STAND_SCENE], "pc_part": [PC_PART_SCENE],
 	"light_gun": [LIGHT_GUN_SCENE], "retro_controller": [RETRO_CONTROLLER_SCENE],
 	# Built in code round their models (ArcadeCoinEntry.GLB, ArcadeCoinBucket.KINDS' levels): the models are what a restore loads.
 	"arcade_coin_entry": ["res://imported-assets/arcade/coin_entry/coin_entry_token.glb",
@@ -3090,6 +3091,7 @@ func _restore_attachment(root: Node, obj: Node, spawned: Dictionary, saved: Dict
 		return
 	var host := _resolve_ref(root, spawned, (rec as Dictionary).get("to"))
 	if host == null:
+		push_warning("[ScenePersistence] %s: the object it was seated in (%s) is not in the room: it stays loose" % [obj.name, (rec as Dictionary).get("to")])
 		return
 	var zone := host.get_node_or_null(NodePath(str((rec as Dictionary).get("zone", "."))))
 	if not zone is XRToolsSnapZone:
@@ -3098,6 +3100,8 @@ func _restore_attachment(root: Node, obj: Node, spawned: Dictionary, saved: Dict
 		push_warning("[ScenePersistence] %s: no snap zone at '%s'" % [obj.name, rec["zone"]])
 		return
 	(zone as XRToolsSnapZone).pick_up_object(obj as Node3D)
+	if obj is PcPart:
+		print("[ScenePersistence] %s: seated back in %s of %s" % [obj.name, (rec as Dictionary).get("zone", "."), host.name])
 
 
 ## Articulated child transforms are not represented by the spawned object's
@@ -3668,6 +3672,9 @@ static func _save_kind_rows() -> Array:
 		# SpeakerStand's reason (the zone is the stand's, and a console knows
 		# nothing about stands).
 		[ConsoleStand, "console_stand", &"_console_stand_fields"],
+		# Which part it is; what sits in its sockets is recorded by each socket (MOD_ZONE_GROUP), and a part in the
+		# case's bay by the bay.
+		[PcPart, "pc_part", &"_pc_part_fields"],
 		[SurroundAmp, "surround_amp", &"_surround_amp_fields"],
 		# Pose only: which input the slide is on is its VRSlider (the articulated controls).
 		[AvSwitch, "av_switch"],
@@ -4092,6 +4099,19 @@ func _speaker_stand_entry(stand: SpeakerStand, id: int, n3d: Node3D,
 func _wiiu_cradle_fields(cradle: WiiUGamePadCradle, node_to_id: Dictionary) -> Dictionary:
 	var pad := cradle.seated_pad()
 	return {"gamepad": _ref(node_to_id, pad)} if pad != null else {}
+
+
+func _pc_part_fields(part: PcPart, _node_to_id: Dictionary) -> Dictionary:
+	var fields := {"part_id": part.part_id}
+	if not part.disk_id.is_empty():
+		fields["disk_id"] = part.disk_id
+	if not part.disk_label.is_empty():
+		fields["disk_label"] = part.disk_label
+	if not part.disk_volume.is_empty():
+		fields["disk_volume"] = part.disk_volume
+	if not part.disk_label_auto:
+		fields["disk_label_auto"] = false
+	return fields
 
 
 func _console_stand_fields(stand: ConsoleStand, node_to_id: Dictionary) -> Dictionary:
@@ -4899,6 +4919,7 @@ const _LOAD_KINDS := {
 	# A stand a console is mounted in. Which stand it is is its own; which
 	# console is in it is restored from this same entry ("console").
 	"console_stand": &"_load_console_stand",
+	"pc_part": &"_load_pc_part",
 }
 
 
@@ -5008,6 +5029,24 @@ func _load_console_stand(data: Dictionary) -> Node3D:
 	var stand := load_scene(CONSOLE_STAND_SCENE).instantiate() as ConsoleStand
 	stand.stand_id = id
 	return stand
+
+
+## Before it enters the tree: the part builds its body from its id in _ready. A part the catalog no longer has is
+## dropped, and whatever was seated in it is left loose by the restore.
+func _load_pc_part(data: Dictionary) -> Node3D:
+	var id := str(data.get("part_id", ""))
+	if not PcPartCatalog.has(id):
+		push_warning("[ScenePersistence] PC part '%s' is in no catalog -- skipped" % id)
+		return null
+	var part := load_scene(PC_PART_SCENE).instantiate() as PcPart
+	part.part_id = id
+	var disk := str(data.get("disk_id", ""))
+	part.disk_id = disk if PcDisks.is_valid_id(disk) else ""
+	part.disk_label = PcDisks.clean_label(str(data.get("disk_label", "")))
+	part.disk_volume = PcDisks.clean_label(str(data.get("disk_volume", "")))
+	# On unless the player switched it off (a room saved before the switch follows the guest, as the switch's default says).
+	part.disk_label_auto = bool(data.get("disk_label_auto", true))
+	return part
 
 
 func _load_expansion_cover(_data: Dictionary) -> Node3D:

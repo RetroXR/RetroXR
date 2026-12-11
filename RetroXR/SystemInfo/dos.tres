@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 systemid = "dos"
-display_name = "MS-DOS"
+display_name = "PC (DOS)"
 native_ports = 3
 media_type = 0
 supports_multitap = false

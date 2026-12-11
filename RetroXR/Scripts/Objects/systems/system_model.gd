@@ -482,6 +482,42 @@ func has_cartridge_eject() -> bool:
 	return false
 
 
+## The model's own disc loader beats the platform's even where the platform has none (the PC: a CD-ROM drive in a DOS machine
+## whose media are floppies). Read with disc_loader(), once, as the console builds its drive.
+func forces_disc_loader() -> bool:
+	return false
+
+
+## Systems whose media this machine takes besides its own platform's (the PC: a Windows CD from the Windows list in a machine
+## spawned from the DOS card, and the other way round). The machine keeps its own system: only the gate widens.
+func also_takes_media_of() -> Array:
+	return []
+
+
+## A medium the model seats in a drive of its own beside the primary slot (the PC's floppy drive, beside its CD tray): that
+## drive's snap zone, or null when the primary takes it. RetroSystem listens to it as it does to the primary one, and the
+## machine reads whichever holds a medium (one at a time).
+func secondary_media_zone(_media: Node3D) -> XRToolsSnapZone:
+	return null
+
+
+## True where each drive of the machine has a disk-control slot of its own in the core (a PC's CD-ROM and floppy, PcDrives): both
+## drives can hold a medium at once and either changes while the machine runs.
+func drive_slots() -> bool:
+	return false
+
+
+## True where the machine switches itself off when its core asks to quit (the PC: Windows shut down, a game ended, with the
+## start menu pinned to exit). A console's core quitting is a crash or a menu choice and keeps the old behaviour.
+func powers_off_on_core_quit() -> bool:
+	return false
+
+
+## The second drive's snap zone (the PC's floppy), or null.
+func floppy_zone() -> XRToolsSnapZone:
+	return null
+
+
 ## Lift the seated cartridge out of `slot` (CartridgeEjector). Returns it, or null.
 ## A shell with a lever of its own calls this from its lever's button.
 func eject_cartridge(slot: XRToolsSnapZone) -> RigidBody3D:
@@ -568,6 +604,27 @@ func configure_memory_card_slot(_slot: Node3D, _index: int) -> void:
 ## side-by-side so the stereo eyepiece shader gets both eyes).
 func get_forced_core_options() -> Dictionary:
 	return {}
+
+
+## The lines of a screen this hardware shows before the core starts (a PC's POST), typed out on every set that is sent its picture.
+## Empty: the core starts at once, as every other machine does. `media_path` is what it will boot (may be empty).
+func pre_core_lines(_media_path: String) -> Array[String]:
+	return []
+
+
+## The pre-core screen began / ended (see pre_core_lines): a machine makes its power-on sounds here. `media_path` is what it will boot.
+func pre_core_started(_media_path: String) -> void:
+	pass
+
+
+func pre_core_finished(_media_path: String) -> void:
+	pass
+
+
+## Why this hardware cannot start right now ("" when it can): a PC with no processor, a POST's words. Read by
+## RetroSystem.power_on, which refuses and says it.
+func power_gap() -> String:
+	return ""
 
 
 ## RETRO_JOYPAD bits this hardware has no physical control for, as a mask.
@@ -1277,6 +1334,12 @@ func get_cartridge_insert_direction() -> Vector3:
 ## Called by RetroSystem.reset() independently of the power on/off hooks.
 func play_reset() -> void:
 	pass
+
+
+## Is the reset key a power cycle (the machine goes off and comes on again, POST and boot included) rather than the core's own
+## reset? True for a computer built from parts, where the key is wired to the board and a restart runs the BIOS again.
+func reset_is_power_cycle() -> bool:
+	return false
 
 
 ## Animate a cartridge ejecting from its slot before it is dropped.

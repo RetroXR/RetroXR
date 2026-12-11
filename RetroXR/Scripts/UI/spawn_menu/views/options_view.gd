@@ -520,6 +520,51 @@ func _build_comfort_options(vbox: VBoxContainer) -> void:
 			AppPrefs.save_prefs()
 		)
 
+		# A PC (DOS, Windows) takes the real keyboard and mouse when its keyboard or mouse is grabbed,
+		# and is let go with F3 or Scroll Lock held or a Ctrl+Alt chord (PcCapture). Read when a capture starts.
+		_toggle_row(vbox, "PC Takes Keyboard and Mouse on Grab", AppPrefs.pc_auto_capture,
+			func(on: bool) -> void:
+				AppPrefs.pc_auto_capture = on
+				AppPrefs.save_prefs()
+		, Callable(), 68,
+			"Grabbing a PC's keyboard or mouse gives it every key and the mouse; off, only F3 or Scroll Lock does. Aiming at either (no grab needed) and pressing F3 or Scroll Lock does it too. Hold Alt to look round with the mouse meanwhile.")
+		_toggle_row(vbox, "Hold F3 or Scroll Lock to Let Go of the PC", AppPrefs.pc_exit_hold, func(on: bool) -> void:
+			AppPrefs.pc_exit_hold = on
+			AppPrefs.save_prefs()
+		, Callable(), 68, "Hold F3 or Scroll Lock for a second (a ring fills) to get the keyboard and mouse back. A tap is the PC's own key.")
+		_toggle_row(vbox, "Mouse Moves on the Desk", AppPrefs.pc_mouse_desk_travel, func(on: bool) -> void:
+			AppPrefs.pc_mouse_desk_travel = on
+			AppPrefs.save_prefs()
+		, Callable(), 68, "While a PC has the mouse, the mouse on the desk slides as you move yours. Off, it stays under the hand.")
+		if OS.has_feature("android"):
+			_toggle_row(vbox, "Headset Keyboard for the PC", AppPrefs.pc_system_keyboard, func(on: bool) -> void:
+				AppPrefs.pc_system_keyboard = on
+				AppPrefs.save_prefs()
+			, Callable(), 68, "Brings up the headset's keyboard while a PC has the keyboard, and puts it away when you let go.")
+		var pad_drop := VRDropdown.create("Controller as Mouse", [
+				["Left stick points", "left"],
+				["Right stick, as a mouse", "off"],
+			], AppPrefs.pc_pad_mouse, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
+		pad_drop.item_selected.connect(func(id: Variant) -> void:
+			AppPrefs.pc_pad_mouse = str(id)
+			AppPrefs.save_prefs()
+		)
+		vbox.add_child(pad_drop)
+		vbox.add_child(MenuStyle.hint(
+			"With a PC holding the mouse: the left stick moves the pointer, RT clicks, LT right-clicks and the right stick still looks round (hold LB to point with it too)."))
+		var chord_drop := VRDropdown.create("Let-go Chord", [
+				["Ctrl + Alt", "ctrl_alt"],
+				["Right Ctrl", "right_ctrl"],
+				["None", "none"],
+			], AppPrefs.pc_exit_chord, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
+		chord_drop.item_selected.connect(func(id: Variant) -> void:
+			AppPrefs.pc_exit_chord = str(id)
+			AppPrefs.save_prefs()
+		)
+		vbox.add_child(chord_drop)
+		vbox.add_child(MenuStyle.hint(
+			"Press and release the chord with nothing typed between to get the keyboard and mouse back from a PC."))
+
 		vbox.add_child(HSeparator.new())
 
 	# Height Offset slider
@@ -1272,6 +1317,15 @@ func _build_storage_options(vbox: VBoxContainer) -> void:
 		move_row.add_child(move_btn)
 		vbox.add_child(move_row)
 		_explain(move_row, "Choose a folder, optionally move your existing files, then restart RetroXR.")
+	var disks_row := MenuStyle.hbox(10)
+	var disks_btn := Button.new()
+	disks_btn.text = "PC disk images…"
+	disks_btn.custom_minimum_size = Vector2(280, 52)
+	disks_btn.pressed.connect(_open_pc_disk_images)
+	disks_row.add_child(disks_btn)
+	vbox.add_child(disks_row)
+	_explain(disks_row, "Every hard-disk image of your PCs, which disk holds it, and a way to remove the ones you do not want any more. "
+		+ "An image nothing holds can be given to a disk from that disk's own menu.")
 	_storage_usage_label = MenuStyle.label("", 15, MenuStyle.COLOR_DESC)
 	_storage_usage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_storage_usage_label)
@@ -2705,6 +2759,24 @@ func _adopt_romm_token(token: String, ok_message: String) -> void:
 	_apply_romm_auth_rows()
 	Activity.note(ok_message, ActivityLog.Tone.DONE, ActivityLog.NOTE_SECONDS, "romm:conn")
 	romm_platforms_requested.emit()
+
+
+var _pc_images_dialog: PcDiskImagesDialog = null
+var _last_pc_images_frame := -1
+
+
+## The PC disk images page, over this page (the menu lives in a viewport: no native dialog). Every Viewport2Din3D click arrives twice.
+func _open_pc_disk_images() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _last_pc_images_frame or is_instance_valid(_pc_images_dialog):
+		return
+	_last_pc_images_frame = frame
+	var host: Control = get_parent()
+	if host == null:
+		return
+	_pc_images_dialog = PcDiskImagesDialog.create(self)
+	host.add_child(_pc_images_dialog)
+	print("[Storage] PC disk images page opened")
 
 
 func _on_scan_qr_pressed() -> void:

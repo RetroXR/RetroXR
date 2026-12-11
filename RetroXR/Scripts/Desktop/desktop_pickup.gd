@@ -173,6 +173,8 @@ var _drop_armed : bool = false
 ## action_release() is owed when the button comes back up (_has_desktop_action).
 var _action_armed : bool = false
 var _hovered_target : Node3D = null
+## What the crosshair is on, for objects that answer `set_desktop_aimed` (the PC keyboard and mouse).
+var _aimed_at : Node = null
 
 ## Left button down over something that answers to a click (a cart lying in a push
 ## tray). Held until the button comes back up — a release without travel is the
@@ -1024,9 +1026,11 @@ func _update_reticle_highlight() -> void:
 	_dim_held_outline()
 	if get_viewport().use_xr or _held_object:
 		_set_hovered_target(null)
+		_set_aimed_at(null)
 		return
 
 	var interaction := _resolve_interaction_target(false)
+	_set_aimed_at(_aim_owner(interaction))
 	if not interaction.can_grab or not is_instance_valid(interaction.highlight_node):
 		_set_hovered_target(null)
 		return
@@ -1059,6 +1063,30 @@ func _held_highlight() -> PickableHighlight:
 		var found := _held_object.find_children("*", "PickableHighlight", true, false)
 		_highlight = found[0] as PickableHighlight if not found.is_empty() else null
 	return _highlight
+
+
+## The object the crosshair is on, WHATEVER part of it: a keyboard's key field is a pointer target and never a grab one, so it
+## never gets the highlight, yet "aimed at" is what lets F3 / Scroll Lock give a PC its keyboard and mouse (PcCapture.aimed_toggle).
+## Objects that care have `set_desktop_aimed(on)`; the first one up the tree from what the ray hit is the answer.
+func _aim_owner(interaction: InteractionTarget) -> Node:
+	if interaction == null or not interaction.is_valid() or not is_instance_valid(interaction.hit_node):
+		return null
+	var node: Node = interaction.hit_node
+	while node != null:
+		if node.has_method("set_desktop_aimed"):
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _set_aimed_at(target: Node) -> void:
+	if target == _aimed_at:
+		return
+	if is_instance_valid(_aimed_at):
+		_aimed_at.call("set_desktop_aimed", false)
+	_aimed_at = target
+	if is_instance_valid(_aimed_at):
+		_aimed_at.call("set_desktop_aimed", true)
 
 
 func _set_hovered_target(target: Node3D) -> void:

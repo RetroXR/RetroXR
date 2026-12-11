@@ -39,6 +39,7 @@ const PS2_MULTITAP_SCENE    := preload("res://Scenes/Objects/controllers/playsta
 # A wireless receiver for one real gamepad — plugged into a port instead of held.
 const PAD_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/pad_receiver.tscn")
 const CONSOLE_STAND_SCENE   := preload("res://Scenes/Objects/stands/console_stand.tscn")
+const PC_PART_SCENE         := preload("res://Scenes/Objects/pc/pc_part.tscn")
 # The same dongle for the real keyboard and mouse. VR only — see spawn_view.
 const KEYBOARD_RECEIVER_SCENE := preload("res://Scenes/Objects/controllers/keyboard_receiver.tscn")
 const MOUSE_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/mouse_receiver.tscn")
@@ -1602,6 +1603,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			sys.systemid = systemid
 			sys.model_id = model_id
 			sys.model_variant = parsed["model_variant"]
+			_give_default_pc(sys)
 			_deliver(capture, variant, sys, type)
 			return
 		# A machine that bolts onto a console.
@@ -1717,6 +1719,46 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			stand.stand_id = parsed["stand_id"]
 			_deliver(capture, variant, stand, "console_stand")
 			return
+		# A new formatted floppy: the image is written into the system's ROM folder (never over a file) and spawned as that disk.
+		SpawnCatalog.TokenKind.PC_BLANK_FLOPPY:
+			# Asked for its PICTURE (a tile, or its standing model): a disk of the same shape from the scratch folder. Writing one
+			# into the ROM folder and putting it in the player's hand, as this once did on every menu open, is for a real spawn only.
+			if capture.is_valid():
+				var shown := BlankFloppy.picture_file(parsed["floppy"])
+				if shown.is_empty():
+					return
+				await _on_spawn_cartridge_requested(shown, shown.get_file().get_basename(), parsed["systemid"], {}, capture)
+				return
+			var blank := BlankFloppy.create_in(BlankFloppy.folder_for(parsed["systemid"]), parsed["floppy"])
+			if blank.is_empty():
+				Activity.note("Could Not Write The Floppy Image")
+				return
+			await _on_spawn_cartridge_requested(blank, blank.get_file().get_basename(), parsed["systemid"])
+			return
+		# A prebuilt PC: the modular tower, told which preset to seat once it is in the room (its model does that).
+		SpawnCatalog.TokenKind.PC_PRESET:
+			var pc := SYSTEM_SCENE.instantiate() as RetroSystem
+			pc.systemid = parsed["systemid"]
+			pc.model_id = "pc_modular"
+			pc.set_meta(RetroSystemModelPCModular.PRESET_META, parsed["preset"])
+			_deliver(capture, variant, pc, "system")
+			return
+		# The PC Building Manual: a PDF the game writes into user://manuals/ the first time, spawned as a book.
+		SpawnCatalog.TokenKind.PC_MANUAL:
+			var manual_path := PcManual.ensure_file()
+			if manual_path.is_empty():
+				Activity.note("Could Not Write The Manual")
+				return
+			var manual := BOOK_SCENE.instantiate() as PDFBook
+			manual.pdf_path = manual_path
+			_deliver(capture, variant, manual, "book")
+			return
+		# A part of a PC: its id BEFORE it enters the tree, where it builds its body from it.
+		SpawnCatalog.TokenKind.PC_PART:
+			var pc_part := PC_PART_SCENE.instantiate() as PcPart
+			pc_part.part_id = parsed["part_id"]
+			_deliver(capture, variant, pc_part, "pc_part")
+			return
 		# An AC adapter, its id and its region's model BEFORE it enters the tree: it
 		# builds its body, its plugs and its cords from them in _ready.
 		SpawnCatalog.TokenKind.POWER_BRICK:
@@ -1821,9 +1863,20 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 				# Any other type is treated as a bare systemid (default model).
 				var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 				sys.systemid = type
+				_give_default_pc(sys)
 				obj = sys
 	if obj:
 		_deliver(capture, variant, obj, type)
+
+
+## A PC spawned bare is a whole one: the prebuilt PC of its card with a hard disk (a disk with no system boots a floppy or a disc
+## directly; with a system and a game archive the startup menu asks, docs/dev/pc.md), not an empty case.
+func _give_default_pc(sys: RetroSystem) -> void:
+	if not SpawnCatalog.PC_CARDS.has(sys.systemid) or sys.has_meta(RetroSystemModelPCModular.PRESET_META):
+		return
+	if not (sys.model_id.is_empty() or sys.model_id == "pc_modular"):
+		return
+	sys.set_meta(RetroSystemModelPCModular.PRESET_META, PcPresets.default_for(sys.systemid))
 
 
 ## Where a built thing goes: the room, or whoever asked for it instead.
@@ -1850,7 +1903,7 @@ func build_for_picture(token: String) -> Node3D:
 
 
 func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemid := "",
-		options := {}) -> void:
+		options := {}, capture: Callable = Callable()) -> void:
 	# Simple mode: the game in its cabinet, put together (CabinetAssembly), not its bare board.
 	if AppPrefs.arcade_simple and CabinetAssembly.applies(systemid) and not rom_path.is_empty() \
 			and not NetworkManager.is_client():
@@ -1934,7 +1987,7 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	if MediaForm.has_rows(systemid):
 		print("[Media] %s spawns as a %s (%s)" % [rom_path.get_file(), cart.media_kind, systemid])
 	# A GD-ROM game spawns as its disc; its key chip has its own button on the game's row (_on_spawn_key_requested).
-	_place_spawned(cart, "disc" if is_disc else "cartridge")
+	_deliver(capture, "", cart, "disc" if is_disc else "cartridge")
 
 
 ## Simple mode: the cabinet built for the game, or the Morphing cabinet in the game's form, or for a NAOMI game the

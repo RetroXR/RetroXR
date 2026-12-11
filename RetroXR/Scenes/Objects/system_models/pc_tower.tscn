@@ -179,10 +179,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.062, 0.35035, 0.234)
 ; --- the sliding tray --------------------------------------------------------
 ; TrayPivot is what pc_tower_model.gd translates along +Z, and what RetroSystem
 ; reparents a seated disc to, so the disc rides out of the bay with it. At rest the
-; tray is INSIDE the case; only its front lip shows in the bay slot — z 0.159 puts
-; that lip 8.5 mm behind the slit face.
+; tray is INSIDE the case; only its front lip shows in the bay slot — z 0.160 (1 mm forward of 0.159, so the retracted plate clears the case) puts
+; that lip 7.5 mm behind the slit face.
 [node name="TrayPivot" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3811, 0.159)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3811, 0.160)
 
 [node name="Tray" parent="TrayPivot" instance=ExtResource("9_tray")]
 

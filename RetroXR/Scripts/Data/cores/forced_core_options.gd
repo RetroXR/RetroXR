@@ -43,6 +43,7 @@ static func all(core: String, systemid: String, rom_path: String,
 	out.merge(mod_platform(core, systemid), true)
 	out.merge(paddle_input(core), true)
 	out.merge(vita_touch(core), true)
+	out.merge(dosbox_cpu_core(core), true)
 	return out
 
 
@@ -677,6 +678,48 @@ static func no_debug_break(core: String) -> Dictionary:
 	if core != "xenia_edge" and core != "parallel_xbox360":
 		return {}
 	return {"xenia_break_on_unimplemented_instructions": "disabled"}
+
+
+## dosbox_pure's DYNAMIC CPU core (what its "auto" picks for protected mode: Windows 9x, its installer) keeps the compiled code on the
+## HEAP and makes it executable. Fedora's SELinux, enforcing with `selinuxuser_execheap` off, refuses that (AVC "execheap" denied):
+## the first compiled block faults (SIGSEGV, SEGV_ACCERR, a core stack of one frame) and the whole app is gone, the Windows 98
+## installer's disk size menu being where a player meets it (2026-12-10). Under that policy the core is pinned to its interpreter
+## ("normal"): slower, and it runs. The cure that keeps the speed is the player's: `sudo setsebool -P selinuxuser_execheap 1`.
+static func dosbox_cpu_core(core: String) -> Dictionary:
+	if core != "dosbox_pure" or not selinux_blocks_execheap():
+		return {}
+	return {"dosbox_pure_cpu_core": "normal"}
+
+
+static var _execheap_blocked := -1
+
+
+## Whether this process may not run code it put on the heap. Linux only; asked once. Both files are the kernel's own and are
+## absent without SELinux.
+static func selinux_blocks_execheap() -> bool:
+	if _execheap_blocked < 0:
+		_execheap_blocked = 0
+		if OS.get_name() == "Linux":
+			var enforce := _read_small("/sys/fs/selinux/enforce")
+			var execheap := _read_small("/sys/fs/selinux/booleans/selinuxuser_execheap")
+			if blocks_execheap(enforce, execheap):
+				_execheap_blocked = 1
+				push_warning("[Core] SELinux is enforcing with selinuxuser_execheap off: dosbox_pure's dynamic CPU core cannot run, so it is pinned to the interpreter (sudo setsebool -P selinuxuser_execheap 1 gives the speed back)")
+	return _execheap_blocked == 1
+
+
+## The two files' contents: enforce is "1" when enforcing; the boolean reads "<now> <pending>".
+static func blocks_execheap(enforce: String, execheap: String) -> bool:
+	return enforce.strip_edges() == "1" and execheap.strip_edges().begins_with("0")
+
+
+static func _read_small(path: String) -> String:
+	# A sysfs file reports a length of 0 to Godot, so get_file_as_string reads NOTHING from it (the pin never applied, 2026-12-10):
+	# open it and read the line.
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	return f.get_line()
 
 
 ## Stella reads a paddle off its port's left-stick X, by default as a RATE

@@ -470,6 +470,8 @@ const _OWN_KEYBOARD: Array[String] = ["c64", "vic20"]
 ## what the real machine needed too.
 const _VGA_CABLE: Dictionary = {"kind": "peripheral", "label": "VGA Cable",
 	"spawn": "vga_cable"}
+## The computer monitor beside a PC (the TVs tab's Plain Monitor, `tv:crt_plain`): offered on the PC cards only.
+const _PC_MONITOR: Dictionary = {"kind": "peripheral", "label": "Monitor", "spawn": "tv:crt_plain"}
 ## A computer's graphics card has DVI-D and DisplayPort OUTs too (the tower's).
 const _DIGITAL_VIDEO_CABLES: Array = [
 	{"kind": "peripheral", "label": "DVI Cable", "spawn": "dvi_cable"},
@@ -856,6 +858,19 @@ static func _items_for(systemid: String) -> Array:
 	for stand_id: String in StandCatalog.stands_for_card(systemid):
 		items.append({"kind": "peripheral", "label": StandCatalog.label_of(stand_id),
 			"spawn": CONSOLE_STAND_PREFIX + stand_id})
+	# The prebuilt PCs, then the parts of a PC (PcPartCatalog) by kind, on the cards of the machine the modular tower is.
+	if PC_CARDS.has(systemid):
+		items.append({"kind": "peripheral", "label": "PC Building Manual", "spawn": PcManual.TOKEN})
+		for preset_id: String in PcPresets.offered_ids():
+			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
+				"spawn": PcPresets.token(preset_id, systemid)})
+		for floppy_kind: String in BlankFloppy.kinds():
+			items.append({"kind": "peripheral", "label": BlankFloppy.label_of(floppy_kind),
+				"spawn": BlankFloppy.token(floppy_kind, systemid)})
+		for kind: String in PcPartCatalog.KINDS:
+			for part_id: String in PcPartCatalog.of_kind(kind):
+				items.append({"kind": "peripheral", "label": PcPartCatalog.label_of(part_id),
+					"spawn": PC_PART_PREFIX + part_id})
 	# What it runs on (docs/dev/power.md): its AC adapter, or the figure-eight cord
 	# for a console with its supply inside. Each in its outlet region's model.
 	for brick_id: String in PowerBrickCatalog.for_machine("", systemid):
@@ -947,7 +962,11 @@ static func _items_for(systemid: String) -> Array:
 		# The leads for the tower's VGA, DVI, DisplayPort and line-out sockets: not on
 		# the card of a computer the tower is not offered for (the C64's and the
 		# VIC-20's wedges have none of them).
-		if SystemModelRegistry.serves("pc_tower", systemid):
+		if SystemModelRegistry.serves("pc_tower", systemid) or PC_CARDS.has(systemid):
+			# A PC's picture goes to a computer MONITOR (the Plain Monitor of the TVs tab) by VGA, and its sound to the speakers by
+			# the 3.5 mm lead: the card lists them together, with no composite lead (2026-12-11).
+			if PC_CARDS.has(systemid):
+				items.append(_PC_MONITOR.duplicate())
 			items.append(_VGA_CABLE.duplicate())
 			items.append_array(_DIGITAL_VIDEO_CABLES.duplicate(true))
 			items.append_array(_TRS_KIT.duplicate(true))
@@ -963,7 +982,7 @@ static func _items_for(systemid: String) -> Array:
 	# the box is gone and every row lists sockets without them -- it would fit the
 	# television and nothing on the console, which is _OWN_AV_LEAD's reason.
 	var no_phono := not boxed and not rows.is_empty() and not phono
-	if not handheld and not _NO_AV_SOCKETS.has(systemid) \
+	if not handheld and not _NO_AV_SOCKETS.has(systemid) and not PC_CARDS.has(systemid) \
 			and not _OWN_AV_LEAD.has(systemid) and not no_phono:
 		items.append(_AV_CABLE.duplicate())
 	# A socket a console names needs a lead that fits it, and the mod that
@@ -1630,6 +1649,9 @@ static func model_of_token(token: String) -> PackedStringArray:
 
 ## The spawn token of a console stand: this + its StandCatalog id.
 const CONSOLE_STAND_PREFIX := "console_stand:"
+const PC_PART_PREFIX := "pc_part:"
+## The cards whose machine is a PC the player can build from parts.
+const PC_CARDS: Array[String] = ["dos", "win", "win3x", "win9x"]
 
 
 ## What parse_token found a token to ask for.
@@ -1643,6 +1665,10 @@ enum TokenKind {
 	CASE,           ## "game_case:<family>:<variant>" -- family, case_variant (an empty case)
 	TV_SHELL,       ## "tv:<shell>" -- shell
 	CONSOLE_STAND,  ## "console_stand:<id>" -- stand_id (a StandCatalog id)
+	PC_PART,        ## "pc_part:<id>" -- part_id (a PcPartCatalog id)
+	PC_BLANK_FLOPPY, ## "pc_blank_floppy:<kind>:<systemid>" -- a new formatted floppy image, spawned as the disk (BlankFloppy)
+	PC_PRESET,      ## "pc_preset:<preset>:<systemid>" -- a modular PC with its parts seated (PcPresets)
+	PC_MANUAL,      ## "pc_manual" -- the PC Building Manual, a PDF the game writes itself (PcManual)
 	POWER_BRICK,    ## "power_brick:<id>" -- brick_id (a PowerBrickCatalog id); variant = its region's model
 	EXTENSION_CABLE, ## "extension_cable[:<length>]" -- length (metres)
 	MOD,            ## "mod:<type>" -- mod_type
@@ -1709,6 +1735,21 @@ static func parse_token(raw: String) -> Dictionary:
 	elif type.begins_with("tv:"):
 		parsed["kind"] = TokenKind.TV_SHELL
 		parsed["shell"] = type.substr("tv:".length())
+	elif type.begins_with(BlankFloppy.PREFIX):
+		var floppy_fields := type.substr(BlankFloppy.PREFIX.length()).split(":")
+		parsed["kind"] = TokenKind.PC_BLANK_FLOPPY
+		parsed["floppy"] = floppy_fields[0] if floppy_fields.size() > 0 else "floppy35"
+		parsed["systemid"] = floppy_fields[1] if floppy_fields.size() > 1 else "dos"
+	elif type.begins_with(PcPresets.PREFIX):
+		var preset_fields := type.substr(PcPresets.PREFIX.length()).split(":")
+		parsed["kind"] = TokenKind.PC_PRESET
+		parsed["preset"] = preset_fields[0] if preset_fields.size() > 0 else "bare"
+		parsed["systemid"] = preset_fields[1] if preset_fields.size() > 1 else "dos"
+	elif type == PcManual.TOKEN:
+		parsed["kind"] = TokenKind.PC_MANUAL
+	elif type.begins_with(PC_PART_PREFIX):
+		parsed["kind"] = TokenKind.PC_PART
+		parsed["part_id"] = type.substr(PC_PART_PREFIX.length())
 	elif type.begins_with(CONSOLE_STAND_PREFIX):
 		parsed["kind"] = TokenKind.CONSOLE_STAND
 		parsed["stand_id"] = type.substr(CONSOLE_STAND_PREFIX.length())

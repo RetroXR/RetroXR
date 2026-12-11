@@ -251,6 +251,12 @@ const SLUG_MAP := {
 	"spectravideo": "spectravideo",
 	"dos": "dos",
 	"pc": "dos",
+	# RomM files Windows under three slugs (docs.romm.app "supported platforms"): the
+	# generic one, 3.x and 9x. ES-DE calls the folders windows, windows3x, windows9x
+	# (FOLDER_ALIASES).
+	"win": "win",
+	"win3x": "win3x",
+	"win9x": "win9x",
 
 	# Engines / fantasy consoles
 	"scummvm": "scummvm",

@@ -111,6 +111,23 @@ var core_language: String = ""
 ## Whether a fingertip presses the buttons on pads, handhelds and the like
 ## (ControlPoke). On by default; read every frame, so a change takes at once.
 var poke_controls:    bool = true
+## A PC (DOS, Windows) takes the real keyboard and mouse when the desktop hand grabs its keyboard or its
+## mouse (PcCapture), instead of waiting for F3. Off: F3 / Scroll Lock starts it, as a controller's.
+var pc_auto_capture:  bool = true
+## Holding F3 or Scroll Lock for a second lets go of a captured PC (a tap is the PC's own key).
+var pc_exit_hold:     bool = true
+## The chord that lets go of a captured PC, pressed and released with nothing typed between:
+## "ctrl_alt", "right_ctrl" (a virtual machine's host key) or "none" (PcExitGesture.Chord).
+var pc_exit_chord:    String = "ctrl_alt"
+## A captured PC's mouse slides over the desk by what the real mouse reports (RetroMouse), instead of
+## staying where the hand holds it. Visual only: the counts the core gets are the same either way.
+var pc_mouse_desk_travel: bool = true
+## What the first gamepad does while a PC has the mouse: "left" = its left stick is the pointer and RT / LT
+## click left / right (the right stick still looks round; holding LB lends it to the pointer too); "off" = the
+## pad's own mouse events (right stick, RT, LT) reach the PC as a mouse's.
+var pc_pad_mouse: String = "left"
+## On a headset, the system keyboard comes up while a PC has the keyboard (PcCaptureHub).
+var pc_system_keyboard: bool = true
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -716,6 +733,14 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
+	pc_auto_capture  = JsonStore.get_bool(data, "pc_auto_capture",  pc_auto_capture)
+	pc_exit_hold     = JsonStore.get_bool(data, "pc_exit_hold",     pc_exit_hold)
+	pc_mouse_desk_travel = JsonStore.get_bool(data, "pc_mouse_desk_travel", pc_mouse_desk_travel)
+	pc_system_keyboard = JsonStore.get_bool(data, "pc_system_keyboard", pc_system_keyboard)
+	var pad_mouse := JsonStore.get_string(data, "pc_pad_mouse", pc_pad_mouse)
+	pc_pad_mouse = pad_mouse if pad_mouse == "left" or pad_mouse == "off" else "left"
+	var chord := JsonStore.get_string(data, "pc_exit_chord", pc_exit_chord)
+	pc_exit_chord = chord if PcExitGesture.CHORD_NAMES.has(chord) else "ctrl_alt"
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
 	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
@@ -808,6 +833,12 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
+		"pc_auto_capture":  pc_auto_capture,
+		"pc_exit_hold":     pc_exit_hold,
+		"pc_exit_chord":    pc_exit_chord,
+		"pc_mouse_desk_travel": pc_mouse_desk_travel,
+		"pc_pad_mouse":     pc_pad_mouse,
+		"pc_system_keyboard": pc_system_keyboard,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,

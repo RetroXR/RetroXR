@@ -66,7 +66,7 @@ const _MAKERS := {
 	"amiga": "computers", "amigacd32": "computers", "cdtv": "computers",
 	"c64": "computers", "commodore_c128": "computers", "vic20": "computers",
 	"amstradcpc": "computers", "amstrad_pcw": "computers", "apple2": "computers",
-	"atari800": "computers", "atarist": "computers", "dos": "computers",
+	"atari800": "computers", "atarist": "computers", "dos": "computers", "win": "computers", "win3x": "computers", "win9x": "computers",
 	"msx": "computers", "pc88": "computers", "pc98": "computers", "x1": "computers",
 	"x68000": "computers", "fmtowns": "computers", "zx81": "computers",
 	"zxspectrum": "computers", "spectravideo": "computers", "commander_x16": "computers",

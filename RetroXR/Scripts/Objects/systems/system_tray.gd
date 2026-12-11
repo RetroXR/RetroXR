@@ -97,7 +97,14 @@ func build(bespoke: bool, eject_button: VRButton, cartridge_slot: XRToolsSnapZon
 	loader = MediaDimensions.disc_loader(systemid)
 	# A model of the platform can load another way (the PS3 Super Slim's lid).
 	var own := model.disc_loader() if model != null else -1
-	if own >= 0 and own != loader:
+	# A model whose machine has a disc drive whatever its platform loaded (a PC on a floppy platform still has its CD-ROM)
+	# says so, and its drive is built here, by the same code as any other tray.
+	var forced := own >= 0 and model.forces_disc_loader() \
+		and (own == MediaDimensions.LOADER_TRAY or own == MediaDimensions.LOADER_SLOT)
+	if forced and own != loader:
+		print("[RetroSystem] %s: the model's own disc drive (loader %d) over the platform's (%d)" % [systemid, own, loader])
+		loader = own
+	elif own >= 0 and own != loader:
 		if loader == MediaDimensions.LOADER_NONE \
 				or not (own == MediaDimensions.LOADER_TRAY or own == MediaDimensions.LOADER_SLOT):
 			print("[RetroSystem] %s: model's disc loader %d ignored (platform loader %d)" % [systemid, own, loader])
@@ -249,6 +256,10 @@ func seat_yaw() -> float:
 ## Seat restored media through the drive (no ride, filter bypassed). False when
 ## this machine has no drive, and the cartridge slot has to take it instead.
 func restore_media(cartridge: Node3D, yaw: float) -> bool:
+	# A medium the model seats in a drive of its own (a PC's floppy) is not this one's.
+	var model := _host.get_model()
+	if model != null and model.secondary_media_zone(cartridge) != null:
+		return false
 	if media_slot != null:
 		media_slot.restore(cartridge, yaw)
 		return true
@@ -336,7 +347,20 @@ func seated_disc_path() -> String:
 	var seated := _host.get_snapped_cartridge()
 	if seated == null or not seated.has_method("get_rom_path"):
 		return ""
+	# A machine with a second drive beside this one (a PC's floppy) reads what is in THAT as its content: not a disc in this drive.
+	if media_tray != null and not media_tray.has_media():
+		return ""
 	return str(seated.get_rom_path())
+
+
+## True when the machine's content is in a drive other than this one's (a floppy in a PC whose CD tray is open or empty).
+func content_in_other_drive() -> bool:
+	return media_tray != null and not media_tray.has_media() and _host.get_snapped_cartridge() != null
+
+
+## True when `zone` is the well this drive's tray or slot seats into.
+func owns_slot(zone: XRToolsSnapZone) -> bool:
+	return zone != null and ((media_tray != null and media_tray.slot == zone) or (media_slot != null and media_slot.slot == zone))
 
 
 ## What a disc drive reads at power-on: nothing while its lid is open, else the
@@ -347,7 +371,7 @@ func boot_disc_path() -> String:
 	var rom_path := _host.rom_path
 	if loader == MediaDimensions.LOADER_NONE:
 		return rom_path
-	if loader == MediaDimensions.LOADER_TRAY and open:
+	if loader == MediaDimensions.LOADER_TRAY and open and not content_in_other_drive():
 		return ""
 	var seated := seated_disc_path()
 	if not seated.is_empty():
@@ -487,6 +511,8 @@ func on_eject_pressed() -> void:
 			var model := _host.get_model()
 			if model != null and model.has_cartridge_eject():
 				model.eject_cartridge(_cartridge_slot)
+			else:
+				print("[RetroSystem] %s: EJECT pressed, nothing to eject" % _host.systemid)
 
 
 ## What the menu's OPEN/EJECT row says, or "" for a machine without the button.
@@ -591,6 +617,12 @@ func sync_core() -> void:
 	# A remote peer's lid arrives through net_set_open; the machine's owner
 	# schedules the op for everyone, so applying one here would double it.
 	if NetworkManager.is_event_applying():
+		return
+	# A PC's CD-ROM has a slot of its own in the core (PcDrives): the lid opening takes its medium out of the drive, shutting it over a disc puts
+	# that in, whatever the other drive holds and whatever the core booted on.
+	if _host.drive_slots_model():
+		print("[RetroSystem] Lid %s: the PC's CD drive follows" % ["open" if open else "shut"])
+		_host.pc_drive_changed(PcDrives.CD)
 		return
 	var disc := seated_disc_path()
 	# A BIOS does not boot a disc swapped in under it (measured on pcsx_rearmed and

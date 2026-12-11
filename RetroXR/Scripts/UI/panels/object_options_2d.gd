@@ -15,6 +15,8 @@ extends Control
 
 signal close_requested
 signal choice_made(row: int, item: int)
+## A text row was written (Enter, or the field lost focus): the row and what is in it.
+signal text_committed(row: int, text: String)
 
 static var COLOR_BG: Color:
 	get:
@@ -35,6 +37,8 @@ var _panel: Control = null
 var _info: VBoxContainer = null
 ## The object's choices (set_choices), under its facts.
 var _choices: VBoxContainer = null
+## The object's text fields (set_texts), under its choices.
+var _texts: VBoxContainer = null
 ## RopeTuning's sliders, when the debug switch is on and this is a cord's plug.
 var _tuning: VBoxContainer = null
 
@@ -70,6 +74,11 @@ func _build_ui() -> void:
 	_choices.add_theme_constant_override("separation", 8)
 	_choices.visible = false
 	vbox.add_child(_choices)
+
+	_texts = VBoxContainer.new()
+	_texts.add_theme_constant_override("separation", 8)
+	_texts.visible = false
+	vbox.add_child(_texts)
 
 	_tuning = VBoxContainer.new()
 	_tuning.add_theme_constant_override("separation", 2)
@@ -110,7 +119,8 @@ func set_info(rows: Array) -> void:
 
 
 ## Show `rows`, each one choice the object offers: a caption, a row of buttons
-## (`items`, the `selected` one down) and, if it has one, a `note` under them. A
+## (`items`, the `selected` one down) and, if it has one, a `note` under them. A row's `kind` picks
+## another widget: "toggle" (a switch for [On, Off]) or "dropdown" (a combo list of `items`). A
 ## press says which row and item (choice_made); the object's answer comes back
 ## as the next set_choices.
 func set_choices(rows: Array) -> void:
@@ -123,18 +133,41 @@ func set_choices(rows: Array) -> void:
 		var row: Dictionary = rows[r]
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
-		box.add_child(MenuStyle.label(str(row.get("caption", "")), 13, COLOR_CAPTION))
-		var buttons := MenuStyle.hbox(6)
-		var group := ButtonGroup.new()
 		var items: Array = row.get("items", [])
-		for i in items.size():
-			var b := MenuStyle.row_button(str(items[i]), 18, 0, 44, false)
-			b.toggle_mode = true
-			b.button_group = group
-			b.button_pressed = i == int(row.get("selected", -1))
-			b.pressed.connect(func() -> void: choice_made.emit(r, i))
-			buttons.add_child(b)
-		box.add_child(buttons)
+		match str(row.get("kind", "")):
+			"toggle":
+				# A switch, caption on the left: `items` are [On, Off] and `selected` the one showing, so a switch reports
+				# item 0 when it is turned on and item 1 when it is turned off.
+				var on := int(row.get("selected", 1)) == 0
+				var line := HBoxContainer.new()
+				line.add_theme_constant_override("separation", 8)
+				var cap := MenuStyle.label(str(row.get("caption", "")), 16, COLOR_INFO)
+				cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				line.add_child(cap)
+				line.add_child(VRToggle.create(on, func(now_on: bool) -> void: choice_made.emit(r, 0 if now_on else 1)))
+				box.add_child(line)
+			"dropdown":
+				# A combo: the list opens inline (a PopupMenu cannot be clicked inside a VR panel, vr_dropdown.gd) and a pick says
+				# its item's index. The item showing is `selected`.
+				var options: Array = []
+				for i in items.size():
+					options.append([str(items[i]), i])
+				var drop := VRDropdown.create(str(row.get("caption", "")), options, int(row.get("selected", 0)), 1, Vector2(220, 44), 16)
+				drop.item_selected.connect(func(id: Variant) -> void: choice_made.emit(r, int(id)))
+				box.add_child(drop)
+			_:
+				box.add_child(MenuStyle.label(str(row.get("caption", "")), 13, COLOR_CAPTION))
+				var buttons := MenuStyle.hbox(6)
+				var group := ButtonGroup.new()
+				for i in items.size():
+					var b := MenuStyle.row_button(str(items[i]), 18, 0, 44, false)
+					b.toggle_mode = true
+					b.button_group = group
+					b.button_pressed = i == int(row.get("selected", -1))
+					b.pressed.connect(func() -> void: choice_made.emit(r, i))
+					buttons.add_child(b)
+				box.add_child(buttons)
 		var note := str(row.get("note", ""))
 		if not note.is_empty():
 			var l := MenuStyle.label(note, 13, COLOR_CAPTION)
@@ -142,6 +175,40 @@ func set_choices(rows: Array) -> void:
 			box.add_child(l)
 		_choices.add_child(box)
 	_choices.visible = not rows.is_empty()
+
+
+## Show `rows`, each a text the player writes: [{caption, text, max}]. The fields are kept while the rows keep their shape, and a
+## field being typed in is never rewritten under the cursor. A commit says which row and what it holds (text_committed).
+func set_texts(rows: Array) -> void:
+	if _texts == null:
+		return
+	while _texts.get_child_count() > rows.size():
+		var gone := _texts.get_child(_texts.get_child_count() - 1)
+		_texts.remove_child(gone)
+		gone.queue_free()
+	while _texts.get_child_count() < rows.size():
+		var r := _texts.get_child_count()
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		box.add_child(MenuStyle.label("", 13, COLOR_CAPTION))
+		var edit := LineEdit.new()
+		edit.custom_minimum_size = Vector2(0, 40)
+		edit.add_theme_font_size_override("font_size", 18)
+		edit.text_submitted.connect(func(t: String) -> void:
+			text_committed.emit(r, t)
+			edit.release_focus())
+		edit.focus_exited.connect(func() -> void: text_committed.emit(r, edit.text))
+		box.add_child(edit)
+		_texts.add_child(box)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var box := _texts.get_child(i)
+		(box.get_child(0) as Label).text = str(row.get("caption", ""))
+		var edit := box.get_child(1) as LineEdit
+		edit.max_length = int(row.get("max", 0))
+		if not edit.has_focus() and edit.text != str(row.get("text", "")):
+			edit.text = str(row.get("text", ""))
+	_texts.visible = not rows.is_empty()
 
 
 ## Rebuild the rope tuning section for `rope`, or take it away for null.
