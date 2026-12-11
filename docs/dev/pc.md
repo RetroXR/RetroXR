@@ -517,3 +517,34 @@ taken, and never a disk the guest could read); anything else is tried as a CD im
 copy in `<core temp>/RetroXR Floppies/` (never one of the player's files; refreshed when the bytes differ), and `System._toast_not_a_disk`
 says so when an archive is put in the floppy drive. `pc_modular_tests floppy/`. NOT verified: a floppy read from inside a booted Windows 98
 (the suite checks what the core is given, not what the guest sees); try an `.img` first.
+
+## The startup menu: an OS disk AND a .dosz (2026-12-11)
+
+A `.dosz`/`.zip` is a DOS game, never a disk Windows can read (previous section). A PC with an operating system on a seated disk and
+such an archive in a drive asks how to start (`PcBoot.needs_choice`, `RetroSystemModelPCModular.startup_items`), on a screen of the same
+`PreCoreScreen` as the POST, after the POST's lines (`PreCoreScreen.start_menu`):
+
+```
+RetroXR Startup Menu
+====================================
+You have both a .dosz game inserted and an OS Disk
+What do you want to do?
+   1. Start .dosz game
+   2. Start computer normally
+Enter a choice: 2
+```
+
+- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several archives: one item per game (its title), "Start computer normally"
+  last, at most nine (picked by number). A disc or a floppy image asks nothing; nor does a PC with no system on its disk (the game
+  boots as the consolized PC always did, `PcBoot.plan` ignores the choice then).
+- **Answered on the machine's own keyboard** (`RetroSystem._core_key` gives the keys to the menu while it is up and not to a core: a
+  number, the keypad's, Up/Down, Enter, so a hand pressing the caps works and so does a captured desktop keyboard) and by `ui_up`/
+  `ui_down`/`ui_accept` (a pad). A headset's virtual keyboard is OWED.
+- **The answer is not remembered.** `boot_choice` is reset by `begin_startup` at every power-on.
+- **A game chosen** = `rom_path` is the archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
+  left alone for the run (`RetroSystem.pc_game_boot`: `PcDiskStorage.stage_for_run` stages nothing). The menu runs where the OS plan is
+  made (before the verdict), and the POST is not typed twice (`post_shown`). Netplay: a game archive is the content as it was in the
+  original version; an OS boot keeps the behaviour it had (not decided).
+- If a `.dosz` is ever mounted as a disk, `archives()` is the one place to change.
+- Tests: `pc_boot_tests menu/` `power/` (a fake medium in the floppy zone, the screen driven by `_process`), `pc_post_tests menu/`.
+  Not run against a real core: the game starting from the menu with a real `dosbox_pure`, the headset and the Quest are OWED.

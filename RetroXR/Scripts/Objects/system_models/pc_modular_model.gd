@@ -964,7 +964,40 @@ func boot_plan(media_path: String) -> Dictionary:
 ## The decision alone (no files written): what the POST says and how long it is held.
 func _decide(media_path: String) -> Dictionary:
 	var disk := os_disk()
-	return PcBoot.plan(disk.disk_id if disk != null else "", media_path)
+	return PcBoot.plan(disk.disk_id if disk != null else "", media_path, boot_choice)
+
+
+## The media in the drives at this power-on and the startup menu's answer: set by RetroSystem before the boot is decided, reset each time.
+var startup_media: Array = []
+var boot_choice := ""
+
+
+func begin_startup(media_paths: Array) -> void:
+	startup_media = media_paths.duplicate()
+	boot_choice = ""
+
+
+## The startup menu's items ({"label", "choice"}: the path of an archive, or PcBoot.CHOICE_OS), [] when nothing is asked. The
+## last is "Start computer normally", which a timeout takes.
+func startup_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var disk := os_disk()
+	if disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
+		return out
+	var games := PcBoot.archives(startup_media)
+	for path in games:
+		var label := "Start .%s game" % path.get_extension().to_lower() if games.size() == 1 else "Start %s" % path.get_file().get_basename()
+		out.append({"label": label.left(50), "choice": path})
+	out.append({"label": "Start computer normally", "choice": PcBoot.CHOICE_OS})
+	return out
+
+
+## What the menu says above its items.
+func startup_intro() -> Array[String]:
+	var games := PcBoot.archives(startup_media)
+	if games.size() == 1:
+		return ["You have both a .%s game inserted and an OS Disk" % games[0].get_extension().to_lower()]
+	return ["You have %d game archives inserted and an OS Disk" % games.size()]
 
 
 ## The POST before the core: the build as the BIOS finds it, then which way the machine boots (PcPost).
@@ -982,6 +1015,8 @@ func pre_core_lines(media_path: String) -> Array[String]:
 	var d := Time.get_date_dict_from_system()
 	var stamp := "%02d/%02d/%04d" % [d["month"], d["day"], d["year"]]
 	var kind := str(_decide(media_path)["kind"])
+	if not startup_items().is_empty() and boot_choice.is_empty():
+		kind = PcPost.KIND_CHOICE
 	var lines := PcPost.lines(_build, disks, PcPost.media_name(media_path), stamp, kind)
 	print("[PcModular] POST: %s" % ", ".join(PackedStringArray(PcPost.boot_lines(disks, PcPost.media_name(media_path), kind))))
 	return lines
