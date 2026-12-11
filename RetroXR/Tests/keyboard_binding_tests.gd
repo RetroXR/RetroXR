@@ -46,6 +46,8 @@ func _ready() -> void:
 	await _retro_keyboard()
 	await _persistence()
 	await _desktop_point()
+	await _menu_row("c64")
+	await _menu_row("vic20")
 	PhysicalKeyboard.xr_override = null
 	await _clear()
 	_finish()
@@ -336,6 +338,64 @@ func _aim(cam: Camera3D, at: Node3D) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _wait(2)
+
+
+## The Tab menu's Controllers tab, "Physical Keyboard" -> "Keyboard" (CoreOptions2D.keyboard_binding_changed ->
+## CoreOptionsPanel -> bind_system), on a desktop: the machine is bound and its glyph stands on the table in front of it.
+func _menu_row(systemid: String) -> void:
+	PhysicalKeyboard.xr_override = false
+	var sys := await _machine(systemid)
+	var table := StaticBody3D.new()
+	var top := CollisionShape3D.new()
+	top.shape = BoxShape3D.new()
+	(top.shape as BoxShape3D).size = Vector3(1.2, 0.04, 0.8)
+	top.position = Vector3(0.0, -0.02, 0.0)
+	table.add_child(top)
+	table.position = sys.position
+	add_child(table)
+	_spawned.append(table)
+	var panel := sys.get_node("CoreOptionsPanel") as CoreOptionsPanel
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	panel.show_for(sys, cam)
+	var row: Node = null
+	for i in 60:
+		await _wait(1)
+		row = panel.find_child("PhysicalKeyboardRow", true, false)
+		if row != null:
+			break
+	_ok(row != null, "menu/%s: the Controllers tab has the Physical Keyboard row" % systemid)
+	if row == null:
+		PhysicalKeyboard.xr_override = true
+		await _clear()
+		return
+	row.call("_on_item_pressed", "keyboard")
+	await _wait(35)
+	_ok(PhysicalKeyboard.bound_to(sys), "menu/%s: choosing Keyboard binds the machine" % systemid)
+	var glyph := sys.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) as Label3D
+	_ok(glyph != null and glyph.is_visible_in_tree(), "menu/%s: its glyph shows" % systemid)
+	if glyph != null:
+		var body := AABB()
+		var boxes := ScrollLockCapture.body_boxes(sys)
+		for i in boxes.size():
+			body = boxes[i] if i == 0 else body.merge(boxes[i])
+		var world_body := sys.global_transform * body
+		var g := glyph.global_position
+		var table_y := table.global_position.y
+		_ok(not boxes.is_empty() and not world_body.has_point(g), "menu/%s: the glyph is outside the machine" % systemid,
+			"glyph %s, body %s" % [str(g), str(world_body)])
+		_ok(glyph.position.z > body.end.z, "menu/%s: in front of its front edge" % systemid,
+			"glyph z %.3f, edge %.3f" % [glyph.position.z, body.end.z])
+		_ok(g.y - PhysicalKeyboard.GLYPH_SIZE * 0.5 >= table_y - 0.001 and g.y < table_y + 0.1,
+			"menu/%s: standing on the table, not under it" % systemid, "glyph y %.3f, table %.3f" % [g.y, table_y])
+	row.call("_on_item_pressed", "none")
+	await _wait(3)
+	_ok(not PhysicalKeyboard.bound_to(sys) and sys.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) == null,
+		"menu/%s: None unbinds it and the glyph goes" % systemid)
+	panel.hide_panel()
+	PhysicalKeyboard.xr_override = true
+	await _clear()
 
 
 func _desktop_point() -> void:
