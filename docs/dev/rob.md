@@ -95,7 +95,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (134 cases): `decode/` (the measured frames), `drive/`, `rig/`, `reach/` (every seat under the hands at
+- `rob_tests` (137 cases): `decode/` (the measured frames), `drive/`, `rig/`, `reach/` (every seat under the hands at
   a stop), `eye/`, `grip/` (the whole Gyromite cycle; the pad's A seen on port 2 by an input filter), `hand/`,
   `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed and the caps swapped each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
