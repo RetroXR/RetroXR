@@ -1214,6 +1214,26 @@ func get_forced_core_options() -> Dictionary:
 	return PcBuild.options(_build) if _problems.is_empty() else {}
 
 
+## RETROK_* codes (libretro.h): the keys DOSBox Pure ignores (Super/Windows, Menu) and the chords Windows 9x answers them with.
+const RETROK_LCTRL := 306
+const RETROK_LSHIFT := 304
+const RETROK_ESC := 27
+const RETROK_F10 := 291
+const RETROK_LSUPER := 311
+const RETROK_RSUPER := 312
+const RETROK_MENU := 319
+
+## DOSBox Pure reads neither the Windows keys nor the Menu key (measured with Windows 98: Ctrl+Esc opens the Start menu, the Super key
+## does nothing), so a PC's Super is the chord Windows 9x has for it, Ctrl+Esc, and Menu is Shift+F10, the context menu.
+func core_key_chord(retrok: int) -> Array[int]:
+	match retrok:
+		RETROK_LSUPER, RETROK_RSUPER:
+			return [RETROK_LCTRL, RETROK_ESC]
+		RETROK_MENU:
+			return [RETROK_LSHIFT, RETROK_F10]
+	return []
+
+
 ## The reset key restarts the whole machine: off, then on (the BIOS screen, the boot decision and the disks' staging all run again).
 func reset_is_power_cycle() -> bool:
 	return true

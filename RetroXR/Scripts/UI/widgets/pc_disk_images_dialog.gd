@@ -71,6 +71,7 @@ func _build() -> void:
 
 ## Listed once in the tree, so a test can name its folder first.
 func _ready() -> void:
+	PcDisks.migrate_legacy_async()
 	refresh()
 
 

@@ -161,6 +161,12 @@ func core_key_code(retrok: int, _down: bool) -> int:
 	return retrok
 
 
+## A key the core has no use for that the machine answers with a chord of keys it does (RETROK_* codes, pressed in order and
+## released in reverse), [] for every other key. Asked by RetroSystem._core_key for each key before it reaches the core.
+func core_key_chord(_retrok: int) -> Array[int]:
+	return []
+
+
 ## True for hardware with a keyboard of its own (the Odyssey 2's membrane, a home computer's
 ## case): the machine's menu then offers "Physical Keyboard", to type on it with the player's real
 ## one. A SystemInfo `computer` system offers it whatever its model says.

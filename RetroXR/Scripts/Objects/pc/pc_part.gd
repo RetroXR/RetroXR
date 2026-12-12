@@ -77,6 +77,8 @@ func _ready() -> void:
 	_build()
 	super._ready()
 	_start_label_watch()
+	if _kind == "hdd":
+		PcDisks.migrate_legacy_async()
 	add_to_group("spawned")
 	add_to_group(GROUP)
 	_build_face_buttons()

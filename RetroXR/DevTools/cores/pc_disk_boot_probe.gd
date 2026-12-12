@@ -6,9 +6,11 @@
 ##
 ##     HOME=<scratch home holding retroxr/probe_home.txt, retroxr/libretro/cores -> the real cores> XDG_DATA_HOME=<scratch>/data \
 ##     "$godot" --path RetroXR --resolution 320x240 --position 20,20 res://DevTools/cores/pc_disk_boot_probe.tscn \
-##       -- --vhd=<bootable .vhd> [--out=<folder for the stills>] [--seconds=40] [--nodisk]
+##       -- --vhd=<bootable .vhd> [--out=<folder for the stills>] [--seconds=40] [--preset=dos_pc|win3x_pc|win9x_pc] [--nodisk] [--input]
 ##
-## `--nodisk` is the control: the same PC with the disk left blank (no image given), which must NOT show the operating system.
+## `--input` plugs a keyboard and a mouse into the PC once the picture has run for `--seconds`, drags the mouse and presses the Super and
+## Menu keys through the objects' own paths, and saves a still before and after each (the VR report: "the mouse does not move, the keys do
+## nothing"). `--nodisk` is the control: the same PC with the disk left blank (no image given), which must NOT show the operating system.
 ## Windowed (the core's picture is read back from a texture) and it writes the data root's disks and the core's folders, so it
 ## refuses to run unless the data root holds probe_home.txt.
 extends Node3D
@@ -21,6 +23,9 @@ var _vhd := ""
 var _out := ""
 var _seconds := 40.0
 var _nodisk := false
+var _input := false
+var _preset := "dos_pc"
+var _last_still: Image
 
 
 func _ready() -> void:
@@ -34,6 +39,10 @@ func _ready() -> void:
 			_seconds = float(s.substr(10))
 		elif s == "--nodisk":
 			_nodisk = true
+		elif s.begins_with("--preset="):
+			_preset = s.substr(9)
+		elif s == "--input":
+			_input = true
 	get_tree().create_timer(_seconds + 120.0).timeout.connect(func() -> void:
 		print("[pcboot] TIMEOUT")
 		get_tree().quit(2))
@@ -69,7 +78,7 @@ func _run() -> int:
 	sys.model_id = "pc_modular"
 	sys.systemid = "dos"
 	sys.core_name = "dosbox_pure"
-	sys.set_meta(&"pc_preset", "dos_pc")
+	sys.set_meta(&"pc_preset", _preset)
 	sys.freeze = true
 	add_child(sys)
 	sys.global_position = Vector3(0, 1, 0)
@@ -121,8 +130,113 @@ func _run() -> int:
 				img.save_png("%s/%s_%02ds.png" % [_out, "nodisk" if _nodisk else "disk", int(t)])
 		print("[pcboot] t=%2ds powered=%s picture=%s lit=%.3f changes=%d" % [int(t), sys.is_powered_on,
 			("%dx%d" % [img.get_width(), img.get_height()]) if img != null and not img.is_empty() else "none", lit, changes])
+	if _input:
+		await _input_leg(sys)
 	print("[pcboot] RESULT picture lit in %d of %d looks, %d changes; disk %s %s" % [shown, int(_seconds / 2.0), changes,
 		part.disk_id, "(control: no image given)" if _nodisk else ""])
 	sys.power_off()
 	await get_tree().create_timer(4.0).timeout
 	return 0 if shown > 0 else 1
+
+
+func _still(sys: RetroSystem, tag: String) -> void:
+	var tex := sys.get_video_texture()
+	var img: Image = tex.get_image() if tex != null else null
+	if img == null or img.is_empty():
+		print("[pcboot] still %s: no picture" % tag)
+		return
+	img.convert(Image.FORMAT_RGBA8)
+	if not _out.is_empty():
+		img.save_png("%s/input_%s.png" % [_out, tag])
+	var diff := -1
+	if _last_still != null and _last_still.get_size() == img.get_size():
+		diff = 0
+		var a := _last_still.get_data()
+		var b := img.get_data()
+		for i in range(0, a.size(), 4):
+			if a[i] != b[i] or a[i + 1] != b[i + 1] or a[i + 2] != b[i + 2]:
+				diff += 1
+	_last_still = img
+	print("[pcboot] still %s: %dx%d, %d pixels differ from the one before" % [tag, img.get_width(), img.get_height(), diff])
+
+
+func _plug(zone_name: String, device: Node3D, plug: Node3D, sys: RetroSystem) -> bool:
+	var zone := sys.find_child(zone_name, true, false) as XRToolsSnapZone
+	if zone == null:
+		print("[pcboot] no %s on the machine" % zone_name)
+		return false
+	zone.pick_up_object(plug)
+	await _wait(3)
+	print("[pcboot] %s -> %s: held=%s" % [device.name, zone_name, is_instance_valid(zone.picked_up_object)])
+	return is_instance_valid(zone.picked_up_object)
+
+
+## The two devices in their ports, then the three gestures. Each goes the way the objects send it in a room.
+func _input_leg(sys: RetroSystem) -> void:
+	var kb := (load("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as PackedScene).instantiate() as RetroKeyboard
+	var mouse := (load("res://Scenes/Objects/peripherals/retro_mouse.tscn") as PackedScene).instantiate() as RetroMouse
+	add_child(kb)
+	add_child(mouse)
+	kb.global_position = sys.global_position + Vector3(0.6, 0.1, 0.5)
+	mouse.global_position = sys.global_position + Vector3(0.9, 0.1, 0.5)
+	await _wait(10)
+	var kb_plug: Node3D = kb._cable_plug
+	var mouse_plug: Node3D = mouse._cable_plug
+	print("[pcboot] keyboard plug %s, mouse plug %s" % [kb_plug, mouse_plug])
+	var kb_ok := false
+	var mouse_ok := false
+	for zone_name: String in ["ControllerPort1", "ControllerPort2"]:
+		if not kb_ok and kb_plug != null:
+			kb_ok = await _plug(zone_name, kb, kb_plug, sys)
+		elif not mouse_ok and mouse_plug != null:
+			mouse_ok = await _plug(zone_name, mouse, mouse_plug, sys)
+	if not (kb_ok and mouse_ok):
+		for zone_name: String in ["ControllerPort1", "ControllerPort2"]:
+			var zone := sys.find_child(zone_name, true, false) as XRToolsSnapZone
+			if zone != null and not is_instance_valid(zone.picked_up_object):
+				if not mouse_ok and mouse_plug != null:
+					mouse_ok = await _plug(zone_name, mouse, mouse_plug, sys)
+				elif not kb_ok and kb_plug != null:
+					kb_ok = await _plug(zone_name, kb, kb_plug, sys)
+	print("[pcboot] plugged: keyboard=%s mouse=%s; kb port=%d mouse port=%d" % [kb_ok, mouse_ok, kb._port_index, mouse._port_index])
+	await get_tree().create_timer(3.0).timeout
+	_still(sys, "0_before")
+	# Windows 98 may stand a modal dialog on the desktop (a changed video card): Enter through the keyboard path dismisses it, and is the
+	# first proof a key reaches the guest.
+	var rk0: Dictionary = RetroKeyboard.RK
+	sys._core_key(int(rk0["return"]), true, 0)
+	await get_tree().create_timer(0.2).timeout
+	sys._core_key(int(rk0["return"]), false, 0)
+	await get_tree().create_timer(3.0).timeout
+	_still(sys, "0b_after_enter")
+	# The mouse dragged along a desk: what _update_sticky adds each physics frame (metres), 40 frames of 4 mm.
+	for _i in 10:
+		mouse._accum += Vector2(-0.004, -0.004)
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	_still(sys, "1_mouse_right")
+	for _i in 10:
+		mouse._accum += Vector2(0.008, 0.002)
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	_still(sys, "2_mouse_down")
+	# A click on the desktop, then the Super key (opens the Start menu in Windows 98).
+	var rk: Dictionary = RetroKeyboard.RK
+	sys._core_key(int(rk["lsuper"]), true, 0)
+	await get_tree().create_timer(0.3).timeout
+	sys._core_key(int(rk["lsuper"]), false, 0)
+	await get_tree().create_timer(2.0).timeout
+	_still(sys, "3_super")
+	sys._core_key(int(rk["menu"]), true, 0)
+	await get_tree().create_timer(0.3).timeout
+	sys._core_key(int(rk["menu"]), false, 0)
+	await get_tree().create_timer(2.0).timeout
+	_still(sys, "4_menu")
+	# The control for the two above: Ctrl+Esc is what Windows 9x also opens its Start menu with, so it shows whether a chord reaches the guest.
+	sys._core_key(int(rk["lctrl"]), true, 0)
+	sys._core_key(int(rk["esc"]), true, 0)
+	await get_tree().create_timer(0.3).timeout
+	sys._core_key(int(rk["esc"]), false, 0)
+	sys._core_key(int(rk["lctrl"]), false, 0)
+	await get_tree().create_timer(2.0).timeout
+	_still(sys, "5_ctrl_esc")
