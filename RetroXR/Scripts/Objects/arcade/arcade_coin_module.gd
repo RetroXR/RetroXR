@@ -241,6 +241,9 @@ func _deal(s: ArcadeCoinSlot) -> void:
 	var coin_key := roll_coin_key()
 	s.set_token(ArcadeCoins.mesh_for(coin_key), null)
 	s.bare_key = coin_key
+	print("[Coin] %s player %d: a bare hand is dealt %s (unit set for %s), drawn as the %s" % [
+		s.get_path() if s.is_inside_tree() else str(s.name), player, coin_key,
+		_entry_kind if not _entry_kind.is_empty() else "the token or none", ArcadeCoins.describe_mesh(ArcadeCoins.mesh_for(coin_key))])
 
 
 func set_door_shut(shut: bool) -> void:

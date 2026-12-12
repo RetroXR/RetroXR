@@ -1430,6 +1430,18 @@ are unchanged to the eye (`bedroom_probe --stills=tv_corner,desk --shell-unshade
 time and a headset look OWED.** The Sega CD stand-in (`SegaCd2Primitive`) is on Godot's lighting (it sets
 `material_override`, which `PropLighting` passes by); its blacks were RGB 18 (0.6% linear) and are now 38.
 
+## A mesh instance given ANOTHER MESH in the room keeps the old mesh's look (2026-12-11)
+
+The bake's override is translated from the materials of the mesh a `MeshInstance3D` has when it is converted, and a
+surface override outlives the mesh under it. So `mi.mesh = other` on a converted instance draws the new shape in the
+OLD mesh's picture, on a headset only (a desk has no `ShellLighting`, so nothing shows there and no desktop probe
+can catch it). An arcade coin slot's fingertip coin enters as the RETRO XR token and is handed a quarter once a
+quarter unit is seated: the quarter wore the token's face, while the same quarter mesh on a new node (the coin in
+the return cup) was right. Found only by logging the node's `get_surface_override_material(0)` on the headset.
+**After every `mi.mesh = ...` on a mesh that may already be in a room, call `PropLighting.mesh_changed(mi)`**
+(takes the bake's overrides off and translates the new mesh as an arriving one; a no-op off a headset).
+`ArcadeCoinSlot.set_token` and `ArcadeToken.model_variant` do; `prop_lighting_tests` `remesh/`.
+
 ## Anything painted on a prop AFTER it enters the room finds the prop shader (2026-12-07)
 
 `PropLighting` converts a mesh one deferred frame after `node_added`, as a `ShaderMaterial` SURFACE OVERRIDE, and

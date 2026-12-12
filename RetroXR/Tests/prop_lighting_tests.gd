@@ -335,6 +335,32 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_ok(tile_shell.get_surface_override_material(0) == tile_paint, "adopt/an offer under a menu tile stage is not taken")
 
+	# A mesh instance handed ANOTHER mesh while it stands in the room (an arcade slot's fingertip coin: the token, then a
+	# quarter): the bake's override is the old mesh's material and must be translated again from the new one's.
+	var token_look := StandardMaterial3D.new()
+	token_look.albedo_color = Color(0.8, 0.6, 0.2)
+	var quarter_look := StandardMaterial3D.new()
+	quarter_look.albedo_color = Color(0.7, 0.7, 0.75)
+	var coin := _mesh(token_look)
+	room.add_child(coin)
+	await get_tree().process_frame
+	var as_token := coin.get_surface_override_material(0) as ShaderMaterial
+	_ok(as_token != null, "remesh/the coin is on the bake as it came in")
+	var quarter_box := BoxMesh.new()
+	quarter_box.material = quarter_look
+	coin.mesh = quarter_box
+	PropLighting.mesh_changed(coin)
+	var as_quarter := coin.get_surface_override_material(0) as ShaderMaterial
+	_ok(as_quarter != null and as_quarter != as_token, "remesh/a new mesh is translated again, not left in the old one's material")
+	var twin := _mesh(quarter_look)
+	room.add_child(twin)
+	await get_tree().process_frame
+	_ok(as_quarter == twin.get_surface_override_material(0), "remesh/and it is the material a mesh arriving with that look gets")
+	room.remove_child(coin)
+	_ok(coin.get_surface_override_material(0) == null, "remesh/leaving the room still takes the bake off")
+	coin.free()
+	twin.free()
+
 	room.remove_child(spawned)
 	_ok(spawned.get_surface_override_material(0) == null, "leaving room restores source material")
 	room.add_child(spawned)

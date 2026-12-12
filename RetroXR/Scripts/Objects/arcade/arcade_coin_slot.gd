@@ -109,6 +109,8 @@ func set_token(mesh: Mesh, material: Material) -> void:
 		add_child(_held)
 	_held.mesh = mesh
 	_held.material_override = material
+	# on a headset the room's bake translated the LAST coin's material onto this node: a quarter in the token's face
+	PropLighting.mesh_changed(_held)
 
 
 func set_interactive(on: bool) -> void:
@@ -243,6 +245,11 @@ func _process(delta: float) -> void:
 		_hide_held()
 		return
 	_held.global_transform = pose
+	if not _held.visible or _held_by != best:
+		# Once per hand arriving, never per frame: which slot draws a coin at this fingertip, and which coin.
+		print("[Coin] %s shows %s at %s's fingertip, drawn as the %s; %.0f mm from its mouth, interactive %s" % [
+			get_path(), bare_key if not bare_key.is_empty() else "the token", best.name,
+			ArcadeCoins.describe_mesh(_held.mesh), PokeTip.tip_of(best).distance_to(mouth()) * 1000.0, _interactive])
 	_held.visible = true
 	_held_by = best
 	if went_in:

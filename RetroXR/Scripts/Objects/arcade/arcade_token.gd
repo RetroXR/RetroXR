@@ -31,6 +31,7 @@ var model_variant := "":
 		var mesh := get_node_or_null("Mesh") as MeshInstance3D
 		if mesh != null:
 			mesh.mesh = ArcadeCoins.mesh_for(coin_key())
+			PropLighting.mesh_changed(mesh)
 
 
 ## Its key, "<kind>:<variant>" (ArcadeCoins.key): what the slot shows going in and the cash box keeps.

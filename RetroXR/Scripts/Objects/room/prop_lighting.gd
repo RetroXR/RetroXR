@@ -83,6 +83,39 @@ static func offer(mi: MeshInstance3D, surface: int) -> void:
 		active._adopt(mi, surface)
 
 
+## Tell the bake that `mi` was given ANOTHER MESH while it stands in the room. Its overrides were translated from the
+## materials of the mesh it had as it came in, and an override outlives the mesh under it: the new mesh was drawn in the
+## old one's picture. An arcade coin slot's fingertip coin comes in as the RETRO XR token and is handed a quarter when a
+## quarter unit is seated behind it, and on a headset the quarter wore the token's face (the owner, 2026-12-11; a desk
+## has no bake, so nothing showed there). Call it after every `mi.mesh = ...` on a mesh that may already be in a room.
+static func mesh_changed(mi: MeshInstance3D) -> void:
+	var active := _active
+	if mi == null or active == null or not is_instance_valid(active):
+		return
+	active._remesh(mi)
+
+
+func _remesh(mi: MeshInstance3D) -> void:
+	var id := mi.get_instance_id()
+	if _pending.has(id) or not _converted_meshes.has(id):
+		# not converted yet (it will be, from the mesh it has by then), or never ours to convert
+		if not _pending.has(id) and is_instance_valid(_room) and mi.is_inside_tree() and _room.is_ancestor_of(mi):
+			_convert(mi)
+		return
+	# What the bake put on comes off whatever the new mesh's surface count (_restore reads the mesh for that), then the
+	# new mesh is translated as an arriving one is.
+	var record: Dictionary = _converted_meshes[id]
+	var originals: Dictionary = record.get("originals", {})
+	for surface in mi.get_surface_override_material_count():
+		var mat := mi.get_surface_override_material(surface) as ShaderMaterial
+		if mat != null and mat.shader != null and _is_ours(mat.shader):
+			mi.set_surface_override_material(surface, originals.get(surface, null))
+	_converted_meshes.erase(id)
+	if is_instance_valid(_room) and mi.is_inside_tree() and _room.is_ancestor_of(mi):
+		_convert(mi)
+	print("[PropLighting] %s was given another mesh: translated again from its materials" % mi.get_path())
+
+
 ## Whether `node` is under a node marked META_SKIP (itself included).
 static func skipped(node: Node) -> bool:
 	var at := node

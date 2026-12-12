@@ -152,6 +152,19 @@ static func kind_of(coin_key: String) -> String:
 	return k if has_kind(k) else TOKEN
 
 
+## What a coin mesh is, for a log line: the coin its model is (the key it is kept under), and its first material's picture.
+static func describe_mesh(mesh: Mesh) -> String:
+	if mesh == null:
+		return "no mesh"
+	var what := "token" if mesh == ArcadeCoinModule.token_mesh() else "?"
+	for k: String in _meshes:
+		if _meshes[k] == mesh and what == "?":
+			what = k
+	var mat := mesh.surface_get_material(0) as BaseMaterial3D if mesh.get_surface_count() > 0 else null
+	var tex := mat.albedo_texture.resource_path.get_file() if mat != null and mat.albedo_texture != null else "no texture"
+	return "%s model (%s)" % [what, tex]
+
+
 static func variant_of(coin_key: String) -> String:
 	return coin_key.get_slice(":", 1) if coin_key.contains(":") else ""
 
