@@ -437,7 +437,11 @@ func register_room(spec: Dictionary) -> bool:
 ## Add a spawnable prop. `type` is the persistence key written into save slots,
 ## so it must be namespaced and must never change once players have used it.
 ## `menu` puts it on the SPAWN menu: `label`, and `tab` -- "furniture", "electronics"
-## or "objects" (the default). An unknown tab fails the registration.
+## or "objects" (the default). An unknown tab fails the registration. `variants`
+## ([{id, label, color}], the first the prop as it comes) lets the row be held to pick
+## one; the prop is given the id picked before it enters the room, and keeps it in a
+## save: SystemModelRegistry.variant_of(self) (or get_meta(&"model_variant", "")) in
+## its `_ready()`.
 func register_object(type: String, scene_path: String, menu: Dictionary = {}) -> bool:
 	if not _namespaced(type, "object type"):
 		return false
@@ -640,8 +644,9 @@ func add_coin(kind: String, row: Dictionary) -> bool:
 
 
 ## Offer colors for a row this mod does not own: something of the game's that
-## the mod only dresses (the N64 controller, the Wii Remote), named by the spawn
-## token its row has on the card. The row can then be held to pick one, as a
+## the mod only dresses (the N64 controller, the Wii Remote, a floor cushion), named
+## by the spawn token its row has on the card or on a SPAWN tab ("n64_controller",
+## "floor_cushion_square"). A tab row with colors of its own (the speakers) keeps them. The row can then be held to pick one, as a
 ## console's row with `variants` can, and what it spawns is given the id picked
 ## before it enters the room: SystemModelRegistry.variant_of(node) reads it, in
 ## the hook that dresses the thing and after a load alike.

@@ -1435,6 +1435,10 @@ static func register_mod_spawnable(type: String, menu: Dictionary,
 	var tab := str(menu.get("tab", DEFAULT_SPAWN_TAB)).strip_edges().to_lower()
 	if not SPAWN_TABS.has(tab):
 		return "unknown spawn tab '%s' (%s)" % [str(menu.get("tab", "")), ", ".join(SPAWN_TABS.keys())]
+	# Its colors, as a card's row lists them: held, the row offers them; what it spawns carries the id picked.
+	var colors_error := SystemModelRegistry.variants_error(menu.get("variants", []))
+	if not colors_error.is_empty():
+		return colors_error
 	var row := menu.duplicate(true)
 	row["owner"] = owner_id
 	row["label"] = str(menu.get("label", type))
@@ -1443,13 +1447,14 @@ static func register_mod_spawnable(type: String, menu: Dictionary,
 	return ""
 
 
-## Every mod prop offered on the menu, as {type, label, tab}.
+## Every mod prop offered on the menu, as {type, label, tab, variants} (variants [] for one in one look).
 static func mod_spawnables() -> Array:
 	var out: Array = []
 	for type: String in _mod_spawnables:
 		var row: Dictionary = _mod_spawnables[type]
 		out.append({"type": type, "label": str(row.get("label", type)),
-			"tab": str(row.get("tab", DEFAULT_SPAWN_TAB))})
+			"tab": str(row.get("tab", DEFAULT_SPAWN_TAB)),
+			"variants": (row.get("variants", []) as Array).duplicate(true)})
 	return out
 
 
@@ -1466,7 +1471,7 @@ static func shipped_tab_rows() -> Array:
 	return FURNITURE + ELECTRONICS + OBJECTS
 
 
-## One SPAWN menu tab (a SPAWN_TABS key), as [label, token] rows: its shipped rows, then
+## One SPAWN menu tab (a SPAWN_TABS key), as [label, token(, variants)] rows: its shipped rows, then
 ## every prop a mod registered for it with a menu label (register_object(type, scene,
 ## {"label": ..., "tab": ...})), by label, as "mod:<type>". Before these were read here
 ## the label was kept and shown nowhere, so a prop that plugs into no console's card
@@ -1475,9 +1480,26 @@ static func tab_rows(tab: String) -> Array:
 	var mods: Array = []
 	for item: Dictionary in mod_spawnables():
 		if str(item["tab"]) == tab:
-			mods.append([str(item["label"]), "mod:" + str(item["type"])])
+			var row := [str(item["label"]), "mod:" + str(item["type"])]
+			if not (item["variants"] as Array).is_empty():
+				row.append(item["variants"])
+			mods.append(row)
 	mods.sort_custom(func(a: Array, b: Array) -> bool: return str(a[0]).naturalnocasecmp_to(str(b[0])) < 0)
-	return _shipped_tab(tab).duplicate(true) + mods
+	return _with_offered_tab_variants(_shipped_tab(tab).duplicate(true)) + mods
+
+
+## A shipped tab row a mod offered colors for (ModApi.offer_variants, by its token: "floor_cushion_square") lists them,
+## as `[label, token, variants]`, the row then held to pick one. A row with colors of its own (the speakers' finishes)
+## keeps them: what it spawns paints itself from those ids, and a mod's ids would mean nothing to it. A card-only
+## offer ("<systemid>|<token>") is a card's, never a tab's.
+static func _with_offered_tab_variants(rows: Array) -> Array:
+	if _offered_variants.is_empty():
+		return rows
+	for row: Array in rows:
+		var token := str(row[1])
+		if row.size() < 3 and _offered_variants.has(token):
+			row.append((_offered_variants[token]["variants"] as Array).duplicate(true))
+	return rows
 
 
 static func furniture() -> Array:

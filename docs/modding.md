@@ -423,9 +423,17 @@ are three places to read it, by what the row is:
 - **A row you add** (`add_peripherals`): put `variants` on the item. Your object
   has it as metadata before it enters the room: `get_meta(&"model_variant", "")`,
   readable from `_ready()`.
+- **A prop you add** (`register_object`): put `variants` in its menu,
+  `api.register_object("xenu.who:screwdriver", scene, {"label": "Sonic Screwdriver",
+  "variants": variants})`, and read the same metadata from `_ready()`.
 - **A row of the game's that you only dress** (`api.dress`): offer it the list by
   its spawn token, `api.offer_variants("n64_controller", variants)`, and read the
-  same metadata in your hook.
+  same metadata in your hook. The token can be a card's row or a Furniture,
+  Electronics or Objects row (`"floor_cushion_square"`, for a Christmas cushion);
+  a row that already comes in colors of its own (the speakers) keeps them. A hook
+  from `on_node_added` runs as the thing enters the room, BEFORE its `_ready()`,
+  and most of the game's furniture builds its model there: paint it from
+  `node.ready.connect(...)`, not in the hook itself.
 
 An id you do not recognize is a save that has outlived your list: leave the thing
 as it comes. A variant can be more than paint. One that is a different shell (a

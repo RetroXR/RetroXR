@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 592
+const EXPECTED_CASES := 605
 
 var _only := ""
 var _dir := ""
@@ -591,6 +591,53 @@ func _group_objects() -> void:
 	SpawnCatalog.drop_mod("t.tab")
 	_ok(SpawnCatalog.furniture() == SpawnCatalog.FURNITURE and SpawnCatalog.electronics() == SpawnCatalog.ELECTRONICS,
 		"objects/tabs: a withdrawn mod's props leave every tab")
+	# A mod prop's colors (register_object's menu `variants`) reach its row, which is then held to pick one. They were
+	# dropped once: mod_spawnables kept type, label and tab, so a mod declaring designs had a plain row.
+	var designs := [{"id": "tenth", "label": "Tenth", "color": Color8(40, 90, 200)},
+		{"id": "eleventh", "label": "Eleventh", "color": Color8(70, 140, 60)}]
+	_eq(SpawnCatalog.register_mod_spawnable("t.var:screwdriver", {"label": "Screwdriver", "variants": designs}, "t.var"),
+		"", "objects/variants: a prop with designs registers")
+	var held_row: Array = SpawnCatalog.objects().back()
+	_ok(held_row.size() == 3 and held_row[1] == "mod:t.var:screwdriver" and held_row[2] == designs,
+		"objects/variants: its row lists its designs", str(held_row))
+	var as_token := SpawnCatalog.spawn_token("power",
+		{"kind": "peripheral", "spawn": held_row[1]}, "eleventh")
+	var as_parsed := SpawnCatalog.parse_token(as_token)
+	_ok(as_parsed["kind"] == SpawnCatalog.TokenKind.MOD and as_parsed["variant"] == "eleventh"
+		and as_parsed.get("mod_type", "") == "t.var:screwdriver",
+		"objects/variants: a design picked spawns the prop, carrying the design", str(as_parsed))
+	var bad_designs := SpawnCatalog.register_mod_spawnable("t.var:bad", {"label": "Bad", "variants": [{"label": "no id"}]},
+		"t.var")
+	_ok(not bad_designs.is_empty() and not SpawnCatalog.mod_spawnables().any(
+		func(i: Dictionary) -> bool: return i["type"] == "t.var:bad"), "objects/variants: a design with no id is refused",
+		bad_designs)
+	_ok(not SpawnCatalog.register_mod_spawnable("t.var:bad2", {"label": "Bad", "variants": "red"}, "t.var").is_empty(),
+		"objects/variants: designs that are not a list are refused")
+	SpawnCatalog.drop_mod("t.var")
+	# offer_variants by a SHIPPED tab row's token (the game's cushion): that row lists them too. It reached card rows only
+	# once, and the call said it succeeded. A row with colors of its own (the speakers) keeps them; a card-only offer is
+	# not a tab's.
+	var festive := [{"id": "plain", "label": "Plain", "color": Color8(150, 120, 90)},
+		{"id": "christmas", "label": "Christmas", "color": Color8(170, 20, 30)}]
+	_eq(SpawnCatalog.register_mod_row_variants("floor_cushion_square", festive, "t.offer"), "",
+		"objects/offered: a shipped furniture row is offered colors")
+	_eq(SpawnCatalog.register_mod_row_variants("speaker_pair", festive, "t.offer"), "",
+		"objects/offered: a row with colors of its own is offered some")
+	_eq(SpawnCatalog.register_mod_row_variants("pouf", festive, "t.offer", "nes"), "",
+		"objects/offered: a card-only offer registers")
+	var cushion: Array = SpawnCatalog.furniture().filter(func(r: Array) -> bool: return r[1] == "floor_cushion_square")[0]
+	_ok(cushion.size() == 3 and cushion[2] == festive, "objects/offered: the cushion's row lists the mod's colors",
+		str(cushion))
+	var speakers: Array = SpawnCatalog.electronics().filter(func(r: Array) -> bool: return r[1] == "speaker_pair")[0]
+	_ok(speakers.size() == 3 and speakers[2] == SpeakerFinish.VARIANTS,
+		"objects/offered: a row with colors of its own keeps them", str(speakers))
+	var pouf: Array = SpawnCatalog.furniture().filter(func(r: Array) -> bool: return r[1] == "pouf")[0]
+	_eq(pouf.size(), 2, "objects/offered: a card-only offer leaves the tab's row plain")
+	_ok(SpawnCatalog.FURNITURE.all(func(r: Array) -> bool: return r.size() == 2 or r[1] != "floor_cushion_square"),
+		"objects/offered: the shipped table itself is never written")
+	SpawnCatalog.drop_mod("t.offer")
+	_ok(SpawnCatalog.furniture() == SpawnCatalog.FURNITURE and SpawnCatalog.electronics() == SpawnCatalog.ELECTRONICS,
+		"objects/offered: a withdrawn mod's colors leave every tab")
 	# No shipped token is on two tabs.
 	var seen := {}
 	var twice := []
