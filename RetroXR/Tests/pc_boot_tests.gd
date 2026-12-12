@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 124
+const EXPECTED_CASES := 130
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -28,6 +28,7 @@ func _ready() -> void:
 	await _group_lent()
 	await _group_menu()
 	await _group_reset()
+	await _group_keys()
 	_clean()
 	for n in _spawned:
 		if is_instance_valid(n):
@@ -564,3 +565,28 @@ func _group_reset() -> void:
 	await get_tree().create_timer(RetroSystem.POWER_CYCLE_GAP_SEC + 0.8).timeout
 	_ok(pc.is_powered_on and starts[0] == 2, "reset/and on again after the pause, a whole new start (%d)" % starts[0])
 	_ok(pc.get_model().reset_is_power_cycle(), "reset/it is the model that says the key is a power cycle")
+
+
+## DOSBox Pure ignores the Windows and Menu keys: a PC answers them with the chords Windows 9x has for them (measured with Windows 98:
+## Ctrl+Esc opens the Start menu, the Super key did nothing).
+func _group_keys() -> void:
+	var pc := await _machine("dos_pc")
+	var seen: Array = []
+	pc.core_key_sink = func(code: int, down: bool) -> void: seen.append([code, down])
+	pc._core_key(311, true)
+	_eq(seen, [[306, true], [27, true]], "keys/Super goes down as Ctrl then Esc")
+	seen.clear()
+	pc._core_key(311, false)
+	_eq(seen, [[27, false], [306, false]], "keys/and comes up as Esc then Ctrl")
+	seen.clear()
+	pc._core_key(319, true)
+	pc._core_key(319, false)
+	_eq(seen, [[304, true], [291, true], [291, false], [304, false]], "keys/Menu is Shift+F10, the context menu")
+	seen.clear()
+	pc._core_key(312, true)
+	_eq(seen, [[306, true], [27, true]], "keys/the right Windows key is the same")
+	seen.clear()
+	pc._core_key(97, true)
+	pc._core_key(97, false)
+	_eq(seen, [[97, true], [97, false]], "keys/an ordinary key passes through untouched")
+	_ok(not pc._in_chord, "keys/the chord guard is released")

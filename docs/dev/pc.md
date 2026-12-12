@@ -532,3 +532,21 @@ Quest through the page; adb still cannot (`run-as` is refused on the `.side` bui
 - **Disks are not in a backup you can take**: internal storage is the app's alone, and goes with an uninstall.
 - **A disk object restored before the import has finished** points at an id whose file is still in the old folder: it reads as "no operating system" until
   the copy is done (a power-on in that window boots as if the disk were blank).
+
+## The Super and Menu keys, and the VR mouse/keyboard report (2026-12-12)
+
+**DOSBox Pure reads neither the Windows keys nor the Menu key** (RETROK_LSUPER 311 / RETROK_MENU 319 reach the core and nothing
+happens; measured with a copy of a Windows 98 install: Ctrl+Esc opened the Start menu, the Super key did not). So a PC answers
+them with the chords Windows 9x has for them: Super (either) is Ctrl+Esc, Menu is Shift+F10 (the context menu).
+`RetroSystemModel.core_key_chord()` names the chord (`RetroSystemModelPCTower` overrides it, the modular tower inherits),
+`RetroSystem._core_key` sends it through the SAME path (sink, netplay, the model's hook), pressed in order and released in reverse.
+`pc_boot_tests keys/`.
+
+**The VR report "the mouse does not move, the keys do nothing" was measured on the desktop with the real core** (`DevTools/cores/
+pc_disk_boot_probe --input --preset=win9x_pc`, a copy of the Windows 98 install, windowed stills with pixel diffs): the mouse
+(`RetroMouse._accum` -> `SetMouseState`) moves the guest's cursor and the keyboard path (`_core_key`) reaches it. Two traps the probe
+showed: the preset must match the video card Windows was installed with (the `dos_pc` ET4000 gave "Your display adapter is not
+configured properly", the Add Hardware wizard and an illegal operation in Explorer; `win9x_pc`'s S3 Trio64 boots clean), and Windows
+98 takes ~60 s to finish its startup under the core, so input sent earlier lands on a busy guest. What is NOT measured: the VR half
+(a grip on the mouse that sticks to a desk within `stick_distance`, a fingertip or the laser on a cap), which has no log from a
+headset yet.

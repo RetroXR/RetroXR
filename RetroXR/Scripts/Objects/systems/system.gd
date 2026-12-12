@@ -4530,6 +4530,20 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 			if kb != null:
 				kb.on_core_key(code, down)
 		_in_key_hook = false
+	# A key the machine answers with a chord (a PC's Super and Menu): the chord goes through this same path, so the sink, netplay and
+	# the model's own hook see its keys as any others.
+	if not _in_chord and is_instance_valid(_model):
+		var chord := _model.core_key_chord(code)
+		if not chord.is_empty():
+			_in_chord = true
+			if down:
+				for k: int in chord:
+					_core_key(k, true, 0)
+			else:
+				for i in range(chord.size() - 1, -1, -1):
+					_core_key(chord[i], false, 0)
+			_in_chord = false
+			return
 	if core_key_sink.is_valid():
 		core_key_sink.call(code, down)
 		return
@@ -4540,6 +4554,7 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 
 
 var _in_key_hook := false
+var _in_chord := false
 
 
 ## The player's real mouse bound to this machine (PhysicalMouse), in socket `socket` (from 0): one

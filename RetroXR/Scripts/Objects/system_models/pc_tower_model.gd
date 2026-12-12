@@ -30,6 +30,15 @@ extends RetroSystemModel
 
 ## A/V socket spacing and how far their zones stand off the back panel — see
 ## configure_av_ports().
+## RETROK_* codes (libretro.h): the keys DOSBox Pure ignores (Super/Windows, Menu) and the chords Windows 9x answers them with.
+const RETROK_LCTRL := 306
+const RETROK_LSHIFT := 304
+const RETROK_ESC := 27
+const RETROK_F10 := 291
+const RETROK_LSUPER := 311
+const RETROK_RSUPER := 312
+const RETROK_MENU := 319
+
 const AV_PORT_PITCH := 0.018
 const AV_PORT_PROUD := 0.010
 
@@ -520,3 +529,14 @@ func _set_led(led: MeshInstance3D, on: bool, tint: Color) -> void:
 	mat.emission_enabled = on
 	mat.emission = tint
 	mat.emission_energy_multiplier = 2.2 if on else 0.0
+
+
+## DOSBox Pure reads neither the Windows keys nor the Menu key (measured with Windows 98: Ctrl+Esc opens the Start menu, the Super key
+## does nothing), so a PC's Super is the chord Windows 9x has for it, Ctrl+Esc, and Menu is Shift+F10, the context menu.
+func core_key_chord(retrok: int) -> Array[int]:
+	match retrok:
+		RETROK_LSUPER, RETROK_RSUPER:
+			return [RETROK_LCTRL, RETROK_ESC]
+		RETROK_MENU:
+			return [RETROK_LSHIFT, RETROK_F10]
+	return []
