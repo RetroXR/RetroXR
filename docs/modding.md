@@ -358,6 +358,23 @@ The model lies with its faces along +Y and -Y, centered, at its real size in met
 and cannot be one of the game's own. A saved cash box holding a coin whose mod is no longer installed gives back the
 game's token in its place.
 
+A new design for one of the GAME's coins (a Christmas quarter, a holiday token) is `api.add_coin_design(kind, row)`, `kind`
+`"us_quarter"`, `"jp_100yen"` or `"token"`:
+
+```gdscript
+api.add_coin_design("us_quarter", {
+	"id": "xmas",                                           # saved, so permanent; no colon
+	"label": "Christmas Quarter",
+	"glb": "res://mods/xenu.xmas/model/us_quarter_xmas.glb", # one file, laid out as above, at the coin's real size
+	"color": Color8(170, 20, 30),                           # optional: its swatch
+})
+```
+
+It is listed after the game's designs when the coin's row is held (the token, which has one design of its own, gains a
+hold menu with its own first), and it is among the designs a coin bucket fills with and a coin slot deals at random. The
+coin keeps the game's size and weight. Without your mod, a saved coin in your design comes out in its coin's default (the
+token's own, for the token), and wears yours again when the mod is back.
+
 ### Dressing the arcade cabinet
 
 `api.dress_arcade_cabinet("<mod_id>:<name>", row)` lays your look over the parts the cabinet builds,

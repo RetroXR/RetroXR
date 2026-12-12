@@ -228,12 +228,12 @@ static func coin_kind_for(unit: Node3D) -> String:
 ## or a yen, it should choose a variant of the coin at random"); the token, which has one, by its key ("token", as a loose one
 ## says it: an empty key is "none named" to return_coin, which then gave back the last coin that landed in its place).
 func roll_coin_key() -> String:
-	if _entry_kind.is_empty():
-		return ArcadeCoins.key(ArcadeCoins.TOKEN, "")
-	var designs := ArcadeCoins.variants(_entry_kind)
+	# The token has designs only when a mod added some (ArcadeCoins.add_coin_design): then its own is one of them.
+	var kind := ArcadeCoins.TOKEN if _entry_kind.is_empty() else _entry_kind
+	var designs := ArcadeCoins.variants(kind)
 	var design := str((designs.pick_random() as Dictionary).get("id", "")) if not designs.is_empty() \
-		else str(ArcadeCoins.spec(_entry_kind).get("default", ""))
-	return ArcadeCoins.key(_entry_kind, design)
+		else str(ArcadeCoins.spec(kind).get("default", ""))
+	return ArcadeCoins.key(kind, design)
 
 
 ## The slot's bare-hand coin dealt again: one of this slot's coin's designs at random.

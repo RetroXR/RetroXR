@@ -643,6 +643,21 @@ func add_coin(kind: String, row: Dictionary) -> bool:
 	return true
 
 
+## Add a design to one of the game's coins: `kind` "us_quarter", "jp_100yen" or "token" (a coin of your own is add_coin).
+## `row`: `id` (no colon; saved, so permanent), `label`, `glb` (its model, one file: faces along +Y and -Y, centered, at the
+## coin's real size, which stays the game's), optional `color` (its swatch). It is listed after the game's designs on the
+## coin's spawn row, and is among those a bucket fills with and a slot deals at random. Without the mod, a saved coin in it
+## comes out in its coin's default design (the token's own, for the token), and wears it again when the mod is back.
+func add_coin_design(kind: String, row: Dictionary) -> bool:
+	var err := ArcadeCoins.register_mod_design(kind, row, id)
+	if not err.is_empty():
+		return _fail("coin design %s on %s: %s" % [str(row.get("id", "?")), kind, err])
+	SpawnCatalog.revision += 1
+	_note("coin design", "%s (%s)" % [str(row.get("label", "")), kind])
+	print("[Mods] %s added the design %s to the coin %s" % [id, str(row.get("id", "")), kind])
+	return true
+
+
 ## Offer colors for a row this mod does not own: something of the game's that
 ## the mod only dresses (the N64 controller, the Wii Remote, a floor cushion), named
 ## by the spawn token its row has on the card or on a SPAWN tab ("n64_controller",

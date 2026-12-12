@@ -653,7 +653,27 @@ static var revision := 0
 
 
 static func items_for(systemid: String) -> Array:
-	return _with_coin_fills(_with_offered_variants(_items_for(systemid), systemid))
+	return _with_coin_designs(_with_coin_fills(_with_offered_variants(_items_for(systemid), systemid)))
+
+
+## The game's coins' rows, by spawn token -> their ArcadeCoins kind.
+const COIN_ROWS := {"arcade_token": ArcadeCoins.TOKEN, "coin_us_quarter": ArcadeCoins.US_QUARTER,
+	"coin_jp_100yen": ArcadeCoins.JP_100_YEN}
+
+
+## The game's coins' rows offer the designs mods added to them too (ModApi.add_coin_design): ArcadeCoins.variants is the
+## whole list, the coin's own first.
+static func _with_coin_designs(items: Array) -> Array:
+	for item: Variant in items:
+		var row := item as Dictionary
+		var kind := str(COIN_ROWS.get(str(row.get("spawn", "")), ""))
+		if not kind.is_empty():
+			var designs := ArcadeCoins.variants(kind)
+			if designs.is_empty():
+				row.erase("variants")
+			else:
+				row["variants"] = designs
+	return items
 
 
 ## The coin buckets' rows offer every coin there is: the game's (their rows' own variants) and any a mod has added.

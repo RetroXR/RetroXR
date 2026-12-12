@@ -7,6 +7,9 @@
 ## (arcade, Atomiswave, NAOMI, NAOMI 2) and not on others; a held row's token reads back as the coin and its design; a coin
 ## built from it has its design's mesh and its size; rows that are wrong are refused with a reason, and a second mod cannot
 ## take a kind; dropping the mod takes the coin and its rows out, and a saved key of it reads as the token.
+## A design a mod adds to one of the GAME's coins (ModApi.add_coin_design; _run_designs): on that coin's row after the game's,
+## its own model, among a bucket's and a slot's random picks; the token gains its first designs, its own key unchanged; wrong
+## ones refused; withdrawn, a saved coin in it wears its coin's default and the rows are as they were.
 extends Node
 
 var _pass := 0
@@ -22,6 +25,7 @@ func _ready() -> void:
 	_hooks = ModHooks.new(get_tree())
 	await get_tree().process_frame
 	_run()
+	_run_designs()
 	print("[modcoin] RESULT %d passed, %d failed: %s" % [_pass, _fail, "PASS" if _fail == 0 else "FAIL"])
 	get_tree().quit(0 if _fail == 0 else 1)
 
@@ -137,3 +141,99 @@ func _run() -> void:
 	_ok(left, "dropped: its rows are off every card")
 	_ok(ArcadeCoins.has_kind("test_token"), "the other mod's coin stays")
 	one.withdraw()
+
+
+func _quarter_row(card: String, spawn: String) -> Dictionary:
+	for item: Dictionary in SpawnCatalog.items_for(card):
+		if str(item.get("spawn", "")) == spawn:
+			return item
+	return {}
+
+
+func _run_designs() -> void:
+	# Its model is the yen's (any GLB the game ships is a coin model): a different mesh from every quarter's.
+	const XMAS_GLB := "res://imported-assets/arcade/coins/jp_100yen_sakura.glb"
+	const STAR_GLB := "res://imported-assets/arcade/coins/us_quarter_eagle.glb"
+	var quarters := ArcadeCoins.QUARTER_VARIANTS.size()
+	_ok(_quarter_row("arcade", "arcade_token").get("variants", []).is_empty(),
+		"designs: with no mod, the token's row has none")
+	var api := _api("test.designs")
+	_ok(api.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "xmas", "label": "Christmas", "glb": XMAS_GLB,
+		"color": Color8(170, 20, 30)}), "designs: a quarter design is added")
+	_ok(api.add_coin_design(ArcadeCoins.TOKEN, {"id": "star", "label": "Star", "glb": STAR_GLB}),
+		"designs: a token design is added")
+	var listed := ArcadeCoins.variants(ArcadeCoins.US_QUARTER)
+	_ok(listed.size() == quarters + 1 and str(listed[0]["id"]) == "eagle" and str(listed.back()["id"]) == "xmas"
+		and listed.back().get("color") == Color8(170, 20, 30), "designs: listed after the game's, with its swatch")
+	var all_rows := true
+	for card: String in ArcadeCoins.COIN_CARDS:
+		var q := _quarter_row(card, "coin_us_quarter")
+		var t := _quarter_row(card, "arcade_token")
+		all_rows = all_rows and (q.get("variants", []) as Array).size() == quarters + 1 \
+			and (t.get("variants", []) as Array).size() == 2 \
+			and str((t["variants"] as Array)[0]["id"]) == ArcadeCoins.TOKEN_STANDARD
+	_ok(all_rows, "designs: the quarter's and the token's rows offer them on every coin card, the token's own first")
+	_ok(ArcadeCoins.QUARTER_VARIANTS.size() == quarters, "designs: the game's own list is never written")
+	# The models.
+	var xmas := ArcadeCoins.mesh_for(ArcadeCoins.key(ArcadeCoins.US_QUARTER, "xmas"))
+	var yen := ArcadeCoins.mesh_for(ArcadeCoins.key(ArcadeCoins.JP_100_YEN, "sakura"))
+	var eagle := ArcadeCoins.mesh_for(ArcadeCoins.key(ArcadeCoins.US_QUARTER, "eagle"))
+	_ok(xmas != null and xmas.get_faces() == yen.get_faces() and xmas.get_faces() != eagle.get_faces(),
+		"designs: a quarter in it wears its model")
+	var coin := ArcadeToken.build(ArcadeCoins.US_QUARTER)
+	SystemModelRegistry.set_variant_of(coin, "xmas")
+	var mesh := coin.get_node_or_null("Mesh") as MeshInstance3D
+	_ok(mesh != null and mesh.mesh == xmas and coin.coin_key() == "us_quarter:xmas"
+		and is_equal_approx(coin.mass, ArcadeCoins.mass(ArcadeCoins.US_QUARTER)),
+		"designs: a spawned quarter in it has its model and a quarter's mass")
+	coin.free()
+	var star := ArcadeCoins.mesh_for(ArcadeCoins.key(ArcadeCoins.TOKEN, "star"))
+	_ok(ArcadeCoins.key(ArcadeCoins.TOKEN, "star") == "token:star" and star.get_faces() == eagle.get_faces(),
+		"designs: a token in its design is 'token:star' and wears its model")
+	_ok(ArcadeCoins.key(ArcadeCoins.TOKEN, ArcadeCoins.TOKEN_STANDARD) == ArcadeCoins.TOKEN
+		and ArcadeCoins.key(ArcadeCoins.TOKEN, "") == ArcadeCoins.TOKEN
+		and ArcadeCoins.mesh_for(ArcadeCoins.TOKEN) == ArcadeCoinModule.token_mesh(),
+		"designs: the token in its own design is still 'token', and its own model")
+	# Picked at random as the game's are: a pail of quarters, a token slot's dealt coin.
+	var pail := ArcadeCoinBucket.build(ArcadeCoinBucket.PAIL)
+	SystemModelRegistry.set_variant_of(pail, ArcadeCoins.US_QUARTER)
+	add_child(pail)
+	var held: Array = pail.get_meta(&"cash_kinds", [])
+	_ok(held.has("us_quarter:xmas") and held.has("us_quarter:eagle"), "designs: a pail of quarters holds some of it too")
+	pail.free()
+	for n in get_children():
+		if n is ArcadeToken:
+			n.free()
+	var slot := ArcadeCoinModule.new()
+	var dealt := {}
+	for i in 200:
+		dealt[slot.roll_coin_key()] = true
+	_ok(dealt.has("token:star") and dealt.has(ArcadeCoins.TOKEN) and dealt.size() == 2,
+		"designs: a token slot deals the token in either design (%s)" % str(dealt.keys()))
+	slot.free()
+	# Wrong ones.
+	var bad := _api("test.baddesigns")
+	_ok(not bad.add_coin_design("it_lire", {"id": "a", "label": "A", "glb": XMAS_GLB}), "designs refused: not a game coin")
+	_ok(not bad.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "eagle", "label": "A", "glb": XMAS_GLB}),
+		"designs refused: a design the game has")
+	_ok(not bad.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "xmas", "label": "A", "glb": XMAS_GLB}),
+		"designs refused: a design another mod added")
+	_ok(not bad.add_coin_design(ArcadeCoins.TOKEN, {"id": ArcadeCoins.TOKEN_STANDARD, "label": "A", "glb": XMAS_GLB}),
+		"designs refused: the token's own")
+	_ok(not bad.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "a:b", "label": "A", "glb": XMAS_GLB}),
+		"designs refused: a colon in the id")
+	_ok(not bad.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "nofile", "label": "A", "glb": "res://nope.glb"}),
+		"designs refused: a model that is not there")
+	_ok(not bad.add_coin_design(ArcadeCoins.US_QUARTER, {"id": "nolabel", "glb": XMAS_GLB}), "designs refused: no label")
+	_ok(ArcadeCoins.variants(ArcadeCoins.US_QUARTER).size() == quarters + 1, "designs: nothing refused was added")
+	# Withdrawn.
+	api.withdraw()
+	_ok(ArcadeCoins.variants(ArcadeCoins.US_QUARTER) == ArcadeCoins.QUARTER_VARIANTS
+		and ArcadeCoins.variants(ArcadeCoins.TOKEN).is_empty(), "designs withdrawn: the coins' lists are the game's")
+	_ok(ArcadeCoins.mesh_for("us_quarter:xmas").get_faces() == eagle.get_faces()
+		and ArcadeCoins.mesh_for("token:star") == ArcadeCoinModule.token_mesh()
+		and ArcadeCoins.kind_of("token:star") == ArcadeCoins.TOKEN,
+		"designs withdrawn: a saved coin in one wears its coin's default")
+	_ok(_quarter_row("arcade", "arcade_token").get("variants", []).is_empty()
+		and (_quarter_row("arcade", "coin_us_quarter").get("variants", []) as Array).size() == quarters,
+		"designs withdrawn: the rows are as they were")
