@@ -248,6 +248,10 @@ var stereo_mode: StereoMode = StereoMode.BOTH
 ## player can see, and a set of this era had exactly this button.
 var widescreen: bool = false
 
+## Every set in the room, so a thing that watches the screen (R.O.B.) finds them
+## without walking the tree.
+const GROUP := &"retro_tv"
+
 const ASPECT_4_3 := 4.0 / 3.0
 const ASPECT_16_9 := 16.0 / 9.0
 const STEREO_MODE_NAMES := ["3D: STEREO", "3D: LEFT EYE", "3D: RIGHT EYE"]
@@ -621,6 +625,7 @@ const STATIC_LIGHT_COLOR := Color(0.42, 0.44, 0.46)
 ## authored size and wears the shell on its way past, and would find a null.
 func _init() -> void:
 	RemoteTarget.join(self)
+	add_to_group(GROUP)
 	_resize = TvResize.new()
 	_resize.name = "TvResize"
 	add_child(_resize)

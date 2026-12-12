@@ -1,0 +1,145 @@
+## WRITTEN by Tools/gen/gen_rob_geometry.py from RetroXR-models' R.O.B. (nintendo/nes/rob)
+## and its Gyro and Block Sets (nintendo/nes/rob-parts): change the generator or the
+## models, never this file. Each row is [node, parent ("" = the object's root), its
+## transform under the parent, the mesh's bounding box in its own frame (AABB() for a
+## node with no mesh)], parents first. Meters; +Y up, the table at y = 0, R.O.B.'s
+## face toward +Z.
+class_name RobGeometry
+extends RefCounted
+
+const ROB := [
+	["Base", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0815, 0, -0.0794), Vector3(0.163, 0.047, 0.1573))],
+	["BatteryAA1", "", Transform3D(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(-0.02485, 0.01175, -0.0136)), AABB()],
+	["BatteryAA2", "", Transform3D(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0.02565, 0.01175, -0.0136)), AABB()],
+	["BatteryAA3", "", Transform3D(Vector3(0, 0, -1), Vector3(0, -1, 0), Vector3(-1, 0, 0), Vector3(0.02485, 0.01175, 0.0016)), AABB()],
+	["BatteryAA4", "", Transform3D(Vector3(0, 0, -1), Vector3(0, -1, 0), Vector3(-1, 0, 0), Vector3(-0.02565, 0.01175, 0.0016)), AABB()],
+	["BatteryCoverPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0025, -0.006)), AABB()],
+	["BatteryCover", "BatteryCoverPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.056, 0, -0.0236), Vector3(0.112, 0.0015, 0.0472))],
+	["CordExitBase", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.005, 0.008, -0.07875)), AABB()],
+	["Slot1Anchor", "", Transform3D(Vector3(-0.569354, 0, -0.822092), Vector3(0, 1, 0), Vector3(0.822092, 0, -0.569354), Vector3(0.061, 0.0386, -0.0483)), AABB()],
+	["Slot2Anchor", "", Transform3D(Vector3(0.590052, 0, -0.807365), Vector3(0, 1, 0), Vector3(0.807365, 0, 0.590052), Vector3(0.061, 0.0386, 0.03715)), AABB()],
+	["Slot3Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.033, 0.0699)), AABB()],
+	["Slot4Anchor", "", Transform3D(Vector3(0.590052, 0, 0.807365), Vector3(0, 1, 0), Vector3(-0.807365, 0, 0.590052), Vector3(-0.061, 0.0386, 0.03715)), AABB()],
+	["Slot5Anchor", "", Transform3D(Vector3(-0.569354, 0, 0.822092), Vector3(0, 1, 0), Vector3(-0.822092, 0, -0.569354), Vector3(-0.061, 0.0386, -0.0483)), AABB()],
+	["SwitchPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.024, 0.0407, -0.0709)), AABB()],
+	["Switch", "SwitchPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(0.001, -0.0011, -0.002), Vector3(0.003, 0.0022, 0.0026))],
+	["TurnPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.047, 0)), AABB()],
+	["HeadPivot", "TurnPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.151, 0)), AABB()],
+	["EyesAnchor", "HeadPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.022, 0.0559)), AABB()],
+	["Head", "HeadPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0445, 0.002, -0.047), Vector3(0.089, 0.04, 0.1025))],
+	["LiftPivot", "TurnPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0996, 0)), AABB()],
+	["ArmBarLPivot", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.06, 0.0117, -0.008)), AABB()],
+	["ArmBarL", "ArmBarLPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.03983, -0.0102, -0.0065), Vector3(0.05933, 0.0164, 0.14233))],
+	["HandLPivot", "ArmBarLPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.033, -0.0033, 0.129)), AABB()],
+	["GripLAnchor", "HandLPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.02445, -0.00575, 0)), AABB()],
+	["HandL", "HandLPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.02445, -0.0125, -0.01175), Vector3(0.045, 0.0154, 0.0235))],
+	["ArmBarRPivot", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.06, 0.0117, -0.008)), AABB()],
+	["ArmBarR", "ArmBarRPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0195, -0.0102, -0.0065), Vector3(0.05933, 0.0164, 0.14233))],
+	["HandRPivot", "ArmBarRPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.033, -0.0033, 0.129)), AABB()],
+	["GripRAnchor", "HandRPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.02445, -0.00575, 0)), AABB()],
+	["HandR", "HandRPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.02055, -0.0125, -0.01175), Vector3(0.045, 0.0154, 0.0235))],
+	["ArmLinkLPivot", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.073, 0.00155, -0.008)), AABB()],
+	["ArmLinkL", "ArmLinkLPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0418, -0.00235, -0.003967), Vector3(0.045767, 0.0081, 0.137323))],
+	["ArmLinkRPivot", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.073, 0.00155, -0.008)), AABB()],
+	["ArmLinkR", "ArmLinkRPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.003967, -0.00235, -0.003967), Vector3(0.045767, 0.0081, 0.137323))],
+	["Body", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.08, -0.0008, -0.056), Vector3(0.16, 0.0368, 0.0885))],
+	["CordExitBody", "LiftPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0154, -0.05535)), AABB()],
+	["Spine", "TurnPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.047, 0, -0.047), Vector3(0.094, 0.156, 0.094))],
+]
+
+const PARTS := {
+	"gyro": [
+		["GripAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.036, 0)), AABB()],
+		["SpinPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
+		["Gyro", "SpinPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.04, 0, -0.04), Vector3(0.08, 0.047, 0.08))],
+	],
+	"holder": [
+		["GyroSeat4Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.000856, 0.05725, 0.070088)), AABB()],
+		["GyroSeat5Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.000856, 0.05725, -0.070088)), AABB()],
+		["Holder", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.048133, 0, -0.085588), Vector3(0.091946, 0.06585, 0.171176))],
+		["Slot4Anchor", "", Transform3D(Vector3(0.590052, 0, 0.807365), Vector3(0, 1, 0), Vector3(-0.807365, 0, 0.590052), Vector3(0.037623, 0.0386, 0.035945)), AABB()],
+		["Slot5Anchor", "", Transform3D(Vector3(-0.569354, 0, 0.822092), Vector3(0, 1, 0), Vector3(-0.822092, 0, -0.569354), Vector3(0.037623, 0.0386, -0.049505)), AABB()],
+	],
+	"tray": [
+		["CapBluePivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.048883, 0.04325, 0.024854)), AABB()],
+		["CapBlue", "CapBluePivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0145, -0.00705, -0.0145), Vector3(0.029, 0.00805, 0.029))],
+		["CapRedPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.048883, 0.04325, -0.024854)), AABB()],
+		["CapRed", "CapRedPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0145, -0.00705, -0.0145), Vector3(0.029, 0.00805, 0.029))],
+		["ControllerAnchor", "", Transform3D(Vector3(-0.891402, 0, 0.453213), Vector3(0, 1, 0), Vector3(-0.453213, 0, -0.891402), Vector3(0.050986, 0.004, 0.100283)), AABB()],
+		["GyroSeat2Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.048883, 0.04325, -0.024854)), AABB()],
+		["GyroSeat3Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.048883, 0.04325, 0.024854)), AABB()],
+		["LeverBluePivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.011919, 0.03475, 0.043301)), AABB()],
+		["LeverBlue", "LeverBluePivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.060984, -0.01625, -0.022443), Vector3(0.094301, 0.0186, 0.077238))],
+		["LeverRedPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.027964, 0.03475, 0.035143)), AABB()],
+		["LeverRed", "LeverRedPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.013701, -0.01625, -0.062203), Vector3(0.043213, 0.0186, 0.116999))],
+		["Slot2Anchor", "", Transform3D(Vector3(0.590052, 0, -0.807365), Vector3(0, 1, 0), Vector3(0.807365, 0, 0.590052), Vector3(0.012117, 0.0386, -0.058996)), AABB()],
+		["Slot3Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.048883, 0.033, -0.026246)), AABB()],
+		["Tray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.057883, 0, -0.066086), Vector3(0.157896, 0.0416, 0.197209))],
+	],
+	"spinner": [
+		["BatteryD1", "", Transform3D(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0.0223, -0.014553)), AABB()],
+		["BatteryDoorPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.003, -0.014553)), AABB()],
+		["BatteryDoor", "BatteryDoorPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0385, -0.0012, -0.0235), Vector3(0.077, 0.0033, 0.047))],
+		["GyroSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0968, 0)), AABB()],
+		["Slot1Anchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.004987, 0.0386, -0.043353)), AABB()],
+		["Spinner", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.043, 0, -0.046853), Vector3(0.086, 0.073, 0.0746))],
+		["SpinPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0732, 0)), AABB()],
+		["Top", "SpinPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0132, 0, -0.0132), Vector3(0.0264, 0.0293, 0.0264))],
+		["SwitchPivot", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.003, 0.01505, 0.025947)), AABB()],
+		["Switch", "SwitchPivot", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0025, -0.0018, -0.0002), Vector3(0.005, 0.0036, 0.0022))],
+	],
+	"gyrohand_l": [
+		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0208, 0, 0)), AABB()],
+		["ClawAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0208, 0, 0)), AABB()],
+		["GyroHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0208, -0.0098, -0.0204), Vector3(0.0474, 0.0196, 0.0408))],
+		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
+	],
+	"gyrohand_r": [
+		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0208, 0, 0)), AABB()],
+		["ClawAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0208, 0, 0)), AABB()],
+		["GyroHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0266, -0.0098, -0.0204), Vector3(0.0474, 0.0196, 0.0408))],
+		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
+	],
+	"block": [
+		["Block", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0198, 0, -0.0198), Vector3(0.0396, 0.0224, 0.0396))],
+		["GripAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0147, 0)), AABB()],
+		["StackAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0154, 0)), AABB()],
+	],
+	"blocktray1": [
+		["BlockSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0412, 0)), AABB()],
+		["BlockTray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.025, 0, -0.046853), Vector3(0.05, 0.0482, 0.071853))],
+		["SlotAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.004987, 0.0386, -0.043353)), AABB()],
+	],
+	"blocktray2": [
+		["BlockSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0412, 0)), AABB()],
+		["BlockTray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.025, 0, -0.05333), Vector3(0.05, 0.0482, 0.07833))],
+		["SlotAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.005871, 0.0386, -0.04983)), AABB()],
+	],
+	"blocktray3": [
+		["BlockSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0412, 0)), AABB()],
+		["BlockTray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.025, 0, -0.0546), Vector3(0.05, 0.0482, 0.0796))],
+		["SlotAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.033, -0.0511)), AABB()],
+	],
+	"blocktray4": [
+		["BlockSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0412, 0)), AABB()],
+		["BlockTray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.025, 0, -0.05333), Vector3(0.05, 0.0482, 0.07833))],
+		["SlotAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.005871, 0.0386, -0.04983)), AABB()],
+	],
+	"blocktray5": [
+		["BlockSeatAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0.0412, 0)), AABB()],
+		["BlockTray", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.025, 0, -0.046853), Vector3(0.05, 0.0482, 0.071853))],
+		["SlotAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.004987, 0.0386, -0.043353)), AABB()],
+	],
+	"blockhand_l": [
+		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0083, 0, 0)), AABB()],
+		["BlockHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0083, -0.0306, -0.016), Vector3(0.0243, 0.03945, 0.032))],
+		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
+		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0281, -0.018, 0)), AABB()],
+	],
+	"blockhand_r": [
+		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0083, 0, 0)), AABB()],
+		["BlockHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.016, -0.0306, -0.016), Vector3(0.0243, 0.03945, 0.032))],
+		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
+		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0281, -0.018, 0)), AABB()],
+	],
+}

@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/rob/rob_hand_attachment.gd" id="1_rob"]
+[ext_resource type="Script" uid="uid://myg1jnlsxhnm" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="Script" uid="uid://b8uwrf51jd5xm" path="res://addons/godot-xr-tools/objects/grab_points/grab_point.gd" id="3_grabpoint"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_rob"]
+bounce = 0.25
+friction = 0.4
+
+[sub_resource type="BoxShape3D" id="Shape_rob"]
+size = Vector3(0.04, 0.04, 0.04)
+
+; A gyro or block hand: built in code (rob_hand_attachment.gd). The collision shape is resized in code.
+[node name="RobHandAttachment" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.015
+physics_material_override = SubResource("PhysMat_rob")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_rob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_rob")
+
+[node name="GrabPoint" type="Marker3D" parent="."]
+visible = false
+script = ExtResource("3_grabpoint")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")

@@ -155,12 +155,39 @@ func _dpad_pitch_sign() -> float:
 
 # ── Input capture + animation ───────────────────────────────────────────────
 
+## Buttons held down by something outside the pad, per source: R.O.B.'s gyro tray
+## pressing A or B with a gyro's weight. ORed in with a finger's presses, so the
+## core, netplay and the caps all see it.
+var _external_btns: Dictionary = {}
+
+
+## Hold `mask` (libretro joypad bits) down for `source`, or let go with 0.
+func set_external_buttons(source: StringName, mask: int) -> void:
+	var was := external_buttons()
+	if mask == 0:
+		_external_btns.erase(source)
+	else:
+		_external_btns[source] = mask
+	var now := external_buttons()
+	if now != was:
+		print("[Controller] %s: held from outside %s -> %s (%s)" % [name, was, now, source])
+
+
+## Every button something outside the pad holds down, ORed together.
+func external_buttons() -> int:
+	var out := 0
+	for m: int in _external_btns.values():
+		out |= m
+	return out
+
+
 # Capture the exact merged per-frame state, then forward to the base behaviour.
 # A poked cap joins here, so the core, netplay and the animation all see it.
 func _send_joypad(btn: int, alx: int, aly: int, arx: int, ary: int) -> void:
 	if _poke != null:
 		var m := _poke.merge_into(btn, alx, aly, arx, ary, ANALOG_SCALE)
 		btn = m["btn"]; alx = m["alx"]; aly = m["aly"]; arx = m["arx"]; ary = m["ary"]
+	btn |= external_buttons()
 	_cur_btn = btn
 	_cur_lstick = Vector2(float(alx) / ANALOG_SCALE, float(aly) / ANALOG_SCALE)
 	_cur_rstick = Vector2(float(arx) / ANALOG_SCALE, float(ary) / ANALOG_SCALE)
@@ -175,7 +202,7 @@ func _process(delta: float) -> void:
 		# A pad plugged into nothing still gives under a finger: the cap moves,
 		# there is just no core to tell.
 		var poke_state: Dictionary = _poke.poll() if _poke != null else {}
-		_cur_btn = int(poke_state.get("btn", 0))
+		_cur_btn = int(poke_state.get("btn", 0)) | external_buttons()
 		_cur_lstick = poke_state.get("lstick", Vector2.ZERO)
 		_cur_rstick = poke_state.get("rstick", Vector2.ZERO)
 		# And its physical pad, if it has one: the caps follow it plugged in or not.

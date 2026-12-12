@@ -1,0 +1,669 @@
+## R.O.B. self-tests: the robot, its two sets and what it reads off the screen.
+## Headless, no core, no ROM: the screen is fed to the decoder as the brightness
+## values libretro-godot's frame-luma watch gives (the frames below were MEASURED off
+## Gyromite and Stack-Up on fceumm, DevTools/input/rob_flash_probe), and the robot is
+## driven by the same commands.
+##
+##     "$godot" --headless --path RetroXR res://Tests/rob_tests.tscn [-- --only=grip]
+##
+## Groups:
+##   decode/ each measured command frame decodes to its command; the TEST aiming
+##           stream blinks; game screens, a broken frame and unread frames do not
+##   drive/  power-on seeks home; turn, lift and arms step and clamp; CLOSE stops at
+##           the hands' stop; LED; a full queue drops; off forgets the queue
+##   rig/    the stand-in has the model's every node; the parallelogram keeps the
+##           hands' heading; closed, the hands' faces are 5.1 mm apart
+##   reach/  every seat of a keyed piece lies under the closed hands at one of the
+##           robot's turn and lift stops (the model's layout, held to the grip's reach)
+##   eye/    the view rule (cone, reach, which way the glass faces); a real set: on and
+##           in view is seen, off or behind a wall is not
+##   grip/   the Gyromite cycle on a robot fitted with the Gyro Set: a gyro from the
+##           holder, spun on the spinner, set on the red cap: the pad standing in the
+##           tray sends A to its port; slowed, the gyro falls off and A lets go. Bare
+##           hands take nothing
+##   hand/   a hand attachment let go at a robot's hand slips on; taken off, it is off
+##   key/    a piece let go at its slot keys in; one whose slot is taken does not
+##   save/   the robot and every piece are written, validate and come back where they
+##           were (a gyro in its cup, the hands on, the pad in the tray, the motors)
+##   spawn/  the NES and Famicom cards offer the robot and the sets; each type builds
+extends "res://Tests/test_suite.gd"
+
+const ROB_SCENE := preload("res://Scenes/Objects/peripherals/rob/nes_rob.tscn")
+const NES_PAD_SCENE := preload("res://Scenes/Objects/controllers/nes/nes_controller.tscn")
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const TV_SCENE := preload("res://Scenes/Objects/tv.tscn")
+
+## Each command frame exactly as the games flashed it (rob_flash_probe on fceumm,
+## 2026-12-11): Gyromite's DIRECT mode for UP DOWN LEFT RIGHT A B, Stack-Up's for
+## up1, down1. 0 = a black frame, 1 = the green one.
+const MEASURED := {
+	"0001010111011": RobDecoder.UP2,
+	"0001011111011": RobDecoder.DOWN2,
+	"0001010111010": RobDecoder.LEFT,
+	"0001011101010": RobDecoder.RIGHT,
+	"0001011101110": RobDecoder.OPEN,
+	"0001010111110": RobDecoder.CLOSE,
+	"0001011111010": RobDecoder.UP1,
+	"0001010101110": RobDecoder.DOWN1,
+}
+const GREEN := 0.64
+const SCREEN := 0.17
+
+var _only := ""
+var _spawned: Array[Node] = []
+var _sim_before := false
+
+
+class PortTap extends Node:
+	var last_btn := -1
+	func filter_port_input(_port: int, pad: Dictionary) -> Dictionary:
+		last_btn = int(pad.get("btn", 0))
+		return pad
+
+
+func _ready() -> void:
+	suite_tag = "rob"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			_only = a.substr(7)
+	get_tree().create_timer(240.0).timeout.connect(func() -> void:
+		print("[rob] TIMED OUT")
+		get_tree().quit(1))
+	get_tree().current_scene = self
+	_sim_before = AppPrefs.power_simulation
+	AppPrefs.power_simulation = false
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "hand", "key", "save", "spawn"]:
+		if _only.is_empty() or _only == group:
+			await call("_group_" + group)
+			await _clear()
+	AppPrefs.power_simulation = _sim_before
+	Engine.time_scale = 1.0
+	_finish()
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _clear() -> void:
+	Engine.time_scale = 1.0
+	for n: Node in _spawned:
+		if is_instance_valid(n):
+			n.queue_free()
+	_spawned.clear()
+	await _wait(3)
+
+
+func _add(n: Node3D, at := Vector3.ZERO) -> Node3D:
+	add_child(n)
+	n.add_to_group("spawned")
+	n.global_position = at
+	_spawned.append(n)
+	return n
+
+
+func _robot(at := Vector3.ZERO) -> NesRob:
+	var rob := _add(ROB_SCENE.instantiate() as Node3D, at) as NesRob
+	rob.freeze = true
+	return rob
+
+
+func _feed(dec: RobDecoder, bits: String, pad := 3) -> Array[int]:
+	var out: Array[int] = []
+	var values: Array[float] = []
+	for i in pad:
+		values.append(SCREEN)
+	for c in bits:
+		values.append(GREEN if c == "1" else 0.0)
+	for i in pad:
+		values.append(SCREEN)
+	for v in values:
+		var got := dec.feed(v)
+		if got != RobDecoder.NONE:
+			out.append(got)
+	return out
+
+
+# ── decode/ ────────────────────────────────────────────────────────────────────
+
+func _group_decode() -> void:
+	for bits: String in MEASURED:
+		var dec := RobDecoder.new()
+		var got := _feed(dec, bits)
+		_eq(got, [MEASURED[bits]] as Array[int], "decode/%s reads as %s" % [bits, RobDecoder.command_name(MEASURED[bits])])
+	# The two the games never sent us: the wiki's layout.
+	for pair: Array in [[0b1001, RobDecoder.LED_ON], [0b0001, RobDecoder.RESET]]:
+		var n: int = pair[0]
+		var bits := "000101%d1%d1%d1%d" % [(n >> 3) & 1, (n >> 2) & 1, (n >> 1) & 1, n & 1]
+		_eq(_feed(RobDecoder.new(), bits), [pair[1]] as Array[int], "decode/%s reads as %s (nesdev, unmeasured)" % [bits, RobDecoder.command_name(pair[1])])
+	# Two commands back to back each read once.
+	var dec := RobDecoder.new()
+	var both := _feed(dec, "0001010111011" + "0001011101010")
+	_eq(both, [RobDecoder.UP2, RobDecoder.RIGHT] as Array[int], "decode/two frames back to back read as two commands")
+	# The TEST aiming stream: black and a dim 0.13, alternating (Gyromite's TEST).
+	dec = RobDecoder.new()
+	for i in 40:
+		dec.feed(0.13 if i % 2 == 0 else 0.0)
+	_ok(dec.is_aim_stream(), "decode/the TEST stream (0.13 / black, every frame) is the aiming signal")
+	var cmds := 0
+	dec = RobDecoder.new()
+	for i in 200:
+		if dec.feed(0.13 if i % 2 == 0 else 0.0) != RobDecoder.NONE:
+			cmds += 1
+	_eq(cmds, 0, "decode/and it is no command")
+	# Game screens (Gyromite's playfield measured 0.16-0.26) never read as a command.
+	dec = RobDecoder.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	cmds = 0
+	for i in 5000:
+		if dec.feed(rng.randf_range(0.16, 0.26)) != RobDecoder.NONE:
+			cmds += 1
+	_eq(cmds, 0, "decode/5000 frames of game screen read as nothing")
+	_ok(not dec.is_aim_stream(), "decode/and are no aiming stream")
+	# A frame broken off half way is nothing.
+	_eq(_feed(RobDecoder.new(), "0001010"), [] as Array[int], "decode/half a frame is nothing")
+	# A wrong fixed bit is nothing (the 1 at bit 8 a 0).
+	_eq(_feed(RobDecoder.new(), "0001010011011"), [] as Array[int], "decode/a frame with a fixed bit wrong is nothing")
+	# Unread frames hold the last bit: a hardware frame (-1) mid-command.
+	dec = RobDecoder.new()
+	var vals: Array[float] = [SCREEN, 0.0, 0.0, 0.0, GREEN, 0.0, GREEN, -1.0]
+	var got_any := false
+	for v in vals:
+		got_any = got_any or dec.feed(v) != RobDecoder.NONE
+	_ok(not got_any, "decode/an unread frame is not taken as a black one")
+
+
+# ── drive/ ─────────────────────────────────────────────────────────────────────
+
+func _run(drive: RobDrive, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		drive.step(1.0 / 60.0)
+		t += 1.0 / 60.0
+
+
+func _group_drive() -> void:
+	var d := RobDrive.new()
+	d.set_pose(3, 4, false, true)
+	d.command(RobDecoder.LEFT)
+	_ok(d.queued() == 0, "drive/unpowered, a command is ignored")
+	d.power_on()
+	_run(d, 2.0)
+	_eq(d.turn_index, 0, "drive/power-on seeks the rightmost stop first")
+	_run(d, 20.0)
+	_ok(d.is_idle(), "drive/and the routine finishes")
+	_eq([d.turn_index, d.lift_index, d.arms_open, d.led_on], [RobDrive.CENTER, 0, true, false],
+		"drive/home: the middle, the top, arms open, LED off")
+	_ok(is_equal_approx(d.turn_deg, 0.0) and is_equal_approx(d.lift_drop, 0.0), "drive/and the motors are there")
+	d.command(RobDecoder.LEFT)
+	d.command(RobDecoder.LEFT)
+	d.command(RobDecoder.LEFT)
+	_run(d, 10.0)
+	_eq(d.turn_index, 4, "drive/LEFT steps toward slot 1 and stops at the end")
+	_ok(is_equal_approx(d.turn_deg, 124.7), "drive/124.7 degrees, toward +X")
+	d.command(RobDecoder.RIGHT)
+	_run(d, 5.0)
+	_eq(d.turn_index, 3, "drive/RIGHT steps back")
+	d.command(RobDecoder.DOWN2)
+	d.command(RobDecoder.DOWN2)
+	d.command(RobDecoder.DOWN2)
+	_run(d, 10.0)
+	_eq(d.lift_index, 5, "drive/DOWN 2 x3 stops at the bottom stop")
+	_ok(is_equal_approx(d.lift_drop, 0.070), "drive/70 mm down")
+	d.command(RobDecoder.UP1)
+	_run(d, 3.0)
+	_eq(d.lift_index, 4, "drive/UP 1 one stop")
+	d.arm_stop_deg = 8.0
+	d.command(RobDecoder.CLOSE)
+	_run(d, 3.0)
+	_ok(not d.arms_open and is_equal_approx(d.arm_deg, 8.0), "drive/CLOSE stops at the hands' stop (8)")
+	d.command(RobDecoder.OPEN)
+	_run(d, 3.0)
+	_ok(is_equal_approx(d.arm_deg, RobDrive.ARM_OPEN_DEG), "drive/OPEN to 13.5")
+	d.command(RobDecoder.LED_ON)
+	_run(d, 0.1)
+	_ok(d.led_on, "drive/LED on")
+	# One turn step takes its time.
+	d.command(RobDecoder.RIGHT)
+	_run(d, 0.5)
+	_ok(not d.is_idle(), "drive/a turn step is not instant")
+	for i in RobDrive.QUEUE_MAX + 4:
+		d.command(RobDecoder.LEFT)
+	_ok(d.queued() <= RobDrive.QUEUE_MAX, "drive/the queue holds at most %d" % RobDrive.QUEUE_MAX)
+	d.power_off()
+	_eq(d.queued(), 0, "drive/off forgets the queue")
+	_ok(not d.led_on, "drive/and the LED goes out")
+	_ok(not d.step(0.1), "drive/and nothing moves")
+
+
+# ── rig/ ───────────────────────────────────────────────────────────────────────
+
+func _group_rig() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var missing: Array[String] = []
+	for row: Array in RobGeometry.ROB:
+		if rob.rig(str(row[0])) == null:
+			missing.append(str(row[0]))
+	_eq(missing, [] as Array[String], "rig/the stand-in has every node of the model")
+	for row: Array in RobGeometry.ROB:
+		var n := rob.rig(str(row[0]))
+		if n != null and str(row[1]) != "" and n.get_parent() != rob.rig(str(row[1])):
+			missing.append(str(row[0]))
+	_eq(missing, [] as Array[String], "rig/each under the model's parent")
+	var hand := rob.rig("HandLPivot")
+	var before := hand.global_basis
+	rob.drive.set_pose(2, 0, true, false)
+	rob._apply_pose()
+	var after := hand.global_basis
+	_ok(before.x.is_equal_approx(after.x) and before.z.is_equal_approx(after.z), "rig/opening the arms keeps the hand's heading (parallelogram)")
+	_ok(hand.global_position.x > 0.027 + 0.005, "rig/and moves the left hand out (+X)")
+	rob.drive.set_pose(2, 0, false, false)
+	rob._apply_pose()
+	var gap := rob.grip_anchor("l").global_position.x - rob.grip_anchor("r").global_position.x
+	_ok(absf(gap - 0.0051) < 0.0002, "rig/closed, the hands' faces are 5.1 mm apart", "%.2f mm" % (gap * 1000.0))
+	var eyes := rob.rig("EyesAnchor").global_position
+	rob.drive.set_pose(4, 0, false, false)
+	rob._apply_pose()
+	_ok(rob.rig("EyesAnchor").global_position.x > eyes.x + 0.03, "rig/turning left (+) swings the eyes toward +X")
+	rob.drive.set_pose(2, 5, false, false)
+	rob._apply_pose()
+	_ok(absf(rob.rig("LiftPivot").global_position.y - (0.1466 - 0.070)) < 0.0005, "rig/the bottom stop is 70 mm down")
+	_ok(rob.rig("HeadPivot").global_position.y > 0.19, "rig/and the head stays on the spine")
+
+
+# ── reach/ ─────────────────────────────────────────────────────────────────────
+
+## Where the closed hands of `rob`, wearing `hands`, hold a piece's GripAnchor at
+## turn stop t and lift stop l.
+func _hold_at(rob: NesRob, hands: Array, t: int, l: int) -> Vector3:
+	rob.drive.arm_stop_deg = (hands[0] as RobHandAttachment).arm_stop_deg()
+	rob.drive.set_pose(t, l, false, false)
+	rob._apply_pose()
+	var mid := Vector3.ZERO
+	for h: RobHandAttachment in hands:
+		var claw := "ClawAnchor" if h.kind == "gyro" else "PadAnchor"
+		mid += (h.target_xform() * h.anchor_local(claw)).origin
+	return mid * 0.5
+
+
+## The (turn, lift) whose hold is nearest `p`: [t, l, across, updown].
+func _best_stop(rob: NesRob, hands: Array, p: Vector3) -> Array:
+	var best := [-1, -1, INF, INF]
+	for t in RobDrive.TURN_STOPS_DEG.size():
+		for l in RobDrive.LIFT_STOPS:
+			var h := _hold_at(rob, hands, t, l)
+			var across := Vector2(h.x - p.x, h.z - p.z).length()
+			var updown := absf(h.y - p.y)
+			if across + updown < float(best[2]) + float(best[3]):
+				best = [t, l, across, updown]
+	return best
+
+
+func _group_reach() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var gyro_set := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	for p: Node in gyro_set:
+		_spawned.append(p)
+	await _wait(3)
+	var hands: Array = []
+	for p: RobPiece in gyro_set:
+		if p is RobHandAttachment:
+			hands.append(p)
+	_eq(hands.size(), 2, "reach/the gyro hands are on")
+	var gyro_grip := RobPrim.rest_xform(RobGeometry.PARTS["gyro"], "GripAnchor").origin
+	for p: RobPiece in gyro_set:
+		for seat: String in p.seat_names():
+			var at := p.anchor_global(seat) + gyro_grip
+			var b := _best_stop(rob, hands, at)
+			_ok(float(b[2]) <= NesRob.GRIP_ACROSS and float(b[3]) <= NesRob.GRIP_UPDOWN,
+				"reach/a gyro on %s %s is under the hands at turn %d lift %d" % [p.save_type(), seat, b[0], b[1]],
+				"%.1f mm across, %.1f up/down" % [float(b[2]) * 1000.0, float(b[3]) * 1000.0])
+	for p: Node in gyro_set:
+		p.queue_free()
+	_spawned.clear()
+	_spawned.append(rob)
+	await _wait(3)
+	var block_set := RobSets.spawn("rob_block_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	for p: Node in block_set:
+		_spawned.append(p)
+	await _wait(3)
+	hands.clear()
+	for p: RobPiece in block_set:
+		if p is RobHandAttachment:
+			hands.append(p)
+	var block_grip := RobPrim.rest_xform(RobGeometry.PARTS["block"], "GripAnchor").origin
+	for p: RobPiece in block_set:
+		if p is RobBlockTray:
+			var at := p.anchor_global("BlockSeatAnchor") + block_grip
+			var b := _best_stop(rob, hands, at)
+			_ok(float(b[2]) <= NesRob.GRIP_ACROSS and float(b[3]) <= NesRob.GRIP_UPDOWN,
+				"reach/a lone block on tray %d is under the hands at turn %d lift %d" % [(p as RobBlockTray).tray_slot, b[0], b[1]],
+				"%.1f mm across, %.1f up/down" % [float(b[2]) * 1000.0, float(b[3]) * 1000.0])
+
+
+# ── eye/ ───────────────────────────────────────────────────────────────────────
+
+func _group_eye() -> void:
+	var eyes := Transform3D(Basis.IDENTITY, Vector3.ZERO)   # looking +Z
+	_ok(RobEye.in_view(eyes, Vector3(0, 0, 1.5), Vector3(0, 0, -1)), "eye/a screen ahead, facing back, is seen")
+	_ok(not RobEye.in_view(eyes, Vector3(0, 0, 1.5), Vector3(0, 0, 1)), "eye/its back is not")
+	_ok(not RobEye.in_view(eyes, Vector3(1.0, 0, 1.5), Vector3(0, 0, -1)), "eye/one 34 degrees off is not")
+	_ok(RobEye.in_view(eyes, Vector3(0.3, 0, 1.5), Vector3(0, 0, -1)), "eye/one 11 degrees off is")
+	_ok(not RobEye.in_view(eyes, Vector3(0, 0, 3.5), Vector3(0, 0, -1)), "eye/one past the reach is not")
+	# A real set, in front of a robot.
+	var rob := _robot()
+	var tv := TV_SCENE.instantiate() as RetroTV
+	add_child(tv)
+	_spawned.append(tv)
+	tv.freeze = true
+	await _wait(3)
+	var eyes_node := rob.rig("EyesAnchor")
+	var c := eyes_node.global_position + Vector3(0, 0, 1.2)
+	tv.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(c.x, 0, c.z))
+	var sc := RobEye.screen_center(tv)
+	tv.global_position.y += eyes_node.global_position.y - sc.y
+	await _wait(3)
+	tv.set_power(false)
+	await _wait(2)
+	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/a set switched off is not seen")
+	tv.set_power(true)
+	await _wait(2)
+	_ok(tv.is_on(), "eye/the set is on")
+	_ok(RobEye.pick_tv(eyes_node, rob) == tv, "eye/on and ahead, it is the set the robot sees")
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 1.0, 0.05)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	_spawned.append(wall)
+	wall.global_position = eyes_node.global_position + Vector3(0, 0, 0.6)
+	await _wait(3)
+	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/a wall between hides it")
+	wall.queue_free()
+	await _wait(2)
+	# The body turned to slot 5: the set is behind the head now, and the robot still
+	# reads it (the games turn it through 250 degrees and keep talking to it).
+	rob.drive.set_pose(0, 0, true, false)
+	rob._apply_pose()
+	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == tv, "eye/the body turned to slot 5, it still reads the set")
+	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/(which the turned head itself could not see)")
+	# The whole robot turned away from the set, or its head tilted right down: not.
+	rob.rig("HeadPivot").rotation = Vector3(deg_to_rad(22.5), 0, 0)
+	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == null, "eye/its head tilted 22.5 down, it does not")
+	rob.rig("HeadPivot").rotation = Vector3.ZERO
+	rob.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), rob.global_position)
+	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == null, "eye/the robot stood side on to the set, it does not")
+
+
+# ── grip/ ──────────────────────────────────────────────────────────────────────
+
+func _cmd(rob: NesRob, cmds: Array) -> void:
+	for c: int in cmds:
+		rob.drive.command(c)
+	for i in 3000:
+		await get_tree().physics_frame
+		if rob.drive.is_idle():
+			break
+	await _wait(4)
+
+
+func _group_grip() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var nes := SYSTEM_SCENE.instantiate() as RetroSystem
+	nes.systemid = "nes"
+	_add(nes, Vector3(0.6, 0, 0))
+	nes.freeze = true
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.6, 0.1, 0.4)) as AnimatedController
+	pad.freeze = true
+	await _wait(8)
+	nes.restore_controller_plug(1, pad.call("get_plug"))
+	await _wait(8)
+	var tap := PortTap.new()
+	add_child(tap)
+	_spawned.append(tap)
+	nes.set_input_filter(1, tap)
+	var gyro_set := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var tray: RobGyroTray = null
+	var spinner: RobGyroSpinner = null
+	var holder: RobGyroHolder = null
+	for p: RobPiece in gyro_set:
+		_spawned.append(p)
+		if p is RobGyroTray: tray = p
+		if p is RobGyroSpinner: spinner = p
+		if p is RobGyroHolder: holder = p
+	await _wait(4)
+	_ok(tray.mode == RobPiece.KEYED and spinner.mode == RobPiece.KEYED and holder.mode == RobPiece.KEYED,
+		"grip/the set's tray, spinner and holder key into the robot")
+	var gyro := holder.occupant("GyroSeat4Anchor") as RobGyro
+	_ok(gyro != null and holder.occupant("GyroSeat5Anchor") != null, "grip/both gyros parked in the holder")
+	_eq(rob.hand_kind(), "gyro", "grip/the gyro hands are on")
+	tray.stand_pad(pad)
+	await _wait(4)
+	_ok(tray.standing_pad() == pad, "grip/the pad stands in the tray")
+	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_A), 0, "grip/nothing pressed yet")
+	spinner.switch_slider().set_value(1.0)
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	_ok(rob.is_running(), "grip/the robot is switched on")
+	await _cmd(rob, [])
+	# To slot 4, down to the holder's cups, close: the gyro comes up with the hands.
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
+	_ok(rob.held_piece() == gyro, "grip/closing at slot 4, lift 4 takes the gyro out of its cup",
+		"held %s" % (rob.held_piece().name if rob.held_piece() else "nothing"))
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2])
+	_ok(gyro.global_position.y > holder.anchor_global("GyroSeat4Anchor").y + 0.04, "grip/and rises with them")
+	# To slot 1, down one, open: it stands on the spinner and spins up.
+	await _cmd(rob, [RobDecoder.LEFT, RobDecoder.LEFT, RobDecoder.LEFT, RobDecoder.DOWN1, RobDecoder.OPEN])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "grip/opened over the spinner, the gyro stands on it",
+		"%s on %s" % [RobPiece.MODE_NAMES[gyro.mode], gyro.host().name if gyro.host() else "-"])
+	await _wait(60)
+	_ok(gyro.is_spinning(), "grip/and the spinner spins it up", "%.0f rpm" % gyro.rpm)
+	# Take it again, up, to slot 2 and down to the red cap.
+	await _cmd(rob, [RobDecoder.CLOSE, RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.DOWN1, RobDecoder.OPEN])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == tray and gyro.host_anchor() == RobGyroTray.RED_SEAT,
+		"grip/set down at slot 2, lift 5, it stands on the red cap",
+		"%s on %s %s" % [RobPiece.MODE_NAMES[gyro.mode], gyro.host().name if gyro.host() else "-", gyro.host_anchor()])
+	await _wait(6)
+	_ok(pad.external_buttons() & (1 << ControllerBindings.JOYPAD_A) != 0, "grip/the red cap holds the pad's A down")
+	_ok(tap.last_btn >= 0 and tap.last_btn & (1 << ControllerBindings.JOYPAD_A) != 0,
+		"grip/and A reaches the pad's port (port 2)", "btn %d" % tap.last_btn)
+	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_B), 0, "grip/B is not pressed")
+	# Slowed below what stands on a cap, it falls off and A comes up.
+	gyro.rpm = RobGyro.STAND_RPM - 1.0
+	await _wait(6)
+	_eq(gyro.mode, RobPiece.FREE, "grip/too slow, the gyro falls off the cap")
+	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_A), 0, "grip/and A lets go")
+	Engine.time_scale = 1.0
+	# Bare hands close on a gyro and take nothing.
+	for p: RobPiece in gyro_set:
+		if p is RobHandAttachment:
+			p.call("_set_free", false)
+	await _wait(2)
+	_eq(rob.hand_kind(), "", "grip/hands off, the robot is bare")
+	var other := holder.occupant("GyroSeat5Anchor")
+	# To slot 5, lift 4: over the second gyro's cup.
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.CLOSE])
+	_ok(rob.held_piece() == null and other != null and other.mode == RobPiece.SEATED, "grip/bare hands take nothing")
+
+
+# ── hand/ key/ ─────────────────────────────────────────────────────────────────
+
+func _group_hand() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var hand := RobSets.make("rob_hand", {"kind": "block", "side": "r"}) as RobHandAttachment
+	_add(hand, rob.grip_anchor("r").global_position + Vector3(0.01, 0.01, 0.0))
+	await _wait(2)
+	hand.settle()
+	await _wait(2)
+	_ok(hand.mode == RobPiece.ON_HAND and rob.hand_on("r") == hand, "hand/a block hand let go at the right hand slips on")
+	_ok(is_equal_approx(rob.arm_stop_deg(), 2.5), "hand/and the arms now stop at 2.5 degrees")
+	_ok(hand.global_position.distance_to(rob.grip_anchor("r").global_position) < 0.001, "hand/it sits on the hand's face")
+	var left := RobSets.make("rob_hand", {"kind": "gyro", "side": "l"}) as RobHandAttachment
+	_add(left, rob.grip_anchor("r").global_position)
+	await _wait(2)
+	left.settle()
+	await _wait(2)
+	_ok(left.mode == RobPiece.FREE, "hand/a left hand does not go on the right")
+	hand._on_picked_up(hand)
+	await _wait(2)
+	_ok(rob.hand_on("r") == null, "hand/taken by a hand, it is off")
+
+
+func _group_key() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var holder := RobSets.make("rob_gyro_holder", {}) as RobPiece
+	_add(holder)
+	holder.global_transform = rob.slot_anchor(4).global_transform * holder.anchor_local("Slot4Anchor").affine_inverse() \
+		* Transform3D(Basis(Vector3.UP, deg_to_rad(10)), Vector3(0.01, 0.01, 0.0))
+	await _wait(2)
+	holder.settle()
+	await _wait(2)
+	_eq(holder.mode, RobPiece.KEYED, "key/the holder let go near slots 4 and 5 keys in")
+	_ok(holder.anchor_global("Slot5Anchor").distance_to(rob.slot_anchor(5).global_position) < 0.002,
+		"key/both its keys are in their slots")
+	var tray := RobSets.make("rob_block_tray", {"tray_slot": 5}) as RobPiece
+	_add(tray)
+	tray.global_transform = rob.slot_anchor(5).global_transform * tray.anchor_local("SlotAnchor").affine_inverse()
+	await _wait(2)
+	tray.settle()
+	await _wait(2)
+	_eq(tray.mode, RobPiece.FREE, "key/a block tray for slot 5 does not key in where the holder is")
+	var far := RobSets.make("rob_gyro_spinner", {}) as RobPiece
+	_add(far, Vector3(1.0, 0, 1.0))
+	await _wait(2)
+	far.settle()
+	_eq(far.mode, RobPiece.FREE, "key/the spinner let go far away stays loose")
+
+
+# ── save/ ──────────────────────────────────────────────────────────────────────
+
+func _group_save() -> void:
+	var rob := _robot()
+	rob.variant = "nes"
+	await _wait(2)
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.6, 0.1, 0.4)) as AnimatedController
+	pad.freeze = true
+	var pieces := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var tray: RobGyroTray = null
+	for p: RobPiece in pieces:
+		_spawned.append(p)
+		if p is RobGyroTray: tray = p
+	await _wait(4)
+	tray.stand_pad(pad)
+	rob.drive.set_pose(1, 4, false, true)
+	rob._apply_pose()
+	await _wait(2)
+	var sp := ScenePersistence.new()
+	var ids := {rob: 1, pad: 2}
+	var next := 3
+	for p: RobPiece in pieces:
+		ids[p] = next
+		next += 1
+	var room: Array = [sp.serialize_node(rob, 1, ids), sp.serialize_node(pad, 2, ids)]
+	for p: RobPiece in pieces:
+		room.append(sp.serialize_node(p, ids[p], ids))
+	var rrec: Dictionary = room[0]
+	_eq(str(rrec.get("type", "")), "nes_rob", "save/the robot has an entry")
+	_eq([int(rrec.get("turn", -1)), int(rrec.get("lift", -1)), bool(rrec.get("arms_open", true)), bool(rrec.get("led", false))],
+		[1, 4, false, true], "save/with its motors")
+	var types := {}
+	for rec: Dictionary in room.slice(2):
+		types[str(rec.get("type", ""))] = rec
+	for t: String in ["rob_gyro", "rob_gyro_holder", "rob_gyro_tray", "rob_gyro_spinner", "rob_hand"]:
+		_ok(types.has(t), "save/a %s entry" % t)
+	_ok(types.has("rob_gyro_tray") and (types["rob_gyro_tray"] as Dictionary).get("rob_pad") == 2, "save/the tray names its pad")
+	_eq(ScenePersistence._objects_validation_error(room), "", "save/the room's entries validate")
+	# Back again: rebuilt, put in the room, their links restored as a load does.
+	var back: Dictionary = {}
+	for rec: Dictionary in room:
+		if int(rec["id"]) == 2:
+			back[2] = pad
+			continue
+		var obj := sp.deserialize_object(rec) as Node3D
+		_ok(obj != null, "save/%s is rebuilt" % rec["type"])
+		if obj == null:
+			return
+		obj.set_meta(CoverSlots.RESTORING, true)
+		add_child(obj)
+		obj.add_to_group("spawned")
+		_spawned.append(obj)
+		back[int(rec["id"])] = obj
+	for n: Node in [rob] + pieces:
+		n.queue_free()
+	await _wait(3)
+	for rec: Dictionary in room:
+		var obj: Node = back[int(rec["id"])]
+		if obj is NesRob:
+			sp._restore_rob(self, int(rec["id"]), obj, back, rec)
+		elif obj is RobPiece:
+			sp._restore_rob_piece(self, int(rec["id"]), obj, back, rec)
+	await _wait(4)
+	var rob2 := back[1] as NesRob
+	_eq([rob2.drive.turn_index, rob2.drive.lift_index, rob2.drive.arms_open, rob2.drive.led_on], [1, 4, false, true],
+		"save/the robot's motors are back")
+	var gyros := 0
+	var keyed := 0
+	var hands := 0
+	var tray2: RobGyroTray = null
+	for o: Variant in back.values():
+		var p := o as RobPiece
+		if p == null:
+			continue
+		if p is RobGyro and p.mode == RobPiece.SEATED and p.host() is RobGyroHolder:
+			gyros += 1
+		if p.mode == RobPiece.KEYED and p.host() == rob2:
+			keyed += 1
+		if p is RobHandAttachment and p.mode == RobPiece.ON_HAND:
+			hands += 1
+		if p is RobGyroTray:
+			tray2 = p
+	# The arms were set closed over slot 4's cup: the robot took that gyro before the
+	# save, and holds it again after.
+	_eq(gyros, 1, "save/the other gyro back in its cup")
+	_ok(rob2.held_piece() is RobGyro and rob2.held_piece().held_by() == rob2, "save/the gyro the robot held is held again")
+	_eq(keyed, 3, "save/the holder, tray and spinner keyed into the restored robot")
+	_eq(hands, 2, "save/the gyro hands back on")
+	_eq(rob2.hand_kind(), "gyro", "save/and the robot knows")
+	_ok(tray2 != null and tray2.standing_pad() == pad, "save/the pad stands in the tray again")
+
+
+# ── spawn/ ─────────────────────────────────────────────────────────────────────
+
+func _group_spawn() -> void:
+	var nes: Array = []
+	for item: Dictionary in SpawnCatalog.items_for("nes"):
+		nes.append(str(item.get("spawn", "")))
+	for token: String in ["nes_rob", "rob_gyro_set", "rob_block_set", "battery_aa", "battery_d"]:
+		_ok(nes.has(token), "spawn/the NES card offers %s" % token)
+	var fc: Array = []
+	for item: Dictionary in SpawnCatalog.items_for("famicom"):
+		fc.append(str(item.get("spawn", "")))
+	for token: String in ["famicom_robot", "rob_gyro_set_hvc", "rob_block_set_hvc"]:
+		_ok(fc.has(token), "spawn/the Famicom card offers %s" % token)
+	var classes := {"nes_rob": NesRob, "rob_gyro": RobGyro, "rob_gyro_holder": RobGyroHolder,
+		"rob_gyro_tray": RobGyroTray, "rob_gyro_spinner": RobGyroSpinner, "rob_hand": RobHandAttachment,
+		"rob_block": RobBlock, "rob_block_tray": RobBlockTray}
+	for t: String in classes:
+		var obj := ScenePersistence.instantiate(t)
+		_ok(is_instance_of(obj, classes[t]), "spawn/%s builds its piece" % t)
+		if obj != null:
+			obj.free()
+	var lone := RobSets.spawn("rob_block_set_hvc", self, Transform3D(Basis.IDENTITY, Vector3(3, 0, 3)))
+	for p: Node in lone:
+		_spawned.append(p)
+	await _wait(2)
+	var free := 0
+	for p: RobPiece in lone:
+		if p.mode == RobPiece.FREE and p.variant == "hvc":
+			free += 1
+	_eq([lone.size(), free], [12, 12], "spawn/with no robot near, the Block Set's 12 pieces lie loose, in the Famicom's colors")

@@ -97,6 +97,9 @@ const _REFERENCE_FIELDS := [
 	"accessory",
 	# The battery pack or AC adapter tap on a Virtual Boy controller's back.
 	"power_unit",
+	# What holds one of R.O.B.'s pieces (a robot, or the piece it stands in), and the
+	# controller standing in the gyro tray (RobPiece.save_links).
+	"rob_host", "rob_pad",
 	# The sight clipped onto a Super Scope.
 	"sight",
 	# An arcade cabinet's bay, and the board standing in a bay.
@@ -488,6 +491,7 @@ const BED_WOODEN_SCENE       := "res://Scenes/Objects/furniture/bed_wooden.tscn"
 const BED_RACECAR_SCENE      := "res://Scenes/Objects/furniture/bed_racecar.tscn"
 const RETRO_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/retro_mouse.tscn"
 const SNES_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/snes_mouse.tscn"
+const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
 const SUPER_SCOPE_SIGHT_SCENE := "res://Scenes/Objects/peripherals/super_scope_sight.tscn"
@@ -686,6 +690,18 @@ const LEAD_SCENES := {
 
 
 const PLAIN_SCENES := {
+	# R.O.B. and its pieces (docs/dev/rob.md). Which one each is (its colors, a
+	# hand's side, a block's color, a block tray's slot) is set before it enters the
+	# tree (apply_identity); where each piece is held, after every object is back
+	# (_restore_rob_piece).
+	"nes_rob": NES_ROB_SCENE,
+	"rob_gyro": RobSets.SCENES["rob_gyro"],
+	"rob_gyro_holder": RobSets.SCENES["rob_gyro_holder"],
+	"rob_gyro_tray": RobSets.SCENES["rob_gyro_tray"],
+	"rob_gyro_spinner": RobSets.SCENES["rob_gyro_spinner"],
+	"rob_hand": RobSets.SCENES["rob_hand"],
+	"rob_block": RobSets.SCENES["rob_block"],
+	"rob_block_tray": RobSets.SCENES["rob_block_tray"],
 	# Nintendo's Super Scope, its receiver and its sight. The scope's switch is set
 	# before it enters the tree (the plain branch of _deserialize_kind) and its
 	# sight is restored from the SCOPE's entry ("sight", "sight_side"); the
@@ -2540,6 +2556,8 @@ static func _restore_kind_rows() -> Array:
 		[FourPlayerAdapter, &"_restore_four_player"],
 		[NesSatelliteReceiver, &"_restore_satellite_receiver"],
 		[SuperScopeReceiver, &"_restore_super_scope_receiver"],
+		[NesRob, &"_restore_rob"],
+		[RobPiece, &"_restore_rob_piece"],
 		# Before LightGun, which it also is: its port is the receiver's.
 		[SuperScope, &"_restore_super_scope"],
 		[RetroController, &"_restore_peripheral"],
@@ -3653,6 +3671,10 @@ static func _save_kind_rows() -> Array:
 		[SuperScope, "super_scope", &"_super_scope_fields"],
 		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
 		[SuperScopeSight, "super_scope_sight"],
+		# R.O.B.: its colors and where its motors stand; each piece its identity and
+		# what holds it (one builder for the family: it picks the type).
+		[NesRob, NesRob.SAVE_TYPE, &"_rob_fields"],
+		[RobPiece, "", &"_rob_piece_entry"],
 		# One builder for the whole family; it picks the type (_serialize_peripheral).
 		[RetroController, "", &"_serialize_peripheral"],
 		[LightGun, "", &"_serialize_peripheral"],
@@ -4376,6 +4398,36 @@ func _restore_super_scope(root: Node, _id: int, obj: Node, spawned: Dictionary, 
 	(obj as SuperScope).restore_sight(sight, str(rec.get("sight_side", "left")))
 
 
+## R.O.B.: which robot, and where its motors stand (no trip home when it loads).
+func _rob_fields(rob: NesRob, _node_to_id: Dictionary) -> Dictionary:
+	return rob.save_fields()
+
+
+func _restore_rob(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: Dictionary) -> void:
+	(obj as NesRob).restore_fields(rec)
+
+
+## One of R.O.B.'s pieces: which piece, and what holds it (RobPiece.save_links).
+func _rob_piece_entry(piece: RobPiece, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
+	var entry := _base(id, piece.save_type(), n3d).merged(piece.identity())
+	var links := piece.save_links()
+	for key: String in links:
+		var v: Variant = links[key]
+		entry[key] = _ref(node_to_id, v as Node) if v is Node else v
+	return entry
+
+
+func _restore_rob_piece(root: Node, id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var piece := obj as RobPiece
+	var h := _resolve_ref(root, spawned, rec.get("rob_host")) as Node3D
+	if rec.has("rob_mode") and h == null:
+		push_warning("[ScenePersistence] %s id=%d: what held it is gone; it is loose" % [piece.save_type(), id])
+	piece.restore_links(rec, h)
+	var pad := _resolve_ref(root, spawned, rec.get("rob_pad")) as AnimatedController
+	if pad != null and piece is RobGyroTray:
+		(piece as RobGyroTray).stand_pad(pad)
+
+
 ## The Super Scope's receiver: the console it is in and the socket its cord's plug fills.
 func _super_scope_receiver_fields(rx: SuperScopeReceiver, node_to_id: Dictionary) -> Dictionary:
 	var port_index := rx.get_cabinet_port()
@@ -4804,6 +4856,11 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 		var unit := obj as VbPowerUnit
 		if unit != null:
 			unit.variant = str(data.get("variant", ""))
+		# Which robot or piece, before its _ready builds it.
+		if obj is NesRob:
+			(obj as NesRob).apply_identity(data)
+		elif obj is RobPiece:
+			(obj as RobPiece).apply_identity(data)
 		# Where a Super Scope's switch was, before its _ready sets the slide.
 		var scope := obj as SuperScope
 		if scope != null:

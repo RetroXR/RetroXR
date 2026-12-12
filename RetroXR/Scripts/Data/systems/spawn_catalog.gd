@@ -299,6 +299,13 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Satellite (NES-032)", "spawn": "nes_satellite"},
 		{"kind": "peripheral", "label": "Satellite Receiver (NES-033)", "spawn": "nes_satellite_receiver"},
 		{"kind": "peripheral", "label": "C Battery", "spawn": "battery_c"},
+		# R.O.B. watches the set and works its pieces (NesRob, docs/dev/rob.md). A set
+		# spawns whole, keyed into the nearest robot's slots (RobSets).
+		{"kind": "peripheral", "label": "R.O.B. (NES-012)", "spawn": "nes_rob"},
+		{"kind": "peripheral", "label": "Gyro Set (Gyromite)", "spawn": "rob_gyro_set"},
+		{"kind": "peripheral", "label": "Block Set (Stack-Up)", "spawn": "rob_block_set"},
+		{"kind": "peripheral", "label": "AA Battery", "spawn": "battery_aa"},
+		{"kind": "peripheral", "label": "D Battery", "spawn": "battery_d"},
 	],
 	# No pads: both are moulded onto cords that come out of the back of the
 	# machine and arrive with it, so there is no such thing as a spare. What IS
@@ -314,6 +321,11 @@ const _PERIPHERALS: Dictionary = {
 		# receiver are what go in them.
 		{"kind": "peripheral", "label": "4 Players Adaptor (HJ-17)",
 			"spawn": "famicom_four_players_adaptor"},
+		# The Family Computer Robot (HVC-012): R.O.B. in cream and maroon, and its
+		# two sets (HVC-GYS, HVC-BLS).
+		{"kind": "peripheral", "label": "Family Computer Robot (HVC-012)", "spawn": "famicom_robot"},
+		{"kind": "peripheral", "label": "Gyro Set (HVC-GYS)", "spawn": "rob_gyro_set_hvc"},
+		{"kind": "peripheral", "label": "Block Set (HVC-BLS)", "spawn": "rob_block_set_hvc"},
 	],
 	# Same reasoning as the NES: the console moulds its own DE-9 sockets and the
 	# stick wears the matching plug, so the two only look right together. Named

@@ -1,0 +1,385 @@
+## RobPiece — one of R.O.B.'s pieces (the Gyro Set and the Block Set), the base of
+## each: its rig is the model's own (RobGeometry.PARTS, from RetroXR-models
+## nintendo/nes/rob-parts) and its body a primitive on it. docs/dev/rob.md.
+##
+## A piece is always in one of five places, and follows what holds it:
+##   FREE    loose in the room, Jolt's;
+##   SEATED  standing in another piece's seat (a gyro in a holder's cup, on a tray's
+##           cap or on the spinner; a block on a tray's dish or on another block);
+##   KEYED   its T key in a robot's slot (the holder, the tray, the spinner, a block
+##           tray), so it turns, lifts and is carried with the robot's base;
+##   ON_HAND a hand attachment slipped over one of the robot's hands;
+##   HELD    between the robot's closed hands.
+## Every follower is frozen and put where its holder says, every physics tick. A hand
+## taking it lets go of all of it; letting it go settles it: into a slot, onto a hand
+## or into a seat when it is near enough, else it falls (settle()).
+##
+## The anchors are the model's: SlotNAnchor (a key), GyroSeat*/BlockSeat/Stack
+## (seats), GripAnchor (where the hands close), HandSocketAnchor (a hand attachment's
+## origin on the robot's GripL/RAnchor).
+class_name RobPiece
+extends XRToolsPickable
+
+const GROUP := &"rob_piece"
+
+enum { FREE, SEATED, KEYED, ON_HAND, HELD }
+const MODE_NAMES := ["free", "seated", "keyed", "on_hand", "held"]
+
+## A piece let go by a hand this near a free seat stands in it; the robot sets one
+## down where the model puts every seat, so its reach is tighter.
+const SEAT_REACH := 0.035
+const ROB_SEAT_REACH := 0.015
+## A keyed piece let go this near its slot, and turned this little from it, keys in.
+const KEY_REACH := 0.05
+const KEY_YAW_DEG := 35.0
+## A hand attachment let go this near a robot hand slips onto it.
+const HAND_REACH := 0.045
+
+## "nes" (gray) or "hvc" (the Famicom sets' cream and maroon).
+@export var variant: String = "nes"
+
+var mode := FREE
+var _rig: Dictionary = {}
+var _host: Node3D = null
+var _host_anchor := ""
+var _seat_yaw := 0.0
+
+
+# ── What each kind says about itself (overridden) ───────────────────────────────
+
+## The RobGeometry.PARTS key.
+func part() -> String:
+	return ""
+
+
+func save_type() -> String:
+	return ""
+
+
+## "gyro" or "block" for a piece the robot's hands can take, else "".
+func grip_kind() -> String:
+	return ""
+
+
+## What stands in this piece's seats: "gyro", "block" or "" for none.
+func seat_kind() -> String:
+	return ""
+
+
+func seat_names() -> Array[String]:
+	return []
+
+
+## The anchor this piece keys into a robot by, and the robot slot it goes in.
+func key_anchor() -> String:
+	return ""
+
+
+func key_slot() -> int:
+	return 0
+
+
+## Every robot slot the piece fills when keyed (the holder and the tray take two).
+func key_slots() -> Array[int]:
+	return [key_slot()] if key_slot() > 0 else []
+
+
+func _build_primitive() -> void:
+	pass
+
+
+## Before _ready (a save or a spawn): which piece it is.
+func apply_identity(data: Dictionary) -> void:
+	variant = str(data.get("variant", "nes"))
+
+
+func identity() -> Dictionary:
+	return {"variant": variant}
+
+
+# ── Built ──────────────────────────────────────────────────────────────────────
+
+func rows() -> Array:
+	return RobGeometry.PARTS.get(part(), [])
+
+
+func _ready() -> void:
+	super()
+	add_to_group(GROUP)
+	_rig = RobPrim.build_rig(self, rows())
+	_build_primitive()
+	picked_up.connect(_on_picked_up)
+	dropped.connect(_on_dropped)
+
+
+func rig(node_name: String) -> Node3D:
+	return _rig.get(node_name) as Node3D
+
+
+## An anchor's rest transform in the piece's own frame.
+func anchor_local(node_name: String) -> Transform3D:
+	return RobPrim.rest_xform(rows(), node_name)
+
+
+func anchor_xform(node_name: String) -> Transform3D:
+	return global_transform * anchor_local(node_name)
+
+
+func anchor_global(node_name: String) -> Vector3:
+	return anchor_xform(node_name).origin
+
+
+func host() -> Node3D:
+	return _host if _host != null and is_instance_valid(_host) else null
+
+
+func host_anchor() -> String:
+	return _host_anchor
+
+
+func held_by() -> NesRob:
+	return host() as NesRob if mode == HELD else null
+
+
+## Free to be taken by a robot's hands: not in a player's hand, not already held,
+## nothing standing on it.
+func can_be_taken() -> bool:
+	if is_picked_up() or mode == HELD or mode == KEYED or mode == ON_HAND:
+		return false
+	for seat: String in seat_names():
+		if occupant(seat) != null:
+			return false
+	return true
+
+
+## What stands in `seat` on this piece, or null.
+func occupant(seat: String) -> RobPiece:
+	for n: Node in get_tree().get_nodes_in_group(GROUP):
+		var p := n as RobPiece
+		if p != null and p != self and p.mode == SEATED and p.host() == self and p.host_anchor() == seat:
+			return p
+	return null
+
+
+# ── Following what holds it ────────────────────────────────────────────────────
+
+func _physics_process(_delta: float) -> void:
+	if mode == FREE:
+		return
+	var h := host()
+	if h == null or not h.is_inside_tree():
+		print("[ROB] %s: what held it (%s) is gone; it falls" % [name, MODE_NAMES[mode]])
+		_set_free(true)
+		return
+	freeze = true
+	global_transform = target_xform()
+
+
+## Where its holder puts it now.
+func target_xform() -> Transform3D:
+	var h := host()
+	match mode:
+		SEATED:
+			var piece := h as RobPiece
+			var seat := piece.anchor_xform(_host_anchor)
+			return Transform3D(seat.basis * Basis(Vector3.UP, _seat_yaw), seat.origin)
+		KEYED:
+			var rob := h as NesRob
+			return rob.global_transform * RobPrim.rest_xform(RobGeometry.ROB, _host_anchor) \
+				* anchor_local(key_anchor()).affine_inverse()
+		ON_HAND:
+			var rob := h as NesRob
+			return (rob.rig(_host_anchor).global_transform
+				* anchor_local("HandSocketAnchor").affine_inverse())
+		HELD:
+			var rob := h as NesRob
+			var grip := anchor_local("GripAnchor").origin
+			return rob.hold_xform() * Transform3D(Basis.IDENTITY, -grip)
+	return global_transform
+
+
+func _set_mode(m: int, h: Node3D, anchor_name: String) -> void:
+	var was := mode
+	# A follower is kinematic and stands inside its holder's shapes (a key in its
+	# slot, a gyro in its cup): never let the two push each other.
+	if _host != null and is_instance_valid(_host) and _host is PhysicsBody3D and _host != h:
+		remove_collision_exception_with(_host)
+	if h is PhysicsBody3D:
+		add_collision_exception_with(h)
+	mode = m
+	_host = h
+	_host_anchor = anchor_name
+	if m != FREE:
+		freeze = true
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		global_transform = target_xform()
+	print("[ROB] %s %s -> %s%s" % [name, MODE_NAMES[was], MODE_NAMES[m],
+		(" (%s %s)" % [h.name, anchor_name]) if h != null else ""])
+	_mode_changed(was)
+
+
+## For a kind that reacts to being moved (the tray's caps, a hand on a robot).
+func _mode_changed(_was: int) -> void:
+	pass
+
+
+## Loose again; `fall` unfreezes it to drop.
+func _set_free(fall: bool) -> void:
+	var was_held := held_by()
+	if was_held != null:
+		was_held.forget_held(self)
+	_set_mode(FREE, null, "")
+	if fall and not is_picked_up():
+		freeze = false
+		sleeping = false
+
+
+func seat_on(piece: RobPiece, seat: String) -> void:
+	_seat_yaw = 0.0
+	_set_mode(SEATED, piece, seat)
+
+
+func key_into(rob: NesRob, slot: int) -> void:
+	_set_mode(KEYED, rob, "Slot%dAnchor" % slot)
+
+
+## The robot's hands closed on it.
+func rob_take(rob: NesRob) -> void:
+	_set_mode(HELD, rob, "")
+
+
+## The robot's hands opened: it stands in the seat under it, or falls.
+func rob_release(rob: NesRob) -> void:
+	if host() != rob:
+		return
+	_set_free(false)
+	if not _try_seat(ROB_SEAT_REACH):
+		print("[ROB] %s: no seat under the hands; it drops" % name)
+		freeze = false
+		sleeping = false
+
+
+func _on_picked_up(_p: Variant) -> void:
+	if mode != FREE:
+		_set_free(false)
+	# Picked up out of a seat it was frozen in: let go it is Jolt's again.
+	restore_freeze = false
+
+
+func _on_dropped(_p: Variant) -> void:
+	settle()
+
+
+## Let go by a hand: key in, slip onto a robot hand or stand in a seat when near
+## enough; else it stays loose.
+func settle() -> void:
+	if not key_anchor().is_empty() and _try_key():
+		return
+	if _try_hand():
+		return
+	if not grip_kind().is_empty():
+		_try_seat(SEAT_REACH)
+
+
+func _try_key() -> bool:
+	var mine := anchor_xform(key_anchor())
+	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
+		var rob := n as NesRob
+		if rob == null:
+			continue
+		var slot := rob.slot_anchor(key_slot())
+		if slot == null:
+			continue
+		var at := slot.global_transform
+		if at.origin.distance_to(mine.origin) > KEY_REACH:
+			continue
+		var a := at.basis.z
+		var b := mine.basis.z
+		var yaw := rad_to_deg(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z)))
+		if absf(yaw) > KEY_YAW_DEG:
+			continue
+		var taken := slot_taker(rob, key_slots(), self)
+		if taken != null:
+			print("[ROB] %s: slot %s of %s is taken by %s" % [name, key_slots(), rob.name, taken.name])
+			continue
+		key_into(rob, key_slot())
+		return true
+	return false
+
+
+## The piece keyed into any of `slots` on `rob`, other than `except`, or null.
+static func slot_taker(rob: NesRob, slots: Array, except: RobPiece) -> RobPiece:
+	for n: Node in rob.get_tree().get_nodes_in_group(GROUP):
+		var p := n as RobPiece
+		if p == null or p == except or p.mode != KEYED or p.host() != rob:
+			continue
+		for s: int in p.key_slots():
+			if s in slots:
+				return p
+	return null
+
+
+func _try_hand() -> bool:
+	return false
+
+
+## Stand in the nearest free seat that takes this piece, within `reach`.
+func _try_seat(reach: float) -> bool:
+	var kind := grip_kind()
+	if kind.is_empty():
+		return false
+	var best: RobPiece = null
+	var best_seat := ""
+	var best_d := reach
+	for n: Node in get_tree().get_nodes_in_group(GROUP):
+		var p := n as RobPiece
+		if p == null or p == self or p.seat_kind() != kind or p.is_picked_up() or _carries(p):
+			continue
+		for seat: String in p.seat_names():
+			if p.occupant(seat) != null:
+				continue
+			var d := p.anchor_global(seat).distance_to(global_position)
+			if d < best_d:
+				best_d = d
+				best = p
+				best_seat = seat
+	if best == null:
+		return false
+	seat_on(best, best_seat)
+	return true
+
+
+## Whether `p` stands on this piece, directly or on something that does (a block
+## is never set down on the stack it is the bottom of).
+func _carries(p: RobPiece) -> bool:
+	var at: RobPiece = p
+	for i in 16:
+		if at == null or at.mode != SEATED:
+			return false
+		var h := at.host() as RobPiece
+		if h == self:
+			return true
+		at = h
+	return false
+
+
+# ── Saving ─────────────────────────────────────────────────────────────────────
+
+## Where it is, for ScenePersistence: the holder as a node (written as a reference).
+func save_links() -> Dictionary:
+	if mode == FREE:
+		return {}
+	return {"rob_mode": MODE_NAMES[mode], "rob_host": host(), "rob_anchor": _host_anchor,
+		"rob_yaw": _seat_yaw}
+
+
+## Put back where a save had it (the holder resolved to a node, or null).
+func restore_links(rec: Dictionary, h: Node3D) -> void:
+	var m := MODE_NAMES.find(str(rec.get("rob_mode", "free")))
+	if m <= FREE or h == null:
+		return
+	_seat_yaw = float(rec.get("rob_yaw", 0.0))
+	_set_mode(m, h, str(rec.get("rob_anchor", "")))
+	if m == HELD and h is NesRob:
+		(h as NesRob).adopt_held(self)

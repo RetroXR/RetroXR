@@ -1784,7 +1784,8 @@ func _test_thumbnail() -> void:
 ## an audio deck, a battery, a cabinet, a stand, a seat, a DrawerFurniture or an arcade bay by its
 ## scene, a Virtual Boy pack or tap or a toy base by its kind), or that are an old name read back
 ## only ("ray_gun", the retired robot mod's type).
-const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot", "retro_keyboard", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
+const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
+	"rob_gyro", "rob_gyro_holder", "rob_gyro_tray", "rob_gyro_spinner", "rob_hand", "rob_block", "rob_block_tray", "retro_keyboard", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
 	"cd_player", "cassette_player", "record_player", "battery_aa", "battery_aaa", "battery_c",
 	"battery_d", "battery_9v", "battery_cr2032", "battery_cr2025",
 	"loudspeaker", "subwoofer", "speaker_stand_120", "speaker_stand_100",

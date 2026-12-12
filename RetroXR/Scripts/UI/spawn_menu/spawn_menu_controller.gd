@@ -1744,6 +1744,25 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 	# then vanishes on the next load; see the note on PLAIN_SCENES for the third
 	# site (net_events.gd) that goes with them.
 	match type:
+		# The Family Computer Robot: R.O.B. in its colors, chosen before _ready builds it.
+		"famicom_robot":
+			await ScenePersistence.acquire_type(NesRob.SAVE_TYPE)
+			obj = ScenePersistence.instantiate(NesRob.SAVE_TYPE)
+			(obj as NesRob).variant = "hvc"
+			_deliver(capture, variant, obj, NesRob.SAVE_TYPE)
+			return
+		# A whole set: nothing for a hand, every piece onto the nearest robot.
+		"rob_gyro_set", "rob_block_set", "rob_gyro_set_hvc", "rob_block_set_hvc":
+			if capture.is_valid():
+				capture.call(RobSets.picture_piece(type), type)
+				return
+			var toward := global_transform.basis.z
+			toward.y = 0.0
+			var yaw := atan2(toward.x, toward.z) + PI if toward.length_squared() > 0.001 else 0.0
+			var spot := Transform3D(Basis(Vector3.UP, yaw), spawn_spot(global_transform, false))
+			for piece: RobPiece in RobSets.spawn(type, get_tree().current_scene, spot):
+				NetworkManager.on_local_spawn(piece)
+			return
 		"tv":
 			obj = TV_SCENE.instantiate() as Node3D
 		"cartridge":

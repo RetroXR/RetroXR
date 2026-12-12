@@ -1,0 +1,586 @@
+## NesRob — Nintendo's R.O.B. (Robotic Operating Buddy, NES-012, 1985) and its
+## Japanese twin the Family Computer Robot (HVC-012, `variant` "hvc"): a primitive
+## stand-in on the real model's rig (RobGeometry, from RetroXR-models
+## nintendo/nes/rob). docs/dev/rob.md.
+##
+## It has no cable. It watches the television: the game flashes the whole screen,
+## one bit per frame (RobDecoder), and the robot turns, raises or lowers its
+## shoulders, opens or closes its arms and lights its LED (RobDrive). Fitted with the
+## Gyro Set's hands it carries the gyros between the holder, the spinner and the
+## tray, whose caps press controller 2's A and B (RobGyroTray); with the Block Set's
+## hands it stacks the blocks. What it can see is RobEye's: a switched-on set its
+## head is aimed at.
+##
+## What the player does is the real one's: the OFF/ON slide on the back (four AA
+## under the base when power simulation is on), the head tilted by hand (the
+## trigger, VRHinge), the hand attachments and pieces put on by hand (RobPiece).
+## The arms, body and shoulders move only by command, as on the hardware.
+##
+## The rig's nodes are the model's own (TurnPivot, LiftPivot, HeadPivot, the arm and
+## hand pivots, the Grip, Slot and Eyes anchors), so the xenu.rob mod puts the
+## model's meshes on these same pivots and everything here moves them.
+class_name NesRob
+extends XRToolsPickable
+
+const SAVE_TYPE := "nes_rob"
+const GROUP := &"nes_rob"
+
+## How often (physics ticks) it looks for the set its head is aimed at.
+const LOOK_TICKS := 15
+## The LED's blink while it sees the games' aiming stream.
+const BLINK_HZ := 6.0
+## A piece is taken when the closing hands' middle is this near its GripAnchor:
+## across, and up or down (the model puts every seat at a turn and lift stop, so
+## these allow only for a piece put down by hand a little off).
+const GRIP_ACROSS := 0.012
+const GRIP_UPDOWN := 0.009
+
+## "nes" (light gray) or "hvc" (the Family Computer Robot, cream and maroon).
+@export var variant: String = "nes"
+
+var drive := RobDrive.new()
+var decoder := RobDecoder.new()
+var _rig: Dictionary = {}
+var _switch: VRSlider = null
+var _tilt: VRHinge = null
+var _led_glow: MeshInstance3D = null
+var _supply: PowerInput = null
+var _running := false
+var _look_tick := 0
+var _tv: RetroTV = null
+var _sys: RetroSystem = null
+var _lib: Object = null
+var _aim := false
+var _blink_t := 0.0
+var _was_closed := false
+var _held: RobPiece = null
+var _hands: Dictionary = {"l": null, "r": null}
+## A load restored the motors: the next power-on is not a fresh switch-on and does
+## not send the robot home.
+var _skip_home := false
+
+
+func save_type() -> String:
+	return SAVE_TYPE
+
+
+## What it runs on, for its menu's Power section.
+func power_input() -> PowerInput:
+	return _supply
+
+
+func _ready() -> void:
+	super()
+	add_to_group(GROUP)
+	_build()
+	print("[ROB] %s ready (%s)" % [name, variant])
+
+
+func _exit_tree() -> void:
+	_watch(null)
+
+
+# ── What it is made of ─────────────────────────────────────────────────────────
+
+func rig(node_name: String) -> Node3D:
+	return _rig.get(node_name) as Node3D
+
+
+func slot_anchor(n: int) -> Node3D:
+	return rig("Slot%dAnchor" % n)
+
+
+func grip_anchor(side: String) -> Node3D:
+	return rig("GripLAnchor" if side == "l" else "GripRAnchor")
+
+
+func switch_slider() -> VRSlider:
+	return _switch
+
+
+func _build() -> void:
+	var rows: Array = RobGeometry.ROB
+	_rig = RobPrim.build_rig(self, rows)
+	var shell := RobPrim.mat(RobPrim.color(variant, "shell"), 0.42)
+	var band := RobPrim.mat(RobPrim.color(variant, "band"), 0.8)
+	var arms := RobPrim.mat(RobPrim.color(variant, "arms"), 0.45)
+	var neck := RobPrim.mat(RobPrim.color(variant, "neck"), 0.85)
+	var black := RobPrim.mat(RobPrim.BLACK, 0.45)
+	_build_base(rig("Base"), shell, band, black)
+	_build_spine(rig("Spine"), shell, neck)
+	_build_head(rig("Head"), shell, black)
+	_build_body(rig("Body"), shell, neck)
+	for side: String in ["l", "r"]:
+		_build_arm(side, arms, band, black)
+	_build_led()
+	_build_switch(black)
+	_build_tilt()
+	_build_bay(shell)
+	_fit_shapes()
+	_apply_pose()
+
+
+## The base in the model's plan (MEASUREMENTS.md `base`): an octagon 163 wide with
+## a block standing forward of it, the dark band from the feet to 12 mm, the walls
+## to 38.5, the round plateau the turntable stands on, six rubber feet.
+func _build_base(base: Node3D, shell: Material, band: Material, black: Material) -> void:
+	# The plan's z is the model's -y (its build frame has +y toward the back).
+	var octagon := PackedVector2Array()
+	for p: Vector2 in [Vector2(40.5, -65.2), Vector2(81.5, -9.1), Vector2(81.5, 18.7), Vector2(40.5, 77.9),
+			Vector2(-40.5, 77.9), Vector2(-81.5, 18.7), Vector2(-81.5, -9.1), Vector2(-40.5, -65.2)]:
+		octagon.append(Vector2(p.x, -p.y) * 0.001)
+	var inset := PackedVector2Array()
+	for p: Vector2 in octagon:
+		inset.append(p * (1.0 - 0.0008 / maxf(p.length(), 0.001)))
+	RobPrim.prism(base, "Band", inset, 0.0025, 0.012, band)
+	RobPrim.prism(base, "Walls", octagon, 0.012, 0.0385, shell)
+	# The front block (slot 3's bay is in it), standing forward of the octagon.
+	RobPrim.box(base, "FrontBlock", Vector3(0.081, 0.043, 0.0127), Vector3(0.0, 0.024, 0.0715), shell)
+	RobPrim.box(base, "RearBlock", Vector3(0.081, 0.007, 0.038), Vector3(0.0, 0.042, -0.058), shell)
+	RobPrim.cyl(base, "Plateau", 0.0555, 0.0555, 0.0085, Transform3D(Basis.IDENTITY, Vector3(0, 0.04275, 0)), shell, 40)
+	# The label strip on the front block's slope.
+	RobPrim.box(base, "Label", Vector3(0.064, 0.0066, 0.0008), Vector3(0.0, 0.039, 0.0783), black)
+	for f: Vector2 in [Vector2(35.8, -53.6), Vector2(-35.8, -53.6), Vector2(69.5, 4.0), Vector2(-69.5, 4.0),
+			Vector2(35.8, 61.6), Vector2(-35.8, 61.6)]:
+		RobPrim.cyl(base, "Foot", 0.0055, 0.0055, 0.0025, Transform3D(Basis.IDENTITY,
+			Vector3(f.x * 0.001, 0.00125, -f.y * 0.001)), RobPrim.mat(RobPrim.RUBBER, 0.85), 12)
+	# The five slots: a dark T in the wall under each anchor.
+	var dark := RobPrim.mat(Color(0.03, 0.03, 0.03), 0.9)
+	for n in range(1, 6):
+		var at := RobPrim.rest_xform(RobGeometry.ROB, "Slot%dAnchor" % n)
+		var tee := Node3D.new()
+		tee.name = "Slot%dMark" % n
+		base.add_child(tee)
+		tee.transform = at
+		RobPrim.box(tee, "Bar", Vector3(0.012, 0.0045, 0.0008), Vector3(0, -0.00225, 0.0004), dark)
+		RobPrim.box(tee, "Stem", Vector3(0.005, 0.017, 0.0008), Vector3(0, -0.0125, 0.0004), dark)
+	# The switch's pocket in the rear block's top.
+	var sw := RobPrim.rest_xform(RobGeometry.ROB, "SwitchPivot")
+	RobPrim.box(base, "SwitchPocket", Vector3(0.018, 0.0008, 0.008), sw.origin + Vector3(-0.0025, 0.0, 0.0), dark)
+
+
+## The turntable, collar, spine (its racks drawn as two dark strips), the cap and
+## the neck's cradle, all turning with TurnPivot (MEASUREMENTS.md, its frame 47 up).
+func _build_spine(spine: Node3D, shell: Material, neck: Material) -> void:
+	RobPrim.cyl(spine, "Turntable", 0.047, 0.047, 0.0063, Transform3D(Basis.IDENTITY, Vector3(0, 0.00315, 0)), shell, 40)
+	RobPrim.cyl(spine, "Collar", 0.019, 0.019, 0.0178, Transform3D(Basis.IDENTITY, Vector3(0, 0.0063 + 0.0089, 0)), shell)
+	var y0 := 0.0241
+	var y1 := 0.141
+	RobPrim.box(spine, "Column", Vector3(0.0334, y1 - y0, 0.026), Vector3(0, (y0 + y1) * 0.5, 0), shell)
+	var rack := RobPrim.mat(RobPrim.color(variant, "arms"), 0.7)
+	for x: float in [-0.0144, 0.0144]:
+		for z: float in [-0.0131, 0.0131]:
+			RobPrim.box(spine, "Rack", Vector3(0.005, y1 - y0 - 0.004, 0.0004), Vector3(x, (y0 + y1) * 0.5, z), rack)
+	RobPrim.box(spine, "Cap", Vector3(0.037, 0.003, 0.037), Vector3(0, 0.1425, 0), neck)
+	for x: float in [-0.018, 0.018]:
+		RobPrim.box(spine, "Cradle", Vector3(0.004, 0.0055, 0.029), Vector3(x, 0.14675, 0), neck)
+
+
+## The head (MEASUREMENTS.md `head`, `visor`, `lens`, `ear`, `led`), in HeadPivot's
+## frame (198 up): a box with its smoked visor across the front, the two lenses
+## behind it, the ears, the LED's bezel on top.
+func _build_head(head: Node3D, shell: Material, black: Material) -> void:
+	RobPrim.box(head, "Shell", Vector3(0.079, 0.0396, 0.0915), Vector3(0, 0.0218, -0.00125), shell)
+	var visor := RobPrim.mat(RobPrim.VISOR, 0.3)
+	RobPrim.box(head, "Visor", Vector3(0.0723, 0.032, 0.011), Vector3(0, 0.021, 0.0500), visor)
+	var lens := RobPrim.mat(Color8(90, 90, 95), 1.0)
+	var face := Basis(Vector3.RIGHT, PI * 0.5)
+	for x: float in [-0.020, 0.020]:
+		RobPrim.cyl(head, "Bezel", 0.011, 0.011, 0.0006, Transform3D(face, Vector3(x, 0.022, 0.0556)), RobPrim.mat(RobPrim.RUBBER, 0.85))
+		RobPrim.cyl(head, "Lens", 0.0075, 0.0075, 0.0008, Transform3D(face, Vector3(x, 0.022, 0.0558)), lens)
+	for x: float in [-0.042, 0.042]:
+		RobPrim.box(head, "Ear", Vector3(0.005, 0.019, 0.047), Vector3(x, 0.0225, 0.0015), shell)
+	RobPrim.cyl(head, "LedBezel", 0.0042, 0.0042, 0.0008, Transform3D(Basis.IDENTITY, Vector3(0, 0.0418, 0.022)), black)
+	RobPrim.sphere(head, "LedDome", 0.0024, Vector3(0, 0.0422, 0.022), RobPrim.mat(RobPrim.LED_RED.darkened(0.5), 0.2))
+
+
+## The shoulder block (MEASUREMENTS.md `body`), in LiftPivot's frame: the center
+## block, the saddle over it, the two pods the arms leave through.
+func _build_body(body: Node3D, shell: Material, neck: Material) -> void:
+	RobPrim.box(body, "Block", Vector3(0.096, 0.0302, 0.080), Vector3(0, 0.0143, -0.009), shell)
+	RobPrim.box(body, "Saddle", Vector3(0.070, 0.006, 0.080), Vector3(0, 0.0324, -0.009), shell)
+	RobPrim.box(body, "Channel", Vector3(0.044, 0.0004, 0.080), Vector3(0, 0.0356, -0.009), neck)
+	var mouth := RobPrim.mat(Color(0.02, 0.02, 0.02), 1.0)
+	for s: float in [-1.0, 1.0]:
+		var pod := RobPrim.cyl(body, "Pod", 0.0285, 0.0285, 0.030, Transform3D(Basis.IDENTITY,
+			Vector3(s * 0.058, 0.0142, -0.0165)), shell, 24)
+		pod.scale = Vector3(0.78, 1.0, 1.0)
+		RobPrim.box(body, "Mouth", Vector3(0.016, 0.014, 0.0006), Vector3(s * 0.066, 0.008, 0.0122), mouth)
+
+
+## One arm: the upper bar from the shoulder to the elbow and on to the hand's eye,
+## the lower bar under it, the black hand. Each in its own pivot's frame, from the
+## model's plan (MEASUREMENTS.md `arm`, `hand`): shoulder S (60, -8), elbow E
+## (54.2, 52), the hand's eye H (27, 121) in the robot's plan, mirrored for the right.
+func _build_arm(side: String, arms: Material, link: Material, black: Material) -> void:
+	var s := 1.0 if side == "l" else -1.0
+	var tag := "L" if side == "l" else "R"
+	var bar := rig("ArmBar%s" % tag)
+	# The root block out of the pod, then the forearm from the elbow to the eye.
+	RobPrim.box(bar, "Root", Vector3(0.020, 0.0105, 0.064), Vector3(s * 0.0035, 0.00095, 0.020), arms)
+	RobPrim.bar(bar, "Forearm", Vector2(s * -0.0058, 0.060), Vector2(s * -0.033, 0.129), 0.014, 0.0064, 0.0, arms)
+	var lower := rig("ArmLink%s" % tag)
+	RobPrim.bar(lower, "LowerBar", Vector2(0.0, 0.0), Vector2(s * -0.033, 0.129), 0.008, 0.0047, 0.0, link)
+	var hand := rig("Hand%s" % tag)
+	RobPrim.box_aabb(hand, "Block", RobPrim.aabb_of(RobGeometry.ROB, "Hand%s" % tag), black)
+
+
+## The LED's light: a red glow over the dome, shown only while lit (the model's own
+## dome stays where it is under it, unlit).
+func _build_led() -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = RobPrim.LED_RED
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.1, 0.08)
+	m.emission_energy_multiplier = 3.0
+	_led_glow = RobPrim.sphere(rig("HeadPivot"), "LedGlow", 0.0026, Vector3(0, 0.0423, 0.022), m)
+	_led_glow.visible = false
+
+
+## OFF/ON on the rear block, drawn at OFF; ON is 5 mm along -X (the model's
+## SwitchPivot).
+func _build_switch(black: Material) -> void:
+	var pivot := rig("SwitchPivot")
+	var holder := rig("Switch")
+	var knob := RobPrim.box_aabb(holder, "Knob", RobPrim.aabb_of(RobGeometry.ROB, "Switch"), black)
+	var slider := VRSlider.new()
+	slider.name = "PowerSwitch"
+	slider.axis_local = Vector3(-1, 0, 0)
+	slider.travel = 0.005
+	slider.steps = 2
+	slider.value = 0.0
+	slider.collision_layer = 1 | (1 << 20)
+	slider.engage_radius = 0.014
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.016, 0.010, 0.012)
+	col.shape = box
+	slider.add_child(col)
+	pivot.add_child(slider)
+	slider.position = Vector3(-0.0025, 0.0, 0.0)
+	slider.set_knob_mesh(knob)
+	slider.value_changed.connect(func(v: float) -> void:
+		print("[ROB] %s switched %s" % [name, "ON" if v >= 0.5 else "OFF"]))
+	_switch = slider
+
+
+## The head tilts 22.5 degrees either way by hand (positive tips the face down):
+## the trigger on the head, as the EyeToy's.
+func _build_tilt() -> void:
+	var hinge := VRHinge.new()
+	hinge.name = "TiltGrab"
+	hinge.target = rig("HeadPivot")
+	hinge.min_deg = -22.5
+	hinge.max_deg = 22.5
+	hinge.engage_radius = 0.04
+	hinge.box_engages = true
+	hinge.state_log_name = "rob head tilt"
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.083, 0.044, 0.105)
+	shape.shape = box
+	hinge.add_child(shape)
+	hinge.position = Vector3(0, 0.022, 0.004)
+	rig("HeadPivot").add_child(hinge)
+	_tilt = hinge
+
+
+## Four AA under the base (MEASUREMENTS.md `battery`): a stand-in block inside the
+## walls takes BatteryBay's pocket and cover. The real cells lie in two rows of two
+## across the robot; here four side by side front to back (a stand-in's
+## simplification, as the Super Scope's).
+func _build_bay(shell: Material) -> void:
+	var block := RobPrim.box(rig("Base"), "BayBlock", Vector3(0.081, 0.0286, 0.060),
+		Vector3(0.0, 0.0024 + 0.0143, -0.006), shell)
+	var aabb := block.transform * block.get_aabb()
+	var seats := BatteryBay.build(self, aabb, {"size": "AA", "count": 4, "along": "z", "at": [0.0, 0.0]},
+		"nes_rob_battery_cover", RobPrim.color(variant, "band"), block)
+	_supply = PowerInput.on(self)
+	_supply.label = "R.O.B. (%s)" % name
+	_supply.power_changed.connect(func(live: bool) -> void:
+		print("[ROB] %s cells %s" % [name, "live" if live else "out or flat: %s" % _supply.why_not()]))
+	print("[ROB] battery bay: %d AA seats" % seats)
+
+
+## The pick-up box: the base, and one column for the spine, body and head (the arms
+## and the turning parts have none: a CollisionShape3D must be the body's own child).
+func _fit_shapes() -> void:
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null:
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.163, 0.047, 0.157)
+		col.shape = box
+		col.position = Vector3(0, 0.0235, 0)
+	var column := CollisionShape3D.new()
+	column.name = "ColumnShape"
+	var cbox := BoxShape3D.new()
+	cbox.size = Vector3(0.080, 0.193, 0.080)
+	column.shape = cbox
+	add_child(column)
+	column.position = Vector3(0, 0.047 + 0.0965, 0)
+
+
+# ── Running ────────────────────────────────────────────────────────────────────
+
+func is_switched_on() -> bool:
+	return _switch != null and _switch.value >= 0.5
+
+
+## Switched on with power (the cells, when power simulation is on).
+func is_running() -> bool:
+	return _running
+
+
+## The set it sees and the machine on it (for its menu, probes and tests).
+func watched_tv() -> RetroTV:
+	return _tv
+
+
+func watched_system() -> RetroSystem:
+	return _sys
+
+
+func _physics_process(delta: float) -> void:
+	var on := is_switched_on() and (_supply == null or _supply.is_live())
+	if on != _running:
+		_set_running(on)
+	if _running:
+		_look()
+	if drive.step(delta):
+		_apply_pose()
+	_update_hands()
+	_update_led(delta)
+
+
+func _set_running(on: bool) -> void:
+	_running = on
+	decoder.reset()
+	if on:
+		if _skip_home:
+			# A loaded room's robot is where it was: powered without a trip home.
+			drive.set_pose(drive.turn_index, drive.lift_index, drive.arms_open, drive.led_on)
+			drive.power_on_in_place()
+			print("[ROB] %s on (restored at turn %d lift %d)" % [name, drive.turn_index, drive.lift_index])
+		else:
+			drive.power_on()
+		_look_tick = 0
+	else:
+		drive.power_off()
+		_watch(null)
+		_tv = null
+	_skip_home = false
+
+
+func _look() -> void:
+	if _look_tick <= 0:
+		_look_tick = LOOK_TICKS
+		var tv := RobEye.pick_tv(rig("EyesAnchor"), self, eyes_home_xform())
+		var sys := RobEye.shown_system(tv)
+		if tv != _tv or sys != _sys:
+			print("[ROB] %s sees %s showing %s" % [name, tv.name if tv != null else "no set",
+				sys.systemid if sys != null else "nothing"])
+			decoder.reset()
+		_tv = tv
+		_watch(sys)
+	_look_tick -= 1
+	if _lib == null or not is_instance_valid(_lib):
+		_aim = false
+		return
+	for v: float in RobEye.frames_for(_lib):
+		var c := decoder.feed(v)
+		if c != RobDecoder.NONE:
+			print("[ROB] %s read %s off %s" % [name, RobDecoder.command_name(c), _sys.systemid if _sys else "?"])
+			drive.command(c)
+	_aim = decoder.is_aim_stream()
+
+
+## Watch `sys`'s frames (null: none).
+func _watch(sys: RetroSystem) -> void:
+	var lib: Object = sys.get_libretro_node() if sys != null and is_instance_valid(sys) else null
+	if lib == _lib:
+		_sys = sys
+		# Idempotent, and a core that was restarted has a new video handler that
+		# is not watching yet.
+		if _lib != null and is_instance_valid(_lib):
+			_lib.call("SetFrameLumaWatch", true)
+		return
+	if _lib != null and is_instance_valid(_lib):
+		RobEye.unclaim(_lib, self)
+	_sys = sys
+	_lib = lib
+	if _lib != null:
+		if not _lib.has_method("TakeFrameLuma"):
+			push_warning("[ROB] this libretro-godot has no frame-luma watch: R.O.B. cannot read the screen")
+			_lib = null
+			return
+		RobEye.claim(_lib, self)
+
+
+## Where the eyes look from with the body at its middle stop (the head's tilt as it
+## is). The player aims R.O.B. by standing it in front of the set and tilting its
+## head; the games then turn it through 250 degrees and keep talking to it, so the
+## sensor reads the set's light in the room however the body is turned. Judging the
+## view from the turned head left it blind after its first LEFT or RIGHT.
+func eyes_home_xform() -> Transform3D:
+	var turn := rig("TurnPivot")
+	var head := rig("HeadPivot")
+	var eyes := rig("EyesAnchor")
+	if turn == null or head == null or eyes == null:
+		return global_transform
+	return global_transform * Transform3D(Basis.IDENTITY, turn.position) * head.transform * eyes.transform
+
+
+func _update_led(delta: float) -> void:
+	_blink_t = fmod(_blink_t + delta, 1.0 / BLINK_HZ)
+	var lit := _running and (drive.led_on or (_aim and _blink_t < 0.5 / BLINK_HZ))
+	if _led_glow != null and _led_glow.visible != lit:
+		_led_glow.visible = lit
+
+
+## Where the motors are, on the rig: the turntable about +Y, the shoulders down the
+## spine, both arms' bars about their shoulders by the same angle and each hand back
+## by minus it (the parallelogram keeps the hands' heading).
+func _apply_pose() -> void:
+	var turn := rig("TurnPivot")
+	if turn == null:
+		return
+	turn.rotation = Vector3(0, deg_to_rad(drive.turn_deg), 0)
+	var lift := rig("LiftPivot")
+	var rest := RobPrim.rest_xform(RobGeometry.ROB, "LiftPivot").origin - RobPrim.rest_xform(RobGeometry.ROB, "TurnPivot").origin
+	lift.position = rest - Vector3(0, drive.lift_drop, 0)
+	var a := deg_to_rad(drive.arm_deg)
+	for side: Array in [["L", 1.0], ["R", -1.0]]:
+		var s: float = side[1]
+		rig("ArmBar%sPivot" % side[0]).rotation = Vector3(0, s * a, 0)
+		rig("ArmLink%sPivot" % side[0]).rotation = Vector3(0, s * a, 0)
+		rig("Hand%sPivot" % side[0]).rotation = Vector3(0, -s * a, 0)
+
+
+# ── Hands ──────────────────────────────────────────────────────────────────────
+
+func hand_on(side: String) -> RobHandAttachment:
+	var h: Variant = _hands.get(side)
+	return h as RobHandAttachment if h != null and is_instance_valid(h) else null
+
+
+func attach_hand(att: RobHandAttachment, side: String) -> void:
+	_hands[side] = att
+	print("[ROB] %s: %s %s hand fitted" % [name, att.kind, side])
+
+
+func detach_hand(att: RobHandAttachment) -> void:
+	for side: String in _hands:
+		if _hands[side] == att:
+			_hands[side] = null
+			print("[ROB] %s: %s %s hand taken off" % [name, att.kind, side])
+
+
+## "gyro" or "block" when both hands wear that kind, else "" (bare, or a pair that
+## does not match: nothing is gripped).
+func hand_kind() -> String:
+	var l := hand_on("l")
+	var r := hand_on("r")
+	if l == null or r == null or l.kind != r.kind:
+		return ""
+	return l.kind
+
+
+## Where the closing arms stop: the widest stop of what the hands wear.
+func arm_stop_deg() -> float:
+	var stop := 0.0
+	for side: String in ["l", "r"]:
+		var h := hand_on(side)
+		if h != null:
+			stop = maxf(stop, h.arm_stop_deg())
+	return stop
+
+
+## Where a held piece's GripAnchor is: between the two attachments' claws (or
+## pads), upright, turned with the body.
+func hold_xform() -> Transform3D:
+	var l := hand_on("l")
+	var r := hand_on("r")
+	var mid: Vector3
+	if l != null and r != null:
+		mid = (l.claw_global() + r.claw_global()) * 0.5
+	else:
+		mid = (grip_anchor("l").global_position + grip_anchor("r").global_position) * 0.5
+	var yaw := rig("TurnPivot").global_basis.get_euler().y
+	return Transform3D(Basis(Vector3.UP, yaw), mid)
+
+
+func held_piece() -> RobPiece:
+	return _held if _held != null and is_instance_valid(_held) else null
+
+
+## A save put `piece` back in the hands.
+func adopt_held(piece: RobPiece) -> void:
+	_held = piece
+	_was_closed = true
+
+
+func forget_held(piece: RobPiece) -> void:
+	if _held == piece:
+		_held = null
+
+
+func _update_hands() -> void:
+	drive.arm_stop_deg = arm_stop_deg()
+	var closed := not drive.arms_open and drive.arm_deg <= drive.arm_stop_deg + 0.5
+	if _held != null and (not is_instance_valid(_held) or _held.held_by() != self):
+		_held = null
+	if _held == null:
+		# Only as the arms finish closing: closed hands lowered onto a piece do not
+		# take it (they come down on its top).
+		if closed and not _was_closed:
+			var kind := hand_kind()
+			var piece := _find_grippable(kind) if not kind.is_empty() else null
+			if piece != null:
+				_held = piece
+				piece.rob_take(self)
+				print("[ROB] %s took %s" % [name, piece.name])
+			else:
+				print("[ROB] %s closed on nothing (%s hands)" % [name, kind if not kind.is_empty() else "bare"])
+	elif drive.arm_deg > drive.arm_stop_deg + 1.5:
+		var p := _held
+		_held = null
+		print("[ROB] %s let go of %s" % [name, p.name])
+		p.rob_release(self)
+	_was_closed = closed
+
+
+func _find_grippable(kind: String) -> RobPiece:
+	var mid := hold_xform().origin
+	var best: RobPiece = null
+	var best_d := INF
+	for n: Node in get_tree().get_nodes_in_group(RobPiece.GROUP):
+		var p := n as RobPiece
+		if p == null or p.grip_kind() != kind or not p.can_be_taken():
+			continue
+		var g := p.anchor_global("GripAnchor")
+		var across := Vector2(g.x - mid.x, g.z - mid.z).length()
+		var updown := absf(g.y - mid.y)
+		if across <= GRIP_ACROSS and updown <= GRIP_UPDOWN and across + updown < best_d:
+			best_d = across + updown
+			best = p
+	return best
+
+
+# ── Saving ─────────────────────────────────────────────────────────────────────
+
+## Before _ready (ScenePersistence): which robot it is.
+func apply_identity(data: Dictionary) -> void:
+	variant = str(data.get("variant", "nes"))
+
+
+func save_fields() -> Dictionary:
+	return {"variant": variant, "turn": drive.turn_index, "lift": drive.lift_index,
+		"arms_open": drive.arms_open, "led": drive.led_on}
+
+
+## After the room is back: the motors where they were, no trip home on the switch.
+func restore_fields(rec: Dictionary) -> void:
+	drive.set_pose(int(rec.get("turn", RobDrive.CENTER)), int(rec.get("lift", 0)),
+		bool(rec.get("arms_open", true)), bool(rec.get("led", false)))
+	_skip_home = true
+	_apply_pose()
