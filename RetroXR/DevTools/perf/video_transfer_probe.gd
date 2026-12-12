@@ -67,6 +67,11 @@ func _ready() -> void:
 		print("[transfer] preferred hw render " + api)
 	var seconds := maxf(float(args.get("seconds", 15.0)), 1.0)
 	var warmup := maxf(float(args.get("warmup", 5.0)), 0.0)
+	# --room=1: the same machines inside the real room, with its XR session (room_ab_runner.gd).
+	# --machines=0 runs the room alone, the baseline.
+	if args.has("room"):
+		_enter_room(args, lines, root_dir, core, rom, seconds, warmup)
+		return
 	get_tree().create_timer(seconds + warmup + 60.0).timeout.connect(func() -> void: get_tree().quit(1))
 	# --extra=<core>|<rom> (repeatable): more machines in the same process, each
 	# on its own screen, as a room runs them. Machine 0 is --core/--rom.
@@ -164,6 +169,45 @@ func _ready() -> void:
 		m["lib"].StopContent()
 	await get_tree().create_timer(2.0).timeout
 	get_tree().quit(0 if all_ok else 1)
+
+
+## Hand the machines to a runner on the tree's root and swap the default room in, as BootScene
+## does, so the room's PlayerRig starts XR and restores it as a launch would.
+func _enter_room(args: Dictionary, lines: PackedStringArray, root_dir: String, core: String, rom: String,
+		seconds: float, warmup: float) -> void:
+	var specs: Array = []
+	if int(args.get("machines", 1)) > 0:
+		specs.append([core, rom])
+		for raw: String in lines:
+			var a := raw.strip_edges()
+			if a.begins_with("--extra="):
+				var spec := a.trim_prefix("--extra=")
+				specs.append([spec.get_slice("|", 0), spec.substr(spec.find("|") + 1)])
+	var runner: Node = load("res://DevTools/perf/room_ab_runner.gd").new()
+	runner.name = "RoomAbRunner"
+	runner.set("specs", specs)
+	runner.set("root_dir", root_dir)
+	runner.set("settle", float(args.get("settle", 20.0)))
+	runner.set("warmup", warmup)
+	runner.set("seconds", seconds)
+	runner.set("label", str(args.get("label", "")))
+	var room_id: String = SceneManager.default_room()
+	var packed := load(RoomCatalog.path_of(room_id)) as PackedScene
+	if packed == null:
+		print("[roomab] FAIL cannot load room " + room_id)
+		get_tree().quit(1)
+		return
+	var room := packed.instantiate()
+	SceneManager.current_scene_id = room_id
+	print("[roomab] entering %s" % room_id)
+	# The probe is freed by the swap: the give-up timer holds the tree, not this node.
+	var tree := get_tree()
+	tree.create_timer(float(args.get("settle", 20.0)) + warmup + seconds + 90.0).timeout.connect(
+		func() -> void:
+			print("[roomab] TIMEOUT")
+			tree.quit(1))
+	get_tree().root.add_child.call_deferred(runner)
+	get_tree().change_scene_to_node.call_deferred(room)
 
 
 ## The frame as a display SAMPLES it -- drawn into a viewport and read back

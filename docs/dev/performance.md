@@ -801,6 +801,28 @@ keeps one), `composite_cable.gd` 94, the nine cabinets (`arcade_cabinet_model` `
 objects resting in snap zones; the cabinets' per-frame work while nobody is near; then the GPU's MSAA eye buffer.
 Not measured: a RELEASE export (GDScript is slower in a debug template; the rope extension is `-O2` either way).
 
+### The shared frame ring in a real room (2026-12-11)
+
+`video_transfer_probe --room=1` (`room_ab_runner.gd`) runs the machines INSIDE the default room, swapped
+in as BootScene does so its PlayerRig starts OpenXR and restores it, with each screen 1.5 m in front of
+the player; `--machines=0` is the room alone, `--env=XENU_NO_SHARED_FRAMES=1` the control. Quest 3, the
+bedroom at 72 Hz, Dolphin (Mario Kart: Double Dash!!, Vulkan) and mupen64plus_next_gles3 (GLideN64,
+Ocarina of Time) side by side, 60 s a leg, two legs each way:
+
+| | frame interval mean / p99 | missed refresh | GPU ms | Dolphin copy ms/frame | N64 copy ms/frame | CPU uploads |
+|---|---|---|---|---|---|---|
+| room alone | 13.89 / 16.57 | 0.02% | 10.74 | | | |
+| shared | 13.89-13.91 / 15.94-16.87 | 0.02-0.16% | 9.45-10.97 | 0.10-0.11 | 0.38-0.51 | 0 |
+| host copy | 13.89 / 15.36-16.40 | 0% | 10.97-11.00 | 0.47-0.48 | 3.15-3.20 | 3,584 + 4,319 |
+
+The headset is fed 72 Hz either way: this room with two machines is not bound by the copy. What moves is
+the emulation threads' time, and the N64's GL copy is 8x what the bare stage measured (3.2 against 0.39 ms):
+with the room drawing, the async readback waits on a busy GPU. Read the N64's fps there as nothing: the
+first run never called `SetAudioPlaying(true)`, so its sink took no audio, the brake measured nothing, and
+mupen64plus_next_gles3 ran ~370 fps on its fps ceiling ALONE, which did not hold it (Dolphin's held 60).
+The runner now switches audio on as `system.gd` does; in the app the N64 runs at speed (checked in a
+headset). Why the ceiling alone does not pace that core on Android is unexplained and latent.
+
 ### Recipe: Perfetto on a Quest
 
 - **The engine can emit Godot's zones into Perfetto** (`profiler=perfetto`; every engine zone and every GDScript
