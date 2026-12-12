@@ -92,7 +92,10 @@ func _ready() -> void:
 		return
 	for node in XrControllers.all(get_tree()):
 		_controllers.append(node as XRController3D)
-	set_process(not _controllers.is_empty())
+	# A slot switched off before this frame (no unit behind it, a hidden player's door: set_interactive) stays asleep. It was
+	# woken here whatever it had been told, and handed a fingertip the token it was dealt with no unit, on top of the quarter
+	# of the slot beside it (the owner, 2026-12-11: "why do i see a retroxr token on my finger ... rather than the coin").
+	set_process(_interactive and not _controllers.is_empty())
 
 
 ## The mesh and material a token in the hand wears (the door's coin module's).
@@ -255,7 +258,7 @@ func _process(delta: float) -> void:
 ## fingertip its own coin: in front of a quarter slot the token of the one beside it showed (the owner, 2026-12-11: "i still see
 ## a retroxr token show up on my finger when i get near the now replaced box").
 func claims(tip: Vector3) -> bool:
-	if not in_hand_box(tip):
+	if not _interactive or not in_hand_box(tip):
 		return false
 	var mine := tip.distance_to(mouth())
 	for n in get_tree().get_nodes_in_group(GROUP):

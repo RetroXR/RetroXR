@@ -141,6 +141,18 @@ func _side_by_side() -> void:
 	b.set_interactive(false)
 	var near_b := b.mouth() + Vector3(-0.01, 0, 0.06)
 	_ok(a.claims(near_b), "a slot that takes no coin does not keep the fingertip from the one beside it")
+	_ok(not b.claims(near_b), "and hands the fingertip no coin of its own")
+	# A slot switched off in the frame it was built (its door has no unit yet) is not woken a frame later by its own _ready.
+	var hand := XRController3D.new()
+	holder.add_child(hand)
+	var c := ArcadeCoinSlot.new()
+	holder.add_child(c)
+	c.set_interactive(false)
+	var d := ArcadeCoinSlot.new()
+	holder.add_child(d)
+	await _wait(2)
+	_ok(d.is_processing(), "a slot that takes coins watches the hands")
+	_ok(not c.is_processing(), "a slot switched off as it was built stays asleep: no coin at a fingertip")
 	holder.queue_free()
 	await _wait(2)
 
