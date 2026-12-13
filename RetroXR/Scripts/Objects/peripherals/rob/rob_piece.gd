@@ -36,6 +36,8 @@ const KEY_REACH := 0.10
 const KEY_YAW_DEG := 60.0
 ## A hand attachment let go this near a robot hand slips onto it.
 const HAND_REACH := 0.08
+## Let go this near the place it was just taken out of, it goes back in.
+const BACK_REACH := 0.025
 ## How far a piece's menu looks for a R.O.B. to put it on ("Put on R.O.B.").
 const MENU_REACH := 2.0
 
@@ -337,8 +339,12 @@ func _on_dropped(_p: Variant) -> void:
 ## enough; else it stays loose.
 func settle() -> void:
 	var p := find_place(global_transform, false)
-	if _is_left(p):
-		print("[ROB] %s let go where it was taken from: it stays loose" % name)
+	# The place it was just taken from is not DRAWN (that held it there), but let go
+	# right over it, it goes back: a gyro lifted a little and set down on the spinner
+	# again used to drop loose, through the cup.
+	if _is_left(p) and (p["pose"] as Transform3D).origin.distance_to(global_position) > BACK_REACH:
+		print("[ROB] %s let go %.0f mm from where it was taken: it stays loose" % [name,
+			(p["pose"] as Transform3D).origin.distance_to(global_position) * 1000.0])
 		p = {}
 	_left = {}
 	_take_place(p)

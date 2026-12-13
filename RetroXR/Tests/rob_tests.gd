@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "menu", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -225,11 +225,52 @@ func _group_preview() -> void:
 	gy.picked_up.emit(gy)
 	await _wait(1)
 	_ok(gy.mode == RobPiece.FREE and gy.seat_preview(cup) == null, "preview/a gyro taken off the running spinner is not drawn back into its cup")
+	gy.global_transform = cup.translated(Vector3(0, 0.04, 0.0))
 	gy.settle()
-	_ok(gy.mode == RobPiece.FREE, "preview/let go right there, it stays in the hand's place, loose")
+	_ok(gy.mode == RobPiece.FREE, "preview/let go 4 cm above it, it stays loose")
+	gy.seat_on(sp2, sp2.seat_names()[0])
+	await _wait(2)
+	gy.picked_up.emit(gy)
+	_ok(gy.seat_preview(gy.global_transform.translated(Vector3(0, 0.015, 0))) == null, "preview/lifted out again, the cup is not drawn")
+	gy.global_transform = cup.translated(Vector3(0.005, 0.015, 0.0))
+	gy.settle()
+	await _wait(2)
+	_ok(gy.mode == RobPiece.SEATED and gy.host() == sp2, "preview/set back down right over the cup it came from, it goes back in (it fell through)",
+		RobPiece.MODE_NAMES[gy.mode])
 	gy.picked_up.emit(gy)
 	gy.seat_preview(cup.translated(Vector3(0, 0.3, 0)))
 	_ok(gy.seat_preview(cup) is Transform3D, "preview/carried away and brought back, the cup is drawn again")
+
+
+## The stand-in tray's pushers meet the pad's own A and B caps: centred on each, clear
+## of it at rest, into it with its cap down (the press the core gets).
+func _group_pusher() -> void:
+	var tray := RobSets.make("rob_gyro_tray", {}) as RobGyroTray
+	_add(tray)
+	tray.freeze = true  # in use it is keyed into the robot; loose and falling, the pad trails it a tick
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.5, 0.3, 0.5)) as AnimatedController
+	await _wait(4)
+	tray.stand_pad(pad)
+	await _wait(3)
+	var inv := pad.global_transform.affine_inverse()
+	for row: Array in [["A", "BtnA", 1 << ControllerBindings.JOYPAD_A], ["B", "BtnB", 1 << ControllerBindings.JOYPAD_B]]:
+		var cap: MeshInstance3D = null
+		for m: Node in pad.find_children("*", "MeshInstance3D", true, false):
+			if String(m.name).begins_with(row[1]) and cap == null:
+				cap = m
+		_ok(cap != null, "pusher/the pad has its %s cap" % row[1], str(pad.find_children("Btn*", "", true, false).map(func(x: Node) -> String: return "%s:%s" % [x.name, x.get_class()])))
+		if cap == null:
+			continue
+		var c := inv * (cap.global_transform * cap.get_aabb().get_center())
+		var top := c.y + cap.get_aabb().size.y * 0.5
+		var tip := inv * (tray.pusher_tip(row[0]) as Vector3)
+		_ok(Vector2(tip.x - c.x, tip.z - c.z).length() < 0.0015, "pusher/the %s pusher is centred on the %s cap" % [row[0], row[0]],
+			"%.1f mm off" % (Vector2(tip.x - c.x, tip.z - c.z).length() * 1000.0))
+		_ok(tip.y > top and tip.y - top < 0.0015, "pusher/at rest the %s pusher just clears its cap" % row[0], "%.2f mm" % ((tip.y - top) * 1000.0))
+		tray._show_caps(row[2])
+		var down := inv * (tray.pusher_tip(row[0]) as Vector3)
+		_ok(top - down.y > 0.001, "pusher/with its cap down the %s pusher is into its cap" % row[0], "%.2f mm" % ((top - down.y) * 1000.0))
+		tray._show_caps(0)
 
 
 ## Every piece's menu says what a hand does by letting go: put on R.O.B., off it.

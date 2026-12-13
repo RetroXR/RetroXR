@@ -49,6 +49,18 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   spinner was otherwise drawn straight back into its cup, so on a desk, where the hold pose hardly moves, it could
   not be lifted out at all, and let go it went back in. `rob_tests preview/` (the driver's own `_preview_step`,
   mutation-tested).
+- **The stand-in tray's pushers meet the pad's own caps** (2026-12-13; the stand-in's two levers both ended at the
+  rail's middle, behind the pad). Per button a rod square to the pad's face, its tip 0.5 mm off the cap, sliding in
+  by the gap plus the cap's own press depth when its cap is down, through a guide on a link from its cap (the two
+  links cross at two heights). Where it stands is read off the PAD in the rail (`_fit_pushers` ->
+  `_pad_cap`: `AnimatedController._anim.buttons`, the cap node's meshes measured at rest; the stock pad's `BtnA`
+  is an empty over `BtnA_Controller_0`, 7.2 mm off its origin), so the stock pad, a mod's or a Famicom pad all
+  line up. The model's own levers still turn by `LEVER_TIP`. `rob_tests pusher/`. The model (the `xenu.rob` mod)
+  is unchanged.
+- **A gyro set back right where it was taken goes back** (`BACK_REACH`, 2.5 cm): the taken-from place is not drawn,
+  but a let-go over it seats it (lifted a little and set down on the spinner, it used to drop through). The robot's
+  own placing never used that rule: Gyromite DIRECT mode on the stand-in, holder -> spinner (spun up) -> red cap,
+  passes (`rob_game_probe`, 2026-12-13).
 - **The power switches**: R.O.B.'s OFF/ON slide is on the BACK of its base on its right (beside the coil cord), the
   spinner's on its FRONT at the bottom; both small, as the real ones; both also on their menus. On the stand-ins
   the model's knob was buried (R.O.B.'s 4 mm inside the solid rear block, the spinner's 0.2 mm proud): R.O.B.'s
@@ -163,7 +175,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (226 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (237 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `knock/` (turned low into the stack, blue and all on it fall,
