@@ -19,11 +19,23 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   ride the spine through six stops 14 mm apart (spacing not measured: spread evenly); the arms are parallelograms
   opening 0 to 13.5 degrees, the hands keeping their heading; the head tilts 22.5 degrees either way by hand; four
   AA under the base; an OFF/ON slide on the rear block.
+- **The head does NOT turn** (Nintendo's patent US 4,729,563, Yokoi, 1985): "the head 106 is supported by the fixed
+  shaft 132 ... therefore the image receiving part 108 thereof can be maintained all the time in the state of facing
+  ... the screen ... even if the robot main unit 104 is rotated". The shaft is hollow (the head's wires run down it)
+  and the main unit turns on a sleeve round it, the shoulders riding racks cut in that sleeve; the manuals' DIRECT
+  controls turn "the arms", and the player aims the head at the set once, in TEST. **The model's rig is wrong here**
+  (RetroXR-models `nintendo/nes/rob` nests HeadPivot under TurnPivot, its SPEC S19): `NesRob._mount_head` moves the
+  head onto the robot, and the cap and cradle under it into `ShaftTop` (the model draws those on the turning spine,
+  so with xenu.rob they still turn under the head: fix the rig in the model, OWED).
 - **The pieces** (`nintendo/nes/rob-parts`, from fan replicas read as rulers and photographs): the holder in
   slots 4 and 5, the tray in 2 and 3, the spinner in 1, a block tray per slot (the manuals). Every key is the
   robot's slot T, and every cup, cap and dish lies where the hands come down at a turn and lift stop (`reach/`
   proves it). The tray's red cap is A, the blue B (the US manual). The spinner runs on one D cell.
 - **A gyro must spin to stand on a cap** (the manual has R.O.B. set "a spinning gyro" on the plunger arm).
+- **Stack-Up starts with ONE stack on tray 3**, "from top to bottom ... red, white, blue, yellow and green" (its
+  manual, DIRECT and MEMORY alike). Its DIRECT mode is Professor Hector jumping on a 3 x 3 panel of keys with the
+  d-pad (LEFT UP RIGHT / three blanks / OPEN DOWN CLOSE, starting in the middle): the key he lands on is the
+  command sent, so a key is repeated by hopping off and back on. MEMORY writes up to 100 keys and plays them back.
 
 ## Measured on fceumm
 
@@ -50,11 +62,9 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   sampled instead. The video handler is rebuilt per core start: `NesRob` re-arms the (idempotent) watch on every
   look. Rebuilt for windows AND android.
 - **`RobEye`**: the set a robot sees is switched on, its glass inside a 15 degree cone of the eyes, within 3 m,
-  facing the robot, with nothing of layers 1 and 3 between (IrBus's mask). **The view is judged from where the eyes
-  look with the body at its middle stop** (`NesRob.eyes_home_xform`, the head's tilt included): the head turns with
-  the body, and the games turn the robot through 250 degrees and keep talking to it, so the real sensor reads the
-  set's light in the room. Judged from the turned head, the robot went blind after its first LEFT (the first
-  windowed run). The machine read is the set's selected input that `sends_video_to` it (as `TvDisplay`). Several
+  facing the robot, with nothing of layers 1 and 3 between (IrBus's mask). The head stays on its fixed shaft, so
+  turning the body never takes the set out of view (with the head on the turntable, as the model rigs it, the robot
+  went blind after its first LEFT in the first windowed run). The machine read is the set's selected input that `sends_video_to` it (as `TvDisplay`). Several
   robots on one machine share each tick's drain (`frames_for`, `claim`/`unclaim`). `RetroTV.GROUP` finds the sets.
 - **`RobDrive`**: the motors, plain data stepped each physics tick. Commands queue (at most 8) and run in order.
   Power-on runs the reset routine unless the room was LOADED with the robot on (`_skip_home`).
@@ -75,8 +85,8 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
 - **Saves**: `nes_rob` (variant, turn, lift, arms, LED) and one row for the piece family (`rob_hand` side and kind,
   `rob_block` color, `rob_block_tray` slot, and `rob_mode`/`rob_host`/`rob_anchor`, the tray's `rob_pad`). The
   switches and the head tilt are controls (CONTROL_GROUP).
-- **Sets** (`RobSets`): a set token spawns every piece, keyed onto the nearest robot within 2 m as the manual lays
-  them out (gyros in the holder, a block on each tray, the hands on), else in a row. A picture request gets one piece.
+- **Sets** (`RobSets`): a set token spawns every piece, keyed onto the nearest robot within 2 m as the manuals lay
+  them out (gyros in the holder; the blocks in one stack on tray 3, red on top; the hands on), else in a row. A picture request gets one piece.
 
 ## The modeled pieces (xenu.rob)
 
@@ -84,7 +94,7 @@ RetroXR-models `mods/xenu.rob` dresses every class by its rig: each model mesh g
 the same name (identity transform) and what was there is hidden. The files carry their standard editions (robot
 NES gray, pieces Famicom cream); the other edition is a tint by material name plus the other picture (the robot's
 `prints_hvc`, the gyro's English sticker). Probes mount it in-process from `RetroXR/mods/xenu.rob.zip`
-(`rob_gyromite_probe.mount_rob_mod`, which must KEEP the RetroMod and its ModApi: both RefCounted, a dropped one
+(`rob_game_probe.mount_rob_mod`, which must KEEP the RetroMod and its ModApi: both RefCounted, a dropped one
 dresses nothing and says nothing).
 
 ## Estimates (no source)
@@ -95,12 +105,15 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (137 cases): `decode/` (the measured frames), `drive/`, `rig/`, `reach/` (every seat under the hands at
-  a stop), `eye/`, `grip/` (the whole Gyromite cycle; the pad's A seen on port 2 by an input filter), `hand/`,
-  `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed and the caps swapped each go red.
+- `rob_tests` (148 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+  the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
+  pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
+  onto it), `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
+  left on the turntable each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
-- `DevTools/room/rob_gyromite_probe` (windowed, real fceumm + Gyromite on a real set, `--mod`, `--leg=off` the
-  control): DIRECT mode drives the robot through the cycle; A reaches port 2. `DevTools/models/rob_render_probe`
+- `DevTools/room/rob_game_probe` (windowed, real fceumm on a real set, `--game=gyromite|stackup`, `--mod`,
+  `--leg=off` the control): Gyromite's DIRECT mode drives the robot through the gyro cycle and A reaches port 2;
+  Stack-Up's DIRECT panel, walked by Hector, moves red then white off the stack onto tray 4. `DevTools/models/rob_render_probe`
   (stills, `--mod`).
 
 ## Traps met
@@ -108,10 +121,14 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 - Gyromite's DIRECT mode moves only 2 stops; the holder is at an even stop (4), the spinner and caps at odd ones
   (1, 5). A 2-stop move clamped at the bottom (or the top) flips the parity, as on the hardware.
 - Python `open(..., "w")` on Windows writes CRLF: give it `newline="\n"`.
+- **A probe that drives a game pads by the CORE's frames** (`rob_game_probe._press_core`, Stack-Up's
+  `STACKUP_PRESS_GAP` 400): paced by the room's physics frames under a windowed render, Stack-Up's menu dropped
+  presses and its panel walk went astray half way; on the core's own count every jump landed, as in
+  `rob_flash_probe`. Stack-Up takes no press while Hector is in the air or while it waits out a move.
 
 ## OWED
 
 A headset (the switch, the head tilt, hands putting pieces on), a Quest run (the frame-luma watch on android), a
 real two-peer session (each peer reads its own picture; only the tray's pad owner's press reaches the core, so the
-session stays consistent, but pieces may differ between peers), motor sounds (none recorded), a full Gyromite or
-Stack-Up game played through, LED_ON and RESET seen from a game, finger presses on the tray's caps.
+session stays consistent, but pieces may differ between peers), motor sounds (none recorded), the model's rig fixed (head and shaft
+top off TurnPivot), a full Gyromite or Stack-Up game played through, LED_ON and RESET seen from a game, finger presses on the tray's caps.

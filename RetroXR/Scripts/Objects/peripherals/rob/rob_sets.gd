@@ -4,8 +4,10 @@
 ## front of the menu when none does.
 ##   Gyro Set (Gyromite):  2 gyros parked in the holder (slots 4 and 5), the tray in
 ##                         slots 2 and 3, the spinner in slot 1, the gyro hands.
-##   Block Set (Stack-Up): the five block trays in slots 1 to 5, a block on each,
-##                         the block hands.
+##   Block Set (Stack-Up): the five block trays in slots 1 to 5, the blocks in ONE
+##                         stack on tray 3 in front of the robot, "from top to bottom
+##                         ... red, white, blue, yellow and green" (the manual), the
+##                         block hands.
 class_name RobSets
 extends RefCounted
 
@@ -59,8 +61,10 @@ static func pieces(token: String) -> Array:
 	else:
 		for n in range(1, 6):
 			out.append([make("rob_block_tray", {"variant": variant, "tray_slot": n}), "slot"])
-		for n in range(1, 6):
-			out.append([make("rob_block", {"variant": variant, "block_color": n - 1}), "block:%d" % n])
+		# Bottom first: green, yellow, blue, white, red (RobPrim.BLOCK_COLORS order
+		# reversed), each on the one before.
+		for level in 5:
+			out.append([make("rob_block", {"variant": variant, "block_color": 4 - level}), "stack:%d" % level])
 		for side: String in ["l", "r"]:
 			out.append([make("rob_hand", {"variant": variant, "kind": "block", "side": side}), "hand"])
 	return out
@@ -73,6 +77,7 @@ static func spawn(token: String, room: Node, at: Transform3D) -> Array[RobPiece]
 	var made := pieces(token)
 	var out: Array[RobPiece] = []
 	var trays: Dictionary = {}
+	var stack: Array[RobPiece] = []
 	var holder: RobGyroHolder = null
 	var i := 0
 	for row: Array in made:
@@ -96,10 +101,14 @@ static func spawn(token: String, room: Node, at: Transform3D) -> Array[RobPiece]
 				(piece as RobHandAttachment).attach_to(rob)
 			elif role.begins_with("gyro:") and holder != null and holder.mode == RobPiece.KEYED:
 				piece.seat_on(holder, role.substr(5))
-			elif role.begins_with("block:"):
-				var tray := trays.get(int(role.substr(6))) as RobBlockTray
-				if tray != null and tray.mode == RobPiece.KEYED:
+			elif role.begins_with("stack:"):
+				var tray := trays.get(3) as RobBlockTray
+				if stack.is_empty() and tray != null and tray.mode == RobPiece.KEYED:
 					piece.seat_on(tray, "BlockSeatAnchor")
+					stack.append(piece)
+				elif not stack.is_empty():
+					piece.seat_on(stack.back(), "StackAnchor")
+					stack.append(piece)
 		print("[ROB] %s set up on %s" % [token, rob.name])
 	else:
 		print("[ROB] %s laid out: no R.O.B. within %.1f m" % [token, NEAR])

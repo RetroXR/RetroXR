@@ -52,7 +52,7 @@ static func screen_center(tv: RetroTV) -> Vector3:
 
 
 ## The nearest switched-on set the eyes can see, or null. `looking` is where they
-## look from (NesRob.eyes_home_xform); by default the eyes node's own pose.
+## look from; by default the eyes node's own pose.
 static func pick_tv(eyes: Node3D, self_body: CollisionObject3D, looking := Transform3D()) -> RetroTV:
 	if eyes == null or not eyes.is_inside_tree():
 		return null

@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "hand", "key", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "hand", "key", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -250,9 +250,12 @@ func _group_rig() -> void:
 	_eq(missing, [] as Array[String], "rig/the stand-in has every node of the model")
 	for row: Array in RobGeometry.ROB:
 		var n := rob.rig(str(row[0]))
-		if n != null and str(row[1]) != "" and n.get_parent() != rob.rig(str(row[1])):
+		if n != null and str(row[1]) != "" and str(row[0]) != "HeadPivot" and n.get_parent() != rob.rig(str(row[1])):
 			missing.append(str(row[0]))
 	_eq(missing, [] as Array[String], "rig/each under the model's parent")
+	# The head is on the fixed centre shaft (US 4,729,563): the robot's own, not the
+	# turntable's, where the model has it.
+	_ok(rob.rig("HeadPivot").get_parent() == rob, "rig/the head is on the robot, not the turntable")
 	var hand := rob.rig("HandLPivot")
 	var before := hand.global_basis
 	rob.drive.set_pose(2, 0, true, false)
@@ -264,10 +267,12 @@ func _group_rig() -> void:
 	rob._apply_pose()
 	var gap := rob.grip_anchor("l").global_position.x - rob.grip_anchor("r").global_position.x
 	_ok(absf(gap - 0.0051) < 0.0002, "rig/closed, the hands' faces are 5.1 mm apart", "%.2f mm" % (gap * 1000.0))
-	var eyes := rob.rig("EyesAnchor").global_position
+	var eyes := rob.rig("EyesAnchor").global_transform
+	var hand_at := rob.grip_anchor("l").global_position
 	rob.drive.set_pose(4, 0, false, false)
 	rob._apply_pose()
-	_ok(rob.rig("EyesAnchor").global_position.x > eyes.x + 0.03, "rig/turning left (+) swings the eyes toward +X")
+	_ok(rob.grip_anchor("l").global_position.x > hand_at.x + 0.05, "rig/turning left (+) swings the arms toward +X")
+	_ok(rob.rig("EyesAnchor").global_transform.is_equal_approx(eyes), "rig/and the head keeps looking where it did")
 	rob.drive.set_pose(2, 5, false, false)
 	rob._apply_pose()
 	_ok(absf(rob.rig("LiftPivot").global_position.y - (0.1466 - 0.070)) < 0.0005, "rig/the bottom stop is 70 mm down")
@@ -387,18 +392,16 @@ func _group_eye() -> void:
 	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/a wall between hides it")
 	wall.queue_free()
 	await _wait(2)
-	# The body turned to slot 5: the set is behind the head now, and the robot still
-	# reads it (the games turn it through 250 degrees and keep talking to it).
+	# The body turned to slot 5: the head stays on its fixed shaft, still on the set.
 	rob.drive.set_pose(0, 0, true, false)
 	rob._apply_pose()
-	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == tv, "eye/the body turned to slot 5, it still reads the set")
-	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/(which the turned head itself could not see)")
-	# The whole robot turned away from the set, or its head tilted right down: not.
+	_ok(RobEye.pick_tv(eyes_node, rob) == tv, "eye/the body turned to slot 5, the head still sees the set")
+	# Its head tilted right down, or the whole robot stood side on: not.
 	rob.rig("HeadPivot").rotation = Vector3(deg_to_rad(22.5), 0, 0)
-	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == null, "eye/its head tilted 22.5 down, it does not")
+	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/its head tilted 22.5 down, it does not")
 	rob.rig("HeadPivot").rotation = Vector3.ZERO
 	rob.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), rob.global_position)
-	_ok(RobEye.pick_tv(eyes_node, rob, rob.eyes_home_xform()) == null, "eye/the robot stood side on to the set, it does not")
+	_ok(RobEye.pick_tv(eyes_node, rob) == null, "eye/the robot stood side on to the set, it does not")
 
 
 # ── grip/ ──────────────────────────────────────────────────────────────────────
@@ -492,6 +495,52 @@ func _group_grip() -> void:
 	# To slot 5, lift 4: over the second gyro's cup.
 	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.CLOSE])
 	_ok(rob.held_piece() == null and other != null and other.mode == RobPiece.SEATED, "grip/bare hands take nothing")
+
+
+# ── stack/ ─────────────────────────────────────────────────────────────────────
+
+## Stack-Up's opening: the five blocks stacked on tray 3, red on top (its manual).
+## The robot takes the top block off the stack at lift stop 1 and sets it on tray 4
+## at stop 5; then the next one (white, now on top) at stop 2, onto the red one.
+func _group_stack() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var set_pieces := RobSets.spawn("rob_block_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var trays := {}
+	for p: RobPiece in set_pieces:
+		_spawned.append(p)
+		if p is RobBlockTray:
+			trays[(p as RobBlockTray).tray_slot] = p
+	await _wait(4)
+	# Walk the stack up from tray 3.
+	var colors: Array[int] = []
+	var at: RobPiece = (trays[3] as RobPiece).occupant("BlockSeatAnchor")
+	while at != null and colors.size() < 6:
+		colors.append((at as RobBlock).block_color)
+		at = at.occupant("StackAnchor")
+	_eq(colors, [4, 3, 2, 1, 0] as Array[int], "stack/the five blocks stand on tray 3: green, yellow, blue, white, red on top")
+	for n in range(1, 6):
+		if n != 3:
+			_ok((trays[n] as RobPiece).occupant("BlockSeatAnchor") == null, "stack/tray %d is empty" % n)
+	_eq(rob.hand_kind(), "block", "stack/the block hands are on")
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.CLOSE])
+	var red := rob.held_piece() as RobBlock
+	_ok(red != null and red.block_color == 0, "stack/closing at lift 1 over tray 3 takes the red block off the top",
+		"held %s" % (rob.held_piece().name if rob.held_piece() else "nothing"))
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.DOWN1,
+		RobDecoder.DOWN1, RobDecoder.OPEN])
+	_ok(red != null and red.mode == RobPiece.SEATED and red.host() == trays[4], "stack/set down at slot 4, lift 5, it stands on tray 4",
+		"%s on %s" % [RobPiece.MODE_NAMES[red.mode] if red else "-", red.host().name if red and red.host() else "-"])
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.UP1, RobDecoder.UP1, RobDecoder.LEFT, RobDecoder.CLOSE])
+	var white := rob.held_piece() as RobBlock
+	_ok(white != null and white.block_color == 1, "stack/back at tray 3, lift 2, the white block comes off the top")
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.OPEN])
+	_ok(white != null and white.mode == RobPiece.SEATED and white.host() == red, "stack/set down over tray 4 at lift 4, it stands on the red one")
+	Engine.time_scale = 1.0
 
 
 # ── hand/ key/ ─────────────────────────────────────────────────────────────────

@@ -29,7 +29,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	for o in LoadingOverlay.owners():
 		LoadingOverlay.end(o)
-	if _mod and not preload("res://DevTools/room/rob_gyromite_probe.gd").mount_rob_mod(get_tree()):
+	if _mod and not preload("res://DevTools/room/rob_game_probe.gd").mount_rob_mod(get_tree()):
 		print("[robrender] FAIL: xenu.rob did not mount")
 		get_tree().quit(1)
 		return

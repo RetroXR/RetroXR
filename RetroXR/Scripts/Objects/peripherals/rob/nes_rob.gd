@@ -18,7 +18,12 @@
 ##
 ## The rig's nodes are the model's own (TurnPivot, LiftPivot, HeadPivot, the arm and
 ## hand pivots, the Grip, Slot and Eyes anchors), so the xenu.rob mod puts the
-## model's meshes on these same pivots and everything here moves them.
+## model's meshes on these same pivots and everything here moves them. With one
+## change: the HEAD does not turn. Nintendo's patent (US 4,729,563, Yokoi) has it
+## "supported by the fixed shaft 132 ... facing ... the screen ... even if the robot
+## main unit 104 is rotated", the body turning on a sleeve round that hollow shaft,
+## and the manuals turn "the arms". The model nests HeadPivot under TurnPivot; here it
+## is moved onto the robot itself (_mount_head), where the shaft is.
 class_name NesRob
 extends XRToolsPickable
 
@@ -101,6 +106,7 @@ func switch_slider() -> VRSlider:
 func _build() -> void:
 	var rows: Array = RobGeometry.ROB
 	_rig = RobPrim.build_rig(self, rows)
+	_mount_head()
 	var shell := RobPrim.mat(RobPrim.color(variant, "shell"), 0.42)
 	var band := RobPrim.mat(RobPrim.color(variant, "band"), 0.8)
 	var arms := RobPrim.mat(RobPrim.color(variant, "arms"), 0.45)
@@ -118,6 +124,25 @@ func _build() -> void:
 	_build_bay(shell)
 	_fit_shapes()
 	_apply_pose()
+
+
+## The head on the fixed centre shaft: HeadPivot off the turntable, onto the robot,
+## where it stood at rest (the turntable unturned). It tilts by hand; it never yaws.
+func _mount_head() -> void:
+	var head := rig("HeadPivot")
+	if head == null or head.get_parent() == self:
+		return
+	var at := RobPrim.rest_xform(RobGeometry.ROB, "HeadPivot")
+	head.get_parent().remove_child(head)
+	add_child(head)
+	head.transform = at
+	# The shaft's top under it, the cap and the cradle the head's pins sit in, stand
+	# still with it (the model draws them on the turning spine).
+	var top := Node3D.new()
+	top.name = "ShaftTop"
+	top.add_to_group(RobPrim.PRIMITIVE_GROUP)
+	add_child(top)
+	top.transform = RobPrim.rest_xform(RobGeometry.ROB, "TurnPivot")
 
 
 ## The base in the model's plan (MEASUREMENTS.md `base`): an octagon 163 wide with
@@ -171,9 +196,10 @@ func _build_spine(spine: Node3D, shell: Material, neck: Material) -> void:
 	for x: float in [-0.0144, 0.0144]:
 		for z: float in [-0.0131, 0.0131]:
 			RobPrim.box(spine, "Rack", Vector3(0.005, y1 - y0 - 0.004, 0.0004), Vector3(x, (y0 + y1) * 0.5, z), rack)
-	RobPrim.box(spine, "Cap", Vector3(0.037, 0.003, 0.037), Vector3(0, 0.1425, 0), neck)
+	var top := get_node("ShaftTop") as Node3D
+	RobPrim.box(top, "Cap", Vector3(0.037, 0.003, 0.037), Vector3(0, 0.1425, 0), neck)
 	for x: float in [-0.018, 0.018]:
-		RobPrim.box(spine, "Cradle", Vector3(0.004, 0.0055, 0.029), Vector3(x, 0.14675, 0), neck)
+		RobPrim.box(top, "Cradle", Vector3(0.004, 0.0055, 0.029), Vector3(x, 0.14675, 0), neck)
 
 
 ## The head (MEASUREMENTS.md `head`, `visor`, `lens`, `ear`, `led`), in HeadPivot's
@@ -374,7 +400,7 @@ func _set_running(on: bool) -> void:
 func _look() -> void:
 	if _look_tick <= 0:
 		_look_tick = LOOK_TICKS
-		var tv := RobEye.pick_tv(rig("EyesAnchor"), self, eyes_home_xform())
+		var tv := RobEye.pick_tv(rig("EyesAnchor"), self)
 		var sys := RobEye.shown_system(tv)
 		if tv != _tv or sys != _sys:
 			print("[ROB] %s sees %s showing %s" % [name, tv.name if tv != null else "no set",
@@ -414,20 +440,6 @@ func _watch(sys: RetroSystem) -> void:
 			_lib = null
 			return
 		RobEye.claim(_lib, self)
-
-
-## Where the eyes look from with the body at its middle stop (the head's tilt as it
-## is). The player aims R.O.B. by standing it in front of the set and tilting its
-## head; the games then turn it through 250 degrees and keep talking to it, so the
-## sensor reads the set's light in the room however the body is turned. Judging the
-## view from the turned head left it blind after its first LEFT or RIGHT.
-func eyes_home_xform() -> Transform3D:
-	var turn := rig("TurnPivot")
-	var head := rig("HeadPivot")
-	var eyes := rig("EyesAnchor")
-	if turn == null or head == null or eyes == null:
-		return global_transform
-	return global_transform * Transform3D(Basis.IDENTITY, turn.position) * head.transform * eyes.transform
 
 
 func _update_led(delta: float) -> void:

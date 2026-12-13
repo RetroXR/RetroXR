@@ -1,23 +1,35 @@
-## R.O.B. playing with Gyromite in a room, end to end: a real NES (fceumm) running
+## R.O.B. playing a real game in a room, end to end. --game=gyromite (the default)
+## and --game=stackup.
+##
+## GYROMITE: a real NES (fceumm) running
 ## Gyromite on a real set over the composite lead, R.O.B. standing in front of the
 ## set with the Gyro Set keyed into its slots, controller 2 standing in the gyro
 ## tray. Controller 1 works the game's DIRECT mode (each press makes the game flash
 ## a command at the screen), and R.O.B. reads it off the set's frames and does it:
 ## takes a gyro from the holder, spins it on the spinner and sets it on the red cap,
 ## which holds controller 2's A down. A port filter on port 2 records what the core
-## is sent. Windowed (a picture is the proof): every few frames are saved to --out for
-## an mp4.
+## is sent.
+##
+## STACK-UP: the Block Set laid out as its manual lays it out, the five blocks in one
+## stack on tray 3, red on top. Stack-Up's DIRECT mode is a 3 x 3 panel of keys
+## (LEFT UP RIGHT / blank blank blank / OPEN DOWN CLOSE, Professor Hector starting in
+## the middle): each d-pad press makes him jump one key, and the key he lands on is
+## the command the game flashes (measured, rob_flash_probe). The script takes red off
+## the stack onto tray 4, then white onto the red.
+##
+## Windowed (a picture is the proof): every few frames are saved to --out for an mp4.
 ##
 ##   "$godot" --path RetroXR --resolution 960x540 --position 20,20 \
-##       res://DevTools/room/rob_gyromite_probe.tscn -- \
+##       res://DevTools/room/rob_game_probe.tscn -- \
 ##       --root=<libretro root holding cores/fceumm_libretro.dll> \
-##       --rom="<Gyromite (World).nes>" --out=<dir> [--leg=rob|off] [--nofilm] [--mod]
+##       --rom="<Gyromite (World).nes>" --out=<dir> [--game=gyromite|stackup]
+##       [--leg=rob|off] [--nofilm] [--mod]
 ##
 ## --mod mounts the checkout's RetroXR/mods/xenu.rob.zip in-process first (built by
 ## RetroXR-models' `python mods/build_mod.py xenu.rob --zip`): the robot and the
 ## pieces wear the models.
 ## --leg=off is the control: the robot is never switched on, so nothing reads the
-## screen, nothing moves and A never reaches port 2.
+## screen, nothing moves and A never reaches port 2 (Stack-Up: no block moves).
 ## DevTools/romm/nes_rob_romm_probe fetches the ROM from RomM.
 extends Node3D
 
@@ -60,6 +72,27 @@ var _pad2: AnimatedController = null
 var _tray: RobGyroTray = null
 var _tap: PortTap = null
 var _fails: Array[String] = []
+var _game := "gyromite"
+var _trays: Dictionary = {}
+## CORE frames between Hector's jumps (rob_flash_probe walked the panel at 400 and
+## every jump landed). Counted on the core's own frames: paced by the room's, the
+## presses drifted against the game and half of the walk went astray.
+const STACKUP_PRESS_GAP := 400
+## Stack-Up's DIRECT panel walked by Hector: [d-pad, what he lands on].
+const STACKUP_SCRIPT := [
+	["down", "DOWN: lift 1, over the stack's top"], ["right", "CLOSE: take red"],
+	["up", "(blank)"], ["up", "RIGHT: to slot 4, tray 4"],
+	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 2"],
+	["up", "(blank)"], ["down", "DOWN: lift 3"], ["up", "(blank)"], ["down", "DOWN: lift 4"],
+	["up", "(blank)"], ["down", "DOWN: lift 5"],
+	["left", "OPEN: red onto tray 4"],
+	["up", "(blank)"], ["up", "LEFT: back to tray 3"],
+	["right", "UP: lift 4"], ["down", "(blank)"], ["up", "UP: lift 3"], ["down", "(blank)"], ["up", "UP: lift 2"],
+	["down", "(blank)"], ["right", "(blank)"], ["down", "CLOSE: take white off the top"],
+	["up", "(blank)"], ["up", "RIGHT: to tray 4"],
+	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 3"], ["up", "(blank)"], ["down", "DOWN: lift 4"],
+	["left", "OPEN: white onto the red"],
+]
 var _mod := false
 const ROB_PACK := "res://mods/xenu.rob.zip"
 static var _kept_mod: RetroMod = null
@@ -78,7 +111,7 @@ class PortTap extends Node:
 
 
 func _ok(c: bool, what: String) -> void:
-	print("[robgyro] %s  %s" % ["PASS" if c else "FAIL", what])
+	print("[robgame] %s  %s" % ["PASS" if c else "FAIL", what])
 	if not c:
 		_fails.append(what)
 
@@ -97,12 +130,14 @@ func _ready() -> void:
 			_film = false
 		elif a == "--mod":
 			_mod = true
+		elif a.begins_with("--game="):
+			_game = a.substr(7)
 	get_tree().create_timer(600.0).timeout.connect(func() -> void:
-		print("[robgyro] TIMEOUT")
+		print("[robgame] TIMEOUT")
 		get_tree().quit(1))
 	get_tree().current_scene = self
 	if not FileAccess.file_exists(_root.path_join("cores/fceumm_libretro.dll")) or not FileAccess.file_exists(_rom) or _out.is_empty():
-		print("[robgyro] need --root=, --rom= and --out=")
+		print("[robgame] need --root=, --rom= and --out=")
 		get_tree().quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -118,7 +153,7 @@ func _ready() -> void:
 ## The xenu.rob mod, mounted and registered the way ModManager does.
 static func mount_rob_mod(tree: SceneTree) -> bool:
 	if not FileAccess.file_exists(ROB_PACK):
-		print("[robgyro] no %s: build it with RetroXR-models' mods/build_mod.py xenu.rob --zip" % ROB_PACK)
+		print("[robgame] no %s: build it with RetroXR-models' mods/build_mod.py xenu.rob --zip" % ROB_PACK)
 		return false
 	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(ROB_PACK), false):
 		return false
@@ -131,7 +166,7 @@ static func mount_rob_mod(tree: SceneTree) -> bool:
 	_kept_mod = script.new() as RetroMod
 	_kept_api = ModApi.new(manifest, ModHooks.new(tree))
 	_kept_mod.register(_kept_api)
-	print("[robgyro] xenu.rob mounted")
+	print("[robgame] xenu.rob mounted")
 	return true
 
 
@@ -223,13 +258,20 @@ func _stage() -> void:
 		add_child(stand)
 		stand.global_position = Vector3(sc.x, sbox.size.y * 0.5, 0.45)
 		_rob.global_position.y = sbox.size.y
-	print("[robgyro] set's glass at %s, robot's eyes at %s" % [sc, _rob.rig("EyesAnchor").global_position])
-	# The Gyro Set onto the robot, controller 2 into the tray.
-	for p: RobPiece in RobSets.spawn("rob_gyro_set", self, _rob.global_transform):
-		if p is RobGyroTray:
-			_tray = p
-	await _wait(6)
-	_tray.stand_pad(_pad2)
+	print("[robgame] set's glass at %s, robot's eyes at %s" % [sc, _rob.rig("EyesAnchor").global_position])
+	if _game == "stackup":
+		# The Block Set: five trays, the blocks stacked on tray 3, the block hands.
+		for p: RobPiece in RobSets.spawn("rob_block_set", self, _rob.global_transform):
+			if p is RobBlockTray:
+				_trays[(p as RobBlockTray).tray_slot] = p
+		await _wait(6)
+	else:
+		# The Gyro Set onto the robot, controller 2 into the tray.
+		for p: RobPiece in RobSets.spawn("rob_gyro_set", self, _rob.global_transform):
+			if p is RobGyroTray:
+				_tray = p
+		await _wait(6)
+		_tray.stand_pad(_pad2)
 	# The lead: the NES's VIDEO and AUDIO to the set's composite input; the pads in.
 	var cable := CABLE_SCENE.instantiate() as Node3D
 	add_child(cable)
@@ -254,7 +296,7 @@ func _stage() -> void:
 	var t0 := Time.get_ticks_msec()
 	while (lib.GetCoreIdentity() as Dictionary).is_empty() and Time.get_ticks_msec() - t0 < 60000:
 		await _physics()
-	_ok(not (lib.GetCoreIdentity() as Dictionary).is_empty(), "fceumm runs Gyromite")
+	_ok(not (lib.GetCoreIdentity() as Dictionary).is_empty(), "fceumm runs %s" % _rom.get_file())
 	_cam = Camera3D.new()
 	add_child(_cam)
 	_cam.fov = 52
@@ -280,6 +322,16 @@ func _press(button: String) -> void:
 	await _wait(6)
 
 
+## A press held for six of the CORE's frames.
+func _press_core(button: String) -> void:
+	var lib := _sys.get_libretro_node()
+	_pad1.call("_deliver_joypad", {"btn": 1 << int(BITS[button]), "alx": 0, "aly": 0, "arx": 0, "ary": 0})
+	var until := int(lib.GetFrameCount()) + 6
+	while int(lib.GetFrameCount()) < until:
+		await _physics()
+	_pad1.call("_deliver_joypad", {"btn": 0, "alx": 0, "aly": 0, "arx": 0, "ary": 0})
+
+
 func _idle(seconds: float) -> void:
 	var t0 := Time.get_ticks_msec()
 	await _wait(20)
@@ -290,17 +342,21 @@ func _idle(seconds: float) -> void:
 
 func _play() -> void:
 	var lib := _sys.get_libretro_node()
-	while int(lib.GetFrameCount()) < 200:
-		await _physics()
-	await _press("start")
-	await _wait(60)
-	await _press("select")
-	await _wait(30)
-	await _press("start")
+	# Into DIRECT, the second choice on both games' menus (Gyromite moves with SELECT,
+	# Stack-Up with the d-pad), on the CORE's frames: paced by the room's, Stack-Up's
+	# menu dropped the d-pad press now and then. 200/280/330 is rob_flash_probe's,
+	# which never missed.
+	for p: Array in [[200, "start"], [280, "down" if _game == "stackup" else "select"], [330, "start"]]:
+		while int(lib.GetFrameCount()) < int(p[0]):
+			await _physics()
+		await _press_core(str(p[1]))
 	await _wait(120)
 	if _leg != "off":
 		await _idle(30.0)
 		_ok(_rob.watched_tv() != null, "the robot sees the set (%s)" % _rob.watched_system())
+	if _game == "stackup":
+		await _play_stackup()
+		return
 	var gyro: RobGyro = null
 	for step: Array in SCRIPT:
 		var what := str(step[0])
@@ -312,7 +368,7 @@ func _play() -> void:
 		var held := _rob.held_piece()
 		if held is RobGyro:
 			gyro = held
-		print("[robgyro] %-6s %s -> turn %d lift %d %s, holding %s" % [what, step[1], _rob.drive.turn_index,
+		print("[robgame] %-6s %s -> turn %d lift %d %s, holding %s" % [what, step[1], _rob.drive.turn_index,
 			_rob.drive.lift_index, "open" if _rob.drive.arms_open else "closed", held.name if held else "nothing"])
 	if _leg == "off":
 		_ok(gyro == null and _rob.drive.turn_index == RobDrive.CENTER, "control: switched off, the robot did nothing")
@@ -324,10 +380,51 @@ func _play() -> void:
 	_ok(_tap.last_btn & (1 << ControllerBindings.JOYPAD_A) != 0, "controller 2's A reaches port 2 (%d frames)" % _tap.a_frames)
 
 
+func _play_stackup() -> void:
+	var red: RobBlock = null
+	var white: RobBlock = null
+	# Past the PHASE screen first; then each jump given its time (STACKUP_PRESS_GAP).
+	var lib := _sys.get_libretro_node()
+	var next := int(lib.GetFrameCount()) + 240
+	var k := 0
+	for step: Array in STACKUP_SCRIPT:
+		while int(lib.GetFrameCount()) < next:
+			await _physics()
+		await _press_core(str(step[0]))
+		next += STACKUP_PRESS_GAP
+		while int(lib.GetFrameCount()) < next - 20:
+			await _physics()
+		var held := _rob.held_piece() as RobBlock
+		if held != null and held.block_color == 0:
+			red = held
+		if held != null and held.block_color == 1:
+			white = held
+		var shot: Image = _sys.get_libretro_node().call("GetVideoImage")
+		if shot != null and not shot.is_empty():
+			shot.save_png(_out.path_join("step_%02d.png" % k))
+		k += 1
+		print("[robgame] %-6s %s -> turn %d lift %d %s, holding %s" % [step[0], step[1], _rob.drive.turn_index,
+			_rob.drive.lift_index, "open" if _rob.drive.arms_open else "closed", held.name if held else "nothing"])
+	if _leg == "off":
+		_ok(red == null and white == null and _rob.drive.turn_index == RobDrive.CENTER, "control: switched off, no block moved")
+		return
+	_ok(red != null and red.mode == RobPiece.SEATED and red.host() == _trays.get(4), "red came off the stack onto tray 4")
+	_ok(white != null and white.mode == RobPiece.SEATED and white.host() == red, "white came off the stack onto the red")
+	var top: RobPiece = (_trays[3] as RobPiece).occupant("BlockSeatAnchor")
+	var n := 0
+	while top != null and n < 6:
+		n += 1
+		var up := top.occupant("StackAnchor")
+		if up == null:
+			break
+		top = up
+	_ok(n == 3 and top is RobBlock and (top as RobBlock).block_color == 2, "tray 3 keeps green, yellow, blue (blue on top)")
+
+
 func _finish() -> void:
 	if _sys != null and _sys.is_powered_on:
 		_sys.toggle_power()
 	await _wait(30)
-	print("[robgyro] %d frames saved to %s" % [_shot, _out])
-	print("[robgyro] %s" % ("PASS" if _fails.is_empty() else "FAIL: " + ", ".join(_fails)))
+	print("[robgame] %d frames saved to %s" % [_shot, _out])
+	print("[robgame] %s" % ("PASS" if _fails.is_empty() else "FAIL: " + ", ".join(_fails)))
 	get_tree().quit(0 if _fails.is_empty() else 1)
