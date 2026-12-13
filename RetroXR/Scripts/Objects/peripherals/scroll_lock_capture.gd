@@ -51,6 +51,9 @@ const PLACE_FRONT_FOOT := 3
 var _place := PLACE_FRONT
 var _loco: LocomotionManager = null
 var _active := false
+## The desktop crosshair stays up while this one is on: a device played with the keys AND pointed at with the mouse
+## (the Sega Pico: its keys on the keyboard, its pen on the crosshair).
+var keeps_reticle := false
 
 
 ## `glyph` is a Nerd Font codepoint; `size` is the glyph's height in metres. Where
@@ -99,6 +102,17 @@ static var _on: Dictionary = {}
 ## True while some held device has the keyboard (F3 / Scroll Lock) and the player is not typing.
 ## Asked as is_active() asks, still eligible: a device switched off or let go without a refresh()
 ## must not keep the crosshair hidden and the pad off the hand.
+## Whether any capture that hides the desktop crosshair is on: all of them but those that keep it (keeps_reticle).
+static func any_active_hiding_reticle() -> bool:
+	if _suspended:
+		return false
+	for id: int in _on.keys():
+		var cap := (_on[id] as WeakRef).get_ref() as ScrollLockCapture
+		if cap != null and cap._active and cap._can_capture() and not cap.keeps_reticle:
+			return true
+	return false
+
+
 static func any_active() -> bool:
 	if _suspended:
 		return false

@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _inspect()
 	_capture_hides_reticle()
 	_touch_tool()
+	_reticle()
 	_finish()
 
 
@@ -560,3 +561,27 @@ func _touch_tool() -> void:
 	_ok(DesktopPickup._touch_surface_of(t) == null, "touch/a plain node is not")
 	pad.free()
 	plain.free()
+
+
+## The crosshair: a pointing hand on a touch surface (DesktopReticle.set_touch_hand), and up while a capture that
+## keeps it is on (the Sega Pico's: its keys play while its pen points), hidden by any other capture.
+func _reticle() -> void:
+	var reticle := (load("res://Scripts/Desktop/desktop_reticle.gd") as GDScript).new() as Control
+	add_child(reticle)
+	reticle.call("set_touch_hand", true)
+	_ok(bool(reticle.call("is_touch_hand")), "reticle/on a touch surface it is a pointing hand")
+	reticle.call("set_touch_hand", false)
+	_ok(not bool(reticle.call("is_touch_hand")), "reticle/off it, the crosshair again")
+	reticle.queue_free()
+	var host := Node3D.new()
+	add_child(host)
+	var cap := ScrollLockCapture.attach(host, func() -> bool: return true, 0xEC17)
+	cap.keeps_reticle = true
+	cap.set_active(true)
+	_ok(ScrollLockCapture.any_active() and not ScrollLockCapture.any_active_hiding_reticle(),
+			"reticle/a capture that keeps it (the Pico's) leaves the crosshair up")
+	cap.keeps_reticle = false
+	_ok(ScrollLockCapture.any_active_hiding_reticle(), "reticle/any other capture still hides it")
+	cap.release()
+	host.queue_free()
+

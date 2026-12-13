@@ -6,7 +6,8 @@
 ## WINDOWED, scratch XDG_DATA_HOME (the bedroom is loaded; prefs and saves are the scratch home's):
 ##
 ##     XDG_DATA_HOME=/tmp/scratch "$godot" --path RetroXR --resolution 960x540 --position 20,20 \
-##         res://DevTools/room/stylus_hover_video_probe.tscn -- --out=/tmp/stylus_video [--rom=<a Pico ROM>]
+##         res://DevTools/room/stylus_hover_video_probe.tscn -- --out=/tmp/stylus_video [--rom=<a Pico ROM>] [--nopen]
+## --nopen: the same path with an empty hand (the crosshair alone: a pointing hand over the pad and the book).
 extends Node
 
 const SCENE := preload("res://Scenes/BedroomScene.tscn")
@@ -85,7 +86,8 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var pen := pens[0] as XRToolsPickable
-	_cam.call("grab_spawned", pen)
+	if not OS.get_cmdline_user_args().has("--nopen"):
+		_cam.call("grab_spawned", pen)
 	await get_tree().create_timer(1.0).timeout
 	print("[stylus-video] holding %s" % _cam.call("held_object"))
 	_recording = true

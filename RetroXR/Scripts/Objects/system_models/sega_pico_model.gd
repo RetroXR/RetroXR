@@ -250,6 +250,7 @@ func _ready() -> void:
 	_build_keys()
 	if get_parent() is Node3D:
 		_capture = ScrollLockCapture.attach(get_parent() as Node3D, _can_capture, ICON_CAPTURE)
+		_capture.keeps_reticle = true   # the pen still points at the crosshair while the keys play
 	_build_lid()
 	_ride_inlet()
 	await get_tree().process_frame

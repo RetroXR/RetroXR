@@ -407,6 +407,7 @@ func _turn_held(motion: InputEventMouseMotion) -> void:
 func _physics_process(delta: float) -> void:
 	_clear_stale_left()
 	_update_reticle_highlight()
+	_update_touch_hand()
 	_tick_hold(delta)
 
 	if not _held_object:
@@ -503,6 +504,19 @@ static func _touch_surface_of(t: InteractionTarget) -> Node:
 				return null
 			return n
 	return null
+
+
+## The crosshair is a pointing hand while it is on a touch surface (_touch_surface_of), with or without a stylus in
+## the hand: a click there is a finger, or the stylus, on the glass. Told on a change only.
+var _touch_hand := false
+
+
+func _update_touch_hand() -> void:
+	var on := not get_viewport().use_xr and _touch_surface_of(_resolve_interaction_target(false)) != null
+	if on == _touch_hand:
+		return
+	_touch_hand = on
+	get_tree().call_group("desktop_reticle", "set_touch_hand", on)
 
 
 ## True while the desktop hand is holding something (spawn-into-hand gate).

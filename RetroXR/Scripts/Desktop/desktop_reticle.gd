@@ -8,6 +8,16 @@ extends Control
 ## How full the hold-to-grab ring around the crosshair is, 0 (hidden) to 1. Set through the
 ## "desktop_reticle" group by DesktopPickup while a long grab is being held.
 var _hold: float = 0.0
+## A pointing hand instead of the crosshair, its fingertip on the centre: the crosshair is on a touch surface, where
+## a click is a finger or the stylus on the glass. Set through the group by DesktopPickup (set_touch_hand).
+var _touch_hand := false
+const SYMBOL_FONT := preload("res://fonts/SymbolsNerdFont-Regular.ttf")
+## Font Awesome's hand-pointer (the link cursor), in the shipped Nerd Font.
+const HAND_GLYPH := 0xF25A
+const HAND_SIZE := 36
+## Where the index fingertip is in the glyph's box, as a share of its width and of its ascent from the top
+## (measured off the drawn glyph: the finger stands left of centre).
+const HAND_TIP := Vector2(0.39, 0.06)
 
 
 func _ready() -> void:
@@ -29,8 +39,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# Also while a held device has the keyboard (F3 / Scroll Lock, "controller mode"): the
-	# player is playing it, and the crosshair would sit in front of its screen.
-	var want := not get_viewport().use_xr and not ScrollLockCapture.any_active()
+	# player is playing it, and the crosshair would sit in front of its screen. Not for a capture that
+	# keeps it (the Pico's: its keys play while the pen still points).
+	var want := not get_viewport().use_xr and not ScrollLockCapture.any_active_hiding_reticle()
 	if want != visible:
 		visible = want
 
@@ -38,6 +49,10 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var c  := size * 0.5
 	var col := Color(1.0, 1.0, 1.0, 0.85)
+	if _touch_hand:
+		_draw_hand(c)
+		_draw_ring(c)
+		return
 	var gap := 4.0
 	var arm := 7.0
 	var t   := 1.5
@@ -51,6 +66,21 @@ func _draw() -> void:
 	# Centre dot
 	draw_circle(c, 1.5, col)
 
+	_draw_ring(c)
+
+
+## The pointing hand, its fingertip on `c`: white with a dark outline so it reads on any screen.
+func _draw_hand(c: Vector2) -> void:
+	var glyph := String.chr(HAND_GLYPH)
+	var box := SYMBOL_FONT.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, HAND_SIZE)
+	var ascent := SYMBOL_FONT.get_ascent(HAND_SIZE)
+	# draw_string's position is the baseline's left end; put the fingertip on the centre.
+	var at := c - Vector2(box.x * HAND_TIP.x, ascent * HAND_TIP.y - ascent)
+	draw_string_outline(SYMBOL_FONT, at, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, HAND_SIZE, 4, Color(0, 0, 0, 0.75))
+	draw_string(SYMBOL_FONT, at, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, HAND_SIZE, Color(1, 1, 1, 0.95))
+
+
+func _draw_ring(c: Vector2) -> void:
 	# The hold-to-grab ring: a faint track, and the share filled so far, clockwise from the top.
 	if _hold > 0.0:
 		var radius := 22.0
@@ -69,3 +99,15 @@ func set_hold_progress(p: float) -> void:
 
 func get_hold_progress() -> float:
 	return _hold
+
+
+## The crosshair a pointing hand (on a touch surface) or not.
+func set_touch_hand(on: bool) -> void:
+	if on == _touch_hand:
+		return
+	_touch_hand = on
+	queue_redraw()
+
+
+func is_touch_hand() -> bool:
+	return _touch_hand
