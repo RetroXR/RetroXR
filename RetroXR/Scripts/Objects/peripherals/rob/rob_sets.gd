@@ -42,11 +42,7 @@ const BLOCK_SET_PIECES: Array = [
 	{"id": "block_blue", "label": "Block (blue)", "color": "#2452aa"},
 	{"id": "block_yellow", "label": "Block (yellow)", "color": "#eec428"},
 	{"id": "block_green", "label": "Block (green)", "color": "#2c9248"},
-	{"id": "block_tray_1", "label": "Block Tray (slot 1)", "color": "#c9c7c1"},
-	{"id": "block_tray_2", "label": "Block Tray (slot 2)", "color": "#c9c7c1"},
-	{"id": "block_tray_3", "label": "Block Tray (slot 3)", "color": "#c9c7c1"},
-	{"id": "block_tray_4", "label": "Block Tray (slot 4)", "color": "#c9c7c1"},
-	{"id": "block_tray_5", "label": "Block Tray (slot 5)", "color": "#c9c7c1"},
+	{"id": "block_tray", "label": "Block Tray", "color": "#c9c7c1"},
 	{"id": "block_hand_l", "label": "Block Hand (left)", "color": "#828183"},
 	{"id": "block_hand_r", "label": "Block Hand (right)", "color": "#828183"},
 ]
@@ -57,11 +53,7 @@ const BLOCK_SET_PIECES_HVC: Array = [
 	{"id": "block_blue", "label": "Block (blue)", "color": "#2452aa"},
 	{"id": "block_yellow", "label": "Block (yellow)", "color": "#eec428"},
 	{"id": "block_green", "label": "Block (green)", "color": "#2c9248"},
-	{"id": "block_tray_1", "label": "Block Tray (slot 1)", "color": "#eae0ba"},
-	{"id": "block_tray_2", "label": "Block Tray (slot 2)", "color": "#eae0ba"},
-	{"id": "block_tray_3", "label": "Block Tray (slot 3)", "color": "#eae0ba"},
-	{"id": "block_tray_4", "label": "Block Tray (slot 4)", "color": "#eae0ba"},
-	{"id": "block_tray_5", "label": "Block Tray (slot 5)", "color": "#eae0ba"},
+	{"id": "block_tray", "label": "Block Tray", "color": "#eae0ba"},
 	{"id": "block_hand_l", "label": "Block Hand (left)", "color": "#76181e"},
 	{"id": "block_hand_r", "label": "Block Hand (right)", "color": "#76181e"},
 ]
@@ -134,8 +126,10 @@ static func piece_for(token: String, piece_id: String) -> RobPiece:
 		"gyro_hand_l", "gyro_hand_r", "block_hand_l", "block_hand_r":
 			var parts := piece_id.split("_")
 			return make("rob_hand", {"variant": variant, "kind": parts[0], "side": parts[2]})
-	if piece_id.begins_with("block_tray_"):
-		return make("rob_block_tray", {"variant": variant, "tray_slot": int(piece_id.substr(11))})
+	# One tray, as the five real ones are one part; "block_tray_<n>" is what a menu
+	# default kept before 2026-12-13 may still name.
+	if piece_id == "block_tray" or piece_id.begins_with("block_tray_"):
+		return make("rob_block_tray", {"variant": variant})
 	if piece_id.begins_with("block_") and colors.has(piece_id.substr(6)):
 		return make("rob_block", {"variant": variant, "block_color": colors.find(piece_id.substr(6))})
 	return null

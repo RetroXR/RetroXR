@@ -1,14 +1,18 @@
 ## A Stack-Up block tray (NES-014): a round dish on a post, keyed into one of
-## R.O.B.'s five slots. The five real ones are alike; against the robot the hands
-## come down a few millimeters apart at each slot, so the model has one per slot
-## (blocktray1 to 5), its dish where the hands come down there. `tray_slot` says
-## which.
+## R.O.B.'s five slots. The five real ones are ALIKE (one part, "Block Trays (5)",
+## any in any slot), and so is this one: let go at any free slot, it keys in. The
+## model, fitted to the robot's own model, puts the hands a few millimeters apart at
+## each slot (50.1 mm out at 1 and 5, 56.6 at 2 and 4, slot 3's T 5.6 lower), so it
+## draws one arm per slot (blocktray1 to 5) with the dish on the hands' spot; keyed,
+## the tray wears its slot's (`tray_slot`), loose the middle one's.
 class_name RobBlockTray
 extends RobPiece
 
 const SAVE_TYPE := "rob_block_tray"
+## The shape a loose tray wears: the middle slot's.
+const LOOSE_SHAPE := 3
 
-@export var tray_slot: int = 1
+@export var tray_slot: int = LOOSE_SHAPE
 
 
 func part() -> String:
@@ -37,7 +41,51 @@ func key_slot() -> int:
 
 func apply_identity(data: Dictionary) -> void:
 	super(data)
-	tray_slot = clampi(int(data.get("tray_slot", 1)), 1, 5)
+	tray_slot = clampi(int(data.get("tray_slot", LOOSE_SHAPE)), 1, 5)
+
+
+## Any free slot near where it is let go: the nearest whose notch its key is over,
+## turned the right way. It then wears that slot's arm and keys in.
+func _try_key() -> bool:
+	var mine := anchor_xform(key_anchor())
+	var best_rob: NesRob = null
+	var best_slot := 0
+	var best_d := KEY_REACH
+	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
+		var rob := n as NesRob
+		if rob == null:
+			continue
+		for slot in range(1, 6):
+			var at := rob.slot_anchor(slot)
+			if at == null:
+				continue
+			var d := at.global_position.distance_to(mine.origin)
+			var a := at.global_basis.z
+			var b := mine.basis.z
+			if d > best_d or absf(rad_to_deg(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z)))) > KEY_YAW_DEG:
+				continue
+			var taken := slot_taker(rob, [slot], self)
+			if taken != null:
+				print("[ROB] %s: slot %d of %s is taken by %s" % [name, slot, rob.name, taken.name])
+				continue
+			best_d = d
+			best_rob = rob
+			best_slot = slot
+	if best_rob == null:
+		return false
+	set_shape(best_slot)
+	key_into(best_rob, best_slot)
+	return true
+
+
+## Wear slot `slot`'s arm (1-5).
+func set_shape(slot: int) -> void:
+	slot = clampi(slot, 1, 5)
+	if slot == tray_slot:
+		return
+	tray_slot = slot
+	if is_node_ready():
+		_rebuild()
 
 
 func identity() -> Dictionary:

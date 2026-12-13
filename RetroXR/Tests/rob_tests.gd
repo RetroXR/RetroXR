@@ -753,6 +753,40 @@ func _group_key() -> void:
 	tray.settle()
 	await _wait(2)
 	_eq(tray.mode, RobPiece.FREE, "key/a block tray for slot 5 does not key in where the holder is")
+	# A block tray is one part, alike for every slot: a loose one (the middle slot's
+	# arm) let go at slot 2 keys in there and takes slot 2's arm, the block on it
+	# riding along; at slot 5, which the holder fills, it does not key in.
+	var loose := RobSets.make("rob_block_tray", {}) as RobBlockTray
+	_add(loose)
+	await _wait(2)
+	_eq(loose.tray_slot, RobBlockTray.LOOSE_SHAPE, "key/a loose block tray wears the middle slot's arm")
+	var block := RobSets.make("rob_block", {"block_color": 2}) as RobBlock
+	_add(block)
+	await _wait(2)
+	block.seat_on(loose, "BlockSeatAnchor")
+	loose.global_transform = rob.slot_anchor(2).global_transform * loose.anchor_local("SlotAnchor").affine_inverse() \
+		* Transform3D(Basis(Vector3.UP, deg_to_rad(-8)), Vector3(0.008, 0.01, -0.006))
+	await _wait(2)
+	loose.settle()
+	await _wait(3)
+	_ok(loose.mode == RobPiece.KEYED and loose.host() == rob and loose.tray_slot == 2,
+		"key/let go at slot 2, it keys in there and wears slot 2's arm", "%s, shape %d" % [RobPiece.MODE_NAMES[loose.mode], loose.tray_slot])
+	_ok(loose.anchor_global("SlotAnchor").distance_to(rob.slot_anchor(2).global_position) < 0.001, "key/its key in slot 2's notch")
+	var shape2 := RobPrim.rest_xform(RobGeometry.PARTS["blocktray2"], "BlockSeatAnchor")
+	var want_dish := (rob.global_transform * RobPrim.rest_xform(RobGeometry.ROB, "Slot2Anchor")
+		* RobPrim.rest_xform(RobGeometry.PARTS["blocktray2"], "SlotAnchor").affine_inverse() * shape2).origin
+	_ok(loose.anchor_global("BlockSeatAnchor").distance_to(want_dish) < 0.001, "key/its dish where slot 2's tray puts it (under the hands)")
+	_ok(loose.rig("BlockTray") != null and loose.rig("BlockTray").get_child_count() > 0, "key/its stand-in built again in the new shape")
+	_ok(block.mode == RobPiece.SEATED and block.host() == loose
+		and block.global_position.distance_to(loose.anchor_global("BlockSeatAnchor")) < 0.001, "key/the block on it rode along")
+	var other := RobSets.make("rob_block_tray", {}) as RobBlockTray
+	_add(other)
+	await _wait(2)
+	other.global_transform = rob.slot_anchor(2).global_transform * other.anchor_local("SlotAnchor").affine_inverse()
+	await _wait(2)
+	other.settle()
+	await _wait(2)
+	_ok(other.mode == RobPiece.FREE or other.host_anchor() != "Slot2Anchor", "key/a second tray at slot 2, which the first fills, does not key in there")
 	var far := RobSets.make("rob_gyro_spinner", {}) as RobPiece
 	_add(far, Vector3(1.0, 0, 1.0))
 	await _wait(2)
@@ -882,7 +916,7 @@ func _group_spawn() -> void:
 			var vs: Array = item.get("variants", [])
 			var ids: Array = vs.map(func(v: Dictionary) -> String: return str(v.get("id", "")))
 			_ok(not ids.is_empty() and ids[0] == "set", "spawn/%s's %s: held, the whole set first" % [card, tok])
-			_eq(ids.size(), 7 if tok.begins_with("rob_gyro_set") else 13, "spawn/%s's %s offers every piece" % [card, tok])
+			_eq(ids.size(), 7 if tok.begins_with("rob_gyro_set") else 9, "spawn/%s's %s offers every piece (one block tray: the five are alike)" % [card, tok])
 			var wrong: Array[String] = []
 			for id: String in ids.slice(1):
 				var one := RobSets.piece_for(tok, id)
@@ -893,7 +927,7 @@ func _group_spawn() -> void:
 			_eq(wrong, [] as Array[String], "spawn/%s's %s: each piece builds alone, in its edition" % [card, tok])
 	_ok(RobSets.piece_for("rob_gyro_set", "set") == null, "spawn/\"set\" is the whole set, no single piece")
 	var checks := {"gyro": [RobGyro, ""], "gyro_hand_r": [RobHandAttachment, "gyro/r"], "block_hand_l": [RobHandAttachment, "block/l"],
-		"block_blue": [RobBlock, "2"], "block_tray_4": [RobBlockTray, "4"], "gyro_tray": [RobGyroTray, ""]}
+		"block_blue": [RobBlock, "2"], "block_tray": [RobBlockTray, "3"], "gyro_tray": [RobGyroTray, ""]}
 	for id: String in checks:
 		var one := RobSets.piece_for("rob_block_set" if id.begins_with("block") else "rob_gyro_set", id)
 		var want: Array = checks[id]

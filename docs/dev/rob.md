@@ -31,6 +31,13 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   slots 4 and 5, the tray in 2 and 3, the spinner in 1, a block tray per slot (the manuals). Every key is the
   robot's slot T, and every cup, cap and dish lies where the hands come down at a turn and lift stop (`reach/`
   proves it). The tray's red cap is A, the blue B (the US manual). The spinner runs on one D cell.
+- **The five block trays are ONE part** ("NES-014 Block Trays (5)", consumer part 222 "Block Trays (5)": any tray in
+  any slot; the numbers are on R.O.B.'s base), so the game has ONE `RobBlockTray`: let go at any free slot it keys
+  in. The model, fitted to the robot's model, draws one arm per slot (`blocktray1` to `5`, its README: the hands come
+  down 50.1 mm out at slots 1 and 5, 56.6 at 2 and 4, slot 3's T 5.6 lower), so a keyed tray WEARS its slot's
+  (`tray_slot`, `set_shape` -> `RobPiece._rebuild`, which says `reshaped`: the xenu.rob mod dresses it again), loose
+  the middle one's; the dish (`BlockSeatAnchor`) is the same on all five, so a block on it rides along. The menu
+  offers one Block Tray; a default kept as `block_tray_<n>` still builds it.
 - **A gyro must spin to stand on a cap** (the manual has R.O.B. set "a spinning gyro" on the plunger arm).
 - **Stack-Up starts with ONE stack on tray 3**, "from top to bottom ... red, white, blue, yellow and green" (its
   manual, DIRECT and MEMORY alike). Its DIRECT mode is Professor Hector jumping on a 3 x 3 panel of keys with the
@@ -134,7 +141,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (173 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (199 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `knock/` (turned low into the stack, blue and all on it fall,

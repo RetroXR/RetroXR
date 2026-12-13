@@ -38,6 +38,10 @@ const HAND_REACH := 0.045
 ## "nes" (gray) or "hvc" (the Famicom sets' cream and maroon).
 @export var variant: String = "nes"
 
+## The piece rebuilt itself in another shape (a block tray keyed into another slot):
+## a mod that dressed it dresses it again.
+signal reshaped
+
 var mode := FREE
 var _rig: Dictionary = {}
 var _host: Node3D = null
@@ -114,6 +118,19 @@ func _ready() -> void:
 
 func rig(node_name: String) -> Node3D:
 	return _rig.get(node_name) as Node3D
+
+
+## Build the rig and the stand-in again from rows() as they are now (part() has
+## changed): the old nodes go, the new come, and `reshaped` says so.
+func _rebuild() -> void:
+	for n: Node in _rig.values():
+		if is_instance_valid(n) and n.get_parent() == self:
+			remove_child(n)
+			n.queue_free()
+	_rig = RobPrim.build_rig(self, rows())
+	_build_primitive()
+	print("[ROB] %s reshaped as %s" % [name, part()])
+	reshaped.emit()
 
 
 ## An anchor's rest transform in the piece's own frame.
