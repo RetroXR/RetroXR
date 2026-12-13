@@ -567,6 +567,31 @@ func _update_led(delta: float) -> void:
 	var lit := _running and (drive.led_on or (_aim and _blink_t < 0.5 / BLINK_HZ))
 	if _led_glow != null and _led_glow.visible != lit:
 		_led_glow.visible = lit
+		_light_model_led(lit)
+
+
+## A model's own LED dome (its ROB_LED surfaces, the xenu.rob mod's head) glows
+## too: the stand-in's glow sphere sits inside that dome and does not show.
+func _light_model_led(lit: bool) -> void:
+	var head := rig("Head")
+	if head == null:
+		return
+	for n: Node in head.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi == null or mi.mesh == null or not mi.visible:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null or m.resource_name != "ROB_LED":
+				continue
+			if not lit:
+				mi.set_surface_override_material(i, null)
+				continue
+			var glow := m.duplicate() as StandardMaterial3D
+			glow.emission_enabled = true
+			glow.emission = Color(1.0, 0.1, 0.08)
+			glow.emission_energy_multiplier = 3.0
+			mi.set_surface_override_material(i, glow)
 
 
 ## Where the motors are, on the rig: the turntable about +Y, the shoulders down the

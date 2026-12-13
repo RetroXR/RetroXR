@@ -192,6 +192,10 @@ func _run_details() -> void:
 		await _shot("%s_head_%s" % [tag, "down" if deg > 0 else "up"], Vector3(0.36, 0.24, 0.02), Vector3(0, 0.21, 0.0))
 	tilt.set_rotation_deg_no_signal(0.0)
 	rob.switch_slider().set_value(1.0)
+	await _frames(10)
+	# The LED lit (as LED_ON leaves it), close, from above the visor.
+	rob.drive.led_on = true
+	await _shot("%s_led" % tag, Vector3(0.05, 0.30, 0.13), Vector3(0, 0.235, 0.02))
 	await _shot("%s_switch" % tag, Vector3(-0.10, 0.12, -0.20), Vector3(-0.024, 0.042, -0.07))
 	print("[robrender] detail stills in %s" % _out)
 
