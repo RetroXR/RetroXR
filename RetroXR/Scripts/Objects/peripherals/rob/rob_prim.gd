@@ -146,9 +146,9 @@ static func sphere(parent: Node3D, node_name: String, radius: float, at: Vector3
 
 
 ## A prism standing on the convex outline `plan` (x, z; any winding) from y0 to y1,
-## with its top and its bottom.
+## with its top and (unless `bottom` is false) its bottom.
 static func prism(parent: Node3D, node_name: String, plan: PackedVector2Array, y0: float,
-		y1: float, material: Material) -> MeshInstance3D:
+		y1: float, material: Material, bottom := true) -> MeshInstance3D:
 	var pts := plan
 	# Counter-clockwise seen from above (+Y), so the side normals face out.
 	var area := 0.0
@@ -175,9 +175,10 @@ static func prism(parent: Node3D, node_name: String, plan: PackedVector2Array, y
 		for v: Vector2 in [pts[0], pts[i + 1], pts[i]]:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(v.x, y1, v.y))
-		for v: Vector2 in [pts[0], pts[i], pts[i + 1]]:
-			st.set_normal(Vector3.DOWN)
-			st.add_vertex(Vector3(v.x, y0, v.y))
+		if bottom:
+			for v: Vector2 in [pts[0], pts[i], pts[i + 1]]:
+				st.set_normal(Vector3.DOWN)
+				st.add_vertex(Vector3(v.x, y0, v.y))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = st.commit()
@@ -195,6 +196,82 @@ static func bar(parent: Node3D, node_name: String, a: Vector2, b: Vector2, width
 	var mid := (a + b) * 0.5
 	return box(parent, node_name, Vector3(width, height, d.length() + width), Vector3(mid.x, y, mid.y),
 		material, basis)
+
+
+## A flat underside facing down at height `y`: the convex outline `plan` (x, z) with
+## the rectangle `hole` (x, z) left open, as four convex pieces round it.
+static func floor_with_hole(parent: Node3D, node_name: String, plan: PackedVector2Array, y: float,
+		hole: Rect2, material: Material) -> MeshInstance3D:
+	var big := 10.0
+	var regions := [
+		Rect2(-big, -big, hole.position.x + big, 2.0 * big),
+		Rect2(hole.end.x, -big, big - hole.end.x, 2.0 * big),
+		Rect2(hole.position.x, -big, hole.size.x, hole.position.y + big),
+		Rect2(hole.position.x, hole.end.y, hole.size.x, big - hole.end.y),
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r: Rect2 in regions:
+		var rect := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for piece: PackedVector2Array in Geometry2D.intersect_polygons(plan, rect):
+			if piece.size() < 3:
+				continue
+			# Clockwise seen from below is Godot's front face for a face looking down.
+			var pts := piece
+			var area := 0.0
+			for i in pts.size():
+				area += pts[i].x * pts[(i + 1) % pts.size()].y - pts[(i + 1) % pts.size()].x * pts[i].y
+			for i in range(1, pts.size() - 1):
+				var tri := [pts[0], pts[i], pts[i + 1]] if area < 0.0 else [pts[0], pts[i + 1], pts[i]]
+				for v: Vector2 in tri:
+					st.set_normal(Vector3.DOWN)
+					st.add_vertex(Vector3(v.x, y, v.y))
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = st.commit()
+	mi.material_override = material
+	parent.add_child(mi)
+	return mi
+
+
+## A battery compartment on the model's own marks: a CellSlots seat at each marker
+## (named Battery<size><n>, +Y out of the bay, +Z toward the + terminal: the game's
+## convention, which the models follow), the contacts at the cells' ends and the
+## dark well round them under `prim` (stand-in only: a model draws its own), and a
+## cover (CoverSlots, taken off by hand, saved and synced as every cover is) whose
+## middle is `cover_at` in the host's frame, its outer face down. Returns the seats.
+static func build_bay(host: Node3D, markers: Array, cell_size: String, cover_at: Vector3,
+		cover_size: Vector3, socket: String, shell: Color, prim: Node3D, well_top: float) -> int:
+	var cell: Vector2 = BatteryBay.CELLS.get(cell_size, BatteryBay.CELLS["AA"]) * 0.001
+	var contact := mat(Color(0.75, 0.75, 0.78), 0.3)
+	contact.metallic = 0.9
+	var dark := mat(Color(0.05, 0.05, 0.055), 0.9)
+	var made := 0
+	for m: Node3D in markers:
+		if m == null:
+			continue
+		CellSlots.on(host).build(m)
+		made += 1
+		var along := m.transform.basis.z.normalized()
+		for e: float in [-1.0, 1.0]:
+			box(prim, "Contact", Vector3(0.006, 0.006, 0.0008), m.transform.origin + along * (cell.y * 0.5 + 0.0012) * e,
+				contact, Basis.looking_at(along, Vector3.UP))
+	# The well over the opening: its ceiling above the cells and its four walls.
+	var floor_y := cover_at.y - cover_size.y * 0.5
+	var h := well_top - floor_y
+	var w := cover_size.x + 0.001
+	var d := cover_size.z + 0.001
+	box(prim, "WellTop", Vector3(w, 0.0008, d), Vector3(cover_at.x, well_top, cover_at.z), dark)
+	for s: float in [-1.0, 1.0]:
+		box(prim, "WellSide", Vector3(0.0008, h, d), Vector3(cover_at.x + s * w * 0.5, floor_y + h * 0.5, cover_at.z), dark)
+		box(prim, "WellEnd", Vector3(w, h, 0.0008), Vector3(cover_at.x, floor_y + h * 0.5, cover_at.z + s * d * 0.5), dark)
+	var seat := Transform3D(Basis(Vector3.RIGHT, Vector3.DOWN, Vector3.RIGHT.cross(Vector3.DOWN)), cover_at)
+	var zone := CoverSlots.on(host).build(socket, host, seat, cover_size)
+	var fit := BatteryBay._reachable.bind(shell)
+	zone.has_picked_up.connect(fit)
+	if zone.picked_up_object != null:
+		fit.call(zone.picked_up_object)
+	return made
 
 
 ## The collision box for a mesh row, as a direct child of `body` (a CollisionObject3D

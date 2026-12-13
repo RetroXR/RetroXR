@@ -5,7 +5,11 @@
 ## picture is the check.
 ##
 ##   "$godot" --path RetroXR --resolution 1280x720 --position 20,20 \
-##       res://DevTools/models/rob_render_probe.tscn -- --out=<dir> [--mod]
+##       res://DevTools/models/rob_render_probe.tscn -- --out=<dir> [--mod] [--details]
+##
+## --details instead: R.O.B. raised with its battery cover off and four AA in, seen
+## from below; the spinner's D bay the same way; the coiled cord at the top and the
+## bottom lift stop; the head tilted up and down; the OFF/ON slide on the back.
 extends Node3D
 
 const ROB_SCENE := preload("res://Scenes/Objects/peripherals/rob/nes_rob.tscn")
@@ -13,6 +17,7 @@ const ROB_SCENE := preload("res://Scenes/Objects/peripherals/rob/nes_rob.tscn")
 var _out := ""
 var _mod := false
 var _cam: Camera3D = null
+var _details := false
 
 
 func _ready() -> void:
@@ -21,6 +26,8 @@ func _ready() -> void:
 			_out = a.substr(6).replace("\\", "/")
 		elif a == "--mod":
 			_mod = true
+		elif a == "--details":
+			_details = true
 	get_tree().create_timer(120.0).timeout.connect(func() -> void: get_tree().quit(1))
 	if _out.is_empty():
 		print("[robrender] need --out=")
@@ -33,7 +40,10 @@ func _ready() -> void:
 		print("[robrender] FAIL: xenu.rob did not mount")
 		get_tree().quit(1)
 		return
-	await _run()
+	if _details:
+		await _run_details()
+	else:
+		await _run()
 	get_tree().quit(0)
 
 
@@ -106,6 +116,84 @@ func _run() -> void:
 	await _shot("%s_hands" % tag, Vector3(-0.18, 0.22, -0.05), rob.hold_xform().origin)
 	await _shot("%s_both" % tag, Vector3(0.3, 0.55, 0.95), Vector3(0.3, 0.08, 0.0))
 	print("[robrender] stills in %s" % _out)
+
+
+func _stage() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.20, 0.21, 0.23)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.7, 0.7, 0.72)
+	e.ambient_light_energy = 0.8
+	env.environment = e
+	add_child(env)
+	for r: Vector3 in [Vector3(-50, 35, 0), Vector3(40, -140, 0), Vector3(60, 0, 0)]:
+		var l := DirectionalLight3D.new()
+		l.rotation = Vector3(deg_to_rad(r.x), deg_to_rad(r.y), 0)
+		l.light_energy = 0.8 if r.x < 0 else 0.45
+		add_child(l)
+	_cam = Camera3D.new()
+	_cam.fov = 40
+	add_child(_cam)
+	_cam.current = true
+
+
+func _run_details() -> void:
+	_stage()
+	var tag := "mod" if _mod else "prim"
+	var rob := ROB_SCENE.instantiate() as NesRob
+	add_child(rob)
+	rob.add_to_group("spawned")
+	rob.freeze = true
+	rob.global_position = Vector3(0, 0.6, 0)
+	var spinner := RobSets.make("rob_gyro_spinner", {})
+	add_child(spinner)
+	spinner.add_to_group("spawned")
+	spinner.freeze = true
+	spinner.global_position = Vector3(0.4, 0.6, 0)
+	await _frames(6)
+	BatteryBay.fill(rob)
+	BatteryBay.fill(spinner)
+	await _frames(6)
+	# The covers off, set aside.
+	for host: Node in [rob, spinner]:
+		var slots := CoverSlots.of(host)
+		for sock: String in slots.covers():
+			var zone := slots.slot(sock)
+			var cover := zone.picked_up_object as Node3D
+			zone.drop_object()
+			if cover is RigidBody3D:
+				(cover as RigidBody3D).freeze = true
+				cover.global_position = (host as Node3D).global_position + Vector3(0, -0.15, 0.25)
+	for n: Node in get_tree().get_nodes_in_group("spawned"):
+		if n is RigidBody3D:
+			(n as RigidBody3D).freeze = true
+	await _frames(6)
+	await _shot("%s_bay_aa" % tag, Vector3(0.10, 0.36, 0.12), Vector3(0, 0.6, -0.006))
+	await _shot("%s_bay_d" % tag, Vector3(0.48, 0.42, 0.10), Vector3(0.4, 0.6, -0.0146))
+	# The cord, from behind and to the side, at the top stop and the bottom one.
+	rob.global_position = Vector3(0, 0, 0)
+	spinner.global_position = Vector3(2, 0, 0)
+	await _frames(4)
+	await _shot("%s_cord_top" % tag, Vector3(0.30, 0.20, -0.36), Vector3(0, 0.10, -0.04))
+	rob.drive.set_pose(2, 5, true, false)
+	rob._apply_pose()
+	await _shot("%s_cord_bottom" % tag, Vector3(0.30, 0.20, -0.36), Vector3(0, 0.08, -0.04))
+	rob.drive.set_pose(0, 2, true, false)
+	rob._apply_pose()
+	await _shot("%s_cord_turned" % tag, Vector3(0.30, 0.20, -0.36), Vector3(0, 0.10, -0.02))
+	# The head tilted down and up, side on; the slide on the back.
+	rob.drive.set_pose(2, 0, true, false)
+	rob._apply_pose()
+	var tilt := rob.rig("HeadPivot").get_node("TiltGrab") as VRHinge
+	for deg: float in [22.5, -22.5]:
+		tilt.set_rotation_deg_no_signal(deg)
+		await _shot("%s_head_%s" % [tag, "down" if deg > 0 else "up"], Vector3(0.36, 0.24, 0.02), Vector3(0, 0.21, 0.0))
+	tilt.set_rotation_deg_no_signal(0.0)
+	rob.switch_slider().set_value(1.0)
+	await _shot("%s_switch" % tag, Vector3(-0.10, 0.12, -0.20), Vector3(-0.024, 0.042, -0.07))
+	print("[robrender] detail stills in %s" % _out)
 
 
 func _frames(n: int) -> void:

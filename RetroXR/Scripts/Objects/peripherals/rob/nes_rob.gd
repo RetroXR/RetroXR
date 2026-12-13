@@ -119,6 +119,7 @@ func _build() -> void:
 	for side: String in ["l", "r"]:
 		_build_arm(side, arms, band, black)
 	_build_led()
+	_build_cord()
 	_build_switch(black)
 	_build_tilt()
 	_build_bay(shell)
@@ -157,8 +158,13 @@ func _build_base(base: Node3D, shell: Material, band: Material, black: Material)
 	var inset := PackedVector2Array()
 	for p: Vector2 in octagon:
 		inset.append(p * (1.0 - 0.0008 / maxf(p.length(), 0.001)))
-	RobPrim.prism(base, "Band", inset, 0.0025, 0.012, band)
-	RobPrim.prism(base, "Walls", octagon, 0.012, 0.0385, shell)
+	RobPrim.prism(base, "Band", inset, 0.0025, 0.012, band, false)
+	RobPrim.prism(base, "Walls", octagon, 0.012, 0.0385, shell, false)
+	# The underside, open over the battery bay (the model's BatteryCover's footprint).
+	var cover := RobPrim.aabb_of(RobGeometry.ROB, "BatteryCover")
+	var bay_at := RobPrim.rest_xform(RobGeometry.ROB, "BatteryCoverPivot").origin
+	RobPrim.floor_with_hole(base, "Underside", inset, 0.0025,
+		Rect2(bay_at.x + cover.position.x - 0.0005, bay_at.z + cover.position.z - 0.0005, cover.size.x + 0.001, cover.size.z + 0.001), band)
 	# The front block (slot 3's bay is in it), standing forward of the octagon.
 	RobPrim.box(base, "FrontBlock", Vector3(0.081, 0.043, 0.0127), Vector3(0.0, 0.024, 0.0715), shell)
 	RobPrim.box(base, "RearBlock", Vector3(0.081, 0.007, 0.038), Vector3(0.0, 0.042, -0.058), shell)
@@ -251,6 +257,117 @@ func _build_arm(side: String, arms: Material, link: Material, black: Material) -
 	RobPrim.box_aabb(hand, "Block", RobPrim.aabb_of(RobGeometry.ROB, "Hand%s" % tag), black)
 
 
+# ── The coiled cord ────────────────────────────────────────────────────────────
+# The body's motors and the head's sensor are wired to the base by a coiled cord
+# outside, from a boot in the back of the shoulder block to a grommet low in the
+# base's back (MEASUREMENTS.md `cord`; the model leaves the cord out and marks its
+# two cut ends, CordExitBody and CordExitBase, each leaving along its -Z). It is
+# drawn here for both bodies, a coil of fixed turns along a sagging curve between
+# the ends, rebuilt whenever the body moves: it stretches as the shoulders rise and
+# swings round as the body turns. ESTIMATES: the coil's size and number of turns
+# (photographs only), and how far it sags.
+
+const CORD_TURNS := 22
+const CORD_COIL_R := 0.0035
+const CORD_WIRE_R := 0.0009
+const CORD_SIDES := 5
+const CORD_STEPS_PER_TURN := 10
+const CORD_SAG := 0.02
+
+var _cord: MeshInstance3D = null
+var _cord_key := Vector3.INF
+
+
+func _build_cord() -> void:
+	_cord = MeshInstance3D.new()
+	_cord.name = "CoilCord"
+	_cord.mesh = ArrayMesh.new()
+	_cord.material_override = RobPrim.mat(RobPrim.RUBBER, 0.6)
+	add_child(_cord)
+	# The stand-in's two strain reliefs (the model draws its own): the boot out of
+	# the shoulder block's back, the squared grommet in the base's back.
+	var rubber := RobPrim.mat(RobPrim.RUBBER, 0.85)
+	var along_z := Basis(Vector3.RIGHT, PI * 0.5)
+	var body_exit := RobPrim.rest_xform(RobGeometry.ROB, "CordExitBody").origin - RobPrim.rest_xform(RobGeometry.ROB, "LiftPivot").origin
+	RobPrim.cyl(rig("Body"), "CordBoot", 0.0042, 0.0042, 0.007, Transform3D(along_z, body_exit + Vector3(0, 0, 0.0035)), rubber, 12)
+	var base_exit := RobPrim.rest_xform(RobGeometry.ROB, "CordExitBase").origin
+	RobPrim.box(rig("Base"), "CordGrommet", Vector3(0.008, 0.017, 0.0015), base_exit + Vector3(0, 0.0005, 0.0001), rubber)
+
+
+## The cord's two ends in the robot's frame, each with the way the cord leaves it.
+func cord_ends() -> Array:
+	var inv := global_transform.affine_inverse()
+	var a := inv * rig("CordExitBody").global_transform
+	var b := inv * rig("CordExitBase").global_transform
+	return [a.origin, -a.basis.z.normalized(), b.origin, -b.basis.z.normalized()]
+
+
+func _update_cord() -> void:
+	if _cord == null or rig("CordExitBody") == null:
+		return
+	var ends := cord_ends()
+	var p0: Vector3 = ends[0]
+	var p3: Vector3 = ends[2]
+	var key := p0 * 1000.0 + p3
+	if key.is_equal_approx(_cord_key):
+		return
+	_cord_key = key
+	var reach := maxf(p0.distance_to(p3) * 0.35, 0.02)
+	var p1: Vector3 = p0 + (ends[1] as Vector3) * reach + Vector3.DOWN * CORD_SAG
+	var p2: Vector3 = p3 + (ends[3] as Vector3) * reach + Vector3.DOWN * CORD_SAG * 0.5
+	var n := CORD_TURNS * CORD_STEPS_PER_TURN
+	# The coil's centre line, and a frame along it carried by parallel transport.
+	var centre := PackedVector3Array()
+	for i in n + 1:
+		var t := float(i) / n
+		var u := 1.0 - t
+		centre.append(p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t)
+	var tangent := (centre[1] - centre[0]).normalized()
+	var normal := tangent.cross(Vector3.UP)
+	if normal.length_squared() < 1e-6:
+		normal = tangent.cross(Vector3.RIGHT)
+	normal = normal.normalized()
+	var helix := PackedVector3Array()
+	for i in n + 1:
+		var next_t := (centre[mini(i + 1, n)] - centre[maxi(i - 1, 0)]).normalized()
+		normal = (normal - next_t * normal.dot(next_t)).normalized()
+		var binormal := next_t.cross(normal)
+		var a := TAU * CORD_TURNS * float(i) / n
+		helix.append(centre[i] + (normal * cos(a) + binormal * sin(a)) * CORD_COIL_R)
+	# The wire: a thin tube along the helix.
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var ring_n := (helix[1] - helix[0]).normalized().cross(Vector3.UP).normalized()
+	for i in helix.size():
+		var tan := (helix[mini(i + 1, n)] - helix[maxi(i - 1, 0)]).normalized()
+		ring_n = (ring_n - tan * ring_n.dot(tan))
+		if ring_n.length_squared() < 1e-8:
+			ring_n = tan.cross(Vector3.RIGHT)
+		ring_n = ring_n.normalized()
+		var ring_b := tan.cross(ring_n)
+		for k in CORD_SIDES:
+			var a := TAU * k / CORD_SIDES
+			var off := ring_n * cos(a) + ring_b * sin(a)
+			verts.append(helix[i] + off * CORD_WIRE_R)
+			norms.append(off)
+	for i in helix.size() - 1:
+		for k in CORD_SIDES:
+			var a0 := i * CORD_SIDES + k
+			var a1 := i * CORD_SIDES + (k + 1) % CORD_SIDES
+			var b0 := a0 + CORD_SIDES
+			var b1 := a1 + CORD_SIDES
+			idx.append_array([a0, b0, a1, a1, b0, b1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := _cord.mesh as ArrayMesh
+	mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+
 ## The LED's light: a red glow over the dome, shown only while lit (the model's own
 ## dome stays where it is under it, unlit).
 func _build_led() -> void:
@@ -311,16 +428,18 @@ func _build_tilt() -> void:
 	_tilt = hinge
 
 
-## Four AA under the base (MEASUREMENTS.md `battery`): a stand-in block inside the
-## walls takes BatteryBay's pocket and cover. The real cells lie in two rows of two
-## across the robot; here four side by side front to back (a stand-in's
-## simplification, as the Super Scope's).
-func _build_bay(shell: Material) -> void:
-	var block := RobPrim.box(rig("Base"), "BayBlock", Vector3(0.081, 0.0286, 0.060),
-		Vector3(0.0, 0.0024 + 0.0143, -0.006), shell)
-	var aabb := block.transform * block.get_aabb()
-	var seats := BatteryBay.build(self, aabb, {"size": "AA", "count": 4, "along": "z", "at": [0.0, 0.0]},
-		"nes_rob_battery_cover", RobPrim.color(variant, "band"), block)
+## Four AA under the base (MEASUREMENTS.md `battery`): two rows of two end to end,
+## + ends alternating, on the model's own seats (BatteryAA1-4), under a cover the
+## model's size where the model has it (BatteryCoverPivot), the outer face flush
+## with the underside.
+func _build_bay(_shell: Material) -> void:
+	var cover := RobPrim.aabb_of(RobGeometry.ROB, "BatteryCover")
+	var pivot := RobPrim.rest_xform(RobGeometry.ROB, "BatteryCoverPivot").origin
+	var markers: Array = []
+	for n in range(1, 5):
+		markers.append(rig("BatteryAA%d" % n))
+	var seats := RobPrim.build_bay(self, markers, "AA", pivot + cover.get_center(), cover.size,
+		"nes_rob_battery_cover", RobPrim.color(variant, "band"), rig("Base"), 0.0205)
 	_supply = PowerInput.on(self)
 	_supply.label = "R.O.B. (%s)" % name
 	_supply.power_changed.connect(func(live: bool) -> void:
@@ -466,6 +585,7 @@ func _apply_pose() -> void:
 		rig("ArmBar%sPivot" % side[0]).rotation = Vector3(0, s * a, 0)
 		rig("ArmLink%sPivot" % side[0]).rotation = Vector3(0, s * a, 0)
 		rig("Hand%sPivot" % side[0]).rotation = Vector3(0, -s * a, 0)
+	_update_cord()
 
 
 # ── Hands ──────────────────────────────────────────────────────────────────────

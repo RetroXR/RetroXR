@@ -80,6 +80,17 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
 - **The tray presses the pad it holds**: any NES or Famicom pad let go standing near `ControllerAnchor` stands in
   the rail; `AnimatedController.set_external_buttons(source, mask)` ORs the caps' A/B into the pad's own
   `_send_joypad`, so it goes through the pad's port filter, `netplay_route` and cap animation as a thumb does.
+- **The cells are on the models' own seats**: R.O.B.'s four AA on `BatteryAA1-4` (two rows of two end to end, +
+  ends alternating, the game's seat convention, which the model follows), under a `CoverSlots` cover the model's
+  `BatteryCover` size at `BatteryCoverPivot`, flush with an underside left open over it (`RobPrim.floor_with_hole`,
+  a dark well inside); the spinner's D on `BatteryD1` under its door at `BatteryDoorPivot`, its body cut by
+  `BatteryBay.pocketed_box` (`RobPrim.build_bay`). The xenu.rob mod draws neither model cover: the game's are the
+  ones a hand takes off. With power simulation on, an empty bay is a dead supply (a room with no wall outlet powers
+  everything anyway, `MainsPower.room_has_mains`).
+- **The coiled cord** (the model leaves it out, marking `CordExitBody` on the shoulder block's back and
+  `CordExitBase` at the base's grommet, each leaving along its -Z) is drawn by `NesRob` for both bodies: 22 turns
+  along a sagging curve between the two ends, rebuilt when the body moves, so it stretches as the shoulders rise and
+  swings round as the body turns. Coil size, turns and sag are ESTIMATES.
 - **`RobGyro`**: spun to 2000 rpm on a running spinner (800 rpm/s), runs down 22 rpm/s, topples off a cap below
   600 rpm (ESTIMATES: about a minute on the cap). Shown turning at most 3 rev/s.
 - **Saves**: `nes_rob` (variant, turn, lift, arms, LED) and one row for the piece family (`rob_hand` side and kind,
@@ -105,16 +116,19 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (148 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (165 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
-  onto it), `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
+  onto it), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
+  grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
+  `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
   left on the turntable each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
 - `DevTools/room/rob_game_probe` (windowed, real fceumm on a real set, `--game=gyromite|stackup`, `--mod`,
   `--leg=off` the control): Gyromite's DIRECT mode drives the robot through the gyro cycle and A reaches port 2;
   Stack-Up's DIRECT panel, walked by Hector, moves red then white off the stack onto tray 4. `DevTools/models/rob_render_probe`
-  (stills, `--mod`).
+  (stills, `--mod`; `--details`: the bays open
+  with cells in, the cord at the top and bottom stops, the head tilted, the switch).
 
 ## Traps met
 

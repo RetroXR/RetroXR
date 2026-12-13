@@ -57,10 +57,21 @@ func _build_primitive() -> void:
 	var light := RobPrim.mat(RobPrim.color(variant, "light"), 0.5)
 	var lower := RobPrim.mat(RobPrim.color(variant, "dark"), 0.55)
 	var a := RobPrim.aabb_of(rows(), "Spinner")
-	var body := RobPrim.box(holder, "Body", Vector3(a.size.x, a.size.y - 0.015, a.size.z),
-		Vector3(a.get_center().x, 0.015 + (a.size.y - 0.015) * 0.5, a.get_center().z), light)
-	var base := RobPrim.box(holder, "Lower", Vector3(a.size.x - 0.001, 0.015, a.size.z - 0.001),
-		Vector3(a.get_center().x, 0.0075, a.get_center().z), lower)
+	# The body, open underneath over the D cell's bay (the model's BatteryDoor), the
+	# dark lower shell a band round its foot.
+	var door := RobPrim.aabb_of(rows(), "BatteryDoor")
+	var door_at := anchor_local("BatteryDoorPivot").origin + door.get_center()
+	var c := a.get_center()
+	var hole := Rect2(door_at.x - door.size.x * 0.5 - c.x - 0.0005, door_at.z - door.size.z * 0.5 - c.z - 0.0005,
+		door.size.x + 0.001, door.size.z + 0.001)
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = BatteryBay.pocketed_box(a.size, [hole] as Array[Rect2], 0.042, light)
+	holder.add_child(body)
+	body.position = c
+	for s: float in [-1.0, 1.0]:
+		RobPrim.box(holder, "Lower", Vector3(a.size.x + 0.0006, 0.015, 0.0004), Vector3(c.x, 0.0075, c.z + s * (a.size.z * 0.5 + 0.0002)), lower)
+		RobPrim.box(holder, "Lower", Vector3(0.0004, 0.015, a.size.z + 0.0006), Vector3(c.x + s * (a.size.x * 0.5 + 0.0002), 0.0075, c.z), lower)
 	# The spindle on top, its cup's black rubber rim.
 	var top := rig("Top")
 	RobPrim.cyl(top, "Spindle", 0.0132, 0.0132, 0.024, Transform3D(Basis.IDENTITY, Vector3(0, 0.012, 0)), lower)
@@ -73,8 +84,8 @@ func _build_primitive() -> void:
 		0.010, 0.008, 0.032, light)
 	RobPrim.box(holder, "Key", Vector3(0.0117, 0.018, 0.004), key.origin + key.basis * Vector3(0, -0.01, -0.002), light, key.basis)
 	_build_switch()
-	var seats := BatteryBay.build(self, body.transform * body.get_aabb(), {"size": "D", "count": 1, "along": "x",
-		"at": [0.0, -0.15]}, "rob_spinner_battery_door", RobPrim.color(variant, "dark"), body)
+	var seats := RobPrim.build_bay(self, [rig("BatteryD1")], "D", door_at, door.size,
+		"rob_spinner_battery_door", RobPrim.color(variant, "dark"), holder, 0.041)
 	_supply = PowerInput.on(self)
 	_supply.label = "Gyro Spinner (%s)" % name
 	print("[ROB] %s: %d D seat" % [name, seats])
@@ -84,7 +95,6 @@ func _build_primitive() -> void:
 		shape.size = a.size
 		col.shape = shape
 		col.position = a.get_center()
-	base.name = "Lower"
 
 
 func _build_switch() -> void:

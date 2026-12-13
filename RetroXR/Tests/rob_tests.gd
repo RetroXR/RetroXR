@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "hand", "key", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "bay", "cord", "hand", "key", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -277,6 +277,18 @@ func _group_rig() -> void:
 	rob._apply_pose()
 	_ok(absf(rob.rig("LiftPivot").global_position.y - (0.1466 - 0.070)) < 0.0005, "rig/the bottom stop is 70 mm down")
 	_ok(rob.rig("HeadPivot").global_position.y > 0.19, "rig/and the head stays on the spine")
+	# The head tilts by hand, 22.5 degrees either way (a VRHinge on the trigger).
+	var tilt := rob.rig("HeadPivot").get_node_or_null("TiltGrab") as VRHinge
+	_ok(tilt != null and tilt.target == rob.rig("HeadPivot") and is_equal_approx(tilt.min_deg, -22.5)
+		and is_equal_approx(tilt.max_deg, 22.5), "rig/the head's tilt is a hinge, 22.5 degrees each way")
+	if tilt != null:
+		tilt.set_rotation_deg_no_signal(22.5)
+		var look := rob.rig("EyesAnchor").global_basis.z.normalized()
+		_ok(absf(rad_to_deg(asin(-look.y)) - 22.5) < 0.5, "rig/tilted 22.5, the eyes look 22.5 down", "%.1f" % rad_to_deg(asin(-look.y)))
+		tilt.set_rotation_deg_no_signal(-22.5)
+		look = rob.rig("EyesAnchor").global_basis.z.normalized()
+		_ok(look.y > 0.35, "rig/tilted the other way, they look up")
+		tilt.set_rotation_deg_no_signal(0.0)
 
 
 # ── reach/ ─────────────────────────────────────────────────────────────────────
@@ -541,6 +553,73 @@ func _group_stack() -> void:
 	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.OPEN])
 	_ok(white != null and white.mode == RobPiece.SEATED and white.host() == red, "stack/set down over tray 4 at lift 4, it stands on the red one")
 	Engine.time_scale = 1.0
+
+
+# ── bay/ cord/ ─────────────────────────────────────────────────────────────────
+
+## Four AA on the model's seats under R.O.B.'s base, one D in the spinner; each
+## supply dead with its bay empty (power simulation on) and live once filled.
+func _group_bay() -> void:
+	AppPrefs.power_simulation = true
+	var rob := _robot()
+	var spinner := _add(RobSets.make("rob_gyro_spinner", {}), Vector3(0.5, 0, 0)) as RobGyroSpinner
+	spinner.freeze = true
+	await _wait(4)
+	var seats: Array = CellSlots.of(rob).seats() if CellSlots.of(rob) != null else []
+	seats.sort()
+	_eq(seats, ["BatteryAA1", "BatteryAA2", "BatteryAA3", "BatteryAA4"], "bay/R.O.B. has four AA seats, the model's")
+	var far := 0.0
+	for n in range(1, 5):
+		var zone := CellSlots.of(rob).slot("BatteryAA%d" % n)
+		far = maxf(far, zone.global_position.distance_to(rob.rig("BatteryAA%d" % n).global_position))
+	_ok(far < 0.001, "bay/each seat where the model has it (two rows of two)", "%.2f mm" % (far * 1000.0))
+	_ok(CoverSlots.of(rob) != null and CoverSlots.of(rob).slot("nes_rob_battery_cover") != null, "bay/under a cover")
+	_ok(not bool(rob.power_input().own_supply()["supplied"]), "bay/with no cells in, its supply is dead")
+	var spin_seats: Array = CellSlots.of(spinner).seats() if CellSlots.of(spinner) != null else []
+	_eq(spin_seats, ["BatteryD1"], "bay/the spinner has one D seat, the model's")
+	_ok(not bool(spinner.power_input().own_supply()["supplied"]), "bay/empty, its supply is dead")
+	# (A room with no wall outlet powers everything anyway, MainsPower.room_has_mains,
+	# so it is the bay's own supply that is asked, as super_scope_tests does.)
+	spinner.switch_slider().set_value(1.0)
+	BatteryBay.fill(rob)
+	BatteryBay.fill(spinner)
+	for i in 20:
+		await get_tree().process_frame
+	_ok(bool(rob.power_input().own_supply()["supplied"]), "bay/four AA in, R.O.B. has power")
+	_ok(bool(spinner.power_input().own_supply()["supplied"]) and spinner.is_spinning(), "bay/a D cell in, the spinner has power and spins")
+	for n: Node in get_tree().get_nodes_in_group("spawned"):
+		if n is Node3D and not _spawned.has(n) and n.get_parent() == self:
+			_spawned.append(n)
+	AppPrefs.power_simulation = false
+
+
+## The coiled cord between the shoulder block's boot and the base's grommet: it
+## starts and ends at the model's two cord ends and stretches as the body rises.
+func _group_cord() -> void:
+	var rob := _robot()
+	await _wait(2)
+	var cord := rob.get_node_or_null("CoilCord") as MeshInstance3D
+	_ok(cord != null and cord.mesh != null and cord.mesh.get_surface_count() == 1, "cord/a coiled cord is drawn")
+	if cord == null or cord.mesh.get_surface_count() == 0:
+		return
+	var verts: PackedVector3Array = cord.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var ends := rob.cord_ends()
+	var gap := NesRob.CORD_COIL_R + NesRob.CORD_WIRE_R + 0.0005
+	_ok(verts[0].distance_to(ends[0]) < gap and verts[verts.size() - 1].distance_to(ends[2]) < gap,
+		"cord/from the body's boot to the base's grommet")
+	var low := INF
+	for v in verts:
+		low = minf(low, v.y)
+	_ok(low > 0.0, "cord/it stays above the table")
+	rob.drive.set_pose(2, 5, true, false)
+	rob._apply_pose()
+	var verts2: PackedVector3Array = cord.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_ok(verts2[0].distance_to(rob.cord_ends()[0]) < gap, "cord/the body lowered, its end follows the boot")
+	_ok(verts2[0].y < verts[0].y - 0.06, "cord/70 mm lower")
+	rob.drive.set_pose(0, 0, true, false)
+	rob._apply_pose()
+	var verts3: PackedVector3Array = cord.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_ok(verts3[0].distance_to(rob.cord_ends()[0]) < gap and verts3[0].x > 0.03, "cord/the body turned to slot 5 (-124.7), its back and the cord swing round to +X")
 
 
 # ── hand/ key/ ─────────────────────────────────────────────────────────────────
