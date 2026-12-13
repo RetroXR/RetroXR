@@ -72,7 +72,8 @@ func _ready() -> void:
 
 ## Desktop reticle / VR laser taps on the glass.
 func pointer_event(event: XRToolsPointerEvent) -> void:
-	if TouchLift.held():
+	var hovers := TouchFeel.pointer_hovers(host, null)
+	if hovers and TouchLift.held():
 		_lift_touch_pointer()
 		return
 	match event.event_type:
@@ -84,6 +85,8 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 			if _pointer_down:
 				_touch_pointer_last = event.position
 				_send_touch(event.position, true)
+			elif hovers:
+				_send_touch(event.position, false)   # over the glass, nothing pressed (TouchFeel.POINTER_HOVER)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _pointer_down:
 				_pointer_down = false
@@ -105,7 +108,7 @@ func _lift_touch_pointer() -> void:
 ## you last actually were instead of the clamped border.
 func _process(delta: float) -> void:
 	if _pointer_down:
-		if TouchLift.held():
+		if TouchLift.held() and TouchFeel.pointer_hovers(host, null):
 			_lift_touch_pointer()   # Alt with the button held still: no pointer event comes
 		return
 	# The machine's touch feel (its System tab), read each frame so a slider moved

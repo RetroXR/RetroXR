@@ -101,8 +101,9 @@ var _page_pulse := false
 ## The pad: a HandheldTouchPad whose touch is also the pen pressing. The real pad tracks the pen OVER it as a mouse
 ## does, and the pen's tip is a button pushed down on it: a game highlights what the cursor is on and takes the
 ## press there. Touch alone (the cursor arriving with the press, in one frame) left Sonic's Gameworld's title
-## options unclickable, so a tip HOVERING over the pad (within HOVER, fingertip or the pen) and a laser or reticle
-## over it without its button move the cursor with the pen up; touching it, or the pointer's button, presses.
+## options unclickable, so a tip HOVERING over the pad (within HOVER, fingertip or the pen) moves the cursor with
+## the pen up and touching it presses; the reticle and laser do the same through the machine's desktop pointer,
+## which is HOVER here by default (desktop_pointer_hovers, TouchFeel.POINTER_*; the System tab can change it).
 class PicoPad extends HandheldTouchPad:
 	## How far above the pad a tip still moves the cursor, metres. Not measured on the real pad.
 	const HOVER := 0.04
@@ -114,15 +115,6 @@ class PicoPad extends HandheldTouchPad:
 		super(idx, p, pressed)
 		if on_press.is_valid():
 			on_press.call(pressed)
-
-	func pointer_event(event: XRToolsPointerEvent) -> void:
-		if TouchLift.held():
-			super(event)   # lifted: the pen up and the cursor left where it is
-			return
-		if event.event_type == XRToolsPointerEvent.Type.MOVED and not _pointer_down:
-			send_local(index, clamped_local(event.position), false)
-			return
-		super(event)
 
 	func process_fingertips(delta: float) -> void:
 		super(delta)
@@ -149,6 +141,16 @@ class PicoPad extends HandheldTouchPad:
 			_hover_ctrl = best
 		if best != null:
 			send_local(index, clamped_local(PokeTip.tip_of(best)), false)
+
+
+## The reticle over the pad moves the cursor and a click presses (TouchFeel.pointer_hovers), unless the System tab says not.
+func desktop_pointer_hovers() -> bool:
+	return true
+
+
+## The pad's touch distances, which also put the Touch Screen section on the System tab (TouchFeel).
+func touch_screen_defaults_mm() -> Vector2:
+	return _pad.defaults_mm() if _pad != null else Vector2(10.0, 16.0)
 
 
 func brings_own_body() -> bool:

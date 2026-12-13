@@ -93,6 +93,17 @@ func _test_each_screen_keeps_its_own_distances() -> void:
 		"defaults/a DS's bottom screen: touch 10 mm, lift-off 16 mm, as it always was",
 		str(TouchFeel.defaults_mm(ds)))
 	_ok(not TouchFeel.has_touch_screen(snes), "defaults/a Super NES has no touch screen")
+	# The desktop pointer: a DS and the GamePad touch only while clicked, as they always did; the Pico's pad hovers.
+	var pico := await _console("sega_pico")
+	_ok(not TouchFeel.pointer_hovers(ds) and not TouchFeel.pointer_hovers(wiiu),
+		"defaults/a DS's and a Wii U's desktop pointer touches only while clicked")
+	_ok(TouchFeel.pointer_hovers(pico) and TouchFeel.has_touch_screen(pico),
+		"defaults/the Pico's hovers, and its pad has a Touch Screen section", str(TouchFeel.defaults_mm(pico)))
+	TouchFeel.set_pointer_mode(ds, TouchFeel.POINTER_HOVER)
+	TouchFeel.set_pointer_mode(pico, TouchFeel.POINTER_CLICK)
+	_ok(TouchFeel.pointer_hovers(ds) and not TouchFeel.pointer_hovers(pico), "defaults/the machine's own setting wins either way")
+	TouchFeel.reset(ds)
+	TouchFeel.reset(pico)
 	# Unset, a screen reads its own; set, the machine's, on any screen of that machine.
 	_ok(TouchFeel.distances_m(ds, Vector2(10.0, 16.0)).is_equal_approx(Vector2(0.010, 0.016)),
 		"defaults/unset, the screen's own distances", str(TouchFeel.distances_m(ds, Vector2(10.0, 16.0))))
@@ -144,7 +155,13 @@ func _test_the_system_tab_sets_the_feel() -> void:
 		"panel/the haptic slider at 0 turns it off", "%s %s" % [wiiu.touch_haptic, rows._haptic_val.text])
 	rows._haptic.value = 60.0
 	_ok(is_equal_approx(wiiu.touch_haptic, 0.6), "panel/and sets its strength", str(wiiu.touch_haptic))
+	_ok(not rows._hover.button_pressed, "panel/the desktop pointer switch starts off on a Wii U")
+	rows._hover.button_pressed = true
+	_ok(wiiu.desktop_pointer == TouchFeel.POINTER_HOVER and TouchFeel.pointer_hovers(wiiu),
+		"panel/switched on, its desktop pointer hovers", str(wiiu.desktop_pointer))
 	rows._on_reset()
+	_ok(wiiu.desktop_pointer == TouchFeel.POINTER_DEFAULT and not rows._hover.button_pressed,
+		"panel/Screen's own feel puts the pointer back too", str(wiiu.desktop_pointer))
 	_ok(wiiu.touch_mm < 0.0 and wiiu.lift_mm < 0.0
 		and is_equal_approx(wiiu.touch_haptic, TouchFeel.HAPTIC_DEFAULT)
 		and is_equal_approx(rows._touch.value, 8.0),
@@ -192,9 +209,11 @@ func _test_the_room_keeps_the_feel() -> void:
 	var ds := await _console("nds")
 	var sp := ScenePersistence.new()
 	var plain: Dictionary = sp.serialize_node(ds, 1, {})
-	_ok(not plain.has("touch_mm") and not plain.has("lift_mm") and not plain.has("touch_haptic"),
+	_ok(not plain.has("touch_mm") and not plain.has("lift_mm") and not plain.has("touch_haptic")
+		and not plain.has("desktop_pointer"),
 		"save/a machine left on its screen's own feel writes nothing new")
 	TouchFeel.apply(ds, 5.0, 22.0, 0.45, true)
+	TouchFeel.set_pointer_mode(ds, TouchFeel.POINTER_HOVER)
 	var rec: Dictionary = sp.serialize_node(ds, 1, {})
 	_ok(is_equal_approx(float(rec.get("touch_mm", -1)), 5.0)
 		and is_equal_approx(float(rec.get("lift_mm", -1)), 22.0)
@@ -204,8 +223,8 @@ func _test_the_room_keeps_the_feel() -> void:
 	_ok(back != null, "save/the machine is rebuilt")
 	if back != null:
 		_ok(is_equal_approx(back.touch_mm, 5.0) and is_equal_approx(back.lift_mm, 22.0)
-			and is_equal_approx(back.touch_haptic, 0.45),
-			"save/with its feel", "%s / %s / %s" % [back.touch_mm, back.lift_mm, back.touch_haptic])
+			and is_equal_approx(back.touch_haptic, 0.45) and back.desktop_pointer == TouchFeel.POINTER_HOVER,
+			"save/with its feel and its desktop pointer", "%s / %s / %s" % [back.touch_mm, back.lift_mm, back.touch_haptic])
 		back.free()
 	# A hand-edited save with lift-off inside touch comes back ordered.
 	rec["touch_mm"] = 18.0

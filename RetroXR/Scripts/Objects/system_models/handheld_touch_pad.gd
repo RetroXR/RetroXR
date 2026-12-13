@@ -65,7 +65,8 @@ func defaults_mm() -> Vector2:
 ## Desktop reticle / VR laser events, through InteractionResolver (which finds
 ## the nearest node up the tree with a pointer_event; this one).
 func pointer_event(event: XRToolsPointerEvent) -> void:
-	if TouchLift.held():
+	var hovers := TouchFeel.pointer_hovers(host, model)
+	if hovers and TouchLift.held():
 		lift_pointer()
 		return
 	match event.event_type:
@@ -78,6 +79,9 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 			if _pointer_down:
 				_pointer_last = _local_of(event.position)
 				_send_world(event.position, true)
+			elif hovers:
+				# Over the glass with nothing pressed: the cursor follows (TouchFeel.POINTER_HOVER).
+				send_local(index, clamped_local(event.position), false)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _pointer_down:
 				_pointer_down = false
@@ -89,7 +93,7 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 ## this every frame. A hand holding the device is passed over.
 func process_fingertips(delta: float) -> void:
 	if _pointer_down:
-		if TouchLift.held():
+		if TouchLift.held() and TouchFeel.pointer_hovers(host, model):
 			lift_pointer()   # Alt with the button held still: no pointer event comes
 		return
 	var d := TouchFeel.distances_m(host, defaults_mm())

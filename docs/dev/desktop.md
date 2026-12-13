@@ -126,6 +126,11 @@ reticle pass over every touch surface without touching it (`HandheldTouchPad`, t
 `TVTouchSurface`): a press is not taken, a touch already down lets go where it LAST was, and the Pico's cursor stops
 following. It stays up until the next press. `pico_tests pad/`.
 
+That and the HOVER (the reticle moving the cursor with nothing pressed) are per machine: the System tab's Touch
+Screen section has **Desktop pointer hovers** (`RetroSystem.desktop_pointer`, `TouchFeel.POINTER_*`, saved once set,
+reset by "Screen's own feel"). Off is the old behaviour (touch only while clicked, Alt does nothing), the default for
+the DS, 3DS, Wii U GamePad and Vita; the Pico's model hovers by default (`desktop_pointer_hovers`). `touch_feel_tests`.
+
 The shader draws a yaw-aligned bounding footprint below the visible object, with
 antialiased cyan edges, bright corner brackets, faint fill and a slight shimmer.
 A centered arrow points toward the landing pose's authored front (+Z). Its strokes

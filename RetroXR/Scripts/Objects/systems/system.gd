@@ -175,6 +175,8 @@ var attract_override: int = ArcadeAttract.OVERRIDE_FOLLOW
 var touch_mm: float = -1.0
 var lift_mm: float = -1.0
 var touch_haptic: float = TouchFeel.HAPTIC_DEFAULT
+## How the desktop reticle meets its touch screen (TouchFeel.POINTER_*): -1 the model's own. Saved only once set.
+var desktop_pointer: int = TouchFeel.POINTER_DEFAULT
 ## True while it is on and only SHOWING its game: no core is running, `is_powered_on` stays false.
 var attracting: bool = false
 ## True while the core running is one an attract started: nobody at the cabinet for ArcadeAttract.IDLE_SECONDS

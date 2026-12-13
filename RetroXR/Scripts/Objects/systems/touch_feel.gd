@@ -107,4 +107,36 @@ static func reset(sys: Node) -> void:
 	sys.set("touch_mm", -1.0)
 	sys.set("lift_mm", -1.0)
 	sys.set("touch_haptic", HAPTIC_DEFAULT)
+	sys.set("desktop_pointer", POINTER_DEFAULT)
 	print("[Touch] %s: touch feel back to the screen's own" % sys.name)
+
+
+## How the desktop reticle (and a VR laser) meets the screen, the machine's `desktop_pointer`:
+## CLICK touches only while its button is down, as a touch screen always did; HOVER moves the cursor
+## over the glass with nothing pressed and presses on the button, and Alt (TouchLift) lifts it off,
+## as a mouse over the Sega Pico's pad needs. DEFAULT is the model's say (desktop_pointer_hovers),
+## else CLICK. Appended only: the int is saved with the room.
+const POINTER_DEFAULT := -1
+const POINTER_CLICK := 0
+const POINTER_HOVER := 1
+
+
+## True when `host`'s pointer hovers (see POINTER_*). `model` is the screen's model where the caller
+## has it (a stub host in a suite has none), else the host's.
+static func pointer_hovers(host: Object, model: Object = null) -> bool:
+	if host != null and is_instance_valid(host):
+		var mode: Variant = host.get("desktop_pointer")
+		if mode != null and int(mode) >= 0:
+			return int(mode) == POINTER_HOVER
+		if model == null and host.has_method("get_model"):
+			model = host.call("get_model")
+	return model != null and is_instance_valid(model) and model.has_method("desktop_pointer_hovers") \
+		and bool(model.call("desktop_pointer_hovers"))
+
+
+## Set `sys`'s pointer from the System tab. Logged, like the feel.
+static func set_pointer_mode(sys: Node, mode: int) -> void:
+	mode = clampi(mode, POINTER_DEFAULT, POINTER_HOVER)
+	sys.set("desktop_pointer", mode)
+	print("[Touch] %s: desktop pointer %s" % [sys.name, ["the screen's own", "touches while clicked",
+		"hovers, a click presses, Alt lifts"][mode + 1]])

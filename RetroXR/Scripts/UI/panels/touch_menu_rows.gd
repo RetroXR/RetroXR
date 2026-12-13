@@ -1,7 +1,7 @@
 ## TouchMenuRows — the Touch Screen section of a machine's System tab: how close to
 ## the glass a fingertip touches, how far off it lifts, and the touch haptic
-## (TouchFeel). Only on a machine with a touch screen: a DS, a 3DS, a Wii U (its
-## GamePad). Placed after the Power section, built the same way (PowerMenuRows).
+## (TouchFeel), and how the desktop pointer meets it (TouchFeel.POINTER_*). Only on a machine
+## with a touch screen: a DS, a 3DS, a Wii U (its GamePad), a PS Vita, a Sega Pico (its pad). Placed after the Power section, built the same way (PowerMenuRows).
 ##
 ## Lift-off is never closer than touch: raising touch past lift-off carries lift-off
 ## up with it, lowering lift-off under touch carries touch down, and both sliders
@@ -16,6 +16,7 @@ var _lift: HSlider = null
 var _lift_val: Label = null
 var _haptic: HSlider = null
 var _haptic_val: Label = null
+var _hover: VRToggle = null
 ## While the sliders are being set from the machine, so their signals change nothing.
 var _syncing := false
 
@@ -71,6 +72,11 @@ func _build() -> void:
 	_haptic = row[0]
 	_haptic_val = row[1]
 	_haptic.name = "TouchHaptic"
+	_hover = MenuStyle.switch_row(self, "Desktop pointer hovers", false, 18, 56,
+		"On: the reticle moves the cursor over the screen without touching it, a click presses, and "
+		+ "holding Alt lifts it off. Off: it touches only while clicked.")
+	_hover.name = "DesktopPointerHovers"
+	_hover.toggled.connect(_on_hover_toggled)
 	var reset := MenuStyle.row_button("Screen's own feel", 18)
 	reset.name = "TouchDefaults"
 	reset.pressed.connect(_on_reset)
@@ -90,6 +96,7 @@ func refresh() -> void:
 	_touch.value = d.x
 	_lift.value = d.y
 	_haptic.value = roundf(TouchFeel.haptic(_sys) * 100.0)
+	_hover.set_state_no_signal(TouchFeel.pointer_hovers(_sys))
 	_syncing = false
 	_label()
 
@@ -103,6 +110,12 @@ func _on_changed(moved_touch: bool) -> void:
 	_lift.value = pair.y
 	_syncing = false
 	_label()
+
+
+func _on_hover_toggled(on: bool) -> void:
+	if _syncing or not is_instance_valid(_sys):
+		return
+	TouchFeel.set_pointer_mode(_sys, TouchFeel.POINTER_HOVER if on else TouchFeel.POINTER_CLICK)
 
 
 func _on_reset() -> void:

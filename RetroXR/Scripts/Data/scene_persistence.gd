@@ -76,6 +76,8 @@ const _NUMBER_FIELDS := [
 	# A machine's touch screen feel: touch and lift-off distances (mm) and the touch
 	# haptic (0-1) -- see TouchFeel. Absent means the screen's own.
 	"touch_mm", "lift_mm", "touch_haptic",
+	# How the desktop pointer meets that screen (TouchFeel.POINTER_*). Absent means the model's own.
+	"desktop_pointer",
 ]
 const _BOOL_FIELDS := ["video_out", "ignore_gravity", "crt_enabled", "half_pages", "right_to_left", "stuck",
 	"locked", "hardback", "sticks", "cabinet_art", "attract_on",
@@ -3283,6 +3285,8 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 		result["lift_mm"] = sys.lift_mm
 	if not is_equal_approx(sys.touch_haptic, TouchFeel.HAPTIC_DEFAULT):
 		result["touch_haptic"] = sys.touch_haptic
+	if sys.desktop_pointer != TouchFeel.POINTER_DEFAULT:
+		result["desktop_pointer"] = sys.desktop_pointer
 	# A cabinet whose power button is a switch, left ON: it is found on again when the room loads.
 	# Omitted while it is off, so no room without a switched-on cabinet changes.
 	if sys.attract_switched_on():
@@ -4981,6 +4985,8 @@ func _load_system(data: Dictionary) -> Node3D:
 		sys.touch_mm = feel.x if data.has("touch_mm") else -1.0
 		sys.lift_mm = feel.y if data.has("lift_mm") else -1.0
 	sys.touch_haptic = clampf(float(data.get("touch_haptic", TouchFeel.HAPTIC_DEFAULT)), 0.0, 1.0)
+	sys.desktop_pointer = clampi(int(data.get("desktop_pointer", TouchFeel.POINTER_DEFAULT)),
+		TouchFeel.POINTER_DEFAULT, TouchFeel.POINTER_HOVER)
 	if bool(data.get("attract_on", false)):
 		sys.begin_attract_restore()
 	sys.console_memory_id = str(data.get("console_memory", ""))

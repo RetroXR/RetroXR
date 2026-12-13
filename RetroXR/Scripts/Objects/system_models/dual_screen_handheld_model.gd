@@ -581,7 +581,8 @@ func _add_port_label(text: String, x: float) -> void:
 
 ## Desktop reticle / VR laser events forwarded from the TouchScreen Area3D.
 func pointer_event(event: XRToolsPointerEvent) -> void:
-	if TouchLift.held():
+	var hovers := TouchFeel.pointer_hovers(_host, self)
+	if hovers and TouchLift.held():
 		_lift_touch_pointer()
 		return
 	match event.event_type:
@@ -593,6 +594,8 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 			if _touch_pointer_down:
 				_touch_pointer_last = event.position
 				_send_touch(event.position, true)
+			elif hovers:
+				_send_touch(event.position, false)   # over the glass, nothing pressed (TouchFeel.POINTER_HOVER)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _touch_pointer_down:
 				_touch_pointer_down = false
@@ -614,7 +617,7 @@ func _lift_touch_pointer() -> void:
 ## would otherwise lock the touch (streaming a stuck press and blocking the
 ## free hand from poking).
 func _process_fingertip_touch(delta: float) -> void:
-	if _touch_pointer_down and TouchLift.held():
+	if _touch_pointer_down and TouchLift.held() and TouchFeel.pointer_hovers(_host, self):
 		_lift_touch_pointer()   # Alt with the button held still: no pointer event comes
 	if _touch == null or _touch_pointer_down:
 		return

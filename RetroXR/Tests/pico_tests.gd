@@ -37,6 +37,7 @@ class HostStub extends Node3D:
 	var lib := LibStub.new()
 	var touches: Array = []
 	var core := ""
+	var desktop_pointer := -1
 
 	func resolve_core_name() -> String:
 		return core
@@ -137,6 +138,21 @@ func _pad() -> void:
 	Input.action_release(TouchLift.ACTION)
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
 	await _frames()
+	# The System tab set to touch only while clicked (TouchFeel.POINTER_CLICK): the cursor does not follow the reticle
+	# and Alt lifts nothing, as on a DS.
+	_host.desktop_pointer = TouchFeel.POINTER_CLICK
+	var n := _host.touches.size()
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pad, left, right))
+	await _frames()
+	_ok(_host.touches.size() == n, "pad/set to click, a pointer over the pad sends nothing", str(_host.touches.back()))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, left, left))
+	Input.action_press(TouchLift.ACTION)
+	await _frames()
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0, "pad/and Alt does not lift a click", str(lib.mouse))
+	Input.action_release(TouchLift.ACTION)
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, left, left))
+	await _frames()
+	_host.desktop_pointer = TouchFeel.POINTER_DEFAULT
 
 
 func _keys() -> void:
