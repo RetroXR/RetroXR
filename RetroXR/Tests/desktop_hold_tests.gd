@@ -536,10 +536,17 @@ func _touch_tool() -> void:
 			"touch/not pressed, it hovers straight above the point", str(lift))
 	var flipped := DesktopPickup.touch_tool_pose(tip_local, hit, -normal, eye, false)
 	_ok((flipped * tip_local - hit).dot(normal) > 0.0, "touch/a normal given facing away is turned to the eye")
-	# The body stands out of the glass on the eye's side, toward the lower right (not between the eye and the point).
+	# The body stands out of the glass on the eye's side and runs back toward the hand, low on the right of the view
+	# (not between the eye and the point).
 	var body := down.origin - hit
-	_ok(body.dot(normal) > 0.0, "touch/the pen's body is on the eye's side of the glass", str(body))
-	_ok(body.x > 0.0 and body.y < body.dot(normal) * normal.y, "touch/and leans to the lower right of the view", str(body))
+	_ok(body.dot(normal) > 0.1 * body.length(), "touch/the pen's body stands off the glass on the eye's side", str(body))
+	# On screen: from the tip at the crosshair toward the lower right.
+	var tip_eye := eye.affine_inverse() * hit
+	var body_eye := eye.affine_inverse() * down.origin
+	var tip_px := Vector2(tip_eye.x, tip_eye.y) / -tip_eye.z
+	var body_px := Vector2(body_eye.x, body_eye.y) / -body_eye.z
+	_ok(body_px.x > tip_px.x and body_px.y < tip_px.y, "touch/and runs toward the lower right of the view, where the hand is",
+			"tip %s, body %s" % [tip_px, body_px])
 	# What counts as a touch surface.
 	var pad := HandheldTouchPad.new()
 	var plain := Node3D.new()

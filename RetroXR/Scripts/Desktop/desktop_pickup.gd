@@ -100,9 +100,12 @@ const HAND_BLEND_RATE := 6.0
 ## in the same screen-space corner regardless of where the player looks.
 const FPS_SNAP_LOCAL := Transform3D(Basis.IDENTITY, Vector3(0.20, -0.22, -0.45))
 ## A held poking tool over a touch surface (_pose_on_touch_surface): how far its tip stands off the glass while not
-## pressing, and how far it leans toward the lower right of the view (so it does not hide the point).
+## pressing; where the hand holding it is, in the eye's frame (right, up, ahead: low on the right, as the FPS slot), so
+## the tool runs from the point back toward it as a held pen does and never hides the point; and how much of the
+## surface's normal is mixed in, so it stands off the glass rather than lying along it.
 const TOUCH_HOVER_LIFT := 0.015
-const TOUCH_LEAN := Vector2(0.55, -0.55)
+const TOUCH_HAND := Vector3(0.14, -0.22, -0.2)
+const TOUCH_STAND := 0.25
 
 ## The companion's slot: the same offset mirrored across the view, so the pair
 ## reads as one in each hand. Same depth and drop as the weapon slot on purpose —
@@ -463,12 +466,13 @@ func _pose_on_touch_surface() -> bool:
 
 ## Where a poking tool whose tip is `tip_local` (in its own frame) goes to touch `hit` on a surface facing `normal`
 ## (either way: turned to the eye), seen from `eye`: tip on the glass when `down`, TOUCH_HOVER_LIFT off it otherwise,
-## its body leaning out toward the lower right of the view.
+## its body running back toward the hand (TOUCH_HAND), lifted off the glass by TOUCH_STAND of the normal.
 static func touch_tool_pose(tip_local: Vector3, hit: Vector3, normal: Vector3, eye: Transform3D, down: bool) -> Transform3D:
 	var n := normal.normalized()
 	if n.dot(eye.origin - hit) < 0.0:
 		n = -n
-	var tail := (n + eye.basis.x.normalized() * TOUCH_LEAN.x + eye.basis.y.normalized() * TOUCH_LEAN.y).normalized()
+	var to_hand := ((eye * TOUCH_HAND) - hit).normalized()
+	var tail := (to_hand + n * TOUCH_STAND).normalized()
 	var turn := Basis(Quaternion(tip_local.normalized(), -tail)) if tip_local.length() > 0.001 else Basis.looking_at(-tail)
 	var tip_at := hit + n * (0.0 if down else TOUCH_HOVER_LIFT)
 	return Transform3D(turn, tip_at - turn * tip_local)
