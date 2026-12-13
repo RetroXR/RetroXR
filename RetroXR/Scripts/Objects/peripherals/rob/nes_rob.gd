@@ -465,6 +465,18 @@ func _fit_shapes() -> void:
 	column.position = Vector3(0, 0.047 + 0.0965, 0)
 
 
+# ── Its menu (ObjectOptionsPanel) ────────────────────────────────────────────────
+
+func options_choices() -> Array:
+	return [{"caption": "Power", "items": ["Off", "On"], "selected": 1 if is_switched_on() else 0,
+		"note": "R.O.B.'s OFF/ON slide is on the back of its base, on its right; four AA underneath."}]
+
+
+func options_choose(row: int, item: int) -> void:
+	if row == 0 and _switch != null:
+		_switch.set_value(float(item))
+
+
 # ── Running ────────────────────────────────────────────────────────────────────
 
 func is_switched_on() -> bool:
@@ -803,7 +815,7 @@ func _sweep(delta: float) -> void:
 		q.exclude = exclude
 		for hit: Dictionary in space.intersect_shape(q, 8):
 			var p := hit.get("collider") as RobPiece
-			if p == null or seen.has(p) or p.is_picked_up():
+			if p == null or seen.has(p) or RobPiece.player_holds(p):
 				continue
 			# The piece the hands are round (the one a close takes) is not knocked.
 			var g := p.anchor_global("GripAnchor") if not p.grip_kind().is_empty() else Vector3.INF

@@ -78,6 +78,29 @@ func _try_key() -> bool:
 	return true
 
 
+## From the menu: the nearest robot's nearest free slot to where it stands.
+func put_on_rob() -> bool:
+	var rob := nearest_rob()
+	if rob == null:
+		print("[ROB] %s: no R.O.B. within %.0f m" % [name, MENU_REACH])
+		return false
+	var best := 0
+	var best_d := INF
+	for slot in range(1, 6):
+		if slot_taker(rob, [slot], self) != null:
+			continue
+		var d := rob.slot_anchor(slot).global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = slot
+	if best == 0:
+		print("[ROB] %s: every slot of %s is taken" % [name, rob.name])
+		return false
+	set_shape(best)
+	key_into(rob, best)
+	return true
+
+
 ## Wear slot `slot`'s arm (1-5).
 func set_shape(slot: int) -> void:
 	slot = clampi(slot, 1, 5)

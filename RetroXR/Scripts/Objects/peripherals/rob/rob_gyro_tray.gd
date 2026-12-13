@@ -20,7 +20,7 @@ const BLUE_SEAT := "GyroSeat3Anchor"
 const CAP_TRAVEL := 0.0025
 const LEVER_TIP := 0.06
 ## A pad let go this near its standing place stands in the rail.
-const PAD_REACH := 0.07
+const PAD_REACH := 0.12
 const PAD_POLL_TICKS := 3
 ## The pad standing in the rail, in ControllerAnchor's frame: its face (+Y) toward
 ## the levers (+Z), its cord edge (-Z) up, its middle 32 mm over the groove's floor
@@ -185,7 +185,7 @@ func _watch_pads() -> void:
 		if pad == null or not (pad.systemid in ["nes", "famicom"]):
 			continue
 		var key := pad.get_instance_id()
-		var held := pad.is_picked_up()
+		var held := RobPiece.player_holds(pad)
 		var was := bool(_was_held.get(key, false))
 		_was_held[key] = held
 		if was and not held and pad.global_position.distance_to(stand.origin) <= PAD_REACH:
@@ -203,6 +203,7 @@ func stand_pad(pad: AnimatedController) -> void:
 	pad.freeze = true
 	pad.global_transform = anchor_xform("ControllerAnchor") * PAD_STAND
 	pad.picked_up.connect(_on_pad_taken, CONNECT_ONE_SHOT)
+	pad.ray_grabbed.connect(_on_pad_ray_taken, CONNECT_ONE_SHOT)
 	_mask = -1
 	print("[ROB] %s: %s stands in the tray" % [name, pad.name])
 
@@ -215,8 +216,14 @@ func release_pad() -> void:
 	pad.set_external_buttons(SOURCE, 0)
 	if pad.picked_up.is_connected(_on_pad_taken):
 		pad.picked_up.disconnect(_on_pad_taken)
+	if pad.ray_grabbed.is_connected(_on_pad_ray_taken):
+		pad.ray_grabbed.disconnect(_on_pad_ray_taken)
 	remove_collision_exception_with(pad)
 	print("[ROB] %s: %s out of the tray" % [name, pad.name])
+
+
+func _on_pad_ray_taken(p: Variant, _by: Variant) -> void:
+	_on_pad_taken(p)
 
 
 func _on_pad_taken(_p: Variant) -> void:
@@ -228,6 +235,33 @@ func _on_pad_taken(_p: Variant) -> void:
 
 func _exit_tree() -> void:
 	release_pad()
+
+
+## Its menu: the controller it holds, besides the piece's own rows.
+func _menu_rows() -> Array:
+	var rows := super()
+	rows.append({"caption": "Controller", "items": ["None", "Stand the nearest NES pad in it"],
+		"selected": 1 if standing_pad() != null else 0,
+		"note": "Controller 2 stands in the rail; a gyro on the red cap holds A, on the blue B.",
+		"choose": func(item: int) -> void:
+			if item == 0:
+				release_pad()
+				return
+			var best: AnimatedController = null
+			var best_d := MENU_REACH
+			for n: Node in get_tree().get_nodes_in_group(&"hand_held_device"):
+				var pad := n as AnimatedController
+				if pad == null or not (pad.systemid in ["nes", "famicom"]) or RobPiece.player_holds(pad):
+					continue
+				var d := pad.global_position.distance_to(global_position)
+				if d < best_d:
+					best_d = d
+					best = pad
+			if best == null:
+				print("[ROB] %s: no NES or Famicom pad within %.0f m" % [name, MENU_REACH])
+				return
+			stand_pad(best)})
+	return rows
 
 
 func save_links() -> Dictionary:

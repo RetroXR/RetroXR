@@ -113,7 +113,7 @@ func _physics_process(delta: float) -> void:
 			print("[ROB] %s spun up on %s" % [name, spinner.name])
 	elif rpm > 0.0:
 		# Loose and not standing is on its rim: rubbing.
-		var lying := mode == FREE and not is_standing() and not is_picked_up()
+		var lying := mode == FREE and not is_standing() and not player_holds(self)
 		rpm = maxf(0.0, rpm - (RUB_DOWN if lying else RUN_DOWN) * delta)
 	if mode == SEATED and host() is RobGyroTray and rpm < STAND_RPM:
 		_topple()
@@ -130,7 +130,7 @@ func _physics_process(delta: float) -> void:
 ## come to rest near upright (let go, set down, dropped by the robot); it ends when
 ## it is too slow, taken, or seated, and then it falls the way it leaned.
 func _stand(delta: float) -> void:
-	var want := mode == FREE and not is_picked_up() and rpm >= STAND_RPM
+	var want := mode == FREE and not player_holds(self) and rpm >= STAND_RPM
 	if not is_standing():
 		if not want or global_basis.y.normalized().dot(Vector3.UP) < cos(deg_to_rad(40.0)):
 			return
@@ -150,7 +150,7 @@ func _stand(delta: float) -> void:
 		print("[ROB] %s stands on its point, spinning (%.0f rpm)" % [name, rpm])
 	if not want:
 		_stand_at = Vector3.INF
-		if mode == FREE and not is_picked_up():
+		if mode == FREE and not player_holds(self):
 			print("[ROB] %s falls over (%.0f rpm)" % [name, rpm])
 			var lean := Vector3(cos(_precess), 0.0, sin(_precess))
 			freeze = false

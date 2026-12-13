@@ -26,14 +26,18 @@ enum { FREE, SEATED, KEYED, ON_HAND, HELD }
 const MODE_NAMES := ["free", "seated", "keyed", "on_hand", "held"]
 
 ## A piece let go by a hand this near a free seat stands in it; the robot sets one
-## down where the model puts every seat, so its reach is tighter.
-const SEAT_REACH := 0.035
+## down where the model puts every seat, so its reach is tighter. Let go by hand,
+## the reaches are generous: placed in a headset or by the laser, 5 cm and 35
+## degrees were too tight to hit, and nothing showed what was missed.
+const SEAT_REACH := 0.06
 const ROB_SEAT_REACH := 0.015
 ## A keyed piece let go this near its slot, and turned this little from it, keys in.
-const KEY_REACH := 0.05
-const KEY_YAW_DEG := 35.0
+const KEY_REACH := 0.10
+const KEY_YAW_DEG := 60.0
 ## A hand attachment let go this near a robot hand slips onto it.
-const HAND_REACH := 0.045
+const HAND_REACH := 0.08
+## How far a piece's menu looks for a R.O.B. to put it on ("Put on R.O.B.").
+const MENU_REACH := 2.0
 
 ## "nes" (gray) or "hvc" (the Famicom sets' cream and maroon).
 @export var variant: String = "nes"
@@ -114,6 +118,16 @@ func _ready() -> void:
 	_build_primitive()
 	picked_up.connect(_on_picked_up)
 	dropped.connect(_on_dropped)
+	# The laser (and the desktop's hand) carries by the ray, which says only these.
+	ray_grabbed.connect(func(_p: Variant, _by: Variant) -> void: _on_picked_up(_p))
+	ray_dropped.connect(_on_dropped)
+
+
+## Whether a player has `p` (a hand's grab or the laser's): what is_picked_up()
+## alone misses for a ray-carried thing.
+static func player_holds(p: Node) -> bool:
+	var pk := p as XRToolsPickable
+	return pk != null and (pk.is_picked_up() or pk.ray_holder != null)
 
 
 func rig(node_name: String) -> Node3D:
@@ -165,7 +179,7 @@ func can_be_taken() -> bool:
 	# A menu tile's picture of a set is in another world, never the room's.
 	if has_meta(&"rob_picture"):
 		return false
-	return not (is_picked_up() or mode == HELD or mode == KEYED or mode == ON_HAND)
+	return not (player_holds(self) or mode == HELD or mode == KEYED or mode == ON_HAND)
 
 
 ## This piece and everything standing on it, bottom first.
@@ -275,7 +289,7 @@ func _set_free(fall: bool) -> void:
 	if was_held != null:
 		was_held.forget_held(self)
 	_set_mode(FREE, null, "")
-	if fall and not is_picked_up():
+	if fall and not player_holds(self):
 		freeze = false
 		sleeping = false
 
@@ -379,7 +393,7 @@ func _try_seat(reach: float) -> bool:
 	var best_d := reach
 	for n: Node in get_tree().get_nodes_in_group(GROUP):
 		var p := n as RobPiece
-		if p == null or p == self or p.seat_kind() != kind or p.is_picked_up() or _carries(p) or p.has_meta(&"rob_picture"):
+		if p == null or p == self or p.seat_kind() != kind or player_holds(p) or _carries(p) or p.has_meta(&"rob_picture"):
 			continue
 		for seat: String in p.seat_names():
 			if p.occupant(seat) != null:
@@ -407,6 +421,84 @@ func _carries(p: RobPiece) -> bool:
 			return true
 		at = h
 	return false
+
+
+# ── Its menu (ObjectOptionsPanel) ────────────────────────────────────────────────
+# What a hand does by letting go in the right place, said from the menu, for a
+# desktop or a laser: put it on the nearest R.O.B. (keyed into its slot, or the hand
+# attachment on its hand), take it off, stand a gyro or block in the nearest seat.
+
+## [{caption, items, selected, note, choose: Callable(item)}]
+func _menu_rows() -> Array:
+	var rows: Array = []
+	if not key_anchor().is_empty() or self is RobHandAttachment:
+		var on := mode == KEYED or mode == ON_HAND
+		rows.append({"caption": "R.O.B.", "items": ["Loose", "On R.O.B."], "selected": 1 if on else 0,
+			"note": "Keyed into R.O.B.'s slot, or fitted on its hand: the nearest R.O.B. within 2 m.",
+			"choose": func(item: int) -> void:
+				if item == 1:
+					put_on_rob()
+				elif mode == KEYED or mode == ON_HAND:
+					take_off()})
+	if not grip_kind().is_empty():
+		rows.append({"caption": "Seat", "items": ["Loose", "In the nearest free seat"],
+			"selected": 1 if mode == SEATED else 0,
+			"note": "A holder's cup, a tray's cap, the spinner, a block tray's dish or a block.",
+			"choose": func(item: int) -> void:
+				if item == 1 and mode != SEATED:
+					if not _try_seat(0.5):
+						print("[ROB] %s: no free seat within 0.5 m" % name)
+				elif item == 0 and mode == SEATED:
+					take_off()})
+	return rows
+
+
+func options_choices() -> Array:
+	var out: Array = []
+	for r: Dictionary in _menu_rows():
+		var row := r.duplicate()
+		row.erase("choose")
+		out.append(row)
+	return out
+
+
+func options_choose(row: int, item: int) -> void:
+	var rows := _menu_rows()
+	if row >= 0 and row < rows.size():
+		(rows[row]["choose"] as Callable).call(item)
+
+
+## The nearest R.O.B. within MENU_REACH, or null.
+func nearest_rob() -> NesRob:
+	var best: NesRob = null
+	var best_d := MENU_REACH
+	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
+		var rob := n as NesRob
+		if rob != null and rob.global_position.distance_to(global_position) < best_d:
+			best_d = rob.global_position.distance_to(global_position)
+			best = rob
+	return best
+
+
+## Key into the nearest robot's slot (or, a hand attachment, onto its hand), as a
+## hand letting it go right there would. False, and says why, when it cannot.
+func put_on_rob() -> bool:
+	var rob := nearest_rob()
+	if rob == null:
+		print("[ROB] %s: no R.O.B. within %.0f m" % [name, MENU_REACH])
+		return false
+	var taken := slot_taker(rob, key_slots(), self)
+	if taken != null:
+		print("[ROB] %s: slot %s of %s is taken by %s" % [name, key_slots(), rob.name, taken.name])
+		return false
+	key_into(rob, key_slot())
+	return true
+
+
+## Off whatever holds it, set down just clear of where it was.
+func take_off() -> void:
+	_set_free(true)
+	global_position += Vector3.UP * 0.03
 
 
 # ── Saving ─────────────────────────────────────────────────────────────────────

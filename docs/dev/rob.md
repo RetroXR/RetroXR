@@ -31,6 +31,16 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   slots 4 and 5, the tray in 2 and 3, the spinner in 1, a block tray per slot (the manuals). Every key is the
   robot's slot T, and every cup, cap and dish lies where the hands come down at a turn and lift stop (`reach/`
   proves it). The tray's red cap is A, the blue B (the US manual). The spinner runs on one D cell.
+- **Putting a piece back is a LET-GO by a hand OR the laser** (2026-12-13: a player could not put anything back
+  on). `function_pickup`'s ray carry (the laser, and the desktop's hand) never emits `picked_up`/`dropped`, only
+  `ray_grabbed`/`ray_dropped`, and `is_picked_up()` is false all the while: every piece listens to both and asks
+  `RobPiece.player_holds()` (a grab OR a `ray_holder`), and so does the gyro tray watching for a pad. The reaches
+  are generous because a hand in a headset misses a few centimeters and nothing shows the target: a slot 10 cm and
+  60 degrees, a seat 6 cm, a hand attachment 8 cm (only where its OWN hand is the nearer), the pad 12 cm. Every
+  piece's menu also says it (`options_choices`): R.O.B. Loose / On R.O.B. (a block tray takes the nearest FREE
+  slot), Seat, the tray's Controller, the spinner's and R.O.B.'s Power. `rob_tests laser/ menu/`.
+- **The power switches**: R.O.B.'s OFF/ON slide is on the BACK of its base on its right (beside the coil cord), the
+  spinner's on its FRONT at the bottom; both small, as the real ones; both also on their menus.
 - **The five block trays are ONE part** ("NES-014 Block Trays (5)", consumer part 222 "Block Trays (5)": any tray in
   any slot; the numbers are on R.O.B.'s base), so the game has ONE `RobBlockTray`: let go at any free slot it keys
   in. The model, fitted to the robot's model, draws one arm per slot (`blocktray1` to `5`, its README: the hands come
@@ -141,7 +151,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (199 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (210 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `knock/` (turned low into the stack, blue and all on it fall,

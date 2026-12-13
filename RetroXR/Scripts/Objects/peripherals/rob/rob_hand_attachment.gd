@@ -80,11 +80,30 @@ func _try_hand() -> bool:
 		if rob == null or rob.hand_on(side) != null:
 			continue
 		var grip := rob.grip_anchor(side)
-		if grip == null or grip.global_position.distance_to(anchor_global("HandSocketAnchor")) > HAND_REACH:
+		var at := anchor_global("HandSocketAnchor")
+		if grip == null or grip.global_position.distance_to(at) > HAND_REACH:
+			continue
+		# The reach is generous, so it can span both hands: it goes on only where its
+		# own hand is the nearer (a left one let go at the right hand goes on neither).
+		var other := rob.grip_anchor("r" if side == "l" else "l")
+		if other != null and other.global_position.distance_to(at) < grip.global_position.distance_to(at):
+			print("[ROB] %s: let go nearer %s's other hand; a %s hand fits only its own" % [name, rob.name, side])
 			continue
 		attach_to(rob)
 		return true
 	return false
+
+
+func put_on_rob() -> bool:
+	var rob := nearest_rob()
+	if rob == null:
+		print("[ROB] %s: no R.O.B. within %.0f m" % [name, MENU_REACH])
+		return false
+	if rob.hand_on(side) != null:
+		print("[ROB] %s: %s's %s hand already wears %s" % [name, rob.name, side, rob.hand_on(side).name])
+		return false
+	attach_to(rob)
+	return true
 
 
 func attach_to(rob: NesRob) -> void:

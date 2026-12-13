@@ -48,6 +48,16 @@ func switch_slider() -> VRSlider:
 	return _switch
 
 
+func _menu_rows() -> Array:
+	var rows := super()
+	rows.append({"caption": "Power", "items": ["Off", "On"], "selected": 1 if _switch != null and _switch.value >= 0.5 else 0,
+		"note": "The slide on the spinner's front; it runs on one D cell underneath.",
+		"choose": func(item: int) -> void:
+			if _switch != null:
+				_switch.set_value(float(item))})
+	return rows
+
+
 func is_spinning() -> bool:
 	return _switch != null and _switch.value >= 0.5 and (_supply == null or _supply.is_live())
 

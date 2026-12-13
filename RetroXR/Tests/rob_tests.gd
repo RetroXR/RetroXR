@@ -72,13 +72,103 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "menu", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
 	AppPrefs.power_simulation = _sim_before
 	Engine.time_scale = 1.0
 	_finish()
+
+
+## Carry `p` by the laser to `to` and let it go there, as function_pickup does:
+## ray_holder set, ray_grabbed, moved, ray_holder cleared, ray_dropped.
+func _ray_carry(p: XRToolsPickable, to: Transform3D) -> void:
+	var by := Node3D.new()
+	add_child(by)
+	p.ray_holder = by
+	p.ray_grabbed.emit(p, by)
+	await _wait(2)
+	p.global_transform = to
+	await _wait(2)
+	p.ray_holder = null
+	p.ray_dropped.emit(p)
+	await _wait(3)
+	by.queue_free()
+
+
+## Carried by the laser (or the desktop's hand), which says only ray_grabbed and
+## ray_dropped: a piece taken off the robot and let go near its slot keys back in,
+## a hand attachment goes back on its hand, a pad stands in the gyro tray.
+func _group_laser() -> void:
+	var rob := _robot()
+	await _wait(3)
+	var holder := RobSets.make("rob_gyro_holder", {}) as RobPiece
+	_add(holder)
+	await _wait(2)
+	holder.key_into(rob, holder.key_slot())
+	await _wait(2)
+	var slot := rob.slot_anchor(holder.key_slot()).global_transform * holder.anchor_local(holder.key_anchor()).affine_inverse()
+	await _ray_carry(holder, slot.translated(Vector3(0, 0.5, 0.4)))
+	_ok(holder.mode == RobPiece.FREE, "laser/taken off by the laser, the holder is loose", RobPiece.MODE_NAMES[holder.mode])
+	await _ray_carry(holder, slot * Transform3D(Basis(Vector3.UP, deg_to_rad(40)), Vector3(0.05, 0.02, 0.04)))
+	_ok(holder.mode == RobPiece.KEYED and holder.host() == rob, "laser/let go by the laser 7 cm and 40 deg off its slot, it keys back in",
+		RobPiece.MODE_NAMES[holder.mode])
+	var hand := RobSets.make("rob_hand", {"kind": "gyro", "side": "l"}) as RobHandAttachment
+	_add(hand)
+	await _wait(2)
+	var near := hand.global_transform
+	near.origin += rob.grip_anchor(hand.side).global_position + Vector3(0.03, 0.03, 0.0) - hand.anchor_global("HandSocketAnchor")
+	await _ray_carry(hand, near)
+	_ok(hand.mode == RobPiece.ON_HAND and rob.hand_on(hand.side) == hand, "laser/a gyro hand let go by the laser by R.O.B.'s left hand goes on it",
+		RobPiece.MODE_NAMES[hand.mode])
+	var tray := RobSets.make("rob_gyro_tray", {}) as RobGyroTray
+	_add(tray)
+	await _wait(2)
+	tray.key_into(rob, tray.key_slot())
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.5, 0.3, 0.5)) as AnimatedController
+	await _wait(4)
+	var stand := tray.anchor_xform("ControllerAnchor") * RobGyroTray.PAD_STAND
+	await _ray_carry(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.04, 0.05, 0.03)))
+	await _wait(2)
+	_ok(tray.standing_pad() == pad, "laser/an NES pad let go by the laser by the gyro tray stands in it")
+
+
+## Every piece's menu says what a hand does by letting go: put on R.O.B., off it.
+func _group_menu() -> void:
+	var rob := _robot()
+	await _wait(3)
+	var spinner := RobSets.make("rob_gyro_spinner", {}) as RobGyroSpinner
+	_add(spinner, Vector3(0.4, 0, 0.4))
+	await _wait(2)
+	var rows: Array = spinner.options_choices()
+	_ok(rows.size() >= 2 and rows[0]["caption"] == "R.O.B.", "menu/the spinner's menu has R.O.B. and Power rows")
+	spinner.options_choose(0, 1)
+	await _wait(2)
+	_ok(spinner.mode == RobPiece.KEYED and spinner.host() == rob, "menu/On R.O.B. keys it into slot 1")
+	spinner.options_choose(rows.size() - 1, 1)
+	await _wait(2)
+	_ok(spinner.switch_slider().value >= 0.5, "menu/Power On slides its switch on")
+	spinner.options_choose(0, 0)
+	await _wait(2)
+	_ok(spinner.mode == RobPiece.FREE, "menu/Loose takes it off")
+	var trays: Array = []
+	for i in 2:
+		var t := RobSets.make("rob_block_tray", {}) as RobBlockTray
+		_add(t, Vector3(-0.3 + 0.1 * i, 0, 0.3))
+		trays.append(t)
+	await _wait(2)
+	for t: RobBlockTray in trays:
+		t.options_choose(0, 1)
+	await _wait(2)
+	_ok(trays[0].mode == RobPiece.KEYED and trays[1].mode == RobPiece.KEYED and trays[0].tray_slot != trays[1].tray_slot,
+		"menu/two block trays put on from the menu take two different free slots")
+	rob.options_choose(0, 1)
+	await _wait(2)
+	_ok(rob.is_switched_on(), "menu/R.O.B.'s Power On slides its switch on")
+	rob.options_choose(0, 0)
+	await _wait(2)
+	_ok(not rob.is_switched_on(), "menu/and Off slides it off")
 
 
 func _wait(n: int) -> void:
