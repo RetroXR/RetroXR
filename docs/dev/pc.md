@@ -551,6 +551,30 @@ configured properly", the Add Hardware wizard and an illegal operation in Explor
 (a grip on the mouse that sticks to a desk within `stick_distance`, a fingertip or the laser on a cap), which has no log from a
 headset yet.
 
+## The mouse in a headset: tilted holds, fingertips, the wheel (2026-12-13)
+
+The report: "dragged on the desk, with a hand or a controller, it does not move and the cursor does not follow; I expect a hand on it to
+move it, a finger on a button to press it, a finger pushing the wheel up or down to roll it" (the hand on a real mouse: index on the left
+button and the wheel, middle on the right).
+
+- **Why a held mouse did nothing (the likely cause, not seen on a headset yet).** The mouse sends motion only while it is STUCK to a
+  surface (`_update_sticky`), and the surface was found by a ray along the body's own -Y. A hand holds the mouse at the tilt it was taken
+  with, wrist angle included, so the ray pointed past the desk and it never stuck. The look is now straight down IN THE WORLD
+  (`RetroMouse._surface_below`/`_try_stick`), `stick_distance` defaults to 5 cm (was 3.5), and **every decision is logged**
+  (`[RetroMouse] on the surface (gap, tilt)` / `held but not on a surface: <why>` every 3 s / `lifted off the surface`): the next
+  headset report names the reason. `mouse_vr_tests stick/` (a 70 degree tilt is the case that failed; the control prints the angle).
+- **A fingertip sinks the buttons** (LEFT / RIGHT, `ControlPoke` targets with the libretro mouse masks) **and rolls the wheel**
+  (`ControlPoke.scroller`, forward is up; control-poke.md). The hand holding the mouse never pokes it (its trigger is LEFT, A is RIGHT,
+  B is MIDDLE); the other hand does, and a loose mouse can be clicked. The wheel mesh turns about its own middle.
+- **A hand laid on the mouse pushes it** (`RetroMouse._palm_tick`): a fingertip over the shell of a mouse that is NOT held (no
+  grab needed, the grab is the other route) drags it over the desk after `PALM_DEAD_ZONE` (4 mm, so a tap on a button does not
+  shove it); Jolt moves the body (a keyboard or the desk's edge stops it) and what it travelled is the pointer's motion, as for a held
+  one. It stops dead when the hand lifts. No hand model touches the body: the player has no collision hands.
+- **Pushing the wheel straight down is the middle button** (`scroller`'s `press_mask`, 3 mm in, let go at half): held back for
+  0.15 s after any notch (wall clock), so rolling it while sinking is a roll.
+- Headset feel, hand tracking and a real session OWED (the suite drives fake tips; no photo of the wheel turning or the mouse
+  being pushed yet).
+
 ## Disks and drives: the rules easy to break
 
 - **A disk image the core still holds open is never copied** (`PcDisks.move_file` answers ERR_BUSY): the copy would miss the last blocks. Only a move between filesystems copies.

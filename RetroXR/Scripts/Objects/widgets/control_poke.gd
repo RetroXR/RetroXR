@@ -50,6 +50,8 @@ const ROCKER_DEAD := 0.2
 const ROCKER_SECTOR := 0.383
 const VISUAL_LERP := 20.0
 const HAPTIC_KEY := &"control_poke"
+## A wheel that is also a button starts its press only after this long with no notch turned, or rolling it would click.
+const PRESS_QUIET := 0.15
 
 const _DEFAULT_ROCKER_BITS := [ControllerBindings.JOYPAD_UP, ControllerBindings.JOYPAD_DOWN,
 	ControllerBindings.JOYPAD_LEFT, ControllerBindings.JOYPAD_RIGHT]
@@ -60,7 +62,7 @@ var _owner: Node3D = null
 var _controllers: Array[Node3D] = []
 var _rig_retry := 0
 var _frame := -1
-var _state := {"btn": 0, "lstick": Vector2.ZERO, "rstick": Vector2.ZERO}
+var _state := {"btn": 0, "lstick": Vector2.ZERO, "rstick": Vector2.ZERO, "wheel": 0}
 ## Frames a poll keeps walking the caps with no hand near, so a cap let go eases
 ## back to rest (VISUAL_LERP settles in about 20) before the walk stops.
 const SETTLE_FRAMES := 45
@@ -85,6 +87,22 @@ static func button(node: Node3D, bit: int, dir: Vector3, extra: Dictionary = {})
 	if bit >= 0:
 		entry["bit"] = bit
 	entry.merge(extra)
+	return entry
+
+
+## A wheel a fingertip ROLLS: a tip on it that moves along `axis` (the node's parent frame; the way that
+## counts as +1) turns it one notch per `notch` metres of travel, and `poll()["wheel"]` is the signed notches
+## since the last poll. Travel is read in the parent's frame, so the mouse moving under a still finger is not
+## a scroll. `margin` reaches past the cap for a fingertip that is wider than a wheel. With `press_mask` the wheel is
+## also a button: a tip pushed `press_depth` into it, with no notch turned in the last PRESS_QUIET seconds, holds that mask
+## (a wheel click) until the tip comes back out to half the depth; rolling it afterwards does not let go.
+static func scroller(node: Node3D, axis: Vector3, notch: float, margin: float = 0.004,
+		press_mask: int = 0, press_depth: float = 0.003) -> Dictionary:
+	var entry := {"node": node, "rest": node.transform, "dir": Vector3.DOWN, "scroll": true,
+		"axis": axis.normalized(), "notch": notch, "margin": margin, "release_margin": margin * 2.0}
+	if press_mask != 0:
+		entry["press_mask"] = press_mask
+		entry["press_depth"] = press_depth
 	return entry
 
 
@@ -145,7 +163,7 @@ func poll() -> Dictionary:
 	# (Tracy, 2026-11-04).
 	if live.is_empty() and not _held_any:
 		if _quiet_frames >= SETTLE_FRAMES:
-			_state = {"btn": 0, "lstick": Vector2.ZERO, "rstick": Vector2.ZERO}
+			_state = {"btn": 0, "lstick": Vector2.ZERO, "rstick": Vector2.ZERO, "wheel": 0}
 			return _state
 		_quiet_frames += 1
 	else:
@@ -155,6 +173,7 @@ func poll() -> Dictionary:
 	var btn := 0
 	var lstick := Vector2.ZERO
 	var rstick := Vector2.ZERO
+	var wheel := 0
 	for cap: Dictionary in targets:
 		var node: Node3D = cap["node"]
 		if not is_instance_valid(node) or not node.is_inside_tree():
@@ -165,6 +184,11 @@ func poll() -> Dictionary:
 		if cap.has("rocker"):
 			if not held.is_empty():
 				btn |= _rocker_bits(cap, held.keys()[0])
+			continue
+		if cap.has("scroll"):
+			wheel += _scroll_notches(cap, held)
+			if cap.get("_pressed", false):
+				btn |= int(cap["press_mask"])
 			continue
 		var down := not held.is_empty()
 		var src: Dictionary = cap.get("src", cap)
@@ -185,7 +209,8 @@ func poll() -> Dictionary:
 		elif cap.has("depth"):
 			_press_visual(cap, down, delta)
 	_held_any = any_held
-	_state = {"btn": btn, "lstick": lstick.limit_length(1.0), "rstick": rstick.limit_length(1.0)}
+	_state = {"btn": btn, "lstick": lstick.limit_length(1.0), "rstick": rstick.limit_length(1.0),
+		"wheel": wheel}
 	return _state
 
 
@@ -240,8 +265,9 @@ func _track(cap: Dictionary, live: Array[Node3D], delta: float) -> Dictionary:
 		# The reach into the shell only KEEPS a press: a cap is pressed by touching
 		# it, so a tip that arrives under it from the side (pushing a neighbouring
 		# face cap in, past a shoulder's edge) starts nothing.
-		if _inside(box, p, RELEASE_MARGIN if was else ENGAGE_MARGIN, scale,
-				reach if was else Vector3.ZERO):
+		var margin := float(cap.get("release_margin", RELEASE_MARGIN)) if was \
+				else float(cap.get("margin", ENGAGE_MARGIN))
+		if _inside(box, p, margin, scale, reach if was else Vector3.ZERO):
 			held[hand] = 0.0
 			if not was:
 				_click(hand, true)
@@ -266,6 +292,70 @@ static func _inside(box: AABB, p: Vector3, margin: float, scale: Vector3, reach:
 	if reach != Vector3.ZERO:
 		b = b.merge(AABB(b.position + reach, b.size))
 	return b.has_point(p)
+
+
+## Notches the hands on a scroll cap turned it by this frame (signed). A hand that just arrived has no
+## last position and turns nothing; one that left forgets its travel.
+func _scroll_notches(cap: Dictionary, held: Dictionary) -> int:
+	var last: Dictionary = cap.get("_last", {})
+	cap["_last"] = last
+	var node: Node3D = cap["node"]
+	var parent := node.get_parent() as Node3D
+	var inv := (parent.global_transform if parent != null else Transform3D()).affine_inverse()
+	var axis: Vector3 = cap["axis"]
+	var notch := maxf(float(cap["notch"]), 0.0005)
+	var out := 0
+	for hand: Variant in last.keys():
+		if not held.has(hand):
+			last.erase(hand)
+			cap.erase("_acc")
+	for hand: Node3D in held.keys():
+		var s := (inv * PokeTip.tip_of(hand)).dot(axis)
+		if last.has(hand):
+			var acc := float(cap.get("_acc", 0.0)) + s - float(last[hand])
+			var n := int(acc / notch)
+			if n != 0:
+				acc -= n * notch
+				out += n
+				_click(hand, true)
+			cap["_acc"] = acc
+		last[hand] = s
+	if cap.has("press_mask"):
+		_wheel_press(cap, held, out)
+	return out
+
+
+## The wheel as a button: how deep the deepest tip is under the cap's face, with the quiet a press needs after a notch.
+func _wheel_press(cap: Dictionary, held: Dictionary, notches: int) -> void:
+	# Wall clock, not the frame's delta: it is the time since a NOTCH that matters, and a poll that sat idle has no delta.
+	var now_ms := Time.get_ticks_msec()
+	if notches != 0:
+		cap["_notch_ms"] = now_ms
+	var quiet := (now_ms - int(cap.get("_notch_ms", -1000000))) / 1000.0
+	var node: Node3D = cap["node"]
+	var parent := node.get_parent() as Node3D
+	var rest: Transform3D = cap["rest"]
+	var inv := ((parent.global_transform if parent != null else Transform3D()) * rest).affine_inverse()
+	var into: Vector3 = rest.basis.inverse() * (cap["dir"] as Vector3)
+	var box: AABB = cap["_box"]
+	# The face a tip meets is the box's low end along the way in.
+	var face := INF
+	for i in 8:
+		face = minf(face, box.get_endpoint(i).dot(into))
+	var depth := -INF
+	for hand: Node3D in held.keys():
+		depth = maxf(depth, (inv * PokeTip.tip_of(hand)).dot(into) - face)
+	var sunk := float(cap["press_depth"])
+	var was: bool = cap.get("_pressed", false)
+	var now := was
+	if held.is_empty() or depth < sunk * 0.5:
+		now = false
+	elif depth >= sunk and quiet >= PRESS_QUIET:
+		now = true
+	if now != was:
+		cap["_pressed"] = now
+		for hand: Variant in held.keys():
+			_click(hand, now)
 
 
 ## Which arms of a rocker the tip of `hand` is on.
@@ -339,6 +429,11 @@ func _live_controllers() -> Array[Node3D]:
 		if PokeTip.tip_of(hand).distance_to(pos) <= NEAR:
 			out.append(hand)
 	return out
+
+
+## The hands that may poke this frame (see `_live_controllers`), for an owner that also reacts to a hand laid on it.
+func live_hands() -> Array[Node3D]:
+	return _live_controllers() if AppPrefs.poke_controls else ([] as Array[Node3D])
 
 
 ## Point the hit test at these hands instead of the player's rig. A suite or a
