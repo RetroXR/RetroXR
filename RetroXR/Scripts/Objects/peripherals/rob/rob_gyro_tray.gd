@@ -3,11 +3,18 @@
 ## red one on slot 2's side and the blue on slot 3's, where the robot's hands come
 ## down; a lever runs from under each cap to the rail the controller stands in. A
 ## spinning gyro set on a cap pushes it down 2.5 mm (its weight), the lever tips,
-## and its head presses the controller's button: red A, blue B (the US manual).
+## and its head presses the controller's button: BLUE A, RED B. Measured in the game
+## (Gyromite GAME A on fceumm, `rob_flash_probe`: controller 2's A lowers the blue
+## gates, B does not move them), and it is what the tray's shape gives: the levers
+## run side by side, never crossing, to two heads 18 mm apart at the rail's middle,
+## and the pad stands face to them, cord edge up, so its B is before the red cap's
+## head and its A before the blue's. It was red A, blue B until 2026-12-13.
 ##
 ## The controller: any NES or Famicom pad let go standing in the rail's groove
 ## (near ControllerAnchor) stands there, face toward the levers, its cord edge up,
-## and is held until a hand takes it. The press goes into the pad
+## SLID ALONG the rail until its A and B are before the two heads (`pad_stand`: the
+## pad is not centred in the tray; its d-pad end hangs out past the rail's end, as
+## in photographs of the set), and is held until a hand takes it. The press goes into the pad
 ## (AnimatedController.set_external_buttons), so it reaches the core through the
 ## pad's own port, netplay route and caps exactly as a thumb's does.
 class_name RobGyroTray
@@ -24,7 +31,7 @@ const PAD_REACH := 0.12
 const PAD_POLL_TICKS := 3
 ## The pad standing in the rail, in ControllerAnchor's frame: its face (+Y) toward
 ## the levers (+Z), its cord edge (-Z) up, its middle 32 mm over the groove's floor
-## (the game's NES pad is 64 mm front to back).
+## (the game's NES pad is 64 mm front to back). `pad_stand` slides it along the rail.
 const PAD_STAND := Transform3D(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(0, 0.032, 0))
 
 ## Where the pushers stand with no pad in the rail: an NES pad's A and B caps in the
@@ -38,11 +45,14 @@ const PAD_PRESS := 0.0015
 ## The stand-in's pushers: the tip rests this far off its button and goes this far
 ## in when its cap is down (through the 0.5 mm gap and 1.5 mm into the button).
 const PUSHER_GAP := 0.0005
+## Where the levers' heads end, from the rail's middle toward the caps: the pins
+## reach from there over the rail's wall to the buttons.
+const HEAD_OUT := 0.019
 
 ## The stand-in's pushers, "A"/"B" -> [node, rest transform, the way in, travel].
 var _pushers: Dictionary = {}
-## Per pusher, what _fit_pushers moves: [cap centre on the tray, link height].
-var _pusher_rows: Dictionary = {}
+## Per pad (instance id), how far along its own X the middle of its A and B is.
+var _pad_mid: Dictionary = {}
 var _pad: AnimatedController = null
 var _mask := -1
 var _was_held: Dictionary = {}
@@ -81,14 +91,42 @@ func standing_pad() -> AnimatedController:
 	return _pad if _pad != null and is_instance_valid(_pad) else null
 
 
+## A gyro on a cap goes down with it (the cap sank 2.5 mm from under the gyro, which
+## stayed where the cap had been).
+func seat_xform(seat: String) -> Transform3D:
+	var xf := anchor_xform(seat)
+	var bit := ControllerBindings.JOYPAD_B if seat == RED_SEAT else ControllerBindings.JOYPAD_A
+	if _mask > 0 and (_mask & (1 << bit)) != 0:
+		xf.origin -= xf.basis.y.normalized() * CAP_TRAVEL
+	return xf
+
+
 ## What the caps press now (libretro joypad bits).
 func pressed_mask() -> int:
 	var m := 0
 	if occupant(RED_SEAT) != null:
-		m |= 1 << ControllerBindings.JOYPAD_A
-	if occupant(BLUE_SEAT) != null:
 		m |= 1 << ControllerBindings.JOYPAD_B
+	if occupant(BLUE_SEAT) != null:
+		m |= 1 << ControllerBindings.JOYPAD_A
 	return m
+
+
+## Where `pad` (or, null, an NES pad) stands, in ControllerAnchor's frame: PAD_STAND
+## slid along the rail so the middle of its own A and B caps is at the rail's middle,
+## between the two levers' heads.
+func pad_stand(pad: AnimatedController) -> Transform3D:
+	var mid := (PAD_BTN_A.x + PAD_BTN_B.x) * 0.5
+	if pad != null:
+		var key := pad.get_instance_id()
+		if not _pad_mid.has(key):
+			var a := _pad_cap(pad, ControllerBindings.JOYPAD_A)
+			var b := _pad_cap(pad, ControllerBindings.JOYPAD_B)
+			if _pad_mid.size() > 32:
+				_pad_mid.clear()
+			_pad_mid[key] = ((a["top"] as Vector3).x + (b["top"] as Vector3).x) * 0.5 if not a.is_empty() and not b.is_empty() else mid
+			print("[ROB] %s: %s stands %.1f mm along the rail (its A and B before the levers' heads)" % [name, pad.name, -float(_pad_mid[key]) * 1000.0])
+		mid = float(_pad_mid[key])
+	return PAD_STAND * Transform3D(Basis.IDENTITY, Vector3(-mid, 0, 0))
 
 
 func _build_primitive() -> void:
@@ -104,7 +142,13 @@ func _build_primitive() -> void:
 	for c: Vector3 in [red, blue]:
 		RobPrim.cyl(holder, "Post", 0.007, 0.008, 0.0386, Transform3D(Basis.IDENTITY, Vector3(c.x, 0.0193, c.z)), light)
 		RobPrim.bar(holder, "Arm", Vector2(c.x, c.z), junction, 0.009, 0.007, 0.0295, light)
-	RobPrim.bar(holder, "Spine", junction, rail - Vector2(back.x, back.z) * 2.0, 0.029, 0.016, 0.025, dark)
+	# The spine carries both levers to their heads, HEAD_OUT short of the rail's middle
+	# (it ran on through the rail and the pad standing in it).
+	var head_at := pad_at.origin + pad_at.basis.z * HEAD_OUT
+	var head := Vector2(head_at.x, head_at.z)
+	# Its top 0.6 mm over the arms' (33): level with them, the two tops z-fought where
+	# the arms run into it.
+	RobPrim.bar(holder, "Spine", junction, head + Vector2(back.x, back.z).normalized() * 0.0145, 0.029, 0.0166, 0.0253, dark)
 	# The rail: a floor and two walls either side of the 17 mm groove.
 	var rail_node := Node3D.new()
 	rail_node.name = "Rail"
@@ -119,38 +163,34 @@ func _build_primitive() -> void:
 		var post: Vector3 = k[1]
 		RobPrim.bar(holder, "Outrigger", Vector2(post.x, post.z), Vector2(key.origin.x, key.origin.z), 0.009, 0.006, 0.033, light)
 		RobPrim.box(holder, "Key", Vector3(0.0117, 0.018, 0.004), key.origin + key.basis * Vector3(0, -0.01, -0.002), light, key.basis)
-	# The caps on their pivots, red A and blue B.
+	# The caps on their pivots, red B and blue A.
 	RobPrim.cyl(rig("CapRed"), "Cap", 0.0145, 0.0145, 0.005, Transform3D(Basis.IDENTITY, Vector3(0, -0.0021, 0)),
 		RobPrim.mat(RobPrim.CAP_RED, 0.35))
 	RobPrim.cyl(rig("CapBlue"), "Cap", 0.0145, 0.0145, 0.005, Transform3D(Basis.IDENTITY, Vector3(0, -0.0021, 0)),
 		RobPrim.mat(RobPrim.CAP_BLUE, 0.35))
-	# The pushers. On the real tray a gyro's weight on a cap swings a lever whose end
-	# presses the button on the pad's face; the model's levers do that in its own
-	# frame (rotated, in `_show_caps`). The stand-in shows the end of the motion that
-	# matters: per button, a rod square to the pad's face whose tip rests 0.5 mm off
-	# the cap and slides as deep as the cap presses, run through a guide by a link from
-	# its own cap (the two links cross, so at two heights).
-	var lever_mat := RobPrim.mat(RobPrim.color(variant, "dark").darkened(0.15), 0.6)
-	var nub_mat := RobPrim.mat(RobPrim.BLACK, 0.5)
-	for p: Array in [["A", red, 0.0318], ["B", blue, 0.0215]]:
+	# The pushers. On the real tray a gyro's weight on a cap swings a lever whose
+	# head, at the rail, pushes a white pin over the rail's wall onto the button; the
+	# model's levers do that in its own frame (rotated, in `_show_caps`). The stand-in
+	# shows the end of the motion: per button, a white pin straight out of the spine's
+	# end (the levers' heads) square onto the pad's face, its tip 0.5 mm off the cap,
+	# sliding as deep as the cap presses. Blue's is A, red's is B, side by side.
+	var pin_mat := RobPrim.mat(Color8(236, 234, 226), 0.45)
+	for k: String in ["A", "B"]:
 		var pusher := Node3D.new()
-		pusher.name = "Pusher" + p[0]
+		pusher.name = "Pusher" + k
 		holder.add_child(pusher)
-		RobPrim.box(pusher, "Rod", Vector3(0.004, 0.004, 0.026), Vector3(0, 0, 0.013 + 0.002), lever_mat)
-		RobPrim.cyl(pusher, "Tip", 0.0035, 0.0035, 0.002, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.001)), nub_mat, 16)
-		var guide := RobPrim.box(holder, "Guide" + p[0], Vector3(0.009, 0.014, 0.007), Vector3.ZERO, light)
-		var link := RobPrim.box(holder, "Link" + p[0], Vector3(0.005, 0.004, 0.01), Vector3.ZERO, lever_mat)
-		_pusher_rows[p[0]] = [p[1], p[2], guide, link]
-		_pushers[p[0]] = [pusher, Transform3D(), Vector3.ZERO, PUSHER_GAP + PAD_PRESS]
+		RobPrim.cyl(pusher, "Rod", 0.0025, 0.0025, 0.026, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.013 + 0.002)), pin_mat, 16)
+		RobPrim.cyl(pusher, "Tip", 0.0035, 0.0035, 0.002, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.001)), pin_mat, 16)
+		_pushers[k] = [pusher, Transform3D(), Vector3.ZERO, PUSHER_GAP + PAD_PRESS]
 	_fit_pushers(null)
-	_fit_shapes(red, blue, junction, rail, pad_at)
+	_fit_shapes(red, blue, junction, head, pad_at)
 
 
 ## Stand each pusher square to the face of the pad in the rail, its tip PUSHER_GAP off
 ## that pad's own A or B cap (AnimatedController's `_anim.buttons`, so any model of
 ## pad), its travel the gap and the cap's own press; with none, an NES pad's caps.
 func _fit_pushers(pad: AnimatedController) -> void:
-	var stand := anchor_local("ControllerAnchor") * PAD_STAND
+	var stand := anchor_local("ControllerAnchor") * pad_stand(pad)
 	var n := stand.basis.y.normalized()
 	var basis := Basis.looking_at(-n, Vector3.UP)
 	for k: String in _pushers:
@@ -169,14 +209,6 @@ func _fit_pushers(pad: AnimatedController) -> void:
 		row[2] = -n
 		row[3] = PUSHER_GAP + press
 		(row[0] as Node3D).transform = row[1]
-		var prow: Array = _pusher_rows[k]
-		var guide := stand * (top + Vector3(0, 0.019, 0))
-		(prow[2] as Node3D).transform = Transform3D(basis, guide)
-		var cap: Vector3 = prow[0]
-		var d := Vector2(guide.x - cap.x, guide.z - cap.z)
-		var link := prow[3] as MeshInstance3D
-		(link.mesh as BoxMesh).size = Vector3(0.005, 0.004, d.length() + 0.005)
-		link.transform = Transform3D(Basis(Vector3.UP, atan2(d.x, d.y)), Vector3((cap.x + guide.x) * 0.5, float(prow[1]), (cap.z + guide.z) * 0.5))
 
 
 ## `pad`'s cap for `bit` at rest: {top: its top's middle in the pad's frame, depth}, or {}.
@@ -212,7 +244,7 @@ static func _pad_cap(pad: AnimatedController, bit: int) -> Dictionary:
 	return {}
 
 
-func _fit_shapes(red: Vector3, blue: Vector3, junction: Vector2, rail: Vector2, pad_at: Transform3D) -> void:
+func _fit_shapes(red: Vector3, blue: Vector3, junction: Vector2, head: Vector2, pad_at: Transform3D) -> void:
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null:
 		var d := Vector2(red.x - blue.x, red.z - blue.z)
@@ -221,12 +253,12 @@ func _fit_shapes(red: Vector3, blue: Vector3, junction: Vector2, rail: Vector2, 
 		col.shape = shape
 		col.transform = Transform3D(Basis(Vector3.UP, atan2(d.x, d.y)), Vector3(junction.x, 0.022, junction.y))
 	var spine := CollisionShape3D.new()
-	var sd := rail - junction
+	var sd := head - junction
 	var sshape := BoxShape3D.new()
 	sshape.size = Vector3(0.029, 0.033, sd.length())
 	spine.shape = sshape
 	add_child(spine)
-	spine.transform = Transform3D(Basis(Vector3.UP, atan2(sd.x, sd.y)), Vector3((junction.x + rail.x) * 0.5, 0.0165, (junction.y + rail.y) * 0.5))
+	spine.transform = Transform3D(Basis(Vector3.UP, atan2(sd.x, sd.y)), Vector3((junction.x + head.x) * 0.5, 0.0165, (junction.y + head.y) * 0.5))
 	var rail_col := CollisionShape3D.new()
 	var rshape := BoxShape3D.new()
 	rshape.size = Vector3(0.104, 0.004, 0.022)
@@ -244,15 +276,15 @@ func _physics_process(delta: float) -> void:
 	var pad := standing_pad()
 	if pad != null:
 		pad.freeze = true
-		pad.global_transform = anchor_xform("ControllerAnchor") * PAD_STAND
+		pad.global_transform = anchor_xform("ControllerAnchor") * pad_stand(pad)
 	var m := pressed_mask()
 	if m != _mask:
 		_mask = m
 		_show_caps(m)
 		if pad != null:
 			pad.set_external_buttons(SOURCE, m)
-		print("[ROB] %s caps: red %s, blue %s -> %s" % [name, "down" if m & (1 << ControllerBindings.JOYPAD_A) else "up",
-			"down" if m & (1 << ControllerBindings.JOYPAD_B) else "up", pad.name if pad != null else "no controller"])
+		print("[ROB] %s caps: red (B) %s, blue (A) %s -> %s" % [name, "down" if m & (1 << ControllerBindings.JOYPAD_B) else "up",
+			"down" if m & (1 << ControllerBindings.JOYPAD_A) else "up", pad.name if pad != null else "no controller"])
 
 
 ## Where the stand-in's pusher for "A" or "B" touches, in world space (null without a stand-in).
@@ -262,8 +294,8 @@ func pusher_tip(button: String) -> Variant:
 
 
 func _show_caps(m: int) -> void:
-	var red_down := (m & (1 << ControllerBindings.JOYPAD_A)) != 0
-	var blue_down := (m & (1 << ControllerBindings.JOYPAD_B)) != 0
+	var red_down := (m & (1 << ControllerBindings.JOYPAD_B)) != 0
+	var blue_down := (m & (1 << ControllerBindings.JOYPAD_A)) != 0
 	for c: Array in [["CapRedPivot", "LeverRedPivot", red_down], ["CapBluePivot", "LeverBluePivot", blue_down]]:
 		var cap := rig(c[0])
 		if cap != null:
@@ -273,7 +305,7 @@ func _show_caps(m: int) -> void:
 			lever.rotation = Vector3(LEVER_TIP if c[2] else 0.0, 0, 0)
 	for k: String in _pushers:
 		var row: Array = _pushers[k]
-		var down := red_down if k == "A" else blue_down
+		var down := blue_down if k == "A" else red_down
 		var rest: Transform3D = row[1]
 		var way: Vector3 = row[2]
 		(row[0] as Node3D).transform = Transform3D(rest.basis, rest.origin + way * (float(row[3]) if down else 0.0))
@@ -283,11 +315,11 @@ func _show_caps(m: int) -> void:
 func _watch_pads() -> void:
 	if standing_pad() != null:
 		return
-	var stand := anchor_xform("ControllerAnchor") * PAD_STAND
 	for n: Node in get_tree().get_nodes_in_group(&"hand_held_device"):
 		var pad := n as AnimatedController
 		if pad == null or not (pad.systemid in ["nes", "famicom"]):
 			continue
+		var stand := anchor_xform("ControllerAnchor") * pad_stand(pad)
 		var key := pad.get_instance_id()
 		var held := RobPiece.player_holds(pad)
 		var was := bool(_was_held.get(key, false))
@@ -310,7 +342,7 @@ func stand_pad(pad: AnimatedController) -> void:
 	_pad = pad
 	add_collision_exception_with(pad)
 	pad.freeze = true
-	pad.global_transform = anchor_xform("ControllerAnchor") * PAD_STAND
+	pad.global_transform = anchor_xform("ControllerAnchor") * pad_stand(pad)
 	pad.picked_up.connect(_on_pad_taken, CONNECT_ONE_SHOT)
 	pad.ray_grabbed.connect(_on_pad_ray_taken, CONNECT_ONE_SHOT)
 	_mask = -1
@@ -360,7 +392,7 @@ func _pad_preview(target: Node3D, want: Transform3D) -> Variant:
 	var pad := target as AnimatedController
 	if pad == null or not (pad.systemid in ["nes", "famicom"]) or standing_pad() != null or has_meta(&"rob_picture"):
 		return null
-	var stand := anchor_xform("ControllerAnchor") * PAD_STAND
+	var stand := anchor_xform("ControllerAnchor") * pad_stand(pad)
 	var near := want.origin.distance_to(stand.origin) <= PAD_REACH
 	if pad == _pad_left:
 		# Just taken out of the rail: not drawn back in until carried out of reach once.
@@ -379,7 +411,7 @@ func _menu_rows() -> Array:
 	var rows := super()
 	rows.append({"caption": "Controller", "items": ["None", "Stand the nearest NES pad in it"],
 		"selected": 1 if standing_pad() != null else 0,
-		"note": "Controller 2 stands in the rail; a gyro on the red cap holds A, on the blue B.",
+		"note": "Controller 2 stands in the rail; a gyro on the blue cap holds A, on the red B.",
 		"choose": func(item: int) -> void:
 			if item == 0:
 				release_pad()

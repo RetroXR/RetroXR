@@ -53,8 +53,11 @@ func _build_primitive() -> void:
 	var dark := RobPrim.mat(RobPrim.color(variant, "dark"), 0.55)
 	# The sleeve over the robot's hand block (45 x 11.5 x 23.5, outward of its inner
 	# face), then the claw or the pad toward the middle.
-	RobPrim.box(holder, "Sleeve", Vector3(0.0266 if kind == "gyro" else 0.016, 0.0196 if kind == "gyro" else 0.016, 0.0408 if kind == "gyro" else 0.032),
-		Vector3(s * (0.0133 if kind == "gyro" else 0.008), 0.0 if kind == "gyro" else 0.0006, 0), dark)
+	# It starts 0.4 mm inward of the hand block's inner face (the socket's origin): flush
+	# with it, the sleeve's end and the block's face were one plane and z-fought.
+	var long := (0.0266 if kind == "gyro" else 0.016) + 0.0004
+	RobPrim.box(holder, "Sleeve", Vector3(long, 0.0196 if kind == "gyro" else 0.016, 0.0408 if kind == "gyro" else 0.032),
+		Vector3(s * (long * 0.5 - 0.0004), 0.0 if kind == "gyro" else 0.0006, 0), dark)
 	if kind == "gyro":
 		var claw := anchor_local("ClawAnchor").origin
 		# Two prongs either side of the tube's notch.

@@ -24,7 +24,11 @@
 ##       res://DevTools/room/rob_game_probe.tscn -- \
 ##       --root=<libretro root holding cores/fceumm_libretro.dll> \
 ##       --rom="<Gyromite (World).nes>" --out=<dir> [--game=gyromite|stackup]
-##       [--leg=rob|off] [--nofilm] [--mod]
+##       [--leg=rob|off] [--nofilm] [--mod] [--plain]
+## --plain plays Gyromite as a player does, on DIRECT's two-stop moves alone with no
+## trip to the bottom to change the stops' parity: the gyro let go over the spinner
+## from the top stop (it falls into the cup), taken again two stops down (the hands
+## stop on its disc), let go over the red cap from stop 4 (14 mm over it).
 ##
 ## --mod mounts the checkout's RetroXR/mods/xenu.rob.zip in-process first (built by
 ## RetroXR-models' `python mods/build_mod.py xenu.rob --zip`): the robot and the
@@ -55,7 +59,23 @@ const SCRIPT := [
 	["right", "to slot 2, over the red cap"],
 	["down", "down two"], ["down", "down two: lift 5"],
 	["a", "open: the gyro stands on the red cap"],
-	["wait", "A held down"],
+	["wait", "B held down"],
+]
+const SCRIPT_PLAIN := [
+	["right", "to slot 4, over the holder"],
+	["down", "down two"], ["down", "down two: lift 4, at the gyro's tube"],
+	["b", "close: take the gyro"],
+	["up", "up two"], ["up", "up two: the top"],
+	["left", "turn"], ["left", "turn"], ["left", "turn: slot 1, the spinner"],
+	["a", "open at the top: the gyro falls into the spinner's cup"],
+	["wait", "spinning up"],
+	["down", "down two: the hands stop on the gyro's disc"],
+	["b", "close: take the spinning gyro"],
+	["up", "up two: the top"],
+	["right", "to slot 2, over the red cap"],
+	["down", "down two"], ["down", "down two: lift 4, over the cap"],
+	["a", "open: the gyro drops onto the red cap"],
+	["wait", "B held down"],
 ]
 
 var _root := ""
@@ -101,6 +121,7 @@ const STACKUP_SCRIPT := [
 	["left", "OPEN: white onto the red"],
 ]
 var _mod := false
+var _plain := false
 const ROB_PACK := "res://mods/xenu.rob.zip"
 static var _kept_mod: RetroMod = null
 ## And its api, which holds the ModHooks whose node_added connection does the dressing.
@@ -112,7 +133,7 @@ class PortTap extends Node:
 	var a_frames := 0
 	func filter_port_input(_port: int, pad: Dictionary) -> Dictionary:
 		last_btn = int(pad.get("btn", 0))
-		if last_btn & (1 << ControllerBindings.JOYPAD_A):
+		if last_btn & (1 << ControllerBindings.JOYPAD_B):
 			a_frames += 1
 		return pad
 
@@ -135,6 +156,8 @@ func _ready() -> void:
 			_leg = a.substr(6)
 		elif a == "--nofilm":
 			_film = false
+		elif a == "--plain":
+			_plain = true
 		elif a == "--mod":
 			_mod = true
 		elif a.begins_with("--game="):
@@ -365,7 +388,7 @@ func _play() -> void:
 		await _play_stackup()
 		return
 	var gyro: RobGyro = null
-	for step: Array in SCRIPT:
+	for step: Array in (SCRIPT_PLAIN if _plain else SCRIPT):
 		var what := str(step[0])
 		if what == "wait":
 			await _wait(150)
@@ -379,12 +402,12 @@ func _play() -> void:
 			_rob.drive.lift_index, "open" if _rob.drive.arms_open else "closed", held.name if held else "nothing"])
 	if _leg == "off":
 		_ok(gyro == null and _rob.drive.turn_index == RobDrive.CENTER, "control: switched off, the robot did nothing")
-		_ok(_tap.a_frames == 0, "control: A never reached port 2")
+		_ok(_tap.a_frames == 0, "control: B never reached port 2")
 		return
 	_ok(gyro != null, "the robot took a gyro")
 	_ok(gyro != null and gyro.mode == RobPiece.SEATED and gyro.host() == _tray, "the gyro stands on the tray's red cap")
 	_ok(gyro != null and gyro.is_spinning(), "spinning (%.0f rpm)" % (gyro.rpm if gyro else 0.0))
-	_ok(_tap.last_btn & (1 << ControllerBindings.JOYPAD_A) != 0, "controller 2's A reaches port 2 (%d frames)" % _tap.a_frames)
+	_ok(_tap.last_btn & (1 << ControllerBindings.JOYPAD_B) != 0, "controller 2's B (the red cap's) reaches port 2 (%d frames)" % _tap.a_frames)
 
 
 func _play_stackup() -> void:

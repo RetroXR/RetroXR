@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -128,7 +128,7 @@ func _group_laser() -> void:
 	tray.key_into(rob, tray.key_slot())
 	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.5, 0.3, 0.5)) as AnimatedController
 	await _wait(4)
-	var stand := tray.anchor_xform("ControllerAnchor") * RobGyroTray.PAD_STAND
+	var stand := tray.anchor_xform("ControllerAnchor") * tray.pad_stand(pad)
 	await _ray_carry(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.04, 0.05, 0.03)))
 	await _wait(2)
 	_ok(tray.standing_pad() == pad, "laser/an NES pad let go by the laser by the gyro tray stands in it")
@@ -198,7 +198,7 @@ func _group_preview() -> void:
 	gtray.key_into(rob, gtray.key_slot())
 	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.6, 0.3, 0.6)) as AnimatedController
 	await _wait(4)
-	var stand := gtray.anchor_xform("ControllerAnchor") * RobGyroTray.PAD_STAND
+	var stand := gtray.anchor_xform("ControllerAnchor") * gtray.pad_stand(pad)
 	var pp: Variant = XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.05, 0.04, 0)))
 	_ok(pp is Transform3D and (pp as Transform3D).origin.distance_to(stand.origin) < 0.0005, "preview/an NES pad held by the tray is drawn standing in it")
 	gtray.stand_pad(pad)
@@ -253,6 +253,26 @@ func _group_pusher() -> void:
 	tray.stand_pad(pad)
 	await _wait(3)
 	var inv := pad.global_transform.affine_inverse()
+	# The pad is not in the rail's middle: it stands slid along it until its A and B
+	# are either side of the middle, before the levers' two heads, and the pins come
+	# straight out of the spine's end (they reached sideways to a centred pad).
+	var rail_inv := tray.anchor_xform("ControllerAnchor").affine_inverse()
+	var pad_x := (rail_inv * pad.global_position).x
+	_ok(pad_x < -0.025, "pusher/the pad stands along the rail from its middle, its d-pad end out past the rail's end", "%.1f mm" % (pad_x * 1000.0))
+	var tip_a := rail_inv * (tray.pusher_tip("A") as Vector3)
+	var tip_b := rail_inv * (tray.pusher_tip("B") as Vector3)
+	_ok(absf(tip_a.x + tip_b.x) < 0.002 and absf(tip_a.x) < 0.0145 and absf(tip_b.x) < 0.0145,
+		"pusher/A and B are either side of the rail's middle, within the spine's width", "A %.1f mm, B %.1f mm" % [tip_a.x * 1000.0, tip_b.x * 1000.0])
+	# Blue's lever is on the rail's +X side and red's on -X, side by side: A before blue's, B before red's.
+	var blue_x := (rail_inv * tray.anchor_global("CapBluePivot")).x
+	var red_x := (rail_inv * tray.anchor_global("CapRedPivot")).x
+	_ok(signf(tip_a.x) == signf(blue_x) and signf(tip_b.x) == signf(red_x), "pusher/A is on the blue cap's side and B on the red's (the levers do not cross)",
+		"A %.1f, blue %.1f, B %.1f, red %.1f mm" % [tip_a.x * 1000.0, blue_x * 1000.0, tip_b.x * 1000.0, red_x * 1000.0])
+	var seat_a := tray.anchor_global(RobGyroTray.BLUE_SEAT)
+	tray._mask = 1 << ControllerBindings.JOYPAD_A
+	_ok(tray.seat_xform(RobGyroTray.BLUE_SEAT).origin.y < seat_a.y - 0.002 and is_equal_approx(tray.seat_xform(RobGyroTray.RED_SEAT).origin.y, tray.anchor_global(RobGyroTray.RED_SEAT).y),
+		"pusher/with A held it is the blue cap's seat that is down")
+	tray._mask = 0
 	for row: Array in [["A", "BtnA", 1 << ControllerBindings.JOYPAD_A], ["B", "BtnB", 1 << ControllerBindings.JOYPAD_B]]:
 		var cap: MeshInstance3D = null
 		for m: Node in pad.find_children("*", "MeshInstance3D", true, false):
@@ -691,7 +711,7 @@ func _group_grip() -> void:
 	tray.stand_pad(pad)
 	await _wait(4)
 	_ok(tray.standing_pad() == pad, "grip/the pad stands in the tray")
-	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_A), 0, "grip/nothing pressed yet")
+	_eq(tap.last_btn & ((1 << ControllerBindings.JOYPAD_A) | (1 << ControllerBindings.JOYPAD_B)), 0, "grip/nothing pressed yet")
 	spinner.switch_slider().set_value(1.0)
 	Engine.time_scale = 6.0
 	rob.switch_slider().set_value(1.0)
@@ -716,15 +736,22 @@ func _group_grip() -> void:
 		"grip/set down at slot 2, lift 5, it stands on the red cap",
 		"%s on %s %s" % [RobPiece.MODE_NAMES[gyro.mode], gyro.host().name if gyro.host() else "-", gyro.host_anchor()])
 	await _wait(6)
-	_ok(pad.external_buttons() & (1 << ControllerBindings.JOYPAD_A) != 0, "grip/the red cap holds the pad's A down")
-	_ok(tap.last_btn >= 0 and tap.last_btn & (1 << ControllerBindings.JOYPAD_A) != 0,
-		"grip/and A reaches the pad's port (port 2)", "btn %d" % tap.last_btn)
-	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_B), 0, "grip/B is not pressed")
+	var cap_rest := tray.anchor_global("CapRedPivot")
+	var cap_now := tray.rig("CapRedPivot").global_position
+	_ok(absf((cap_rest.y - cap_now.y) - RobGyroTray.CAP_TRAVEL) < 0.0002, "grip/the red cap is down %.1f mm under the gyro" % (RobGyroTray.CAP_TRAVEL * 1000.0),
+		"%.2f mm" % ((cap_rest.y - cap_now.y) * 1000.0))
+	_ok(absf(gyro.global_position.y - cap_now.y) < 0.0002, "grip/and the gyro has gone down with it",
+		"%.2f mm over the cap" % ((gyro.global_position.y - cap_now.y) * 1000.0))
+	_ok(absf(tray.rig("CapBluePivot").global_position.y - tray.anchor_global("CapBluePivot").y) < 0.0002, "grip/the blue cap, with nothing on it, is up")
+	_ok(pad.external_buttons() & (1 << ControllerBindings.JOYPAD_B) != 0, "grip/the red cap holds the pad's B down (the game: A moves the blue gates)")
+	_ok(tap.last_btn >= 0 and tap.last_btn & (1 << ControllerBindings.JOYPAD_B) != 0,
+		"grip/and B reaches the pad's port (port 2)", "btn %d" % tap.last_btn)
+	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_A), 0, "grip/A is not pressed")
 	# Slowed below what stands on a cap, it falls off and A comes up.
 	gyro.rpm = RobGyro.STAND_RPM - 1.0
 	await _wait(6)
 	_eq(gyro.mode, RobPiece.FREE, "grip/too slow, the gyro falls off the cap")
-	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_A), 0, "grip/and A lets go")
+	_eq(tap.last_btn & (1 << ControllerBindings.JOYPAD_B), 0, "grip/and B lets go")
 	Engine.time_scale = 1.0
 	# Bare hands close on a gyro and take nothing.
 	for p: RobPiece in gyro_set:
@@ -738,6 +765,172 @@ func _group_grip() -> void:
 	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2, RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT,
 		RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
 	_ok(rob.held_piece() == null and other != null and other.mode == RobPiece.SEATED, "grip/bare hands take nothing")
+
+
+# ── fall/ ──────────────────────────────────────────────────────────────────────
+
+## Let go over a cup from above, a gyro falls into it; lowered past a cup, it rests
+## on it. The spinner's cup is at lift stop 1: opened at the top stop (16.5 mm over
+## it) the gyro was left loose and stood on the motor box, the spindle through it.
+func _group_fall() -> void:
+	_floor()
+	var rob := _robot()
+	await _wait(2)
+	var gyro_set := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var spinner: RobGyroSpinner = null
+	var holder: RobGyroHolder = null
+	for p: RobPiece in gyro_set:
+		_spawned.append(p)
+		if p is RobGyroSpinner: spinner = p
+		if p is RobGyroHolder: holder = p
+	await _wait(4)
+	var gyro := holder.occupant("GyroSeat4Anchor") as RobGyro
+	spinner.switch_slider().set_value(1.0)
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	# As it was played: taken at the holder, up to the top, round to the spinner, open.
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2])
+	await _cmd(rob, [RobDecoder.LEFT, RobDecoder.LEFT, RobDecoder.LEFT])
+	var cup := spinner.anchor_global("GyroSeatAnchor")
+	var over := gyro.global_position - cup
+	_ok(rob.held_piece() == gyro and over.y > RobPiece.ROB_SEAT_REACH and Vector2(over.x, over.z).length() < 0.005,
+		"fall/held over the spinner at the top stop, the gyro is further over the cup than the robot sets down from",
+		"%.1f mm over" % ((gyro.global_position.y - cup.y) * 1000.0))
+	rob.drive.command(RobDecoder.OPEN)
+	var lowest := INF
+	for i in 240:
+		await get_tree().physics_frame
+		if rob.held_piece() == null:
+			lowest = minf(lowest, gyro.global_position.y)
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/opened there, the gyro falls into the spinner's cup",
+		"%s, %.1f mm from the cup" % [RobPiece.MODE_NAMES[gyro.mode], gyro.global_position.distance_to(cup) * 1000.0])
+	_ok(lowest > cup.y - 0.002, "fall/and never goes down through it", "lowest %.1f mm under the cup" % ((cup.y - lowest) * 1000.0))
+	await _wait(120)
+	_ok(gyro.is_spinning(), "fall/there the spinner spins it up", "%.0f rpm" % gyro.rpm)
+	# Spinning now, taken up to the top and let go again: back into the cup, not
+	# stood in the air nor on the box.
+	# Closed where they are, a stop over it, the claws take nothing and do not knock it off.
+	await _cmd(rob, [RobDecoder.CLOSE])
+	_ok(rob.held_piece() == null and gyro.mode == RobPiece.SEATED and gyro.host() == spinner,
+		"fall/closed a stop over the gyro, the claws take nothing and leave it on the spinner (they knocked it off)", RobPiece.MODE_NAMES[gyro.mode])
+	await _cmd(rob, [RobDecoder.OPEN])
+	# Two stops down is 11.5 mm under where the gyro is held: the hands come down on
+	# its disc and stop there (they went on into it).
+	await _cmd(rob, [RobDecoder.DOWN2])
+	var hands_y := rob.hold_xform().origin.y
+	_ok(rob.drive.lift_index == 2 and absf(hands_y - (cup.y + RobGyro.CLAW_FLOOR)) < 0.0008,
+		"fall/sent two stops down over it, the hands stop on the gyro's disc", "%.1f mm over its point, lift %d" % [(hands_y - cup.y) * 1000.0, rob.drive.lift_index])
+	await _cmd(rob, [RobDecoder.CLOSE])
+	_ok(rob.held_piece() == gyro and gyro.is_spinning() and absf(gyro.global_position.y - cup.y) < 0.0005,
+		"fall/there the claws close round its tube and take it, still on the cup",
+		"held %s, %.1f mm from the cup's height" % [rob.held_piece() != null, (gyro.global_position.y - cup.y) * 1000.0])
+	await _cmd(rob, [RobDecoder.UP2])
+	_ok(rob.held_piece() == gyro and gyro.global_position.y - cup.y > RobPiece.ROB_SEAT_REACH, "fall/and lifted to the top it comes up with them",
+		"%.1f mm over" % ((gyro.global_position.y - cup.y) * 1000.0))
+	rob.drive.command(RobDecoder.OPEN)
+	lowest = INF
+	var stood := false
+	for i in 240:
+		await get_tree().physics_frame
+		if rob.held_piece() == null:
+			lowest = minf(lowest, gyro.global_position.y)
+			stood = stood or gyro.is_standing()
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner and not stood and lowest > cup.y - 0.002,
+		"fall/a spinning gyro let go at the top falls into the cup too (it was stood on the motor box)",
+		"%s, stood %s, lowest %.1f mm under" % [RobPiece.MODE_NAMES[gyro.mode], stood, (cup.y - lowest) * 1000.0])
+	# Lowered past the cup (stop 3 is 25 mm under it): it rests on the cup, and goes in.
+	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.CLOSE, RobDecoder.UP1])
+	await _cmd(rob, [RobDecoder.DOWN2, RobDecoder.DOWN1])
+	_ok(rob.held_piece() == gyro and absf(gyro.global_position.y - cup.y) < 0.0005,
+		"fall/lowered past the cup, the gyro rests on it while the hands go on down",
+		"%.1f mm from the cup's height, lift %d" % [(gyro.global_position.y - cup.y) * 1000.0, rob.drive.lift_index])
+	_ok(absf(rob.hold_xform().origin.y - (cup.y + RobGyro.CLAW_FLOOR)) < 0.0008, "fall/and the hands stop on its disc, not in it",
+		"%.1f mm over its point" % ((rob.hold_xform().origin.y - cup.y) * 1000.0))
+	await _cmd(rob, [RobDecoder.OPEN])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/and opened there it is on the spinner")
+	# Lifted again it comes up with the hands.
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.CLOSE, RobDecoder.UP2])
+	_ok(rob.held_piece() == gyro and gyro.global_position.y > cup.y + 0.01, "fall/taken from below the cup and lifted, it comes up with the hands",
+		"%.1f mm over" % ((gyro.global_position.y - cup.y) * 1000.0))
+	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.OPEN])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/set down at stop 1, it is on the spinner as before")
+	# The open hands turned away at the top stop clear the gyro standing on the
+	# spinner (they clipped its top pin and knocked it off). It also takes them out of
+	# the way: open round the cup, a falling disc lands on them.
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/the hands turned away at the top stop leave the gyro on the spinner",
+		RobPiece.MODE_NAMES[gyro.mode])
+	await _cmd(rob, [RobDecoder.LEFT, RobDecoder.LEFT])
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/and turned back in over it")
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.RIGHT])
+	# As it was played at the holder, a stop out either way: round to slot 5's gyro,
+	# down to stop 3 (14 mm over its grip) and close: nothing taken, and the gyro is
+	# NOT knocked out of its cup; on down (to stop 5, 14 mm under) the hands stop on
+	# its disc, and closed there they take it.
+	var other := holder.occupant("GyroSeat5Anchor") as RobGyro
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.RIGHT])
+	await _cmd(rob, [RobDecoder.DOWN2, RobDecoder.DOWN1, RobDecoder.CLOSE])
+	_ok(other != null and rob.held_piece() == null and other.mode == RobPiece.SEATED and other.host() == holder,
+		"fall/closed a stop over a gyro in the holder, the claws take nothing and do not knock it out of its cup",
+		"%s, lift %d" % [RobPiece.MODE_NAMES[other.mode] if other else "no gyro", rob.drive.lift_index])
+	await _cmd(rob, [RobDecoder.OPEN])
+	_ok(other.mode == RobPiece.SEATED, "fall/nor as they open again")
+	await _cmd(rob, [RobDecoder.DOWN2])
+	_ok(rob.drive.lift_index == 5 and absf(rob.hold_xform().origin.y - (other.global_position.y + RobGyro.CLAW_FLOOR)) < 0.0008,
+		"fall/sent on down to the bottom stop, the hands stop on its disc", "%.1f mm over its point" % ((rob.hold_xform().origin.y - other.global_position.y) * 1000.0))
+	await _cmd(rob, [RobDecoder.CLOSE])
+	_ok(rob.held_piece() == other, "fall/and closed there they take it (it could not be picked up again)")
+	await _cmd(rob, [RobDecoder.UP2])
+	_ok(rob.held_piece() == other and other.global_position.y > holder.anchor_global("GyroSeat5Anchor").y + 0.01, "fall/and lift it out of the cup")
+	await _cmd(rob, [RobDecoder.DOWN2, RobDecoder.OPEN])
+	_ok(other.mode == RobPiece.SEATED and other.host() == holder, "fall/set back down, it is in its cup again")
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2])
+	Engine.time_scale = 1.0
+	# By a hand: let go upright 10 cm over the cup (further than a hand's reach to a seat).
+	gyro.picked_up.emit(gyro)
+	gyro.rpm = 0.0
+	gyro.global_transform = Transform3D(Basis.IDENTITY, cup + Vector3(0.004, 0.10, 0.0))
+	gyro.freeze = false
+	gyro.linear_velocity = Vector3.ZERO
+	gyro.settle()
+	_eq(gyro.mode, RobPiece.FREE, "fall/let go by a hand 10 cm over the cup, it is loose")
+	await _wait(60)
+	_ok(gyro.mode == RobPiece.SEATED and gyro.host() == spinner, "fall/and falls into it", RobPiece.MODE_NAMES[gyro.mode])
+	# Knocked off, or taken off from its menu, it is not caught again.
+	gyro.knock(Vector3(0.15, 0.0, 0.0))
+	await _wait(40)
+	_eq(gyro.mode, RobPiece.FREE, "fall/knocked off the spinner, it is not caught by the cup it left")
+	gyro.global_transform = Transform3D(Basis.IDENTITY, cup)
+	gyro.seat_on(spinner, "GyroSeatAnchor")
+	await _wait(2)
+	gyro.take_off()
+	await _wait(40)
+	_eq(gyro.mode, RobPiece.FREE, "fall/taken off from its menu, it stays off")
+	# The spindle is solid: a ray down over the cup's rim stops at its top, not the box's.
+	var top := spinner.anchor_global("SpinPivot").y + RobPrim.aabb_of(spinner.rows(), "Top").end.y
+	gyro.global_position = Vector3(2, 0.5, 2)
+	gyro.freeze = true
+	await _wait(2)
+	var q := PhysicsRayQueryParameters3D.create(cup + Vector3(0.008, 0.1, 0), cup + Vector3(0.008, -0.1, 0), 1 << 2)
+	var hit: Dictionary = spinner.get_world_3d().direct_space_state.intersect_ray(q)
+	_ok(not hit.is_empty() and hit["collider"] == spinner and absf((hit["position"] as Vector3).y - top) < 0.001,
+		"fall/the spinner's spindle is solid up to its cup", "hit at %s, top %.4f" % [hit.get("position", "nothing"), top])
+	# A spinning gyro let go in the air is not stood there (on whatever is under it).
+	gyro.freeze = false
+	gyro.rpm = RobGyro.MAX_RPM
+	gyro.global_transform = Transform3D(Basis.IDENTITY, Vector3(1.0, 0.12, 1.0))
+	gyro.linear_velocity = Vector3.ZERO
+	gyro.angular_velocity = Vector3.ZERO
+	await _wait(2)
+	_ok(not gyro.is_standing(), "fall/a spinning gyro let go 12 cm over the table falls, not stood where it is")
+	for i in 90:
+		await get_tree().physics_frame
+		gyro.rpm = RobGyro.MAX_RPM
+	_ok(gyro.is_standing() and gyro.global_position.y < 0.01, "fall/and stands on its point once it is down",
+		"standing %s at %.1f mm" % [gyro.is_standing(), gyro.global_position.y * 1000.0])
 
 
 # ── stack/ ─────────────────────────────────────────────────────────────────────

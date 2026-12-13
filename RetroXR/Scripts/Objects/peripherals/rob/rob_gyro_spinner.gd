@@ -105,6 +105,17 @@ func _build_primitive() -> void:
 		shape.size = a.size
 		col.shape = shape
 		col.position = a.get_center()
+	# The spindle and its cup: with the motor box alone, a loose gyro that missed the
+	# cup came to rest on the box, the spindle through its disc.
+	var t := RobPrim.aabb_of(rows(), "Top")
+	var post := CollisionShape3D.new()
+	post.name = "SpindleShape"
+	var cyl := CylinderShape3D.new()
+	cyl.radius = t.size.x * 0.5
+	cyl.height = t.size.y
+	post.shape = cyl
+	add_child(post)
+	post.position = anchor_local("SpinPivot").origin + t.get_center()
 
 
 func _build_switch() -> void:

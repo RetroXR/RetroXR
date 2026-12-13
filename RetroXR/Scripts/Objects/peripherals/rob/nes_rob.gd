@@ -524,8 +524,9 @@ func _physics_process(delta: float) -> void:
 		_set_running(on)
 	if _running:
 		_look()
-	if drive.step(delta):
-		_apply_pose()
+	var moved := drive.step(delta)
+	if _step_lift(delta) or moved:
+		_show_pose()
 		_sweep(delta)
 	_update_hands()
 	_update_led(delta)
@@ -627,17 +628,72 @@ func _light_model_led(lit: bool) -> void:
 			mi.set_surface_override_material(i, glow)
 
 
+## Where the body stands on the spine: the motor's place (drive.lift_drop), but no
+## lower than what the hands have come down on. The gyro hands over a gyro standing
+## on a seat stop on its disc (RobGyro.CLAW_FLOOR over its point, their claws down
+## its tube), and the motor's clutch slips for the rest of the move: the stop the
+## drive counts goes on, so the next UP first takes that slack back. Before, the
+## hands went on down through the gyro (a stop too low at the holder they stood in
+## its disc, closed on nothing and knocked it off as they opened).
+var _lift_shown := 0.0
+var _lift_held := false
+
+
+func _step_lift(delta: float) -> bool:
+	var floor_drop := _lift_floor()
+	var want := minf(drive.lift_drop, floor_drop)
+	var held := floor_drop < drive.lift_drop - 0.0005
+	if held != _lift_held:
+		_lift_held = held
+		if held:
+			print("[ROB] %s: the hands rest on a gyro; the lift stops %.1f mm short of stop %d" % [name,
+				(drive.lift_target_drop() - floor_drop) * 1000.0, drive.lift_index])
+	if is_equal_approx(want, _lift_shown):
+		return false
+	_lift_shown = move_toward(_lift_shown, want, RobDrive.LIFT_SPEED * 2.0 * delta)
+	return true
+
+
+## How far down the lift may stand: INF with nothing under the hands.
+func _lift_floor() -> float:
+	if hand_kind() != "gyro":
+		return INF
+	var mid := hold_xform().origin
+	var limit := INF
+	for n: Node in get_tree().get_nodes_in_group(RobPiece.GROUP):
+		var g := n as RobGyro
+		if g == null or RobPiece.player_holds(g):
+			continue
+		# One standing on a seat, or the one in the hands once it has been set on one.
+		if not (g.mode == RobPiece.SEATED or (g == held_piece() and g.is_resting())):
+			continue
+		var at := g.global_position
+		if Vector2(at.x - mid.x, at.z - mid.z).length() > GRIP_ACROSS * 1.5:
+			continue
+		var floor_y := at.y + RobGyro.CLAW_FLOOR
+		if mid.y < floor_y - 0.0005:
+			continue  # already under it (turned in low, or it was set down round them)
+		limit = minf(limit, _lift_shown + (mid.y - floor_y))
+	return limit
+
+
 ## Where the motors are, on the rig: the turntable about +Y, the shoulders down the
 ## spine, both arms' bars about their shoulders by the same angle and each hand back
 ## by minus it (the parallelogram keeps the hands' heading).
 func _apply_pose() -> void:
+	# A pose SET (a save, the first frame, a test): the body is where the motor is.
+	_lift_shown = drive.lift_drop
+	_show_pose()
+
+
+func _show_pose() -> void:
 	var turn := rig("TurnPivot")
 	if turn == null:
 		return
 	turn.rotation = Vector3(0, deg_to_rad(drive.turn_deg), 0)
 	var lift := rig("LiftPivot")
 	var rest := RobPrim.rest_xform(RobGeometry.ROB, "LiftPivot").origin - RobPrim.rest_xform(RobGeometry.ROB, "TurnPivot").origin
-	lift.position = rest - Vector3(0, drive.lift_drop, 0)
+	lift.position = rest - Vector3(0, _lift_shown, 0)
 	var a := deg_to_rad(drive.arm_deg)
 	for side: Array in [["L", 1.0], ["R", -1.0]]:
 		var s: float = side[1]
@@ -838,10 +894,13 @@ func _sweep(delta: float) -> void:
 			var p := hit.get("collider") as RobPiece
 			if p == null or seen.has(p) or RobPiece.player_holds(p):
 				continue
-			# The piece the hands are round (the one a close takes) is not knocked.
+			# The piece the hands are round is not knocked, whatever their height on it:
+			# they came down (or closed, or opened) along its own axis. Closed a stop too
+			# high over a gyro in the holder, the claws nicked its top and knocked it out
+			# of its cup; opened a stop too low they did the same. Swept in from the side,
+			# the hands' middle is far off its axis when they first meet it.
 			var g := p.anchor_global("GripAnchor") if not p.grip_kind().is_empty() else Vector3.INF
-			if g != Vector3.INF and Vector2(g.x - mid.x, g.z - mid.z).length() <= GRIP_ACROSS * 1.5 \
-					and absf(g.y - mid.y) <= GRIP_UPDOWN * 1.5:
+			if g != Vector3.INF and Vector2(g.x - mid.x, g.z - mid.z).length() <= GRIP_ACROSS * 1.5:
 				continue
 			seen[p] = true
 			var push := velocity * KNOCK_GAIN

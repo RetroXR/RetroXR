@@ -38,6 +38,16 @@ const KEY_YAW_DEG := 60.0
 const HAND_REACH := 0.08
 ## Let go this near the place it was just taken out of, it goes back in.
 const BACK_REACH := 0.025
+## Let go (by the robot's hands or a player's) upright over a free seat, a piece
+## FALLS INTO it: a cup is a funnel, and a dish or a block's top locates what comes
+## down on it. Caught as it comes within FALL_CATCH above the seat (a cup's rim
+## stands 6 mm over its seat), ROB_SEAT_REACH across, for FALL_TIME after the let-go.
+## The spinner's cup is one lift stop below the top: let go at the top, a gyro is
+## 16.5 mm over it, and used to be left loose on the motor box, through the spindle.
+const FALL_CATCH := 0.012
+const FALL_UNDER := 0.008
+const FALL_TIME := 1.5
+const FALL_TILT_DEG := 30.0
 ## How far a piece's menu looks for a R.O.B. to put it on ("Put on R.O.B.").
 const MENU_REACH := 2.0
 
@@ -158,6 +168,12 @@ func anchor_xform(node_name: String) -> Transform3D:
 	return global_transform * anchor_local(node_name)
 
 
+## Where what stands in `seat` is put: the anchor, unless the seat itself moves (a
+## gyro tray's cap goes down under a gyro).
+func seat_xform(seat: String) -> Transform3D:
+	return anchor_xform(seat)
+
+
 func anchor_global(node_name: String) -> Vector3:
 	return anchor_xform(node_name).origin
 
@@ -224,8 +240,9 @@ func occupant(seat: String) -> RobPiece:
 
 # ── Following what holds it ────────────────────────────────────────────────────
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if mode == FREE:
+		_fall_step(delta)
 		return
 	var h := host()
 	if h == null or not h.is_inside_tree():
@@ -233,7 +250,78 @@ func _physics_process(_delta: float) -> void:
 		_set_free(true)
 		return
 	freeze = true
-	global_transform = target_xform()
+	global_transform = _rest_on_seat(target_xform()) if mode == HELD else target_xform()
+
+
+## Seconds left in which a piece just let go is caught by a seat it falls onto.
+var _fall_left := 0.0
+var _fall_from := Vector3.INF
+var _fall_last_y := INF
+
+
+## Let go over a seat: from now it may fall into one (_fall_step).
+func _let_fall() -> void:
+	_fall_left = FALL_TIME
+	_fall_from = global_position
+	_fall_last_y = global_position.y
+
+
+func _fall_step(delta: float) -> void:
+	if _fall_left <= 0.0:
+		return
+	_fall_left -= delta
+	if player_holds(self):
+		_fall_left = 0.0
+		return
+	if freeze:
+		return
+	var at := global_position
+	var last_y := _fall_last_y
+	_fall_last_y = at.y
+	if linear_velocity.y > 0.02 or global_basis.y.normalized().dot(Vector3.UP) < cos(deg_to_rad(FALL_TILT_DEG)):
+		return
+	# Between this tick and the last it may have passed the whole band (18 mm a tick
+	# after a 6 cm fall): any seat whose band the step crossed.
+	var p := _seat_under(at, ROB_SEAT_REACH, FALL_CATCH, maxf(last_y - at.y, 0.0) + FALL_UNDER)
+	if p.is_empty():
+		return
+	_fall_left = 0.0
+	print("[ROB] %s fell %.0f mm into %s %s" % [name, maxf(_fall_from.y - (p["pose"] as Transform3D).origin.y, 0.0) * 1000.0,
+		(p["host"] as Node).name, p["anchor"]])
+	_take_place(p)
+
+
+## The seat a held piece was lowered onto (or is being taken out of): {host, anchor}.
+## It cannot go down through it, so it rests there while the hands go on down (a
+## gyro's claws slide down its tube), until they come back up to it or turn away.
+var _rest: Dictionary = {}
+var _held_last_y := INF
+
+
+## Held, and set down on a seat the hands have gone on below.
+func is_resting() -> bool:
+	return mode == HELD and not _rest.is_empty()
+
+
+func _rest_on_seat(xf: Transform3D) -> Transform3D:
+	var last_y := _held_last_y
+	_held_last_y = xf.origin.y
+	if _rest.is_empty() and last_y != INF and xf.origin.y < last_y:
+		# Coming down: a free seat the hold passed this tick.
+		var p := _seat_under(xf.origin, ROB_SEAT_REACH, 0.0, last_y - xf.origin.y + 0.0005)
+		if not p.is_empty():
+			_rest = {"host": p["host"], "anchor": p["anchor"]}
+			print("[ROB] %s rests on %s %s; the hands go on down" % [name, (p["host"] as Node).name, p["anchor"]])
+	if _rest.is_empty():
+		return xf
+	var on := _rest["host"] as RobPiece
+	if on != null and is_instance_valid(on) and on.occupant(String(_rest["anchor"])) == null:
+		var seat := on.anchor_global(String(_rest["anchor"]))
+		if xf.origin.y < seat.y and Vector2(seat.x - xf.origin.x, seat.z - xf.origin.z).length() <= ROB_SEAT_REACH:
+			xf.origin.y = seat.y
+			return xf
+	_rest = {}
+	return xf
 
 
 ## Where its holder puts it now.
@@ -242,7 +330,7 @@ func target_xform() -> Transform3D:
 	match mode:
 		SEATED:
 			var piece := h as RobPiece
-			var seat := piece.anchor_xform(_host_anchor)
+			var seat := piece.seat_xform(_host_anchor)
 			return Transform3D(seat.basis * Basis(Vector3.UP, _seat_yaw), seat.origin)
 		KEYED:
 			var rob := h as NesRob
@@ -270,11 +358,14 @@ func _set_mode(m: int, h: Node3D, anchor_name: String) -> void:
 	mode = m
 	_host = h
 	_host_anchor = anchor_name
+	_fall_left = 0.0
+	if m != HELD:
+		_rest = {}
 	if m != FREE:
 		freeze = true
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
-		global_transform = target_xform()
+		global_transform = _rest_on_seat(target_xform()) if m == HELD else target_xform()
 	print("[ROB] %s %s -> %s%s" % [name, MODE_NAMES[was], MODE_NAMES[m],
 		(" (%s %s)" % [h.name, anchor_name]) if h != null else ""])
 	_mode_changed(was)
@@ -307,6 +398,9 @@ func key_into(rob: NesRob, slot: int) -> void:
 
 ## The robot's hands closed on it.
 func rob_take(rob: NesRob) -> void:
+	# Taken out of a seat by hands closed below it: it stays on the seat until they lift it.
+	_rest = {"host": host(), "anchor": _host_anchor} if mode == SEATED else {}
+	_held_last_y = INF
 	_set_mode(HELD, rob, "")
 
 
@@ -316,9 +410,10 @@ func rob_release(rob: NesRob) -> void:
 		return
 	_set_free(false)
 	if not _try_seat(ROB_SEAT_REACH):
-		print("[ROB] %s: no seat under the hands; it drops" % name)
+		print("[ROB] %s: no seat within %.0f mm of the hands; it drops" % [name, ROB_SEAT_REACH * 1000.0])
 		freeze = false
 		sleeping = false
+		_let_fall()
 
 
 func _on_picked_up(_p: Variant) -> void:
@@ -347,7 +442,8 @@ func settle() -> void:
 			(p["pose"] as Transform3D).origin.distance_to(global_position) * 1000.0])
 		p = {}
 	_left = {}
-	_take_place(p)
+	if not _take_place(p) and not grip_kind().is_empty():
+		_let_fall()
 
 
 ## The place it was taken out of, this hold: {host, anchor}, or {}.
@@ -487,6 +583,36 @@ func _find_seat(at: Vector3, reach: float) -> Dictionary:
 			var d := p.anchor_global(seat).distance_to(at)
 			if d < best_d:
 				best_d = d
+				best = p
+				best_seat = seat
+	if best == null:
+		return {}
+	return {"mode": SEATED, "host": best, "anchor": best_seat, "pose": best.anchor_xform(best_seat)}
+
+
+## The nearest free seat that takes this piece whose middle is within `across` of
+## `at` level, and no more than `under` below `at` nor `over` above it (a column, not
+## _find_seat's ball).
+func _seat_under(at: Vector3, across: float, under: float, over: float) -> Dictionary:
+	var kind := grip_kind()
+	if kind.is_empty():
+		return {}
+	var best: RobPiece = null
+	var best_seat := ""
+	var best_d := INF
+	for n: Node in get_tree().get_nodes_in_group(GROUP):
+		var p := n as RobPiece
+		if p == null or p == self or p.seat_kind() != kind or player_holds(p) or _carries(p) or p.has_meta(&"rob_picture"):
+			continue
+		for seat: String in p.seat_names():
+			var s := p.anchor_global(seat)
+			var up := at.y - s.y
+			if up < -over or up > under or Vector2(s.x - at.x, s.z - at.z).length() > across:
+				continue
+			if p.occupant(seat) != null:
+				continue
+			if absf(up) < best_d:
+				best_d = absf(up)
 				best = p
 				best_seat = seat
 	if best == null:

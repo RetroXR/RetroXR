@@ -30,7 +30,10 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
 - **The pieces** (`nintendo/nes/rob-parts`, from fan replicas read as rulers and photographs): the holder in
   slots 4 and 5, the tray in 2 and 3, the spinner in 1, a block tray per slot (the manuals). Every key is the
   robot's slot T, and every cup, cap and dish lies where the hands come down at a turn and lift stop (`reach/`
-  proves it). The tray's red cap is A, the blue B (the US manual). The spinner runs on one D cell.
+  proves it). **The tray's BLUE cap is A, the red B**: measured in the game (Gyromite GAME A on
+  fceumm, `rob_flash_probe --steps=...:2:a`: controller 2's A lowers the blue gates, B leaves them) and what the
+  tray's shape gives (levers side by side, never crossing; the pad face to them, cord edge up). It was red A,
+  blue B from the first build to 2026-12-13, taken from no measurement. The spinner runs on one D cell.
 - **Putting a piece back is a LET-GO by a hand OR the laser** (2026-12-13: a player could not put anything back
   on). `function_pickup`'s ray carry (the laser, and the desktop's hand) never emits `picked_up`/`dropped`, only
   `ray_grabbed`/`ray_dropped`, and `is_picked_up()` is false all the while: every piece listens to both and asks
@@ -49,10 +52,17 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   spinner was otherwise drawn straight back into its cup, so on a desk, where the hold pose hardly moves, it could
   not be lifted out at all, and let go it went back in. `rob_tests preview/` (the driver's own `_preview_step`,
   mutation-tested).
+- **The pad stands ALONG the rail, not in its middle** (`RobGyroTray.pad_stand`, 2026-12-13): slid until the
+  middle of its own A and B is at the rail's middle, where the two levers' heads are (the model's pins, 9 mm either
+  side), 33 mm for the stock NES pad, its d-pad end out past the rail's end, as photographs of the set show. This
+  is the game's pose, so the `xenu.rob` model's lever heads now face A and B too (the model's ControllerAnchor
+  "pose assumed" put the pad's middle there, its pins on SELECT and START).
 - **The stand-in tray's pushers meet the pad's own caps** (2026-12-13; the stand-in's two levers both ended at the
-  rail's middle, behind the pad). Per button a rod square to the pad's face, its tip 0.5 mm off the cap, sliding in
-  by the gap plus the cap's own press depth when its cap is down, through a guide on a link from its cap (the two
-  links cross at two heights). Where it stands is read off the PAD in the rail (`_fit_pushers` ->
+  rail's middle, behind the pad, and its spine ran on through the pad). Per button a white pin straight out of the
+  spine's end (the levers' heads, `HEAD_OUT` 19 mm short of the rail's middle) square onto the pad's face, its tip
+  0.5 mm off the cap, sliding in by the gap plus the cap's own press depth when its cap is down. (A first version
+  stood the pad in the rail's middle and reached sideways to its buttons on links from the caps.) Where it stands
+  is read off the PAD in the rail (`_fit_pushers` ->
   `_pad_cap`: `AnimatedController._anim.buttons`, the cap node's meshes measured at rest; the stock pad's `BtnA`
   is an empty over `BtnA_Controller_0`, 7.2 mm off its origin), so the stock pad, a mod's or a Famicom pad all
   line up. The model's own levers still turn by `LEVER_TIP`. `rob_tests pusher/`. The model (the `xenu.rob` mod)
@@ -61,6 +71,39 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   but a let-go over it seats it (lifted a little and set down on the spinner, it used to drop through). The robot's
   own placing never used that rule: Gyromite DIRECT mode on the stand-in, holder -> spinner (spun up) -> red cap,
   passes (`rob_game_probe`, 2026-12-13).
+- **A gyro goes down WITH the cap** (`RobPiece.seat_xform`, the tray's override): the cap sank 2.5 mm and the gyro
+  stayed where it had been. `rob_tests grip/`.
+- **The gyro hands STOP on a gyro** (`NesRob._step_lift` / `_lift_floor`, `RobGyro.CLAW_FLOOR`, 2026-12-13): over
+  a gyro standing on a seat (or the held one once set on a seat), the body comes down only until the hands'
+  undersides are on its disc, their claws 4.2 mm down the tube; the drive's stop count goes on (a slipping
+  clutch), so the next UP first takes that slack back. `_apply_pose()` is a pose SET (it snaps the shown lift to
+  the motor's); the per-tick path is `_show_pose()`. Before, a stop too low at the holder the hands stood in the
+  gyro's disc and closed on nothing. With it a gyro is taken from EITHER stop next under its grip, so Gyromite
+  plays on DIRECT's two-stop moves with no trip to the bottom (`rob_game_probe --plain`): the spinner's cup
+  (stop 1) is put down on from the top stop (it falls 16.5 mm in) and taken from stop 2; the caps (stop 5) are
+  put down on from stop 4 (14 mm over) and taken after one more DOWN.
+- **Hands on a piece's own axis never knock it** (`_sweep`: within 18 mm across, any height): closed a stop over a
+  gyro in the holder the claws nicked its top and knocked it out of its cup (the player's log: "closed on
+  nothing", then "hit", "knocked off RobGyroHolder", over and over). The gyro's axle shape stops at the tube's
+  top (the open hands turning away at the top stop clipped the pin of a gyro on the spinner).
+- **Two z-fights on the stand-ins**: a hand attachment's sleeve began flush with the hand block's inner face
+  (now 0.4 mm inward of it), and the tray's spine and arms had one top (the spine's is 0.6 mm higher).
+- **Let go over a seat from above, a piece FALLS INTO it** (`RobPiece._let_fall` / `_fall_step`, 2026-12-13): for
+  1.5 s after a let-go (the robot's hands opening, or a player's hand that seated it nowhere), a loose upright
+  piece coming within 12 mm above a free seat, 15 mm across, is seated (swept between ticks: 18 mm a tick after a
+  6 cm fall). Only a LET-GO arms it: a piece knocked off, toppled or taken off from its menu is never caught by the
+  seat it left. Why: Gyromite's DIRECT mode moves two stops at a time and the spinner's cup is at stop 1, so a
+  player brings the gyro round at the top stop, 16.5 mm over the cup, 1.5 mm past the 15 mm the robot sets down
+  from. Opened there the gyro was left loose, and a still, upright, spinning gyro was at once STOOD by `_stand` on
+  whatever its ray found below, the motor box 4 cm down, the spindle through its disc (the player's own log:
+  "no seat under the hands; it drops", "stands on its point"). Three fixes: the fall above; `RobGyro._stand` stands
+  a gyro only on a surface within `STAND_GAP` (8 mm) of its point, never one let go in the air; and the spinner's
+  spindle and cup are solid (`SpindleShape`; the box alone let a loose gyro rest inside the spindle).
+- **Lowered past a seat, a held piece RESTS on it** (`RobPiece._rest_on_seat`): the hold coming down through a free
+  seat's height within 15 mm across latches the seat, and the piece stays at it while the hands go on down (a
+  gyro's claws slide down its tube), until they come back up to it or turn away. Before, a gyro lowered to stop 2
+  over the spinner sank 11.5 mm into the cup while held, and at stop 3 (25.5 mm under) was let go inside the motor
+  box. A piece taken from a seat by hands closed below it stays on the seat until they lift it. `rob_tests fall/`.
 - **The power switches**: R.O.B.'s OFF/ON slide is on the BACK of its base on its right (beside the coil cord), the
   spinner's on its FRONT at the bottom; both small, as the real ones; both also on their menus. On the stand-ins
   the model's knob was buried (R.O.B.'s 4 mm inside the solid rear block, the spinner's 0.2 mm proud): R.O.B.'s
@@ -175,17 +218,21 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (237 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (272 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
-  onto it), `knock/` (turned low into the stack, blue and all on it fall,
+  onto it), `fall/` (the played sequence: taken at the holder, up to the top, round to the spinner, open, and the gyro
+  is in the cup, never under it; lowered past the cup it rests on it and the hands stop on its disc; closed a stop over it nothing is
+  knocked; a hand's let-go 10 cm over; knocked or
+  taken off it is not caught; a spinning gyro let go in the air is not stood there), `knock/` (turned low into the stack, blue and all on it fall,
   yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
   grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
   `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
   left on the turntable each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
 - `DevTools/room/rob_game_probe` (windowed, real fceumm on a real set, `--game=gyromite|stackup`, `--mod`,
-  `--leg=off` the control): Gyromite's DIRECT mode drives the robot through the gyro cycle and A reaches port 2;
+  `--leg=off` the control): Gyromite's DIRECT mode drives the robot through the gyro cycle and B (the red cap's) reaches port 2;
+  `--plain` the same on two-stop moves alone, as a player does it (PASS 2026-12-13);
   Stack-Up's DIRECT panel, walked by Hector, moves red then white off the stack onto tray 4, lifting clear before
   every turn, and checks nothing was knocked. `DevTools/room/rob_physics_probe` (windowed, `--leg=top|knock`). `DevTools/models/rob_render_probe`
   (stills, `--mod`; `--details`: the bays open
@@ -194,7 +241,10 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 ## Traps met
 
 - Gyromite's DIRECT mode moves only 2 stops; the holder is at an even stop (4), the spinner and caps at odd ones
-  (1, 5). A 2-stop move clamped at the bottom (or the top) flips the parity, as on the hardware.
+  (1, 5). A 2-stop move clamped at the bottom (or the top) flips the parity, as on the hardware. Play does not
+  need it since the hands stop on a gyro (above); the heights are the model's choice ("chosen so a gyro on a cap
+  or in a cup is gripped at one of the robot's lift stops", its README), not the hardware's, whose spinner the
+  photographs put 2.5 to 7.5 mm lower.
 - Python `open(..., "w")` on Windows writes CRLF: give it `newline="\n"`.
 - **A probe that drives a game pads by the CORE's frames** (`rob_game_probe._press_core`, Stack-Up's
   `STACKUP_PRESS_GAP` 400): paced by the room's physics frames under a windowed render, Stack-Up's menu dropped

@@ -27,6 +27,13 @@ const STAND_RPM := 600.0
 ## What the eye can follow: shown at most this many turns a second.
 const SHOWN_RPS := 3.0
 
+## How low the gyro hands' middle comes on a gyro standing on a seat, over its point:
+## the hands' undersides (9.8 mm under their middle) on the disc's top (21.4 mm),
+## their claws 4.2 mm down the tube from where they hold it (GripAnchor, 36 mm).
+## NesRob stops its lift there.
+const CLAW_FLOOR := 0.0318
+## Its point is on a surface when the surface is no further under it than this.
+const STAND_GAP := 0.008
 ## Lying on its side it rubs to a stop this fast.
 const RUB_DOWN := 400.0
 ## How fast it starts to fall over (rad/s), as its last wobble carries it.
@@ -86,11 +93,16 @@ func _build_primitive() -> void:
 		col.position = Vector3(0, 0.0145, 0)
 	var axle := CollisionShape3D.new()
 	axle.name = "AxleShape"
+	# Up to the tube's top, not the 4 mm steel pin over it: on the spinner (lift
+	# stop 1) the pin reaches 4 mm into the claws' height at the top stop, and the
+	# open hands turning away there knocked the gyro off. The real claws must clear
+	# it (the robot leaves a gyro spinning and goes for the other); the spinner's
+	# height is the model's estimate.
 	var ashape := BoxShape3D.new()
-	ashape.size = Vector3(0.006, 0.040, 0.006)
+	ashape.size = Vector3(0.006, 0.036, 0.006)
 	axle.shape = ashape
 	add_child(axle)
-	axle.position = Vector3(0, 0.027, 0)
+	axle.position = Vector3(0, 0.025, 0)
 	# The steel point it spins on: round, 3 mm, under the disc's middle 14 mm up, so
 	# it cannot balance standing still (the axle's flat 6 mm end could). Smaller,
 	# Jolt let it sink through the table onto the disc.
@@ -143,7 +155,10 @@ func _stand(delta: float) -> void:
 			global_position + Vector3.DOWN * 0.1, (1 << 0) | (1 << 2))
 		q.exclude = [get_rid()]
 		var hit := world.direct_space_state.intersect_ray(q)
-		if hit.is_empty():
+		# Only on what its point is resting on: let go in the air (the robot's hands
+		# opened over the spinner from the top stop) it is still, upright and spinning
+		# too, and used to be stood at once on whatever was under it, 4 cm down.
+		if hit.is_empty() or (hit["position"] as Vector3).y < global_position.y - STAND_GAP:
 			return
 		_stand_at = hit["position"]
 		freeze = true
