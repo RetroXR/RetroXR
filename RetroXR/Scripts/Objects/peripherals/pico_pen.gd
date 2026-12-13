@@ -14,6 +14,7 @@ func _ready() -> void:
 	if tip != null:
 		tip_local = tip.position
 	super._ready()
+	HeldToolPlant.attach(self)   # pushed against the pad or the book, it tilts about its tip rather than going through
 
 
 ## The tip, in the world.

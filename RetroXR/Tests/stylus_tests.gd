@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _tool()
 	await _dock()
 	_hold()
+	_plant()
 	await _primitives()
 	_finish()
 
@@ -204,3 +205,27 @@ func _primitives() -> void:
 			Stylus.undock(s)
 		system.queue_free()
 		await get_tree().process_frame
+
+
+## Pushed past a surface, the drawn tool is put back with its tip on it, turned about the tip so its shaft still runs
+## through the hand (HeldToolPlant.planted_pose).
+func _plant() -> void:
+	# A pen 14 cm long whose tip is 12 cm down its -Z, held tilted, pushed 3 cm through a pad at y = 0.
+	var tool_xf := Transform3D(Basis(Vector3(1, 0.2, 0).normalized(), deg_to_rad(35.0)), Vector3(0.02, 0.09, 0.01))
+	var tip_local := Vector3(0.0, 0.0, -0.12)
+	var tip := tool_xf * tip_local
+	var hand := tool_xf * Vector3(0.0, 0.0, 0.02)
+	var contact := Vector3(tip.x, 0.0, tip.z) + Vector3(0.004, 0.0, -0.002)
+	var xf := HeldToolPlant.planted_pose(tool_xf, tip_local, hand, contact)
+	_ok((xf * tip_local).distance_to(contact) < 1e-5, "plant/the tip lands on the contact", str(xf * tip_local))
+	var shaft := (xf * Vector3(0.0, 0.0, 0.02) - xf * tip_local).normalized()
+	_ok(shaft.dot((hand - contact).normalized()) > 0.9999, "plant/its shaft runs from the contact through the hand", str(shaft))
+	_ok(is_equal_approx(xf.basis.determinant(), 1.0), "plant/a rotation, no stretch or mirror")
+	# The least turn: the axis the shaft turns about is the only one left where it was, so the pen keeps its roll.
+	var was := (hand - tip).normalized()
+	var now := (hand - contact).normalized()
+	var axis := was.cross(now).normalized()
+	_ok(((xf.basis * tool_xf.basis.inverse()) * axis).distance_to(axis) < 1e-5, "plant/turned the least way, keeping its roll")
+	var same := HeldToolPlant.planted_pose(tool_xf, tip_local, hand, tip)
+	_ok(same.is_equal_approx(tool_xf), "plant/with the tip already on the contact, nothing moves")
+

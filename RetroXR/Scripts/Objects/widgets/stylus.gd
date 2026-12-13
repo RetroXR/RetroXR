@@ -38,6 +38,7 @@ var _hand_hold: XRToolsGrabPoint = null
 func _ready() -> void:
 	super._ready()
 	add_to_group(GROUP)
+	HeldToolPlant.attach(self)   # pushed against a surface, it tilts about its tip rather than going through
 
 
 ## The point that pokes, in the world.
