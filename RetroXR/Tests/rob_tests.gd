@@ -1193,6 +1193,27 @@ func _group_top() -> void:
 	# From 550 rpm: on its rim it has rubbed to a stop in those 2.5 s (standing, run
 	# down at RUN_DOWN, it would still turn for 25 s).
 	_ok(gyro.rpm == 0.0, "top/on its rim, it rubs to a stop quickly", "%.0f rpm left" % gyro.rpm)
+	# Parked spinning in a holder's rubber cup it is braked: still within two seconds
+	# from full speed, where in a hand (or on the stopped spinner) it has barely slowed.
+	var holder := RobSets.make("rob_gyro_holder", {}) as RobGyroHolder
+	_add(holder, Vector3(1.5, 0.0, 1.5))
+	holder.freeze = true
+	var spinner := RobSets.make("rob_gyro_spinner", {}) as RobGyroSpinner
+	_add(spinner, Vector3(2.0, 0.0, 1.5))
+	spinner.freeze = true
+	var other := RobSets.make("rob_gyro", {}) as RobGyro
+	_add(other)
+	await _wait(3)
+	gyro.rpm = RobGyro.MAX_RPM
+	other.rpm = RobGyro.MAX_RPM
+	gyro.seat_on(holder, "GyroSeat4Anchor")
+	other.seat_on(spinner, "GyroSeatAnchor")
+	var hz := Engine.physics_ticks_per_second
+	await _wait(hz / 2)
+	_ok(gyro.rpm < RobGyro.MAX_RPM * 0.8 and gyro.rpm > 0.0, "top/parked spinning in the holder's cup, it is slowing fast", "%.0f rpm after half a second" % gyro.rpm)
+	await _wait(hz * 3 / 2)
+	_ok(gyro.rpm == 0.0, "top/and is still within two seconds", "%.0f rpm left" % gyro.rpm)
+	_ok(other.rpm > RobGyro.MAX_RPM * 0.95, "top/while one on the stopped spinner has barely slowed", "%.0f rpm" % other.rpm)
 
 
 # ── bay/ cord/ ─────────────────────────────────────────────────────────────────

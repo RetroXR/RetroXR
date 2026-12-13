@@ -41,6 +41,10 @@ const HAND_UNDER := 0.0098
 const SEAT_RIM := 0.006
 ## Its point is on a surface when the surface is no further under it than this.
 const STAND_GAP := 0.008
+## Parked in a holder's rubber cup it is BRAKED: the cup grips its lower spindle, and
+## from full speed it is still in about a second and a half. ESTIMATE (the cups are
+## rubber, and the manual parks the gyros there to stop them; no time is given).
+const CUP_BRAKE := 1400.0
 ## Lying on its side it rubs to a stop this fast.
 const RUB_DOWN := 400.0
 ## How fast it starts to fall over (rad/s), as its last wobble carries it.
@@ -133,7 +137,11 @@ func _physics_process(delta: float) -> void:
 	elif rpm > 0.0:
 		# Loose and not standing is on its rim: rubbing.
 		var lying := mode == FREE and not is_standing() and not player_holds(self)
-		rpm = maxf(0.0, rpm - (RUB_DOWN if lying else RUN_DOWN) * delta)
+		var braked := mode == SEATED and host() is RobGyroHolder
+		var was := rpm
+		rpm = maxf(0.0, rpm - (CUP_BRAKE if braked else (RUB_DOWN if lying else RUN_DOWN)) * delta)
+		if braked and was > 0.0 and rpm == 0.0:
+			print("[ROB] %s braked to a stop in %s's cup" % [name, host().name])
 	if mode == SEATED and host() is RobGyroTray and rpm < STAND_RPM:
 		_topple()
 	_stand(delta)

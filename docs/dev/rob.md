@@ -200,7 +200,9 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   `CordExitBase` at the base's grommet, each leaving along its -Z) is drawn by `NesRob` for both bodies: 22 turns
   along a sagging curve between the two ends, rebuilt when the body moves, so it stretches as the shoulders rise and
   swings round as the body turns. Coil size, turns and sag are ESTIMATES.
-- **`RobGyro`**: spun to 2000 rpm on a running spinner (800 rpm/s), runs down 22 rpm/s, topples off a cap below
+- **`RobGyro`**: spun to 2000 rpm on a running spinner (800 rpm/s), runs down 22 rpm/s, is BRAKED in a holder's
+  rubber cup (`CUP_BRAKE` 1400 rpm/s: still in about 1.4 s from full speed; an estimate, 2026-12-13; it ran down
+  there as slowly as in a hand), topples off a cap below
   600 rpm (ESTIMATES: about a minute on the cap). Shown turning at most 3 rev/s.
 - **Saves**: `nes_rob` (variant, turn, lift, arms, LED) and one row for the piece family (`rob_hand` side and kind,
   `rob_block` color, `rob_block_tray` slot, and `rob_mode`/`rob_host`/`rob_anchor`, the tray's `rob_pad`). The
@@ -229,14 +231,14 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (285 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (288 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `fall/` (the played sequence: taken at the holder, up to the top, round to the spinner, open, and the gyro
   is in the cup, never under it; lowered past the cup it rests on it and the hands stop on its disc; closed a stop over it nothing is
   knocked; a hand's let-go 10 cm over; knocked or
   taken off it is not caught; a spinning gyro let go in the air is not stood there), `loose/` (the review's cases above), `knock/` (turned low into the stack, blue and all on it fall,
-  yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
+  yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop; parked in the holder it is braked), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
   grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
   `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
   left on the turntable each go red.
