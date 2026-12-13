@@ -209,6 +209,7 @@
     "wii_fittings_tests": 132,
     "wii_shell_tests": 132,
     "wiiu_tests": 131,
-    "xbox_tests": 192
+    "xbox_tests": 192,
+    "mouse_vr_tests": 52
   }
 }
