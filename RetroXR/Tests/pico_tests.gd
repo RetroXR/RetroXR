@@ -101,6 +101,23 @@ func _pad() -> void:
 	pad.send_local(0, Vector2.ZERO, false)
 	await _frames()
 	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/let go, the pen lifts", str(lib.mouse))
+	# A pointer over the pad with its button up moves the cursor, the pen up (the real pad tracks a hovering pen; a
+	# game highlights what the cursor is on and takes the press there): it used to move only while pressed, so every
+	# click arrived with the cursor's jump and Sonic's Gameworld took each as its current choice.
+	var right := pad.to_global(Vector3(RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pad, right, right))
+	await _frames()
+	t = _host.touches.back()
+	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and not t[3], "pad/a pointer over the pad moves the cursor there", str(t))
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/and does not press the pen", str(lib.mouse))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
+	await _frames()
+	t = _host.touches.back()
+	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0,
+			"pad/its button presses the pen where the cursor already is", "%s %s" % [t, lib.mouse])
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
+	await _frames()
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/its button up lifts the pen", str(lib.mouse))
 
 
 func _keys() -> void:

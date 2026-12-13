@@ -98,14 +98,54 @@ var _joypad_only := false
 var _page_pulse := false
 
 
-## The pad: a HandheldTouchPad whose touch is also the pen pressing.
+## The pad: a HandheldTouchPad whose touch is also the pen pressing. The real pad tracks the pen OVER it as a mouse
+## does, and the pen's tip is a button pushed down on it: a game highlights what the cursor is on and takes the
+## press there. Touch alone (the cursor arriving with the press, in one frame) left Sonic's Gameworld's title
+## options unclickable, so a tip HOVERING over the pad (within HOVER, fingertip or the pen) and a laser or reticle
+## over it without its button move the cursor with the pen up; touching it, or the pointer's button, presses.
 class PicoPad extends HandheldTouchPad:
+	## How far above the pad a tip still moves the cursor, metres. Not measured on the real pad.
+	const HOVER := 0.04
+
 	var on_press: Callable = Callable()
+	var _hover_ctrl: XRController3D = null
 
 	func send_local(idx: int, p: Vector2, pressed: bool) -> void:
 		super(idx, p, pressed)
 		if on_press.is_valid():
 			on_press.call(pressed)
+
+	func pointer_event(event: XRToolsPointerEvent) -> void:
+		if event.event_type == XRToolsPointerEvent.Type.MOVED and not _pointer_down:
+			send_local(index, clamped_local(event.position), false)
+			return
+		super(event)
+
+	func process_fingertips(delta: float) -> void:
+		super(delta)
+		if _pointer_down or _ctrl != null:
+			_hover_ctrl = null   # touching: the touch sends the point
+			return
+		var best: XRController3D = null
+		var best_height := INF
+		for ctrl: XRController3D in controllers:
+			if ctrl == null or not is_instance_valid(ctrl) or not ctrl.get_is_active() or _holding(ctrl):
+				continue
+			var tip := PokeTip.tip_of(ctrl)
+			if not _tip_on(tip, HOVER, EDGE_SLACK):
+				continue
+			var height := to_local(tip).y * facing
+			if height < best_height:
+				best = ctrl
+				best_height = height
+		if best != _hover_ctrl:
+			if best != null:
+				print("[Pico] tip over the pad (%.0f mm up): the cursor follows it, the pen up" % (best_height * 1000.0))
+			else:
+				print("[Pico] tip off the pad")
+			_hover_ctrl = best
+		if best != null:
+			send_local(index, clamped_local(PokeTip.tip_of(best)), false)
 
 
 func brings_own_body() -> bool:
