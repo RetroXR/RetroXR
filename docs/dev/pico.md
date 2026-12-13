@@ -5,15 +5,14 @@
 | Pico | Core input |
 |---|---|
 | the Magic Pen over the pad | the pointer (the pad's full range), the mouse's left button while it touches |
+| the red button | the mouse's right button |
+| the four keys | the joypad's directions |
+| the book's page | the mouse wheel: one notch a page, down to turn on, up to turn back (the core counts them) |
 
 The pad tracks the pen as a mouse does: a tip within 40 mm of it (`PicoPad.HOVER`, a guess), or a laser or reticle over it
 with its button up, moves the cursor with the pen UP; touching, or the pointer's button, presses where the cursor already is.
 With touch alone the cursor arrived in the same frame as the press, and Sonic's Gameworld took every click on its title
 screen as its current choice (Accept), never the option under the pen (`pico_tests pad/`).
-
-| the red button | the mouse's right button |
-| the four keys | the joypad's directions |
-| the book's page | the mouse wheel: one notch a page, down to turn on, up to turn back (the core counts them) |
 
 ## The book's pages
 
