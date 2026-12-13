@@ -87,6 +87,21 @@ const TAB_BOX := Vector3(0.022, 0.026, 0.012)
 const TAB_PROUD := 0.001
 
 var _pad: PicoPad = null
+## The desktop keyboard (ScrollLockCapture: Scroll Lock or F3 while the desktop hand holds the Pico's pen and the
+## Pico is on): the RETRO_JOYPAD_ direction actions (WASD by default) are its four keys and A or B its red button,
+## so a player can point with the pen and press keys at once. WASD stops walking while it lasts.
+var _capture: ScrollLockCapture = null
+var _capture_eligible := false
+var _owns_desktop_scope := false
+## The keyboard's keys and red button this frame (bits as _keys), shown on their caps.
+var _kb_keys := 0
+var _kb_red := false
+const ICON_CAPTURE := 0xEC17
+const KB_DIRECTIONS := {
+	"RETRO_JOYPAD_UP": ControllerBindings.JOYPAD_UP, "RETRO_JOYPAD_DOWN": ControllerBindings.JOYPAD_DOWN,
+	"RETRO_JOYPAD_LEFT": ControllerBindings.JOYPAD_LEFT, "RETRO_JOYPAD_RIGHT": ControllerBindings.JOYPAD_RIGHT,
+}
+const KB_RED := ["RETRO_JOYPAD_A", "RETRO_JOYPAD_B"]
 ## The open book's touch surface (PicoBook), on the seated cartridge; null with none seated.
 var _book_touch: PicoBook = null
 ## Pointer 1 as the core was last told it: over the book, and where (PicoBook).
@@ -233,6 +248,8 @@ func has_controller_sockets() -> bool:
 func _ready() -> void:
 	_build_pad()
 	_build_keys()
+	if get_parent() is Node3D:
+		_capture = ScrollLockCapture.attach(get_parent() as Node3D, _can_capture, ICON_CAPTURE)
 	_build_lid()
 	_ride_inlet()
 	await get_tree().process_frame
@@ -243,6 +260,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var host := get_parent()
+	_sync_capture()
 	if host == null or host.get("is_powered_on") != true:
 		return
 	if _pad != null:
@@ -260,7 +278,7 @@ func _feed(host: Node) -> void:
 	var lib: Object = host.call("get_libretro_node") if host.has_method("get_libretro_node") else null
 	if lib == null:
 		return
-	var pad := 0
+	var pad := _read_keyboard()
 	for bit: int in _keys:
 		if (_keys[bit] as VRButton).is_held():
 			pad |= 1 << bit
@@ -269,7 +287,7 @@ func _feed(host: Node) -> void:
 	if pad != _sent_pad:
 		lib.call("SetJoypadState", 0, pad, 0, 0, 0, 0)
 		_sent_pad = pad
-	var mouse := (MOUSE_LEFT if _tip_down else 0) | (MOUSE_RIGHT if _red != null and _red.is_held() else 0)
+	var mouse := (MOUSE_LEFT if _tip_down else 0) | (MOUSE_RIGHT if _red_held() else 0)
 	# A wheel bit is one notch (the extension queues them a frame apiece): one call per page.
 	var wheel := 0
 	if _joypad_only:
@@ -293,7 +311,7 @@ func _feed(host: Node) -> void:
 ## The red button, the pen's press and a page step as PicoDrive's joypad bits (see _joypad_only).
 func _joypad_extras() -> int:
 	var bits := 0
-	if _red != null and _red.is_held():
+	if _red_held():
 		bits |= 1 << ControllerBindings.JOYPAD_B
 	if _tip_down:
 		bits |= 1 << ControllerBindings.JOYPAD_A
@@ -306,6 +324,87 @@ func _joypad_extras() -> int:
 		bits |= 1 << (ControllerBindings.JOYPAD_R if on else ControllerBindings.JOYPAD_L)
 		_page_wheel = MOUSE_WHEEL_DOWN if on else MOUSE_WHEEL_UP
 		print("[Pico] page %s sent to the core as %s: it is at page %d of the book's %d" % ["down" if on else "up", "R" if on else "L", _core_page, _page])
+	return bits
+
+
+func _red_held() -> bool:
+	return _kb_red or (_red != null and _red.is_held())
+
+
+# ── the desktop keyboard ──────────────────────────────────────────────────────
+
+## May the keyboard drive the Pico: on, and its pen in the desktop hand.
+func _can_capture() -> bool:
+	var host := get_parent()
+	if host == null or host.get("is_powered_on") != true:
+		return false
+	# Duck-typed (the rack's items(), a pen's get_picked_up_by()), as a suite stands them in.
+	var rack: Object = host.get("_gear_rack")
+	if rack == null or not rack.has_method("items"):
+		return false
+	for item: Object in rack.call("items"):
+		if is_instance_valid(item) and item.has_method("get_picked_up_by"):
+			var by: Variant = item.call("get_picked_up_by")
+			if by is Node and (by as Node).is_in_group("desktop_hand"):
+				return true
+	return false
+
+
+## Capture follows eligibility (dropping the pen or switching off gives WASD back), and while it lasts the
+## Pico's own key profile is the InputMap (DesktopBindings), as a captured handheld's is.
+func _sync_capture() -> void:
+	if _capture == null:
+		return
+	var eligible := _can_capture()
+	if eligible != _capture_eligible:
+		_capture_eligible = eligible
+		_capture.refresh()
+		print("[Pico] the keyboard %s (Scroll Lock or F3 while holding the pen)" % ("may drive it" if eligible else "is the player's again"))
+	var active := _capture.is_active()
+	if active and not _owns_desktop_scope:
+		_owns_desktop_scope = true
+		DesktopBindings.apply_for_system(str(get_parent().get("systemid")))
+		print("[Pico] keyboard captured: WASD the keys, A/B the red button")
+	elif not active and _owns_desktop_scope:
+		_owns_desktop_scope = false
+		DesktopBindings.apply_for_system("")
+		print("[Pico] keyboard let go")
+
+
+## Freed while captured: WASD back to the player, and the shared key map back to the default.
+func _exit_tree() -> void:
+	if _capture != null:
+		_capture.release()
+	if _owns_desktop_scope:
+		_owns_desktop_scope = false
+		DesktopBindings.apply_for_system("")
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or key.is_echo() or _capture == null:
+		return
+	if _capture.handle_key(key):
+		get_viewport().set_input_as_handled()
+
+
+## The captured keyboard's keys (bits as _keys); its red button goes to _kb_red. Both shown on the caps.
+func _read_keyboard() -> int:
+	var bits := 0
+	var red := false
+	if _capture != null and _capture.is_active():
+		for action: String in KB_DIRECTIONS:
+			if Input.is_action_pressed(action):
+				bits |= 1 << int(KB_DIRECTIONS[action])
+		for action: String in KB_RED:
+			red = red or Input.is_action_pressed(action)
+	if bits != _kb_keys:
+		for bit: int in _keys:
+			(_keys[bit] as VRButton).set_latched_pressed(bits & (1 << bit) != 0)
+	if red != _kb_red and _red != null:
+		_red.set_latched_pressed(red)
+	_kb_keys = bits
+	_kb_red = red
 	return bits
 
 
@@ -414,6 +513,7 @@ func on_power_off() -> void:
 	print("[Pico] powered off")
 	_pen_down = false
 	_tip_down = false
+	_read_keyboard()
 	_over_since = -1
 	_tip_queued = false
 	_tip_since = -1

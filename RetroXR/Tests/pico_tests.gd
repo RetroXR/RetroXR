@@ -6,6 +6,7 @@
 ## pad/    the pen over the pad is pointer 0 pressed at that point, its tip the mouse's left button, and off it the
 ##         pen is away (pointer 0 let go);
 ## keys/   the four keys are the joypad's directions, the red button the mouse's right;
+## keyboard/ Scroll Lock / F3 while the desktop hand holds the pen: the direction actions are the keys, A/B the red;
 ## page/   turning pages sends one wheel notch a page (down on, up back), within the book;
 ## picodrive/ on PicoDrive the red button is also B, the pen's press A, a page an R or L press with a release between
 ##         AND one wheel notch (the stock port reads the joypad, RetroXR's build the pointer and mouse);
@@ -33,12 +34,29 @@ class LibStub extends RefCounted:
 		mouse.append(buttons)
 
 
+## A gear rack whose one item (the pen) is held by `by` (a node in "desktop_hand" for the desktop hand).
+class RackStub extends RefCounted:
+	var pen := PenStub.new()
+
+	func items() -> Array:
+		return [pen]
+
+
+class PenStub extends RefCounted:
+	var by: Node = null
+
+	func get_picked_up_by() -> Node:
+		return by
+
+
 class HostStub extends Node3D:
 	var is_powered_on := true
 	var lib := LibStub.new()
 	var touches: Array = []
 	var core := ""
 	var desktop_pointer := -1
+	var _gear_rack := RackStub.new()
+	var systemid := "sega_pico"
 
 	func resolve_core_name() -> String:
 		return core
@@ -59,6 +77,7 @@ func _ready() -> void:
 	await _scene()
 	await _pad()
 	await _keys()
+	await _keyboard()
 	await _pages()
 	await _picodrive()
 	await _pen()
@@ -190,6 +209,48 @@ func _keys() -> void:
 	red.set("_pointer_pressed", false)
 	await _frames()
 	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_RIGHT) == 0, "keys/let go", str(lib.mouse))
+
+
+## The desktop keyboard: Scroll Lock / F3 while the desktop hand holds the pen takes it (ScrollLockCapture), and then
+## the RETRO_JOYPAD_ directions are the four keys and A/B the red button, their caps shown down; not before, not after
+## the pen is let go.
+func _keyboard() -> void:
+	var lib := _host.lib
+	var cap := _model.get("_capture") as ScrollLockCapture
+	_ok(cap != null, "keyboard/the Pico has a keyboard capture")
+	if cap == null:
+		return
+	var f3 := InputEventKey.new()
+	f3.keycode = KEY_F3
+	f3.pressed = true
+	_ok(not cap.handle_key(f3), "keyboard/F3 is not taken while nobody holds the pen")
+	var hand := Node3D.new()
+	hand.add_to_group("desktop_hand")
+	add_child(hand)
+	_host._gear_rack.pen.by = hand
+	await _frames()
+	_ok(cap.handle_key(f3) and cap.is_active(), "keyboard/with the pen in the desktop hand, F3 takes the keyboard")
+	lib.pad.clear()
+	lib.mouse.clear()
+	Input.action_press("RETRO_JOYPAD_UP")
+	Input.action_press("RETRO_JOYPAD_B")
+	await _frames()
+	_ok(not lib.pad.is_empty() and lib.pad.back() == 1 << ControllerBindings.JOYPAD_UP, "keyboard/its up action is the Pico's up key", str(lib.pad))
+	_ok(not lib.mouse.is_empty() and (lib.mouse.back() & RetroSystemModelPico.MOUSE_RIGHT) != 0, "keyboard/and B its red button", str(lib.mouse))
+	var up_key := (_model.get("_keys") as Dictionary)[ControllerBindings.JOYPAD_UP] as VRButton
+	_ok(bool(up_key.get("_latched_pressed")), "keyboard/the up key's cap shows it down")
+	Input.action_release("RETRO_JOYPAD_UP")
+	Input.action_release("RETRO_JOYPAD_B")
+	await _frames()
+	_ok(lib.pad.back() == 0 and (lib.mouse.back() & RetroSystemModelPico.MOUSE_RIGHT) == 0, "keyboard/released, released", "%s %s" % [lib.pad, lib.mouse])
+	_host._gear_rack.pen.by = null
+	await _frames()
+	_ok(not cap.is_active(), "keyboard/letting go of the pen gives the keyboard back")
+	Input.action_press("RETRO_JOYPAD_UP")
+	await _frames()
+	_ok(lib.pad.back() == 0, "keyboard/and its keys are the player's again", str(lib.pad))
+	Input.action_release("RETRO_JOYPAD_UP")
+	hand.queue_free()
 
 
 func _notches(calls: Array, bit: int) -> int:

@@ -42,6 +42,14 @@ Genesis Plus GX and on PicoDrive alike; the same press on the pad, or none, leav
 very frame the pen appears is ignored (`--hover=0`; 5 frames over it first works), hence the settle. On the cover the
 title gives way to the options menu by itself.
 
+## The keyboard on desktop
+
+While the desktop hand holds the Pico's pen and the Pico is on, Scroll Lock or F3 takes the keyboard (`ScrollLockCapture`,
+as a held handheld; WASD stops walking while it lasts): the `RETRO_JOYPAD_` directions (WASD by default) are its four
+keys and A or B (Numpad 2 / 1) its red button, their caps shown down (`set_latched_pressed`), and the Pico's own key
+profile is the InputMap meanwhile (`DesktopBindings`). Letting go of the pen or switching off gives the keys back.
+Pages stay the book's. `pico_tests keyboard/`.
+
 ## The book's pages
 
 The Storyware book's six pages turn by hand on `PicoPageHinge` (grab a page's index tab and pull it over to the left;
