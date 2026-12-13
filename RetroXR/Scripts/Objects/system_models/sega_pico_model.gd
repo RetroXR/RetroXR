@@ -78,6 +78,13 @@ const TAB_BOX := Vector3(0.022, 0.026, 0.012)
 const TAB_PROUD := 0.001
 
 var _pad: PicoPad = null
+## The open book's touch surface (PicoBook), on the seated cartridge; null with none seated.
+var _book_touch: PicoBook = null
+## Pointer 1 as the core was last told it: over the book, and where (PicoBook).
+var _sent_book_over := false
+var _sent_book_uv := Vector2(-1, -1)
+var _pad_pressed := false
+var _book_pressed := false
 var _red: VRButton = null
 var _keys: Dictionary = {}
 ## The seated book's page hinges, cover first.
@@ -135,12 +142,47 @@ class PicoPad extends HandheldTouchPad:
 				best_height = height
 		if best != _hover_ctrl:
 			if best != null:
-				print("[Pico] tip over the pad (%.0f mm up): the cursor follows it, the pen up" % (best_height * 1000.0))
+				print("[Pico] tip over the %s (%.0f mm up): the cursor follows it, the pen up" % [label.trim_prefix("pico "), best_height * 1000.0])
 			else:
-				print("[Pico] tip off the pad")
+				print("[Pico] tip off the %s" % label.trim_prefix("pico "))
 			_hover_ctrl = best
 		if best != null:
 			send_local(index, clamped_local(PokeTip.tip_of(best)), false)
+
+
+## The open Storyware book: the tablet reads the pen over it too, below the pad (the RetroXR Genesis Plus GX build's
+## pointer 1, Y 0x2f8-0x3f3), which is how a page's printed pictures are chosen (Sonic's Gameworld opens each floor on a
+## framed picture of its page and waits for one). Its surface is the whole open spread, both pages, the spine in the
+## middle, as PicoDrive's page pictures are: u across the spread, v down it. It sends nothing itself: the model tells
+## the core pointer 1 from over() and the point, each frame (_feed_book).
+class PicoBook extends PicoPad:
+	var _laser_over := false
+	var uv := Vector2(0.5, 0.5)
+
+	func send_local(_idx: int, p: Vector2, pressed: bool) -> void:
+		uv = uv_of(p)
+		if on_press.is_valid():
+			on_press.call(pressed)
+
+	## The pen is over the book: touching it, a tip hovering over it, or the reticle on it.
+	func over() -> bool:
+		return _pointer_down or _ctrl != null or _hover_ctrl != null or _laser_over
+
+	func pointer_event(event: XRToolsPointerEvent) -> void:
+		super(event)
+		match event.event_type:
+			XRToolsPointerEvent.Type.EXITED:
+				_laser_over = false
+			XRToolsPointerEvent.Type.PRESSED, XRToolsPointerEvent.Type.MOVED:
+				# Only a hovering pointer stays over it with its button up (TouchFeel.pointer_hovers).
+				_laser_over = TouchFeel.pointer_hovers(host, model) and not TouchLift.held()
+			XRToolsPointerEvent.Type.RELEASED:
+				_laser_over = TouchFeel.pointer_hovers(host, model)
+
+	func release_all() -> void:
+		super()
+		_laser_over = false
+		_hover_ctrl = null
 
 
 ## The reticle over the pad moves the cursor and a click presses (TouchFeel.pointer_hovers), unless the System tab says not.
@@ -183,6 +225,9 @@ func _process(delta: float) -> void:
 		return
 	if _pad != null:
 		_pad.process_fingertips(delta)
+	if _book_touch != null and is_instance_valid(_book_touch):
+		_book_touch.process_fingertips(delta)
+	_feed_book(host)
 	_feed(host)
 
 
@@ -239,7 +284,28 @@ func _joypad_extras() -> int:
 
 
 func _on_pen_press(pressed: bool) -> void:
-	_pen_down = pressed
+	_pad_pressed = pressed
+	_pen_down = _pad_pressed or _book_pressed
+
+
+func _on_book_press(pressed: bool) -> void:
+	_book_pressed = pressed
+	_pen_down = _pad_pressed or _book_pressed
+
+
+## Pointer 1, the pen over the open book (PicoBook): told on a change only.
+func _feed_book(host: Node) -> void:
+	var book := _book_touch if _book_touch != null and is_instance_valid(_book_touch) else null
+	var over := book != null and book.over()
+	var uv := book.uv if over else _sent_book_uv
+	if over == _sent_book_over and (not over or uv.is_equal_approx(_sent_book_uv)):
+		return
+	if over != _sent_book_over:
+		print("[Pico] pen %s the book%s" % ["over" if over else "off", " at (%.2f, %.2f)" % [uv.x, uv.y] if over else ""])
+	_sent_book_over = over
+	_sent_book_uv = uv
+	if host.has_method("feed_touch_point"):
+		host.feed_touch_point(0, 1, uv.clamp(Vector2.ZERO, Vector2.ONE), over)
 
 
 ## Turn the core's page by `by`, within the book (the pages read it themselves: _read_pages).
@@ -266,6 +332,7 @@ func on_power_on() -> void:
 	_core_page = 0
 	_sent_mouse = -1
 	_sent_pad = -1
+	_sent_book_over = false
 	_page_pulse = false
 	var host := get_parent()
 	var core: String = host.call("resolve_core_name") if host != null and host.has_method("resolve_core_name") else ""
@@ -279,8 +346,13 @@ func on_power_off() -> void:
 	super()
 	print("[Pico] powered off")
 	_pen_down = false
+	_pad_pressed = false
+	_book_pressed = false
+	_sent_book_over = false
 	if _pad != null:
 		_pad.release_all()
+	if _book_touch != null and is_instance_valid(_book_touch):
+		_book_touch.release_all()
 
 
 # ── the pen ───────────────────────────────────────────────────────────────────
@@ -468,6 +540,7 @@ func _button(node_name: String, pos: Vector3, radius: float, height: float, colo
 
 func play_cartridge_insert(cartridge: Node3D, _slot: Node3D) -> void:
 	_book = pages_of(cartridge)
+	_build_book_touch(cartridge)
 	print("[Pico] cartridge inserted: %s, %s" % [_cart_name(cartridge),
 			"%d turning pages of %d" % [_book.filter(func(g: PicoPageHinge) -> bool: return not g.fixed).size(), _book.size()] \
 					if not _book.is_empty() else "NO pages (the book cannot turn; see the warning above)"])
@@ -477,6 +550,12 @@ func play_cartridge_insert(cartridge: Node3D, _slot: Node3D) -> void:
 func play_cartridge_eject(cartridge: Node3D, _slot: Node3D) -> void:
 	print("[Pico] cartridge ejected: %s, it was open at page %d" % [_cart_name(cartridge), _page])
 	_book = []
+	if _book_touch != null and is_instance_valid(_book_touch):
+		_book_touch.release_all()
+		_book_touch.queue_free()
+	_book_touch = null
+	_book_pressed = false
+	_pen_down = _pad_pressed
 	set_page(0, "cartridge out")
 
 
@@ -527,6 +606,52 @@ func pages_of(cartridge: Node3D) -> Array:
 	# A book of fewer spreads than six: its last leaves do not turn (its pictures may have come before this, or after).
 	PicoStoryware.limit(cartridge)
 	return pages
+
+
+## The open spread's touch surface (PicoBook), on the cover's hinge: x across the spread (the spine at 0, a page
+## each side), y down it, out of the page. It lies on the cover, the top of the stack (a turned page lies no higher),
+## and a fingertip there touches it; its POINTER box stands at the cartridge's face (a model's pages lie 7.5-12.5 under
+## its rims, behind the cartridge's own box), 0.5 in front so the reticle meets it first, and stops short of the
+## index tabs at either edge, which stand 1 in front and must stay the first thing met there.
+func _build_book_touch(cartridge: Node3D) -> void:
+	if _book_touch != null and is_instance_valid(_book_touch):
+		_book_touch.queue_free()
+	_book_touch = null
+	var hinge := cartridge.find_child("PageHinge0", true, false) as Node3D if cartridge != null else null
+	if hinge == null:
+		print("[Pico] %s: no PageHinge0, so no book to touch" % _cart_name(cartridge))
+		return
+	var half_w := CARD_SIZE.x - CARD_HINGE
+	var book := PicoBook.new()
+	book.name = "BookTouch"
+	book.label = "pico book"
+	book.index = 1
+	book.collision_layer = VRButton.POINTABLE_LAYER
+	book.collision_mask = 0
+	book.pad_size = Vector2(half_w * 2.0, CARD_SIZE.y)
+	book.model = self
+	book.host = get_parent()
+	book.on_press = _on_book_press
+	book.controllers = _pad.controllers if _pad != null else book.controllers
+	hinge.add_child(book)
+	# Local X along the spread, Y out of the page, Z down it (HandheldTouchPad's frame).
+	book.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(0, 0, CARD_T))
+	var face := 0.0005
+	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
+		var col := cartridge.get_node_or_null(path) as CollisionShape3D
+		if col != null and col.shape is BoxShape3D:
+			var front := col.to_global(Vector3(0, 0, (col.shape as BoxShape3D).size.z / 2.0))
+			face = maxf(face, book.to_local(front).y + 0.0005)
+	var shape := CollisionShape3D.new()
+	shape.name = "Box"
+	var box := BoxShape3D.new()
+	box.size = Vector3((TAB_X - TAB_BOX.x / 2.0 - 0.0015) * 2.0, 0.001, CARD_SIZE.y)
+	shape.shape = box
+	shape.position = Vector3(0, face, 0)
+	book.add_child(shape)
+	_book_touch = book
+	print("[Pico] %s: its open book is a touch surface, %.0f x %.0f mm, the pointer box %.1f mm off the cover" % [
+		_cart_name(cartridge), book.pad_size.x * 1000.0, book.pad_size.y * 1000.0, face * 1000.0])
 
 
 ## Each tab's grab stood up to the cartridge's face, TAB_PROUD in front of it. A model's pages lie inside its

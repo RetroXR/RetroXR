@@ -14,6 +14,23 @@ with its button up, moves the cursor with the pen UP; touching, or the pointer's
 With touch alone the cursor arrived in the same frame as the press, and Sonic's Gameworld took every click on its title
 screen as its current choice (Accept), never the option under the pen (`pico_tests pad/`).
 
+## Touching the book
+
+The real tablet reads the pen over the open Storyware book too, below the pad. RetroXR's Genesis Plus GX build (fork,
+`libretro.c` `pico_pen_position`) reads **pointer 1, while pressed, as the pen over the book**: X 0x03c-0x17c as on the
+pad, Y in the Storyware band 0x2f8-0x3f3 (PicoDrive's storyware pen starts at 0x2f8; the band is the pad's span). A
+frontend that never presses pointer 1 gets the stock core. In the room `PicoBook` (built on the seated cartridge's
+`PageHinge0` by `_build_book_touch`) is the whole open spread, spine in the middle, u across and v down as PicoDrive's
+page pictures are; the model sends pointer 1 from `over()` (touching, a tip hovering, or the reticle on it) and the pen's
+press from either surface. Its pointer box stands at the cartridge's face, short of the index tabs. `pico_tests book/`;
+`DevTools/cores/pico_book_probe` (windowed, real core, one leg per process: `book` `pad` `red` `turn` `none`
+`sweep_book` `sweep_pad`, `--core=picodrive`).
+
+**Sonic's Gameworld (J Rev 1) on Genesis Plus GX, measured 2026-12-13:** on the cover its title gives way to the options
+menu; opened to page 1 it shows framed page pictures ("Ring Change", then "Game Mode" over the carnival) and STAYS on
+"Game Mode" for 100 s with no input, and no press on the book or the pad (a 6 x 4 sweep of each), the red button, the pen
+reading away (0x8000) or ADPCM idle read PicoDrive's way moves it. What it waits for is not found yet.
+
 ## The book's pages
 
 The Storyware book's six pages turn by hand on `PicoPageHinge` (grab a page's index tab and pull it over to the left;

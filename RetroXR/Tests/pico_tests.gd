@@ -375,6 +375,7 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 		await get_tree().physics_frame
 	var pages: Array = cart.get_meta("pico_pages", [])
 	_ok(pages.size() == RetroSystemModelPico.TURNING, "book/a box cartridge gets six turning pages", str(pages.size()))
+	await _book_touch(cart, model)
 	_ok(pages.all(func(g: PicoPageHinge) -> bool: return not g.fixed), "book/six spreads: every leaf turns")
 	var faces := 0
 	for k in range(1, 7).map(func(n): return "PageFront%d" % n) + range(6).map(func(n): return "PageBack%d" % n):
@@ -420,6 +421,50 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## The open spread is a touch surface (PicoBook): u across it from the turned side to the far edge, v down it,
+## and the pen over it is pointer 1 to the core (the RetroXR Genesis Plus GX build reads it as the Storyware band).
+func _book_touch(cart: RetroCartridge, model: RetroSystemModelPico) -> void:
+	var book := model.get("_book_touch") as RetroSystemModelPico.PicoBook
+	var hinge := cart.find_child("PageHinge0", true, false) as Node3D
+	_ok(book != null and book.get_parent() == hinge, "book/the open spread is a touch surface on the cover's hinge", str(book))
+	if book == null or hinge == null:
+		return
+	# Asymmetric: uv (1, 0) is the top of the right page's far edge, right of the spine and up the cartridge.
+	var spine := cart.to_local(hinge.global_position)
+	var far_top := cart.to_local(book.to_global(Vector3(book.pad_size.x / 2.0, 0.0, -book.pad_size.y / 2.0)))
+	_ok(far_top.x - spine.x > 0.14 and far_top.y - spine.y > 0.07 and is_equal_approx(book.uv_of(book.clamped_local(cart.to_global(far_top))).x, 1.0),
+			"book/u runs out from the spine across the open page, v down from its top", "spine %s, far top %s" % [spine, far_top])
+	var box := book.get_node("Box") as CollisionShape3D
+	var col := cart.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null and col.shape is BoxShape3D:
+		var cart_front := (col.shape as BoxShape3D).size.z / 2.0 + col.position.z
+		var box_front := cart.to_local(box.global_position).z + 0.0005
+		_ok(box_front > cart_front, "book/its pointer box stands in front of the cartridge's own", "%.4f vs %.4f" % [box_front, cart_front])
+	var stub := HostStub.new()
+	add_child(stub)
+	book.host = stub
+	var at := book.to_global(Vector3(-book.pad_size.x / 4.0, 0.0, 0.0))   # the turned (left) page, halfway down
+	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, book, at, at))
+	model.call("_feed_book", stub)
+	var t: Array = stub.touches.back() if not stub.touches.is_empty() else []
+	_ok(t.size() == 4 and t[0] == 0 and t[1] == 1 and (t[2] as Vector2).is_equal_approx(Vector2(0.25, 0.5)) and t[3],
+			"book/the reticle over the left page is pointer 1, pressed, at u 0.25", str(t))
+	_ok(not bool(model.get("_pen_down")), "book/hovering, the pen is up")
+	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, book, at, at))
+	_ok(bool(model.get("_pen_down")), "book/a click on it presses the pen")
+	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, book, at, at))
+	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, book, at, at))
+	model.call("_feed_book", stub)
+	t = stub.touches.back()
+	_ok(not t[3] and t[1] == 1 and not bool(model.get("_pen_down")), "book/off it, pointer 1 lets go and the pen is up", str(t))
+	book.host = sys_of(model)
+	stub.queue_free()
+
+
+func sys_of(model: Node) -> Node:
+	return model.get_parent()
 
 
 func _painted(cart: Node, face_name: String) -> bool:
