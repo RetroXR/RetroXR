@@ -187,3 +187,8 @@ poll. Travel is read in the PARENT's frame, so the object moving under a still f
 hand that has just arrived has no last position. The owner turns the notches into whatever its core reads (the mouse queues them as
 `WHEEL_UP_BIT` / `WHEEL_DOWN_BIT`, two frames on and one off, so every edge is seen) and turns the mesh ABOUT ITS OWN MIDDLE
 (the mesh node's origin is on the top of the disc).
+
+`scroller(..., press_mask, press_depth)` makes the wheel a button too: a tip `press_depth` (3 mm) into it holds `press_mask`
+until it is back to half that, and a notch turned in the last `PRESS_QUIET` (0.15 s, WALL clock: a poll that sat idle has no frame
+delta) holds a new press back, so rolling the wheel while sinking is a roll and not a click. `live_hands()` is the public list of hands
+that may poke, for an owner that also reacts to a hand laid on it (the mouse's palm push).

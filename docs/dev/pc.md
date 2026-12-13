@@ -566,5 +566,11 @@ button and the wheel, middle on the right).
 - **A fingertip sinks the buttons** (LEFT / RIGHT, `ControlPoke` targets with the libretro mouse masks) **and rolls the wheel**
   (`ControlPoke.scroller`, forward is up; control-poke.md). The hand holding the mouse never pokes it (its trigger is LEFT, A is RIGHT,
   B is MIDDLE); the other hand does, and a loose mouse can be clicked. The wheel mesh turns about its own middle.
-- **Not done:** a hand laid on a loose mouse (not grabbed) does not push it, and a finger press on the wheel is not the middle button.
-  Headset feel, hand tracking and a real session OWED (the suite drives fake tips; no photo of the wheel turning yet).
+- **A hand laid on the mouse pushes it** (`RetroMouse._palm_tick`): a fingertip over the shell of a mouse that is NOT held (no
+  grab needed, the grab is the other route) drags it over the desk after `PALM_DEAD_ZONE` (4 mm, so a tap on a button does not
+  shove it); Jolt moves the body (a keyboard or the desk's edge stops it) and what it travelled is the pointer's motion, as for a held
+  one. It stops dead when the hand lifts. No hand model touches the body: the player has no collision hands.
+- **Pushing the wheel straight down is the middle button** (`scroller`'s `press_mask`, 3 mm in, let go at half): held back for
+  0.15 s after any notch (wall clock), so rolling it while sinking is a roll.
+- Headset feel, hand tracking and a real session OWED (the suite drives fake tips; no photo of the wheel turning or the mouse
+  being pushed yet).

@@ -272,7 +272,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 
 # ── Sticky surface ────────────────────────────────────────────────────────────
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# Cable rope clamp (same as RetroController).
 	if _cable_plug != null and _cable_attach_point != null and _max_rope_length > 0.0 \
 			and not _cable_plug.is_picked_up() and _connected_system == null:
@@ -280,6 +280,7 @@ func _physics_process(_delta: float) -> void:
 				_cable_attach_point.global_position, _max_rope_length)
 
 	_update_sticky()
+	_palm_tick(delta)
 
 
 ## The setter runs before @onready resolves _ray (and on a restored value set
@@ -443,8 +444,9 @@ func _bind_poke() -> void:
 			_poke.targets.append(ControlPoke.button(cap, -1, Vector3.DOWN, {"mask": bit}))
 	var wheel := _find_button(String(ANIM_BUTTONS[MOUSE_BTN_MIDDLE]))
 	if wheel != null:
-		# Forward (-Z, away from the user) is a notch up, as a thumb or finger rolling a real wheel away.
-		_poke.targets.append(ControlPoke.scroller(wheel, Vector3.FORWARD, WHEEL_NOTCH_TRAVEL))
+		# Forward (-Z, away from the user) is a notch up, as a thumb or finger rolling a real wheel away. Pushed
+		# straight down without rolling it, it is the middle button.
+		_poke.targets.append(ControlPoke.scroller(wheel, Vector3.FORWARD, WHEEL_NOTCH_TRAVEL, 0.004, MOUSE_BTN_MIDDLE))
 
 
 ## The buttons under fingertips this frame, and the wheel notches they turned, queued for the core.
@@ -477,12 +479,98 @@ func _poke_wheel_bits() -> int:
 	return _poke_wheel_bit
 
 
+# ── A hand laid on the mouse pushes it ────────────────────────────────────────
+# A hand on a real mouse moves it: a fingertip pressed on top of a mouse that is not held drags it over the desk and the
+# cursor follows. Jolt moves the body (the keyboard and the desk's edge stop it as they stop a mouse), and what it travelled
+# is the pointer's motion, as for a held one.
+
+## Lateral fingertip travel before a hand on the mouse starts to move it, so a tap on a button does not shove it.
+const PALM_DEAD_ZONE := 0.004
+## A fingertip counts as ON the mouse this far above its top, and as far into it as the shell goes.
+const PALM_ABOVE := 0.012
+## The fastest a hand drags it, m/s (a tracking glitch must not throw it across the room).
+const PALM_MAX_SPEED := 2.0
+
+var _palm_hand: Node3D = null
+var _palm_last := Vector3.ZERO
+var _palm_travel := 0.0
+var _palm_prev_pos := Vector3.ZERO
+
+
+## The hand laid on the loose mouse this tick, or null: a poking hand whose fingertip is over the shell's footprint.
+func _palm_candidate() -> Node3D:
+	if _poke == null or is_picked_up():
+		return null
+	var shape := $CollisionShape3D as CollisionShape3D
+	var box := shape.shape as BoxShape3D
+	if box == null:
+		return null
+	var inv := global_transform.affine_inverse()
+	var half := box.size * 0.5
+	for hand: Node3D in _poke.live_hands():
+		var p := inv * PokeTip.tip_of(hand) - shape.position
+		if absf(p.x) <= half.x + 0.004 and absf(p.z) <= half.z + 0.004 \
+				and p.y <= half.y + PALM_ABOVE and p.y >= -half.y:
+			return hand
+	return null
+
+
+func _palm_tick(delta: float) -> void:
+	var hand := _palm_candidate()
+	if hand == null or delta <= 0.0:
+		if _palm_hand != null:
+			print("[RetroMouse] hand lifted off the mouse")
+			linear_velocity = Vector3.ZERO
+		_palm_hand = null
+		return
+	var tip := PokeTip.tip_of(hand)
+	if hand != _palm_hand:
+		_palm_hand = hand
+		_palm_last = tip
+		_palm_travel = 0.0
+		_palm_prev_pos = global_position
+		print("[RetroMouse] hand laid on the mouse")
+		return
+	var step := tip - _palm_last
+	_palm_last = tip
+	step.y = 0.0
+	_palm_travel += step.length()
+	# The mouse is where Jolt left it: what it travelled since the last tick is the pointer's motion.
+	var moved := global_position - _palm_prev_pos
+	moved.y = 0.0
+	_accum_from_world(moved)
+	_palm_prev_pos = global_position
+	if _palm_travel < PALM_DEAD_ZONE:
+		linear_velocity = Vector3.ZERO
+		return
+	sleeping = false
+	var v := step / delta
+	if v.length() > PALM_MAX_SPEED:
+		v = v.normalized() * PALM_MAX_SPEED
+	linear_velocity = Vector3(v.x, linear_velocity.y, v.z)
+
+
+## World travel over the desk as the mouse's own +x right / +y toward the user, the way a stuck mouse reports it.
+func _accum_from_world(d: Vector3) -> void:
+	var right := global_transform.basis.x
+	var fwd := -global_transform.basis.z
+	right.y = 0.0
+	fwd.y = 0.0
+	if right.length_squared() < 0.0001 or fwd.length_squared() < 0.0001:
+		return
+	_accum += Vector2(d.dot(right.normalized()), -d.dot(fwd.normalized()))
+
+
 # ── Input reporting ───────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
 	_update_desk(delta)
 	# The shell moves whether or not it is plugged into anything — an unplugged
 	# mouse still has buttons you can click.
+	# A hand on the mouse has no laser: its press would go through to whatever stands behind the mouse.
+	# Every rendered frame, not every physics tick: the two do not take turns.
+	if is_instance_valid(_palm_hand):
+		PokeTip.engage(_palm_hand)
 	var buttons := _poll_buttons()
 	_click_haptics(buttons)
 	_animate_buttons(buttons)

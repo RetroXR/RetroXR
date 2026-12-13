@@ -5,7 +5,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/mouse_vr_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 31
+const EXPECTED_CASES := 51
 const MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/retro_mouse.tscn")
 
 var _hand: Node3D = null
@@ -26,6 +26,8 @@ func _ready() -> void:
 	await _group_stick()
 	await _group_poke()
 	await _group_wheel()
+	await _group_press()
+	await _group_palm()
 	AppPrefs.poke_controls = poke_pref
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -220,6 +222,11 @@ func _group_wheel() -> void:
 	_eq(_edges(down, RetroMouse.WHEEL_UP_BIT), 0, "wheel/and none up")
 	_ok(mouse._wheel_angle_to > -0.5, "wheel/the wheel turns back (%.2f rad)" % mouse._wheel_angle_to)
 
+	var clicked := 0
+	for f in up + down:
+		clicked |= f & RetroMouse.MOUSE_BTN_MIDDLE
+	_eq(clicked, 0, "wheel/rolling it is no middle click")
+
 	# The mouse itself moving under a still finger is not a scroll.
 	var home := mouse.global_position
 	var carried: Array[int] = [await _poked_fresh(mouse, start)]
@@ -241,4 +248,114 @@ func _group_wheel() -> void:
 	_hand.global_position = Vector3(0, -10, 0)
 	await get_tree().process_frame
 	mouse.queue_free()
+	await get_tree().process_frame
+
+
+# ── press/ ────────────────────────────────────────────────────────────────────
+
+func _group_press() -> void:
+	var mouse := _mouse(Vector3(0, 1.0, 0))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var hands: Array[Node3D] = [_hand]
+	mouse._poke.set_controllers(hands)
+	var wheel := mouse._find_button("WheelMesh")
+	await get_tree().create_timer(0.3).timeout
+
+	var b := await _poked_fresh(mouse, _over(wheel, -0.001))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, 0, "press/a fingertip resting on the wheel is no click")
+	b = await _poked(mouse, _over(wheel, -0.005))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, RetroMouse.MOUSE_BTN_MIDDLE, "press/pushed 5 mm down into it, it is the middle button")
+	b = await _poked(mouse, _over(wheel, -0.0025))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, RetroMouse.MOUSE_BTN_MIDDLE, "press/eased back a little it stays down (no chatter)")
+	b = await _poked(mouse, _over(wheel, 0.0005))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, 0, "press/and comes up with the finger")
+	# Rolling it while sinking is a roll: a notch in the last moments holds the click back until the wheel is still.
+	await _poked_fresh(mouse, _over(wheel, -0.001))
+	b = await _poked(mouse, _over(wheel, -0.005) + Vector3(0, 0, -0.007))
+	_ok((b & RetroMouse.WHEEL_UP_BIT) != 0 and (b & RetroMouse.MOUSE_BTN_MIDDLE) == 0, "press/a notch turned on the way down does not click (%d)" % b)
+	await get_tree().create_timer(0.25).timeout
+	b = await _poked(mouse, _over(wheel, -0.005) + Vector3(0, 0, -0.007))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, RetroMouse.MOUSE_BTN_MIDDLE, "press/held still and down it clicks")
+	b = await _poked_fresh(mouse, _over(wheel, -0.005))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, RetroMouse.MOUSE_BTN_MIDDLE, "press/a finger dropped straight on it clicks")
+	b = await _poked_fresh(mouse, Vector3(0, -10, 0))
+	_eq(b & RetroMouse.MOUSE_BTN_MIDDLE, 0, "press/a finger taken away lets go")
+	mouse.queue_free()
+	await get_tree().process_frame
+
+
+# ── palm/ ─────────────────────────────────────────────────────────────────────
+
+func _group_palm() -> void:
+	var desk := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0, 0.1, 2.0)
+	shape.shape = box
+	desk.add_child(shape)
+	desk.position = Vector3(0, -0.05, 0)
+	desk.position.x = 5.0
+	add_child(desk)
+	var mouse := MOUSE_SCENE.instantiate() as RetroMouse
+	add_child(mouse)
+	mouse.global_position = Vector3(5.0, 0.002, 0)
+	for i in 30:
+		await get_tree().physics_frame
+	var hands: Array[Node3D] = [_hand]
+	mouse._poke.set_controllers(hands)
+	var home := mouse.global_position
+	var top := Vector3(home.x, 0.04, home.z)
+
+	# A hand arrives on top of the mouse: nothing moves, and a tap's few millimetres do not shove it.
+	_hand.global_position = top
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	_hand.global_position = top + Vector3(0.002, 0, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(mouse._palm_hand == _hand, "palm/a fingertip over the shell is a hand on the mouse")
+	_ok(PokeTip.is_engaged(_hand), "palm/and that hand has no laser while it is there")
+	_ok(mouse.global_position.distance_to(home) < 0.001, "palm/a tap's couple of millimetres does not move it (%.4f m)" % mouse.global_position.distance_to(home))
+
+	# Dragged left 6 cm, 2 mm a tick.
+	mouse._accum = Vector2.ZERO
+	for i in 30:
+		_hand.global_position = top + Vector3(-0.002 * (i + 1), 0, 0)
+		await get_tree().physics_frame
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	var shifted := mouse.global_position.x - home.x
+	_ok(shifted < -0.03, "palm/dragging the hand left takes the mouse with it (%.3f m)" % shifted)
+	_ok(absf(mouse.global_position.z - home.z) < 0.01, "palm/and along no other way (%.3f m)" % (mouse.global_position.z - home.z))
+	_ok(mouse._accum.x < -0.03 and absf(mouse._accum.x - shifted) < 0.01, "palm/the pointer is told what it travelled (%.3f vs %.3f)" % [mouse._accum.x, shifted])
+	_ok(absf(mouse._accum.y) < 0.01, "palm/with no motion up or down the screen (%.3f)" % mouse._accum.y)
+
+	# Toward the user (+Z) is the cursor going down.
+	var at := Vector3(mouse.global_position.x, 0.04, mouse.global_position.z)
+	mouse._accum = Vector2.ZERO
+	for i in 20:
+		_hand.global_position = at + Vector3(0, 0, 0.002 * (i + 1))
+		await get_tree().physics_frame
+		await get_tree().process_frame
+	_ok(mouse._accum.y > 0.02, "palm/pulled toward the user it is the cursor going down (%.3f)" % mouse._accum.y)
+
+	# Lifted off: it stops where it is and the hand is forgotten.
+	_hand.global_position = Vector3(0, -10, 0)
+	for i in 3:
+		await get_tree().physics_frame
+		await get_tree().process_frame
+	var rest_at := mouse.global_position
+	for i in 10:
+		await get_tree().physics_frame
+	_ok(mouse._palm_hand == null, "palm/a hand taken away is forgotten")
+	_ok(mouse.global_position.distance_to(rest_at) < 0.002, "palm/and the mouse stops, it does not coast (%.4f m)" % mouse.global_position.distance_to(rest_at))
+	# Beside the mouse is not on it.
+	_hand.global_position = Vector3(mouse.global_position.x + 0.12, 0.04, mouse.global_position.z)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	_ok(mouse._palm_hand == null, "palm/a fingertip beside it is not on it")
+	_hand.global_position = Vector3(0, -10, 0)
+	mouse.queue_free()
+	desk.queue_free()
 	await get_tree().process_frame
