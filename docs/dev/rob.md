@@ -82,6 +82,17 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   plays on DIRECT's two-stop moves with no trip to the bottom (`rob_game_probe --plain`): the spinner's cup
   (stop 1) is put down on from the top stop (it falls 16.5 mm in) and taken from stop 2; the caps (stop 5) are
   put down on from stop 4 (14 mm over) and taken after one more DOWN.
+- **What else stops the gyro hands** (`_lift_floor`, 2026-12-13 review): an EMPTY cup's rim (the spinner's stands
+  in their way from stop 3 down; they went through its tower), and, carrying a gyro, its point on the top of one
+  already seated (the two passed through each other). A robot stopped short saves where it stands (`lift_at`) and
+  loads there, waiting 30 ticks for its pieces before the lift is let down. `rob_tests loose/`.
+- **Let go of means loose** (the same review, each found by reading and confirmed red before the fix): a pad the
+  tray gives up (its menu's None, another pad stood in, the tray deleted) is unfrozen (`release_pad`; it hung
+  frozen in the rail or in the air); a hand attachment pulled off while the hands hold something drops it after
+  `UNFIT_TICKS` (it stayed between bare hands; the wait is for a loaded room, which may put the held piece back
+  before the hands); and only a robot that comes back ON with the room skips its trip home (`_skip_home_until`:
+  saved switched off, it skipped homing at the next switch-on, however much later). Checked and NOT a bug: a keyed
+  piece set loose from its menu comes out of the robot's base without a shove.
 - **Hands on a piece's own axis never knock it** (`_sweep`: within 18 mm across, any height): closed a stop over a
   gyro in the holder the claws nicked its top and knocked it out of its cup (the player's log: "closed on
   nothing", then "hit", "knocked off RobGyroHolder", over and over). The gyro's axle shape stops at the tube's
@@ -218,13 +229,13 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (272 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (285 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `fall/` (the played sequence: taken at the holder, up to the top, round to the spinner, open, and the gyro
   is in the cup, never under it; lowered past the cup it rests on it and the hands stop on its disc; closed a stop over it nothing is
   knocked; a hand's let-go 10 cm over; knocked or
-  taken off it is not caught; a spinning gyro let go in the air is not stood there), `knock/` (turned low into the stack, blue and all on it fall,
+  taken off it is not caught; a spinning gyro let go in the air is not stood there), `loose/` (the review's cases above), `knock/` (turned low into the stack, blue and all on it fall,
   yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
   grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
   `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head

@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -931,6 +931,137 @@ func _group_fall() -> void:
 		gyro.rpm = RobGyro.MAX_RPM
 	_ok(gyro.is_standing() and gyro.global_position.y < 0.01, "fall/and stands on its point once it is down",
 		"standing %s at %.1f mm" % [gyro.is_standing(), gyro.global_position.y * 1000.0])
+
+
+# ── loose/ ─────────────────────────────────────────────────────────────────────
+
+## What is let go of is really loose: a pad the tray gives up falls, a gyro the hands
+## can no longer hold drops, a keyed piece set loose from its menu comes out clear of
+## the robot; and the hands stop on what is under them.
+func _group_loose() -> void:
+	_floor()
+	var rob := _robot()
+	await _wait(2)
+	var gyro_set := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var tray: RobGyroTray = null
+	var spinner: RobGyroSpinner = null
+	var holder: RobGyroHolder = null
+	for p: RobPiece in gyro_set:
+		_spawned.append(p)
+		if p is RobGyroTray: tray = p
+		if p is RobGyroSpinner: spinner = p
+		if p is RobGyroHolder: holder = p
+	await _wait(4)
+	# The pad the tray lets go of (its menu's None) is loose again, not frozen in the rail.
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.5, 0.3, 0.5)) as AnimatedController
+	await _wait(4)
+	tray.stand_pad(pad)
+	await _wait(4)
+	_ok(tray.standing_pad() == pad and pad.freeze, "loose/the pad stands frozen in the tray")
+	var row := -1
+	var rows: Array = tray.options_choices()
+	for i in rows.size():
+		if rows[i]["caption"] == "Controller":
+			row = i
+	tray.options_choose(row, 0)
+	await _wait(3)
+	_ok(tray.standing_pad() == null and not pad.freeze, "loose/let go from the tray's menu, the pad is loose again (it hung frozen in the rail)",
+		"standing %s, frozen %s" % [tray.standing_pad() != null, pad.freeze])
+	pad.freeze = true
+	tray.stand_pad(pad)
+	await _wait(3)
+	# And when the tray itself goes.
+	var gone := RobSets.make("rob_gyro_tray", {}) as RobGyroTray
+	_add(gone, Vector3(1.0, 0.2, 1.0))
+	gone.freeze = true
+	var pad2 := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(1.0, 0.4, 1.0)) as AnimatedController
+	await _wait(4)
+	gone.stand_pad(pad2)
+	await _wait(3)
+	gone.queue_free()
+	await _wait(4)
+	_ok(not pad2.freeze, "loose/the tray deleted from under it, its pad falls (it hung in the air)")
+	# A keyed piece set loose from its menu comes out clear of the robot, and neither is thrown.
+	rob.freeze = false
+	await _wait(20)
+	var rob_at := rob.global_position
+	spinner.options_choose(0, 0)
+	var fastest := 0.0
+	for i in 90:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, maxf(spinner.linear_velocity.length(), rob.linear_velocity.length()))
+	_ok(spinner.mode == RobPiece.FREE and fastest < 1.5 and rob.global_position.distance_to(rob_at) < 0.01,
+		"loose/the spinner set loose from its menu comes out without a shove (it was freed inside the robot's base)",
+		"fastest %.2f m/s, the robot moved %.1f mm" % [fastest, rob.global_position.distance_to(rob_at) * 1000.0])
+	rob.freeze = true
+	rob.global_transform = Transform3D.IDENTITY
+	await _wait(2)
+	spinner.key_into(rob, 1)
+	await _wait(2)
+	# A hand attachment pulled off while the hands hold a gyro: the gyro drops.
+	spinner.switch_slider().set_value(0.0)
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
+	await _cmd(rob, [RobDecoder.UP2])
+	var gyro := rob.held_piece() as RobGyro
+	_ok(gyro != null, "loose/the robot holds a gyro")
+	var hand := rob.hand_on("l")
+	hand._on_picked_up(hand)
+	await _wait(30)
+	_ok(gyro != null and rob.held_piece() == null and gyro.mode != RobPiece.HELD,
+		"loose/a hand attachment pulled off, the gyro the hands held drops (it stayed between bare hands)",
+		RobPiece.MODE_NAMES[gyro.mode] if gyro else "no gyro")
+	hand.attach_to(rob)
+	await _wait(2)
+	# The hands stop on an empty spinner's cup (they went down through its tower).
+	await _cmd(rob, [RobDecoder.OPEN, RobDecoder.UP2, RobDecoder.LEFT, RobDecoder.LEFT, RobDecoder.LEFT])
+	await _cmd(rob, [RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.DOWN1])
+	var cup := spinner.anchor_global("GyroSeatAnchor")
+	var under := rob.hold_xform().origin.y - 0.0098
+	_ok(rob.drive.turn_index == 4 and rob.drive.lift_index == 5 and under > cup.y + 0.004,
+		"loose/sent to the bottom over the empty spinner, the hands stop on its cup", "their underside %.1f mm from the cup's floor" % ((under - cup.y) * 1000.0))
+	# The stop is kept through a save: loaded, the hands are where they stood, not in the cup.
+	var rec := rob.save_fields()
+	var stood := rob.hold_xform().origin.y
+	_ok(rec.has("lift_at"), "loose/a robot stopped short of its stop saves where it stands")
+	rob.restore_fields(rec)
+	await _wait(90)
+	_ok(absf(rob.hold_xform().origin.y - stood) < 0.0005, "loose/saved and loaded there, the hands stand where they stopped",
+		"%.1f mm lower" % ((stood - rob.hold_xform().origin.y) * 1000.0))
+	# Carrying a gyro down onto one already in a cup: its point stops on the other's
+	# top (the two passed through each other). At the holder, where a carried gyro
+	# clears a parked one at the top stop.
+	var other := holder.occupant("GyroSeat5Anchor") as RobGyro
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2, RobDecoder.UP1])
+	gyro.freeze = true
+	gyro.global_transform = Transform3D(Basis.IDENTITY, spinner.anchor_global("GyroSeatAnchor"))
+	gyro.seat_on(spinner, "GyroSeatAnchor")
+	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.CLOSE])
+	_ok(rob.held_piece() == gyro, "loose/the robot takes a gyro off the spinner")
+	await _cmd(rob, [RobDecoder.UP1])
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT])
+	_ok(other != null and other.mode == RobPiece.SEATED and rob.held_piece() == gyro, "loose/and carries it over the gyro parked in the holder")
+	await _cmd(rob, [RobDecoder.DOWN2, RobDecoder.DOWN2])
+	_ok(rob.held_piece() == gyro and other.mode == RobPiece.SEATED and gyro.global_position.y > other.global_position.y + RobGyro.TOP - 0.001,
+		"loose/sent down onto it, the held gyro's point stops on the parked one's top",
+		"%.1f mm over the other's point, the other %s" % [(gyro.global_position.y - other.global_position.y) * 1000.0, RobPiece.MODE_NAMES[other.mode]])
+	Engine.time_scale = 1.0
+	# Saved switched OFF, the robot seeks home when it is next switched on: only a
+	# robot that comes back ON skips the trip.
+	rob.switch_slider().set_value(0.0)
+	await _wait(4)
+	rob.restore_fields({"turn": 0, "lift": 3, "arms_open": true, "led": false})
+	await _wait(200)
+	Engine.time_scale = 8.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	Engine.time_scale = 1.0
+	_ok(rob.drive.turn_index == RobDrive.CENTER and rob.drive.lift_index == 0,
+		"loose/loaded switched off and switched on later, it seeks home as at any power-on", "turn %d lift %d" % [rob.drive.turn_index, rob.drive.lift_index])
 
 
 # ── stack/ ─────────────────────────────────────────────────────────────────────

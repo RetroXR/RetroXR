@@ -303,6 +303,10 @@ func is_resting() -> bool:
 	return mode == HELD and not _rest.is_empty()
 
 
+func rests_on(piece: RobPiece, seat: String) -> bool:
+	return is_resting() and _rest["host"] == piece and String(_rest["anchor"]) == seat
+
+
 func _rest_on_seat(xf: Transform3D) -> Transform3D:
 	var last_y := _held_last_y
 	_held_last_y = xf.origin.y

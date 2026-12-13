@@ -32,6 +32,13 @@ const SHOWN_RPS := 3.0
 ## their claws 4.2 mm down the tube from where they hold it (GripAnchor, 36 mm).
 ## NesRob stops its lift there.
 const CLAW_FLOOR := 0.0318
+## Its top over its point (the pin's tip), and where the claws hold it (GripAnchor).
+const TOP := 0.047
+const GRIP := 0.036
+## The gyro hands' underside under their middle, and a cup's rim over its seat (the
+## spinner's 5.7 mm, the holder's 4.6): how low the hands come over an empty seat.
+const HAND_UNDER := 0.0098
+const SEAT_RIM := 0.006
 ## Its point is on a surface when the surface is no further under it than this.
 const STAND_GAP := 0.008
 ## Lying on its side it rubs to a stop this fast.

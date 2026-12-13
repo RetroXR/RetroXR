@@ -121,10 +121,13 @@ func pad_stand(pad: AnimatedController) -> Transform3D:
 		if not _pad_mid.has(key):
 			var a := _pad_cap(pad, ControllerBindings.JOYPAD_A)
 			var b := _pad_cap(pad, ControllerBindings.JOYPAD_B)
+			# Asked for every NES pad in the room (the preview, the watch): quiet, and
+			# kept only once the pad's caps can be read (a mod's model may come late).
+			if a.is_empty() or b.is_empty():
+				return PAD_STAND * Transform3D(Basis.IDENTITY, Vector3(-mid, 0, 0))
 			if _pad_mid.size() > 32:
 				_pad_mid.clear()
-			_pad_mid[key] = ((a["top"] as Vector3).x + (b["top"] as Vector3).x) * 0.5 if not a.is_empty() and not b.is_empty() else mid
-			print("[ROB] %s: %s stands %.1f mm along the rail (its A and B before the levers' heads)" % [name, pad.name, -float(_pad_mid[key]) * 1000.0])
+			_pad_mid[key] = ((a["top"] as Vector3).x + (b["top"] as Vector3).x) * 0.5
 		mid = float(_pad_mid[key])
 	return PAD_STAND * Transform3D(Basis.IDENTITY, Vector3(-mid, 0, 0))
 
@@ -347,7 +350,8 @@ func stand_pad(pad: AnimatedController) -> void:
 	pad.ray_grabbed.connect(_on_pad_ray_taken, CONNECT_ONE_SHOT)
 	_mask = -1
 	_fit_pushers(pad)
-	print("[ROB] %s: %s stands in the tray" % [name, pad.name])
+	print("[ROB] %s: %s stands in the tray, %.1f mm along the rail (its A and B before the levers' heads)" % [name, pad.name,
+		-pad_stand(pad).origin.x * 1000.0])
 
 
 func release_pad() -> void:
@@ -361,6 +365,12 @@ func release_pad() -> void:
 	if pad.ray_grabbed.is_connected(_on_pad_ray_taken):
 		pad.ray_grabbed.disconnect(_on_pad_ray_taken)
 	remove_collision_exception_with(pad)
+	# Given up by the tray (its menu, another pad stood in, the tray deleted) and not
+	# taken by a hand: it is Jolt's again. It was left frozen, standing in the rail or
+	# in the air where the tray had been, pressed by nothing.
+	if not RobPiece.player_holds(pad):
+		pad.freeze = false
+		pad.sleeping = false
 	print("[ROB] %s: %s out of the tray" % [name, pad.name])
 
 

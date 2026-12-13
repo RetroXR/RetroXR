@@ -63,6 +63,11 @@ var _hands: Dictionary = {"l": null, "r": null}
 ## A load restored the motors: the next power-on is not a fresh switch-on and does
 ## not send the robot home.
 var _skip_home := false
+## ...and only a robot that comes back ON with the room: saved switched off, it
+## seeks home when a hand next switches it on, as at any power-on. The frames give
+## the saved switch and cells time to come back.
+var _skip_home_until := 0
+const SKIP_HOME_FRAMES := 180
 
 
 func save_type() -> String:
@@ -536,7 +541,7 @@ func _set_running(on: bool) -> void:
 	_running = on
 	decoder.reset()
 	if on:
-		if _skip_home:
+		if _skip_home and Engine.get_physics_frames() <= _skip_home_until:
 			# A loaded room's robot is where it was: powered without a trip home.
 			drive.set_pose(drive.turn_index, drive.lift_index, drive.arms_open, drive.led_on)
 			drive.power_on_in_place()
@@ -637,16 +642,26 @@ func _light_model_led(lit: bool) -> void:
 ## its disc, closed on nothing and knocked it off as they opened).
 var _lift_shown := 0.0
 var _lift_held := false
+var _lift_settle := 0
+var _unfit := 0
+const UNFIT_TICKS := 12
 
 
 func _step_lift(delta: float) -> bool:
+	# A loaded robot stands where it was saved until its pieces are back under it.
+	if _lift_settle > 0:
+		_lift_settle -= 1
+		return false
+	# Nothing to do while the body stands where the motor is and the motor is at its stop.
+	if not _lift_held and is_equal_approx(_lift_shown, drive.lift_drop) and is_equal_approx(drive.lift_drop, drive.lift_target_drop()):
+		return false
 	var floor_drop := _lift_floor()
 	var want := minf(drive.lift_drop, floor_drop)
 	var held := floor_drop < drive.lift_drop - 0.0005
 	if held != _lift_held:
 		_lift_held = held
 		if held:
-			print("[ROB] %s: the hands rest on a gyro; the lift stops %.1f mm short of stop %d" % [name,
+			print("[ROB] %s: the hands have come down on something; the lift stops %.1f mm short of stop %d" % [name,
 				(drive.lift_target_drop() - floor_drop) * 1000.0, drive.lift_index])
 	if is_equal_approx(want, _lift_shown):
 		return false
@@ -654,26 +669,40 @@ func _step_lift(delta: float) -> bool:
 	return true
 
 
-## How far down the lift may stand: INF with nothing under the hands.
+## How far down the lift may stand: INF with nothing under the hands. With the gyro
+## hands on, what is on their own axis (18 mm across) stops them:
+##   a gyro standing on a seat: their undersides on its disc, or, carrying another
+##     gyro, that one's point on its top;
+##   the gyro they hold, once it rests on a seat: their undersides on its disc;
+##   an empty cup (the spinner's stands in their way from stop 3 down): their
+##     undersides on its rim. Carrying a gyro, the gyro comes down on the seat first.
 func _lift_floor() -> float:
 	if hand_kind() != "gyro":
 		return INF
 	var mid := hold_xform().origin
+	var held := held_piece() as RobGyro
+	var carrying := held != null and not held.is_resting()
 	var limit := INF
 	for n: Node in get_tree().get_nodes_in_group(RobPiece.GROUP):
-		var g := n as RobGyro
-		if g == null or RobPiece.player_holds(g):
+		var p := n as RobPiece
+		if p == null or RobPiece.player_holds(p) or p.has_meta(&"rob_picture"):
 			continue
-		# One standing on a seat, or the one in the hands once it has been set on one.
-		if not (g.mode == RobPiece.SEATED or (g == held_piece() and g.is_resting())):
-			continue
-		var at := g.global_position
-		if Vector2(at.x - mid.x, at.z - mid.z).length() > GRIP_ACROSS * 1.5:
-			continue
-		var floor_y := at.y + RobGyro.CLAW_FLOOR
-		if mid.y < floor_y - 0.0005:
-			continue  # already under it (turned in low, or it was set down round them)
-		limit = minf(limit, _lift_shown + (mid.y - floor_y))
+		var floors: Array[Vector3] = []
+		var g := p as RobGyro
+		if g != null and g == held and held.is_resting():
+			floors.append(g.global_position + Vector3.UP * RobGyro.CLAW_FLOOR)
+		elif g != null and g.mode == RobPiece.SEATED:
+			floors.append(g.global_position + Vector3.UP * ((RobGyro.TOP + RobGyro.GRIP) if carrying else RobGyro.CLAW_FLOOR))
+		elif p.seat_kind() == "gyro" and not carrying:
+			for seat: String in p.seat_names():
+				if p.occupant(seat) == null and not (held != null and held.rests_on(p, seat)):
+					floors.append(p.seat_xform(seat).origin + Vector3.UP * (RobGyro.SEAT_RIM + RobGyro.HAND_UNDER))
+		for f: Vector3 in floors:
+			if Vector2(f.x - mid.x, f.z - mid.z).length() > GRIP_ACROSS * 1.5:
+				continue
+			if mid.y < f.y - 0.0005:
+				continue  # already under it (turned in low, or it was set down round them)
+			limit = minf(limit, _lift_shown + (mid.y - f.y))
 	return limit
 
 
@@ -776,6 +805,18 @@ func _update_hands() -> void:
 	var closed := not drive.arms_open and drive.arm_deg <= drive.arm_stop_deg + 0.5
 	if _held != null and (not is_instance_valid(_held) or _held.held_by() != self):
 		_held = null
+	# A hand attachment pulled off (or swapped for the other kind) while they hold
+	# something: bare hands hold nothing, it drops. It stayed between them.
+	# (After UNFIT_TICKS: a loaded room puts the held piece back before the hands.)
+	if _held != null and hand_kind() != _held.grip_kind():
+		_unfit += 1
+		if _unfit >= UNFIT_TICKS:
+			var dropped := _held
+			_held = null
+			print("[ROB] %s: its hands no longer fit %s; it lets go" % [name, dropped.name])
+			dropped.rob_release(self)
+	else:
+		_unfit = 0
 	if _held == null:
 		# Only as the arms finish closing: closed hands lowered onto a piece do not
 		# take it (they come down on its top).
@@ -940,8 +981,12 @@ func apply_identity(data: Dictionary) -> void:
 
 
 func save_fields() -> Dictionary:
-	return {"variant": variant, "turn": drive.turn_index, "lift": drive.lift_index,
+	var out := {"variant": variant, "turn": drive.turn_index, "lift": drive.lift_index,
 		"arms_open": drive.arms_open, "led": drive.led_on}
+	# Stopped short of its stop on something under the hands: where the body stands.
+	if _lift_held:
+		out["lift_at"] = _lift_shown
+	return out
 
 
 ## After the room is back: the motors where they were, no trip home on the switch.
@@ -949,4 +994,12 @@ func restore_fields(rec: Dictionary) -> void:
 	drive.set_pose(int(rec.get("turn", RobDrive.CENTER)), int(rec.get("lift", 0)),
 		bool(rec.get("arms_open", true)), bool(rec.get("led", false)))
 	_skip_home = true
+	_skip_home_until = Engine.get_physics_frames() + SKIP_HOME_FRAMES
 	_apply_pose()
+	if rec.has("lift_at"):
+		# It had stopped on something: stand there again, and wait for the pieces to
+		# be back under the hands before the lift is let down.
+		_lift_shown = clampf(float(rec["lift_at"]), 0.0, drive.lift_drop)
+		_lift_held = true
+		_lift_settle = 30
+		_show_pose()
