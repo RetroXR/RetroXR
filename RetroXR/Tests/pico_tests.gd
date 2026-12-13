@@ -349,6 +349,19 @@ func _pen() -> void:
 		var tip := _model.to_local(pen.poke_tool_tip())
 		_ok(tip.z < -0.05 and absf(tip.x - 0.158) < 0.002, "pen/its tip is under the hood, toward the lid", str(tip))
 		_ok(pen.cord() != null, "pen/it has its cord")
+		# Its tip is its button: pressed it sinks toward the cord, by the travel; let go, back where it was.
+		var cone := pen.get_node_or_null("TipCone") as Node3D
+		if cone != null:
+			var rest := cone.position
+			var toward_cord := ((pen.get_node("CableAttachPoint") as Node3D).position - pen.tip_local).normalized()
+			pen.set_tip_pressed(true)
+			var moved := cone.position - rest
+			_ok(is_equal_approx(moved.length(), PicoPen.TIP_TRAVEL) and moved.normalized().dot(toward_cord) > 0.999,
+					"pen/pressed, its tip sinks %.1f mm toward the cord" % (PicoPen.TIP_TRAVEL * 1000.0), str(moved))
+			pen.set_tip_pressed(false)
+			_ok(cone.position.is_equal_approx(rest), "pen/let go, it comes back out", str(cone.position))
+		else:
+			_ok(false, "pen/the stand-in pen has a TipCone")
 		# A cord leaves its tie-on point along that point's -Z (VerletRope start_exit_axis): pointing at the tip,
 		# the cord ran back through the pen and came out of its belly.
 		var attach := pen.find_child("CableAttachPoint", true, false) as Node3D

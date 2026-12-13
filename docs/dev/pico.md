@@ -1,6 +1,7 @@
 # Sega Pico
 
-`RetroSystemModelPico` (`Scripts/Objects/system_models/sega_pico_model.gd`) runs the Pico on Genesis Plus GX, all on port 0:
+`RetroSystemModelPico` (`Scripts/Objects/system_models/sega_pico_model.gd`) runs the Pico on PicoDrive (the recommended
+core since 2026-12-13, RetroXR's build reading the pen) or Genesis Plus GX, all on port 0:
 
 | Pico | Core input |
 |---|---|
@@ -41,6 +42,12 @@ surface, a touch on the book's printed RACE wheel (u 0.11, v 0.19) starts the Ca
 Genesis Plus GX and on PicoDrive alike; the same press on the pad, or none, leaves it on "Game Mode". A press in the
 very frame the pen appears is ignored (`--hover=0`; 5 frames over it first works), hence the settle. On the cover the
 title gives way to the options menu by itself.
+
+## The pen's tip
+
+The tip is the pen's button (sega/pico/controller): while the pen is pressed (`_pen_down`, or the press the console was
+given, `_tip_down`) `PicoPen.set_tip_pressed` sinks every `TipPivot` of the model (the stand-in's `TipCone`) 0.8 mm toward
+the cord, the model's own estimate of its travel. Only what is drawn moves. `pico_tests pen/`.
 
 ## The keyboard on desktop
 

@@ -262,6 +262,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var host := get_parent()
 	_sync_capture()
+	_sync_pen_tip()
 	if host == null or host.get("is_powered_on") != true:
 		return
 	if _pad != null:
@@ -326,6 +327,17 @@ func _joypad_extras() -> int:
 		_page_wheel = MOUSE_WHEEL_DOWN if on else MOUSE_WHEEL_UP
 		print("[Pico] page %s sent to the core as %s: it is at page %d of the book's %d" % ["down" if on else "up", "R" if on else "L", _core_page, _page])
 	return bits
+
+
+## The pen's tip drawn pressed while it is: from the touch or click (_pen_down) until the press the console was given
+## ends (_tip_down), so a quick click still shows. Whether or not the Pico is on: the button clicks either way.
+func _sync_pen_tip() -> void:
+	var rack: Object = get_parent().get("_gear_rack") if get_parent() != null else null
+	if rack == null or not rack.has_method("items"):
+		return
+	for item: Object in rack.call("items"):
+		if item is PicoPen:
+			(item as PicoPen).set_tip_pressed(_pen_down or _tip_down)
 
 
 func _red_held() -> bool:
