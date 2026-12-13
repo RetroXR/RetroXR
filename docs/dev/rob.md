@@ -87,6 +87,20 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   `BatteryBay.pocketed_box` (`RobPrim.build_bay`). The xenu.rob mod draws neither model cover: the game's are the
   ones a hand takes off. With power simulation on, an empty bay is a dead supply (a room with no wall outlet powers
   everything anyway, `MainsPower.room_has_mains`).
+- **Knocking things over** (`NesRob._sweep`): each tick the motors move, the hands (the model's `HandL/R` boxes), the
+  hand attachments and whatever the hands carry (with what stands on it) are swept against the loose objects' layer,
+  every shape shrunk 1.5 mm so resting contact (a block taken off the one it sat on) is not a hit. A SEATED piece
+  met is knocked off with everything standing on it (`RobPiece.knock`), a loose one pushed. Not swept: the robot,
+  what it keys and wears, what it carries, and the piece the hands are round. So, as on the hardware, the robot must
+  LIFT before it turns and lower onto its target: turned in at a block's height, a hand sweeps it off (the Stack-Up
+  sequences in `rob_tests stack/` and the probe were written turning in low, and the sweep caught them). The arms'
+  bars and the body's pods are not swept (ESTIMATE). A block taken out of a stack lifts the blocks on it.
+- **A loose gyro is a top** (`RobGyro._stand`): once it rests near upright spinning above STAND_RPM it stands on its
+  point, KINEMATICALLY (frozen on its tip at the surface a ray finds), leaning in a precession wobble that widens
+  from 1.5 to 12 degrees as it slows; below STAND_RPM it is handed back to physics with a tip-over spin the way it
+  leaned, comes to rest on its rim and point (about 11 degrees over: a low wide disc over a short point), and rubs
+  to a stop fast. Physics could not stand it: Jolt let any small point compounded with the disc sink about 8 mm
+  into the table onto the disc (the project's 2 cm penetration slop), measured with plain bodies too.
 - **The coiled cord** (the model leaves it out, marking `CordExitBody` on the shoulder block's back and
   `CordExitBase` at the base's grommet, each leaving along its -Z) is drawn by `NesRob` for both bodies: 22 turns
   along a sagging curve between the two ends, rebuilt when the body moves, so it stretches as the shoulders rise and
@@ -116,17 +130,19 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (165 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (173 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
-  onto it), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
+  onto it), `knock/` (turned low into the stack, blue and all on it fall,
+  yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
   grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
   `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
   left on the turntable each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
 - `DevTools/room/rob_game_probe` (windowed, real fceumm on a real set, `--game=gyromite|stackup`, `--mod`,
   `--leg=off` the control): Gyromite's DIRECT mode drives the robot through the gyro cycle and A reaches port 2;
-  Stack-Up's DIRECT panel, walked by Hector, moves red then white off the stack onto tray 4. `DevTools/models/rob_render_probe`
+  Stack-Up's DIRECT panel, walked by Hector, moves red then white off the stack onto tray 4, lifting clear before
+  every turn, and checks nothing was knocked. `DevTools/room/rob_physics_probe` (windowed, `--leg=top|knock`). `DevTools/models/rob_render_probe`
   (stills, `--mod`; `--details`: the bays open
   with cells in, the cord at the top and bottom stops, the head tilted, the switch).
 

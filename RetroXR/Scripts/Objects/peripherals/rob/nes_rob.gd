@@ -493,6 +493,7 @@ func _physics_process(delta: float) -> void:
 		_look()
 	if drive.step(delta):
 		_apply_pose()
+		_sweep(delta)
 	_update_hands()
 	_update_led(delta)
 
@@ -679,6 +680,122 @@ func _update_hands() -> void:
 		print("[ROB] %s let go of %s" % [name, p.name])
 		p.rob_release(self)
 	_was_closed = closed
+
+
+# ── Knocking things over ───────────────────────────────────────────────────────
+# The hands, the hand attachments and whatever the hands carry move through the
+# room as the motors run: each tick they move, their shapes are swept against the
+# loose objects' layer, and a seated piece they meet is knocked off with everything
+# standing on it (RobPiece.knock), a loose one pushed. So turning low into a stack
+# sweeps its top off, as on the hardware: lift, then turn, then lower. Not swept:
+# the robot itself, what it keys and wears, what it carries, and the piece the
+# hands are closing round. The arms' bars and the body's pods are not swept
+# (ESTIMATE: the model's own check finds a pod meeting a seated gyro only when the
+# robot turns to the neighboring slot low down, README "Turning at a low lift").
+
+## How fast a knocked piece leaves, per m/s of the hand that hit it (it is light).
+const KNOCK_GAIN := 1.4
+const KNOCK_MIN := 0.08
+## Every swept shape is shrunk this much all round, so things resting against each
+## other (a block taken off the one it sat on, a hand built to clear a seat) are not
+## hits: only a real overlap is.
+const SWEEP_INSET := 0.0015
+
+var _sweep_last: Dictionary = {}
+
+
+## [shape, global transform, key] for everything that moves with the hands.
+func _sweep_shapes() -> Array:
+	var out: Array = []
+	for tag: String in ["L", "R"]:
+		var hand := rig("Hand%s" % tag)
+		var a := RobPrim.aabb_of(RobGeometry.ROB, "Hand%s" % tag)
+		if hand == null:
+			continue
+		var box := BoxShape3D.new()
+		box.size = a.size
+		out.append([_shrunk(box), hand.global_transform * Transform3D(Basis.IDENTITY, a.get_center()), "hand" + tag])
+	var movers: Array[RobPiece] = []
+	for side: String in ["l", "r"]:
+		if hand_on(side) != null:
+			movers.append(hand_on(side))
+	if held_piece() != null:
+		movers.append_array(held_piece().stack_above())
+	for p: RobPiece in movers:
+		for c: Node in p.get_children():
+			var col := c as CollisionShape3D
+			if col != null and col.shape != null:
+				out.append([_shrunk(col.shape), p.global_transform * col.transform, "%d/%s" % [p.get_instance_id(), col.name]])
+	return out
+
+
+## `shape` made SWEEP_INSET smaller all round (boxes and cylinders; anything else as
+## it is).
+static func _shrunk(shape: Shape3D) -> Shape3D:
+	if shape is BoxShape3D:
+		var b := BoxShape3D.new()
+		b.size = ((shape as BoxShape3D).size - Vector3.ONE * SWEEP_INSET * 2.0).max(Vector3.ONE * 0.0005)
+		return b
+	if shape is CylinderShape3D:
+		var c := CylinderShape3D.new()
+		c.radius = maxf((shape as CylinderShape3D).radius - SWEEP_INSET, 0.0005)
+		c.height = maxf((shape as CylinderShape3D).height - SWEEP_INSET * 2.0, 0.0005)
+		return c
+	return shape
+
+
+## Everything the sweep must pass through: the robot, what it keys, wears and carries.
+func _sweep_exclude() -> Array[RID]:
+	var out: Array[RID] = [get_rid()]
+	for n: Node in get_tree().get_nodes_in_group(RobPiece.GROUP):
+		var p := n as RobPiece
+		if p != null and p.host() == self:
+			out.append(p.get_rid())
+	if held_piece() != null:
+		for p: RobPiece in held_piece().stack_above():
+			out.append(p.get_rid())
+	return out
+
+
+func _sweep(delta: float) -> void:
+	var world := get_world_3d()
+	if world == null or world.direct_space_state == null or delta <= 0.0:
+		return
+	var space := world.direct_space_state
+	var exclude := _sweep_exclude()
+	var mid := hold_xform().origin
+	var seen := {}
+	for s: Array in _sweep_shapes():
+		var xf := s[1] as Transform3D
+		var key := str(s[2])
+		var last: Vector3 = _sweep_last.get(key, xf.origin)
+		_sweep_last[key] = xf.origin
+		var velocity := (xf.origin - last) / delta
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = s[0] as Shape3D
+		q.transform = xf
+		q.collision_mask = 1 << 2
+		q.exclude = exclude
+		for hit: Dictionary in space.intersect_shape(q, 8):
+			var p := hit.get("collider") as RobPiece
+			if p == null or seen.has(p) or p.is_picked_up():
+				continue
+			# The piece the hands are round (the one a close takes) is not knocked.
+			var g := p.anchor_global("GripAnchor") if not p.grip_kind().is_empty() else Vector3.INF
+			if g != Vector3.INF and Vector2(g.x - mid.x, g.z - mid.z).length() <= GRIP_ACROSS * 1.5 \
+					and absf(g.y - mid.y) <= GRIP_UPDOWN * 1.5:
+				continue
+			seen[p] = true
+			var push := velocity * KNOCK_GAIN
+			push.y = maxf(push.y, 0.0)
+			if push.length() < KNOCK_MIN:
+				push = (p.global_position - xf.origin).normalized() * KNOCK_MIN
+			if p.mode == RobPiece.SEATED:
+				print("[ROB] %s: %s hit %s" % [name, key, p.name])
+				p.knock(push)
+			elif p.mode == RobPiece.FREE:
+				p.sleeping = false
+				p.linear_velocity += push
 
 
 func _find_grippable(kind: String) -> RobPiece:

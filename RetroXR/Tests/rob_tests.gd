@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "bay", "cord", "hand", "key", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -504,8 +504,10 @@ func _group_grip() -> void:
 	await _wait(2)
 	_eq(rob.hand_kind(), "", "grip/hands off, the robot is bare")
 	var other := holder.occupant("GyroSeat5Anchor")
-	# To slot 5, lift 4: over the second gyro's cup.
-	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.CLOSE])
+	# To slot 5 over the top, then down onto the second gyro's cup (turned in at the
+	# gyro's height, a hand sweeps it out of its cup: knock/).
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2, RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.RIGHT, RobDecoder.RIGHT,
+		RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
 	_ok(rob.held_piece() == null and other != null and other.mode == RobPiece.SEATED, "grip/bare hands take nothing")
 
 
@@ -547,12 +549,97 @@ func _group_stack() -> void:
 		RobDecoder.DOWN1, RobDecoder.OPEN])
 	_ok(red != null and red.mode == RobPiece.SEATED and red.host() == trays[4], "stack/set down at slot 4, lift 5, it stands on tray 4",
 		"%s on %s" % [RobPiece.MODE_NAMES[red.mode] if red else "-", red.host().name if red and red.host() else "-"])
-	await _cmd(rob, [RobDecoder.UP1, RobDecoder.UP1, RobDecoder.UP1, RobDecoder.LEFT, RobDecoder.CLOSE])
+	# Up clear of the stack, over it, down onto white: turned in at white's height,
+	# the hand would sweep it off (knock/).
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2, RobDecoder.UP1, RobDecoder.LEFT, RobDecoder.DOWN1, RobDecoder.DOWN1,
+		RobDecoder.CLOSE])
 	var white := rob.held_piece() as RobBlock
 	_ok(white != null and white.block_color == 1, "stack/back at tray 3, lift 2, the white block comes off the top")
-	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.OPEN])
+	# Lifted off blue's cone first, then over to tray 4 and down onto red.
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.OPEN])
 	_ok(white != null and white.mode == RobPiece.SEATED and white.host() == red, "stack/set down over tray 4 at lift 4, it stands on the red one")
+	var knocked := 0
+	for p: RobPiece in set_pieces:
+		if p is RobBlock and p.mode == RobPiece.FREE:
+			knocked += 1
+	_eq(knocked, 0, "stack/lifting before turning, nothing was knocked over")
 	Engine.time_scale = 1.0
+
+
+# ── knock/ top/ ────────────────────────────────────────────────────────────────
+
+func _floor() -> void:
+	var floor_body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3, 0.1, 3)
+	col.shape = box
+	floor_body.add_child(col)
+	add_child(floor_body)
+	floor_body.position = Vector3(0, -0.05, 0)
+	_spawned.append(floor_body)
+
+
+## Turned low into a stack, the hands sweep off what they meet and everything on it;
+## turned in above a gyro's tube, a gyro stays in its cup.
+func _group_knock() -> void:
+	_floor()
+	var rob := _robot()
+	await _wait(2)
+	var pieces := RobSets.spawn("rob_block_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var by_color := {}
+	for p: RobPiece in pieces:
+		_spawned.append(p)
+		if p is RobBlock:
+			by_color[(p as RobBlock).block_color] = p
+	await _wait(4)
+	# At slot 4, lift 3: the pads at blue's height, the hands at white's and red's.
+	rob.restore_fields({"turn": 1, "lift": 3, "arms_open": true, "led": false})
+	rob.switch_slider().set_value(1.0)
+	Engine.time_scale = 4.0
+	await _wait(4)
+	await _cmd(rob, [RobDecoder.LEFT])
+	await _wait(30)
+	Engine.time_scale = 1.0
+	var states := []
+	for c in 5:
+		states.append(RobPiece.MODE_NAMES[(by_color[c] as RobPiece).mode])
+	# Colors red, white, blue, yellow, green: the bottom two stay, the top three go.
+	_eq(states, ["free", "free", "free", "seated", "seated"], "knock/turned into the stack at lift 3, blue and all on it are knocked off; yellow and green stay")
+	var blue := by_color[2] as RobPiece
+	_ok(blue.global_position.distance_to((by_color[3] as RobPiece).anchor_global("StackAnchor")) > 0.01, "knock/and blue has left its place")
+	_ok(not blue.freeze, "knock/loose, it falls")
+
+
+## A gyro let go on the table: spinning, it stands on its point, precessing; slow, it
+## falls over.
+func _group_top() -> void:
+	_floor()
+	var gyro := RobSets.make("rob_gyro", {}) as RobGyro
+	_add(gyro, Vector3(0.5, 0.002, 0.5))
+	await _wait(3)
+	gyro.rpm = RobGyro.MAX_RPM
+	gyro.freeze = false
+	gyro.angular_velocity = Vector3(0.6, 0, 0.2)
+	var tilt := 0.0
+	for i in 120:
+		await get_tree().physics_frame
+		gyro.rpm = RobGyro.MAX_RPM
+		if i > 30:
+			tilt = maxf(tilt, rad_to_deg(gyro.global_basis.y.angle_to(Vector3.UP)))
+	_ok(tilt < 20.0 and tilt > 0.3, "top/spinning, it stands on its point, wobbling a little", "%.1f degrees at most" % tilt)
+	_ok(gyro.global_position.y < 0.01, "top/on the table")
+	gyro.rpm = RobGyro.STAND_RPM - 50.0
+	for i in 150:
+		await get_tree().physics_frame
+	# A low wide disc over a short point falls onto its rim and point, about 11
+	# degrees over (Jolt lets the point sit a little into the table: less here).
+	var lean := rad_to_deg(gyro.global_basis.y.angle_to(Vector3.UP))
+	_ok(not gyro.is_standing() and not gyro.freeze and lean > 3.0, "top/too slow to stand, it falls over onto its rim",
+		"%.1f degrees, standing %s" % [lean, gyro.is_standing()])
+	# From 550 rpm: on its rim it has rubbed to a stop in those 2.5 s (standing, run
+	# down at RUN_DOWN, it would still turn for 25 s).
+	_ok(gyro.rpm == 0.0, "top/on its rim, it rubs to a stop quickly", "%.0f rpm left" % gyro.rpm)
 
 
 # ── bay/ cord/ ─────────────────────────────────────────────────────────────────

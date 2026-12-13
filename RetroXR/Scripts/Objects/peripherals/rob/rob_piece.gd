@@ -141,15 +141,40 @@ func held_by() -> NesRob:
 	return host() as NesRob if mode == HELD else null
 
 
-## Free to be taken by a robot's hands: not in a player's hand, not already held,
-## nothing standing on it.
+## Free to be taken by a robot's hands: not in a player's hand, not already held.
+## What stands on it goes with it (a block taken out of a stack lifts the blocks on
+## it, which ride in their seats).
 func can_be_taken() -> bool:
-	if is_picked_up() or mode == HELD or mode == KEYED or mode == ON_HAND:
-		return false
-	for seat: String in seat_names():
-		if occupant(seat) != null:
-			return false
-	return true
+	return not (is_picked_up() or mode == HELD or mode == KEYED or mode == ON_HAND)
+
+
+## This piece and everything standing on it, bottom first.
+func stack_above() -> Array[RobPiece]:
+	var out: Array[RobPiece] = [self]
+	var i := 0
+	while i < out.size() and out.size() < 32:
+		for seat: String in out[i].seat_names():
+			var up := out[i].occupant(seat)
+			if up != null and not out.has(up):
+				out.append(up)
+		i += 1
+	return out
+
+
+## Knocked by a robot's hand or what it carries: off its seat with everything on it,
+## loose and moving the way it was hit.
+func knock(push: Vector3) -> void:
+	var chain := stack_above()
+	print("[ROB] %s knocked off %s%s" % [name, host().name if host() != null else "the table",
+		(" with %d on it" % (chain.size() - 1)) if chain.size() > 1 else ""])
+	for p: RobPiece in chain:
+		if p.mode == SEATED:
+			p._set_free(true)
+	for p: RobPiece in chain:
+		p.freeze = false
+		p.sleeping = false
+		p.linear_velocity = push * (1.0 + 0.15 * chain.find(p))
+		p.angular_velocity = Vector3(push.z, 0.0, -push.x) * 12.0
 
 
 ## What stands in `seat` on this piece, or null.

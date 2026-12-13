@@ -15,7 +15,8 @@
 ## (LEFT UP RIGHT / blank blank blank / OPEN DOWN CLOSE, Professor Hector starting in
 ## the middle): each d-pad press makes him jump one key, and the key he lands on is
 ## the command the game flashes (measured, rob_flash_probe). The script takes red off
-## the stack onto tray 4, then white onto the red.
+## the stack onto tray 4, then white onto the red, lifting clear before every turn:
+## turned in at a block's height, a hand sweeps it off (NesRob._sweep).
 ##
 ## Windowed (a picture is the proof): every few frames are saved to --out for an mp4.
 ##
@@ -80,17 +81,23 @@ var _trays: Dictionary = {}
 const STACKUP_PRESS_GAP := 400
 ## Stack-Up's DIRECT panel walked by Hector: [d-pad, what he lands on].
 const STACKUP_SCRIPT := [
-	["down", "DOWN: lift 1, over the stack's top"], ["right", "CLOSE: take red"],
-	["up", "(blank)"], ["up", "RIGHT: to slot 4, tray 4"],
-	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 2"],
-	["up", "(blank)"], ["down", "DOWN: lift 3"], ["up", "(blank)"], ["down", "DOWN: lift 4"],
-	["up", "(blank)"], ["down", "DOWN: lift 5"],
+	["down", "DOWN: lift 1, onto the stack's top"], ["right", "CLOSE: take red"],
+	["up", "(blank)"], ["left", "(blank)"], ["up", "UP: lift 0, red off white's cone"],
+	["right", "RIGHT: to slot 4, tray 4"],
+	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 1"],
+	["up", "(blank)"], ["down", "DOWN: lift 2"], ["up", "(blank)"], ["down", "DOWN: lift 3"],
+	["up", "(blank)"], ["down", "DOWN: lift 4"], ["up", "(blank)"], ["down", "DOWN: lift 5"],
 	["left", "OPEN: red onto tray 4"],
-	["up", "(blank)"], ["up", "LEFT: back to tray 3"],
-	["right", "UP: lift 4"], ["down", "(blank)"], ["up", "UP: lift 3"], ["down", "(blank)"], ["up", "UP: lift 2"],
-	["down", "(blank)"], ["right", "(blank)"], ["down", "CLOSE: take white off the top"],
-	["up", "(blank)"], ["up", "RIGHT: to tray 4"],
-	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 3"], ["up", "(blank)"], ["down", "DOWN: lift 4"],
+	["right", "DOWN: at the bottom already"], ["up", "(blank)"], ["up", "UP: lift 4"],
+	["down", "(blank)"], ["up", "UP: lift 3"], ["down", "(blank)"], ["up", "UP: lift 2"],
+	["down", "(blank)"], ["up", "UP: lift 1"], ["down", "(blank)"], ["up", "UP: lift 0, clear of the stack"],
+	["left", "LEFT: over tray 3"],
+	["down", "(blank)"], ["right", "(blank)"], ["down", "DOWN: lift 1"], ["up", "(blank)"], ["down", "DOWN: lift 2"],
+	["right", "CLOSE: take white"],
+	["up", "(blank)"], ["left", "(blank)"], ["up", "UP: lift 1, white off blue's cone"],
+	["right", "RIGHT: to tray 4"],
+	["down", "(blank)"], ["left", "(blank)"], ["down", "DOWN: lift 2"], ["up", "(blank)"], ["down", "DOWN: lift 3"],
+	["up", "(blank)"], ["down", "DOWN: lift 4"],
 	["left", "OPEN: white onto the red"],
 ]
 var _mod := false
@@ -419,6 +426,11 @@ func _play_stackup() -> void:
 			break
 		top = up
 	_ok(n == 3 and top is RobBlock and (top as RobBlock).block_color == 2, "tray 3 keeps green, yellow, blue (blue on top)")
+	var knocked := 0
+	for p: Node in get_tree().get_nodes_in_group(RobPiece.GROUP):
+		if p is RobBlock and (p as RobPiece).mode == RobPiece.FREE:
+			knocked += 1
+	_ok(knocked == 0, "nothing was knocked over (%d loose)" % knocked)
 
 
 func _finish() -> void:
