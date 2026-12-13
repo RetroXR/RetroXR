@@ -24,7 +24,7 @@
 ##       res://DevTools/room/rob_game_probe.tscn -- \
 ##       --root=<libretro root holding cores/fceumm_libretro.dll> \
 ##       --rom="<Gyromite (World).nes>" --out=<dir> [--game=gyromite|stackup]
-##       [--leg=rob|off] [--nofilm] [--mod] [--plain]
+##       [--leg=rob|off] [--nofilm] [--mod [--modzip=<container>]] [--plain]
 ## --plain plays Gyromite as a player does, on DIRECT's two-stop moves alone with no
 ## trip to the bottom to change the stops' parity: the gyro let go over the spinner
 ## from the top stop (it falls into the cup), taken again two stops down (the hands
@@ -123,6 +123,9 @@ const STACKUP_SCRIPT := [
 var _mod := false
 var _plain := false
 const ROB_PACK := "res://mods/xenu.rob.zip"
+## --modzip=<path>: mount xenu.rob from another container instead (the NES platform
+## pack that carries it, RetroXR-models mods/platform-packs/xenu.nes.zip).
+static var rob_pack_path := ROB_PACK
 static var _kept_mod: RetroMod = null
 ## And its api, which holds the ModHooks whose node_added connection does the dressing.
 static var _kept_api: ModApi = null
@@ -182,11 +185,15 @@ func _ready() -> void:
 
 ## The xenu.rob mod, mounted and registered the way ModManager does.
 static func mount_rob_mod(tree: SceneTree) -> bool:
-	if not FileAccess.file_exists(ROB_PACK):
-		print("[robgame] no %s: build it with RetroXR-models' mods/build_mod.py xenu.rob --zip" % ROB_PACK)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--modzip="):
+			rob_pack_path = a.substr(9).replace("\\", "/")
+	if not FileAccess.file_exists(rob_pack_path):
+		print("[robgame] no %s: build it with RetroXR-models' mods/build_mod.py xenu.rob --zip" % rob_pack_path)
 		return false
-	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(ROB_PACK), false):
+	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(rob_pack_path), false):
 		return false
+	print("[robgame] xenu.rob from %s" % rob_pack_path)
 	ModUids.register("xenu.rob")
 	var json: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/xenu.rob/mod.json"))
 	var manifest := ModManifest.parse(json as Dictionary)
