@@ -9,6 +9,9 @@
 ##         where it was, its tip is the end away from the bay, it lies in its cradle, and
 ##         undock takes both away; a model with no stylus docks nothing.
 ##
+## hold/   a hand holds it along the controller's grip -Z (the handle), tip TIP_REACH past the grip's origin,
+##         whatever way its body and the grip are turned; with no grip pose, along the hand's -Z; a snap zone
+##         is not given the hand's hold.
 ## prim/   the DS and 3DS primitives dock their stylus, its tip at the front, the bay at the back.
 ##
 ## Exits 0 when everything passes, 1 otherwise. Writes nothing.
@@ -28,6 +31,7 @@ func _ready() -> void:
 	suite_tag = "stylus"
 	await _tool()
 	await _dock()
+	_hold()
 	await _primitives()
 	_finish()
 
@@ -136,6 +140,46 @@ const PRIMITIVES := {
 	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",
 	"n3ds": "res://Scenes/Objects/system_models/n3ds_primitive.tscn",
 }
+
+
+## Where the stylus lands when the hand's grabber is at `hand` and the grab point is `hold`: the grab driver puts the
+## object so the point's frame meets the grabber's.
+func _held_at(hand: Transform3D, hold: Transform3D) -> Transform3D:
+	return hand * hold.affine_inverse()
+
+
+func _hold() -> void:
+	var hand := Transform3D(Basis(Vector3(0.3, 1.0, 0.2).normalized(), 0.7), Vector3(0.4, 1.2, -0.3))
+	# A Quest-like grip: tilted ~40 deg up off the aim ray and set back and down a little.
+	var grip := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40.0)), Vector3(0.0, -0.03, 0.05))
+	var handle := (hand.basis * -grip.basis.z).normalized()
+	var fist := hand * grip.origin
+	# Stylus bodies whose tip lies along different axes and lengths (the docked ones' frames are the baked mesh's).
+	for tip: Vector3 in [Vector3(0.0, 0.0, 0.085), Vector3(-0.075, 0.0, 0.0), Vector3(0.0, 0.1, 0.0), Vector3(0.03, -0.06, 0.04)]:
+		var body := _held_at(hand, Stylus.hold_in_body(tip, grip))
+		var head_w := body.origin
+		var tip_w := body * tip
+		var axis := (tip_w - head_w).normalized()
+		_ok(axis.dot(handle) > 0.9999, "hold/tip %s: it lies along the handle, tip first" % str(tip),
+				"axis %s handle %s" % [str(axis), str(handle)])
+		_ok(tip_w.distance_to(fist + handle * Stylus.TIP_REACH) < 0.0005,
+				"hold/tip %s: its tip stands TIP_REACH past the fist" % str(tip), str(tip_w))
+		_ok(absf(body.basis.determinant() - 1.0) < 0.001, "hold/tip %s: held unscaled and unmirrored" % str(tip))
+	# No grip pose: along the hand's own -Z (the desktop hand, hand tracking).
+	var flat := _held_at(hand, Stylus.hold_in_body(Vector3(0.0, 0.0, 0.085), Transform3D.IDENTITY))
+	var flat_axis := (flat * Vector3(0.0, 0.0, 0.085) - flat.origin).normalized()
+	_ok(flat_axis.dot(-hand.basis.z) > 0.9999, "hold/no grip pose: along the hand's -Z", str(flat_axis))
+	_ok(flat_axis.dot(handle) < 0.95, "hold/the control: the handle is not the hand's -Z")
+	# The cradle takes it by no hand hold (a snap zone is not a hand).
+	var s := Stylus.new()
+	s.tip_local = Vector3(0.0, 0.0, 0.085)
+	add_child(s)
+	var zone := Node3D.new()
+	add_child(zone)
+	_ok(s._get_grab_point(zone, null) == null, "hold/a snap zone takes it by no grab point")
+	_ok(s.get_node_or_null("HandHold") == null, "hold/and no hand hold is made for it")
+	s.queue_free()
+	zone.queue_free()
 
 
 func _primitives() -> void:
