@@ -839,7 +839,7 @@ func _measure_fit() -> void:
 	print(("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f; "
 		+ "face %.2f x %.2f m, drawn %.2f x %.2f m, node scale %s") % [
 		_held_object.name, _hand_fit_pass, seen_xy.x * 100.0, seen_xy.y * 100.0, HAND_FIT_FRACTION * 100.0,
-		-_hand_point().z, cam.fov, _hand_fit_gain, _hand_focus_width, _hand_focus_height, drawn.x, drawn.y,
+		-_hand_point().z, view_fov(cam), _hand_fit_gain, _hand_focus_width, _hand_focus_height, drawn.x, drawn.y,
 		str(_held_object.global_transform.basis.get_scale())])
 	_hand_fit_logged = seen
 	if absf(off - 1.0) <= FIT_TOLERANCE:
@@ -857,18 +857,22 @@ func _face_fill(cam: Camera3D) -> Vector2:
 	if cam == null or not is_instance_valid(_held_object):
 		return Vector2(-1.0, -1.0)
 	var half := Vector3(_hand_focus_width, _hand_focus_height, 0.0) * 0.5
+	var to_cam := Transform3D(cam.global_basis.orthonormalized(), cam.global_position).affine_inverse()
+	var tan_v := tan(deg_to_rad(clampf(view_fov(cam), 5.0, 170.0)) * 0.5)
+	var view := get_viewport().get_visible_rect().size
+	var tan_h := tan_v * view.x / maxf(view.y, 1.0)
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
-			var corner := _held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0))
-			if cam.is_position_behind(corner):
+			var at: Vector3 = to_cam * (_held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0)))
+			if at.z >= -0.01:
 				return Vector2(-1.0, -1.0)
-			var at := cam.unproject_position(corner)
-			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.y))
-			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.y))
-	var view := get_viewport().get_visible_rect().size
-	return Vector2((hi.x - lo.x) / maxf(view.x, 1.0), (hi.y - lo.y) / maxf(view.y, 1.0))
+			var ndc := Vector2(at.x / (-at.z * tan_h), at.y / (-at.z * tan_v))
+			lo = Vector2(minf(lo.x, ndc.x), minf(lo.y, ndc.y))
+			hi = Vector2(maxf(hi.x, ndc.x), maxf(hi.y, ndc.y))
+	# ndc spans 2 across the view
+	return Vector2((hi.x - lo.x) * 0.5, (hi.y - lo.y) * 0.5)
 
 
 ## Once fitted, the share is looked at twice a second and a change of more than 4 points is logged with where the
@@ -890,7 +894,7 @@ func _watch_fit() -> void:
 	_hand_fit_logged = seen
 	var to_obj := _held_object.global_transform * _hand_focus_local - global_position
 	print("[Desktop] %s fit drift: now fills %.0f%% x %.0f%%, %.2f m from the eye (the hold says %.2f), fov %.0f, gain %.2f, blend %.2f, hand_hold %s" % [
-		_held_object.name, fill.x * 100.0, fill.y * 100.0, to_obj.length(), -_hand_point().z, cam.fov,
+		_held_object.name, fill.x * 100.0, fill.y * 100.0, to_obj.length(), -_hand_point().z, view_fov(cam),
 		_hand_fit_gain, _hold_blend, str(_hand_hold)])
 
 
@@ -1068,6 +1072,19 @@ static func focus_distance(width: float, vfov_degrees: float, aspect: float) -> 
 	return clampf(width / (HAND_SCREEN_FRACTION * view), HAND_FOCUS_MIN, HAND_FOCUS_MAX)
 
 
+## The vertical field of view the PICTURE is drawn with, which is what every distance here is worked out from.
+## The desktop camera is an XRCamera3D, and what it draws is the Field of View setting: its `fov` property is that
+## brought in by the Zoom option, and a book fitted by it (Zoom 2.15 -> 39 degrees) came out 2.15 times too far and
+## 40% of the view tall, where the picture is exactly 75 degrees (measured off a screenshot, 2026-12-13: a 25 cm
+## comic at 41 cm filled 40% of the height, tan 37.5 = 0.767). Any other camera is taken at its word.
+static func view_fov(cam: Camera3D) -> float:
+	if cam == null:
+		return 75.0
+	if cam is XRCamera3D:
+		return AppPrefs.desktop_fov
+	return cam.fov
+
+
 ## How far ahead a face `width` x `height` must stand to fit a camera of this vertical field of view and aspect
 ## with HAND_FIT_FRACTION of each side: the nearer of the two limits is whichever fills its side first. Kept
 ## between HAND_FOCUS_MIN and HAND_FIT_MAX.
@@ -1092,7 +1109,7 @@ func _point_for(focus_width: float, focus_radius: float, focus_height := 0.0) ->
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
 	var cam := get_viewport().get_camera_3d()
-	var fov := cam.fov if cam != null else 75.0
+	var fov := view_fov(cam)
 	if focus_width <= 0.0:
 		# A little below the line of sight: further for something big, nearer for something
 		# small, so either way it is in the view at a size you can see.
@@ -1389,7 +1406,7 @@ func _move_peeked(motion: InputEventMouseMotion) -> void:
 	_start_peek()
 	var size := get_viewport().get_visible_rect().size
 	var cam := get_viewport().get_camera_3d()
-	var fov := cam.fov if cam != null else 75.0
+	var fov := view_fov(cam)
 	var z := absf(_point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z + _peek_dz)
 	var half_h := z * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5)
 	var per_px := 2.0 * half_h / maxf(size.y, 1.0)
@@ -1449,7 +1466,7 @@ func _off_pose() -> Transform3D:
 func _off_lateral(z: float, radius: float) -> float:
 	var size := get_viewport().get_visible_rect().size
 	var cam := get_viewport().get_camera_3d()
-	var fov := cam.fov if cam != null else 75.0
+	var fov := view_fov(cam)
 	var half := absf(z) * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5) * size.x / maxf(size.y, 1.0)
 	return maxf(OFF_HAND_X * 0.5, minf(OFF_HAND_X + radius, half * 0.85 - radius))
 

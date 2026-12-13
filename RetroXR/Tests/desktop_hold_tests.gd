@@ -750,6 +750,17 @@ func _book_hold() -> void:
 	_ok((pickup._hand_cam_basis * Vector3.BACK).dot(eye) > 0.999 and (pickup._hand_cam_basis * Vector3.UP).y > 0.9,
 		"book/its face is to the eye and its top edge up")
 
+	# The picture's field of view is the setting's, not the zoomed property the desktop camera carries.
+	var xr_cam := XRCamera3D.new()
+	xr_cam.fov = 39.0
+	var plain_cam := Camera3D.new()
+	plain_cam.fov = 39.0
+	_ok(is_equal_approx(DesktopPickup.view_fov(xr_cam), AppPrefs.desktop_fov),
+		"book/the desktop camera is drawn at the Field of View setting, whatever zoom set its property to")
+	_ok(is_equal_approx(DesktopPickup.view_fov(plain_cam), 39.0), "book/any other camera is taken at its word")
+	xr_cam.free()
+	plain_cam.free()
+
 	# A face read in the hand has no frame round it; a thing held as before keeps its outline.
 	var outline := PickableHighlight.new()
 	book.add_child(outline)
