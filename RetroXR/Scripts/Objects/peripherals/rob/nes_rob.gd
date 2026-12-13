@@ -34,6 +34,10 @@ const GROUP := &"nes_rob"
 const LOOK_TICKS := 15
 ## The LED's blink while it sees the games' aiming stream.
 const BLINK_HZ := 6.0
+# At this angle the two PadAnchors coincide: 28.1 mm per side from the
+# center to GripL/RAnchor (8.3 mm attachment plus 19.8 mm block radius).
+const BLOCK_GRIP_DEG := 11.142
+
 ## A piece is taken when the closing hands' middle is this near its GripAnchor:
 ## across, and up or down (the model puts every seat at a turn and lift stop, so
 ## these allow only for a piece put down by hand a little off).
@@ -529,11 +533,20 @@ func _physics_process(delta: float) -> void:
 		_set_running(on)
 	if _running:
 		_look()
+	var previous_angle := drive.arm_deg
 	var moved := drive.step(delta)
+	# Catch contact even when a long tick would carry both pads through the
+	# block. Only test on the closing stroke, never when lowering closed arms.
+	var contact: RobPiece = null
+	if previous_angle > BLOCK_GRIP_DEG and drive.arm_deg <= BLOCK_GRIP_DEG \
+			and held_piece() == null and hand_kind() == "block":
+		contact = _find_grippable("block")
+		if contact != null:
+			drive.arm_deg = BLOCK_GRIP_DEG
 	if _step_lift(delta) or moved:
 		_show_pose()
 		_sweep(delta)
-	_update_hands()
+	_update_hands(contact)
 	_update_led(delta)
 
 
@@ -761,8 +774,10 @@ func hand_kind() -> String:
 	return l.kind
 
 
-## Where the closing arms stop: the widest stop of what the hands wear.
+## A carried block holds the pads apart. Empty hands close to the attachment stop.
 func arm_stop_deg() -> float:
+	if held_piece() is RobBlock:
+		return BLOCK_GRIP_DEG
 	var stop := 0.0
 	for side: String in ["l", "r"]:
 		var h := hand_on(side)
@@ -792,6 +807,10 @@ func held_piece() -> RobPiece:
 ## A save put `piece` back in the hands.
 func adopt_held(piece: RobPiece) -> void:
 	_held = piece
+	if piece is RobBlock:
+		drive.arm_stop_deg = BLOCK_GRIP_DEG
+		drive.arm_deg = BLOCK_GRIP_DEG
+		_show_pose()
 	_was_closed = true
 
 
@@ -800,8 +819,8 @@ func forget_held(piece: RobPiece) -> void:
 		_held = null
 
 
-func _update_hands() -> void:
-	drive.arm_stop_deg = arm_stop_deg()
+func _update_hands(contact: RobPiece) -> void:
+	drive.arm_stop_deg = BLOCK_GRIP_DEG if contact != null else arm_stop_deg()
 	var closed := not drive.arms_open and drive.arm_deg <= drive.arm_stop_deg + 0.5
 	if _held != null and (not is_instance_valid(_held) or _held.held_by() != self):
 		_held = null
@@ -822,14 +841,16 @@ func _update_hands() -> void:
 		# take it (they come down on its top).
 		if closed and not _was_closed:
 			var kind := hand_kind()
-			var piece := _find_grippable(kind) if not kind.is_empty() else null
+			var piece := contact
+			if kind == "gyro":
+				piece = _find_grippable(kind)
 			if piece != null:
 				_held = piece
 				piece.rob_take(self)
 				print("[ROB] %s took %s" % [name, piece.name])
 			else:
 				print("[ROB] %s closed on nothing (%s hands)" % [name, kind if not kind.is_empty() else "bare"])
-	elif drive.arm_deg > drive.arm_stop_deg + 1.5:
+	elif drive.arm_deg > drive.arm_stop_deg + (0.0 if _held is RobBlock else 1.5):
 		var p := _held
 		_held = null
 		print("[ROB] %s let go of %s" % [name, p.name])

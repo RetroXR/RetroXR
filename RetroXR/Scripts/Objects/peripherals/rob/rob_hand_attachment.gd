@@ -1,10 +1,9 @@
 ## A hand attachment: the Gyro Set's gyro hands (part 220) or the Block Set's block
 ## hands (NES-015), a left and a right. Each slips over one of R.O.B.'s black hand
 ## blocks (its HandSocketAnchor on the robot's GripLAnchor or GripRAnchor) and goes
-## where the hand goes. With a matched pair on, the closing arms stop where the claws
-## or pads meet (the model's ArmStopAnchor: 8 degrees open for the gyro hands, 2.5
-## for the block hands) and whatever is between them is held: a gyro by its tube, a
-## block by its sides.
+## where the hand goes. The gyro claws meet at 8 degrees around
+## the tube. Empty block pads meet at 2.5 degrees. NesRob stops them earlier
+## when a block fills the gap.
 class_name RobHandAttachment
 extends RobPiece
 

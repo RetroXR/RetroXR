@@ -1109,6 +1109,10 @@ func _group_stack() -> void:
 	await _cmd(rob, [])
 	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.CLOSE])
 	var red := rob.held_piece() as RobBlock
+	var gap := rob.hand_on("l").claw_global().distance_to(rob.hand_on("r").claw_global())
+	_ok(gap < 0.0001, "stack/the two pads touch opposite sides of red without crossing", "axis error %.3f mm" % (gap * 1000))
+	await _cmd(rob, [RobDecoder.CLOSE])
+	_ok(rob.held_piece() == red and absf(rob.drive.arm_deg - 11.142) < 0.01, "stack/repeated CLOSE keeps the block-width stop")
 	_ok(red != null and red.block_color == 0, "stack/closing at lift 1 over tray 3 takes the red block off the top",
 		"held %s" % (rob.held_piece().name if rob.held_piece() else "nothing"))
 	await _cmd(rob, [RobDecoder.UP1, RobDecoder.RIGHT, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.DOWN1, RobDecoder.DOWN1,
@@ -1129,6 +1133,8 @@ func _group_stack() -> void:
 		if p is RobBlock and p.mode == RobPiece.FREE:
 			knocked += 1
 	_eq(knocked, 0, "stack/lifting before turning, nothing was knocked over")
+	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2, RobDecoder.CLOSE])
+	_ok(rob.held_piece() == null and is_equal_approx(rob.drive.arm_deg, 2.5), "stack/empty hands still close pad to pad")
 	Engine.time_scale = 1.0
 
 
