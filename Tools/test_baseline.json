@@ -61,6 +61,7 @@
     "mod_tests": 416,
     "mod_uids_tests": 26,
     "motion_tests": 91,
+    "mouse_vr_tests": 32,
     "n64_cart_tests": 128,
     "n64_vru_tests": 37,
     "nes_cart_tests": 41,

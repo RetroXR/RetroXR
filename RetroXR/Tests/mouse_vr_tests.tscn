@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Tests/mouse_vr_tests.gd" id="1_mv"]
+
+[node name="MouseVrTests" type="Node"]
+script = ExtResource("1_mv")
