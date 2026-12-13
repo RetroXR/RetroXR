@@ -119,6 +119,13 @@ Hold **Alt** (`desktop_floor_preview`) or the **holding VR hand's A/X**
 (`floor_preview_button_action`, `ax_button`) to invert it temporarily. The mode is
 default XOR button-held, never a latched toggle. Direct hand/caught/FPS holds do not use it.
 
+### Lifting off a touch screen (2026-12-13)
+
+A mouse cannot rise off the glass, so holding **Alt** (`desktop_touch_lift`, its own action; `TouchLift`) makes the
+reticle pass over every touch surface without touching it (`HandheldTouchPad`, the Pico's pad, a DS's bottom screen,
+`TVTouchSurface`): a press is not taken, a touch already down lets go where it LAST was, and the Pico's cursor stops
+following. It stays up until the next press. `pico_tests pad/`.
+
 The shader draws a yaw-aligned bounding footprint below the visible object, with
 antialiased cyan edges, bright corner brackets, faint fill and a slight shimmer.
 A centered arrow points toward the landing pose's authored front (+Z). Its strokes

@@ -73,6 +73,8 @@ const EDGE_SLACK := 0.005
 var _touch_ctrl: XRController3D = null
 var _touch_smoother := TouchSmoother.new()
 var _touch_pointer_down := false
+## Where the reticle / laser last touched: a lift (TouchLift) lets go there.
+var _touch_pointer_last := Vector3.ZERO
 var _touch_controllers: Array[XRController3D] = []
 
 
@@ -579,18 +581,31 @@ func _add_port_label(text: String, x: float) -> void:
 
 ## Desktop reticle / VR laser events forwarded from the TouchScreen Area3D.
 func pointer_event(event: XRToolsPointerEvent) -> void:
+	if TouchLift.held():
+		_lift_touch_pointer()
+		return
 	match event.event_type:
 		XRToolsPointerEvent.Type.PRESSED:
 			_touch_pointer_down = true
+			_touch_pointer_last = event.position
 			_send_touch(event.position, true)
 		XRToolsPointerEvent.Type.MOVED:
 			if _touch_pointer_down:
+				_touch_pointer_last = event.position
 				_send_touch(event.position, true)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _touch_pointer_down:
 				_touch_pointer_down = false
 				_send_touch(event.position, false)
 
+
+## The reticle / laser off the glass (TouchLift): let go where it last touched. Up until its next press.
+func _lift_touch_pointer() -> void:
+	if not _touch_pointer_down:
+		return
+	_touch_pointer_down = false
+	_send_touch(_touch_pointer_last, false)
+	print("[Touch] %s: reticle lifted off the touch screen (%s held)" % [name, TouchLift.ACTION])
 
 ## VR fingertip: a controller tip hovering just above the bottom screen is a
 ## stylus. Engage within the pad's bounds + a small height window; release
@@ -599,6 +614,8 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 ## would otherwise lock the touch (streaming a stuck press and blocking the
 ## free hand from poking).
 func _process_fingertip_touch(delta: float) -> void:
+	if _touch_pointer_down and TouchLift.held():
+		_lift_touch_pointer()   # Alt with the button held still: no pointer event comes
 	if _touch == null or _touch_pointer_down:
 		return
 	# The machine's touch feel (its System tab), read each frame so a slider moved

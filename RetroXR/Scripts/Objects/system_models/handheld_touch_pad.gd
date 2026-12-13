@@ -50,6 +50,8 @@ var model: Node = null
 var controllers: Array[XRController3D] = []
 
 var _pointer_down := false
+## Where the reticle / laser last touched, surface-local: a lift (TouchLift) lets go there.
+var _pointer_last := Vector2.ZERO
 var _ctrl: XRController3D = null
 var _smoother := TouchSmoother.new()
 
@@ -63,13 +65,18 @@ func defaults_mm() -> Vector2:
 ## Desktop reticle / VR laser events, through InteractionResolver (which finds
 ## the nearest node up the tree with a pointer_event; this one).
 func pointer_event(event: XRToolsPointerEvent) -> void:
+	if TouchLift.held():
+		lift_pointer()
+		return
 	match event.event_type:
 		XRToolsPointerEvent.Type.PRESSED:
 			_pointer_down = true
+			_pointer_last = _local_of(event.position)
 			_send_world(event.position, true)
 			_log_touch("laser down", _local_of(event.position))
 		XRToolsPointerEvent.Type.MOVED:
 			if _pointer_down:
+				_pointer_last = _local_of(event.position)
 				_send_world(event.position, true)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _pointer_down:
@@ -82,6 +89,8 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 ## this every frame. A hand holding the device is passed over.
 func process_fingertips(delta: float) -> void:
 	if _pointer_down:
+		if TouchLift.held():
+			lift_pointer()   # Alt with the button held still: no pointer event comes
 		return
 	var d := TouchFeel.distances_m(host, defaults_mm())
 	if _ctrl != null:
@@ -115,6 +124,15 @@ func process_fingertips(delta: float) -> void:
 			claim_contact(ctrl, p)
 			_log_touch("finger down", p)
 			return
+
+
+## The reticle / laser off the surface (TouchLift): let go where it last touched. Up until its next press.
+func lift_pointer() -> void:
+	if not _pointer_down:
+		return
+	_pointer_down = false
+	send_local(index, _pointer_last, false)
+	_log_touch("laser lifted (%s held)" % TouchLift.ACTION, _pointer_last)
 
 
 ## Let go of whatever this surface is holding down (power off, the model freed).

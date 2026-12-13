@@ -32,6 +32,8 @@ var uv_rect := Rect2(0, 0, 1, 1)
 
 var _size := Vector2(0.35, 0.25)
 var _pointer_down := false
+## Where the reticle / laser last touched: a lift (TouchLift) lets go there.
+var _touch_pointer_last := Vector3.ZERO
 var _touch_ctrl: XRController3D = null
 var _controllers: Array[XRController3D] = []
 var _smoother := TouchSmoother.new()
@@ -70,18 +72,31 @@ func _ready() -> void:
 
 ## Desktop reticle / VR laser taps on the glass.
 func pointer_event(event: XRToolsPointerEvent) -> void:
+	if TouchLift.held():
+		_lift_touch_pointer()
+		return
 	match event.event_type:
 		XRToolsPointerEvent.Type.PRESSED:
 			_pointer_down = true
+			_touch_pointer_last = event.position
 			_send_touch(event.position, true)
 		XRToolsPointerEvent.Type.MOVED:
 			if _pointer_down:
+				_touch_pointer_last = event.position
 				_send_touch(event.position, true)
 		XRToolsPointerEvent.Type.RELEASED, XRToolsPointerEvent.Type.EXITED:
 			if _pointer_down:
 				_pointer_down = false
 				_send_touch(event.position, false)
 
+
+## The reticle / laser off the glass (TouchLift): let go where it last touched. Up until its next press.
+func _lift_touch_pointer() -> void:
+	if not _pointer_down:
+		return
+	_pointer_down = false
+	_send_touch(_touch_pointer_last, false)
+	print("[Touch] %s: reticle lifted off the touch screen (%s held)" % [name, TouchLift.ACTION])
 
 ## VR fingertip pressed against the glass.
 ##
@@ -90,6 +105,8 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 ## you last actually were instead of the clamped border.
 func _process(delta: float) -> void:
 	if _pointer_down:
+		if TouchLift.held():
+			_lift_touch_pointer()   # Alt with the button held still: no pointer event comes
 		return
 	# The machine's touch feel (its System tab), read each frame so a slider moved
 	# with the game running takes at once.

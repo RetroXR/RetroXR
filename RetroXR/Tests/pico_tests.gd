@@ -118,6 +118,25 @@ func _pad() -> void:
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
 	await _frames()
 	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/its button up lifts the pen", str(lib.mouse))
+	# Alt (TouchLift) lifts the reticle off the pad: a touch down lets go where it was, the cursor does not follow it.
+	var left := pad.to_global(Vector3(-RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
+	await _frames()
+	Input.action_press(TouchLift.ACTION)
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pad, left, right))
+	await _frames()
+	t = _host.touches.back()
+	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and not t[3] and (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0,
+			"pad/Alt lifts the pen where it was, the cursor not following the reticle", "%s %s" % [t, lib.mouse])
+	Input.action_release(TouchLift.ACTION)
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
+	await _frames()
+	Input.action_press(TouchLift.ACTION)
+	await _frames()   # the button held still: no event, the frame's poll lifts it
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/Alt with the button held still lifts the pen too", str(lib.mouse))
+	Input.action_release(TouchLift.ACTION)
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
+	await _frames()
 
 
 func _keys() -> void:

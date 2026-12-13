@@ -116,6 +116,9 @@ class PicoPad extends HandheldTouchPad:
 			on_press.call(pressed)
 
 	func pointer_event(event: XRToolsPointerEvent) -> void:
+		if TouchLift.held():
+			super(event)   # lifted: the pen up and the cursor left where it is
+			return
 		if event.event_type == XRToolsPointerEvent.Type.MOVED and not _pointer_down:
 			send_local(index, clamped_local(event.position), false)
 			return
