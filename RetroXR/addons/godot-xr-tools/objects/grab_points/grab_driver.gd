@@ -37,6 +37,34 @@ var lerp_time : float = 0.0
 # blends the object back to the hand.
 const PREVIEW_BLEND_SPEED := 8.0    # blend/sec (~0.12 s each way)
 var _preview_zone : XRToolsSnapZone = null
+
+## LOCAL PATCH (RetroXR): a seat that is no snap zone. A held object with a method
+## `seat_preview(want: Transform3D) -> Variant`, or any callable registered here as
+## `f(target, want) -> Variant`, answers where the object would be seated if let go
+## at `want` (a Transform3D), or null. The preview then draws it as it draws a snap
+## zone's: pulled into that pose, outlined orange (R.O.B.'s pieces in its slots,
+## seats and hands; a pad in its gyro tray). Letting go is still the object's own
+## business: the answer must be where its drop handler puts it.
+static var seat_previewers: Array[Callable] = []
+## The last such pose, held while the preview blends out.
+var _own_seat: Variant = null
+
+
+## Where `target` would be seated if let go at `want`, by its own say or a
+## registered previewer's; null for none.
+static func own_seat_pose(target: Node3D, want: Transform3D) -> Variant:
+	if not is_instance_valid(target):
+		return null
+	if target.has_method("seat_preview"):
+		var p: Variant = target.call("seat_preview", want)
+		if p is Transform3D:
+			return p
+	for f: Callable in seat_previewers:
+		if f.is_valid():
+			var q: Variant = f.call(target, want)
+			if q is Transform3D:
+				return q
+	return null
 ## LOCAL PATCH (RetroXR): false until this driver has driven its target at
 ## least once. See the early-out in _physics_process.
 var _pushed_once := false
@@ -286,18 +314,37 @@ func _preview_step(destination: Transform3D, delta: float) -> Transform3D:
 		zone = _preview_zone   # hysteresis: hold the zone a bit past range
 	if zone:
 		_preview_zone = zone
+	var own: Variant = null if zone != null else own_seat_pose(target, destination)
+	if own != null:
+		_own_seat = own
 	# Orange snap-preview outline on the held object while it targets a
 	# socket (in range / hysteresis); notify the highlight only on change.
-	var previewing := zone != null
+	var previewing := zone != null or own != null
 	if previewing != _prev_previewing:
 		_prev_previewing = previewing
 		_notify_snap_preview(previewing)
 	_preview_blend = move_toward(
-		_preview_blend, 1.0 if zone else 0.0, delta * PREVIEW_BLEND_SPEED)
+		_preview_blend, 1.0 if previewing else 0.0, delta * PREVIEW_BLEND_SPEED)
 	_perch_ease = move_toward(_perch_ease, 1.0, delta * PREVIEW_BLEND_SPEED)
 	# Suppress object<->socket-owner collisions while engaged so the console
 	# isn't shoved by the previewed object (which would jitter the socket).
 	_set_preview_collisions(zone != null)
+	if _preview_blend > 0.001 and own == null and zone == null and _own_seat is Transform3D \
+			and not is_instance_valid(_preview_zone):
+		# Blending out of an own seat: from where it was drawn back to the hand.
+		var w0 := smoothstep(0.0, 1.0, _preview_blend)
+		var t0: Transform3D = _own_seat
+		return Transform3D(Basis(destination.basis.get_rotation_quaternion().slerp(
+			t0.basis.get_rotation_quaternion(), w0)).scaled(destination.basis.get_scale()),
+			destination.origin.lerp(t0.origin, w0))
+	if _preview_blend > 0.001 and own != null:
+		var w1 := smoothstep(0.0, 1.0, _preview_blend)
+		var t1: Transform3D = own
+		return Transform3D(Basis(destination.basis.get_rotation_quaternion().slerp(
+			t1.basis.get_rotation_quaternion(), w1)).scaled(destination.basis.get_scale()),
+			destination.origin.lerp(t1.origin, w1))
+	if _preview_blend <= 0.001:
+		_own_seat = null
 	if _preview_blend > 0.001 and is_instance_valid(_preview_zone):
 		# The zone's own preview pose: grab-point-corrected (without it the
 		# ghost shows the raw zone orientation, e.g. a plug backwards) and

@@ -321,6 +321,9 @@ func rob_release(rob: NesRob) -> void:
 
 func _on_picked_up(_p: Variant) -> void:
 	if mode != FREE:
+		# Taken out of a place: not drawn (nor set) back into it until carried out of
+		# its reach once, or the preview holds it there and it cannot be lifted out.
+		_left = {"host": host(), "anchor": _host_anchor}
 		_set_free(false)
 	# Picked up out of a seat it was frozen in: let go it is Jolt's again.
 	restore_freeze = false
@@ -333,38 +336,89 @@ func _on_dropped(_p: Variant) -> void:
 ## Let go by a hand: key in, slip onto a robot hand or stand in a seat when near
 ## enough; else it stays loose.
 func settle() -> void:
-	if not key_anchor().is_empty() and _try_key():
-		return
-	if _try_hand():
-		return
+	var p := find_place(global_transform, false)
+	if _is_left(p):
+		print("[ROB] %s let go where it was taken from: it stays loose" % name)
+		p = {}
+	_left = {}
+	_take_place(p)
+
+
+## The place it was taken out of, this hold: {host, anchor}, or {}.
+var _left: Dictionary = {}
+
+
+func _is_left(p: Dictionary) -> bool:
+	if p.is_empty() or _left.is_empty() or p["host"] != _left["host"]:
+		return false
+	var anchor: String = String(p["anchor"]) if p.has("anchor") else ("Slot%dAnchor" % int(p["slot"]) if p.has("slot") else String(_left["anchor"]))
+	return anchor == String(_left["anchor"])
+
+
+## Where it would go let go at `at` (its own pose): {mode, host, slot | anchor, pose}
+## (pose: where it then stands), or {} for nowhere. `quiet` keeps a slot found taken
+## out of the log (the preview asks every frame).
+func find_place(at: Transform3D, quiet: bool = true) -> Dictionary:
+	if not key_anchor().is_empty():
+		var k := _find_key(at, quiet)
+		if not k.is_empty():
+			return k
+	var h := _find_hand(at, quiet)
+	if not h.is_empty():
+		return h
 	if not grip_kind().is_empty():
-		_try_seat(SEAT_REACH)
+		return _find_seat(at.origin, SEAT_REACH)
+	return {}
 
 
-func _try_key() -> bool:
-	var mine := anchor_xform(key_anchor())
+func _take_place(p: Dictionary) -> bool:
+	if p.is_empty():
+		return false
+	match int(p["mode"]):
+		KEYED:
+			_key_at(p["host"] as NesRob, int(p["slot"]))
+		ON_HAND:
+			_hand_at(p["host"] as NesRob)
+		SEATED:
+			seat_on(p["host"] as RobPiece, String(p["anchor"]))
+	return true
+
+
+## Held near where it would go, the hand (or the laser) draws it there, outlined, as
+## a snap zone's preview does (XRToolsGrabDriver.seat_previewers); null for nowhere.
+func seat_preview(want: Transform3D) -> Variant:
+	if mode != FREE or has_meta(&"rob_picture"):
+		return null
+	var p := find_place(want)
+	if p.is_empty():
+		_left = {}  # out of every place's reach: the one it left is offered again
+		return null
+	return null if _is_left(p) else p["pose"]
+
+
+## Its key's pose in its own frame, keyed into `slot` (a block tray's arm is the slot's).
+func _key_local(_slot: int) -> Transform3D:
+	return anchor_local(key_anchor())
+
+
+func _key_pose(rob: NesRob, slot: int) -> Transform3D:
+	return rob.global_transform * RobPrim.rest_xform(RobGeometry.ROB, "Slot%dAnchor" % slot) * _key_local(slot).affine_inverse()
+
+
+## Its slot on a robot near `at`, its key over the notch and turned the right way.
+func _find_key(at: Transform3D, quiet: bool) -> Dictionary:
+	var mine := at * anchor_local(key_anchor())
 	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
 		var rob := n as NesRob
-		if rob == null:
-			continue
-		var slot := rob.slot_anchor(key_slot())
-		if slot == null:
-			continue
-		var at := slot.global_transform
-		if at.origin.distance_to(mine.origin) > KEY_REACH:
-			continue
-		var a := at.basis.z
-		var b := mine.basis.z
-		var yaw := rad_to_deg(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z)))
-		if absf(yaw) > KEY_YAW_DEG:
+		if rob == null or not _key_fits(rob, key_slot(), mine):
 			continue
 		var taken := slot_taker(rob, key_slots(), self)
 		if taken != null:
-			print("[ROB] %s: slot %s of %s is taken by %s" % [name, key_slots(), rob.name, taken.name])
+			if not quiet:
+				print("[ROB] %s: slot %s of %s is taken by %s" % [name, key_slots(), rob.name, taken.name])
 			continue
-		key_into(rob, key_slot())
-		return true
-	return false
+		return {"mode": KEYED, "host": rob, "slot": key_slot(), "pose": _key_pose(rob, key_slot())}
+	return {}
 
 
 ## The piece keyed into any of `slots` on `rob`, other than `except`, or null.
@@ -379,15 +433,41 @@ static func slot_taker(rob: NesRob, slots: Array, except: RobPiece) -> RobPiece:
 	return null
 
 
-func _try_hand() -> bool:
-	return false
+## Whether a key at `mine` is near enough slot `slot` of `rob`, and turned near enough its way.
+func _key_fits(rob: NesRob, slot: int, mine: Transform3D) -> bool:
+	var s := rob.slot_anchor(slot)
+	if s == null:
+		return false
+	var at := s.global_transform
+	if at.origin.distance_to(mine.origin) > KEY_REACH:
+		return false
+	var a := at.basis.z
+	var b := mine.basis.z
+	return absf(rad_to_deg(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z)))) <= KEY_YAW_DEG
+
+
+func _key_at(rob: NesRob, slot: int) -> void:
+	key_into(rob, slot)
+
+
+## A robot hand it goes on near `at` (a hand attachment's).
+func _find_hand(_at: Transform3D, _quiet: bool) -> Dictionary:
+	return {}
+
+
+func _hand_at(_rob: NesRob) -> void:
+	pass
 
 
 ## Stand in the nearest free seat that takes this piece, within `reach`.
 func _try_seat(reach: float) -> bool:
+	return _take_place(_find_seat(global_position, reach))
+
+
+func _find_seat(at: Vector3, reach: float) -> Dictionary:
 	var kind := grip_kind()
 	if kind.is_empty():
-		return false
+		return {}
 	var best: RobPiece = null
 	var best_seat := ""
 	var best_d := reach
@@ -398,15 +478,14 @@ func _try_seat(reach: float) -> bool:
 		for seat: String in p.seat_names():
 			if p.occupant(seat) != null:
 				continue
-			var d := p.anchor_global(seat).distance_to(global_position)
+			var d := p.anchor_global(seat).distance_to(at)
 			if d < best_d:
 				best_d = d
 				best = p
 				best_seat = seat
 	if best == null:
-		return false
-	seat_on(best, best_seat)
-	return true
+		return {}
+	return {"mode": SEATED, "host": best, "anchor": best_seat, "pose": best.anchor_xform(best_seat)}
 
 
 ## Whether `p` stands on this piece, directly or on something that does (a block

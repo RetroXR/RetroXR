@@ -74,24 +74,28 @@ func _build_primitive() -> void:
 		col.position = a.get_center()
 
 
-func _try_hand() -> bool:
+func _find_hand(at: Transform3D, quiet: bool) -> Dictionary:
+	var socket := (at * anchor_local("HandSocketAnchor")).origin
 	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
 		var rob := n as NesRob
 		if rob == null or rob.hand_on(side) != null:
 			continue
 		var grip := rob.grip_anchor(side)
-		var at := anchor_global("HandSocketAnchor")
-		if grip == null or grip.global_position.distance_to(at) > HAND_REACH:
+		if grip == null or grip.global_position.distance_to(socket) > HAND_REACH:
 			continue
 		# The reach is generous, so it can span both hands: it goes on only where its
 		# own hand is the nearer (a left one let go at the right hand goes on neither).
 		var other := rob.grip_anchor("r" if side == "l" else "l")
-		if other != null and other.global_position.distance_to(at) < grip.global_position.distance_to(at):
-			print("[ROB] %s: let go nearer %s's other hand; a %s hand fits only its own" % [name, rob.name, side])
+		if other != null and other.global_position.distance_to(socket) < grip.global_position.distance_to(socket):
+			if not quiet:
+				print("[ROB] %s: let go nearer %s's other hand; a %s hand fits only its own" % [name, rob.name, side])
 			continue
-		attach_to(rob)
-		return true
-	return false
+		return {"mode": ON_HAND, "host": rob, "pose": grip.global_transform * anchor_local("HandSocketAnchor").affine_inverse()}
+	return {}
+
+
+func _hand_at(rob: NesRob) -> void:
+	attach_to(rob)
 
 
 func put_on_rob() -> bool:

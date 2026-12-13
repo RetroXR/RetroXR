@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "menu", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "menu", "save", "spawn"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -132,6 +132,104 @@ func _group_laser() -> void:
 	await _ray_carry(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.04, 0.05, 0.03)))
 	await _wait(2)
 	_ok(tray.standing_pad() == pad, "laser/an NES pad let go by the laser by the gyro tray stands in it")
+
+
+## Held near where it would go, it is drawn there (XRToolsGrabDriver.own_seat_pose,
+## the snap preview's hook): and let go at that pose, it goes exactly there.
+func _group_preview() -> void:
+	var rob := _robot()
+	await _wait(3)
+	var spinner := RobSets.make("rob_gyro_spinner", {}) as RobPiece
+	_add(spinner, Vector3(0.5, 0, 0.5))
+	await _wait(2)
+	var slot := spinner._key_pose(rob, 1)
+	var near := slot * Transform3D(Basis(Vector3.UP, deg_to_rad(30)), Vector3(0.04, 0.03, -0.02))
+	var pose: Variant = XRToolsGrabDriver.own_seat_pose(spinner, near)
+	_ok(pose is Transform3D and (pose as Transform3D).origin.distance_to(slot.origin) < 0.0005,
+		"preview/held 5 cm and 30 deg off slot 1, the spinner is drawn keyed in it")
+	_ok(XRToolsGrabDriver.own_seat_pose(spinner, slot.translated(Vector3(0, 0.4, 0))) == null, "preview/held 40 cm away, nothing is drawn")
+	spinner.global_transform = pose
+	await _wait(2)
+	spinner.settle()
+	await _wait(2)
+	_ok(spinner.mode == RobPiece.KEYED and spinner.global_transform.origin.distance_to((pose as Transform3D).origin) < 0.0005,
+		"preview/let go where it was drawn, it keys in right there")
+	_ok(spinner.seat_preview(slot) == null, "preview/a piece already keyed draws no preview")
+	# The grab driver's own preview step (what a hand's hold runs, the C++ tick too)
+	# pulls a held piece into the pose: a spinner loose again, held near slot 1.
+	spinner.take_off()
+	await _wait(2)
+	var driver := XRToolsGrabDriver.new()
+	driver.target = spinner
+	add_child(driver)
+	_spawned.append(driver)
+	var drawn := near
+	for i in 30:
+		drawn = driver._preview_step(near, 1.0 / 60.0)
+	_ok(drawn.origin.distance_to(slot.origin) < 0.001, "preview/the grab driver draws the held spinner in slot 1",
+		"%.1f mm off" % (drawn.origin.distance_to(slot.origin) * 1000.0))
+	var away := slot.translated(Vector3(0, 0.4, 0))
+	for i in 30:
+		drawn = driver._preview_step(away, 1.0 / 60.0)
+	_ok(drawn.origin.distance_to(away.origin) < 0.001, "preview/moved away, it goes back to the hand")
+	var tray := RobSets.make("rob_block_tray", {}) as RobBlockTray
+	_add(tray, Vector3(-0.5, 0, 0.5))
+	await _wait(2)
+	var s4 := tray._key_pose(rob, 4)
+	var tp: Variant = tray.seat_preview(s4.translated(Vector3(0.02, 0.02, 0.0)))
+	_ok(tp is Transform3D and (tp as Transform3D).origin.distance_to(s4.origin) < 0.0005, "preview/a block tray is drawn in the slot it is held over (4)")
+	var hand := RobSets.make("rob_hand", {"kind": "block", "side": "r"}) as RobHandAttachment
+	_add(hand, Vector3(0.3, 0.3, 0.5))
+	await _wait(2)
+	var on := rob.grip_anchor("r").global_transform * hand.anchor_local("HandSocketAnchor").affine_inverse()
+	var hp: Variant = hand.seat_preview(on.translated(Vector3(0.02, 0.0, 0.02)))
+	_ok(hp is Transform3D and (hp as Transform3D).origin.distance_to(on.origin) < 0.0005, "preview/a block hand is drawn on R.O.B.'s right hand")
+	var block := RobSets.make("rob_block", {"block_color": 1}) as RobBlock
+	_add(block, Vector3(0.0, 0.3, 0.6))
+	await _wait(2)
+	tray.key_into(rob, 4)
+	await _wait(2)
+	var dish := tray.anchor_xform("BlockSeatAnchor")
+	var bp: Variant = block.seat_preview(dish.translated(Vector3(0.02, 0.03, 0)))
+	_ok(bp is Transform3D and (bp as Transform3D).origin.distance_to(dish.origin) < 0.0005, "preview/a block is drawn on the tray's dish")
+	var gtray := RobSets.make("rob_gyro_tray", {}) as RobGyroTray
+	_add(gtray)
+	await _wait(2)
+	gtray.key_into(rob, gtray.key_slot())
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.6, 0.3, 0.6)) as AnimatedController
+	await _wait(4)
+	var stand := gtray.anchor_xform("ControllerAnchor") * RobGyroTray.PAD_STAND
+	var pp: Variant = XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.05, 0.04, 0)))
+	_ok(pp is Transform3D and (pp as Transform3D).origin.distance_to(stand.origin) < 0.0005, "preview/an NES pad held by the tray is drawn standing in it")
+	gtray.stand_pad(pad)
+	await _wait(2)
+	_ok(XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin)) == null, "preview/with a pad in it, the tray draws no other")
+	# Lifted out, the pad is not drawn back into the rail until carried out of reach.
+	pad.picked_up.emit(pad)
+	await _wait(1)
+	_ok(XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin)) == null, "preview/a pad just lifted out is not drawn back in")
+	XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0, 0.3, 0)))
+	_ok(XRToolsGrabDriver.own_seat_pose(pad, Transform3D(pad.global_basis, stand.origin)) is Transform3D, "preview/carried away and brought back, it is")
+	# A gyro spun up on the spinner and taken: it comes out (it used to be drawn back
+	# into the cup, so on a desk it could not be lifted), and back in later.
+	var sp2 := RobSets.make("rob_gyro_spinner", {}) as RobGyroSpinner
+	_add(sp2)
+	var gy := RobSets.make("rob_gyro", {}) as RobGyro
+	_add(gy)
+	await _wait(2)
+	sp2.key_into(rob, 1)
+	gy.seat_on(sp2, sp2.seat_names()[0])
+	sp2.switch_slider().set_value(1.0)
+	await _wait(10)
+	var cup := gy.global_transform
+	gy.picked_up.emit(gy)
+	await _wait(1)
+	_ok(gy.mode == RobPiece.FREE and gy.seat_preview(cup) == null, "preview/a gyro taken off the running spinner is not drawn back into its cup")
+	gy.settle()
+	_ok(gy.mode == RobPiece.FREE, "preview/let go right there, it stays in the hand's place, loose")
+	gy.picked_up.emit(gy)
+	gy.seat_preview(cup.translated(Vector3(0, 0.3, 0)))
+	_ok(gy.seat_preview(cup) is Transform3D, "preview/carried away and brought back, the cup is drawn again")
 
 
 ## Every piece's menu says what a hand does by letting go: put on R.O.B., off it.

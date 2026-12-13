@@ -1336,6 +1336,10 @@ func _apply_handoff_blend(target_xform: Transform3D, delta: float) -> Transform3
 
 ## Blend `want` (where the beam wants the object) toward the socket it is close
 ## enough to seat in, and return the pose to actually use.
+## LOCAL PATCH (RetroXR): the last own seat (XRToolsGrabDriver.own_seat_pose) the beam drew its object at.
+var _ray_own_seat: Variant = null
+
+
 func _apply_socket_preview(want: Transform3D, delta: float) -> Transform3D:
 	if not is_instance_valid(_ray_grab_object):
 		return want
@@ -1352,13 +1356,28 @@ func _apply_socket_preview(want: Transform3D, delta: float) -> Transform3D:
 		zone = _ray_preview_zone
 	if zone:
 		_ray_preview_zone = zone
+	# LOCAL PATCH (RetroXR): a seat that is no snap zone (XRToolsGrabDriver.seat_previewers).
+	var own: Variant = null if zone != null else XRToolsGrabDriver.own_seat_pose(_ray_grab_object, want)
+	if own != null:
+		_ray_own_seat = own
 
-	if (zone != null) != _ray_previewing:
-		_ray_previewing = zone != null
+	if (zone != null or own != null) != _ray_previewing:
+		_ray_previewing = zone != null or own != null
 		_notify_ray_snap_preview(_ray_previewing)
 
 	_ray_preview_blend = move_toward(
-		_ray_preview_blend, 1.0 if zone else 0.0, delta * RAY_PREVIEW_BLEND_SPEED)
+		_ray_preview_blend, 1.0 if _ray_previewing else 0.0, delta * RAY_PREVIEW_BLEND_SPEED)
+
+	if _ray_own_seat is Transform3D and zone == null and not is_instance_valid(_ray_preview_zone):
+		if _ray_preview_blend <= 0.001:
+			_ray_own_seat = null
+			return want
+		var wo := smoothstep(0.0, 1.0, _ray_preview_blend)
+		var to: Transform3D = _ray_own_seat
+		return Transform3D(
+			Basis(want.basis.get_rotation_quaternion().slerp(
+				to.basis.get_rotation_quaternion(), wo)).scaled(want.basis.get_scale()),
+			want.origin.lerp(to.origin, wo))
 
 	if _ray_preview_blend <= 0.001 or not is_instance_valid(_ray_preview_zone):
 		if _ray_preview_blend <= 0.001:
@@ -1421,6 +1440,7 @@ func _clear_socket_preview() -> void:
 		_notify_ray_snap_preview(false)
 	_ray_previewing = false
 	_ray_preview_zone = null
+	_ray_own_seat = null
 	_ray_preview_blend = 0.0
 	_ray_preview_radius = -1.0
 

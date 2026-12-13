@@ -167,7 +167,21 @@ func _build_base(base: Node3D, shell: Material, band: Material, black: Material)
 		Rect2(bay_at.x + cover.position.x - 0.0005, bay_at.z + cover.position.z - 0.0005, cover.size.x + 0.001, cover.size.z + 0.001), band)
 	# The front block (slot 3's bay is in it), standing forward of the octagon.
 	RobPrim.box(base, "FrontBlock", Vector3(0.081, 0.043, 0.0127), Vector3(0.0, 0.024, 0.0715), shell)
-	RobPrim.box(base, "RearBlock", Vector3(0.081, 0.007, 0.038), Vector3(0.0, 0.042, -0.058), shell)
+	# The rear block, with the OFF/ON switch's pocket let into its back (the knob
+	# stands at the model's SwitchPivot, 4 mm inside this face: solid, it hid it).
+	var sw_at := RobPrim.rest_xform(RobGeometry.ROB, "SwitchPivot").origin
+	var pocket := Vector2(sw_at.x - 0.0085, sw_at.x + 0.0035)  # the knob's 5 mm travel toward -X, and its width
+	var block_x := Vector2(-0.0405, 0.0405)
+	var block_z := Vector2(-0.077, -0.039)
+	var back := sw_at.z + 0.0009  # the pocket's floor, just behind the knob
+	for part: Array in [["RearBlockL", block_x.x, pocket.x], ["RearBlockR", pocket.y, block_x.y]]:
+		var w: float = part[2] - part[1]
+		RobPrim.box(base, part[0], Vector3(w, 0.007, block_z.y - block_z.x),
+			Vector3((part[1] + part[2]) * 0.5, 0.042, (block_z.x + block_z.y) * 0.5), shell)
+	RobPrim.box(base, "RearBlockPocket", Vector3(pocket.y - pocket.x, 0.007, block_z.y - back),
+		Vector3((pocket.x + pocket.y) * 0.5, 0.042, (back + block_z.y) * 0.5), band)
+	RobPrim.box(base, "RearBlockLip", Vector3(pocket.y - pocket.x, 0.0012, back - block_z.x),
+		Vector3((pocket.x + pocket.y) * 0.5, 0.0449, (block_z.x + back) * 0.5), shell)
 	RobPrim.cyl(base, "Plateau", 0.0555, 0.0555, 0.0085, Transform3D(Basis.IDENTITY, Vector3(0, 0.04275, 0)), shell, 40)
 	# The label strip on the front block's slope.
 	RobPrim.box(base, "Label", Vector3(0.064, 0.0066, 0.0008), Vector3(0.0, 0.039, 0.0783), black)
@@ -385,7 +399,12 @@ func _build_led() -> void:
 func _build_switch(black: Material) -> void:
 	var pivot := rig("SwitchPivot")
 	var holder := rig("Switch")
-	var knob := RobPrim.box_aabb(holder, "Knob", RobPrim.aabb_of(RobGeometry.ROB, "Switch"), black)
+	# The model's knob sits inside its pocket: on the stand-in it reaches 1.5 mm out
+	# of the rear block's back, so it can be seen and taken.
+	var k := RobPrim.aabb_of(RobGeometry.ROB, "Switch")
+	k.position.z -= 0.0055
+	k.size.z += 0.0055
+	var knob := RobPrim.box_aabb(holder, "Knob", k, black)
 	var slider := VRSlider.new()
 	slider.name = "PowerSwitch"
 	slider.axis_local = Vector3(-1, 0, 0)
@@ -396,8 +415,10 @@ func _build_switch(black: Material) -> void:
 	slider.engage_radius = 0.014
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.016, 0.010, 0.012)
+	box.size = Vector3(0.016, 0.010, 0.016)
 	col.shape = box
+	# Out past the base's back, so a fingertip or the laser meets it before the robot.
+	col.position = Vector3(0, 0, -0.007)
 	slider.add_child(col)
 	pivot.add_child(slider)
 	slider.position = Vector3(-0.0025, 0.0, 0.0)

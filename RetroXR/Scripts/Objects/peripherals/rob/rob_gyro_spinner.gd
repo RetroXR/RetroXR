@@ -109,7 +109,14 @@ func _build_primitive() -> void:
 
 func _build_switch() -> void:
 	var pivot := rig("SwitchPivot")
-	var knob := RobPrim.box_aabb(rig("Switch"), "Knob", RobPrim.aabb_of(rows(), "Switch"), RobPrim.mat(RobPrim.BLACK, 0.45))
+	# The model's knob stands 0.2 mm proud of the front: on the stand-in it reaches
+	# 2.5 mm out, in a dark guide plate the length of its throw, or it cannot be seen.
+	var k := RobPrim.aabb_of(rows(), "Switch")
+	k.size.z += 0.0025
+	var knob := RobPrim.box_aabb(rig("Switch"), "Knob", k, RobPrim.mat(RobPrim.BLACK, 0.45))
+	var front := RobPrim.aabb_of(rows(), "Spinner").end.z
+	var face := Vector3(pivot.position.x + 0.005, pivot.position.y + k.get_center().y, front + 0.0002)
+	RobPrim.box(rig("Spinner"), "SwitchPlate", Vector3(0.0125, 0.0056, 0.0004), face, RobPrim.mat(Color(0.18, 0.18, 0.19), 0.6))
 	var slider := VRSlider.new()
 	slider.name = "SpinnerSwitch"
 	slider.axis_local = Vector3(1, 0, 0)

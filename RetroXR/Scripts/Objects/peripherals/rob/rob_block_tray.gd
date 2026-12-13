@@ -46,36 +46,37 @@ func apply_identity(data: Dictionary) -> void:
 
 ## Any free slot near where it is let go: the nearest whose notch its key is over,
 ## turned the right way. It then wears that slot's arm and keys in.
-func _try_key() -> bool:
-	var mine := anchor_xform(key_anchor())
-	var best_rob: NesRob = null
-	var best_slot := 0
+func _find_key(at: Transform3D, quiet: bool) -> Dictionary:
+	var mine := at * anchor_local(key_anchor())
+	var best := {}
 	var best_d := KEY_REACH
 	for n: Node in get_tree().get_nodes_in_group(NesRob.GROUP):
 		var rob := n as NesRob
 		if rob == null:
 			continue
 		for slot in range(1, 6):
-			var at := rob.slot_anchor(slot)
-			if at == null:
+			if not _key_fits(rob, slot, mine):
 				continue
-			var d := at.global_position.distance_to(mine.origin)
-			var a := at.global_basis.z
-			var b := mine.basis.z
-			if d > best_d or absf(rad_to_deg(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z)))) > KEY_YAW_DEG:
+			var d := rob.slot_anchor(slot).global_position.distance_to(mine.origin)
+			if d > best_d:
 				continue
 			var taken := slot_taker(rob, [slot], self)
 			if taken != null:
-				print("[ROB] %s: slot %d of %s is taken by %s" % [name, slot, rob.name, taken.name])
+				if not quiet:
+					print("[ROB] %s: slot %d of %s is taken by %s" % [name, slot, rob.name, taken.name])
 				continue
 			best_d = d
-			best_rob = rob
-			best_slot = slot
-	if best_rob == null:
-		return false
-	set_shape(best_slot)
-	key_into(best_rob, best_slot)
-	return true
+			best = {"mode": KEYED, "host": rob, "slot": slot, "pose": _key_pose(rob, slot)}
+	return best
+
+
+func _key_local(slot: int) -> Transform3D:
+	return RobPrim.rest_xform(RobGeometry.PARTS["blocktray%d" % slot], key_anchor())
+
+
+func _key_at(rob: NesRob, slot: int) -> void:
+	set_shape(slot)
+	key_into(rob, slot)
 
 
 ## From the menu: the nearest robot's nearest free slot to where it stands.

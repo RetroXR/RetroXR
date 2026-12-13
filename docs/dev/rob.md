@@ -39,8 +39,20 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   60 degrees, a seat 6 cm, a hand attachment 8 cm (only where its OWN hand is the nearer), the pad 12 cm. Every
   piece's menu also says it (`options_choices`): R.O.B. Loose / On R.O.B. (a block tray takes the nearest FREE
   slot), Seat, the tray's Controller, the spinner's and R.O.B.'s Power. `rob_tests laser/ menu/`.
+- **Held near where it goes, a piece is DRAWN there, outlined orange, as a snap zone's preview** (2026-12-13). The
+  fork's grab driver asks a held object's `seat_preview(want) -> Variant` (or a callable in
+  `XRToolsGrabDriver.seat_previewers`) when no snap zone answers, and draws the answer as it draws a zone's
+  (`own_seat_pose`; the laser's `_apply_socket_preview` too). `RobPiece.find_place` is the ONE answer for both the
+  preview and the let-go (`settle` takes it), so where it is drawn is where it lands. The gyro tray registers a
+  previewer for a pad held by its rail. **A piece (or pad) TAKEN out of a place is not offered that place again
+  until carried out of every reach once** (`RobPiece._left`, the tray's `_pad_left`): a gyro lifted off the
+  spinner was otherwise drawn straight back into its cup, so on a desk, where the hold pose hardly moves, it could
+  not be lifted out at all, and let go it went back in. `rob_tests preview/` (the driver's own `_preview_step`,
+  mutation-tested).
 - **The power switches**: R.O.B.'s OFF/ON slide is on the BACK of its base on its right (beside the coil cord), the
-  spinner's on its FRONT at the bottom; both small, as the real ones; both also on their menus.
+  spinner's on its FRONT at the bottom; both small, as the real ones; both also on their menus. On the stand-ins
+  the model's knob was buried (R.O.B.'s 4 mm inside the solid rear block, the spinner's 0.2 mm proud): R.O.B.'s
+  rear block has the switch's pocket let in and both knobs reach out of their faces.
 - **The five block trays are ONE part** ("NES-014 Block Trays (5)", consumer part 222 "Block Trays (5)": any tray in
   any slot; the numbers are on R.O.B.'s base), so the game has ONE `RobBlockTray`: let go at any free slot it keys
   in. The model, fitted to the robot's model, draws one arm per slot (`blocktray1` to `5`, its README: the hands come
@@ -151,7 +163,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (210 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (226 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `knock/` (turned low into the stack, blue and all on it fall,

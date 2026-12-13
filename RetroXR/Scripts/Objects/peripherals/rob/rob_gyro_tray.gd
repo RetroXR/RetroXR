@@ -188,6 +188,11 @@ func _watch_pads() -> void:
 		var held := RobPiece.player_holds(pad)
 		var was := bool(_was_held.get(key, false))
 		_was_held[key] = held
+		if was and not held and pad == _pad_left:
+			_pad_left = null
+			if pad.global_position.distance_to(stand.origin) <= PAD_REACH:
+				print("[ROB] %s: %s let go where it was lifted from; it stays out" % [name, pad.name])
+				continue
 		if was and not held and pad.global_position.distance_to(stand.origin) <= PAD_REACH:
 			stand_pad(pad)
 			return
@@ -228,13 +233,40 @@ func _on_pad_ray_taken(p: Variant, _by: Variant) -> void:
 
 func _on_pad_taken(_p: Variant) -> void:
 	var pad := standing_pad()
+	_pad_left = pad
 	release_pad()
 	if pad != null:
 		pad.restore_freeze = false
 
 
+func _enter_tree() -> void:
+	if not XRToolsGrabDriver.seat_previewers.has(_pad_preview):
+		XRToolsGrabDriver.seat_previewers.append(_pad_preview)
+
+
 func _exit_tree() -> void:
+	XRToolsGrabDriver.seat_previewers.erase(_pad_preview)
 	release_pad()
+
+
+## An NES or Famicom pad held near the empty rail is drawn standing in it (the
+## held-object preview), where _watch_pads stands it when let go.
+func _pad_preview(target: Node3D, want: Transform3D) -> Variant:
+	var pad := target as AnimatedController
+	if pad == null or not (pad.systemid in ["nes", "famicom"]) or standing_pad() != null or has_meta(&"rob_picture"):
+		return null
+	var stand := anchor_xform("ControllerAnchor") * PAD_STAND
+	var near := want.origin.distance_to(stand.origin) <= PAD_REACH
+	if pad == _pad_left:
+		# Just taken out of the rail: not drawn back in until carried out of reach once.
+		if near:
+			return null
+		_pad_left = null
+	return stand if near else null
+
+
+## The pad just lifted out of the rail, until it has been carried out of reach.
+var _pad_left: AnimatedController = null
 
 
 ## Its menu: the controller it holds, besides the piece's own rows.
