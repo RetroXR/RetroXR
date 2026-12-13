@@ -145,6 +145,9 @@ func held_by() -> NesRob:
 ## What stands on it goes with it (a block taken out of a stack lifts the blocks on
 ## it, which ride in their seats).
 func can_be_taken() -> bool:
+	# A menu tile's picture of a set is in another world, never the room's.
+	if has_meta(&"rob_picture"):
+		return false
 	return not (is_picked_up() or mode == HELD or mode == KEYED or mode == ON_HAND)
 
 
@@ -359,7 +362,7 @@ func _try_seat(reach: float) -> bool:
 	var best_d := reach
 	for n: Node in get_tree().get_nodes_in_group(GROUP):
 		var p := n as RobPiece
-		if p == null or p == self or p.seat_kind() != kind or p.is_picked_up() or _carries(p):
+		if p == null or p == self or p.seat_kind() != kind or p.is_picked_up() or _carries(p) or p.has_meta(&"rob_picture"):
 			continue
 		for seat: String in p.seat_names():
 			if p.occupant(seat) != null:

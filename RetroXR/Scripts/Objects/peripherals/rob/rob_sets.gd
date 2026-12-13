@@ -30,13 +30,42 @@ static func is_set(token: String) -> bool:
 	return token.trim_suffix("_hvc") in SETS
 
 
-## One piece to picture the set by (the menu's tile): the tray, or a block tray
-## with its block's color.
-static func picture_piece(token: String) -> RobPiece:
-	var variant := "hvc" if token.ends_with("_hvc") else "nes"
-	if token.begins_with("rob_gyro_set"):
-		return make("rob_gyro_tray", {"variant": variant})
-	return make("rob_block_tray", {"variant": variant, "tray_slot": 3})
+## The set as the menu's tile shows it: every piece but the hands, laid out as they
+## key round a robot (the robot left out), frozen, under one node never put in a
+## room: the holder with its two gyros, the tray and the spinner; or the five block
+## trays with the five blocks stacked on tray 3. Placed from the models' anchors
+## alone (RobGeometry), so nothing needs to be in a tree first.
+static func picture_piece(token: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RobSetPicture"
+	var hosts := {}
+	var stack: RobPiece = null
+	for row: Array in pieces(token):
+		var piece := row[0] as RobPiece
+		var role := str(row[1])
+		if role == "hand":
+			piece.free()
+			continue
+		piece.freeze = true
+		piece.set_meta(&"rob_picture", true)
+		if role == "slot":
+			piece.transform = RobPrim.rest_xform(RobGeometry.ROB, "Slot%dAnchor" % piece.key_slot()) \
+				* piece.anchor_local(piece.key_anchor()).affine_inverse()
+			hosts[piece.key_slot()] = piece
+			if piece is RobGyroHolder:
+				hosts["holder"] = piece
+		elif role.begins_with("gyro:"):
+			var holder := hosts.get("holder") as RobPiece
+			if holder != null:
+				piece.transform = holder.transform * holder.anchor_local(role.substr(5))
+		elif role.begins_with("stack:"):
+			var under: RobPiece = stack if stack != null else hosts.get(3) as RobPiece
+			var seat := "StackAnchor" if stack != null else "BlockSeatAnchor"
+			if under != null:
+				piece.transform = under.transform * under.anchor_local(seat)
+			stack = piece
+		root.add_child(piece)
+	return root
 
 
 static func make(type: String, identity: Dictionary) -> RobPiece:
