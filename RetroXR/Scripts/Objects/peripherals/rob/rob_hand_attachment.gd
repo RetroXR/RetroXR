@@ -62,7 +62,7 @@ func _build_primitive() -> void:
 		var claw := anchor_local("ClawAnchor").origin
 		# Two prongs either side of the tube's notch.
 		for z: float in [-0.011, 0.011]:
-			RobPrim.box(holder, "Prong", Vector3(absf(claw.x), 0.006, 0.006), Vector3(claw.x * 0.5, 0, z), dark)
+			RobPrim.box(holder, "Prong", Vector3(absf(claw.x), 0.006, 0.006), Vector3(claw.x * 0.5, 0, claw.z + z), dark)
 	else:
 		var pad := anchor_local("PadAnchor").origin
 		RobPrim.box(holder, "Hanger", Vector3(0.004, absf(pad.y) + 0.008, 0.012), Vector3(s * -0.004, pad.y * 0.5, 0), dark)

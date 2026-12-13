@@ -253,12 +253,11 @@ func _group_pusher() -> void:
 	tray.stand_pad(pad)
 	await _wait(3)
 	var inv := pad.global_transform.affine_inverse()
-	# The pad is not in the rail's middle: it stands slid along it until its A and B
-	# are either side of the middle, before the levers' two heads, and the pins come
-	# straight out of the spine's end (they reached sideways to a centred pad).
+	# ControllerAnchor stays on the actuator centerline. The rail and pad are offset together.
 	var rail_inv := tray.anchor_xform("ControllerAnchor").affine_inverse()
 	var pad_x := (rail_inv * pad.global_position).x
-	_ok(pad_x < -0.025, "pusher/the pad stands along the rail from its middle, its d-pad end out past the rail's end", "%.1f mm" % (pad_x * 1000.0))
+	_ok(absf(tray.pad_stand(null).origin.x - RobGyroTray.RAIL_CENTER.x) < 0.0001, "pusher/the NES-004 is centered on the offset rail")
+	_ok(pad_x < -0.025, "pusher/the wider stock pad shifts toward red to line up its own buttons")
 	var tip_a := rail_inv * (tray.pusher_tip("A") as Vector3)
 	var tip_b := rail_inv * (tray.pusher_tip("B") as Vector3)
 	_ok(absf(tip_a.x + tip_b.x) < 0.002 and absf(tip_a.x) < 0.0145 and absf(tip_b.x) < 0.0145,
@@ -286,8 +285,19 @@ func _group_pusher() -> void:
 		var tip := inv * (tray.pusher_tip(row[0]) as Vector3)
 		_ok(Vector2(tip.x - c.x, tip.z - c.z).length() < 0.0015, "pusher/the %s pusher is centred on the %s cap" % [row[0], row[0]],
 			"%.1f mm off" % (Vector2(tip.x - c.x, tip.z - c.z).length() * 1000.0))
+		_ok(absf(c.x + pad_x - (tip_a.x if row[0] == "A" else tip_b.x)) < 0.0001,
+			"pusher/%s follows the fitted controller button spacing" % row[0])
 		_ok(tip.y > top and tip.y - top < 0.0015, "pusher/at rest the %s pusher just clears its cap" % row[0], "%.2f mm" % ((tip.y - top) * 1000.0))
+		var color := "Blue" if row[0] == "A" else "Red"
+		var pin := tray.rig("Pin" + color + "Pivot")
+		var cap_at := tray.anchor_local("Cap" + color + "Pivot").origin
+		var lever := tray.rig("Lever" + color + "Pivot")
+		var contact := lever.transform.affine_inverse() * cap_at
+		_ok(pin.global_position.distance_to(tray.pusher_tip(row[0])) < 0.00001, "pusher/%s model tip at rest" % row[0])
 		tray._show_caps(row[2])
+		var drop := cap_at.y - (lever.transform * contact).y
+		_ok(absf(drop - RobGyroTray.CAP_TRAVEL) < 0.00005, "pusher/%s lever follows the cap" % row[0])
+		_ok(pin.global_position.distance_to(tray.pusher_tip(row[0])) < 0.00001, "pusher/%s model tip pressed" % row[0])
 		var down := inv * (tray.pusher_tip(row[0]) as Vector3)
 		_ok(top - down.y > 0.001, "pusher/with its cap down the %s pusher is into its cap" % row[0], "%.2f mm" % ((top - down.y) * 1000.0))
 		tray._show_caps(0)
@@ -585,7 +595,7 @@ func _group_reach() -> void:
 		for seat: String in p.seat_names():
 			var at := p.anchor_global(seat) + gyro_grip
 			var b := _best_stop(rob, hands, at)
-			_ok(float(b[2]) <= NesRob.GRIP_ACROSS and float(b[3]) <= NesRob.GRIP_UPDOWN,
+			_ok(float(b[2]) < 0.0001 and float(b[3]) <= NesRob.GRIP_UPDOWN,
 				"reach/a gyro on %s %s is under the hands at turn %d lift %d" % [p.save_type(), seat, b[0], b[1]],
 				"%.1f mm across, %.1f up/down" % [float(b[2]) * 1000.0, float(b[3]) * 1000.0])
 	for p: Node in gyro_set:
@@ -719,7 +729,10 @@ func _group_grip() -> void:
 	_ok(rob.is_running(), "grip/the robot is switched on")
 	await _cmd(rob, [])
 	# To slot 4, down to the holder's cups, close: the gyro comes up with the hands.
+	var parked := gyro.global_position
 	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
+	var shift := gyro.global_position - parked
+	_ok(Vector2(shift.x, shift.z).length() < 0.0001, "grip/taking a seated gyro does not move it forward")
 	_ok(rob.held_piece() == gyro, "grip/closing at slot 4, lift 4 takes the gyro out of its cup",
 		"held %s" % (rob.held_piece().name if rob.held_piece() else "nothing"))
 	await _cmd(rob, [RobDecoder.UP2, RobDecoder.UP2])

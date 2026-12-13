@@ -6,16 +6,14 @@
 ## and its head presses the controller's button: BLUE A, RED B. Measured in the game
 ## (Gyromite GAME A on fceumm, `rob_flash_probe`: controller 2's A lowers the blue
 ## gates, B does not move them), and it is what the tray's shape gives: the levers
-## run side by side, never crossing, to two heads 18 mm apart at the rail's middle,
+## run side by side, never crossing, to two heads 18 mm apart on ControllerAnchor,
 ## and the pad stands face to them, cord edge up, so its B is before the red cap's
 ## head and its A before the blue's. It was red A, blue B until 2026-12-13.
 ##
 ## The controller: any NES or Famicom pad let go standing in the rail's groove
 ## (near ControllerAnchor) stands there, face toward the levers, its cord edge up,
-## SLID ALONG the rail until its A and B are before the two heads (`pad_stand`: the
-## pad is not centred in the tray; its d-pad end hangs out past the rail's end, as
-## in photographs of the set), and is held until a hand takes it. The press goes into the pad
-## (AnimatedController.set_external_buttons), so it reaches the core through the
+## slid along the offset rail until its A and B are before the two heads.
+## The press goes into the pad (AnimatedController.set_external_buttons), so it reaches the core through the
 ## pad's own port, netplay route and caps exactly as a thumb's does.
 class_name RobGyroTray
 extends RobPiece
@@ -25,7 +23,8 @@ const SOURCE := &"rob_gyro_tray"
 const RED_SEAT := "GyroSeat2Anchor"
 const BLUE_SEAT := "GyroSeat3Anchor"
 const CAP_TRAVEL := 0.0025
-const LEVER_TIP := 0.06
+const RAIL_SIZE := Vector3(0.131, 0.004, 0.022)
+const RAIL_CENTER := Vector3(-0.033, -0.002, 0)
 ## A pad let go this near its standing place stands in the rail.
 const PAD_REACH := 0.12
 const PAD_POLL_TICKS := 3
@@ -112,7 +111,7 @@ func pressed_mask() -> int:
 
 
 ## Where `pad` (or, null, an NES pad) stands, in ControllerAnchor's frame: PAD_STAND
-## slid along the rail so the middle of its own A and B caps is at the rail's middle,
+## slid along the rail so the middle of its own A and B caps is on ControllerAnchor,
 ## between the two levers' heads.
 func pad_stand(pad: AnimatedController) -> Transform3D:
 	var mid := (PAD_BTN_A.x + PAD_BTN_B.x) * 0.5
@@ -139,7 +138,6 @@ func _build_primitive() -> void:
 	var red := anchor_local("CapRedPivot").origin
 	var blue := anchor_local("CapBluePivot").origin
 	var pad_at := anchor_local("ControllerAnchor")
-	var rail := Vector2(pad_at.origin.x, pad_at.origin.z)
 	var back := pad_at.basis.z * 0.011
 	var junction := Vector2((red.x + blue.x) * 0.5, (red.z + blue.z) * 0.5)
 	for c: Vector3 in [red, blue]:
@@ -152,14 +150,14 @@ func _build_primitive() -> void:
 	# Its top 0.6 mm over the arms' (33): level with them, the two tops z-fought where
 	# the arms run into it.
 	RobPrim.bar(holder, "Spine", junction, head + Vector2(back.x, back.z).normalized() * 0.0145, 0.029, 0.0166, 0.0253, dark)
-	# The rail: a floor and two walls either side of the 17 mm groove.
+	# The rail: a floor and two walls either side of the 18 mm groove.
 	var rail_node := Node3D.new()
 	rail_node.name = "Rail"
 	holder.add_child(rail_node)
 	rail_node.transform = pad_at
-	RobPrim.box(rail_node, "Floor", Vector3(0.104, 0.004, 0.022), Vector3(0, -0.002, 0), light)
-	for z: float in [-0.00975, 0.00975]:
-		RobPrim.box(rail_node, "Wall", Vector3(0.104, 0.016, 0.0025), Vector3(0, 0.006, z), light)
+	RobPrim.box(rail_node, "Floor", RAIL_SIZE, RAIL_CENTER, light)
+	for z: float in [-0.010, 0.010]:
+		RobPrim.box(rail_node, "Wall", Vector3(RAIL_SIZE.x, 0.014, 0.002), Vector3(RAIL_CENTER.x, 0.005, z), light)
 	# The keys into slots 2 and 3, and the outriggers out to them.
 	for k: Array in [["Slot2Anchor", red], ["Slot3Anchor", blue]]:
 		var key := anchor_local(k[0])
@@ -182,6 +180,7 @@ func _build_primitive() -> void:
 		var pusher := Node3D.new()
 		pusher.name = "Pusher" + k
 		holder.add_child(pusher)
+		pusher.add_to_group(RobPrim.PRIMITIVE_GROUP)
 		RobPrim.cyl(pusher, "Rod", 0.0025, 0.0025, 0.026, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.013 + 0.002)), pin_mat, 16)
 		RobPrim.cyl(pusher, "Tip", 0.0035, 0.0035, 0.002, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.001)), pin_mat, 16)
 		_pushers[k] = [pusher, Transform3D(), Vector3.ZERO, PUSHER_GAP + PAD_PRESS]
@@ -211,7 +210,7 @@ func _fit_pushers(pad: AnimatedController) -> void:
 		row[1] = Transform3D(basis, tip)
 		row[2] = -n
 		row[3] = PUSHER_GAP + press
-		(row[0] as Node3D).transform = row[1]
+	_show_caps(_mask)
 
 
 ## `pad`'s cap for `bit` at rest: {top: its top's middle in the pad's frame, depth}, or {}.
@@ -264,10 +263,10 @@ func _fit_shapes(red: Vector3, blue: Vector3, junction: Vector2, head: Vector2, 
 	spine.transform = Transform3D(Basis(Vector3.UP, atan2(sd.x, sd.y)), Vector3((junction.x + head.x) * 0.5, 0.0165, (junction.y + head.y) * 0.5))
 	var rail_col := CollisionShape3D.new()
 	var rshape := BoxShape3D.new()
-	rshape.size = Vector3(0.104, 0.004, 0.022)
+	rshape.size = RAIL_SIZE
 	rail_col.shape = rshape
 	add_child(rail_col)
-	rail_col.transform = pad_at * Transform3D(Basis.IDENTITY, Vector3(0, -0.002, 0))
+	rail_col.transform = pad_at * Transform3D(Basis.IDENTITY, RAIL_CENTER)
 
 
 func _physics_process(delta: float) -> void:
@@ -297,6 +296,8 @@ func pusher_tip(button: String) -> Variant:
 
 
 func _show_caps(m: int) -> void:
+	# Measure perpendicular to the hinge line, not along the diagonal arm.
+	var axis := anchor_local("ControllerAnchor").basis.x.normalized()
 	var red_down := (m & (1 << ControllerBindings.JOYPAD_B)) != 0
 	var blue_down := (m & (1 << ControllerBindings.JOYPAD_A)) != 0
 	for c: Array in [["CapRedPivot", "LeverRedPivot", red_down], ["CapBluePivot", "LeverBluePivot", blue_down]]:
@@ -305,13 +306,18 @@ func _show_caps(m: int) -> void:
 			cap.position = anchor_local(c[0]).origin - Vector3(0, CAP_TRAVEL if c[2] else 0.0, 0)
 		var lever := rig(c[1])
 		if lever != null:
-			lever.rotation = Vector3(LEVER_TIP if c[2] else 0.0, 0, 0)
+			var span := anchor_local(c[0]).origin - anchor_local(c[1]).origin
+			var reach := absf(span.dot(axis.cross(Vector3.UP)))
+			lever.basis = Basis(axis, asin(CAP_TRAVEL / reach) if c[2] else 0.0)
 	for k: String in _pushers:
 		var row: Array = _pushers[k]
 		var down := blue_down if k == "A" else red_down
 		var rest: Transform3D = row[1]
 		var way: Vector3 = row[2]
-		(row[0] as Node3D).transform = Transform3D(rest.basis, rest.origin + way * (float(row[3]) if down else 0.0))
+		var tip := rest.origin + way * (float(row[3]) if down else 0.0)
+		(row[0] as Node3D).transform = Transform3D(rest.basis, tip)
+		# The imported plunger is already oriented along the tray normal.
+		rig("PinBluePivot" if k == "A" else "PinRedPivot").position = tip
 
 
 ## A pad that a hand has just let go near the rail stands in it.
