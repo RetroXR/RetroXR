@@ -695,17 +695,21 @@ static func _with_coin_fills(items: Array) -> Array:
 # mod cannot reach: it offers that row its variants here, by the row's token.
 
 ## spawn token, or "<systemid>|<spawn token>" for one card's row alone ->
-## {"variants": Array, "owner": String}
+## [{"variants": Array, "owner": String}], one per mod that offered, in the order they did (mods register in priority order).
 static var _offered_variants: Dictionary = {}
 
 
 ## Offer `variants` for the row that spawns `spawn`. "" on success, else why not.
 ##
+## Offers ADD to the row: several mods can each give one row designs (two holiday packs, one cushion). A list's first entry
+## is the thing as it comes, so the row's own colours stay first and whole when it has any, else the first mod's list does;
+## every later list adds what follows its first entry (offered_variants). An id another mod already offered there is refused.
+##
 ## With `systemid`, that card's row alone. A token can be shared by rows that
 ## spawn different things: every console's "Memory Card" row is "memory_card",
 ## and each spawns the card of its own console's family, so a PlayStation 2
 ## card's colors offered by the token alone would be offered on the PlayStation,
-## GameCube and Wii pages too. A card's own offer wins over the token's.
+## GameCube and Wii pages too. A card's own offers win over the token's.
 static func register_mod_row_variants(spawn: String, variants: Array, owner_id: String,
 		systemid: String = "") -> String:
 	revision += 1
@@ -717,10 +721,38 @@ static func register_mod_row_variants(spawn: String, variants: Array, owner_id: 
 	if not err.is_empty():
 		return err
 	var key := spawn if systemid.is_empty() else "%s|%s" % [systemid, spawn]
-	if _offered_variants.has(key):
-		return "'%s' already has variants from mod '%s'" % [key, _offered_variants[key]["owner"]]
-	_offered_variants[key] = {"variants": variants.duplicate(true), "owner": owner_id}
+	var offers: Array = _offered_variants.get(key, [])
+	for offer: Dictionary in offers:
+		if str(offer["owner"]) == owner_id:
+			return "'%s' already has variants from this mod" % key
+		# Its first entry is the thing as it comes, which every list shares and the merge keeps once.
+		for theirs: Dictionary in (offer["variants"] as Array).slice(1):
+			for mine: Dictionary in variants.slice(1):
+				if str(mine["id"]) == str(theirs["id"]):
+					return "'%s' already offers variant '%s' (mod '%s')" % [key, str(mine["id"]), str(offer["owner"])]
+	offers.append({"variants": variants.duplicate(true), "owner": owner_id})
+	_offered_variants[key] = offers
 	return ""
+
+
+## The whole list a row comes in once the mods' offers under `key` are laid over `own` (the row's own colours, [] for a row
+## with none or with ones a mod's may replace): `own`, else the first offer whole, then what every other offer lists after its
+## first entry (its "as it comes", already there), an id once only. [] when nothing was offered there.
+static func offered_variants(key: String, own: Array = []) -> Array:
+	var offers: Array = _offered_variants.get(key, [])
+	if offers.is_empty():
+		return []
+	var out: Array = own.duplicate(true)
+	var seen := {}
+	for v: Dictionary in out:
+		seen[str(v["id"])] = true
+	for offer: Dictionary in offers:
+		var list: Array = offer["variants"]
+		for v: Dictionary in (list if out.is_empty() else list.slice(1)):
+			if not seen.has(str(v["id"])):
+				seen[str(v["id"])] = true
+				out.append(v.duplicate(true))
+	return out
 
 
 static func _with_offered_variants(items: Array, systemid: String = "") -> Array:
@@ -728,16 +760,19 @@ static func _with_offered_variants(items: Array, systemid: String = "") -> Array
 		return items
 	for item: Variant in items:
 		var row := item as Dictionary
+		if row.get("kind", "system") != "peripheral":
+			continue
 		var spawn := str(row.get("spawn", ""))
 		var key := "%s|%s" % [systemid, spawn]
 		if not _offered_variants.has(key):
 			key = spawn
+		if not _offered_variants.has(key):
+			continue
 		# A row's colours of the game's own (own_variants: the RETRO XR pad's and gun's) give way to a mod's: a
-		# mod that dresses the row offers the swatches its dressing paints.
-		var replaceable := not row.has("variants") or bool(row.get("own_variants", false))
-		if row.get("kind", "system") == "peripheral" and replaceable and _offered_variants.has(key):
-			row["variants"] = (_offered_variants[key]["variants"] as Array).duplicate(true)
-			row.erase("own_variants")
+		# mod that dresses the row offers the swatches its dressing paints. Any other row's own colours stay first.
+		var own: Array = [] if bool(row.get("own_variants", false)) else row.get("variants", [])
+		row["variants"] = offered_variants(key, own)
+		row.erase("own_variants")
 	return items
 
 
@@ -1510,15 +1545,20 @@ static func tab_rows(tab: String) -> Array:
 
 ## A shipped tab row a mod offered colors for (ModApi.offer_variants, by its token: "floor_cushion_square") lists them,
 ## as `[label, token, variants]`, the row then held to pick one. A row with colors of its own (the speakers' finishes)
-## keeps them: what it spawns paints itself from those ids, and a mod's ids would mean nothing to it. A card-only
-## offer ("<systemid>|<token>") is a card's, never a tab's.
+## keeps them, first, and the mods' follow (offered_variants). A card-only offer ("<systemid>|<token>") is a card's,
+## never a tab's.
 static func _with_offered_tab_variants(rows: Array) -> Array:
 	if _offered_variants.is_empty():
 		return rows
 	for row: Array in rows:
 		var token := str(row[1])
-		if row.size() < 3 and _offered_variants.has(token):
-			row.append((_offered_variants[token]["variants"] as Array).duplicate(true))
+		if not _offered_variants.has(token):
+			continue
+		var looks := offered_variants(token, row[2] if row.size() > 2 else [])
+		if row.size() > 2:
+			row[2] = looks
+		else:
+			row.append(looks)
 	return rows
 
 
@@ -1581,8 +1621,12 @@ static func drop_mod(owner_id: String) -> void:
 			_mod_peripherals[systemid] = kept
 	_peripheral_owners.erase(owner_id)
 	for spawn: String in _offered_variants.keys():
-		if _offered_variants[spawn].get("owner", "") == owner_id:
+		var kept := (_offered_variants[spawn] as Array).filter(
+			func(o: Dictionary) -> bool: return str(o.get("owner", "")) != owner_id)
+		if kept.is_empty():
 			_offered_variants.erase(spawn)
+		else:
+			_offered_variants[spawn] = kept
 	_built_socket_notes.erase(owner_id)
 	for type: String in _mod_spawnables.keys():
 		if _mod_spawnables[type].get("owner", "") == owner_id:

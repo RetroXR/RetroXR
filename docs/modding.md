@@ -446,8 +446,12 @@ are three places to read it, by what the row is:
 - **A row of the game's that you only dress** (`api.dress`): offer it the list by
   its spawn token, `api.offer_variants("n64_controller", variants)`, and read the
   same metadata in your hook. The token can be a card's row or a Furniture,
-  Electronics or Objects row (`"floor_cushion_square"`, for a Christmas cushion);
-  a row that already comes in colors of its own (the speakers) keeps them. A hook
+  Electronics or Objects row (`"floor_cushion_square"`, for a Christmas cushion).
+  Offers ADD to the row, so two packs can each give the same cushion designs: a
+  row's own colors (the speakers') stay first, else the first mod's list does, and
+  each other mod's entries follow, its first ("as it comes") not listed twice. An
+  id another mod already offered on that row is refused, and every mod sees every
+  id on the thing: paint only yours, and leave it as it comes for any other. A hook
   from `on_node_added` runs as the thing enters the room, BEFORE its `_ready()`,
   and most of the game's furniture builds its model there: paint it from
   `node.ready.connect(...)`, not in the hook itself.

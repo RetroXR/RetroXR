@@ -1506,7 +1506,7 @@ func _group_colors() -> void:
 		"colors/and is refused when they are malformed")
 	_eq(SpawnCatalog.register_mod_row_variants("light_gun", pad_colors, OWNER), "", "colors/a row of the game's own can be offered colors by its token")
 	_ok(not SpawnCatalog.register_mod_row_variants("light_gun", pad_colors, "menu.other").is_empty(),
-		"colors/by one mod at a time")
+		"colors/a color another mod already offered there is refused")
 	_ok(not SpawnCatalog.register_mod_row_variants("light_gun2", [{"id": ""}], OWNER).is_empty(),
 		"colors/and not malformed ones")
 	var mod_pad := {}

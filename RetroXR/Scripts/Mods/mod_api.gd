@@ -661,13 +661,18 @@ func add_coin_design(kind: String, row: Dictionary) -> bool:
 ## Offer colors for a row this mod does not own: something of the game's that
 ## the mod only dresses (the N64 controller, the Wii Remote, a floor cushion), named
 ## by the spawn token its row has on the card or on a SPAWN tab ("n64_controller",
-## "floor_cushion_square"). A tab row with colors of its own (the speakers) keeps them. The row can then be held to pick one, as a
+## "floor_cushion_square"). The row can then be held to pick one, as a
 ## console's row with `variants` can, and what it spawns is given the id picked
 ## before it enters the room: SystemModelRegistry.variant_of(node) reads it, in
 ## the hook that dresses the thing and after a load alike.
 ##
-## `variants` is [{id, label, color}], the first the thing as it comes. A row
-## this mod ADDS lists them on its own item instead (add_peripherals).
+## `variants` is [{id, label, color}], the first the thing as it comes. Offers ADD:
+## a row with colors of its own (the speakers) keeps them first, else the first mod's
+## list does, and every other mod's entries after its first follow, so several mods
+## can give one row designs. An id another mod already offered there is refused. Paint
+## only the ids you listed, and leave the thing alone for any other. A row this mod
+## ADDS lists them on its own item instead (add_peripherals); a coin's design is
+## add_coin_design.
 func offer_variants(spawn: String, variants: Array) -> bool:
 	var err := SpawnCatalog.register_mod_row_variants(spawn, variants, id)
 	if not err.is_empty():

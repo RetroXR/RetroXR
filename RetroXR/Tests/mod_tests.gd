@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 605
+const EXPECTED_CASES := 609
 
 var _only := ""
 var _dir := ""
@@ -615,27 +615,42 @@ func _group_objects() -> void:
 		"objects/variants: designs that are not a list are refused")
 	SpawnCatalog.drop_mod("t.var")
 	# offer_variants by a SHIPPED tab row's token (the game's cushion): that row lists them too. It reached card rows only
-	# once, and the call said it succeeded. A row with colors of its own (the speakers) keeps them; a card-only offer is
-	# not a tab's.
+	# once, and the call said it succeeded. Offers ADD: a second mod's colors follow the first's, its own "as it comes" (its
+	# first entry) not listed twice; a row with colors of its own (the speakers) keeps them first; a card-only offer is not a
+	# tab's. One mod at a time once refused the second pack outright.
 	var festive := [{"id": "plain", "label": "Plain", "color": Color8(150, 120, 90)},
 		{"id": "christmas", "label": "Christmas", "color": Color8(170, 20, 30)}]
+	var spooky := [{"id": "stock", "label": "Stock", "color": Color8(150, 120, 90)},
+		{"id": "halloween", "label": "Halloween", "color": Color8(230, 110, 20)}]
 	_eq(SpawnCatalog.register_mod_row_variants("floor_cushion_square", festive, "t.offer"), "",
 		"objects/offered: a shipped furniture row is offered colors")
+	_eq(SpawnCatalog.register_mod_row_variants("floor_cushion_square", spooky, "t.offer2"), "",
+		"objects/offered: a second mod offers the same row more")
+	_ok(not SpawnCatalog.register_mod_row_variants("floor_cushion_square",
+		[{"id": "x", "label": "X"}, {"id": "christmas", "label": "Mine"}], "t.offer3").is_empty(),
+		"objects/offered: an id another mod offered there is refused")
+	_ok(not SpawnCatalog.register_mod_row_variants("floor_cushion_square", spooky, "t.offer2").is_empty(),
+		"objects/offered: a mod offers a row once")
 	_eq(SpawnCatalog.register_mod_row_variants("speaker_pair", festive, "t.offer"), "",
 		"objects/offered: a row with colors of its own is offered some")
 	_eq(SpawnCatalog.register_mod_row_variants("pouf", festive, "t.offer", "nes"), "",
 		"objects/offered: a card-only offer registers")
+	var ids := func(looks: Array) -> Array: return looks.map(func(v: Dictionary) -> String: return str(v["id"]))
 	var cushion: Array = SpawnCatalog.furniture().filter(func(r: Array) -> bool: return r[1] == "floor_cushion_square")[0]
-	_ok(cushion.size() == 3 and cushion[2] == festive, "objects/offered: the cushion's row lists the mod's colors",
-		str(cushion))
+	_ok(cushion.size() == 3 and ids.call(cushion[2]) == ["plain", "christmas", "halloween"],
+		"objects/offered: the cushion's row lists both mods' colors, the first's as it comes once", str(cushion))
 	var speakers: Array = SpawnCatalog.electronics().filter(func(r: Array) -> bool: return r[1] == "speaker_pair")[0]
-	_ok(speakers.size() == 3 and speakers[2] == SpeakerFinish.VARIANTS,
-		"objects/offered: a row with colors of its own keeps them", str(speakers))
+	_ok(speakers.size() == 3 and ids.call(speakers[2]) == ids.call(SpeakerFinish.VARIANTS) + ["christmas"],
+		"objects/offered: a row with colors of its own keeps them, first", str(speakers))
 	var pouf: Array = SpawnCatalog.furniture().filter(func(r: Array) -> bool: return r[1] == "pouf")[0]
 	_eq(pouf.size(), 2, "objects/offered: a card-only offer leaves the tab's row plain")
 	_ok(SpawnCatalog.FURNITURE.all(func(r: Array) -> bool: return r.size() == 2 or r[1] != "floor_cushion_square"),
 		"objects/offered: the shipped table itself is never written")
 	SpawnCatalog.drop_mod("t.offer")
+	cushion = SpawnCatalog.furniture().filter(func(r: Array) -> bool: return r[1] == "floor_cushion_square")[0]
+	_ok(cushion.size() == 3 and ids.call(cushion[2]) == ["stock", "halloween"],
+		"objects/offered: one mod withdrawn, the other's colors stay, its own first", str(cushion))
+	SpawnCatalog.drop_mod("t.offer2")
 	_ok(SpawnCatalog.furniture() == SpawnCatalog.FURNITURE and SpawnCatalog.electronics() == SpawnCatalog.ELECTRONICS,
 		"objects/offered: a withdrawn mod's colors leave every tab")
 	# No shipped token is on two tabs.
