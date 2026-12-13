@@ -15,7 +15,7 @@
 ##
 ##   godot --path RetroXR --resolution 320x240 --position 20,20 res://DevTools/cores/pico_book_probe.tscn -- \
 ##       --leg=book --rom="C:/.../Sonic The Hedgehog's Gameworld (USA).md" [--page=1] [--uv=0.11,0.19] \
-##       [--touch=900] [--at=600,900,1200,1500] [--out=<dir>]
+##       [--touch=900] [--hover=5] [--at=600,900,1200,1500] [--out=<dir>]
 ## --core=picodrive runs the same legs on PicoDrive (a joypad alone: the pen's press is A, the red button B).
 ## Sonic's Gameworld asks 1P/2P, mode and difficulty before a floor's framed page picture shows: a touch at
 ## --touch lands wherever the game is by then, so read the PNGs, not a fixed expectation.
@@ -32,6 +32,8 @@ var _at: Array[int] = [600, 900, 1200, 1500]
 var _touch_at := 900
 var _page := 1
 var _uv := Vector2(0.11, 0.19)
+## Emulated frames the pen hovers over the surface before its press (--hover=N).
+var _hover_frames := 5
 var _pass := 0
 var _fail := 0
 var _sys: RetroSystem = null
@@ -55,6 +57,8 @@ func _run() -> void:
 			_out = arg.substr(6)
 		elif arg.begins_with("--core="):
 			CORE = arg.substr(7)
+		elif arg.begins_with("--hover="):
+			_hover_frames = arg.substr(8).to_int()
 		elif arg.begins_with("--page="):
 			_page = arg.substr(7).to_int()
 		elif arg.begins_with("--touch="):
@@ -147,7 +151,9 @@ func _press(model: RetroSystemModelPico, book: HandheldTouchPad) -> void:
 	var p := Vector3((_uv.x - 0.5) * surface.pad_size.x, 0.0, (_uv.y - 0.5) * surface.pad_size.y)
 	var at := surface.to_global(p)
 	surface.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, surface, at, at))
-	await get_tree().process_frame
+	# The pen arrives over the surface before its tip goes down, as a hand brings it: Sonic's Gameworld takes no press
+	# that comes in the frame the pen appears (measured: 5 frames over it first, and the race starts; 1, and nothing).
+	await _emulated(_hover_frames)
 	surface.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, surface, at, at))
 	await _emulated(10)
 	surface.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, surface, at, at))

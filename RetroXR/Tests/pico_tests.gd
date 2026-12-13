@@ -3,11 +3,12 @@
 ##     "$godot" --headless --path RetroXR res://Tests/pico_tests.tscn
 ##
 ## scene/  the registry's sega_pico row is the primitive, and it builds its controls;
-## pad/    a touch on the pad is the pointer at that point and the pen pressing (mouse left);
+## pad/    the pen over the pad is pointer 0 pressed at that point, its tip the mouse's left button, and off it the
+##         pen is away (pointer 0 let go);
 ## keys/   the four keys are the joypad's directions, the red button the mouse's right;
 ## page/   turning pages sends one wheel notch a page (down on, up back), within the book;
-## picodrive/ on PicoDrive (a joypad alone) the red button is B, the pen's press A, a page an R or L press with a
-##         release between, and nothing goes to the mouse;
+## picodrive/ on PicoDrive the red button is also B, the pen's press A, a page an R or L press with a release between
+##         AND one wheel notch (the stock port reads the joypad, RetroXR's build the pointer and mouse);
 ## pen/    the pen is captive gear on a cord into PenCordAnchor, lying in its channel, poking from its tip;
 ## fit/    the lid's and the channel's collision, the cartridge going in down the lid's face.
 ## system/ a RetroSystem spawned as sega_pico wears it: the pen built and wired, the slot at the lid's seat.
@@ -67,6 +68,12 @@ func _ready() -> void:
 	_finish()
 
 
+## Past the pen's settle and shortest press (RetroSystemModelPico.PEN_SETTLE_MS / PEN_MIN_PRESS_MS).
+func _settle() -> void:
+	await get_tree().create_timer((RetroSystemModelPico.PEN_SETTLE_MS + RetroSystemModelPico.PEN_MIN_PRESS_MS) / 1000.0 + 0.05).timeout
+	await _frames()
+
+
 func _frames(n := 2) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -92,51 +99,60 @@ func _pad() -> void:
 	var lib := _host.lib
 	lib.mouse.clear()
 	var pad := _model.get_node("PadTouch") as HandheldTouchPad
-	pad.send_local(0, Vector2(-RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0), true)
+	var right := pad.to_global(Vector3(RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
+	var left := pad.to_global(Vector3(-RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
+	# A click at the pad's left edge: the pen over the pad (pointer 0 pressed) at x 0, and its tip down (mouse left).
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, left, left))
 	await _frames()
+	# The pen arrives with the click: its tip waits until the pen has been over the pad a moment (PEN_SETTLE_MS),
+	# as a real pen is sensed before it touches. Sonic's Gameworld takes no press in the frame the pen appears.
+	_ok(lib.mouse.is_empty() or (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0,
+			"pad/a click from away: the pen is over the pad at once, its tip held back a moment", str(lib.mouse))
+	await _settle()
 	var t: Array = _host.touches.back()
 	_ok(t[0] == 0 and t[1] == 0 and (t[2] as Vector2).is_equal_approx(Vector2(0.0, 0.5)) and t[3],
-			"pad/a touch at the pad's left edge is the pointer at x 0, pressed", str(t))
+			"pad/a click at the pad's left edge is pointer 0 at x 0, the pen over the pad", str(t))
 	_ok(not lib.mouse.is_empty() and (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0,
 			"pad/and the pen is pressing (mouse left)", str(lib.mouse))
-	pad.send_local(0, Vector2.ZERO, false)
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, left, left))
 	await _frames()
-	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/let go, the pen lifts", str(lib.mouse))
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0 and _host.touches.back()[3],
+			"pad/button up, the pen lifts but stays over the pad (a hovering pointer)", "%s %s" % [lib.mouse, _host.touches.back()])
+	# Off the pad the pen is AWAY: pointer 0 let go. The tablet reports a lifted pen that way and games wait for it
+	# (Sonic's Gameworld takes no touch on a floor's page until the pen has been away).
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, pad, left, left))
+	await _frames()
+	t = _host.touches.back()
+	_ok(t[1] == 0 and not t[3], "pad/off the pad, the pen is away (pointer 0 let go)", str(t))
 	# A pointer over the pad with its button up moves the cursor, the pen up (the real pad tracks a hovering pen; a
 	# game highlights what the cursor is on and takes the press there): it used to move only while pressed, so every
 	# click arrived with the cursor's jump and Sonic's Gameworld took each as its current choice.
-	var right := pad.to_global(Vector3(RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pad, right, right))
 	await _frames()
 	t = _host.touches.back()
-	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and not t[3], "pad/a pointer over the pad moves the cursor there", str(t))
+	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and t[3], "pad/a pointer over the pad moves the pen there, over the pad", str(t))
 	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/and does not press the pen", str(lib.mouse))
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
-	await _frames()
+	await _settle()
 	t = _host.touches.back()
 	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0,
 			"pad/its button presses the pen where the cursor already is", "%s %s" % [t, lib.mouse])
-	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
-	await _frames()
-	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/its button up lifts the pen", str(lib.mouse))
-	# Alt (TouchLift) lifts the reticle off the pad: a touch down lets go where it was, the cursor does not follow it.
-	var left := pad.to_global(Vector3(-RetroSystemModelPico.PAD_SIZE.x * 0.5, 0.0, 0.0))
-	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
-	await _frames()
+	# Alt (TouchLift) lifts the reticle off the pad: the pen lets go and is away where it was, not following the reticle.
 	Input.action_press(TouchLift.ACTION)
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pad, left, right))
 	await _frames()
 	t = _host.touches.back()
 	_ok((t[2] as Vector2).is_equal_approx(Vector2(1.0, 0.5)) and not t[3] and (lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0,
-			"pad/Alt lifts the pen where it was, the cursor not following the reticle", "%s %s" % [t, lib.mouse])
+			"pad/Alt lifts the pen away where it was, not following the reticle", "%s %s" % [t, lib.mouse])
 	Input.action_release(TouchLift.ACTION)
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, right, right))
-	await _frames()
+	await _settle()
 	Input.action_press(TouchLift.ACTION)
 	await _frames()   # the button held still: no event, the frame's poll lifts it
 	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) == 0, "pad/Alt with the button held still lifts the pen too", str(lib.mouse))
 	Input.action_release(TouchLift.ACTION)
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, right, right))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, pad, right, right))
 	await _frames()
 	# The System tab set to touch only while clicked (TouchFeel.POINTER_CLICK): the cursor does not follow the reticle
 	# and Alt lifts nothing, as on a DS.
@@ -147,10 +163,13 @@ func _pad() -> void:
 	_ok(_host.touches.size() == n, "pad/set to click, a pointer over the pad sends nothing", str(_host.touches.back()))
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.PRESSED, null, pad, left, left))
 	Input.action_press(TouchLift.ACTION)
-	await _frames()
-	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0, "pad/and Alt does not lift a click", str(lib.mouse))
+	await _settle()
+	_ok((lib.mouse.back() & RetroSystemModelPico.MOUSE_LEFT) != 0 and _host.touches.back()[3], "pad/and Alt does not lift a click", str(lib.mouse))
 	Input.action_release(TouchLift.ACTION)
 	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, pad, left, left))
+	await _frames()
+	_ok(not _host.touches.back()[3], "pad/set to click, button up is the pen away", str(_host.touches.back()))
+	pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, pad, left, left))
 	await _frames()
 	_host.desktop_pointer = TouchFeel.POINTER_DEFAULT
 
@@ -214,14 +233,23 @@ func _picodrive() -> void:
 	await _frames()
 	_ok(not lib.pad.is_empty() and (lib.pad.back() & (1 << ControllerBindings.JOYPAD_B)) != 0, "picodrive/the red button is B", str(lib.pad))
 	red.set("_pointer_pressed", false)
+	var pd_pad := _model.get_node("PadTouch") as HandheldTouchPad
+	var mid := pd_pad.global_position
+	pd_pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, pd_pad, mid, mid))
+	await _settle()
 	_model.call("_on_pen_press", true)
 	await _frames()
 	_ok(lib.pad.back() == 1 << ControllerBindings.JOYPAD_A, "picodrive/the pen's press is A alone", str(lib.pad))
 	_model.call("_on_pen_press", false)
+	await _settle()
+	pd_pad.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, pd_pad, mid, mid))
 	await _frames()
 	lib.pad.clear()
+	lib.mouse.clear()
 	_model.turn_pages(2)
 	await _frames(8)
+	# RetroXR's PicoDrive build turns on the wheel and ignores R/L once the pointer is in use; the stock port the reverse.
+	_ok(_notches(lib.mouse, RetroSystemModelPico.MOUSE_WHEEL_DOWN) == 2, "picodrive/and one wheel notch down with each R press", str(lib.mouse))
 	var r := 1 << ControllerBindings.JOYPAD_R
 	var presses := 0
 	var back_to_back := false
@@ -235,7 +263,7 @@ func _picodrive() -> void:
 	_model.turn_pages(-1)
 	await _frames(4)
 	_ok(lib.pad.count(1 << ControllerBindings.JOYPAD_L) == 1, "picodrive/one back, one L press", str(lib.pad))
-	_ok(lib.mouse.is_empty(), "picodrive/nothing to the mouse", str(lib.mouse))
+	_ok(_notches(lib.mouse, RetroSystemModelPico.MOUSE_WHEEL_UP) == 1, "picodrive/and one wheel notch up", str(lib.mouse))
 	_host.core = ""
 	_model.on_power_on()
 
@@ -447,7 +475,7 @@ func _book_touch(cart: RetroCartridge, model: RetroSystemModelPico) -> void:
 	book.host = stub
 	var at := book.to_global(Vector3(-book.pad_size.x / 4.0, 0.0, 0.0))   # the turned (left) page, halfway down
 	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.MOVED, null, book, at, at))
-	model.call("_feed_book", stub)
+	model.call("_feed_pen", stub)
 	var t: Array = stub.touches.back() if not stub.touches.is_empty() else []
 	_ok(t.size() == 4 and t[0] == 0 and t[1] == 1 and (t[2] as Vector2).is_equal_approx(Vector2(0.25, 0.5)) and t[3],
 			"book/the reticle over the left page is pointer 1, pressed, at u 0.25", str(t))
@@ -456,7 +484,7 @@ func _book_touch(cart: RetroCartridge, model: RetroSystemModelPico) -> void:
 	_ok(bool(model.get("_pen_down")), "book/a click on it presses the pen")
 	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.RELEASED, null, book, at, at))
 	book.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, null, book, at, at))
-	model.call("_feed_book", stub)
+	model.call("_feed_pen", stub)
 	t = stub.touches.back()
 	_ok(not t[3] and t[1] == 1 and not bool(model.get("_pen_down")), "book/off it, pointer 1 lets go and the pen is up", str(t))
 	book.host = sys_of(model)

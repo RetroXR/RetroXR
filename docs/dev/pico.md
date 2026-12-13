@@ -24,12 +24,23 @@ frontend that never presses pointer 1 gets the stock core. In the room `PicoBook
 page pictures are; the model sends pointer 1 from `over()` (touching, a tip hovering, or the reticle on it) and the pen's
 press from either surface. Its pointer box stands at the cartridge's face, short of the index tabs. `pico_tests book/`;
 `DevTools/cores/pico_book_probe` (windowed, real core, one leg per process: `book` `pad` `red` `turn` `none`
-`sweep_book` `sweep_pad`, `--core=picodrive`).
+`sweep_book` `sweep_pad`; `--core=picodrive`, `--hover=N`).
 
-**Sonic's Gameworld (J Rev 1) on Genesis Plus GX, measured 2026-12-13:** on the cover its title gives way to the options
-menu; opened to page 1 it shows framed page pictures ("Ring Change", then "Game Mode" over the carnival) and STAYS on
-"Game Mode" for 100 s with no input, and no press on the book or the pad (a 6 x 4 sweep of each), the red button, the pen
-reading away (0x8000) or ADPCM idle read PicoDrive's way moves it. What it waits for is not found yet.
+**The pen is AWAY unless it is over the pad or the book, and its tip waits for it to settle.** Both RetroXR builds
+(Genesis Plus GX and PicoDrive, `RetroXR/picodrive`) read pointer 0 pressed as the pen over the pad, pointer 1 pressed
+as the pen over the book, the mouse's left button as its tip, and NEITHER pointer as the pen lifted off the tablet: both
+coordinates read with bit 15 set, the stock PicoDrive port's "pen up" (Genesis Plus GX masks the high byte, `input.analog`
+is int16). The room sends each surface's `over()` (touching, a tip hovering within `PicoPad.HOVER`, a hovering reticle)
+as its pointer, and holds a tip press back until the pen has been over a surface `PEN_SETTLE_MS` (0.1 s), delivering a
+quicker click for at least `PEN_MIN_PRESS_MS`.
+
+**Why, measured 2026-12-13 on Sonic's Gameworld (J Rev 1), `pico_book_probe`:** opened to page 1 the game shows the
+floor's framed picture ("Game Mode" over the carnival) and waits there for ever on BOTH cores while the pen is always
+present (no press on the book or pad moved it, and the red button did not). With the pen away until it comes over a
+surface, a touch on the book's printed RACE wheel (u 0.11, v 0.19) starts the Car Race ("do you know the rules?"), on
+Genesis Plus GX and on PicoDrive alike; the same press on the pad, or none, leaves it on "Game Mode". A press in the
+very frame the pen appears is ignored (`--hover=0`; 5 frames over it first works), hence the settle. On the cover the
+title gives way to the options menu by itself.
 
 ## The book's pages
 

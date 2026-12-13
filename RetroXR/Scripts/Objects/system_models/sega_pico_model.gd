@@ -8,8 +8,9 @@
 ##   the red button the mouse's right button;
 ##   the four keys  the joypad's directions;
 ##   the pages      the wheel: one notch a page, down to turn on, up to turn back (the core counts them).
-## On PicoDrive, which reads a joypad alone, the red button is B, the pen's press A and a page an L or R press, and
-## the pen's position does not reach the core (_joypad_only).
+## On PicoDrive the red button is also B, the pen's press A and a page an L or R press (_joypad_only): the stock port
+## reads a joypad alone and the pen's position does not reach it; RetroXR's build reads the pointer and mouse as Genesis
+## Plus GX does (and ignores L/R once it has), so both are sent.
 ## The pen is wired to the console (PicoPen, built by the gear rack) and its tip pokes.
 ##
 ## The lid folds down over the base on its hinge (PicoLidHinge, taken by its top edge); what is on it rides it.
@@ -27,6 +28,14 @@ const PEN_CORD := 0.75
 const PEN_REST := Vector3(0.158, 0.026, 0.016)
 ## The pages a Storyware cartridge has as the sensors read them: closed (0) to the last spread (6).
 const PAGE_COUNT := 7
+
+## A real pen is sensed over the tablet before its tip touches, and games read it so: Sonic's Gameworld takes no press
+## that arrives in the frame the pen appears (pico_book_probe --hover=0 against 5, 2026-12-13). So the tip reaches the
+## core only once the pen has been over the pad or book this long, whatever brought it (a fast poke, a click as the
+## reticle arrives, the "touch only while clicked" pointer), and a quick press made before that is still delivered,
+## for at least PEN_MIN_PRESS_MS. Both estimates.
+const PEN_SETTLE_MS := 100
+const PEN_MIN_PRESS_MS := 60
 
 const MOUSE_LEFT := 1 << 2
 const MOUSE_RIGHT := 1 << 3
@@ -83,6 +92,9 @@ var _book_touch: PicoBook = null
 ## Pointer 1 as the core was last told it: over the book, and where (PicoBook).
 var _sent_book_over := false
 var _sent_book_uv := Vector2(-1, -1)
+## Pointer 0 as the core was last told it: the pen over the pad, and where.
+var _sent_pad_over := false
+var _sent_pad_uv := Vector2(0.5, 0.5)
 var _pad_pressed := false
 var _book_pressed := false
 var _red: VRButton = null
@@ -95,12 +107,22 @@ var _lid_hinge: PicoLidHinge = null
 var _page := 0
 var _core_page := 0
 var _pen_down := false
+## The pen's tip as the core is told it (_tip_to_core), this frame.
+var _tip_down := false
+## When the pen came over the pad or the book (msec), -1 while it is away; a tip press waiting for it to settle; when
+## the tip went down to the core, -1 while it is up.
+var _over_since := -1
+var _tip_queued := false
+var _tip_since := -1
 var _sent_mouse := -1
 var _sent_pad := -1
-## PicoDrive reads the Pico as a joypad alone (its libretro.c): no pointer and no mouse, so the red button is B, the pen's
-## press A and a page an L or R press (it turns on the press's edge); the pen's position does not reach it (its own
-## d-pad pen mode would walk it a pixel a frame). Asked of the machine at power on.
+## Running on PicoDrive. The stock port reads the Pico as a joypad alone (no pointer, no mouse), so the red button is
+## also B, the pen's press A and a page an L or R press (it turns on the press's edge); RetroXR's build (RetroXR/picodrive)
+## also reads the pointer and the mouse as Genesis Plus GX does, and once it has, ignores L/R pages. Both are sent, so
+## either build plays: a page step is an R/L press AND a wheel notch in one frame (_page_wheel). Asked at power on.
 var _joypad_only := false
+## The wheel notch sent with a page press on PicoDrive (_joypad_extras), for RetroXR's build.
+var _page_wheel := 0
 ## A page press sent last frame, released this one so the next is an edge.
 var _page_pulse := false
 
@@ -117,11 +139,37 @@ class PicoPad extends HandheldTouchPad:
 
 	var on_press: Callable = Callable()
 	var _hover_ctrl: XRController3D = null
+	var _laser_over := false
+	## Where the pen last was on this surface (0-1 across and down it).
+	var uv := Vector2(0.5, 0.5)
 
-	func send_local(idx: int, p: Vector2, pressed: bool) -> void:
-		super(idx, p, pressed)
+	## Nothing goes to the core from here: the model sends this surface's pointer from over() and uv each frame
+	## (pointer pressed = the pen OVER it; the tablet reads the pen AWAY otherwise, which games wait for), and the
+	## tip's press through on_press.
+	func send_local(_idx: int, p: Vector2, pressed: bool) -> void:
+		uv = uv_of(p)
 		if on_press.is_valid():
 			on_press.call(pressed)
+
+	## The pen is over this surface: touching it, a tip hovering over it, or a hovering reticle on it.
+	func over() -> bool:
+		return _pointer_down or _ctrl != null or _hover_ctrl != null or _laser_over
+
+	func pointer_event(event: XRToolsPointerEvent) -> void:
+		super(event)
+		match event.event_type:
+			XRToolsPointerEvent.Type.EXITED:
+				_laser_over = false
+			XRToolsPointerEvent.Type.PRESSED, XRToolsPointerEvent.Type.MOVED:
+				# Only a hovering pointer stays over it with its button up (TouchFeel.pointer_hovers).
+				_laser_over = TouchFeel.pointer_hovers(host, model) and not TouchLift.held()
+			XRToolsPointerEvent.Type.RELEASED:
+				_laser_over = TouchFeel.pointer_hovers(host, model)
+
+	func release_all() -> void:
+		super()
+		_laser_over = false
+		_hover_ctrl = null
 
 	func process_fingertips(delta: float) -> void:
 		super(delta)
@@ -154,35 +202,9 @@ class PicoPad extends HandheldTouchPad:
 ## pointer 1, Y 0x2f8-0x3f3), which is how a page's printed pictures are chosen (Sonic's Gameworld opens each floor on a
 ## framed picture of its page and waits for one). Its surface is the whole open spread, both pages, the spine in the
 ## middle, as PicoDrive's page pictures are: u across the spread, v down it. It sends nothing itself: the model tells
-## the core pointer 1 from over() and the point, each frame (_feed_book).
+## the core pointer 1 from over() and the point, each frame (_feed_pen).
 class PicoBook extends PicoPad:
-	var _laser_over := false
-	var uv := Vector2(0.5, 0.5)
-
-	func send_local(_idx: int, p: Vector2, pressed: bool) -> void:
-		uv = uv_of(p)
-		if on_press.is_valid():
-			on_press.call(pressed)
-
-	## The pen is over the book: touching it, a tip hovering over it, or the reticle on it.
-	func over() -> bool:
-		return _pointer_down or _ctrl != null or _hover_ctrl != null or _laser_over
-
-	func pointer_event(event: XRToolsPointerEvent) -> void:
-		super(event)
-		match event.event_type:
-			XRToolsPointerEvent.Type.EXITED:
-				_laser_over = false
-			XRToolsPointerEvent.Type.PRESSED, XRToolsPointerEvent.Type.MOVED:
-				# Only a hovering pointer stays over it with its button up (TouchFeel.pointer_hovers).
-				_laser_over = TouchFeel.pointer_hovers(host, model) and not TouchLift.held()
-			XRToolsPointerEvent.Type.RELEASED:
-				_laser_over = TouchFeel.pointer_hovers(host, model)
-
-	func release_all() -> void:
-		super()
-		_laser_over = false
-		_hover_ctrl = null
+	pass
 
 
 ## The reticle over the pad moves the cursor and a click presses (TouchFeel.pointer_hovers), unless the System tab says not.
@@ -227,7 +249,8 @@ func _process(delta: float) -> void:
 		_pad.process_fingertips(delta)
 	if _book_touch != null and is_instance_valid(_book_touch):
 		_book_touch.process_fingertips(delta)
-	_feed_book(host)
+	_feed_pen(host)
+	_tip_down = _tip_to_core()
 	_feed(host)
 
 
@@ -246,18 +269,20 @@ func _feed(host: Node) -> void:
 	if pad != _sent_pad:
 		lib.call("SetJoypadState", 0, pad, 0, 0, 0, 0)
 		_sent_pad = pad
-	if _joypad_only:
-		return
-	var mouse := (MOUSE_LEFT if _pen_down else 0) | (MOUSE_RIGHT if _red != null and _red.is_held() else 0)
+	var mouse := (MOUSE_LEFT if _tip_down else 0) | (MOUSE_RIGHT if _red != null and _red.is_held() else 0)
 	# A wheel bit is one notch (the extension queues them a frame apiece): one call per page.
 	var wheel := 0
-	if _core_page < _page:
+	if _joypad_only:
+		# PicoDrive's page went with its R/L press (_joypad_extras); the notch is the same step for RetroXR's build.
+		wheel = _page_wheel
+		_page_wheel = 0
+	elif _core_page < _page:
 		wheel = MOUSE_WHEEL_DOWN
 		_core_page += 1
 	elif _core_page > _page:
 		wheel = MOUSE_WHEEL_UP
 		_core_page -= 1
-	if wheel != 0:
+	if wheel != 0 and not _joypad_only:
 		print("[Pico] page %s sent to the core: it is at page %d of the book's %d" % ["down" if wheel == MOUSE_WHEEL_DOWN else "up", _core_page, _page])
 	if mouse != _sent_mouse or wheel != 0:
 		lib.call("SetMouseState", 0, 0, 0, mouse | wheel)
@@ -270,7 +295,7 @@ func _joypad_extras() -> int:
 	var bits := 0
 	if _red != null and _red.is_held():
 		bits |= 1 << ControllerBindings.JOYPAD_B
-	if _pen_down:
+	if _tip_down:
 		bits |= 1 << ControllerBindings.JOYPAD_A
 	if _page_pulse:
 		_page_pulse = false
@@ -279,6 +304,7 @@ func _joypad_extras() -> int:
 		_core_page += 1 if on else -1
 		_page_pulse = true
 		bits |= 1 << (ControllerBindings.JOYPAD_R if on else ControllerBindings.JOYPAD_L)
+		_page_wheel = MOUSE_WHEEL_DOWN if on else MOUSE_WHEEL_UP
 		print("[Pico] page %s sent to the core as %s: it is at page %d of the book's %d" % ["down" if on else "up", "R" if on else "L", _core_page, _page])
 	return bits
 
@@ -293,19 +319,59 @@ func _on_book_press(pressed: bool) -> void:
 	_pen_down = _pad_pressed or _book_pressed
 
 
-## Pointer 1, the pen over the open book (PicoBook): told on a change only.
-func _feed_book(host: Node) -> void:
+## The tip to the core, after the pen has settled over a surface (PEN_SETTLE_MS).
+func _tip_to_core() -> bool:
+	var now := Time.get_ticks_msec()
+	var over := _sent_pad_over or _sent_book_over
+	if not over:
+		if _tip_queued or _tip_since >= 0:
+			print("[Pico] the pen went away: its press %s" % ("let go" if _tip_since >= 0 else "dropped before it settled"))
+		_over_since = -1
+		_tip_queued = false
+		_tip_since = -1
+		return false
+	if _over_since < 0:
+		_over_since = now
+	if _pen_down and _tip_since < 0 and not _tip_queued:
+		_tip_queued = true
+		if now - _over_since < PEN_SETTLE_MS:
+			print("[Pico] tip down %d ms after the pen came over: held until %d ms" % [now - _over_since, PEN_SETTLE_MS])
+	if _tip_since < 0:
+		if _tip_queued and now - _over_since >= PEN_SETTLE_MS:
+			_tip_since = now
+	elif not _pen_down and now - _tip_since >= PEN_MIN_PRESS_MS:
+		_tip_since = -1
+		_tip_queued = false
+	return _tip_since >= 0
+
+
+## Where the pen is, to the core: pointer 0 pressed while it is over the pad, pointer 1 while over the book (which the
+## RetroXR Genesis Plus GX and PicoDrive builds read as the Storyware band), neither while it is AWAY. The real tablet
+## reports a lifted pen as away and games wait for it: Sonic's Gameworld takes no touch on a floor's page until the pen
+## has been away (pico_book_probe, 2026-12-13). Told on a change only.
+func _feed_pen(host: Node) -> void:
 	var book := _book_touch if _book_touch != null and is_instance_valid(_book_touch) else null
-	var over := book != null and book.over()
-	var uv := book.uv if over else _sent_book_uv
-	if over == _sent_book_over and (not over or uv.is_equal_approx(_sent_book_uv)):
+	var book_over := book != null and book.over()
+	var pad_over := not book_over and _pad != null and _pad.over()
+	_feed_surface(host, 1, "book", book_over, book.uv if book_over else _sent_book_uv)
+	_feed_surface(host, 0, "pad", pad_over, _pad.uv if pad_over else _sent_pad_uv)
+
+
+func _feed_surface(host: Node, index: int, what: String, over: bool, uv: Vector2) -> void:
+	var was_over := _sent_book_over if index == 1 else _sent_pad_over
+	var was_uv := _sent_book_uv if index == 1 else _sent_pad_uv
+	if over == was_over and (not over or uv.is_equal_approx(was_uv)):
 		return
-	if over != _sent_book_over:
-		print("[Pico] pen %s the book%s" % ["over" if over else "off", " at (%.2f, %.2f)" % [uv.x, uv.y] if over else ""])
-	_sent_book_over = over
-	_sent_book_uv = uv
+	if over != was_over:
+		print("[Pico] pen %s the %s%s" % ["over" if over else "off", what, " at (%.2f, %.2f)" % [uv.x, uv.y] if over else ""])
+	if index == 1:
+		_sent_book_over = over
+		_sent_book_uv = uv
+	else:
+		_sent_pad_over = over
+		_sent_pad_uv = uv
 	if host.has_method("feed_touch_point"):
-		host.feed_touch_point(0, 1, uv.clamp(Vector2.ZERO, Vector2.ONE), over)
+		host.feed_touch_point(0, index, uv.clamp(Vector2.ZERO, Vector2.ONE), over)
 
 
 ## Turn the core's page by `by`, within the book (the pages read it themselves: _read_pages).
@@ -333,12 +399,13 @@ func on_power_on() -> void:
 	_sent_mouse = -1
 	_sent_pad = -1
 	_sent_book_over = false
+	_sent_pad_over = false
 	_page_pulse = false
 	var host := get_parent()
 	var core: String = host.call("resolve_core_name") if host != null and host.has_method("resolve_core_name") else ""
 	_joypad_only = core == "picodrive"
 	if _joypad_only:
-		push_warning("[Pico] running on PicoDrive: the keys, red button, pen press and pages reach it, the pen's POSITION does not (it reads no pointer); Genesis Plus GX takes the pen")
+		print("[Pico] running on PicoDrive: the keys, red button, pen press and pages go as its joypad AND as the pointer and mouse; the stock port reads no pen POSITION, RetroXR's build does")
 	_read_pages()
 
 
@@ -346,9 +413,14 @@ func on_power_off() -> void:
 	super()
 	print("[Pico] powered off")
 	_pen_down = false
+	_tip_down = false
+	_over_since = -1
+	_tip_queued = false
+	_tip_since = -1
 	_pad_pressed = false
 	_book_pressed = false
 	_sent_book_over = false
+	_sent_pad_over = false
 	if _pad != null:
 		_pad.release_all()
 	if _book_touch != null and is_instance_valid(_book_touch):
