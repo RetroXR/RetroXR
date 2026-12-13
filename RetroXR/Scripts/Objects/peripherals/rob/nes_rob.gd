@@ -901,7 +901,13 @@ func _sweep_shapes() -> Array:
 		for c: Node in p.get_children():
 			var col := c as CollisionShape3D
 			if col != null and col.shape != null:
-				out.append([_shrunk(col.shape), p.global_transform * col.transform, "%d/%s" % [p.get_instance_id(), col.name]])
+				# Use the current pivot, before the attachment follower runs.
+				# A 1.5 mm inset would erase the bottom edge of the pad on
+				# shallow side hits. Centered pickups are filtered in _sweep.
+				var block_hand := p is RobHandAttachment and (p as RobHandAttachment).kind == "block"
+				var pose := p.target_xform() if block_hand else p.global_transform
+				var shape := col.shape if block_hand else _shrunk(col.shape)
+				out.append([shape, pose * col.transform, "%d/%s" % [p.get_instance_id(), col.name]])
 	return out
 
 

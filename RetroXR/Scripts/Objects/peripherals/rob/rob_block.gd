@@ -45,12 +45,22 @@ func identity() -> Dictionary:
 func _build_primitive() -> void:
 	var holder := rig("Block")
 	var m := RobPrim.mat(RobPrim.BLOCK_COLORS[clampi(block_color, 0, 4)], 0.6)
-	RobPrim.cyl(holder, "Drum", 0.0198, 0.0198, 0.0154, Transform3D(Basis.IDENTITY, Vector3(0, 0.0077, 0)), m, 32)
-	RobPrim.cyl(holder, "Cone", 0.006, 0.0165, 0.007, Transform3D(Basis.IDENTITY, Vector3(0, 0.0189, 0)), m, 32)
+	# The origin is the bottom of the locating cone. The drum, including
+	# its upper rim, is centered on GripAnchor.
+	var center := anchor_local("GripAnchor").origin
+	var height := anchor_local("StackAnchor").origin.y
+	var base := center.y - height * 0.5
+	RobPrim.cyl(holder, "Drum", 0.0198, 0.0198, height, Transform3D(Basis.IDENTITY, center), m, 32)
+	var cone := RobPrim.cyl(holder, "Cone", 0.0118, 0.0053, base, Transform3D(Basis.IDENTITY, Vector3.UP * base * 0.5), m, 16)
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null:
 		var shape := CylinderShape3D.new()
 		shape.radius = 0.0198
-		shape.height = 0.0154
+		shape.height = height
 		col.shape = shape
-		col.position = Vector3(0, 0.0077, 0)
+		col.position = center
+		var tip := CollisionShape3D.new()
+		tip.name = "ConeCollision"
+		tip.shape = cone.mesh.create_convex_shape()
+		tip.position = cone.position
+		add_child(tip)

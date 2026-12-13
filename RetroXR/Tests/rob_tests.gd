@@ -66,7 +66,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			_only = a.substr(7)
-	get_tree().create_timer(240.0).timeout.connect(func() -> void:
+	get_tree().create_timer(240.0, true, false, true).timeout.connect(func() -> void:
 		print("[rob] TIMED OUT")
 		get_tree().quit(1))
 	get_tree().current_scene = self
@@ -1152,9 +1152,17 @@ func _floor() -> void:
 	_spawned.append(floor_body)
 
 
-## Turned low into a stack, the hands sweep off what they meet and everything on it;
-## turned in above a gyro's tube, a gyro stays in its cup.
+## Sweep in from each side at every stop. From the table, the lower edge
+## of the hand starts at 118.65 mm and drops 14 mm per stop. The stack's
+## five rims are at 125.2, 109.8, 94.4, 79.0 and 63.6 mm (red to green).
 func _group_knock() -> void:
+	for direction: int in [RobDecoder.LEFT, RobDecoder.RIGHT]:
+		for lift in RobDrive.LIFT_STOPS:
+			await _turn_into_stack(direction, lift)
+			await _clear()
+
+
+func _turn_into_stack(direction: int, lift: int) -> void:
 	_floor()
 	var rob := _robot()
 	await _wait(2)
@@ -1165,22 +1173,31 @@ func _group_knock() -> void:
 		if p is RobBlock:
 			by_color[(p as RobBlock).block_color] = p
 	await _wait(4)
-	# At slot 4, lift 3: the pads at blue's height, the hands at white's and red's.
-	rob.restore_fields({"turn": 1, "lift": 3, "arms_open": true, "led": false})
+	var lowest := by_color[mini(lift, 4)] as RobPiece
+	var seated_at := lowest.global_position
+	var start := 1 if direction == RobDecoder.LEFT else 3
+	rob.restore_fields({"turn": start, "lift": lift, "arms_open": true, "led": false})
 	rob.switch_slider().set_value(1.0)
-	Engine.time_scale = 4.0
 	await _wait(4)
-	await _cmd(rob, [RobDecoder.LEFT])
-	await _wait(30)
-	Engine.time_scale = 1.0
+	# A loose block can land back on the tray. Measure its excursion
+	# throughout the turn rather than where it happens to settle.
+	var excursion := 0.0
+	rob.drive.command(direction)
+	for tick in 180:
+		await get_tree().physics_frame
+		excursion = maxf(excursion, lowest.global_position.distance_to(seated_at))
+		if tick >= 12 and rob.drive.is_idle():
+			break
+	await _wait(12)
 	var states := []
+	var expected := []
 	for c in 5:
 		states.append(RobPiece.MODE_NAMES[(by_color[c] as RobPiece).mode])
-	# Colors red, white, blue, yellow, green: the bottom two stay, the top three go.
-	_eq(states, ["free", "free", "free", "seated", "seated"], "knock/turned into the stack at lift 3, blue and all on it are knocked off; yellow and green stay")
-	var blue := by_color[2] as RobPiece
-	_ok(blue.global_position.distance_to((by_color[3] as RobPiece).anchor_global("StackAnchor")) > 0.01, "knock/and blue has left its place")
-	_ok(not blue.freeze, "knock/loose, it falls")
+		expected.append("free" if c <= lift else "seated")
+	var label := "knock/%s lift %d" % [RobDecoder.command_name(direction), lift]
+	_eq(states, expected, label + " sweeps only the rims reached by the hand")
+	_ok(not lowest.freeze and excursion > 0.01,
+		label + " dislodges the lowest contacted block", "travel %.2f mm" % (excursion * 1000.0))
 
 
 ## A gyro let go on the table: spinning, it stands on its point, precessing; slow, it

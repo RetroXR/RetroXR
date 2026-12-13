@@ -63,17 +63,53 @@ func _build_primitive() -> void:
 		for z: float in [-0.011, 0.011]:
 			RobPrim.box(holder, "Prong", Vector3(absf(claw.x), 0.006, 0.006), Vector3(claw.x * 0.5, 0, claw.z + z), dark)
 	else:
-		var pad := anchor_local("PadAnchor").origin
-		RobPrim.box(holder, "Hanger", Vector3(0.004, absf(pad.y) + 0.008, 0.012), Vector3(s * -0.004, pad.y * 0.5, 0), dark)
-		RobPrim.box(holder, "Pad", Vector3(0.003, 0.016, 0.030), Vector3(pad.x * 0.72, pad.y, 0), dark)
-		RobPrim.bar(holder, "Reach", Vector2(s * -0.004, 0), Vector2(pad.x * 0.72, 0), 0.010, 0.003, pad.y, dark)
+		_build_block_hand(holder, s, dark)
+		return
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null:
-		var a := RobPrim.aabb_of(rows(), "GyroHand" if kind == "gyro" else "BlockHand")
+		var a := RobPrim.aabb_of(rows(), "GyroHand")
 		var shape := BoxShape3D.new()
 		shape.size = a.size
 		col.shape = shape
 		col.position = a.get_center()
+
+
+# Match the NES-015 profile in rob-parts/geom.py. The sleeve stops well
+# above the bottom of the head. A single box fills the space under the fan.
+func _build_block_hand(holder: Node3D, s: float, dark: Material) -> void:
+	var col := get_node("CollisionShape3D") as CollisionShape3D
+	var sleeve := BoxShape3D.new()
+	sleeve.size = Vector3(0.0164, 0.016, 0.032)
+	col.shape = sleeve
+	col.position = Vector3(s * 0.0078, 0.0006, 0)
+	var pad := anchor_local("PadAnchor").origin
+	var face := pad.x + s * 0.0198
+	var pad_at := Vector3(face + s * 0.0015, pad.y, 0)
+	var pad_size := Vector3(0.003, 0.0236, 0.0304)
+	RobPrim.box(holder, "Pad", pad_size, pad_at, RobPrim.mat(Color(0.04, 0.04, 0.04), 0.85))
+	RobPrim.collision_box(self, "PadCollision", AABB(pad_at - pad_size * 0.5, pad_size), Transform3D.IDENTITY)
+	# Three convex sections follow the curved underside. Extrude the XY
+	# profile through the width of the hand and use it for both mesh and hull.
+	var head := face + s * 0.003
+	var bottom := pad.y - 0.0126
+	var profile := PackedVector2Array()
+	for i in 4:
+		var t := i / 3.0
+		profile.append(Vector2(lerpf(0.013 * s, head, t), lerpf(-0.00805, bottom, t * t)))
+	for i in 3:
+		var a := profile[i]
+		var b := profile[i + 1]
+		var plan := PackedVector2Array([a, b, Vector2(b.x, 0.00805), Vector2(a.x, 0.00805)])
+		if i == 2:
+			# The flat foot of the head extends 2.5 mm behind the pad.
+			plan.insert(1, Vector2(head + s * 0.0025, bottom))
+		var fan := RobPrim.prism(holder, "Fan%d" % i, plan, -0.016, 0.016, dark)
+		fan.rotation.x = -PI * 0.5
+		var hull := CollisionShape3D.new()
+		hull.name = "FanCollision%d" % i
+		hull.shape = fan.mesh.create_convex_shape()
+		hull.transform = fan.transform
+		add_child(hull)
 
 
 func _find_hand(at: Transform3D, quiet: bool) -> Dictionary:
