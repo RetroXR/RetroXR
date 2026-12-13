@@ -130,6 +130,16 @@ func process_fingertips(delta: float) -> void:
 			return
 
 
+## For the desktop hand (DesktopPickup._pose_on_touch_surface): which way the touchable face looks, and whether
+## the machine's desktop pointer hovers over it (TouchFeel.pointer_hovers).
+func touch_surface_normal() -> Vector3:
+	return global_basis.y.normalized() * facing
+
+
+func touch_surface_hovers() -> bool:
+	return TouchFeel.pointer_hovers(host, model)
+
+
 ## The reticle / laser off the surface (TouchLift): let go where it last touched. Up until its next press.
 func lift_pointer() -> void:
 	if not _pointer_down:

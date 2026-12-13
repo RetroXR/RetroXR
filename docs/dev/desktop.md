@@ -131,6 +131,13 @@ Screen section has **Desktop pointer hovers** (`RetroSystem.desktop_pointer`, `T
 reset by "Screen's own feel"). Off is the old behaviour (touch only while clicked, Alt does nothing), the default for
 the DS, 3DS, Wii U GamePad and Vita; the Pico's model hovers by default (`desktop_pointer_hovers`). `touch_feel_tests`.
 
+A held poking tool (anything with `poke_tool_tip`: a DS stylus, the Pico's pen, FPS-snap or not) with the crosshair on a
+touch surface (anything answering `touch_surface_normal`; a DS's body only where `touch_surface_hit` says its screen was
+hit) is drawn AT the crosshair (`_pose_on_touch_surface`, `touch_tool_pose`): tip on the glass while the click is down,
+`TOUCH_HOVER_LIFT` (15 mm) off it otherwise or while Alt lifts a hovering pointer, leaning to the lower right. The ray sees
+through the held tool (`ray_passes_through`, `resolve_desktop`'s `passes_through`, a local patch in
+`function_desktop_pointer.gd`), or the tool would stand in front of the point it touches. `desktop_hold_tests touch/`.
+
 The shader draws a yaw-aligned bounding footprint below the visible object, with
 antialiased cyan edges, bright corner brackets, faint fill and a slight shimmer.
 A centered arrow points toward the landing pose's authored front (+Z). Its strokes

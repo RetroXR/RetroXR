@@ -602,6 +602,21 @@ func pointer_event(event: XRToolsPointerEvent) -> void:
 				_send_touch(event.position, false)
 
 
+## For the desktop hand (DesktopPickup._pose_on_touch_surface): out of the bottom screen (either face: the hand turns
+## it to the eye), and whether the machine's desktop pointer hovers. ZERO without a touch screen.
+func touch_surface_normal() -> Vector3:
+	return _touch.global_basis.y.normalized() if _touch != null else Vector3.ZERO
+
+
+func touch_surface_hovers() -> bool:
+	return TouchFeel.pointer_hovers(_host, self)
+
+
+## The model takes pointer events for its whole body: only a ray on the bottom screen itself is on the touch surface.
+func touch_surface_hit(node: Node) -> bool:
+	return _touch != null and node == _touch
+
+
 ## The reticle / laser off the glass (TouchLift): let go where it last touched. Up until its next press.
 func _lift_touch_pointer() -> void:
 	if not _touch_pointer_down:

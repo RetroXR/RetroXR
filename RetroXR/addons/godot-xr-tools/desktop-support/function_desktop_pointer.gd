@@ -537,7 +537,9 @@ func resolve_interaction_target() -> InteractionTarget:
 		get_world_3d().direct_space_state,
 		ray_cast.global_transform.origin,
 		ray_cast.to_global(ray_cast.target_position),
-		_get_desktop_grabber())
+		_get_desktop_grabber(),
+		# LOCAL PATCH (RetroXR): a held stylus is drawn at the crosshair over a touch screen; the ray sees through it.
+		pickup.call("ray_passes_through") if pickup != null and pickup.has_method("ray_passes_through") else null)
 	# LOCAL PATCH (RetroXR): a control on what is in the hand lights when the crosshair passes
 	# close to it, even if the ray meets the object's shell first. Held out on the ray instead,
 	# nothing on the object itself is aimed at.

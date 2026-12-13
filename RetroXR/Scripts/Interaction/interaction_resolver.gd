@@ -76,11 +76,14 @@ static var _assist_walked_ms := 0
 const MAX_STEPS := 8
 
 
+## `passes_through`: a node whose own shapes the ray never meets (what DesktopPickup.ray_passes_through names: a held
+## stylus drawn AT the crosshair on a touch screen would otherwise stand in front of the point it touches).
 static func resolve_desktop(
 		space_state: PhysicsDirectSpaceState3D,
 		from: Vector3,
 		to: Vector3,
-		grabber: Node3D) -> InteractionTarget:
+		grabber: Node3D,
+		passes_through: Node = null) -> InteractionTarget:
 	if space_state == null:
 		return InteractionTarget.none()
 
@@ -96,6 +99,10 @@ static func resolve_desktop(
 		if hit.is_empty():
 			break
 		if hit.collider is Node and (hit.collider as Node).has_meta(POINTER_BY_AREA):
+			exclude.append(hit.rid)
+			continue
+		if is_instance_valid(passes_through) and hit.collider is Node \
+				and (hit.collider == passes_through or passes_through.is_ancestor_of(hit.collider as Node)):
 			exclude.append(hit.rid)
 			continue
 		# A socket's REACH SPHERE is an affordance volume, not a surface: it is

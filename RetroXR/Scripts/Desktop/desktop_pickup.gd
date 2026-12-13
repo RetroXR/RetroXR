@@ -99,6 +99,10 @@ const HAND_BLEND_RATE := 6.0
 ## Applied as a Transform3D in camera-local space so the weapon is always
 ## in the same screen-space corner regardless of where the player looks.
 const FPS_SNAP_LOCAL := Transform3D(Basis.IDENTITY, Vector3(0.20, -0.22, -0.45))
+## A held poking tool over a touch surface (_pose_on_touch_surface): how far its tip stands off the glass while not
+## pressing, and how far it leans toward the lower right of the view (so it does not hide the point).
+const TOUCH_HOVER_LIFT := 0.015
+const TOUCH_LEAN := Vector2(0.55, -0.55)
 
 ## The companion's slot: the same offset mirrored across the view, so the pair
 ## reads as one in each hand. Same depth and drop as the weapon slot on purpose —
@@ -143,6 +147,9 @@ var _left_drag : float = 0.0
 var _hand_hold : bool = false
 ## 0 when it was just caught, 1 once it has settled; and the pose it was caught from.
 var _hold_blend : float = 1.0
+## The held poking tool in the hand pivot's frame while it is posed on a touch surface; null when it is not.
+var _touch_pose_offset: Variant = null
+var _touch_pose_of: Node = null
 var _dimmed : PickableHighlight = null
 ## _held_highlight's answer, and the object it is for.
 var _highlight : PickableHighlight = null
@@ -407,7 +414,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_throw_averager.add_transform(delta, _held_object.global_transform)
 
-	if _is_fps_snap():
+	if _pose_on_touch_surface():
+		_release_companion()
+	elif _is_fps_snap():
 		# Lock weapon to camera-local FPS slot — orientation tracks camera exactly
 		# so the barrel always points straight ahead.
 		_hand_pivot.global_transform = global_transform * FPS_SNAP_LOCAL
@@ -422,6 +431,74 @@ func _physics_process(delta: float) -> void:
 		var fwd := -global_transform.basis.z.normalized()
 		_hand_pivot.global_position = global_position + fwd * _grab_dist
 		_release_companion()
+
+
+## A held poking tool (a stylus, the Pico's pen: anything with poke_tool_tip) with the crosshair on a touch surface
+## (anything answering touch_surface_normal: HandheldTouchPad, the Pico's pad and book, a DS's bottom screen, a TV
+## showing one) is drawn AT the crosshair, not in its slot: its tip on the glass while the click is down, and
+## TOUCH_HOVER_LIFT above it otherwise, or while Alt lifts a hovering pointer (TouchLift), so what the hand shows is
+## what the screen is told. Off the surface it goes back to its slot. Returns true while it poses the tool.
+func _pose_on_touch_surface() -> bool:
+	if _inspect or not _held_object.has_method("poke_tool_tip"):
+		return _end_touch_pose()
+	var t := _resolve_interaction_target(false)
+	var surf := _touch_surface_of(t)
+	if surf == null:
+		return _end_touch_pose()
+	var n: Vector3 = surf.call("touch_surface_normal")
+	if n.is_zero_approx():
+		return _end_touch_pose()
+	var hovers := surf.has_method("touch_surface_hovers") and bool(surf.call("touch_surface_hovers"))
+	var down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (hovers and TouchLift.held())
+	if _touch_pose_of != _held_object or _touch_pose_offset == null:
+		_touch_pose_of = _held_object
+		_touch_pose_offset = _hand_pivot.global_transform.affine_inverse() * _held_object.global_transform
+		print("[DesktopPickup] %s posed on the touch surface %s (%s)" % [_held_object.name, surf.name,
+				"its pointer hovers" if hovers else "touches only while clicked"])
+	var tip_local := _held_object.to_local(_held_object.call("poke_tool_tip") as Vector3)
+	var want := touch_tool_pose(tip_local, t.position, n, global_transform, down)
+	_hand_pivot.global_transform = want * (_touch_pose_offset as Transform3D).affine_inverse()
+	return true
+
+
+## Where a poking tool whose tip is `tip_local` (in its own frame) goes to touch `hit` on a surface facing `normal`
+## (either way: turned to the eye), seen from `eye`: tip on the glass when `down`, TOUCH_HOVER_LIFT off it otherwise,
+## its body leaning out toward the lower right of the view.
+static func touch_tool_pose(tip_local: Vector3, hit: Vector3, normal: Vector3, eye: Transform3D, down: bool) -> Transform3D:
+	var n := normal.normalized()
+	if n.dot(eye.origin - hit) < 0.0:
+		n = -n
+	var tail := (n + eye.basis.x.normalized() * TOUCH_LEAN.x + eye.basis.y.normalized() * TOUCH_LEAN.y).normalized()
+	var turn := Basis(Quaternion(tip_local.normalized(), -tail)) if tip_local.length() > 0.001 else Basis.looking_at(-tail)
+	var tip_at := hit + n * (0.0 if down else TOUCH_HOVER_LIFT)
+	return Transform3D(turn, tip_at - turn * tip_local)
+
+
+## What the crosshair's ray sees through (InteractionResolver.resolve_desktop): a held poking tool, which is drawn at the
+## crosshair over a touch surface and is never what is pointed at. Anything else held keeps its controls aimable.
+func ray_passes_through() -> Node:
+	return _held_object if is_instance_valid(_held_object) and _held_object.has_method("poke_tool_tip") else null
+
+
+func _end_touch_pose() -> bool:
+	if _touch_pose_offset != null:
+		print("[DesktopPickup] %s off the touch surface: back to its slot" % (_touch_pose_of.name if is_instance_valid(_touch_pose_of) else "the tool"))
+	_touch_pose_offset = null
+	_touch_pose_of = null
+	return false
+
+
+## The touch surface the crosshair is on, or null: the pointer target or the node hit, whichever answers
+## touch_surface_normal, and only where it says the ray is on its glass (touch_surface_hit, a DS's whole body).
+static func _touch_surface_of(t: InteractionTarget) -> Node:
+	if t == null or not t.is_valid():
+		return null
+	for n: Node in [t.pointer_event_target, t.hit_node]:
+		if is_instance_valid(n) and n.has_method("touch_surface_normal"):
+			if n.has_method("touch_surface_hit") and not bool(n.call("touch_surface_hit", t.hit_node)):
+				return null
+			return n
+	return null
 
 
 ## True while the desktop hand is holding something (spawn-into-hand gate).

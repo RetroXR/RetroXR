@@ -25,6 +25,7 @@ func _ready() -> void:
 	_rules()
 	await _inspect()
 	_capture_hides_reticle()
+	_touch_tool()
 	_finish()
 
 
@@ -517,3 +518,38 @@ func _rules() -> void:
 	_ok(DesktopPickup.HAND_DEADZONE_YAW > 0.0 and DesktopPickup.HAND_DEADZONE_YAW <= 8.0
 		and DesktopPickup.HAND_DEADZONE_PITCH > 0.0 and DesktopPickup.HAND_DEADZONE_PITCH <= 8.0,
 		"rules/the dead zone is small: what is in the hand stays in front of you, not trailing")
+
+
+## A held stylus over a touch screen is drawn AT the crosshair (DesktopPickup.touch_tool_pose): its tip on the glass
+## while the click is down, lifted off it otherwise, its body out of the way toward the lower right of the view; and
+## only a node that answers touch_surface_normal is a touch surface (a DS's body only where its screen was hit).
+func _touch_tool() -> void:
+	var eye := Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+	var hit := Vector3(0.05, 1.2, -0.5)
+	var normal := Vector3(0, 0.6, 0.8).normalized()   # a screen tipped back toward the eye
+	var tip_local := Vector3(0, 0, -0.12)             # a pen whose tip is 12 cm down its -Z
+	var down := DesktopPickup.touch_tool_pose(tip_local, hit, normal, eye, true)
+	_ok((down * tip_local).distance_to(hit) < 0.0001, "touch/pressed, the tip is on the glass at the crosshair", str(down * tip_local))
+	var up := DesktopPickup.touch_tool_pose(tip_local, hit, normal, eye, false)
+	var lift := (up * tip_local - hit).dot(normal)
+	_ok(_near(lift, DesktopPickup.TOUCH_HOVER_LIFT) and (up * tip_local - hit).length() < DesktopPickup.TOUCH_HOVER_LIFT + 0.0001,
+			"touch/not pressed, it hovers straight above the point", str(lift))
+	var flipped := DesktopPickup.touch_tool_pose(tip_local, hit, -normal, eye, false)
+	_ok((flipped * tip_local - hit).dot(normal) > 0.0, "touch/a normal given facing away is turned to the eye")
+	# The body stands out of the glass on the eye's side, toward the lower right (not between the eye and the point).
+	var body := down.origin - hit
+	_ok(body.dot(normal) > 0.0, "touch/the pen's body is on the eye's side of the glass", str(body))
+	_ok(body.x > 0.0 and body.y < body.dot(normal) * normal.y, "touch/and leans to the lower right of the view", str(body))
+	# What counts as a touch surface.
+	var pad := HandheldTouchPad.new()
+	var plain := Node3D.new()
+	var t := InteractionTarget.new()
+	t.kind = InteractionTarget.KIND_POINTER
+	t.pointer_event_target = pad
+	t.hit_node = pad
+	_ok(DesktopPickup._touch_surface_of(t) == pad, "touch/a touch pad hit is a touch surface")
+	t.pointer_event_target = plain
+	t.hit_node = plain
+	_ok(DesktopPickup._touch_surface_of(t) == null, "touch/a plain node is not")
+	pad.free()
+	plain.free()
