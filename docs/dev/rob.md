@@ -111,7 +111,11 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   `rob_block` color, `rob_block_tray` slot, and `rob_mode`/`rob_host`/`rob_anchor`, the tray's `rob_pad`). The
   switches and the head tilt are controls (CONTROL_GROUP).
 - **Sets** (`RobSets`): a set token spawns every piece, keyed onto the nearest robot within 2 m as the manuals lay
-  them out (gyros in the holder; the blocks in one stack on tray 3, red on top; the hands on), else in a row. A picture request gets one piece.
+  them out (gyros in the holder; the blocks in one stack on tray 3, red on top; the hands on), else in a row.
+  **Held, a set's tile offers its pieces one at a time** (the row's `variants`, `RobSets.*_PIECES`, the whole set
+  first as a plain press gives it; `variants_heading` "Piece" names the card's choices): a piece comes to the hand
+  (`RobSets.piece_for`) and keys into a free slot, onto a hand or into a seat where it is let go. A set's tile
+  pictures the whole set laid out round a robot (`RobSets.picture_piece`), a piece's the piece. A picture request gets one piece.
 
 ## The modeled pieces (xenu.rob)
 

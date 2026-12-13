@@ -302,8 +302,9 @@ const _PERIPHERALS: Dictionary = {
 		# R.O.B. watches the set and works its pieces (NesRob, docs/dev/rob.md). A set
 		# spawns whole, keyed into the nearest robot's slots (RobSets).
 		{"kind": "peripheral", "label": "R.O.B. (NES-012)", "spawn": "nes_rob"},
-		{"kind": "peripheral", "label": "Gyro Set (Gyromite)", "spawn": "rob_gyro_set"},
-		{"kind": "peripheral", "label": "Block Set (Stack-Up)", "spawn": "rob_block_set"},
+		# Held, each set offers its pieces one at a time (RobSets.*_PIECES).
+		{"kind": "peripheral", "label": "Gyro Set (Gyromite)", "spawn": "rob_gyro_set", "variants_heading": "Piece", "variants": RobSets.GYRO_SET_PIECES},
+		{"kind": "peripheral", "label": "Block Set (Stack-Up)", "spawn": "rob_block_set", "variants_heading": "Piece", "variants": RobSets.BLOCK_SET_PIECES},
 		{"kind": "peripheral", "label": "AA Battery", "spawn": "battery_aa"},
 		{"kind": "peripheral", "label": "D Battery", "spawn": "battery_d"},
 	],
@@ -324,8 +325,8 @@ const _PERIPHERALS: Dictionary = {
 		# The Family Computer Robot (HVC-012): R.O.B. in cream and maroon, and its
 		# two sets (HVC-GYS, HVC-BLS).
 		{"kind": "peripheral", "label": "Family Computer Robot (HVC-012)", "spawn": "famicom_robot"},
-		{"kind": "peripheral", "label": "Gyro Set (HVC-GYS)", "spawn": "rob_gyro_set_hvc"},
-		{"kind": "peripheral", "label": "Block Set (HVC-BLS)", "spawn": "rob_block_set_hvc"},
+		{"kind": "peripheral", "label": "Gyro Set (HVC-GYS)", "spawn": "rob_gyro_set_hvc", "variants_heading": "Piece", "variants": RobSets.GYRO_SET_PIECES_HVC},
+		{"kind": "peripheral", "label": "Block Set (HVC-BLS)", "spawn": "rob_block_set_hvc", "variants_heading": "Piece", "variants": RobSets.BLOCK_SET_PIECES_HVC},
 	],
 	# Same reasoning as the NES: the console moulds its own DE-9 sockets and the
 	# stick wears the matching plug, so the two only look right together. Named

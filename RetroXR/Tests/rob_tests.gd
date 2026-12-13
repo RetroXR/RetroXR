@@ -873,6 +873,40 @@ func _group_spawn() -> void:
 		_ok(is_instance_of(obj, classes[t]), "spawn/%s builds its piece" % t)
 		if obj != null:
 			obj.free()
+	# Held, a set's tile offers the whole set first, then each piece alone.
+	for card: String in ["nes", "famicom"]:
+		for item: Dictionary in SpawnCatalog.items_for(card):
+			var tok := str(item.get("spawn", ""))
+			if not RobSets.is_set(tok):
+				continue
+			var vs: Array = item.get("variants", [])
+			var ids: Array = vs.map(func(v: Dictionary) -> String: return str(v.get("id", "")))
+			_ok(not ids.is_empty() and ids[0] == "set", "spawn/%s's %s: held, the whole set first" % [card, tok])
+			_eq(ids.size(), 7 if tok.begins_with("rob_gyro_set") else 13, "spawn/%s's %s offers every piece" % [card, tok])
+			var wrong: Array[String] = []
+			for id: String in ids.slice(1):
+				var one := RobSets.piece_for(tok, id)
+				if one == null or one.variant != ("hvc" if tok.ends_with("_hvc") else "nes"):
+					wrong.append(id)
+				if one != null:
+					one.free()
+			_eq(wrong, [] as Array[String], "spawn/%s's %s: each piece builds alone, in its edition" % [card, tok])
+	_ok(RobSets.piece_for("rob_gyro_set", "set") == null, "spawn/\"set\" is the whole set, no single piece")
+	var checks := {"gyro": [RobGyro, ""], "gyro_hand_r": [RobHandAttachment, "gyro/r"], "block_hand_l": [RobHandAttachment, "block/l"],
+		"block_blue": [RobBlock, "2"], "block_tray_4": [RobBlockTray, "4"], "gyro_tray": [RobGyroTray, ""]}
+	for id: String in checks:
+		var one := RobSets.piece_for("rob_block_set" if id.begins_with("block") else "rob_gyro_set", id)
+		var want: Array = checks[id]
+		var detail := ""
+		if one is RobHandAttachment:
+			detail = "%s/%s" % [(one as RobHandAttachment).kind, (one as RobHandAttachment).side]
+		elif one is RobBlock:
+			detail = str((one as RobBlock).block_color)
+		elif one is RobBlockTray:
+			detail = str((one as RobBlockTray).tray_slot)
+		_ok(is_instance_of(one, want[0]) and detail == str(want[1]), "spawn/%s builds the right piece (%s)" % [id, detail])
+		if one != null:
+			one.free()
 	var lone := RobSets.spawn("rob_block_set_hvc", self, Transform3D(Basis.IDENTITY, Vector3(3, 0, 3)))
 	for p: Node in lone:
 		_spawned.append(p)

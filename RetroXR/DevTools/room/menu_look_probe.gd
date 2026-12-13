@@ -32,6 +32,7 @@ var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
 var _games := ""
 var _system := ""
+var _hold := ""
 ## `--tabs=Electronics,Power`: of a page's tabs, only these.
 ## `--pictures --ship --copies -- --no-mods`: the ship step for the menu's things.
 ## With `--stale`, only the things whose copies are stale (a file they are built
@@ -88,6 +89,8 @@ func _ready() -> void:
 			_tabs = a.trim_prefix("--tabs=").to_upper().split(",", false)
 		elif a.begins_with("--system="):
 			_system = a.trim_prefix("--system=")
+		elif a.begins_with("--hold="):
+			_hold = a.trim_prefix("--hold=")
 		elif a.begins_with("--games="):
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--size="):
@@ -427,7 +430,8 @@ func _ship_pictures(tokens: Array = []) -> int:
 
 ## One system's games: how the page opens, a screen further down, and a game's page.
 ## `--system=psx`: SPAWN > Systems with that system's own page open, at the
-## top and a screen further down.
+## top and a screen further down. With `--hold=<row token>` as well, that row's
+## held card (the choices a long press offers) is opened and shot too.
 func _shoot_system() -> void:
 	_menu.call("show_page", "spawn")
 	await _settle(20)
@@ -450,6 +454,14 @@ func _shoot_system() -> void:
 	if _pictures:
 		await get_tree().create_timer(_wait).timeout
 	await _shoot("system_%s_scrolled" % _system)
+	if not _hold.is_empty():
+		for item: Dictionary in SpawnCatalog.items_for(_system):
+			if str(item.get("spawn", "")) == _hold:
+				view.call("_show_model_spawn_options", _system, item)
+		await _settle(30)
+		if _pictures:
+			await get_tree().create_timer(_wait).timeout
+		await _shoot("held_%s" % _hold)
 
 
 func _shoot_games() -> void:

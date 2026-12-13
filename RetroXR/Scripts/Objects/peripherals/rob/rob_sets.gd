@@ -12,6 +12,59 @@ class_name RobSets
 extends RefCounted
 
 const SETS := ["rob_gyro_set", "rob_block_set"]
+
+## What a set's tile offers when it is held (SpawnCatalog row "variants"): the whole
+## set first (a plain press, as the row comes), then each piece alone, for one lost
+## or knocked under the couch. A piece comes to the hand; let go near R.O.B. it keys
+## into its slot or slips onto its hand like any other (RobPiece.settle).
+const GYRO_SET_PIECES: Array = [
+	{"id": "set", "label": "Whole Gyro Set", "color": "#acaba7"},
+	{"id": "gyro", "label": "Gyro", "color": "#acaba8"},
+	{"id": "gyro_holder", "label": "Gyro Holder", "color": "#c9c7c1"},
+	{"id": "gyro_tray", "label": "Gyro Tray", "color": "#828183"},
+	{"id": "gyro_spinner", "label": "Gyro Spinner", "color": "#828183"},
+	{"id": "gyro_hand_l", "label": "Gyro Hand (left)", "color": "#828183"},
+	{"id": "gyro_hand_r", "label": "Gyro Hand (right)", "color": "#828183"},
+]
+const GYRO_SET_PIECES_HVC: Array = [
+	{"id": "set", "label": "Whole Gyro Set", "color": "#e8e3d8"},
+	{"id": "gyro", "label": "Gyro", "color": "#ece3be"},
+	{"id": "gyro_holder", "label": "Gyro Holder", "color": "#eae0ba"},
+	{"id": "gyro_tray", "label": "Gyro Tray", "color": "#76181e"},
+	{"id": "gyro_spinner", "label": "Gyro Spinner", "color": "#76181e"},
+	{"id": "gyro_hand_l", "label": "Gyro Hand (left)", "color": "#76181e"},
+	{"id": "gyro_hand_r", "label": "Gyro Hand (right)", "color": "#76181e"},
+]
+const BLOCK_SET_PIECES: Array = [
+	{"id": "set", "label": "Whole Block Set", "color": "#c4282c"},
+	{"id": "block_red", "label": "Block (red)", "color": "#c4282c"},
+	{"id": "block_white", "label": "Block (white)", "color": "#eceae2"},
+	{"id": "block_blue", "label": "Block (blue)", "color": "#2452aa"},
+	{"id": "block_yellow", "label": "Block (yellow)", "color": "#eec428"},
+	{"id": "block_green", "label": "Block (green)", "color": "#2c9248"},
+	{"id": "block_tray_1", "label": "Block Tray (slot 1)", "color": "#c9c7c1"},
+	{"id": "block_tray_2", "label": "Block Tray (slot 2)", "color": "#c9c7c1"},
+	{"id": "block_tray_3", "label": "Block Tray (slot 3)", "color": "#c9c7c1"},
+	{"id": "block_tray_4", "label": "Block Tray (slot 4)", "color": "#c9c7c1"},
+	{"id": "block_tray_5", "label": "Block Tray (slot 5)", "color": "#c9c7c1"},
+	{"id": "block_hand_l", "label": "Block Hand (left)", "color": "#828183"},
+	{"id": "block_hand_r", "label": "Block Hand (right)", "color": "#828183"},
+]
+const BLOCK_SET_PIECES_HVC: Array = [
+	{"id": "set", "label": "Whole Block Set", "color": "#c4282c"},
+	{"id": "block_red", "label": "Block (red)", "color": "#c4282c"},
+	{"id": "block_white", "label": "Block (white)", "color": "#eceae2"},
+	{"id": "block_blue", "label": "Block (blue)", "color": "#2452aa"},
+	{"id": "block_yellow", "label": "Block (yellow)", "color": "#eec428"},
+	{"id": "block_green", "label": "Block (green)", "color": "#2c9248"},
+	{"id": "block_tray_1", "label": "Block Tray (slot 1)", "color": "#eae0ba"},
+	{"id": "block_tray_2", "label": "Block Tray (slot 2)", "color": "#eae0ba"},
+	{"id": "block_tray_3", "label": "Block Tray (slot 3)", "color": "#eae0ba"},
+	{"id": "block_tray_4", "label": "Block Tray (slot 4)", "color": "#eae0ba"},
+	{"id": "block_tray_5", "label": "Block Tray (slot 5)", "color": "#eae0ba"},
+	{"id": "block_hand_l", "label": "Block Hand (left)", "color": "#76181e"},
+	{"id": "block_hand_r", "label": "Block Hand (right)", "color": "#76181e"},
+]
 ## A robot this near the spawn spot gets the set.
 const NEAR := 2.0
 
@@ -66,6 +119,26 @@ static func picture_piece(token: String) -> Node3D:
 			stack = piece
 		root.add_child(piece)
 	return root
+
+
+## One piece of `token`'s set by its variant id (GYRO_SET_PIECES / BLOCK_SET_PIECES),
+## made and not yet in a room, or null for "set" or an id no set has.
+static func piece_for(token: String, piece_id: String) -> RobPiece:
+	var variant := "hvc" if token.ends_with("_hvc") else "nes"
+	var colors := ["red", "white", "blue", "yellow", "green"]
+	match piece_id:
+		"gyro": return make("rob_gyro", {"variant": variant})
+		"gyro_holder": return make("rob_gyro_holder", {"variant": variant})
+		"gyro_tray": return make("rob_gyro_tray", {"variant": variant})
+		"gyro_spinner": return make("rob_gyro_spinner", {"variant": variant})
+		"gyro_hand_l", "gyro_hand_r", "block_hand_l", "block_hand_r":
+			var parts := piece_id.split("_")
+			return make("rob_hand", {"variant": variant, "kind": parts[0], "side": parts[2]})
+	if piece_id.begins_with("block_tray_"):
+		return make("rob_block_tray", {"variant": variant, "tray_slot": int(piece_id.substr(11))})
+	if piece_id.begins_with("block_") and colors.has(piece_id.substr(6)):
+		return make("rob_block", {"variant": variant, "block_color": colors.find(piece_id.substr(6))})
+	return null
 
 
 static func make(type: String, identity: Dictionary) -> RobPiece:

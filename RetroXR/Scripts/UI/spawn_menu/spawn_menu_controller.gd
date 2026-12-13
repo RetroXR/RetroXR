@@ -1753,6 +1753,14 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			return
 		# A whole set: nothing for a hand, every piece onto the nearest robot.
 		"rob_gyro_set", "rob_block_set", "rob_gyro_set_hvc", "rob_block_set_hvc":
+			# One piece, asked for by holding the set's tile: to the hand, as any
+			# single thing comes (its id is the row's variant, not a color to stamp).
+			var single := RobSets.piece_for(type, variant)
+			if single != null:
+				_spawn_variant = ""
+				print("[Spawn] %s: the %s alone" % [type, variant])
+				_deliver(capture, "", single, single.save_type())
+				return
 			if capture.is_valid():
 				capture.call(RobSets.picture_piece(type), type)
 				return

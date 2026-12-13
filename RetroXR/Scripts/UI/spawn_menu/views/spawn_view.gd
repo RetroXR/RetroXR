@@ -6004,7 +6004,8 @@ func _show_model_spawn_options(systemid: String, item: Dictionary, base: String 
 	var row_token := _default_key(systemid, SpawnCatalog.spawn_token(systemid, item))
 	var chosen := {"variant": _row_default(row_token, variants)}
 
-	vbox.add_child(MenuStyle.header("Color"))
+	# What the choices are: a console's colors, or what a row names (a set's pieces).
+	vbox.add_child(MenuStyle.header(str(item.get("variants_heading", "Color"))))
 	var group := ButtonGroup.new()
 	# On the card each color is a picture of the thing in it; on the page over
 	# the menu, a bar painted that color.
