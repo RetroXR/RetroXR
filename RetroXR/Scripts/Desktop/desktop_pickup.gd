@@ -729,7 +729,14 @@ func _catch() -> void:
 			_hand_focus_local = seen.get_center()
 			_hand_focus_radius = seen.size.length() * 0.5
 	if not facing.is_empty():
-		_hand_cam_basis = screen_hold_basis(_hand_point(), facing["normal"], facing["up"])
+		var at := _hand_point()
+		_hand_cam_basis = screen_hold_basis(at, facing["normal"], facing["up"])
+		# A handheld held turned for upright games (its Hold, SPAWN > Systems).
+		var device := TvFullscreen.device_from_node(_held_object)
+		if device is RetroSystem:
+			var turn := (device as RetroSystem).hold_turn()
+			if turn != 0.0:
+				_hand_cam_basis = Basis((-at).normalized(), turn) * _hand_cam_basis
 	else:
 		_hand_cam_basis = _hand_frame().inverse() * _hand_pivot.global_basis
 	_hand_default_basis = _hand_cam_basis

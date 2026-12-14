@@ -821,6 +821,9 @@ static func _system_section(item: Dictionary, token: String, is_card: bool) -> S
 
 func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(4))
+	if SystemModelRegistry.platform_is_handheld(systemid):
+		vbox.add_child(_handheld_hold_pick(systemid))
+		vbox.add_child(MenuStyle.spacer(4))
 	var as_tiles := MenuTheme.flag(&"spawn_tiles")
 	# [section, button], in the catalog's order.
 	var rows: Array = []
@@ -998,6 +1001,20 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 	vbox.add_child(MenuStyle.spacer(8))
 	_queue_tile_rows(vbox)
 	_filled_gen = gen
+
+
+## A handheld's page: how it is held, regular or turned a quarter for upright games.
+## Takes effect the next time one is picked up.
+func _handheld_hold_pick(systemid: String) -> VRDropdown:
+	var drop := VRDropdown.create("Hold", [
+		["Regular", AppPrefs.HOLD_REGULAR],
+		["90° Clockwise", AppPrefs.HOLD_CW],
+		["90° Counter-clockwise", AppPrefs.HOLD_CCW],
+	], AppPrefs.handheld_hold(systemid), 1, Vector2(300, 52), MenuStyle.MENU_NAME_SIZE)
+	drop.name = "HandheldHoldPick"
+	drop.item_selected.connect(func(id: Variant) -> void:
+		AppPrefs.set_handheld_hold(systemid, str(id)))
+	return drop
 
 
 ## What a plain press of a row with colors spawns: the color its held panel made

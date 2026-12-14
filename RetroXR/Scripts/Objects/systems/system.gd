@@ -1021,9 +1021,24 @@ func wants_ray_handoff() -> bool:
 ## authored grip and should stay where it was grabbed. Only handhelds define
 ## one — a console keeps the precise grab. Read by GripAnchor via HandheldInput.
 func grip_anchor(is_left: bool) -> Variant:
-	if _model != null and _model.has_method("get_grip_anchor"):
-		return _model.get_grip_anchor(is_left)
-	return null
+	if _model == null or not _model.has_method("get_grip_anchor"):
+		return null
+	# Held turned for upright games (the system's Hold, SPAWN > Systems).
+	var turn := hold_turn()
+	if turn != 0.0:
+		if _model.has_method("get_turned_grip_anchor"):
+			return _model.get_turned_grip_anchor(is_left, turn)
+		var spin := Basis(Vector3.UP, turn).inverse()
+		return Transform3D(spin, Vector3.ZERO) * (_model.get_grip_anchor(is_left) as Transform3D)
+	return _model.get_grip_anchor(is_left)
+
+
+## How far this handheld is held turned about its screen's normal (AppPrefs.hold_turn);
+## 0 for anything that is not a handheld.
+func hold_turn() -> float:
+	if _model == null or not _model.is_handheld():
+		return 0.0
+	return AppPrefs.hold_turn(AppPrefs.handheld_hold(systemid))
 
 
 ## Where the options panel goes, in world space, when the hardware wants it somewhere other

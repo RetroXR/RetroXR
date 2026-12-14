@@ -620,6 +620,18 @@ func get_grip_anchor(is_left: bool) -> Transform3D:
 		body_size.z * GRIP_Z_FRACTION))
 
 
+## get_grip_anchor for a device held turned by `turn` about its screen's normal
+## (+Y; positive is counter-clockwise seen from the screen): the hands take the
+## edges that are now at the sides, as they would a body that shape held regular.
+func get_turned_grip_anchor(is_left: bool, turn: float) -> Transform3D:
+	var spin := Basis(Vector3.UP, turn)
+	var quarter := absf(sin(turn)) > 0.5
+	var across := body_size.z if quarter else body_size.x
+	var along := body_size.x if quarter else body_size.z
+	var at := Vector3((-0.5 if is_left else 0.5) * across, 0.0, along * GRIP_Z_FRACTION)
+	return Transform3D(spin.inverse(), spin.inverse() * at)
+
+
 ## Shrink the root collision box to the device and hide the console body.
 ## Called by RetroSystem after the model loads.
 func configure_handheld_body(host: Node3D) -> void:

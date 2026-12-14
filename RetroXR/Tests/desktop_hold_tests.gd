@@ -21,6 +21,7 @@ func _ready() -> void:
 	_stale_left()
 	await _desktop_action()
 	_turning()
+	_held_turned()
 	_screens()
 	_rules()
 	await _inspect()
@@ -400,6 +401,38 @@ func _turning() -> void:
 	pickup._held_object = null
 	held.free()
 	pickup.free()
+
+
+## A handheld's Hold (SPAWN > Systems): turned a quarter, its top edge goes to the side the
+## turn names, in the VR grip and in the desktop hand, and the hands take the new side edges.
+func _held_turned() -> void:
+	_ok(_near(AppPrefs.hold_turn(AppPrefs.HOLD_REGULAR), 0.0), "held turned/regular is no turn")
+	_ok(AppPrefs.hold_turn(AppPrefs.HOLD_CW) < 0.0 and AppPrefs.hold_turn(AppPrefs.HOLD_CCW) > 0.0,
+		"held turned/clockwise is negative about the eye, counter-clockwise positive")
+	var model := RetroSystemModelHandheld.new()
+	model.body_size = Vector3(0.09, 0.032, 0.148)
+	for left: bool in [true, false]:
+		var plain := model.get_grip_anchor(left)
+		var none := model.get_turned_grip_anchor(left, 0.0)
+		_ok(none.is_equal_approx(plain), "held turned/no turn grips as before (%s hand)" % ("left" if left else "right"))
+	for hold: String in [AppPrefs.HOLD_CW, AppPrefs.HOLD_CCW]:
+		var turn := AppPrefs.hold_turn(hold)
+		var side := 1.0 if hold == AppPrefs.HOLD_CW else -1.0
+		var l := model.get_turned_grip_anchor(true, turn)
+		var r := model.get_turned_grip_anchor(false, turn)
+		# The device in the hand's frame is the anchor's inverse: its top edge (-Z) to the side.
+		var top := l.affine_inverse().basis * Vector3.FORWARD
+		_ok(top.is_equal_approx(Vector3(side, 0, 0)), "held turned/%s: the top edge points %s in the hand"
+			% [hold, "right" if side > 0 else "left"], str(top))
+		_ok(_near(l.basis.determinant(), 1.0), "held turned/%s: the grip is a rotation" % hold)
+		# Left hand on the bottom edge for clockwise, the top edge for counter-clockwise.
+		_ok(_near(l.origin.z, side * model.body_size.z * 0.5) and _near(r.origin.z, -side * model.body_size.z * 0.5),
+			"held turned/%s: the hands hold the short edges" % hold, "%s %s" % [l.origin, r.origin])
+		var at := Vector3(0, 0, -0.4)
+		var b := Basis((-at).normalized(), turn) * DesktopPickup.screen_facing_basis(at)
+		_ok((-b.z).is_equal_approx(Vector3(side, 0, 0)), "held turned/%s: in the desktop hand too" % hold, str(-b.z))
+		_ok(_near(b.y.dot((-at).normalized()), 1.0), "held turned/%s: the screen still faces the eye" % hold)
+	model.free()
 
 
 func _bounds() -> void:

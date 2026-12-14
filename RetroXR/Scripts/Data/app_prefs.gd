@@ -361,6 +361,42 @@ func set_spawn_default(token: String, variant: String) -> void:
 	save_prefs()
 
 
+## How a handheld system is held, set on its page in SPAWN > Systems: turned a
+## quarter clockwise or counter-clockwise for games played upright. Keyed by
+## canonical systemid; a system not listed is held regular.
+const HOLD_REGULAR := "regular"
+const HOLD_CW := "cw"
+const HOLD_CCW := "ccw"
+const HOLDS := [HOLD_REGULAR, HOLD_CW, HOLD_CCW]
+var handheld_holds: Dictionary = {}
+
+
+func handheld_hold(systemid: String) -> String:
+	var hold := str(handheld_holds.get(SystemIds.canonical(systemid), HOLD_REGULAR))
+	return hold if hold in HOLDS else HOLD_REGULAR
+
+
+func set_handheld_hold(systemid: String, hold: String) -> void:
+	if systemid.is_empty() or not hold in HOLDS or handheld_hold(systemid) == hold:
+		return
+	if hold == HOLD_REGULAR:
+		handheld_holds.erase(SystemIds.canonical(systemid))
+	else:
+		handheld_holds[SystemIds.canonical(systemid)] = hold
+	save_prefs()
+
+
+## The hold's turn about the screen's normal (toward the eye), in radians:
+## positive is counter-clockwise as you look at the screen.
+static func hold_turn(hold: String) -> float:
+	match hold:
+		HOLD_CW:
+			return -PI * 0.5
+		HOLD_CCW:
+			return PI * 0.5
+	return 0.0
+
+
 ## True when this systemid should be kept out of the grids.
 func is_system_hidden(systemid: String) -> bool:
 	return systemid in hidden_systems
@@ -782,6 +818,7 @@ func load_prefs() -> void:
 	hw_render_overrides = JsonStore.get_dict(data, "hw_render_overrides", hw_render_overrides)
 	mains_region = JsonStore.get_string(data, "mains_region", mains_region)
 	spawn_defaults = JsonStore.get_dict(data, "spawn_defaults", spawn_defaults)
+	handheld_holds = JsonStore.get_dict(data, "handheld_holds", handheld_holds)
 
 
 ## Returns false when the write did not land. Callers that report a setting
@@ -856,6 +893,7 @@ func _prefs_dict() -> Dictionary:
 		"bedroom_time_of_day": bedroom_time_of_day,
 		"hw_render_overrides": hw_render_overrides,
 		"spawn_defaults": spawn_defaults,
+		"handheld_holds": handheld_holds,
 		"mains_region": mains_region,
 	}
 	if _remote_button_menu >= 0:
