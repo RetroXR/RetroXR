@@ -1952,8 +1952,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 ## A PC spawned bare is a whole one: the prebuilt PC of its card with a hard disk (a disk with no system boots a floppy or a disc
 ## directly; with a system and a game archive the startup menu asks, docs/dev/pc.md), not an empty case.
 func _give_default_pc(sys: RetroSystem) -> void:
-	if not SpawnCatalog.PC_CARDS.has(sys.systemid) or sys.has_meta(RetroSystemModelPCModular.PRESET_META):
+	if SystemIds.hardware_id(sys.systemid) != "dos" or sys.has_meta(RetroSystemModelPCModular.PRESET_META):
 		return
+	sys.systemid = SystemIds.systemid_for_folder(sys.systemid)
+	sys.model_id = SystemModelRegistry.current_id(sys.model_id, sys.systemid)
 	if not (sys.model_id.is_empty() or sys.model_id == "pc_modular"):
 		return
 	sys.set_meta(RetroSystemModelPCModular.PRESET_META, PcPresets.default_for(sys.systemid))

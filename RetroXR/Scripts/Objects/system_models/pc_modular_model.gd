@@ -576,7 +576,7 @@ func _place_eject_button(part: PcPart) -> void:
 	if _eject_btn == null or not is_instance_valid(_eject_btn):
 		return
 	var anchor := part.find_child("EjectButtonAnchor", true, false) as Node3D if part != null else null
-	if anchor != null:
+	if anchor != null and anchor.is_inside_tree() and is_inside_tree():
 		_eject_btn.position = to_local(anchor.global_position)
 	else:
 		_eject_btn.position = $Front/EjectButtonAnchor.position
@@ -741,8 +741,7 @@ func _set_connector(node: Node3D, on: bool) -> void:
 ## The eject key is the CD tray's: dead without a CD drive.
 func _apply_buttons() -> void:
 	if _eject_btn != null and is_instance_valid(_eject_btn):
-		var needs_cd := MediaDimensions.is_disc_system(_host_systemid())
-		_eject_btn.set_active(has_drive("cd") if needs_cd else true)
+		_eject_btn.set_active(has_drive("cd"))
 
 
 # ── the hooks the machine asks ──────────────────────────────────────────────────────────────
@@ -895,7 +894,7 @@ func forces_disc_loader() -> bool:
 
 ## The PC takes a disc or a disk of any of its platforms: the same Windows CD is in the DOS list and the Windows one.
 func also_takes_media_of() -> Array:
-	return ["dos", "win3x", "win", "win9x"]
+	return SystemIds.PC_MEDIA
 
 
 var _floppy_zone: XRToolsSnapZone = null
@@ -927,7 +926,7 @@ func _sync_floppy_zone() -> void:
 		return
 	var drive := floppy_drive()
 	var has := drive != null
-	if has:
+	if has and drive.is_inside_tree() and is_inside_tree():
 		var at := to_local(drive.global_position)
 		var t := _floppy_zone.transform
 		t.origin.x = at.x
@@ -976,9 +975,9 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 	if v != null:
 		v.visible = false
 	var sid := _host_systemid()
-	if MediaDimensions.is_disc_system(sid) or _floppy_zone != null:
+	if _floppy_zone != null:
 		return
-	# A floppy platform: the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
+	# On every PC the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
 	# tower puts that platform's floppy. The snap zone seats media by its centre: half the disk's length behind the point it
 	# should reach.
 	# Without its signals (the machine's own handlers are on the primary), groups and the rest: a plain copy of the node and its shapes.
@@ -1067,7 +1066,7 @@ func begin_startup(media_paths: Array) -> void:
 func startup_items() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var disk := os_disk()
-	if disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
+	if startup_media.any(PcBoot.is_scummvm) or disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
 		return out
 	var games := PcBoot.archives(startup_media)
 	for path in games:

@@ -435,8 +435,9 @@ func _sram_slot() -> String:
 	var slot_battery := _expansion_holding_battery()
 	if slot_battery != null:
 		return "unit:%s" % slot_battery.expansion_id
-	if _host.get_snapped_cartridge() and "save_id" in _host.get_snapped_cartridge():
-		return str(_host.get_snapped_cartridge().get("save_id"))
+	var cart := _save_medium()
+	if cart and "save_id" in cart:
+		return str(cart.get("save_id"))
 	return ""
 
 
@@ -512,7 +513,7 @@ func _compose_sram_path(resolved_core: String, slot := 0) -> String:
 	var battery := _expansion_holding_battery()
 	if battery != null:
 		return SramPaths.resolve_unit_save(_host.systemid, resolved_core, battery.expansion_id)
-	var cart: Node3D = _host.get_snapped_cartridge()
+	var cart := _save_medium()
 	if cart and "save_id" in cart:
 		return SramPaths.resolve_cart_save(SramPaths.media_systemid(cart, _host.systemid),
 			resolved_core, _host.rom_path, str(cart.get("save_id")))
@@ -531,6 +532,11 @@ func _compose_sram_path(resolved_core: String, slot := 0) -> String:
 		return SramPaths.resolve_cart_save(SramPaths.media_systemid(seated, _host.systemid),
 			resolved_core, _host.rom_path, str(seated.get("save_id")))
 	return ""
+
+
+## On a PC the boot medium can be the second one inserted.
+func _save_medium() -> Node3D:
+	return _host.game_media() if _host.drive_slots_model() else _host.get_snapped_cartridge()
 
 
 ## The N64 media a run is about to load: the cartridge in the console's slot and a

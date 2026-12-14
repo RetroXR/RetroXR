@@ -60,6 +60,7 @@ static func stale_libretro_methods() -> PackedStringArray:
 ## The libretro core filename (without extension), e.g. "fceumm".
 ## If empty at power_on(), looked up from CoreDefaults using systemid.
 @export var core_name: String = ""
+var scummvm_core_name := ""
 
 ## Root directory passed to the C++ core loader (NOT the cores/ subdir — C++ appends that).
 ## If empty at power_on(), defaults to CoreDownloadManager.default_core_root().
@@ -676,7 +677,7 @@ func _update_power_button_visual() -> void:
 ## The shared database rather than a fresh one: this used to reparse all 314
 ## .info files to answer a single lookup, and the answer cannot change at runtime.
 func _display_name() -> String:
-	var name_text := system_label
+	var name_text := SystemIds.PC_NAME if drive_slots_model() else system_label
 	if name_text.is_empty() and not systemid.is_empty():
 		name_text = CoreInfoDatabase.shared().get_systemname_for_id(systemid)
 	if name_text.is_empty():
@@ -1098,14 +1099,15 @@ func toast_anchor_world() -> Variant:
 
 ## The cores installed that can run this machine's system, recommended first, as
 ## [{core_name, label}]. What the System tab's core picker offers.
-func core_choices() -> Array:
+func core_choices(scumm := false) -> Array:
+	var platform := "scummvm" if scumm else ("dos" if drive_slots_model() else systemid)
 	var out: Array = []
 	var db := CoreInfoDatabase.shared()
 	for cn: String in CoreDownloadManager.installed_core_names():
 		var sids := CoreInfoDatabase.systemids_of(db.get_by_core_name(cn))
-		if core_serves_machine(sids, systemid):
+		if core_serves_machine(sids, platform):
 			out.append({"core_name": cn, "label": RomCompat.core_label(cn)})
-	return CoreRecommendations.first(systemid, out)
+	return CoreRecommendations.first(platform, out)
 
 
 ## Whether a core that declares `core_systemids` can run a machine of system `machine_systemid`.
@@ -1127,22 +1129,35 @@ static func core_serves_machine(core_systemids: Array, machine_systemid: String)
 
 
 ## The core this machine runs when nothing is picked on it: the CORES panel's default.
-## The cached read-only lookup: setup() parsed the JSON and made a ROM folder for every system on each call,
-## and the Tab menu asks this machine's core a dozen times as it opens (4-5 ms a time, measured 2026-12-14).
-func default_core_name() -> String:
+func default_core_name(scumm := false) -> String:
+	if scumm:
+		return CoreDefaults.saved_default_core("scummvm")
+	if drive_slots_model():
+		for sid: String in [systemid] + SystemIds.PC_MEDIA:
+			if sid != "scummvm" and not CoreDefaults.saved_default_core(sid).is_empty():
+				return CoreDefaults.saved_default_core(sid)
+		return ""
 	return CoreDefaults.saved_default_core(systemid)
+
+
+func pc_core(scumm: bool) -> String:
+	var selected := scummvm_core_name if scumm else core_name
+	return selected if not selected.is_empty() else default_core_name(scumm)
 
 
 ## Pick the core THIS machine runs ("" = the default for its system). A running machine
 ## is switched off first: a core cannot be swapped under a game. The options the panel shows
 ## are the new core's, and the choice is saved with the room.
-func set_core_choice(core: String) -> void:
-	if core == core_name:
+func set_core_choice(core: String, scumm := false) -> void:
+	if core == (scummvm_core_name if scumm else core_name):
 		return
 	print("[RetroSystem] core for '%s': '%s' -> '%s'%s" % [name, core_name, core, " (powering off the running core)" if is_powered_on else ""])
 	if is_powered_on:
 		power_off()
-	core_name = core
+	if scumm:
+		scummvm_core_name = core
+	else:
+		core_name = core
 	_options_definitions = {}
 	_options_values = {}
 	_load_prelaunch_options()
@@ -2529,7 +2544,7 @@ static func power_on_verdict(core_id: String, sysid: String, rom: String,
 ## A core that declares the archive extension is left alone — for fbneo, MAME and
 ## daphne the .zip is the romset, not a wrapper around one.
 func _resolve_content(core: String) -> bool:
-	var verdict := RomCompat.resolve(rom_path, core, systemid)
+	var verdict := RomCompat.resolve(rom_path, core, _media_systemid() if drive_slots_model() else systemid)
 	if int(verdict["verdict"]) == RomCompat.Verdict.UNSUPPORTED:
 		push_error("[RetroSystem] %s" % verdict["message"])
 		# On the card rather than the TV's OSD: half the machines this fires on
@@ -2544,13 +2559,13 @@ func _resolve_content(core: String) -> bool:
 
 	var resolved := str(verdict["path"])
 	if resolved != rom_path and not resolved.is_empty():
+		var source := game_media() if drive_slots_model() else _snapped_cartridge
 		rom_path = resolved
 		# The cartridge outlives the run — an eject re-reads rom_path from it, and
 		# so does a scene reload — so leaving it holding the .zip we just deleted
 		# would fail the same way on the next insert.
-		if is_instance_valid(_snapped_cartridge) \
-				and "rom_path" in _snapped_cartridge:
-			_snapped_cartridge.set("rom_path", resolved)
+		if is_instance_valid(source) and "rom_path" in source:
+			source.set("rom_path", resolved)
 	return true
 
 
@@ -2771,6 +2786,8 @@ func _resolve_core() -> String:
 ## whose console slot is empty falls back to, since expansion_boot() names no
 ## core for that case.
 func _bare_core_default() -> String:
+	if drive_slots_model():
+		return pc_core(PcBoot.is_scummvm(rom_path))
 	var c := core_name
 	if c.is_empty() and not systemid.is_empty():
 		c = CoreDefaults.saved_default_core(systemid)
@@ -3341,7 +3358,12 @@ func core_option_values() -> Dictionary:
 ## needs none of the fields behind it: what the core declared, its current
 ## values, its controller ports, why the options are unavailable ("" when they
 ## are not) and which core this machine would load.
-func core_options_snapshot() -> Dictionary:
+func core_options_snapshot(target := "") -> Dictionary:
+	if not target.is_empty() and (not is_powered_on or target != _resolve_core()):
+		var options := _stored_options(target)
+		options["controller_info"] = _ports.controller_info
+		options["core"] = target
+		return options
 	return {
 		"definitions": _options_definitions,
 		"values": _options_values,
@@ -3376,7 +3398,9 @@ func removable_media_options(core: String) -> Dictionary:
 ## keys the player is allowed to move. forced_core_options() is the same for the
 ## core this machine would load.
 func all_forced_options(core: String) -> Dictionary:
-	var out: Dictionary = _model.get_forced_core_options() if _model != null else {}
+	# The installed cards configure DOSBox, never the adventure engine.
+	var use_model := _model != null and (not drive_slots_model() or core == PcDiskStorage.CORE)
+	var out: Dictionary = _model.get_forced_core_options() if use_model else {}
 	out.merge(ForcedCoreOptions.all(core, systemid, rom_path, _expansions.hardware_ids(),
 		card_family(), _seated_cards(), _expansion_launch.host_media_path()), true)
 	out.merge(ForcedCoreOptions.lightgun(core, _has_lightgun()), true)
@@ -3925,19 +3949,33 @@ func drive_slots_active() -> bool:
 
 
 ## The path of the medium in `unit`'s drive: "" with none, and "" for a CD whose tray is open (a lid up reads nothing).
+func pc_media() -> Array[RetroCartridge]:
+	var result: Array[RetroCartridge] = []
+	for unit in PcDrives.UNITS:
+		var cart := _pc_medium(unit, true) as RetroCartridge
+		if cart != null:
+			result.append(cart)
+	return result
+
+
 func _pc_medium_path(unit: String) -> String:
+	var medium := _pc_medium(unit, false)
+	if not is_instance_valid(medium) or not medium.has_method("get_rom_path"):
+		return ""
+	return str(medium.get_rom_path())
+
+
+func _pc_medium(unit: String, include_open: bool) -> Node3D:
 	var medium: Node3D = null
 	if unit == PcDrives.CD:
 		var tray := _disc_tray.media_tray if _disc_tray != null else null
-		if tray != null and not _disc_tray.open:
+		if tray != null and (include_open or not _disc_tray.open):
 			medium = tray.get_media()
 	elif _model != null:
 		var zone := _model.floppy_zone()
 		if zone != null:
 			medium = zone.picked_up_object as Node3D
-	if not is_instance_valid(medium) or not medium.has_method("get_rom_path"):
-		return ""
-	return str(medium.get_rom_path())
+	return medium
 
 
 ## Whether `medium` is in one of the two drives now.
@@ -4596,26 +4634,27 @@ func toggle_options_ui(camera: Node3D) -> void:
 ## it. Some cores publish nothing until content is loaded; for those the cache
 ## stays empty and the panel explains why instead of showing an empty list.
 func _load_prelaunch_options() -> void:
-	var core := _resolve_core()
+	var options := _stored_options(_resolve_core())
+	_options_definitions = options.definitions
+	_options_values = options.values
+	_options_unavailable = options.unavailable
+
+
+func _stored_options(core: String) -> Dictionary:
 	var dir := _resolve_dir()
 	var peeked := CoreOptionsStore.peek(dir, core)
 	if peeked.is_empty():
-		_options_definitions = {}
-		_options_values = {}
-		_options_unavailable = CoreOptionsStore.peek_failure_reason(dir, core)
-		print("[RetroSystem] pre-launch options unavailable for '%s'" % core)
-		return
-	_options_unavailable = ""
-	_options_definitions = peeked["definitions"]
-	_options_values = CoreOptionsStore.effective_values(
-		peeked, CoreOptionsStore.load_values(dir, core))
-	print("[RetroSystem] pre-launch options for '%s' — %d definitions"
-		% [core, _options_definitions.size()])
+		return {"definitions": {}, "values": {}, "unavailable": CoreOptionsStore.peek_failure_reason(dir, core)}
+	return {"definitions": peeked["definitions"], "unavailable": "",
+		"values": CoreOptionsStore.effective_values(peeked, CoreOptionsStore.load_values(dir, core))}
 
 
 ## Apply a single core option change. A running core is told directly; a powered
 ## off one is edited through its option file, which it reads at start.
-func set_core_option(key: String, value: String) -> void:
+func set_core_option(key: String, value: String, target := "") -> void:
+	if not target.is_empty() and target != _resolve_core():
+		CoreOptionsStore.set_value(_resolve_dir(), target, key, value)
+		return
 	print("[RetroSystem] set_core_option '%s' = '%s'" % [key, value])
 	_options_values[key] = value
 	if is_powered_on:
@@ -4635,19 +4674,18 @@ func forced_core_options() -> Dictionary:
 
 ## Put every non-forced option back to the value the core itself declares as its
 ## default.
-func reset_core_options() -> void:
-	if _options_definitions.is_empty():
-		return
-	var forced := forced_core_options()
+func reset_core_options(target := "") -> void:
+	var snap := core_options_snapshot(target)
+	var forced := all_forced_options(snap.core)
 	var changed := 0
-	for key: String in _options_definitions:
+	for key: String in snap.definitions:
 		if forced.has(key):
 			continue
-		var defn: Object = _options_definitions[key]
+		var defn: Object = snap.definitions[key]
 		var default_val: String = defn.GetDefaultValue()
-		if default_val.is_empty() or String(_options_values.get(key, "")) == default_val:
+		if default_val.is_empty() or String(snap.values.get(key, "")) == default_val:
 			continue
-		set_core_option(key, default_val)
+		set_core_option(key, default_val, target)
 		changed += 1
 	print("[RetroSystem] reset %d core options (%d forced kept)" % [changed, forced.size()])
 
@@ -5313,7 +5351,7 @@ func accepts_media(obj: Node3D) -> bool:
 		return false
 	if _belongs_here(obj, _MEDIA_COMPAT):
 		return true
-	if _model != null and "systemid" in obj and _model.also_takes_media_of().has(str(obj.get("systemid"))):
+	if _model != null and "systemid" in obj and _model.also_takes_media_of().has(SystemIds.systemid_for_folder(str(obj.get("systemid")))):
 		return true
 	# A cabinet whose bay takes several systems (JAMMA boards and NAOMI carts) takes a board of any of them; the
 	# machine becomes that board's system when it seats (_follow_media_system).
@@ -5415,6 +5453,10 @@ func cartridge_seat_yaw() -> float:
 ##
 ## RetroDisc extends RetroCartridge, so one test covers a disc as well as a cart.
 func game_media() -> RetroCartridge:
+	if drive_slots_model() and not rom_path.is_empty():
+		for medium in pc_media():
+			if medium.get_rom_path() == rom_path:
+				return medium
 	if _snapped_cartridge is RetroCartridge:
 		return _snapped_cartridge as RetroCartridge
 	for unit in get_expansions():
@@ -6175,6 +6217,8 @@ func content_label() -> String:
 ## when one is seated, else the machine's. The controllers this node owns ask
 ## for it when naming a save.
 func resolve_systemid() -> String:
+	if drive_slots_model():
+		return _media_systemid()
 	if _snapped_cartridge and "systemid" in _snapped_cartridge:
 		var sid := str(_snapped_cartridge.get("systemid"))
 		if not sid.is_empty():

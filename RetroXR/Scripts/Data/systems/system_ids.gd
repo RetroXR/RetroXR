@@ -151,6 +151,16 @@ static var _legacy_of: Dictionary = {}
 static var _folder_owner: Dictionary = {}
 
 
+## Software libraries that share the IBM-compatible hardware.
+const PC_MEDIA: Array[String] = ["dos", "win", "win3x", "win9x", "scummvm"]
+const PC_NAME := "PC (IBM Compatible)"
+
+
+## Keep software IDs intact for library scans, save paths and core defaults.
+static func hardware_id(id: String) -> String:
+	return "dos" if PC_MEDIA.has(systemid_for_folder(id)) else canonical(id)
+
+
 ## The id a platform goes by now. Anything in neither table is already it.
 static func canonical(systemid: String) -> String:
 	var id: String = LEGACY.get(systemid, systemid)

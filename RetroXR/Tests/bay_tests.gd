@@ -1083,9 +1083,10 @@ func _group_floppy() -> void:
 	await _clear()
 
 	var dos := await _console("pc_tower", "dos")
-	var dslot := dos.get_node("CartridgeSlot") as Node3D
+	var dslot := (dos.get_model() as RetroSystemModelPCModular).floppy_zone()
 	var dseat := (dos.get_model() as Node3D).get_node("Front/FloppySeat") as Node3D
-	_ok(dslot.global_transform.is_equal_approx(dseat.global_transform),
+	_ok(dslot != null and is_equal_approx(dslot.global_position.y, dseat.global_position.y)
+			and dslot != dos.get_node("CartridgeSlot"),
 		"floppy/a DOS machine still seats in the 3.5 in drive")
 	var floppy := await _cart("dos")
 	var model35 := floppy.get_node_or_null("CartModel") as Node3D

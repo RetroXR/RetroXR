@@ -2659,6 +2659,10 @@ func _restore_system(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: 
 	var cart := _resolve_ref(root, spawned, rec.get("cartridge")) as RetroCartridge
 	if cart:
 		sys.restore_cartridge(cart, float(rec.get("cartridge_yaw", 0.0)))
+	if sys.drive_slots_model():
+		var extra_medium := _resolve_ref(root, spawned, rec.get("pc_extra_media")) as RetroCartridge
+		if extra_medium != null and extra_medium != cart:
+			sys.restore_cartridge(extra_medium)
 	var cart_b := _resolve_ref(root, spawned, rec.get("cartridge_b")) as RetroCartridge
 	if cart_b:
 		sys.restore_slot2_cartridge(cart_b)
@@ -3424,6 +3428,12 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	if mouse_port > 0:
 		result["mouse_port"] = mouse_port
 	# The core the player picked for THIS machine (empty = its system's default).
+	if sys.drive_slots_model():
+		for medium in sys.pc_media():
+			if medium != sys.get_snapped_cartridge():
+				result["pc_extra_media"] = _ref(node_to_id, medium)
+	if not sys.scummvm_core_name.is_empty():
+		result["scummvm_core_name"] = sys.scummvm_core_name
 	if not sys.core_name.is_empty():
 		result["core_name"] = sys.core_name
 	# Clamshell lid angle (DS/3DS); omitted for systems without a lid.
@@ -5104,6 +5114,8 @@ const _LOAD_KINDS := {
 func _load_system(data: Dictionary) -> Node3D:
 	var sys := load_scene(SYSTEM_SCENE).instantiate() as RetroSystem
 	sys.systemid = SystemIds.canonical(str(data.get("systemid", "")))
+	if SystemIds.hardware_id(sys.systemid) == "dos":
+		sys.systemid = SystemIds.systemid_for_folder(sys.systemid)
 	sys.model_id = str(data.get("model_id", ""))
 	sys.model_variant = str(data.get("model_variant", ""))
 	sys.morph_origin = str(data.get("morph_origin", ""))
@@ -5114,6 +5126,14 @@ func _load_system(data: Dictionary) -> Node3D:
 	if int(data.get("mouse_port", 0)) > 0:
 		sys.set_meta(PhysicalMouse.SOCKET_META, int(data["mouse_port"]))
 	sys.core_name = str(data.get("core_name", ""))
+	sys.scummvm_core_name = str(data.get("scummvm_core_name", ""))
+	# Old closed towers had no separate parts. Only those need a populated case.
+	if SystemIds.PC_MEDIA.has(sys.systemid) and sys.model_id in ["pc_tower", ""]:
+		sys.model_id = "pc_modular"
+		sys.set_meta(RetroSystemModelPCModular.PRESET_META, "dos")
+		if sys.systemid == "scummvm":
+			sys.scummvm_core_name = sys.core_name
+			sys.core_name = ""
 	sys.ignore_gravity = bool(data.get("ignore_gravity", false))
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))
 	sys.attract_override = clampi(int(data.get("attract", ArcadeAttract.OVERRIDE_FOLLOW)),

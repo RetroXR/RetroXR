@@ -1,23 +1,34 @@
-# The PC: DOS, Windows 3.x and Windows 9x, and the modular tower
+# PC (IBM Compatible)
 
-The PC is the `pc_tower` model (`Scripts/Objects/system_models/pc_tower_model.gd`, `Scenes/Objects/system_models/pc_tower.tscn`),
-shared by every `computer` system (`SystemModelRegistry._COMPUTER_PLATFORMS`), running `dosbox_pure`. This page is the PC's
-design record: the plan lives in `TODO - PLAN - PC.md`, the order of work in the four phases below, and what each phase
-measured next to it. Add to it as phases land; CLAUDE.md only holds the row that points here.
+The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`. Keep the library IDs
+`dos`, `win`, `win3x`, `win9x` and `scummvm` when searching for games, syncing with RomM or resolving
+save paths. The old folder aliases still belong to their original libraries. A saved closed PC gets
+a populated modular case. A legacy ScummVM core selection becomes the machine’s ScummVM override.
 
-## Phase 1: the Windows systemids (2026-12-09)
+The fitted drives determine what the computer accepts. Both Desktop and XR use the same snap filters.
+An installed 3.5-inch drive accepts floppy images even on Windows machines whose default medium is a CD.
+The CD and floppy can be present together. The Media tab selects which object owns the save actions.
+Room records keep the first object under `cartridge` and the other under `pc_extra_media`.
 
-`win`, `win3x` and `win9x` are RomM's three Windows slugs. Each is a `computer` system of its own with the tower for
-its model and `dosbox_pure` for its core (a SECONDARY systemid of the core: `secondary_systemids` in
-`libretro-core-info/dosbox_pure_libretro.info`, which `Tools/merge_core_info.py` keeps through a refresh and `cp` would wipe).
+RomLibrary already selects the target marker inside a ScummVM folder. PcBoot recognizes that marker
+from the core database. For ZIP files it uses `RomCompat.evaluate` to check the archive for a marker. It starts the ScummVM core directly, even with an installed OS. Other media
+follow the PC boot rules below. The System tab stores separate choices in `core_name` and
+`scummvm_core_name`. Options uses each core’s own settings file and sends live changes only to the
+running core. Debug shows both selections and the active core’s runtime data.
+
+## Software libraries
+
+The three Windows IDs are secondary systems in `libretro-core-info/dosbox_pure_libretro.info`.
+Use `Tools/merge_core_info.py` when refreshing that file to keep these mappings.
 
 | id | spawns | why |
 |---|---|---|
 | `dos` | 3.5" floppy | floppy images and archives are floppies; a CD image (iso cue chd mdf nrg) is a disc, for the PC's tray (`MediaForm.EXTENSIONS`) |
 | `win3x` | 3.5" floppy (`FLOPPY_SYSTEMS`) | Windows 3.x came on floppies |
-| `win`, `win9x` | CD-ROM (`DISC_DIAMETERS`, 12 cm) | Windows 95/98/ME installers and apps came on a CD |
+| `win`, `win9x` | CD-ROM (`DISC_DIAMETERS`, 12 cm) | Floppy images override the CD default |
+| `scummvm` | CD-ROM | The game folder contains a target marker |
 
-Where each id is read: `SystemInfo/<id>.tres`, `MediaDimensions`, `SystemModelRegistry._COMPUTER_PLATFORMS`, `RommPlatforms.SLUG_MAP`,
+Where each id is read: `SystemInfo/<id>.tres`, `MediaDimensions`, `SystemIds.PC_MEDIA`, `RommPlatforms.SLUG_MAP`,
 `SystemIds.FOLDER_ALIASES` (ES-DE's `windows`, `windows3x`, `windows9x` folders, and its IBM `pc` folder, which is `dos`), the
 `.info`, `CoreRecommendations`, `SystemMakers`, `RaConsoles.UNSUPPORTED`. `pc_systems_tests` pins them.
 
@@ -80,13 +91,13 @@ Rerun it after a core update.
 board's capture distance, 5 cm, against the cards) in a headset; Quest cost; a part seated in netplay is NOT announced (a
 session boots the host's build only if the host spawns the same parts: same limit as a console stand); the classic card spawn
 still makes the classic tower (decision for the owner: make the modular tower the card default and offer prebuilts, Phase 4).
-**Prebuilt PCs** (`PcPresets`, tokens `pc_preset:<preset>:<systemid>`, rows at the top of each PC card's peripherals): `dos` (486DX2-66,
+**Prebuilt PCs** (`PcPresets`, tokens `pc_preset:<preset>:<systemid>`, rows at the top of the PC card's peripherals): `dos` (486DX2-66,
 16 MB, ISA ET4000, SB16), `win3x`, `win9x` (Pentium III 500, 128 MB, S3 Trio64, Voodoo 8 MB, SB16, 8 GB disk) and `bare`. The spawn
 menu sets the `pc_preset` meta on the machine BEFORE it enters the room and the model seats the parts (`install_preset`), the panel
 left ON; a machine a save restores has no meta, so nothing is made twice. The rows hold part ids only, so a preset and the same
 parts built by hand run the same options (`pc_modular_tests preset/`).
 
-**Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on each PC card): a raw FAT12 image (3.5 inch
+**Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on the PC card): a raw FAT12 image (3.5 inch
 1.44 MB, 5.25 inch 1.2 MB, the standard geometry; `fsck.fat -n` accepts both, which is the check that is not the code's own) written
 into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; a name is never reused, so a disk the player saved
 to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
@@ -137,10 +148,10 @@ it is a separate feature and was not scheduled.
 
 ## Phase 5: the tower itself, the BIOS screen, the sounds and the manual (2026-12-10)
 
-**The PC cards (`dos`, `win`, `win3x`, `win9x`) have ONE tower, `pc_modular`, labelled "PC Tower"**; the closed `pc_tower` row stays for the
-other computers (it serves their list, `_SHARED_TOWER_PLATFORMS`) and for a room saved with it (`resolve()` takes a saved id whatever the
-platform). **A PC spawned bare is a whole one, with NO hard disk** (`SpawnMenuController._give_default_pc`: the card's prebuilt, `PcPresets.default_for`):
-direct emulation is the default, a disk makes it a real PC (the manual says so). `pc_modular_tests registry/`.
+The PC card offers one tower, `pc_modular`. The closed `pc_tower` still serves the computers
+in `_SHARED_TOWER_PLATFORMS`. `SpawnMenuController._give_default_pc` uses `PcPresets.default_for`
+to populate a newly spawned machine. Saved closed PCs get a diskless preset so they can still
+boot their original media. See `pc_modular_tests` for registry and room restore coverage.
 
 **Every piece in the case is a real part**: the shell's own bay plates (`Bay35Blank`, `Bay525Blank`) are hidden (`SHELL_BLANKS`) and a missing
 drive's front is a plain plate of the tower's own plastic (`Blank_<kind>`); the old dark "cage" slab (it stuck out of the roof) is gone. The
@@ -494,7 +505,7 @@ them. Labels lost "with a hard disk". The manual's first page says so.
 
 ## Disk images: adopting and managing them (2026-12-11)
 
-- **The PC cards** (`dos`/`win`/`win3x`/`win9x`): no composite lead; a computer **Monitor** (the TVs tab's Plain Monitor, `tv:crt_plain`), the VGA/DVI/DisplayPort leads, the Speakers pair and the 3.5 mm lead (the old condition `serves("pc_tower")` was false for the modular tower, so the PC cards had listed none of them). Other computers keep their composite lead.
+- **The PC card**: no composite lead; a computer **Monitor** (the TVs tab's Plain Monitor, `tv:crt_plain`), the VGA/DVI/DisplayPort leads, the Speakers pair and the 3.5 mm lead (the old condition `serves("pc_tower")` was false for the modular tower, so the PC cards had listed none of them). Other computers keep their own leads.
 - **An image belongs to ONE disk.** The `.vhd` files in `pc_disks/` that no disk of the room holds (`PcDisks.unclaimed`: an `<id>.vhd` unless a disk has its id, and any other `.vhd` always) are offered in a disk's own menu ("Disk image" row, `PcPart.associate_image`): refused while that PC runs, for an image another disk holds, and for one that is not there. A file named like ours keeps its name; any other (a core's own VHD, one copied from elsewhere) is RENAMED to a fresh id when a disk takes it, never copied (`PcDisks.adopt_file`), and its sticker shows its file name while the guest gives none. The disk's old image is never touched and is offered in its turn. Images are never deleted by taking a disk out of the room. **The laser lifts a SEATED part since 2026-12-11** (it never did: `XRToolsFunctionPickup._process_pointer_highlight` skipped `is_picked_up()`, so the case's side panel was never lit in VR and only the hand's grip took it; the desktop pointer always could, `KIND_SNAP_PICKABLE`). The fork's `_seated_in_open_zone` asks the zone holding the body (its own `can_pick_up`, not clamped) and `_start_ray_grab` lets the zone go first (`drop_object`), as `_pick_up_object` does for a hand. This applies to everything a socket holds (cartridges, cards, plugs). `pc_modular_tests laser/`; headset OWED. A VRButton (an Area) hit by the beam still resolves to its parent pickable (`_resolve_pickable`): the beam can prefer a case to a button on it.
 - **Options > Storage > "PC disk images..."** (`PcDiskImagesDialog`, a panel over the page like the QR scan): every `.vhd` of the folder, its size, the name the guest gave it, which disk of THIS room holds it, and the ROM list's two-stage trash (the can turns into the warning, a second tap not in the same instant and within 3 s removes the file for good; `PcDisks.remove_image` takes a bare `.vhd` name only). A disk saved in ANOTHER room is not named. `pc_disk_tests images/`. How it looks in the menu, and in a headset, is OWED.
 

@@ -1894,7 +1894,7 @@ static func model_of_token(token: String) -> PackedStringArray:
 const CONSOLE_STAND_PREFIX := "console_stand:"
 const PC_PART_PREFIX := "pc_part:"
 ## The cards whose machine is a PC the player can build from parts.
-const PC_CARDS: Array[String] = ["dos", "win", "win3x", "win9x"]
+const PC_CARDS: Array[String] = SystemIds.PC_MEDIA
 
 
 ## What parse_token found a token to ask for.

@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 130
+const EXPECTED_CASES := 133
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -99,6 +99,7 @@ func _machine(preset: String) -> RetroSystem:
 # ── plan/ ─────────────────────────────────────────────────────────────────────
 
 func _group_plan() -> void:
+	_eq(PcBoot.plan("installed", "/r/Game/monkey.SCUMMVM").kind, PcBoot.KIND_MEDIA, "plan/ScummVM marker boots directly even with an OS")
 	_eq(PcBoot.plan("3f9a12cd", "")["kind"], PcBoot.KIND_OS, "plan/a disk with a system boots it with nothing in the drive")
 	_eq(PcBoot.plan("3f9a12cd", "/r/Win98.iso")["kind"], PcBoot.KIND_OS, "plan/and with a media in the drive too: the system wins")
 	_eq(PcBoot.plan("3f9a12cd", "/r/Win98.iso")["disk"], "3f9a12cd", "plan/the plan names the disk")
@@ -118,6 +119,10 @@ func _group_plan() -> void:
 
 func _group_files() -> void:
 	var d := _dir("files")
+	var game := d.path_join("adventure.zip")
+	_ok(PcBoot._zip(game, "monkey.scummvm", "monkey") and PcBoot.is_scummvm(game), "files/ScummVM marker in a zipped game")
+	var dos := d.path_join("dos.zip")
+	_ok(PcBoot._zip(dos, "START.BAT", "dir") and not PcBoot.is_scummvm(dos), "files/ordinary DOS archive stays on the PC core")
 	_ok(not PcBoot.is_boot_image(d.path_join("none.vhd")), "files/a missing file is no system")
 	_file(d.path_join("tiny.vhd"), 1024)
 	_ok(not PcBoot.is_boot_image(d.path_join("tiny.vhd")), "files/a 1 KiB file is no system (the core lists 7 MiB and up)")

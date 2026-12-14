@@ -12,7 +12,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_systems_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 47
+const EXPECTED_CASES := 55
 
 const WIN := ["win", "win3x", "win9x"]
 
@@ -54,6 +54,10 @@ func _group_ids() -> void:
 # ── media/ ────────────────────────────────────────────────────────────────────
 
 func _group_media() -> void:
+	for sid: String in SystemIds.PC_MEDIA:
+		_eq(SystemIds.hardware_id(sid), "dos", "media/%s uses PC hardware" % sid)
+	for sid: String in WIN:
+		_eq(MediaForm.kind_for(sid, "boot.flp"), MediaForm.KIND_FLOPPY, "media/%s floppy image" % sid)
 	_ok(MediaDimensions.uses_floppy("win3x"), "media/Windows 3.x spawns a floppy")
 	_ok(not MediaDimensions.is_disc_system("win3x"), "media/Windows 3.x is not a disc")
 	_ok(not MediaDimensions.uses_floppy_525("win3x"), "media/and it is the 3.5-inch one")
