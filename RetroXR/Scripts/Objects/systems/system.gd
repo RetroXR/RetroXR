@@ -2135,7 +2135,7 @@ func power_on() -> void:
 			"os":
 				print("[RetroSystem] %s: the operating system on the hard disk boots (media: %s)" % [name, rom_path.get_file() if not rom_path.is_empty() else "none"])
 				rom_path = str(pc_plan["content"])
-				# An operating system AND a game archive in a drive: the startup menu asks (it comes with the POST, which is not typed twice).
+				# An operating system AND a game in a drive: the startup menu asks (it comes with the POST, which is not typed twice).
 				if _model.has_method("startup_items") and not (_model.call("startup_items") as Array).is_empty():
 					if not await _run_pre_core_screen():
 						return
@@ -3998,13 +3998,19 @@ func _pc_boot_media(found: String) -> String:
 	return found
 
 
+## A ScummVM target is a boot choice, never a DOSBox disk image.
+func _dosbox_drive_path(unit: String) -> String:
+	var path := _pc_medium_path(unit)
+	return "" if PcBoot.is_scummvm(path) else path
+
+
 ## The power-on: the media not booted from go into their drives' slots.
 func _attach_pc_drives() -> void:
 	if not drive_slots_active():
 		return
 	var paths := {}
 	for unit in PcDrives.UNITS:
-		paths[unit] = _pc_medium_path(unit)
+		paths[unit] = _dosbox_drive_path(unit)
 	# On an OS boot rom_path is our stub, which no drive holds: both media go into slots.
 	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.start(paths, rom_path, _drive_core())
@@ -4017,7 +4023,7 @@ func _attach_pc_drives() -> void:
 func pc_drive_changed(unit: String) -> void:
 	if not drive_slots_active() or NetworkManager.is_event_applying():
 		return
-	var path := _pc_medium_path(unit)
+	var path := _dosbox_drive_path(unit)
 	_pc_drives.stage_dir = _floppy_stage_dir()
 	_pc_drives.change(unit, path, _drive_core())
 	_toast_missing_medium(path)

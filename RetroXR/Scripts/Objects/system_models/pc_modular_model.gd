@@ -1061,16 +1061,20 @@ func begin_startup(media_paths: Array) -> void:
 	boot_choice = ""
 
 
-## The startup menu's items ({"label", "choice"}: the path of an archive, or PcBoot.CHOICE_OS), [] when nothing is asked. The
+## The startup menu's items ({"label", "choice"}: the path of a game, or PcBoot.CHOICE_OS), [] when nothing is asked. The
 ## last is "Start computer normally", which a timeout takes.
 func startup_items() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var disk := os_disk()
-	if startup_media.any(PcBoot.is_scummvm) or disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
+	if disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
 		return out
-	var games := PcBoot.archives(startup_media)
+	var games := PcBoot.games(startup_media)
 	for path in games:
 		var label := "Start .%s game" % path.get_extension().to_lower() if games.size() == 1 else "Start %s" % path.get_file().get_basename()
+		if PcBoot.is_scummvm(path):
+			label = "Start ScummVM: %s" % path.get_file().get_basename()
+		elif games.size() > 1 and games.any(PcBoot.is_scummvm):
+			label = "Start %s: %s" % [path.get_extension().to_upper(), path.get_file().get_basename()]
 		out.append({"label": label.left(50), "choice": path})
 	out.append({"label": "Start computer normally", "choice": PcBoot.CHOICE_OS})
 	return out
@@ -1078,7 +1082,9 @@ func startup_items() -> Array[Dictionary]:
 
 ## What the menu says above its items.
 func startup_intro() -> Array[String]:
-	var games := PcBoot.archives(startup_media)
+	var games := PcBoot.games(startup_media)
+	if games.any(PcBoot.is_scummvm):
+		return ["Choose a game or start the installed operating system."]
 	if games.size() == 1:
 		return ["You have both a .%s game inserted and an OS Disk" % games[0].get_extension().to_lower()]
 	return ["You have %d game archives inserted and an OS Disk" % games.size()]

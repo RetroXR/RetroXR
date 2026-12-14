@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_boot_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 133
+const EXPECTED_CASES := 147
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_boot_tests"
@@ -99,7 +99,7 @@ func _machine(preset: String) -> RetroSystem:
 # ── plan/ ─────────────────────────────────────────────────────────────────────
 
 func _group_plan() -> void:
-	_eq(PcBoot.plan("installed", "/r/Game/monkey.SCUMMVM").kind, PcBoot.KIND_MEDIA, "plan/ScummVM marker boots directly even with an OS")
+	_eq(PcBoot.plan("", "/r/Game/monkey.SCUMMVM").kind, PcBoot.KIND_MEDIA, "plan/ScummVM boots directly without an OS")
 	_eq(PcBoot.plan("3f9a12cd", "")["kind"], PcBoot.KIND_OS, "plan/a disk with a system boots it with nothing in the drive")
 	_eq(PcBoot.plan("3f9a12cd", "/r/Win98.iso")["kind"], PcBoot.KIND_OS, "plan/and with a media in the drive too: the system wins")
 	_eq(PcBoot.plan("3f9a12cd", "/r/Win98.iso")["disk"], "3f9a12cd", "plan/the plan names the disk")
@@ -488,7 +488,7 @@ func _group_menu() -> void:
 	DOSZ2 = d.path_join("Prince of Persia.dosz")
 	_file(DOSZ, 1)
 	_file(DOSZ2, 1)
-	_eq(PcBoot.archives(["", "/r/a.iso", DOSZ, DOSZ, "/r/b.ZIP"]), [DOSZ, "/r/b.ZIP"] as Array[String], "menu/the archives in the drives, each once, in order")
+	_eq(PcBoot.games(["", "/r/a.iso", DOSZ, DOSZ, "/r/b.ZIP"]), [DOSZ, "/r/b.ZIP"] as Array[String], "menu/the archives in the drives, each once, in order")
 	_ok(PcBoot.needs_choice("3f9a12cd", ["", DOSZ]), "menu/a system on disk and a .dosz in a drive ask")
 	_ok(not PcBoot.needs_choice("", ["", DOSZ]), "menu/no system on disk: nothing to ask, the game boots as it always did")
 	_ok(not PcBoot.needs_choice("3f9a12cd", ["/r/Win98.iso", "/r/boot.img"]), "menu/a disc or a floppy image is not a game archive")
@@ -513,6 +513,31 @@ func _group_menu() -> void:
 	items = model.startup_items()
 	_eq(items.size(), 3, "menu/two games: each its own item and the computer")
 	_eq(str(items[1]["label"]), "Start Prince of Persia", "menu/by the game's title")
+	var marker := d.path_join("monkey.scummvm")
+	_file(marker, 1)
+	model.begin_startup([marker, ""])
+	items = model.startup_items()
+	_eq(items.map(func(item: Dictionary): return item.choice), [marker, PcBoot.CHOICE_OS], "menu/ScummVM and normal boot")
+	_ok(items[0].label.contains("ScummVM"), "menu/the adventure identifies its engine")
+	model.begin_startup([marker, DOSZ])
+	items = model.startup_items()
+	_eq(items.map(func(item: Dictionary): return item.choice), [marker, DOSZ, PcBoot.CHOICE_OS], "menu/all three boot choices")
+	_ok(items[1].label.contains("DOSZ"), "menu/the DOSZ is identified too")
+	pc.core_name = "dosbox_pure"
+	pc.scummvm_core_name = "scummvm"
+	var disc := preload("res://Scenes/Objects/media/disc.tscn").instantiate() as RetroDisc
+	disc.systemid = "scummvm"
+	disc.rom_path = marker
+	add_child(disc)
+	_spawned.append(disc)
+	pc.restore_cartridge(disc)
+	_ok(pc._dosbox_drive_path(PcDrives.CD).is_empty(), "menu/DOSBox never mounts a ScummVM marker")
+	for key in [49, 50, 51]:
+		await _run_menu(pc, func(sys: RetroSystem) -> void: sys._core_key(key, true))
+		_eq(pc.rom_path, [marker, DOSZ, model.stub_override][key - 49], "menu/key %d starts the requested content" % key)
+		_eq(pc.resolve_core_name(), "scummvm" if key == 49 else "dosbox_pure", "menu/key %d selects its core" % key)
+		_eq(pc.pc_game_boot, key != 51, "menu/key %d stages disks only for normal boot" % key)
+		pc.power_off()
 	model.begin_startup(["/r/Win98.iso", ""])
 	_ok(model.startup_items().is_empty(), "menu/a disc asks nothing")
 	var plain := await _machine("dos")

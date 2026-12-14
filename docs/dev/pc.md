@@ -16,8 +16,9 @@ disk can already have an ID, so `PcDiskStorage.has_image` checks the VHD and the
 manifest. A room unload skips this deletion policy. Loose spare parts are unaffected.
 
 RomLibrary already selects the target marker inside a ScummVM folder. PcBoot recognizes that marker
-from the core database. For ZIP files it uses `RomCompat.evaluate` to check the archive for a marker. It starts the ScummVM core directly, even with an installed OS. Other media
-follow the PC boot rules below. The System tab stores separate choices in `core_name` and
+from the core database. For ZIP files it uses `RomCompat.evaluate` to check the archive for a marker. With an installed OS,
+the BIOS lists the adventure alongside DOS games and normal boot. Only choosing the adventure starts
+ScummVM. DOSBox never mounts a ScummVM target as a disk image. The System tab stores separate choices in `core_name` and
 `scummvm_core_name`. Options uses each core’s own settings file and sends live changes only to the
 running core. Debug shows both selections and the active core’s runtime data.
 
@@ -464,30 +465,26 @@ copy in `<core temp>/RetroXR Floppies/` (never one of the player's files; refres
 says so when an archive is put in the floppy drive. `pc_modular_tests floppy/`. NOT verified: a floppy read from inside a booted Windows 98
 (the suite checks what the core is given, not what the guest sees); try an `.img` first.
 
-## The startup menu: an OS disk AND a .dosz (2026-12-11)
+## The startup menu for an installed OS and games
 
-A `.dosz`/`.zip` is a DOS game, never a disk Windows can read (previous section). A PC with an operating system on a seated disk and
-such an archive in a drive asks how to start (`PcBoot.needs_choice`, `RetroSystemModelPCModular.startup_items`), on a screen of the same
-`PreCoreScreen` as the POST, after the POST's lines (`PreCoreScreen.start_menu`):
+After POST the BIOS lists each game once, in drive order. A ScummVM marker or ZIP containing one
+uses the same selection mechanism as a DOSZ game (`PcBoot.games`, `RetroSystemModelPCModular.startup_items`).
+For example, with a ScummVM CD and a DOSZ floppy inserted the menu offers these choices.
 
 ```
-RetroXR Startup Menu
-====================================
-You have both a .dosz game inserted and an OS Disk
-What do you want to do?
-   1. Start .dosz game
-   2. Start computer normally
-Enter a choice: 2
+1. Start ScummVM: monkey
+2. Start DOSZ: Commander Keen
+3. Start computer normally
 ```
 
-- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several archives: one item per game (its title), "Start computer normally"
+- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several games: one item per game (its title), "Start computer normally"
   last, at most nine (picked by number). A disc or a floppy image asks nothing; nor does a PC with no system on its disk (the game
   boots as the consolized PC always did, `PcBoot.plan` ignores the choice then).
 - **Answered on the machine's own keyboard** (`RetroSystem._core_key` gives the keys to the menu while it is up and not to a core: a
   number, the keypad's, Up/Down, Enter, so a hand pressing the caps works and so does a captured desktop keyboard) and by `ui_up`/
   `ui_down`/`ui_accept` (a pad). A headset's virtual keyboard is OWED.
 - **The answer is not remembered.** `boot_choice` is reset by `begin_startup` at every power-on.
-- **A game chosen** = `rom_path` is the archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
+- **A game chosen** = `rom_path` is the selected marker or archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
   left alone for the run (`RetroSystem.pc_game_boot`: `PcDiskStorage.stage_for_run` stages nothing). The menu runs where the OS plan is
   made (before the verdict), and the POST is not typed twice (`post_shown`). Netplay: a game archive is the content as it was in the
   original version; an OS boot keeps the behaviour it had (not decided).
