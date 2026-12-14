@@ -139,8 +139,10 @@ func _registry() -> void:
 		"registry/the card offers none of the tower's leads, no keyboard, no PC mouse", str(card))
 	_ok(card.has("c1351_mouse") and _card("c64").has("c1351_mouse") and not _card("vic20").has("c1351_mouse"),
 		"registry/the 1351 mouse is on the 128's card and the 64's", str(card))
-	# The systems tab names each by its full name, never the cores' bare "128" / "C128".
+	# The systems tab names each by its core's systemname (libretro-core-info: ep128emu's and
+	# x128's, set to the full names), never a bare "128" / "C128".
 	var cdb := CoreInfoDatabase.new()
+	cdb.load_from_project()
 	_ok(cdb._base_systemname(SYS) == "Commodore 128" and cdb._base_systemname("ep128") == "Enterprise 128",
 		"registry/the tab says Commodore 128 and Enterprise 128",
 		"%s / %s" % [cdb._base_systemname(SYS), cdb._base_systemname("ep128")])

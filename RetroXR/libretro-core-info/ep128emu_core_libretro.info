@@ -30,7 +30,7 @@ display_version = "v1.2.10"
 manufacturer = "Enterprise"
 
 # Name of the system that the core targets (optional):
-systemname = "128"
+systemname = "Enterprise 128"
 
 # ID of the primary platform the core uses. Use other core info files as guidance if possible.
 # If blank or not used, a standard core platform will be used (optional):

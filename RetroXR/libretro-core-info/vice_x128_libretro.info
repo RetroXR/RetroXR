@@ -10,7 +10,7 @@ display_version = "3.10"
 
 # Hardware Information
 manufacturer = "Commodore"
-systemname = "C128"
+systemname = "Commodore 128"
 systemid = "commodore_c128"
 
 # Libretro Features
