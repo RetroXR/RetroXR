@@ -493,6 +493,7 @@ const BED_WOODEN_SCENE       := "res://Scenes/Objects/furniture/bed_wooden.tscn"
 const BED_RACECAR_SCENE      := "res://Scenes/Objects/furniture/bed_racecar.tscn"
 const RETRO_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/retro_mouse.tscn"
 const SNES_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/snes_mouse.tscn"
+const C1351_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
 const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
@@ -2236,7 +2237,7 @@ const _KIND_SCENES := {
 	"nes_four_score": [NES_FOUR_SCORE_SCENE], "famicom_four_players_adaptor": [FAMICOM_FOUR_PLAYERS_SCENE],
 	"nes_satellite": [NES_SATELLITE_SCENE], "ps_multitap": [PS_MULTITAP_SCENE],
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
-	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE],
+	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
@@ -4216,6 +4217,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		# first would save the SNES mouse as the primitive one and hand the
 		# player a grey box back.
 		obj_type = "snes_mouse"
+	elif node is C1351Mouse:
+		# Before the RetroMouse arm too, for the SNES mouse's reason.
+		obj_type = "c1351_mouse"
 	elif node is RetroMouse:
 		obj_type = "retro_mouse"
 	elif node is RetroKeyboard:
@@ -4948,6 +4952,7 @@ const _LOAD_KINDS := {
 	"nes_satellite_receiver": &"_load_satellite_receiver",
 	"retro_mouse": &"_load_retro_mouse",
 	"snes_mouse": &"_load_snes_mouse",
+	"c1351_mouse": &"_load_c1351_mouse",
 	"pad_receiver": &"_load_pad_receiver",
 	"keyboard_receiver": &"_load_keyboard_receiver",
 	"mouse_receiver": &"_load_mouse_receiver",
@@ -5175,6 +5180,13 @@ func _load_snes_mouse(data: Dictionary) -> Node3D:
 	snes.sensitivity = data.get("sensitivity", 2400.0)
 	snes.stick_distance = data.get("stick_distance", 0.035)
 	return snes
+
+
+func _load_c1351_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(C1351_MOUSE_SCENE).instantiate() as C1351Mouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
 
 
 func _load_pad_receiver(data: Dictionary) -> Node3D:

@@ -271,6 +271,14 @@ static func _shipped() -> Dictionary:
 			"fits": ["c64_wedge", "vic20_wedge"], "dc_plug": "c64_power_plug", "plug_mm": [17.0, 17.0, 34.0],
 			"source": "commodore/c64/psu",
 			"variants": {"usa": _inline([92.0, 77.2, 161.6], [0.0, 33.1, 80.8], [0.0, 33.1, -80.8])}},
+		# The Commodore 128's brick, its mains cord fixed, its DC lead ending in the square
+		# 5-pin DIN that goes into the computer's right side (commodore/c128/psu: the body
+		# 104.8 x 83.0 x 190.4, the DC lead leaving its front right, the mains cord its back).
+		# Fits the game's primitive C128 only: xenu.c128 brings its own model of it.
+		"c128_power_supply": {"label": "Commodore 128 Power Supply", "cord": Color8(28, 26, 24),
+			"fits": ["c128_flat"], "dc_plug": "c128_power_plug", "plug_mm": [15.0, 15.0, 36.0],
+			"source": "commodore/c128/psu",
+			"variants": {"usa": _inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6])}},
 	}
 	return _rows_cache
 

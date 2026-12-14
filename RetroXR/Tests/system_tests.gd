@@ -1801,7 +1801,8 @@ func _test_bios_boot_table() -> void:
 		"table/but not on pcee2, which refuses a no-content start")
 	# The C64 and the VIC-20 start to BASIC with nothing in them (measured), and
 	# their ROMs are in VICE, so no file gates it.
-	for pair: Array in [["vice_x64sc", "c64"], ["vice_xvic", "vic20"]]:
+	# The C128's row is the 64's on x128, not measured (no x128 core on the probe machine).
+	for pair: Array in [["vice_x64sc", "c64"], ["vice_xvic", "vic20"], ["vice_x128", "commodore_c128"]]:
 		_ok(BiosBoot.boots_with_no_content(pair[0], pair[1]),
 			"table/a %s on %s starts with nothing in it" % [pair[1], pair[0]])
 		_ok(BiosBoot.boot_rom_present(pair[0], pair[1]),
@@ -1815,7 +1816,7 @@ func _test_bios_boot_table() -> void:
 			"table/nor fingerprints a firmware file")
 	_ok(not BiosBoot.can_boot_empty("vice_x64", "c64"),
 		"table/unmeasured plain x64 keeps saying no game")
-	for sys_id: String in ["c64", "vic20"]:
+	for sys_id: String in ["c64", "vic20", "commodore_c128"]:
 		_ok(BiosBoot.can_boot_empty(CoreRecommendations.core_for(sys_id), sys_id),
 			"table/the %s's recommended core is the one measured" % sys_id)
 	_eq(BiosBoot.empty_media_file("cue").get_file(), "no_disc.cue",

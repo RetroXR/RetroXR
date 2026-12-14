@@ -378,6 +378,10 @@ const RECOMMENDED := {
 		"core": "vice_xvic",
 		"why":  "The VICE build for the VIC-20, and the only VIC-20 core here",
 	},
+	"commodore_c128": {
+		"core": "vice_x128",
+		"why":  "The VICE build for the C128 (its MMU, the 80-column VDC, the Z80), and the only C128 core here",
+	},
 	"c64": {
 		"core": "vice_x64sc",
 		"why":  "The cycle-accurate VICE build; plain x64 trades that accuracy for speed neither platform needs",

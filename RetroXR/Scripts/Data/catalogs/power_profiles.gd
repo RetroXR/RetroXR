@@ -70,6 +70,8 @@ const _ROWS := {
 	"c64_wedge":  {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
 	# The VIC-20 CR's wedge: the same 7-pin DIN and the same supply.
 	"vic20_wedge": {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
+	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
+	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# An arcade cabinet: a C14 inlet on its back, the kettle lead apart (SystemPower).
 	"arcade":     {"inlet": "c14"},
 	"daphne":     {"inlet": "c14"},
@@ -132,6 +134,10 @@ const _ROWS := {
 	# Power Cord going in. Off, the 64 runs without it (ExpansionPower.dead_unit).
 	"c1541":                    {"inlet": "c14"},
 	"vic20_1541":               {"inlet": "c14"},
+	# The C128's drives: the 1571's supply is inside it (a C14 inlet on its back), and the
+	# 1541 on a 128 is the 64's. The 1581's brick is not drawn: it runs without one.
+	"c128_1571":                {"inlet": "c14"},
+	"c128_1541":                {"inlet": "c14"},
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.
 	"sega_cd":                  {"inlet": "dc", "takes": "5.5x2.1", "brick": "sega_mk1602_adapter"},
 	# The Disk System's drive: its HVC-025 (plug UNVERIFIED) or six C cells, in a bay

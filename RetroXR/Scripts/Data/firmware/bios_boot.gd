@@ -370,6 +370,16 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to BASIC with nothing in it, ready to LOAD from a tape or disk",
 	},
+	# The C128 on x128, as the 64's: its ROMs are built into VICE (the core's .info lists
+	# only the optional JiffyDOS kernals), and it takes the null game (supports_no_game).
+	# UNMEASURED: no x128 core was on this machine to run commodore_basic_probe with;
+	# the row is the 64's on the same VICE port.
+	"vice_x128/commodore_c128": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC 7.0 with nothing in it, ready to LOAD from a tape or disk",
+	},
 }
 
 

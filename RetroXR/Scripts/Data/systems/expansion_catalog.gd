@@ -346,6 +346,10 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/c64_datasette.gd"),
 	preload("res://Scripts/Data/systems/expansions/vic20_1541.gd"),
 	preload("res://Scripts/Data/systems/expansions/vic20_datasette.gd"),
+	preload("res://Scripts/Data/systems/expansions/c128_1571.gd"),
+	preload("res://Scripts/Data/systems/expansions/c128_1581.gd"),
+	preload("res://Scripts/Data/systems/expansions/c128_1541.gd"),
+	preload("res://Scripts/Data/systems/expansions/c128_datasette.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -364,6 +368,7 @@ const _ORDER: Array = [
 	"dreamcast_modem", "dreamcast_broadband_adapter",
 	"c1541", "c64_datasette",
 	"vic20_1541", "vic20_datasette",
+	"c128_1571", "c128_1581", "c128_1541", "c128_datasette",
 ]
 
 
@@ -460,6 +465,10 @@ const FIELDS := {
 	"hosts": [],
 	"media": "",
 	"passes": [],
+	# Other systems' media its bay takes as its own (a C128 drive and the 64's disks):
+	# unlike `passes`, they are the console's game on the console's core, and no unit
+	# of those systems nests in it.
+	"also_media": [],
 	"mount": MOUNT_BELOW,
 	"size": Vector3(0.3, 0.08, 0.25),
 	"lid": false,

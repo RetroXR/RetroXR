@@ -1435,6 +1435,9 @@ func _accepts_media(obj: Node3D) -> bool:
 		return false
 	if mid.is_empty() or mid == media:
 		return true
+	# Another system's media the bay takes as its own (a C128 drive, the 64's disks).
+	if (ExpansionCatalog.field_of(expansion_id, "also_media") as Array).has(mid):
+		return true
 	# A cartridge the unit passes through to the console (a Genesis game in a 32X).
 	if ExpansionCatalog.passes_of(expansion_id).has(mid):
 		return true

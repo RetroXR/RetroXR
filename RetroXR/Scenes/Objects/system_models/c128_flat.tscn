@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/c128_flat_model.gd" id="1_c128"]
+
+; The flat Commodore 128 in primitives: everything is built by the script
+; (RetroSystemModelC128Flat, the C64 wedge's behavior with the 128's own body), in
+; RetroXR-models' commodore/c128/console frame.
+
+[node name="C128FlatModel" type="Node3D"]
+script = ExtResource("1_c128")

@@ -681,6 +681,9 @@ func sync_platform(systemid: String, platform_id: int, full: bool = false) -> bo
 	var args := {
 		"systemid": systemid,
 		"platform_id": platform_id,
+		# A system filled from another's platform by a name tag (the C128's from the
+		# server's c64 platform): RommPlatforms.belongs_in keeps its rows only.
+		"route_from": routed_from(systemid, platform_id, config.cached_platforms),
 		"full": full,
 		"base_url": config.base_url,
 		"headers": config.auth_headers(),
@@ -842,6 +845,10 @@ func _sync_worker(args: Dictionary) -> void:
 	var removed := drop_ghosts(merged, ghosts,
 		RommCacheManifest.rom_ids_on_disk(systemid))
 
+	# Rows that are another system's (a C128 title on a c64 platform) or no game at all.
+	var strays := drop_unbelonging(merged, systemid, str(args.get("route_from", "")))
+	if strays > 0:
+		print("[RommCatalog] %s: %d rows left out (another system's, or not games)" % [systemid, strays])
 	var rows := _rows_from_lines(merged)
 
 	var written := _write_index(dir, rows, systemid)
@@ -863,6 +870,41 @@ func _sync_worker(args: Dictionary) -> void:
 	}, "\t"))
 
 	_finish.call_deferred(systemid, true, added, removed, "")
+
+
+## The platform system `systemid` is filled from when its entry in `platforms` (the
+## server's platforms by systemid, RommPlatforms.collapse_by_systemid's, as the config
+## caches them) is a route's source platform (`routed_from`) with this id, else "".
+## A platform id that is the route source's own platform is a route too, whatever the
+## system's entry says (a list cached before the route existed).
+static func routed_from(systemid: String, platform_id: int, platforms: Dictionary) -> String:
+	var source := RommPlatforms.route_source_of(systemid)
+	if source.is_empty():
+		return ""
+	var own: Variant = platforms.get(source)
+	if own is Dictionary and int((own as Dictionary).get("id", -1)) == platform_id:
+		return source
+	var p: Variant = platforms.get(systemid)
+	if not (p is Dictionary) or int((p as Dictionary).get("id", -1)) != platform_id:
+		return ""
+	return str((p as Dictionary).get("routed_from", ""))
+
+
+## Take the rows out of an id -> line map that are not `systemid`'s
+## (RommPlatforms.belongs_in), and report how many went.
+static func drop_unbelonging(lines: Dictionary, systemid: String, route_from: String) -> int:
+	if route_from.is_empty() and not RommPlatforms.NAME_TAG_ROUTES.has(systemid) \
+			and not MediaForm.EXTENSIONS.has(systemid):
+		return 0
+	var gone: Array = []
+	for id: Variant in lines:
+		var parsed: Variant = JSON.parse_string(str(lines[id]))
+		var fs_name := str((parsed as Dictionary).get("fs_name", "")) if parsed is Dictionary else ""
+		if not fs_name.is_empty() and not RommPlatforms.belongs_in(systemid, route_from, fs_name):
+			gone.append(id)
+	for id: Variant in gone:
+		lines.erase(id)
+	return gone.size()
 
 
 ## Take the ghost ids out of an id -> line map, and report how many went.

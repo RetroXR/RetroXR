@@ -451,6 +451,8 @@ const _MEDIA_COMPAT: Dictionary = {
 	"ngpc": ["ngp"],
 	"wonderswancolor": ["wonderswan"],
 	"wii": ["gc"],
+	# The C128 runs the 64's software in its C64 mode (ForcedCoreOptions.vice_go64).
+	"commodore_c128": ["c64"],
 }
 
 # RETRO_DEVICE_* types relevant to port routing (libretro.h).
@@ -3194,6 +3196,8 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.all(core, systemid, rom_path, _expansions.hardware_ids(),
 		card_family(), _seated_cards(), _expansion_launch.host_media_path()), true)
 	out.merge(ForcedCoreOptions.lightgun(core, _has_lightgun()), true)
+	out.merge(ForcedCoreOptions.vice_mouse(core, c1351_port()), true)
+	out.merge(ForcedCoreOptions.vice_go64(core, _media_systemid()), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
@@ -3202,6 +3206,34 @@ func all_forced_options(core: String) -> Dictionary:
 	for storage: ConsoleStorage in _storages:
 		out.merge(storage.forced_options_for(core), true)
 	return out
+
+
+## The port a Commodore 1351 mouse is plugged into (ForcedCoreOptions.vice_mouse), from 0,
+## or -1.
+func c1351_port() -> int:
+	if _ports == null:
+		return -1
+	for i in _ports.controllers.size():
+		if _ports.controllers[i] is C1351Mouse:
+			return i
+	return -1
+
+
+## Tell a RUNNING VICE that a 1351 went into a CONTROL PORT or came out of it (C1351Mouse
+## calls it on both). Pulled, the port is given back its joystick ("1", the core's default)
+## if the mouse was what this machine had pinned.
+func refresh_vice_mouse_option() -> void:
+	if not is_powered_on:
+		return
+	var core := _resolve_core()
+	if not ForcedCoreOptions.VICE_MOUSE_CORES.has(core):
+		return
+	var opts := ForcedCoreOptions.vice_mouse(core, c1351_port())
+	if opts.is_empty() and str(_options_values.get("vice_joyport_type", "")) == "3":
+		opts = {"vice_joyport_type": "1"}
+	for key: String in opts:
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
 
 
 ## Whether any port holds a light gun (a cabinet's own, or one plugged in).

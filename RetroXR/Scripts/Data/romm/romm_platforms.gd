@@ -293,6 +293,57 @@ static func systemid_for(platform: Dictionary, overrides: Dictionary = {}) -> St
 	return ""
 
 
+## Files on one system's platform that are another system's, told by a tag in their
+## name: platform systemid -> [[tag, systemid], ...], the tag matched case-blind in the
+## file name. No-Intro files the Commodore 128's own software under the 64 ("Commodore
+## C64/128/MAX") and tags it "(C128)", "(C128-Program)", "(C128-GEOS)": it does not run
+## on a 64, so it goes to the C128's library (and a server with no c128 platform still
+## fills one from its c64 platform, collapse_by_systemid). A real c128 platform is the
+## C128's as it was, every file on it.
+const NAME_TAG_ROUTES := {
+	"c64": [["(C128", "commodore_c128"]],
+}
+
+## Archive and playlist extensions a library row is never refused for.
+const _CONTAINER_EXTS: Array[String] = ["zip", "7z", "m3u"]
+
+
+## Which system a file on a platform of `platform_systemid` belongs to: a route's when
+## its name carries the tag, else the platform's own.
+static func routed_systemid(platform_systemid: String, file_name: String) -> String:
+	var lower := file_name.to_lower()
+	for route: Array in NAME_TAG_ROUTES.get(platform_systemid, []):
+		if lower.contains(str(route[0]).to_lower()):
+			return str(route[1])
+	return platform_systemid
+
+
+## The platform system a route fills `systemid` from, or "".
+static func route_source_of(systemid: String) -> String:
+	for source: String in NAME_TAG_ROUTES:
+		for route: Array in NAME_TAG_ROUTES[source]:
+			if str(route[1]) == systemid:
+				return source
+	return ""
+
+
+## Whether a RomM file belongs in `systemid`'s library, synced from a platform of
+## `route_from` ("" when the platform is the system's own). Routing: a file tagged
+## for another system leaves its platform's library and goes to that one. And on a
+## system whose media MediaForm knows by extension (the Commodores), a file with no
+## kind there is not a game: the VIC-20's ROM chips (.ue1, .ud7: "Commodore VIC-20 -
+## 901486-01 (USA).ue1") sit on the same platform.
+static func belongs_in(systemid: String, route_from: String, file_name: String) -> bool:
+	var source := route_from if not route_from.is_empty() else systemid
+	if routed_systemid(source, file_name) != systemid:
+		return false
+	if MediaForm.EXTENSIONS.has(systemid):
+		var ext := file_name.get_extension().to_lower()
+		if not ext.is_empty() and not _CONTAINER_EXTS.has(ext) and MediaForm.row_kind(systemid, ext).is_empty():
+			return false
+	return true
+
+
 ## Display name for a platform, preferring RomM's own resolved label.
 static func display_name(platform: Dictionary) -> String:
 	for key: String in ["display_name", "custom_name", "name", "slug"]:
@@ -355,4 +406,18 @@ static func collapse_by_systemid(mapped: Array) -> Dictionary:
 			shadowed.append(prev)
 		else:
 			shadowed.append(p)
+	# A system a route fills (NAME_TAG_ROUTES) and the server has no platform for
+	# reads its source's platform, its rows the ones tagged for it. Marked
+	# `routed_from`, which RommCatalog.sync_platform filters by.
+	for source: String in NAME_TAG_ROUTES:
+		if not platforms.has(source):
+			continue
+		for route: Array in NAME_TAG_ROUTES[source]:
+			var target := str(route[1])
+			if platforms.has(target):
+				continue
+			var donor := (platforms[source] as Dictionary).duplicate()
+			donor["systemid"] = target
+			donor["routed_from"] = source
+			platforms[target] = donor
 	return {"platforms": platforms, "shadowed": shadowed}

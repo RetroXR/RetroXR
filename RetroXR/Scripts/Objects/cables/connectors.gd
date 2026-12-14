@@ -38,6 +38,11 @@ const LABELS := {
 	"c64_power_plug": "a Commodore power plug (7-pin DIN)",
 	"c64_av_plug": "a Commodore 64 A/V plug (8-pin DIN)",
 	"vic20_av_plug": "a VIC-20 A/V plug (5-pin DIN)",
+	# The Commodore 128's own (mods: xenu.c128): its supply's square 5-pin DIN, its 8-pin
+	# VIDEO DIN (the 64's plug in a socket of its own) and its RGBI DE-9.
+	"c128_power_plug": "a Commodore 128 power plug (square 5-pin DIN)",
+	"c128_av_plug": "a Commodore 128 video plug (8-pin DIN)",
+	"c128_rgbi_plug": "an RGBI plug (DE-9)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
@@ -266,6 +271,8 @@ const CONTROLLER_PORTS := {
 	"c64": "de9_controller",
 	# The VIC-20's one CONTROL PORT is the same Atari port (the 64 took it from the VIC).
 	"vic20": "de9_controller",
+	# The 128's two CONTROL PORTs are the 64's.
+	"commodore_c128": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and

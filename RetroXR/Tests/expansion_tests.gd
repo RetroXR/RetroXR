@@ -3798,6 +3798,33 @@ func _group_lead() -> void:
 			and not ExpansionCatalog.boot_for("vic20", ["vic20_datasette"]).is_empty()
 			and not ExpansionCatalog.boot_for("vic20", ["vic20_datasette", "vic20_1541"]).is_empty(),
 		"lead/the VIC-20 boots with either unit or both")
+	# The C128 takes its 1571 and 1581, the 64's 1541 and the Datasette on the same plugs
+	# (rows of its own); the 1581's disk is the 3.5-inch one.
+	var c128_units := ["c128_1571", "c128_1581", "c128_1541", "c128_datasette"]
+	_ok(Array(ExpansionCatalog.ids_for_host("commodore_c128")) == c128_units,
+		"lead/the C128 has a 1571, a 1581, a 1541 and a Datasette on cords", str(ExpansionCatalog.ids_for_host("commodore_c128")))
+	_ok(Array(ExpansionCatalog.lead_connectors_for_host("commodore_c128")) == ["cbm_serial", "cbm_cassette"],
+		"lead/a C128 grows a serial and a cassette socket", str(ExpansionCatalog.lead_connectors_for_host("commodore_c128")))
+	var c128_carded := true
+	var c128_boots := true
+	for id: String in c128_units:
+		c128_carded = c128_carded and _spawn_card_has("commodore_c128", id)
+		c128_boots = c128_boots and not ExpansionCatalog.boot_for("commodore_c128", [id]).is_empty()
+		if id != "c128_datasette":
+			c128_boots = c128_boots and ExpansionCatalog.boot_for("commodore_c128", [id, "c128_datasette"]).get("roms", []) \
+				== ["host", "expansion_media:" + id, "expansion_media:c128_datasette"]
+	_ok(c128_carded, "lead/all four are offered on the C128's card")
+	_ok(c128_boots, "lead/the C128 boots its cartridge, else the drive's disk, else the tape")
+	_ok(ExpansionCatalog.field_of("c128_1581", "media_kinds") == [MediaForm.KIND_FLOPPY]
+			and ExpansionCatalog.field_of("c128_1571", "media_kinds") == [MediaForm.KIND_FLOPPY_525]
+			and MediaForm.EXTENSIONS["commodore_c128"]["d81"] == MediaForm.KIND_FLOPPY
+			and MediaForm.EXTENSIONS["commodore_c128"]["d71"] == MediaForm.KIND_FLOPPY_525,
+		"lead/the 1581 takes the 3.5-inch disk (.d81), the 1571 the 5.25-inch (.d64, .d71)")
+	var c128_hold := true
+	for id: String in c128_units:
+		c128_hold = c128_hold and ExpansionCatalog.field_of(id, "unit_drive") == true \
+			and ExpansionCatalog.field_of(id, "swap_live") == true
+	_ok(c128_hold, "lead/each holds its media whatever boots, and takes a change while the machine runs")
 	# What does not boot stays in its unit's drive, through a disk-control slot of
 	# its own (c64_units_probe runs it with VICE); every other unit keeps the old way.
 	_ok(ExpansionCatalog.field_of("c1541", "unit_drive") == true
@@ -3975,6 +4002,12 @@ func _group_body() -> void:
 		"c1541": ["Body", "LeverPivot/Lever", "ActivityLED", "DiskAnchor", "Serial1Anchor", "PowerInletAnchor"],
 		"vic20_1541": ["Body", "LeverPivot/Lever", "FlapPivot/Flap", "ActivityLED", "DiskAnchor", "Serial1Anchor",
 			"PowerInletAnchor"],
+		"c128_1571": ["Body", "LeverPivot/Lever", "DriveLED", "PowerLED", "DiskAnchor", "Serial1Anchor", "Serial2Anchor",
+			"PowerInletAnchor", "PowerSwitchPivot/PowerSwitch"],
+		"c128_1581": ["Body", "EjectPivot/EjectButton", "DriveLED", "PowerLED", "DiskAnchor", "SerialAnchor",
+			"InterfaceAnchor", "PowerAnchor", "PowerSwitchPivot/PowerSwitch", "DeviceSwitch1Pivot/DeviceSwitch1"],
+		"c128_1541": ["Body", "LeverPivot/Lever", "ActivityLED", "DiskAnchor", "Serial1Anchor", "PowerInletAnchor"],
+		"c128_datasette": ["Body", "EjectButton", "LidPivot/Lid", "CassetteAnchor", "CableAnchor"],
 	}
 	for id: String in parts:
 		var kind := str(ExpansionCatalog.field_of(id, "body"))
@@ -4023,6 +4056,22 @@ func _group_body() -> void:
 	var shut_box := _box_in(drive, lever_mesh)
 	_ok(drive.lever_closed() and shut_box.position.y < disk_y - 0.02 and shut_box.end.y > disk_y,
 		"body/and turned shut it hangs down across the slot", str(shut_box))
+	await _clear()
+
+	# The 1571's lever turns as the 1541's; the 1581 has none, its EJECT button the press.
+	var d71 := await _unit("c128_1571")
+	var lever71 := d71.get_node("Shell/LeverPivot/Lever") as MeshInstance3D
+	var seat71 := (d71.global_transform.affine_inverse() * (d71.get_node("Shell/DiskAnchor") as Node3D).global_transform).origin.y
+	_ok(_box_in(d71, lever71).position.y > seat71 + 0.002, "body/the 1571's lever lies above the slot open")
+	d71.call("_turn_lever", true)
+	await _wait(20)
+	var shut71 := _box_in(d71, lever71)
+	_ok(d71.lever_closed() and shut71.position.y < seat71 - 0.02 and shut71.end.y > seat71,
+		"body/and turned shut it hangs down across the slot", str(shut71))
+	var d81 := await _unit("c128_1581")
+	_ok(d81.get("_lever") == null and d81.get_node_or_null("Shell/LeverPivot") == null
+			and d81.get_node_or_null("Shell/EjectPivot/EjectButton") != null,
+		"body/the 1581 has no lever, an EJECT button under its slot")
 	await _clear()
 
 	# The VIC-1541's door: open, a disk slides in under the bar and over the flap, from the

@@ -832,6 +832,22 @@ these empties (names in a row's fields, overridable by the shell):
 | `LeverPivot` (`lever_node`) | 1541 | turned `lever_closed_deg` (-90) about `lever_axis` (+Z) behind a disk |
 | `ActivityLED` (`led_node`) | 1541 | lit by the core's drive LED |
 
+The Commodore 128's are the same kind: `c128_1571` (its lamp `DriveLED`, the cord from
+`Serial1Anchor`, the lever as the 1541's), `c128_1581` (takes the 3.5-inch disk `floppy`;
+no lever, an `EjectButton` mesh under `EjectPivot` is its press; `DriveLED`, the cord from
+`SerialAnchor`), `c128_1541` and `c128_datasette` (the 64's), all on the C128's card. With
+no shell each wears a built body with these empties and the GLB's other names
+(`PowerLED`, `PowerSwitchPivot`, `PowerInletAnchor` ...).
+
+**The Commodore 1351 mouse** (`C1351Mouse`, spawn id `c1351_mouse`, on the C64's and the
+C128's cards) is a two-button `RetroMouse` for the DE-9 CONTROL PORT. Dress it as
+xenu.snesmouse dresses the SNES mouse: `api.dress(&"C1351Mouse", key, cb)` (or
+`on_node_added`), replace `MouseVisual/Model` with your shell (its feet on y 0, the cord
+leaving along -Z), move `MouseVisual/CableAttachPoint` to the shell's `CordExit`, set
+`plug_mesh_path` and size `CollisionShape3D`; meshes named `LeftButton` and `RightButton`
+anywhere under `MouseVisual` sink when pressed. Plugged in, the machine tells VICE a 1351 is
+in that port (`vice_joyport_type` 3, `vice_joyport`).
+
 `lead_length`, `lead_plug_model` (a GLB on the plug, with `lead_plug_transform`
 in the plug's frame: in along +Z, cord out along -Z, key +Y; a `CordExit` empty
 in it is where the cord leaves) and the names above are shell fields of

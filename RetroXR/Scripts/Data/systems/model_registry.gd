@@ -50,12 +50,12 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64 and the VIC-20: each has its own wedge (c64_wedge, vic20_wedge), and
-## the tower is not offered for them. A room saved with a tower for one becomes its
-## wedge (RETIRED_ON).
+## Not the C64, the VIC-20 and the C128: each has its own body (c64_wedge,
+## vic20_wedge, c128_flat), and the tower is not offered for them. A room saved with
+## a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
 	"apple2", "atari800", "atarist", "amiga",
-	"commodore_c128", "amstradcpc", "dos", "msx",
+	"amstradcpc", "dos", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
@@ -135,6 +135,12 @@ const _ROWS: Dictionary = {
 	# breadbin replaces it.
 	"vic20_wedge":          {"platform": "vic20", "label": "Commodore VIC-20", "yields": true,
 		"scene": _SCENES + "vic20_wedge.tscn"},
+	# The flat Commodore 128 (RetroSystemModelC128Flat) at the sizes of RetroXR-models'
+	# commodore/c128/console: its 92 keys, the expansion port, two control ports, the
+	# square 5-pin supply, the serial, cassette, video and RGBI sockets, RESET. Its only
+	# shipped model; xenu.c128's replaces it.
+	"c128_flat":            {"platform": "commodore_c128", "label": "Commodore 128", "yields": true,
+		"scene": _SCENES + "c128_flat.tscn"},
 
 	# --- handhelds ------------------------------------------------------------
 	# The "(primitive)" suffix is now redundant — these are the only models their
@@ -479,8 +485,8 @@ const RETIRED := {
 ## adopts that id, as for RETIRED.
 const RETIRED_ON := {
 	# 2026-12-10: the tower is no longer offered for the C64 and the VIC-20; each has
-	# its own wedge.
-	"pc_tower": ["c64", "vic20"],
+	# its own wedge. 2026-12-12: nor for the C128, which has its flat case (c128_flat).
+	"pc_tower": ["c64", "vic20", "commodore_c128"],
 }
 
 

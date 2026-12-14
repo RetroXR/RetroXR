@@ -750,3 +750,35 @@ list `host` (the cartridge in the C64's port), then `expansion_media:c1541`, the
 through `SystemTray.request_disk_op` (`RetroSystem._swap_unit_media_live`, row
 `swap_live`); with no disk control it waits for the next power-on and says so. The 1541's
 `access_led` is 0, unverified against vice_x64sc. Tests: `expansion_tests lead/`.
+
+The Commodore 128 (2026-12-12) has four lead units of its own (a unit row has one host):
+`c128_1571` (`cbm_serial`, `[floppy525]`, built body `c1571`, a turn lever, `DriveLED`,
+cord from `Serial1Anchor`), `c128_1581` (`cbm_serial`, `[floppy]`: the game's 3.5-inch
+kind, a .d81; built body `c1581`, no lever, its `EjectButton` under `EjectPivot` pressed
+`eject_travel` 2 mm), `c128_1541` (the 64's drive and body) and `c128_datasette` (the
+64's). `c128_1571.gd` holds the BOOT rows for every combination: `host`, then whichever
+drive is on the cord, then `expansion_media:c128_datasette`. No drive-type option is set:
+vice_x128 has none, and sets `Drive8Type` from each image it attaches
+(`autodetect_drivetype`: a .d71 is a 1571, a .d81 a 1581, a .g64 a 1541-II, a .d64 the
+machine's default, the 1571 on x128). The 1581's own brick is not drawn (no PowerProfiles
+row: the unit runs without power). Tests: `expansion_tests lead/` and `body/`,
+`c128_flat_tests`.
+
+The 64's software on the C128 (2026-12-12). A unit row may name `also_media`: other
+systems' media its bay takes as its own (`RetroExpansion._accepts_media`). The four C128
+units carry `"also_media": ["c64"]`, and `RetroSystem._MEDIA_COMPAT` lets the C128's own
+cartridge slot take the 64's carts. (`passes` is not used for this, because it would let a
+64 unit nest in a C128 one.) The core is still the host's, so a 64 title runs on
+vice_x128. `ForcedCoreOptions.vice_go64` sets `vice_c128_go64` to `enabled` when the game
+medium is a `c64` one (C64 mode at power on) and to `disabled` otherwise.
+
+RomM name-tag routing. `RommPlatforms.NAME_TAG_ROUTES` sends a platform's files to
+another systemid by a tag in the file name: on a `c64` platform, any name containing
+"(C128" belongs to `commodore_c128` (case-blind). When a server has no c128 platform of
+its own, `collapse_by_systemid` gives `commodore_c128` a copy of the c64 platform marked
+`routed_from: "c64"`. Each sync then keeps only the files that `belongs_in` its page
+(`RommCatalog.drop_unbelonging`): tagged files leave the 64's page, and the C128's routed
+page keeps only those. On a system with an EXTENSIONS row, a file whose extension isn't in
+that row is dropped too (zip/7z/m3u archives are kept), which is how the VIC-20's .ue1/.ud7
+ROM chips stay off every page. A server that has a real `c128` platform maps it by slug,
+with no route. Tests: `c128_flat_tests library/` and `c64/`.

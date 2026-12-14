@@ -923,11 +923,18 @@ func _show_key(code: int, down: bool) -> void:
 	var running: Variant = _tweens.get(cap)
 	if running is Tween and (running as Tween).is_valid() and (running as Tween).is_running():
 		# A quick tap: the press lands before the cap comes back up, so every press
-		# shows its full travel even on a long frame.
-		if not down:
-			(running as Tween).tween_property(cap, "position", target, KEY_TWEEN)
-			return
+		# shows its full travel even on a long frame. A tween that has started takes
+		# no new steps (Godot refuses them, and the cap stayed down), so the press is
+		# finished by a new one that then brings the cap back.
 		(running as Tween).kill()
+		if not down:
+			var pressed := rest + press()
+			var left := cap.position.distance_to(pressed) / maxf(press().length(), 1e-6)
+			var tw := create_tween()
+			tw.tween_property(cap, "position", pressed, KEY_TWEEN * clampf(left, 0.0, 1.0))
+			tw.tween_property(cap, "position", target, KEY_TWEEN)
+			_tweens[cap] = tw
+			return
 	if not is_inside_tree():
 		cap.position = target
 		return

@@ -344,6 +344,13 @@ const _PERIPHERALS: Dictionary = {
 	"satellaview": [
 		{"kind": "peripheral", "label": "AV Selector (SHVC-030)", "spawn": "satellaview_av_selector"},
 	],
+	# Commodore's 1351 mouse (C1351Mouse), for a CONTROL PORT: it worked on the 64 and the 128.
+	"c64": [
+		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
+	],
+	"commodore_c128": [
+		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -472,9 +479,9 @@ const _COMPUTER_INPUT: Array = [
 	{"kind": "peripheral", "label": "Mouse", "spawn": "retro_mouse"},
 ]
 
-## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges) and that
+## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
 ## take no PC mouse: _COMPUTER_INPUT is not on their cards.
-const _OWN_KEYBOARD: Array[String] = ["c64", "vic20"]
+const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

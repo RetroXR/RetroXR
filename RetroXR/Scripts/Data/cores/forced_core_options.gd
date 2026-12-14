@@ -171,6 +171,34 @@ static func lightgun(core: String, has_gun: bool) -> Dictionary:
 	return {}
 
 
+## The VICE cores a Commodore 1351 mouse can be on (the 64's and the 128's).
+const VICE_MOUSE_CORES: Array[String] = ["vice_x64sc", "vice_x64", "vice_x128"]
+
+
+## A Commodore 1351 mouse (C1351Mouse) in a CONTROL PORT. VICE reads a mouse only when told
+## one is there: `vice_joyport_type` "3" is "Mouse (1351)", and it goes in the port that
+## `vice_joyport` names ("1" or "2"); libretro port 0 then drives that port, which is where
+## C1351Mouse reports (libretro-mapper.c, read 2026-12-12 from vice-libretro master; not
+## run here: no VICE core on this machine). `port` is the CONTROL PORT it is in from 0,
+## or -1 for none, which pins nothing: RetroSystem.refresh_vice_mouse_option hands a
+## running core back its joystick when the mouse is pulled.
+static func vice_mouse(core: String, port: int) -> Dictionary:
+	if port < 0 or not VICE_MOUSE_CORES.has(core):
+		return {}
+	return {"vice_joyport_type": "3", "vice_joyport": str(clampi(port, 0, 1) + 1)}
+
+
+## A C128 running a C64 game: x128 starts in its C64 mode (GO 64) when its option
+## `vice_c128_go64` is "enabled" (vice-libretro libretro_core_options.h, "Start in C64
+## compatibility mode", default "disabled", read 2026-12-12; not run here). The 64's
+## library plays on a 128 (RetroSystem._MEDIA_COMPAT, the units' `also_media`), and its
+## games go 64; the 128's own, and an empty machine, start in C128 mode.
+static func vice_go64(core: String, media_systemid: String) -> Dictionary:
+	if core != "vice_x128":
+		return {}
+	return {"vice_c128_go64": "enabled" if media_systemid == "c64" else "disabled"}
+
+
 ## Whether a gun on this core's port has to be reported as a pointer too.
 static func gun_feeds_pointer(core: String) -> bool:
 	return GUN_AS_POINTER.has(core)

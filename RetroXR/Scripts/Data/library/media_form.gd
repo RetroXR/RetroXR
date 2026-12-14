@@ -37,6 +37,8 @@ const CART_SIZES := {
 	"c64": Vector3(0.06847, 0.08887, 0.0201),
 	# The VIC-20's: Commodore's wide shell (RetroXR-models commodore/vic20/cart: 138 x 78 x 15).
 	"vic20": Vector3(0.138, 0.078, 0.015),
+	# The C128 takes the 64's cartridges (and its own, in the same shell).
+	"commodore_c128": Vector3(0.06847, 0.08887, 0.0201),
 }
 
 ## Per-system extension -> kind. Only what differs from the system's default needs a
@@ -72,6 +74,20 @@ const EXTENSIONS := {
 		"tap": KIND_TAPE, "t64": KIND_TAPE,
 		"d64": KIND_FLOPPY_525, "d71": KIND_FLOPPY_525, "d80": KIND_FLOPPY_525,
 		"d82": KIND_FLOPPY_525, "g64": KIND_FLOPPY_525, "g41": KIND_FLOPPY_525,
+		"x64": KIND_FLOPPY_525, "nib": KIND_FLOPPY_525, "nbz": KIND_FLOPPY_525,
+		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
+		"d81": KIND_FLOPPY,
+	},
+	# The Commodore 128 (x128's formats): C64 and C128 cartridges (.crt, .bin; the raw
+	# dumps named for a load address, .20 ... .b0, are the VIC-20's and x128 doesn't list
+	# them); tapes for the Datasette; the 1541's and 1571's 5.25-inch disks (.d64, .d71,
+	# .g64, .g71 ...); the 1581's 3.5-inch disk (.d81, the 3.5-inch kind); a bare program
+	# from disk.
+	"commodore_c128": {
+		"crt": KIND_CART, "bin": KIND_CART,
+		"tap": KIND_TAPE, "t64": KIND_TAPE,
+		"d64": KIND_FLOPPY_525, "d71": KIND_FLOPPY_525, "d80": KIND_FLOPPY_525,
+		"d82": KIND_FLOPPY_525, "g64": KIND_FLOPPY_525, "g71": KIND_FLOPPY_525, "g41": KIND_FLOPPY_525,
 		"x64": KIND_FLOPPY_525, "nib": KIND_FLOPPY_525, "nbz": KIND_FLOPPY_525,
 		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
 		"d81": KIND_FLOPPY,
