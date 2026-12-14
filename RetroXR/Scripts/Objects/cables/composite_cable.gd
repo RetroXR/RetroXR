@@ -378,6 +378,10 @@ func _build_rope() -> void:
 		# sits at the mating face well forward of where the cord actually enters.
 		_rope.start_anchor_offset = (_plugs[End.A][0] as RcaPlug).cable_anchor
 		_rope.end_anchor_offset = (_plugs[End.B][0] as RcaPlug).cable_anchor
+		# And leave each the way its CordExit points (RcaPlug.cable_exit_axis): -Z for a
+		# straight plug, sideways out of a right-angle one's strain relief.
+		_aim_end(End.A)
+		_aim_end(End.B)
 		_rope._init_points()
 		_rope_built = true
 		_dress_breakouts()
@@ -409,6 +413,7 @@ func _build_rope() -> void:
 		_rope.fray_segments_start = 0
 		_rope.start_node = _plugs[End.A][0]
 		_rope.start_anchor_offset = (_plugs[End.A][0] as RcaPlug).cable_anchor
+		_aim_end(End.A)
 	else:
 		_rope.fray_start_groups = groups
 		_rope.start_node = null
@@ -422,6 +427,7 @@ func _build_rope() -> void:
 		_rope.fray_segments_end = 0
 		_rope.end_node = _plugs[End.B][0]
 		_rope.end_anchor_offset = (_plugs[End.B][0] as RcaPlug).cable_anchor
+		_aim_end(End.B)
 	else:
 		_rope.fray_end_groups = groups
 		_rope.end_node = null
@@ -431,6 +437,21 @@ func _build_rope() -> void:
 	_rope._init_points()
 	_rope_built = true
 	_dress_breakouts()
+
+
+## The rope leaves an end's one plug along that plug's cable_exit_axis (its CordExit
+## marker's -Z). Logged when it is not the plain -Z, so a turned marker shows.
+func _aim_end(e: int) -> void:
+	var plug := _plugs[e][0] as RcaPlug
+	if plug == null:
+		return
+	var way := plug.cable_exit_axis
+	if e == End.A:
+		_rope.start_exit_axis = way
+	else:
+		_rope.end_exit_axis = way
+	if not way.is_equal_approx(Vector3.FORWARD):
+		print("[CompositeCable] %s: the cord leaves %s along %s (its CordExit)" % [name, plug.name, way])
 
 
 ## A lead that is ONE round cable as far as a molded block, and single cords from there (a component

@@ -468,6 +468,11 @@ func _wire_cord(rope: VerletRope, attach: Node3D, plug: RcaPlug) -> void:
 	# End at the connector's cable boss, not at the plug's origin, which sits on the
 	# mating face well forward of where the cord actually enters.
 	rope.end_anchor_offset = plug.cable_anchor
+	# And leave it the way its CordExit points: a right-angle plug's cord leaves its
+	# strain relief sideways, not out of the plug's back (the WonderSwan lead's).
+	rope.end_exit_axis = plug.cable_exit_axis
+	if not plug.cable_exit_axis.is_equal_approx(Vector3.FORWARD):
+		print("[LinkCable] %s: the cord leaves %s along %s (its CordExit)" % [name, plug.name, plug.cable_exit_axis])
 	rope._init_points()
 
 

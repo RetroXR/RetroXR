@@ -26,6 +26,13 @@ var cable: Node3D = null
 ## cannot silently desync it.
 var cable_anchor: Vector3 = Vector3.ZERO
 
+## Which way the cord leaves this plug, in plug-local space: its CordExit marker's
+## -Z, as ControllerPlug reads it. Vector3.FORWARD (-Z) for every straight plug and for
+## one with no marker; a right-angle plug (the WonderSwan lead's, whose cord leaves
+## the strain relief sideways) turns its marker to say so. A lead that lays its rope
+## to this plug hands it to the rope as that end's exit axis (LinkCable._wire_cord).
+var cable_exit_axis: Vector3 = Vector3.FORWARD
+
 
 ## What this end IS, and the only thing deciding which sockets will take it: a
 ## socket whose `connector` is the same name. Set on the node in the lead's scene
@@ -76,6 +83,7 @@ func _derive_cable_anchor() -> void:
 	var marker := get_node_or_null(PlugExit.MARKER) as Node3D
 	if marker != null:
 		cable_anchor = marker.transform.origin
+		cable_exit_axis = -marker.transform.basis.z.normalized()
 		return
 	var tip := get_node_or_null("PlugTip") as MeshInstance3D
 	if tip == null or tip.mesh == null:

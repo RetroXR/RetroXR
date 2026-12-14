@@ -158,7 +158,14 @@ fixed (the plug's `cable_anchor`, which `PlugExit` reads from the model's `CordE
 a plug (`extract_mains_plugs.gd`, `extract_rca_plug.gd`) and every copy that wears it draws
 the NEW plug with the OLD stub: the Wii's adapter was shipped with a cord hanging beside its
 redesigned mains plug until the step was run again (2026-12-01). The thing in the room was
-right throughout. Re-run the ship step after any connector re-bake.
+right throughout. Re-run the ship step after any connector re-bake. The stub also leaves along the rope's
+exit axis, which since 2026-12-14 is the plug's `CordExit` -Z TURN as well as its point
+(`RcaPlug.cable_exit_axis`, `CompositeCable._aim_end`, `LinkCable._wire_cord`): the JAMMA
+lead's shipped copy still has its stubs along -Z until it is re-shipped. A node a mod hangs
+on a lead as `top_level` (xenu.gbalink's ferrite, which rides the rope) is left out of a
+copy only since 65079d2a5; a copy baked before it holds the ferrite where the bake's rope
+was, 45 cm off, and that box drew the GBA link lead tiny in its tile until the pack was
+re-baked (xenu.gbalink 0.2.1).
 
 **A stale copy fails CI** (`menu_copy_fresh_tests`, 2026-12-01). The manifest keeps, for each
 thing, the files it was built from (`f`: the scenes it is instanced from and the meshes,

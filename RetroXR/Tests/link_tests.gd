@@ -32,6 +32,7 @@ func _ready() -> void:
 	_test_netplay_cable_guard()
 	await _test_disconnect_is_idempotent()
 	await _test_cable_scene()
+	await _test_a_cord_leaves_along_its_cord_exit()
 	await _test_port_scene()
 	_test_cable_is_spawnable()
 	_test_link_rows_name_a_missing_bios()
@@ -593,6 +594,71 @@ func _test_cable_scene() -> void:
 		_eq(j.get_machine(), null, "it belongs to no machine")
 		_eq(j.get_cable(), cable, "it belongs to this cable")
 
+	cable.queue_free()
+	await get_tree().process_frame
+
+
+## A lead's cord leaves each plug the way that plug's CordExit points (its -Z), not
+## always out of the plug's back: the WonderSwan lead's plug is right-angled, its
+## cord coming out of the strain relief SIDEWAYS, and the mod says so by turning
+## the marker. The game read the marker's position and threw its turn away, so the
+## cord left the relief's tip at a right angle to it. Asserted by SIGN both ways: a
+## plug with no turned marker keeps -Z, a marker turned R_y(+90) sends it along -X.
+func _test_a_cord_leaves_along_its_cord_exit() -> void:
+	# The Color's lead is one cord plug to plug (CompositeCable's path, and the
+	# WonderSwan lead's, which inherits it); the Advance's is two cords off a block
+	# (LinkCable._wire_cord). Both must honour the marker.
+	for scene_path: String in [GBC_CABLE_SCENE, CABLE_SCENE]:
+		await _cord_exit_case(scene_path)
+
+
+func _cord_exit_case(scene_path: String) -> void:
+	var tag := scene_path.get_file().get_basename()
+	var packed: PackedScene = load(scene_path)
+	_ok(packed != null, "exit/ %s loads" % tag)
+	if packed == null:
+		return
+	var cable := packed.instantiate() as LinkCable
+	var turned := cable.get_node_or_null("PlugA0") as RcaPlug
+	var plain := cable.get_node_or_null("PlugB0") as RcaPlug
+	_ok(turned != null and plain != null, "exit/ %s: both ends are there" % tag)
+	if turned == null or plain == null:
+		cable.free()
+		return
+	var old := turned.get_node_or_null(PlugExit.MARKER)
+	if old != null:
+		turned.remove_child(old)
+		old.free()
+	var marker := Node3D.new()
+	marker.name = PlugExit.MARKER
+	# R_y(+90): the marker's -Z is the plug's -X.
+	marker.transform = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0.004, 0.0, -0.03))
+	turned.add_child(marker)
+	add_child(cable)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	_ok(turned.cable_exit_axis.x < -0.9, "exit/ %s: the turned plug says its cord leaves along -X (%s)" % [tag, turned.cable_exit_axis])
+	_ok(plain.cable_exit_axis.z < -0.9, "exit/ %s: a plug with no turned marker keeps -Z (%s)" % [tag, plain.cable_exit_axis])
+	var seen := 0
+	for child in cable.get_children():
+		var rope := child as VerletRope
+		if rope == null:
+			continue
+		for end: String in ["start", "end"]:
+			var node: Variant = rope.get(end + "_node")
+			var way: Vector3 = rope.get(end + "_exit_axis")
+			var at: Vector3 = rope.get(end + "_anchor_offset")
+			if node == turned:
+				seen += 1
+				_ok(way.x < -0.9 and absf(way.z) < 0.1,
+					"exit/ %s: the rope leaves the turned plug along -X (%s)" % [tag, way])
+				_ok(at.is_equal_approx(marker.transform.origin),
+					"exit/ %s: from the marker's point (%s)" % [tag, at])
+			elif node == plain:
+				seen += 1
+				_ok(way.z < -0.9, "exit/ %s: the rope leaves the straight plug along -Z (%s)" % [tag, way])
+	_eq(seen, 2, "exit/ %s: each plug has its cord" % tag)
 	cable.queue_free()
 	await get_tree().process_frame
 
