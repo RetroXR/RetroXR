@@ -42,6 +42,26 @@ func is_holding_files() -> bool:
 	return not (_manifest.get("staged", []) as Array).is_empty()
 
 
+## After power-off a mounted VHD may still be waiting for the core to release it.
+## An ID alone is allocated even to a blank disk that never got an image.
+func has_image(id: String) -> bool:
+	if not PcDisks.is_valid_id(id):
+		return false
+	var root := disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+	if FileAccess.file_exists(PcDisks.disk_path(root, id)):
+		return true
+	var manifest := _manifest
+	if manifest.is_empty():
+		# The room may have been restored after a crash, before the next boot.
+		var core_root := core_root_override if not core_root_override.is_empty() else CoreDownloadManager.default_core_root()
+		manifest = PcDisks.read_manifest(core_root.path_join("system").path_join(CORE))
+	for key in ["staged", "made"]:
+		for entry: Dictionary in manifest.get(key, []):
+			if entry.get("id") == id:
+				return true
+	return false
+
+
 ## The seated hard disks of this machine (empty on every other machine).
 func _disks() -> Array[PcPart]:
 	var out: Array[PcPart] = []

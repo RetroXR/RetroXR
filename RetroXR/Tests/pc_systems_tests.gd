@@ -12,7 +12,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_systems_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 55
+const EXPECTED_CASES := 57
 
 const WIN := ["win", "win3x", "win9x"]
 
@@ -24,6 +24,20 @@ func _ready() -> void:
 		get_tree().quit(1))
 
 	_group_ids()
+	var view := SpawnMenuSpawnView.new()
+	view.core_db = CoreInfoDatabase.shared()
+	view.core_defaults = CoreDefaults.new()
+	for sid in SystemIds.PC_MEDIA:
+		view.core_defaults.set_default_core(sid, "scummvm" if sid == "scummvm" else "dosbox_pure")
+	view._systems_browser = SystemGridBrowser.new()
+	add_child(view._systems_browser)
+	view._populate_systems_tab()
+	var pcs := view._systems_browser._systems.filter(func(row: Dictionary) -> bool:
+		return row.systemid in SystemIds.PC_MEDIA)
+	_eq(pcs.size(), 1, "grid/one hardware tile for all five libraries")
+	_eq(pcs.front().name if not pcs.is_empty() else "", "PC (IBM Compatible)", "grid/PC hardware title")
+	view._systems_browser.queue_free()
+	view.free()
 	_group_media()
 	_group_romm()
 	_group_core()

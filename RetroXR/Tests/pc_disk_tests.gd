@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 175
+const EXPECTED_CASES := 179
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -560,9 +560,11 @@ func _group_storage() -> void:
 	var part := (model.call("hdd_parts") as Array)[0] as PcPart
 	_ok(PcDisks.is_valid_id(part.disk_id), "storage/the disk gets an id the first time it is mounted (%s)" % part.disk_id)
 	_ok(not st.is_holding_files(), "storage/a blank disk mounts nothing")
+	_ok(not st.has_image(part.disk_id), "storage/an ID alone does not make a used disk")
 	# The core installs a system, then the machine stops.
 	_put((d["sys"] as String).path_join("Windows 98 SE (Full Boot CD).vhd"), "windows installed")
 	st._on_watch()
+	_ok(st.has_image(part.disk_id), "storage/keep a newly linked image before adoption")
 	_eq(PcDisks.read_manifest(d["sys"]).get("made", []), [{"id": part.disk_id, "name": "Windows 98 SE (Full Boot CD).vhd"}], "storage/the running machine links the image as soon as it sees it")
 	st.after_stop(root, "dosbox_pure")
 	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed", "storage/the install is the blank disk's file after the stop")
@@ -570,6 +572,12 @@ func _group_storage() -> void:
 	# Second run: the disk is mounted, changes come home.
 	st.stage_for_run(root, "dosbox_pure")
 	_ok(st.is_holding_files(), "storage/the second run mounts the disk")
+	_ok(st.has_image(part.disk_id), "storage/keep a mounted VHD")
+	var restored := PcDiskStorage.new()
+	restored.disks_dir_override = d["disks"]
+	restored.core_root_override = root
+	_ok(restored.has_image(part.disk_id), "storage/keep a VHD still staged after a restart")
+	restored.free()
 	_eq(_read((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id))), "windows installed", "storage/with the system on it")
 	_put((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id)), "windows installed + a save game")
 	st.after_stop(root, "dosbox_pure")

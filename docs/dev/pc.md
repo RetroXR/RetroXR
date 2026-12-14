@@ -10,6 +10,11 @@ An installed 3.5-inch drive accepts floppy images even on Windows machines whose
 The CD and floppy can be present together. The Media tab selects which object owns the save actions.
 Room records keep the first object under `cartridge` and the other under `pc_extra_media`.
 
+Deleting the tower through Trash removes the fitted parts, including the motherboard’s socketed
+components. The CD, floppy and any hard disk backed by an image stay loose in the room. A blank
+disk can already have an ID, so `PcDiskStorage.has_image` checks the VHD and the mount or install
+manifest. A room unload skips this deletion policy. Loose spare parts are unaffected.
+
 RomLibrary already selects the target marker inside a ScummVM folder. PcBoot recognizes that marker
 from the core database. For ZIP files it uses `RomCompat.evaluate` to check the archive for a marker. It starts the ScummVM core directly, even with an installed OS. Other media
 follow the PC boot rules below. The System tab stores separate choices in `core_name` and

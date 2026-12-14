@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 678
+const EXPECTED_CASES := 685
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -1142,6 +1142,38 @@ func _group_roundtrip() -> void:
 	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
 	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
+
+
+	await _trash_pc(back)
+
+
+func _trash_pc(sys: RetroSystem) -> void:
+	var model := _model(sys)
+	var media := sys.pc_media()
+	var used := model.hdd_parts()[0]
+	var root := "user://pc-trash-%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(root)
+	sys.pc_disk_storage().disks_dir_override = root
+	var image := PcDisks.disk_path(root, used.disk_id)
+	var file := FileAccess.open(image, FileAccess.WRITE)
+	file.store_string("existing image")
+	file.close()
+	var blank := _part("hdd_disk")
+	blank.disk_id = "00001111"
+	await _seat(model.seat("HddBay1"), blank)
+	var spare := _part("ram_simm_8")
+	_ok(not Trash.is_held(used) and not Trash.is_held(media[1]), "trash/seated media cannot arm the bin")
+	Trash.delete_with_dependents(sys)
+	await get_tree().create_timer(0.7).timeout
+	_ok(not is_instance_valid(sys), "trash/the PC is gone")
+	_ok(not is_instance_valid(blank), "trash/an assigned ID without an image is still blank")
+	_ok(is_instance_valid(used) and used.enabled and not used.freeze and not used.is_picked_up(), "trash/the used hard disk is loose")
+	_eq(FileAccess.get_file_as_string(image), "existing image", "trash/the VHD is unchanged")
+	_ok(media.all(func(item: Variant) -> bool:
+		return is_instance_valid(item) and item.enabled and not item.freeze and not item.is_picked_up()), "trash/CD and floppy are loose")
+	_eq(get_tree().get_nodes_in_group(PcPart.GROUP).size(), 2, "trash/only the used disk and loose spare remain")
+	DirAccess.remove_absolute(image)
+	DirAccess.remove_absolute(root)
 
 
 # ── laser/ ────────────────────────────────────────────────────────────────────
