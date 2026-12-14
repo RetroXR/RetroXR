@@ -2664,7 +2664,7 @@ class MockLib extends Node:
 	## so a case can tell "never called" from "called with the default".
 	var crc_interval := -1
 	var last_input := PackedInt32Array()
-	var restored_link_state: Array = []
+	var restored_link_state: PackedByteArray = PackedByteArray()
 
 	var _count := 0
 	var _acc := 0
@@ -2695,18 +2695,13 @@ class MockLib extends Node:
 	func LinkDisconnect(_port: int) -> void:
 		link_applied.append(_count)
 
-	func LinkCaptureGroup(others: Array, ports: PackedInt32Array) -> Array:
-		var out: Array = []
-		for i in range(others.size() + 1):
-			out.append({"published": true, "origin": 100 + i,
-				"local_delta": 200 + i, "safe_delta": 300 + i,
-				"last_grant": 400 + i, "inbox": []})
-		return out if ports.size() == others.size() + 1 else []
+	func LinkCaptureBus() -> PackedByteArray:
+		return PackedByteArray([1, 2, 3, _count & 0xff])
 
-	func LinkRestoreGroup(others: Array, ports: PackedInt32Array, states: Array) -> bool:
-		if ports.size() != others.size() + 1 or states.size() != ports.size():
+	func LinkRestoreBus(state: PackedByteArray) -> bool:
+		if state.is_empty():
 			return false
-		restored_link_state = states.duplicate(true)
+		restored_link_state = state.duplicate()
 		return true
 
 	func ScheduleDiscOp(frame: int, op: int, index: int, path: String) -> void:

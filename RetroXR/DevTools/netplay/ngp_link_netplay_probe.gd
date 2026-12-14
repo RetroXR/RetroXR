@@ -175,7 +175,7 @@ func _check_anchor(anchor: int) -> void:
 		var got: Array = await _m[i].savestate_ready
 		states.append(got[0])
 	var at := [int(_m[0].GetFrameCount()), int(_m[1].GetFrameCount())]
-	var bus: Array = _m[0].LinkCaptureGroup([_m[1]], PackedInt32Array([0, 0])) if cable else []
+	var bus: PackedByteArray = _m[0].LinkCaptureBus() if cable else PackedByteArray()
 	var t0 := [int(_m[0].LinkTraffic(0)), int(_m[1].LinkTraffic(0))]
 
 	_pass1 = [{}, {}]
@@ -187,8 +187,8 @@ func _check_anchor(anchor: int) -> void:
 	_traffic1 = [int(_m[0].LinkTraffic(0)) - t0[0], int(_m[1].LinkTraffic(0)) - t0[1]]
 
 	# Put it back the way a joiner does: the bus, then each core.
-	if cable and not _m[0].LinkRestoreGroup([_m[1]], PackedInt32Array([0, 0]), bus):
-		print("[ngpnet] anchor %d: LinkRestoreGroup FAILED" % anchor)
+	if cable and not _m[0].LinkRestoreBus(bus):
+		print("[ngpnet] anchor %d: LinkRestoreBus FAILED" % anchor)
 		_bad += 1
 	for i in range(2):
 		_m[i].RequestLoadState(states[i] as PackedByteArray, at[i])

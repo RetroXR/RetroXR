@@ -2941,13 +2941,10 @@ func _capture_link_states() -> Variant:
 		var ports: PackedInt32Array = desc["ports"]
 		var head_index := int(members[0])
 		var head: Object = _libs[head_index]
-		if head == null or not head.has_method("LinkCaptureGroup"):
+		if head == null or not head.has_method("LinkCaptureBus"):
 			return null
-		var others: Array = []
-		for i in range(1, members.size()):
-			others.append(_libs[int(members[i])])
-		var state: Array = head.LinkCaptureGroup(others, ports)
-		if state.size() != members.size():
+		var state: PackedByteArray = head.LinkCaptureBus()
+		if state.is_empty():
 			return null
 		out.append({"members": members, "ports": ports, "state": state})
 	return out
@@ -2963,26 +2960,19 @@ func _restore_link_states(snapshots: Array) -> bool:
 		var snapshot: Dictionary = snapshots[snapshot_index]
 		var members: PackedInt32Array = snapshot.get("members", PackedInt32Array())
 		var ports: PackedInt32Array = snapshot.get("ports", PackedInt32Array())
-		var states: Array = snapshot.get("state", [])
+		var state: PackedByteArray = snapshot.get("state", PackedByteArray())
 		var expected: Dictionary = descriptors[snapshot_index]
 		if members != (expected["members"] as PackedInt32Array) \
 				or ports != (expected["ports"] as PackedInt32Array):
 			return false
-		if members.size() < 2 or members.size() != ports.size() \
-				or states.size() != members.size():
+		if members.size() < 2 or members.size() != ports.size() or state.is_empty():
 			return false
 		var head_index := int(members[0])
 		if head_index < 0 or head_index >= _libs.size():
 			return false
-		var others: Array = []
-		for i in range(1, members.size()):
-			var idx := int(members[i])
-			if idx < 0 or idx >= _libs.size():
-				return false
-			others.append(_libs[idx])
 		var head: Object = _libs[head_index]
-		if head == null or not head.has_method("LinkRestoreGroup") \
-				or not head.LinkRestoreGroup(others, ports, states):
+		if head == null or not head.has_method("LinkRestoreBus") \
+				or not head.LinkRestoreBus(state):
 			return false
 	return true
 
