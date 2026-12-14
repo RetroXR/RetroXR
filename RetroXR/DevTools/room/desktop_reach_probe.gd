@@ -6,7 +6,7 @@ extends Node3D
 ## (DesktopPickup._grab_target on what the ray resolved to), carries it out of its slot and photographs it.
 ## Needs the installed packs (xenu.pcengine, xenu.saturn, xenu.classics); windowed only:
 ##
-##     godot --path RetroXR res://DevTools/room/desktop_reach_probe.tscn --resolution 640x480 --position 20,20 -- --out=<dir> [--only=turbo|saturn|coleco]
+##     godot --path RetroXR res://DevTools/room/desktop_reach_probe.tscn --resolution 640x480 --position 20,20 -- --out=<dir> [--only=turbo|saturn|coleco] [--saturn-model=<row id>]
 
 const SYSTEM := preload("res://Scenes/Objects/system.tscn")
 const PAD_SCENE := "res://mods/xenu.colecopad/colecovision_pad.tscn"
@@ -16,6 +16,8 @@ var _cam: Camera3D
 var _out := "user://desktop_reach_probe"
 var _only := ""
 var _fails := 0
+## --saturn-model=xenu.saturn:hst3220: the Japanese console's own (unlisted) row, whose door is its market's.
+var _saturn_model := "xenu.saturn:mk80000a"
 var _grabber: Node3D
 
 
@@ -26,6 +28,8 @@ func _ready() -> void:
 			_out = a.substr(6)
 		elif a.begins_with("--only="):
 			_only = a.substr(7)
+		elif a.begins_with("--saturn-model="):
+			_saturn_model = a.substr(15)
 	DirAccess.make_dir_recursive_absolute(_out)
 	_stage()
 	_grabber = Node3D.new()
@@ -181,7 +185,7 @@ func _turbo() -> void:
 
 func _saturn() -> void:
 	# Its back toward the camera, as one turns a console round to reach its rear.
-	var sys := await _spawn("saturn", "xenu.saturn:mk80000a", Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+	var sys := await _spawn("saturn", _saturn_model, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
 	var covers := CoverSlots.of(sys)
 	var zone: XRToolsSnapZone = null
 	if covers != null:
