@@ -98,10 +98,12 @@ func _run(kind: String) -> void:
 	var full := int((ArcadeCoinBucket.KINDS[kind] as Dictionary)["full"])
 	var stand := Vector3(0, TABLE_TOP + 0.001, 0)
 	# What it comes holding.
+	CoinAudio._last.clear()
 	var bucket := _make(kind, "", stand)
 	var quarters := _make(kind, "us_quarter", stand + Vector3(0.5, 0, 0))
 	var empty := _make(kind, ArcadeCoinBucket.EMPTY, stand + Vector3(-0.5, 0, 0))
 	await _frames(240)
+	_ok(CoinAudio._last.is_empty(), "%s: restored piles stay silent" % kind, str(CoinAudio._last))
 	_eq(bucket.coin_count(), full, "%s: taken as it stands, it comes full of tokens and keeps them standing" % kind)
 	var quarter := ArcadeCoins.key(ArcadeCoins.US_QUARTER, "eagle")
 	var held: Array = quarters.get_meta(&"cash_kinds")
@@ -138,6 +140,7 @@ func _run(kind: String) -> void:
 		await _frames(1)
 	hand.global_transform = from
 	await _frames(45)
+	_ok(CoinAudio._last.has(&"shift") or CoinAudio._last.has(&"shake"), "%s: shake rattles the pile" % kind, str(CoinAudio._last))
 	var held_coins := 0
 	for token: RigidBody3D in cash.tokens:
 		if token.collision_layer == cash.HELD_COIN_LAYER and token.collision_mask == ArcadeToken.TRAY_LAYER:
@@ -183,11 +186,16 @@ func _run(kind: String) -> void:
 		"%s: loaded, it holds its quarters again, each the design it was" % kind, "%d coins" % back.coin_count())
 	_eq(was_empty.coin_count(), 0, "%s: one saved empty loads empty, whatever its variant" % kind)
 	# Coins dropped into it by hand are its coins.
+	CoinAudio._last.clear()
+	ArcadeToken.make(Transform3D(Basis.IDENTITY, was_empty.global_position + Vector3.UP * 0.21), self, quarter)
+	await _frames(60)
+	_ok(CoinAudio._last.has(&"bucket"), "%s: a single coin hits the bucket" % kind, str(CoinAudio._last))
 	for i in 5:
 		ArcadeToken.make(Transform3D(Basis.IDENTITY, empty.global_position + Vector3(0.01 * (i - 2), 0.12 + 0.03 * i, 0)), self, quarter)
 	await _frames(180)
 	_ok(empty.coin_count() == 5 and int(empty.get_meta(&"cash_coins", 0)) == 5, "%s: coins dropped into it are its coins" % kind,
 		"%d in it, %d counted" % [empty.coin_count(), int(empty.get_meta(&"cash_coins", 0))])
+	CoinAudio._last.clear()
 	# Tipped over, it pours: over the rim, onto the table, the room's coins again.
 	await _take(bucket)
 	await _move(Vector3(0, 0.25, 0), 30)
@@ -196,6 +204,7 @@ func _run(kind: String) -> void:
 		hand.global_basis = Basis(Vector3.BACK, deg_to_rad(150.0) * float(i + 1) / 120.0) * upright
 		await _frames(1)
 	await _frames(150)
+	_ok(CoinAudio._last.has(&"pour"), "%s: coins cascade over the rim" % kind, str(CoinAudio._last))
 	var landed := 0
 	var poured := 0
 	for n in get_tree().get_nodes_in_group(ArcadeToken.GROUP):

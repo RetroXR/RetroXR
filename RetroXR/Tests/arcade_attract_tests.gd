@@ -610,7 +610,7 @@ func _group_coins() -> void:
 		t.queue_free()
 	var rattle := ArcadeCoinModule.rattle()
 	_ok(rattle.data.size() > 4000 and rattle == ArcadeCoinModule.rattle() and rattle != ArcadeCoinModule.clink(),
-		"coins: the return has its own sound, synthesised once and shared")
+		"coins: the return has its own shared sound")
 
 	# Switched on, the game still coming up: a coin is held, and the slot's lamp says so.
 	input.frame_override = 0

@@ -3,7 +3,8 @@
   "suites": {
     "arcade_attract_tests": 189,
     "arcade_bay_tests": 114,
-    "arcade_coin_bucket_tests": 59,
+    "arcade_coin_audio_tests": 80,
+    "arcade_coin_bucket_tests": 67,
     "arcade_coin_stack_tests": 19,
     "arcade_form_tests": 991,
     "arcade_hand_tests": 427,

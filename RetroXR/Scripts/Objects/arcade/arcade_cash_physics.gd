@@ -82,6 +82,11 @@ static var _owners := {}
 ## its floor and at its rim, {"y0", "y1"} its inside floor and its rim, "sides" how many flat walls its shell has. Empty for a
 ## box (the tray's bounds, its sheet CASH_SHEET).
 var _round := {}
+var _sound_pitch := 1.0
+var _quiet_until := 0
+var _spill_count := 0
+var _spill_start := 0
+var _next_pour := 0
 const FOLLOW_TAU := 0.03
 const MAX_CARRY_SPEED := 3.0
 const MAX_CARRY_TURN := 12.0
@@ -374,6 +379,8 @@ func _contain() -> void:
 	var half := ArcadeToken.DISC_HEIGHT * 0.5 / scale
 	var bevel := ArcadeToken.RIM_BEVEL / scale
 	var frames := Engine.get_physics_frames()
+	var moving := 0
+	var energy := 0.0
 	var pivot := _guard.global_position if shell_holds else _box.global_position
 	var lin := _follow_v if shell_holds else _box.linear_velocity
 	var ang := _follow_w if shell_holds else _box.angular_velocity
@@ -392,6 +399,8 @@ func _contain() -> void:
 				continue
 			_inside[id] = true
 		elif (c.y > rim + RIM_CLEAR and frames >= int(_arriving.get(id, 0))) or not _near(c, CONTAIN_REACH / scale):
+			if frames >= _quiet_until and c.y > rim:
+				_spill(frames)
 			_inside.erase(id)
 			_drop_nudge(id)
 			continue
@@ -441,7 +450,11 @@ func _contain() -> void:
 		var through := tray.basis * push
 		var way := through / depth if depth > 0.000001 else Vector3.UP
 		# (its speed out through the face, against the tray as it moves there)
-		var out_speed := -(token.linear_velocity - lin - ang.cross(at.origin - pivot)).dot(way)
+		var relative := token.linear_velocity - lin - ang.cross(at.origin - pivot)
+		var out_speed := -relative.dot(way)
+		if relative.length_squared() > 0.0025:
+			moving += 1
+			energy += minf(relative.length_squared(), 1.0)
 		var move := Vector3.ZERO
 		# (deep: past a pile's rest, or its MIDDLE through the face, a coin half out; 3 mm at the least, a flat coin's rest)
 		var deep := minf(CONTAIN_DEEP, maxf(CONTAIN_FLAT, _reach(n.dot(push / (depth / scale)), r, half, bevel) * scale))
@@ -462,6 +475,31 @@ func _contain() -> void:
 			else:
 				_nudge[id] = seen
 			_all_coins = true
+	# Count only coins moving relative to the container. A rigid translation, or
+	# the few mm/s creep of a resting pile, should not renew a loop.
+	if frames >= _quiet_until and moving >= 3:
+		var speed := sqrt(energy / moving)
+		var fill := minf(1.0, sqrt(moving / 32.0))
+		var loud := smoothstep(0.14, 0.52, speed)
+		var gain := fill * clampf(speed * 1.5, 0.13, 0.52)
+		var pitch := _sound_pitch * (0.89 + speed * 0.28)
+		if loud < 0.98:
+			CoinAudio.motion(get_instance_id(), &"shift", _tray.global_position, gain * sqrt(1.0 - loud), pitch)
+		if loud > 0.02:
+			CoinAudio.motion(get_instance_id(), &"shake", _tray.global_position, gain * sqrt(loud), pitch)
+
+
+func _spill(frame: int) -> void:
+	if frame < _next_pour:
+		return
+	if frame - _spill_start > roundi(0.15 * Engine.physics_ticks_per_second):
+		_spill_count = 0
+		_spill_start = frame
+	_spill_count += 1
+	if _spill_count >= 3:
+		CoinAudio.pour(_tray.global_position, _sound_pitch)
+		_next_pour = frame + roundi(0.32 * Engine.physics_ticks_per_second)
+		_spill_count = 0
 
 
 func _drop_nudge(id: int) -> void:
@@ -807,6 +845,11 @@ func configure(tray: MeshInstance3D, inner: AABB, round := {}, steel := true) ->
 	if _guard == null:
 		_guard = AnimatableBody3D.new()
 		_guard.name = "CashCoinCollider"
+		if not round.is_empty():
+			_sound_pitch = 1.16 if float(round["r1"]) < 0.06 else 0.86
+		for body in [_guard, _box]:
+			body.set_meta(&"coin_surface", &"tray" if round.is_empty() else &"bucket")
+			body.set_meta(&"coin_pitch", _sound_pitch)
 		# Top-level, and its node is the solver's completed pose (sync_to_physics): the pose the coins' bodies are at, which
 		# _draw_coins and tray_frame read.
 		_guard.top_level = true
@@ -864,6 +907,8 @@ func restore(places: Array[Transform3D]) -> void:
 		return
 	_restored = true
 	var kinds: Array = _box.get_meta(KINDS_META, [])
+	if not places.is_empty():
+		_quiet_until = Engine.get_physics_frames() + roundi(0.55 * Engine.physics_ticks_per_second)
 	for i in places.size():
 		_spawn(_coin_pose(places[i]), str(kinds[i]) if i < kinds.size() else "")
 
@@ -871,6 +916,7 @@ func restore(places: Array[Transform3D]) -> void:
 func _spawn(at: Transform3D, coin_key := "") -> void:
 	var room := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	var token := ArcadeToken.make(at, room, coin_key)
+	token.quiet_until = maxi(token.quiet_until, _quiet_until)
 	token.continuous_cd = not _box.freeze
 	tokens.append(token)
 	_owners[token.get_instance_id()] = self

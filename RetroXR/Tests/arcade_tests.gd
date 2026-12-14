@@ -1204,10 +1204,10 @@ func _group_coin() -> void:
 	_ok(landed == [1] and door.in_flight == 0, "coin: it lands, and only then is the credit said")
 	_ok(door.find_child("Coin", false, false) == null, "coin: and the mesh is gone")
 	var wav := ArcadeCoinModule.clink()
-	_ok(wav.data.size() > 4000 and wav == ArcadeCoinModule.clink(), "coin: the clink is synthesised once and shared")
+	_ok(wav.data.size() > 4000 and wav == ArcadeCoinModule.clink(), "coin: the coin clink is shared")
 	_ok(ArcadeCoinModule.scrape().data.size() > 1000 and ArcadeCoinModule.scrape() == ArcadeCoinModule.scrape()
 		and ArcadeCoinModule.clunk().data.size() > 4000 and ArcadeCoinModule.clunk() == ArcadeCoinModule.clunk(),
-		"coin: the scrape and the clunk are synthesised once and shared")
+		"coin: the scrape and the clunk are shared")
 	# The slot: not a button. A token goes in on edge, in the plane of the way in and the slot's long side.
 	var slot := door.find_child("CoinSlot", true, false) as ArcadeCoinSlot
 	_ok(slot != null and door.find_child("CoinSpawn", true, false) == null

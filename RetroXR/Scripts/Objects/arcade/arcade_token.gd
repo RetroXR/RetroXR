@@ -25,6 +25,10 @@ const INERTIA_SCALE := 2.0
 
 ## Which coin this is (ArcadeCoins: "token", "us_quarter", "jp_100yen") and its design; a slot takes any of them.
 var coin_kind := ArcadeCoins.TOKEN
+var quiet_until := 0
+var _next_hit := 0
+var _rolling_until := 0
+var _settling_until := 0
 var model_variant := "":
 	set(v):
 		model_variant = v
@@ -121,3 +125,62 @@ static func disc_shape(r := ArcadeCoinModule.COIN_RADIUS) -> ConvexPolygonShape3
 func _ready() -> void:
 	super()
 	add_to_group(GROUP)
+	# Jolt reports pre-solve point velocities, even for a coin that stops dead.
+	max_contacts_reported = 3
+	quiet_until = Engine.get_physics_frames() + 3
+
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	var frame := Engine.get_physics_frames()
+	if state.get_contact_count() == 0 or frame < quiet_until or freeze or is_picked_up():
+		return
+	var strongest := 0.0
+	var hit := 0
+	var floor_contact := -1
+	for i in state.get_contact_count():
+		var normal := state.get_contact_local_normal(i)
+		var other_v := state.get_contact_collider_velocity_at_position(i)
+		var speed := -(state.get_contact_local_velocity_at_position(i) - other_v).dot(normal)
+		if speed > strongest:
+			strongest = speed
+			hit = i
+		if normal.y > 0.65:
+			floor_contact = i
+	if strongest > 0.28 and frame >= _next_hit:
+		var other := state.get_contact_collider_object(hit)
+		var family := &"edge"
+		var pitch := CoinAudio.pitch_for(coin_kind)
+		if other is ArcadeToken:
+			family = &"clink"
+		elif other is Node and other.has_meta(&"coin_surface"):
+			family = other.get_meta(&"coin_surface")
+			pitch *= float(other.get_meta(&"coin_pitch"))
+		elif absf(state.transform.basis.y.dot(state.get_contact_local_normal(hit))) > 0.94:
+			family = &"flat"
+		# A tipping coin makes its own final tap in the wobble take.
+		if frame >= _settling_until or strongest > 0.9:
+			CoinAudio.impact(family, state.transform.origin, clampf(strongest * 0.17, 0.065, 0.62), pitch)
+			_next_hit = frame + 4
+	if floor_contact < 0:
+		return
+	var support := state.get_contact_collider_object(floor_contact)
+	if support is ArcadeToken or (support is Node and support.has_meta(&"coin_surface")):
+		return
+	var normal := state.get_contact_local_normal(floor_contact)
+	var velocity := state.linear_velocity - state.get_contact_collider_velocity_at_position(floor_contact)
+	var speed := velocity.slide(normal).length()
+	var tilt := absf(state.transform.basis.y.dot(normal))
+	var spin := state.angular_velocity.length()
+	var pitch := CoinAudio.pitch_for(coin_kind)
+	if tilt < 0.58 and speed > 0.065 and spin > 3.0:
+		_rolling_until = frame + 12
+		CoinAudio.motion(get_instance_id(), &"roll", state.transform.origin,
+				clampf(speed * 0.36, 0.065, 0.46), pitch * clampf(0.64 + speed * 0.59, 0.65, 1.65))
+	elif frame >= _settling_until and tilt > 0.58 and speed < 0.42 and (
+			frame < _rolling_until or (spin > 9.0 and tilt < 0.999)):
+		CoinAudio.impact(&"wobble", state.transform.origin, clampf(spin * 0.022, 0.15, 0.39), pitch)
+		_settling_until = frame + roundi(0.5 * Engine.physics_ticks_per_second)
+		_rolling_until = 0
+	elif speed > 0.095 and tilt > 0.74:
+		CoinAudio.motion(get_instance_id(), &"slide", state.transform.origin,
+				clampf(speed * 0.26, 0.05, 0.35), pitch * clampf(0.76 + speed * 0.32, 0.8, 1.5))

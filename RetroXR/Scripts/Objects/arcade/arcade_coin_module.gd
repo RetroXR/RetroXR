@@ -17,8 +17,7 @@
 ## slot's lamp blinks (`set_held`): the coin is in, the game has not got it yet.
 ##
 ## The token is the RETRO XR arcade token (`TOKEN_PATH`, a built-in model); a plain brass disc stands in when it is missing.
-## The sounds are synthesised for now (no recorded asset exists): a scrape at the slot, a clunk in the box, and a coin
-## rattling down the chute into the cup. Real recordings replace them through the hardware-sfx workflow.
+## The slot, cash box and return cup play separate takes from the shared coin sound bank.
 class_name ArcadeCoinModule
 extends ArcadeModule
 
@@ -51,17 +50,12 @@ const PITCH_SPREAD := 0.05
 const TOKEN_PATH := "res://imported-assets/arcade/arcade_token.glb"
 const COIN_RADIUS := 0.0125
 const COIN_THICKNESS := 0.002
-const SAMPLE_RATE := 22050
 ## A returned coin: how long it takes to fall into the cup, and how long it lies there before it goes.
 const RETURN_FALL_SECONDS := 0.22
 const RETURN_REST_SECONDS := 1.4
 ## How fast the slot's lamp blinks while coins are held, per second.
 const HELD_BLINK_HZ := 2.5
 
-static var _clink: AudioStreamWAV = null
-static var _rattle: AudioStreamWAV = null
-static var _scrape: AudioStreamWAV = null
-static var _clunk: AudioStreamWAV = null
 static var _token_mesh: Mesh = null
 ## The coins on their way in, in order (ArcadeCoins keys), and the last one in: what a cash box banks and a return gives back.
 var _keys: Array = []
@@ -136,9 +130,10 @@ func _make_voice(voice_name: String, stream: AudioStream, db: float) -> AudioStr
 	return v
 
 
-func _play(v: AudioStreamPlayer3D) -> void:
+func _play(v: AudioStreamPlayer3D, family: StringName, key: String) -> void:
 	if v != null and is_inside_tree():
-		v.pitch_scale = randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
+		v.stream = CoinAudio.vary(family)
+		v.pitch_scale = CoinAudio.pitch_for(ArcadeCoins.kind_of(key)) * randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
 		v.play()
 
 
@@ -333,7 +328,7 @@ func insert_coin_from(from: Transform3D, slide_only := false, coin_key := "") ->
 		var t := clampf(from.origin.distance_to(_slot.mouth()) / FLY_SPEED, FLY_MIN, FLY_MAX)
 		tween.tween_method(_fly.bind(coin, from), 0.0, 1.0, t)
 	var at_mouth := from if slide_only else Transform3D(_slot.slot_basis(), _slot.mouth())
-	tween.tween_callback(_play.bind(_scrape_voice))
+	tween.tween_callback(_play.bind(_scrape_voice, &"slot", coin_key))
 	tween.tween_method(_slide.bind(coin, at_mouth, slide_only), 0.0, 1.0, SLIDE_SECONDS)
 	tween.tween_callback(func() -> void:
 		if is_instance_valid(coin):
@@ -377,7 +372,7 @@ func _arrived(coin_key: String) -> void:
 ## The coin is in the box: the clunk, then the credit. landed_key is which coin it was (ArcadeCoins), for the cash box.
 func _land(coin_key: String) -> void:
 	landed_key = coin_key
-	_play(_voice)
+	_play(_voice, &"box", coin_key)
 	coin_inserted.emit(player)
 
 
@@ -389,7 +384,7 @@ func return_coin(coin_key := "") -> void:
 	# the coin given back: the one named (the escrow's, ArcadeInput), else the one that just landed (one the cabinet refused)
 	var key := coin_key if not coin_key.is_empty() else landed_key
 	returned += 1
-	_play(_return_voice)
+	_play(_return_voice, &"return", key)
 	coin_returned.emit(player)
 	if _cup == null or not is_inside_tree():
 		returned = maxi(returned - 1, 0)
@@ -501,118 +496,20 @@ func lamp_level() -> float:
 	return _lamp_material.emission_energy_multiplier / _lamp_energy
 
 
-## A metal coin dropped on a tray: a bright ring that decays, and a quieter, lower
-## second bounce. Built once and shared by every coin door.
 static func clink() -> AudioStreamWAV:
-	if _clink != null:
-		return _clink
-	var seconds := 0.32
-	var n := int(SAMPLE_RATE * seconds)
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
-	var partials := [[2640.0, 1.0, 24.0], [4180.0, 0.6, 30.0], [6350.0, 0.35, 42.0]]
-	for i in n:
-		var t := float(i) / SAMPLE_RATE
-		var v := 0.0
-		for p: Array in partials:
-			v += float(p[1]) * sin(TAU * float(p[0]) * t) * exp(-float(p[2]) * t)
-		var t2 := t - 0.085
-		if t2 > 0.0:
-			for p: Array in partials:
-				v += 0.4 * float(p[1]) * sin(TAU * float(p[0]) * 0.86 * t2) * exp(-float(p[2]) * 1.4 * t2)
-		bytes.encode_s16(i * 2, int(clampf(v * 0.28, -1.0, 1.0) * 32767.0))
-	_clink = _wav(bytes)
-	return _clink
+	return CoinAudio.sample(&"clink")
 
 
-## A token going into the slot: a short metal scrape (noise, roughened, swelling and gone in about a tenth of a second) with a
-## faint ring from the slot's edge. Built once and shared by every coin door.
 static func scrape() -> AudioStreamWAV:
-	if _scrape != null:
-		return _scrape
-	var seconds := 0.14
-	var n := int(SAMPLE_RATE * seconds)
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
-	var state := 24680
-	var prev := 0.0
-	for i in n:
-		var t := float(i) / SAMPLE_RATE
-		state = (state * 1103515245 + 12345) & 0x7fffffff
-		var noise := float(state % 2001) / 1000.0 - 1.0
-		# A difference of the noise takes the low end off: a scrape, not a hiss.
-		var hp := noise - prev
-		prev = noise
-		var env := sin(PI * minf(t / 0.11, 1.0)) * (0.6 + 0.4 * sin(TAU * 90.0 * t))
-		var ring := 0.25 * sin(TAU * 3300.0 * t) * exp(-30.0 * t)
-		bytes.encode_s16(i * 2, int(clampf((hp * 0.35 * env + ring) * 0.6, -1.0, 1.0) * 32767.0))
-	_scrape = _wav(bytes)
-	return _scrape
+	return CoinAudio.sample(&"slot")
 
 
-## A token landing in the cash box: a dull low thud and the box's ring, then a smaller second bounce. Lower and duller than the
-## clink of a coin on a tray. Built once and shared by every coin door.
 static func clunk() -> AudioStreamWAV:
-	if _clunk != null:
-		return _clunk
-	var seconds := 0.36
-	var n := int(SAMPLE_RATE * seconds)
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
-	var partials := [[930.0, 1.0, 34.0], [1520.0, 0.6, 44.0], [2310.0, 0.35, 60.0]]
-	for i in n:
-		var t := float(i) / SAMPLE_RATE
-		var v := 0.9 * sin(TAU * 120.0 * t) * exp(-45.0 * t)
-		for p: Array in partials:
-			v += float(p[1]) * sin(TAU * float(p[0]) * t) * exp(-float(p[2]) * t)
-		var t2 := t - 0.07
-		if t2 > 0.0:
-			for p: Array in partials:
-				v += 0.3 * float(p[1]) * sin(TAU * float(p[0]) * 1.04 * t2) * exp(-float(p[2]) * 1.6 * t2)
-		bytes.encode_s16(i * 2, int(clampf(v * 0.30, -1.0, 1.0) * 32767.0))
-	_clunk = _wav(bytes)
-	return _clunk
+	return CoinAudio.sample(&"box")
 
 
-## A coin coming back: a short slide down the chute (a soft scrape), then four bounces in the steel cup,
-## each quicker and quieter than the last, the cup lower and duller than the tray the clink is. Built once
-## and shared by every coin door.
 static func rattle() -> AudioStreamWAV:
-	if _rattle != null:
-		return _rattle
-	var seconds := 0.55
-	var n := int(SAMPLE_RATE * seconds)
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
-	var partials := [[1870.0, 1.0, 34.0], [3110.0, 0.55, 46.0], [4730.0, 0.3, 60.0]]
-	var hits := [[0.12, 1.0], [0.21, 0.6], [0.27, 0.36], [0.31, 0.2]]
-	var noise_state := 12345
-	for i in n:
-		var t := float(i) / SAMPLE_RATE
-		var v := 0.0
-		# The slide: a little filtered noise, fading in and out over the first tenth of a second.
-		if t < 0.11:
-			noise_state = (noise_state * 1103515245 + 12345) & 0x7fffffff
-			var noise := float(noise_state % 2001) / 1000.0 - 1.0
-			v += 0.07 * noise * sin(PI * t / 0.11)
-		for h: Array in hits:
-			var th := t - float(h[0])
-			if th < 0.0:
-				continue
-			for p: Array in partials:
-				v += float(h[1]) * float(p[1]) * sin(TAU * float(p[0]) * th) * exp(-float(p[2]) * th)
-		bytes.encode_s16(i * 2, int(clampf(v * 0.26, -1.0, 1.0) * 32767.0))
-	_rattle = _wav(bytes)
-	return _rattle
-
-
-static func _wav(bytes: PackedByteArray) -> AudioStreamWAV:
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SAMPLE_RATE
-	wav.stereo = false
-	wav.data = bytes
-	return wav
+	return CoinAudio.sample(&"return")
 
 
 ## The tokens lying in the cup go where the cup goes (the cabinet carried, its door swung): frozen in the room, they were left
