@@ -133,7 +133,10 @@ func _ready() -> void:
 	_build_ethernet_port()
 	_build_link_relay()
 	# A unit that stands free on its own cord (MOUNT_LEAD): the Datasette, the 1541.
+	# And one cabled to another unit (`lead_to`): the RAM Adapter's cord to the drive.
 	_build_lead()
+	# The socket another unit's cord goes into (`lead_socket`): the drive's RAM socket.
+	_build_lead_socket()
 	# A unit with a supply of its own (the 32X's adapter jack).
 	ExpansionPower.build(self)
 	# A unit the console's picture passes through (the 32X's A/V IN and OUT). After
@@ -786,6 +789,7 @@ func _on_lead() -> bool:
 ## from the middle of the box's back face. Its plug is the row's `lead_connector`.
 func _build_lead() -> void:
 	if not _on_lead():
+		_build_cord_to_unit()
 		return
 	var connector := ExpansionCatalog.lead_connector_of(expansion_id)
 	if connector.is_empty():
@@ -818,6 +822,71 @@ func _build_lead() -> void:
 	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
 	print("[Expansion] %s: on its own %.2f m cord to %s" % [expansion_id,
 		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")), Connectors.label_of(connector)])
+
+
+## A unit cabled to ANOTHER unit (the row's `lead_to`): its cord, from the same
+## `lead_anchor` empty, to a plug that seats in that unit's `lead_socket`. It joins
+## nothing (UnitLead.binds_host): the console's stack already does.
+func _build_cord_to_unit() -> void:
+	var to := ExpansionCatalog.lead_to_of(expansion_id)
+	if to.is_empty():
+		return
+	var connector := ExpansionCatalog.cord_connector_of(expansion_id)
+	if connector.is_empty():
+		push_warning("[Expansion] %s has a lead_to (%s) but no lead_connector: no cord" % [expansion_id, to])
+		return
+	var exit := _shell_node(str(ExpansionCatalog.field_of(_shell_id(), "lead_anchor")))
+	if exit == null:
+		exit = get_node_or_null("LeadExit") as Node3D
+	if exit == null:
+		var s := size()
+		exit = Node3D.new()
+		exit.name = "LeadExit"
+		add_child(exit)
+		exit.position = Vector3(0.0, 0.0, -s.z * 0.5)
+	var length := float(ExpansionCatalog.field_of(_shell_id(), "lead_length"))
+	_lead = UnitLead.attach(self, exit, connector, length)
+	print("[Expansion] %s: its %.2f m cord (plug %s) to a %s unit's socket, from %s" % [expansion_id, length,
+		connector, to, exit.name])
+
+
+## The socket a unit carries for another unit's cord (the row's `lead_socket`): a
+## UnitLeadPort at the shell's `lead_socket_anchor` (its +Z the way the plug goes
+## in, so the port, whose +Z is out of the mouth, is that turned half round about
+## Y), else in the middle of the box's back face. Named as a console's lead socket
+## is, so a save finds it by that name.
+func _build_lead_socket() -> void:
+	var connector := ExpansionCatalog.lead_socket_of(expansion_id)
+	if connector.is_empty():
+		return
+	var port := UnitLeadPort.make(connector)
+	var anchor_name := str(ExpansionCatalog.field_of(_shell_id(), "lead_socket_anchor"))
+	var anchor := _shell_node(anchor_name)
+	if anchor != null:
+		var at := global_transform.affine_inverse() * anchor.global_transform if anchor.is_inside_tree() \
+			else _relative_to_self(anchor)
+		port.transform = Transform3D(at.basis.orthonormalized() * Basis(Vector3.UP, PI), at.origin)
+		# The shell draws the real socket; the stand-in's dark mouth would show in it.
+		var mouth := port.get_node_or_null("Mouth") as Node3D
+		if mouth != null:
+			mouth.visible = false
+	else:
+		var s := size()
+		port.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 0.0, -s.z * 0.5))
+	add_child(port)
+	print("[Expansion] %s: a %s socket for another unit's cord at %s (%s)" % [expansion_id,
+		connector, port.position, anchor_name if anchor != null else "no %s: the back face" % anchor_name])
+
+
+## `node`'s transform in this unit's frame, walking its parents (for a node not yet
+## in the tree, whose global_transform cannot be read).
+func _relative_to_self(node: Node3D) -> Transform3D:
+	var t := node.transform
+	var p := node.get_parent() as Node3D
+	while p != null and p != self:
+		t = p.transform * t
+		p = p.get_parent() as Node3D
+	return t
 
 
 ## The cord, or null on a unit that is not on one.

@@ -249,6 +249,17 @@
 ##               and of the console socket that takes it (UnitLeadPort, placed by
 ##               RetroSystemModel.configure_lead_socket): "cbm_cassette" for the
 ##               Datasette's edge plug, "cbm_serial" for the 1541's 6-pin DIN.
+##   lead_to     a unit that is NOT on a lead but has a cord to ANOTHER unit: that
+##               unit's id. The Disk System's RAM Adapter sits in the Famicom's slot
+##               and its cord goes to the drive's back ("fds"). The cord is drawn and
+##               its plug (`lead_connector`) seats in that unit's `lead_socket`; it
+##               binds nothing -- what joins the two is the console's own stack.
+##   lead_socket the connector of a socket a unit carries for another unit's cord
+##               (`lead_to`): "fds_ram" on the drive. Placed at the shell's
+##               `lead_socket_anchor` empty (its +Z into the socket, as the plug goes
+##               in), else at the middle of the box's back face.
+##   lead_socket_anchor
+##               that empty. Absent, "RamAdapterAnchor".
 ##   lead_length the cord's length, metres. Absent, 1.0.
 ##   lead_anchor the shell's empty the cord leaves from, along its local -Z (out of
 ##               the case). Absent, "CableAnchor"; without the empty, the middle of
@@ -539,6 +550,9 @@ const FIELDS := {
 	"media_kinds": [],
 	"lead_connector": "",
 	"lead_length": 1.0,
+	"lead_to": "",
+	"lead_socket": "",
+	"lead_socket_anchor": "RamAdapterAnchor",
 	"lead_anchor": "CableAnchor",
 	"lead_plug_model": "",
 	"lead_plug_transform": Transform3D.IDENTITY,
@@ -1561,6 +1575,26 @@ static func media_kinds_of(id: String) -> Array:
 ## The connector of a MOUNT_LEAD unit's plug (the row's `lead_connector`), or "".
 static func lead_connector_of(id: String) -> String:
 	return str(_field(id, "lead_connector")) if mount_of(id) == MOUNT_LEAD else ""
+
+
+## The unit a unit's cord goes to (the row's `lead_to`), or "" -- a unit that is not
+## on a lead of its own but is cabled to another (the RAM Adapter to the drive).
+static func lead_to_of(id: String) -> String:
+	return str(_field(id, "lead_to"))
+
+
+## The connector of the plug on a unit's cord, whatever it goes into: a MOUNT_LEAD
+## unit's console socket, or a `lead_to` unit's own. "" for a unit with no cord.
+static func cord_connector_of(id: String) -> String:
+	if mount_of(id) == MOUNT_LEAD or not lead_to_of(id).is_empty():
+		return str(_field(id, "lead_connector"))
+	return ""
+
+
+## The connector of the socket a unit carries for another unit's cord (the row's
+## `lead_socket`), or "".
+static func lead_socket_of(id: String) -> String:
+	return str(_field(id, "lead_socket"))
 
 
 ## The connectors of the lead sockets this console grows, one per connector, in

@@ -24,6 +24,10 @@ const YANK_SLACK := 0.05
 const PLUG_SIZES := {
 	"cbm_cassette": Vector3(0.044, 0.012, 0.026),
 	"cbm_serial": Vector3(0.019, 0.019, 0.032),
+	# The Disk System RAM Adapter's plug (RetroXR-models nintendo/nes/ram-adapter):
+	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
+	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.
+	"fds_ram": Vector3(0.0232, 0.012, 0.0375),
 }
 const PLUG_SIZE_DEFAULT := Vector3(0.022, 0.014, 0.03)
 
@@ -166,6 +170,13 @@ func _physics_process(_delta: float) -> void:
 func on_plug_seating_changed() -> void:
 	if not is_instance_valid(unit):
 		return
+	if not binds_host():
+		# A cord between two units (the RAM Adapter's to the drive): where it is seated
+		# changes nothing but the picture; the console's own stack joins the two.
+		var held := plug.seated_port() if is_instance_valid(plug) else null
+		print("[Expansion] %s: its %s plug %s" % [unit.expansion_id, connector,
+			("in %s's %s" % [held.get_device().name if held.get_device() != null else "?", held.name]) if held != null else "out"])
+		return
 	var port := plug.seated_port() as UnitLeadPort if is_instance_valid(plug) else null
 	var sys := port.get_device() as RetroSystem if port != null else null
 	if sys != null and ExpansionCatalog.takes_host(unit.expansion_id, sys.systemid):
@@ -183,6 +194,12 @@ func on_plug_seating_changed() -> void:
 			_bound.name if is_instance_valid(_bound) else "its console"])
 		_bound = null
 		unit.unbind_from_host()
+
+
+## Whether seating this cord's plug joins its unit to a console: a MOUNT_LEAD unit's
+## does; a cord to another unit (`lead_to`) is only drawn.
+func binds_host() -> bool:
+	return is_instance_valid(unit) and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_LEAD
 
 
 ## The socket the plug is in, or null.

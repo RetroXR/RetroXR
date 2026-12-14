@@ -19,6 +19,10 @@ const ROW := {
 	"mount": ExpansionDefs.MOUNT_BELOW,
 	"size": Vector3(0.28, 0.06, 0.22),
 	"loader": MediaDimensions.LOADER_SLOT,
+	# The RAM socket on its back, for the RAM Adapter's cord (fds_ram_adapter's `lead_to`):
+	# at a shell's RamAdapterAnchor (RetroXR-models nintendo/nes/disk-system), else in the
+	# middle of the box's back face.
+	"lead_socket": "fds_ram",
 }
 
 

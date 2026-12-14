@@ -16,8 +16,10 @@ const ID := "fds_ram_adapter"
 # So the machine is a Famicom with BOTH: the adapter in its slot and the drive under it. That is
 # the BOOT key below, which lives here because this is the unit that makes a Famicom a Disk
 # System. A Famicom on the drive alone keeps playing its own cartridges, and the adapter with no
-# drive has nothing to read. The cord is not drawn: the game has no lead between two units yet,
-# and a Famicom standing on the drive is near enough to it to take the adapter's plug.
+# drive has nothing to read. The cord IS drawn (`lead_to`, UnitLead): from the boot on the
+# adapter's back (its CableAnchor) to a plug that seats in the drive's RAM socket (the `fds` row's
+# `lead_socket`, at its shell's RamAdapterAnchor). It is only drawn: seating it joins nothing,
+# the console standing on the drive with the adapter in its slot is what makes the machine.
 #
 # An NES on the drive (`fds`'s own "nes|fds" row) stays as it was: it is the game's stand-in for
 # the Disk System from before the Famicom was a system of its own, and saves have it.
@@ -46,6 +48,10 @@ const ROW := {
 	# Offered beside the drive, on the Disk System's card: that is where a hand reaches for
 	# the half of the Disk System it is missing.
 	"card": "fds",
+	# Its cord to the drive's back. 0.8 m is an ESTIMATE: no measurement of the cord was found.
+	"lead_to": "fds",
+	"lead_connector": "fds_ram",
+	"lead_length": 0.8,
 }
 
 

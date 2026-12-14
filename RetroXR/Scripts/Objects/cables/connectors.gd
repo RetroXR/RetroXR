@@ -32,6 +32,9 @@ const LABELS := {
 	# plug onto the cassette port's 12-way edge, the 1541's into the serial port.
 	"cbm_cassette": "a Commodore cassette (12-way edge) plug",
 	"cbm_serial": "a 6-pin DIN serial plug",
+	# The Disk System RAM Adapter's cord, into the drive's RAM socket (a cord between two
+	# units: ExpansionCatalog `lead_to` / `lead_socket`).
+	"fds_ram": "a Disk System RAM Adapter plug",
 	# The Commodore 64's own (mods: xenu.c64): its power supply's 7-pin DIN (the VIC-20
 	# CR's too: the id stays the 64's, saves and mods name it) and its 8-pin AUDIO/VIDEO
 	# DIN; the VIC-20's 5-pin (180 degrees) VIDEO DIN (mods: xenu.vic20).

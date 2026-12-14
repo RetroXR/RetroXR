@@ -8,7 +8,9 @@
 ## (SystemExpansions.build_lead_sockets) and placed by its model
 ## (RetroSystemModel.configure_lead_socket); +Z out of the mouth, +Y the key side.
 ##
-## Named "<Connector>LeadSocket" on the console, so a save names it by that.
+## Named "<Connector>LeadSocket" on the console, so a save names it by that. A UNIT
+## can carry one too, for another unit's cord (ExpansionCatalog `lead_socket`: the
+## Disk System drive's RAM socket, for the RAM Adapter's plug).
 class_name UnitLeadPort
 extends Port
 
@@ -43,5 +45,10 @@ func _takes_plug(obj: Node3D) -> bool:
 	var lead := plug.cable as UnitLead
 	if lead == null or not is_instance_valid(lead.unit):
 		return false
+	# A socket on a UNIT (the Disk System drive's RAM socket) takes the cord of the
+	# unit whose row says it goes there (`lead_to`).
+	var unit := get_device() as RetroExpansion
+	if unit != null:
+		return ExpansionCatalog.lead_to_of(lead.unit.expansion_id) == unit.expansion_id
 	var sys := get_device() as RetroSystem
 	return sys != null and ExpansionCatalog.takes_host(lead.unit.expansion_id, sys.systemid)

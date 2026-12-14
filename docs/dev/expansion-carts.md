@@ -751,6 +751,21 @@ through `SystemTray.request_disk_op` (`RetroSystem._swap_unit_media_live`, row
 `swap_live`); with no disk control it waits for the next power-on and says so. The 1541's
 `access_led` is 0, unverified against vice_x64sc. Tests: `expansion_tests lead/`.
 
+A cord between two UNITS (2026-12-14): the Disk System's RAM Adapter (`fds_ram_adapter`,
+MOUNT_CARTRIDGE in the Famicom's slot) has its cord drawn to the drive's back. Its row names
+`lead_to: "fds"`, `lead_connector: "fds_ram"` and `lead_length` 0.8 (an estimate); the `fds`
+row names `lead_socket: "fds_ram"`. `_build_lead` gives a non-lead unit with a `lead_to` the
+same `UnitLead` (`_build_cord_to_unit`, from `CableAnchor`), and `_build_lead_socket` builds
+a `UnitLeadPort` (`FdsRamLeadSocket`) on the drive at its shell's `lead_socket_anchor`
+(default `RamAdapterAnchor`, whose +Z is the way in, so the port is it turned R_y(180)),
+else in the middle of the box's back face. `UnitLeadPort._takes_plug` on a unit takes the
+plug of a unit whose `lead_to` is that unit's id. The cord BINDS NOTHING
+(`UnitLead.binds_host` is MOUNT_LEAD only): the console's stack is still what makes the
+Disk System. `ExpansionCatalog.lead_connector_of` stays MOUNT_LEAD-only, so no console grows a
+socket for it (`cord_connector_of` is any unit's cord). `xenu.ramadapter` 0.1.1 puts the
+model's plug on it (`lead_plug_model`). Saved as `unit_lead` like a MOUNT_LEAD unit's, the
+device being the drive. Tests: `expansion_tests ramadapter/`.
+
 The Commodore 128 (2026-12-12) has four lead units of its own (a unit row has one host):
 `c128_1571` (`cbm_serial`, `[floppy525]`, built body `c1571`, a turn lever, `DriveLED`,
 cord from `Serial1Anchor`), `c128_1581` (`cbm_serial`, `[floppy]`: the game's 3.5-inch

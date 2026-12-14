@@ -1960,9 +1960,53 @@ func _group_ramadapter() -> void:
 		"ramadapter/ its leg's tip rests where a cartridge's bottom edge does (%.4f vs %.4f)" % [tip.y, floor_y])
 	_ok(str(fam.expansion_launch().expansion_boot().get("core", "")) == "fceumm",
 		"ramadapter/ the assembled machine boots on fceumm")
+	await _ramadapter_cord(fam, drive, adapter)
 	await _unbolt(slot, adapter)
 	_ok(fam.expansion_ids() == ["fds"], "ramadapter/ taking the adapter out leaves the drive")
 	await _clear()
+
+
+## The adapter's cord: from the boot on its back to a plug that seats in the RAM
+## socket on the drive's back. It was not drawn at all. Asserted by SIGN: the cord
+## leaves the adapter backward (its exit's -Z along the adapter's -Z), the socket's
+## mouth faces out of the drive's back, the plug seated there points its nose INTO
+## the drive, and seating or pulling it never changes what the stack is.
+func _ramadapter_cord(fam: RetroSystem, drive: RetroExpansion, adapter: RetroExpansion) -> void:
+	var lead := adapter.get_lead()
+	_ok(lead != null, "ramadapter/ the adapter has its cord")
+	_ok(drive.get_lead() == null, "ramadapter/ and the drive has none of its own")
+	var port := drive.get_node_or_null(UnitLeadPort.node_name_for("fds_ram")) as UnitLeadPort
+	_ok(port != null, "ramadapter/ the drive has a RAM socket for it")
+	if lead == null or port == null:
+		return
+	await _wait(5)
+	_ok(not lead.binds_host(), "ramadapter/ the cord is drawn, it joins nothing")
+	var back := -adapter.global_basis.z.normalized()
+	var out := -lead.exit.global_basis.z.normalized()
+	_ok(out.dot(back) > 0.9, "ramadapter/ the cord leaves the adapter's back (%.2f)" % out.dot(back))
+	var drive_back := -drive.global_basis.z.normalized()
+	var mouth := port.global_basis.z.normalized()
+	_ok(mouth.dot(drive_back) > 0.9, "ramadapter/ the socket's mouth faces out of the drive's back (%.2f)" % mouth.dot(drive_back))
+	_ok(drive.to_local(port.global_position).z < 0.0,
+		"ramadapter/ and it is on the drive's back half (%s)" % drive.to_local(port.global_position))
+	_ok(lead.plug.connector == "fds_ram" and lead.plug.is_in_group(port.snap_require),
+		"ramadapter/ the plug is the socket's connector")
+	_ok(port.snap_filter.call(lead.plug), "ramadapter/ the drive's socket takes the adapter's plug")
+	port.pick_up_object(lead.plug)
+	await _wait(10)
+	_ok(lead.seated_port() == port, "ramadapter/ the plug seats in the socket")
+	var nose := lead.plug.global_basis.z.normalized()
+	_ok(nose.dot(-drive_back) > 0.9, "ramadapter/ its nose points into the drive (%.2f)" % nose.dot(-drive_back))
+	_ok(fam.expansion_ids() == ["fds", "fds_ram_adapter"], "ramadapter/ seating it changes nothing of the stack")
+	# A save names the drive and its socket, and a restore finds the socket by that name.
+	var rec := lead.save_record()
+	_ok(rec.get("device") == drive and str(rec.get("port", "")) == String(port.name)
+			and CompositeCable.port_named(drive, str(rec.get("port", ""))) == port,
+		"ramadapter/ a save records the drive's socket, and a restore finds it (%s)" % rec.get("port", ""))
+	port.drop_object()
+	await _wait(5)
+	_ok(lead.seated_port() == null and fam.expansion_ids() == ["fds", "fds_ram_adapter"],
+		"ramadapter/ nor does pulling it")
 
 
 # ── lockon/ — Sonic & Knuckles, a cartridge with a Genesis slot in its roof ────
