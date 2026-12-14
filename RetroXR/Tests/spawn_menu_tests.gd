@@ -118,6 +118,10 @@ func _group_cards() -> void:
 		var labels := _card_labels(sid)
 		_ok(labels.has("Ethernet Cable") and labels.has("Ethernet Hub"),
 			"cards/%s: the Ethernet cable and hub" % sid, str(labels))
+	# The Dreamcast's one socket is Sega's AV OUT: its own Stereo AV Cable, never the generic phono lead.
+	var dc := _card_labels("dreamcast")
+	_ok(dc.has("Stereo AV Cable") and not dc.has("Composite Cable"),
+		"cards/dreamcast: Sega's AV cable and not the generic composite one", str(dc))
 	# A figure shelf's library is no platform tile (as the VMU's and PocketStation's).
 	for fid: String in [FigureShelves.AMIIBO, FigureShelves.INFINITY, FigureShelves.DIMENSIONS]:
 		_ok(SpawnMenuSpawnView.NOT_SYSTEM_TILES.has(fid), "cards/%s has no system tile" % fid)

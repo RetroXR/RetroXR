@@ -110,7 +110,7 @@ const _NAOMI_ROWS: Array = [
 
 ## Cards whose machine is a board that goes into a cabinet: the card offers no stand-in console (the "Primitive
 ## System"), since the cabinet that plays it comes from the arcade card (its Morphing Arcade Cabinet) or a cabinet mod.
-const _BOARD_CARDS: Array[String] = ["naomi", "naomi2"]
+const _BOARD_CARDS: Array[String] = ["naomi", "naomi2", "dreamcast"]
 
 ## systemid → the peripherals that belong to that hardware. Systems with no entry
 ## just have none; their hardware rows still come from the registry.
@@ -444,14 +444,15 @@ const _NO_STANDIN_CONSOLE: Array[String] = ["dreamcast", "genesis"]
 ## too. The Super NES for the N64's: even its primitive box wears a Multi Out.
 ## The arcade cabinet is here for the opposite of a missing socket: its monitor is part
 ## of it, so there is no lead to run anywhere. The NAOMI's card lists its leads itself (_NAOMI_ROWS: VGA and composite),
-## and the generic one beside them was the same lead twice.
+## and the generic one beside them was the same lead twice. The Dreamcast's one socket is
+## Sega's AV OUT (dc_av_plug), and its card lists Sega's Stereo AV Cable (_PERIPHERALS).
 ## The connector of the Multi Out the primitive box wears for these platforms, by
 ## systemid: RetroSystemModelDefault._MULTI_OUT_SCENES's sockets, which have to be
 ## changed together.
 const _BOX_MULTI_OUT := {"snes": "n64_av_plug", "genesis": "genesis_av_plug"}
 
 const _OWN_AV_LEAD: Array[String] = ["nes", "famicom", "wii", "wiiu", "n64", "genesis", "snes", "arcade",
-	"daphne", "dice", "naomi", "naomi2"]
+	"daphne", "dice", "naomi", "naomi2", "dreamcast"]
 
 ## Hardware whose picture leaves on a captive pigtail rather than through sockets
 ## (av_port_channels() is empty), so a spawned lead has nothing to enter at that
