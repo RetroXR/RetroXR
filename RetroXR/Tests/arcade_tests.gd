@@ -40,6 +40,12 @@ class _FakeDef extends LibretroOptionDefinition:
 	pass
 
 
+## What a cabinet model asks of the machine it stands in, for a cabinet built bare.
+class _RockerHost extends Node3D:
+	var is_powered_on := false
+	var attracting := false
+
+
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const PAD_SCENE := preload("res://Scenes/Objects/controllers/retro_controller.tscn")
@@ -155,6 +161,8 @@ func _run() -> void:
 		await _group_game_cabinet()
 	if _want("perf"):
 		await _group_perf()
+	if _want("rocker"):
+		await _group_rocker()
 	await _clear()
 
 
@@ -1864,3 +1872,48 @@ func _group_game_cabinet() -> void:
 	_ok(input != null and ArcadeInputState.compose(0, 1 << ArcadeProfiles.BUTTON_BITS[5], false) == 1 << ArcadeProfiles.BUTTON_BITS[5],
 		"game: a cap that is not drawn still plays from a controller")
 	await _clear()
+
+
+# --- rocker --------------------------------------------------------------------
+
+## A model cabinet's power rocker (its PowerSwitchRocker, the button's cap) is ON with its I half pushed in, and every
+## rocker a model draws has its I on the UPPER half (sega/arcade/common/rocker.py). The turn was taken from the button's
+## +X alone, which on a back panel threw the I half out for on: the owner saw it "go in on the wrong side".
+func _group_rocker() -> void:
+	# The switch on a back panel facing -Z, its button framed as ArcadeCabinetFromModel frames it (+Y out of the switch).
+	for out: Vector3 in [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(1, 0, 0)]:
+		var x := Vector3.UP.cross(out).normalized()
+		var holder := _RockerHost.new()
+		add_child(holder)
+		_spawned.append(holder)
+		var model := RetroSystemModelArcadeCabinet.new()
+		model.name = "RockerCabinet"
+		holder.add_child(model)
+		var parent := Node3D.new()
+		model.add_child(parent)
+		var cap := MeshInstance3D.new()
+		cap.name = "PowerSwitchRocker"
+		var box := BoxMesh.new()
+		box.size = Vector3(0.02, 0.03, 0.006)
+		cap.mesh = box
+		cap.position = Vector3(0.07, 0.1, 0.0) + out * 0.5
+		parent.add_child(cap)
+		var btn := VRButton.new()
+		model.add_child(btn)
+		btn.global_transform = Transform3D(Basis(x, out, x.cross(out).normalized()), cap.global_position)
+		await _wait(2)
+		var top_rest := cap.global_transform * Vector3(0, 0.012, 0)
+		model._rocker_hold(btn, cap)
+		model._set_rocker(true)
+		var top_on := cap.global_transform * Vector3(0, 0.012, 0)
+		var bottom_on := cap.global_transform * Vector3(0, -0.012, 0)
+		var bottom_rest := Vector3(top_rest.x, top_rest.y - 0.024, top_rest.z)
+		_ok((top_on - top_rest).dot(out) < -1e-4, "rocker: facing %s, ON pushes the upper (I) half in" % out,
+			"moved %s" % (top_on - top_rest))
+		_ok((bottom_on - bottom_rest).dot(out) > 1e-4, "rocker: facing %s, and throws the lower (O) half out" % out)
+		_ok(model.rocker_on(), "rocker: facing %s, rocker_on() reads on" % out)
+		model._set_rocker(false)
+		var top_off := cap.global_transform * Vector3(0, 0.012, 0)
+		_ok((top_off - top_rest).dot(out) > 1e-4, "rocker: facing %s, OFF throws the I half out" % out)
+		_ok(not model.rocker_on(), "rocker: facing %s, rocker_on() reads off" % out)
+
