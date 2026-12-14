@@ -28,6 +28,9 @@ const DC_PORT := preload("res://Scenes/Objects/cables/barrel_dc_port.tscn")
 ## The name of an inlet built here. A save names the socket a cord is in by it, so
 ## it is never renamed.
 const INLET_NAME := "PowerInlet"
+## A profile's `inlet` for a supply inside on a mains cord wired in (the PC-FX's): no
+## socket, the machine's own cord from its model's exit, as a deck's (ApplianceMains).
+const CORD_INLET := "cord"
 ## How far in from the body's side, and up from its floor, a built inlet stands.
 const INLET_INSET := 0.035
 const INLET_LIFT := 0.022
@@ -78,6 +81,12 @@ func build(model_id: String) -> void:
 		input.through = _rf_lead_supply
 		input.through_missing = "Its TV cable is not in a switch box that takes the AC adapter"
 	_build_bay(profile)
+	# Its own cord, wired in: from the model's PowerCordExit (or the CableAnchor an older
+	# model names its strain relief), into a wall outlet. Nothing to plug into the machine.
+	if str(profile.get("inlet", "")) == CORD_INLET:
+		ApplianceMains.hook_up(_host, _host._model if _host._model != null else _host)
+		print("[Power] %s (%s): a mains cord wired in" % [_host.systemid,
+			model_id if not model_id.is_empty() else "default"])
 	# An arcade cabinet takes a kettle lead in a C14 inlet on its back.
 	if _host._is_cabinet_model() and str(profile.get("inlet", "")).is_empty():
 		profile = {"inlet": "c14"}

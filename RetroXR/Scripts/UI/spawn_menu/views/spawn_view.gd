@@ -88,8 +88,13 @@ const NOT_CARTRIDGE_SYSTEMS: Array[String] = [VmuCard.LIBRARY_SYSTEMID, PocketSt
 
 ## Platforms with no Systems tile: their core runs a peripheral, which is spawned
 ## from its console's card (the VMU from the Dreamcast's, the PocketStation
-## from the PlayStation's), never on its own.
-const NOT_SYSTEM_TILES: Array[String] = [VmuCard.LIBRARY_SYSTEMID, PocketStation.LIBRARY_SYSTEMID]
+## from the PlayStation's), never on its own. And the figure shelves that are no
+## machine (amiibo, Skylanders, Disney Infinity, Lego Dimensions): their figures are on
+## the Games tab, and what reads them (the GamePad's NFC, the Portal of Power, the
+## Infinity Base, the Toy Pad) is on the Wii U's card. Their tiles opened on a "Primitive System" (the owner,
+## 2026-12-14: "they should not be on the spawn menu just like the VMU and PocketStation").
+const NOT_SYSTEM_TILES: Array[String] = [VmuCard.LIBRARY_SYSTEMID, PocketStation.LIBRARY_SYSTEMID,
+	FigureShelves.AMIIBO, FigureShelves.SKYLANDERS, FigureShelves.INFINITY, FigureShelves.DIMENSIONS]
 
 var core_db: CoreInfoDatabase = null
 var core_defaults: CoreDefaults = null
@@ -816,6 +821,13 @@ static func _system_section(item: Dictionary, token: String, is_card: bool) -> S
 	for word: String in ["cable", "cord", "lead", "rf switch", "rf adapter"]:
 		if text.contains(word):
 			return "Cables"
+	# A mod's lead whose name says none of that (the Xbox's Advanced and High Definition
+	# AV Packs): what its scene is decides (ConnectorScan), not its name.
+	var spawn := str(item.get("spawn", ""))
+	if spawn.begins_with("mod:"):
+		var scene := ScenePersistence.mod_object_scene(spawn.substr(4))
+		if not scene.is_empty() and ConnectorScan.of_scene(scene)["role"] == ConnectorScan.ROLE_LEAD:
+			return "Cables"
 	return "Controllers and Accessories"
 
 
@@ -940,6 +952,14 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			btn.pressed.connect(spawn_requested.emit.bind(token))
 		if is_coin_token(token):
 			_add_stack_buttons(btn, systemid, item, token)
+		# Good news, green, on top of the tile: what a press will do for the player
+		# (a R.O.B. set goes straight onto the robot standing near: RobSets.spawn).
+		var good := _good_note(token)
+		if not good.is_empty():
+			btn.set_meta(META_TILE_GOOD_NOTE, good)
+			btn.tooltip_text = good
+			if not as_tiles:
+				btn.text += "      " + good
 		# A unit whose firmware is not installed still spawns; the row says what
 		# power-on will ask for, small and red under its name.
 		var missing := str(item.get("missing", ""))
@@ -4064,6 +4084,27 @@ func _until_tiled() -> void:
 
 
 ## The baker is told how a spawn token is built (the 3D controller's own code).
+## Whether a R.O.B. stands near enough to the spot the menu spawns at that a set
+## pressed now goes onto it (RobSets.spawn); the controller's, which knows the spot.
+var _rob_near: Callable
+
+
+func set_rob_near(fn: Callable) -> void:
+	_rob_near = fn
+
+
+## The R.O.B. set tokens: pressed whole, each set keys into a robot nearby.
+const ROB_SET_TOKENS: Array[String] = ["rob_gyro_set", "rob_block_set", "rob_gyro_set_hvc", "rob_block_set_hvc"]
+
+
+## The green line a row's tile carries, or "" (asked as the page is built).
+func _good_note(token: String) -> String:
+	if ROB_SET_TOKENS.has(token) and _rob_near.is_valid() and bool(_rob_near.call()):
+		print("[SpawnMenu] %s: a R.O.B. is near the spawn spot; the tile says the set goes onto it" % token)
+		return "Goes onto the R.O.B."
+	return ""
+
+
 func set_token_builder(builder: Callable) -> void:
 	if _thumbs != null:
 		_thumbs.token_builder = builder
@@ -4185,6 +4226,8 @@ func _tile_rows_later(vbox: VBoxContainer) -> void:
 const META_TILE_TITLE := &"tile_title"
 const META_TILE_BADGE := &"tile_badge"
 const META_TILE_NOTE := &"tile_note"
+## A green line on top of a tile: what its press will do for the player (_good_note).
+const META_TILE_GOOD_NOTE := &"tile_good_note"
 
 ## scroll (instance id) -> the stage standing its tiles' things in their boxes.
 var _spawn_stages: Dictionary = {}
@@ -4361,6 +4404,31 @@ func _as_spawn_tile(btn: Button) -> void:
 		badge.add_theme_stylebox_override("normal", badge_plate)
 		badge.position = Vector2(6, 6)
 		btn.add_child(badge)
+	var good_text := str(btn.get_meta(META_TILE_GOOD_NOTE, ""))
+	if not good_text.is_empty():
+		var good := Label.new()
+		good.name = "TileGoodNote"
+		good.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		good.text = good_text
+		good.add_theme_font_size_override("font_size", 13)
+		good.add_theme_color_override("font_color", MenuIcons.TINT_OK)
+		good.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		good.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		good.clip_text = true
+		# On the badge's plate, so it reads over the picture.
+		var good_plate := MenuStyle.rounded(Color(0, 0, 0, 0.55), 11)
+		good_plate.content_margin_left = 8
+		good_plate.content_margin_right = 8
+		good_plate.content_margin_top = 2
+		good_plate.content_margin_bottom = 3
+		good.add_theme_stylebox_override("normal", good_plate)
+		good.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		# Under the top line, which the badge and the colour strip have.
+		good.offset_top = 34
+		good.offset_bottom = 56
+		good.offset_left = 6
+		good.offset_right = -6
+		btn.add_child(good)
 	var note_text := str(btn.get_meta(META_TILE_NOTE, ""))
 	if not note_text.is_empty():
 		var note := Label.new()

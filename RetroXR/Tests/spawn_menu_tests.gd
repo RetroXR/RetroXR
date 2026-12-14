@@ -74,6 +74,7 @@ func _ready() -> void:
 	_group_variant_meta()
 	await _group_review()
 	await _group_wanted()
+	_group_cards()
 
 	for n: Node in _spawned:
 		if is_instance_valid(n):
@@ -87,6 +88,49 @@ func _ready() -> void:
 ## outside the --only group is neither run nor counted.
 func _wanted(what: String) -> bool:
 	return _only.is_empty() or what.begins_with(_only)
+
+# ── cards/ — what a system's card offers (the owner's list, 2026-12-14) ──────
+
+func _card_labels(systemid: String) -> Array:
+	var out: Array = []
+	for item: Dictionary in SpawnCatalog.items_for(systemid):
+		out.append(str(item.get("label", "")))
+	return out
+
+
+func _group_cards() -> void:
+	if not _wanted("cards/"):
+		return
+	# No Primitive Controller beside a pad of the card's own, a console wired to its
+	# pads, or controls built into the console.
+	for sid: String in ["virtualboy", "wii", "sega_pico"]:
+		var labels := _card_labels(sid)
+		_ok(not labels.is_empty() and not labels.has("Primitive Controller"),
+			"cards/%s: no Primitive Controller beside its own controls" % sid, str(labels))
+	_ok(_card_labels("genesis").has("Primitive Controller"),
+		"cards/a card with no pad of its own still offers it (the control)")
+	var wired_row := {"id": "t.wired", "script": "res://Scripts/Objects/system_models/famicom_model.gd"}
+	_ok(SpawnCatalog._wired_to_pads(wired_row), "cards/a model wired to its pads (the Famicom's) is read as owning one")
+	_ok(not SpawnCatalog._wired_to_pads({"id": "t.plain", "script": "res://Scripts/Objects/systems/system_model.gd"}),
+		"cards/a model with none is not")
+	# The LAN on every platform that played on one.
+	for sid: String in ["xbox", "dreamcast"]:
+		var labels := _card_labels(sid)
+		_ok(labels.has("Ethernet Cable") and labels.has("Ethernet Hub"),
+			"cards/%s: the Ethernet cable and hub" % sid, str(labels))
+	# A figure shelf's library is no platform tile (as the VMU's and PocketStation's).
+	for fid: String in [FigureShelves.AMIIBO, FigureShelves.INFINITY, FigureShelves.DIMENSIONS]:
+		_ok(SpawnMenuSpawnView.NOT_SYSTEM_TILES.has(fid), "cards/%s has no system tile" % fid)
+	# A R.O.B. set's tile says so when it will go onto the R.O.B. near the spawn point.
+	var view := SpawnMenuSpawnView.new()
+	view.set_rob_near(func() -> bool: return true)
+	_ok(not view._good_note("rob_gyro_set").is_empty() and not view._good_note("rob_block_set").is_empty(),
+		"cards/a R.O.B. near: the Gyro and Block Set tiles say they go onto it")
+	_ok(view._good_note("nes_controller").is_empty(), "cards/and no other tile does")
+	view.set_rob_near(func() -> bool: return false)
+	_ok(view._good_note("rob_gyro_set").is_empty(), "cards/no R.O.B. near: no note")
+	view.free()
+
 
 # ── copy/ — a tile's thing from a saved copy of what it draws ─────────────────
 

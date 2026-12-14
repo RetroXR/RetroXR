@@ -433,6 +433,13 @@ static func override_mod_row(model_id: String, row: Dictionary, owner_id: String
 		return "'%s' is already overridden by mod '%s'" % [model_id, _overlay.owner_of(model_id)]
 	var checked := row.duplicate(true)
 	checked["id"] = model_id
+	# The sockets are the console's, not the shell's: an override that names none keeps
+	# the shipped row's, or the card read it as wearing phono jacks. xenu.wii's Wii lost
+	# its card's S-Video, component and SCART leads and gained a Composite Cable that
+	# fits nothing on it (2026-12-14).
+	if not checked.has("sockets") and (_ROWS[model_id] as Dictionary).has("sockets"):
+		checked["sockets"] = (_ROWS[model_id]["sockets"] as Array).duplicate()
+		print("[ModelRegistry] %s: override names no sockets; keeps %s" % [model_id, checked["sockets"]])
 	var err := validate_row(model_id, checked)
 	if not err.is_empty():
 		return err

@@ -90,6 +90,8 @@ func _ready() -> void:
 		await _test_spawn_hand()
 	if _want("menus"):
 		await _test_power_menus()
+	if _want("cord"):
+		await _test_cord_inlet()
 
 	AppPrefs.power_simulation = sim_before
 	AppPrefs.mains_region = region_before
@@ -995,6 +997,13 @@ func _test_spawn() -> void:
 		if item.has("power_row"):
 			c7_on_card = true
 	_ok(c7_on_card, "spawn/the Dreamcast card offers a figure-eight cord")
+	# An adapter with a mains inlet of its own (the PSP-380's figure-eight) brings its
+	# cord onto the card: it offered the brick and not the cord it cannot run without.
+	var psp_c7 := false
+	for item: Dictionary in SpawnCatalog.items_for("psp"):
+		if item.has("power_row") and str((item["power_row"] as Dictionary).get("key", "")) == "cord_c7":
+			psp_c7 = true
+	_ok(psp_c7, "spawn/the PSP card offers the figure-eight cord its PSP-380 takes")
 
 	# A row's mark: the flag of where the model was sold and the outlet its REAL plug
 	# goes in. A US adapter's plug is a two-blade Type A; it showed North America's B.
@@ -2051,4 +2060,25 @@ func _test_power_menus() -> void:
 			_ok(ui != null and rows == null, "menus/%s runs off its console: no Power section" % key)
 		if panel != null:
 			panel.hide_panel()
+	await _clear()
+
+
+# ── a mains cord wired in (SystemPower.CORD_INLET) ───────────────────────────
+
+## A profile whose `inlet` is "cord" (the PC-FX's, xenu.pcfx): the machine wears its own
+## mains cord, as a deck does, and has no socket to plug one into.
+func _test_cord_inlet() -> void:
+	_new_room()
+	var had: Variant = PowerProfiles.extra.get("saturn")
+	PowerProfiles.extra["saturn"] = {"inlet": SystemPower.CORD_INLET}
+	var sys := await _machine("saturn")
+	if had == null:
+		PowerProfiles.extra.erase("saturn")
+	else:
+		PowerProfiles.extra["saturn"] = had
+	var input := PowerInput.of(sys)
+	_ok(input != null and input.captive is CaptiveMainsCord, "cord/the machine wears its own mains cord",
+		str(input.captive if input != null else null))
+	_ok(sys.get_node_or_null(SystemPower.INLET_NAME) == null, "cord/and has no inlet to plug one into")
+	_ok(input != null and not input.is_live(), "cord/its cord not in the wall: no power")
 	await _clear()

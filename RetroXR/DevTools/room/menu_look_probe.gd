@@ -32,6 +32,9 @@ var _out := "user://menu_look_probe"
 var _only := PackedStringArray()
 var _games := ""
 var _system := ""
+## `--rob-near`: the menu is told a R.O.B. stands by its spawn spot (no room here), so
+## the R.O.B. sets' tiles carry their green "Sets up on the R.O.B. nearby".
+var _rob_near := false
 var _hold := ""
 ## `--tabs=Electronics,Power`: of a page's tabs, only these.
 ## `--pictures --ship --copies -- --no-mods`: the ship step for the menu's things.
@@ -91,6 +94,8 @@ func _ready() -> void:
 			_system = a.trim_prefix("--system=")
 		elif a.begins_with("--hold="):
 			_hold = a.trim_prefix("--hold=")
+		elif a == "--rob-near":
+			_rob_near = true
 		elif a.begins_with("--games="):
 			_games = a.trim_prefix("--games=")
 		elif a.begins_with("--size="):
@@ -441,6 +446,8 @@ func _shoot_system() -> void:
 		if tabs.get_tab_title(i) == "Systems":
 			tabs.current_tab = i
 	await _settle(20)
+	if _rob_near:
+		view.call("set_rob_near", func() -> bool: return true)
 	view._systems_browser.open_system(_system)
 	await _settle(40)
 	if _pictures:

@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 615
+const EXPECTED_CASES := 616
 
 var _only := ""
 var _dir := ""
@@ -444,6 +444,10 @@ func _group_registry() -> void:
 		"wii", "registry/override keeps the id")
 	_eq(str(SystemModelRegistry.resolve("wii", "wii").get("label", "")),
 		"Modded Wii", "registry/override replaces the label")
+	# The sockets are the console's: an override naming none keeps the shipped row's, or
+	# the card offered a Composite Cable for xenu.wii's Wii and none of its own leads.
+	_eq(SystemModelRegistry.resolve("wii", "wii").get("sockets", []), ["wii_av_plug"],
+		"registry/an override naming no sockets keeps the console's")
 	_ok(not SystemModelRegistry.override_mod_row("nope", {"platform": "x", "label": "L", "script": _SCRIPT}, owner).is_empty(),
 		"registry/override of an unknown id refused")
 

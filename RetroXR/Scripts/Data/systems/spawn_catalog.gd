@@ -556,12 +556,14 @@ const _ILINK_HUB: Dictionary = {"kind": "peripheral", "label": "i.LINK Hub",
 ## consoles on one LAN. Offered on both platforms that had a network adapter
 ## games used for LAN play -- the GameCube's Broadband Adapter (Mario Kart:
 ## Double Dash!!) and the PlayStation 2's (Gran Turismo 4) -- and they share the
-## one hub and the one lead, as they would on a real LAN.
+## one hub and the one lead, as they would on a real LAN. And the Dreamcast's
+## (its Broadband Adapter, link port 4) and the Xbox, whose socket is the console's
+## own (RetroSystem.BUILTIN_ETHERNET_PORTS): docs/dev/ethernet-lan.md.
 const _ETHERNET_CABLE: Dictionary = {"kind": "peripheral", "label": "Ethernet Cable",
 	"spawn": "ethernet_cable"}
 const _ETHERNET_HUB: Dictionary = {"kind": "peripheral", "label": "Ethernet Hub",
 	"spawn": "ethernet_hub"}
-const _ETHERNET_PLATFORMS: Array = ["gc", "ps2"]
+const _ETHERNET_PLATFORMS: Array = ["gc", "ps2", "dreamcast", "xbox"]
 
 ## ComLynx chains: every cable has a pass-through socket on its plug, so a third
 ## Lynx (up to eight) joins where the last one plugs in. That is the GBA lead's
@@ -933,11 +935,15 @@ static func _items_for(systemid: String) -> Array:
 			"spawn": CONSOLE_STAND_PREFIX + stand_id})
 	# What it runs on (docs/dev/power.md): its AC adapter, or the figure-eight cord
 	# for a console with its supply inside. Each in its outlet region's model.
+	var inlets: Array = [str(PowerProfiles.for_machine("", systemid).get("inlet", ""))]
 	for brick_id: String in PowerBrickCatalog.for_machine("", systemid):
 		var brick_row := PowerSpawnRows.brick_row(brick_id)
 		items.append({"kind": "peripheral", "label": str(brick_row["label"]),
 			"spawn": PowerBrickCatalog.PREFIX + brick_id, "power_row": brick_row})
-	var inlets: Array = [str(PowerProfiles.for_machine("", systemid).get("inlet", ""))]
+		# An adapter with a mains inlet of its own needs its cord too (the PSP-380's and the
+		# Vita's figure-eight, the Xbox 360 bricks' C14): the card offered the brick and not
+		# the cord it cannot run without.
+		inlets.append_array(_brick_mains_inlets(brick_id))
 	for model_row: Dictionary in SystemModelRegistry.rows_for(systemid):
 		inlets.append(str(PowerProfiles.for_machine(str(model_row.get("id", "")), systemid).get("inlet", "")))
 	# And the units filed on this card with a mains supply inside (the 1541's C14).
@@ -1030,7 +1036,8 @@ static func _items_for(systemid: String) -> Array:
 		items.append_array(_TRS_KIT.duplicate(true))
 	if systemid == "gba":
 		items.append(_SP_PHONES_ADAPTER.duplicate())
-	if standins and not own.call(ConnectorScan.ROLE_CONTROLLER):
+	if standins and not own.call(ConnectorScan.ROLE_CONTROLLER) \
+			and not _has_own_pad(systemid, rows, items + (_mod_peripherals.get(systemid, []) as Array)):
 		items.append({"kind": "peripheral", "label": "Primitive Controller",
 			"spawn": PRIMITIVE_CONTROLLER, "variants": RETROPAD_VARIANTS.duplicate(true),
 			"own_variants": true})
@@ -1080,6 +1087,71 @@ static func _items_for(systemid: String) -> Array:
 		if not _listed(items, str(f["spawn"])):
 			items.append(_row_for_mod_object(str(f["type"])))
 	return items
+
+
+## The game's own pads, by spawn token: a card that lists one of these has a pad.
+const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock",
+	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller"]
+
+## Platforms played with controls built into the console itself: the Pico's Magic Pen,
+## wired to it, and its buttons (RetroSystemModelSegaPico), on every model of it.
+const _BUILT_IN_CONTROLS: Array[String] = ["sega_pico"]
+
+## model id|script -> whether that console is wired to its pads (_wired_to_pads).
+static var _wired_answers: Dictionary = {}
+
+
+## Whether the card already has a pad of its own, so the Primitive Controller would be a
+## second, worse one beside it (the owner, 2026-12-14: the SG-1000, Pico, Virtual Boy,
+## Wii, SuperGrafx, Channel F and Intellivision cards all still offered it):
+##   - a row on it is a pad: the game's own (_PAD_SPAWNS: the Virtual Boy's, the Wiimote),
+##     or a mod's pad listed on this card whatever console its scene names (the PC
+##     Engine Pad on the SuperGrafx's card, its scene's systemid tg16);
+##   - a console on it is wired to its pads (its model's captive_controllers(): a
+##     Channel F's or an Intellivision's two, which no spawn row could add to);
+##   - the platform's controls are the console's own (_BUILT_IN_CONTROLS).
+static func _has_own_pad(systemid: String, rows: Array, listed: Array) -> bool:
+	if _BUILT_IN_CONTROLS.has(systemid):
+		return true
+	for item: Variant in listed:
+		var spawn := str((item as Dictionary).get("spawn", ""))
+		if _PAD_SPAWNS.has(spawn):
+			return true
+		if spawn.begins_with("mod:"):
+			var scene := ScenePersistence.mod_object_scene(spawn.substr(4))
+			if not scene.is_empty() and ConnectorScan.of_scene(scene)["role"] == ConnectorScan.ROLE_CONTROLLER:
+				return true
+	if ArcadeProfiles.is_arcade_system(systemid):
+		return false
+	for row: Dictionary in rows:
+		if not bool(row.get("unlisted", false)) and _wired_to_pads(row):
+			return true
+	return false
+
+
+## Whether a console row's model is wired to its pads, asked of its model script the way
+## the room asks it (RetroSystemModel.captive_controllers): a bare instance, then freed.
+## Script rows only (a scene row is a primitive the game ships, its card handled above);
+## once per model a session.
+static func _wired_to_pads(row: Dictionary) -> bool:
+	var path := str(row.get("script", ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var key := "%s|%s" % [str(row.get("id", "")), path]
+	if _wired_answers.has(key):
+		return bool(_wired_answers[key])
+	var answer := false
+	var script := load(path) as Script
+	if script != null and script.can_instantiate():
+		var model: Object = script.new()
+		if model.has_method("captive_controllers"):
+			answer = not (model.call("captive_controllers") as Array).is_empty()
+		if model is Node:
+			(model as Node).free()
+	_wired_answers[key] = answer
+	if answer:
+		print("[SpawnCatalog] %s is wired to its pads: no Primitive Controller on its card" % key.get_slice("|", 0))
+	return answer
 
 
 static func _listed(items: Array, spawn: String) -> bool:
@@ -1211,6 +1283,21 @@ static func _unit_power_items(systemid: String) -> Array:
 		var brick_row := PowerSpawnRows.brick_row(brick)
 		out.append({"kind": "peripheral", "label": str(brick_row["label"]),
 			"spawn": PowerBrickCatalog.PREFIX + brick, "power_row": brick_row})
+	return out
+
+
+## The mains inlets an adapter's variants wear: "c8" for an `inlet` body (a figure-eight
+## cord feeds it), its `ac_inlet` where it names another ("c14": a C13 cord), none for a
+## wall wart or a body with its mains cord fixed.
+static func _brick_mains_inlets(brick_id: String) -> Array:
+	var out: Array = []
+	for name: Variant in PowerBrickCatalog.variants_of(brick_id):
+		var v := PowerBrickCatalog.variant(brick_id, str(name))
+		if str(v.get("form", "")) != "inlet":
+			continue
+		var kind := str(v.get("ac_inlet", "c8"))
+		if not out.has(kind):
+			out.append(kind)
 	return out
 
 

@@ -14,7 +14,9 @@
 ## Row fields:
 ##   inlet     "c8" (a figure-eight C7 cord, internal PSU), "c8p" (the polarized one),
 ##             "c14" (a C13 kettle lead), "dc" (an AC adapter's DC plug), "dock" (the
-##             N64's NUS-002, which docks into the back). Omitted: no inlet (cells only,
+##             N64's NUS-002, which docks into the back), "cord" (a supply inside on a
+##             mains cord wired in, the PC-FX's: SystemPower.CORD_INLET, the decks'
+##             CaptiveMainsCord from the model's exit). Omitted: no inlet (cells only,
 ##             or a built-in battery).
 ##   plug      for "dc": the connector of the adapter plug the jack takes.
 ##   takes     the same in RetroXR-models' words: a powerkit BARREL key ("EIAJ-03",
