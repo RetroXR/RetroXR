@@ -547,6 +547,32 @@ func _group_captive() -> void:
 	await _hk_done()
 
 
+## A model's Y-up stick leans every way: RIGHT takes its ball right (it used to spin on its shaft), UP away from the player.
+func _hk_stick(model: Node3D) -> void:
+	var panel := model.find_child("PanelP1", true, false) as ArcadeControlModule
+	var ball := panel.find_child("Stick1", true, false) as Node3D if panel != null else null
+	if ball == null:
+		_ok(false, "stick: the model's stick is on player 1's panel")
+		return
+	var to_cab := (model as Node3D).global_transform.affine_inverse()
+	var rest := to_cab * ball.global_position
+	var lean := func(bit: int) -> Vector3:
+		panel.show_state(1 << bit)
+		for i in 30:
+			panel.tick(1.0 / 60.0)
+		var at := to_cab * ball.global_position - rest
+		panel.show_state(0)
+		for i in 60:
+			panel.tick(1.0 / 60.0)
+		return at
+	var right: Vector3 = lean.call(ControllerBindings.JOYPAD_RIGHT)
+	var left: Vector3 = lean.call(ControllerBindings.JOYPAD_LEFT)
+	var up: Vector3 = lean.call(ControllerBindings.JOYPAD_UP)
+	var back := to_cab * ball.global_position - rest
+	_ok(right.x > 0.02 and absf(right.z) < 0.005 and left.x < -0.02 and up.z < -0.02 and absf(up.x) < 0.005 and back.length() < 0.001,
+		"stick: a model's stick leans right, left and away (%s, %s, %s), and back upright" % [right, left, up])
+
+
 func _hk_build(jamma: bool) -> void:
 	var tag := "jamma" if jamma else "jvs"
 	HK_MODEL = "user://arcade_hookup_model_%s_test.tscn" % tag
@@ -574,6 +600,17 @@ func _hk_build(jamma: bool) -> void:
 	# The main switch on the back, pressed from behind.
 	_hk_node(m, "Marker3D", "PowerSwitchAnchor", Vector3(0.1, 0.12, -0.9))
 	_hk_node(m, "Marker3D", "PowerSwitchAim", Vector3(0.1, 0.12, -1.2))
+	# Player 1's stick as the models repo exports it: a Y-up pivot under the deck, its ball 85 mm up the shaft.
+	var stpiv := _hk_node(m, "Node3D", "Stick1Pivot", Vector3(-0.2, 0.92, 0.1))
+	var stmesh := MeshInstance3D.new()
+	stmesh.name = "Stick1"
+	var stbm := SphereMesh.new()
+	stbm.radius = 0.0175
+	stbm.height = 0.035
+	stmesh.mesh = stbm
+	stpiv.add_child(stmesh)
+	stmesh.owner = m
+	stmesh.position = Vector3(0.0, 0.085, 0.0)
 	# A panel on the front that lifts off.
 	var lpan := _hk_node(m, "MeshInstance3D", "TestPanelLiftOff", Vector3(0.15, 0.55, 0.0)) as MeshInstance3D
 	var lbm := BoxMesh.new()
@@ -647,6 +684,7 @@ func _hk_run() -> void:
 		return
 	_ok(NaomiHookup.wired(model), "hookup: the cabinet has the NAOMI's leads")
 	_ok(model.find_child("IoBoard", true, false) != null, "hookup: and its I/O board, the JVS socket on it")
+	await _hk_stick(model)
 	var power_btn := sys.get_node_or_null("PowerButton") as Node3D
 	var switch_at := model.find_child("PowerSwitchAnchor", true, false) as Node3D
 	_ok(power_btn != null and switch_at != null and power_btn.global_position.distance_to(switch_at.global_position) < 0.005

@@ -1367,6 +1367,25 @@ func _move(part: Node3D, into: Node3D, new_name: String) -> Node3D:
 	return part
 
 
+## The model's stick pivot is Y-up; ArcadeControlModule leans a StickPivot whose shaft is +Z (about Y for left and right,
+## which spun a Y-up stick on its shaft). A StickFrame on the deck (+Z its up, +Y toward the back) at the pivot carries a
+## new StickPivot at identity, the stick's meshes moved under it where they stand.
+func _upright_stick(m: Node3D, pivot: Node3D, deck: Transform3D) -> Node3D:
+	pivot.name = "StickModel"
+	var frame := Node3D.new()
+	frame.name = "StickFrame"
+	m.add_child(frame)
+	frame.transform = Transform3D(deck.basis, pivot.position)
+	var lean := Node3D.new()
+	lean.name = "StickPivot"
+	frame.add_child(lean)
+	for c: Node in pivot.get_children():
+		c.reparent(lean, true)
+	m.remove_child(pivot)
+	pivot.queue_free()
+	return lean
+
+
 func _build_screen(root: Node) -> void:
 	var glass := _part("Screen")
 	if glass == null:
@@ -1416,6 +1435,8 @@ func _build_panel(n: int) -> void:
 	for p: Node3D in parts:
 		if p.name != &"StickPivot":
 			p.set_meta(&"press_offset", press)
+	if stick != null:
+		parts[0] = _upright_stick(m, stick, deck)
 	# The panel's colour, for its glow and its "1P": the first cap's.
 	var tint: Variant = _part_color(parts[1] if parts.size() > 1 else parts[0])
 	if tint != null:
