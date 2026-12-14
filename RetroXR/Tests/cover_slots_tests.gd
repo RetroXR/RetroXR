@@ -52,7 +52,66 @@ func _ready() -> void:
 		_test_reach()
 	if _want("grip"):
 		await _test_grip()
+	if _want("ray"):
+		await _test_ray()
 	_finish()
+
+
+## The desktop ray takes off a cover laid flush in an object whose grab and pointer boxes stand proud of it (a mod's
+## shell: the TurboExpress's battery cover 12-15 mm under its body box, the Saturn's battery door 5; neither could be
+## pointed at, 2026-12-14). From in front of its face it is the cover's slot; through the object from behind, and
+## past InteractionResolver.COVER_DEPTH, it is the object.
+func _test_ray() -> void:
+	var host := RigidBody3D.new()
+	host.set_script(load("res://addons/godot-xr-tools/objects/pickable.gd"))
+	host.freeze = true
+	host.collision_layer = 1 << 2
+	add_child(host)
+	host.add_to_group("spawned")
+	host.global_position = Vector3(5.0, 1.0, 0.0)
+	# The body box stands 12 mm over the cover's face, its pointer box 6 mm (the TurboExpress's figures).
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.1, 0.03, 0.1)
+	col.shape = box
+	host.add_child(col)
+	var area := Area3D.new()
+	area.name = "PointerArea"
+	area.collision_layer = 1 << 20
+	var acol := CollisionShape3D.new()
+	var abox := BoxShape3D.new()
+	abox.size = Vector3(0.1, 0.018, 0.1)
+	acol.shape = abox
+	area.add_child(acol)
+	host.add_child(area)
+	var face_at := 0.015 - 0.012
+	var zone := CoverSlots.on(host).build(SOCKET, host,
+		Transform3D(Basis.IDENTITY, Vector3(0.0, face_at - SIZE.y * 0.5, 0.0)), SIZE)
+	var deep := CoverSlots.on(host).build("test_deep", host,
+		Transform3D(Basis.IDENTITY, Vector3(0.03, 0.015 - 0.025 - SIZE.y * 0.5, 0.0)), Vector3(0.02, SIZE.y, 0.02))
+	await _wait(3)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var cover := zone.picked_up_object as PortCover
+	_ok(cover != null and deep.picked_up_object != null, "ray/ both covers are on")
+	if cover == null:
+		await _clear()
+		return
+	var grabber := Node3D.new()
+	add_child(grabber)
+	var space := get_viewport().world_3d.direct_space_state
+	var aim := zone.global_position
+	var took := func(from: Vector3, to: Vector3) -> Node3D:
+		var t := InteractionResolver.resolve_desktop(space, from, to + (to - from).normalized() * 0.2, grabber)
+		return t.action_node
+	_ok(took.call(aim + Vector3(0, 0.4, 0), aim) == zone, "ray/ straight at its face, the ray takes the cover off")
+	_ok(took.call(aim + Vector3(0.2, 0.3, 0.1), aim) == zone, "ray/ and from an angle")
+	_ok(took.call(aim + Vector3(0, -0.4, 0), aim) == host, "ray/ through the object from behind (16 mm of it), the object")
+	var deep_aim := deep.global_position
+	_ok(took.call(deep_aim + Vector3(0, 0.4, 0), deep_aim) == host,
+		"ray/ a cover 25 mm under the box is the object's, not reached through it")
+	grabber.queue_free()
+	await _clear()
 
 
 ## A grip takes a seated cover off from anywhere over it, not only a fist on its middle (the Wii Remote's cover came

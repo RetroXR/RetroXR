@@ -245,5 +245,12 @@ with the card. **The Saturn mod seats it for real from 0.2.0** (RetroXR-models
 `mods/xenu.saturn`, its `configure_unit_socket`): on the shell's `ExpansionBay`
 marker, with `BatteryCover` off while a card is in; its `saturn_probe` checks the
 bay, the fit (58 x 16 mm in the 61.6 x 33 mm opening) and the door, 145 checks.
+**From 0.6.0 the battery door comes off** (2026-12-14: "the area where the MPEG cart goes can't be
+opened with the desktop ray"): the shell's `BatteryCover` is a CoverSlots cover (`saturn_battery_door`,
+dressed in its market's shell door by the mod's PortCover hook), taken off by a hand or the desktop
+pointer (`InteractionResolver.COVER_DEPTH`, desktop.md). The bay takes the card only with the door off,
+and the door goes back on only with the bay empty (the card's handle stands out of the opening); a door
+and a card both in (a room saved before 0.6.0) turns the door out behind the console.
+`DevTools/room/desktop_reach_probe --only=saturn` (windowed) checks the rays, the take-off and the lock.
 A mod's override must not call `super()` or anything newer than the oldest build
 it loads in -- GDScript refuses to compile it there, and the console with it.

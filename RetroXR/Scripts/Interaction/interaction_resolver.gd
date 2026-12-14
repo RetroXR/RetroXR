@@ -51,6 +51,12 @@ const ENCLOSURE_DEPTH := 0.005
 ## How far inside its host's box a seated medium (MediaTray.SEATED_IN_HOST) is still
 ## reached through it: a tape in the Datasette's door lies 18-30 mm behind the box.
 const SEATED_DEPTH := 0.04
+## How far inside its object's box a seated cover (a CoverSlots slot's: a battery door, a bay's lid) is still
+## reached through it, from in front of its outer face. A mod's shell lays its cover flush with the case, and the
+## case's grab and pointer boxes stand 5-15 mm proud of it (the TurboExpress's battery cover 12-15 mm under its
+## body box, the Saturn's battery door 5): the cover could not be pointed at at all, only the console behind it.
+## From behind (through the object) it is never reached, so a handheld is still picked up by its face.
+const COVER_DEPTH := 0.02
 
 ## How near (degrees of view) the crosshair must pass to a control on the thing in the hand for
 ## it to count as "looked at", and the least that is in metres. A held object's own shell is hit
@@ -72,8 +78,9 @@ static var _assist_held_id := 0
 static var _assist_controls: Array[Node3D] = []
 static var _assist_walked_ms := 0
 
-## Hits to walk before giving up. Only volumes overlapping at one spot cost steps.
-const MAX_STEPS := 8
+## Hits to walk before giving up. Only volumes overlapping at one spot cost steps: a handheld's back
+## holds a cover's slot, its six cells' slots and a socket's reach, all over its battery cover.
+const MAX_STEPS := 16
 
 
 ## `passes_through`: a node whose own shapes the ray never meets (what DesktopPickup.ray_passes_through names: a held
@@ -127,11 +134,15 @@ static func resolve_desktop(
 				# A medium seated in the thing met first, which a hand may take (an open tray's
 				# disc, the Datasette's tape with its door up): the host's box is only round it.
 				return target
-			elif not _is_control(target) and target.action_node == found.action_node \
-					and target.distance - found.distance <= ENCLOSURE_DEPTH:
-				# The same object again, met on another of its surfaces at the same face (a console's pointer box
-				# and its body are both its top): not what is behind it. Ending the walk here hid every control
-				# recessed into it, however shallow -- the shell Pico's keys, 1.9 mm in.
+			elif _cover_on(target, found, from) and target.distance - found.distance <= COVER_DEPTH:
+				# A cover seated flush in the thing met first, met from in front of its face: take the cover off.
+				return target
+			elif not _is_control(target) and target.action_node == found.action_node:
+				# The same object again, met on another of its surfaces (a console's pointer box and its body are both
+				# its top): not what is behind it. Ending the walk here hid every control recessed into it, however
+				# shallow -- the shell Pico's keys, 1.9 mm in. At any depth: every rule after it still measures from
+				# where the object was met first, and a handheld's body box stands 6 mm proud of its pointer box, which
+				# ended the walk there, short of the battery cover under both.
 				exclude.append(hit.rid)
 				continue
 			else:
@@ -283,6 +294,19 @@ static func _seated_in(target: InteractionTarget, found: InteractionTarget) -> b
 	var host := found.action_node
 	return is_instance_valid(media) and is_instance_valid(host) and media.has_meta(MediaTray.SEATED_IN_HOST) \
 		and host.is_ancestor_of(media)
+
+
+## True when `target` is a cover seated in one of `found`'s own cover slots (CoverSlots), and the ray comes at its
+## outer face (the slot's +Y), not through the object from behind it.
+static func _cover_on(target: InteractionTarget, found: InteractionTarget, from: Vector3) -> bool:
+	if target.kind != InteractionTarget.KIND_SNAP_PICKABLE or found.kind != InteractionTarget.KIND_PICKABLE:
+		return false
+	var zone := target.action_node as XRToolsSnapZone
+	var host := found.action_node
+	if zone == null or not is_instance_valid(host) or not zone.is_in_group(CoverSlots.SLOT_GROUP) \
+			or not host.is_ancestor_of(zone):
+		return false
+	return (target.position - from).dot(zone.global_basis.y) < 0.0
 
 
 ## True when this collider belongs to something a socket is holding.

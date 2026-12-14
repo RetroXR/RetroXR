@@ -241,6 +241,17 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   (new beside `accepts_pointer_at` in `InteractionResolver._accepts_pointer`) tests the RAY against the
   knob mesh grown by `DESKTOP_AIM_MARGIN` (4 mm, divided by the knob's own scale: the margin is in
   metres, the mesh is scaled). Other controls (`VRButton`, `VRKnob`, `VRHinge`) are NOT yet tightened.
+- **A seated cover is taken off through the box of the thing it covers** (2026-12-14,
+  `InteractionResolver.COVER_DEPTH` 20 mm, `_cover_on`): a cover in one of the object's own CoverSlots
+  slots, met by a ray coming at its outer face (the slot's +Y) within 20 mm of where the ray met the object,
+  wins. A mod's shell lays its cover flush with the case, and the case's grab and pointer boxes stand proud
+  of it: the TurboExpress's battery cover lay 12-15 mm under its body box and the Saturn's battery door 5 mm,
+  and neither could be pointed at. From behind (through the object) the object stays the answer. The same
+  object met again on another of its own surfaces is now seen past at ANY depth (it ended the walk 6 mm in,
+  where a handheld's body box stands proud of its pointer box), and `MAX_STEPS` is 16 (a handheld's back holds
+  a cover slot, six cell slots and a socket's reach). `cover_slots_tests ray/`; with the packs,
+  `DevTools/room/desktop_reach_probe` (windowed; `--only=turbo|saturn|coleco`, the ColecoVision's pads in its
+  well too: a 84-ray grid, 7 of them reached the pad before its well was carved open, 84 after).
 - **One notch past the pull-in limit catches it, no resistance.** A version made the player scroll three
   notches (push-back, shiver, pad buzz) so a long scroll would not grab by accident; it was tried and the
   player did not want it (2026-10-21), so it is gone. Do not bring it back without asking.
