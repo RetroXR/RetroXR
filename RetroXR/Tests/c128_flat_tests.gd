@@ -29,7 +29,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 65
+const EXPECTED_CASES := 66
 const SCENE := "res://Scenes/Objects/system_models/c128_flat.tscn"
 const MOUSE_SCENE := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -139,6 +139,11 @@ func _registry() -> void:
 		"registry/the card offers none of the tower's leads, no keyboard, no PC mouse", str(card))
 	_ok(card.has("c1351_mouse") and _card("c64").has("c1351_mouse") and not _card("vic20").has("c1351_mouse"),
 		"registry/the 1351 mouse is on the 128's card and the 64's", str(card))
+	# The systems tab names each by its full name, never the cores' bare "128" / "C128".
+	var cdb := CoreInfoDatabase.new()
+	_ok(cdb._base_systemname(SYS) == "Commodore 128" and cdb._base_systemname("ep128") == "Enterprise 128",
+		"registry/the tab says Commodore 128 and Enterprise 128",
+		"%s / %s" % [cdb._base_systemname(SYS), cdb._base_systemname("ep128")])
 
 
 # ── keys/ ─────────────────────────────────────────────────────────────────────

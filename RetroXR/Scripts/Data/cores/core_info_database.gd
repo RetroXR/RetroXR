@@ -317,6 +317,11 @@ const SYSTEM_LABELS := {
 	"arcade": "Arcade",
 	"daphne": "Arcade (Daphne)",
 	"dice": "Arcade (DICE)",
+	# Two computers whose cores name them by model number only: ep128emu calls the
+	# Enterprise "128" and VICE x128 calls the Commodore "C128", side by side under
+	# Computers, and the bare "128" read as the Commodore's page.
+	"ep128": "Enterprise 128",
+	"commodore_c128": "Commodore 128",
 }
 
 
