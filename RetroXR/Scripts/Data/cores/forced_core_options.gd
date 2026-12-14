@@ -199,6 +199,19 @@ static func vice_go64(core: String, media_systemid: String) -> Dictionary:
 	return {"vice_c128_go64": "enabled" if media_systemid == "c64" else "disabled"}
 
 
+## The C128's picture by its 40/80 DISPLAY key, a locking key whose cap is the truth: x128's
+## option `vice_c128_video_output` is "VICII" (40 columns, its default) or "VDC" (80), and
+## applying it sets VICE's C128ColumnKey and c128_vdc, at run time too (vice-libretro
+## libretro-core.c, read 2026-12-13; not run here: no VICE core on this machine). The cap
+## down (`vdc_down`) is "VDC", up "VICII"; a C64 game (`vice_c128_go64` enabled, which forces
+## C128ColumnKey 1) is "VICII" whichever way the cap is. Nothing for another core.
+static func vice_c128_video(core: String, vdc_down: bool, media_systemid: String) -> Dictionary:
+	if core != "vice_x128":
+		return {}
+	var vdc := vdc_down and media_systemid != "c64"
+	return {"vice_c128_video_output": "VDC" if vdc else "VICII"}
+
+
 ## Whether a gun on this core's port has to be reported as a pointer too.
 static func gun_feeds_pointer(core: String) -> bool:
 	return GUN_AS_POINTER.has(core)

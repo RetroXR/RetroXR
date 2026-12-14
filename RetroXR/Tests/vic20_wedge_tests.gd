@@ -14,13 +14,13 @@
 ## system/   a RetroSystem spawned as a vic20 wears it: the port takes a cartridge and
 ##           refuses a tape and a disk, a cartridge seats label up going in along +Z,
 ##           the Datasette's and the 1541's sockets on their anchors, ONE control port on
-##           the right side, the DC inlet in POWER's DIN, the phonos on the back; a
+##           the right side, the DC inlet in POWER's DIN, the A/V DIN on the back; a
 ##           saved tower comes back as the wedge.
 ##
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 39
+const EXPECTED_CASES := 41
 const SCENE := "res://Scenes/Objects/system_models/vic20_wedge.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -252,11 +252,23 @@ func _system() -> void:
 			and inlet.global_basis.z.dot(sys.global_basis.x) > 0.99,
 		"system/its DC inlet takes the 7-pin plug, in POWER on the right side facing out",
 		str(sys.to_local(inlet.global_position)) if inlet != null else "none")
-	var phonos := sys.find_children("*", "RcaPort", true, false)
-	var on_back := not phonos.is_empty()
-	for p: Node in phonos:
-		on_back = on_back and sys.to_local((p as Node3D).global_position).z < -model.hd
-	_ok(on_back and phonos.size() == 2, "system/video and mono audio leave by two phono sockets at the A/V DIN", str(phonos.size()))
+	# A/V: the 5-pin DIN on the back; the card's lead is the game's A/V Cable with that
+	# DIN at the computer and phonos at the set, not the generic Composite Cable.
+	var av := sys.get_node_or_null("AvMultiOut") as MultiAvPort
+	var stray := sys.find_children("*", "RcaPort", true, false).filter(func(p: Node) -> bool: return p != av)
+	_ok(av != null and av.connector == "vic20_av_plug" and stray.is_empty()
+			and av.global_basis.z.dot(-sys.global_basis.z) > 0.999,
+		"system/video and audio leave by the 5-pin A/V DIN on the back, no phono jacks",
+		"%s, %d phonos" % [str(av.connector) if av != null else "none", stray.size()])
+	var card: Array = SpawnCatalog.items_for("vic20").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(card.has("vic20_av_cable") and not card.has("composite_cable") and ScenePersistence.LEAD_SCENES.has("vic20_av_cable"),
+		"system/the card's lead is the VIC-20's A/V Cable, not the Composite Cable", str(card))
+	# The POWER lamp: a small red LED, its glow tuned by the NES's rule.
+	var lit: float = model.get("_power_light_energy")
+	var glow := model.get("_power_light_glow") as OmniLight3D
+	_ok(lit <= 3.0 and (glow == null or glow.light_energy <= lit * RetroSystemModel.LED_STANDOFF * RetroSystemModel.LED_STANDOFF * 1.01),
+		"system/the POWER lamp is a small LED (emission %.2f, glow peak at most that)" % lit,
+		str(glow.light_energy) if glow != null else "no glow")
 	await _clear()
 
 

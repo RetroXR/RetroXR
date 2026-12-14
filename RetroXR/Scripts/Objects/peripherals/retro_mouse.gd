@@ -172,12 +172,18 @@ func _spawn_cable() -> void:
 	call_deferred("_add_cable_to_scene")
 
 
+## Put this mouse's connector on its cord's plug: plug_mesh_path's (a console mouse's own,
+## or a mod's). A mouse whose plug is built in code instead says so here (C1351Mouse).
+func _dress_plug(plug: ControllerPlug) -> void:
+	plug.set_plug_mesh(plug_mesh_path)
+
+
 func _add_cable_to_scene() -> void:
 	get_tree().current_scene.add_child(_cable_instance)
 	_cable_instance.add_to_group("spawned")
 	_cable_plug = _cable_instance.get_node("ControllerPlug") as ControllerPlug
 	_cable_rope = _cable_instance.get_node("VerletRope") as VerletRope
-	_cable_plug.set_plug_mesh(plug_mesh_path)
+	_dress_plug(_cable_plug)
 	_cable_plug.set_controller(self)
 	_cable_plug.add_collision_exception_with(self)
 	_cable_plug.global_position = _cable_attach_point.global_position + Vector3(0, 0, -0.12)

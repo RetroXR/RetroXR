@@ -28,8 +28,10 @@
 ##                        on the top;
 ##   CASSETTE, SERIAL     the Datasette's board edge and the 1541's 6-pin DIN on the
 ##                        back (configure_lead_socket), a plug going in along +Z, key up;
-##   A/V                  the game's composite lead, at the AUDIO/VIDEO DIN's place on
-##                        the back: the game builds phono sockets, not the 8-pin DIN;
+##   A/V                  the 8-pin AUDIO/VIDEO DIN on the back (c64_av_port.tscn, a
+##                        MultiAvPort taking c64_av_plug): picture and mono sound on the
+##                        game's A/V Cable (c64_av_cable.tscn), the DIN at the computer and
+##                        a yellow and a white phono at the set;
 ##   the RF jack, the channel switch and the user port are drawn, not wired.
 ##
 ## The row yields to a mod's own C64 (SystemModelRegistry, `yields`): with xenu.c64
@@ -103,13 +105,21 @@ const POWER_PRESS := 0.0025
 ## The SERIAL DIN's mouth and the cassette port's board edge: plugs go in along +Z.
 const SERIAL_ANCHOR := Vector3(-0.0303, 0.0205, -0.099)
 const CASSETTE_ANCHOR := Vector3(-0.0775, 0.008515, -0.1005)
-## Where the AUDIO/VIDEO DIN is: the game's phono sockets stand there instead.
+## The AUDIO/VIDEO DIN's mouth on the back, where a seated plug's body stops.
 const AV_ANCHOR := Vector3(0.0002, 0.0205, -HD)
-const AV_PORT_PITCH := 0.018
-## A phono zone stands this far off the panel (rca_port.tscn pushes its jack back by it).
-const AV_PORT_PROUD := 0.010
+## The socket the A/V DIN is (a MultiAvPort scene): the 64's 8-pin.
+const AV_PORT_SCENE := "res://Scenes/Objects/cables/c64_av_port.tscn"
 ## The red lamp in the POWER plate's right end, on the band.
 const LED_AT := Vector3(0.152, BAND_TOP, -0.069)
+## The lamp lit: the lens's emission, and what its glow casts. Tuned by the NES's rule
+## (nes_model.gd LED_ENERGY): the glow's PEAK on the plastic beside the lens is the
+## lens's own emission (spill cannot outshine what spills it), so its energy is that
+## times LED_STANDOFF squared. A small red LED: about the NES's lens (red reads dark, so
+## it takes more than a green one). Before 2026-12-13 the glow was 0.25, a peak of about
+## 7000 on the case: the lamp lit the whole top white.
+const LED_COLOR := Color(1.0, 0.08, 0.05)
+const LED_GLOW_COLOR := Color(1.0, 0.15, 0.08)
+const LED_LIT := 2.5
 
 ## A cartridge seated: the game seats it by its box's middle, flat, its label (+Z)
 ## up, its connector edge (-Y) into the port toward the front (+Z). Its edge
@@ -247,7 +257,12 @@ var rocker_size := ROCKER_SIZE
 var serial_anchor := SERIAL_ANCHOR
 var cassette_anchor := CASSETTE_ANCHOR
 var av_anchor := AV_ANCHOR
+## The A/V socket's scene (av_multi_port_scene): the 64's 8-pin DIN, the 128's VIDEO DIN,
+## the VIC-20's 5-pin.
+var av_port_scene := AV_PORT_SCENE
 var led_at := LED_AT
+## How hard the lamp is driven when lit (LED_LIT): a larger window takes less.
+var led_lit := LED_LIT
 var cart_edge := _CART_EDGE
 var cart_mid := _CART_MIDDLE
 var cart_seat := _CART_SEAT
@@ -626,6 +641,11 @@ func _build_details() -> void:
 	var serial_floor := -hd + float(openings["serial"][4]) - 0.0004
 	_tube(metal, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0072, 0.0016)
 	_tube(black, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0060, 0.0017)
+	# AUDIO/VIDEO: the DIN, a metal skirt round a black face, on the back (in its pocket
+	# on the VIC-20), where the lead's plug stops.
+	var av_floor := -hd + (float(openings["av"][4]) - 0.0004 if openings.has("av") else 0.0)
+	_tube(metal, Vector3(av_anchor.x, av_anchor.y, av_floor), Vector3.FORWARD, 0.0072, 0.0004)
+	_tube(black, Vector3(av_anchor.x, av_anchor.y, av_floor), Vector3.FORWARD, 0.0060, 0.00045)
 	# RF: a phono socket, not wired. The channel switch's knob. (The 64's; the VIC-20 has neither.)
 	if openings.has("rf"):
 		_tube(metal, Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004), Vector3.FORWARD, 0.0042, 0.004)
@@ -666,7 +686,8 @@ func _build_details() -> void:
 	add_child(lens)
 	lens.position = led_at + Vector3(0.0, 0.0012, 0.0)
 	_power_light_mesh = lens
-	prep_power_light(Color(1.0, 0.08, 0.05), Color(1.0, 0.15, 0.08), 0.25, 2.5)
+	prep_power_light(LED_COLOR, LED_GLOW_COLOR, led_glow_energy(), led_lit)
+	lift_power_glow(Vector3.UP)
 	# The ON rocker: a mesh of its own, the power button's cap.
 	_rocker = MeshInstance3D.new()
 	_rocker.name = "PowerSwitch"
@@ -701,6 +722,22 @@ func _build_details() -> void:
 		m.name = str(pair[0])
 		add_child(m)
 		m.position = pair[1]
+
+
+## The glow's energy: its peak on the case, led_lit, times LED_STANDOFF squared.
+func led_glow_energy() -> float:
+	return led_lit * LED_STANDOFF * LED_STANDOFF
+
+
+## The glow LED_STANDOFF out of the lens along `normal` (this model's frame), so the case
+## round the lens is that far from it. RetroSystemModel hangs it in front of the lens
+## (+Z), for a lamp in a front panel; on a top that left it a millimeter or two over the
+## plastic, which then took the inverse square of THAT and burned white.
+func lift_power_glow(normal: Vector3) -> void:
+	if _power_light_glow == null or _power_light_mesh == null:
+		return
+	var lens := _power_light_mesh.transform * _power_light_mesh.get_aabb().get_center()
+	_power_light_glow.position = lens + normal.normalized() * LED_STANDOFF
 
 
 func _print(node_name: String, text: String, at: Vector3, basis: Basis, height: float, color: Color) -> Label3D:
@@ -1045,25 +1082,29 @@ func configure_controller_ports(port_zones: Array) -> void:
 
 # --- A/V --------------------------------------------------------------------------
 
-## Picture and mono sound, on the game's phono sockets where the AUDIO/VIDEO DIN is.
+## Picture and mono sound, both out of the one A/V DIN.
 func av_port_channels() -> Array:
 	return [RcaPort.Channel.VIDEO, RcaPort.Channel.AUDIO_L]
 
 
-## Across the back on 18 mm centres about the DIN's place, each zone 10 mm proud of
-## the panel and turned half round about X so its +Z looks out of the back (as the PC
-## tower's).
+## One socket for both: the DIN (a MultiAvPort tells the lead's two cords apart).
+func av_ports_are_multi_way() -> bool:
+	return true
+
+
+func av_multi_port_scene() -> String:
+	return av_port_scene
+
+
+## At the DIN's mouth, turned half round about X: its +Z out of the back and its +Y down,
+## so a seated plug (its grab point's half turn) stands key up, as xenu.c64's socket.
 func configure_av_ports(ports: Array) -> void:
-	var span := AV_PORT_PITCH * float(ports.size() - 1)
-	for i in ports.size():
-		var port: Node3D = ports[i]
-		port.position = Vector3(av_anchor.x - span * 0.5 + AV_PORT_PITCH * float(i), av_anchor.y,
-			av_anchor.z - AV_PORT_PROUD)
+	for port: Node3D in ports:
+		port.position = av_anchor
 		port.rotation = Vector3(PI, 0.0, 0.0)
 
 
-## No plate: the back is low (the phonos are 20 mm up) and the words would run off
-## its foot.
+## No plate: a multi-way socket gets none (SystemAvPorts), and the back is too low for one.
 func configure_av_legend(legend: AvLegend) -> void:
 	if legend != null:
 		legend.hide()

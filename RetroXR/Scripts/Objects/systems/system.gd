@@ -3198,6 +3198,7 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.lightgun(core, _has_lightgun()), true)
 	out.merge(ForcedCoreOptions.vice_mouse(core, c1351_port()), true)
 	out.merge(ForcedCoreOptions.vice_go64(core, _media_systemid()), true)
+	out.merge(ForcedCoreOptions.vice_c128_video(core, c128_display_80(), _media_systemid()), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
@@ -3231,6 +3232,24 @@ func refresh_vice_mouse_option() -> void:
 	var opts := ForcedCoreOptions.vice_mouse(core, c1351_port())
 	if opts.is_empty() and str(_options_values.get("vice_joyport_type", "")) == "3":
 		opts = {"vice_joyport_type": "1"}
+	for key: String in opts:
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
+
+
+## Whether the C128's 40/80 DISPLAY key is down on its case (the model's display_80_down,
+## the primitive's and xenu.c128's): the picture is the VDC's 80 columns.
+func c128_display_80() -> bool:
+	return _model != null and _model.has_method("display_80_down") and bool(_model.call("display_80_down"))
+
+
+## Tell a RUNNING x128 that the 40/80 DISPLAY key moved (the model calls it on a press):
+## its `vice_c128_video_output` set to what the cap says (ForcedCoreOptions.vice_c128_video),
+## which VICE applies at once. Off, nothing: the next start reads the cap.
+func refresh_vice_c128_video() -> void:
+	if not is_powered_on:
+		return
+	var opts := ForcedCoreOptions.vice_c128_video(_resolve_core(), c128_display_80(), _media_systemid())
 	for key: String in opts:
 		if str(_options_values.get(key, "")) != str(opts[key]):
 			set_core_option(key, str(opts[key]))

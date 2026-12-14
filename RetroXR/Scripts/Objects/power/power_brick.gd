@@ -293,6 +293,18 @@ func _make_body(size: Vector3) -> AABB:
 	if _model_scene != null:
 		return _wear(_body)
 	var center := Vector3(0, size.y * 0.5, 0)
+	# A variant naming a `shape` is drawn as the real part (BrickBodyShape) and held by its
+	# case; the anchors still go on the faces of the row's box, which the shape fills.
+	var shaped := BrickBodyShape.build(str(_spec.get("shape", "")), size)
+	if not shaped.is_empty():
+		var body := MeshInstance3D.new()
+		body.name = "Box"
+		body.mesh = shaped["mesh"]
+		_body.add_child(body)
+		var case_box: AABB = shaped["case"]
+		_fit_shapes(_body, case_box.get_center(), case_box.size)
+		_body.mass = clampf(case_box.size.x * case_box.size.y * case_box.size.z * 1600.0, 0.08, 1.2)
+		return AABB(center - size * 0.5, size)
 	var box := _box_mesh(size, BODY_COLOR)
 	box.name = "Box"
 	box.position = center

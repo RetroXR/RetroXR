@@ -29,7 +29,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 66
+const EXPECTED_CASES := 81
 const SCENE := "res://Scenes/Objects/system_models/c128_flat.tscn"
 const MOUSE_SCENE := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -63,6 +63,10 @@ class HostStub extends Node3D:
 	var is_powered_on := false
 	var sent: Array = []
 	var model: RetroSystemModel = null
+	var video_refreshes := 0
+
+	func refresh_vice_c128_video() -> void:
+		video_refreshes += 1
 
 	func _core_key(code: int, down: bool, _character: int = 0) -> void:
 		if model != null:
@@ -82,6 +86,7 @@ func _ready() -> void:
 	await _keys()
 	await _system()
 	await _saved_tower()
+	await _brick()
 	await _mouse()
 	_library()
 	await _c64_on_c128()
@@ -139,6 +144,16 @@ func _registry() -> void:
 		"registry/the card offers none of the tower's leads, no keyboard, no PC mouse", str(card))
 	_ok(card.has("c1351_mouse") and _card("c64").has("c1351_mouse") and not _card("vic20").has("c1351_mouse"),
 		"registry/the 1351 mouse is on the 128's card and the 64's", str(card))
+	_ok(card.has("c128_av_cable") and not card.has("composite_cable") and not card.has("mono_composite_cable")
+			and ScenePersistence.LEAD_SCENES.has("c128_av_cable"),
+		"registry/the card's lead is the 128's A/V Cable (the DIN), not the generic Composite Cable", str(card))
+	_eq(ForcedCoreOptions.vice_c128_video("vice_x128", true, SYS), {"vice_c128_video_output": "VDC"},
+		"registry/40/80 down: x128 starts on the VDC")
+	_eq(ForcedCoreOptions.vice_c128_video("vice_x128", false, SYS), {"vice_c128_video_output": "VICII"},
+		"registry/40/80 up: x128 starts on the VIC-II")
+	_ok(ForcedCoreOptions.vice_c128_video("vice_x128", true, "c64") == {"vice_c128_video_output": "VICII"}
+			and ForcedCoreOptions.vice_c128_video("vice_x64sc", true, SYS).is_empty(),
+		"registry/a C64 game (go64) is the VIC-II whatever the cap; no other core is told")
 	# The systems tab names each by its core's systemname (libretro-core-info: ep128emu's and
 	# x128's, set to the full names), never a bare "128" / "C128".
 	var cdb := CoreInfoDatabase.new()
@@ -210,7 +225,7 @@ func _keys() -> void:
 		"keys/SHIFT LOCK: a press latches it down", str(host.sent))
 	await _tap(host, lock)
 	_ok(host.sent == [[RK_SHIFT_LOCK, false]], "keys/SHIFT LOCK: the next press lets it up", str(host.sent))
-	for code: int in [RK_CAPS, RK_4080]:
+	for code: int in [RK_CAPS]:
 		var k := codes[code] as VRButton
 		await _tap(host, k)
 		_ok(host.sent == [[code, true], [code, false]] and model.is_toggled(code) and absf(_depth(model, code) - 0.0035) < 0.0002,
@@ -218,11 +233,24 @@ func _keys() -> void:
 		await _tap(host, k)
 		_ok(host.sent == [[code, true], [code, false]] and not model.is_toggled(code) and absf(_depth(model, code)) < 0.0002,
 			"keys/%d: the next press taps it again and the cap comes up" % code, str(host.sent))
-	# A physical keyboard's F7 reaches the core first: the cap follows it.
+	# 40/80 DISPLAY: a locking cap that sends no key; on, a press asks the machine to set
+	# its core option (refresh_vice_c128_video), and the cap is the truth.
+	var k4080 := codes[RK_4080] as VRButton
+	await _tap(host, k4080)
+	_ok(host.sent.is_empty() and model.display_80_down() and absf(_depth(model, RK_4080) - 0.0035) < 0.0002
+			and host.video_refreshes == 1,
+		"keys/40/80: a press puts the cap down, sends no F7 and has the machine set its option", str(host.sent))
 	host._core_key(RK_4080, true)
 	host._core_key(RK_4080, false)
 	await _secs(0.1)
-	_ok(model.is_toggled(RK_4080), "keys/40/80 follows a key that came from elsewhere")
+	_ok(model.display_80_down(), "keys/40/80 ignores an F7 that reaches the core from elsewhere: the cap is the truth")
+	host.is_powered_on = false
+	await _tap(host, k4080)
+	_ok(not model.display_80_down() and host.sent.is_empty() and absf(_depth(model, RK_4080)) < 0.0002,
+		"keys/40/80 off: a press only moves the cap")
+	host.is_powered_on = true
+	await _tap(host, k4080)
+	await _tap(host, codes[RK_CAPS] as VRButton)
 	# The top row's UP: the arrow at the core, its own cap moving, not CRSR's.
 	var up := codes[RK_UP + RetroSystemModelC128Flat.TWIN] as VRButton
 	up.button_pressed.emit()
@@ -250,7 +278,9 @@ func _keys() -> void:
 	_ok(model.cap_of(RK_A).position.is_equal_approx(model.cap_rest(RK_A)),
 		"keys/a key let go mid-press comes back up", "%.2f mm" % (_depth(model, RK_A) * 1000.0))
 	model.on_power_off()
-	_ok(not model.is_toggled(RK_4080) and not model.is_toggled(RK_CAPS), "keys/off, the toggles come back up")
+	await _secs(0.2)
+	_ok(not model.is_toggled(RK_CAPS) and model.display_80_down() and absf(_depth(model, RK_4080) - 0.0035) < 0.0002,
+		"keys/off, CAPS LOCK comes back up and 40/80 DISPLAY stays down")
 	host.queue_free()
 	await _wait(2)
 
@@ -336,15 +366,81 @@ func _system() -> void:
 			and inlet.global_basis.z.dot(sys.global_basis.x) > 0.99,
 		"system/its DC inlet takes the square 5-pin plug, in POWER on the right end facing out",
 		str(sys.to_local(inlet.global_position)) if inlet != null else "none")
-	var phonos := sys.find_children("*", "RcaPort", true, false)
-	var at_video := phonos.size() == 2
-	for p: Node in phonos:
-		var q := sys.to_local((p as Node3D).global_position)
-		at_video = at_video and q.z < RetroSystemModelC128Flat.BACK_Z and absf(q.x - ANCHORS["VideoAnchor"].x) < 0.01
-	_ok(at_video, "system/video and mono audio leave by two phonos at VIDEO", str(phonos.size()))
+	var av := sys.get_node_or_null("AvMultiOut") as MultiAvPort
+	var av_ok := av != null and av.connector == "c128_av_plug" \
+		and sys.to_local(av.global_position).distance_to(ANCHORS["VideoAnchor"]) < 0.0005 \
+		and av.global_basis.z.dot(-sys.global_basis.z) > 0.999 and av.global_basis.y.dot(-sys.global_basis.y) > 0.999
+	var stray := 0
+	for p: Node in sys.find_children("*", "RcaPort", true, false):
+		if p != av:
+			stray += 1
+	_ok(av_ok and stray == 0, "system/video and mono audio leave by the 8-pin VIDEO DIN, no phono jacks",
+		"%s, %d phonos" % [str(av.connector) if av != null else "none", stray])
+	# The A/V lead's DIN seats in it, key up.
+	var lead := (load("res://Scenes/Objects/cables/c128_av_cable.tscn") as PackedScene).instantiate()
+	add_child(lead)
+	_spawned.append(lead)
+	await _wait(5)
+	var din := lead.get_node("PlugA0") as RcaPlug
+	_ok(din.is_in_group("c128_av_plug") and not din.is_in_group(Connectors.PHONO) and lead.has_node("PlugB1"),
+		"system/the 128's A/V Cable: the DIN at the computer, two phonos at the set")
+	if av != null:
+		din.freeze = false
+		av.pick_up_object(din)
+		await _wait(20)
+		var db := sys.global_basis.inverse() * din.global_basis
+		_ok(av.picked_up_object == din and db.z.dot(Vector3.BACK) > 0.99 and db.y.dot(Vector3.UP) > 0.99,
+			"system/its DIN seats in VIDEO, in along +Z, key up", "%s %s" % [db.z, db.y])
+	# The POWER lamp: a small red LED, its glow tuned by the NES's rule.
+	var lit: float = model.get("_power_light_energy")
+	var glow := model.get("_power_light_glow") as OmniLight3D
+	_ok(lit <= 2.0 and (glow == null or glow.light_energy <= lit * RetroSystemModel.LED_STANDOFF * RetroSystemModel.LED_STANDOFF * 1.01),
+		"system/the POWER lamp lit is a small LED (emission %.2f, glow peak on the case at most that)" % lit,
+		str(glow.light_energy) if glow != null else "no glow")
+	# Its 40/80 DISPLAY cap is what x128 starts on, and the cap survives power-off.
+	_eq(str(sys.all_forced_options("vice_x128").get("vice_c128_video_output", "")), "VICII", "system/40/80 up: forced VICII")
+	model.set_display_80(true)
+	_eq(str(sys.all_forced_options("vice_x128").get("vice_c128_video_output", "")), "VDC", "system/40/80 down: forced VDC")
+	model.on_power_off()
+	_ok(model.display_80_down() and sys.c128_display_80(), "system/the 40/80 cap survives power-off")
 	var reset := sys.get_node_or_null("ResetButton") as VRButton
 	_ok(reset != null and reset.visible and sys.to_local(reset.global_position).distance_to(ANCHORS["ResetButtonPivot"]) < 0.002,
 		"system/RESET on the right end is live", str(sys.to_local(reset.global_position)) if reset != null else "none")
+	await _clear()
+
+
+## The 310416 brick drawn as itself, and its square 5-pin plug.
+func _brick() -> void:
+	var brick := (load("res://Scenes/Objects/power/power_brick.tscn") as PackedScene).instantiate() as PowerBrick
+	brick.brick_id = "c128_power_supply"
+	brick.variant = "usa"
+	add_child(brick)
+	_spawned.append(brick)
+	await _wait(5)
+	var body := brick.get_node("Body/Box") as MeshInstance3D
+	var box := body.get_aabb() if body != null else AABB()
+	_ok(body != null and body.mesh.get_surface_count() >= 4 and (box.size - Vector3(0.1058, 0.0826, 0.1904)).length() < 0.003,
+		"brick/the 310416 is drawn as itself (shell, grooves, vents, grommets, feet), 104.8 x 82.6 x 190.4",
+		str(box.size))
+	var tip := brick.dc_plug.get_node("PlugTip") as MeshInstance3D
+	var pb := tip.get_aabb()
+	_ok(brick.dc_plug.connector == "c128_power_plug" and tip.visible and absf(pb.size.x - 0.015) < 0.0005
+			and absf(pb.size.y - 0.015) < 0.0005 and absf(pb.end.z - 0.008) < 0.0005 and absf(pb.position.z + 0.028) < 0.0005,
+		"brick/its plug is the square 5-pin DIN: the 15 mm hood, the skirt 8 out, the relief behind", str(pb))
+	var sys := await _spawn("")
+	var inlet: DcPort = null
+	for n in sys.find_children("*", "Port", true, false):
+		if n is DcPort:
+			inlet = n as DcPort
+	if inlet != null:
+		brick.dc_plug.freeze = false
+		inlet.pick_up_object(brick.dc_plug)
+		await _wait(20)
+		var b := sys.global_basis.inverse() * brick.dc_plug.global_basis
+		_ok(inlet.picked_up_object == brick.dc_plug and b.z.dot(Vector3.LEFT) > 0.99,
+			"brick/the plug seats in POWER, going in along -X", str(b.z))
+	else:
+		_ok(false, "brick/the plug seats in POWER", "no inlet")
 	await _clear()
 
 
@@ -374,6 +470,30 @@ func _mouse() -> void:
 			and mouse.has_node("MouseVisual/CableAttachPoint") and mouse.find_child("LeftButton", true, false) != null
 			and mouse.find_child("RightButton", true, false) != null,
 		"mouse/at the real mouse's size, its two buttons and its cord's exit where a mod finds them")
+	var plug: ControllerPlug = null
+	for i in 60:
+		plug = mouse.get("_cable_plug") as ControllerPlug
+		if plug != null:
+			break
+		await get_tree().process_frame
+	var model_mesh := plug.get_node_or_null("PlugModel") as MeshInstance3D if plug != null else null
+	var pbox := model_mesh.get_aabb() if model_mesh != null else AABB()
+	_ok(model_mesh != null and absf(pbox.end.z - 0.006) < 0.0005 and pbox.size.x > 0.023 and pbox.size.x < 0.026
+			and absf(plug.cable_anchor.z + 0.03365) < 0.0005,
+		"mouse/its plug is the 1351's DE-9: the D 6 out, the 24 mm hood, the cord out of the relief", str(pbox))
+	var c128 := await _spawn("")
+	var snes := SYSTEM_SCENE.instantiate() as RetroSystem
+	snes.systemid = "snes"
+	snes.position = Vector3(3, 1, 0)
+	snes.freeze = true
+	add_child(snes)
+	_spawned.append(snes)
+	await _wait(30)
+	var c128_ports := c128.get("_ports") as SystemPorts
+	var snes_ports := snes.get("_ports") as SystemPorts
+	_ok(plug != null and Connectors.of(plug) == "de9_controller" and c128_ports != null and snes_ports != null
+			and c128_ports.accepts_plug(plug) and not snes_ports.accepts_plug(plug),
+		"mouse/its plug fits the DE-9 CONTROL PORT and is refused by a Super NES's port")
 	_eq(ForcedCoreOptions.vice_mouse("vice_x128", 0), {"vice_joyport_type": "3", "vice_joyport": "1"},
 		"mouse/in CONTROL PORT 1 VICE is told a 1351 is in port 1")
 	_ok(ForcedCoreOptions.vice_mouse("vice_x64sc", 1).get("vice_joyport", "") == "2"

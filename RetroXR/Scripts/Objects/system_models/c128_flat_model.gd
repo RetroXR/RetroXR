@@ -6,7 +6,7 @@
 ## in its case behaves: a VRButton on every cap sending its RETROK code to the machine, a
 ## latching key held down until pressed again, the caps moving on any key that reaches the
 ## core, the ON rocker, the expansion port and its cartridge's seat (the 64's cartridges),
-## the Datasette's and the drives' cords, the two CONTROL PORTs, the phono sockets. It is
+## the Datasette's and the drives' cords, the two CONTROL PORTs, the A/V DIN. It is
 ## subclassed rather than factored: everything the 128 does differently is its body (the
 ## case, the details and the 92 caps are built here from the 128's own numbers) and three
 ## keys; the behavior is the 64's unchanged.
@@ -25,20 +25,32 @@
 ##                  F1/F3/F5/F7 are RETROK F9 to F12, ESC to NO SCROLL are F1 to F8,
 ##                  the £ is INSERT, the up arrow DELETE, = is BACKSLASH;
 ##   three keys     SHIFT LOCK latches as on the 64 (held down until pressed again). CAPS
-##                  LOCK (RETROK F4) and 40/80 DISPLAY (F7) latch on the case too, but
-##                  VICE's are toggles (each press flips them; on 40/80 the core also
-##                  switches its one picture between the VIC-II and the VDC), so each
-##                  press is a tap at the core and the cap stays down or comes up on the
-##                  core's word that it went down (TOGGLES). The top row's four cursor
-##                  keys press no key of their own in that map: they send the arrows,
-##                  which x128 reads as the 64's CRSR keys (shifted for up and left);
-##                  their caps are told apart from CRSR's by TWIN;
+##                  LOCK (RETROK F4) latches on the case too, but VICE's is a toggle (each
+##                  press flips it), so each press is a tap at the core and the cap stays
+##                  down or comes up on the core's word that it went down (TOGGLES).
+##                  40/80 DISPLAY is a locking key whose CAP IS THE TRUTH, as on the real
+##                  machine, which reads it at power-on: it sends no key at all. Its
+##                  position goes to x128 as the core option `vice_c128_video_output`
+##                  ("VDC" down, "VICII" up; ForcedCoreOptions.vice_c128_video, a C64 game
+##                  always "VICII"), in the forced options at every start and, pressed
+##                  while the machine runs, at once (RetroSystem.refresh_vice_c128_video).
+##                  VICE's own F7 just flips its column resource without telling the
+##                  frontend, so the cap and the picture would drift apart. It stays where
+##                  it is across power-off (display_80_down); it is not saved with the room
+##                  (a model has no saved state). The top row's four cursor keys press no
+##                  key of their own in that map: they send the arrows, which x128 reads as
+##                  the 64's CRSR keys (shifted for up and left); their caps are told apart
+##                  from CRSR's by TWIN;
 ##   RESET          a button on the right end, live (the core's reset);
 ##   the back       USER PORT, RGBI (a female DE-9, drawn only: x128 shows one chip at a
 ##                  time, the VDC's 80 columns on the same screen when 40/80 is down),
 ##                  RF, the channel switch, VIDEO and SERIAL in their gray rings, the
 ##                  CASSETTE edge, the EXPANSION PORT;
-##   the supply     its own square 5-pin DIN (c128_power_plug) on the right end.
+##   VIDEO          the 8-pin DIN on the back (c128_av_port.tscn, taking c128_av_plug):
+##                  picture and mono sound on the game's A/V Cable (c128_av_cable.tscn);
+##   the supply     its own square 5-pin DIN (c128_power_plug) on the right end, the
+##                  310416 brick drawn as itself (BrickBodyShape) with its square plug
+##                  (DcPlugShape.SQUARE_DINS).
 ##
 ## Markers carry the GLB's empties' names at their places: CartridgeAnchor,
 ## CassetteAnchor, SerialAnchor, VideoAnchor, RGBIAnchor, RFAnchor, UserPortAnchor,
@@ -86,9 +98,11 @@ const LAMP_RED := Color(0.42, 0.05, 0.04)
 const C128_PRESS_DIR := Vector3(0.0, -0.98081, -0.19498)
 const C128_TRAVEL := 0.0035
 
-## Keys VICE toggles on each press (keyboard row -4): CAPS LOCK (RETROK F4) and 40/80
-## DISPLAY (F7).
-const TOGGLES: Array[int] = [285, 288]
+## Keys VICE toggles on each press (keyboard row -4): CAPS LOCK (RETROK F4). 40/80 DISPLAY
+## (F7) was one too until 2026-12-14; it is DISPLAY_KEY now, a cap that sends nothing.
+const TOGGLES: Array[int] = [285]
+## 40/80 DISPLAY: a locking key read through `vice_c128_video_output`, never sent as F7.
+const DISPLAY_KEY := 288
 ## The top row's cursor keys' codes are their arrows' plus this (RETROK UP 273, DOWN 274,
 ## RIGHT 275, LEFT 276), so a cap is not two keys' at once: CRSR's own keys send 274 and
 ## 275 as on the 64.
@@ -216,8 +230,12 @@ const USER_ANCHOR := Vector3(-0.16230, 0.01072, -0.15950)
 const CHANNEL_AT := Vector3(-0.04530, 0.02180, -0.15700)
 const RESET_AT := Vector3(0.20650, 0.01880, -0.08440)
 const LAMP_AT := Vector3(-0.189, 0.0, 0.004)
+## The POWER lamp lit (the wedge's LED_LIT rule).
+const LAMP_LIT := 1.6
 
 var _toggled: Dictionary = {}
+## Whether 40/80 DISPLAY is down (80 columns, the VDC). Kept across power-off.
+var _display_80 := false
 var _reset_cap: MeshInstance3D = null
 
 
@@ -237,12 +255,16 @@ func _init() -> void:
 	serial_anchor = Vector3(0.00230, 0.02330, -0.16100)
 	cassette_anchor = Vector3(0.04220, 0.01072, -0.15950)
 	av_anchor = Vector3(-0.01740, 0.02330, -0.16100)
+	av_port_scene = "res://Scenes/Objects/cables/c128_av_port.tscn"
 	press_dir = C128_PRESS_DIR
 	keys = C128_KEYS
 	badge_text = "commodore 128"
 	key_meta = &"c128_key"
 	log_tag = "C128Flat"
 	led_at = Vector3(LAMP_AT.x, deck_at(LAMP_AT.z), LAMP_AT.z)
+	# The window is 17 mm long, several times the 64's dome: driven softer, so the strip
+	# reads as one small red LED behind it rather than a bar of light.
+	led_lit = LAMP_LIT
 
 
 ## The top's height at depth z (m): the deck, the band behind the ledge, the rise to the
@@ -402,8 +424,13 @@ func _build_details() -> void:
 		_box(black, Vector3(mouth.x, mouth.y - 0.0033, mouth.z - 0.0072), Vector3(mouth.x + 0.0002, mouth.y + 0.0033, mouth.z + 0.0072), ["-x"])
 	_box(black, Vector3(px, RESET_AT.y - 0.00515, RESET_AT.z - 0.00535), Vector3(px + 0.0002, RESET_AT.y + 0.00515, RESET_AT.z + 0.00535), ["-x"])
 	_box(black, Vector3(px, rocker_at.y - 0.0067, rocker_at.z - 0.0064), Vector3(px + 0.0002, rocker_at.y + 0.0067, rocker_at.z + 0.0064), ["-x"])
-	_tube(metal, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.007, 0.0012)
-	_tube(black, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.0052, 0.00125)
+	# The square 5-pin DIN (commodore/common/square_din.py): the shroud 14.0 outside, the
+	# insulator 12.0 square inside it with the V notch in its top edge; the plug's skirt
+	# slides between the two.
+	var pa := power_anchor
+	_box(metal, Vector3(px, pa.y - 0.007, pa.z - 0.007), Vector3(px + 0.0003, pa.y + 0.007, pa.z + 0.007), ["-x"])
+	_box(black, Vector3(px + 0.0003, pa.y - 0.006, pa.z - 0.006), Vector3(px + 0.0005, pa.y + 0.006, pa.z + 0.006), ["-x"])
+	_box(metal, Vector3(px + 0.0005, pa.y + 0.0045, pa.z - 0.0014), Vector3(px + 0.0006, pa.y + 0.006, pa.z + 0.0014), ["-x"])
 	# The nameplate on the rear block, over the F-keys.
 	var badge := _st(b, BADGE_GRAY)
 	_box(badge, Vector3(0.1475 - 0.036, BLOCK_TOP, -0.035 - 0.00725), Vector3(0.1475 + 0.036, BLOCK_TOP + 0.00025, -0.035 + 0.00725), ["-y"])
@@ -419,7 +446,8 @@ func _build_details() -> void:
 	add_child(lens)
 	lens.transform = Transform3D(tilt, led_at + tilt * Vector3(0.0, 0.0002, 0.0))
 	_power_light_mesh = lens
-	prep_power_light(Color(1.0, 0.08, 0.05), Color(1.0, 0.15, 0.08), 0.25, 2.5)
+	prep_power_light(LED_COLOR, LED_GLOW_COLOR, led_glow_energy(), led_lit)
+	lift_power_glow(tilt * Vector3.UP)
 	# The rocker (POWER's cap) and RESET's light gray square, each a mesh of its own.
 	_rocker = MeshInstance3D.new()
 	_rocker.name = "PowerSwitch"
@@ -538,6 +566,8 @@ func _build_keyboard() -> void:
 		_caps[code] = [cap, cap.position]
 		if TOGGLES.has(code):
 			_toggled[code] = false
+		elif code == DISPLAY_KEY:
+			_display_80 = false
 		elif bool(row[5]):
 			_latching[code] = false
 		_add_key(cap, code, units)
@@ -566,9 +596,35 @@ func _send(code: int, down: bool) -> void:
 		_host.call("_core_key", retrok_of(code), down)
 
 
+## 40/80 DISPLAY: the cap goes down or comes up, on or off, and a machine that is on is
+## told at once (its core option). Every other key is the wedge's.
+func _on_key(key: VRButton) -> void:
+	if int(key.get_meta(key_meta)) == DISPLAY_KEY:
+		set_display_80(not _display_80)
+		return
+	super(key)
+
+
+## Put 40/80 DISPLAY down (80 columns) or up, and tell the machine (it sets x128's
+## `vice_c128_video_output` if it is running; off, the next start reads the cap).
+func set_display_80(down: bool) -> void:
+	_display_80 = down
+	_show_key(DISPLAY_KEY, down)
+	if _host != null and is_instance_valid(_host) and _host.has_method("refresh_vice_c128_video"):
+		_host.call("refresh_vice_c128_video")
+
+
+## Whether 40/80 DISPLAY is down: RetroSystem.c128_display_80 reads it for the core option.
+func display_80_down() -> bool:
+	return _display_80
+
+
 ## A toggle flips its cap on each key-down; an arrow moves the top row's cap when that
-## is the key being held (or when CRSR has no key for it, up and left).
+## is the key being held (or when CRSR has no key for it, up and left). 40/80 DISPLAY's
+## cap answers no key from the core: its position is the truth, the core follows it.
 func on_core_key(retrok: int, down: bool) -> void:
+	if retrok == DISPLAY_KEY:
+		return
 	if TOGGLES.has(retrok):
 		if down:
 			var on := not bool(_toggled.get(retrok, false))
@@ -582,13 +638,15 @@ func on_core_key(retrok: int, down: bool) -> void:
 	super(retrok, down)
 
 
-## Whether a toggle (CAPS LOCK, 40/80 DISPLAY) is down on the case now.
+## Whether a toggle (CAPS LOCK) or 40/80 DISPLAY is down on the case now.
 func is_toggled(code: int) -> bool:
+	if code == DISPLAY_KEY:
+		return _display_80
 	return bool(_toggled.get(code, false))
 
 
-## Off, the toggles come back up with every other key: the core starts in 40 columns
-## with CAPS off whatever the case showed.
+## Off, CAPS LOCK comes back up with every other key (the core starts with CAPS off
+## whatever the case showed); 40/80 DISPLAY stays where it is, read at the next start.
 func on_power_off() -> void:
 	super()
 	for code: int in _toggled.keys():

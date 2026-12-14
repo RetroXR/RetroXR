@@ -779,7 +779,13 @@ sockets (`ExpansionDockAv`, the row's `dock_av`), and its own RF OUT carries not
   `has_unit_socket("pce_ext_bus")` false and grows none.
 
 Also: NEC's AV cable (`pce_av_cable`, DIN to three phonos) is a GAME_LEADS lead for
-`pce_av_plug`, and a console model's `svideo_out_jack()` builds an S-VIDEO OUT the
+`pce_av_plug`. The Commodore primitives work the same way (2026-12-14): the C64 wedge's
+and the C128's 8-pin VIDEO DIN and the VIC-20's 5-pin A/V DIN are one `MultiAvPort` each
+(`c64_av_port.tscn`, `c128_av_port.tscn`, `vic20_av_port.tscn`, connectors
+`c64_av_plug`, `c128_av_plug`, `vic20_av_plug`), and their GAME_LEADS leads
+(`c64_av_cable`, `c128_av_cable`, `vic20_av_cable`, each "A/V Cable") carry video and
+mono audio from the DIN to a yellow and a white phono; the card offers that lead, not the
+Composite Cable. And a console model's `svideo_out_jack()` builds an S-VIDEO OUT the
 S-Video Cable takes to the set's S-VIDEO IN. `av_tests` `routing/` holds all of it (the
 PC Engine cases, the Super CD-ROM²'s DIN on a mod shell's variant, the booster in stereo
 and the EXT BUS exclusivity, `an S-VIDEO OUT on a console ...`).

@@ -19,8 +19,9 @@
 ##                  12 in, which takes the VIC-20's wide cartridges (138 x 78 x 15);
 ##                  the serial and A/V DINs in pockets; the cassette and user ports'
 ##                  board edges; no RF jack or channel switch (a modulator went on the
-##                  A/V DIN). The A/V DIN carries the game's phono sockets, as the 64's
-##                  does: the game builds no 5-pin lead of its own (xenu.vic20 brings one).
+##                  A/V DIN). The A/V DIN is the 5-pin socket (vic20_av_port.tscn, taking
+##                  vic20_av_plug), the game's A/V Cable (vic20_av_cable.tscn) its lead;
+##                  xenu.vic20 brings its own.
 ##
 ## Anchors and the cartridge's seat are xenu.vic20's (vic20_model.gd), the README's.
 class_name RetroSystemModelVic20Wedge
@@ -74,6 +75,7 @@ func _init() -> void:
 	serial_anchor = Vector3(-0.0303, 0.0217, -0.099)
 	cassette_anchor = Vector3(-0.0755, 0.008715, -0.1005)
 	av_anchor = Vector3(-0.0007, 0.0217, -0.099)
+	av_port_scene = "res://Scenes/Objects/cables/vic20_av_port.tscn"
 	led_at = Vector3(0.152, band_top, -0.069)
 	# The cartridge (commodore/vic20/cart): its board edge's middle (0, 0, 4.8 mm) on the
 	# socket's slot face, then 8 further in; its box's middle (0, 39.0, 7.5).

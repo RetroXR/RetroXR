@@ -128,19 +128,19 @@ const _ROWS: Dictionary = {
 	# joystick ports, the 7-pin DIN and the Datasette's and 1541's sockets. The 64's
 	# only shipped model, and a mod's C64 replaces it.
 	"c64_wedge":            {"platform": "c64", "label": "Commodore 64", "yields": true,
-		"scene": _SCENES + "c64_wedge.tscn"},
+		"scene": _SCENES + "c64_wedge.tscn", "sockets": ["c64_av_plug"]},
 	# The VIC-20 CR on the same wedge (RetroSystemModelVic20Wedge) at the sizes of
 	# RetroXR-models' commodore/vic20/console: one control port, the expansion port for
 	# its wide cartridges, the 64's 7-pin supply. Its only shipped model; xenu.vic20's
 	# breadbin replaces it.
 	"vic20_wedge":          {"platform": "vic20", "label": "Commodore VIC-20", "yields": true,
-		"scene": _SCENES + "vic20_wedge.tscn"},
+		"scene": _SCENES + "vic20_wedge.tscn", "sockets": ["vic20_av_plug"]},
 	# The flat Commodore 128 (RetroSystemModelC128Flat) at the sizes of RetroXR-models'
 	# commodore/c128/console: its 92 keys, the expansion port, two control ports, the
 	# square 5-pin supply, the serial, cassette, video and RGBI sockets, RESET. Its only
 	# shipped model; xenu.c128's replaces it.
 	"c128_flat":            {"platform": "commodore_c128", "label": "Commodore 128", "yields": true,
-		"scene": _SCENES + "c128_flat.tscn"},
+		"scene": _SCENES + "c128_flat.tscn", "sockets": ["c128_av_plug"]},
 
 	# --- handhelds ------------------------------------------------------------
 	# The "(primitive)" suffix is now redundant — these are the only models their

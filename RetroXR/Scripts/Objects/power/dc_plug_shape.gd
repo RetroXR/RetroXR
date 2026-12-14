@@ -10,7 +10,10 @@
 ##       the PSP's) -- the same sleeve out of a head block, the boot turning down
 ##       under it, the cord leaving downward;
 ##   a keyed plug (the GameCube's, the Wii's, the DS/3DS's, the GBA SP's EXT.2) --
-##       a rectangular tongue instead of a sleeve, a squared body and the boot.
+##       a rectangular tongue instead of a sleeve, a squared body and the boot;
+##   a square DIN (the Commodore 128 supply's, SQUARE_DINS) -- a tin square skirt round
+##       a dark insert with its blades, the V rib in its top wall, a square hood stepped
+##       in halfway and a ribbed strain relief tapering to the cord.
 ## Sizes are the row's plug_mm (RetroXR-models' plug models' bounds) and the
 ## standards' barrel sizes (RetroXR-models common/powerkit.py BARREL). The cord's
 ## exit is a CordExit transform (PlugExit), so an L plug's cord leaves downward.
@@ -61,6 +64,17 @@ const TONGUES := {
 	# The Channel F's cord in its grommet (fairchild/channel-f/console): a short stub.
 	"channelf_cord": [5.0, 5.0, 3.0],
 }
+## Square DINs: [skirt across, skirt length out of the hood, the insert's face out of the
+## hood, hood across, hood length, relief length, relief across at the hood and at its end,
+## the hood's color], mm. The C128's 310416 plug (RetroXR-models commodore/c128/psu
+## `plug`, commodore/common/square_din.py): the skirt 13.3 across and 8 out, the insert 2
+## out, the warm gray hood 15 square for 7 then stepped in 0.6 for 7, the relief 14 long
+## from 12 to 9 across; five blades into the socket's slots.
+const SQUARE_DINS := {
+	"c128_power_plug": [13.3, 8.0, 2.0, 15.0, 14.0, 14.0, 12.0, 9.0, Color8(168, 162, 150)],
+}
+## Its blades' middles on the insert's face (x, y), mm, +Y the rib's side.
+const SQUARE_DIN_BLADES := [Vector2(0.0, 3.1), Vector2(-3.6, 0.7), Vector2(3.6, 0.7), Vector2(-2.4, -2.45), Vector2(2.4, -2.45)]
 const METAL := Color(0.74, 0.72, 0.66)
 const HOLE := Color(0.03, 0.03, 0.035)
 ## Rings round a boot, and how far each stands proud of it, mm.
@@ -96,6 +110,8 @@ static func model_path(connector: String, size: Vector3) -> String:
 ## AABB, which the collision box takes), exit (the CordExit transform: origin where
 ## the cord leaves, -Z the way it goes)}.
 static func build(connector: String, size: Vector3, body_color: Color) -> Dictionary:
+	if SQUARE_DINS.has(connector):
+		return _square_din(SQUARE_DINS[connector])
 	var parts := {"body": [], "metal": [], "hole": []}
 	var body_box: AABB
 	var exit: Transform3D
@@ -151,6 +167,49 @@ static func build(connector: String, size: Vector3, body_color: Color) -> Dictio
 		body_box = AABB(Vector3(-w * 0.5, -h * 0.5, -depth), Vector3(w, h, depth))
 		exit = Transform3D(Basis.IDENTITY, Vector3(0, 0, -depth))
 	return {"mesh": _merge(parts, body_color), "body": body_box, "exit": exit}
+
+
+## A square DIN plug (SQUARE_DINS) in the plug frame, its rib (+Y) up.
+static func _square_din(spec: Array) -> Dictionary:
+	var mm := 0.001
+	var parts := {"body": [], "metal": [], "hole": []}
+	var skirt := float(spec[0]) * mm
+	var skirt_l := float(spec[1]) * mm
+	var face := float(spec[2]) * mm
+	var hood := float(spec[3]) * mm
+	var hood_l := float(spec[4]) * mm
+	var relief_l := float(spec[5]) * mm
+	var wall := 0.6 * mm
+	# The tin skirt: four walls round the insert, from the hood out.
+	for side: Vector2 in [Vector2(0, 1), Vector2(0, -1)]:
+		_box(parts["metal"], Vector3(skirt, wall, skirt_l), Vector3(0, side.y * (skirt - wall) * 0.5, skirt_l * 0.5))
+	for side: float in [-1.0, 1.0]:
+		_box(parts["metal"], Vector3(wall, skirt - 2.0 * wall, skirt_l), Vector3(side * (skirt - wall) * 0.5, 0, skirt_l * 0.5))
+	# The V rib inside the top wall, the key that rides in the socket's notch.
+	_box(parts["metal"], Vector3(2.0 * mm, 1.0 * mm, skirt_l - 0.5 * mm), Vector3(0, skirt * 0.5 - wall - 0.5 * mm, (skirt_l - 0.5 * mm) * 0.5))
+	# The dark insert to its face, and the five blades standing out of it.
+	var inner := skirt - 2.0 * wall
+	_box(parts["hole"], Vector3(inner, inner, face), Vector3(0, 0, face * 0.5))
+	var blade_l := skirt_l - face - 0.6 * mm
+	for b: Vector2 in SQUARE_DIN_BLADES:
+		_box(parts["metal"], Vector3(1.8 * mm, 0.5 * mm, blade_l), Vector3(b.x * mm, b.y * mm, face + blade_l * 0.5))
+	# The hood: square for its front half, stepped in 0.6 for its back half.
+	var half := hood_l * 0.5
+	_box(parts["body"], Vector3(hood, hood, half), Vector3(0, 0, -half * 0.5))
+	_box(parts["body"], Vector3(hood - 1.2 * mm, hood - 1.2 * mm, half), Vector3(0, 0, -half * 1.5))
+	# The strain relief, tapering to the cord, nine fine ribs over its back two thirds.
+	var r0 := float(spec[6]) * 0.5 * mm
+	var r1 := float(spec[7]) * 0.5 * mm
+	_tube(parts["body"], r1, r0, relief_l, -hood_l - relief_l)
+	for i in 9:
+		var t := 0.3 + 0.65 * float(i) / 9.0
+		var z := -hood_l - relief_l * t
+		var rr := lerpf(r0, r1, t) + RIB_PROUD * 0.001
+		_tube(parts["body"], rr, rr, 0.0006, z - 0.0003)
+	var depth := hood_l + relief_l
+	return {"mesh": _merge(parts, spec[8] as Color),
+		"body": AABB(Vector3(-hood * 0.5, -hood * 0.5, -depth), Vector3(hood, hood, depth)),
+		"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -depth))}
 
 
 ## A cylinder along +Z from z0 to z0 + length, radius r0 at z0 and r1 at the far end.

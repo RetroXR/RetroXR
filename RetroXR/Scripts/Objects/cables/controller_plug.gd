@@ -101,7 +101,6 @@ func get_controller() -> Node3D:
 ## and unplug — an empty path putting the generic moulding back, which is also
 ## what an unlisted console gets rather than keeping the last one's connector.
 func set_plug_mesh(path: String) -> void:
-	var previous := get_node_or_null("PlugModel")
 	# Explicitly typed, not inferred: a ternary over Mesh/null infers Variant, and
 	# inferring from Variant is an error in this project.
 	var mesh: Mesh = null
@@ -110,6 +109,14 @@ func set_plug_mesh(path: String) -> void:
 		var res: Resource = load(path)
 		mesh = PlugExit.mesh_of(res)
 		exit = PlugExit.of_resource(res)
+	set_plug_shape(mesh, exit)
+
+
+## set_plug_mesh's swap for a connector built in code rather than loaded (the 1351's
+## DE-9, C1351Mouse): `mesh` in this node's frame (connector on +Z, cable trailing -Z)
+## and `exit` its CordExit transform. A null mesh puts the generic moulding back.
+func set_plug_shape(mesh: Mesh, exit: Transform3D) -> void:
+	var previous := get_node_or_null("PlugModel")
 	if previous == null and mesh == null:
 		return          # nothing to swap in and nothing to swap out
 	# The pointer target follows the connector. The fit waits for the end of the

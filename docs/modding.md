@@ -844,7 +844,9 @@ C128's cards) is a two-button `RetroMouse` for the DE-9 CONTROL PORT. Dress it a
 xenu.snesmouse dresses the SNES mouse: `api.dress(&"C1351Mouse", key, cb)` (or
 `on_node_added`), replace `MouseVisual/Model` with your shell (its feet on y 0, the cord
 leaving along -Z), move `MouseVisual/CableAttachPoint` to the shell's `CordExit`, set
-`plug_mesh_path` and size `CollisionShape3D`; meshes named `LeftButton` and `RightButton`
+`plug_mesh_path` (with none, the mouse builds its own DE-9 female plug, the
+RetroXR-models `mouse-1351-plug` sizes: the D 6 mm out, the 24 mm hood) and size
+`CollisionShape3D`; meshes named `LeftButton` and `RightButton`
 anywhere under `MouseVisual` sink when pressed. Plugged in, the machine tells VICE a 1351 is
 in that port (`vice_joyport_type` 3, `vice_joyport`).
 

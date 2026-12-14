@@ -324,6 +324,11 @@ const GENESIS_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/gene
 const SEGA32X_VIDEO_LINK_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_video_link_cable.tscn"
 const GENESIS1_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn"
 const PCE_AV_CABLE_SCENE := "res://Scenes/Objects/cables/pce_av_cable.tscn"
+## Commodore's A/V leads for the game's primitive 64, 128 and VIC-20: the 8-pin (the 5-pin
+## for the VIC-20) DIN at the computer, two phonos at the set.
+const C64_AV_CABLE_SCENE := "res://Scenes/Objects/cables/c64_av_cable.tscn"
+const C128_AV_CABLE_SCENE := "res://Scenes/Objects/cables/c128_av_cable.tscn"
+const VIC20_AV_CABLE_SCENE := "res://Scenes/Objects/cables/vic20_av_cable.tscn"
 const SEGA32X_CONVERSION_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn"
 const PS2_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/ps2_av_cable.tscn"
 const DC_AV_CABLE_SCENE      := "res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn"
@@ -569,6 +574,10 @@ const LEAD_SCENES := {
 	# NEC's AV cable: the PC Engine's 5-pin DIN to three phonos (a mod's SuperGrafx,
 	# the Super CD-ROM²'s AV OUT).
 	"pce_av_cable": PCE_AV_CABLE_SCENE,
+	# Commodore's A/V leads: the DIN at the primitive 64's, 128's and VIC-20's own socket.
+	"c64_av_cable": C64_AV_CABLE_SCENE,
+	"c128_av_cable": C128_AV_CABLE_SCENE,
+	"vic20_av_cable": VIC20_AV_CABLE_SCENE,
 	"sega32x_conversion_cable": SEGA32X_CONVERSION_CABLE_SCENE,
 	"dc_av_cable": DC_AV_CABLE_SCENE,
 	"ps2_av_cable": PS2_AV_CABLE_SCENE,

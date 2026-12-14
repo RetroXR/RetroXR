@@ -41,6 +41,8 @@
 ##                `ACCordAnchor` and `ACInAnchor` nodes are where the cords and the inlet
 ##                go. The anchors are points: which way a cord leaves is the face of the
 ##                model's bounds it is on.
+##     shape      a BrickBodyShape the primitive body is drawn as instead of a plain box
+##                (the C128's 310416); a model, when one dresses it, still wins.
 ##     model_offset  a Transform3D the model is put at in the form's frame (the N64's
 ##                module, whose GLB is framed for its own build), identity if absent.
 ##
@@ -96,6 +98,13 @@ static func _inline(size: Array, dc: Array, ac: Array) -> Dictionary:
 
 static func _inlet(size: Array, dc: Array, ac_in: Array) -> Dictionary:
 	return {"form": "inlet", "size_mm": size, "dc": dc, "ac_in": ac_in}
+
+
+## A variant drawn as the real part rather than a box (BrickBodyShape) when no model
+## dresses it.
+static func _shaped(v: Dictionary, shape: String) -> Dictionary:
+	v["shape"] = shape
+	return v
 
 
 static var _rows_cache := {}
@@ -278,7 +287,7 @@ static func _shipped() -> Dictionary:
 		"c128_power_supply": {"label": "Commodore 128 Power Supply", "cord": Color8(28, 26, 24),
 			"fits": ["c128_flat"], "dc_plug": "c128_power_plug", "plug_mm": [15.0, 15.0, 36.0],
 			"source": "commodore/c128/psu",
-			"variants": {"usa": _inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6])}},
+			"variants": {"usa": _shaped(_inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6]), "c128_310416")}},
 	}
 	return _rows_cache
 

@@ -306,6 +306,11 @@ const GAME_LEADS := {
 	# NEC's AV cable, for a mod's SuperGrafx or CoreGrafx and the Super CD-ROM²'s AV OUT
 	# (the game has no model of any of them).
 	"pce_av_plug": {"spawn": "pce_av_cable", "label": "PC Engine AV Cable"},
+	# Commodore's A/V leads (DIN to a yellow and a white phono), for the game's primitive
+	# 64, 128 and VIC-20 and any mod's machine with the same socket, while no mod's lead fits.
+	"c64_av_plug": {"spawn": "c64_av_cable", "label": "A/V Cable"},
+	"c128_av_plug": {"spawn": "c128_av_cable", "label": "A/V Cable"},
+	"vic20_av_plug": {"spawn": "vic20_av_cable", "label": "A/V Cable"},
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.

@@ -772,6 +772,18 @@ cartridge slot take the 64's carts. (`passes` is not used for this, because it w
 vice_x128. `ForcedCoreOptions.vice_go64` sets `vice_c128_go64` to `enabled` when the game
 medium is a `c64` one (C64 mode at power on) and to `disabled` otherwise.
 
+40/80 DISPLAY (2026-12-14) is a locking cap whose position is the truth: it sends no key.
+`ForcedCoreOptions.vice_c128_video` sets `vice_c128_video_output` to `VDC` (80 columns)
+when the cap is down (`RetroSystem.c128_display_80`, asking the model's
+`display_80_down`) and to `VICII` when it is up or when go64 is in force (a C64 medium). A
+press while the machine runs flips the cap and calls `RetroSystem.refresh_vice_c128_video`,
+which sets the option on the running core (vice_x128 applies it at once); off, a press only
+moves the cap, and power-off leaves it where it is (CAPS LOCK still pops up). The model's
+state is not saved with the room, so the cap (like SHIFT LOCK) starts up after a load. An
+F7 from a physical keyboard still reaches the core and switches the output without moving
+the cap. xenu.c128's model does the same on a build with `refresh_vice_c128_video`, and
+taps F7 on an older one. Tests: `c128_flat_tests keys/`, `registry/`, `system/`.
+
 RomM name-tag routing. `RommPlatforms.NAME_TAG_ROUTES` sends a platform's files to
 another systemid by a tag in the file name: on a `c64` platform, any name containing
 "(C128" belongs to `commodore_c128` (case-blind). When a server has no c128 platform of
