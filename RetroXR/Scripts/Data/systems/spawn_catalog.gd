@@ -110,7 +110,7 @@ const _NAOMI_ROWS: Array = [
 
 ## Cards whose machine is a board that goes into a cabinet: the card offers no stand-in console (the "Primitive
 ## System"), since the cabinet that plays it comes from the arcade card (its Morphing Arcade Cabinet) or a cabinet mod.
-const _BOARD_CARDS: Array[String] = ["naomi", "naomi2", "dreamcast"]
+const _BOARD_CARDS: Array[String] = ["naomi", "naomi2"]
 
 ## systemid → the peripherals that belong to that hardware. Systems with no entry
 ## just have none; their hardware rows still come from the registry.
