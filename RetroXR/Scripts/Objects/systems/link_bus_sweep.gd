@@ -123,3 +123,35 @@ static func has_machine(bus: Array, machine: Object) -> bool:
 		if entry.get("machine") == machine:
 			return true
 	return false
+
+
+## This machine's link number: 1 for the first machine of its system in the room,
+## 2 for the next, and so on, wrapping past ForcedCoreOptions.MAX_LINK_CONSOLES.
+## Counted over the whole room rather than one bus, so two consoles already
+## running are told apart when a cable joins them later.
+##
+## Ordered by net_id, which the host mints and every peer shares, so each netplay
+## peer counts the same numbers. A machine with none (offline, never hosted) comes
+## after those, in tree order, which is the order the room spawned them.
+static func console_number(machine: Node) -> int:
+	if not machine.is_inside_tree():
+		return 1
+	var sid := SystemIds.canonical(str(machine.get("systemid")))
+	var ids: Array = []
+	var by_id := {}
+	var unnamed: Array = []
+	for node: Node in machine.get_tree().get_nodes_in_group(ExpansionPort.GROUP_SYSTEM):
+		if node.is_queued_for_deletion() or SystemIds.canonical(str(node.get("systemid"))) != sid:
+			continue
+		var id := int(node.get_meta("net_id", -1))
+		if id >= 0 and not by_id.has(id):
+			ids.append(id)
+			by_id[id] = node
+		else:
+			unnamed.append(node)
+	ids.sort()
+	var order: Array = []
+	for id: int in ids:
+		order.append(by_id[id])
+	order.append_array(unnamed)
+	return maxi(order.find(machine), 0) % ForcedCoreOptions.MAX_LINK_CONSOLES + 1

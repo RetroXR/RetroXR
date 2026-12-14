@@ -134,6 +134,29 @@ static func ethernet_adapter(core: String, systemid: String, expansions: Array) 
 	return {}
 
 
+## The highest link number the cores take (both forks offer 1 to 16).
+const MAX_LINK_CONSOLES := 16
+
+
+## Which console this is on a link, so cabled consoles never share an identity.
+## `number` is LinkBusSweep.console_number: 1 to MAX_LINK_CONSOLES, distinct per
+## machine of the system in the room, and the same on every netplay peer.
+##
+## The PS2 fork's pcsx2_link_console salts the i.LINK ID and sets the network
+## adapter's MAC (00:04:1f:01:00:<n>). Read at content load.
+##
+## flycast's reicast_bba_link_mac (our fork) is the Broadband Adapter's MAC and
+## address on the cable. Its default, "random", differs every run, which a
+## netplay peer or a replay cannot reproduce, so it is always pinned. Read at load.
+static func link_console(core: String, systemid: String, number: int) -> Dictionary:
+	var n := str(clampi(number, 1, MAX_LINK_CONSOLES))
+	if core.begins_with("pcsx2") and SystemIds.canonical(systemid) == "ps2":
+		return {"pcsx2_link_console": n}
+	if core.begins_with("flycast") and SystemIds.canonical(systemid) == "dreamcast":
+		return {"reicast_bba_link_mac": n}
+	return {}
+
+
 ## A light gun in a port. Current MAME reads a gun only when `mame_lightgun_mode` says so (its default,
 ## `none`, ignores a gun on the port: the cabinet's guns "did not work"), and it lists NO light-gun
 ## device among its controllers, so announcing one does nothing by itself. Pinned for the run while

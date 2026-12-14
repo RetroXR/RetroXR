@@ -3196,6 +3196,7 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.all(core, systemid, rom_path, _expansions.hardware_ids(),
 		card_family(), _seated_cards(), _expansion_launch.host_media_path()), true)
 	out.merge(ForcedCoreOptions.lightgun(core, _has_lightgun()), true)
+	out.merge(ForcedCoreOptions.link_console(core, systemid, LinkBusSweep.console_number(self)), true)
 	out.merge(ForcedCoreOptions.vice_mouse(core, c1351_port()), true)
 	out.merge(ForcedCoreOptions.vice_go64(core, _media_systemid()), true)
 	out.merge(ForcedCoreOptions.vice_c128_video(core, c128_display_80(), _media_systemid()), true)
