@@ -1094,10 +1094,10 @@ static func core_serves_machine(core_systemids: Array, machine_systemid: String)
 
 
 ## The core this machine runs when nothing is picked on it: the CORES panel's default.
+## The cached read-only lookup: setup() parsed the JSON and made a ROM folder for every system on each call,
+## and the Tab menu asks this machine's core a dozen times as it opens (4-5 ms a time, measured 2026-12-14).
 func default_core_name() -> String:
-	var defaults := CoreDefaults.new()
-	defaults.setup(CoreDefaults.default_path())
-	return defaults.get_default_core(systemid)
+	return CoreDefaults.saved_default_core(systemid)
 
 
 ## Pick the core THIS machine runs ("" = the default for its system). A running machine
@@ -2620,9 +2620,7 @@ func _resolve_core() -> String:
 func _bare_core_default() -> String:
 	var c := core_name
 	if c.is_empty() and not systemid.is_empty():
-		var defaults := CoreDefaults.new()
-		defaults.setup(CoreDefaults.default_path())
-		c = defaults.get_default_core(systemid)
+		c = CoreDefaults.saved_default_core(systemid)
 	return c
 
 

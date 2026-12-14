@@ -183,14 +183,53 @@ static func set_value(root: String, core_name: String, key: String, value: Strin
 ## content is loaded (fceumm is one; see `peek_failure_reason`).
 ##
 ## Costs a dlopen plus the core's static initialisers — about 150 ms for a core
-## the size of azahar, so call it on a menu opening rather than per frame.
+## the size of azahar, 25-80 ms for MAME — so the answer is kept (`_peeked`) until the core's
+## library or its .opt changes: a switched-off arcade cabinet peeked on EVERY Tab, which was the
+## stutter as its menu opened (the owner, 2026-12-14). Each call gets its own copy of the three
+## dictionaries; the definition objects in them are shared, and nobody writes to those.
 static func peek(root: String, core_name: String) -> Dictionary:
 	if core_name.is_empty():
 		return {}
+	var key := root + "|" + core_name
+	var stamp := _peek_stamp(root, core_name)
+	var kept: Variant = _peeked.get(key)
+	if kept != null and str((kept as Dictionary)["stamp"]) == stamp:
+		return _copy_peek((kept as Dictionary)["result"])
+	var t0 := Time.get_ticks_usec()
 	var node: Libretro = Libretro.new()
 	var result: Dictionary = node.PeekCoreOptions(root, core_name)
 	node.free()
-	return result
+	_peeked[key] = {"stamp": stamp, "result": result}
+	print("[CoreOptionsStore] peeked '%s': %d definitions in %.1f ms (kept until its library or .opt changes)"
+		% [core_name, (result.get("definitions", {}) as Dictionary).size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	return _copy_peek(result)
+
+
+## root|core -> {stamp, result}: the last peek of each core.
+static var _peeked: Dictionary = {}
+
+
+## What a peek depends on that can change while the app runs: the core's library (every name
+## Wrapper::ResolveCorePath tries) and its saved options, by size and time.
+static func _peek_stamp(root: String, core_name: String) -> String:
+	var parts := PackedStringArray()
+	var cores := root.path_join("cores")
+	for suffix: String in ["_libretro_android.so", "_libretro.so", "_libretro.dylib", "_libretro.dll"]:
+		var path := cores.path_join(core_name + suffix)
+		if FileAccess.file_exists(path):
+			parts.append("%s:%d:%d" % [suffix, FileAccess.get_modified_time(path), FileAccess.get_size(path)])
+	var opt := opt_path(root, core_name)
+	if FileAccess.file_exists(opt):
+		parts.append("opt:%d:%d" % [FileAccess.get_modified_time(opt), FileAccess.get_size(opt)])
+	return ",".join(parts)
+
+
+static func _copy_peek(result: Dictionary) -> Dictionary:
+	var out := {}
+	for k: Variant in result:
+		var v: Variant = result[k]
+		out[k] = (v as Dictionary).duplicate() if v is Dictionary else v
+	return out
 
 
 ## What to tell the player when peek() came back empty.

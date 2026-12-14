@@ -184,6 +184,12 @@ var _debug_tab_idx := -1
 ## The System tab's rows, and the core picker built into them by populate_cores().
 var _system_rows: VBoxContainer = null
 var _core_picker: Control = null
+## What the Options list, the BIOS rows and the core picker were last built from (a hash of it). Each Tab
+## opening fills the page again, and rebuilding the same rows was most of the cost of opening an arcade
+## cabinet's menu (the owner, 2026-12-14: "pressing Tab to open the menu of a cabinet causes a stutter").
+var _options_built_from := 0
+var _bios_built_from := 0
+var _cores_built_from := 0
 var _suppress_signal := false
 
 var _definitions: Dictionary = {}
@@ -915,7 +921,12 @@ func populate(definitions: Dictionary, current_values: Dictionary, controller_in
 	_core_name = core_name
 	_refresh_core_label()
 	print("[CoreOptions2D] populate() — %d options, %d ports" % [definitions.size(), controller_info.size()])
-	_refresh_options()
+	# The definition objects are the core's (or CoreOptionsStore's kept peek), so the same set hashes the same.
+	var options_from := [definitions, current_values, forced, unavailable, core_name, _options_filter,
+		AppPrefs.hw_render_override(core_name) if not core_name.is_empty() else ""].hash()
+	if options_from != _options_built_from or _options_rows == null or _options_rows.get_child_count() == 0:
+		_refresh_options()
+		_options_built_from = options_from
 	_refresh_controllers()
 	_refresh_dip()
 
@@ -1099,6 +1110,10 @@ func set_saves_sources(labels: PackedStringArray, current: int) -> void:
 func populate_firmware(core_name: String, rows: Array[Dictionary]) -> void:
 	if _tabs == null or _bios_tab_idx < 0:
 		return
+	var from := [core_name, rows].hash()
+	if from == _bios_built_from:
+		return
+	_bios_built_from = from
 	for c in _bios_rows.get_children():
 		_bios_rows.remove_child(c)
 		c.queue_free()
@@ -1145,6 +1160,10 @@ func populate_firmware(core_name: String, rows: Array[Dictionary]) -> void:
 func populate_cores(choices: Array, selected: String, default_core: String) -> void:
 	if _system_rows == null:
 		return
+	var from := [choices, selected, default_core].hash()
+	if from == _cores_built_from and (is_instance_valid(_core_picker) or choices.is_empty()):
+		return
+	_cores_built_from = from
 	if is_instance_valid(_core_picker):
 		_core_picker.queue_free()
 		_core_picker = null

@@ -163,6 +163,8 @@ func _run() -> void:
 		await _group_perf()
 	if _want("rocker"):
 		await _group_rocker()
+	if _want("menu"):
+		await _group_menu()
 	await _clear()
 
 
@@ -1917,3 +1919,78 @@ func _group_rocker() -> void:
 		_ok((top_off - top_rest).dot(out) > 1e-4, "rocker: facing %s, OFF throws the I half out" % out)
 		_ok(not model.rocker_on(), "rocker: facing %s, rocker_on() reads off" % out)
 
+
+# --- menu ----------------------------------------------------------------------
+
+## The Tab menu opening again on the same cabinet builds nothing it already shows, and a switched-off
+## cabinet's core is peeked once, not on every Tab (the owner, 2026-12-14: "pressing Tab to open the menu
+## of a cabinet causes a stutter"; 100-110 ms an opening before, 14-22 ms after, cabinet_menu_open_probe).
+func _group_menu() -> void:
+	var ui := preload("res://Scenes/UI/core_options_2d.tscn").instantiate() as CoreOptions2D
+	add_child(ui)
+	_spawned.append(ui)
+	await _wait(3)
+	var values := {"x": "1"}
+	ui.populate({}, values, [], {}, "nothing yet", "")
+	# The last row: rows a rebuild let go of stay in the tree until the frame ends.
+	var first := ui._options_rows.get_child(ui._options_rows.get_child_count() - 1)
+	ui.populate({}, values, [], {}, "nothing yet", "")
+	_ok(not first.is_queued_for_deletion(),
+		"menu: filled again with the same options, the rows are kept")
+	values["x"] = "2"
+	ui.populate({}, values, [], {}, "nothing yet", "")
+	_ok(first.is_queued_for_deletion(), "menu: a value changed in the same dictionary builds them again")
+	var second := ui._options_rows.get_child(ui._options_rows.get_child_count() - 1)
+	ui.populate({}, values, [], {}, "the core is starting", "")
+	_ok(second.is_queued_for_deletion(), "menu: and so does a different note")
+
+	var cores := [{"core_name": "mame", "label": "MAME"}, {"core_name": "fbneo", "label": "FBNeo"}]
+	ui.populate_cores(cores, "", "mame")
+	var picker := ui._core_picker
+	ui.populate_cores(cores.duplicate(true), "", "mame")
+	_ok(ui._core_picker == picker and not picker.is_queued_for_deletion(), "menu: the same cores keep the same picker")
+	ui.populate_cores(cores, "fbneo", "mame")
+	_ok(ui._core_picker != picker, "menu: a different pick builds it again")
+
+	var rows: Array[Dictionary] = [{"path": "neogeo.zip", "desc": "Neo Geo BIOS", "optional": false,
+		"status": FirmwareState.Status.MISSING_REQUIRED}]
+	ui.populate_firmware("fbneo", rows)
+	var badge := ui._bios_rows.get_child(0)
+	ui.populate_firmware("fbneo", rows.duplicate(true))
+	_ok(ui._bios_rows.get_child(0) == badge and not badge.is_queued_for_deletion(), "menu: the same BIOS rows are kept")
+	var found: Array[Dictionary] = [{"path": "neogeo.zip", "desc": "Neo Geo BIOS", "optional": false,
+		"status": FirmwareState.Status.PRESENT}]
+	ui.populate_firmware("fbneo", found)
+	_ok(badge.is_queued_for_deletion(), "menu: a file that turned up builds them again")
+
+	# The peek is kept until the core's library or its .opt changes (a scratch root: no core is loaded here).
+	var root := "user://arcade_tests_peek"
+	DirAccess.make_dir_recursive_absolute(root.path_join("cores"))
+	DirAccess.make_dir_recursive_absolute(root.path_join("core_options"))
+	var lib := root.path_join("cores/fakecore" + ("_libretro.dll" if OS.get_name() == "Windows" else "_libretro.so"))
+	var f := FileAccess.open(lib, FileAccess.WRITE)
+	f.store_string("not a core")
+	f.close()
+	var stamp := CoreOptionsStore._peek_stamp(root, "fakecore")
+	var kept_defs := {"fakecore_dip_a": RefCounted.new()}
+	CoreOptionsStore._peeked[root + "|fakecore"] = {"stamp": stamp,
+		"result": {"definitions": kept_defs, "values": {"fakecore_dip_a": "on"}, "categories": {}}}
+	var got := CoreOptionsStore.peek(root, "fakecore")
+	_ok((got.get("definitions", {}) as Dictionary).has("fakecore_dip_a"), "menu: a core peeked before is not loaded again")
+	(got["values"] as Dictionary)["fakecore_dip_a"] = "off"
+	_ok(str(((CoreOptionsStore.peek(root, "fakecore"))["values"] as Dictionary)["fakecore_dip_a"]) == "on",
+		"menu: and a caller writing to its copy does not change the kept one")
+	CoreOptionsStore.save_values(root, "fakecore", {"fakecore_dip_a": "off"})
+	_ok(CoreOptionsStore._peek_stamp(root, "fakecore") != stamp, "menu: saving its options makes the kept peek stale")
+	var stamp2 := CoreOptionsStore._peek_stamp(root, "fakecore")
+	f = FileAccess.open(lib, FileAccess.WRITE)
+	f.store_string("a newer core, longer")
+	f.close()
+	_ok(CoreOptionsStore._peek_stamp(root, "fakecore") != stamp2, "menu: and so does a new library")
+	CoreOptionsStore._peeked.erase(root + "|fakecore")
+	DirAccess.remove_absolute(lib)
+	DirAccess.remove_absolute(CoreOptionsStore.opt_path(root, "fakecore"))
+	DirAccess.remove_absolute(root.path_join("cores"))
+	DirAccess.remove_absolute(root.path_join("core_options"))
+	DirAccess.remove_absolute(root)
+	await _clear()
