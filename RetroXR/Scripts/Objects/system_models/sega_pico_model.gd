@@ -102,6 +102,10 @@ const KB_DIRECTIONS := {
 	"RETRO_JOYPAD_LEFT": ControllerBindings.JOYPAD_LEFT, "RETRO_JOYPAD_RIGHT": ControllerBindings.JOYPAD_RIGHT,
 }
 const KB_RED := ["RETRO_JOYPAD_A", "RETRO_JOYPAD_B"]
+## And the shoulder actions (Q and E by default) turn the book's pages, back and on, by hand as it were.
+const KB_PAGE_BACK := "RETRO_JOYPAD_L"
+const KB_PAGE_ON := "RETRO_JOYPAD_R"
+var _kb_page := 0   # the page key held last frame: -1 back, 1 on, 0 none
 ## The open book's touch surface (PicoBook), on the seated cartridge; null with none seated.
 var _book_touch: PicoBook = null
 ## Pointer 1 as the core was last told it: over the book, and where (PicoBook).
@@ -401,6 +405,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Turn the seated book's top page on (`by` > 0: the right stack's top leaf over to the left) or back (< 0: the left
+## stack's top leaf home), as a hand does: it is tipped just past upright and falls the rest of the way
+## (PicoPageHinge._on_idle), so the pages the room shows and the page the console reads stay one thing.
+func turn_book_page(by: int) -> void:
+	var leaf: PicoPageHinge = null
+	for g in _book:
+		var page := g as PicoPageHinge
+		if not is_instance_valid(page) or page.fixed or not page._can_engage():
+			continue
+		if by > 0 and not page.turned():
+			leaf = page
+			break
+		if by < 0 and page.turned():
+			leaf = page
+	if leaf == null:
+		print("[Pico] no page to turn %s (%d leaves seated)" % ["on" if by > 0 else "back", _book.size()])
+		return
+	print("[Pico] the keyboard turns leaf %d %s" % [leaf.index, "over" if by > 0 else "back"])
+	leaf.set_rotation_deg_remote(91.0 if by > 0 else 89.0)
+
+
 ## The captured keyboard's keys (bits as _keys); its red button goes to _kb_red. Both shown on the caps.
 func _read_keyboard() -> int:
 	var bits := 0
@@ -411,6 +436,12 @@ func _read_keyboard() -> int:
 				bits |= 1 << int(KB_DIRECTIONS[action])
 		for action: String in KB_RED:
 			red = red or Input.is_action_pressed(action)
+		var page := (1 if Input.is_action_pressed(KB_PAGE_ON) else 0) - (1 if Input.is_action_pressed(KB_PAGE_BACK) else 0)
+		if page != 0 and page != _kb_page:
+			turn_book_page(page)
+		_kb_page = page
+	else:
+		_kb_page = 0
 	if bits != _kb_keys:
 		for bit: int in _keys:
 			(_keys[bit] as VRButton).set_latched_pressed(bits & (1 << bit) != 0)

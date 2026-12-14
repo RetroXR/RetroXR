@@ -478,6 +478,7 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	var pages: Array = cart.get_meta("pico_pages", [])
 	_ok(pages.size() == RetroSystemModelPico.TURNING, "book/a box cartridge gets six turning pages", str(pages.size()))
 	await _book_touch(cart, model)
+	await _book_keys(model)
 	_ok(pages.all(func(g: PicoPageHinge) -> bool: return not g.fixed), "book/six spreads: every leaf turns")
 	var faces := 0
 	for k in range(1, 7).map(func(n): return "PageFront%d" % n) + range(6).map(func(n): return "PageBack%d" % n):
@@ -523,6 +524,23 @@ func _book(sys: RetroSystem, model: RetroSystemModelPico) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## The keyboard's page keys (Q / E while captured) turn the real leaves: tipped past upright, they fall over, and the
+## page read off the book follows.
+func _book_keys(model: RetroSystemModelPico) -> void:
+	model.turn_book_page(1)
+	await get_tree().create_timer(0.6).timeout
+	_ok(model.get_page() == 1, "book/the page-on key turns the cover over: page 1", str(model.get_page()))
+	model.turn_book_page(1)
+	await get_tree().create_timer(0.6).timeout
+	_ok(model.get_page() == 2, "book/and again: page 2", str(model.get_page()))
+	model.turn_book_page(-1)
+	model.turn_book_page(-1)
+	await get_tree().create_timer(0.1).timeout
+	model.turn_book_page(-1)
+	await get_tree().create_timer(0.8).timeout
+	_ok(model.get_page() == 0, "book/the page-back key turns them home, and no further: the cover", str(model.get_page()))
 
 
 ## The open spread is a touch surface (PicoBook): u across it from the turned side to the far edge, v down it,

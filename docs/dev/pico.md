@@ -55,7 +55,8 @@ While the desktop hand holds the Pico's pen and the Pico is on, Scroll Lock or F
 as a held handheld; WASD stops walking while it lasts): the `RETRO_JOYPAD_` directions (WASD by default) are its four
 keys and A or B (Numpad 2 / 1) its red button, their caps shown down (`set_latched_pressed`), and the Pico's own key
 profile is the InputMap meanwhile (`DesktopBindings`). Letting go of the pen or switching off gives the keys back.
-Pages stay the book's. `pico_tests keyboard/`.
+The shoulder actions (Q / E by default) turn the book's top leaf back / on (`turn_book_page`: tipped past upright, it falls the
+rest of the way, so the room's book and the page the console reads stay one thing). `pico_tests keyboard/ book/`.
 
 ## The book's pages
 
