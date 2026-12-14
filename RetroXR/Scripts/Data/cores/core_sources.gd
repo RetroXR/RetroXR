@@ -239,16 +239,38 @@ const SOURCES := {
 	# Mega Drive, Master System and Sega CD rows, which also get the fork's one
 	# other change: a disabled Sega CD RAM cartridge reads as absent. v9 runs the
 	# Sega Pico's ADPCM chip (FIFO, level 3 interrupt and voice), which the stock
-	# core stubs: without it two Storyware titles never draw a frame.
+	# core stubs: without it two Storyware titles never draw a frame. v10 reads the
+	# Pico's Magic Pen over the Storyware book (pointer 1) and away from the tablet
+	# when no pointer is pressed, which games wait for (docs/dev/pico.md).
 	"genesis_plus_gx": {
 		"repo":  "RetroXR/Genesis-Plus-GX",
-		"known_tag": "retroxr-genesis_plus_gx-libretro-v9",
+		"known_tag": "retroxr-genesis_plus_gx-libretro-v10",
 		"label": "Genesis Plus GX (retroXR build)",
 		"assets": {
 			"Windows": "genesis_plus_gx_libretro.dll.zip",
 			"Android": "genesis_plus_gx_libretro_android.so.zip",
 			"Linux":   "genesis_plus_gx_libretro.so.zip",
 			"macOS":   "genesis_plus_gx_libretro_{arch}.dylib.zip",
+		},
+	},
+	# picodrive, for the Sega Pico's Magic Pen (the Pico's recommended core).
+	#
+	# The stock libretro port reads the Pico as a joypad alone: the pen's position
+	# never reaches it. Our build reads it from a pointer, as our Genesis Plus GX
+	# does: pointer 0 pressed the pen over the pad, pointer 1 over the open
+	# Storyware book, neither the pen away; the mouse's buttons the pen's push and
+	# the red button, its wheel the page. Until a frontend uses the pointer or the
+	# mouse it behaves exactly as the stock core, so the 32X and Mega Drive rows
+	# this core also runs are unchanged.
+	"picodrive": {
+		"repo":  "RetroXR/picodrive",
+		"known_tag": "retroxr-picodrive-libretro-v1",
+		"label": "PicoDrive (retroXR build)",
+		"assets": {
+			"Windows": "picodrive_libretro.dll.zip",
+			"Android": "picodrive_libretro_android.so.zip",
+			"Linux":   "picodrive_libretro.so.zip",
+			"macOS":   "picodrive_libretro_{arch}.dylib.zip",
 		},
 	},
 	# mednafen_wswan, for the WonderSwan's Communication Cable.
