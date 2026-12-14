@@ -945,7 +945,10 @@ jobs:
           chmod +x "$dest/linux_release.${{ matrix.arch }}"
 
       # The Linux preset is hardcoded to x86_64; switch it for the arm64 export
-      # so Godot emits an arm64 binary. Scope the substitution to the block of
+      # so Godot emits an arm64 binary. Its textures go ETC2/ASTC too: arm GPUs
+      # (a Steam Frame's Adreno/Turnip) have no BC, and a build with only
+      # S3TC/BPTC logs "No loader found for resource" for every texture and
+      # renders nothing. Scope the substitution to the block of
       # the preset named "Linux" — a bare s/// would hit the Windows preset's
       # x86_64 line first and corrupt it. The header regex must match ONLY
       # [preset.N], not [preset.N.options]: architecture lives in the options
@@ -960,9 +963,11 @@ jobs:
             /^\[preset\.[0-9]+\]$/ { in_linux = 0 }
             /^name="Linux"/ { in_linux = 1 }
             in_linux && /binary_format\/architecture="x86_64"/ { sub(/x86_64/, "arm64") }
+            in_linux && /texture_format\/s3tc_bptc=true/ { sub(/true/, "false") }
+            in_linux && /texture_format\/etc2_astc=false/ { sub(/false/, "true") }
             { print }
           ' RetroXR/export_presets.cfg > /tmp/presets.cfg && mv /tmp/presets.cfg RetroXR/export_presets.cfg
-          grep -A45 '^name="Linux"' RetroXR/export_presets.cfg | grep 'binary_format/architecture'
+          grep -A45 '^name="Linux"' RetroXR/export_presets.cfg | grep -E 'binary_format/architecture|texture_format/(s3tc_bptc|etc2_astc)'
 
       - name: Import, and fail on any script or shader error
         shell: bash
