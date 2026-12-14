@@ -27,6 +27,7 @@ func _ready() -> void:
 	_catalog()
 	_room_scene()
 	await _the_set()
+	await _lit()
 	_finish()
 
 
@@ -103,11 +104,14 @@ func _the_set() -> void:
 	add_child(room)
 	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
 	set_node.name = "Set"
+	# the Quest's way, baked and unshaded, whatever machine runs the suite (lit/ checks the desktop's)
+	set_node.set("force_dynamic", "off")
 	room.add_child(set_node)
 	for i in 3:
 		await get_tree().process_frame
 	var data: Dictionary = set_node.get("data")
 	_ok(not data.is_empty(), "set/it read its data")
+	_ok(not bool(set_node.get("dynamic")), "set/forced off it is the baked room")
 	# every surface of the room's own model on one of its shaders, every texture bound
 	var bare := 0
 	var unbound := 0
@@ -239,3 +243,71 @@ func _the_set() -> void:
 	_ok(by_path.has("Set/ClosetDoor") and float(by_path["Set/ClosetDoor"].get("deg", 0.0)) > 80.0, "save/and the closet door, swung")
 	room.queue_free()
 	await get_tree().process_frame
+
+
+# --- lit/ -----------------------------------------------------------------------
+
+## The desktop lights the room for real; a Quest (Android) keeps the baked, unshaded room it was measured with.
+func _lit() -> void:
+	if not _wanted("lit/"):
+		return
+	var script: GDScript = load("res://Scripts/Objects/room/chicago/chicago_set.gd")
+	var consts := script.get_script_constant_map()
+	var shadow_layer := int(consts["SHADOW_LAYER"])
+	var rig: Array = consts["DESKTOP_RIG"]
+	_ok(not bool(script.call("pick_dynamic", "", true)), "lit/Android (the Quest) stays baked")
+	_ok(bool(script.call("pick_dynamic", "", false)), "lit/a desktop is lit for real")
+	_ok(not bool(script.call("pick_dynamic", "off", false)) and bool(script.call("pick_dynamic", "on", true)), "lit/...unless forced")
+	for mode: String in ["off", "on"]:
+		var room := Node3D.new()
+		room.name = "Room"
+		add_child(room)
+		var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+		set_node.name = "Set"
+		set_node.set("force_dynamic", mode)
+		room.add_child(set_node)
+		await get_tree().process_frame
+		var mats: Dictionary = set_node.get("_mats")
+		var lit := mode == "on"
+		var shaders := 0
+		for part: String in BAKED:
+			var path := (mats[part] as ShaderMaterial).shader.resource_path
+			if path.ends_with("_shadowed.gdshader") == lit:
+				shaders += 1
+		_eq(shaders, BAKED.size(), "lit/%s: every baked surface on the %s shader" % [mode, "shadowed" if lit else "unshaded"])
+		var casting := 0
+		var twins := 0
+		var tagged := 0
+		for n: Node in set_node.get_children():
+			if n is Light3D:
+				var l := n as Light3D
+				if l.has_meta("twin"):
+					twins += 1
+					if l.light_negative and l.light_cull_mask == shadow_layer:
+						tagged += 1
+				elif l.shadow_enabled:
+					casting += 1
+		if lit:
+			_eq(casting, rig.size(), "lit/on: a casting lamp where each of the bake's hangs")
+			_eq(twins, rig.size(), "lit/on: each with a negative twin")
+			_eq(tagged, rig.size(), "lit/on: ...that reaches the shell alone")
+			var mi := set_node.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+			_ok(mi.layers & shadow_layer != 0, "lit/on: the shell is on the twins' layer")
+			# the shell's copy of the lamps follows the switches: dark, no lamp counts
+			set_node.call("set_state_name", "off")
+			var lum: PackedFloat32Array = (mats["floor"] as ShaderMaterial).get_shader_parameter("light_lum")
+			var any := 0
+			for v in lum:
+				any += 1 if v > 0.0 else 0
+			_eq(any, 0, "lit/on: switched off, the shell counts no lamp")
+			set_node.call("set_state_name", "both")
+			lum = (mats["floor"] as ShaderMaterial).get_shader_parameter("light_lum")
+			any = 0
+			for v in lum:
+				any += 1 if v > 0.0 else 0
+			_eq(any, rig.size(), "lit/on: both gangs on, it counts every lamp")
+		else:
+			_eq(twins, 0, "lit/off: no twins")
+			_eq(casting, 0, "lit/off: no light casts (the Quest's lights)")
+		room.queue_free()
+		await get_tree().process_frame

@@ -29,7 +29,7 @@ back to a stand-in leaf and bare openings.
 A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only mod rooms get one from
 `RoomCatalog`); `chicago_room_tests` checks it is there.
 
-## How it draws (21 draws, 69 k triangles, all unshaded)
+## How it draws (21 draws, 69 k triangles, all unshaded on a Quest; a desktop's is lit, below)
 
 - **The shell** is unshaded with its light baked in four states (`off`, `room`, `balcony`, `both`): one 2048
   lightmap a state, each with its own range. The two gangs (`SwitchPlate/RoomLamps`, `SwitchPlate/BalconyLight`,
@@ -85,6 +85,35 @@ draws over the frost when seen from indoors: the lesser fault.
 The balcony's table and chair are on a second body, `PropColliders`, on the Pickable layer alone: what the player
 puts down rests on the table's top and the chair's seat, and the player's body (mask 1019, no Pickable) walks
 through them.
+
+## Lit on a desktop
+
+**Off a Quest the room is lit for real** (`chicago_set.gd` `dynamic`, `pick_dynamic`: Android stays baked, anything
+else is lit; `force_dynamic` = `on`/`off` forces it for a probe, a test or the models repo's demo). It is the
+Starlight Arcade's arrangement (`starlight-arcade.md`, its `baked_surface_shadowed`):
+
+- **The lamps are real lights where the bake's hang** (`DESKTOP_RIG`: the six cans, 59 degrees, and the balcony's
+  downlight, 75; from RetroXR-models `params.py` `CANS`/`BALC_LIGHT` and `build_room.py` `build_lights`, written into
+  the script by hand because the models checkout had no `build/` to run `make_scenes.py` from). They cast as the
+  game's Shadows setting allows (`no_shadow_mobile`), follow the two gangs, and replace the data's two omnis, which
+  stay the Quest's. The faint night light through the glass (the data's `always` directional) is kept shadowless.
+  The props' ambient is the data's times `DESKTOP_AMBIENT` (0.5), or the lamps' shadows on a prop washed out.
+- **The shell's light stays the bake's**, on `baked_surface_shadowed` / `baked_snow_shadowed`
+  (`shadowed.gdshaderinc`): every lamp has a shadowless NEGATIVE twin that reaches only the shell's layer
+  (`SHADOW_LAYER`, 1 << 17), so lamp and twin cancel on the shell except where something the player brought blocks
+  the lamp, and the shader darkens the baked color by the blocked FRACTION of its lamps' light
+  (`SHADOW_STRENGTH`: 0.85 of it on the floor and walls, 0.9 on the snow; the rest is bounce). With nothing in the
+  way the room is the Quest's to the pixel (the probe's means agree to 0.1 of 255 in every state and camera).
+- **Only the room's lamps count on the shell**: they and their twins carry `light_specular` 0.37
+  (`ROOM_LIGHT_SPECULAR`) and the shell's `light()` reads a light only at that `SPECULAR_AMOUNT`. Any other light on
+  the shell is multiplied by the color over the lamps' total, which in the dark room is the color over 0.01: a TV's
+  glow would burn the wall white. (The Starlight Arcade's shader has no such filter.)
+- The shell casts no shadow (its own are in the bake), so a prop under the balcony's table is not in the table's
+  shadow, and a lamp lights a prop through a wall.
+
+How it looks and costs: `DevTools/room/chicago_light_probe` (windowed; `--dynamic=on|off`, `--props` puts a coffee
+table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--time` times each
+state from the spawn with vsync off). `chicago_room_tests` `lit/`.
 
 ## Doors, and what a save names
 

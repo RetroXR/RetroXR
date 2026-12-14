@@ -12,6 +12,12 @@
 ## balcony's light) pick one through the groups chicago_room and chicago_balcony (chicago_lamp_group.gd), and
 ## set_room/set_balcony do the same here. The city outside is one render projected onto proxies of itself; the
 ## snow near the glass is real flakes in boxes, moved in their shader by a wind this script gusts.
+##
+## On a desktop the room is LIT as well (`dynamic`, never on a Quest): its lamps are real lights where the bake's lamps
+## hang (the six cans, the balcony's downlight; DESKTOP_RIG), casting shadows as the game's Shadows setting allows, and
+## the shell takes the shadows of whatever the player brings (baked_surface_shadowed / baked_snow_shadowed, the
+## Starlight Arcade's arrangement: every lamp has a negative twin that reaches the shell alone). Its light stays the
+## bake's, so the room looks as it does on a Quest wherever nothing stands in a lamp's way.
 extends Node3D
 
 const ROOT := "res://imported-assets/chicago_tower/"
@@ -27,11 +33,42 @@ const PRIORITY_GLASS := -1
 ## on this script's own stand-in (set_door, toggle_door).
 const SLIDING_DOOR := "res://Scripts/Objects/room/vr_sliding_door.gd"
 const HINGED_DOOR := "res://Scripts/Objects/room/vr_door.gd"
+## The render layer the shell adds on a desktop, which only the lamps' negative twins reach (_build_lights). The
+## Starlight Arcade's, free in the game (it uses 1 << 9, 15, 18 and 20); the two rooms are never loaded together.
+const SHADOW_LAYER := 1 << 17
+## Every light of the desktop's rig and its twin has this light_specular, and the shell's light() counts only a light
+## that does (shadowed.gdshaderinc's ROOM_TAG is twice it): a TV's glow on the wall must not be read as a lamp.
+const ROOM_LIGHT_SPECULAR := 0.37
+## The desktop's lamps, where the bake's hang (RetroXR-models rooms/chicago: params.py CANS, CAN_WATTS, BALC_LIGHT,
+## build_room.py build_lights; Godot's frame, x, z, -y of Blender's). The data's `lights` are the Quest's, two omnis
+## that only light props; these stand where the light comes from, so a shadow falls the way the bake's do.
+## pos, way it shines, half angle, range, energy, color (linear), group. Energies set against the Quest's lights on
+## a prop in the middle of the room and the switch plate (docs/dev/chicago-high-rise.md, "Lit on a desktop").
+const DESKTOP_RIG := [
+	[Vector3(-2.3, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(0.0, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(2.3, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(-2.3, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(0.0, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(2.3, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(0.4, 2.85, 3.85), Vector3.DOWN, 75.0, 4.5, 1.4, [1.0, 0.86, 0.66], "balcony"],
+]
+## Godot's spot cone falloff for the rig, and shadowed.gdshaderinc's copy of it.
+const RIG_CONE_ATTENUATION := 1.0
+## How much darker the props' ambient is on a desktop, where the lamps cast: at the Quest's level a prop's own
+## shadows were washed out.
+const DESKTOP_AMBIENT := 0.5
+## How much of the baked light a fully blocked lamp takes from the shell (the rest is bounce): the floor's and the
+## walls', and the balcony's snow, which its lamp lights nearly all directly.
+const SHADOW_STRENGTH := {"surface": 0.85, "snow": 0.9}
 
 ## The light state to start in when nothing switches it (the demo); the game's switches set it at once.
 @export var start_state: String = ""
 ## How far open the balcony door starts, 0 shut .. 1 open, when nothing has saved it (a probe, the demo).
 @export var start_door: float = 0.0
+## Whether the room is lit for real (the desktop's way): "" decides by platform, "on"/"off" force it (a probe, a test,
+## the demo).
+@export var force_dynamic: String = ""
 
 var data: Dictionary = {}
 var room_on := true
@@ -39,6 +76,9 @@ var balcony_on := false
 var state := "room"
 ## 0 shut .. 1 open, whoever moves the leaf.
 var door_open := 0.0
+## Lit for real: a desktop's lamps cast and the shell takes their shadows. A Quest keeps the unshaded shell and the
+## shadowless lights it was measured with.
+var dynamic := false
 
 var _mats: Dictionary = {}
 var _lights: Array[Light3D] = []
@@ -64,6 +104,9 @@ func _ready() -> void:
 	_glass_z = float(data["glass_z"])
 	_wind = _v3(data["wind"])
 	add_to_group(&"prop_volume_bounds")
+	dynamic = pick_dynamic(force_dynamic, OS.has_feature("android"))
+	print("[chicago] lighting: %s" % ("dynamic, the lamps cast and the shell takes their shadows" if dynamic
+		else "baked, the shell unshaded (the Quest's)"))
 	_model = (load(ROOT + data["glb"]) as PackedScene).instantiate()
 	add_child(_model)
 	_build_materials()
@@ -82,6 +125,14 @@ func _ready() -> void:
 	room_on = bool(sw[0])
 	balcony_on = bool(sw[1])
 	_apply_state()
+
+
+## Lit for real only off a Quest: Android (the Quest's Mobile renderer, the frame time it was measured at) keeps the
+## baked room untouched. `force` is "on" / "off" to choose, "" to decide by platform.
+static func pick_dynamic(force: String, android: bool) -> bool:
+	if force != "":
+		return force == "on"
+	return not android
 
 
 func _tex(rel: String) -> Texture2D:
@@ -112,14 +163,19 @@ func _build_materials() -> void:
 	var world_to_local := Projection(global_transform.affine_inverse())
 	for part: String in BAKED:
 		var m := ShaderMaterial.new()
-		m.shader = _shader("baked_surface")
+		m.shader = _shader("baked_surface_shadowed" if dynamic else "baked_surface")
 		m.set_shader_parameter("albedo_tex", _tex(tex[part]))
 		m.set_shader_parameter("exposure", float(ex["baked"]))
+		if dynamic:
+			m.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["surface"]))
+			m.set_shader_parameter("cone_attenuation", RIG_CONE_ATTENUATION)
 		_mats[part] = m
 	# the snow: the same baked light, turned by a scanned surface's relief
 	var sn: Dictionary = data["snow"]
 	var snow := _mats["snow"] as ShaderMaterial
-	snow.shader = _shader("baked_snow")
+	snow.shader = _shader("baked_snow_shadowed" if dynamic else "baked_snow")
+	if dynamic:
+		snow.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["snow"]))
 	snow.set_shader_parameter("relief_tex", _tex(tex["snow_relief"]))
 	snow.set_shader_parameter("tile", float(sn["tile"]))
 	snow.set_shader_parameter("relief", float(sn["relief"]))
@@ -232,7 +288,10 @@ func _apply_materials(root: Node) -> void:
 				mi.set_surface_override_material(i, _mats[key])
 			else:
 				push_warning("[chicago] %s: no shader for material '%s'" % [mi.name, key])
+		# the shell's light is baked, so it casts nothing; on a desktop it takes the props' shadows (its twins' layer)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if dynamic:
+			mi.layers |= SHADOW_LAYER
 		# what the shaders move themselves must never be culled by where the mesh says it is
 		if mi.name.begins_with("flakes_") or mi.name == "city_lights":
 			mi.extra_cull_margin = 16384.0
@@ -263,6 +322,9 @@ func _build_environment() -> void:
 
 
 func _build_lights() -> void:
+	if dynamic:
+		_build_desktop_lights()
+		return
 	for d: Dictionary in data["lights"]:
 		var l: Light3D
 		match str(d["type"]):
@@ -285,6 +347,58 @@ func _build_lights() -> void:
 			var dir := _v3(d["dir"])
 			l.basis = Basis.looking_at(dir, Vector3.FORWARD if absf(dir.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
 		_lights.append(l)
+
+
+## The desktop's lamps (DESKTOP_RIG), each casting and with its negative twin; the data's lights that are neither the
+## room's nor the balcony's (the night through the glass, faint and shadowless) as the Quest has them.
+func _build_desktop_lights() -> void:
+	for r: Array in DESKTOP_RIG:
+		_add_rig_light(r, false)
+		_add_rig_light(r, true)
+	for d: Dictionary in data["lights"]:
+		if str(d["group"]) != "always":
+			continue
+		var l := DirectionalLight3D.new()
+		l.light_color = _color(d["color"])
+		l.light_energy = float(d["energy"])
+		l.light_specular = 0.4
+		l.shadow_enabled = false
+		l.set_meta("group", d["group"])
+		l.add_to_group("no_shadow")
+		add_child(l)
+		var dir := _v3(d["dir"])
+		l.basis = Basis.looking_at(dir, Vector3.FORWARD if absf(dir.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
+		_lights.append(l)
+	print("[chicago] desktop lamps: %d casting, each with its twin on the shell" % DESKTOP_RIG.size())
+
+
+## One lamp of the desktop's rig. It casts as far as the game's Shadows setting allows (QualityManager.configure_light
+## gives a no_shadow_mobile light that setting); `twin` is its shadowless negative double, reaching only the shell, so
+## that on the shell the two cancel except where the lamp is blocked.
+func _add_rig_light(r: Array, twin: bool) -> void:
+	var s := SpotLight3D.new()
+	s.name = ("Twin%d" if twin else "Lamp%d") % _lights.filter(func(l: Light3D) -> bool: return l.has_meta("twin") == twin).size()
+	s.spot_angle = float(r[2])
+	s.spot_range = float(r[3])
+	s.spot_angle_attenuation = RIG_CONE_ATTENUATION
+	s.light_energy = float(r[4])
+	s.light_color = _color(r[5])
+	s.light_specular = ROOM_LIGHT_SPECULAR
+	s.shadow_enabled = not twin
+	s.set_meta("group", r[6])
+	if twin:
+		s.light_negative = true
+		s.light_cull_mask = SHADOW_LAYER
+		s.set_meta("twin", true)
+		s.add_to_group("no_shadow")
+	else:
+		s.set_meta("casts", true)
+		s.add_to_group("no_shadow_mobile")
+	add_child(s)
+	s.position = r[0]
+	var dir: Vector3 = r[1]
+	s.basis = Basis.looking_at(dir, Vector3.FORWARD if absf(dir.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
+	_lights.append(s)
 
 
 func _build_probe() -> void:
@@ -541,10 +655,12 @@ func _apply_state() -> void:
 		m.set_shader_parameter("lamp_light", _v3(st["lamp_light"]) if balcony_on else Vector3.ZERO)
 	var amb: Array = data["ambient"][state]
 	_env.ambient_light_color = _color(amb[0])
-	_env.ambient_light_energy = float(amb[1])
+	_env.ambient_light_energy = float(amb[1]) * (DESKTOP_AMBIENT if dynamic else 1.0)
 	var on := {"room": room_on, "balcony": balcony_on, "always": true}
 	for l: Light3D in _lights:
 		l.visible = on[str(l.get_meta("group"))]
+	if dynamic:
+		_push_shadow_lights()
 	# On a headset the doors and the switch plate take their light from a volume built off these lights: told now,
 	# it changes with the walls instead of at its next look (half a second) plus a build.
 	var vol := get_parent().get_node_or_null("RuntimePropVolume") if get_parent() != null else null
@@ -554,6 +670,30 @@ func _apply_state() -> void:
 		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture
 		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
 		_probe.set_deferred("update_mode", ReflectionProbe.UPDATE_ONCE)
+
+
+## The shell's own copy of the lamps that are lit, for the unblocked total its shadows are a fraction of.
+func _push_shadow_lights() -> void:
+	var pos := PackedVector4Array()
+	var dir := PackedVector4Array()
+	var lum := PackedFloat32Array()
+	for l: Light3D in _lights:
+		if not l.has_meta("casts"):
+			continue
+		var s := l as SpotLight3D
+		var fwd := -s.basis.z.normalized()
+		var luma := s.light_color.r * 0.2126 + s.light_color.g * 0.7152 + s.light_color.b * 0.0722
+		lum.append(luma * s.light_energy if s.visible else 0.0)
+		var at := global_transform * s.position
+		var way := (global_basis * fwd).normalized()
+		pos.append(Vector4(at.x, at.y, at.z, 1.0 / s.spot_range))
+		dir.append(Vector4(way.x, way.y, way.z, cos(deg_to_rad(s.spot_angle))))
+	for part: String in BAKED:
+		var m := _mats[part] as ShaderMaterial
+		m.set_shader_parameter("light_count", lum.size())
+		m.set_shader_parameter("light_pos", pos)
+		m.set_shader_parameter("light_dir", dir)
+		m.set_shader_parameter("light_lum", lum)
 
 
 # ── what moves ────────────────────────────────────────────────────────────────
