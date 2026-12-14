@@ -63,8 +63,11 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   handheld's `DcInPort`). Otherwise `SystemPower` builds `PowerInlet` (never renamed: saves
   name the socket) on the back of the body from the profile: a C8 for an internal supply
   (`iec_c8_port.tscn` / `iec_c8_polarized_port.tscn`; a plain C7 also fits the polarized
-  inlet, `Connectors.ALSO_FITS`), a barrel jack (`barrel_dc_port.tscn`, connector set at run
-  time) for an adapter. A model can place its real one with `power_inlet_transform()`.
+  inlet, `Connectors.ALSO_FITS`), a C18 for profile "c18" (`iec_c18_port.tscn`, the C14's
+  outline with no earth pin: the Philips CD-i's MAINS A.C.; it takes the two-pin C17 lead,
+  `nema_1_15_to_c17_cord`, the Power tab's "Power Cord (C17)" row, and a C13 kettle lead
+  too, while a C17 does not go into a C14: `power_tests --only=c18`), a barrel jack
+  (`barrel_dc_port.tscn`, connector set at run time) for an adapter. A model can place its real one with `power_inlet_transform()`.
   **A detailed model's own inlet wins** (2026-11-01, `SystemPower.seat_on_model_inlet`):
   RetroXR-models marks each mouth with an empty whose name differs by model (`ACIn`,
   `ACInPort`, `AcInAnchor`, `DCIn`, `DCInPort`, `DCPort`, `DcInAnchor`, `PowerInPort`,

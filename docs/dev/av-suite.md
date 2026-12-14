@@ -790,6 +790,16 @@ S-Video Cable takes to the set's S-VIDEO IN. `av_tests` `routing/` holds all of 
 PC Engine cases, the Super CD-ROM²'s DIN on a mod shell's variant, the booster in stereo
 and the EXT BUS exclusivity, `an S-VIDEO OUT on a console ...`).
 
+The Neo Geo's A/V OUT (2026-12-14) is the same arrangement: an 8-pin DIN wired as the
+Genesis Model 1's (pin 1 mono audio, 3 composite, 5-8 RGB and sync), `neogeo_av_port.tscn`
+(connector `neogeo_av_plug`, its `PanelJack` hidden until a model calls `draw_jack(true)`),
+and its GAME_LEADS lead `neogeo_av_cable` ("Neo Geo AV Cable", yellow picture and white
+mono sound). A composite lead fills only the five lower pins, which both machines wire
+alike, so SNK's and Sega's Model 1 leads go into either socket (`Connectors.ALSO_FITS`,
+both ways); NEC's 5-pin does not. The AES (`xenu.neogeo`) wears it as its one A/V socket;
+the Neo Geo CD (`xenu.neogeocd`) builds it beside its phonos, under its model, as
+`AvDinOut`. `av_tests` `routing/` (the two `Neo Geo` cases).
+
 ### The RETRO XR loudspeakers (2026-11-10)
 
 The satellite, subwoofer, both stands and the computer pair wear their RETRO XR models; the details (the phono jack in

@@ -84,6 +84,8 @@ func _ready() -> void:
 		await _test_units()
 	if _want("c1541"):
 		await _test_c1541()
+	if _want("c18"):
+		await _test_c18()
 	if _want("modbrick"):
 		await _test_mod_brick()
 	if _want("spawnhand"):
@@ -1629,6 +1631,42 @@ func _test_expansion() -> void:
 ## The 1541 has its supply inside: a C14 inlet on its back that the C13 Power Cord
 ## goes into. It is a device of its own on the serial bus, so the 64 starts with it
 ## switched off (it only has nothing in drive 8), and the C64 card offers the cord.
+## The Philips CD-i's MAINS A.C. is a C18 (a C14 with no earth pin): the two-pin C17
+## lead goes in, and so does a C13 kettle lead (the same outline); a C17 does not go
+## into a C14, whose earth pin it has no contact for. Its card offers the C17 lead.
+func _test_c18() -> void:
+	_new_room()
+	_eq(PowerProfiles.inlet_connector({"inlet": "c18"}), "iec_c17_plug", "c18/a C18 inlet takes the C17 connector")
+	_ok(Connectors.groups_of("iec_c13_plug").has("iec_c17_plug"), "c18/a C13 fits a C18")
+	_ok(not Connectors.groups_of("iec_c17_plug").has("iec_c13_plug"), "c18/a C17 does not fit a C14")
+	_eq(PowerSpawnRows.cord_end("nema_1_15_to_c17_cord"), "iec_c17_plug", "c18/the C17 lead's appliance end")
+	var c17_row := {}
+	for row: Dictionary in PowerSpawnRows.cord_rows():
+		if str(row["key"]) == "cord_c17":
+			c17_row = row
+	_ok(not c17_row.is_empty() and str(PowerSpawnRows.region_default(c17_row, "na")["token"]) == "nema_1_15_to_c17_cord",
+		"c18/a C17 cord row, the US lead its North American model")
+	_ok(ScenePersistence.LEAD_SCENES.has("nema_1_15_to_c17_cord"), "c18/the C17 lead spawns and restores")
+	var results := {}
+	for token: String in ["nema_1_15_to_c17_cord", "power_cord"]:
+		for port_path: String in ["res://Scenes/Objects/cables/iec_c18_port.tscn", "res://Scenes/Objects/cables/iec_c14_port.tscn"]:
+			var port := load(port_path).instantiate() as PowerPort
+			_room.add_child(port)
+			var cord := ScenePersistence.load_scene(ScenePersistence.LEAD_SCENES[token]).instantiate() as PowerCord
+			_room.add_child(cord)
+			await _wait(2)
+			# What a hand can put in: the zone's own gate (snap_require), which pick_up_object skips.
+			results["%s>%s" % [token, port_path.get_file().get_basename()]] = cord.appliance_plug.is_in_group(port.snap_require)
+			cord.queue_free()
+			port.queue_free()
+			await _wait(1)
+	_ok(results.get("nema_1_15_to_c17_cord>iec_c18_port", false), "c18/the C17 lead seats in a C18", str(results))
+	_ok(results.get("power_cord>iec_c18_port", false), "c18/a C13 kettle lead seats in a C18 too", str(results))
+	_ok(not results.get("nema_1_15_to_c17_cord>iec_c14_port", true), "c18/a C17 is refused by a C14", str(results))
+	_ok(results.get("power_cord>iec_c14_port", false), "c18/control: the C13 still seats in a C14", str(results))
+	await _clear()
+
+
 func _test_c1541() -> void:
 	var plate := _new_room()
 	var c64 := await _machine("c64", "c64_wedge")

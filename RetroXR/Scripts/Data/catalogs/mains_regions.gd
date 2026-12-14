@@ -50,7 +50,7 @@ const REGIONS := {
 				"connector": "nema_5_15_plug"},
 		],
 		"cords": ["power_cord", "nema_1_15_to_c7_cord",
-			"nema_1_15_polarized_to_c7_polarized_cord", "power_strip"],
+			"nema_1_15_polarized_to_c7_polarized_cord", "nema_1_15_to_c17_cord", "power_strip"],
 		# The US body (power_strip.glb) and its six sockets, as the scene has them.
 		"strip": {"socket": "nema_5_15_plug", "plug": "nema_5_15_plug",
 			"plug_mesh": "res://Scenes/Objects/cables/nema_5_15_plug_ivory.res", "outlets": 6},
@@ -331,6 +331,9 @@ const CORDS := {
 	"power_cord": {"label": "NEMA 5-15P to C13 Cable"},
 	"nema_1_15_to_c7_cord": {"label": "NEMA 1-15P to C7 Cable"},
 	"nema_1_15_polarized_to_c7_polarized_cord": {"label": "Polarized NEMA 1-15P to C7P Cable"},
+	# Two-wire, its appliance end a C17 (PowerSpawnRows.cord_end): a hand-made scene,
+	# not one gen_mains_cords.gd bakes (it names no "plug").
+	"nema_1_15_to_c17_cord": {"label": "NEMA 1-15P to C17 Cable"},
 	"cee_7_7_cord": {"label": "Schuko (CEE 7/7) to C13 Cable", "plug": "cee_7_7_plug",
 		"node": "SchukoCord"},
 	"europlug_c7_cord": {"label": "Europlug to C7 Cable", "plug": "cee_7_16_plug",

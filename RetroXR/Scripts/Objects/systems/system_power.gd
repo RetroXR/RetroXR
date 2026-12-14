@@ -24,6 +24,7 @@ extends Node
 const C8_PORT := preload("res://Scenes/Objects/cables/iec_c8_port.tscn")
 const C8P_PORT := preload("res://Scenes/Objects/cables/iec_c8_polarized_port.tscn")
 const C14_PORT := preload("res://Scenes/Objects/cables/iec_c14_port.tscn")
+const C18_PORT := preload("res://Scenes/Objects/cables/iec_c18_port.tscn")
 const DC_PORT := preload("res://Scenes/Objects/cables/barrel_dc_port.tscn")
 ## The name of an inlet built here. A save names the socket a cord is in by it, so
 ## it is never renamed.
@@ -239,6 +240,8 @@ func _make_inlet(profile: Dictionary) -> Node3D:
 			port = C8P_PORT.instantiate() as Node3D
 		"c14":
 			port = C14_PORT.instantiate() as Node3D
+		"c18":
+			port = C18_PORT.instantiate() as Node3D
 		"dc", "dock":
 			# A barrel jack, or the N64's rear bay the NUS-002 docks into (its whole
 			# body is the plug, PowerBrick "dock"): a socket taking the profile's plug.

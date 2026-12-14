@@ -13,11 +13,13 @@
 class_name PowerSpawnRows
 extends RefCounted
 
-## The two cord kinds, by appliance end. The polarized C7P cord is one of the C7 row.
+## The cord kinds, by appliance end. The polarized C7P cord is one of the C7 row; the
+## C17 (a two-wire C13) is for a C18 inlet (the Philips CD-i).
 const CORD_KINDS := [
 	{"key": "cord_c13", "label": "Power Cord (C13)", "ends": ["iec_c13_plug"]},
 	{"key": "cord_c7", "label": "Figure-8 Power Cord (C7)",
 		"ends": ["iec_c7_plug", "iec_c7_polarized_plug"]},
+	{"key": "cord_c17", "label": "Power Cord (C17)", "ends": ["iec_c17_plug"]},
 ]
 
 ## The appliance end and the wall plug of every cord the game ships, by token. The
@@ -25,6 +27,7 @@ const CORD_KINDS := [
 const _US_PLUGS := {
 	"power_cord": "nema_5_15_plug",
 	"nema_1_15_to_c7_cord": "nema_1_15_plug",
+	"nema_1_15_to_c17_cord": "nema_1_15_plug",
 	"nema_1_15_polarized_to_c7_polarized_cord": "nema_1_15_polarized_plug",
 }
 
@@ -36,6 +39,8 @@ static func cord_end(token: String) -> String:
 		return "iec_c7_polarized_plug"
 	if token == "nema_1_15_to_c7_cord":
 		return "iec_c7_plug"
+	if token == "nema_1_15_to_c17_cord":
+		return "iec_c17_plug"
 	var row: Dictionary = MainsRegions.CORDS.get(token, {})
 	return "iec_c7_plug" if row.get("grounded", true) == false else "iec_c13_plug"
 

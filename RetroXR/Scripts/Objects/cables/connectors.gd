@@ -72,6 +72,10 @@ const LABELS := {
 	# the Model 2's 9-pin mini-DIN. Its own Video Monitor Cable (MK-1605) and the 32X's
 	# Conversion Cable (600-6412) are the plugs that fit it.
 	"genesis1_av_plug": "a Sega Model 1 A/V OUT plug (8-pin DIN)",
+	# The Neo Geo AES's and Neo Geo CD's A/V OUT: an 8-pin DIN wired as the Genesis
+	# Model 1's; SNK's AV cable, yellow picture and white mono sound. neogeo_av_port.tscn
+	# is the socket, neogeo_av_cable.tscn the lead.
+	"neogeo_av_plug": "a Neo Geo A/V OUT plug (8-pin DIN)",
 	"ps2_av_multi": "a PlayStation 2 AV MULTI plug",
 	# NEC's A/V OUT on the PC Engine CoreGrafx, the SuperGrafx, the Super CD-ROM² and
 	# the Duo: a 5-pin DIN (180 degrees) carrying composite video and left and right
@@ -142,6 +146,7 @@ const LABELS := {
 	"nema_1_15_polarized_plug": "a polarized two-prong US wall plug",
 	"iec_c13_plug": "an IEC C13 appliance connector",
 	"iec_c7_plug": "an IEC C7 figure-eight connector",
+	"iec_c17_plug": "an IEC C17 appliance connector",
 	"iec_c7_polarized_plug": "a polarized IEC C7 connector",
 	"cee_7_7_plug": "a Schuko plug",
 	"cee_7_16_plug": "a Europlug",
@@ -239,6 +244,15 @@ const ALSO_FITS := {
 	# squared lobe has room for a round one); a polarized plug's squared lobe does
 	# not go into a plain inlet.
 	"iec_c7_plug": ["iec_c7_polarized_plug"],
+	# A C17 is a C13 with no earth contact: a C18 inlet (the C14's outline, no earth
+	# pin) takes a C13 kettle lead too. A C17 into a C14 would leave its earth pin
+	# unmet, so that way round is not allowed.
+	"iec_c13_plug": ["iec_c17_plug"],
+	# The Neo Geo's 8-pin DIN A/V OUT and the Genesis Model 1's share a pinout, and a
+	# composite lead fills only the five lower pins, which both wire alike: SNK's and
+	# Sega's composite leads go into either.
+	"neogeo_av_plug": ["genesis1_av_plug"],
+	"genesis1_av_plug": ["neogeo_av_plug"],
 	# A 2.5 mm hole slides over a 2.1 mm pin, loosely; a 2.1 mm hole does not go
 	# over a 2.5 mm pin.
 	"barrel_5_5x2_5": ["barrel_5_5x2_1"],
@@ -283,7 +297,7 @@ const ROOM := ["composite_plug", "coax_plug", "trs_plug", "vga_plug", "hdmi_plug
 	"dterminal_plug", "dvi_d_plug", "dvi_i_plug", "dvi_a_plug", "displayport_plug",
 	"mini_displayport_plug", "hdmi_mini_plug", "hdmi_micro_plug", "iec_aerial_plug", "twinlead_spade", "nema_5_15_plug",
 	"nema_1_15_plug", "nema_1_15_polarized_plug", "iec_c13_plug", "iec_c7_plug",
-	"iec_c7_polarized_plug", "cee_7_7_plug", "cee_7_16_plug", "bs_1363_plug",
+	"iec_c7_polarized_plug", "iec_c17_plug", "cee_7_7_plug", "cee_7_16_plug", "bs_1363_plug",
 	"as_3112_plug", "as_3112_2pin_plug", "sev_1011_plug", "cei_23_50_plug", "ds_k_plug",
 	"sans_164_2_plug", "nbr_14136_plug", "bs_546_plug", "is_1293_plug", "si_32_plug"]
 
@@ -302,6 +316,7 @@ const GAME_LEADS := {
 	"genesis_av_plug": {"spawn": "genesis_av_cable", "label": "A/V Cable"},
 	# The Model 1's own lead for a mod's Model 1 (the game has no model of it).
 	"genesis1_av_plug": {"spawn": "genesis1_av_cable", "label": "Video Monitor Cable (Model 1)"},
+	"neogeo_av_plug": {"spawn": "neogeo_av_cable", "label": "Neo Geo AV Cable"},
 	"wii_av_plug": {"spawn": "wii_av_cable", "label": "AV Cable"},
 	# NEC's AV cable, for a mod's SuperGrafx or CoreGrafx and the Super CD-ROM²'s AV OUT
 	# (the game has no model of any of them).

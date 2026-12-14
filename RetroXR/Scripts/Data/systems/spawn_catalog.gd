@@ -952,7 +952,8 @@ static func _items_for(systemid: String) -> Array:
 			inlets.append(str(PowerProfiles.for_machine(unit_id, "").get("inlet", "")))
 	for cord_row: Dictionary in PowerSpawnRows.cord_rows():
 		var wanted := (str(cord_row["key"]) == "cord_c7" and (inlets.has("c8") or inlets.has("c8p"))) \
-			or (str(cord_row["key"]) == "cord_c13" and inlets.has("c14"))
+			or (str(cord_row["key"]) == "cord_c13" and inlets.has("c14")) \
+			or (str(cord_row["key"]) == "cord_c17" and inlets.has("c18"))
 		if wanted:
 			items.append({"kind": "peripheral", "label": str(cord_row["label"]),
 				"spawn": str((cord_row["variants"] as Array)[0]["token"]), "power_row": cord_row})

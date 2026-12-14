@@ -28,6 +28,7 @@ const VIDEO_LINK_CABLE := preload("res://Scenes/Objects/system_models/genesis/se
 const GENESIS1_AV_CABLE := preload("res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn")
 const CONVERSION_CABLE := preload("res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn")
 const PCE_AV_CABLE := preload("res://Scenes/Objects/cables/pce_av_cable.tscn")
+const NEOGEO_AV_CABLE := preload("res://Scenes/Objects/cables/neogeo_av_cable.tscn")
 const SVIDEO_CABLE := preload("res://Scenes/Objects/cables/svideo_cable.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const OUTLET := preload("res://Scenes/Objects/room/wall_outlet.tscn")
@@ -199,6 +200,8 @@ func _run() -> void:
 		["routing/the Conversion Cable's socket takes the Model 2 lead to a set", _r_genesis1_adapter_direct],
 		["routing/the PC Engine AV cable is the 5-pin DIN to three phonos, and fits only the DIN", _r_pce_av_keying],
 		["routing/a console wearing the PC Engine DIN reaches the set in stereo", _r_pce_av_lead],
+		["routing/the Neo Geo AV cable is the 8-pin DIN to two phonos; Sega's Model 1 lead fits the same socket", _r_neogeo_av_keying],
+		["routing/a console wearing the Neo Geo DIN reaches the set, its mono sound on the left", _r_neogeo_av_lead],
 		["routing/a PC Engine docked in the CD-ROM² is seen through the unit's jacks, not its own", _r_pce_cd_dock],
 		["routing/the Super CD-ROM²'s DIN AV OUT carries the docked console", _r_pce_cd_super_din],
 		["routing/a mod's dock sockets are checked when its shell is registered", _r_pce_cd_dock_fields],
@@ -5094,6 +5097,45 @@ func _r_pce_av_lead() -> void:
 	_check_eq(_which_input(tv, sys), RetroTV.Source.COMPOSITE_4, "the set files the console on the input its lead reaches")
 	_check_eq(sys.audio_speakers().get("left"), 0, "left on the left speaker")
 	_check_eq(sys.audio_speakers().get("right"), 1, "right on the right")
+
+
+## The Neo Geo AES's / Neo Geo CD's A/V OUT (neogeo_av_port.tscn): the Genesis Model 1's
+## pinout, so the two machines' composite leads go into either; NEC's 5-pin does not.
+func _r_neogeo_av_keying() -> void:
+	var lead := await _spawn_lead(NEOGEO_AV_CABLE, Vector3(-2.0, 1.0, 0.0)) as CompositeCable
+	var g1 := await _spawn_lead(GENESIS1_AV_CABLE, Vector3(-2.5, 1.0, 0.0))
+	var pce := await _spawn_lead(PCE_AV_CABLE, Vector3(-3.0, 1.0, 0.0))
+	var port := (load("res://Scenes/Objects/cables/neogeo_av_port.tscn") as PackedScene).instantiate() as MultiAvPort
+	add_child(port)
+	_check_eq(port.snap_require, "neogeo_av_plug", "the Neo Geo socket takes the Neo Geo DIN")
+	_check_eq(port.direction, RcaPort.Direction.OUT, "and is an output")
+	var din := lead.get_node("PlugA0") as RcaPlug
+	_ok(din.is_in_group("neogeo_av_plug"), "SNK's lead's console plug is the Neo Geo DIN")
+	_ok(din.is_in_group("genesis1_av_plug"), "and goes into a Genesis Model 1 too (the same composite pins)")
+	_ok((g1.get_node("PlugA0") as RcaPlug).is_in_group(port.snap_require), "Sega's Model 1 lead fits the Neo Geo's socket")
+	_ok(not (pce.get_node("PlugA0") as RcaPlug).is_in_group(port.snap_require), "NEC's 5-pin DIN does not")
+	_check_eq(lead.cord_count(), 2, "two cords: picture and mono sound")
+	for c in 2:
+		_ok((lead.get_node("PlugB%d" % c) as RcaPlug).is_in_group("composite_plug"), "far plug %d is a phono" % c)
+	port.free()
+	_check_eq(str(Connectors.game_lead("neogeo_av_plug").get("spawn", "")), "neogeo_av_cable",
+		"a console listing the Neo Geo DIN is offered SNK's AV cable")
+	_ok(ScenePersistence.LEAD_SCENES.has("neogeo_av_cable"), "and it spawns and saves as a lead")
+
+
+func _r_neogeo_av_lead() -> void:
+	var tv := _tv()
+	var sys := await _genesis() as RetroSystem
+	var multi := sys.find_child("AvMultiOut", true, false) as RcaPort
+	multi.connector = "neogeo_av_plug"
+	multi.snap_require = "neogeo_av_plug"
+	var lead := await _spawn_lead(NEOGEO_AV_CABLE, sys.position + Vector3(0.3, 0.3, -0.4))
+	multi.pick_up_object(lead.get_node("PlugA0") as RcaPlug)
+	await _wait(6)
+	await _phonos_to(lead, tv, RetroTV.Source.COMPOSITE_4, 2)
+	await _wait(30)
+	_check_eq(_which_input(tv, sys), RetroTV.Source.COMPOSITE_4, "the set files the console on the input its lead reaches")
+	_check_eq(sys.audio_speakers().get("left"), 0, "its one sound channel lands on the left speaker")
 
 
 func _r_pce_cd_dock() -> void:

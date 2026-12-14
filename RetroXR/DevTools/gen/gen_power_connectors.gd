@@ -17,6 +17,12 @@ const Specs := preload("res://DevTools/gen/mains_specs.gd")
 func _init() -> void:
 	# `-- --adapters` bakes the travel adapters alone, leaving the plugs be.
 	var adapters_only := OS.get_cmdline_user_args().has("--adapters")
+	# `-- --c17` bakes the two-pin C17 plug and C18 inlet alone.
+	if OS.get_cmdline_user_args().has("--c17"):
+		_bake_c13(false)
+		_bake_c14(false)
+		quit()
+		return
 	for id: String in _adapter_plugs():
 		_bake_adapter(id)
 	if adapters_only:
@@ -78,7 +84,9 @@ func _bake_c8(polarized: bool) -> void:
 	var suffix := "_polarized" if polarized else ""
 	_save(DIR + "iec_c8%s_inlet.res" % suffix,plastic,metal,true)
 
-func _bake_c13() -> void:
+## `earth` false is the C17: the C13's moulding with no earth contact (IEC 60320,
+## the same outline, so a C17 also goes into a C14). Two contacts only.
+func _bake_c13(earth := true) -> void:
 	var plastic := _begin(PlugMats.matte_vertex(Color(0.045,0.045,0.050)))
 	# IEC 60320 C13 overmold. The mating face is the real keyed six-sided outline;
 	# its clipped upper corners are the feature that distinguishes it at a glance.
@@ -102,11 +110,13 @@ func _bake_c13() -> void:
 	_cap(plastic,face0,Vector3(0,0,0),true)
 	# Three recessed female contacts in the standard two-over-one arrangement.
 	var dark := _part(plastic,PlugMats.matte_vertex(Color(0.008,0.008,0.010)))
-	for p in [Vector2(-0.007,0.0048), Vector2(0.007,0.0048), Vector2(0,-0.0060)]:
+	for p in _iec_contacts(earth):
 		_box(plastic, Vector3(p.x,p.y,0.0006), Vector3(0.0032,0.0068,0.0012))
-	_save(DIR + "iec_c13_plug.res", plastic, dark)
+	_save(DIR + ("iec_c13_plug.res" if earth else "iec_c17_plug.res"), plastic, dark)
 
-func _bake_c14() -> void:
+## `earth` false is the C18: the C14's shroud with no earth pin (a Philips CD-i's
+## MAINS A.C.). It takes a C17 and, the outline being the same, a C13.
+func _bake_c14(earth := true) -> void:
 	var plastic := _begin(PlugMats.matte_vertex(Color(0.035,0.035,0.040)))
 	# Schurter 6067: 48 x 22.2 flange, 27 x 19.6 panel body and about 24.8
 	# mm total depth. The keyed shroud projects 8 mm; pins stay INSIDE it.
@@ -116,9 +126,16 @@ func _bake_c14() -> void:
 	var shroud1 := _iec_ring(0.008,0.0270,0.0196)
 	_loft(plastic,shroud1,shroud0,70)
 	var metal := _part(plastic,PlugMats.metal_vertex(Color(0.68,0.69,0.66)))
-	for p in [Vector2(-0.007,0.0048), Vector2(0.007,0.0048), Vector2(0,-0.0060)]:
+	for p in _iec_contacts(earth):
 		_box(plastic, Vector3(p.x,p.y,0.004), Vector3(0.0020,0.0055,0.008))
-	_save(DIR + "iec_c14_inlet.res", plastic, metal, true)
+	_save(DIR + ("iec_c14_inlet.res" if earth else "iec_c18_inlet.res"), plastic, metal, true)
+
+## Line and neutral over the earth, two-over-one; no earth on a C17/C18.
+func _iec_contacts(earth: bool) -> Array[Vector2]:
+	var out: Array[Vector2] = [Vector2(-0.007,0.0048), Vector2(0.007,0.0048)]
+	if earth:
+		out.append(Vector2(0,-0.0060))
+	return out
 
 ## A SurfaceTool with the moulding's vertex class set, ready for its geometry.
 func _begin(cls: Color) -> SurfaceTool:

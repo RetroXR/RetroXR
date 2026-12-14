@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/power_port.tscn" id="1_port"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/cables/iec_c18_inlet.res" id="2_inlet"]
+
+; A panel-mount C18 inlet: the C14's outline with no earth pin (a Philips CD-i's MAINS
+; A.C.). It takes a C17 lead, and a C13 kettle lead too (Connectors.ALSO_FITS), as the
+; real one does. The mesh's seating plane is the port's origin, its shroud out along +Z
+; (gen_power_connectors -- --c17).
+[node name="IecC18Port" instance=ExtResource("1_port")]
+connector = "iec_c17_plug"
+
+[node name="Inlet" type="MeshInstance3D" parent="." index="0"]
+mesh = ExtResource("2_inlet")
+
+[editable path="SnapHighlight"]

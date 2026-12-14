@@ -323,6 +323,7 @@ const N64_AV_CABLE_SCENE     := "res://Scenes/Objects/system_models/nintendo_64/
 const GENESIS_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis_av_cable.tscn"
 const SEGA32X_VIDEO_LINK_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/sega32x_video_link_cable.tscn"
 const GENESIS1_AV_CABLE_SCENE := "res://Scenes/Objects/system_models/genesis/genesis1_av_cable.tscn"
+const NEOGEO_AV_CABLE_SCENE := "res://Scenes/Objects/cables/neogeo_av_cable.tscn"
 const PCE_AV_CABLE_SCENE := "res://Scenes/Objects/cables/pce_av_cable.tscn"
 ## Commodore's A/V leads for the game's primitive 64, 128 and VIC-20: the 8-pin (the 5-pin
 ## for the VIC-20) DIN at the computer, two phonos at the set.
@@ -432,6 +433,7 @@ const POWER_STRIP_SCENE      := "res://Scenes/Objects/appliances/power_strip.tsc
 const TRAVEL_ADAPTER_SCENE   := "res://Scenes/Objects/appliances/travel_adapter.tscn"
 const EXTENSION_CABLE_SCENE  := "res://Scenes/Objects/appliances/extension_cable.tscn"
 const NEMA_1_15_C7_CORD_SCENE := "res://Scenes/Objects/cables/nema_1_15_to_c7_cord.tscn"
+const NEMA_1_15_C17_CORD_SCENE := "res://Scenes/Objects/cables/nema_1_15_to_c17_cord.tscn"
 const NEMA_1_15_C7P_CORD_SCENE := "res://Scenes/Objects/cables/nema_1_15_polarized_to_c7_polarized_cord.tscn"
 const SPEAKER_PAIR_SCENE     := "res://Scenes/Objects/appliances/speaker_pair.tscn"
 const LOUDSPEAKER_SCENE      := "res://Scenes/Objects/appliances/loudspeaker.tscn"
@@ -571,6 +573,7 @@ const LEAD_SCENES := {
 	# The Model 1's own lead, and Sega's Conversion Cable between a Model 1 and the
 	# Video Link Cable (AvAdapter: its socket is saved under it, CompositeCable._seat_of).
 	"genesis1_av_cable": GENESIS1_AV_CABLE_SCENE,
+	"neogeo_av_cable": NEOGEO_AV_CABLE_SCENE,
 	# NEC's AV cable: the PC Engine's 5-pin DIN to three phonos (a mod's SuperGrafx,
 	# the Super CD-ROM²'s AV OUT).
 	"pce_av_cable": PCE_AV_CABLE_SCENE,
@@ -678,6 +681,7 @@ const LEAD_SCENES := {
 	# entry's "brick" and "variant" (_restore_lead_fields).
 	"power_brick": "res://Scenes/Objects/power/power_brick.tscn",
 	"nema_1_15_to_c7_cord": NEMA_1_15_C7_CORD_SCENE,
+	"nema_1_15_to_c17_cord": NEMA_1_15_C17_CORD_SCENE,
 	"nema_1_15_polarized_to_c7_polarized_cord": NEMA_1_15_C7P_CORD_SCENE,
 	# The other mains regions' leads (MainsRegions.CORDS), baked by
 	# DevTools/gen/gen_mains_cords.gd from the two above.

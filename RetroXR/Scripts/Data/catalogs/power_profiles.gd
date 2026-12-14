@@ -13,7 +13,8 @@
 ##
 ## Row fields:
 ##   inlet     "c8" (a figure-eight C7 cord, internal PSU), "c8p" (the polarized one),
-##             "c14" (a C13 kettle lead), "dc" (an AC adapter's DC plug), "dock" (the
+##             "c14" (a C13 kettle lead), "c18" (a two-pin C17 lead, a C13 fits too:
+##             the Philips CD-i), "dc" (an AC adapter's DC plug), "dock" (the
 ##             N64's NUS-002, which docks into the back), "cord" (a supply inside on a
 ##             mains cord wired in, the PC-FX's: SystemPower.CORD_INLET, the decks'
 ##             CaptiveMainsCord from the model's exit). Omitted: no inlet (cells only,
@@ -208,6 +209,8 @@ static func inlet_connector(profile: Dictionary) -> String:
 			return "iec_c7_polarized_plug"
 		"c14":
 			return "iec_c13_plug"
+		"c18":
+			return "iec_c17_plug"
 		"dc", "dock":
 			return plug_of(profile)
 	return ""
