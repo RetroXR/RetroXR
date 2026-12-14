@@ -284,7 +284,7 @@ static func _shipped() -> Dictionary:
 		# 5-pin DIN that goes into the computer's right side (commodore/c128/psu: the body
 		# 104.8 x 83.0 x 190.4, the DC lead leaving its front right, the mains cord its back).
 		# Fits the game's primitive C128 only: xenu.c128 brings its own model of it.
-		"c128_power_supply": {"label": "Commodore 128 Power Supply", "cord": Color8(28, 26, 24),
+		"c128_power_supply": {"label": "Commodore 128 Power Supply", "cord": Color8(168, 162, 150),
 			"fits": ["c128_flat"], "dc_plug": "c128_power_plug", "plug_mm": [15.0, 15.0, 36.0],
 			"source": "commodore/c128/psu",
 			"variants": {"usa": _shaped(_inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6]), "c128_310416")}},
