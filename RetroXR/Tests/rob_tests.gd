@@ -72,7 +72,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -1560,3 +1560,196 @@ func _group_spawn() -> void:
 		if p.mode == RobPiece.FREE and p.variant == "hvc":
 			free += 1
 	_eq([lone.size(), free], [12, 12], "spawn/with no robot near, the Block Set's 12 pieces lie loose, in the Famicom's colors")
+
+
+# ── Sound ──────────────────────────────────────────────────────────────────────
+
+## The motors' sounds (RobMotorSounds, RobSpinnerSound, PcmLoopVoice). Phases are
+## on physics time and the mixer is a pure render(), so none of it needs an audio
+## device; how it SOUNDS is the headset's.
+func _group_audio() -> void:
+	# The assets: every take imported uncompressed (QOA loads as zero frames,
+	# silently) and decoded by the game's own PcmClip.
+	var paths := RobMotorSounds.all_paths()
+	paths.append_array([RobSpinnerSound.UP, RobSpinnerSound.LOOP, RobSpinnerSound.DOWN])
+	_eq(paths.size(), 39, "audio/39 takes named")
+	var bad := []
+	for path: String in paths:
+		var imp := FileAccess.get_file_as_string(path + ".import")
+		if not imp.contains("compress/mode=0") or PcmClip.load_frames(path).is_empty():
+			bad.append(path.get_file())
+	_ok(bad.is_empty(), "audio/every take imports uncompressed and decodes to frames", str(bad))
+
+	# The mixer, on made-up clips: a start hands over to its loop with no jump, the
+	# loop wraps, a fade reaches silence, a gain scales.
+	var v := PcmLoopVoice.new()
+	add_child(v)
+	_spawned.append(v)
+	var fade := v.fade_frames()
+	var start := PackedVector2Array()
+	start.resize(1000)
+	start.fill(Vector2(0.5, 0.5))
+	var loop := PackedVector2Array()
+	loop.resize(700)
+	loop.fill(Vector2(0.25, 0.25))
+	v.play(start, 0, 1.0, false, "start", loop, true, "loop")
+	var out := v.render(1000 - fade - 10)
+	_eq(v.tag(), "start", "audio/voice: the start plays first")
+	out.append_array(v.render(fade + 20))
+	_eq(v.tag(), "loop", "audio/voice: and hands over to its loop by itself")
+	out.append_array(v.render(3000))
+	var jump := 0.0
+	var quiet := 0
+	for i in range(fade, out.size()):
+		jump = maxf(jump, absf(out[i].x - out[i - 1].x))
+		if out[i].x <= 0.0:
+			quiet += 1
+	_ok(jump < 0.01, "audio/voice: no step at the handover or the wrap (0.5 -> 0.25 crossfaded)", "largest step %.4f" % jump)
+	_eq(quiet, 0, "audio/voice: the loop never runs dry")
+	v.fade_out()
+	v.render(fade)
+	var after := v.render(200)
+	_ok(not v.is_playing() and after[199] == Vector2.ZERO, "audio/voice: a fade-out ends in silence")
+	v.play(loop, 0, 0.5, true, "loop")
+	v.render(fade)
+	_ok(is_equal_approx(v.render(4)[0].x, 0.125), "audio/voice: a clip plays at its gain")
+
+	# The level curves the coast-down and a restart lean on.
+	_ok(is_equal_approx(RobMotorSounds.level_at(RobMotorSounds.STOP_DB, 0.125), -2.5), "audio/the coast-down's level between two points")
+	_ok(absf(RobMotorSounds.time_at_level(RobMotorSounds.START_DB, -7.0) - 0.10) < 0.001, "audio/the spin-up reaches -7 dB at 100 ms")
+
+	# A robot driven by commands.
+	var rob := _robot()
+	await _wait(4)
+	var ms := rob.motor_sounds()
+	_ok(ms != null, "audio/the robot has its motor sounds")
+	for i in 600:
+		if RobMotorSounds.banks_ready():
+			break
+		await get_tree().physics_frame
+	_ok(RobMotorSounds.banks_ready(), "audio/every motor take decoded")
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	await _settle_motors(ms)
+	_ok(ms.engagements.any(func(e: Dictionary) -> bool: return e["motor"] == "turn"), "audio/the trip home at power-on is heard")
+	ms.engagements.clear()
+	# Two turns queued back to back: one engagement, one take.
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.RIGHT])
+	_eq(_motors(ms), ["turn"], "audio/two queued turns are ONE turn engagement")
+	await _settle_motors(ms)
+	_eq(ms.phase("turn"), RobMotorSounds.IDLE, "audio/and the turn motor coasts down to idle")
+	# Nothing moves, nothing heard: UP at the top stop (clamped), the LED.
+	ms.engagements.clear()
+	await _cmd(rob, [RobDecoder.UP1, RobDecoder.LED_ON])
+	_eq(_motors(ms), [], "audio/UP at the top and the LED make no sound")
+	await _cmd(rob, [RobDecoder.DOWN1])
+	await _cmd(rob, [RobDecoder.CLOSE])
+	_eq(_motors(ms), ["lift", "arm"], "audio/DOWN is the lift, CLOSE the arms")
+	_eq(ms.bank("lift"), "lift", "audio/empty hands: the unloaded lift")
+	# A load puts the motors where they were, with no travel: silent.
+	await _settle_motors(ms)
+	ms.engagements.clear()
+	rob.drive.set_pose(4, 3, true, false)
+	rob.call("_apply_pose")
+	await _wait(10)
+	_eq(_motors(ms), [], "audio/a restored pose makes no sound")
+	# Switched off mid-turn: the turn motor coasts down, nothing is left running.
+	await _cmd(rob, [RobDecoder.RIGHT])
+	rob.drive.command(RobDecoder.LEFT)
+	for i in 30:
+		await get_tree().physics_frame
+		if ms.phase("turn") == RobMotorSounds.RUNNING:
+			break
+	_eq(ms.phase("turn"), RobMotorSounds.RUNNING, "audio/a turn is running")
+	rob.switch_slider().set_value(0.0)
+	await _wait(3)
+	_eq(ms.phase("turn"), RobMotorSounds.STOPPING, "audio/switched off mid-turn, it coasts down")
+	await _settle_motors(ms)
+	_eq([ms.phase("turn"), ms.phase("lift"), ms.phase("arm")], [0, 0, 0], "audio/and every motor is idle after")
+	# Freed while a motor runs: no error, no voice left behind.
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	rob.drive.command(RobDecoder.LEFT)
+	await _wait(6)
+	var voice := ms.voice("turn")
+	rob.queue_free()
+	await _wait(3)
+	_ok(not is_instance_valid(voice), "audio/a freed robot takes its voices with it")
+	Engine.time_scale = 1.0
+	await _clear()
+
+	# The lift carrying a gyro is the loaded bank.
+	rob = _robot()
+	await _wait(2)
+	var gyro_set := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var spinner: RobGyroSpinner = null
+	var holder: RobGyroHolder = null
+	for p: RobPiece in gyro_set:
+		_spawned.append(p)
+		if p is RobGyroSpinner: spinner = p
+		if p is RobGyroHolder: holder = p
+	await _wait(4)
+	ms = rob.motor_sounds()
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
+	await _cmd(rob, [RobDecoder.RIGHT, RobDecoder.DOWN2, RobDecoder.DOWN2, RobDecoder.CLOSE])
+	_ok(rob.held_piece() is RobGyro, "audio/the hands took a gyro")
+	ms.engagements.clear()
+	await _cmd(rob, [RobDecoder.UP2])
+	_eq(_motors(ms), ["lift"], "audio/UP with a gyro is one lift engagement")
+	_ok(not ms.engagements.is_empty() and ms.engagements[-1]["bank"] == "lift_loaded", "audio/on the LOADED bank",
+		str(ms.engagements))
+
+	# The spinner: up, at speed, down; on and off part way keep its speed.
+	var ss: RobSpinnerSound = spinner.spinner_sound()
+	_ok(ss != null and ss.phase() == RobSpinnerSound.OFF, "audio/the spinner is silent switched off")
+	spinner.switch_slider().set_value(1.0)
+	await _wait(3)
+	_eq(ss.phase(), RobSpinnerSound.SPINNING_UP, "audio/switched on, the spinner spins up")
+	await _until(func() -> bool: return ss.phase() == RobSpinnerSound.RUNNING, 1200)
+	_eq(ss.phase(), RobSpinnerSound.RUNNING, "audio/after its spin-up it runs at speed")
+	spinner.switch_slider().set_value(0.0)
+	await _wait(3)
+	_eq(ss.phase(), RobSpinnerSound.RUNNING_DOWN, "audio/switched off, it runs down")
+	await _until(func() -> bool: return ss.hz() < 70.0, 600)
+	var hz := ss.hz()
+	spinner.switch_slider().set_value(1.0)
+	await _wait(1)
+	_eq(ss.phase(), RobSpinnerSound.SPINNING_UP, "audio/on again part way down, it spins up again")
+	_ok(absf(ss.hz() - hz) < 1.5 and ss.hz() > RobSpinnerSound.UP_FROM_HZ + 2.0, "audio/from the speed it had fallen to, not from rest",
+		"%.1f Hz down, %.1f Hz up" % [hz, ss.hz()])
+	await _wait(10)
+	_eq(ss.phase(), RobSpinnerSound.SPINNING_UP, "audio/still on its way up")
+	hz = ss.hz()
+	spinner.switch_slider().set_value(0.0)
+	await _wait(1)
+	_ok(absf(ss.hz() - hz) < 1.5, "audio/off part way up, it runs down from the speed it had", "%.1f Hz up, %.1f Hz down" % [hz, ss.hz()])
+	await _until(func() -> bool: return ss.phase() == RobSpinnerSound.OFF, 1500)
+	_eq(ss.phase(), RobSpinnerSound.OFF, "audio/and stops when it has run down")
+	Engine.time_scale = 1.0
+
+
+## Up to `frames` physics frames, until `cond` holds.
+func _until(cond: Callable, frames: int) -> void:
+	for i in frames:
+		if cond.call():
+			return
+		await get_tree().physics_frame
+
+
+## The motors engaged since the log was cleared, in order.
+func _motors(ms: RobMotorSounds) -> Array:
+	return ms.engagements.map(func(e: Dictionary) -> String: return e["motor"])
+
+
+## Every motor coasted down.
+func _settle_motors(ms: RobMotorSounds) -> void:
+	for i in 300:
+		await get_tree().physics_frame
+		if ms.phase("turn") == RobMotorSounds.IDLE and ms.phase("lift") == RobMotorSounds.IDLE and ms.phase("arm") == RobMotorSounds.IDLE:
+			return

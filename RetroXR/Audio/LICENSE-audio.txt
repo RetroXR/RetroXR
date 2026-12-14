@@ -104,6 +104,13 @@ nes/nes_tray_down_*.wav, nes_tray_up_*.wav
     anything held in a hand), which is what a fixed travel buys you.
 
 
+=== R.O.B. motors (rob/rob_*.wav) ==============================================
+
+    Synthesized by Tools/gen/gen_rob_motor_sounds.py. No recorded samples.
+    Spectral, modulation and timing targets were measured from a third-party
+    video that is not distributed with the project.
+
+
 === Import settings are load-bearing ============================================
 
 Every .wav here MUST import with compress/mode=0 (uncompressed PCM). The

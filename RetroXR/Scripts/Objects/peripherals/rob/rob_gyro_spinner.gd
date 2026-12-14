@@ -14,6 +14,8 @@ var _switch: VRSlider = null
 var _supply: PowerInput = null
 var _angle := 0.0
 var _was_spinning := false
+## Its motor heard (RobSpinnerSound), made on the first tick.
+var _sound: RobSpinnerSound = null
 
 
 func part() -> String:
@@ -149,9 +151,24 @@ func _build_switch() -> void:
 	_switch = slider
 
 
+func spinner_sound() -> RobSpinnerSound:
+	return _sound
+
+
+func _exit_tree() -> void:
+	if _sound != null:
+		_sound.silence()
+
+
 func _physics_process(delta: float) -> void:
 	super(delta)
 	var spinning := is_spinning()
+	if _sound == null:
+		_sound = RobSpinnerSound.new()
+		_sound.name = "SpinnerSound"
+		add_child(_sound)
+		_sound.setup(rig("Spinner"))
+	_sound.tick(delta, spinning)
 	if spinning != _was_spinning:
 		_was_spinning = spinning
 		print("[ROB] %s %s" % [name, "spinning" if spinning else "stopped" + (

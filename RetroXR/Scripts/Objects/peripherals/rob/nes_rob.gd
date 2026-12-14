@@ -64,6 +64,7 @@ var _blink_t := 0.0
 var _was_closed := false
 var _held: RobPiece = null
 var _hands: Dictionary = {"l": null, "r": null}
+var _motor_sounds: RobMotorSounds = null
 ## A load restored the motors: the next power-on is not a fresh switch-on and does
 ## not send the robot home.
 var _skip_home := false
@@ -87,11 +88,19 @@ func _ready() -> void:
 	super()
 	add_to_group(GROUP)
 	_build()
+	_motor_sounds = RobMotorSounds.new()
+	_motor_sounds.name = "MotorSounds"
+	add_child(_motor_sounds)
+	# The turntable's motor in the base; the lift's and the arms' with the body that
+	# rides the spine (ESTIMATED places, docs/dev/rob.md).
+	_motor_sounds.setup({"turn": rig("Base"), "lift": rig("LiftPivot"), "arm": rig("LiftPivot")})
 	print("[ROB] %s ready (%s)" % [name, variant])
 
 
 func _exit_tree() -> void:
 	_watch(null)
+	if _motor_sounds != null:
+		_motor_sounds.silence()
 
 
 # ── What it is made of ─────────────────────────────────────────────────────────
@@ -534,6 +543,7 @@ func _physics_process(delta: float) -> void:
 	if _running:
 		_look()
 	var previous_angle := drive.arm_deg
+	var was := Vector3(drive.turn_deg, drive.lift_drop, drive.arm_deg)
 	var moved := drive.step(delta)
 	# Catch contact even when a long tick would carry both pads through the
 	# block. Only test on the closing stroke, never when lowering closed arms.
@@ -548,6 +558,26 @@ func _physics_process(delta: float) -> void:
 		_sweep(delta)
 	_update_hands(contact)
 	_update_led(delta)
+	_hear_motors(delta, was)
+
+
+## The motors heard (RobMotorSounds): each one that travelled this tick, the drive's
+## own place before and after (the block grip's stop included), so a command that
+## moves nothing and a load's set_pose sound nothing. The lift is loaded while the
+## hands carry a piece that does not rest on a seat.
+func _hear_motors(delta: float, was: Vector3) -> void:
+	if _motor_sounds == null:
+		return
+	var held := held_piece()
+	_motor_sounds.tick(delta, {
+		"turn": not is_equal_approx(was.x, drive.turn_deg),
+		"lift": not is_equal_approx(was.y, drive.lift_drop),
+		"arm": not is_equal_approx(was.z, drive.arm_deg),
+	}, held != null and not held.is_resting())
+
+
+func motor_sounds() -> RobMotorSounds:
+	return _motor_sounds
 
 
 func _set_running(on: bool) -> void:

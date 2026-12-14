@@ -223,6 +223,45 @@ NES gray, pieces Famicom cream); the other edition is a tint by material name pl
 (`rob_game_probe.mount_rob_mod`, which must KEEP the RetroMod and its ModApi: both RefCounted, a dropped one
 dresses nothing and says nothing).
 
+## Motor sounds (2026-12-13)
+
+R.O.B.'s three motors and the gyro spinner are heard. The sounds are SYNTHESIZED (`RetroXR/Audio/rob/`, 39
+takes, 48 kHz mono 16-bit, `compress/mode=0`), by `Tools/gen/gen_rob_motor_sounds.py`, which rebuilds them bit for
+bit and checks them (`--verify`); its targets were measured from a third-party video of a real R.O.B. playing
+Gyromite, which is not shipped (`LICENSE-audio.txt`). What the video showed: the turn is a flat, chattering grind
+(2.1 s a step on the real robot), the lift and the arms a brighter whine (~3.4 s), the lift carrying a gyro duller
+and slower, the spinner a comb whose spacing glides 52 -> 73 Hz up and 82 -> 46 Hz down; a motor started ~0.17 s
+after the screen's flash. Banks: `rob_{turn,lift,lift_loaded,arm}_{start,loop,stop}_0{1-3}` (start 0.25 s, loop
+2 s seamless, stop 0.35 s) and `rob_spinner_{spinup,loop,rundown}_01` (10 / 2 / 13 s).
+
+- **`RobMotorSounds`** (a child of `NesRob`, `motor_sounds()`): a motor sounds while it TRAVELS. `NesRob._hear_motors`
+  hands over the drive's turn/lift/arm before and after each tick (after the block grip's stop), so a command the
+  drive clamps (UP at the top), an LED step and a load's `set_pose` sound nothing, and a power cut mid-move is
+  heard coasting down. One engagement is spin-up, loop for as long as it turns, coast-down, one take (never the one
+  before) throughout. Steps queued back to back are ONE engagement (the drive starts the next in the tick the last
+  ends; `GRACE` 0.05 s bridges an LED step between). The lift plays `lift_loaded` while `held_piece()` is not
+  `is_resting()`, swapping loops mid-move with a crossfade. Stopped during its spin-up, a motor coasts down from the
+  level it had reached; started during its coast-down, it picks the spin-up up at the level it had fallen to: the
+  level curves are the generator's contours (`START_DB`, `STOP_DB`), **change them with the generator**.
+- **`RobSpinnerSound`** (a child of `RobGyroSpinner`, `spinner_sound()`, fed `is_spinning()`): keeps the spinner's
+  SPEED as the comb's pitch; switched off part way up it enters the run-down where it is at that speed, on again part
+  way down it enters the spin-up there (never back at rest, never at full speed).
+- **`PcmLoopVoice`** (`Scripts/Audio/`, reusable): plays a clip, hands over to its successor (start -> loop) and
+  wraps a loop by itself, every change an equal-power 10 ms crossfade; spans are copied natively, only fades and
+  gains loop per sample; keeps 80 ms queued (filling the fallback emitter's 0.25 s would make every coast-down late).
+  `render(n)` is the whole mixer, so suites and the probe drive it with no device.
+- **Phases are on PHYSICS time** (a suite reads them headless); the voices play what they are told.
+- **Tuning**: `RobMotorSounds.VOLUME` / `UNIT_SIZE` / `MAX_DISTANCE` (0.5 / 0.5 m / 3 m) and the same three on
+  `RobSpinnerSound`: ESTIMATES, unheard in a headset. The relative levels of the banks are in the files.
+- **Where they come from** (ESTIMATED): the turn in the base (`Base`), lift and arms with the body on the spine
+  (`LiftPivot`), the spinner from its body; all follow the robot.
+- A room loaded with the spinner switched on spins it up again (10 s) rather than starting at speed.
+- `rob_tests audio/` (35 cases; mutation-checked: never loaded, no crossfade, spinner restart from rest each turn one
+  red). `DevTools/av/rob_motor_render_probe` (headless) runs the video's pick-and-place and the spinner on/off/on at the
+  game's speeds, mixes every voice's `render()` and writes `build_out/rob_motor_ingame.wav` to LISTEN to, logging each
+  clip change. Measured on it: no join clicks (crest at the 42 joins 3-7.5; the turn loops 01/03 carry their own
+  gear-chatter transients, crest 16, by the generator's design), peak -9.5 dBFS with every motor's voice.
+
 ## Estimates (no source)
 
 Motor speeds (45 deg/s, 20 mm/s, 18 deg/s), the eye's cone and reach, the gyro's spin-up, run-down and standing
@@ -231,7 +270,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 ## Checks
 
-- `rob_tests` (288 cases): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
+- `rob_tests` (288 cases + `audio/` 35): `decode/` (the measured frames), `drive/`, `rig/` (the head on the robot, still while
   the arms turn), `reach/` (every seat under the hands at a stop), `eye/`, `grip/` (the whole Gyromite cycle; the
   pad's A seen on port 2 by an input filter), `stack/` (Stack-Up's opening stack; red off the top onto tray 4, white
   onto it), `fall/` (the played sequence: taken at the holder, up to the top, round to the spinner, open, and the gyro
@@ -268,5 +307,6 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
 
 A headset (the switch, the head tilt, hands putting pieces on), a Quest run (the frame-luma watch on android), a
 real two-peer session (each peer reads its own picture; only the tray's pad owner's press reaches the core, so the
-session stays consistent, but pieces may differ between peers), motor sounds (none recorded), the model's rig fixed (head and shaft
+session stays consistent, but pieces may differ between peers), the motor sounds HEARD (in a headset and on a Quest: levels, places, the
+turn's chatter), the model's rig fixed (head and shaft
 top off TurnPivot), a full Gyromite or Stack-Up game played through, LED_ON and RESET seen from a game, finger presses on the tray's caps.
