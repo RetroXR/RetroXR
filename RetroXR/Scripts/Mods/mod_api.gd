@@ -146,6 +146,10 @@ func override_arcade_bay_shell(kind: String, fields: Dictionary) -> bool:
 		return _fail("arcade bay %s: %s" % [kind, err])
 	_note("console", "%s (model)" % str(ArcadeBayUnit.LABELS.get(kind, ArcadeBayShells.OTHER_KINDS.get(kind, kind))))
 	_touch(kind)
+	# The menu knows a bay by its spawn token ("arcade_bay_naomi"), not by its kind: touched only by the
+	# kind, the NAOMI and NAOMI 2 bays' tiles kept the game's shipped copy, its stand-in box.
+	if ArcadeBayUnit.SCENES.has(kind):
+		_touch(ArcadeBayUnit.TOKEN_PREFIX + kind)
 	return true
 
 

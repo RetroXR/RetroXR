@@ -474,6 +474,14 @@ func _group_naomi() -> void:
 	_ok(dressed.slot.transform.basis.z.y > 0.99, "naomi: the seat keeps its own turn (label up)")
 	ArcadeBayShells.drop_mod("test.naomi")
 	_ok(not ArcadeBayShells.has_shell("naomi"), "naomi: the model goes with its mod")
+	# Through the API, the mod is known to change the bay's spawn token, which is what the menu's tile asks
+	# by: touched by its kind alone, the NAOMI tiles kept the shipped copy of the stand-in (2026-12-14).
+	var api := ModApi.new(ModManifest.parse({"id": "test.naomi", "api_version": 1,
+		"entry": "res://mods/test.naomi/m.gd", "name": "test.naomi", "version": "1.0.0"}), ModHooks.new(get_tree()))
+	_ok(api.override_arcade_bay_shell("naomi", {"shell": NAOMI_SHELL, "size": size}), "naomi: the API takes the model")
+	_ok(api.touched_ids.get(ArcadeBayUnit.TOKEN_PREFIX + "naomi", "") == "test.naomi",
+		"naomi: and says the mod changes the bay's tile token (%s)" % str(api.touched_ids.keys()))
+	ArcadeBayShells.drop_mod("test.naomi")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(NAOMI_SHELL))
 	await _clear()
 

@@ -88,6 +88,15 @@
 ##   shell_albedo
 ##               a colour map swapped onto the shell's "shell" material, for a
 ##               second unit that is the same casting in a different finish.
+##   variants    the finishes the unit comes in, offered when its row is held on the
+##               card (SpawnCatalog): [{id, label, color[, shell_albedo]}], the first
+##               the unit as it comes (SystemModelRegistry's `variants`). A variant's
+##               `shell_albedo` is laid on the game's shell in place of the row's
+##               (shell_albedo_for); a mod's shell paints its own (its `variants`, or
+##               a hook reading SystemModelRegistry.variant_of). The 64DD's
+##               development unit is one: the retail drive with its slot's lip blue.
+##   unlisted    kept for the rooms that saved it, never offered on a card: a unit
+##               that is now one of another row's variants (nintendo_64dd_dev).
 ##   shell_lods  lower levels of detail for the shell, nearest first, each
 ##               [GLB path, metres from the camera where it takes over]. They
 ##               must share the shell's bounds; see RetroExpansion._build_shell_lods.
@@ -491,6 +500,8 @@ const FIELDS := {
 	"shell": "",
 	"body": "",
 	"shell_albedo": "",
+	"variants": [],
+	"unlisted": false,
 	"shell_lods": [],
 	"shell_offset": Vector3.ZERO,
 	"connector": null,
@@ -939,6 +950,29 @@ static func shell_albedo_of(id: String) -> String:
 	return str(_field(id, "shell_albedo"))
 
 
+## The colour map a unit of `variant` (SystemModelRegistry.variant_of) wears on the
+## game's shell: that variant's own `shell_albedo` from the row's `variants`, else the
+## row's. A mod's shell has none of the game's maps (register_mod_shell clears them).
+static func shell_albedo_for(id: String, variant: String) -> String:
+	if not variant.is_empty() and shell_owner_of(id).is_empty():
+		for v: Variant in variants_of(id):
+			if v is Dictionary and str((v as Dictionary).get("id", "")) == variant \
+					and (v as Dictionary).has("shell_albedo"):
+				return str((v as Dictionary)["shell_albedo"])
+	return shell_albedo_of(id)
+
+
+## The finishes a unit comes in, as its row lists them ([] for one): offered when
+## its row is held, the first the unit as it comes.
+static func variants_of(id: String) -> Array:
+	return (_field(id, "variants") as Array).duplicate(true)
+
+
+## True for a unit kept only for the rooms that saved it (the row docs' `unlisted`).
+static func is_unlisted(id: String) -> bool:
+	return bool(_field(id, "unlisted"))
+
+
 ## The shell's lower levels of detail, nearest first: [GLB path, metres from the
 ## camera where it takes over]. Empty for a shell that has one level. Each GLB must
 ## share the shell's bounds, since all of them are fitted with the shell's numbers.
@@ -1128,7 +1162,7 @@ static func card_systemid(id: String) -> String:
 static func ids_carded_on(systemid: String) -> Array[String]:
 	var out: Array[String] = []
 	for id: String in ROWS:
-		if not has_own_card(id) and card_systemid(id) == systemid:
+		if not has_own_card(id) and card_systemid(id) == systemid and not is_unlisted(id):
 			out.append(id)
 	return out
 

@@ -670,6 +670,10 @@ func _strip(thing: Node3D) -> void:
 		var placed := node as Node3D
 		if placed != null and node != thing and (node.is_class("VerletRope") or placed.top_level):
 			placed.visible = false
+		# A held thing's tooltip (a captive pad's "Drop" over the Intellivision): never on a tile.
+		if node is HeldHint:
+			(node as HeldHint).visible = false
+			node.process_mode = Node.PROCESS_MODE_DISABLED
 		var drawn := node as VisualInstance3D
 		if drawn != null:
 			drawn.layers |= LIGHT_LAYER

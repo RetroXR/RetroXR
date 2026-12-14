@@ -1291,6 +1291,10 @@ static func _units_carded_here(systemid: String) -> Array:
 static func _unit_item(id: String) -> Dictionary:
 	var item := {"kind": "peripheral", "label": ExpansionCatalog.display_label_of(id),
 		"spawn": "expansion:%s" % id}
+	# The finishes the unit comes in (the 64DD's development unit), offered when the row is held.
+	var variants := ExpansionCatalog.variants_of(id)
+	if not variants.is_empty():
+		item["variants"] = variants
 	var miss := ExpansionCatalog.missing_row(id)
 	if not miss.is_empty():
 		if miss.has("where"):

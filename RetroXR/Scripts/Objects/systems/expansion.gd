@@ -294,7 +294,7 @@ func _build_shell(s: Vector3) -> void:
 	_shell = shell
 	_body.visible = false
 	_build_shell_lods(shell)
-	var albedo := ExpansionCatalog.shell_albedo_of(_shell_id())
+	var albedo := ExpansionCatalog.shell_albedo_for(_shell_id(), SystemModelRegistry.variant_of(self))
 	if not albedo.is_empty():
 		ModelMaterialFix.retexture(shell, "shell", albedo)
 

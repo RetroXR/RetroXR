@@ -2787,13 +2787,32 @@ static func visual_box(thing: Node3D) -> AABB:
 ## and `root` visible. Its own flag is not enough: a pad's hand poses and a
 ## dressed thing's stand-in are whole hidden branches of visible meshes, and
 ## counted in the box they made a picture of a small thing off in one corner.
+##
+## Nor is anything under a top_level node (drawn in the world's frame, not the
+## thing's) or a HeldHint (the tooltip over a held thing): a captive pad seated in
+## its console's holster says "grip + trigger: Drop", and that panel was copied
+## into the Intellivision's tile, floating over the console (2026-12-14).
 static func _drawn_under(root: Node3D, node: Node3D) -> bool:
 	var at: Node = node
 	while at != null and at != root:
 		if at is Node3D and not (at as Node3D).visible:
 			return false
+		if at is HeldHint or (at != node and at is Node3D and (at as Node3D).top_level):
+			return false
 		at = at.get_parent()
 	return true
+
+
+## Every tooltip under a thing that only a thing in the ROOM shows (HeldHint) hidden
+## and stopped, so it is in no picture and no copy. Returns how many.
+static func hide_hints(thing: Node) -> int:
+	var hidden := 0
+	for node: Node in thing.find_children("*", "", true, false):
+		if node is HeldHint:
+			(node as HeldHint).visible = false
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			hidden += 1
+	return hidden
 
 
 ## `node`'s transform in `root`'s frame, for a tree that is not in the scene.
@@ -3107,6 +3126,7 @@ func stand_for_picture(thing: Node3D, stage: Node3D) -> bool:
 	if not is_instance_valid(thing):
 		return false
 	thing.process_mode = Node.PROCESS_MODE_DISABLED
+	hide_hints(thing)
 	return true
 
 

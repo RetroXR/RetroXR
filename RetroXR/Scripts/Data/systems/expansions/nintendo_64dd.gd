@@ -29,7 +29,21 @@ const ROW := {
 	"loader": MediaDimensions.LOADER_SLOT,
 	"shell": SHELL,
 	"cover_socket": COVER_SOCKET,
+	"variants": VARIANTS,
 }
+
+## The drive as it comes and the development unit, held on the card (2026-12-14). The
+## development unit is the retail drive with the lip round its disk slot in blue (the
+## new-in-box kit Rerez photographed in 2021, archive.org/details/N64DD); it was a row of
+## its own (nintendo_64dd_dev, still read from saved rooms) until the owner asked for it
+## as a variant. Swatches sRGB: the case's charcoal, the lip's blue as photographed.
+const VARIANTS: Array = [
+	{"id": "retail", "label": "Retail", "color": Color8(48, 49, 51)},
+	{"id": DEV_VARIANT, "label": "Development Unit", "color": Color8(40, 58, 160),
+		"shell_albedo": DEV_ALBEDO},
+]
+const DEV_VARIANT := "dev"
+const DEV_ALBEDO := "res://imported-assets/consoles/nintendo_64dd/n64dd_drive_color_dev.png"
 
 ## The drive's deck, where the N64's feet rest: 31.7 mm above its middle, 7.6 mm
 ## under the top of its box. The box's top is the tips of the four locating pins

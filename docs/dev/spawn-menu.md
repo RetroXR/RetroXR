@@ -197,6 +197,17 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   under the menu, seen from above (Quest, 2026-11-29), so a tile cut there shows its picture.
   `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a cut row straight
   on, from below and from above. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
+- **No tooltip is on a tile** (2026-12-14): a `HeldHint` (and anything under a top_level node) is
+  left out of a copy and a thing's box (`MenuThumbBaker._drawn_under`), hidden and stopped on a
+  built thing (`MenuTileStage._strip`, `MenuThumbBaker.hide_hints` before a picture). A captive pad
+  seated in its console's holster showed its "Drop" hint, and the xenu.intellivision and
+  xenu.famicom packs' baked copies carried two of them floating over the console; packs baked
+  before then keep them until re-baked. `spawn_menu_tests copy/`.
+- **A mod's change to a thing reaches its tile only if the mod TOUCHES the thing's token**
+  (`ModApi._touch`, matched against the token's colon-separated parts): an arcade bay's token is
+  `arcade_bay_<kind>`, and `override_arcade_bay_shell` touched only `<kind>`, so the NAOMI and
+  NAOMI 2 tiles kept the shipped copy of the stand-in box with their mods running (2026-12-14;
+  `arcade_bay_tests naomi:`). A new override must touch the token its thing is spawned by.
 - **A tile whose thing has a COPY (a pack's, the shipped one, this machine's twin) is never
   in the builds' line** (`MenuThumbBaker._start_copies`, 2026-11-29). Copies are read
   `copy_slots()` at once (2 on a Quest, of its FOUR pool threads; up to 6 on a desk) and put

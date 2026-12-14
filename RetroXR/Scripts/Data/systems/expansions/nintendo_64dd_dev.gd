@@ -3,6 +3,9 @@
 ## Same footprint, same bay, same launch: the difference is the case a
 ## developer's unit came in, so this row shares the retail unit's geometry and
 ## boot recipe and swaps only the colour map. See nintendo_64dd.gd.
+##
+## Now the retail row's "dev" VARIANT (2026-12-14): this row stays only so the rooms
+## that saved one still find it, and is offered on no card (`unlisted`).
 extends RefCounted
 
 const ID := "nintendo_64dd_dev"
@@ -19,7 +22,8 @@ const ROW := {
 	"loader": MediaDimensions.LOADER_SLOT,
 	"shell": _RETAIL.SHELL,
 	"cover_socket": _RETAIL.COVER_SOCKET,
-	"shell_albedo": "res://imported-assets/consoles/nintendo_64dd/n64dd_drive_color_dev.png",
+	"shell_albedo": _RETAIL.DEV_ALBEDO,
+	"unlisted": true,
 }
 
 const BOOT := {

@@ -3319,11 +3319,25 @@ func _group_disk() -> void:
 			== ExpansionCatalog.boot_for("n64", ["nintendo_64dd"])
 			and not ExpansionCatalog.boot_for("n64", ["nintendo_64dd_dev"]).is_empty(),
 		"disk/ a console on the development unit boots by the retail recipe")
+	# Offered as a VARIANT of the drive's row (2026-12-14, the owner's ask), not a row of its own.
 	var spawns: Array = []
+	var dd_row := {}
 	for item: Dictionary in SpawnCatalog.items_for("n64dd"):
 		spawns.append(item.get("spawn", ""))
-	_ok(spawns.has("expansion:nintendo_64dd") and spawns.has("expansion:nintendo_64dd_dev"),
-		"disk/ the 64DD tile offers both units")
+		if item.get("spawn", "") == "expansion:nintendo_64dd":
+			dd_row = item
+	_ok(spawns.has("expansion:nintendo_64dd") and not spawns.has("expansion:nintendo_64dd_dev"),
+		"disk/ the 64DD tile offers the drive, and no second row for the development unit")
+	var dd_variants: Array = []
+	for v: Dictionary in dd_row.get("variants", []):
+		dd_variants.append(str(v.get("id", "")))
+	_ok(dd_variants == ["retail", "dev"], "disk/ the drive's row comes as retail and as the development unit (%s)" % str(dd_variants))
+	_ok(SystemModelRegistry.variants_error(dd_row.get("variants", [])).is_empty(), "disk/ and those variants are well formed")
+	_ok(ExpansionCatalog.shell_albedo_for("nintendo_64dd", "dev") == ExpansionCatalog.shell_albedo_of("nintendo_64dd_dev")
+			and ExpansionCatalog.shell_albedo_for("nintendo_64dd", "retail").is_empty(),
+		"disk/ the dev variant takes the development unit's colour map, retail none")
+	_ok(ExpansionCatalog.is_unlisted("nintendo_64dd_dev") and ExpansionCatalog.has("nintendo_64dd_dev"),
+		"disk/ the old row stays for saved rooms, unlisted")
 
 	# The shell replaces the box, and the mouth moves to where the shell's socket
 	# marker says a seated disk sits rather than a fraction of the box's height.
@@ -3388,6 +3402,18 @@ func _group_disk() -> void:
 		_ok(mat != null and mat.albedo_texture != null
 				and mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
 			"disk/ in the dev kit's colour")
+	var dev_var := await _unit("nintendo_64dd", "dev")
+	var dv_shell := dev_var.get_node_or_null("Shell") as Node3D
+	var dv_mi := dv_shell.find_child("Shell", true, false) as MeshInstance3D if dv_shell != null else null
+	var dv_mat: BaseMaterial3D = dv_mi.get_active_material(0) as BaseMaterial3D if dv_mi != null else null
+	_ok(dv_mat != null and dv_mat.albedo_texture != null
+			and dv_mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
+		"disk/ the drive asked for as its dev variant wears the dev kit's colour")
+	var rt_mi := shell.find_child("Shell", true, false) as MeshInstance3D if shell != null else null
+	var rt_mat: BaseMaterial3D = rt_mi.get_active_material(0) as BaseMaterial3D if rt_mi != null else null
+	_ok(rt_mat == null or rt_mat.albedo_texture == null
+			or not rt_mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
+		"disk/ while the retail drive keeps its own")
 
 	# The disk: a real shell in place of the black floppy dress, blue for a
 	# development dump.

@@ -38,6 +38,9 @@ signal disc_changed
 const DOCK := "dock"
 const CABLE := "cable"
 
+## A kind's spawn token (and ScenePersistence key) is this + the kind: "arcade_bay_naomi".
+const TOKEN_PREFIX := "arcade_bay_"
+
 ## The scene each kind spawns from. Loaded when asked rather than preloaded, so this script
 ## compiles whether or not the bays have been baked yet.
 const SCENES := {
@@ -89,7 +92,7 @@ static func scene_for(kind: String) -> PackedScene:
 ## The kind whose spawn token (type_id) is `type`, "" if none.
 static func kind_of_type(type: String) -> String:
 	for kind: String in SCENES:
-		if "arcade_bay_" + kind == type:
+		if TOKEN_PREFIX + kind == type:
 			return kind
 	return ""
 

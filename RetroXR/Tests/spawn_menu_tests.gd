@@ -126,9 +126,22 @@ func _group_copy() -> void:
 	label.text = "copy"
 	label.position = Vector3(0.0, 0.3, 0.0)
 	thing.add_child(label)
+	var plain_box := MenuThumbBaker.visual_box(thing)
+	# A held thing's tooltip: a HeldHint (top_level, as it trails the hand) with its sprite, and one not top_level.
+	# A captive pad's "Drop" hint was copied into the Intellivision's tile (2026-12-14).
+	for trails: bool in [true, false]:
+		var hint := HeldHint.new()
+		hint.top_level = trails
+		var sprite := Sprite3D.new()
+		sprite.texture = PlaceholderTexture2D.new()
+		sprite.position = Vector3(0.0, 3.0, 0.0)
+		hint.add_child(sprite)
+		arm.add_child(hint)
+	var hint_box := MenuThumbBaker.visual_box(thing)
+	_ok(hint_box.is_equal_approx(plain_box), "copy/no tooltip counts in the thing's box (%s, without %s)" % [str(hint_box), str(plain_box)])
 	var copy := MenuThumbBaker.make_twin(thing)
 	_ok(copy != null and copy.get_child_count() == 2,
-		"copy/the drawn mesh and the label are copied; the hidden, top_level and empty ones and the shape are not",
+		"copy/the drawn mesh and the label are copied; the hidden, top_level and empty ones, the tooltips' sprites and the shape are not",
 		str(copy.get_children() if copy != null else []))
 	if copy == null or copy.get_child_count() != 2:
 		thing.free()
