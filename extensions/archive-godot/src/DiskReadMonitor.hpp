@@ -7,7 +7,7 @@
 
 namespace Xenu {
 // Watch the image itself, including reads made directly by a core outside the VFS.
-// One nonblocking queue per PC. Identical pending access events coalesce.
+// One nonblocking queue per drive. Identical pending access events coalesce.
 class DiskReadMonitor : public godot::RefCounted {
     GDCLASS(DiskReadMonitor, godot::RefCounted)
 
@@ -30,11 +30,20 @@ public:
     }
 
     bool poll_reads() {
-        // Individual file watches have no filename payload.
-        inotify_event event{};
+        // Folder games (ScummVM) produce variable-length events with filenames.
+        // Bound the work on the main thread even if a core reads continuously.
+        alignas(inotify_event) char buffer[4096];
         bool accessed = false;
-        while (read(fd, &event, sizeof(event)) == sizeof(event))
-            accessed |= (event.mask & IN_ACCESS) != 0;
+        for (int batch = 0; batch < 4; ++batch) {
+            const auto bytes = read(fd, buffer, sizeof(buffer));
+            if (bytes <= 0)
+                break;
+            for (const char *ptr = buffer; ptr < buffer + bytes;) {
+                const auto *event = reinterpret_cast<const inotify_event *>(ptr);
+                accessed |= (event->mask & (IN_ACCESS | IN_ISDIR)) == IN_ACCESS;
+                ptr += sizeof(inotify_event) + event->len;
+            }
+        }
         return accessed;
     }
 };

@@ -65,7 +65,7 @@ static func pages() -> Array:
 		],
 		[
 			["h1", "The BIOS screen and the sounds"],
-			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. You hear a beep, then the floppy drive checks its heads even when empty. The hard disk clicks as the installed system starts. The fan hums at a low level for as long as the PC is on."],
+			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. You hear a beep, then the floppy drive checks its heads even when empty. The CD and floppy drives blink as they read. The amber light on the case shows hard disk activity. The fan hums at a low level for as long as the PC is on."],
 			["h2", "Keyboard and mouse"],
 			["b", "Every key and every mouse button is heard when it goes down; the space bar sounds different."],
 			["b", "On a desktop, point at the PC or its keyboard and tap F3 or Scroll Lock: your real keyboard and mouse now control the PC. Hold F3 or Scroll Lock, or press Ctrl+F12, to let go. A quick tap of either is the computer's own key."],
