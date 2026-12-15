@@ -37,7 +37,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 85
+const EXPECTED_CASES := 88
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -121,6 +121,20 @@ func _registry() -> void:
 	_eq(CoreRecommendations.core_for(SYS), "puae", "registry/puae is its core")
 	_ok(BiosBoot.boots_with_no_content("puae", SYS) and BiosBoot.boot_rom_paths("puae", SYS).has("kick34005.A500"),
 		"registry/and starts to Kickstart's insert-disk screen with nothing in it, given Kickstart 1.3")
+	# capsimg: PUAE dlopens it from its system dir for an .ipf (nearly every Amiga disk a
+	# RomM server holds); the .info's firmware12 names it, read per platform (`_native`).
+	for core: String in ["puae", "puae2021"]:
+		var caps := FirmwareRequirements.for_core(core).filter(func(f: Dictionary) -> bool:
+			return str(f.path).get_basename() == "capsimg")
+		_ok(caps.size() == 1 and caps[0].optional and str(caps[0].md5).is_empty()
+				and str(caps[0].path) == FirmwareRequirements.native_library_path("capsimg.dll"),
+			"registry/%s lists capsimg, optional, under this platform's own name" % core, str(caps))
+	_eq([FirmwareRequirements.native_library_path("capsimg.dll", "Windows"),
+			FirmwareRequirements.native_library_path("capsimg.dll", "Android"),
+			FirmwareRequirements.native_library_path("capsimg.dll", "macOS"),
+			FirmwareRequirements.native_library_path("kick34005.A500", "Android")],
+		["capsimg.dll", "capsimg.so", "capsimg.so", "kick34005.A500"],
+		"registry/a native library is .dll on Windows and .so elsewhere (libretro-uae's names); a ROM keeps its own")
 	var card := _card(SYS)
 	var units_ok := true
 	for id: String in ["amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]:

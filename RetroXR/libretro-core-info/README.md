@@ -34,6 +34,10 @@ has none of them:
   (Various)" would label the Genesis tile. A multi-system core upstream files
   under `multi` (jgenesis) gets a real primary and secondaries instead.
 - fixes for cores RetroXR builds itself (extensions, flags).
+- `firmwareN_native`, a **format addition**: the entry is a native library the core
+  dlopens, named in the Windows form and read as `.so` elsewhere
+  (`FirmwareRequirements.native_library_path`). First use: PUAE's `capsimg`, the IPF
+  decoder (`puae_libretro.info`, `puae2021_libretro.info`, firmware12).
 
 `RetroXR/libretro-core-info-retroxr/` is the other half: a file there REPLACES
 the entry of the same name whole, so an upstream change to one of its cores

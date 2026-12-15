@@ -56,6 +56,11 @@
 # firmware0_path = "filename.ext"  ex: firmware0_path = "bios.gg"
 # Is firmware optional or not, if not defined RetroArch will assume it is required
 # firmware0_opt = "true/false"
+# RetroXR format addition: the file is a native library the core dlopens (PUAE's capsimg),
+# whose name differs by platform. The path is written with the Windows ".dll"; RetroXR reads
+# it as ".so" on every other platform, libretro-uae's own convention (macOS included).
+# Other frontends ignore the key and see the Windows name (optional):
+# firmware0_native = "true"
 
 # Additional notes:
 # notes = "(!) hash|(!) game rom|(^) continue|[1] notes|[^] continue|[*] list"

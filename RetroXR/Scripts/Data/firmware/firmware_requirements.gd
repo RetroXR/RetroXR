@@ -43,6 +43,8 @@ static func from_info(info: Dictionary) -> Array[Dictionary]:
 		var path := str(info.get("firmware%d_path" % i, "")).strip_edges()
 		if path.is_empty():
 			continue
+		if str(info.get("firmware%d_native" % i, "false")) == "true":
+			path = native_library_path(path)
 		out.append({
 			"path": path,
 			"desc": str(info.get("firmware%d_desc" % i, path)).strip_edges(),
@@ -54,6 +56,17 @@ static func from_info(info: Dictionary) -> Array[Dictionary]:
 			"is_dir": path.get_extension().is_empty(),
 		})
 	return out
+
+
+## A `firmwareN_native` entry (RetroXR's .info addition, 00_example_libretro.info) is a
+## native library the core dlopens from its system dir, written with the Windows name:
+## PUAE's capsimg.dll is capsimg.so on every other platform (libretro-uae caps.c names
+## it .so on macOS too). `os_name` defaults to this platform's; tests pass others.
+## No md5 can be pinned for one: each platform's build differs.
+static func native_library_path(path: String, os_name: String = OS.get_name()) -> String:
+	if os_name == "Windows" or path.get_extension().to_lower() != "dll":
+		return path
+	return path.get_basename() + ".so"
 
 
 ## Pull the checksum table out of a `notes` value.
