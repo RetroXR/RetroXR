@@ -1099,3 +1099,43 @@ cord. D-Terminal leads hang off the Wii and PS2 Multi Outs (`*_dterminal_cable`,
 - **VGA is the exception to the keyed rule**: its plug keeps the about-X turn, because its jack
   mesh is authored wide edge DOWN to key against it (`DevTools/gen/gen_vga.gd`), so `keys/` leaves
   it out; the DVI-A to VGA lead keeps that turn on its VGA end.
+
+### The Commodore monitors and the Amiga's RGB port (2026-12-15)
+
+**Two cabinets the spawn menu offers on the Amiga card** (and the 1084S on the C128's): the
+Amiga 1080 (`cbm_1080`, RetroXR-models `commodore/c128/monitor-1902` model `a1080`) and the
+Commodore 1084S-P (`cbm_1084s`, `commodore/amiga/monitor-1084s`), in `RetroTV._SHELL_SCENES` and
+`SHELL_LABELS`. Both are `CommodoreMonitorShell`s (`Scripts/Objects/tv/`): a primitive stand-in
+built in code from the models' measurements, every jack, pivot and seat at the GLB's own empty,
+and the same script wears the model when a mod sets `model_levels` and calls
+`ModApi.override_tv_shell` (`RetroTV.override_shipped_shell`: shipped ids only, one mod at a time,
+`drop_mod_shells` puts the stand-in back). The contract a mod's GLB must meet is in
+`docs/modding.md` "Dressing the Commodore monitors".
+
+- **Two new input kinds, appended**: `rgb_de9` (Source 15, `Cbm1080RgbPort` `RgbDe9In`, the 1080's
+  RGB INPUT) and `rgb_din6` (16, `Cbm1084RgbPort` `RgbDinIn`, the 1084's LIN. RGB, key down),
+  both drawn as RGB. The 1080 is `[0, 15]` (VIDEO + AUDIO; its one AUDIO jack is the group's L,
+  `AudioRIn` tucked away and disabled), the 1084S `[0, 10, 16]` (CVBS + AUDIO L/R, SCART, LIN.
+  RGB). TTL RGB and CHROMA are drawn only: nothing here sends digital RGB or a separated picture.
+- **The computer's RGB OUT is an `AmigaRgbPort`** (`AmigaRgbOut`, a DB-23 male, connector
+  `amiga_rgb_plug`), built by `SystemAvPorts.build_rgb_out()` where the model's `rgb_out_jack()`
+  says (the A500 and A1000 at their `RGBAnchor`). **It shares its socket with the A520**: the
+  A520 seats on the unit socket `amiga_rgb` at the same place, and `SystemAvPorts.share_socket`
+  switches whichever is empty OFF while the other holds something (`enabled`, so the snap refuses).
+- **Two leads**: `amiga_1084_cable` ("CABLE 1084 (6 TO 23)", DB-23 female to a 6-pin DIN male) and
+  `amiga_1080_cable` (DB-23 female to a DE-9 female), plug bodies `PrimitivePlugBody`, the
+  keyed rule (SnapGrabPoint about Y) held by `amiga_tests monitors/` (`_seated_true`), not by
+  `av_tests keys/`, whose rows need the stock set's sockets. Both are save-file `LEAD_SCENES`.
+- **Sound is a phono lead**: the Amiga's AUDIO L/R into the 1084S's AUDIO L/R (stereo), or one
+  cord into the 1080's AUDIO. The RGB lead carries no sound.
+- **Controls**: POWER (latched, lamp lit while on), the door (a `VRHinge`; the controls behind
+  it work only past its reach angle), the knobs (VOLUME is the set's volume, BRIGHTNESS its
+  brightness, the rest turn only), and the INPUT slide, which and the set's source follow each
+  other (1084S CVBS/RGB: RGB is LIN. RGB, or SCART when only it is filled; 1080 VIDEO MODE: its
+  last third is RGB). The 1084S's LCA slide and the 1080's RGB MODE move and route nothing.
+- **Power**: the 1080 takes a C13 kettle lead in a C14 at its `ACAnchor` (`RetroTV.is_monitor`),
+  the 1084S has its own cord out of its `CordExit`.
+- `amiga_tests monitors/`, `av_tests display/the Commodore monitors' ...`, `power_tests tv/`,
+  `mod_tests tvshell/`; `DevTools/models/amiga_probe -- --monitors` (windowed: each Amiga cabled
+  to its monitor; the glass shows a TEST CARD the probe hands the RGB input, since no core runs).
+  A real Kickstart through either, a headset and the Quest OWED.

@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 638
+const EXPECTED_CASES := 646
 
 var _only := ""
 var _dir := ""
@@ -63,6 +63,7 @@ func _ready() -> void:
 	if _want("attach"):      _group_attach()
 	if _want("mains"):       _group_mains()
 	if _want("media_servers"): _group_media_servers()
+	if _want("tvshell"):     _group_tv_shell_override()
 	if _want("coresys"):     _group_coresys()
 
 	_cleanup()
@@ -1425,6 +1426,27 @@ func _group_media_servers() -> void:
 	_restore_file(jf_path, saved)
 	RemoteMedia.forget_configs()
 	a.withdraw()
+
+
+## A mod gives a SHIPPED cabinet its model in place (ModApi.override_tv_shell: the
+## Commodore monitors' mods): the id and its token are kept, one mod at a time, never a
+## cabinet the game does not ship, and withdraw() puts the stand-in back.
+func _group_tv_shell_override() -> void:
+	_hooks = ModHooks.new(get_tree())
+	var stand_in := RetroTV.shell_scene_path("cbm_1084s")
+	var dressing := "res://Scenes/Objects/tv_models/cbm_1080.tscn"
+	var a := _api("t.tvo")
+	_ok(a.override_tv_shell("cbm_1084s", dressing), "tvshell/a mod dresses the shipped 1084S", a.errors_text())
+	_eq(RetroTV.shell_scene_path("cbm_1084s"), dressing, "tvshell/the cabinet id now wears its scene")
+	_eq(RetroTV.shell_override_owner("cbm_1084s"), "t.tvo", "tvshell/and says whose it is")
+	var b := _api("t.tvo2")
+	_ok(not b.override_tv_shell("cbm_1084s", dressing), "tvshell/a second mod is refused the same cabinet")
+	_ok(not b.override_tv_shell("t.tvo2:crt", dressing), "tvshell/and a cabinet the game does not ship")
+	_ok(not b.override_tv_shell("cbm_1080", "res://mods/t.tvo2/none.tscn"), "tvshell/and a scene that is not there")
+	b.withdraw()
+	_eq(RetroTV.shell_scene_path("cbm_1084s"), dressing, "tvshell/the refused mod's withdraw leaves the first's")
+	a.withdraw()
+	_eq(RetroTV.shell_scene_path("cbm_1084s"), stand_in, "tvshell/withdraw puts the stand-in back")
 
 
 # ── standins/ ─────────────────────────────────────────────────────────────────

@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/cbm_1084s_shell.gd" id="1_shell"]
+
+; The Commodore 1084S-P monitor (RetroXR-models commodore/amiga/monitor-1084s), the primitive
+; stand-in (Cbm1084sShell builds it, in the GLB's frame and names). A mod gives it its model by a
+; scene of this script with model_levels set (ModApi.override_tv_shell "cbm_1084s").
+; 350 x 306 x 387 mm; the set prints no legends and has no bezel button row.
+[node name="Commodore1084S" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.35, 0.306, 0.387)
+show_button_row = false
+has_aerial = false
+print_legends = false

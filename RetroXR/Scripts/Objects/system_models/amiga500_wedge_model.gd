@@ -725,6 +725,15 @@ func mouse_libretro_port(socket: int) -> int:
 
 # --- A/V --------------------------------------------------------------------------
 
+## RGB as a lead socket too (SystemAvPorts.build_rgb_out): the analog RGB to a Commodore
+## 1080 or 1084 by its cable, on the model's RGBAnchor (a mod's model has its own), the
+## DB-23's rim, a plug in along +Z from behind. Shared with the A520's "amiga_rgb".
+func rgb_out_jack() -> Dictionary:
+	var anchor := get_node_or_null("RGBAnchor") as Node3D
+	var at: Vector3 = anchor.position if anchor != null else RGB * MM
+	return {"position": at, "normal": Vector3.FORWARD, "up": Vector3.UP, "unit_socket": "amiga_rgb"}
+
+
 ## The mono VIDEO phono and the stereo AUDIO pair, each its own socket.
 func av_port_channels() -> Array:
 	return [RcaPort.Channel.VIDEO, RcaPort.Channel.AUDIO_L, RcaPort.Channel.AUDIO_R]

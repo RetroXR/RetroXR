@@ -474,6 +474,21 @@ func register_tv_shell(shell_id: String, scene_path: String, label: String) -> b
 	return true
 
 
+## Give a SHIPPED television cabinet (RetroTV._SHELL_SCENES: "cbm_1080", "cbm_1084s") its
+## model in place: the id, its spawn token and every saved set wearing it are kept, and
+## the cabinet is `scene_path` while this mod is on (withdrawn with it). What the set
+## does stays the game's: a scene whose script is the stand-in's own class given the
+## model's levels (CommodoreMonitorShell.model_levels) keeps its controls and sockets.
+## One mod per cabinet. docs/modding.md "Commodore monitors".
+func override_tv_shell(shell_id: String, scene_path: String) -> bool:
+	var err := RetroTV.override_shipped_shell(shell_id, scene_path, id)
+	if not err.is_empty():
+		return _fail("tv shell %s: %s" % [shell_id, err])
+	_note("tv_shell", "%s (replaces shipped)" % shell_id)
+	_touch(shell_id)
+	return true
+
+
 ## Add a console stand: a thing a console is mounted in, which decides how it
 ## stands (StandCatalog's row format: `fits`, `face`, `seat`, `parts`, and an
 ## optional `scene` for its look). Spawned as "console_stand:<stand_id>" and

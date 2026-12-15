@@ -911,7 +911,8 @@ func _group_tvs() -> void:
 	var view := SpawnMenuSpawnView.new()
 	var tabs := TabContainer.new()
 	view.add_child(tabs)
-	var baseline := RetroTV.mod_shells().size()
+	# The registered cabinets, and the game's own named ones (the Commodore monitors).
+	var baseline := RetroTV.mod_shells().size() + RetroTV.SHELL_LABELS.size()
 	_eq(RetroTV.register_mod_shell(SHELL, "res://Scenes/Objects/tv.tscn",
 		"Panasonic fixture", OWNER), "", "tvs/register a cabinet")
 	var rows := view._add_tv_spawn_tab(tabs)
@@ -924,6 +925,11 @@ func _group_tvs() -> void:
 	_eq(buttons[0].text.strip_edges(), "+  TV", "tvs/stock TV remains")
 	_eq(buttons[1].text.strip_edges(), "+  Debug TV", "tvs/the classic box remains, as the Debug TV")
 	_eq(buttons[2].text.strip_edges(), "+  Plain Monitor", "tvs/stock monitor remains")
+	var named: Array[String] = []
+	for b: Button in buttons:
+		named.append(b.text.strip_edges())
+	_ok(named.has("+  Amiga 1080 Monitor") and named.has("+  Commodore 1084S Monitor"),
+		"tvs/the Commodore monitors are offered", str(named))
 	var emitted: Array[String] = []
 	view.spawn_requested.connect(func(token: String) -> void: emitted.append(token))
 	buttons[-1].pressed.emit()

@@ -1066,7 +1066,9 @@ func input_layout() -> Array:
 ```
 
 - `kind` is one of `composite`, `rf`, `vga`, `hdmi`, `svideo`, `component`, `scart`,
-  `dvi`, `displayport`, `dterminal` (Japan's D-Terminal) or `jp21` (Japan's RGB21). `rf`
+  `dvi`, `displayport`, `dterminal` (Japan's D-Terminal), `jp21` (Japan's RGB21),
+  `rgb_de9` (the Amiga 1080's DE-9 RGB INPUT) or `rgb_din6` (a 1084's 6-pin DIN LIN.
+  RGB): the last two take only their own Amiga RGB leads. `rf`
   takes `"with": ["iec", "twinlead"]` for a Belling-Lee socket and VHF screw terminals
   beside its F-type.
   The second entry of a kind is that kind's input 2 ("HDMI 2"), and so on.
@@ -1089,6 +1091,56 @@ VGA, HDMI, S-Video, component or SCART where it carries `VgaPortSeat`, `HdmiPort
 example: it declares its rear and front composite rows and the aerial, each jack on
 its model's own socket marker, and keeps seating them by name only on an older
 RetroXR, which never asks.
+
+#### Dressing the Commodore monitors
+
+The Amiga 1080 (`cbm_1080`) and the Commodore 1084S (`cbm_1084s`) are shipped cabinets
+whose script (`Cbm1080Shell`, `Cbm1084sShell`, both `CommodoreMonitorShell`) works the
+same whether it draws its primitive stand-in or wears a model. A mod gives one its
+model **in place**, keeping the id, its spawn row and every save that names it:
+
+```gdscript
+extends RetroMod
+
+func register(api: ModApi) -> void:
+    api.override_tv_shell("cbm_1084s", "res://mods/xenu.c1084s/c1084s.tscn")
+```
+
+The scene's root is a `Node3D` with the game's script and its `model_levels` set to
+your GLBs, nearest first (LOD0, LOD1, LOD2; shown by distance):
+
+```
+[ext_resource type="Script" path="res://Scripts/Objects/tv/cbm_1084s_shell.gd" id="1"]
+[node name="Commodore1084S" type="Node3D"]
+script = ExtResource("1")
+model_levels = PackedStringArray("res://mods/xenu.c1084s/model/c1084s.glb", ...)
+body_size = Vector3(0.35, 0.306, 0.387)
+show_button_row = false
+has_aerial = false
+print_legends = false
+```
+
+Only shipped cabinets can be overridden, one mod at a time; a second mod is refused,
+and switching the mod off puts the stand-in back. Every GLB is in glTF's metres, its
+origin on the table under the middle of the width, the screen toward +Z, and must carry
+these nodes by name (the RetroXR-models exports do):
+
+- `Body`, and `Screen`: the tube's glass, which becomes the set's picture surface
+  (recentred on `ScreenSeat`, wound facing out).
+- `ScreenSeat`: the middle of the glass, its +Z out of it (the 1084S's leans back 3°).
+- The jack anchors, each the middle of a socket's mouth, +Z out of the panel. 1080:
+  `VideoAnchor`, `AudioAnchor`, `ChromaAnchor`, `RGBIAnchor` (the DE-9), `ACAnchor`
+  (the C14), `PhonesAnchor`. 1084S: `CvbsAnchor`, `AudioLAnchor`, `AudioRAnchor`,
+  `ChromaAnchor`, `AnalogRGBAnchor` (the 6-pin DIN), `TtlRGBAnchor`, `ScartAnchor`,
+  `PhonesAnchor`, `CordExit` (where the mains cord leaves).
+- The moving parts as `<Name>Pivot` nodes holding the part: `ControlDoorPivot`,
+  `PowerButtonPivot` (and `PowerLamp`, lit while the set is on), the knobs
+  (1080: `KnobHPositionPivot` ... `KnobVolumePivot`; 1084S: `KnobHuePivot` ...
+  `KnobVolumePivot`), and the slides (1080: `VideoModePivot`, `RGBModePivot`; 1084S:
+  `SignalSwitchPivot`, `LcaSwitchPivot`).
+
+The plugs seat on those anchors exactly; a jack the model draws is not drawn again.
+A missing anchor leaves its socket unplaced, with a warning in the log naming it.
 
 #### A TV/VCR or TV/DVD combination
 

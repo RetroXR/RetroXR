@@ -576,6 +576,8 @@ func _ready() -> void:
 		_av.build()
 		# An S-VIDEO OUT beside them, on the model that has one (the PC-FX's).
 		_av.build_svideo()
+		# An analog RGB OUT, on the model that has one (the Amiga's DB-23).
+		_av.build_rgb_out()
 		# A console wired to its RF lead (a 2600's, a 5200's): the lead's console end
 		# goes in the RfOut just built.
 		_rf_lead.spawn()

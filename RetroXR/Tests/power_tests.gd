@@ -601,6 +601,32 @@ func _test_tv() -> void:
 	var m_inlet := monitor.get_node_or_null("PowerInlet") as PowerPort
 	_ok(m_inlet != null and m_inlet.connector == "iec_c13_plug" and monitor.power_input().captive == null,
 		"tv/the Plain Monitor has a C14 inlet and no cord of its own")
+	# Commodore's: the Amiga 1080 a C14 in its ACAnchor (a kettle lead), the 1084S its own
+	# cord out of the strain relief under its back.
+	var a1080 := TV_SCENE.instantiate() as RetroTV
+	a1080.tv_model = "cbm_1080"
+	a1080.position = Vector3(-3.0, 0.5, 0)
+	a1080.freeze = true
+	_room.add_child(a1080)
+	a1080.add_to_group("spawned")
+	var c1084 := TV_SCENE.instantiate() as RetroTV
+	c1084.tv_model = "cbm_1084s"
+	c1084.position = Vector3(3.0, 0.5, 0)
+	c1084.freeze = true
+	_room.add_child(c1084)
+	c1084.add_to_group("spawned")
+	await _wait(6)
+	var a_inlet := a1080.get_node_or_null("PowerInlet") as PowerPort
+	var ac := a1080.shell().find_child("ACAnchor", true, false) as Node3D
+	_ok(a_inlet != null and a_inlet.connector == "iec_c13_plug" and a1080.power_input().captive == null
+			and ac != null and a_inlet.global_position.distance_to(ac.global_position) < 0.01
+			and a_inlet.global_basis.z.dot(-a1080.global_basis.z) > 0.99,
+		"tv/the Amiga 1080 has a C14 inlet at its ACAnchor, looking back, and no cord")
+	var c_cord := c1084.power_input().captive as CaptiveMainsCord if c1084.power_input() != null else null
+	var relief := c1084.shell().find_child("CordExit", true, false) as Node3D
+	_ok(c_cord != null and c1084.get_node_or_null("PowerInlet") == null and relief != null
+			and c_cord.exit.global_position.distance_to(relief.global_position) < 0.002,
+		"tv/the 1084S has its own cord, out of its CordExit")
 	# A set whose model has no exit (the Classic box) still has its cord, leaving from
 	# the back its model really has there, not from behind its bounds.
 	var plain := _spawn(TV_SCENE, Vector3(1.5, 0.5, 0)) as RetroTV

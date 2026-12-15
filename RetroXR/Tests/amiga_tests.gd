@@ -26,11 +26,18 @@
 ## brick/    the 312503 drawn as itself, its plug the square DIN with round pins, seating in
 ##           POWER.
 ## mouse/    the tank mouse in both editions, a two-button mouse for the DE-9 at its size.
+## monitors/ the Amiga 1080 and the 1084S (CommodoreMonitorShell stand-ins): their inputs at
+##           the models' anchors (Composite 1, the 1080's DE-9 RGB INPUT, the 1084S's 6-pin
+##           DIN LIN. RGB and SCART); the computer's RGB OUT on its RGBAnchor, shared with the
+##           A520 (one or the other); each cable's plugs fit only their own sockets, seat
+##           keyed and flush, and file the Amiga on the RGB input, its sound on the phonos;
+##           the INPUT slide and the set's source follow each other; a mod dresses a
+##           shipped cabinet in place and is withdrawn.
 ##
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 62
+const EXPECTED_CASES := 83
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -73,6 +80,7 @@ func _ready() -> void:
 	await _a1000()
 	await _brick()
 	await _mouse()
+	await _monitors()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -285,7 +293,9 @@ func _system() -> void:
 			and inlet.global_basis.z.dot(-sys.global_basis.z) > 0.99,
 		"system/its DC inlet takes the square 5-pin plug, in POWER facing out of the back",
 		str(sys.to_local(inlet.global_position)) if inlet != null else "none")
-	var phonos: Array = sys.find_children("*", "RcaPort", true, false).filter(func(p: Node) -> bool: return not p is MultiAvPort)
+	# Phono sockets only: the RGB OUT is an RcaPort too (a DB-23, monitors/).
+	var phonos: Array = sys.find_children("*", "RcaPort", true, false).filter(func(p: Node) -> bool:
+		return not p is MultiAvPort and (p as RcaPort).connector == Connectors.PHONO)
 	var video := phonos.filter(func(p: RcaPort) -> bool: return p.channel == RcaPort.Channel.VIDEO)
 	_ok(phonos.size() == 3 and video.size() == 1
 			and sys.to_local((video[0] as Node3D).global_position).distance_to(A500_ANCHORS["VideoAnchor"] * 0.001) < 0.012,
@@ -500,6 +510,204 @@ func _mouse() -> void:
 				and ((col.shape as BoxShape3D).size - Vector3(0.0686, 0.0346, 0.1194)).length() < 0.001
 				and mouse.find_child("LeftButton", true, false) != null and mouse.find_child("RightButton", true, false) != null,
 			"mouse/the %s tank mouse: a two-button DE-9 mouse at its size" % edition)
+	await _clear()
+
+
+# ── monitors/ ─────────────────────────────────────────────────────────────────
+
+const TV_SCENE := preload("res://Scenes/Objects/tv.tscn")
+const CABLE_1084 := preload("res://Scenes/Objects/cables/amiga_1084_cable.tscn")
+const CABLE_1080 := preload("res://Scenes/Objects/cables/amiga_1080_cable.tscn")
+const STEREO_RCA := preload("res://Scenes/Objects/cables/stereo_rca_cable.tscn")
+
+
+func _monitor(shell: String, at: Vector3) -> RetroTV:
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.tv_model = shell
+	tv.freeze = true
+	tv.position = at
+	add_child(tv)
+	tv.add_to_group("spawned")
+	_spawned.append(tv)
+	await _wait(30)
+	return tv
+
+
+func _lead(scene: PackedScene, at: Vector3) -> Node3D:
+	var lead := scene.instantiate() as Node3D
+	lead.position = at
+	add_child(lead)
+	_spawned.append(lead)
+	await _wait(10)
+	return lead
+
+
+## Which of a set's inputs a machine is filed on, -1 for none.
+func _filed(tv: RetroTV, dev: Node3D) -> int:
+	for i in (tv.panel()._connected_systems as Array).size():
+		if tv.panel()._connected_systems[i] == dev:
+			return i
+	return -1
+
+
+## A plug seated in `zone`: flush (its origin on the zone's) and keyed (its +Y along the
+## zone's, its +Z against it).
+func _seated_true(plug: Node3D, zone: Node3D) -> bool:
+	var a := plug.global_transform
+	var b := zone.global_transform
+	return a.origin.distance_to(b.origin) < 0.0005 and a.basis.y.normalized().dot(b.basis.y.normalized()) > 0.999 \
+		and a.basis.z.normalized().dot(b.basis.z.normalized()) < -0.999
+
+
+## The mouth of a model's anchor, in the world.
+func _anchor_at(tv: RetroTV, anchor_name: String) -> Vector3:
+	var n := tv.shell().find_child(anchor_name, true, false) as Node3D
+	return n.global_position if n != null else Vector3.INF
+
+
+func _monitors() -> void:
+	# The connectors and the inputs, as data.
+	_ok(Connectors.LABELS.has("amiga_rgb_plug") and Connectors.LABELS.has("cbm1080_rgb_plug")
+			and Connectors.LABELS.has("cbm1084_rgb_plug") and not Connectors.is_room("amiga_rgb_plug"),
+		"monitors/the three RGB connectors have names and are no room's")
+	_ok(TvInputKinds.id_for("rgb_de9", 1) == 15 and TvInputKinds.id_for("rgb_din6", 1) == 16
+			and int(RetroTV.Source.RGB_DE9) == 15 and int(RetroTV.Source.RGB_DIN) == 16
+			and RetroTV.SOURCE_NAMES.size() == 17 and TvInputKinds.signal_of(16) == TvSignal.Kind.RGB
+			and TvInputKinds.kind_of(15) == "rgb_de9",
+		"monitors/the 1080's DE-9 is input 15, the 1084's DIN 16, appended, both RGB")
+	_ok(not RetroTV.shell_scene_path("cbm_1080").is_empty() and not RetroTV.shell_scene_path("cbm_1084s").is_empty(),
+		"monitors/both monitors are shipped cabinets")
+	var card := _card(SYS)
+	_ok(card.has("tv:cbm_1084s") and card.has("tv:cbm_1080") and card.has("amiga_1084_cable")
+			and card.has("amiga_1080_cable") and card.has("stereo_rca_cable") and _card("commodore_c128").has("tv:cbm_1084s"),
+		"monitors/the Amiga card offers both monitors, both cables and the stereo phono lead; the 128's the 1084S", str(card))
+
+	# The computer's RGB OUT, on its RGBAnchor, the A520's connector.
+	var sys := await _spawn("", Vector3(0, 1, 0))
+	var out := sys.get_node_or_null("AmigaRgbOut") as AmigaRgbPort
+	var rgb_anchor := sys.get_model().get_node_or_null("RGBAnchor") as Node3D
+	_ok(out != null and rgb_anchor != null and out.direction == RcaPort.Direction.OUT
+			and out.channel == RcaPort.Channel.VIDEO and out.get_device() == sys
+			and out.global_position.distance_to(rgb_anchor.global_position) < 0.0005
+			and out.global_basis.z.dot(-sys.global_basis.z) > 0.999 and out.global_basis.y.dot(sys.global_basis.y) > 0.999,
+		"monitors/the A500's RGB OUT is on its RGBAnchor, out of the back, its wide side up",
+		str(out.global_position - rgb_anchor.global_position) if out != null and rgb_anchor != null else "")
+
+	# The 1084S: Composite 1, LIN. RGB and SCART, at the model's anchors.
+	var tv := await _monitor("cbm_1084s", Vector3(0.8, 1, 0))
+	_eq(tv.available_sources(), [0, 10, 16], "monitors/the 1084S has Composite 1, SCART and LIN. RGB")
+	var din := tv.get_node_or_null("RgbDinIn") as Cbm1084RgbPort
+	var cvbs := tv.get_node_or_null("CompositePort") as RcaPort
+	_ok(din != null and din.global_position.distance_to(_anchor_at(tv, "AnalogRGBAnchor")) < 0.0005
+			and din.global_basis.z.dot(-tv.global_basis.z) > 0.999
+			and cvbs != null and cvbs.global_position.distance_to(_anchor_at(tv, "CvbsAnchor") - tv.global_basis.z * 0.007) < 0.0005
+			and (tv.get_node("ScartIn") as Node3D).global_position.distance_to(_anchor_at(tv, "ScartAnchor")) < 0.0005,
+		"monitors/its DIN, CVBS and SCART stand on AnalogRGBAnchor, CvbsAnchor (7 mm proud) and ScartAnchor")
+	var shell := tv.shell() as Cbm1084sShell
+	_ok(shell != null and shell.is_stand_in() and shell.power_button != null and shell.door_hinge != null
+			and shell.knobs.size() == 6 and shell.sliders.has("SignalSwitch") and shell.sliders.has("LcaSwitch")
+			and tv.get_node_or_null("PhonesOut") != null
+			and tv.speaker_l_marker().position.distance_to(tv.speaker_r_marker().position) > 0.3,
+		"monitors/the stand-in has POWER, the door, six knobs, two slides, PHONES and a speaker each side")
+
+	# CABLE 1084: the DB-23 in the Amiga's RGB, the DIN in LIN. RGB.
+	var lead := await _lead(CABLE_1084, Vector3(0.4, 1.4, -0.4))
+	var plug_a := lead.get_node("PlugA0") as RcaPlug
+	var plug_b := lead.get_node("PlugB0") as RcaPlug
+	var disk := sys.get_node_or_null(UnitLeadPort.node_name_for("amiga_disk_plug")) as XRToolsSnapZone
+	_ok(plug_a.is_in_group(out.snap_require) and not plug_b.is_in_group(out.snap_require)
+			and plug_b.is_in_group(din.snap_require) and not plug_a.is_in_group(din.snap_require)
+			and not plug_b.is_in_group((tv.get_node("CompositePort") as RcaPort).snap_require)
+			and (disk == null or not plug_a.is_in_group(disk.snap_require)),
+		"monitors/its DB-23 fits only the RGB port (not DISK DRIVE), its DIN only LIN. RGB")
+	out.pick_up_object(plug_a)
+	din.pick_up_object(plug_b)
+	await _wait(30)
+	_ok(_seated_true(plug_a, out) and _seated_true(plug_b, din),
+		"monitors/both ends seat flush and keyed (+Y along the socket's, +Z into it)")
+	_eq(_filed(tv, sys), RetroTV.Source.RGB_DIN, "monitors/the Amiga is filed on LIN. RGB")
+	var feed: AvSource.Feed = AvSource.resolve(sys, true)
+	_ok(feed.primary_sink() == tv and sys.sends_video_to(tv), "monitors/and its picture reaches the 1084S")
+	# Its sound on a stereo phono lead from AUDIO L / R to the monitor's.
+	var audio := await _lead(STEREO_RCA, Vector3(-0.4, 1.4, -0.4))
+	var outs := {}
+	for p: Node in sys.find_children("*", "RcaPort", true, false):
+		var port := p as RcaPort
+		if port.get_device() == sys and port.direction == RcaPort.Direction.OUT:
+			outs[port.channel] = port
+	if outs.has(RcaPort.Channel.AUDIO_L) and outs.has(RcaPort.Channel.AUDIO_R):
+		(outs[RcaPort.Channel.AUDIO_L] as RcaPort).pick_up_object(audio.get_node("PlugA0"))
+		(tv.get_node("AudioLIn") as RcaPort).pick_up_object(audio.get_node("PlugB0"))
+		(outs[RcaPort.Channel.AUDIO_R] as RcaPort).pick_up_object(audio.get_node("PlugA1"))
+		(tv.get_node("AudioRIn") as RcaPort).pick_up_object(audio.get_node("PlugB1"))
+		await _wait(30)
+	feed = AvSource.resolve(sys, true)
+	_ok(feed.audio_sink == tv and _filed(tv, sys) == RetroTV.Source.RGB_DIN,
+		"monitors/its sound reaches the 1084S on AUDIO L / R; still filed on LIN. RGB", sys.cord_summary() if sys.has_method("cord_summary") else "")
+	# The CVBS / RGB slide and the set's source follow each other.
+	shell.set_door_open(true)
+	var slide := shell.sliders["SignalSwitch"] as VRSlider
+	slide.set_value(1.0)
+	await _wait(2)
+	var on_rgb := tv.current_source
+	slide.set_value(0.0)
+	await _wait(2)
+	var on_cvbs := tv.current_source
+	tv.set_source(RetroTV.Source.RGB_DIN)
+	await _secs(0.4)
+	_ok(on_rgb == RetroTV.Source.RGB_DIN and on_cvbs == RetroTV.Source.COMPOSITE_1 and slide.value > 0.99,
+		"monitors/RGB on the slide shows LIN. RGB, CVBS Composite 1; the set's SOURCE moves the slide", "%d %d %.2f" % [on_rgb, on_cvbs, slide.value])
+
+	# The A520 and the cable share the RGB port.
+	var unit_socket := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) as XRToolsSnapZone
+	_ok(unit_socket != null and not unit_socket.enabled and out.enabled,
+		"monitors/with the cable in RGB the A520's socket is off")
+	out.drop_object()
+	await _wait(5)
+	var free_both := unit_socket != null and unit_socket.enabled and out.enabled
+	var a520 := await _unit("amiga_a520", Vector3(-0.9, 2, 0))
+	if unit_socket != null:
+		unit_socket.pick_up_object(a520)
+		await _wait(10)
+	_ok(free_both and unit_socket != null and unit_socket.enabled and not out.enabled,
+		"monitors/pulled, both take again; with the A520 on RGB the cable's socket is off")
+	await _clear()
+
+	# The 1080: Composite 1 (VIDEO and AUDIO, the group's R tucked) and the DE-9 RGB INPUT.
+	var a1000 := await _spawn("amiga1000_desktop", Vector3(0, 1, 0))
+	var tv80 := await _monitor("cbm_1080", Vector3(0.8, 1, 0))
+	_eq(tv80.available_sources(), [0, 15], "monitors/the 1080 has Composite 1 and RGB INPUT")
+	var de9 := tv80.get_node_or_null("RgbDe9In") as Cbm1080RgbPort
+	var r := tv80.get_node_or_null("AudioRIn") as RcaPort
+	_ok(de9 != null and de9.global_position.distance_to(_anchor_at(tv80, "RGBIAnchor")) < 0.0005
+			and r != null and not r.enabled and not r.visible
+			and tv80.get_node_or_null(ApplianceMains.INLET_NAME) is PowerPort,
+		"monitors/its DE-9 on RGBIAnchor, AUDIO's R jack tucked away, a C14 inlet for a kettle lead")
+	var out80 := a1000.get_node_or_null("AmigaRgbOut") as AmigaRgbPort
+	var lead80 := await _lead(CABLE_1080, Vector3(0.4, 1.4, -0.4))
+	_ok(out80 != null and (lead80.get_node("PlugB0") as RcaPlug).is_in_group(de9.snap_require)
+			and not (lead80.get_node("PlugB0") as RcaPlug).is_in_group(din.snap_require if is_instance_valid(din) else "cbm1084_rgb_plug"),
+		"monitors/the A1000 has the RGB OUT too; the 1080 cable's DE-9 fits RGB INPUT, not a 1084's DIN")
+	if out80 != null:
+		out80.pick_up_object(lead80.get_node("PlugA0"))
+		de9.pick_up_object(lead80.get_node("PlugB0"))
+		await _wait(30)
+	var shell80 := tv80.shell() as Cbm1080Shell
+	shell80.set_door_open(true)
+	(shell80.sliders["VideoMode"] as VRSlider).set_value(1.0)
+	await _wait(2)
+	_ok(_filed(tv80, a1000) == RetroTV.Source.RGB_DE9 and tv80.current_source == RetroTV.Source.RGB_DE9
+			and _seated_true(lead80.get_node("PlugB0"), de9) and shell80.knobs.size() == 7,
+		"monitors/the A1000 on the 1080's RGB INPUT, shown with VIDEO MODE at RGB")
+
+	# A mod dresses a shipped cabinet in place, and is withdrawn.
+	var refused := RetroTV.override_shipped_shell("crt_nope", "res://Scenes/Objects/tv_models/cbm_1080.tscn", "test.mod")
+	var took := RetroTV.override_shipped_shell("cbm_1084s", "res://Scenes/Objects/tv_models/cbm_1080.tscn", "test.mod")
+	var dressed := RetroTV.shell_scene_path("cbm_1084s")
+	RetroTV.drop_mod_shells("test.mod")
+	_ok(not refused.is_empty() and took.is_empty() and dressed.ends_with("cbm_1080.tscn")
+			and RetroTV.shell_scene_path("cbm_1084s").ends_with("cbm_1084s.tscn"),
+		"monitors/a mod's scene stands in for a shipped cabinet until it is withdrawn", "%s / %s / %s" % [refused, took, dressed])
 	await _clear()
 
 

@@ -703,6 +703,15 @@ func svideo_out_jack() -> Dictionary:
 	return {}
 
 
+## Where this shell's analog RGB OUT is, or {} for hardware without one (the default).
+## The svideo_out_jack() form, plus `unit_socket`: the unit socket on the same connector
+## (one or the other; SystemAvPorts.share_socket). SystemAvPorts.build_rgb_out builds an
+## AmigaRgbPort OUT named "AmigaRgbOut" there, on hardware that wears A/V sockets; no
+## jack is drawn (the shell draws its own). The Amiga 500's and 1000's DB-23.
+func rgb_out_jack() -> Dictionary:
+	return {}
+
+
 ## Where this shell's EXT.2 accessory socket is, or {} for hardware without one.
 ## Same form as headphone_jack(). The Game Boy Advance SP's: it has no jack, and
 ## its headphone adapter (PhonesAdapter) plugs in here instead.

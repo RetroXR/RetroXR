@@ -334,6 +334,8 @@ const SEGA32X_CONVERSION_CABLE_SCENE := "res://Scenes/Objects/system_models/gene
 const PS2_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/ps2_av_cable.tscn"
 const DC_AV_CABLE_SCENE      := "res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn"
 const VGA_CABLE_SCENE        := "res://Scenes/Objects/cables/vga_cable.tscn"
+const AMIGA_1084_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1084_cable.tscn"
+const AMIGA_1080_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1080_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
 ## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
 const WII_COMPONENT_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_component_cable.tscn"
@@ -583,6 +585,10 @@ const LEAD_SCENES := {
 	"c64_av_cable": C64_AV_CABLE_SCENE,
 	"c128_av_cable": C128_AV_CABLE_SCENE,
 	"vic20_av_cable": VIC20_AV_CABLE_SCENE,
+	# The Amiga's RGB to Commodore's monitors: CABLE 1084 (DB-23 to a 6-pin DIN) and the
+	# Amiga 1080 cable (DB-23 to a DE-9).
+	"amiga_1084_cable": AMIGA_1084_CABLE_SCENE,
+	"amiga_1080_cable": AMIGA_1080_CABLE_SCENE,
 	"sega32x_conversion_cable": SEGA32X_CONVERSION_CABLE_SCENE,
 	"dc_av_cable": DC_AV_CABLE_SCENE,
 	"ps2_av_cable": PS2_AV_CABLE_SCENE,

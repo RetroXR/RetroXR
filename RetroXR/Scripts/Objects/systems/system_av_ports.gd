@@ -305,6 +305,72 @@ func build_svideo() -> void:
 		"the shell draws it" if jack != null and not jack.visible else "socket drawn"])
 
 
+## The Amiga's RGB socket as a lead socket (AmigaRgbPort, "AmigaRgbOut"), or null. Built
+## by build_rgb_out on a model whose rgb_out_jack() says where.
+var rgb_out: AmigaRgbPort = null
+
+
+## The analog RGB OUT on a model that has one (the Amiga 500's and 1000's DB-23,
+## RetroSystemModel.rgb_out_jack): the Amiga 1080 cable and CABLE 1084 take the picture
+## from it to a Commodore monitor's RGB input; the sound stays on the phonos. The seat's
+## `unit_socket` names the unit that sits on the same connector (the A520, "amiga_rgb"):
+## one or the other, never both (share_socket, once that socket is built).
+func build_rgb_out() -> void:
+	var model := _host.get_model()
+	if model == null or is_instance_valid(rgb_out):
+		return
+	var seat: Dictionary = model.rgb_out_jack()
+	if seat.is_empty():
+		return
+	var scene: PackedScene = load("res://Scenes/Objects/cables/amiga_rgb_port.tscn")
+	if scene == null:
+		push_warning("[RetroSystem] amiga_rgb_port.tscn did not load; no RGB OUT built")
+		return
+	var port := scene.instantiate() as AmigaRgbPort
+	port.name = "AmigaRgbOut"
+	port.direction = RcaPort.Direction.OUT
+	_host.add_child(port)
+	var xf := model.global_transform
+	var n: Vector3 = (xf.basis.orthonormalized()
+		* (seat.get("normal", Vector3.BACK) as Vector3)).normalized()
+	var up_hint: Vector3 = xf.basis.orthonormalized() * (seat.get("up", Vector3.UP) as Vector3)
+	if absf(up_hint.normalized().dot(n)) > 0.99:
+		up_hint = xf.basis.orthonormalized() * Vector3.FORWARD
+	var x := up_hint.cross(n).normalized()
+	var at: Vector3 = xf * (seat.get("position", Vector3.ZERO) as Vector3)
+	port.global_transform = Transform3D(Basis(x, n.cross(x), n), at + n * float(seat.get("proud", 0.0)))
+	port.set_meta(&"unit_socket", str(seat.get("unit_socket", "")))
+	rgb_out = port
+	print("[RetroSystem] %s: RGB OUT built at %s (shared with the %s socket)" % [_host.systemid,
+		port.position, seat.get("unit_socket", "<no unit>")])
+
+
+## One connector, two ways to fill it: a lead socket and a unit's socket at the same
+## place (the Amiga's RGB: CABLE 1084 or the A520). Whichever holds something switches
+## the other off; both empty, both take. Idempotent; called again on every seat and pull.
+static func share_socket(lead_port: XRToolsSnapZone, unit_socket: XRToolsSnapZone) -> void:
+	if lead_port == null or unit_socket == null:
+		return
+	var sync := func(_what: Variant = null) -> void:
+		if not is_instance_valid(lead_port) or not is_instance_valid(unit_socket):
+			return
+		var lead_full := is_instance_valid(lead_port.picked_up_object)
+		var unit_full := is_instance_valid(unit_socket.picked_up_object)
+		var lead_on := not unit_full
+		var unit_on := not lead_full
+		if lead_port.enabled != lead_on or unit_socket.enabled != unit_on:
+			print("[RetroSystem] shared %s / %s: lead %s, unit %s" % [lead_port.name, unit_socket.name,
+				"takes" if lead_on else "off (the unit is on it)", "takes" if unit_on else "off (a lead is in it)"])
+		lead_port.enabled = lead_on
+		unit_socket.enabled = unit_on
+	for zone: XRToolsSnapZone in [lead_port, unit_socket]:
+		if not zone.has_meta(&"shared_socket"):
+			zone.set_meta(&"shared_socket", true)
+			zone.has_picked_up.connect(sync)
+			zone.has_dropped.connect(sync)
+	sync.call()
+
+
 ## Called (through RetroSystem.on_av_topology_changed) by a CompositeCable whenever
 ## a plug is seated or pulled anywhere on it.
 ##

@@ -160,6 +160,11 @@ func _build_unit_sockets(aabb: AABB, span: Vector2) -> void:
 		socket.has_picked_up.connect(_on_expansion_seated)
 		socket.has_dropped.connect(_on_expansion_lifted)
 		_host.get_model().configure_unit_socket(socket_id, socket)
+		# A lead socket on the same connector (the Amiga's RGB: the A520 or a monitor's
+		# cable): one or the other.
+		var lead := _host.get_node_or_null("AmigaRgbOut") as XRToolsSnapZone
+		if lead != null and str(lead.get_meta(&"unit_socket", "")) == socket_id:
+			SystemAvPorts.share_socket(lead, socket)
 		# A NEW socket only: building again after the player took the cover off
 		# must not put a fresh one back. A restore's covers are the save's.
 		if not _host.is_restoring_from_save():

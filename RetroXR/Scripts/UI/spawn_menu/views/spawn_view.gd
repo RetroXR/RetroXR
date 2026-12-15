@@ -5136,6 +5136,8 @@ func _add_tv_spawn_tab(tabs: TabContainer) -> VBoxContainer:
 func _tv_items() -> Array:
 	# "TV" is the RETRO XR set; the original box stays spawnable as "Debug TV" (rooms author it).
 	var items: Array = [["TV", "tv:retroxr_crt"], ["Debug TV", "tv"], ["Plain Monitor", "tv:crt_plain"]]
+	for shell_id: String in RetroTV.SHELL_LABELS:
+		items.append([str(RetroTV.SHELL_LABELS[shell_id]), "tv:" + shell_id])
 	for shell: Dictionary in RetroTV.mod_shells():
 		items.append([str(shell["label"]), "tv:" + str(shell["id"])])
 	return items

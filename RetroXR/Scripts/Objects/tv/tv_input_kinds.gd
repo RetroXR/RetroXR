@@ -134,6 +134,21 @@ const KINDS := {
 			"channel": RcaPort.Channel.VIDEO, "proud": 0.0032, "turn": true}],
 		"panel": [0], "legend": "Jp21", "heading": "RGB IN", "words": false,
 		"extent": Vector2(0.029, 0.012)},
+	# Commodore's analog RGB monitor inputs (2026-12-15), the Amiga's picture by its own
+	# cable: the Amiga 1080's RGB INPUT, a male DE-9, and the 1084S's LIN. RGB, a 6-pin
+	# DIN, key down. Picture only (the sound comes in on the monitor's AUDIO phonos), on
+	# no stock body: only the two monitors' shells declare them. Their plates print
+	# nothing: the monitors' own models print their panels.
+	"rgb_de9": {"code": 11, "legacy": [15], "osd": "RGB", "title": "RGB", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "RgbDe9In", "scene": "res://Scenes/Objects/cables/cbm1080_rgb_port.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
+	"rgb_din6": {"code": 12, "legacy": [16], "osd": "RGB", "title": "RGB", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "RgbDinIn", "scene": "res://Scenes/Objects/cables/cbm1084_rgb_port.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,

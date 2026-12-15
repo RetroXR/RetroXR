@@ -92,8 +92,10 @@ static func is_display_shader(shader: Shader) -> bool:
 ## has: a set declares its inputs (TvInputKinds, RetroTVShell.input_layout) and has
 ## exactly those, and a second of a kind (HDMI 2) gets an id past this enum
 ## (TvInputKinds.id_for). Append only: the ints are on disk and on the wire.
+## RGB_DE9 (15) and RGB_DIN (16), Commodore's analog RGB monitor inputs (the Amiga 1080's
+## and the 1084S's), were appended 2026-12-15.
 enum Source { COMPOSITE_1, COMPOSITE_2, COMPOSITE_3, COMPOSITE_4, TV, RF, VGA, HDMI,
-	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21 }
+	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN }
 
 ## The most composite inputs a set has, phono groups and built-in decks together: the
 ## ids Composite 1-4 own (TvDecks files a deck on the next one past the phono groups).
@@ -103,7 +105,8 @@ const COMPOSITE_INPUTS := 4
 ## (TvInputKinds.osd_name, which also names an HDMI 2); this table stays for the
 ## readers that walk the legacy ids.
 const SOURCE_NAMES := ["COMPOSITE 1", "COMPOSITE 2", "COMPOSITE 3", "COMPOSITE 4",
-	"TV", "RF", "VGA", "HDMI", "S-VIDEO", "COMPONENT", "SCART", "DVI", "DISPLAYPORT", "D-TERMINAL", "RGB21"]
+	"TV", "RF", "VGA", "HDMI", "S-VIDEO", "COMPONENT", "SCART", "DVI", "DISPLAYPORT", "D-TERMINAL", "RGB21",
+	"RGB", "RGB"]
 
 ## The channels an RF modulator can put a console on, and what the set has to be
 ## tuned to for it to appear: 3 and 4 are the slide on the back of an NES, 1 and 2
@@ -136,7 +139,15 @@ var input_layout_override: Array = []
 const _SHELL_SCENES := {
 	"crt_plain":   "res://Scenes/Objects/tv_models/crt_plain.tscn",
 	"retroxr_crt": "res://Scenes/Objects/tv_models/retroxr_crt.tscn",
+	# Commodore's Amiga monitors (2026-12-15), primitive stand-ins at the RetroXR-models
+	# items' sizes (CommodoreMonitorShell); a mod gives either its model in place
+	# (override_shipped_shell). Ids persisted (tv_model), final.
+	"cbm_1080":    "res://Scenes/Objects/tv_models/cbm_1080.tscn",
+	"cbm_1084s":   "res://Scenes/Objects/tv_models/cbm_1084s.tscn",
 }
+
+## The shipped cabinets' labels, for the spawn menu and a set's own menu.
+const SHELL_LABELS := {"cbm_1080": "Amiga 1080 Monitor", "cbm_1084s": "Commodore 1084S Monitor"}
 
 ## One-time aliases for scene records written while the removed imported shells
 ## existed. The old television becomes the stock set; the old VGA monitor becomes
@@ -149,6 +160,10 @@ const _SHELL_SCENES := {
 ## the stock body, the way an unknown model_id falls through to a platform's
 ## default — nothing here needs to know the mod is missing.
 static var _mod_shells: Dictionary = {}
+
+## Shipped cabinets a mod dresses in place: shell_id -> {scene, owner}
+## (ModApi.override_tv_shell). Consulted after _mod_shells and before _SHELL_SCENES.
+static var _shell_overrides: Dictionary = {}
 
 
 ## Returns "" on success.
@@ -165,17 +180,37 @@ static func register_mod_shell(shell_id: String, scene_path: String, label: Stri
 	return ""
 
 
+## Returns "" on success. A shipped cabinet only, one mod at a time.
+static func override_shipped_shell(shell_id: String, scene_path: String, owner_id: String) -> String:
+	if not _SHELL_SCENES.has(shell_id):
+		return "'%s' is not a shipped cabinet" % shell_id
+	if _shell_overrides.has(shell_id) and str(_shell_overrides[shell_id].get("owner", "")) != owner_id:
+		return "'%s' is already dressed by mod '%s'" % [shell_id, _shell_overrides[shell_id].get("owner", "?")]
+	if not ResourceLoader.exists(scene_path):
+		return "scene does not exist: %s" % scene_path
+	_shell_overrides[shell_id] = {"scene": scene_path, "owner": owner_id}
+	print("[TV] cabinet %s wears %s (mod %s)" % [shell_id, scene_path, owner_id])
+	return ""
+
+
 static func _mod_shell_path(shell_id: String) -> String:
 	return str((_mod_shells.get(shell_id, {}) as Dictionary).get("scene", ""))
 
 
-## The scene a cabinet id wears: a mod's first, then a shipped one, "" for neither.
-## TvFit.load_shell builds the shell from it.
+## The scene a cabinet id wears: a mod's first, then a mod's dressing of a shipped one,
+## then the shipped one, "" for none. TvFit.load_shell builds the shell from it.
 static func shell_scene_path(shell_id: String) -> String:
 	var path := _mod_shell_path(shell_id)
 	if path.is_empty():
+		path = str((_shell_overrides.get(shell_id, {}) as Dictionary).get("scene", ""))
+	if path.is_empty():
 		path = str(_SHELL_SCENES.get(shell_id, ""))
 	return path
+
+
+## The mod dressing a shipped cabinet, or "".
+static func shell_override_owner(shell_id: String) -> String:
+	return str((_shell_overrides.get(shell_id, {}) as Dictionary).get("owner", ""))
 
 
 ## Every mod cabinet, as {id, label}, for the spawn menu.
@@ -190,6 +225,10 @@ static func drop_mod_shells(owner_id: String) -> void:
 	for shell_id: String in _mod_shells.keys():
 		if _mod_shells[shell_id].get("owner", "") == owner_id:
 			_mod_shells.erase(shell_id)
+	for shell_id: String in _shell_overrides.keys():
+		if _shell_overrides[shell_id].get("owner", "") == owner_id:
+			_shell_overrides.erase(shell_id)
+			print("[TV] cabinet %s is the stand-in again (mod %s withdrawn)" % [shell_id, owner_id])
 
 
 
@@ -562,7 +601,9 @@ func power_input() -> PowerInput:
 ## System tab's Show Power Cord, and a peer's EV_MAINS_CORD_HIDDEN.
 ## The Plain Monitor (a computer monitor, `crt_plain`), as opposed to a television.
 func is_monitor() -> bool:
-	return tv_model == "crt_plain" or tv_model == "crt_monitor"
+	# The Amiga 1080 takes a kettle lead in its C14 too (the cabinet's PowerCordExit is
+	# the inlet's place); the 1084S has a cord of its own.
+	return tv_model == "crt_plain" or tv_model == "crt_monitor" or tv_model == "cbm_1080"
 
 
 func set_mains_cord_hidden(on: bool) -> void:

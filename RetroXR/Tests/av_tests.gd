@@ -175,6 +175,7 @@ func _run() -> void:
 		["routing/an RGB21 lead is its own connector, filed on RGB21 as RGB with its sound", _r_jp21],
 		["routing/a tower on DVI and on DisplayPort: picture, and sound on DisplayPort only", _r_dvi_displayport],
 		["keys/a keyed plug seats the right way up in its socket", _k_keyed_plugs],
+		["display/the Commodore monitors' RGB inputs: theirs alone, drawn as RGB", _d_commodore_rgb],
 		["routing/DVI, HDMI and DisplayPort variants: what fits what, and where it lands", _r_variants],
 		["routing/USB leads: each end fits its own socket only, and seats right way up", _r_usb],
 		["optical/the TOSLINK connector is registered, with the game's lead for it", _t_registered],
@@ -1232,6 +1233,44 @@ func _k_keyed_plugs() -> void:
 		await _wait(4)
 	# Not VGA: its jack mesh is authored wide edge DOWN to key against the about-X turn its
 	# plug keeps (DevTools/gen/gen_vga.gd), so frames disagree by design and the D keys.
+
+
+## The Amiga 1080's DE-9 and the 1084S's DIN are inputs of those two cabinets only (the
+## stock body has neither), each drawn as RGB; the 1084S's CVBS as composite.
+func _d_commodore_rgb() -> void:
+	var stock := _tv()
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.tv_model = "cbm_1084s"
+	tv.freeze = true
+	tv.position = Vector3(_spawned.size() * 3.0, 1, 0)
+	add_child(tv)
+	_spawned.append(tv)
+	var tv80 := TV_SCENE.instantiate() as RetroTV
+	tv80.tv_model = "cbm_1080"
+	tv80.freeze = true
+	tv80.position = Vector3(_spawned.size() * 3.0, 1, 0)
+	add_child(tv80)
+	_spawned.append(tv80)
+	await _wait(30)
+	_ok(not stock.panel().has_input(RetroTV.Source.RGB_DE9) and not stock.panel().has_input(RetroTV.Source.RGB_DIN)
+			and stock.get_node_or_null("RgbDinIn") == null,
+		"the stock set has no Commodore RGB input")
+	_ok(tv.panel().video_port(RetroTV.Source.RGB_DIN) is Cbm1084RgbPort
+			and tv80.panel().video_port(RetroTV.Source.RGB_DE9) is Cbm1080RgbPort
+			and not tv.panel().has_input(RetroTV.Source.RGB_DE9),
+		"the 1084S's LIN. RGB and the 1080's RGB INPUT are their own sockets")
+	var src := StubSource.new()
+	src.texture = ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8))
+	await _seat_stub(tv, RetroTV.Source.RGB_DIN, src)
+	_check_eq(tv.current_source, RetroTV.Source.RGB_DIN, "the 1084S sits on LIN. RGB")
+	_check_eq(tv.display().signal_kind(), TvSignal.Kind.RGB, "drawn as RGB")
+	tv.panel()._connected_systems[RetroTV.Source.RGB_DIN] = null
+	await _seat_stub(tv, RetroTV.Source.COMPOSITE_1, src)
+	_check_eq(tv.display().signal_kind(), TvSignal.Kind.COMPOSITE, "and on CVBS as composite")
+	var src80 := StubSource.new()
+	src80.texture = src.texture
+	await _seat_stub(tv80, RetroTV.Source.RGB_DE9, src80)
+	_check_eq(tv80.display().signal_kind(), TvSignal.Kind.RGB, "the 1080 on RGB INPUT drawn as RGB")
 
 
 func _r_dterminal() -> void:
@@ -4348,6 +4387,8 @@ func _d_legacy_tv_source() -> void:
 	_check_eq(int(RetroTV.Source.DISPLAYPORT), 12, "and DisplayPort after it")
 	_check_eq(int(RetroTV.Source.DTERMINAL), 13, "and D-Terminal")
 	_check_eq(int(RetroTV.Source.JP21), 14, "and RGB21")
+	_check_eq(int(RetroTV.Source.RGB_DE9), 15, "and the Amiga 1080's RGB INPUT")
+	_check_eq(int(RetroTV.Source.RGB_DIN), 16, "and the 1084's LIN. RGB")
 	_check_eq(int(RcaPort.Channel.VIDEO_PB), 9, "Pb is appended to the channels")
 	_check_eq(int(RcaPort.Channel.VIDEO_PR), 10, "and Pr after it")
 

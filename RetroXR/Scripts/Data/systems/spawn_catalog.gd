@@ -350,6 +350,8 @@ const _PERIPHERALS: Dictionary = {
 	],
 	"commodore_c128": [
 		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
+		# The 1084S took the 128's composite on its CVBS and AUDIO jacks (the A/V Cable).
+		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
 	],
 	# The Amiga's tank mice (AmigaMouse), one per machine's edition, for a CONTROL PORT;
 	# its 1010 drive, A501 RAM card and A520 modulator (ExpansionCatalog rows) and the A500's
@@ -357,6 +359,14 @@ const _PERIPHERALS: Dictionary = {
 	"amiga": [
 		{"kind": "peripheral", "label": "Amiga 500 Mouse", "spawn": "amiga500_mouse"},
 		{"kind": "peripheral", "label": "Amiga 1000 Mouse", "spawn": "amiga1000_mouse"},
+		# Commodore's monitors for it (CommodoreMonitorShell), each with the cable from the
+		# computer's RGB port to its analog RGB input, and the phono lead the sound takes
+		# from AUDIO L / R (2026-12-15).
+		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
+		{"kind": "peripheral", "label": "CABLE 1084 (6 TO 23)", "spawn": "amiga_1084_cable"},
+		{"kind": "peripheral", "label": "Amiga 1080 Monitor", "spawn": "tv:cbm_1080"},
+		{"kind": "peripheral", "label": "Amiga 1080 Cable", "spawn": "amiga_1080_cable"},
+		{"kind": "peripheral", "label": "Stereo RCA Cable", "spawn": "stereo_rca_cable"},
 	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},

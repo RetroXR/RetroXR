@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/cbm_1080_shell.gd" id="1_shell"]
+
+; The Commodore Amiga 1080 monitor (RetroXR-models commodore/c128/monitor-1902, model a1080), the
+; primitive stand-in (Cbm1080Shell builds it, in the GLB's frame and names). A mod gives it its
+; model by a scene of this script with model_levels set (ModApi.override_tv_shell "cbm_1080").
+; 360 x 327.5 x 376 mm; the set prints no legends and has no bezel button row.
+[node name="Amiga1080" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.36, 0.3275, 0.3776)
+show_button_row = false
+has_aerial = false
+print_legends = false

@@ -7,6 +7,13 @@
 ##   "$godot" --path RetroXR --resolution 1600x900 --position 20,20 \
 ##       res://DevTools/models/amiga_probe.tscn -- --no-mods --out=<folder>
 ##
+## `-- --monitors` stages each computer on its own monitor instead (2026-12-15): the A500
+## on a Commodore 1084S by CABLE 1084 (6 TO 23) and a stereo phono lead, the A1000 under
+## an Amiga 1080 on the Amiga 1080 cable and one phono cord, each set switched to its RGB
+## input and checked to have the computer filed there (amigap_mon_*.png). No core runs:
+## once the routing is checked, each set's RGB input is handed a test card (StubFeed) so
+## the glass shows a picture; that card is the probe's, not the computer's.
+##
 ## Prints [amigap] PASS/FAIL lines, then amigap_*.png. Compare with RetroXR-models'
 ## commodore/amiga500/console/review, amiga1000/console/review, amiga/floppy-drive,
 ## amiga500/a520 and amiga500/a501 review renders.
@@ -23,6 +30,18 @@ var _failures: Array[String] = []
 var _cam: Camera3D = null
 var _floor_mesh: MeshInstance3D = null
 var _out := ""
+var _monitors := false
+
+
+## A picture for a set's input, in place of a core's: the test card (see the header).
+class StubFeed extends Node3D:
+	var texture: Texture2D = null
+
+	func sends_video_to(_tv: Node) -> bool:
+		return true
+
+	func get_video_texture() -> Texture2D:
+		return texture
 
 
 func _ok(cond: bool, msg: String) -> void:
@@ -47,10 +66,16 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.substr(6)
+		elif a == "--monitors":
+			_monitors = true
 	await _frames(5)
 	for o in LoadingOverlay.owners():
 		LoadingOverlay.end(o)
 	_stage()
+	if _monitors:
+		await _monitor_scene()
+		_finish()
+		return
 
 	var a500 := await _system("amiga500_wedge", Vector3.ZERO)
 	var a1000 := await _system("amiga1000_desktop", A1000_AT)
@@ -290,6 +315,139 @@ func _stills() -> void:
 	await _shoot("a1000_back", k + Vector3(-0.10, 0.35, -0.85), k + Vector3(0.0, 0.06, -0.10), 42.0)
 	await _shoot("a1000_keyboard", k + Vector3(0.0, 0.40, 0.75), k + Vector3(0.0, 0.02, 0.36), 38.0)
 	await _shoot("mice", Vector3(0.36, 0.22, 0.42), Vector3(0.36, 0.02, 0.18), 38.0)
+
+
+# ── --monitors ───────────────────────────────────────────────────────────────
+
+const TV_SCENE := "res://Scenes/Objects/tv.tscn"
+const C1084_AT := Vector3(0.0, 0.153, -0.62)
+
+
+func _monitor(shell: String, at: Vector3) -> RetroTV:
+	var tv := (load(TV_SCENE) as PackedScene).instantiate() as RetroTV
+	tv.tv_model = shell
+	tv.freeze = true
+	tv.position = at
+	add_child(tv)
+	tv.add_to_group("spawned")
+	await _frames(30)
+	return tv
+
+
+func _lead(path: String, at: Vector3) -> Node3D:
+	var lead := (load(path) as PackedScene).instantiate() as Node3D
+	lead.position = at
+	add_child(lead)
+	lead.add_to_group("spawned")
+	await _frames(10)
+	return lead
+
+
+func _out_port(sys: RetroSystem, channel: int) -> RcaPort:
+	for p: Node in sys.find_children("*", "RcaPort", true, false):
+		var port := p as RcaPort
+		if port.get_device() == sys and port.direction == RcaPort.Direction.OUT \
+				and port.channel == channel and port.connector == Connectors.PHONO:
+			return port
+	return null
+
+
+func _filed(tv: RetroTV, dev: Node3D) -> int:
+	for i in (tv.panel()._connected_systems as Array).size():
+		if tv.panel()._connected_systems[i] == dev:
+			return i
+	return -1
+
+
+## The test card: colour bars over Workbench blue with a white window, 320 x 256.
+func _test_card() -> Texture2D:
+	var img := Image.create(320, 256, false, Image.FORMAT_RGBA8)
+	img.fill(Color8(0, 85, 170))
+	var bars := [Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA, Color.RED, Color.BLUE, Color.BLACK]
+	for i in bars.size():
+		img.fill_rect(Rect2i(i * 40, 0, 40, 110), bars[i])
+	img.fill_rect(Rect2i(90, 140, 140, 80), Color.WHITE)
+	img.fill_rect(Rect2i(100, 150, 120, 60), Color8(255, 136, 0))
+	return ImageTexture.create_from_image(img)
+
+
+func _monitor_scene() -> void:
+	var a500 := await _system("amiga500_wedge", Vector3.ZERO)
+	var a1000 := await _system("amiga1000_desktop", A1000_AT)
+	var c1084 := await _monitor("cbm_1084s", C1084_AT)
+	var a1080 := await _monitor("cbm_1080", A1000_AT + Vector3(0.0, 0.108 + 0.16375, -0.02))
+	# The A500 and its 1084S: CABLE 1084 from RGB to LIN. RGB, the stereo lead from AUDIO
+	# L / R to the monitor's.
+	var out500 := a500.get_node_or_null("AmigaRgbOut") as AmigaRgbPort
+	var din := c1084.get_node_or_null("RgbDinIn") as XRToolsSnapZone
+	var cable := await _lead("res://Scenes/Objects/cables/amiga_1084_cable.tscn", Vector3(-0.1, 0.1, -0.4))
+	if out500 != null and din != null:
+		out500.pick_up_object(cable.get_node("PlugA0"))
+		din.pick_up_object(cable.get_node("PlugB0"))
+	var sound := await _lead("res://Scenes/Objects/cables/stereo_rca_cable.tscn", Vector3(0.0, 0.1, -0.4))
+	var l500 := _out_port(a500, RcaPort.Channel.AUDIO_L)
+	var r500 := _out_port(a500, RcaPort.Channel.AUDIO_R)
+	if l500 != null and r500 != null:
+		l500.pick_up_object(sound.get_node("PlugA0"))
+		(c1084.get_node("AudioLIn") as RcaPort).pick_up_object(sound.get_node("PlugB0"))
+		r500.pick_up_object(sound.get_node("PlugA1"))
+		(c1084.get_node("AudioRIn") as RcaPort).pick_up_object(sound.get_node("PlugB1"))
+	# The A1000 and its 1080: the Amiga 1080 cable from RGB to RGB INPUT, one phono cord from
+	# AUDIO L to the monitor's AUDIO (the other cord lies loose: the 1080 is mono).
+	var out1000 := a1000.get_node_or_null("AmigaRgbOut") as AmigaRgbPort
+	var de9 := a1080.get_node_or_null("RgbDe9In") as XRToolsSnapZone
+	var cable80 := await _lead("res://Scenes/Objects/cables/amiga_1080_cable.tscn", A1000_AT + Vector3(0.0, 0.12, -0.35))
+	if out1000 != null and de9 != null:
+		out1000.pick_up_object(cable80.get_node("PlugA0"))
+		de9.pick_up_object(cable80.get_node("PlugB0"))
+	var sound80 := await _lead("res://Scenes/Objects/cables/stereo_rca_cable.tscn", A1000_AT + Vector3(0.1, 0.12, -0.35))
+	var l1000 := _out_port(a1000, RcaPort.Channel.AUDIO_L)
+	if l1000 != null:
+		l1000.pick_up_object(sound80.get_node("PlugA0"))
+		(a1080.get_node("AudioLIn") as RcaPort).pick_up_object(sound80.get_node("PlugB0"))
+	await _frames(60)
+	_ok(_filed(c1084, a500) == RetroTV.Source.RGB_DIN, "the A500 is filed on the 1084S's LIN. RGB")
+	_ok(_filed(a1080, a1000) == RetroTV.Source.RGB_DE9, "the A1000 is filed on the 1080's RGB INPUT")
+	_ok(AvSource.resolve(a500, true).audio_sink == c1084, "the A500's sound reaches the 1084S")
+	# Each set on: its RGB slide moved (the door opened for it, then shut again for the 1084S).
+	var s84 := c1084.shell() as Cbm1084sShell
+	var s80 := a1080.shell() as Cbm1080Shell
+	for pair: Array in [[s84, "SignalSwitch"], [s80, "VideoMode"]]:
+		var shell := pair[0] as CommodoreMonitorShell
+		shell.set_door_open(true)
+		(shell.sliders[pair[1]] as VRSlider).set_value(1.0)
+	await _frames(5)
+	_ok(c1084.current_source == RetroTV.Source.RGB_DIN and a1080.current_source == RetroTV.Source.RGB_DE9,
+		"each set's RGB slide puts it on its RGB input")
+	s84.set_door_open(false)
+	for tv: RetroTV in [c1084, a1080]:
+		tv.set_power(true)
+	# The test card on each RGB input (no core runs).
+	var card := _test_card()
+	for row: Array in [[c1084, RetroTV.Source.RGB_DIN], [a1080, RetroTV.Source.RGB_DE9]]:
+		var feed := StubFeed.new()
+		feed.texture = card
+		add_child(feed)
+		var tv := row[0] as RetroTV
+		tv.panel()._connected_systems[int(row[1])] = feed
+		tv.set_source(int(row[1]) as RetroTV.Source)
+		tv.display().refresh_signal()
+	await _wait(1.5)
+	var c := C1084_AT
+	var k := A1000_AT
+	await _shoot("mon_both", Vector3(0.45, 0.9, 1.6), Vector3(0.45, 0.15, -0.25), 45.0)
+	await _shoot("mon_1084s_front", Vector3(0.0, 0.35, 0.55), c + Vector3(0.0, 0.0, 0.1), 42.0)
+	await _shoot("mon_1084s_three_quarter", c + Vector3(0.55, 0.25, 0.75), c, 40.0)
+	await _shoot("mon_1084s_back", c + Vector3(-0.25, 0.20, -0.75), c + Vector3(0.0, -0.10, -0.16), 38.0)
+	await _shoot("mon_1084s_jacks", c + Vector3(-0.05, -0.05, -0.42), c + Vector3(0.03, -0.12, -0.16), 36.0)
+	await _shoot("mon_a500_rgb", Vector3(-0.30, 0.12, -0.42), Vector3(-0.17, 0.02, -0.16), 34.0)
+	s84.set_door_open(true)
+	await _shoot("mon_1084s_door_open", c + Vector3(0.10, -0.02, 0.48), c + Vector3(0.03, -0.13, 0.19), 34.0)
+	await _shoot("mon_1080_front", k + Vector3(0.0, 0.35, 0.85), k + Vector3(0.0, 0.25, 0.0), 40.0)
+	await _shoot("mon_1080_three_quarter", k + Vector3(0.65, 0.45, 0.75), k + Vector3(0.0, 0.22, 0.0), 40.0)
+	await _shoot("mon_1080_back", k + Vector3(-0.30, 0.40, -0.75), k + Vector3(0.0, 0.15, -0.15), 38.0)
+	await _shoot("mon_1080_jacks", k + Vector3(0.10, 0.20, -0.45), k + Vector3(0.02, 0.15, -0.12), 34.0)
+	await _shoot("mon_1080_door_open", k + Vector3(-0.05, 0.16, 0.50), k + Vector3(-0.04, 0.13, 0.18), 36.0)
 
 
 func _finish() -> void:

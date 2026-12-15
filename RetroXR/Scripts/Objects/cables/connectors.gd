@@ -53,6 +53,14 @@ const LABELS := {
 	"amiga500_power_plug": "an Amiga 500 power plug (square 5-pin DIN)",
 	"amiga_disk_plug": "an Amiga disk drive plug (DB-23)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
+	# The Amiga's analog RGB to Commodore's monitors (2026-12-15): the computer end of
+	# both cables (a female DB-23 on the RGB port, the A520's socket: one or the other),
+	# the Amiga 1080's DE-9 RGB INPUT and the 1084's 6-pin DIN LIN. RGB. Each its own,
+	# though the DB-23 is the disk drive's shell: another pinout, and the drive's lead
+	# must never seat in RGB.
+	"amiga_rgb_plug": "an Amiga RGB plug (DB-23)",
+	"cbm1080_rgb_plug": "an Amiga 1080 RGB plug (DE-9)",
+	"cbm1084_rgb_plug": "a 1084 RGB plug (6-pin DIN)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
