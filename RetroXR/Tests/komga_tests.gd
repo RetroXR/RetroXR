@@ -619,9 +619,7 @@ func _stream() -> void:
 	book.queue_free()
 	srv.stop()
 	_restore_file(path, saved)
-	for f: String in DirAccess.get_files_at(cache_dir):
-		DirAccess.remove_absolute(cache_dir.path_join(f))
-	DirAccess.remove_absolute(cache_dir)
+	_remove_cache_dir(cache_dir)
 
 	# A path no server owns fails to open, in words, not by crashing.
 	var stray := (load("res://Scenes/Objects/media/pdf_book.tscn") as PackedScene).instantiate() as PDFBook
@@ -640,6 +638,10 @@ func _remote() -> void:
 
 ## A scratch folder and what is in it.
 func _rm_dir(path: String) -> void:
+	# Recursive: an empty or res:// path would be the project folder (see _remove_cache_dir).
+	if not path.begins_with("user://") or path.length() <= "user://".length():
+		print("[komga_tests] not removing '%s': not under user://" % path)
+		return
 	if not DirAccess.dir_exists_absolute(path):
 		return
 	for sub in DirAccess.get_directories_at(path):
@@ -647,3 +649,16 @@ func _rm_dir(path: String) -> void:
 	for f in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(f))
 	DirAccess.remove_absolute(path)
+
+
+## A book's page cache, and nothing else. A book that had not loaded yet has no
+## `_cache_dir` (""), and get_files_at("") lists the WORKING directory: the project
+## folder, whose project.godot, export presets and action map a cleanup without this
+## deleted (seen in progress_sync_tests, which had the same loop).
+func _remove_cache_dir(dir: String) -> void:
+	if not dir.begins_with("user://pdf_cache/") or dir.length() <= "user://pdf_cache/".length():
+		print("[komga_tests] not removing '%s': not a book's page cache" % dir)
+		return
+	for f: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)

@@ -617,9 +617,7 @@ func _stream() -> void:
 	book.queue_free()
 	srv.stop()
 	_restore_file(path, saved)
-	for f: String in DirAccess.get_files_at(cache_dir):
-		DirAccess.remove_absolute(cache_dir.path_join(f))
-	DirAccess.remove_absolute(cache_dir)
+	_remove_cache_dir(cache_dir)
 
 
 ## A username and password are sent once to /api/Account/login, and only the Auth
@@ -819,3 +817,16 @@ class MultiServer extends RefCounted:
 				peer.put_data(reply.to_utf8_buffer())
 			OS.delay_msec(20)
 			peer.disconnect_from_host()
+
+
+## A book's page cache, and nothing else. A book that had not loaded yet has no
+## `_cache_dir` (""), and get_files_at("") lists the WORKING directory: the project
+## folder, whose project.godot, export presets and action map a cleanup without this
+## deleted (seen in progress_sync_tests, which had the same loop).
+func _remove_cache_dir(dir: String) -> void:
+	if not dir.begins_with("user://pdf_cache/") or dir.length() <= "user://pdf_cache/".length():
+		print("[kavita_tests] not removing '%s': not a book's page cache" % dir)
+		return
+	for f: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
