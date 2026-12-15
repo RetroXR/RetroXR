@@ -485,11 +485,7 @@ func has_drive(kind: String) -> bool:
 
 ## A floppy drive of this kind anywhere in the case: its own bay or the spare one (a disk goes in whichever it is seated in).
 func _has_floppy(kind: String) -> bool:
-	if drive_part(kind) != null:
-		return true
-	var extra := seat(EXTRA_SEAT)
-	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
-	return part != null and part.kind() == kind
+	return _floppy_of_kind(kind) != null
 
 
 ## The case is dumb: the floppy drives bring their own face and controls (PcPart / PcPartLook), so the shell's floppy faces, levers and
@@ -910,6 +906,10 @@ func _pop_of(is_525: bool) -> float:
 ## decides nothing about it; a drive is where it is seated.
 func floppy_drive() -> PcPart:
 	var kind := "floppy525" if MediaDimensions.uses_floppy_525(_host_systemid()) else "floppy35"
+	return _floppy_of_kind(kind)
+
+
+func _floppy_of_kind(kind: String) -> PcPart:
 	var main := drive_part(kind)
 	if main != null:
 		return main
@@ -1130,7 +1130,11 @@ var _post_seek: SceneTreeTimer
 
 func _seek_floppy() -> void:
 	_post_seek = null
-	_sfx().play(PcSfxBank.FLOPPY)
+	var drive := floppy_drive()
+	if drive == null:
+		drive = _floppy_of_kind("floppy35") if _has_floppy("floppy35") else _floppy_of_kind("floppy525")
+	if drive != null:
+		_sfx().calibrate_floppy(drive.find_child("Led", true, false) as MeshInstance3D)
 
 
 func drive_read(kind: StringName) -> void:

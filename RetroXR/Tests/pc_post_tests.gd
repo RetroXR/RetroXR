@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 155
+const EXPECTED_CASES := 159
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -290,6 +290,16 @@ func _group_sound() -> void:
 	_eq(_playing(PcSfx.of(model)), 1, "read/power off stops all drive voices")
 	_eq(model._post_seek, null, "sound/power off cancels the pending seek")
 	_ok(not PcSfx.of(model).fan_running(), "sound/and stops when it is off")
+	model._seek_floppy()
+	var seek := PcSfx.of(model)._drives[&"floppy"] as PcSfx.DriveVoice
+	var lens := seek.lamp.material_override as StandardMaterial3D
+	_ok(lens.emission_enabled and seek.stream == PcSfxBank.stream(PcSfxBank.FLOPPY), "POST/floppy lamp lights with the calibration sound")
+	seek._process(0.09)
+	_ok(not lens.emission_enabled, "POST/floppy lamp blinks off")
+	seek._process(0.09)
+	_ok(lens.emission_enabled, "POST/floppy lamp blinks back on")
+	await get_tree().create_timer(seek.stream.get_length() + 0.25).timeout
+	_ok(not lens.emission_enabled and not seek.playing and not seek.tail.playing, "POST/calibration ends dark without a read outro")
 	var kb := (load("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as PackedScene).instantiate() as RetroKeyboard
 	add_child(kb)
 	_spawned.append(kb)
