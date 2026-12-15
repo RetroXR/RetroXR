@@ -265,6 +265,43 @@ true only while both cores are on the bus. The Game Boy Color in RetroXR-models
 OVER the window (`material_overlay`) because its own paint code owns the window's
 material.
 
+**Replacing ONE stand-in of a platform with several.** A model row of yours may name
+`"replaces": "<shipped model id>"`. It then takes the place of that stand-in only: the
+Amiga has two (`amiga500_wedge`, the default, and `amiga1000_desktop`), and a row for
+`xenu.amiga500` with `"replaces": "amiga500_wedge"` leaves the A1000's stand-in offered
+beside it. A row with no `replaces` hides every stand-in of its platform, as before. The
+id must be a shipped model's, or the row is refused (`SystemModelRegistry.validate_row`).
+
+**The Amiga models' contract** (for `xenu.amiga500` / `xenu.amiga1000`). The shipped
+primitives (`Scripts/Objects/system_models/amiga500_wedge_model.gd`,
+`amiga1000_desktop_model.gd`) are built in RetroXR-models' GLB frame (meters, Y up from the
+table, +Z the front, the plan's middle at x 0) and carry the GLB's empties BY NAME, so a
+model scene with the same empties seats everything with no number restated:
+
+- A500: `ControlPort1Anchor`, `ControlPort2Anchor` (DE-9, plugs in along +Z),
+  `AudioRightAnchor`, `AudioLeftAnchor`, `VideoAnchor`, `DiskDriveAnchor` (the 1010's
+  DB-23), `SerialAnchor`, `ParallelAnchor`, `PowerAnchor` (the square DIN), `RGBAnchor`
+  (the A520's seat), `ExpansionPortAnchor`, `A501Seat` (the trapdoor card's seat),
+  `EjectButtonPivot`, `TrapdoorPivot`, `ExpansionCoverPivot`, `FloppySeat` (a disk in along
+  -X, label up, 24 mm left out: the GLB's `DiskAnchor` is all the way in); the lamps
+  `PowerLed` and `DriveLed`; each key's cap `Key_<name>` on the empty `Key_<name>Pivot` at
+  the middle of its top, pressed along the pivot's -Y (`keymap.json`'s names).
+- A1000: `ControlPort1Anchor`, `ControlPort2Anchor`, `ExpansionAnchor`,
+  `MemoryExpansionAnchor`, `DiskAnchor`, `KeyboardGarageAnchor`, `KeyboardAnchor` (KYBD,
+  the keyboard's 4P4C, on the BACK as the model's README has it), `ParallelAnchor`,
+  `DiskDriveAnchor`, `SerialAnchor`, `AudioRightAnchor`, `AudioLeftAnchor`, `RGBAnchor`,
+  `TVModAnchor`, `VideoAnchor`, `PowerAnchor` (the C14), `PowerSwitchPivot`, `EjectPivot`,
+  `MemoryCoverPivot`, `ExpansionCoverPivot`, `FloppySeat`.
+- The units' built bodies (`Scripts/Objects/systems/unit_bodies/`) name what a unit shell
+  of yours must carry: the 1010 `DiskAnchor`, `EjectPivot`/`EjectButton`, `BusyLED`,
+  `PassThroughAnchor`, `CordExit`; the A501 `ConnectorAnchor`; the A520 `RGBAnchor`,
+  `SwitchPivot`/`Switch`, `AudioInAnchor`, `VideoOutAnchor`, `RFOutAnchor`; the A1000
+  keyboard `KeyboardJackAnchor` (its cord), `BadgeAnchor`, `LegLeftPivot`/`LegRightPivot`,
+  and a cap `Key_<n>` under each `Key_<n>Pivot` (pressed along the pivot's -Y). A
+  `keyboard` row's caps are found BY NAME in whatever shell the unit wears (`UnitKeyboard`),
+  so a model's own caps are pressed and typed with; legends and the CAPS LOCK lamp are drawn
+  only on the built body.
+
 ### Arcade cabinets
 
 Every MAME and FinalBurn Neo core plays in one **Morphing Arcade Cabinet** (`arcade_cabinet_generic`), and a

@@ -820,3 +820,50 @@ a mod's shell paints its own. The 64DD's development unit (the lip round its slo
 2021 photographs of a new-in-box kit) is the `nintendo_64dd` row's `dev` variant; its old row
 `nintendo_64dd_dev` stays for saved rooms, `unlisted` (on no card). xenu.n64dd 0.2.0 dresses
 both and paints `DD_Fascia` blue. `expansion_tests disk/`.
+
+## The Amiga 500 and 1000 and their units (2026-12-14)
+
+systemid `amiga` (unchanged; PUAE, `puae`/`puae2021`). Two primitives, each a
+`RetroSystemModel` built in code from RetroXR-models' measured anchors (commit 99a527715):
+`amiga500_wedge` (`RetroSystemModelAmiga500`, the default) and `amiga1000_desktop`
+(`RetroSystemModelAmiga1000`). Both rows `yields`; the ids are persisted. The Amiga was a
+`_COMPUTER_PLATFORMS` tower machine before: `RETIRED_ON` keeps `pc_tower` loadable for
+it. A mod row may say which stand-in it `replaces` (`SystemModelRegistry`): `xenu.amiga500`
+naming `amiga500_wedge` leaves the A1000 offered; a mod row with no `replaces` hides every
+yielding row of its platform, as before (`mod_tests registry/`).
+
+**Emulated machine.** `ForcedCoreOptions.puae_machine` pins `puae_model`: the A500 is
+`A500OG` (Kickstart 1.3, 512K chip) bare and `A500` with the A501 in its trapdoor
+(`puae_bogomem_size` 2 = 0.5M slow RAM; read at load, so seating it asks for a power
+cycle). **PUAE has no A1000 preset**: the A1000 runs as `A500OG` (same OCS chipset and
+512K; no WCS/Kickstart-disk boot), which is a stand-in, not the machine. `puae_floppy_multidrive`
+is `enabled` only while a 1010 is on DISK DRIVE. BiosBoot row `puae/amiga` (`kick34005.A500`
+or `amiga-os-130.rom`, no-content start) is UNMEASURED: no Kickstart was on the build machine.
+
+**Ports.** The joystick map is PUAE's (libretro port 0 is Amiga port 2, the joystick port),
+so `joypad_libretro_port` gives socket 0 -> 1, socket 1 -> 0; a mouse is read from libretro
+port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
+`puae_physicalmouse` `double` (`RetroSystem.refresh_amiga_mouse_option`). The tank mouse
+(`AmigaMouse`, editions `amiga500` and `amiga1000`) is a C1351 subclass on DE-9.
+
+**Units.**
+- `amiga_1010` (MOUNT_LEAD, `amiga_disk_plug`, DB-23 into DISK DRIVE, 1.0 m): DF1. Its BOOT
+  row sets `drive_list`: `ExpansionLaunch.write_drive_list` writes `user://drive_lists/<stem> (MD).m3u`
+  (DF0 the computer's disk, DF1 the 1010's); PUAE puts each "(MD)" entry in its own drive. A
+  disk changed in a powered 1010 waits for the next power-on (PUAE's disk control is DF0's).
+  `access_led` 4 is PUAE's DF1 LED. Its pass-through socket is drawn, not wired.
+- `amiga_a501` (MOUNT_ABOVE, socket `amiga_trapdoor` = `AmigaTrapdoorSocket`): seats lid
+  down under the case; a fresh A500 has the trapdoor cover on (`PortCover`).
+- `amiga_a520` (MOUNT_ABOVE, socket `amiga_rgb`): its composite VIDEO OUT is a `dock_av`
+  socket with **`dock_av_adds`**: an output ADDED to the computer's, not one that supersedes its
+  own (`ExpansionDockAv.adds`). RF OUT, AUDIO IN and the channel switch are drawn only.
+- `amiga1000_keyboard` (MOUNT_LEAD, `amiga1000_keyboard_plug`, 4P4C into KYBD, 1.2 m drawn
+  straight): its keys are a **`UnitKeyboard`** built from the row's `keyboard` ("amiga1000"):
+  a `VRButton` on each `Key_<n>` cap under `Key_<n>Pivot`, sending through the host's
+  `_core_key` only while it is plugged in and the computer is ON (released at power-off), CAPS
+  LOCK's lamp from the core's word.
+
+The A500 draws its supply (`amiga500_power_supply`, 312503-01, square DIN with round pins)
+and the A1000 a C14 (power.md). `amiga_tests` holds all of it; `expansion_tests lead/ body/`,
+`bay_tests floppy/`, `power_tests amiga/`, `system_tests table/`. How they look is
+`DevTools/models/amiga_probe` (windowed). A Kickstart, a game, the headset and the Quest are OWED.

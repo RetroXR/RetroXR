@@ -773,6 +773,12 @@ sockets (`ExpansionDockAv`, the row's `dock_av`), and its own RF OUT carries not
   into the console's own mono output), so it is stereo (it had one mono AUDIO until
   2026-12-04). Its white jack is marked L (MONO); a lone L cord is not summed to mono,
   as on any stereo source.
+- **A unit that ADDS an output (2026-12-14): the Amiga A520.** A row with `dock_av_adds`
+  true keeps the console's own sockets live: `ExpansionDockAv.superseded` is false for an
+  `adds` unit (`ExpansionDockAv.adds(unit)`), so an A500 with an A520 on its RGB port
+  reaches a set by the A520's composite VIDEO OUT AND by its own VIDEO/AUDIO jacks, and
+  `SystemAvPorts.is_stereo` is the console's stereo OR the unit's. The A520's RF OUT and
+  AUDIO IN are drawn only. `amiga_tests units/` (mutation: without `adds` it fails).
 - The two share the EXT BUS (row `bus` = `pce_ext_bus`): a console with one takes no
   other (`SystemExpansions.bus_taken`, `RetroExpansion._accepts_host`). The booster's
   console socket is `pce_ext_bus`; a model without the bus says
