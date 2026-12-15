@@ -232,9 +232,7 @@ func _book() -> void:
 	ProgressSync.book_debounce_msec = was
 	srv.stop()
 	_restore_file(path, saved)
-	for f: String in DirAccess.get_files_at(cache_dir):
-		DirAccess.remove_absolute(cache_dir.path_join(f))
-	DirAccess.remove_absolute(cache_dir)
+	_remove_cache_dir(cache_dir)
 
 
 func _progress_posts(srv: Object) -> int:
@@ -708,6 +706,16 @@ func _bookmark() -> void:
 	srv.stop()
 	_restore_file(path, saved)
 	for dir: String in cache_dirs:
-		for f: String in DirAccess.get_files_at(dir):
-			DirAccess.remove_absolute(dir.path_join(f))
-		DirAccess.remove_absolute(dir)
+		_remove_cache_dir(dir)
+
+
+## A book's page cache, and nothing else. A book that had not loaded yet has no
+## `_cache_dir` (""), and get_files_at("") lists the WORKING directory: the project
+## folder, whose project.godot, export presets and action map this used to delete.
+func _remove_cache_dir(dir: String) -> void:
+	if not dir.begins_with("user://pdf_cache/") or dir.length() <= "user://pdf_cache/".length():
+		print("[progress_sync_tests] not removing '%s': not a book's page cache" % dir)
+		return
+	for f: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
