@@ -112,14 +112,19 @@ static func _one(host: Node, item: Dictionary, kind: String, carrier: Dictionary
 		# An album is its folder; a set of episodes is the playlist naming them.
 		shown = folder if audio else root.path_join(name + ".m3u")
 		cover_stem = folder.path_join("cover") if audio else root.path_join(name)
+	# Only what THIS call fetched goes on a failure: an episode kept by an earlier try stays.
+	var fetched: Array[String] = []
 	for i in entries.size():
-		if FileAccess.file_exists(files[i]) and FileAccess.get_file_as_bytes(files[i]).size() > 0:
+		if _has_bytes(files[i]):
 			continue
+		fetched.append(files[i])
 		var res := await _fetch(host, item, entries[i], files[i], on_file)
 		if not res.ok:
-			# Nothing half-kept: this carrier's new files go.
-			for f in files:
+			# Nothing half-kept: this call's files go, the failed one's partial file with them.
+			for f in fetched:
 				DirAccess.remove_absolute(f)
+			print("[RemoteDownloads] '%s' failed at %d of %d; removed %d file(s) of this try, kept %d from before" % [
+				title, i + 1, entries.size(), fetched.size(), i + 1 - fetched.size()])
 			return {"ok": false, "error": "%s: %s" % [title, res.error], "path": ""}
 	if not audio and not single:
 		var text := "#EXTM3U\n%s\n#PLAYLIST:%s\n" % [RemoteMedia.MARKER, title.replace("\n", " ")]
@@ -141,6 +146,12 @@ static func _one(host: Node, item: Dictionary, kind: String, carrier: Dictionary
 			if FileAccess.file_exists(from):
 				DirAccess.rename_absolute(from, folder.path_join(str(pair[1]) + ".png"))
 	return {"ok": true, "error": "", "path": shown}
+
+
+## A file already there with something in it (opened, never read: an episode is gigabytes).
+static func _has_bytes(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f != null and f.get_length() > 0
 
 
 static func _fetch(host: Node, item: Dictionary, entry: Dictionary, file: String, on_file: Callable) -> Dictionary:

@@ -6,9 +6,11 @@
 ## its own sign-in when it is missing; API_VERSION is not bumped for this on purpose, since a
 ## bump would make an older RetroXR REFUSE the mod instead of letting it fall back.
 ##
-## What is not here: the access token and the password. `stream_url` hands out the address a
-## player opens NOW (it carries the credential libVLC cannot send as a header); do not store
-## it or show it. A path (`jellyfin://video/<id>`, `jellyfin://audio/<id>`,
+## No method RETURNS the password or the token as such, but this is not a wall against a mod:
+## `stream_url` and `open_url` hand out addresses that CARRY the credential (Jellyfin's
+## `api_key`, Subsonic's token and salt: libVLC cannot send a header), and `request` /
+## `download` make any call, any method, as the player. An installed mod is trusted with the
+## player's server account; do not store, log or show those addresses. A path (`jellyfin://video/<id>`, `jellyfin://audio/<id>`,
 ## `subsonic://song/<id>`) is what a mod keeps, and what a saved scene, a playlist and a
 ## netplay peer carry; it is resolved against the player's own server when it plays.
 class_name ModMediaServers
@@ -142,10 +144,11 @@ func open_url(kind: String, endpoint: String, params: Dictionary = {}) -> String
 			var jf := RemoteMedia.jellyfin_config()
 			if not jf.is_configured():
 				return ""
-			var query := ""
+			# The first parameter opens the query when the endpoint has none ("/Videos/x/stream" + params
+			# came out as ".../stream&static=true?api_key=", a path the server does not have).
+			var url := jf.base_url + endpoint
 			for key: Variant in params:
-				query += "&%s=%s" % [str(key).uri_encode(), str(params[key]).uri_encode()]
-			var url := jf.base_url + endpoint + query
+				url += ("&" if url.contains("?") else "?") + "%s=%s" % [str(key).uri_encode(), str(params[key]).uri_encode()]
 			url += ("&" if url.contains("?") else "?") + "api_key=" + jf.access_token.uri_encode()
 			return url
 		KIND_SUBSONIC:

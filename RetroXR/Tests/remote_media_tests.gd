@@ -336,6 +336,9 @@ func _mod_api() -> void:
 	var url := ms.open_url("jellyfin", "/Videos/V1/stream?static=true", {"MediaSourceId": "M 1"})
 	_ok(url.begins_with("%s/Videos/V1/stream?static=true&MediaSourceId=M%%201&api_key=TOK" % cfg.base_url),
 		"modapi/ Jellyfin: the address to open now carries the credential and the parameters", url.replace("TOK", "***"))
+	var bare_url := ms.open_url("jellyfin", "/Videos/V1/stream", {"static": "true"})
+	_eq(bare_url, "%s/Videos/V1/stream?static=true&api_key=TOK" % cfg.base_url,
+		"modapi/ Jellyfin: with no query in the endpoint the first parameter opens one")
 	srv.stop()
 	RemoteMedia.live_jellyfin = null
 

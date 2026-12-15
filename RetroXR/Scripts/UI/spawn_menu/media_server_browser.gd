@@ -279,10 +279,11 @@ func _fill_page() -> void:
 func _fetch(page: Dictionary) -> Dictionary:
 	var item: Dictionary = page.item
 	if server == SERVER_JELLYFIN:
+		var had_user := not str(_config.user_id).is_empty()
 		if not await JellyfinClient.resolve_user(self, _config):
 			return {"ok": false, "error": "no account to browse as; sign in again in OPTIONS", "items": []}
-		_config.save_config()
-		RemoteMedia.forget_configs()
+		if not had_user:
+			_keep_resolved_user()
 		if item.is_empty():
 			var libs: Dictionary = await JellyfinCatalog.libraries(self, _config)
 			if libs.ok:
@@ -308,6 +309,23 @@ func _fetch(page: Dictionary) -> Dictionary:
 			"search":
 				return await SubsonicCatalog.search(self, _config, str(item.get("query", "")))
 	return await SubsonicCatalog.children(self, _config, item)
+
+
+## The account the browser just looked up goes to disk, written into the config as it
+## is on disk NOW: this browser's copy was read at its last refresh, and OPTIONS may
+## have saved a new sign-in or new switches since. Only for the same server and token.
+func _keep_resolved_user() -> void:
+	var disk := JellyfinConfig.new()
+	disk.load_config()
+	if disk.base_url != _config.base_url or disk.access_token != _config.access_token:
+		_log("account looked up, not kept: the sign-in changed in OPTIONS since this page was opened")
+		return
+	if not disk.user_id.is_empty():
+		return
+	disk.user_id = _config.user_id
+	disk.save_config()
+	RemoteMedia.forget_configs()
+	_log("account looked up and kept")
 
 
 func _run_search(query: String) -> void:

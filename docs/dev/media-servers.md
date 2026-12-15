@@ -133,7 +133,9 @@ method, body)` and `await download(kind, host, endpoint, to_path, params)` (the 
 with its query, Subsonic's the method name with `params`; `{ok, code, error, data}`, `code` 0 = no answer, 401/403 =
 the player's sign-in refused, a Subsonic failure carries its error code), and `open_url(kind, endpoint, params)` for the
 one address a player opens NOW (libVLC cannot send a header: Jellyfin appends `api_key`, Subsonic signs it; never stored,
-logged or shown). Nothing here is a token, and a mod_tests case keeps every method name free of "token"/"password".
+logged or shown). No method returns a token, and a mod_tests case keeps every method name free of "token"/"password";
+but `stream_url`/`open_url` addresses CARRY the credential and `request` takes any endpoint and method, so an installed
+mod can act as the player on the server (and read the credential out of an address): it is trusted, not fenced.
 `xargon.jellyfin` 1.2 / `xargon.subsonic` 0.5 use it: on a build with `media_servers()` they connect by themselves when the
 player has set the connector up, show NO server/sign-in controls (a note pointing to OPTIONS > Connectors), and say
 "set up in OPTIONS > Connectors" while it is not; the own sign-in stays for builds without the method. A mod's suite that
