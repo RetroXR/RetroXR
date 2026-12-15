@@ -148,13 +148,25 @@ const MAX_LINK_CONSOLES := 16
 ## flycast's reicast_bba_link_mac (our fork) is the Broadband Adapter's MAC and
 ## address on the cable. Its default, "random", differs every run, which a
 ## netplay peer or a replay cannot reproduce, so it is always pinned. Read at load.
+##
+## Dolphin's dolphin_gc_sp1_link_address (our fork) is the GameCube Ethernet Link
+## adapter's MAC, 00:09:bf:4c:00:0N, and takes only 1 to 8 besides its default
+## "random", which is never left. The number WRAPS into 1-8 (9 is 1 again)
+## rather than clamping, so up to eight GameCubes stay distinct and a ninth
+## repeats the first instead of every one past eight sharing 8. Read at boot.
 static func link_console(core: String, systemid: String, number: int) -> Dictionary:
 	var n := str(clampi(number, 1, MAX_LINK_CONSOLES))
 	if core.begins_with("pcsx2") and SystemIds.canonical(systemid) == "ps2":
 		return {"pcsx2_link_console": n}
 	if core.begins_with("flycast") and SystemIds.canonical(systemid) == "dreamcast":
 		return {"reicast_bba_link_mac": n}
+	if core.begins_with("dolphin") and SystemIds.canonical(systemid) == "gc":
+		return {"dolphin_gc_sp1_link_address": str((maxi(number, 1) - 1) % MAX_DOLPHIN_LINK + 1)}
 	return {}
+
+
+## The highest address dolphin_gc_sp1_link_address takes.
+const MAX_DOLPHIN_LINK := 8
 
 
 ## A light gun in a port. Current MAME reads a gun only when `mame_lightgun_mode` says so (its default,

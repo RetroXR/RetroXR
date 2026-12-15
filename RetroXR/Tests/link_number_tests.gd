@@ -40,6 +40,15 @@ func _test_options() -> void:
 	_eq(ForcedCoreOptions.link_console("play", "ps2", 2), {}, "options/ not another PS2 core")
 	_eq(ForcedCoreOptions.link_console("pcsx2", "ps2", 40), {"pcsx2_link_console": "16"},
 		"options/ clamped to the core's range")
+	_eq(ForcedCoreOptions.link_console("dolphin", "gc", 3), {"dolphin_gc_sp1_link_address": "3"},
+		"options/ Dolphin GameCube takes a fixed address, never random")
+	_eq(ForcedCoreOptions.link_console("dolphin", "gc", 8), {"dolphin_gc_sp1_link_address": "8"},
+		"options/ Dolphin's top address is 8")
+	_eq(ForcedCoreOptions.link_console("dolphin", "gc", 9), {"dolphin_gc_sp1_link_address": "1"},
+		"options/ Dolphin wraps past 8")
+	_eq(ForcedCoreOptions.link_console("dolphin", "gc", 16), {"dolphin_gc_sp1_link_address": "8"},
+		"options/ and 16 wraps to 8")
+	_eq(ForcedCoreOptions.link_console("dolphin", "wii", 2), {}, "options/ not a Wii")
 
 
 func _test_offline_order() -> void:
@@ -58,7 +67,14 @@ func _test_offline_order() -> void:
 	_eq(d.all_forced_options("flycast").get("reicast_bba_link_mac"), "2", "offline/ DC D pins 2")
 	_ok(not gc.all_forced_options("dolphin").has("pcsx2_link_console")
 		and not gc.all_forced_options("dolphin").has("reicast_bba_link_mac"),
-		"offline/ a GameCube pins neither")
+		"offline/ a GameCube pins neither PS2 nor Dreamcast option")
+	_eq(gc.all_forced_options("dolphin").get("dolphin_gc_sp1_link_address"), "1",
+		"offline/ the lone GameCube pins address 1")
+	var gc2 := await _console("gc", "GC_2")
+	_eq(gc2.all_forced_options("dolphin").get("dolphin_gc_sp1_link_address"), "2",
+		"offline/ a second GameCube pins 2")
+	_ok(not a.all_forced_options("pcsx2").has("dolphin_gc_sp1_link_address"),
+		"offline/ a PS2 pins no Dolphin address")
 	await _clear()
 
 
@@ -103,6 +119,10 @@ func _test_pinned_before_load() -> void:
 	dc._apply_forced_core_options(_dir, "flycast")
 	_eq(str(CoreOptionsStore.load_values(_dir, "flycast").get("reicast_bba_link_mac", "")), "1",
 		"opt/ flycast's .opt holds a fixed MAC")
+	var gc := await _console("gc", "Opt_GC")
+	gc._apply_forced_core_options(_dir, "dolphin")
+	_eq(str(CoreOptionsStore.load_values(_dir, "dolphin").get("dolphin_gc_sp1_link_address", "")), "1",
+		"opt/ dolphin's .opt holds a fixed address")
 	await _clear()
 
 
