@@ -320,7 +320,7 @@ func _posters() -> void:
 	var made: Array[String] = []
 	var path := await RemotePosters.from_item(self, heat)
 	made.append(path)
-	_ok(path.begins_with(RemotePosters.ROOT) and path.get_extension() == "png" and FileAccess.file_exists(path),
+	_ok(path.begins_with(RemotePosters.root()) and path.get_extension() == "png" and FileAccess.file_exists(path),
 		"poster/ the Primary is written as a PNG under the posters folder", path)
 	var img := Image.load_from_file(path)
 	_ok(img != null and img.get_width() == 64 and img.get_height() == 36, "poster/ and reads back as the picture the server sent")
@@ -349,7 +349,7 @@ func _posters() -> void:
 	var game := {"id": 7, "cover_large": "/assets/romm/resources/roms/1/cover/big.png?ts=2026-12-09 10:11:12", "cover_small": "/x/small.png"}
 	var romm := await RemotePosters.from_romm(self, base, game, "Super Game")
 	made.append(romm)
-	_ok(romm.begins_with(RemotePosters.ROOT) and romm.get_file().begins_with("romm_Super Game_") and FileAccess.file_exists(romm),
+	_ok(romm.begins_with(RemotePosters.root()) and romm.get_file().begins_with("romm_Super Game_") and FileAccess.file_exists(romm),
 		"poster/ a RomM game's cover is a PNG named for the game", romm)
 	_ok(rsrv.heads.size() == 1 and not rsrv.heads[0].to_lower().contains("authorization") and rsrv.heads[0].contains("%2010%3A11%3A12"),
 		"poster/ asked with no sign-in and the query encoded", str(rsrv.heads))
