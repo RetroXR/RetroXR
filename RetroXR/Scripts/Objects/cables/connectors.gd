@@ -35,6 +35,9 @@ const LABELS := {
 	# The Disk System RAM Adapter's cord, into the drive's RAM socket (a cord between two
 	# units: ExpansionCatalog `lead_to` / `lead_socket`).
 	"fds_ram": "a Disk System RAM Adapter plug",
+	# The FM Sound Unit's flat cable, into the Master System's expansion socket (its
+	# 50-way card edge; ExpansionDefs.MOUNT_LEAD).
+	"sms_expansion": "the FM Sound Unit's flat cable plug (50-way card edge)",
 	# The Commodore 64's own (mods: xenu.c64): its power supply's 7-pin DIN (the VIC-20
 	# CR's too: the id stays the 64's, saves and mods name it) and its 8-pin AUDIO/VIDEO
 	# DIN; the VIC-20's 5-pin (180 degrees) VIDEO DIN (mods: xenu.vic20).

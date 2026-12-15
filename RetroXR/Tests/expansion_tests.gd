@@ -168,6 +168,11 @@ func _clear() -> void:
 ## hand makes, minus the hand: XRToolsSnapZone.pick_up_object is what a release
 ## into the zone ends in.
 func _bolt(sys: RetroSystem, unit: RetroExpansion) -> void:
+	if ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_LEAD:
+		# A unit on a cord: its cord enters the room a frame after the unit, within reach
+		# of the console, and restore_expansion then plugs it in.
+		unit.global_position = sys.global_position + Vector3(-0.15, 0.1, 0.0)
+		await _wait(5)
 	if ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_BELOW:
 		unit.get_socket().pick_up_object(sys)
 	else:
@@ -237,15 +242,19 @@ func _group_fit() -> void:
 	_ok(pbc.get_node_or_null("MediaBay") != null,
 		"fit/ but unlike a 32X it has a bay of its own, for the Master System cartridge")
 
-	# The FM unit is shaped the same way, but host and media are the same
-	# systemid rather than two different ones.
+	# The FM Sound Unit is not a cartridge: on the Mark III it sits on the console's top
+	# and joins it by a flat cable into the expansion slot, so here it stands on its own
+	# and its cable's plug goes into the console's expansion socket (MOUNT_LEAD).
 	var fm := await _unit("fm_sound_unit")
 	var sms := await _console("mastersystem")
+	_ok(ExpansionCatalog.mount_of("fm_sound_unit") == ExpansionCatalog.MOUNT_LEAD,
+		"fit/ the FM unit stands on its own, on its flat cable")
 	_ok(fm.get_socket() == null, "fit/ the FM unit has no socket")
 	_ok(fm.get_node_or_null("ExpansionFoot") == null, "fit/ and no foot")
-	_ok(sms.accepts_media(fm), "fit/ a Master System's slot takes the FM unit")
-	_ok(fm.get_node_or_null("MediaBay") != null,
-		"fit/ and it has a bay of its own, for the game cartridge that passes through")
+	_ok(not sms.accepts_media(fm), "fit/ a Master System's cartridge slot refuses it: it has no card edge of its own")
+	_ok(fm.get_node_or_null("MediaBay") == null, "fit/ and it has no cartridge slot: the game stays in the console")
+	_ok(sms.lead_socket("sms_expansion") != null and sms.lead_socket("sms_expansion").connector == "sms_expansion",
+		"fit/ the Master System grows the expansion socket its flat cable goes into")
 
 	# The Expansion Pak is the first MOUNT_ABOVE row: the console grows a socket
 	# of its own, on its roof by default (the N64 model relocates it forward
@@ -564,14 +573,30 @@ func _group_join() -> void:
 	_ok(md2.expansion_ids().is_empty(), "join/ taking it out of the slot unbolts it")
 	await _clear()
 
+	# The FM Sound Unit: joined by its flat cable's plug in the console's expansion
+	# socket, parted by pulling it.
 	var sms := await _console("mastersystem")
 	var fm := await _unit("fm_sound_unit")
-	await _bolt(sms, fm)
-	_ok(sms.expansion_ids() == ["fm_sound_unit"],
-		"join/ the FM unit in the cartridge slot is bolted on")
-	_ok(fm.get_host() == sms, "join/ and knows which console it is on")
-	await _unbolt(sms._cartridge_slot, fm)
-	_ok(sms.expansion_ids().is_empty(), "join/ taking it out of the slot unbolts it")
+	fm.global_position = sms.global_position + Vector3(-0.1, 0.1, 0.0)
+	await _wait(5)
+	var fm_lead := fm.get_lead()
+	var fm_port := sms.lead_socket("sms_expansion")
+	_ok(fm_lead != null and fm_lead.plug.connector == "sms_expansion",
+		"join/ the FM unit wears its flat cable, ending in the expansion plug")
+	if fm_lead != null and fm_port != null:
+		fm_lead.park_plug()
+		await _wait(5)
+		_ok(fm.get_host() == null, "join/ loose, the FM unit is joined to nothing")
+		fm_port.pick_up_object(fm_lead.plug)
+		await _wait(5)
+		_ok(sms.expansion_ids() == ["fm_sound_unit"] and fm.get_host() == sms,
+			"join/ its plug in the expansion socket joins it to the Master System")
+		fm_port.drop_object()
+		await _wait(5)
+		_ok(sms.expansion_ids().is_empty() and fm.get_host() == null,
+			"join/ pulled out, it is parted")
+	_ok(bool(ExpansionCatalog.field_of("fm_sound_unit", "read_at_load")),
+		"join/ it says that a change counts at the next power-on (its option is read at load)")
 	await _clear()
 
 	# The third direction: the console owns the socket, same as a 64DD, but the
@@ -930,24 +955,27 @@ func _group_media() -> void:
 		"media/ and boots from the converter's bay")
 	await _clear()
 
-	# The FM Sound Unit is the same pass-through, on a console whose own media
-	# systemid is the same as the unit's.
+	# The FM Sound Unit carries no medium: the game stays in the console's own slot,
+	# and the machine boots it on genesis_plus_gx (the FM is a pinned option).
 	var fm := await _unit("fm_sound_unit")
 	var sms := await _console("mastersystem")
 	await _bolt(sms, fm)
-
 	var sms_cart2 := await _cart("mastersystem", "/roms/mastersystem/other.sms")
-	_ok(fm._accepts_media(sms_cart2), "media/ the FM unit's bay takes a Master System cartridge")
-	_ok(not fm._accepts_media(await _cart("genesis", "/roms/genesis/x.md")),
-		"media/ and refuses a Genesis cartridge")
-
-	fm.restore_media_in_slot(sms_cart2)
+	_ok(not fm._accepts_media(sms_cart2), "media/ the FM unit takes no cartridge")
+	sms.restore_cartridge(sms_cart2)
 	await _wait(5)
 	var fm_boot := sms.expansion_boot()
 	_ok(str(fm_boot.get("core", "")) == "genesis_plus_gx",
 		"media/ the FM unit stacks a genesis_plus_gx machine")
 	_ok(sms.expansion_launch().expansion_roms(fm_boot) == ["/roms/mastersystem/other.sms"],
-		"media/ and boots from the FM unit's bay")
+		"media/ and boots the console's own cartridge", str(sms.expansion_launch().expansion_roms(fm_boot)))
+	# VIDEO OUT on its back is one more output of the console (dock_av_adds): its 5-pin DIN.
+	var fm_av := ExpansionDockAv.sockets(fm)
+	_ok(fm_av.size() == 1 and fm_av[0].name == "VideoOut" and fm_av[0].connector == "pce_av_plug"
+			and ExpansionDockAv.adds(fm),
+		"media/ its VIDEO OUT is a 5-pin DIN beside the console's own outputs")
+	await _wait(5)
+	_ok(ExpansionDockAv.carrier(fm) == sms, "media/ and carries the Master System it is joined to")
 	await _clear()
 
 	# A Genesis cartridge in a 32X plays as it would in the bare console: the 32X

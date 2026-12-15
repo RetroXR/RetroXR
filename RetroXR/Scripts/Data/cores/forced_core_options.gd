@@ -588,10 +588,20 @@ static func expansion_pak(core: String, expansions: Array) -> Dictionary:
 ## core also runs the Mega Drive, Game Gear and SG-1000, none of which this key
 ## means anything for, and expansions is empty on all of them regardless --
 ## without the gate every one of those machines would be pinned "disabled" too.
+##
+## PicoDrive has the same unit: picodrive_smsfm, off/on, default off (peeked with
+## core_options_probe, 2026-12-15), pinned the same both ways. Both are read at load
+## only: the unit joined to a running console counts at its next power-on (its row's
+## `read_at_load`; ExpansionLaunch logs the value each power-on).
 static func fm_sound_unit(core: String, systemid: String, expansions: Array) -> Dictionary:
-	if systemid != "mastersystem" or core != "genesis_plus_gx":
+	if systemid != "mastersystem":
 		return {}
-	return {"genesis_plus_gx_ym2413": "enabled" if expansions.has("fm_sound_unit") else "disabled"}
+	var on := expansions.has("fm_sound_unit")
+	if core == "genesis_plus_gx":
+		return {"genesis_plus_gx_ym2413": "enabled" if on else "disabled"}
+	if core == "picodrive":
+		return {"picodrive_smsfm": "on" if on else "off"}
+	return {}
 
 
 ## Sonic & Knuckles' lock-on (the `sonic_knuckles` unit): ON only while a game

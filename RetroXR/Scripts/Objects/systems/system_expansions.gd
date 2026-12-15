@@ -422,9 +422,13 @@ func detach(unit: RetroExpansion) -> bool:
 
 ## A network adapter changes what the core is told at power-on and nothing while
 ## it runs -- both cores read their adapter option once, at load -- so a card put
-## in or taken out of a running console says when it will count.
+## in or taken out of a running console says when it will count. So does a unit
+## whose row says `read_at_load` (the FM Sound Unit: genesis_plus_gx_ym2413).
 func _notice_adapter_change(unit: RetroExpansion, seated: bool) -> void:
-	if not _host.is_powered_on or ExpansionCatalog.ethernet_port_of(unit.expansion_id) < 0:
+	if not _host.is_powered_on:
+		return
+	if ExpansionCatalog.ethernet_port_of(unit.expansion_id) < 0 \
+			and not bool(ExpansionCatalog.field_of(unit.expansion_id, "read_at_load")):
 		return
 	print("[RetroSystem] %s %s while running: takes effect at the next power-on"
 		% [unit.expansion_id, "in" if seated else "out"])

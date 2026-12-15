@@ -28,7 +28,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 101
+const EXPECTED_CASES := 105
 
 
 var _dir := ""
@@ -366,6 +366,18 @@ func _group_forced() -> void:
 	_eq(ForcedCoreOptions.fm_sound_unit("genesis_plus_gx", "genesis",
 			["fm_sound_unit"]), {},
 		"forced/a Mega Drive on the same core is untouched")
+	# PicoDrive has the unit too (picodrive_smsfm, off/on), pinned the same both ways;
+	# a core with no such option is pinned nothing.
+	_eq(ForcedCoreOptions.fm_sound_unit("picodrive", "mastersystem", ["fm_sound_unit"]),
+			{"picodrive_smsfm": "on"}, "forced/PicoDrive's FM unit is switched on with the unit")
+	_eq(ForcedCoreOptions.fm_sound_unit("picodrive", "mastersystem", []),
+			{"picodrive_smsfm": "off"}, "forced/and off without it")
+	_eq(ForcedCoreOptions.fm_sound_unit("smsplus", "mastersystem", ["fm_sound_unit"]), {},
+		"forced/a core with no FM option is pinned nothing")
+	# all() carries it: the option reaches the core whichever layer asks.
+	_eq(ForcedCoreOptions.all("genesis_plus_gx", "mastersystem", "", ["fm_sound_unit"], "", [] as Array[bool], "")
+			.get("genesis_plus_gx_ym2413"), "enabled",
+		"forced/all() pins the unit's option with the rest")
 
 	# Frame-rate detection is pinned on for flycast, and it is a speed fix rather
 	# than a preference. With threaded rendering the core keeps emulating until a

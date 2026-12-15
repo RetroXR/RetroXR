@@ -683,6 +683,79 @@ Owed: a model (the box is a primitive, size ESTIMATED, no hinged lid), the
 headset, the Quest, and netplay (peers need identical sk.bin/sk2chip.bin; what
 the session fingerprint covers there is unchecked).
 
+### 2j-pbc. The Power Base Converter — a stand-in the mod seats by its tongue (2026-12-15)
+
+`power_base_converter` (`Scripts/Data/systems/expansions/power_base_converter.gd`) is
+Sega's MODEL No. 1620 (North America; the Mega Adaptor in Japan, the Master System
+Converter in Europe): a `MOUNT_CARTRIDGE` unit on the Genesis card whose bay takes
+`mastersystem` media, run by genesis_plus_gx as the bare Master System is. The row has
+NO `connector`, so its box stands on the console's roof; that is deliberate, because a
+box sunk by its middle into the slot would bury itself in the dome.
+
+The `xenu.powerbase` mod (RetroXR-models `sega/genesis/power-base-converter`, the
+debranded chain with two lower levels) gives the shell, its true bounds
+(186 x 63.06 x 183 mm) and a `connector` of half the game's own Genesis cartridge above
+the tongue's board edge, so the tongue goes into the slot as deep as a cartridge and
+the base comes down on a Model 1's dome. A Master System cartridge seats on the model's
+`CartFloor` (the roof slot's floor, label to the front, 33 mm standing out); the mod's
+`pbc_flap.gd` lifts the dust flap on every level's `FlapPivot` (-100 degrees about its X)
+while the bay holds or is offered a cartridge, as `xenu.sonicknuckles`' lid does. The
+model also carries `CardSlotAnchor` (the Sega Card slot's mouth) and a `ButtonPause`
+node on `PausePivot`: neither is wired. A Sega Card is not a media kind here, and PAUSE
+on the real unit is the Master System's pause line, which genesis_plus_gx gives to the
+pad's START in this mode.
+
+The model was measured through a camera solved on the photograph of one on a Model 1,
+so it fits that console; a Model 2 (which the real one fits awkwardly) gets the same
+seat, overhanging. `mods/probes/expunits_probe --id=xenu.powerbase --host=xenu.genesis1`
+seats it in the stand-in and the modeled Genesis, a cartridge in its roof, the flap open
+and shut. Owed: the card slot and PAUSE wired, a real Master System game through the
+modeled unit, the headset and the Quest.
+
+### 2j-fm. The FM Sound Unit (FM-70) — on its flat cable (2026-12-15)
+
+`fm_sound_unit` (`Scripts/Data/systems/expansions/fm_sound_unit.gd`) is Sega's YM2413 add-on
+for the Mark III (Japan, 1987). The real unit sits on the left of the Mark III's top, its two
+hooks down in the vents, and joins the console by a **flat cable into the front expansion slot**
+(a 50-way card edge under a cover); a pigtail takes the console's A/V OUT (a 5-pin DIN), and the
+picture with the FM mixed in leaves by the unit's own 5-pin DIN, VIDEO OUT (Sega's SD-80 cord or
+the Telecon Pack, whose pin goes into the round guide hole beside it). The Mark III's RF still
+carries the picture and the PSG sound, without the FM. Sega's leaflet and the reading of every
+photograph are in RetroXR-models `sega/master-system/fm-sound-unit/research/notes.md`.
+
+It was a `MOUNT_CARTRIDGE` unit with a cartridge slot of its own (2026-09-04), which the hardware
+never had. **The game has no Mark III**: its Master System is the US console, whose expansion
+port is underneath. So the unit is now `MOUNT_LEAD`: it stands on its own and its flat cable's plug
+(`lead_connector` `sms_expansion`, 0.35 m) goes into the console's expansion socket
+(`SystemExpansions.build_lead_sockets`; the default model puts it on the back panel, where a hand
+can reach it). The seat is the join, as for the C64's 1541: plugged in, the console is a Mark III
+with FM; pulled out, it is not. The game stays in the console's own slot (BOOT `roms: ["host"]`,
+genesis_plus_gx pinned).
+
+**VIDEO OUT** is `dock_av` `VideoOut` (`pce_av_plug`: the game's 5-pin DIN A/V lead, 180 degrees,
+as the SD-80 is) with `dock_av_adds`: one more output of the console while the unit is joined, the
+console's own outputs still carrying. The pigtail into the console's A/V OUT is not drawn (that
+socket stays free), and the core's one stream carries the FM on every output, where the real RF
+had none.
+
+**The FM chip is a core option** (`ForcedCoreOptions.fm_sound_unit`, both ways, Master System
+only): genesis_plus_gx's `genesis_plus_gx_ym2413` `enabled` / `disabled` (never its default
+`auto`, which follows the ROM's region byte) and PicoDrive's `picodrive_smsfm` `on` / `off`
+(peeked with `core_options_probe`, 2026-12-15). Both are read at load: the row's new field
+**`read_at_load`** makes a unit joined to or pulled from a running console say "Switch the console
+off and on again for it to count" (`SystemExpansions._notice_adapter_change`, the network
+adapters' toast), and every power-on with the unit logs `[Expansion] FM Sound Unit:
+genesis_plus_gx_ym2413 enabled for this power-on (read at load)`.
+
+The model is RetroXR-models' `sega/master-system/fm-sound-unit` (the unit and the plug on its
+cable; every size an estimate from photographs), worn through the mod `xenu.fmsoundunit`
+(`override_expansion_shell`: shell, size, LODs, `lead_plug_model`); without it the unit is the
+plain box of `size`. Its `CableAnchor` (the flat cable's exit in the front's foot, turned so its
+-Z points out of the front) and `VideoOutPort` are what the game reads. Tests: `expansion_tests`
+`fit/` `join/` `media/` `launch/`, `cores_data_tests` `forced/`. A real FM game through it, the
+headset, the Quest and netplay (peers need the same unit; the option is in the boot's pinned set)
+are OWED.
+
 ## A unit the console has built in (2026-11-28)
 
 Any console model can list the units its shell has built in, with

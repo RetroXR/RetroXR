@@ -303,6 +303,12 @@
 ##               and Datasette): its medium is in the core while the machine runs
 ##               whatever booted, through a disk-control slot of its own
 ##               (Libretro.AttachUnitImage; RetroSystem._attach_unit_drives).
+##   read_at_load
+##               what the unit changes is a core option the core reads only when it
+##               loads (the FM Sound Unit's genesis_plus_gx_ym2413): joined to or
+##               pulled from a console that is running, it counts at the next
+##               power-on, and the console says so (SystemExpansions, a toast).
+##               Absent, false.
 ##   default_occupant
 ##               this unit comes pre-installed on a bare console — a Jumper
 ##               Pak, not something a player goes looking for. RetroSystem
@@ -582,6 +588,7 @@ const FIELDS := {
 	"led_node": "AccessLed",
 	"swap_live": false,
 	"unit_drive": false,
+	"read_at_load": false,
 }
 
 

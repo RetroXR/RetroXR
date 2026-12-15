@@ -278,6 +278,13 @@ func apply_expansion_launch() -> Dictionary:
 		print("[Expansion] Sonic & Knuckles lock-on %s (top slot %s)" % [
 			lock["genesis_plus_gx_lock_on"],
 			"empty: S&K alone" if lock["genesis_plus_gx_lock_on"] == "disabled" else roms[0].get_file()])
+	# The FM Sound Unit is a core option and nothing else: say which way it went, since
+	# genesis_plus_gx reads it here, at load, and not again until the next power-on.
+	var fm := ForcedCoreOptions.fm_sound_unit(core, str(_host.systemid),
+		_host.get_expansions().map(func(u: RetroExpansion) -> String: return u.expansion_id))
+	if not fm.is_empty():
+		var key: String = fm.keys()[0]
+		print("[Expansion] FM Sound Unit: %s %s for this power-on (read at load)" % [key, fm[key]])
 	return spec
 
 

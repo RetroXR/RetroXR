@@ -28,6 +28,9 @@ const PLUG_SIZES := {
 	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
 	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.
 	"fds_ram": Vector3(0.0232, 0.012, 0.0375),
+	# The FM Sound Unit's 50-way card-edge receptacle on its flat cable (RetroXR-models
+	# sega/master-system/fm-sound-unit, the plug model): 76.6 long, 9.6 thick, 11 deep.
+	"sms_expansion": Vector3(0.0766, 0.0096, 0.011),
 }
 const PLUG_SIZE_DEFAULT := Vector3(0.022, 0.014, 0.03)
 
