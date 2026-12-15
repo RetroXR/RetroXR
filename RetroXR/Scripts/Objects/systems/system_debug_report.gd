@@ -25,6 +25,15 @@ static func rows(host: RetroSystem) -> Array:
 		["HW render requested", AppPrefs.hw_render_for(core)],
 	]
 	var out: Array = [["Machine", machine]]
+	if host.drive_slots_model():
+		for scumm: bool in [false, true]:
+			var selected := host.pc_core(scumm)
+			out.append(["ScummVM" if scumm else "PC", [
+				["Core", selected if not selected.is_empty() else "(none)"],
+				["Installed", not selected.is_empty() and not CoreDownloadManager.installed_core_lib(selected).is_empty()],
+				["Running", host.is_powered_on and core == selected],
+				["HW render requested", AppPrefs.hw_render_for(selected)],
+			]])
 	var ident: Dictionary = lib.GetCoreIdentity() if lib != null else {}
 	if not host.is_powered_on or ident.is_empty():
 		machine.append(["", "Start a game to see the core's numbers"])

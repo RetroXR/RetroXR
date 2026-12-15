@@ -12,7 +12,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_systems_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 47
+const EXPECTED_CASES := 57
 
 const WIN := ["win", "win3x", "win9x"]
 
@@ -24,6 +24,20 @@ func _ready() -> void:
 		get_tree().quit(1))
 
 	_group_ids()
+	var view := SpawnMenuSpawnView.new()
+	view.core_db = CoreInfoDatabase.shared()
+	view.core_defaults = CoreDefaults.new()
+	for sid in SystemIds.PC_MEDIA:
+		view.core_defaults.set_default_core(sid, "scummvm" if sid == "scummvm" else "dosbox_pure")
+	view._systems_browser = SystemGridBrowser.new()
+	add_child(view._systems_browser)
+	view._populate_systems_tab()
+	var pcs := view._systems_browser._systems.filter(func(row: Dictionary) -> bool:
+		return row.systemid in SystemIds.PC_MEDIA)
+	_eq(pcs.size(), 1, "grid/one hardware tile for all five libraries")
+	_eq(pcs.front().name if not pcs.is_empty() else "", "PC (IBM Compatible)", "grid/PC hardware title")
+	view._systems_browser.queue_free()
+	view.free()
 	_group_media()
 	_group_romm()
 	_group_core()
@@ -54,6 +68,10 @@ func _group_ids() -> void:
 # ── media/ ────────────────────────────────────────────────────────────────────
 
 func _group_media() -> void:
+	for sid: String in SystemIds.PC_MEDIA:
+		_eq(SystemIds.hardware_id(sid), "dos", "media/%s uses PC hardware" % sid)
+	for sid: String in WIN:
+		_eq(MediaForm.kind_for(sid, "boot.flp"), MediaForm.KIND_FLOPPY, "media/%s floppy image" % sid)
 	_ok(MediaDimensions.uses_floppy("win3x"), "media/Windows 3.x spawns a floppy")
 	_ok(not MediaDimensions.is_disc_system("win3x"), "media/Windows 3.x is not a disc")
 	_ok(not MediaDimensions.uses_floppy_525("win3x"), "media/and it is the 3.5-inch one")

@@ -773,7 +773,12 @@ func _system_tab_ids() -> Array[String]:
 		ids.append(systemid)
 		seen[systemid] = true
 	ids.append_array(_extra_systemids(seen))
-	return ids
+	var hardware: Array[String] = []
+	for id in ids:
+		var platform := SystemIds.hardware_id(id)
+		if not hardware.has(platform):
+			hardware.append(platform)
+	return hardware
 
 
 func _populate_systems_tab() -> void:
@@ -781,7 +786,7 @@ func _populate_systems_tab() -> void:
 		return
 	var systems: Array = []
 	for systemid: String in _system_tab_ids():
-		var sysname: String = core_db.get_systemname_for_id(systemid)
+		var sysname: String = SystemIds.PC_NAME if systemid == "dos" else core_db.get_systemname_for_id(systemid)
 		var entry := {"systemid": systemid, "name": sysname}
 		var n := _card_items(systemid).size()
 		if n > 1:

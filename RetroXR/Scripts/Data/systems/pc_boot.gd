@@ -29,9 +29,31 @@ const AUTOBOOT := "AUTOBOOT.DBP"
 const MIN_OS_BYTES := 7 * 1024 * 1024
 
 
+## The BIOS, POST and panel ask repeatedly about the same archive.
+static var _archives := {}
+
+
+## RomLibrary resolves a ScummVM folder to the target marker that its core declares.
+static func is_scummvm(path: String) -> bool:
+	var ext := path.get_extension().to_lower()
+	if ext.is_empty():
+		return false
+	if ext != "zip":
+		return ext in CoreInfoDatabase.extensions_for_systemid("scummvm")
+	if not FileAccess.file_exists(path):
+		return false
+	var stamp := FileAccess.get_modified_time(path)
+	var cached: Dictionary = _archives.get(path, {})
+	if cached.get("stamp") != stamp:
+		var verdict := RomCompat.evaluate(path, "scummvm")
+		cached = {"stamp": stamp, "marker": verdict.verdict == RomCompat.Verdict.EXTRACT}
+		_archives[path] = cached
+	return cached.marker
+
+
 ## The decision. `os_disk_id`: the id of a seated disk with an operating system on it ("" if none); `media_path`: what the
 ## player put in the drive ("" if nothing). `choice`: the answer of the startup menu (needs_choice): "" or CHOICE_OS keep the
-## operating system, a game archive's path boots that game directly, as the consolized PC always did.
+## operating system, a game's path boots that game directly, as the consolized PC always did.
 static func plan(os_disk_id: String, media_path: String, choice := "") -> Dictionary:
 	if not os_disk_id.is_empty() and not choice.is_empty() and choice != CHOICE_OS:
 		return {"kind": KIND_MEDIA, "disk": "", "media": choice, "game": true}
@@ -42,20 +64,20 @@ static func plan(os_disk_id: String, media_path: String, choice := "") -> Dictio
 	return {"kind": KIND_NONE, "disk": "", "media": ""}
 
 
-## The game archives (.dosz, .zip: PcDrives.is_archive) among the media in the drives, each once, in the drives' order.
-static func archives(media_paths: Array) -> Array[String]:
+## Directly playable games, one entry per path in drive order, including zipped ScummVM games.
+static func games(media_paths: Array) -> Array[String]:
 	var out: Array[String] = []
 	for path: Variant in media_paths:
 		var text := str(path)
-		if not text.is_empty() and PcDrives.is_archive(text) and not out.has(text):
+		if not text.is_empty() and (PcDrives.is_archive(text) or is_scummvm(text)) and not out.has(text):
 			out.append(text)
 	return out
 
 
-## Does the machine ask how to start (docs/dev/pc.md, "The startup menu"): an operating system on a seated disk AND a game archive
+## Does the machine ask how to start (docs/dev/pc.md, "The startup menu"): an operating system on a seated disk AND a game
 ## in a drive. The core cannot read an archive as a disk the system sees, so the archive is a game to run on its own or nothing.
 static func needs_choice(os_disk_id: String, media_paths: Array) -> bool:
-	return not os_disk_id.is_empty() and not archives(media_paths).is_empty()
+	return not os_disk_id.is_empty() and not games(media_paths).is_empty()
 
 
 ## Does a disk's file hold an installed system: it exists and is something the core would list as a boot image.

@@ -11,7 +11,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_build_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 254
+const EXPECTED_CASES := 257
 
 ## What dosbox_pure 0.9.9 offers, from its OPTION TABLE (DevTools/cores/pc_options_probe asks the real core; the binary's
 ## strings had the ET names without their `svga_` prefix, which was wrong and silent).
@@ -33,6 +33,9 @@ func _ready() -> void:
 	_group_problems()
 	_group_options()
 	_group_misc()
+	_eq(ForcedCoreOptions.dosbox_mouse("dosbox_pure", true), {"dosbox_pure_mouse_input": "virtual"}, "mouse/Quest sends relative movement and buttons")
+	_eq(ForcedCoreOptions.dosbox_mouse("dosbox_pure", false), {}, "mouse/desktop keeps its input preference")
+	_eq(ForcedCoreOptions.dosbox_mouse("scummvm", true), {}, "mouse/ScummVM has its own options")
 	_group_selinux()
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")

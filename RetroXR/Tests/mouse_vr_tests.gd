@@ -5,7 +5,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/mouse_vr_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 51
+const EXPECTED_CASES := 60
 const MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/retro_mouse.tscn")
 
 var _hand: Node3D = null
@@ -63,6 +63,7 @@ func _group_stick() -> void:
 	flat._try_stick()
 	_ok(flat._stuck, "stick/a flat mouse a centimetre over the desk sticks to it")
 	_ok(flat._plane.normal.is_equal_approx(Vector3.UP), "stick/on the desk's own plane (%s)" % flat._plane.normal)
+	await _grips(flat)
 	flat.queue_free()
 
 	# A hand holds the mouse at the tilt it was taken with, wrist angle and all: its own -Y points well past the desk.
@@ -359,3 +360,56 @@ func _group_palm() -> void:
 	mouse.queue_free()
 	desk.queue_free()
 	await get_tree().process_frame
+
+
+## A tracked hand 9 cm above the mouse, outside the 5 cm surface sensor.
+func _grips(mouse: RetroMouse) -> void:
+	mouse._unstick()
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"mouse_test_hand"
+	tracker.type = XRServer.TRACKER_CONTROLLER
+	XRServer.add_tracker(tracker)
+	var origin := XROrigin3D.new()
+	add_child(origin)
+	var ctrl := XRController3D.new()
+	ctrl.tracker = tracker.name
+	origin.add_child(ctrl)
+	tracker.set_pose(&"default", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	var pickup := XRToolsFunctionPickup.new()
+	pickup.name = "FunctionPickup"
+	ctrl.add_child(pickup)
+	pickup.process_mode = Node.PROCESS_MODE_DISABLED
+	origin.global_position = mouse.global_position + Vector3.UP * 0.09 - pickup.global_position
+	var start := mouse.global_position
+	mouse.pick_up(pickup)
+	for i in 5:
+		await get_tree().physics_frame
+	mouse._update_sticky()
+	_ok(mouse._stuck and mouse.global_position.distance_to(start) < 0.001, "grip/taking the mouse leaves its base on the desk")
+	origin.position.x += 0.04
+	for i in 5:
+		await get_tree().physics_frame
+	mouse._update_sticky()
+	_ok(absf(mouse._accum.x - 0.04) < 0.001, "grip/4 cm right reaches the sensor (%s)" % mouse._accum)
+	tracker.set_input("trigger", 1.0)
+	_eq(mouse._poll_buttons(), RetroMouse.MOUSE_BTN_LEFT, "grip/trigger clicks left")
+	tracker.set_input("trigger", 0.0)
+	tracker.set_input("ax_button", true)
+	_eq(mouse._poll_buttons(), RetroMouse.MOUSE_BTN_RIGHT, "grip/A clicks right")
+	tracker.set_input("ax_button", false)
+	mouse.let_go(pickup, Vector3.ZERO, Vector3.ZERO)
+	_ok(not mouse._stuck and mouse._holding_ctrl == null, "grip/release clears the sensor and controller")
+	mouse.ray_holder = pickup
+	mouse.ray_grabbed.emit(mouse, pickup)
+	mouse._update_sticky()
+	_ok(mouse._stuck, "ray/remote grip also engages the sensor")
+	mouse.global_position.z += 0.03
+	mouse._update_sticky()
+	_ok(absf(mouse._accum.y - 0.03) < 0.001, "ray/pulling the mouse down moves the pointer")
+	tracker.set_input("by_button", true)
+	_eq(mouse._poll_buttons(), RetroMouse.MOUSE_BTN_MIDDLE, "ray/B clicks the wheel")
+	mouse.ray_holder = null
+	mouse.ray_dropped.emit(mouse)
+	_ok(not mouse._stuck and mouse._poll_buttons() == 0, "ray/release clears held buttons")
+	XRServer.remove_tracker(tracker)
+	origin.queue_free()

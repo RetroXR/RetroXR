@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 133
+const EXPECTED_CASES := 140
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -268,8 +268,14 @@ func _group_sound() -> void:
 	var pc := await _pc("dos")
 	var model := pc.get_model() as RetroSystemModelPCModular
 	model.pre_core_started("")
+	_eq(_playing(PcSfx.of(model)), 1, "sound/POST starts with one beep")
+	_ok(model._post_seek != null, "sound/an empty floppy drive calibrates after the beep")
+	model.play_hdd_read()
+	model.play_hdd_read()
+	_eq(_playing(PcSfx.of(model)), 2, "sound/consecutive reads share one burst")
 	_ok(PcSfx.of(model).fan_running(), "sound/the fan runs from the moment the machine is switched on")
 	model.on_power_off()
+	_eq(model._post_seek, null, "sound/power off cancels the pending seek")
 	_ok(not PcSfx.of(model).fan_running(), "sound/and stops when it is off")
 	var kb := (load("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as PackedScene).instantiate() as RetroKeyboard
 	add_child(kb)
@@ -311,7 +317,7 @@ func _group_manual() -> void:
 	_ok(bytes.slice(bytes.size() - 8).get_string_from_ascii().contains("%%EOF"), "manual/and it ends as one does")
 	_eq(PcManual.build(), bytes, "manual/written twice it is the same file")
 	var text := PcManual.text_of_blocks()
-	for must: String in ["motherboard", "hard disk", "direct emulation", "spare bay", "BIOS", "Hard disk not found, booting", "found. Booting in normal mode", "second hard disk"]:
+	for must: String in ["ScummVM", "monkey.scummvm", "motherboard", "hard disk", "direct emulation", "spare bay", "BIOS", "Hard disk not found, booting", "found. Booting in normal mode", "second hard disk"]:
 		_ok(text.contains(must), "manual/it says '%s'" % must)
 	_ok(text.to_lower().contains("without a hard disk") and text.to_lower().contains("with a hard disk"), "manual/it explains both ways to run")
 	_ok(text.contains("NOT a disk") and text.contains(".dosz") and text.contains("Windows cannot read it"), "manual/it says a .dosz archive is not read by Windows")

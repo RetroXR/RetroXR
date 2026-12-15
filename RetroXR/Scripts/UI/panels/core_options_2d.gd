@@ -60,6 +60,9 @@ signal memory_restore_requested(stamp: String)
 signal volume_changed(value: float)
 ## The core picked for this machine on the System tab; "" is the system's default.
 signal core_selected(core_name: String)
+signal scummvm_selected(core_name: String)
+signal options_target_changed(scumm: bool)
+signal media_selected(index: int)
 signal close_requested
 ## A Controls-tab control: "power" (bool), "reset", "eject" (null), "rf" (channel).
 signal control_requested(id: String, value: Variant)
@@ -210,7 +213,10 @@ var _core_picker: Control = null
 ## cabinet's menu (the owner, 2026-12-14: "pressing Tab to open the menu of a cabinet causes a stutter").
 var _options_built_from := 0
 var _bios_built_from := 0
-var _cores_built_from := 0
+var _cores_built_from := {}
+var _scumm_picker: Control = null
+var _options_target: Control
+var _media_rows: VBoxContainer
 var _suppress_signal := false
 
 var _definitions: Dictionary = {}
@@ -278,6 +284,16 @@ func _build_ui() -> void:
 	tabs.add_child(opts_outer)
 	_options_tab_idx = tabs.get_tab_count() - 1
 
+	_options_target = HBoxContainer.new()
+	opts_outer.add_child(_options_target)
+	for label: String in ["PC", "ScummVM"]:
+		var button := Button.new()
+		button.text = label
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(160, 44)
+		button.pressed.connect(options_target_changed.emit.bind(label == "ScummVM"))
+		_options_target.add_child(button)
+	_options_target.hide()
 	_options_search = LineEdit.new()
 	_options_search.placeholder_text = "Search options"
 	_options_search.clear_button_enabled = true
@@ -356,6 +372,8 @@ func _build_ui() -> void:
 	tabs.add_child(cart_outer)
 	_cart_tab_idx = tabs.get_tab_count() - 1
 
+	_media_rows = VBoxContainer.new()
+	cart_outer.add_child(_media_rows)
 	_cart_ui = CartridgeOptions2D.create_embedded()
 	cart_outer.add_child(_cart_ui)
 
@@ -1026,6 +1044,36 @@ func populate(definitions: Dictionary, current_values: Dictionary, controller_in
 ## `show_video_out` false (consoles) hides just that row — their cable is
 ## always on; the tab stays for the other device toggles.
 ## The embedded cartridge UI, for CartridgeOptionsPanel.adopt_external_ui().
+func show_pc_options(scumm: bool) -> void:
+	_options_target.show()
+	for child: Button in _options_target.get_children():
+		child.set_pressed_no_signal(child.get_index() == int(scumm))
+
+
+func show_media(media: Array[RetroCartridge], selected: int) -> void:
+	_tabs.set_tab_title(_cart_tab_idx, "Media")
+	for child in _media_rows.get_children():
+		_media_rows.remove_child(child)
+		child.queue_free()
+	for i in media.size():
+		var cart := media[i]
+		var button := Button.new()
+		var drive := "CD-ROM" if cart is RetroDisc else "Floppy"
+		button.text = "%s — %s" % [drive, cart.game_label if not cart.game_label.is_empty() else cart.get_rom_path().get_file()]
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.custom_minimum_size.y = 44
+		button.toggle_mode = true
+		button.button_pressed = selected == i
+		button.pressed.connect(media_selected.emit.bind(i))
+		_media_rows.add_child(button)
+	# A fresh view keeps the previous medium's save/delete handlers off this one.
+	var parent := _cart_ui.get_parent()
+	parent.remove_child(_cart_ui)
+	_cart_ui.queue_free()
+	_cart_ui = CartridgeOptions2D.create_embedded()
+	parent.add_child(_cart_ui)
+
+
 func cartridge_ui() -> CartridgeOptions2D:
 	return _cart_ui
 
@@ -1248,17 +1296,19 @@ func populate_firmware(core_name: String, rows: Array[Dictionary]) -> void:
 ## machine's own pick ("" = default), `default_core` what "Default" resolves to. Built with a
 ## VRDropdown for the reason the port rows are (an OptionButton's popup is a Window, and the
 ## VR viewport's duplicated press dismisses it on the click that opens it).
-func populate_cores(choices: Array, selected: String, default_core: String) -> void:
+func populate_cores(choices: Array, selected: String, default_core: String, title := "Core") -> void:
 	if _system_rows == null:
 		return
+	var old := _scumm_picker if title == "ScummVM Core" else _core_picker
 	var from := [choices, selected, default_core].hash()
-	if from == _cores_built_from and (is_instance_valid(_core_picker) or choices.is_empty()):
+	if _cores_built_from.get(title) == from and (is_instance_valid(old) or (choices.is_empty() and title == "Core")):
 		return
-	_cores_built_from = from
-	if is_instance_valid(_core_picker):
-		_core_picker.queue_free()
-		_core_picker = null
-	if choices.is_empty():
+	_cores_built_from[title] = from
+	if is_instance_valid(old):
+		old.queue_free()
+		if old == _core_picker:
+			_core_picker = null
+	if choices.is_empty() and title == "Core":
 		return
 	var default_label := default_core
 	for c: Dictionary in choices:
@@ -1270,10 +1320,16 @@ func populate_cores(choices: Array, selected: String, default_core: String) -> v
 		options.append([str(c["label"]), str(c["core_name"])])
 		if str(c["core_name"]) == selected:
 			current = selected
-	var drop := VRDropdown.create("Core", options, current, 1, Vector2(300, 48), 16)
+	var drop := VRDropdown.create(title, options, current, 1, Vector2(300, 48), 16)
 	drop.item_selected.connect(func(value: Variant) -> void:
-		core_selected.emit(str(value)))
-	_core_picker = drop
+		if title == "ScummVM Core":
+			scummvm_selected.emit(str(value))
+		else:
+			core_selected.emit(str(value)))
+	if title == "ScummVM Core":
+		_scumm_picker = drop
+	else:
+		_core_picker = drop
 	_system_rows.add_child(drop)
 	_system_rows.move_child(drop, 0)
 
