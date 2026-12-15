@@ -512,6 +512,13 @@ func _downloads() -> void:
 		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat", "ext": "mkv"}])
 	_ok(not gone.ok and not FileAccess.file_exists(scratch + "/dvd/Heat.mkv") and not FileAccess.file_exists(scratch + "/dvd/Heat.mkv.part"),
 		"download/ a failed one is an error and leaves no file", str(gone))
+	# A retry that fails part-way keeps what an EARLIER try fetched: only its own files go.
+	var tape1 := scratch + "/videos/Some Show - Season 1 - Tape 1 of 2"
+	DirAccess.remove_absolute(tape1 + "/03 Ep 3.mp4")
+	var retry: Dictionary = await RemoteDownloads.download(self, season, MediaSplitter.VHS, entries)
+	_ok(not retry.ok and not FileAccess.file_exists(tape1 + "/03 Ep 3.mp4"), "download/ a retry with the server gone fails", str(retry))
+	_ok(FileAccess.file_exists(tape1 + "/01 Ep 1.mp4") and FileAccess.file_exists(tape1 + "/02 Ep 2.mp4"),
+		"download/ and leaves the episodes an earlier try kept")
 	RemoteDownloads.test_root = ""
 	_remove_tree(scratch)
 

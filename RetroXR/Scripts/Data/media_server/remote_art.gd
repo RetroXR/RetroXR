@@ -382,11 +382,11 @@ static func decode(bytes: PackedByteArray) -> Image:
 
 
 ## Darken `image` in place (a backdrop must not fight the title laid over it).
+## adjust_bcs's brightness is that multiply, done natively, alpha untouched: the
+## per-pixel GDScript loop it replaces took 85 ms for 1024 x 1024 on a desktop,
+## on the main thread, once per disc face and case back (within one level per byte).
 static func dim(image: Image, factor: float) -> void:
-	for y in image.get_height():
-		for x in image.get_width():
-			var c := image.get_pixel(x, y)
-			image.set_pixel(x, y, Color(c.r * factor, c.g * factor, c.b * factor, c.a))
+	image.adjust_bcs(factor, 1.0, 1.0)
 
 
 ## A VHS face (78 x 46 mm) from a backdrop with a logo laid over its middle, or

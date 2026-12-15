@@ -1546,7 +1546,9 @@ else:
     pass  # an older RetroXR: use the mod's own connection, as before
 ```
 
-The access token and the password are never handed out; a path names an item, and the
+No method returns the access token or the password, but the addresses `stream_url` and
+`open_url` hand out carry the credential (a player cannot send a header), and `request`
+makes any call as the player: never store, log or show those addresses. A path names an item, and the
 player's own server resolves it when it plays (a saved scene, a playlist and a netplay peer
 carry the path only).
 

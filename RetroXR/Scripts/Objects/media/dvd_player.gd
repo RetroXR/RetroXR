@@ -815,8 +815,14 @@ func stop() -> void:
 
 func _on_disc_finished() -> void:
 	_log_event("disc finished")
-	# A disc of several titles (a series on a disc) plays on into the next one.
+	# A disc of several titles (a series on a disc) plays on into the next one. In a
+	# session only the host moves on: each peer's copy ends at its own moment, and a
+	# guest that stepped by itself would show another episode. It follows the host's
+	# `entry` in net_apply_state instead.
 	if _title_at + 1 < _titles.size():
+		if NetworkManager.is_client():
+			_log_event("title %d ended here; waiting for the host to move on" % (_title_at + 1))
+			return
 		_step_title.call_deferred(1)
 		return
 	is_playing = false
@@ -1082,10 +1088,13 @@ func _net_push_state() -> void:
 func net_get_state() -> Dictionary:
 	if not is_playing or _vlc == null:
 		return {"playing": false, "paused": false, "title": 0, "chapter": 0,
-			"time": 0, "length": 0, "menu": false, "audio": -1, "sub": -1}
+			"time": 0, "length": 0, "menu": false, "audio": -1, "sub": -1, "entry": 0}
 	return {
 		"playing": true,
 		"paused": _paused,
+		# The playlist entry a disc of several titles is on (libVLC's `title` is the
+		# title WITHIN the file it has open, 0 for every plain video).
+		"entry": _title_at,
 		"title": _vlc.get_title(),
 		"chapter": _vlc.get_chapter(),
 		"time": _vlc.get_time(),
@@ -1123,6 +1132,15 @@ func net_apply_state(state: Dictionary) -> void:
 		play()
 	if not is_playing or _vlc == null:
 		return
+	# A disc of several titles: be on the host's entry before following its time.
+	var entry := int(state.get("entry", 0))
+	if entry != _title_at and entry >= 0 and entry < _titles.size():
+		_log_event("following the host to title %d of %d" % [entry + 1, _titles.size()])
+		_title_at = entry
+		if not _open_title():
+			return
+		_vlc.play()
+		_vlc.set_volume(100)
 	# Follow the host's title so menu↔playback transitions (incl. the "Menu"
 	# button returning to a menu title) track on every peer. Chapter/time drift
 	# is only corrected during actual playback; the menu-highlight VM state is
