@@ -531,6 +531,15 @@ In RetroXR:
   thing that can say where it hears from, so a pad that always answered would shadow a device
   that really is one — an N64 VRU in a later socket.
 - **Power-on only**, like every slot device; the binding is read when the machine starts.
+- **Where it hears from is its capsule, a node** (`DcMicrophone.capsule_path`, the stand-in's `Head`): a mod that
+  dresses it points this at its own head, which moves on a bendable stem (the `xenu.dcmic` mod: `MicCapsule` under the
+  model's stem pivots, bent by a `VRHinge` on the ball and saved as any control is). `microphone_tests --only=dreamcast`.
+- **A Jump Pack is seen to buzz** (2026-12-15): the core's rumble for a port reaches the pad (`SystemPorts.on_rumble` ->
+  `set_rumble`), and `RetroController`/`PadReceiver` hand it on to their sockets (`VmuPort.set_rumble`, asked by method:
+  a card has none); `JumpPack.set_rumble_level` jitters the nodes named in `shake_nodes` (the stand-in's parts, or a
+  dressing's `Shell`) by up to 0.5 mm, never the body, and puts them back when the motor stops or the pack is pulled.
+  `jump_pack_tests`. How the `xenu.dcjumppack` and `xenu.dcmic` mods seat and work in a pad's sockets is
+  `DevTools/mods/dc_slot_mods_probe` (windowed, `--packs=` the built zips; `--leg=bare` the control).
 
 **Measured 2026-09-15** with `DevTools/cores/dc_mic_probe` against Seaman (Japan, 2001 edition),
 the pad in port A with a VMU in slot 1 and the microphone in slot 2. The game reaches its

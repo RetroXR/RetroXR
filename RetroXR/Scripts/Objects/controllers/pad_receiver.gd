@@ -260,6 +260,8 @@ func _send_joypad(btn: int, alx: int, aly: int, arx: int, ary: int) -> void:
 ## every connected pad because it has no idea which one is driving it; a receiver
 ## knows, so a second player's pad stays still while the first one is hit.
 func set_rumble(weak: float, strong: float) -> void:
+	# A Jump Pack in one of the dongle's slots shows the motor running, gamepad or none.
+	_vmu_port.set_rumble(weak, strong)
 	if _device < 0:
 		return
 	if weak <= 0.0 and strong <= 0.0:

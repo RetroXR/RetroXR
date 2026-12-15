@@ -329,3 +329,15 @@ func seated_microphone() -> Node3D:
 		if device != null and device.has_method("microphone_position"):
 			return device
 	return null
+
+
+## Hand a port's rumble to whatever in these slots shows it: a Jump Pack shakes
+## its shell while its motor runs. Asked by method, as slot_option_value is, so
+## a card (which has no motor) is passed over without this knowing what it is.
+## The hand's haptics are the host's own (set_rumble on the pad); this is only
+## what the pack in it looks like meanwhile.
+func set_rumble(weak: float, strong: float) -> void:
+	for slot in slot_count():
+		var device := get_device(slot)
+		if device != null and device.has_method("set_rumble_level"):
+			device.call("set_rumble_level", weak, strong)

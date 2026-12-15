@@ -25,6 +25,12 @@ const SLOT_GROUP := &"dc_slot_device"
 
 @export var mic_label: String = "Microphone"
 
+## Where the capsule is: the grille the player speaks into, at the end of the
+## boom. The stand-in's Head; a mod that dresses the microphone points this at
+## its own head (and the head may move, on a boom that bends), so it is read as
+## a node and not a fixed offset. Missing, the body's origin stands in.
+@export var capsule_path: NodePath = ^"Head"
+
 ## Which slot this is in, or -1 when it is loose. Set by VmuPort.
 var _slot := -1
 var _pad: Node = null
@@ -47,9 +53,10 @@ func slot_option_value() -> String:
 
 ## Where this machine hears from, for the Microphone autoload's distance law.
 ## The pad carries it, so speaking near the hand holding the controller is what
-## reaches the game.
+## reaches the game; the capsule is the end of the boom, nearest the mouth.
 func microphone_position() -> Vector3:
-	return global_position
+	var capsule := get_node_or_null(capsule_path) as Node3D
+	return capsule.global_position if capsule != null else global_position
 
 
 ## Told by VmuPort which slot took this, and on which pad.

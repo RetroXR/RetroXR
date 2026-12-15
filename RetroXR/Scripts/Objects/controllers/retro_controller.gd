@@ -662,6 +662,8 @@ func on_unplugged() -> void:
 ## weak / strong are normalized 0.0..1.0.
 func set_rumble(weak: float, strong: float) -> void:
 	_rumble.set_levels(weak, strong, _holders(), _desktop_held)
+	# A Jump Pack in one of the expansion slots shows the motor running.
+	_vmu_port.set_rumble(weak, strong)
 
 
 ## Translate the current rumble state into real haptics. Called whenever the

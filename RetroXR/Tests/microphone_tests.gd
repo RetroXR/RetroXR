@@ -467,8 +467,21 @@ func _test_dreamcast() -> void:
 	_ok(pad.get_vmu_device(1) == mic, "dreamcast/a save would keep it")
 
 	mic.global_position = pad.global_position + Vector3(0, 0.3, 0)
+	var head := mic.get_node("Head") as Node3D
+	_ok(mic.microphone_position().is_equal_approx(head.global_position)
+		and not head.global_position.is_equal_approx(mic.global_position),
+		"dreamcast/it hears from its head, at the end of the boom")
+	# A dressing points it at its own head (one that moves on a bending boom).
+	var capsule := Node3D.new()
+	capsule.name = "Capsule"
+	mic.add_child(capsule)
+	capsule.position = Vector3(0.0, -0.05, 0.03)
+	mic.capsule_path = ^"Capsule"
+	_ok(mic.microphone_position().is_equal_approx(capsule.global_position),
+		"dreamcast/and from a dressing's own head when it names one")
+	mic.capsule_path = ^"NoSuchNode"
 	_ok(mic.microphone_position().is_equal_approx(mic.global_position),
-		"dreamcast/it hears from where it is")
+		"dreamcast/and from its body with no head at all")
 
 	_ok(ScenePersistence.PLAIN_SCENES.has("dc_microphone"),
 		"dreamcast/a saved room knows how to build one")
