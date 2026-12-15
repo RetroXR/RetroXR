@@ -3211,7 +3211,10 @@ class ModServer extends RefCounted:
 	var _mutex := Mutex.new()
 
 	func start() -> bool:
-		for p in range(49600, 49660):
+		# A random place in a wide range, as kavita_tests' MultiServer: a port counted up to from one start is
+		# shared with every suite running beside this one.
+		var from := 20000 + randi() % 40000
+		for p in range(from, from + 200):
 			if _server.listen(p, "127.0.0.1") == OK:
 				port = p
 				break

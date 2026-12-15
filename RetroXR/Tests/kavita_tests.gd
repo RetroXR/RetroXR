@@ -771,7 +771,12 @@ class MultiServer extends RefCounted:
 	var _stop := false
 
 	func start(answer: Callable) -> bool:
-		for p in range(49600, 49660):
+		# From a random place in a wide range: suites run in parallel, and with every server counting up from one
+		# port, a port a suite let go (to test a server that is gone) was taken at once by another suite's server,
+		# which then answered it (jellyfin_tests' failed download came back ok; progress_sync_tests counted
+		# another suite's requests).
+		var from := 20000 + randi() % 40000
+		for p in range(from, from + 200):
 			if _server.listen(p, "127.0.0.1") == OK:
 				port = p
 				break
