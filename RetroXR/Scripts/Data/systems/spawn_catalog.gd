@@ -1371,7 +1371,7 @@ static func link_bios_note(systemid: String, core := "") -> String:
 	if core.is_empty():
 		return ""
 	var files: Array[String] = []
-	for row: Dictionary in BiosBoot.missing_required(core):
+	for row: Dictionary in BiosBoot.missing_required(core, systemid):
 		var path := str(row.get("path", ""))
 		if not path.is_empty() and not files.has(path):
 			files.append(path)

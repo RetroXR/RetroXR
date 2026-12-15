@@ -386,10 +386,15 @@ const _ROWS := {
 	# puae_machine), which load Kickstart 1.3 (kick34005.A500, or the same ROM under
 	# Amiga Forever's name). Without it PUAE says it is missing and starts nothing (it
 	# uses AROS only when told to). It declares SET_SUPPORT_NO_GAME.
-	# UNMEASURED: no Kickstart was on this machine to run a probe with (2026-12-14); the
-	# row is the core's documented behaviour, not a survey's.
+	# MEASURED 2026-12-15 (DevTools/cores/amiga_core_probe --leg=nodisk, Kickstart 1.3
+	# rev 34.5): the insert-disk screen, on the A500 and the A1000.
+	# `machine_firmware`: PUAE's .info marks the A1200's Kickstart 3.1 and the CD32's two
+	# ROMs required as well (the core's default model and its CD32), and NONE of them is
+	# read by the A500OG/A500 the room pins; without this the power button refused an
+	# Amiga 500 for want of kick40068.A1200 (missing_required).
 	"puae/amiga": {
 		"boot_rom": ["kick34005.A500", "amiga-os-130.rom"],
+		"machine_firmware": true,
 		"empty_media": "",
 		"no_content": true,
 		"why": "Starts to Kickstart's insert-disk screen with nothing in the drive",
@@ -695,8 +700,18 @@ static func retire_stale_files(core_name: String, systemid: String) -> Array[Str
 ## optional file and still refuse to start (a PS2 with no bios folder).
 ##
 ## Returns the FirmwareState rows, each carrying `path`, `desc` and `dest`.
-static func missing_required(core_name: String) -> Array[Dictionary]:
+##
+## With `systemid`, for the machine that core is running: a row that says
+## `machine_firmware` (a core of several machines whose .info marks every machine's
+## ROM required, PUAE's A1200 and CD32 Kickstarts beside the A500's) needs its own
+## `boot_rom` group alone, any one of them, and the .info's other required files are
+## another machine's.
+static func missing_required(core_name: String, systemid := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if bool(entry(core_name, systemid).get("machine_firmware", false)):
+		if not boot_rom_present(core_name, systemid):
+			out.append(media_boot_rom_row(core_name, systemid))
+		return out
 	for row: Dictionary in _firmware_rows(core_name):
 		if int(row.get("status", -1)) == FirmwareState.Status.MISSING_REQUIRED:
 			out.append(row)

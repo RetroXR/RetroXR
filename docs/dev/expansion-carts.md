@@ -911,7 +911,11 @@ yielding row of its platform, as before (`mod_tests registry/`).
 cycle). **PUAE has no A1000 preset**: the A1000 runs as `A500OG` (same OCS chipset and
 512K; no WCS/Kickstart-disk boot), which is a stand-in, not the machine. `puae_floppy_multidrive`
 is `enabled` only while a 1010 is on DISK DRIVE. BiosBoot row `puae/amiga` (`kick34005.A500`
-or `amiga-os-130.rom`, no-content start) is UNMEASURED: no Kickstart was on the build machine.
+or `amiga-os-130.rom`, no-content start) is MEASURED (2026-12-15): Kickstart 1.3's insert-disk
+screen on both models. It carries **`machine_firmware`**: PUAE's .info also marks the A1200's
+Kickstart 3.1 and the CD32's two ROMs required, so `BiosBoot.missing_required(core, systemid)`
+asks this machine for its `boot_rom` group alone. Without it the power button refused every
+Amiga for want of `kick40068.A1200`. `puae2021` has no row, so it still asks for all three.
 
 **Ports.** The joystick map is PUAE's (libretro port 0 is Amiga port 2, the joystick port),
 so `joypad_libretro_port` gives socket 0 -> 1, socket 1 -> 0; a mouse is read from libretro
@@ -924,6 +928,13 @@ port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
   row sets `drive_list`: `ExpansionLaunch.write_drive_list` writes `user://drive_lists/<stem> (MD).m3u`
   (DF0 the computer's disk, DF1 the 1010's); PUAE puts each "(MD)" entry in its own drive. A
   disk changed in a powered 1010 waits for the next power-on (PUAE's disk control is DF0's).
+  **So does a different disk put into the computer's OWN drive while the core runs from a
+  list** (`ExpansionLaunch.drive_list_swap`, `SystemTray.hot_swap_in`): PUAE's
+  `replace_image_index` empties every drive and, on a two-drive list, crashed the whole
+  process (measured 2026-12-15, `amiga_core_probe --leg=swap`). EJECT alone is safe and leaves
+  DF1 alone; the same disk put back only shuts the drive (`"close"`); any other disk leaves
+  DF0 empty to the core (`"wait"`) until the next power-on writes a new list. A machine with
+  no 1010 still swaps live through the replace call. A per-drive swap is the PUAE fork's.
   `access_led` 4 is PUAE's DF1 LED. Its pass-through socket is drawn, not wired.
 - `amiga_a501` (MOUNT_ABOVE, socket `amiga_trapdoor` = `AmigaTrapdoorSocket`): seats lid
   down under the case; a fresh A500 has the trapdoor cover on (`PortCover`).
@@ -939,4 +950,22 @@ port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
 The A500 draws its supply (`amiga500_power_supply`, 312503-01, square DIN with round pins)
 and the A1000 a C14 (power.md). `amiga_tests` holds all of it; `expansion_tests lead/ body/`,
 `bay_tests floppy/`, `power_tests amiga/`, `system_tests table/`. How they look is
-`DevTools/models/amiga_probe` (windowed). A Kickstart, a game, the headset and the Quest are OWED.
+`DevTools/models/amiga_probe` (windowed). The headset and the Quest are OWED.
+
+**On the real core** (`DevTools/cores/amiga_core_probe`, windowed, one leg a process, each
+with a `--control` leg that must fail; 2026-12-15, PUAE 5.3.1 f239f06, Kickstart 1.3 rev 34.5,
+capsimg from the system dir, the owner's RomM .ipf disks): `nodisk` (the insert-disk screen;
+control: no Kickstart, refused), `turrican` (Turrican's title on a 1084S by CABLE 1084, its
+music on the buses at about -9 dB; control: no disk, silent), `keyboard` (CTRL + both Amiga
+keys on the A500's caps and on the A1000's keyboard unit reset the machine: the screen leaves
+the hand and the POWER lamp, core LED 0, blinks), `mouse` (the tank mouse in CONTROL PORT 1
+moves Lemmings' pointer; control: unplugged), `joystick` (the card's Primitive Controller, or
+`--pad=atari_2600_cx40`, in CONTROL PORT 2 starts and runs Turrican; control: CONTROL PORT 1,
+whose FIRE still starts the title but whose stick moves nothing), `lemmings` (disk 2 in a
+cabled 1010: DF1's lamp, core LED 4, lights and the menu comes up; control: no 1010, "Please
+insert the Lemmings disk 2 into any drive"), `a501` (the savestate's BRAM chunk is 512K;
+control: none), `swap` (above; `--same` puts the first disk back). Probe runs want
+`--disable-vsync`: with the display asleep a windowed run is held to 4 fps. Lemmings' menu is
+~130 s after power-on, Turrican's title ~35 s. Seen of PUAE: the core LEDs are 0 power, 1 and 3
+DF0, 4 DF1; a bare A500's savestate carries a DSK1 chunk (an empty DF1) with the multidrive
+option off.

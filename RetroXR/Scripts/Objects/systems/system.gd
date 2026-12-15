@@ -2082,7 +2082,7 @@ func power_on() -> void:
 	if slot_empty:
 		blank = BiosBoot.empty_media_for(resolved_core, systemid)
 
-	var missing := BiosBoot.missing_required(resolved_core)
+	var missing := BiosBoot.missing_required(resolved_core, systemid)
 	# And what the game needs that the core's .info calls optional: a Sega CD disc
 	# cannot start without a Sega CD BIOS, though the same core runs cartridges.
 	missing.append_array(BiosBoot.missing_for_media(resolved_core, _media_systemid()))

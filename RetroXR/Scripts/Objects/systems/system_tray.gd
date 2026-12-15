@@ -395,6 +395,27 @@ func hot_swap_in() -> void:
 			or not disc_ejected or _host.rom_path.is_empty() \
 			or NetworkManager.is_event_applying():
 		return
+	# A machine whose drives the core was handed as one list (the Amiga with its 1010):
+	# never the replace call, which empties every drive and crashed PUAE
+	# (ExpansionLaunch.drive_list_swap). The same disk back shuts the drive on it; any
+	# other waits for the next power-on, as a disk changed in the 1010 does.
+	var listed := _host.expansion_launch().drive_list
+	match ExpansionLaunch.drive_list_swap(listed, _host.rom_path):
+		"close":
+			if NetworkManager.netplay_running() and NetworkManager.netplay_covers(_host):
+				print("[RetroSystem] Hot swap on a drive list in a session: %s waits for the next power-on" % _host.rom_path.get_file())
+				return
+			print("[RetroSystem] Hot swap on a drive list: %s is DF0's own disk again, drive shut on it" % _host.rom_path.get_file())
+			var lib := _host.get_libretro_node()
+			lib.SetDiskEjectState(false)
+			disc_ejected = false
+			lib.RequestDiskInfo()
+			_host.protect_active_rom()
+			return
+		"wait":
+			print("[RetroSystem] Hot swap on a drive list (%s): %s waits for the next power-on; DF0 stays empty to the core until then (PUAE's replace empties every drive)"
+				% [listed.get_file(), _host.rom_path.get_file()])
+			return
 	# disc_index is the core's internal image-list SLOT (get_image_index),
 	# not a disc number — without .m3u the list has one slot (0) and the
 	# swap overwrites the file in it (replace_image_index).

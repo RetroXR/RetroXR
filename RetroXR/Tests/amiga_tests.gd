@@ -37,7 +37,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 88
+const EXPECTED_CASES := 91
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -121,6 +121,13 @@ func _registry() -> void:
 	_eq(CoreRecommendations.core_for(SYS), "puae", "registry/puae is its core")
 	_ok(BiosBoot.boots_with_no_content("puae", SYS) and BiosBoot.boot_rom_paths("puae", SYS).has("kick34005.A500"),
 		"registry/and starts to Kickstart's insert-disk screen with nothing in it, given Kickstart 1.3")
+	# PUAE's .info marks the A1200's and the CD32's Kickstarts required too; the room's
+	# Amiga runs neither, so its power button asks for Kickstart 1.3 alone (it refused an
+	# A500 for want of kick40068.A1200, found on the real core 2026-12-15).
+	var need := BiosBoot.missing_required("puae", SYS).map(func(r: Dictionary) -> String: return str(r.get("path", "")))
+	_ok(need.size() == (0 if BiosBoot.boot_rom_present("puae", SYS) else 1)
+			and need.all(func(p: String) -> bool: return p == "kick34005.A500"),
+		"registry/the Amiga needs Kickstart 1.3 to start, and not the A1200's or the CD32's ROMs", str(need))
 	# capsimg: PUAE dlopens it from its system dir for an .ipf (nearly every Amiga disk a
 	# RomM server holds); the .info's firmware12 names it, read per platform (`_native`).
 	for core: String in ["puae", "puae2021"]:
@@ -361,6 +368,29 @@ func _units() -> void:
 		"units/both disks go to PUAE as a drive list named (MD): DF0 the computer's, DF1 the 1010's", list)
 	_ok(ExpansionLaunch.write_drive_list(["/roms/amiga/Game.m3u", "/roms/amiga/Df1.adf"] as Array[String]).is_empty(),
 		"units/a disk that is a list itself is not nested in one")
+	# A disk changed live in the A500's own drive while the core runs from that list: PUAE's
+	# replace call empties every drive and crashed the process (amiga_core_probe --leg=swap,
+	# 2026-12-15), so the same disk back only shuts the drive and any other waits for the
+	# next power-on.
+	_ok(ExpansionLaunch.drive_list_swap(list, "/roms/amiga/Game.adf") == "close"
+			and ExpansionLaunch.drive_list_swap(list, "/roms/amiga/Other.adf") == "wait"
+			and ExpansionLaunch.drive_list_swap("", "/roms/amiga/Other.adf") == "",
+		"units/on a drive list the same disk back shuts DF0 and another waits for the next power-on")
+	var tray := sys.get("_disc_tray") as SystemTray
+	var launch := sys.expansion_launch()
+	var was_list := launch.drive_list
+	sys.is_powered_on = true
+	tray.has_disk_control = true
+	tray.disc_ejected = true
+	launch.drive_list = list
+	sys.rom_path = ProjectSettings.globalize_path("/roms/amiga/Other.adf")
+	tray.hot_swap_in()
+	_ok(tray.disc_ejected, "units/a live swap on a drive list never reaches the core's replace call (DF0 left empty)")
+	sys.is_powered_on = false
+	tray.has_disk_control = false
+	tray.disc_ejected = false
+	launch.drive_list = was_list
+	sys.rom_path = ""
 	if not list.is_empty():
 		DirAccess.remove_absolute(list)
 	# The A501 in the trapdoor: an A500 with its 512K, at the next power-on.

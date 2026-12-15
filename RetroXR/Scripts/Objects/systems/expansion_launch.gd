@@ -23,6 +23,11 @@ var _host: RetroSystem = null
 ## stops offering one. Moved here with the launch half: nothing else reads it.
 var _stack_set_rom_path := false
 
+## The drive list this power-on handed the core (write_drive_list), or "" when it booted
+## a single disk. A live disk change in the computer's own drive asks it
+## (drive_list_swap): PUAE's replace call on a list crashes.
+var drive_list := ""
+
 
 func setup(host: RetroSystem) -> void:
 	_host = host
@@ -245,6 +250,7 @@ func warn_missing_sidecar(spec: Dictionary) -> void:
 func apply_expansion_launch() -> Dictionary:
 	var spec := expansion_boot()
 	var roms := expansion_roms(spec) if not spec.is_empty() else ([] as Array[String])
+	drive_list = ""
 
 	if roms.is_empty():
 		# Nothing to boot from the stack: either it has been unbolted, or every
@@ -265,6 +271,7 @@ func apply_expansion_launch() -> Dictionary:
 		var listed := write_drive_list(roms)
 		if not listed.is_empty():
 			_host.rom_path = listed
+			drive_list = listed
 	_stack_set_rom_path = true
 	var core := str(spec.get("core", ""))
 	print("[Expansion] %s boots %s on %s" % [str(_host.systemid), roms[0].get_file(),
@@ -319,6 +326,27 @@ static func write_drive_list(roms: Array[String]) -> String:
 	print("[Expansion] drive list %s: %s" % [path.get_file(), ", ".join(roms.map(
 		func(r: String) -> String: return "DF%d: %s" % [roms.find(r), r.get_file()]))])
 	return path
+
+
+## What a disk put into the computer's own drive while the core runs from a drive list
+## (`list`, write_drive_list) may do, for `disk`:
+##   "close"  it is the list's first disk, the one DF0: already held: shut the core's drive
+##            on it, nothing replaced;
+##   "wait"   any other disk: the core's DF0: stays empty until the next power-on, which
+##            writes a new list with it.
+## PUAE (libretro-uae, measured 2026-12-15 with DevTools/cores/amiga_core_probe --leg=swap)
+## empties EVERY drive in its replace_image_index and then took the whole process down on
+## a two-drive list; eject and insert alone are safe. Its disk control is DF0's only, so a
+## per-drive swap is the PUAE fork's to give. "" when `list` is not a drive list.
+static func drive_list_swap(list: String, disk: String) -> String:
+	if list.is_empty() or not FileAccess.file_exists(list):
+		return ""
+	var f := FileAccess.open(list, FileAccess.READ)
+	if f == null:
+		return ""
+	var first := f.get_line().strip_edges()
+	f.close()
+	return "close" if ProjectSettings.globalize_path(disk) == first else "wait"
 
 
 ## Hand the core every piece of the assembled machine at once, and say whether
