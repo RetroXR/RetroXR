@@ -504,6 +504,7 @@ func _init() -> void:
 	_three_do = _add_storage(ThreeDoStorage.new(), "ThreeDoStorage") as ThreeDoStorage
 	_xbox = _add_storage(XboxStorage.new(), "XboxStorage") as XboxStorage
 	_pc_disk = _add_storage(PcDiskStorage.new(), "PcDiskStorage") as PcDiskStorage
+	_pc_drives.image_changed.connect(_pc_disk.watch_medium)
 	_audio = SystemAudio.new()
 	_audio.name = "SystemAudio"
 	add_child(_audio)

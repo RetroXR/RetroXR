@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 190
+const EXPECTED_CASES := 195
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -592,11 +592,40 @@ func _group_storage() -> void:
 	_eq(_read((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id))), "windows installed", "storage/with the system on it")
 	if ClassDB.class_exists("DiskReadMonitor"):
 		st._poll_reads()
-		_ok(model.get("_next_seek_ms") > 0, "storage/reading a mounted disk triggers a seek")
-		_ok(not st._reads.call("poll_reads"), "storage/idle disks have no more reads")
+		_ok(PcSfx.of(model)._drives.has(&"hdd"), "storage/reading a mounted disk triggers a seek")
+		_ok(not st._reads[&"hdd"].call("poll_reads"), "storage/idle disks have no more reads")
+		var disc := root.path_join("game.cue")
+		var track := root.path_join("game 01.bin")
+		var floppy := root.path_join("disk.flp")
+		_put(disc, 'FILE "game 01.bin" BINARY')
+		_put(track, "disc data")
+		_put(floppy, "floppy data")
+		var slots := sys._pc_drives
+		slots.stage_dir = root
+		slots.change(PcDrives.CD, disc, null)
+		slots.change(PcDrives.FLOPPY, floppy, null)
+		_read(track)
+		st._poll_reads()
+		var voices := PcSfx.of(model)._drives
+		_ok(voices.has(&"cd") and not voices.has(&"floppy"), "storage/reading a CUE track only starts the CD")
+		_read(root.path_join(PcDrives.staged_name(floppy)))
+		st._poll_reads()
+		_ok(voices.has(&"floppy"), "storage/reading a staged floppy starts its own sound")
+		slots.change(PcDrives.CD, "", null)
+		_ok(not st._reads.has(&"cd") and st._reads.has(&"floppy"), "storage/eject retires only that drive")
+		st.watch_medium(PcDrives.CD, root.path_join("game.scummvm"))
+		_read(track)
+		_ok(st._reads[&"cd"].call("poll_reads"), "storage/ScummVM reads its data folder")
+		_ok(not st._reads[&"cd"].call("poll_reads"), "storage/a folder read is consumed once")
 	else:
-		_eq(st._reads, null, "storage/no native disk monitor on this platform")
+		_eq(st._reads, {}, "storage/no native disk monitor on this platform")
 		_eq(st._read_timer, null, "storage/no polling without a monitor")
+		for unit: String in [PcDrives.CD, PcDrives.FLOPPY]:
+			st.watch_medium(unit, root.path_join("disk.img"))
+			_ok(st._reads.is_empty(), "storage/%s stays inactive without a monitor" % unit)
+			st.watch_medium(unit, "")
+			_ok(st._reads.is_empty(), "storage/%s can still eject" % unit)
+		_eq(st._read_timer, null, "storage/no timers for removable media either")
 	_put((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id)), "windows installed + a save game")
 	st.after_stop(root, "dosbox_pure")
 	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed + a save game", "storage/what the core wrote is home")

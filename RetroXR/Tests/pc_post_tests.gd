@@ -4,7 +4,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_post_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 140
+const EXPECTED_CASES := 159
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 
 var _spawned: Array[Node] = []
@@ -270,13 +270,36 @@ func _group_sound() -> void:
 	model.pre_core_started("")
 	_eq(_playing(PcSfx.of(model)), 1, "sound/POST starts with one beep")
 	_ok(model._post_seek != null, "sound/an empty floppy drive calibrates after the beep")
-	model.play_hdd_read()
-	model.play_hdd_read()
+	model.drive_read(&"hdd")
+	model.drive_read(&"hdd")
 	_eq(_playing(PcSfx.of(model)), 2, "sound/consecutive reads share one burst")
+	for kind: StringName in [&"cd", &"floppy", &"hdd"]:
+		model.drive_read(kind)
+		var voice := PcSfx.of(model)._drives[kind] as PcSfx.DriveVoice
+		var wav := voice.stream as AudioStreamWAV
+		_ok(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin > 0 and wav.loop_end > wav.loop_begin, "read/%s attack then loop" % kind)
+		_ok(voice.lamp != null and voice.lit, "read/%s has its own lamp" % kind)
+		voice._process(0.09)
+		_ok(not voice.lit, "read/%s blinks" % kind)
+		voice._process(0.5)
+		_ok(voice.tail.playing and not voice.lit, "read/%s release" % kind)
+		model.drive_read(kind)
+		_ok(voice.playing and voice.lit, "read/%s restarts during release" % kind)
 	_ok(PcSfx.of(model).fan_running(), "sound/the fan runs from the moment the machine is switched on")
 	model.on_power_off()
+	_eq(_playing(PcSfx.of(model)), 1, "read/power off stops all drive voices")
 	_eq(model._post_seek, null, "sound/power off cancels the pending seek")
 	_ok(not PcSfx.of(model).fan_running(), "sound/and stops when it is off")
+	model._seek_floppy()
+	var seek := PcSfx.of(model)._drives[&"floppy"] as PcSfx.DriveVoice
+	var lens := seek.lamp.material_override as StandardMaterial3D
+	_ok(lens.emission_enabled and seek.stream == PcSfxBank.stream(PcSfxBank.FLOPPY), "POST/floppy lamp lights with the calibration sound")
+	seek._process(0.09)
+	_ok(not lens.emission_enabled, "POST/floppy lamp blinks off")
+	seek._process(0.09)
+	_ok(lens.emission_enabled, "POST/floppy lamp blinks back on")
+	await get_tree().create_timer(seek.stream.get_length() + 0.25).timeout
+	_ok(not lens.emission_enabled and not seek.playing and not seek.tail.playing, "POST/calibration ends dark without a read outro")
 	var kb := (load("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as PackedScene).instantiate() as RetroKeyboard
 	add_child(kb)
 	_spawned.append(kb)

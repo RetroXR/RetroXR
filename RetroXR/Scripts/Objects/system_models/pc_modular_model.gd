@@ -487,11 +487,7 @@ func has_drive(kind: String) -> bool:
 
 ## A floppy drive of this kind anywhere in the case: its own bay or the spare one (a disk goes in whichever it is seated in).
 func _has_floppy(kind: String) -> bool:
-	if drive_part(kind) != null:
-		return true
-	var extra := seat(EXTRA_SEAT)
-	var part := extra.picked_up_object as PcPart if extra != null and is_instance_valid(extra.picked_up_object) else null
-	return part != null and part.kind() == kind
+	return _floppy_of_kind(kind) != null
 
 
 ## The case is dumb: the floppy drives bring their own face and controls (PcPart / PcPartLook), so the shell's floppy faces, levers and
@@ -531,9 +527,8 @@ func _apply_faces() -> void:
 	_sync_cd_drive()
 	_sync_floppy_zone()
 	_dress_floppy_slot()
-	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
-	if cd_led != null:
-		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
+	# The amber lens below the power light belongs to both hard disk bays.
+	_drive_led.visible = true
 
 
 ## The CD-ROM's tray is the PART's (its `TrayRig`); the case keeps only the invisible carrier the machine's tray code slides and the disc
@@ -915,6 +910,10 @@ func _pop_of(is_525: bool) -> float:
 ## decides nothing about it; a drive is where it is seated.
 func floppy_drive() -> PcPart:
 	var kind := "floppy525" if MediaDimensions.uses_floppy_525(_host_systemid()) else "floppy35"
+	return _floppy_of_kind(kind)
+
+
+func _floppy_of_kind(kind: String) -> PcPart:
 	var main := drive_part(kind)
 	if main != null:
 		return main
@@ -1148,37 +1147,35 @@ func pre_core_started(_media_path: String) -> void:
 
 
 var _post_seek: SceneTreeTimer
-var _next_seek_ms := 0
 
 
 func _seek_floppy() -> void:
 	_post_seek = null
-	_sfx().play(PcSfxBank.FLOPPY)
+	var drive := floppy_drive()
+	if drive == null:
+		drive = _floppy_of_kind("floppy35") if _has_floppy("floppy35") else _floppy_of_kind("floppy525")
+	if drive != null:
+		_sfx().calibrate_floppy(drive.find_child("Led", true, false) as MeshInstance3D)
 
 
-func play_hdd_read() -> void:
-	var now := Time.get_ticks_msec()
-	if now >= _next_seek_ms:
-		_next_seek_ms = now + 380
-		_sfx().play(PcSfxBank.HDD, randf_range(0.93, 1.09), -2.0)
+func drive_read(kind: StringName) -> void:
+	if kind == &"hdd":
+		_sfx().read_drive(kind, _drive_led)
+		return
+	var drive := drive_part("cd") if kind == &"cd" else floppy_drive()
+	if drive != null:
+		var lens := "Busy" if kind == &"cd" else "Led"
+		_sfx().read_drive(kind, drive.find_child(lens, true, false) as MeshInstance3D)
 
 
 func pre_core_finished(media_path: String) -> void:
 	var plan := _decide(media_path)
 	if plan["kind"] == PcBoot.KIND_OS:
-		play_hdd_read()
+		drive_read(&"hdd")
 	elif plan["kind"] == PcBoot.KIND_MEDIA:
-		play_media_read(str(plan["media"]))
-
-
-## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
-## folder or archive on the hard disk) is silent.
-func play_media_read(media_path: String) -> void:
-	match media_sound_of(media_path):
-		"floppy":
-			_sfx().play(PcSfxBank.FLOPPY, 1.0, -3.0)
-		"cd":
-			_sfx().play(PcSfxBank.CD, 1.0, -4.0)
+		var kind := media_sound_of(str(plan["media"]))
+		if not kind.is_empty():
+			drive_read(kind)
 
 
 ## "floppy", "cd" or "" for the medium a path is.
@@ -1211,6 +1208,7 @@ func _sfx() -> PcSfx:
 
 func on_power_on() -> void:
 	super.on_power_on()
+	_set_led(_drive_led, false, Color(1.0, 0.48, 0.06))
 	_sfx().fan(true)
 
 
@@ -1219,6 +1217,7 @@ func on_power_off() -> void:
 		_post_seek.timeout.disconnect(_seek_floppy)
 		_post_seek = null
 	super.on_power_off()
+	_sfx().stop_drives()
 	_sfx().fan(false)
 
 
