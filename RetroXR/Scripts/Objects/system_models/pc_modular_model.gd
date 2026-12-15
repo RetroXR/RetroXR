@@ -529,9 +529,8 @@ func _apply_faces() -> void:
 	_sync_cd_drive()
 	_sync_floppy_zone()
 	_dress_floppy_slot()
-	var cd_led := get_node_or_null("Front/DriveLed") as Node3D
-	if cd_led != null:
-		cd_led.visible = has_drive("cd") or has_drive("floppy35") or has_drive("floppy525")
+	# The amber lens below the power light belongs to both hard disk bays.
+	_drive_led.visible = true
 
 
 ## The CD-ROM's tray is the PART's (its `TrayRig`); the case keeps only the invisible carrier the machine's tray code slides and the disc
@@ -1127,7 +1126,6 @@ func pre_core_started(_media_path: String) -> void:
 
 
 var _post_seek: SceneTreeTimer
-var _next_seek_ms := 0
 
 
 func _seek_floppy() -> void:
@@ -1135,29 +1133,24 @@ func _seek_floppy() -> void:
 	_sfx().play(PcSfxBank.FLOPPY)
 
 
-func play_hdd_read() -> void:
-	var now := Time.get_ticks_msec()
-	if now >= _next_seek_ms:
-		_next_seek_ms = now + 380
-		_sfx().play(PcSfxBank.HDD, randf_range(0.93, 1.09), -2.0)
+func drive_read(kind: StringName) -> void:
+	if kind == &"hdd":
+		_sfx().read_drive(kind, _drive_led)
+		return
+	var drive := drive_part("cd") if kind == &"cd" else floppy_drive()
+	if drive != null:
+		var lens := "Busy" if kind == &"cd" else "Led"
+		_sfx().read_drive(kind, drive.find_child(lens, true, false) as MeshInstance3D)
 
 
 func pre_core_finished(media_path: String) -> void:
 	var plan := _decide(media_path)
 	if plan["kind"] == PcBoot.KIND_OS:
-		play_hdd_read()
+		drive_read(&"hdd")
 	elif plan["kind"] == PcBoot.KIND_MEDIA:
-		play_media_read(str(plan["media"]))
-
-
-## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
-## folder or archive on the hard disk) is silent.
-func play_media_read(media_path: String) -> void:
-	match media_sound_of(media_path):
-		"floppy":
-			_sfx().play(PcSfxBank.FLOPPY, 1.0, -3.0)
-		"cd":
-			_sfx().play(PcSfxBank.CD, 1.0, -4.0)
+		var kind := media_sound_of(str(plan["media"]))
+		if not kind.is_empty():
+			drive_read(kind)
 
 
 ## "floppy", "cd" or "" for the medium a path is.
@@ -1190,6 +1183,7 @@ func _sfx() -> PcSfx:
 
 func on_power_on() -> void:
 	super.on_power_on()
+	_set_led(_drive_led, false, Color(1.0, 0.48, 0.06))
 	_sfx().fan(true)
 
 
@@ -1198,6 +1192,7 @@ func on_power_off() -> void:
 		_post_seek.timeout.disconnect(_seek_floppy)
 		_post_seek = null
 	super.on_power_off()
+	_sfx().stop_drives()
 	_sfx().fan(false)
 
 

@@ -89,3 +89,112 @@ func fan_running() -> bool:
 func _start_fan() -> void:
 	_fan.stream = PcSfxBank.stream(PcSfxBank.FAN)
 	_fan.play()
+
+
+## The WAV loop begins after the attack. The mixer can repeat it sample-accurately
+## even when rendering stalls. A second player takes over for the release.
+class DriveVoice extends AudioStreamPlayer3D:
+	const CROSSFADE := 0.065
+	const BLINK := 0.085
+	var tail := AudioStreamPlayer3D.new()
+	var hold := 0.0
+	var left := 0.0
+	var blink_left := 0.0
+	var lamp: MeshInstance3D
+	var tint := Color(0.38, 1.0, 0.12)
+	var lit := false
+	var fade: Tween
+
+	func setup(kind: StringName) -> void:
+		name = "Read_" + str(kind)
+		if kind == &"hdd":
+			tint = Color(1.0, 0.48, 0.06)
+		stream = load("res://Audio/pc/%s_read.wav" % kind)
+		tail.stream = load("res://Audio/pc/%s_end.wav" % kind)
+		hold = {&"cd": 0.42, &"floppy": 0.26, &"hdd": 0.18}[kind]
+		for player: AudioStreamPlayer3D in [self, tail]:
+			player.unit_size = 0.45
+			player.max_db = -4.0
+			player.max_distance = 6.0
+		add_child(tail)
+		set_process(false)
+
+	func pulse(led: MeshInstance3D) -> void:
+		if lamp != led:
+			_light(false)
+			lamp = led
+		if left <= 0.0:
+			_cancel_fade()
+			if tail.playing:
+				fade = create_tween()
+				fade.tween_property(tail, "volume_linear", 0.0, CROSSFADE)
+				fade.tween_callback(tail.stop)
+			volume_linear = 1.0
+			play()
+			_light(true)
+			blink_left = BLINK
+			set_process(true)
+		left = hold
+
+	func _process(delta: float) -> void:
+		left -= delta
+		blink_left -= delta
+		if left <= 0.0:
+			set_process(false)
+			_light(false)
+			_cancel_fade()
+			tail.volume_linear = 0.0
+			tail.play()
+			fade = create_tween()
+			fade.tween_property(self, "volume_linear", 0.0, CROSSFADE)
+			fade.parallel().tween_property(tail, "volume_linear", 1.0, CROSSFADE)
+			fade.tween_callback(stop)
+		elif blink_left <= 0.0:
+			_light(not lit)
+			blink_left = BLINK
+
+	func _light(on: bool) -> void:
+		lit = on
+		if not is_instance_valid(lamp):
+			return
+		var mat := lamp.material_override as StandardMaterial3D
+		if mat == null:
+			# The tower supplies a scene-local surface material for its HDD lens.
+			mat = lamp.get_surface_override_material(0) as StandardMaterial3D
+		if mat == null:
+			return
+		mat.albedo_color = tint if on else Color(0.16, 0.15, 0.14)
+		mat.emission = tint
+		mat.emission_energy_multiplier = 2.2
+		mat.emission_enabled = on
+
+	func _cancel_fade() -> void:
+		if fade != null:
+			fade.kill()
+			fade = null
+
+	func silence() -> void:
+		set_process(false)
+		_cancel_fade()
+		left = 0.0
+		_light(false)
+		stop()
+		tail.stop()
+
+
+var _drives: Dictionary = {}
+
+
+func read_drive(kind: StringName, lamp: MeshInstance3D) -> void:
+	var voice := _drives.get(kind) as DriveVoice
+	if voice == null:
+		voice = DriveVoice.new()
+		voice.setup(kind)
+		add_child(voice)
+		_drives[kind] = voice
+	voice.pulse(lamp)
+
+
+func stop_drives() -> void:
+	for voice: DriveVoice in _drives.values():
+		voice.silence()

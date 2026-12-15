@@ -10,6 +10,9 @@ extends RefCounted
 ## unmounts the CURRENT slot's drive on a replace). Pure: the core is whatever answers `AttachDriveImage`
 ## (or the older `AttachUnitImage`), so a suite hands it a recorder.
 
+## Exact image handed to disk control, or an empty path on eject.
+signal image_changed(unit: String, path: String)
+
 const CD := "pc_cd"
 const FLOPPY := "pc_floppy"
 const UNITS := [CD, FLOPPY]
@@ -94,6 +97,7 @@ func change(unit: String, path: String, core: Object) -> bool:
 		return false
 	_shown[unit] = path
 	if path.is_empty() and not _slot.get(unit, false):
+		image_changed.emit(unit, "")
 		# What the core booted on: it keeps running on it (taking the boot medium out never stops a PC), and there is no
 		# slot of this drive to open.
 		print("[PcDrives] %s: %s out, it is what the core booted on: nothing to tell it" % [unit, was.get_file()])
@@ -127,6 +131,7 @@ func _put(core: Object, unit: String, path: String) -> void:
 	if unit == FLOPPY and is_archive(path):
 		print("[PcDrives] %s: %s is a game archive, not a disk image: DOSBox Pure mounts it as a folder drive, never as a floppy" % [unit, path.get_file()])
 	path = core_path(unit, path)
+	image_changed.emit(unit, path)
 	print("[PcDrives] %s: %s" % [unit, ("%s into its drive" % path.get_file()) if not path.is_empty() else "its medium out of the drive"])
 	if core == null:
 		print("[PcDrives] %s: no core to tell" % unit)

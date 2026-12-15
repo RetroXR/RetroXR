@@ -183,19 +183,18 @@ cards, what it detects on each drive, and then **"Hard disk <RETROXR VHD-id (siz
 while it shows; switching off during it cancels the start (`power_off` while `_post_running`). Not used on the netplay start (`net_start_core` never
 reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own (no vendor's name). `pc_post_tests`.
 
-**Sounds** (`PcSfxBank`, `PcSfx` the node; PageSfx's arrangement. Shipped recordings, cut by `Tools/audio/cut_pc_sounds.py` (provenance in `Audio/LICENSE-audio.txt`): beep, floppy, fan loop (.ogg), key, space, mouse down/up; the rest is synthesised: `cd` spin-up and `tray`, the CD tray sliding out and in, made by `play_open`/`play_close`): the BIOS beep and the fan as the POST starts
-(`pre_core_started`), the drive that reads the boot media after it (a floppy's seek and read, a CD-ROM spinning up: by extension,
-`media_sound_of`), a low fan loop for as long as the PC is on (`on_power_on`/`on_power_off`), a click when a keyboard cap goes DOWN (only then;
-the space bar has its own), a mouse button's click down and a softer one up. **A recording wins: any `res://Audio/pc/<name>.wav|ogg|mp3`**
-(`beep floppy hdd cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
-ear's estimates.
+**Sounds and drive lights.** The beep, fan and floppy calibration at POST use the original recordings.
+The floppy check runs with an empty drive too. The CD tray keeps its own open and close sounds.
+`PcSfx.DriveVoice` plays a separate recorded attack and sustained loop per drive. The WAV importer sets the loop
+points in frames. `Tools/audio/cut_drive_reads.py` prepares the crossfaded loop and the release from each source.
+The two floppy sizes have their own lens, the CD has the Busy light and both HDD bays share the amber case light.
 
-At POST either size of installed floppy drive seeks after the beep, even with no disk inserted. Booting an installed OS plays a short
-HDD seek. On Linux and Android the archive extension also exposes `DiskReadMonitor`. `PcDiskStorage` watches each mounted image
-(including D: and newly linked installs) for `IN_ACCESS`, polls every 100 ms and closes the monitor before restoring the images.
-`play_hdd_read` spaces bursts by at least 380 ms. Other platforms have the boot seek only.
-
-OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+On Linux and Android the archive extension exposes `DiskReadMonitor`. `PcDiskStorage` polls every 60 ms while
+images are mounted, watching the active files (including D:, CUE tracks and staged floppy aliases) for `IN_ACCESS`.
+ScummVM uses the files beside its marker. Replacing or ejecting media drops that drive's watch.
+Read bursts extend the current voice and blink its lamp every 85 ms. After 180 ms of inactivity for an HDD,
+260 ms for a floppy or 420 ms for a CD, the lamp goes dark and the recording crossfades to its release in 65 ms.
+Other platforms play the boot read only. Reads served entirely from emulator memory do not generate file events.
 
 **The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a seven-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
 figure; plain ASCII) into `user://manuals/` when the spawn row `pc_manual` is used and spawns as an ordinary PDFBook, so no file ships and the
@@ -572,6 +571,9 @@ configured properly", the Add Hardware wizard and an illegal operation in Explor
 headset yet.
 
 ## The mouse in a headset: tilted holds, fingertips, the wheel (2026-12-13)
+
+On Android, DOSBox Pure defaults to touchscreen input. `ForcedCoreOptions.dosbox_mouse` selects
+`dosbox_pure_mouse_input=virtual` so the core polls relative movement and buttons from the plugged mouse.
 
 The report: "dragged on the desk, with a hand or a controller, it does not move and the cursor does not follow; I expect a hand on it to
 move it, a finger on a button to press it, a finger pushing the wheel up or down to roll it" (the hand on a real mouse: index on the left

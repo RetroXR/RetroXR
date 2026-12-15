@@ -32,38 +32,70 @@ var _blank_ids: Array = []
 var _timer: Timer = null
 var _watch: Timer = null
 var _give_up_at := 0.0
-var _reads: RefCounted
+## One nonblocking monitor per drive. The two disks share the case lamp.
+var _reads: Dictionary = {}
 var _read_timer: Timer
 
 
-func _watch_reads(entries: Array) -> void:
-	if entries.is_empty() or not ClassDB.class_exists("DiskReadMonitor"):
+func _watch_path(kind: StringName, path: String) -> void:
+	if path.is_empty() or not ClassDB.class_exists("DiskReadMonitor"):
 		return
-	if _reads == null:
-		_reads = ClassDB.instantiate("DiskReadMonitor")
-	for entry: Dictionary in entries:
-		var path := str(entry.get("path", _system_dir.path_join(str(entry["name"]))))
-		if not _reads.call("watch", ProjectSettings.globalize_path(path)):
-			continue
-		if _read_timer == null:
-			_read_timer = Timer.new()
-			_read_timer.wait_time = 0.10
-			_read_timer.timeout.connect(_poll_reads)
-			add_child(_read_timer)
+	var monitor := _reads.get(kind) as RefCounted
+	if monitor == null:
+		monitor = ClassDB.instantiate("DiskReadMonitor")
+	if not monitor.call("watch", ProjectSettings.globalize_path(path)):
+		return
+	_reads[kind] = monitor
+	if _read_timer == null:
+		_read_timer = Timer.new()
+		_read_timer.wait_time = 0.06
+		_read_timer.timeout.connect(_poll_reads)
+		add_child(_read_timer)
+	if _read_timer.is_stopped():
 		_read_timer.start()
 
 
+func _watch_reads(entries: Array) -> void:
+	for entry: Dictionary in entries:
+		_watch_path(&"hdd", str(entry.get("path", _system_dir.path_join(str(entry["name"])))))
+
+
+## Follow the file passed to the core, including a renamed .flp and a cue's actual tracks.
+func watch_medium(unit: String, path: String) -> void:
+	var kind := &"cd" if unit == PcDrives.CD else &"floppy"
+	_reads.erase(kind)
+	if _reads.is_empty() and _read_timer != null:
+		_read_timer.stop()
+	if path.is_empty():
+		return
+	if path.get_extension().to_lower() == "scummvm":
+		# The marker selects the game, subsequent reads are from its data files.
+		_watch_path(kind, path.get_base_dir())
+		return
+	if path.get_extension().to_lower() == "cue":
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file != null:
+			var track := RegEx.create_from_string('(?i)^FILE\\s+(?:"([^"]+)"|(\\S+))')
+			while not file.eof_reached() and file.get_position() < 1048576:
+				var found := track.search(file.get_line().strip_edges())
+				if found != null:
+					var name := found.get_string(1) + found.get_string(2)
+					_watch_path(kind, path.get_base_dir().path_join(name))
+	_watch_path(kind, path)
+
+
 func _poll_reads() -> void:
-	if _reads != null and _reads.call("poll_reads"):
-		var model := _host.get_model() as RetroSystemModelPCModular
-		if model != null:
-			model.play_hdd_read()
+	for kind: StringName in _reads:
+		if _reads[kind].call("poll_reads"):
+			var model := _host.get_model() as RetroSystemModelPCModular
+			if model != null:
+				model.drive_read(kind)
 
 
 func _stop_reads() -> void:
 	if _read_timer != null:
 		_read_timer.stop()
-	_reads = null
+	_reads.clear()
 
 
 func _exit_tree() -> void:
@@ -161,6 +193,11 @@ func recover_left_disks() -> void:
 
 func stage_for_run(dir: String, core: String) -> void:
 	_finish()
+	if _host.drive_slots_model():
+		for unit in PcDrives.UNITS:
+			var path := _host._pc_medium_path(unit)
+			if not path.is_empty() and path == _host.rom_path:
+				watch_medium(unit, path)
 	if core != CORE:
 		return
 	if _host.pc_game_boot:

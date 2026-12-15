@@ -122,7 +122,15 @@ CONFIRM before a release that the licence of each allows redistribution):
     freesound_community-computer-hum-78343.mp3             fan.ogg (a seamless loop, cross-faded at 10 s, levelled to RMS 0.09)
 
     The boot clip sits on a constant hum, so beep and floppy are high-passed above it.
-    The CD tray's sound (tray) and the CD spin-up (cd) are synthesised: no clip was supplied.
+    The CD tray sound is synthesised. The POST floppy seek stays separate from disk activity.
+
+    Drive activity recordings supplied by the project owner (Tools/audio/cut_drive_reads.py)
+    cd_drive.mp3      cd_read.wav and cd_end.wav (the rising motor reversed for the stop)
+    floppy_drive.mp3  floppy_read.wav and floppy_end.wav
+    hard_drive.mp3    hdd_read.wav and hdd_end.wav
+
+    Each read clip has an initial attack followed by a forward loop. The WAV import
+    settings store its boundaries in frames. Keep them with the recordings.
 
 
 === Import settings are load-bearing ============================================

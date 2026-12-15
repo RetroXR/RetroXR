@@ -9,7 +9,6 @@ extends RefCounted
 const MIX_RATE := 22050
 const BEEP := &"beep"
 const FLOPPY := &"floppy"
-const HDD := &"hdd"
 const CD := &"cd"
 const TRAY := &"tray"
 const FAN := &"fan"
@@ -22,7 +21,7 @@ static var _cache: Dictionary = {}
 
 
 static func names() -> Array[StringName]:
-	return [BEEP, FLOPPY, HDD, CD, TRAY, FAN, KEY, SPACE, MOUSE_DOWN, MOUSE_UP]
+	return [BEEP, FLOPPY, CD, TRAY, FAN, KEY, SPACE, MOUSE_DOWN, MOUSE_UP]
 
 
 ## A recording wins over the synthesis: a file `res://Audio/pc/<name>.wav|ogg|mp3` (names above: beep, floppy, cd, tray, fan, key,
@@ -62,8 +61,6 @@ static func samples(sound: StringName) -> PackedFloat32Array:
 			return _beep()
 		FLOPPY:
 			return _floppy()
-		HDD:
-			return _hdd()
 		CD:
 			return _cd()
 		TRAY:
@@ -132,20 +129,6 @@ static func _pulse(out: PackedFloat32Array, at: int, amp: float, freq: float, rn
 			return
 		var t := float(k) / MIX_RATE
 		out[i] += amp * (sin(TAU * freq * t) * exp(-t * 230.0) * 0.8 + rng.randf_range(-1.0, 1.0) * exp(-t * 380.0) * 0.5)
-
-
-## Three distinct seeks followed by a low, rapid series of head movements.
-static func _hdd() -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(int(0.33 * MIX_RATE))
-	var rng := _rng(1995)
-	for t: float in [0.0, 0.046, 0.081]:
-		_pulse(out, int(t * MIX_RATE), 0.62, rng.randf_range(1450, 2100), rng)
-	var at := 0.12
-	while at < 0.30:
-		_pulse(out, int(at * MIX_RATE), rng.randf_range(0.29, 0.51), rng.randf_range(220, 470), rng)
-		at += rng.randf_range(0.009, 0.016)
-	return out
 
 
 ## A floppy drive reading a disk: the motor's low whirr under a calibration "tananan" (a quick run of steps, a pause, slower ones),
