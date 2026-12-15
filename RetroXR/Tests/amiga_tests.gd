@@ -37,7 +37,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 83
+const EXPECTED_CASES := 85
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -699,6 +699,24 @@ func _monitors() -> void:
 	_ok(_filed(tv80, a1000) == RetroTV.Source.RGB_DE9 and tv80.current_source == RetroTV.Source.RGB_DE9
 			and _seated_true(lead80.get_node("PlugB0"), de9) and shell80.knobs.size() == 7,
 		"monitors/the A1000 on the 1080's RGB INPUT, shown with VIDEO MODE at RGB")
+
+	# A model's own glass is the picture, facing out of the set (the GLB's ScreenSeat, a
+	# Blender empty turned 90 degrees, must not be the one the set seats it on), and the
+	# sockets stand on the model's anchors.
+	_ok(RetroTV.override_shipped_shell("cbm_1080", "res://Tests/fixtures/cbm_monitor_dressed.tscn", "test.glass").is_empty(),
+		"monitors/a fixture model dresses the 1080")
+	var dressed80 := await _monitor("cbm_1080", Vector3(3.0, 1, 0))
+	var model80 := dressed80.shell() as CommodoreMonitorShell
+	var glass := dressed80.screen_mesh()
+	var want_glass := model80.levels[0].global_transform * Vector3(0.0035, 0.1785, 0.165) if model80 != null and not model80.levels.is_empty() else Vector3.INF
+	var glass_mid := glass.global_transform * glass.get_aabb().get_center()
+	var de9m := dressed80.get_node_or_null("RgbDe9In") as Node3D
+	_ok(model80 != null and not model80.is_stand_in() and glass.global_basis.z.dot(dressed80.global_basis.z) > 0.999
+			and glass_mid.distance_to(want_glass) < 0.0005
+			and de9m != null and de9m.global_position.distance_to(_anchor_at(dressed80, "RGBIAnchor")) < 0.0005,
+		"monitors/dressed: the model's glass faces out where the model has it, the DE-9 on its anchor",
+		"glass z %s, mid %s want %s" % [glass.global_basis.z, glass_mid, want_glass])
+	RetroTV.drop_mod_shells("test.glass")
 
 	# A mod dresses a shipped cabinet in place, and is withdrawn.
 	var refused := RetroTV.override_shipped_shell("crt_nope", "res://Scenes/Objects/tv_models/cbm_1080.tscn", "test.mod")

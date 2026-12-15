@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/cbm_1080_shell.gd" id="1_shell"]
+
+[node name="Amiga1080" type="Node3D"]
+script = ExtResource("1_shell")
+model_levels = PackedStringArray("res://Tests/fixtures/cbm_monitor_model.tscn")
+body_size = Vector3(0.36, 0.3275, 0.3776)
+show_button_row = false
+has_aerial = false
+print_legends = false

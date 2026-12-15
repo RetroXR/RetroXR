@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+size = Vector3(0.36, 0.3, 0.3)
+
+[sub_resource type="QuadMesh" id="QuadMesh_glass"]
+size = Vector2(0.27, 0.2)
+
+[node name="C1902" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, -0.01)
+mesh = SubResource("BoxMesh_body")
+
+[node name="Screen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0035, 0.1785, 0.165)
+mesh = SubResource("QuadMesh_glass")
+
+[node name="ScreenSeat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.0035, 0.1785, 0.158)
+
+[node name="RGBIAnchor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0003, 0.0235, -0.1094)

@@ -162,6 +162,12 @@ func _ready() -> void:
 				_stand_in = true
 				break
 			var model := packed.instantiate() as Node3D
+			# The GLB's own ScreenSeat is a Blender empty turned 90 degrees about X; the
+			# set seats its glass on the first ScreenSeat it finds (RetroTVShell._seat),
+			# which must be this script's, or the picture lies face down in the tube.
+			var glb_seat := model.find_child("ScreenSeat", true, false)
+			if glb_seat != null:
+				glb_seat.name = "ModelScreenSeat"
 			model.position = offset
 			add_child(model)
 			levels.append(model)
