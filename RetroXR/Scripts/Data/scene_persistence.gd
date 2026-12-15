@@ -509,6 +509,8 @@ const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.ts
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
 const SUPER_SCOPE_SIGHT_SCENE := "res://Scenes/Objects/peripherals/super_scope_sight.tscn"
+const MENACER_SCENE          := "res://Scenes/Objects/peripherals/menacer.tscn"
+const MENACER_RX_SCENE       := "res://Scenes/Objects/peripherals/menacer_receiver.tscn"
 const RETRO_KEYBOARD_SCENE   := "res://Scenes/Objects/peripherals/retro_keyboard.tscn"
 const WIIMOTE_SCENE          := "res://Scenes/Objects/controllers/wii/wiimote.tscn"
 const NUNCHUK_SCENE          := "res://Scenes/Objects/controllers/wii/nunchuk.tscn"
@@ -733,6 +735,11 @@ const PLAIN_SCENES := {
 	"super_scope": SUPER_SCOPE_SCENE,
 	"super_scope_receiver": SUPER_SCOPE_RX_SCENE,
 	"super_scope_sight": SUPER_SCOPE_SIGHT_SCENE,
+	# Sega's Menacer and its receiver: the gun's stock and sight flags are set before
+	# it enters the tree (the plain branch of _deserialize_kind); the receiver's
+	# console port from its own entry, as the Super Scope receiver's.
+	"menacer": MENACER_SCENE,
+	"menacer_receiver": MENACER_RX_SCENE,
 	"tv_remote": TV_REMOTE_SCENE,
 	"loudspeaker": LOUDSPEAKER_SCENE,
 	"subwoofer": SUBWOOFER_SCENE,
@@ -2580,11 +2587,14 @@ static func _restore_kind_rows() -> Array:
 		[RetroMultitap, &"_restore_multitap"],
 		[FourPlayerAdapter, &"_restore_four_player"],
 		[NesSatelliteReceiver, &"_restore_satellite_receiver"],
+		# The Menacer's receiver is a SuperScopeReceiver too: the same restore.
 		[SuperScopeReceiver, &"_restore_super_scope_receiver"],
 		[NesRob, &"_restore_rob"],
 		[RobPiece, &"_restore_rob_piece"],
 		# Before LightGun, which it also is: its port is the receiver's.
 		[SuperScope, &"_restore_super_scope"],
+		# Likewise: no port of its own (its receiver's entry has it).
+		[Menacer, &"_restore_menacer"],
 		[RetroController, &"_restore_peripheral"],
 		[LightGun, &"_restore_peripheral"],
 		[RetroMouse, &"_restore_peripheral"],
@@ -3699,6 +3709,9 @@ static func _save_kind_rows() -> Array:
 		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
 		[SuperScopeSight, "super_scope_sight"],
 		# R.O.B.: its colors and where its motors stand; each piece its identity and
+		# Before SuperScopeReceiver and LightGun, which they also are.
+		[MenacerReceiver, "menacer_receiver", &"_super_scope_receiver_fields"],
+		[Menacer, "menacer", &"_menacer_fields"],
 		# what holds it (one builder for the family: it picks the type).
 		[NesRob, NesRob.SAVE_TYPE, &"_rob_fields"],
 		[RobPiece, "", &"_rob_piece_entry"],
@@ -4442,6 +4455,16 @@ func _restore_rob(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: D
 
 
 ## One of R.O.B.'s pieces: which piece, and what holds it (RobPiece.save_links).
+## A Menacer: whether its stock and its sight are on. No port: the receiver's own
+## entry says where that is.
+func _menacer_fields(gun: Menacer, _node_to_id: Dictionary) -> Dictionary:
+	return {"menacer_stock": gun.has_stock, "menacer_sight": gun.has_sight}
+
+
+func _restore_menacer(_root: Node, id: int, _obj: Node, _spawned: Dictionary, _rec: Dictionary) -> void:
+	print("[ScenePersistence] menacer id=%d: its parts were set before it entered; its receiver keeps the port" % id)
+
+
 func _rob_piece_entry(piece: RobPiece, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var entry := _base(id, piece.save_type(), n3d).merged(piece.identity())
 	var links := piece.save_links()
@@ -4905,6 +4928,12 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 	else:
 		push_warning("[ScenePersistence] unknown object type '%s'" % obj_type)
 		return null
+		# A Menacer's stock and sight, before its _ready shows them.
+		var menacer := obj as Menacer
+		if menacer != null:
+			menacer.has_stock = bool(data.get("menacer_stock", true))
+			menacer.has_sight = bool(data.get("menacer_sight", true))
+			menacer.set_meta(Menacer.PARTS_SAVED, true)
 
 	if not obj:
 		return null

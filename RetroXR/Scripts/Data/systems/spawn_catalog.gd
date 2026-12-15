@@ -389,6 +389,12 @@ const _PERIPHERALS: Dictionary = {
 	# console, three phonos at the set.
 	"genesis": [
 		{"kind": "peripheral", "label": "A/V Cable", "spawn": "genesis_av_cable"},
+		# Sega's own gun: the cordless Menacer (six AAA cells in its rear block; its
+		# stock and sight come off: the variants) and its infrared receiver, which
+		# goes in control port 2 (Menacer, docs/dev/menacer.md).
+		{"kind": "peripheral", "label": "Menacer (MK-1658)", "spawn": "menacer", "variants": Menacer.VARIANT_ROWS},
+		{"kind": "peripheral", "label": "Menacer Receiver", "spawn": "menacer_receiver"},
+		{"kind": "peripheral", "label": "AAA Battery", "spawn": "battery_aaa"},
 	],
 	# The riser Sega packed with the 32X for the Model 2, whose slot leaves the
 	# unit standing on its plug. On the 32X's card, beside the unit it clips under
@@ -629,11 +635,13 @@ const _LINK_LEADS: Dictionary = {
 
 
 ## The gun, offered on the platforms that sold one. One prop rather than a row per
-## card because RetroXR models few of them (no Light Phaser, no Menacer) -- it is
+## card because RetroXR models few of them (the Light Phaser only as a mod) -- it is
 ## the generic stand-in, the same one the Controllers tab offers, so it is labelled
 ## for what it spawns rather than for the gun a given console shipped. The Super
 ## NES also has its Super Scope (SuperScope, its own rows above); the generic row
 ## stays there for the Justifier and the M.A.C.S. rifle, which it stands in for.
+## The Genesis has its Menacer (Menacer, its own rows above); the generic row
+## stays there for Konami's Justifier.
 ##
 ## Listed is hardware that really existed for the platform: the Zapper, the Super
 ## Scope, the Light Phaser, the Menacer and the Justifier, the Saturn's Stunner,

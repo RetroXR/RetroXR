@@ -44,6 +44,11 @@ var systemid: String = "snes"
 ## The scope it serves, or null (SuperScope._repair sets it).
 var scope: Node = null
 
+## The plug its cord wears, and the tag its log lines carry: a subclass's own (the
+## Menacer's receiver, MenacerReceiver, is this arrangement on the Genesis).
+var plug_mesh_path := PLUG_MESH
+var log_tag := "SuperScopeRx"
+
 var _system: RetroSystem = null
 var _lib_port := -1
 var _cable_instance: Node3D = null
@@ -58,7 +63,7 @@ func _ready() -> void:
 	super._ready()
 	press_to_hold = false
 	add_to_group("spawned")
-	add_to_group(GROUP)
+	add_to_group(_own_group())
 	_build()
 	_spawn_cable()
 
@@ -125,21 +130,36 @@ func port_reads_scope() -> bool:
 
 # ── Port events (from the plug) ───────────────────────────────────────────────
 
+## The group it joins and the group of the guns that pair with it, and the gun's
+## name in what it tells the player: overridden by a receiver of another gun, so
+## a Super Scope never pairs with another gun's receiver.
+func _own_group() -> StringName:
+	return GROUP
+
+
+func _gun_group() -> StringName:
+	return SuperScope.GROUP
+
+
+func _gun_label() -> String:
+	return "Super Scope"
+
+
 func on_plugged_in(system: Node3D, port_index: int) -> void:
 	_system = system as RetroSystem
 	_lib_port = port_index
-	print("[SuperScopeRx] seated in %s (libretro port %d)" % [system.name, port_index])
+	print("[%s] seated in %s (libretro port %d)" % [log_tag, system.name, port_index])
 	if _system != null and not port_reads_scope():
-		print("[SuperScopeRx] %s's core lists no Super Scope on libretro port %d: plugged in, read by nothing"
-			% [system.name, port_index])
-		_notice("Controller port 2", "The Super Scope's receiver works in controller port 2.")
+		print("[%s] %s's core lists no %s on libretro port %d: plugged in, read by nothing"
+			% [log_tag, system.name, _gun_label(), port_index])
+		_notice("Controller port 2", "The %s's receiver works in controller port 2." % _gun_label())
 	_tell_scopes()
 
 
 func on_unplugged() -> void:
 	if not is_plugged_in():
 		return
-	print("[SuperScopeRx] unplugged from libretro port %d" % _lib_port)
+	print("[%s] unplugged from libretro port %d" % [log_tag, _lib_port])
 	_system = null
 	_lib_port = -1
 	_tell_scopes()
@@ -148,7 +168,7 @@ func on_unplugged() -> void:
 ## Seat it back where a save says: console socket `port_index`.
 func restore_port_connection(system: RetroSystem, port_index: int) -> void:
 	if _cable_plug != null and _cable_plug.is_inside_tree():
-		print("[SuperScopeRx] restoring into %s socket %d" % [system.name, port_index])
+		print("[%s] restoring into %s socket %d" % [log_tag, system.name, port_index])
 		system.restore_controller_plug(port_index, _cable_plug)
 	else:
 		_pending_restore = {"system": system, "port_index": port_index}
@@ -157,7 +177,7 @@ func restore_port_connection(system: RetroSystem, port_index: int) -> void:
 ## Every scope looks again at which receiver it has.
 func _tell_scopes() -> void:
 	if is_inside_tree():
-		get_tree().call_group(SuperScope.GROUP, "_repair")
+		get_tree().call_group(_gun_group(), "_repair")
 
 
 func _notice(title: String, text: String) -> void:
@@ -165,7 +185,7 @@ func _notice(title: String, text: String) -> void:
 		return
 	var toast := AchievementToast.attach_to_machine(_system)
 	if toast != null:
-		toast.show_notice("Super Scope", title, text)
+		toast.show_notice(_gun_label(), title, text)
 
 
 # ── Cord ──────────────────────────────────────────────────────────────────────
@@ -183,8 +203,8 @@ func _add_cable_to_scene() -> void:
 	_cable_plug = _cable_instance.get_node("ControllerPlug") as ControllerPlug
 	_cable_rope = _cable_instance.get_node("VerletRope") as VerletRope
 	_cable_plug.set_controller(self)
-	if ResourceLoader.exists(PLUG_MESH):
-		_cable_plug.set_plug_mesh(PLUG_MESH)
+	if not plug_mesh_path.is_empty() and ResourceLoader.exists(plug_mesh_path):
+		_cable_plug.set_plug_mesh(plug_mesh_path)
 	_cable_plug.add_collision_exception_with(self)
 	_cable_plug.global_position = _cord_exit.global_position + global_basis * Vector3(0, 0, 0.12)
 	_cable_rope.start_node = _cord_exit
@@ -196,7 +216,7 @@ func _add_cable_to_scene() -> void:
 		var idx: int = _pending_restore.get("port_index", -1)
 		_pending_restore = {}
 		if is_instance_valid(sys) and idx >= 0:
-			print("[SuperScopeRx] restoring into %s socket %d" % [sys.name, idx])
+			print("[%s] restoring into %s socket %d" % [log_tag, sys.name, idx])
 			sys.restore_controller_plug(idx, _cable_plug)
 
 
