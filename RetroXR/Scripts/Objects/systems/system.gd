@@ -3562,6 +3562,9 @@ func on_expansion_media_changed(unit: RetroExpansion) -> void:
 ## finds the new disk in drive 8. Without disk control it is read at the next
 ## power-on, and says so.
 func _swap_unit_media_live(unit: RetroExpansion) -> void:
+	if unit != null and is_powered_on and int(ExpansionCatalog.field_of(unit.expansion_id, "drive_index")) > 0:
+		_swap_drive_unit_live(unit, unit.drive_media_path())
+		return
 	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
 		return
 	var path := unit.drive_media_path()
@@ -3589,6 +3592,55 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	else:
 		print("[Expansion] %s: disk in while running -> %s into the core's drive" % [unit.expansion_id, path.get_file()])
 		_disc_tray.request_disk_op(DISK_OP_CLOSE, path)
+
+
+## Whether the RUNNING core gives each image of a multidrive list a drive of its own
+## (RetroXR's PUAE build: ForcedCoreOptions.per_drive_disk_control, read off the option
+## definitions the core reported at options_ready). False while the machine is off.
+func core_swaps_per_drive() -> bool:
+	return is_powered_on and ForcedCoreOptions.per_drive_disk_control(_options_definitions)
+
+
+## A disk put into or taken out of a unit that is a drive of the machine's own while it
+## runs (a row's `drive_index`: the Amiga 1010, DF1:): `path` goes into the core's image
+## `drive_index` live, or "" takes it out (SystemTray.request_drive_swap, the replace
+## call alone), when the core has a drive per image and the run booted the computer's
+## own disk as image 0 (ExpansionLaunch.own_disk_first). Otherwise it waits for the next
+## power-on, which hands the core a new drive list, and says why. A peer applying a
+## remote move sends nothing: the peer that moved the disk does.
+func _swap_drive_unit_live(unit: RetroExpansion, path: String) -> void:
+	if NetworkManager.is_event_applying():
+		return
+	var index := int(ExpansionCatalog.field_of(unit.expansion_id, "drive_index"))
+	var what := ("%s in" % path.get_file()) if not path.is_empty() else "disk out"
+	var why := ""
+	if not core_swaps_per_drive():
+		why = "%s's disk control is DF0's alone (no %s)" % [resolve_core_name(),
+			ForcedCoreOptions.PUAE_DRIVE_PER_INDEX]
+	elif not _expansion_launch.own_disk_first:
+		why = "this run did not boot the computer's own disk as image 0"
+	if not why.is_empty():
+		print("[Expansion] %s: %s while running; waits for the next power-on: %s"
+			% [unit.expansion_id, what, why])
+		return
+	print("[Expansion] %s: %s while running -> the core's image %d live"
+		% [unit.expansion_id, what, index])
+	_disc_tray.request_drive_swap(index, path)
+
+
+## Netplay: this peer's copy of a disk in one of this machine's unit drives whose md5
+## matches, or "" (NetplaySession._resolve_disk_path asks it before net_resolve_rom,
+## which would make the console's own rom_path that disk).
+func net_resolve_drive_disk(md5: String) -> String:
+	if md5.is_empty():
+		return ""
+	for unit in get_expansions():
+		if int(ExpansionCatalog.field_of(unit.expansion_id, "drive_index")) <= 0:
+			continue
+		var path := unit.drive_media_path()
+		if not path.is_empty() and FileAccess.file_exists(path) and NetFileTransfer.hash_of(path) == md5:
+			return path
+	return ""
 
 
 ## Units with drives of their own (a row's `unit_drive`: the C64's 1541 and its

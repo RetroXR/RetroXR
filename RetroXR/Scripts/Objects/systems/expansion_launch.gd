@@ -25,8 +25,16 @@ var _stack_set_rom_path := false
 
 ## The drive list this power-on handed the core (write_drive_list), or "" when it booted
 ## a single disk. A live disk change in the computer's own drive asks it
-## (drive_list_swap): PUAE's replace call on a list crashes.
+## (drive_list_swap): the stock PUAE's replace call on a list crashes.
 var drive_list := ""
+
+## True when this power-on's drive row (`drive_list`) booted the COMPUTER's own disk as
+## the core's image 0 (DF0:), with or without a list: then a unit drive's disk is image
+## `drive_index` (the 1010's DF1:), and a core with a drive per index
+## (ForcedCoreOptions.per_drive_disk_control) can take it live
+## (RetroSystem._swap_drive_unit_live). False when the unit's own disk booted as DF0:
+## (the computer's drive empty), or nothing booted.
+var own_disk_first := false
 
 
 func setup(host: RetroSystem) -> void:
@@ -251,6 +259,7 @@ func apply_expansion_launch() -> Dictionary:
 	var spec := expansion_boot()
 	var roms := expansion_roms(spec) if not spec.is_empty() else ([] as Array[String])
 	drive_list = ""
+	own_disk_first = false
 
 	if roms.is_empty():
 		# Nothing to boot from the stack: either it has been unbolted, or every
@@ -264,6 +273,7 @@ func apply_expansion_launch() -> Dictionary:
 		return spec
 
 	_host.rom_path = roms[0]
+	own_disk_first = spec.get("drive_list", false) and roms[0] == host_media_path()
 	# A row whose units are DRIVES of the machine's own (the Amiga's 1010 on DISK DRIVE)
 	# hands the core every disk at once: a drive list, its first line DF0:, its second
 	# DF1: (write_drive_list).
@@ -334,10 +344,11 @@ static func write_drive_list(roms: Array[String]) -> String:
 ##            on it, nothing replaced;
 ##   "wait"   any other disk: the core's DF0: stays empty until the next power-on, which
 ##            writes a new list with it.
-## PUAE (libretro-uae, measured 2026-12-15 with DevTools/cores/amiga_core_probe --leg=swap)
-## empties EVERY drive in its replace_image_index and then took the whole process down on
-## a two-drive list; eject and insert alone are safe. Its disk control is DF0's only, so a
-## per-drive swap is the PUAE fork's to give. "" when `list` is not a drive list.
+## The STOCK PUAE (libretro-uae, measured 2026-12-15 with DevTools/cores/amiga_core_probe
+## --leg=swap) empties EVERY drive in its replace_image_index and then took the whole
+## process down on a two-drive list; eject and insert alone are safe. Asked only of that
+## core: RetroXR's build (ForcedCoreOptions.per_drive_disk_control) replaces DF0: alone,
+## and SystemTray.hot_swap_in swaps live on it. "" when `list` is not a drive list.
 static func drive_list_swap(list: String, disk: String) -> String:
 	if list.is_empty() or not FileAccess.file_exists(list):
 		return ""

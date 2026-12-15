@@ -476,6 +476,30 @@ const SOURCES := {
 			"macOS":   "vemulator_libretro_{arch}.dylib.zip",
 		},
 	},
+	# puae (libretro-uae), for the Amiga's second drive.
+	#
+	# Upstream's disk control is DF0:'s alone, and its replace_image_index empties
+	# all four drives: on the "(MD)" drive list the Amiga 1010 boots from, a disk
+	# changed in the 1010 could not reach the game, and a different disk pushed
+	# into the A500's own drive crashed the process (measured 2026-12-15). Our
+	# build adds `puae_floppy_multidrive_dc` = "drive per index"
+	# (ForcedCoreOptions.puae_machine pins it): entry N of the list IS drive DFN:,
+	# replace_image_index(N, path) changes that drive alone and an empty path
+	# empties it. It also loads capsimg (the .ipf decoder) from the system
+	# directory on Android, copying it off a noexec mount. The option off, it is
+	# upstream. GPLv2, so the source sits on the tag. docs/dev/expansion-carts.md.
+	# puae2021 stays the buildbot's.
+	"puae": {
+		"repo":  "RetroXR/libretro-uae",
+		"known_tag": "retroxr-puae-libretro-v1",
+		"label": "PUAE (retroXR build)",
+		"assets": {
+			"Windows": "puae_libretro.dll.zip",
+			"Android": "puae_libretro_android.so.zip",
+			"Linux":   "puae_libretro.so.zip",
+			"macOS":   "puae_libretro_{arch}.dylib.zip",
+		},
+	},
 	# The Game Boy Printer (GbPrinter), RetroXR's own core: no CPU and no game, a
 	# printer on the far end of the gb-sio wire that gambatte and mGBA already
 	# speak, with the paper as its video frame. Written for RetroXR, so the

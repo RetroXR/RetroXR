@@ -18,7 +18,9 @@
 ##           three phonos, the trapdoor and RGB sockets where the A501 and A520 go.
 ## units/    the 1010, A501 and A520 each wear their built body; the 1010's plug joins it in
 ##           DISK DRIVE and turns PUAE's second drive on (a drive list of both disks); the
-##           A501 in the trapdoor makes the machine an A500 with its 512K; the A520 on RGB
+##           A501 in the trapdoor makes the machine an A500 with its 512K; a disk swapped live
+##           over a cabled 1010 is guarded on the stock PUAE and live on RetroXR's build, and the
+##           1010's own disk goes in as image 1 alone there; the A520 on RGB
 ##           adds a composite VIDEO OUT and takes nothing of the computer's own.
 ## a1000/    the A1000 spawned by id: its C14, KYBD and DISK DRIVE on the back, its drive in
 ##           the front; its keyboard a unit whose caps are keys, typing into the computer its
@@ -37,7 +39,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 91
+const EXPECTED_CASES := 98
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -154,8 +156,23 @@ func _registry() -> void:
 	_ok(card.has(PowerBrickCatalog.PREFIX + "amiga500_power_supply") and card.has("power_cord"),
 		"registry/the card offers the A500's 312503 and the A1000's C13 cord", str(card))
 	_eq(ForcedCoreOptions.puae_machine("puae", SYS, "a500", [], -1),
-		{"puae_model": "A500OG", "puae_bogomem_size": "0", "puae_chipmem_size": "auto", "puae_floppy_multidrive": "disabled"},
-		"registry/a bare A500: A500OG, no slow RAM, one drive")
+		{"puae_model": "A500OG", "puae_bogomem_size": "0", "puae_chipmem_size": "auto", "puae_floppy_multidrive": "disabled",
+			"puae_floppy_multidrive_dc": "drive per index"},
+		"registry/a bare A500: A500OG, no slow RAM, one drive (the fork's per-drive disk control pinned too)")
+	# The 1010's disk reaches a running game only on RetroXR's PUAE build, so CoreSources
+	# must hand the player that build (puae2021 stays the buildbot's).
+	var src: Dictionary = CoreSources.SOURCES.get("puae", {})
+	var assets: Dictionary = src.get("assets", {})
+	_ok(src.get("repo") == "RetroXR/libretro-uae" and src.get("known_tag") == "retroxr-puae-libretro-v1"
+			and assets.get("Windows") == "puae_libretro.dll.zip" and assets.get("Android") == "puae_libretro_android.so.zip"
+			and assets.get("Linux") == "puae_libretro.so.zip" and assets.get("macOS") == "puae_libretro_{arch}.dylib.zip"
+			and not CoreSources.SOURCES.has("puae2021"),
+		"registry/puae is RetroXR's build (RetroXR/libretro-uae, v1, four platforms); puae2021 the buildbot's", str(src))
+	_ok(ForcedCoreOptions.puae_machine("puae", SYS, "a1000", ["amiga_1010"], -1).get("puae_floppy_multidrive_dc") == "drive per index"
+			and ForcedCoreOptions.per_drive_disk_control({"puae_floppy_multidrive_dc": null})
+			and not ForcedCoreOptions.per_drive_disk_control({"puae_floppy_multidrive": null, "puae_model": null}),
+		"registry/drive per index pinned with a 1010 too; the fork is told by its option, the stock core has none")
+	_eq(int(ExpansionCatalog.field_of("amiga_1010", "drive_index")), 1, "registry/the 1010 is the drive list's image 1, DF1:")
 	var full := ForcedCoreOptions.puae_machine("puae", SYS, "a500", ["amiga_a501", "amiga_1010"], 1)
 	_ok(full.get("puae_model") == "A500" and full.get("puae_bogomem_size") == "2"
 			and full.get("puae_floppy_multidrive") == "enabled" and full.get("puae_physicalmouse") == "double",
@@ -384,12 +401,43 @@ func _units() -> void:
 	tray.disc_ejected = true
 	launch.drive_list = list
 	sys.rom_path = ProjectSettings.globalize_path("/roms/amiga/Other.adf")
+	var calls: Array = []
+	tray.disk_call_sink = func(method: String, args: Array) -> void: calls.append([method] + args)
 	tray.hot_swap_in()
-	_ok(tray.disc_ejected, "units/a live swap on a drive list never reaches the core's replace call (DF0 left empty)")
+	_ok(tray.disc_ejected and not calls.any(func(c: Array) -> bool: return c[0] == "ReplaceDiskImage"),
+		"units/stock PUAE: a live swap on a drive list never reaches the core's replace call (DF0 left empty)", str(calls))
+	# RetroXR's PUAE build (its option among the running core's definitions) replaces DF0:
+	# alone, so the guard is lifted there: the swap is live.
+	var defs_was: Dictionary = sys.get("_options_definitions")
+	sys.set("_options_definitions", {"puae_floppy_multidrive_dc": null})
+	calls.clear()
+	_ok(sys.core_swaps_per_drive(), "units/the running core declaring puae_floppy_multidrive_dc is the per-drive fork")
+	tray.hot_swap_in()
+	_eq(calls, [["ReplaceDiskImage", 0, sys.rom_path], ["SetDiskEjectState", false], ["RequestDiskInfo"]],
+		"units/the fork: a different disk in DF0: over a cabled 1010 goes in live, image 0 alone")
+	# A disk changed in the 1010 itself: on the fork the replace call ALONE on image 1 (never
+	# the tray calls, which act on DF0:, nor AttachUnitImage, which appends DF2:), "" to empty.
+	calls.clear()
+	launch.own_disk_first = true
+	var df1b := ProjectSettings.globalize_path("/roms/amiga/Df1b.adf")
+	sys.call("_swap_drive_unit_live", drive, df1b)
+	sys.call("_swap_drive_unit_live", drive, "")
+	_eq(calls, [["ReplaceDiskImage", 1, df1b], ["RequestDiskInfo"], ["ReplaceDiskImage", 1, ""], ["RequestDiskInfo"]],
+		"units/the fork: a disk into the 1010 is ReplaceDiskImage(1, path), one out ReplaceDiskImage(1, \"\")")
+	calls.clear()
+	launch.own_disk_first = false
+	sys.call("_swap_drive_unit_live", drive, df1b)
+	launch.own_disk_first = true
+	sys.set("_options_definitions", {"puae_floppy_multidrive": null})
+	sys.call("_swap_drive_unit_live", drive, df1b)
+	_eq(calls, [], "units/the 1010's disk waits for the next power-on on the stock core, or when its own disk booted as DF0:")
+	sys.set("_options_definitions", defs_was)
+	tray.disk_call_sink = Callable()
 	sys.is_powered_on = false
 	tray.has_disk_control = false
 	tray.disc_ejected = false
 	launch.drive_list = was_list
+	launch.own_disk_first = false
 	sys.rom_path = ""
 	if not list.is_empty():
 		DirAccess.remove_absolute(list)

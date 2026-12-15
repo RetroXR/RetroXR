@@ -299,6 +299,12 @@
 ##   swap_live   a medium changed in this unit's bay while the machine runs goes to
 ##               the core through its disk control (ReplaceDiskImage), as a disk
 ##               swap does, instead of waiting for the next power-on (the 1541).
+##   drive_index the unit is drive N of the machine's own drive list (a BOOT row's
+##               `drive_list`; the Amiga 1010 is 1, DF1:): a medium changed in it while
+##               the machine runs is the core's image N, replaced alone
+##               (RetroSystem._swap_drive_unit_live, SystemTray.request_drive_swap), on a
+##               core with a drive per image (ForcedCoreOptions.per_drive_disk_control);
+##               on any other it waits for the next power-on.
 ##   unit_drive  the unit is a drive of its own beside the machine (the C64's 1541
 ##               and Datasette): its medium is in the core while the machine runs
 ##               whatever booted, through a disk-control slot of its own
@@ -587,6 +593,7 @@ const FIELDS := {
 	"lever_parts": [],
 	"led_node": "AccessLed",
 	"swap_live": false,
+	"drive_index": 0,
 	"unit_drive": false,
 	"read_at_load": false,
 }

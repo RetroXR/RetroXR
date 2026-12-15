@@ -10,9 +10,13 @@
 ## the core is handed an M3U of the two (ExpansionLaunch.write_drive_list, `drive_list`),
 ## whose "(MD)" name puts each disk in its own drive (DF0, DF1), and puae_floppy_multidrive
 ## is pinned on (ForcedCoreOptions.puae_machine). Without the 1010 it is pinned off, so a
-## bare Amiga has one drive, as it does. A disk changed in the 1010 while the computer runs
-## waits for the next power-on: PUAE's disk control swaps DF0 only. Its BUSY lamp is the
-## core's LED 4 (PUAE's DF1, libretro-uae core.c retro_led_interface).
+## bare Amiga has one drive, as it does. A disk put into or taken out of the 1010 while the
+## computer runs reaches the game live on RetroXR's PUAE build (CoreSources "puae"): its
+## `puae_floppy_multidrive_dc` "drive per index" makes the list's entry 1 DF1:, and the
+## row's `drive_index` 1 sends ReplaceDiskImage(1, path) alone ("" takes it out;
+## RetroSystem._swap_drive_unit_live), scheduled for every peer in a session. On the stock
+## PUAE, whose disk control is DF0's only, it waits for the next power-on. Its BUSY lamp is
+## the core's LED 4 (PUAE's DF1, libretro-uae core.c retro_led_interface).
 ##
 ## The DB-23 pass-through on its back is drawn (PassThroughAnchor): no second drive chains
 ## on it. It runs off the computer (no supply of its own), as the real one does.
@@ -35,6 +39,8 @@ const ROW := {
 	"media_anchor": "DiskAnchor",
 	"led_node": "BusyLED",
 	"access_led": 4,
+	# DF1: the drive list's entry 1 (BOOT below), swapped live on a per-drive core.
+	"drive_index": 1,
 	"eject_travel": 0.0015,
 	"body": "amiga_1010",
 }

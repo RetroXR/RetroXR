@@ -68,6 +68,11 @@ var has_disk_control := false
 var disc_index := 0
 var disc_ejected := false
 
+## A suite's stand-in for the core's disk control: when set, every disk-control call
+## this node makes offline goes to it as (method, args) instead of the Libretro node.
+## Never set in the app.
+var disk_call_sink: Callable = Callable()
+
 
 func setup(host: RetroSystem) -> void:
 	_host = host
@@ -395,21 +400,25 @@ func hot_swap_in() -> void:
 			or not disc_ejected or _host.rom_path.is_empty() \
 			or NetworkManager.is_event_applying():
 		return
-	# A machine whose drives the core was handed as one list (the Amiga with its 1010):
-	# never the replace call, which empties every drive and crashed PUAE
+	# A machine whose drives the core was handed as one list (the Amiga with its 1010), on
+	# the STOCK PUAE: never the replace call, which empties every drive and crashed it
 	# (ExpansionLaunch.drive_list_swap). The same disk back shuts the drive on it; any
-	# other waits for the next power-on, as a disk changed in the 1010 does.
+	# other waits for the next power-on. RetroXR's PUAE build replaces DF0: alone
+	# (ForcedCoreOptions.per_drive_disk_control), so on it the swap below is live.
 	var listed := _host.expansion_launch().drive_list
-	match ExpansionLaunch.drive_list_swap(listed, _host.rom_path):
+	var per_drive := _host.core_swaps_per_drive()
+	if not listed.is_empty() and per_drive:
+		print("[RetroSystem] Hot swap on a drive list (%s): the core has a drive per index, so %s goes into DF0: live and DF1: keeps its disk"
+			% [listed.get_file(), _host.rom_path.get_file()])
+	match "" if per_drive else ExpansionLaunch.drive_list_swap(listed, _host.rom_path):
 		"close":
 			if NetworkManager.netplay_running() and NetworkManager.netplay_covers(_host):
 				print("[RetroSystem] Hot swap on a drive list in a session: %s waits for the next power-on" % _host.rom_path.get_file())
 				return
 			print("[RetroSystem] Hot swap on a drive list: %s is DF0's own disk again, drive shut on it" % _host.rom_path.get_file())
-			var lib := _host.get_libretro_node()
-			lib.SetDiskEjectState(false)
+			_disk_call("SetDiskEjectState", [false])
 			disc_ejected = false
-			lib.RequestDiskInfo()
+			_disk_call("RequestDiskInfo", [])
 			_host.protect_active_rom()
 			return
 		"wait":
@@ -466,19 +475,58 @@ func request_disk_op(op: int, path: String) -> void:
 		# The core-side state flips on the scheduled frame; the mirror updates
 		# via disk_control_ready then.
 		return
-	var lib := _host.get_libretro_node()
 	if op == RetroSystem.DISK_OP_EJECT:
-		lib.SetDiskEjectState(true)
+		_disk_call("SetDiskEjectState", [true])
 		disc_ejected = true
 	else:
-		lib.ReplaceDiskImage(disc_index, path)
-		lib.SetDiskEjectState(false)
+		_disk_call("ReplaceDiskImage", [disc_index, path])
+		_disk_call("SetDiskEjectState", [false])
 		disc_ejected = false
 	# Read the drive back rather than trusting what we just wrote. The mirror is
 	# what the next decision is made from, and it drifts: the answer to a
 	# RequestDiskInfo issued at power-on drains AFTER an early lid press and
 	# reports the state from before it, quietly overwriting the truth.
-	lib.RequestDiskInfo()
+	_disk_call("RequestDiskInfo", [])
+
+
+## Put `path` into the drive that is the core's image `index`, or take its disk out
+## ("" path), without touching the selected image's tray: the replace call ALONE. For a
+## core that gives each image of its list a drive of its own (RetroXR's PUAE with
+## `puae_floppy_multidrive_dc`, the Amiga 1010 as image 1 = DF1:); on any other core the
+## replace would change what the selected drive holds, so callers ask
+## RetroSystem.core_swaps_per_drive first. Never SetDiskEjectState (it acts on the
+## SELECTED image, DF0:) nor AttachUnitImage (it appends a new image, DF2:).
+## Offline: straight to the core. Netplay: frame-scheduled as a disc swap that carries
+## its index (EV_DISK_OP, an empty md5 for "disk out"); Wrapper::ApplyScheduledDiscOps
+## skips the tray calls for an index that is not the selected one.
+func request_drive_swap(index: int, path: String) -> void:
+	if NetworkManager.netplay_running() and NetworkManager.netplay_covers(_host):
+		var md5 := "" if path.is_empty() else NetFileTransfer.hash_of(path)
+		if NetworkManager.is_host():
+			print("[RetroSystem] Drive swap, image %d: %s scheduled for every peer (md5 %s…)"
+				% [index, path.get_file() if not path.is_empty() else "disk out", md5.left(8)])
+			NetworkManager.netplay_schedule_disk(_host, RetroSystem.DISK_OP_CLOSE, md5, index)
+		else:
+			print("[RetroSystem] Drive swap, image %d: intent -> host (md5 %s…)" % [index, md5.left(8)])
+			NetworkManager.report_event(NetEvents.Event.EV_DISK_OP,
+				{"sys": _host, "op": RetroSystem.DISK_OP_CLOSE, "md5": md5, "index": index})
+		return
+	print("[RetroSystem] Drive swap, image %d: %s" % [index,
+		("%s in" % path.get_file()) if not path.is_empty() else "disk out"])
+	_disk_call("ReplaceDiskImage", [index, path])
+	_disk_call("RequestDiskInfo", [])
+
+
+## One disk-control call to the core, or to a suite's disk_call_sink.
+func _disk_call(method: String, args: Array) -> void:
+	if disk_call_sink.is_valid():
+		disk_call_sink.call(method, args)
+		return
+	var lib := _host.get_libretro_node()
+	if lib == null:
+		push_warning("[RetroSystem] disk control: no Libretro node for %s" % method)
+		return
+	lib.callv(method, args)
 
 
 # --- The lid ---

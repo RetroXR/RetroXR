@@ -268,6 +268,12 @@ const PUAE_CORES: Array[String] = ["puae", "puae2021"]
 ## has "amiga_1010"), whose drive list's second disk is then DF1: (ExpansionLaunch), and
 ## "disabled" without one: a bare Amiga has the one drive, and a game's other disks are
 ## swapped into DF0: (the core's disk control), as on the real machine.
+## `puae_floppy_multidrive_dc` "drive per index" is RetroXR's PUAE build's (CoreSources
+## "puae", libretro-uae `retroxr`): on a multidrive list entry N is drive DFN:, so a disk
+## changed in the 1010 is replace_image_index(1, path) and changes DF1: alone, and one
+## changed in the computer's own drive leaves DF1: alone. Pinned always: without a
+## multidrive list it does nothing, and the stock core has no such key and ignores it.
+## Whether the RUNNING core has it is per_drive_disk_control().
 static func puae_machine(core: String, systemid: String, machine: String, expansions: Array,
 		mouse_socket: int) -> Dictionary:
 	if systemid != "amiga" or not PUAE_CORES.has(core):
@@ -287,7 +293,21 @@ static func puae_machine(core: String, systemid: String, machine: String, expans
 	if mouse_socket == 1:
 		out["puae_physicalmouse"] = "double"
 	out["puae_floppy_multidrive"] = "enabled" if expansions.has("amiga_1010") else "disabled"
+	out[PUAE_DRIVE_PER_INDEX] = "drive per index"
 	return out
+
+
+## RetroXR's PUAE build's per-drive disk control option (puae_machine pins it).
+const PUAE_DRIVE_PER_INDEX := "puae_floppy_multidrive_dc"
+
+
+## Whether the core whose option `definitions` these are (the running core's, as
+## options_ready reported them) gives each image of a multidrive list a drive of its own:
+## RetroXR's PUAE build declares `puae_floppy_multidrive_dc`, the buildbot's does not.
+## Asked of the core, never of the core's name: a player's own stock puae_libretro has
+## the same name.
+static func per_drive_disk_control(definitions: Dictionary) -> bool:
+	return definitions.has(PUAE_DRIVE_PER_INDEX)
 
 
 ## Whether a gun on this core's port has to be reported as a pointer too.

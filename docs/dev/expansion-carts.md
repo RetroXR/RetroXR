@@ -896,7 +896,9 @@ both and paints `DD_Fascia` blue. `expansion_tests disk/`.
 
 ## The Amiga 500 and 1000 and their units (2026-12-14)
 
-systemid `amiga` (unchanged; PUAE, `puae`/`puae2021`). Two primitives, each a
+systemid `amiga` (unchanged; PUAE, `puae`/`puae2021`; **`puae` is RetroXR's build**,
+`CoreSources` RetroXR/libretro-uae at `retroxr-puae-libretro-v1`, its `AGENTS.md` the notes;
+`puae2021` stays the buildbot's). Two primitives, each a
 `RetroSystemModel` built in code from RetroXR-models' measured anchors (commit 99a527715):
 `amiga500_wedge` (`RetroSystemModelAmiga500`, the default) and `amiga1000_desktop`
 (`RetroSystemModelAmiga1000`). Both rows `yields`; the ids are persisted. The Amiga was a
@@ -910,7 +912,12 @@ yielding row of its platform, as before (`mod_tests registry/`).
 (`puae_bogomem_size` 2 = 0.5M slow RAM; read at load, so seating it asks for a power
 cycle). **PUAE has no A1000 preset**: the A1000 runs as `A500OG` (same OCS chipset and
 512K; no WCS/Kickstart-disk boot), which is a stand-in, not the machine. `puae_floppy_multidrive`
-is `enabled` only while a 1010 is on DISK DRIVE. BiosBoot row `puae/amiga` (`kick34005.A500`
+is `enabled` only while a 1010 is on DISK DRIVE. `puae_floppy_multidrive_dc` is pinned
+`drive per index` always (the fork's option; nothing without a multidrive list, ignored by the
+stock core): entry N of the list is DFN:, `replace_image_index(N, path)` changes that drive
+alone and an empty path empties it. Whether the RUNNING core is the fork is
+`ForcedCoreOptions.per_drive_disk_control`, read off the definitions options_ready reported
+(`RetroSystem.core_swaps_per_drive`), never off the core's name. BiosBoot row `puae/amiga` (`kick34005.A500`
 or `amiga-os-130.rom`, no-content start) is MEASURED (2026-12-15): Kickstart 1.3's insert-disk
 screen on both models. It carries **`machine_firmware`**: PUAE's .info also marks the A1200's
 Kickstart 3.1 and the CD32's two ROMs required, so `BiosBoot.missing_required(core, systemid)`
@@ -926,15 +933,25 @@ port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
 **Units.**
 - `amiga_1010` (MOUNT_LEAD, `amiga_disk_plug`, DB-23 into DISK DRIVE, 1.0 m): DF1. Its BOOT
   row sets `drive_list`: `ExpansionLaunch.write_drive_list` writes `user://drive_lists/<stem> (MD).m3u`
-  (DF0 the computer's disk, DF1 the 1010's); PUAE puts each "(MD)" entry in its own drive. A
-  disk changed in a powered 1010 waits for the next power-on (PUAE's disk control is DF0's).
-  **So does a different disk put into the computer's OWN drive while the core runs from a
-  list** (`ExpansionLaunch.drive_list_swap`, `SystemTray.hot_swap_in`): PUAE's
-  `replace_image_index` empties every drive and, on a two-drive list, crashed the whole
-  process (measured 2026-12-15, `amiga_core_probe --leg=swap`). EJECT alone is safe and leaves
-  DF1 alone; the same disk put back only shuts the drive (`"close"`); any other disk leaves
-  DF0 empty to the core (`"wait"`) until the next power-on writes a new list. A machine with
-  no 1010 still swaps live through the replace call. A per-drive swap is the PUAE fork's.
+  (DF0 the computer's disk, DF1 the 1010's); PUAE puts each "(MD)" entry in its own drive.
+  **On the fork a disk put into or taken out of a powered 1010 reaches the game live**: the
+  row's `drive_index` 1 sends `ReplaceDiskImage(1, path)` ALONE, `""` for disk out
+  (`RetroSystem._swap_drive_unit_live` -> `SystemTray.request_drive_swap`). Never
+  `SetDiskEjectState` (it acts on the SELECTED image, DF0:) nor `AttachUnitImage` (it appends
+  image 2 = DF2:). Only when the run booted the computer's own disk as image 0
+  (`ExpansionLaunch.own_disk_first`; a 1010 disk that booted alone is DF0: to the core). In a
+  session it is an EV_DISK_OP swap carrying its index (an empty md5 = disk out; each peer finds
+  its copy in its own 1010 first, `net_resolve_drive_disk`), and libretro-godot's
+  `Wrapper::ApplyScheduledDiscOps` skips the tray calls for an index that is not the selected
+  one (they bounced DF0:). Lockstep only, as every disc swap. **On the stock core** a 1010 disk
+  waits for the next power-on (its disk control is DF0's), and so does a different disk put
+  into the computer's OWN drive while the core runs from a list (`ExpansionLaunch.drive_list_swap`,
+  `SystemTray.hot_swap_in`): stock PUAE's `replace_image_index` empties every drive and, on a
+  two-drive list, crashed the whole process (measured 2026-12-15, `amiga_core_probe --leg=swap`).
+  EJECT alone is safe and leaves DF1 alone; the same disk put back only shuts the drive
+  (`"close"`); any other disk leaves DF0 empty to the core (`"wait"`) until the next power-on
+  writes a new list. **The fork lifts that guard**: there the replace call changes DF0: alone,
+  so the swap is live and DF1: keeps its disk. A machine with no 1010 swaps live on either.
   `access_led` 4 is PUAE's DF1 LED. Its pass-through socket is drawn, not wired.
 - `amiga_a501` (MOUNT_ABOVE, socket `amiga_trapdoor` = `AmigaTrapdoorSocket`): seats lid
   down under the case; a fresh A500 has the trapdoor cover on (`PortCover`).
@@ -964,7 +981,14 @@ moves Lemmings' pointer; control: unplugged), `joystick` (the card's Primitive C
 whose FIRE still starts the title but whose stick moves nothing), `lemmings` (disk 2 in a
 cabled 1010: DF1's lamp, core LED 4, lights and the menu comes up; control: no 1010, "Please
 insert the Lemmings disk 2 into any drive"), `a501` (the savestate's BRAM chunk is 512K;
-control: none), `swap` (above; `--same` puts the first disk back). Probe runs want
+control: none), `swap` (above; `--same` puts the first disk back), `swap1010` (Lemmings disk 1
+in DF0 and Turrican in the 1010, then the 1010's EJECT and disk 2 pushed in at 15 s). `--expect=fork|stock`
+asserts which PUAE ran and `--leg=install` fetches the core through `CoreDownloadManager` as the
+Cores tab does. **On RetroXR's build (`retroxr-puae-libretro-v1`, 2026-12-15)**: `swap1010` empties
+DF1 alone on the eject, has disk 2 in DF1 with DF0 untouched, lights DF1's lamp and reaches the menu
+with no power cycle; `swap` puts Speedball 2 into DF0 live, DF1 keeping disk 2. **Controls, the stock
+core**: `swap1010` leaves Turrican in DF1 and Lemmings asks for disk 2; `swap` guards (DF0 empty
+until a power cycle, then Speedball 2 and disk 2). Probe runs want
 `--disable-vsync`: with the display asleep a windowed run is held to 4 fps. Lemmings' menu is
 ~130 s after power-on, Turrican's title ~35 s. Seen of PUAE: the core LEDs are 0 power, 1 and 3
 DF0, 4 DF1; a bare A500's savestate carries a DSK1 chunk (an empty DF1) with the multidrive

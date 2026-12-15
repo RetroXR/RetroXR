@@ -1366,6 +1366,8 @@ func _apply_pending_transfers(f: int) -> void:
 ## op 2 (DISK_OP_CARD) = scan the e-Reader card whose md5 matches.
 func schedule_disk_op(sys: Object, op: int, md5: String, index: int) -> void:
 	if not _nm.is_host() or not _running or (_rollback and op != DISK_OP_CARD):
+		if _running and _rollback:
+			print("[Netplay] disc op %d (image %d) not scheduled: a rollback session swaps no disc" % [op, index])
 		return
 	var machine_index := _group.find(sys)
 	if machine_index < 0:
@@ -1423,7 +1425,11 @@ func _apply_disk_op(machine_index: int, op: int, md5: String, index: int,
 			frame, _next_post - 1])
 		return false
 	var path := ""
-	if op == 1:
+	if op == 1 and md5.is_empty():
+		# A swap with no disk takes the disk out of image `index` (a drive of its own on
+		# a per-drive core: the Amiga 1010's DF1:, SystemTray.request_drive_swap).
+		print("[Netplay] machine %d disc op: image %d emptied" % [machine_index, index])
+	elif op == 1:
 		path = _resolve_disk_path(machine_index, md5)
 		if path.is_empty():
 			push_warning("[Netplay] disc swap: no local file for md5 %s…" % md5.left(8))
@@ -1523,6 +1529,12 @@ func _resolve_disk_path(machine_index: int, md5: String) -> String:
 	if machine_index < 0 or machine_index >= _group.size():
 		return ""
 	var machine: Object = _group[machine_index]
+	# A disk in one of the machine's unit drives (the Amiga 1010) first: net_resolve_rom
+	# would make the console's own rom_path that disk.
+	if NetMachine.has(machine, "net_resolve_drive_disk"):
+		var drive_disk := str(machine.net_resolve_drive_disk(md5))
+		if not drive_disk.is_empty():
+			return drive_disk
 	if NetMachine.has(machine, "net_resolve_rom") \
 			and machine.net_resolve_rom(md5):
 		return str(machine.get("rom_path"))

@@ -30,11 +30,22 @@
 ##   a501       The A501's 512K: the core's savestate carries a 512K BRAM (slow RAM) chunk.
 ##                                                         control: no A501.
 ##   swap       A disk swapped live into DF0 while the 1010 holds one, each drive read from
-##              the savestate's DSKn chunks: DF1 keeps disk 2, a different disk waits for the
-##              next power-on (ExpansionLaunch.drive_list_swap; PUAE's replace call crashed
-##              the process here), `--same` puts disk 1 back and DF0 shuts on it,
+##              the savestate's DSKn chunks: DF1 keeps disk 2. On RetroXR's PUAE build the
+##              different disk goes into DF0 live; on the stock core it waits for the next
+##              power-on (ExpansionLaunch.drive_list_swap; its replace call crashed the
+##              process here), `--same` puts disk 1 back and DF0 shuts on it,
 ##              `--noreplace` closes the core's drive with no replace (the measurement that
 ##              the replace call is what crashed).            control: no 1010 (a live replace).
+##   swap1010   Lemmings disk 1 in DF0, Turrican in the 1010; at 15 s the 1010's EJECT, the
+##              disk taken out and Lemmings disk 2 pushed in, live. RetroXR's PUAE build:
+##              DF1 empties, then holds disk 2, DF0 keeps disk 1, and the menu comes up
+##              without asking for disk 2.  On the stock core (`--expect=stock`, the
+##              control): DF1 keeps Turrican and Lemmings asks for disk 2.
+##   install    The core download as the Cores tab does it (CoreDownloadManager.enqueue_core
+##              "puae": CoreSources' release), then the DLL is checked to declare
+##              puae_floppy_multidrive_dc. No machine.
+##   --expect=fork|stock  asserts which PUAE the leg ran on (the running core's definitions,
+##              RetroSystem.core_swaps_per_drive).
 ##   explore    `--df0=<file> [--df1=<file>] --explore=<secs>`: stills every 10 s, no checks.
 ##
 ## Needs (desktop data root): PUAE, system/puae/kick34005.A500 (Kickstart 1.3) and
@@ -90,6 +101,7 @@ var _cam: Camera3D = null
 var _kick_moved := false
 var _savestate := PackedByteArray()
 var _tag := ""
+var _expect := ""
 
 
 func _ok(cond: bool, msg: String) -> void:
@@ -191,6 +203,8 @@ func _ready() -> void:
 			_out = a.get_slice("=", 1)
 		elif a.begins_with("--tag="):
 			_tag = a.get_slice("=", 1)
+		elif a.begins_with("--expect="):
+			_expect = a.get_slice("=", 1)
 	var home := OS.get_environment("USERPROFILE").replace("\\", "/")
 	_roms = home.path_join("retroxr/roms/amiga")
 	_sysdir = CoreDownloadManager.default_system_dir("puae")
@@ -209,6 +223,10 @@ func _ready() -> void:
 	get_tree().create_timer(420.0).timeout.connect(func() -> void:
 		print("[amiga] TIMEOUT")
 		_finish())
+	if _leg == "install":
+		await _leg_install()
+		_finish()
+		return
 	# A Kickstart left aside by a control leg that died is put back first.
 	if FileAccess.file_exists(_sysdir.path_join(KICK + KICK_OFF)) and not FileAccess.file_exists(_sysdir.path_join(KICK)):
 		DirAccess.rename_absolute(_sysdir.path_join(KICK + KICK_OFF), _sysdir.path_join(KICK))
@@ -268,6 +286,8 @@ func _ready() -> void:
 			await _leg_a501()
 		"swap":
 			await _leg_swap()
+		"swap1010":
+			await _leg_swap1010()
 		"explore":
 			await _leg_explore()
 		_:
@@ -361,6 +381,15 @@ func _power_on() -> bool:
 			break
 		await get_tree().process_frame
 	print("[amiga] powered=%s rom_path=%s" % [_sys.is_powered_on, _sys.rom_path])
+	if _sys.is_powered_on and not _expect.is_empty():
+		# The running core's option definitions arrive with options_ready, a beat after load.
+		for i in 300:
+			if _sys.core_swaps_per_drive():
+				break
+			await get_tree().process_frame
+		var fork := _sys.core_swaps_per_drive()
+		print("[amiga] running PUAE: %s" % ("RetroXR's build (puae_floppy_multidrive_dc declared)" if fork else "the stock core (no puae_floppy_multidrive_dc)"))
+		_ok(fork == (_expect == "fork"), "the running PUAE is the %s one" % _expect)
 	return _sys.is_powered_on
 
 
@@ -878,6 +907,9 @@ func _leg_swap() -> void:
 		_ok(drive != null and drive.get_loaded_media_path().ends_with(LEM2), "the room's 1010 still shows disk 2")
 		if again == LEM1:
 			_ok(str(after[0]).contains("Disk 1"), "the same disk back: DF0 shut on it (%s)" % after[0])
+		elif _sys.core_swaps_per_drive():
+			# RetroXR's PUAE build replaces DF0: alone: the guard is lifted, the swap is live.
+			_ok(str(after[0]).contains("Speedball"), "the fork: %s went into DF0 live (%s)" % [again, after[0]])
 		else:
 			# A different disk waits for the next power-on (ExpansionLaunch.drive_list_swap).
 			_ok(str(after[0]).is_empty(), "%s waits for the next power-on: DF0 empty to the core (%s)" % [again, after[0]])
@@ -892,6 +924,100 @@ func _leg_swap() -> void:
 			_ok(str(cycled[0]).contains("Speedball") and str(cycled[1]).contains("Disk 2"),
 				"after a power cycle DF0 holds Speedball 2 and DF1 Lemmings disk 2 (%s | %s)" % [cycled[0], cycled[1]])
 	_shot("after_swap")
+
+
+## Lemmings disk 1 in DF0 and another disk (Turrican) in the 1010, then disk 2 swapped into
+## the 1010 live, as a hand does it: its EJECT, the disk taken, the new one pushed in.
+func _leg_swap1010() -> void:
+	await _insert_df0(LEM1)
+	var drive := await _cable_1010(TURRICAN)
+	if drive == null:
+		_ok(false, "the 1010 is cabled")
+		return
+	if not await _power_on():
+		_ok(false, "the machine powers on")
+		return
+	var t_on := Time.get_ticks_msec()
+	await _wait(15.0)
+	var at_boot := await _drives()
+	print("[amiga] at boot: DF0 %s | DF1 %s" % [at_boot[0], at_boot[1]])
+	_ok(str(at_boot[0]).contains("Disk 1") and str(at_boot[1]).contains("Turrican"),
+		"at boot DF0 holds Lemmings disk 1 and DF1 Turrican (%s | %s)" % [at_boot[0], at_boot[1]])
+	var fork := _sys.core_swaps_per_drive()
+	print("[amiga] --- EJECT on the 1010")
+	var old := drive.get_media()
+	drive.call("_on_open_pressed")
+	await _wait(1.5)
+	if is_instance_valid(old):
+		old.picked_up.emit(old)
+		old.freeze = true
+		old.global_position = Vector3(1.2, 0.3, -1.2)
+	await _wait(2.0)
+	var out := await _drives()
+	print("[amiga] 1010 emptied: DF0 %s | DF1 %s" % [out[0], out[1]])
+	print("[amiga] --- Lemmings disk 2 into the 1010")
+	var d2 := await _spawn_disk(LEM2)
+	var slot: Variant = drive.get("_slot")
+	if d2 != null and slot != null:
+		d2.freeze = false
+		(slot.slot as XRToolsSnapZone).pick_up_object(d2)
+		await _frames(40)
+		if not drive.get_media_path().ends_with(LEM2):
+			print("[amiga] the slot's zone did not take it; seated as a restore does")
+			drive.restore_media_in_slot(d2)
+			await _frames(30)
+	_ok(drive.get_loaded_media_path().ends_with(LEM2), "Lemmings disk 2 in the 1010 (%s)" % drive.get_loaded_media_path())
+	await _wait(3.0)
+	var after := await _drives()
+	print("[amiga] disk 2 in the 1010: DF0 %s | DF1 %s; disk control %s" % [after[0], after[1], str(_disk_info)])
+	_ok(_sys.is_powered_on, "the machine survived the 1010 swap")
+	_shot("after_1010_swap")
+	if fork:
+		_ok(str(out[1]).is_empty() and str(out[0]).contains("Disk 1"),
+			"the fork: the 1010's disk out empties DF1 alone (%s | %s)" % [out[0], out[1]])
+		_ok(str(after[1]).contains("Disk 2") and str(after[0]).contains("Disk 1"),
+			"the fork: disk 2 is in DF1 live, DF0 keeps disk 1 (%s | %s)" % [after[0], after[1]])
+	else:
+		_ok(str(after[1]).contains("Turrican") and str(after[0]).contains("Disk 1"),
+			"the stock core: DF1 still holds Turrican, the swap waits for the next power-on (%s | %s)" % [after[0], after[1]])
+	var leds_before := int(_leds.get(DF1_LED, 0))
+	var left := LEM_MENU_S - (Time.get_ticks_msec() - t_on) / 1000.0
+	if left > 0.0:
+		await _wait(left)
+	var menu := _shot("menu")
+	var sign := _share(menu, Color8(68, 85, 187), 0.06, Rect2i(315, 150, 70, 40)) if menu != null else 0.0
+	print("[amiga] leds after the menu %s (DF1 %d before the wait)" % [str(_leds), leds_before])
+	if fork:
+		_ok(sign > 0.3, "the fork: Lemmings reaches its menu off the live-swapped disk 2, no power cycle (NEW LEVEL sign %.2f)" % sign)
+		_ok(int(_leds.get(DF1_LED, 0)) > leds_before, "DF1's lamp lit after the swap: the game read the 1010 (%s)" % str(_leds))
+	else:
+		_ok(sign < 0.1, "the stock core: no menu, Lemmings asks for disk 2 (NEW LEVEL sign %.2f)" % sign)
+
+
+## The core download as a player's Cores tab runs it, for "puae": CoreSources names
+## RetroXR's release, so this fetches /releases/latest/download/<asset> and unzips it into
+## the cores folder. Then the installed DLL's own declarations are read without a game.
+func _leg_install() -> void:
+	var dm := CoreDownloadManager.new()
+	add_child(dm)
+	var result := []
+	dm.job_finished.connect(func(key: String, ok: bool, err: String) -> void:
+		if key == CoreDownloadManager.job_key("puae"):
+			result.append([ok, err]))
+	print("[amiga] --- downloading puae from %s%s" % [CoreSources.base_url("puae"), CoreSources.asset_for("puae")])
+	dm.enqueue_core("puae", "")
+	for i in 3600:
+		if not result.is_empty():
+			break
+		await _frames(1)
+	_ok(not result.is_empty() and bool(result[0][0]), "the core download finished (%s)" % str(result))
+	var lib := CoreDownloadManager.installed_core_lib("puae")
+	print("[amiga] installed %s (%d bytes), manifest release %s" % [lib, FileAccess.get_file_as_bytes(lib).size(),
+		dm.manifest.get_remote_date("puae")])
+	var peeked := CoreOptionsStore.peek(CoreDownloadManager.default_core_root(), "puae")
+	var defs: Dictionary = peeked.get("definitions", {})
+	_ok(ForcedCoreOptions.per_drive_disk_control(defs),
+		"the installed PUAE declares puae_floppy_multidrive_dc (%d definitions)" % defs.size())
 
 
 ## [DF0, DF1]: the image each drive holds, from a fresh savestate ("" when empty).
