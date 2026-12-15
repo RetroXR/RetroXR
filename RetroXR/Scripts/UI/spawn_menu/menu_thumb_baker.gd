@@ -581,6 +581,12 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 	for kind: String in ["label", "box", "box_front", "box_back", "box_side"]:
 		var art := ScrapedArtCache.resolve(systemid, rom_path, kind)
 		parts.append("%s:%d" % [art.get_file(), FileAccess.get_modified_time(art) if not art.is_empty() else 0])
+	# A floppy with no label scan wears the game's wheel (its logo) on its label (RetroCartridge._apply_label_art):
+	# one taken before the wheel was in is not this floppy. Floppies only, so no other game's key moves.
+	var medium := MediaForm.kind_for(systemid, rom_path)
+	if medium == MediaForm.KIND_FLOPPY or medium == MediaForm.KIND_FLOPPY_525:
+		var wheel := ScrapedArtCache.resolve(systemid, rom_path, "wheel")
+		parts.append("wheel:%s:%d" % [wheel.get_file(), FileAccess.get_modified_time(wheel) if not wheel.is_empty() else 0])
 	# A dump that is a unit (a Super Game Boy) is pictured in its market's shell
 	# (ExpansionCatalog.variant_for_rom): that is in the key, so a copy made in
 	# another shell is not taken for it. Only a Super NES dump can be such a unit,
@@ -2099,6 +2105,11 @@ static func _art_pending(thing: Node3D) -> bool:
 		return true
 	for node: Node in thing.find_children("*", "MediaLabelLoader", true, false):
 		if (node as MediaLabelLoader).is_busy():
+			return true
+	# What it carries answers for itself too: a case's disc still painting RetroXR's face for a game with no
+	# label art (Disc._paint_missing_label) was taken bare.
+	for node: Node in thing.find_children("*", "RetroDisc", true, false):
+		if node.has_method("picture_pending") and bool(node.call("picture_pending")):
 			return true
 	return false
 

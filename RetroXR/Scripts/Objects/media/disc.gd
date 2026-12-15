@@ -195,6 +195,14 @@ func _apply_label_art() -> void:
 ## cover or a drawn face, which are opaque to the middle.
 var _label_print_from := 0.0
 var _paint_token := 0
+## Faces being painted (MediaLabelPainter.cd is awaited): a menu tile's picture waits for them (picture_pending).
+var _paints := 0
+
+
+## The menu's picture-taker waits while this is true (MenuThumbBaker._art_pending): a painted face lands frames after
+## the disc is built, and a tile taken before it showed a bare disc.
+func picture_pending() -> bool:
+	return _paints > 0
 
 
 ## The audio CD's print band (measured on a 120 mm disc) scaled to this disc: a GameCube's 80 mm or a UMD's 64 mm
@@ -211,8 +219,12 @@ func _paint_missing_label() -> void:
 		return
 	_paint_token += 1
 	var token := _paint_token
+	_paints += 1
 	var face := await MediaLabelPainter.cd(self, game_label, "")
-	if not is_instance_valid(self) or token != _paint_token:
+	if not is_instance_valid(self):
+		return
+	_paints -= 1
+	if token != _paint_token:
 		return
 	if face == null:
 		_show_label_art(null)

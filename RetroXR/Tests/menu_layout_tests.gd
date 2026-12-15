@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 336
+const EXPECTED_CASES := 342
 
 var _stage: Control = null
 
@@ -869,6 +869,41 @@ func _group_thumbs() -> void:
 	_ok(baker._keys.size() == 3, "thumbs/keys are remembered, not worked out on every bind")
 	baker.forget("a.chd")
 	_eq(baker._keys.size(), 1, "thumbs/a scraped game's keys are worked out again, both of them")
+
+	# A floppy wears the game's wheel when it has no label scan: a wheel arriving is a new picture. A disc's key
+	# does not move for one (no disc wears a wheel), so no saved disc tile is taken again for it.
+	var floppy := RomLibrary.rom_dir_for_system("amiga").path_join("menu_layout_tests_floppy.adf")
+	var disc_rom := RomLibrary.rom_dir_for_system("psx").path_join("menu_layout_tests_disc.chd")
+	var floppy_before := baker._key_for("amiga", floppy, false)
+	var disc_before := baker._key_for("psx", disc_rom, false)
+	var wheels: Array[String] = []
+	for pair: Array in [["amiga", "menu_layout_tests_floppy"], ["psx", "menu_layout_tests_disc"]]:
+		var wheel_dir := RomLibrary.rom_dir_for_system(str(pair[0])).path_join("media/wheel")
+		var made_dir := not DirAccess.dir_exists_absolute(wheel_dir)
+		DirAccess.make_dir_recursive_absolute(wheel_dir)
+		var wheel_path := wheel_dir.path_join(str(pair[1]) + ".png")
+		Image.create(4, 4, false, Image.FORMAT_RGBA8).save_png(wheel_path)
+		wheels.append(wheel_path)
+		if made_dir:
+			wheels.append(wheel_dir)
+	baker.forget(floppy)
+	baker.forget(disc_rom)
+	_ok(baker._key_for("amiga", floppy, false) != floppy_before, "thumbs/a floppy's picture is taken again once its wheel is in")
+	_eq(baker._key_for("psx", disc_rom, false), disc_before, "thumbs/a disc's is not: it wears no wheel")
+	for path: String in wheels:
+		DirAccess.remove_absolute(path)
+
+	# A disc painting RetroXR's face (no label art) holds the picture of the case it is in until the face is on.
+	var case_root := Node3D.new()
+	var painting := RetroDisc.new()
+	case_root.add_child(painting)
+	_ok(not MenuThumbBaker._art_pending(case_root), "thumbs/late art: a disc with nothing being painted holds nothing up")
+	painting._paints = 1
+	_ok(MenuThumbBaker._art_pending(case_root), "thumbs/late art: a case's disc painting its face holds the case's picture")
+	_ok(MenuThumbBaker._art_pending(painting), "thumbs/late art: and a disc's own")
+	painting._paints = 0
+	_ok(not MenuThumbBaker._art_pending(case_root), "thumbs/late art: and lets it go once painted")
+	case_root.free()
 
 	# Only what is on screen is worth a picture.
 	for name: String in ["a", "b", "c"]:
