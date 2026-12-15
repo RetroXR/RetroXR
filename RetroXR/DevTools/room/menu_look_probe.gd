@@ -468,7 +468,7 @@ func _shoot_system() -> void:
 		await _settle(30)
 		if _pictures:
 			await get_tree().create_timer(_wait).timeout
-		await _shoot("held_%s" % _hold)
+		await _shoot("held_%s" % _hold.replace(":", "_"))
 
 
 func _shoot_games() -> void:
