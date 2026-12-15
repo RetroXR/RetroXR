@@ -108,6 +108,7 @@ var _pending_port_restore: Dictionary = {}
 
 # Hold state
 var _holding_ctrl: XRController3D = null
+var _desk_grip: XRToolsGrabPoint
 var _desktop_held := false
 
 # Sticky-surface state
@@ -165,6 +166,8 @@ func _ready() -> void:
 	add_to_group("spawned")
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
+	ray_grabbed.connect(_on_grabbed_signal)
+	ray_dropped.connect(_on_dropped_signal)
 	# No VR drop row: in VR the mouse lets go on a plain grip release. The
 	# desktop Shift rule is read off desktop_shift_drop by HeldHint itself.
 	_hint = HeldHint.attach(self, false, HINT_HEIGHT)
@@ -258,6 +261,20 @@ func toggle_options_ui(camera: Node3D) -> void:
 
 # ── Hold tracking ─────────────────────────────────────────────────────────────
 
+## Keep the base on the desk when closing a nearby hand. The default pickup
+## pulls the base to the palm, often above the sensor's entire reach.
+func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabPoint:
+	var pickup := grabber as XRToolsFunctionPickup
+	if pickup == null or pickup.picked_up_ranged or current != null:
+		return super(grabber, current)
+	if _desk_grip == null:
+		_desk_grip = XRToolsGrabPoint.new()
+		_desk_grip.name = "DeskGrip"
+		add_child(_desk_grip)
+	_desk_grip.transform = global_transform.affine_inverse() * pickup.global_transform
+	return _desk_grip
+
+
 func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 	if _hint:
 		_hint.on_grabbed(by)
@@ -298,7 +315,7 @@ func _apply_ray_length() -> void:
 
 
 func _update_sticky() -> void:
-	var held := is_picked_up() and (is_instance_valid(_holding_ctrl) or _desktop_held)
+	var held := (is_picked_up() or is_instance_valid(ray_holder)) and (is_instance_valid(_holding_ctrl) or _desktop_held)
 	if not held:
 		if _stuck:
 			_unstick()
@@ -506,7 +523,7 @@ var _palm_prev_pos := Vector3.ZERO
 
 ## The hand laid on the loose mouse this tick, or null: a poking hand whose fingertip is over the shell's footprint.
 func _palm_candidate() -> Node3D:
-	if _poke == null or is_picked_up():
+	if _poke == null or is_picked_up() or is_instance_valid(ray_holder):
 		return null
 	var shape := $CollisionShape3D as CollisionShape3D
 	var box := shape.shape as BoxShape3D
@@ -777,9 +794,9 @@ func _poll_buttons() -> int:
 	if is_instance_valid(_holding_ctrl):
 		if _holding_ctrl.get_float("trigger") > 0.5:
 			b |= MOUSE_BTN_LEFT
-		if _holding_ctrl.get_float("ax_button") > 0.5:
+		if _holding_ctrl.is_button_pressed("ax_button"):
 			b |= MOUSE_BTN_RIGHT
-		if _holding_ctrl.get_float("by_button") > 0.5:
+		if _holding_ctrl.is_button_pressed("by_button"):
 			b |= MOUSE_BTN_MIDDLE
 	elif _desktop_held:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):

@@ -578,7 +578,7 @@ func _place_eject_button(part: PcPart) -> void:
 	if _eject_btn == null or not is_instance_valid(_eject_btn):
 		return
 	var anchor := part.find_child("EjectButtonAnchor", true, false) as Node3D if part != null else null
-	if anchor != null:
+	if anchor != null and anchor.is_inside_tree() and is_inside_tree():
 		_eject_btn.position = to_local(anchor.global_position)
 	else:
 		_eject_btn.position = $Front/EjectButtonAnchor.position
@@ -743,8 +743,7 @@ func _set_connector(node: Node3D, on: bool) -> void:
 ## The eject key is the CD tray's: dead without a CD drive.
 func _apply_buttons() -> void:
 	if _eject_btn != null and is_instance_valid(_eject_btn):
-		var needs_cd := MediaDimensions.is_disc_system(_host_systemid())
-		_eject_btn.set_active(has_drive("cd") if needs_cd else true)
+		_eject_btn.set_active(has_drive("cd"))
 
 
 # ── the hooks the machine asks ──────────────────────────────────────────────────────────────
@@ -897,7 +896,7 @@ func forces_disc_loader() -> bool:
 
 ## The PC takes a disc or a disk of any of its platforms: the same Windows CD is in the DOS list and the Windows one.
 func also_takes_media_of() -> Array:
-	return ["dos", "win3x", "win", "win9x"]
+	return SystemIds.PC_MEDIA
 
 
 var _floppy_zone: XRToolsSnapZone = null
@@ -931,7 +930,7 @@ func _sync_floppy_zone() -> void:
 		return
 	var drive := floppy_drive()
 	var has := drive != null
-	if has:
+	if has and drive.is_inside_tree() and is_inside_tree():
 		var at := to_local(drive.global_position)
 		var t := _floppy_zone.transform
 		t.origin.x = at.x
@@ -997,9 +996,9 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 	if v != null:
 		v.visible = false
 	var sid := _host_systemid()
-	if MediaDimensions.is_disc_system(sid) or _floppy_zone != null:
+	if _floppy_zone != null:
 		return
-	# A floppy platform: the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
+	# On every PC the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
 	# tower puts that platform's floppy. The snap zone seats media by its centre: half the disk's length behind the point it
 	# should reach.
 	# Without its signals (the machine's own handlers are on the primary), groups and the rest: a plain copy of the node and its shapes.
@@ -1083,16 +1082,20 @@ func begin_startup(media_paths: Array) -> void:
 	boot_choice = ""
 
 
-## The startup menu's items ({"label", "choice"}: the path of an archive, or PcBoot.CHOICE_OS), [] when nothing is asked. The
+## The startup menu's items ({"label", "choice"}: the path of a game, or PcBoot.CHOICE_OS), [] when nothing is asked. The
 ## last is "Start computer normally", which a timeout takes.
 func startup_items() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var disk := os_disk()
 	if disk == null or not PcBoot.needs_choice(disk.disk_id, startup_media):
 		return out
-	var games := PcBoot.archives(startup_media)
+	var games := PcBoot.games(startup_media)
 	for path in games:
 		var label := "Start .%s game" % path.get_extension().to_lower() if games.size() == 1 else "Start %s" % path.get_file().get_basename()
+		if PcBoot.is_scummvm(path):
+			label = "Start ScummVM: %s" % path.get_file().get_basename()
+		elif games.size() > 1 and games.any(PcBoot.is_scummvm):
+			label = "Start %s: %s" % [path.get_extension().to_upper(), path.get_file().get_basename()]
 		out.append({"label": label.left(50), "choice": path})
 	out.append({"label": "Start computer normally", "choice": PcBoot.CHOICE_OS})
 	return out
@@ -1100,7 +1103,9 @@ func startup_items() -> Array[Dictionary]:
 
 ## What the menu says above its items.
 func startup_intro() -> Array[String]:
-	var games := PcBoot.archives(startup_media)
+	var games := PcBoot.games(startup_media)
+	if games.any(PcBoot.is_scummvm):
+		return ["Choose a game or start the installed operating system."]
 	if games.size() == 1:
 		return ["You have both a .%s game inserted and an OS Disk" % games[0].get_extension().to_lower()]
 	return ["You have %d game archives inserted and an OS Disk" % games.size()]
@@ -1135,14 +1140,35 @@ func pre_core_hold(media_path: String) -> float:
 
 ## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.
 func pre_core_started(_media_path: String) -> void:
-	_sfx().play(PcSfxBank.BEEP, 1.0, -4.0)
+	_sfx().play(PcSfxBank.BEEP, 1.0, 2.0)
+	if _has_floppy("floppy35") or _has_floppy("floppy525"):
+		_post_seek = get_tree().create_timer(0.32)
+		_post_seek.timeout.connect(_seek_floppy)
 	_sfx().fan(true)
 
 
+var _post_seek: SceneTreeTimer
+var _next_seek_ms := 0
+
+
+func _seek_floppy() -> void:
+	_post_seek = null
+	_sfx().play(PcSfxBank.FLOPPY)
+
+
+func play_hdd_read() -> void:
+	var now := Time.get_ticks_msec()
+	if now >= _next_seek_ms:
+		_next_seek_ms = now + 380
+		_sfx().play(PcSfxBank.HDD, randf_range(0.93, 1.09), -2.0)
+
+
 func pre_core_finished(media_path: String) -> void:
-	# An installed system boots from the hard disk: no drive reads.
-	if str(_decide(media_path)["kind"]) == PcBoot.KIND_MEDIA:
-		play_media_read(media_path)
+	var plan := _decide(media_path)
+	if plan["kind"] == PcBoot.KIND_OS:
+		play_hdd_read()
+	elif plan["kind"] == PcBoot.KIND_MEDIA:
+		play_media_read(str(plan["media"]))
 
 
 ## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
@@ -1189,6 +1215,9 @@ func on_power_on() -> void:
 
 
 func on_power_off() -> void:
+	if _post_seek != null:
+		_post_seek.timeout.disconnect(_seek_floppy)
+		_post_seek = null
 	super.on_power_off()
 	_sfx().fan(false)
 

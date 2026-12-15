@@ -19,6 +19,9 @@ extends RefCounted
 static func is_held(body: XRToolsPickable) -> bool:
 	if not is_instance_valid(body):
 		return false
+	# A disk held by a drive must not arm the bin when its PC is carried in.
+	if XRToolsSnapZone.holder_of(body) != null:
+		return false
 	if body.is_picked_up():
 		return true
 	if not body.is_inside_tree():
@@ -62,7 +65,8 @@ static func set_highlight(pickable: XRToolsPickable, in_trash: bool) -> void:
 ## - a running system is powered off first (clean emulation-thread shutdown)
 ## - its cable (rope + plug live at the scene root, not under the pickable)
 ##   is freed, plug dropped out of any snap zone first
-## - media snapped into its slots (cartridge/disc/tape/memory card) is freed
+## - a modular PC releases removable media and hard disks with images first
+## - other media snapped into its slots (cartridge/disc/tape/memory card) is freed
 ##   too — otherwise it stays frozen in mid-air where the slot was
 ## - a controller plugged into one of its ports goes with it, cable and all —
 ##   a pad wired to a machine that no longer exists is not something to leave
@@ -88,6 +92,11 @@ static func delete_with_dependents(pickable: XRToolsPickable, seen: Dictionary =
 	if pickable is RetroSystem and (pickable as RetroSystem).is_powered_on:
 		(pickable as RetroSystem).power_off()
 
+	var pc := pickable as RetroSystem
+	var tower := pc.get_model() as RetroSystemModelPCModular if pc != null else null
+	if tower != null:
+		_release_pc_media(pc, tower)
+
 	# Release or free everything snapped into this object's zones.
 	for zone in pickable.find_children("*", "XRToolsSnapZone", true, false):
 		# Variant first: a zone can still point at a freed plug, and binding one to
@@ -97,6 +106,10 @@ static func delete_with_dependents(pickable: XRToolsPickable, seen: Dictionary =
 			continue
 		var held: Node3D = occupant
 		zone.drop_object()
+		if tower != null and held is PcPart:
+			# The motherboard owns its own sockets for CPU, RAM and cards.
+			delete_with_dependents(held as PcPart, seen)
+			continue
 		if held is ControllerPlug:
 			# A controller is not a lead: its plug is the tail of a device, and
 			# binning the machine it is plugged into bins the controller too,
@@ -133,6 +146,30 @@ static func delete_with_dependents(pickable: XRToolsPickable, seen: Dictionary =
 		pickable.call("drop_and_free")
 	else:
 		Vanish.free_node(pickable)
+
+
+## Only an explicit deletion empties the drives. A room unload must leave no loose media.
+static func _release_pc_media(pc: RetroSystem, tower: RetroSystemModelPCModular) -> void:
+	var keep: Array[XRToolsPickable] = []
+	keep.append_array(pc.pc_media())
+	for disk in tower.hdd_parts():
+		if pc.pc_disk_storage().has_image(disk.disk_id):
+			keep.append(disk)
+	# The tray parents the disc under the case and normally reparents it a frame
+	# after a hand takes it. Move it out before Vanish disables the subtree.
+	var tray := pc.disc_tray().media_tray
+	if tray != null:
+		tray.release()
+	for item in keep:
+		var zone := XRToolsSnapZone.holder_of(item)
+		if zone != null:
+			zone.enabled = false
+			zone.drop_object()
+		if pc.is_ancestor_of(item):
+			item.reparent(pc.get_parent())
+		item.enabled = true
+		item.freeze = false
+		item.sleeping = false
 
 
 ## Free the whole lead one of its plugs belongs to.

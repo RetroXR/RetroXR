@@ -122,6 +122,7 @@
     "motion_tests": 91,
     "mount_aim_tests": 6,
     "mouse_binding_tests": 107,
+    "mouse_vr_tests": 61,
     "msx_tests": 117,
     "n64_cart_tests": 128,
     "n64_vru_tests": 62,
@@ -132,14 +133,14 @@
     "own_game_tests": 61,
     "pad_lead_tests": 48,
     "paddle_tests": 30,
-    "pc_blank_floppy_tests": 48,
-    "pc_build_tests": 255,
-    "pc_boot_tests": 145,
     "pc_blank_disk_tests": 107,
-    "pc_disk_tests": 185,
-    "pc_modular_tests": 662,
-    "pc_post_tests": 134,
-    "pc_systems_tests": 48,
+    "pc_blank_floppy_tests": 49,
+    "pc_boot_tests": 162,
+    "pc_build_tests": 258,
+    "pc_disk_tests": 191,
+    "pc_modular_tests": 698,
+    "pc_post_tests": 141,
+    "pc_systems_tests": 58,
     "pcm_clip_tests": 13,
     "pico_tests": 123,
     "player_body_tests": 15,
@@ -209,7 +210,6 @@
     "wii_fittings_tests": 132,
     "wii_shell_tests": 132,
     "wiiu_tests": 131,
-    "xbox_tests": 192,
-    "mouse_vr_tests": 52
+    "xbox_tests": 192
   }
 }

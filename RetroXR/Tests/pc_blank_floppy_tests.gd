@@ -10,7 +10,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_blank_floppy_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 47
+const EXPECTED_CASES := 48
 
 
 func _ready() -> void:

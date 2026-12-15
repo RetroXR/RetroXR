@@ -448,7 +448,7 @@ func _in_use_reason() -> String:
 	for sys: Node in get_tree().get_nodes_in_group("retro_system"):
 		if not sys.has_method("get_snapped_cartridge"):
 			continue
-		var seated: Node = sys.get_snapped_cartridge()
+		var seated: Node = sys.game_media() if sys is RetroSystem and sys.drive_slots_model() else sys.get_snapped_cartridge()
 		if seated == null:
 			continue
 		if seated != _cart and str(seated.get("rom_path")) != rom:

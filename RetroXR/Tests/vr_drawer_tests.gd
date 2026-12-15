@@ -2593,6 +2593,11 @@ func _desk_tower(desk: DrawerFurniture, id: String, comp: Dictionary) -> void:
 				blocked += 1
 	_ok(blocked == 0, "desk/%s: nothing of the desk is behind the tower (%d of 9 rays out of its back meet the desk)" % [
 		id, blocked])
+	# The PC's side panel is a body of its own: left standing, the next desk's tower is set down on it.
+	for zone: Node in sys.find_children("*", "XRToolsSnapZone", true, false):
+		var held: Variant = zone.get("picked_up_object")
+		if is_instance_valid(held):
+			(held as Node).queue_free()
 	sys.queue_free()
 	await _ticks(2)
 

@@ -1,23 +1,40 @@
-# The PC: DOS, Windows 3.x and Windows 9x, and the modular tower
+# PC (IBM Compatible)
 
-The PC is the `pc_tower` model (`Scripts/Objects/system_models/pc_tower_model.gd`, `Scenes/Objects/system_models/pc_tower.tscn`),
-shared by every `computer` system (`SystemModelRegistry._COMPUTER_PLATFORMS`), running `dosbox_pure`. This page is the PC's
-design record: the plan lives in `TODO - PLAN - PC.md`, the order of work in the four phases below, and what each phase
-measured next to it. Add to it as phases land; CLAUDE.md only holds the row that points here.
+The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`. Keep the library IDs
+`dos`, `win`, `win3x`, `win9x` and `scummvm` when searching for games, syncing with RomM or resolving
+save paths. The old folder aliases still belong to their original libraries. A saved closed PC gets
+a populated modular case. A legacy ScummVM core selection becomes the machine’s ScummVM override.
 
-## Phase 1: the Windows systemids (2026-12-09)
+The fitted drives determine what the computer accepts. Both Desktop and XR use the same snap filters.
+An installed 3.5-inch drive accepts floppy images even on Windows machines whose default medium is a CD.
+The CD and floppy can be present together. The Media tab selects which object owns the save actions.
+Room records keep the first object under `cartridge` and the other under `pc_extra_media`.
 
-`win`, `win3x` and `win9x` are RomM's three Windows slugs. Each is a `computer` system of its own with the tower for
-its model and `dosbox_pure` for its core (a SECONDARY systemid of the core: `secondary_systemids` in
-`libretro-core-info/dosbox_pure_libretro.info`, which `Tools/merge_core_info.py` keeps through a refresh and `cp` would wipe).
+Deleting the tower through Trash removes the fitted parts, including the motherboard’s socketed
+components. The CD, floppy and any hard disk backed by an image stay loose in the room. A blank
+disk can already have an ID, so `PcDiskStorage.has_image` checks the VHD and the mount or install
+manifest. A room unload skips this deletion policy. Loose spare parts are unaffected.
+
+RomLibrary already selects the target marker inside a ScummVM folder. PcBoot recognizes that marker
+from the core database. For ZIP files it uses `RomCompat.evaluate` to check the archive for a marker. With an installed OS,
+the BIOS lists the adventure alongside DOS games and normal boot. Only choosing the adventure starts
+ScummVM. DOSBox never mounts a ScummVM target as a disk image. The System tab stores separate choices in `core_name` and
+`scummvm_core_name`. Options uses each core’s own settings file and sends live changes only to the
+running core. Debug shows both selections and the active core’s runtime data.
+
+## Software libraries
+
+The three Windows IDs are secondary systems in `libretro-core-info/dosbox_pure_libretro.info`.
+Use `Tools/merge_core_info.py` when refreshing that file to keep these mappings.
 
 | id | spawns | why |
 |---|---|---|
 | `dos` | 3.5" floppy | floppy images and archives are floppies; a CD image (iso cue chd mdf nrg) is a disc, for the PC's tray (`MediaForm.EXTENSIONS`) |
 | `win3x` | 3.5" floppy (`FLOPPY_SYSTEMS`) | Windows 3.x came on floppies |
-| `win`, `win9x` | CD-ROM (`DISC_DIAMETERS`, 12 cm) | Windows 95/98/ME installers and apps came on a CD |
+| `win`, `win9x` | CD-ROM (`DISC_DIAMETERS`, 12 cm) | Floppy images override the CD default |
+| `scummvm` | CD-ROM | The game folder contains a target marker |
 
-Where each id is read: `SystemInfo/<id>.tres`, `MediaDimensions`, `SystemModelRegistry._COMPUTER_PLATFORMS`, `RommPlatforms.SLUG_MAP`,
+Where each id is read: `SystemInfo/<id>.tres`, `MediaDimensions`, `SystemIds.PC_MEDIA`, `RommPlatforms.SLUG_MAP`,
 `SystemIds.FOLDER_ALIASES` (ES-DE's `windows`, `windows3x`, `windows9x` folders, and its IBM `pc` folder, which is `dos`), the
 `.info`, `CoreRecommendations`, `SystemMakers`, `RaConsoles.UNSUPPORTED`. `pc_systems_tests` pins them.
 
@@ -80,13 +97,13 @@ Rerun it after a core update.
 board's capture distance, 5 cm, against the cards) in a headset; Quest cost; a part seated in netplay is NOT announced (a
 session boots the host's build only if the host spawns the same parts: same limit as a console stand); the classic card spawn
 still makes the classic tower (decision for the owner: make the modular tower the card default and offer prebuilts, Phase 4).
-**Prebuilt PCs** (`PcPresets`, tokens `pc_preset:<preset>:<systemid>`, rows at the top of each PC card's peripherals): `dos` (486DX2-66,
+**Prebuilt PCs** (`PcPresets`, tokens `pc_preset:<preset>:<systemid>`, rows at the top of the PC card's peripherals): `dos` (486DX2-66,
 16 MB, ISA ET4000, SB16), `win3x`, `win9x` (Pentium III 500, 128 MB, S3 Trio64, Voodoo 8 MB, SB16, 8 GB disk) and `bare`. The spawn
 menu sets the `pc_preset` meta on the machine BEFORE it enters the room and the model seats the parts (`install_preset`), the panel
 left ON; a machine a save restores has no meta, so nothing is made twice. The rows hold part ids only, so a preset and the same
 parts built by hand run the same options (`pc_modular_tests preset/`).
 
-**Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on each PC card): a raw FAT12 image (3.5 inch
+**Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on the PC card): a raw FAT12 image (3.5 inch
 1.44 MB, 5.25 inch 1.2 MB, the standard geometry; `fsck.fat -n` accepts both, which is the check that is not the code's own) written
 into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; a name is never reused, so a disk the player saved
 to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
@@ -137,10 +154,10 @@ it is a separate feature and was not scheduled.
 
 ## Phase 5: the tower itself, the BIOS screen, the sounds and the manual (2026-12-10)
 
-**The PC cards (`dos`, `win`, `win3x`, `win9x`) have ONE tower, `pc_modular`, labelled "PC Tower"**; the closed `pc_tower` row stays for the
-other computers (it serves their list, `_SHARED_TOWER_PLATFORMS`) and for a room saved with it (`resolve()` takes a saved id whatever the
-platform). **A PC spawned bare is a whole one, with NO hard disk** (`SpawnMenuController._give_default_pc`: the card's prebuilt, `PcPresets.default_for`):
-direct emulation is the default, a disk makes it a real PC (the manual says so). `pc_modular_tests registry/`.
+The PC card offers one tower, `pc_modular`. The closed `pc_tower` still serves the computers
+in `_SHARED_TOWER_PLATFORMS`. `SpawnMenuController._give_default_pc` uses `PcPresets.default_for`
+to populate a newly spawned machine. Saved closed PCs get a diskless preset so they can still
+boot their original media. See `pc_modular_tests` for registry and room restore coverage.
 
 **Every piece in the case is a real part**: the shell's own bay plates (`Bay35Blank`, `Bay525Blank`) are hidden (`SHELL_BLANKS`) and a missing
 drive's front is a plain plate of the tower's own plastic (`Blank_<kind>`); the old dark "cage" slab (it stuck out of the roof) is gone. The
@@ -170,12 +187,19 @@ reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own 
 (`pre_core_started`), the drive that reads the boot media after it (a floppy's seek and read, a CD-ROM spinning up: by extension,
 `media_sound_of`), a low fan loop for as long as the PC is on (`on_power_on`/`on_power_off`), a click when a keyboard cap goes DOWN (only then;
 the space bar has its own), a mouse button's click down and a softer one up. **A recording wins: any `res://Audio/pc/<name>.wav|ogg|mp3`**
-(`beep floppy cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
-ear's estimates. OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+(`beep floppy hdd cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
+ear's estimates.
 
-**The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a five-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
+At POST either size of installed floppy drive seeks after the beep, even with no disk inserted. Booting an installed OS plays a short
+HDD seek. On Linux and Android the archive extension also exposes `DiskReadMonitor`. `PcDiskStorage` watches each mounted image
+(including D: and newly linked installs) for `IN_ACCESS`, polls every 100 ms and closes the monitor before restoring the images.
+`play_hdd_read` spaces bursts by at least 380 ms. Other platforms have the boot seek only.
+
+OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+
+**The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a seven-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
 figure; plain ASCII) into `user://manuals/` when the spawn row `pc_manual` is used and spawns as an ordinary PDFBook, so no file ships and the
-export filter is untouched. It explains the parts, the assembly, the two modes and the BIOS messages. `pc_post_tests manual/` (the book's own
+export filter is untouched. It explains the parts, the assembly, the two modes, BIOS messages and ScummVM game folders, markers and ZIP files. `pc_post_tests manual/` (the book's own
 renderer opens it).
 
 
@@ -448,30 +472,26 @@ copy in `save/dosbox_pure/RetroXR Floppies/` (never one of the player's files; t
 says so when an archive is put in the floppy drive. `pc_modular_tests floppy/`. NOT verified: a floppy read from inside a booted Windows 98
 (the suite checks what the core is given, not what the guest sees); try an `.img` first.
 
-## The startup menu: an OS disk AND a .dosz (2026-12-11)
+## The startup menu for an installed OS and games
 
-A `.dosz`/`.zip` is a DOS game, never a disk Windows can read (previous section). A PC with an operating system on a seated disk and
-such an archive in a drive asks how to start (`PcBoot.needs_choice`, `RetroSystemModelPCModular.startup_items`), on a screen of the same
-`PreCoreScreen` as the POST, after the POST's lines (`PreCoreScreen.start_menu`):
+After POST the BIOS lists each game once, in drive order. A ScummVM marker or ZIP containing one
+uses the same selection mechanism as a DOSZ game (`PcBoot.games`, `RetroSystemModelPCModular.startup_items`).
+For example, with a ScummVM CD and a DOSZ floppy inserted the menu offers these choices.
 
 ```
-RetroXR Startup Menu
-====================================
-You have both a .dosz game inserted and an OS Disk
-What do you want to do?
-   1. Start .dosz game
-   2. Start computer normally
-Enter a choice: 2
+1. Start ScummVM: monkey
+2. Start DOSZ: Commander Keen
+3. Start computer normally
 ```
 
-- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several archives: one item per game (its title), "Start computer normally"
+- **30 seconds, default = start normally** (`MENU_TIMEOUT`). Several games: one item per game (its title), "Start computer normally"
   last, at most nine (picked by number). A disc or a floppy image asks nothing; nor does a PC with no system on its disk (the game
   boots as the consolized PC always did, `PcBoot.plan` ignores the choice then).
 - **Answered on the machine's own keyboard** (`RetroSystem._core_key` gives the keys to the menu while it is up and not to a core: a
   number, the keypad's, Up/Down, Enter, so a hand pressing the caps works and so does a captured desktop keyboard) and by `ui_up`/
   `ui_down`/`ui_accept` (a pad). A headset's virtual keyboard is OWED.
 - **The answer is not remembered.** `boot_choice` is reset by `begin_startup` at every power-on.
-- **A game chosen** = `rom_path` is the archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
+- **A game chosen** = `rom_path` is the selected marker or archive (`_apply_startup_choice`), the plan is `KIND_MEDIA` with `game: true`, and the hard disk is
   left alone for the run (`RetroSystem.pc_game_boot`: `PcDiskStorage.stage_for_run` stages nothing). The menu runs where the OS plan is
   made (before the verdict), and the POST is not typed twice (`post_shown`). Netplay: a game archive is the content as it was in the
   original version; an OS boot keeps the behaviour it had (not decided).
@@ -494,7 +514,7 @@ them. Labels lost "with a hard disk". The manual's first page says so.
 
 ## Disk images: adopting and managing them (2026-12-11)
 
-- **The PC cards** (`dos`/`win`/`win3x`/`win9x`): no composite lead; a computer **Monitor** (the TVs tab's Plain Monitor, `tv:crt_plain`), the VGA/DVI/DisplayPort leads, the Speakers pair and the 3.5 mm lead (the old condition `serves("pc_tower")` was false for the modular tower, so the PC cards had listed none of them). Other computers keep their composite lead.
+- **The PC card**: no composite lead; a computer **Monitor** (the TVs tab's Plain Monitor, `tv:crt_plain`), the VGA/DVI/DisplayPort leads, the Speakers pair and the 3.5 mm lead (the old condition `serves("pc_tower")` was false for the modular tower, so the PC cards had listed none of them). Other computers keep their own leads.
 - **An image belongs to ONE disk.** The `.vhd` files in `pc_disks/` that no disk of the room holds (`PcDisks.unclaimed`: an `<id>.vhd` unless a disk has its id, and any other `.vhd` always) are offered in a disk's own menu ("Disk image" row, `PcPart.associate_image`): refused while that PC runs, for an image another disk holds, and for one that is not there. A file named like ours keeps its name; any other (a core's own VHD, one copied from elsewhere) is RENAMED to a fresh id when a disk takes it, never copied (`PcDisks.adopt_file`), and its sticker shows its file name while the guest gives none. The disk's old image is never touched and is offered in its turn. Images are never deleted by taking a disk out of the room. **The laser lifts a SEATED part since 2026-12-11** (it never did: `XRToolsFunctionPickup._process_pointer_highlight` skipped `is_picked_up()`, so the case's side panel was never lit in VR and only the hand's grip took it; the desktop pointer always could, `KIND_SNAP_PICKABLE`). The fork's `_seated_in_open_zone` asks the zone holding the body (its own `can_pick_up`, not clamped) and `_start_ray_grab` lets the zone go first (`drop_object`), as `_pick_up_object` does for a hand. This applies to everything a socket holds (cartridges, cards, plugs). `pc_modular_tests laser/`; headset OWED. A VRButton (an Area) hit by the beam still resolves to its parent pickable (`_resolve_pickable`): the beam can prefer a case to a button on it.
 - **Options > Storage > "PC disk images..."** (`PcDiskImagesDialog`, a panel over the page like the QR scan): every `.vhd` of the folder, its size, the name the guest gave it, which disk of THIS room holds it, and the ROM list's two-stage trash (the can turns into the warning, a second tap not in the same instant and within 3 s removes the file for good; `PcDisks.remove_image` takes a bare `.vhd` name only). A disk saved in ANOTHER room is not named. `pc_disk_tests images/`. How it looks in the menu, and in a headset, is OWED.
 
@@ -557,12 +577,13 @@ The report: "dragged on the desk, with a hand or a controller, it does not move 
 move it, a finger on a button to press it, a finger pushing the wheel up or down to roll it" (the hand on a real mouse: index on the left
 button and the wheel, middle on the right).
 
-- **Why a held mouse did nothing (the likely cause, not seen on a headset yet).** The mouse sends motion only while it is STUCK to a
-  surface (`_update_sticky`), and the surface was found by a ray along the body's own -Y. A hand holds the mouse at the tilt it was taken
-  with, wrist angle included, so the ray pointed past the desk and it never stuck. The look is now straight down IN THE WORLD
-  (`RetroMouse._surface_below`/`_try_stick`), `stick_distance` defaults to 5 cm (was 3.5), and **every decision is logged**
-  (`[RetroMouse] on the surface (gap, tilt)` / `held but not on a surface: <why>` every 3 s / `lifted off the surface`): the next
-  headset report names the reason. `mouse_vr_tests stick/` (a 70 degree tilt is the case that failed; the control prints the angle).
+- **Near grip.** A generic pickup pulls the object's origin into the palm. On the mouse that puts its base above the desk,
+  often beyond the 5 cm sensor range. `RetroMouse._get_grab_point` keeps the palm offset at the instant of the grab. The
+  world-down surface ray still works with a tilted wrist. Lifting beyond twice the configured range disengages the sensor.
+- **Ray grip.** XR Tools sets `ray_holder` and emits `ray_grabbed` and `ray_dropped` separately. The mouse accepts these
+  holds for motion and buttons too. A loose-hand push is disabled while either grip owns the mouse.
+  `mouse_vr_tests` uses a simulated XR controller to check a grip 9 cm above the desk, movement along both axes, the trigger,
+  A/X and B/Y, and release.
 - **A fingertip sinks the buttons** (LEFT / RIGHT, `ControlPoke` targets with the libretro mouse masks) **and rolls the wheel**
   (`ControlPoke.scroller`, forward is up; control-poke.md). The hand holding the mouse never pokes it (its trigger is LEFT, A is RIGHT,
   B is MIDDLE); the other hand does, and a loose mouse can be clicked. The wheel mesh turns about its own middle.

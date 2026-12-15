@@ -175,14 +175,14 @@ func _on_floppy_eject(is_525: bool) -> void:
 	if host == null or not host.has_method("get_snapped_cartridge"):
 		print("[PCTower] %s eject pressed with no machine to eject from" % drive)
 		return
-	if MediaDimensions.is_disc_system(sid) or MediaDimensions.uses_floppy_525(sid) != is_525:
+	if (not drive_slots() and MediaDimensions.is_disc_system(sid)) or MediaDimensions.uses_floppy_525(sid) != is_525:
 		print("[PCTower] %s eject pressed: empty (%s loads from the %s)" % [drive, sid,
 			"CD tray" if MediaDimensions.is_disc_system(sid)
 			else ("5.25 in drive" if MediaDimensions.uses_floppy_525(sid) else "3.5 in drive")])
 		return
-	var cart := host.call("get_snapped_cartridge") as RigidBody3D
 	var slot := _host_slot()
-	if cart == null or slot == null or slot.picked_up_object != cart:
+	var cart := slot.picked_up_object as RigidBody3D if slot != null else null
+	if cart == null:
 		print("[PCTower] %s eject pressed: no disk in the drive" % drive)
 		return
 	var seated := cart.global_transform

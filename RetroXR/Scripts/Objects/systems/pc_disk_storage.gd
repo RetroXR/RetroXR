@@ -32,38 +32,47 @@ var _blank_ids: Array = []
 var _timer: Timer = null
 var _watch: Timer = null
 var _give_up_at := 0.0
+var _reads: RefCounted
+var _read_timer: Timer
+
+
+func _watch_reads(entries: Array) -> void:
+	if entries.is_empty() or not ClassDB.class_exists("DiskReadMonitor"):
+		return
+	if _reads == null:
+		_reads = ClassDB.instantiate("DiskReadMonitor")
+	for entry: Dictionary in entries:
+		var path := str(entry.get("path", _system_dir.path_join(str(entry["name"]))))
+		if not _reads.call("watch", ProjectSettings.globalize_path(path)):
+			continue
+		if _read_timer == null:
+			_read_timer = Timer.new()
+			_read_timer.wait_time = 0.10
+			_read_timer.timeout.connect(_poll_reads)
+			add_child(_read_timer)
+		_read_timer.start()
+
+
+func _poll_reads() -> void:
+	if _reads != null and _reads.call("poll_reads"):
+		var model := _host.get_model() as RetroSystemModelPCModular
+		if model != null:
+			model.play_hdd_read()
+
+
+func _stop_reads() -> void:
+	if _read_timer != null:
+		_read_timer.stop()
+	_reads = null
 
 
 func _exit_tree() -> void:
+	_stop_reads()
 	_bring_home()
 
 
 func is_holding_files() -> bool:
 	return not (_manifest.get("staged", []) as Array).is_empty()
-
-
-## The seated hard disks of this machine (empty on every other machine).
-func _disks() -> Array[PcPart]:
-	var out: Array[PcPart] = []
-	if not is_instance_valid(_host):
-		return out
-	var model := _host.get_model() as RetroSystemModel if _host.has_method("get_model") else null
-	if model != null and model.has_method("hdd_parts"):
-		for p: Variant in model.call("hdd_parts"):
-			out.append(p as PcPart)
-	return out
-
-
-func _keeps_disks(core: String) -> bool:
-	return core == CORE and not _disks().is_empty()
-
-
-func forced_options_for(core: String) -> Dictionary:
-	return OPTION_KEEP.duplicate() if _keeps_disks(core) else {}
-
-
-func busy_title() -> String:
-	return "PC disks in use"
 
 
 ## True while this machine's run has anything in the core's folder: staged disks, or a blank one whose install writes its image there
@@ -95,6 +104,50 @@ func put_away() -> bool:
 	if not _host.is_powered_on:
 		_bring_home()
 	return not is_using_core_folder()
+
+
+## After power-off a mounted VHD may still be waiting for the core to release it.
+## An ID alone is allocated even to a blank disk that never got an image.
+func has_image(id: String) -> bool:
+	if not PcDisks.is_valid_id(id):
+		return false
+	var root := disks_dir_override if not disks_dir_override.is_empty() else PcDisks.disks_root()
+	if FileAccess.file_exists(PcDisks.disk_path(root, id)):
+		return true
+	var manifest := _manifest
+	if manifest.is_empty():
+		# The room may have been restored after a crash, before the next boot.
+		var core_root := core_root_override if not core_root_override.is_empty() else CoreDownloadManager.default_core_root()
+		manifest = PcDisks.read_manifest(core_root.path_join("system").path_join(CORE))
+	for key in ["staged", "made"]:
+		for entry: Dictionary in manifest.get(key, []):
+			if entry.get("id") == id:
+				return true
+	return false
+
+
+## The seated hard disks of this machine (empty on every other machine).
+func _disks() -> Array[PcPart]:
+	var out: Array[PcPart] = []
+	if not is_instance_valid(_host):
+		return out
+	var model := _host.get_model() as RetroSystemModel if _host.has_method("get_model") else null
+	if model != null and model.has_method("hdd_parts"):
+		for p: Variant in model.call("hdd_parts"):
+			out.append(p as PcPart)
+	return out
+
+
+func _keeps_disks(core: String) -> bool:
+	return core == CORE and not _disks().is_empty()
+
+
+func forced_options_for(core: String) -> Dictionary:
+	return OPTION_KEEP.duplicate() if _keeps_disks(core) else {}
+
+
+func busy_title() -> String:
+	return "PC disks in use"
 
 
 func busy_elsewhere(core: String) -> String:
@@ -193,6 +246,7 @@ func stage_for_run(dir: String, core: String) -> void:
 	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
 		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
 	_note_os_boot(dir)
+	_watch_reads(_manifest.get("staged", []))
 
 
 ## Is this run the boot stub's (an installed system, started without the core's menu)?
@@ -239,6 +293,7 @@ func _note_os_boot(dir: String) -> void:
 # --- after it stops -----------------------------------------------------------
 
 func after_stop(_dir: String, core: String) -> void:
+	_stop_reads()
 	_stop_watch()
 	if core != CORE or _manifest.is_empty():
 		return
@@ -310,6 +365,7 @@ func _refresh_stickers() -> void:
 
 
 func _finish() -> void:
+	_stop_reads()
 	_stop_watch()
 	if _timer != null:
 		_timer.stop()
@@ -337,7 +393,9 @@ func _on_watch() -> void:
 	if _manifest.is_empty():
 		_stop_watch()
 		return
-	if not PcDisks.note_made(_system_dir, _manifest).is_empty():
+	var made := PcDisks.note_made(_system_dir, _manifest)
+	if not made.is_empty():
+		_watch_reads(made)
 		_save_room_soon()
 	if (_manifest.get("made", []) as Array).size() >= (_manifest.get("blank", []) as Array).size():
 		_stop_watch()

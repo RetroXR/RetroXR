@@ -44,6 +44,7 @@ static func all(core: String, systemid: String, rom_path: String,
 	out.merge(paddle_input(core), true)
 	out.merge(vita_touch(core), true)
 	out.merge(dosbox_cpu_core(core), true)
+	out.merge(dosbox_mouse(core, OS.has_feature("android")), true)
 	return out
 
 
@@ -827,6 +828,15 @@ static func no_debug_break(core: String) -> Dictionary:
 	if core != "xenia_edge" and core != "parallel_xbox360":
 		return {}
 	return {"xenia_break_on_unimplemented_instructions": "disabled"}
+
+
+## Android defaults to touchscreen gestures ("pad"), which ignore the relative
+## RETRO_DEVICE_MOUSE counts and buttons sent by a physical mouse in the room.
+## Set this at startup so a mouse plugged in after boot also works.
+static func dosbox_mouse(core: String, android: bool) -> Dictionary:
+	if android and core == "dosbox_pure":
+		return {"dosbox_pure_mouse_input": "virtual"}
+	return {}
 
 
 ## dosbox_pure's DYNAMIC CPU core (what its "auto" picks for protected mode: Windows 9x, its installer) keeps the compiled code on the

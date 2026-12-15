@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 661
+const EXPECTED_CASES := 697
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -126,13 +126,23 @@ func _fake_other_system_disc() -> Node3D:
 
 
 ## A disc held over the open tray, let go: whether the machine's tray took it.
-func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone) -> void:
+func _hold_over(sys: RetroSystem, media: Node3D, zone: XRToolsSnapZone, xr := false) -> void:
 	var pose := Transform3D(zone.global_basis.orthonormalized(), zone.global_position + Vector3(0.0, 0.04, 0.0))
-	var hand := Node3D.new()
-	hand.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
-	add_child(hand)
-	_spawned.append(hand)
-	hand.global_transform = pose
+	var hand: Node3D
+	if xr:
+		var controller := XRController3D.new()
+		add_child(controller)
+		_spawned.append(controller)
+		controller.global_transform = pose
+		hand = load("res://addons/godot-xr-tools/functions/function_pickup.tscn").instantiate() as XRToolsFunctionPickup
+		controller.add_child(hand)
+		await _wait(3)
+	else:
+		hand = Node3D.new()
+		hand.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+		add_child(hand)
+		_spawned.append(hand)
+		hand.global_transform = pose
 	media.global_transform = pose
 	media.call("pick_up", hand)
 	await _wait(40)
@@ -347,6 +357,19 @@ func _group_drives() -> void:
 	_eq(rec.calls.back(), [PcDrives.FLOPPY, "Boot.img"], "drives/and goes to the floppy drive's own slot, beside the CD")
 	_eq(sys.get_snapped_cartridge(), disc, "drives/the content stays the disc: the floppy is the second medium")
 	_eq(sys.rom_path, "/tmp/Win98 SE.iso", "drives/and so does the machine's rom path")
+	_eq(sys.pc_media(), [disc, disk], "drives/Media lists both drives")
+	var ui := preload("res://Scenes/UI/core_options_2d.tscn").instantiate() as CoreOptions2D
+	add_child(ui)
+	ui.populate_cores([], "", "", "PC Core")
+	ui.populate_cores([], "", "", "ScummVM Core")
+	ui.show_media(sys.pc_media(), 1)
+	ui.show_pc_options(true)
+	_ok(ui._core_picker != null and ui._scumm_picker != null, "drives/two independent core pickers")
+	_eq(ui._media_rows.get_child_count(), 2, "drives/the panel lists both media")
+	_eq(ui._tabs.get_tab_title(ui._cart_tab_idx), "Media", "drives/the PC panel labels the tab Media")
+	ui.queue_free()
+	var saved := ScenePersistence.new()._serialize_system(sys, 1, sys, {disc: 2, disk: 3})
+	_eq(saved.get("pc_extra_media"), 3, "drives/the second medium has its own room reference")
 	var n := rec.calls.size()
 	zone.drop_object()
 	await _wait(3)
@@ -486,6 +509,20 @@ func _group_tray() -> void:
 	await _wait(3)
 	var win_pc := await _pc("win9x")
 	await _seat(_model(win_pc).seat("CdBay"), _part("drive_cd"))
+	await _seat(_model(win_pc).seat("Floppy35Bay"), _part("drive_floppy35"))
+	await _wait(3)
+	var win_slot := _model(win_pc).floppy_zone()
+	var boot := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate()
+	boot.set("systemid", "dos")
+	boot.set("rom_path", "/tmp/Boot.img")
+	add_child(boot)
+	_spawned.append(boot)
+	await _wait(3)
+	_ok(win_slot != null and win_slot.can_preview(boot), "tray/Windows previews a DOS floppy at the floppy drive")
+	await _hold_over(win_pc, boot, win_slot, true)
+	_eq(win_pc.get_snapped_cartridge(), boot, "tray/Windows seats a DOS floppy released by XRToolsFunctionPickup")
+	_model(win_pc).drive_button_pressed("floppy35")
+	_ok(win_slot.picked_up_object == null, "tray/Windows ejects the DOS floppy")
 	var dos_disc := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
 	dos_disc.set("systemid", "dos")
 	dos_disc.set("rom_path", "/tmp/Windows 98.iso")
@@ -517,7 +554,7 @@ func _group_registry() -> void:
 		var ids: Array = SystemModelRegistry.rows_for(id).map(func(r: Dictionary) -> String: return str(r.get("id", "")))
 		_eq(ids, ["pc_modular"], "registry/%s offers the one PC tower" % id)
 		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
-	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_tower", "registry/a room saved with the closed tower still loads it")
+	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_modular", "registry/a saved PC uses the modular tower")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
 	_ok(SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
@@ -537,8 +574,8 @@ func _group_registry() -> void:
 		for want: String in ["tv:crt_plain", "vga_cable", "speaker_pair", "trs_cable"]:
 			_ok(spawns.has(want), "registry/%s card offers %s" % [id, want])
 		_ok(not spawns.has("av_cable") and not spawns.has("composite_cable"), "registry/%s card has no composite (RCA) lead" % id)
-	_ok(SpawnCatalog.items_for("c64").any(func(it: Dictionary) -> bool: return str(it.get("label", "")) == "Composite Cable"),
-		"registry/another computer keeps its composite lead")
+	_ok(SpawnCatalog.items_for("c64").any(func(it: Dictionary) -> bool: return str(it.get("spawn", "")) == "c64_av_cable"),
+		"registry/the C64 keeps its DIN A/V lead")
 	_ok(PcPartCatalog.has("hdd_540mb") and PcPartCatalog.kind_of("hdd_540mb") == "hdd", "registry/a sized disk of the first build still loads")
 
 
@@ -823,6 +860,11 @@ func _group_preset() -> void:
 
 func _group_save() -> void:
 	var sp := ScenePersistence.new()
+	var old := sp._load_system({"systemid": "scummvm", "model_id": "pc_tower", "core_name": "custom"}) as RetroSystem
+	_eq(old.model_id, "pc_modular", "save/legacy ScummVM tower migrated")
+	_eq(old.scummvm_core_name, "custom", "save/legacy core stays with ScummVM")
+	_eq(old.core_name, "", "save/legacy ScummVM core never boots DOS")
+	old.free()
 	var part := _part("hdd_2gb")
 	_eq(sp._pc_part_fields(part, {}).get("part_id"), "hdd_2gb", "save/a part's record names it")
 	var back := sp._load_pc_part({"part_id": "hdd_2gb"}) as PcPart
@@ -1073,6 +1115,19 @@ func _group_roundtrip() -> void:
 	room.add_child(sys)
 	sys.add_to_group("spawned")
 	await _wait(30)
+	sys.core_name = "dosbox_pure"
+	sys.scummvm_core_name = "scummvm"
+	for path: String in ["/tmp/Monkey/monkey.scummvm", "/tmp/Boot.img"]:
+		var adventure := PcBoot.is_scummvm(path)
+		var scene := "disc" if adventure else "cartridge"
+		var medium := (load("res://Scenes/Objects/media/%s.tscn" % scene) as PackedScene).instantiate() as RetroCartridge
+		medium.systemid = "scummvm" if adventure else "dos"
+		medium.rom_path = path
+		room.add_child(medium)
+		medium.add_to_group("spawned")
+		sys.restore_cartridge(medium)
+	await _wait(5)
+	_eq(sys.pc_media().size(), 2, "roundtrip/game and floppy inserted together")
 	var before := _model(sys).current_build()
 	_eq(PcBuild.problems(before), [], "roundtrip/the machine before the save is whole")
 	(_model(sys).hdd_parts()[0] as PcPart).disk_id = "0a1b2c3d"
@@ -1100,6 +1155,16 @@ func _group_roundtrip() -> void:
 	if back == null:
 		return
 	var m := _model(back)
+	_eq(back.core_name, "dosbox_pure", "roundtrip/PC core saved")
+	_eq(back.scummvm_core_name, "scummvm", "roundtrip/ScummVM core saved")
+	_ok(not back.all_forced_options("dosbox_pure").is_empty(), "roundtrip/PC hardware pins DOSBox options")
+	_ok(not back.all_forced_options("scummvm").has("dosbox_pure_machine"), "roundtrip/ScummVM has no DOSBox machine setting")
+	_eq(back.pc_media().size(), 2, "roundtrip/both drives restored")
+	back.rom_path = back._pc_boot_media("")
+	_eq(back.rom_path.get_file(), "monkey.scummvm", "roundtrip/BIOS selects the adventure marker")
+	_eq(back.resolve_core_name(), "scummvm", "roundtrip/game marker selects the ScummVM core")
+	back.rom_path = "/games/System.img"
+	_eq(back.resolve_core_name(), "dosbox_pure", "roundtrip/next floppy selects the PC core")
 	var after := m.current_build()
 	_eq(after.get("board"), before.get("board"), "roundtrip/the board is back")
 	_eq(after.get("cpu"), before.get("cpu"), "roundtrip/the processor is back in the board")
@@ -1114,6 +1179,38 @@ func _group_roundtrip() -> void:
 	_eq((m.hdd_parts()[0] as PcPart).disk_volume if m.hdd_parts().size() == 1 else "", "GAMES D", "roundtrip/and the guest's label it last read")
 	_ok(m.hdd_parts().size() == 1 and not (m.hdd_parts()[0] as PcPart).disk_label_auto, "roundtrip/a name written by hand (automatic label off) is saved too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "roundtrip/the restored parts are shut in with the panel on")
+
+
+	await _trash_pc(back)
+
+
+func _trash_pc(sys: RetroSystem) -> void:
+	var model := _model(sys)
+	var media := sys.pc_media()
+	var used := model.hdd_parts()[0]
+	var root := "user://pc-trash-%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(root)
+	sys.pc_disk_storage().disks_dir_override = root
+	var image := PcDisks.disk_path(root, used.disk_id)
+	var file := FileAccess.open(image, FileAccess.WRITE)
+	file.store_string("existing image")
+	file.close()
+	var blank := _part("hdd_disk")
+	blank.disk_id = "00001111"
+	await _seat(model.seat("HddBay1"), blank)
+	var spare := _part("ram_simm_8")
+	_ok(not Trash.is_held(used) and not Trash.is_held(media[1]), "trash/seated media cannot arm the bin")
+	Trash.delete_with_dependents(sys)
+	await get_tree().create_timer(0.7).timeout
+	_ok(not is_instance_valid(sys), "trash/the PC is gone")
+	_ok(not is_instance_valid(blank), "trash/an assigned ID without an image is still blank")
+	_ok(is_instance_valid(used) and used.enabled and not used.freeze and not used.is_picked_up(), "trash/the used hard disk is loose")
+	_eq(FileAccess.get_file_as_string(image), "existing image", "trash/the VHD is unchanged")
+	_ok(media.all(func(item: Variant) -> bool:
+		return is_instance_valid(item) and item.enabled and not item.freeze and not item.is_picked_up()), "trash/CD and floppy are loose")
+	_eq(get_tree().get_nodes_in_group(PcPart.GROUP).size(), 2, "trash/only the used disk and loose spare remain")
+	DirAccess.remove_absolute(image)
+	DirAccess.remove_absolute(root)
 
 
 # ── laser/ ────────────────────────────────────────────────────────────────────
