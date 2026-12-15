@@ -187,12 +187,19 @@ reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own 
 (`pre_core_started`), the drive that reads the boot media after it (a floppy's seek and read, a CD-ROM spinning up: by extension,
 `media_sound_of`), a low fan loop for as long as the PC is on (`on_power_on`/`on_power_off`), a click when a keyboard cap goes DOWN (only then;
 the space bar has its own), a mouse button's click down and a softer one up. **A recording wins: any `res://Audio/pc/<name>.wav|ogg|mp3`**
-(`beep floppy cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
-ear's estimates. OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+(`beep floppy hdd cd tray fan key space mouse_down mouse_up`) replaces the synthesis, so a real sample is a file and not a code change. The figures are an
+ear's estimates.
 
-**The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a five-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
+At POST either size of installed floppy drive seeks after the beep, even with no disk inserted. Booting an installed OS plays a short
+HDD seek. On Linux and Android the archive extension also exposes `DiskReadMonitor`. `PcDiskStorage` watches each mounted image
+(including D: and newly linked installs) for `IN_ACCESS`, polls every 100 ms and closes the monitor before restoring the images.
+`play_hdd_read` spaces bursts by at least 380 ms. Other platforms have the boot seek only.
+
+OWED: listening to them in a headset, a drive sound when a medium is inserted into a running PC.
+
+**The manual** (`PcManual`, `SimplePdf`): the PC Building Manual is a seven-page PDF the game WRITES (a minimal PDF writer, base-14 fonts, one drawn
 figure; plain ASCII) into `user://manuals/` when the spawn row `pc_manual` is used and spawns as an ordinary PDFBook, so no file ships and the
-export filter is untouched. It explains the parts, the assembly, the two modes and the BIOS messages. `pc_post_tests manual/` (the book's own
+export filter is untouched. It explains the parts, the assembly, the two modes, BIOS messages and ScummVM game folders, markers and ZIP files. `pc_post_tests manual/` (the book's own
 renderer opens it).
 
 
@@ -570,12 +577,13 @@ The report: "dragged on the desk, with a hand or a controller, it does not move 
 move it, a finger on a button to press it, a finger pushing the wheel up or down to roll it" (the hand on a real mouse: index on the left
 button and the wheel, middle on the right).
 
-- **Why a held mouse did nothing (the likely cause, not seen on a headset yet).** The mouse sends motion only while it is STUCK to a
-  surface (`_update_sticky`), and the surface was found by a ray along the body's own -Y. A hand holds the mouse at the tilt it was taken
-  with, wrist angle included, so the ray pointed past the desk and it never stuck. The look is now straight down IN THE WORLD
-  (`RetroMouse._surface_below`/`_try_stick`), `stick_distance` defaults to 5 cm (was 3.5), and **every decision is logged**
-  (`[RetroMouse] on the surface (gap, tilt)` / `held but not on a surface: <why>` every 3 s / `lifted off the surface`): the next
-  headset report names the reason. `mouse_vr_tests stick/` (a 70 degree tilt is the case that failed; the control prints the angle).
+- **Near grip.** A generic pickup pulls the object's origin into the palm. On the mouse that puts its base above the desk,
+  often beyond the 5 cm sensor range. `RetroMouse._get_grab_point` keeps the palm offset at the instant of the grab. The
+  world-down surface ray still works with a tilted wrist. Lifting beyond twice the configured range disengages the sensor.
+- **Ray grip.** XR Tools sets `ray_holder` and emits `ray_grabbed` and `ray_dropped` separately. The mouse accepts these
+  holds for motion and buttons too. A loose-hand push is disabled while either grip owns the mouse.
+  `mouse_vr_tests` uses a simulated XR controller to check a grip 9 cm above the desk, movement along both axes, the trigger,
+  A/X and B/Y, and release.
 - **A fingertip sinks the buttons** (LEFT / RIGHT, `ControlPoke` targets with the libretro mouse masks) **and rolls the wheel**
   (`ControlPoke.scroller`, forward is up; control-poke.md). The hand holding the mouse never pokes it (its trigger is LEFT, A is RIGHT,
   B is MIDDLE); the other hand does, and a loose mouse can be clicked. The wheel mesh turns about its own middle.

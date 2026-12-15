@@ -32,9 +32,42 @@ var _blank_ids: Array = []
 var _timer: Timer = null
 var _watch: Timer = null
 var _give_up_at := 0.0
+var _reads: RefCounted
+var _read_timer: Timer
+
+
+func _watch_reads(entries: Array) -> void:
+	if entries.is_empty() or not ClassDB.class_exists("DiskReadMonitor"):
+		return
+	if _reads == null:
+		_reads = ClassDB.instantiate("DiskReadMonitor")
+	for entry: Dictionary in entries:
+		var path := str(entry.get("path", _system_dir.path_join(str(entry["name"]))))
+		if not _reads.call("watch", ProjectSettings.globalize_path(path)):
+			continue
+		if _read_timer == null:
+			_read_timer = Timer.new()
+			_read_timer.wait_time = 0.10
+			_read_timer.timeout.connect(_poll_reads)
+			add_child(_read_timer)
+		_read_timer.start()
+
+
+func _poll_reads() -> void:
+	if _reads != null and _reads.call("poll_reads"):
+		var model := _host.get_model() as RetroSystemModelPCModular
+		if model != null:
+			model.play_hdd_read()
+
+
+func _stop_reads() -> void:
+	if _read_timer != null:
+		_read_timer.stop()
+	_reads = null
 
 
 func _exit_tree() -> void:
+	_stop_reads()
 	_bring_home()
 
 
@@ -176,6 +209,7 @@ func stage_for_run(dir: String, core: String) -> void:
 	print("[PcDisk] %s: %d disk(s) in the case, %d mounted, %d blank (the OS install makes the file)"
 		% [_host.name, ids.size(), (_manifest["staged"] as Array).size(), _blank_ids.size()])
 	_note_os_boot(dir)
+	_watch_reads(_manifest.get("staged", []))
 
 
 ## Is this run the boot stub's (an installed system, started without the core's menu)?
@@ -222,6 +256,7 @@ func _note_os_boot(dir: String) -> void:
 # --- after it stops -----------------------------------------------------------
 
 func after_stop(_dir: String, core: String) -> void:
+	_stop_reads()
 	_stop_watch()
 	if core != CORE or _manifest.is_empty():
 		return
@@ -293,6 +328,7 @@ func _refresh_stickers() -> void:
 
 
 func _finish() -> void:
+	_stop_reads()
 	_stop_watch()
 	if _timer != null:
 		_timer.stop()
@@ -320,7 +356,9 @@ func _on_watch() -> void:
 	if _manifest.is_empty():
 		_stop_watch()
 		return
-	if not PcDisks.note_made(_system_dir, _manifest).is_empty():
+	var made := PcDisks.note_made(_system_dir, _manifest)
+	if not made.is_empty():
+		_watch_reads(made)
 		_save_room_soon()
 	if (_manifest.get("made", []) as Array).size() >= (_manifest.get("blank", []) as Array).size():
 		_stop_watch()

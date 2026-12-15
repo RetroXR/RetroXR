@@ -9,7 +9,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_disk_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 179
+const EXPECTED_CASES := 181
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 const SCRATCH := "user://pc_disk_tests"
@@ -579,6 +579,13 @@ func _group_storage() -> void:
 	_ok(restored.has_image(part.disk_id), "storage/keep a VHD still staged after a restart")
 	restored.free()
 	_eq(_read((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id))), "windows installed", "storage/with the system on it")
+	if ClassDB.class_exists("DiskReadMonitor"):
+		st._poll_reads()
+		_ok(model.get("_next_seek_ms") > 0, "storage/reading a mounted disk triggers a seek")
+		_ok(not st._reads.call("poll_reads"), "storage/idle disks have no more reads")
+	else:
+		_eq(st._reads, null, "storage/no native disk monitor on this platform")
+		_eq(st._read_timer, null, "storage/no polling without a monitor")
 	_put((d["sys"] as String).path_join(PcDisks.stage_name(part.disk_id)), "windows installed + a save game")
 	st.after_stop(root, "dosbox_pure")
 	_eq(_read(PcDisks.disk_path(d["disks"], part.disk_id)), "windows installed + a save game", "storage/what the core wrote is home")

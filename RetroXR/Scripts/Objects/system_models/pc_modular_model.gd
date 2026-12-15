@@ -1119,14 +1119,35 @@ func pre_core_hold(media_path: String) -> float:
 
 ## The power-on sounds: the BIOS beep and the fan as the POST starts, then the drive the machine boots from reading.
 func pre_core_started(_media_path: String) -> void:
-	_sfx().play(PcSfxBank.BEEP, 1.0, -4.0)
+	_sfx().play(PcSfxBank.BEEP, 1.0, 2.0)
+	if _has_floppy("floppy35") or _has_floppy("floppy525"):
+		_post_seek = get_tree().create_timer(0.32)
+		_post_seek.timeout.connect(_seek_floppy)
 	_sfx().fan(true)
 
 
+var _post_seek: SceneTreeTimer
+var _next_seek_ms := 0
+
+
+func _seek_floppy() -> void:
+	_post_seek = null
+	_sfx().play(PcSfxBank.FLOPPY)
+
+
+func play_hdd_read() -> void:
+	var now := Time.get_ticks_msec()
+	if now >= _next_seek_ms:
+		_next_seek_ms = now + 380
+		_sfx().play(PcSfxBank.HDD, randf_range(0.93, 1.09), -2.0)
+
+
 func pre_core_finished(media_path: String) -> void:
-	# An installed system boots from the hard disk: no drive reads.
-	if str(_decide(media_path)["kind"]) == PcBoot.KIND_MEDIA:
-		play_media_read(media_path)
+	var plan := _decide(media_path)
+	if plan["kind"] == PcBoot.KIND_OS:
+		play_hdd_read()
+	elif plan["kind"] == PcBoot.KIND_MEDIA:
+		play_media_read(str(plan["media"]))
 
 
 ## The drive that reads `media_path` makes its sound: a floppy's seek and read, a disc spinning up. A file that is neither (a game
@@ -1173,6 +1194,9 @@ func on_power_on() -> void:
 
 
 func on_power_off() -> void:
+	if _post_seek != null:
+		_post_seek.timeout.disconnect(_seek_floppy)
+		_post_seek = null
 	super.on_power_off()
 	_sfx().fan(false)
 

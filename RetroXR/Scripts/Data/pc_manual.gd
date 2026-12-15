@@ -65,11 +65,10 @@ static func pages() -> Array:
 		],
 		[
 			["h1", "The BIOS screen and the sounds"],
-			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. A short beep, the whirr of the fan and the drive that reads your floppy or disc come with it. The fan hums at a low level for as long as the PC is on."],
+			["p", "Switching on shows a text screen first, as an old PC did: the board, the processor, the memory, the drives it finds, and then how it will boot. You hear a beep, then the floppy drive checks its heads even when empty. The hard disk clicks as the installed system starts. The fan hums at a low level for as long as the PC is on."],
 			["h2", "Keyboard and mouse"],
 			["b", "Every key and every mouse button is heard when it goes down; the space bar sounds different."],
-			["b", "On a desktop, grabbing the keyboard or the mouse gives the PC your real keyboard and mouse. Hold F3 (the ring fills) or press Ctrl and Alt together to let go."],
-			["b", "In a headset, or on a Steam Deck, the on-screen keyboard comes up while you are typing."],
+			["b", "On a desktop, point at the PC or its keyboard and tap F3 or Scroll Lock: your real keyboard and mouse now control the PC. Hold F3 or Scroll Lock, or press Ctrl+F12, to let go. A quick tap of either is the computer's own key."],
 			["h2", "If it will not start"],
 			["b", "The message names the missing part: a processor, memory, a video card or the motherboard."],
 			["b", "A floppy or a disc is refused when the drive for it is not in the case."],
@@ -88,6 +87,19 @@ static func pages() -> Array:
 			["b", "Disk images: .img, .ima, .vfd and .flp. A Windows 3.1 set's .flp files work as they are."],
 			["b", "A .dosz or .zip put in the floppy drive of a PC with a hard disk says so on screen and is not read."],
 			["b", "A disc image (.iso, .cue) goes in the CD-ROM drive, with the disc tray."],
+		],
+		[
+			["h1", "Playing a ScummVM adventure"],
+			["p", "Use the same PC tower as for DOS. Fit a CD-ROM drive and connect the monitor, keyboard and mouse. You can leave the hard disk in place."],
+			["h2", "Prepare the game"],
+			["n", "Download the ScummVM core in the Cores menu. The PC remembers separate core choices for DOS and ScummVM."],
+			["n", "Put each game in its own folder under roms/scummvm. Keep all the game data together with a plain text .scummvm file containing the game ID."],
+			["mono", "roms/scummvm/Monkey Island/monkey.scummvm"],
+			["p", "For this example the file contains just monkey. Check that the filename does not end in .txt. A ZIP can also contain the marker and the game files."],
+			["h2", "Start the adventure"],
+			["n", "Insert the game disc in the CD-ROM tray, close it and switch on the tower."],
+			["n", "If the Startup Menu appears, select Start ScummVM. With no installed OS and only this game inserted, it starts directly."],
+			["box", "Choosing the adventure runs it with ScummVM. The installed operating system stays on the hard disk. To return to it, restart and choose the computer in the Startup Menu."],
 		],
 	]
 
