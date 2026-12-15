@@ -199,6 +199,8 @@ func _pump() -> void:
 		# A disc's or a floppy's pictures (RommDiscArt), decided here: the kind reads files and caches the main
 		# thread owns.
 		"art_kind": RommDiscArt.kind_of(systemid, fs_name),
+		# Every folder the system's games live under: a slot filled in any of them is filled (RommDiscArt.fetch).
+		"art_dirs": RomLibrary.rom_dirs_for_system(systemid),
 	}
 	if _thread.start(_worker.bind(args)) != OK:
 		_thread = null
@@ -312,7 +314,8 @@ func _file_art(args: Dictionary, rom_id: int, systemid: String, launch_path: Str
 	if kind.is_empty() or _abort:
 		return
 	RommDiscArt.fetch(str(args.get("base_url", "")), args.get("headers", PackedStringArray()), rom_id, kind,
-		RommCacheManifest.local_path(systemid, ""), launch_path, func() -> bool: return _abort)
+		RommCacheManifest.local_path(systemid, ""), launch_path, func() -> bool: return _abort, systemid,
+		args.get("art_dirs", PackedStringArray()))
 
 
 ## Is this entry an arcade game's disc folder (`thisgame`, no extension, on the arcade platform)?
