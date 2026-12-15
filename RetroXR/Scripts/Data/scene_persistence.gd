@@ -3706,15 +3706,12 @@ static func _save_kind_rows() -> Array:
 		[VinylRecord, "vinyl_record", &"_album_fields"],
 		# Before LightGun, which it also is: no port of its own, a switch and a sight.
 		[SuperScope, "super_scope", &"_super_scope_fields"],
-		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
-		[SuperScopeSight, "super_scope_sight"],
-		# R.O.B.: its colors and where its motors stand; each piece its identity and
 		# Before LightGun, which the gun also is.
 		[MenacerReceiver, "menacer_receiver", &"_super_scope_receiver_fields"],
 		[Menacer, "menacer", &"_menacer_fields"],
-		# Before SuperScopeReceiver and LightGun, which they also are.
-		[MenacerReceiver, "menacer_receiver", &"_super_scope_receiver_fields"],
-		[Menacer, "menacer", &"_menacer_fields"],
+		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
+		[SuperScopeSight, "super_scope_sight"],
+		# R.O.B.: its colors and where its motors stand; each piece its identity and
 		# what holds it (one builder for the family: it picks the type).
 		[NesRob, NesRob.SAVE_TYPE, &"_rob_fields"],
 		[RobPiece, "", &"_rob_piece_entry"],
@@ -4448,16 +4445,6 @@ func _restore_super_scope(root: Node, _id: int, obj: Node, spawned: Dictionary, 
 	(obj as SuperScope).restore_sight(sight, str(rec.get("sight_side", "left")))
 
 
-## R.O.B.: which robot, and where its motors stand (no trip home when it loads).
-func _rob_fields(rob: NesRob, _node_to_id: Dictionary) -> Dictionary:
-	return rob.save_fields()
-
-
-func _restore_rob(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: Dictionary) -> void:
-	(obj as NesRob).restore_fields(rec)
-
-
-## One of R.O.B.'s pieces: which piece, and what holds it (RobPiece.save_links).
 ## A Menacer: whether its stock and its sight are on. No port: the receiver's own
 ## entry says where that is.
 func _menacer_fields(gun: Menacer, _node_to_id: Dictionary) -> Dictionary:
@@ -4468,6 +4455,16 @@ func _restore_menacer(_root: Node, id: int, _obj: Node, _spawned: Dictionary, _r
 	print("[ScenePersistence] menacer id=%d: its parts were set before it entered; its receiver keeps the port" % id)
 
 
+## R.O.B.: which robot, and where its motors stand (no trip home when it loads).
+func _rob_fields(rob: NesRob, _node_to_id: Dictionary) -> Dictionary:
+	return rob.save_fields()
+
+
+func _restore_rob(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: Dictionary) -> void:
+	(obj as NesRob).restore_fields(rec)
+
+
+## One of R.O.B.'s pieces: which piece, and what holds it (RobPiece.save_links).
 func _rob_piece_entry(piece: RobPiece, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
 	var entry := _base(id, piece.save_type(), n3d).merged(piece.identity())
 	var links := piece.save_links()
@@ -4921,6 +4918,12 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 			(obj as NesRob).apply_identity(data)
 		elif obj is RobPiece:
 			(obj as RobPiece).apply_identity(data)
+		# A Menacer's stock and sight, before its _ready shows them.
+		var menacer := obj as Menacer
+		if menacer != null:
+			menacer.has_stock = bool(data.get("menacer_stock", true))
+			menacer.has_sight = bool(data.get("menacer_sight", true))
+			menacer.set_meta(Menacer.PARTS_SAVED, true)
 		# Where a Super Scope's switch was, before its _ready sets the slide.
 		var scope := obj as SuperScope
 		if scope != null:
@@ -4931,12 +4934,6 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 	else:
 		push_warning("[ScenePersistence] unknown object type '%s'" % obj_type)
 		return null
-		# A Menacer's stock and sight, before its _ready shows them.
-		var menacer := obj as Menacer
-		if menacer != null:
-			menacer.has_stock = bool(data.get("menacer_stock", true))
-			menacer.has_sight = bool(data.get("menacer_sight", true))
-			menacer.set_meta(Menacer.PARTS_SAVED, true)
 
 	if not obj:
 		return null
