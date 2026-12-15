@@ -555,7 +555,8 @@ func _group_rig() -> void:
 ## Where the closed hands of `rob`, wearing `hands`, hold a piece's GripAnchor at
 ## turn stop t and lift stop l.
 func _hold_at(rob: NesRob, hands: Array, t: int, l: int) -> Vector3:
-	rob.drive.arm_stop_deg = (hands[0] as RobHandAttachment).arm_stop_deg()
+	var hand := hands[0] as RobHandAttachment
+	rob.drive.arm_stop_deg = NesRob.BLOCK_GRIP_DEG if hand.kind == "block" else hand.arm_stop_deg()
 	rob.drive.set_pose(t, l, false, false)
 	rob._apply_pose()
 	var mid := Vector3.ZERO
@@ -616,7 +617,7 @@ func _group_reach() -> void:
 		if p is RobBlockTray:
 			var at := p.anchor_global("BlockSeatAnchor") + block_grip
 			var b := _best_stop(rob, hands, at)
-			_ok(float(b[2]) <= NesRob.GRIP_ACROSS and float(b[3]) <= NesRob.GRIP_UPDOWN,
+			_ok(float(b[2]) < 0.0001 and float(b[3]) <= NesRob.GRIP_UPDOWN,
 				"reach/a lone block on tray %d is under the hands at turn %d lift %d" % [(p as RobBlockTray).tray_slot, b[0], b[1]],
 				"%.1f mm across, %.1f up/down" % [float(b[2]) * 1000.0, float(b[3]) * 1000.0])
 
@@ -1085,6 +1086,12 @@ func _group_loose() -> void:
 func _group_stack() -> void:
 	var rob := _robot()
 	await _wait(2)
+	# Home before stacking. The reset turn passes through the top of a
+	# five-block stack, as covered by knock/ at the highest lift stop.
+	Engine.time_scale = 6.0
+	rob.switch_slider().set_value(1.0)
+	await _wait(4)
+	await _cmd(rob, [])
 	var set_pieces := RobSets.spawn("rob_block_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
 	var trays := {}
 	for p: RobPiece in set_pieces:
@@ -1103,12 +1110,11 @@ func _group_stack() -> void:
 		if n != 3:
 			_ok((trays[n] as RobPiece).occupant("BlockSeatAnchor") == null, "stack/tray %d is empty" % n)
 	_eq(rob.hand_kind(), "block", "stack/the block hands are on")
-	Engine.time_scale = 6.0
-	rob.switch_slider().set_value(1.0)
-	await _wait(4)
-	await _cmd(rob, [])
 	await _cmd(rob, [RobDecoder.DOWN1, RobDecoder.CLOSE])
 	var red := rob.held_piece() as RobBlock
+	if red != null:
+		var offset := red.global_position - (trays[3] as RobPiece).anchor_global("BlockSeatAnchor")
+		_ok(Vector2(offset.x, offset.z).length() < 0.0001, "stack/red stays over its seat on pickup")
 	var gap := rob.hand_on("l").claw_global().distance_to(rob.hand_on("r").claw_global())
 	_ok(gap < 0.0001, "stack/the two pads touch opposite sides of red without crossing", "axis error %.3f mm" % (gap * 1000))
 	await _cmd(rob, [RobDecoder.CLOSE])

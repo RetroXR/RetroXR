@@ -41,8 +41,11 @@ func arm_stop_deg() -> float:
 	return 8.0 if kind == "gyro" else 2.5
 
 
-## Where a held gyro's axis (the claw) or block's side (the pad) is, in the room.
+## Where a held gyro's axis (the claw) or block's axis (between the pads) is, in the room.
 func claw_global() -> Vector3:
+	# Use the wrist's current pose on the contact tick, before the attachment follows.
+	if kind == "block" and mode == ON_HAND:
+		return (target_xform() * anchor_local("PadAnchor")).origin
 	return anchor_global("ClawAnchor" if kind == "gyro" else "PadAnchor")
 
 

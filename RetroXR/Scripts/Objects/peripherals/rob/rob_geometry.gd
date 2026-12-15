@@ -138,12 +138,12 @@ const PARTS := {
 		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0083, 0, 0)), AABB()],
 		["BlockHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.0083, -0.0306, -0.016), Vector3(0.0243, 0.03945, 0.032))],
 		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
-		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0281, -0.018, 0)), AABB()],
+		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-0.0281, -0.018, -0.003945)), AABB()],
 	],
 	"blockhand_r": [
 		["ArmStopAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0083, 0, 0)), AABB()],
 		["BlockHand", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB(Vector3(-0.016, -0.0306, -0.016), Vector3(0.0243, 0.03945, 0.032))],
 		["HandSocketAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)), AABB()],
-		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0281, -0.018, 0)), AABB()],
+		["PadAnchor", "", Transform3D(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.0281, -0.018, -0.003945)), AABB()],
 	],
 }

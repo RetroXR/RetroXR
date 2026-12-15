@@ -1,4 +1,4 @@
-## A Stack-Up block tray (NES-014): a round dish on a post, keyed into one of
+## A Stack-Up block tray (NES-014): a hollow dish on a ribbed arm, keyed into one of
 ## R.O.B.'s five slots. The five real ones are ALIKE (one part, "Block Trays (5)",
 ## any in any slot), and so is this one: let go at any free slot, it keys in. The
 ## model, fitted to the robot's own model, puts the hands a few millimeters apart at
@@ -123,11 +123,19 @@ func _build_primitive() -> void:
 	var light := RobPrim.mat(RobPrim.color(variant, "light"), 0.5)
 	var seat := anchor_local("BlockSeatAnchor").origin
 	var key := anchor_local("SlotAnchor")
-	RobPrim.cyl(holder, "Dish", 0.025, 0.022, 0.007, Transform3D(Basis.IDENTITY, Vector3(seat.x, seat.y - 0.0035, seat.z)), light, 32)
-	RobPrim.cyl(holder, "Post", 0.006, 0.008, seat.y - 0.007, Transform3D(Basis.IDENTITY, Vector3(seat.x, (seat.y - 0.007) * 0.5, seat.z)), light)
-	RobPrim.cyl(holder, "Foot", 0.014, 0.014, 0.003, Transform3D(Basis.IDENTITY, Vector3(seat.x, 0.0015, seat.z)), light)
-	RobPrim.bar(holder, "Arm", Vector2(seat.x, seat.z), Vector2(key.origin.x, key.origin.z), 0.009, 0.006, 0.035, light)
-	RobPrim.box(holder, "Key", Vector3(0.0117, 0.018, 0.004), key.origin + key.basis * Vector3(0, -0.01, -0.002), light, key.basis)
+	# The cone rests inside the opening, 7 mm below the lip.
+	_build_dish(holder, light, seat.y + 0.007)
+	var gap := 0.001 if tray_slot == 3 else 0.0003
+	var plate := key.origin + Vector3.BACK * (gap + 0.0015)
+	var height := key.origin.y + 0.003
+	RobPrim.box(holder, "Plate", Vector3(0.018, height, 0.003), Vector3(plate.x, height * 0.5, plate.z), light)
+	var end := Vector2(plate.x, plate.z)
+	var axis := end.normalized()
+	var root := axis * 0.017
+	var side := Vector2(axis.y, -axis.x) * 0.0037
+	RobPrim.bar(holder, "Arm", root + axis * 0.0052, end - axis * 0.0052, 0.0104, 0.003, 0.0335, light)
+	RobPrim.bar(holder, "Rib", root + side + axis * 0.0015, end + side - axis * 0.0015, 0.003, 0.007, 0.0285, light)
+	RobPrim.box(holder, "Key", Vector3(0.0114, 0.004, 0.005), key.origin + Vector3(0, -0.0023, -0.001), light)
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col != null:
 		var shape := CylinderShape3D.new()
@@ -135,3 +143,28 @@ func _build_primitive() -> void:
 		shape.height = seat.y
 		col.shape = shape
 		col.position = Vector3(seat.x, seat.y * 0.5, seat.z)
+
+
+## Revolve the rim and skirt together, leaving a 26 mm through hole.
+func _build_dish(holder: Node3D, light: Material, top: float) -> void:
+	var profile := [Vector2(0.025, top - 0.002), Vector2(0.025, top), Vector2(0.013, top),
+		Vector2(0.013, top - 0.002), Vector2(0.0167, top - 0.002), Vector2(0.0167, 0.032),
+		Vector2(0.0187, 0.032), Vector2(0.0187, top - 0.002)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in profile.size():
+		var a: Vector2 = profile[i]
+		var b: Vector2 = profile[(i + 1) % profile.size()]
+		var normal := Vector2(b.y - a.y, a.x - b.x).normalized()
+		for j in 32:
+			for k: int in [0, 1, 2, 2, 1, 3]:
+				var angle := TAU * (j + (k % 2)) / 32.0
+				var radial := Vector3(cos(angle), 0, sin(angle))
+				var point := a if k < 2 else b
+				st.set_normal(radial * normal.x + Vector3.UP * normal.y)
+				st.add_vertex(radial * point.x + Vector3.UP * point.y)
+	var dish := MeshInstance3D.new()
+	dish.name = "Dish"
+	dish.mesh = st.commit()
+	dish.material_override = light
+	holder.add_child(dish)
