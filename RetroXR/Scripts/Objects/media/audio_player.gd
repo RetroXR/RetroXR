@@ -1290,6 +1290,9 @@ func _progress_state() -> Dictionary:
 
 
 func _exit_tree() -> void:
+	# XRToolsPickable's own: lets go of the hands holding the deck and of the
+	# snap zones' hold count. GDScript does not chain _exit_tree by itself.
+	super()
 	# The room changed or the app quit with a song still playing.
 	if is_instance_valid(ProgressSync):
 		ProgressSync.media_stopped(_progress_key())
