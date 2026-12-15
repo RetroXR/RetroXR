@@ -1,5 +1,15 @@
 ## Power Base Converter — lets a Genesis take a Master System cartridge.
 ##
+## Sega's MODEL No. 1620 (North America, 1989; molded on its underside), the
+## Mega Adaptor in Japan and the Master System Converter in Europe. The real one
+## sits on the Genesis Model 1's dome, its tongue in the cartridge slot, with a
+## Master System cartridge slot under a dust flap on its roof, a Sega Card slot
+## in its front and a PAUSE key. The row's box is a stand-in that stands on the
+## console's roof; the xenu.powerbase mod dresses it in the real shell
+## (RetroXR-models sega/genesis/power-base-converter: 186 x 63 x 183 mm) and
+## gives it a `connector`, so the tongue goes into the slot as a cartridge does.
+## The card slot and PAUSE are drawn, not wired (docs/dev/expansion-carts.md).
+##
 ## One of the expansion units; see ExpansionCatalog for how a unit file is
 ## assembled into the catalog, and expansion_defs.gd for the MOUNT_* values.
 extends RefCounted
