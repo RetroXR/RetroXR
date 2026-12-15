@@ -497,11 +497,11 @@ func _art() -> void:
 	var cover_file: String = await art.cover_file("chapter", BOOK_ID)
 	_ok(not cover_file.is_empty() and FileAccess.file_exists(cover_file), "poster/ a cover on disk is its file", cover_file)
 	var poster := RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book")
-	var before_posters := DirAccess.get_files_at(RemotePosters.ROOT)
-	_ok(poster.begins_with(RemotePosters.ROOT) and poster.get_extension() == "png" and Image.load_from_file(poster) != null,
+	var before_posters := DirAccess.get_files_at(RemotePosters.root())
+	_ok(poster.begins_with(RemotePosters.root()) and poster.get_extension() == "png" and Image.load_from_file(poster) != null,
 		"poster/ written as a PNG under the posters folder", poster)
 	_eq(RemotePosters.from_cover_file(cover_file, "komga", "chapter_" + BOOK_ID, "A Book"), poster, "poster/ the same cover is one file")
-	_eq(DirAccess.get_files_at(RemotePosters.ROOT).size(), before_posters.size(), "poster/ and made no second")
+	_eq(DirAccess.get_files_at(RemotePosters.root()).size(), before_posters.size(), "poster/ and made no second")
 	var fetched: String = await art.cover_file("series", "SER2")
 	_ok(not fetched.is_empty() and FileAccess.file_exists(fetched), "poster/ a cover not on disk is fetched first", fetched)
 	_eq(await art.cover_file("chapter", "NOCOVER"), "", "poster/ a book the server has no cover for gives none")
