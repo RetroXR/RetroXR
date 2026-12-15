@@ -96,6 +96,72 @@ func get_connected_system() -> RetroSystem:
 func get_port_index() -> int:
 	return _port_index
 
+
+# ── The expansion slot a gun can carry ────────────────────────────────────────
+#
+# Sega's Dreamcast Gun has one socket for a VMU or a Jump Pack, and flycast gives
+# its light gun exactly one (MapleExpansionDevices[bus][0]; see VmuPort). A gun
+# scene that authors a "VmuSeat1" marker gets that socket, built by VmuPort as a
+# pad's are; every other gun -- the generic one, which stands in for every
+# console and would otherwise take the primitive pad's two sockets -- has none.
+# The forwards are the port-controller protocol (VmuStorage, ScenePersistence,
+# CardSaveOps ask whatever sits in a port by these names), so a gun with a slot is
+# staged, saved and drained like a pad's.
+var _vmu_port := VmuPort.new()
+
+
+func _wire_vmu_slot() -> void:
+	if VmuPort.authored_seats(self).is_empty():
+		return
+	_vmu_port.attach(self)
+	print("[LightGun] %s: %d expansion slot(s) from its scene" % [name, _vmu_port.slot_count()])
+
+
+func vmu_slot_count() -> int:
+	return _vmu_port.slot_count()
+
+
+func get_vmu(slot: int) -> VmuCard:
+	return _vmu_port.get_card(slot)
+
+
+func get_vmu_device(slot: int) -> Node3D:
+	return _vmu_port.get_device(slot)
+
+
+func vmu_slot_option_value(slot: int) -> String:
+	return _vmu_port.slot_option_value(slot)
+
+
+func restore_vmu(device: Node3D, slot: int) -> void:
+	_vmu_port.restore_card(device, slot)
+
+
+func seated_microphone() -> Node3D:
+	return _vmu_port.seated_microphone()
+
+
+## The core's rumble for this port (SystemPorts.on_rumble). A gun has no motor of
+## its own: only a Jump Pack in its slot buzzes, as on the real gun, and then the
+## hand holding the gun feels it. Every other gun ignores it, as before.
+var _rumble := PadInputShared.Rumble.new(self)
+var _rumble_pack := false
+
+
+func set_rumble(weak: float, strong: float) -> void:
+	_vmu_port.set_rumble(weak, strong)
+	var pack := false
+	for slot in _vmu_port.slot_count():
+		var device := _vmu_port.get_device(slot)
+		pack = pack or (device != null and device.has_method("set_rumble_level"))
+	if pack != _rumble_pack:
+		_rumble_pack = pack
+		print("[LightGun] %s: %s" % [name, "a Jump Pack in its slot buzzes the hand" if pack else "no Jump Pack, no buzz"])
+	if pack:
+		_rumble.set_levels(weak, strong, [_holding_ctrl], _desktop_held)
+	elif _rumble.weak > 0.0 or _rumble.strong > 0.0:
+		_rumble.set_levels(0.0, 0.0, [_holding_ctrl], _desktop_held)
+
 # Cable
 var _cable_instance: Node3D = null
 
@@ -361,6 +427,7 @@ func _ready() -> void:
 	show_laser_dot = AppPrefs.aim_crosshair
 	_laser_dot.visible = false
 	_cache_controls()
+	_wire_vmu_slot()
 	_spawn_cable()
 	call_deferred("_find_vr_nodes")
 
@@ -397,6 +464,8 @@ func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 	VrHold.set_model_visible(ctrl, false)
 	_pointer_block.set_block(ctrl, true)
 	_update_locomotion_block()
+	if _rumble_pack:
+		_rumble.apply([_holding_ctrl], _desktop_held)
 
 
 func _on_dropped_signal(_pickable: Node3D) -> void:
@@ -420,6 +489,8 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_desktop_held = false
 		_laser_dot.visible = false
 		_update_locomotion_block()
+		if _rumble_pack:
+			_rumble.apply([], false)
 
 
 func _rehold() -> void:
@@ -466,6 +537,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(_cable_instance):
 		_cable_instance.queue_free()
 	_pointer_block.release(_left_vr_ctrl, _right_vr_ctrl)
+	if _rumble_pack:
+		_rumble.apply([], false)
 	if _locomotion_manager != null:
 		_locomotion_manager.clear_owner(VrHold.vr_block_owner(self))
 		_locomotion_manager.set_block(VrHold.desktop_block_owner(self),

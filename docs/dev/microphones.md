@@ -531,6 +531,13 @@ In RetroXR:
   thing that can say where it hears from, so a pad that always answered would shadow a device
   that really is one — an N64 VRU in a later socket.
 - **Power-on only**, like every slot device; the binding is read when the machine starts.
+- **A light gun can carry one of these sockets too** (2026-12-15, Sega's Dreamcast Gun, the `xenu.dcgun` mod): flycast
+  gives its light gun exactly one expansion device (`MapleExpansionDevices[bus][0]`), and `LightGun._wire_vmu_slot()`
+  builds it with `VmuPort` only when the gun's scene authors a `VmuSeat1` marker (the mod reads it off its model's
+  `VmuSeat`). The game's own gun authors none and has no slot: `VmuPort.hosts_slots()` alone would have given it the
+  primitive pad's two, its `systemid` being empty. The gun answers the whole port-controller protocol, so a card, a
+  Jump Pack or a microphone in it is staged, saved (on the gun's entry, `"vmus"`) and drained like a pad's; a core's
+  rumble reaches the hand only through a Jump Pack in it. `light_gun_slot_tests`.
 - **Where it hears from is its capsule, a node** (`DcMicrophone.capsule_path`, the stand-in's `Head`): a mod that
   dresses it points this at its own head, which moves on a bendable stem (the `xenu.dcmic` mod: `MicCapsule` under the
   model's stem pivots, bent by a `VRHinge` on the ball and saved as any control is). `microphone_tests --only=dreamcast`.

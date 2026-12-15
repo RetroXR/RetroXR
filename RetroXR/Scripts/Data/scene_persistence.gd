@@ -2931,6 +2931,9 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 			_resolve_ref(root, spawned, rec.get("extension")) as Node3D)
 	if obj is RetroKeyboard and bool(rec.get("physical_keyboard", false)):
 		(obj as RetroKeyboard).set_physical_keyboard(true)
+	# A gun's expansion slot, before its port connection as a pad's are.
+	if obj is LightGun:
+		_restore_vmu_slots(obj, root, spawned, rec.get("vmus"))
 	if obj is RetroController:
 		(obj as RetroController).set_physical_pad(str(rec.get("pad_guid", "")),
 			int(rec.get("pad_ordinal", 0)), str(rec.get("pad_name", "")))
@@ -4308,6 +4311,13 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 			entry["extension"] = _ref(node_to_id, extension)
 	if node is RetroKeyboard and PhysicalKeyboard.bound_to(node):
 		entry["physical_keyboard"] = true
+	# A gun whose scene authors an expansion slot (Sega's Dreamcast Gun: a VMU or a
+	# Jump Pack) keeps what is in it on the GUN, as a pad keeps its own below. A gun
+	# with no slot answers no devices and writes nothing.
+	if node is LightGun:
+		var gun_vmus := _vmu_slot_refs(node, node_to_id)
+		if not gun_vmus.is_empty():
+			entry["vmus"] = gun_vmus
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
