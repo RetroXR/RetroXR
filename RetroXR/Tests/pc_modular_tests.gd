@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 685
+const EXPECTED_CASES := 686
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -519,7 +519,8 @@ func _group_registry() -> void:
 		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
 	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_modular", "registry/a saved PC uses the modular tower")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
-	_ok(SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_ok(SystemModelRegistry.rows_for("msx").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_ok(not SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/Amiga uses its own models")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
 	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
