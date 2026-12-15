@@ -237,7 +237,17 @@ static func superseded(port: RcaPort) -> bool:
 	if port == null or port.direction != RcaPort.Direction.OUT or port.has_method("dock_unit"):
 		return false
 	var dev := port.get_device()
-	return dev != null and dev.has_method("av_out_unit") and dev.call("av_out_unit") != null
+	if dev == null or not dev.has_method("av_out_unit"):
+		return false
+	var unit := dev.call("av_out_unit") as RetroExpansion
+	# A unit whose sockets are one MORE output (`dock_av_adds`, the A520) takes nothing over.
+	return unit != null and not adds(unit)
+
+
+## Whether `unit`'s sockets are one more output of its console beside the console's own
+## (the row's `dock_av_adds`), rather than taking them over.
+static func adds(unit: RetroExpansion) -> bool:
+	return unit != null and bool(ExpansionCatalog.field_of(unit.expansion_id, "dock_av_adds"))
 
 
 ## Who the unit carries may have changed (a console docked or lifted off, the supply

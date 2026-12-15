@@ -380,6 +380,20 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to BASIC 7.0 with nothing in it, ready to LOAD from a tape or disk",
 	},
+	# The Amiga on PUAE: switched on with no disk in DF0: it shows Kickstart's hand holding
+	# a disk, and a disk put in boots. Kickstart is NOT in the core: the Amiga 500 and the
+	# Amiga 1000 are both pinned to the "A500OG"/"A500" presets (ForcedCoreOptions.
+	# puae_machine), which load Kickstart 1.3 (kick34005.A500, or the same ROM under
+	# Amiga Forever's name). Without it PUAE says it is missing and starts nothing (it
+	# uses AROS only when told to). It declares SET_SUPPORT_NO_GAME.
+	# UNMEASURED: no Kickstart was on this machine to run a probe with (2026-12-14); the
+	# row is the core's documented behaviour, not a survey's.
+	"puae/amiga": {
+		"boot_rom": ["kick34005.A500", "amiga-os-130.rom"],
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to Kickstart's insert-disk screen with nothing in the drive",
+	},
 }
 
 

@@ -258,6 +258,13 @@ func apply_expansion_launch() -> Dictionary:
 		return spec
 
 	_host.rom_path = roms[0]
+	# A row whose units are DRIVES of the machine's own (the Amiga's 1010 on DISK DRIVE)
+	# hands the core every disk at once: a drive list, its first line DF0:, its second
+	# DF1: (write_drive_list).
+	if spec.get("drive_list", false) and roms.size() >= 2:
+		var listed := write_drive_list(roms)
+		if not listed.is_empty():
+			_host.rom_path = listed
 	_stack_set_rom_path = true
 	var core := str(spec.get("core", ""))
 	print("[Expansion] %s boots %s on %s" % [str(_host.systemid), roms[0].get_file(),
@@ -272,6 +279,39 @@ func apply_expansion_launch() -> Dictionary:
 			lock["genesis_plus_gx_lock_on"],
 			"empty: S&K alone" if lock["genesis_plus_gx_lock_on"] == "disabled" else roms[0].get_file()])
 	return spec
+
+
+## Where write_drive_list keeps its lists.
+const DRIVE_LIST_DIR := "user://drive_lists"
+
+
+## A drive list for a machine whose units are drives of its own (a BOOT row's
+## `drive_list`): an .m3u, one disk a line, its own disk (`roms[0]`) first. PUAE puts
+## each line of a list whose name carries "(MD)" in a drive of its own, DF0: to DF3:
+## (libretro-uae core.c; ForcedCoreOptions.puae_machine also pins
+## `puae_floppy_multidrive` on while a 1010 is cabled), so the A500's disk is DF0: and
+## the 1010's DF1:, as on the machine. A disk that is itself a list (a multi-disk .m3u)
+## cannot be nested in one: then "" and the machine boots its first disk alone, logged.
+## Returns the list's absolute path, or "" when none was written.
+static func write_drive_list(roms: Array[String]) -> String:
+	for rom in roms:
+		if rom.get_extension().to_lower() == "m3u":
+			print("[Expansion] drive list not written: %s is a disk list itself (lists do not nest); DF0: alone" % rom.get_file())
+			return ""
+	if DirAccess.make_dir_recursive_absolute(DRIVE_LIST_DIR) != OK:
+		push_warning("[Expansion] drive list: cannot make %s" % DRIVE_LIST_DIR)
+		return ""
+	var path := ProjectSettings.globalize_path("%s/%s (MD).m3u" % [DRIVE_LIST_DIR, roms[0].get_file().get_basename()])
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("[Expansion] drive list: cannot write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
+		return ""
+	for rom in roms:
+		f.store_line(ProjectSettings.globalize_path(rom))
+	f.close()
+	print("[Expansion] drive list %s: %s" % [path.get_file(), ", ".join(roms.map(
+		func(r: String) -> String: return "DF%d: %s" % [roms.find(r), r.get_file()]))])
+	return path
 
 
 ## Hand the core every piece of the assembled machine at once, and say whether

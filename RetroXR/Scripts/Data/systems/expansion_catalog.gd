@@ -137,6 +137,16 @@
 ##               back of the box). The socket name is saved: never renamed. A mod's
 ##               shell sets its own, per variant. Absent, the console's own outputs
 ##               stay its picture.
+##   dock_av_adds
+##               the unit's `dock_av` sockets are one more output of the console beside
+##               its own, which keep carrying (ExpansionDockAv.superseded): the Amiga 500's
+##               A520 modulator, on the computer's RGB port, puts out composite video while
+##               the computer's own VIDEO and AUDIO jacks still work. Absent, the unit's
+##               sockets take the console's picture and sound over (the CD-ROM²).
+##   keyboard    the unit IS a keyboard (UnitKeyboard): its caps' key table by name,
+##               "amiga1000" for the Amiga 1000's on its lead. Each Key_<n> under its
+##               Key_<n>Pivot (the pivot's -Y the press) becomes a key whose presses go to
+##               the console the unit is joined to.
 ##   access_led  which of the core's LEDs (libretro's LED interface) is the unit's
 ##               ACCESS lamp, its shell's `AccessLed` mesh: 0 for snes9x's Satellaview,
 ##               1 for genesis_plus_gx's Sega CD (whose LED 0 is the Z80 running,
@@ -370,6 +380,10 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/c128_1581.gd"),
 	preload("res://Scripts/Data/systems/expansions/c128_1541.gd"),
 	preload("res://Scripts/Data/systems/expansions/c128_datasette.gd"),
+	preload("res://Scripts/Data/systems/expansions/amiga_1010.gd"),
+	preload("res://Scripts/Data/systems/expansions/amiga_a501.gd"),
+	preload("res://Scripts/Data/systems/expansions/amiga_a520.gd"),
+	preload("res://Scripts/Data/systems/expansions/amiga1000_keyboard.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -389,6 +403,7 @@ const _ORDER: Array = [
 	"c1541", "c64_datasette",
 	"vic20_1541", "vic20_datasette",
 	"c128_1571", "c128_1581", "c128_1541", "c128_datasette",
+	"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard",
 ]
 
 
@@ -534,6 +549,8 @@ const FIELDS := {
 	"av_in": null,
 	"av_out": null,
 	"dock_av": {},
+	"dock_av_adds": false,
+	"keyboard": "",
 	"cap_color": Color(0, 0, 0, 0),
 	"socket": "",
 	"bus": "",

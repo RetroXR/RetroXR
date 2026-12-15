@@ -183,6 +183,10 @@ func build_lead_sockets() -> void:
 		var connector: String = connectors[i]
 		if lead_socket(connector) != null:
 			continue
+		if not model.has_lead_socket(connector):
+			print("[Expansion] %s: no %s on this model (%s)" % [_host.name,
+				Connectors.label_of(connector), model.get_script().get_global_name()])
+			continue
 		var port := UnitLeadPort.make(connector)
 		_host.add_child(port)
 		model.configure_lead_socket(connector, port, i, connectors.size())

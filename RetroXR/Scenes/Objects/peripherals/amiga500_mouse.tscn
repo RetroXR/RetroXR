@@ -1,0 +1,97 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/amiga_mouse.gd" id="1_c1351"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_left.tscn" id="4_lhand"]
+
+; The Amiga 500's tank mouse (AmigaMouse, edition "a500") in primitives at the real
+; mouse's sizes (RetroXR-models commodore/amiga/mouse: 68.6 x 34.6 x 119.4 mm, the cord
+; leaving the -Z end, the two keys on top toward it). AmigaMouse._build_shell draws the
+; tank over Body; a mod replaces MouseVisual/Model with the real shell.
+[sub_resource type="BoxShape3D" id="BoxShape3D_mouse"]
+size = Vector3(0.0686, 0.0346, 0.1194)
+
+; Larger than the shell: only what the laser has to hit to select the mouse.
+[sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
+size = Vector3(0.1, 0.07, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+size = Vector3(0.0667, 0.0234, 0.1259)
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.776, 0.761, 0.714, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_btn"]
+size = Vector3(0.03, 0.002, 0.042)
+
+[sub_resource type="StandardMaterial3D" id="Mat_btn"]
+albedo_color = Color(0.62, 0.6, 0.56, 1)
+roughness = 0.5
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_mouse"]
+bounce = 0.25
+friction = 0.4
+
+[node name="AmigaMouse" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_mouse")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_c1351")
+plug_mesh_path = ""
+systemid = "amiga"
+edition = "a500"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0163, -0.0057)
+shape = SubResource("BoxShape3D_mouse")
+
+; RetroMouse glues THIS node to the surface while the mouse is in use: the model sits on
+; its origin, its feet on y = 0.
+[node name="MouseVisual" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="MouseVisual"]
+
+[node name="Body" type="MeshInstance3D" parent="MouseVisual/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0117, -0.0058)
+mesh = SubResource("BoxMesh_body")
+surface_material_override/0 = SubResource("Mat_body")
+
+[node name="LeftButton" type="MeshInstance3D" parent="MouseVisual/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0165, 0.0244, -0.045)
+mesh = SubResource("BoxMesh_btn")
+surface_material_override/0 = SubResource("Mat_btn")
+
+[node name="RightButton" type="MeshInstance3D" parent="MouseVisual/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0165, 0.0244, -0.045)
+mesh = SubResource("BoxMesh_btn")
+surface_material_override/0 = SubResource("Mat_btn")
+
+; Where the cord leaves the -Z end: the model's CordExit (0, 8.0, -64.75 mm).
+[node name="CableAttachPoint" type="Node3D" parent="MouseVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.008, -0.06475)
+
+[node name="SurfaceRay" type="RayCast3D" parent="."]
+target_position = Vector3(0, -0.1, 0)
+collision_mask = 5
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("BoxShape3D_pointer")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false

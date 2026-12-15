@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/amiga1000_desktop_model.gd" id="1_a1000"]
+
+; The Amiga 1000 in primitives: everything is built by the script
+; (RetroSystemModelAmiga1000), in RetroXR-models' commodore/amiga1000/console frame. Its
+; keyboard is a unit of its own on its lead (ExpansionCatalog "amiga1000_keyboard").
+
+[node name="Amiga1000DesktopModel" type="Node3D"]
+script = ExtResource("1_a1000")

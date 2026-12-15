@@ -212,6 +212,49 @@ static func vice_c128_video(core: String, vdc_down: bool, media_systemid: String
 	return {"vice_c128_video_output": "VDC" if vdc else "VICII"}
 
 
+## The PUAE builds the Amiga's models pin (the Amiga has one systemid, "amiga").
+const PUAE_CORES: Array[String] = ["puae", "puae2021"]
+
+
+## The Amiga the room's model IS, on PUAE (libretro-uae core.c, read 2026-12-14; its
+## `puae_model` values are the core's own machine presets, read at load: "Core restart"):
+##   machine "a500": the Amiga 500. Bare, "A500OG" (Kickstart 1.3, 0.5M Chip) with no Slow
+##     RAM; with the A501 in its trapdoor (`expansions` has "amiga_a501"), "A500" (0.5M Chip
+##     + 0.5M Slow), the A501's 512K of trapdoor RAM. `puae_bogomem_size` is pinned with it
+##     ("0" None, "2" 0.5M) so a value the player left behind cannot add or take the card.
+##   machine "a1000": the Amiga 1000. PUAE HAS NO A1000 MODEL (no Kickstart disk, no WCS):
+##     it is pinned "A500OG", the same OCS chips and Kickstart 1.3 with 512K of Chip RAM,
+##     which is the A1000 with its front 256K expansion fitted. Said plainly in the log.
+##   anything else (a mod's other Amiga): nothing pinned.
+## `puae_chipmem_size` "auto" lets the model decide the Chip RAM. A mouse in CONTROL PORT 2
+## (`mouse_socket` 1) is read on libretro port 1 only with `puae_physicalmouse` "double";
+## `puae_floppy_multidrive` (default "enabled": every disk of a multi-disk list goes in a
+## drive of its own, DF0: to DF3:) is "enabled" only with a 1010 on DISK DRIVE (`expansions`
+## has "amiga_1010"), whose drive list's second disk is then DF1: (ExpansionLaunch), and
+## "disabled" without one: a bare Amiga has the one drive, and a game's other disks are
+## swapped into DF0: (the core's disk control), as on the real machine.
+static func puae_machine(core: String, systemid: String, machine: String, expansions: Array,
+		mouse_socket: int) -> Dictionary:
+	if systemid != "amiga" or not PUAE_CORES.has(core):
+		return {}
+	var out := {}
+	var a501 := expansions.has("amiga_a501")
+	match machine:
+		"a500":
+			out["puae_model"] = "A500" if a501 else "A500OG"
+			out["puae_bogomem_size"] = "2" if a501 else "0"
+		"a1000":
+			out["puae_model"] = "A500OG"
+			out["puae_bogomem_size"] = "0"
+		_:
+			return {}
+	out["puae_chipmem_size"] = "auto"
+	if mouse_socket == 1:
+		out["puae_physicalmouse"] = "double"
+	out["puae_floppy_multidrive"] = "enabled" if expansions.has("amiga_1010") else "disabled"
+	return out
+
+
 ## Whether a gun on this core's port has to be reported as a pointer too.
 static func gun_feeds_pointer(core: String) -> bool:
 	return GUN_AS_POINTER.has(core)

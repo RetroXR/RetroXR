@@ -11,9 +11,10 @@
 ##       under it, the cord leaving downward;
 ##   a keyed plug (the GameCube's, the Wii's, the DS/3DS's, the GBA SP's EXT.2) --
 ##       a rectangular tongue instead of a sleeve, a squared body and the boot;
-##   a square DIN (the Commodore 128 supply's, SQUARE_DINS) -- a tin square skirt round
-##       a dark insert with its blades, the V rib in its top wall, a square hood stepped
-##       in halfway and a ribbed strain relief tapering to the cord.
+##   a square DIN (the Commodore 128's and the Amiga 500's supplies', SQUARE_DINS) -- a
+##       tin square skirt round a dark insert with five round pins, the trapezoid groove
+##       pressed into its top wall over the key rib, a hood stepped in halfway and a ribbed
+##       strain relief tapering to the cord.
 ## Sizes are the row's plug_mm (RetroXR-models' plug models' bounds) and the
 ## standards' barrel sizes (RetroXR-models common/powerkit.py BARREL). The cord's
 ## exit is a CordExit transform (PlugExit), so an L plug's cord leaves downward.
@@ -66,15 +67,30 @@ const TONGUES := {
 }
 ## Square DINs: [skirt across, skirt length out of the hood, the insert's face out of the
 ## hood, hood across, hood length, relief length, relief across at the hood and at its end,
-## the hood's color], mm. The C128's 310416 plug (RetroXR-models commodore/c128/psu
-## `plug`, commodore/common/square_din.py): the skirt 13.3 across and 8 out, the insert 2
-## out, the warm gray hood 15 square for 7 then stepped in 0.6 for 7, the relief 14 long
-## from 12 to 9 across; five blades into the socket's slots.
+## the hood's color, and optionally the hood's height where it is not square], mm.
+## commodore/common/square_din.py's plug: the tin skirt 13.3 across and 8 out, its top wall
+## pressed in as a trapezoid groove over the rib inside it, the insert's face 2 out, five
+## ROUND pins 1.5 across (the DP-215's drawing; 2026-12-14, the Amiga 500 supply's round 2:
+## they were drawn as blades). The C128's 310416 plug (commodore/c128/psu `plug`): the warm
+## gray hood 15 square for 7 then stepped in 0.6 for 7, the relief 14 long from 12 to 9. The
+## Amiga 500's 312503 plug (commodore/amiga500/psu `plug`): the light gray hood 16.5 x 15
+## and 26 long with its 4.5 shoulder, the relief 14 long from 10 to 7.2; the same face, so
+## the C128's socket would take it, which is why it is a connector of its own.
 const SQUARE_DINS := {
 	"c128_power_plug": [13.3, 8.0, 2.0, 15.0, 14.0, 14.0, 12.0, 9.0, Color8(168, 162, 150)],
+	"amiga500_power_plug": [13.3, 8.0, 2.0, 16.5, 30.5, 14.0, 10.0, 7.2, Color8(178, 176, 168), 15.0],
 }
-## Its blades' middles on the insert's face (x, y), mm, +Y the rib's side.
-const SQUARE_DIN_BLADES := [Vector2(0.0, 3.1), Vector2(-3.6, 0.7), Vector2(3.6, 0.7), Vector2(-2.4, -2.45), Vector2(2.4, -2.45)]
+## The pins' middles on the insert's face (x, y), mm, +Y the rib's side: the socket's slots'
+## middles (square_din.SLOTS) seen from behind, which is the same set, x mirrored.
+const SQUARE_DIN_PINS := [Vector2(3.1, 3.0), Vector2(-3.1, 3.0), Vector2(2.4, -2.45), Vector2(-2.4, -2.45), Vector2(0.0, 0.9)]
+## Their diameter and where their tips stop (1 inside the skirt's mouth), mm.
+const SQUARE_DIN_PIN := 1.5
+## The groove pressed into the skirt's top wall: [width at the outer face, depth, floor
+## width], and where it ends, rounded, short of the hood (out of the skirt's root), mm.
+const SQUARE_DIN_GROOVE := [3.5, 0.9, 1.8]
+const SQUARE_DIN_GROOVE_END := 1.5
+## The pins' tinned brass.
+const PIN_BRASS := Color8(214, 206, 180)
 const METAL := Color(0.74, 0.72, 0.66)
 const HOLE := Color(0.03, 0.03, 0.035)
 ## Rings round a boot, and how far each stands proud of it, mm.
@@ -172,31 +188,47 @@ static func build(connector: String, size: Vector3, body_color: Color) -> Dictio
 ## A square DIN plug (SQUARE_DINS) in the plug frame, its rib (+Y) up.
 static func _square_din(spec: Array) -> Dictionary:
 	var mm := 0.001
-	var parts := {"body": [], "metal": [], "hole": []}
+	var parts := {"body": [], "metal": [], "hole": [], "pin": []}
 	var skirt := float(spec[0]) * mm
 	var skirt_l := float(spec[1]) * mm
 	var face := float(spec[2]) * mm
 	var hood := float(spec[3]) * mm
+	var hood_h := (float(spec[9]) if spec.size() > 9 else float(spec[3])) * mm
 	var hood_l := float(spec[4]) * mm
 	var relief_l := float(spec[5]) * mm
 	var wall := 0.6 * mm
-	# The tin skirt: four walls round the insert, from the hood out.
-	for side: Vector2 in [Vector2(0, 1), Vector2(0, -1)]:
-		_box(parts["metal"], Vector3(skirt, wall, skirt_l), Vector3(0, side.y * (skirt - wall) * 0.5, skirt_l * 0.5))
+	var top_y := (skirt - wall) * 0.5
+	# The tin skirt: four walls round the insert, from the hood out. The top wall is whole
+	# for the groove's rounded end and then pressed in over its middle: two strips beside
+	# the groove, the groove's sloped sides and its floor (a step each side of the floor).
+	var g_w := float(SQUARE_DIN_GROOVE[0]) * mm
+	var g_d := float(SQUARE_DIN_GROOVE[1]) * mm
+	var g_f := float(SQUARE_DIN_GROOVE[2]) * mm
+	var g_end := float(SQUARE_DIN_GROOVE_END) * mm
+	var run := skirt_l - g_end
+	_box(parts["metal"], Vector3(skirt, wall, g_end), Vector3(0, top_y, g_end * 0.5))
+	var side_w := (skirt - g_w) * 0.5
+	for sx: float in [-1.0, 1.0]:
+		_box(parts["metal"], Vector3(side_w, wall, run), Vector3(sx * (g_w + side_w) * 0.5, top_y, g_end + run * 0.5))
+		var slope_w := (g_w - g_f) * 0.5
+		_box(parts["metal"], Vector3(slope_w, wall, run), Vector3(sx * (g_f + slope_w) * 0.5, top_y - g_d * 0.5, g_end + run * 0.5))
+	_box(parts["metal"], Vector3(g_f, wall, run), Vector3(0, top_y - g_d, g_end + run * 0.5))
+	_box(parts["metal"], Vector3(skirt, wall, skirt_l), Vector3(0, -top_y, skirt_l * 0.5))
 	for side: float in [-1.0, 1.0]:
 		_box(parts["metal"], Vector3(wall, skirt - 2.0 * wall, skirt_l), Vector3(side * (skirt - wall) * 0.5, 0, skirt_l * 0.5))
-	# The V rib inside the top wall, the key that rides in the socket's notch.
-	_box(parts["metal"], Vector3(2.0 * mm, 1.0 * mm, skirt_l - 0.5 * mm), Vector3(0, skirt * 0.5 - wall - 0.5 * mm, (skirt_l - 0.5 * mm) * 0.5))
-	# The dark insert to its face, and the five blades standing out of it.
+	# The dark insert to its face, and the five round pins standing out of it to 1 inside
+	# the skirt's mouth.
 	var inner := skirt - 2.0 * wall
 	_box(parts["hole"], Vector3(inner, inner, face), Vector3(0, 0, face * 0.5))
-	var blade_l := skirt_l - face - 0.6 * mm
-	for b: Vector2 in SQUARE_DIN_BLADES:
-		_box(parts["metal"], Vector3(1.8 * mm, 0.5 * mm, blade_l), Vector3(b.x * mm, b.y * mm, face + blade_l * 0.5))
-	# The hood: square for its front half, stepped in 0.6 for its back half.
+	var pin_l := skirt_l - 1.0 * mm - face
+	for p: Vector2 in SQUARE_DIN_PINS:
+		_tube(parts["pin"], SQUARE_DIN_PIN * 0.5 * mm, SQUARE_DIN_PIN * 0.5 * mm, pin_l, face)
+		var last: Array = parts["pin"][parts["pin"].size() - 1]
+		last[1] = (last[1] as Transform3D).translated(Vector3(p.x * mm, p.y * mm, 0))
+	# The hood: as wide as the row says for its front half, stepped in 0.6 for its back half.
 	var half := hood_l * 0.5
-	_box(parts["body"], Vector3(hood, hood, half), Vector3(0, 0, -half * 0.5))
-	_box(parts["body"], Vector3(hood - 1.2 * mm, hood - 1.2 * mm, half), Vector3(0, 0, -half * 1.5))
+	_box(parts["body"], Vector3(hood, hood_h, half), Vector3(0, 0, -half * 0.5))
+	_box(parts["body"], Vector3(hood - 1.2 * mm, hood_h - 1.2 * mm, half), Vector3(0, 0, -half * 1.5))
 	# The strain relief, tapering to the cord, nine fine ribs over its back two thirds.
 	var r0 := float(spec[6]) * 0.5 * mm
 	var r1 := float(spec[7]) * 0.5 * mm
@@ -207,8 +239,9 @@ static func _square_din(spec: Array) -> Dictionary:
 		var rr := lerpf(r0, r1, t) + RIB_PROUD * 0.001
 		_tube(parts["body"], rr, rr, 0.0006, z - 0.0003)
 	var depth := hood_l + relief_l
-	return {"mesh": _merge(parts, spec[8] as Color),
-		"body": AABB(Vector3(-hood * 0.5, -hood * 0.5, -depth), Vector3(hood, hood, depth)),
+	var mesh := _merge(parts, spec[8] as Color)
+	return {"mesh": mesh,
+		"body": AABB(Vector3(-hood * 0.5, -hood_h * 0.5, -depth), Vector3(hood, hood_h, depth)),
 		"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -depth))}
 
 
@@ -255,9 +288,10 @@ static func _disc(out: Array, r: float, z: float) -> void:
 ## One mesh, a surface per material: the moulding, the metal, the hole.
 static func _merge(parts: Dictionary, body_color: Color) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var mats := {"body": _mat(body_color, 0.7, 0.0), "metal": _mat(METAL, 0.3, 0.9), "hole": _mat(HOLE, 1.0, 0.0)}
-	for key: String in ["body", "metal", "hole"]:
-		var list: Array = parts[key]
+	var mats := {"body": _mat(body_color, 0.7, 0.0), "metal": _mat(METAL, 0.3, 0.9), "hole": _mat(HOLE, 1.0, 0.0),
+		"pin": _mat(PIN_BRASS, 0.3, 0.9)}
+	for key: String in ["body", "metal", "hole", "pin"]:
+		var list: Array = parts.get(key, [])
 		if list.is_empty():
 			continue
 		var st := SurfaceTool.new()

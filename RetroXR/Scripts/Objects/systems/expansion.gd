@@ -137,6 +137,8 @@ func _ready() -> void:
 	_build_lead()
 	# The socket another unit's cord goes into (`lead_socket`): the drive's RAM socket.
 	_build_lead_socket()
+	# A unit that is a keyboard (`keyboard`: the Amiga 1000's): a key on each of its caps.
+	UnitKeyboard.build(self)
 	# A unit with a supply of its own (the 32X's adapter jack).
 	ExpansionPower.build(self)
 	# A unit the console's picture passes through (the 32X's A/V IN and OUT). After

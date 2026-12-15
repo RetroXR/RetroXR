@@ -1,0 +1,508 @@
+## RetroSystemModelAmiga1000 -- a primitive Commodore Amiga 1000, the desktop unit, at the
+## sizes of RetroXR-models' commodore/amiga1000/console (README "Empties", params.py; the
+## GLB frame: meters, Y up from the table, +Z the front, the middle of the plan at x 0).
+## Built in code from boxes, prisms and tubes; nothing is loaded.
+##
+##   the case       451 x 108 x 330: the box (its underside at 37, the front panels hanging
+##                  to 33.5 for their first 18) on two rails 12 wide, 7.5 in from the sides,
+##                  standing on rubber feet; the keyboard GARAGE between the rails under the
+##                  front, back to the stop rib (KeyboardGarageAnchor: the keyboard slides in
+##                  there, nothing holds it); the power supply's lower block at the rear left
+##                  with the IEC C14 inlet in its step (ACInPort: SystemPower's C14);
+##   the front      the badge panel (the check and the AMIGA plate, "C= Commodore", the
+##                  POWER lamp), the memory-expansion cover, the drive bezel (DF0:'s slot,
+##                  its door, EJECT, the drive lamp), the groove across all three;
+##   the drive      DF0:, a disk in along -Z label up, seated with 24 mm of it out for a hand
+##                  (FloppySeat; the model's DiskAnchor is the disk all the way in); EJECT
+##                  (pressed 2.5 along -Z) pushes it 30 mm back out;
+##   the sides      the ON/OFF rocker in its bezel on the left (POWER, pressed into the
+##                  side); MOUSE/JOYSTICK 1 and 2 (DE-9, the C64 wedge's side ports) and the
+##                  expansion port's cover on the right;
+##   the back       KYBD (the 4P4C jack: the detached keyboard's lead, UnitLead connector
+##                  "amiga1000_keyboard_plug"), PARALLEL and SERIAL (drawn), DISK DRIVE
+##                  (DB-23: the 1010's lead), RIGHT and LEFT (phono), RGB (DB-23: the A520's
+##                  socket, "amiga_rgb", as on the A500), TV MOD (8-pin DIN, drawn), VIDEO
+##                  (phono); the fan's grille.
+##
+## The keyboard is its own object (ExpansionCatalog "amiga1000_keyboard": a unit on its
+## coiled lead, typed through UnitKeyboard). PUAE has no Amiga 1000: the machine runs as
+## an "A500OG" (Kickstart 1.3, 512K Chip: an A1000 with its front 256K card fitted;
+## ForcedCoreOptions.puae_machine), said in the log at power-on.
+##
+## Markers carry the GLB's empties' names at their places: ControlPort1Anchor,
+## ControlPort2Anchor, ExpansionAnchor, MemoryExpansionAnchor, DiskAnchor,
+## KeyboardGarageAnchor, KeyboardAnchor, ParallelAnchor, DiskDriveAnchor, SerialAnchor,
+## AudioRightAnchor, AudioLeftAnchor, RGBAnchor, TVModAnchor, VideoAnchor, PowerAnchor,
+## PowerSwitchPivot, EjectPivot, MemoryCoverPivot, ExpansionCoverPivot, FloppySeat.
+class_name RetroSystemModelAmiga1000
+extends RetroSystemModelC64Wedge
+
+const MM := 0.001
+const HALF_W := 0.2255
+const FRONT_Z := 0.165
+const UNDER_Y := 37.0
+const TOP_Y := 108.0
+## The front panels hang this low for their first PANEL_HANG behind the face.
+const HANG_Y := 33.5
+const PANEL_HANG := 18.0
+## The back's port panel: let in 2 from x -117 to 219, 40 to 102 up.
+const REAR_PANEL := [-117.0, 219.0, 40.0, 102.0, 2.0]
+## The rails: 12 wide, 7.5 in from the sides, from 33 behind the front to the back.
+const RAIL_X := Vector2(206.0, 218.0)
+const RAIL_FRONT := 132.0
+## The stop rib across the garage's back: its face at z -27, 6 thick, down to 30.
+const RIB_Z := -27.0
+## The power supply's block under the rear left: its rear part and the step forward.
+const PSU_REAR := [-217.5, -118.0, -165.0, -121.0]
+const PSU_FWD := [-217.5, -72.0, -121.0, -76.0]
+
+const A1000_CASE := Color8(204, 195, 171)
+const ROCKER := Color8(200, 200, 195)
+const PORT_BLACK := Color8(22, 22, 22)
+const PORT_METAL := Color8(176, 176, 170)
+const RCA_RED := Color8(150, 30, 28)
+const RCA_WHITE := Color8(225, 225, 220)
+const RCA_YELLOW := Color8(214, 178, 40)
+const FOOT := Color8(30, 30, 30)
+const INK := Color(0.22, 0.24, 0.42)
+
+## The anchors (README "Empties", mm there).
+const CP1 := Vector3(225.5, 53.0, 123.0)
+const CP2 := Vector3(225.5, 53.0, 83.0)
+const EXPANSION := Vector3(219.5, 50.0, -52.5)
+const MEMORY_EXPANSION := Vector3(-14.4, 45.0, 143.0)
+const DISK_ANCHOR := Vector3(149.7, 78.7, 115.0)
+const GARAGE := Vector3(0.0, 0.0, -27.0)
+const KYBD := Vector3(211.0, 58.5, -163.0)
+const PARALLEL := Vector3(174.0, 56.0, -164.8)
+const DISK_DRIVE := Vector3(116.5, 56.0, -164.97)
+const SERIAL := Vector3(59.5, 56.0, -164.97)
+const AUDIO_R := Vector3(19.1, 57.5, -161.4)
+const AUDIO_L := Vector3(-1.5, 57.5, -161.4)
+const RGB := Vector3(-40.0, 56.0, -164.8)
+const TV_MOD := Vector3(-85.0, 58.5, -161.5)
+const VIDEO := Vector3(-112.0, 57.5, -161.4)
+const POWER := Vector3(-98.0, 19.5, -121.0)
+const SWITCH_AT := Vector3(-222.0, 62.0, 121.0)
+const EJECT_AT := Vector3(187.55, 65.85, 164.98)
+const MEMORY_COVER_AT := Vector3(-16.9, 68.75, 165.0)
+const EXPANSION_COVER_AT := Vector3(225.5, 51.0, -52.5)
+## The drive's slot, x 102 to 197.4, 75.8 to 81.6 up; a disk seated with this much of its
+## 94 inside the face, its middle on the slot's line.
+const SLOT_X := Vector2(102.0, 197.4)
+const SLOT_Y := Vector2(75.8, 81.6)
+const DISK_BITE := 70.0
+const DISK_BASIS := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+const EJECT_POP := 0.030
+## The A520 on RGB, as on the A500 (RetroSystemModelAmiga500).
+const A520_RGB_ANCHOR := Vector3(0.0, 14.0, 66.87)
+const A520_FOOT := Vector3(1.25, 0.0, 1.235)
+
+var _eject_cap: MeshInstance3D = null
+
+
+func _init() -> void:
+	hw = HALF_W
+	hd = FRONT_Z
+	floor_h = 0.0
+	seam = 0.062
+	band_top = TOP_Y * MM
+	case_color = A1000_CASE
+	port_anchors = [CP1 * MM, CP2 * MM]
+	power_anchor = POWER * MM
+	av_anchor = VIDEO * MM
+	rocker_at = SWITCH_AT * MM
+	rocker_size = Vector3(0.0025, 0.011, 0.014)
+	keys = []
+	key_meta = &"amiga_key"
+	log_tag = "Amiga1000"
+	led_at = Vector3(-208.0, 52.6, 165.0) * MM
+	led_lit = 1.6
+
+
+## The Amiga this is to PUAE (ForcedCoreOptions.puae_machine).
+func amiga_machine() -> String:
+	return "a1000"
+
+
+## Its keyboard is its own object on a lead; a physical keyboard is offered for binding
+## all the same (the wedge's builtin_keyboard), as for any computer of the game's.
+func _build_keyboard() -> void:
+	pass
+
+
+# --- the case -------------------------------------------------------------------
+
+func _build_case() -> void:
+	var b := {}
+	var shell := _st(b, case_color)
+	# The box's side profile, (f behind the front, height): the front panels hanging to
+	# 33.5 for their first 18, the top's edges rolled over 3.
+	var depth := FRONT_Z * 2.0 / MM
+	var profile: Array[Vector2] = []
+	for q: Vector2 in [Vector2(0.0, HANG_Y), Vector2(0.0, TOP_Y - 3.0), Vector2(3.0, TOP_Y), Vector2(depth - 3.0, TOP_Y),
+			Vector2(depth, TOP_Y - 3.0), Vector2(depth, UNDER_Y), Vector2(PANEL_HANG, UNDER_Y), Vector2(PANEL_HANG, HANG_Y)]:
+		profile.append(q * MM)
+	var p: Array = REAR_PANEL
+	var panel_cut := PackedVector2Array([Vector2(depth - float(p[4]), float(p[2])), Vector2(depth + 5.0, float(p[2])),
+		Vector2(depth + 5.0, float(p[3])), Vector2(depth - float(p[4]), float(p[3]))])
+	for i in panel_cut.size():
+		panel_cut[i] *= MM
+	_prism(shell, profile, -HALF_W, float(p[0]) * MM)
+	_prism_cut(shell, profile, float(p[0]) * MM, float(p[1]) * MM, [panel_cut])
+	_prism(shell, profile, float(p[1]) * MM, HALF_W)
+	# The rails (the garage's walls) and the stop rib.
+	for s: float in [-1.0, 1.0]:
+		var x0 := RAIL_X.x * s * MM
+		var x1 := RAIL_X.y * s * MM
+		_box(shell, Vector3(minf(x0, x1), 2.0 * MM, -FRONT_Z + 0.002), Vector3(maxf(x0, x1), UNDER_Y * MM, (FRONT_Z / MM - RAIL_FRONT) * MM))
+	_box(shell, Vector3(-RAIL_X.x * MM, 30.0 * MM, (RIB_Z - 6.0) * MM), Vector3(RAIL_X.x * MM, UNDER_Y * MM, RIB_Z * MM))
+	# The power supply's block, its rear part and the step forward the inlet is in.
+	for r: Array in [PSU_REAR, PSU_FWD]:
+		_box(shell, Vector3(float(r[0]), 0.8, float(r[2])) * MM, Vector3(float(r[1]), UNDER_Y, float(r[3])) * MM)
+	# The feet: a pad under each rail's ends.
+	var feet := _st(b, FOOT)
+	for s: float in [-1.0, 1.0]:
+		for z: float in [122.0, -153.0]:
+			_box(feet, Vector3((212.0 * s - 3.5) * MM, 0.0, (z - 8.0) * MM), Vector3((212.0 * s + 3.5) * MM, 2.0 * MM, (z + 8.0) * MM))
+	_commit(b, "Case")
+
+
+# --- the details ------------------------------------------------------------------
+
+func _build_details() -> void:
+	var b := {}
+	var black := _st(b, PORT_BLACK)
+	var metal := _st(b, PORT_METAL)
+	var groove := _st(b, Color8(150, 142, 122))
+	var cavity := _st(b, Color(0.02, 0.02, 0.02))
+	var fz := FRONT_Z + 0.00005
+	# The front: the groove across, the panels' gaps, the drive's slot and door.
+	_box(groove, Vector3(-HALF_W, 52.0 * MM, fz - 0.0002), Vector3(HALF_W, 53.2 * MM, fz))
+	for x: float in [-106.4, 72.6]:
+		_box(groove, Vector3((x - 0.3) * MM, HANG_Y * MM, fz - 0.0002), Vector3((x + 0.3) * MM, 104.0 * MM, fz))
+	_box(groove, Vector3(127.0 * MM, 54.0 * MM, fz - 0.0002), Vector3(173.0 * MM, 94.0 * MM, fz - 0.0001))
+	_box(black, Vector3(SLOT_X.x * MM, (SLOT_Y.x - 1.0) * MM, fz - 0.0001), Vector3(SLOT_X.y * MM, (SLOT_Y.y + 1.0) * MM, fz + 0.0001))
+	_box(cavity, Vector3((SLOT_X.x + 1.0) * MM, SLOT_Y.x * MM, fz), Vector3((SLOT_X.y - 1.0) * MM, SLOT_Y.y * MM, fz + 0.0002))
+	# The badge panel: the check's frame and the AMIGA plate.
+	_box(groove, Vector3(-219.5 * MM, 78.7 * MM, fz - 0.0001), Vector3(-204.2 * MM, 93.4 * MM, fz + 0.0001))
+	_box(_st(b, Color8(236, 233, 222)), Vector3(-199.1 * MM, 78.7 * MM, fz - 0.0001), Vector3(-164.1 * MM, 93.4 * MM, fz + 0.0002))
+	# The back: every socket on the recessed panel (its face 2 in), the fan's grille.
+	var panel_z := -FRONT_Z + float(REAR_PANEL[4]) * MM
+	_box(black, Vector3((KYBD.x - 6.0) * MM, (KYBD.y - 6.0) * MM, panel_z - 0.0004), Vector3((KYBD.x + 6.0) * MM, (KYBD.y + 6.0) * MM, panel_z))
+	_box(cavity, Vector3((KYBD.x - 3.5) * MM, (KYBD.y - 3.0) * MM, panel_z - 0.0005), Vector3((KYBD.x + 3.5) * MM, (KYBD.y + 3.0) * MM, panel_z - 0.0004))
+	for at: Vector3 in [PARALLEL, DISK_DRIVE, SERIAL, RGB]:
+		_dsub(black, metal, at * MM, 53.0, 39.0, panel_z)
+	for pair: Array in [[AUDIO_R, RCA_RED], [AUDIO_L, RCA_WHITE], [VIDEO, RCA_YELLOW]]:
+		var at := (pair[0] as Vector3) * MM
+		_tube(_st(b, pair[1]), Vector3(at.x, at.y, panel_z), Vector3.FORWARD, 0.0045, panel_z - at.z, 16)
+		_tube(metal, at, Vector3.FORWARD, 0.0032, 0.0002, 16)
+	var tv := TV_MOD * MM
+	_tube(black, Vector3(tv.x, tv.y, panel_z), Vector3.FORWARD, 0.0075, 0.0012, 20)
+	for r: Array in [[90.0, 98.5], [72.9, 87.7], [55.4, 69.9], [37.9, 52.4]]:
+		for i in 22:
+			var x := -120.8 - 4.6 * float(i)
+			if x < -223.0:
+				break
+			_box(cavity, Vector3((x - 2.6) * MM, float(r[0]) * MM, -FRONT_Z - 0.0002), Vector3(x * MM, float(r[1]) * MM, -FRONT_Z))
+	for r: Array in [[20.0, 34.9], [9.3, 17.5]]:
+		for i in 17:
+			var x := -130.3 - 4.6 * float(i)
+			if x < -216.0:
+				break
+			_box(cavity, Vector3((x - 2.6) * MM, float(r[0]) * MM, -FRONT_Z - 0.0002), Vector3(x * MM, float(r[1]) * MM, -FRONT_Z))
+	# The IEC inlet's black face in the step (SystemPower puts the C14 in it).
+	_box(black, Vector3((POWER.x - 13.0) * MM, (POWER.y - 10.0) * MM, POWER.z * MM - 0.0003), Vector3((POWER.x + 13.0) * MM, (POWER.y + 10.0) * MM, POWER.z * MM))
+	# The sides: the parting seam, the right side's DE-9 shells and expansion cover, the
+	# left side's rocker bezel.
+	for s: float in [-1.0, 1.0]:
+		_box(groove, Vector3(HALF_W * s - 0.0002, 61.7 * MM, -FRONT_Z + 0.001), Vector3(HALF_W * s + 0.0002, 62.3 * MM, FRONT_Z - 0.022))
+	for at: Vector3 in [CP1, CP2]:
+		var m := at * MM
+		_box(metal, Vector3(HALF_W, m.y - 0.00625, m.z - 0.0155), Vector3(HALF_W + 0.0006, m.y + 0.00625, m.z + 0.0155))
+		_box(black, Vector3(HALF_W + 0.0006, m.y - 0.0042, m.z - 0.0085), Vector3(HALF_W + 0.0013, m.y + 0.0042, m.z + 0.0085))
+	_box(groove, Vector3(HALF_W, 40.0 * MM, (EXPANSION_COVER_AT.z - 50.0) * MM), Vector3(HALF_W + 0.0002, 62.0 * MM, (EXPANSION_COVER_AT.z + 50.0) * MM))
+	_box(black, Vector3(-HALF_W - 0.0002, (SWITCH_AT.y - 11.0) * MM, (SWITCH_AT.z - 15.0) * MM),
+		Vector3(-HALF_W + 0.0001, (SWITCH_AT.y + 11.0) * MM, (SWITCH_AT.z + 15.0) * MM))
+	_commit(b, "Details", {PORT_METAL.to_html(): 0.4})
+	# The lamps in the groove: POWER at its left end (the machine's), the drive's at its right.
+	var lens := MeshInstance3D.new()
+	lens.name = "PowerLed"
+	var window := BoxMesh.new()
+	window.size = Vector3(0.0076, 0.0014, 0.0004)
+	lens.mesh = window
+	lens.set_surface_override_material(0, _mat(PORT_BLACK, 0.2))
+	add_child(lens)
+	lens.position = led_at + Vector3(0.0, 0.0, 0.0002)
+	_power_light_mesh = lens
+	prep_power_light(LED_COLOR, LED_GLOW_COLOR, led_glow_energy(), led_lit)
+	lift_power_glow(Vector3.BACK)
+	var drive := MeshInstance3D.new()
+	drive.name = "DriveLed"
+	var drive_window := BoxMesh.new()
+	drive_window.size = Vector3(0.0067, 0.0014, 0.0004)
+	drive.mesh = drive_window
+	drive.set_surface_override_material(0, _mat(PORT_BLACK, 0.2))
+	add_child(drive)
+	drive.position = Vector3(206.65, 52.6, 165.2) * MM
+	# The rocker (POWER) and the drive's EJECT, each a mesh of its own.
+	_rocker = MeshInstance3D.new()
+	_rocker.name = "PowerSwitch"
+	var rocker_box := BoxMesh.new()
+	rocker_box.size = rocker_size
+	_rocker.mesh = rocker_box
+	_rocker.set_surface_override_material(0, _mat(ROCKER, 0.5))
+	add_child(_rocker)
+	_rocker.position = Vector3(-HALF_W - rocker_size.x * 0.5, SWITCH_AT.y * MM, SWITCH_AT.z * MM)
+	_eject_cap = MeshInstance3D.new()
+	_eject_cap.name = "EjectButton"
+	var cap := BoxMesh.new()
+	cap.size = Vector3(0.012, 0.008, 0.003)
+	_eject_cap.mesh = cap
+	_eject_cap.set_surface_override_material(0, _mat(A1000_CASE, 0.45))
+	add_child(_eject_cap)
+	_eject_cap.position = EJECT_AT * MM + Vector3(0.0, 0.0, 0.0015)
+	# The printing: "C= Commodore" under the badge, the AMIGA plate's name, the ports'.
+	_print("Badge", "C= Commodore", Vector3(-0.1828, 0.0425, FRONT_Z + 0.0003), Basis.IDENTITY, 0.008, INK)
+	_print("AmigaPlate", "AMIGA", Vector3(-0.1816, 0.0861, FRONT_Z + 0.0003), Basis.IDENTITY, 0.008, Color(0.12, 0.12, 0.14))
+	_build_markers()
+
+
+func _dsub(black: SurfaceTool, metal: SurfaceTool, mouth: Vector3, flange: float, d_w: float, panel_z: float) -> void:
+	var fw := flange * MM * 0.5
+	_box(metal, Vector3(mouth.x - fw, mouth.y - 0.00625, panel_z - 0.0008), Vector3(mouth.x + fw, mouth.y + 0.00625, panel_z))
+	var dw := d_w * MM * 0.5
+	if mouth.z < panel_z - 0.0008:
+		_box(metal, Vector3(mouth.x - dw, mouth.y - 0.00425, mouth.z), Vector3(mouth.x + dw, mouth.y + 0.00425, panel_z - 0.0008), ["-z"])
+	_box(black, Vector3(mouth.x - dw + 0.0007, mouth.y - 0.0035, mouth.z - 0.0001), Vector3(mouth.x + dw - 0.0007, mouth.y + 0.0035, mouth.z + 0.0015))
+
+
+func _build_markers() -> void:
+	var ac := Marker3D.new()
+	ac.name = "ACInPort"
+	# In the power supply block's step, inside the body's outline: it looks straight back.
+	ac.set_meta(&"out", Vector3.FORWARD)
+	add_child(ac)
+	ac.position = POWER * MM
+	var marks: Array = [["ControlPort1Anchor", CP1], ["ControlPort2Anchor", CP2], ["ExpansionAnchor", EXPANSION],
+		["MemoryExpansionAnchor", MEMORY_EXPANSION], ["KeyboardGarageAnchor", GARAGE],
+		["ParallelAnchor", PARALLEL], ["DiskDriveAnchor", DISK_DRIVE], ["SerialAnchor", SERIAL],
+		["AudioRightAnchor", AUDIO_R], ["AudioLeftAnchor", AUDIO_L], ["RGBAnchor", RGB],
+		["TVModAnchor", TV_MOD], ["VideoAnchor", VIDEO], ["PowerAnchor", POWER],
+		["PowerSwitchPivot", SWITCH_AT], ["EjectPivot", EJECT_AT], ["MemoryCoverPivot", MEMORY_COVER_AT],
+		["ExpansionCoverPivot", EXPANSION_COVER_AT]]
+	for pair: Array in marks:
+		var m := Marker3D.new()
+		m.name = str(pair[0])
+		add_child(m)
+		m.position = (pair[1] as Vector3) * MM
+	# KYBD's mouth: the plug in along +Z, its latch DOWN (turned half round about Z).
+	var kb := Marker3D.new()
+	kb.name = "KeyboardAnchor"
+	add_child(kb)
+	kb.transform = Transform3D(Basis(Vector3.BACK, PI), KYBD * MM)
+	var disk := Marker3D.new()
+	disk.name = "DiskAnchor"
+	add_child(disk)
+	disk.transform = Transform3D(DISK_BASIS, DISK_ANCHOR * MM)
+	var seat := Marker3D.new()
+	seat.name = "FloppySeat"
+	add_child(seat)
+	seat.transform = Transform3D(DISK_BASIS, Vector3(DISK_ANCHOR.x, DISK_ANCHOR.y, FRONT_Z / MM + 47.0 - DISK_BITE) * MM)
+
+
+# --- power ------------------------------------------------------------------------
+
+func on_power_on() -> void:
+	super()
+	print("[%s] on: PUAE has no Amiga 1000; it runs as an A500 (Kickstart 1.3, 512K Chip RAM)" % log_tag)
+
+
+## The rocker on the left side is POWER, pressed into the side; EJECT is the drive's; no
+## RESET (CTRL + both Amiga keys, on the keyboard).
+func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
+	if reset_btn != null:
+		reset_btn.set_active(false)
+	if power_btn != null and _rocker != null:
+		power_btn.depress_depth = 0.002
+		power_btn.set_latched_pressed(false)
+		power_btn.position = _rocker.position
+		power_btn.set_button_mesh(_rocker)
+		power_btn.depress_axis = Vector3.RIGHT
+	if eject_btn != null and _eject_cap != null:
+		eject_btn.set_active(true)
+		eject_btn.depress_depth = 0.0025
+		eject_btn.set_latched_pressed(false)
+		eject_btn.position = _eject_cap.position
+		eject_btn.set_button_mesh(_eject_cap)
+		eject_btn.depress_axis = Vector3.FORWARD
+	for btn: VRButton in [power_btn, reset_btn, eject_btn]:
+		if btn == null:
+			continue
+		var lbl := btn.get_node_or_null("ButtonLabel") as Label3D
+		if lbl != null:
+			lbl.hide()
+
+
+# --- the drive ----------------------------------------------------------------------
+
+func accepted_media_kinds() -> Array:
+	return [MediaForm.KIND_FLOPPY]
+
+
+func has_eject_button() -> bool:
+	return true
+
+
+func has_cartridge_eject() -> bool:
+	return true
+
+
+## Out of the front by EJECT_POP (CartridgeEjector).
+func eject_cartridge(slot: XRToolsSnapZone) -> RigidBody3D:
+	var ej := CartridgeEjector.of(self)
+	ej.direction = Vector3.BACK
+	ej.lift = EJECT_POP
+	ej.clear = 0.12
+	var disk := ej.eject(slot)
+	print("[%s] EJECT: %s" % [log_tag, str(disk.name) + " pushed out of DF0:" if disk != null else "no disk in DF0:"])
+	return disk
+
+
+func configure_cartridge_slot(slot: Node3D) -> void:
+	var seat := get_node_or_null("FloppySeat") as Node3D
+	if seat != null:
+		slot.transform = seat.transform
+	var zone := slot as XRToolsSnapZone
+	if zone != null:
+		zone.grab_distance = 0.08
+	var visual := slot.get_node_or_null("SlotVisual") as MeshInstance3D
+	if visual != null:
+		visual.hide()
+
+
+func cartridge_middle() -> Vector3:
+	var seat := get_node_or_null("FloppySeat") as Node3D
+	return seat.position if seat != null else Vector3.ZERO
+
+
+## Into the front: -Z.
+func get_cartridge_insert_direction() -> Vector3:
+	return -global_transform.basis.z.normalized()
+
+
+# --- the leads and the units ----------------------------------------------------------
+
+## KYBD (the keyboard's lead) and DISK DRIVE (the 1010's), both on the back.
+func configure_lead_socket(connector: String, socket: Node3D, index := 0, count := 1) -> void:
+	var anchor: Node3D = null
+	match connector:
+		"amiga_disk_plug":
+			anchor = get_node_or_null("DiskDriveAnchor") as Node3D
+		"amiga1000_keyboard_plug":
+			anchor = get_node_or_null("KeyboardAnchor") as Node3D
+	if anchor == null:
+		super(connector, socket, index, count)
+		return
+	place_lead_socket_at(socket, anchor)
+
+
+## RGB takes the A520 as the A500's does; there is no trapdoor.
+func has_unit_socket(socket_id: String) -> bool:
+	return socket_id == "amiga_rgb"
+
+
+func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
+	var zone := socket as XRToolsSnapZone
+	if zone == null or socket_id != "amiga_rgb":
+		super(socket_id, socket)
+		return
+	var foot := RGB - A520_RGB_ANCHOR + A520_FOOT
+	var host := socket.get_parent() as Node3D
+	var xf := Transform3D(Basis.IDENTITY, foot * MM)
+	zone.transform = host.global_transform.affine_inverse() * global_transform * xf \
+		if host != null and host.is_inside_tree() and is_inside_tree() else transform * xf
+	zone.grab_distance = 0.08
+	RetroSystemModelAmiga500._hide_plate(zone)
+	print("[%s] %s socket at %s" % [log_tag, socket_id, zone.position])
+
+
+# --- the joystick ports ---------------------------------------------------------------
+
+## As the A500's: CONTROL PORT 1 is PUAE's libretro port 1, CONTROL PORT 2 its port 0.
+func joypad_libretro_port(socket: int) -> int:
+	match socket:
+		0:
+			return 1
+		1:
+			return 0
+	return -1
+
+
+func mouse_claims_port() -> bool:
+	return false
+
+
+## Mouse 1 is CONTROL PORT 1 (libretro port 0), mouse 2 CONTROL PORT 2 (port 1).
+func mouse_libretro_port(socket: int) -> int:
+	return socket if socket in [0, 1] else -1
+
+
+# --- A/V --------------------------------------------------------------------------
+
+func av_port_channels() -> Array:
+	return [RcaPort.Channel.VIDEO, RcaPort.Channel.AUDIO_L, RcaPort.Channel.AUDIO_R]
+
+
+func av_ports_are_multi_way() -> bool:
+	return false
+
+
+func configure_av_ports(ports: Array) -> void:
+	var at := [VIDEO, AUDIO_L, AUDIO_R]
+	for i in mini(ports.size(), at.size()):
+		var port := ports[i] as Node3D
+		port.position = (at[i] as Vector3) * MM
+		port.rotation = Vector3(PI, 0.0, 0.0)
+		if "show_jack" in port:
+			port.set("show_jack", false)
+
+
+func configure_cable_attach(attach_point: Node3D) -> void:
+	attach_point.position = VIDEO * MM
+	var v := attach_point.get_node_or_null("PortVisual") as MeshInstance3D
+	if v != null:
+		v.visible = false
+
+
+# --- placement ----------------------------------------------------------------------
+
+## The box over the garage, each rail and the power supply's block: the keyboard slides
+## into the garage between the rails.
+func configure_collision(host: Node3D) -> void:
+	var box := AABB(Vector3(-HALF_W, UNDER_Y * MM, -FRONT_Z), Vector3(HALF_W * 2.0, (TOP_Y - UNDER_Y) * MM, FRONT_Z * 2.0))
+	var parts := {
+		"RailLeftShape3D": AABB(Vector3(-RAIL_X.y * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z - (RAIL_FRONT - FRONT_Z / MM) * MM)),
+		"RailRightShape3D": AABB(Vector3(RAIL_X.x * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z - (RAIL_FRONT - FRONT_Z / MM) * MM)),
+		"PsuBlockShape3D": AABB(Vector3(PSU_REAR[0], 0.0, PSU_REAR[2]) * MM, Vector3(PSU_FWD[1] - PSU_REAR[0], UNDER_Y, PSU_FWD[3] - PSU_REAR[2]) * MM),
+	}
+	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
+		var col := host.get_node_or_null(path) as CollisionShape3D
+		if col == null or not (col.shape is BoxShape3D):
+			continue
+		col.shape = col.shape.duplicate()
+		(col.shape as BoxShape3D).size = box.size
+		col.position = box.get_center()
+		var body := col.get_parent()
+		if body == null:
+			continue
+		for part: String in parts:
+			if body.has_node(part):
+				continue
+			var extra := CollisionShape3D.new()
+			extra.name = part
+			var shape := BoxShape3D.new()
+			shape.size = (parts[part] as AABB).size
+			extra.shape = shape
+			body.add_child(extra)
+			extra.position = (parts[part] as AABB).get_center()

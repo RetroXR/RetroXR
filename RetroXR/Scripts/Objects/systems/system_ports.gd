@@ -688,11 +688,18 @@ func libretro_port_for(device_type: int, physical_port: int) -> int:
 	if socket_port_overrides.has(physical_port):
 		return int(socket_port_overrides[physical_port])
 	if device_type == RetroSystem.RETRO_DEVICE_MOUSE and is_computer():
+		# A computer whose core reads a mouse per port says where (the Amiga's: PUAE's
+		# mouse 1 is libretro port 1); else every core here reads it on port 0.
+		var mm := _host.get_model()
+		if mm != null and mm.mouse_libretro_port(physical_port) >= 0:
+			return mm.mouse_libretro_port(physical_port)
 		return 0
 	# The GAME PORT only, not every joypad socket on a computer: a machine with two
 	# joystick ports still drives port 1 from its second one.
 	if device_type == RetroSystem.RETRO_DEVICE_JOYPAD and is_computer():
 		var model := _host.get_model()
+		if model != null and model.joypad_libretro_port(physical_port) >= 0:
+			return model.joypad_libretro_port(physical_port)
 		if model != null and model.game_port_index() == physical_port:
 			return 0
 	return physical_port
@@ -703,6 +710,9 @@ func libretro_port_for(device_type: int, physical_port: int) -> int:
 ## leaves the port free for the mouse and avoids cores that mishandle a
 ## RETRO_DEVICE_KEYBOARD "controller" set on a numbered port.
 func claims_port_device(device_type: int) -> bool:
+	if device_type == RetroSystem.RETRO_DEVICE_MOUSE and _host.get_model() != null \
+			and not _host.get_model().mouse_claims_port():
+		return false
 	return not (device_type == RetroSystem.RETRO_DEVICE_KEYBOARD and is_computer())
 
 

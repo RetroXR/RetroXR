@@ -16,6 +16,14 @@
 ##                  out of a warm gray grommet 10 x 13 at the DC end, 29.5 toward +X, and a
 ##                  boot tapering 10.5 to 8 over 27; the mains cord out of a grommet 12 x 14
 ##                  and a collar 8.6 x 5 in the far end's middle.
+##   "a500_312503"  the Amiga 500's 312503-01 (RetroXR-models commodore/amiga500/psu,
+##                  params.py): a light warm gray box 105 x 75.7 x 155 on four corner feet
+##                  4.3 high, two shells meeting 44 up; thirteen grooves 2.5 wide at 6
+##                  across the top's middle, the C= pad by the DC end; the DC cord out of a
+##                  flange 11 x 12 at the DC end, 25 toward +X, and its ribbed relief 20
+##                  long tapering 9.6 to 7.4; the mains cord out of a flange 12 x 12 at the
+##                  far end, 23.5 toward -X, its relief 12 long, 9.0 to 7.6; both cords on
+##                  the axis 6 under the seam.
 class_name BrickBodyShape
 extends RefCounted
 
@@ -28,11 +36,13 @@ static func build(shape: String, size: Vector3) -> Dictionary:
 	match shape:
 		"c128_310416":
 			return _c128_310416(size)
+		"a500_312503":
+			return _a500_312503(size)
 	return {}
 
 
 static func has_shape(shape: String) -> bool:
-	return shape == "c128_310416"
+	return shape in ["c128_310416", "a500_312503"]
 
 
 # --- the 310416 -------------------------------------------------------------------
@@ -99,6 +109,66 @@ static func _c128_310416(size: Vector3) -> Dictionary:
 	var mesh := _merge(parts, {"shell": [C128_BEIGE, 0.6], "groove": [C128_GROOVE, 0.8],
 		"slot": [C128_SLOT, 0.9], "grommet": [C128_GROMMET, 0.55], "foot": [C128_FOOT, 0.9]})
 	var case_box := AABB(Vector3(-(w + 1.0 * mm) * 0.5, 0.0, back - 0.5 * mm), Vector3(w + 1.0 * mm, top, length + 1.0 * mm))
+	return {"mesh": mesh, "case": case_box}
+
+
+# --- the 312503 -------------------------------------------------------------------
+
+const A500_CASE := Color8(202, 200, 196)
+const A500_RELIEF := Color8(178, 176, 168)
+const A500_GROOVE := Color8(120, 118, 112)
+const A500_FOOT := Color8(150, 148, 142)
+
+
+static func _a500_312503(size: Vector3) -> Dictionary:
+	var mm := 0.001
+	var parts := {"shell": [], "groove": [], "slot": [], "grommet": [], "foot": []}
+	var w := 105.0 * mm
+	var length := 155.0 * mm
+	var feet_h := 4.3 * mm
+	var seam := feet_h + 44.0 * mm
+	var top := feet_h + 75.7 * mm
+	# The case's middle along Z: its DC end 21.2 short of the box's +Z (the flange's 1.2 and
+	# the relief's 20), its far end 13.2 short of -Z (1.2 and 12).
+	var zc := (size.z * 0.5 - 21.2 * mm) - length * 0.5
+	var front := zc + length * 0.5
+	var back := zc - length * 0.5
+	var r := 3.0 * mm
+	# The base and the cover, the cover 0.3 in at the seam; the top's edge eased (a step).
+	_rounded_slab(parts["shell"], w, length, r, feet_h, seam - 0.3 * mm, zc)
+	_rounded_slab(parts["shell"], w, length, r, seam, top - 2.0 * mm, zc)
+	_rounded_slab(parts["shell"], w - 2.4 * mm, length - 2.4 * mm, r, top - 2.0 * mm, top, zc)
+	_rounded_slab(parts["groove"], w - 0.6 * mm, length - 0.6 * mm, r, seam - 0.3 * mm, seam, zc)
+	# Thirteen grooves 2.5 wide at 6 across the top, their middle the case's, their ends
+	# 12.5 in from the long sides (read off the review renders; the params' `end` 46 is
+	# not drawn).
+	for i in 13:
+		var z := zc + (float(i) - 6.0) * 6.0 * mm
+		_box(parts["groove"], Vector3(w - 25.0 * mm, 0.4 * mm, 2.5 * mm), Vector3(0, top - 0.15 * mm, z))
+	# The C= pad, 12.8 x 11.6, sunk by the DC end (params `logo.mark`: x -41.9).
+	_box(parts["groove"], Vector3(11.6 * mm, 0.3 * mm, 12.8 * mm), Vector3(-41.9 * mm, top + 0.05 * mm, front - 12.7 * mm))
+	# Four corner feet, 8 legs 2.6 wide, 3.8 in from the corners: drawn as square pads.
+	for fx: float in [-1.0, 1.0]:
+		for fz: float in [-1.0, 1.0]:
+			_box(parts["foot"], Vector3(8.0 * mm, feet_h, 8.0 * mm),
+				Vector3(fx * (w * 0.5 - 7.8 * mm), feet_h * 0.5, zc + fz * (length * 0.5 - 7.8 * mm)))
+	# The cords' flanges and ribbed reliefs, on the axis 6 under the seam.
+	var cy := seam - 6.0 * mm
+	_box(parts["grommet"], Vector3(11.0 * mm, 12.0 * mm, 1.2 * mm), Vector3(25.0 * mm, cy, front + 0.6 * mm))
+	_tube_z(parts["grommet"], 3.7 * mm, 4.8 * mm, 20.0 * mm, Vector3(25.0 * mm, cy, front + 1.2 * mm))
+	for i in 7:
+		var t := 0.15 + 0.8 * float(i) / 6.0
+		var rr := lerpf(4.8, 3.7, t) * mm + 0.6 * mm
+		_tube_z(parts["grommet"], rr, rr, 1.0 * mm, Vector3(25.0 * mm, cy, front + 1.2 * mm + 20.0 * mm * t - 0.5 * mm))
+	_box(parts["grommet"], Vector3(12.0 * mm, 12.0 * mm, 1.2 * mm), Vector3(-23.5 * mm, cy, back - 0.6 * mm))
+	_tube_z(parts["grommet"], 3.8 * mm, 4.5 * mm, -12.0 * mm, Vector3(-23.5 * mm, cy, back - 1.2 * mm))
+	for i in 4:
+		var t := 0.2 + 0.7 * float(i) / 3.0
+		var rr := lerpf(4.5, 3.8, t) * mm + 0.6 * mm
+		_tube_z(parts["grommet"], rr, rr, -1.0 * mm, Vector3(-23.5 * mm, cy, back - 1.2 * mm - 12.0 * mm * t + 0.5 * mm))
+	var mesh := _merge(parts, {"shell": [A500_CASE, 0.62], "groove": [A500_GROOVE, 0.8],
+		"slot": [A500_GROOVE, 0.9], "grommet": [A500_RELIEF, 0.55], "foot": [A500_FOOT, 0.9]})
+	var case_box := AABB(Vector3(-w * 0.5, 0.0, back), Vector3(w, top, length))
 	return {"mesh": mesh, "case": case_box}
 
 

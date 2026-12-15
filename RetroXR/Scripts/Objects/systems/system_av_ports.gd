@@ -256,6 +256,9 @@ func _print_legend(built: Array) -> void:
 ## PC Engine with one RF OUT is heard in stereo from its CD-ROM²'s AUDIO L and R.
 func is_stereo() -> bool:
 	var unit := ExpansionDockAv.unit_carrying(_host)
+	if unit != null and ExpansionDockAv.adds(unit):
+		# One more output beside its own (the A520): its own still say.
+		return stereo or ExpansionDockAv.stereo(unit)
 	return ExpansionDockAv.stereo(unit) if unit != null else stereo
 
 

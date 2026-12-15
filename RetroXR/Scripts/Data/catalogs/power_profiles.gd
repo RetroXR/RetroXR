@@ -75,6 +75,11 @@ const _ROWS := {
 	"vic20_wedge": {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
+	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the
+	# Amiga's pinout: amiga500_power_plug, so neither supply fits the other machine); the
+	# Amiga 1000's supply is inside, its mains on a C14 inlet at the back.
+	"amiga500_wedge":    {"inlet": "dc", "plug": "amiga500_power_plug", "brick": "amiga500_power_supply"},
+	"amiga1000_desktop": {"inlet": "c14"},
 	# An arcade cabinet: a C14 inlet on its back, the kettle lead apart (SystemPower).
 	"arcade":     {"inlet": "c14"},
 	"daphne":     {"inlet": "c14"},
@@ -141,6 +146,8 @@ const _ROWS := {
 	# 1541 on a 128 is the 64's. The 1581's brick is not drawn: it runs without one.
 	"c128_1571":                {"inlet": "c14"},
 	"c128_1541":                {"inlet": "c14"},
+	# The Amiga 1010 runs off the computer's DISK DRIVE port (its +5 and +12 V are on the
+	# DB-23): no row, always powered, as on the hardware.
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.
 	"sega_cd":                  {"inlet": "dc", "takes": "5.5x2.1", "brick": "sega_mk1602_adapter"},
 	# The Disk System's drive: its HVC-025 (plug UNVERIFIED) or six C cells, in a bay

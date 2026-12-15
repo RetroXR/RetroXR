@@ -46,6 +46,13 @@ const LABELS := {
 	"c128_power_plug": "a Commodore 128 power plug (square 5-pin DIN)",
 	"c128_av_plug": "a Commodore 128 video plug (8-pin DIN)",
 	"c128_rgbi_plug": "an RGBI plug (DE-9)",
+	# The Amiga's own (mods: xenu.amiga500, xenu.amiga1000): the Amiga 500 supply's square
+	# 5-pin DIN (the C128's connector, another pinout: a C128 supply must never power an
+	# Amiga, so it is a connector of its own), the 1010 drive's DB-23 into DISK DRIVE (and
+	# into the 1010's own pass-through), and the Amiga 1000 keyboard's 4P4C modular plug.
+	"amiga500_power_plug": "an Amiga 500 power plug (square 5-pin DIN)",
+	"amiga_disk_plug": "an Amiga disk drive plug (DB-23)",
+	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
@@ -290,6 +297,9 @@ const CONTROLLER_PORTS := {
 	"vic20": "de9_controller",
 	# The 128's two CONTROL PORTs are the 64's.
 	"commodore_c128": "de9_controller",
+	# The Amiga's two DE-9 ports, the mouse in port 1 and a joystick in port 2: an Atari
+	# joystick works in either, as it did on the real machine.
+	"amiga": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and

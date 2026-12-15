@@ -288,6 +288,16 @@ static func _shipped() -> Dictionary:
 			"fits": ["c128_flat"], "dc_plug": "c128_power_plug", "plug_mm": [15.0, 15.0, 36.0],
 			"source": "commodore/c128/psu",
 			"variants": {"usa": _shaped(_inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6]), "c128_310416")}},
+		# The Amiga 500's 312503-01 (DSP-A500, commodore/amiga500/psu): a light warm gray box
+		# 105 x 80.4 on its feet, 189.4 long with its two cords' strain reliefs (the case 155),
+		# the DC cord 25 toward +X at the DC end and ending in the square 5-pin plug
+		# (amiga500_power_plug, the C128's shape with round pins), the mains cord 23.5 toward
+		# -X at the far end; both 42.3 over the feet's soles. Fits the game's primitive A500
+		# (and the A600/A1200 take the same plug); xenu.amiga500 brings its own model of it.
+		"amiga500_power_supply": {"label": "Amiga 500 Power Supply", "cord": Color8(160, 158, 150),
+			"fits": ["amiga500_wedge"], "dc_plug": "amiga500_power_plug", "plug_mm": [16.5, 15.0, 52.5],
+			"source": "commodore/amiga500/psu",
+			"variants": {"usa": _shaped(_inline([105.0, 80.4, 189.4], [25.0, 42.3, 94.7], [-23.5, 42.3, -94.7]), "a500_312503")}},
 	}
 	return _rows_cache
 

@@ -50,11 +50,11 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20 and the C128: each has its own body (c64_wedge,
-## vic20_wedge, c128_flat), and the tower is not offered for them. A room saved with
-## a tower for one becomes its own (RETIRED_ON).
+## Not the C64, the VIC-20, the C128 and the Amiga: each has its own body (c64_wedge,
+## vic20_wedge, c128_flat, amiga500_wedge and amiga1000_desktop), and the tower is not
+## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
-	"apple2", "atari800", "atarist", "amiga",
+	"apple2", "atari800", "atarist",
 	"amstradcpc", "dos", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
@@ -75,6 +75,10 @@ const _COMPUTER_PLATFORMS: Array[String] = [
 ##             platform: while a mod row serves the platform, it is not offered
 ##             (rows_for). The C64's primitive wedge, which xenu.c64's breadbin
 ##             replaces. A room saved with it keeps it (resolve by id).
+##   replaces  on a MOD's row: the one shipped stand-in it gives way to, for a platform
+##             with several (the Amiga's A500 and A1000: xenu.amiga500's row names
+##             "amiga500_wedge", so the A1000's stand-in is still offered beside it). A
+##             mod row without it replaces every yielding row of its platform, as before.
 ##
 ## Order matters: the FIRST row for a platform is that platform's default, which is
 ## what an empty model_id resolves to.
@@ -141,6 +145,19 @@ const _ROWS: Dictionary = {
 	# shipped model; xenu.c128's replaces it.
 	"c128_flat":            {"platform": "commodore_c128", "label": "Commodore 128", "yields": true,
 		"scene": _SCENES + "c128_flat.tscn", "sockets": ["c128_av_plug"]},
+	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
+	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
+	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
+	# of its back panel. The Amiga's default; xenu.amiga500's replaces it.
+	"amiga500_wedge":       {"platform": "amiga", "label": "Amiga 500", "yields": true,
+		"scene": _SCENES + "amiga500_wedge.tscn"},
+	# The Amiga 1000 (RetroSystemModelAmiga1000) at the sizes of commodore/amiga1000/
+	# console: the desktop unit with its drive, its keyboard garage and its keyboard's
+	# 4P4C socket in front (the keyboard is a unit of its own on its coiled lead,
+	# amiga1000_keyboard), the ports on its back and right side, a C14 inlet. xenu.amiga1000
+	# replaces it.
+	"amiga1000_desktop":    {"platform": "amiga", "label": "Amiga 1000", "yields": true,
+		"scene": _SCENES + "amiga1000_desktop.tscn"},
 
 	# --- handhelds ------------------------------------------------------------
 	# The "(primitive)" suffix is now redundant — these are the only models their
@@ -268,6 +285,11 @@ static func validate_row(model_id: String, row: Dictionary) -> String:
 	var req: Variant = row.get("requires", [])
 	if not (req is Array):
 		return "requires must be an array"
+	var replaced: Variant = row.get("replaces", "")
+	if not (replaced is String):
+		return "replaces must be a model id"
+	if not (replaced as String).is_empty() and not _ROWS.has(replaced):
+		return "replaces names no shipped model: %s" % replaced
 	var sets: Variant = row.get("romsets", [])
 	if not (sets is Array):
 		return "romsets must be an array of romset names"
@@ -493,7 +515,8 @@ const RETIRED := {
 const RETIRED_ON := {
 	# 2026-12-10: the tower is no longer offered for the C64 and the VIC-20; each has
 	# its own wedge. 2026-12-12: nor for the C128, which has its flat case (c128_flat).
-	"pc_tower": ["c64", "vic20", "commodore_c128"],
+	# 2026-12-14: nor for the Amiga (amiga500_wedge, amiga1000_desktop).
+	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga"],
 }
 
 
@@ -619,10 +642,16 @@ static func rows_for(platform: String) -> Array:
 			yielding.append(_row(id))
 		else:
 			own.append(_row(id))
+	# Each mod row of the platform takes the place of the stand-in it `replaces`, or of
+	# every one when it names none.
+	var gone := {}
 	for r: Dictionary in own:
 		if _overlay.is_mod(str(r.get("id", ""))):
-			return own + shared
-	return own + yielding + shared
+			var named := str(r.get("replaces", ""))
+			if named.is_empty():
+				return own + shared
+			gone[named] = true
+	return own + yielding.filter(func(r: Dictionary) -> bool: return not gone.has(str(r.get("id", "")))) + shared
 
 
 ## Whether the row `model_id` is hardware for `platform` (false for an unknown id).

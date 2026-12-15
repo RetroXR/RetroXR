@@ -1,0 +1,251 @@
+## UnitKeyboard -- the keys of an expansion unit that IS a keyboard (the Amiga 1000's, on
+## its lead to the computer's KEYBOARD jack).
+##
+## A unit whose row names `keyboard` grows one of these: a VRButton on every cap its body
+## (or a mod's shell) carries as Key_<n> under Key_<n>Pivot, each pivot's -Y the way that
+## cap is pressed (the GLB's own empties; Amiga1000KeyboardBody builds the same). A press
+## goes to the console the unit is joined to (RetroExpansion.get_host) through its
+## `_core_key`, the path a built-in keyboard (RetroSystemModelC64Wedge) and the desk's own
+## keyboard take, so netplay and the core see one state. Nothing goes to a computer that is
+## off or that the keyboard is not plugged into. The console reports every key that reached
+## the core back (on_core_key), which moves the cap: a key typed on the desk's keyboard
+## moves its cap here too.
+##
+## CAPS LOCK latches as PUAE's does: the core flips it on each press, so its cap stays down
+## (and its lamp lit) from one press to the next. On a built body the legends and that lamp
+## are put on the caps here; a mod's shell has its own printed caps and lamp.
+class_name UnitKeyboard
+extends Node3D
+
+const NODE_NAME := "UnitKeyboard"
+## A key stays down at least this long however short the touch (s), and a cap moves in
+## this long.
+const KEY_MIN_HOLD := 0.1
+const KEY_TWEEN := 0.04
+const KEY_REACH := 0.009
+const KEY_META := &"unit_key_code"
+
+## `keyboard` value -> [the key table (AmigaKeycaps rows), how far a cap goes down (m),
+## RETURN's upper row in key units (AmigaKeycaps.RETURN_UPPER_U)].
+static func _layout(kind: String) -> Array:
+	match kind:
+		"amiga1000":
+			return [Amiga1000KeyboardBody.KEYS, Amiga1000KeyboardBody.TRAVEL, float(AmigaKeycaps.RETURN_UPPER_U["a1000"])]
+	return []
+
+
+var unit: RetroExpansion = null
+var keyboard := ""
+var _travel := 0.0035
+var _return_upper := 0.0
+## RETROK -> [cap Node3D, its rest position]
+var _caps: Dictionary = {}
+var _keys: Array[VRButton] = []
+## RETROK -> [VRButton, msec pressed]
+var _down: Dictionary = {}
+## RETROK -> on (CAPS LOCK)
+var _toggled: Dictionary = {}
+var _caps_led: MeshInstance3D = null
+var _tweens: Dictionary = {}
+var _was_powered := false
+
+
+## Grows the keys on `u` when its row names a keyboard. Called once the unit's body or
+## shell is in place.
+static func build(u: RetroExpansion) -> UnitKeyboard:
+	var kind := str(ExpansionCatalog.field_of(u.expansion_id, "keyboard"))
+	if kind.is_empty():
+		return null
+	var layout := _layout(kind)
+	if layout.is_empty():
+		push_warning("[UnitKeyboard] %s: no keyboard '%s'" % [u.expansion_id, kind])
+		return null
+	var kb := UnitKeyboard.new()
+	kb.name = NODE_NAME
+	kb.unit = u
+	kb.keyboard = kind
+	kb._travel = float(layout[1])
+	kb._return_upper = float(layout[2])
+	u.add_child(kb)
+	kb._wire(layout[0])
+	return kb
+
+
+func _wire(table: Array) -> void:
+	var shell := unit.get_node_or_null("Shell") as Node3D
+	if shell == null:
+		push_warning("[UnitKeyboard] %s: no body or shell to find caps on" % unit.expansion_id)
+		return
+	var built := shell.has_meta(UnitBody.META_KIND)
+	var missing := 0
+	for row: Array in table:
+		var key_name := str(row[0])
+		var cap := shell.find_child("Key_%s" % key_name, true, false) as Node3D
+		if cap == null:
+			missing += 1
+			continue
+		var code := int(row[2])
+		var units := float(row[4])
+		var depth := float(row[5])
+		_caps[code] = [cap, cap.position]
+		if code == AmigaKeycaps.CAPS_LOCK:
+			_toggled[code] = false
+		if built:
+			var upper := _return_upper if code == 13 else 0.0
+			var legend := str(row[1])
+			if not legend.is_empty():
+				cap.add_child(AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK))
+			if bool(row[7]):
+				_caps_led = AmigaKeycaps.caps_led(depth)
+				cap.add_child(_caps_led)
+		_add_key(cap, code, AmigaKeycaps.base_size(units, depth))
+	print("[UnitKeyboard] %s: %d keys wired (%s), %d caps not on its %s" % [unit.expansion_id, _keys.size(),
+		keyboard, missing, "body" if built else "shell"])
+
+
+## A touch zone on the cap's pivot, the cap's footprint, its outline the cap's.
+func _add_key(cap: Node3D, code: int, footprint: Vector2) -> void:
+	var key := VRButton.new()
+	key.name = "KeyButton_%d" % code
+	key.trigger_radius = KEY_REACH
+	key.depress_depth = 0.001
+	key.state_tint = false
+	key.set_meta(KEY_META, code)
+	var col := CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	box.size = Vector3(footprint.x - 0.002, 0.006, footprint.y - 0.002)
+	col.shape = box
+	col.position = Vector3(0.0, -0.003, 0.0)
+	key.add_child(col)
+	var mark := MeshInstance3D.new()
+	mark.name = "ButtonMesh"
+	var speck := BoxMesh.new()
+	speck.size = Vector3(0.001, 0.001, 0.001)
+	mark.mesh = speck
+	mark.visible = false
+	key.add_child(mark)
+	cap.get_parent().add_child(key)
+	key.transform = cap.transform
+	if cap is MeshInstance3D:
+		key.set_outline_mesh(cap)
+	key.depress_axis = Vector3.DOWN
+	key.button_pressed.connect(_on_key.bind(key))
+	_keys.append(key)
+
+
+## The key buttons, for tests and probes.
+func key_buttons() -> Array[VRButton]:
+	return _keys
+
+
+func cap_of(code: int) -> Node3D:
+	var entry: Variant = _caps.get(code)
+	return (entry as Array)[0] as Node3D if entry is Array else null
+
+
+func cap_rest(code: int) -> Vector3:
+	var entry: Variant = _caps.get(code)
+	return (entry as Array)[1] if entry is Array else Vector3.ZERO
+
+
+func is_toggled(code: int) -> bool:
+	return bool(_toggled.get(code, false))
+
+
+func _host() -> RetroSystem:
+	return unit.get_host() if is_instance_valid(unit) else null
+
+
+func _powered() -> bool:
+	var host := _host()
+	return host != null and host.is_powered_on
+
+
+func _on_key(key: VRButton) -> void:
+	var code := int(key.get_meta(KEY_META))
+	if not _powered():
+		return
+	if _down.has(code):
+		return
+	_down[code] = [key, Time.get_ticks_msec()]
+	_send(code, true)
+
+
+func _process(_delta: float) -> void:
+	var powered := _powered()
+	if _was_powered and not powered:
+		_release_all()
+	_was_powered = powered
+	if _down.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for code: int in _down.keys():
+		var entry: Array = _down[code]
+		var key := entry[0] as VRButton
+		if (not is_instance_valid(key) or not key.is_held()) and now - int(entry[1]) >= int(KEY_MIN_HOLD * 1000.0):
+			_down.erase(code)
+			_send(code, false)
+
+
+## To the console; the cap moves at once (CAPS LOCK's on the core's word, on_core_key).
+func _send(code: int, down: bool) -> void:
+	if not _toggled.has(code):
+		_show_key(code, down)
+	var host := _host()
+	if host != null:
+		host._core_key(code, down)
+
+
+## The console's word that a key reached the core, from any source.
+func on_core_key(code: int, down: bool) -> void:
+	if _toggled.has(code):
+		if down:
+			var on := not bool(_toggled[code])
+			_toggled[code] = on
+			_show_key(code, on)
+			AmigaKeycaps.set_caps_led(_caps_led, on)
+		return
+	_show_key(code, down)
+
+
+func _show_key(code: int, down: bool) -> void:
+	var entry: Variant = _caps.get(code)
+	if entry == null:
+		return
+	var cap := (entry as Array)[0] as Node3D
+	var rest: Vector3 = (entry as Array)[1]
+	if not is_instance_valid(cap):
+		return
+	# The pivot's -Y is the press: the cap moves along its parent's -Y.
+	var target := rest + Vector3.DOWN * _travel if down else rest
+	var running: Variant = _tweens.get(cap)
+	if running is Tween and (running as Tween).is_valid():
+		(running as Tween).kill()
+	if not is_inside_tree():
+		cap.position = target
+		return
+	var tw := create_tween()
+	tw.tween_property(cap, "position", target, KEY_TWEEN)
+	_tweens[cap] = tw
+
+
+## Every key let go, CAPS LOCK back up (PUAE starts with it off): the computer went off or
+## the keyboard came away from it.
+func _release_all() -> void:
+	var host := _host()
+	for code: int in _down.keys():
+		_show_key(code, false)
+		if host != null and host.is_powered_on:
+			host._core_key(code, false)
+	_down.clear()
+	for code: int in _toggled.keys():
+		_toggled[code] = false
+		_show_key(code, false)
+	AmigaKeycaps.set_caps_led(_caps_led, false)
+	if not _keys.is_empty():
+		print("[UnitKeyboard] %s: keys let go" % (unit.expansion_id if is_instance_valid(unit) else "?"))
+
+
+func _exit_tree() -> void:
+	_release_all()

@@ -3197,6 +3197,8 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.vice_mouse(core, c1351_port()), true)
 	out.merge(ForcedCoreOptions.vice_go64(core, _media_systemid()), true)
 	out.merge(ForcedCoreOptions.vice_c128_video(core, c128_display_80(), _media_systemid()), true)
+	out.merge(ForcedCoreOptions.puae_machine(core, systemid, amiga_machine(),
+		_expansions.hardware_ids(), amiga_mouse_port()), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
@@ -3216,6 +3218,41 @@ func c1351_port() -> int:
 		if _ports.controllers[i] is C1351Mouse:
 			return i
 	return -1
+
+
+## Which Amiga this machine is to its core ("a500", "a1000"), from its model
+## (amiga_machine(): the game's two and any mod's model that says), else "": nothing
+## pinned (ForcedCoreOptions.puae_machine).
+func amiga_machine() -> String:
+	if systemid != "amiga" or _model == null or not _model.has_method("amiga_machine"):
+		return ""
+	return str(_model.call("amiga_machine"))
+
+
+## The CONTROL PORT an Amiga mouse is plugged into, from 0, or -1.
+func amiga_mouse_port() -> int:
+	if _ports == null:
+		return -1
+	for i in _ports.controllers.size():
+		if _ports.controllers[i] is AmigaMouse:
+			return i
+	return -1
+
+
+## Tell a RUNNING PUAE that an Amiga mouse went into a CONTROL PORT or came out of it
+## (AmigaMouse calls it on both): in port 2 it is read only with `puae_physicalmouse`
+## "double"; out of it, the core's default ("enabled") comes back if this machine had
+## pinned "double".
+func refresh_amiga_mouse_option() -> void:
+	if not is_powered_on:
+		return
+	var core := _resolve_core()
+	if not ForcedCoreOptions.PUAE_CORES.has(core):
+		return
+	var want := "double" if amiga_mouse_port() == 1 else "enabled"
+	if str(_options_values.get("puae_physicalmouse", "")) != want:
+		print("[Amiga] mouse in CONTROL PORT %d: puae_physicalmouse -> %s" % [amiga_mouse_port() + 1, want])
+		set_core_option("puae_physicalmouse", want)
 
 
 ## Tell a RUNNING VICE that a 1351 went into a CONTROL PORT or came out of it (C1351Mouse
@@ -4111,6 +4148,12 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 	if not _in_key_hook and is_instance_valid(_model):
 		_in_key_hook = true
 		_model.on_core_key(code, down)
+		# A keyboard that is a unit of its own (the Amiga 1000's, on its lead) moves its
+		# caps too (UnitKeyboard).
+		for unit in get_expansions():
+			var kb := unit.get_node_or_null(UnitKeyboard.NODE_NAME) as UnitKeyboard
+			if kb != null:
+				kb.on_core_key(code, down)
 		_in_key_hook = false
 	if core_key_sink.is_valid():
 		core_key_sink.call(code, down)

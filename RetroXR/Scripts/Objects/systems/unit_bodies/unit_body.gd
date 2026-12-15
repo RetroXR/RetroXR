@@ -28,6 +28,8 @@ const CAVITY := "cavity"
 
 ## kind -> {"offset": Vector3 (mm), "nodes": [[name, parent name, Transform3D (m), Mesh or null], ...]}.
 static var _specs: Dictionary = {}
+## On a built body's root: the kind that built it (a mod's shell has none).
+const META_KIND := "unit_body"
 static var _mats: Dictionary = {}
 
 ## The nodes of the body being built, in the order they are made.
@@ -44,7 +46,8 @@ var _parts: Dictionary = {}
 
 ## Whether `kind` is a body this file builds.
 static func has_kind(kind: String) -> bool:
-	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581"]
+	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581",
+		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -61,6 +64,14 @@ static func _builder(kind: String) -> UnitBody:
 			return Disk1571Body.new()
 		"c1581":
 			return Disk1581Body.new()
+		"amiga_1010":
+			return Amiga1010Body.new()
+		"amiga_a501":
+			return AmigaA501Body.new()
+		"amiga_a520":
+			return AmigaA520Body.new()
+		"amiga1000_keyboard":
+			return Amiga1000KeyboardBody.new()
 	return null
 
 
@@ -76,6 +87,8 @@ static func instantiate(kind: String) -> Node3D:
 	var spec: Dictionary = _specs[kind]
 	var root := Node3D.new()
 	root.name = "Shell"
+	# Which kind built it: what is put on a built body only (UnitKeyboard's legends) asks.
+	root.set_meta(META_KIND, kind)
 	root.position = (spec["offset"] as Vector3) * MM
 	var by_name := {"": root}
 	for row: Array in spec["nodes"]:

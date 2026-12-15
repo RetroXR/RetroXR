@@ -20,6 +20,9 @@ const CLEAR := 0.09
 
 var lift := LIFT
 var clear := CLEAR
+## Which way it is lifted, in the model's frame: up out of a top slot (the SNES), or out
+## of a side slot (the Amiga 500's drive, +X).
+var direction := Vector3.UP
 
 var _slot: XRToolsSnapZone = null
 ## The one lifted, which the slot must not take straight back.
@@ -50,10 +53,10 @@ func eject(slot: XRToolsSnapZone) -> RigidBody3D:
 	var cart := slot.picked_up_object as RigidBody3D if slot != null else null
 	if cart == null:
 		return null
-	var up := Vector3.UP
+	var up := direction.normalized()
 	var model := get_parent() as Node3D
 	if model != null:
-		up = model.global_transform.basis.y.normalized()
+		up = (model.global_transform.basis * direction).normalized()
 	slot.enabled = false
 	slot.drop_object()
 	cart.freeze = true

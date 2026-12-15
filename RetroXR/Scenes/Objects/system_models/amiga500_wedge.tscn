@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/amiga500_wedge_model.gd" id="1_a500"]
+
+; The Amiga 500 in primitives: everything is built by the script (RetroSystemModelAmiga500,
+; the C64 wedge's behavior with the A500's own body), in RetroXR-models'
+; commodore/amiga500/console frame.
+
+[node name="Amiga500WedgeModel" type="Node3D"]
+script = ExtResource("1_a500")

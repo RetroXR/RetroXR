@@ -261,6 +261,30 @@ func game_port_index() -> int:
 	return -1
 
 
+## The libretro port a joystick in socket `socket` drives on a computer, or -1 for the
+## usual answer (game_port_index, else the socket's own number). For a machine whose core
+## numbers its ports the other way round from its case: PUAE reads libretro port 0 as the
+## Amiga's port 2 (the joystick port) and port 1 as its port 1 (the mouse port), so the
+## Amiga models swap the two (RetroSystemModelAmiga500).
+func joypad_libretro_port(_socket: int) -> int:
+	return -1
+
+
+## Whether a mouse plugged into this machine is announced to the core as its port's
+## device. True on every machine but the Amiga's: PUAE reads a mouse with no port device
+## (its port's device is the joystick's), and told MOUSE it loses the joystick on it.
+func mouse_claims_port() -> bool:
+	return true
+
+
+## The libretro port a mouse in controller `socket` (from 0) is read on, or -1 for the
+## computer rule (port 0 whatever the socket). The Amiga's: PUAE reads mouse 1 (the
+## Amiga's port 1) on libretro port 0 and mouse 2 on port 1 (with puae_physicalmouse
+## "double"), so a mouse is read on its own socket's port.
+func mouse_libretro_port(_socket: int) -> int:
+	return -1
+
+
 ## How many USB-A sockets this hardware has, or -1 for its platform's
 ## (Connectors.USB_PORTS).
 func get_usb_port_count() -> int:
@@ -1123,6 +1147,15 @@ func configure_lead_socket(_connector: String, socket: Node3D, index: int = 0, c
 	var x := c.x + (float(index) - float(count - 1) * 0.5) * pitch
 	# +Z out of the back: the plug arrives from behind and goes in toward the front.
 	socket.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(x, c.y, box.position.z))
+
+
+## Whether this console has the socket a unit on a lead plugs into (`connector`, its
+## row's `lead_connector`). True by default: every console of the platform grows one per
+## connector its units' plugs are. A model of a console without it says false and grows
+## none: the Amiga 500 has no KYBD jack (its keyboard is in its case), which the Amiga
+## 1000's detached keyboard plugs into.
+func has_lead_socket(_connector: String) -> bool:
+	return true
 
 
 ## Put a lead socket on an anchor empty of this model's shell whose +Z is the way
