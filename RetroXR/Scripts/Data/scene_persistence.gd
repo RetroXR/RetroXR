@@ -2587,8 +2587,8 @@ static func _restore_kind_rows() -> Array:
 		[RetroMultitap, &"_restore_multitap"],
 		[FourPlayerAdapter, &"_restore_four_player"],
 		[NesSatelliteReceiver, &"_restore_satellite_receiver"],
-		# The Menacer's receiver is a SuperScopeReceiver too: the same restore.
-		[SuperScopeReceiver, &"_restore_super_scope_receiver"],
+		# The Menacer's receiver shares the Super Scope receiver's base: the same restore.
+		[IrGunReceiver, &"_restore_super_scope_receiver"],
 		[NesRob, &"_restore_rob"],
 		[RobPiece, &"_restore_rob_piece"],
 		# Before LightGun, which it also is: its port is the receiver's.
@@ -3709,6 +3709,9 @@ static func _save_kind_rows() -> Array:
 		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
 		[SuperScopeSight, "super_scope_sight"],
 		# R.O.B.: its colors and where its motors stand; each piece its identity and
+		# Before LightGun, which the gun also is.
+		[MenacerReceiver, "menacer_receiver", &"_super_scope_receiver_fields"],
+		[Menacer, "menacer", &"_menacer_fields"],
 		# Before SuperScopeReceiver and LightGun, which they also are.
 		[MenacerReceiver, "menacer_receiver", &"_super_scope_receiver_fields"],
 		[Menacer, "menacer", &"_menacer_fields"],
@@ -4486,7 +4489,7 @@ func _restore_rob_piece(root: Node, id: int, obj: Node, spawned: Dictionary, rec
 
 
 ## The Super Scope's receiver: the console it is in and the socket its cord's plug fills.
-func _super_scope_receiver_fields(rx: SuperScopeReceiver, node_to_id: Dictionary) -> Dictionary:
+func _super_scope_receiver_fields(rx: IrGunReceiver, node_to_id: Dictionary) -> Dictionary:
 	var port_index := rx.get_cabinet_port()
 	return {
 		"system": _ref(node_to_id, rx.get_connected_system() if port_index >= 0 else null),
@@ -4502,7 +4505,7 @@ func _restore_super_scope_receiver(root: Node, id: int, obj: Node, spawned: Dict
 	if sys == null:
 		push_warning("[ScenePersistence] super_scope_receiver id=%d: system not found" % id)
 		return
-	(obj as SuperScopeReceiver).restore_port_connection(sys, port)
+	(obj as IrGunReceiver).restore_port_connection(sys, port)
 
 
 ## The NES Satellite's receiver: the console it is in and the first port it fills.

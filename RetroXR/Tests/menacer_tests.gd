@@ -109,13 +109,13 @@ func _make(scene: PackedScene, at: Vector3, basis := Basis.IDENTITY) -> Node3D:
 	return obj
 
 
-func _receiver(scene := RX_SCENE, at := RX_AT) -> SuperScopeReceiver:
-	var rx := _make(scene, at, Basis(Vector3.UP, PI)) as SuperScopeReceiver
+func _receiver(scene := RX_SCENE, at := RX_AT) -> IrGunReceiver:
+	var rx := _make(scene, at, Basis(Vector3.UP, PI)) as IrGunReceiver
 	await _wait(3)
 	return rx
 
 
-func _seat(sys: RetroSystem, rx: SuperScopeReceiver, socket: int) -> void:
+func _seat(sys: RetroSystem, rx: IrGunReceiver, socket: int) -> void:
 	sys.restore_controller_plug(socket, rx.get_plug())
 	await _wait(4)
 
@@ -178,6 +178,7 @@ func _group_pair() -> void:
 	await _wait(3)
 	gun.call("_repair")
 	_ok(gun.receiver() == null, "pair/a Super Scope's receiver is not the Menacer's to pair with")
+	_ok(not (rx_is_scope_class()), "pair/the Menacer's receiver is no SuperScopeReceiver (a mod dressing that would dress it too)")
 	(sys.controller_ports().zones[1] as XRToolsSnapZone).drop_object()
 	await _wait(3)
 	var rx := await _receiver()
@@ -192,6 +193,13 @@ func _group_pair() -> void:
 	(sys.controller_ports().zones[1] as XRToolsSnapZone).drop_object()
 	await _wait(4)
 	_ok(gun.receiver() == null and gun.get_port_index() == -1, "pair/the receiver pulled, the gun lets go")
+
+
+func rx_is_scope_class() -> bool:
+	var rx := RX_SCENE.instantiate()
+	var is_scope := rx is SuperScopeReceiver
+	rx.free()
+	return is_scope
 
 
 # ── gate ──────────────────────────────────────────────────────────────────────

@@ -5,8 +5,9 @@
 ## Genesis's control port 2 and sits on top of the television, its window toward
 ## the player.
 ##
-## It is the Super Scope receiver's arrangement on another console
-## (SuperScopeReceiver, which it extends): its cord's plug is a light gun to the
+## It is the Super Scope receiver's arrangement on another console (IrGunReceiver,
+## the two receivers' shared base: not SuperScopeReceiver, or a mod dressing the
+## Super Scope's receiver would dress this one too): its cord's plug is a light gun to the
 ## socket (device type 4), announced by NAME and STRICTLY. Genesis Plus GX lists
 ## "MD Menacer" on its second port only, so a receiver in port 1 is told NONE and
 ## says so. It decides nothing: the gun (Menacer) pairs with the nearest seated
@@ -14,7 +15,7 @@
 ## Its frame: the origin under the middle of the box on what it stands on, +Y up,
 ## the window on the -Z face, the cord out of +Z (SuperScopeReceiver's).
 class_name MenacerReceiver
-extends SuperScopeReceiver
+extends IrGunReceiver
 
 
 const GROUP_MENACER := "menacer_receiver"

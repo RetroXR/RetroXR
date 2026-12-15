@@ -3,7 +3,10 @@
 Sega's light gun for the Genesis / Mega Drive, as two room objects: the cordless
 **gun** (`Menacer`, `Scripts/Objects/peripherals/menacer/menacer.gd`, a
 `LightGun` with no cord) and its infrared **receiver** (`MenacerReceiver`, the
-thing in the console's port, a `SuperScopeReceiver` subclass). Both are primitive
+thing in the console's port, on `IrGunReceiver`, the base it shares with
+`SuperScopeReceiver`: never a subclass of that, because a mod dresses a class and
+every class under it (`ModHooks._matches`), and the Menacer's receiver wore the
+Super Scope mod's shell when it was one). Both are primitive
 stand-ins built in code; the `xenu.menacer` mod (RetroXR-models
 `sega/genesis/menacer`) dresses them. Offered on the Genesis card: "Menacer
 (MK-1658)" (four variants: with stock and sight, pistol only, with stock, with
@@ -59,7 +62,7 @@ counterpart here).
   told 516, in socket 1 NONE, and the receiver toasts "works in controller port 2".
 - **The gun pairs** with the nearest seated `MenacerReceiver` no other Menacer has
   (`_repair`: on every receiver seat/unseat, once a second, on spawn). The two
-  receivers are kept apart by group (`SuperScopeReceiver._own_group` /
+  receivers are kept apart by group (`IrGunReceiver._own_group` /
   `_gun_group`, overridden): a Super Scope never pairs with a Menacer's receiver,
   nor the reverse (`menacer_tests pair/`).
 - **The infrared is a gate on what is sent**, as the Super Scope's: asleep, the
