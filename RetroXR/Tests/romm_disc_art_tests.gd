@@ -158,6 +158,10 @@ func _test_plan() -> void:
 	_eq((same["box_front"] as Array).size(), 1, "plan/the same cover twice is one candidate")
 	var odd := RommDiscArt.plan({"ss_metadata": "no", "launchbox_metadata": null, "gamelist_metadata": {"box2d_path": 5}}, "disc")
 	_eq(odd, {}, "plan/provider records of the wrong shape are skipped")
+	var wii := RommDiscArt.plan(_record(), "disc", "wii")
+	_eq(_paths(wii.get("label", [])), ["ss_disc.png"],
+		"plan/a Wii disc's label is its scan only: with none it wears the Wii print template, never a cut cover")
+	_eq(_paths(wii.get("box_front", [])), _paths(disc.get("box_front", [])), "plan/a Wii's case still takes the cover")
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +318,28 @@ func _test_fetch() -> void:
 	srv6.stop()
 	_eq(f2.get("label"), "cover", "fetch/a landscape cover is a floppy's label")
 	_ok(not RommDiscArt.slot_filled(_dir, "box_front", "Disk Game"), "fetch/a floppy gets no case pictures")
+	_clean()
+
+	# 5b. A slot filled in ANOTHER of the system's folders (an alias folder's scrape) is filled: the readers search
+	# every folder, primary first, so a picture written into the primary would win over the scrape's.
+	var alias := _dir + "_alias"
+	_rm_rf(alias)
+	DirAccess.make_dir_recursive_absolute(alias.path_join("media/box_front"))
+	var scraped := FileAccess.open(alias.path_join("media/box_front").path_join(stem + ".png"), FileAccess.WRITE)
+	scraped.store_buffer(_picture(30, 40, 77))
+	scraped.close()
+	var srv8 := RouterServer.new()
+	srv8.add_json("/api/roms/7", {"path_cover_large": ASSETS + "roms/1/7/cover/big.png"})
+	srv8.add("/assets/romm/resources/roms/1/7/cover/big.png", big)
+	srv8.start()
+	var aliased := RommDiscArt.fetch(srv8.base_url(), PackedStringArray(), 7, "disc", _dir, launch, Callable(), "",
+		PackedStringArray([_dir, alias]))
+	srv8.stop()
+	_ok(not aliased.has("box_front"), "fetch/a front scraped into an alias folder is not written over in the primary",
+		"wrote %s" % [aliased])
+	_ok(not RommDiscArt.slot_filled(_dir, "box_front", stem), "fetch/so the primary folder gets no front of RomM's")
+	_eq(aliased.get("label"), "cover", "fetch/the slots empty everywhere are still filled")
+	_rm_rf(alias)
 	_clean()
 
 	# 6. A server that will not say: nothing is written and nothing breaks.

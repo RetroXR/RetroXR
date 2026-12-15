@@ -101,8 +101,9 @@ static func server_path(raw: Variant) -> String:
 
 
 ## What the server holds for a game, as {slot: [{path, via, fit}]}: the candidates of each slot of `kind` in the
-## order they are tried. A slot with none is left out. `rom` is the server's record of the game.
-static func plan(rom: Dictionary, kind: String) -> Dictionary:
+## order they are tried. A slot with none is left out. `rom` is the server's record of the game. A Wii disc's label
+## takes no cover: with no scan of its own it wears WiiDiscLabel's print template (Disc._show_label_art).
+static func plan(rom: Dictionary, kind: String, systemid: String = "") -> Dictionary:
 	var out := {}
 	var slots := slots_for(kind)
 	if slots.is_empty():
@@ -113,7 +114,7 @@ static func plan(rom: Dictionary, kind: String) -> Dictionary:
 	want["box_back"] = _from_providers(rom, "box2d_back_path")
 	want["box_side"] = _from_providers(rom, "box2d_side_path")
 	var label := _from_providers(rom, "physical_path")
-	for cover: Dictionary in covers:
+	for cover: Dictionary in (covers if systemid != "wii" else []):
 		var c: Dictionary = cover.duplicate()
 		c["fit"] = FIT_SQUARE if kind == KIND_DISC else FIT_LANDSCAPE
 		label.append(c)
@@ -232,10 +233,13 @@ static func write_slot(rom_dir: String, slot: String, stem: String, ext: String,
 
 
 ## Worker thread. Fetch what the server holds for game `rom_id` and file it into the empty slots of `kind` under
-## `rom_dir`, named after `launch_path`. Returns {slot: via} for every slot written (empty when there is nothing
+## `rom_dir`, named after `launch_path`. A slot counts as filled when ANY of `look_in` (every folder the system's
+## games live under, RomLibrary.rom_dirs_for_system, read on the main thread) has a picture in it: the readers search
+## them all with the primary first, so a picture written beside a scrape in an alias folder would win over it. Returns {slot: via} for every slot written (empty when there is nothing
 ## to do, the server would not say, or every slot was filled). Never fails the download that called it.
 static func fetch(base_url: String, headers: PackedStringArray, rom_id: int, kind: String, rom_dir: String,
-		launch_path: String, abort: Callable = Callable()) -> Dictionary:
+		launch_path: String, abort: Callable = Callable(), systemid: String = "",
+		look_in: PackedStringArray = PackedStringArray()) -> Dictionary:
 	var written := {}
 	var stem := RomLibrary.content_stem(launch_path)
 	if stem.is_empty() or rom_dir.is_empty():
@@ -243,8 +247,17 @@ static func fetch(base_url: String, headers: PackedStringArray, rom_id: int, kin
 	if slots_for(kind).is_empty():
 		return written
 	var empty: Array[String] = []
+	var dirs := PackedStringArray([rom_dir])
+	for dir: String in look_in:
+		if not dirs.has(dir):
+			dirs.append(dir)
 	for slot: String in slots_for(kind):
-		if not slot_filled(rom_dir, slot, stem):
+		var filled := false
+		for dir: String in dirs:
+			if slot_filled(dir, slot, stem):
+				filled = true
+				break
+		if not filled:
 			empty.append(slot)
 	if empty.is_empty():
 		print("[RommArt] %s: its pictures are there already" % stem)
@@ -258,7 +271,7 @@ static func fetch(base_url: String, headers: PackedStringArray, rom_id: int, kin
 		http.close()
 		push_warning("[RommArt] %s: the server did not give the game's record (result %d)" % [stem, int(resp["result"])])
 		return written
-	var candidates := plan(resp["data"] as Dictionary, kind)
+	var candidates := plan(resp["data"] as Dictionary, kind, systemid)
 	var tried := {}
 	for slot: String in empty:
 		var list: Array = candidates.get(slot, [])

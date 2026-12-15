@@ -158,12 +158,14 @@ func _apply_label_art() -> void:
 	if ArcadeProfiles.is_cabinet_system(systemid):
 		_show_label_art(MediaDimensions.load_label_texture(systemid, rom_path, for_picture))
 		return
+	# Whatever is decided now supersedes a face still being painted: one landing after a scan or cover would cover it.
+	_paint_token += 1
 	var paths := MediaDimensions.media_image_paths(systemid, rom_path, "label")
 	# No disc scan of its own: the game's cover, cut to its middle square, as an album's cover is its CD's face
 	# (AudioDisc, the same loader and the same print radius), and where there is no cover either RetroXR's own face
 	# with the game's name (MediaLabelPainter.cd, the one an album with no picture wears). A Wii keeps its own template.
 	var from_cover := false
-	if paths.is_empty():
+	if paths.is_empty() and systemid != "wii":
 		var cover := MediaDimensions.cover_for_label(systemid, rom_path)
 		if not cover.is_empty():
 			paths = PackedStringArray([cover])
@@ -185,7 +187,7 @@ func _apply_label_art() -> void:
 		_label_loader.art_ready.connect(func(_slot: StringName, tex: Texture2D) -> void: _show_label_art(tex))
 		add_child(_label_loader)
 	_label_loader.square = from_cover
-	_label_print_from = AudioDisc.PRINT_FROM if from_cover else 0.0
+	_label_print_from = _print_from() if from_cover else 0.0
 	_label_loader.request({&"label": paths[0]})
 
 
@@ -193,6 +195,12 @@ func _apply_label_art() -> void:
 ## cover or a drawn face, which are opaque to the middle.
 var _label_print_from := 0.0
 var _paint_token := 0
+
+
+## The audio CD's print band (measured on a 120 mm disc) scaled to this disc: a GameCube's 80 mm or a UMD's 64 mm
+## kept 23 mm would print only a thin ring of the cover.
+func _print_from() -> float:
+	return AudioDisc.PRINT_FROM * MediaDimensions.disc_diameter(systemid) / 0.12
 
 
 ## RetroXR's face for a disc with neither scan nor cover, drawn with the game's name; none for a Wii (its own template
@@ -209,7 +217,7 @@ func _paint_missing_label() -> void:
 	if face == null:
 		_show_label_art(null)
 		return
-	_label_print_from = AudioDisc.PRINT_FROM
+	_label_print_from = _print_from()
 	_show_label_art(face)
 
 

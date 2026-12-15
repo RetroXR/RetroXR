@@ -122,10 +122,11 @@ const SYSTEM_MAP := {
 	"wii": 16,
 	"wiiu": 18,
 	# The PC platforms ScreenScraper keeps apart (systemeinfos.php?plateforme=136 / 137 / 138): "PC Win3.xx", "PC Win9X",
-	# "PC Windows". Without them a Windows game could never be scraped: no box, no wheel, no disc or disk label.
-	"win3x": 136,
-	"win9x": 137,
-	"win": 138,
+	# "PC Windows", keyed by ES-DE's folder names as every systemid is. Without them a Windows game could never be
+	# scraped: no box, no wheel, no disc or disk label.
+	"windows": 138,
+	"windows3x": 136,
+	"windows9x": 137,
 	"wonderswan": 45,
 	"wonderswancolor": 46,
 	"xbox": 32,
