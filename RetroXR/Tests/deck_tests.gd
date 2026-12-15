@@ -651,14 +651,16 @@ func _test_label_media() -> void:
 	_solid_png(_scratch.path_join("Mix B.png"), 100, 200)
 	cas.album_path = ""
 	cas.album_path = song
-	# The pictures are solid red; which is which shows in their shape: a wide one fills the label to its left edge, a
-	# tall one leaves paper there.
+	# The pictures are solid red; which is which shows in their shape: a wide one fills the label to its left edge at
+	# full strength, a tall one leaves the GROUND there (CompactCassette._filled_ground: the picture blurred and
+	# darkened by 45% black, about 0.55 red; bare paper before that ground existed).
 	var wide := func(label: String) -> bool:
 		var t := art.call(label) as Texture2D
 		if t == null:
 			return false
 		var img := t.get_image()
-		return img.get_pixel(1, img.get_height() / 2).g < 0.3
+		var edge := img.get_pixel(1, img.get_height() / 2)
+		return edge.g < 0.3 and edge.r > 0.8
 	got = await _wait_for(func() -> bool: return art.call("LabelB") != null and not wide.call("LabelB") and wide.call("LabelA"))
 	_ok(got, "label/a `Name B.png` is side B, and side A is left as it was")
 
