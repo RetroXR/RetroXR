@@ -944,7 +944,15 @@ static func _items_for(systemid: String) -> Array:
 	# What it runs on (docs/dev/power.md): its AC adapter, or the figure-eight cord
 	# for a console with its supply inside. Each in its outlet region's model.
 	var inlets: Array = [str(PowerProfiles.for_machine("", systemid).get("inlet", ""))]
-	for brick_id: String in PowerBrickCatalog.for_machine("", systemid):
+	# The adapters that fit the card, and the one each of its models' profiles names: an
+	# adapter whose `fits` names one MODEL (the Amiga 500's 312503, not the A1000's) is
+	# that model's, and the card offered none.
+	var card_bricks: Array = PowerBrickCatalog.for_machine("", systemid)
+	for model_row: Dictionary in SystemModelRegistry.rows_for(systemid):
+		var named := str(PowerProfiles.for_machine(str(model_row.get("id", "")), systemid).get("brick", ""))
+		if not named.is_empty() and PowerBrickCatalog.has(named) and not card_bricks.has(named):
+			card_bricks.append(named)
+	for brick_id: String in card_bricks:
 		var brick_row := PowerSpawnRows.brick_row(brick_id)
 		items.append({"kind": "peripheral", "label": str(brick_row["label"]),
 			"spawn": PowerBrickCatalog.PREFIX + brick_id, "power_row": brick_row})

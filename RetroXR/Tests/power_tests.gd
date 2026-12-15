@@ -1055,6 +1055,15 @@ func _test_spawn() -> void:
 	_eq(str(gb_power.get("cells", "")), "4 x AA", "spawn/and it keeps the stand-in's cells")
 	_ok(gb_power.has("bay") and str(gb_power.get("brick", "")) == "dmg_battery_pack",
 		"spawn/its bay and its adapter")
+	# A platform with two stand-ins: a mod row takes the supply of the one it `replaces`,
+	# not the first one's (an A1000 dressed by a mod had the A500's brick and DIN).
+	var a1000_row := {"platform": "amiga", "label": "Test A1000", "replaces": "amiga1000_desktop",
+		"scene": "res://Scenes/Objects/system_models/game_boy_primitive.tscn"}
+	_eq(SystemModelRegistry.register_mod_row("power.test:a1000", a1000_row, "power.test"), "",
+		"spawn/an A1000 row naming the stand-in it replaces registers")
+	var a1000_power := PowerProfiles.for_machine("power.test:a1000", "amiga")
+	_ok(str(a1000_power.get("inlet", "")) == "c14" and not a1000_power.has("brick") and not a1000_power.has("plug"),
+		"spawn/it takes the A1000 stand-in's C14, not the A500's supply", str(a1000_power))
 	SystemModelRegistry.drop_mod("power.test")
 	_ok(PowerBrickCatalog.for_machine("", "psx").has("psone_ac_adapter"),
 		"spawn/the PlayStation card offers the PSone's adapter")

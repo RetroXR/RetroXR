@@ -643,15 +643,35 @@ static func rows_for(platform: String) -> Array:
 		else:
 			own.append(_row(id))
 	# Each mod row of the platform takes the place of the stand-in it `replaces`, or of
-	# every one when it names none.
-	var gone := {}
+	# every one when it names none. It takes its PLACE in the order too: with a mod for
+	# the A1000 alone, the A500 stand-in is still the Amiga's default (the first row).
+	var by_stand_in := {}
+	var kept: Array = []
 	for r: Dictionary in own:
 		if _overlay.is_mod(str(r.get("id", ""))):
 			var named := str(r.get("replaces", ""))
 			if named.is_empty():
 				return own + shared
-			gone[named] = true
-	return own + yielding.filter(func(r: Dictionary) -> bool: return not gone.has(str(r.get("id", "")))) + shared
+			if not by_stand_in.has(named):
+				by_stand_in[named] = []
+			(by_stand_in[named] as Array).append(r)
+		else:
+			kept.append(r)
+	if by_stand_in.is_empty():
+		return own + yielding + shared
+	var in_place: Array = []
+	for r: Dictionary in yielding:
+		var id := str(r.get("id", ""))
+		if by_stand_in.has(id):
+			in_place.append_array(by_stand_in[id])
+			by_stand_in.erase(id)
+		else:
+			in_place.append(r)
+	# A row whose stand-in is not offered here (unavailable, or another platform's) leads.
+	var loose: Array = []
+	for rows: Array in by_stand_in.values():
+		loose.append_array(rows)
+	return kept + loose + in_place + shared
 
 
 ## Whether the row `model_id` is hardware for `platform` (false for an unknown id).

@@ -30,7 +30,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 61
+const EXPECTED_CASES := 62
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -120,6 +120,10 @@ func _registry() -> void:
 	_ok(card.has("amiga500_mouse") and card.has("amiga1000_mouse") and units_ok
 			and not card.has("retro_keyboard") and not card.has("retro_mouse"),
 		"registry/the card offers both tank mice and the 1010, A501, A520 and A1000 keyboard; no PC keyboard or mouse", str(card))
+	# The 312503 fits the A500's MODEL only (the A1000 takes a mains cord), so it was never
+	# on the card: a model's own adapter is offered beside the ones that fit the system.
+	_ok(card.has(PowerBrickCatalog.PREFIX + "amiga500_power_supply") and card.has("power_cord"),
+		"registry/the card offers the A500's 312503 and the A1000's C13 cord", str(card))
 	_eq(ForcedCoreOptions.puae_machine("puae", SYS, "a500", [], -1),
 		{"puae_model": "A500OG", "puae_bogomem_size": "0", "puae_chipmem_size": "auto", "puae_floppy_multidrive": "disabled"},
 		"registry/a bare A500: A500OG, no slow RAM, one drive")

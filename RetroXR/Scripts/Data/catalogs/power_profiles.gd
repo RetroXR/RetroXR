@@ -196,7 +196,15 @@ static func _base_for(model_id: String, systemid: String) -> Dictionary:
 			return _ROWS[key]
 	# A mod's model of a machine the game has a stand-in for (xenu.gb's colours, a 3DS
 	# XL): the stand-in's row, which the facts are about. Rows are keyed by model id, so
-	# without this a Game Boy in another shell had no supply at all.
+	# without this a Game Boy in another shell had no supply at all. A row that names the
+	# stand-in it `replaces` takes THAT one's: a platform with two (the Amiga's A500 and
+	# A1000) has one supply each, and the first was every mod's.
+	var replaces := str(SystemModelRegistry.row_for(model_id).get("replaces", "")) if not model_id.is_empty() else ""
+	if not replaces.is_empty() and replaces != model_id:
+		if extra.has(replaces):
+			return extra[replaces]
+		if _ROWS.has(replaces):
+			return _ROWS[replaces]
 	for stand_in: Variant in SystemModelRegistry.stand_in_ids():
 		var stand_in_id := str(stand_in)
 		if stand_in_id != model_id and SystemModelRegistry.platform_of(stand_in_id) == systemid:

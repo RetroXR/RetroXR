@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 623
+const EXPECTED_CASES := 626
 
 var _only := ""
 var _dir := ""
@@ -425,13 +425,21 @@ func _group_registry() -> void:
 	# one it `replaces` leaves the other offered; one that names none replaces both.
 	var amiga_ids := func() -> Array:
 		return SystemModelRegistry.rows_for("amiga").map(func(r: Dictionary) -> String: return str(r.get("id", "")))
+	# A mod for the SECOND stand-in alone takes its place in the order: the A500 stand-in
+	# stays the Amiga's default (xenu.amiga1000 installed without xenu.amiga500).
+	_eq(SystemModelRegistry.register_mod_row("t.reg:a1000", {"platform": "amiga", "label": "A1000",
+		"script": _SCRIPT, "replaces": "amiga1000_desktop"}, owner), "", "registry/a mod's A1000 naming what it replaces registers")
+	_eq(amiga_ids.call(), ["amiga500_wedge", "t.reg:a1000"],
+		"registry/it replaces the A1000 stand-in in its place; the A500 stand-in stays the default")
+	_eq(str(SystemModelRegistry.resolve("", "amiga").get("id", "")), "amiga500_wedge",
+		"registry/with the A1000's mod alone the Amiga still defaults to the A500")
 	_eq(SystemModelRegistry.register_mod_row("t.reg:a500", {"platform": "amiga", "label": "A500",
 		"script": _SCRIPT, "replaces": "amiga500_wedge"}, owner), "", "registry/a mod's A500 naming what it replaces registers")
-	_eq(amiga_ids.call(), ["t.reg:a500", "amiga1000_desktop"],
-		"registry/it replaces the A500 stand-in only, and is the Amiga's default; the A1000 stays")
+	_eq(amiga_ids.call(), ["t.reg:a500", "t.reg:a1000"],
+		"registry/it replaces the A500 stand-in only, and is the Amiga's default; the A1000's mod stays second")
 	_eq(SystemModelRegistry.register_mod_row("t.reg:amiga", {"platform": "amiga", "label": "Amiga",
 		"script": _SCRIPT}, owner), "", "registry/a mod's Amiga naming nothing registers")
-	_eq(amiga_ids.call(), ["t.reg:a500", "t.reg:amiga"], "registry/and then neither stand-in is offered")
+	_eq(amiga_ids.call(), ["t.reg:a1000", "t.reg:a500", "t.reg:amiga"], "registry/and then neither stand-in is offered")
 	_ok(not SystemModelRegistry.validate_row("t.reg:x", {"platform": "amiga", "script": _SCRIPT,
 			"replaces": "amiga2000_tower"}).is_empty(),
 		"registry/a row replacing a model the game does not ship is refused")
