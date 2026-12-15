@@ -1,0 +1,507 @@
+## The Commodore Amiga 500 and Amiga 1000 primitives (RetroSystemModelAmiga500 /
+## RetroSystemModelAmiga1000), their units (the 1010 drive, the A501, the A520, the A1000's
+## keyboard), their supplies, PUAE's options and the tank mouse.
+##
+##     "$godot" --headless --path RetroXR res://Tests/amiga_tests.tscn
+##
+## registry/ both models are the Amiga's rows, the A500 its default, each yielding to a mod's;
+##           the A500's supply is the 312503 brick and its square 5-pin plug, the A1000's a
+##           C14; puae is the core and boots to Kickstart with nothing in it; the card offers
+##           both mice and the four units; PUAE is pinned per model and unit.
+## keys/     the A500's 94 keys on keymap.json's pivots, each its own code; a key sends nothing
+##           to a machine that is off, its down and up to one that is on, the cap going 3.5
+##           down the plate's normal; CAPS LOCK flips on the core's word and lights its lamp.
+## system/   a RetroSystem spawned as an amiga wears the A500: its anchors, the two CONTROL
+##           PORTs on the back (DE-9, CONTROL PORT 1 libretro port 1 for a joystick and 0
+##           for a mouse), the drive in the right end taking the disk along -X and pushing it
+##           back out by EJECT, DISK DRIVE on the back, no KYBD, the DC inlet in POWER, the
+##           three phonos, the trapdoor and RGB sockets where the A501 and A520 go.
+## units/    the 1010, A501 and A520 each wear their built body; the 1010's plug joins it in
+##           DISK DRIVE and turns PUAE's second drive on (a drive list of both disks); the
+##           A501 in the trapdoor makes the machine an A500 with its 512K; the A520 on RGB
+##           adds a composite VIDEO OUT and takes nothing of the computer's own.
+## a1000/    the A1000 spawned by id: its C14, KYBD and DISK DRIVE on the back, its drive in
+##           the front; its keyboard a unit whose caps are keys, typing into the computer its
+##           lead is in (and nothing to one that is off), CAPS LOCK latching.
+## brick/    the 312503 drawn as itself, its plug the square DIN with round pins, seating in
+##           POWER.
+## mouse/    the tank mouse in both editions, a two-button mouse for the DE-9 at its size.
+##
+## Exits 0 when everything passes, 1 otherwise.
+extends "res://Tests/test_suite.gd"
+
+const EXPECTED_CASES := 61
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
+const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
+const A500_SCENE := "res://Scenes/Objects/system_models/amiga500_wedge.tscn"
+const SYS := "amiga"
+const RK_A := 97
+const RK_CAPS := 301
+## commodore/amiga500/console's anchors (mm).
+const A500_ANCHORS := {"ControlPort1Anchor": Vector3(133.9, 20.4, -156.9), "DiskDriveAnchor": Vector3(22.3, 20.4, -157.07),
+	"RGBAnchor": Vector3(-173.8, 20.4, -156.9), "VideoAnchor": Vector3(-208.3, 20.4, -152.6),
+	"PowerAnchor": Vector3(-134.7, 21.6, -150.5), "A501Seat": Vector3(12.2, 12.0, 66.3)}
+## A few A500 key tops (exports/keymap.json, m).
+const A500_PIVOTS := {97: Vector3(-0.167450, 0.041522, 0.089969), 32: Vector3(-0.072533, 0.033656, 0.127923)}
+
+
+## The RetroSystem stand-in for the A500's own keys: whether it is on, what reaches its core.
+class HostStub extends Node3D:
+	var is_powered_on := false
+	var sent: Array = []
+	var model: RetroSystemModel = null
+
+	func _core_key(code: int, down: bool, _character: int = 0) -> void:
+		if model != null:
+			model.on_core_key(code, down)
+		sent.append([code, down])
+
+
+var _spawned: Array = []
+
+
+func _ready() -> void:
+	suite_tag = "amiga"
+	get_tree().create_timer(200.0).timeout.connect(func() -> void:
+		print("[amiga] FAIL  timed out")
+		get_tree().quit(1))
+	_registry()
+	await _keys()
+	await _system()
+	await _units()
+	await _a1000()
+	await _brick()
+	await _mouse()
+	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
+	_finish()
+
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame
+
+
+func _secs(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func _ids(rows: Array) -> Array:
+	return rows.map(func(r: Dictionary) -> String: return str(r.get("id", "")))
+
+
+func _card(systemid: String) -> Array:
+	return SpawnCatalog.items_for(systemid).map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+
+
+# ── registry/ ─────────────────────────────────────────────────────────────────
+
+func _registry() -> void:
+	_eq(_ids(SystemModelRegistry.rows_for(SYS)), ["amiga500_wedge", "amiga1000_desktop"],
+		"registry/the Amiga's rows: the A500 and the A1000, and no tower")
+	_eq(str(SystemModelRegistry.resolve("", SYS).get("id", "")), "amiga500_wedge", "registry/the A500 is its default")
+	_eq(SystemModelRegistry.current_id("pc_tower", SYS), "amiga500_wedge", "registry/a saved Amiga's tower is now the A500")
+	var a500 := PowerProfiles.for_machine("amiga500_wedge", SYS)
+	var a1000 := PowerProfiles.for_machine("amiga1000_desktop", SYS)
+	_ok(str(a500.get("inlet", "")) == "dc" and str(a500.get("plug", "")) == "amiga500_power_plug"
+			and PowerBrickCatalog.for_machine("amiga500_wedge", SYS).has("amiga500_power_supply")
+			and str(a1000.get("inlet", "")) == "c14",
+		"registry/the A500's supply is its 312503 brick and square DIN; the A1000's a C14", "%s %s" % [a500, a1000])
+	_ok(Connectors.LABELS.has("amiga500_power_plug") and Connectors.LABELS.has("amiga_disk_plug")
+			and Connectors.LABELS.has("amiga1000_keyboard_plug") and Connectors.controller_port_of(SYS) == "de9_controller",
+		"registry/its plugs have names; its CONTROL PORTs are DE-9s")
+	_eq(CoreRecommendations.core_for(SYS), "puae", "registry/puae is its core")
+	_ok(BiosBoot.boots_with_no_content("puae", SYS) and BiosBoot.boot_rom_paths("puae", SYS).has("kick34005.A500"),
+		"registry/and starts to Kickstart's insert-disk screen with nothing in it, given Kickstart 1.3")
+	var card := _card(SYS)
+	var units_ok := true
+	for id: String in ["amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]:
+		units_ok = units_ok and card.has("expansion:" + id)
+	_ok(card.has("amiga500_mouse") and card.has("amiga1000_mouse") and units_ok
+			and not card.has("retro_keyboard") and not card.has("retro_mouse"),
+		"registry/the card offers both tank mice and the 1010, A501, A520 and A1000 keyboard; no PC keyboard or mouse", str(card))
+	_eq(ForcedCoreOptions.puae_machine("puae", SYS, "a500", [], -1),
+		{"puae_model": "A500OG", "puae_bogomem_size": "0", "puae_chipmem_size": "auto", "puae_floppy_multidrive": "disabled"},
+		"registry/a bare A500: A500OG, no slow RAM, one drive")
+	var full := ForcedCoreOptions.puae_machine("puae", SYS, "a500", ["amiga_a501", "amiga_1010"], 1)
+	_ok(full.get("puae_model") == "A500" and full.get("puae_bogomem_size") == "2"
+			and full.get("puae_floppy_multidrive") == "enabled" and full.get("puae_physicalmouse") == "double",
+		"registry/A501 in: A500 with 0.5M slow; 1010 cabled: the second drive; a mouse in port 2: read there", str(full))
+	_ok(ForcedCoreOptions.puae_machine("puae", SYS, "a1000", [], -1).get("puae_model") == "A500OG"
+			and ForcedCoreOptions.puae_machine("vice_x64sc", SYS, "a500", [], -1).is_empty()
+			and ForcedCoreOptions.puae_machine("puae", "c64", "a500", [], -1).is_empty(),
+		"registry/the A1000 runs as PUAE's bare A500 (it has no A1000); no other core or system is told")
+	_ok(ExpansionCatalog.boot_for(SYS, ["amiga_1010"]) == {"roms": ["host", "expansion_media:amiga_1010"], "drive_list": true},
+		"registry/the 1010 boots the computer's disk, else its own, and asks for a drive list")
+
+
+# ── keys/ ─────────────────────────────────────────────────────────────────────
+
+func _depth(model: RetroSystemModelAmiga500, code: int) -> float:
+	return (model.cap_of(code).position - model.cap_rest(code)).dot(model.press_dir.normalized())
+
+
+func _keys() -> void:
+	var host := HostStub.new()
+	add_child(host)
+	var model := (load(A500_SCENE) as PackedScene).instantiate() as RetroSystemModelAmiga500
+	host.add_child(model)
+	model.attach_to_host(host)
+	host.model = model
+	await _wait(3)
+	var codes := {}
+	for b in model.key_buttons():
+		codes[int(b.get_meta(&"amiga_key", 0))] = b
+	_ok(model.key_buttons().size() == 94 and codes.size() == 94,
+		"keys/94 key zones, each its own code", "%d / %d" % [model.key_buttons().size(), codes.size()])
+	var off := 0.0
+	for code: int in A500_PIVOTS:
+		off = maxf(off, model.to_local(model.cap_of(code).get_parent().global_position).distance_to(A500_PIVOTS[code]))
+	_ok(off < 0.0001 and model.has_node("Keys/Key_HelpPivot/Key_Help") and codes.has(277),
+		"keys/the caps on keymap.json's pivots, the GLB's names; HELP is RETROK_HELP", "%.2f mm off" % (off * 1000.0))
+	var a := codes[RK_A] as VRButton
+	a.button_pressed.emit()
+	await _secs(0.25)
+	_ok(host.sent.is_empty() and absf(_depth(model, RK_A)) < 0.0002, "keys/off, A sends nothing and stays up", str(host.sent))
+	host.is_powered_on = true
+	a.button_pressed.emit()
+	var deepest := 0.0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 400:
+		await get_tree().process_frame
+		deepest = maxf(deepest, _depth(model, RK_A))
+	_eq(host.sent, [[RK_A, true], [RK_A, false]], "keys/on, A goes down at the core and comes up after its hold")
+	_ok(deepest > 0.003 and deepest < 0.0045, "keys/the A cap went down the plate's normal", "%.2f mm" % (deepest * 1000.0))
+	host.sent.clear()
+	(codes[RK_CAPS] as VRButton).button_pressed.emit()
+	await _secs(0.3)
+	_ok(host.sent == [[RK_CAPS, true], [RK_CAPS, false]] and model.is_toggled(RK_CAPS) and _depth(model, RK_CAPS) > 0.003,
+		"keys/CAPS LOCK taps the core and its cap stays down", str(host.sent))
+	var led := model.find_child("CapsLED", true, false) as MeshInstance3D
+	_ok(led != null and (led.material_override as StandardMaterial3D).emission_enabled, "keys/its lamp is lit")
+	host.sent.clear()
+	(codes[RK_CAPS] as VRButton).button_pressed.emit()
+	await _secs(0.3)
+	_ok(not model.is_toggled(RK_CAPS) and absf(_depth(model, RK_CAPS)) < 0.0002
+			and not (led.material_override as StandardMaterial3D).emission_enabled,
+		"keys/the next press lets it up and its lamp out")
+	host.queue_free()
+	await _wait(2)
+
+
+# ── system/ ───────────────────────────────────────────────────────────────────
+
+func _disk(rom: String, at := Vector3.ZERO) -> RetroCartridge:
+	var cart := CART_SCENE.instantiate() as RetroCartridge
+	cart.systemid = SYS
+	cart.rom_path = rom
+	cart.game_label = "Game"
+	cart.position = at if at != Vector3.ZERO else Vector3(_spawned.size() * 0.3, 3, 0)
+	cart.freeze = true
+	add_child(cart)
+	_spawned.append(cart)
+	await _wait(10)
+	return cart
+
+
+func _spawn(model_id: String, at := Vector3(0, 1, 0)) -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.systemid = SYS
+	sys.model_id = model_id
+	sys.position = at
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(30)
+	return sys
+
+
+func _unit(id: String, at: Vector3) -> RetroExpansion:
+	var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
+	unit.expansion_id = id
+	unit.position = at
+	# Held where it is put (nothing under it to stand on), within its cord's reach.
+	unit.freeze = true
+	add_child(unit)
+	_spawned.append(unit)
+	await _wait(10)
+	return unit
+
+
+func _system() -> void:
+	var sys := await _spawn("")
+	var model := sys.get_model() as RetroSystemModelAmiga500
+	_ok(model != null, "system/an amiga spawned with no model id wears the A500", str(sys.get_model()))
+	if model == null:
+		await _clear()
+		return
+	var wrong: Array = []
+	for n: String in A500_ANCHORS:
+		var m := model.get_node_or_null(n) as Node3D
+		if m == null or m.position.distance_to((A500_ANCHORS[n] as Vector3) * 0.001) > 0.0001:
+			wrong.append(n)
+	_ok(wrong.is_empty(), "system/its markers are the GLB's empties, at their places", str(wrong))
+	var zones_ok := true
+	for i in 2:
+		var zone := sys.get_node("ControllerPort%d" % (i + 1)) as XRToolsSnapZone
+		var zb := sys.global_basis.inverse() * zone.global_basis
+		zones_ok = zones_ok and zone.enabled and zone.position.z < -0.15 and zb.z.dot(Vector3.FORWARD) > 0.999
+	var ports := sys.get("_ports") as SystemPorts
+	_ok(zones_ok and model.port_count_is_fixed() and model.get_controller_port_count() == 2,
+		"system/two CONTROL PORTs on the back, a plug going in along +Z")
+	_ok(ports.libretro_port_for(RetroSystem.RETRO_DEVICE_JOYPAD, 0) == 1 and ports.libretro_port_for(RetroSystem.RETRO_DEVICE_JOYPAD, 1) == 0
+			and ports.libretro_port_for(RetroSystem.RETRO_DEVICE_MOUSE, 0) == 0 and ports.libretro_port_for(RetroSystem.RETRO_DEVICE_MOUSE, 1) == 1
+			and not ports.claims_port_device(RetroSystem.RETRO_DEVICE_MOUSE),
+		"system/a joystick in CONTROL PORT 1 is PUAE's port 1, in 2 its port 0; a mouse is read on its own port, claiming none")
+	var adf := await _disk("/roms/amiga/Game.adf")
+	_ok(adf.media_kind == MediaForm.KIND_FLOPPY and sys.accepts_media(adf), "system/an .adf is the 3.5 in disk and the drive takes it")
+	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	slot.pick_up_object(adf)
+	await _wait(20)
+	var at := sys.to_local(adf.global_position)
+	_ok(sys.get_snapped_cartridge() == adf and at.x > RetroSystemModelAmiga500.BLOCK_END - 0.06
+			and model.get_cartridge_insert_direction().dot(-sys.global_basis.x) > 0.999,
+		"system/the disk goes into the right end along -X, its end left out to take", str(at))
+	var ejected := model.eject_cartridge(slot)
+	await _wait(5)
+	_ok(ejected == adf and sys.to_local(adf.global_position).x > at.x + 0.02, "system/EJECT pushes it back out of the end",
+		str(sys.to_local(adf.global_position)))
+	sys.build_lead_sockets()
+	var disk_sock := sys.lead_socket("amiga_disk_plug")
+	var anchor := model.get_node("DiskDriveAnchor") as Node3D
+	_ok(disk_sock != null and disk_sock.global_position.distance_to(anchor.global_position) < 0.0005
+			and disk_sock.global_basis.z.dot(-sys.global_basis.z) > 0.999 and sys.lead_socket("amiga1000_keyboard_plug") == null,
+		"system/DISK DRIVE on its anchor facing out of the back; no KYBD socket on an A500")
+	var inlet: DcPort = null
+	for n in sys.find_children("*", "Port", true, false):
+		if n is DcPort:
+			inlet = n as DcPort
+	_ok(inlet != null and inlet.connector == "amiga500_power_plug"
+			and sys.to_local(inlet.global_position).distance_to(A500_ANCHORS["PowerAnchor"] * 0.001) < 0.01
+			and inlet.global_basis.z.dot(-sys.global_basis.z) > 0.99,
+		"system/its DC inlet takes the square 5-pin plug, in POWER facing out of the back",
+		str(sys.to_local(inlet.global_position)) if inlet != null else "none")
+	var phonos: Array = sys.find_children("*", "RcaPort", true, false).filter(func(p: Node) -> bool: return not p is MultiAvPort)
+	var video := phonos.filter(func(p: RcaPort) -> bool: return p.channel == RcaPort.Channel.VIDEO)
+	_ok(phonos.size() == 3 and video.size() == 1
+			and sys.to_local((video[0] as Node3D).global_position).distance_to(A500_ANCHORS["VideoAnchor"] * 0.001) < 0.012,
+		"system/VIDEO, AUDIO L and AUDIO R phonos on the back", str(phonos.size()))
+	var trap := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_trapdoor")) as XRToolsSnapZone
+	var rgb := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) as XRToolsSnapZone
+	_ok(trap != null and rgb != null and sys.to_local(trap.global_position).y < 0.03
+			and sys.to_local(rgb.global_position).z < -0.15,
+		"system/the trapdoor socket under the case and the RGB socket behind it",
+		"%s %s" % [trap.name if trap != null else "no trapdoor", rgb.name if rgb != null else "no rgb"])
+	await _clear()
+
+
+# ── units/ ────────────────────────────────────────────────────────────────────
+
+func _units() -> void:
+	var sys := await _spawn("")
+	sys.build_lead_sockets()
+	var drive := await _unit("amiga_1010", Vector3(0.4, 1, -0.4))
+	var a501 := await _unit("amiga_a501", Vector3(-0.6, 2, 0))
+	var a520 := await _unit("amiga_a520", Vector3(-0.9, 2, 0))
+	var bodies_ok := true
+	for u: RetroExpansion in [drive, a501, a520]:
+		var shell := u.get_node_or_null("Shell") as Node3D
+		bodies_ok = bodies_ok and shell != null and shell.has_meta(UnitBody.META_KIND)
+	_ok(bodies_ok, "units/the 1010, A501 and A520 wear their built bodies")
+	var dshell := drive.get_node("Shell") as Node3D
+	_ok(dshell.find_child("DiskAnchor", true, false) != null and dshell.find_child("EjectButton", true, false) != null
+			and dshell.find_child("BusyLED", true, false) != null and dshell.find_child("PassThroughAnchor", true, false) != null
+			and dshell.find_child("CordExit", true, false) != null,
+		"units/the 1010's body: its disk seat, EJECT, BUSY lamp, pass-through and cord exit, the GLB's names")
+	var adf := await _disk("/roms/amiga/Df1.adf")
+	_ok(bool(drive.call("_accepts_media", adf)), "units/the 1010 takes the 3.5 in disk")
+	var lead := drive.get_lead()
+	var sock := sys.lead_socket("amiga_disk_plug")
+	_ok(lead != null and sock != null and lead.plug.connector == "amiga_disk_plug" and lead.plug.is_in_group(sock.snap_require),
+		"units/its cord ends in the DB-23 for DISK DRIVE")
+	if lead != null and sock != null:
+		lead.park_plug()
+		await _wait(3)
+		sock.pick_up_object(lead.plug)
+		await _wait(5)
+	_ok(drive.get_host() == sys and sys.expansion_ids().has("amiga_1010")
+			and str(sys.all_forced_options("puae").get("puae_floppy_multidrive", "")) == "enabled",
+		"units/plugged in, it is the computer's and PUAE's second drive is on", str(sys.expansion_ids()))
+	var list := ExpansionLaunch.write_drive_list(["/roms/amiga/Game.adf", "/roms/amiga/Df1.adf"] as Array[String])
+	var text := FileAccess.get_file_as_string(list) if not list.is_empty() else ""
+	_ok(list.get_file() == "Game (MD).m3u" and text.split("\n", false).size() == 2 and text.contains("Df1.adf"),
+		"units/both disks go to PUAE as a drive list named (MD): DF0 the computer's, DF1 the 1010's", list)
+	_ok(ExpansionLaunch.write_drive_list(["/roms/amiga/Game.m3u", "/roms/amiga/Df1.adf"] as Array[String]).is_empty(),
+		"units/a disk that is a list itself is not nested in one")
+	if not list.is_empty():
+		DirAccess.remove_absolute(list)
+	# The A501 in the trapdoor: an A500 with its 512K, at the next power-on.
+	var trap := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_trapdoor")) as XRToolsSnapZone
+	var rgb := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) as XRToolsSnapZone
+	_eq(str(sys.all_forced_options("puae").get("puae_model", "")), "A500OG", "units/no A501: the bare A500")
+	if trap != null:
+		for c in sys.find_children("*", "PortCover", true, false):
+			(c as Node).queue_free()
+		await _wait(3)
+		a501.freeze = false
+		trap.pick_up_object(a501)
+		await _wait(10)
+	_ok(a501.get_host() == sys and str(sys.all_forced_options("puae").get("puae_model", "")) == "A500"
+			and str(sys.all_forced_options("puae").get("puae_bogomem_size", "")) == "2",
+		"units/the A501 seated in the trapdoor: an A500 with 0.5M slow RAM", str(sys.expansion_ids()))
+	var lid := a501.global_basis.y.dot(sys.global_basis.y)
+	_ok(lid < -0.99 and sys.to_local(a501.global_position).y < 0.03, "units/lid down, under the case", "%.2f" % lid)
+	if rgb != null:
+		a520.freeze = false
+		rgb.pick_up_object(a520)
+		await _wait(10)
+	var vout := a520.get_node_or_null("VideoOut") as RcaPort
+	var a520_rgb := (a520.get_node("Shell") as Node3D).find_child("RGBAnchor", true, false) as Node3D
+	_ok(a520.get_host() == sys and a520_rgb != null
+			and a520_rgb.global_position.distance_to((sys.get_model().get_node("RGBAnchor") as Node3D).global_position) < 0.001,
+		"units/the A520 goes onto the RGB port, its DB-23 on the computer's",
+		str(a520_rgb.global_position - (sys.get_model().get_node("RGBAnchor") as Node3D).global_position) if a520_rgb != null else "")
+	var own: RcaPort = null
+	for p in sys.find_children("*", "RcaPort", true, false):
+		if (p as RcaPort).channel == RcaPort.Channel.VIDEO and (p as RcaPort).get_device() == sys:
+			own = p as RcaPort
+	_ok(vout != null and vout.get_device() == sys and vout.global_basis.z.dot(sys.global_basis.x) > 0.99
+			and own != null and not ExpansionDockAv.superseded(own),
+		"units/its VIDEO OUT on its side is the computer's picture; the A500's own VIDEO still is")
+	await _clear()
+
+
+# ── a1000/ ────────────────────────────────────────────────────────────────────
+
+func _a1000() -> void:
+	var sys := await _spawn("amiga1000_desktop")
+	var model := sys.get_model() as RetroSystemModelAmiga1000
+	_ok(model != null and sys.model_id == "amiga1000_desktop", "a1000/spawned by id, it wears the A1000", str(sys.get_model()))
+	if model == null:
+		await _clear()
+		return
+	var c14: PowerPort = null
+	for n in sys.find_children("*", "PowerPort", true, false):
+		c14 = n as PowerPort
+	_ok(c14 != null and c14.connector == "iec_c13_plug" and sys.to_local(c14.global_position).z < -0.1,
+		"a1000/its mains inlet is a C14 in the supply's step at the back")
+	sys.build_lead_sockets()
+	var kbd := sys.lead_socket("amiga1000_keyboard_plug")
+	var disk := sys.lead_socket("amiga_disk_plug")
+	_ok(kbd != null and disk != null
+			and kbd.global_position.distance_to((model.get_node("KeyboardAnchor") as Node3D).global_position) < 0.0005
+			and kbd.global_basis.z.dot(-sys.global_basis.z) > 0.999 and sys.to_local(disk.global_position).z < -0.16,
+		"a1000/KYBD and DISK DRIVE on the back, facing out of it")
+	var adf := await _disk("/roms/amiga/Game.adf")
+	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	slot.pick_up_object(adf)
+	await _wait(20)
+	_ok(sys.get_snapped_cartridge() == adf and sys.to_local(adf.global_position).z > 0.1
+			and model.get_cartridge_insert_direction().dot(-sys.global_basis.z) > 0.999,
+		"a1000/the disk goes into the front along -Z", str(sys.to_local(adf.global_position)))
+	_ok(str(sys.all_forced_options("puae").get("puae_model", "")) == "A500OG", "a1000/PUAE runs it as the bare A500")
+	# The keyboard on its lead.
+	var kb := await _unit("amiga1000_keyboard", Vector3(0, 1, 0.5))
+	var keys := kb.get_node_or_null(UnitKeyboard.NODE_NAME) as UnitKeyboard
+	var codes := {}
+	if keys != null:
+		for b in keys.key_buttons():
+			codes[int(b.get_meta(UnitKeyboard.KEY_META))] = b
+	_ok(keys != null and keys.key_buttons().size() == 89 and codes.size() == 89,
+		"a1000/its keyboard: 89 keys, each its own code", str(keys.key_buttons().size()) if keys != null else "none")
+	if keys == null:
+		await _clear()
+		return
+	var sent: Array = []
+	sys.core_key_sink = func(code: int, down: bool) -> void: sent.append([code, down])
+	var a := codes[RK_A] as VRButton
+	a.button_pressed.emit()
+	await _secs(0.3)
+	_ok(sent.is_empty(), "a1000/unplugged, a key sends nothing", str(sent))
+	var lead := kb.get_lead()
+	lead.park_plug()
+	await _wait(3)
+	kbd.pick_up_object(lead.plug)
+	await _wait(5)
+	_ok(kb.get_host() == sys, "a1000/its plug in KYBD joins it to the computer")
+	a.button_pressed.emit()
+	await _secs(0.3)
+	_ok(sent.is_empty(), "a1000/the computer off, a key sends nothing", str(sent))
+	sys.is_powered_on = true
+	a.button_pressed.emit()
+	var deepest := 0.0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 400:
+		await get_tree().process_frame
+		deepest = maxf(deepest, keys.cap_rest(RK_A).y - keys.cap_of(RK_A).position.y)
+	_ok(sent == [[RK_A, true], [RK_A, false]] and deepest > 0.003,
+		"a1000/on, A goes down at the core and comes up; its cap went down", "%s %.2f mm" % [sent, deepest * 1000.0])
+	sent.clear()
+	(codes[RK_CAPS] as VRButton).button_pressed.emit()
+	await _secs(0.3)
+	_ok(sent == [[RK_CAPS, true], [RK_CAPS, false]] and keys.is_toggled(RK_CAPS)
+			and keys.cap_rest(RK_CAPS).y - keys.cap_of(RK_CAPS).position.y > 0.003,
+		"a1000/CAPS LOCK taps the core and stays down", str(sent))
+	sys.is_powered_on = false
+	await _wait(3)
+	_ok(not keys.is_toggled(RK_CAPS), "a1000/off, CAPS LOCK comes back up")
+	sys.core_key_sink = Callable()
+	await _clear()
+
+
+# ── brick/ ────────────────────────────────────────────────────────────────────
+
+func _brick() -> void:
+	var brick := (load("res://Scenes/Objects/power/power_brick.tscn") as PackedScene).instantiate() as PowerBrick
+	brick.brick_id = "amiga500_power_supply"
+	brick.variant = "usa"
+	add_child(brick)
+	_spawned.append(brick)
+	await _wait(5)
+	var body := brick.get_node("Body/Box") as MeshInstance3D
+	var box := body.get_aabb() if body != null else AABB()
+	_ok(body != null and body.mesh.get_surface_count() >= 4 and absf(box.size.x - 0.105) < 0.003 and absf(box.size.y - 0.0804) < 0.003,
+		"brick/the 312503 is drawn as itself, 105 x 80.4", str(box.size))
+	var tip := brick.dc_plug.get_node("PlugTip") as MeshInstance3D
+	_ok(brick.dc_plug.connector == "amiga500_power_plug" and tip.visible and absf(tip.get_aabb().size.x - 0.0165) < 0.0005,
+		"brick/its plug is the square DIN, the 16.5 mm hood", str(tip.get_aabb()))
+	var sys := await _spawn("")
+	var inlet: DcPort = null
+	for n in sys.find_children("*", "Port", true, false):
+		if n is DcPort:
+			inlet = n as DcPort
+	if inlet != null:
+		brick.dc_plug.freeze = false
+		inlet.pick_up_object(brick.dc_plug)
+		await _wait(20)
+		_ok(inlet.picked_up_object == brick.dc_plug, "brick/the plug seats in POWER")
+	else:
+		_ok(false, "brick/the plug seats in POWER", "no inlet")
+	_ok(not brick.dc_plug.is_in_group("c128_power_plug") and brick.dc_plug.is_in_group("amiga500_power_plug"),
+		"brick/the C128's plug is another connector, so neither supply goes in the other machine")
+	await _clear()
+
+
+# ── mouse/ ────────────────────────────────────────────────────────────────────
+
+func _mouse() -> void:
+	for edition: String in ["amiga500", "amiga1000"]:
+		var mouse := (load("res://Scenes/Objects/peripherals/%s_mouse.tscn" % edition) as PackedScene).instantiate()
+		mouse.set("freeze", true)
+		add_child(mouse)
+		_spawned.append(mouse)
+		await _wait(5)
+		var col := mouse.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		_ok(mouse is AmigaMouse and mouse is RetroMouse and Connectors.of(mouse) == "de9_controller" and col != null
+				and ((col.shape as BoxShape3D).size - Vector3(0.0686, 0.0346, 0.1194)).length() < 0.001
+				and mouse.find_child("LeftButton", true, false) != null and mouse.find_child("RightButton", true, false) != null,
+			"mouse/the %s tank mouse: a two-button DE-9 mouse at its size" % edition)
+	await _clear()
+
+
+func _clear() -> void:
+	for n: Variant in _spawned:
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+	_spawned.clear()
+	await _wait(5)

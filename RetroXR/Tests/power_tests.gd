@@ -84,6 +84,8 @@ func _ready() -> void:
 		await _test_units()
 	if _want("c1541"):
 		await _test_c1541()
+	if _want("amiga"):
+		await _test_amiga()
 	if _want("c18"):
 		await _test_c18()
 	if _want("modbrick"):
@@ -1719,6 +1721,51 @@ func _test_c1541() -> void:
 	unit.unbind_from_host()
 	cord.queue_free()
 	unit.queue_free()
+	await _clear()
+
+
+## The Amiga 500 runs off its 312503 brick (the square DIN in POWER, no switch of its own:
+## the supply's), the Amiga 1000 off a kettle lead in its C14; the 1010 off the computer.
+func _test_amiga() -> void:
+	var plate := _new_room()
+	var a500 := await _machine("amiga", "amiga500_wedge")
+	var inlets := PowerInput.of(a500).inlets()
+	var jack := inlets[0] as Node if not inlets.is_empty() else null
+	_ok(jack is DcPort and (jack as DcPort).connector == "amiga500_power_plug", "amiga/the A500's inlet takes its square DIN",
+		str(jack))
+	if not jack is DcPort:
+		await _clear()
+		return
+	a500.toggle_power()
+	await _wait(2)
+	_ok(not a500.is_powered_on, "amiga/unplugged, the A500 does not start")
+	var brick := _brick("amiga500_power_supply", "usa", Vector3(0.5, 0.3, 0.5))
+	await _wait(4)
+	_ok(not brick.dc_plug.is_in_group("c128_power_plug"), "amiga/its plug is not the C128's")
+	jack.call("pick_up_object", brick.dc_plug)
+	(plate.get_node("TopPort") as PowerPort).pick_up_object(brick.wall_plug)
+	await _wait(3)
+	_ok(PowerInput.of(a500).is_live(), "amiga/the 312503 in the wall: the A500 has power", PowerInput.of(a500).describe())
+	a500.toggle_power()
+	await _wait(2)
+	_ok(a500.is_powered_on, "amiga/and switches on")
+	var drive := preload("res://Scenes/Objects/expansion.tscn").instantiate() as RetroExpansion
+	drive.expansion_id = "amiga_1010"
+	drive.position = Vector3(-1, 0.5, 0)
+	drive.freeze = true
+	_room.add_child(drive)
+	drive.add_to_group("spawned")
+	await _wait(6)
+	_ok(drive.get_node_or_null(ExpansionPower.INLET_NAME) == null and not PowerProfiles.has_row("amiga_1010"),
+		"amiga/the 1010 has no supply of its own: it runs off the computer")
+	a500.power_off()
+	drive.queue_free()
+	await _clear()
+	_new_room()
+	var a1000 := await _machine("amiga", "amiga1000_desktop")
+	var mains := PowerInput.of(a1000).inlets()
+	_ok(not mains.is_empty() and mains[0] is PowerPort and (mains[0] as PowerPort).connector == "iec_c13_plug",
+		"amiga/the A1000's inlet is a C14 for a kettle lead", str(mains))
 	await _clear()
 
 

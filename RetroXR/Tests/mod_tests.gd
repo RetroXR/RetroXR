@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 618
+const EXPECTED_CASES := 623
 
 var _only := ""
 var _dir := ""
@@ -421,6 +421,20 @@ func _group_registry() -> void:
 		["t.reg:breadbin"], "registry/the mod's 64 replaces the wedge")
 	_eq(str(SystemModelRegistry.resolve("c64_wedge", "c64").get("id", "")), "c64_wedge",
 		"registry/a room saved with the wedge keeps it")
+	# A platform with two stand-ins (the Amiga's A500 and A1000): a mod row that names the
+	# one it `replaces` leaves the other offered; one that names none replaces both.
+	var amiga_ids := func() -> Array:
+		return SystemModelRegistry.rows_for("amiga").map(func(r: Dictionary) -> String: return str(r.get("id", "")))
+	_eq(SystemModelRegistry.register_mod_row("t.reg:a500", {"platform": "amiga", "label": "A500",
+		"script": _SCRIPT, "replaces": "amiga500_wedge"}, owner), "", "registry/a mod's A500 naming what it replaces registers")
+	_eq(amiga_ids.call(), ["t.reg:a500", "amiga1000_desktop"],
+		"registry/it replaces the A500 stand-in only, and is the Amiga's default; the A1000 stays")
+	_eq(SystemModelRegistry.register_mod_row("t.reg:amiga", {"platform": "amiga", "label": "Amiga",
+		"script": _SCRIPT}, owner), "", "registry/a mod's Amiga naming nothing registers")
+	_eq(amiga_ids.call(), ["t.reg:a500", "t.reg:amiga"], "registry/and then neither stand-in is offered")
+	_ok(not SystemModelRegistry.validate_row("t.reg:x", {"platform": "amiga", "script": _SCRIPT,
+			"replaces": "amiga2000_tower"}).is_empty(),
+		"registry/a row replacing a model the game does not ship is refused")
 
 	_ok(not SystemModelRegistry.register_mod_row( "t.reg:box", {"platform": "nes", "label": "X", "script": _SCRIPT}, owner).is_empty(),
 		"registry/duplicate refused")

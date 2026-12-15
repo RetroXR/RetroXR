@@ -3902,6 +3902,18 @@ func _group_lead() -> void:
 			and ExpansionCatalog.field_of("c64_datasette", "swap_live") == true
 			and ExpansionCatalog.field_of("sega_cd", "unit_drive") == false,
 		"lead/the 1541 and the Datasette hold their media whatever boots; a Sega CD does not")
+	# The Amiga: the 1010 drive on DISK DRIVE (both machines) and the A1000's keyboard on KYBD;
+	# the A501 and A520 go into sockets of the A500's own (amiga_tests seats them).
+	_ok(Array(ExpansionCatalog.ids_for_host("amiga")) == ["amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]
+			and Array(ExpansionCatalog.lead_connectors_for_host("amiga")) == ["amiga_disk_plug", "amiga1000_keyboard_plug"]
+			and Array(ExpansionCatalog.unit_sockets_for_host("amiga")) == ["amiga_trapdoor", "amiga_rgb"],
+		"lead/the Amiga has the 1010 and the A1000 keyboard on cords, the A501 and A520 in its own sockets",
+		str(ExpansionCatalog.ids_for_host("amiga")))
+	_ok(ExpansionCatalog.field_of("amiga_1010", "unit_drive") == false and ExpansionCatalog.field_of("amiga_1010", "swap_live") == false
+			and ExpansionCatalog.field_of("amiga_1010", "media_kinds") == [MediaForm.KIND_FLOPPY]
+			and ExpansionCatalog.boot_for("amiga", ["amiga_1010"]).get("drive_list", false) == true
+			and ExpansionCatalog.boot_for("amiga", ["amiga_a501"]).is_empty(),
+		"lead/the 1010's disk reaches PUAE in the boot's drive list (DF1), not a disk-control slot; the A501 changes no boot")
 
 	var c64 := await _console("c64")
 	var serial := c64.lead_socket("cbm_serial")
@@ -4078,11 +4090,17 @@ func _group_body() -> void:
 			"InterfaceAnchor", "PowerAnchor", "PowerSwitchPivot/PowerSwitch", "DeviceSwitch1Pivot/DeviceSwitch1"],
 		"c128_1541": ["Body", "LeverPivot/Lever", "ActivityLED", "DiskAnchor", "Serial1Anchor", "PowerInletAnchor"],
 		"c128_datasette": ["Body", "EjectButton", "LidPivot/Lid", "CassetteAnchor", "CableAnchor"],
+		"amiga_1010": ["Body", "Rear", "EjectPivot/EjectButton", "BusyLED", "DiskFlapPivot", "DiskAnchor",
+			"PassThroughAnchor", "CordExit"],
+		"amiga_a501": ["Body", "ConnectorAnchor"],
+		"amiga_a520": ["Body", "Jacks", "SwitchPivot/Switch", "RGBAnchor", "AudioInAnchor", "VideoOutAnchor", "RFOutAnchor"],
 	}
+	# The A501 is a tray, a lid and a receptacle: a plain box is all of it.
+	var fewest := {"amiga_a501": 100}
 	for id: String in parts:
 		var kind := str(ExpansionCatalog.field_of(id, "body"))
 		var tris := UnitBody.triangle_count(kind)
-		_ok(tris >= 300 and tris <= 3000, "body/%s's body (%s) is cheap: %d triangles" % [id, kind, tris])
+		_ok(tris >= int(fewest.get(id, 300)) and tris <= 3000, "body/%s's body (%s) is cheap: %d triangles" % [id, kind, tris])
 		var unit := await _unit(id)
 		var shell := unit.get_node_or_null("Shell") as Node3D
 		_ok(shell != null and shell.scene_file_path.is_empty() and unit.get("_shell") == shell,

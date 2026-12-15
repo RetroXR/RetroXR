@@ -1099,6 +1099,19 @@ func _group_floppy() -> void:
 	var paper35 := model35.find_child("Label", true, false) as Node3D if model35 != null else null
 	_ok(paper35 != null and paper35.is_visible_in_tree(), "floppy/its paper label stays under any art")
 	await _clear()
+	# The Amiga 500's drive is in its right side, the 1000's in its front: both take
+	# the 3.5 in disk, label edge out of the slot so a hand can take it back.
+	for model_id: String in ["amiga500_wedge", "amiga1000_desktop"]:
+		var amiga := await _console(model_id, "amiga")
+		var adf := await _cart_rom("amiga", "/roms/amiga/Game.adf")
+		var aslot := amiga.get_node("CartridgeSlot") as XRToolsSnapZone
+		var aworn := adf.get_node_or_null("CartModel") as Node3D
+		_ok(aworn != null and aworn.scene_file_path == FloppyShell.BODY_35,
+			"floppy/an .adf is the 3.5 in disk (%s)" % model_id)
+		aslot.pick_up_object(adf)
+		await _wait(40)
+		_ok(amiga.get_snapped_cartridge() == adf, "floppy/the %s takes it" % model_id)
+		await _clear()
 	await _floppy_media_kinds()
 
 

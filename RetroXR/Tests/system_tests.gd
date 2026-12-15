@@ -1802,6 +1802,11 @@ func _test_bios_boot_table() -> void:
 	# The C64 and the VIC-20 start to BASIC with nothing in them (measured), and
 	# their ROMs are in VICE, so no file gates it.
 	# The C128's row is the 64's on x128, not measured (no x128 core on the probe machine).
+	# The Amiga starts to its Kickstart's insert-disk hand with an empty drive (no game
+	# measured: no Kickstart on the probe machine), and only with a Kickstart file.
+	_ok(BiosBoot.boots_with_no_content("puae", "amiga"), "table/an Amiga on PUAE starts with nothing in it")
+	_ok((BiosBoot.entry("puae", "amiga").get("boot_rom", []) as Array).has("kick34005.A500"),
+		"table/once Kickstart 1.3 (kick34005.A500) is in system/")
 	for pair: Array in [["vice_x64sc", "c64"], ["vice_xvic", "vic20"], ["vice_x128", "commodore_c128"]]:
 		_ok(BiosBoot.boots_with_no_content(pair[0], pair[1]),
 			"table/a %s on %s starts with nothing in it" % [pair[1], pair[0]])
