@@ -38,7 +38,10 @@ NESdev forum t=18747.
   are dead.
 
 **4 Players Adaptor (Hori HJ-17, Famicom).**
-- A light grey half-disc: a straight back, and a curved front with a notch per socket.
+- A light grey half-disc: a straight back, and a curved front with a notch per socket. (The stand-in's reading. The
+  shop photographs RetroXR-models read for the real model, `nintendo/nes/four-players-famicom`, show an octagon in plan
+  whose top shell is cut into four teeth by three notches, the sockets in the teeth's faces turned 30 and 65 degrees, and
+  no TURBO: see "The xenu.hj17 mod" below.)
 - Four DA-15 sockets: 1 on the left flank, 2 front-left, 3 front-right, 4 on the right flank. Sockets 2 and 3 face
   forward; 1 and 4 face out at a slant.
 - One cord runs to a 15-pin plug for the Famicom's front expansion port.
@@ -56,6 +59,18 @@ NESdev forum t=18747.
 
 The bodies print the numbers and switch legends only. No Nintendo or Hori wordmark, per the project's debranding,
 though the Hori's "4 PLAYERS ADAPTOR" is drawn.
+
+**The xenu.hj17 mod** (RetroXR-models `mods/xenu.hj17`, in the NES and Famicom pack `xenu.nes`) dresses the Hori with
+the model `nintendo/nes/four-players-famicom` and its lead with the Famicom 15-pin expansion plug (`nintendo/nes/keyboard-famicom`'s
+model `plug`, its D face tinted the photographs' light gray). It hides the stand-in, moves each `Ports/SocketN` zone onto the
+shell's `PortNAnchor` (the anchor's +Z out of the socket, the zone turned half round about Z on top of it as
+`_socket_transform` turns the stand-in's), adopts the shell's knob into `ModeSwitch` (4 mm along +X, "2" at value 0), puts
+`CableAttachPoint` on the boot's `CableAnchor` and collides by the body mesh's convex hull. What it does is the game's.
+The model's numbers, all estimates from three shop photographs scaled by socket 2's pin pitch: 163 x 86 x 31 mm, the two
+shells parted 12 up, the openings 29 x 18.5 with a black insert. The real sockets take Famicom expansion-port pads
+(their 15-pin plugs): no such pad model exists yet, so the generic pad goes in. `DevTools/models/hj17_mod_probe` (windowed; mounts RetroXR/mods/xenu.hj17.zip and
+xenu.famicom.zip in-process unless installed; `--stand-in` the control) checks each zone on its anchor, the knob's 4 mm,
+the lead in the Famicom's connector and the pads' ports, and films it from the front, behind and below.
 
 ## What the cores do (read from their sources)
 
