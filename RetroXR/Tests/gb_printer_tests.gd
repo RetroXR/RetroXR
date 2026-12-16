@@ -1191,6 +1191,13 @@ func _test_paper_is_outlined_round_not_over() -> void:
 	printer.free()
 
 	# A print bending as paper: its own rim, the Poster's flat one hidden.
+	# Every printer above seeded its port cover into the suite's root (CoverSlots.seat_new), and freeing the
+	# printer left it loose, falling with nothing under it. The frozen print below counts as held, so it
+	# previews a stick onto any surface in reach, and how far the covers had fallen by now depended on the
+	# machine's load: with the whole run in parallel one was in reach and the flat sticker took the rim back.
+	for n in get_children():
+		if n is PortCover:
+			n.free()
 	var poster := (load("res://Scenes/Objects/media/poster.tscn") as PackedScene).instantiate() as Poster
 	poster.printout = true
 	poster.size_scale = 0.12 / Poster.BASE_LONG_EDGE

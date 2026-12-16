@@ -315,6 +315,13 @@ func _mod_api() -> void:
 		"modapi/ a connector that is not set up answers 'not set up', no request")
 	_eq([ms.account("jellyfin"), ms.open_url("jellyfin", "/x"), ms.open_url("plex", "/x")], [{}, "", ""], "modapi/ and has no account and no address")
 
+	# Two fresh frames before the first request: every group before this one runs in ONE frame (tens of
+	# seconds with the whole run in parallel), and an HTTPRequest's timeout Timer is charged the current frame's
+	# delta on its first tick, time spent before it started included. Past 30 s the request "timed out"
+	# (result 13) before it was sent, although the server answered in 4 ms. One frame is not enough: the frame
+	# after the long one has the long one as its delta.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var srv := KT.MultiServer.new()
 	srv.start(func(head: String) -> String:
 		var target := head.get_slice("\r\n", 0).get_slice(" ", 1)
