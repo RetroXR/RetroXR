@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vcyenvbyhymd"
-path="res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.ctex"
+path.s3tc="res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_c128_1581_79bc98.webp"
-dest_files=["res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.ctex"]
+dest_files=["res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.s3tc.ctex", "res://.godot/imported/expansion_c128_1581_79bc98.webp-36ee3c0ed99b978d0d4470f2f0dfc487.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

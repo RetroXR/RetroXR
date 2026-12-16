@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2jo5b31pre7y"
-path="res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.ctex"
+path.s3tc="res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.s3tc.ctex"
+path.etc2="res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/rob_block_set_hvc_6ecedc.webp"
-dest_files=["res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.ctex"]
+dest_files=["res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.s3tc.ctex", "res://.godot/imported/rob_block_set_hvc_6ecedc.webp-e61f0e8171cc1bbf43188af3ffcf63d5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

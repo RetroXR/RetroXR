@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bld44xi1jybml"
-path="res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.ctex"
+path.s3tc="res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.s3tc.ctex"
+path.etc2="res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_block_yellow_rob_block_set_hvc_55ea36.webp"
-dest_files=["res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.ctex"]
+dest_files=["res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.s3tc.ctex", "res://.godot/imported/as_block_yellow_rob_block_set_hvc_55ea36.webp-a54269b257ae3e4c1f0c31d8a4cf0b8d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

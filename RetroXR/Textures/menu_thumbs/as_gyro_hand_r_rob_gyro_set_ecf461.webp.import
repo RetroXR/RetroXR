@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://obx3thr3gug7"
-path="res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.ctex"
+path.s3tc="res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.s3tc.ctex"
+path.etc2="res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/as_gyro_hand_r_rob_gyro_set_ecf461.webp"
-dest_files=["res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.ctex"]
+dest_files=["res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.s3tc.ctex", "res://.godot/imported/as_gyro_hand_r_rob_gyro_set_ecf461.webp-87a68844b38621ea59fe4366548f321e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

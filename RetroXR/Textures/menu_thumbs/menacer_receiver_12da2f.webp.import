@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4o2rh3rmt2g5"
-path="res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.ctex"
+path.s3tc="res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.s3tc.ctex"
+path.etc2="res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/menacer_receiver_12da2f.webp"
-dest_files=["res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.ctex"]
+dest_files=["res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.s3tc.ctex", "res://.godot/imported/menacer_receiver_12da2f.webp-6806b4830afda3b37d1daf18a1190861.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

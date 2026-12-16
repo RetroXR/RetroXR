@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3dq31ilokv6s"
-path="res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.ctex"
+path.s3tc="res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.s3tc.ctex"
+path.etc2="res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/amiga_1080_cable_93db0b.webp"
-dest_files=["res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.ctex"]
+dest_files=["res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.s3tc.ctex", "res://.godot/imported/amiga_1080_cable_93db0b.webp-2a7264917ec8154f6cd4d597baf4cf1f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

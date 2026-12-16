@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnc8y8swuxmk8"
-path="res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.ctex"
+path.s3tc="res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.s3tc.ctex"
+path.etc2="res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/nema_1_15_to_c17_cord_f650d4.webp"
-dest_files=["res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.ctex"]
+dest_files=["res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.s3tc.ctex", "res://.godot/imported/nema_1_15_to_c17_cord_f650d4.webp-f9b8a6270d0af26b386dfbf81cf9f749.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
