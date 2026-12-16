@@ -796,6 +796,9 @@ func _populate_systems_tab() -> void:
 ## several items can be spawned in a row.
 ## The sections of a system's page, in the order they are shown.
 const SYSTEM_SECTIONS := ["Consoles", "Controllers and Accessories", "Memory", "Power", "Cables"]
+## The in-line signal adapters a system's page lists under Cables (_system_section).
+const SIGNAL_ADAPTERS := [Connectors.PHONO_FROM_SVIDEO, Connectors.SVIDEO_FROM_PHONO, "trs_rca_adapter",
+	"scart_adapter", "f_to_iec_adapter"]
 ## The PocketStation's row: a PlayStation memory card that is also a handheld, so a
 ## card row (_on_system_memcard_pressed): pressed, the shelf of the console's cards,
 ## each brought in IN a PocketStation ("pocketstation:<card_id>"); a new one with
@@ -824,6 +827,11 @@ static func _system_section(item: Dictionary, token: String, is_card: bool) -> S
 	for word: String in ["cable", "cord", "lead", "rf switch", "rf adapter"]:
 		if text.contains(word):
 			return "Cables"
+	# Signal adapters are in-line pieces of a lead (S-Video <-> phono, 3.5 mm to phono, SCART,
+	# F to Belling-Lee), not accessories; "adapter" alone would also catch a Broadband or a
+	# 4 Player Adapter, so they go by token.
+	if token in SIGNAL_ADAPTERS:
+		return "Cables"
 	# A mod's lead whose name says none of that (the Xbox's Advanced and High Definition
 	# AV Packs): what its scene is decides (ConnectorScan), not its name.
 	var spawn := str(item.get("spawn", ""))

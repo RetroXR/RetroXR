@@ -110,6 +110,13 @@ func _group_cards() -> void:
 			"cards/%s: no Primitive Controller beside its own controls" % sid, str(labels))
 	_ok(_card_labels("genesis").has("Primitive Controller"),
 		"cards/a card with no pad of its own still offers it (the control)")
+	# A signal adapter is a piece of a lead: a system's page lists it under Cables, where an
+	# accessory named "Adapter" (the Broadband Adapter) is not.
+	var sec := func(label: String, token: String) -> String:
+		return SpawnMenuSpawnView._system_section({"label": label, "spawn": token}, token, false)
+	_eq([sec.call("Phono to S-Video Adapter", "rca_svideo_adapter"), sec.call("S-Video to Phono Adapter", "svideo_rca_adapter"),
+			sec.call("Broadband Adapter", "expansion:gamecube_broadband_adapter")],
+		["Cables", "Cables", "Controllers and Accessories"], "cards/signal adapters are under Cables, an accessory adapter is not")
 	var wired_row := {"id": "t.wired", "script": "res://Scripts/Objects/system_models/famicom_model.gd"}
 	_ok(SpawnCatalog._wired_to_pads(wired_row), "cards/a model wired to its pads (the Famicom's) is read as owning one")
 	_ok(not SpawnCatalog._wired_to_pads({"id": "t.plain", "script": "res://Scripts/Objects/systems/system_model.gd"}),
