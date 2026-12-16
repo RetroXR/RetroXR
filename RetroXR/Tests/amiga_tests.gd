@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 109
+const EXPECTED_CASES := 111
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -841,6 +841,21 @@ func _monitors() -> void:
 	await _clear()
 
 
+## What `node` draws (its visible meshes' bounds), in `frame`'s own frame.
+func _local_bounds(frame: Node3D, node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := frame.global_transform.affine_inverse()
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var box := inv * mi.global_transform * mi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
 func _clear() -> void:
 	for n: Variant in _spawned:
 		if is_instance_valid(n):
@@ -895,6 +910,29 @@ func _trapdoor() -> void:
 	_ok(slot.picked_up_object == cover and trap.picked_up_object == a501 and a501.get_host() == sys
 			and str(sys.all_forced_options("puae").get("puae_model", "")) == "A500",
 		"trapdoor/the cover on over the card: the card stays in, the machine still an A500 with its 512K")
+	# The card's lid against the cover's inside face, in the computer's frame (it stood 0.7 into it).
+	var lid := _local_bounds(sys, a501).position.y
+	var inside := _local_bounds(sys, cover).end.y
+	_ok(lid >= inside - 0.00002 and lid - inside < 0.001,
+		"trapdoor/the seated card's lid clears the cover put back over it, and by under a millimetre",
+		"lid %.2f mm, cover %.2f mm" % [lid * 1000.0, inside * 1000.0])
+	# The bay is let into the underside: no case face under the plate, a ceiling 19.5 up, the header.
+	var model := sys.get_model()
+	var under := 0
+	var ceiling := 0
+	for mi: MeshInstance3D in (model.get_node("Case") as Node).find_children("*", "MeshInstance3D", false, false):
+		var v := mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		for t in range(0, v.size(), 3):
+			var c := (v[t] + v[t + 1] + v[t + 2]) / 3.0
+			if absf(v[t].y - v[t + 1].y) + absf(v[t].y - v[t + 2].y) > 1e-6 or c.x < 0.0062 or c.x > 0.1866 \
+					or c.z < 0.0186 or c.z > 0.1141:
+				continue
+			under += int(absf(c.y - 0.003) < 1e-5)
+			ceiling += int(absf(c.y - 0.0195) < 1e-5)
+	var bay := model.get_node_or_null("TrapdoorBay") as Node3D
+	_ok(under == 0 and ceiling > 0 and bay != null and bay.get_child_count() >= 3,
+		"trapdoor/the stand-in's bay is a pocket in the underside (no case face under the plate, a ceiling, the shield and header)",
+		"under %d ceiling %d bay %s" % [under, ceiling, bay != null])
 	_ok(not trap.enabled and not trap.can_pick_up(grabber) and took.call(aim + out * 0.4) == slot,
 		"trapdoor/cover on, the card cannot be pulled through it; the ray from under it takes the cover")
 	slot.drop_object()

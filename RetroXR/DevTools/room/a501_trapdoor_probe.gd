@@ -11,7 +11,12 @@ extends Node3D
 ## id `xenu.amiga500:a500`; skipped otherwise). Windowed only:
 ##
 ##     godot --path RetroXR res://DevTools/room/a501_trapdoor_probe.tscn --resolution 640x480 --position 20,20 \
-##         -- --out=<dir> [--tag=after]
+##         -- --out=<dir> [--tag=after] [--no-mods --mods=<zip,...>]
+##
+## `--mods=` mounts those packs in-process (amiga_core_probe's arrangement; with `--no-mods` the
+## player's own stay out), so the pack leg runs on a given build. Each leg also photographs the
+## bay empty (cover off), its header close (empty and with the card on it), and measures the
+## card against the cover put back over it (the card's lid must clear the cover's inside face).
 
 const SYSTEM := preload("res://Scenes/Objects/system.tscn")
 const EXPANSION := preload("res://Scenes/Objects/expansion.tscn")
@@ -26,6 +31,8 @@ var _fails := 0
 var _grabber: Node3D
 ## The probe's desktop hand (DesktopPickup), from the last press.
 var _hand: Node = null
+var _mod_zips: PackedStringArray = []
+var _mod_hooks: ModHooks = null
 
 
 func _ready() -> void:
@@ -35,6 +42,10 @@ func _ready() -> void:
 			_out = a.substr(6)
 		elif a.begins_with("--tag="):
 			_tag = a.substr(6)
+		elif a.begins_with("--mods="):
+			_mod_zips = a.substr(7).split(",", false)
+	if not _mod_zips.is_empty():
+		_mount_mods()
 	DirAccess.make_dir_recursive_absolute(_out)
 	_stage()
 	_grabber = Node3D.new()
@@ -78,9 +89,27 @@ func _leg(model_id: String) -> void:
 	cover.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.01, 0.25))
 	cover.freeze = true
 	await _frames(3)
+	var bay := sys.get_model().get_node_or_null("TrapdoorBay") as Node3D
+	print("[a501] %s: TrapdoorBay %s" % [short, "absent" if bay == null else ("shown" if bay.is_visible_in_tree() else "hidden")])
+	if model_id != "amiga500_wedge":
+		_check(bay == null or not bay.is_visible_in_tree(), "%s: no stand-in bay drawn under the pack's model" % short)
+	var mid := sys.to_global(Vector3(96.4, 11.0, 66.35) * 0.001)
+	var head := sys.to_global(Vector3(12.2, 12.0, 66.3) * 0.001)
+	_look(mid + (sys.global_basis * Vector3(0.10, -0.40, 0.10)), mid)
+	await _shot("%s_%s_0_bay_empty" % [_tag, short])
+	_look(head + (sys.global_basis * Vector3(0.075, -0.05, 0.06)), head)
+	await _shot("%s_%s_0b_header" % [_tag, short])
+	_look(head + (sys.global_basis * Vector3(0.05, -0.022, -0.012)), head + sys.global_basis * Vector3(0.0, 0.0, -0.012))
+	await _shot("%s_%s_0c_header_pins" % [_tag, short])
 	trap.pick_up_object(card)
 	await _frames(10)
 	_check(trap.picked_up_object == card, "%s: the A501 seated in the trapdoor, cover off" % short)
+	var span := _local_box(sys, card)
+	print("[a501] %s: the seated card spans x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f mm" % [short,
+		span.position.x * 1000.0, span.end.x * 1000.0, span.position.y * 1000.0, span.end.y * 1000.0,
+		span.position.z * 1000.0, span.end.z * 1000.0])
+	_look(head + (sys.global_basis * Vector3(0.075, -0.05, 0.06)), head)
+	await _shot("%s_%s_1c_header_card" % [_tag, short])
 	var aim := _drawn(card).get_center()
 	var eyes := _eyes(aim, Vector3.UP)
 	var hit := 0
@@ -121,6 +150,11 @@ func _leg(model_id: String) -> void:
 	_check(t2.action_node == slot, "%s: the crosshair on the trapdoor is the cover (%s)" % [short, _path(t2.action_node)])
 	_look(eyes[3], aim)
 	await _shot("%s_%s_2_cover_on" % [_tag, short])
+	# The card's lid (its lowest point in the computer's frame) against the cover's inside face.
+	var lid := _local_box(sys, card).position.y
+	var inside := _local_box(sys, cover).end.y
+	print("[a501] %s: card lid at %.2f mm, the cover's inside face at %.2f mm" % [short, lid * 1000.0, inside * 1000.0])
+	_check(lid >= inside - 0.00002, "%s: the card clears the cover put back over it (%.2f mm)" % [short, (lid - inside) * 1000.0])
 
 
 ## Press on `aim` from `eye` as the desktop hand does (desktop_reach_probe's): resolve, then _grab_target.
@@ -192,6 +226,51 @@ func _drawn(node: Node3D) -> AABB:
 		out = box if first else out.merge(box)
 		first = false
 	return out if not first else AABB(node.global_position, Vector3.ZERO)
+
+
+## `node`'s drawn bounds in `frame`'s own frame.
+func _local_box(frame: Node3D, node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := frame.global_transform.affine_inverse()
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var box := inv * mi.global_transform * mi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
+## Each --mods pack mounted with its members and registered as ModManager does (amiga_core_probe's).
+func _mount_mods() -> void:
+	_mod_hooks = ModHooks.new(get_tree())
+	for zip: String in _mod_zips:
+		var path := zip.replace("\\", "/")
+		if not ProjectSettings.load_resource_pack(path, false):
+			_check(false, "the pack %s mounts" % path)
+			continue
+		var top := path.get_file().get_basename()
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/%s/mod.json" % top))
+		if not data is Dictionary:
+			_check(false, "%s carries res://mods/%s/mod.json" % [path.get_file(), top])
+			continue
+		var ids: Array[String] = []
+		for m: String in ModManifest.parse(data as Dictionary).members:
+			ids.append(m)
+		ids.append(top)
+		for id in ids:
+			ModUids.register(id)
+			var md: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/%s/mod.json" % id))
+			if not md is Dictionary:
+				continue
+			var manifest := ModManifest.parse(md as Dictionary)
+			if manifest.entry.is_empty():
+				continue
+			var api := ModApi.new(manifest, _mod_hooks)
+			((load(manifest.entry) as GDScript).new() as RetroMod).register(api)
+			print("[a501] mod %s registered%s" % [id, "" if not api.failed() else " FAILED " + "; ".join(api.problems())])
 
 
 func _clear() -> void:

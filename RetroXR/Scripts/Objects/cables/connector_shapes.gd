@@ -488,6 +488,22 @@ static func modular_jack(s: Sink, proud: float, mouth_depth := 5.0) -> void:
 		box(s, "gold", Vector3(x - 0.2, oy1 - 0.9, -mouth_depth + 0.1), Vector3(x + 0.2, oy1 - 0.4, -minf(2.0, mouth_depth * 0.4)), ["-z"])
 
 
+## A pin header: `rows` rows of `count` square pins at `pitch` (rows `pitch` apart too),
+## the pins' middle at the origin, each `pin` square standing `pin_len` out of the black
+## body's face at z 0 ("gold"; 1 into the body, its buried end not drawn); the body ("core")
+## `body` across (x along the rows, y across them, its own extent round the pins' middle)
+## and `depth` deep behind the face. 10 triangles a pin, 12 the body.
+static func pin_header(s: Sink, rows: int, count: int, pitch: float, body: Rect2, depth: float,
+		pin := 0.64, pin_len := 6.0) -> void:
+	box(s, "core", Vector3(body.position.x, body.position.y, -depth), Vector3(body.end.x, body.end.y, 0.0))
+	var h := pin * 0.5
+	for r in rows:
+		var y := (float(r) - float(rows - 1) * 0.5) * pitch
+		for i in count:
+			var x := (float(i) - float(count - 1) * 0.5) * pitch
+			box(s, "gold", Vector3(x - h, y - h, -minf(1.0, depth)), Vector3(x + h, y + h, pin_len), ["-z"])
+
+
 # ── plugs ──────────────────────────────────────────────────────────────────────
 
 ## Whether plug_mesh builds `connector`'s plug.

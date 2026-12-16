@@ -129,13 +129,33 @@ const DISK_BASIS := Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)
 ## EJECT pushes a disk back out this far (the A500's spring), along +X.
 const EJECT_POP := 0.030
 ## The trapdoor (the A501's cover): its plate under the bay, x 6.2 to 186.6, z 18.6 to
-## 114.1, 2 thick; the bay above it 16 deep.
+## 114.1, 2 thick, let into the underside flush (params `trapdoor`).
 const TRAPDOOR_X := Vector2(6.2, 186.6)
 const TRAPDOOR_Z := Vector2(18.6, 114.1)
+## The bay behind it (built in _build_case and _build_bay; a model that brings its own shell
+## overrides both and draws none of it): the cover's seat, a recess 2.05 deep the plate's
+## size (the 0.05 keeps the ledge off the cover's inside face); above it the pocket, its
+## ceiling 19.5 up (the model's 16 deep plus 0.5: the seated card's tray is 19.3 up), its
+## walls in 1.0 from the seat's along the front and back and 2.0 at the outer end (the
+## ledges the cover rests on), flush with the seat at the inner end, where the card's end
+## meets the wall. Its ceiling is the RF shield (a sheet 0.05 proud of it, in METAL).
+const BAY_SEAT := 5.05
+const COVER_GAP := 0.4
+const BAY_TOP := 19.5
+const BAY_IN := Vector3(0.0, 2.0, 1.0)
+## The 56-pin header (params trapdoor.header): 2 x 28 at 2.54 along the bay's inner side,
+## the pins out along +X from its face at x 12.2 (A501Seat, the rows' middle), the body
+## 5 deep, 73 long, from 9 up into the shield.
+const HEADER_LEN := 73.0
+const HEADER_DEPTH := 5.0
+const HEADER_Y := Vector2(9.0, 19.55)
 ## The A501 seated: the zone at the card's foot (its underside's middle, the card lying
 ## label down so its "underside" faces up), the card's +Z (its edge connector) toward -X
 ## (the mainboard's connector at the bay's left end), its +X toward the back, its +Y down.
-const A501_FOOT := Vector3(81.85, 18.5, 66.3)
+## 19.3 up, not the model's 18.5: the card is 14.2 thick and the cover's inside face 5.0
+## up, so at 18.5 its lid stood 0.7 into the cover put back over it; at 19.3 it clears it
+## by 0.1 (its receptacle's axis 0.8 over A501Seat's, inside the header's pins still).
+const A501_FOOT := Vector3(81.85, 19.3, 66.3)
 const A501_BASIS := Basis(Vector3(0, 0, -1), Vector3(0, -1, 0), Vector3(-1, 0, 0))
 ## The A520 seated on RGB: its foot (the underside's middle: x 1.25, z 1.235 in its own
 ## frame) where its RGBAnchor (0, 14, 66.87) lands on the RGB socket's mouth, unturned.
@@ -328,15 +348,37 @@ func _build_case() -> void:
 		windows.append([(float(w[0]) - float(w[1]) * 0.5) * MM, (float(w[0]) + float(w[1]) * 0.5) * MM, cut])
 	windows.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
 	for piece: Array in _window_slabs(-BLOCK_END, BLOCK_END, windows):
-		var cuts: Array = [panel_cut]
-		cuts.append_array(piece[2])
-		_slab(shell, float(piece[0]), float(piece[1]), cuts)
+		for part: Array in _bay_slabs(float(piece[0]), float(piece[1])):
+			var cuts: Array = [panel_cut]
+			cuts.append_array(piece[2])
+			cuts.append_array(part[2])
+			_slab(shell, float(part[0]), float(part[1]), cuts)
 	_slab(shell, BLOCK_END, HALF_W, [end_cut, panel_cut])
 	# The four feet: pads at the corners, under the underside.
 	var feet := _st(b, FOOT)
 	for at: Vector2 in [Vector2(-0.205, 0.135), Vector2(0.205, 0.135), Vector2(-0.205, -0.135), Vector2(0.205, -0.135)]:
 		_tube(feet, Vector3(at.x, 0.0, at.y), Vector3.UP, 0.007, UNDER, 12)
 	_commit(b, "Case")
+
+
+## [x0, x1] (m) cut where the trapdoor's bay starts and ends: [[a, b, the bay's profile cuts
+## over it]] -- the cover's seat over the whole plate, the pocket over all but the outer
+## ledge. Cuts start under the underside, so each is a notch, never a hole.
+func _bay_slabs(x0: float, x1: float) -> Array:
+	var seat_f := Vector2(FRONT_Z / MM - TRAPDOOR_Z.y, FRONT_Z / MM - TRAPDOOR_Z.x)
+	var seat := PackedVector2Array([Vector2(seat_f.x, 0.0), Vector2(seat_f.y, 0.0), Vector2(seat_f.y, BAY_SEAT),
+		Vector2(seat_f.x, BAY_SEAT)])
+	var pf := Vector2(seat_f.x + BAY_IN.z, seat_f.y - BAY_IN.z)
+	var pocket := PackedVector2Array([Vector2(pf.x, 0.0), Vector2(pf.y, 0.0), Vector2(pf.y, BAY_TOP), Vector2(pf.x, BAY_TOP)])
+	var spans := [[-INF, TRAPDOOR_X.x, []], [TRAPDOOR_X.x, TRAPDOOR_X.y - BAY_IN.y, [seat, pocket]],
+		[TRAPDOOR_X.y - BAY_IN.y, TRAPDOOR_X.y, [seat]], [TRAPDOOR_X.y, INF, []]]
+	var out: Array = []
+	for span: Array in spans:
+		var a := maxf(x0, float(span[0]) * MM)
+		var c := minf(x1, float(span[1]) * MM)
+		if c - a > 1e-7:
+			out.append([a, c, span[2]])
+	return out
 
 
 # --- the details ------------------------------------------------------------------
@@ -362,10 +404,10 @@ func _build_details() -> void:
 	var sx := BLOCK_END + 0.00002
 	_box(black, Vector3(sx - 0.0001, (SLOT_Y - 4.0) * MM, SLOT_Z.x * MM - 0.002), Vector3(sx + 0.0001, (SLOT_Y + 4.0) * MM, SLOT_Z.y * MM + 0.002))
 	_box(cavity, Vector3(sx, (SLOT_Y - 2.5) * MM, SLOT_Z.x * MM), Vector3(sx + 0.0002, (SLOT_Y + 2.5) * MM, SLOT_Z.y * MM))
-	# The trapdoor's outline underneath and the expansion cover's seam in the left end.
-	_box(groove, Vector3(TRAPDOOR_X.x * MM, UNDER - 0.0002, TRAPDOOR_Z.x * MM), Vector3(TRAPDOOR_X.y * MM, UNDER - 0.0001, TRAPDOOR_Z.y * MM))
+	# The expansion cover's seam in the left end (the trapdoor's is its seat's edge).
 	_box(groove, Vector3(-HALF_W - 0.0002, 0.0045, (EXPANSION_COVER_AT.z - 67.5) * MM), Vector3(-HALF_W - 0.0001, 0.020, (EXPANSION_COVER_AT.z + 67.5) * MM))
 	_commit(b, "Details", {PORT_METAL.to_html(): 0.4})
+	_build_bay()
 	# The lamps on the deck: POWER (the machine's lamp, and its POWER button) and DRIVE.
 	var lens := MeshInstance3D.new()
 	lens.name = "PowerLed"
@@ -421,6 +463,38 @@ func _build_details() -> void:
 		_print("Legend_" + str(row[0]), str(row[0]), Vector3(0.193, deck_y(f) * MM + 0.0003, FRONT_Z - f * MM),
 			tilt * flat, 0.0022, INK)
 	_build_markers()
+
+
+## What is in the trapdoor's bay (its pocket is the case's, _build_case): the RF shield over
+## its ceiling with two of its screws past the card's end, the 56-pin header on the inner
+## wall (ConnectorShapes.pin_header), and the latch's catch on the outer wall that the
+## cover's tab (its finger notch's end) snaps under. Clear of the seated card (x 6.2 to
+## 157.5, 4.5 up from the cover to 19.3), but the header, whose pins go into its receptacle.
+func _build_bay() -> void:
+	var b := {}
+	var shield := _st(b, METAL)
+	var plastic := _st(b, case_color)
+	var screw := _st(b, PORT_METAL)
+	var black := _st(b, PORT_BLACK)
+	var z0 := TRAPDOOR_Z.x + BAY_IN.z
+	var z1 := TRAPDOOR_Z.y - BAY_IN.z
+	var x1 := TRAPDOOR_X.y - BAY_IN.y
+	# The shield: a sheet 0.05 under the ceiling, its edges 0.05 into the pocket's walls.
+	_box(shield, Vector3(TRAPDOOR_X.x - 0.05, BAY_TOP - 0.05, z0 - 0.05) * MM, Vector3(x1 + 0.05, BAY_TOP + 0.1, z1 + 0.05) * MM)
+	for z: float in [z0 + 14.0, z1 - 14.0]:
+		_tube(screw, Vector3(172.0, BAY_TOP - 0.05, z) * MM, Vector3.DOWN, 2.6 * MM, 0.9 * MM, 12)
+		_box(black, Vector3(170.4, BAY_TOP - 1.0, z - 0.3) * MM, Vector3(173.6, BAY_TOP - 0.9, z + 0.3) * MM)
+	# The latch's catch: a block on the outer wall, the finger notch's width (f 85 to 102).
+	var cf := Vector2(FRONT_Z / MM - 102.0, FRONT_Z / MM - 85.0)
+	_box(plastic, Vector3(x1 - 3.0, BAY_SEAT + 0.4, cf.x) * MM, Vector3(x1 + 0.1, BAY_SEAT + 3.4, cf.y) * MM)
+	# The header: its face at A501Seat looking along +X, the rows along Z, +Y up.
+	var seat := Vector3(12.2, 12.0, 66.3)
+	var s := _connector_sink(b, Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3.RIGHT), seat * MM),
+		{"core": PORT_BLACK, "gold": GOLD})
+	ConnectorShapes.pin_header(s, 2, 28, 2.54, Rect2(-HEADER_LEN * 0.5, HEADER_Y.x - seat.y, HEADER_LEN, HEADER_Y.y - HEADER_Y.x),
+		HEADER_DEPTH)
+	_commit(b, "TrapdoorBay", {METAL.to_html(): 0.45, PORT_METAL.to_html(): 0.4, GOLD.to_html(): 0.3})
+	print("[%s] built the trapdoor's bay: %d tris in the header" % [log_tag, s.tris])
 
 
 ## The back's sockets (commodore/amiga/common/amiga_ports.py through ConnectorShapes), each
@@ -690,8 +764,11 @@ func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
 			zone.grab_distance = 0.08
 			_hide_plate(zone)
 			var mid := Vector3((TRAPDOOR_X.x + TRAPDOOR_X.y) * 0.5, UNDER / MM + 1.0, (TRAPDOOR_Z.x + TRAPDOOR_Z.y) * 0.5) * MM
-			build_port_cover_slot(socket_id, zone, Transform3D(Basis(Vector3.RIGHT, PI), mid),
-				Vector3(TRAPDOOR_X.y - TRAPDOOR_X.x, 2.0, TRAPDOOR_Z.y - TRAPDOOR_Z.x) * MM)
+			# The plate 0.4 in from its seat's walls all round (params trapdoor.gap): the seam.
+			var slot := build_port_cover_slot(socket_id, zone, Transform3D(Basis(Vector3.RIGHT, PI), mid),
+				Vector3(TRAPDOOR_X.y - TRAPDOOR_X.x - 2.0 * COVER_GAP, 2.0, TRAPDOOR_Z.y - TRAPDOOR_Z.x - 2.0 * COVER_GAP) * MM)
+			if not slot.has_picked_up.is_connected(_case_colored_cover):
+				slot.has_picked_up.connect(_case_colored_cover)
 		"amiga_rgb":
 			var foot := RGB - A520_RGB_ANCHOR + A520_FOOT
 			zone.transform = _in_host(socket, Transform3D(Basis.IDENTITY, foot * MM))
@@ -701,6 +778,19 @@ func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
 			super(socket_id, socket)
 			return
 	print("[%s] %s socket at %s" % [log_tag, socket_id, zone.position])
+
+
+## The trapdoor's cover, seated, in the case's plastic: the plain stand-in block is a
+## neutral gray, which once the bay was let into the underside (it used to sit hidden in
+## the solid case) read as a gray plate. A cover a mod dresses in a part (its Shell) keeps
+## its own; a cover keeps the color once it is off, as a lid does.
+func _case_colored_cover(what: Node3D) -> void:
+	var cover := what as PortCover
+	if cover == null or cover.has_node("Shell"):
+		return
+	var block := cover.get_node_or_null("Mesh") as MeshInstance3D
+	if block != null:
+		block.material_override = _mat(case_color)
 
 
 ## A transform in this model's frame, in the frame of `socket`'s parent (the host).

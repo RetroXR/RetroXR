@@ -993,7 +993,21 @@ shared with its details) in `_rear_frame` / `_right_frame`, the socket's mouth o
   the A501 lies 4 mm inside the A500's grab and pointer boxes, and the pointer gave the computer,
   never the card. Through the case from the other side it stays the computer. `amiga_tests
   trapdoor/`; `DevTools/room/a501_trapdoor_probe` (windowed; the computer turned over, the
-  stand-in and `xenu.amiga500` when installed). There is no RAM card for the A1000's front slot
+  stand-in and `xenu.amiga500` when installed, or `--no-mods --mods=<zip>`; it also films the bay
+  empty and its header close, and measures the card against the cover).
+  **The stand-in's bay is a pocket in its underside** (`RetroSystemModelAmiga500._bay_slabs` cuts
+  the case, `_build_bay` draws the rest; both are overridden by a pack's model, so none of it
+  shows under `xenu.amiga500`): the cover's seat 2.05 deep, ledges 1 mm along the front and back
+  and 2 mm at the outer end, the ceiling 19.5 up under a METAL shield sheet with two screws past
+  the card's end, the latch's catch, and the 2 x 28 header at A501Seat
+  (`ConnectorShapes.pin_header`). Before it the bay was a painted rectangle in a solid case and
+  the seated card was invisible inside it. The stand-in's cover is the case's plastic once
+  seated (the plain block is gray) and 0.4 in from its seat (the seam). **`A501_FOOT` is 19.3 up,
+  not 18.5**: the card is 14.2 thick and the cover's inside face is 5.0 up, so its lid stood 0.7
+  into the cover put back over it (both on the stand-in and the pack, which places the card off
+  the same constant); it clears it by 0.1 now. The pack's own bay is 16 deep (14 between cover
+  and shield, for a 14.2 card), so there the card's tray stands 0.3 into its shield, out of
+  sight: the models repo's bay wants 16.5. There is no RAM card for the A1000's front slot
   yet (its 256K card; PUAE runs it as a 512K A500 regardless).
 - `amiga_a520` (MOUNT_ABOVE, socket `amiga_rgb`): its composite VIDEO OUT is a `dock_av`
   socket with **`dock_av_adds`**: an output ADDED to the computer's, not one that supersedes its
