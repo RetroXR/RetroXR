@@ -53,6 +53,9 @@ const WELL := [-58.2, 117.8, 10.0, 40.0]
 const DOOR_OPEN_DEG := -60.0
 ## CVBS / RGB slides 4 mm down to RGB, CVBS / LCA on the back the same.
 const SLIDE_THROW := 0.004
+## How far the leaned front (frame, bezel, the tube's walls) stands back of the tube's middle
+## along its own lean, so its foot is 3 mm behind the band, as on the model.
+const FACE_SETBACK := 9.3
 
 
 func _monitor_name() -> String:
@@ -186,11 +189,12 @@ func _build_stand_in(root: Node3D) -> void:
 	var body := Node3D.new()
 	body.name = "Body"
 	root.add_child(body)
-	# The lower body (the jack panel its back), the cabinet above, the neck box.
-	box(body, "Lower", Vector3(-HALF_W, 0, BACK_Z), Vector3(HALF_W, 60, 175), cabinet)
+	# The lower body (the jack panel its back), the cabinet above, the neck box. Both stop
+	# 0.2 inside the sides, where the leaned frame overlaps them: never two coplanar faces.
+	box(body, "Lower", Vector3(-HALF_W + 0.2, 0, BACK_Z), Vector3(HALF_W - 0.2, 60, 175), cabinet)
 	# The upper cabinet stops behind the glass (the stock tube's glass bulges out of its
 	# seat); the leaned frame closes it from there.
-	box(body, "Upper", Vector3(-HALF_W, 60, -150), Vector3(HALF_W, HEIGHT, 140), cabinet)
+	box(body, "Upper", Vector3(-HALF_W + 0.2, 60, -150), Vector3(HALF_W - 0.2, HEIGHT, 140), cabinet)
 	box(body, "Neck", Vector3(-100, 45, -193.5), Vector3(100, 290, -150), cabinet)
 	# The front band under the screen round the well, and the well's back.
 	box(body, "BandFoot", Vector3(-HALF_W, 0, 175), Vector3(HALF_W, WELL[2], FRONT_Z), cabinet)
@@ -203,7 +207,11 @@ func _build_stand_in(root: Node3D) -> void:
 	var lean := Basis(Vector3.RIGHT, -deg_to_rad(3.0))
 	var face := Node3D.new()
 	face.name = "Front"
-	face.transform = Transform3D(lean, TUBE_CENTER * MM)
+	# Set back FACE_SETBACK along its own lean: leaned about the tube's middle, the frame's
+	# foot stood 6.3 in front of the band and its back 7 behind the upper cabinet's front,
+	# a lip and a slit down each side. Its foot now sits 3 behind the band (the model's
+	# ledge) and its back overlaps the cabinet; the glass stays inside the bezel's walls.
+	face.transform = Transform3D(lean, TUBE_CENTER * MM + lean * Vector3(0, 0, -FACE_SETBACK * MM))
 	body.add_child(face)
 	var lo := -GLASS * 0.5
 	var hi := GLASS * 0.5
@@ -225,11 +233,12 @@ func _build_stand_in(root: Node3D) -> void:
 	box(face, "WallRight", Vector3(hi.x - 3, lo.y, back), Vector3(hi.x, hi.y, front - 4), wall)
 	# The badge on the frame's left foot (ESTIMATED).
 	box(body, "Badge", Vector3(-150, 22, FRONT_Z), Vector3(-100, 32, FRONT_Z + 0.8), mat(BEZEL.lightened(0.3), 0.4))
-	# The grilles: a dark panel on each side toward the back.
+	# The grilles: a dark panel on each side toward the back, 0.5 proud of the cabinet's side
+	# (sunk into it, its face was the side's own plane and z-fought it).
 	for side in [-1.0, 1.0]:
-		var x: float = side * HALF_W
+		var x: float = side * (HALF_W - 0.2)
 		box(body, "Grille%s" % ("Left" if side < 0 else "Right"),
-			Vector3(x - (0.8 if side > 0 else 0.0), 70, -140), Vector3(x + (0.8 if side < 0 else 0.0), 200, 20), black)
+			Vector3(x - (0.5 if side < 0 else 0.0), 70, -140), Vector3(x + (0.5 if side > 0 else 0.0), 200, 20), black)
 	# The back panel: the DINs, the SCART bezel (the set's own SCART socket stands in its
 	# mouth), CHROMA (drawn), the CVBS / LCA tab, VCR.
 	box(body, "JackPanel", Vector3(-80, 15, BACK_Z - 0.8), Vector3(110, 55, BACK_Z), black)
