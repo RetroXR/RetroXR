@@ -684,7 +684,7 @@ func _monitors() -> void:
 		"monitors/the three RGB connectors have names and are no room's")
 	_ok(TvInputKinds.id_for("rgb_de9", 1) == 15 and TvInputKinds.id_for("rgb_din6", 1) == 16
 			and int(RetroTV.Source.RGB_DE9) == 15 and int(RetroTV.Source.RGB_DIN) == 16
-			and RetroTV.SOURCE_NAMES.size() == 17 and TvInputKinds.signal_of(16) == TvSignal.Kind.RGB
+			and RetroTV.SOURCE_NAMES.size() >= 17 and TvInputKinds.signal_of(16) == TvSignal.Kind.RGB
 			and TvInputKinds.kind_of(15) == "rgb_de9",
 		"monitors/the 1080's DE-9 is input 15, the 1084's DIN 16, appended, both RGB")
 	_ok(not RetroTV.shell_scene_path("cbm_1080").is_empty() and not RetroTV.shell_scene_path("cbm_1084s").is_empty(),

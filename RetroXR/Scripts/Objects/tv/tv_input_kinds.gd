@@ -149,6 +149,26 @@ const KINDS := {
 		"jacks": [{"name": "RgbDinIn", "scene": "res://Scenes/Objects/cables/cbm1084_rgb_port.tscn",
 			"channel": RcaPort.Channel.VIDEO}],
 		"panel": [0], "legend": ""},
+	# Separated video on two phono jacks (2026-12-16): the Commodore 1701 / 1702's rear,
+	# LUMA and CHROMA, which is S-Video in all but its connectors (the game's "svideo" is
+	# the 4-pin mini-DIN; a kind is its sockets, as component and D-Terminal are). LUMA
+	# carries luma (VIDEO_Y) and takes a composite cord too, as the real jack does; what
+	# the input draws follows the wiring (TvSignal.luma_chroma): luma and chroma from one
+	# machine are S-Video, luma alone black and white, composite in LUMA black and white
+	# with the subcarrier's dots (the 1701/1702 service manual: REAR switches the 3.58 MHz
+	# trap out and decodes colour from CHROMA alone). L and R as every phono kind has them
+	# ([1], [2]); a monitor with one AUDIO jack tucks its R away, as on Composite.
+	"luma_chroma": {"code": 13, "legacy": [17], "osd": "LUMA/CHROMA", "title": "Luma/Chroma",
+		"numbered": false, "signal": TvSignal.Kind.SVIDEO,
+		"jacks": [
+			{"name": "LumaIn", "scene": RCA, "channel": RcaPort.Channel.VIDEO_Y},
+			{"name": "AudioLInY", "scene": RCA, "channel": RcaPort.Channel.AUDIO_L},
+			{"name": "AudioRInY", "scene": RCA, "channel": RcaPort.Channel.AUDIO_R},
+			{"name": "ChromaIn", "scene": RCA, "channel": RcaPort.Channel.VIDEO_C}],
+		# LUMA, CHROMA, then the sound, as the 1702's terminal plate runs them.
+		"panel": [0, 3, 1, 2], "legend": "LumaChroma",
+		"words": {RcaPort.Channel.VIDEO_Y: "LUMA", RcaPort.Channel.VIDEO_C: "CHROMA",
+			RcaPort.Channel.AUDIO_L: "L", RcaPort.Channel.AUDIO_R: "R"}},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,
@@ -173,6 +193,17 @@ const EXTRA_BASE := 32
 
 static func has_kind(kind: String) -> bool:
 	return KINDS.has(kind)
+
+
+## Whether `kind` has the optional jack a layout asks for with `option` in its "with"
+## ("iec" on rf).
+static func has_option(kind: String, option: String) -> bool:
+	if not KINDS.has(kind):
+		return false
+	for jack: Dictionary in KINDS[kind]["jacks"]:
+		if str(jack.get("option", "")) == option:
+			return true
+	return false
 
 
 ## The id of instance `n` (from 1) of `kind`, or -1 for an unknown kind.
@@ -268,8 +299,10 @@ static func _fix(jack: Dictionary) -> Transform3D:
 # `extent` its legend's socket half size where one jack is larger. `at` the pose
 # of the group's first jack along the panel in the set's frame, `step` the pitch to the
 # next (STEP if absent), and `poses`, optionally, every jack's own pose in panel order
-# (a modeled cabinet with a marker per socket), which wins over at + step. SOURCE
-# meets the inputs in id order.
+# (a modeled cabinet with a marker per socket), which wins over at + step, and `osd`,
+# optionally, what SOURCE and the menu call the input on this set (a 1702's one composite
+# input is plain "COMPOSITE"; an older build ignores the key). SOURCE meets the inputs in
+# id order.
 # A kind's instances are numbered in the order the layout lists them.
 
 const _RX := Basis(Vector3(1, 0, 0), PI)     # a phono jack's frame: authored upside down

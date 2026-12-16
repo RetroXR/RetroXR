@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 646
+const EXPECTED_CASES := 652
 
 var _only := ""
 var _dir := ""
@@ -63,7 +63,9 @@ func _ready() -> void:
 	if _want("attach"):      _group_attach()
 	if _want("mains"):       _group_mains()
 	if _want("media_servers"): _group_media_servers()
-	if _want("tvshell"):     _group_tv_shell_override()
+	if _want("tvshell"):
+		_group_tv_shell_override()
+		await _group_tv_shell_chroma()
 	if _want("coresys"):     _group_coresys()
 
 	_cleanup()
@@ -1447,6 +1449,44 @@ func _group_tv_shell_override() -> void:
 	_eq(RetroTV.shell_scene_path("cbm_1084s"), dressing, "tvshell/the refused mod's withdraw leaves the first's")
 	a.withdraw()
 	_eq(RetroTV.shell_scene_path("cbm_1084s"), stand_in, "tvshell/withdraw puts the stand-in back")
+
+
+## A cabinet declares the LUMA/CHROMA input (TvInputKinds "luma_chroma", the Commodore
+## 1701 / 1702's rear, xenu.c1702 / xenu.c1701 0.2.0): LumaIn, ChromaIn and its sound are
+## built where the entry's poses say (in the kind's panel order: LUMA, CHROMA, L, R) on
+## input 17, and its layout's `osd` names the front plain COMPOSITE. A set that declares
+## none has none. The mods read TvInputKinds.has_kind to know a build has it.
+func _group_tv_shell_chroma() -> void:
+	_ok(TvInputKinds.has_kind("luma_chroma") and TvInputKinds.id_for("luma_chroma", 1) == RetroTV.Source.LUMA_CHROMA,
+		"tvshell/the LUMA/CHROMA kind is input 17")
+	_eq(RetroTV.register_mod_shell("t.yc:monitor", "res://Tests/fixtures/ychroma_shell.tscn", "Y/C", "t.yc"), "",
+		"tvshell/a cabinet declaring a LUMA/CHROMA rear registers")
+	var scene := load("res://Scenes/Objects/tv.tscn") as PackedScene
+	var tv := scene.instantiate() as RetroTV
+	tv.tv_model = "t.yc:monitor"
+	tv.freeze = true
+	add_child(tv)
+	var plain := scene.instantiate() as RetroTV
+	plain.freeze = true
+	plain.position = Vector3(3, 0, 0)
+	add_child(plain)
+	for i in 30:
+		await get_tree().process_frame
+	var luma := tv.get_node_or_null("LumaIn") as RcaPort
+	var chroma := tv.get_node_or_null("ChromaIn") as RcaPort
+	_ok(luma != null and luma.channel == RcaPort.Channel.VIDEO_Y and chroma != null
+			and chroma.channel == RcaPort.Channel.VIDEO_C and chroma.direction == RcaPort.Direction.IN,
+		"tvshell/the rear builds LumaIn and ChromaIn, inputs carrying luma and chroma")
+	_ok(chroma != null and chroma.position.is_equal_approx(Vector3(0.03, -0.12, -0.19)),
+		"tvshell/CHROMA where the entry's second pose says", str(chroma.position) if chroma != null else "none")
+	_eq([tv.source_name(0), tv.source_name(RetroTV.Source.LUMA_CHROMA)], ["COMPOSITE", "LUMA/CHROMA"],
+		"tvshell/the front is plain COMPOSITE by its layout's osd, the rear LUMA/CHROMA")
+	_ok(plain.get_node_or_null("LumaIn") == null and not plain.panel().has_input(RetroTV.Source.LUMA_CHROMA),
+		"tvshell/the stock set declares no LUMA/CHROMA input")
+	tv.queue_free()
+	plain.queue_free()
+	RetroTV.drop_mod_shells("t.yc")
+	await get_tree().process_frame
 
 
 # ── standins/ ─────────────────────────────────────────────────────────────────

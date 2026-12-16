@@ -86,6 +86,15 @@ signal topology_changed
 ## as one round cable, not a ribbon.
 @export var inner_cords: int = 0
 
+## The cord each plug's links report, by plug index, where it is not the index itself: what
+## a multi-way socket at the far end reads through channel_for(cord). Commodore's monitor
+## cable is the case (2026-12-16): its yellow, white and red phonos are luma, audio and
+## chroma off the 8-pin DIN, MultiAvPort's cords 5, 1 and 6, so `link_cords` is [5, 1, 6]
+## while the plugs stay PlugB0..B2. Only the ROUTING reads it (links, _resolve): seating,
+## saves and the netplay wire keep naming a plug by its index. Empty (every other lead)
+## reports the index.
+@export var link_cords: PackedInt32Array = PackedInt32Array()
+
 ## A length the player asked for at spawn, in metres. Zero leaves the scene's own.
 ## Read once, in _ready, before the rope is built, and saved with the lead.
 @export var cord_length: float = 0.0
@@ -674,8 +683,8 @@ func _resolve() -> void:
 			continue        # a captive end joins nothing to anything
 		# A link lead is a CompositeCable too, and its ends sit in LinkPorts, which
 		# carry no direction: they come back null here and the cord routes nothing.
-		var pa := plug_a.seated_port() as RcaPort
-		var pb := plug_b.seated_port() as RcaPort
+		var pa := _end_port(End.A, c)
+		var pb := _end_port(End.B, c)
 		if pa == null or pb == null:
 			continue
 		var out_port: RcaPort = null
@@ -688,7 +697,7 @@ func _resolve() -> void:
 			in_port = pa
 		else:
 			continue        # source to source, or sink to sink: carries nothing
-		resolved.append({"out": out_port, "in": in_port, "cord": c})
+		resolved.append({"out": out_port, "in": in_port, "cord": link_cord(c)})
 		for port: RcaPort in [out_port, in_port]:
 			var dev: Node3D = port.get_device()
 			if dev != null and not devices.has(dev):
@@ -859,7 +868,18 @@ static func port_named(device: Node, port_name: String) -> XRToolsSnapZone:
 	var port := device.get_node_or_null(port_name) as XRToolsSnapZone
 	if port != null:
 		return port
-	return device.find_child(port_name, true, false) as XRToolsSnapZone
+	port = device.find_child(port_name, true, false) as XRToolsSnapZone
+	if port != null:
+		return port
+	# A socket the device has since renamed (a Commodore 1702's rear LUMA was
+	# CompositePort2 before it was its own input, TvPanel.moved_socket): a save or an
+	# older peer still names it the old way.
+	if device.has_method("moved_socket"):
+		var now := str(device.call("moved_socket", port_name))
+		if not now.is_empty():
+			print("[CompositeCable] %s's %s is %s now" % [device.name, port_name, now])
+			return device.get_node_or_null(now) as XRToolsSnapZone
+	return null
 
 
 ## Put the six ends back: seat the ones that name a socket, and drop the rest where
@@ -1020,12 +1040,25 @@ func links() -> Array[Dictionary]:
 		var plug_b := _plug_at(End.B, c)
 		if plug_a == null or plug_b == null:
 			continue
-		var pa := plug_a.seated_port() as RcaPort
-		var pb := plug_b.seated_port() as RcaPort
+		var pa := _end_port(End.A, c)
+		var pb := _end_port(End.B, c)
 		if pa == null or pb == null:
 			continue
 		if pa.direction == RcaPort.Direction.OUT and pb.direction == RcaPort.Direction.IN:
-			out.append({"out": pa, "in": pb, "cord": c})
+			out.append({"out": pa, "in": pb, "cord": link_cord(c)})
 		elif pb.direction == RcaPort.Direction.OUT and pa.direction == RcaPort.Direction.IN:
-			out.append({"out": pb, "in": pa, "cord": c})
+			out.append({"out": pb, "in": pa, "cord": link_cord(c)})
 	return out
+
+
+## The cord plug `c`'s links report (link_cords).
+func link_cord(c: int) -> int:
+	return int(link_cords[c]) if c >= 0 and c < link_cords.size() else c
+
+
+## The socket one end of one cord sends from or into: where its plug is seated. An
+## in-line adapter whose end is a body with a socket in it, not a plug in one, answers
+## the port that stands for that socket's signal instead (SvideoRcaAdapter).
+func _end_port(e: int, c: int) -> RcaPort:
+	var plug := _plug_at(e, c)
+	return plug.seated_port() as RcaPort if plug != null else null

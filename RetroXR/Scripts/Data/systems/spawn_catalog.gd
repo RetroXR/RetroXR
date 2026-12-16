@@ -1098,6 +1098,8 @@ static func _items_for(systemid: String) -> Array:
 	# Cable: a room lead, so no socket's game lead names it, but the card says it fits.
 	if sockets.has("svideo_plug") and not _listed(items, "svideo_cable"):
 		items.append({"kind": "peripheral", "label": "S-Video Cable", "spawn": "svideo_cable"})
+		items.append({"kind": "peripheral", "label": "S-Video to Phono Adapter",
+			"spawn": Connectors.PHONO_FROM_SVIDEO})
 	# And the S-Video and component leads off the same socket, which no mod lead
 	# replaces: a different cable, not a stand-in (Connectors.BETTER_LEADS).
 	for socket: String in sockets:
@@ -1548,6 +1550,11 @@ const ELECTRONICS := [
 	["Stereo RCA Cable", "stereo_rca_cable"],
 	# A 3.5 mm stereo plug to a white and a red phono jack: a PHONES jack's sound onto a pair of phono leads.
 	["3.5 mm to RCA Adapter", "trs_rca_adapter"],
+	# Separated video (2026-12-16): an S-Video lead's mini-DIN to a luma and a chroma phono
+	# (a Commodore 1702's rear LUMA / CHROMA), and the other way, luma and chroma phono jacks
+	# to a mini-DIN plug (a Commodore monitor cable into any set's S-VIDEO IN).
+	["S-Video to Phono Adapter", "svideo_rca_adapter"],
+	["Phono to S-Video Adapter", "rca_svideo_adapter"],
 	# An optical (TOSLINK) lead: a console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN.
 	["Optical Audio Cable", "toslink_cable"],
 	# A SCART plug with three phono jacks: a composite lead into a set that has only SCART (composite quality).

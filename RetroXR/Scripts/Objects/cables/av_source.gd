@@ -82,8 +82,10 @@ static func resolve(dev: Node3D, stereo: bool) -> Feed:
 		var cord: int = int(link.get("cord", 0))
 		var out_ch: RcaPort.Channel = out_port.channel_for(cord)
 		var in_ch: RcaPort.Channel = in_port.channel_for(cord)
+		# Luma and composite each go in the other's jack (a 1702's LUMA takes either).
+		var fits := out_ch == in_ch or (RcaPort.is_picture(out_ch) and RcaPort.is_picture(in_ch))
 		feed.cords.append("%s->%s%s" % [out_port.channel_name_for(cord),
-			in_port.channel_name_for(cord), "" if out_ch == in_ch else "(!)"])
+			in_port.channel_name_for(cord), "" if fits else "(!)"])
 		# Duck-typed, not `as RetroTV`. A television is not the only thing a source
 		# can be wired into — a pair of powered speakers is a sink with no screen at
 		# all — and the cast silently dropped every one of them.
@@ -120,10 +122,12 @@ static func resolve(dev: Node3D, stereo: bool) -> Feed:
 						cab_right = target
 			continue
 		match out_ch:
-			RcaPort.Channel.VIDEO:
+			RcaPort.Channel.VIDEO, RcaPort.Channel.VIDEO_Y:
 				# A picture needs a screen, so this sink has to be a television —
-				# and only a VIDEO input carries one.
-				if in_ch == RcaPort.Channel.VIDEO:
+				# and only a VIDEO input carries one. Luma alone is a picture too (black
+				# and white, TvSignal); chroma alone is none, and falls through. A LUMA
+				# jack (VIDEO_Y, a 1702's rear) is a picture input as a VIDEO jack is.
+				if RcaPort.is_picture(in_ch):
 					var set_ := target as RetroTV
 					if set_ != null and not feed.video_sinks.has(set_):
 						feed.video_sinks.append(set_)

@@ -1166,3 +1166,80 @@ and the same script wears the model when a mod sets `model_levels` and calls
   `mod_tests tvshell/`; `DevTools/models/amiga_probe -- --monitors` (windowed: each Amiga cabled
   to its monitor; the glass shows a TEST CARD the probe hands the RGB input, since no core runs).
   A real Kickstart through either, a headset and the Quest OWED.
+
+### Separated video: the Commodore 1702's LUMA / CHROMA, the Monitor Cable and the Y/C adapters (2026-12-16)
+
+A player's report: the 1702's rear LUMA and CHROMA are S-Video in disguise (Wikipedia,
+"S-Video": "an S-Video device to the Commodore 1702 monitor's LCA jacks"). Built so.
+
+- **Two signals, APPENDED** (on disk and on the wire): `RcaPort.Channel.VIDEO_Y` (11, luma with
+  sync) and `VIDEO_C` (12, chroma); `RcaPort.is_picture(ch)` is VIDEO or VIDEO_Y. Luma is a picture
+  wherever composite is (AvSource, `TvPanel._reach`, `miswired`: luma and composite in each
+  other's jack are not "crossed"); chroma alone is never one. `MultiAvPort.CORD_CHANNELS` gains
+  cords 5 (Y) and 6 (C), `CORD_Y` / `CORD_C`; `SvideoPort.channel_for` answers them too, cord 0
+  staying the mini-DIN's VIDEO, so every shipped S-Video lead routes as before.
+- **The LUMA/CHROMA input** is its own kind, `TvInputKinds` `luma_chroma` (code 13, id 17 =
+  `RetroTV.Source.LUMA_CHROMA`): `LumaIn` (VIDEO_Y), `AudioLInY`, `AudioRInY`, `ChromaIn` (VIDEO_C),
+  panel LUMA CHROMA L R, signal SVIDEO, OSD "LUMA/CHROMA". A kind is its SOCKETS (component and
+  D-Terminal share a signal and are two kinds); the mini-DIN `svideo` kind is untouched. Only the
+  1701 / 1702 mods declare it (0.2.0), their front a `composite` entry named plain "COMPOSITE" by
+  the layout's new optional `osd` key (`TvPanel.osd_name`; an older build ignores it).
+- **What it draws follows the wiring** (`TvSignal.luma_chroma`, from `TvDisplay.refresh_signal`
+  on every source and topology change, never per frame), settled by the 1701/1702 service
+  manual (PN-314004-01, April 1985, the 1702T schematic p.51 and block diagram p.8): the SIGNAL
+  SELECTOR at REAR feeds LUMA to the same luminance amplifier as the front with the 3.58 MHz
+  trap switched OUT (Q251 "SWITCHER" shorts T201), and the chroma decoder (IC301 HA11247, with
+  its colour killer) from CHROMA alone.
+
+  | on LUMA (or an adapter's Y) | on CHROMA | drawn |
+  |---|---|---|
+  | luma | that machine's chroma | SVIDEO, FULL |
+  | luma | nothing, or another machine's | SVIDEO (no trap: sharp), MONO |
+  | composite | anything | SVIDEO, **DOTS**: black and white with the subcarrier left in |
+  | luma in a plain composite jack (no CHROMA beside it) | | COMPOSITE (the trap runs), MONO |
+
+  `TvSignal.Chroma.DOTS` (3, appended) is drawn by `crt_chroma_apply_at` (crt_chroma.gdshaderinc,
+  all four call sites, both tiers): the chroma's amplitude and phase ride on the luma as a stripe
+  of 140 cycles across the picture that flips half a cycle a line. The dots' strength is an
+  ESTIMATE (the schematic says nothing of it). The Quest's `crt_mobile` tier has no notch or smear
+  stage, so S-Video and composite look alike there; MONO and DOTS do show.
+- **Commodore's Monitor Cable** (`c64_lca_cable`, `c128_lca_cable`, "Monitor Cable (Luma/Chroma/
+  Audio)"): the 8-pin DIN to a yellow (pin 1, luma), a white (pin 3, audio) and a red (pin 6,
+  chroma) phono, as the 1702 manual wires it. `CompositeCable.link_cords` [5, 1, 6] names the
+  cord each plug's LINKS report (routing only: seating, saves and the wire keep plug indices,
+  so a sparse cord set needs no sparse plugs). Offered beside the A/V Cable on the 64 and 128
+  cards (`Connectors.BETTER_LEADS`); not the VIC-20's (its 5-pin has no chroma).
+- **S-Video to 2 phono** (`svideo_rca_adapter`, `SvideoRcaAdapter`): a body with a female mini-DIN
+  (an `SvideoPort` IN, `PlugA0/SvideoIn`), a 200 mm cord, a luma and a chroma phono. A lead whose
+  end A is a body, not a plug: its cords leave from a hidden `YcSplitPort` (`ThroughOut`,
+  `CompositeCable._end_port`), and the adapter is a PASS-THROUGH with a **cord map**
+  (`av_cord_map` {0: 5, 1: 6}: its own cords in the feeding socket's numbering). `AvGraph._trace`
+  and `_onward` map the cord at every pass-through that has one; `own_links` of an in-line lead
+  that is a pass-through includes its own cords. It tells everyone cabled to it now and last time
+  when either side moves (`_notify`, guarded). Offered on every card that offers an S-Video lead.
+- **2 phono to S-Video** (`rca_svideo_adapter`, `RcaSvideoAdapter`, an `AvAdapter`): a male mini-DIN
+  on a 150 mm cord to a body with `YIn` (VIDEO_Y) and `CIn` (VIDEO_C) `AdapterRcaPort`s, IN, filed
+  on the input whose socket the plug is in. `TvPanel.luma_jack` / `chroma_jack_beside` find them,
+  so the same table applies on any set's S-VIDEO IN. On the 64 and 128 cards.
+- **Old saves and older peers.** The 1702's rear was Composite 2 (id 1, `CompositePort2`,
+  `AudioLIn2`). Re-keyed as they are READ, nothing rewritten at boot: `TvPanel.moved_input` reads
+  input 1 as 17 on a set that has no Composite 2 and does have LUMA/CHROMA (`set_source`,
+  `accept_plug_restore`, `release_input`; logged), and `moved_socket` maps the three old socket
+  names for a lead whose saved socket is gone (`CompositeCable.port_named`, logged). Netplay adds
+  no event: a seat travels as EV_RCA_PLUG by socket NAME and every peer derives the picture from
+  the same graph; an older peer's EV_TV_SOURCE 1 lands on 17 the same way.
+- **Primitives, sizes estimated**: both adapters' bodies (retail adapters, none measured); the
+  plugs are the room's phono and `generic/svideo-plug` models.
+
+`av_tests` `ychroma/` (11 cases: the C64's Monitor Cable on the rear in colour, the red plug
+pulled, the yellow in the front, another machine's chroma, composite into LUMA, a Wii's RVL-010
+through adapter (a) and its C plug pulled, a C64 through adapter (b) on the stock S-VIDEO IN,
+crossed plugs named, the cards, a save round trip and a save in the OLD names) and `keys/`
+(adapter (b)'s mini-DIN, adapter (a)'s socket); `mod_tests tvshell/`; `netplay_tests avsignal/`
+(two rooms, the host's seats replayed through `net_seat_plug`). The 64 in the suite is the stand-in
+box re-keyed to `c64_av_plug` (the lead and the set are the subject). Mutation-checked: dropping
+the same-host check, the cord map, `link_cords`, Y-as-picture on a composite jack, and DOTS each
+fail their cases. `DevTools/av/c1702_svideo_probe` (windowed, real VICE and mupen64plus_next, one
+leg a process: `lca luma composite adapter svset front`) writes the glass, the OSD and the rear.
+Headset feel, the Quest and a real two-peer session OWED; the 1084S's and 1080's CHROMA stay
+drawn only (their manuals unchecked).

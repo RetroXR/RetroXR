@@ -30,9 +30,20 @@
 ## pass-through itself reads its own sockets unspliced: it is asking which machine
 ## feeds it.
 ##
-## The cord index carries over unchanged, which is right for what can be cabled
-## today: the 32X's two sockets and the console's are all MultiAvPorts, the same
-## cord-to-signal map, and one mini-DIN lead between two of them carries all of it.
+## The cord index carries over unchanged, which is right for the 32X: its two sockets
+## and the console's are all MultiAvPorts, the same cord-to-signal map, and one mini-DIN
+## lead between two of them carries all of it.
+##
+## ── A cord map: an adapter whose two sides number their cords differently ───
+## The S-Video to phono adapter (SvideoRcaAdapter, 2026-12-16) takes an S-Video lead's
+## mini-DIN, ONE cord carrying the picture, and sends it on as TWO phono plugs, luma and
+## chroma: its own cords 0 and 1. It answers `av_cord_map()`, {its own cord: the cord in
+## the SOURCE's numbering that carries that signal} ({0: 5, 1: 6}, MultiAvPort's luma and
+## chroma), and a spliced link through it carries the mapped cord, so the console's
+## socket answers channel_for() with luma on the yellow plug and chroma on the red. A
+## pass-through with no map keeps the cord as it is. A pure function of the wiring: every
+## peer derives the same graph. An adapter that is ITSELF a lead (it has links()) counts
+## its own cords among its own links, since no socket of its own holds one of its plugs.
 ##
 ## ── A unit that takes the console's outputs over ────────────────────────────
 ## A console docked in a unit with A/V sockets of its own (the PC Engine in its CD-ROM²)
@@ -64,10 +75,12 @@ static func links_for(dev: Node3D) -> Array:
 	var out: Array = []
 	for link: Dictionary in own:
 		var from := link["out"] as RcaPort
-		var origin := source_of(from)
+		var traced := _trace(from, int(link.get("cord", 0)), {})
+		var origin := traced[0] as RcaPort
 		if origin != from:
 			var back := link.duplicate()
 			back["out"] = origin
+			back["cord"] = traced[1]
 			back["via"] = from.get_device()
 			out.append(back)
 			continue
@@ -83,6 +96,12 @@ static func own_links(dev: Node3D) -> Array:
 	if not is_instance_valid(dev) or not dev.is_inside_tree():
 		return out
 	var seen := {}
+	# An in-line adapter that is a lead itself (SvideoRcaAdapter): its own cords, which
+	# leave from a port no plug of its own is seated in.
+	if is_through(dev) and dev.has_method("links"):
+		seen[dev] = true
+		for link: Dictionary in dev.call("links"):
+			out.append(link)
 	for node in dev.get_tree().get_nodes_in_group(RcaPort.GROUP):
 		var port := node as RcaPort
 		if port == null or port.get_device() != dev:
@@ -136,21 +155,34 @@ static func through_map(through: Node) -> Dictionary:
 ## or `port` itself when it belongs to no pass-through, the pass-through is not
 ## passing, or nothing is cabled into it.
 static func source_of(port: RcaPort) -> RcaPort:
-	return _source_of(port, {})
+	return _trace(port, 0, {})[0] as RcaPort
 
 
-static func _source_of(port: RcaPort, seen: Dictionary) -> RcaPort:
+## source_of, and the cord the signal on `cord` leaving `port` is in the source's own
+## numbering: [origin, cord], mapped at every pass-through that has a cord map.
+static func _trace(port: RcaPort, cord: int, seen: Dictionary) -> Array:
 	if port == null:
-		return port
+		return [port, cord]
 	var through := port.get_device()
 	if not is_through(through) or seen.has(through):
-		return port
+		return [port, cord]
 	var map := through_map(through)
 	if not map.has(port):
-		return port
+		return [port, cord]
 	seen[through] = true
 	var feed := feeding_at(through, map[port] as RcaPort)
-	return _source_of(feed, seen) if feed != null else port
+	if feed == null:
+		return [port, cord]
+	return _trace(feed, map_cord(through, cord), seen)
+
+
+## The cord a pass-through's own cord `cord` is in the numbering of what feeds it
+## (av_cord_map), or `cord` itself for one with no map.
+static func map_cord(through: Node, cord: int) -> int:
+	if not is_instance_valid(through) or not through.has_method("av_cord_map"):
+		return cord
+	var map: Dictionary = through.call("av_cord_map")
+	return int(map.get(cord, cord))
 
 
 ## The output cabled into a pass-through's A/V IN, or null.
@@ -189,6 +221,7 @@ static func _onward(from: RcaPort, to: RcaPort, seen: Dictionary) -> Array:
 	for link: Dictionary in own_links(through):
 		if not outs.has(link["out"]):
 			continue
-		out.append({"out": from, "in": link["in"], "cord": link.get("cord", 0), "via": through})
+		out.append({"out": from, "in": link["in"],
+			"cord": map_cord(through, int(link.get("cord", 0))), "via": through})
 		out.append_array(_onward(from, link["in"] as RcaPort, seen))
 	return out

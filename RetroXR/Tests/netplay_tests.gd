@@ -34,7 +34,7 @@ extends "res://Tests/test_suite.gd"
 const NM_SCRIPT := preload("res://Scripts/Net/network_manager.gd")
 const GROUPS := ["cores", "substitute", "manifest", "hashcache", "progress", "hudnotify", "readiness", "identity", "roomcode",
 	"punch", "wire", "owners", "assemble", "start", "lockstep", "desync", "join",
-	"transfer", "leave", "rollback", "link", "mods"]
+	"transfer", "leave", "rollback", "link", "mods", "avsignal"]
 const PORT := 42913
 
 ## What a real fceumm reports, near enough. The exact strings do not matter to
@@ -108,6 +108,8 @@ func _ready() -> void:
 	if _want("mods"):
 		_test_mod_plan()
 		await _test_mod_refusal()
+	if _want("avsignal"):
+		await _test_av_signal()
 
 	_finish()
 
@@ -3571,3 +3573,116 @@ func _test_readiness() -> void:
 func _want(name: String) -> bool:
 	return _only.is_empty() or _only == name
 
+
+
+
+# ══ avsignal: a set's picture is worked out from the wiring, on every peer ══════
+# Separated video (2026-12-16) adds no event: a plug's seat travels as EV_RCA_PLUG
+# ({cable, end, cord, dev, port}: the socket by its NAME, ChromaIn among them), and
+# every peer works the signal kind and colour out of the same graph (TvSignal.luma_chroma,
+# AvGraph's cord map through the S-Video to phono adapter). Two rooms in one process: the
+# host's seating, as the wire carries it, replayed into the client's copy through the
+# receiving end's own path (CompositeCable.net_seat_plug), must give the same picture.
+
+const _AV_TV := "res://Scenes/Objects/tv.tscn"
+const _AV_SYSTEM := "res://Scenes/Objects/system.tscn"
+const _AV_LEAD := "res://Scenes/Objects/system_models/wii/wii_svideo_cable.tscn"
+const _AV_ADAPTER := "res://Scenes/Objects/cables/svideo_rca_adapter.tscn"
+
+
+## One peer's room: a 1702-like set (Composite and LUMA/CHROMA), a Wii, the RVL-010 and
+## the S-Video to phono adapter, nothing seated. Returns {tv, wii, lead, adapter}.
+func _av_room(x: float) -> Dictionary:
+	var room := Node3D.new()
+	room.position = Vector3(x, 0, 0)
+	add_child(room)
+	var tv := (load(_AV_TV) as PackedScene).instantiate() as RetroTV
+	var b := Basis(Vector3(1, 0, 0), PI)
+	var luma := Transform3D(b, Vector3(0.06, -0.12, -0.19))
+	tv.input_layout_override = [
+		{"kind": "composite", "at": Transform3D(b, Vector3(0.15, -0.12, -0.19))},
+		{"kind": "luma_chroma", "at": luma, "poses": [luma,
+			Transform3D(b, Vector3(0.03, -0.12, -0.19)), Transform3D(b, Vector3(0.06, -0.15, -0.19)),
+			Transform3D(b, Vector3(0.06, -0.12, -0.14))]}]
+	tv.name = "Tv"
+	tv.freeze = true
+	tv.position = Vector3(0, 1, 0)
+	room.add_child(tv)
+	var wii := (load(_AV_SYSTEM) as PackedScene).instantiate() as RetroSystem
+	wii.name = "Wii"
+	wii.systemid = "wii"
+	wii.freeze = true
+	wii.position = Vector3(1.5, 1, 0)
+	room.add_child(wii)
+	var lead := (load(_AV_LEAD) as PackedScene).instantiate() as CompositeCable
+	lead.name = "Lead"
+	lead.position = Vector3(1.0, 1, -0.6)
+	room.add_child(lead)
+	var adapter := (load(_AV_ADAPTER) as PackedScene).instantiate() as CompositeCable
+	adapter.name = "Adapter"
+	adapter.position = Vector3(0.5, 1, -0.6)
+	room.add_child(adapter)
+	for i in 60:
+		await get_tree().process_frame
+	return {"room": room, "tv": tv, "wii": wii, "lead": lead, "adapter": adapter}
+
+
+## A peer's node standing for `node` of the other room, by its path under the room.
+func _av_twin(node: Node, from: Dictionary, to: Dictionary) -> Node:
+	return (to["room"] as Node).get_node((from["room"] as Node).get_path_to(node))
+
+
+func _test_av_signal() -> void:
+	var host := await _av_room(0.0)
+	var client := await _av_room(20.0)
+	var tv: RetroTV = host["tv"]
+	var lead: CompositeCable = host["lead"]
+	var adapter: CompositeCable = host["adapter"]
+	var multi := (host["wii"] as Node).find_child("AvMultiOut", true, false) as RcaPort
+	multi.pick_up_object(lead.get_node("PlugA0") as RcaPlug)
+	(adapter.call("socket") as RcaPort).pick_up_object(lead.get_node("PlugB0") as RcaPlug)
+	(tv.get_node("AudioLInY") as RcaPort).pick_up_object(lead.get_node("PlugB1") as RcaPlug)
+	(tv.get_node("LumaIn") as RcaPort).pick_up_object(adapter.get_node("PlugB0") as RcaPlug)
+	(tv.get_node("ChromaIn") as RcaPort).pick_up_object(adapter.get_node("PlugB1") as RcaPlug)
+	for i in 40:
+		await get_tree().process_frame
+	# What the wire carries: every seated end, its socket by name on a device.
+	var sent: Array = []
+	for cable: CompositeCable in [lead, adapter]:
+		for seat: Dictionary in cable.seating():
+			if seat["device"] != null:
+				sent.append([cable, int(seat["end"]), int(seat["cord"]), seat["device"], str(seat["port"])])
+	_ok(sent.any(func(r: Array) -> bool: return r[4] == "ChromaIn"),
+		"avsignal/the chroma plug's seat names ChromaIn, as EV_RCA_PLUG carries it")
+	for r: Array in sent:
+		var twin := _av_twin(r[0], host, client) as CompositeCable
+		twin.net_seat_plug(r[1], r[2], _av_twin(r[3], host, client) as Node3D, r[4])
+	for i in 40:
+		await get_tree().process_frame
+	var tv2: RetroTV = client["tv"]
+	for t: RetroTV in [tv, tv2]:
+		t.set_source(RetroTV.Source.LUMA_CHROMA)
+		t.display().refresh_signal()
+	_eq([tv.display().signal_kind(), tv.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL],
+		"avsignal/the host's set draws the Wii through the adapter as S-Video in colour")
+	_eq([tv2.display().signal_kind(), tv2.display().signal_chroma()],
+		[tv.display().signal_kind(), tv.display().signal_chroma()],
+		"avsignal/the client's set, wired by the same events, draws the same")
+	_eq(tv2.panel().host_on(RetroTV.Source.LUMA_CHROMA), client["wii"],
+		"avsignal/and files the client's own Wii on LUMA/CHROMA")
+	# An older peer names the rear Composite 2 (EV_TV_SOURCE "source": 1): it lands on 17.
+	tv2.set_source(RetroTV.Source.COMPOSITE_2)
+	_eq(int(tv2.current_source), RetroTV.Source.LUMA_CHROMA, "avsignal/the old rear's number from an older peer lands on LUMA/CHROMA")
+	# The chroma plug pulled on the host and released on the client the way EV_RCA_UNPLUG does.
+	(tv.get_node("ChromaIn") as RcaPort).drop_object()
+	(_av_twin(adapter, host, client) as CompositeCable).net_release_plug(1, 1)
+	for i in 30:
+		await get_tree().process_frame
+	for t: RetroTV in [tv, tv2]:
+		t.display().refresh_signal()
+	_eq([tv2.display().signal_kind(), tv2.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO],
+		"avsignal/the chroma pulled is black and white on the client")
+	_eq(tv.display().signal_chroma(), tv2.display().signal_chroma(), "avsignal/as it is on the host")
+	(host["room"] as Node).queue_free()
+	(client["room"] as Node).queue_free()
+	await get_tree().process_frame

@@ -26,3 +26,15 @@ func _own_connector() -> String:
 func _ready() -> void:
 	super._ready()
 	channel = RcaPort.Channel.VIDEO
+
+
+## The picture on cord 0, as every S-Video lead's mini-DIN carries it; and its two halves
+## on MultiAvPort's luma and chroma cords, which is what an S-Video to phono adapter
+## splits it into (SvideoRcaAdapter, AvGraph's cord map), so a console's bare S-VIDEO
+## OUT reaches a Commodore 1702's LUMA and CHROMA as the Multi Out's lead does.
+func channel_for(cord: int) -> Channel:
+	if cord == MultiAvPort.CORD_Y:
+		return Channel.VIDEO_Y
+	if cord == MultiAvPort.CORD_C:
+		return Channel.VIDEO_C
+	return channel

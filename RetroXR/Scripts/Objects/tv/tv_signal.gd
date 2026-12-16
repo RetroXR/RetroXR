@@ -24,13 +24,25 @@
 ## so a yellow composite cord in it is a black-and-white picture, and so is a
 ## component lead with its blue and red plugs left out; Pb and Pr crossed swap the
 ## two color-difference signals.
+##
+## And separated video on two phono jacks (luma_chroma, 2026-12-16): the Commodore 1702's
+## rear LUMA and CHROMA, and an adapter's Y and C jacks on a set's S-Video input. The
+## 1701/1702 service manual (PN-314004-01, April 1985, the 1702T schematic and block
+## diagram) settles what reaches the tube: the SIGNAL SELECTOR at REAR sends LUMA into the
+## same luminance amplifier the front VIDEO uses but switches the 3.58 MHz trap OUT (Q251
+## shorts T201), and feeds the chroma decoder (IC301 HA11247, with its colour killer) from
+## the CHROMA jack only. So luma and chroma are S-Video; luma alone is a sharp black and
+## white picture; and a composite cord in LUMA is black and white with the colour
+## subcarrier left in it, the fine dot pattern a trap would have taken out (DOTS).
 class_name TvSignal
 extends RefCounted
 
 enum Kind { COMPOSITE, SVIDEO, COMPONENT, RGB }
 
 ## The int is the shader's crt_chroma (crt_chroma.gdshaderinc): append only.
-enum Chroma { FULL, MONO, SWAPPED }
+## DOTS is MONO with the colour subcarrier left in the luma: composite on a luma path
+## that has no trap (a 1702's rear LUMA).
+enum Chroma { FULL, MONO, SWAPPED, DOTS }
 
 ## What each kind keeps of the player's composite artifacts, by uniform name.
 ## Composite is 1 (the sliders ARE its setting); S-Video loses the notch and keeps
@@ -105,3 +117,39 @@ static func _sent_into(links: Array, jack: RcaPort, host: Node3D) -> int:
 			continue
 		return out.channel_for(int(link.get("cord", 0)))
 	return -1
+
+
+## What separated video on a VIDEO jack draws: [Kind, Chroma], or [] when the wiring says
+## nothing and the input draws as its own kind in full colour.
+##
+## `links` are AvGraph links into the set; `y` the input's VIDEO jack (a 1702's LUMA, an
+## adapter's Y jack); `c` the CHROMA jack beside it, or null on a plain composite jack.
+## Chroma counts only from the machine whose picture is on `y`.
+##
+##   luma on y, that machine's chroma on c          SVIDEO, FULL
+##   luma on y, c empty or another machine's        SVIDEO, MONO  (no trap on the path:
+##                                                   a sharp black and white picture)
+##   composite on y, beside a c                     SVIDEO, DOTS  (the 1702's REAR: no
+##                                                   trap, no decoder on it; see above)
+##   luma on a plain composite jack (no c)          COMPOSITE, MONO (its trap still runs)
+##   anything else, or nothing on y                 []
+static func luma_chroma(links: Array, y: RcaPort, c: RcaPort) -> Array:
+	if y == null:
+		return []
+	var host: Node3D = null
+	var sent := -1
+	for link: Dictionary in links:
+		if link.get("in") == y and link.get("out") is RcaPort:
+			var out := link.get("out") as RcaPort
+			host = out.get_device()
+			sent = out.channel_for(int(link.get("cord", 0)))
+			break
+	if host == null or not RcaPort.is_picture(sent):
+		return []
+	if c == null:
+		return [Kind.COMPOSITE, Chroma.MONO] if sent == RcaPort.Channel.VIDEO_Y else []
+	if sent == RcaPort.Channel.VIDEO:
+		return [Kind.SVIDEO, Chroma.DOTS]
+	if _sent_into(links, c, host) == RcaPort.Channel.VIDEO_C:
+		return [Kind.SVIDEO, Chroma.FULL]
+	return [Kind.SVIDEO, Chroma.MONO]

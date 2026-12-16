@@ -677,6 +677,15 @@ const LEAD_SCENES := {
 	# A 3.5 mm stereo plug to two phono jacks (TrsRcaAdapter): a block of one plug and no cord, as the
 	# modulator is; the phono leads in its jacks are saved under it (AdapterRcaPort.save_owner).
 	"trs_rca_adapter": "res://Scenes/Objects/cables/trs_rca_adapter.tscn",
+	# Commodore's monitor cable, the 8-pin DIN to luma, audio and chroma phonos (link_cords).
+	"c64_lca_cable": "res://Scenes/Objects/cables/c64_lca_cable.tscn",
+	"c128_lca_cable": "res://Scenes/Objects/cables/c128_lca_cable.tscn",
+	# The Y/C adapters: an S-Video lead's mini-DIN into a body, luma and chroma phonos out
+	# (SvideoRcaAdapter, a pass-through; the lead in its socket is saved under it), and a
+	# mini-DIN plug to a body with luma and chroma phono jacks (RcaSvideoAdapter, the leads
+	# in its jacks saved under it, AdapterRcaPort.save_owner).
+	"svideo_rca_adapter": "res://Scenes/Objects/cables/svideo_rca_adapter.tscn",
+	"rca_svideo_adapter": "res://Scenes/Objects/cables/rca_svideo_adapter.tscn",
 	# A SCART plug to three phono jacks (ScartAdapter, Nintendo's SNSP-015): a block of one plug and no cord in a
 	# set's SCART IN; the composite lead in its jacks is saved under it (AdapterRcaPort.save_owner).
 	"scart_adapter": "res://Scenes/Objects/cables/scart_adapter.tscn",

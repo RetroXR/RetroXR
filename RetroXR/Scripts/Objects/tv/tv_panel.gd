@@ -148,7 +148,7 @@ func build_inputs(layout: Array) -> void:
 		var step: Vector3 = entry.get("step", TvInputKinds.STEP)
 		var poses: Array = entry.get("poses", [])
 		var with: Array = entry.get("with", [])
-		_inputs[id] = {"kind": kind, "n": n, "extent": entry.get("extent"),
+		_inputs[id] = {"kind": kind, "n": n, "extent": entry.get("extent"), "osd": str(entry.get("osd", "")),
 			"ports": _build_group(kind, n, entry["at"], step, poses, with)}
 		top = maxi(top, id)
 	_av_ports = []
@@ -160,7 +160,7 @@ func build_inputs(layout: Array) -> void:
 		_snapped_plugs.append(null)
 	var names: PackedStringArray = []
 	for id: int in input_ids():
-		names.append(TvInputKinds.osd_name(id))
+		names.append(osd_name(id))
 	print("[TV] %s: inputs %s" % [_tv.name, ", ".join(names) if not names.is_empty() else "<none>"])
 
 
@@ -196,6 +196,40 @@ func _build_group(kind: String, n: int, at: Transform3D, step: Vector3, poses: A
 			port.transform = TvInputKinds.jack_pose(kind, j, at, step)
 		out.append(port)
 	return out
+
+
+## What SOURCE, the OSD and the menu call an input on this set: its layout entry's `osd`
+## where it gave one (a Commodore 1702's one composite input is plain "COMPOSITE"), else
+## its kind's (TvInputKinds.osd_name).
+func osd_name(id: int) -> String:
+	var said := str((_inputs.get(id, {}) as Dictionary).get("osd", ""))
+	return said if not said.is_empty() else TvInputKinds.osd_name(id)
+
+
+## An input a cabinet's layout has MOVED (2026-12-16): the Commodore 1701 / 1702's rear
+## LUMA / AUDIO was Composite 2 (id 1) and is the LUMA/CHROMA input (17) since the mods'
+## 0.2.0. A save, or a peer on an older build or mod, still names it 1; on a set that has
+## no Composite 2 and does have LUMA/CHROMA, that is the same jacks, so it is read as 17.
+## Anything else is returned as it is. Re-keyed as it is READ, never rewritten.
+func moved_input(id: int) -> int:
+	if id == RetroTV.Source.COMPOSITE_2 and not _inputs.has(id) and _inputs.has(RetroTV.Source.LUMA_CHROMA):
+		print("[TV] %s: input %d (Composite 2, the old rear) is LUMA/CHROMA (%d) on this set" % [
+			_tv.name, id, RetroTV.Source.LUMA_CHROMA])
+		return RetroTV.Source.LUMA_CHROMA
+	return id
+
+
+## The old names of the moved rear's sockets (moved_input): a lead saved in a 1702's
+## CompositePort2 / AudioLIn2 / AudioRIn2 seats again in LumaIn / AudioLInY / AudioRInY.
+const MOVED_SOCKETS := {"CompositePort2": "LumaIn", "AudioLIn2": "AudioLInY", "AudioRIn2": "AudioRInY"}
+
+
+## The socket a saved or sent name means on this set now, or "" when it means nothing
+## new. Asked by a lead whose saved socket is gone (CompositeCable.port_named).
+func moved_socket(socket_name: String) -> String:
+	if not MOVED_SOCKETS.has(socket_name) or moved_input(RetroTV.Source.COMPOSITE_2) == RetroTV.Source.COMPOSITE_2:
+		return ""
+	return str(MOVED_SOCKETS[socket_name])
 
 
 ## The ids of every input this set has, in SOURCE's order.
@@ -500,7 +534,7 @@ func seat_speaker_row(at: Variant) -> void:
 ## and netplay to restore connections). Defaults to Composite 1, which is where a
 ## caller that has no opinion — and every save written before there were four — means.
 func accept_plug_restore(plug: CablePlug, input: int) -> void:
-	var port := video_port(input)
+	var port := video_port(moved_input(input))
 	if port == null:
 		port = _tv.composite_port() as RcaPort
 	print("[RetroTV] accept_plug_restore: plug=%s port=%s" % [plug, port])
@@ -512,7 +546,7 @@ func accept_plug_restore(plug: CablePlug, input: int) -> void:
 ## another player unplugs one; the input defaults to Composite 1 for an event from a
 ## peer that predates there being four.
 func release_input(input: int) -> void:
-	var port := video_port(input)
+	var port := video_port(moved_input(input))
 	if port != null:
 		port.drop_object()
 
@@ -765,7 +799,8 @@ func _reach(dev: Node3D) -> Vector2i:
 		var i := input_of_port(in_port)
 		if i < 0:
 			continue
-		if in_port.channel == RcaPort.Channel.VIDEO:
+		# A VIDEO jack, or a LUMA jack (a 1702's rear): a picture's way in.
+		if RcaPort.is_picture(in_port.channel):
 			return Vector2i(i, 1)
 		if audio_match < 0:
 			audio_match = i
@@ -784,6 +819,37 @@ func input_of_port(port: RcaPort) -> int:
 				return i
 		port = (port.call("host_socket") as RcaPort) if port.has_method("host_socket") else null
 	return -1
+
+
+## The VIDEO or LUMA jack a picture arrives on for `input`, for TvSignal.luma_chroma: the
+## input's own (a 1702's LUMA), or the Y jack of an adapter seated in one of its sockets
+## (the phono to S-Video adapter), whichever a cord is in; the input's own when none is.
+func luma_jack(input: int, links: Array) -> RcaPort:
+	for link: Dictionary in links:
+		var in_port := link.get("in") as RcaPort
+		if in_port == null or not RcaPort.is_picture(in_port.channel):
+			continue
+		if input_of_port(in_port) == input:
+			return in_port
+	return video_port(input)
+
+
+## The CHROMA jack beside a LUMA jack, or null: the input's own (the LUMA/CHROMA kind)
+## when `y` is one of the input's, else a sibling on the adapter `y` is on.
+func chroma_jack_beside(y: RcaPort) -> RcaPort:
+	if y == null:
+		return null
+	var group: Array = []
+	for ports: Array in _av_ports:
+		if ports.has(y):
+			group = ports
+			break
+	if group.is_empty() and y.has_method("host_socket") and y.get_parent() != null:
+		group = y.get_parent().get_children()
+	for port: Variant in group:
+		if port is RcaPort and (port as RcaPort).channel == RcaPort.Channel.VIDEO_C:
+			return port as RcaPort
+	return null
 
 
 ## Called when a cable plug leaves one of the video sockets.
@@ -863,6 +929,10 @@ func miswired(input: int) -> PackedStringArray:
 		var jack := in_port.channel_for(cord)
 		if sent == jack:
 			continue
+		# Luma and composite are each a picture in the other's jack: luma in a composite
+		# VIDEO is black and white, composite in a 1702's LUMA too (TvSignal.luma_chroma).
+		if RcaPort.is_picture(sent) and RcaPort.is_picture(jack):
+			continue
 		# A mono machine's one audio cord carries all its sound, which plays in
 		# whichever audio jack it is in; that is not a crossed pair.
 		if _is_audio(sent) and _is_audio(jack) and not _stereo_source(from.get_device()):
@@ -886,6 +956,11 @@ static func _stereo_source(dev: Node3D) -> bool:
 
 ## A channel as the legend under a jack names it: VIDEO, L, R, C, SL …
 static func channel_word(channel: int) -> String:
+	# Separated video as the 1702's panel and an S-Video adapter name it.
+	if channel == RcaPort.Channel.VIDEO_Y:
+		return "Y"
+	if channel == RcaPort.Channel.VIDEO_C:
+		return "C"
 	var key: String = RcaPort.Channel.keys()[channel]
 	return key.trim_prefix("AUDIO_")
 

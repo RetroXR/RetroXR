@@ -62,6 +62,9 @@ const LABELS := {
 	# though the DB-23 is the disk drive's shell: another pinout, and the drive's lead
 	# must never seat in RGB.
 	"amiga_rgb_plug": "an Amiga RGB plug (DB-23)",
+	# The bodies of the two Y/C adapters: what a hand holds, fitting no socket.
+	"svideo_rca_adapter_body": "an S-Video to phono adapter",
+	"rca_svideo_adapter_body": "a phono to S-Video adapter",
 	"cbm1080_rgb_plug": "an Amiga 1080 RGB plug (DE-9)",
 	"cbm1084_rgb_plug": "a 1084 RGB plug (6-pin DIN)",
 	"coax_plug": "an F-type coax plug",
@@ -366,20 +369,38 @@ const GAME_LEADS := {
 ## working on the Wii U, which kept the socket). And an RGB SCART lead (Europe's
 ## best picture) off every Multi Out the game knows: Nintendo's, the Wii's, a PS2's, the
 ## Dreamcast's and the Genesis Model 2's (each console's own PAL RGB SCART lead).
+## The two Y/C adapters (2026-12-16): an S-Video lead's mini-DIN to a luma and a chroma
+## phono plug (a 1702's rear), and two phono jacks to a mini-DIN plug (a Commodore monitor
+## cable into any set's S-VIDEO IN). Spawn tokens; the S-Video to phono one is offered on
+## every card that offers an S-Video lead.
+const PHONO_FROM_SVIDEO := "svideo_rca_adapter"
+const SVIDEO_FROM_PHONO := "rca_svideo_adapter"
+
 const BETTER_LEADS := {
 	"n64_av_plug": [{"spawn": "n64_svideo_cable", "label": "S-Video Cable"},
+		{"spawn": PHONO_FROM_SVIDEO, "label": "S-Video to Phono Adapter"},
 		{"spawn": "n64_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "n64_jp21_cable", "label": "RGB21 Cable (Japan)"}],
 	"wii_av_plug": [{"spawn": "wii_svideo_cable", "label": "S-Video Cable (RVL-010)"},
+		{"spawn": PHONO_FROM_SVIDEO, "label": "S-Video to Phono Adapter"},
 		{"spawn": "wii_component_cable", "label": "Component Cable"},
 		{"spawn": "wii_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "wii_dterminal_cable", "label": "D-Terminal Cable (Japan)"}],
 	"ps2_av_multi": [{"spawn": "ps2_svideo_cable", "label": "S-Video Cable"},
+		{"spawn": PHONO_FROM_SVIDEO, "label": "S-Video to Phono Adapter"},
 		{"spawn": "ps2_component_cable", "label": "Component Cable"},
 		{"spawn": "ps2_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "ps2_jp21_cable", "label": "RGB21 Cable (Japan)"},
 		{"spawn": "ps2_dterminal_cable", "label": "D-Terminal Cable (Japan)"}],
 	"dc_av_plug": [{"spawn": "dc_scart_cable", "label": "RGB SCART Cable"}],
+	# Commodore's monitor cable (2026-12-16): the 8-pin DIN's luma, chroma and audio on a
+	# yellow, a red and a white phono, for a 1701 / 1702's rear LUMA, CHROMA and AUDIO; and
+	# the adapter that takes its yellow and red into any set's S-VIDEO IN. The VIC-20's
+	# 5-pin carries no chroma, so its card is offered neither.
+	"c64_av_plug": [{"spawn": "c64_lca_cable", "label": "Monitor Cable (Luma/Chroma/Audio)"},
+		{"spawn": SVIDEO_FROM_PHONO, "label": "Phono to S-Video Adapter"}],
+	"c128_av_plug": [{"spawn": "c128_lca_cable", "label": "Monitor Cable (Luma/Chroma/Audio)"},
+		{"spawn": SVIDEO_FROM_PHONO, "label": "Phono to S-Video Adapter"}],
 	"genesis_av_plug": [{"spawn": "genesis_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "genesis_jp21_cable", "label": "RGB21 Cable (Japan)"}],
 }

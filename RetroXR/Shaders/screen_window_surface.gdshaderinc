@@ -42,7 +42,7 @@ void fragment() {
 	}
 
 	#endif
-	col = crt_chroma_apply(col);
+	col = crt_chroma_apply_at(col, wrect_uv, float(textureSize(source_tex, 0).y));
 
 	if (osd_enabled) {
 		vec4 osd = texture(osd_tex, wuv);

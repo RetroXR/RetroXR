@@ -1,0 +1,198 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/svideo_rca_adapter.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/cables/rca_plug_yellow.res" id="3_rcaplug"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/svideo_port.tscn" id="6_svport"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="7_rcaport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/yc_split_port.gd" id="8_through"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_plugfit2"]
+size = Vector3(0.0144, 0.0144, 0.054)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_pointer"]
+radius = 0.032
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.07, 0.07, 0.075, 1)
+roughness = 0.55
+
+; The moulded body round the socket: a black barrel 18 across and 30 long behind its
+; face, tapering into a strain relief. Primitives, sizes estimated from retail
+; adapters of this kind (none measured).
+[sub_resource type="CylinderMesh" id="CylMesh_body"]
+material = SubResource("Mat_body")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.03
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="CylMesh_relief"]
+material = SubResource("Mat_body")
+top_radius = 0.0045
+bottom_radius = 0.0035
+height = 0.014
+radial_segments = 16
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.018, 0.018, 0.044)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bodypointer"]
+radius = 0.026
+
+; ── S-Video to 2 phono adapter (svideo_rca_adapter) ─────────────────────────────
+;
+; A female 4-pin mini-DIN in a moulded body, a short cord, a yellow LUMA (Y) and a red
+; CHROMA (C) phono plug: any S-Video lead's mini-DIN into the body, the two plugs into a
+; Commodore 1702's rear LUMA and CHROMA. SvideoRcaAdapter: a pass-through with a cord map
+; (AvGraph). End A is the BODY (PlugA0, a plug no socket takes, shared by both cords); the
+; cords leave from its hidden ThroughOut. End B is the two phonos.
+[node name="SvideoRcaAdapter" type="Node3D"]
+script = ExtResource("1_script")
+cord_colors = PackedColorArray(0.95, 0.74, 0.02, 1, 0.72, 0.08, 0.08, 1)
+wire_color = Color(0.05, 0.05, 0.055, 1.0)
+
+; -- End A: the body. Turned about Y so the cord trails toward the plugs; the socket's
+; mouth is the body's front face (z 0, +Z out), where a seated mini-DIN's nose stops.
+[node name="PlugA0" type="RigidBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.06)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.03
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "svideo_rca_adapter_body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
+shape = SubResource("BoxShape3D_body")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0162)
+mesh = SubResource("CylMesh_body")
+
+[node name="PlugRelief" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0382)
+mesh = SubResource("CylMesh_relief")
+
+[node name="CordExit" type="Marker3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.045)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
+shape = SubResource("SphereShape3D_bodypointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugA0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+; The socket: the set's S-Video socket scene, IN, key (+Y) up, its mouth on the face.
+[node name="SvideoIn" parent="PlugA0" instance=ExtResource("6_svport")]
+direction = 1
+
+; What the two cords send (YcSplitPort): hidden, takes nothing.
+[node name="ThroughOut" parent="PlugA0" instance=ExtResource("7_rcaport")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.03)
+script = ExtResource("8_through")
+direction = 0
+show_jack = false
+
+; -- End B: luma (yellow, cord 0) and chroma (red, cord 1). Unturned: their cords
+; trail -Z, back toward the body.
+[node name="PlugB0" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.008, 0, 0.12)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.05
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.013)
+shape = SubResource("BoxShape3D_plugfit2")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugB0"]
+mesh = ExtResource("3_rcaplug")
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.013)
+shape = SubResource("SphereShape3D_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="PlugB1" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0, 0.12)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.05
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.013)
+shape = SubResource("BoxShape3D_plugfit2")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugB1"]
+mesh = ExtResource("3_rcaplug")
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB1"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB1/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.013)
+shape = SubResource("SphereShape3D_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB1"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB1" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+; About 200 mm of 4 mm black cord, shared at the body, a tail to each plug.
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 10
+segment_length = 0.02
+constraint_iterations = 8
+bend_stiffness = 0.2
+tube_radius = 0.0018
+tube_sides = 6
+smoothing = 2
+surface_collision_mask = 7
+collision_radius = 0.003
+self_collision = false
+end_align_stiffness = 0.7
+end_stiffness = 0.45
+end_stiff_segments = 2
+fray_segments_start = 3
+fray_segments_end = 3
+fray_taper_segments = 2

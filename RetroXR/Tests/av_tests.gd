@@ -177,6 +177,18 @@ func _run() -> void:
 		["routing/an RGB21 lead is its own connector, filed on RGB21 as RGB with its sound", _r_jp21],
 		["routing/a tower on DVI and on DisplayPort: picture, and sound on DisplayPort only", _r_dvi_displayport],
 		["keys/a keyed plug seats the right way up in its socket", _k_keyed_plugs],
+		["keys/an S-Video lead seats key up in the S-Video to phono adapter's socket", _k_adapter_socket],
+		["ychroma/a C64 on its monitor cable into a 1702's rear is S-Video in colour", _y_c64_rear],
+		["ychroma/the red plug pulled is black and white, still on LUMA/CHROMA", _y_c64_luma_only],
+		["ychroma/the monitor cable's yellow in the front VIDEO is composite, black and white", _y_luma_front],
+		["ychroma/chroma from another machine does not colour the picture", _y_other_chroma],
+		["ychroma/composite into LUMA is black and white with the subcarrier's dots", _y_composite_luma],
+		["ychroma/a Wii's S-Video lead through the S-Video to phono adapter is S-Video on the rear", _y_wii_adapter],
+		["ychroma/a C64 through the phono to S-Video adapter is S-Video on the stock set", _y_c64_svideo_adapter],
+		["ychroma/a red plug in LUMA and the yellow in CHROMA are named crossed", _y_miswired],
+		["ychroma/the monitor cable is three plugs, offered on the C64 and C128 cards, not the VIC-20's", _y_cards],
+		["ychroma/a 1702 rear with the monitor cable in it survives a save and a load", _y_round_trip],
+		["ychroma/a save from when the rear was Composite 2 loads onto LUMA/CHROMA", _y_old_save],
 		["display/the Commodore monitors' RGB inputs: theirs alone, drawn as RGB", _d_commodore_rgb],
 		["routing/DVI, HDMI and DisplayPort variants: what fits what, and where it lands", _r_variants],
 		["routing/USB leads: each end fits its own socket only, and seats right way up", _r_usb],
@@ -324,6 +336,7 @@ func _run() -> void:
 		elif not _failed_cases.has(name):
 			print("[av] PASS  %s" % name)
 
+	RetroTV.drop_mod_shells("av_tests")
 	print("[av] %d case(s) failed" % _failed_cases.size())
 	_finish()
 
@@ -1258,6 +1271,8 @@ func _k_keyed_plugs() -> void:
 		["res://Scenes/Objects/cables/scart_adapter.tscn", "PlugA0", "ScartIn", "ScartSocket"],
 		["res://Scenes/Objects/system_models/wii/wii_dterminal_cable.tscn", "PlugB0", "DTerminalIn", "DterminalSocket"],
 		["res://Scenes/Objects/cables/balun_75_300.tscn", "PlugA0", "RfTwinLeadIn", "TwinleadTerminals"],
+		# The phono to S-Video adapter's mini-DIN (2026-12-16).
+		["res://Scenes/Objects/cables/rca_svideo_adapter.tscn", "PlugA0", "SvideoIn", "SvideoSocket"],
 	]
 	for row: Array in rows:
 		var lead := (load(row[0]) as PackedScene).instantiate() as Node3D
@@ -1764,7 +1779,10 @@ func _r_multi_out_keying() -> void:
 		# Cords 3 and 4 are a component lead's Pb and Pr (MultiAvPort.CORD_CHANNELS).
 		_check_eq(port.channel_for(3), RcaPort.Channel.VIDEO_PB, "cord 3 is Pb")
 		_check_eq(port.channel_for(4), RcaPort.Channel.VIDEO_PR, "cord 4 is Pr")
-		_check_eq(port.channel_for(5), RcaPort.Channel.VIDEO, "out of range is the picture")
+		# Cords 5 and 6 are luma and chroma (Commodore's monitor cable, the Y/C adapter).
+		_check_eq(port.channel_for(5), RcaPort.Channel.VIDEO_Y, "cord 5 is luma")
+		_check_eq(port.channel_for(6), RcaPort.Channel.VIDEO_C, "cord 6 is chroma")
+		_check_eq(port.channel_for(7), RcaPort.Channel.VIDEO, "out of range is the picture")
 		_check_eq(port.channel_for(-1), RcaPort.Channel.VIDEO, "and so is below range")
 	wii_port.free()
 
@@ -2597,6 +2615,12 @@ func _w_channel_values() -> void:
 	_check_eq(int(RcaPort.Channel.AUDIO_L), 1, "AUDIO_L is 1")
 	_check_eq(int(RcaPort.Channel.AUDIO_R), 2, "AUDIO_R is 2")
 	_check_eq(int(RcaPort.Channel.AUDIO_STEREO), 3, "AUDIO_STEREO is 3")
+	_check_eq(int(RcaPort.Channel.VIDEO_PB), 9, "VIDEO_PB is 9")
+	_check_eq(int(RcaPort.Channel.VIDEO_PR), 10, "VIDEO_PR is 10")
+	# Separated video (2026-12-16): appended, on disk and on the wire.
+	_check_eq(int(RcaPort.Channel.VIDEO_Y), 11, "VIDEO_Y is 11")
+	_check_eq(int(RcaPort.Channel.VIDEO_C), 12, "VIDEO_C is 12")
+	_check_eq(int(TvSignal.Chroma.DOTS), 3, "the shader's DOTS is 3")
 
 
 ## Every legend plate on the stock set, as a rect in the panel plane, must stand
@@ -5431,3 +5455,325 @@ func _r_console_svideo_out() -> void:
 	_check_eq(_which_input(tv, sys), RetroTV.Source.SVIDEO, "the set files the console on its S-Video input")
 	_ok(sys.connected_tv == tv, "and the console feeds that set")
 	SystemModelRegistry.drop_mod("test.av")
+
+
+# ── ychroma/: separated video on phono jacks (2026-12-16) ─────────────────────
+#
+# A Commodore 1702's rear: the LUMA/CHROMA input (TvInputKinds "luma_chroma", id 17; it
+# was Composite 2 before), the C64 / C128's three-plug monitor cable (link_cords 5, 1, 6),
+# and the two Y/C adapters. What the picture is follows the wiring (TvSignal.luma_chroma):
+# the 1701/1702 service manual puts REAR's LUMA on the luma amplifier with the 3.58 MHz
+# trap switched out and the chroma decoder on CHROMA alone.
+
+const YC_SHELL_ID := "test.av:ychroma"
+const YC_SHELL := "res://Tests/fixtures/ychroma_shell.tscn"
+const C64_LCA_CABLE := preload("res://Scenes/Objects/cables/c64_lca_cable.tscn")
+const C64_AV_CABLE := preload("res://Scenes/Objects/cables/c64_av_cable.tscn")
+const SVIDEO_RCA_ADAPTER := preload("res://Scenes/Objects/cables/svideo_rca_adapter.tscn")
+const RCA_SVIDEO_ADAPTER := preload("res://Scenes/Objects/cables/rca_svideo_adapter.tscn")
+const REAR := 17         # LUMA/CHROMA, the 1702's rear (RetroTV.Source.LUMA_CHROMA)
+
+
+## A set wearing the 1702's inputs (Tests/fixtures/ychroma_shell).
+func _yc_tv() -> RetroTV:
+	if RetroTV._mod_shell_path(YC_SHELL_ID).is_empty():
+		_check_eq(RetroTV.register_mod_shell(YC_SHELL_ID, YC_SHELL, "Y/C test", "av_tests"), "",
+			"the 1702-like fixture registers")
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.tv_model = YC_SHELL_ID
+	tv.freeze = true
+	tv.position = Vector3(_spawned.size() * 3.0, 1, 0)
+	add_child(tv)
+	tv.add_to_group("spawned")
+	_spawned.append(tv)
+	await _wait(30)
+	return tv
+
+
+## A machine with the Commodore 8-pin A/V DIN: the stand-in box's Multi Out re-keyed to
+## c64_av_plug, as _genesis1 re-keys one. The subject is the lead and the set (a
+## MultiAvPort's cords 5 and 6), not the 64's model, which c64_wedge_tests holds; and it
+## keeps these cases off a model another change may have open.
+func _c64() -> RetroSystem:
+	var sys := await _wii()
+	var multi := sys.find_child("AvMultiOut", true, false) as RcaPort
+	if multi != null:
+		multi.connector = "c64_av_plug"
+		multi.snap_require = "c64_av_plug"
+	return sys
+
+
+## The rear's jacks a lead uses: LUMA, AUDIO, CHROMA (the monitor cable's cord order).
+func _rear(tv: RetroTV) -> Array:
+	return [tv.get_node_or_null("LumaIn"), tv.get_node_or_null("AudioLInY"),
+		tv.get_node_or_null("ChromaIn")]
+
+
+func _signal(tv: RetroTV, input: int) -> Array:
+	tv.set_source(input)
+	tv.display().refresh_signal()
+	return [tv.display().signal_kind(), tv.display().signal_chroma()]
+
+
+func _k_adapter_socket() -> void:
+	var adapter := await _spawn_lead(SVIDEO_RCA_ADAPTER, Vector3(-2.0, 1.0, 0.5)) as SvideoRcaAdapter
+	var lead := await _spawn_lead(SVIDEO_CABLE, Vector3(-2.5, 1.0, 0.5))
+	var zone := adapter.socket()
+	var plug := lead.get_node("PlugB0") as RcaPlug
+	zone.pick_up_object(plug)
+	await _wait(6)
+	var socket := zone.find_child("SvideoSocket", true, false) as Node3D
+	_ok(zone.picked_up_object == plug and socket != null, "the adapter's socket takes an S-Video lead's mini-DIN")
+	if socket == null:
+		return
+	_ok(plug.global_basis.y.normalized().dot(socket.global_basis.y.normalized()) > 0.99,
+		"its key up with the socket's")
+	_ok(plug.global_basis.z.normalized().dot(-socket.global_basis.z.normalized()) > 0.99,
+		"pointing into it")
+
+
+func _y_c64_rear() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	_ok(rear[0] is RcaPort and (rear[0] as RcaPort).channel == RcaPort.Channel.VIDEO_Y
+			and rear[2] is RcaPort and (rear[2] as RcaPort).channel == RcaPort.Channel.VIDEO_C
+			and (rear[2] as RcaPort).direction == RcaPort.Direction.IN,
+		"the rear is a LUMA and a CHROMA jack, inputs carrying luma and chroma")
+	_check_eq(Array(tv.panel().input_ids()), [0, REAR], "the set's inputs are Composite and LUMA/CHROMA")
+	_check_eq([tv.source_name(0), tv.source_name(REAR)], ["COMPOSITE", "LUMA/CHROMA"],
+		"called COMPOSITE and LUMA/CHROMA on the OSD and the menu")
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, [rear[0], rear[1], rear[2]])
+	_check_eq(_which_input(tv, sys), REAR, "the C64 is filed on LUMA/CHROMA")
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "as S-Video, in colour")
+	_check_eq(tv.panel().selected_system(), sys, "and the set shows it")
+	_ok(AvSource.resolve(sys, false).video_sinks.has(tv), "the luma is a picture reaching the set")
+	_check_eq(Array(tv.panel().miswired(REAR)), [], "a cable wired as the manual says is not crossed")
+	var route: Dictionary = sys.audio_speakers()
+	_check_eq(route.get("left"), 0, "its sound is on the set's speaker")
+
+
+func _y_c64_luma_only() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _c64()
+	var lead := await _multi_lead(C64_LCA_CABLE, sys, [rear[0], rear[1], rear[2]])
+	await _unplug(lead.get_node("PlugB2") as RcaPlug)
+	await _wait(20)
+	_check_eq(_which_input(tv, sys), REAR, "still filed on LUMA/CHROMA")
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO],
+		"luma alone: a sharp black and white picture")
+	var glass: ShaderMaterial = tv.display()._dark_material
+	_check_eq(int(glass.get_shader_parameter("crt_chroma")), int(TvSignal.Chroma.MONO),
+		"and the display materials carry it")
+	# And back in: colour again.
+	(rear[2] as RcaPort).pick_up_object(lead.get_node("PlugB2") as RcaPlug)
+	await _wait(30)
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "the red plug back is colour")
+
+
+func _y_luma_front() -> void:
+	var tv := await _yc_tv()
+	var sys := await _c64()
+	var front := _input_ports(tv, RetroTV.Source.COMPOSITE_1)
+	await _multi_lead(C64_LCA_CABLE, sys, [front[0], front[1], null])
+	_check_eq(_which_input(tv, sys), RetroTV.Source.COMPOSITE_1, "the yellow in the front VIDEO files it on Composite 1")
+	_check_eq(_signal(tv, RetroTV.Source.COMPOSITE_1), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO],
+		"luma through the front's composite decoder is black and white")
+	_check_eq(tv.panel().selected_system(), sys, "but a picture")
+
+
+func _y_other_chroma() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var a := await _c64()
+	var b := await _c64()
+	await _multi_lead(C64_LCA_CABLE, a, [rear[0], rear[1], null])
+	await _multi_lead(C64_LCA_CABLE, b, [null, null, rear[2]])
+	_check_eq(_which_input(tv, a), REAR, "the machine on LUMA has the input")
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO],
+		"another machine's chroma does not colour it")
+
+
+func _y_composite_luma() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _c64()
+	var lead := await _multi_lead(C64_AV_CABLE, sys, [rear[0], rear[1]])
+	_check_eq(_which_input(tv, sys), REAR, "the composite lead's yellow in LUMA is allowed, on LUMA/CHROMA")
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.DOTS],
+		"black and white, the subcarrier left in (no trap, no decoder on the rear)")
+	_check_eq(tv.panel().selected_system(), sys, "a picture all the same")
+	# The control: the same lead in the front is the composite it is.
+	await _unplug(lead.get_node("PlugB0") as RcaPlug)
+	await _unplug(lead.get_node("PlugB1") as RcaPlug)
+	var front := _input_ports(tv, RetroTV.Source.COMPOSITE_1)
+	front[0].pick_up_object(lead.get_node("PlugB0") as RcaPlug)
+	await _wait(30)
+	_check_eq(_signal(tv, RetroTV.Source.COMPOSITE_1), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.FULL],
+		"the front VIDEO decodes it in colour")
+
+
+func _y_wii_adapter() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _wii()
+	var adapter := await _spawn_lead(SVIDEO_RCA_ADAPTER, sys.position + Vector3(0.3, 0.3, -0.4)) as SvideoRcaAdapter
+	_check_eq(adapter.cord_count(), 2, "the adapter is two cords out of one body")
+	(rear[0] as RcaPort).pick_up_object(adapter.get_node("PlugB0") as RcaPlug)
+	await _wait(6)
+	(rear[2] as RcaPort).pick_up_object(adapter.get_node("PlugB1") as RcaPlug)
+	await _wait(20)
+	_ok(_which_input(tv, sys) < 0, "with no lead in its socket the Wii is on no input")
+	# The RVL-010: Multi Out, its mini-DIN into the adapter, L into the rear AUDIO.
+	await _multi_lead(WII_SVIDEO_CABLE, sys, [adapter.socket(), rear[1], null])
+	_check_eq(_which_input(tv, sys), REAR, "through the adapter, the Wii is on LUMA/CHROMA")
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "as S-Video, in colour")
+	_ok(AvSource.resolve(sys, true).video_sinks.has(tv), "the Wii resolves the set as its screen")
+	_check_eq(Array(tv.panel().miswired(REAR)), [], "and nothing is called crossed")
+	# The control: the adapter's C plug out is luma alone.
+	await _unplug(adapter.get_node("PlugB1") as RcaPlug)
+	await _wait(20)
+	_check_eq(_signal(tv, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO], "its chroma plug pulled: black and white")
+	# The lead out of the socket takes the Wii off.
+	await _unplug(adapter.socket().picked_up_object as RcaPlug)
+	await _wait(30)
+	_ok(_which_input(tv, sys) != REAR or not AvSource.resolve(sys, true).video_sinks.has(tv),
+		"the lead out of the adapter, the Wii's picture leaves the set")
+
+
+func _y_c64_svideo_adapter() -> void:
+	var tv := _tv()
+	var sys := await _c64()
+	var adapter := await _spawn_lead(RCA_SVIDEO_ADAPTER, sys.position + Vector3(0.3, 0.3, -0.4)) as RcaSvideoAdapter
+	tv.svideo_port().pick_up_object(adapter.get_node("PlugA0") as RcaPlug)
+	await _wait(10)
+	var jacks := adapter.jacks()
+	_check_eq(jacks.size(), 2, "the adapter has a Y and a C jack")
+	if jacks.size() != 2:
+		return
+	_check_eq(jacks[0].get_device(), tv, "they belong to the set")
+	_check_eq(tv.panel().input_of_port(jacks[0]), RetroTV.Source.SVIDEO, "on its S-Video input")
+	var lr := tv.audio_ports(RetroTV.Source.SVIDEO)
+	var lead := await _multi_lead(C64_LCA_CABLE, sys, [jacks[0], lr[0], jacks[1]])
+	_check_eq(_which_input(tv, sys), RetroTV.Source.SVIDEO, "the C64 is filed on S-Video")
+	_check_eq(_signal(tv, RetroTV.Source.SVIDEO), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "in colour")
+	_check_eq(sys.audio_speakers().get("left"), 0, "its sound in the set's L jack")
+	await _unplug(lead.get_node("PlugB2") as RcaPlug)
+	await _wait(20)
+	_check_eq(_signal(tv, RetroTV.Source.SVIDEO), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO],
+		"luma alone: black and white")
+
+
+func _y_miswired() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, [rear[2], rear[1], rear[0]])
+	var said := Array(tv.panel().miswired(REAR))
+	_ok(said.has("C in Y") and said.has("Y in C"), "red in LUMA and yellow in CHROMA are named (%s)" % [said])
+	_ok(not AvSource.resolve(sys, false).video_sinks.has(tv), "and chroma in LUMA is no picture")
+
+
+func _y_cards() -> void:
+	var lead := C64_LCA_CABLE.instantiate() as CompositeCable
+	add_child(lead)
+	_spawned.append(lead)
+	await _wait(4)
+	_check_eq(lead.cord_count(), 3, "the monitor cable is three cords")
+	_check_eq([lead.link_cord(0), lead.link_cord(1), lead.link_cord(2)], [5, 1, 6],
+		"yellow luma, white sound, red chroma off the DIN")
+	for sid: String in ["c64", "commodore_c128"]:
+		var card: Array = SpawnCatalog.items_for(sid).map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+		_ok(card.has("c64_lca_cable" if sid == "c64" else "c128_lca_cable") and card.has(Connectors.SVIDEO_FROM_PHONO),
+			"the %s card offers the monitor cable and the phono to S-Video adapter" % sid)
+	var vic: Array = SpawnCatalog.items_for("vic20").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(not vic.has("c64_lca_cable") and not vic.has(Connectors.SVIDEO_FROM_PHONO), "the VIC-20's has neither: no chroma")
+	var wii: Array = SpawnCatalog.items_for("wii").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(wii.has(Connectors.PHONO_FROM_SVIDEO), "a card with an S-Video lead offers the S-Video to phono adapter")
+	for token: String in ["c64_lca_cable", "c128_lca_cable", "svideo_rca_adapter", "rca_svideo_adapter"]:
+		_ok(ScenePersistence.LEAD_SCENES.has(token), "%s is a saved lead" % token)
+
+
+func _y_round_trip() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, [rear[0], rear[1], rear[2]])
+	tv.set_source(REAR)
+	var persistence := ScenePersistence.new()
+	var objects: Array = persistence._collect_objects(self)
+	_check_eq(ScenePersistence._objects_validation_error(objects), "", "the save validates")
+	var ports: Array = []
+	for o: Dictionary in objects:
+		for plug: Variant in o.get("plugs", []):
+			if plug is Dictionary:
+				ports.append(str((plug as Dictionary).get("port", "")))
+	_ok(ports.has("ChromaIn") and ports.has("LumaIn") and ports.has("AudioLInY"),
+		"the cable's ends are saved in LUMA, AUDIO and CHROMA by name (%s)" % [ports])
+	await _teardown()
+	await _wait(10)
+	var spawned: Dictionary = persistence.instantiate_objects(self, objects)
+	var tv2: RetroTV = null
+	var sys2: RetroSystem = null
+	for node: Variant in spawned.values():
+		_spawned.append(node)
+		if node is RetroTV:
+			tv2 = node
+		elif node is RetroSystem:
+			sys2 = node
+		for b: Node in (node as Node).find_children("*", "RigidBody3D", true, false) + [node]:
+			if b is RigidBody3D:
+				(b as RigidBody3D).freeze = true
+	_ok(tv2 != null and sys2 != null, "the set and the C64 come back")
+	if tv2 == null or sys2 == null:
+		return
+	await _wait(90)
+	_check_eq(_which_input(tv2, sys2), REAR, "the C64 is back on LUMA/CHROMA")
+	var chroma := tv2.get_node_or_null("ChromaIn") as RcaPort
+	_ok(chroma != null and chroma.picked_up_object != null, "with its red plug back in CHROMA")
+	_check_eq(_signal(tv2, REAR), [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "and the picture S-Video again")
+
+
+## A room saved before the rear was its own input: the lead's ends in CompositePort2 and
+## AudioLIn2, the set on input 1 (Composite 2). Read on a set whose rear is LUMA/CHROMA,
+## the plugs seat in LumaIn / AudioLInY and the set comes up on 17 (TvPanel.moved_input,
+## moved_socket): re-keyed as it loads, nothing rewritten. Made from a save of today's
+## room by writing the old names back into it, which is exactly the old format.
+func _y_old_save() -> void:
+	var tv := await _yc_tv()
+	var rear := _rear(tv)
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, [rear[0], rear[1], null])
+	tv.set_source(REAR)
+	var objects: Array = ScenePersistence.new()._collect_objects(self)
+	var text := JSON.stringify(objects)
+	var old := text.replace('"LumaIn"', '"CompositePort2"').replace('"AudioLInY"', '"AudioLIn2"') \
+		.replace('"source":%d' % REAR, '"source":%d' % RetroTV.Source.COMPOSITE_2)
+	_ok(not old.contains("LumaIn") and old.contains('"source":%d' % RetroTV.Source.COMPOSITE_2),
+		"the save is written back in the old names and the old input number")
+	var old_objects: Array = JSON.parse_string(old)
+	await _teardown()
+	await _wait(10)
+	var spawned: Dictionary = ScenePersistence.new().instantiate_objects(self, old_objects)
+	var tv2: RetroTV = null
+	var sys2: RetroSystem = null
+	for node: Variant in spawned.values():
+		_spawned.append(node)
+		if node is RetroTV:
+			tv2 = node
+		elif node is RetroSystem:
+			sys2 = node
+		for b: Node in (node as Node).find_children("*", "RigidBody3D", true, false) + [node]:
+			if b is RigidBody3D:
+				(b as RigidBody3D).freeze = true
+	_ok(tv2 != null and sys2 != null, "the old room's set and machine come back")
+	if tv2 == null or sys2 == null:
+		return
+	await _wait(90)
+	var luma := tv2.get_node_or_null("LumaIn") as RcaPort
+	_ok(luma != null and luma.picked_up_object != null, "the yellow saved in CompositePort2 is in LUMA")
+	_check_eq(_which_input(tv2, sys2), REAR, "the machine is on LUMA/CHROMA")
+	_check_eq(int(tv2.current_source), REAR, "and the set, saved on Composite 2, is on LUMA/CHROMA")
+	tv2.set_source(RetroTV.Source.COMPOSITE_2)
+	_check_eq(int(tv2.current_source), REAR, "a peer naming the old rear (an older build) lands there too")

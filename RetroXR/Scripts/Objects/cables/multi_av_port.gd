@@ -40,13 +40,24 @@ extends RcaPort
 ## three-cord composite or S-Video lead reads exactly as it did. The lead is what says
 ## which cords it has: the same socket (a Wii's, a PlayStation 2's) gives composite,
 ## S-Video or component, as Nintendo's and Sony's own leads did.
+##
+## Cords 5 and 6 are separated video, luma and chroma (2026-12-16, APPENDED): the
+## Commodore 64 / 128's monitor cable takes them off the 8-pin DIN's pins 1 and 6
+## (CompositeCable.link_cords names which plug is which cord), and the S-Video to phono
+## adapter splits a mini-DIN lead's picture into them (SvideoRcaAdapter's cord map).
 const CORD_CHANNELS := [
 	RcaPort.Channel.VIDEO,
 	RcaPort.Channel.AUDIO_L,
 	RcaPort.Channel.AUDIO_R,
 	RcaPort.Channel.VIDEO_PB,
 	RcaPort.Channel.VIDEO_PR,
+	RcaPort.Channel.VIDEO_Y,
+	RcaPort.Channel.VIDEO_C,
 ]
+
+## The cords luma and chroma travel on, in every socket that sends separated video.
+const CORD_Y := 5
+const CORD_C := 6
 
 
 ## Out of range falls back to VIDEO rather than erroring: a lead with more cords than

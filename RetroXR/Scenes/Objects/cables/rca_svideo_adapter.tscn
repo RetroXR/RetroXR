@@ -1,0 +1,153 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_svideo_adapter.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/svideo_plug/svideo_plug.glb" id="3_svplug"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="6_rcaport"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_rca_port.gd" id="7_jackscript"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
+bounce = 0.0
+friction = 0.8
+
+; The mini-DIN plug's overmold, as the S-Video leads' (n64_svideo_cable.tscn).
+[sub_resource type="BoxShape3D" id="BoxShape3D_svplug"]
+size = Vector3(0.0138, 0.0117, 0.031)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_pointer"]
+radius = 0.022
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.07, 0.07, 0.075, 1)
+roughness = 0.55
+
+; The moulded body: 34 wide, 16 tall, 22 deep behind its face, the two jacks 16 apart on
+; it. Primitives, sizes estimated from retail adapters of this kind (none measured).
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+material = SubResource("Mat_body")
+size = Vector3(0.034, 0.016, 0.022)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.034, 0.016, 0.022)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bodypointer"]
+radius = 0.026
+
+; ── 2 phono to S-Video adapter (rca_svideo_adapter) ─────────────────────────────
+;
+; A male 4-pin mini-DIN on a short cord to a body with a yellow LUMA (Y) and a red CHROMA
+; (C) phono jack: a Commodore 64's or 128's monitor cable into the jacks, the plug into
+; any set's S-VIDEO IN. RcaSvideoAdapter (an AvAdapter): its jacks are AdapterRcaPorts,
+; IN, filed on the input whose socket the plug is in.
+[node name="RcaSvideoAdapter" type="Node3D"]
+script = ExtResource("1_script")
+cord_colors = PackedColorArray(0.05, 0.05, 0.055, 1)
+wire_color = Color(0.05, 0.05, 0.055, 1.0)
+
+; -- End A: the mini-DIN plug, turned about Y so the cord trails toward the body. Keyed:
+; its SnapGrabPoint turns it about Y (av_tests keys/), so its +Y stays up with the socket's.
+[node name="PlugA0" type="RigidBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.06)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.03
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "svideo_plug"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0001, -0.0155)
+shape = SubResource("BoxShape3D_svplug")
+
+[node name="Shell" parent="PlugA0" instance=ExtResource("3_svplug")]
+
+[node name="CordExit" type="Marker3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0304)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.013)
+shape = SubResource("SphereShape3D_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugA0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+; -- End B: the body. Unturned: its cord trails -Z, back toward the plug; its jacks face
+; +Z out of its front face (z 0), each zone 10 mm proud as a phono jack's is.
+[node name="PlugB0" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.06)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.03
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+connector = "rca_svideo_adapter_body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.011)
+shape = SubResource("BoxShape3D_body")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.011)
+mesh = SubResource("BoxMesh_body")
+
+[node name="CordExit" type="Marker3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.011)
+shape = SubResource("SphereShape3D_bodypointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+; Y: yellow, +X; C: red, -X. The RcaJack drawn (the body moulds none), its flange on the face.
+[node name="YIn" parent="PlugB0" instance=ExtResource("6_rcaport")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0, 0.01002)
+script = ExtResource("7_jackscript")
+channel = 11
+direction = 1
+
+[node name="CIn" parent="PlugB0" instance=ExtResource("6_rcaport")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.008, 0, 0.01002)
+script = ExtResource("7_jackscript")
+channel = 12
+direction = 1
+
+; About 150 mm of 4 mm round black cord.
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 15
+segment_length = 0.01
+constraint_iterations = 8
+bend_stiffness = 0.25
+tube_radius = 0.002
+tube_sides = 8
+smoothing = 2
+rope_color = Color(0.05, 0.05, 0.055, 1.0)
+surface_collision_mask = 7
+collision_radius = 0.0025
+self_collision = false
+end_align_stiffness = 0.7
+end_stiffness = 0.35
+end_stiff_segments = 2

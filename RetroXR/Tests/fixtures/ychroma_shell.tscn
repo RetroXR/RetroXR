@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Tests/fixtures/ychroma_shell.gd" id="1_shell"]
+
+; A plain box wearing a Commodore 1702's inputs (ychroma_shell.gd), for av_tests
+; ychroma/. 0.4 x 0.37 x 0.38, centred on the origin, back face at z = -0.19.
+
+[sub_resource type="BoxMesh" id="Mesh_case"]
+size = Vector3(0.4, 0.37, 0.38)
+
+[sub_resource type="StandardMaterial3D" id="Mat_case"]
+albedo_color = Color(0.6, 0.55, 0.48, 1)
+roughness = 0.6
+
+[node name="YchromaShell" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.4, 0.37, 0.38)
+av_inputs = 2
+
+[node name="Case" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_case")
+surface_material_override/0 = SubResource("Mat_case")
+
+[node name="ScreenSeat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.191)

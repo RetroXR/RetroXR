@@ -31,6 +31,12 @@ extends Port
 ## composite jack takes too, so a yellow cord in Y gives a black-and-white picture
 ## and a Y cord in a composite jack the same, as on a real set (TvSignal).
 ##
+## VIDEO_Y and VIDEO_C are separated video's two halves (2026-12-16): luma (with sync)
+## and chroma, what a Commodore 64's monitor cable carries on its yellow and red plugs
+## and an S-Video lead inside its mini-DIN. A luma cord is a picture wherever a VIDEO
+## cord is (in a plain composite jack it is black and white); a chroma cord is never a
+## picture by itself. The rear LUMA / CHROMA of a Commodore 1702 take them (TvSignal).
+##
 ## Turning a channel into a speaker number goes through CHANNEL_SPEAKER, never
 ## through arithmetic on the enum value.
 enum Channel {
@@ -45,6 +51,8 @@ enum Channel {
 	AUDIO_SPEAKER,
 	VIDEO_PB,
 	VIDEO_PR,
+	VIDEO_Y,
+	VIDEO_C,
 }
 
 ## Which way the signal flows through this socket. A deck's sockets are OUT, a
@@ -92,7 +100,7 @@ enum Direction { OUT, IN }
 
 ## Short label for the OSD and for debugging — "VIDEO", "L", "R".
 const CHANNEL_NAMES := ["VIDEO", "L", "R", "STEREO", "CENTER", "SUB", "SL", "SR", "SPEAKER",
-	"Pb", "Pr"]
+	"Pb", "Pr", "Y", "C"]
 
 ## Which of a sink's speakers a channel lands on, indexed by Channel. The order
 ## matches the decoder's output — FL, FR, C, LFE, SL, SR — so a surround rig's
@@ -101,7 +109,7 @@ const CHANNEL_NAMES := ["VIDEO", "L", "R", "STEREO", "CENTER", "SUB", "SL", "SR"
 ## -1 for the three that name no single speaker: VIDEO carries nothing an
 ## amplifier can use, AUDIO_STEREO is both channels at once, and AUDIO_SPEAKER is
 ## a cabinet's generic input, whose channel is whatever the far socket says.
-const CHANNEL_SPEAKER := [-1, 0, 1, -1, 2, 3, 4, 5, -1, -1, -1]
+const CHANNEL_SPEAKER := [-1, 0, 1, -1, 2, 3, 4, 5, -1, -1, -1, -1, -1]
 
 ## The television outputs a loudspeaker can be cabled to, in decoder order.
 const SPEAKER_OUT_CHANNELS := [
@@ -157,6 +165,15 @@ func _tint_jack() -> void:
 		Channel.AUDIO_SPEAKER: jack.jack_color = RcaJack.AUDIO_BLACK
 		Channel.VIDEO_PB: jack.jack_color = RcaJack.AUDIO_BLUE
 		Channel.VIDEO_PR: jack.jack_color = RcaJack.AUDIO_RED
+		# Commodore's convention, the 1702's rear: LUMA yellow, CHROMA red.
+		Channel.VIDEO_Y: jack.jack_color = RcaJack.COMPOSITE_YELLOW
+		Channel.VIDEO_C: jack.jack_color = RcaJack.AUDIO_RED
+
+
+## Whether a channel is a picture a VIDEO jack draws: composite, or luma alone (black and
+## white). Chroma is not, nor is sound.
+static func is_picture(ch: int) -> bool:
+	return ch == Channel.VIDEO or ch == Channel.VIDEO_Y
 
 
 func channel_name() -> String:

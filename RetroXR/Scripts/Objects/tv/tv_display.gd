@@ -546,6 +546,15 @@ func refresh_signal() -> void:
 		if colors.size() == 2:
 			chroma = TvSignal.component_chroma(AvGraph.links_for(_tv),
 				_tv.panel().video_port(_tv.current_source), colors[0], colors[1])
+	else:
+		# Separated video on phono jacks: a 1702's rear LUMA / CHROMA, an adapter's Y and C
+		# on the S-Video input, or luma alone in a plain composite jack.
+		var links := AvGraph.links_for(_tv)
+		var y := _tv.panel().luma_jack(_tv.current_source, links)
+		var said := TvSignal.luma_chroma(links, y, _tv.panel().chroma_jack_beside(y))
+		if not said.is_empty():
+			kind = said[0]
+			chroma = said[1]
 	if kind == _signal_kind and chroma == _signal_chroma:
 		return
 	_signal_kind = kind

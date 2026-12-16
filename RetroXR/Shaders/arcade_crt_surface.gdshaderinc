@@ -38,7 +38,7 @@ void fragment() {
 		glow = crt_glow_rect(source_tex, suv, view_rect);
 	}
 #endif
-	col = crt_chroma_apply(col);
+	col = crt_chroma_apply_at(col, ruv, float(textureSize(source_tex, 0).y));
 	if (!inside) {
 		col = vec3(0.0);
 #ifndef CRT_FAST

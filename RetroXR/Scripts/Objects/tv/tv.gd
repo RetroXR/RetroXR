@@ -95,7 +95,7 @@ static func is_display_shader(shader: Shader) -> bool:
 ## RGB_DE9 (15) and RGB_DIN (16), Commodore's analog RGB monitor inputs (the Amiga 1080's
 ## and the 1084S's), were appended 2026-12-15.
 enum Source { COMPOSITE_1, COMPOSITE_2, COMPOSITE_3, COMPOSITE_4, TV, RF, VGA, HDMI,
-	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN }
+	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN, LUMA_CHROMA }
 
 ## The most composite inputs a set has, phono groups and built-in decks together: the
 ## ids Composite 1-4 own (TvDecks files a deck on the next one past the phono groups).
@@ -106,7 +106,7 @@ const COMPOSITE_INPUTS := 4
 ## readers that walk the legacy ids.
 const SOURCE_NAMES := ["COMPOSITE 1", "COMPOSITE 2", "COMPOSITE 3", "COMPOSITE 4",
 	"TV", "RF", "VGA", "HDMI", "S-VIDEO", "COMPONENT", "SCART", "DVI", "DISPLAYPORT", "D-TERMINAL", "RGB21",
-	"RGB", "RGB"]
+	"RGB", "RGB", "LUMA/CHROMA"]
 
 ## The channels an RF modulator can put a console on, and what the set has to be
 ## tuned to for it to appear: 3 and 4 are the slide on the back of an NES, 1 and 2
@@ -1638,6 +1638,10 @@ func set_source(source: Source) -> void:
 	# it, and what it meant — "show me broadcast television" — now lives on RF.
 	if source == Source.TV:
 		source = Source.RF
+	# An input this cabinet's layout has since moved (a 1702's rear was Composite 2 and
+	# is LUMA/CHROMA now): a save or an older peer names it by its old number.
+	if _panel != null:
+		source = _panel.moved_input(source) as Source
 	# A cabinet without the socket cannot show that input. Fall back to the first it
 	# DOES have rather than to Composite 1 — that used to be safe because every
 	# cabinet carried at least one phono input, and the computer monitor carries
@@ -1693,7 +1697,12 @@ func source_name(source: int) -> String:
 	var deck_label := _decks.label_for(source) if _decks != null else ""
 	if not deck_label.is_empty():
 		return deck_label
-	return TvInputKinds.osd_name(source)
+	return _panel.osd_name(source) if _panel != null else TvInputKinds.osd_name(source)
+
+
+## A socket name a save or an older peer gives that this set has moved, or "" (TvPanel).
+func moved_socket(socket_name: String) -> String:
+	return _panel.moved_socket(socket_name) if _panel != null else ""
 
 
 ## Which input a machine's picture (or failing that, its sound) arrives on, or -1.
