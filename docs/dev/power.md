@@ -98,6 +98,20 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   end of the back. **The Dreamcast's `ACIn` is in the SHELL's frame** (its origin is 29.8 mm
   above the machine's bottom): the first measurement, taken from the bottom, put the plug
   25 mm above the drawn inlet; re-measured at 6000 px/m off an orthographic render.
+  **A primitive that draws its own inlet uses `ConnectorShapes.iec_inlet`** (2026-12-16):
+  C14, C18, C8 and C8P by PowerProfiles' inlet kind, to RetroXR-models' `common/iec_inlet.py`
+  and `powerkit.c8_inlet` numbers, mouth at z 0, the C14's chamfers and earth on +Y, the
+  C8P's squared lobe on +X (where the game's C7P plug, turned in to the inlet, has its own).
+  Either flush in a cutout the host leaves open (`iec_cutout(kind)`; the Amiga 1000's step)
+  or standing `proud` on a solid face (the recess then only that deep). The host puts an
+  `ACInPort` empty at the mouth, so `seat_on_model_inlet` seats the built C14 there and
+  hides its baked `Inlet` (the seating depth is still the baked mesh's: 8 mm in).
+  `power_tests iecdraw/`, `amiga_tests` "a1000/the C14 drawn". **`SystemPower`'s own built
+  inlet still wears the baked `iec_c*_inlet.res`** (gen_power_connectors, on the shared
+  connector shader): its AABB is every machine's seating depth and `inlet_proud`, and the
+  same port scenes serve bricks, sets and expansions, so swapping its drawing is a pass over
+  all of them, not a stand-in change. The baked C13 plug and C14 inlet put the earth on the
+  SQUARE side (IEC sheet C13/C14: it is toward the chamfers); hidden once seated.
   **A model's cord anchor that predates the contract is aimed out of the back**
   (`ApplianceMains._aimed_out`): the Panasonic CT-20D10B's `CableAnchor` has its -Z UP, so
   its cord rose out of the boot; the cord now leaves along whichever of its axes points

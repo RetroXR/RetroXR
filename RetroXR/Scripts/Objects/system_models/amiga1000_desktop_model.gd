@@ -5,10 +5,12 @@
 ##
 ##   the case       451 x 108 x 330: the box (its underside at 37, the front panels hanging
 ##                  to 33.5 for their first 18) on two rails 12 wide, 7.5 in from the sides,
-##                  standing on rubber feet; the keyboard GARAGE between the rails under the
-##                  front, back to the stop rib (KeyboardGarageAnchor: the keyboard slides in
-##                  there, nothing holds it); the power supply's lower block at the rear left
-##                  with the IEC C14 inlet in its step (ACInPort: SystemPower's C14);
+##                  from 33 behind the front to the back, standing on four 7 x 16 rubber feet
+##                  under their ends; the keyboard GARAGE between the rails under the front,
+##                  back to the stop rib (KeyboardGarageAnchor: the keyboard slides in there,
+##                  nothing holds it); the power supply's lower block at the rear left with
+##                  the IEC C14 inlet in its step (ConnectorShapes.iec_inlet, flush in the
+##                  step's cutout; ACInPort: SystemPower seats its C14 there);
 ##   the front      the badge panel (the check and the AMIGA plate, "C= Commodore", the
 ##                  POWER lamp), the memory-expansion cover, the drive bezel (DF0:'s slot,
 ##                  its door, EJECT, the drive lamp), the groove across all three;
@@ -47,14 +49,26 @@ const HANG_Y := 33.5
 const PANEL_HANG := 18.0
 ## The back's port panel: let in 2 from x -117 to 219, 40 to 102 up.
 const REAR_PANEL := [-117.0, 219.0, 40.0, 102.0, 2.0]
-## The rails: 12 wide, 7.5 in from the sides, from 33 behind the front to the back.
+## The rails: 12 wide, 7.5 in from the sides, from 33 behind the front (z 132) to 2 short of
+## the back (the left one's end would lie on the power supply block's back face), their
+## undersides 2 up (params `under`: rails, rail_z). Until 2026-12-16 they stopped 132 behind
+## the front, and the front feet hung in the air under nothing.
 const RAIL_X := Vector2(206.0, 218.0)
-const RAIL_FRONT := 132.0
+const RAIL_FRONT := 33.0
+const RAIL_BACK := 2.0
+const RAIL_Y := 2.0
+## The rubber feet (params `under` feet): 7 x 16, corners R2.5, under each rail's ends,
+## 43 and 318 behind the front, 0.2 up into the rail (no face of the two shared).
+const FEET_Z := [122.0, -153.0]
+const FOOT := Vector3(7.0, RAIL_Y + 0.2, 16.0)
+const FOOT_R := 2.5
 ## The stop rib across the garage's back: its face at z -27, 6 thick, down to 30.
 const RIB_Z := -27.0
 ## The power supply's block under the rear left: its rear part and the step forward.
 const PSU_REAR := [-217.5, -118.0, -165.0, -121.0]
 const PSU_FWD := [-217.5, -72.0, -121.0, -76.0]
+## The mains inlet in the step (params psu.inlet; PowerProfiles gives the A1000 a "c14").
+const INLET_KIND := "c14"
 
 const A1000_CASE := Color8(204, 195, 171)
 const ROCKER := Color8(200, 200, 195)
@@ -63,7 +77,7 @@ const PORT_METAL := Color8(176, 176, 170)
 const RCA_RED := Color8(150, 30, 28)
 const RCA_WHITE := Color8(225, 225, 220)
 const RCA_YELLOW := Color8(214, 178, 40)
-const FOOT := Color8(30, 30, 30)
+const FOOT_RUBBER := Color8(32, 30, 28)
 const INK := Color(0.22, 0.24, 0.42)
 
 ## The back's windows (params `rear`): the D-subs' dark pockets 4.2 deep round their flanges,
@@ -177,20 +191,51 @@ func _build_case() -> void:
 		holes.append([Vector2(f - SIDE_HOLE.x * 0.5, at.y - SIDE_HOLE.y * 0.5) * MM, Vector2(f + SIDE_HOLE.x * 0.5, at.y + SIDE_HOLE.y * 0.5) * MM])
 	_prism_holed(shell, profile, float(p[1]) * MM, HALF_W, [], holes)
 	# The rails (the garage's walls) and the stop rib.
-	for s: float in [-1.0, 1.0]:
-		var x0 := RAIL_X.x * s * MM
-		var x1 := RAIL_X.y * s * MM
-		_box(shell, Vector3(minf(x0, x1), 2.0 * MM, -FRONT_Z + 0.002), Vector3(maxf(x0, x1), UNDER_Y * MM, (FRONT_Z / MM - RAIL_FRONT) * MM))
+	for box: AABB in rail_boxes():
+		_box(shell, box.position, box.end)
 	_box(shell, Vector3(-RAIL_X.x * MM, 30.0 * MM, (RIB_Z - 6.0) * MM), Vector3(RAIL_X.x * MM, UNDER_Y * MM, RIB_Z * MM))
-	# The power supply's block, its rear part and the step forward the inlet is in.
-	for r: Array in [PSU_REAR, PSU_FWD]:
-		_box(shell, Vector3(float(r[0]), 0.8, float(r[2])) * MM, Vector3(float(r[1]), UNDER_Y, float(r[3])) * MM)
-	# The feet: a pad under each rail's ends.
-	var feet := _st(b, FOOT)
-	for s: float in [-1.0, 1.0]:
-		for z: float in [122.0, -153.0]:
-			_box(feet, Vector3((212.0 * s - 3.5) * MM, 0.0, (z - 8.0) * MM), Vector3((212.0 * s + 3.5) * MM, 2.0 * MM, (z + 8.0) * MM))
+	# The power supply's block, its rear part and the step forward the inlet is in: the
+	# step's back face (what of it the rear part leaves showing) drawn round the inlet's
+	# cutout, in which ConnectorShapes.iec_inlet stands (_build_ports).
+	_box(shell, Vector3(PSU_REAR[0], 0.8, PSU_REAR[2]) * MM, Vector3(PSU_REAR[1], UNDER_Y, PSU_REAR[3]) * MM)
+	_box(shell, Vector3(PSU_FWD[0], 0.8, PSU_FWD[2]) * MM, Vector3(PSU_FWD[1], UNDER_Y, PSU_FWD[3]) * MM, ["-z"])
+	var cut := ConnectorShapes.iec_cutout(INLET_KIND) * 0.5
+	var x0 := float(PSU_REAR[1])
+	var x1 := float(PSU_FWD[1])
+	for r: Array in [[x0, x1, 0.8, POWER.y - cut.y], [x0, x1, POWER.y + cut.y, UNDER_Y],
+			[x0, POWER.x - cut.x, POWER.y - cut.y, POWER.y + cut.y], [POWER.x + cut.x, x1, POWER.y - cut.y, POWER.y + cut.y]]:
+		var z := float(PSU_FWD[2])
+		var lo := Vector2(float(r[0]), float(r[2]))
+		var hi := Vector2(float(r[1]), float(r[3]))
+		_quad(shell, Vector3(lo.x, lo.y, z) * MM, Vector3(hi.x, lo.y, z) * MM, Vector3(hi.x, hi.y, z) * MM,
+			Vector3(lo.x, hi.y, z) * MM, Vector3.FORWARD)
+	# The feet: a rounded pad under each rail's ends, its top 0.2 up into the rail.
+	var feet := _connector_sink(b, Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), Vector3.ZERO), {"body": FOOT_RUBBER})
+	for box: AABB in foot_boxes():
+		var mid := box.get_center() / MM
+		ConnectorShapes.slab(feet, "body", ConnectorShapes.rrect(FOOT.x, FOOT.z, FOOT_R, 2, Vector2(mid.x, mid.z)), -FOOT.y, 0.0)
 	_commit(b, "Case")
+
+
+## The rails' boxes (m, the model's frame): their undersides at RAIL_Y, from RAIL_FRONT
+## behind the front to the back, up to the case's underside.
+func rail_boxes() -> Array[AABB]:
+	var out: Array[AABB] = []
+	for s: float in [-1.0, 1.0]:
+		var x0 := minf(RAIL_X.x * s, RAIL_X.y * s)
+		out.append(AABB(Vector3(x0, RAIL_Y, -FRONT_Z / MM + RAIL_BACK) * MM,
+			Vector3(RAIL_X.y - RAIL_X.x, UNDER_Y - RAIL_Y, FRONT_Z * 2.0 / MM - RAIL_FRONT - RAIL_BACK) * MM))
+	return out
+
+
+## The feet's boxes (m): on the table, each under a rail's end, 0.2 up into it.
+func foot_boxes() -> Array[AABB]:
+	var out: Array[AABB] = []
+	var xc := (RAIL_X.x + RAIL_X.y) * 0.5
+	for s: float in [-1.0, 1.0]:
+		for z: float in FEET_Z:
+			out.append(AABB(Vector3(xc * s - FOOT.x * 0.5, 0.0, z - FOOT.z * 0.5) * MM, FOOT * MM))
+	return out
 
 
 ## A rectangle in the side profile's (f, h) frame, given in mm, in metres.
@@ -230,8 +275,6 @@ func _build_details() -> void:
 			if x < -216.0:
 				break
 			_box(cavity, Vector3((x - 2.6) * MM, float(r[0]) * MM, -FRONT_Z - 0.0002), Vector3(x * MM, float(r[1]) * MM, -FRONT_Z))
-	# The IEC inlet's black face in the step (SystemPower puts the C14 in it).
-	_box(black, Vector3((POWER.x - 13.0) * MM, (POWER.y - 10.0) * MM, POWER.z * MM - 0.0003), Vector3((POWER.x + 13.0) * MM, (POWER.y + 10.0) * MM, POWER.z * MM))
 	# The sides: the parting seam, the right side's DE-9 shells and expansion cover, the
 	# left side's rocker bezel.
 	for s: float in [-1.0, 1.0]:
@@ -319,6 +362,10 @@ func _build_ports(b: Dictionary) -> void:
 	ConnectorShapes.square_to_circle(ts, "shell", 15.0, 7.5, tv_face)
 	ConnectorShapes.walls(ts, "shell", ConnectorShapes.circle(7.5, 16), 0.0, tv_face, true)
 	ConnectorShapes.din_socket(ts, "262", 0.0)
+	# The mains inlet: a C14 flush in the power supply step's cutout, its chamfered corners up
+	# (README PowerAnchor; SystemPower seats its C14 at ACInPort, the mouth).
+	var inlet := ConnectorShapes.iec_inlet(_connector_sink(b, _rear_frame(POWER * MM), roles), INLET_KIND, 0.0, true)
+	print("[%s] its %s inlet in the power supply's step: %d triangles" % [log_tag, INLET_KIND, int(inlet.get("tris", 0))])
 	for at: Vector3 in [CP1, CP2]:
 		var s := _connector_sink(b, _right_frame(at * MM), roles)
 		ConnectorShapes.dsub_socket(s, "E", true, -6.0, false)
@@ -540,8 +587,8 @@ func configure_cable_attach(attach_point: Node3D) -> void:
 func configure_collision(host: Node3D) -> void:
 	var box := AABB(Vector3(-HALF_W, UNDER_Y * MM, -FRONT_Z), Vector3(HALF_W * 2.0, (TOP_Y - UNDER_Y) * MM, FRONT_Z * 2.0))
 	var parts := {
-		"RailLeftShape3D": AABB(Vector3(-RAIL_X.y * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z - (RAIL_FRONT - FRONT_Z / MM) * MM)),
-		"RailRightShape3D": AABB(Vector3(RAIL_X.x * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z - (RAIL_FRONT - FRONT_Z / MM) * MM)),
+		"RailLeftShape3D": AABB(Vector3(-RAIL_X.y * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z * 2.0 - RAIL_FRONT * MM)),
+		"RailRightShape3D": AABB(Vector3(RAIL_X.x * MM, 0.0, -FRONT_Z), Vector3((RAIL_X.y - RAIL_X.x) * MM, UNDER_Y * MM, FRONT_Z * 2.0 - RAIL_FRONT * MM)),
 		"PsuBlockShape3D": AABB(Vector3(PSU_REAR[0], 0.0, PSU_REAR[2]) * MM, Vector3(PSU_FWD[1] - PSU_REAR[0], UNDER_Y, PSU_FWD[3] - PSU_REAR[2]) * MM),
 	}
 	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:

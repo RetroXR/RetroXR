@@ -82,6 +82,10 @@ func _ready() -> void:
 	for o in LoadingOverlay.owners():
 		LoadingOverlay.end(o)
 	_stage()
+	if "--power" in OS.get_cmdline_user_args():
+		await _power_scene()
+		_finish()
+		return
 	if _monitors:
 		await _monitor_scene()
 		_finish()
@@ -539,6 +543,182 @@ func _monitor_scene() -> void:
 	await _shoot("mon_1080_back", k + Vector3(-0.30, 0.40, -0.75), k + Vector3(0.0, 0.15, -0.15), 38.0)
 	await _shoot("mon_1080_jacks", k + Vector3(0.10, 0.20, -0.45), k + Vector3(0.02, 0.15, -0.12), 34.0)
 	await _shoot("mon_1080_door_open", k + Vector3(-0.05, 0.16, 0.50), k + Vector3(-0.04, 0.13, 0.18), 36.0)
+
+
+# ── --power ──────────────────────────────────────────────────────────────────
+
+## `-- --power` (2026-12-16): the A1000's underside and its mains inlet. A bare A1000 at
+## BARE_A1000, a second at A1000_AT with a C13 kettle lead's plug in its C14; prints what is
+## drawn under the body (every mesh's triangles below the case's underside, grouped into
+## clusters by node), checks the feet touch the rails and the plug seats square, and writes
+## amigap_power_*.png: the underside from below, the inlet bare and with the lead in.
+func _power_scene() -> void:
+	var bare := await _system("amiga1000_desktop", BARE_A1000)
+	var kit := await _system("amiga1000_desktop", A1000_AT)
+	_under_report(bare)
+	var port: PowerPort = null
+	for n in kit.find_children("*", "PowerPort", true, false):
+		port = n as PowerPort
+	var cord := await _lead(ScenePersistence.LEAD_SCENES["power_cord"], A1000_AT + Vector3(-0.1, 0.05, -0.4)) as PowerCord
+	if port != null and cord != null:
+		cord.appliance_plug.freeze = false
+		port.pick_up_object(cord.appliance_plug)
+		await _frames(30)
+		cord.wall_plug.freeze = true
+		cord.wall_plug.global_position = A1000_AT + Vector3(-0.15, 0.01, -0.45)
+	var plug := cord.appliance_plug if cord != null else null
+	_ok(port != null and plug != null and port.picked_up_object == plug, "a C13 kettle lead seats in the A1000's C14")
+	if port != null and plug != null:
+		# The C13's chamfered corners are up (its mesh's +Y) and it goes in along the inlet's -Z.
+		var to_sys := kit.global_transform.affine_inverse()
+		var pb := (to_sys * plug.global_transform).basis
+		_ok(pb.y.dot(Vector3.UP) > 0.99 and pb.z.dot(Vector3.BACK) > 0.99,
+			"the plug stands chamfers up, in along +Z (y %s z %s)" % [pb.y, pb.z])
+		var mouth := kit.get_model().get_node("ACInPort") as Node3D
+		print("[amigap] inlet: port at %s (mouth %s), plug at %s" % [to_sys * port.global_position,
+			to_sys * mouth.global_position, to_sys * plug.global_position])
+	await _wait(1.0)
+	var c := BARE_A1000
+	var k := A1000_AT
+	var inlet := Vector3(-0.098, 0.0195, -0.121)
+	_floor_mesh.visible = false
+	await _shoot("power_under", c + Vector3(0.0, -0.80, 0.02), c + Vector3(0.0, 0.03, 0.0), 40.0)
+	await _shoot("power_under_front", c + Vector3(0.12, -0.25, 0.55), c + Vector3(0.0, 0.03, 0.08), 40.0)
+	await _shoot("power_under_side", c + Vector3(0.60, -0.10, 0.10), c + Vector3(0.0, 0.02, 0.0), 42.0)
+	await _shoot("power_under_back", c + Vector3(-0.10, -0.25, -0.60), c + Vector3(0.0, 0.03, -0.05), 40.0)
+	_floor_mesh.visible = true
+	await _shoot("power_front_low", c + Vector3(0.25, 0.03, 0.60), c + Vector3(0.0, 0.02, 0.0), 40.0)
+	await _shoot("power_inlet", c + inlet + Vector3(0.0, 0.01, -0.12), c + inlet, 24.0)
+	await _shoot("power_inlet_slant", c + inlet + Vector3(0.06, 0.03, -0.10), c + inlet, 26.0)
+	await _shoot("power_back", c + Vector3(0.0, 0.06, -0.80), c + Vector3(0.0, 0.05, -0.16), 36.0)
+	await _shoot("power_lead", k + inlet + Vector3(0.05, 0.05, -0.20), k + inlet + Vector3(0.0, 0.0, -0.02), 30.0)
+	await _shoot("power_lead_side", k + inlet + Vector3(0.14, 0.02, -0.08), k + inlet + Vector3(0.0, 0.0, -0.02), 30.0)
+	await _inlet_board()
+
+
+## Every kind ConnectorShapes.iec_inlet draws, on a plate at INLET_BOARD: the top row in a
+## cutout (flush, as the A1000's), the bottom row on the solid face standing 4 out of it.
+const INLET_BOARD := Vector3(2.2, 0.3, 0.0)
+
+
+func _inlet_board() -> void:
+	var kinds := ["c14", "c18", "c8", "c8p"]
+	var sts := {}
+	var paint := {"plate": Color8(204, 195, 171), "core": Color8(22, 22, 22), "cavity": Color(0.02, 0.02, 0.02),
+		"metal": Color8(176, 176, 170)}
+	for r: String in paint:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts[r] = st
+	var plate := ConnectorShapes.Sink.new(sts, Transform3D.IDENTITY)
+	var pitch := 50.0
+	var x0 := -pitch * 2.0
+	var x1 := pitch * 2.0
+	# The plate's face at z 0, 40 high a row: the top row's cutouts left open in it.
+	ConnectorShapes.box(plate, "plate", Vector3(x0, -40.0, -20.0), Vector3(x1, 40.0, 0.0), ["+z"])
+	ConnectorShapes.face(plate, "plate", ConnectorShapes.rrect(x1 - x0, 40.0, 0.0, 0, Vector2(0.0, -20.0)), 0.0)
+	var x := x0
+	for i in kinds.size():
+		var at := Vector2(x0 + pitch * (float(i) + 0.5), 20.0)
+		var cut := ConnectorShapes.iec_cutout(kinds[i]) * 0.5
+		var left := at.x - pitch * 0.5
+		var right := at.x + pitch * 0.5
+		for r: Rect2 in [Rect2(left, 0.0, right - left, at.y - cut.y), Rect2(left, at.y + cut.y, right - left, 40.0 - at.y - cut.y),
+				Rect2(left, at.y - cut.y, at.x - cut.x - left, cut.y * 2.0), Rect2(at.x + cut.x, at.y - cut.y, right - at.x - cut.x, cut.y * 2.0)]:
+			ConnectorShapes.face(plate, "plate", ConnectorShapes.rrect(r.size.x, r.size.y, 0.0, 0, r.get_center()), 0.0)
+		var top := ConnectorShapes.Sink.new(sts, Transform3D(Basis.IDENTITY, Vector3(at.x, at.y, 0.0) * 0.001))
+		var made := ConnectorShapes.iec_inlet(top, kinds[i], 0.0, true)
+		var low := ConnectorShapes.Sink.new(sts, Transform3D(Basis.IDENTITY, Vector3(at.x, -20.0, 4.0) * 0.001))
+		var made2 := ConnectorShapes.iec_inlet(low, kinds[i], 4.0, false)
+		_ok(int(made.get("tris", 0)) > 40 and int(made2.get("tris", 0)) > 40, "iec_inlet draws a %s in a cutout (%d triangles) and on a solid face (%d)"
+			% [kinds[i], int(made.get("tris", 0)), int(made2.get("tris", 0))])
+	var mesh := ArrayMesh.new()
+	for r: String in paint:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, (sts[r] as SurfaceTool).commit_to_arrays())
+		var m := StandardMaterial3D.new()
+		m.albedo_color = paint[r]
+		m.metallic = 0.7 if r == "metal" else 0.0
+		m.roughness = 0.4 if r == "metal" else 0.6
+		if r == "cavity":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+	var mi := MeshInstance3D.new()
+	mi.name = "InletBoard"
+	mi.mesh = mesh
+	add_child(mi)
+	mi.position = INLET_BOARD
+	await _shoot("power_inlet_board", INLET_BOARD + Vector3(0.0, 0.0, 0.32), INLET_BOARD, 40.0)
+	await _shoot("power_inlet_board_slant", INLET_BOARD + Vector3(0.14, 0.08, 0.22), INLET_BOARD, 42.0)
+
+
+## Every mesh under `sys` with triangles below the underside (37 mm): their clusters (30 mm
+## cells, merged), each with its node and its box (mm, the machine's frame). The feet must
+## touch the rails above them.
+func _under_report(sys: RetroSystem) -> void:
+	var to_sys := sys.global_transform.affine_inverse()
+	var drawn := {}
+	for n in sys.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var xf := to_sys * mi.global_transform
+		var boxes: Array[AABB] = []
+		for si in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(si)
+			var v := arr[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			var idx := PackedInt32Array()
+			if arr[Mesh.ARRAY_INDEX] != null:
+				idx = arr[Mesh.ARRAY_INDEX]
+			var count := idx.size() if not idx.is_empty() else v.size()
+			for t in range(0, count, 3):
+				var p: Array[Vector3] = []
+				for j in 3:
+					p.append(xf * v[idx[t + j] if not idx.is_empty() else t + j] * 1000.0)
+				var lo := p[0].min(p[1]).min(p[2])
+				var hi := p[0].max(p[1]).max(p[2])
+				if hi.y > 36.0:
+					continue
+				var tb := AABB(lo, hi - lo)
+				var merged := false
+				for i in boxes.size():
+					if boxes[i].grow(3.0).intersects(tb):
+						boxes[i] = boxes[i].merge(tb)
+						merged = true
+						break
+				if not merged:
+					boxes.append(tb)
+		# Clusters a sweep left apart that touch after all (flat faces: zero-thick boxes).
+		var again := true
+		while again:
+			again = false
+			for i in boxes.size():
+				for j in range(i + 1, boxes.size()):
+					if boxes[i].grow(3.0).intersects(boxes[j].grow(0.01)):
+						boxes[i] = boxes[i].merge(boxes[j])
+						boxes.remove_at(j)
+						again = true
+						break
+				if again:
+					break
+		drawn[str(sys.get_path_to(mi))] = boxes
+		for b: AABB in boxes:
+			print("[amigap] under: %s  x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f" % [str(sys.get_path_to(mi)),
+				b.position.x, b.end.x, b.position.y, b.end.y, b.position.z, b.end.z])
+	# The feet, as DRAWN (the rubber's clusters): each one's top up in a rail's underside.
+	var model := sys.get_model()
+	var rubber := "Case/Case_%s" % RetroSystemModelAmiga1000.FOOT_RUBBER.to_html() if model is RetroSystemModelAmiga1000 else ""
+	var feet: Array = drawn.get(str(sys.get_path_to(model)) + "/" + rubber, [])
+	var feet_ok := feet.size() == 4 and model.has_method("rail_boxes")
+	for f: AABB in feet:
+		var rail_over := false
+		for r: AABB in model.call("rail_boxes"):
+			var rm := AABB(r.position * 1000.0, r.size * 1000.0)
+			rail_over = rail_over or (f.end.y > rm.position.y and f.end.y < rm.position.y + 0.5 and f.position.y <= 0.01
+				and rm.position.x <= f.position.x and rm.end.x >= f.end.x and rm.position.z <= f.position.z and rm.end.z >= f.end.z)
+		print("[amigap] foot x %.1f..%.1f z %.1f..%.1f top %.1f: %s" % [f.position.x, f.end.x, f.position.z, f.end.z, f.end.y,
+			"up in a rail" if rail_over else "UNDER NO RAIL"])
+		feet_ok = feet_ok and rail_over
+	_ok(feet_ok, "every foot of the A1000 stands under a rail")
 
 
 func _finish() -> void:

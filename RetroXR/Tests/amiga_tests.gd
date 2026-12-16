@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 111
+const EXPECTED_CASES := 113
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -97,6 +97,24 @@ func _wait(frames: int) -> void:
 
 func _secs(s: float) -> void:
 	await get_tree().create_timer(s).timeout
+
+
+## The vertices (m, the model's frame) of the mesh at `path` under `model`, three a triangle.
+func _drawn(model: Node3D, path: String) -> Array:
+	var out: Array = []
+	var mi := model.get_node_or_null(path) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return out
+	var xf := model.global_transform.affine_inverse() * mi.global_transform
+	for si in mi.mesh.get_surface_count():
+		var arr := mi.mesh.surface_get_arrays(si)
+		var v := arr[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var idx := PackedInt32Array()
+		if arr[Mesh.ARRAY_INDEX] != null:
+			idx = arr[Mesh.ARRAY_INDEX]
+		for i in (idx.size() if not idx.is_empty() else v.size()):
+			out.append(xf * v[idx[i] if not idx.is_empty() else i])
+	return out
 
 
 func _ids(rows: Array) -> Array:
@@ -506,6 +524,49 @@ func _a1000() -> void:
 		c14 = n as PowerPort
 	_ok(c14 != null and c14.connector == "iec_c13_plug" and sys.to_local(c14.global_position).z < -0.1,
 		"a1000/its mains inlet is a C14 in the supply's step at the back")
+	# The feet as drawn (2026-12-16: the front two hung in the air, the rails ending 132 behind
+	# the front): every rubber vertex in a foot's box, every foot under a rail's end, up in it.
+	var rubber := _drawn(model, "Case/Case_%s" % RetroSystemModelAmiga1000.FOOT_RUBBER.to_html())
+	var feet := model.foot_boxes()
+	var rails := model.rail_boxes()
+	var in_feet := rubber.size() > 0
+	var hit := {}
+	for v: Vector3 in rubber:
+		var found := -1
+		for i in feet.size():
+			if feet[i].grow(0.00001).has_point(v):
+				found = i
+		in_feet = in_feet and found >= 0
+		hit[found] = true
+	var under_rails := feet.size() == 4
+	for f: AABB in feet:
+		var held := false
+		for r: AABB in rails:
+			held = held or (f.end.y > r.position.y and f.end.y < r.position.y + 0.0005 and r.position.x <= f.position.x
+				and r.end.x >= f.end.x and r.position.z <= f.position.z and r.end.z >= f.end.z)
+		under_rails = under_rails and held
+	_ok(in_feet and hit.size() == 4 and under_rails, "a1000/four rubber feet, each under a rail's end and up in it",
+		"%d vertices, %d feet drawn" % [rubber.size(), hit.size()])
+	# The C14 drawn in the step (ConnectorShapes.iec_inlet): the step's face open round it, the
+	# earth blade over the middle, the line pair under it (its chamfers up, as the model's).
+	var at := RetroSystemModelAmiga1000.POWER
+	var shell := _drawn(model, "Case/Case_%s" % RetroSystemModelAmiga1000.A1000_CASE.to_html())
+	var covered := false
+	for t in range(0, shell.size() - 2, 3):
+		var tri := [shell[t], shell[t + 1], shell[t + 2]]
+		if tri.all(func(v: Vector3) -> bool: return absf(v.z * 1000.0 - at.z) < 0.01):
+			covered = covered or Geometry2D.point_is_inside_triangle(Vector2(at.x, at.y) * 0.001,
+				Vector2(tri[0].x, tri[0].y), Vector2(tri[1].x, tri[1].y), Vector2(tri[2].x, tri[2].y))
+	var blades: Array = _drawn(model, "Details/Details_%s" % RetroSystemModelAmiga1000.PORT_METAL.to_html()).filter(func(v: Vector3) -> bool:
+		var mm := v * 1000.0 - at
+		return absf(mm.x) < 13.0 and absf(mm.y) < 9.0 and mm.z > 0.0 and mm.z < 13.0)
+	var earth: Array = blades.filter(func(v: Vector3) -> bool: return absf(v.x * 1000.0 - at.x) < 1.5)
+	var pair: Array = blades.filter(func(v: Vector3) -> bool: return absf(absf(v.x * 1000.0 - at.x) - 7.0) < 1.5)
+	_ok(not covered and not earth.is_empty() and not pair.is_empty()
+			and earth.all(func(v: Vector3) -> bool: return v.y * 1000.0 >= at.y - 0.01)
+			and pair.all(func(v: Vector3) -> bool: return v.y * 1000.0 <= at.y + 0.01),
+		"a1000/the C14 drawn in the supply's step: open in its face, the earth over the line pair",
+		"covered %s, %d earth, %d pair" % [covered, earth.size(), pair.size()])
 	sys.build_lead_sockets()
 	var kbd := sys.lead_socket("amiga1000_keyboard_plug")
 	var disk := sys.lead_socket("amiga_disk_plug")

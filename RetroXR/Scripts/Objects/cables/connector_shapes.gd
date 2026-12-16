@@ -1,7 +1,9 @@
 ## ConnectorShapes -- the connectors of the primitive stand-ins, built: the sockets on
 ## the Commodore primitives' panels (D-subs, the square and the round DINs, phono jacks,
-## the A1000's 4P4C jack) and the plugs on the units' leads (UnitLead: the 1010's DB-23,
-## the serial bus's 6-pin DIN, the Datasette's edge plug, the A1000 keyboard's 4P4C).
+## the A1000's 4P4C jack), the IEC 60320 mains inlets any primitive can wear at its power
+## inlet (iec_inlet: C14, C18, C8, C8P, by PowerProfiles' inlet kind), and the plugs on the
+## units' leads (UnitLead: the 1010's DB-23, the serial bus's 6-pin DIN, the Datasette's
+## edge plug, the A1000 keyboard's 4P4C).
 ##
 ## The numbers are RetroXR-models' shared builders', so a stand-in's port matches the
 ## detailed model's: common/dsub.py (the D outline, MIL-DTL-24308 shells, the Amiga's own
@@ -438,6 +440,199 @@ static func din_socket(s: Sink, layout: String, proud: float, core_back := DIN_C
 	for c: Vector2 in din_spots(layout):
 		dot(s, "cavity", c, DIN_HOLE * 0.5, -core_back + 0.04, 8)
 		dot(s, "pin", c, DIN_HOLE * 0.22, -core_back + 0.07, 6)
+
+
+# ── mains inlets ───────────────────────────────────────────────────────────────
+
+## IEC 60320 panel inlets, by PowerProfiles' inlet kind (2026-12-16). The C14 family is
+## RetroXR-models' common/iec_inlet.py (IS/IEC 60320-1 sheets C13/C14/C17/C18): the recess
+## 24.2 x 16.2, 12.5 deep, two corners chamfered 3 at 45 degrees (corners R1), the line and
+## neutral blades 2 x 4 at 14 apart on a line 2 off the middle toward the SQUARE side, the
+## earth's 4 from that line toward the chamfers, the blades stopping 3 short of the mouth; its
+## flange 33 x 21 (R1.5) in the host's 34.5 x 23 cutout (both read off a CD-i's photograph:
+## low confidence). The C8 is common/powerkit.c8_inlet (sheet C8): the figure-8 recess 16.5 x
+## 8.2 with the waist keys 4.2 apart, 10 deep, the pins 2.36 across at 8.6, 9.1 off the floor;
+## the C8P's +X lobe has its outer half squared (corners R0.8; no standard: a US PS2's photo).
+## The C8's flange is the game's own estimate (the baked iec_c8_inlet's plate, 28 x 16).
+const IEC_INLETS := {
+	"c14": {"family": "c14", "earth": true},
+	"c18": {"family": "c14", "earth": false},
+	"c8": {"family": "c8", "polarized": false},
+	"c8p": {"family": "c8", "polarized": true},
+}
+const IEC_C14 := {"open": [24.2, 16.2], "chamfer": 3.0, "corner_r": 1.0, "pitch": 14.0, "pin_off": 2.0,
+	"blade": [2.0, 4.0], "blade_short": 3.0, "earth_off": 4.0, "depth": 12.5, "flange": [33.0, 21.0, 1.5],
+	"cutout": [34.5, 23.0]}
+const IEC_C8 := {"open": [16.5, 8.2], "waist": 4.2, "waist_flat": 0.6, "flat_r": 0.8, "depth": 10.0, "pin_d": 2.36,
+	"pitch": 8.6, "pin_h": 9.1, "flange": [28.0, 16.0, 2.0], "cutout": [29.5, 17.5]}
+## How far the dark gap round a flange runs in behind the host's face.
+const IEC_GAP := 3.0
+## Past this far in from the mouth a recess is unlit black (iec_inlet.py's liner).
+const IEC_LIT := 2.5
+
+
+## Whether iec_inlet draws `kind` ("c14", "c18", "c8", "c8p").
+static func has_iec_inlet(kind: String) -> bool:
+	return IEC_INLETS.has(kind)
+
+
+## The rectangle (mm, w across X, h along Y, about the mouth) a host leaves open in its
+## face for `kind`'s flange; ZERO for a kind it does not draw.
+static func iec_cutout(kind: String) -> Vector2:
+	if not IEC_INLETS.has(kind):
+		return Vector2.ZERO
+	var c: Array = (IEC_C14 if str(IEC_INLETS[kind]["family"]) == "c14" else IEC_C8)["cutout"]
+	return Vector2(float(c[0]), float(c[1]))
+
+
+## The opening a C13/C17 goes into, about the mouth, its long side across X, the two
+## chamfered corners on +Y, counter-clockwise (iec_inlet.opening, turned: u is -Y there).
+static func c14_opening(grow := 0.0) -> PackedVector2Array:
+	var o: Array = IEC_C14["open"]
+	var hx := float(o[0]) * 0.5 + grow
+	var hy := float(o[1]) * 0.5 + grow
+	var c := float(IEC_C14["chamfer"])
+	var pts := [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy - c), Vector2(hx - c, hy), Vector2(-hx + c, hy),
+		Vector2(-hx, hy - c)]
+	var r := float(IEC_C14["corner_r"])
+	return _fillet(pts, [r, r, r, r, r, r], 2)
+
+
+## The C8's figure-8 (powerkit.c7_outline): two lobes of radius h/2 whose ends are w apart,
+## the waist narrowed to `waist` with 60 degree flanks; `polarized`, the +X lobe's outer half
+## squared. Counter-clockwise from the bottom of the waist.
+static func c8_opening(polarized: bool, n := 12) -> PackedVector2Array:
+	var o: Array = IEC_C8["open"]
+	var r := float(o[1]) * 0.5
+	var cx := float(o[0]) * 0.5 - r
+	var hw := float(IEC_C8["waist"]) * 0.5
+	var fl := float(IEC_C8["waist_flat"])
+	# Where the flank, up from (fl, hw) at 60 degrees, meets the +X lobe's circle (at once,
+	# for the sheet's numbers: the waist's corner is already on it).
+	var d := Vector2(cos(deg_to_rad(60.0)), sin(deg_to_rad(60.0)))
+	var p0 := Vector2(fl - cx, hw)
+	var b := p0.dot(d)
+	var c0 := p0.length_squared() - r * r
+	var t := 0.0 if c0 >= 0.0 else -b + sqrt(b * b - c0)
+	var m := Vector2(fl, hw) + d * t
+	var am := atan2(m.y, m.x - cx)
+	var pts := PackedVector2Array([Vector2(fl, -hw)])
+	var arc := func(c: float, a0: float, a1: float, k: int) -> void:
+		for j in k + 1:
+			var a := lerpf(a0, a1, float(j) / float(k))
+			pts.append(Vector2(c + r * cos(a), r * sin(a)))
+	if polarized:
+		var fr := float(IEC_C8["flat_r"])
+		var w := cx + r
+		arc.call(cx, -am, -PI * 0.5, maxi(2, n / 4))
+		pts.append_array([Vector2(w - fr, -r), Vector2(w, -r + fr), Vector2(w, r - fr), Vector2(w - fr, r)])
+		arc.call(cx, PI * 0.5, am, maxi(2, n / 4))
+	else:
+		arc.call(cx, -am, am, n)
+	pts.append_array([Vector2(fl, hw), Vector2(-fl, hw)])
+	arc.call(-cx, PI - am, PI + am, n)
+	pts.append(Vector2(-fl, -hw))
+	return pts
+
+
+## A panel-mount IEC 60320 inlet of PowerProfiles' `kind` (c14, c18, c8, c8p): its mouth at
+## z 0 (the flange's face), the recess running into -Z with its first IEC_LIT lit ("core")
+## and the rest unlit ("cavity"), the blades or pins ("metal") inside it, the C14's chamfered
+## corners (and the earth) on +Y. Two ways to stand in a host:
+##   `in_cutout` true: the host leaves iec_cutout(kind) open in its face, `proud` in front of
+##     the host's face being where the flange's face is (0: flush, as RetroXR-models draws
+##     it); the dark gap round the flange is drawn IEC_GAP deep, the cutout's walls with it.
+##   `in_cutout` false: on a solid face; the whole inlet is a block standing `proud` (> 0)
+##     out of it and the recess is only as deep as that (or the host's face would show in it).
+## Returns {"cutout": Vector2 (mm), "depth": the recess's depth, "tris": triangles drawn}.
+static func iec_inlet(s: Sink, kind: String, proud := 0.0, in_cutout := true) -> Dictionary:
+	if not IEC_INLETS.has(kind):
+		push_warning("[Connectors] no IEC inlet %s to draw" % kind)
+		return {}
+	var row: Dictionary = IEC_INLETS[kind]
+	var c14 := str(row["family"]) == "c14"
+	var spec: Dictionary = IEC_C14 if c14 else IEC_C8
+	var t0 := s.tris
+	var fl: Array = spec["flange"]
+	var flange := rrect(float(fl[0]), float(fl[1]), float(fl[2]), 2)
+	var opening := c14_opening() if c14 else c8_opening(bool(row["polarized"]))
+	var depth := float(spec["depth"])
+	var host := -proud
+	if in_cutout:
+		var cut := iec_cutout(kind)
+		var hole := rrect(cut.x, cut.y, 0.0, 0)
+		walls(s, "cavity", hole, host - IEC_GAP, host, true)
+		ring_band(s, "cavity", hole, flange, host - IEC_GAP)
+		walls(s, "core", flange, host - IEC_GAP, 0.0)
+	else:
+		if proud < 0.5:
+			push_warning("[Connectors] a %s inlet on a solid face must stand out of it (proud %.2f)" % [kind, proud])
+		walls(s, "core", flange, host, 0.0)
+		depth = minf(depth, maxf(proud - 0.1, 0.5))
+	ring_band(s, "core", flange, opening, 0.0)
+	var lit := minf(IEC_LIT, depth * 0.5)
+	walls(s, "core", opening, -lit, 0.0, true)
+	walls(s, "cavity", opening, -depth, -lit, true)
+	face(s, "cavity", opening, -depth)
+	var floor_z := -depth + 0.02
+	if c14:
+		var bl: Array = spec["blade"]
+		var bh := Vector2(float(bl[0]), float(bl[1])) * 0.5
+		var tip := maxf(-float(spec["blade_short"]), floor_z + 1.0)
+		var y_line := -float(spec["pin_off"])
+		var spots: Array[Vector2] = [Vector2(-float(spec["pitch"]) * 0.5, y_line), Vector2(float(spec["pitch"]) * 0.5, y_line)]
+		if bool(row["earth"]):
+			spots.append(Vector2(0.0, y_line + float(spec["earth_off"])))
+		for p: Vector2 in spots:
+			box(s, "metal", Vector3(p.x - bh.x, p.y - bh.y, floor_z), Vector3(p.x + bh.x, p.y + bh.y, tip), ["-z"])
+	else:
+		var pr := float(spec["pin_d"]) * 0.5
+		var top := minf(-depth + float(spec["pin_h"]), -0.3)
+		var shoulder := top - pr * 0.6
+		for sx: float in [-1.0, 1.0]:
+			var at := Vector2(sx * float(spec["pitch"]) * 0.5, 0.0)
+			post(s, "metal", at, pr, floor_z, shoulder, 8, -1.0, false)
+			post(s, "metal", at, pr, shoulder, top, 8, pr * 0.45)
+	return {"cutout": iec_cutout(kind), "depth": depth, "tris": s.tris - t0}
+
+
+## The flat band between two outlines that are each star-shaped about the origin (an inlet's
+## flange round its opening), facing +Z: both are cut on the rays through every corner of
+## either, so the two keep their own shapes whatever their point counts.
+static func ring_band(s: Sink, role: String, outer: PackedVector2Array, inner: PackedVector2Array, z: float, back := false) -> void:
+	var angles: Array[float] = []
+	for p: Vector2 in outer:
+		angles.append(p.angle())
+	for p: Vector2 in inner:
+		angles.append(p.angle())
+	angles.sort()
+	var o := PackedVector2Array()
+	var i_ := PackedVector2Array()
+	var last := -INF
+	for a: float in angles:
+		if a - last < 1e-5:
+			continue
+		last = a
+		var d := Vector2.from_angle(a)
+		o.append(_ray_out(outer, d))
+		i_.append(_ray_out(inner, d))
+	band(s, role, o, i_, z, back)
+
+
+## Where a ray from the origin along `d` leaves `poly` (the farthest crossing).
+static func _ray_out(poly: PackedVector2Array, d: Vector2) -> Vector2:
+	var best := 0.0
+	for k in poly.size():
+		var a := poly[k]
+		var e := poly[(k + 1) % poly.size()] - a
+		var den := d.x * e.y - d.y * e.x
+		if absf(den) < 1e-9:
+			continue
+		var t := (a.x * e.y - a.y * e.x) / den
+		var u := (a.x * d.y - a.y * d.x) / den
+		if t > best and u >= -1e-6 and u <= 1.0 + 1e-6:
+			best = t
+	return d * best
 
 
 ## A phono jack (amiga_ports.rca_jack): the metal barrel's tip at z 0, standing `proud` out of

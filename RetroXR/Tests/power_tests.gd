@@ -88,6 +88,8 @@ func _ready() -> void:
 		await _test_amiga()
 	if _want("c18"):
 		await _test_c18()
+	if _want("iecdraw"):
+		_test_iec_draw()
 	if _want("modbrick"):
 		await _test_mod_brick()
 	if _want("spawnhand"):
@@ -1668,6 +1670,62 @@ func _test_expansion() -> void:
 ## The 1541 has its supply inside: a C14 inlet on its back that the C13 Power Cord
 ## goes into. It is a device of its own on the serial bus, so the 64 starts with it
 ## switched off (it only has nothing in drive 8), and the C64 card offers the cord.
+## ConnectorShapes.iec_inlet draws every IEC inlet PowerProfiles names, for any primitive
+## to wear at its inlet (2026-12-16; the A1000's C14 first): its blades or pins inside the
+## recess, nothing in front of the mouth, nothing outside the host's cutout; the C14's
+## chamfers and earth on +Y, the line pair on -Y; a C18 with no earth; the C8P's squared
+## lobe on +X (where the game's C7P plug, turned in to the inlet, has its own).
+func _test_iec_draw() -> void:
+	var kinds := {}
+	for id: String in PowerProfiles._ROWS:
+		var inlet := str((PowerProfiles._ROWS[id] as Dictionary).get("inlet", ""))
+		if PowerProfiles.inlet_connector({"inlet": inlet}).begins_with("iec_"):
+			kinds[inlet] = true
+	kinds["c18"] = true
+	_ok(kinds.has("c14") and kinds.has("c8") and kinds.has("c8p"), "iecdraw/PowerProfiles names the C14, C8 and C8P", str(kinds.keys()))
+	for kind: String in kinds:
+		var sts := {}
+		for r: String in ["metal", "core", "cavity"]:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			sts[r] = st
+		var s := ConnectorShapes.Sink.new(sts, Transform3D.IDENTITY)
+		var made := ConnectorShapes.iec_inlet(s, kind, 0.0, true)
+		var cut := ConnectorShapes.iec_cutout(kind) * 0.5
+		var metal := (sts["metal"] as SurfaceTool).commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var all := PackedVector3Array(metal)
+		for r: String in ["core", "cavity"]:
+			all.append_array((sts[r] as SurfaceTool).commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var inside := not all.is_empty()
+		for v: Vector3 in all:
+			var mm := v * 1000.0
+			inside = inside and mm.z <= 0.001 and absf(mm.x) <= cut.x + 0.001 and absf(mm.y) <= cut.y + 0.001
+		_ok(ConnectorShapes.has_iec_inlet(kind) and int(made.get("tris", 0)) > 40 and inside,
+			"iecdraw/%s: drawn behind its mouth, inside its cutout" % kind, "%d triangles, cutout %s" % [int(made.get("tris", 0)), cut * 2.0])
+		var mm_metal: Array[Vector3] = []
+		for v: Vector3 in metal:
+			mm_metal.append(v * 1000.0)
+		var middle := mm_metal.filter(func(v: Vector3) -> bool: return absf(v.x) < 1.5)
+		if kind in ["c14", "c18"]:
+			var pair := mm_metal.filter(func(v: Vector3) -> bool: return absf(absf(v.x) - 7.0) < 1.5)
+			# The blades' middles: the pair's 2 under the opening's, the earth's 2 over it.
+			var mean_y := func(vs: Array) -> float: return vs.reduce(func(acc: float, v: Vector3) -> float: return acc + v.y, 0.0) / maxf(float(vs.size()), 1.0)
+			var pair_low := not pair.is_empty() and float(mean_y.call(pair)) < -1.5
+			var earth_ok := middle.is_empty() if kind == "c18" else (not middle.is_empty() and float(mean_y.call(middle)) > 1.5)
+			var open := ConnectorShapes.c14_opening()
+			var chamfered := not Geometry2D.is_point_in_polygon(Vector2(11.5, 7.5), open) and Geometry2D.is_point_in_polygon(Vector2(11.5, -7.5), open)
+			_ok(pair_low and earth_ok and chamfered, "iecdraw/%s: the line pair under the middle, %s, the chamfers up" % [kind,
+				"no earth" if kind == "c18" else "the earth over it"], "%d pair, %d middle" % [pair.size(), middle.size()])
+		else:
+			var open := ConnectorShapes.c8_opening(kind == "c8p")
+			var squared := Geometry2D.is_point_in_polygon(Vector2(7.6, 3.6), open)
+			var pins := mm_metal.filter(func(v: Vector3) -> bool: return absf(absf(v.x) - 4.3) < 1.3)
+			_ok(squared == (kind == "c8p") and not Geometry2D.is_point_in_polygon(Vector2(-7.6, 3.6), open)
+					and middle.is_empty() and pins.size() == mm_metal.size() and not pins.is_empty(),
+				"iecdraw/%s: two pins 8.6 apart, %s" % [kind, "the +X lobe squared" if kind == "c8p" else "both lobes round"])
+	_ok(not ConnectorShapes.has_iec_inlet("dc") and ConnectorShapes.iec_cutout("dc") == Vector2.ZERO, "iecdraw/a DC jack is not an IEC inlet")
+
+
 ## The Philips CD-i's MAINS A.C. is a C18 (a C14 with no earth pin): the two-pin C17
 ## lead goes in, and so does a C13 kettle lead (the same outline); a C17 does not go
 ## into a C14, whose earth pin it has no contact for. Its card offers the C17 lead.
