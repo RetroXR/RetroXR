@@ -212,6 +212,8 @@ what lets `_compose_sram_path` and `net_sram_file_bytes` call it while a core ru
 keeps the path it was handed at power-on and writes to that string on every flush, so a file
 renamed underneath a running core silently stops persisting.
 
+(Every migration, this one included, is listed in `save-migrations.md`.)
+
 **`SaveMigration` moves the old tree once**, from `boot_scene.gd` before any room is built,
 guarded by `save/.retroxr_save_layout.json`. Every file is resolved on its own, because one
 core's folder holds several systems' saves — Pokémon Stadium and a Transfer Pak's Pokémon Red
