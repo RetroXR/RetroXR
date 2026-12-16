@@ -287,6 +287,8 @@ static func _shipped() -> Dictionary:
 		"c128_power_supply": {"label": "Commodore 128 Power Supply", "cord": Color8(168, 162, 150),
 			"fits": ["c128_flat"], "dc_plug": "c128_power_plug", "plug_mm": [15.0, 15.0, 36.0],
 			"source": "commodore/c128/psu",
+			# The 310416's plug: commodore/c128/psu `plug`, its clean chain (a mod's plug_model wins).
+			"plug_model": "res://imported-assets/connectors/cbm_power_plug/c128_power_plug.glb",
 			"variants": {"usa": _shaped(_inline([104.8, 83.0, 190.4], [29.5, 35.6, 94.6], [0.0, 35.1, -94.6]), "c128_310416")}},
 		# The Amiga 500's 312503-01 (DSP-A500, commodore/amiga500/psu): a light warm gray box
 		# 105 x 80.4 on its feet, 189.4 long with its two cords' strain reliefs (the case 155),
@@ -297,6 +299,8 @@ static func _shipped() -> Dictionary:
 		"amiga500_power_supply": {"label": "Amiga 500 Power Supply", "cord": Color8(160, 158, 150),
 			"fits": ["amiga500_wedge"], "dc_plug": "amiga500_power_plug", "plug_mm": [16.5, 15.0, 52.5],
 			"source": "commodore/amiga500/psu",
+			# The 312503's plug: commodore/amiga500/psu `plug`, its clean chain (a mod's plug_model wins).
+			"plug_model": "res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug.glb",
 			"variants": {"usa": _shaped(_inline([105.0, 80.4, 189.4], [25.0, 42.3, 94.7], [-23.5, 42.3, -94.7]), "a500_312503")}},
 	}
 	return _rows_cache

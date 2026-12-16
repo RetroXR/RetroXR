@@ -392,17 +392,21 @@ func _units() -> void:
 	var sock := sys.lead_socket("amiga_disk_plug")
 	_ok(lead != null and sock != null and lead.plug.connector == "amiga_disk_plug" and lead.plug.is_in_group(sock.snap_require),
 		"units/its cord ends in the DB-23 for DISK DRIVE")
-	# The plug is ConnectorShapes' DB-23 (pin shell ahead of the origin, the hood behind),
-	# its collider the box round that hood and its cord out of the hood's boss.
+	# The plug wears the 1010's DB-23 model (imported-assets/connectors/amiga_disk_plug, UnitLead.PLUG_GLBS):
+	# its pin shell ahead of the origin, the hood behind; the built block hidden under it, its
+	# collider still ConnectorShapes' box round the hood, the cord out of the model's CordExit.
 	if lead != null:
 		var built := ConnectorShapes.plug_mesh("amiga_disk_plug")
 		var tip := lead.plug.get_node("PlugTip") as MeshInstance3D
+		var shell := lead.plug.get_node_or_null("Shell") as Node3D
 		var box := (lead.plug.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
-		var aabb := tip.mesh.get_aabb()
-		_ok(tip.mesh == built["mesh"] and aabb.end.z > 0.005 and aabb.position.z < -0.045 and aabb.size.x > 0.05
-				and box.size.is_equal_approx(built["size"]) and lead.plug.cable_anchor.is_equal_approx((built["exit"] as Transform3D).origin)
-				and absf(lead.plug.cable_anchor.z - aabb.position.z) < 0.001,
-			"units/the DB-23 plug is built: its pin shell ahead, the hood behind, collider and cord fitted to it",
+		var aabb := ApplianceModel.node_bounds(shell, lead.plug) if shell != null else AABB()
+		var mark := shell.find_child(PlugExit.MARKER, true, false) as Node3D if shell != null else null
+		_ok(shell != null and shell.visible and not tip.visible and mark != null and aabb.end.z > 0.005
+				and aabb.position.z < -0.045 and aabb.size.x > 0.05 and box.size.is_equal_approx(built["size"])
+				and lead.plug.cable_anchor.is_equal_approx(shell.transform * mark.position)
+				and absf(lead.plug.cable_anchor.z - aabb.position.z) < 0.008,
+			"units/the DB-23 plug wears its model: pin shell ahead, the hood behind, collider and cord fitted to it",
 			"%s %s %s" % [aabb, box.size, lead.plug.cable_anchor])
 	if lead != null and sock != null:
 		lead.park_plug()
@@ -649,9 +653,12 @@ func _brick() -> void:
 	var box := body.get_aabb() if body != null else AABB()
 	_ok(body != null and body.mesh.get_surface_count() >= 4 and absf(box.size.x - 0.105) < 0.003 and absf(box.size.y - 0.0804) < 0.003,
 		"brick/the 312503 is drawn as itself, 105 x 80.4", str(box.size))
-	var tip := brick.dc_plug.get_node("PlugTip") as MeshInstance3D
-	_ok(brick.dc_plug.connector == "amiga500_power_plug" and tip.visible and absf(tip.get_aabb().size.x - 0.0165) < 0.0005,
-		"brick/its plug is the square DIN, the 16.5 mm hood", str(tip.get_aabb()))
+	# The 312503's plug model (PowerBrickCatalog plug_model: commodore/amiga500/psu `plug`'s clean chain).
+	var model := brick.dc_plug.get_node_or_null("Model") as Node3D
+	var pb := ApplianceModel.node_bounds(model, brick.dc_plug) if model != null else AABB()
+	_ok(brick.dc_plug.connector == "amiga500_power_plug" and model != null and model.visible
+			and not (brick.dc_plug.get_node("PlugTip") as Node3D).visible and absf(pb.size.x - 0.0165) < 0.0005,
+		"brick/its plug is the square DIN's model, the 16.5 mm hood", str(pb))
 	var sys := await _spawn("")
 	var inlet: DcPort = null
 	for n in sys.find_children("*", "Port", true, false):

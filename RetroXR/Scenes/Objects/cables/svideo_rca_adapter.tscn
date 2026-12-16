@@ -8,6 +8,9 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/cables/svideo_port.tscn" id="6_svport"]
 [ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="7_rcaport"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/yc_split_port.gd" id="8_through"]
+; The body (RetroXR-models generic/svideo-rca-adapter, its clean chain): the female mini-DIN in its face, mouth at the
+; origin, the body and relief along -Z, its CordExit where the cord leaves. It draws its own socket, so SvideoIn's is hidden.
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/svideo_rca_adapter/svideo_rca_adapter.glb" id="9_body"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
 bounce = 0.0
@@ -18,27 +21,6 @@ size = Vector3(0.0144, 0.0144, 0.054)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_pointer"]
 radius = 0.032
-
-[sub_resource type="StandardMaterial3D" id="Mat_body"]
-albedo_color = Color(0.07, 0.07, 0.075, 1)
-roughness = 0.55
-
-; The moulded body round the socket: a black barrel 18 across and 30 long behind its
-; face, tapering into a strain relief. Primitives, sizes estimated from retail
-; adapters of this kind (none measured).
-[sub_resource type="CylinderMesh" id="CylMesh_body"]
-material = SubResource("Mat_body")
-top_radius = 0.009
-bottom_radius = 0.009
-height = 0.03
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="CylMesh_relief"]
-material = SubResource("Mat_body")
-top_radius = 0.0045
-bottom_radius = 0.0035
-height = 0.014
-radial_segments = 16
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.018, 0.018, 0.044)
@@ -76,16 +58,10 @@ connector = "svideo_rca_adapter_body"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
 shape = SubResource("BoxShape3D_body")
 
-[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0162)
-mesh = SubResource("CylMesh_body")
-
-[node name="PlugRelief" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0382)
-mesh = SubResource("CylMesh_relief")
+[node name="Shell" parent="PlugA0" instance=ExtResource("9_body")]
 
 [node name="CordExit" type="Marker3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.04435)
 
 [node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
 collision_layer = 1048576
@@ -104,6 +80,9 @@ transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 ; The socket: the set's S-Video socket scene, IN, key (+Y) up, its mouth on the face.
 [node name="SvideoIn" parent="PlugA0" instance=ExtResource("6_svport")]
 direction = 1
+
+[node name="SvideoSocket" parent="PlugA0/SvideoIn" index="0"]
+visible = false
 
 ; What the two cords send (YcSplitPort): hidden, takes nothing.
 [node name="ThroughOut" parent="PlugA0" instance=ExtResource("7_rcaport")]
@@ -196,3 +175,5 @@ end_stiff_segments = 2
 fray_segments_start = 3
 fray_segments_end = 3
 fray_taper_segments = 2
+
+[editable path="PlugA0/SvideoIn"]

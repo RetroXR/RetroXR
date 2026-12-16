@@ -64,6 +64,8 @@ static var probe_hardwired := false
 const PLUG_GLBS := {
 	"cbm_serial": "res://imported-assets/connectors/cbm_serial_plug/cbm_serial_plug.glb",
 	"amiga1000_keyboard_plug": "res://imported-assets/connectors/a1000_keyboard_plug/a1000_keyboard_plug.glb",
+	"cbm_cassette": "res://imported-assets/connectors/cbm_cassette_plug/cbm_cassette_plug.glb",
+	"amiga_disk_plug": "res://imported-assets/connectors/amiga_disk_plug/amiga_disk_plug.glb",
 }
 
 @onready var rope: VerletRope = $VerletRope

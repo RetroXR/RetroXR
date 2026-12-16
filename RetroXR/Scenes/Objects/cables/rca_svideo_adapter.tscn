@@ -7,6 +7,9 @@
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
 [ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="6_rcaport"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_rca_port.gd" id="7_jackscript"]
+; The block (RetroXR-models generic/rca-svideo-adapter, its clean chain): its face at the origin, the two jacks along +Z
+; (RcaJackY +8 mm X, RcaJackC -8, their mouths 10 mm out), the block behind, its CordExit where the cord leaves.
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/rca_svideo_adapter/rca_svideo_adapter.glb" id="8_block"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
 bounce = 0.0
@@ -19,16 +22,7 @@ size = Vector3(0.0138, 0.0117, 0.031)
 [sub_resource type="SphereShape3D" id="SphereShape3D_pointer"]
 radius = 0.022
 
-[sub_resource type="StandardMaterial3D" id="Mat_body"]
-albedo_color = Color(0.07, 0.07, 0.075, 1)
-roughness = 0.55
-
-; The moulded body: 34 wide, 16 tall, 22 deep behind its face, the two jacks 16 apart on
-; it. Primitives, sizes estimated from retail adapters of this kind (none measured).
-[sub_resource type="BoxMesh" id="BoxMesh_body"]
-material = SubResource("Mat_body")
-size = Vector3(0.034, 0.016, 0.022)
-
+; The block: 34 wide, 16 tall, 22 deep behind its face, the two jacks 16 apart on it.
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.034, 0.016, 0.022)
 
@@ -101,12 +95,10 @@ connector = "rca_svideo_adapter_body"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.011)
 shape = SubResource("BoxShape3D_body")
 
-[node name="PlugTip" type="MeshInstance3D" parent="PlugB0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.011)
-mesh = SubResource("BoxMesh_body")
+[node name="Shell" parent="PlugB0" instance=ExtResource("8_block")]
 
 [node name="CordExit" type="Marker3D" parent="PlugB0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.02535)
 
 [node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
 collision_layer = 1048576
@@ -122,18 +114,20 @@ script = ExtResource("4_pickhigh")
 [node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
 transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
 
-; Y: yellow, +X; C: red, -X. The RcaJack drawn (the body moulds none), its flange on the face.
+; Y: yellow, +X; C: red, -X. Each zone at its jack's mouth in the block's model, which draws the jack: show_jack off.
 [node name="YIn" parent="PlugB0" instance=ExtResource("6_rcaport")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0, 0.01002)
 script = ExtResource("7_jackscript")
 channel = 11
 direction = 1
+show_jack = false
 
 [node name="CIn" parent="PlugB0" instance=ExtResource("6_rcaport")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.008, 0, 0.01002)
 script = ExtResource("7_jackscript")
 channel = 12
 direction = 1
+show_jack = false
 
 ; About 150 mm of 4 mm round black cord.
 [node name="VerletRope" type="VerletRope" parent="."]

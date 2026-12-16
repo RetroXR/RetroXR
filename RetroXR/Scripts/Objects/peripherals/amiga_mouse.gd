@@ -37,12 +37,26 @@ func _ready() -> void:
 	super._ready()
 
 
-## The built plug, its edition's (ConnectorShapes.amiga_mouse_plug: the A500's straight
-## ribbed hood, the A1000's right-angle block and neck), when no model names one.
+## The plug's model, its edition's (RetroXR-models commodore/amiga/mouse-plug's clean chain:
+## the A500's straight ribbed hood, the A1000's right-angle block and neck), in ControllerPlug's
+## frame as the built one is.
+const PLUG_MODELS := {
+	"a500": "res://imported-assets/connectors/amiga_mouse_plug/amiga_mouse_plug_a500.glb",
+	"a1000": "res://imported-assets/connectors/amiga_mouse_plug/amiga_mouse_plug_a1000.glb",
+}
+
+
+## The plug: a model the mouse names (a mod's plug_mesh_path) wins; else the edition's
+## shipped model; else, with neither, the built one (ConnectorShapes.amiga_mouse_plug).
 func _dress_plug(plug: ControllerPlug) -> void:
 	if not plug_mesh_path.is_empty():
 		super(plug)
 		return
+	var model := str(PLUG_MODELS.get(edition, ""))
+	if not model.is_empty() and ResourceLoader.exists(model):
+		plug.set_plug_mesh(model)
+		return
+	print("[Mouse] %s: no %s plug model, the built DE-9 instead" % [name, edition])
 	var shape := ConnectorShapes.amiga_mouse_plug(edition)
 	plug.set_plug_shape(shape["mesh"], shape["exit"])
 

@@ -6,6 +6,9 @@
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="6_mdplugscript"]
+; The plug's model (RetroXR-models commodore/c64/av-plug, its clean chain; imported-assets/connectors/README.md):
+; the skirt +Z from the origin, the body behind, its CordExit where the cord leaves.
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/cbm_av_plug/c64_av_plug.glb" id="7_dinmodel"]
 
 ; Fitted to the phono connector mesh (measured by DevTools/rope/plug_shape_probe), as
 ; every lead's far end is.
@@ -19,52 +22,6 @@ friction = 0.8
 [sub_resource type="SphereShape3D" id="SphereShape3D_pointer"]
 radius = 0.032
 
-
-; The DIN plug's parts. Cylinders stand along Y, so each is laid over onto Z.
-[sub_resource type="StandardMaterial3D" id="Mat_din_body"]
-albedo_color = Color(0.71, 0.68, 0.62, 1)
-roughness = 0.6
-
-[sub_resource type="StandardMaterial3D" id="Mat_din_skirt"]
-albedo_color = Color(0.74, 0.73, 0.7, 1)
-metallic = 0.85
-roughness = 0.35
-
-[sub_resource type="StandardMaterial3D" id="Mat_din_insert"]
-albedo_color = Color(0.03, 0.03, 0.035, 1)
-roughness = 0.8
-
-[sub_resource type="CylinderMesh" id="CylMesh_din_body"]
-material = SubResource("Mat_din_body")
-top_radius = 0.00925
-bottom_radius = 0.00925
-height = 0.05
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="CylMesh_din_relief"]
-material = SubResource("Mat_din_body")
-top_radius = 0.0062
-bottom_radius = 0.0059
-height = 0.022
-radial_segments = 16
-
-[sub_resource type="CylinderMesh" id="CylMesh_din_skirt"]
-material = SubResource("Mat_din_skirt")
-top_radius = 0.0066
-bottom_radius = 0.0066
-height = 0.0095
-radial_segments = 24
-
-[sub_resource type="CylinderMesh" id="CylMesh_din_insert"]
-material = SubResource("Mat_din_insert")
-top_radius = 0.0061
-bottom_radius = 0.0061
-height = 0.0004
-radial_segments = 24
-
-[sub_resource type="BoxMesh" id="BoxMesh_din_key"]
-material = SubResource("Mat_din_insert")
-size = Vector3(0.0014, 0.0004, 0.0093)
 
 ; The plug's BODY and relief, the part a hand holds (the skirt is inside the computer
 ; whenever the connector matters). A box, not a cylinder: those roll.
@@ -118,27 +75,7 @@ connector = "c128_av_plug"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.03600)
 shape = SubResource("BoxShape3D_dinfit")
 
-[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.02500)
-mesh = SubResource("CylMesh_din_body")
-
-[node name="PlugRelief" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.06100)
-mesh = SubResource("CylMesh_din_relief")
-
-[node name="PlugSkirt" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.00475)
-mesh = SubResource("CylMesh_din_skirt")
-
-; The insert's face 1.5 inside the skirt's mouth, dark.
-[node name="PlugInsert" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.008)
-mesh = SubResource("CylMesh_din_insert")
-
-; The key channel pressed into the skirt's top (+Y), up when seated.
-[node name="PlugKey" type="MeshInstance3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0066, 0.00475)
-mesh = SubResource("BoxMesh_din_key")
+[node name="Shell" parent="PlugA0" instance=ExtResource("7_dinmodel")]
 
 [node name="CordExit" type="Node3D" parent="PlugA0"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.07135)

@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bxdktfwajrkl7"
+path.s3tc="res://.godot/imported/c64_av_plug_grain_normal.png-521a8704c68704b8a2cfd4442ac1d0d7.s3tc.stex"
+path.etc2="res://.godot/imported/c64_av_plug_grain_normal.png-521a8704c68704b8a2cfd4442ac1d0d7.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/connectors/cbm_av_plug/c64_av_plug_grain_normal.png"
+dest_files=["res://.godot/imported/c64_av_plug_grain_normal.png-521a8704c68704b8a2cfd4442ac1d0d7.s3tc.stex", "res://.godot/imported/c64_av_plug_grain_normal.png-521a8704c68704b8a2cfd4442ac1d0d7.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

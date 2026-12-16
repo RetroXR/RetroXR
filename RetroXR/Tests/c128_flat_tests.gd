@@ -422,11 +422,13 @@ func _brick() -> void:
 	_ok(body != null and body.mesh.get_surface_count() >= 4 and (box.size - Vector3(0.1058, 0.0826, 0.1904)).length() < 0.003,
 		"brick/the 310416 is drawn as itself (shell, grooves, vents, grommets, feet), 104.8 x 82.6 x 190.4",
 		str(box.size))
-	var tip := brick.dc_plug.get_node("PlugTip") as MeshInstance3D
-	var pb := tip.get_aabb()
-	_ok(brick.dc_plug.connector == "c128_power_plug" and tip.visible and absf(pb.size.x - 0.015) < 0.0005
-			and absf(pb.size.y - 0.015) < 0.0005 and absf(pb.end.z - 0.008) < 0.0005 and absf(pb.position.z + 0.028) < 0.0005,
-		"brick/its plug is the square 5-pin DIN: the 15 mm hood, the skirt 8 out, the relief behind", str(pb))
+	# The 310416's plug model (PowerBrickCatalog plug_model: commodore/c128/psu `plug`'s clean chain).
+	var model := brick.dc_plug.get_node_or_null("Model") as Node3D
+	var pb := ApplianceModel.node_bounds(model, brick.dc_plug) if model != null else AABB()
+	_ok(brick.dc_plug.connector == "c128_power_plug" and model != null and model.visible
+			and not (brick.dc_plug.get_node("PlugTip") as Node3D).visible and absf(pb.size.x - 0.015) < 0.0005
+			and absf(pb.size.y - 0.015) < 0.0005 and absf(pb.end.z - 0.008) < 0.0008 and pb.position.z < -0.025,
+		"brick/its plug is the square 5-pin DIN's model: the 15 mm hood, the skirt 8 out, the relief behind", str(pb))
 	var sys := await _spawn("")
 	var inlet: DcPort = null
 	for n in sys.find_children("*", "Port", true, false):

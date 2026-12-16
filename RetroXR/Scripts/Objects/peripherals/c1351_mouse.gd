@@ -41,11 +41,21 @@ const PLUG_HOOD := Color8(150, 150, 145)
 const PLUG_HOLE := Color(0.03, 0.03, 0.035)
 
 
-## The built plug on the cord when no model names one (a mod's plug_mesh_path wins).
+## The plug's model (RetroXR-models commodore/c128/mouse-1351-plug's clean chain), in
+## ControllerPlug's frame as plug_shape() is.
+const PLUG_MODEL := "res://imported-assets/connectors/c1351_mouse_plug/c1351_mouse_plug.glb"
+
+
+## The plug on the cord: a mod's plug_mesh_path wins; else the shipped model; else the
+## built one (plug_shape).
 func _dress_plug(plug: ControllerPlug) -> void:
 	if not plug_mesh_path.is_empty():
 		super(plug)
 		return
+	if ResourceLoader.exists(PLUG_MODEL):
+		plug.set_plug_mesh(PLUG_MODEL)
+		return
+	print("[Mouse] %s: no 1351 plug model, the built DE-9 instead" % name)
 	var shape := plug_shape()
 	plug.set_plug_shape(shape["mesh"], shape["exit"])
 

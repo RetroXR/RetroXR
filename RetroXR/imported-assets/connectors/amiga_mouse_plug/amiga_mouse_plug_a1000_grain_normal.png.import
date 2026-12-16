@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bonodf2460lp0"
+path.s3tc="res://.godot/imported/amiga_mouse_plug_a1000_grain_normal.png-a71a6ff3ae1ff83b86675e8e734e7f1b.s3tc.stex"
+path.etc2="res://.godot/imported/amiga_mouse_plug_a1000_grain_normal.png-a71a6ff3ae1ff83b86675e8e734e7f1b.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/connectors/amiga_mouse_plug/amiga_mouse_plug_a1000_grain_normal.png"
+dest_files=["res://.godot/imported/amiga_mouse_plug_a1000_grain_normal.png-a71a6ff3ae1ff83b86675e8e734e7f1b.s3tc.stex", "res://.godot/imported/amiga_mouse_plug_a1000_grain_normal.png-a71a6ff3ae1ff83b86675e8e734e7f1b.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0
