@@ -954,7 +954,18 @@ port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
   so the swap is live and DF1: keeps its disk. A machine with no 1010 swaps live on either.
   `access_led` 4 is PUAE's DF1 LED. Its pass-through socket is drawn, not wired.
 - `amiga_a501` (MOUNT_ABOVE, socket `amiga_trapdoor` = `AmigaTrapdoorSocket`): seats lid
-  down under the case; a fresh A500 has the trapdoor cover on (`PortCover`).
+  down under the case; a fresh A500 has the trapdoor cover on (`PortCover`). **The cover goes
+  back on OVER the card** (row `under_cover`, 2026-12-16), as Commodore's does: the cover slot
+  stays open with the A501 in (`RetroSystemModel._gate_port_cover`), and with the cover on the
+  socket is shut, so the card stays in until the cover is off. Every other covered unit socket
+  is as before (the unit is where the cover went: the GameCube's BBA). **The desktop ray takes a
+  seated unit through its console's boxes from the bay's open side** (`InteractionResolver`
+  `_unit_in`, `UNIT_DEPTH` 20 mm, a zone in `ExpansionPort.GROUP`, the ray against the zone's +Y):
+  the A501 lies 4 mm inside the A500's grab and pointer boxes, and the pointer gave the computer,
+  never the card. Through the case from the other side it stays the computer. `amiga_tests
+  trapdoor/`; `DevTools/room/a501_trapdoor_probe` (windowed; the computer turned over, the
+  stand-in and `xenu.amiga500` when installed). There is no RAM card for the A1000's front slot
+  yet (its 256K card; PUAE runs it as a 512K A500 regardless).
 - `amiga_a520` (MOUNT_ABOVE, socket `amiga_rgb`): its composite VIDEO OUT is a `dock_av`
   socket with **`dock_av_adds`**: an output ADDED to the computer's, not one that supersedes its
   own (`ExpansionDockAv.adds`). RF OUT, AUDIO IN and the channel switch are drawn only.

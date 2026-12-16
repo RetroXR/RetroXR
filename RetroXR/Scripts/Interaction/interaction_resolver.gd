@@ -57,6 +57,12 @@ const SEATED_DEPTH := 0.04
 ## body box, the Saturn's battery door 5): the cover could not be pointed at at all, only the console behind it.
 ## From behind (through the object) it is never reached, so a handheld is still picked up by its face.
 const COVER_DEPTH := 0.02
+## How far inside its console's box a unit seated in one of the console's own unit sockets (ExpansionPort.GROUP:
+## the A501 in the A500's trapdoor) is still reached through it, from the socket's open side (the zone's +Y, out
+## of the bay). The A501 lies 4 mm inside the A500's grab and pointer boxes, which stand down to the feet, and with
+## the trapdoor cover off the desktop pointer gave the computer, never the card (2026-12-16). From the other side
+## (through the case) it is never reached.
+const UNIT_DEPTH := 0.02
 
 ## How near (degrees of view) the crosshair must pass to a control on the thing in the hand for
 ## it to count as "looked at", and the least that is in metres. A held object's own shell is hit
@@ -136,6 +142,9 @@ static func resolve_desktop(
 				return target
 			elif _cover_on(target, found, from) and target.distance - found.distance <= COVER_DEPTH:
 				# A cover seated flush in the thing met first, met from in front of its face: take the cover off.
+				return target
+			elif _unit_in(target, found, from) and target.distance - found.distance <= UNIT_DEPTH:
+				# A unit seated in a bay of the thing met first, met from the bay's open side: take it out.
 				return target
 			elif not _is_control(target) and target.action_node == found.action_node:
 				# The same object again, met on another of its surfaces (a console's pointer box and its body are both
@@ -304,6 +313,19 @@ static func _cover_on(target: InteractionTarget, found: InteractionTarget, from:
 	var zone := target.action_node as XRToolsSnapZone
 	var host := found.action_node
 	if zone == null or not is_instance_valid(host) or not zone.is_in_group(CoverSlots.SLOT_GROUP) \
+			or not host.is_ancestor_of(zone):
+		return false
+	return (target.position - from).dot(zone.global_basis.y) < 0.0
+
+
+## True when `target` is a unit seated in one of `found`'s own unit sockets (ExpansionPort.GROUP), and the ray comes
+## at it from the socket's open side (against the zone's +Y), not through the console.
+static func _unit_in(target: InteractionTarget, found: InteractionTarget, from: Vector3) -> bool:
+	if target.kind != InteractionTarget.KIND_SNAP_PICKABLE or found.kind != InteractionTarget.KIND_PICKABLE:
+		return false
+	var zone := target.action_node as XRToolsSnapZone
+	var host := found.action_node
+	if zone == null or not is_instance_valid(host) or not zone.is_in_group(ExpansionPort.GROUP) \
 			or not host.is_ancestor_of(zone):
 		return false
 	return (target.position - from).dot(zone.global_basis.y) < 0.0

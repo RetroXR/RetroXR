@@ -215,6 +215,13 @@
 ##               console's slot for that id; the unit takes no console whose cover
 ##               is on, and the slot is shut while the console stands on the unit.
 ##               Absent, the console stands on the unit as it always did.
+##   under_cover for a MOUNT_ABOVE unit in a socket with a cover of its own
+##               (RetroSystemModel.build_port_cover_slot): true when the real cover
+##               goes back on over the seated unit -- the A500's trapdoor cover over
+##               the A501. The cover then seats with the unit in, and while it is on
+##               the unit cannot be taken out (nor another put in). Absent, false: the
+##               unit is where the cover went (the GameCube's Broadband Adapter in
+##               Serial Port 1), and the cover waits until it comes out.
 ##   jack        for a unit with an `ethernet_port` whose shell has its jack modelled:
 ##               the socket's frame in the unit's frame, its +Z out of the jack's
 ##               mouth (where a plug arrives from) and its +Y the side the plug's
@@ -567,6 +574,7 @@ const FIELDS := {
 	"socket": "",
 	"bus": "",
 	"cover_socket": "",
+	"under_cover": false,
 	"ethernet_port": -1,
 	"jack": null,
 	"link_socket": null,
@@ -1568,6 +1576,12 @@ static func socket_size(host: String, socket: String) -> Vector3:
 		if socket_of(id) == socket:
 			out = out.max(size_of(id))
 	return out
+
+
+## Whether its socket's own cover goes back on over the seated unit (the row's
+## `under_cover`): the A500's trapdoor cover over the A501.
+static func under_cover(id: String) -> bool:
+	return bool(_field(id, "under_cover"))
 
 
 ## The opening in its console's floor a MOUNT_BELOW unit plugs into (the row's

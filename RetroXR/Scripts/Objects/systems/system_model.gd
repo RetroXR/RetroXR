@@ -1312,8 +1312,20 @@ func _gate_port_cover(socket_id: String, socket: XRToolsSnapZone) -> void:
 		return
 	if not is_instance_valid(socket):
 		return
+	# A unit the real cover closes over (ExpansionCatalog `under_cover`: the A501 under the
+	# A500's trapdoor cover) leaves the slot open; the cover on shuts the socket, so the
+	# unit stays in until the cover is off again.
+	var unit := socket.picked_up_object as RetroExpansion if is_instance_valid(socket.picked_up_object) else null
+	var over := unit != null and ExpansionCatalog.under_cover(unit.expansion_id)
+	var was := [socket.enabled, zone.enabled]
 	socket.enabled = not zone.has_snapped_object()
-	zone.enabled = not socket.has_snapped_object()
+	zone.enabled = not socket.has_snapped_object() or over
+	if was != [socket.enabled, zone.enabled]:
+		print("[Expansion] %s: '%s' socket %s, its cover slot %s (cover %s, unit %s%s)" % [
+			get_parent().name if get_parent() else name, socket_id,
+			"open" if socket.enabled else "shut", "open" if zone.enabled else "shut",
+			"on" if zone.has_snapped_object() else "off", unit.expansion_id if unit else "none",
+			", the cover goes on over it" if over else ""])
 
 
 ## The world-space direction a cartridge travels when being inserted.

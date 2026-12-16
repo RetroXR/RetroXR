@@ -22,6 +22,8 @@
 ##           over a cabled 1010 is guarded on the stock PUAE and live on RetroXR's build, and the
 ##           1010's own disk goes in as image 1 alone there; the A520 on RGB
 ##           adds a composite VIDEO OUT and takes nothing of the computer's own.
+## trapdoor/ the trapdoor cover goes back on over a seated A501 (and the card stays in under it);
+##           the desktop ray from the open bay takes the card, not the computer round it.
 ## a1000/    the A1000 spawned by id: its C14, KYBD and DISK DRIVE on the back, its drive in
 ##           the front; its keyboard a unit whose caps are keys, typing into the computer its
 ##           lead is in (and nothing to one that is off), CAPS LOCK latching.
@@ -39,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 99
+const EXPECTED_CASES := 108
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -79,6 +81,7 @@ func _ready() -> void:
 	await _keys()
 	await _system()
 	await _units()
+	await _trapdoor()
 	await _a1000()
 	await _brick()
 	await _mouse()
@@ -832,3 +835,65 @@ func _clear() -> void:
 			(n as Node).queue_free()
 	_spawned.clear()
 	await _wait(5)
+
+
+# ── trapdoor/ ─────────────────────────────────────────────────────────────────
+
+## The A501 under the A500's trapdoor cover, as Commodore's goes back on over the card, and the
+## card taken out by the desktop ray through the computer's boxes (2026-12-16: once in, the pointer
+## gave the computer, never the card, and the cover would not go back on).
+func _trapdoor() -> void:
+	_ok(ExpansionCatalog.under_cover("amiga_a501") and not ExpansionCatalog.under_cover("amiga_a520")
+			and not ExpansionCatalog.under_cover("gamecube_broadband_adapter"),
+		"trapdoor/the A501's row says the trapdoor cover goes back on over it; the A520's and the GameCube BBA's do not")
+	var sys := await _spawn("", Vector3(3, 1, 0))
+	var a501 := await _unit("amiga_a501", Vector3(3.6, 2, 0))
+	var trap := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_trapdoor")) as XRToolsSnapZone
+	var slot := sys.get_model().port_cover_slot("amiga_trapdoor")
+	var cover := slot.picked_up_object as PortCover if slot != null else null
+	_ok(trap != null and cover != null and not trap.enabled, "trapdoor/a fresh A500's cover is on and its bay shut")
+	if trap == null or cover == null:
+		await _clear()
+		return
+	slot.drop_object()
+	cover.global_position = sys.global_position + Vector3(0, 0, 0.6)
+	await _wait(3)
+	a501.freeze = false
+	trap.pick_up_object(a501)
+	await _wait(8)
+	_ok(trap.picked_up_object == a501 and slot.enabled and trap.enabled,
+		"trapdoor/the A501 in, the cover slot still takes the cover", "slot %s socket %s" % [slot.enabled, trap.enabled])
+	var grabber := Node3D.new()
+	add_child(grabber)
+	_spawned.append(grabber)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := sys.get_world_3d().direct_space_state
+	var aim := trap.global_position
+	var out := trap.global_basis.y
+	var took := func(from: Vector3) -> Node3D:
+		return InteractionResolver.resolve_desktop(space, from, aim + (aim - from).normalized() * 0.3, grabber).action_node
+	_ok(took.call(aim + out * 0.4) == trap and took.call(aim + (out + Vector3(0.6, 0, 0.3)).normalized() * 0.4) == trap,
+		"trapdoor/the desktop ray from under the open bay takes the card, not the computer round it",
+		"%s" % took.call(aim + out * 0.4))
+	_ok(took.call(aim - out * 0.4) == sys, "trapdoor/through the case from above it is the computer, never the card")
+	cover.freeze = false
+	slot.pick_up_object(cover)
+	await _wait(8)
+	_ok(slot.picked_up_object == cover and trap.picked_up_object == a501 and a501.get_host() == sys
+			and str(sys.all_forced_options("puae").get("puae_model", "")) == "A500",
+		"trapdoor/the cover on over the card: the card stays in, the machine still an A500 with its 512K")
+	_ok(not trap.enabled and not trap.can_pick_up(grabber) and took.call(aim + out * 0.4) == slot,
+		"trapdoor/cover on, the card cannot be pulled through it; the ray from under it takes the cover")
+	slot.drop_object()
+	cover.global_position = sys.global_position + Vector3(0, 0, 0.6)
+	await _wait(5)
+	_ok(trap.enabled and trap.can_pick_up(grabber), "trapdoor/cover off again, the card can come out")
+	# A unit its cover does not close over is where the cover went: the slot stays shut.
+	trap.drop_object()
+	var a520 := await _unit("amiga_a520", Vector3(3.9, 2, 0))
+	a520.freeze = false
+	trap.pick_up_object(a520)
+	await _wait(5)
+	_ok(not slot.enabled, "trapdoor/a unit not under_cover in the socket shuts the cover slot, as before")
+	await _clear()
