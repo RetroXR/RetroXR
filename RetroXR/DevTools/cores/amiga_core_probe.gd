@@ -47,6 +47,16 @@
 ##   --expect=fork|stock  asserts which PUAE the leg ran on (the running core's definitions,
 ##              RetroSystem.core_swaps_per_drive).
 ##   explore    `--df0=<file> [--df1=<file>] --explore=<secs>`: stills every 10 s, no checks.
+##   film       swap1010 FILMED in the room for a video (run it at --resolution 1280x720):
+##              disk 1 pushed into DF0, a 1084S on RGB, power on, the 1010's Turrican
+##              ejected and Lemmings disk 2 pushed in live, then the read off DF1 and the
+##              menu (the stock core: "insert disk 2"). Viewport frames as JPGs plus
+##              frames.csv (index, real ms, shot, DF1 lamp) into <out>/film_<tag>/, for
+##              Tools-side encoding; `--dry` only stands it up and stills each camera.
+##              Asserts what swap1010 asserts about the drives and the menu.
+##   --mods=<zip,...>  mounts those mod packs (a platform pack and its members) in-process
+##              before anything spawns, with `--no-mods` still keeping the player's own out;
+##              the A500 is then whatever model replaces the stand-in.
 ##
 ## Needs (desktop data root): PUAE, system/puae/kick34005.A500 (Kickstart 1.3) and
 ## capsimg.dll, and the four .ipf disks under roms/amiga (Turrican (USA), Speedball 2 -
@@ -102,6 +112,9 @@ var _kick_moved := false
 var _savestate := PackedByteArray()
 var _tag := ""
 var _expect := ""
+var _mod_zips: PackedStringArray = []
+var _mod_hooks: ModHooks = null
+var _mods_mounted: Array[String] = []
 
 
 func _ok(cond: bool, msg: String) -> void:
@@ -205,6 +218,8 @@ func _ready() -> void:
 			_tag = a.get_slice("=", 1)
 		elif a.begins_with("--expect="):
 			_expect = a.get_slice("=", 1)
+		elif a.begins_with("--mods="):
+			_mod_zips = a.substr(7).split(",", false)
 	var home := OS.get_environment("USERPROFILE").replace("\\", "/")
 	_roms = home.path_join("retroxr/roms/amiga")
 	_sysdir = CoreDownloadManager.default_system_dir("puae")
@@ -233,14 +248,22 @@ func _ready() -> void:
 		print("[amiga] put back a Kickstart a dead control leg left aside")
 	_ok(FileAccess.file_exists(_sysdir.path_join(KICK)), "Kickstart 1.3 is in PUAE's system dir")
 	_ok(FileAccess.file_exists(_sysdir.path_join("capsimg.dll")), "capsimg.dll is in PUAE's system dir")
+	if not _mod_zips.is_empty():
+		_mount_mods()
 	await _frames(5)
 	for o in LoadingOverlay.owners():
 		LoadingOverlay.end(o)
 	_stage()
 	var model_id := "amiga1000_desktop" if _model == "a1000" else "amiga500_wedge"
-	_sys = await _spawn_token(_token_for(func(i: Dictionary) -> bool:
-		return str(i.get("kind", "")) == "system" and str(i.get("model_id", "")) == model_id),
-		func(n: Node) -> bool: return n is RetroSystem) as RetroSystem
+	# A mounted mod's model that replaces the stand-in is the card's row now.
+	var tok := _token_for(func(i: Dictionary) -> bool:
+		return str(i.get("kind", "")) == "system" \
+			and str(SystemModelRegistry.row_for(str(i.get("model_id", ""))).get("replaces", "")) == model_id)
+	if tok.is_empty():
+		tok = _token_for(func(i: Dictionary) -> bool:
+			return str(i.get("kind", "")) == "system" and str(i.get("model_id", "")) == model_id)
+	print("[amiga] spawning %s" % tok)
+	_sys = await _spawn_token(tok, func(n: Node) -> bool: return n is RetroSystem) as RetroSystem
 	if _sys == null:
 		_ok(false, "the %s spawns from the Amiga card" % model_id)
 		_finish()
@@ -288,6 +311,8 @@ func _ready() -> void:
 			await _leg_swap()
 		"swap1010":
 			await _leg_swap1010()
+		"film":
+			await _leg_film()
 		"explore":
 			await _leg_explore()
 		_:
@@ -990,6 +1015,304 @@ func _leg_swap1010() -> void:
 	if fork:
 		_ok(sign > 0.3, "the fork: Lemmings reaches its menu off the live-swapped disk 2, no power cycle (NEW LEVEL sign %.2f)" % sign)
 		_ok(int(_leds.get(DF1_LED, 0)) > leds_before, "DF1's lamp lit after the swap: the game read the 1010 (%s)" % str(_leds))
+	else:
+		_ok(sign < 0.1, "the stock core: no menu, Lemmings asks for disk 2 (NEW LEVEL sign %.2f)" % sign)
+
+
+# --- mods and film -------------------------------------------------------------------
+
+## Each --mods pack mounted and its members, then the pack itself, registered the way
+## ModManager does (sega_cd2_probe's arrangement): ids from res://mods/<pack>/mod.json.
+func _mount_mods() -> void:
+	_mod_hooks = ModHooks.new(get_tree())
+	for zip: String in _mod_zips:
+		var path := zip.replace("\\", "/")
+		if not ProjectSettings.load_resource_pack(path, false):
+			_ok(false, "the pack %s mounts" % path)
+			continue
+		var top := path.get_file().get_basename()
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/%s/mod.json" % top))
+		if not data is Dictionary:
+			_ok(false, "%s carries res://mods/%s/mod.json" % [path.get_file(), top])
+			continue
+		var ids: Array[String] = []
+		for m: String in ModManifest.parse(data as Dictionary).members:
+			ids.append(m)
+		ids.append(top)
+		for id in ids:
+			_register_mod(id)
+	print("[amiga] mods registered: %s" % ", ".join(_mods_mounted))
+
+
+func _register_mod(id: String) -> void:
+	ModUids.register(id)
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://mods/%s/mod.json" % id))
+	if not data is Dictionary:
+		_ok(false, "mod %s has a mod.json" % id)
+		return
+	var manifest := ModManifest.parse(data as Dictionary)
+	if manifest.entry.is_empty():
+		return
+	var script := load(manifest.entry) as GDScript
+	if script == null:
+		_ok(false, "mod %s: its entry script loads (%s)" % [id, manifest.entry])
+		return
+	var api := ModApi.new(manifest, _mod_hooks)
+	(script.new() as RetroMod).register(api)
+	_ok(not api.failed(), "mod %s %s registers %s" % [id, manifest.version, "; ".join(api.problems())])
+	if not api.failed():
+		_mods_mounted.append(id)
+
+
+var _film_dir := ""
+var _film_on := false
+var _film_step := 0.25
+var _film_shot := ""
+var _film_n := 0
+var _film_t0 := 0
+var _film_csv: FileAccess = null
+var _film_drive: RetroExpansion = null
+var _film_tv: RetroTV = null
+
+
+## Viewport frames every `_film_step` real seconds while `_film_on`: a JPG each (written
+## off the main thread) and a frames.csv line saying when, which shot and DF1's lamp.
+func _film_start() -> void:
+	_film_dir = _out.path_join("film_%s%s%s" % [_model, _tag, "_control" if _control else ""])
+	DirAccess.make_dir_recursive_absolute(_film_dir)
+	for f in DirAccess.get_files_at(_film_dir):
+		DirAccess.remove_absolute(_film_dir.path_join(f))
+	_film_csv = FileAccess.open(_film_dir.path_join("frames.csv"), FileAccess.WRITE)
+	_film_csv.store_line("n,ms,shot,df1")
+	_film_on = true
+	_film_t0 = Time.get_ticks_msec()
+	_film_loop()
+	print("[amiga] filming into %s" % _film_dir)
+
+
+func _film_loop() -> void:
+	var last := -100000
+	while _film_on:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_msec()
+		if now - last < int(_film_step * 1000.0) - 5:
+			continue
+		last = now
+		var img := get_viewport().get_texture().get_image()
+		var path := _film_dir.path_join("f%05d.jpg" % _film_n)
+		BackgroundTask.start(func() -> void: img.save_jpg(path, 0.92))
+		var lit := _film_drive != null and bool(_film_drive.get("_led_on"))
+		_film_csv.store_line("%d,%d,%s,%d" % [_film_n, now - _film_t0, _film_shot, 1 if lit else 0])
+		_film_n += 1
+
+
+func _film_stop() -> void:
+	_film_on = false
+	await _frames(3)
+	for i in 600:
+		if BackgroundTask.pending() == 0:
+			break
+		await get_tree().process_frame
+	if _film_csv != null:
+		_film_csv.close()
+	print("[amiga] filmed %d frames over %.1f s" % [_film_n, (Time.get_ticks_msec() - _film_t0) / 1000.0])
+
+
+## A shot: the camera placed for `shot`, frames every `step` s from now on.
+func _film_cut(shot: String, step: float) -> void:
+	_film_shot = shot
+	_film_step = step
+	var a500 := _sys.global_position
+	var drive := _film_drive.global_position if _film_drive != null else a500
+	var mon := _film_tv.global_position if _film_tv != null else a500
+	match shot:
+		"wide":
+			var c := (a500 + drive + mon) / 3.0
+			_cam.look_at_from_position(c + Vector3(0.20, 0.30, 0.68), c + Vector3(0.0, 0.03, 0.0))
+		"df0":
+			var z := _sys.get_node("CartridgeSlot") as Node3D
+			_cam.look_at_from_position(z.global_position + Vector3(0.24, 0.12, 0.20), z.global_position + Vector3(0.04, 0, 0))
+		"drive":
+			_cam.look_at_from_position(drive + Vector3(0.05, 0.08, 0.27), drive + Vector3(0.0, 0.0, 0.08))
+		"drivemon":
+			var c := (drive + mon) / 2.0
+			_cam.look_at_from_position(c + Vector3(0.18, 0.16, 0.62), c + Vector3(0.0, 0.03, 0.0))
+		"lamp":
+			# Close on the 1010's front, its busy lamp (the shell's led_node) in the middle.
+			var led := _film_drive.find_child("BusyLED", true, false) as Node3D if _film_drive != null else null
+			# The node sits at the shell's origin; the lamp is where its mesh is.
+			var at := drive + Vector3(0.0, 0.0, 0.11)
+			if led is MeshInstance3D and (led as MeshInstance3D).mesh != null:
+				at = led.global_transform * (led as MeshInstance3D).mesh.get_aabb().get_center()
+			_cam.look_at_from_position(at + Vector3(-0.03, 0.035, 0.12), at + Vector3(-0.025, 0.0, 0.0))
+			print("[amiga] the 1010's lamp %s at %s" % ["found" if led != null else "NOT found", at])
+		"monitor":
+			_cam.look_at_from_position(mon + Vector3(0.0, 0.06, 0.52), mon + Vector3(0.0, 0.03, 0.0))
+	print("[amiga] shot %s, a frame every %.3f s" % [shot, step])
+
+
+## Which way a seated thing comes out of `host`: the host's axis nearest the seat.
+static func _out_of(host: Node3D, at: Vector3) -> Vector3:
+	var local := host.global_transform.affine_inverse() * at
+	var b := host.global_transform.basis.orthonormalized()
+	if absf(local.x) >= absf(local.z):
+		return b.x * signf(local.x)
+	return b.z * signf(local.z)
+
+
+## A disk carried from `out` metres outside its seat to the seat over `secs`, as a hand
+## pushes it, then seated by `seat` (the snap zone's own pick-up).
+func _film_push(d: RetroCartridge, seated: Transform3D, out_dir: Vector3, secs: float, seat: Callable) -> void:
+	d.freeze = true
+	d.global_transform = Transform3D(seated.basis, seated.origin + out_dir * 0.16 + Vector3(0, 0.03, 0))
+	var tw := create_tween()
+	tw.tween_property(d, "global_position", seated.origin + out_dir * 0.05, secs * 0.6) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(d, "global_position", seated.origin, secs * 0.4)
+	await tw.finished
+	d.freeze = false
+	await seat.call()
+
+
+## Where a disk rests in DF0, from a stand-in disk seated and taken out again before power-on.
+func _df0_seat() -> Transform3D:
+	var zone := _sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	var probe := await _spawn_disk(SPEEDBALL)
+	probe.freeze = false
+	zone.pick_up_object(probe)
+	await _frames(40)
+	var t := probe.global_transform
+	zone.drop_object()
+	await _frames(5)
+	probe.queue_free()
+	await _frames(5)
+	return t
+
+
+func _leg_film() -> void:
+	_film_tv = await _hook_up_1084s()
+	_film_drive = await _cable_1010(TURRICAN)
+	if _film_drive == null:
+		_ok(false, "the 1010 is cabled")
+		return
+	# Its front (the slot, the lamp) to the camera, beside the computer, on a desk-coloured floor.
+	_film_drive.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.40, 0.035, -0.20))
+	for c in get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is PlaneMesh:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.36, 0.27, 0.2)
+			m.roughness = 0.75
+			(c as MeshInstance3D).material_override = m
+		elif c is WorldEnvironment:
+			var env := (c as WorldEnvironment).environment
+			env.background_mode = Environment.BG_COLOR
+			env.background_color = Color(0.1, 0.1, 0.12)
+	await _frames(40)
+	var shell_note := "1010 shell %s, A500 model %s, 1084S shell %s" % [
+		_film_drive.get("_shell") != null, _sys.get_model().get_script().resource_path if _sys.get_model() != null else "none",
+		_film_tv.shell().get_script().resource_path if _film_tv.shell() != null else "none"]
+	print("[amiga] dressing: %s; 1010 basis z %s, A500 basis x %s" % [shell_note, _film_drive.global_basis.z, _sys.global_basis.x])
+	var df0_at := await _df0_seat()
+	var df0_out := _out_of(_sys, df0_at.origin)
+	var turrican := _film_drive.get_media()
+	var df1_at := turrican.global_transform
+	var df1_out := _out_of(_film_drive, df1_at.origin)
+	print("[amiga] DF0 seat %s out %s; 1010 seat %s out %s" % [df0_at.origin, df0_out, df1_at.origin, df1_out])
+	if "--dry" in OS.get_cmdline_user_args():
+		for shot in ["wide", "df0", "drive", "drivemon", "lamp", "monitor"]:
+			_film_cut(shot, 1.0)
+			await _frames(10)
+			await _room_shot(shot)
+		return
+	_film_start()
+	_film_cut("wide", 1.0 / 15.0)
+	await _wait(2.0)
+	# Disk 1 into the A500's own drive.
+	_film_cut("df0", 1.0 / 15.0)
+	await _wait(0.6)
+	var d1 := await _spawn_disk(LEM1)
+	await _film_push(d1, df0_at, df0_out, 1.4, func() -> void:
+		(_sys.get_node("CartridgeSlot") as XRToolsSnapZone).pick_up_object(d1)
+		await _frames(40))
+	_ok(_sys.get_snapped_cartridge() == d1, "Lemmings disk 1 in DF0")
+	await _wait(0.8)
+	_film_cut("wide", 1.0 / 15.0)
+	await _wait(1.0)
+	if not await _power_on():
+		_ok(false, "the machine powers on")
+		await _film_stop()
+		return
+	var t_on := Time.get_ticks_msec()
+	await _wait(2.0)
+	_film_step = 0.25
+	await _wait(10.0)
+	var at_boot := await _drives()
+	print("[amiga] at boot: DF0 %s | DF1 %s" % [at_boot[0], at_boot[1]])
+	_ok(str(at_boot[0]).contains("Disk 1") and str(at_boot[1]).contains("Turrican"),
+		"at boot DF0 holds Lemmings disk 1 and DF1 Turrican (%s | %s)" % [at_boot[0], at_boot[1]])
+	# The swap, close on the 1010.
+	_film_cut("drive", 1.0 / 15.0)
+	await _wait(1.0)
+	print("[amiga] --- EJECT on the 1010 (%.1f s after power-on)" % ((Time.get_ticks_msec() - t_on) / 1000.0))
+	var t_swap := Time.get_ticks_msec()
+	_film_drive.call("_on_open_pressed")
+	await _wait(1.2)
+	if is_instance_valid(turrican):
+		turrican.picked_up.emit(turrican)
+		turrican.freeze = true
+		var tw := create_tween()
+		tw.tween_property(turrican, "global_position", turrican.global_position + df1_out * 0.14 + Vector3(0, 0.05, 0), 0.7)
+		tw.tween_property(turrican, "global_position", turrican.global_position + df1_out * 0.3 + Vector3(0.3, 0.4, 0), 0.5)
+		await tw.finished
+		turrican.global_position = Vector3(1.5, 0.3, -1.5)
+		turrican.visible = false
+	await _wait(0.5)
+	var out := await _drives()
+	print("[amiga] 1010 emptied: DF0 %s | DF1 %s" % [out[0], out[1]])
+	var d2 := await _spawn_disk(LEM2)
+	var slot: Variant = _film_drive.get("_slot")
+	await _film_push(d2, df1_at, df1_out, 1.4, func() -> void:
+		if slot != null:
+			(slot.slot as XRToolsSnapZone).pick_up_object(d2)
+			await _frames(40)
+		if not _film_drive.get_media_path().ends_with(LEM2):
+			print("[amiga] the slot's zone did not take it; seated as a restore does")
+			_film_drive.restore_media_in_slot(d2)
+			await _frames(30))
+	_ok(_film_drive.get_loaded_media_path().ends_with(LEM2), "Lemmings disk 2 in the 1010")
+	await _wait(2.5)
+	var after := await _drives()
+	print("[amiga] disk 2 in the 1010 (%.1f s for the swap): DF0 %s | DF1 %s" % [
+		(Time.get_ticks_msec() - t_swap) / 1000.0, after[0], after[1]])
+	var fork := _sys.core_swaps_per_drive()
+	if fork:
+		_ok(str(after[1]).contains("Disk 2") and str(after[0]).contains("Disk 1"),
+			"the fork: disk 2 is in DF1 live, DF0 keeps disk 1 (%s | %s)" % [after[0], after[1]])
+	else:
+		_ok(str(after[1]).contains("Turrican"), "the stock core: DF1 still holds Turrican (%s | %s)" % [after[0], after[1]])
+	# The load, wide and sparse, then the 1010's lamp for the read and the monitor for the menu.
+	_film_cut("wide", 0.25)
+	var leds_before := int(_leds.get(DF1_LED, 0))
+	while (Time.get_ticks_msec() - t_on) / 1000.0 < LEM_MENU_S - 25.0:
+		await _wait(1.0)
+	_film_cut("lamp", 1.0 / 15.0)
+	var sign := 0.0
+	while (Time.get_ticks_msec() - t_on) / 1000.0 < LEM_MENU_S + 15.0:
+		await _wait(1.0)
+		var f := _frame()
+		sign = _share(f, Color8(68, 85, 187), 0.06, Rect2i(315, 150, 70, 40)) if f != null else 0.0
+		if sign > 0.3:
+			print("[amiga] the menu is up %.1f s after power-on" % ((Time.get_ticks_msec() - t_on) / 1000.0))
+			await _wait(2.0)
+			break
+	_film_cut("monitor", 1.0 / 15.0)
+	await _wait(4.0)
+	_shot("menu")
+	await _film_stop()
+	print("[amiga] leds %s (DF1 %d before the load)" % [str(_leds), leds_before])
+	if fork:
+		_ok(sign > 0.3, "the fork: Lemmings reaches its menu off the live-swapped disk 2 (NEW LEVEL sign %.2f)" % sign)
+		_ok(int(_leds.get(DF1_LED, 0)) > leds_before, "DF1's lamp lit after the swap (%s)" % str(_leds))
 	else:
 		_ok(sign < 0.1, "the stock core: no menu, Lemmings asks for disk 2 (NEW LEVEL sign %.2f)" % sign)
 
