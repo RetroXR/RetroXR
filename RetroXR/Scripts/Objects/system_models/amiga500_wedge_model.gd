@@ -91,6 +91,17 @@ const INK := Color(0.25, 0.24, 0.22)
 const A500_PRESS_DIR := Vector3(0.0, -0.98317, -0.18268)
 const A500_TRAVEL := 0.0035
 
+## The panel's windows the D-subs and POWER sit in (params.py `panel`/`ports`: 15.5 tall,
+## 31 wide for a DE-9 and 53.5 for the others, 2 deep; POWER's 17.5 square, its socket's
+## mouth 1.5 in, cut 5 deep so its insert shows; each phono's round boss 12.2, its corners
+## filled at the face): [x, width, y, height, depth], mm.
+const PORT_WINDOWS := [[133.9, 31.0, 20.4, 15.5, 2.0], [97.0, 31.0, 20.4, 15.5, 2.0], [22.3, 53.5, 20.4, 15.5, 2.0],
+	[-35.0, 53.5, 20.4, 15.5, 2.0], [-94.0, 53.5, 20.4, 15.5, 2.0], [-134.7, 17.5, 21.6, 17.5, 5.0],
+	[-173.8, 53.5, 20.4, 15.5, 2.0], [73.2, 12.2, 20.4, 12.2, 3.0], [58.0, 12.2, 20.4, 12.2, 3.0], [-208.3, 12.2, 20.4, 12.2, 3.0]]
+## The phono jacks' round bosses (params `ports` rca_boss), and how far each stands.
+const RCA_BOSS := 12.2
+const FLANGE_T_MM := 0.8
+
 ## The anchors (README "Empties", mm there): a plug goes in along +Z (into the back).
 const CP1 := Vector3(133.9, 20.4, -156.9)
 const CP2 := Vector3(97.0, 20.4, -156.9)
@@ -308,7 +319,18 @@ func _build_case() -> void:
 	var panel_cut := PackedVector2Array([Vector2(320.0 - PANEL_IN, PANEL_Y.x), Vector2(330.0, PANEL_Y.x),
 		Vector2(330.0, PANEL_Y.y), Vector2(320.0 - PANEL_IN, PANEL_Y.y)])
 	_slab(shell, -HALF_W, -BLOCK_END, [end_cut, panel_cut])
-	_slab(shell, -BLOCK_END, BLOCK_END, [panel_cut])
+	# The panel's windows (params `ports`): each D-sub's 2 deep, POWER's 1.6.
+	var windows: Array = []
+	for w: Array in PORT_WINDOWS:
+		var cut := PackedVector2Array([Vector2(320.0 - PANEL_IN - float(w[4]), float(w[2]) - float(w[3]) * 0.5),
+			Vector2(330.0, float(w[2]) - float(w[3]) * 0.5), Vector2(330.0, float(w[2]) + float(w[3]) * 0.5),
+			Vector2(320.0 - PANEL_IN - float(w[4]), float(w[2]) + float(w[3]) * 0.5)])
+		windows.append([(float(w[0]) - float(w[1]) * 0.5) * MM, (float(w[0]) + float(w[1]) * 0.5) * MM, cut])
+	windows.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
+	for piece: Array in _window_slabs(-BLOCK_END, BLOCK_END, windows):
+		var cuts: Array = [panel_cut]
+		cuts.append_array(piece[2])
+		_slab(shell, float(piece[0]), float(piece[1]), cuts)
 	_slab(shell, BLOCK_END, HALF_W, [end_cut, panel_cut])
 	# The four feet: pads at the corners, under the underside.
 	var feet := _st(b, FOOT)
@@ -322,8 +344,6 @@ func _build_case() -> void:
 func _build_details() -> void:
 	var b := {}
 	var black := _st(b, PORT_BLACK)
-	var metal := _st(b, PORT_METAL)
-	var red := _st(b, RCA_RED)
 	var groove := _st(b, Color8(150, 143, 126))
 	var cavity := _st(b, Color(0.02, 0.02, 0.02))
 	var tilt := Basis(Vector3.RIGHT, atan(DECK_TAN))
@@ -337,20 +357,7 @@ func _build_details() -> void:
 		var f := 233.6 + 6.26 * float(i)
 		_box(cavity, Vector3(-0.226, BLOCK_TOP - 0.0002, (FRONT_Z / MM - f - 1.3) * MM),
 			Vector3(0.218, BLOCK_TOP + 0.0002, (FRONT_Z / MM - f + 1.3) * MM))
-	# The back's sockets, each in its shell on the recessed panel (its face at z -152).
-	var panel_z := -FRONT_Z + PANEL_IN * MM
-	for at: Vector3 in [CP1, CP2]:
-		_dsub(black, metal, at * MM, 31.0, 17.0, panel_z)
-	for at: Vector3 in [DISK_DRIVE, SERIAL, PARALLEL, RGB]:
-		_dsub(black, metal, at * MM, 53.0, 39.0, panel_z)
-	for at: Vector3 in [AUDIO_R, AUDIO_L, VIDEO]:
-		var p := at * MM
-		_tube(red, Vector3(p.x, p.y, panel_z), Vector3.FORWARD, 0.0045, panel_z - p.z, 16)
-		_tube(metal, Vector3(p.x, p.y, p.z), Vector3.FORWARD, 0.0032, 0.0002, 16)
-	# POWER: the square DIN's dark shroud.
-	var pw := POWER * MM
-	_box(black, Vector3(pw.x - 0.0085, pw.y - 0.0085, panel_z - 0.0015), Vector3(pw.x + 0.0085, pw.y + 0.0085, panel_z))
-	_box(cavity, Vector3(pw.x - 0.0066, pw.y - 0.0066, panel_z - 0.0016), Vector3(pw.x + 0.0066, pw.y + 0.0066, panel_z - 0.0015))
+	_build_ports(b)
 	# The drive's slot in the right end and EJECT's well under it.
 	var sx := BLOCK_END + 0.00002
 	_box(black, Vector3(sx - 0.0001, (SLOT_Y - 4.0) * MM, SLOT_Z.x * MM - 0.002), Vector3(sx + 0.0001, (SLOT_Y + 4.0) * MM, SLOT_Z.y * MM + 0.002))
@@ -416,14 +423,31 @@ func _build_details() -> void:
 	_build_markers()
 
 
-## A D-sub's shell on the panel: the flange (`flange` mm wide, 12.5 tall) on the panel's
-## face, the metal D (`d_w` wide, 8.5 tall) out to `mouth`'s z, its black insert's face.
-func _dsub(black: SurfaceTool, metal: SurfaceTool, mouth: Vector3, flange: float, d_w: float, panel_z: float) -> void:
-	var fw := flange * MM * 0.5
-	_box(metal, Vector3(mouth.x - fw, mouth.y - 0.00625, panel_z - 0.0008), Vector3(mouth.x + fw, mouth.y + 0.00625, panel_z))
-	var dw := d_w * MM * 0.5
-	_box(metal, Vector3(mouth.x - dw, mouth.y - 0.00425, mouth.z), Vector3(mouth.x + dw, mouth.y + 0.00425, panel_z - 0.0008), ["-z"])
-	_box(black, Vector3(mouth.x - dw + 0.0007, mouth.y - 0.0035, mouth.z - 0.0001), Vector3(mouth.x + dw - 0.0007, mouth.y + 0.0035, mouth.z + 0.0015))
+## The back's sockets (commodore/amiga/common/amiga_ports.py through ConnectorShapes), each
+## mouth on its anchor: the D-subs on their flanges at their windows' floors (2 in: the
+## flange's front 2.8 in), the phono jacks on their round bosses, POWER's square DIN.
+func _build_ports(b: Dictionary) -> void:
+	var roles := {"metal": PORT_METAL, "core": PORT_BLACK, "cavity": Color(0.02, 0.02, 0.02), "insulator": RCA_RED,
+		"boss": Color8(190, 182, 162), "shell": A500_CASE}
+	var panel := -FRONT_Z / MM + PANEL_IN
+	var flange_front := panel + 2.0 - FLANGE_T_MM
+	for row: Array in [[CP1, "E", true, false], [CP2, "E", true, false], [DISK_DRIVE, "B23", false, true],
+			[SERIAL, "B", true, true], [PARALLEL, "B", false, true], [RGB, "B23", true, true]]:
+		var at: Vector3 = row[0]
+		var s := _connector_sink(b, _rear_frame(at * MM), roles)
+		ConnectorShapes.dsub_socket(s, row[1], row[2], at.z - flange_front, row[3])
+	for at: Vector3 in [AUDIO_R, AUDIO_L, VIDEO]:
+		var s := _connector_sink(b, _rear_frame(at * MM), roles)
+		var face := -(panel - at.z)
+		# The round boss sunk 1.0 into the panel, the barrel standing 1.6 out of its floor to
+		# the tip (amiga_ports.rca_jack's RCA_PROUD), the red insulator 0.8 under the tip.
+		ConnectorShapes.square_to_circle(s, "shell", RCA_BOSS, RCA_BOSS * 0.5, face)
+		ConnectorShapes.walls(s, "shell", ConnectorShapes.circle(RCA_BOSS * 0.5, 16), -1.6, face, true)
+		ConnectorShapes.band(s, "boss", ConnectorShapes.circle(RCA_BOSS * 0.5, 16), ConnectorShapes.circle(4.15, 16), -1.6)
+		ConnectorShapes.rca_jack(s, 1.6, 5.6, 2.5)
+	var ps := _connector_sink(b, _rear_frame(POWER * MM), roles)
+	ConnectorShapes.square_din_socket(ps, 3.4)
+	print("[%s] built its ports' sockets" % log_tag)
 
 
 func _build_markers() -> void:
@@ -481,7 +505,10 @@ func _build_keyboard() -> void:
 		cap.transform = Transform3D(basis, Vector3.ZERO)
 		var legend := str(row[1])
 		if not legend.is_empty():
-			cap.add_child(AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK))
+			var label := AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK)
+			if upper > 0.0:
+				label.position += AmigaKeycaps.return_legend_at(units, depth, upper)
+			cap.add_child(label)
 		if bool(row[7]):
 			_caps_led = AmigaKeycaps.caps_led(depth)
 			cap.add_child(_caps_led)

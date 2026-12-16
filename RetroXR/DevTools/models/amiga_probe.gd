@@ -14,6 +14,14 @@
 ## once the routing is checked, each set's RGB input is handed a test card (StubFeed) so
 ## the glass shows a picture; that card is the probe's, not the computer's.
 ##
+## A bare A500 and a bare A1000 also stand at BARE_A500 / BARE_A1000 (nothing plugged in),
+## for close-ups of every socket; the kitted pair give close-ups of every plug seated (the
+## 1010's DB-23, KYBD's 4P4C, both tank mice's DE-9s in CONTROL PORT 1, the 312503's square
+## DIN) and of RETURN on each keyboard, up and held down (amigap_close_*.png).
+##
+## `-- --orbit` also writes orbit_<panel>_NNN.png, the camera swinging round behind each
+## port panel with its leads in (frames for a short film).
+##
 ## Prints [amigap] PASS/FAIL lines, then amigap_*.png. Compare with RetroXR-models'
 ## commodore/amiga500/console/review, amiga1000/console/review, amiga/floppy-drive,
 ## amiga500/a520 and amiga500/a501 review renders.
@@ -25,6 +33,8 @@ const CART_SCENE := "res://Scenes/Objects/media/cartridge.tscn"
 const BRICK_SCENE := "res://Scenes/Objects/power/power_brick.tscn"
 
 const A1000_AT := Vector3(0.95, 0.0, -0.05)
+const BARE_A500 := Vector3(-1.3, 0.0, 0.0)
+const BARE_A1000 := Vector3(-1.3, 0.0, 1.1)
 
 var _failures: Array[String] = []
 var _cam: Camera3D = null
@@ -60,7 +70,7 @@ func _wait(s: float) -> void:
 
 
 func _ready() -> void:
-	get_tree().create_timer(600.0).timeout.connect(func() -> void:
+	get_tree().create_timer(900.0).timeout.connect(func() -> void:
 		print("[amigap] TIMEOUT")
 		_finish())
 	for a in OS.get_cmdline_user_args():
@@ -87,7 +97,27 @@ func _ready() -> void:
 		var m := sys.get_model()
 		if m != null and m.has_method("set_power_light"):
 			m.call("set_power_light", true)
+	_a1000_keys = _a1000_keyboard
+	# A stereo phono lead in each machine's AUDIO L and R, its far ends laid on the floor.
+	for sys: RetroSystem in [a500, a1000]:
+		var lead := await _lead("res://Scenes/Objects/cables/stereo_rca_cable.tscn", sys.global_position + Vector3(0.0, 0.05, -0.35))
+		var l := _out_port(sys, RcaPort.Channel.AUDIO_L)
+		var r := _out_port(sys, RcaPort.Channel.AUDIO_R)
+		if l != null and r != null:
+			l.pick_up_object(lead.get_node("PlugA0"))
+			r.pick_up_object(lead.get_node("PlugA1"))
+			await _frames(10)
+		_ok(l != null and l.picked_up_object == lead.get_node("PlugA0") and r.picked_up_object == lead.get_node("PlugA1"),
+			"a stereo lead's phonos in %s's AUDIO L and R" % sys.model_id)
+		for i in 2:
+			var far := lead.get_node("PlugB%d" % i) as RigidBody3D
+			far.freeze = true
+			far.global_position = sys.global_position + Vector3(-0.05 + 0.04 * i, 0.01, -0.45)
+	await _system("amiga500_wedge", BARE_A500)
+	await _system("amiga1000_desktop", BARE_A1000)
 	await _stills()
+	await _closeups(a500)
+	await _orbit()
 	_finish()
 
 
@@ -215,8 +245,13 @@ func _a500_kit(sys: RetroSystem) -> void:
 	_ok(a520.get_host() == sys, "the A520 on the RGB port")
 
 
+var _a1000_keyboard: RetroExpansion = null
+var _a1000_keys: RetroExpansion = null
+
+
 func _a1000_kit(sys: RetroSystem) -> void:
 	var kb := await _unit("amiga1000_keyboard", A1000_AT + Vector3(0.0, 0.02, 0.36))
+	_a1000_keyboard = kb
 	var lead := kb.get_lead()
 	var sock := sys.lead_socket("amiga1000_keyboard_plug")
 	if lead != null and sock != null:
@@ -315,6 +350,62 @@ func _stills() -> void:
 	await _shoot("a1000_back", k + Vector3(-0.10, 0.35, -0.85), k + Vector3(0.0, 0.06, -0.10), 42.0)
 	await _shoot("a1000_keyboard", k + Vector3(0.0, 0.40, 0.75), k + Vector3(0.0, 0.02, 0.36), 38.0)
 	await _shoot("mice", Vector3(0.36, 0.22, 0.42), Vector3(0.36, 0.02, 0.18), 38.0)
+
+
+## The close-ups (see the header).
+func _closeups(a500: RetroSystem) -> void:
+	var b := BARE_A500
+	var c := BARE_A1000
+	var k := A1000_AT
+	# The A500's back, bare: right to left as seen from behind.
+	await _shoot("close_a500_cp", b + Vector3(0.115, 0.05, -0.27), b + Vector3(0.115, 0.02, -0.155), 26.0)
+	await _shoot("close_a500_rca_disk", b + Vector3(0.045, 0.05, -0.27), b + Vector3(0.045, 0.02, -0.155), 26.0)
+	await _shoot("close_a500_serial_parallel", b + Vector3(-0.065, 0.05, -0.29), b + Vector3(-0.065, 0.02, -0.155), 28.0)
+	await _shoot("close_a500_power_rgb", b + Vector3(-0.17, 0.05, -0.29), b + Vector3(-0.17, 0.02, -0.155), 28.0)
+	await _shoot("close_a500_power", b + Vector3(-0.125, 0.035, -0.22), b + Vector3(-0.1347, 0.0216, -0.151), 20.0)
+	await _shoot("close_a500_slant", b + Vector3(0.20, 0.08, -0.32), b + Vector3(0.0, 0.02, -0.152), 34.0)
+	# The A1000's back, bare, and its right side's control ports.
+	await _shoot("close_a1000_kybd_parallel", c + Vector3(0.18, 0.085, -0.30), c + Vector3(0.18, 0.056, -0.163), 28.0)
+	await _shoot("close_a1000_disk_serial", c + Vector3(0.085, 0.085, -0.30), c + Vector3(0.085, 0.056, -0.163), 28.0)
+	await _shoot("close_a1000_audio_rgb", c + Vector3(-0.01, 0.085, -0.30), c + Vector3(-0.01, 0.056, -0.163), 28.0)
+	await _shoot("close_a1000_tv_video", c + Vector3(-0.10, 0.085, -0.28), c + Vector3(-0.10, 0.057, -0.163), 26.0)
+	await _shoot("close_a1000_kybd", c + Vector3(0.20, 0.07, -0.23), c + Vector3(0.211, 0.0585, -0.163), 18.0)
+	await _shoot("close_a1000_cp", c + Vector3(0.36, 0.08, 0.10), c + Vector3(0.2255, 0.053, 0.103), 28.0)
+	# Seated: the 1010's DB-23, the mice, KYBD, POWER.
+	await _shoot("close_seated_disk", Vector3(0.09, 0.08, -0.29), Vector3(0.0223, 0.02, -0.17), 28.0)
+	await _shoot("close_seated_disk_side", Vector3(0.12, 0.05, -0.20), Vector3(0.0223, 0.02, -0.18), 30.0)
+	await _shoot("close_seated_a500_mouse", Vector3(0.20, 0.07, -0.27), Vector3(0.1339, 0.02, -0.168), 26.0)
+	await _shoot("close_seated_a500_power", Vector3(-0.06, 0.08, -0.28), Vector3(-0.1347, 0.0216, -0.17), 28.0)
+	await _shoot("close_seated_kybd", k + Vector3(0.27, 0.09, -0.26), k + Vector3(0.211, 0.0585, -0.17), 24.0)
+	await _shoot("close_seated_a1000_mouse", k + Vector3(0.34, 0.09, 0.20), k + Vector3(0.235, 0.053, 0.123), 26.0)
+	await _shoot("close_seated_a1000_mouse_under", k + Vector3(0.30, 0.02, 0.05), k + Vector3(0.24, 0.035, 0.123), 30.0)
+	await _shoot("close_seated_a500_rca", Vector3(0.11, 0.07, -0.27), Vector3(0.0656, 0.0204, -0.155), 24.0)
+	await _shoot("close_seated_a1000_rca", k + Vector3(0.05, 0.09, -0.29), k + Vector3(0.009, 0.0575, -0.163), 24.0)
+	await _shoot("close_a500_rca", b + Vector3(0.09, 0.04, -0.22), b + Vector3(0.0656, 0.0204, -0.152), 18.0)
+	await _shoot("close_a1000_rca", c + Vector3(0.03, 0.07, -0.23), c + Vector3(0.009, 0.0575, -0.163), 18.0)
+	if _a1000_keys != null:
+		var kb_at := _a1000_keys.global_position
+		await _shoot("close_a1000_keyboard_jack", kb_at + Vector3(-0.06, 0.05, -0.20), kb_at + Vector3(-0.104, 0.0, -0.09), 22.0)
+	# RETURN, up and held down, on each keyboard.
+	var m500 := a500.get_model()
+	var ret500 := Vector3(0.053245, 0.043891, 0.080504)
+	for down: bool in [false, true]:
+		if m500 != null and m500.has_method("_show_key"):
+			m500.call("_show_key", 13, down)
+		await _wait(0.3)
+		await _shoot("close_a500_return_%s" % ("down" if down else "up"), ret500 + Vector3(-0.03, 0.07, 0.07), ret500, 26.0)
+	if m500 != null and m500.has_method("_show_key"):
+		m500.call("_show_key", 13, false)
+	if _a1000_keys != null:
+		var keys := _a1000_keys.get_node_or_null(UnitKeyboard.NODE_NAME) as UnitKeyboard
+		var cap := keys.cap_of(13) if keys != null else null
+		if cap != null:
+			var at := cap.global_position
+			for down: bool in [false, true]:
+				keys.call("_show_key", 13, down)
+				await _wait(0.3)
+				await _shoot("close_a1000_return_%s" % ("down" if down else "up"), at + Vector3(-0.03, 0.07, 0.07), at, 26.0)
+			keys.call("_show_key", 13, false)
 
 
 # ── --monitors ───────────────────────────────────────────────────────────────
@@ -455,3 +546,25 @@ func _finish() -> void:
 	for f in _failures:
 		print("[amigap]   failed: %s" % f)
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+## `-- --orbit`: frames for a short film of each port panel with its leads in, the camera
+## swinging round behind it (orbit_<name>_NNN.png; Tools' imageio encodes them).
+func _orbit() -> void:
+	if _out.is_empty() or not "--orbit" in OS.get_cmdline_user_args():
+		return
+	for row: Array in [
+		["a500", Vector3(0.0, 0.03, -0.152), 0.42],
+		["a1000", A1000_AT + Vector3(0.05, 0.06, -0.163), 0.45]]:
+		var c: Vector3 = row[1]
+		var r: float = row[2]
+		var side := str(row[0]).ends_with("_side")
+		for i in 72:
+			var a := deg_to_rad(-55.0 + 110.0 * float(i) / 71.0)
+			var dir := Vector3(sin(a), 0.0, -cos(a)) if not side else Vector3(cos(a), 0.0, sin(a))
+			_cam.fov = 38.0
+			_cam.position = c + dir * r + Vector3(0.0, 0.10 * r / 0.42, 0.0)
+			_cam.look_at(c, Vector3.UP)
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(_out.path_join("orbit_%s_%03d.png" % [row[0], i]))
+		print("[amigap] orbit %s: 72 frames" % row[0])

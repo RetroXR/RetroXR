@@ -66,6 +66,16 @@ const RCA_YELLOW := Color8(214, 178, 40)
 const FOOT := Color8(30, 30, 30)
 const INK := Color(0.22, 0.24, 0.42)
 
+## The back's windows (params `rear`): the D-subs' dark pockets 4.2 deep round their flanges,
+## KYBD's housing, the phono jacks' 11.5 counterbores (2 deep) and TV MOD's 15 (1.5), cut
+## deeper here so the floor lies behind every jack's insert and hole: [x, width, y, height,
+## depth], mm.
+const REAR_WINDOWS := [[211.0, 12.2, 57.5, 14.6, 6.0], [174.0, 54.5, 56.0, 14.0, 4.2], [116.5, 51.8, 56.0, 14.0, 4.2],
+	[59.5, 54.5, 56.0, 14.0, 4.2], [19.1, 11.5, 57.5, 11.5, 3.5], [-1.5, 11.5, 57.5, 11.5, 3.5],
+	[-40.0, 51.8, 56.0, 14.0, 4.2], [-85.0, 15.0, 58.5, 15.0, 4.0], [-112.0, 11.5, 57.5, 11.5, 3.5]]
+## The right side's holes round the control ports' pin shells (their 17.4 x 8.8 D), (along, up).
+const SIDE_HOLE := Vector2(18.0, 9.4)
+
 ## The anchors (README "Empties", mm there).
 const CP1 := Vector3(225.5, 53.0, 123.0)
 const CP2 := Vector3(225.5, 53.0, 83.0)
@@ -149,8 +159,23 @@ func _build_case() -> void:
 	for i in panel_cut.size():
 		panel_cut[i] *= MM
 	_prism(shell, profile, -HALF_W, float(p[0]) * MM)
-	_prism_cut(shell, profile, float(p[0]) * MM, float(p[1]) * MM, [panel_cut])
-	_prism(shell, profile, float(p[1]) * MM, HALF_W)
+	# The panel's pockets and counterbores (params `rear`), and the right side's holes for
+	# the two control ports' shells.
+	var windows: Array = []
+	for w: Array in REAR_WINDOWS:
+		var f0 := depth - float(p[4]) - float(w[4])
+		windows.append([(float(w[0]) - float(w[1]) * 0.5) * MM, (float(w[0]) + float(w[1]) * 0.5) * MM,
+			_cut_mm(f0, depth + 5.0, float(w[2]) - float(w[3]) * 0.5, float(w[2]) + float(w[3]) * 0.5)])
+	windows.sort_custom(func(a: Array, c: Array) -> bool: return float(a[0]) < float(c[0]))
+	for piece: Array in _window_slabs(float(p[0]) * MM, float(p[1]) * MM, windows):
+		var cuts: Array = [panel_cut]
+		cuts.append_array(piece[2])
+		_prism_cut(shell, profile, float(piece[0]), float(piece[1]), cuts)
+	var holes: Array = []
+	for at: Vector3 in [CP1, CP2]:
+		var f := FRONT_Z / MM - at.z
+		holes.append([Vector2(f - SIDE_HOLE.x * 0.5, at.y - SIDE_HOLE.y * 0.5) * MM, Vector2(f + SIDE_HOLE.x * 0.5, at.y + SIDE_HOLE.y * 0.5) * MM])
+	_prism_holed(shell, profile, float(p[1]) * MM, HALF_W, [], holes)
 	# The rails (the garage's walls) and the stop rib.
 	for s: float in [-1.0, 1.0]:
 		var x0 := RAIL_X.x * s * MM
@@ -168,12 +193,16 @@ func _build_case() -> void:
 	_commit(b, "Case")
 
 
+## A rectangle in the side profile's (f, h) frame, given in mm, in metres.
+static func _cut_mm(f0: float, f1: float, h0: float, h1: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(f0, h0) * MM, Vector2(f1, h0) * MM, Vector2(f1, h1) * MM, Vector2(f0, h1) * MM])
+
+
 # --- the details ------------------------------------------------------------------
 
 func _build_details() -> void:
 	var b := {}
 	var black := _st(b, PORT_BLACK)
-	var metal := _st(b, PORT_METAL)
 	var groove := _st(b, Color8(150, 142, 122))
 	var cavity := _st(b, Color(0.02, 0.02, 0.02))
 	var fz := FRONT_Z + 0.00005
@@ -188,17 +217,7 @@ func _build_details() -> void:
 	_box(groove, Vector3(-219.5 * MM, 78.7 * MM, fz - 0.0001), Vector3(-204.2 * MM, 93.4 * MM, fz + 0.0001))
 	_box(_st(b, Color8(236, 233, 222)), Vector3(-199.1 * MM, 78.7 * MM, fz - 0.0001), Vector3(-164.1 * MM, 93.4 * MM, fz + 0.0002))
 	# The back: every socket on the recessed panel (its face 2 in), the fan's grille.
-	var panel_z := -FRONT_Z + float(REAR_PANEL[4]) * MM
-	_box(black, Vector3((KYBD.x - 6.0) * MM, (KYBD.y - 6.0) * MM, panel_z - 0.0004), Vector3((KYBD.x + 6.0) * MM, (KYBD.y + 6.0) * MM, panel_z))
-	_box(cavity, Vector3((KYBD.x - 3.5) * MM, (KYBD.y - 3.0) * MM, panel_z - 0.0005), Vector3((KYBD.x + 3.5) * MM, (KYBD.y + 3.0) * MM, panel_z - 0.0004))
-	for at: Vector3 in [PARALLEL, DISK_DRIVE, SERIAL, RGB]:
-		_dsub(black, metal, at * MM, 53.0, 39.0, panel_z)
-	for pair: Array in [[AUDIO_R, RCA_RED], [AUDIO_L, RCA_WHITE], [VIDEO, RCA_YELLOW]]:
-		var at := (pair[0] as Vector3) * MM
-		_tube(_st(b, pair[1]), Vector3(at.x, at.y, panel_z), Vector3.FORWARD, 0.0045, panel_z - at.z, 16)
-		_tube(metal, at, Vector3.FORWARD, 0.0032, 0.0002, 16)
-	var tv := TV_MOD * MM
-	_tube(black, Vector3(tv.x, tv.y, panel_z), Vector3.FORWARD, 0.0075, 0.0012, 20)
+	_build_ports(b)
 	for r: Array in [[90.0, 98.5], [72.9, 87.7], [55.4, 69.9], [37.9, 52.4]]:
 		for i in 22:
 			var x := -120.8 - 4.6 * float(i)
@@ -217,10 +236,6 @@ func _build_details() -> void:
 	# left side's rocker bezel.
 	for s: float in [-1.0, 1.0]:
 		_box(groove, Vector3(HALF_W * s - 0.0002, 61.7 * MM, -FRONT_Z + 0.001), Vector3(HALF_W * s + 0.0002, 62.3 * MM, FRONT_Z - 0.022))
-	for at: Vector3 in [CP1, CP2]:
-		var m := at * MM
-		_box(metal, Vector3(HALF_W, m.y - 0.00625, m.z - 0.0155), Vector3(HALF_W + 0.0006, m.y + 0.00625, m.z + 0.0155))
-		_box(black, Vector3(HALF_W + 0.0006, m.y - 0.0042, m.z - 0.0085), Vector3(HALF_W + 0.0013, m.y + 0.0042, m.z + 0.0085))
 	_box(groove, Vector3(HALF_W, 40.0 * MM, (EXPANSION_COVER_AT.z - 50.0) * MM), Vector3(HALF_W + 0.0002, 62.0 * MM, (EXPANSION_COVER_AT.z + 50.0) * MM))
 	_box(black, Vector3(-HALF_W - 0.0002, (SWITCH_AT.y - 11.0) * MM, (SWITCH_AT.z - 15.0) * MM),
 		Vector3(-HALF_W + 0.0001, (SWITCH_AT.y + 11.0) * MM, (SWITCH_AT.z + 15.0) * MM))
@@ -268,13 +283,47 @@ func _build_details() -> void:
 	_build_markers()
 
 
-func _dsub(black: SurfaceTool, metal: SurfaceTool, mouth: Vector3, flange: float, d_w: float, panel_z: float) -> void:
-	var fw := flange * MM * 0.5
-	_box(metal, Vector3(mouth.x - fw, mouth.y - 0.00625, panel_z - 0.0008), Vector3(mouth.x + fw, mouth.y + 0.00625, panel_z))
-	var dw := d_w * MM * 0.5
-	if mouth.z < panel_z - 0.0008:
-		_box(metal, Vector3(mouth.x - dw, mouth.y - 0.00425, mouth.z), Vector3(mouth.x + dw, mouth.y + 0.00425, panel_z - 0.0008), ["-z"])
-	_box(black, Vector3(mouth.x - dw + 0.0007, mouth.y - 0.0035, mouth.z - 0.0001), Vector3(mouth.x + dw - 0.0007, mouth.y + 0.0035, mouth.z + 0.0015))
+## The ports (commodore/amiga/common/amiga_ports.py through ConnectorShapes), each mouth on
+## its anchor: the D-subs' flanges on their dark pockets' floors (4.2 in), KYBD's 4P4C
+## housing flush with the panel, the phono jacks and TV MOD's DIN in their counterbores, and
+## the right side's two DE-9s behind their holes.
+func _build_ports(b: Dictionary) -> void:
+	var dark := Color(0.02, 0.02, 0.02)
+	var roles := {"metal": PORT_METAL, "core": PORT_BLACK, "cavity": dark, "pin": Color8(205, 170, 80),
+		"gold": Color8(205, 170, 80), "shell": A1000_CASE}
+	var panel := -FRONT_Z / MM + float(REAR_PANEL[4])
+	for row: Array in [[PARALLEL, "B", true, 54.5], [DISK_DRIVE, "B23", false, 51.8], [SERIAL, "B", false, 54.5], [RGB, "B23", true, 51.8]]:
+		var at: Vector3 = row[0]
+		var s := _connector_sink(b, _rear_frame(at * MM), roles)
+		var bottom := at.z - (panel + 4.2)
+		var face := at.z - panel
+		ConnectorShapes.dsub_socket(s, row[1], row[2], bottom + ConnectorShapes.FLANGE_T, true)
+		var pocket := ConnectorShapes.rrect(float(row[3]) - 0.1, 13.9, 0.0, 0)
+		ConnectorShapes.walls(s, "cavity", pocket, bottom, face, true)
+		ConnectorShapes.face(s, "cavity", pocket, bottom + 0.05)
+	# KYBD: the housing's middle 1.0 under the opening's (the anchor, where the plug's axis is).
+	var ks := _connector_sink(b, _rear_frame((KYBD - Vector3(0.0, ConnectorShapes.KBD_OPEN_Y, 0.0)) * MM), roles)
+	ConnectorShapes.modular_jack(ks, 5.9)
+	for pair: Array in [[AUDIO_R, RCA_RED], [AUDIO_L, RCA_WHITE], [VIDEO, RCA_YELLOW]]:
+		var at: Vector3 = pair[0]
+		var jr := roles.duplicate()
+		jr["insulator"] = pair[1]
+		var s := _connector_sink(b, _rear_frame(at * MM), jr)
+		var face := at.z - panel
+		ConnectorShapes.square_to_circle(s, "shell", 11.5, 5.75, face)
+		ConnectorShapes.walls(s, "shell", ConnectorShapes.circle(5.75, 16), -0.4, face, true)
+		ConnectorShapes.band(s, "insulator", ConnectorShapes.circle(5.75, 16), ConnectorShapes.circle(4.15, 16), -0.4)
+		ConnectorShapes.rca_jack(s, 0.4, 5.6, 2.0)
+	var ts := _connector_sink(b, _rear_frame(TV_MOD * MM), roles)
+	var tv_face := TV_MOD.z - panel
+	ConnectorShapes.square_to_circle(ts, "shell", 15.0, 7.5, tv_face)
+	ConnectorShapes.walls(ts, "shell", ConnectorShapes.circle(7.5, 16), 0.0, tv_face, true)
+	ConnectorShapes.din_socket(ts, "262", 0.0)
+	for at: Vector3 in [CP1, CP2]:
+		var s := _connector_sink(b, _right_frame(at * MM), roles)
+		ConnectorShapes.dsub_socket(s, "E", true, -6.0, false)
+		ConnectorShapes.walls(s, "cavity", ConnectorShapes.rrect(SIDE_HOLE.x - 0.1, SIDE_HOLE.y - 0.1, 0.0, 0), -6.4, 0.0, true)
+	print("[%s] built its ports' sockets" % log_tag)
 
 
 func _build_markers() -> void:

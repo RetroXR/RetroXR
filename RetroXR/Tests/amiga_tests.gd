@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 108
+const EXPECTED_CASES := 109
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -374,6 +374,18 @@ func _units() -> void:
 	var sock := sys.lead_socket("amiga_disk_plug")
 	_ok(lead != null and sock != null and lead.plug.connector == "amiga_disk_plug" and lead.plug.is_in_group(sock.snap_require),
 		"units/its cord ends in the DB-23 for DISK DRIVE")
+	# The plug is ConnectorShapes' DB-23 (pin shell ahead of the origin, the hood behind),
+	# its collider the box round that hood and its cord out of the hood's boss.
+	if lead != null:
+		var built := ConnectorShapes.plug_mesh("amiga_disk_plug")
+		var tip := lead.plug.get_node("PlugTip") as MeshInstance3D
+		var box := (lead.plug.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+		var aabb := tip.mesh.get_aabb()
+		_ok(tip.mesh == built["mesh"] and aabb.end.z > 0.005 and aabb.position.z < -0.045 and aabb.size.x > 0.05
+				and box.size.is_equal_approx(built["size"]) and lead.plug.cable_anchor.is_equal_approx((built["exit"] as Transform3D).origin)
+				and absf(lead.plug.cable_anchor.z - aabb.position.z) < 0.001,
+			"units/the DB-23 plug is built: its pin shell ahead, the hood behind, collider and cord fitted to it",
+			"%s %s %s" % [aabb, box.size, lead.plug.cable_anchor])
 	if lead != null and sock != null:
 		lead.park_plug()
 		await _wait(3)

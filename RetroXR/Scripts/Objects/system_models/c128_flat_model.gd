@@ -223,6 +223,17 @@ const REAR_OPENINGS := {
 	"cart": [0.0760, 0.1538, 0.0092, 0.0299, 0.024],
 }
 
+## The band's holes round its sockets (the control ports' pin shells, POWER's shroud), m,
+## (along, up), and how deep they run in.
+const BAND_HOLE_D := Vector2(0.018, 0.0094)
+const BAND_HOLE_POWER := Vector2(0.0142, 0.0142)
+const BAND_HOLE_DEPTH := 0.008
+## SERIAL's and VIDEO's square windows in the back, behind their light gray rings 17 across
+## (params `back` din_ring), m.
+const DIN_WINDOW := 0.0172
+const DIN_WINDOW_DEPTH := 0.004
+const MM := 0.001
+
 ## The anchors (GLB empties).
 const RGBI_ANCHOR := Vector3(-0.10410, 0.02080, -0.16170)
 const RF_ANCHOR := Vector3(-0.07110, 0.02590, -0.16150)
@@ -316,13 +327,25 @@ func _build_case() -> void:
 		Vector2(depth + 0.01, STRIP_TOP), Vector2(depth - STRIP_DEPTH, STRIP_TOP)])
 	var band_cut := PackedVector2Array([Vector2(FRONT_Z - BAND_Z.y, -0.001), Vector2(FRONT_Z - BAND_Z.x, -0.001),
 		Vector2(FRONT_Z - BAND_Z.x, BAND_Y.y), Vector2(FRONT_Z - BAND_Z.y, BAND_Y.y)])
-	_prism_cut(shell, profile, -HALF_W, BAND_FLOOR_X, [back_cut])
+	# The band's floor, its last 8 mm holed round the control ports' pin shells and POWER's
+	# shroud (their mouths stand in the holes).
+	var holes: Array = []
+	for row: Array in [[port_anchors[0], BAND_HOLE_D], [port_anchors[1], BAND_HOLE_D], [power_anchor, BAND_HOLE_POWER]]:
+		var at: Vector3 = row[0]
+		var hole: Vector2 = row[1]
+		var f := FRONT_Z - at.z
+		holes.append([Vector2(f - hole.x * 0.5, at.y - hole.y * 0.5), Vector2(f + hole.x * 0.5, at.y + hole.y * 0.5)])
+	_prism_cut(shell, profile, -HALF_W, BAND_FLOOR_X - BAND_HOLE_DEPTH, [back_cut])
+	_prism_holed(shell, profile, BAND_FLOOR_X - BAND_HOLE_DEPTH, BAND_FLOOR_X, [back_cut], holes)
 	_prism_cut(shell, profile, BAND_FLOOR_X, HALF_W, [back_cut, band_cut])
 	# Under the port band.
 	_box(shell, Vector3(BAND_FLOOR_X, UNDER, BAND_Z.x), Vector3(HALF_W, BAND_Y.x, BAND_Z.y))
 	# The back's band, cut by its windows.
 	var strip_z := BACK_Z + STRIP_DEPTH
 	var cuts: Array = REAR_OPENINGS.values()
+	for at: Vector3 in [serial_anchor, av_anchor]:
+		var h := DIN_WINDOW * 0.5
+		cuts.append([at.x - h, at.x + h, at.y - h, at.y + h, DIN_WINDOW_DEPTH])
 	cuts.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
 	var x := -HALF_W
 	for cut: Array in cuts:
@@ -347,10 +370,40 @@ func _build_case() -> void:
 
 # --- the details ------------------------------------------------------------------
 
+## The ports (ConnectorShapes, at commodore/c128/console's sizes), each mouth on its anchor:
+## RGBI's female DE-9 on its plate with two standoffs, RF's phono, SERIAL's 6-pin and
+## VIDEO's 8-pin DIN in their light gray rings, the right end's two male DE-9s and POWER's
+## square DIN in the band's holes.
+func _build_ports(b: Dictionary) -> void:
+	var dark := Color(0.02, 0.02, 0.02)
+	var roles := {"metal": METAL, "core": BLACK, "cavity": dark, "shell": case_color, "ring": RING}
+	var rgbi_wall := BACK_Z + float(REAR_OPENINGS["rgbi"][4]) - 0.0004
+	var rs := _connector_sink(b, _rear_frame(RGBI_ANCHOR), roles)
+	ConnectorShapes.dsub_socket(rs, "E", false, (RGBI_ANCHOR.z - (rgbi_wall - ConnectorShapes.FLANGE_T * MM)) / MM, true)
+	var ff := _connector_sink(b, _rear_frame(Vector3(RF_ANCHOR.x, RF_ANCHOR.y, BACK_Z - 0.0006)), roles)
+	ConnectorShapes.rca_jack(ff, 0.6, 3.2, 1.6)
+	for row: Array in [[serial_anchor, "240-6"], [av_anchor, "262"]]:
+		var at: Vector3 = row[0]
+		var s := _connector_sink(b, _rear_frame(at), roles)
+		var face := (at.z - BACK_Z) / MM
+		ConnectorShapes.square_to_circle(s, "shell", DIN_WINDOW / MM, 8.5, face)
+		ConnectorShapes.walls(s, "ring", ConnectorShapes.circle(8.5, 24), face - 0.3, face, true)
+		ConnectorShapes.band(s, "ring", ConnectorShapes.circle(8.5, 24), ConnectorShapes.circle(7.6, 24), face - 0.3)
+		ConnectorShapes.walls(s, "ring", ConnectorShapes.circle(7.6, 24), 0.0, face - 0.3, true)
+		ConnectorShapes.din_socket(s, str(row[1]), 0.0)
+	for at: Vector3 in port_anchors:
+		var s := _connector_sink(b, _right_frame(at), roles)
+		var floor_l := (BAND_FLOOR_X - at.x) / MM
+		ConnectorShapes.dsub_socket(s, "E", true, -6.0, false)
+		ConnectorShapes.walls(s, "cavity", ConnectorShapes.rrect(BAND_HOLE_D.x / MM - 0.1, BAND_HOLE_D.y / MM - 0.1, 0.0, 0),
+			floor_l - BAND_HOLE_DEPTH / MM, floor_l, true)
+	ConnectorShapes.square_din_socket(_connector_sink(b, _right_frame(power_anchor), roles), 0.0)
+	print("[%s] built its ports' sockets" % log_tag)
+
+
 func _build_details() -> void:
 	var b := {}
 	var black := _st(b, BLACK)
-	var metal := _st(b, METAL)
 	var well := _st(b, Color(0.05, 0.05, 0.055))
 	# The keys' plates, on the deck and on the band.
 	var tilt := Basis(Vector3.RIGHT, atan(DECK_TAN))
@@ -401,36 +454,15 @@ func _build_details() -> void:
 	var socket := _st(b, Color(0.06, 0.06, 0.065))
 	_box(socket, Vector3(cart_anchor.x - cart_socket.x * 0.5, cart_anchor.y - cart_socket.y * 0.5, cart_anchor.z),
 		Vector3(cart_anchor.x + cart_socket.x * 0.5, cart_anchor.y + cart_socket.y * 0.5, BACK_Z + STRIP_DEPTH - 0.0004))
-	# RGBI: the female DE-9 on its plate, a metal D round a black face.
-	var rgbi_floor := BACK_Z + float(REAR_OPENINGS["rgbi"][4]) - 0.0004
-	_box(metal, Vector3(RGBI_ANCHOR.x - 0.0084, RGBI_ANCHOR.y - 0.0042, RGBI_ANCHOR.z - 0.0002), Vector3(RGBI_ANCHOR.x + 0.0084, RGBI_ANCHOR.y + 0.0042, rgbi_floor))
-	_box(black, Vector3(RGBI_ANCHOR.x - 0.0072, RGBI_ANCHOR.y - 0.0031, RGBI_ANCHOR.z - 0.0003), Vector3(RGBI_ANCHOR.x + 0.0072, RGBI_ANCHOR.y + 0.0031, RGBI_ANCHOR.z))
-	# RF's phono socket (not wired); VIDEO's and SERIAL's DINs in their gray rings.
-	_tube(metal, Vector3(RF_ANCHOR.x, RF_ANCHOR.y, RF_ANCHOR.z), Vector3.FORWARD, 0.0042, 0.0012)
-	_tube(black, Vector3(RF_ANCHOR.x, RF_ANCHOR.y, RF_ANCHOR.z), Vector3.FORWARD, 0.0016, 0.00125)
-	var ring := _st(b, RING)
-	for at: Vector3 in [av_anchor, serial_anchor]:
-		_tube(ring, Vector3(at.x, at.y, BACK_Z), Vector3.FORWARD, 0.0085, 0.0004)
-		_tube(metal, Vector3(at.x, at.y, BACK_Z), Vector3.FORWARD, 0.0070, 0.0005)
-		_tube(black, Vector3(at.x, at.y, BACK_Z), Vector3.FORWARD, 0.0058, 0.00055)
+	_build_ports(b)
 	# The channel switch's knob in its window.
 	var chan_floor := BACK_Z + float(REAR_OPENINGS["channel"][4]) - 0.0004
 	_box(black, Vector3(CHANNEL_AT.x - 0.0016, CHANNEL_AT.y - 0.0022, BACK_Z + 0.0017), Vector3(CHANNEL_AT.x + 0.0016, CHANNEL_AT.y + 0.0022, chan_floor))
 	# The right end's port band: the DE-9 shells, RESET's and the rocker's openings, POWER's
 	# square DIN in its 14 mm metal shroud.
 	var px := BAND_FLOOR_X
-	for mouth: Vector3 in port_anchors:
-		_box(metal, Vector3(px, mouth.y - 0.0047, mouth.z - 0.0087), Vector3(mouth.x, mouth.y + 0.0047, mouth.z + 0.0087), ["-x"])
-		_box(black, Vector3(mouth.x, mouth.y - 0.0033, mouth.z - 0.0072), Vector3(mouth.x + 0.0002, mouth.y + 0.0033, mouth.z + 0.0072), ["-x"])
 	_box(black, Vector3(px, RESET_AT.y - 0.00515, RESET_AT.z - 0.00535), Vector3(px + 0.0002, RESET_AT.y + 0.00515, RESET_AT.z + 0.00535), ["-x"])
 	_box(black, Vector3(px, rocker_at.y - 0.0067, rocker_at.z - 0.0064), Vector3(px + 0.0002, rocker_at.y + 0.0067, rocker_at.z + 0.0064), ["-x"])
-	# The square 5-pin DIN (commodore/common/square_din.py): the shroud 14.0 outside, the
-	# insulator 12.0 square inside it with the V notch in its top edge; the plug's skirt
-	# slides between the two.
-	var pa := power_anchor
-	_box(metal, Vector3(px, pa.y - 0.007, pa.z - 0.007), Vector3(px + 0.0003, pa.y + 0.007, pa.z + 0.007), ["-x"])
-	_box(black, Vector3(px + 0.0003, pa.y - 0.006, pa.z - 0.006), Vector3(px + 0.0005, pa.y + 0.006, pa.z + 0.006), ["-x"])
-	_box(metal, Vector3(px + 0.0005, pa.y + 0.0045, pa.z - 0.0014), Vector3(px + 0.0006, pa.y + 0.006, pa.z + 0.0014), ["-x"])
 	# The nameplate on the rear block, over the F-keys.
 	var badge := _st(b, BADGE_GRAY)
 	_box(badge, Vector3(0.1475 - 0.036, BLOCK_TOP, -0.035 - 0.00725), Vector3(0.1475 + 0.036, BLOCK_TOP + 0.00025, -0.035 + 0.00725), ["-y"])

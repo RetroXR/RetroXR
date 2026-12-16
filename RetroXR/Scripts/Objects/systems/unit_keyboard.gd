@@ -94,7 +94,10 @@ func _wire(table: Array) -> void:
 			var upper := _return_upper if code == 13 else 0.0
 			var legend := str(row[1])
 			if not legend.is_empty():
-				cap.add_child(AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK))
+				var label := AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK)
+				if upper > 0.0:
+					label.position += AmigaKeycaps.return_legend_at(units, depth, upper)
+				cap.add_child(label)
 			if bool(row[7]):
 				_caps_led = AmigaKeycaps.caps_led(depth)
 				cap.add_child(_caps_led)

@@ -5,6 +5,14 @@
 ##   "$godot" --path RetroXR --resolution 1280x720 res://DevTools/models/c128_flat_probe.tscn \
 ##       -- --no-mods --out=<folder>
 ##
+## A second 128 stands bare at BARE_AT (nothing plugged in) for close-ups of its sockets;
+## the first has the 1571's serial plug in SERIAL and the Datasette's edge plug in
+## CASSETTE, and the 1581 and the 1541 lie by with their plugs parked (close_*.png: every
+## port panel and every plug, bare and seated).
+##
+## `-- --orbit` also writes orbit_<panel>_NNN.png, the camera swinging round behind each
+## port panel with its leads in (frames for a short film).
+##
 ## Prints [c128p] PASS/FAIL lines, then c128p_*.png.
 extends Node3D
 
@@ -12,6 +20,10 @@ const SYSTEM_SCENE := "res://Scenes/Objects/system.tscn"
 const BRICK_SCENE := "res://Scenes/Objects/power/power_brick.tscn"
 const AV_SCENE := "res://Scenes/Objects/cables/c128_av_cable.tscn"
 const MOUSE_SCENE := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
+const EXPANSION_SCENE := "res://Scenes/Objects/expansion.tscn"
+const BARE_AT := Vector3(-0.9, 0.0, 0.0)
+const C64_AT := Vector3(-0.9, 0.0, 0.8)
+const VIC_AT := Vector3(-0.9, 0.0, 1.6)
 
 var _failures: Array[String] = []
 var _cam: Camera3D = null
@@ -38,7 +50,7 @@ func _v(v: Vector3) -> String:
 
 
 func _ready() -> void:
-	get_tree().create_timer(180.0).timeout.connect(func() -> void:
+	get_tree().create_timer(400.0).timeout.connect(func() -> void:
 		print("[c128p] TIMEOUT")
 		_finish())
 	for a in OS.get_cmdline_user_args():
@@ -118,9 +130,69 @@ func _ready() -> void:
 		var zone := sys.get_node("ControllerPort1") as XRToolsSnapZone
 		_ok(zone.picked_up_object == plug, "the 1351's DE-9 seats in CONTROL PORT 1")
 
+	# The drives and the Datasette: the 1571 in SERIAL, the Datasette in CASSETTE, the
+	# 1581 and the 1541 beside them with their plugs parked.
+	await _lead_unit(sys, "c128_1571", "cbm_serial", Vector3(0.10, 0.0, -0.45), PI)
+	await _lead_unit(sys, "c128_datasette", "cbm_cassette", Vector3(0.18, 0.0, -0.75), PI)
+	await _lead_unit(null, "c128_1581", "", Vector3(-0.35, 0.0, -0.55), PI)
+	await _lead_unit(null, "c128_1541", "", Vector3(-0.35, 0.0, -0.95), PI)
+	# A bare 64 and VIC-20 beside it, a 1541's serial plug in the 64's SERIAL.
+	for row: Array in [["c64", C64_AT], ["vic20", VIC_AT]]:
+		var m := (load(SYSTEM_SCENE) as PackedScene).instantiate() as RetroSystem
+		m.systemid = str(row[0])
+		m.freeze = true
+		m.position = row[1]
+		add_child(m)
+		m.add_to_group("spawned")
+		await _frames(30)
+		if str(row[0]) == "c64":
+			await _lead_unit(m, "c1541", "cbm_serial", C64_AT + Vector3(-0.05, 0.0, -0.40), PI)
+	var bare := (load(SYSTEM_SCENE) as PackedScene).instantiate() as RetroSystem
+	bare.systemid = "commodore_c128"
+	bare.freeze = true
+	bare.position = BARE_AT
+	add_child(bare)
+	bare.add_to_group("spawned")
+	await _frames(30)
+
 	model.set_power_light(true)
 	await _stills()
+	await _closeups()
+	await _orbit()
 	_finish()
+
+
+var _units: Dictionary = {}
+
+
+## A unit with its lead, its plug seated in `sys`'s socket for `connector` (null: parked).
+func _lead_unit(sys: RetroSystem, id: String, connector: String, at: Vector3, yaw: float) -> void:
+	var unit := (load(EXPANSION_SCENE) as PackedScene).instantiate() as RetroExpansion
+	unit.expansion_id = id
+	unit.freeze = true
+	unit.transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	add_child(unit)
+	unit.add_to_group("spawned")
+	await _frames(15)
+	_units[id] = unit
+	var lead := unit.get_lead()
+	if lead == null:
+		_ok(false, "%s has a lead" % id)
+		return
+	lead.park_plug()
+	await _frames(3)
+	if sys == null:
+		# Laid on the floor beside its unit, its face toward +X, for the close-ups.
+		lead.plug.freeze = true
+		lead.plug.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), at + Vector3(0.0, 0.0125, 0.30))
+		return
+	sys.build_lead_sockets()
+	await _frames(3)
+	var sock := sys.lead_socket(connector)
+	if sock != null:
+		sock.pick_up_object(lead.plug)
+		await _frames(15)
+	_ok(sock != null and sock.picked_up_object == lead.plug, "%s's %s plug seats" % [id, connector])
 
 
 func _stage() -> void:
@@ -188,8 +260,66 @@ func _stills() -> void:
 	await _shoot("lamp", Vector3(0.30, 0.20, 0.35), Vector3(0.17, 0.03, 0.05), 30.0)
 
 
+## The close-ups: each port panel bare (on the second 128) and with its plugs in, and
+## each lead's plug on its own.
+func _closeups() -> void:
+	var b := BARE_AT
+	await _shoot("close_rear_right", b + Vector3(0.06, 0.06, -0.36), b + Vector3(0.06, 0.02, -0.16), 32.0)
+	await _shoot("close_rear_mid", b + Vector3(-0.03, 0.05, -0.30), b + Vector3(-0.03, 0.02, -0.16), 30.0)
+	await _shoot("close_rear_left", b + Vector3(-0.12, 0.05, -0.32), b + Vector3(-0.12, 0.02, -0.16), 32.0)
+	await _shoot("close_din_pair", b + Vector3(-0.0075, 0.03, -0.24), b + Vector3(-0.0075, 0.023, -0.161), 22.0)
+	await _shoot("close_rgbi", b + Vector3(-0.104, 0.03, -0.23), b + Vector3(-0.104, 0.021, -0.162), 22.0)
+	await _shoot("close_band", b + Vector3(0.36, 0.04, -0.06), b + Vector3(0.205, 0.02, -0.065), 30.0)
+	await _shoot("close_band_power", b + Vector3(0.29, 0.04, -0.118), b + Vector3(0.205, 0.0248, -0.118), 22.0)
+	await _shoot("close_band_cp", b + Vector3(0.29, 0.04, -0.028), b + Vector3(0.206, 0.0206, -0.028), 26.0)
+	await _shoot("close_seated_rear", Vector3(0.12, 0.10, -0.40), Vector3(0.02, 0.02, -0.17), 34.0)
+	await _shoot("close_seated_serial", Vector3(0.05, 0.06, -0.26), Vector3(0.0023, 0.0233, -0.175), 26.0)
+	await _shoot("close_seated_cassette", Vector3(0.10, 0.07, -0.26), Vector3(0.042, 0.011, -0.175), 26.0)
+	await _shoot("close_seated_power", Vector3(0.30, 0.08, -0.20), Vector3(0.22, 0.025, -0.118), 26.0)
+	await _shoot("close_seated_mouse", Vector3(0.30, 0.07, 0.02), Vector3(0.22, 0.02, -0.012), 26.0)
+	for row: Array in [["c64", C64_AT], ["vic20", VIC_AT]]:
+		var m: Vector3 = row[1]
+		var n := str(row[0])
+		await _shoot("close_%s_rear" % n, m + Vector3(0.0, 0.06, -0.34), m + Vector3(0.0, 0.02, -0.10), 34.0)
+		await _shoot("close_%s_dins" % n, m + Vector3(-0.012, 0.035, -0.21), m + Vector3(-0.015, 0.021, -0.10), 24.0)
+		await _shoot("close_%s_side" % n, m + Vector3(0.36, 0.05, -0.04), m + Vector3(0.20, 0.02, -0.04), 30.0)
+		await _shoot("close_%s_side_ports" % n, m + Vector3(0.29, 0.035, -0.04), m + Vector3(0.20, 0.019, -0.04), 22.0)
+	await _shoot("close_c64_rf", C64_AT + Vector3(0.05, 0.04, -0.20), C64_AT + Vector3(0.0355, 0.0239, -0.10), 18.0)
+	await _shoot("close_seated_c64_serial", C64_AT + Vector3(0.02, 0.06, -0.26), C64_AT + Vector3(-0.0303, 0.0205, -0.11), 26.0)
+	for id: String in ["c128_1581", "c128_1541"]:
+		var unit := _units.get(id) as RetroExpansion
+		if unit == null or unit.get_lead() == null:
+			continue
+		var plug := unit.get_lead().plug
+		var at := plug.global_position
+		await _shoot("close_plug_%s" % id, at + Vector3(0.07, 0.035, 0.05), at + Vector3(0.005, 0.0, 0.0), 30.0)
+		await _shoot("close_plug_%s_side" % id, at + Vector3(-0.02, 0.05, 0.12), at + Vector3(-0.03, 0.0, 0.0), 34.0)
+
+
 func _finish() -> void:
 	print("[c128p] %s (%d failed)" % ["ALL CHECKS PASSED" if _failures.is_empty() else "FAILURES", _failures.size()])
 	for f in _failures:
 		print("[c128p]   failed: %s" % f)
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+## `-- --orbit`: frames for a short film of each port panel with its leads in, the camera
+## swinging round behind it (orbit_<name>_NNN.png; Tools' imageio encodes them).
+func _orbit() -> void:
+	if _out.is_empty() or not "--orbit" in OS.get_cmdline_user_args():
+		return
+	for row: Array in [
+		["c128", Vector3(0.02, 0.02, -0.16), 0.42],
+		["c128_side", Vector3(0.205, 0.02, -0.07), 0.15]]:
+		var c: Vector3 = row[1]
+		var r: float = row[2]
+		var side := str(row[0]).ends_with("_side")
+		for i in 72:
+			var a := deg_to_rad(-55.0 + 110.0 * float(i) / 71.0)
+			var dir := Vector3(sin(a), 0.0, -cos(a)) if not side else Vector3(cos(a), 0.0, sin(a))
+			_cam.fov = 38.0
+			_cam.position = c + dir * r + Vector3(0.0, 0.10 * r / 0.42, 0.0)
+			_cam.look_at(c, Vector3.UP)
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(_out.path_join("orbit_%s_%03d.png" % [row[0], i]))
+		print("[c128p] orbit %s: 72 frames" % row[0])

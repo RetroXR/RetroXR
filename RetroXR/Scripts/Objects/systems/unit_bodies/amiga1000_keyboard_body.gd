@@ -128,7 +128,6 @@ func _build() -> void:
 	var shade := [SOLID, Color8(180, 169, 145)]
 	var black := [SOLID, Color8(24, 24, 24)]
 	var cavity := [CAVITY, Color8(4, 4, 4)]
-	var jack := [SOLID, Color8(128, 128, 124)]
 
 	# The side profile (z, y): flat bottom, the front's nose rolled, the sloped top, the
 	# back's top edge rolled 2; drawn across the width with its ends capped.
@@ -163,9 +162,32 @@ func _build() -> void:
 	var by := top_at(bz) + 0.05
 	quad(shade, Vector3(176.5, top_at(bz - 7.25) + 0.05, bz - 7.25), Vector3(191.5, top_at(bz - 7.25) + 0.05, bz - 7.25),
 		Vector3(191.5, top_at(bz + 7.25) + 0.05, bz + 7.25), Vector3(176.5, top_at(bz + 7.25) + 0.05, bz + 7.25), Vector3.UP)
-	# The lead's jack in the back: a gray face 15 x 11 round its mouth.
-	face(jack, -111.5, -96.5, 4.6, 15.6, -FRONT - 0.02, Vector3.FORWARD)
-	face(cavity, -108.0, -100.0, 6.6, 13.6, -FRONT - 0.04, Vector3.FORWARD)
+	# The lead's 4P4C jack in the back (amiga_ports.keyboard_jack, as the computer's KYBD),
+	# its housing standing 1.5 out of the back, latch slot down, the opening's middle on the
+	# anchor; and the cord's own plug latched in it (the keyboard-plug item, the A1000's
+	# other end of the same cord).
+	var jack_at := Vector3(-104.0, 10.1, -FRONT)
+	var paints := {"core": black, "cavity": cavity, "gold": [METAL, Color8(212, 175, 90)]}
+	var sts := {}
+	var colors := {}
+	for role: String in paints:
+		sts[role] = _st(paints[role])
+		colors[role] = (paints[role] as Array)[1]
+	var face_at := jack_at + Vector3(0.0, 0.0, -1.5)
+	var js := ConnectorShapes.Sink.new(sts, Transform3D(Basis(Vector3.UP, PI), (face_at - Vector3(0.0, ConnectorShapes.KBD_OPEN_Y, 0.0)) * MM), colors)
+	ConnectorShapes.modular_jack(js, 1.5, 1.45)
+	var plug_paint := {"clear": [GLASS, ConnectorShapes.MODULAR_PAINT["clear"]], "gold": [METAL, ConnectorShapes.MODULAR_PAINT["gold"]],
+		"rubber": [SOLID, ConnectorShapes.MODULAR_PAINT["rubber"]]}
+	for w: String in ["wire_black", "wire_red", "wire_green", "wire_yellow"]:
+		plug_paint[w] = [SOLID, ConnectorShapes.MODULAR_PAINT[w]]
+	var psts := {}
+	var pcolors := {}
+	for role: String in plug_paint:
+		psts[role] = _st(plug_paint[role])
+		pcolors[role] = (plug_paint[role] as Array)[1]
+	# In the jack from behind: the plug's +Z into the keyboard (+Z), its latch (+Y) down.
+	var ps := ConnectorShapes.Sink.new(psts, Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1)), face_at * MM), pcolors)
+	ConnectorShapes.modular_plug(ps)
 	node("Body", "", Vector3.ZERO, Quaternion.IDENTITY, true)
 	node("KeyboardJackAnchor", "", Vector3(-104.0, 10.1, -FRONT))
 	node("BadgeAnchor", "", Vector3(184.0, by, bz))

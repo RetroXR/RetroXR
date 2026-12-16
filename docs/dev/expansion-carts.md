@@ -930,6 +930,35 @@ port N = UAE mouse N (`mouse_libretro_port`), and a mouse in CONTROL PORT 2 pins
 `puae_physicalmouse` `double` (`RetroSystem.refresh_amiga_mouse_option`). The tank mouse
 (`AmigaMouse`, editions `amiga500` and `amiga1000`) is a C1351 subclass on DE-9.
 
+**Connectors drawn (2026-12-16).** Every socket on the Amiga 500, Amiga 1000, C128, C64 and
+VIC-20 primitives, and the plug on every Commodore lead unit, is built by `ConnectorShapes`
+(`Scripts/Objects/cables/connector_shapes.gd`) at RetroXR-models' shared builders' sizes:
+`common/dsub.py` (the D outline, the shells, the Amiga's own DB-23), `amiga_ports.py`
+(flanges, standoffs, pin shells, the phono jack, the 4P4C jack), `square_din.py`, `din.py`.
+A model draws a socket through `_connector_sink(builders, frame, roles)` (one draw per colour,
+shared with its details) in `_rear_frame` / `_right_frame`, the socket's mouth on its anchor.
+- **A socket whose mouth is at or behind the case's face needs a hole cut**, or the face hides
+  its insert: the rear windows are notches in the side profile (`_window_slabs`, the A500's
+  `PORT_WINDOWS`, the A1000's `REAR_WINDOWS`); a hole INSIDE a profile (the C128's band, the
+  A1000's and the 64's right side) goes through `_prism_holed` / `_cut_holes`, which cuts in
+  strips so every hole is a notch. Geometry2D's clip returns an inner hole as a second outline,
+  which a prism then draws SOLID (that is how the first try filled every side hole).
+- A window's floor must lie BEHIND every insert and hole in it: the A1000's phono and TV MOD
+  counterbores are cut 3.5 / 4.0 deep here (the model's 2 / 1.5), the A500's POWER 5; a pocket
+  socket whose anchor lies behind its pocket's wall (the VIC-20's DINs, 0.4) is drawn 0.8 out
+  of the wall (`_pocket_din`).
+- Lead plugs (`UnitLead._size_plug`): `ConnectorShapes.plug_mesh(connector)` for
+  `amiga_disk_plug`, `cbm_serial`, `cbm_cassette`, `amiga1000_keyboard_plug`, built once and
+  shared; the collider is the box round the plug's body (it was 22 x 14 x 30 for the DB-23's
+  50 mm flange) and the cord leaves the plug's own CordExit. A mod's `lead_plug_model` still
+  hides PlugTip. The tank mice wear `ConnectorShapes.amiga_mouse_plug(edition)` (mouse-plug's
+  a500 straight ribbed hood, a1000 right-angle block, its cord leaving down and 32 degrees out).
+- RETURN on both Amiga keyboards is one inverted-L cap (`AmigaKeycaps._l_cap`, keycaps.py's
+  inset orthogonal outline, inner corner filleted), its legend on the upper limb.
+- `amiga_probe` / `c128_flat_probe` take close-ups of every panel bare and with its plugs in
+  (`*_close_*.png`; the C128 probe also stands a bare 64 and VIC-20) and `-- --orbit` films
+  each panel.
+
 **Units.**
 - `amiga_1010` (MOUNT_LEAD, `amiga_disk_plug`, DB-23 into DISK DRIVE, 1.0 m): DF1. Its BOOT
   row sets `drive_list`: `ExpansionLaunch.write_drive_list` writes `user://drive_lists/<stem> (MD).m3u`

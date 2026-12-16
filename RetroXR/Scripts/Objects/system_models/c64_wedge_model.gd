@@ -260,6 +260,8 @@ var av_anchor := AV_ANCHOR
 ## The A/V socket's scene (av_multi_port_scene): the 64's 8-pin DIN, the 128's VIDEO DIN,
 ## the VIC-20's 5-pin.
 var av_port_scene := AV_PORT_SCENE
+## The A/V socket's DIN (common/din.py layouts): the 64's 8-pin 262 degrees.
+var av_din_layout := "262"
 var led_at := LED_AT
 ## How hard the lamp is driven when lit (LED_LIT): a larger window takes less.
 var led_lit := LED_LIT
@@ -381,6 +383,104 @@ func _st(builders: Dictionary, color: Color) -> SurfaceTool:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		builders[key] = [st, color]
 	return (builders[key] as Array)[0]
+
+
+## Where a ConnectorShapes socket's triangles go in this model: each role's color is a
+## builder of `builders` (one draw per color, shared with the rest of the details), the
+## socket's frame (mm, its face along +Z) placed by `xf`.
+func _connector_sink(builders: Dictionary, xf: Transform3D, roles: Dictionary) -> ConnectorShapes.Sink:
+	var sts := {}
+	for role: String in roles:
+		sts[role] = _st(builders, roles[role])
+	return ConnectorShapes.Sink.new(sts, xf)
+
+
+## A socket's frame on the back (its face looking out along -Z, +X to the right as it is
+## seen from behind, +Y up), its mouth at `at` (m).
+static func _rear_frame(at: Vector3) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI), at)
+
+
+## A socket's frame on the right end (its face looking out along +X), its mouth at `at`.
+static func _right_frame(at: Vector3) -> Transform3D:
+	return Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3.RIGHT), at)
+
+
+## The intervals of [x0, x1] between `windows`' x spans ([x0, x1, cut] each, sorted, inside
+## it): [[a, b, cuts covering it]], so a prism drawn slab by slab has each window cut out.
+static func _window_slabs(x0: float, x1: float, windows: Array) -> Array:
+	var out: Array = []
+	var x := x0
+	for w: Array in windows:
+		var a := maxf(float(w[0]), x0)
+		var c := minf(float(w[1]), x1)
+		if a > x:
+			out.append([x, a, []])
+		out.append([a, c, [w[2]]])
+		x = c
+	if x < x1:
+		out.append([x, x1, []])
+	return out
+
+
+## `polys` (in a profile's (f, h) frame) with `holes` taken out (each [lo, hi] corners), as
+## polygons none of which has a hole inside it: cut in strips between the holes' bottom and
+## top edges, so every hole is a notch in its strip (Geometry2D's clip leaves an inside hole
+## as a second outline, which a prism would draw solid).
+static func _cut_holes(polys: Array, holes: Array) -> Array:
+	if holes.is_empty():
+		return polys
+	var ys: Array[float] = [-1000.0, 1000.0]
+	for h: Array in holes:
+		ys.append((h[0] as Vector2).y)
+		ys.append((h[1] as Vector2).y)
+	ys.sort()
+	var out: Array = []
+	for i in ys.size() - 1:
+		if ys[i + 1] - ys[i] < 1e-7:
+			continue
+		var strip := PackedVector2Array([Vector2(-1000.0, ys[i]), Vector2(1000.0, ys[i]), Vector2(1000.0, ys[i + 1]), Vector2(-1000.0, ys[i + 1])])
+		for p: PackedVector2Array in polys:
+			for q: PackedVector2Array in Geometry2D.intersect_polygons(p, strip):
+				var pieces: Array = [q]
+				for h: Array in holes:
+					var lo: Vector2 = h[0]
+					var hi: Vector2 = h[1]
+					var r := PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])
+					var next: Array = []
+					for pc: PackedVector2Array in pieces:
+						next.append_array(Geometry2D.clip_polygons(pc, r))
+					pieces = next
+				out.append_array(pieces)
+	return out
+
+
+## _prism_cut with `holes` ([lo, hi] rectangles in (f, h)) through the slab as well.
+func _prism_holed(st: SurfaceTool, profile: Array[Vector2], x0: float, x1: float, cuts: Array, holes: Array) -> void:
+	var pieces: Array = [PackedVector2Array(profile)]
+	for cut: PackedVector2Array in cuts:
+		var next: Array = []
+		for piece: PackedVector2Array in pieces:
+			next.append_array(Geometry2D.clip_polygons(piece, cut))
+		pieces = next
+	for piece: PackedVector2Array in _cut_holes(pieces, holes):
+		var pts: Array[Vector2] = []
+		for p in piece:
+			pts.append(p)
+		_prism(st, pts, x0, x1)
+
+
+## The right side's holes round its sockets, [lo, hi] in (f, h): each DE-9's pin shell and the
+## power DIN's shell (the 64's and the VIC-20's; a model with its own side overrides).
+func side_holes() -> Array:
+	var out: Array = []
+	for at: Vector3 in port_anchors:
+		var f := hd - at.z
+		out.append([Vector2(f - SIDE_HOLE_D.x * 0.5, at.y - SIDE_HOLE_D.y * 0.5), Vector2(f + SIDE_HOLE_D.x * 0.5, at.y + SIDE_HOLE_D.y * 0.5)])
+	var fp := hd - power_anchor.z
+	var r := SIDE_HOLE_DIN * 0.5
+	out.append([Vector2(fp - r, power_anchor.y - r), Vector2(fp + r, power_anchor.y + r)])
+	return out
 
 
 func _commit(builders: Dictionary, node_name: String, roughness := {}) -> Node3D:
@@ -550,6 +650,7 @@ func _build_case() -> void:
 			xs.append_array([float(span[0]), float(span[1])])
 	if side_recess > 0.0:
 		xs.append(panel_x())
+	xs.append(panel_x() - SIDE_HOLE_DEPTH)
 	xs.sort()
 	for i in xs.size() - 1:
 		var x0 := xs[i]
@@ -564,8 +665,9 @@ func _build_case() -> void:
 					slab_cuts.append(_well_cut(span))
 		if side_recess > 0.0 and mid > panel_x():
 			slab_cuts.append(_recess_cut())
-		_prism_cut(shell, upper_profile, x0, x1, slab_cuts)
-		_prism_cut(shell, lower_profile, x0, x1, slab_cuts)
+		var holes: Array = side_holes() if absf(x1 - panel_x()) < 1e-6 else []
+		_prism_holed(shell, upper_profile, x0, x1, slab_cuts, holes)
+		_prism_holed(shell, lower_profile, x0, x1, slab_cuts, holes)
 	# The back strip, cut by its openings.
 	var strip_z := hd - strip_f
 	var cuts: Array = openings.values()
@@ -598,6 +700,12 @@ func _build_case() -> void:
 
 
 # --- the details ------------------------------------------------------------------
+
+## The right side's holes (m): round a DE-9's pin shell (its 17.4 x 8.8 D) and round the power
+## DIN's shell (15.2 across), running SIDE_HOLE_DEPTH in from the side's face.
+const SIDE_HOLE_D := Vector2(0.018, 0.0094)
+const SIDE_HOLE_DIN := 0.0156
+const SIDE_HOLE_DEPTH := 0.008
 
 ## The keyboard's dark plate in plan, [x0, x1, z0, z1]: the main keys and f1 to f7.
 const WELL_SPANS := [[-0.1925, 0.1182, -0.0222, 0.0725], [0.1394, 0.1714, -0.0222, 0.0535]]
@@ -637,33 +745,23 @@ func _build_details() -> void:
 		var x1 := float(cut[1]) - 0.002
 		_box(board, Vector3(x0, cassette_anchor.y - 0.000785, cassette_anchor.z), Vector3(x1, cassette_anchor.y + 0.000785, -hd + float(cut[4]) - 0.0004))
 		_box(gold, Vector3(x0 + 0.001, cassette_anchor.y - 0.00088, cassette_anchor.z - 0.0001), Vector3(x1 - 0.001, cassette_anchor.y + 0.00088, cassette_anchor.z + 0.007))
-	# SERIAL: the 6-pin DIN, a metal skirt round a black face, on its opening's floor.
-	var serial_floor := -hd + float(openings["serial"][4]) - 0.0004
-	_tube(metal, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0072, 0.0016)
-	_tube(black, Vector3(serial_anchor.x, serial_anchor.y, serial_floor), Vector3.FORWARD, 0.0060, 0.0017)
-	# AUDIO/VIDEO: the DIN, a metal skirt round a black face, on the back (in its pocket
-	# on the VIC-20), where the lead's plug stops.
-	var av_floor := -hd + (float(openings["av"][4]) - 0.0004 if openings.has("av") else 0.0)
-	_tube(metal, Vector3(av_anchor.x, av_anchor.y, av_floor), Vector3.FORWARD, 0.0072, 0.0004)
-	_tube(black, Vector3(av_anchor.x, av_anchor.y, av_floor), Vector3.FORWARD, 0.0060, 0.00045)
-	# RF: a phono socket, not wired. The channel switch's knob. (The 64's; the VIC-20 has neither.)
-	if openings.has("rf"):
-		_tube(metal, Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004), Vector3.FORWARD, 0.0042, 0.004)
-		_tube(black, Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004), Vector3.FORWARD, 0.0016, 0.00405)
+	_build_wedge_ports(b)
 	if openings.has("channel"):
 		_box(black, Vector3(0.0611, 0.0196, -hd + 0.0035), Vector3(0.0643, 0.0236, -hd + 0.0039))
 	# The expansion port: the card-edge socket's body, its face on the anchor.
 	var socket := _st(b, cart_socket_color)
 	_box(socket, Vector3(cart_anchor.x - cart_socket.x * 0.5, cart_anchor.y - cart_socket.y * 0.5, cart_anchor.z),
 		Vector3(cart_anchor.x + cart_socket.x * 0.5, cart_anchor.y + cart_socket.y * 0.5, -hd + float(openings["cart"][4]) - 0.0004))
-	# The right side: the black panel, the DE-9 shells, POWER's DIN and the rocker.
+	# The right side: the black panel (holed round the sockets), the sockets, the rocker.
 	var px := panel_x()
-	_box(black, Vector3(px, float(side_panel[2]), float(side_panel[0])), Vector3(px + 0.0003, float(side_panel[3]), float(side_panel[1])), ["-x"])
-	for mouth: Vector3 in port_anchors:
-		_box(metal, Vector3(px + 0.0003, mouth.y - 0.0047, mouth.z - 0.0087), Vector3(mouth.x, mouth.y + 0.0047, mouth.z + 0.0087), ["-x"])
-		_box(black, Vector3(mouth.x, mouth.y - 0.0033, mouth.z - 0.0072), Vector3(mouth.x + 0.0002, mouth.y + 0.0033, mouth.z + 0.0072), ["-x"])
-	_tube(metal, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.0086, maxf(power_anchor.x - px, 0.0012))
-	_tube(black, Vector3(px, power_anchor.y, power_anchor.z), Vector3.RIGHT, 0.0074, maxf(power_anchor.x - px, 0.0012) + 0.0001)
+	var side_plate := PackedVector2Array([Vector2(hd - float(side_panel[1]), float(side_panel[2])), Vector2(hd - float(side_panel[0]), float(side_panel[2])),
+		Vector2(hd - float(side_panel[0]), float(side_panel[3])), Vector2(hd - float(side_panel[1]), float(side_panel[3]))])
+	for piece: PackedVector2Array in _cut_holes([side_plate], side_holes()):
+		var pts: Array[Vector2] = []
+		for q in piece:
+			pts.append(q)
+		_prism(black, pts, px, px + 0.0003)
+	_build_side_ports(b)
 	# The top: the badge's plate and the POWER plate with the lamp's ring.
 	var badge := _st(b, badge_plate)
 	_box(badge, Vector3(-0.176, band_top, -0.065 - 0.00535), Vector3(-0.069, band_top + 0.0004, -0.065 + 0.00535), ["-y"])
@@ -722,6 +820,50 @@ func _build_details() -> void:
 		m.name = str(pair[0])
 		add_child(m)
 		m.position = pair[1]
+
+
+## The back's DINs and RF (ConnectorShapes, the 64's and VIC-20's sizes from
+## commodore/c64/console and common/din.py): SERIAL's 6-pin in its pocket, A/V's DIN on the
+## back (in its pocket on the VIC-20), RF's phono in its window. Each mouth on its anchor; a
+## socket with only its pocket's floor behind it keeps its insert in front of that floor.
+func _build_wedge_ports(b: Dictionary) -> void:
+	var roles := {"metal": METAL, "core": BLACK, "cavity": Color(0.02, 0.02, 0.02)}
+	_pocket_din(b, roles, serial_anchor, -hd + float(openings["serial"][4]) - 0.0004, "240-6")
+	if openings.has("av"):
+		_pocket_din(b, roles, av_anchor, -hd + float(openings["av"][4]) - 0.0004, av_din_layout)
+	else:
+		# On the back's face itself: the shell's rim 0.8 out, the insert 0.5 under it.
+		ConnectorShapes.din_socket(_connector_sink(b, _rear_frame(av_anchor + Vector3(0.0, 0.0, -0.0008)), roles), av_din_layout, 0.8, 0.5)
+	if openings.has("rf"):
+		var tip := Vector3(0.0355, 0.0239, -hd + 0.006 - 0.0004 - 0.004)
+		ConnectorShapes.rca_jack(_connector_sink(b, _rear_frame(tip), roles), 4.0, 3.2, 1.6)
+
+
+## A DIN in a pocket whose back wall's face is at `floor_z`: its mouth on the anchor, or
+## 0.8 out of the wall where the anchor is nearer it than that (the VIC-20's are 0.4 BEHIND
+## it), its insert 0.2 in front of the wall so nothing lies on it.
+func _pocket_din(b: Dictionary, roles: Dictionary, at: Vector3, floor_z: float, layout: String) -> void:
+	var mouth := at
+	mouth.z = minf(at.z, floor_z - 0.0008)
+	var proud := (floor_z - mouth.z) / 0.001
+	ConnectorShapes.din_socket(_connector_sink(b, _rear_frame(mouth), roles), layout, proud, minf(2.0, proud - 0.2))
+
+
+## The right side's sockets in their holes: each CONTROL PORT's male DE-9 (its flange 6 in),
+## POWER's round DIN, the holes' dark walls.
+func _build_side_ports(b: Dictionary) -> void:
+	var roles := {"metal": METAL, "core": BLACK, "cavity": Color(0.02, 0.02, 0.02)}
+	var px := panel_x()
+	for at: Vector3 in port_anchors:
+		var s := _connector_sink(b, _right_frame(at), roles)
+		var face := (px - at.x) / 0.001
+		ConnectorShapes.dsub_socket(s, "E", true, -6.0, false)
+		ConnectorShapes.walls(s, "cavity", ConnectorShapes.rrect(SIDE_HOLE_D.x / 0.001 - 0.1, SIDE_HOLE_D.y / 0.001 - 0.1, 0.0, 0),
+			face - SIDE_HOLE_DEPTH / 0.001, face, true)
+	var ps := _connector_sink(b, _right_frame(power_anchor), roles)
+	var pface := (px - power_anchor.x) / 0.001
+	ConnectorShapes.din_socket(ps, "270-7", maxf(-pface, 0.0) + 1.0)
+	ConnectorShapes.walls(ps, "cavity", ConnectorShapes.circle(SIDE_HOLE_DIN / 0.001 * 0.5 - 0.05, 24), pface - SIDE_HOLE_DEPTH / 0.001, pface, true)
 
 
 ## The glow's energy: its peak on the case, led_lit, times LED_STANDOFF squared.

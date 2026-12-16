@@ -58,12 +58,71 @@ static func cap_mesh(width_u: float, depth_u: float, upper_u := 0.0) -> ArrayMes
 	if upper_u <= 0.0:
 		_frustum(st, Vector2.ZERO, base_size(width_u, depth_u))
 	else:
-		var lower := base_size(width_u, 1.0)
-		var upper := base_size(upper_u, 1.0)
-		var half := depth_u * PITCH * 0.25
-		_frustum(st, Vector2(0.0, half), lower)
-		_frustum(st, Vector2((lower.x - upper.x) * 0.5, -half), upper)
+		_l_cap(st, width_u, depth_u, upper_u)
 	return st.commit()
+
+
+## RETURN's inverted L as ONE cap (commodore/common/keycaps.py: an orthogonal outline, its
+## top that outline inset by TOP_IN, the inner corner filleted): the lower row `width_u`
+## wide at the front (+Z), the upper `upper_u` wide against the right edge reaching the row
+## behind; its footprint is the two caps it replaces, the gap between them closed.
+static func _l_cap(st: SurfaceTool, width_u: float, depth_u: float, upper_u: float) -> void:
+	var base := _l_outline(width_u, depth_u, upper_u, Vector2.ZERO)
+	var top := _l_outline(width_u, depth_u, upper_u, TOP_IN * 0.5)
+	var top2 := PackedVector2Array()
+	for p in top:
+		top2.append(p)
+	var idx := Geometry2D.triangulate_polygon(top2)
+	for t in range(0, idx.size(), 3):
+		var a := top[idx[t]]
+		var b := top[idx[t + 1]]
+		var c := top[idx[t + 2]]
+		_tri(st, Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y), Vector3(c.x, 0.0, c.y), Vector3.UP)
+	var n := base.size()
+	for i in n:
+		var j := (i + 1) % n
+		var t0 := Vector3(top[i].x, 0.0, top[i].y)
+		var t1 := Vector3(top[j].x, 0.0, top[j].y)
+		var b0 := Vector3(base[i].x, -HEIGHT, base[i].y)
+		var b1 := Vector3(base[j].x, -HEIGHT, base[j].y)
+		var e := base[j] - base[i]
+		var out := Vector2(e.y, -e.x).normalized()      # the outline runs clockwise in (x, z)
+		var nn := (t1 - t0).cross(b0 - t0).normalized()
+		if nn.dot(Vector3(out.x, 0.0, out.y)) < 0.0:
+			nn = -nn
+		_quad(st, t0, t1, b1, b0, nn)
+
+
+## The L's outline in the cap's plan (x across, z toward the front), `inset` in from the
+## base (x, z), the inner corner rounded; the same points for base and top, in order.
+static func _l_outline(width_u: float, depth_u: float, upper_u: float, inset: Vector2) -> Array[Vector2]:
+	var lower := base_size(width_u, 1.0)
+	var upper := base_size(upper_u, 1.0)
+	var full := base_size(1.0, depth_u).y
+	var x0 := -lower.x * 0.5 + inset.x
+	var x1 := lower.x * 0.5 - inset.x
+	var xu := lower.x * 0.5 - upper.x + inset.x
+	var z_front := full * 0.5 - inset.y
+	var z_back := -full * 0.5 + inset.y
+	# The lower row's back edge, where the key behind it in that row stops (PITCH - BASE apart).
+	var z_step := full * 0.5 - BASE + inset.y
+	var r := 0.0012 + inset.x
+	var out: Array[Vector2] = [Vector2(x0, z_front), Vector2(x0, z_step)]
+	# The inner corner (xu, z_step), filleted: from along the step to up the upper's edge.
+	var c := Vector2(xu - r, z_step - r)
+	for k in 5:
+		var a := PI * 0.5 * float(k) / 4.0
+		out.append(c + Vector2(sin(a), cos(a)) * r)
+	out.append_array([Vector2(xu, z_back), Vector2(x1, z_back), Vector2(x1, z_front)])
+	return out
+
+
+## Where RETURN's legend goes on its top: the middle of the upper row's top, as the model's.
+static func return_legend_at(width_u: float, depth_u: float, upper_u: float) -> Vector3:
+	var lower := base_size(width_u, 1.0)
+	var upper := base_size(upper_u, 1.0)
+	var full := base_size(1.0, depth_u).y
+	return Vector3((lower.x - upper.x) * 0.5, 0.0, -full * 0.5 + (full - BASE) * 0.5)
 
 
 ## A cap's tapered block: its base `base` about `at` (across, along), the top TOP_IN

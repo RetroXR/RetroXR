@@ -37,6 +37,16 @@ func _ready() -> void:
 	super._ready()
 
 
+## The built plug, its edition's (ConnectorShapes.amiga_mouse_plug: the A500's straight
+## ribbed hood, the A1000's right-angle block and neck), when no model names one.
+func _dress_plug(plug: ControllerPlug) -> void:
+	if not plug_mesh_path.is_empty():
+		super(plug)
+		return
+	var shape := ConnectorShapes.amiga_mouse_plug(edition)
+	plug.set_plug_shape(shape["mesh"], shape["exit"])
+
+
 ## The tank's shell from primitives (mouse/params.py's outline, read off the review renders):
 ## a low band 6 high all round its 68.6 x 119.4 plan, then the body rising to a flat top 32
 ## up over the keys' end, a long slope down to the far end and a steep one to the cord end;

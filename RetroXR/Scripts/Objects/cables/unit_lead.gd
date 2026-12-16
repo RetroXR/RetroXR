@@ -89,10 +89,19 @@ func _ready() -> void:
 
 ## The stand-in block for this connector: the plug's origin is its mating face, so
 ## the block runs back from it along -Z, where the cord leaves.
+## A connector ConnectorShapes builds (the 1010's DB-23, the serial DIN, the Datasette's
+## edge plug, the A1000 keyboard's 4P4C) wears that plug instead, its collider the box
+## round the plug's body and its cord out of the plug's own CordExit.
 func _size_plug() -> void:
 	var s: Vector3 = PLUG_SIZES.get(connector, PLUG_SIZE_DEFAULT)
 	var tip := plug.get_node_or_null("PlugTip") as MeshInstance3D
-	if tip != null:
+	var built := ConnectorShapes.plug_mesh(connector) if ConnectorShapes.has_plug(connector) else {}
+	if not built.is_empty():
+		s = built["size"]
+	if tip != null and not built.is_empty():
+		tip.mesh = built["mesh"]
+		tip.position = Vector3.ZERO
+	elif tip != null:
 		var box := BoxMesh.new()
 		box.size = s
 		tip.mesh = box
@@ -105,7 +114,10 @@ func _size_plug() -> void:
 		b.size = s + (Vector3(0.012, 0.012, 0.004) if path.begins_with("Pointer") else Vector3.ZERO)
 		shape.shape = b
 		shape.position = Vector3(0.0, 0.0, -s.z * 0.5)
-	plug.cable_anchor = Vector3(0.0, 0.0, -s.z)
+	plug.cable_anchor = (built["exit"] as Transform3D).origin if not built.is_empty() else Vector3(0.0, 0.0, -s.z)
+	if not built.is_empty():
+		print("[Expansion] %s: its %s plug built (%d triangles), the cord out at %s" % [unit.expansion_id if unit != null else "?",
+			connector, int(built["tris"]), plug.cable_anchor])
 
 
 ## A model the unit's row (or its mod's shell) puts on the plug in place of the

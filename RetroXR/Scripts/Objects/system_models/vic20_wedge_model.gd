@@ -76,6 +76,7 @@ func _init() -> void:
 	cassette_anchor = Vector3(-0.0755, 0.008715, -0.1005)
 	av_anchor = Vector3(-0.0007, 0.0217, -0.099)
 	av_port_scene = "res://Scenes/Objects/cables/vic20_av_port.tscn"
+	av_din_layout = "240"
 	led_at = Vector3(0.152, band_top, -0.069)
 	# The cartridge (commodore/vic20/cart): its board edge's middle (0, 0, 4.8 mm) on the
 	# socket's slot face, then 8 further in; its box's middle (0, 39.0, 7.5).
