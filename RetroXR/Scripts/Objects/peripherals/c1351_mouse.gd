@@ -52,56 +52,20 @@ func _dress_plug(plug: ControllerPlug) -> void:
 
 ## The 1351's DE-9 plug (mouse-1351-plug MEASUREMENTS.md, mm there) in ControllerPlug's
 ## frame: the origin on the lip's face, which lands on the port's rim; the D 6 out along
-## +Z, wide side (+Y) up; the cord leaving the relief's end along -Z. {mesh, exit}.
+## +Z, wide side (+Y) up; the cord leaving the relief's end along -Z. {mesh, exit}. A preset
+## over ConnectorShapes.dsub_plug (2026-12-16): the molded female D (16.33 x 7.90, its nine
+## holes 2.77 apart, 2.84 between the rows) and the "block" hood, whose defaults are this
+## plug's: the collar 18.0 x 9.6, the light front block, the hood 24 x 13 its middle 0.5
+## toward +X back to 23.8 behind the lip, the grip's seven flutes, the ringed relief.
 static func plug_shape() -> Dictionary:
-	var mm := 0.001
-	var light := SurfaceTool.new()
-	light.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hood := SurfaceTool.new()
-	hood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hole := SurfaceTool.new()
-	hole.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# The D: 16.33 across its wide (top) side, 7.90 high, its sides 10 degrees off upright.
-	var top_w := 16.33 * mm
-	var dh := 7.9 * mm
-	var bottom_w := top_w - 2.0 * dh * tan(deg_to_rad(10.0))
-	var d := PackedVector2Array([Vector2(-top_w * 0.5, dh * 0.5), Vector2(top_w * 0.5, dh * 0.5),
-		Vector2(bottom_w * 0.5, -dh * 0.5), Vector2(-bottom_w * 0.5, -dh * 0.5)])
-	var nose := SurfaceTool.new()
-	nose.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_prism(nose, d, 0.0, 6.0 * mm)
-	light.append_from(nose.commit(), 0, Transform3D.IDENTITY)
-	# Nine holes on its face: five over four, 2.77 apart, 2.84 between the rows.
-	for i in 9:
-		var row := 0 if i < 5 else 1
-		var col := float(i) - 2.0 if row == 0 else float(i - 5) - 1.5
-		var at := Vector3(col * 2.77 * mm, (1.42 if row == 0 else -1.42) * mm, 6.0 * mm + 0.0001)
-		_disc(hole, at, 0.62 * mm)
-	# The collar round the D's root (18.0 x 9.6) and the light front block (the hood's
-	# width, 0.6 behind the lip) out to the hood's front edge 2.4 behind.
-	_box(light, Vector3(18.0 * mm, 9.6 * mm, 0.6 * mm), Vector3(0, 0, -0.3 * mm))
-	_box(light, Vector3(23.6 * mm, 11.4 * mm, 1.8 * mm), Vector3(0.5 * mm, 0, -1.5 * mm))
-	# The hood: 24 x 13, its middle 0.5 toward +X, back to 23.8 behind the lip.
-	_box(hood, Vector3(24.0 * mm, 13.0 * mm, 21.4 * mm), Vector3(0.5 * mm, 0, -(2.4 + 10.7) * mm))
-	# The grip's seven flutes on top, dark lines across.
-	for i in 7:
-		_box(hole, Vector3(14.0 * mm, 0.2 * mm, 0.9 * mm), Vector3(0.5 * mm, 6.55 * mm, -(6.6 + 2.03 * i) * mm))
-	# The strain relief: a boss 9 across and 3 long, then easing to 7.2 over 7.5, ringed.
-	_tube(hood, Vector3(0, 0, -23.8 * mm), 4.5 * mm, 4.5 * mm, 3.0 * mm)
-	_tube(hood, Vector3(0, 0, -26.8 * mm), 4.3 * mm, 3.6 * mm, 7.5 * mm)
-	for i in 4:
-		_tube(hood, Vector3(0, 0, -(27.6 + 1.7 * i) * mm), 4.5 * mm - 0.25 * mm * i, 4.5 * mm - 0.25 * mm * i, 0.6 * mm)
-	var mesh := ArrayMesh.new()
-	for pair: Array in [[light, PLUG_LIGHT], [hood, PLUG_HOOD], [hole, PLUG_HOLE]]:
-		var st := pair[0] as SurfaceTool
-		st.commit(mesh)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = pair[1]
-		mat.roughness = 0.6
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
-	return {"mesh": mesh, "exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -33.65 * mm))}
+	var paint := {"light": PLUG_LIGHT, "body": PLUG_HOOD, "cavity": PLUG_HOLE}
+	var built := ConnectorShapes.mesh_of(func(s: ConnectorShapes.Sink) -> Dictionary:
+		return ConnectorShapes.dsub_plug(s, "E", false, {"molded": true, "pitch": 2.77, "row": 2.84, "hood": "block"}), paint)
+	return {"mesh": built["mesh"], "exit": built["exit"]}
 
 
+## The mesh helpers below drew the plug before ConnectorShapes did; subclasses (AmigaMouse) still
+## build their bodies with them.
 ## A face of `st`'s facing `n`, a then b then c (Godot's front faces wind clockwise).
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
 	if (b - a).cross(c - a).dot(n) > 0.0:

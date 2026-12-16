@@ -67,7 +67,8 @@ const TONGUES := {
 }
 ## Square DINs: [skirt across, skirt length out of the hood, the insert's face out of the
 ## hood, hood across, hood length, relief length, relief across at the hood and at its end,
-## the hood's color, and optionally the hood's height where it is not square], mm.
+## the hood's color, and optionally the hood's height where it is not square], mm. Drawn by
+## ConnectorShapes.square_din_plug; the pin, groove constants below are its own.
 ## commodore/common/square_din.py's plug: the tin skirt 13.3 across and 8 out, its top wall
 ## pressed in as a trapezoid groove over the rib inside it, the insert's face 2 out, five
 ## ROUND pins 1.5 across (the DP-215's drawing; 2026-12-14, the Amiga 500 supply's round 2:
@@ -82,13 +83,13 @@ const SQUARE_DINS := {
 }
 ## The pins' middles on the insert's face (x, y), mm, +Y the rib's side: the socket's slots'
 ## middles (square_din.SLOTS) seen from behind, which is the same set, x mirrored.
-const SQUARE_DIN_PINS := [Vector2(3.1, 3.0), Vector2(-3.1, 3.0), Vector2(2.4, -2.45), Vector2(-2.4, -2.45), Vector2(0.0, 0.9)]
+const SQUARE_DIN_PINS := ConnectorShapes.SQUARE_DIN_PLUG_PINS
 ## Their diameter and where their tips stop (1 inside the skirt's mouth), mm.
-const SQUARE_DIN_PIN := 1.5
+const SQUARE_DIN_PIN := ConnectorShapes.SQUARE_DIN_PLUG_PIN
 ## The groove pressed into the skirt's top wall: [width at the outer face, depth, floor
 ## width], and where it ends, rounded, short of the hood (out of the skirt's root), mm.
-const SQUARE_DIN_GROOVE := [3.5, 0.9, 1.8]
-const SQUARE_DIN_GROOVE_END := 1.5
+const SQUARE_DIN_GROOVE := ConnectorShapes.SQUARE_DIN_PLUG_GROOVE
+const SQUARE_DIN_GROOVE_END := ConnectorShapes.SQUARE_DIN_PLUG_GROOVE_END
 ## The pins' tinned brass.
 const PIN_BRASS := Color8(214, 206, 180)
 const METAL := Color(0.74, 0.72, 0.66)
@@ -185,64 +186,29 @@ static func build(connector: String, size: Vector3, body_color: Color) -> Dictio
 	return {"mesh": _merge(parts, body_color), "body": body_box, "exit": exit}
 
 
-## A square DIN plug (SQUARE_DINS) in the plug frame, its rib (+Y) up.
+## A square DIN plug (SQUARE_DINS) in the plug frame, its rib (+Y) up: drawn by
+## ConnectorShapes.square_din_plug (2026-12-16; the generic builder any primitive can use),
+## on this class's materials.
 static func _square_din(spec: Array) -> Dictionary:
-	var mm := 0.001
-	var parts := {"body": [], "metal": [], "hole": [], "pin": []}
-	var skirt := float(spec[0]) * mm
-	var skirt_l := float(spec[1]) * mm
-	var face := float(spec[2]) * mm
-	var hood := float(spec[3]) * mm
-	var hood_h := (float(spec[9]) if spec.size() > 9 else float(spec[3])) * mm
-	var hood_l := float(spec[4]) * mm
-	var relief_l := float(spec[5]) * mm
-	var wall := 0.6 * mm
-	var top_y := (skirt - wall) * 0.5
-	# The tin skirt: four walls round the insert, from the hood out. The top wall is whole
-	# for the groove's rounded end and then pressed in over its middle: two strips beside
-	# the groove, the groove's sloped sides and its floor (a step each side of the floor).
-	var g_w := float(SQUARE_DIN_GROOVE[0]) * mm
-	var g_d := float(SQUARE_DIN_GROOVE[1]) * mm
-	var g_f := float(SQUARE_DIN_GROOVE[2]) * mm
-	var g_end := float(SQUARE_DIN_GROOVE_END) * mm
-	var run := skirt_l - g_end
-	_box(parts["metal"], Vector3(skirt, wall, g_end), Vector3(0, top_y, g_end * 0.5))
-	var side_w := (skirt - g_w) * 0.5
-	for sx: float in [-1.0, 1.0]:
-		_box(parts["metal"], Vector3(side_w, wall, run), Vector3(sx * (g_w + side_w) * 0.5, top_y, g_end + run * 0.5))
-		var slope_w := (g_w - g_f) * 0.5
-		_box(parts["metal"], Vector3(slope_w, wall, run), Vector3(sx * (g_f + slope_w) * 0.5, top_y - g_d * 0.5, g_end + run * 0.5))
-	_box(parts["metal"], Vector3(g_f, wall, run), Vector3(0, top_y - g_d, g_end + run * 0.5))
-	_box(parts["metal"], Vector3(skirt, wall, skirt_l), Vector3(0, -top_y, skirt_l * 0.5))
-	for side: float in [-1.0, 1.0]:
-		_box(parts["metal"], Vector3(wall, skirt - 2.0 * wall, skirt_l), Vector3(side * (skirt - wall) * 0.5, 0, skirt_l * 0.5))
-	# The dark insert to its face, and the five round pins standing out of it to 1 inside
-	# the skirt's mouth.
-	var inner := skirt - 2.0 * wall
-	_box(parts["hole"], Vector3(inner, inner, face), Vector3(0, 0, face * 0.5))
-	var pin_l := skirt_l - 1.0 * mm - face
-	for p: Vector2 in SQUARE_DIN_PINS:
-		_tube(parts["pin"], SQUARE_DIN_PIN * 0.5 * mm, SQUARE_DIN_PIN * 0.5 * mm, pin_l, face)
-		var last: Array = parts["pin"][parts["pin"].size() - 1]
-		last[1] = (last[1] as Transform3D).translated(Vector3(p.x * mm, p.y * mm, 0))
-	# The hood: as wide as the row says for its front half, stepped in 0.6 for its back half.
-	var half := hood_l * 0.5
-	_box(parts["body"], Vector3(hood, hood_h, half), Vector3(0, 0, -half * 0.5))
-	_box(parts["body"], Vector3(hood - 1.2 * mm, hood_h - 1.2 * mm, half), Vector3(0, 0, -half * 1.5))
-	# The strain relief, tapering to the cord, nine fine ribs over its back two thirds.
-	var r0 := float(spec[6]) * 0.5 * mm
-	var r1 := float(spec[7]) * 0.5 * mm
-	_tube(parts["body"], r1, r0, relief_l, -hood_l - relief_l)
-	for i in 9:
-		var t := 0.3 + 0.65 * float(i) / 9.0
-		var z := -hood_l - relief_l * t
-		var rr := lerpf(r0, r1, t) + RIB_PROUD * 0.001
-		_tube(parts["body"], rr, rr, 0.0006, z - 0.0003)
-	var depth := hood_l + relief_l
-	var mesh := _merge(parts, spec[8] as Color)
-	return {"mesh": mesh,
-		"body": AABB(Vector3(-hood * 0.5, -hood_h * 0.5, -depth), Vector3(hood, hood_h, depth)),
-		"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -depth))}
+	var sts := {}
+	for role: String in ["body", "metal", "cavity", "pin"]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts[role] = st
+	var s := ConnectorShapes.Sink.new(sts, Transform3D.IDENTITY)
+	var hood_h := float(spec[9]) if spec.size() > 9 else float(spec[3])
+	var built := ConnectorShapes.square_din_plug(s, {"skirt": float(spec[0]), "skirt_len": float(spec[1]), "face": float(spec[2]),
+		"hood": [float(spec[3]), hood_h, float(spec[4])], "relief": [float(spec[5]), float(spec[6]), float(spec[7])]})
+	var mats := {"body": _mat(spec[8] as Color, 0.7, 0.0), "metal": _mat(METAL, 0.3, 0.9), "cavity": _mat(HOLE, 1.0, 0.0),
+		"pin": _mat(PIN_BRASS, 0.3, 0.9)}
+	var mesh := ArrayMesh.new()
+	for role: String in ["body", "metal", "cavity", "pin"]:
+		var arrays := (sts[role] as SurfaceTool).commit_to_arrays()
+		if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+			continue
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[role])
+	return {"mesh": mesh, "body": built["body"], "exit": built["exit"]}
 
 
 ## A cylinder along +Z from z0 to z0 + length, radius r0 at z0 and r1 at the far end.

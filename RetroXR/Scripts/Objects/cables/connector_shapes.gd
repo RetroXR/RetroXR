@@ -88,7 +88,30 @@ const SEGS := 16
 ## polycarbonate, gold blades, the four wires, the light gray cord.
 const MODULAR_PAINT := {"clear": Color(0.86, 0.9, 0.92, 0.42), "gold": Color8(212, 175, 90), "rubber": Color8(178, 178, 172),
 	"wire_black": Color8(30, 30, 30), "wire_red": Color8(170, 30, 30), "wire_green": Color8(40, 130, 60),
-	"wire_yellow": Color8(210, 180, 40)}
+	"wire_yellow": Color8(210, 180, 40), "wire_white": Color8(225, 225, 220), "wire_blue": Color8(40, 70, 170),
+	"wire_orange": Color8(220, 120, 30), "wire_brown": Color8(110, 70, 40), "wire_orange_white": Color8(235, 200, 160),
+	"wire_green_white": Color8(190, 225, 195), "wire_blue_white": Color8(190, 200, 235), "wire_brown_white": Color8(215, 200, 185)}
+## Modular plugs by contact count (FCC 47 CFR 68.500 sizes): the body's w x h, the contact
+## pitch, the latch's width, the cord's flat width, and the wires' roles in contact order
+## (4P4C: the A1000 keyboard plug's; 6P6C: USOC; 8P8C: T568B).
+const MODULAR_PLUGS := {
+	4: {"contacts": 4, "w": 7.62, "h": 6.6, "pitch": 1.016, "latch": 4.98, "cord": 4.6,
+		"wires": ["wire_black", "wire_red", "wire_green", "wire_yellow"]},
+	6: {"contacts": 6, "w": 9.65, "h": 6.6, "pitch": 1.016, "latch": 4.98, "cord": 6.0,
+		"wires": ["wire_white", "wire_black", "wire_red", "wire_green", "wire_yellow", "wire_blue"]},
+	8: {"contacts": 8, "w": 11.68, "h": 6.6, "pitch": 1.02, "latch": 5.6, "cord": 7.6,
+		"wires": ["wire_orange_white", "wire_orange", "wire_green_white", "wire_blue", "wire_blue_white", "wire_green",
+			"wire_brown_white", "wire_brown"]},
+}
+## The square 5-pin DIN plug (square_din_plug; commodore/common/square_din.py's plug, the
+## DP-215's drawing): the pins' middles on the insert's face, +Y the rib's side (the socket's
+## SQ_SLOTS seen from behind, x mirrored), their diameter, and the groove pressed into the
+## skirt's top wall [width at the outer face, depth, floor width] and where it ends, rounded,
+## short of the hood.
+const SQUARE_DIN_PLUG_PINS := [Vector2(3.1, 3.0), Vector2(-3.1, 3.0), Vector2(2.4, -2.45), Vector2(-2.4, -2.45), Vector2(0.0, 0.9)]
+const SQUARE_DIN_PLUG_PIN := 1.5
+const SQUARE_DIN_PLUG_GROOVE := [3.5, 0.9, 1.8]
+const SQUARE_DIN_PLUG_GROOVE_END := 1.5
 
 static var _plugs: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -307,11 +330,12 @@ static func square_to_circle(s: Sink, role: String, w: float, r: float, z: float
 
 ## The contacts' middles as the MALE's face is seen (the wide row on top); a female's face is
 ## the mirror, the same set.
-static func dsub_contacts(size: String) -> Array[Vector2]:
+## `pitch` / `row` (> 0) override the shell's own spacing (a molded plug's holes).
+static func dsub_contacts(size: String, pitch := -1.0, row := -1.0) -> Array[Vector2]:
 	var spec: Dictionary = DSUB[size]
 	var rows: Array = spec["rows"]
-	var p := float(spec["pitch"])
-	var r := float(spec["row"])
+	var p := float(spec["pitch"]) if pitch <= 0.0 else pitch
+	var r := float(spec["row"]) if row <= 0.0 else row
 	var out: Array[Vector2] = []
 	for i in int(rows[0]):
 		out.append(Vector2((float(i) - (float(rows[0]) - 1.0) * 0.5) * p, r * 0.5))
@@ -699,7 +723,502 @@ static func pin_header(s: Sink, rows: int, count: int, pitch: float, body: Rect2
 			box(s, "gold", Vector3(x - h, y - h, -minf(1.0, depth)), Vector3(x + h, y + h, pin_len), ["-z"])
 
 
-# ── plugs ──────────────────────────────────────────────────────────────────────
+# ── building a mesh ────────────────────────────────────────────────────────────
+
+## The roles every built mesh offers a builder (plus whatever its paint names).
+const MESH_ROLES := ["body", "groove", "metal", "core", "cavity", "pin", "light", "clear", "gold", "rubber"]
+
+
+## One ArrayMesh from a builder: `draw` is called with a Sink (in `frame`, metres) holding a
+## SurfaceTool for every MESH_ROLES role and every key of `paint`, and may return a
+## Dictionary; a surface per role drawn, each on _role_material(role, paint). Returns what
+## `draw` returned plus {"mesh", "tris"}. How a host with no SurfaceTools of its own wears a
+## connector (MultiAvPort's drawn DIN socket):
+##   var b := ConnectorShapes.mesh_of(func(s: ConnectorShapes.Sink) -> Dictionary:
+##       ConnectorShapes.din_socket(s, "262", 0.8, 0.5)
+##       return {})
+static func mesh_of(draw: Callable, paint := {}, frame := Transform3D.IDENTITY) -> Dictionary:
+	var roles: Array = MESH_ROLES.duplicate()
+	for k: String in paint:
+		if not roles.has(k):
+			roles.append(k)
+	var sts := {}
+	for r: String in roles:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts[r] = st
+	var s := Sink.new(sts, frame)
+	var got: Variant = draw.call(s)
+	var out: Dictionary = got if got is Dictionary else {}
+	var colors: Dictionary = paint.duplicate()
+	colors.merge(out.get("paint", {}) as Dictionary, true)
+	var mesh := ArrayMesh.new()
+	for r: String in roles:
+		var arrays := (sts[r] as SurfaceTool).commit_to_arrays()
+		if typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+			continue
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _role_material(r, colors))
+	out["mesh"] = mesh
+	out["tris"] = s.tris
+	return out
+
+
+# ── generic plugs ──────────────────────────────────────────────────────────────
+#
+# Each draws one kind of plug into a Sink in the plug frame (the mating stop at z 0, the
+# connector on +Z, the cord leaving -Z, +Y the key / the D's wide side) and returns
+# {"exit": the CordExit transform (metres, plug frame: -Z the way the cord goes), "size":
+# the box a collider fits from the origin back (metres), "tris": triangles drawn}. `opts`
+# overrides the defaults, named in each one's note. The Commodore and Amiga plugs further
+# down are presets over them; a new console's plug should be one too.
+
+static func _f(opts: Dictionary, key: String, def: float) -> float:
+	return float(opts.get(key, def))
+
+
+## A strain relief out of z along -Z: `segs` [r at its start, r at its end, length], the
+## last capped. Returns the z it ends at.
+static func _relief(s: Sink, role: String, z: float, segs: Array) -> float:
+	for i in segs.size():
+		var g: Array = segs[i]
+		post(s, role, Vector2.ZERO, float(g[0]), z, z - float(g[2]), 16, float(g[1]), i == segs.size() - 1)
+		z -= float(g[2])
+	return z
+
+
+## Rings round a relief that starts at z0: [n, first ring's start behind z0, pitch, r of the
+## first, r's step, width].
+static func _relief_rings(s: Sink, role: String, z0: float, spec: Array) -> void:
+	for i in int(spec[0]):
+		var z := z0 - float(spec[1]) - float(spec[2]) * float(i)
+		post(s, role, Vector2.ZERO, float(spec[3]) + float(spec[4]) * float(i), z, z - float(spec[5]), 16, -1.0, false)
+
+
+## Two knurled thumbscrew knobs `spacing` apart on X, from z back `len` (and a 0.6 cap).
+static func _thumbscrews(s: Sink, spacing: float, z: float, len := 6.0, r := 3.3) -> void:
+	for sx: float in [-1.0, 1.0]:
+		var at := Vector2(sx * spacing * 0.5, 0.0)
+		post(s, "metal", at, r, z, z - len, 12, -1.0, false)
+		post(s, "metal", at, r - 0.7, z - len, z - len - 0.6, 12)
+
+
+## A D-sub plug of `size` ("E" the DE-9, "B" the DB-25, "B23" the Amiga's DB-23).
+##   male: the metal pin shell round the pins, the flange and its two screw bosses behind;
+##     the origin on the insulator's face, where a female socket's shell stops. opts
+##     "shell" the shell's OUTSIDE [w, h, corner r] (default: clearing the female socket's
+##     shell by 0.09 a side), "sheet" its wall (DSUB_SHEET), "nose" how far its lip stands
+##     out (MALE_INS), "flange_at" the flange's face behind the lip (6.0), "pin_role".
+##   female: the socket shell round the insert's holes, its lip `nose` (MALE_INS) out, its
+##     root at "front" (-0.57): the origin is where the computer's pin shell's mouth lands.
+##     opts "molded" true: one plastic D ("light", sharp corners, `nose` 6.0, root at 0)
+##     with the holes on its face (the 1351's); "pitch"/"row" the holes' spacing.
+## The hood (opts "hood"): "straight" (a ribbed body tapering back, the relief out of its
+## end), "right_angle" (a block, the cord out of a neck at its bottom), "diecast"
+## (shoulders, a front bar, a body drawing in, a boss; thumbscrews by default), "block" (a
+## collar, a front block, a box hood with flutes), "none". "screws": true puts thumbscrews
+## behind a male's flange holes. Each style's own numbers are in _dsub_hood_*.
+##   ConnectorShapes.dsub_plug(s, "E", true, {"hood": "straight", "screws": true})
+static func dsub_plug(s: Sink, size: String, male: bool, opts := {}) -> Dictionary:
+	var t0 := s.tris
+	var spec: Dictionary = DSUB[size]
+	var fl_spec: Array = spec["flange"]
+	var hz := 0.0
+	var has_flange := false
+	if male:
+		var sheet := _f(opts, "sheet", DSUB_SHEET)
+		var outer: Array = opts.get("shell", d_offset(d_offset(spec["female"], 0.09), sheet))
+		var inner := d_offset(outer, -sheet)
+		var mouth := _f(opts, "nose", MALE_INS)
+		var fl := mouth - _f(opts, "flange_at", 6.0)
+		var po := d_outline(outer[0], outer[1], outer[2])
+		var pi_ := d_outline(inner[0], inner[1], inner[2])
+		walls(s, "metal", po, fl, mouth)
+		band(s, "metal", po, pi_, mouth)
+		walls(s, "metal", pi_, 0.0, mouth, true)
+		face(s, "core", pi_, 0.0)
+		for c: Vector2 in dsub_contacts(size):
+			post(s, str(opts.get("pin_role", "pin")), c, PIN_D * 0.5, 0.0, mouth - PIN_TOP)
+		var plate := rrect(float(fl_spec[0]), float(fl_spec[1]), 1.0, 2)
+		slab(s, "metal", plate, fl - FLANGE_T, fl)
+		for sx: float in [-1.0, 1.0]:
+			post(s, "metal", Vector2(sx * float(fl_spec[2]) * 0.5, 0.0), 1.4, fl - 0.2, fl + 0.3, 8)
+		hz = fl - FLANGE_T
+		has_flange = true
+	elif bool(opts.get("molded", false)):
+		var outer: Array = spec["female"]
+		var nose := _f(opts, "nose", 6.0)
+		slab(s, "light", d_outline(outer[0], outer[1], 0.0), 0.0, nose, false)
+		for c: Vector2 in dsub_contacts(size, _f(opts, "pitch", -1.0), _f(opts, "row", -1.0)):
+			dot(s, "cavity", Vector2(-c.x, c.y), _f(opts, "hole_r", 0.62), nose + 0.1, 10)
+		hz = 0.0
+	else:
+		var outer: Array = spec["female"]
+		var inner := d_offset(outer, -DSUB_SHEET)
+		var nose := _f(opts, "nose", MALE_INS)
+		var front := _f(opts, "front", -0.57)
+		var po := d_outline(outer[0], outer[1], outer[2])
+		var pi_ := d_outline(inner[0], inner[1], inner[2])
+		walls(s, "metal", po, front, nose)
+		band(s, "metal", po, pi_, nose)
+		walls(s, "metal", pi_, nose - FEMALE_INS, nose, true)
+		face(s, "core", pi_, nose - FEMALE_INS)
+		for c: Vector2 in dsub_contacts(size, _f(opts, "pitch", -1.0), _f(opts, "row", -1.0)):
+			dot(s, "cavity", Vector2(-c.x, c.y), SOCKET_D * 0.5, nose - FEMALE_INS + 0.04, 6)
+		hz = front
+	var hood := str(opts.get("hood", "straight"))
+	var out := {}
+	match hood:
+		"diecast":
+			out = _dsub_hood_diecast(s, fl_spec, hz, opts)
+		"straight":
+			out = _dsub_hood_straight(s, hz, opts)
+		"right_angle":
+			out = _dsub_hood_right_angle(s, hz, opts)
+		"block":
+			out = _dsub_hood_block(s, hz, opts)
+		_:
+			out = {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, hz) * MM),
+				"size": Vector3(float(fl_spec[0]), float(fl_spec[1]), maxf(-hz, 1.0)) * MM}
+	if has_flange and bool(opts.get("screws", hood == "diecast")):
+		_thumbscrews(s, float(fl_spec[2]), hz - _f(opts, "screw_at", 5.0))
+	out["tris"] = s.tris - t0
+	return out
+
+
+## The die-cast hood (the 1010's): "shoulders" [w, h, r, length] (the flange's outline less a
+## little, 5 deep), "bar" [w, h, r, y, length] over the middle, "body" [front w, h, back w, h,
+## r, its back behind the hood's face], "boss" [r, length], "top_ribs" [n, y, first z behind
+## the face, pitch, half width]. Widths default to the 1010's scaled by the flange's.
+static func _dsub_hood_diecast(s: Sink, fl: Array, hz: float, opts: Dictionary) -> Dictionary:
+	var k := float(fl[0]) / 50.27
+	var sh: Array = opts.get("shoulders", [float(fl[0]) - 0.4, float(fl[1]) - 0.2, 1.6, 5.0])
+	slab(s, "body", rrect(float(sh[0]), float(sh[1]), float(sh[2]), 2), hz - float(sh[3]), hz, true)
+	var bar: Array = opts.get("bar", [38.0 * k, 16.0, 1.5, 1.75, 9.0])
+	slab(s, "body", rrect(float(bar[0]), float(bar[1]), float(bar[2]), 2, Vector2(0.0, float(bar[3]))), hz - float(bar[4]), hz + 0.01, true)
+	var b: Array = opts.get("body", [27.0 * k, 15.0, 22.0 * k, 13.0, 1.6, 41.0])
+	var body_front := rrect(float(b[0]), float(b[1]), float(b[4]), 2)
+	var body_back := rrect(float(b[2]), float(b[3]), float(b[4]), 2)
+	var bz := hz - float(b[5])
+	_loft(s, "body", body_back, bz, body_front, hz - float(sh[3]))
+	face(s, "body", body_back, bz, true)
+	var boss: Array = opts.get("boss", [6.0, 5.0])
+	var end := bz - float(boss[1])
+	post(s, "body", Vector2.ZERO, float(boss[0]), bz, end, 16)
+	var rb: Array = opts.get("top_ribs", [3, 7.5, 35.0, 2.0, 8.0])
+	var top := float(rb[1])
+	for i in int(rb[0]):
+		var z := hz - float(rb[2]) + float(rb[3]) * float(i)
+		box(s, "body", Vector3(-float(rb[4]), top - 0.6, z - 0.45), Vector3(float(rb[4]), top - 0.6 + 0.9, z + 0.45), ["-y"])
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM),
+		"size": Vector3(float(fl[0]), float(bar[1]), -end) * MM}
+
+
+## The straight ribbed hood (the A500 tank mouse's): "hood_size" [front w, back w, h,
+## length, r], "ribs" [n, first behind the face, pitch, width] as dark grooves across its top
+## ("groove"; 0 for none), "relief" segments (_relief), "exit_in" how far before the
+## relief's end the cord's cut face is.
+static func _dsub_hood_straight(s: Sink, hz: float, opts: Dictionary) -> Dictionary:
+	var hd: Array = opts.get("hood_size", [22.0, 20.4, 12.5, 44.0, 2.5])
+	var f0 := rrect(float(hd[0]), float(hd[2]), float(hd[4]), 2)
+	var f1 := rrect(float(hd[1]), float(hd[2]), float(hd[4]), 2)
+	var back := hz - float(hd[3])
+	_loft(s, "body", f1, back, f0, hz)
+	face(s, "body", f0, hz)
+	face(s, "body", f1, back, true)
+	var rb: Array = opts.get("ribs", [16, 18.2, 1.2, 16.0])
+	var top := float(hd[2]) * 0.5 + 0.03
+	for i in int(rb[0]):
+		var zc := hz - float(rb[1]) - float(rb[2]) * float(i + 1)
+		var hw := float(rb[3]) * 0.5
+		s.quad("groove", Vector3(-hw, top, zc - 0.3), Vector3(hw, top, zc - 0.3), Vector3(hw, top, zc + 0.3),
+			Vector3(-hw, top, zc + 0.3), Vector3.UP)
+	var end := _relief(s, "body", back, opts.get("relief", [[3.6, 3.6, 1.8], [3.1, 2.7, 11.5], [3.1, 3.1, 1.5]]))
+	if opts.has("relief_rings"):
+		_relief_rings(s, "body", back, opts["relief_rings"])
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end + _f(opts, "exit_in", 0.65)) * MM),
+		"size": Vector3(float(hd[0]), float(hd[2]), -back) * MM, "top": top, "front": hz}
+
+
+## The right-angle block (the A1000 mouse's): "block" [w, top, bottom, depth, the lower
+## corner's cut across, its cut up] (the cut on -X), "screw_hole" true, "neck" [x, lean
+## (degrees toward +X), r, r at its end, rings]; the cord leaves the neck's end.
+static func _dsub_hood_right_angle(s: Sink, hz: float, opts: Dictionary) -> Dictionary:
+	var bk: Array = opts.get("block", [23.0, 6.0, -31.0, 20.0, 9.5, 8.0])
+	var hw := float(bk[0]) * 0.5
+	var top := float(bk[1])
+	var bottom := float(bk[2])
+	var depth := float(bk[3])
+	var prof := _fillet([Vector2(-hw, bottom + float(bk[5])), Vector2(-hw + float(bk[4]), bottom), Vector2(hw, bottom),
+		Vector2(hw, top), Vector2(-hw, top)], [1.5, 1.0, 2.0, 2.5, 2.5], 2)
+	slab(s, "body", prof, hz - depth, hz, false)
+	if bool(opts.get("screw_hole", true)):
+		dot(s, "cavity", Vector2(0.0, -2.0), 0.65, hz - depth - 0.04, 8)
+	var nk: Array = opts.get("neck", [7.0, 32.0, 4.5, 4.3, 3])
+	var lean := deg_to_rad(float(nk[1]))
+	var d := Vector3(sin(lean), -cos(lean), 0.0)
+	var root := Vector3(float(nk[0]), bottom, hz - depth * 0.5)
+	var basis := Basis.looking_at(d, Vector3.BACK)
+	var ns := Sink.new(s.sts, s.xf * Transform3D(basis, root * MM), s.colors)
+	var r0 := float(nk[2])
+	post(ns, "body", Vector2.ZERO, r0, 4.0, -3.6, 16, -1.0, false)
+	var z := -3.6
+	var rings := int(nk[4])
+	for i in rings:
+		post(ns, "groove", Vector2.ZERO, r0 - 1.5, z, z - 1.0, 12, -1.0, false)
+		z -= 1.0
+		var r := lerpf(r0, float(nk[3]), float(i + 1) / float(rings))
+		post(ns, "body", Vector2.ZERO, r, z, z - 1.8, 16, -1.0, i == rings - 1)
+		z -= 1.8
+	s.tris += ns.tris
+	return {"exit": Transform3D(basis, (root + d * (-z - 0.65)) * MM),
+		"size": Vector3(float(bk[0]), top - bottom, depth) * MM}
+
+
+## The box hood (the 1351's): "collar" [w, h, length] round the D's root, "front" [w, h,
+## length, x] the light front block behind it, "hood_size" [w, h, length, x], "flutes" [n,
+## width, first z behind the face, pitch] dark across its top, "relief" segments,
+## "relief_rings" (_relief_rings), "exit_in".
+static func _dsub_hood_block(s: Sink, hz: float, opts: Dictionary) -> Dictionary:
+	var col: Array = opts.get("collar", [18.0, 9.6, 0.6])
+	box(s, "light", Vector3(-float(col[0]) * 0.5, -float(col[1]) * 0.5, hz - float(col[2])),
+		Vector3(float(col[0]) * 0.5, float(col[1]) * 0.5, hz))
+	var fr: Array = opts.get("front", [23.6, 11.4, 1.8, 0.5])
+	var fz := hz - float(col[2])
+	box(s, "light", Vector3(float(fr[3]) - float(fr[0]) * 0.5, -float(fr[1]) * 0.5, fz - float(fr[2])),
+		Vector3(float(fr[3]) + float(fr[0]) * 0.5, float(fr[1]) * 0.5, fz))
+	var hd: Array = opts.get("hood_size", [24.0, 13.0, 21.4, 0.5])
+	var hz2 := fz - float(fr[2])
+	var back := hz2 - float(hd[2])
+	box(s, "body", Vector3(float(hd[3]) - float(hd[0]) * 0.5, -float(hd[1]) * 0.5, back),
+		Vector3(float(hd[3]) + float(hd[0]) * 0.5, float(hd[1]) * 0.5, hz2))
+	var fl: Array = opts.get("flutes", [7, 14.0, 6.6, 2.03])
+	var y := float(hd[1]) * 0.5 + 0.05
+	for i in int(fl[0]):
+		var z := hz - float(fl[2]) - float(fl[3]) * float(i)
+		box(s, "cavity", Vector3(float(hd[3]) - float(fl[1]) * 0.5, y - 0.1, z - 0.45), Vector3(float(hd[3]) + float(fl[1]) * 0.5, y + 0.1, z + 0.45))
+	var end := _relief(s, "body", back, opts.get("relief", [[4.5, 4.5, 3.0], [4.3, 3.6, 7.5]]))
+	_relief_rings(s, "body", back, opts.get("relief_rings", [4, 3.8, 1.7, 4.5, -0.25, 0.6]))
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end + _f(opts, "exit_in", 0.65)) * MM),
+		"size": Vector3(float(hd[0]), float(hd[1]), -back) * MM}
+
+
+## A round DIN plug of `layout` (DIN_LAYOUTS: "240-6" the serial bus's 6-pin, "262" the
+## 8-pin, "240" the 5-pin, "270-7" the 7-pin), the origin on the body's front face (it stops
+## on the socket's shell), the skirt along +Z with its key channel on +Y (opts "key"), the
+## insert "insert_in" (1.5) inside its mouth, the pins din_spots(layout, true).
+## opts "skirt" [across, wall, length] (DIN_SKIRT); "body" "round" (a barrel "body_size"
+## [across, length] with a rounded nose and "body_rings" over its back) or "boxy" ("body_size"
+## [w, h, length, r]); "relief" segments (_relief), "relief_grooves" [n, from, to, r, w]
+## dark rings in it, measured back from its start.
+##   ConnectorShapes.din_plug(s, "262", {"body": "boxy", "body_size": [16.0, 16.0, 30.0, 2.0]})
+static func din_plug(s: Sink, layout: String, opts := {}) -> Dictionary:
+	var t0 := s.tris
+	var sk: Array = opts.get("skirt", DIN_SKIRT)
+	var rs := float(sk[0]) * 0.5
+	var rin := rs - float(sk[1])
+	var sl := float(sk[2])
+	var ins := sl - _f(opts, "insert_in", 1.5)
+	var po := circle(rs, 16)
+	var pi_ := circle(rin, 16)
+	walls(s, "metal", po, 0.0, sl)
+	band(s, "metal", po, pi_, sl)
+	walls(s, "metal", pi_, ins, sl, true)
+	face(s, "core", pi_, ins)
+	for c: Vector2 in din_spots(layout, true):
+		post(s, "pin", c, DIN_PIN * 0.5, ins, sl - 0.2, 6, DIN_PIN * 0.2)
+	if bool(opts.get("key", true)):
+		box(s, "core", Vector3(-0.7, rs - 0.38, 0.2), Vector3(0.7, rs + 0.02, sl), ["-y", "-z"])
+	var size: Vector3
+	var back: float
+	if str(opts.get("body", "round")) == "boxy":
+		var bs: Array = opts.get("body_size", [16.0, 16.0, 30.0, 2.0])
+		back = -float(bs[2])
+		var outline := rrect(float(bs[0]), float(bs[1]), float(bs[3]), 2)
+		slab(s, "body", outline, back, 0.0, false)
+		size = Vector3(float(bs[0]), float(bs[1]), -back)
+	else:
+		var bs: Array = opts.get("body_size", [18.5, 50.0])
+		var r := float(bs[0]) * 0.5
+		var length := float(bs[1])
+		back = -length
+		post(s, "body", Vector2.ZERO, rs + 0.6, 0.0, 0.0001, 16, r - 1.8, false)
+		face(s, "body", circle(r - 1.8, 16), 0.0)
+		post(s, "body", Vector2.ZERO, r - 1.8, 0.0, -0.6, 16, r - 0.5, false)
+		post(s, "body", Vector2.ZERO, r - 0.5, -0.6, -1.8, 16, r, false)
+		post(s, "body", Vector2.ZERO, r, -1.8, back + 12.5, 16, r, false)
+		post(s, "body", Vector2.ZERO, r, back + 12.5, back, 16, r - 0.45, false)
+		var br: Array = opts.get("body_rings", [7, 12.0, 1.0])
+		if int(br[0]) > 0:
+			_rings(s, "body", r - 0.3, r - 0.75, back + float(br[1]), back + float(br[2]), int(br[0]), 0.7, 0.3)
+		face(s, "body", circle(r - 0.45, 16), back, true)
+		size = Vector3(float(bs[0]), float(bs[0]), length)
+	var end := _relief(s, "body", back, opts.get("relief", [[6.2, 4.0, 4.0], [4.0, 6.2, 4.0], [6.2, 5.9, 14.0]]))
+	var gr: Array = opts.get("relief_grooves", [4, 10.0, 20.0, 5.95, 1.0])
+	if int(gr[0]) > 0:
+		_rings(s, "cavity", float(gr[3]), float(gr[3]), back - float(gr[1]), back - float(gr[2]), int(gr[0]), float(gr[4]), 0.02)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": size * MM, "tris": s.tris - t0}
+
+
+## The square 5-pin DIN plug (commodore/common/square_din.py's plug; the C128's and the
+## A500's supplies): the tin skirt ("metal") "skirt" (13.3) across and "skirt_len" (8) out
+## of the hood, its top wall pressed in as a trapezoid groove over the rib inside
+## (SQUARE_DIN_PLUG_GROOVE), the dark insert ("cavity") to "face" (2) out with the five round
+## pins ("pin") on it to 1 inside the mouth; the hood ("body") "hood" [w, h, length] stepped
+## in 0.6 for its back half; the ribbed relief "relief" [length, across at the hood, across
+## at the cord]. Also returns "body": the hood and relief's AABB (metres).
+##   ConnectorShapes.square_din_plug(s, {"hood": [16.5, 15.0, 30.5], "relief": [14.0, 10.0, 7.2]})
+static func square_din_plug(s: Sink, opts := {}) -> Dictionary:
+	var t0 := s.tris
+	var skirt := _f(opts, "skirt", 13.3)
+	var skirt_l := _f(opts, "skirt_len", 8.0)
+	var face_z := _f(opts, "face", 2.0)
+	var hd: Array = opts.get("hood", [15.0, 15.0, 14.0])
+	var rl: Array = opts.get("relief", [14.0, 12.0, 9.0])
+	var wall := 0.6
+	var top_y := (skirt - wall) * 0.5
+	var g_w := float(SQUARE_DIN_PLUG_GROOVE[0])
+	var g_d := float(SQUARE_DIN_PLUG_GROOVE[1])
+	var g_f := float(SQUARE_DIN_PLUG_GROOVE[2])
+	var g_end := SQUARE_DIN_PLUG_GROOVE_END
+	var run := skirt_l - g_end
+	_cbox(s, "metal", Vector3(skirt, wall, g_end), Vector3(0, top_y, g_end * 0.5))
+	var side_w := (skirt - g_w) * 0.5
+	var slope_w := (g_w - g_f) * 0.5
+	for sx: float in [-1.0, 1.0]:
+		_cbox(s, "metal", Vector3(side_w, wall, run), Vector3(sx * (g_w + side_w) * 0.5, top_y, g_end + run * 0.5))
+		_cbox(s, "metal", Vector3(slope_w, wall, run), Vector3(sx * (g_f + slope_w) * 0.5, top_y - g_d * 0.5, g_end + run * 0.5))
+	_cbox(s, "metal", Vector3(g_f, wall, run), Vector3(0, top_y - g_d, g_end + run * 0.5))
+	_cbox(s, "metal", Vector3(skirt, wall, skirt_l), Vector3(0, -top_y, skirt_l * 0.5))
+	for side: float in [-1.0, 1.0]:
+		_cbox(s, "metal", Vector3(wall, skirt - 2.0 * wall, skirt_l), Vector3(side * (skirt - wall) * 0.5, 0, skirt_l * 0.5))
+	var inner := skirt - 2.0 * wall
+	_cbox(s, "cavity", Vector3(inner, inner, face_z), Vector3(0, 0, face_z * 0.5))
+	for p: Vector2 in SQUARE_DIN_PLUG_PINS:
+		post(s, "pin", p, SQUARE_DIN_PLUG_PIN * 0.5, face_z, skirt_l - 1.0, 8)
+	var hood_w := float(hd[0])
+	var hood_h := float(hd[1])
+	var hood_l := float(hd[2])
+	var half := hood_l * 0.5
+	_cbox(s, "body", Vector3(hood_w, hood_h, half), Vector3(0, 0, -half * 0.5))
+	_cbox(s, "body", Vector3(hood_w - 1.2, hood_h - 1.2, half), Vector3(0, 0, -half * 1.5))
+	var relief_l := float(rl[0])
+	var r0 := float(rl[1]) * 0.5
+	var r1 := float(rl[2]) * 0.5
+	var end := _relief(s, "body", -hood_l, [[r0, r1, relief_l]])
+	for i in 9:
+		var t := 0.3 + 0.65 * float(i) / 9.0
+		var z := -hood_l - relief_l * t
+		post(s, "body", Vector2.ZERO, lerpf(r0, r1, t) + 0.35, z + 0.3, z - 0.3, 16, -1.0, false)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": Vector3(hood_w, hood_h, -end) * MM,
+		"body": AABB(Vector3(-hood_w * 0.5, -hood_h * 0.5, end) * MM, Vector3(hood_w, hood_h, -end) * MM), "tris": s.tris - t0}
+
+
+## A box of `size` about `at` (mm).
+static func _cbox(s: Sink, role: String, size: Vector3, at: Vector3, skip: Array = []) -> void:
+	box(s, role, at - size * 0.5, at + size * 0.5, skip)
+
+
+## A modular plug of `contacts` (4: 4P4C handset, 6: 6P6C, 8: 8P8C) (MODULAR_PLUGS): the
+## origin on its axis `tip` (8.4) behind its tip (a jack's face when latched home); the clear
+## body from the tip back 12.32, the contact slots on -Y with a gold blade per contact, the
+## latch on +Y flexing back to its tab, a wire per contact seen through it (MODULAR_PAINT's
+## wire_* roles) and the cord's stub out of its entry. The A1000 keyboard's 4P4C is
+## modular_plug(s) (L-com TSP3044).
+##   ConnectorShapes.modular_plug(s, 8)
+static func modular_plug(s: Sink, contacts := 4, opts := {}) -> Dictionary:
+	var t0 := s.tris
+	var spec: Dictionary = MODULAR_PLUGS.get(contacts, MODULAR_PLUGS[4])
+	if not MODULAR_PLUGS.has(contacts):
+		push_warning("[Connectors] no %dP modular plug; drawing the 4P4C" % contacts)
+	var n := int(spec["contacts"])
+	var pitch := float(spec["pitch"])
+	var tip := _f(opts, "tip", 8.4)
+	var back := tip - 12.32
+	var w := float(spec["w"]) * 0.5
+	var h := float(spec["h"]) * 0.5
+	var body := rrect(float(spec["w"]), float(spec["h"]), 0.45, 2)
+	slab(s, "clear", body, back, tip - 1.16, false)
+	box(s, "clear", Vector3(-w, -h, tip - 1.16), Vector3(w, -h + 3.7, tip), ["-z"])
+	for i in n:
+		var x := (float(i) - float(n - 1) * 0.5) * pitch
+		box(s, "gold", Vector3(x - 0.17, -h - 0.02, tip - 4.3), Vector3(x + 0.17, -h + 2.6, tip - 0.25), ["+y"])
+	var wires: Array = opts.get("wires", spec["wires"])
+	for i in n:
+		var x := (float(i) - float(n - 1) * 0.5) * pitch
+		post(s, str(wires[i % wires.size()]), Vector2(x, -0.4), 0.42, back + 0.2, tip - 1.4, 6, -1.0, false)
+	# The latch: its root block ahead of the body's top, the blade rising back to the catch,
+	# then the tab.
+	var lw := float(spec["latch"]) * 0.5
+	box(s, "clear", Vector3(-lw, h, tip - 2.18), Vector3(lw, h + 1.12, tip - 1.16))
+	_blade(s, Vector3(0, h + 1.12, tip - 2.18), Vector3(0, h + 2.75, tip - 7.04), lw, 0.64)
+	_blade(s, Vector3(0, h + 2.75, tip - 7.04), Vector3(0, h + 2.22, tip - 9.45), 2.54 * 0.5, 0.64)
+	_blade(s, Vector3(0, h + 2.22, tip - 9.45), Vector3(0, h + 4.97, tip - 12.96), 2.54 * 0.5, 0.64)
+	# The cord's stub out of the entry.
+	var cw := float(spec["cord"]) * 0.5
+	box(s, "rubber", Vector3(-cw, -1.2, back - 6.0), Vector3(cw, 1.2, back), ["+z"])
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, back - 6.0) * MM),
+		"size": Vector3(float(spec["w"]), float(spec["h"]) + 4.97, -(back - 6.0)) * MM, "paint": MODULAR_PAINT, "tris": s.tris - t0}
+
+
+## A card-edge plug, the board's slot `width` (mm) across with `contacts` ways (half a
+## side; only the lower side's are seen, under the insert): the head ("body") "head" [w, h,
+## length] round the mouth (width x "mouth_h") with its lip, the light insert over the slot
+## and the "keys" (x, mm) in it, the contacts at "pitch", the grip's "ribs" [n, half width]
+## and the screw's recess on top, the narrower "rear" [w, h, length] and its ribs, the
+## cord's dark exit. The Datasette's 12-way: edge_plug(s, 31.5, 12).
+##   ConnectorShapes.edge_plug(s, 44.0, 24, {"pitch": 2.54, "keys": [-6.35]})
+static func edge_plug(s: Sink, width: float, contacts: int, opts := {}) -> Dictionary:
+	var t0 := s.tris
+	var hd: Array = opts.get("head", [width + 3.5, 12.0, 42.0])
+	var hw := float(hd[0])
+	var hh := float(hd[1])
+	var hl := float(hd[2])
+	var mh := _f(opts, "mouth_h", 8.4)
+	var head := rrect(hw, hh, 1.5, 2)
+	var mouth := rrect(width, mh, 0.6, 2)
+	var lip := rrect(hw - 1.6, hh - 1.6, 0.8, 2)
+	walls(s, "body", head, -hl, -0.8)
+	_loft(s, "body", head, -0.8, lip, 0.0)
+	band(s, "body", lip, mouth, 0.0)
+	face(s, "body", head, -hl, true)
+	walls(s, "body", mouth, -0.8, 0.0, true)
+	# Inside the mouth: the light insert over the upper part, the dark slot under it, the
+	# lower contacts and the keys.
+	var half := width * 0.5
+	box(s, "light", Vector3(-half, -0.3, -1.6), Vector3(half, mh * 0.5, -0.8), ["-z", "+y", "+x", "-x"])
+	face(s, "cavity", rrect(width, 4.5, 0.0, 0, Vector2(0.0, -1.95)), -1.6)
+	var per_side := maxi(1, contacts / 2)
+	var pitch := _f(opts, "pitch", 3.96)
+	for i in per_side:
+		var x := (float(i) - float(per_side - 1) * 0.5) * pitch
+		box(s, "gold", Vector3(x - 0.9, -2.8, -1.58), Vector3(x + 0.9, -2.4, -1.0), ["-z"])
+	for k: float in opts.get("keys", [-4.0]):
+		box(s, "light", Vector3(k - 0.6, -mh * 0.5, -1.6), Vector3(k + 0.6, -0.3, -0.9), ["-z"])
+	# The grip: ribs on the head's top, the screw's recess behind them.
+	var top := hh * 0.5
+	var rb: Array = opts.get("ribs", [8, 8.0])
+	for i in int(rb[0]):
+		var z := -8.0 - 1.4 * float(i)
+		box(s, "body", Vector3(-float(rb[1]), top, z - 0.4), Vector3(float(rb[1]), top + 0.35, z + 0.4), ["-y"])
+	var at := Vector3(0.0, top, -36.0 * hl / 42.0)
+	for i in 8:
+		var a0 := TAU * float(i) / 8.0
+		var a1 := TAU * float(i + 1) / 8.0
+		s.tri("core", at + Vector3(0, 0.02, 0), at + Vector3(cos(a0) * 1.8, 0.02, sin(a0) * 1.8),
+			at + Vector3(cos(a1) * 1.8, 0.02, sin(a1) * 1.8), Vector3.UP)
+	# The rear part, its ribs, the cord's exit.
+	var rr: Array = opts.get("rear", [22.0, 11.0, 21.0])
+	var end := -hl - float(rr[2])
+	slab(s, "body", rrect(float(rr[0]), float(rr[1]), 1.5, 2), end, -hl + 0.01, false)
+	for i in 5:
+		var z := -hl - 6.0 - 1.4 * float(i)
+		box(s, "body", Vector3(-6.0, float(rr[1]) * 0.5, z - 0.4), Vector3(6.0, float(rr[1]) * 0.5 + 0.3, z + 0.4), ["-y"])
+	dot(s, "cavity", Vector2.ZERO, 2.6, end - 0.04, 12)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": Vector3(hw, hh, -end) * MM, "tris": s.tris - t0}
+
+
+# ── plugs (the presets) ─────────────────────────────────────────────────────────
 
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
@@ -713,38 +1232,22 @@ static func has_plug(connector: String) -> bool:
 static func plug_mesh(connector: String) -> Dictionary:
 	if _plugs.has(connector):
 		return _plugs[connector]
-	var roles := ["body", "metal", "core", "cavity", "pin", "light", "clear", "gold", "rubber",
-		"wire_black", "wire_red", "wire_green", "wire_yellow"]
-	var sts := {}
-	for r: String in roles:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		sts[r] = st
-	var s := Sink.new(sts, Transform3D.IDENTITY)
-	var out := {}
-	match connector:
-		"amiga_disk_plug":
-			out = _db23_plug(s)
-		"cbm_serial":
-			out = _serial_plug(s)
-		"cbm_cassette":
-			out = _cassette_plug(s)
-		"amiga1000_keyboard_plug":
-			out = modular_plug(s)
-		_:
-			return {}
-	var paint: Dictionary = out["paint"]
-	var mesh := ArrayMesh.new()
-	for r: String in roles:
-		var st := sts[r] as SurfaceTool
-		var arrays := st.commit_to_arrays()
-		if typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
-			continue
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _role_material(r, paint))
-	var built := {"mesh": mesh, "exit": out["exit"], "size": out["size"], "tris": s.tris}
+	if not has_plug(connector):
+		return {}
+	var draw := func(s: Sink) -> Dictionary:
+		match connector:
+			"amiga_disk_plug":
+				return _db23_plug(s)
+			"cbm_serial":
+				return _serial_plug(s)
+			"cbm_cassette":
+				return _cassette_plug(s)
+			_:
+				return modular_plug(s)
+	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})
+	var built := {"mesh": out["mesh"], "exit": out["exit"], "size": out["size"], "tris": out["tris"]}
 	_plugs[connector] = built
-	print("[Connectors] built the %s plug: %d triangles" % [connector, s.tris])
+	print("[Connectors] built the %s plug: %d triangles" % [connector, int(out["tris"])])
 	return built
 
 
@@ -785,48 +1288,11 @@ static func _rings(s: Sink, role: String, r0: float, r1: float, z0: float, z1: f
 ## nickel pin shell 6.0 off its 50.27 flange, 23 pins standing to 1.4 under its mouth; the
 ## die-cast gray hood behind: shoulders over the screws, the raised front bar, the body drawing
 ## in 27 x 15 to 22 x 13 at 41 behind the flange, the cord's boss 12 across; the two knurled
-## screw knobs behind the shoulders.
+## screw knobs behind the shoulders. A preset: dsub_plug's die-cast hood.
 static func _db23_plug(s: Sink) -> Dictionary:
-	var spec: Dictionary = DSUB["B23"]
-	var inner := [36.19 - 0.4, 8.36 - 0.4, 2.3]
-	var outer := [36.19, 8.36, 2.5]
-	var mouth := MALE_INS
-	var fl := mouth - 6.0
-	var po := d_outline(outer[0], outer[1], outer[2])
-	var pi_ := d_outline(inner[0], inner[1], inner[2])
-	walls(s, "metal", po, fl, mouth)
-	band(s, "metal", po, pi_, mouth)
-	walls(s, "metal", pi_, 0.0, mouth, true)
-	face(s, "core", pi_, 0.0)
-	for c: Vector2 in dsub_contacts("B23"):
-		post(s, "gold", c, PIN_D * 0.5, 0.0, mouth - PIN_TOP)
-	var f: Array = spec["flange"]
-	var plate := rrect(float(f[0]), float(f[1]), 1.0, 2)
-	slab(s, "metal", plate, fl - FLANGE_T, fl)
-	for sx: float in [-1.0, 1.0]:
-		post(s, "metal", Vector2(sx * float(f[2]) * 0.5, 0.0), 1.4, fl - 0.2, fl + 0.3, 8)
-	var hood := fl - FLANGE_T
-	# The shoulders (the flange's outline, 5 deep), the front bar over the middle, the body.
-	slab(s, "body", rrect(float(f[0]) - 0.4, float(f[1]) - 0.2, 1.6, 2), hood - 5.0, hood, true)
-	slab(s, "body", rrect(38.0, 16.0, 1.5, 2, Vector2(0.0, 1.75)), hood - 9.0, hood + 0.01, true)
-	var body_front := rrect(27.0, 15.0, 1.6, 2)
-	var body_back := rrect(22.0, 13.0, 1.6, 2)
-	_loft(s, "body", body_back, hood - 41.0, body_front, hood - 5.0)
-	face(s, "body", body_back, hood - 41.0, true)
-	post(s, "body", Vector2.ZERO, 6.0, hood - 41.0, hood - 46.0, 16)
-	# The assembly screw on top and the ribbed plate near the rear.
-	var top := 7.5
-	for i in 3:
-		var z := hood - 33.0 - 2.0 + 2.0 * float(i)
-		box(s, "body", Vector3(-8.0, top - 0.6, z - 0.45), Vector3(8.0, top - 0.6 + 0.9, z + 0.45), ["-y"])
-	# The knurled knobs behind the shoulders.
-	for sx: float in [-1.0, 1.0]:
-		var at := Vector2(sx * float(f[2]) * 0.5, 0.0)
-		post(s, "metal", at, 3.3, hood - 5.0, hood - 11.0, 12, -1.0, false)
-		post(s, "metal", at, 2.6, hood - 11.0, hood - 11.6, 12)
-	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, hood - 46.0) * MM),
-		"size": Vector3(float(f[0]), 16.0, -(hood - 46.0)) * MM,
-		"paint": {"body": Color8(150, 152, 154), "metal": Color8(130, 132, 134), "gold": Color8(212, 175, 90)}}
+	var out := dsub_plug(s, "B23", true, {"shell": [36.19, 8.36, 2.5], "sheet": 0.2, "pin_role": "gold", "hood": "diecast"})
+	out["paint"] = {"body": Color8(150, 152, 154), "metal": Color8(130, 132, 134), "gold": Color8(212, 175, 90)}
+	return out
 
 
 ## A loft between two outlines of the same count, from (a at za) to (b at zb), facing out.
@@ -847,115 +1313,24 @@ static func _loft(s: Sink, role: String, a: PackedVector2Array, za: float, b: Pa
 ## The serial bus's 6-pin DIN plug (commodore/c64/serial-plug): the nickel skirt 13.2 across
 ## 9.5 into the socket with its key channel on top (+Y), the black insert 1.5 inside its mouth
 ## and six pins 1.45 across; the black body 18.5 across and 50 long, its nose rounded, fine
-## rings over its back, the ringed strain relief 22 long to the cord.
+## rings over its back, the ringed strain relief 22 long to the cord. A preset: din_plug's
+## defaults.
 static func _serial_plug(s: Sink) -> Dictionary:
-	var rs := float(DIN_SKIRT[0]) * 0.5
-	var rin := rs - float(DIN_SKIRT[1])
-	var sl := float(DIN_SKIRT[2])
-	var po := circle(rs, 16)
-	var pi_ := circle(rin, 16)
-	walls(s, "metal", po, 0.0, sl)
-	band(s, "metal", po, pi_, sl)
-	walls(s, "metal", pi_, sl - 1.5, sl, true)
-	face(s, "core", pi_, sl - 1.5)
-	for c: Vector2 in din_spots("240-6", true):
-		post(s, "metal", c, DIN_PIN * 0.5, sl - 1.5, sl - 0.2, 6, DIN_PIN * 0.2)
-	# The key channel pressed into the skirt's top: a dark groove 1.4 wide.
-	box(s, "core", Vector3(-0.7, rs - 0.38, 0.2), Vector3(0.7, rs + 0.02, sl), ["-y", "-z"])
-	# The body: the rounded nose, the barrel, the rings and the relief.
-	var r := 9.25
-	post(s, "body", Vector2.ZERO, rs + 0.6, 0.0, 0.0001, 16, r - 1.8, false)
-	face(s, "body", circle(r - 1.8, 16), 0.0)
-	post(s, "body", Vector2.ZERO, r - 1.8, 0.0, -0.6, 16, r - 0.5, false)
-	post(s, "body", Vector2.ZERO, r - 0.5, -0.6, -1.8, 16, r, false)
-	post(s, "body", Vector2.ZERO, r, -1.8, -37.5, 16, r, false)
-	post(s, "body", Vector2.ZERO, r, -37.5, -50.0, 16, 8.8, false)
-	_rings(s, "body", r - 0.3, 8.5, -38.0, -49.0, 7, 0.7, 0.3)
-	face(s, "body", circle(8.8, 16), -50.0, true)
-	post(s, "body", Vector2.ZERO, 6.2, -50.0, -54.0, 16, 4.0, false)
-	post(s, "body", Vector2.ZERO, 4.0, -54.0, -58.0, 16, 6.2, false)
-	post(s, "body", Vector2.ZERO, 6.2, -58.0, -72.0, 16, 5.9, true)
-	_rings(s, "cavity", 5.95, 5.95, -60.0, -70.0, 4, 1.0, 0.02)
-	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -72.0) * MM), "size": Vector3(18.5, 18.5, 50.0) * MM,
-		"paint": {"body": Color8(32, 32, 33), "metal": Color8(196, 196, 196), "core": Color8(20, 20, 20)}}
+	var out := din_plug(s, "240-6")
+	out["paint"] = {"body": Color8(32, 32, 33), "metal": Color8(196, 196, 196), "pin": Color8(196, 196, 196), "core": Color8(20, 20, 20)}
+	return out
 
 
 ## The Datasette's 12-way edge plug (commodore/c64/datasette-plug): the light gray head 35 x 12
 ## and 42 long, the rim round its 31.5 x 8.4 mouth, the light contact insert over the board's
 ## dark slot with the six lower contacts glinting in it, the key, the ribbed grip on top and
 ## the screw; the narrower rear part 22 x 11 to 63 behind the face, the cord out of its end.
+## A preset: edge_plug's defaults.
 static func _cassette_plug(s: Sink) -> Dictionary:
-	var head := rrect(35.0, 12.0, 1.5, 2)
-	var mouth := rrect(31.5, 8.4, 0.6, 2)
-	walls(s, "body", head, -42.0, -0.8)
-	_loft(s, "body", head, -0.8, rrect(33.4, 10.4, 0.8, 2), 0.0)
-	band(s, "body", rrect(33.4, 10.4, 0.8, 2), mouth, 0.0)
-	face(s, "body", head, -42.0, true)
-	walls(s, "body", mouth, -0.8, 0.0, true)
-	# Inside the mouth: the light insert over the upper part, the dark slot under it, the
-	# lower contacts, and the key between contacts 2 and 3.
-	box(s, "light", Vector3(-15.75, -0.3, -1.6), Vector3(15.75, 4.2, -0.8), ["-z", "+y", "+x", "-x"])
-	var slot := rrect(31.5, 4.5, 0.0, 0, Vector2(0.0, -1.95))
-	face(s, "cavity", slot, -1.6)
-	for i in 6:
-		var x := (float(i) - 2.5) * 3.96
-		box(s, "gold", Vector3(x - 0.9, -2.8, -1.58), Vector3(x + 0.9, -2.4, -1.0), ["-z"])
-	box(s, "light", Vector3(-4.6, -4.2, -1.6), Vector3(-3.4, -0.3, -0.9), ["-z"])
-	# The grip: ribs on the head's top, the screw behind them.
-	for i in 8:
-		var z := -8.0 - 1.4 * float(i)
-		box(s, "body", Vector3(-8.0, 6.0, z - 0.4), Vector3(8.0, 6.35, z + 0.4), ["-y"])
-	dot(s, "core", Vector2(9.0, -26.0), 1.6, 0.0, 10)
-	# The rear part, its ribs, the cord's exit.
-	var rear := rrect(22.0, 11.0, 1.5, 2)
-	slab(s, "body", rear, -63.0, -42.0 + 0.01, false)
-	for i in 5:
-		var z := -48.0 - 1.4 * float(i)
-		box(s, "body", Vector3(-6.0, 5.5, z - 0.4), Vector3(6.0, 5.8, z + 0.4), ["-y"])
-	dot(s, "cavity", Vector2.ZERO, 2.6, -63.04, 12)
-	# The screw: a dark recess on the head's top.
-	var at := Vector3(0.0, 6.0, -36.0)
-	for i in 8:
-		var a0 := TAU * float(i) / 8.0
-		var a1 := TAU * float(i + 1) / 8.0
-		s.tri("core", at + Vector3(0, 0.02, 0), at + Vector3(cos(a0) * 1.8, 0.02, sin(a0) * 1.8),
-			at + Vector3(cos(a1) * 1.8, 0.02, sin(a1) * 1.8), Vector3.UP)
-	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -63.0) * MM), "size": Vector3(35.0, 12.0, 63.0) * MM,
-		"paint": {"body": Color8(178, 176, 167), "light": Color8(214, 212, 204), "gold": Color8(212, 175, 90),
-			"core": Color8(70, 70, 68)}}
-
-
-## The A1000 keyboard's 4P4C plug (commodore/amiga1000/keyboard-plug, L-com TSP3044): the
-## origin on its axis 8.4 behind the tip (the jack's face when latched home); the clear body
-## 7.62 x 6.6 from the tip back 12.32, its contact slots on the -Y side with the four gold
-## blades in them, the latch on +Y flexing back from a root ahead of the body to its tab, the
-## four coloured wires seen through it and the light gray cord's stub out of its entry.
-static func modular_plug(s: Sink) -> Dictionary:
-	var tip := 8.4
-	var back := tip - 12.32
-	var w := 7.62 * 0.5
-	var h := 6.6 * 0.5
-	var body := rrect(7.62, 6.6, 0.45, 2)
-	slab(s, "clear", body, back, tip - 1.16, false)
-	box(s, "clear", Vector3(-w, -h, tip - 1.16), Vector3(w, -h + 3.7, tip), ["-z"])
-	for i in 4:
-		var x := (float(i) - 1.5) * 1.016
-		box(s, "gold", Vector3(x - 0.17, -h - 0.02, tip - 4.3), Vector3(x + 0.17, -h + 2.6, tip - 0.25), ["+y"])
-	for i in 4:
-		var x := (float(i) - 1.5) * 1.016
-		var col: String = ["wire_black", "wire_red", "wire_green", "wire_yellow"][i]
-		post(s, col, Vector2(x, -0.4), 0.42, back + 0.2, tip - 1.4, 6, -1.0, false)
-	# The latch: its root block ahead of the body's top, the blade rising back to the catch,
-	# then the tab.
-	var lw := 4.98 * 0.5
-	box(s, "clear", Vector3(-lw, h, tip - 2.18), Vector3(lw, h + 1.12, tip - 1.16))
-	_blade(s, Vector3(0, h + 1.12, tip - 2.18), Vector3(0, h + 2.75, tip - 7.04), lw, 0.64)
-	_blade(s, Vector3(0, h + 2.75, tip - 7.04), Vector3(0, h + 2.22, tip - 9.45), 2.54 * 0.5, 0.64)
-	_blade(s, Vector3(0, h + 2.22, tip - 9.45), Vector3(0, h + 4.97, tip - 12.96), 2.54 * 0.5, 0.64)
-	# The cord's stub out of the entry.
-	box(s, "rubber", Vector3(-2.3, -1.2, back - 6.0), Vector3(2.3, 1.2, back), ["+z"])
-	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, back - 6.0) * MM), "size": Vector3(7.62, 6.6 + 4.97, -(back - 6.0)) * MM,
-		"paint": MODULAR_PAINT}
+	var out := edge_plug(s, 31.5, 12)
+	out["paint"] = {"body": Color8(178, 176, 167), "light": Color8(214, 212, 204), "gold": Color8(212, 175, 90),
+		"core": Color8(70, 70, 68)}
+	return out
 
 
 ## The Amiga tank mouse's DE-9 plug (commodore/amiga/mouse-plug), in ControllerPlug's frame
@@ -964,98 +1339,43 @@ static func modular_plug(s: Sink) -> Dictionary:
 ## its front face 0.57 behind the origin. "a500": the straight hood 22 -> 20.4 x 12.5 and 44
 ## long, the ribbed panel and the C= well on its top, the ringed relief. "a1000": the
 ## lopsided right-angle block 23 x 20 with the ringed neck leaning 32 degrees down and
-## outboard (+X). {mesh, exit (README CordExit), tris}. Built once per edition.
+## outboard (+X). {mesh, exit (README CordExit), tris}. Built once per edition. Presets over
+## dsub_plug's female straight and right-angle hoods.
 static func amiga_mouse_plug(edition: String) -> Dictionary:
 	var key := "amiga_mouse_" + edition
 	if _plugs.has(key):
 		return _plugs[key]
-	var roles := ["body", "groove", "metal", "core", "cavity"]
-	var sts := {}
-	for r: String in roles:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		sts[r] = st
-	var s := Sink.new(sts, Transform3D.IDENTITY)
-	var front := -0.57
-	# The nose: the female DE-9's socket shell, its lip at 5.6, the insert 1.0 under it.
-	var outer: Array = DSUB["E"]["female"]
-	var inner := d_offset(outer, -DSUB_SHEET)
-	var po := d_outline(outer[0], outer[1], outer[2])
-	var pi_ := d_outline(inner[0], inner[1], inner[2])
-	walls(s, "metal", po, front, MALE_INS)
-	band(s, "metal", po, pi_, MALE_INS)
-	walls(s, "metal", pi_, MALE_INS - FEMALE_INS, MALE_INS, true)
-	face(s, "core", pi_, MALE_INS - FEMALE_INS)
-	for c: Vector2 in dsub_contacts("E"):
-		dot(s, "cavity", Vector2(-c.x, c.y), SOCKET_D * 0.5, MALE_INS - FEMALE_INS + 0.04, 6)
-	var exit: Transform3D
-	var hood_color: Color
-	if edition == "a1000":
-		hood_color = Color8(170, 163, 148)
-		var prof := _fillet([Vector2(-11.5, -23.0), Vector2(-2.0, -31.0), Vector2(11.5, -31.0), Vector2(11.5, 6.0), Vector2(-11.5, 6.0)],
-			[1.5, 1.0, 2.0, 2.5, 2.5], 2)
-		slab(s, "body", prof, front - 20.0, front, false)
-		dot(s, "cavity", Vector2(0.0, -2.0), 0.65, front - 20.04, 8)
-		# The neck: out of the bottom's flat at x 7, leaning 32 degrees toward +X, three rings.
-		var d := Vector3(sin(deg_to_rad(32.0)), -cos(deg_to_rad(32.0)), 0.0)
-		var root := Vector3(7.0, -31.0, front - 10.0)
-		var ns := Sink.new(sts, Transform3D(Basis.looking_at(d, Vector3.BACK), root * MM))
-		post(ns, "body", Vector2.ZERO, 4.5, 4.0, -3.6, 16, -1.0, false)
-		var z := -3.6
-		for i in 3:
-			post(ns, "groove", Vector2.ZERO, 3.0, z, z - 1.0, 12, -1.0, false)
-			z -= 1.0
-			var r := lerpf(4.5, 4.3, float(i + 1) / 3.0)
-			post(ns, "body", Vector2.ZERO, r, z, z - 1.8, 16, -1.0, i == 2)
-			z -= 1.8
-		exit = Transform3D(Basis.looking_at(d, Vector3.BACK), (root + d * 11.35) * MM)
-	else:
-		hood_color = Color8(180, 176, 162)
-		var f0 := rrect(22.0, 12.5, 2.5, 2)
-		var f1 := rrect(20.4, 12.5, 2.5, 2)
-		var back := front - 44.0
-		_loft(s, "body", f1, back, f0, front)
-		face(s, "body", f0, front)
-		face(s, "body", f1, back, true)
-		# The ribbed panel: 17 ribs at 1.2 across the top from 18.2 to 40 behind the front, the
-		# grooves between them dark; the C= well in front of it.
-		var top := 6.25 + 0.03
-		for i in 16:
-			var zc := front - 18.2 - 0.6 - 1.2 * float(i) - 0.6
-			s.quad("groove", Vector3(-8.0, top, zc - 0.3), Vector3(8.0, top, zc - 0.3), Vector3(8.0, top, zc + 0.3),
-				Vector3(-8.0, top, zc + 0.3), Vector3.UP)
-		var wz := front - 14.5
-		s.quad("groove", Vector3(-3.4, top, wz - 3.4), Vector3(3.4, top, wz - 3.4), Vector3(3.4, top, wz + 3.4),
-			Vector3(-3.4, top, wz + 3.4), Vector3.UP)
-		# The C= head raised in the well: the C's ring opening toward -X, and its two flags.
-		var mark := top + 0.03
-		for k in 8:
-			var a0 := deg_to_rad(-135.0 + 270.0 * float(k) / 8.0)
-			var a1 := deg_to_rad(-135.0 + 270.0 * float(k + 1) / 8.0)
-			var u0 := Vector2(cos(a0 + PI), sin(a0 + PI))
-			var u1 := Vector2(cos(a1 + PI), sin(a1 + PI))
-			s.quad("body", Vector3(u0.x * 2.3, mark, wz + u0.y * 2.3), Vector3(u1.x * 2.3, mark, wz + u1.y * 2.3),
-				Vector3(u1.x * 1.4, mark, wz + u1.y * 1.4), Vector3(u0.x * 1.4, mark, wz + u0.y * 1.4), Vector3.UP)
-		for sz: float in [-0.55, 0.55]:
-			s.quad("body", Vector3(-2.3, mark, wz + sz - 0.35), Vector3(-0.6, mark, wz + sz - 0.35), Vector3(-0.6, mark, wz + sz + 0.35),
-				Vector3(-2.3, mark, wz + sz + 0.35), Vector3.UP)
-		# The relief: the collar, the sleeve, the ring at its end.
-		post(s, "body", Vector2.ZERO, 3.6, back, back - 1.8, 16, -1.0, false)
-		post(s, "body", Vector2.ZERO, 3.1, back - 1.8, back - 13.3, 16, 2.7, false)
-		post(s, "body", Vector2.ZERO, 3.1, back - 13.3, back - 14.8, 16, -1.0, true)
-		exit = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, back - 14.15) * MM)
+	var hood_color := Color8(170, 163, 148) if edition == "a1000" else Color8(180, 176, 162)
 	var paint := {"body": hood_color, "groove": hood_color.darkened(0.3), "metal": Color8(176, 176, 170), "core": Color8(22, 22, 22)}
-	var mesh := ArrayMesh.new()
-	for r: String in roles:
-		var arrays := (sts[r] as SurfaceTool).commit_to_arrays()
-		if typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
-			continue
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _role_material(r, paint))
-	var built := {"mesh": mesh, "exit": exit, "tris": s.tris}
+	var draw := func(s: Sink) -> Dictionary:
+		if edition == "a1000":
+			return dsub_plug(s, "E", false, {"hood": "right_angle"})
+		var out := dsub_plug(s, "E", false, {"hood": "straight"})
+		_commodore_mark(s, float(out["top"]), float(out["front"]) - 14.5)
+		return out
+	var out := mesh_of(draw, paint)
+	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
 	_plugs[key] = built
-	print("[Connectors] built the %s mouse's DE-9 plug: %d triangles" % [edition, s.tris])
+	print("[Connectors] built the %s mouse's DE-9 plug: %d triangles" % [edition, int(out["tris"])])
 	return built
+
+
+## The C= well on a hood's top at height `top`, its middle at z `wz`: the dark well 6.8
+## square and the C='s ring (opening toward -X) and its two flags raised in it.
+static func _commodore_mark(s: Sink, top: float, wz: float) -> void:
+	s.quad("groove", Vector3(-3.4, top, wz - 3.4), Vector3(3.4, top, wz - 3.4), Vector3(3.4, top, wz + 3.4),
+		Vector3(-3.4, top, wz + 3.4), Vector3.UP)
+	var mark := top + 0.03
+	for k in 8:
+		var a0 := deg_to_rad(-135.0 + 270.0 * float(k) / 8.0)
+		var a1 := deg_to_rad(-135.0 + 270.0 * float(k + 1) / 8.0)
+		var u0 := Vector2(cos(a0 + PI), sin(a0 + PI))
+		var u1 := Vector2(cos(a1 + PI), sin(a1 + PI))
+		s.quad("body", Vector3(u0.x * 2.3, mark, wz + u0.y * 2.3), Vector3(u1.x * 2.3, mark, wz + u1.y * 2.3),
+			Vector3(u1.x * 1.4, mark, wz + u1.y * 1.4), Vector3(u0.x * 1.4, mark, wz + u0.y * 1.4), Vector3.UP)
+	for sz: float in [-0.55, 0.55]:
+		s.quad("body", Vector3(-2.3, mark, wz + sz - 0.35), Vector3(-0.6, mark, wz + sz - 0.35), Vector3(-0.6, mark, wz + sz + 0.35),
+			Vector3(-2.3, mark, wz + sz + 0.35), Vector3.UP)
 
 
 ## A flat strip `t` thick and 2*hw wide from a to b (its top face up, the ends open).

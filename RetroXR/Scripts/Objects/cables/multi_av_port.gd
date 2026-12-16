@@ -81,12 +81,53 @@ var input := false
 ## (genesis_av_port.tscn: the Genesis's shell and the 32X's do). A surface that moulds
 ## none -- the primitive box, a unit's plain box -- turns it on. False when the scene
 ## has none to show.
+##
+## A socket whose connector is a full-size round DIN names its layout in `jack_din_layout`
+## (ConnectorShapes.DIN_LAYOUTS: the Commodores' AUDIO/VIDEO sockets): turned on, its
+## PanelJack draws that socket (ConnectorShapes.din_socket, a "DinSocket" child) in place of
+## the plain ring and face, which stay in the scene hidden. "" keeps the ring and face.
 func draw_jack(on: bool) -> bool:
 	var jack := get_node_or_null("PanelJack") as Node3D
 	if jack == null:
 		return false
 	jack.visible = on
+	if on and not jack_din_layout.is_empty():
+		_build_din_jack(jack)
 	return true
+
+
+## The round DIN a drawn jack is ("" the plain ring and face). See draw_jack.
+@export var jack_din_layout := ""
+
+## How far the drawn DIN's shell stands out of the panel, and its insert under the mouth
+## (mm): the C64 wedge's own socket on a flat back (0.8, 0.5), so the bore stays in front
+## of the solid face it is drawn on.
+const JACK_DIN_PROUD := 0.8
+const JACK_DIN_BACK := 0.5
+
+
+## PanelJack's DIN, built once. The port's +Y is DOWN (a seated plug carries a half turn
+## about X), so the socket is turned half round about Z to put its key where the plug's is.
+func _build_din_jack(jack: Node3D) -> void:
+	if jack.has_node("DinSocket"):
+		return
+	if not ConnectorShapes.DIN_LAYOUTS.has(jack_din_layout):
+		push_warning("[AV] %s: no DIN layout %s to draw; the plain jack stays" % [name, jack_din_layout])
+		return
+	var layout := jack_din_layout
+	var frame := Transform3D(Basis(Vector3.BACK, PI), Vector3(0.0, 0.0, JACK_DIN_PROUD * ConnectorShapes.MM))
+	var built := ConnectorShapes.mesh_of(func(s: ConnectorShapes.Sink) -> Dictionary:
+		ConnectorShapes.din_socket(s, layout, JACK_DIN_PROUD, JACK_DIN_BACK)
+		return {}, {}, frame)
+	var mi := MeshInstance3D.new()
+	mi.name = "DinSocket"
+	mi.mesh = built["mesh"]
+	jack.add_child(mi)
+	for part in ["Ring", "Face"]:
+		var n := jack.get_node_or_null(part) as Node3D
+		if n != null:
+			n.visible = false
+	print("[AV] %s: drew its %s DIN socket (%d triangles)" % [name, layout, int(built["tris"])])
 
 
 ## A console's output, unless built as `input`. Pinned here rather than left to the scene

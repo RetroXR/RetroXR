@@ -56,6 +56,7 @@ radial_segments = 24
 grab_distance = 0.025
 script = ExtResource("2_portscript")
 connector = "c128_av_plug"
+jack_din_layout = "262"
 
 [node name="SnapHighlight" type="Node3D" parent="."]
 script = ExtResource("3_snaphigh")
