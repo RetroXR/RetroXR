@@ -356,9 +356,10 @@ func _lineup_cases() -> void:
 		"#EXTINF:-1 tvg-chno=\"3\",Three", "http://s/3"]))
 	var lineup := PlaylistOnlyLineup.new()
 	add_child(lineup)
-	# A stream from channels.json and a tuner channel already on the list.
-	lineup.channels.append({"number": "5", "name": "Five", "url": "http://hd/5", "source": "hdhomerun"})
-	lineup.channels.append({"number": "4.1", "name": "Air", "url": "http://hd/4.1", "source": "hdhomerun"})
+	lineup._on_lineup_ready([
+		{"number": "5", "name": "Five", "url": "http://hd/5", "source": "hdhomerun"},
+		{"number": "4.1", "name": "Air", "url": "http://hd/4.1", "source": "hdhomerun"},
+	], {})
 
 	var src: Array[Dictionary] = [{"key": path, "location": path, "name": "lineup"}]
 	lineup.fetch(src)
@@ -389,4 +390,39 @@ func _lineup_cases() -> void:
 	_ok(lineup.fault_text().begins_with("PLAYLIST ERROR"),
 		"lineup/a playlist error is the fault when nothing else is on the list", lineup.fault_text())
 
+	# Arrivals in reverse priority order must produce the same dial.
+	var url := "http://hd:5004/auto/v5"
+	lineup._live_rows = [{"source": "jellyfin", "url": "jellyfin://live/C1",
+		"stream_hashes": [url.sha256_text()]}]
+	var playlist := {"url": url, "source": "m3u", "name": "Five"}
+	lineup._on_playlist_ready(path, [playlist], {})
+	lineup._on_playlist_ready("other", [playlist.duplicate()], {})
+	lineup._on_lineup_ready([{"url": url, "source": "hdhomerun", "number": "5"}], {})
+	_eq(lineup.channels.size(), 1, "lineup/one stream across four feeds appears once")
+	_eq(lineup.channels[0].source, "hdhomerun", "lineup/the direct tuner wins")
+	lineup._on_lineup_ready([], {})
+	_eq(lineup.channels, [playlist], "lineup/playlist takes over after tuner removal")
+	lineup._on_playlist_ready(path, [], {})
+	_eq(lineup.channels, [playlist], "lineup/the other playlist still supplies the stream")
+	lineup._on_playlist_ready("other", [], {})
+	_eq(lineup.channels, lineup._live_rows, "lineup/Jellyfin remains when both playlists drop it")
+	var alternate := playlist.duplicate()
+	alternate.url = url + "?profile=mobile"
+	lineup._on_playlist_ready(path, [playlist, alternate], {})
+	_eq(lineup.channels.size(), 2, "lineup/distinct URLs survive even with the same name")
+
+	# A Jellyfin request that fails keeps the rows the server last listed: a timeout is
+	# not "no Live TV", and a set tuned to one of them must not be knocked off it.
+	var kept := lineup._live_rows.duplicate()
+	var dead := JellyfinConfig.new()
+	dead.enabled = true
+	dead.base_url = "http://127.0.0.1:9"
+	dead.access_token = "TOK"
+	dead.user_id = "U1"
+	var was_live: JellyfinConfig = RemoteMedia.live_jellyfin
+	RemoteMedia.live_jellyfin = dead
+	lineup._live_server = dead.base_url
+	await lineup._fetch_live_tv(lineup._reload_id)
+	_eq(lineup._live_rows, kept, "lineup/a failed Jellyfin request keeps the last Live TV rows")
+	RemoteMedia.live_jellyfin = was_live
 	lineup.queue_free()
