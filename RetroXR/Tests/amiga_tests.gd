@@ -766,9 +766,9 @@ func _monitors() -> void:
 		"monitors/the A500's RGB OUT is on its RGBAnchor, out of the back, its wide side up",
 		str(out.global_position - rgb_anchor.global_position) if out != null and rgb_anchor != null else "")
 
-	# The 1084S: Composite 1, LIN. RGB and SCART, at the model's anchors.
+	# The 1084S: Composite 1, LIN. RGB, SCART and LUMA/CHROMA (CVBS at LCA), at the model's anchors.
 	var tv := await _monitor("cbm_1084s", Vector3(0.8, 1, 0))
-	_eq(tv.available_sources(), [0, 10, 16], "monitors/the 1084S has Composite 1, SCART and LIN. RGB")
+	_eq(tv.available_sources(), [0, 10, 16, 17], "monitors/the 1084S has Composite 1, SCART, LIN. RGB and LUMA/CHROMA")
 	var din := tv.get_node_or_null("RgbDinIn") as Cbm1084RgbPort
 	var cvbs := tv.get_node_or_null("CompositePort") as RcaPort
 	_ok(din != null and din.global_position.distance_to(_anchor_at(tv, "AnalogRGBAnchor")) < 0.0005
@@ -849,7 +849,7 @@ func _monitors() -> void:
 	# The 1080: Composite 1 (VIDEO and AUDIO, the group's R tucked) and the DE-9 RGB INPUT.
 	var a1000 := await _spawn("amiga1000_desktop", Vector3(0, 1, 0))
 	var tv80 := await _monitor("cbm_1080", Vector3(0.8, 1, 0))
-	_eq(tv80.available_sources(), [0, 15], "monitors/the 1080 has Composite 1 and RGB INPUT")
+	_eq(tv80.available_sources(), [0, 15, 17], "monitors/the 1080 has Composite 1, RGB INPUT and LUMA/CHROMA")
 	var de9 := tv80.get_node_or_null("RgbDe9In") as Cbm1080RgbPort
 	var r := tv80.get_node_or_null("AudioRIn") as RcaPort
 	_ok(de9 != null and de9.global_position.distance_to(_anchor_at(tv80, "RGBIAnchor")) < 0.0005

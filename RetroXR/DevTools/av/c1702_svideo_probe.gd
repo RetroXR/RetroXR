@@ -17,6 +17,15 @@
 ##              stock (Debug) set's S-VIDEO IN: S-Video
 ##   front      the Monitor Cable's yellow in the 1702's front VIDEO: composite, black and white
 ##
+## --set=cbm_1084s or --set=cbm_1080 runs the same legs on a Commodore monitor (2026-12-16),
+## whose ONE CVBS / VIDEO phono is LUMA when its switch says (TvPanel `shares`): the leads go
+## into CVBS / VIDEO, AUDIO and CHROMA, and the input is picked with the monitor's own slide
+## (the 1084S's front CVBS / RGB at CVBS and rear CVBS / LCA; the 1080's VIDEO MODE COMP. /
+## SEP.). Its legs: lca, luma, composite (the A/V Cable at LCA / SEP.: dots), cvbs (the A/V
+## Cable at CVBS / COMP.: colour), front (the Monitor Cable at CVBS / COMP.: black and white)
+## and flip (front, then the switch to LCA / SEP. with frames of the glass written each
+## step, flip_NNN.png, for a clip). Stills are named <set>_<leg>_<tag>.png.
+##
 ## --mod= overlays a newer build of the mod on an installed one (replace on, never
 ## registered twice), so a probe sees the mod being worked on. Windowed, never headless.
 ## Exits 1 when a check fails.
@@ -35,6 +44,8 @@ var _leg := "lca"
 var _mod := ""
 var _out := ""
 var _rom := ""
+## A Commodore monitor's cabinet id (--set=), or "" for the 1702 / the stock set.
+var _set := ""
 var _failed := 0
 var _cam: Camera3D
 var _tv: RetroTV
@@ -52,6 +63,8 @@ func _ready() -> void:
 			_out = a.substr(6)
 		elif a.begins_with("--rom="):
 			_rom = a.substr(6)
+		elif a.begins_with("--set="):
+			_set = a.substr(6)
 	if _out.is_empty():
 		_out = OS.get_user_data_dir()
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -104,7 +117,7 @@ func _run() -> void:
 	light2.light_energy = 0.7
 	add_child(light2)
 	_tv = TV_SCENE.instantiate() as RetroTV
-	_tv.tv_model = "" if _leg == "svset" else SHELL
+	_tv.tv_model = _set if not _set.is_empty() else "" if _leg == "svset" else SHELL
 	_tv.freeze = true
 	add_child(_tv)
 	_tv.add_to_group("spawned")
@@ -120,6 +133,8 @@ func _run() -> void:
 	_cam.make_current()
 	_tv.set_power(true)
 	await _wait(20)
+	if _tv.shell() is CommodoreMonitorShell:
+		(_tv.shell() as CommodoreMonitorShell).set_door_open(true)
 	var rear := RetroTV.Source.LUMA_CHROMA
 	var want: Array = [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL]
 	var input := rear
@@ -138,6 +153,8 @@ func _run() -> void:
 			var lead := await _lead(LCA, c64)
 			_seat(lead, "PlugB0", _tv, "CompositePort")
 			_seat(lead, "PlugB1", _tv, "AudioLIn")
+			if not _set.is_empty():
+				_seat(lead, "PlugB2", _tv, "ChromaIn")
 			input = RetroTV.Source.COMPOSITE_1
 			want = [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO]
 		"composite":
@@ -146,6 +163,21 @@ func _run() -> void:
 			_seat(lead, "PlugB0", _tv, "LumaIn")
 			_seat(lead, "PlugB1", _tv, "AudioLInY")
 			want = [TvSignal.Kind.SVIDEO, TvSignal.Chroma.DOTS]
+		"cvbs":
+			var c64 := await _machine("C64", "c64", "vice_x64sc", "")
+			var lead := await _lead(AV, c64)
+			_seat(lead, "PlugB0", _tv, "CompositePort")
+			_seat(lead, "PlugB1", _tv, "AudioLIn")
+			input = RetroTV.Source.COMPOSITE_1
+			want = [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.FULL]
+		"flip":
+			var c64 := await _machine("C64", "c64", "vice_x64sc", "")
+			var lead := await _lead(LCA, c64)
+			_seat(lead, "PlugB0", _tv, "CompositePort")
+			_seat(lead, "PlugB1", _tv, "AudioLIn")
+			_seat(lead, "PlugB2", _tv, "ChromaIn")
+			input = RetroTV.Source.COMPOSITE_1
+			want = [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO]
 		"adapter":
 			if _rom.is_empty() or not FileAccess.file_exists(_rom):
 				print("[yc] SKIP: the adapter leg needs --rom=<an N64 ROM>")
@@ -189,7 +221,9 @@ func _run() -> void:
 	_check(_tv.current_source == input, "the set is on %s" % _tv.source_name(input))
 	_check(got == want, "drawn %s, want %s" % [got, want])
 	_check(_tv.panel().selected_system() != null, "a machine is filed on the input shown")
-	await _wait(400)
+	if _leg == "flip":
+		await _flip()
+	await _wait(400 if _leg != "flip" else 30)
 	await _front("glass")
 	await _rear_still()
 	if _body != null:
@@ -201,9 +235,53 @@ func _run() -> void:
 	get_tree().quit(0 if _failed == 0 else 1)
 
 
-## SOURCE, or the 1702's own SIGNAL SELECT where the shell has one (what a player moves).
+## The flip leg: frames of the glass at CVBS / COMP., the switch moved to LCA / SEP., and
+## more frames as the set follows it; then the S-Video it must be.
+func _flip() -> void:
+	await _wait(300)
+	_cam.global_position = _tv.global_position + Vector3(0.0, 0.03, 0.75)
+	_cam.look_at(_tv.global_position + Vector3(0, 0.03, 0))
+	var frame := 0
+	for i in 40:
+		await _frame(frame)
+		frame += 1
+	_select(RetroTV.Source.LUMA_CHROMA)
+	for i in 80:
+		await _frame(frame)
+		frame += 1
+	_tv.display().refresh_signal()
+	var got := [_tv.display().signal_kind(), _tv.display().signal_chroma()]
+	print("[yc] flip: %s, drawn %s / %s" % [_tv.source_name(_tv.current_source), TvSignal.KIND_NAMES[got[0]],
+		TvSignal.Chroma.keys()[got[1]]])
+	_check(_tv.current_source == RetroTV.Source.LUMA_CHROMA, "the switch put the set on LUMA/CHROMA")
+	_check(got == [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL], "drawn S-Video in colour after the flip")
+
+
+func _frame(n: int) -> void:
+	await _wait(2)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_flip_%03d.png" % [_prefix(), n]))
+
+
+func _prefix() -> String:
+	return _set if not _set.is_empty() else "c1702"
+
+
+## SOURCE, or the 1702's own SIGNAL SELECT where the shell has one (what a player moves),
+## or a Commodore monitor's own slides.
 func _select(input: int) -> void:
 	var shell := _tv.shell()
+	if shell is CommodoreMonitorShell:
+		var sliders: Dictionary = (shell as CommodoreMonitorShell).sliders
+		var yc := input == RetroTV.Source.LUMA_CHROMA
+		if sliders.has("LcaSwitch"):
+			(sliders["SignalSwitch"] as VRSlider).set_value(0.0)
+			(sliders["LcaSwitch"] as VRSlider).set_value(1.0 if yc else 0.0)
+			print("[yc] CVBS / RGB at CVBS, CVBS / LCA -> %s" % ("LCA" if yc else "CVBS"))
+		elif sliders.has("VideoMode"):
+			(sliders["VideoMode"] as VRSlider).set_value(0.5 if yc else 0.0)
+			print("[yc] VIDEO MODE -> %s" % ("SEP." if yc else "COMP."))
+		return
 	if shell != null and "signal_switch" in shell and shell.get("signal_switch") != null:
 		var slider := shell.get("signal_switch") as VRSlider
 		slider.set_value(1.0 if input == RetroTV.Source.LUMA_CHROMA else 0.0)
@@ -253,6 +331,9 @@ func _spawn(scene: String, at: Vector3) -> Node3D:
 
 
 func _seat(lead: Node, plug: String, on: Node, socket: String) -> void:
+	# A Commodore monitor's LUMA and its sound are its CVBS / VIDEO and AUDIO phonos.
+	if not _set.is_empty() and on == _tv:
+		socket = str({"LumaIn": "CompositePort", "AudioLInY": "AudioLIn"}.get(socket, socket))
 	var zone := on.find_child(socket, true, false) as XRToolsSnapZone
 	if zone == null:
 		_check(false, "%s has a %s" % [on.name, socket])
@@ -278,7 +359,7 @@ func _front(tag: String) -> void:
 
 ## The rear terminal plate, from behind and a little to the side.
 func _rear_still() -> void:
-	var at := (_tv.find_child("LumaIn", true, false) as Node3D) if _leg != "svset" \
+	var at := (_tv.find_child("ChromaIn" if not _set.is_empty() else "LumaIn", true, false) as Node3D) if _leg != "svset" \
 		else (_tv.find_child("SvideoIn", true, false) as Node3D)
 	if at == null:
 		at = _tv
@@ -291,7 +372,7 @@ func _rear_still() -> void:
 func _still(tag: String) -> void:
 	await _wait(6)
 	await RenderingServer.frame_post_draw
-	var name := "c1702_%s_%s.png" % [_leg, tag]
+	var name := "%s_%s_%s.png" % [_prefix(), _leg, tag]
 	get_viewport().get_texture().get_image().save_png(_out.path_join(name))
 	print("[yc] wrote %s" % name)
 

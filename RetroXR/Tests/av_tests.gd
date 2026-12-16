@@ -189,6 +189,10 @@ func _run() -> void:
 		["ychroma/the monitor cable is three plugs, offered on the C64 and C128 cards, not the VIC-20's", _y_cards],
 		["ychroma/a 1702 rear with the monitor cable in it survives a save and a load", _y_round_trip],
 		["ychroma/a save from when the rear was Composite 2 loads onto LUMA/CHROMA", _y_old_save],
+		["ychroma/a 1084S's CVBS is LUMA at LCA: the rear slide picks composite or S-Video", _y_1084s_lca],
+		["ychroma/composite in a 1084S's CVBS is colour at CVBS and dots at LCA", _y_1084s_composite],
+		["ychroma/a 1080's VIDEO MODE: COMP. composite, SEP. LUMA/CHROMA, RGB the RGB INPUT", _y_1080_sep],
+		["ychroma/a 1084S at LCA survives a save; a room saved before LCA loads on composite", _y_1084s_saves],
 		["display/the Commodore monitors' RGB inputs: theirs alone, drawn as RGB", _d_commodore_rgb],
 		["routing/DVI, HDMI and DisplayPort variants: what fits what, and where it lands", _r_variants],
 		["routing/USB leads: each end fits its own socket only, and seats right way up", _r_usb],
@@ -1301,6 +1305,182 @@ func _k_keyed_plugs() -> void:
 		await _wait(4)
 	# Not VGA: its jack mesh is authored wide edge DOWN to key against the about-X turn its
 	# plug keeps (DevTools/gen/gen_vga.gd), so frames disagree by design and the D keys.
+
+
+# ── ychroma/ on the Commodore 1084S and Amiga 1080 (2026-12-16) ───────────────
+#
+# One phono is two inputs' (TvPanel `shares`): the 1084S's CVBS is Composite's VIDEO and,
+# with its rear CVBS / LCA slide at LCA, LUMA/CHROMA's LUMA (the 1084 user's guide); the
+# 1080's VIDEO the same at VIDEO MODE SEP. (the 1080A service manual, the 1902 user's
+# guide). The jack keeps its name, so a lead in it is never moved; the switch files it.
+
+func _cbm(model: String) -> RetroTV:
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.tv_model = model
+	tv.freeze = true
+	tv.position = Vector3(_spawned.size() * 3.0, 1, 0)
+	add_child(tv)
+	tv.add_to_group("spawned")
+	_spawned.append(tv)
+	await _wait(30)
+	var shell := tv.shell() as CommodoreMonitorShell
+	if shell != null:
+		shell.set_door_open(true)
+	return tv
+
+
+## CVBS, AUDIO L and CHROMA: the jacks the Monitor Cable's yellow, white and red go into.
+func _cbm_lca_jacks(tv: RetroTV) -> Array:
+	return [tv.get_node_or_null("CompositePort"), tv.get_node_or_null("AudioLIn"),
+		tv.get_node_or_null("ChromaIn")]
+
+
+func _slide(tv: RetroTV, part: String, value: float) -> void:
+	var slide := (tv.shell() as CommodoreMonitorShell).sliders.get(part) as VRSlider
+	slide.set_value(value)
+	await _wait(4)
+
+
+func _y_1084s_lca() -> void:
+	var tv := await _cbm("cbm_1084s")
+	var jacks := _cbm_lca_jacks(tv)
+	_check_eq(tv.available_sources(), [0, 10, 16, 17], "the 1084S has COMPOSITE, SCART, LIN. RGB and LUMA/CHROMA")
+	_ok(tv.get_node_or_null("LumaIn") == null and tv.panel().video_port(REAR) == jacks[0]
+			and tv.panel().video_port(0) == jacks[0] and tv.audio_ports(REAR) == tv.audio_ports(0),
+		"one CVBS phono and one AUDIO L / R for both: LUMA/CHROMA builds no jack of its own but CHROMA")
+	_ok(jacks[2] is RcaPort and (jacks[2] as RcaPort).channel == RcaPort.Channel.VIDEO_C
+			and (jacks[2] as RcaPort).enabled, "CHROMA is a live chroma jack")
+	_check_eq([tv.source_name(0), tv.source_name(REAR)], ["COMPOSITE", "LUMA/CHROMA"], "named so on the OSD")
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, jacks)
+	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	await _wait(10)
+	_check_eq(_which_input(tv, sys), 0, "rear at CVBS: the C64 is on COMPOSITE")
+	_check_eq(_signal(tv, 0), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO],
+		"luma through the composite decoder, CHROMA unread: black and white")
+	await _slide(tv, "LcaSwitch", 1.0)
+	_check_eq(int(tv.current_source), REAR, "the rear slide to LCA puts the set on LUMA/CHROMA")
+	_check_eq(_which_input(tv, sys), REAR, "and the C64 with it")
+	_check_eq([tv.display().signal_kind(), tv.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL],
+		"S-Video, in colour")
+	_check_eq(tv.panel().selected_system(), sys, "shown")
+	_check_eq(Array(tv.panel().miswired(REAR)), [], "and not called crossed")
+	await _slide(tv, "LcaSwitch", 0.0)
+	_check_eq([int(tv.current_source), _which_input(tv, sys)], [0, 0], "back to CVBS: COMPOSITE again")
+	# The set's source moves the slides: the menu's LUMA/CHROMA puts the rear at LCA.
+	var shell := tv.shell() as Cbm1084sShell
+	tv.set_source(REAR)
+	await _wait(40)
+	_check_eq([(shell.sliders["LcaSwitch"] as VRSlider).value, (shell.sliders["SignalSwitch"] as VRSlider).value],
+		[1.0, 0.0], "SOURCE to LUMA/CHROMA: the rear at LCA, the front at CVBS")
+	# The front at RGB leaves the jacks as they are; back at CVBS it is LUMA/CHROMA again.
+	await _slide(tv, "SignalSwitch", 1.0)
+	_check_eq(int(tv.current_source), RetroTV.Source.RGB_DIN, "the front at RGB shows LIN. RGB")
+	_check_eq((shell.sliders["LcaSwitch"] as VRSlider).value, 1.0, "the rear stays at LCA")
+	await _slide(tv, "SignalSwitch", 0.0)
+	_check_eq(int(tv.current_source), REAR, "the front back at CVBS: LUMA/CHROMA, as the rear says")
+	var card: Array = SpawnCatalog.items_for("c64").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
+	_ok(card.has("tv:cbm_1084s") and card.has("c64_lca_cable"), "the C64 card offers the 1084S and its Monitor Cable")
+
+
+func _y_1084s_composite() -> void:
+	var tv := await _cbm("cbm_1084s")
+	var jacks := _cbm_lca_jacks(tv)
+	var sys := await _c64()
+	await _multi_lead(C64_AV_CABLE, sys, [jacks[0], jacks[1]])
+	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	await _wait(10)
+	_check_eq(_signal(tv, 0), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.FULL], "composite at CVBS is colour")
+	await _slide(tv, "LcaSwitch", 1.0)
+	_check_eq(_which_input(tv, sys), REAR, "at LCA it is LUMA/CHROMA's")
+	_check_eq([tv.display().signal_kind(), tv.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.DOTS],
+		"composite in LUMA, CHROMA empty: black and white with the subcarrier left in")
+
+
+func _y_1080_sep() -> void:
+	var tv := await _cbm("cbm_1080")
+	var jacks := _cbm_lca_jacks(tv)
+	_check_eq(tv.available_sources(), [0, 15, 17], "the 1080 has COMPOSITE, RGB INPUT and LUMA/CHROMA")
+	_ok(tv.panel().video_port(REAR) == jacks[0] and jacks[2] is RcaPort
+			and not (tv.get_node("AudioRIn") as RcaPort).enabled,
+		"VIDEO is LUMA's jack too, CHROMA its own, the one AUDIO's R still tucked away")
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, jacks)
+	await _slide(tv, "VideoMode", 0.5)
+	_check_eq([int(tv.current_source), _which_input(tv, sys)], [REAR, REAR], "SEP.: the C64 on LUMA/CHROMA")
+	_check_eq([tv.display().signal_kind(), tv.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL],
+		"S-Video, in colour")
+	_check_eq(sys.audio_speakers().get("left"), 0, "its sound on the one AUDIO")
+	await _slide(tv, "VideoMode", 0.0)
+	_check_eq([int(tv.current_source), _which_input(tv, sys)], [0, 0], "COMP.: on COMPOSITE")
+	_check_eq([tv.display().signal_kind(), tv.display().signal_chroma()], [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO],
+		"black and white: CHROMA is not read")
+	await _slide(tv, "VideoMode", 1.0)
+	_check_eq(int(tv.current_source), RetroTV.Source.RGB_DE9, "RGB: the RGB INPUT")
+	tv.set_source(REAR)
+	await _wait(40)
+	_check_eq(((tv.shell() as Cbm1080Shell).sliders["VideoMode"] as VRSlider).value, 0.5,
+		"SOURCE to LUMA/CHROMA puts VIDEO MODE at SEP.")
+
+
+func _cbm_reload(objects: Array) -> Array:
+	await _teardown()
+	await _wait(10)
+	var spawned: Dictionary = ScenePersistence.new().instantiate_objects(self, objects)
+	var tv2: RetroTV = null
+	var sys2: RetroSystem = null
+	for node: Variant in spawned.values():
+		_spawned.append(node)
+		if node is RetroTV:
+			tv2 = node
+		elif node is RetroSystem:
+			sys2 = node
+		for b: Node in (node as Node).find_children("*", "RigidBody3D", true, false) + [node]:
+			if b is RigidBody3D:
+				(b as RigidBody3D).freeze = true
+	await _wait(90)
+	return [tv2, sys2]
+
+
+## A room at LCA comes back at LCA; a room saved before the 1084S had LUMA/CHROMA (its
+## C64 on the A/V Cable in CVBS, the set on Composite 1, no plug in CHROMA) loads as it
+## was: the jacks kept their names and Composite its number, so nothing is migrated.
+func _y_1084s_saves() -> void:
+	var tv := await _cbm("cbm_1084s")
+	var sys := await _c64()
+	await _multi_lead(C64_LCA_CABLE, sys, _cbm_lca_jacks(tv))
+	tv.set_source(REAR)
+	await _wait(10)
+	var objects: Array = ScenePersistence.new()._collect_objects(self)
+	_check_eq(ScenePersistence._objects_validation_error(objects), "", "the save validates")
+	var back: Array = await _cbm_reload(objects)
+	_ok(back[0] != null and back[1] != null, "the 1084S and the C64 come back")
+	if back[0] == null or back[1] == null:
+		return
+	var tv2 := back[0] as RetroTV
+	_check_eq([int(tv2.current_source), _which_input(tv2, back[1])], [REAR, REAR], "on LUMA/CHROMA")
+	_check_eq(((tv2.shell() as Cbm1084sShell).sliders["LcaSwitch"] as VRSlider).value, 1.0, "the rear slide at LCA")
+	_check_eq([tv2.display().signal_kind(), tv2.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.FULL],
+		"S-Video in colour")
+	await _teardown()
+	# The old room: the A/V Cable in CVBS and AUDIO L, the set on Composite 1.
+	tv = await _cbm("cbm_1084s")
+	sys = await _c64()
+	var jacks := _cbm_lca_jacks(tv)
+	await _multi_lead(C64_AV_CABLE, sys, [jacks[0], jacks[1]])
+	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	var old: Array = ScenePersistence.new()._collect_objects(self)
+	var text := JSON.stringify(old)
+	_ok(text.contains('"CompositePort"') and not text.contains('"ChromaIn"') and not text.contains("LumaIn"),
+		"the old room names only CVBS and AUDIO L, as a save from before did")
+	back = await _cbm_reload(JSON.parse_string(text))
+	if back[0] == null or back[1] == null:
+		_ok(false, "the old room's set and machine come back")
+		return
+	tv2 = back[0] as RetroTV
+	_check_eq([int(tv2.current_source), _which_input(tv2, back[1])], [0, 0], "it loads on COMPOSITE")
+	_check_eq([tv2.display().signal_kind(), tv2.display().signal_chroma()], [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.FULL],
+		"in colour, as before")
 
 
 ## The Amiga 1080's DE-9 and the 1084S's DIN are inputs of those two cabinets only (the

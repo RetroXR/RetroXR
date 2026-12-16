@@ -1149,6 +1149,10 @@ these nodes by name (the RetroXR-models exports do):
 
 The plugs seat on those anchors exactly; a jack the model draws is not drawn again.
 A missing anchor leaves its socket unplaced, with a warning in the log naming it.
+`ChromaAnchor` is a live socket since 2026-12-16: the CHROMA jack of the LUMA/CHROMA
+input, whose LUMA is the same phono as composite's (`CvbsAnchor` / `VideoAnchor`) and
+whose switch is the 1084S's `LcaSwitchPivot` (at LCA) or the 1080's `VideoModePivot`
+(at SEP.).
 
 #### A TV/VCR or TV/DVD combination
 

@@ -751,10 +751,14 @@ func _ready() -> void:
 		"ChannelDownButton": "ch_down", "ChannelUpButton": "ch_up",
 	}, TransportGlyphs.TV_SIZE)
 	# Every input's picture socket announces its plug on that input's id.
+	# A socket two inputs share (a 1084S's CVBS) is connected once, under the first; the
+	# panel files it on whichever of them it feeds now.
+	var connected: Array = []
 	for id: int in _panel.input_ids():
 		var video := _panel.video_port(id)
-		if video == null:
+		if video == null or connected.has(video):
 			continue
+		connected.append(video)
 		video.has_picked_up.connect(_panel.on_plug_snapped.bind(id))
 		video.has_dropped.connect(_panel.on_plug_released.bind(id))
 	# The aerial socket, for what may be on the far end of whatever sits in it. An
@@ -1659,6 +1663,9 @@ func set_source(source: Source) -> void:
 	# — "switch to the input the console is on and the picture disappears, until you
 	# pull its plug and put it back in the same socket".
 
+	# A jack this input shares with another (a 1084S's CVBS, LUMA at LCA) feeds this one
+	# now, and what is cabled to it is filed here.
+	_panel.select_shared(current_source)
 	# Sound still has to be told: only the picture is pulled. Without this the input
 	# you just left goes on being heard.
 	_audio.apply_volume()

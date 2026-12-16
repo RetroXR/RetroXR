@@ -3,16 +3,20 @@
 ## Amiga's AMIGA plate, a C14 inlet and an analog RGB INPUT). 360 x 327.5 x 376 mm.
 ## Power: a C13 kettle lead into its C14 (RetroTV.is_monitor), as the Plain Monitor's.
 ##
-## Inputs: Composite 1 on the rear VIDEO and AUDIO phonos (one AUDIO jack: the group's R is
-## tucked away), and RGB INPUT, a male DE-9 (TvInputKinds "rgb_de9"), which the Amiga 1080
-## cable from the computer's RGB port reaches. CHROMA is drawn only (the game carries no
-## separated picture over phono jacks). Mono: one speaker, on the left.
+## Inputs: COMPOSITE on the rear VIDEO and AUDIO phonos (one AUDIO jack: the group's R is
+## tucked away); LUMA/CHROMA on the same VIDEO phono (its LUMA at SEP.), CHROMA and the same
+## AUDIO (2026-12-16: the 1080A service manual, PN 314041-02, "Video Mode Switch
+## (Comp./Sep./RGB)", "Audio/Video/Chroma IN"; the 1902 user's guide, same cabinet and
+## jacks, yellow into VIDEO, red into CHROMA, "Set the VIDEO MODE SWITCH to SEP (for
+## separated luma and chroma)"), which the C64 / C128 Monitor Cable reaches; and RGB INPUT,
+## a male DE-9 (TvInputKinds "rgb_de9"), which the Amiga 1080 cable from the computer's RGB
+## port reaches. One AUDIO phono in every mode. Mono: one speaker, on the left.
 ##
 ## Controls (CommodoreMonitorShell): POWER and its lamp; the control door along the
 ## front's foot, and behind it the seven thumbwheels (VOLUME the set's volume, BRIGHT its
-## brightness, the rest turn only) and VIDEO MODE: COMP. and SEP. show the VIDEO jack
-## (SEP. would add CHROMA, which the game does not carry), RGB shows RGB INPUT. RGB MODE on
-## the back (POS., NEG., ANALOG) moves and routes nothing.
+## brightness, the rest turn only) and VIDEO MODE: COMP. shows COMPOSITE, SEP. LUMA/CHROMA,
+## RGB the RGB INPUT, and it follows the set's source. RGB MODE on the back (POS., NEG.,
+## ANALOG) moves and routes nothing.
 ##
 ## Every number is the item's README / the a1080 GLB's empties (mm, its frame). The
 ## stand-in's thumbwheels, door, lamp and plate sizes are ESTIMATES drawn round them.
@@ -47,6 +51,9 @@ const FRONT_Z := 188.0
 ## from POS. to NEG., 8.5 to ANALOG.
 const VIDEO_MODE_THROW := 0.009
 const RGB_MODE_THROW := 0.0085
+## The LUMA/CHROMA input's jacks that are Composite's: VIDEO is LUMA at SEP., the one AUDIO
+## serves both (its R tucked away in either).
+const SHARED_JACKS := {"LumaIn": "CompositePort", "AudioLInY": "AudioLIn", "AudioRInY": "AudioRIn"}
 
 
 func _monitor_name() -> String:
@@ -102,25 +109,32 @@ func _input_slide() -> String:
 	return "VideoMode"
 
 
+## COMP. (0): COMPOSITE; SEP. (0.5): LUMA/CHROMA; RGB (1): the RGB INPUT.
 func _source_for_slide(value: float) -> int:
-	return RetroTV.Source.RGB_DE9 if value > 0.75 else RetroTV.Source.COMPOSITE_1
+	if value > 0.75:
+		return RetroTV.Source.RGB_DE9
+	return RetroTV.Source.LUMA_CHROMA if value > 0.25 else RetroTV.Source.COMPOSITE_1
 
 
 func _slide_for_source(source: int) -> float:
-	var slide := sliders.get("VideoMode") as VRSlider
-	if source == RetroTV.Source.RGB_DE9:
-		return 1.0
-	if source == RetroTV.Source.COMPOSITE_1:
-		# COMP. and SEP. both show the VIDEO jack: a slide on either stays put.
-		return -1.0 if slide != null and slide.value < 0.75 else 0.0
+	match source:
+		RetroTV.Source.RGB_DE9:
+			return 1.0
+		RetroTV.Source.LUMA_CHROMA:
+			return 0.5
+		RetroTV.Source.COMPOSITE_1:
+			return 0.0
 	return -1.0
 
 
-## Composite 1 on VIDEO and AUDIO (the group's R tucked away), and the DE-9 RGB INPUT.
+## COMPOSITE on VIDEO and AUDIO (the group's R tucked away), the same jacks with CHROMA
+## as LUMA/CHROMA (VIDEO MODE says which they are: `shares`), and the DE-9 RGB INPUT.
 func input_layout() -> Array:
 	var poses := [_port_pose("VideoAnchor", PHONO_PROUD), _port_pose("AudioAnchor", PHONO_PROUD)]
 	poses.append(_tucked(poses[0]))
-	return [{"kind": "composite", "at": poses[0], "poses": poses},
+	return [{"kind": "composite", "at": poses[0], "poses": poses, "osd": "COMPOSITE"},
+		{"kind": "luma_chroma", "at": poses[0], "shares": SHARED_JACKS,
+			"poses": [poses[0], _port_pose("ChromaAnchor", PHONO_PROUD), poses[1], poses[2]]},
 		{"kind": "rgb_de9", "at": _port_pose("RGBIAnchor", 0.0)}]
 
 
@@ -193,13 +207,9 @@ func _build_stand_in(root: Node3D) -> void:
 	box(body, "WallRight", Vector3(hole_hi.x - 3, hole_lo.y, 150), Vector3(hole_hi.x, hole_hi.y, FRONT_Z - 1), wall)
 	# The AMIGA plate on the bezel's top left (ESTIMATED place and size).
 	box(body, "AmigaPlate", Vector3(-160, 300, FRONT_Z), Vector3(-100, 314, FRONT_Z + 0.8), mat(PLATE_WHITE, 0.4))
-	# The back: the black jack plate, CHROMA (drawn only), the male DE-9, the C14.
+	# The back: the black jack plate, the male DE-9, the C14. VIDEO, AUDIO and CHROMA are
+	# the set's own jacks.
 	box(body, "JackPlate", Vector3(-25, 6, BACK_Z - 0.8), Vector3(80, 60, BACK_Z), black)
-	var chroma: Vector3 = ANCHORS["ChromaAnchor"]
-	cylinder(body, "ChromaJack", Vector3(chroma.x, chroma.y, (BACK_Z + chroma.z) * 0.5), 4.2,
-		absf(chroma.z - BACK_Z), Vector3.BACK, metal)
-	cylinder(body, "ChromaInsulator", Vector3(chroma.x, chroma.y, chroma.z + 1.0), 2.2, 2.2, Vector3.BACK,
-		mat(Color8(184, 40, 36), 0.45))
 	dsub_male(body, "RgbInput", ANCHORS["RGBIAnchor"], 16.9, 30.8, BACK_Z - 0.8, metal, black)
 	for anchor_name: String in ANCHORS:
 		empty(root, anchor_name, ANCHORS[anchor_name])

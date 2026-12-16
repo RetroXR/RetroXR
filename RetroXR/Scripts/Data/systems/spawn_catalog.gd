@@ -347,10 +347,14 @@ const _PERIPHERALS: Dictionary = {
 	# Commodore's 1351 mouse (C1351Mouse), for a CONTROL PORT: it worked on the 64 and the 128.
 	"c64": [
 		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
+		# The 1084 came with the 64's LCA cable (its user's guide): the Monitor Cable's luma
+		# in CVBS, chroma in CHROMA, the rear slide at LCA (2026-12-16).
+		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
 	],
 	"commodore_c128": [
 		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
-		# The 1084S took the 128's composite on its CVBS and AUDIO jacks (the A/V Cable).
+		# The 1084S took the 128's composite on its CVBS and AUDIO jacks (the A/V Cable), or
+		# its luma and chroma on CVBS and CHROMA with the rear slide at LCA (the Monitor Cable).
 		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
 	],
 	# The Amiga's tank mice (AmigaMouse), one per machine's edition, for a CONTROL PORT;

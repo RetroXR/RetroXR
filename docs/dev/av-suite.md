@@ -1143,7 +1143,8 @@ and the same script wears the model when a mod sets `model_levels` and calls
   RGB INPUT) and `rgb_din6` (16, `Cbm1084RgbPort` `RgbDinIn`, the 1084's LIN. RGB, key down),
   both drawn as RGB. The 1080 is `[0, 15]` (VIDEO + AUDIO; its one AUDIO jack is the group's L,
   `AudioRIn` tucked away and disabled), the 1084S `[0, 10, 16]` (CVBS + AUDIO L/R, SCART, LIN.
-  RGB). TTL RGB and CHROMA are drawn only: nothing here sends digital RGB or a separated picture.
+  RGB). TTL RGB is drawn only: nothing here sends digital RGB. (CHROMA was drawn only too
+  until LUMA/CHROMA was wired on both, below; they are `[0, 15, 17]` and `[0, 10, 16, 17]` now.)
 - **The computer's RGB OUT is an `AmigaRgbPort`** (`AmigaRgbOut`, a DB-23 male, connector
   `amiga_rgb_plug`), built by `SystemAvPorts.build_rgb_out()` where the model's `rgb_out_jack()`
   says (the A500 and A1000 at their `RGBAnchor`). **It shares its socket with the A520**: the
@@ -1159,7 +1160,8 @@ and the same script wears the model when a mod sets `model_levels` and calls
   it work only past its reach angle), the knobs (VOLUME is the set's volume, BRIGHTNESS its
   brightness, the rest turn only), and the INPUT slide, which and the set's source follow each
   other (1084S CVBS/RGB: RGB is LIN. RGB, or SCART when only it is filled; 1080 VIDEO MODE: its
-  last third is RGB). The 1084S's LCA slide and the 1080's RGB MODE move and route nothing.
+  last third is RGB). The 1080's RGB MODE moves and routes nothing; the 1084S's CVBS / LCA
+  slide and the 1080's SEP. pick LUMA/CHROMA since 2026-12-16 (below).
 - **Power**: the 1080 takes a C13 kettle lead in a C14 at its `ACAnchor` (`RetroTV.is_monitor`),
   the 1084S has its own cord out of its `CordExit`.
 - `amiga_tests monitors/`, `av_tests display/the Commodore monitors' ...`, `power_tests tv/`,
@@ -1241,5 +1243,66 @@ box re-keyed to `c64_av_plug` (the lead and the set are the subject). Mutation-c
 the same-host check, the cord map, `link_cords`, Y-as-picture on a composite jack, and DOTS each
 fail their cases. `DevTools/av/c1702_svideo_probe` (windowed, real VICE and mupen64plus_next, one
 leg a process: `lca luma composite adapter svset front`) writes the glass, the OSD and the rear.
-Headset feel, the Quest and a real two-peer session OWED; the 1084S's and 1080's CHROMA stay
-drawn only (their manuals unchecked).
+Headset feel, the Quest and a real two-peer session OWED. The 1084S's and 1080's CHROMA are
+wired since (next section).
+
+### The 1084S's and 1080's LUMA/CHROMA: one phono, two inputs (2026-12-16)
+
+**What the manuals say** (scans in RetroXR-models `commodore/amiga/monitor-1084s/references/cache/docs/`
+and `commodore/c128/monitor-1902/references/cache/docs/`):
+- **1084** user's guide ("Commodore Color Monitor ... MODEL 1084", 3138 105 22163; the mono 1084,
+  the 1084S's cabinet and rear): rear item 1, "NTSC LCA Switch for separate Luma-Chroma Audio (LCA)
+  8 pin DIN cable or for composite video (NTSC) signals 5 pin DIN cable"; item 2, the CVBS phono,
+  "NTSC (Composite video Signal) or Luminance (Luma-Chroma Audio) Input"; "make sure that the
+  NTSC/Luma-Chroma Audio Switch is in Luma-Chroma Audio position when utilizing the monitor in
+  separated (Luma-Chroma Audio) video output"; the C64's 8-pin LCA cable came in the box. The
+  front button picks RGB or the phonos. One AUDIO phono on the 1084; the 1084S has AUDIO L / R.
+- **1084S-P service manual** (PN-314890-01, July 1988, the Philips NAP 6523 chassis): its schematics
+  have CVBS, AUDIO, TTL and LIN. RGB and NO LCA path or CHROMA jack (its leftmost rear switch is
+  COMB DEFEAT), so it cannot say what composite or luma alone does at LCA.
+- **Amiga 1080** instruction manual (1985) and **1080A service manual** (PN 314041-02, 1986):
+  "Video Mode Switch (Comp./Sep./RGB)", rear "Audio/Video/Chroma IN"; the manual's RGB mode takes
+  the DE-9 RGB INPUT with sound still on the one AUDIO phono. The **1902 user's guide** (315048-01,
+  the same Fujitsu cabinet and jacks) says it in words: the yellow into VIDEO, the red into CHROMA,
+  the white into AUDIO, "Set the VIDEO MODE SWITCH to SEP (for separated luma and chroma)". The
+  1080A schematic routes VIDEO and CHROMA through a TC4053 switch (S201 COMP-SEP-RGB) into the
+  TA7644 decoder; no switched 3.58 MHz trap could be read off the scan.
+- **Neither set's papers say what composite or luma alone shows in LCA / SEP.** The game draws it as
+  the 1702's service manual settled for that set (`TvSignal.luma_chroma`: luma alone black and
+  white, composite in LUMA black and white with DOTS). An ESTIMATE on these two.
+
+**The design: both inputs declared, sharing the jack** (a layout entry's `shares`, `TvPanel`
+`_shared` / `select_shared`), not one input whose kind changes with the switch:
+- The phono IS one jack. A kind is its sockets, so the input has to be two inputs (OSD COMPOSITE
+  or LUMA/CHROMA, the 1702's `luma_chroma` kind, `TvSignal.luma_chroma`) on one socket; swapping
+  an input's kind under a seated plug would mean rebuilding sockets or renumbering an input.
+- The socket keeps its first input's name (`CompositePort`, `AudioLIn`, `AudioRIn`), pose and
+  channel, so **no save changes**: Composite stays input 0, a lead in CVBS is where it was, and
+  the only new socket is `ChromaIn`. No migration (`av_tests ychroma/` loads a room saved before).
+- `luma_chroma`'s entry says `"shares": {"LumaIn": "CompositePort", "AudioLInY": "AudioLIn",
+  "AudioRInY": "AudioRIn"}`; the panel builds only CHROMA and files the shared ports under both.
+  `input_of_port` of a shared port is the LIVE sharer, which `RetroTV.set_source` sets
+  (`select_shared`, then `refile_sources`), so what is cabled to the jack is filed, drawn and heard
+  on the input the switch says; `chroma_jack_beside` finds CHROMA only through that input, so at
+  CVBS / COMP. the Monitor Cable's luma is composite black and white (CHROMA unread). A captive
+  lead in a shared picture socket moves with the live input (untested: no console with a captive
+  phono lead is cabled to these in a suite). The socket's signals are connected once (`tv.gd`).
+- **The switches** (`CommodoreMonitorShell._follow_source`): 1084S front CVBS / RGB at CVBS shows
+  COMPOSITE or LUMA/CHROMA by the rear CVBS / LCA (`_on_rear_slide`; with the front at RGB the rear
+  moves and nothing shows until the front comes back), and SOURCE to either moves both slides. 1080
+  VIDEO MODE COMP. (0) COMPOSITE, SEP. (0.5) LUMA/CHROMA, RGB (1) the RGB INPUT, and back. OSD:
+  "COMPOSITE" (the layout's `osd`) and "LUMA/CHROMA".
+- Sound: the same AUDIO L / R (1084S) or the one AUDIO (1080, its R tucked) in either mode.
+- The stand-ins no longer draw CHROMA; the set's own phono is it. The mods (`xenu.c1084s`,
+  `xenu.a1080` 0.1.0) declare no jacks (their scene is the game's script with `model_levels`), so
+  their `ChromaAnchor` seats the live jack unchanged and they were not bumped; their mod.io
+  descriptions still say CHROMA is "there to look at".
+- The Monitor Cable and both Y/C adapters work into them unchanged; the 1084S is on the C64 card too
+  (it came with the 64's LCA cable), beside the cable `BETTER_LEADS` already offers.
+
+`av_tests ychroma/` (4 cases: the 1084S's LCA slide both ways and SOURCE moving it, composite at
+CVBS and at LCA, the 1080's three VIDEO MODE positions, a save at LCA and a room saved before),
+mutation-checked (a shared port filed on its first input, CHROMA looked up in the first group, the
+rear slide not following: each fails); `amiga_tests monitors/`. `DevTools/av/c1702_svideo_probe
+-- --set=cbm_1084s|cbm_1080 --leg=lca|luma|composite|cvbs|front|flip` (windowed, real VICE).
+Headset, Quest, a real two-peer session OWED.

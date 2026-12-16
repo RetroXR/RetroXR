@@ -23,7 +23,9 @@
 ##   VOLUME,        VRKnobs: the set's volume and the options panel's brightness; the
 ##   BRIGHT(NESS)   rest turn and keep their place
 ##   the slides     VRSliders; the INPUT slide picks the set's source (the subclass says
-##                  which position is which input), the rest only move
+##                  which position is which input; a second one that decides it, the
+##                  1084S's rear CVBS / LCA, follows through _follow_source), the rest
+##                  only move
 ## The collision is the subclass's boxes in the GLB frame, kept clear of the front well
 ## and the rear jacks (a box over a control hides it from the laser).
 class_name CommodoreMonitorShell
@@ -125,6 +127,12 @@ func _slide_for_source(_source: int) -> float:
 ## The INPUT slide's part name, or "".
 func _input_slide() -> String:
 	return ""
+
+
+## The set's source moved: any other slide that says which input it is follows it (a
+## 1084S's rear CVBS / LCA). The INPUT slide has already.
+func _follow_source(_source: int) -> void:
+	pass
 
 
 ## How far POWER goes in (m), and where the door stands open (degrees about its pivot's X).
@@ -536,6 +544,7 @@ func _sync_input_slide() -> void:
 	var want := _slide_for_source(source)
 	if want >= 0.0 and not is_equal_approx(slide.value, want):
 		slide.set_value_no_signal(want)
+	_follow_source(source)
 
 
 ## The knobs and the slides behind the door answer a hand only with it open.

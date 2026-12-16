@@ -302,7 +302,11 @@ static func _fix(jack: Dictionary) -> Transform3D:
 # (a modeled cabinet with a marker per socket), which wins over at + step, and `osd`,
 # optionally, what SOURCE and the menu call the input on this set (a 1702's one composite
 # input is plain "COMPOSITE"; an older build ignores the key). SOURCE meets the inputs in
-# id order.
+# id order. `shares`, optionally, {this kind's jack name: a socket an EARLIER entry built}:
+# one physical jack that is two inputs' (a Commodore 1084S's CVBS phono is Composite's
+# VIDEO and, at LCA, LUMA/CHROMA's LUMA; the 1080's VIDEO the same at SEP.). The socket
+# keeps its first input's name, pose and channel, and feeds whichever of the two the set
+# shows (TvPanel.select_shared), so saves and leads in it are untouched.
 # A kind's instances are numbered in the order the layout lists them.
 
 const _RX := Basis(Vector3(1, 0, 0), PI)     # a phono jack's frame: authored upside down

@@ -35,6 +35,17 @@ const AV_ROW_PITCH := 0.018
 ## The inputs built, id -> {kind, n, ports}; see build_inputs.
 var _inputs: Dictionary = {}
 
+## Sockets two inputs share (a layout's `shares`, 2026-12-16): port -> the ids whose jack
+## it is, the one that built it first. A Commodore 1084S's CVBS phono is Composite's VIDEO
+## and, with its rear slide at LCA, LUMA/CHROMA's LUMA: one jack, two inputs, and which
+## of them it feeds is a switch on the set.
+var _shared: Dictionary = {}
+
+## Which of the sharing inputs a shared socket feeds now: first sharer's id -> live id.
+## The set's source picks it whenever it is one of them (select_shared), so a lead in
+## the jack is filed, drawn and heard on the input the set's switch says.
+var _live_shared: Dictionary = {}
+
 ## Centre-to-centre between one input group and the next. Wider than the printed
 ## legend plate, so the four plates stand clear of each other: they are coplanar by
 ## design, one standoff for all of them, so any overlap z-fights. A composite plate
@@ -135,6 +146,8 @@ func collect_outputs() -> void:
 ## entry's `at`, and filed under the input's id. Called once, after the shell is worn.
 func build_inputs(layout: Array) -> void:
 	_inputs = {}
+	_shared = {}
+	_live_shared = {}
 	var counts := {}
 	var top: int = RetroTV.Source.SCART
 	for entry: Dictionary in layout:
@@ -148,8 +161,9 @@ func build_inputs(layout: Array) -> void:
 		var step: Vector3 = entry.get("step", TvInputKinds.STEP)
 		var poses: Array = entry.get("poses", [])
 		var with: Array = entry.get("with", [])
+		var shares: Dictionary = entry.get("shares", {})
 		_inputs[id] = {"kind": kind, "n": n, "extent": entry.get("extent"), "osd": str(entry.get("osd", "")),
-			"ports": _build_group(kind, n, entry["at"], step, poses, with)}
+			"ports": _build_group(kind, n, entry["at"], step, poses, with, shares, id)}
 		top = maxi(top, id)
 	_av_ports = []
 	_connected_systems = []
@@ -165,8 +179,11 @@ func build_inputs(layout: Array) -> void:
 
 
 ## One input's jacks, in its kind's order (the picture, then L and R, then the rest).
+## `shares` maps a jack's own name to a socket an input declared EARLIER already built
+## (a Commodore 1084S's CVBS is its LUMA at LCA): that socket is this input's jack too,
+## left where the first input stood it, and filed under both (_shared).
 func _build_group(kind: String, n: int, at: Transform3D, step: Vector3, poses: Array,
-		with: Array) -> Array[RcaPort]:
+		with: Array, shares: Dictionary = {}, id := -1) -> Array[RcaPort]:
 	var jacks: Array = TvInputKinds.KINDS[kind]["jacks"]
 	var order: Array = TvInputKinds.KINDS[kind]["panel"]
 	var out: Array[RcaPort] = []
@@ -175,6 +192,27 @@ func _build_group(kind: String, n: int, at: Transform3D, step: Vector3, poses: A
 		if jack.has("option") and not with.has(jack["option"]):
 			continue          # an optional jack this layout did not ask for
 		var node_name := TvInputKinds.node_name(jack, n)
+		var shared_name := str(shares.get(node_name, ""))
+		if not shared_name.is_empty():
+			var owned := _tv.get_node_or_null(shared_name) as RcaPort
+			var first := -1
+			for built: int in _inputs:
+				if built != id and (_inputs[built]["ports"] as Array).has(owned):
+					first = built
+					break
+			if first < 0:
+				push_warning("[RetroTV] %s: %s shares %s, which no earlier input built; its own instead"
+					% [_tv.name, node_name, shared_name])
+			else:
+				var sharers: Array = _shared.get(owned, [first])
+				if not sharers.has(id):
+					sharers.append(id)
+				_shared[owned] = sharers
+				if not _live_shared.has(sharers[0]):
+					_live_shared[sharers[0]] = sharers[0]
+				print("[TV] %s: %s is %s's %s too" % [_tv.name, shared_name, TvInputKinds.osd_name(id), node_name])
+				out.append(owned)
+				continue
 		var port := _tv.get_node_or_null(node_name) as RcaPort
 		if port == null:
 			var scene := load(str(jack["scene"])) as PackedScene
@@ -230,6 +268,50 @@ func moved_socket(socket_name: String) -> String:
 	if not MOVED_SOCKETS.has(socket_name) or moved_input(RetroTV.Source.COMPOSITE_2) == RetroTV.Source.COMPOSITE_2:
 		return ""
 	return str(MOVED_SOCKETS[socket_name])
+
+
+## The inputs that share `port` (first the one that built it), or [] for a socket of one.
+func shared_inputs(port: RcaPort) -> Array:
+	return _shared.get(port, []) as Array
+
+
+## The input a socket of one input feeds, or the input a shared socket feeds now.
+func _live_of(port: RcaPort, fallback: int) -> int:
+	if port == null or not _shared.has(port):
+		return fallback
+	return int(_live_shared.get((_shared[port] as Array)[0], fallback))
+
+
+## The set is showing `source`: where that is one of the inputs sharing sockets, those
+## sockets feed it from now on, and what is cabled to them is filed there (a 1084S's
+## rear slide at LCA, its front at CVBS: the lead in CVBS is LUMA/CHROMA's). A captive
+## lead seated in a shared picture socket moves with it. Nothing moves for any other
+## source: the slide is where it was, and so is the jack's mode.
+func select_shared(source: int) -> void:
+	for first: int in _live_shared.keys():
+		var live := int(_live_shared[first])
+		if source == live:
+			continue
+		var sharers: Array = []
+		for port: RcaPort in _shared:
+			if int((_shared[port] as Array)[0]) == first:
+				for id: int in _shared[port]:
+					if not sharers.has(id):
+						sharers.append(id)
+		if not sharers.has(source):
+			continue
+		_live_shared[first] = source
+		print("[TV] %s: the jacks %s shares feed %s now (were %s)" % [_tv.name, osd_name(first),
+			osd_name(source), osd_name(live)])
+		if video_port(live) != null and video_port(live) == video_port(source) \
+				and live < _snapped_plugs.size() and source < _snapped_plugs.size() \
+				and is_instance_valid(_snapped_plugs[live]):
+			print("[TV] %s: the captive lead in it moves with it" % _tv.name)
+			_snapped_plugs[source] = _snapped_plugs[live]
+			_connected_systems[source] = _connected_systems[live]
+			_snapped_plugs[live] = null
+			_connected_systems[live] = null
+		refile_sources()
 
 
 ## The ids of every input this set has, in SOURCE's order.
@@ -598,13 +680,15 @@ func _input_holding_or(plug: Node3D, fallback: int) -> int:
 	for id: int in input_ids():
 		var port := video_port(id)
 		if port != null and port.picked_up_object == plug:
-			return id
+			return _live_of(port, id)
 	return fallback
 
 
 ## Called when a cable plug snaps into one of the video sockets. `input` is bound
 ## per socket at connect time, so the handler knows which one without asking.
 func on_plug_snapped(plug: Node3D, input: int) -> void:
+	# A socket two inputs share is connected once, under the first: it feeds the live one.
+	input = _live_of(video_port(input), input)
 	# Hand the incoming host a clean screen so the C++ video handler doesn't
 	# capture our CRT wrapper as the "original" material to restore later.
 	_tv.display().drop_sampled()
@@ -814,6 +898,9 @@ func input_of_port(port: RcaPort) -> int:
 	for depth in 3:          # a block in a block is nothing real; bounded anyway
 		if port == null:
 			return -1
+		# A socket two inputs share feeds the one the set's switch says (select_shared).
+		if _shared.has(port):
+			return _live_of(port, -1)
 		for i in _av_ports.size():
 			if (_av_ports[i] as Array).has(port):
 				return i
@@ -840,10 +927,11 @@ func chroma_jack_beside(y: RcaPort) -> RcaPort:
 	if y == null:
 		return null
 	var group: Array = []
-	for ports: Array in _av_ports:
-		if ports.has(y):
-			group = ports
-			break
+	# Through input_of_port, so a shared jack (a 1084S's CVBS) finds CHROMA only while
+	# it is LUMA/CHROMA's LUMA, and none while it is plain composite's VIDEO.
+	var input := input_of_port(y)
+	if input >= 0 and (_av_ports[input] as Array).has(y):
+		group = _av_ports[input]
 	if group.is_empty() and y.has_method("host_socket") and y.get_parent() != null:
 		group = y.get_parent().get_children()
 	for port: Variant in group:
@@ -854,6 +942,7 @@ func chroma_jack_beside(y: RcaPort) -> RcaPort:
 
 ## Called when a cable plug leaves one of the video sockets.
 func on_plug_released(input: int) -> void:
+	input = _live_of(video_port(input), input)
 	# Unwrap before the host tears down so it restores over its own material,
 	# not our CRT wrapper.
 	_tv.display().drop_sampled()
