@@ -274,10 +274,11 @@ func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	spawn_menu.spawn_view().spawn_stack_requested.connect(_on_spawn_stack_requested)
 	# A tile's picture of a spawnable is of the thing this builds.
 	spawn_menu.spawn_view().set_token_builder(build_for_picture)
-	# A R.O.B. set's tile says when it will go onto a robot standing near (RobSets.spawn's test).
-	spawn_menu.spawn_view().set_rob_near(func() -> bool:
+	# A R.O.B. set's tile says when it will go onto a robot standing near (RobSets.spawn's
+	# test), and only while that robot has room for the whole set (RobSets.fits_on).
+	spawn_menu.spawn_view().set_rob_near(func(token: String) -> bool:
 		return is_inside_tree() and get_tree().current_scene != null \
-			and RobSets.nearest_rob(get_tree().current_scene, spawn_spot(global_transform, false)) != null)
+			and RobSets.fits_on(token, RobSets.nearest_rob(get_tree().current_scene, spawn_spot(global_transform, false))))
 	spawn_menu.close_requested.connect(_hide_menu)
 	spawn_menu.spawn_cartridge_requested.connect(_on_spawn_cartridge_requested)
 	spawn_menu.spawn_view().spawn_manual_requested.connect(_on_spawn_manual_requested)

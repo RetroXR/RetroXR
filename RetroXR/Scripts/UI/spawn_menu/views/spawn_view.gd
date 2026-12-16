@@ -4309,8 +4309,9 @@ func _until_tiled() -> void:
 
 
 ## The baker is told how a spawn token is built (the 3D controller's own code).
-## Whether a R.O.B. stands near enough to the spot the menu spawns at that a set
-## pressed now goes onto it (RobSets.spawn); the controller's, which knows the spot.
+## Whether the set `token` pressed now goes onto a R.O.B.: one stands near enough to
+## the spot the menu spawns at (RobSets.spawn) with its slots and hands free for it
+## (RobSets.fits_on). The controller's, which knows the spot. (token: String) -> bool.
 var _rob_near: Callable
 
 
@@ -4325,7 +4326,7 @@ const ROB_SET_TOKENS: Array[String] = ["rob_gyro_set", "rob_block_set", "rob_gyr
 ## The green line a row's tile carries, or "" (asked as the page is built, and
 ## again for a R.O.B. set's row while the menu is out: _refresh_good_notes).
 func _good_note(token: String) -> String:
-	if ROB_SET_TOKENS.has(token) and _rob_near.is_valid() and bool(_rob_near.call()):
+	if ROB_SET_TOKENS.has(token) and _rob_near.is_valid() and bool(_rob_near.call(token)):
 		return "Goes onto the R.O.B."
 	return ""
 
@@ -4371,7 +4372,7 @@ func _set_good_note(btn: Button, good: String, as_tiles: bool) -> void:
 	if good != was:
 		var token := str(btn.get_meta(META_SPAWN_TOKEN, btn.name))
 		if good.is_empty():
-			print("[SpawnMenu] %s: no R.O.B. near the spawn spot now; the tile's green line is off" % token)
+			print("[SpawnMenu] %s: no R.O.B. near the spawn spot with room for the set; the tile's green line is off" % token)
 		else:
 			print("[SpawnMenu] %s: a R.O.B. is near the spawn spot; the tile says the set goes onto it" % token)
 

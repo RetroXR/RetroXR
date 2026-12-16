@@ -215,7 +215,9 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   pictures the whole set laid out round a robot (`RobSets.picture_piece`), a piece's the piece. A picture request gets one piece.
   **The green "Goes onto the R.O.B." on a set's tile is asked again every 0.5 s while the menu is out**
   (`SpawnMenuSpawnView._refresh_good_notes`; such a row carries its label hidden): asked only when the page was
-  built, it never lit for a robot spawned after, since the menu keeps its pages (2026-12-16).
+  built, it never lit for a robot spawned after, since the menu keeps its pages (2026-12-16). And it says so only
+  while the set would go on WHOLE (`RobSets.fits_on`: all five slots and both hands free; both sets use every
+  slot, so with a set already on, a new one is laid out beside it and the line is off). `rob_tests fits/`.
 - **A robot being deleted is gone to its pieces at once** (`Vanish.is_vanishing(host)` in `RobPiece._physics_process`):
   a deleted object shrinks to 0.001 and sinks 0.44 m through the floor for 0.3 s before it leaves the tree, and the
   keyed pieces followed it, the gyro tray's pad with them. They were set loose UNDER the floor, the pad's cord

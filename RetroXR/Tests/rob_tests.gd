@@ -26,6 +26,8 @@
 ##   trash/  the robot deleted (Vanish: it shrinks and sinks 0.3 s first) sets its pieces
 ##           loose where they stand and the pad in the tray stays; the tray deleted
 ##           lets its pad go at once (both were dragged through the floor)
+##   fits/   the menu's "Goes onto the R.O.B." asks RobSets.fits_on: a bare robot takes
+##           either set; one wearing a set, a piece in any slot or a hand, takes neither
 ##   save/   the robot and every piece are written, validate and come back where they
 ##           were (a gyro in its cup, the hands on, the pad in the tray, the motors)
 ##   spawn/  the NES and Famicom cards offer the robot and the sets; each type builds
@@ -75,7 +77,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio", "trash"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio", "trash", "fits"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -1809,3 +1811,42 @@ func _group_trash() -> void:
 	_ok(lone.standing_pad() == null and not pad2.freeze and pad2.global_position.y > pad2_y - 0.15,
 		"trash/the tray deleted with a pad in it lets the pad go at once (it was dragged down with the tray)",
 		"standing %s, frozen %s, pad %+.0f mm" % [lone.standing_pad() != null, pad2.freeze, (pad2.global_position.y - pad2_y) * 1000.0])
+
+
+func _group_fits() -> void:
+	_floor()
+	var rob := _robot()
+	await _wait(2)
+	_ok(RobSets.fits_on("rob_gyro_set", rob) and RobSets.fits_on("rob_block_set_hvc", rob),
+		"fits/a bare robot takes either set")
+	_ok(not RobSets.fits_on("rob_gyro_set", null) and not RobSets.fits_on("nes_controller", rob),
+		"fits/no robot, or a token that is no set: no")
+	var placed := RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	for p: RobPiece in placed:
+		_spawned.append(p)
+	await _wait(4)
+	_ok(not RobSets.fits_on("rob_gyro_set", rob) and not RobSets.fits_on("rob_block_set", rob),
+		"fits/a robot wearing the Gyro Set takes neither set (the tile said it would and the set was laid out beside it)")
+	# What the set would have done, to hold the rule to spawn's: a second one keys nothing.
+	var second := RobSets.spawn("rob_block_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
+	var keyed := 0
+	for p: RobPiece in second:
+		_spawned.append(p)
+		if p.mode == RobPiece.KEYED or p.mode == RobPiece.ON_HAND:
+			keyed += 1
+	_ok(keyed == 0, "fits/and indeed a Block Set spawned then goes on in no part", "%d pieces went on" % keyed)
+	# Each piece alone is enough to say no: set every one loose but one.
+	for keep: RobPiece in placed:
+		if not (keep is RobGyroSpinner or keep is RobHandAttachment):
+			continue
+		for p: RobPiece in placed:
+			if p.mode != RobPiece.FREE:
+				p._set_free(true)
+		await _wait(2)
+		_ok(RobSets.fits_on("rob_gyro_set", rob), "fits/everything set loose: it fits again (%s next)" % keep.name)
+		if keep is RobGyroSpinner:
+			keep.key_into(rob, 1)
+		else:
+			(keep as RobHandAttachment).attach_to(rob)
+		await _wait(2)
+		_ok(not RobSets.fits_on("rob_gyro_set", rob), "fits/%s alone on the robot: no" % keep.name)

@@ -447,7 +447,7 @@ func _shoot_system() -> void:
 			tabs.current_tab = i
 	await _settle(20)
 	if _rob_near:
-		view.call("set_rob_near", func() -> bool: return true)
+		view.call("set_rob_near", func(_token: String) -> bool: return true)
 	view._systems_browser.open_system(_system)
 	await _settle(40)
 	if _pictures:

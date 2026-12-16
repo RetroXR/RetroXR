@@ -211,6 +211,19 @@ static func spawn(token: String, room: Node, at: Transform3D) -> Array[RobPiece]
 	return out
 
 
+## Whether `token`'s set would go onto `rob` whole (spawn keys a piece only into a
+## free slot and fits a hand only where none is): both sets use all five slots, so
+## one piece already keyed in, or a hand already on, and the set is laid out beside
+## it instead (in part). What the menu's green line asks (SpawnMenuSpawnView).
+static func fits_on(token: String, rob: NesRob) -> bool:
+	if rob == null or not is_set(token):
+		return false
+	var taker := RobPiece.slot_taker(rob, [1, 2, 3, 4, 5], null)
+	if taker != null:
+		return false
+	return rob.hand_on("l") == null and rob.hand_on("r") == null
+
+
 static func nearest_rob(room: Node, at: Vector3) -> NesRob:
 	var best: NesRob = null
 	var best_d := NEAR

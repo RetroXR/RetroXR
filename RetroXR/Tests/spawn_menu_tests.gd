@@ -136,17 +136,17 @@ func _group_cards() -> void:
 		_ok(SpawnMenuSpawnView.NOT_SYSTEM_TILES.has(fid), "cards/%s has no system tile" % fid)
 	# A R.O.B. set's tile says so when it will go onto the R.O.B. near the spawn point.
 	var view := SpawnMenuSpawnView.new()
-	view.set_rob_near(func() -> bool: return true)
+	view.set_rob_near(func(_t: String) -> bool: return true)
 	_ok(not view._good_note("rob_gyro_set").is_empty() and not view._good_note("rob_block_set").is_empty(),
 		"cards/a R.O.B. near: the Gyro and Block Set tiles say they go onto it")
 	_ok(view._good_note("nes_controller").is_empty(), "cards/and no other tile does")
-	view.set_rob_near(func() -> bool: return false)
+	view.set_rob_near(func(_t: String) -> bool: return false)
 	_ok(view._good_note("rob_gyro_set").is_empty(), "cards/no R.O.B. near: no note")
 	# Asked again after the page was built (the menu keeps its pages: a robot spawned
 	# after it never lit the tile). A tile row carries its label hidden, and the
 	# refresh shows and hides it; a list row's text gains and loses the line.
 	var near := [false]
-	view.set_rob_near(func() -> bool: return near[0])
+	view.set_rob_near(func(_t: String) -> bool: return near[0])
 	var tile := Button.new()
 	tile.set_meta(SpawnMenuSpawnView.META_SPAWN_TOKEN, "rob_gyro_set")
 	tile.set_meta(SpawnMenuSpawnView.META_TILE_GOOD_CAN, true)
