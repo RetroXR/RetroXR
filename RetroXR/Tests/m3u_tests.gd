@@ -410,6 +410,13 @@ func _lineup_cases() -> void:
 	alternate.url = url + "?profile=mobile"
 	lineup._on_playlist_ready(path, [playlist, alternate], {})
 	_eq(lineup.channels.size(), 2, "lineup/distinct URLs survive even with the same name")
+	# Same number and name from IPTV and Jellyfin (Jellyfin fed by that playlist): one row, IPTV's.
+	lineup._on_playlist_ready(path, [{"url": "http://p/1019", "source": "m3u", "number": "1019", "name": "Comedy Central"}], {})
+	lineup._live_rows = [{"source": "jellyfin", "url": "jellyfin://live/X", "number": "1019", "name": "comedy central "},
+		{"source": "jellyfin", "url": "jellyfin://live/Y", "number": "1020", "name": "Comedy Central"}]
+	lineup._rebuild_channels()
+	_eq(lineup.channels.size(), 2, "lineup/Jellyfin row with the same number and name is dropped, others stay")
+	_eq(lineup.channels[0].source, "m3u", "lineup/and the playlist's copy is the one kept")
 
 	# A Jellyfin request that fails keeps the rows the server last listed: a timeout is
 	# not "no Live TV", and a set tuned to one of them must not be knocked off it.

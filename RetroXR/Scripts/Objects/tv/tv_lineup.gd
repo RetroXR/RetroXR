@@ -299,8 +299,19 @@ func _rebuild_channels() -> void:
 	_merge_rows(_tuner_rows, seen)
 	for rows: Array in _playlist_rows.values():
 		_merge_rows(rows, seen)
-	_merge_rows(_live_rows, seen)
+	# Jellyfin Live TV is often fed by the very playlist/tuner already listed, under another URL
+	# (jellyfin://live/<id>): same number AND same name from another source is the same station.
+	var named := {}
+	for row: Dictionary in channels:
+		named[_station_key(row)] = true
+	_merge_rows(_live_rows.filter(func(row: Variant) -> bool:
+		return not (row is Dictionary and named.has(_station_key(row)))), seen)
 	_sort_channels()
+
+
+static func _station_key(row: Dictionary) -> String:
+	return "%s|%s" % [str(row.get("number", "")).strip_edges(),
+		str(row.get("name", "")).strip_edges().to_lower()]
 
 
 func _merge_rows(rows: Array, seen: Dictionary) -> void:
