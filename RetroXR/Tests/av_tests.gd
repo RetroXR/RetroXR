@@ -156,6 +156,8 @@ func _run() -> void:
 		["routing/picture into an audio socket is not a picture", _r_video_into_audio],
 		["routing/pulling the picture cord leaves the sound", _r_pull_picture],
 		["routing/picture and sound on different inputs: picture wins", _r_video_wins],
+		["routing/sound in first, the picture on another input after: the picture's input", _r_refile_on_move],
+		["routing/a second machine's sound cannot take the input a first one's picture is on", _r_sound_cannot_evict],
 		["routing/a machine on VGA is filed on the VGA input", _r_vga],
 		["routing/a Wii U on HDMI is filed on the HDMI input, sound and all", _r_hdmi],
 		["display/HDMI is on the stock set and off a shell without its seat", _d_hdmi_cabinets],
@@ -579,6 +581,57 @@ func _r_video_wins() -> void:
 	await _lead([[0, outs[0], two[0]]])
 	await _lead([[1, outs[1], three[1]], [2, outs[2], three[2]]])
 	_check_eq(_which_input(tv, deck), RetroTV.Source.COMPOSITE_2, "the picture decides")
+
+
+## The order of _r_video_wins reversed, cord by cord. A source tells a set only when it
+## ARRIVES (the decks' _apply_av_feed, SystemAvPorts.apply_feed), so the set filed it
+## on the input its sound reached first and never looked again: the picture's input
+## showed blue and the sound's showed nothing. The Commodore 1702 report, 2026-12-16
+## ("When I plugged in 2 things, the display completely broke"; TvPanel.refile_sources).
+func _r_refile_on_move() -> void:
+	var tv := _tv()
+	var deck := _deck()
+	await _wait(30)
+	var one := _input_ports(tv, RetroTV.Source.COMPOSITE_1)
+	var two := _input_ports(tv, RetroTV.Source.COMPOSITE_2)
+	var outs := _out_ports(deck)
+	await _lead([[1, outs[1], two[1]]])
+	_check_eq(_which_input(tv, deck), RetroTV.Source.COMPOSITE_2, "sound alone: on Composite 2")
+	var picture := await _lead([[0, outs[0], one[0]]])
+	_check_eq(_which_input(tv, deck), RetroTV.Source.COMPOSITE_1,
+		"its picture lands on Composite 1, and the set files it there")
+	_ok(tv.panel().host_on(RetroTV.Source.COMPOSITE_2) == null,
+		"and Composite 2 no longer claims it")
+	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	await _wait(4)
+	_ok(tv.panel().selected_system() == deck, "Composite 1 selected is the deck")
+	# And back: the picture pulled, its sound is still on Composite 2.
+	await _unplug(picture.get_node("PlugB0") as RcaPlug)
+	_check_eq(_which_input(tv, deck), RetroTV.Source.COMPOSITE_2,
+		"the picture pulled, the sound files it on Composite 2 again")
+
+
+## Two machines, one input: the first's picture is on Composite 1, the second's sound
+## goes into Composite 1's AUDIO and its picture into Composite 2. The set holds one
+## host an input, and the last to announce used to take it, so Composite 1 showed the
+## SECOND machine (whose picture is on Composite 2), Composite 2 showed nothing and the
+## first was on no input at all.
+func _r_sound_cannot_evict() -> void:
+	var tv := _tv()
+	var first := _deck()
+	var second := _deck()
+	await _wait(30)
+	var one := _input_ports(tv, RetroTV.Source.COMPOSITE_1)
+	var two := _input_ports(tv, RetroTV.Source.COMPOSITE_2)
+	await _lead([[0, _out_ports(first)[0], one[0]]])
+	_check_eq(_which_input(tv, first), RetroTV.Source.COMPOSITE_1, "the first on Composite 1")
+	await _lead([[1, _out_ports(second)[1], one[1]]])
+	_check_eq(_which_input(tv, first), RetroTV.Source.COMPOSITE_1,
+		"the second's sound in Composite 1's AUDIO leaves the first there")
+	await _lead([[0, _out_ports(second)[0], two[0]]])
+	_check_eq(_which_input(tv, first), RetroTV.Source.COMPOSITE_1, "the first stays on Composite 1")
+	_check_eq(_which_input(tv, second), RetroTV.Source.COMPOSITE_2,
+		"the second is filed where its picture is")
 
 
 ## The OSD's five nodes are @onready, so they exist only once the set is in the

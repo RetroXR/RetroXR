@@ -750,6 +750,33 @@ seats the set's lead first (the control: no Genesis on the set), then the Video 
 Cable, and pulls and re-seats each; `an unpowered 32X passes nothing`. Mutation-checked:
 no splice fails 8 checks, a 32X that tells nobody 4, a 32X that always passes 2.
 
+### A machine is filed again when its cords move between inputs (2026-12-16)
+
+A set holds ONE host an input (`TvPanel._connected_systems`), and a source tells its sinks
+only when one ARRIVES or LEAVES (`SystemAvPorts.apply_feed`, the decks' `_apply_av_feed`, a
+mod's box). So a machine whose cords moved between two inputs of the SAME set was never told
+again and stayed on the input it reached first, and the last source to announce took an
+input whatever it brought there. A player's Commodore 1702 report ("When I plugged in 2
+things, the display completely broke", v0.18.0; every set, not the 1702's code):
+
+- a C64's white plug in the rear AUDIO, then its yellow in the front VIDEO: FRONT showed
+  blue, REAR nothing, until every plug was pulled;
+- a C64's yellow in the front VIDEO, then a VIC-20's white in the front AUDIO and its
+  yellow in LUMA: FRONT showed the VIC-20, REAR nothing, and the C64 was on no input.
+
+**`TvPanel.refile_sources()`** files every source announced to the set (`_found`, added in
+`source_found`, dropped in `source_lost`) on the input its cords reach NOW, off the graph
+(`_reach`: input, and whether a PICTURE reaches it), on every topology change of the set
+and after each found/lost. One host an input: a picture beats sound only, otherwise the
+host already there keeps it. A captive lead's host (`on_plug_snapped`) keeps its input.
+Each move logs `[TV] <set>: COMPOSITE 1 <none> -> C64`.
+
+`av_tests` `routing/sound in first, the picture on another input after` and `routing/a
+second machine's sound cannot take the input a first one's picture is on` (a VCR; both
+red with the old panel, and with the topology-change re-file taken out);
+`DevTools/av/monitor_two_inputs_probe` (windowed; `--real` a C64 and a VIC-20 on VICE,
+`--lead=` plug by plug, `--shell=` any cabinet, the 1702 from its installed mod).
+
 ### A unit that takes the console's place on the set: NEC (2026-12-04)
 
 The PC Engine CD-ROM² and the AV Booster are not pass-throughs: nothing is cabled from

@@ -395,6 +395,9 @@ func _print_legend(id: int, plate: bool) -> void:
 ## Asking the set resolves its OUTPUTS only. A link where the television's socket is
 ## the IN end belongs to the console driving it, and resolve() skips it.
 func on_av_topology_changed() -> void:
+	# A cord moved on one of this set's sockets: the machines on it may be on other
+	# inputs now, which nothing else tells the set (refile_sources).
+	refile_sources()
 	_phones_sink = _resolve_phones()
 	if not has_speaker_outs():
 		_speaker_dest = {}
@@ -610,13 +613,19 @@ func on_plug_snapped(plug: Node3D, input: int) -> void:
 ## captive lead whose plug carries a back-reference to its owner; a composite
 ## cable's plugs belong to no device, so the deck tells the set instead.
 func source_found(source: Node3D) -> void:
+	if not _found.has(source):
+		_found.append(source)
 	var input := _input_for_device(source)
 	if input < 0:
 		return                  # nothing of ours is actually joined to it
-	# Hand the incoming host a clean screen, exactly as the plug path does, so the
-	# video handler doesn't capture our CRT wrapper as the material to restore.
-	_tv.display().drop_sampled()
-	_connected_systems[input] = source
+	# Filed through the same pass a moved cord re-files by, so a second machine whose
+	# SOUND lands on an input cannot take it from the machine whose picture is there.
+	refile_sources()
+	if _connected_systems[input] != source:
+		print("[TV] %s: %s reaches %s by its sound only, and %s's picture is there"
+			% [_tv.name, source.name, TvInputKinds.osd_name(input), host_on(input).name
+				if host_on(input) != null else "<none>"])
+		return
 	# Only if its sound is ours: a console with its picture here and its sound in an
 	# amplifier is the amplifier's to set (TvAudio.carries_sound).
 	# Through the contract like every other push, so a source without the method (a
@@ -632,6 +641,7 @@ func source_found(source: Node3D) -> void:
 
 ## Called by that deck when the last cord between the two is pulled.
 func source_lost(source: Node3D) -> void:
+	_found.erase(source)
 	var found := false
 	for i in _connected_systems.size():
 		if _connected_systems[i] == source:
@@ -640,6 +650,72 @@ func source_lost(source: Node3D) -> void:
 	if not found:
 		return                  # already replaced by something else
 	_tv.display().drop_sampled()
+	# A machine heard on that input but kept off it by this one's picture has it now.
+	refile_sources()
+
+
+## Every source announced to this set (source_found) and not lost since: the leads'
+## far ends, decks, a mod's box. Kept so they can be filed again when a cord moves.
+var _found: Array = []
+
+
+## File every announced source on the input its cords reach NOW, off the graph.
+##
+## A source tells its sinks only when one arrives or leaves (SystemAvPorts.apply_feed,
+## the decks' own resolvers), so a machine whose cords MOVE between two inputs of the
+## same set was never told again and stayed filed on the input it reached first: its
+## white plug in Composite 2's AUDIO, then its yellow in Composite 1's VIDEO, and
+## Composite 1 showed blue and Composite 2 nothing (the Commodore 1702 "plugged in 2
+## things, the display completely broke", 2026-12-16; any set). Called on every
+## topology change of the set, after source_found and after source_lost.
+##
+## One host an input: a source whose picture is on an input beats one heard there
+## only, and otherwise the one already filed keeps it. A captive lead's host is filed
+## by on_plug_snapped and keeps its input; a built-in deck reaches its own (_reach).
+func refile_sources() -> void:
+	var want: Dictionary = {}       # input -> [source, by video]
+	for source: Variant in _found.duplicate():
+		if not is_instance_valid(source):
+			_found.erase(source)
+			continue
+		var reach := _reach(source as Node3D)
+		var input := reach.x
+		if input < 0 or input >= _connected_systems.size():
+			continue
+		var by_video := reach.y == 1
+		if want.has(input):
+			var held: Array = want[input]
+			if bool(held[1]) and not by_video:
+				continue
+			if bool(held[1]) == by_video and _connected_systems[input] == held[0]:
+				continue
+		want[input] = [source, by_video]
+	var moved := false
+	for i in _connected_systems.size():
+		var current: Variant = _connected_systems[i]
+		if is_instance_valid(current) and not _found.has(current):
+			continue                # a captive lead's host, filed by on_plug_snapped
+		var captive: CablePlug = _snapped_plugs[i] if i < _snapped_plugs.size() else null
+		if is_instance_valid(captive):
+			continue
+		var next: Node3D = (want[i] as Array)[0] if want.has(i) else null
+		if is_instance_valid(current) and current == next:
+			continue
+		if not is_instance_valid(current) and next == null:
+			if current != null:
+				_connected_systems[i] = null
+			continue
+		if is_instance_valid(current) or next != null:
+			print("[TV] %s: %s %s -> %s" % [_tv.name, TvInputKinds.osd_name(i),
+				(current as Node).name if is_instance_valid(current) else "<none>",
+				next.name if next != null else "<none>"])
+		_connected_systems[i] = next
+		moved = true
+	if not moved:
+		return
+	_tv.display().drop_sampled()
+	_tv.audio().apply_volume()
+	_tv.display().refresh_signal()
 
 
 ## Which input a device's signal is arriving on, or -1 if none of ours reaches it.
@@ -656,12 +732,19 @@ func source_lost(source: Node3D) -> void:
 ## its sound in Composite 2 and its video cord out is on Composite 2, and used to be
 ## heard there — which is the whole reason the L/R sockets are separate.
 func _input_for_device(dev: Node3D) -> int:
+	return _reach(dev).x
+
+
+## _input_for_device's answer and how: (input, 1) when a picture reaches it (or a
+## captive lead or a built-in deck, which are the picture), (input, 0) when only sound
+## does, (-1, 0) for none.
+func _reach(dev: Node3D) -> Vector2i:
 	if not is_instance_valid(dev):
-		return -1
+		return Vector2i(-1, 0)
 	# A deck built into the cabinet has no lead to find it by.
 	for input: int in _builtin:
 		if _builtin[input] == dev:
-			return input
+			return Vector2i(input, 1)
 	# A captive lead names its own host and carries no CompositeCable at all, so it
 	# is not in the graph. Over every input the set has sockets for, which includes
 	# the aerial one: a console reached through an RF switch is found here exactly
@@ -669,7 +752,7 @@ func _input_for_device(dev: Node3D) -> int:
 	for i in _av_ports.size():
 		var captive: CablePlug = _snapped_plugs[i]
 		if is_instance_valid(captive) and captive.get_system() == dev:
-			return i
+			return Vector2i(i, 1)
 
 	# Everything else comes off the graph, which walks every cable the device is
 	# on rather than every socket this set owns — the same answer from one walker
@@ -683,10 +766,10 @@ func _input_for_device(dev: Node3D) -> int:
 		if i < 0:
 			continue
 		if in_port.channel == RcaPort.Channel.VIDEO:
-			return i
+			return Vector2i(i, 1)
 		if audio_match < 0:
 			audio_match = i
-	return audio_match
+	return Vector2i(audio_match, 0)
 
 
 ## The input a socket feeds on this set, or -1. One of an input's own jacks gives that
