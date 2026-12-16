@@ -48,6 +48,7 @@ var _tabs: TabContainer = null
 ## Per ribbon: its scroll and its list, in tab order (HDHomeRun, IPTV).
 var _scrolls: Array[ScrollContainer] = []
 var _lists: Array[VirtualRowList] = []
+var _queries: Array[String] = ["", ""]
 ## Per ribbon: indices into _channels of the rows that ribbon lists.
 var _tab_rows: Array = [[], []]
 var _auto_toggle: VRCheck = null
@@ -211,6 +212,17 @@ func _build_playlist_box(parent: VBoxContainer) -> void:
 ## A ribbon's channel list. Virtualized because a broadcast lineup runs to 80-odd
 ## rows and building that many real Controls in a Viewport2DIn3D is not free.
 func _add_channel_list(parent: VBoxContainer, tab: int) -> void:
+	var search := LineEdit.new()
+	search.placeholder_text = "Filter by channel name, number or group"
+	search.clear_button_enabled = true
+	search.custom_minimum_size = Vector2(0, 38)
+	search.add_theme_font_size_override("font_size", 18)
+	search.text_changed.connect(func(value: String) -> void:
+		_queries[tab] = value.strip_edges()
+		_scrolls[tab].scroll_vertical = 0
+		_refresh_rows())
+	parent.add_child(search)
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -291,16 +303,31 @@ func populate_channels(channels: Array, current: int) -> void:
 		if c is Dictionary:
 			_channels.append(c as Dictionary)
 	_current_channel = current
+	_refresh_rows()
+
+
+func _refresh_rows() -> void:
 	# Split by source: playlist rows to the IPTV ribbon, everything else (the
 	# tuner's rows) to HDHomeRun. Indices stay into _channels, so a click still
 	# emits the index the lineup knows.
 	_tab_rows = [[], []]
 	for i in _channels.size():
-		var tab := 1 if str(_channels[i].get("source", "")) == "m3u" else 0
+		var channel := _channels[i]
+		var tab := 1 if str(channel.get("source", "")) == "m3u" else 0
+		var query := _queries[tab]
+		if not query.is_empty() and not _matches_channel(channel, query):
+			continue
 		(_tab_rows[tab] as Array).append(i)
 	for t in _lists.size():
 		_lists[t].set_row_count((_tab_rows[t] as Array).size())
 	_rebind_lists()
+
+
+func _matches_channel(channel: Dictionary, query: String) -> bool:
+	for field in ["name", "number", "group"]:
+		if str(channel.get(field, "")).findn(query) >= 0:
+			return true
+	return false
 
 
 func _rebind_lists() -> void:
