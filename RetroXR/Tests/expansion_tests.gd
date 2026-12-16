@@ -40,6 +40,12 @@
 ##   lead/    the units on a cord (MOUNT_LEAD): the C64's Datasette and 1541, their
 ##            sockets on the console, joined by the plug and parted by pulling it,
 ##            the kinds each bay takes, the boot order and the saved plug
+##   serial/  the serial-bus drives' cable, a 6-pin DIN at both ends: the drive's two
+##            SERIAL sockets, joined only with one end in the computer and the other in
+##            the drive, parted by pulling either, either end in either socket, the
+##            Datasette still hardwired, the saved `unit_end`, an old save's migration,
+##            the seat on the wire (EV_RCA_PLUG named by the unit); the A1000
+##            keyboard's coiled cord, the same with a 4P4C in its own jack
 ##   body/    the built bodies the Commodore units wear with no mod (UnitBody): their
 ##            parts and empties, their sizes and triangles, the doors' travel, a disk
 ##            clear of the VIC-1541's open door, and a mod's shell replacing the body
@@ -1673,6 +1679,8 @@ func _run() -> void:
 		await _group_lead()
 	if _want("body"):
 		await _group_body()
+	if _want("serial"):
+		await _group_serial()
 
 
 # ── segacd2/ — the Sega CD Model 2 ──────────────────────────────────────────
@@ -4083,6 +4091,171 @@ func _group_lead() -> void:
 	var dfields: Dictionary = persistence._expansion_fields(drive, ids)
 	_ok(dfields.has("unit_lead") and str((dfields["unit_lead"] as Dictionary).get("port", "")).is_empty(),
 		"lead/and the unplugged 1541's, none")
+	await _clear()
+
+
+# ── serial/ — the serial-bus drives' cable: a plug at both ends ─────────────────
+
+func _group_serial() -> void:
+	for id: String in ["c1541", "c128_1541", "c128_1571", "c128_1581", "vic20_1541"]:
+		_ok(ExpansionCatalog.lead_sockets_of(id).size() == 2,
+			"serial/%s's cord is a cable, two SERIAL sockets of its own" % id, str(ExpansionCatalog.lead_sockets_of(id)))
+	for id: String in ["c64_datasette", "c128_datasette", "vic20_datasette", "amiga_1010"]:
+		_ok(ExpansionCatalog.lead_sockets_of(id).is_empty(), "serial/%s's cord stays hardwired" % id)
+
+	var c64 := await _console("c64")
+	var serial := c64.lead_socket("cbm_serial")
+	var drive := await _unit("c1541")
+	var deck := await _unit("c64_datasette")
+	drive.global_position = c64.global_position + Vector3(0.35, 0.0, -0.35)
+	deck.global_position = c64.global_position + Vector3(-0.3, 0.0, -0.3)
+	await _wait(8)
+	var lead := drive.get_lead()
+	var own := drive.own_lead_sockets()
+	_ok(own.size() == 2 and own[0].name == &"Serial1LeadSocket" and own[1].name == &"Serial2LeadSocket"
+			and own[0].connector == "cbm_serial" and own[0].own_cord,
+		"serial/the 1541 has its two SERIAL sockets", str(own.map(func(p: Node) -> String: return p.name)))
+	if serial == null or lead == null or own.size() != 2:
+		await _clear()
+		return
+	# Each socket where the body draws it: on the shell's empty, its mouth facing out of the back.
+	var anchor := drive.find_child("Serial2Anchor", true, false) as Node3D
+	_ok(anchor != null and own[1].global_position.distance_to(anchor.global_position) < 0.0005
+			and own[1].global_basis.z.dot(-drive.global_basis.z) > 0.99,
+		"serial/its sockets stand on Serial1/2Anchor, facing out of the back")
+	_ok(lead.detachable() and lead.unit_plug != null and lead.unit_plug.connector == "cbm_serial"
+			and lead.rope.start_node == lead.unit_plug and lead.rope.end_node == lead.plug,
+		"serial/the cord is a cable: a DIN plug at each end, the rope plug to plug")
+	_ok(lead.unit_plug.seated_port() == own[0], "serial/a new drive comes with its cable's end in its first SERIAL")
+	_ok(deck.get_lead().unit_plug == null and deck.own_lead_sockets().is_empty(),
+		"serial/the Datasette's cord still grows out of it, one plug")
+	_ok(drive.get_host() == null, "serial/one end in the drive alone joins nothing")
+
+	serial.pick_up_object(lead.plug)
+	await _wait(5)
+	_ok(drive.get_host() == c64, "serial/the other end in the computer's SERIAL joins it")
+	own[0].drop_object()
+	await _wait(5)
+	_ok(drive.get_host() == null and lead.plug.seated_port() == serial,
+		"serial/its end pulled out of the drive parts it, the computer end still in")
+	own[1].pick_up_object(lead.unit_plug)
+	await _wait(5)
+	_ok(drive.get_host() == c64, "serial/into the drive's second SERIAL, joined again")
+	serial.drop_object()
+	await _wait(5)
+	_ok(drive.get_host() == null, "serial/the computer end pulled, parted")
+	# Either end is either end: the unit's plug in the computer, the other in the drive.
+	own[1].drop_object()
+	await _wait(3)
+	serial.pick_up_object(lead.unit_plug)
+	own[0].pick_up_object(lead.plug)
+	await _wait(5)
+	_ok(drive.get_host() == c64, "serial/the cable turned round joins as well")
+	serial.drop_object()
+	own[0].drop_object()
+	await _wait(5)
+	# A drive's socket takes its own cable, not another drive's (the chain is not wired).
+	var drive2 := await _unit("c1541")
+	drive2.global_position = c64.global_position + Vector3(0.8, 0.0, -0.35)
+	await _wait(8)
+	var other := drive2.get_lead()
+	_ok(not own[1]._takes_plug(other.plug) and not own[1]._takes_plug(other.unit_plug)
+			and own[1]._takes_plug(lead.plug),
+		"serial/a drive's socket takes its own cable's ends and no other drive's")
+
+	# On the wire: the unit names its plugs, and a peer's seat goes through the unit.
+	var seats := drive.seating()
+	_ok(seats.size() == 2 and int(seats[0]["end"]) == UnitLead.END_PLUG and int(seats[1]["end"]) == UnitLead.END_UNIT,
+		"serial/the unit reports both ends' seats (MainsSync's shape)", str(seats))
+	drive.net_seat_plug(UnitLead.END_UNIT, 0, drive, "Serial2LeadSocket")
+	drive.net_seat_plug(UnitLead.END_PLUG, 0, c64, String(serial.name))
+	await _wait(5)
+	_ok(lead.unit_plug.seated_port() == own[1] and drive.get_host() == c64,
+		"serial/a peer's seats (EV_RCA_PLUG) land in the same sockets and join it")
+	drive.net_release_plug(UnitLead.END_UNIT, 0)
+	await _wait(5)
+	_ok(drive.get_host() == null and lead.unit_plug.seated_port() == null,
+		"serial/a peer's pull of the drive end (EV_RCA_UNPLUG) parts it")
+	own[1].pick_up_object(lead.unit_plug)
+	await _wait(5)
+
+	# Saved: both ends.
+	var persistence := ScenePersistence.new()
+	var ids := {c64: 1, drive: 3}
+	var fields: Dictionary = persistence._expansion_fields(drive, ids)
+	var rec: Dictionary = fields.get("unit_lead", {})
+	var end_rec: Dictionary = rec.get("unit_end", {})
+	_ok(str(rec.get("port", "")) == "CbmSerialLeadSocket" and rec.get("device") == 1
+			and str(end_rec.get("port", "")) == "Serial2LeadSocket" and end_rec.get("device") == 3,
+		"serial/the save records both ends' sockets", str(rec))
+	_ok(ScenePersistence._entry_validation_error({"type": "expansion", "position": [0, 0, 0], "rotation": [0, 0, 0],
+			"unit_lead": {"unit_end": {"port": 4}}}, {}).contains("unit_end"),
+		"serial/a broken unit_end is refused by the validator")
+
+	# A save from before the cable came off: `unit_lead` with no `unit_end`. Both ends out,
+	# then the old record: the far end in the computer and the drive end back in Serial1.
+	serial.drop_object()
+	own[1].drop_object()
+	await _wait(5)
+	lead.restore_record({"position": [0, 1, 0], "rotation": [0, 0, 0], "device": c64, "port": "CbmSerialLeadSocket"})
+	await _wait(8)
+	_ok(lead.plug.seated_port() == serial and lead.unit_plug.seated_port() == own[0] and drive.get_host() == c64,
+		"serial/an old save loads with the cable seated at both ends, joined")
+	# And a new record with the drive end loose keeps it loose.
+	lead.restore_record({"position": [0, 1, 0], "rotation": [0, 0, 0], "device": c64, "port": "CbmSerialLeadSocket",
+		"unit_end": {"position": [0.5, 1.0, 0.0], "rotation": [0, 0, 0], "device": null, "port": ""}})
+	await _wait(8)
+	_ok(lead.unit_plug.seated_port() == null and drive.get_host() == null,
+		"serial/a saved loose drive end stays loose, the drive not joined")
+	await _clear()
+	await _serial_a1000_keyboard()
+
+
+## The Amiga 1000 keyboard's coiled cord comes off at both ends too: a 4P4C at each, the
+## keyboard's own jack (latch slot down) and the computer's KYBD.
+func _serial_a1000_keyboard() -> void:
+	_ok(ExpansionCatalog.lead_sockets_of("amiga1000_keyboard") == ["KeyboardJackAnchor"],
+		"serial/the A1000 keyboard's cord is a cable, its own jack for one end")
+	var amiga := SYSTEM_SCENE.instantiate() as RetroSystem
+	amiga.systemid = "amiga"
+	amiga.model_id = "amiga1000_desktop"
+	amiga.position = Vector3(_spawned.size() * 2.0, 1, 0)
+	amiga.freeze = true
+	add_child(amiga)
+	amiga.add_to_group("spawned")
+	_spawned.append(amiga)
+	await _wait(30)
+	var kb := await _unit("amiga1000_keyboard")
+	kb.global_position = amiga.global_position + Vector3(0.0, 0.0, 0.45)
+	await _wait(8)
+	var lead := kb.get_lead()
+	var own := kb.own_lead_sockets()
+	_ok(lead != null and lead.detachable() and own.size() == 1 and own[0].name == &"KeyboardJackLeadSocket",
+		"serial/the keyboard has its jack, the cord a plug at each end")
+	if lead == null or own.size() != 1:
+		await _clear()
+		return
+	_ok(own[0].global_basis.y.dot(-kb.global_basis.y) > 0.99 and own[0].global_basis.z.dot(-kb.global_basis.z) > 0.99,
+		"serial/the jack faces out of the back with its latch side down", str(own[0].global_basis))
+	var anchor := kb.find_child("KeyboardJackAnchor", true, false) as Node3D
+	_ok(anchor != null and own[0].global_position.distance_to(anchor.global_position) < 0.0005,
+		"serial/on KeyboardJackAnchor")
+	_ok(lead.unit_plug.seated_port() == own[0], "serial/a new keyboard comes with its cord in its jack")
+	var kybd := amiga.lead_socket("amiga1000_keyboard_plug")
+	_ok(kybd != null, "serial/the Amiga grows its KYBD socket")
+	if kybd == null:
+		await _clear()
+		return
+	kybd.pick_up_object(lead.plug)
+	await _wait(5)
+	_ok(kb.get_host() == amiga, "serial/the cord's other end in KYBD joins the keyboard")
+	own[0].drop_object()
+	await _wait(5)
+	_ok(kb.get_host() == null, "serial/its end out of the keyboard's jack parts it")
+	lead.restore_record({"position": [0, 1, 0], "rotation": [0, 0, 0], "device": amiga, "port": String(kybd.name)})
+	await _wait(8)
+	_ok(lead.unit_plug.seated_port() == own[0] and kb.get_host() == amiga,
+		"serial/an old save (no unit_end) loads the keyboard with its cord in at both ends")
 	await _clear()
 
 

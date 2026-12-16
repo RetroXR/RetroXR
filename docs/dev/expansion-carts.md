@@ -824,6 +824,48 @@ through `SystemTray.request_disk_op` (`RetroSystem._swap_unit_media_live`, row
 `swap_live`); with no disk control it waits for the next power-on and says so. The 1541's
 `access_led` is 0, unverified against vice_x64sc. Tests: `expansion_tests lead/`.
 
+**A cord that comes off at both ends (2026-12-16).** The serial-bus drives (`c1541`,
+`c128_1541`, `c128_1571`, `c128_1581`, `vic20_1541`) and the A1000 keyboard
+(`amiga1000_keyboard`) have no hardwired cord: Commodore's serial cable has a 6-pin DIN at
+both ends and either of the drive's two sockets takes it; the A1000's coiled cord has a
+4P4C at both ends. The row's **`lead_sockets`** names the shell's empties of the unit's OWN
+sockets (`Serial1Anchor`/`Serial2Anchor`; the 1581's `SerialAnchor`/`InterfaceAnchor`; the
+keyboard's `KeyboardJackAnchor`, turned by **`lead_socket_roll_deg`** 180 because its latch
+slot is under the opening). `RetroExpansion._build_own_lead_sockets` puts a `UnitLeadPort`
+(`own_cord`: it takes either end of THIS unit's cord and no other's) at each, named
+`<empty less Anchor>LeadSocket`, and `UnitLead` grows a second plug, `unit_plug`; the rope
+runs plug to plug (`CompositeCable._clamp_pair`'s tether: only a loose end is reeled; both
+seated and pulled past the cord's length, the end not in the unit comes out). The unit is
+JOINED while one end is in a console's socket that takes it and the other in one of its own
+(`UnitLead._resolve_cable`, either end either way round), and parted, with the reason
+logged, when either comes out. A new unit comes with its `unit_plug` in its first socket
+(`seat_home`); `restore_expansion` seats it there too. Datasettes and the 1010 stay
+hardwired (an empty `lead_sockets`). Mods need nothing: the drive and keyboard GLBs carry the
+same empties, and a mod's `lead_plug_model` is worn at both ends (the unit end at its
+transform's basis, origin on the mouth: the offset a mod gives is for the console's socket).
+A `Shell` + `CordExit` from `imported-assets/connectors/` (`UnitLead.PLUG_GLBS`) replaces the
+built plug when it ships. The stand-in bodies draw the DINs with `ConnectorShapes.din_socket`
+(`UnitBody.serial_din`, 1.4 proud: the case has no hole) and move their serial empties to
+the drawn mouths; the keyboard's empty is its jack's face, and the plug once drawn latched
+in it is gone (the real plug seats there).
+- **Saves**: `unit_lead` gains `unit_end` ({position, rotation, device, port}, the device
+  usually the unit itself; validated). A room saved before has none: `UnitLead._apply_record`
+  puts that end in the unit's first socket as it loads, and the next save writes it.
+- **Netplay**: the cord is no object on the wire. `UnitLead.on_plug_seating_changed` calls
+  `MainsSync.report(unit)`, so each end's seat goes out as EV_RCA_PLUG / EV_RCA_UNPLUG with
+  `cable` the UNIT (`end` 0 the far plug, 1 `unit_plug`; `RetroExpansion.seating` /
+  `net_seat_plug` / `net_release_plug`). The far plug of every lead unit is reported now
+  (it was never sent before). A peer's seat moves a plug out of another socket first.
+- **Daisy chain: not wired.** A drive's second socket takes its own cable's end (either
+  socket works) and refuses another drive's, so drive 9 behind drive 8 waits: it needs a
+  second lead unit on one host (BOOT rows, `unit_drive` slots, `Drive9Type`) and the cable
+  walk through drives.
+- Tests: `expansion_tests serial/`, `netplay_tests --only=serialcable`. Pictures:
+  `DevTools/models/serial_cable_probe` (windowed; `--unit=`, `--no-mods`, `--before` the old
+  hardwired cord via `UnitLead.probe_hardwired`, `--film`). A 1541 boots Frogger (.nib) on
+  vice_x64sc through the cable; with the drive end out nothing joins and BASIC comes up
+  (2026-12-16, a throwaway probe).
+
 A cord between two UNITS (2026-12-14): the Disk System's RAM Adapter (`fds_ram_adapter`,
 MOUNT_CARTRIDGE in the Famicom's slot) has its cord drawn to the drive's back. Its row names
 `lead_to: "fds"`, `lead_connector: "fds_ram"` and `lead_length` 0.8 (an estimate); the `fds`

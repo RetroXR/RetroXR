@@ -893,7 +893,12 @@ in that port (`vice_joyport_type` 3, `vice_joyport`).
 `lead_length`, `lead_plug_model` (a GLB on the plug, with `lead_plug_transform`
 in the plug's frame: in along +Z, cord out along -Z, key +Y; a `CordExit` empty
 in it is where the cord leaves) and the names above are shell fields of
-`override_expansion_shell`. The console grows one `UnitLeadPort` per connector
+`override_expansion_shell`. The disk drives' serial cable and the A1000 keyboard's
+coiled cord come off at BOTH ends: the unit's own sockets are its shell's empties
+named by the row's `lead_sockets` (`Serial1Anchor` and `Serial2Anchor`, the 1581's
+`SerialAnchor` and `InterfaceAnchor`, the keyboard's `KeyboardJackAnchor`; +Z the
+way the plug goes in, the mouth on the empty), also a shell field with
+`lead_socket_roll_deg`, and `lead_plug_model` is worn at both ends. The console grows one `UnitLeadPort` per connector
 (`CbmCassetteLeadSocket`, `CbmSerialLeadSocket`), across its back by default; a
 console model puts them on its own anchors, whose +Z is the way the plug goes in:
 

@@ -36,6 +36,9 @@ const ROW := {
 	"swap_live": true,
 	"body": "c1581",
 	"lead_anchor": "SerialAnchor",
+	# A separate serial cable, a 6-pin DIN at both ends: its SERIAL and INTERFACE sockets (both
+	# serial-bus DINs, the second for the chain) take one end, the computer's SERIAL the other.
+	"lead_sockets": ["SerialAnchor", "InterfaceAnchor"],
 	"unit_drive": true,
 }
 

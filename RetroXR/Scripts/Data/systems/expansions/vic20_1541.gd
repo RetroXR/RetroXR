@@ -42,9 +42,12 @@ const ROW := {
 	# interface's first (as c1541.gd).
 	"access_led": 0,
 	"swap_live": true,
-	# Its own built body (UnitBody); the cord leaves from its first SERIAL socket.
+	# Its own built body (UnitBody); a new drive's cable comes in its first SERIAL socket.
 	"body": "c1541_vic20",
 	"lead_anchor": "Serial1Anchor",
+	# A separate serial cable, a 6-pin DIN at both ends: either of its two SERIAL sockets
+	# takes one end (UnitLead, the drive end), the computer's SERIAL the other.
+	"lead_sockets": ["Serial1Anchor", "Serial2Anchor"],
 	"unit_drive": true,
 }
 

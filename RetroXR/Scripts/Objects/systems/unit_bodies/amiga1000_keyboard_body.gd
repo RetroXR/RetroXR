@@ -7,7 +7,7 @@
 ## swing down 90 degrees about Z: drawn folded). The 89 caps stand on its top as the GLB's
 ## do, each Key_<n> on its empty Key_<n>Pivot (the KEYS table, AmigaKeycaps' rows), the
 ## pivot turned so its -Y is the press (PRESS_DIR, 3.5 down). The lead's 4P4C jack is in the
-## back at KeyboardJackAnchor (the cord leaves along -Z). The legends and CAPS LOCK's lamp
+## back, its face at KeyboardJackAnchor (the cord's plug goes in there, latch down). The legends and CAPS LOCK's lamp
 ## are UnitKeyboard's, put on when the unit wires the caps.
 class_name Amiga1000KeyboardBody
 extends UnitBody
@@ -164,8 +164,7 @@ func _build() -> void:
 		Vector3(191.5, top_at(bz + 7.25) + 0.05, bz + 7.25), Vector3(176.5, top_at(bz + 7.25) + 0.05, bz + 7.25), Vector3.UP)
 	# The lead's 4P4C jack in the back (amiga_ports.keyboard_jack, as the computer's KYBD),
 	# its housing standing 1.5 out of the back, latch slot down, the opening's middle on the
-	# anchor; and the cord's own plug latched in it (the keyboard-plug item, the A1000's
-	# other end of the same cord).
+	# anchor. The cord's plug is a plug of its own now (UnitLead's cable: it comes out).
 	var jack_at := Vector3(-104.0, 10.1, -FRONT)
 	var paints := {"core": black, "cavity": cavity, "gold": [METAL, Color8(212, 175, 90)]}
 	var sts := {}
@@ -176,20 +175,9 @@ func _build() -> void:
 	var face_at := jack_at + Vector3(0.0, 0.0, -1.5)
 	var js := ConnectorShapes.Sink.new(sts, Transform3D(Basis(Vector3.UP, PI), (face_at - Vector3(0.0, ConnectorShapes.KBD_OPEN_Y, 0.0)) * MM), colors)
 	ConnectorShapes.modular_jack(js, 1.5, 1.45)
-	var plug_paint := {"clear": [GLASS, ConnectorShapes.MODULAR_PAINT["clear"]], "gold": [METAL, ConnectorShapes.MODULAR_PAINT["gold"]],
-		"rubber": [SOLID, ConnectorShapes.MODULAR_PAINT["rubber"]]}
-	for w: String in ["wire_black", "wire_red", "wire_green", "wire_yellow"]:
-		plug_paint[w] = [SOLID, ConnectorShapes.MODULAR_PAINT[w]]
-	var psts := {}
-	var pcolors := {}
-	for role: String in plug_paint:
-		psts[role] = _st(plug_paint[role])
-		pcolors[role] = (plug_paint[role] as Array)[1]
-	# In the jack from behind: the plug's +Z into the keyboard (+Z), its latch (+Y) down.
-	var ps := ConnectorShapes.Sink.new(psts, Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1)), face_at * MM), pcolors)
-	ConnectorShapes.modular_plug(ps)
 	node("Body", "", Vector3.ZERO, Quaternion.IDENTITY, true)
-	node("KeyboardJackAnchor", "", Vector3(-104.0, 10.1, -FRONT))
+	# On the jack's face (its housing 1.5 out of the back), where the plug stops.
+	node("KeyboardJackAnchor", "", face_at)
 	node("BadgeAnchor", "", Vector3(184.0, by, bz))
 
 	# The legs, folded flat under the back edge (a mod's model swings them 90 about Z).

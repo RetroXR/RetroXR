@@ -94,10 +94,10 @@ func _build() -> void:
 		node(str(pair[0]), str(pair[0]) + "Pivot", at, Quaternion.IDENTITY, true)
 	_at = Vector3.ZERO
 
-	# A seated disk's middle and the three DINs' mouths (the cord leaves SERIAL along -Z).
+	# A seated disk's middle and the three DINs' mouths (SERIAL and INTERFACE as drawn, UnitBody.serial_din).
 	node("DiskAnchor", "", Vector3(6.8, 44.0, 56.0), Quaternion(-0.70711, 0.0, 0.0, 0.70711))
-	node("SerialAnchor", "", Vector3(43.6, 17.9, -114.0))
-	node("InterfaceAnchor", "", Vector3(21.5, 17.9, -114.0))
+	node("SerialAnchor", "", Vector3(43.6, 17.9, BACK - 0.3 - SERIAL_DIN_PROUD))
+	node("InterfaceAnchor", "", Vector3(21.5, 17.9, BACK - 0.3 - SERIAL_DIN_PROUD))
 	node("PowerAnchor", "", Vector3(-26.8, 17.9, -114.0))
 
 
@@ -106,6 +106,10 @@ func _back(black: Array, cavity: Array, metal: Array) -> void:
 	var back := BACK
 	for sx: float in [43.6, 21.5, -26.8]:
 		tube(black, Vector3(sx, 17.9, back), Vector3.FORWARD, 8.8, 0.3, 14)
+		if sx > 0.0:
+			# SERIAL and INTERFACE: the two serial-bus DINs (UnitBody.serial_din).
+			serial_din(sx, 17.9, back - 0.3)
+			continue
 		tube(metal, Vector3(sx, 17.9, back - 0.3), Vector3.FORWARD, 7.0, 0.05, 14)
 		face(cavity, sx - 4.0, sx + 4.0, 14.0, 21.8, back - 0.4, Vector3.FORWARD)
 	face(cavity, -52.7, -39.0, 8.4, 20.6, back - 0.02, Vector3.FORWARD)

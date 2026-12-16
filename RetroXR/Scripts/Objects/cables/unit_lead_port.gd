@@ -16,6 +16,11 @@ extends Port
 
 const SCENE_PATH := "res://Scenes/Objects/cables/unit_lead_port.tscn"
 
+## A socket on a unit for the unit's OWN cable (ExpansionCatalog `lead_sockets`: the
+## serial-bus drives' two SERIAL DINs): it takes either end of that unit's cord, and no
+## other unit's (a chain of drives is not wired yet).
+var own_cord := false
+
 
 ## The socket's node name for a connector: "cbm_serial" -> "CbmSerialLeadSocket".
 static func node_name_for(lead_connector: String) -> String:
@@ -48,6 +53,8 @@ func _takes_plug(obj: Node3D) -> bool:
 	# A socket on a UNIT (the Disk System drive's RAM socket) takes the cord of the
 	# unit whose row says it goes there (`lead_to`).
 	var unit := get_device() as RetroExpansion
+	if unit != null and own_cord:
+		return lead.unit == unit
 	if unit != null:
 		return ExpansionCatalog.lead_to_of(lead.unit.expansion_id) == unit.expansion_id
 	var sys := get_device() as RetroSystem

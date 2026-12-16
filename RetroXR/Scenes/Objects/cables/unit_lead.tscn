@@ -57,6 +57,40 @@ script = ExtResource("5_highlight")
 [node name="SnapGrabPoint" parent="LeadPlug" instance=ExtResource("6_grab")]
 transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0,0,0)
 
+; The plug at the UNIT end, for a cord that is a cable of its own (ExpansionCatalog
+; `lead_sockets`: the serial-bus drives). Freed by UnitLead.attach on a hardwired cord.
+[node name="UnitPlug" type="RigidBody3D" parent="."]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("Phys_plug")
+mass = 0.04
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plug")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="UnitPlug"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+shape = SubResource("Shape_plug")
+
+[node name="PlugTip" type="MeshInstance3D" parent="UnitPlug"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+mesh = SubResource("Mesh_plug")
+
+[node name="PointerArea" type="StaticBody3D" parent="UnitPlug"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="UnitPlug/PointerArea"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.015)
+shape = SubResource("Shape_pointer")
+
+[node name="PickableHighlight" type="Node3D" parent="UnitPlug"]
+script = ExtResource("5_highlight")
+
+[node name="SnapGrabPoint" parent="UnitPlug" instance=ExtResource("6_grab")]
+transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0,0,0)
+
 ; 1.0 m of round cord at 25 mm segments; UnitLead.attach resizes it to the row's
 ; lead_length before it enters the tree.
 [node name="VerletRope" type="VerletRope" parent="."]

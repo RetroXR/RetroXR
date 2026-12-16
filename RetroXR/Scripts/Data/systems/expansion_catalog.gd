@@ -285,6 +285,21 @@
 ##               a model the cord's plug wears in place of its stand-in block, and
 ##               where it goes in the plug's frame (the plug goes into its socket
 ##               along its +Z; its cord leaves along -Z; +Y is the key side).
+##   lead_sockets
+##               MOUNT_LEAD only: the cord is a CABLE of its own, a plug at both ends,
+##               and these are the shell's empties of the unit's own sockets for it
+##               (each +Z the way the plug goes in; UnitLeadPort, named
+##               "<empty less Anchor>LeadSocket"). The serial-bus drives: a 6-pin DIN
+##               at each end, two SERIAL sockets on the drive (either takes it). The
+##               unit is joined while one end is in the console's socket and the
+##               other in one of these (UnitLead). Empty: the cord grows out of the
+##               unit at `lead_anchor` (the Datasette, the 1010: hardwired). The
+##               unit-end plug wears `lead_plug_model` at `lead_plug_transform`'s
+##               basis, its origin on the socket's mouth.
+##   lead_socket_roll_deg
+##               those sockets turned about their own axis, degrees: 180 for a jack
+##               whose key is DOWN where its empty has +Y up (the A1000 keyboard's
+##               4P4C, its latch slot under the opening). Absent, 0.
 ##   media_anchor
 ##               the shell's empty a seated medium's middle goes to, its basis the
 ##               medium's own seated frame (a cassette's side A up and head edge
@@ -593,6 +608,8 @@ const FIELDS := {
 	"lead_anchor": "CableAnchor",
 	"lead_plug_model": "",
 	"lead_plug_transform": Transform3D.IDENTITY,
+	"lead_sockets": [],
+	"lead_socket_roll_deg": 0.0,
 	"media_anchor": "",
 	"lever_node": "",
 	"lever_axis": Vector3(0, 0, 1),
@@ -699,6 +716,8 @@ const _SHELL_FIELDS := {
 	# closes, and the mesh its access LED lights (see the row docs).
 	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT,
 	"lead_plug_model": TYPE_STRING, "lead_plug_transform": TYPE_TRANSFORM3D,
+	# The empties of the unit's own sockets for its cable's other end (`lead_sockets`).
+	"lead_sockets": TYPE_ARRAY, "lead_socket_roll_deg": TYPE_FLOAT,
 	"media_anchor": TYPE_STRING, "lever_node": TYPE_STRING, "lever_axis": TYPE_VECTOR3,
 	"lever_closed_deg": TYPE_FLOAT, "lever_closed_move": TYPE_VECTOR3, "lever_parts": TYPE_ARRAY, "led_node": TYPE_STRING,
 }
@@ -854,7 +873,8 @@ static func _check_shell_fields(fields: Dictionary, checked: Dictionary) -> Stri
 		if not _SHELL_FIELDS.has(key):
 			return "'%s' is not something a shell can set (%s)" % [key, ", ".join(_SHELL_FIELDS.keys())]
 		var value: Variant = fields[key]
-		if (key == "seat_yaw" or key == "seat_y" or key == "lead_length" or key == "lever_closed_deg") and value is int:
+		if (key == "seat_yaw" or key == "seat_y" or key == "lead_length" or key == "lever_closed_deg"
+				or key == "lead_socket_roll_deg") and value is int:
 			value = float(value)
 		if typeof(value) != _SHELL_FIELDS[key]:
 			return "%s is the wrong type" % key
@@ -1620,6 +1640,15 @@ static func media_kinds_of(id: String) -> Array:
 ## The connector of a MOUNT_LEAD unit's plug (the row's `lead_connector`), or "".
 static func lead_connector_of(id: String) -> String:
 	return str(_field(id, "lead_connector")) if mount_of(id) == MOUNT_LEAD else ""
+
+
+## The shell's empties of a unit's own sockets for its cable's other end (the row's
+## `lead_sockets`): non-empty for a MOUNT_LEAD unit whose cord is a cable with a plug
+## at both ends (the serial-bus drives), else empty.
+static func lead_sockets_of(id: String) -> Array:
+	if mount_of(id) != MOUNT_LEAD:
+		return []
+	return _field(id, "lead_sockets") as Array
 
 
 ## The unit a unit's cord goes to (the row's `lead_to`), or "" -- a unit that is not

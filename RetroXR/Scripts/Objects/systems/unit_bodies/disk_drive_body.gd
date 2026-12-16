@@ -90,11 +90,13 @@ func _build() -> void:
 	node("ActivityLED", "", Vector3.ZERO, Quaternion.IDENTITY, true)
 
 	# A seated disk's middle (label up, slid in along -Z), the serial sockets' mouths
-	# (the cord leaves the first along -Z), the inlet's mouth.
+	# (the cable's ends go in either), the inlet's mouth.
 	node("DiskAnchor", "", Vector3(0.3, 35.7, 118.9) if vic else Vector3(5.0, 43.5, 118.9),
 		Quaternion(0.0, 0.70711, 0.70711, 0.0))
-	node("Serial1Anchor", "", Vector3(-30.0, 79.5, -184.5))
-	node("Serial2Anchor", "", Vector3(-50.0, 79.5, -184.5))
+	# The DINs' mouths as drawn (UnitBody.serial_din), 1.7 out of the back; the model's are
+	# 2.5 in, in its holes.
+	node("Serial1Anchor", "", Vector3(-30.0, 79.5, -FRONT - 0.3 - SERIAL_DIN_PROUD))
+	node("Serial2Anchor", "", Vector3(-50.0, 79.5, -FRONT - 0.3 - SERIAL_DIN_PROUD))
 	node("PowerInletAnchor", "", Vector3(16.5, 28.8 if vic else 35.0, -191.2))
 
 
@@ -112,9 +114,10 @@ func _back(black: Array, cavity: Array, silver: Array, case_c: Array) -> void:
 	tube(black, fuse, Vector3.FORWARD, 8.25, 10.0, 12)
 	box(black, Vector3(51.5, 21.1, back - 0.2), Vector3(67.5, 55.1, back), ["+z"])
 	box(black, Vector3(53.8, 27.4, back - 2.6), Vector3(65.2, 47.5, back - 0.2), ["+z"])
+	# The two serial DINs in their black rings (UnitBody.serial_din: their mouths are the anchors).
 	for sx: float in [-30.0, -50.0]:
 		tube(black, Vector3(sx, 79.5, back), Vector3.FORWARD, 8.75, 0.3, 14)
-		face(cavity, sx - 5.0, sx + 5.0, 75.0, 84.0, back - 0.32, Vector3.FORWARD)
+		serial_din(sx, 79.5, back - 0.3)
 	var warning := Vector2(36.8, 56.8) if vic else Vector2(44.5, 64.5)
 	for r: Array in [[-11.0, 38.0, 53.5, 89.5], [44.0, 92.0, 59.5, 79.5], [-92.0, -45.0, warning.x, warning.y],
 			[-92.0, -46.0, 18.5, 39.5]]:

@@ -110,6 +110,8 @@ func _ready() -> void:
 		await _test_mod_refusal()
 	if _want("avsignal"):
 		await _test_av_signal()
+	if _want("serialcable"):
+		await _test_serial_cable()
 
 	_finish()
 
@@ -3683,6 +3685,83 @@ func _test_av_signal() -> void:
 	_eq([tv2.display().signal_kind(), tv2.display().signal_chroma()], [TvSignal.Kind.SVIDEO, TvSignal.Chroma.MONO],
 		"avsignal/the chroma pulled is black and white on the client")
 	_eq(tv.display().signal_chroma(), tv2.display().signal_chroma(), "avsignal/as it is on the host")
+	(host["room"] as Node).queue_free()
+	(client["room"] as Node).queue_free()
+	await get_tree().process_frame
+
+
+# ══ serialcable: a disk drive's serial cable, both ends seated on every peer ═══════
+# The serial-bus drives' cord is a cable with a DIN at each end (UnitLead `unit_plug`).
+# Neither end is an object on the wire: each seat travels as EV_RCA_PLUG named by the
+# DRIVE (`cable` the unit, `end` 0 the computer end, 1 the drive end; MainsSync.report),
+# and lands through RetroExpansion.net_seat_plug. Two rooms in one process: the host's
+# seats, as the wire carries them, replayed into the client's twins must join the
+# client's drive to the client's computer, and a pull of either end must part it.
+
+const _SC_SYSTEM := "res://Scenes/Objects/system.tscn"
+const _SC_UNIT := "res://Scenes/Objects/expansion.tscn"
+
+
+func _sc_room(x: float) -> Dictionary:
+	var room := Node3D.new()
+	room.position = Vector3(x, 0, 0)
+	add_child(room)
+	var c64 := (load(_SC_SYSTEM) as PackedScene).instantiate() as RetroSystem
+	c64.name = "C64"
+	c64.systemid = "c64"
+	c64.freeze = true
+	c64.position = Vector3(0, 1, 0)
+	room.add_child(c64)
+	var drive := (load(_SC_UNIT) as PackedScene).instantiate() as RetroExpansion
+	drive.name = "Drive"
+	drive.expansion_id = "c1541"
+	drive.freeze = true
+	drive.position = Vector3(0.35, 1, -0.35)
+	room.add_child(drive)
+	for i in 30:
+		await get_tree().physics_frame
+	return {"room": room, "c64": c64, "drive": drive}
+
+
+func _test_serial_cable() -> void:
+	var host := await _sc_room(0.0)
+	var client := await _sc_room(20.0)
+	var drive: RetroExpansion = host["drive"]
+	var drive2: RetroExpansion = client["drive"]
+	var c64: RetroSystem = host["c64"]
+	var lead := drive.get_lead()
+	_ok(lead != null and lead.detachable(), "serialcable/the 1541's cord is a cable with a plug at each end")
+	if lead == null:
+		return
+	# The host: the drive end moved to the second SERIAL, the far end into the computer.
+	(drive.own_lead_sockets()[0] as Port).drop_object()
+	(drive.own_lead_sockets()[1] as Port).pick_up_object(lead.unit_plug)
+	c64.lead_socket("cbm_serial").pick_up_object(lead.plug)
+	for i in 10:
+		await get_tree().physics_frame
+	_ok(drive.get_host() == c64, "serialcable/joined on the host")
+	var last: Dictionary = drive.get_meta(MainsSync.LAST, {})
+	_ok(str(last.get("%d:0" % UnitLead.END_UNIT, "")).ends_with("/Serial2LeadSocket")
+			and str(last.get("%d:0" % UnitLead.END_PLUG, "")).ends_with("/CbmSerialLeadSocket"),
+		"serialcable/both ends' seats were reported (MainsSync, named by the drive)", str(last))
+	# What the wire carries, replayed on the client's twins.
+	for seat: Dictionary in drive.seating():
+		var dev: Node = seat["device"]
+		if dev == null:
+			drive2.net_release_plug(int(seat["end"]), 0)
+			continue
+		var twin_dev := (client["room"] as Node).get_node((host["room"] as Node).get_path_to(dev)) as Node3D
+		drive2.net_seat_plug(int(seat["end"]), int(seat["cord"]), twin_dev, str(seat["port"]))
+	for i in 10:
+		await get_tree().physics_frame
+	_ok(drive2.get_host() == client["c64"] and drive2.get_lead().unit_plug.seated_port() == drive2.own_lead_sockets()[1],
+		"serialcable/the client's drive is joined, its cable in the same sockets")
+	# The drive end pulled on the host, released on the client as EV_RCA_UNPLUG does.
+	(drive.own_lead_sockets()[1] as Port).drop_object()
+	drive2.net_release_plug(UnitLead.END_UNIT, 0)
+	for i in 10:
+		await get_tree().physics_frame
+	_ok(drive.get_host() == null and drive2.get_host() == null, "serialcable/the drive end pulled parts it on both")
 	(host["room"] as Node).queue_free()
 	(client["room"] as Node).queue_free()
 	await get_tree().process_frame

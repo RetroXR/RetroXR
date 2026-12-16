@@ -24,6 +24,10 @@ const ROW := {
 	"lead_connector": "amiga1000_keyboard_plug",
 	"lead_length": 1.2,
 	"lead_anchor": "KeyboardJackAnchor",
+	# The coiled cord comes off at both ends (a 4P4C at each): the keyboard's own jack takes
+	# one, KYBD the other (UnitLead's cable). The jack's latch slot is under its opening.
+	"lead_sockets": ["KeyboardJackAnchor"],
+	"lead_socket_roll_deg": 180.0,
 	"body": "amiga1000_keyboard",
 	"keyboard": "amiga1000",
 }

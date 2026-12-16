@@ -12,6 +12,18 @@
 ## docked unit is (RetroExpansion.bind_to_host: the stack, the boot, the media);
 ## pulled out, it is detached. That is the whole join: the socket says when
 ## (Port._announce -> on_plug_seating_changed), and this says to whom.
+##
+## A unit whose row names `lead_sockets` (the serial-bus drives) has no hardwired cord:
+## it is a CABLE with a plug at both ends, `plug` and `unit_plug`, and the unit carries
+## its own sockets for it (UnitLeadPort `own_cord`, built by RetroExpansion). Either end
+## goes into either socket; the unit is joined while one end is in its console's socket
+## and the other in one of the unit's own, and parted when either comes out. The rope
+## runs plug to plug. The cord is still the unit's: spawned, freed and saved with it
+## (its entry's `unit_lead` carries `unit_end` for the second plug), and a save from
+## before it came off puts that end back in the unit's first socket as it loads.
+##
+## On the wire it is named by its unit (EV_RCA_PLUG / EV_RCA_UNPLUG, `cable` the unit,
+## `end` 0 for `plug`, 1 for `unit_plug`; MainsSync), as every other plug's seat is.
 class_name UnitLead
 extends Node3D
 
@@ -40,14 +52,31 @@ var unit: RetroExpansion = null
 var exit: Node3D = null
 ## The plug's connector, the unit row's lead_connector.
 var connector := ""
+## Which end is which on the wire and in a save (`seating`, EV_RCA_*).
+const END_PLUG := 0
+const END_UNIT := 1
+## A probe's "before" picture only (DevTools/models/serial_cable_probe --before): every
+## cord hardwired, as they were until the serial-bus drives' came off. Never set in play.
+static var probe_hardwired := false
+## Where a stand-in plug finds a base-game model of its connector, should one ship
+## (imported-assets/connectors: a `Shell` worn in place of the built block, its
+## `CordExit` the cord's way out). Until then ConnectorShapes builds the look.
+const PLUG_GLBS := {
+	"cbm_serial": "res://imported-assets/connectors/cbm_serial_plug/cbm_serial_plug.glb",
+	"amiga1000_keyboard_plug": "res://imported-assets/connectors/a1000_keyboard_plug/a1000_keyboard_plug.glb",
+}
 
 @onready var rope: VerletRope = $VerletRope
 @onready var plug: UnitLeadPlug = $LeadPlug
+## The plug at the unit's end of a cable (`lead_sockets`), or null on a hardwired cord.
+var unit_plug: UnitLeadPlug = null
 
 var _reach := 0.0
 var _rope_built := false
 ## The console the plug last bound the unit to, so a pull knows whom to leave.
 var _bound: RetroSystem = null
+## Set once a save's record is on its way: a new unit's own seating then stays out.
+var _restoring := false
 
 
 ## Give `owner_unit` its cord, leaving from `exit_point`, `length` metres long.
@@ -61,6 +90,14 @@ static func attach(owner_unit: RetroExpansion, exit_point: Node3D, lead_connecto
 	lead.connector = lead_connector
 	lead.name = "%sLead" % owner_unit.name
 	(lead.get_node("LeadPlug") as UnitLeadPlug).connector = lead_connector
+	var second := lead.get_node("UnitPlug") as UnitLeadPlug
+	if ExpansionCatalog.lead_sockets_of(owner_unit.expansion_id).is_empty() or probe_hardwired:
+		# Hardwired: the cord grows out of the unit, one plug only.
+		lead.remove_child(second)
+		second.free()
+	else:
+		second.connector = lead_connector
+		lead.unit_plug = second
 	CaptiveCord.resize(lead.get_node("VerletRope") as VerletRope, length)
 	owner_unit.tree_exiting.connect(lead.drop_and_free)
 	lead._enter_room.call_deferred()
@@ -79,12 +116,37 @@ func _enter_room() -> void:
 
 
 func _ready() -> void:
-	plug.cable = self
-	plug.add_collision_exception_with(unit)
-	_size_plug()
-	_wear_plug_model()
+	for p: UnitLeadPlug in ends():
+		p.cable = self
+		p.add_collision_exception_with(unit)
+		_size_plug(p)
+		_wear_plug_model(p)
+	if unit_plug != null:
+		plug.add_collision_exception_with(unit_plug)
 	park_plug()
 	_build_rope.call_deferred()
+	if detachable():
+		_seat_new.call_deferred()
+
+
+## A new cable comes with its unit end in the unit's first socket, where the hardwired
+## cord used to leave; a restore (restore_record) says where it is instead.
+func _seat_new() -> void:
+	if not _restoring:
+		seat_home("a new unit")
+
+
+## The cord's plugs: `plug`, then `unit_plug` on a cable.
+func ends() -> Array[UnitLeadPlug]:
+	var out: Array[UnitLeadPlug] = [plug]
+	if is_instance_valid(unit_plug):
+		out.append(unit_plug)
+	return out
+
+
+## Whether the cord is a cable with a plug at the unit's end too (`lead_sockets`).
+func detachable() -> bool:
+	return is_instance_valid(unit_plug)
 
 
 ## The stand-in block for this connector: the plug's origin is its mating face, so
@@ -92,9 +154,9 @@ func _ready() -> void:
 ## A connector ConnectorShapes builds (the 1010's DB-23, the serial DIN, the Datasette's
 ## edge plug, the A1000 keyboard's 4P4C) wears that plug instead, its collider the box
 ## round the plug's body and its cord out of the plug's own CordExit.
-func _size_plug() -> void:
+func _size_plug(p: UnitLeadPlug) -> void:
 	var s: Vector3 = PLUG_SIZES.get(connector, PLUG_SIZE_DEFAULT)
-	var tip := plug.get_node_or_null("PlugTip") as MeshInstance3D
+	var tip := p.get_node_or_null("PlugTip") as MeshInstance3D
 	var built := ConnectorShapes.plug_mesh(connector) if ConnectorShapes.has_plug(connector) else {}
 	if not built.is_empty():
 		s = built["size"]
@@ -107,22 +169,61 @@ func _size_plug() -> void:
 		tip.mesh = box
 		tip.position = Vector3(0.0, 0.0, -s.z * 0.5)
 	for path: String in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
-		var shape := plug.get_node_or_null(path) as CollisionShape3D
+		var shape := p.get_node_or_null(path) as CollisionShape3D
 		if shape == null:
 			continue
 		var b := BoxShape3D.new()
 		b.size = s + (Vector3(0.012, 0.012, 0.004) if path.begins_with("Pointer") else Vector3.ZERO)
 		shape.shape = b
 		shape.position = Vector3(0.0, 0.0, -s.z * 0.5)
-	plug.cable_anchor = (built["exit"] as Transform3D).origin if not built.is_empty() else Vector3(0.0, 0.0, -s.z)
+	p.cable_anchor = (built["exit"] as Transform3D).origin if not built.is_empty() else Vector3(0.0, 0.0, -s.z)
 	if not built.is_empty():
-		print("[Expansion] %s: its %s plug built (%d triangles), the cord out at %s" % [unit.expansion_id if unit != null else "?",
-			connector, int(built["tris"]), plug.cable_anchor])
+		_mark_cord_exit(p, built["exit"])
+		if p == plug:
+			print("[Expansion] %s: its %s plug built (%d triangles), the cord out at %s" % [unit.expansion_id if unit != null else "?",
+				connector, int(built["tris"]), p.cable_anchor])
+	_wear_connector_glb(p)
+
+
+## A CordExit marker on a built plug, where its cord leaves (-Z the way): the frame a
+## base-game model of the connector carries too (imported-assets/connectors).
+func _mark_cord_exit(p: UnitLeadPlug, at: Transform3D) -> void:
+	var exit_mark := p.get_node_or_null(PlugExit.MARKER) as Node3D
+	if exit_mark == null:
+		exit_mark = Node3D.new()
+		exit_mark.name = PlugExit.MARKER
+		p.add_child(exit_mark)
+	exit_mark.transform = at
+
+
+## The connector's base-game model (PLUG_GLBS), when one ships: a `Shell` in place of the
+## built block, the cord out of its CordExit. Absent, the built block stays.
+func _wear_connector_glb(p: UnitLeadPlug) -> void:
+	var path := str(PLUG_GLBS.get(connector, ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return
+	var shell := packed.instantiate() as Node3D
+	shell.name = "Shell"
+	p.add_child(shell)
+	var tip := p.get_node_or_null("PlugTip") as Node3D
+	if tip != null:
+		tip.visible = false
+	var marker := shell.find_child(PlugExit.MARKER, true, false) as Node3D
+	if marker != null:
+		p.cable_anchor = shell.transform * marker.position
+	if p == plug:
+		print("[Expansion] %s: its %s plugs wear %s" % [unit.expansion_id, connector, path.get_file()])
 
 
 ## A model the unit's row (or its mod's shell) puts on the plug in place of the
 ## block: `lead_plug_model` at `lead_plug_transform` in the plug's frame.
-func _wear_plug_model() -> void:
+## The unit-end plug of a cable wears it at the transform's basis with its origin on the
+## socket's mouth: the offset a mod gives is for the CONSOLE's socket (the 64's stands
+## out of a face plate), and the drive's own sockets are plain DINs at their anchors.
+func _wear_plug_model(p: UnitLeadPlug) -> void:
 	var path := str(ExpansionCatalog.field_of(unit.expansion_id, "lead_plug_model"))
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
@@ -131,21 +232,29 @@ func _wear_plug_model() -> void:
 		return
 	var model := packed.instantiate() as Node3D
 	model.name = "PlugModel"
-	model.transform = ExpansionCatalog.field_of(unit.expansion_id, "lead_plug_transform")
-	plug.add_child(model)
-	var tip := plug.get_node_or_null("PlugTip") as Node3D
-	if tip != null:
-		tip.visible = false
+	var xf: Transform3D = ExpansionCatalog.field_of(unit.expansion_id, "lead_plug_transform")
+	model.transform = xf if p == plug else Transform3D(xf.basis, Vector3.ZERO)
+	p.add_child(model)
+	for hide: String in ["PlugTip", "Shell"]:
+		var tip := p.get_node_or_null(hide) as Node3D
+		if tip != null:
+			tip.visible = false
 	var marker := model.find_child(PlugExit.MARKER, true, false) as Node3D
 	if marker != null:
-		plug.cable_anchor = model.transform * marker.position
-	print("[Expansion] %s: its plug wears %s" % [unit.expansion_id, path.get_file()])
+		p.cable_anchor = model.transform * marker.position
+	print("[Expansion] %s: its %s plug wears %s" % [unit.expansion_id,
+		"unit-end" if p == unit_plug else "cord's", path.get_file()])
 
 
 func _build_rope() -> void:
 	if not is_inside_tree() or not is_instance_valid(exit):
 		return
-	rope.start_node = exit
+	if detachable():
+		# A cable: plug to plug, each end leaving its plug's CordExit.
+		rope.start_node = unit_plug
+		rope.start_anchor_offset = unit_plug.cable_anchor
+	else:
+		rope.start_node = exit
 	rope.end_node = plug
 	rope.end_anchor_offset = plug.cable_anchor
 	rope._init_points()
@@ -153,7 +262,8 @@ func _build_rope() -> void:
 	_rope_built = true
 
 
-## Lay the plug down behind the unit, a short way out along the cord's exit.
+## Lay the plug down behind the unit, a short way out along the cord's exit. A cable's
+## unit end stays where it is (in the unit's socket, seat_home).
 func park_plug() -> void:
 	if not is_instance_valid(exit) or not exit.is_inside_tree():
 		return
@@ -162,10 +272,40 @@ func park_plug() -> void:
 	plug.global_position = at
 	plug.look_at(at + out, Vector3.UP)
 	plug.linear_velocity = Vector3.ZERO
+	if detachable() and unit_plug.seated_port() == null and not unit_plug.is_held():
+		unit_plug.global_position = exit.global_position + out * 0.05
+		unit_plug.look_at(unit_plug.global_position + out, Vector3.UP)
+		unit_plug.linear_velocity = Vector3.ZERO
+
+
+## A cable's unit end into the unit's first own socket, as a new unit comes (and as a
+## save from before the cord came off is read). Nothing on a hardwired cord, or when
+## that end is already in a socket or a hand. Returns whether it is seated now.
+func seat_home(why: String) -> bool:
+	if not detachable() or not is_instance_valid(unit):
+		return false
+	if unit_plug.seated_port() != null:
+		return true
+	if unit_plug.is_held():
+		return false
+	var home := unit.own_lead_sockets()
+	if home.is_empty() or not unit_plug.is_inside_tree():
+		print("[Expansion] %s: no socket of its own to seat its cable's end in (%s)" % [unit.expansion_id, why])
+		return false
+	for port: UnitLeadPort in home:
+		if not port.has_snapped_object():
+			print("[Expansion] %s: its cable's end into its own %s (%s)" % [unit.expansion_id, port.name, why])
+			port.pick_up_object(unit_plug)
+			return true
+	print("[Expansion] %s: both its sockets are full; its cable's end left loose (%s)" % [unit.expansion_id, why])
+	return false
 
 
 func _physics_process(_delta: float) -> void:
 	if not _rope_built or not is_instance_valid(exit) or not is_instance_valid(plug):
+		return
+	if detachable():
+		_tether_cable()
 		return
 	var from := exit.global_position
 	var to := plug.global_transform * plug.cable_anchor
@@ -180,10 +320,42 @@ func _physics_process(_delta: float) -> void:
 		MainsSync.release(plug)
 
 
+## A cable's two plugs kept within its length of each other (CompositeCable._clamp_pair):
+## only a LOOSE end is reeled; with neither held, the unit end stands in as the fixed one.
+## Both in sockets and pulled apart past the cord's reach (the drive carried away from its
+## computer), the end that is not in the unit comes out, as the hardwired cord's did.
+func _tether_cable() -> void:
+	var reach := float(rope.segment_count) * rope.segment_length
+	var a := unit_plug.global_transform * unit_plug.cable_anchor
+	var b := plug.global_transform * plug.cable_anchor
+	if unit_plug.is_held() and plug.is_held():
+		if a.distance_to(b) <= reach + YANK_SLACK:
+			return
+		var far := plug
+		var far_port := plug.seated_port()
+		if far_port == null or far_port.get_device() == unit:
+			far = unit_plug
+			far_port = unit_plug.seated_port()
+		if far_port != null:
+			print("[Expansion] %s: its cable's ends %.2f m apart, past its %.2f m -- the %s end came out of %s"
+				% [unit.expansion_id, a.distance_to(b), reach, "unit" if far == unit_plug else "far", far_port.name])
+			MainsSync.release(far)
+		return
+	if plug.is_held():
+		PlugTether.reel_in(unit_plug, a, b, reach)
+	else:
+		PlugTether.reel_in(plug, b, a, reach)
+
+
 ## The socket told us its plug moved (Port._announce): join the unit to the console
 ## behind a UnitLeadPort it is now in, or part it from the one it left.
 func on_plug_seating_changed() -> void:
 	if not is_instance_valid(unit):
+		return
+	# Told to the other players, one event per end that moved (MainsSync), named by the unit.
+	MainsSync.report(unit)
+	if detachable():
+		_resolve_cable()
 		return
 	if not binds_host():
 		# A cord between two units (the RAM Adapter's to the drive): where it is seated
@@ -211,6 +383,45 @@ func on_plug_seating_changed() -> void:
 		unit.unbind_from_host()
 
 
+## A cable's join: one end in a console's socket that takes this unit, the other in one
+## of the unit's own. Anything else parts it, saying which end is missing.
+func _resolve_cable() -> void:
+	var sys: RetroSystem = null
+	var sys_port: Port = null
+	var home: Port = null
+	for p: UnitLeadPlug in ends():
+		var port := p.seated_port()
+		if port == null:
+			continue
+		var dev := port.get_device()
+		if dev is RetroSystem:
+			sys = dev as RetroSystem
+			sys_port = port
+		elif dev == unit:
+			home = port
+	if sys != null and home != null and ExpansionCatalog.takes_host(unit.expansion_id, sys.systemid):
+		if _bound != sys:
+			print("[Expansion] %s: its cable (%s) from its %s to %s's %s -- joined"
+				% [unit.expansion_id, Connectors.label_of(connector), home.name, sys.name, sys_port.name])
+			_bound = sys
+			unit.bind_to_host(sys)
+		return
+	var why := "neither end in a socket"
+	if sys != null and home == null:
+		why = "its end in %s's %s, the other not in the unit" % [sys.name, sys_port.name]
+	elif sys == null and home != null:
+		why = "its end in its own %s, the other not in a computer" % home.name
+	elif sys != null:
+		why = "in %s, which is no %s console" % [sys.name, ExpansionCatalog.host_of(unit.expansion_id)]
+	if _bound != null or unit.get_host() != null:
+		print("[Expansion] %s: its cable %s -- parted from %s" % [unit.expansion_id, why,
+			_bound.name if is_instance_valid(_bound) else "its console"])
+		_bound = null
+		unit.unbind_from_host()
+	else:
+		print("[Expansion] %s: its cable %s -- not joined" % [unit.expansion_id, why])
+
+
 ## Whether seating this cord's plug joins its unit to a console: a MOUNT_LEAD unit's
 ## does; a cord to another unit (`lead_to`) is only drawn.
 func binds_host() -> bool:
@@ -228,22 +439,76 @@ func seated_port() -> Port:
 func drop_and_free() -> void:
 	if is_queued_for_deletion():
 		return
-	if is_instance_valid(plug) and plug.is_inside_tree():
-		var holder := plug.seated_port()
-		if holder != null:
-			holder.drop_object()
+	for p: UnitLeadPlug in ends():
+		if is_instance_valid(p) and p.is_inside_tree():
+			var holder := p.seated_port()
+			if holder != null:
+				holder.drop_object()
 	queue_free()
+
+
+# ── Netplay: named by the unit (RetroExpansion.seating / net_seat_plug) ─────────
+
+## The plug at one end (END_PLUG, END_UNIT), or null.
+func plug_at(end: int) -> UnitLeadPlug:
+	match end:
+		END_PLUG:
+			return plug
+		END_UNIT:
+			return unit_plug if detachable() else null
+	return null
+
+
+## Where each end is, one record per plug (MainsSync.report's shape).
+func seating() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e: int in [END_PLUG, END_UNIT]:
+		var p := plug_at(e)
+		if p == null:
+			continue
+		var socket := p.seated_port()
+		out.append({"plug": p, "end": e, "cord": 0,
+			"device": socket.get_device() if socket != null else null,
+			"port": String(socket.name) if socket != null else ""})
+	return out
+
+
+## A peer's seat of one end (EV_RCA_PLUG), and its pull (EV_RCA_UNPLUG).
+func net_seat_plug(end: int, device: Node3D, port_name: String) -> void:
+	if device is RetroSystem:
+		(device as RetroSystem).build_lead_sockets()
+	var p := plug_at(end)
+	# Still in another socket here (a pull that this peer has not heard yet): out of it
+	# first, or the socket the peer named cannot take it.
+	var holder := p.seated_port() if p != null else null
+	if holder != null and (holder.get_device() != device or String(holder.name) != port_name):
+		print("[Expansion] %s: a peer's seat moves its %s end out of %s first" % [unit.expansion_id,
+			"unit" if end == END_UNIT else "far", holder.name])
+		holder.drop_object()
+	MainsSync.seat(p, device, port_name)
+
+
+func net_release_plug(end: int) -> void:
+	MainsSync.release(plug_at(end))
 
 
 # ── Persistence: the unit's entry carries it (ScenePersistence `lead`) ──────────
 
-## What the unit's save entry records: where the plug is, and the socket it is in.
+## What the unit's save entry records: where the plug is, and the socket it is in; on a
+## cable, the same for its unit end under `unit_end`.
 func save_record() -> Dictionary:
-	var p := plug.global_position
-	var r := plug.global_rotation_degrees
-	var holder := plug.seated_port()
+	var rec := _end_record(plug)
+	if detachable():
+		rec["unit_end"] = _end_record(unit_plug)
+	return rec
+
+
+static func _end_record(p: UnitLeadPlug) -> Dictionary:
+	var at := p.global_position
+	var r := p.global_rotation_degrees
+	var holder := p.seated_port()
 	return {
-		"position": [p.x, p.y, p.z],
+		"position": [at.x, at.y, at.z],
 		"rotation": [r.x, r.y, r.z],
 		"device": holder.get_device() if holder != null else null,
 		"port": String(holder.name) if holder != null else "",
@@ -253,6 +518,7 @@ func save_record() -> Dictionary:
 ## Put it back as saved: the plug in its socket, or lying where it was. `device` is
 ## already resolved to a node (or null).
 func restore_record(rec: Dictionary) -> void:
+	_restoring = true
 	if not is_inside_tree() or not is_node_ready():
 		_restore_when_in.call_deferred(rec)
 		return
@@ -264,12 +530,39 @@ func _restore_when_in(rec: Dictionary) -> void:
 
 
 func _apply_record(rec: Dictionary) -> void:
+	if detachable():
+		var end_rec: Variant = rec.get("unit_end")
+		if end_rec is Dictionary:
+			_apply_end(unit_plug, end_rec as Dictionary)
+		else:
+			# Saved before the drive's cord came off it: that end was in the drive. Re-keyed as
+			# it loads (the next save writes `unit_end`).
+			print("[Expansion] %s: a save from before its cable came off it (no unit_end) -- that end back in its own socket"
+				% (unit.expansion_id if is_instance_valid(unit) else "?"))
+			_drop_unit_end()
+			seat_home("an old save")
+	_apply_end(plug, rec)
+	if _rope_built:
+		rope._init_points()
+
+
+## The unit end out of whatever socket it came in (a new unit seats it at once), so a
+## record that says otherwise is the one that holds.
+func _drop_unit_end() -> void:
+	var holder := unit_plug.seated_port()
+	if holder != null:
+		holder.drop_object()
+
+
+func _apply_end(p: UnitLeadPlug, rec: Dictionary) -> void:
+	if p == unit_plug:
+		_drop_unit_end()
 	var pos: Array = rec.get("position", [])
 	var rot: Array = rec.get("rotation", [])
 	if pos.size() == 3:
-		plug.global_position = Vector3(pos[0], pos[1], pos[2])
+		p.global_position = Vector3(pos[0], pos[1], pos[2])
 	if rot.size() == 3:
-		plug.global_rotation_degrees = Vector3(rot[0], rot[1], rot[2])
+		p.global_rotation_degrees = Vector3(rot[0], rot[1], rot[2])
 	var device: Variant = rec.get("device")
 	var port_name := str(rec.get("port", ""))
 	if device is Node and is_instance_valid(device) and not port_name.is_empty():
@@ -277,10 +570,8 @@ func _apply_record(rec: Dictionary) -> void:
 		if device is RetroSystem:
 			(device as RetroSystem).build_lead_sockets()
 		var port := CompositeCable.port_named(device as Node, port_name)
-		if port != null and plug.is_in_group(port.snap_require):
-			port.pick_up_object(plug)
+		if port != null and p.is_in_group(port.snap_require):
+			port.pick_up_object(p)
 		else:
 			print("[Expansion] %s: its saved socket %s is gone or no longer takes its plug; left loose"
 				% [unit.expansion_id if is_instance_valid(unit) else "?", port_name])
-	if _rope_built:
-		rope._init_points()

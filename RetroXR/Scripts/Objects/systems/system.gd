@@ -3750,6 +3750,9 @@ func restore_expansion(unit: RetroExpansion) -> void:
 		var port := lead_socket(ExpansionCatalog.lead_connector_of(unit.expansion_id))
 		var lead := unit.get_lead()
 		if port != null and lead != null and lead.plug.is_inside_tree():
+			# A cable (the serial-bus drives): its other end into the unit's own socket too,
+			# or the far end alone joins nothing.
+			lead.seat_home("restored onto %s" % name)
 			if not port.has_snapped_object():
 				port.pick_up_object(lead.plug)
 			return

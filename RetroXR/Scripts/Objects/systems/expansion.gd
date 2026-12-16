@@ -821,9 +821,84 @@ func _build_lead() -> void:
 	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
 			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
 		_build_stand_in_led(size())
+	_build_own_lead_sockets(connector)
 	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
-	print("[Expansion] %s: on its own %.2f m cord to %s" % [expansion_id,
-		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")), Connectors.label_of(connector)])
+	print("[Expansion] %s: on its own %.2f m %s to %s" % [expansion_id,
+		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")),
+		"cable (a plug at each end)" if not _own_lead_sockets.is_empty() else "cord", Connectors.label_of(connector)])
+
+
+## The unit's own sockets for its cable's other end (`lead_sockets`).
+var _own_lead_sockets: Array[UnitLeadPort] = []
+
+
+## A unit whose cord is a cable (`lead_sockets`: the serial-bus drives' two SERIAL DINs)
+## gets a UnitLeadPort at each named empty of its shell, its +Z the way the plug goes in
+## (so the port, +Z out of the mouth, is the empty turned half round about Y), named
+## "<empty less Anchor>LeadSocket" so a save finds it. A shell or built body draws the
+## socket itself; the port's stand-in mouth is hidden on it.
+func _build_own_lead_sockets(connector: String) -> void:
+	if not _own_lead_sockets.is_empty():
+		return
+	for anchor_name: Variant in _shell_lead_sockets():
+		var anchor := _shell_node(str(anchor_name))
+		if anchor == null:
+			push_warning("[Expansion] %s: no %s on its shell for a %s socket" % [expansion_id, anchor_name, connector])
+			continue
+		var port := UnitLeadPort.make(connector)
+		port.name = str(anchor_name).trim_suffix("Anchor") + "LeadSocket"
+		port.own_cord = true
+		var at := global_transform.affine_inverse() * anchor.global_transform if anchor.is_inside_tree() \
+			else _relative_to_self(anchor)
+		var roll := deg_to_rad(float(ExpansionCatalog.field_of(_shell_id(), "lead_socket_roll_deg")))
+		port.transform = Transform3D(at.basis.orthonormalized() * Basis(Vector3.UP, PI) * Basis(Vector3.BACK, roll), at.origin)
+		var mouth := port.get_node_or_null("Mouth") as Node3D
+		if mouth != null:
+			mouth.visible = false
+		add_child(port)
+		_own_lead_sockets.append(port)
+		print("[Expansion] %s: its own %s socket %s at %s" % [expansion_id, connector, port.name, port.position])
+
+
+## The empties, read through the shell (a mod's may name its own; one that says nothing
+## keeps the row's).
+func _shell_lead_sockets() -> Array:
+	if ExpansionCatalog.lead_sockets_of(expansion_id).is_empty():
+		return []
+	var r: Variant = ExpansionCatalog.field_of(_shell_id(), "lead_sockets")
+	return r as Array if r is Array and not (r as Array).is_empty() else ExpansionCatalog.lead_sockets_of(expansion_id)
+
+
+## The unit's own sockets for its cable (`lead_sockets`), in the row's order.
+func own_lead_sockets() -> Array[UnitLeadPort]:
+	var out: Array[UnitLeadPort] = []
+	for port: UnitLeadPort in _own_lead_sockets:
+		if is_instance_valid(port):
+			out.append(port)
+	return out
+
+
+# The cord's plugs on the wire, named by the unit (MainsSync, EV_RCA_PLUG / EV_RCA_UNPLUG):
+# the cord is no object of its own there.
+
+func seating() -> Array[Dictionary]:
+	var lead := get_lead()
+	if lead == null:
+		var none: Array[Dictionary] = []
+		return none
+	return lead.seating()
+
+
+func net_seat_plug(end: int, _cord: int, device: Node3D, port_name: String) -> void:
+	var lead := get_lead()
+	if lead != null:
+		lead.net_seat_plug(end, device, port_name)
+
+
+func net_release_plug(end: int, _cord: int) -> void:
+	var lead := get_lead()
+	if lead != null:
+		lead.net_release_plug(end)
 
 
 ## A unit cabled to ANOTHER unit (the row's `lead_to`): its cord, from the same

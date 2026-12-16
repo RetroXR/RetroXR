@@ -201,6 +201,32 @@ func _p(v: Vector3) -> Vector3:
 	return _xf * ((v - _at) * MM)
 
 
+## How far a drive's serial DIN stands out of its back face, and how deep its insert sits
+## in its mouth: the collar stands proud so its insides show in a case with no hole cut.
+const SERIAL_DIN_PROUD := 1.4
+const SERIAL_DIN_DEPTH := 1.1
+
+
+## A 6-pin serial-bus DIN socket (ConnectorShapes.din_socket, common/din.py's 240-degree
+## layout with the middle pin) on a back face at `z_face` (GLB mm, facing -Z), its middle at
+## `x`, `y`: the collar SERIAL_DIN_PROUD out, its mouth there (where the drive's
+## SerialNAnchor stands, so the plug stops on it), key up. One draw per finish, shared with
+## the body's.
+func serial_din(x: float, y: float, z_face: float) -> Vector3:
+	var mouth := Vector3(x, y, z_face - SERIAL_DIN_PROUD)
+	var paint := {"metal": [METAL, Color8(168, 168, 162)], "core": [SOLID, Color8(22, 22, 22)],
+		"cavity": [CAVITY, Color8(6, 6, 6)]}
+	var tools := {}
+	var colors := {}
+	for role: String in paint:
+		tools[role] = _st(paint[role])
+		colors[role] = (paint[role] as Array)[1]
+	var frame := _xf * Transform3D(Basis(Vector3.UP, PI), (mouth - _at) * MM)
+	var sink := ConnectorShapes.Sink.new(tools, frame, colors)
+	ConnectorShapes.din_socket(sink, "240-6", SERIAL_DIN_PROUD, SERIAL_DIN_DEPTH)
+	return mouth
+
+
 ## One triangle, its corners' normals given; wound to face `facing`.
 func tri(paint: Array, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
 		facing: Vector3) -> void:

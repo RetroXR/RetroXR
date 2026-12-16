@@ -1918,6 +1918,20 @@ static func _entry_validation_error(entry: Dictionary, ids: Dictionary) -> Strin
 		var lead_ref := _reference_validation_error(lead.get("device"), ids)
 		if not lead_ref.is_empty():
 			return "unit_lead.device %s" % lead_ref
+		if lead.has("unit_end"):
+			if not lead["unit_end"] is Dictionary:
+				return "unit_lead.unit_end is not a dictionary"
+			var end_rec := lead["unit_end"] as Dictionary
+			for field: String in ["position", "rotation"]:
+				if end_rec.has(field):
+					var end_pose := _vec3_validation_error(end_rec[field])
+					if not end_pose.is_empty():
+						return "unit_lead.unit_end %s %s" % [field, end_pose]
+			if end_rec.has("port") and not end_rec["port"] is String:
+				return "unit_lead.unit_end.port is not a string"
+			var end_ref := _reference_validation_error(end_rec.get("device"), ids)
+			if not end_ref.is_empty():
+				return "unit_lead.unit_end.device %s" % end_ref
 	if entry.has("body"):
 		if not entry["body"] is Dictionary:
 			return "body is not a dictionary"
@@ -2732,6 +2746,12 @@ func _restore_expansion(root: Node, _id: int, obj: Node, spawned: Dictionary, re
 	if saved_lead is Dictionary and lead != null:
 		var lead_rec := (saved_lead as Dictionary).duplicate()
 		lead_rec["device"] = _resolve_ref(root, spawned, lead_rec.get("device"))
+		# Absent from rooms saved before the drives' cords came off them: UnitLead then puts
+		# that end back in the drive (re-keyed as it loads).
+		if lead_rec.get("unit_end") is Dictionary:
+			var end_rec := (lead_rec["unit_end"] as Dictionary).duplicate()
+			end_rec["device"] = _resolve_ref(root, spawned, end_rec.get("device"))
+			lead_rec["unit_end"] = end_rec
 		lead.restore_record(lead_rec)
 
 
@@ -3979,6 +3999,11 @@ func _expansion_fields(unit: RetroExpansion, node_to_id: Dictionary) -> Dictiona
 	if lead != null and lead.is_inside_tree():
 		var rec := lead.save_record()
 		rec["device"] = _ref(node_to_id, rec.get("device") as Node)
+		# A cable's unit end (the serial-bus drives): usually in the unit itself.
+		if rec.get("unit_end") is Dictionary:
+			var end_rec := (rec["unit_end"] as Dictionary).duplicate()
+			end_rec["device"] = _ref(node_to_id, end_rec.get("device") as Node)
+			rec["unit_end"] = end_rec
 		fields["unit_lead"] = rec
 	# The unit's own memory, so its saves come back with it and are not minted
 	# afresh under a new name.

@@ -87,10 +87,10 @@ func _build() -> void:
 	_at = Vector3.ZERO
 
 	# A seated disk's middle (the GLB's DiskAnchor: label up, slid in along -Z), the serial
-	# sockets' mouths (the cord leaves the first along -Z) and the inlet's mouth.
+	# sockets' mouths as drawn (UnitBody.serial_din; the cable's ends go in either) and the inlet's mouth.
 	node("DiskAnchor", "", Vector3(16.0, 53.0, 103.35), Quaternion(0.0, 0.70711, 0.70711, 0.0))
-	node("Serial1Anchor", "", Vector3(78.0, 29.0, -170.5))
-	node("Serial2Anchor", "", Vector3(50.0, 29.0, -170.5))
+	node("Serial1Anchor", "", Vector3(78.0, 29.0, BACK - 0.3 - SERIAL_DIN_PROUD))
+	node("Serial2Anchor", "", Vector3(50.0, 29.0, BACK - 0.3 - SERIAL_DIN_PROUD))
 	node("PowerInletAnchor", "", Vector3(76.0, 58.0, -173.3))
 
 
@@ -104,8 +104,7 @@ func _back(black: Array, cavity: Array, metal: Array) -> void:
 	face(cavity, 34.75, 45.25, 48.0, 68.0, back - 0.32, Vector3.FORWARD)
 	for sx: float in [78.0, 50.0]:
 		tube(black, Vector3(sx, 29.0, back), Vector3.FORWARD, 8.7, 0.3, 14)
-		tube(metal, Vector3(sx, 29.0, back - 0.3), Vector3.FORWARD, 7.5, 0.05, 14)
-		face(cavity, sx - 4.4, sx + 4.4, 25.0, 33.0, back - 0.4, Vector3.FORWARD)
+		serial_din(sx, 29.0, back - 0.3)
 	box(black, Vector3(21.0, 21.0, back - 0.1), Vector3(31.0, 28.0, back), ["+z"])
 	for dx: float in [24.0, 28.0]:
 		box([SOLID, Color8(230, 230, 226)], Vector3(dx - 0.8, 24.5, back - 1.1), Vector3(dx + 0.8, 26.9, back - 0.1), ["+z"])
