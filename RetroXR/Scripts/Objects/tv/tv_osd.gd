@@ -74,6 +74,11 @@ var _text_2d: Label = null
 var _vol_text_2d: Label = null
 
 
+const Guide := preload("res://Scripts/Objects/tv/tv_guide.gd")
+var guide: Guide
+var _guide_sprite: Sprite3D
+
+
 func setup(tv: RetroTV, label: Label3D, vol_label: Label3D, viewport: SubViewport,
 		text_2d: Label, vol_text_2d: Label) -> void:
 	_tv = tv
@@ -90,6 +95,37 @@ func setup(tv: RetroTV, label: Label3D, vol_label: Label3D, viewport: SubViewpor
 	_vol_bar.segments = VOL_OSD_SEGMENTS
 	_vol_bar.visible = false
 	_viewport.add_child(_vol_bar)
+	guide = Guide.new()
+	guide.hide()
+	_viewport.add_child(guide)
+	guide.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func update_guide() -> void:
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	route()
+
+
+func close_guide() -> void:
+	if guide != null and guide.visible:
+		guide.hide()
+		update_guide()
+
+
+## A plain screen material has no OSD sampler. Use the same viewport on the glass.
+func _route_guide_sprite(show_sprite: bool) -> void:
+	if show_sprite and _guide_sprite == null:
+		_guide_sprite = Sprite3D.new()
+		_guide_sprite.texture = _viewport.get_texture()
+		_guide_sprite.pixel_size = 1.0
+		_guide_sprite.position.z = _label.position.z
+		_tv.screen_mesh().add_child(_guide_sprite)
+	if _guide_sprite != null:
+		_guide_sprite.visible = show_sprite
+		if show_sprite:
+			var bounds := _tv.screen_mesh().mesh.get_aabb()
+			_guide_sprite.scale = Vector3(bounds.size.x / _viewport.size.x,
+				bounds.size.y / _viewport.size.y, 1.0)
 
 
 ## Show a persistent OSD message (stays until replaced or hidden).
@@ -221,7 +257,7 @@ func route() -> void:
 	var vol_active := _vol_label.text != ""
 	var mat := _tv.screen_mesh().get_surface_override_material(0)
 	# Idle on the same glass as last time: every write below would be a repeat.
-	var active := main_active or vol_active
+	var active := main_active or vol_active or guide.visible
 	if not active and _routed and not _routed_active and mat == _routed_mat:
 		return
 	_routed = true
@@ -232,14 +268,15 @@ func route() -> void:
 		var candidate := mat as ShaderMaterial
 		if candidate == _tv.display()._crt_material or RetroTV.is_display_shader(candidate.shader):
 			sm = candidate
+	_route_guide_sprite(guide.visible and sm == null)
 	if sm != null:
 		sm.set_shader_parameter("osd_tex", _viewport.get_texture())
-		sm.set_shader_parameter("osd_enabled", main_active or vol_active)
+		sm.set_shader_parameter("osd_enabled", active)
 		_label.visible = false
 		_vol_label.visible = false
 	else:
-		_label.visible = main_active
-		_vol_label.visible = vol_active
+		_label.visible = main_active and not guide.visible
+		_vol_label.visible = vol_active and not guide.visible
 
 
 ## The composited volume bar: "Volume" in green over `filled` tall bars and a dot per step left, sized from the

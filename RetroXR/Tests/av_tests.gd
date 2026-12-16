@@ -299,6 +299,7 @@ func _run() -> void:
 		["wiring/a Famicom's CH1/CH2 slide decides which channel it is on", _w_famicom_channel],
 		["display/an aerial's channels join the dial in numeric order", _d_dial_merged],
 		["display/a broadcast channel owns the glass, and CH3 gives it back", _d_dial_arbitration],
+		["display/channel guide follows the aerial and tunes the selected station", _d_channel_guide],
 		["display/pulling the aerial drops the dial back to the switch's channel", _d_aerial_pulled],
 		["display/a save from before the aerial comes back on RF", _d_legacy_tv_source],
 		["display/the afterglow does not carry over from the last machine", _d_no_ghost],
@@ -4606,6 +4607,40 @@ func _d_dial_arbitration() -> void:
 	_check_eq(_shown(tv), console.texture, "the console has the glass again")
 	_ok(console.volumes[-1] > 0.0, "and is heard again")
 	_check_eq(tv.audio().tuner_volume(), 0.0, "and the tuner is not")
+
+
+func _d_channel_guide() -> void:
+	var tv := _tv()
+	await _wait(30)
+	_stub_tuner(tv)
+	_ok(not tv.remote_cell_enabled("menu"), "no guide without an aerial")
+	var aerial := await _aerial([])
+	await _seat_aerial(aerial, tv.get_node("RfPort") as RcaPort)
+	_ok(tv.remote_cell_enabled("menu"), "an aerial enables GUIDE")
+	var remote := preload("res://Scenes/Objects/appliances/tv_remote.tscn").instantiate() as TVRemote
+	remote.freeze = true
+	add_child(remote)
+	_spawned.append(remote)
+	remote._target = tv
+	remote._rebuild_grid()
+	_check_eq(remote.press_key("KeyMenu"), "menu", "MENU opens the guide")
+	var guide := tv.osd().guide
+	_ok(guide.visible and not tv.remote_cell_enabled("ok"), "empty guide cannot tune")
+	var lineup := aerial.lineup() as StubLineup
+	lineup.put(["2", "3", "4", "5", "6", "7", "8", "9", "10", "11"])
+	remote.press_key("KeyRight")
+	_check_eq(guide.selected, 8, "right advances a page")
+	remote.press_key("KeyDown")
+	lineup.put(["1", "2", "11"])
+	_check_eq(guide.selected, 2, "refresh follows the selected station")
+	remote.press_key("KeyOk")
+	_ok(not guide.visible and tv.showing_broadcast() and tv.rf_air_index == 2,
+		"OK tunes the highlighted station and returns to the picture")
+	remote.press_key("KeyMenu")
+	_check_eq(guide.selected, 2, "reopens on the tuned channel")
+	await _unplug(aerial.get_node("PlugB0") as RcaPlug)
+	await _wait(6)
+	_ok(not guide.visible, "pulling the aerial closes the guide")
 
 
 func _d_aerial_pulled() -> void:

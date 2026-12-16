@@ -861,6 +861,8 @@ var _display_ran_powered: int = -1
 
 
 func _process(_delta: float) -> void:
+	if _guide_open() and not is_on():
+		_osd.close_guide()
 	var powered := 1 if _tv_enabled else 0
 	var run_display := _tv_enabled or _display_ran_powered != powered
 	if run_display:
@@ -1274,6 +1276,17 @@ func can_change_channel() -> bool:
 
 ## The set's cells on the remote's grid.
 func remote_layout() -> Array:
+	if _guide_open():
+		# Start the grid cursor on the navigation ring when the guide opens.
+		return [
+			{"id": "up", "text": "↑", "col": 1, "row": 1},
+			{"id": "left", "text": "←", "col": 0, "row": 2},
+			{"id": "ok", "text": "OK", "col": 1, "row": 2},
+			{"id": "right", "text": "→", "col": 2, "row": 2},
+			{"id": "down", "text": "↓", "col": 1, "row": 3},
+			{"id": "menu", "text": "EXIT GUIDE", "col": 0, "row": 4, "span": 3},
+			{"id": "power", "glyph": "power", "col": 0, "row": 0, "span": 3},
+		]
 	var cells: Array = [
 		{"id": "power", "glyph": "power", "col": 0, "row": 0, "span": 3},
 		# SOURCE sits directly under power, the way it does on a real handset:
@@ -1287,6 +1300,7 @@ func remote_layout() -> Array:
 		# was selected, and the grid is rebuilt on a change of LAYOUT KEY alone — so
 		# switching input with the remote still aimed at the same set left the keys
 		# missing until you looked away and back.
+		{"id": "menu", "text": "GUIDE", "col": 1, "row": 3},
 		{"id": "ch_down", "glyph": "ch_down", "col": 0, "row": 3},
 		{"id": "ch_up", "glyph": "ch_up", "col": 2, "row": 3},
 		# The speaker switch always; 3D only while there is something 3D to switch,
@@ -1307,6 +1321,8 @@ func remote_layout() -> Array:
 ## The 3D key comes and goes with 3D content, which can start or stop while the
 ## remote stays aimed at the same set.
 func remote_layout_key() -> Variant:
+	if _guide_open():
+		return "guide"
 	return has_stereo_source()
 
 
@@ -1322,10 +1338,42 @@ func remote_receiver() -> Variant:
 	return s.global_transform * (seat as Transform3D)
 
 
-## The channel keys are the one cell that can be dead: the set may be on the
-## component input, where there is no channel to change. Every other key on a set
-## works whatever it is showing.
+func _guide_open() -> bool:
+	return _osd != null and _osd.guide != null and _osd.guide.visible
+
+
+func _guide_key(id: String) -> void:
+	if not is_on() or aerial() == null:
+		_osd.close_guide()
+		return
+	var guide := _osd.guide
+	if id == "menu":
+		if guide.visible:
+			_osd.close_guide()
+			return
+		guide.refresh(_aerial_channels(), maxi(0, rf_air_index))
+		guide.show()
+	elif not guide.visible:
+		return
+	elif id == "ok":
+		if not _aerial_channels().is_empty():
+			_osd.close_guide()
+			set_channel_index(guide.selected)
+		return
+	else:
+		match id:
+			"up": guide.move_by(-1)
+			"down": guide.move_by(1)
+			"left": guide.move_by(-guide.PAGE_SIZE)
+			"right": guide.move_by(guide.PAGE_SIZE)
+	_osd.update_guide()
+
+
 func remote_cell_enabled(id: String) -> bool:
+	if id == "menu":
+		return is_on() and aerial() != null
+	if id == "ok":
+		return _guide_open() and not _aerial_channels().is_empty()
 	if id == "ch_up" or id == "ch_down":
 		return can_change_channel()
 	return true
@@ -1363,6 +1411,7 @@ func remote_activate(id: String) -> void:
 	# shows up in the log beside one pressed on the set.
 	print("[TVRemote] %s: pressed %s" % [name, id])
 	match id:
+		"menu", "up", "down", "left", "right", "ok": _guide_key(id)
 		"power": remote_power_toggle()
 		"vol_up": remote_volume_up()
 		"vol_down": remote_volume_down()
@@ -1548,6 +1597,12 @@ func on_aerial_changed() -> void:
 ## aerial itself came or went.
 func _on_air_channels_changed() -> void:
 	var air := _aerial_channels()
+	if _guide_open():
+		if aerial() == null:
+			_osd.close_guide()
+		else:
+			_osd.guide.refresh(air)
+			_osd.update_guide()
 	if _pending_air_index >= 0 and not air.is_empty():
 		_tune_air(_pending_air_index)
 	elif _on_air and rf_air_index < 0:
