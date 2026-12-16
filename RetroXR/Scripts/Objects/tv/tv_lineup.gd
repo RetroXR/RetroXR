@@ -26,6 +26,12 @@ signal channels_changed
 
 var channels: Array[Dictionary] = []
 
+# Keep each feed intact so a refresh can reveal a previously hidden duplicate.
+var _tuner_rows: Array = []
+var _playlist_rows: Dictionary = {}
+var _live_rows: Array[Dictionary] = []
+# The Jellyfin server _live_rows came from (its base URL); "" when none.
+var _live_server := ""
 var _reload_id := 0
 var _hdhr: HDHomeRun = null
 var _cfg: TVChannels = null
@@ -70,15 +76,17 @@ func is_loaded() -> bool:
 func reload_channels() -> void:
 	_reload_id += 1
 	_cfg = TVChannels.load_config()
-	channels.clear()
+	_playlist_rows.clear()
+	# Jellyfin's rows stay until the server answers, so a set tuned to one of them keeps
+	# playing through a Refresh. Only another server (or none) drops them now.
+	if _jellyfin_server(RemoteMedia.jellyfin_config()) != _live_server:
+		_live_rows = []
+		_live_server = ""
 
 	# Show the cached lineup immediately so a list exists before the network
 	# answers -- and so a cold start with the tuner asleep still has channels.
 	var cache := HDHomeRun.load_cache()
-	if cache.has("channels"):
-		for c: Variant in cache["channels"]:
-			if c is Dictionary:
-				channels.append(c as Dictionary)
+	_tuner_rows = cache.channels if cache.get("channels") is Array else []
 
 	# Downloaded playlists' last good copies, for the same reason as the tuner's.
 	# Only for sources still named: a playlist taken out of channels.json takes its
@@ -88,14 +96,15 @@ func reload_channels() -> void:
 	for src: Dictionary in playlist_sources:
 		var key := str(src.get("key", ""))
 		var cached := M3uFetcher.cached_channels(key)
+		_playlist_rows[key] = []
 		for c: Variant in cached:
 			if c is Dictionary:
 				var row := (c as Dictionary).duplicate()
 				row["source_key"] = key
-				channels.append(row)
+				_playlist_rows[key].append(row)
 		_playlists[key] = {"name": str(src.get("name", key.get_file())),
 			"count": cached.size(), "error": "", "pending": true}
-	_sort_channels()
+	_rebuild_channels()
 
 	# A broken file is worth saying out loud. A MISSING one is not: discovery
 	# needs no configuration at all, so the normal case for a fresh install is
@@ -118,12 +127,24 @@ func reload_channels() -> void:
 
 func _fetch_live_tv(request_id: int) -> void:
 	var cfg := RemoteMedia.jellyfin_config()
-	var found := await JellyfinCatalog.live_channels(self, cfg)
-	if request_id != _reload_id or found.is_empty() or cfg != RemoteMedia.jellyfin_config():
+	var server := _jellyfin_server(cfg)
+	var res: Dictionary = await JellyfinCatalog.live_channels(self, cfg)
+	# A later reload owns the list now, or the player pointed Jellyfin elsewhere meanwhile.
+	# The config is compared by server, not by object: RemoteMedia hands out a new object
+	# whenever the file is rewritten, which a sign-in or a token refresh does.
+	if request_id != _reload_id or server != _jellyfin_server(RemoteMedia.jellyfin_config()):
 		return
-	channels.append_array(found)
-	_sort_channels()
+	# A request that failed is not an empty lineup: keep what the server last listed.
+	if not res.ok:
+		return
+	_live_rows = res.rows
+	_live_server = server
+	_rebuild_channels()
 	channels_changed.emit()
+
+
+static func _jellyfin_server(cfg: JellyfinConfig) -> String:
+	return cfg.base_url if cfg.is_configured() else ""
 
 
 ## What a set with nothing to tune should say on the glass, or "" when there is no
@@ -197,16 +218,8 @@ func _on_lineup_ready(found: Array, info: Dictionary) -> void:
 	_searching = false
 	_tuner_info = info
 	_tuner_error = ""
-	# Replace the tuner's channels wholesale; playlist channels are untouched.
-	var kept: Array[Dictionary] = []
-	for c in channels:
-		if str(c.get("source", "")) != "hdhomerun":
-			kept.append(c)
-	channels = kept
-	for c: Variant in found:
-		if c is Dictionary:
-			channels.append(c as Dictionary)
-	_sort_channels()
+	_tuner_rows = found
+	_rebuild_channels()
 	channels_changed.emit()
 
 
@@ -262,17 +275,10 @@ func playlist_status_line() -> String:
 
 
 func _on_playlist_ready(key: String, found: Array, info: Dictionary) -> void:
-	var kept: Array[Dictionary] = []
-	for c in channels:
-		if str(c.get("source_key", "")) != key:
-			kept.append(c)
-	channels = kept
-	for c: Variant in found:
-		if c is Dictionary:
-			channels.append(c as Dictionary)
+	_playlist_rows[key] = found
 	_playlists[key] = {"name": str(info.get("name", key.get_file())),
 		"count": found.size(), "error": "", "pending": false}
-	_sort_channels()
+	_rebuild_channels()
 	channels_changed.emit()
 
 
@@ -283,6 +289,35 @@ func _on_playlist_failed(key: String, message: String) -> void:
 	p["pending"] = false
 	_playlists[key] = p
 	channels_changed.emit()
+
+
+## Prefer the direct tuner, then playlists in configuration order, then Jellyfin.
+## A station name or channel number alone cannot identify a stream.
+func _rebuild_channels() -> void:
+	var seen := {}
+	channels = []
+	_merge_rows(_tuner_rows, seen)
+	for rows: Array in _playlist_rows.values():
+		_merge_rows(rows, seen)
+	_merge_rows(_live_rows, seen)
+	_sort_channels()
+
+
+func _merge_rows(rows: Array, seen: Dictionary) -> void:
+	for row: Variant in rows:
+		if not row is Dictionary:
+			continue
+		var url := str(row.get("url", "")).strip_edges()
+		if url.is_empty():
+			continue
+		var key := url.sha256_text()
+		var aliases: Array = row.get("stream_hashes", [])
+		if seen.has(key) or aliases.any(func(alias: String) -> bool: return seen.has(alias)):
+			continue
+		seen[key] = true
+		for alias: String in aliases:
+			seen[alias] = true
+		channels.append(row)
 
 
 ## Broadcast numbering is "4.1", "10.2" — sort on the pair, not the string, or

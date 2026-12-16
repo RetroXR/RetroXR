@@ -69,8 +69,8 @@ func _answer(head: String) -> String:
 		return KT._reply(200, '{"MediaSources":[{"Id":"MS1","LiveStreamId":"LS1"}],"PlaySessionId":"P1"}')
 	if target == "/Items/C2/PlaybackInfo" and line.begins_with("POST"):
 		return KT._reply(200, '{"MediaSources":[]}')
-	if target.begins_with("/LiveTv/Channels?UserId=U1&Type=TV"):
-		return KT._reply(200, '{"Items":[{"Id":"C1","Name":"News","ChannelNumber":"4.2"},{}]}')
+	if target.begins_with("/LiveTv/Channels?UserId=U1&Type=TV&Fields=Path,MediaSources"):
+		return KT._reply(200, '{"Items":[{"Id":"C1","Name":"News","ChannelNumber":"4.2","MediaSources":[{"Path":"http://hd/4.2?token=secret"}]},{}]}')
 	if target.begins_with("/Users/U1/Views"):
 		return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}')
 	if target.begins_with("/Users/U1/Items?ParentId=L1"):
@@ -199,9 +199,14 @@ func _catalog() -> void:
 	var srv := KT.MultiServer.new()
 	_ok(srv.start(_answer), "catalog/ fake server listens")
 	var cfg := _config_for(srv)
-	var live := await JellyfinCatalog.live_channels(self, cfg)
-	_eq(live, [{"source": "jellyfin", "name": "News", "number": "4.2", "url": "jellyfin://live/C1"}],
+	var live: Dictionary = await JellyfinCatalog.live_channels(self, cfg)
+	_ok(live.ok, "catalog/ Live TV answers", str(live))
+	_eq(live.rows, [{"source": "jellyfin", "name": "News", "number": "4.2", "url": "jellyfin://live/C1",
+		"stream_hashes": ["http://hd/4.2?token=secret".sha256_text()]}],
 		"catalog/ Live TV keeps channel numbers and stores no credentials")
+	var refused: Dictionary = await JellyfinCatalog.live_channels(self, _config_for(srv, "BAD"))
+	_ok(not refused.ok and refused.rows.is_empty(),
+		"catalog/ a failed Live TV request says so, not \"no channels\"", str(refused))
 	var live_url: String = await JellyfinClient.open_live(self, cfg, "C1")
 	_ok(live_url.contains("/Videos/C1/stream.ts?") and live_url.contains("MediaSourceId=MS1")
 		and live_url.contains("LiveStreamId=LS1") and live_url.contains("PlaySessionId=P1")
