@@ -761,6 +761,74 @@ func _group_apply_unload_update() -> void:
 	_eq(m.fingerprint().has("t.up@2.0.0"), true, "live/and netplay is told the new version")
 	_ok(not m.changes_waiting() and up.update_staged.is_empty(), "live/nothing waits")
 
+	# ── a pack updated while running: swapped member by member, no restart ──
+	# v1 carries a, b (needs a) and c; v2 carries a and b at 2.0.0, drops c and
+	# adds d. A member's helper script is held by an object for the last part.
+	var pack_v := func(version: String, ids: Array) -> Dictionary:
+		var members := {}
+		for id: String in ids:
+			members[id] = {"version": version}
+			if id == "t.upb":
+				members[id]["dependencies"] = ["t.upa"]
+		var d := _pack_of("t.upk", members, {"version": version})
+		for id: String in ids:
+			d["mods/%s/m.gd" % id] = entry.call(id, "%s:%s" % [id, version])
+			d["mods/%s/crt.tscn" % id] = "[gd_scene format=3]\n\n[node name=\"Crt\" type=\"Node3D\"]\n"
+			d["mods/%s/helper.gd" % id] = "extends RefCounted\n\nconst VERSION := \"%s\"\n" % version
+		return d
+	_write_zip(root.path_join("t.upk.zip"), pack_v.call("1.0.0", ["t.upa", "t.upb", "t.upc"]))
+	m.rescan()
+	m.set_enabled("t.upk", true)
+	m.apply_live()
+	var upa: ModRecord = m.mod("t.upa")
+	_ok(upa.loaded and _has_tv_shell("t.upa:1.0.0") and _has_tv_shell("t.upc:1.0.0"),
+		"live/a pack runs, every member")
+	_eq(load("res://mods/t.upa/helper.gd").get("VERSION"), "1.0.0", "live/its v1 helper is cached")
+	m.install(_write_zip(m.incoming_dir().path_join("dl-upk.zip"),
+		pack_v.call("2.0.0", ["t.upa", "t.upb", "t.upd"])), {"modio_id": 78})
+	plan = m.apply_plan()
+	_ok(_ids(plan["update"]) == ["t.upk"] and not bool(plan["restart"]),
+		"live/a pack's update can be applied without a restart")
+	m.apply_live()
+	for id: String in ["t.upa", "t.upb"]:
+		_ok(not _has_tv_shell(id + ":1.0.0") and _has_tv_shell(id + ":2.0.0"),
+			"live/%s registers its 2.0.0 copy, not 1.0.0" % id)
+	_ok(m.mod("t.upa") == upa and upa.manifest.version == "2.0.0" and upa.loaded,
+		"live/a member still carried keeps its record, at the new version")
+	_eq(load("res://mods/t.upa/helper.gd").get("VERSION"), "2.0.0",
+		"live/and its cached helper script is the new one")
+	_ok(m.mod("t.upc") == null and not _has_tv_shell("t.upc:1.0.0"),
+		"live/a member the pack dropped is gone, with what it registered")
+	_ok(m.mod("t.upd") != null and m.mod("t.upd").loaded and _has_tv_shell("t.upd:2.0.0"),
+		"live/a member new to the pack loads")
+	_eq(m.mod("t.upk").manifest.version, "2.0.0", "live/the pack is the new version")
+	_eq(Array(m.fingerprint()).filter(func(s: String) -> bool: return s.begins_with("t.up") and not s.begins_with("t.up@")),
+		["t.upa@2.0.0", "t.upb@2.0.0", "t.upd@2.0.0", "t.upk@2.0.0"], "live/netplay is told the new versions")
+	_ok(not m.changes_waiting(), "live/nothing waits after a pack's update")
+	# A script of the pack held by an object cannot be recompiled under it: the
+	# update applies what it can and asks for a restart for the rest.
+	var held_helper: RefCounted = (load("res://mods/t.upa/helper.gd") as GDScript).new()
+	m.install(_write_zip(m.incoming_dir().path_join("dl-upk3.zip"),
+		pack_v.call("3.0.0", ["t.upa", "t.upb", "t.upd"])), {"modio_id": 78})
+	_ok(_ids(m.apply_plan()["update"]) == ["t.upk"], "live/a third version is offered live too")
+	m.apply_live()
+	_ok(bool(m.apply_plan()["restart"]) and m.mod("t.upk").reason.contains("helper.gd"),
+		"live/a script still in use leaves it waiting for a restart, and says which", m.mod("t.upk").reason)
+	held_helper = null
+	# A member another pack also carries: which copy runs is settled at a launch.
+	var sharer := _pack_of("t.upq", {"t.upd": {"version": "1.0.0"}})
+	_write_zip(root.path_join("t.upq.zip"), sharer)
+	m.rescan()
+	var shared_op := {"op": "install", "id": "t.upk", "members": ["t.upa", "t.upb", "t.upd"], "live_ok": true}
+	_ok(not m._pack_swaps_live(m.mod("t.upk"), shared_op),
+		"live/a pack sharing a member with another pack updates at a restart")
+	_ok(not m._pack_swaps_live(m.mod("t.upk"), {"op": "install", "id": "t.upk", "live_ok": true}),
+		"live/as does a pack's update recorded before members were")
+	# The third version's restart is not this run's to take: the checks below
+	# start from nothing waiting.
+	m._drop_pending_for("t.upk")
+	m.mod("t.upk").update_staged = ""
+
 	# ── a new mod replacing a shipped resource: loaded live, the cache updated in place ──
 	var path := "res://addons/godot-xr-tools/materials/capsule.tres"
 	var held := load(path) as StandardMaterial3D
@@ -778,7 +846,7 @@ func _group_apply_unload_update() -> void:
 	_ok(held.albedo_color.is_equal_approx(Color(1, 0, 0, 1)) and not before.is_equal_approx(held.albedo_color),
 		"live/and the copy the game already held is the mod's now (updated in place)", str(held.albedo_color))
 
-	for id: String in ["t.off", "t.up", "t.tint"]:
+	for id: String in ["t.off", "t.up", "t.tint", "t.upa", "t.upb", "t.upd", "t.upk"]:
 		var rec: ModRecord = m.mod(id)
 		if rec != null and rec.api != null:
 			rec.api.withdraw()

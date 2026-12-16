@@ -1020,20 +1020,30 @@ func _unload_live(rec: ModRecord) -> void:
 ## entry script registers. The files still move at the next launch. If a script
 ## of it could not be reloaded (instances alive) the update is not trusted and
 ## stays waiting for a restart.
+##
+## A pack is updated the same way, member by member: every member is withdrawn,
+## the new pack mounted once over the old, each member still carried takes its new
+## manifest in place, a member new to the pack is seated, one it no longer carries
+## goes, and each member switched on registers again in load order.
 func _update_live(rec: ModRecord, op: Dictionary) -> void:
 	var staged := incoming_dir().path_join(str(op.get("from", "")).get_file())
 	var info := inspect(staged)
-	if not str(info["error"]).is_empty() or info["manifest"] == null:
+	if not str(info["error"]).is_empty() or info["manifest"] == null \
+			or (info["manifest"] as ModManifest).is_pack() != rec.manifest.is_pack():
 		op["live_failed"] = true
 		return
 	if not ProjectSettings.load_resource_pack(staged, true):
 		op["live_failed"] = true
 		return
-	if rec.api != null:
-		rec.api.withdraw()
-	rec.api = null
-	rec.loaded = false
+	var members := members_of(rec.id)
+	for r: ModRecord in [rec] + members:
+		if r.api != null:
+			r.api.withdraw()
+		r.api = null
+		r.loaded = false
 	ModUids.register(rec.id)
+	for mm: ModManifest in (info["manifest"] as ModManifest).member_manifests:
+		ModUids.register(mm.id)
 	var stale := _refresh_cached(_res_paths(info["files"]))
 	rec.manifest = info["manifest"]
 	if rec.update_thumbnail != null:
@@ -1046,13 +1056,56 @@ func _update_live(rec: ModRecord, op: Dictionary) -> void:
 	rec.update_size = 0
 	rec.update_files = 0
 	rec.reason = ""
-	_register(rec, true)
+	if rec.manifest.is_pack():
+		for r: ModRecord in _in_load_order([rec] + _swap_members(rec, members, info["files"])):
+			if r == rec:
+				_register(rec, true)
+			elif r.status != Status.REFUSED and is_enabled(r.id) and not _block_if_needed(r):
+				_register(r, true)
+			elif r.status != Status.REFUSED and not r.blocked_by_dependency:
+				r.status = _status_for(r, is_enabled(r.id))
+		_refresh_dependencies()
+	else:
+		_register(rec, true)
 	if stale.is_empty():
 		op["live"] = true
 	else:
 		op["live_failed"] = true
 		rec.reason = "parts of it are still the old version until a restart: %s" % ", ".join(stale)
 	print("[mods] updated %s to %s live" % [rec.id, rec.manifest.version])
+
+
+## Seat pack `top`'s members from its updated manifest, whose container is
+## mounted already: a member it still carries keeps its record (the pages hold it)
+## with the new manifest; a new one gets a record; one it no longer carries,
+## withdrawn by the caller, goes. Returns the members now, none registered.
+func _swap_members(top: ModRecord, old: Array[ModRecord], files: PackedStringArray) -> Array[ModRecord]:
+	var by_id := {}
+	for r: ModRecord in old:
+		by_id[r.id] = r
+	var out: Array[ModRecord] = []
+	for fresh: ModRecord in _member_records(top, files):
+		var r: ModRecord = by_id.get(fresh.id)
+		if r == null:
+			r = fresh
+			_mods[r.id] = r
+		else:
+			by_id.erase(r.id)
+			r.manifest = fresh.manifest
+			r.files = fresh.files
+			r.reason = ""
+			r.blocked_by_dependency = false
+			if fresh.status == Status.REFUSED:
+				r.refuse(fresh.reason)
+			elif r.status == Status.REFUSED:
+				r.status = Status.DISABLED
+		r.mounted = true
+		r.uids_done = true
+		r.unloaded = false
+		out.append(r)
+	for gone: ModRecord in by_id.values():
+		_mods.erase(gone.id)
+	return out
 
 
 ## The op waiting for the next launch for this mod, of this kind, {} for none.
@@ -1408,7 +1461,43 @@ func _unloads_live(rec: ModRecord) -> bool:
 
 func _updates_live(rec: ModRecord, op: Dictionary) -> bool:
 	return rec.loaded and is_enabled(rec.id) and rec.manifest.shadowing_claims().is_empty() \
-		and bool(op.get("live_ok", false)) and not bool(op.get("live_failed", false))
+		and bool(op.get("live_ok", false)) and not bool(op.get("live_failed", false)) \
+		and _pack_swaps_live(rec, op)
+
+
+## Whether a pack's update can be swapped in member by member now: every member
+## the pack carried and every member it will carry is this pack's alone -- none
+## also installed on its own or carried by another pack, where which copy runs
+## is settled at a launch -- and nothing staying loaded needs a member it drops.
+## A single mod's update passes. A pack's op from before `members` was recorded
+## does not.
+func _pack_swaps_live(rec: ModRecord, op: Dictionary) -> bool:
+	var coming: Array = op.get("members", [])
+	if not rec.manifest.is_pack():
+		return coming.is_empty()
+	if coming.is_empty():
+		return false
+	var ids := {}
+	for id: String in rec.manifest.members:
+		ids[id] = true
+	for id: Variant in coming:
+		ids[str(id)] = true
+	for id: String in ids:
+		if _spares.has(id):
+			return false
+		var have: ModRecord = _mods.get(id)
+		if have != null and have.pack != rec.id:
+			return false
+	for id: String in rec.manifest.members:
+		if coming.has(id):
+			continue
+		for other: ModRecord in _mods.values():
+			if not other.loaded or other.id == rec.id or other.pack == rec.id:
+				continue
+			for dep: Dictionary in other.manifest.dependencies:
+				if str(dep["id"]) == id:
+					return false
+	return true
 
 
 func _loads_live(rec: ModRecord) -> bool:
@@ -1630,12 +1719,16 @@ func install(staged: String, origin: Dictionary = {}, vetted: Dictionary = {}) -
 				return {"ok": false, "id": id, "restart": false,
 					"error": "Cannot write to the mods folder"}
 		# live_ok: neither copy replaces a shipped file, so apply_live can mount
-		# this one over the running one instead of waiting for a restart.
-		# A pack is never swapped live: what it carries may differ, member by member.
+		# this one over the running one instead of waiting for a restart. A pack's
+		# update swaps member by member; `members` is what the new copy carries,
+		# which _pack_swaps_live checks against what else is installed when the
+		# update is applied.
 		_pending.append({"op": "install", "id": id, "from": final_name,
 			"to": final_name, "replaces": old_names,
-			"live_ok": manifest.shadowing_claims().is_empty() and not manifest.is_pack()
-				and not old.manifest.is_pack()})
+			"members": Array(manifest.members),
+			"live_ok": manifest.shadowing_claims().is_empty()
+				and old.manifest.shadowing_claims().is_empty()
+				and manifest.is_pack() == old.manifest.is_pack()})
 		old.update_staged = manifest.version
 		old.update_thumbnail = info["thumbnail"]
 		old.update_size = ByteSize.on_disk(parked)

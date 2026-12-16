@@ -34,10 +34,13 @@ shown), enable it, and press **Apply now**.
 **Apply now** loads a newly enabled mod without a restart. The room you are
 standing in is rebuilt behind the loading screen, with everything in it put back
 where it was, so your mod's hooks see the room being built just as they do at
-launch. Switching off, updating or removing a mod that is already running cannot
-happen in place (see [Limits](#limits)), nor can loading one that replaces a file
-RetroXR ships; for those the button reads **Restart now**, and RetroXR restarts
-itself and comes back to the same room. Neither works during a netplay session.
+launch. Switching off, updating or removing a running mod applies the same way,
+and so does a pack's update: each mod in it is swapped for its new version, a mod
+the pack now carries loads and one it dropped goes. A restart is still needed
+(see [Limits](#limits)) for a mod that replaces a file RetroXR ships, a pack that
+shares a mod with another installed pack, and an update whose scripts are still
+in use; for those the button reads **Restart now**, and RetroXR restarts itself
+and comes back to the same room. Neither works during a netplay session.
 
 Mods are **disabled when they arrive**. A mod runs with the app's full
 permissions — your ROMs, your saves, your RomM credentials, the network — and
@@ -2267,10 +2270,12 @@ an update is the system working as intended, not a bug.
   code. Mods are GDScript and assets.
 - A mod **cannot add an autoload** — `project.godot` is read before any pack is
   mounted.
-- A pack **cannot be unmounted**, so disabling, updating or removing a running
-  mod takes effect on the next launch (the Installed page's **Restart now** does
-  it for you). A newly enabled mod loads in place with **Apply now**, unless it
-  replaces a shipped file.
+- A pack **cannot be unmounted**. Disabling, updating or removing a running mod
+  (or a pack of mods) withdraws what it registered and, for an update, mounts the
+  new copy over the old, all with **Apply now**. A mod that replaces a shipped
+  file, a pack sharing a mod with another pack, and an update to a script that
+  something in the game still holds take effect on the next launch instead (the
+  Installed page's **Restart now** does it for you).
 - A mod loaded with **Apply now** registers after every mod loaded at launch,
   whatever its `priority`. Where two mods claim the same thing (`api.dress`, an
   overridden model row, a cartridge or expansion shell — first come, first

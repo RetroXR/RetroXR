@@ -697,6 +697,19 @@ connected). So `apply_plan()` returns `unload` and `update` beside `live`:
   (`CACHE_MODE_IGNORE_DEEP`). A script that cannot be reloaded -- the engine refuses
   while instances of it live -- marks the op `live_failed`, says so on the record,
   and the update waits for Restart now.
+- **update, a pack** (2026-12-16; packs always waited for a restart before, though
+  switching one off and on again was already live): the same mount, once, with every
+  member withdrawn first. `_swap_members` keeps the record of a member still carried
+  (the pages hold it) with its new manifest, seats a member new to the pack, and drops
+  one it no longer carries; then the pack and each member switched on register in
+  load order (`_block_if_needed` first). The install op records the new copy's
+  `members`, and `_pack_swaps_live` lets it go live only when every member old or new
+  is this pack's alone (not in `_spares`, not installed on its own: which copy runs is
+  settled at a launch) and nothing outside the pack still loaded needs a member it
+  drops. A pack op saved before `members` was recorded waits for a restart.
+  `mod_browser_tests apply/` updates a three-member pack (two updated, one dropped,
+  one added), then a third version with a member's helper script held by an object
+  (`live_failed`, its reason names the script).
 - **live** now also takes a NEW mod that replaces shipped files, as long as none of
   them is a script (`_claims_live_ok`): after its `replace_files` mount each claim
   already in the cache is updated in place, so what the game already holds becomes
@@ -704,7 +717,9 @@ connected). So `apply_plan()` returns `unload` and `update` beside `live`:
 - Still a restart: switching off, removing or updating a mod that replaces shipped
   files (its replacements stay mounted and the originals cannot be re-read), a
   script claim, a mounted mod that failed, a mod staying loaded that needs one
-  going out, and an update `live_failed`.
+  going out, an update `live_failed`, and a pack's update that `_pack_swaps_live`
+  refuses (a member shared with another pack or installed alone, a dropped member
+  still needed).
 
 The bar says what Apply now will do (`SpawnMenuModsView.live_summary`: "Load A;
 update B to 2.0; switch off C"), and the controller does not report an unloaded mod
@@ -728,8 +743,8 @@ above the list AND above a mod's own page, which is where its switch is):
   `keep_place`). `mods_applied` then rebuilds what was read once: the spawn menu's
   TVs tab, both grids (`refresh_after_core_change("")`) and the local scan cache.
   `SystemIcons.forget()` drops its cached misses.
-- **Restart now** for the rest: a running pack switched off, updated or removed (a
-  `_pending` move), a mounted pack that failed, or a mod whose claims shadow a
+- **Restart now** for the rest: what the list above still sends there (a
+  `_pending` move not marked live), a mounted pack that failed, or a mod whose claims shadow a
   shipped file. Its replace-files mount could not displace a copy already in the
   resource cache. `SceneManager.restart_app()` carries the room and quits:
   - **Desktop: a waiter, not `set_restart_on_exit`.** `relaunch_command` starts
