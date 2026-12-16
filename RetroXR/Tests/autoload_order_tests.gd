@@ -26,6 +26,9 @@ const PROJECT := "res://project.godot"
 ## `later` reaches it while starting up. The reason is recorded with each one so
 ## a future edit can tell a real constraint from a coincidence of the list.
 const MUST_PRECEDE := [
+	["ExitGuard", "XRToolsUserSettings",
+		"exit_guard.gd: the LAST node out of the tree on a quit ends the process on Linux, "
+		+ "so everything that saves on its way out has done it first"],
 	["LoadingOverlay", "SceneManager",
 		"scene_manager.gd:79 — SceneManager shows the overlay during a "
 		+ "transition and resolves it at _ready"],

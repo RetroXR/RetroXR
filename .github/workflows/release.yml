@@ -1371,7 +1371,7 @@ jobs:
           |---|---|---|
           | [**Meta Quest** (2 / 3 / Pro)](https://github.com/$REPO/releases/download/$TAG/RetroXR-v$VER.apk) | `RetroXR-v$VER.apk` | ✅ Supported |
           | [**Windows** (desktop mode & PCVR)](https://github.com/$REPO/releases/download/$TAG/RetroXR-win-v$VER.zip) | `RetroXR-win-v$VER.zip` | ✅ Supported |
-          | [Linux x86_64](https://github.com/$REPO/releases/download/$TAG/RetroXR-linux-x86_64-v$VER.AppImage) | `RetroXR-linux-x86_64-v$VER.AppImage` | 🧪 Experimental |
+          | [Linux x86_64](https://github.com/$REPO/releases/download/$TAG/RetroXR-linux-x86_64-v$VER.AppImage) | `RetroXR-linux-x86_64-v$VER.AppImage` | ✅ Supported |
           | [Linux arm64](https://github.com/$REPO/releases/download/$TAG/RetroXR-linux-arm64-v$VER.tar.gz) | `RetroXR-linux-arm64-v$VER.tar.gz` | 🧪 Experimental |
           | [macOS (universal)](https://github.com/$REPO/releases/download/$TAG/RetroXR-macos-arm64-v$VER.zip) | `RetroXR-macos-arm64-v$VER.zip` | 🧪 Experimental |
 
