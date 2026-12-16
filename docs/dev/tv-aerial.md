@@ -187,6 +187,32 @@ lineup under test has no `HDHomeRun` child). Probes, windowed:
 local clip, 1 Mux's public HLS test stream behind a user-agent option and a refused `sout`).
 **OWED:** a real provider's playlist, a remote `.m3u` URL fetched in the room, and the Quest.
 
+### Channel guide and Jellyfin Live TV (2026-12-16)
+
+**Guide.** While an aerial is reachable the remote has a **GUIDE** key (cell id `menu`, row 3 between CH-/CH+;
+disabled with no aerial or a set that is off). It opens `TvGuide` (`Scripts/Objects/tv/tv_guide.gd`), drawn in
+the OSD's SubViewport (`TvOsd.guide`) so it reaches the glass through the same `osd_tex` route as the volume bar
+(a plain screen material gets a `Sprite3D` on the same viewport). While it is open `remote_layout()` swaps to a
+navigation ring (up/down one row, left/right one page of 8, OK tunes, MENU/EXIT GUIDE closes) and
+`remote_layout_key()` answers `"guide"`, because the grid is rebuilt on a change of layout key alone. The guide
+follows the lineup by STATION URL (`refresh`), closes when the set goes off or the aerial is pulled, and OK on an
+empty list does nothing. Rows show number, name and source (HDHR / IPTV / Jellyfin).
+
+**Jellyfin Live TV is a source on the same lineup.** `TVLineup.reload_channels` ends with `_fetch_live_tv`:
+`JellyfinCatalog.live_channels` reads `/LiveTv/Channels` and returns rows `{source: "jellyfin", number, name,
+url: "jellyfin://live/<id>"}`. As with every other remote item the URL carries NO token. A Live TV channel has no
+file to stream, so `RemoteMedia.playable` gives "" for it: the tuner calls `RemoteMedia.open_playable`, which has
+`JellyfinClient.open_live` POST `/Items/<id>/PlaybackInfo` with `AutoOpenLiveStream` (the server tunes its input)
+and builds `live_url` (a `stream.ts` transcode) naming the returned `MediaSourceId`, `LiveStreamId` and
+`PlaySessionId`. The transcode carries the live stream, so the server closes it when libVLC hangs up. The open is a
+request: the tuner drops a late answer if the set has moved on (`_open_seq`). A slow answer from an older reload
+is dropped (`_reload_id`), and the lineup de-duplicates streams across HDHomeRun, M3U and Jellyfin. The Jellyfin
+rows survive a reload until the server answers, and a FAILED request keeps them (`live_channels` returns `{ok,
+rows}`), so a Refresh or a timeout does not knock a set off its channel; only a change of server
+(`_live_server`) drops them at once. A server that is not configured, or has no Live TV, adds nothing.
+Tests: `av_tests display/channel guide…`, `jellyfin_tests`, `m3u_tests`. **OWED:** a real Jellyfin Live TV
+channel played through an aerial, and the guide on the Quest.
+
 ### Who owns the glass, and who is heard
 
 `RetroTV.showing_broadcast()` (`RF` selected and `rf_air_index >= 0`) is what everything
