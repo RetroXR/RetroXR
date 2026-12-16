@@ -213,6 +213,14 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   first as a plain press gives it; `variants_heading` "Piece" names the card's choices): a piece comes to the hand
   (`RobSets.piece_for`) and keys into a free slot, onto a hand or into a seat where it is let go. A set's tile
   pictures the whole set laid out round a robot (`RobSets.picture_piece`), a piece's the piece. A picture request gets one piece.
+  **The green "Goes onto the R.O.B." on a set's tile is asked again every 0.5 s while the menu is out**
+  (`SpawnMenuSpawnView._refresh_good_notes`; such a row carries its label hidden): asked only when the page was
+  built, it never lit for a robot spawned after, since the menu keeps its pages (2026-12-16).
+- **A robot being deleted is gone to its pieces at once** (`Vanish.is_vanishing(host)` in `RobPiece._physics_process`):
+  a deleted object shrinks to 0.001 and sinks 0.44 m through the floor for 0.3 s before it leaves the tree, and the
+  keyed pieces followed it, the gyro tray's pad with them. They were set loose UNDER the floor, the pad's cord
+  stretched up to the console (the player's "the controller wire floats around"). A tray being deleted gives up its
+  pad the same way. `rob_tests trash/`.
 
 ## The modeled pieces (xenu.rob)
 

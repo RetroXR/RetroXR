@@ -276,6 +276,12 @@ func _physics_process(delta: float) -> void:
 		_poll = PAD_POLL_TICKS
 		_watch_pads()
 	var pad := standing_pad()
+	# Being deleted, the tray shrinks and sinks through the floor before it leaves
+	# the tree (Vanish): a pad still standing in it was dragged down with it.
+	if pad != null and Vanish.is_vanishing(self):
+		print("[ROB] %s is being deleted; %s stays in the room" % [name, pad.name])
+		release_pad()
+		pad = null
 	if pad != null:
 		pad.freeze = true
 		pad.global_transform = anchor_xform("ControllerAnchor") * pad_stand(pad)

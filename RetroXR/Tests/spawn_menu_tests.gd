@@ -134,6 +134,37 @@ func _group_cards() -> void:
 	_ok(view._good_note("nes_controller").is_empty(), "cards/and no other tile does")
 	view.set_rob_near(func() -> bool: return false)
 	_ok(view._good_note("rob_gyro_set").is_empty(), "cards/no R.O.B. near: no note")
+	# Asked again after the page was built (the menu keeps its pages: a robot spawned
+	# after it never lit the tile). A tile row carries its label hidden, and the
+	# refresh shows and hides it; a list row's text gains and loses the line.
+	var near := [false]
+	view.set_rob_near(func() -> bool: return near[0])
+	var tile := Button.new()
+	tile.set_meta(SpawnMenuSpawnView.META_SPAWN_TOKEN, "rob_gyro_set")
+	tile.set_meta(SpawnMenuSpawnView.META_TILE_GOOD_CAN, true)
+	var label := Label.new()
+	label.name = "TileGoodNote"
+	label.visible = false
+	tile.add_child(label)
+	view._set_good_note(tile, view._good_note("rob_gyro_set"), true)
+	near[0] = true
+	view._set_good_note(tile, view._good_note("rob_gyro_set"), true)
+	_ok(label.visible and label.text == "Goes onto the R.O.B." and tile.tooltip_text == label.text,
+		"cards/a robot arriving after the page was built lights the set's tile", "visible %s, '%s'" % [label.visible, label.text])
+	near[0] = false
+	view._set_good_note(tile, view._good_note("rob_gyro_set"), true)
+	_ok(not label.visible and tile.tooltip_text.is_empty() and not tile.has_meta(SpawnMenuSpawnView.META_TILE_GOOD_NOTE),
+		"cards/and the robot gone, the line goes off again")
+	var row := Button.new()
+	row.text = "Gyro Set (Gyromite)"
+	near[0] = true
+	view._set_good_note(row, view._good_note("rob_gyro_set"), false)
+	view._set_good_note(row, view._good_note("rob_gyro_set"), false)
+	near[0] = false
+	view._set_good_note(row, view._good_note("rob_gyro_set"), false)
+	_ok(row.text == "Gyro Set (Gyromite)", "cards/a list row's text takes the line on and off whole", "'%s'" % row.text)
+	tile.free()
+	row.free()
 	view.free()
 
 

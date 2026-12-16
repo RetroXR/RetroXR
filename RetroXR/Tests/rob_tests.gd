@@ -23,6 +23,9 @@
 ##           hands take nothing
 ##   hand/   a hand attachment let go at a robot's hand slips on; taken off, it is off
 ##   key/    a piece let go at its slot keys in; one whose slot is taken does not
+##   trash/  the robot deleted (Vanish: it shrinks and sinks 0.3 s first) sets its pieces
+##           loose where they stand and the pad in the tray stays; the tray deleted
+##           lets its pad go at once (both were dragged through the floor)
 ##   save/   the robot and every piece are written, validate and come back where they
 ##           were (a gyro in its cup, the hands on, the pad in the tray, the motors)
 ##   spawn/  the NES and Famicom cards offer the robot and the sets; each type builds
@@ -72,7 +75,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio", "trash"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -1759,3 +1762,50 @@ func _settle_motors(ms: RobMotorSounds) -> void:
 		await get_tree().physics_frame
 		if ms.phase("turn") == RobMotorSounds.IDLE and ms.phase("lift") == RobMotorSounds.IDLE and ms.phase("arm") == RobMotorSounds.IDLE:
 			return
+
+
+func _group_trash() -> void:
+	_floor()
+	var rob := _robot()
+	await _wait(2)
+	var tray: RobGyroTray = null
+	for p: RobPiece in RobSets.spawn("rob_gyro_set", self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3))):
+		_spawned.append(p)
+		if p is RobGyroTray: tray = p
+	await _wait(4)
+	var pad := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(0.5, 0.3, 0.5)) as AnimatedController
+	await _wait(4)
+	tray.stand_pad(pad)
+	await _wait(4)
+	_ok(tray.mode == RobPiece.KEYED and tray.standing_pad() == pad, "trash/the tray is keyed on the robot, the pad standing in it")
+	var pad_y := pad.global_position.y
+	var tray_y := tray.global_position.y
+	# The can's own path: Trash.delete_with_dependents ends in Vanish.free_node.
+	Trash.delete_with_dependents(rob)
+	await _wait(15)
+	_ok(is_instance_valid(rob) and Vanish.is_vanishing(rob), "trash/the robot is still on its way out (the window the pieces followed it in)")
+	_ok(tray.mode == RobPiece.FREE and not tray.freeze, "trash/the tray is set loose as the robot starts to go, not when it is freed",
+		"mode %s, frozen %s" % [RobPiece.MODE_NAMES[tray.mode], tray.freeze])
+	_ok(tray.global_position.y > tray_y - 0.05 and pad.global_position.y > pad_y - 0.05,
+		"trash/the tray and its pad stay in the room (they sank through the floor with the robot)",
+		"tray %+.0f mm, pad %+.0f mm" % [(tray.global_position.y - tray_y) * 1000.0, (pad.global_position.y - pad_y) * 1000.0])
+	_ok(absf(pad.global_basis.get_scale().x - 1.0) < 0.01, "trash/the pad keeps its size (it took the shrinking robot's scale)",
+		"scale %.3f" % pad.global_basis.get_scale().x)
+	await _wait(20)
+	_ok(not is_instance_valid(rob) or not rob.is_inside_tree(), "trash/the robot is gone")
+	_ok(is_instance_valid(pad) and pad.global_position.y > -0.02, "trash/the pad is above the floor after the robot is gone",
+		"y %.3f" % pad.global_position.y)
+	# The tray itself deleted with a pad in it: the pad is let go as the tray starts to go.
+	var lone := RobSets.make("rob_gyro_tray", {}) as RobGyroTray
+	_add(lone, Vector3(1.0, 0.2, 1.0))
+	lone.freeze = true
+	var pad2 := _add(NES_PAD_SCENE.instantiate() as Node3D, Vector3(1.0, 0.4, 1.0)) as AnimatedController
+	await _wait(4)
+	lone.stand_pad(pad2)
+	await _wait(3)
+	var pad2_y := pad2.global_position.y
+	Trash.delete_with_dependents(lone)
+	await _wait(10)
+	_ok(lone.standing_pad() == null and not pad2.freeze and pad2.global_position.y > pad2_y - 0.15,
+		"trash/the tray deleted with a pad in it lets the pad go at once (it was dragged down with the tray)",
+		"standing %s, frozen %s, pad %+.0f mm" % [lone.standing_pad() != null, pad2.freeze, (pad2.global_position.y - pad2_y) * 1000.0])

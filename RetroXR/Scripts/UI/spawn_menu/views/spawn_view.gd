@@ -957,12 +957,14 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			_add_stack_buttons(btn, systemid, item, token)
 		# Good news, green, on top of the tile: what a press will do for the player
 		# (a R.O.B. set goes straight onto the robot standing near: RobSets.spawn).
-		var good := _good_note(token)
-		if not good.is_empty():
-			btn.set_meta(META_TILE_GOOD_NOTE, good)
-			btn.tooltip_text = good
-			if not as_tiles:
-				btn.text += "      " + good
+		# It can change while the page stands (a robot spawned, carried off or
+		# deleted, the player walking up to one), so such a row is kept and asked
+		# again while the menu is out (_refresh_good_notes).
+		if ROB_SET_TOKENS.has(token):
+			btn.set_meta(META_TILE_GOOD_CAN, true)
+			_good_note_btns.append(btn)
+			_ensure_good_note_timer()
+		_set_good_note(btn, _good_note(token), as_tiles)
 		# A unit whose firmware is not installed still spawns; the row says what
 		# power-on will ask for, small and red under its name.
 		var missing := str(item.get("missing", ""))
@@ -4281,12 +4283,77 @@ func set_rob_near(fn: Callable) -> void:
 const ROB_SET_TOKENS: Array[String] = ["rob_gyro_set", "rob_block_set", "rob_gyro_set_hvc", "rob_block_set_hvc"]
 
 
-## The green line a row's tile carries, or "" (asked as the page is built).
+## The green line a row's tile carries, or "" (asked as the page is built, and
+## again for a R.O.B. set's row while the menu is out: _refresh_good_notes).
 func _good_note(token: String) -> String:
 	if ROB_SET_TOKENS.has(token) and _rob_near.is_valid() and bool(_rob_near.call()):
-		print("[SpawnMenu] %s: a R.O.B. is near the spawn spot; the tile says the set goes onto it" % token)
 		return "Goes onto the R.O.B."
 	return ""
+
+
+## Rows whose green line can change while their page stands (the R.O.B. sets').
+var _good_note_btns: Array[Button] = []
+var _good_note_timer: Timer = null
+## How often an open menu asks again (a scan of the robots' group: nothing).
+const GOOD_NOTE_POLL := 0.5
+
+
+func _ensure_good_note_timer() -> void:
+	if _good_note_timer != null:
+		return
+	_good_note_timer = Timer.new()
+	_good_note_timer.name = "GoodNoteTimer"
+	_good_note_timer.wait_time = GOOD_NOTE_POLL
+	_good_note_timer.timeout.connect(_refresh_good_notes)
+	add_child(_good_note_timer)
+	_good_note_timer.start()
+
+
+## Give `btn` the green line `good` ("" takes it away): the meta the tile is built
+## from, its tooltip, the tile's label once it is a tile, or the row's text.
+func _set_good_note(btn: Button, good: String, as_tiles: bool) -> void:
+	var was := str(btn.get_meta(META_TILE_GOOD_NOTE, ""))
+	if not was.is_empty() and not as_tiles and btn.text.ends_with("      " + was):
+		btn.text = btn.text.left(btn.text.length() - ("      " + was).length())
+	if good.is_empty():
+		if btn.has_meta(META_TILE_GOOD_NOTE):
+			btn.remove_meta(META_TILE_GOOD_NOTE)
+		if btn.tooltip_text == was:
+			btn.tooltip_text = ""
+	else:
+		btn.set_meta(META_TILE_GOOD_NOTE, good)
+		btn.tooltip_text = good
+		if not as_tiles:
+			btn.text += "      " + good
+	var label := btn.get_node_or_null("TileGoodNote") as Label
+	if label != null:
+		label.text = good
+		label.visible = not good.is_empty()
+	if good != was:
+		var token := str(btn.get_meta(META_SPAWN_TOKEN, btn.name))
+		if good.is_empty():
+			print("[SpawnMenu] %s: no R.O.B. near the spawn spot now; the tile's green line is off" % token)
+		else:
+			print("[SpawnMenu] %s: a R.O.B. is near the spawn spot; the tile says the set goes onto it" % token)
+
+
+## Ask each R.O.B. set's row again (only while the menu is out and drawn).
+func _refresh_good_notes() -> void:
+	if not _can_pay():
+		return
+	var kept: Array[Button] = []
+	for btn: Button in _good_note_btns:
+		if not is_instance_valid(btn) or btn.is_queued_for_deletion():
+			continue
+		kept.append(btn)
+		if not btn.is_visible_in_tree():
+			continue
+		var token := str(btn.get_meta(META_SPAWN_TOKEN, ""))
+		if token.is_empty():
+			continue
+		# The same test the page was built with (_populate's as_tiles).
+		_set_good_note(btn, _good_note(token), MenuTheme.flag(&"spawn_tiles"))
+	_good_note_btns = kept
 
 
 func set_token_builder(builder: Callable) -> void:
@@ -4412,6 +4479,8 @@ const META_TILE_BADGE := &"tile_badge"
 const META_TILE_NOTE := &"tile_note"
 ## A green line on top of a tile: what its press will do for the player (_good_note).
 const META_TILE_GOOD_NOTE := &"tile_good_note"
+## The row's green line can come and go while its page stands (_refresh_good_notes).
+const META_TILE_GOOD_CAN := &"tile_good_can"
 
 ## scroll (instance id) -> the stage standing its tiles' things in their boxes.
 var _spawn_stages: Dictionary = {}
@@ -4589,8 +4658,10 @@ func _as_spawn_tile(btn: Button) -> void:
 		badge.position = Vector2(6, 6)
 		btn.add_child(badge)
 	var good_text := str(btn.get_meta(META_TILE_GOOD_NOTE, ""))
-	if not good_text.is_empty():
+	# A row whose line can come later (a R.O.B. set's) gets the label now, hidden.
+	if not good_text.is_empty() or btn.has_meta(META_TILE_GOOD_CAN):
 		var good := Label.new()
+		good.visible = not good_text.is_empty()
 		good.name = "TileGoodNote"
 		good.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		good.text = good_text
@@ -5295,6 +5366,7 @@ func on_menu_shown() -> void:
 	# row may be bound against the old one's offsets first.
 	_flush_owed()
 	_romm_sync.on_menu_shown()
+	_refresh_good_notes()
 
 
 

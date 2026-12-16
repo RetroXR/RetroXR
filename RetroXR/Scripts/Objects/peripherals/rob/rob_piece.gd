@@ -249,6 +249,14 @@ func _physics_process(delta: float) -> void:
 		print("[ROB] %s: what held it (%s) is gone; it falls" % [name, MODE_NAMES[mode]])
 		_set_free(true)
 		return
+	# A host being deleted (Vanish) shrinks and sinks through the floor for 0.3 s
+	# before it leaves the tree: followed, this piece went down with it, and was
+	# set loose under the floor, a pad standing in a gyro tray with it and the pad's
+	# cord stretched up to the console. It is gone now, as far as this piece goes.
+	if Vanish.is_vanishing(h):
+		print("[ROB] %s: what held it (%s, %s) is being deleted; it falls where it is" % [name, h.name, MODE_NAMES[mode]])
+		_set_free(true)
+		return
 	freeze = true
 	global_transform = _rest_on_seat(target_xform()) if mode == HELD else target_xform()
 
