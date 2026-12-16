@@ -218,6 +218,12 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   built with (captive guns, gear) unless a hand holds it; a pad in a front socket is kept. Guns still
   aim at the real cabinet's glass, not the floating screen, as at a TV. `tv_fullscreen_tests arcade/`,
   `focus_mode_tests arcade/`. A headset and a real game OWED.
+- **F11 and focus mode silence the ROOM's own sound** (2026-12-16): the Starlight Arcade's rain and hum
+  and the Chicago storm's wind play on a runtime `Ambience` bus (`RoomAmbience.adopt`, in each room set's
+  audio builder); `TvFullscreen._block` and `FocusMode.enter`/`leave` take and give back a hold that mutes
+  it, counted per holder so either may end first. A new room's ambient player must be adopted, or it keeps
+  playing over the picture. Machines, TVs and speakers are never on that bus. `tv_fullscreen_tests ambience/`,
+  `focus_mode_tests ambience/`. Not listened to in a headset yet.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
   than `HAND_LOCAL`'s 40 cm (`object_distance`; everything used to sit at 40 cm whatever its size), and
