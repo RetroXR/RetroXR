@@ -26,6 +26,9 @@ var enabled: bool = false
 ## Whether what the player reads, watches or hears here is reported back to the server
 ## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
 var send_progress: bool = true
+## Whether this server's pictures are offered on the Posters tab (its chip there; RemotePosters). Off by
+## default: the player switches it on here, one switch per connector.
+var posters_enabled: bool = false
 ## A song is streamed as the server holds it (0), or at most this many kbit/s, which
 ## makes the server transcode (a Quest on a weak link; most servers pick mp3/opus).
 var max_bitrate: int = 0
@@ -68,6 +71,7 @@ func load_config() -> void:
 	token = JsonStore.get_string(data, "token", "").strip_edges()
 	enabled = JsonStore.get_bool(data, "enabled", false)
 	send_progress = JsonStore.get_bool(data, "send_progress", true)
+	posters_enabled = JsonStore.get_bool(data, "posters_enabled", false)
 	max_bitrate = maxi(int(JsonStore.get_float(data, "max_bitrate", 0.0)), 0)
 	print("[SubsonicConfig] Loaded config (server=%s enabled=%s user=%s token=%s)"
 		% [base_url, enabled, username, "set" if not token.is_empty() else "none"])
@@ -83,6 +87,7 @@ func save_config() -> bool:
 		"token": token,
 		"enabled": enabled,
 		"send_progress": send_progress,
+		"posters_enabled": posters_enabled,
 		"max_bitrate": max_bitrate,
 	}, "SubsonicConfig")
 

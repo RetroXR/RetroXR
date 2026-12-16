@@ -2203,6 +2203,13 @@ func _build_kavita_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Kavita] send progress -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Show on the Posters tab", cfg.posters_enabled,
+			"Hang series and book covers from Kavita on the Posters tab") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.posters_enabled = on
+			cfg.save_config()
+			print("[Kavita] posters tab -> %s" % on))
+
 	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
 			"A book left part-way opens at that page the first time you open it") \
 		.toggled.connect(func(on: bool) -> void:
@@ -2354,6 +2361,13 @@ func _build_komga_options(vbox: VBoxContainer) -> void:
 			cfg.save_config()
 			print("[Komga] send progress -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Show on the Posters tab", cfg.posters_enabled,
+			"Hang series and book covers from Komga on the Posters tab") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.posters_enabled = on
+			cfg.save_config()
+			print("[Komga] posters tab -> %s" % on))
+
 	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
 			"A book left part-way opens at that page the first time you open it") \
 		.toggled.connect(func(on: bool) -> void:
@@ -2495,6 +2509,13 @@ func _build_jellyfin_options(vbox: VBoxContainer) -> void:
 			cfg.send_progress = on
 			save.call()
 			print("[Jellyfin] send progress -> %s" % on))
+
+	MenuStyle.menu_switch_row(vbox, "Show on the Posters tab", cfg.posters_enabled,
+			"Hang posters and backdrops from Jellyfin on the Posters tab") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.posters_enabled = on
+			cfg.save_config()
+			print("[Jellyfin] posters tab -> %s" % on))
 
 	MenuStyle.menu_switch_row(vbox, "Resume from the server", cfg.resume_from_server,
 			"A film or episode left part-way starts from where you stopped") \
@@ -2680,6 +2701,13 @@ func _build_subsonic_options(vbox: VBoxContainer) -> void:
 			save.call()
 			print("[Subsonic] send progress -> %s" % on))
 
+	MenuStyle.menu_switch_row(vbox, "Show on the Posters tab", cfg.posters_enabled,
+			"Hang album covers from Subsonic / Navidrome on the Posters tab") \
+		.toggled.connect(func(on: bool) -> void:
+			cfg.posters_enabled = on
+			cfg.save_config()
+			print("[Subsonic] posters tab -> %s" % on))
+
 	var ui := {}
 	var note := MenuStyle.label("", 15, MenuStyle.COLOR_BTN_UPD)
 	var refresh_note := func() -> void:
@@ -2770,6 +2798,13 @@ func _build_romm_options(vbox: VBoxContainer) -> void:
 		.toggled.connect(func(on: bool) -> void:
 			romm_config.backup_enabled = on
 			_save_romm_config())
+
+	MenuStyle.menu_switch_row(vbox, "Show on the Posters tab", romm_config.posters_enabled,
+			"Hang a game's cover from RomM on the Posters tab") \
+		.toggled.connect(func(on: bool) -> void:
+			romm_config.posters_enabled = on
+			_save_romm_config()
+			print("[RomM] posters tab -> %s" % on))
 
 	_romm_url_edit = _add_options_text_field(vbox, "Server URL", romm_config.base_url,
 		func(text: String) -> void:

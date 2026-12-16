@@ -34,6 +34,9 @@ var password: String = ""
 ## given once per file; a per-save record still wins where one exists, so
 ## anything already toggled keeps the answer it was given.
 var backup_enabled: bool = true
+## Whether this server's pictures are offered on the Posters tab (its chip there; RemotePosters). Off by
+## default: the player switches it on here, one switch per connector.
+var posters_enabled: bool = false
 
 ## Cap on disk used by ROMs pulled from RomM. Hand-copied ROMs never count
 ## toward this and are never evicted.
@@ -209,6 +212,7 @@ func load_config() -> void:
 	cache_budget_gb = float(data.get("cache_budget_gb", 20.0))
 	# Default true, so an existing config that predates the switch adopts it.
 	backup_enabled = bool(data.get("backup_enabled", true))
+	posters_enabled = bool(data.get("posters_enabled", false))
 
 	if data.get("platform_overrides") is Dictionary:
 		platform_overrides = data["platform_overrides"]
@@ -240,6 +244,7 @@ func save_config() -> bool:
 		# No password key, deliberately. See the field's comment.
 		"cache_budget_gb": cache_budget_gb,
 		"backup_enabled": backup_enabled,
+		"posters_enabled": posters_enabled,
 		"platform_overrides": platform_overrides,
 		"sync_state": sync_state,
 		"last_stats": last_stats,

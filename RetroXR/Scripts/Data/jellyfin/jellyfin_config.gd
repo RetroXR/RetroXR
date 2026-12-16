@@ -24,6 +24,9 @@ var enabled: bool = false
 ## Whether what the player reads, watches or hears here is reported back to the server
 ## (ProgressSync: pages, positions, "played"). On by default; one switch per connector.
 var send_progress: bool = true
+## Whether this server's pictures are offered on the Posters tab (its chip there; RemotePosters). Off by
+## default: the player switches it on here, one switch per connector.
+var posters_enabled: bool = false
 ## Whether a book or a film that was left part-way on the server picks up there (a book opens
 ## at its page the first time it is opened; a film seeks to where it stopped). Off by default.
 var resume_from_server: bool = false
@@ -92,6 +95,7 @@ func load_config() -> void:
 	user_id = JsonStore.get_string(data, "user_id", "")
 	enabled = JsonStore.get_bool(data, "enabled", false)
 	send_progress = JsonStore.get_bool(data, "send_progress", true)
+	posters_enabled = JsonStore.get_bool(data, "posters_enabled", false)
 	resume_from_server = JsonStore.get_bool(data, "resume_from_server", false)
 	auth_mode = JsonStore.get_string(data, "auth_mode", AUTH_PASSWORD)
 	if auth_mode != AUTH_KEY and auth_mode != AUTH_QUICK:
@@ -114,6 +118,7 @@ func save_config() -> bool:
 		"user_id": user_id,
 		"enabled": enabled,
 		"send_progress": send_progress,
+		"posters_enabled": posters_enabled,
 		"resume_from_server": resume_from_server,
 		"auth_mode": auth_mode,
 		"username": username,
