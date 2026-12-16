@@ -1177,6 +1177,13 @@ func place_lead_socket_at(socket: Node3D, anchor: Node3D) -> void:
 		return
 	var rel := host.global_transform.affine_inverse() * anchor.global_transform
 	socket.transform = Transform3D(rel.basis.orthonormalized() * Basis(Vector3.UP, PI), rel.origin)
+	# The shell draws this socket itself, so the scene's stand-in mouth (a black box for a
+	# console with no socket of its own) would stand in front of it.
+	var mouth := socket.get_node_or_null("Mouth") as Node3D
+	if mouth != null and mouth.visible:
+		mouth.visible = false
+		print("[Expansion] %s: %s's stand-in mouth hidden, the shell draws the socket at %s" % [
+			host.name, socket.name, anchor.name])
 
 
 ## The slot this model's expansion-bay cover goes into, or null on a model with

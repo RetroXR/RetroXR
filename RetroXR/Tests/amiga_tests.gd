@@ -39,7 +39,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 98
+const EXPECTED_CASES := 99
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -498,6 +498,11 @@ func _a1000() -> void:
 			and kbd.global_position.distance_to((model.get_node("KeyboardAnchor") as Node3D).global_position) < 0.0005
 			and kbd.global_basis.z.dot(-sys.global_basis.z) > 0.999 and sys.to_local(disk.global_position).z < -0.16,
 		"a1000/KYBD and DISK DRIVE on the back, facing out of it")
+	# The shell draws both sockets: the lead socket's own stand-in mouth (a black box) must not
+	# stand in front of them (it did, over the mod's KYBD and DISK DRIVE).
+	_ok(kbd != null and disk != null and not (kbd.get_node("Mouth") as Node3D).visible
+			and not (disk.get_node("Mouth") as Node3D).visible,
+		"a1000/no stand-in mouth in front of the sockets the shell draws")
 	var adf := await _disk("/roms/amiga/Game.adf")
 	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
 	slot.pick_up_object(adf)
