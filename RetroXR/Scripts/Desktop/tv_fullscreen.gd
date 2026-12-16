@@ -421,6 +421,7 @@ func _teardown() -> void:
 
 
 func _block(active: bool) -> void:
+	RoomAmbience.silence(BLOCK_OWNER, active)
 	if _loco != null:
 		_loco.set_block(BLOCK_OWNER, LocomotionManager.CHANNEL_DESKTOP_MOVE, active)
 	if _turn != null:

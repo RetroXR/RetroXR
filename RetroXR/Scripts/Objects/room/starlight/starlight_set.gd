@@ -340,6 +340,7 @@ func _build_audio() -> void:
 		a.unit_size = 2.0
 		a.position = _v3(d["pos"])
 		a.set_meta("group", d["group"])
+		RoomAmbience.adopt(a)
 		add_child(a)
 		_audio.append(a)
 

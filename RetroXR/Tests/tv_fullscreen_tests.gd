@@ -175,6 +175,8 @@ func _run() -> void:
 		await _lifetime_cases()
 	if _want("arcade"):
 		await _arcade_cases()
+	if _want("ambience"):
+		await _ambience_cases()
 
 
 func _layout() -> void:
@@ -334,6 +336,25 @@ func _tv_cases() -> void:
 	_settle()
 	_ok(not _fs.is_active() and _fs._panels.is_empty(), "tv/back on the glass, overlay gone")
 	tv.free()
+	await _wait(2)
+
+
+## The room's own sound (rain, wind) is silenced while the picture fills the window.
+func _ambience_cases() -> void:
+	var tv := await _tv()
+	var bus := RoomAmbience.bus_index()
+	_ok(not AudioServer.is_bus_mute(bus), "ambience/heard before fullscreen")
+	_fs.open(tv)
+	_ok(AudioServer.is_bus_mute(bus), "ambience/silenced from the moment it opens")
+	_settle()
+	_fs.close()
+	_ok(AudioServer.is_bus_mute(bus), "ambience/still silent on the way back")
+	_settle()
+	_ok(not _fs.is_active() and not AudioServer.is_bus_mute(bus), "ambience/heard again once closed")
+	_fs.open(tv)
+	tv.free()
+	_fs._process(0.0)
+	_ok(not AudioServer.is_bus_mute(bus), "ambience/a device freed mid-fullscreen gives it back")
 	await _wait(2)
 
 

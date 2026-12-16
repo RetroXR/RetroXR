@@ -93,6 +93,32 @@ func _run() -> void:
 		await _wireless_cases()
 	if _want("arcade"):
 		await _arcade_cases()
+	if _want("ambience"):
+		await _ambience_cases()
+
+
+## The room's own sound (rain, wind) is silenced while focused, and only while focused.
+func _ambience_cases() -> void:
+	var tv := await _tv()
+	var rain := AudioStreamPlayer.new()
+	RoomAmbience.adopt(rain)
+	add_child(rain)
+	var bus := AudioServer.get_bus_index(RoomAmbience.BUS)
+	_ok(bus > 0 and rain.bus == RoomAmbience.BUS, "ambience/a room's player goes on the Ambience bus")
+	_ok(not AudioServer.is_bus_mute(bus), "ambience/heard before focus")
+	_fm.enter(tv)
+	_ok(AudioServer.is_bus_mute(bus), "ambience/silenced while focused")
+	RoomAmbience.silence(&"other_view", true)
+	_fm.leave()
+	_ok(AudioServer.is_bus_mute(bus), "ambience/another view's hold keeps it silent after leaving")
+	RoomAmbience.silence(&"other_view", false)
+	_ok(not AudioServer.is_bus_mute(bus), "ambience/heard again once nobody holds it")
+	_fm.enter(tv)
+	_fm.leave()
+	_ok(not AudioServer.is_bus_mute(bus), "ambience/leaving gives it back")
+	rain.free()
+	tv.free()
+	await _wait(2)
 
 
 func _stub(source: String, node: Node) -> Node:

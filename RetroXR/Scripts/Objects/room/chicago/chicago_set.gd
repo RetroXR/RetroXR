@@ -486,6 +486,7 @@ func _wind_player(file: String) -> AudioStreamPlayer:
 	a.name = file.to_pascal_case()
 	a.stream = load(path)
 	a.volume_db = -60.0
+	RoomAmbience.adopt(a)
 	add_child(a)
 	a.play()
 	return a

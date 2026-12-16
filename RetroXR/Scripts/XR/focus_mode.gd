@@ -145,6 +145,7 @@ func enter(device: Node3D) -> bool:
 	_menu_was_open = is_instance_valid(_menu_panel) and _menu_panel.visible
 	_take_view()
 	_take_controls()
+	RoomAmbience.silence(BLOCK_OWNER, true)
 	_refresh_room()
 	_room.child_entered_tree.connect(_on_room_child)
 	_room.tree_exiting.connect(leave)
@@ -172,6 +173,7 @@ func leave() -> void:
 	_held.clear()
 	_release_view()
 	_release_controls()
+	RoomAmbience.silence(BLOCK_OWNER, false)
 	_screen.free()
 	_screen = null
 	_device = null
