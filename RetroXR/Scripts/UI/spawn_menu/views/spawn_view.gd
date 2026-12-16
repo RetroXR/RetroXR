@@ -3493,11 +3493,11 @@ func _servers_set_up(kind: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for server: Dictionary in _media_servers(kind):
 		if bool(server.get("live", false)):
-			if _romm_shown():
+			if _romm_shown() and _offers_posters(kind, server):
 				out.append(server)
 			continue
 		server.config.load_config()
-		if server.config.is_configured():
+		if server.config.is_configured() and _offers_posters(kind, server):
 			out.append(server)
 	return out
 
@@ -3546,7 +3546,7 @@ func _populate_media_tab(vbox: VBoxContainer, tab: String, kind: String, local: 
 		if bool(server.get("live", false)):
 			continue
 		server.config.load_config()
-		if bool(server.config.enabled) and not server.config.is_configured():
+		if bool(server.config.enabled) and not server.config.is_configured() and _offers_posters(kind, server):
 			unsigned.append(str(server.name))
 			print("[SpawnView] %s: %s is switched on but has no sign-in (server %s, token %s)" % [tab, server.name,
 				"set" if not str(server.config.base_url).is_empty() else "empty", "set" if server.config.is_configured() else "empty"])
@@ -6855,6 +6855,14 @@ static func _fit_within(img: Image, box: Vector2i) -> void:
 	var factor: float = minf(float(box.x) / float(w), float(box.y) / float(h))
 	img.resize(maxi(1, int(round(w * factor))), maxi(1, int(round(h * factor))),
 		Image.INTERPOLATE_LANCZOS)
+
+
+## Every other tab takes a server that is set up; the Posters tab only one whose "Show on the Posters tab" switch is on
+## (each connector's `posters_enabled`, OPTIONS > Connectors, off by default).
+func _offers_posters(kind: String, server: Dictionary) -> bool:
+	if kind != MediaServerBrowser.POSTER:
+		return true
+	return bool(server.config.get("posters_enabled"))
 
 
 ## The Posters tab: the posters folder, and a side for each server set up (Jellyfin, Subsonic, Kavita, Komga),

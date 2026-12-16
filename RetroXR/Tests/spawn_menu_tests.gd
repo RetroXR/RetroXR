@@ -3524,6 +3524,26 @@ func _group_poster_sides() -> void:
 	kg.base_url = "http://127.0.0.1:9"
 	kg.auth_key = "k"
 	kg.save_config()
+	# Set up but not offered: the Posters tab's switch is each connector's own, off by default.
+	view._populate_posters_tab()
+	_ok(view._posters_vbox.get_node_or_null("MediaSources") == null and view._media_browsers.is_empty(),
+		"poster_sides/servers set up with their Posters switch off (the default) leave the tab its folder alone")
+	_ok(not jf.posters_enabled and not kv.posters_enabled and not RommConfig.new().posters_enabled,
+		"poster_sides/a connector's Posters switch starts off")
+	_eq(view._servers_set_up(MediaSplitter.VHS).map(func(srv: Dictionary) -> String: return str(srv.side)), ["jellyfin"],
+		"poster_sides/the switch is the Posters tab's alone: Jellyfin is still on Videos")
+	kv.posters_enabled = true
+	kv.save_config()
+	var kv_back := KavitaConfig.new()
+	kv_back.load_config()
+	_ok(kv_back.posters_enabled, "poster_sides/the switch is saved with the connector")
+	view._populate_posters_tab()
+	var only: Node = view._posters_vbox.get_node_or_null("MediaSources")
+	_eq(only.get_children().map(func(c: Node) -> String: return str(c.name)) if only != null else [], ["local", "kavita"],
+		"poster_sides/with Kavita's switch on, Kavita alone is offered")
+	for cfg: Object in [jf, sb, kg]:
+		cfg.set("posters_enabled", true)
+		cfg.call("save_config")
 	view._populate_posters_tab()
 	var chips := view._posters_vbox.get_node_or_null("MediaSources")
 	var names: Array = chips.get_children().map(func(c: Node) -> String: return str(c.name)) if chips != null else []
@@ -3565,6 +3585,9 @@ func _group_poster_sides() -> void:
 	view.romm_config = romm
 	view.romm_art = RommArtCache.new()
 	_spawned.append(view.romm_art)
+	view._populate_posters_tab()
+	_ok(not view._media_browsers.has("posters|romm"), "poster_sides/RomM switched on but its Posters switch off has no chip")
+	romm.posters_enabled = true
 	view._populate_posters_tab()
 	var rbrowser := view._media_browsers.get("posters|romm") as RommPosterBrowser
 	_ok(rbrowser != null and rbrowser.config == romm and rbrowser.art == view.romm_art,

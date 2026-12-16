@@ -96,7 +96,9 @@ No TMDB/scraper (out of scope): TODO comments in `media_label_art.gd`, `ScrapeQu
 ## Posters (`RemotePosters`)
 
 The Posters tab has the media tabs' chips: the posters folder, and a side for each of Jellyfin, Subsonic, Kavita,
-Komga and RomM that is set up (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
+Komga and RomM that is set up AND whose "Show on the Posters tab" switch is on (each connector's `posters_enabled`,
+OPTIONS > Connectors, saved in its config, OFF by default; `SpawnView._offers_posters`, the Posters tab only: the
+other tabs still take a server that is set up) (`_populate_posters_tab` is `_populate_media_tab(..., "posters", MediaServerBrowser.POSTER, ...)`;
 `_media_servers(POSTER)` adds the book servers). A Poster reads a LOCAL file by extension, so a picked picture is written
 once as a PNG in the player's posters folder, `<data root>/posters/<server>_<title>_<hash>.png` (a poster is a single
 picture the player owns: it can be renamed, replaced or deleted there; the hash is item + picture type + tag, so a changed
