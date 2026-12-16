@@ -20,6 +20,23 @@ const FIELDS := "Container,RunTimeTicks,ImageTags,BackdropImageTags,ProductionYe
 const PAGE := 200
 
 
+## Only keep token-free station references. The tuner resolves them at playback.
+static func live_channels(host: Node, cfg: JellyfinConfig) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not cfg.is_configured() or not await JellyfinClient.resolve_user(host, cfg):
+		return rows
+	var endpoint := "/LiveTv/Channels?UserId=%s&Type=TV" % cfg.user_id.uri_encode()
+	var res := await JellyfinClient.request_json(host, cfg, endpoint)
+	if not res.ok:
+		return rows
+	for item: Variant in JellyfinClient.items_of(res.data):
+		if not item is Dictionary or not item.get("Id") is String or item.Id.is_empty():
+			continue
+		rows.append({"source": "jellyfin", "number": str(item.get("ChannelNumber", "")),
+			"name": str(item.get("Name", item.Id)), "url": RemoteMedia.JELLYFIN_LIVE + item.Id})
+	return rows
+
+
 ## The libraries (the user's views): movies, shows, music, playlists.
 static func libraries(host: Node, cfg: JellyfinConfig) -> Dictionary:
 	var res: Dictionary = await JellyfinClient.request_json(host, cfg, "/Users/%s/Views" % cfg.user_id)

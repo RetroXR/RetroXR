@@ -26,6 +26,7 @@ signal channels_changed
 
 var channels: Array[Dictionary] = []
 
+var _reload_id := 0
 var _hdhr: HDHomeRun = null
 var _cfg: TVChannels = null
 # What discovery reported, for the options panel's status line.
@@ -67,6 +68,7 @@ func is_loaded() -> bool:
 ## Read channels.json and, if it names a tuner, go and find it. Safe to call
 ## repeatedly; the panel's Refresh button does exactly this.
 func reload_channels() -> void:
+	_reload_id += 1
 	_cfg = TVChannels.load_config()
 	channels.clear()
 
@@ -111,6 +113,17 @@ func reload_channels() -> void:
 	_searching = true
 	_hdhr.find_lineup(_cfg.tuner_host(), _cfg.tuner_auto())
 	_fetch_playlists(playlist_sources)
+	_fetch_live_tv(_reload_id)
+
+
+func _fetch_live_tv(request_id: int) -> void:
+	var cfg := RemoteMedia.jellyfin_config()
+	var found := await JellyfinCatalog.live_channels(self, cfg)
+	if request_id != _reload_id or found.is_empty() or cfg != RemoteMedia.jellyfin_config():
+		return
+	channels.append_array(found)
+	_sort_channels()
+	channels_changed.emit()
 
 
 ## What a set with nothing to tune should say on the glass, or "" when there is no

@@ -64,6 +64,13 @@ func _answer(head: String) -> String:
 		return KT._reply(404, "")
 	if target.contains("/Download"):
 		return "BYTES:200:" + Marshalls.raw_to_base64(("FILE " + target.get_slice("/Items/", 1).get_slice("/", 0)).to_utf8_buffer())
+	# Live TV plays only once opened: PlaybackInfo (a POST) answers with the ids the stream names.
+	if target == "/Items/C1/PlaybackInfo" and line.begins_with("POST"):
+		return KT._reply(200, '{"MediaSources":[{"Id":"MS1","LiveStreamId":"LS1"}],"PlaySessionId":"P1"}')
+	if target == "/Items/C2/PlaybackInfo" and line.begins_with("POST"):
+		return KT._reply(200, '{"MediaSources":[]}')
+	if target.begins_with("/LiveTv/Channels?UserId=U1&Type=TV"):
+		return KT._reply(200, '{"Items":[{"Id":"C1","Name":"News","ChannelNumber":"4.2"},{}]}')
 	if target.begins_with("/Users/U1/Views"):
 		return KT._reply(200, '{"Items":[{"Id":"L1","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}')
 	if target.begins_with("/Users/U1/Items?ParentId=L1"):
@@ -192,6 +199,18 @@ func _catalog() -> void:
 	var srv := KT.MultiServer.new()
 	_ok(srv.start(_answer), "catalog/ fake server listens")
 	var cfg := _config_for(srv)
+	var live := await JellyfinCatalog.live_channels(self, cfg)
+	_eq(live, [{"source": "jellyfin", "name": "News", "number": "4.2", "url": "jellyfin://live/C1"}],
+		"catalog/ Live TV keeps channel numbers and stores no credentials")
+	var live_url: String = await JellyfinClient.open_live(self, cfg, "C1")
+	_ok(live_url.contains("/Videos/C1/stream.ts?") and live_url.contains("MediaSourceId=MS1")
+		and live_url.contains("LiveStreamId=LS1") and live_url.contains("PlaySessionId=P1")
+		and live_url.contains("api_key=TOK"),
+		"catalog/ a live channel is opened first, and its transport stream names the live stream", live_url)
+	_eq(await JellyfinClient.open_live(self, cfg, "C2"), "",
+		"catalog/ a live channel the server offers no source for does not tune")
+	_eq(RemoteMedia.playable("jellyfin://live/C1"), "",
+		"catalog/ a live channel is never played without opening it")
 	var libs: Dictionary = await JellyfinCatalog.libraries(self, cfg)
 	_ok(libs.ok and libs.items.size() == 1 and libs.items[0].kind == "library" and libs.items[0].collection == "movies",
 		"catalog/ the library list, with what it holds", str(libs))

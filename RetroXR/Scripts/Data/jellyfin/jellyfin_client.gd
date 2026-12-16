@@ -219,6 +219,43 @@ static func stream_url(cfg: JellyfinConfig, item_id: String, audio: bool) -> Str
 		+ "&MaxAudioChannels=2&DeviceId=%s%s") % [cfg.base_url, item_id, item_id, height, cfg.device_id, key]
 
 
+## A Live TV channel has no file to stream: the server has to tune its input first.
+## PlaybackInfo with AutoOpenLiveStream does that and answers with the media source and
+## the live stream it opened, which the stream request must name (Jellyfin's own clients
+## play Live TV the same way). The transcode carries the LiveStreamId, so the server
+## closes the stream when libVLC hangs up. "" when the server would not open it.
+static func open_live(host: Node, cfg: JellyfinConfig, id: String) -> String:
+	if not cfg.is_configured() or id.is_empty() or not await resolve_user(host, cfg):
+		return ""
+	var body := {"UserId": cfg.user_id, "AutoOpenLiveStream": true, "IsPlayback": true}
+	var res: Dictionary = await request_json(host, cfg, "/Items/%s/PlaybackInfo" % id.uri_encode(),
+		HTTPClient.METHOD_POST, body)
+	if not res.ok or not res.data is Dictionary:
+		return ""
+	var sources: Variant = (res.data as Dictionary).get("MediaSources")
+	if not sources is Array or (sources as Array).is_empty() or not (sources as Array)[0] is Dictionary:
+		push_warning("[Jellyfin] Live TV channel %s: the server offered no media source" % id)
+		return ""
+	var source: Dictionary = (sources as Array)[0]
+	return live_url(cfg, id, str(source.get("Id", "")), str(source.get("LiveStreamId", "")),
+		str((res.data as Dictionary).get("PlaySessionId", "")))
+
+
+## Live inputs need a continuous transport stream, even at original resolution. The ids
+## are open_live's: the source to play and, when the server had to open one, its live stream.
+static func live_url(cfg: JellyfinConfig, id: String, source_id: String, live_stream_id := "",
+		play_session_id := "") -> String:
+	if not cfg.is_configured() or id.is_empty() or source_id.is_empty():
+		return ""
+	var url := ("%s/Videos/%s/stream.ts?MediaSourceId=%s&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2"
+		+ "&DeviceId=%s") % [cfg.base_url, id.uri_encode(), source_id.uri_encode(), cfg.device_id.uri_encode()]
+	if not live_stream_id.is_empty():
+		url += "&LiveStreamId=" + live_stream_id.uri_encode()
+	if not play_session_id.is_empty():
+		url += "&PlaySessionId=" + play_session_id.uri_encode()
+	return url + "&api_key=" + cfg.access_token.uri_encode()
+
+
 ## What to tell the player about a failed reply.
 static func describe_error(res: Dictionary) -> String:
 	var code := int(res.get("code", 0))

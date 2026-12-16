@@ -22,9 +22,10 @@ extends RefCounted
 
 
 const JELLYFIN_VIDEO := "jellyfin://video/"
+const JELLYFIN_LIVE := "jellyfin://live/"
 const JELLYFIN_AUDIO := "jellyfin://audio/"
 const SUBSONIC_SONG := "subsonic://song/"
-const SCHEMES := [JELLYFIN_VIDEO, JELLYFIN_AUDIO, SUBSONIC_SONG]
+const SCHEMES := [JELLYFIN_VIDEO, JELLYFIN_LIVE, JELLYFIN_AUDIO, SUBSONIC_SONG]
 ## Manifests a peer sent or a mod made, and the art beside them. Not a library folder: nothing scans it. A title the
 ## player streams from the menu is written into the library folder instead (write_manifest `into`), to be listed and
 ## deleted there.
@@ -87,15 +88,29 @@ static func playable(path: String) -> String:
 	var id := id_of(path)
 	if path.begins_with("jellyfin://"):
 		var cfg := jellyfin_config()
+		# Live TV is opened on the server before it streams: open_playable, not here.
+		if path.begins_with(JELLYFIN_LIVE):
+			return ""
 		return JellyfinClient.stream_url(cfg, id, path.begins_with(JELLYFIN_AUDIO)) if cfg.is_configured() else ""
 	var sub := subsonic_config()
 	return SubsonicClient.stream_url(sub, id) if sub.is_configured() else ""
+
+
+## `playable`, for a path that needs a request before it plays: a Jellyfin Live TV
+## channel is opened on the server first (JellyfinClient.open_live). Every other path
+## answers at once, in the same frame. `host` parents the request.
+static func open_playable(host: Node, path: String) -> String:
+	if path.begins_with(JELLYFIN_LIVE):
+		return await JellyfinClient.open_live(host, jellyfin_config(), id_of(path))
+	return playable(path)
 
 
 ## What to show the player when `playable` gave "": the server named and where to
 ## fix it. "" when the path plays (or is local).
 static func problem(path: String) -> String:
 	if not is_remote(path) or playable(path) != "":
+		return ""
+	if path.begins_with(JELLYFIN_LIVE) and jellyfin_config().is_configured():
 		return ""
 	var name := server_name(path)
 	return "%s is not signed in. Set it up in OPTIONS > Connectors > %s." % [name, name]

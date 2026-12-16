@@ -54,6 +54,8 @@ var _error := ""
 var _tuning := false
 # A tune waiting on libVLC to finish coming up; see _start_current.
 var _pending_tune := false
+# Bumped by every open, so a slow Live TV open that answers late is not played over a newer one.
+var _open_seq := 0
 # The stream the viewer asked for, so a re-sorted list can be followed by station
 # rather than by slot. See _on_lineup_changed.
 var _tuned_url := ""
@@ -227,8 +229,16 @@ func _open_current() -> void:
 	var ch := current_channel()
 	if ch.is_empty():
 		return
+	var want := str(ch["url"])
+	_open_seq += 1
+	var seq := _open_seq
+	# A Jellyfin Live TV channel is opened on the server first, a request: by its answer the
+	# set may be on another channel or switched off. Every other channel answers at once.
+	var url: String = await RemoteMedia.open_playable(self, want)
+	if seq != _open_seq or want != _tuned_url:
+		return
 	_apply_media_options(ch)
-	if not _vlc.open(str(ch["url"]), false):
+	if url.is_empty() or not _vlc.open(url, false):
 		_set_error("CANNOT TUNE\n%s" % str(ch.get("name", "")).to_upper())
 		return
 	_vlc.play()
@@ -286,6 +296,7 @@ func set_active(active: bool) -> void:
 	else:
 		if _vlc:
 			_vlc.stop()
+		_open_seq += 1  # a Live TV open still in flight must not start playing on a set turned away
 		_have_picture = false
 		_tuning = false
 		_pending_tune = false
