@@ -3,7 +3,7 @@
 **[retroxr.app](https://retroxr.app)** — install, how to play, and the devlog.
 **[Discord](https://discord.gg/pgUkRhafca)** · **[SideQuest](https://sidequestvr.com/app/61366/retroxr)**
 
-A VR retro-gaming room in Godot 4: the hardware is physical. Spawn a console, a TV and a
+A VR retro-gaming room in Godot 4.8: the hardware is physical. Spawn a console, a TV and a
 cartridge, plug in the AV cable, the controller and the game, and play. No emulator windows.
 
 - **Consoles, handhelds and arcade cabinets** run on libretro cores; arcade cabinets morph to the game in them
@@ -145,8 +145,8 @@ links the system libVLC (`vlc-devel` to build, `vlc-libs` to run); macOS skips `
 
 ### The patched engine
 
-Every release runs RetroXR's patched Godot 4.7.2
-([github.com/RetroXR/godot](https://github.com/RetroXR/godot), branch `retroxr-4.7.2`) at the
+Every release runs RetroXR's patched Godot 4.8 (4.8-stable plus RetroXR's patches;
+[github.com/RetroXR/godot](https://github.com/RetroXR/godot), branch `retroxr-4.8`) at the
 commit pinned in `Tools/engine/ENGINE_COMMIT`, on every platform: CI builds it.
 
 Locally, only the Quest needs it, because stock Godot hangs there: every Android export swaps
@@ -171,9 +171,9 @@ scons platform=windows target=template_release production=yes   # or linuxbsd / 
 
 Add `d3d12=no accesskit=no` if those SDKs are missing. Then set the preset's *Custom
 Template → Release* to the built `bin/godot.<platform>.template_release.<arch>` (don't commit
-that), or copy it over the stock one in Godot's `export_templates/4.7.2.stable/` folder, as
+that), or copy it over the stock one in Godot's `export_templates/4.8.stable/` folder, as
 CI does. A patched export names the pin: `grep -a "$(head -c9 Tools/engine/ENGINE_COMMIT)"`
-finds it in the binary, where stock says `4.7.2.stable.official`.
+finds it in the binary, where stock says `4.8.stable.official`.
 
 ### Exporting and releasing
 
