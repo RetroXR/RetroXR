@@ -6,8 +6,8 @@
 ## the list it reports belong on the aerial, and a set with nothing in its coax
 ## socket has neither channels nor anywhere to configure them.
 ##
-## Two ribbons, one per source: HDHomeRun (the tuner's box and the broadcast rows it
-## reports) and IPTV (the M3U playlist box and the rows it lists). Each ribbon's
+## Three ribbons, one per source: HDHomeRun (the tuner's box and the broadcast rows it
+## reports) and IPTV (the M3U playlist box and the rows it lists), plus Jellyfin Live TV. Each ribbon's
 ## list holds only its own source's channels; the "where the lead goes" line sits
 ## above both because it governs either.
 ##
@@ -45,12 +45,12 @@ static var COLOR_WARN: Color:
 		return MenuTheme.color_or(&"warn", Color(1.0,  0.80, 0.35))
 
 var _tabs: TabContainer = null
-## Per ribbon: its scroll and its list, in tab order (HDHomeRun, IPTV).
+## Per ribbon: its scroll and its list, in tab order (HDHomeRun, IPTV, Jellyfin).
 var _scrolls: Array[ScrollContainer] = []
 var _lists: Array[VirtualRowList] = []
-var _queries: Array[String] = ["", ""]
+var _queries: Array[String] = ["", "", ""]
 ## Per ribbon: indices into _channels of the rows that ribbon lists.
-var _tab_rows: Array = [[], []]
+var _tab_rows: Array = [[], [], []]
 var _auto_toggle: VRCheck = null
 var _host_edit: LineEdit = null
 var _tuner_status: Label = null
@@ -109,6 +109,15 @@ func _build_ui() -> void:
 	_build_playlist_box(pl_page)
 	pl_page.add_child(HSeparator.new())
 	_add_channel_list(pl_page, 1)
+
+	var live_page := _tab_page("Jellyfin")
+	var refresh := Button.new()
+	refresh.text = "Refresh Live TV"
+	refresh.custom_minimum_size.y = 42
+	refresh.pressed.connect(_on_refresh)
+	live_page.add_child(refresh)
+	_add_channel_list(live_page, 2)
+	_tabs.set_tab_hidden(2, true)
 
 
 func _tab_page(title: String) -> VBoxContainer:
@@ -307,17 +316,22 @@ func populate_channels(channels: Array, current: int) -> void:
 
 
 func _refresh_rows() -> void:
-	# Split by source: playlist rows to the IPTV ribbon, everything else (the
-	# tuner's rows) to HDHomeRun. Indices stay into _channels, so a click still
-	# emits the index the lineup knows.
-	_tab_rows = [[], []]
+	# Split by source: playlist rows to the IPTV ribbon, Jellyfin Live TV to its own,
+	# everything else (the tuner's rows) to HDHomeRun. Indices stay into _channels, so a
+	# click still emits the index the lineup knows.
+	_tab_rows = [[], [], []]
 	for i in _channels.size():
 		var channel := _channels[i]
-		var tab := 1 if str(channel.get("source", "")) == "m3u" else 0
+		var tab := 0
+		match str(channel.get("source", "")):
+			"m3u": tab = 1
+			"jellyfin": tab = 2
 		var query := _queries[tab]
 		if not query.is_empty() and not _matches_channel(channel, query):
 			continue
 		(_tab_rows[tab] as Array).append(i)
+	if _tabs:
+		_tabs.set_tab_hidden(2, _tab_rows[2].is_empty() and not RemoteMedia.jellyfin_config().is_configured())
 	for t in _lists.size():
 		_lists[t].set_row_count((_tab_rows[t] as Array).size())
 	_rebind_lists()
