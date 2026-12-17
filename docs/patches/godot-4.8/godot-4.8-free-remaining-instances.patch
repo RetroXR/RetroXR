@@ -1,0 +1,80 @@
+From 2bb20e7789d831902eff78c30c9502f690e773c8 Mon Sep 17 00:00:00 2001
+From: XargonWan <xargonwan@gmail.com>
+Date: Thu, 17 Dec 2026 04:35:27 +0100
+Subject: [PATCH] RenderingServer: free the instances still alive before the
+ storages are deleted
+
+RenderingServerDefault::_finish deletes the rasterizer (and with it the mesh,
+material, skeleton and particle storages) before RendererSceneCull. An instance
+nobody freed keeps a DependencyTracker holding the Dependency of everything it
+uses; in a release build ~Dependency does not unlink them (that is DEBUG_ENABLED
+only), so ~Instance -> ~DependencyTracker -> clear() erased itself from the hash
+maps of Dependencies already destroyed: a heap corruption that surfaced as
+'double free or corruption (!prev)' in free() on quit, after the leak messages
+'Pages in use exist at exit in PagedAllocator ...GeometryInstance...'.
+
+Free the remaining instances through free() (the same path instance_free takes)
+while the storages are still there, and warn how many there were.
+---
+ servers/rendering/renderer_scene_cull.cpp      | 16 ++++++++++++++++
+ servers/rendering/renderer_scene_cull.h        |  2 ++
+ servers/rendering/rendering_server_default.cpp |  3 +++
+ 3 files changed, 21 insertions(+)
+
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index 1b88799..9805b07 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -4461,6 +4461,22 @@ bool RendererSceneCull::free(RID p_rid) {
+ 	return true;
+ }
+ 
++void RendererSceneCull::free_remaining_instances() {
++	// An instance nobody freed still has a DependencyTracker listing the Dependency of every mesh, material, skeleton and
++	// particle system it uses. Those live in the storages, which are deleted BEFORE this class, and in a release build
++	// ~Dependency does not unlink them from their trackers: ~Instance then erased itself from freed memory (a heap
++	// corruption, "double free or corruption" at exit). Freed here the way instance_free would, the links are undone
++	// while the storages still exist.
++	LocalVector<RID> remaining = instance_owner.get_owned_list();
++	if (remaining.is_empty()) {
++		return;
++	}
++	WARN_PRINT(vformat("%d RenderingServer instances were never freed before exit.", remaining.size()));
++	for (const RID &rid : remaining) {
++		free(rid);
++	}
++}
++
+ TypedArray<Image> RendererSceneCull::bake_render_uv2(RID p_base, const TypedArray<RID> &p_material_overrides, const Size2i &p_image_size) {
+ 	return scene_render->bake_render_uv2(p_base, p_material_overrides, p_image_size);
+ }
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index 7d33f93..959fc30 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -1405,6 +1405,8 @@ public:
+ 	virtual void update();
+ 
+ 	bool free(RID p_rid);
++	// Frees every instance still alive. Called at shutdown, while the storages their dependency trackers point into still exist.
++	void free_remaining_instances();
+ 
+ 	void set_scene_render(RendererSceneRender *p_scene_render);
+ 
+diff --git a/servers/rendering/rendering_server_default.cpp b/servers/rendering/rendering_server_default.cpp
+index d5a248f..ed8e789 100644
+--- a/servers/rendering/rendering_server_default.cpp
++++ b/servers/rendering/rendering_server_default.cpp
+@@ -264,6 +264,9 @@ void RenderingServerDefault::_finish() {
+ 		free_rid(test_cube);
+ 	}
+ 
++	// Before the rasterizer (and the storages in it) goes: see free_remaining_instances.
++	static_cast<RendererSceneCull *>(RSG::scene)->free_remaining_instances();
++
+ 	RSG::canvas->finalize();
+ 	memdelete(RSG::canvas);
+ 	RSG::rasterizer->finalize();
+-- 
+2.56.1
+

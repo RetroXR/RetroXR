@@ -2,6 +2,23 @@
 
 Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary and links here.
 
+### Instances still alive at quit (`godot-4.8-free-remaining-instances.patch`, 2026-12-17)
+
+Closing the Linux AppImage with a big room aborted (`double free or corruption (!prev)`, or `corrupted size vs.
+prev_size`, SIGABRT, a core per close). Found with a `-g1` build of the pinned engine and gdb: the abort is
+`~RendererSceneCull` -> `~RID_Alloc<Instance>` -> `~Instance` -> `~DependencyTracker::clear()` ->
+`HashMap<DependencyTracker*, uint32_t>::erase` in `free()`. `RenderingServerDefault::_finish` deletes the
+rasterizer, and with it the mesh/material/skeleton/particle storages, BEFORE `RendererSceneCull`. An instance
+nobody freed still holds, in its tracker, the `Dependency` of everything it uses, and a release build's
+`~Dependency` does not unlink them (`DEBUG_ENABLED` only), so the tracker erased itself from freed memory: a
+use-after-free. It needed leaked instances, hence only a big room (the user's 103-object bedroom aborted, the
+same room cut to 75 objects or a fresh profile exited 0) and the log lines `Pages in use exist at exit in
+PagedAllocator ...GeometryInstance...` and `shaders ... were never freed` were the leak, not the cause.
+`RendererSceneCull::free_remaining_instances()`, called first in `_finish`, frees them through `free()` while
+the storages exist and warns with the count. 5 of 5 quits exit 0 on that room (3 of 3 crashed before), no core.
+**The leak itself is still the game's** (11 instances left in that room, and 4 `SceneForwardClusteredShaderRD`
+shaders `~ShaderRD` frees itself): the warning names the count, nothing more.
+
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,

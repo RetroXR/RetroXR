@@ -233,14 +233,11 @@ PowerShell buffers output until exit.
   `BackgroundTask.start` (claims it once it has run). An unclaimed lambda stays in the pool until
   teardown, after GDScript has finished, and crashed the Quest on quit (engine-patches.md
   "Never-waited tasks at quit"; desktop runs stock Godot, without that patch).
-- **Closing the Linux AppImage aborted in the engine's own cleanup** (`double free or corruption
-  (!prev)`, a core dump per close, reproduced with `--quit-after N` on a room of ~90+ objects; 75 objects
-  or a fresh profile exit 0). It is after the scene tree is gone, in the rendering server (`Pages in use
-  exist at exit in PagedAllocator ...GeometryInstance...`), root cause in the engine NOT isolated.
-  `ExitGuard` (first autoload, so last out of the tree) ends a Linux EXPORTED build with `OS.kill` on
-  itself once every console has saved: exit status 137, no core. Editor and test runs keep the stock
-  teardown; `RETROXR_CLEAN_EXIT=1` does too on a release build. Any new autoload goes AFTER it
-  (`exit_guard_tests`, `autoload_order_tests`).
+- **Quitting with leaked scene instances crashed in the engine's teardown** (Linux AppImage, a big room:
+  `double free or corruption`): `RenderingServerDefault::_finish` deleted the storages before the instances
+  whose dependency trackers point into them. Fixed in the engine (`godot-4.8-free-remaining-instances.patch`,
+  engine-patches.md "Instances still alive at quit"); the log now says `N RenderingServer instances were never
+  freed before exit` for what the game still leaks. Do not paper over it with an early exit.
 - **Never raise a live `VerletRope`'s `segment_count` (or `tube_sides`/`smoothing`) without
   re-laying it.** The setter resizes nothing while the solver bounds its loops by
   `segment_count + 1`, so the next tick writes off the end of `m_points` — heap corruption,
