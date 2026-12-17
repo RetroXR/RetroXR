@@ -1,0 +1,57 @@
+From b62142ece6659dd73693a60278c694158e45cbe2 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 16 Dec 2026 15:49:47 -0800
+Subject: [PATCH] Rendering: unhook a freed Dependency from its trackers in
+ release builds too
+
+At shutdown RenderingServerDefault::_finish deletes the rasterizer, and with it
+the mesh and material storages, before RSG::scene. An instance still alive at
+exit (a VisualInstance3D leaked past the scene tree) tracks dependencies that
+the storages' RID owners destroy first. ~Dependency removed itself from those
+trackers only under DEBUG_ENABLED, so in a release build the instance's
+~DependencyTracker later called HashMap::erase on the freed map: a
+heap-use-after-free that glibc reports as "double free or corruption (!prev)"
+and aborts on (RetroXR's Linux AppImage on quit; Windows releases died in
+teardown the same way).
+
+Do the unhooking in every build and keep only the warning debug-only. Debug
+builds already ran exactly this path, which is why editor and debug-template
+runs never crashed.
+
+Reproduced with an ASan template_release (one MeshInstance3D with a mesh and
+material removed from the tree and not freed, then quit): use-after-free in
+DependencyTracker::clear from RendererSceneCull::Instance::~Instance, freed
+in MeshStorage::~MeshStorage. With this change 1, 50 and 500 leaked
+instances exit 0 with no ASan report.
+---
+ servers/rendering/storage/utilities.cpp | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/servers/rendering/storage/utilities.cpp b/servers/rendering/storage/utilities.cpp
+index c607d7741f..2d1613bcf4 100644
+--- a/servers/rendering/storage/utilities.cpp
++++ b/servers/rendering/storage/utilities.cpp
+@@ -51,12 +51,18 @@ void Dependency::deleted_notify(const RID &p_rid) {
+ }
+ 
+ Dependency::~Dependency() {
+-#ifdef DEBUG_ENABLED
++	// Unhook from every tracker still pointing here in ALL builds, not only debug ones.
++	// At shutdown the storages (meshes, materials, ...) are freed before the scene's
++	// leftover instances, so an instance leaked past the scene tree still tracks a
++	// dependency that is gone; its ~DependencyTracker then erased itself from this
++	// freed map, which aborted release builds in HashMap::erase ("double free or
++	// corruption"). Debug builds never crashed because they already did this.
+ 	if (instances.size()) {
++#ifdef DEBUG_ENABLED
+ 		WARN_PRINT("Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.");
++#endif
+ 		for (const KeyValue<DependencyTracker *, uint32_t> &E : instances) {
+ 			E.key->dependencies.erase(this);
+ 		}
+ 	}
+-#endif
+ }
+-- 
+2.53.0.windows.1
+

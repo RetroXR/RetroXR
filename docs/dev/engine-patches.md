@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 27 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`db2b66ff96`, the 27th patch on the 4.8-stable merge `a76bd8e473`). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 28 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`b62142ece6`, the 28th patch on the 4.8-stable merge `a76bd8e473`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -53,6 +53,17 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   threads used the recommended size, so they never parted. `create_main_swapchains()` now records the size it made under
   a mutex and `process()` adopts a newly made size before its grow check. A player stuck on it gets in once with
   `vrsprobe.cfg` `{"boot_eye_buffer": 1.0}` in the data folder (read once, deleted) and sets Eye Buffer to 100%.
+  And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
+  leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
+  the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the
+  rasterizer, and the mesh and material storages with it, before `RSG::scene`; `~Dependency` unhooked itself from
+  the instances tracking it only under `DEBUG_ENABLED`, so the leaked instance's `~DependencyTracker` then erased
+  itself from the freed map. The unhooking now runs in every build (the warning stays debug-only), which is why
+  editor and debug-template runs never showed it. Reproduced with a Linux ASan `template_release` and a project that
+  leaks one `MeshInstance3D` (use-after-free in `DependencyTracker::clear` from `Instance::~Instance`, freed in
+  `MeshStorage::~MeshStorage`); patched, 1 / 50 / 500 leaked instances exit 0 with no report. The leak itself is
+  RetroXR's and still there (`Pages in use exist at exit in PagedAllocator ...GeometryInstance...`): now only a
+  warning. Never judge this from an editor run: debug builds take the good path.
   And `external-memory-win32` (2026-12-11, the 27th): Godot's Vulkan device also requests
   `VK_KHR_external_memory_win32` on Windows, optionally, beside the `VK_KHR_external_memory_fd` stock already asks for.
   libretro-godot imports a D3D11/D3D12 core's shared textures into Godot's device through it (an NT handle the core's
