@@ -113,6 +113,18 @@ static func any_active_hiding_reticle() -> bool:
 	return false
 
 
+## The hosts whose capture is on now (a held keyboard, pad or handheld with F3 / Scroll Lock taken).
+static func active_hosts() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	if _suspended:
+		return out
+	for id: int in _on.keys():
+		var cap := (_on[id] as WeakRef).get_ref() as ScrollLockCapture
+		if cap != null and cap._active and cap._can_capture() and is_instance_valid(cap._host):
+			out.append(cap._host)
+	return out
+
+
 static func any_active() -> bool:
 	if _suspended:
 		return false

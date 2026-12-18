@@ -9,6 +9,8 @@ const TV_SCENE := preload("res://Scenes/Objects/tv.tscn")
 const CABLE_SCENE := preload("res://Scenes/Objects/cables/composite_cable.tscn")
 const VCR_SCENE := preload("res://Scenes/Objects/appliances/vcr_player.tscn")
 const FULL := Rect2(0, 0, 1, 1)
+## libretro.h RETROK_F11.
+const RK_F11 := 292
 
 var _only := ""
 var _camera: Camera3D
@@ -177,6 +179,104 @@ func _run() -> void:
 		await _arcade_cases()
 	if _want("ambience"):
 		await _ambience_cases()
+	if _want("console"):
+		await _console_cases()
+
+
+## Pointing at a CONSOLE (no screen of its own) is pointing at the set its picture is on, for F11 here and focus
+## mode's right stick (TvFullscreen.picture_device). And F11 is the game's while the real keyboard types on a
+## machine that keeps it (RetroSystem.f11_to_game); Ctrl+F11 is fullscreen whatever.
+## Wait until `cond` holds, counting frames (a stalled frame must not end the wait before a queued key lands).
+func _until(cond: Callable, frames := 300, seconds := 10.0) -> bool:
+	# Both must run out: headless frames are fast (300 can pass before a queued key lands), and one stalled
+	# frame (the periodic [Memory] report) can use up a deadline in seconds by itself.
+	var start := Time.get_ticks_msec()
+	var i := 0
+	while not bool(cond.call()):
+		if i >= frames and Time.get_ticks_msec() - start > int(seconds * 1000.0):
+			return false
+		i += 1
+		await get_tree().process_frame
+	return true
+
+
+func _console_cases() -> void:
+	var tv := await _tv()
+	var c64 := SYSTEM_SCENE.instantiate() as RetroSystem
+	c64.systemid = "c64"
+	c64.position = Vector3(1.5, 1.5, 0.5)
+	c64.freeze = true
+	add_child(c64)
+	await _wait(30)
+	_ok(TvFullscreen.panels_for(c64).is_empty(), "console/a C64 has no screen of its own")
+	_eq(TvFullscreen.picture_device(c64), c64, "console/with no set showing it, it stays itself (and has no picture)")
+	c64.connected_tv = tv
+	_eq(TvFullscreen.picture_device(c64), tv, "console/with its picture on a set, F11 / focus take that set")
+	_eq(TvFullscreen.picture_device(tv), tv, "console/a set is itself")
+	_ok(_fs.open(TvFullscreen.picture_device(c64)) and _fs._device.get_ref() == tv,
+		"console/the overlay opens on the set the console shows on")
+	_fs.close()
+	_settle()
+
+	var f11 := InputEventKey.new()
+	f11.keycode = KEY_F11
+	f11.physical_keycode = KEY_F11
+	f11.pressed = true
+	var ctrl_f11 := f11.duplicate() as InputEventKey
+	ctrl_f11.ctrl_pressed = true
+	_ok(not PhysicalKeyboard.f11_is_game(f11), "f11/no keyboard typing anywhere: F11 is fullscreen")
+	var keys: Array = []
+	c64.core_key_sink = func(code: int, down: bool) -> void: keys.append([code, down])
+	c64.is_powered_on = true
+	var pk := PhysicalKeyboard.bind_system(c64)
+	pk._process(0.0)
+	_ok(pk.is_live(), "f11/the keyboard bound and live on the C64")
+	_ok(not PhysicalKeyboard.f11_is_game(f11), "f11/by default F11 stays fullscreen while the keyboard types there")
+	c64.f11_to_game = true
+	_ok(PhysicalKeyboard.f11_is_game(f11), "f11/with F11 Goes to the Game on, F11 is the game's")
+	_ok(not PhysicalKeyboard.f11_is_game(ctrl_f11), "f11/Ctrl+F11 is fullscreen whatever")
+	# The real key path, aimed at the CONSOLE (a stub hand whose crosshair is on it).
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar at: Node3D\nfunc aimed_target() -> InteractionTarget:\n\tvar t := InteractionTarget.new()\n\tt.hit_node = at\n\tt.action_node = at\n\treturn t\nfunc held_object() -> Node3D: return null\n"
+	script.reload()
+	var hand := Node.new()
+	hand.set_script(script)
+	hand.set("at", c64)
+	add_child(hand)
+	_fs._pickup = hand
+	Input.parse_input_event(f11)
+	await _until(func() -> bool: return keys.has([RK_F11, true]) or _fs.is_active())
+	_ok(not _fs.is_active(), "f11/aimed at the console, the overlay does not take a game's F11")
+	_ok(keys.has([RK_F11, true]), "f11/the game gets it, through the bound keyboard", str(keys))
+	var up := f11.duplicate() as InputEventKey
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _wait(2)
+	keys.clear()
+	c64.f11_to_game = false
+	Input.parse_input_event(f11)
+	await _until(func() -> bool: return _fs.is_active() or keys.has([RK_F11, true]))
+	_ok(_fs.is_active() and _fs._device.get_ref() == tv,
+		"f11/off (the default): F11 aimed at the console opens its set, keyboard bound and live")
+	_ok(not keys.has([RK_F11, true]), "f11/and the bound keyboard leaves F11 alone", str(keys))
+	_fs.close()
+	_settle()
+	c64.f11_to_game = true
+	Input.parse_input_event(ctrl_f11)
+	await _until(func() -> bool: return _fs.is_active())
+	_ok(_fs.is_active(), "f11/on, Ctrl+F11 aimed at the console still opens its set")
+	_fs.close()
+	_settle()
+	_fs._pickup = null
+	hand.free()
+	c64.is_powered_on = false
+	pk._process(0.0)
+	_ok(not PhysicalKeyboard.f11_is_game(f11), "f11/switched off (the keys are not the machine's): F11 is fullscreen again")
+	PhysicalKeyboard.unbind(c64)
+	c64.connected_tv = null
+	c64.free()
+	tv.free()
+	await _wait(2)
 
 
 func _layout() -> void:

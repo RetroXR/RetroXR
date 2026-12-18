@@ -34,6 +34,8 @@ signal mouse_binding_changed(socket: int)
 signal video_out_toggled(enabled: bool)
 ## System-tab toggle: float in place where dropped (no gravity).
 signal ignore_gravity_toggled(enabled: bool)
+## System-tab toggle: F11 is the game's key while the real keyboard types here (RetroSystem.f11_to_game).
+signal f11_to_game_toggled(enabled: bool)
 ## System-tab toggle: a reflective-LCD handheld's screen lights itself.
 signal screen_glow_toggled(enabled: bool)
 ## Screen-tab row moved: one of the screen look's settings (RetroSystem.set_screen_param).
@@ -105,6 +107,8 @@ var _volume_box: VBoxContainer = null
 var _volume_slider: HSlider = null
 var _volume_value: Label = null
 var _video_out_check: VRToggle = null
+var _f11_row: Control = null
+var _f11_check: VRToggle = null
 var _ignore_grav_check: VRToggle = null
 var _screen_glow_row: Control = null
 var _screen_glow_check: VRToggle = null
@@ -449,6 +453,36 @@ func _build_ui() -> void:
 		if not _suppress_signal:
 			ignore_gravity_toggled.emit(on))
 	grav_row.add_child(_ignore_grav_check)
+
+	# Only on a machine that offers the real keyboard (populate_f11): F11 to its game, not fullscreen.
+	var f11_box := VBoxContainer.new()
+	f11_box.name = "F11ToGameRow"
+	f11_box.visible = false
+	f11_box.add_theme_constant_override("separation", 0)
+	sys_rows.add_child(f11_box)
+	_f11_row = f11_box
+	var f11_row := HBoxContainer.new()
+	f11_row.custom_minimum_size = Vector2(0, 56)
+	f11_row.add_theme_constant_override("separation", 8)
+	f11_box.add_child(f11_row)
+	var f11_lbl := Label.new()
+	f11_lbl.text = "F11 Goes to the Game"
+	f11_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f11_lbl.add_theme_font_size_override("font_size", 18)
+	f11_lbl.add_theme_color_override("font_color", COLOR_ROW)
+	f11_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	f11_row.add_child(f11_lbl)
+	_f11_check = VRToggle.create(false, func(on: bool):
+		if not _suppress_signal:
+			print("[CoreOptions2D] F11 goes to the game -> %s" % str(on))
+			f11_to_game_toggled.emit(on))
+	f11_row.add_child(_f11_check)
+	var f11_note := Label.new()
+	f11_note.text = "While your keyboard types on this machine, F11 is its key and not fullscreen. Ctrl+F11 still goes fullscreen."
+	f11_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	f11_note.add_theme_font_size_override("font_size", 14)
+	f11_note.modulate = Color(1, 1, 1, 0.7)
+	f11_box.add_child(f11_note)
 
 	# Only on a handheld whose real LCD had no light (populate_screen_glow): off,
 	# it is lit by the room as the real one was; on, it glows like a backlight.
@@ -1595,6 +1629,16 @@ func _add_controller_row(entry: Dictionary) -> void:
 
 	_controllers_rows.add_child(drop)
 	_controllers_rows.add_child(HSeparator.new())
+
+
+## Whether the System tab's "F11 Goes to the Game" shows (a machine that offers the keyboard), and its state.
+func populate_f11(show: bool, on: bool) -> void:
+	if _f11_row == null:
+		return
+	_suppress_signal = true
+	_f11_row.visible = show
+	_f11_check.button_pressed = on
+	_suppress_signal = false
 
 
 ## Whether the "Physical Keyboard" row shows, and what it says. Rebuilds the tab only on a change.

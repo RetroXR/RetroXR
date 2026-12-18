@@ -110,14 +110,15 @@ func _on_right_button(action: String) -> void:
 
 
 ## What a right-stick click on `target` does: leave when it is the screen, enter
-## when it belongs to a TV or handheld.
+## when it belongs to a TV or handheld, or to a console whose picture is on a TV
+## (TvFullscreen.picture_device: that TV).
 func toggle_from(target: Object) -> void:
 	if is_active():
 		if _screen.owns(target):
 			leave()
 		return
 	if is_instance_valid(target) and target is Node:
-		enter(TvFullscreen.device_from_node(target as Node))
+		enter(TvFullscreen.picture_device(TvFullscreen.device_from_node(target as Node)))
 
 
 ## Move `device`'s picture to a screen in front of the player and hide the room.

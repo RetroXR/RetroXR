@@ -53,8 +53,8 @@ const SOCKET_META := &"physical_mouse_socket"
 static var xr_override: Variant = null
 ## A suite's stand-in for "the desktop cursor is captured" (null: ask Input).
 static var captured_override: Variant = null
-## Nerd Font: the mouse (TransportGlyphs "mouse").
-const GLYPH := 0xEFBA
+## Nerd Font: nf-md-mouse, the keyboard glyph's (0xF11C) sibling for "your real mouse is this thing's".
+const GLYPH := 0xF037D
 const GLYPH_SIZE := 0.035
 const GLYPH_NODE := "PhysicalMouseGlyph"
 const GLYPH_DIM := 0.4
@@ -150,9 +150,10 @@ static func unbind(target: Node) -> void:
 		_bound = null
 	target.remove_child(pm)
 	pm.queue_free()
-	var glyph := target.get_node_or_null(GLYPH_NODE)
+	# Under the target, or under a held mouse's visual (glyph_host).
+	var glyph := pm.glyph()
 	if glyph != null:
-		target.remove_child(glyph)
+		glyph.get_parent().remove_child(glyph)
 		glyph.queue_free()
 	print("[Mouse] the physical mouse is no longer bound to %s" % pm.label)
 	if target is RetroSystem:
@@ -383,22 +384,36 @@ func _show_glyph() -> void:
 	var host := get_parent() as Node3D
 	if host == null:
 		return
-	_glyph = ScrollLockCapture.make_glyph(host, GLYPH, GLYPH_SIZE, GLYPH_NODE)
+	_glyph = ScrollLockCapture.make_glyph(glyph_host(host), GLYPH, GLYPH_SIZE, GLYPH_NODE)
 	_glyph_frames = 0
 	_update_glyph()
 
 
-## Shown while bound, dimmed while the moves do not reach the target; beside the keyboard's when that
-## is bound to the same thing (both stand at the front foot).
+## Where the glyph hangs: on a machine, the machine; on a held mouse, its VISUAL, which is what is drawn
+## on the table (it is top_level on the surface while the body follows the hand), so the glyph stays
+## with the mouse you see. The visual rests at the body's origin, so it is placed off the body's shapes.
+static func glyph_host(target: Node3D) -> Node3D:
+	if target is RetroMouse and (target as RetroMouse).glyph_anchor() != null:
+		return (target as RetroMouse).glyph_anchor()
+	return target
+
+
+## Shown while bound, dimmed while the moves do not reach the target. A machine's stands on the table in
+## front of it (the keyboard's place, beside the keyboard's glyph when that is bound too); a held mouse's
+## behind it, past its palm end (+Z, the edge toward the player, as a held keyboard's past its near edge).
 func _update_glyph() -> void:
 	if not is_instance_valid(_glyph):
 		return
+	_glyph.visible = true
 	_glyph.modulate.a = 1.0 if _live else GLYPH_DIM
 	if _glyph_frames % 30 == 0:
 		var host := get_parent() as Node3D
-		ScrollLockCapture.place_glyph(_glyph, host, ScrollLockCapture.PLACE_FRONT_FOOT, GLYPH_SIZE)
-		if host != null and host.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) != null:
-			_glyph.global_position += host.global_transform.basis.x.normalized() * GLYPH_SIZE * 1.6
+		if host is RetroMouse:
+			ScrollLockCapture.place_glyph(_glyph, host, ScrollLockCapture.PLACE_FRONT, GLYPH_SIZE)
+		else:
+			ScrollLockCapture.place_glyph(_glyph, host, ScrollLockCapture.PLACE_FRONT_FOOT, GLYPH_SIZE)
+			if host != null and host.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) != null:
+				_glyph.global_position += host.global_transform.basis.x.normalized() * GLYPH_SIZE * 1.6
 	_glyph_frames += 1
 
 

@@ -422,10 +422,13 @@ func _menu_row(systemid: String) -> void:
 	_ok(panel.find_child("PhysicalKeyboardRow", true, false) != null,
 		"menu/%s: beside the Physical Keyboard row" % systemid)
 	row.call("_on_item_pressed", 1)
-	await _wait(4)
+	await _until(func() -> bool: return sys.get_node_or_null(PhysicalMouse.GLYPH_NODE) != null)
 	_eq(PhysicalMouse.socket_on(sys), 1, "menu/%s: choosing Port 2 binds the machine in port 2" % systemid)
 	var glyph := sys.get_node_or_null(PhysicalMouse.GLYPH_NODE) as Label3D
-	_ok(glyph != null, "menu/%s: its glyph is made" % systemid)
+	_ok(glyph != null and glyph.visible, "menu/%s: its glyph shows" % systemid)
+	_eq(glyph.text if glyph != null else "", String.chr(0xF037D), "menu/%s: the glyph is nf-md-mouse" % systemid)
+	# A drop-down takes one press a frame (VRDropdown._accept_activation: the VR viewport doubles presses).
+	await _wait(2)
 	row.call("_on_item_pressed", -1)
 	await _wait(4)
 	_ok(not PhysicalMouse.bound_to(sys), "menu/%s: None unbinds" % systemid)
@@ -456,6 +459,21 @@ func _mouse_panel() -> void:
 		await _wait(2)
 		_ok(not PhysicalMouse.bound_to(m), "panel/None unbinds")
 	await _clear()
+
+
+## Wait until `cond` holds, counting FRAMES (up to `frames`), not seconds: a single stalled frame (the
+## periodic [Memory] report) used up test_suite's wall-clock deadline at once, before a queued key landed.
+func _until(cond: Callable, frames := 300, seconds := 10.0) -> bool:
+	# Both must run out: headless frames are fast (300 can pass before a queued key lands), and one stalled
+	# frame (the periodic [Memory] report) can use up a deadline in seconds by itself.
+	var start := Time.get_ticks_msec()
+	var i := 0
+	while not bool(cond.call()):
+		if i >= frames and Time.get_ticks_msec() - start > int(seconds * 1000.0):
+			return false
+		i += 1
+		await get_tree().process_frame
+	return true
 
 
 func _key(keycode: Key, pressed: bool) -> InputEventKey:
@@ -494,15 +512,18 @@ func _desktop_point() -> void:
 	_spawned.append(cam)
 	cam.make_current()
 	await _aim(cam, c64)
+	await _until(func() -> bool: return PhysicalKeyboard.pointed_computer(get_viewport()) == c64)
 	_eq(PhysicalKeyboard.pointed_computer(get_viewport()), c64, "point/the crosshair on the C64 finds it")
 	var hint := c64.get_node_or_null("HeldHint") as HeldHint
 	_ok(hint != null and hint._rows.any(func(r: Array) -> bool:
 		return r[0] == PhysicalKeyboard.ROW_BIND and str(r[3]).contains("keyboard and mouse")),
 		"hint/its row says F3 binds the keyboard and mouse", str(hint._rows) if hint != null else "no hint")
 	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalKeyboard.bound_to(c64) and PhysicalMouse.bound_to(c64))
 	_ok(PhysicalKeyboard.bound_to(c64), "point/F3 binds the keyboard")
 	_eq(PhysicalMouse.socket_on(c64), 0, "point/and the mouse, in port 1 (no port chosen before)")
 	await _press(KEY_F3)
+	await _until(func() -> bool: return not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64))
 	_ok(not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64), "point/F3 again unbinds both")
 
 	# The menu chooses port 2; unbound and bound again with F3, the mouse goes back into port 2.
@@ -510,13 +531,16 @@ func _desktop_point() -> void:
 	PhysicalMouse.unbind(c64)
 	await _wait(2)
 	await _press(KEY_SCROLLLOCK)
+	await _until(func() -> bool: return PhysicalMouse.bound_to(c64))
 	_eq(PhysicalMouse.socket_on(c64), 1, "point/Scroll Lock binds it into the port the menu last chose")
 	await _press(KEY_SCROLLLOCK)
+	await _until(func() -> bool: return not PhysicalMouse.bound_to(c64))
 	_ok(not PhysicalMouse.bound_to(c64), "point/and Scroll Lock again unbinds it")
 
 	# Bound from the menu in port 2 with no keyboard: F3 adds the keyboard and leaves the mouse where it is.
 	PhysicalMouse.bind_system(c64, 1)
 	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalKeyboard.bound_to(c64))
 	_ok(PhysicalKeyboard.bound_to(c64) and PhysicalMouse.socket_on(c64) == 1,
 		"point/a mouse already bound stays in its port", "socket %d" % PhysicalMouse.socket_on(c64))
 	# Ctrl+F12 gives back both.
@@ -525,8 +549,65 @@ func _desktop_point() -> void:
 	Input.parse_input_event(chord)
 	await _wait(2)
 	Input.parse_input_event(_key(KEY_F12, false))
+	await _until(func() -> bool: return not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64))
+	# Let the chord's release land before the next key: an F3 in the same frame as it was lost.
 	await _wait(3)
 	_ok(not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64), "chord/Ctrl+F12 unbinds both")
+
+	# Both bound: the mouse's glyph stands beside the keyboard's, both shown. The crosshair ray can miss the
+	# machine for a moment after an unbind (logged "nothing to bind under the crosshair"): wait until it finds it.
+	await _until(func() -> bool: return PhysicalKeyboard.pointed_computer(get_viewport()) == c64)
+	await _press(KEY_F3)
+	await _until(func() -> bool:
+		var k := c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) as Label3D
+		var m := c64.get_node_or_null(PhysicalMouse.GLYPH_NODE) as Label3D
+		return k != null and m != null and k.visible and m.visible)
+	var kg := c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE) as Label3D
+	var mg := c64.get_node_or_null(PhysicalMouse.GLYPH_NODE) as Label3D
+	_ok(kg != null and mg != null and kg.visible and mg.visible, "glyphs/both bound: both glyphs show")
+	if kg != null and mg != null:
+		var apart := mg.global_position - kg.global_position
+		var side := apart.dot(c64.global_transform.basis.x.normalized())
+		_ok(side > PhysicalMouse.GLYPH_SIZE and absf(apart.y) < 0.005 and absf(apart.dot(c64.global_transform.basis.z)) < 0.005,
+			"glyphs/the mouse's beside the keyboard's, on its right, in one row", "apart %s" % str(apart))
+	await _press(KEY_F3)
+	await _clear()
+
+	# A held mouse pointed at: F3 binds the real mouse to it (the keyboard untouched), again unbinds it.
+	var held := await _held(RETRO_MOUSE_SCENE)
+	held.position = Vector3(0, 0, 0)
+	cam = Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	cam.make_current()
+	await _aim(cam, held)
+	# A frozen body moved by hand reaches the physics space on a later tick: wait for the ray to find it.
+	await _until(func() -> bool: return PhysicalKeyboard.pointed_target(get_viewport()) == held)
+	_eq(PhysicalKeyboard.pointed_target(get_viewport()), held, "mouse/the crosshair on a mouse finds it")
+	var mh := held.get_node_or_null("HeldHint") as HeldHint
+	await _until(func() -> bool: return mh != null and mh._rows.any(
+		func(r: Array) -> bool: return str(r[3]) == "or F3 — bind mouse"))
+	_ok(mh != null and mh._rows.any(func(r: Array) -> bool: return str(r[3]) == "or F3 — bind mouse"),
+		"mouse/its hint says F3 binds the mouse", str(mh._rows) if mh != null else "no hint")
+	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalMouse.bound_to(held))
+	_ok(PhysicalMouse.bound_to(held) and not PhysicalKeyboard.current(), "mouse/F3 binds the real mouse to it, no keyboard")
+	await _until(func() -> bool:
+		var g := held.find_child(PhysicalMouse.GLYPH_NODE, true, false) as Label3D
+		return g != null and g.visible)
+	var hg := held.find_child(PhysicalMouse.GLYPH_NODE, true, false) as Label3D
+	_ok(hg != null and hg.visible, "mouse/its glyph shows")
+	if hg != null:
+		_ok(hg.get_parent() == held.glyph_anchor(), "mouse/hung on the drawn shell, which it follows on a surface")
+		var back := 0.0
+		for box: AABB in ScrollLockCapture.body_boxes(held):
+			back = maxf(back, box.end.z)
+		_ok(hg.position.z > back, "mouse/behind it, past its palm end (+Z, toward the player)",
+			"glyph z %.3f, palm end %.3f" % [hg.position.z, back])
+	await _press(KEY_SCROLLLOCK)
+	await _until(func() -> bool: return not PhysicalMouse.bound_to(held))
+	_ok(not PhysicalMouse.bound_to(held), "mouse/Scroll Lock on it again unbinds")
+	_ok(held.find_child(PhysicalMouse.GLYPH_NODE, true, false) == null, "mouse/and its glyph goes")
 	await _clear()
 
 	# A console with keys of its own and no mouse: F3 binds the keyboard only.
@@ -540,7 +621,9 @@ func _desktop_point() -> void:
 	_spawned.append(cam)
 	cam.make_current()
 	await _aim(cam, keyed)
+	await _until(func() -> bool: return PhysicalKeyboard.pointed_target(get_viewport()) == keyed)
 	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalKeyboard.bound_to(keyed))
 	_ok(PhysicalKeyboard.bound_to(keyed) and not PhysicalMouse.bound_to(keyed),
 		"keyed/a keyed console takes the keyboard alone")
 	PhysicalKeyboard.unbind(keyed)

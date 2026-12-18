@@ -199,6 +199,17 @@ held mouse already did: a mouse's deltas are drained by the lockstep schedule.
   is in, else the one last chosen on that machine (`SOCKET_META`, a meta on the machine, not saved), else
   port 1. A keyed console with no mouse (`offered_for` false) takes the keyboard alone. The hint says
   "bind keyboard and mouse". `mouse_binding_tests point/ keyed/ chord/`.
+- **F3 / Scroll Lock pointed at a held MOUSE binds the real mouse to it**, and again unbinds it, the keyboard
+  untouched (`PhysicalKeyboard.pointed_target`: a computer that offers the keyboard, or a `RetroMouse`; its
+  hint says "or F3 — bind mouse"). `mouse_binding_tests mouse/`.
+- **The glyph is nf-md-mouse (U+F037D)**, the keyboard glyph's sibling. On a machine it stands on the table
+  in front, to the RIGHT of the keyboard's when both are bound; on a held mouse it hangs on the drawn shell
+  (`RetroMouse.glyph_anchor`, the visual, top_level on a surface while the body follows the hand) past its
+  palm end (+Z, toward the player), as a held keyboard's sits past its near edge. It was never made visible
+  until 2026-12-17 (`_update_glyph` set only its alpha). `mouse_binding_tests glyphs/ menu/ mouse/`.
+- **A declined F3 says why** (`[Keyboard] F3: nothing to bind under the crosshair`, or the gate that held
+  it). Right after an unbind the crosshair ray can find nothing for a moment (seen only under a loaded test
+  run): the suite waits until it finds the machine again. Not looked into in the room.
 - **Buttons are libretro's ids as bits** (`1 << RETRO_DEVICE_ID_MOUSE_*`: LEFT 2, RIGHT 3, MIDDLE 6), and a
   wheel bit is ONE NOTCH each time `SetMouseState` sees it (`InputHandler::SetMouseButtons`), so notches are
   queued and sent one a frame, and never in a session (the schedule holds a button across frames).

@@ -161,6 +161,12 @@ func force_video_out(on: bool) -> void:
 ## there. Toggled from the options panel's System tab; default off.
 var ignore_gravity: bool = false
 
+## F11 is the GAME's key while the player's real keyboard types on this machine (a bound
+## PhysicalKeyboard, or a held keyboard plugged into it with F3 capture on), and not the desktop's
+## fullscreen (TvFullscreen). Ctrl+F11 is fullscreen whatever this says. Off by default: F11 goes
+## fullscreen. The System tab's "F11 Goes to the Game", on machines that offer the keyboard. Saved.
+var f11_to_game: bool = false
+
 ## A cabinet's scraped art (marquee, sides) while a game is in its bay. On by default; the System tab's
 ## "Cabinet Art" toggle turns it off for whoever wants it naked. Saved in the room only when off.
 var cabinet_art_enabled: bool = true

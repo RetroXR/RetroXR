@@ -799,6 +799,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## Takes the whole event: GodotKeyToRetroKey reads its `location` to tell the
 ## left and right Shift/Ctrl/Alt/Super apart, which a bare keycode cannot.
 func _handle_os_key(event: InputEventKey, pressed: bool) -> bool:
+	# F11 is the desktop's fullscreen unless the machine keeps it (and Ctrl+F11 always is).
+	if PhysicalKeyboard.f11_passes(event, _connected_system):
+		return false
 	var lib: Libretro = _connected_system.get_libretro_node()
 	if lib == null:
 		return false

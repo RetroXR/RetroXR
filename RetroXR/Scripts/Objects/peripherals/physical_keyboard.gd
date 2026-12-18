@@ -32,7 +32,9 @@
 ## (ScrollLockCapture.TOGGLE_KEYS) binds it, as the row does; pressing it again on the bound machine
 ## unbinds it. A COMPUTER takes the real mouse with it (PhysicalMouse.offered_for, in the port its menu
 ## last chose, else port 1: PhysicalMouse.default_socket), and lets it go with it: one press is the
-## whole machine (the player's word, 2026-12-17). A keyed console takes the keyboard alone. The press is heard by the DesktopKeyboardBind autoload (physical_keyboard_desktop.gd),
+## whole machine (the player's word, 2026-12-17). A keyed console takes the keyboard alone. Pointed at a
+## held MOUSE (RetroMouse), the same press binds the real mouse to it, and again unbinds it
+## (pointed_target; the keyboard is not touched). The press is heard by the DesktopKeyboardBind autoload (physical_keyboard_desktop.gd),
 ## which also puts a row on the machine's HeldHint while it is pointed at. What is pointed at is the
 ## Tab menu's object (InteractionResolver.options_host) when that is such a machine: a mod's computer
 ## works as the game's own do. A held device that could capture the keys (ScrollLockCapture.any_eligible)
@@ -261,6 +263,48 @@ func _block_walking(on: bool) -> void:
 		loco.set_block(_MOVE_BLOCK, LocomotionManager.CHANNEL_DESKTOP_MOVE, on)
 
 
+## Whether a key that is F11 goes on to the desktop's fullscreen (TvFullscreen) and not to `machine`: always
+## for Ctrl+F11, and for a plain F11 unless the machine keeps it (RetroSystem.f11_to_game). A key that is not
+## F11 never does. Every path that hands the real keyboard to a core asks first (this binding, a held
+## RetroKeyboard's capture): Godot gives a key to _unhandled_key_input BEFORE _unhandled_input, so a
+## binding that took every key it could translate ate F11 and fullscreen never opened while it was live.
+static func f11_passes(key: InputEventKey, machine: Variant) -> bool:
+	if key == null or not (key.keycode == KEY_F11 or key.physical_keycode == KEY_F11):
+		return false
+	return key.ctrl_pressed or not _wants_f11(machine)
+
+
+## Whether a plain F11 is the GAME's now, not the desktop's fullscreen: the real keyboard types on a
+## machine whose `f11_to_game` is set, through a live binding here or a held device's capture. Ctrl+F11
+## never is. TvFullscreen asks too, for an F11 no binding took (one that is not live).
+static func f11_is_game(key: InputEventKey) -> bool:
+	if key == null or key.ctrl_pressed or not (key.keycode == KEY_F11 or key.physical_keycode == KEY_F11):
+		return false
+	var pk := current()
+	if pk != null and pk.is_live() and _wants_f11(pk._machine()):
+		return true
+	for host: Node3D in ScrollLockCapture.active_hosts():
+		var machine: Variant = host if host is RetroSystem \
+			else (host.call("get_connected_system") if host.has_method("get_connected_system") else null)
+		if _wants_f11(machine):
+			return true
+	return false
+
+
+static func _wants_f11(machine: Variant) -> bool:
+	return machine is RetroSystem and is_instance_valid(machine) and (machine as RetroSystem).f11_to_game
+
+
+## The machine the keys go to: the bound machine, or the one a bound RetroKeyboard is plugged into.
+func _machine() -> RetroSystem:
+	var parent := get_parent()
+	if parent is RetroSystem:
+		return parent as RetroSystem
+	if parent != null and parent.has_method("get_connected_system"):
+		return parent.call("get_connected_system") as RetroSystem
+	return null
+
+
 ## Ctrl+F12: unbinds, giving the player their keyboard back.
 static func is_unbind(event: InputEventKey) -> bool:
 	return event.keycode == KEY_F12 and event.ctrl_pressed
@@ -292,10 +336,12 @@ func handle_key(key: InputEventKey) -> bool:
 		# it (DesktopKeyboardBind); this one pointed at is unbound by it unless F3 is its own key, live.
 		if ScrollLockCapture.any_eligible():
 			return false
-		var pointed := pointed_computer(get_viewport())
+		var pointed := pointed_target(get_viewport())
 		if pointed != null and (pointed != get_parent() or key.keycode == KEY_SCROLLLOCK or not owns_key(key)):
 			return desktop_toggle(key, pointed)
 	if not _live or not _translate.is_valid():
+		return false
+	if f11_passes(key, _machine()):
 		return false
 	var code := int(_translate.call(key))
 	if code == 0:
@@ -328,6 +374,22 @@ func owns_key(key: InputEventKey) -> bool:
 
 ## The machine the desktop crosshair is on, when it offers the keyboard (offered_for), else null.
 static func pointed_computer(viewport: Viewport) -> RetroSystem:
+	var sys := _pointed_host(viewport) as RetroSystem
+	return sys if sys != null and offered_for(sys) else null
+
+
+## What F3 / Scroll Lock acts on under the desktop crosshair: a machine that offers the keyboard
+## (pointed_computer), or a held mouse (RetroMouse: the real mouse), else null.
+static func pointed_target(viewport: Viewport) -> Node3D:
+	var host := _pointed_host(viewport)
+	if host is RetroMouse:
+		return host
+	var sys := host as RetroSystem
+	return sys if sys != null and offered_for(sys) else null
+
+
+## The Tab menu's object under the desktop crosshair (InteractionResolver.options_host), or null.
+static func _pointed_host(viewport: Viewport) -> Node3D:
 	if viewport == null or viewport.use_xr:
 		return null
 	var cam := viewport.get_camera_3d()
@@ -335,29 +397,45 @@ static func pointed_computer(viewport: Viewport) -> RetroSystem:
 		return null
 	var from := cam.global_position
 	var to := from - cam.global_transform.basis.z * 10.0
-	var host := InteractionResolver.options_host(cam.get_world_3d().direct_space_state, from, to)
-	var sys := host as RetroSystem
-	return sys if sys != null and offered_for(sys) else null
+	return InteractionResolver.options_host(cam.get_world_3d().direct_space_state, from, to)
 
 
 ## F3 / Scroll Lock on a desktop with `pointed` under the crosshair: binds it, or unbinds it when it is
-## the one bound. Returns true when the key was this verb's (the caller marks it handled).
-static func desktop_toggle(key: InputEventKey, pointed: RetroSystem) -> bool:
+## the one bound. A machine takes the keyboard (and a computer the mouse); a held mouse the real mouse.
+## Returns true when the key was this verb's (the caller marks it handled).
+static func desktop_toggle(key: InputEventKey, pointed: Node3D) -> bool:
 	if key == null or pointed == null or not ScrollLockCapture.TOGGLE_KEYS.has(key.keycode):
 		return false
 	if in_xr(pointed) or ScrollLockCapture.is_suspended() or ScrollLockCapture.any_eligible():
+		if key.is_pressed() and not key.is_echo():
+			print("[Keyboard] %s on %s: not a bind (xr=%s, typing=%s, a held device can capture=%s)" % [
+				OS.get_keycode_string(key.keycode), pointed.name, str(in_xr(pointed)),
+				str(ScrollLockCapture.is_suspended()), str(ScrollLockCapture.any_eligible())])
 		return false
 	if not key.is_pressed() or key.is_echo():
 		return true
+	if pointed is RetroMouse:
+		var mouse := pointed as RetroMouse
+		var on := not PhysicalMouse.bound_to(mouse)
+		print("[Keyboard] %s pointed at, %s -- %s the physical mouse" % [mouse.name,
+			OS.get_keycode_string(key.keycode), "binding" if on else "unbinding"])
+		mouse.set_physical_mouse(on)
+		HeldHint.note_on(mouse, ROW_BIND if on else ROW_UNBIND)
+		var mhint := refresh_hint(mouse)
+		if mhint != null and not mouse.is_picked_up():
+			mhint.show_unheld()
+		return true
+	if not (pointed is RetroSystem):
+		return false
 	if bound_to(pointed):
 		print("[Keyboard] %s pointed at, %s -- unbinding" % [of(pointed).label, OS.get_keycode_string(key.keycode)])
 		unbind(pointed)
 		PhysicalMouse.unbind(pointed)
 		HeldHint.note_on(pointed, ROW_UNBIND)
 	else:
-		bind_system(pointed)
-		if PhysicalMouse.offered_for(pointed):
-			PhysicalMouse.bind_system(pointed, PhysicalMouse.default_socket(pointed))
+		bind_system(pointed as RetroSystem)
+		if PhysicalMouse.offered_for(pointed as RetroSystem):
+			PhysicalMouse.bind_system(pointed as RetroSystem, PhysicalMouse.default_socket(pointed as RetroSystem))
 		HeldHint.note_on(pointed, ROW_BIND)
 	var hint := refresh_hint(pointed)
 	if hint != null and not pointed.is_picked_up():
@@ -365,13 +443,23 @@ static func desktop_toggle(key: InputEventKey, pointed: RetroSystem) -> bool:
 	return true
 
 
-## The pointed machine's HeldHint row: how to bind it, or how to let it go.
-static func refresh_hint(sys: RetroSystem) -> HeldHint:
-	var hint := HeldHint.for_node(sys)
+## The pointed thing's HeldHint row: how to bind it, or how to let it go. A held mouse's speaks of the
+## real mouse.
+static func refresh_hint(target: Node3D) -> HeldHint:
+	var hint := HeldHint.for_node(target)
 	if hint == null:
 		return null
 	hint.remove_row(ROW_BIND)
 	hint.remove_row(ROW_UNBIND)
+	if target is RetroMouse:
+		if PhysicalMouse.bound_to(target):
+			hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — unbind mouse")
+		else:
+			hint.add_row(ROW_BIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — bind mouse")
+		return hint
+	var sys := target as RetroSystem
+	if sys == null:
+		return hint
 	var pk := of(sys)
 	var what := "keyboard and mouse" if PhysicalMouse.offered_for(sys) else "keyboard"
 	if pk == null:

@@ -97,6 +97,12 @@ func is_active() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_viewport().use_xr or not event.is_action_pressed(ACTION):
 		return
+	# The machine the real keyboard types on keeps F11 for its game (RetroSystem.f11_to_game). Its
+	# binding has normally taken it already (key input comes first); this is for one that has not.
+	# Ctrl+F11 is still this.
+	if PhysicalKeyboard.f11_is_game(event as InputEventKey):
+		print("[Fullscreen] F11 is the game's (the machine the keyboard types on keeps it); Ctrl+F11 is fullscreen")
+		return
 	get_viewport().set_input_as_handled()
 	if visible:
 		close()
@@ -109,7 +115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# picture of whatever is in the hand.
 	if device == null and _pickup.has_method("held_object"):
 		device = device_from_node(_pickup.held_object())
-	open(device)
+	open(picture_device(device))
 
 
 ## The television or handheld behind a crosshair hit, or null. Walks up from the
@@ -123,6 +129,20 @@ static func device_from_target(target: InteractionTarget) -> Node3D:
 		if device != null:
 			return device
 	return null
+
+
+## What F11 (and focus mode's right stick) shows for `device`: the device itself when it has a picture
+## of its own (a TV, a handheld, a cabinet), else the set a CONSOLE's picture is on (RetroSystem
+## .connected_tv, set only while its picture is on that set), so pointing at the console is pointing at its
+## TV. A console with neither is returned as it is, and open()/enter() say it has no picture.
+static func picture_device(device: Node3D) -> Node3D:
+	if not (device is RetroSystem) or not panels_for(device).is_empty():
+		return device
+	var tv := (device as RetroSystem).connected_tv
+	if is_instance_valid(tv):
+		print("[Fullscreen] %s has no screen of its own: its picture is on %s" % [device.name, tv.name])
+		return tv
+	return device
 
 
 ## The television or handheld `node` is part of, or null.

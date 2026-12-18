@@ -224,6 +224,20 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   it, counted per holder so either may end first. A new room's ambient player must be adopted, or it keeps
   playing over the picture. Machines, TVs and speakers are never on that bus. `tv_fullscreen_tests ambience/`,
   `focus_mode_tests ambience/`. Not listened to in a headset yet.
+- **Pointing at a CONSOLE is pointing at its TV** (2026-12-17): F11, and focus mode's right stick in a
+  headset, take a console with no screen of its own to the set its picture is on
+  (`TvFullscreen.picture_device`, from `RetroSystem.connected_tv`, set only while the picture IS on that set;
+  "has no picture" when it is on none). A handheld, a cabinet and a TV are themselves. Not in
+  `device_from_node`, which the desktop hand also uses to hold a thing by its screen. `tv_fullscreen_tests console/`.
+- **F11 while the real keyboard types on a machine** (2026-12-17). Godot hands a key to
+  `_unhandled_key_input` BEFORE `_unhandled_input`, so `PhysicalKeyboard` (and a held RetroKeyboard's F3
+  capture), which passed on every key libretro has a code for, ATE F11: fullscreen never opened while a
+  keyboard was bound. Now both ask `PhysicalKeyboard.f11_passes` first: F11 goes on to fullscreen unless the
+  machine keeps it, and Ctrl+F11 always does. The machine keeps it with the System tab's **"F11 Goes to the
+  Game"** (`RetroSystem.f11_to_game`, off by default, saved as `f11_to_game` only when on, shown on machines
+  that offer the keyboard); TvFullscreen also steps aside for it (`f11_is_game`). A DOS game that needs F11
+  is what the switch is for. `tv_fullscreen_tests console/` (the core's side caught by `core_key_sink`,
+  RETROK_F11 292). A real core and a headset OWED.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
   than `HAND_LOCAL`'s 40 cm (`object_distance`; everything used to sit at 40 cm whatever its size), and

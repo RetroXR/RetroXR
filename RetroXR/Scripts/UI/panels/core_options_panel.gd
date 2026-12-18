@@ -115,6 +115,7 @@ func _ensure_ui_connected() -> void:
 	ui.mouse_binding_changed.connect(_on_mouse_binding_changed)
 	ui.video_out_toggled.connect(_on_video_out_toggled)
 	ui.ignore_gravity_toggled.connect(_on_ignore_gravity_toggled)
+	ui.f11_to_game_toggled.connect(_on_f11_to_game_toggled)
 	ui.screen_glow_toggled.connect(_on_screen_glow_toggled)
 	ui.screen_param_changed.connect(_on_screen_param_changed)
 	ui.cabinet_art_toggled.connect(_on_cabinet_art_toggled)
@@ -153,6 +154,7 @@ func _populate() -> void:
 		_system.supports_cabinet_art_toggle(), _system.cabinet_art_enabled,
 		_system.attract_override if _system.supports_cabinet_art_toggle() else -1)
 	ui.populate_keyboard(PhysicalKeyboard.offered_for(_system), PhysicalKeyboard.bound_to(_system))
+	ui.populate_f11(PhysicalKeyboard.offered_for(_system), _system.f11_to_game)
 	ui.populate_mouse(PhysicalMouse.offered_for(_system), PhysicalMouse.sockets_for(_system),
 		PhysicalMouse.socket_on(_system))
 	_populate_coin_entries(ui)
@@ -478,6 +480,13 @@ func _on_pad_device_changed(guid: String, ordinal: int) -> void:
 		print("[CoreOptionsPanel] physical pad → '%s' #%d" % [guid, ordinal])
 		_system.pad_guid = guid
 		_system.pad_ordinal = ordinal
+
+
+## System tab: F11 is this machine's game's key while the real keyboard types here, or fullscreen.
+func _on_f11_to_game_toggled(enabled: bool) -> void:
+	if _system and is_instance_valid(_system):
+		print("[CoreOptionsPanel] F11 goes to the game -> %s" % str(enabled))
+		_system.f11_to_game = enabled
 
 
 ## Controllers tab: the player's real keyboard types on this machine, or stops (PhysicalKeyboard).

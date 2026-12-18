@@ -3413,6 +3413,9 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	# The headset's real keyboard bound to it (PhysicalKeyboard), likewise only when set.
 	if PhysicalKeyboard.bound_to(sys):
 		result["physical_keyboard"] = true
+	# F11 the game's while the keyboard types here (RetroSystem.f11_to_game), only when set.
+	if sys.f11_to_game:
+		result["f11_to_game"] = true
 	# And its real mouse (PhysicalMouse): the port it is in, likewise only when set.
 	if PhysicalMouse.bound_to(sys):
 		result["physical_mouse"] = PhysicalMouse.socket_on(sys)
@@ -5092,6 +5095,7 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.pad_ordinal = int(data.get("pad_ordinal", 0))
 	if bool(data.get("physical_keyboard", false)):
 		PhysicalKeyboard.bind_system(sys)
+	sys.f11_to_game = bool(data.get("f11_to_game", false))
 	if data.has("physical_mouse"):
 		PhysicalMouse.bind_system(sys, int(data["physical_mouse"]))
 	sys.core_name = str(data.get("core_name", ""))

@@ -410,6 +410,11 @@ func set_physical_mouse(on: bool) -> void:
 		_phys_buttons = 0
 
 
+## The node a status glyph on this mouse hangs from (PhysicalMouse's): the shell as drawn.
+func glyph_anchor() -> Node3D:
+	return _visual
+
+
 ## One frame of the bound real mouse (PhysicalMouse._send). Its wheel is left out: this report sends
 ## on a CHANGE of buttons, and no shell here has a wheel to roll.
 func feed_physical(dx: int, dy: int, buttons: int) -> void:
