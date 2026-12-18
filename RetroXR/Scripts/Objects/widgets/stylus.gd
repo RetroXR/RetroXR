@@ -8,9 +8,10 @@
 ##
 ## Kept out of the "spawned" group, as captive gear is: the machine builds it again every time and frees it with itself.
 ##
-## A HAND holds it along the controller's handle, tip out past the fist, however it lay when taken: the hand's grip
-## pose (OpenXR's grip -Z runs along the handle, the way a held rod points) is read live off the tracker, since the
-## controller node follows the AIM pose, which tilts away from the handle. With no grip pose (the desktop hand, hand
+## A HAND holds it along the controller's handle, tip out past the handle's BOTTOM (the little finger's side), however
+## it lay when taken: the hand's grip pose (OpenXR's grip -Z runs from the little finger to the thumb, so +Z is the
+## way to the bottom) is read live off the tracker, since the controller node follows the AIM pose, which tilts away
+## from the handle. With no grip pose (the desktop hand, hand
 ## tracking) it points along the hand's own -Z. A snap zone (its cradle) still takes it as it lies.
 class_name Stylus
 extends XRToolsPickable
@@ -23,7 +24,7 @@ const WELL_REACH := 0.06
 const PREVIEW_RADIUS := 0.02
 ## Its inertia, as a multiple of a solid rod's: Jolt gives a body this light a metre ball's otherwise (ArcadeToken).
 const INERTIA_SCALE := 2.0
-## How far ahead of the grip pose's origin (the middle of the fist) a held stylus's tip stands, along the handle (m).
+## How far past the grip pose's origin (the middle of the fist) a held stylus's tip stands, down the handle (m).
 const TIP_REACH := 0.09
 
 ## The tip, in this body's frame.
@@ -59,28 +60,35 @@ func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabP
 	if ctrl != null:
 		grabber_in_hand = ctrl.global_transform.affine_inverse() * grabber.global_transform
 		grabber_in_hand.basis = grabber_in_hand.basis.orthonormalized()
-	var grip := _grip_in_hand(ctrl)
+	var hold := _hold_in_hand(ctrl)
 	if _hand_hold == null:
 		_hand_hold = XRToolsGrabPoint.new()
 		_hand_hold.name = "HandHold"
 		add_child(_hand_hold)
-	_hand_hold.transform = hold_in_body(tip_local, grip) * grabber_in_hand
+	_hand_hold.transform = hold_in_body(tip_local, hold) * grabber_in_hand
 	return _hand_hold
 
 
+## The frame a stylus is held along (its -Z the way the tip points) for a grip pose: turned over, since the grip's own
+## -Z leaves the fist at the thumb and the tip leaves it at the handle's bottom.
+static func down_handle(grip: Transform3D) -> Transform3D:
+	return grip * Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO)
+
+
 ## Where the hand's controller node sits in a stylus's body frame (its origin the head, `tip` its tip) for the stylus
-## to lie along `grip_in_hand`'s -Z, its tip TIP_REACH ahead of that pose's origin. Roll about the stylus is free.
-static func hold_in_body(tip: Vector3, grip_in_hand: Transform3D) -> Transform3D:
+## to lie along `hold_in_hand`'s -Z, its tip TIP_REACH ahead of that pose's origin. Roll about the stylus is free.
+static func hold_in_body(tip: Vector3, hold_in_hand: Transform3D) -> Transform3D:
 	var along := tip.normalized() if tip.length() > 0.0001 else Vector3.FORWARD
 	var z := -along
 	var ref := Vector3.UP if absf(z.y) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(z).normalized()
-	var grip_in_body := Transform3D(Basis(x, z.cross(x), z), tip - along * TIP_REACH)
-	return grip_in_body * grip_in_hand.affine_inverse()
+	var hold_in_body_frame := Transform3D(Basis(x, z.cross(x), z), tip - along * TIP_REACH)
+	return hold_in_body_frame * hold_in_hand.affine_inverse()
 
 
-## The controller's grip pose in its own (aim) frame, or IDENTITY when the tracker has no grip pose to read.
-func _grip_in_hand(ctrl: XRController3D) -> Transform3D:
+## The frame the stylus is held along, in the controller node's own (aim) frame: down its handle, or IDENTITY (along the
+## hand's -Z) when the tracker has no grip pose to read.
+func _hold_in_hand(ctrl: XRController3D) -> Transform3D:
 	if ctrl == null:
 		print("[Stylus] taken by a hand with no controller: held along the hand's -Z")
 		return Transform3D.IDENTITY
@@ -92,9 +100,10 @@ func _grip_in_hand(ctrl: XRController3D) -> Transform3D:
 		return Transform3D.IDENTITY
 	var rel := own.transform.affine_inverse() * grip.transform
 	rel.basis = rel.basis.orthonormalized()
-	print("[Stylus] taken by %s along its handle: grip %.0f deg off its %s pose, at %s" % [
-		ctrl.name, rad_to_deg((-rel.basis.z).angle_to(Vector3.FORWARD)), ctrl.pose, str(rel.origin)])
-	return rel
+	var hold := down_handle(rel)
+	print("[Stylus] taken by %s, tip down its handle: %.0f deg off its %s pose, at %s" % [
+		ctrl.name, rad_to_deg((-hold.basis.z).angle_to(Vector3.FORWARD)), ctrl.pose, str(hold.origin)])
+	return hold
 
 
 ## Build the stylus of `model` (a system's model) in a cradle of `system`, or return null when the model has none.

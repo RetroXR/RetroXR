@@ -9,7 +9,7 @@
 ##         where it was, its tip is the end away from the bay, it lies in its cradle, and
 ##         undock takes both away; a model with no stylus docks nothing.
 ##
-## hold/   a hand holds it along the controller's grip -Z (the handle), tip TIP_REACH past the grip's origin,
+## hold/   a hand holds it down the controller's handle (the grip pose's +Z), tip TIP_REACH past the grip's origin,
 ##         whatever way its body and the grip are turned; with no grip pose, along the hand's -Z; a snap zone
 ##         is not given the hand's hold.
 ## prim/   the DS and 3DS primitives dock their stylus, its tip at the front, the bay at the back.
@@ -153,15 +153,16 @@ func _hold() -> void:
 	var hand := Transform3D(Basis(Vector3(0.3, 1.0, 0.2).normalized(), 0.7), Vector3(0.4, 1.2, -0.3))
 	# A Quest-like grip: tilted ~40 deg up off the aim ray and set back and down a little.
 	var grip := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40.0)), Vector3(0.0, -0.03, 0.05))
-	var handle := (hand.basis * -grip.basis.z).normalized()
+	# OpenXR: the grip's -Z runs from the little finger to the thumb, so the handle's bottom is its +Z.
+	var handle := (hand.basis * grip.basis.z).normalized()
 	var fist := hand * grip.origin
 	# Stylus bodies whose tip lies along different axes and lengths (the docked ones' frames are the baked mesh's).
 	for tip: Vector3 in [Vector3(0.0, 0.0, 0.085), Vector3(-0.075, 0.0, 0.0), Vector3(0.0, 0.1, 0.0), Vector3(0.03, -0.06, 0.04)]:
-		var body := _held_at(hand, Stylus.hold_in_body(tip, grip))
+		var body := _held_at(hand, Stylus.hold_in_body(tip, Stylus.down_handle(grip)))
 		var head_w := body.origin
 		var tip_w := body * tip
 		var axis := (tip_w - head_w).normalized()
-		_ok(axis.dot(handle) > 0.9999, "hold/tip %s: it lies along the handle, tip first" % str(tip),
+		_ok(axis.dot(handle) > 0.9999, "hold/tip %s: it lies along the handle, tip to its bottom" % str(tip),
 				"axis %s handle %s" % [str(axis), str(handle)])
 		_ok(tip_w.distance_to(fist + handle * Stylus.TIP_REACH) < 0.0005,
 				"hold/tip %s: its tip stands TIP_REACH past the fist" % str(tip), str(tip_w))
