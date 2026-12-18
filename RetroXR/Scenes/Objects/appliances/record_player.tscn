@@ -68,10 +68,10 @@ size = Vector3(0.018, 0.014, 0.024)
 [node name="RecordPlayer" type="RigidBody3D" groups=["record_player"]]
 collision_layer = 4
 collision_mask = 196613
+mass = 6.0
 physics_material_override = SubResource("PhysMat_rp")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_rpscript")
 player_label = "RECORD PLAYER"
 arm_park = 0.5135

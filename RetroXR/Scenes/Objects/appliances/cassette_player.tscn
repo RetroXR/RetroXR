@@ -47,10 +47,10 @@ size = Vector3(0.43, 0.12, 0.3)
 [node name="CassettePlayer" type="RigidBody3D" groups=["cassette_player"]]
 collision_layer = 4
 collision_mask = 196613
+mass = 4.5
 physics_material_override = SubResource("PhysMat_cas")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_casscript")
 player_label = "CASSETTE DECK"
 

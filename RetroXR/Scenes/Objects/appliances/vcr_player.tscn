@@ -57,10 +57,10 @@ size = Vector3(0.37, 0.1, 0.28)
 [node name="VCRPlayer" type="RigidBody3D" groups=["vcr_player"]]
 collision_layer = 4
 collision_mask = 196613
+mass = 4.0
 physics_material_override = SubResource("PhysMat_vcr")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_vcrscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

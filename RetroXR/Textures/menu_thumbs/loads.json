@@ -7837,7 +7837,8 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res",
 		"res://Scenes/Objects/cables/connector_material.tres",
-		"res://Shaders/connector.gdshader"
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/toslink_port.tscn"
 	],
 	"token:svideo_cable": [
 		"res://Scenes/Objects/cables/svideo_cable.tscn",

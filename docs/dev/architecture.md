@@ -223,7 +223,7 @@ controllers and paks, hand-held peripherals, consoles, expansions, covers, stand
   release at rest).
 
 Left damped on purpose: cords and plugs (their damping is part of the rope tuning, `rope.md`), the
-poster and printer paper (paper does fall slowly), appliances, a power brick's plugs that
+poster and printer paper (paper does fall slowly), a power brick's plugs that
 hang on its cords (the ADAPTER itself, whichever body its form makes it -- a brick's Body, a wall
 wart's WallPlug, the N64 module's DcPlug -- is loose: `PowerBrick._loosen`, 0.6 / 0.1, `power_tests`
 `brick/`; it was missed because the scene's root is a Node3D, 2026-12-07), the arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tuned around it).
@@ -235,6 +235,10 @@ the cabinet is worn and on every resize, as the cube of `scale_factor`, 2-80 kg;
 `continuous_cd`, its wood or cushion 0.9 / 0): it kept 6 / 9 (the table 5 / 8), a 1.6 m/s terminal
 speed and a throw dead in 0.15 s; its masses were already real (a 1.5 kg zabuton to an 85 kg wall unit).
 What it carries is let go with its velocity (`CarryContents`). `loose_physics_tests` `furniture/`.
+**So are the appliances and the robot gamer since 2026-12-18** (the A/V switch and Satellaview
+selector, the cassette, CD, DVD and record players, the VCR, speakers, subwoofer, stands, amp, storage box):
+no drag, `continuous_cd`; the six that weighed Godot's 1 kg have a real one (a deck 4.5 kg, a CD player
+3.5, a DVD player 2.5, a turntable 6, a VCR 4, the box 0.4). `loose_physics_tests` `appliance/`.
 `DevTools`/mod scenes set their own. `loose_physics_tests` holds the line: a real cartridge dropped
 1 m lands at gravity's speed, clacks, sleeps, and a 3 m/s throw carries 1.27 m (with the old drag:
 1.87 m/s, 0.54 m).

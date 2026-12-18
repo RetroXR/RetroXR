@@ -40,9 +40,8 @@ size = Vector3(0.28, 0.042, 0.12)
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_box")
+continuous_cd = true
 mass = 0.6
-linear_damp = 5.0
-angular_damp = 8.0
 freeze_mode = 1
 script = ExtResource("1_avs")
 

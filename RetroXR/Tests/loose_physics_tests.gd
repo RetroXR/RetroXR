@@ -26,6 +26,25 @@ const LOOSE_SCENES := [
 ## a 1.6 m/s terminal speed and a throw dead in 0.15 s. Its masses were already real.
 const FURNITURE_DIR := "res://Scenes/Objects/furniture/"
 
+## The appliances and the robot gamer (2026-12-18): left on 5 / 8 or 6 / 9 with the furniture, six
+## of them at Godot's 1 kg. Cords, the poster and the arcade bays and guns stay damped on purpose.
+const APPLIANCE_SCENES := [
+	"res://Scenes/Objects/appliances/av_switch.tscn",
+	"res://Scenes/Objects/appliances/cassette_player.tscn",
+	"res://Scenes/Objects/appliances/cd_player.tscn",
+	"res://Scenes/Objects/appliances/dvd_player.tscn",
+	"res://Scenes/Objects/appliances/record_player.tscn",
+	"res://Scenes/Objects/appliances/vcr_player.tscn",
+	"res://Scenes/Objects/appliances/loudspeaker.tscn",
+	"res://Scenes/Objects/appliances/surround_amp.tscn",
+	"res://Scenes/Objects/appliances/storage_box.tscn",
+	"res://Scenes/Objects/appliances/satellaview_av_selector.tscn",
+	"res://Scenes/Objects/appliances/subwoofer.tscn",
+	"res://Scenes/Objects/appliances/speaker_stand_100.tscn",
+	"res://Scenes/Objects/appliances/speaker_stand_120.tscn",
+	"res://Scenes/Objects/room/robot_gamer.tscn",
+]
+
 const DROP_HEIGHT := 1.0
 
 
@@ -40,6 +59,7 @@ func _ready() -> void:
 	await _throw()
 	await _tv()
 	await _furniture()
+	await _appliances()
 	_finish()
 
 
@@ -219,3 +239,27 @@ func _furniture() -> void:
 	_ok(stool.linear_velocity.length() < 0.05, "furniture/then comes to rest",
 		"%.3f m/s after 4 s" % stool.linear_velocity.length())
 	stool.queue_free()
+
+
+## The appliances and the robot gamer fall and fly undamped, each at its own weight.
+func _appliances() -> void:
+	for path: String in APPLIANCE_SCENES:
+		var p := _root_props(path)
+		var short := "appliance/" + path.get_file()
+		_ok(float(p.get("linear_damp", 0.0)) <= 0.1 and float(p.get("angular_damp", 0.0)) <= 0.5,
+			"%s/no air drag" % short, "linear_damp %s angular_damp %s" % [p.get("linear_damp", 0.0), p.get("angular_damp", 0.0)])
+		_ok(bool(p.get("continuous_cd", false)), "%s/continuous collision" % short)
+		_ok(p.has("mass"), "%s/its own mass, not Godot's 1 kg" % short, "%s kg" % p.get("mass", 1.0))
+	var vcr := (load("res://Scenes/Objects/appliances/vcr_player.tscn") as PackedScene).instantiate() as RigidBody3D
+	vcr.position = Vector3(8, 1.5, 0)
+	add_child(vcr)
+	await get_tree().physics_frame
+	vcr.freeze = false
+	vcr.sleeping = false
+	var fastest := 0.0
+	for i in 60:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, -vcr.linear_velocity.y)
+	# The old 5 / 8 capped it at g/5 = 1.96 m/s.
+	_ok(fastest > 4.0, "appliance/a VCR falls at gravity's speed", "%.2f m/s" % fastest)
+	vcr.queue_free()

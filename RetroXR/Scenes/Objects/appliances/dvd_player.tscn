@@ -57,10 +57,10 @@ size = Vector3(0.44, 0.09, 0.3)
 [node name="DVDPlayer" type="RigidBody3D" groups=["dvd_player"]]
 collision_layer = 4
 collision_mask = 196613
+mass = 2.5
 physics_material_override = SubResource("PhysMat_dvd")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_dvdscript")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

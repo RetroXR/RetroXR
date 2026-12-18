@@ -49,10 +49,10 @@ size = Vector3(0.43, 0.095, 0.29)
 [node name="CDPlayer" type="RigidBody3D" groups=["cd_player"]]
 collision_layer = 4
 collision_mask = 196613
+mass = 3.5
 physics_material_override = SubResource("PhysMat_cd")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_cdscript")
 player_label = "CD PLAYER"
 
