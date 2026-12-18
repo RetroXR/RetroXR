@@ -59,6 +59,12 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   a handheld's authored `PowerSwitch`, a console's `build_power_slider`) left ON with no
   supply brings the machine on when the supply arrives, and after a pull it is still ON. A
   push button and a spring-return slide never latch.
+- **A console's power ROCKER latches as a slide does** (2026-12-17,
+  `RetroSystemModel.build_power_rocker`: a `RockerSwitch` on the model's own cap, in a frame
+  whose X is the axle, `POWER_SWITCH_GROUP` so it is never saved as a pose; `power_rocker()`,
+  read by `SystemPower._rocker`). First the Amiga 1000's ON/OFF (it was the generic push
+  button, sinking and springing back); the C64, C128 and VIC-20 rockers are still buttons.
+  `amiga_tests a1000/`, `amiga_probe -- --rocker` (windowed).
 - **Inlets.** A model's own `PowerPort`/`DcPort` is its inlet (the PC tower's C14, a
   handheld's `DcInPort`). Otherwise `SystemPower` builds `PowerInlet` (never renamed: saves
   name the socket) on the back of the body from the profile: a C8 for an internal supply

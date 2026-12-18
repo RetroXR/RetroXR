@@ -125,12 +125,17 @@ func apply_variant(_variant: String) -> void:
 func on_power_on() -> void:
 	if _power_slider != null:
 		_power_slider.set_value_no_signal(1.0)
+	if is_instance_valid(_power_rocker):
+		_power_rocker.set_on(true, false)
 
 
 ## Called when the system is powered off (e.g. extinguish power LED).
 func on_power_off() -> void:
 	if _power_slider != null:
 		_power_slider.set_value_no_signal(0.0)
+	set_drive_light(false)
+	if is_instance_valid(_power_rocker):
+		_power_rocker.set_on(false, false)
 
 
 ## A key reached this machine's core: `retrok` is libretro's RETROK_* code, `down` true for the press
@@ -217,6 +222,114 @@ func _on_power_slider_changed(v: float) -> void:
 		return
 	if (v > 0.5) != bool(host.get("is_powered_on")):
 		host.toggle_power()
+
+
+# --- power ROCKERS -----------------------------------------------------------
+#
+# A rocker (the Amiga 1000's ON/OFF on its left side) is a SWITCH: it stays at I or
+# O where the hand left it. Driven as the generic push button it sank into the case
+# and sprang back, reading as a button. build_power_rocker() puts a RockerSwitch
+# (a VRLever that rests only at its ends) on the model's own cap instead, and the
+# machine follows the switch as it follows a handheld's slide: the same toggle_power
+# path, POWER_SWITCH_GROUP (its position is the machine's state, never saved as a
+# pose), and SystemPower reads it as a latching switch (left at ON, the machine comes
+# on with its supply).
+var _power_rocker: RockerSwitch = null
+
+
+## The machine's power rocker, or null.
+func power_rocker() -> RockerSwitch:
+	return _power_rocker if is_instance_valid(_power_rocker) else null
+
+
+## Mount a two-position power rocker on `cap` and hide the generic push button. In
+## this model's frame: `axle` the line it rocks about, `out` the outward normal of the
+## cap's face, `on_half` the direction (along the face) of the half pressed in when ON,
+## the I. It rocks about the cap's middle, `throw_deg` either way from flat.
+func build_power_rocker(power_btn: VRButton, cap: MeshInstance3D, axle: Vector3,
+		out: Vector3, on_half: Vector3, throw_deg := 6.0) -> RockerSwitch:
+	if cap == null:
+		push_warning("[Power] %s: no rocker cap; POWER stays a push button" % name)
+		return null
+	if power_btn != null:
+		power_btn.set_active(false)
+	# A frame whose X is the axle (VRHinge turns its target about the target's own X, so
+	# the axle is never made by rolling the pivot: the frame carries it, as VRDoor's
+	# HingeFrame does), Z out of the face, and the ON half toward its -Y: a positive turn
+	# about X takes the -Y half in, and RockerSwitch's ON is the positive end.
+	var x := axle.normalized()
+	var z := (out - x * out.dot(x)).normalized()
+	if z.dot(on_half.cross(x)) < 0.0:
+		x = -x
+	var y := z.cross(x)
+	var cap_xf := _in_this_model(cap)
+	var middle := cap_xf * cap.get_aabb().get_center()
+	var frame := Node3D.new()
+	frame.name = "PowerRockerFrame"
+	add_child(frame)
+	frame.transform = Transform3D(Basis(x, y, z), middle)
+	var pivot := Node3D.new()
+	pivot.name = "PowerRockerPivot"
+	frame.add_child(pivot)
+	var local := frame.transform.affine_inverse() * cap_xf
+	cap.get_parent().remove_child(cap)
+	pivot.add_child(cap)
+	cap.transform = local
+	var drawn := local * cap.get_aabb()
+	var sw := RockerSwitch.new()
+	sw.name = "PowerSwitch"
+	sw.log_tag = "Power"
+	sw.throw_deg = throw_deg
+	# What its _ready sets, set now too: set_on below maps through them, and the model
+	# may not be in the tree yet.
+	sw.min_deg = -throw_deg
+	sw.max_deg = throw_deg
+	sw.value_at_min = 0.0
+	sw.value_at_max = 1.0
+	sw.target = pivot
+	sw.box_engages = true
+	sw.poke_torque_faces = VRHinge.FACE_Z_POS
+	sw.engage_radius = 0.012
+	sw.icon_size = 0.012
+	sw.collision_layer = 1 | (1 << 20)
+	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	box.size = drawn.size.max(Vector3.ONE * 0.003) + Vector3(0.002, 0.002, 0.002)
+	shape.shape = box
+	shape.position = drawn.get_center()
+	sw.add_child(shape)
+	pivot.add_child(sw)
+	sw.place_hint(Vector3(0, 0, drawn.end.z + 0.012))
+	sw.add_to_group(POWER_SWITCH_GROUP)
+	sw.set_on(false, false)
+	sw.toggled.connect(_on_power_rocker_toggled)
+	_power_rocker = sw
+	print("[Power] %s: POWER is a rocker (%s, %.0f deg either way), OFF" % [name,
+		(drawn.size * 1000.0).snapped(Vector3.ONE * 0.1), throw_deg])
+	return sw
+
+
+func _on_power_rocker_toggled(on: bool) -> void:
+	var host := get_parent()
+	if host == null or not host.has_method("toggle_power"):
+		return
+	# As the slide: the replicated position is visual, EV_SYS_POWER the one action.
+	if NetworkManager.is_event_applying():
+		return
+	if on != bool(host.get("is_powered_on")):
+		print("[Power] %s: rocker thrown %s" % [host.name, "ON" if on else "OFF"])
+		host.toggle_power()
+
+
+## `node`'s transform in this model's frame, by its parents (no need to be in the tree).
+func _in_this_model(node: Node3D) -> Transform3D:
+	var out := node.transform
+	var up := node.get_parent() as Node3D
+	while up != null and up != self:
+		out = up.transform * out
+		up = up.get_parent() as Node3D
+	return out
 
 
 ## Play the cartridge/disc tray open animation (if supported).
@@ -1447,6 +1560,58 @@ func _build_power_glow(glow: Color, glow_energy: float) -> void:
 	var to_model := global_transform.affine_inverse() * _power_light_mesh.global_transform
 	var lens: Vector3 = to_model * _power_light_mesh.get_aabb().get_center()
 	_power_light_glow.position = lens + Vector3(0.0, 0.0, LED_STANDOFF)
+
+
+# --- a DRIVE lamp lit by the core (the libretro LED interface) -------------------
+#
+# A core that drives lamps says so through RETRO_ENVIRONMENT_GET_LED_INTERFACE, which
+# libretro-godot turns into Libretro's `led_state(led, on)` signal; RetroSystem hands
+# each to its model (on_core_led). A model with a drive lamp names the core's index for
+# it (PUAE: 3 is DF0:'s motor) and its lens (prep_drive_light).
+
+## The core's LED index this model's drive lamp shows, or -1 for none.
+var drive_light_led := -1
+## PUAE's LED indices (libretro-uae libretro-core.h: 0 power, 1 any floppy, 2 HD/CD,
+## 3-6 DF0:-DF3:, 7 HD, 8 CD): DF0:, the internal drive.
+const PUAE_LED_DF0 := 3
+var _drive_light_mats: Array[StandardMaterial3D] = []
+var _drive_light_energy := 1.0
+var _drive_light_on := false
+
+
+## Give `lens` an emissive copy of each of its materials, dark until the core lights it.
+func prep_drive_light(lens: MeshInstance3D, emission: Color, lit_energy: float) -> void:
+	if lens == null or lens.mesh == null:
+		return
+	_drive_light_energy = lit_energy
+	_drive_light_mats.clear()
+	for i in lens.mesh.get_surface_count():
+		var src := lens.get_active_material(i) as BaseMaterial3D
+		var m := StandardMaterial3D.new()
+		if src != null:
+			m.albedo_color = src.albedo_color
+			m.roughness = src.roughness
+		m.emission_enabled = true
+		m.emission = emission
+		m.emission_energy_multiplier = 0.0
+		lens.set_surface_override_material(i, m)
+		_drive_light_mats.append(m)
+
+
+func set_drive_light(on: bool) -> void:
+	if on == _drive_light_on:
+		return
+	_drive_light_on = on
+	for m in _drive_light_mats:
+		m.emission_energy_multiplier = _drive_light_energy if on else 0.0
+
+
+## A lamp the core switched (Libretro.led_state): `led` is the core's own index. Called
+## on the main thread, on change only; every lamp goes dark at power-off whatever the
+## core said last.
+func on_core_led(led: int, on: bool) -> void:
+	if led == drive_light_led and not _drive_light_mats.is_empty():
+		set_drive_light(on)
 
 
 func set_power_light(on: bool) -> void:

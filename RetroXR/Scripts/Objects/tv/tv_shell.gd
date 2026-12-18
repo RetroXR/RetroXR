@@ -157,6 +157,14 @@ func input_layout() -> Array:
 	return TvInputKinds.derived_layout(self)
 
 
+## True for a cabinet with a mains INLET (an IEC C14, as a computer monitor has: the
+## Commodore 1080 and 1902) that takes the room's kettle lead; false for a set with a
+## cord of its own. The inlet stands where the cabinet's PowerCordExit marker is.
+## RetroTV.is_monitor asks it. A mod's cabinet overrides it.
+func takes_kettle_lead() -> bool:
+	return false
+
+
 func screen_seat() -> Variant:      return _seat("ScreenSeat")
 func port_seat() -> Variant:        return _seat("PortSeat")
 ## The DE-15, for a derived layout: present on the computer monitor (and the RETRO XR

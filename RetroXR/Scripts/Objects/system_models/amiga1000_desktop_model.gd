@@ -17,8 +17,8 @@
 ##   the drive      DF0:, a disk in along -Z label up, seated with 24 mm of it out for a hand
 ##                  (FloppySeat; the model's DiskAnchor is the disk all the way in); EJECT
 ##                  (pressed 2.5 along -Z) pushes it 30 mm back out;
-##   the sides      the ON/OFF rocker in its bezel on the left (POWER, pressed into the
-##                  side); MOUSE/JOYSTICK 1 and 2 (DE-9, the C64 wedge's side ports) and the
+##   the sides      the ON/OFF rocker in its bezel on the left (POWER: a switch that stays
+##                  at I or O, RetroSystemModel.build_power_rocker); MOUSE/JOYSTICK 1 and 2 (DE-9, the C64 wedge's side ports) and the
 ##                  expansion port's cover on the right;
 ##   the back       KYBD (the 4P4C jack: the detached keyboard's lead, UnitLead connector
 ##                  "amiga1000_keyboard_plug"), PARALLEL and SERIAL (drawn), DISK DRIVE
@@ -72,6 +72,8 @@ const INLET_KIND := "c14"
 
 const A1000_CASE := Color8(204, 195, 171)
 const ROCKER := Color8(200, 200, 195)
+## The rocker turns this far either side of flat (the model's README: 12 degrees in all).
+const ROCKER_THROW_DEG := 6.0
 const PORT_BLACK := Color8(22, 22, 22)
 const PORT_METAL := Color8(176, 176, 170)
 const RCA_RED := Color8(150, 30, 28)
@@ -295,14 +297,7 @@ func _build_details() -> void:
 	_power_light_mesh = lens
 	prep_power_light(LED_COLOR, LED_GLOW_COLOR, led_glow_energy(), led_lit)
 	lift_power_glow(Vector3.BACK)
-	var drive := MeshInstance3D.new()
-	drive.name = "DriveLed"
-	var drive_window := BoxMesh.new()
-	drive_window.size = Vector3(0.0067, 0.0014, 0.0004)
-	drive.mesh = drive_window
-	drive.set_surface_override_material(0, _mat(PORT_BLACK, 0.2))
-	add_child(drive)
-	drive.position = Vector3(206.65, 52.6, 165.2) * MM
+	build_drive_lamp(0.0)
 	# The rocker (POWER) and the drive's EJECT, each a mesh of its own.
 	_rocker = MeshInstance3D.new()
 	_rocker.name = "PowerSwitch"
@@ -414,17 +409,33 @@ func on_power_on() -> void:
 	print("[%s] on: PUAE has no Amiga 1000; it runs as an A500 (Kickstart 1.3, 512K Chip RAM)" % log_tag)
 
 
-## The rocker on the left side is POWER, pressed into the side; EJECT is the drive's; no
+## The drive lamp in the drive bezel's groove, a lens `proud` out of its window: lit by
+## PUAE while DF0:'s motor runs (its LED interface, PUAE_LED_DF0). A model's own case
+## (xenu.amiga1000) calls it too.
+func build_drive_lamp(proud: float) -> MeshInstance3D:
+	var drive := MeshInstance3D.new()
+	drive.name = "DriveLed"
+	var drive_window := BoxMesh.new()
+	drive_window.size = Vector3(0.0067, 0.0014, 0.0004)
+	drive.mesh = drive_window
+	drive.set_surface_override_material(0, _mat(PORT_BLACK, 0.2))
+	add_child(drive)
+	drive.position = Vector3(206.65, 52.6, 165.2 + proud * 1000.0) * MM
+	drive_light_led = PUAE_LED_DF0
+	prep_drive_light(drive, LED_COLOR, led_lit)
+	return drive
+
+
+## The rocker on the left side is POWER, a switch (I/O); EJECT is the drive's; no
 ## RESET (CTRL + both Amiga keys, on the keyboard).
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	if reset_btn != null:
 		reset_btn.set_active(false)
-	if power_btn != null and _rocker != null:
-		power_btn.depress_depth = 0.002
-		power_btn.set_latched_pressed(false)
-		power_btn.position = _rocker.position
-		power_btn.set_button_mesh(_rocker)
-		power_btn.depress_axis = Vector3.RIGHT
+	# POWER is the ON/OFF rocker, a switch that stays where it is thrown: it rocks about
+	# the upright, 6 degrees either way (the model's README: 12), its face out of the
+	# left side, I (toward the front) pressed in for ON, O (toward the back) for OFF.
+	if _rocker != null:
+		build_power_rocker(power_btn, _rocker, Vector3.UP, Vector3.LEFT, Vector3.BACK, ROCKER_THROW_DEG)
 	if eject_btn != null and _eject_cap != null:
 		eject_btn.set_active(true)
 		eject_btn.depress_depth = 0.0025

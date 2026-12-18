@@ -3197,6 +3197,10 @@ func _serialize_articulated_controls(root: Node3D) -> Array:
 		var hinge := candidate as VRHinge
 		if hinge == null or hinge.target == null:
 			continue
+		# A power rocker, as a power slide: its position is whether the machine RUNS,
+		# and nothing restores a running machine.
+		if hinge.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP):
+			continue
 		var rec := {"path": str(root.get_path_to(hinge))}
 		if hinge is VRLever:
 			rec["kind"] = "lever"
@@ -3251,7 +3255,8 @@ func _restore_articulated_controls(root: Node, records: Array) -> void:
 				elif control is VRHinge:
 					(control as VRHinge).set_rotation_deg_remote(value)
 			"lever":
-				if control is VRLever:
+				if control is VRLever \
+						and not control.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP):
 					(control as VRLever).set_value(value)
 			"knob":
 				if control is VRKnob:

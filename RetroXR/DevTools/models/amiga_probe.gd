@@ -86,6 +86,10 @@ func _ready() -> void:
 		await _power_scene()
 		_finish()
 		return
+	if "--rocker" in OS.get_cmdline_user_args():
+		await _rocker_scene()
+		_finish()
+		return
 	if _monitors:
 		await _monitor_scene()
 		_finish()
@@ -594,6 +598,32 @@ func _power_scene() -> void:
 	await _shoot("power_lead", k + inlet + Vector3(0.05, 0.05, -0.20), k + inlet + Vector3(0.0, 0.0, -0.02), 30.0)
 	await _shoot("power_lead_side", k + inlet + Vector3(0.14, 0.02, -0.08), k + inlet + Vector3(0.0, 0.0, -0.02), 30.0)
 	await _inlet_board()
+
+
+# ── --rocker ─────────────────────────────────────────────────────────────────
+
+## `-- --rocker` (2026-12-17): the A1000's ON/OFF rocker, a switch now, thrown OFF and ON
+## (amigap_rocker_off/on: O, toward the back, in at OFF; I, toward the front, in at ON),
+## and each computer's DRIVE lamp lit as PUAE lights it for DF0:'s motor (amigap_drive_*).
+func _rocker_scene() -> void:
+	var a1000 := await _system("amiga1000_desktop", BARE_A1000)
+	var a500 := await _system("amiga500_wedge", BARE_A500)
+	var m1000 := a1000.get_model()
+	var m500 := a500.get_model()
+	var rocker := m1000.power_rocker()
+	_ok(rocker != null and not rocker.is_on(), "the A1000's POWER is a rocker, standing at OFF")
+	var sw := BARE_A1000 + Vector3(-0.222, 0.062, 0.121)
+	await _shoot("rocker_off", sw + Vector3(-0.07, 0.07, 0.05), sw, 22.0)
+	await _shoot("rocker_off_top", sw + Vector3(-0.02, 0.12, 0.0), sw, 14.0)
+	m1000.on_power_on()
+	_ok(rocker != null and rocker.is_on(), "the A1000 on: its rocker stands at ON")
+	await _shoot("rocker_on", sw + Vector3(-0.07, 0.07, 0.05), sw, 22.0)
+	await _shoot("rocker_on_top", sw + Vector3(-0.02, 0.12, 0.0), sw, 14.0)
+	for m: RetroSystemModel in [m500, m1000]:
+		m.set_power_light(true)
+		m.on_core_led(RetroSystemModel.PUAE_LED_DF0, true)
+	await _shoot("drive_a500", BARE_A500 + Vector3(0.12, 0.20, 0.30), BARE_A500 + Vector3(0.19, 0.035, 0.03), 26.0)
+	await _shoot("drive_a1000", BARE_A1000 + Vector3(0.10, 0.10, 0.45), BARE_A1000 + Vector3(0.17, 0.05, 0.165), 24.0)
 
 
 ## Every kind ConnectorShapes.iec_inlet draws, on a plate at INLET_BOARD: the top row in a

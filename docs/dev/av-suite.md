@@ -1162,7 +1162,16 @@ and the same script wears the model when a mod sets `model_levels` and calls
   other (1084S CVBS/RGB: RGB is LIN. RGB, or SCART when only it is filled; 1080 VIDEO MODE: its
   last third is RGB). The 1080's RGB MODE moves and routes nothing; the 1084S's CVBS / LCA
   slide and the 1080's SEP. pick LUMA/CHROMA since 2026-12-16 (below).
-- **Power**: the 1080 takes a C13 kettle lead in a C14 at its `ACAnchor` (`RetroTV.is_monitor`),
+- **The same controls on the set's System tab** (2026-12-17, `CabinetControlRows`, a section
+  beside Power): every `VRKnob` and every non-power `VRSlider` on the cabinet, found by TYPE so a
+  mod's cabinet (xenu.c1902, xenu.c1702) gets its rows with no code of its own. A row moves the
+  CONTROL (`set_value`), so the cabinet's own handler applies it and ObjectSync sends it, as a
+  hand does; the door gates a hand, not the menu. Names come off the nodes (`KnobVHoldControl`
+  -> "V Hold"); a cabinet may name rows and a slide's printed positions
+  (`cabinet_control_labels()`: the 1080's COMP. / SEP. / RGB, the 1084S's CVBS / RGB).
+- **Power**: a cabinet with a C14 says so (`RetroTVShell.takes_kettle_lead()`, 2026-12-17; it was a
+  list of ids in `RetroTV.is_monitor`, which left xenu.c1902's 1902 with a cord of its own coming
+  out of its drawn C14): the 1080 and the 1902 take a C13 kettle lead at their `PowerCordExit`,
   the 1084S has its own cord out of its `CordExit`.
 - `amiga_tests monitors/`, `av_tests display/the Commodore monitors' ...`, `power_tests tv/`,
   `mod_tests tvshell/`; `DevTools/models/amiga_probe -- --monitors` (windowed: each Amiga cabled

@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 113
+const EXPECTED_CASES := 121
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -528,6 +528,47 @@ func _a1000() -> void:
 		c14 = n as PowerPort
 	_ok(c14 != null and c14.connector == "iec_c13_plug" and sys.to_local(c14.global_position).z < -0.1,
 		"a1000/its mains inlet is a C14 in the supply's step at the back")
+	# POWER is the ON/OFF rocker, a switch that stays where it is thrown (2026-12-17: it was the
+	# generic push button, sinking 2 mm and springing back). Thrown ON, the I half (toward the
+	# front, +Z) is in (+X, into the left side) and the O half out; a flipped axle fails this.
+	var rocker := model.power_rocker()
+	var cap := model.get_node_or_null("PowerRockerFrame/PowerRockerPivot/PowerSwitch") as MeshInstance3D
+	var halves := func() -> float:
+		var front := model.to_local(cap.global_transform * Vector3(-0.00125, 0.0, 0.006))
+		var back := model.to_local(cap.global_transform * Vector3(-0.00125, 0.0, -0.006))
+		return front.x - back.x
+	var off_tilt: float = halves.call() if cap != null else NAN
+	_ok(rocker != null and cap != null and rocker.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP)
+			and not rocker.is_on() and absf(off_tilt + 0.0012) < 0.0004,
+		"a1000/POWER is a rocker on the model's cap, OFF: the O half in", "tilt %.2f mm" % (off_tilt * 1000.0))
+	if rocker != null and cap != null:
+		model.on_power_on()
+		var on_tilt: float = halves.call()
+		_ok(rocker.is_on() and absf(on_tilt - 0.0012) < 0.0004,
+			"a1000/the machine on, the rocker stands at ON: the I half in", "tilt %.2f mm" % (on_tilt * 1000.0))
+		var saved := ScenePersistence.new()._serialize_articulated_controls(sys)
+		var kept := saved.filter(func(r: Dictionary) -> bool: return str(r.get("path", "")).contains("PowerRocker"))
+		_ok(kept.is_empty(), "a1000/the rocker's position is not saved (a restored machine is off)", str(kept))
+		model.on_power_off()
+		_ok(not rocker.is_on(), "a1000/the machine off, the rocker back at OFF")
+	# DRIVE: PUAE's LED 3 (DF0:'s motor) lights it, a stale one after power-off does not.
+	var drive := model.get_node_or_null("DriveLed") as MeshInstance3D
+	var glow := func() -> float:
+		var m := drive.get_surface_override_material(0) as StandardMaterial3D
+		return m.emission_energy_multiplier if m != null and m.emission_enabled else -1.0
+	if drive != null:
+		sys._on_core_led(RetroSystemModel.PUAE_LED_DF0, true)
+		var stale: float = glow.call()
+		model.on_core_led(RetroSystemModel.PUAE_LED_DF0, true)
+		var lit: float = glow.call()
+		model.on_core_led(RetroSystemModel.PUAE_LED_DF0 + 1, false)
+		var other: float = glow.call()
+		model.on_power_off()
+		_ok(stale == 0.0 and lit > 0.0 and other == lit and glow.call() == 0.0,
+			"a1000/the DRIVE lamp lights on DF0:'s LED, not another's, and goes dark at power-off",
+			"stale %.2f lit %.2f other %.2f" % [stale, lit, other])
+	else:
+		_ok(false, "a1000/the DRIVE lamp lights on DF0:'s LED, not another's, and goes dark at power-off", "no DriveLed")
 	# The feet as drawn (2026-12-16: the front two hung in the air, the rails ending 132 behind
 	# the front): every rubber vertex in a foot's box, every foot under a rail's end, up in it.
 	var rubber := _drawn(model, "Case/Case_%s" % RetroSystemModelAmiga1000.FOOT_RUBBER.to_html())
@@ -879,6 +920,33 @@ func _monitors() -> void:
 	_ok(_filed(tv80, a1000) == RetroTV.Source.RGB_DE9 and tv80.current_source == RetroTV.Source.RGB_DE9
 			and _seated_true(lead80.get_node("PlugB0"), de9) and shell80.knobs.size() == 7,
 		"monitors/the A1000 on the 1080's RGB INPUT, shown with VIDEO MODE at RGB")
+	# Its knobs on the System tab (CabinetControlRows): every thumbwheel and both slides, and
+	# a row moves the control itself, so VIDEO MODE picks the input and VOLUME the volume.
+	_ok(shell80.takes_kettle_lead() and not RetroTVShell.new().takes_kettle_lead() and tv80.is_monitor(),
+		"monitors/the inlet is the cabinet's to declare: the 1080 has one, a plain shell does not")
+	var controls := CabinetControlRows.controls_of(shell80)
+	_ok(controls.size() == 9 and CabinetControlRows.label_of("KnobVHoldControl") == "V Hold"
+			and CabinetControlRows.label_of("RGBModeControl") == "RGB Mode"
+			and CabinetControlRows.label_of("KnobHPositionControl") == "H Position",
+		"monitors/the 1080's cabinet controls: seven wheels and two slides, named off their nodes",
+		str(controls.map(func(c: Node) -> String: return String(c.name))))
+	var ui := VBoxContainer.new()
+	add_child(ui)
+	var section := CabinetControlRows.ensure_in(ui, shell80)
+	var mode_row := ui.find_child("VideoModeControlRow", true, false) as HSlider
+	var vol_row := ui.find_child("KnobVolumeControlRow", true, false) as HSlider
+	if mode_row != null and vol_row != null:
+		mode_row.value = 0.0
+		vol_row.value = 0.25
+		await _wait(2)
+	var vol_knob := shell80.knobs.get("KnobVolume") as VRKnob
+	_ok(section != null and mode_row != null and vol_row != null and mode_row.max_value == 2.0
+			and tv80.current_source == RetroTV.Source.COMPOSITE_1
+			and is_equal_approx((shell80.sliders["VideoMode"] as VRSlider).value, 0.0)
+			and vol_knob != null and is_equal_approx(vol_knob.get_value(), 0.25),
+		"monitors/the System tab's VIDEO MODE row slides it to COMP. (Composite 1), VOLUME turns the wheel",
+		"source %d" % tv80.current_source)
+	ui.queue_free()
 
 	# A model's own glass is the picture, facing out of the set (the GLB's ScreenSeat, a
 	# Blender empty turned 90 degrees, must not be the one the set seats it on), and the

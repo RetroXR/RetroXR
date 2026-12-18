@@ -440,14 +440,28 @@ func _switch_off(why: String) -> void:
 ## Whether the machine's power switch latches and stands at ON. A push button
 ## never does.
 func _slide_on() -> bool:
+	var rocker := _rocker()
+	if rocker != null:
+		return rocker.is_on()
 	var slide := _latch()
 	return slide != null and slide.value > 0.5
 
 
 func _set_slide(on: bool) -> void:
+	var rocker := _rocker()
+	if rocker != null:
+		rocker.set_on(on, false)
+		return
 	var slide := _latch()
 	if slide != null:
 		slide.set_value_no_signal(1.0 if on else 0.0)
+
+
+## The model's power rocker (RetroSystemModel.build_power_rocker): a switch, latching
+## as a slide does.
+func _rocker() -> RockerSwitch:
+	var model: RetroSystemModel = _host._model
+	return model.power_rocker() if model != null else null
 
 
 ## The machine's latching power switch: its model's, else the one on a controller in

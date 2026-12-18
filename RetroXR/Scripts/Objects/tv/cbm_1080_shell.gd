@@ -105,6 +105,19 @@ func _behind_door() -> Array:
 	return ["VideoMode"]
 
 
+## A C13 kettle lead goes into its C14 (RetroTVShell.takes_kettle_lead).
+func takes_kettle_lead() -> bool:
+	return true
+
+
+## The TV menu's Cabinet Controls (CabinetControlRows): the slides' printed positions.
+func cabinet_control_labels() -> Dictionary:
+	return {
+		"VideoModeControl": {"label": "Video Mode", "positions": ["COMP.", "SEP.", "RGB"]},
+		"RGBModeControl": {"label": "RGB Mode", "positions": ["POS.", "NEG.", "ANALOG"]},
+	}
+
+
 func _input_slide() -> String:
 	return "VideoMode"
 

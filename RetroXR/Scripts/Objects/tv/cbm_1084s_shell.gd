@@ -132,6 +132,14 @@ func _behind_door() -> Array:
 	return ["SignalSwitch"]
 
 
+## The TV menu's Cabinet Controls (CabinetControlRows): the slides' printed positions.
+func cabinet_control_labels() -> Dictionary:
+	return {
+		"SignalSwitchControl": {"label": "CVBS / RGB", "positions": ["CVBS", "RGB"]},
+		"LcaSwitchControl": {"label": "CVBS / LCA (rear)", "positions": ["CVBS", "LCA"]},
+	}
+
+
 func _input_slide() -> String:
 	return "SignalSwitch"
 

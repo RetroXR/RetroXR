@@ -601,9 +601,13 @@ func power_input() -> PowerInput:
 ## System tab's Show Power Cord, and a peer's EV_MAINS_CORD_HIDDEN.
 ## The Plain Monitor (a computer monitor, `crt_plain`), as opposed to a television.
 func is_monitor() -> bool:
-	# The Amiga 1080 takes a kettle lead in its C14 too (the cabinet's PowerCordExit is
-	# the inlet's place); the 1084S has a cord of its own.
-	return tv_model == "crt_plain" or tv_model == "crt_monitor" or tv_model == "cbm_1080"
+	# A cabinet with an IEC inlet says so (RetroTVShell.takes_kettle_lead: the Amiga 1080
+	# and a mod's Commodore 1902; its PowerCordExit is the inlet's place); the 1084S has a
+	# cord of its own.
+	if tv_model == "crt_plain" or tv_model == "crt_monitor":
+		return true
+	var cabinet := shell()
+	return cabinet != null and cabinet.takes_kettle_lead()
 
 
 func set_mains_cord_hidden(on: bool) -> void:

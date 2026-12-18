@@ -115,6 +115,8 @@ func _populate() -> void:
 	ui.populate_controls(_controls_state)
 	# Its System tab: what it runs on, and Show Power Cord (docs/dev/power.md).
 	PowerMenuRows.ensure_in(ui, _tv.power_input())
+	# And every knob and slide on its cabinet (a Commodore monitor's thumbwheels).
+	CabinetControlRows.ensure_in(ui, _tv.shell())
 	# No tuner is built here any more. This used to be the first thing that
 	# legitimately needed one — the panel carried the channel list — and opening a
 	# set's menu to resize it spun up a VlcPlayer as a side effect. The list is on
@@ -155,6 +157,10 @@ func _while_shown(delta: float) -> void:
 		return
 	_controls_poll = 0.0
 	_refresh_controls()
+	var ui := _get_ui()
+	var cabinet := ui.find_child("CabinetControlRows", true, false) as CabinetControlRows if ui else null
+	if cabinet != null:
+		cabinet.refresh()
 
 
 func _refresh_controls() -> void:

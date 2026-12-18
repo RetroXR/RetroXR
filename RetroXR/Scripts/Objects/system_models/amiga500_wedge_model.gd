@@ -36,8 +36,9 @@
 ##                  RGB (DB-23 male: the A520's own socket, unit socket "amiga_rgb");
 ##   POWER          the real A500 has no switch of its own (its supply has the rocker); the
 ##                  game's POWER button is the POWER lamp's window, pressed 0.5 in;
-##   the lamps      POWER (the core running) and DRIVE (drawn, unlit) on the deck right
-##                  of the function keys, their lit color not photographed: red, a guess.
+##   the lamps      POWER (the core running) and DRIVE (lit while DF0:'s motor runs, from
+##                  PUAE's LED interface) on the deck right of the function keys, their
+##                  lit color not photographed: red, a guess.
 ##
 ## Which port is which to PUAE (joypad_libretro_port): libretro port 0 is the Amiga's
 ## port 2 (the joystick port) and port 1 its port 1 (the mouse port), so CONTROL PORT 1
@@ -428,13 +429,7 @@ func _build_details() -> void:
 	_lamp_frame.set_surface_override_material(0, _mat(KEY_PLATE, 0.5))
 	add_child(_lamp_frame)
 	_lamp_frame.transform = Transform3D(tilt, led_at)
-	var drive := MeshInstance3D.new()
-	drive.name = "DriveLed"
-	drive.mesh = window
-	drive.set_surface_override_material(0, _mat(LAMP, 0.15))
-	add_child(drive)
-	var drive_at := Vector3(211.3, deck_y(133.4), FRONT_Z / MM - 133.4) * MM
-	drive.transform = Transform3D(tilt, drive_at + tilt * Vector3(0.0, 0.0002, 0.0))
+	build_drive_lamp(0.0002)
 	# EJECT, under the slot: a cap standing 3 out of the right end.
 	_eject_cap = MeshInstance3D.new()
 	_eject_cap.name = "EjectButton"
@@ -652,6 +647,25 @@ func on_power_off() -> void:
 		_toggled[code] = false
 		_show_key(code, false)
 	AmigaKeycaps.set_caps_led(_caps_led, false)
+
+
+## The DRIVE lamp, a lens `proud` over the deck right of POWER: lit by PUAE while DF0:'s
+## motor runs (its LED interface, PUAE_LED_DF0). A model's own case (xenu.amiga500)
+## calls it too, over its window.
+func build_drive_lamp(proud: float) -> MeshInstance3D:
+	var tilt := Basis(Vector3.RIGHT, atan(DECK_TAN))
+	var drive := MeshInstance3D.new()
+	drive.name = "DriveLed"
+	var window := BoxMesh.new()
+	window.size = Vector3(0.0156, 0.0004, 0.0022)
+	drive.mesh = window
+	drive.set_surface_override_material(0, _mat(LAMP, 0.15))
+	add_child(drive)
+	var drive_at := Vector3(211.3, deck_y(133.4), FRONT_Z / MM - 133.4) * MM
+	drive.transform = Transform3D(tilt, drive_at + tilt * Vector3(0.0, proud, 0.0))
+	drive_light_led = PUAE_LED_DF0
+	prep_drive_light(drive, LED_COLOR, led_lit)
+	return drive
 
 
 # --- the buttons ------------------------------------------------------------------

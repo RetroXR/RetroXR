@@ -565,6 +565,10 @@ func _ready() -> void:
 	_libretro.disk_control_ready.connect(_disc_tray.on_disk_control_ready)
 	_libretro.sram_flushed.connect(_memcards.on_sram_flushed)
 	_libretro.content_load_failed.connect(_on_content_load_failed)
+	# The core's lamps (RETRO_ENVIRONMENT_GET_LED_INTERFACE) to the model's: the Amigas'
+	# DRIVE lamp. A library older than the signal has none.
+	if _libretro.has_signal("led_state"):
+		_libretro.connect("led_state", _on_core_led)
 	# Controller port snap signals, and the gate on what each socket takes.
 	_ports.wire_zones([$ControllerPort1, $ControllerPort2, $ControllerPort3, $ControllerPort4])
 	# Load system-specific model (falls back to default placeholder model)
@@ -3128,14 +3132,25 @@ func refile_av_sinks() -> void:
 	_av.refile_sinks()
 
 
+## A lamp the core switched: the model shows it (RetroSystemModel.on_core_led).
+func _on_core_led(led: int, on: bool) -> void:
+	# Deferred from the emulation thread: one can land after power-off, lamps dark.
+	if _model != null and (is_powered_on or not on):
+		_model.on_core_led(led, on)
+
+
 ## POWER to a position, for the menu's switch. A handheld's power is a slide, and
 ## the slide is moved rather than the machine toggled behind it, so the switch
 ## never stands at OFF on a machine that is running; the slide's own handler then
 ## takes the one path a hand does (and the event netplay knows).
 func set_power(on: bool) -> void:
 	var slide := _model.power_slider() if _model != null else null
+	var rocker := _model.power_rocker() if _model != null else null
 	if slide != null:
 		slide.set_value(1.0 if on else 0.0)
+	elif rocker != null and rocker.is_on() != on:
+		# Thrown, as a hand throws it: its toggled handler takes the one path.
+		rocker.set_on(on)
 	elif on != is_powered_on:
 		toggle_power()
 
