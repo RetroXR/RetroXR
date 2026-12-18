@@ -419,6 +419,8 @@ func cancel_deferred_press() -> void:
 func _button_pressed() -> void:
 	var interaction := resolve_interaction_target()
 	var pickup := get_parent()
+	if pickup != null and pickup.has_method("is_turning") and bool(pickup.call("is_turning")):
+		return  # a turn (the off hand's left drag) owns this press: what lights under it is only shown
 	if interaction.is_valid() and is_instance_valid(interaction.pointer_event_target) \
 			and pickup != null and pickup.has_method("defers_press") and bool(pickup.call("defers_press", interaction)):
 		_deferred_target = interaction.pointer_event_target
@@ -549,12 +551,10 @@ func resolve_interaction_target() -> InteractionTarget:
 	if $SuppressArea.has_overlapping_bodies() or $SuppressArea.has_overlapping_areas():
 		resolved_target = InteractionTargetType.none()
 		return resolved_target
-	# LOCAL PATCH (RetroXR): while the held object is being turned the pointer aims at nothing,
-	# or the turn sweeps its controls under the crosshair and lights (and arms) them.
+	# LOCAL PATCH (RetroXR): while the held object is being turned its controls and parts still LIGHT as the
+	# turn sweeps them under the crosshair (hover only, so the player sees what is interactable); no press can
+	# start mid-turn (_button_pressed asks is_turning), and the button that turns was pressed on no control.
 	var pickup := get_parent()
-	if pickup != null and pickup.has_method("is_turning") and pickup.call("is_turning"):
-		resolved_target = InteractionTargetType.none()
-		return resolved_target
 
 	# One ray, the one the laser draws. The resolver queries its own union mask —
 	# the pointer's own collision_mask still drives $RayCast, which is now only

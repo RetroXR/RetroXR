@@ -369,7 +369,7 @@ func _turning() -> void:
 	pickup._middle_held = true
 	_ok(not pickup.is_turning(), "turning/and the pointer stays live for it")
 	pickup._held_object = held
-	_ok(pickup.is_turning(), "turning/held and middle-dragged: the pointer aims at nothing")
+	_ok(pickup.is_turning(), "turning/held and middle-dragged: a turn, no press starts")
 	pickup._middle_held = false
 	_ok(not pickup.is_turning(), "turning/the drag ends: its controls can be aimed at again")
 	pickup._left_turning = true
@@ -800,7 +800,7 @@ func _offhand() -> void:
 	var basis_before := pickup._off.cam_basis
 	var off_at := pickup._peek_off
 	_left(pickup, true, false)
-	_ok(pickup._off_turning and pickup.is_turning(), "offhand/left with right held turns the stowed object; the pointer aims at nothing")
+	_ok(pickup._off_turning and pickup.is_turning(), "offhand/left with right held turns the stowed object; no press starts")
 	pickup._unhandled_input(moved)
 	_ok(not pickup._off.cam_basis.is_equal_approx(basis_before) and pickup._peek_off == off_at,
 		"offhand/the left drag turns it in place, it does not move")

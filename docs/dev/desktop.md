@@ -311,10 +311,12 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   ignores the mouse meanwhile -- without it the camera turned with the object (it asks the same way about
   the middle button). Objects whose plain click is their own (`desktop_shift_drop`, the light gun) are left
   out. `hold_probe --leftdrag`; note a synthetic motion event's `relative` is scaled by 0.1 in a probe, send 80.
-- **Turning a held object switches the pointer off** (`DesktopPickup.is_turning()`: held, not FPS-snap,
-  middle down or `_left_turning`; `function_desktop_pointer.resolve_interaction_target` returns none).
-  Left live, the turn swept the object's own controls under the crosshair, each lit up as it passed, and
-  a left click mid-turn went to whichever one the angle left there (2026-10-25). A
+- **Turning a held object lights, never presses** (`DesktopPickup.is_turning()`: held, not FPS-snap, middle
+  down, `_left_turning` or `_off_turning`). The pointer keeps resolving during the turn, so the controls and
+  parts the turn sweeps under the crosshair light as they pass and the player sees what is interactable;
+  `function_desktop_pointer._button_pressed` refuses any press while `is_turning()`. (Once the pointer was
+  switched off for the turn instead, because a left click mid-turn went to whichever control the angle left
+  there, 2026-10-25; the press guard closes that without hiding the hover.) A
   left press during a middle turn is swallowed: neither a drop nor a press. Nothing held, the pointer
   is untouched. `desktop_hold_tests turning/`.
 - **Held out on the ray, the object's own controls are out of reach** (`DesktopPickup.on_ray()`: held,
