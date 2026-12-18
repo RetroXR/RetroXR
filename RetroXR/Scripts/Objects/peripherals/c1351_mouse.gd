@@ -167,7 +167,8 @@ func _poll_buttons() -> int:
 ## The deltas and buttons go to libretro port 0 whichever CONTROL PORT it is in (the core
 ## drives the selected port from there). RetroMouse's own report is replaced: the same
 ## arithmetic, the one port changed.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_desk(delta)
 	var buttons := _poll_buttons()
 	_click_haptics(buttons)
 	_animate_buttons(buttons)

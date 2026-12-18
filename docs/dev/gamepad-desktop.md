@@ -120,16 +120,23 @@ Keyboard), a `VRDropdown` built like the handheld's "Physical Controller" row an
 rows; a `RetroKeyboard`'s own object menu has the row "Physical keyboard", as a pad's has "Physical
 controller". Choosing Keyboard binds the real keyboard there: every key the machine knows types on it and
 moves its key, nothing held, no capture. One keyboard, one target (binding another frees the first, its
-held keys let go). Saved with the room on the target (`physical_keyboard: true` on the system's or the
-board's entry, written only when bound). A bound machine or a machine whose model has keys forces lockstep
+held keys let go). **NOT saved with the room** (2026-12-18, from PR #35): a binding restored at load was
+live at once on a desktop and took the player's keys (no walking) and, a mouse's, the look, before they did
+anything; an old save's `physical_keyboard` is read past. The machine's own settings for it are saved
+(`f11_to_game`). A bound machine or a machine whose model has keys forces lockstep
 netplay (`_requires_lockstep_input`): keys ride the lockstep event tail, never rollback.
 
 **On a desktop too** (this paragraph said "not on a desktop" until 2026-12-17; the code offered the row
 and bound it there long before): the row shows, and **pointing the crosshair at the machine and pressing
 F3 or Scroll Lock binds it** (`DesktopKeyboardBind` -> `PhysicalKeyboard.desktop_toggle`; the hover hint
 says so), again unbinds it. While a binding is live, walking (WASD) is blocked. A held RetroKeyboard able
-to capture has F3 / Scroll Lock first. On a bound, running C64 or VIC-20, F3 is the machine's own f3:
-Scroll Lock or Ctrl+F12 unbinds then. **On a computer the same press binds the real mouse too**
+to capture has F3 / Scroll Lock first. **While the binding is live, a TAP of F3 / Scroll Lock is the
+machine's own key and a HOLD (`HOLD_MS`, 0.6 s) lets go** (2026-12-18, from PR #35: one rule on every
+machine): the press is held back until it comes up or is held long enough, then sent down and, `TAP_DOWN_MS`
+later, up (down and up in one frame a core can miss). Not live (switched off, unplugged), F3 on the target
+lets go at once, as before. **F3 aimed at a keyboard OBJECT put down binds the real keyboard to it** (anything
+with `set_physical_keyboard`, so a mod's keyboard joins by having it; its hint row is put-down only, the
+held board's capture row held-only). **On a computer the same press binds the real mouse too**
 (`PhysicalMouse`, below) and unbinds it with the keyboard. The capture path goes through
 `RetroSystem._core_key` too, so the machine's model hears those keys as well.
 
@@ -147,8 +154,8 @@ Scroll Lock or Ctrl+F12 unbinds then. **On a computer the same press binds the r
   window focus loss (`NOTIFICATION_APPLICATION_FOCUS_OUT` / `WM_WINDOW_FOCUS_OUT`) and leaving the tree
   (despawn, scene change, reparent). The RetroKeyboard's capture path now also tracks its real keys
   (`_os_down`) and lets them go when capture ends; before, a key held as capture ended stayed down.
-- **Out**: Scroll Lock or Ctrl+F12 hands the keys back (and takes them again), the binding kept; only
-  while the target can take keys. Not F3 (a computer's own F3) nor Escape (the C64's RUN/STOP).
+- **Out**: F3 / Scroll Lock HELD, or Ctrl+F12 at once. Not Escape (the C64's RUN/STOP). (Before
+  2026-12-18 Scroll Lock tapped let go, and F3 was the C64's key only.)
 - **Quest delivery (unverified)**: Godot's Android input handler turns a hardware keyboard's key events into
   ordinary `InputEventKey`s on the main input path; nothing in RetroXR's GDScript consumes keys before
   `_unhandled_key_input` except a focused text field. Owed on a headset: that a paired keyboard reaches
@@ -180,9 +187,10 @@ Two rows:
   override), 1:1 (Sensitivity scales metres of hand travel, not a real mouse); its buttons are ORed into
   `_poll_buttons`, so a two-button shell masks the middle and its keys sink. The wheel is left out there.
 
-One mouse, one target (binding another, or another port, frees the first, its buttons let go). Saved on the
-target (`physical_mouse: <socket>` on a system's entry, `physical_mouse: true` on a mouse's; written only
-when bound). A machine bound directly forces lockstep netplay (`_requires_lockstep_input`), as a seated
+One mouse, one target (binding another, or another port, frees the first, its buttons let go). **NOT saved**
+(2026-12-18, the keyboard's reason; an old save's `physical_mouse` is read past). The port last chosen IS, as
+a setting: `mouse_port` on the machine's entry when it is not port 1, which F3 binds into again
+(`PhysicalMouse.SOCKET_META`, `default_socket`). A machine bound directly forces lockstep netplay (`_requires_lockstep_input`), as a seated
 held mouse already did: a mouse's deltas are drained by the lockstep schedule.
 
 - **Live** = the target can take it (powered on; plugged in), not typing into a text field, and **on a
@@ -191,8 +199,16 @@ held mouse already did: a mouse's deltas are drained by the lockstep schedule.
   its events are marked handled in `_input`, so `MovementDesktopTurn` (mouse-look) and `DesktopPickup` see
   none: the player does not turn or grab while the mouse is the machine's. Unlike the keyboard it is
   offered on a desktop too.
-- **Out**: Ctrl+F12 (the keyboard's chord, not consumed, so one press gives back both), Esc (xr-tools frees
-  the cursor, which takes the binding off without unbinding it), a menu opened, or None in the row.
+- **Out**: Ctrl+F12 (the keyboard's chord, not consumed, so one press gives back both), F3 held on a computer
+  (it lets go of both), Esc (xr-tools frees the cursor, which takes the binding off without unbinding it), a
+  menu opened, or None in the row.
+- **The shell slides with the real mouse** (2026-12-18, from PR #35): bound to a held mouse, its drawn shell
+  travels over the desk by the counts over its Sensitivity (`RetroMouse._desk_travel`), at most
+  `DESK_TRAVEL_LIMIT` (15 cm) from its spot, and drifts back at 12 cm/s after a second still. On a surface the
+  slide is laid in by `_apply_stick_visual` and taken OUT of the surface travel it measures (`_desk_world`), or
+  the real mouse's motion would be sent twice; bound, the hand's surface travel is not sent at all. Off a
+  surface it is the visual's local offset. `mouse_binding_tests desk/`. The on-a-surface (held) path has no
+  check: only the loose one is driven.
 - **F3 / Scroll Lock pointed at a computer binds the mouse WITH the keyboard** (the player's choice,
   2026-12-17: one press is the whole machine; the mouse-look is gone until it is unbound), and again
   unbinds both (`PhysicalKeyboard.desktop_toggle`). Its port is `PhysicalMouse.default_socket`: the one it

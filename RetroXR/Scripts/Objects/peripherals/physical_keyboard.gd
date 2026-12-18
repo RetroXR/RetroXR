@@ -23,9 +23,10 @@
 ## and no held device has taken the keys with F3 / Scroll Lock (ScrollLockCapture, the explicit act
 ## wins). While live, the keys the target has are consumed; every other key still reaches the game.
 ##
-## Out: **Ctrl+F12 unbinds** (UNBIND_HINT, shown under the menus' rows), as the menu's "None" does: the
-## way back to the player's keyboard when every key is the machine's. Not F3 (a home computer has its
-## own: the C64's F3/F4) and not Escape (the C64's RUN/STOP); no C64 key is F12.
+## Out: **F3 or Scroll Lock HELD** (HOLD_MS) lets go, and **Ctrl+F12 unbinds** at once (UNBIND_HINT, shown
+## under the menus' rows), as the menu's "None" does. While the binding is live a TAP of F3 / Scroll Lock is
+## the machine's own key (the C64's f3), sent when it comes up: one rule on every machine (from PR #35).
+## Not Escape (the C64's RUN/STOP); no C64 key is F12.
 ##
 ## ── On a desktop: point and press F3 / Scroll Lock ──────────────────────────────
 ## Pointing the crosshair at a machine that offers the row (offered_for) and pressing F3 or Scroll Lock
@@ -55,7 +56,11 @@ extends Node
 
 const NODE_NAME := "PhysicalKeyboard"
 ## What the menus show under the row.
-const UNBIND_HINT := "Ctrl+F12 unbinds it and gives your keyboard back."
+const UNBIND_HINT := "Hold F3 or press Ctrl+F12 to unbind it and get your keyboard back."
+## How long F3 / Scroll Lock is held to let go; shorter is a tap, which is the machine's key.
+const HOLD_MS := 600
+## How long a tapped key stays down in the core: sent down and up in one frame, a core can miss it.
+const TAP_DOWN_MS := 80
 ## The locomotion block's owner while a binding is live on a desktop.
 const _MOVE_BLOCK := &"physical_keyboard"
 ## A suite's stand-in for "a headset is on" (null: ask the viewport).
@@ -83,6 +88,10 @@ var _can_take: Callable = Callable()
 var label := ""
 ## RETROK codes down through this binding.
 var _down: Dictionary = {}
+## F3 / Scroll Lock down on the live target (keycode -> msec it went down): a tap or a hold, not known yet.
+var _toggle_held: Dictionary = {}
+## Tapped keys sent down, waiting to go up (RETROK code -> msec it goes up).
+var _tap_ups: Dictionary = {}
 var _live := false
 
 
@@ -206,6 +215,50 @@ func _process(_delta: float) -> void:
 	if want != _live:
 		_set_live(want)
 	_update_glyph()
+	var now := Time.get_ticks_msec()
+	for code: int in _tap_ups.keys():
+		if now >= int(_tap_ups[code]):
+			_tap_ups.erase(code)
+			if _send.is_valid():
+				_send.call(code, false, 0)
+	for keycode: int in _toggle_held.keys():
+		if now - int(_toggle_held[keycode]) >= HOLD_MS:
+			_toggle_held.clear()
+			_let_go("%s held" % OS.get_keycode_string(keycode))
+			return
+
+
+## F3 / Scroll Lock held: the binding goes, and on a computer the real mouse with it (F3 gave it both).
+func _let_go(why: String) -> void:
+	var target := get_parent()
+	print("[Keyboard] %s: %s -- unbinding" % [label, why])
+	unbind(target)
+	if target is RetroSystem:
+		PhysicalMouse.unbind(target)
+	if target is Node3D:
+		refresh_hint(target as Node3D)
+
+
+## F3 / Scroll Lock on the live target: held, it lets go (_process); tapped, it is the target's own key, sent
+## when it comes up and held down TAP_DOWN_MS. Always consumed.
+func _tap_or_hold(key: InputEventKey) -> bool:
+	if key.is_echo():
+		return true
+	if key.is_pressed():
+		if not _toggle_held.has(key.keycode):
+			_toggle_held[key.keycode] = Time.get_ticks_msec()
+		return true
+	if not _toggle_held.has(key.keycode):
+		return true
+	_toggle_held.erase(key.keycode)
+	var code := int(_translate.call(key)) if _translate.is_valid() else 0
+	if code == 0:
+		print("[Keyboard] %s: %s tapped, a key it has none of" % [label, OS.get_keycode_string(key.keycode)])
+		return true
+	if _send.is_valid():
+		_send.call(code, true, 0)
+	_tap_ups[code] = Time.get_ticks_msec() + TAP_DOWN_MS
+	return true
 
 
 # ── The glyph ─────────────────────────────────────────────────────────────────
@@ -333,13 +386,21 @@ func handle_key(key: InputEventKey) -> bool:
 	var want := _want_live()
 	if want != _live:
 		_set_live(want)
-	if ScrollLockCapture.TOGGLE_KEYS.has(key.keycode) and not in_xr(self):
-		# A held device that could capture has it; a machine pointed at, other than this one, is bound by
-		# it (DesktopKeyboardBind); this one pointed at is unbound by it unless F3 is its own key, live.
-		if ScrollLockCapture.any_eligible():
-			return false
-		var pointed := pointed_target(get_viewport())
-		if pointed != null and (pointed != get_parent() or key.keycode == KEY_SCROLLLOCK or not owns_key(key)):
+	if ScrollLockCapture.TOGGLE_KEYS.has(key.keycode):
+		var pointed: Node3D = null
+		if not in_xr(self):
+			# A held device that could capture has it; something else pointed at is bound by it
+			# (DesktopKeyboardBind's verb).
+			if ScrollLockCapture.any_eligible():
+				return false
+			pointed = pointed_target(get_viewport())
+			if pointed != null and pointed != get_parent():
+				return desktop_toggle(key, pointed)
+		# Live, wherever it is aimed: a tap is the target's key, a hold lets go. Not live (switched off,
+		# unplugged), the target pointed at is let go at once, as it always was.
+		if _live:
+			return _tap_or_hold(key)
+		if pointed != null:
 			return desktop_toggle(key, pointed)
 	if not _live or not _translate.is_valid():
 		return false
@@ -381,13 +442,21 @@ static func pointed_computer(viewport: Viewport) -> RetroSystem:
 
 
 ## What F3 / Scroll Lock acts on under the desktop crosshair: a machine that offers the keyboard
-## (pointed_computer), or a held mouse (RetroMouse: the real mouse), else null.
+## (pointed_computer), a keyboard OBJECT (anything with set_physical_keyboard: a RetroKeyboard, a mod's),
+## or a held mouse (RetroMouse: the real mouse), else null.
 static func pointed_target(viewport: Viewport) -> Node3D:
 	var host := _pointed_host(viewport)
-	if host is RetroMouse:
+	if host is RetroMouse or is_keyboard_object(host):
 		return host
 	var sys := host as RetroSystem
 	return sys if sys != null and offered_for(sys) else null
+
+
+## Whether `obj` is a keyboard the real keyboard can be bound to: it has set_physical_keyboard (duck-typed, so a
+## mod's keyboard joins by having it). Not a machine.
+static func is_keyboard_object(obj: Object) -> bool:
+	return obj != null and is_instance_valid(obj) and not (obj is RetroSystem) \
+		and obj.has_method("set_physical_keyboard")
 
 
 ## The Tab menu's object under the desktop crosshair (InteractionResolver.options_host), or null.
@@ -427,6 +496,16 @@ static func desktop_toggle(key: InputEventKey, pointed: Node3D) -> bool:
 		if mhint != null and not mouse.is_picked_up():
 			mhint.show_unheld()
 		return true
+	if is_keyboard_object(pointed):
+		var on_kb := not bound_to(pointed)
+		print("[Keyboard] %s pointed at, %s -- %s the physical keyboard" % [pointed.name,
+			OS.get_keycode_string(key.keycode), "binding" if on_kb else "unbinding"])
+		pointed.call("set_physical_keyboard", on_kb)
+		HeldHint.note_on(pointed, ROW_BIND if on_kb else ROW_UNBIND)
+		var khint := refresh_hint(pointed)
+		if khint != null and pointed.has_method("is_picked_up") and not pointed.call("is_picked_up"):
+			khint.show_unheld()
+		return true
 	if not (pointed is RetroSystem):
 		return false
 	if bound_to(pointed):
@@ -453,6 +532,15 @@ static func refresh_hint(target: Node3D) -> HeldHint:
 		return null
 	hint.remove_row(ROW_BIND)
 	hint.remove_row(ROW_UNBIND)
+	if is_keyboard_object(target):
+		# Put down only: held, F3 is its capture (ScrollLockCapture's own row).
+		var kb := of(target)
+		if kb == null:
+			hint.add_row(ROW_BIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — bind keyboard", HeldHint.WHEN_PLACED)
+		else:
+			hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS,
+				"hold F3 — unbind keyboard" if kb.is_live() else "or F3 — unbind keyboard", HeldHint.WHEN_PLACED)
+		return hint
 	if target is RetroMouse:
 		if PhysicalMouse.bound_to(target):
 			hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — unbind mouse")
@@ -471,12 +559,17 @@ static func refresh_hint(target: Node3D) -> HeldHint:
 		f3.keycode = KEY_F3
 		f3.pressed = true
 		hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS,
-			"or Ctrl+F12 — unbind %s (F3 is its own key)" % what if pk.owns_key(f3) else "or F3 — unbind %s" % what)
+			"hold F3 — unbind %s (a tap is its F3)" % what if pk.owns_key(f3) else "or F3 — unbind %s" % what)
 	return hint
 
 
 ## Release every key still down through this binding.
 func release_all(why: String) -> void:
+	_toggle_held.clear()
+	for code: int in _tap_ups.keys():
+		if _send.is_valid():
+			_send.call(code, false, 0)
+	_tap_ups.clear()
 	if _down.is_empty():
 		return
 	print("[Keyboard] %s: releasing %d key(s), %s" % [label, _down.size(), why])

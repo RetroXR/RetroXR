@@ -192,8 +192,9 @@ func _ready() -> void:
 		ICON_CAPTURE, ICON_SIZE)
 	# No drop row: the board lets go on a plain release on both platforms.
 	_hint = HeldHint.attach(self, false, HINT_HEIGHT)
+	# Held only: put down, F3 aimed at it binds the real keyboard to it (PhysicalKeyboard's row).
 	_hint.add_row(&"capture", HeldHint.PLATFORM_DESKTOP,
-		["keyboard_scroll_lock_outline"], "or F3 — send keys here")
+		["keyboard_scroll_lock_outline"], "or F3 — send keys here", HeldHint.WHEN_HELD)
 	call_deferred("_find_controllers")
 	# Runs only while a key is outlined (_set_hover_key).
 	set_process(false)
@@ -837,6 +838,7 @@ func _os_key(keycode: int, pressed: bool, character: int) -> void:
 # "Physical controller" binds a real pad: typed keys sink these caps and go to the
 # machine it is plugged into, nothing held and no capture.
 
+## Also what F3 aimed at this keyboard binds (PhysicalKeyboard.is_keyboard_object finds it by this method).
 func set_physical_keyboard(on: bool) -> void:
 	if on:
 		PhysicalKeyboard.bind(self, _os_key, _translate_key,

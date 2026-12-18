@@ -304,14 +304,17 @@ func _update_sticky() -> void:
 		if absf(_plane.distance_to(global_position)) > stick_distance * STICK_BREAK_RATIO:
 			_unstick()
 			return
-		var before := _visual.global_position
+		# The hand's travel only: the slide the real mouse gave the shell (_desk_world) is not the hand's.
+		var before := _visual.global_position - _desk_world
 		_apply_stick_visual()
-		var delta3 := _visual.global_position - before
+		var delta3 := _visual.global_position - _desk_world - before
 		# Express plane travel in the mouse's own frame: +x right, +y toward
 		# the user (libretro mouse +y = cursor down = pulling the mouse back).
 		var right := _visual.global_transform.basis.x
 		var fwd := -_visual.global_transform.basis.z
-		_accum += Vector2(delta3.dot(right), -delta3.dot(fwd))
+		# Bound to the real mouse, the real mouse is the pointer: the hand's travel is not added to it.
+		if not PhysicalMouse.bound_to(self):
+			_accum += Vector2(delta3.dot(right), -delta3.dot(fwd))
 
 
 func _stick(point: Vector3, normal: Vector3) -> void:
@@ -342,13 +345,17 @@ func _apply_stick_visual() -> void:
 	if fwd.length_squared() < 0.0001:
 		fwd = Vector3.FORWARD - n * Vector3.FORWARD.dot(n)
 	fwd = fwd.normalized()
+	var right := fwd.cross(n)
+	# The real mouse's slide (_desk_travel): +x right, +y toward the player.
+	_desk_world = right * _desk_travel.x - fwd * _desk_travel.y
 	_visual.global_transform = Transform3D(
-		Basis(fwd.cross(n), n, -fwd).orthonormalized(), pos + n * 0.001)
+		Basis(right, n, -fwd).orthonormalized(), pos + _desk_world + n * 0.001)
 
 
 # ── Input reporting ───────────────────────────────────────────────────────────
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_desk(delta)
 	# The shell moves whether or not it is plugged into anything — an unplugged
 	# mouse still has buttons you can click.
 	var buttons := _poll_buttons()
@@ -398,6 +405,23 @@ func _take_move() -> Vector2i:
 var _phys_move := Vector2.ZERO
 var _phys_buttons := 0
 
+# ── The shell slides with the real mouse (from PR #35) ─────────────────────────
+# Bound, the drawn shell travels over the desk by what the real mouse reported, so it is plain which mouse
+# is live: as far as DESK_TRAVEL_LIMIT from where it lies or is held (a mouse mat), and back to it at
+# DESK_RECENTRE_SPEED once the real one has been still DESK_RECENTRE_AFTER (as a mouse lifted and put back).
+
+## How far the shell may slide from its spot, in metres.
+const DESK_TRAVEL_LIMIT := 0.15
+## Seconds of a still real mouse before the shell drifts back.
+const DESK_RECENTRE_AFTER := 1.0
+## Metres a second it drifts back.
+const DESK_RECENTRE_SPEED := 0.12
+## The slide, in metres: +x right, +y toward the player.
+var _desk_travel := Vector2.ZERO
+## The slide as last applied in the world, on a surface (_apply_stick_visual), so it is not read as the hand's.
+var _desk_world := Vector3.ZERO
+var _desk_idle := 0.0
+
 
 func set_physical_mouse(on: bool) -> void:
 	if on:
@@ -408,6 +432,8 @@ func set_physical_mouse(on: bool) -> void:
 		PhysicalMouse.unbind(self)
 		_phys_move = Vector2.ZERO
 		_phys_buttons = 0
+		_desk_travel = Vector2.ZERO
+		_place_desk()
 
 
 ## The node a status glyph on this mouse hangs from (PhysicalMouse's): the shell as drawn.
@@ -420,6 +446,31 @@ func glyph_anchor() -> Node3D:
 func feed_physical(dx: int, dy: int, buttons: int) -> void:
 	_phys_move += Vector2(dx, dy)
 	_phys_buttons = buttons & ~PhysicalMouse.WHEEL_BITS
+	if dx != 0 or dy != 0:
+		# Counts back to metres by the shell's own scale (Sensitivity is cursor counts a metre).
+		_desk_travel = (_desk_travel + Vector2(dx, dy) / maxf(sensitivity, 1.0)).limit_length(DESK_TRAVEL_LIMIT)
+		_desk_idle = 0.0
+
+
+## The slide over a frame: back to the spot once still long enough, then laid on the shell.
+func _update_desk(delta: float) -> void:
+	if _desk_travel == Vector2.ZERO:
+		if _desk_world != Vector3.ZERO and not _stuck:
+			_place_desk()
+		return
+	_desk_idle += delta
+	if _desk_idle >= DESK_RECENTRE_AFTER:
+		_desk_travel = _desk_travel.move_toward(Vector2.ZERO, DESK_RECENTRE_SPEED * delta)
+	_place_desk()
+
+
+## Off a surface (lying loose, or held in the air) the shell slides in its own frame; on one
+## _apply_stick_visual lays the slide in, the next physics tick.
+func _place_desk() -> void:
+	if _stuck or _visual == null:
+		return
+	_desk_world = Vector3.ZERO
+	_visual.position = Vector3(_desk_travel.x, 0.0, _desk_travel.y)
 
 
 ## A tick on the hand holding the mouse for each button edge — the click a real

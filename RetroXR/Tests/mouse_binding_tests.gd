@@ -43,6 +43,7 @@ func _ready() -> void:
 	await _held_mouse()
 	await _held_1351()
 	await _persistence()
+	await _desk_slide()
 	await _menu_row("c64")
 	await _menu_row("amiga")
 	await _mouse_panel()
@@ -377,26 +378,68 @@ func _persistence() -> void:
 	var persist := ScenePersistence.new("mouse_binding_test")
 	var entry := persist._serialize_system(c64, 1, c64, {})
 	_ok(not entry.has("physical_mouse"), "save/an unbound machine adds nothing")
+	_ok(not entry.has("mouse_port"), "save/nor a mouse port before one is chosen")
 	PhysicalMouse.bind_system(c64, 1)
 	entry = persist._serialize_system(c64, 1, c64, {})
-	_eq(entry.get("physical_mouse", -1), 1, "save/a bound machine is saved with its port")
+	_ok(not entry.has("physical_mouse"), "save/a bound machine saves no binding (it is the session's)")
+	_eq(entry.get("mouse_port", -1), 1, "save/but the port last chosen is a setting, and is saved")
 	PhysicalMouse.unbind(c64)
+	entry["physical_mouse"] = 1
 	var back := persist._load_system(entry) as RetroSystem
-	_ok(back != null and PhysicalMouse.socket_on(back) == 1, "save/and comes back bound in that port")
+	_ok(back != null and not PhysicalMouse.bound_to(back),
+		"save/an old save's binding is read past: it loads unbound, the mouse the player's")
+	# Out of the tree it has no sockets yet (default_socket keeps to them): the setting itself is what came back.
+	_eq(int(back.get_meta(PhysicalMouse.SOCKET_META, -1)) if back != null else -1, 1,
+		"save/and the port last chosen comes back, for F3 to bind it into")
 	if back != null:
-		PhysicalMouse.unbind(back)
 		back.free()
+	PhysicalMouse.bind_system(c64, 0)
+	PhysicalMouse.unbind(c64)
+	_ok(not persist._serialize_system(c64, 1, c64, {}).has("mouse_port"), "save/port 1 (the default) is not written")
 	var m := await _held(RETRO_MOUSE_SCENE)
-	var plain := persist._serialize_peripheral(m, 2, m, {})
-	_ok(not plain.has("physical_mouse"), "save/an unbound held mouse adds nothing")
 	m.set_physical_mouse(true)
 	var bound := persist._serialize_peripheral(m, 2, m, {})
-	_ok(bound.get("physical_mouse", false) == true, "save/a bound held mouse is saved bound")
+	_ok(not bound.has("physical_mouse"), "save/a bound held mouse saves no binding")
 	m.set_physical_mouse(false)
+	bound["physical_mouse"] = true
 	var m2 := await _held(RETRO_MOUSE_SCENE)
 	persist._restore_peripheral(self, 2, m2, {}, bound)
-	_ok(PhysicalMouse.bound_to(m2), "save/and comes back bound")
-	m2.set_physical_mouse(false)
+	_ok(not PhysicalMouse.bound_to(m2), "save/an old entry's binding is read past")
+	await _clear()
+
+
+## Bound, the shell slides over the desk by what the real mouse reported (from PR #35): counts back to metres by
+## its Sensitivity, as far as DESK_TRAVEL_LIMIT, back to its spot once the real one is still; the game still gets
+## the counts 1:1; unbound, the shell is back where it lies.
+func _desk_slide() -> void:
+	var c64 := await _machine("c64")
+	var m := await _held(RETRO_MOUSE_SCENE)
+	m._connected_system = c64
+	m._port_index = 0
+	m.sensitivity = 2400.0
+	m.set_physical_mouse(true)
+	var pm := PhysicalMouse.of(m)
+	pm.handle_event(_move(240, -120))
+	pm._process(0.0)
+	m._update_desk(0.016)
+	var vis := m.glyph_anchor()
+	_ok(vis.position.distance_to(Vector3(0.1, 0.0, -0.05)) < 0.001,
+		"desk/240, -120 counts at 2400 a metre slide the shell 10 cm right, 5 cm away", str(vis.position))
+	_eq(m._take_move(), Vector2i(240, -120), "desk/and the game still gets the counts 1:1")
+	pm.handle_event(_move(100000, 0))
+	pm._process(0.0)
+	m._update_desk(0.016)
+	_ok(absf(Vector2(vis.position.x, vis.position.z).length() - RetroMouse.DESK_TRAVEL_LIMIT) < 0.001,
+		"desk/never further than the limit (a mouse mat)", str(vis.position))
+	var far := vis.position.length()
+	m._update_desk(0.5)
+	_ok(is_equal_approx(vis.position.length(), far), "desk/still for half a second: it stays")
+	m._update_desk(0.6)
+	m._update_desk(0.5)
+	_ok(vis.position.length() < far - 0.03, "desk/still past a second: it drifts back", "%.3f -> %.3f" % [far, vis.position.length()])
+	m.set_physical_mouse(false)
+	_ok(vis.position.is_zero_approx(), "desk/unbound, the shell is back where it lies", str(vis.position))
+	m._connected_system = null
 	await _clear()
 
 

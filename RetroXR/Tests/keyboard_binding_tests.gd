@@ -16,6 +16,8 @@ const RK_A := 97
 const RK_RETURN := 13
 const RK_LSHIFT := 304
 const RK_F1 := 282
+const RK_F3 := 284
+const RK_SCROLLOCK := 302
 
 var _spawned: Array = []
 
@@ -46,6 +48,7 @@ func _ready() -> void:
 	await _retro_keyboard()
 	await _persistence()
 	await _desktop_point()
+	await _board_point()
 	await _menu_row("c64")
 	await _menu_row("vic20")
 	await _unbind_no_crouch()
@@ -86,6 +89,19 @@ func _unbind_no_crouch() -> void:
 func _wait(frames: int) -> void:
 	for i in frames:
 		await get_tree().process_frame
+
+
+## Wait until `cond` holds: frames AND seconds must both run out (headless frames are fast, and one stalled frame
+## can use up a deadline by itself).
+func _until(cond: Callable, frames := 300, seconds := 10.0) -> bool:
+	var start := Time.get_ticks_msec()
+	var i := 0
+	while not bool(cond.call()):
+		if i >= frames and Time.get_ticks_msec() - start > int(seconds * 1000.0):
+			return false
+		i += 1
+		await get_tree().process_frame
+	return true
 
 
 func _machine(systemid: String) -> RetroSystem:
@@ -336,13 +352,18 @@ func _persistence() -> void:
 	var entry := persist._serialize_system(c64, 1, c64, {})
 	_ok(not entry.has("physical_keyboard"), "save/an unbound machine adds nothing")
 	PhysicalKeyboard.bind_system(c64)
+	c64.f11_to_game = true
 	entry = persist._serialize_system(c64, 1, c64, {})
-	_ok(entry.get("physical_keyboard", false) == true, "save/a bound machine is saved bound")
+	_ok(not entry.has("physical_keyboard"), "save/a bound machine saves no binding (it is the session's)")
+	_ok(entry.get("f11_to_game", false) == true, "save/its F11 setting is saved")
 	PhysicalKeyboard.unbind(c64)
+	c64.f11_to_game = false
+	entry["physical_keyboard"] = true
 	var back := persist._load_system(entry) as RetroSystem
-	_ok(back != null and PhysicalKeyboard.bound_to(back), "save/and comes back bound")
+	_ok(back != null and not PhysicalKeyboard.bound_to(back),
+		"save/an old save's binding is read past: it loads unbound, the keys the player's")
+	_ok(back != null and back.f11_to_game, "save/and the F11 setting comes back")
 	if back != null:
-		PhysicalKeyboard.unbind(back)
 		back.free()
 	var plain := persist._load_system(persist._serialize_system(c64, 1, c64, {})) as RetroSystem
 	_ok(plain != null and not PhysicalKeyboard.bound_to(plain), "save/an unbound one comes back unbound")
@@ -366,6 +387,70 @@ func _aim(cam: Camera3D, at: Node3D) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	await _wait(2)
+
+
+## F3 aimed at a keyboard OBJECT put down (from PR #35): binds the real keyboard to it; a put-down board's hint says
+## so (its capture row is for when it is held); live, a hold lets go. And its entry saves no binding.
+func _board_point() -> void:
+	PhysicalKeyboard.xr_override = false
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	_wire(c64, sent)
+	c64.is_powered_on = true
+	var kb := (load(KEYBOARD_SCENE) as PackedScene).instantiate() as RetroKeyboard
+	kb.position = c64.position + Vector3(0.0, 0.0, 0.6)
+	kb.freeze = true
+	add_child(kb)
+	_spawned.append(kb)
+	await _wait(4)
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	cam.make_current()
+	await _aim(cam, kb)
+	await _until(func() -> bool: return PhysicalKeyboard.pointed_target(get_viewport()) == kb)
+	_eq(PhysicalKeyboard.pointed_target(get_viewport()), kb, "board/the crosshair on a keyboard put down finds it")
+	var hint := kb.get_node_or_null("HeldHint") as HeldHint
+	await _until(func() -> bool: return hint != null and hint._rows.any(
+		func(r: Array) -> bool: return str(r[3]) == "or F3 — bind keyboard"))
+	_ok(hint != null and hint._rows.any(func(r: Array) -> bool: return str(r[3]) == "or F3 — bind keyboard"),
+		"board/its hint says F3 binds the keyboard", str(hint._rows) if hint != null else "no hint")
+	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalKeyboard.bound_to(kb))
+	_ok(PhysicalKeyboard.bound_to(kb), "board/F3 binds the real keyboard to it")
+	_ok(not PhysicalKeyboard.bound_to(c64), "board/not to a machine")
+	await _press(KEY_SCROLLLOCK)
+	await _until(func() -> bool: return not PhysicalKeyboard.bound_to(kb))
+	_ok(not PhysicalKeyboard.bound_to(kb), "board/unplugged (not live), Scroll Lock on it lets go at once")
+	# Plugged in, live: a hold lets go.
+	kb._connected_system = c64
+	kb._port_index = 0
+	await _press(KEY_F3)
+	await _until(func() -> bool: return PhysicalKeyboard.bound_to(kb))
+	var pk := PhysicalKeyboard.of(kb)
+	await _until(func() -> bool: return pk != null and pk.is_live())
+	Input.parse_input_event(_key(KEY_F3, true))
+	await _until(func() -> bool: return not PhysicalKeyboard.bound_to(kb))
+	_ok(not PhysicalKeyboard.bound_to(kb), "board/plugged and live, F3 held lets go")
+	Input.parse_input_event(_key(KEY_F3, false))
+	await _wait(3)
+	# Its save: no binding, and an old entry's is read past.
+	var persist := ScenePersistence.new("keyboard_binding_test")
+	kb.set_physical_keyboard(true)
+	var entry := persist._serialize_peripheral(kb, 3, kb, {})
+	_ok(not entry.has("physical_keyboard"), "board/a bound keyboard saves no binding")
+	kb.set_physical_keyboard(false)
+	entry["physical_keyboard"] = true
+	var kb2 := (load(KEYBOARD_SCENE) as PackedScene).instantiate() as RetroKeyboard
+	kb2.freeze = true
+	add_child(kb2)
+	_spawned.append(kb2)
+	await _wait(4)
+	persist._restore_peripheral(self, 3, kb2, {}, entry)
+	_ok(not PhysicalKeyboard.bound_to(kb2), "board/an old entry's binding is read past")
+	kb.on_unplugged()
+	PhysicalKeyboard.xr_override = true
+	await _clear()
 
 
 ## The Tab menu's Controllers tab, "Physical Keyboard" -> "Keyboard" (CoreOptions2D.keyboard_binding_changed ->
@@ -466,7 +551,8 @@ func _desktop_point() -> void:
 	await _wait(2)
 	_eq(c64.get_node_or_null(PhysicalKeyboard.GLYPH_NODE), null, "glyph/gone once unbound")
 
-	# Switched on, the C64's own f3 is a key: F3 types it, Scroll Lock unbinds.
+	# Switched on, a TAP of F3 or Scroll Lock is the C64's key (sent as it comes up, held TAP_DOWN_MS); a HOLD
+	# lets go (from PR #35: one rule on every machine).
 	c64.is_powered_on = true
 	await _press(KEY_SCROLLLOCK)
 	_ok(PhysicalKeyboard.bound_to(c64), "point/Scroll Lock binds it too")
@@ -475,10 +561,22 @@ func _desktop_point() -> void:
 	_ok(glyph != null and glyph.visible and is_equal_approx(glyph.modulate.a, 1.0), "glyph/full while the keys reach it")
 	sent.clear()
 	await _press(KEY_F3)
-	_ok(PhysicalKeyboard.bound_to(c64), "live/F3 on the bound, running C64 is its own key: still bound")
-	_ok(sent.size() == 2, "live/and the F3 press and release reach its core", str(sent))
+	await _until(func() -> bool: return sent.has([RK_F3, false]))
+	_ok(PhysicalKeyboard.bound_to(c64), "live/a tap of F3 on the bound, running C64 is its own key: still bound")
+	_eq(sent, [[RK_F3, true], [RK_F3, false]], "live/and it reaches its core: down, then up a moment later")
+	sent.clear()
 	await _press(KEY_SCROLLLOCK)
-	_ok(not PhysicalKeyboard.bound_to(c64), "live/Scroll Lock unbinds it")
+	await _until(func() -> bool: return sent.has([RK_SCROLLOCK, false]))
+	_ok(PhysicalKeyboard.bound_to(c64), "live/a tap of Scroll Lock is its key too: still bound")
+	_eq(sent, [[RK_SCROLLOCK, true], [RK_SCROLLOCK, false]], "live/and reaches its core")
+	sent.clear()
+	Input.parse_input_event(_key(KEY_F3, true))
+	await _until(func() -> bool: return not PhysicalKeyboard.bound_to(c64))
+	_ok(not PhysicalKeyboard.bound_to(c64), "live/F3 HELD lets go")
+	_eq(sent, [], "live/and a held F3 never reaches the core")
+	Input.parse_input_event(_key(KEY_F3, false))
+	await _wait(3)
+	_ok(not PhysicalKeyboard.bound_to(c64), "live/and its release binds nothing again")
 
 	# Another computer bound and live does not keep F3 from the one pointed at.
 	var other := await _machine("c64")
