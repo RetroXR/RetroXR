@@ -2958,10 +2958,9 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 		# Controller), which goes back the way the Nunchuk does.
 		(obj as Wiimote).restore_extension(
 			_resolve_ref(root, spawned, rec.get("extension")) as Node3D)
-	if obj is RetroKeyboard and bool(rec.get("physical_keyboard", false)):
-		(obj as RetroKeyboard).set_physical_keyboard(true)
-	if obj is RetroMouse and bool(rec.get("physical_mouse", false)):
-		(obj as RetroMouse).set_physical_mouse(true)
+	# The player's real keyboard and mouse bound to a held one (PhysicalKeyboard/PhysicalMouse) are not restored:
+	# a binding is for this session only, and one brought back at boot took the player's keys and mouse before
+	# they had done anything. A save that still carries "physical_keyboard"/"physical_mouse" is read past.
 	# A gun's expansion slot, before its port connection as a pad's are.
 	if obj is LightGun:
 		_restore_vmu_slots(obj, root, spawned, rec.get("vmus"))
@@ -3410,15 +3409,11 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	if not sys.pad_guid.is_empty():
 		result["pad_guid"] = sys.pad_guid
 		result["pad_ordinal"] = sys.pad_ordinal
-	# The headset's real keyboard bound to it (PhysicalKeyboard), likewise only when set.
-	if PhysicalKeyboard.bound_to(sys):
-		result["physical_keyboard"] = true
+	# The real keyboard and mouse bound to it (PhysicalKeyboard/PhysicalMouse) are not saved: a binding is for
+	# this session only (see _restore_peripheral).
 	# F11 the game's while the keyboard types here (RetroSystem.f11_to_game), only when set.
 	if sys.f11_to_game:
 		result["f11_to_game"] = true
-	# And its real mouse (PhysicalMouse): the port it is in, likewise only when set.
-	if PhysicalMouse.bound_to(sys):
-		result["physical_mouse"] = PhysicalMouse.socket_on(sys)
 	# The core the player picked for THIS machine (empty = its system's default).
 	if not sys.core_name.is_empty():
 		result["core_name"] = sys.core_name
@@ -4356,8 +4351,6 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		var extension := (node as Wiimote).get_extension()
 		if extension != null:
 			entry["extension"] = _ref(node_to_id, extension)
-	if node is RetroKeyboard and PhysicalKeyboard.bound_to(node):
-		entry["physical_keyboard"] = true
 	# A gun whose scene authors an expansion slot (Sega's Dreamcast Gun: a VMU or a
 	# Jump Pack) keeps what is in it on the GUN, as a pad keeps its own below. A gun
 	# with no slot answers no devices and writes nothing.
@@ -4368,9 +4361,6 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
-		# The player's real mouse bound to it (PhysicalMouse), only when set.
-		if PhysicalMouse.bound_to(node):
-			entry["physical_mouse"] = true
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -5093,11 +5083,7 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.morph_origin = str(data.get("morph_origin", ""))
 	sys.pad_guid = str(data.get("pad_guid", ""))
 	sys.pad_ordinal = int(data.get("pad_ordinal", 0))
-	if bool(data.get("physical_keyboard", false)):
-		PhysicalKeyboard.bind_system(sys)
 	sys.f11_to_game = bool(data.get("f11_to_game", false))
-	if data.has("physical_mouse"):
-		PhysicalMouse.bind_system(sys, int(data["physical_mouse"]))
 	sys.core_name = str(data.get("core_name", ""))
 	sys.ignore_gravity = bool(data.get("ignore_gravity", false))
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))

@@ -377,26 +377,26 @@ func _persistence() -> void:
 	var persist := ScenePersistence.new("mouse_binding_test")
 	var entry := persist._serialize_system(c64, 1, c64, {})
 	_ok(not entry.has("physical_mouse"), "save/an unbound machine adds nothing")
+	# A binding is for this session only: neither a machine's nor a held mouse's is saved, and an old save's is read past.
 	PhysicalMouse.bind_system(c64, 1)
 	entry = persist._serialize_system(c64, 1, c64, {})
-	_eq(entry.get("physical_mouse", -1), 1, "save/a bound machine is saved with its port")
+	_ok(not entry.has("physical_mouse"), "save/a bound machine is not saved bound (the binding is ephemeral)")
 	PhysicalMouse.unbind(c64)
+	entry["physical_mouse"] = 1
 	var back := persist._load_system(entry) as RetroSystem
-	_ok(back != null and PhysicalMouse.socket_on(back) == 1, "save/and comes back bound in that port")
+	_ok(back != null and not PhysicalMouse.bound_to(back), "save/an old save's binding does not come back")
 	if back != null:
 		PhysicalMouse.unbind(back)
 		back.free()
 	var m := await _held(RETRO_MOUSE_SCENE)
-	var plain := persist._serialize_peripheral(m, 2, m, {})
-	_ok(not plain.has("physical_mouse"), "save/an unbound held mouse adds nothing")
 	m.set_physical_mouse(true)
 	var bound := persist._serialize_peripheral(m, 2, m, {})
-	_ok(bound.get("physical_mouse", false) == true, "save/a bound held mouse is saved bound")
+	_ok(not bound.has("physical_mouse"), "save/a bound held mouse is not saved bound")
 	m.set_physical_mouse(false)
+	bound["physical_mouse"] = true
 	var m2 := await _held(RETRO_MOUSE_SCENE)
 	persist._restore_peripheral(self, 2, m2, {}, bound)
-	_ok(PhysicalMouse.bound_to(m2), "save/and comes back bound")
-	m2.set_physical_mouse(false)
+	_ok(not PhysicalMouse.bound_to(m2), "save/nor does a held mouse's from an old save")
 	await _clear()
 
 

@@ -335,12 +335,14 @@ func _persistence() -> void:
 	var persist := ScenePersistence.new("keyboard_binding_test")
 	var entry := persist._serialize_system(c64, 1, c64, {})
 	_ok(not entry.has("physical_keyboard"), "save/an unbound machine adds nothing")
+	# A binding is for this session only: a bound machine is saved unbound, and an old save's flag is read past.
 	PhysicalKeyboard.bind_system(c64)
 	entry = persist._serialize_system(c64, 1, c64, {})
-	_ok(entry.get("physical_keyboard", false) == true, "save/a bound machine is saved bound")
+	_ok(not entry.has("physical_keyboard"), "save/a bound machine is not saved bound (the binding is ephemeral)")
 	PhysicalKeyboard.unbind(c64)
+	entry["physical_keyboard"] = true
 	var back := persist._load_system(entry) as RetroSystem
-	_ok(back != null and PhysicalKeyboard.bound_to(back), "save/and comes back bound")
+	_ok(back != null and not PhysicalKeyboard.bound_to(back), "save/an old save's binding does not come back")
 	if back != null:
 		PhysicalKeyboard.unbind(back)
 		back.free()
