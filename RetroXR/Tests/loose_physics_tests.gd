@@ -18,6 +18,8 @@ const LOOSE_SCENES := [
 	"res://Scenes/Objects/appliances/tv_remote.tscn",
 	"res://Scenes/Objects/system.tscn",
 	"res://Scenes/Objects/batteries/battery_aa.tscn",
+	# TVs and monitors too (2026-12-17): they were left on 5 / 8 and Godot's 1 kg.
+	"res://Scenes/Objects/tv.tscn",
 ]
 
 const DROP_HEIGHT := 1.0
@@ -32,6 +34,7 @@ func _ready() -> void:
 	_add_floor()
 	await _drop()
 	await _throw()
+	await _tv()
 	_finish()
 
 
@@ -133,3 +136,35 @@ func _throw() -> void:
 	_ok(x_landed > 1.1, "throw/carries across the room", "landed %.2f m out (no drag 1.35)" % x_landed)
 	_ok(spin_after > 7.0, "throw/keeps tumbling in the air", "%.1f rad/s of 10 after 0.2 s" % spin_after)
 	cart.queue_free()
+
+
+## A TV weighs what a CRT does, for its size and its cabinet, and falls at gravity's speed.
+func _tv() -> void:
+	var tv := (load("res://Scenes/Objects/tv.tscn") as PackedScene).instantiate() as RetroTV
+	tv.position = Vector3(2, 1.5, 0)
+	tv.freeze = true
+	add_child(tv)
+	var cbm := (load("res://Scenes/Objects/tv.tscn") as PackedScene).instantiate() as RetroTV
+	cbm.tv_model = "cbm_1080"
+	cbm.position = Vector3(-2, 0.5, 0)
+	cbm.freeze = true
+	add_child(cbm)
+	for i in 30:
+		await get_tree().process_frame
+	_ok(tv.mass > 8.0 and tv.mass < 25.0, "tv/the stock set weighs a CRT's weight", "%.1f kg" % tv.mass)
+	_ok(cbm.mass > 8.0 and cbm.mass < 14.0, "tv/an Amiga 1080 weighs about 10 kg", "%.1f kg" % cbm.mass)
+	var one := cbm.mass
+	cbm.set_tv_scale(2.0)
+	_ok(absf(cbm.mass / one - 8.0) < 0.5 or cbm.mass >= RetroTV.MASS_MAX,
+		"tv/twice the size, eight times the weight", "%.1f -> %.1f kg" % [one, cbm.mass])
+	cbm.queue_free()
+	tv.freeze = false
+	tv.sleeping = false
+	var fastest := 0.0
+	for i in 200:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, -tv.linear_velocity.y)
+	# Its base is about 0.2 m under its middle: it falls about 1.3 m, free fall 5 m/s; the old
+	# drag capped any TV at 1.96.
+	_ok(fastest > 4.0, "tv/falls at gravity's speed", "%.2f m/s at impact" % fastest)
+	tv.queue_free()

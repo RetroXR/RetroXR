@@ -704,6 +704,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Its weight, once the cabinet (and any shell's own collision pieces) is in.
+	update_mass.call_deferred()
 	# The OSD's nodes are @onready, so this is the first moment they exist. Every
 	# other helper takes only `self` and is set up in _init; this one is handed
 	# five nodes, and doing it there left them null for the life of the set —
@@ -1933,9 +1935,33 @@ func get_scale_factor() -> float:
 ## The clamp is the whole of this set's contribution; what a size CHANGE then
 ## costs the room — pinning the base, carrying whatever was standing on top,
 ## parking a set jammed against a wall — lives in TvResize.
+## A CRT's weight per cubic metre of its cabinet's box (a Commodore 1084S is about 11.5 kg
+## in 36 x 33 x 38 cm; a 20-inch set about 14 kg), and the range a set may weigh: the
+## body used to keep Godot's 1 kg whatever its size (architecture.md "Loose objects").
+const CRT_DENSITY := 230.0
+const MASS_MIN := 2.0
+const MASS_MAX := 80.0
+
+
+## The set's real mass: its collision box (every piece, TvResize.body_box) at its size,
+## grown as the cube of scale_factor. Re-asked on a resize and once the cabinet is worn.
+func update_mass() -> void:
+	if _resize == null:
+		return
+	var box := _resize.body_box()
+	var volume := box.size.x * box.size.y * box.size.z * pow(scale_factor, 3.0)
+	var kg := clampf(volume * CRT_DENSITY, MASS_MIN, MASS_MAX)
+	if absf(kg - mass) < 0.01:
+		return
+	mass = kg
+	print("[TV] %s: weighs %.1f kg (%s mm at %.2fx)" % [name, kg,
+		(box.size * 1000.0).snapped(Vector3.ONE), scale_factor])
+
+
 func set_tv_scale(factor: float) -> void:
 	scale_factor = clampf(factor, MIN_SCALE, MAX_SCALE)
 	_resize.apply()
+	update_mass()
 	if _ambilight:
 		_ambilight.configure_screen(_screen_size_m * scale_factor, scale_factor)
 

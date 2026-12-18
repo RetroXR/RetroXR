@@ -226,8 +226,11 @@ Left damped on purpose: cords and plugs (their damping is part of the rope tunin
 poster and printer paper (paper does fall slowly), furniture, appliances, a power brick's plugs that
 hang on its cords (the ADAPTER itself, whichever body its form makes it -- a brick's Body, a wall
 wart's WallPlug, the N64 module's DcPlug -- is loose: `PowerBrick._loosen`, 0.6 / 0.1, `power_tests`
-`brick/`; it was missed because the scene's root is a Node3D, 2026-12-07), the TV, the
-arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tuned around it).
+`brick/`; it was missed because the scene's root is a Node3D, 2026-12-07), the arcade bays and the captive arcade gear (its cradles and `_wake_if_hung` are tuned around it).
+**TVs and monitors are loose too since 2026-12-17** (`tv.tscn`: no drag, `continuous_cd`, rubber
+feet 0.6 / 0.05): a set weighs a CRT's 230 kg/m3 of its collision box (`RetroTV.update_mass`, after
+the cabinet is worn and on every resize, as the cube of `scale_factor`, 2-80 kg; an Amiga 1080 is
+10 kg); they kept 5 / 8 and Godot's 1 kg, falling at 2 m/s.
 `DevTools`/mod scenes set their own. `loose_physics_tests` holds the line: a real cartridge dropped
 1 m lands at gravity's speed, clacks, sleeps, and a 3 m/s throw carries 1.27 m (with the old drag:
 1.87 m/s, 0.54 m).

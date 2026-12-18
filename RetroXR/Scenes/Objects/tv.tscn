@@ -12,7 +12,8 @@
 [ext_resource type="Script" uid="uid://d3screencastlight" path="res://Scripts/Objects/screen_cast_light.gd" id="13_screenlight"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_tv"]
-friction = 0.8
+friction = 0.6
+bounce = 0.05
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(0.5, 0.4, 0.3)
@@ -66,9 +67,8 @@ size = Vector3(0.52, 0.42, 0.32)
 collision_layer = 4
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_tv")
+continuous_cd = true
 freeze_mode = 1
-linear_damp = 5.0
-angular_damp = 8.0
 script = ExtResource("1_tvscript")
 
 [node name="PickableHighlight" type="Node3D" parent="." unique_id=1080838854]
