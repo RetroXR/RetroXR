@@ -27,6 +27,16 @@ func show_for(mouse: RetroMouse, camera: Node3D) -> void:
 	_populate()
 
 
+func _enter_tree() -> void:
+	add_to_group(PhysicalMouse.WATCH_GROUP)
+
+
+## A real mouse was bound or unbound somewhere (PhysicalMouse.announce): the row shows what is so now.
+func on_input_binding_changed() -> void:
+	if visible and _mouse and is_instance_valid(_mouse):
+		_populate()
+
+
 # ── Internal helpers ───────────────────────────────────────────────────────────
 
 func _get_ui() -> MouseOptions2D:

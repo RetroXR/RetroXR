@@ -106,6 +106,7 @@ static func bind(target: Node, send: Callable, translate: Callable, can_take: Ca
 	_bound = weakref(pk)
 	pk._show_glyph()
 	print("[Keyboard] the physical keyboard is bound to %s" % what)
+	PhysicalMouse.announce(target)
 	return pk
 
 
@@ -140,6 +141,7 @@ static func unbind(target: Node) -> void:
 		target.remove_child(glyph)
 		glyph.queue_free()
 	print("[Keyboard] the physical keyboard is no longer bound to %s" % pk.label)
+	PhysicalMouse.announce(target)
 
 
 static func of(target: Object) -> PhysicalKeyboard:

@@ -433,6 +433,23 @@ func _menu_row(systemid: String) -> void:
 	await _wait(4)
 	_ok(not PhysicalMouse.bound_to(sys), "menu/%s: None unbinds" % systemid)
 	_ok(sys.get_node_or_null(PhysicalMouse.GLYPH_NODE) == null, "menu/%s: and the glyph goes" % systemid)
+	# Bound elsewhere with the menu open (F3 binds both): its rows follow, not left saying None.
+	PhysicalKeyboard.bind_system(sys)
+	PhysicalMouse.bind_system(sys, 1)
+	var fresh := func() -> Node: return panel.find_child("PhysicalMouseRow", true, false)
+	var kfresh := func() -> Node: return panel.find_child("PhysicalKeyboardRow", true, false)
+	await _until(func() -> bool:
+		return fresh.call() != null and fresh.call().call("get_selected_id") == 1 \
+			and kfresh.call() != null and kfresh.call().call("get_selected_id") == "keyboard")
+	_eq(fresh.call().call("get_selected_id") if fresh.call() else null, 1,
+		"menu/%s: bound with the menu open, the mouse row says Port 2" % systemid)
+	_eq(kfresh.call().call("get_selected_id") if kfresh.call() else null, "keyboard",
+		"menu/%s: and the keyboard row says Keyboard" % systemid)
+	PhysicalMouse.unbind(sys)
+	PhysicalKeyboard.unbind(sys)
+	await _until(func() -> bool: return fresh.call() != null and fresh.call().call("get_selected_id") == -1)
+	_eq(fresh.call().call("get_selected_id") if fresh.call() else null, -1,
+		"menu/%s: unbound with it open (Ctrl+F12), the row says None again" % systemid)
 	panel.hide_panel()
 	await _clear()
 
@@ -455,9 +472,18 @@ func _mouse_panel() -> void:
 		row.call("_on_item_pressed", "mouse")
 		await _wait(2)
 		_ok(PhysicalMouse.bound_to(m), "panel/choosing Mouse binds it")
+		await _wait(2)
 		row.call("_on_item_pressed", "none")
 		await _wait(2)
 		_ok(not PhysicalMouse.bound_to(m), "panel/None unbinds")
+		_ok(m.find_child(PhysicalMouse.GLYPH_NODE, true, false) == null, "panel/and its glyph goes")
+		# Bound with the panel open (F3 at it): the row follows; unbound (Ctrl+F12): back to None.
+		m.set_physical_mouse(true)
+		await _until(func() -> bool: return row.call("get_selected_id") == "mouse")
+		_eq(row.call("get_selected_id"), "mouse", "panel/bound with it open, the row says Mouse")
+		PhysicalMouse.unbind(m)
+		await _until(func() -> bool: return row.call("get_selected_id") == "none")
+		_eq(row.call("get_selected_id"), "none", "panel/unbound with it open, the row says None")
 	await _clear()
 
 

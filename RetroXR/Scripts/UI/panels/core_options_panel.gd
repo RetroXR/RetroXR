@@ -482,6 +482,24 @@ func _on_pad_device_changed(guid: String, ordinal: int) -> void:
 		_system.pad_ordinal = ordinal
 
 
+func _enter_tree() -> void:
+	add_to_group(PhysicalMouse.WATCH_GROUP)
+
+
+## A real keyboard or mouse was bound or unbound somewhere (F3, another menu): the Controllers tab's rows
+## show what is so now (each rebuilds only on a change).
+func on_input_binding_changed() -> void:
+	if not visible or _system == null or not is_instance_valid(_system):
+		return
+	var vp := _viewport_node.get_node_or_null("Viewport") as SubViewport
+	var ui := vp.get_child(0) as CoreOptions2D if vp != null and vp.get_child_count() > 0 else null
+	if ui == null:
+		return
+	ui.populate_keyboard(PhysicalKeyboard.offered_for(_system), PhysicalKeyboard.bound_to(_system))
+	ui.populate_mouse(PhysicalMouse.offered_for(_system), PhysicalMouse.sockets_for(_system),
+		PhysicalMouse.socket_on(_system))
+
+
 ## System tab: F11 is this machine's game's key while the real keyboard types here, or fullscreen.
 func _on_f11_to_game_toggled(enabled: bool) -> void:
 	if _system and is_instance_valid(_system):

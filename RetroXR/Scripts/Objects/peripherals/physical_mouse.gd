@@ -47,6 +47,10 @@ const UNBIND_HINT := "Ctrl+F12 unbinds it and gives your mouse back (on a deskto
 ## Nodes whose being shown means the desktop mouse is pointing at a menu (FloatingObjectPanel3D, the
 ## spawn menu's quad).
 const MENU_GROUP := &"pointer_menu"
+## Menus showing a binding row join this and are told (`on_input_binding_changed`) whenever a real
+## keyboard or mouse is bound or unbound anywhere: one bound with F3 while its menu was open showed
+## "None" until it was opened again.
+const WATCH_GROUP := &"input_binding_watch"
 ## On a machine: the socket the mouse was last bound into there, which F3 binds it into again.
 const SOCKET_META := &"physical_mouse_socket"
 ## A suite's stand-in for "a headset is on" (null: ask the viewport).
@@ -109,6 +113,7 @@ static func bind(target: Node, send: Callable, can_take: Callable, what: String,
 	_bound = weakref(pm)
 	pm._show_glyph()
 	print("[Mouse] the physical mouse is bound to %s" % what)
+	announce(target)
 	return pm
 
 
@@ -158,6 +163,14 @@ static func unbind(target: Node) -> void:
 	print("[Mouse] the physical mouse is no longer bound to %s" % pm.label)
 	if target is RetroSystem:
 		_tell_machine(target as RetroSystem)
+	announce(target)
+
+
+## Tell open menus a binding changed (WATCH_GROUP), deferred: a bind or unbind can run in the middle of a
+## menu's own signal, and the menu rebuilds its rows.
+static func announce(from: Node) -> void:
+	if from != null and from.is_inside_tree():
+		from.get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED, WATCH_GROUP, "on_input_binding_changed")
 
 
 ## A machine's core options follow which socket a mouse is in (VICE's joyport, PUAE's second-port
