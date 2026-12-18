@@ -115,6 +115,31 @@ How it looks and costs: `DevTools/room/chicago_light_probe` (windowed; `--dynami
 table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--time` times each
 state from the spawn with vsync off). `chicago_room_tests` `lit/`.
 
+## Path traced (desktop, NVIDIA's engine fork)
+
+**Under the game's Path Tracing switch the room keeps none of its bake** (2026-12-18, `chicago_set.gd` `path_traced`,
+`docs/dev/nvidia-rtx.md`): the Starlight Arcade's arrangement. The shell is `pt_surface` (its albedo and a roughness a
+part, `PT_ROUGHNESS`: the floor and trim keep a sheen), the snow `pt_snow` (the scanned relief as its real normal, the
+crystals smoother), the lenses `pt_glow` (real emitters, `PT_LENS_GAIN` 0.18: at 0.6 the rail's lenses bloomed into
+white blobs). The light is the desktop's rig, every lamp casting whatever the Shadows setting says and the night's
+directional too (a shadowless one lights the balcony through the wall); the negative twins are off. The shell casts;
+the pictures of the outside, the glass, the storm and the lenses never do (`PT_NO_CAST`), so the night comes in
+through the window and the city's own picture, unshaded, is a light to the tracer: with every lamp off the room is lit
+by the glass alone and the frames' shadows lie on the floor. Live both ways through `QualityManager.path_tracing_changed`
+(only a `dynamic` room: a baked one is never traced). No room data changed, nothing reaches a Quest.
+
+Measured (RTX 5070 Ti, 1280 x 720, DLAA, 3 bounces, 1 spp; `chicago_light_probe --pt=on` against `--dynamic=on`, mean
+of the frame): the spawn 118 / 110 lamps on, 29 / 28 all off, 38 / 51 the balcony's light alone (the bake's bounce off
+the snow is brighter than the tracer's), the balcony 84 / 95; 3.2-3.5 ms of GPU against 0.7-1.2. A prop on the coffee
+table casts the cans' soft shadow; the chair and table on the balcony shadow its snow.
+
+**A cold shader cache draws NO SHELL for a while**: the fork leaves a surface out of the traced scene until its hit
+shader has compiled in the background, and the first runs here had no walls, floor or ceiling for their whole minute
+(the tower's other balconies seen through where the room should be). It is not the mesh (rebuilding it, compressed or
+not, changed nothing once warm). `RenderingServer.get_rendering_not_ready_reasons()` says when frames are final;
+the probe waits on it (`_wait_ready`), `--set-raster` is its control (the tracer on, the set on its raster shaders).
+`chicago_room_tests` `pt/`. The live switch in a running game and a player's session OWED; a headset never (no stereo).
+
 ## Doors, and what a save names
 
 - `Set/BalconyDoor` is a `VRSlidingDoor` (`doors.md`) built round the model's own leaf; the set hears `moved` and

@@ -1,11 +1,15 @@
 ## The Chicago High-Rise lit on a desktop against baked, photographed and timed. Windowed, never --headless:
 ##   godot --path RetroXR --resolution 1280x720 --position 20,20 res://DevTools/room/chicago_light_probe.tscn \
-##     -- --out=<dir> [--dynamic=on|off] [--props] [--time] [--cams=spawn,sofa,...]
+##     -- --out=<dir> [--dynamic=on|off] [--pt=on [--set-raster]] [--props] [--time] [--cams=spawn,sofa,...]
 ## Builds the real set (not the room scene: its PlayerRig wants a headset), forces its lighting (`--dynamic`, the
 ## control `off` is the Quest's baked path), and shoots every light state through the data's review cameras and,
 ## with `--props`, a coffee table and a Genesis in the room and a NES on the balcony's table, from `table` and
 ## `bistro`. `--time` renders each state from the spawn for 240 frames with vsync off and prints the mean frame time
-## and GPU time. Prints PASS when every shot was written.
+## and GPU time. `--pt=on` runs the game's path tracer (NVIDIA's engine fork with its Streamline DLLs, an RTX card):
+## the set is path traced and the root viewport denoises through DLSS Ray Reconstruction, as the GRAPHICS tab's switch
+## does, without saving the player's prefs; shots are named `traced`, each taken once the tracer says its frames are
+## final (_wait_ready). `--set-raster` keeps the set on its raster shaders under the tracer, a control for the traced
+## shell. Prints PASS when every shot was written.
 extends Node3D
 
 const SET_SCENE := "res://Scenes/Objects/room/chicago_set.tscn"
@@ -23,6 +27,9 @@ var _dynamic := "on"
 var _props := false
 var _time := false
 var _cams: PackedStringArray = []
+var _pt := false
+## With --pt=on: the tracer runs but the set keeps its raster shaders (a control for the traced shell's).
+var _set_raster := false
 
 
 func _ready() -> void:
@@ -31,6 +38,10 @@ func _ready() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--dynamic="):
 			_dynamic = a.trim_prefix("--dynamic=")
+		elif a == "--pt=on":
+			_pt = true
+		elif a == "--set-raster":
+			_set_raster = true
 		elif a == "--props":
 			_props = true
 		elif a == "--time":
@@ -51,7 +62,16 @@ func _run() -> void:
 	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
 	set_node.name = "Set"
 	set_node.set("force_dynamic", _dynamic)
+	if _set_raster:
+		set_node.set("force_path_traced", "off")
+	if _pt and not _start_path_tracer():
+		get_tree().quit(1)
+		return
 	add_child(set_node)
+	if _pt:
+		get_node("/root/QualityManager").call("apply_path_tracing")
+		print("[probe] path traced: set %s, env %s" % [set_node.get("path_traced"),
+			(set_node.get("_env") as Environment).get(&"pathtracing_enabled")])
 	if _props:
 		_place_props()
 	var cam := Camera3D.new()
@@ -82,14 +102,17 @@ func _run() -> void:
 			var s: Array = cams[n]
 			cam.fov = float(s[2])
 			cam.look_at_from_position(s[0], s[1], Vector3.UP)
-			for i in 12:
+			# Ray Reconstruction is temporal: give a traced view time to settle after the camera jumps
+			for i in (60 if _pt else 12):
 				await get_tree().process_frame
+			if _pt:
+				await _wait_ready("%s %s" % [n, st])
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
-			var path := _out.path_join("%s_%s_%s.png" % [n, st, "dynamic" if _dynamic == "on" else "baked"])
+			var path := _out.path_join("%s_%s_%s.png" % [n, st, _mode()])
 			if img.save_png(path) == OK:
 				written += 1
-			print("[probe] %s %s (%s) -> %s, mean %s" % [n, st, _dynamic, path, _mean(img)])
+			print("[probe] %s %s (%s) -> %s, mean %s" % [n, st, _mode(), path, _mean(img)])
 	if _time:
 		await _measure(set_node, cam, cams["spawn"])
 	print("[probe] %s: %d shots" % ["PASS" if written > 0 else "FAIL", written])
@@ -115,7 +138,50 @@ func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
 			await get_tree().process_frame
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / n
-		print("[probe] time %s %s: %.3f ms a frame, %.3f ms GPU" % [st, _dynamic, ms, gpu / n])
+		print("[probe] time %s %s: %.3f ms a frame, %.3f ms GPU" % [st, _mode(), ms, gpu / n])
+
+
+## The tracer leaves a surface out until its hit shader has compiled in the background, so on a cold shader cache the
+## first traced frames have no shell at all (2026-12-18: the walls missing for a whole run). The fork says when frames
+## are final; asked by name, as an engine without it returns at once.
+func _wait_ready(what: String) -> void:
+	if not RenderingServer.has_method(&"get_rendering_not_ready_reasons"):
+		return
+	var t0 := Time.get_ticks_msec()
+	var reasons := int(RenderingServer.call(&"get_rendering_not_ready_reasons"))
+	var first := reasons
+	while reasons != 0 and Time.get_ticks_msec() - t0 < 60000:
+		await RenderingServer.frame_post_draw
+		reasons = int(RenderingServer.call(&"get_rendering_not_ready_reasons"))
+	if first != 0 or reasons != 0:
+		print("[probe] %s: waited %d ms for the tracer (not ready 0x%x, now 0x%x)" % [what, Time.get_ticks_msec() - t0, first, reasons])
+	# Ray Reconstruction settles over a few frames once the last surface is in
+	if first != 0:
+		for i in 30:
+			await get_tree().process_frame
+
+
+func _mode() -> String:
+	return "traced" if _pt else "dynamic" if _dynamic == "on" else "baked"
+
+
+## The GRAPHICS tab's Path Tracing switch, without its save: QualityManager's own state, so the environment, DLSS and
+## MSAA come out as the game sets them. False (and why) where the engine or the card cannot.
+func _start_path_tracer() -> bool:
+	var qm := get_node_or_null("/root/QualityManager")
+	if qm == null or not qm.has_method("supports_path_tracing"):
+		print("[probe] FAIL: no QualityManager with a path tracer")
+		return false
+	if not bool(qm.call("supports_path_tracing")):
+		print("[probe] FAIL: no path tracing here (NVIDIA's engine fork, its Streamline DLLs beside it, an RTX card)")
+		return false
+	qm.set("path_tracing", true)
+	qm.call("apply_path_tracing")
+	qm.call("apply_render_scale")
+	get_tree().root.msaa_3d = qm.call("effective_msaa")
+	print("[probe] path tracer on: bounces %s, samples %s, DLSS %s, scale %.2f" % [qm.get("pt_bounces"),
+		qm.get("pt_samples"), qm.call("effective_dlss"), get_tree().root.scaling_3d_scale])
+	return true
 
 
 ## A coffee table between the cans with a Genesis on it, a NES on the balcony's table: things the player brings,
@@ -163,3 +229,4 @@ func _mean(img: Image) -> String:
 
 static func _v3(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
+

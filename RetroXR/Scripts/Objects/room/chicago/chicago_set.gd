@@ -61,6 +61,17 @@ const DESKTOP_AMBIENT := 0.5
 ## How much of the baked light a fully blocked lamp takes from the shell (the rest is bounce): the floor's and the
 ## walls', and the balcony's snow, which its lamp lights nearly all directly.
 const SHADOW_STRENGTH := {"surface": 0.85, "snow": 0.9}
+## Path traced (NVIDIA's engine fork, the game's Path Tracing switch): how the shell's surfaces take the light. Paint
+## and plaster are rough; the floor and the trim keep a little sheen, so a lamp and the city show in them.
+const PT_ROUGHNESS := {"floor": 0.55, "wall": 0.9, "ceiling": 0.92, "trim": 0.45, "concrete": 0.85}
+## Path traced: how bright a lamp's lens is against the bake's level for it (pt_glow): the balcony's 7 comes out 1.3,
+## about what the raster lens tonemaps to. At 0.6 the rail's lenses bloomed into white blobs (the tracer's output is not
+## tonemapped by the room's AgX); the room's light is the Light3D's either way.
+const PT_LENS_GAIN := 0.18
+## What stays out of the traced shadows: the pictures and the storm outside (the night's light comes through them),
+## the glass, and a lamp's own lens, which a lamp sits in.
+const PT_NO_CAST := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "rail_glass",
+	"glow_room", "glow_balcony"]
 
 ## The light state to start in when nothing switches it (the demo); the game's switches set it at once.
 @export var start_state: String = ""
@@ -69,6 +80,9 @@ const SHADOW_STRENGTH := {"surface": 0.85, "snow": 0.9}
 ## Whether the room is lit for real (the desktop's way): "" decides by platform, "on"/"off" force it (a probe, a test,
 ## the demo).
 @export var force_dynamic: String = ""
+## Whether the shell is drawn for NVIDIA's path tracer: "" follows the game's Path Tracing (QualityManager), "on"/"off"
+## force it (a probe, a test, the demo).
+@export var force_path_traced: String = ""
 
 var data: Dictionary = {}
 var room_on := true
@@ -79,6 +93,9 @@ var door_open := 0.0
 ## Lit for real: a desktop's lamps cast and the shell takes their shadows. A Quest keeps the unshaded shell and the
 ## shadowless lights it was measured with.
 var dynamic := false
+## Path traced (desktop only, so always with `dynamic`): the shell is its own albedo and the tracer lights it from the
+## desktop's lamps, which cast; nothing of the bake is kept and the twins are off (_apply_path_traced).
+var path_traced := false
 
 var _mats: Dictionary = {}
 var _lights: Array[Light3D] = []
@@ -105,7 +122,9 @@ func _ready() -> void:
 	_wind = _v3(data["wind"])
 	add_to_group(&"prop_volume_bounds")
 	dynamic = pick_dynamic(force_dynamic, OS.has_feature("android"))
-	print("[chicago] lighting: %s" % ("dynamic, the lamps cast and the shell takes their shadows" if dynamic
+	path_traced = dynamic and pick_path_traced(force_path_traced, _qm_path_traced())
+	print("[chicago] lighting: %s" % ("path traced, the shell its own albedo and the lamps the light" if path_traced
+		else "dynamic, the lamps cast and the shell takes their shadows" if dynamic
 		else "baked, the shell unshaded (the Quest's)"))
 	_model = (load(ROOT + data["glb"]) as PackedScene).instantiate()
 	add_child(_model)
@@ -124,7 +143,11 @@ func _ready() -> void:
 	var sw: Array = data["states"][start]
 	room_on = bool(sw[0])
 	balcony_on = bool(sw[1])
+	_apply_path_traced()
 	_apply_state()
+	var qm := get_node_or_null("/root/QualityManager")
+	if force_path_traced == "" and qm != null and qm.has_signal("path_tracing_changed"):
+		qm.connect("path_tracing_changed", _on_path_tracing_changed)
 
 
 ## Lit for real only off a Quest: Android (the Quest's Mobile renderer, the frame time it was measured at) keeps the
@@ -133,6 +156,93 @@ static func pick_dynamic(force: String, android: bool) -> bool:
 	if force != "":
 		return force == "on"
 	return not android
+
+
+## Path traced when the game runs its path tracer (`qm_says`), or as forced: "on" / "off", "" to follow the game.
+static func pick_path_traced(force: String, qm_says: bool) -> bool:
+	if force != "":
+		return force == "on"
+	return qm_says
+
+
+## Asked by name, so the set still runs in the demo and on an engine that has no path tracer.
+func _qm_path_traced() -> bool:
+	var qm := get_node_or_null("/root/QualityManager")
+	return qm != null and qm.has_method("effective_path_tracing") and bool(qm.call("effective_path_tracing"))
+
+
+## Live: each material keeps its parameters and changes only its shader, the twins come and go, and the shell casts
+## while traced so a prop behind a wall is in its shadow (the bake used to be that shadow).
+func _on_path_tracing_changed(on: bool) -> void:
+	var want := dynamic and on
+	if want == path_traced:
+		return
+	if on and not dynamic:
+		print("[chicago] path tracing on, but this room is baked (not dynamic): it keeps its bake")
+		return
+	path_traced = want
+	_apply_path_traced()
+	_apply_state()
+
+
+## The shaders, the shell's shadows and the lamps' for the way the room is drawn now: path traced or not.
+func _apply_path_traced() -> void:
+	for part: String in BAKED:
+		var m := _mats[part] as ShaderMaterial
+		var want := _shader(_shell_shader(part))
+		if m.shader != want:
+			m.shader = want
+	for part: String in ["glow_room", "glow_balcony"]:
+		var g := _mats[part] as ShaderMaterial
+		var want := _shader("pt_glow" if path_traced else "glow")
+		if g.shader != want:
+			g.shader = want
+	var casting := 0
+	for node: Node in find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var cast := path_traced and _casts_when_traced(mi)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		casting += 1 if cast else 0
+	var qm := get_node_or_null("/root/QualityManager")
+	for l: Light3D in _lights:
+		if l.has_meta("twin"):
+			continue
+		# traced, every lamp casts whatever the game's Shadows setting says: a tracer's shadow costs no shadow map,
+		# and a shadowless lamp would light the balcony through the wall. The night's light too, through the glass.
+		if l.get_meta("group") == "always":
+			if path_traced:
+				l.remove_from_group("no_shadow")
+			else:
+				l.add_to_group("no_shadow")
+		if path_traced:
+			l.shadow_enabled = true
+		elif qm != null and qm.has_method("configure_light"):
+			qm.call("configure_light", l)
+		else:
+			l.shadow_enabled = l.has_meta("casts")
+	print("[chicago] path traced %s: shell on %s, %d meshes cast, twins %s" % ["on" if path_traced else "off",
+		"pt_surface" if path_traced else "baked_surface_shadowed" if dynamic else "baked_surface", casting,
+		"off" if path_traced else "on" if dynamic else "none"])
+
+
+func _shell_shader(part: String) -> String:
+	if part == "snow":
+		return "pt_snow" if path_traced else "baked_snow_shadowed" if dynamic else "baked_snow"
+	return "pt_surface" if path_traced else "baked_surface_shadowed" if dynamic else "baked_surface"
+
+
+## A mesh casts in the traced room unless it is a picture of the outside, glass, the storm or a lamp's own lens.
+func _casts_when_traced(mi: MeshInstance3D) -> bool:
+	if mi.name.begins_with("flakes_") or mi.name == "city_lights":
+		return false
+	if mi.mesh == null:
+		return false
+	for i in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(i)
+		var key := m.resource_name.trim_prefix("m_") if m != null else ""
+		if key in PT_NO_CAST:
+			return false
+	return true
 
 
 func _tex(rel: String) -> Texture2D:
@@ -163,8 +273,9 @@ func _build_materials() -> void:
 	var world_to_local := Projection(global_transform.affine_inverse())
 	for part: String in BAKED:
 		var m := ShaderMaterial.new()
-		m.shader = _shader("baked_surface_shadowed" if dynamic else "baked_surface")
+		m.shader = _shader(_shell_shader(part))
 		m.set_shader_parameter("albedo_tex", _tex(tex[part]))
+		m.set_shader_parameter("roughness", float(PT_ROUGHNESS.get(part, 0.85)))
 		m.set_shader_parameter("exposure", float(ex["baked"]))
 		if dynamic:
 			m.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["surface"]))
@@ -173,7 +284,7 @@ func _build_materials() -> void:
 	# the snow: the same baked light, turned by a scanned surface's relief
 	var sn: Dictionary = data["snow"]
 	var snow := _mats["snow"] as ShaderMaterial
-	snow.shader = _shader("baked_snow_shadowed" if dynamic else "baked_snow")
+	snow.shader = _shader(_shell_shader("snow"))
 	if dynamic:
 		snow.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["snow"]))
 	snow.set_shader_parameter("relief_tex", _tex(tex["snow_relief"]))
@@ -186,8 +297,9 @@ func _build_materials() -> void:
 	snow.set_shader_parameter("sky", float(sn["sky"]))
 	for part: String in ["glow_room", "glow_balcony"]:
 		var m := ShaderMaterial.new()
-		m.shader = _shader("glow")
+		m.shader = _shader("pt_glow" if path_traced else "glow")
 		m.set_shader_parameter("color", _v3(data["glow"][part]["color"]))
+		m.set_shader_parameter("emit_gain", PT_LENS_GAIN)
 		_mats[part] = m
 	var hw := ShaderMaterial.new()
 	hw.shader = _shader("baked_picture")
@@ -659,7 +771,7 @@ func _apply_state() -> void:
 	_env.ambient_light_energy = float(amb[1]) * (DESKTOP_AMBIENT if dynamic else 1.0)
 	var on := {"room": room_on, "balcony": balcony_on, "always": true}
 	for l: Light3D in _lights:
-		l.visible = on[str(l.get_meta("group"))]
+		l.visible = on[str(l.get_meta("group"))] and not (path_traced and l.has_meta("twin"))
 	if dynamic:
 		_push_shadow_lights()
 	# On a headset the doors and the switch plate take their light from a volume built off these lights: told now,

@@ -28,6 +28,7 @@ func _ready() -> void:
 	_room_scene()
 	await _the_set()
 	await _lit()
+	await _path_traced()
 	_finish()
 
 
@@ -311,3 +312,94 @@ func _lit() -> void:
 			_eq(casting, 0, "lit/off: no light casts (the Quest's lights)")
 		room.queue_free()
 		await get_tree().process_frame
+
+
+# --- pt/ ------------------------------------------------------------------------
+
+## Under NVIDIA's path tracer the shell is its own albedo and the desktop's lamps light it and cast; nothing baked is
+## drawn, the negative twins (a raster trick a tracer does not honour) are off, and the pictures of the outside, the
+## glass and the lenses cast nothing. Switched live, both ways, as QualityManager.path_tracing_changed does.
+func _path_traced() -> void:
+	if not _wanted("pt/"):
+		return
+	var script: GDScript = load("res://Scripts/Objects/room/chicago/chicago_set.gd")
+	var rig: Array = script.get_script_constant_map()["DESKTOP_RIG"]
+	_ok(bool(script.call("pick_path_traced", "", true)) and not bool(script.call("pick_path_traced", "", false)),
+		"pt/follows the game's Path Tracing")
+	_ok(not bool(script.call("pick_path_traced", "off", true)) and bool(script.call("pick_path_traced", "on", false)),
+		"pt/...unless forced")
+	var room := Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	set_node.set("force_dynamic", "on")
+	set_node.set("force_path_traced", "on")
+	room.add_child(set_node)
+	await get_tree().process_frame
+	_ok(bool(set_node.get("path_traced")), "pt/on: the set is path traced")
+	_check_traced(set_node, rig, true)
+	set_node.call("_on_path_tracing_changed", false)
+	_ok(not bool(set_node.get("path_traced")), "pt/live off: back to the desktop's raster room")
+	_check_traced(set_node, rig, false)
+	set_node.call("_on_path_tracing_changed", true)
+	_check_traced(set_node, rig, true)
+	room.queue_free()
+	await get_tree().process_frame
+	# a baked room (the Quest's) never goes traced, whatever the game says
+	room = Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	set_node = (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	set_node.set("force_dynamic", "off")
+	set_node.set("force_path_traced", "on")
+	room.add_child(set_node)
+	await get_tree().process_frame
+	_ok(not bool(set_node.get("path_traced")), "pt/a baked room is never path traced")
+	room.queue_free()
+	await get_tree().process_frame
+
+
+func _check_traced(set_node: Node3D, rig: Array, traced: bool) -> void:
+	var tag := "on" if traced else "off"
+	var mats: Dictionary = set_node.get("_mats")
+	var right := 0
+	for part: String in BAKED:
+		var path := (mats[part] as ShaderMaterial).shader.resource_path.get_file()
+		var want := ("pt_snow" if part == "snow" else "pt_surface") if traced \
+			else ("baked_snow_shadowed" if part == "snow" else "baked_surface_shadowed")
+		right += 1 if path == want + ".gdshader" else 0
+	_eq(right, BAKED.size(), "pt/%s: every baked surface on its %s shader" % [tag, "traced" if traced else "shadowed"])
+	_eq((mats["glow_room"] as ShaderMaterial).shader.resource_path.get_file(),
+		"pt_glow.gdshader" if traced else "glow.gdshader", "pt/%s: the lenses' shader" % tag)
+	set_node.call("set_state_name", "both")
+	var lit_twins := 0
+	var casting := 0
+	for n: Node in set_node.get_children():
+		if n is Light3D:
+			var l := n as Light3D
+			if l.has_meta("twin"):
+				lit_twins += 1 if l.visible else 0
+			elif l.has_meta("casts") and l.shadow_enabled and l.visible:
+				casting += 1
+	_eq(lit_twins, 0 if traced else rig.size(), "pt/%s: the negative twins %s" % [tag, "are off" if traced else "are back"])
+	if traced:
+		_eq(casting, rig.size(), "pt/on: every lamp casts, whatever the Shadows setting")
+	# named here, not asked of the set: the outside's pictures, the storm, the glass and the lenses (the night's light
+	# comes in through them, and a lamp sits in its lens)
+	var outside := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "door_glass",
+		"rail_glass", "glow_room", "glow_balcony", "flakes_door", "flakes_drift", "flakes_mid", "flakes_near"]
+	var shell_casts := 0
+	var outside_casts := 0
+	var outside_seen := 0
+	for mi: Node in set_node.find_children("*", "MeshInstance3D", true, false):
+		var on := (mi as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if str(mi.name) in outside:
+			outside_seen += 1
+			outside_casts += 1 if on else 0
+		elif str(mi.name) in ["floor", "wall", "ceiling", "trim", "concrete", "snow"]:
+			shell_casts += 1 if on else 0
+	_eq(outside_seen, outside.size(), "pt/%s: every outside mesh found" % tag)
+	_eq(shell_casts, 6 if traced else 0, "pt/%s: the shell %s" % [tag, "casts" if traced else "casts nothing (its shadows are baked)"])
+	_eq(outside_casts, 0, "pt/%s: the outside, the glass and the lenses never cast" % tag)

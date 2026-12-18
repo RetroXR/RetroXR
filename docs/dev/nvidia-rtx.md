@@ -21,7 +21,11 @@ that engine**: the shipped build is stock 4.7.2 and never shows the rows.
 ## Building it (2026-11-12)
 
 The test checkout is `~/godot-rtx`, a `git worktree` of `~/godot`, on branch
-`nvidia-pt-dlss-retroxr` = NVIDIA's branch + one fix of ours (below). `~/godot` and
+`nvidia-pt-dlss-retroxr` = NVIDIA's branch + one fix of ours (below). **Since 2026-12-18 it is branch `nvidia-pt-dlss-retroxr-4.8`, rebased onto
+`retroxr-4.8` at 4.8-stable** (the NVIDIA merge redone on `b62142ece6`, the old tip tagged
+`backup/nvidia-pt-dlss-retroxr-4.8-pre-rebase`), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
+(a directory junction) instead of the two install scripts. Its `bin/` holds the Streamline 2.14.16 SDK's `bin/x64` DLLs,
+each signed by NVIDIA Corporation. `~/godot` and
 its Quest build stay on `retroxr-4.7.2`, untouched.
 
 ```bash
@@ -141,9 +145,15 @@ editor converts project files. Test from a copy:
    lamps are off (they lit the sign's white board into a blob). **Baked lighting is the Quest's only**: path
    traced, the shell keeps none of its bake (`bake_fill` 0, RetroXR-models `pt.bake_fill`), the tracer lights the
    room (0.089/0.112 vs 0.102/0.126 with 0.8 baked). An untraced desktop keeps the baked shell: it has no
-   traced lighting to use. Any other pre-lit room needs the same.
+   traced lighting to use. Any other pre-lit room needs the same. **The Chicago High-Rise has it** (2026-12-18,
+   `chicago-high-rise.md` "Path traced": its shell `pt_surface`, its snow `pt_snow`, its lenses `pt_glow`, the desktop's
+   lamps casting, the twins off).
    **Two tracer rules that cost a round each:** an `unshaded` material's ALBEDO is NOT light to the tracer (it
-   is shaded as paint: write EMISSION, render mode shaded); and the tracer does NOT fill uniform ARRAYS
+   is shaded as paint: write EMISSION, render mode shaded). **Since changed** (engine `be5cb04fb9`, 2026-12-18):
+   `shade_local_surface` returns an unshaded surface's ALBEDO + EMISSION as its radiance, weighted by
+   `emission_indirect` on bounces, so an unshaded picture (the Chicago city outside) is seen as itself AND lights the
+   room; a pre-lit shell left unshaded would glow its bake into the props. EMISSION on a shaded material is still the
+   way for a lamp; and the tracer does NOT fill uniform ARRAYS
    (`uniform vec3 palette[8]` read as zeros, so the tubes emitted black; use one uniform per slot).
 2. **DLSS drew black under `--fixed-fps` / `--write-movie` -- FIXED** (engine `6596d3acd3`): `Main::iteration`
    returned before the marker that fetches Streamline's frame token, so every frame reused the first one.
@@ -189,6 +199,11 @@ editor converts project files. Test from a copy:
    texture, opaque colour) as alpha SCISSOR while the tracer runs -- opaque to it, so in the guides -- and
    puts them back after (`quality_tests decal/`). Glass and tints still blend: text on THOSE would still
    smear; the general fix is the engine's transparent pass writing the RR guides.
+10. **A cold shader cache leaves surfaces OUT of the traced frame** (2026-12-18, Chicago): a surface is not traced
+   until its hit group has compiled in the background (`_hit_group_ready`, counted as `RT_PENDING_SURFACES`), so a
+   room's shell can be missing for a minute on the first run: the walls gone and what is behind them seen. Not a bug
+   to chase: `RenderingServer.get_rendering_not_ready_reasons()` (the fork's, kept through the 4.8-stable rebase) is
+   non-zero until frames are final; a probe must wait on it before judging a shot (`chicago_light_probe._wait_ready`).
 5. Godot 4.8-dev logs ~11k "causing RenderingServer synchronizations" warnings a
    run with RetroXR's separate render thread, raster or traced alike.
 9. **The 3D menu tiles crashed the engine -- FIXED** (engine `74f4cceafe`, 2026-12-02, upstream's
