@@ -1917,7 +1917,10 @@ func _group_rocker() -> void:
 		_ok(model.rocker_on(), "rocker: facing %s, rocker_on() reads on" % out)
 		model._set_rocker(false)
 		var top_off := cap.global_transform * Vector3(0, 0.012, 0)
-		_ok((top_off - top_rest).dot(out) > 1e-4, "rocker: facing %s, OFF throws the I half out" % out)
+		# OFF is as the model draws it (rocker.py draws every one OFF); ON a full 16 degrees on.
+		_ok(top_off.distance_to(top_rest) < 1e-5 and (top_on - top_off).dot(out) < -0.012 * sin(deg_to_rad(15.0)),
+			"rocker: facing %s, OFF stands as drawn, and ON is the full throw from it" % out,
+			"off moved %s, on %s" % [top_off - top_rest, top_on - top_off])
 		_ok(not model.rocker_on(), "rocker: facing %s, rocker_on() reads off" % out)
 		# A finger rocks it (it is a RockerSwitch now, not a button that tipped the cap), and a
 		# cabinet only SHOWING its game (attract) stands it ON.

@@ -422,6 +422,13 @@ func switched_on() -> bool:
 	return not has_switch() or _rocker.is_on()
 
 
+## Its menu's Switches section: the master switch, where the body has one.
+func menu_switches() -> Array:
+	if not has_switch():
+		return []
+	return [{"label": "Switch", "switch": _rocker, "hint": "Off: every socket on the strip is dead."}]
+
+
 func has_switch() -> bool:
 	return _rocker != null and _rocker.is_inside_tree() and _rocker.target != null
 

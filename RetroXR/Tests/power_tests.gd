@@ -304,6 +304,18 @@ func _test_strip_switch() -> void:
 		"strip/a fingertip pushing its +Z half in switches it back ON")
 	await _wait(3)
 	_ok(MainsPower.socket_live(socket) and _lamp(strip) > 0.0, "strip/ON again: live and lit")
+	var ui := VBoxContainer.new()
+	add_child(ui)
+	PowerMenuRows.ensure_switches_in(ui, (strip.get_node("Body") as Node).call("menu_switches"))
+	var toggles := ui.find_children("*", "VRToggle", true, false)
+	_ok(toggles.size() == 1 and (toggles[0] as VRToggle).button_pressed, "strip/its menu lists its switch, ON")
+	if toggles.size() == 1:
+		(toggles[0] as VRToggle).button_pressed = false
+		await _wait(3)
+		_ok(not rocker.is_on() and not MainsPower.socket_live(socket), "strip/switched off from its menu: its sockets go dead")
+		rocker.set_on(true)
+		await _wait(3)
+	ui.queue_free()
 
 	# A region's body draws its switch as one emissive surface: it is split out to move.
 	rocker.set_on(false)
@@ -372,6 +384,20 @@ func _test_main_power() -> void:
 		"main/a fingertip on its I half switches it back ON")
 	await _wait(3)
 	_ok(input.is_live(), "main/ON again: power")
+	# Its menu's Power section has a MAIN POWER row that reads and throws the switch.
+	var ui := VBoxContainer.new()
+	add_child(ui)
+	var rows := PowerMenuRows.build(ui, input)
+	var toggle: VRToggle = rows._switches[0][1] if not rows._switches.is_empty() else null
+	_ok(toggle != null and toggle.button_pressed, "main/the menu shows MAIN POWER, ON")
+	if toggle != null:
+		toggle.button_pressed = false
+		await _wait(3)
+		_ok(not sw.is_on() and not input.is_live(), "main/switched off from the menu: the rocker throws and the power goes")
+		sw.set_on(true)
+		await _wait(2)
+		_ok(toggle.button_pressed, "main/thrown by hand, the menu's row follows")
+	ui.queue_free()
 	AppPrefs.power_simulation = true
 	await _clear()
 

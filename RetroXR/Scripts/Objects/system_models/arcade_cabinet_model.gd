@@ -798,8 +798,11 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 		lbl.hide()
 
 
-## How far a rocker switch's cap tips to each side of how the model draws it, degrees.
-const ROCKER_DEG := 7.0
+## Half the rocker's throw, degrees. Every model draws it OFF (sega/arcade/common/rocker.py:
+## its top half thrown out, the faces about 20 and 9 degrees off the panel), so OFF is as
+## drawn and ON is twice this on: the lower half then stands out as the upper did (it was
+## 7 either way of the drawn pose, which left ON nearly flush: "they don't move far enough").
+const ROCKER_DEG := 8.0
 
 
 ## Take the model's rocker as the power switch (RetroSystemModel.build_power_rocker, a
@@ -815,7 +818,7 @@ func _rocker_hold(button: VRButton, cap: MeshInstance3D) -> void:
 		_set_rocker(_powered())
 		return
 	var out := (global_basis.inverse() * button.global_basis.y).normalized()
-	build_power_rocker(button, cap, out, Vector3.UP, ROCKER_DEG, 0.0)
+	build_power_rocker(button, cap, out, Vector3.UP, ROCKER_DEG, -ROCKER_DEG)
 	button.hide()
 	print("[ArcadeCabinet] %s: the power rocker's I half (the upper) goes in for on" % name)
 	_set_rocker(_powered())

@@ -11,3 +11,9 @@ func drop_and_free() -> void:
 		root.call("drop_and_free")
 	else:
 		Vanish.free_node(self)
+
+
+## Its menu's Switches section (ObjectOptionsPanel opens over the case): the strip's.
+func menu_switches() -> Array:
+	var root := get_parent()
+	return root.call("menu_switches") if is_instance_valid(root) and root.has_method("menu_switches") else []

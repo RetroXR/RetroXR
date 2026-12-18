@@ -15,6 +15,8 @@ var _cord: CaptiveMainsCord = null
 var _status: Label = null
 var _supply: Label = null
 var _cord_switch: VRToggle = null
+## [switch, its row's toggle] per switch shown: MAIN POWER, a strip's switch.
+var _switches: Array = []
 
 
 ## The section for `input` in `ui`'s System tab, made the first time and refreshed
@@ -104,9 +106,48 @@ func _build() -> void:
 		_cord_switch.name = "ShowPowerCord"
 		_cord_switch.toggled.connect(_on_cord_toggled)
 		_cord.hidden_changed.connect(func(_on: bool) -> void: refresh())
+	# MAIN POWER (a PS2's, a PS3's): the switch between the supply and the machine.
+	if _input != null and is_instance_valid(_input.main_switch) and _input.main_switch.has_signal("toggled"):
+		_add_switch(self, "MAIN POWER (on the back)", _input.main_switch,
+			"Off: no power at all, as unplugged, and POWER does nothing.")
 	if _input != null:
 		_input.power_changed.connect(func(_live: bool) -> void: refresh())
 	refresh()
+
+
+## A row for a rocker `sw` (RockerSwitch, duck-typed: is_on, set_on, toggled): the
+## toggle throws the switch itself, so its owner, the room and the other players hear
+## it as a hand's throw; a hand's or a peer's throw moves the toggle.
+static func _add_switch(parent: Container, text: String, sw: Object, tooltip: String) -> VRToggle:
+	var on := bool(sw.call("is_on"))
+	var toggle := MenuStyle.switch_row(parent, text, on, 18, 56, tooltip)
+	toggle.toggled.connect(func(want: bool) -> void:
+		if is_instance_valid(sw) and bool(sw.call("is_on")) != want:
+			print("[PowerMenu] %s -> %s from the menu" % [text, "ON" if want else "OFF"])
+			sw.call("set_on", want))
+	sw.connect("toggled", func(now: bool) -> void:
+		if is_instance_valid(toggle) and toggle.button_pressed != now:
+			toggle.set_pressed_no_signal(now)
+			toggle._refresh(now))
+	if parent is PowerMenuRows:
+		(parent as PowerMenuRows)._switches.append([sw, toggle])
+	return toggle
+
+
+## The switches a thing with no supply of its own lists (`menu_switches()`: a power
+## strip's), as a Switches section in `ui`'s System tab, made once.
+static func ensure_switches_in(ui: Control, switches: Array) -> void:
+	if ui == null or switches.is_empty() or ui.find_child("SwitchRows", true, false) != null:
+		return
+	var rows := VBoxContainer.new()
+	rows.name = "SwitchRows"
+	rows.add_theme_constant_override("separation", 4)
+	_system_rows_of(ui).add_child(rows)
+	rows.add_child(MenuStyle.header("Switches"))
+	for entry: Dictionary in switches:
+		var sw: Object = entry.get("switch")
+		if is_instance_valid(sw):
+			_add_switch(rows, str(entry.get("label", "Power")), sw, str(entry.get("hint", "")))
 
 
 ## Read the supply again and redraw the lines (and the switch, if a save or a peer

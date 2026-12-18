@@ -51,6 +51,13 @@ func power_switch() -> RockerSwitch:
 	return _switch
 
 
+## Its menu's Switches section: the rocker on its back.
+func menu_switches() -> Array:
+	if _switch == null:
+		return []
+	return [{"label": "Power switch (on the back)", "switch": _switch, "hint": "Off: the subwoofer is silent."}]
+
+
 func power_input() -> PowerInput:
 	return _mains
 
