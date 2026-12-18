@@ -9,7 +9,7 @@
 ##         where it was, its tip is the end away from the bay, it lies in its cradle, and
 ##         undock takes both away; a model with no stylus docks nothing.
 ##
-## hold/   a hand holds it down the controller's handle (the grip pose's +Z), tip TIP_REACH past the grip's origin,
+## hold/   a hand holds it down the controller's handle (the grip pose's +Z, pitched down), through its middle, in either hand,
 ##         whatever way its body and the grip are turned; with no grip pose, along the hand's -Z; a snap zone
 ##         is not given the hand's hold.
 ## prim/   the DS and 3DS primitives dock their stylus, its tip at the front, the bay at the back.
@@ -154,21 +154,31 @@ func _hold() -> void:
 	# A Quest-like grip: tilted ~40 deg up off the aim ray and set back and down a little.
 	var grip := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40.0)), Vector3(0.0, -0.03, 0.05))
 	# OpenXR: the grip's -Z runs from the little finger to the thumb, so the handle's bottom is its +Z.
-	var handle := (hand.basis * grip.basis.z).normalized()
-	var fist := hand * grip.origin
+	var down := Stylus.down_handle(grip)
+	var handle := (hand.basis * -down.basis.z).normalized()
+	var fist := hand * down.origin
+	_ok(absf(handle.angle_to(hand.basis * grip.basis.z) - Stylus.TIP_PITCH) < 0.001, "hold/it is TIP_PITCH off the handle's axis")
+	var level := -Stylus.down_handle(Transform3D(Basis(Vector3.RIGHT, deg_to_rad(60.0)), Vector3.ZERO)).basis.z
+	_ok(level.y < -sin(deg_to_rad(60.0)) - 0.05, "hold/pitched DOWN: steeper than a Quest's handle", str(level))
+	_ok(is_equal_approx((grip.affine_inverse() * down.origin).x, Stylus.HANDLE_SIDE)
+			and is_equal_approx((grip.affine_inverse() * Stylus.down_handle(grip, true).origin).x, -Stylus.HANDLE_SIDE),
+			"hold/through the handle's middle, mirrored in the left hand")
+	for length: float in [0.069, 0.075, 0.095, 0.175]:
+		var reach := Stylus.tip_reach(length)
+		_ok(reach > 0.06 and length - reach > 0.0, "hold/%.0f mm long: tip clear of the fingers, head past the middle of the fist" % (length * 1000.0), str(reach))
 	# Stylus bodies whose tip lies along different axes and lengths (the docked ones' frames are the baked mesh's).
 	for tip: Vector3 in [Vector3(0.0, 0.0, 0.085), Vector3(-0.075, 0.0, 0.0), Vector3(0.0, 0.1, 0.0), Vector3(0.03, -0.06, 0.04)]:
-		var body := _held_at(hand, Stylus.hold_in_body(tip, Stylus.down_handle(grip)))
+		var body := _held_at(hand, Stylus.hold_in_body(tip, down, Stylus.tip_reach(tip.length())))
 		var head_w := body.origin
 		var tip_w := body * tip
 		var axis := (tip_w - head_w).normalized()
 		_ok(axis.dot(handle) > 0.9999, "hold/tip %s: it lies along the handle, tip to its bottom" % str(tip),
 				"axis %s handle %s" % [str(axis), str(handle)])
-		_ok(tip_w.distance_to(fist + handle * Stylus.TIP_REACH) < 0.0005,
-				"hold/tip %s: its tip stands TIP_REACH past the fist" % str(tip), str(tip_w))
+		_ok(tip_w.distance_to(fist + handle * Stylus.tip_reach(tip.length())) < 0.0005,
+				"hold/tip %s: its tip stands tip_reach past the fist" % str(tip), str(tip_w))
 		_ok(absf(body.basis.determinant() - 1.0) < 0.001, "hold/tip %s: held unscaled and unmirrored" % str(tip))
 	# No grip pose: along the hand's own -Z (the desktop hand, hand tracking).
-	var flat := _held_at(hand, Stylus.hold_in_body(Vector3(0.0, 0.0, 0.085), Transform3D.IDENTITY))
+	var flat := _held_at(hand, Stylus.hold_in_body(Vector3(0.0, 0.0, 0.085), Transform3D.IDENTITY, Stylus.MIN_TIP_REACH))
 	var flat_axis := (flat * Vector3(0.0, 0.0, 0.085) - flat.origin).normalized()
 	_ok(flat_axis.dot(-hand.basis.z) > 0.9999, "hold/no grip pose: along the hand's -Z", str(flat_axis))
 	_ok(flat_axis.dot(handle) < 0.95, "hold/the control: the handle is not the hand's -Z")

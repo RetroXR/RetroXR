@@ -1,12 +1,15 @@
 ## PicoPen — the Sega Pico's Magic Pen: wired to the console by its cord (ArcadeHeldGear: built with the machine, a
 ## cradle in the pen's channel, a VerletRope to the console's `PenCordAnchor`), and a poking tool: held, its tip
 ## pokes in the hand's place (PokeTip.held_tool), so it draws on the console's pad (PicoTouchPad) and presses
-## its buttons as a fingertip does.
+## its buttons as a fingertip does. A hand holds it as it does a stylus: down the controller's handle
+## (Stylus.aim_hand_hold), however it lay in its channel.
 class_name PicoPen
 extends ArcadeHeldGear
 
 ## The point that pokes, in this body's frame (the scene's `Tip` marker).
 var tip_local := Vector3(0.0, 0.0, -0.09)
+## The grab point a hand takes it by (Stylus.aim_hand_hold); the scene's own GrabPoint is the cradle's.
+var _hand_hold: XRToolsGrabPoint = null
 
 
 func _ready() -> void:
@@ -15,6 +18,15 @@ func _ready() -> void:
 		tip_local = tip.position
 	super._ready()
 	HeldToolPlant.attach(self)   # pushed against the pad or the book, it tilts about its tip rather than going through
+
+
+func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabPoint:
+	var pickup := grabber as XRToolsFunctionPickup
+	if pickup == null:
+		return super(grabber, current)
+	# Its origin is its middle, so it is twice as long as its tip is far.
+	_hand_hold = Stylus.aim_hand_hold(self, _hand_hold, tip_local, tip_local.length() * 2.0, pickup)
+	return _hand_hold
 
 
 ## The tip, in the world.

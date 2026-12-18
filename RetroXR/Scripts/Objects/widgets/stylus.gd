@@ -24,8 +24,13 @@ const WELL_REACH := 0.06
 const PREVIEW_RADIUS := 0.02
 ## Its inertia, as a multiple of a solid rod's: Jolt gives a body this light a metre ball's otherwise (ArcadeToken).
 const INERTIA_SCALE := 2.0
-## How far past the grip pose's origin (the middle of the fist) a held stylus's tip stands, down the handle (m).
-const TIP_REACH := 0.09
+## The least a held tool's tip stands past the middle of the hold, down the handle (m): the fingers cover about 60 mm of
+## it (Meta's Touch Plus model in grip space: the handle ends 73 mm down). A longer tool is held by its middle (tip_reach).
+const MIN_TIP_REACH := 0.065
+## The handle's middle, off the grip pose's origin along its X, out of the palm: + in the right hand (m; same model).
+const HANDLE_SIDE := 0.0105
+## How far the tip is pitched down from the grip pose's axis, toward the handle's end as the hand sees it (rad).
+const TIP_PITCH := deg_to_rad(15.0)
 
 ## The tip, in this body's frame.
 var tip_local := Vector3.ZERO
@@ -55,53 +60,68 @@ func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabP
 	var pickup := grabber as XRToolsFunctionPickup
 	if pickup == null:
 		return super(grabber, current)
-	var ctrl := pickup.get_controller()
-	var grabber_in_hand := Transform3D.IDENTITY
-	if ctrl != null:
-		grabber_in_hand = ctrl.global_transform.affine_inverse() * grabber.global_transform
-		grabber_in_hand.basis = grabber_in_hand.basis.orthonormalized()
-	var hold := _hold_in_hand(ctrl)
-	if _hand_hold == null:
-		_hand_hold = XRToolsGrabPoint.new()
-		_hand_hold.name = "HandHold"
-		add_child(_hand_hold)
-	_hand_hold.transform = hold_in_body(tip_local, hold) * grabber_in_hand
+	_hand_hold = aim_hand_hold(self, _hand_hold, tip_local, tip_local.length(), pickup)
 	return _hand_hold
 
 
-## The frame a stylus is held along (its -Z the way the tip points) for a grip pose: turned over, since the grip's own
-## -Z leaves the fist at the thumb and the tip leaves it at the handle's bottom.
-static func down_handle(grip: Transform3D) -> Transform3D:
-	return grip * Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO)
+## The grab point `pickup`'s hand takes a poking `tool` by (a stylus, the Pico's pen), `point` re-aimed or a new one:
+## `tip` in the tool's frame, whose origin is on its axis, and the tool `length` long.
+static func aim_hand_hold(tool: Node3D, point: XRToolsGrabPoint, tip: Vector3, length: float,
+		pickup: XRToolsFunctionPickup) -> XRToolsGrabPoint:
+	var ctrl := pickup.get_controller()
+	var grabber_in_hand := Transform3D.IDENTITY
+	if ctrl != null:
+		grabber_in_hand = ctrl.global_transform.affine_inverse() * pickup.global_transform
+		grabber_in_hand.basis = grabber_in_hand.basis.orthonormalized()
+	if point == null:
+		point = XRToolsGrabPoint.new()
+		point.name = "HandHold"
+		tool.add_child(point)
+	point.transform = hold_in_body(tip, _hold_in_hand(tool, ctrl), tip_reach(length)) * grabber_in_hand
+	return point
 
 
-## Where the hand's controller node sits in a stylus's body frame (its origin the head, `tip` its tip) for the stylus
-## to lie along `hold_in_hand`'s -Z, its tip TIP_REACH ahead of that pose's origin. Roll about the stylus is free.
-static func hold_in_body(tip: Vector3, hold_in_hand: Transform3D) -> Transform3D:
+## How far past the middle of the hold the tip of a tool `length` long stands: a long one is held by its middle, a
+## short one so that its tip still clears the little finger.
+static func tip_reach(length: float) -> float:
+	return maxf(MIN_TIP_REACH, length * 0.5)
+
+
+## The frame a tool is held along (its -Z the way the tip points) for a grip pose: turned over, since the grip's own
+## -Z leaves the fist at the thumb and the tip leaves it at the handle's bottom; its origin moved from the palm to the
+## middle of the handle, and the tip pitched down by TIP_PITCH (the grip's -Y is forward and down).
+static func down_handle(grip: Transform3D, left := false) -> Transform3D:
+	var side := -HANDLE_SIDE if left else HANDLE_SIDE
+	return grip * Transform3D(Basis(Vector3.RIGHT, PI + TIP_PITCH), Vector3(side, 0.0, 0.0))
+
+
+## Where the hand's controller node sits in a tool's body frame (its origin on its axis, `tip` its tip) for the tool
+## to lie along `hold_in_hand`'s -Z, its tip `reach` ahead of that pose's origin. Roll about the tool is free.
+static func hold_in_body(tip: Vector3, hold_in_hand: Transform3D, reach: float) -> Transform3D:
 	var along := tip.normalized() if tip.length() > 0.0001 else Vector3.FORWARD
 	var z := -along
 	var ref := Vector3.UP if absf(z.y) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(z).normalized()
-	var hold_in_body_frame := Transform3D(Basis(x, z.cross(x), z), tip - along * TIP_REACH)
+	var hold_in_body_frame := Transform3D(Basis(x, z.cross(x), z), tip - along * reach)
 	return hold_in_body_frame * hold_in_hand.affine_inverse()
 
 
-## The frame the stylus is held along, in the controller node's own (aim) frame: down its handle, or IDENTITY (along the
+## The frame `tool` is held along, in the controller node's own (aim) frame: down its handle, or IDENTITY (along the
 ## hand's -Z) when the tracker has no grip pose to read.
-func _hold_in_hand(ctrl: XRController3D) -> Transform3D:
+static func _hold_in_hand(tool: Node3D, ctrl: XRController3D) -> Transform3D:
 	if ctrl == null:
-		print("[Stylus] taken by a hand with no controller: held along the hand's -Z")
+		print("[Stylus] %s taken by a hand with no controller: held along the hand's -Z" % tool.name)
 		return Transform3D.IDENTITY
 	var tracker := XRServer.get_tracker(ctrl.tracker) as XRPositionalTracker
 	var own: XRPose = tracker.get_pose(ctrl.pose) if tracker != null else null
 	var grip: XRPose = tracker.get_pose(&"grip") if tracker != null else null
 	if own == null or grip == null or not own.has_tracking_data or not grip.has_tracking_data:
-		print("[Stylus] %s has no tracked grip pose (tracker %s): held along its -Z" % [ctrl.name, ctrl.tracker])
+		print("[Stylus] %s: %s has no tracked grip pose (tracker %s): held along its -Z" % [tool.name, ctrl.name, ctrl.tracker])
 		return Transform3D.IDENTITY
 	var rel := own.transform.affine_inverse() * grip.transform
 	rel.basis = rel.basis.orthonormalized()
-	var hold := down_handle(rel)
-	print("[Stylus] taken by %s, tip down its handle: %.0f deg off its %s pose, at %s" % [
+	var hold := down_handle(rel, ctrl.tracker == &"left_hand")
+	print("[Stylus] %s taken by %s, tip down its handle: %.0f deg off its %s pose, at %s" % [tool.name,
 		ctrl.name, rad_to_deg((-hold.basis.z).angle_to(Vector3.FORWARD)), ctrl.pose, str(hold.origin)])
 	return hold
 
