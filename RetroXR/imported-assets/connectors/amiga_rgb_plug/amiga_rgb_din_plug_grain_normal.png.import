@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cylgqucbnbo3x"
+path.s3tc="res://.godot/imported/amiga_rgb_din_plug_grain_normal.png-24a516bad27d1afdb507df2501d3f907.s3tc.stex"
+path.etc2="res://.godot/imported/amiga_rgb_din_plug_grain_normal.png-24a516bad27d1afdb507df2501d3f907.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_din_plug_grain_normal.png"
+dest_files=["res://.godot/imported/amiga_rgb_din_plug_grain_normal.png-24a516bad27d1afdb507df2501d3f907.s3tc.stex", "res://.godot/imported/amiga_rgb_din_plug_grain_normal.png-24a516bad27d1afdb507df2501d3f907.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -66,11 +66,12 @@ After a re-import, put the GLBs back to `generate_lods=false` and any extracted 
 | `cbm_power_plug/c128_power_plug.glb`, `amiga500_power_plug.glb` | `commodore/c128/psu/exports/plug/c128_power_supply_plug_mobile_clean.glb`, `commodore/amiga500/psu/exports/plug/a500_power_supply_plug_mobile_clean.glb` (5ff30fd15) | the C128 and A500 supplies' DC plugs (their PowerBrickCatalog rows' `plug_model`; a mod's wins) |
 | `svideo_rca_adapter/svideo_rca_adapter.glb` | `generic/svideo-rca-adapter/exports/black/svideo_rca_adapter_black_mobile_clean.glb` (5ff30fd15) | `PlugA0/Shell` of `svideo_rca_adapter.tscn` (it draws its own socket: `SvideoIn/SvideoSocket` is hidden) |
 | `rca_svideo_adapter/rca_svideo_adapter.glb` | `generic/rca-svideo-adapter/exports/black/rca_svideo_adapter_black_mobile_clean.glb` (5ff30fd15) | `PlugB0/Shell` of `rca_svideo_adapter.tscn` (YIn and CIn at its RcaJackY / RcaJackC mouths, `show_jack` off) |
+| `amiga_rgb_plug/amiga_rgb_plug.glb`, `amiga_rgb_de9_plug.glb`, `amiga_rgb_din_plug.glb` | `commodore/amiga/rgb-plug/exports/cbm/amiga_rgb_plug_cbm_mobile_clean.glb`, `commodore/amiga/rgb-de9-plug/exports/amiga_rgb_de9_plug_mobile_clean.glb`, `commodore/amiga/rgb-din-plug/exports/amiga_rgb_din_plug_mobile_clean.glb` (34fe3e1b9; Commodore's die-cast DB-23 and DE-9 backshells and the 1084 cable's beige 6-pin DIN, from the one photograph of an original CABLE 1084) | `PlugA0/Shell` (the DB-23) of `amiga_1080_cable` and `amiga_1084_cable`, `PlugB0/Shell` of each (the DE-9, the DIN key down). The DB-23 and DE-9 origins are the MALE shell's rim, where `RGBAnchor` / `RGBIAnchor` stand |
 
 The mains wall plugs replaced `gen_power_connectors.gd`'s baked ones and the RCA plug `gen_rca_plug.gd`'s (2026-12-01). The PS/2 and 3.5 mm plugs replaced `DevTools/gen/gen_ps2.gd`'s and `gen_trs.gd`'s baked plugs (2026-11-15); the sockets
 are still those generators' `.res`, and the old plug `.res` files stay for them. Both were mods (`xenu.usba`, `xenu.rj45`) until 2026-11-14. An old `xenu.rj45` still installed changes nothing: it
 skips a plug that already has a `Shell`, and lays the same cord colour and thickness the scene now has.
 
-The Commodore stand-ins' plugs (2026-12-16) replaced ConnectorShapes' built DB-23, serial DIN, edge plug and 4P4C, the
+The Amiga monitor cables' plugs (2026-12-17) replaced `PrimitivePlugBody`'s boxes (the script is gone). The Commodore stand-ins' plugs (2026-12-16) replaced ConnectorShapes' built DB-23, serial DIN, edge plug and 4P4C, the
 tank mice's and the 1351's built DE-9s, DcPlugShape's square DINs and the A/V leads' cylinder DINs; the builders stay
 as the fallback and the leads' colliders.

@@ -10,6 +10,14 @@
 		"res://imported-assets/media/jewel_case/jewel_single_mobile_lod2_art_white.png",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"game:amiga:media": [
+		"res://Scenes/Objects/media/cartridge.tscn",
+		"res://imported-assets/carts/floppy_35/floppy_35.glb",
+		"res://imported-assets/carts/floppy_35/floppy_35_shell_stipple_normal.png",
+		"res://imported-assets/carts/floppy_35/floppy_35_hub_satin_normal.png",
+		"res://imported-assets/carts/floppy_35/floppy_35_label_white.png",
+		"res://imported-assets/carts/floppy_35/floppy_35_steel_brushed_normal.png"
+	],
 	"game:arcade:media": [
 		"res://Scenes/Objects/media/cartridge.tscn",
 		"res://Scenes/Objects/media/arcade_board.tscn"
@@ -201,12 +209,23 @@
 	],
 	"token:amiga_1080_cable": [
 		"res://Scenes/Objects/cables/amiga_1080_cable.tscn",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_plug.glb",
+		"res://Textures/menu_copies/parts/m_3bfbc21d56cc3d5f81d7.res",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_plug_grain_normal.png",
+		"res://Textures/menu_copies/parts/m_3e64aa60c08ce2ffd29c.res",
+		"res://Textures/menu_copies/parts/m_49e3cb232f74de41aa19.res",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_de9_plug.glb",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_de9_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:amiga_1084_cable": [
 		"res://Scenes/Objects/cables/amiga_1084_cable.tscn",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_plug.glb",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_din_plug.glb",
+		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_din_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:antenna": [
@@ -2422,7 +2441,6 @@
 	"token:c64_lca_cable": [
 		"res://Scenes/Objects/cables/c64_lca_cable.tscn",
 		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug.glb",
-		"res://Textures/menu_copies/parts/m_7d8256932159745110fc.res",
 		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
@@ -7218,8 +7236,7 @@
 		"res://imported-assets/electrical/power_strip.glb",
 		"res://Scenes/Objects/cables/power_port.tscn",
 		"res://Scenes/Objects/cables/nema_5_15_plug_ivory.res",
-		"res://Scenes/Objects/cables/connector_material.tres",
-		"res://Shaders/connector.gdshader",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema5_ivory_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],

@@ -1151,7 +1151,9 @@ and the same script wears the model when a mod sets `model_levels` and calls
   A520 seats on the unit socket `amiga_rgb` at the same place, and `SystemAvPorts.share_socket`
   switches whichever is empty OFF while the other holds something (`enabled`, so the snap refuses).
 - **Two leads**: `amiga_1084_cable` ("CABLE 1084 (6 TO 23)", DB-23 female to a 6-pin DIN male) and
-  `amiga_1080_cable` (DB-23 female to a DE-9 female), plug bodies `PrimitivePlugBody`, the
+  `amiga_1080_cable` (DB-23 female to a DE-9 female), plug bodies RetroXR-models' (2026-12-17:
+  Commodore's die-cast DB-23 and DE-9 backshells, the 1084's beige key-down DIN, the beige cord of the one
+  original photographed; `imported-assets/connectors/amiga_rgb_plug`), the
   keyed rule (SnapGrabPoint about Y) held by `amiga_tests monitors/` (`_seated_true`), not by
   `av_tests keys/`, whose rows need the stock set's sockets. Both are save-file `LEAD_SCENES`.
 - **Sound is a phono lead**: the Amiga's AUDIO L/R into the 1084S's AUDIO L/R (stereo), or one

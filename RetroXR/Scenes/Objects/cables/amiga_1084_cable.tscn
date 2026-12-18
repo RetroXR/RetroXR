@@ -2,13 +2,17 @@
 
 [ext_resource type="Script" path="res://Scripts/Objects/cables/composite_cable.gd" id="1_cablescript"]
 [ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
-[ext_resource type="Script" path="res://Scripts/Objects/cables/primitive_plug_body.gd" id="3_body"]
+; RetroXR-models' plug models (imported-assets/connectors/amiga_rgb_plug/README rows): connector +Z, the origin
+; where the monitor's or the computer's male shell's rim (the DIN: the body's front face) stops, CordExit
+; where the cord leaves along -Z.
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_plug.glb" id="3_db23"]
+[ext_resource type="PackedScene" path="res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_din_plug.glb" id="6_din"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
 [ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
 
-; Boxes fitted to each plug's body (never spheres: they roll).
+; Boxes fitted to each plug's model (never spheres: they roll): the GLBs' own bounds.
 [sub_resource type="BoxShape3D" id="Box_db23"]
-size = Vector3(0.053, 0.0155, 0.048)
+size = Vector3(0.053, 0.017, 0.0465)
 
 [sub_resource type="BoxShape3D" id="Box_din"]
 size = Vector3(0.0185, 0.0185, 0.072)
@@ -20,12 +24,14 @@ friction = 0.8
 ; CABLE 1084 (6 TO 23), Commodore's 314851-01: the Amiga's RGB port (a female DB-23
 ; here) to a 1084's LIN. RGB socket (a male 6-pin DIN, key down). Analog RGB only; the
 ; sound goes on a stereo phono lead from the computer's AUDIO L / R to the monitor's.
-; One cord, so CompositeCable's single-rope path; both ends PrimitivePlugBody stand-ins.
+; One cord, so CompositeCable's single-rope path; both ends RetroXR-models' plug models.
 [node name="Amiga1084Cable" type="Node3D"]
 script = ExtResource("1_cablescript")
-cord_colors = PackedColorArray(0.69, 0.68, 0.65, 1)
+cord_colors = PackedColorArray(0.77, 0.73, 0.63, 1)
 
 ; -- End A: the female DB-23, at the Amiga's RGB ---------------------------------
+; Commodore's die-cast nickel backshell with knurled thumbscrews (RetroXR-models
+; commodore/amiga/rgb-plug, model cbm: the original CABLE 1084 photographed).
 ; Turned about Y so the cord trails toward the far end.
 [node name="PlugA0" type="RigidBody3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.6)
@@ -40,22 +46,20 @@ script = ExtResource("2_plugscript")
 connector = "amiga_rgb_plug"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.018)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0176)
 shape = SubResource("Box_db23")
 
-[node name="Body" type="Node3D" parent="PlugA0"]
-script = ExtResource("3_body")
-form = "db23_female"
+[node name="Shell" parent="PlugA0" instance=ExtResource("3_db23")]
 
 [node name="CordExit" type="Marker3D" parent="PlugA0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.04147)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.04027)
 
 [node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
 collision_layer = 1048576
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.018)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0176)
 shape = SubResource("Box_db23")
 
 [node name="PickableHighlight" type="Node3D" parent="PlugA0"]
@@ -67,6 +71,8 @@ script = ExtResource("4_pickhigh")
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 ; -- End B: the male 6-pin DIN, at the monitor ------------------------------------
+; Key down, beige, seven rings and a boot of staggered slots (RetroXR-models
+; commodore/amiga/rgb-din-plug).
 
 [node name="PlugB0" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.6)
@@ -84,9 +90,7 @@ connector = "cbm1084_rgb_plug"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.036)
 shape = SubResource("Box_din")
 
-[node name="Body" type="Node3D" parent="PlugB0"]
-script = ExtResource("3_body")
-form = "din6_male"
+[node name="Shell" parent="PlugB0" instance=ExtResource("6_din")]
 
 [node name="CordExit" type="Marker3D" parent="PlugB0"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.07135)
@@ -107,16 +111,17 @@ script = ExtResource("4_pickhigh")
 [node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
-; About 1.5 m, a monitor lead's length. A shielded multi-core cord, 6 mm across.
+; About 1.5 m, a monitor lead's length. A shielded multi-core cord 6.4 mm across, the beige of
+; Commodore's original (Amiga-Shop's photograph of the CABLE 1084).
 [node name="VerletRope" type="VerletRope" parent="."]
 segment_count = 50
 segment_length = 0.03
 constraint_iterations = 8
 bend_stiffness = 0.2
-tube_radius = 0.003
-tube_sides = 8
+tube_radius = 0.0032
+tube_sides = 10
 smoothing = 2
-rope_color = Color(0.62, 0.61, 0.58, 1.0)
+rope_color = Color(0.77, 0.73, 0.63, 1.0)
 surface_collision_mask = 7
 collision_radius = 0.0044
 self_collision = true
