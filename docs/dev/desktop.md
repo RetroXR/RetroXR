@@ -323,8 +323,13 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   the click meant to drop it worked that switch instead (2026-10-25). Catch it into the hand (scroll in)
   to work its switches; anything else in the room still answers the pointer. `desktop_hold_tests ray/`.
   **Near the eye it is aimed at again**: the pointer asks `DesktopPickup.aims_past_held()` (on the ray AND further
-  than `NEAR_CONTROLS_DIST`, 0.6 m), so an object scrolled close on the ray, turned to show its cartridge or its power
+  than `NEAR_CONTROLS_DIST`, 0.35 m), so an object scrolled close on the ray, turned to show its cartridge or its power
   / volume switch, works THAT part on a click, as when caught. Further out a click still only puts it down.
+  **A press on one of those controls waits for the button to come up** (`DesktopPickup.defers_press`, the pointer's
+  deferred press): released without travel it is the control's click; dragged past `CLICK_DRAG_PX` it turns the held
+  object (`cancel_deferred_press`) and the control is never pressed, so a cartridge or switch under the crosshair can
+  always be turned away from. The same for the stowed object's controls while the right button is down. Controls
+  elsewhere in the room are pressed at once, as before (a slider on a panel still drags).
 - **A control under the crosshair is the only thing lit**: `PickableHighlight.set_suppressed`, driven by
   `_dim_held_outline`, turns the held object's yellow outline OFF while the pointer is on one of its
   controls. Left on, the console's outline read as the thing aimed at and the switch's own green ring

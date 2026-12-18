@@ -388,6 +388,7 @@ func _turning() -> void:
 	pickup._grab_dist = DesktopPickup.NEAR_CONTROLS_DIST - 0.1
 	_ok(not pickup.aims_past_held(), "ray/brought near the eye on the ray, its cartridge and switches are aimed at")
 	pickup._grab_dist = 1.5
+	_ok(not pickup.defers_press(InteractionTarget.none()), "ray/nothing aimed at: no press is held back")
 
 	var button := Node3D.new()
 	held.add_child(button)
@@ -405,6 +406,12 @@ func _turning() -> void:
 	at_other.action_node = other
 	_ok(not InteractionResolver.on_held(held, at_other), "ray/a switch elsewhere in the room is not")
 	_ok(not InteractionResolver.on_held(held, InteractionTarget.none()), "ray/nor is nothing")
+	pickup._grab_dist = DesktopPickup.NEAR_CONTROLS_DIST - 0.1
+	_ok(pickup.defers_press(at_button), "ray/near the eye, a press on its own control waits: a click works it, a drag turns it")
+	_ok(not pickup.defers_press(at_other), "ray/a control elsewhere in the room is pressed at once (its slider still drags)")
+	pickup._grab_dist = DesktopPickup.NEAR_CONTROLS_DIST + 0.5
+	_ok(not pickup.defers_press(at_button), "ray/far out its controls are not aimed at, so nothing is held back")
+	pickup._grab_dist = 1.5
 	other.free()
 	pickup._held_object = null
 	held.free()

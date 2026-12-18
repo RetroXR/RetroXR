@@ -404,9 +404,26 @@ func _update_pointer() -> void:
 		_visible_miss()
 
 
+# LOCAL PATCH (RetroXR): a press on a control of what the desktop hand holds is DEFERRED until the button comes
+# up (DesktopPickup.defers_press): a short click then works the control (pressed + released at once), while a drag
+# turns the object instead (DesktopPickup calls cancel_deferred_press) and the control is never touched.
+var _deferred_target : Node3D = null
+var _deferred_at := Vector3.ZERO
+
+
+func cancel_deferred_press() -> void:
+	_deferred_target = null
+
+
 # Pointer-activation button pressed handler
 func _button_pressed() -> void:
 	var interaction := resolve_interaction_target()
+	var pickup := get_parent()
+	if interaction.is_valid() and is_instance_valid(interaction.pointer_event_target) \
+			and pickup != null and pickup.has_method("defers_press") and bool(pickup.call("defers_press", interaction)):
+		_deferred_target = interaction.pointer_event_target
+		_deferred_at = interaction.position
+		return
 	if interaction.is_valid() and is_instance_valid(interaction.pointer_event_target):
 		# Report pressed
 		target = interaction.pointer_event_target
@@ -431,6 +448,15 @@ func _on_button_pressed(p_button : String) -> void:
 
 # Button released handler
 func _on_button_released(p_button : String) -> void:
+	if p_button == active_button_action and is_instance_valid(_deferred_target):
+		# A click, not a drag: the deferred press is the control's after all.
+		target = _deferred_target
+		last_collided_at = _deferred_at
+		_deferred_target = null
+		XRToolsPointerEvent.pressed(self, target, last_collided_at)
+		_button_released()
+		return
+	_deferred_target = null
 	if p_button == active_button_action and target:
 		_button_released()
 
