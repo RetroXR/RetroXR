@@ -577,6 +577,7 @@ func _set_volume(mat: ShaderMaterial, volume: Dictionary) -> void:
 	mat.set_shader_parameter("gi_min", volume["min"])
 	mat.set_shader_parameter("gi_size", volume["size"])
 	mat.set_shader_parameter("gi_tint", volume.get("tint", Vector3.ONE))
+	mat.set_shader_parameter("gi_unbounded", bool(volume.get("unbounded", false)))
 
 
 ## The controller art the XR runtime hands over is not a prop, and converting it

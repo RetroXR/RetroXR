@@ -71,6 +71,13 @@ path reads as the desktop's does (105 against 102 of 255 at the open closet door
 plate). `--shell-unshaded` alone does NOT show this on a desktop, where no run-time volume is made (`_desktop`): a
 probe has to add the `RuntimePropVolume` to the room itself.
 
+**A room lit by directional lights alone has no edge** (2026-12-18). Passthrough's light is one sun and ambient, the
+same at every point, so `RuntimePropVolume.is_uniform` builds it 2x2x2 and marks it `unbounded`, and the prop shader
+(`gi_unbounded`) never fades it to `outside_light`. Fitted to bounds it was 1.2 m across (the origin, the light,
+`PAD`) and a 2 m table in passthrough drew its middle lit and its ends and legs near black. A room with a lamp still
+needs its bounds, and they are still measured ONCE: a prop spawned later beyond them still goes flat.
+`prop_lighting_tests unbounded/`.
+
 **The volume follows a wall switch in the same frame.** The set calls `RuntimePropVolume.refresh()` from
 `_apply_state`, the volume keeps every light state it has built, and it builds the room's other states ahead
 (`prop_volume_states()`, asked of the `BOUNDS_GROUP` node once its own is up). Left to its half-second poll and a

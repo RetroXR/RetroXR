@@ -13,6 +13,11 @@ extends Node
 ## plus the environment's ambient, and the dominant direction. No occlusion -- the headset casts no shadows either.
 ## The work runs on the worker pool; the room's lights stay on for whatever is not a prop (cords, plugs, screens).
 ## A wall switch is followed: the lights' state is fingerprinted twice a second and a change rebuilds the volume.
+##
+## A room lit only by directional lights and ambient (passthrough) has the same light at every point, so its volume
+## is one value and has no edge: built 2x2x2 and marked `unbounded`, the prop shader never fades it to
+## `outside_light`. Fitted to the room's bounds instead it was 1.2 m across (the origin, the one light, padding), and
+## a 2 m table spawned in passthrough drew its middle lit and its ends and legs near black (2026-12-18).
 
 const TEXEL := 0.3
 const PAD := 0.6
@@ -170,7 +175,8 @@ static func _snapshot(lights: Array[Light3D]) -> Array:
 ## Build one light state on a worker. `show` puts it on the props when it is done; without, it is only kept (a state
 ## built ahead).
 func _build(key: String, snap: Array, ambient: Vector3, show: bool) -> void:
-	var dims := Vector3i((_bounds.size / TEXEL).ceil())
+	var uniform := RuntimePropVolume.is_uniform(snap)
+	var dims := Vector3i(2, 2, 2) if uniform else Vector3i((_bounds.size / TEXEL).ceil())
 	dims = dims.max(Vector3i(2, 2, 2))
 	if dims.x * dims.y * dims.z > MAX_TEXELS:
 		var f := pow(float(MAX_TEXELS) / float(dims.x * dims.y * dims.z), 1.0 / 3.0)
@@ -180,7 +186,16 @@ func _build(key: String, snap: Array, ambient: Vector3, show: bool) -> void:
 	var t0 := Time.get_ticks_msec()
 	BackgroundTask.start(func() -> void:
 		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient)
-		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show), false, "RuntimePropVolume")
+		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform), false, "RuntimePropVolume")
+
+
+## Whether these lights give every point the same light: none but directional ones (a directional light has no
+## position and no falloff, and the ambient is a constant). Such a volume is built unbounded.
+static func is_uniform(snap: Array) -> bool:
+	for row: Dictionary in snap:
+		if int(row["kind"]) != 2:
+			return false
+	return true
 
 
 func _room_bounds(lights: Array[Light3D]) -> AABB:
@@ -263,7 +278,8 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3)
 	return [irr, dir]
 
 
-func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key: String, show: bool) -> void:
+func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key: String, show: bool,
+		unbounded := false) -> void:
 	_busy = false
 	if not is_instance_valid(room) or not is_inside_tree():
 		return
@@ -271,13 +287,15 @@ func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key:
 		"irr": _texture(out[0], Image.FORMAT_RGBAH, dims),
 		"dir": _texture(out[1], Image.FORMAT_RGBA8, dims),
 		"min": bounds.position, "size": bounds.size, "tint": Vector3.ONE,
+		"unbounded": unbounded,
 	}
 	if _cache.size() >= CACHE_MAX:
 		_cache.clear()
 	_cache[key] = volume
-	print("[RuntimePropVolume] %s: %d light(s) into %dx%dx%d texels over %s m in %d ms%s" % [
-		room.name, lights, dims.x, dims.y, dims.z, str(bounds.size.snapped(Vector3.ONE * 0.1)), Time.get_ticks_msec() - t0,
-		"" if show else " (built ahead)"])
+	print("[RuntimePropVolume] %s: %d light(s) into %dx%dx%d texels over %s in %d ms%s" % [
+		room.name, lights, dims.x, dims.y, dims.z,
+		"everywhere (directional only, no edge)" if unbounded else str(bounds.size.snapped(Vector3.ONE * 0.1)) + " m",
+		Time.get_ticks_msec() - t0, "" if show else " (built ahead)"])
 	if show:
 		_use(volume)
 	if _pending:

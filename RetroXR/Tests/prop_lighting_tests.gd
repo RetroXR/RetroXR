@@ -38,6 +38,46 @@ func _ready() -> void:
 		_ok(code.contains("float nb = clamp(dot(n, -l), 0.0, 1.0);") and code.contains("mix(far_side, ndl, dr.a)")
 			and not code.contains("mix(1.0, ndl, dr.a)"), "far-side/the far hemisphere is shaded, not one constant")
 
+	# A room lit by directional lights alone (passthrough) has the same light everywhere, so its volume has no edge:
+	# fitted to a box it was 1.2 m across and a 2 m table drew its ends and legs near black.
+	for code: String in [(load(PropLighting.PROP_SHADER) as Shader).code, two_sided]:
+		_ok(code.contains("float inside = gi_unbounded ? 1.0 :"), "unbounded/both variants skip the edge fade for it")
+	_ok(replacement.get_shader_parameter("gi_unbounded") == false, "unbounded/a volume that does not say so has an edge")
+	lighting._on_volume_changed({"irr": null, "dir": null, "min": Vector3.ZERO, "size": Vector3.ONE, "unbounded": true})
+	_ok(replacement.get_shader_parameter("gi_unbounded") == true, "unbounded/a volume that says so reaches the props")
+	lighting._on_volume_changed(volume)
+	_ok(replacement.get_shader_parameter("gi_unbounded") == false, "unbounded/...and goes again with it")
+	var sun_row := {"kind": 2, "col": Vector3.ONE, "dir": Vector3.UP}
+	var lamp_row := {"kind": 0, "col": Vector3.ONE, "pos": Vector3.ZERO, "range": 3.0, "decay": 1.0}
+	_ok(RuntimePropVolume.is_uniform([sun_row]) and RuntimePropVolume.is_uniform([]),
+		"unbounded/directional lights and ambient alone are uniform")
+	_ok(not RuntimePropVolume.is_uniform([sun_row, lamp_row]), "unbounded/...a lamp is not")
+	# Built for real: the passthrough room's own light, one sun and ambient.
+	var pt_room := Node3D.new()
+	add_child(pt_room)
+	var sun := DirectionalLight3D.new()
+	pt_room.add_child(sun)
+	var vol := RuntimePropVolume.new()
+	vol.room = pt_room
+	vol.set_process(false)
+	pt_room.add_child(vol)
+	await get_tree().process_frame
+	var sun_lights: Array[Light3D] = [sun]
+	vol.set("_bounds", AABB(Vector3(-0.6, -0.6, -0.6), Vector3(1.2, 4.2, 1.2)))
+	var sun_key := RuntimePropVolume._key(sun_lights, Vector3.ONE * 0.4)
+	vol.call("_build", sun_key, RuntimePropVolume._snapshot(sun_lights), Vector3.ONE * 0.4, false)
+	var built := {}
+	for i in 300:
+		built = (vol.get("_cache") as Dictionary).get(sun_key, {})
+		if not built.is_empty():
+			break
+		await get_tree().process_frame
+	_ok(not built.is_empty() and bool(built["unbounded"]), "unbounded/a sun-lit room's volume is built without an edge")
+	var irr_tex := built.get("irr") as ImageTexture3D
+	_ok(irr_tex != null and irr_tex.get_width() == 2 and irr_tex.get_height() == 2 and irr_tex.get_depth() == 2,
+		"unbounded/...as one 2x2x2 value, not a grid over the room")
+	pt_room.free()
+
 	# A metal keeps its metal: the closet knob (albedo 0.95, metallic 1) was
 	# drawn as white paint on a headset because only the maps were carried.
 	var knob_src := StandardMaterial3D.new()

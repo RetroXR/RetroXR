@@ -80,6 +80,13 @@ uniform float diffuse_wrap : hint_range(0.0, 1.0) = 0.12;
 // wall's lighting with it. This is the level it falls back to instead.
 uniform vec3 outside_light : source_color = vec3(0.35, 0.33, 0.30);
 
+// A volume whose light is the same everywhere -- a room lit only by directional
+// lights and ambient, which is passthrough -- has no edge to leave: every prop
+// takes it wherever it stands, never `outside_light`. Fitted to a box it was a
+// 1.2 m island round the room's origin, and a 2 m table drew its middle lit and
+// its ends and legs near black (RuntimePropVolume.is_uniform).
+uniform bool gi_unbounded = false;
+
 // How far inside the volume's face that fallback is fully faded out. A hand's
 // width: enough that a prop leaving the room does not pop, small enough that a
 // surface standing ON the boundary - which every wall in a room does, since the
@@ -188,7 +195,7 @@ void fragment() {
 	// arcade's walls came out about half the brightness of the desktop path.
 	vec3 slack = clamp(min(uvw, vec3(1.0) - uvw) * gi_size / GI_FADE_METRES,
 		vec3(0.0), vec3(1.0));
-	float inside = min(min(slack.x, slack.y), slack.z);
+	float inside = gi_unbounded ? 1.0 : min(min(slack.x, slack.y), slack.z);
 
 	vec3 c = clamp(uvw, vec3(0.0), vec3(1.0));
 	vec4 dr = texture(gi_dir, c);
