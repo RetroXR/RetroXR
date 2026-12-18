@@ -22,6 +22,10 @@ const LOOSE_SCENES := [
 	"res://Scenes/Objects/tv.tscn",
 ]
 
+## Every piece of furniture too (2026-12-18): it kept linear_damp 6 / angular_damp 9 (the table 5 / 8),
+## a 1.6 m/s terminal speed and a throw dead in 0.15 s. Its masses were already real.
+const FURNITURE_DIR := "res://Scenes/Objects/furniture/"
+
 const DROP_HEIGHT := 1.0
 
 
@@ -35,6 +39,7 @@ func _ready() -> void:
 	await _drop()
 	await _throw()
 	await _tv()
+	await _furniture()
 	_finish()
 
 
@@ -168,3 +173,49 @@ func _tv() -> void:
 	# drag capped any TV at 1.96.
 	_ok(fastest > 4.0, "tv/falls at gravity's speed", "%.2f m/s at impact" % fastest)
 	tv.queue_free()
+
+
+## Every piece of furniture falls and flies undamped, and a thrown stool carries and settles.
+func _furniture() -> void:
+	var n := 0
+	for file in DirAccess.get_files_at(FURNITURE_DIR):
+		if not file.ends_with(".tscn"):
+			continue
+		n += 1
+		var p := _root_props(FURNITURE_DIR + file)
+		var drag := float(p.get("linear_damp", 0.0)) <= 0.1 and float(p.get("angular_damp", 0.0)) <= 0.5
+		_ok(drag, "furniture/%s/no air drag" % file,
+			"linear_damp %s angular_damp %s" % [p.get("linear_damp", 0.0), p.get("angular_damp", 0.0)])
+		_ok(bool(p.get("continuous_cd", false)), "furniture/%s/continuous collision" % file)
+		_ok(float(p.get("mass", 1.0)) > 1.0, "furniture/%s/a real mass" % file, "%s kg" % p.get("mass", 1.0))
+	_ok(n >= 40, "furniture/every piece checked", "%d scenes" % n)
+	# A real stool, dropped from 1 m and thrown at 3 m/s.
+	var stool := (load(FURNITURE_DIR + "stool_mission.tscn") as PackedScene).instantiate() as RigidBody3D
+	stool.position = Vector3(-5, 1.5, 0)
+	add_child(stool)
+	await get_tree().physics_frame
+	stool.freeze = false
+	stool.sleeping = false
+	var fastest := 0.0
+	for i in 60:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, -stool.linear_velocity.y)
+	# The old 6 / 9 capped it at g/6 = 1.6 m/s.
+	_ok(fastest > 3.5, "furniture/a stool falls at gravity's speed", "%.2f m/s" % fastest)
+	for i in 60:
+		await get_tree().physics_frame
+	var start := stool.global_position
+	stool.linear_velocity = Vector3(3, 2, 0)
+	stool.angular_velocity = Vector3(0, 4, 0)
+	var spin_after := 0.0
+	for i in 12:
+		await get_tree().physics_frame
+	spin_after = stool.angular_velocity.length()
+	for i in 240:
+		await get_tree().physics_frame
+	var carried := Vector2(stool.global_position.x - start.x, stool.global_position.z - start.z).length()
+	_ok(carried > 0.8, "furniture/a thrown stool carries", "%.2f m (6 / 9 stopped it within 0.5)" % carried)
+	_ok(spin_after > 2.0, "furniture/and turns in the air", "%.1f rad/s of 4 after 0.2 s" % spin_after)
+	_ok(stool.linear_velocity.length() < 0.05, "furniture/then comes to rest",
+		"%.3f m/s after 4 s" % stool.linear_velocity.length())
+	stool.queue_free()
