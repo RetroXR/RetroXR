@@ -26,6 +26,8 @@ const MIN_FREE_AUDIO := 64 << 20
 
 ## A suite points the downloads at a scratch folder (it holds the three roots as subfolders).
 static var test_root := ""
+## And says how much room the drive has, in bytes; -1 asks the drive.
+static var test_space := -1
 
 
 static func root_for(kind: String) -> String:
@@ -66,7 +68,12 @@ static func download(host: Node, item: Dictionary, kind: String, entries: Array,
 	DirAccess.make_dir_recursive_absolute(root)
 	var dir := DirAccess.open(root)
 	var need := MIN_FREE_AUDIO if is_audio(kind) else MIN_FREE_VIDEO
-	if dir != null and dir.get_space_left() < need:
+	var free := test_space
+	if free < 0 and dir != null:
+		free = int(dir.get_space_left())
+	if free >= 0 and free < need:
+		print("[RemoteDownloads] '%s' not started: %s free in %s, %s needed" % [
+			RemoteCarriers.title_of(item), ByteSize.human(free), root, ByteSize.human(need)])
 		return {"ok": false, "error": "not enough free space on this device (%s needed)" % ByteSize.human(need), "paths": []}
 	var carriers := RemoteCarriers.plan(RemoteCarriers.title_of(item), entries, kind)
 	var total := entries.size()

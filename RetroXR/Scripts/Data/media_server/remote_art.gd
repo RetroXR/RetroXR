@@ -168,7 +168,7 @@ static func fetch_thumb(host: Node, item: Dictionary) -> Image:
 	var ref := str(art.get("cover", "")) if subsonic else str(art.get("Primary", ""))
 	if ref.is_empty():
 		return null
-	var file := RemoteMedia.ROOT.path_join("covers").path_join("%s_%s.png" % [
+	var file := RemoteMedia.root().path_join("covers").path_join("%s_%s.png" % [
 		"subsonic" if subsonic else "jellyfin", ("%s_%s" % [src.id, ref]).md5_text().left(16)])
 	if FileAccess.file_exists(file):
 		var cached := Image.load_from_file(file)
@@ -348,8 +348,8 @@ static func _fetch_cover(host: Node, cover_id: String) -> Image:
 
 
 static func _tmp_path() -> String:
-	DirAccess.make_dir_recursive_absolute(RemoteMedia.ROOT.path_join("tmp"))
-	return RemoteMedia.ROOT.path_join("tmp").path_join("%d_%d.bin" % [Time.get_ticks_usec(), randi()])
+	DirAccess.make_dir_recursive_absolute(RemoteMedia.root().path_join("tmp"))
+	return RemoteMedia.root().path_join("tmp").path_join("%d_%d.bin" % [Time.get_ticks_usec(), randi()])
 
 
 ## The image a download left at `tmp` (and the file removed), whatever format it

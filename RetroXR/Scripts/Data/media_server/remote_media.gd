@@ -30,6 +30,15 @@ const SCHEMES := [JELLYFIN_VIDEO, JELLYFIN_LIVE, JELLYFIN_AUDIO, SUBSONIC_SONG]
 ## player streams from the menu is written into the library folder instead (write_manifest `into`), to be listed and
 ## deleted there.
 const ROOT := "user://remote_media"
+
+## A suite points the manifests and pictures at a scratch folder. Left in ROOT they
+## outlive the run, and the next one finds its pictures made and asks the server nothing.
+static var test_root := ""
+
+
+static func root() -> String:
+	return ROOT if test_root.is_empty() else test_root
+
 ## A manifest a peer sends is refused past this size (a season of 300 episodes is about 30 KB).
 const MAX_MANIFEST_BYTES := 262144
 
@@ -244,7 +253,7 @@ static func write_manifest(title: String, entries: Array, side_b_from := -1, int
 	key += "\n%d" % side_b_from
 	var path := ""
 	if into.is_empty():
-		var dir := ROOT.path_join(key.md5_text().left(16))
+		var dir := root().path_join(key.md5_text().left(16))
 		DirAccess.make_dir_recursive_absolute(dir)
 		path = dir.path_join(safe_name(title) + ".m3u")
 	else:
@@ -286,7 +295,7 @@ static func is_server_made(path: String) -> bool:
 static func is_manifest(path: String) -> bool:
 	if path.get_extension().to_lower() != "m3u" or path.contains(".."):
 		return false
-	if path.begins_with(ROOT + "/"):
+	if path.begins_with(root() + "/"):
 		return true
 	if not is_server_made(path):
 		return false
@@ -322,7 +331,7 @@ static func import_manifest(name: String, text: String) -> String:
 	var clean := clean_manifest_text(text)
 	if clean.is_empty():
 		return ""
-	var dir := ROOT.path_join("net_" + (name + "\n" + clean).md5_text().left(16))
+	var dir := root().path_join("net_" + (name + "\n" + clean).md5_text().left(16))
 	DirAccess.make_dir_recursive_absolute(dir)
 	var path := dir.path_join(safe_name(name.get_basename()) + ".m3u")
 	var f := FileAccess.open(path, FileAccess.WRITE)

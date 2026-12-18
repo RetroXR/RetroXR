@@ -21,14 +21,31 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	var saved: Variant = _snapshot_file(SubsonicConfig.config_path())
+	# Left in the player's own folder they outlive the run, and the next one finds its
+	# pictures made and asks the server nothing.
+	var scratch_media := "user://subsonic_tests_media_%d" % Time.get_ticks_usec()
+	RemoteMedia.test_root = scratch_media
 	await _catalog()
 	await _entries()
 	_carriers()
 	await _art()
 	await _posters()
+	RemoteMedia.test_root = ""
+	_remove_tree(scratch_media)
 	_restore_file(SubsonicConfig.config_path(), saved)
 	RemoteMedia.forget_configs()
 	_finish()
+
+
+func _remove_tree(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for sub in dir.get_directories():
+		_remove_tree(path.path_join(sub))
+	for f in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(f))
+	DirAccess.remove_absolute(path)
 
 
 func _ok_body(inner: String) -> String:

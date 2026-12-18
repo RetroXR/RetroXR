@@ -28,6 +28,8 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	var saved: Variant = _snapshot_file(JellyfinConfig.config_path())
+	var scratch_media := "user://jellyfin_tests_media_%d" % Time.get_ticks_usec()
+	RemoteMedia.test_root = scratch_media
 	await _catalog()
 	await _entries()
 	await _carriers()
@@ -35,6 +37,8 @@ func _ready() -> void:
 	await _posters()
 	await _downloads()
 	await _quick_connect()
+	RemoteMedia.test_root = ""
+	_remove_tree(scratch_media)
 	_restore_file(JellyfinConfig.config_path(), saved)
 	RemoteMedia.forget_configs()
 	_finish()
@@ -572,10 +576,19 @@ func _downloads() -> void:
 	RemoteMedia.forget_configs()
 	var scratch := "user://jellyfin_tests_%d" % Time.get_ticks_usec()
 	RemoteDownloads.test_root = scratch
+	# The room on this machine's own drive is not what is being tested.
+	RemoteDownloads.test_space = RemoteDownloads.MIN_FREE_VIDEO
 	# A film: one file in the videos folder, named for it, with its picture beside it.
 	var heat := {"server": "jellyfin", "id": "M1", "kind": "movie", "title": "Heat", "art": {"Primary": "t1"}}
-	var got: Dictionary = await RemoteDownloads.download(self, heat, MediaSplitter.VHS,
-		[{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat", "ext": "mkv"}])
+	var film := [{"path": "jellyfin://video/M1", "seconds": 10200.0, "title": "Heat", "ext": "mkv"}]
+	RemoteDownloads.test_space = RemoteDownloads.MIN_FREE_VIDEO - 1
+	var full: Dictionary = await RemoteDownloads.download(self, heat, MediaSplitter.VHS, film)
+	_ok(not full.ok and str(full.error).contains("free space") and full.paths.is_empty(),
+		"download/ a drive with too little room is refused, saying so", str(full))
+	_ok(srv.heads.is_empty() and not FileAccess.file_exists(scratch + "/videos/Heat.mkv"),
+		"download/ before the server is asked for anything")
+	RemoteDownloads.test_space = RemoteDownloads.MIN_FREE_VIDEO
+	var got: Dictionary = await RemoteDownloads.download(self, heat, MediaSplitter.VHS, film)
 	_ok(got.ok and got.paths.size() == 1, "download/ a film comes down", str(got))
 	_eq(str(got.paths[0]), scratch + "/videos/Heat.mkv", "download/ as <videos>/<Title>.<container>")
 	_eq(FileAccess.get_file_as_string(scratch + "/videos/Heat.mkv"), "FILE M1", "download/ the original file's bytes")
@@ -620,6 +633,7 @@ func _downloads() -> void:
 	_ok(FileAccess.file_exists(tape1 + "/01 Ep 1.mp4") and FileAccess.file_exists(tape1 + "/02 Ep 2.mp4"),
 		"download/ and leaves the episodes an earlier try kept")
 	RemoteDownloads.test_root = ""
+	RemoteDownloads.test_space = -1
 	_remove_tree(scratch)
 
 
