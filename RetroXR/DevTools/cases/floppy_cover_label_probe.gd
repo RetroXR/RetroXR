@@ -13,6 +13,9 @@ const DISC_SCENE := preload("res://Scenes/Objects/media/disc.tscn")
 const DISC_SYSTEM := "psx"
 
 var _out := ""
+## The scene is drawn in a SubViewport of its own: the main window is under the boot's loading overlay, and a picture of
+## it was of "Starting up".
+var _view: SubViewport
 
 
 func _ready() -> void:
@@ -69,6 +72,12 @@ func _clean() -> void:
 
 
 func _run() -> void:
+	_view = SubViewport.new()
+	_view.size = Vector2i(960, 540)
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_view)
 	_file("box", STEMS[0], _picture(300, 420, 0.05))
 	var wheel := Image.create_empty(400, 120, false, Image.FORMAT_RGBA8)
 	wheel.fill(Color(0, 0, 0, 0))
@@ -84,7 +93,7 @@ func _run() -> void:
 		c.rom_path = RomLibrary.rom_dir_for_system(SYSTEM).path_join(stem + ".dosz")
 		c.game_label = stem
 		c.freeze = true
-		add_child(c)
+		_view.add_child(c)
 		c.global_position = Vector3(x, 0.0, 0.0)
 		x += 0.1
 	var dx := -0.1
@@ -94,7 +103,7 @@ func _run() -> void:
 		d.rom_path = RomLibrary.rom_dir_for_system(DISC_SYSTEM).path_join(stem + ".cue")
 		d.game_label = stem
 		d.freeze = true
-		add_child(d)
+		_view.add_child(d)
 		d.global_position = Vector3(dx, -0.13, 0.0)
 		d.global_basis = Basis(Vector3.RIGHT, PI * 0.5)
 		dx += 0.12
@@ -105,15 +114,15 @@ func _run() -> void:
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.7, 0.7, 0.72)
 	env.environment.ambient_light_energy = 1.0
-	add_child(env)
+	_view.add_child(env)
 	var cam := Camera3D.new()
 	cam.fov = 40.0
-	add_child(cam)
+	_view.add_child(cam)
 	cam.current = true
-	cam.global_position = Vector3(0.0, -0.05, 0.42)
-	cam.look_at(Vector3.ZERO)
+	cam.global_position = Vector3(0.0, -0.07, 0.5)
+	cam.look_at(Vector3(0.0, -0.07, 0.0))
 	for _i in 60:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(_out.path_join("floppies.png"))
+	_view.get_texture().get_image().save_png(_out.path_join("floppies.png"))
 	print("[probe] wrote %s" % _out.path_join("floppies.png"))

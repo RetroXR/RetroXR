@@ -49,7 +49,7 @@ func _stage() -> void:
 	_world.add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -25, 0)
-	sun.light_energy = 2.0
+	sun.light_energy = 1.0
 	_world.add_child(sun)
 	_cam = Camera3D.new()
 	_cam.fov = 40.0
@@ -102,14 +102,34 @@ func _run() -> void:
 		var w := c.model.size_m().x
 		c.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(x + w * 1.5, 0.0, 0.0))
 		x += w * 2.0 + 0.03
-	var mid := x * 0.5
-	_cam.global_position = Vector3(mid, 0.9, 0.3)
+	var mid := (cases[0].global_position.x + cases[-1].global_position.x) * 0.5
+	_cam.global_position = Vector3(mid, 0.6, 0.2)
 	_cam.look_at(Vector3(mid, 0.0, -0.01))
 	for _i in 90:
 		await get_tree().physics_frame
 	await RenderingServer.frame_post_draw
 	_view.get_texture().get_image().save_png(_out.path_join("cases.png"))
 	print("[probe] wrote %s" % _out.path_join("cases.png"))
+	# The back and the spine are where a front alone and all three differ (RetroXR's paper or the game's): turned
+	# over for the back, then from low on the spine side.
+	x = 0.0
+	for c in cases:
+		var w := c.model.size_m().x
+		c.global_transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x + w * 1.5, 0.0, 0.0))
+		x += w * 2.0 + 0.03
+	await _shoot("cases_back.png")
+	var first := cases[0].global_position.x
+	_cam.global_position = Vector3(first - 0.32, 0.05, 0.0)
+	_cam.look_at(Vector3(first, 0.0, 0.0))
+	await _shoot("cases_spine.png")
+
+
+func _shoot(file: String) -> void:
+	for _i in 30:
+		await get_tree().physics_frame
+	await RenderingServer.frame_post_draw
+	_view.get_texture().get_image().save_png(_out.path_join(file))
+	print("[probe] wrote %s" % _out.path_join(file))
 
 
 func _rm_rf(path: String) -> void:
