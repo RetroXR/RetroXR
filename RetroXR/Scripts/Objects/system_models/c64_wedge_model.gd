@@ -102,6 +102,8 @@ const POWER_ANCHOR := Vector3(0.2015, 0.0184, -0.0728)
 const ROCKER_AT := Vector3(0.2015, 0.0175, -0.0543)
 const ROCKER_SIZE := Vector3(0.003, 0.0138, 0.0121)
 const POWER_PRESS := 0.0025
+## The power rocker turns this far either side of flat (the models' README: 8 degrees in all).
+const ROCKER_THROW_DEG := 4.0
 ## The SERIAL DIN's mouth and the cassette port's board edge: plugs go in along +Z.
 const SERIAL_ANCHOR := Vector3(-0.0303, 0.0205, -0.099)
 const CASSETTE_ANCHOR := Vector3(-0.0775, 0.008515, -0.1005)
@@ -254,6 +256,9 @@ var port_anchors: Array[Vector3] = PORT_ANCHORS
 var power_anchor := POWER_ANCHOR
 var rocker_at := ROCKER_AT
 var rocker_size := ROCKER_SIZE
+## The angle a model draws its rocker cap at: 0 for these primitives; a mod's GLB sets
+## +ROCKER_THROW_DEG (drawn ON: the C64, the VIC-20) or -ROCKER_THROW_DEG (drawn OFF: the C128).
+var rocker_drawn_deg := 0.0
 var serial_anchor := SERIAL_ANCHOR
 var cassette_anchor := CASSETTE_ANCHOR
 var av_anchor := AV_ANCHOR
@@ -1156,12 +1161,12 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 	for btn: VRButton in [reset_btn, eject_btn]:
 		if btn != null:
 			btn.set_active(false)
-	if power_btn != null and _rocker != null:
-		power_btn.depress_depth = POWER_PRESS
-		power_btn.set_latched_pressed(false)
-		power_btn.position = _rocker.position
-		power_btn.set_button_mesh(_rocker)
-		power_btn.depress_axis = Vector3.LEFT
+	# POWER is the rocker on the right side, a switch that stays where it is thrown: its
+	# upper half in for ON (the models' README: it rocks 8 degrees about the front-to-back
+	# axis). The C64's, the VIC-20's and the C128's alike; their GLBs draw it at an end
+	# (rocker_drawn_deg), these primitives flat.
+	if _rocker != null:
+		build_power_rocker(power_btn, _rocker, Vector3.RIGHT, Vector3.UP, ROCKER_THROW_DEG, rocker_drawn_deg)
 	for btn: VRButton in [power_btn, reset_btn, eject_btn]:
 		if btn == null:
 			continue

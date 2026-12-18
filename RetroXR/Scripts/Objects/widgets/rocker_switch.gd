@@ -35,6 +35,94 @@ func _ready() -> void:
 	super()
 
 
+## Put this switch on a model's own rocker cap, as VRButton.set_button_mesh puts a button
+## on a cap: a pivot through the axle with the cap under it, this Area3D under the pivot
+## (its box the cap as drawn, so it tilts with it) and the hint off the face. Every
+## direction is in `host`'s frame, which the pivot (and its frame) are added under:
+##   out        the outward normal of the cap's face
+##   on_half    the direction, along the face, of the half pressed in for ON (the I)
+##   at         the axle's point; null for a GLB's `PowerSwitchPivot` the cap is on, else
+##              the cap's middle
+##   drawn_deg  the angle the model draws the cap at (+throw_deg drawn ON, -throw_deg drawn
+##              OFF, 0 flat): the rest is put back to flat, or it would tilt twice
+##   move_cap   false for a caller that hangs the cap itself (a model with LOD levels)
+##   frame_name the node that carries the axle (VRHinge turns its target about the
+##              target's own X, so the axle is the parent's, never made by rolling the
+##              pivot); "" for none, the pivot taking the frame's basis itself, which only
+##              holds for a basis whose Euler angles leave X free (the subwoofer's, kept so
+##              its saved path stays RockerPivot/PowerSwitch)
+## The frame's -Z is `out` and its +Y the ON half: a positive turn takes the +Y half in,
+## which is this switch's ON (and what a fingertip on that half pushes toward).
+func adopt_cap(host: Node3D, cap: MeshInstance3D, out: Vector3, on_half: Vector3, at: Variant = null,
+		drawn_deg := 0.0, move_cap := true, frame_name := "RockerFrame", pivot_name := "RockerPivot") -> void:
+	min_deg = -throw_deg
+	max_deg = throw_deg
+	value_at_min = 0.0
+	value_at_max = 1.0
+	var cap_xf := _in_frame_of(host, cap)
+	var z := -out.normalized()
+	var y := (on_half - z * on_half.dot(z)).normalized()
+	var x := y.cross(z)
+	var axle_at: Vector3
+	if at is Vector3:
+		axle_at = at
+	elif cap.get_parent() is Node3D and String(cap.get_parent().name) == "PowerSwitchPivot":
+		axle_at = _in_frame_of(host, cap.get_parent() as Node3D).origin
+	else:
+		axle_at = cap_xf * cap.get_aabb().get_center()
+	var frame_xf := Transform3D(Basis(x, y, z), axle_at)
+	var pivot := Node3D.new()
+	pivot.name = pivot_name
+	if frame_name.is_empty():
+		host.add_child(pivot)
+		pivot.transform = frame_xf
+	else:
+		var frame := Node3D.new()
+		frame.name = frame_name
+		host.add_child(frame)
+		frame.transform = frame_xf
+		frame.add_child(pivot)
+	var local := frame_xf.affine_inverse() * cap_xf
+	if drawn_deg != 0.0:
+		local = Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(drawn_deg))) * local
+	if move_cap:
+		cap.get_parent().remove_child(cap)
+		pivot.add_child(cap)
+		cap.transform = local
+	var drawn := local * cap.get_aabb()
+	target = pivot
+	box_engages = true
+	poke_torque_faces = VRHinge.FACE_Z_NEG
+	var shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape == null:
+		shape = CollisionShape3D.new()
+		shape.name = "CollisionShape3D"
+		add_child(shape)
+	var box := BoxShape3D.new()
+	box.size = drawn.size
+	shape.shape = box
+	shape.position = drawn.get_center()
+	pivot.add_child(self)
+	place_hint(Vector3(0, 0, drawn.position.z - 0.012))
+	print("[%s] %s: a rocker on %s, %.0f deg either way%s" % [log_tag, host.name, cap.name, throw_deg,
+		"" if drawn_deg == 0.0 else " (drawn at %+.0f)" % drawn_deg])
+
+
+## `node`'s transform in `host`'s frame: by its parents when it is under `host` (no need
+## to be in the tree), else by the global transforms.
+static func _in_frame_of(host: Node3D, node: Node3D) -> Transform3D:
+	var out := node.transform
+	var up := node.get_parent()
+	while up != null and up != host:
+		if not up is Node3D:
+			return host.global_transform.affine_inverse() * node.global_transform
+		out = (up as Node3D).transform * out
+		up = up.get_parent()
+	if up == null:
+		return host.global_transform.affine_inverse() * node.global_transform
+	return out
+
+
 ## Whether the switch is ON (the I half in).
 func is_on() -> bool:
 	return get_value() >= 0.5

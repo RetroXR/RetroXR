@@ -60,11 +60,20 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   supply brings the machine on when the supply arrives, and after a pull it is still ON. A
   push button and a spring-return slide never latch.
 - **A console's power ROCKER latches as a slide does** (2026-12-17,
-  `RetroSystemModel.build_power_rocker`: a `RockerSwitch` on the model's own cap, in a frame
-  whose X is the axle, `POWER_SWITCH_GROUP` so it is never saved as a pose; `power_rocker()`,
-  read by `SystemPower._rocker`). First the Amiga 1000's ON/OFF (it was the generic push
-  button, sinking and springing back); the C64, C128 and VIC-20 rockers are still buttons.
-  `amiga_tests a1000/`, `amiga_probe -- --rocker` (windowed).
+  `RetroSystemModel.build_power_rocker`, `POWER_SWITCH_GROUP` so it is never saved as a
+  pose; `power_rocker()`, read by `SystemPower._rocker`): the Amiga 1000's ON/OFF and the
+  C64's, C128's and VIC-20's (`RetroSystemModelC64Wedge.configure_buttons`, upper half in
+  for ON, 4 degrees each way); each was the generic push button, sinking and springing back.
+  **Any rocker goes on its model's cap through `RockerSwitch.adopt_cap`** (the subwoofer's
+  too), as a button goes on its cap through `VRButton.set_button_mesh`: give the face's
+  outward normal and the ON half, never an axle (it is square to both) nor a pivot basis.
+  The frame's -Z is the face and +Y the ON half, which is what the switch's fingertip push
+  reads: the first A1000 build had the face along +Z and a finger on its I half was refused.
+  A GLB that draws its cap at an end passes `drawn_deg` (the Commodore GLBs: C64 / VIC-20
+  drawn ON, C128 / A1000 OFF, measured), or the cap tilts twice; a cap on a GLB's
+  `PowerSwitchPivot` rocks about that pivot. `Tests/power_rocker_checks.gd` (lean and a
+  fingertip push) in `amiga_tests`, `c64_wedge_tests`, `c128_flat_tests`,
+  `vic20_wedge_tests`; `amiga_probe -- --rocker` (windowed).
 - **Inlets.** A model's own `PowerPort`/`DcPort` is its inlet (the PC tower's C14, a
   handheld's `DcInPort`). Otherwise `SystemPower` builds `PowerInlet` (never renamed: saves
   name the socket) on the back of the body from the profile: a C8 for an internal supply

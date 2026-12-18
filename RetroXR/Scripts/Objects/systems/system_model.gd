@@ -242,71 +242,30 @@ func power_rocker() -> RockerSwitch:
 	return _power_rocker if is_instance_valid(_power_rocker) else null
 
 
-## Mount a two-position power rocker on `cap` and hide the generic push button. In
-## this model's frame: `axle` the line it rocks about, `out` the outward normal of the
-## cap's face, `on_half` the direction (along the face) of the half pressed in when ON,
-## the I. It rocks about the cap's middle, `throw_deg` either way from flat.
-func build_power_rocker(power_btn: VRButton, cap: MeshInstance3D, axle: Vector3,
-		out: Vector3, on_half: Vector3, throw_deg := 6.0) -> RockerSwitch:
+## Mount a two-position power rocker on `cap` (RockerSwitch.adopt_cap) and hide the
+## generic push button. In this model's frame: `out` the outward normal of the cap's face,
+## `on_half` the direction (along the face) of the half pressed in when ON, the I; the
+## axle is square to both. `throw_deg` either way from flat; `drawn_deg` the angle the
+## model draws the cap at (a GLB's: +throw drawn ON, -throw drawn OFF), put back to flat.
+func build_power_rocker(power_btn: VRButton, cap: MeshInstance3D, out: Vector3,
+		on_half: Vector3, throw_deg := 6.0, drawn_deg := 0.0) -> RockerSwitch:
 	if cap == null:
 		push_warning("[Power] %s: no rocker cap; POWER stays a push button" % name)
 		return null
 	if power_btn != null:
 		power_btn.set_active(false)
-	# A frame whose X is the axle (VRHinge turns its target about the target's own X, so
-	# the axle is never made by rolling the pivot: the frame carries it, as VRDoor's
-	# HingeFrame does), Z out of the face, and the ON half toward its -Y: a positive turn
-	# about X takes the -Y half in, and RockerSwitch's ON is the positive end.
-	var x := axle.normalized()
-	var z := (out - x * out.dot(x)).normalized()
-	if z.dot(on_half.cross(x)) < 0.0:
-		x = -x
-	var y := z.cross(x)
-	var cap_xf := _in_this_model(cap)
-	var middle := cap_xf * cap.get_aabb().get_center()
-	var frame := Node3D.new()
-	frame.name = "PowerRockerFrame"
-	add_child(frame)
-	frame.transform = Transform3D(Basis(x, y, z), middle)
-	var pivot := Node3D.new()
-	pivot.name = "PowerRockerPivot"
-	frame.add_child(pivot)
-	var local := frame.transform.affine_inverse() * cap_xf
-	cap.get_parent().remove_child(cap)
-	pivot.add_child(cap)
-	cap.transform = local
-	var drawn := local * cap.get_aabb()
 	var sw := RockerSwitch.new()
-	sw.name = "PowerSwitch"
+	sw.name = "PowerRocker"           # not PowerSwitch: the caps are named that, beside it
 	sw.log_tag = "Power"
 	sw.throw_deg = throw_deg
-	# What its _ready sets, set now too: set_on below maps through them, and the model
-	# may not be in the tree yet.
-	sw.min_deg = -throw_deg
-	sw.max_deg = throw_deg
-	sw.value_at_min = 0.0
-	sw.value_at_max = 1.0
-	sw.target = pivot
-	sw.box_engages = true
-	sw.poke_torque_faces = VRHinge.FACE_Z_POS
 	sw.engage_radius = 0.012
 	sw.icon_size = 0.012
 	sw.collision_layer = 1 | (1 << 20)
-	var shape := CollisionShape3D.new()
-	shape.name = "CollisionShape3D"
-	var box := BoxShape3D.new()
-	box.size = drawn.size.max(Vector3.ONE * 0.003) + Vector3(0.002, 0.002, 0.002)
-	shape.shape = box
-	shape.position = drawn.get_center()
-	sw.add_child(shape)
-	pivot.add_child(sw)
-	sw.place_hint(Vector3(0, 0, drawn.end.z + 0.012))
+	sw.adopt_cap(self, cap, out, on_half, null, drawn_deg, true, "PowerRockerFrame", "PowerRockerPivot")
 	sw.add_to_group(POWER_SWITCH_GROUP)
 	sw.set_on(false, false)
 	sw.toggled.connect(_on_power_rocker_toggled)
 	_power_rocker = sw
-	print("[Power] %s: POWER is a rocker (%s, %.0f deg either way), OFF" % [name,
-		(drawn.size * 1000.0).snapped(Vector3.ONE * 0.1), throw_deg])
 	return sw
 
 
@@ -320,16 +279,6 @@ func _on_power_rocker_toggled(on: bool) -> void:
 	if on != bool(host.get("is_powered_on")):
 		print("[Power] %s: rocker thrown %s" % [host.name, "ON" if on else "OFF"])
 		host.toggle_power()
-
-
-## `node`'s transform in this model's frame, by its parents (no need to be in the tree).
-func _in_this_model(node: Node3D) -> Transform3D:
-	var out := node.transform
-	var up := node.get_parent() as Node3D
-	while up != null and up != self:
-		out = up.transform * out
-		up = up.get_parent() as Node3D
-	return out
 
 
 ## Play the cartridge/disc tray open animation (if supported).

@@ -41,8 +41,9 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 121
+const EXPECTED_CASES := 122
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const A500_SCENE := "res://Scenes/Objects/system_models/amiga500_wedge.tscn"
@@ -532,25 +533,27 @@ func _a1000() -> void:
 	# generic push button, sinking 2 mm and springing back). Thrown ON, the I half (toward the
 	# front, +Z) is in (+X, into the left side) and the O half out; a flipped axle fails this.
 	var rocker := model.power_rocker()
-	var cap := model.get_node_or_null("PowerRockerFrame/PowerRockerPivot/PowerSwitch") as MeshInstance3D
-	var halves := func() -> float:
-		var front := model.to_local(cap.global_transform * Vector3(-0.00125, 0.0, 0.006))
-		var back := model.to_local(cap.global_transform * Vector3(-0.00125, 0.0, -0.006))
-		return front.x - back.x
-	var off_tilt: float = halves.call() if cap != null else NAN
-	_ok(rocker != null and cap != null and rocker.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP)
+	var off_tilt := RockerChecks.lean(model, rocker, Vector3.LEFT, Vector3.BACK)
+	_ok(rocker != null and rocker.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP)
 			and not rocker.is_on() and absf(off_tilt + 0.0012) < 0.0004,
-		"a1000/POWER is a rocker on the model's cap, OFF: the O half in", "tilt %.2f mm" % (off_tilt * 1000.0))
-	if rocker != null and cap != null:
+		"a1000/POWER is a rocker on the model's cap, OFF: the O half in", "lean %.2f mm" % (off_tilt * 1000.0))
+	if rocker != null:
 		model.on_power_on()
-		var on_tilt: float = halves.call()
+		var on_tilt := RockerChecks.lean(model, rocker, Vector3.LEFT, Vector3.BACK)
 		_ok(rocker.is_on() and absf(on_tilt - 0.0012) < 0.0004,
-			"a1000/the machine on, the rocker stands at ON: the I half in", "tilt %.2f mm" % (on_tilt * 1000.0))
+			"a1000/the machine on, the rocker stands at ON: the I half in", "lean %.2f mm" % (on_tilt * 1000.0))
 		var saved := ScenePersistence.new()._serialize_articulated_controls(sys)
 		var kept := saved.filter(func(r: Dictionary) -> bool: return str(r.get("path", "")).contains("PowerRocker"))
 		_ok(kept.is_empty(), "a1000/the rocker's position is not saved (a restored machine is off)", str(kept))
 		model.on_power_off()
 		_ok(not rocker.is_on(), "a1000/the machine off, the rocker back at OFF")
+		# A fingertip pushing the I half in throws it ON (the first build's frame had the face
+		# along +Z, and RockerSwitch, which reads the +Y half as ON, refused the push).
+		rocker.toggled.disconnect(model._on_power_rocker_toggled)
+		_ok(RockerChecks.poke_on_half(model, rocker, Vector3.LEFT, Vector3.BACK),
+			"a1000/a fingertip pushing the I half in throws the rocker ON")
+		rocker.set_on(false, false)
+		rocker.toggled.connect(model._on_power_rocker_toggled)
 	# DRIVE: PUAE's LED 3 (DF0:'s motor) lights it, a stale one after power-off does not.
 	var drive := model.get_node_or_null("DriveLed") as MeshInstance3D
 	var glow := func() -> float:

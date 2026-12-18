@@ -73,7 +73,7 @@ const INLET_KIND := "c14"
 const A1000_CASE := Color8(204, 195, 171)
 const ROCKER := Color8(200, 200, 195)
 ## The rocker turns this far either side of flat (the model's README: 12 degrees in all).
-const ROCKER_THROW_DEG := 6.0
+const A1000_ROCKER_THROW_DEG := 6.0
 const PORT_BLACK := Color8(22, 22, 22)
 const PORT_METAL := Color8(176, 176, 170)
 const RCA_RED := Color8(150, 30, 28)
@@ -433,9 +433,12 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 		reset_btn.set_active(false)
 	# POWER is the ON/OFF rocker, a switch that stays where it is thrown: it rocks about
 	# the upright, 6 degrees either way (the model's README: 12), its face out of the
-	# left side, I (toward the front) pressed in for ON, O (toward the back) for OFF.
+	# left side, I (toward the front) pressed in for ON, O (toward the back) for OFF. The
+	# GLB's cap (on its PowerSwitchPivot) is drawn OFF; this primitive's flat.
 	if _rocker != null:
-		build_power_rocker(power_btn, _rocker, Vector3.UP, Vector3.LEFT, Vector3.BACK, ROCKER_THROW_DEG)
+		var on_glb := _rocker.get_parent() != null and String(_rocker.get_parent().name) == "PowerSwitchPivot"
+		build_power_rocker(power_btn, _rocker, Vector3.LEFT, Vector3.BACK, A1000_ROCKER_THROW_DEG,
+			-A1000_ROCKER_THROW_DEG if on_glb else 0.0)
 	if eject_btn != null and _eject_cap != null:
 		eject_btn.set_active(true)
 		eject_btn.depress_depth = 0.0025

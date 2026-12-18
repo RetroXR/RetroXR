@@ -29,10 +29,11 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 81
+const EXPECTED_CASES := 83
 const SCENE := "res://Scenes/Objects/system_models/c128_flat.tscn"
 const MOUSE_SCENE := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const MODEL_ID := "c128_flat"
@@ -319,6 +320,23 @@ func _system() -> void:
 	if model == null:
 		await _clear()
 		return
+	# POWER is a rocker on the right side that stays where it is thrown, its upper half in
+	# for ON (2026-12-17: it was the push button, sinking and springing back).
+	var rocker := model.power_rocker()
+	var off_lean := RockerChecks.lean(model, rocker, Vector3.RIGHT, Vector3.UP)
+	model.on_power_on()
+	var on_lean := RockerChecks.lean(model, rocker, Vector3.RIGHT, Vector3.UP)
+	model.on_power_off()
+	_ok(rocker != null and off_lean < -0.0003 and on_lean > 0.0003 and not rocker.is_on(),
+		"system/POWER is a rocker: its upper half out at OFF, in at ON", "lean %.2f / %.2f mm" % [off_lean * 1000.0, on_lean * 1000.0])
+	if rocker != null:
+		rocker.toggled.disconnect(model._on_power_rocker_toggled)
+		_ok(RockerChecks.poke_on_half(model, rocker, Vector3.RIGHT, Vector3.UP),
+			"system/a fingertip pushing its upper half in throws it ON")
+		rocker.set_on(false, false)
+		rocker.toggled.connect(model._on_power_rocker_toggled)
+	else:
+		_ok(false, "system/a fingertip pushing its upper half in throws it ON", "no rocker")
 	var wrong: Array = []
 	for n: String in ANCHORS:
 		var m := model.get_node_or_null(n) as Node3D

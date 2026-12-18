@@ -64,30 +64,22 @@ func _build_switch() -> void:
 	if cap == null:
 		push_warning("[%s] %s: the model has no %s; no power switch" % [TAG, name, ROCKER])
 		return
-	var pivot := Node3D.new()
-	pivot.name = "RockerPivot"
-	add_child(pivot)
+	# The pivot at the cap's origin (its pivot line) with the cap's own basis: the face looks
+	# out of the back along the cap's -Z and the I half is its +Y. No frame of its own, so the
+	# saved path stays RockerPivot/PowerSwitch; every level's cap is hung by attach_part.
 	var local := global_transform.affine_inverse() * cap.global_transform
-	pivot.transform = Transform3D(local.basis.orthonormalized(), local.origin)
-	_model.attach_part(ROCKER, pivot)
-	var drawn := ApplianceModel.node_bounds(pivot, pivot)
 	var sw := RockerSwitch.new()
 	sw.name = "PowerSwitch"
 	sw.log_tag = TAG
-	sw.target = pivot
-	sw.box_engages = true
-	sw.poke_torque_faces = VRHinge.FACE_Z_NEG          # the cap's face looks out of the back, the pivot's -Z
 	sw.engage_radius = 0.012
 	sw.icon_size = 0.012
-	var shape := CollisionShape3D.new()
-	shape.name = "CollisionShape3D"
-	var box := BoxShape3D.new()
-	box.size = drawn.size
-	shape.shape = box
+	sw.adopt_cap(self, cap, -local.basis.z, local.basis.y, local.origin, 0.0, false, "")
+	_model.attach_part(ROCKER, sw.target)
+	# Its box is every level's cap as drawn (the ray meets only what the model draws).
+	var drawn := ApplianceModel.node_bounds(sw.target, sw.target, [String(sw.name)])
+	var shape := sw.get_node("CollisionShape3D") as CollisionShape3D
+	(shape.shape as BoxShape3D).size = drawn.size
 	shape.position = drawn.get_center()
-	sw.add_child(shape)
-	pivot.add_child(sw)
-	sw.place_hint(Vector3(0, 0, drawn.position.z - 0.012))
 	_switch = sw
 	_switch.set_on(true, false)
 	_switch.toggled.connect(func(on: bool) -> void: _refresh("switched %s" % ("ON" if on else "OFF")))
