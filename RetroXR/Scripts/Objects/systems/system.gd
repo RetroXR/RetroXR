@@ -632,9 +632,11 @@ func _update_power_button_visual() -> void:
 	_power_button.set_latched_pressed(as_switch and lit)
 	# A model's power rocker stands where the machine is: on while it runs or only shows its
 	# game (an arcade cabinet's attract), off else.
-	var rocker := _model.power_rocker() if _model != null else null
-	if rocker != null and rocker.is_on() != lit:
-		rocker.set_on(lit, false)
+	# Untyped on purpose: naming RockerSwitch here made this script load its class chain
+	# while the autoloads were made, and that chain comes back round (Parse Error: Busy).
+	var rocker: Node = _model.call("power_rocker") if _model != null else null
+	if rocker != null and bool(rocker.call("is_on")) != lit:
+		rocker.call("set_on", lit, false)
 	if _power_button.state_tint:
 		if as_switch:
 			_power_button.set_color(POWER_SWITCH_ON if lit else POWER_SWITCH_OFF)
@@ -3150,12 +3152,12 @@ func _on_core_led(led: int, on: bool) -> void:
 ## takes the one path a hand does (and the event netplay knows).
 func set_power(on: bool) -> void:
 	var slide := _model.power_slider() if _model != null else null
-	var rocker := _model.power_rocker() if _model != null else null
+	var rocker: Node = _model.call("power_rocker") if _model != null else null   # untyped: see _update_power_button_visual
 	if slide != null:
 		slide.set_value(1.0 if on else 0.0)
-	elif rocker != null and rocker.is_on() != on:
+	elif rocker != null and bool(rocker.call("is_on")) != on:
 		# Thrown, as a hand throws it: its toggled handler takes the one path.
-		rocker.set_on(on)
+		rocker.call("set_on", on)
 	elif on != is_powered_on:
 		toggle_power()
 
