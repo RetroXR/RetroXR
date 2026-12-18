@@ -379,8 +379,8 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
     `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release
     with itself (`_wants_self`, `_on_hand_dropped`), so an object let go from outside (a snap zone) empties the right hand.
   - **The stowed object wears a badge**: a yellow outline hand (`OFF_BADGE_SVG`, drawn as the InputPrompts glyphs are and
-    tinted with the ray's yellow; a left hand, mirrored with Left-Handed) a little out (`OFF_BADGE_OUT`) and up
-    (`OFF_BADGE_UP`) from its held point, toward the outer side of the view, drawn over everything at a fixed screen size (`_place_off_badge`). Gone when the off hand is empty.
+    tinted with the ray's yellow; a left hand, mirrored with Left-Handed) centred just above its top edge as seen
+    (its mesh bounds against the view's up, `OFF_BADGE_GAP` over it), drawn over everything at a fixed screen size (`_place_off_badge`). Gone when the off hand is empty.
   - What the off hand keeps about its object is an `OffSlot` (focus, orientation in the hand, pose to glide from).
     `is_holding()` stays the MAIN hand only, so spawn-into-hand goes to the free hand; `is_off_holding()` /
     `off_held_object()` / `DesktopPickup.off_hand(obj)` (meta `desktop_off_hand`) say what is stowed. A stowed object

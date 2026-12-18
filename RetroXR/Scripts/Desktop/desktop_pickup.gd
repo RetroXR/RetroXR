@@ -142,10 +142,12 @@ const NEAR_CONTROLS_DIST := 0.35
 const OFF_BADGE_SVG := "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 36 V20 a4 4 0 0 1 8 0 V30 M22 30 V13 a4 4 0 0 1 8 0 V29 M30 29 V10 a4 4 0 0 1 8 0 V29 M38 29 V14 a4 4 0 0 1 8 0 V37 l5 -7 a4 4 0 0 1 6.5 4.6 L48 49 c-3 4.5 -8 7 -14 7 h-6 c-8 0 -14 -6 -14 -14 Z\"/></g></svg>"
 const OFF_BADGE_COLOR := Color(1.0, 0.85, 0.0, 1.0)
 const OFF_BADGE_PIXEL := 0.00022
-## Where it sits from the object's held point, in its reach (focus radius): this much toward the outer side, this much up.
-const OFF_BADGE_OUT := 0.45
-const OFF_BADGE_UP := 0.2
+## How far above the top edge of the object (as seen) the badge floats, in metres: just over it, in the middle.
+const OFF_BADGE_GAP := 0.025
 var _off_badge : Sprite3D = null
+## The stowed object's mesh bounds (visual_bounds, its own frame), measured once per object for the badge.
+var _off_badge_box := AABB()
+var _off_badge_of : Node3D = null
 
 ## What the off hand keeps about its object: the hold state that belongs to the THING, not to the hand.
 class OffSlot extends RefCounted:
@@ -1749,8 +1751,8 @@ func _tick_off(delta: float) -> void:
 	_place_off_badge()
 
 
-## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for, a little
-## out and up from the object's held point (OFF_BADGE_OUT / OFF_BADGE_UP, toward the outer side of the view), drawn over everything at a fixed size on screen.
+## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for,  centred
+## just above the object's top edge as seen (OFF_BADGE_GAP), drawn over everything at a fixed size on screen.
 func _place_off_badge() -> void:
 	if not is_off_holding() or not is_inside_tree() or get_viewport().use_xr:
 		_hide_off_badge()
@@ -1773,10 +1775,20 @@ func _place_off_badge() -> void:
 		add_child(_off_badge)
 	# The drawing is a LEFT hand (thumb on the right, palm on); a left-handed player's off hand is the right.
 	_off_badge.flip_h = AppPrefs.left_handed
-	var r := maxf(_off.focus_radius, 0.04)
-	var side := _off_side()
-	var at := _off.pivot.global_transform * _off.focus_local
-	_off_badge.global_position = at + global_basis * Vector3(side * r * OFF_BADGE_OUT, r * OFF_BADGE_UP, 0.0)
+	if _off_badge_of != _off.object:
+		_off_badge_of = _off.object
+		_off_badge_box = visual_bounds(_off.object)
+	# Centred over the object as seen, just above its highest corner along the view's up.
+	var xf := _off.object.global_transform
+	var up := global_basis.y
+	var center := xf * _off_badge_box.get_center()
+	var top := 0.0
+	if _off_badge_box.has_volume():
+		for i in 8:
+			top = maxf(top, (xf * _off_badge_box.get_endpoint(i) - center).dot(up))
+	else:
+		top = maxf(_off.focus_radius, 0.04)
+	_off_badge.global_position = center + up * (top + OFF_BADGE_GAP)
 	_off_badge.visible = true
 
 
