@@ -46,6 +46,8 @@ func _ready() -> void:
 		await _test_graph()
 	if _want("strip"):
 		await _test_strip_switch()
+	if _want("main"):
+		await _test_main_power()
 	if _want("input"):
 		await _test_input()
 	if _want("option"):
@@ -331,6 +333,46 @@ func _test_strip_switch() -> void:
 	await _wait(3)
 	_ok(strip.rocker() != null and not strip.rocker().is_on() and not glb_switch.visible,
 		"strip/back to the US body: its switch again, as it was left (OFF)")
+	await _clear()
+
+
+# ── MAIN POWER (a PS2's, a PS3's) ────────────────────────────────────────────
+
+func _test_main_power() -> void:
+	_new_room()
+	# Power simulation off: everything is powered, so the switch alone can cut it.
+	AppPrefs.power_simulation = false
+	var sys := await _machine("ps2")
+	var model := sys.get_model()
+	var cap := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.012, 0.018, 0.004)
+	cap.mesh = box
+	cap.position = Vector3(0.05, 0.03, -0.15)
+	model.add_child(cap)
+	var sw := model.build_main_power_rocker(cap, Vector3.FORWARD, Vector3.RIGHT, 8.0, 0.0)
+	await _wait(3)
+	var input := PowerInput.of(sys)
+	_ok(sw != null and sw.is_on() and input != null and input.main_switch == sw and input.is_live()
+			and not sw.is_in_group(RetroSystemModel.POWER_SWITCH_GROUP)
+			and RockerChecks.lean(model, sw, Vector3.FORWARD, Vector3.RIGHT) > 0.0005,
+		"main/a MAIN POWER rocker starts ON (its I half in), and the machine has power")
+	sw.set_on(false)
+	await _wait(3)
+	_ok(not input.is_live() and input.why_not().contains("MAIN POWER"),
+		"main/switched OFF the machine has no power, simulation off or not", input.why_not())
+	sys.toggle_power()
+	await _wait(2)
+	_ok(not sys.is_powered_on, "main/and its POWER does nothing")
+	var saved := ScenePersistence.new()._serialize_articulated_controls(sys)
+	var rec: Array = saved.filter(func(r: Dictionary) -> bool: return str(r.get("path", "")).ends_with("MainPowerRocker"))
+	_ok(rec.size() == 1 and float(rec[0].get("value", 1.0)) < 0.001,
+		"main/where it was left is saved (OFF)", str(saved))
+	_ok(RockerChecks.poke_on_half(model, sw, Vector3.FORWARD, Vector3.RIGHT),
+		"main/a fingertip on its I half switches it back ON")
+	await _wait(3)
+	_ok(input.is_live(), "main/ON again: power")
+	AppPrefs.power_simulation = true
 	await _clear()
 
 

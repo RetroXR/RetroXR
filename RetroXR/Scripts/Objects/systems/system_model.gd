@@ -269,6 +269,45 @@ func build_power_rocker(power_btn: VRButton, cap: MeshInstance3D, out: Vector3,
 	return sw
 
 
+## A MAIN POWER rocker (a PS2's or PS3's, on its back): the switch between the supply
+## and the machine, not its POWER. OFF, the machine has no power at all, as unplugged
+## (PowerInput.main_switch): the front button does nothing and a running machine goes
+## off. Where it was left IS saved (a lever, not in POWER_SWITCH_GROUP), and it starts
+## ON. Arguments as build_power_rocker's.
+func build_main_power_rocker(cap: MeshInstance3D, out: Vector3, on_half: Vector3,
+		throw_deg := 8.0, drawn_deg := 0.0) -> RockerSwitch:
+	if cap == null:
+		push_warning("[Power] %s: no MAIN POWER cap" % name)
+		return null
+	var sw := RockerSwitch.new()
+	sw.name = "MainPowerRocker"
+	sw.log_tag = "Power"
+	sw.throw_deg = throw_deg
+	sw.engage_radius = 0.012
+	sw.icon_size = 0.012
+	sw.collision_layer = 1 | (1 << 20)
+	sw.adopt_cap(self, cap, out, on_half, null, drawn_deg, true, "MainPowerFrame", "MainPowerPivot")
+	sw.set_on(true, false)
+	# Only on a machine: a model built for a menu picture stands under a stage.
+	var host := get_parent()
+	if host != null and host.has_method("toggle_power"):
+		PowerInput.on(host).main_switch = sw
+	sw.toggled.connect(func(on: bool) -> void:
+		print("[Power] %s: MAIN POWER %s" % [get_parent().name if get_parent() else name, "ON" if on else "OFF"])
+		if is_inside_tree():
+			MainsPower.changed(get_tree()))
+	_main_power_rocker = sw
+	return sw
+
+
+var _main_power_rocker: RockerSwitch = null
+
+
+## The machine's MAIN POWER rocker, or null.
+func main_power_rocker() -> RockerSwitch:
+	return _main_power_rocker if is_instance_valid(_main_power_rocker) else null
+
+
 func _on_power_rocker_toggled(on: bool) -> void:
 	var host := get_parent()
 	if host == null or not host.has_method("toggle_power"):

@@ -59,6 +59,14 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   a handheld's authored `PowerSwitch`, a console's `build_power_slider`) left ON with no
   supply brings the machine on when the supply arrives, and after a pull it is still ON. A
   push button and a spring-return slide never latch.
+- **A MAIN POWER switch cuts a machine's supply** (2026-12-17, `PowerInput.main_switch`,
+  `RetroSystemModel.build_main_power_rocker`): the rocker on a fat PS2's and a PS3's back
+  (xenu.ps2, xenu.ps3) is not POWER but the switch between the supply and the console.
+  OFF, `PowerInput.evaluate()` says no power whatever reaches it -- with power simulation
+  off too, as it is a switch the player threw -- so the front button refuses ("No power")
+  and a running console goes off as unplugged. It starts ON and, unlike POWER, is saved
+  where it was left (a lever). Only set on a machine (a model under a menu stage gets none).
+  `power_tests main/` (mutation-tested).
 - **A power strip has a master switch** (2026-12-17, `PowerStrip.rocker()`): a lit rocker at
   the cord end, its sockets live only while it is ON (`mains_live_at`), its cap glowing only
   while ON with power at the strip's plug (`on_mains_changed`, a `MainsPower.CONSUMER_GROUP`
