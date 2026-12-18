@@ -142,6 +142,9 @@ const NEAR_CONTROLS_DIST := 0.35
 const OFF_BADGE_SVG := "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 36 V20 a4 4 0 0 1 8 0 V30 M22 30 V13 a4 4 0 0 1 8 0 V29 M30 29 V10 a4 4 0 0 1 8 0 V29 M38 29 V14 a4 4 0 0 1 8 0 V37 l5 -7 a4 4 0 0 1 6.5 4.6 L48 49 c-3 4.5 -8 7 -14 7 h-6 c-8 0 -14 -6 -14 -14 Z\"/></g></svg>"
 const OFF_BADGE_COLOR := Color(1.0, 0.85, 0.0, 1.0)
 const OFF_BADGE_PIXEL := 0.00022
+## Where it sits from the object's held point, in its reach (focus radius): this much toward the outer side, this much up.
+const OFF_BADGE_OUT := 0.45
+const OFF_BADGE_UP := 0.2
 var _off_badge : Sprite3D = null
 
 ## What the off hand keeps about its object: the hold state that belongs to the THING, not to the hand.
@@ -211,6 +214,9 @@ var _off_left : bool = false
 ## Left down on one of the MAIN object's own controls: the press is held back (defers_press) until the button comes
 ## up; a drag past CLICK_DRAG_PX turns the object instead, and the control is never pressed.
 var _ctl_armed : bool = false
+## The press above is on a PART seated in the held object (a cartridge in its slot): let go without a drag, the held
+## object goes to the off hand and the part comes out into the main hand (_take_part).
+var _part_armed : Node3D = null
 
 var _companion_object : XRToolsPickable = null
 var _companion_pivot  : Node3D = null
@@ -362,6 +368,14 @@ func _unhandled_input(event: InputEvent) -> void:
 						# A cord taken by its middle (CordGrab): the next click lets go.
 						CordGrab.instance.desk_release()
 						get_viewport().set_input_as_handled()
+					elif _held_object and _held_part(true) != null:
+						# A part seated in what is held (a cartridge): a click takes it out, a drag turns the holder.
+						_part_armed = _held_part(true)
+						_drop_armed = false
+						_ctl_armed = true
+						_left_drag = 0.0
+						left_drag = true
+						get_viewport().set_input_as_handled()
 					elif _held_object:
 						# The click drops what is held -- but on the way UP, so that a press
 						# on one of the object's own controls (a console's power switch) is
@@ -402,8 +416,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					_off_left = false
 					get_viewport().set_input_as_handled()
 				elif _ctl_armed:
-					# Came up without a drag: the pointer gives the control its click.
+					# Came up without a drag: the pointer gives the control its click, or the part comes out.
 					_ctl_armed = false
+					left_drag = false
+					var part := _part_armed
+					_part_armed = null
+					if is_instance_valid(part):
+						_take_part(part)
+						get_viewport().set_input_as_handled()
 				elif _action_armed:
 					_action_armed = false
 					if is_instance_valid(_held_object):
@@ -494,6 +514,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_left_drag += (event as InputEventMouseMotion).relative.length()
 		if _left_drag >= CLICK_DRAG_PX:
 			_ctl_armed = false
+			_part_armed = null
 			_cancel_deferred_press()
 			if not _is_fps_snap() and not _needs_shift_drop():
 				_left_turning = true
@@ -747,6 +768,49 @@ func defers_press(t: InteractionTarget) -> bool:
 		return true
 	return _held_object != null and not _is_fps_snap() and not _needs_shift_drop() and not aims_past_held() \
 		and InteractionResolver.on_held(_held_object, t)
+
+
+## What the crosshair is on when that is a PART seated in the held object (a cartridge in a console's slot, a disc in its
+## tray: a pickable held by a snap zone inside it), with the held object near enough for its parts to be aimed at
+## (aims_past_held false): the node to grab it by (the zone or the pickable), or null.
+func _held_part(refresh: bool) -> Node3D:
+	if _held_object == null or _is_fps_snap() or _needs_shift_drop() or aims_past_held() \
+			or not is_inside_tree() or get_viewport().use_xr:
+		return null
+	var t := _resolve_interaction_target(refresh)
+	if t == null or not t.is_valid() or not t.can_grab or not is_instance_valid(t.action_node):
+		return null
+	return t.action_node if part_of(_held_object, t.action_node) else null
+
+
+## True when `node` (a grab target: a snap zone or a pickable) is a part seated in `holder`: a zone inside it holding
+## something, or a pickable held by such a zone.
+static func part_of(holder: Node3D, node: Node3D) -> bool:
+	if not is_instance_valid(holder) or not is_instance_valid(node) or node == holder:
+		return false
+	var zone := node as XRToolsSnapZone
+	if zone == null and node is XRToolsPickable and (node as XRToolsPickable).is_picked_up():
+		zone = (node as XRToolsPickable).get_picked_up_by() as XRToolsSnapZone
+	if zone == null or InteractionResolver.held_pickable(zone) == null:
+		return false
+	return holder.is_ancestor_of(zone) and InteractionResolver.held_pickable(zone) != holder
+
+
+## A click on a part of the held object: the holder goes to the off hand and the part comes out into the main hand,
+## as two hands do it. With the off hand already full there is no hand for it, and nothing happens (said in the log).
+func _take_part(part: Node3D) -> void:
+	if is_off_holding():
+		print("[Desktop] %s: both hands are full, nothing takes the part out (empty the off hand first)" % _held_object.name)
+		return
+	if not _stowable():
+		return
+	var holder := _held_object
+	_tap_off_hand()
+	if _held_object != null or off_held_object() != holder:
+		return
+	_grab_target(part)
+	print("[Desktop] %s into the off hand, %s out of it into the main hand" % [holder.name,
+		str(_held_object.name) if _held_object else "nothing"])
 
 
 func _cancel_deferred_press() -> void:
@@ -1344,6 +1408,7 @@ func _clear_stale_left() -> void:
 		_off_left = false
 	if _ctl_armed and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_ctl_armed = false
+		_part_armed = null
 	if not (left_drag or _drop_armed or _left_turning or _action_armed):
 		return
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1679,8 +1744,8 @@ func _tick_off(delta: float) -> void:
 	_place_off_badge()
 
 
-## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for, at the
-## object's outer top corner (away from the middle of the view), drawn over everything at a fixed size on screen.
+## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for, a little
+## out and up from the object's held point (OFF_BADGE_OUT / OFF_BADGE_UP, toward the outer side of the view), drawn over everything at a fixed size on screen.
 func _place_off_badge() -> void:
 	if not is_off_holding() or not is_inside_tree() or get_viewport().use_xr:
 		_hide_off_badge()
@@ -1706,7 +1771,7 @@ func _place_off_badge() -> void:
 	var r := maxf(_off.focus_radius, 0.04)
 	var side := _off_side()
 	var at := _off.pivot.global_transform * _off.focus_local
-	_off_badge.global_position = at + global_basis * Vector3(side * r * 0.8, r * 0.8, 0.0)
+	_off_badge.global_position = at + global_basis * Vector3(side * r * OFF_BADGE_OUT, r * OFF_BADGE_UP, 0.0)
 	_off_badge.visible = true
 
 
@@ -1827,7 +1892,10 @@ func _has_desktop_action() -> bool:
 func _update_reticle_highlight() -> void:
 	_dim_held_outline()
 	if get_viewport().use_xr or _held_object:
-		_set_hovered_target(null)
+		# A part seated in what is held (a cartridge) is lit as anything grabbable is: it is what a click takes.
+		var part := _held_part(false)
+		var t := _resolve_interaction_target(false) if part != null else null
+		_set_hovered_target(t.highlight_node if t != null and is_instance_valid(t.highlight_node) else part)
 		return
 
 	var interaction := _resolve_interaction_target(false)
@@ -1849,6 +1917,8 @@ func _dim_held_outline() -> void:
 		else:
 			var t := _resolve_interaction_target(false)
 			if t != null and t.is_valid() and t.can_activate and is_instance_valid(t.pointer_event_target):
+				want = _held_highlight()
+			elif _held_part(false) != null:
 				want = _held_highlight()
 	if want == _dimmed:
 		return

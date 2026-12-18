@@ -389,6 +389,14 @@ func _turning() -> void:
 	_ok(not pickup.aims_past_held(), "ray/brought near the eye on the ray, its cartridge and switches are aimed at")
 	pickup._grab_dist = 1.5
 	_ok(not pickup.defers_press(InteractionTarget.none()), "ray/nothing aimed at: no press is held back")
+	# A part seated in the held object: a pickable held by a snap zone inside it.
+	var zone := XRToolsSnapZone.new()
+	held.add_child(zone)
+	var loose := Node3D.new()
+	_ok(not DesktopPickup.part_of(held, zone), "part/an empty slot is not a part")
+	_ok(not DesktopPickup.part_of(held, loose), "part/a node that is no zone nor seated pickable is not a part")
+	_ok(not DesktopPickup.part_of(held, held), "part/the holder is not its own part")
+	loose.free()
 
 	var button := Node3D.new()
 	held.add_child(button)
