@@ -404,9 +404,28 @@ func _update_pointer() -> void:
 		_visible_miss()
 
 
+# LOCAL PATCH (RetroXR): a press on a control of what the desktop hand holds is DEFERRED until the button comes
+# up (DesktopPickup.defers_press): a short click then works the control (pressed + released at once), while a drag
+# turns the object instead (DesktopPickup calls cancel_deferred_press) and the control is never touched.
+var _deferred_target : Node3D = null
+var _deferred_at := Vector3.ZERO
+
+
+func cancel_deferred_press() -> void:
+	_deferred_target = null
+
+
 # Pointer-activation button pressed handler
 func _button_pressed() -> void:
 	var interaction := resolve_interaction_target()
+	var pickup := get_parent()
+	if pickup != null and pickup.has_method("is_turning") and bool(pickup.call("is_turning")):
+		return  # a turn (the off hand's left drag) owns this press: what lights under it is only shown
+	if interaction.is_valid() and is_instance_valid(interaction.pointer_event_target) \
+			and pickup != null and pickup.has_method("defers_press") and bool(pickup.call("defers_press", interaction)):
+		_deferred_target = interaction.pointer_event_target
+		_deferred_at = interaction.position
+		return
 	if interaction.is_valid() and is_instance_valid(interaction.pointer_event_target):
 		# Report pressed
 		target = interaction.pointer_event_target
@@ -431,6 +450,15 @@ func _on_button_pressed(p_button : String) -> void:
 
 # Button released handler
 func _on_button_released(p_button : String) -> void:
+	if p_button == active_button_action and is_instance_valid(_deferred_target):
+		# A click, not a drag: the deferred press is the control's after all.
+		target = _deferred_target
+		last_collided_at = _deferred_at
+		_deferred_target = null
+		XRToolsPointerEvent.pressed(self, target, last_collided_at)
+		_button_released()
+		return
+	_deferred_target = null
 	if p_button == active_button_action and target:
 		_button_released()
 
@@ -523,12 +551,10 @@ func resolve_interaction_target() -> InteractionTarget:
 	if $SuppressArea.has_overlapping_bodies() or $SuppressArea.has_overlapping_areas():
 		resolved_target = InteractionTargetType.none()
 		return resolved_target
-	# LOCAL PATCH (RetroXR): while the held object is being turned the pointer aims at nothing,
-	# or the turn sweeps its controls under the crosshair and lights (and arms) them.
+	# LOCAL PATCH (RetroXR): while the held object is being turned its controls and parts still LIGHT as the
+	# turn sweeps them under the crosshair (hover only, so the player sees what is interactable); no press can
+	# start mid-turn (_button_pressed asks is_turning), and the button that turns was pressed on no control.
 	var pickup := get_parent()
-	if pickup != null and pickup.has_method("is_turning") and pickup.call("is_turning"):
-		resolved_target = InteractionTargetType.none()
-		return resolved_target
 
 	# One ray, the one the laser draws. The resolver queries its own union mask —
 	# the pointer's own collision_mask still drives $RayCast, which is now only
@@ -541,11 +567,13 @@ func resolve_interaction_target() -> InteractionTarget:
 		# LOCAL PATCH (RetroXR): a held stylus is drawn at the crosshair over a touch screen; the ray sees through it.
 		pickup.call("ray_passes_through") if pickup != null and pickup.has_method("ray_passes_through") else null)
 	# LOCAL PATCH (RetroXR): a control on what is in the hand lights when the crosshair passes
-	# close to it, even if the ray meets the object's shell first. Held out on the ray instead,
-	# nothing on the object itself is aimed at.
+	# close to it, even if the ray meets the object's shell first. Held far out on the ray instead,
+	# nothing on the object itself is aimed at (a click there means "put it down"); near the eye it is.
 	if pickup != null and pickup.has_method("held_object"):
 		var held := pickup.call("held_object") as Node3D
-		if pickup.has_method("on_ray") and pickup.call("on_ray"):
+		var past: bool = bool(pickup.call("aims_past_held")) if pickup.has_method("aims_past_held") \
+			else (pickup.has_method("on_ray") and bool(pickup.call("on_ray")))
+		if past:
 			if InteractionResolver.on_held(held, resolved_target):
 				resolved_target = InteractionTargetType.none()
 		else:

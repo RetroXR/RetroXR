@@ -20,6 +20,13 @@
 ##                       console's power switch) works it instead of dropping it.
 ##   Left drag on it  — turns it as the middle drag does, with Options > Left-Drag Turns
 ##                       Held Object on (off by default); past CLICK_DRAG_PX it drops nothing.
+##   Right click       — the OFF HAND: a tap stows what you hold off to the side (left of the
+##                       view, right with Options > Left-Handed), leaving the main hand free to
+##                       grab something else; with something stowed a tap swaps the two, and with
+##                       an empty hand it takes the stowed thing back. HOLDING the button PEEKS: the
+##                       stowed thing comes into the view (so a stylus in the main hand can touch
+##                       its screen) and goes back to the side on release. Not for FPS-snap or
+##                       desktop_shift_drop objects, whose right click is their own.
 ##   Middle-mouse drag — rotate the held object in place, the REVERSE of aircraft
 ##                       controls (the player found those wrong): mouse right
 ##                       yaws the far side LEFT, mouse up pitches the far side
@@ -92,6 +99,11 @@ const HAND_OBJECT_FRACTION := 0.40
 const HAND_SCREEN_FRACTION := 0.30
 const HAND_FOCUS_MIN := 0.14
 const HAND_FOCUS_MAX := 0.40
+## A flat thing held by its face (a book, a comic: desktop_hold_face) is brought in until it fits the view
+## with this fraction of the width AND of the height to spare for a border, as near as HAND_FOCUS_MIN and no
+## further than HAND_FIT_MAX: as much of the picture as the view can hold, none of it cut off.
+const HAND_FIT_FRACTION := 0.85
+const HAND_FIT_MAX := 1.5
 ## How fast a caught object settles into the hand (1 / seconds).
 const HAND_BLEND_RATE := 6.0
 
@@ -111,6 +123,49 @@ const TOUCH_STAND := 0.25
 ## reads as one in each hand. Same depth and drop as the weapon slot on purpose —
 ## anything else and the two sit at visibly different distances.
 const FPS_SNAP_COMPANION_LOCAL := Transform3D(Basis.IDENTITY, Vector3(-0.20, -0.22, -0.45))
+
+## The off hand: where a stowed object rides, in camera space (x is mirrored for the side), and how long
+## the right button must be held before a tap becomes a peek.
+const OFF_HAND_X := 0.20
+const OFF_HAND_Y := -0.14
+const PEEK_HOLD_S := 0.25
+## Set on a stowed object, for tests and for scripts that want to know.
+const OFF_HAND_META := &"desktop_off_hand"
+## Held out on the ray no further than this (metres, MIN_DIST is 0.15: a few notches of the wheel in) the object is close to the eye, and its own controls are aimed at
+## as when it is caught (aims_past_held): a cartridge, a power switch is clicked instead of the whole thing. Further
+## out a click means "put it down there", and a control the crosshair happens to cross must not take it.
+const NEAR_CONTROLS_DIST := 0.35
+
+## The off hand's badge: a yellow hand (left, or right with Options > Left-Handed) drawn as the InputPrompts glyphs are
+## (white outline on a 64 px square, tinted), at the stowed object's outer top corner, so what is in the OFF hand reads
+## apart from what is in the main one without covering it. Built from this source at run time (no import step).
+const OFF_BADGE_SVG := "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 36 V20 a4 4 0 0 1 8 0 V30 M22 30 V13 a4 4 0 0 1 8 0 V29 M30 29 V10 a4 4 0 0 1 8 0 V29 M38 29 V14 a4 4 0 0 1 8 0 V37 l5 -7 a4 4 0 0 1 6.5 4.6 L48 49 c-3 4.5 -8 7 -14 7 h-6 c-8 0 -14 -6 -14 -14 Z\"/></g></svg>"
+const OFF_BADGE_COLOR := Color(1.0, 0.85, 0.0, 1.0)
+const OFF_BADGE_PIXEL := 0.00022
+## How far above the top edge of the object (as seen) the badge floats, in metres: just over it, in the middle.
+const OFF_BADGE_GAP := 0.025
+var _off_badge : Sprite3D = null
+## The stowed object's mesh bounds (visual_bounds, its own frame), measured once per object for the badge.
+var _off_badge_box := AABB()
+var _off_badge_of : Node3D = null
+
+## What the off hand keeps about its object: the hold state that belongs to the THING, not to the hand.
+class OffSlot extends RefCounted:
+	var object: XRToolsPickable
+	var pivot: Node3D
+	var cam_basis := Basis.IDENTITY
+	var default_basis := Basis.IDENTITY
+	var focus_local := Vector3.ZERO
+	var focus_width := 0.0
+	var focus_height := 0.0
+	var focus_radius := 0.0
+	var face_stamp := -1
+	var fit_gain := 1.0
+	var grab_dist := 1.5
+	var catch_from := Transform3D.IDENTITY
+	var blend := 0.0
+	var yaw := 0.0
+	var pitch := 0.0
 
 var _held_object : XRToolsPickable = null
 
@@ -134,6 +189,37 @@ var _grab_dist   : float = 1.5
 var _hand_pivot  : Node3D    = null
 var _desktop_pointer : XRToolsDesktopFunctionPointer = null
 
+## The two hand pivots. `_hand_pivot` is whichever holds the MAIN object (or is idle); an object keeps
+## its pivot for as long as it is held, and stowing or swapping only changes which pivot is the main
+## one, so nothing is ever re-picked (every grab handler would run twice).
+var _pivots: Array[Node3D] = []
+var _off : OffSlot = null
+var _rmb_down : bool = false
+var _rmb_ms : int = 0
+var _peeking : bool = false
+var _peek_k : float = 0.0
+## While the right button is down with something stowed, the mouse MOVES THE OFF HAND's object wherever you want
+## in the view (metres across the view, at its depth) and the wheel moves it nearer or further (`_peek_dz`); the
+## main hand's object does not move, and the left button works the stowed thing's controls as it does any object's
+## (open and close a case, take a disc out, put it back). It goes back to the side when the button comes up.
+var _peek_off := Vector2.ZERO
+var _peek_dz : float = 0.0
+## True while the right button is down with something stowed: the look-around ignores the mouse for as long as it
+## is down, which moves the stowed object instead (MovementDesktopTurn asks, as it does about left_drag).
+static var right_drag : bool = false
+## Left held, right held, something stowed, and the left press not on a control: the mouse TURNS the stowed object
+## (as the left drag turns the main hand's) instead of moving it.
+var _off_turning : bool = false
+## Left down with right held and something stowed, but on one of its controls: a click there is the control's, a
+## drag past CLICK_DRAG_PX turns the stowed object instead (_off_turning).
+var _off_left : bool = false
+## Left down on one of the MAIN object's own controls: the press is held back (defers_press) until the button comes
+## up; a drag past CLICK_DRAG_PX turns the object instead, and the control is never pressed.
+var _ctl_armed : bool = false
+## The press above is on a PART seated in the held object (a cartridge in its slot): let go without a drag, the held
+## object goes to the off hand and the part comes out into the main hand (_take_part).
+var _part_armed : Node3D = null
+
 var _companion_object : XRToolsPickable = null
 var _companion_pivot  : Node3D = null
 
@@ -153,6 +239,17 @@ var _hold_blend : float = 1.0
 ## The held poking tool in the hand pivot's frame while it is posed on a touch surface; null when it is not.
 var _touch_pose_offset: Variant = null
 var _touch_pose_of: Node = null
+## A fitted face (a book) is MEASURED once it has settled: its corners projected through the real camera, and the
+## distance scaled until it fills HAND_FIT_FRACTION of the view. The sums above assume a field of view, a unit scale
+## and a face of the size the object says; a screen is the judge of all three. _hand_fit_pass counts the checks made
+## since the last (re)fit (FIT_PASSES at most), _hand_fit_wait the ticks spent settled before one.
+const FIT_PASSES := 3
+const FIT_SETTLE_TICKS := 4
+const FIT_TOLERANCE := 0.03
+var _hand_fit_gain : float = 1.0
+var _hand_fit_pass : int = FIT_PASSES
+var _hand_fit_wait : int = 0
+var _hand_fit_logged : float = 0.0
 var _dimmed : PickableHighlight = null
 ## _held_highlight's answer, and the object it is for.
 var _highlight : PickableHighlight = null
@@ -173,6 +270,10 @@ var _hand_default_basis : Basis = Basis.IDENTITY
 ## is. Width 0 means there is no such thing, and the object is held by its origin as before.
 var _hand_focus_local : Vector3 = Vector3.ZERO
 var _hand_focus_width : float = 0.0
+## A face held to FIT the view (a book): its height too (0 for a screen, which is held by its width alone), and the
+## object's stamp when it was fitted (desktop_hold_stamp): the hold is refitted when it moves, -1 for no such object.
+var _hand_focus_height : float = 0.0
+var _hand_face_stamp : int = -1
 ## How far the held thing reaches from that point (metres): how far the gaze may stray from it
 ## before the hand has to follow, so that any part of it can be looked at.
 var _hand_focus_radius : float = 0.0
@@ -210,7 +311,20 @@ func _ready() -> void:
 	_hand_pivot.name = "DesktopHand"
 	_hand_pivot.add_to_group("desktop_hand")
 	_hand_pivot._owner_pickup = weakref(self)
+	_hand_pivot._drop_method = &"_on_hand_dropped"
+	_hand_pivot._wants_self = true
 	add_child(_hand_pivot)
+
+	# The other of the two hands (see _pivots): idle until something is stowed.
+	var second := Node3D.new()
+	second.set_script(pivot_script)
+	second.name = "DesktopOffHand"
+	second.add_to_group("desktop_hand")
+	second._owner_pickup = weakref(self)
+	second._drop_method = &"_on_hand_dropped"
+	second._wants_self = true
+	add_child(second)
+	_pivots = [_hand_pivot, second]
 
 	# The other hand. Same shim and the same group — HeldHint reads "desktop_hand"
 	# to decide which platform's hints an object shows, and a companion held by
@@ -238,13 +352,31 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not mbe.pressed:
 					left_drag = false
 				if mbe.pressed:
-					if is_turning():
+					if _rmb_down and is_off_holding() and not is_turning():
+						# Right held with something stowed: the left drag turns the stowed object. On one of its
+						# controls a click (no travel) is still the control's: the pointer holds the press back.
+						_left_drag = 0.0
+						if _crosshair_on_control():
+							_off_left = true
+						else:
+							_off_turning = true
+						_start_peek()
+						get_viewport().set_input_as_handled()
+					elif is_turning():
 						# A click mid-turn is neither a drop nor a press on whatever the turn
 						# has brought under the crosshair.
 						get_viewport().set_input_as_handled()
 					elif CordGrab.instance != null and CordGrab.instance.desk_holding():
 						# A cord taken by its middle (CordGrab): the next click lets go.
 						CordGrab.instance.desk_release()
+						get_viewport().set_input_as_handled()
+					elif _held_object and _held_part(true) != null:
+						# A part seated in what is held (a cartridge): a click takes it out, a drag turns the holder.
+						_part_armed = _held_part(true)
+						_drop_armed = false
+						_ctl_armed = true
+						_left_drag = 0.0
+						left_drag = true
 						get_viewport().set_input_as_handled()
 					elif _held_object:
 						# The click drops what is held -- but on the way UP, so that a press
@@ -258,7 +390,14 @@ func _unhandled_input(event: InputEvent) -> void:
 						# Objects with desktop_shift_drop (mouse) do too — plain click is
 						# their own LEFT button while held.
 						if _crosshair_on_control():
+							# On one of its controls (or any): a click works it, but only once the button comes up
+							# without travel (the pointer defers the press); dragged, it turns the held object.
 							_drop_armed = false
+							if defers_press(_resolve_interaction_target(true)):
+								_ctl_armed = true
+								_left_drag = 0.0
+								left_drag = true
+								get_viewport().set_input_as_handled()
 							_log_click_kept()
 						elif mbe.shift_pressed and _has_desktop_action():
 							# The held object's own action, as VR's trigger calls it: the
@@ -274,6 +413,19 @@ func _unhandled_input(event: InputEvent) -> void:
 							get_viewport().set_input_as_handled()
 					else:
 						_try_grab(mbe.shift_pressed)
+				elif _off_turning or _off_left:
+					_off_turning = false
+					_off_left = false
+					get_viewport().set_input_as_handled()
+				elif _ctl_armed:
+					# Came up without a drag: the pointer gives the control its click, or the part comes out.
+					_ctl_armed = false
+					left_drag = false
+					var part := _part_armed
+					_part_armed = null
+					if is_instance_valid(part):
+						_take_part(part)
+						get_viewport().set_input_as_handled()
 				elif _action_armed:
 					_action_armed = false
 					if is_instance_valid(_held_object):
@@ -304,12 +456,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE:
 				_middle_held = mbe.pressed
 
+			MOUSE_BUTTON_RIGHT:
+				_on_right_button(mbe.pressed)
+
 			# Wheel DOWN brings the held object toward you, wheel UP sends it away. Pulled all
 			# the way in, one more notch down catches it into the hand; wheel UP lets it
 			# back out onto the ray.
 			MOUSE_BUTTON_WHEEL_UP:
 				if mbe.pressed and CordGrab.instance != null and CordGrab.instance.desk_holding():
 					CordGrab.instance.desk_scroll(1)
+					get_viewport().set_input_as_handled()
+				elif _peeking:
+					if mbe.pressed:
+						_peek_wheel(-1.0)
 					get_viewport().set_input_as_handled()
 				elif _held_object and not _is_fps_snap():
 					if _hand_hold:
@@ -322,6 +481,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if mbe.pressed and CordGrab.instance != null and CordGrab.instance.desk_holding():
 					CordGrab.instance.desk_scroll(-1)
 					get_viewport().set_input_as_handled()
+				elif _peeking:
+					if mbe.pressed:
+						_peek_wheel(1.0)
+					get_viewport().set_input_as_handled()
 				elif _held_object and not _is_fps_snap():
 					if _hand_hold:
 						# Scrolling in again, already in the hand, puts it back the way it was
@@ -333,6 +496,33 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						_grab_dist = clampf(_grab_dist - SCROLL_STEP, MIN_DIST, MAX_DIST)
 					get_viewport().set_input_as_handled()
+
+	elif event is InputEventMouseMotion and _rmb_down and is_off_holding():
+		# The button is down with something stowed: the view stays where it is and the stowed object follows the mouse,
+		# or, with the left button down too, turns.
+		if _off_left:
+			_left_drag += (event as InputEventMouseMotion).relative.length()
+			if _left_drag >= CLICK_DRAG_PX:
+				_off_left = false
+				_off_turning = true
+				_cancel_deferred_press()
+		if _off_turning:
+			_turn_off(event as InputEventMouseMotion)
+		elif not _off_left:
+			_move_peeked(event as InputEventMouseMotion)
+
+	elif event is InputEventMouseMotion and _ctl_armed and _held_object != null:
+		# Pressed on a control and dragged: a turn, not a press; the control never hears of it.
+		_left_drag += (event as InputEventMouseMotion).relative.length()
+		if _left_drag >= CLICK_DRAG_PX:
+			_ctl_armed = false
+			_part_armed = null
+			_cancel_deferred_press()
+			if not _is_fps_snap() and not _needs_shift_drop():
+				_left_turning = true
+				_turn_held(event as InputEventMouseMotion)
+		get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _pending_click != null:
 		# Travelled while held: the player is pulling it out, not pressing it.
@@ -406,9 +596,11 @@ func _turn_held(motion: InputEventMouseMotion) -> void:
 
 func _physics_process(delta: float) -> void:
 	_clear_stale_left()
+	right_drag = _rmb_down and is_off_holding()
 	_update_reticle_highlight()
 	_update_touch_hand()
 	_tick_hold(delta)
+	_tick_off(delta)
 
 	if not _held_object:
 		_throw_averager.clear()
@@ -423,10 +615,12 @@ func _physics_process(delta: float) -> void:
 	elif _is_fps_snap():
 		# Lock weapon to camera-local FPS slot — orientation tracks camera exactly
 		# so the barrel always points straight ahead.
-		_hand_pivot.global_transform = global_transform * FPS_SNAP_LOCAL
+		_hand_pivot.global_transform = global_transform * _fps_local(FPS_SNAP_LOCAL)
 		_sync_companion()
 	elif _hand_hold:
 		_hold_blend = minf(_hold_blend + delta * HAND_BLEND_RATE, 1.0)
+		_refit_face()
+		_measure_fit()
 		_follow_gaze(delta)
 		_hand_pivot.global_transform = _hand_pose(_hold_blend)
 		_release_companion()
@@ -524,11 +718,38 @@ func is_holding() -> bool:
 	return _held_object != null
 
 
+## True while something is stowed in the off hand.
+func is_off_holding() -> bool:
+	return _off != null and is_instance_valid(_off.object)
+
+
+## What the off hand keeps, or null.
+func off_held_object() -> XRToolsPickable:
+	return _off.object if is_off_holding() else null
+
+
+## True while `obj` is stowed in a desktop off hand.
+static func off_hand(obj: Node) -> bool:
+	return is_instance_valid(obj) and obj.get_meta(OFF_HAND_META, false) == true
+
+
+## The FPS-snap slots, mirrored for a left-handed player (x only).
+func _fps_local(slot: Transform3D) -> Transform3D:
+	if not AppPrefs.left_handed:
+		return slot
+	return Transform3D(slot.basis, Vector3(-slot.origin.x, slot.origin.y, slot.origin.z))
+
+
+## -1 = the left of the view (the off hand's side), +1 = the right with Options > Left-Handed.
+func _off_side() -> float:
+	return 1.0 if AppPrefs.left_handed else -1.0
+
+
 ## True while the held object is being turned (the middle drag, or the left one past
 ## CLICK_DRAG_PX). The pointer aims at nothing meanwhile: left live, a control the turn swung
 ## under the crosshair lit up and took the next click.
 func is_turning() -> bool:
-	return _held_object != null and not _is_fps_snap() and (_middle_held or _left_turning)
+	return _off_turning or (_held_object != null and not _is_fps_snap() and (_middle_held or _left_turning))
 
 
 ## True while the held object floats out on the ray rather than being caught in the hand. Its own
@@ -536,6 +757,79 @@ func is_turning() -> bool:
 ## met, and a click meant to drop it worked that switch. Caught, they are aimed at on purpose.
 func on_ray() -> bool:
 	return _held_object != null and not _is_fps_snap() and not _hand_hold
+
+
+## The pointer asks this on a left press that would work `t`: true holds that press back until the button comes up
+## (a click works the control, a drag turns the object). Only for a control on what the hands hold: the main hand's
+## object when its controls are aimable (aims_past_held false), or the stowed one while the right button is down.
+func defers_press(t: InteractionTarget) -> bool:
+	var vp := get_viewport() if is_inside_tree() else null
+	if (vp != null and vp.use_xr) or t == null or not t.is_valid():
+		return false
+	if _rmb_down and is_off_holding() and InteractionResolver.on_held(_off.object, t):
+		return true
+	return _held_object != null and not _is_fps_snap() and not _needs_shift_drop() and not aims_past_held() \
+		and InteractionResolver.on_held(_held_object, t)
+
+
+## What the crosshair is on when that is a PART seated in the held object (a cartridge in a console's slot, a disc in its
+## tray: a pickable held by a snap zone inside it), with the held object near enough for its parts to be aimed at
+## (aims_past_held false): the node to grab it by (the zone or the pickable), or null.
+func _held_part(refresh: bool) -> Node3D:
+	if _held_object == null or _is_fps_snap() or _needs_shift_drop() or aims_past_held() \
+			or not is_inside_tree() or get_viewport().use_xr:
+		return null
+	var t := _resolve_interaction_target(refresh)
+	if t == null or not t.is_valid() or not t.can_grab or not is_instance_valid(t.action_node):
+		return null
+	return t.action_node if part_of(_held_object, t.action_node) else null
+
+
+## True when `node` (a grab target, as the resolver hands it back) is something ATTACHED to `holder`, whatever holds it
+## there: a snap zone inside it holding something (a cartridge in its slot, a cable's plug in a Port, a pad in its
+## controller port, a cell in a CellSlot, a cover, an expansion unit), a pickable held by such a zone, or a pickable
+## that is a node under it (a disc seated in a MediaTray, a part that comes off). Not the holder itself.
+static func part_of(holder: Node3D, node: Node3D) -> bool:
+	if not is_instance_valid(holder) or not is_instance_valid(node) or node == holder:
+		return false
+	var zone := node as XRToolsSnapZone
+	if zone == null and node is XRToolsPickable and (node as XRToolsPickable).is_picked_up():
+		var by: Variant = (node as XRToolsPickable).get_picked_up_by()
+		if is_instance_valid(by):
+			zone = by as XRToolsSnapZone
+	if zone != null:
+		var seated := InteractionResolver.held_pickable(zone)
+		return seated != null and seated != holder and holder.is_ancestor_of(zone)
+	return node is XRToolsPickable and holder.is_ancestor_of(node)
+
+
+## A click on a part of the held object: the holder goes to the off hand and the part comes out into the main hand,
+## as two hands do it. With the off hand already full there is no hand for it, and nothing happens (said in the log).
+func _take_part(part: Node3D) -> void:
+	if is_off_holding():
+		print("[Desktop] %s: both hands are full, nothing takes the part out (empty the off hand first)" % _held_object.name)
+		return
+	if not _stowable():
+		return
+	var holder := _held_object
+	_tap_off_hand()
+	if _held_object != null or off_held_object() != holder:
+		return
+	_grab_target(part)
+	print("[Desktop] %s into the off hand, %s out of it into the main hand" % [holder.name,
+		str(_held_object.name) if _held_object else "nothing"])
+
+
+func _cancel_deferred_press() -> void:
+	if is_instance_valid(_desktop_pointer) and _desktop_pointer.has_method("cancel_deferred_press"):
+		_desktop_pointer.cancel_deferred_press()
+
+
+## True when the crosshair's ray must pass the held object's own controls by: it is out on the ray further than
+## NEAR_CONTROLS_DIST. Caught in the hand, or brought that close on the ray, the controls are aimed at on purpose
+## (the pointer's assist_held), so turning it to show a cartridge or a switch and clicking works THAT.
+func aims_past_held() -> bool:
+	return on_ray() and _grab_dist > NEAR_CONTROLS_DIST
 
 
 ## What the desktop hand is holding, or null.
@@ -647,7 +941,7 @@ func _click_action_node(target: Node3D) -> Node3D:
 ## corner immediately rather than snapping there next frame from wherever the
 ## cord had swung it.
 func _sync_companion() -> void:
-	_companion_pivot.global_transform = global_transform * FPS_SNAP_COMPANION_LOCAL
+	_companion_pivot.global_transform = global_transform * _fps_local(FPS_SNAP_COMPANION_LOCAL)
 
 	var want := _companion_wanted()
 	if want == _companion_object:
@@ -709,13 +1003,25 @@ func _catch() -> void:
 	_hand_yaw = gaze.y
 	_hand_focus_local = Vector3.ZERO
 	_hand_focus_width = 0.0
+	_hand_focus_height = 0.0
 	_hand_focus_radius = 0.0
+	_hand_face_stamp = -1
+	_hand_fit_gain = 1.0
+	_hand_fit_pass = FIT_PASSES
+	_hand_fit_wait = 0
 	# Held by its screen(s), found the way F11 finds them: a handheld, a DS's two, a VMU's LCD,
 	# a mod's -- anything with a picture surface, with nothing to implement for the hand.
 	var facing := screen_hold(_held_object, screens_of(_held_object))
+	if facing.is_empty() and _held_object.has_method("desktop_hold_face"):
+		# No screen, but a face to read: a book or a comic, shown whole and as near as the view allows.
+		facing = _held_object.call("desktop_hold_face")
+		if not facing.is_empty() and _held_object.has_method("desktop_hold_stamp"):
+			_hand_face_stamp = int(_held_object.call("desktop_hold_stamp"))
+			_hand_fit_pass = 0
 	if not facing.is_empty():
 		_hand_focus_local = facing["center"]
 		_hand_focus_width = float(facing["width"])
+		_hand_focus_height = float(facing.get("height", 0.0))
 		var seen_all := visual_bounds(_held_object)
 		for i in 8:
 			_hand_focus_radius = maxf(_hand_focus_radius,
@@ -741,6 +1047,122 @@ func _catch() -> void:
 		_hand_cam_basis = _hand_frame().inverse() * _hand_pivot.global_basis
 	_hand_default_basis = _hand_cam_basis
 	HeldHint.note_on(_held_object, &"hand_hold_desktop")
+
+
+## A caught book opened (or shut, or resized) in the hand: its face is a different size and in a different
+## place, so the hold is fitted again, eased from where it stands so nothing jumps.
+func _refit_face() -> void:
+	if _hand_face_stamp == -1 or not is_instance_valid(_held_object) \
+			or not _held_object.has_method("desktop_hold_stamp"):
+		return
+	var stamp := int(_held_object.call("desktop_hold_stamp"))
+	if stamp == _hand_face_stamp:
+		return
+	var facing: Dictionary = _held_object.call("desktop_hold_face")
+	_hand_face_stamp = stamp
+	_hand_fit_pass = 0
+	_hand_fit_wait = 0
+	if facing.is_empty():
+		return
+	var piv := _hand_pivot.global_transform
+	var held_point := piv * _hand_focus_local
+	_hand_focus_local = facing["center"]
+	_hand_focus_width = float(facing["width"])
+	_hand_focus_height = float(facing.get("height", 0.0))
+	_hand_focus_radius = 0.5 * Vector2(_hand_focus_width, _hand_focus_height).length()
+	_catch_from = Transform3D(piv.basis, held_point - piv.basis * _hand_focus_local)
+	_hold_blend = 0.0
+	print("[Desktop] %s changed shape in the hand: refitted to %.2f x %.2f m" % [
+		_held_object.name, _hand_focus_width, _hand_focus_height])
+
+
+## A fitted face, once settled and not turned by the player, is checked against the real camera: how much of
+## the view its four corners cover, and the distance is scaled to bring that to HAND_FIT_FRACTION. Logged, so a
+## book that is not filling the view can be read from the log.
+func _measure_fit() -> void:
+	if _hand_fit_pass >= FIT_PASSES:
+		_watch_fit()
+		return
+	if _hold_blend < 1.0 or not is_instance_valid(_held_object):
+		return
+	if not _hand_cam_basis.is_equal_approx(_hand_default_basis) or left_drag or _left_turning:
+		return
+	_hand_fit_wait += 1
+	if _hand_fit_wait < FIT_SETTLE_TICKS:
+		return
+	_hand_fit_wait = 0
+	var cam := get_viewport().get_camera_3d()
+	var seen_xy := _face_fill(cam)
+	if seen_xy.x < 0.0:
+		_hand_fit_pass = FIT_PASSES
+		return
+	var seen := maxf(seen_xy.x, seen_xy.y)
+	if seen < 0.01:
+		_hand_fit_pass = FIT_PASSES
+		return
+	_hand_fit_pass += 1
+	var off := seen / HAND_FIT_FRACTION
+	var drawn := visual_bounds(_held_object).size
+	print(("[Desktop] %s fit %d: fills %.0f%% x %.0f%% of the view (wanted %.0f%%), distance %.2f m, fov %.0f, gain %.2f; "
+		+ "face %.2f x %.2f m, drawn %.2f x %.2f m, node scale %s") % [
+		_held_object.name, _hand_fit_pass, seen_xy.x * 100.0, seen_xy.y * 100.0, HAND_FIT_FRACTION * 100.0,
+		-_hand_point().z, view_fov(cam), _hand_fit_gain, _hand_focus_width, _hand_focus_height, drawn.x, drawn.y,
+		str(_held_object.global_transform.basis.get_scale())])
+	_hand_fit_logged = seen
+	if absf(off - 1.0) <= FIT_TOLERANCE:
+		_hand_fit_pass = FIT_PASSES
+		return
+	_hand_fit_gain = clampf(_hand_fit_gain * off, 0.2, 5.0)
+	var piv := _hand_pivot.global_transform
+	_catch_from = Transform3D(piv.basis, piv.origin)
+	_hold_blend = 0.0
+
+
+## The share of the view a fitted face covers, as (x, y) of the width and the height: its four corners through the
+## camera. (-1, -1) when it cannot be told (no camera, a corner behind it).
+func _face_fill(cam: Camera3D) -> Vector2:
+	if cam == null or not is_instance_valid(_held_object):
+		return Vector2(-1.0, -1.0)
+	var half := Vector3(_hand_focus_width, _hand_focus_height, 0.0) * 0.5
+	var to_cam := Transform3D(cam.global_basis.orthonormalized(), cam.global_position).affine_inverse()
+	var tan_v := tan(deg_to_rad(clampf(view_fov(cam), 5.0, 170.0)) * 0.5)
+	var view := get_viewport().get_visible_rect().size
+	var tan_h := tan_v * view.x / maxf(view.y, 1.0)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var at: Vector3 = to_cam * (_held_object.global_transform * (_hand_focus_local + Vector3(sx * half.x, sy * half.y, 0.0)))
+			if at.z >= -0.01:
+				return Vector2(-1.0, -1.0)
+			var ndc := Vector2(at.x / (-at.z * tan_h), at.y / (-at.z * tan_v))
+			lo = Vector2(minf(lo.x, ndc.x), minf(lo.y, ndc.y))
+			hi = Vector2(maxf(hi.x, ndc.x), maxf(hi.y, ndc.y))
+	# ndc spans 2 across the view
+	return Vector2((hi.x - lo.x) * 0.5, (hi.y - lo.y) * 0.5)
+
+
+## Once fitted, the share is looked at twice a second and a change of more than 4 points is logged with where the
+## book is: a book that is fitted and then SHRINKS (reported 2026-12-12) is read from these lines.
+func _watch_fit() -> void:
+	if _hand_face_stamp == -1 or _hold_blend < 1.0 or not is_instance_valid(_held_object):
+		return
+	_hand_fit_wait += 1
+	if _hand_fit_wait < 30:
+		return
+	_hand_fit_wait = 0
+	var cam := get_viewport().get_camera_3d()
+	var fill := _face_fill(cam)
+	if fill.x < 0.0:
+		return
+	var seen := maxf(fill.x, fill.y)
+	if absf(seen - _hand_fit_logged) < 0.04:
+		return
+	_hand_fit_logged = seen
+	var to_obj := _held_object.global_transform * _hand_focus_local - global_position
+	print("[Desktop] %s fit drift: now fills %.0f%% x %.0f%%, %.2f m from the eye (the hold says %.2f), fov %.0f, gain %.2f, blend %.2f, hand_hold %s" % [
+		_held_object.name, fill.x * 100.0, fill.y * 100.0, to_obj.length(), -_hand_point().z, view_fov(cam),
+		_hand_fit_gain, _hold_blend, str(_hand_hold)])
 
 
 ## Put a caught object back as it was caught: orientation as first held, hand turned to where you
@@ -917,20 +1339,53 @@ static func focus_distance(width: float, vfov_degrees: float, aspect: float) -> 
 	return clampf(width / (HAND_SCREEN_FRACTION * view), HAND_FOCUS_MIN, HAND_FOCUS_MAX)
 
 
+## The vertical field of view the PICTURE is drawn with, which is what every distance here is worked out from.
+## The desktop camera is an XRCamera3D, and what it draws is the Field of View setting: its `fov` property is that
+## brought in by the Zoom option, and a book fitted by it (Zoom 2.15 -> 39 degrees) came out 2.15 times too far and
+## 40% of the view tall, where the picture is exactly 75 degrees (measured off a screenshot, 2026-12-13: a 25 cm
+## comic at 41 cm filled 40% of the height, tan 37.5 = 0.767). Any other camera is taken at its word.
+static func view_fov(cam: Camera3D) -> float:
+	if cam == null:
+		return 75.0
+	if cam is XRCamera3D:
+		return AppPrefs.desktop_fov
+	return cam.fov
+
+
+## How far ahead a face `width` x `height` must stand to fit a camera of this vertical field of view and aspect
+## with HAND_FIT_FRACTION of each side: the nearer of the two limits is whichever fills its side first. Kept
+## between HAND_FOCUS_MIN and HAND_FIT_MAX.
+static func fit_distance(width: float, height: float, vfov_degrees: float, aspect: float) -> float:
+	var view_h := 2.0 * tan(deg_to_rad(clampf(vfov_degrees, 5.0, 170.0)) * 0.5)
+	var view_w := view_h * maxf(aspect, 0.1)
+	var d := maxf(width / (HAND_FIT_FRACTION * view_w), height / (HAND_FIT_FRACTION * view_h))
+	return clampf(d, HAND_FOCUS_MIN, HAND_FIT_MAX)
+
+
 ## Where the held point sits, in the hand's frame: straight ahead at the crosshair for a handheld
 ## held by its screen, the usual spot below it for anything else.
 func _hand_point() -> Vector3:
+	var point := _point_for(_hand_focus_width, _hand_focus_radius, _hand_focus_height)
+	if _hand_focus_height > 0.0 and _hand_focus_width > 0.0:
+		point.z = clampf(point.z * _hand_fit_gain, -HAND_FIT_MAX, -HAND_FOCUS_MIN)
+	return point
+
+
+## _hand_point() for any held thing, by its screen width (0 = none) and its reach.
+func _point_for(focus_width: float, focus_radius: float, focus_height := 0.0) -> Vector3:
 	var size := get_viewport().get_visible_rect().size
 	var aspect := size.x / maxf(size.y, 1.0)
 	var cam := get_viewport().get_camera_3d()
-	var fov := cam.fov if cam != null else 75.0
-	if _hand_focus_width <= 0.0:
+	var fov := view_fov(cam)
+	if focus_width <= 0.0:
 		# A little below the line of sight: further for something big, nearer for something
 		# small, so either way it is in the view at a size you can see.
-		if _hand_focus_radius > HAND_ROOM_REACH:
-			return HAND_LOCAL * (_hand_focus_radius / HAND_ROOM_REACH)
-		return HAND_LOCAL * (object_distance(_hand_focus_radius * 2.0, fov, aspect) / -HAND_LOCAL.z)
-	return Vector3(0.0, 0.0, -focus_distance(_hand_focus_width, fov, aspect))
+		if focus_radius > HAND_ROOM_REACH:
+			return HAND_LOCAL * (focus_radius / HAND_ROOM_REACH)
+		return HAND_LOCAL * (object_distance(focus_radius * 2.0, fov, aspect) / -HAND_LOCAL.z)
+	if focus_height > 0.0:
+		return Vector3(0.0, 0.0, -fit_distance(focus_width, focus_height, fov, aspect))
+	return Vector3(0.0, 0.0, -focus_distance(focus_width, fov, aspect))
 
 
 ## Where the pivot is while the object is in the hand, `t` of the way from where it was caught.
@@ -952,6 +1407,15 @@ func _hand_pose(t: float) -> Transform3D:
 ## later plain mouse motion would turn the held object instead of the player, and MovementDesktopTurn
 ## would ignore the mouse for good. So it is also ended whenever the button is simply not down.
 func _clear_stale_left() -> void:
+	if _rmb_down and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_rmb_down = false
+		_peeking = false
+	if (_off_turning or _off_left) and not (_rmb_down and is_off_holding() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		_off_turning = false
+		_off_left = false
+	if _ctl_armed and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_ctl_armed = false
+		_part_armed = null
 	if not (left_drag or _drop_armed or _left_turning or _action_armed):
 		return
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1050,6 +1514,326 @@ func _drop() -> void:
 			Holster.stow(piece)
 
 
+## The right button: a TAP stows / swaps / takes back (the off hand), HOLDING it peeks. Only taken when it
+## does something: the held thing is one the hand may stow, or the off hand has something. Otherwise the
+## click goes on (a mouse or a drumstick in the hand read the right button themselves).
+func _on_right_button(pressed: bool) -> void:
+	if pressed:
+		if CordGrab.instance != null and CordGrab.instance.desk_holding():
+			return
+		if _rmb_down or not _off_hand_applies():
+			return
+		_rmb_down = true
+		_rmb_ms = Time.get_ticks_msec()
+		_peeking = false
+		right_drag = is_off_holding()
+		get_viewport().set_input_as_handled()
+	elif _rmb_down:
+		var was_peek := _peeking
+		_off_turning = false
+		_off_left = false
+		_rmb_down = false
+		_peeking = false
+		right_drag = false
+		get_viewport().set_input_as_handled()
+		if was_peek and _seat_on_release():
+			return
+		if was_peek:
+			print("[Desktop] off hand: peek over, %s back at the side" % _off_name())
+		else:
+			_tap_off_hand()
+
+
+## The peek ends with one of the two held things showing its seat on the other (a cartridge over the console's
+## slot, a plug over its port: the snap zone's preview): it is let go there and snaps in, instead of the stowed
+## object being pulled back to the side and the two coming apart. True when it seated something.
+func _seat_on_release() -> bool:
+	if is_instance_valid(_held_object) and RayFloorPreview.socket_engaged(_held_object):
+		print("[Desktop] off hand: peek over with %s on its seat, let go into it" % _held_object.name)
+		_drop()
+		return true
+	if is_off_holding() and RayFloorPreview.socket_engaged(_off.object):
+		print("[Desktop] off hand: peek over with the stowed %s on its seat, let go into it" % _off.object.name)
+		_off.object.propagate_call("desktop_off_hand", [false])
+		_clear_off(true)
+		return true
+	return false
+
+
+func _off_name() -> String:
+	return str(_off.object.name) if is_off_holding() else "-"
+
+
+func _off_hand_applies() -> bool:
+	if _held_object != null:
+		return _stowable()
+	return is_off_holding()
+
+
+## What the main hand holds may go to the off hand: not a thing aimed with the mouse (FPS-snap), nor one
+## whose plain click is its own (desktop_shift_drop), nor one held to look at.
+func _stowable() -> bool:
+	return is_instance_valid(_held_object) and not _inspect and not _middle_held and not _left_turning \
+		and _held_object.get("desktop_fps_snap") != true and not _needs_shift_drop()
+
+
+func _other_pivot(p: Node3D) -> Node3D:
+	return _pivots[1] if p == _pivots[0] else _pivots[0]
+
+
+## A tap: main -> off, off -> main, whichever of the two exist.
+func _tap_off_hand() -> void:
+	var incoming: OffSlot = _off if is_off_holding() else null
+	if incoming == null and _held_object == null:
+		return
+	if _held_object != null and not _stowable():
+		return
+	var old := _hand_pivot
+	var outgoing: OffSlot = null
+	if _held_object != null:
+		if _action_armed:
+			_action_armed = false
+			_held_object.action_release()
+		if not _hand_hold:
+			_catch()  # works out how it is held (its focus, its orientation in the hand)
+		outgoing = OffSlot.new()
+		outgoing.object = _held_object
+		outgoing.pivot = old
+		outgoing.cam_basis = _hand_cam_basis
+		outgoing.default_basis = _hand_default_basis
+		outgoing.focus_local = _hand_focus_local
+		outgoing.focus_width = _hand_focus_width
+		outgoing.focus_height = _hand_focus_height
+		outgoing.face_stamp = _hand_face_stamp
+		outgoing.fit_gain = _hand_fit_gain
+		outgoing.focus_radius = _hand_focus_radius
+		outgoing.grab_dist = _grab_dist
+		outgoing.catch_from = old.global_transform
+		outgoing.yaw = _hand_yaw
+		outgoing.pitch = _hand_pitch
+	_off = null
+	_peek_k = 0.0
+	_throw_averager.clear()
+	if is_instance_valid(_floor_preview):
+		_floor_preview.clear()
+	_middle_held = false
+	_drop_armed = false
+	_left_turning = false
+	left_drag = false
+	_hand_hold = false
+	_held_object = null
+	if incoming != null:
+		_restore_main(incoming)
+	else:
+		_hand_pivot = _other_pivot(old)
+	if outgoing != null:
+		_off = outgoing
+		_off.object.set_meta(OFF_HAND_META, true)
+		_off.object.propagate_call("desktop_off_hand", [true])
+		var hint := _off.object.get_node_or_null("HeldHint") as HeldHint
+		if hint != null:
+			hint.hide_now()
+	print("[Desktop] off hand: %s in the off hand (%s side), %s in the main hand" % [
+		_off_name() if outgoing != null else "nothing", "right" if _off_side() > 0.0 else "left",
+		str(_held_object.name) if _held_object != null else "nothing"])
+
+
+## Take what the off hand keeps into the main hand, caught: it glides there from where it is.
+func _restore_main(slot: OffSlot) -> void:
+	_held_object = slot.object
+	_hand_pivot = slot.pivot
+	_grab_dist = slot.grab_dist
+	_hand_hold = true
+	_hold_blend = 0.0
+	_catch_from = slot.pivot.global_transform
+	var gaze := global_basis.get_euler(EULER_ORDER_YXZ)
+	_hand_pitch = gaze.x
+	_hand_yaw = gaze.y
+	_hand_cam_basis = slot.cam_basis
+	_hand_default_basis = slot.default_basis
+	_hand_focus_local = slot.focus_local
+	_hand_focus_width = slot.focus_width
+	_hand_focus_height = slot.focus_height
+	_hand_face_stamp = slot.face_stamp
+	_hand_fit_gain = slot.fit_gain
+	_hand_fit_pass = 0 if slot.face_stamp != -1 else FIT_PASSES
+	_hand_fit_wait = 0
+	_hand_focus_radius = slot.focus_radius
+	_inspect = false
+	slot.object.remove_meta(OFF_HAND_META)
+	slot.object.propagate_call("desktop_off_hand", [false])
+
+
+## Forget the off hand's object: `let_go` also releases it (the room left, the player went to VR), else it
+## was already released from outside. Never unmutes: a released object has reset its own input.
+func _clear_off(let_go: bool) -> void:
+	if _off == null:
+		return
+	var slot := _off
+	_off = null
+	_hide_off_badge()
+	_peeking = false
+	_peek_k = 0.0
+	right_drag = false
+	if not is_instance_valid(slot.object):
+		return
+	slot.object.remove_meta(OFF_HAND_META)
+	if let_go and slot.object.is_picked_up() and slot.object.get_picked_up_by() == slot.pivot:
+		slot.object.let_go(slot.pivot, Vector3.ZERO, Vector3.ZERO)
+		slot.object.sleeping = false
+		print("[Desktop] off hand: %s let go" % slot.object.name)
+
+
+## The peek starts: the stowed object comes to the middle of the view, not moved by the mouse yet.
+func _start_peek() -> void:
+	if _peeking:
+		return
+	_peeking = true
+	_peek_off = Vector2.ZERO
+	_peek_dz = 0.0
+	print("[Desktop] off hand: peek, %s into the view" % _off_name())
+
+
+## The mouse, right button down: the STOWED object follows it across the view, as a cursor would (one pixel of
+## travel is one pixel of its picture, at its depth), anywhere in the view. Moving at once is a peek at once.
+func _move_peeked(motion: InputEventMouseMotion) -> void:
+	_start_peek()
+	var size := get_viewport().get_visible_rect().size
+	var cam := get_viewport().get_camera_3d()
+	var fov := view_fov(cam)
+	var z := absf(_point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z + _peek_dz)
+	var half_h := z * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5)
+	var per_px := 2.0 * half_h / maxf(size.y, 1.0)
+	_peek_off += Vector2(motion.relative.x, -motion.relative.y) * per_px
+	var half_w := half_h * size.x / maxf(size.y, 1.0)
+	_peek_off = Vector2(clampf(_peek_off.x, -half_w, half_w), clampf(_peek_off.y, -half_h, half_h))
+
+
+## The wheel while peeking: up sends the stowed object away, down brings it nearer (as on the ray).
+func _peek_wheel(dir: float) -> void:
+	var base := _point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z
+	var z := clampf(base + _peek_dz + dir * SCROLL_STEP, -1.5, -HAND_FOCUS_MIN)
+	_peek_dz = z - base
+
+
+## Left and right held: the stowed object is turned in its own frame, as the main hand's is turned when caught
+## (_turn_held): yaw and pitch, roll with Shift.
+func _turn_off(motion: InputEventMouseMotion) -> void:
+	_start_peek()
+	var d := motion.relative
+	if motion.shift_pressed:
+		_off.cam_basis = Basis(Vector3.FORWARD, -d.x * ROT_SENSITIVITY) * _off.cam_basis
+	else:
+		_off.cam_basis = Basis(Vector3.UP, d.x * ROT_SENSITIVITY) * _off.cam_basis
+	_off.cam_basis = (Basis(Vector3.RIGHT, d.y * ROT_SENSITIVITY) * _off.cam_basis).orthonormalized()
+
+
+## Keep the off hand's object where it belongs: at the side, or in the view while peeking.
+func _tick_off(delta: float) -> void:
+	if _off == null:
+		return
+	if not is_instance_valid(_off.object) or _off.object.is_queued_for_deletion():
+		_clear_off(false)
+		return
+	if get_viewport().use_xr:
+		_clear_off(true)
+		return
+	if _rmb_down and not _peeking and Time.get_ticks_msec() - _rmb_ms >= int(PEEK_HOLD_S * 1000.0):
+		_start_peek()
+		print("[Desktop] off hand: peek, %s into the view" % _off.object.name)
+	_peek_k = move_toward(_peek_k, 1.0 if _peeking else 0.0, delta * HAND_BLEND_RATE)
+	_off.blend = minf(_off.blend + delta * HAND_BLEND_RATE, 1.0)
+	var gaze := global_basis.get_euler(EULER_ORDER_YXZ)
+	var weight := 1.0 - exp(-HAND_FOLLOW_RATE * delta)
+	_off.yaw = follow_toward(_off.yaw, gaze.y, deg_to_rad(HAND_DEADZONE_YAW), weight)
+	_off.pitch = follow_toward(_off.pitch, gaze.x, deg_to_rad(HAND_DEADZONE_PITCH), weight)
+	_off.pivot.global_transform = _off_pose()
+	_place_off_badge()
+
+
+## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for,  centred
+## just above the object's top edge as seen (OFF_BADGE_GAP), drawn over everything at a fixed size on screen.
+func _place_off_badge() -> void:
+	if not is_off_holding() or not is_inside_tree() or get_viewport().use_xr:
+		_hide_off_badge()
+		return
+	if _off_badge == null:
+		var img := Image.new()
+		if img.load_svg_from_string(OFF_BADGE_SVG, 2.0) != OK:
+			return
+		img.generate_mipmaps()
+		_off_badge = Sprite3D.new()
+		_off_badge.name = "OffHandBadge"
+		_off_badge.texture = ImageTexture.create_from_image(img)
+		_off_badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_off_badge.no_depth_test = true
+		_off_badge.fixed_size = true
+		_off_badge.pixel_size = OFF_BADGE_PIXEL
+		_off_badge.render_priority = 3
+		_off_badge.modulate = OFF_BADGE_COLOR
+		_off_badge.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(_off_badge)
+	# The drawing is a LEFT hand (thumb on the right, palm on); a left-handed player's off hand is the right.
+	_off_badge.flip_h = AppPrefs.left_handed
+	if _off_badge_of != _off.object:
+		_off_badge_of = _off.object
+		_off_badge_box = visual_bounds(_off.object)
+	# Centred over the object as seen, just above its highest corner along the view's up.
+	var xf := _off.object.global_transform
+	var up := global_basis.y
+	var center := xf * _off_badge_box.get_center()
+	var top := 0.0
+	if _off_badge_box.has_volume():
+		for i in 8:
+			top = maxf(top, (xf * _off_badge_box.get_endpoint(i) - center).dot(up))
+	else:
+		top = maxf(_off.focus_radius, 0.04)
+	_off_badge.global_position = center + up * (top + OFF_BADGE_GAP)
+	_off_badge.visible = true
+
+
+func _hide_off_badge() -> void:
+	if _off_badge != null:
+		_off_badge.visible = false
+
+
+## Where the off hand's pivot is: the object's held point at the side of the view, or at the middle
+## of it as a caught object, by how far the peek has got. The side is picked to leave the object
+## whole in the view: its outer edge at 85% of the way to the view's edge, whatever its size.
+func _off_pose() -> Transform3D:
+	var frame := Basis.from_euler(Vector3(_off.pitch, _off.yaw, 0.0), EULER_ORDER_YXZ)
+	var target_basis := frame * _off.cam_basis
+	var k := ease_in_out(_off.blend)
+	var basis_now := _off.catch_from.basis.slerp(target_basis, k).orthonormalized()
+	var center := _point_for(_off.focus_width, _off.focus_radius, _off.focus_height) + Vector3(_peek_off.x, _peek_off.y, _peek_dz)
+	var lateral := _off_lateral(center.z, _off.focus_radius)
+	var side_point := Vector3(_off_side() * lateral, center.y + OFF_HAND_Y, center.z)
+	var to_point := global_position + frame * side_point.lerp(center, ease_in_out(_peek_k))
+	var from_point := _off.catch_from.origin + _off.catch_from.basis * _off.focus_local
+	var point_now := from_point.lerp(to_point, k)
+	return Transform3D(basis_now, point_now - basis_now * _off.focus_local)
+
+
+## How far to the side the off hand's object stands at depth `z`: OFF_HAND_X at least, and no more than
+## puts its far edge past 85% of the way to the edge of the view.
+func _off_lateral(z: float, radius: float) -> float:
+	var size := get_viewport().get_visible_rect().size
+	var cam := get_viewport().get_camera_3d()
+	var fov := view_fov(cam)
+	var half := absf(z) * tan(deg_to_rad(clampf(fov, 5.0, 170.0)) * 0.5) * size.x / maxf(size.y, 1.0)
+	return maxf(OFF_HAND_X * 0.5, minf(OFF_HAND_X + radius, half * 0.85 - radius))
+
+
+## Called by either hand pivot when its object has been released from the far end. Which hand it is
+## depends on the roles at this moment.
+func _on_hand_dropped(pivot: Node3D) -> void:
+	if _off != null and pivot == _off.pivot:
+		print("[Desktop] the off hand's %s was released from outside; the hand is empty" % _off.object.name)
+		_clear_off(false)
+		return
+	_on_pivot_drop_object()
+
+
 ## Called by DesktopHandPivot.drop_object() when pickable.gd notifies the
 ## grabber of a drop (e.g. from a snap zone or external pickable.drop() call).
 func _on_pivot_drop_object() -> void:
@@ -1125,7 +1909,10 @@ func _has_desktop_action() -> bool:
 func _update_reticle_highlight() -> void:
 	_dim_held_outline()
 	if get_viewport().use_xr or _held_object:
-		_set_hovered_target(null)
+		# A part seated in what is held (a cartridge) is lit as anything grabbable is: it is what a click takes.
+		var part := _held_part(false)
+		var t := _resolve_interaction_target(false) if part != null else null
+		_set_hovered_target(t.highlight_node if t != null and is_instance_valid(t.highlight_node) else part)
 		return
 
 	var interaction := _resolve_interaction_target(false)
@@ -1141,9 +1928,15 @@ func _update_reticle_highlight() -> void:
 func _dim_held_outline() -> void:
 	var want: PickableHighlight = null
 	if _held_object != null and not get_viewport().use_xr:
-		var t := _resolve_interaction_target(false)
-		if t != null and t.is_valid() and t.can_activate and is_instance_valid(t.pointer_event_target):
+		if _hand_hold and _hand_face_stamp != -1:
+			# A book or comic read in the hand fills the view: its outline is a frame round the page.
 			want = _held_highlight()
+		else:
+			var t := _resolve_interaction_target(false)
+			if t != null and t.is_valid() and t.can_activate and is_instance_valid(t.pointer_event_target):
+				want = _held_highlight()
+			elif _held_part(false) != null:
+				want = _held_highlight()
 	if want == _dimmed:
 		return
 	if is_instance_valid(_dimmed):
@@ -1186,6 +1979,8 @@ func _grab_target(target: Node3D, inspect := false) -> void:
 
 	if not pickable:
 		return
+	if is_off_holding() and pickable == _off.object:
+		return  # in the other hand: taken back with a right click, never grabbed twice
 	# Asked BEFORE the zone lets go, and only about the rules that do not depend on
 	# the zone holding it — can_pick_up() answers "already held" while it does. A
 	# refusal taken after the drop leaves the object released by the socket and

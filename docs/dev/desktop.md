@@ -238,6 +238,25 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   that offer the keyboard); TvFullscreen also steps aside for it (`f11_is_game`). A DOS game that needs F11
   is what the switch is for. `tv_fullscreen_tests console/` (the core's side caught by `core_key_sink`,
   RETROK_F11 292). A real core and a headset OWED.
+- **A book or comic caught into the hand is held by its FACE, to fit the view** (`desktop_hold_face`, a duck-typed hook
+  `_catch` asks when there is no screen; `PDFBook` implements it): in the middle of the view, as near as it can stand
+  with `HAND_FIT_FRACTION` (88%) of the width AND of the height to spare, so the whole spread shows with a border
+  (`fit_distance`: whichever of width / height fills first; no nearer than `HAND_FOCUS_MIN`, no further than
+  `HAND_FIT_MAX` 1.5 m), its front to the eye and its top edge up (`screen_hold_basis` on the face's normal +Z and up +Y --
+  a book stands upright in its own frame, spine at x = 0). The face is read off the SIZES, not the meshes: shut it is the
+  cover (right of the spine), open the whole spread, on the last page the back cover, so a page in flight does not move
+  the hold; `book_tests hold face/` holds the numbers to what the meshes draw. **Opened, shut or resized in the hand it is
+  refitted** (`desktop_hold_stamp` moves, `_refit_face`: eased from where the book is, the held point kept, so nothing
+  jumps). The same hook is open to any flat thing: return `{center, width, height, normal, up}` in the object's own space.
+  **The fit is MEASURED, not trusted** (`_measure_fit`): once the book has settled (and the player has not turned
+  it) the face's four corners are projected through the real camera and the distance is scaled by what they cover
+  against `HAND_FIT_FRACTION` (85%), up to `FIT_PASSES` times, logged as `[Desktop] <name> fit N: fills X% x Y% ...`,
+  so a book that is too small or too far is read from the log instead of guessed at (the field of view, a world
+  scale and the face's own size are all assumptions otherwise). **And it is held by its OUTER EDGES**
+  (`PDFBook.desktop_reading_grips`, which `_flop_grips` answers with for a book in a desktop hand): an open spread
+  has a grip at each side, a shut book at its cover's free edge, so `BookFlop` holds the pages out as a reader's two
+  hands do and they no longer hang from the gutter (`book_tests reading grips/`).
+  Owed: how it reads in a window (the proof is a photo), a book at a very different aspect, a Quest has none of this.
 - **Anything without a screen** is held a little below the line of sight: something small comes in
   until it fills `HAND_OBJECT_FRACTION` (40%) of the view's width, no nearer than 14 cm and no further
   than `HAND_LOCAL`'s 40 cm (`object_distance`; everything used to sit at 40 cm whatever its size), and
@@ -292,10 +311,12 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   ignores the mouse meanwhile -- without it the camera turned with the object (it asks the same way about
   the middle button). Objects whose plain click is their own (`desktop_shift_drop`, the light gun) are left
   out. `hold_probe --leftdrag`; note a synthetic motion event's `relative` is scaled by 0.1 in a probe, send 80.
-- **Turning a held object switches the pointer off** (`DesktopPickup.is_turning()`: held, not FPS-snap,
-  middle down or `_left_turning`; `function_desktop_pointer.resolve_interaction_target` returns none).
-  Left live, the turn swept the object's own controls under the crosshair, each lit up as it passed, and
-  a left click mid-turn went to whichever one the angle left there (2026-10-25). A
+- **Turning a held object lights, never presses** (`DesktopPickup.is_turning()`: held, not FPS-snap, middle
+  down, `_left_turning` or `_off_turning`). The pointer keeps resolving during the turn, so the controls and
+  parts the turn sweeps under the crosshair light as they pass and the player sees what is interactable;
+  `function_desktop_pointer._button_pressed` refuses any press while `is_turning()`. (Once the pointer was
+  switched off for the turn instead, because a left click mid-turn went to whichever control the angle left
+  there, 2026-10-25; the press guard closes that without hiding the hover.) A
   left press during a middle turn is swallowed: neither a drop nor a press. Nothing held, the pointer
   is untouched. `desktop_hold_tests turning/`.
 - **Held out on the ray, the object's own controls are out of reach** (`DesktopPickup.on_ray()`: held,
@@ -303,6 +324,19 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   `assist_held`). Not only a turn: whatever angle it hung at decided which switch the crosshair met, and
   the click meant to drop it worked that switch instead (2026-10-25). Catch it into the hand (scroll in)
   to work its switches; anything else in the room still answers the pointer. `desktop_hold_tests ray/`.
+  **Near the eye it is aimed at again**: the pointer asks `DesktopPickup.aims_past_held()` (on the ray AND further
+  than `NEAR_CONTROLS_DIST`, 0.35 m), so an object scrolled close on the ray, turned to show its cartridge or its power
+  / volume switch, works THAT part on a click, as when caught. Further out a click still only puts it down.
+  **A press on one of those controls waits for the button to come up** (`DesktopPickup.defers_press`, the pointer's
+  deferred press): released without travel it is the control's click; dragged past `CLICK_DRAG_PX` it turns the held
+  object (`cancel_deferred_press`) and the control is never pressed, so a cartridge or switch under the crosshair can
+  always be turned away from. The same for the stowed object's controls while the right button is down. Controls
+  elsewhere in the room are pressed at once, as before (a slider on a panel still drags).
+  **Anything ATTACHED to it** (`DesktopPickup.part_of`: whatever a snap zone inside the held object holds -- a cartridge,
+  a cable's plug in a `Port`, a pad in its port, a cell in a `CellSlot`, a cover, an expansion unit -- or a pickable
+  that is a node under it, as a disc seated in a `MediaTray`) is lit as anything grabbable is, and a click on it (no drag) puts the holder in the
+  off hand and takes the part out into the main hand (`_take_part`); with the off hand full nothing happens and the
+  log says so. Before, the part was not a control, so the click dropped the whole console.
 - **A control under the crosshair is the only thing lit**: `PickableHighlight.set_suppressed`, driven by
   `_dim_held_outline`, turns the held object's yellow outline OFF while the pointer is on one of its
   controls. Left on, the console's outline read as the thing aimed at and the switch's own green ring
@@ -317,6 +351,54 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   false then, and testing it lost the inspected light gun / Wii Remote / TV remote their drop. Before this (2026-10-27) Shift+click dropped everything; nothing shipped wired
   `action()` then, so only objects that use it (a mod prop such as `xenu.robotgamer`) noticed.
   `desktop_hold_tests action/`.
+- **The off hand (right click, 2026-12-08)**: a TAP stows what the main hand holds to the side of the view (left,
+  right with Options > Left-Handed, `AppPrefs.left_handed`) and frees the main hand to take something else; with
+  something stowed a tap SWAPS, and with an empty main hand it takes the stowed thing back (caught). HOLDING the
+  button past `PEEK_HOLD_S` (0.25 s) PEEKS: the stowed thing glides to the middle of the view as a caught object
+  (so a stylus in the main hand can touch its screen; the main hand's object does not move by itself) and goes back to
+  the side on release, swapping nothing. Where it stands is `_off_pose`: its held point at `OFF_HAND_X` to the
+  side, **pulled in so its far edge is at 85% of the way to the view's edge** (`_off_lateral`), never more than the
+  view allows; it follows the gaze with the hand's own dead zone.
+  - **While the right button is down the mouse MOVES THE STOWED OBJECT wherever you want in the view, never the main hand's**
+    (`_move_peeked`: one pixel of travel is one pixel of its picture at its depth, out to the very edge of the view; moving
+    at once is a peek at once, no 0.25 s wait) and the wheel moves it nearer / further (`_peek_wheel`: up away, down
+    nearer; it replaces the scroll that would catch / release the main object). The view stands still for as long as the
+    button is down with something stowed (`DesktopPickup.right_drag`, read by `movement_desktop_turn.gd` as `left_drag`
+    is), whatever the main hand holds. **The left button works the stowed thing's controls as it does any object's**: open
+    and close a case (its lid), click the disc inside it to take it into the free main hand, drop a disc held in the main
+    hand onto it. **Left held as well, not on a control, the mouse TURNS the stowed object** (`_off_turning`,
+    `_turn_off`: yaw / pitch, roll with Shift, in its own frame as a caught object is turned) and it stays where it is;
+    the pointer aims at nothing meanwhile (`is_turning`), the main hand's object neither turns nor drops, and the left
+    release ends the turn. **Released with one of the two on its seat on the other** (a cartridge over the stowed
+    console's slot, a plug over its port, or the stowed thing over the main one's: the snap zone's preview is showing,
+    `RayFloorPreview.socket_engaged`), the right button's release LETS GO of that one and it snaps in
+    (`_seat_on_release`), rather than the stowed object going back to the side and pulling them apart. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
+    next peek. This went round three times (the mouse moving the stowed object, then the main hand's, then the stowed
+    object again, 2026-12-10): the player's aim is a case held still in view with the other hand free to work it.
+    Whether a disc then goes IN the case is the snap zones' business, not this script's (OWED: tried with a real disc and case).
+  - **Nothing is ever re-picked.** `_hand_pivot` is whichever of the two `DesktopHandPivot`s holds the MAIN object (or
+    is idle); stowing and swapping change WHICH pivot that is, so each object keeps its pivot and no `grabbed` /
+    `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release
+    with itself (`_wants_self`, `_on_hand_dropped`), so an object let go from outside (a snap zone) empties the right hand.
+  - **The stowed object wears a badge**: a yellow outline hand (`OFF_BADGE_SVG`, drawn as the InputPrompts glyphs are and
+    tinted with the ray's yellow; a left hand, mirrored with Left-Handed) centred just above its top edge as seen
+    (its mesh bounds against the view's up, `OFF_BADGE_GAP` over it), drawn over everything at a fixed screen size (`_place_off_badge`). Gone when the off hand is empty.
+  - What the off hand keeps about its object is an `OffSlot` (focus, orientation in the hand, pose to glide from).
+    `is_holding()` stays the MAIN hand only, so spawn-into-hand goes to the free hand; `is_off_holding()` /
+    `off_held_object()` / `DesktopPickup.off_hand(obj)` (meta `desktop_off_hand`) say what is stowed. A stowed object
+    cannot be grabbed again (`_grab_target`).
+  - **A stowed handheld or pad gets no keys**: `propagate_call("desktop_off_hand", [on])` reaches the input scripts
+    (`handheld_input`, `retro_controller`, `vmu_input`), which clear `_desktop_held` and set it again on the way back
+    (`_off_muted`, reset on a drop). Anything new that reads `_desktop_held` must do the same.
+  - **Not taken** when the main hand holds an FPS-snap object (the light gun, a Wii Remote: aimed, not stowed) or a
+    `desktop_shift_drop` one (a mouse, a drumstick: the right click is theirs), or one held to inspect; the click then
+    goes on. With both hands empty it goes on too.
+  - **Left-handed** also mirrors the FPS-snap slots (`_fps_local`: the light gun / Wii Remote lower LEFT, the Nunchuk's
+    companion lower right).
+  - The stowed object's controls get no pointer help (`assist_held` is for the MAIN object); while peeking they are
+    aimed at like any object's. Gamepad binding is OWED (the hint row `off_hand_desktop` shows the mouse glyph);
+    netplay of the stowed object and the feel in use are OWED. `desktop_hold_tests offhand/`,
+    `DevTools/room/hold_probe --offhand [--lefty]` (windowed, stills).
 - `Tests/desktop_hold_tests` is the pure part; `DevTools/room/hold_probe --scenario` (windowed) is the
   catch -> tip -> aim -> press -> release -> look away -> click run, with the printed truth.
 

@@ -875,6 +875,36 @@ func page_size() -> Vector2:
 	return Vector2(_book_width, book_height)
 
 
+## What the desktop hand shows when this book is caught (DesktopPickup._catch): the face a reader sees, in the
+## book's own space, as {center, width, height, normal, up}. The book stands upright in its own frame (the front
+## cover faces +Z, the top edge +Y, the spine at x = 0), so the face is the cover alone while it is shut (the
+## block lies to the right of the spine), the whole spread open, and the back cover on the last page.
+## {} before it has loaded. Read off the sizes, not the meshes: a page in flight must not move the hold.
+func desktop_hold_face() -> Dictionary:
+	if _page_count == 0 or _book_width <= 0.0:
+		return {}
+	var spine := _spine_width()
+	var stack_x := _book_width * 0.5 + spine * 0.5
+	var centre_x := 0.0
+	var width := 2.0 * _book_width + spine
+	match _state:
+		BookState.CLOSED:
+			centre_x = stack_x
+			width = _book_width
+		BookState.LAST_PAGE:
+			centre_x = -stack_x
+			width = _book_width
+	return {"center": Vector3(centre_x, 0.0, 0.0), "width": width, "height": book_height,
+		"normal": Vector3.BACK, "up": Vector3.UP}
+
+
+## Changes whenever desktop_hold_face() would: the state (shut / open / last page) and the size. The hand asks
+## every tick, so it is cheap, and refits the hold when this moves (a book opened in the hand fills the view).
+func desktop_hold_stamp() -> int:
+	var dims := int(roundf(_book_width * 1000.0)) * 1000 + int(roundf(book_height * 1000.0))
+	return hash([int(_state), int(roundf(size_scale * 1000.0)), _page_count > 0, dims])
+
+
 ## The spine's width, scaled with the book like everything else on it.
 func _spine_width() -> float:
 	return SPINE_WIDTH * size_scale
@@ -3478,6 +3508,9 @@ func pick_up(by: Node3D) -> void:
 ## such hand.
 func _flop_grips() -> Array[Vector3]:
 	var grips: Array[Vector3] = [Vector3.ZERO, Vector3.INF]
+	var desktop := desktop_reading_grips()
+	if not desktop.is_empty():
+		return desktop
 	if _grab_driver == null:
 		return grips
 	if is_instance_valid(_grab_driver.primary):
@@ -3485,6 +3518,27 @@ func _flop_grips() -> Array[Vector3]:
 	if is_instance_valid(_grab_driver.secondary):
 		grips[1] = _grab_driver.secondary.transform.origin
 	return grips
+
+
+## A book caught into the desktop hand is read the way a person reads one: held by its OUTER edges, one on each
+## side of an open spread (the cover's free edge when it is shut), so the pages are held out flat instead of
+## hanging from the middle. {} for any other hold, which keeps the grab point's own grips.
+func desktop_reading_grips() -> Array[Vector3]:
+	var none: Array[Vector3] = []
+	var by := get_picked_up_by() if is_picked_up() else null
+	if by == null or not by.is_in_group("desktop_hand") or _page_count == 0 or _book_width <= 0.0:
+		return none
+	var reach := _book_width * 0.8
+	var out: Array[Vector3] = []
+	match _state:
+		BookState.CLOSED:
+			out = [Vector3(reach, 0.0, 0.0), Vector3.INF]
+		BookState.LAST_PAGE:
+			out = [Vector3(-reach, 0.0, 0.0), Vector3.INF]
+		_:
+			var x := _spine_width() * 0.5 + reach
+			out = [Vector3(-x, 0.0, 0.0), Vector3(x, 0.0, 0.0)]
+	return out
 
 
 ## A hand is what makes a book hang. A snap zone holds it too, but a book filed

@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _test_right_to_left_half_pages()
 	await _test_hardback_cover_turns_on_its_hinge()
 	await _test_a_finger_on_a_page_has_no_laser()
+	await _test_desktop_hold_face()
 
 	_finish()
 
@@ -768,3 +769,64 @@ func _remove_tree(path: String) -> void:
 		dir.remove(file)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+
+
+## What the desktop hand shows of a caught book (desktop_hold_face) is what the meshes draw: the cover's
+## box while it is shut (right of the spine), the whole spread open, the back cover on the last page; its
+## front faces +Z with the top edge +Y, and the stamp moves with the state so the hand refits.
+func _test_desktop_hold_face() -> void:
+	_write_cbz(CBZ_PATH, 6)
+	var cbz := ProjectSettings.globalize_path(CBZ_PATH)
+	var book := _spawn_book(cbz)
+	await _settle()
+	await _drain_renders(book)
+	var stamps: Array[int] = []
+	for state: int in [PDFBook.BookState.CLOSED, PDFBook.BookState.OPEN, PDFBook.BookState.LAST_PAGE]:
+		book.set_page(state, 0 if state != PDFBook.BookState.LAST_PAGE else 4)
+		await _settle()
+		var face := book.desktop_hold_face()
+		var seen := DesktopPickup.visual_bounds(book)
+		var name: String = ["shut", "open", "last page"][state]
+		_ok(not face.is_empty() and face["normal"] == Vector3.BACK and face["up"] == Vector3.UP,
+			"hold face/%s: the face is +Z with the top edge +Y" % name)
+		var centre: Vector3 = face["center"]
+		_ok(absf(float(face["height"]) - seen.size.y) < 0.02 and absf(seen.get_center().y - centre.y) < 0.02,
+			"hold face/%s: as tall as it is drawn" % name, "%.3f / %.3f" % [float(face["height"]), seen.size.y])
+		_ok(absf(float(face["width"]) - seen.size.x) < 0.02 and absf(seen.get_center().x - centre.x) < 0.02,
+			"hold face/%s: as wide as it is drawn, and centred where it is" % name,
+			"w %.3f / %.3f, x %.3f / %.3f" % [float(face["width"]), seen.size.x, centre.x, seen.get_center().x])
+		stamps.append(book.desktop_hold_stamp())
+	_ok(stamps[0] != stamps[1] and stamps[1] != stamps[2] and stamps[0] != stamps[2],
+		"hold face/the stamp tells shut, open and last page apart", str(stamps))
+	var stamp_before := book.desktop_hold_stamp()
+	book._book_width += 0.02
+	_ok(book.desktop_hold_stamp() != stamp_before, "hold face/the stamp moves with the page size, not only the state")
+	book._book_width -= 0.02
+	# Read the way a person reads: held by the OUTER edges, not hung from the middle.
+	_ok(book.desktop_reading_grips().is_empty(), "reading grips/a book nobody holds has none")
+	var pivot := Node3D.new()
+	pivot.set_script(load("res://Scripts/Desktop/desktop_hand_pivot.gd"))
+	pivot.add_to_group("desktop_hand")
+	add_child(pivot)
+	book.set_page(PDFBook.BookState.OPEN, 2)
+	await _settle()
+	book.pick_up(pivot)
+	var grips := book.desktop_reading_grips()
+	var reach := book._book_width * 0.8
+	_ok(grips.size() == 2 and grips[0].x < -reach and grips[1].x > reach,
+		"reading grips/an open book is held by both outer edges", str(grips))
+	_ok(book._flop_grips()[0].x < -reach and book._flop_grips()[1].x > reach,
+		"reading grips/the flop is told so", str(book._flop_grips()))
+	book.set_page(PDFBook.BookState.CLOSED, 0)
+	await _settle()
+	grips = book.desktop_reading_grips()
+	_ok(grips.size() == 2 and grips[0].x > reach and not grips[1].is_finite(),
+		"reading grips/a shut book is held by its cover's free edge", str(grips))
+	book.let_go(pivot, Vector3.ZERO, Vector3.ZERO)
+	await get_tree().process_frame
+	_ok(book.desktop_reading_grips().is_empty(), "reading grips/let go, none again")
+	pivot.queue_free()
+	book.queue_free()
+	_remove_tree("user://pdf_cache/" + cbz.md5_text())
+	DirAccess.remove_absolute(cbz)
+	await get_tree().process_frame
