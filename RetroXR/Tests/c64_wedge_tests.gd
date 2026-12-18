@@ -9,7 +9,7 @@
 ## keys/     66 key zones, each its own RETROK code; a key sends nothing to a machine
 ##           that is off, its down and up to one that is on; every key's cap goes 4 mm
 ##           down the plate's normal and back, whoever pressed it; SHIFT LOCK latches,
-##           and power off lets it go; builtin_keyboard.
+##           and power off lets it go; has_keyboard.
 ## system/   a RetroSystem spawned as a c64 wears it: the port takes a cartridge and
 ##           refuses a tape and a disk, a cartridge seats label up going in along +Z,
 ##           the Datasette's and the 1541's sockets are on their anchors facing out of
@@ -158,7 +158,7 @@ func _keys() -> void:
 		if cap != null:
 			caps[cap] = true
 	_eq(caps.size(), 66, "keys/each key a cap node of its own")
-	_ok(model.builtin_keyboard(), "keys/the computer is its own keyboard (builtin_keyboard)")
+	_ok(model.has_keyboard(), "keys/the computer is its own keyboard (has_keyboard)")
 
 	# Off: nothing reaches the core, and the cap stays up.
 	var a := codes[RK_A] as VRButton

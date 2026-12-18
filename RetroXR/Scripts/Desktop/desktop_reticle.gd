@@ -39,9 +39,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# Also while a held device has the keyboard (F3 / Scroll Lock, "controller mode"): the
-	# player is playing it, and the crosshair would sit in front of its screen. Not for a capture that
-	# keeps it (the Pico's: its keys play while the pen still points).
-	var want := not get_viewport().use_xr and not ScrollLockCapture.any_active_hiding_reticle()
+	# player is playing it, and the crosshair would sit in front of its screen.
+	# A PC holding the keyboard and mouse hides it too -- but shows it while the exit ring fills round it.
+	var capturing := ScrollLockCapture.any_active_hiding_reticle() or KeyboardCapture.any_on()
+	var want := not get_viewport().use_xr and (not capturing or KeyboardCapture.exit_progress() > 0.0)
 	if want != visible:
 		visible = want
 

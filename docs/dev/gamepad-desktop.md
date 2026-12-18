@@ -115,7 +115,7 @@ of the sticks are not, and stay OWED a real pad.
 **Status: BUILT, tested with synthetic events only (`Tests/keyboard_binding_tests`); no Bluetooth or USB
 keyboard has been paired to a Quest with this work.** The keyboard's answer to a controller's "Physical
 controller" row. In a headset, a home computer's (SystemInfo `computer`) or a keyed console's
-(`RetroSystemModel.builtin_keyboard()`) machine menu has **Controllers > Physical Keyboard** (None /
+(`RetroSystemModel.has_keyboard()`) machine menu has **Controllers > Physical Keyboard** (None /
 Keyboard), a `VRDropdown` built like the handheld's "Physical Controller" row and placed above the port
 rows; a `RetroKeyboard`'s own object menu has the row "Physical keyboard", as a pad's has "Physical
 controller". Choosing Keyboard binds the real keyboard there: every key the machine knows types on it and

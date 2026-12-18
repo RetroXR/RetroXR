@@ -34,7 +34,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var model := sys.get_model()
 	print("[wkr] model %s, builtin keyboard %s" % [model.name if model else "none",
-		str(model.builtin_keyboard()) if model else "-"])
+		str(model.has_keyboard()) if model else "-"])
 	_check(PhysicalKeyboard.offered_for(sys), "the %s offers Physical Keyboard" % sid)
 	var sv := SubViewport.new()
 	sv.size = Vector2i(550, 500)

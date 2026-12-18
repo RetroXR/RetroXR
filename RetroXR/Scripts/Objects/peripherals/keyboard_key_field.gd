@@ -22,6 +22,12 @@ extends Area3D
 
 var _board: Node3D = null
 var _pressed := false
+var _captured := false
+
+
+func set_captured(on: bool) -> void:
+	_captured = on
+	_pressed = false
 
 
 ## Called by RetroKeyboard._build_keys once the grid extents are known.
@@ -56,7 +62,7 @@ func accepts_pointer_at(at: Vector3) -> bool:
 
 
 func pointer_event(event: XRToolsPointerEvent) -> void:
-	if not is_instance_valid(_board):
+	if _captured or not is_instance_valid(_board):
 		return
 	match event.event_type:
 		XRToolsPointerEvent.Type.ENTERED:

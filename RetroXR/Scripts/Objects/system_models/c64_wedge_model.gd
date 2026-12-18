@@ -328,7 +328,7 @@ func prints_own_name() -> bool:
 
 ## The computer is its own keyboard: the game offers to bind a physical keyboard to
 ## it (System Settings, Controllers), as it does a pad to a virtual pad.
-func builtin_keyboard() -> bool:
+func has_keyboard() -> bool:
 	return true
 
 

@@ -154,7 +154,7 @@ func amiga_machine() -> String:
 
 
 ## Its keyboard is its own object on a lead; a physical keyboard is offered for binding
-## all the same (the wedge's builtin_keyboard), as for any computer of the game's.
+## all the same (the wedge's has_keyboard), as for any computer of the game's.
 func _build_keyboard() -> void:
 	pass
 

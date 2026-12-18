@@ -1361,7 +1361,7 @@ your model presses itself, a menu's tapped keys. Override the hook and move the
 matching key; it only animates (the key is already on its way to the core):
 
 ```gdscript
-func builtin_keyboard() -> bool:   # offers Controllers > Physical Keyboard in a headset
+func has_keyboard() -> bool:   # offers Controllers > Physical Keyboard in a headset
 	return true
 
 func on_core_key(retrok: int, down: bool) -> void:   # libretro RETROK_* code
@@ -1376,7 +1376,7 @@ your `on_core_key` hears it too, so animate there, in one place. Never call
 `_core_key` from inside `on_core_key` (it would reach the core twice; the host
 does not call the hook again, so it cannot loop). Only state changes arrive, and
 every press gets its release (unbind, power off, focus loss, despawn). A
-SystemInfo `computer` system offers the keyboard row whatever `builtin_keyboard`
+SystemInfo `computer` system offers the keyboard row whatever `has_keyboard`
 says; a model that has keys forces lockstep netplay. In netplay the hook fires on
 the machine of the peer who typed, not on the others.
 

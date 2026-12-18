@@ -65,6 +65,11 @@ func is_bound() -> bool:
 	return true
 
 
+## A keyboard object (KeyboardCapture.has_keyboard), though VR-only: the capture is a desktop verb.
+func has_keyboard() -> bool:
+	return true
+
+
 func on_going_idle() -> void:
 	_release_all()
 

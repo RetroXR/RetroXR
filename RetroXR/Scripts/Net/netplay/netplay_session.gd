@@ -453,7 +453,7 @@ func _requires_lockstep_input() -> bool:
 				return true
 			# Keys ride the lockstep event tail, never the native live slot: a machine the
 			# player's real keyboard is bound to, or one with keys of its own, cannot roll back.
-			if model != null and model.has_method("builtin_keyboard") and model.builtin_keyboard():
+			if model != null and model.has_method("has_keyboard") and model.has_keyboard():
 				return true
 		if PhysicalKeyboard.bound_to(machine):
 			return true
