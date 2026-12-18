@@ -38,8 +38,8 @@
 ##                  the brick was plugged in, usually by a power strip's switch); the
 ##                  game's POWER button is the POWER lamp's window, pressed 0.5 in;
 ##   the lamps      POWER (the core running) and DRIVE (lit while DF0:'s motor runs, from
-##                  PUAE's LED interface) on the deck right of the function keys, their
-##                  lit color not photographed: red, a guess.
+##                  PUAE's LED interface) on the deck right of the function keys: POWER
+##                  red, DRIVE green, as an early A500's (later boards: green and amber).
 ##
 ## Which port is which to PUAE (joypad_libretro_port): libretro port 0 is the Amiga's
 ## port 2 (the joystick port) and port 1 its port 1 (the mouse port), so CONTROL PORT 1
@@ -88,6 +88,8 @@ const RCA_RED := Color8(112, 28, 26)
 const PORT_METAL := Color8(176, 176, 170)
 const FOOT := Color8(176, 170, 152)
 const LAMP := Color8(106, 106, 98)
+## The DRIVE lamp lit: green, an early A500's (red POWER, green DRIVE; later boards green POWER, amber DRIVE: Retro Isle, the Big Book of Amiga Hardware).
+const DRIVE_LED_COLOR := Color(0.1, 1.0, 0.15)
 const INK := Color(0.25, 0.24, 0.22)
 
 const A500_PRESS_DIR := Vector3(0.0, -0.98317, -0.18268)
@@ -665,7 +667,7 @@ func build_drive_lamp(proud: float) -> MeshInstance3D:
 	var drive_at := Vector3(211.3, deck_y(133.4), FRONT_Z / MM - 133.4) * MM
 	drive.transform = Transform3D(tilt, drive_at + tilt * Vector3(0.0, proud, 0.0))
 	drive_light_led = PUAE_LED_DF0
-	prep_drive_light(drive, LED_COLOR, led_lit)
+	prep_drive_light(drive, DRIVE_LED_COLOR, led_lit)
 	return drive
 
 

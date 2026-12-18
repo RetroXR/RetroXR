@@ -75,6 +75,8 @@ const ROCKER := Color8(200, 200, 195)
 ## The rocker turns this far either side of flat (the model's README: 12 degrees in all).
 const A1000_ROCKER_THROW_DEG := 6.0
 const PORT_BLACK := Color8(22, 22, 22)
+## The DRIVE lamp lit: green, as the early A500's: no source found for the A1000's own (2026-12-17).
+const DRIVE_LED_COLOR := Color(0.1, 1.0, 0.15)
 const PORT_METAL := Color8(176, 176, 170)
 const RCA_RED := Color8(150, 30, 28)
 const RCA_WHITE := Color8(225, 225, 220)
@@ -422,7 +424,7 @@ func build_drive_lamp(proud: float) -> MeshInstance3D:
 	add_child(drive)
 	drive.position = Vector3(206.65, 52.6, 165.2 + proud * 1000.0) * MM
 	drive_light_led = PUAE_LED_DF0
-	prep_drive_light(drive, LED_COLOR, led_lit)
+	prep_drive_light(drive, DRIVE_LED_COLOR, led_lit)
 	return drive
 
 
