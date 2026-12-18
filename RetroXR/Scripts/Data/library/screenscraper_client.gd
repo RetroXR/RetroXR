@@ -93,6 +93,9 @@ const MEDIA_EXTS := {
 }
 var _user_info_http: HTTPRequest = null
 var _media_downloads: Dictionary = {}  # media_type -> HTTPRequest
+## The medium a label download must picture ("disc", "floppy", "" = any) and the label URLs left to try.
+var _label_expect := ""
+var _label_alts: Array = []
 
 
 func _ready() -> void:
@@ -718,7 +721,32 @@ func _extract_media_urls(medias, rom_region_codes: Array = [], disc_num: int = 0
 		var regions_available := str(cands.map(func(c: Dictionary) -> String: return c.get("region", "")))
 		print("[ScreenscraperClient] Media[%s] regions=%s → picked region=%s" % [key, regions_available, picked_region])
 
+	# The labels after the picked one, best first: ScreenScraper does not say which medium a label is of, and a game
+	# released on floppy and on CD (a DOS or Amiga game) can come back with the CD's texture. The download checks
+	# the picture against the system's medium and falls through this list (download_all_media).
+	if not str(result["label"]).is_empty():
+		var alts: Array = []
+		for c: Dictionary in ranked_by_region(candidates["label"], effective_priorities):
+			var u := str(c.get("url", ""))
+			if u != result["label"] and not alts.has(u):
+				alts.append(u)
+		if not alts.is_empty():
+			result["label_alts"] = alts
+
 	return result
+
+
+## `cands` ({url, region}) in `priorities` order, the ones in no listed region after, as they came.
+static func ranked_by_region(cands: Array, priorities: Array) -> Array:
+	var out: Array = []
+	for prio: Variant in priorities:
+		for c: Dictionary in cands:
+			if str(c.get("region", "")) == str(prio) and not out.has(c):
+				out.append(c)
+	for c: Dictionary in cands:
+		if not out.has(c):
+			out.append(c)
+	return out
 
 
 ## Download a media file to the given destination path. Emits media_download_completed
@@ -792,7 +820,46 @@ func _on_media_download_completed(media_type: String, result: int,
 		media_download_failed.emit(media_type, "Could not save the file (%s)" % error_string(moved))
 		return
 
+	# A label of the other medium (a CD's texture for a floppy game, a floppy's for a disc one) is no label of
+	# this one: drop it and take the next candidate; with none left, no label, so the game's cover stands in.
+	if media_type == "label" and not _label_expect.is_empty():
+		var seen := label_medium(Image.load_from_file(dest_path))
+		if not seen.is_empty() and seen != _label_expect:
+			DirAccess.remove_absolute(dest_path)
+			print("[ScreenscraperClient] Media[label] is a %s's, wanted a %s's: %d more to try" % [
+				seen, _label_expect, _label_alts.size()])
+			if not _label_alts.is_empty():
+				# Held in flight while the next one waits out the rate limit, so the queue does not move on.
+				_media_downloads[media_type] = null
+				download_media(media_type, str(_label_alts.pop_front()), dest_path)
+				return
+			media_download_failed.emit(media_type, "No %s label (only the %s's)" % [_label_expect, seen])
+			return
+
 	media_download_completed.emit(media_type, dest_path)
+
+
+## What medium a label scan pictures: "disc" for a round picture on a clear ground (its four corners see
+## through), "floppy" for one that fills its frame (a floppy's chamfered corner leaves at most one clear), ""
+## when it cannot tell (no picture, or two or three clear corners).
+static func label_medium(img: Image) -> String:
+	if img == null or img.is_empty():
+		return ""
+	var w := img.get_width()
+	var h := img.get_height()
+	if not img.detect_alpha():
+		return "floppy"
+	# A disc's corner at 8% in lies outside its circle (0.59 of the half-width from the centre, and the rim at 0.5).
+	var clear := 0
+	for p: Vector2 in [Vector2(0.08, 0.08), Vector2(0.92, 0.08), Vector2(0.08, 0.92), Vector2(0.92, 0.92)]:
+		if img.get_pixel(int(p.x * (w - 1)), int(p.y * (h - 1))).a < 0.1:
+			clear += 1
+	var squarish := absf(float(w) / float(h) - 1.0) < 0.15
+	if clear == 4 and squarish:
+		return "disc"
+	if clear <= 1:
+		return "floppy"
+	return ""
 
 
 ## Where a download is written until it is whole.
@@ -846,6 +913,10 @@ func download_all_media(scrape_result: Dictionary, systemid: String, rom_basenam
 	var media: Dictionary = scrape_result.get("media", {})
 	var media_root := RomLibrary.rom_dir_for_system(systemid).path_join("media")
 	var type_map := _media_types()
+	# What medium the label must picture, and the candidates to fall to when it does not (_on_media_download_completed).
+	_label_expect = "disc" if MediaDimensions.is_disc_system(systemid) \
+		else "floppy" if MediaDimensions.uses_floppy(systemid) else ""
+	_label_alts = (media.get("label_alts", []) as Array).duplicate()
 	for mtype: String in media_to_fetch(scrape_result):
 		var url: String = media.get(mtype, "")
 		# Determine file extension from URL if possible
