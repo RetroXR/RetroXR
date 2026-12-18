@@ -59,6 +59,17 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   a handheld's authored `PowerSwitch`, a console's `build_power_slider`) left ON with no
   supply brings the machine on when the supply arrives, and after a pull it is still ON. A
   push button and a spring-return slide never latch.
+- **A power strip has a master switch** (2026-12-17, `PowerStrip.rocker()`): a lit rocker at
+  the cord end, its sockets live only while it is ON (`mains_live_at`), its cap glowing only
+  while ON with power at the strip's plug (`on_mains_changed`, a `MainsPower.CONSUMER_GROUP`
+  member). The US body's GLB draws it (`Switch`, `make_power_strip.py`, modelled ON); a
+  region body draws it as its ONE emissive surface in MainsRegions' "switch" room, split out
+  of the mesh at run time (`_split_switch`) to move; a body with none (Japan, the UK,
+  Australia, Switzerland) has no switch. One `RockerSwitch` for the strip's life, re-hung by
+  every region change, so `Body/RockerFrame/RockerPivot/PowerRocker` is what a save (a lever,
+  through `_base`) and ObjectSync know. A new strip is ON. The body's pointer box stops at the
+  body's top so a ray from above meets the rocker. `ExtensionCable` has none.
+  `power_tests strip/`.
 - **A console's power ROCKER latches as a slide does** (2026-12-17,
   `RetroSystemModel.build_power_rocker`, `POWER_SWITCH_GROUP` so it is never saved as a
   pose; `power_rocker()`, read by `SystemPower._rocker`): the Amiga 1000's ON/OFF and the

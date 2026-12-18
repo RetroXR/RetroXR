@@ -14,22 +14,27 @@ static func cap_of(sw: RockerSwitch) -> MeshInstance3D:
 	return null
 
 
-## How far (m) the ON half of the cap's face stands IN of the other half, in the model's
-## frame: positive when the ON half is in (ON), negative when it is out (OFF). `out` and
-## `on_half` in the model's frame, as the model built the rocker with; a primitive's cap is
-## drawn square to the model, so they are its own axes too.
-static func lean(model: Node3D, sw: RockerSwitch, out: Vector3, on_half: Vector3) -> float:
+## How far (m) the ON half of the cap's face stands IN of the other half: positive when
+## the ON half is in (ON), negative when it is out (OFF). Measured in the rocker's frame
+## (RockerSwitch.adopt_cap: its -Z out of the face, +Y the ON half), so it holds whatever
+## frame the cap's mesh is drawn in. `model`, `out` and `on_half` are not needed for it
+## (kept for the callers' symmetry with poke_on_half).
+static func lean(_model: Node3D, sw: RockerSwitch, _out: Vector3, _on_half: Vector3) -> float:
 	var cap := cap_of(sw)
-	if cap == null:
+	if cap == null or sw.target.get_parent() == null:
 		return NAN
+	var frame := sw.target.get_parent() as Node3D
+	var to_frame := frame.global_transform.affine_inverse() * cap.global_transform
 	var box := cap.get_aabb()
-	var c := box.get_center()
-	var reach_out := absf((box.size * 0.5).dot(out.abs()))
-	var reach_half := absf((box.size * 0.5).dot(on_half.abs())) * 0.8
-	var depth := func(sign: float) -> float:
-		var p := cap.global_transform * (c + out * reach_out + on_half * reach_half * sign)
-		return -model.to_local(p).dot(out)
-	return float(depth.call(1.0)) - float(depth.call(-1.0))
+	var out_on := -INF
+	var out_off := -INF
+	for k in 8:
+		var p := to_frame * box.get_endpoint(k)
+		if p.y > 0.0:
+			out_on = maxf(out_on, -p.z)
+		elif p.y < 0.0:
+			out_off = maxf(out_off, -p.z)
+	return out_off - out_on
 
 
 ## A fingertip on the ON half, pushed into the face through VRHinge's own poke path (the

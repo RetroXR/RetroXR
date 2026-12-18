@@ -28,6 +28,14 @@ const PLATE_AT := Transform3D(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1,
 
 const PORT_SCENE := preload("res://Scenes/Objects/cables/power_port.tscn")
 
+## The master switch: a lit rocker on top at the cord end, long side across the strip,
+## its +Z half (the body's) in for ON. Its sockets are live only with it ON, and its cap
+## glows only while it is ON with power at the strip's plug. The US body's GLB draws it
+## (`Switch`, make_power_strip.py, modelled ON); a region's body draws it as its one
+## emissive surface in the "switch" room MainsRegions leaves; a body with neither (Japan,
+## the UK, Australia, Switzerland) has no switch and always passes power.
+const ROCKER_THROW_DEG := 8.0
+
 @onready var _body: RigidBody3D = $Body
 @onready var _attach: Node3D = get_node(_anchor_path())
 @onready var rope: VerletRope = $VerletRope
@@ -45,6 +53,18 @@ var _us_sockets := {}
 var _us_shapes := {}
 var _anchor_home := Transform3D.IDENTITY
 
+## The rocker: one for the strip's life, hung on whatever cap the body has by every region
+## change, so its path (Body/RockerFrame/RockerPivot/PowerRocker) is the one a save and
+## ObjectSync know. Out of the tree on a body with no switch.
+var _rocker: RockerSwitch = null
+var _rocker_on := true
+var _rocker_mats: Array[StandardMaterial3D] = []
+var _rocker_energy: Array[float] = []
+var _rocker_lit := false
+## A region body's mesh split into [body without the switch, the switch alone or null],
+## by mesh path: the switch is one surface of one mesh, and must move on its own.
+static var _split := {}
+
 
 ## What the spawn menu puts in the hand that asked for this (its root is not a
 ## pickable): the strip itself, its cord trailing.
@@ -54,6 +74,15 @@ func spawn_hold_target() -> XRToolsPickable:
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	add_to_group(MainsPower.CONSUMER_GROUP)
+	_rocker = RockerSwitch.new()
+	_rocker.name = "PowerRocker"
+	_rocker.log_tag = "PowerStrip"
+	_rocker.throw_deg = ROCKER_THROW_DEG
+	_rocker.engage_radius = 0.012
+	_rocker.icon_size = 0.012
+	_rocker.collision_layer = 1 | (1 << 20)
+	_rocker.toggled.connect(_on_rocker_toggled)
 	for s in sockets():
 		_us_sockets[s.name] = s.transform
 	for path: String in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
@@ -171,11 +200,19 @@ func _build_body(id: String, spec: Dictionary) -> void:
 		mesh.name = "RegionBody"
 		mesh.transform = PLATE_AT
 		_body.add_child(mesh)
-	mesh.mesh = load(str(spec["mesh"])) as Mesh
-	# Shapes of its own: the scene's are shared by every strip.
+	var parts := _split_switch(str(spec["mesh"]))
+	mesh.mesh = parts[0]
+	var cap: MeshInstance3D = null
+	if parts[1] != null:
+		cap = MeshInstance3D.new()
+		cap.mesh = parts[1]
+		cap.transform = PLATE_AT
+	_hang_rocker(cap, 0.0)
+	# Shapes of its own: the scene's are shared by every strip. The pointer's box stops
+	# at the top, so the rocker standing proud of it is what a ray from above meets.
 	_set_shape("CollisionShape3D", Vector3(size.x, size.z, size.y), size.z * 0.5)
 	_set_shape("PointerArea/CollisionShape3D",
-		Vector3(size.x + 0.02, size.z + 0.012, size.y + 0.018), size.z * 0.5)
+		Vector3(size.x + 0.02, size.z + 0.006, size.y + 0.018), (size.z - 0.006) * 0.5)
 	_set_anchor(Transform3D(_anchor_home.basis, Vector3(size.x * 0.5, size.z * 0.5, 0)))
 	var layout := MainsRegions.strip_sockets(id)
 	var have := sockets()
@@ -205,6 +242,7 @@ func _us_body(socket: String) -> void:
 		shape.shape = _us_shapes[path][0]
 		shape.transform = _us_shapes[path][1]
 	_set_anchor(_anchor_home)
+	_hang_rocker(_us_switch_cap(), ROCKER_THROW_DEG)
 	for s in sockets():
 		if _us_sockets.has(s.name):
 			s.transform = _us_sockets[s.name]
@@ -267,6 +305,8 @@ func net_release_plug(end: int, _cord: int) -> void:
 func mains_live_at(at: Node, seen: Dictionary) -> bool:
 	var port := at as PowerPort
 	if port == null or not port.enabled or port.get_parent() != _body:
+		return false
+	if not switched_on():
 		return false
 	return MainsPower.seated_live(wall_plug, seen)
 
@@ -373,3 +413,122 @@ func restore_carried_body(data: Dictionary) -> void:
 	if rot.size() == 3:
 		_body.global_rotation_degrees = Vector3(rot[0], rot[1], rot[2])
 	call_deferred("_build_rope")
+
+
+# ── The master switch ─────────────────────────────────────────────────────────────
+
+## Whether the strip passes power: its rocker is ON, or it has none.
+func switched_on() -> bool:
+	return not has_switch() or _rocker.is_on()
+
+
+func has_switch() -> bool:
+	return _rocker != null and _rocker.is_inside_tree() and _rocker.target != null
+
+
+func rocker() -> RockerSwitch:
+	return _rocker if has_switch() else null
+
+
+## A copy of the US GLB's `Switch` as the rocker's cap (the original hidden): a copy, so a
+## region change can free the cap with its pivot and leave the model whole.
+func _us_switch_cap() -> MeshInstance3D:
+	var drawn := _body.get_node("Shell").find_child("Switch", true, false) as MeshInstance3D
+	if drawn == null:
+		push_warning("[PowerStrip] %s: the US body has no Switch; no rocker" % name)
+		return null
+	drawn.visible = false
+	var cap := MeshInstance3D.new()
+	cap.mesh = drawn.mesh
+	for i in drawn.mesh.get_surface_count():
+		cap.set_surface_override_material(i, drawn.get_active_material(i))
+	cap.transform = RockerSwitch._in_frame_of(_body, drawn)
+	return cap
+
+
+## A region's body mesh and its switch apart: the switch is its one emissive surface.
+static func _split_switch(path: String) -> Array:
+	if _split.has(path):
+		return _split[path]
+	var whole := load(path) as ArrayMesh
+	var body := ArrayMesh.new()
+	var cap := ArrayMesh.new()
+	for i in whole.get_surface_count():
+		var mat := whole.surface_get_material(i)
+		var lit := mat is BaseMaterial3D and (mat as BaseMaterial3D).emission_enabled
+		var into := cap if lit else body
+		into.add_surface_from_arrays(whole.surface_get_primitive_type(i), whole.surface_get_arrays(i))
+		into.surface_set_material(into.get_surface_count() - 1, mat)
+	var out := [body, cap if cap.get_surface_count() > 0 else null]
+	if out[1] == null:
+		out[0] = whole
+	_split[path] = out
+	return out
+
+
+## Hang the rocker on `cap` (in the body's frame, not yet in the tree; null for a body with
+## no switch), `drawn_deg` the angle the cap is drawn at. Its old cap and pivot go; whether
+## it is ON stays.
+func _hang_rocker(cap: MeshInstance3D, drawn_deg: float) -> void:
+	if has_switch():
+		_rocker_on = _rocker.is_on()
+	if _rocker.get_parent() != null:
+		_rocker.get_parent().remove_child(_rocker)
+	_rocker.target = null
+	var old := _body.get_node_or_null("RockerFrame")
+	if old != null:
+		_body.remove_child(old)
+		old.queue_free()
+	_rocker_mats.clear()
+	_rocker_energy.clear()
+	_rocker_lit = false
+	if cap == null:
+		print("[PowerStrip] %s: no switch on this body; its sockets always pass power" % name)
+		MainsPower.changed(get_tree())
+		return
+	cap.name = "RockerCap"
+	_body.add_child(cap)
+	_rocker.adopt_cap(_body, cap, Vector3.UP, Vector3.BACK, null, drawn_deg, true, "RockerFrame", "RockerPivot")
+	_rocker.set_on(_rocker_on, false)
+	# Its own lamp: every surface's material copied, dark until lit.
+	for i in cap.mesh.get_surface_count():
+		var src := cap.get_active_material(i) as StandardMaterial3D
+		if src == null:
+			continue
+		var m := src.duplicate() as StandardMaterial3D
+		cap.set_surface_override_material(i, m)
+		_rocker_mats.append(m)
+		_rocker_energy.append(m.emission_energy_multiplier if m.emission_enabled else 0.0)
+	_update_lamp(true)
+	MainsPower.changed(get_tree())
+
+
+func _on_rocker_toggled(on: bool) -> void:
+	_rocker_on = on
+	print("[PowerStrip] %s: switched %s" % [name, "ON" if on else "OFF"])
+	_update_lamp()
+	# Every device on the strip re-asks.
+	MainsPower.changed(get_tree())
+
+
+## MainsPower: the supply moved somewhere in the room.
+func on_mains_changed() -> void:
+	_update_lamp()
+
+
+## The cap glows while the switch is ON with power at the strip's plug.
+func _update_lamp(force := false) -> void:
+	if _rocker_mats.is_empty() or not is_inside_tree():
+		return
+	var lit := has_switch() and _rocker.is_on() and MainsPower.seated_live(wall_plug, {})
+	if lit == _rocker_lit and not force:
+		return
+	_rocker_lit = lit
+	for i in _rocker_mats.size():
+		_rocker_mats[i].emission_energy_multiplier = _rocker_energy[i] if lit else 0.0
+
+
+func _notification(what: int) -> void:
+	# A rocker parked out of the tree (a body with no switch) is freed with the strip.
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_rocker) and not _rocker.is_inside_tree():
+		_rocker.free()

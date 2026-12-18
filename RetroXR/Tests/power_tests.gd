@@ -44,6 +44,8 @@ func _ready() -> void:
 
 	if _want("graph"):
 		await _test_graph()
+	if _want("strip"):
+		await _test_strip_switch()
 	if _want("input"):
 		await _test_input()
 	if _want("option"):
@@ -252,6 +254,83 @@ func _test_graph() -> void:
 	await _wait(2)
 	_ok(MainsPower.plug_live(cord.appliance_plug), "graph/the adapter in the wall feeds it")
 	_ok(MainsPower.room_has_mains(get_tree()), "graph/the room has mains")
+	await _clear()
+
+
+# ── the strip's master switch ────────────────────────────────────────────────
+
+const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
+
+
+func _lamp(strip: PowerStrip) -> float:
+	var cap := RockerChecks.cap_of(strip.rocker())
+	var m := cap.get_surface_override_material(0) as StandardMaterial3D if cap != null else null
+	return m.emission_energy_multiplier if m != null else -1.0
+
+
+func _test_strip_switch() -> void:
+	var plate := _new_room()
+	var cord := _cord()
+	var strip := _strip()
+	await _wait(3)
+	var body := strip.get_node("Body") as Node3D
+	var rocker := strip.rocker()
+	var glb_switch := body.get_node("Shell").find_child("Switch", true, false) as Node3D
+	var lean := RockerChecks.lean(body, rocker, Vector3.UP, Vector3.BACK)
+	_ok(rocker != null and rocker.is_on() and lean > 0.001 and glb_switch != null and not glb_switch.visible,
+		"strip/a lit rocker at the cord end, ON at spawn: its +Z half in (the model's own cap, moved)",
+		"lean %.2f mm" % (lean * 1000.0))
+	var socket := strip.sockets()[0]
+	socket.pick_up_object(cord.wall_plug)
+	await _wait(2)
+	_ok(_lamp(strip) == 0.0, "strip/unplugged, the switch is ON and dark", str(_lamp(strip)))
+	(plate.get_node("BottomPort") as PowerPort).pick_up_object(strip.wall_plug)
+	await _wait(3)
+	_ok(MainsPower.socket_live(socket) and MainsPower.plug_live(cord.appliance_plug) and _lamp(strip) > 0.0,
+		"strip/in the wall, ON: its sockets live and the switch lit")
+	rocker.set_on(false)
+	await _wait(3)
+	var off_lean := RockerChecks.lean(body, rocker, Vector3.UP, Vector3.BACK)
+	_ok(not MainsPower.socket_live(socket) and not MainsPower.plug_live(cord.appliance_plug)
+			and _lamp(strip) == 0.0 and off_lean < -0.001 and not strip.switched_on(),
+		"strip/switched OFF: every socket dead, the cord in it too, the switch dark, its other half in")
+	var saved := ScenePersistence.new()._serialize_articulated_controls(strip)
+	var rec: Array = saved.filter(func(r: Dictionary) -> bool: return str(r.get("path", "")).ends_with("PowerRocker"))
+	_ok(rec.size() == 1 and float(rec[0].get("value", 1.0)) < 0.001,
+		"strip/its switch is saved as a lever (OFF)", str(saved))
+	_ok(RockerChecks.poke_on_half(body, rocker, Vector3.UP, Vector3.BACK),
+		"strip/a fingertip pushing its +Z half in switches it back ON")
+	await _wait(3)
+	_ok(MainsPower.socket_live(socket) and _lamp(strip) > 0.0, "strip/ON again: live and lit")
+
+	# A region's body draws its switch as one emissive surface: it is split out to move.
+	rocker.set_on(false)
+	strip.set_region("eu")
+	await _wait(3)
+	var eu := strip.rocker()
+	var cap := RockerChecks.cap_of(eu)
+	var whole := body.get_node("RegionBody") as MeshInstance3D
+	var body_lit := false
+	for i in whole.mesh.get_surface_count():
+		var m := whole.mesh.surface_get_material(i) as BaseMaterial3D
+		body_lit = body_lit or (m != null and m.emission_enabled)
+	_ok(eu == rocker and cap != null and cap.mesh.get_surface_count() == 1 and not body_lit
+			and not eu.is_on() and not strip.switched_on(),
+		"strip/EU: the same switch on the body's own rocker, split out of its mesh, still OFF")
+	var eu_lean := RockerChecks.lean(body, eu, Vector3.UP, Vector3.BACK)
+	eu.set_on(true)
+	var eu_on := RockerChecks.lean(body, eu, Vector3.UP, Vector3.BACK)
+	_ok(eu_lean < -0.0005 and eu_on > 0.0005, "strip/EU: drawn flat, it rocks either way of it",
+		"%.2f / %.2f mm" % [eu_lean * 1000.0, eu_on * 1000.0])
+	eu.set_on(false)
+	strip.set_region("jp")
+	await _wait(3)
+	_ok(strip.rocker() == null and strip.switched_on(),
+		"strip/Japan: a body with no switch, and its sockets always pass power")
+	strip.set_region(MainsRegions.DEFAULT)
+	await _wait(3)
+	_ok(strip.rocker() != null and not strip.rocker().is_on() and not glb_switch.visible,
+		"strip/back to the US body: its switch again, as it was left (OFF)")
 	await _clear()
 
 
