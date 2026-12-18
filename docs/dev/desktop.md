@@ -362,7 +362,10 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
     hand onto it. **Left held as well, not on a control, the mouse TURNS the stowed object** (`_off_turning`,
     `_turn_off`: yaw / pitch, roll with Shift, in its own frame as a caught object is turned) and it stays where it is;
     the pointer aims at nothing meanwhile (`is_turning`), the main hand's object neither turns nor drops, and the left
-    release ends the turn. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
+    release ends the turn. **Released with one of the two on its seat on the other** (a cartridge over the stowed
+    console's slot, a plug over its port, or the stowed thing over the main one's: the snap zone's preview is showing,
+    `RayFloorPreview.socket_engaged`), the right button's release LETS GO of that one and it snaps in
+    (`_seat_on_release`), rather than the stowed object going back to the side and pulling them apart. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
     next peek. This went round three times (the mouse moving the stowed object, then the main hand's, then the stowed
     object again, 2026-12-10): the player's aim is a case held still in view with the other hand free to work it.
     Whether a disc then goes IN the case is the snap zones' business, not this script's (OWED: tried with a real disc and case).

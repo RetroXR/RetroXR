@@ -1456,10 +1456,28 @@ func _on_right_button(pressed: bool) -> void:
 		_peeking = false
 		right_drag = false
 		get_viewport().set_input_as_handled()
+		if was_peek and _seat_on_release():
+			return
 		if was_peek:
 			print("[Desktop] off hand: peek over, %s back at the side" % _off_name())
 		else:
 			_tap_off_hand()
+
+
+## The peek ends with one of the two held things showing its seat on the other (a cartridge over the console's
+## slot, a plug over its port: the snap zone's preview): it is let go there and snaps in, instead of the stowed
+## object being pulled back to the side and the two coming apart. True when it seated something.
+func _seat_on_release() -> bool:
+	if is_instance_valid(_held_object) and RayFloorPreview.socket_engaged(_held_object):
+		print("[Desktop] off hand: peek over with %s on its seat, let go into it" % _held_object.name)
+		_drop()
+		return true
+	if is_off_holding() and RayFloorPreview.socket_engaged(_off.object):
+		print("[Desktop] off hand: peek over with the stowed %s on its seat, let go into it" % _off.object.name)
+		_off.object.propagate_call("desktop_off_hand", [false])
+		_clear_off(true)
+		return true
+	return false
 
 
 func _off_name() -> String:
