@@ -26,6 +26,12 @@ var _choices_drawn: Array = []
 ## How much taller than it would otherwise be the page has been made, to hold
 ## those rows.
 var _info_px := 0.0
+## The Debug tab's buttons last laid out (`debug_actions()`), and seconds until its
+## facts (`debug_state()`) are read again: a few times a second, as the other
+## Debug tabs do, never every frame.
+var _debug_actions_drawn: Array = []
+var _debug_wait := 0.0
+const DEBUG_REFRESH := 0.25
 
 
 ## Open or close the generic menu for `obj`. Safe to call on anything: an object
@@ -105,6 +111,7 @@ func _populate() -> void:
 	if not _ui_connected:
 		ui.close_requested.connect(hide_panel)
 		ui.choice_made.connect(_on_choice_made)
+		ui.debug_action.connect(_on_debug_action)
 		_ui_connected = true
 	ui.populate(_display_name())
 	ui.set_tuning(RopeTuning.rope_of(_object) if RopeTuning.enabled else null)
@@ -118,8 +125,12 @@ func _populate() -> void:
 	# machine's Touch Screen section, the same one its own System tab shows.
 	if is_instance_valid(_object) and _object.has_method("touch_feel_system"):
 		TouchMenuRows.ensure_in(ui, _object.call("touch_feel_system") as Node)
+	# Its Debug tab (R.O.B.'s): offered only to an object that has something to say there.
+	ui.enable_debug(is_instance_valid(_object) and _object.has_method("debug_state"))
 	_info_drawn = []
 	_choices_drawn = []
+	_debug_actions_drawn = []
+	_debug_wait = 0.0
 	_refresh_info()
 
 
@@ -128,6 +139,14 @@ func _populate() -> void:
 func _on_choice_made(row: int, item: int) -> void:
 	if is_instance_valid(_object) and _object.has_method("options_choose"):
 		_object.call("options_choose", row, item)
+
+
+## A Debug tab button pressed, handed to the object (`debug_act(row, item)`); the
+## facts are read again at once so the press shows.
+func _on_debug_action(row: int, item: int) -> void:
+	if is_instance_valid(_object) and _object.has_method("debug_act"):
+		_object.call("debug_act", row, item)
+	_debug_wait = 0.0
 
 
 func _ui_viewport() -> SubViewport:
@@ -148,6 +167,9 @@ func _refresh_info() -> void:
 	var ui := vp.get_child(0) as ObjectOptions2D
 	if ui == null or not is_instance_valid(_object):
 		return
+	if ui.is_debug_shown():
+		_refresh_debug(ui)
+		return
 	var rows: Array = []
 	if _object.has_method("options_info"):
 		rows = _object.call("options_info")
@@ -163,6 +185,23 @@ func _refresh_info() -> void:
 	if choices != _choices_drawn:
 		_choices_drawn = choices
 		ui.set_choices(choices)
+		return
+	_fit_page(ui)
+
+
+## The Debug tab: its buttons when they change, its facts every DEBUG_REFRESH.
+func _refresh_debug(ui: ObjectOptions2D) -> void:
+	var actions: Array = []
+	if _object.has_method("debug_actions"):
+		actions = _object.call("debug_actions")
+	if actions != _debug_actions_drawn:
+		_debug_actions_drawn = actions
+		ui.set_debug_actions(actions)
+		return
+	_debug_wait -= get_process_delta_time()
+	if _debug_wait <= 0.0:
+		_debug_wait = DEBUG_REFRESH
+		ui.set_debug(_object.call("debug_state"))
 		return
 	_fit_page(ui)
 

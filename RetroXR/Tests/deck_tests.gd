@@ -347,7 +347,10 @@ func _test_tape() -> void:
 			out.append([(row.get_child(0) as Label).text, (row.get_child(1) as Label).text])
 		return out
 	_eq(texts.call(), shown_c.options_info(), "tape/the menu shows each row's caption and text")
-	_ok(ui._info.visible and ui._info.get_index() == 1, "tape/under the title, so the lock row lands below it")
+	# Title, the (hidden) Options / Debug strip, then the Options page the facts open.
+	_ok(ui._info.visible and ui._info.get_index() == 0 and ui._info.get_parent() == ui._options_page
+		and ui._options_page.get_index() == 2 and not ui._tab_bar.visible,
+		"tape/under the title, so the lock row lands below it")
 	shown_c.tape_time = 135.0
 	ui.set_info(shown_c.options_info())
 	_ok(ui._info.get_child_count() == 2 and texts.call() == shown_c.options_info(),

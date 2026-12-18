@@ -224,6 +224,26 @@ emulated frame's mean brightness (Gyromite and Stack-Up from the owner's RomM th
   stretched up to the console (the player's "the controller wire floats around"). A tray being deleted gives up its
   pad the same way. `rob_tests trash/`.
 
+## The Debug tab (2026-12-18)
+
+R.O.B.'s menu (the generic `ObjectOptionsPanel`) has an **Options / Debug** tab strip. The strip is generic: any
+object on that menu answering `debug_state()` (the `[[section, [[label, value], ...]], ...]` every Debug tab uses,
+`DebugRows`) gets it, with optional push buttons from `debug_actions()` (`[{caption, items, note}]`) sent back as
+`debug_act(row, item)`. Facts are read every 0.25 s while the tab shows, buttons only when they change. Lock,
+delete and power rows stay under both tabs; nothing in the menu may be a `ScrollContainer` (PowerMenuRows takes
+the first one it finds), the page grows to fit.
+
+- **Manual control**: Turn Left/Right, Shoulders Up 2/Up 1/Down 1/Down 2, Arms Open/Close, LED on, Reset. Each is
+  the screen's command (`RobDecoder.*`) queued on the same `RobDrive`, so it moves, sounds, grips and knocks exactly
+  as a game's flash does; switched off (or with no power) it is refused, logged `[ROB] ... manual ... refused`.
+- **Sight**: the set it reads (model and node name), the input it is on (`RetroTV.source_name`), what that input
+  shows, whether frames are being read, the aim stream, the last command read and how many since power-on.
+- **Sets in the room**: every set, nearest first, `SEEN` or the first rule it fails (`off`, `too far`,
+  `outside the cone`, `faces away`, `blocked`) with its distance and angle off the eyes. `RobEye.survey` is that
+  list and `pick_tv` takes the nearest seen one from it, so the tab cannot disagree with the robot.
+- **Motors**: the slot it faces, lift stop, arms, LED, queue, hands, what it holds.
+- `rob_tests debug/` (30 cases; mutation-checked: a button that does not command, a wall not reported as blocked).
+
 ## The modeled pieces (xenu.rob)
 
 RetroXR-models `mods/xenu.rob` dresses every class by its rig: each model mesh goes into the stand-in's holder of
@@ -289,7 +309,7 @@ it from lift stop 1 (the model's accepted 102.5 mm spinner).
   taken off it is not caught; a spinning gyro let go in the air is not stood there), `loose/` (the review's cases above), `knock/` (turned low into the stack, blue and all on it fall,
   yellow and green stay), `top/` (a loose spinning gyro stands, slow it falls onto its rim and rubs to a stop; parked in the holder it is braked), `bay/` (four AA and one D on the models' seats, dead empty, live filled), `cord/` (from boot to
   grommet, following the body down and round), the head's tilt in `rig/` (22.5 each way, measured off the eyes),
-  `hand/`, `key/`, `save/`, `spawn/`. Mutation-tested: the pad hook removed, the caps swapped and the head
+  `hand/`, `key/`, `save/`, `spawn/`, `debug/` (the menu's Debug tab). Mutation-tested: the pad hook removed, the caps swapped and the head
   left on the turntable each go red.
 - libretro-godot `tests/frame_luma_test.cpp`.
 - `DevTools/room/rob_game_probe` (windowed, real fceumm on a real set, `--game=gyromite|stackup`, `--mod`,

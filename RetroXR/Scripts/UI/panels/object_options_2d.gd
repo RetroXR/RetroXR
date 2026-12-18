@@ -7,14 +7,24 @@
 ## a menu to put the "lock in place" row into, rather than that row being the
 ## privilege of the ten objects that happened to grow a settings panel.
 ##
+## An object that answers `debug_state()` also gets a Debug tab (enable_debug):
+## its own buttons (set_debug_actions, from `debug_actions()`) over its facts in
+## DebugRows (set_debug), the sections every Debug tab in the game shows. Anything
+## FloatingObjectPanel3D adds (lock, delete, power) stays under both tabs.
+##
 ## Emits:
 ##   close_requested — user pressed ✕
 ##   choice_made(row, item) — user picked `item` of the object's choice `row`
+##   debug_action(row, item) — user pressed `item` of the Debug tab's button row `row`
 class_name ObjectOptions2D
 extends Control
 
 signal close_requested
 signal choice_made(row: int, item: int)
+signal debug_action(row: int, item: int)
+
+## The Debug tab's label column: the page is 340 px.
+const DEBUG_LABEL_WIDTH := 110
 
 static var COLOR_BG: Color:
 	get:
@@ -37,6 +47,15 @@ var _info: VBoxContainer = null
 var _choices: VBoxContainer = null
 ## RopeTuning's sliders, when the debug switch is on and this is a cord's plug.
 var _tuning: VBoxContainer = null
+## Options / Debug, shown only for an object with a Debug tab (enable_debug).
+var _tab_bar: HBoxContainer = null
+var _options_tab: Button = null
+var _debug_tab: Button = null
+## The Options tab's page (facts, choices, tuning) and the Debug tab's.
+var _options_page: VBoxContainer = null
+var _debug_page: VBoxContainer = null
+var _debug_actions: VBoxContainer = null
+var _debug_rows: DebugRows = null
 
 
 func _ready() -> void:
@@ -59,22 +78,122 @@ func _build_ui() -> void:
 	MenuStyle.close_button(title_row, func() -> void: close_requested.emit(),
 		22, 36.0)
 
+	# Hidden until an object with a Debug tab is shown (enable_debug).
+	_tab_bar = MenuStyle.hbox(6)
+	_tab_bar.visible = false
+	vbox.add_child(_tab_bar)
+	var tabs := ButtonGroup.new()
+	_options_tab = _tab_button("Options", tabs)
+	_options_tab.button_pressed = true
+	_options_tab.pressed.connect(func() -> void: show_debug_tab(false))
+	_debug_tab = _tab_button("Debug", tabs)
+	_debug_tab.pressed.connect(func() -> void: show_debug_tab(true))
+
 	# Built now, empty, so it sits under the title whatever comes later: the lock
 	# row is appended to this same box once the panel finds it, and goes below.
+	# No ScrollContainer anywhere in here: PowerMenuRows puts its rows in the
+	# first one it finds, and the page grows to fit instead.
+	_options_page = MenuStyle.vbox(8)
+	vbox.add_child(_options_page)
+
 	_info = VBoxContainer.new()
 	_info.add_theme_constant_override("separation", 6)
 	_info.visible = false
-	vbox.add_child(_info)
+	_options_page.add_child(_info)
 
 	_choices = VBoxContainer.new()
 	_choices.add_theme_constant_override("separation", 8)
 	_choices.visible = false
-	vbox.add_child(_choices)
+	_options_page.add_child(_choices)
 
 	_tuning = VBoxContainer.new()
 	_tuning.add_theme_constant_override("separation", 2)
 	_tuning.visible = false
-	vbox.add_child(_tuning)
+	_options_page.add_child(_tuning)
+
+	_debug_page = MenuStyle.vbox(8)
+	_debug_page.visible = false
+	vbox.add_child(_debug_page)
+	_debug_actions = MenuStyle.vbox(8)
+	_debug_page.add_child(_debug_actions)
+	_debug_rows = DebugRows.new()
+	_debug_rows.label_width = DEBUG_LABEL_WIDTH
+	_debug_page.add_child(_debug_rows)
+
+
+func _tab_button(text: String, group: ButtonGroup) -> Button:
+	var b := MenuStyle.row_button(text, 18, 0, 40, false)
+	b.toggle_mode = true
+	b.button_group = group
+	_tab_bar.add_child(b)
+	return b
+
+
+## Offer the Debug tab (an object answering debug_state()), or take it away.
+func enable_debug(on: bool) -> void:
+	if _tab_bar == null:
+		return
+	_tab_bar.visible = on
+	if not on:
+		show_debug_tab(false)
+
+
+## Show the Debug tab's page (true) or the Options page.
+func show_debug_tab(on: bool) -> void:
+	if _debug_page == null:
+		return
+	on = on and _tab_bar.visible
+	if _debug_page.visible == on:
+		return
+	_debug_page.visible = on
+	_options_page.visible = not on
+	# Both written: set_pressed_no_signal does not release the group's other button.
+	_debug_tab.set_pressed_no_signal(on)
+	_options_tab.set_pressed_no_signal(not on)
+	print("[ObjectOptions2D] %s tab" % ("Debug" if on else "Options"))
+
+
+func is_debug_shown() -> bool:
+	return _debug_page != null and _debug_page.visible
+
+
+## The Debug tab's buttons: rows of {caption, items, note}, each item a plain
+## button (not a choice: a press is an action, nothing stays down).
+func set_debug_actions(rows: Array) -> void:
+	if _debug_actions == null:
+		return
+	for child: Node in _debug_actions.get_children():
+		_debug_actions.remove_child(child)
+		child.queue_free()
+	for r in rows.size():
+		var row: Dictionary = rows[r]
+		var box := MenuStyle.vbox(4)
+		box.add_child(MenuStyle.label(str(row.get("caption", "")), 13, COLOR_CAPTION))
+		var buttons := MenuStyle.hbox(6)
+		var items: Array = row.get("items", [])
+		for i in items.size():
+			var b := MenuStyle.row_button(str(items[i]), 16, 0, 44, false)
+			b.pressed.connect(func() -> void: debug_action.emit(r, i))
+			buttons.add_child(b)
+		box.add_child(buttons)
+		var note := str(row.get("note", ""))
+		if not note.is_empty():
+			var l := MenuStyle.label(note, 13, COLOR_CAPTION)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(l)
+		_debug_actions.add_child(box)
+	_debug_actions.visible = not rows.is_empty()
+
+
+## The Debug tab's facts, [[section, [[label, value], ...]], ...] (DebugRows).
+func set_debug(sections: Array) -> void:
+	if _debug_rows != null:
+		_debug_rows.show_sections(sections)
+
+
+## The Debug tab's rows widget (suites read its values).
+func debug_rows() -> DebugRows:
+	return _debug_rows
 
 
 func populate(title: String) -> void:

@@ -325,7 +325,8 @@ func _test_menu_offers_choices() -> void:
 	var got: Array = []
 	ui.choice_made.connect(func(row: int, item: int) -> void: got.append([row, item]))
 	ui.set_choices([{"caption": "Paper roll", "items": ["A", "B", "C"], "selected": 1, "note": "n"}])
-	var buttons := ui.find_children("*", "Button", true, false).filter(
+	# The choices' own buttons (the menu's Options / Debug strip is toggles too).
+	var buttons := ui._choices.find_children("*", "Button", true, false).filter(
 		func(b: Node) -> bool: return (b as Button).toggle_mode)
 	_eq(buttons.size(), 3, "a choice is a row of buttons, one an item")
 	if buttons.size() == 3:

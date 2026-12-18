@@ -54,25 +54,47 @@ static func screen_center(tv: RetroTV) -> Vector3:
 ## The nearest switched-on set the eyes can see, or null. `looking` is where they
 ## look from; by default the eyes node's own pose.
 static func pick_tv(eyes: Node3D, self_body: CollisionObject3D, looking := Transform3D()) -> RetroTV:
-	if eyes == null or not eyes.is_inside_tree():
-		return null
 	var best: RetroTV = null
 	var best_d := INF
+	for row: Dictionary in survey(eyes, self_body, looking):
+		if row["seen"] and float(row["dist"]) < best_d:
+			best_d = float(row["dist"])
+			best = row["tv"]
+	return best
+
+
+## Every set in the room as the eyes judge it, nearest first: {tv, seen, why,
+## dist, angle}. `why` is "" for a set in view, else the first rule it fails
+## ("off", "too far", "outside the cone", "faces away", "blocked"). pick_tv takes
+## the nearest seen one, so what the Debug tab lists is what the robot reads.
+static func survey(eyes: Node3D, self_body: CollisionObject3D, looking := Transform3D()) -> Array:
+	var out: Array = []
+	if eyes == null or not eyes.is_inside_tree():
+		return out
 	var xf := looking if looking != Transform3D() else eyes.global_transform
 	for n: Node in eyes.get_tree().get_nodes_in_group(RetroTV.GROUP):
 		var tv := n as RetroTV
-		if tv == null or not tv.is_inside_tree() or not tv.is_on():
+		if tv == null or not tv.is_inside_tree():
 			continue
 		var c := screen_center(tv)
-		if not in_view(xf, c, tv.get_screen_normal()):
-			continue
-		if not sight_clear(eyes, c, self_body, tv, xf.origin):
-			continue
-		var d := xf.origin.distance_to(c)
-		if d < best_d:
-			best_d = d
-			best = tv
-	return best
+		var to := c - xf.origin
+		var dist := to.length()
+		var angle := rad_to_deg(xf.basis.z.normalized().angle_to(to)) if dist > 0.0 else 0.0
+		var why := ""
+		if not tv.is_on():
+			why = "off"
+		elif not in_view(xf, c, tv.get_screen_normal()):
+			if dist > REACH or dist < 0.01:
+				why = "too far"
+			elif angle > HALF_ANGLE_DEG:
+				why = "outside the cone"
+			else:
+				why = "faces away"
+		elif not sight_clear(eyes, c, self_body, tv, xf.origin):
+			why = "blocked"
+		out.append({"tv": tv, "seen": why.is_empty(), "why": why, "dist": dist, "angle": angle})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
+	return out
 
 
 static func sight_clear(eyes: Node3D, to: Vector3, self_body: CollisionObject3D, tv: RetroTV,

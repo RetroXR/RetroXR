@@ -65,6 +65,11 @@ var _was_closed := false
 var _held: RobPiece = null
 var _hands: Dictionary = {"l": null, "r": null}
 var _motor_sounds: RobMotorSounds = null
+## What the screen said last, for the Debug tab: a command, the physics frame it
+## was read on, and how many have been read since the robot came on.
+var _last_read := RobDecoder.NONE
+var _last_read_frame := 0
+var _reads := 0
 ## A load restored the motors: the next power-on is not a fresh switch-on and does
 ## not send the robot home.
 var _skip_home := false
@@ -516,6 +521,99 @@ func options_choose(row: int, item: int) -> void:
 		_switch.set_value(float(item))
 
 
+# ── Its Debug tab (ObjectOptionsPanel) ────────────────────────────────────────
+# Manual control: each button is a command as the screen would send it
+# (RobDecoder.*), queued on the same drive, so it moves, sounds and grips exactly
+# as a game's flash does. Like the screen's, it does nothing while the robot is off.
+
+const DEBUG_ACTIONS := [
+	{"caption": "Turn", "items": ["Left", "Right"], "commands": [RobDecoder.LEFT, RobDecoder.RIGHT]},
+	{"caption": "Shoulders", "items": ["Up 2", "Up 1", "Down 1", "Down 2"],
+		"commands": [RobDecoder.UP2, RobDecoder.UP1, RobDecoder.DOWN1, RobDecoder.DOWN2]},
+	{"caption": "Arms", "items": ["Open", "Close"], "commands": [RobDecoder.OPEN, RobDecoder.CLOSE]},
+	{"caption": "Other", "items": ["LED on", "Reset"], "commands": [RobDecoder.LED_ON, RobDecoder.RESET]},
+]
+
+
+## [{caption, items, note}]: rows of buttons the Debug tab shows above its facts.
+func debug_actions() -> Array:
+	var out: Array = []
+	for r: Dictionary in DEBUG_ACTIONS:
+		out.append({"caption": r["caption"], "items": r["items"]})
+	if not _running:
+		out[0]["note"] = "Switched off: the buttons do nothing, as the screen's flashes would not."
+	return out
+
+
+## A Debug tab button: send its command. False (and says why) when it is not taken.
+func debug_act(row: int, item: int) -> bool:
+	if row < 0 or row >= DEBUG_ACTIONS.size():
+		return false
+	var cmds: Array = DEBUG_ACTIONS[row]["commands"]
+	if item < 0 or item >= cmds.size():
+		return false
+	var c := int(cmds[item])
+	if not _running:
+		print("[ROB] %s manual %s refused: %s" % [name, RobDecoder.command_name(c),
+			"switched off" if not is_switched_on() else "no power"])
+		return false
+	print("[ROB] %s manual %s" % [name, RobDecoder.command_name(c)])
+	drive.command(c)
+	return true
+
+
+## The Debug tab's sections ([title, [[label, value], ...]]), as AvSwitch.debug_state.
+func debug_state() -> Array:
+	var power := "switched off"
+	if is_switched_on():
+		power = "running" if _running else "no power (cells?)"
+	var sight: Array = []
+	if not _running:
+		sight.append(["Sees", "nothing (off)"])
+	elif _tv == null:
+		sight.append(["Sees", "no set"])
+	else:
+		sight.append(["Sees", _tv_label(_tv)])
+		sight.append(["Input", _tv.source_name(_tv.current_source)])
+		sight.append(["Showing", _sys.display_name_for_toast() if _sys != null else "no picture"])
+		sight.append(["Reading", "frames" if _lib != null and is_instance_valid(_lib) else "no"])
+		sight.append(["Aim flash", "yes" if _aim else "no"])
+	if _running:
+		var last := "none"
+		if _last_read != RobDecoder.NONE:
+			last = "%s, %.1f s ago" % [RobDecoder.command_name(_last_read),
+				float(Engine.get_physics_frames() - _last_read_frame) / Engine.physics_ticks_per_second]
+		sight.append(["Last read", last])
+		sight.append(["Commands", str(_reads)])
+	var sets: Array = []
+	for row: Dictionary in RobEye.survey(rig("EyesAnchor"), self):
+		var tv: RetroTV = row["tv"]
+		var verdict := "SEEN" if row["seen"] else str(row["why"])
+		sets.append([_tv_label(tv), "%s, %.2f m, %.0f deg" % [verdict, float(row["dist"]), float(row["angle"])]])
+	if sets.is_empty():
+		sets.append(["(none)", "no set in the room"])
+	var held := held_piece()
+	var motors: Array = [
+		["Turn", "%s slot %d, %.1f deg" % ["faces" if is_equal_approx(drive.turn_deg, drive.turn_target_deg()) else "to",
+			5 - drive.turn_index, drive.turn_deg]],
+		["Lift", "stop %d of %d, %.0f mm down" % [drive.lift_index + 1, RobDrive.LIFT_STOPS, drive.lift_drop * 1000.0]],
+		["Arms", "%s, %.1f deg" % ["open" if drive.arms_open else "closed", drive.arm_deg]],
+		["LED", "on" if drive.led_on else "off"],
+		["Queued", "%d%s" % [drive.queued(), "" if drive.is_idle() else ", moving"]],
+		["Hands", hand_kind() if not hand_kind().is_empty() else "bare"],
+		["Holding", held.name if held != null else "nothing"],
+	]
+	return [["R.O.B.", [["Power", power]]], ["Sight", sight], ["Sets in the room", sets], ["Motors", motors]]
+
+
+## A set as the Debug tab names it: its model and node name.
+static func _tv_label(tv: RetroTV) -> String:
+	var n := String(tv.name)
+	var at := n.find("@")
+	n = n.substr(0, at) if at > 0 else n
+	return "%s (%s)" % [n, tv.tv_model] if not tv.tv_model.is_empty() else n
+
+
 # ── Running ────────────────────────────────────────────────────────────────────
 
 func is_switched_on() -> bool:
@@ -583,6 +681,8 @@ func motor_sounds() -> RobMotorSounds:
 func _set_running(on: bool) -> void:
 	_running = on
 	decoder.reset()
+	_reads = 0
+	_last_read = RobDecoder.NONE
 	if on:
 		if _skip_home and Engine.get_physics_frames() <= _skip_home_until:
 			# A loaded room's robot is where it was: powered without a trip home.
@@ -618,6 +718,9 @@ func _look() -> void:
 		var c := decoder.feed(v)
 		if c != RobDecoder.NONE:
 			print("[ROB] %s read %s off %s" % [name, RobDecoder.command_name(c), _sys.systemid if _sys else "?"])
+			_last_read = c
+			_last_read_frame = Engine.get_physics_frames()
+			_reads += 1
 			drive.command(c)
 	_aim = decoder.is_aim_stream()
 

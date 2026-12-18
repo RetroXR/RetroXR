@@ -30,6 +30,9 @@
 ##           either set; one wearing a set, a piece in any slot or a hand, takes neither
 ##   save/   the robot and every piece are written, validate and come back where they
 ##           were (a gyro in its cup, the hands on, the pad in the tray, the motors)
+##   debug/  the menu's Debug tab: its buttons are the screen's commands (refused off,
+##           each moving its motor on); it says which set the robot sees and why each
+##           other set is not seen (off, blocked); the real menu offers the tab
 ##   spawn/  the NES and Famicom cards offer the robot and the sets; each type builds
 extends "res://Tests/test_suite.gd"
 
@@ -77,7 +80,7 @@ func _ready() -> void:
 	get_tree().current_scene = self
 	_sim_before = AppPrefs.power_simulation
 	AppPrefs.power_simulation = false
-	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio", "trash", "fits"]:
+	for group: String in ["decode", "drive", "rig", "reach", "eye", "grip", "fall", "loose", "stack", "knock", "top", "bay", "cord", "hand", "key", "laser", "preview", "pusher", "menu", "save", "spawn", "audio", "trash", "fits", "debug"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -625,6 +628,139 @@ func _group_reach() -> void:
 			_ok(float(b[2]) < 0.0001 and float(b[3]) <= NesRob.GRIP_UPDOWN,
 				"reach/a lone block on tray %d is under the hands at turn %d lift %d" % [(p as RobBlockTray).tray_slot, b[0], b[1]],
 				"%.1f mm across, %.1f up/down" % [float(b[2]) * 1000.0, float(b[3]) * 1000.0])
+
+
+# ── debug/ ─────────────────────────────────────────────────────────────────────
+
+## The label rows of one section of `rob.debug_state()`, as {label: value}.
+func _debug_section(rob: NesRob, title: String) -> Dictionary:
+	for sec: Array in rob.debug_state():
+		if sec[0] == title:
+			var out := {}
+			for row: Array in sec[1]:
+				out[str(row[0])] = str(row[1])
+			return out
+	return {}
+
+
+## Press the Debug tab's button `item` of row `row` and let the drive finish.
+func _press(rob: NesRob, row: int, item: int) -> bool:
+	var taken := rob.debug_act(row, item)
+	for i in 3000:
+		await get_tree().physics_frame
+		if rob.drive.is_idle():
+			break
+	return taken
+
+
+func _group_debug() -> void:
+	var rob := _robot()
+	await _wait(3)
+	var acts: Array = rob.debug_actions()
+	_ok(acts.size() == 4 and acts[0]["items"] == ["Left", "Right"], "debug/four rows of buttons, Turn first")
+	_ok(str(acts[0].get("note", "")).contains("Switched off"), "debug/switched off, the tab says the buttons do nothing")
+	_ok(not await _press(rob, 0, 0) and rob.drive.queued() == 0, "debug/off, Left is refused and nothing queues")
+	_ok(_debug_section(rob, "R.O.B.").get("Power") == "switched off", "debug/Power says switched off")
+	rob.options_choose(0, 1)
+	await _wait(2)
+	for i in 3000:
+		await get_tree().physics_frame
+		if rob.drive.is_idle():
+			break
+	_ok(rob.is_running() and rob.drive.turn_index == RobDrive.CENTER, "debug/on, it has gone home to the middle")
+	_ok(not rob.debug_actions()[0].has("note"), "debug/on, the note is gone")
+	_ok(await _press(rob, 0, 0) and rob.drive.turn_index == RobDrive.CENTER + 1, "debug/Left turns it one stop left")
+	_ok(await _press(rob, 0, 1) and rob.drive.turn_index == RobDrive.CENTER, "debug/Right turns it back")
+	await _press(rob, 1, 2)
+	_ok(rob.drive.lift_index == 1, "debug/Down 1 lowers the shoulders a stop")
+	await _press(rob, 1, 3)
+	_ok(rob.drive.lift_index == 3, "debug/Down 2 lowers them two more")
+	await _press(rob, 1, 0)
+	_ok(rob.drive.lift_index == 1, "debug/Up 2 raises them two")
+	await _press(rob, 1, 1)
+	_ok(rob.drive.lift_index == 0, "debug/Up 1 raises them to the top")
+	await _press(rob, 2, 1)
+	_ok(not rob.drive.arms_open, "debug/Close closes the arms")
+	_ok(_debug_section(rob, "Motors").get("Arms", "").begins_with("closed"), "debug/Motors says closed")
+	await _press(rob, 2, 0)
+	_ok(rob.drive.arms_open, "debug/Open opens them")
+	await _press(rob, 3, 0)
+	_ok(rob.drive.led_on and _debug_section(rob, "Motors").get("LED") == "on", "debug/LED on lights it")
+	await _press(rob, 0, 0)
+	await _press(rob, 3, 1)
+	_ok(not rob.drive.led_on and rob.drive.turn_index == RobDrive.CENTER, "debug/Reset puts the LED out and goes home")
+	_ok(not rob.debug_act(9, 0) and not rob.debug_act(0, 9), "debug/a button that is not there does nothing")
+	# What it sees.
+	_ok(_debug_section(rob, "Sight").get("Sees") == "no set", "debug/no set in the room: Sees no set")
+	_ok(_debug_section(rob, "Sets in the room").has("(none)"), "debug/and the room's sets say there are none")
+	var tv := TV_SCENE.instantiate() as RetroTV
+	add_child(tv)
+	_spawned.append(tv)
+	tv.freeze = true
+	await _wait(3)
+	var eyes_node := rob.rig("EyesAnchor")
+	var c := eyes_node.global_position + Vector3(0, 0, 1.2)
+	tv.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(c.x, 0, c.z))
+	tv.global_position.y += eyes_node.global_position.y - RobEye.screen_center(tv).y
+	tv.set_power(true)
+	await _wait(NesRob.LOOK_TICKS + 3)
+	var label := NesRob._tv_label(tv)
+	_ok(rob.watched_tv() == tv and _debug_section(rob, "Sight").get("Sees") == label,
+		"debug/a set on and ahead: Sees names it", str(_debug_section(rob, "Sight")))
+	_ok(_debug_section(rob, "Sight").has("Input"), "debug/and says which of its inputs it is on")
+	_ok(str(_debug_section(rob, "Sets in the room").get(label, "")).begins_with("SEEN"),
+		"debug/the room's sets mark it SEEN", str(_debug_section(rob, "Sets in the room")))
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 1.0, 0.05)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	_spawned.append(wall)
+	wall.global_position = eyes_node.global_position + Vector3(0, 0, 0.6)
+	await _wait(NesRob.LOOK_TICKS + 3)
+	_ok(_debug_section(rob, "Sight").get("Sees") == "no set", "debug/a wall between: Sees no set")
+	_ok(str(_debug_section(rob, "Sets in the room").get(label, "")).begins_with("blocked"),
+		"debug/and the set is listed as blocked", str(_debug_section(rob, "Sets in the room")))
+	wall.queue_free()
+	tv.set_power(false)
+	await _wait(NesRob.LOOK_TICKS + 3)
+	_ok(str(_debug_section(rob, "Sets in the room").get(label, "")).begins_with("off"),
+		"debug/the set switched off is listed as off")
+	# The real menu: R.O.B.'s offers the tab, and a press reaches the robot.
+	ObjectOptionsPanel.toggle_for(rob, null)
+	await _wait(6)
+	var panel := rob.get_node_or_null(ObjectOptionsPanel.NODE_NAME) as ObjectOptionsPanel
+	var vp: SubViewport = panel._ui_viewport() if panel != null else null
+	var ui := vp.get_child(0) as ObjectOptions2D if vp != null and vp.get_child_count() > 0 else null
+	_ok(ui != null and ui._tab_bar.visible, "debug/R.O.B.'s menu offers the Debug tab")
+	if ui == null:
+		return
+	ui.show_debug_tab(true)
+	await _wait(6)
+	_ok(ui._debug_tab.button_pressed and not ui._options_tab.button_pressed, "debug/only the Debug tab's button is down")
+	_ok(ui.debug_rows().values.size() > 10, "debug/shown, the tab lists the robot's facts",
+		str(ui.debug_rows().values.size()))
+	ui.debug_action.emit(0, 0)
+	for i in 3000:
+		await get_tree().physics_frame
+		if rob.drive.is_idle():
+			break
+	_ok(rob.drive.turn_index == RobDrive.CENTER + 1, "debug/the menu's Left button turns the robot")
+	panel.hide_panel()
+	# A thing with no Debug tab keeps the plain menu.
+	var tray := RobSets.make("rob_block_tray", {}) as RobBlockTray
+	_add(tray, Vector3(0.5, 0, 0.5))
+	await _wait(2)
+	ObjectOptionsPanel.toggle_for(tray, null)
+	await _wait(6)
+	var tpanel := tray.get_node_or_null(ObjectOptionsPanel.NODE_NAME) as ObjectOptionsPanel
+	var tvp: SubViewport = tpanel._ui_viewport() if tpanel != null else null
+	var tui := tvp.get_child(0) as ObjectOptions2D if tvp != null and tvp.get_child_count() > 0 else null
+	_ok(tui != null and not tui._tab_bar.visible, "debug/a block tray's menu has no Debug tab")
+	if tpanel != null:
+		tpanel.hide_panel()
 
 
 # ── eye/ ───────────────────────────────────────────────────────────────────────

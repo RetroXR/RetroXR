@@ -22,6 +22,9 @@ const COLOR_ROW := Color(0.65, 0.65, 0.80)
 ## Width of the label column, px.
 const LABEL_WIDTH := 190
 
+## The label column this page uses: LABEL_WIDTH, narrower on a small page (the
+## generic object menu is 340 px). Set before the first show_sections.
+var label_width := LABEL_WIDTH
 ## One value Label per row, in order. Read by the suites.
 var values: Array[Label] = []
 var _sig := ""
@@ -50,7 +53,7 @@ func show_sections(sections: Array) -> void:
 			for row: Array in s[1]:
 				var line := MenuStyle.hbox(8)
 				var name_lbl := MenuStyle.label(str(row[0]), 16, COLOR_ROW)
-				name_lbl.custom_minimum_size = Vector2(LABEL_WIDTH, 0)
+				name_lbl.custom_minimum_size = Vector2(label_width, 0)
 				line.add_child(name_lbl)
 				var val := MenuStyle.label("", 16, COLOR_TITLE)
 				val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
