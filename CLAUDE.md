@@ -37,6 +37,11 @@ before a push, check the incoming commits touch none of the checkout's uncommitt
 then `git pull --rebase --autostash` (the checkout usually holds other sessions' unfinished
 work) and push. If a dirty file overlaps, ask the user rather than merging.
 
+**A PR description is a few plain sentences** (what changed, why, how it was tested) —
+not this file's dense house style, no headings or essays. A PR branch is rebased onto
+`master` with no merge commits in it (PRs are rebase-merged). Contributor rules:
+`CONTRIBUTING.md`.
+
 ## Build — full notes: `docs/dev/building.md`, `docs/dev/extensions.md`
 
 Needs SCons + MSVC (Windows), GCC/Clang (Linux), Xcode CLT (macOS) or the Android NDK, and
