@@ -322,6 +322,9 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   `assist_held`). Not only a turn: whatever angle it hung at decided which switch the crosshair met, and
   the click meant to drop it worked that switch instead (2026-10-25). Catch it into the hand (scroll in)
   to work its switches; anything else in the room still answers the pointer. `desktop_hold_tests ray/`.
+  **Near the eye it is aimed at again**: the pointer asks `DesktopPickup.aims_past_held()` (on the ray AND further
+  than `NEAR_CONTROLS_DIST`, 0.6 m), so an object scrolled close on the ray, turned to show its cartridge or its power
+  / volume switch, works THAT part on a click, as when caught. Further out a click still only puts it down.
 - **A control under the crosshair is the only thing lit**: `PickableHighlight.set_suppressed`, driven by
   `_dim_held_outline`, turns the held object's yellow outline OFF while the pointer is on one of its
   controls. Left on, the console's outline read as the thing aimed at and the switch's own green ring
@@ -351,7 +354,10 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
     button is down with something stowed (`DesktopPickup.right_drag`, read by `movement_desktop_turn.gd` as `left_drag`
     is), whatever the main hand holds. **The left button works the stowed thing's controls as it does any object's**: open
     and close a case (its lid), click the disc inside it to take it into the free main hand, drop a disc held in the main
-    hand onto it. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
+    hand onto it. **Left held as well, not on a control, the mouse TURNS the stowed object** (`_off_turning`,
+    `_turn_off`: yaw / pitch, roll with Shift, in its own frame as a caught object is turned) and it stays where it is;
+    the pointer aims at nothing meanwhile (`is_turning`), the main hand's object neither turns nor drops, and the left
+    release ends the turn. The stowed object goes back to the side when the right button comes up, and the offset is reset at the
     next peek. This went round three times (the mouse moving the stowed object, then the main hand's, then the stowed
     object again, 2026-12-10): the player's aim is a case held still in view with the other hand free to work it.
     Whether a disc then goes IN the case is the snap zones' business, not this script's (OWED: tried with a real disc and case).

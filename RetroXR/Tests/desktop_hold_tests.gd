@@ -381,7 +381,13 @@ func _turning() -> void:
 	_ok(pickup.on_ray(), "ray/held out on the ray: its own controls are out of reach")
 	pickup._hand_hold = true
 	_ok(not pickup.on_ray(), "ray/caught in the hand: they can be aimed at")
+	_ok(not pickup.aims_past_held(), "ray/caught, the pointer does not pass its controls by")
 	pickup._hand_hold = false
+	pickup._grab_dist = DesktopPickup.NEAR_CONTROLS_DIST + 0.5
+	_ok(pickup.aims_past_held(), "ray/far out on the ray a click puts it down: its controls are passed by")
+	pickup._grab_dist = DesktopPickup.NEAR_CONTROLS_DIST - 0.1
+	_ok(not pickup.aims_past_held(), "ray/brought near the eye on the ray, its cartridge and switches are aimed at")
+	pickup._grab_dist = 1.5
 
 	var button := Node3D.new()
 	held.add_child(button)
@@ -762,6 +768,20 @@ func _offhand() -> void:
 	wheel.pressed = true
 	pickup._unhandled_input(wheel)
 	_ok(pickup._peek_dz < dz_before, "offhand/the wheel sends the stowed object further off while peeking", str(pickup._peek_dz))
+	# Left held as well (not on a control): the mouse TURNS the stowed object instead of moving it.
+	var basis_before := pickup._off.cam_basis
+	var off_at := pickup._peek_off
+	_left(pickup, true, false)
+	_ok(pickup._off_turning and pickup.is_turning(), "offhand/left with right held turns the stowed object; the pointer aims at nothing")
+	pickup._unhandled_input(moved)
+	_ok(not pickup._off.cam_basis.is_equal_approx(basis_before) and pickup._peek_off == off_at,
+		"offhand/the left drag turns it in place, it does not move")
+	_ok(pickup._hand_pose(1.0).is_equal_approx(b_rest) and pickup._held_object == b,
+		"offhand/and the main hand's object neither turns nor drops")
+	_left(pickup, false, false)
+	_ok(not pickup._off_turning and pickup._held_object == b, "offhand/left up ends the turn and drops nothing")
+	pickup._unhandled_input(moved)
+	_ok(pickup._peek_off != off_at, "offhand/the mouse moves it again with only the right button down")
 	_right(pickup, false)
 	_ok(not DesktopPickup.right_drag, "offhand/the look-around is free again with the button up")
 	var off_before := pickup._peek_off

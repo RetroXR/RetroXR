@@ -541,11 +541,13 @@ func resolve_interaction_target() -> InteractionTarget:
 		# LOCAL PATCH (RetroXR): a held stylus is drawn at the crosshair over a touch screen; the ray sees through it.
 		pickup.call("ray_passes_through") if pickup != null and pickup.has_method("ray_passes_through") else null)
 	# LOCAL PATCH (RetroXR): a control on what is in the hand lights when the crosshair passes
-	# close to it, even if the ray meets the object's shell first. Held out on the ray instead,
-	# nothing on the object itself is aimed at.
+	# close to it, even if the ray meets the object's shell first. Held far out on the ray instead,
+	# nothing on the object itself is aimed at (a click there means "put it down"); near the eye it is.
 	if pickup != null and pickup.has_method("held_object"):
 		var held := pickup.call("held_object") as Node3D
-		if pickup.has_method("on_ray") and pickup.call("on_ray"):
+		var past: bool = bool(pickup.call("aims_past_held")) if pickup.has_method("aims_past_held") \
+			else (pickup.has_method("on_ray") and bool(pickup.call("on_ray")))
+		if past:
 			if InteractionResolver.on_held(held, resolved_target):
 				resolved_target = InteractionTargetType.none()
 		else:

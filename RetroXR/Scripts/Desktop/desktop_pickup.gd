@@ -131,6 +131,10 @@ const OFF_HAND_Y := -0.14
 const PEEK_HOLD_S := 0.25
 ## Set on a stowed object, for tests and for scripts that want to know.
 const OFF_HAND_META := &"desktop_off_hand"
+## Held out on the ray no further than this (metres) the object is close to the eye, and its own controls are aimed at
+## as when it is caught (aims_past_held): a cartridge, a power switch is clicked instead of the whole thing. Further
+## out a click means "put it down there", and a control the crosshair happens to cross must not take it.
+const NEAR_CONTROLS_DIST := 0.6
 
 ## What the off hand keeps about its object: the hold state that belongs to the THING, not to the hand.
 class OffSlot extends RefCounted:
@@ -190,6 +194,9 @@ var _peek_dz : float = 0.0
 ## True while the right button is down with something stowed: the look-around ignores the mouse for as long as it
 ## is down, which moves the stowed object instead (MovementDesktopTurn asks, as it does about left_drag).
 static var right_drag : bool = false
+## Left held, right held, something stowed, and the left press not on a control: the mouse TURNS the stowed object
+## (as the left drag turns the main hand's) instead of moving it.
+var _off_turning : bool = false
 
 var _companion_object : XRToolsPickable = null
 var _companion_pivot  : Node3D = null
@@ -323,7 +330,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not mbe.pressed:
 					left_drag = false
 				if mbe.pressed:
-					if is_turning():
+					if _rmb_down and is_off_holding() and not is_turning() and not _crosshair_on_control():
+						# Right held with something stowed: the left drag turns the stowed object; a press on a
+						# control (its own cartridge, a switch) is the control's and is left to the pointer.
+						_off_turning = true
+						_start_peek()
+						get_viewport().set_input_as_handled()
+					elif is_turning():
 						# A click mid-turn is neither a drop nor a press on whatever the turn
 						# has brought under the crosshair.
 						get_viewport().set_input_as_handled()
@@ -359,6 +372,9 @@ func _unhandled_input(event: InputEvent) -> void:
 							get_viewport().set_input_as_handled()
 					else:
 						_try_grab(mbe.shift_pressed)
+				elif _off_turning:
+					_off_turning = false
+					get_viewport().set_input_as_handled()
 				elif _action_armed:
 					_action_armed = false
 					if is_instance_valid(_held_object):
@@ -431,8 +447,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _rmb_down and is_off_holding():
-		# The button is down with something stowed: the view stays where it is and the stowed object follows the mouse.
-		_move_peeked(event as InputEventMouseMotion)
+		# The button is down with something stowed: the view stays where it is and the stowed object follows the mouse,
+		# or, with the left button down too, turns.
+		if _off_turning:
+			_turn_off(event as InputEventMouseMotion)
+		else:
+			_move_peeked(event as InputEventMouseMotion)
 		get_viewport().set_input_as_handled()
 
 	elif event is InputEventMouseMotion and _pending_click != null:
@@ -660,7 +680,7 @@ func _off_side() -> float:
 ## CLICK_DRAG_PX). The pointer aims at nothing meanwhile: left live, a control the turn swung
 ## under the crosshair lit up and took the next click.
 func is_turning() -> bool:
-	return _held_object != null and not _is_fps_snap() and (_middle_held or _left_turning)
+	return _off_turning or (_held_object != null and not _is_fps_snap() and (_middle_held or _left_turning))
 
 
 ## True while the held object floats out on the ray rather than being caught in the hand. Its own
@@ -668,6 +688,13 @@ func is_turning() -> bool:
 ## met, and a click meant to drop it worked that switch. Caught, they are aimed at on purpose.
 func on_ray() -> bool:
 	return _held_object != null and not _is_fps_snap() and not _hand_hold
+
+
+## True when the crosshair's ray must pass the held object's own controls by: it is out on the ray further than
+## NEAR_CONTROLS_DIST. Caught in the hand, or brought that close on the ray, the controls are aimed at on purpose
+## (the pointer's assist_held), so turning it to show a cartridge or a switch and clicking works THAT.
+func aims_past_held() -> bool:
+	return on_ray() and _grab_dist > NEAR_CONTROLS_DIST
 
 
 ## What the desktop hand is holding, or null.
@@ -1248,6 +1275,8 @@ func _clear_stale_left() -> void:
 	if _rmb_down and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_rmb_down = false
 		_peeking = false
+	if _off_turning and not (_rmb_down and is_off_holding() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		_off_turning = false
 	if not (left_drag or _drop_armed or _left_turning or _action_armed):
 		return
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1362,6 +1391,7 @@ func _on_right_button(pressed: bool) -> void:
 		get_viewport().set_input_as_handled()
 	elif _rmb_down:
 		var was_peek := _peeking
+		_off_turning = false
 		_rmb_down = false
 		_peeking = false
 		right_drag = false
@@ -1525,6 +1555,18 @@ func _peek_wheel(dir: float) -> void:
 	var base := _point_for(_off.focus_width, _off.focus_radius, _off.focus_height).z
 	var z := clampf(base + _peek_dz + dir * SCROLL_STEP, -1.5, -HAND_FOCUS_MIN)
 	_peek_dz = z - base
+
+
+## Left and right held: the stowed object is turned in its own frame, as the main hand's is turned when caught
+## (_turn_held): yaw and pitch, roll with Shift.
+func _turn_off(motion: InputEventMouseMotion) -> void:
+	_start_peek()
+	var d := motion.relative
+	if motion.shift_pressed:
+		_off.cam_basis = Basis(Vector3.FORWARD, -d.x * ROT_SENSITIVITY) * _off.cam_basis
+	else:
+		_off.cam_basis = Basis(Vector3.UP, d.x * ROT_SENSITIVITY) * _off.cam_basis
+	_off.cam_basis = (Basis(Vector3.RIGHT, d.y * ROT_SENSITIVITY) * _off.cam_basis).orthonormalized()
 
 
 ## Keep the off hand's object where it belongs: at the side, or in the view while peeking.
