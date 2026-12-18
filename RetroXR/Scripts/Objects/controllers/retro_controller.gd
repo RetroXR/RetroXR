@@ -542,6 +542,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_holding_ctrl = null
 		_desktop_held = false
 		_latch.clear()
+		_frame_buttons.clear()
 		_update_locomotion_block()
 		_apply_rumble()
 
@@ -799,6 +800,7 @@ func _load_bindings() -> void:
 		sysid = target.systemid
 	var bindings := ControllerBindings.get_for_system(sysid)
 	_button_map = bindings["buttons"]
+	_frame_buttons.set_map(bindings["frame_buttons"])
 	_stick_map  = bindings["sticks"]
 	var pad := GamepadBindings.get_for_system(sysid)
 	_pad_button_map = pad["buttons"]
@@ -809,10 +811,15 @@ func _load_bindings() -> void:
 ## squeeze reaches the core as two presses.
 var _latch := InputLatch.new()
 
+## What a Steam Frame controller sends instead of _button_map.
+var _frame_buttons := FrameController.Buttons.new()
+
 
 # Returns the joypad button bitmask contributed by one controller.
 # Only processes sources prefixed for the given hand.
 func _apply_buttons_for_ctrl(ctrl: XRController3D, left_hand: bool) -> int:
+	if FrameController.is_frame(ctrl):
+		return _frame_buttons.bits(ctrl, left_hand, _latch)
 	var bits: int = 0
 	_sync_button_lists()
 	for entry: Array in (_left_buttons if left_hand else _right_buttons):
@@ -859,7 +866,7 @@ func _sync_button_lists() -> void:
 			_right_buttons.append(entry)
 
 
-## The _stick_map targets resolved to flags once per map, not per frame.
+## The stick map's targets resolved to flags once per map, not per frame.
 var _stick_flags_src: Dictionary = {}
 var _lt_left := false
 var _lt_right := false
@@ -869,14 +876,14 @@ var _rt_right := false
 var _rt_dpad := false
 
 
-func _sync_stick_flags() -> void:
-	if is_same(_stick_flags_src, _stick_map):
+func _sync_stick_flags(map: Dictionary) -> void:
+	if is_same(_stick_flags_src, map):
 		return
-	_stick_flags_src = _stick_map
+	_stick_flags_src = map
 	# Target strings: "left", "right", "dpad", "left+dpad", "right+dpad"
 	# Substring checks handle combined targets ("dpad" in "left+dpad" → true).
-	var lt: String = _stick_map.get("stick_left",  "left+dpad")
-	var rt: String = _stick_map.get("stick_right", "right")
+	var lt: String = map.get("stick_left",  "left+dpad")
+	var rt: String = map.get("stick_right", "right")
 	_lt_left = "left" in lt
 	_lt_right = "right" in lt
 	_lt_dpad = "dpad" in lt
@@ -958,7 +965,7 @@ func _process(_delta: float) -> void:
 	var alx := 0; var aly := 0
 	var arx := 0; var ary := 0
 
-	_sync_stick_flags()
+	_sync_stick_flags(_frame_buttons.sticks if FrameController.is_frame(ctrl) else _stick_map)
 
 	if _lt_left: alx = int(lstick.x * ANALOG_SCALE); aly = int(-lstick.y * ANALOG_SCALE)
 	elif _lt_right: arx = int(lstick.x * ANALOG_SCALE); ary = int(-lstick.y * ANALOG_SCALE)

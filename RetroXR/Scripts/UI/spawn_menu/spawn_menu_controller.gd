@@ -3,7 +3,7 @@
 ## Child "SpawnMenuViewport" must be an XRToolsViewport2DIn3D instance
 ## with "scene" set to spawn_menu.tscn.
 ##
-## Toggle with the left controller's menu_button action.
+## Toggle with the left stick click, or a Steam Frame's View button.
 extends Node3D
 
 const SYSTEM_SCENE          := preload("res://Scenes/Objects/system.tscn")
@@ -75,6 +75,10 @@ var _pad_rebinding_target: String = ""
 var disabled: bool = false: set = _set_disabled
 
 func _set_disabled(value: bool) -> void:
+	# A held thing says so again on every change of its hands. Saying it twice must not
+	# close a menu that View was held to open over it (_tick_view_button).
+	if disabled and value:
+		return
 	disabled = value
 	_apply_menu_locomotion_blocks(false, false)
 	if disabled:
@@ -609,11 +613,42 @@ func _on_controller_button(action_name: String) -> void:
 		if disabled:
 			print("[SpawnMenu] left stick click: menu verb disabled (a held device owns it)")
 			return
-		var host := _get_pointed_options_host(_left_pointer)
-		if host:
-			HeldHint.note_on(host, &"options_point")
-			_open_options_for(host)
-			return
+		_menu_verb()
+
+
+## Open the menu of what the left hand points at, or else the spawn menu.
+func _menu_verb() -> void:
+	var host := _get_pointed_options_host(_left_pointer)
+	if host:
+		HeldHint.note_on(host, &"options_point")
+		_open_options_for(host)
+		return
+	_note_menu_verb_used()
+	_toggle_menu()
+
+
+var _view_since := -1
+var _view_spent := false
+
+## A Steam Frame's View button, the menu verb as well as the stick click. With the
+## left hand free it acts at once. With something in it a tap is the game's, so it is
+## HELD, and then it is the spawn menu's even over a held pad: the one way to it
+## without putting the pad down.
+func _tick_view_button(now_ms: int) -> void:
+	if not FrameController.is_frame(_left_ctrl) \
+			or not _left_ctrl.is_button_pressed(FrameController.VIEW_ACTION):
+		_view_since = -1
+		_view_spent = false
+		return
+	if _view_since < 0:
+		_view_since = now_ms
+		if not disabled:
+			_view_spent = true
+			print("[SpawnMenu] View pressed, left hand free: menu verb")
+			_menu_verb()
+	elif not _view_spent and now_ms - _view_since >= FrameController.HOLD_MS:
+		_view_spent = true
+		print("[SpawnMenu] View held over a held device: menu toggled")
 		_note_menu_verb_used()
 		_toggle_menu()
 
@@ -638,6 +673,7 @@ func _note_menu_verb_used() -> void:
 
 func _process(delta: float) -> void:
 	var cost := MenuFrameCosts.begin()
+	_tick_view_button(Time.get_ticks_msec())
 	_process_menu(delta)
 	MenuFrameCosts.end("controller", cost)
 
@@ -1444,7 +1480,7 @@ func _show_menu_hint() -> void:
 		if _menu_hint == null:
 			return
 		_menu_hint.add_row(&"menu_open", HeldHint.PLATFORM_BOTH,
-			["quest_stick_l_press"] if vr else ["keyboard_tab_outline"], "Menu",
+			(["xbox_button_view_outline"] if FrameController.is_frame(_left_ctrl) else ["quest_stick_l_press"]) if vr else ["keyboard_tab_outline"], "Menu",
 			HeldHint.WHEN_PLACED)
 		# Just above and ahead of the hand. On desktop, the lower-right corner of
 		# the view: measured at 78% across and 80% down at the default 75 deg

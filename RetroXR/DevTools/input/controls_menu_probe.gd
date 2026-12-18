@@ -8,7 +8,9 @@ extends Node
 ##
 ##   --page=global   the page every machine falls back to
 ##   --page=<sysid>  that platform's override page (wii, nes, …)
-##   --xr            photograph the XR rows instead of the desktop key rows
+##   --xr            photograph the XR rows instead of the desktop key rows (scrolled
+##                   to unless --scroll says otherwise)
+##   --frame         with --xr: as a player holding Steam Frame controllers sees them
 ##   --scroll=<px>   scroll down before the shot, for a page taller than the frame
 ##   --out=<name>    PNG stem; defaults to controls_<page>
 ##
@@ -34,6 +36,7 @@ var _page := "global"
 var _scroll := 0
 var _out := ""
 var _xr := false
+var _frame := false
 
 
 func _ready() -> void:
@@ -46,6 +49,8 @@ func _ready() -> void:
 			_out = arg.split("=")[1]
 		elif arg == "--xr":
 			_xr = true
+		elif arg == "--frame":
+			_frame = true
 	if _out.is_empty():
 		_out = "controls_" + _page
 	get_tree().create_timer(120.0).timeout.connect(func() -> void:
@@ -113,14 +118,26 @@ func _run() -> void:
 			print("[controls] no page body to put the XR rows in")
 			get_tree().quit(1)
 			return
+		if _frame:
+			for hand: StringName in [&"left_hand", &"right_hand"]:
+				var t := XRServer.get_tracker(hand) as XRControllerTracker
+				if t == null:
+					t = XRControllerTracker.new()
+					t.name = hand
+					XRServer.add_tracker(t)
+				t.profile = FrameController.PROFILE
 		var ed := ControlsBindingEditor.new()
 		ed._systemid = _page
 		ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ed.add_theme_constant_override("separation", 14)
 		body.add_child(ed)
 		ed._build_xr_controls(ed)
-		for i in 20:
+		# The sections above settle their own heights first, or the offset is a guess.
+		for i in 60:
 			await get_tree().process_frame
+		if _scroll == 0 and view is ScrollContainer:
+			_scroll = int((ed.global_position.y - (view as ScrollContainer).global_position.y)
+				/ (view as ScrollContainer).get_global_transform().get_scale().y)
 
 	if view is ScrollContainer:
 		var sc := view as ScrollContainer

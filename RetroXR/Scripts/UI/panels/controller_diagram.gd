@@ -1,5 +1,5 @@
-## ControllerDiagram — the XR joypad remap view: a picture of both Touch
-## controllers with a leader line from every input to its own dropdown.
+## ControllerDiagram — the XR joypad remap view: a picture of both controllers
+## (Touch, or a Steam Frame's: the LAYOUTS) with a leader line from every input to its own dropdown.
 ##
 ## Replaces the flat list of ten "Left Grip / Right Trigger" rows. The point is
 ## that a player who does not know which nub is the "grip" can still see which
@@ -19,8 +19,6 @@ extends Control
 ## `source` is a ControllerBindings key, e.g. "left_grip".
 signal binding_changed(source: String, bit: int)
 
-const ART_LEFT := preload("res://Textures/Controllers/quest_touch_plus_left.png")
-const ART_RIGHT := preload("res://Textures/Controllers/quest_touch_plus_right.png")
 
 ## Kenney Input Prompts 1.5 (CC0) — the outline set, which reads as light-on-dark
 ## like the controller line art. The thumbstick press has no outline variant.
@@ -103,15 +101,95 @@ const ANCHORS: Dictionary = {
 ## in parallel instead of crossing.
 const ROW_ORDER: Array = ["primary_click", "ax_button", "by_button", "trigger", "grip"]
 
+## One picture each: the art, its anchors, the rows down each side, what names
+## each input, and how tall a row and the gap under it are. The Frame's art and
+## anchors are from Tools/art/gen_frame_controller_art.py.
+const TOUCH: Dictionary = {
+	"art": {
+		"left": preload("res://Textures/Controllers/quest_touch_plus_left.png"),
+		"right": preload("res://Textures/Controllers/quest_touch_plus_right.png"),
+	},
+	"anchors": ANCHORS,
+	"rows": {"left": ROW_ORDER, "right": ROW_ORDER},
+	"glyphs": GLYPHS,
+	"labels": ControllerBindings.BUTTON_SOURCE_LABELS,
+	"gap": ROW_GAP,
+}
+
+const FRAME_GLYPHS: Dictionary = {
+	"left_trigger": "quest_trigger_left_outline",
+	"left_shoulder": "xbox_lb_outline",
+	"left_menu_button": "xbox_button_view_outline",
+	"left_dpad_up": "xbox_dpad_up_outline",
+	"left_dpad_left": "xbox_dpad_left_outline",
+	"left_dpad_right": "xbox_dpad_right_outline",
+	"left_dpad_down": "xbox_dpad_down_outline",
+	"left_primary_click": "quest_stick_l_press",
+	"left_grip": "quest_grip_left_outline",
+	"right_trigger": "quest_trigger_right_outline",
+	"right_shoulder": "xbox_rb_outline",
+	"right_menu_button": "xbox_button_menu_outline",
+	"right_y_button": "xbox_button_y_outline",
+	"right_b_button": "xbox_button_b_outline",
+	"right_x_button": "xbox_button_x_outline",
+	"right_ax_button": "xbox_button_a_outline",
+	"right_primary_click": "quest_stick_r_press",
+	"right_grip": "quest_grip_right_outline",
+}
+
+const FRAME: Dictionary = {
+	"art": {
+		"left": preload("res://Textures/Controllers/steam_frame_left.svg"),
+		"right": preload("res://Textures/Controllers/steam_frame_right.svg"),
+	},
+	"anchors": {
+		"left": {
+			"trigger": Vector2(0.5000, 0.0356),
+			"shoulder": Vector2(0.5000, 0.0911),
+			"menu_button": Vector2(0.5154, 0.2111),
+			"primary_click": Vector2(0.6635, 0.4133),
+			"grip": Vector2(0.6500, 0.6311),
+			"dpad_up": Vector2(0.3308, 0.2644),
+			"dpad_left": Vector2(0.2308, 0.3222),
+			"dpad_right": Vector2(0.4308, 0.3222),
+			"dpad_down": Vector2(0.3308, 0.3800),
+		},
+		"right": {
+			"trigger": Vector2(0.5000, 0.0356),
+			"shoulder": Vector2(0.5000, 0.0911),
+			"menu_button": Vector2(0.4846, 0.2111),
+			"primary_click": Vector2(0.3365, 0.4133),
+			"grip": Vector2(0.3500, 0.6311),
+			"y_button": Vector2(0.6692, 0.2622),
+			"b_button": Vector2(0.7731, 0.3222),
+			"x_button": Vector2(0.5654, 0.3222),
+			"ax_button": Vector2(0.6692, 0.3822),
+		},
+	},
+	# The lower arm before the inner one, and A before X: the other way round their
+	# lines run through each other.
+	"rows": {
+		"left": ["trigger", "shoulder", "menu_button", "dpad_up", "dpad_left",
+			"dpad_down", "dpad_right", "primary_click", "grip"],
+		"right": ["trigger", "shoulder", "menu_button", "y_button", "b_button",
+			"ax_button", "x_button", "primary_click", "grip"],
+	},
+	"glyphs": FRAME_GLYPHS,
+	"labels": ControllerBindings.FRAME_SOURCE_LABELS,
+	"gap": 10.0,
+}
+
+var _layout: Dictionary = TOUCH
 var _drops: Dictionary = {}         # source key -> VRDropdown
 var _art: Dictionary = {}           # hand -> TextureRect
 var _anchor_px: Dictionary = {}     # source key -> Vector2 in local coords
 var _band := Rect2()                # the centred, width-capped content area
 
 
-## Build the ten dropdowns. `button_map` is source key -> RetroPad bit,
+## Build the dropdowns, for `layout`'s controllers. `button_map` is source key -> RetroPad bit,
 ## `options` is the [display, id] list shared with the rest of the panel.
-func setup(button_map: Dictionary, options: Array) -> void:
+func setup(button_map: Dictionary, options: Array, layout: Dictionary = TOUCH) -> void:
+	_layout = layout
 	for c in get_children():
 		c.queue_free()
 		remove_child(c)
@@ -122,7 +200,7 @@ func setup(button_map: Dictionary, options: Array) -> void:
 
 	for hand: String in ["left", "right"]:
 		var rect := TextureRect.new()
-		rect.texture = ART_LEFT if hand == "left" else ART_RIGHT
+		rect.texture = _layout["art"][hand]
 		rect.stretch_mode = TextureRect.STRETCH_SCALE
 		# Without this the texture's own size becomes the minimum and the
 		# explicit size set in _relayout() is clamped back up to 870x900.
@@ -134,7 +212,7 @@ func setup(button_map: Dictionary, options: Array) -> void:
 
 	# Dropdowns are added after the art so they draw over it.
 	for hand: String in ["left", "right"]:
-		for key: String in ROW_ORDER:
+		for key: String in _layout["rows"][hand]:
 			var source := "%s_%s" % [hand, key]
 			var current: int = button_map.get(source, -1)
 			# No label text: the glyph names the input and the leader line
@@ -142,11 +220,11 @@ func setup(button_map: Dictionary, options: Array) -> void:
 			# tooltip keeps the name for anyone who wants it.
 			var drop := VRDropdown.create("", glyph_options, current, GRID_COLS,
 				Vector2(96, ROW_H - 4), 18)
-			drop.tooltip_text = ControllerBindings.BUTTON_SOURCE_LABELS.get(source, source)
+			drop.tooltip_text = _layout["labels"].get(source, source)
 			# Overlay the option list instead of growing this fixed-height
 			# control, which otherwise bleeds into the section below.
 			drop.float_panel = true
-			var glyph := load(GLYPH_DIR + GLYPHS[source] + ConsolePadDiagram.GLYPH_EXT) as Texture2D
+			var glyph := load(GLYPH_DIR + _layout["glyphs"][source] + ConsolePadDiagram.GLYPH_EXT) as Texture2D
 			if glyph:
 				drop.set_icon(glyph, GLYPH_PX)
 			var captured := source
@@ -199,17 +277,19 @@ func _relayout() -> void:
 	var band_w := minf(size.x, MAX_W)
 	_band = Rect2(Vector2((size.x - band_w) * 0.5, 0.0), Vector2(band_w, size.y))
 
-	var rows_h := ROW_ORDER.size() * ROW_H + (ROW_ORDER.size() - 1) * ROW_GAP
-	var rows_top := maxf((size.y - rows_h) * 0.5, 0.0)
+	var gap: float = _layout["gap"]
 
 	for hand: String in ["left", "right"]:
+		var rows: Array = _layout["rows"][hand]
+		var rows_h := rows.size() * ROW_H + (rows.size() - 1) * gap
+		var rows_top := maxf((size.y - rows_h) * 0.5, 0.0)
 		var col_x := _band.position.x if hand == "left" \
 			else _band.end.x - COL_W
-		for i in ROW_ORDER.size():
-			var drop := _drops.get("%s_%s" % [hand, ROW_ORDER[i]]) as VRDropdown
+		for i in rows.size():
+			var drop := _drops.get("%s_%s" % [hand, rows[i]]) as VRDropdown
 			if drop == null:
 				continue
-			drop.position = Vector2(col_x, rows_top + i * (ROW_H + ROW_GAP))
+			drop.position = Vector2(col_x, rows_top + i * (ROW_H + gap))
 			drop.size = Vector2(COL_W, ROW_H)
 			# Keep the floating option list inside this control's band so it
 			# never covers the section below.
@@ -218,7 +298,8 @@ func _relayout() -> void:
 	# Art: fit the height, then shrink if the pair would reach the columns.
 	var avail_w := _band.size.x - 2.0 * (COL_W + EDGE_PAD) - ART_GAP
 	var art_h := size.y - 20.0
-	var aspect := float(ART_LEFT.get_width()) / float(ART_LEFT.get_height())
+	var art := _layout["art"]["left"] as Texture2D
+	var aspect := float(art.get_width()) / float(art.get_height())
 	var art_w := art_h * aspect
 	if art_w * 2.0 > avail_w:
 		art_w = avail_w * 0.5
@@ -237,7 +318,7 @@ func _relayout() -> void:
 		var art_rect := _art[hand] as TextureRect
 		art_rect.position = r.position
 		art_rect.size = r.size
-		var table: Dictionary = ANCHORS[hand]
+		var table: Dictionary = _layout["anchors"][hand]
 		for key: String in table:
 			var uv: Vector2 = table[key]
 			_anchor_px["%s_%s" % [hand, key]] = r.position + uv * r.size
@@ -248,8 +329,8 @@ func _relayout() -> void:
 func _draw() -> void:
 	for hand: String in ["left", "right"]:
 		var left_side := hand == "left"
-		for i in ROW_ORDER.size():
-			var source := "%s_%s" % [hand, ROW_ORDER[i]]
+		for key: String in _layout["rows"][hand]:
+			var source := "%s_%s" % [hand, key]
 			var drop := _drops.get(source) as VRDropdown
 			if drop == null or not _anchor_px.has(source):
 				continue

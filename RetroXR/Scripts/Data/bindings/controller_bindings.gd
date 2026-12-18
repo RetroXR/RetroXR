@@ -107,6 +107,36 @@ const DEFAULT_BUTTON_MAP: Dictionary = {
 	"left_primary_click":  2,   # SELECT
 }
 
+## The Steam Frame's own joypad map: its controllers are a gamepad cut in two, so it
+## is one, not the Touch map. Face buttons go by POSITION, as GamepadBindings' do
+## (the Frame's A is at the bottom, where the RetroPad's B is). The grips only hold
+## the thing. "left_menu_button" is View and "right_menu_button" Menu; View is sent
+## as a tap, because holding it is the spawn menu's (FrameController).
+const DEFAULT_FRAME_BUTTON_MAP: Dictionary = {
+	"left_dpad_up":        JOYPAD_UP,
+	"left_dpad_down":      JOYPAD_DOWN,
+	"left_dpad_left":      JOYPAD_LEFT,
+	"left_dpad_right":     JOYPAD_RIGHT,
+	"left_menu_button":    JOYPAD_SELECT,
+	"left_shoulder":       JOYPAD_L,
+	"left_trigger":        JOYPAD_L2,
+	"left_primary_click":  JOYPAD_L3,
+	"left_grip":           JOYPAD_NONE,
+	"right_ax_button":     JOYPAD_B,
+	"right_b_button":      JOYPAD_A,
+	"right_x_button":      JOYPAD_Y,
+	"right_y_button":      JOYPAD_X,
+	"right_menu_button":   JOYPAD_START,
+	"right_shoulder":      JOYPAD_R,
+	"right_trigger":       JOYPAD_R2,
+	"right_primary_click": JOYPAD_R3,
+	"right_grip":          JOYPAD_NONE,
+	# The sticks are in this layer too, as DEFAULT_STICK_MAP's targets. The left one is
+	# the analog stick alone: the D-pad is a D-pad here.
+	"stick_left":          "left",
+	"stick_right":         "right",
+}
+
 ## Human-readable labels for each joypad button source.
 const BUTTON_SOURCE_LABELS: Dictionary = {
 	"right_ax_button":     "Right A",
@@ -119,6 +149,28 @@ const BUTTON_SOURCE_LABELS: Dictionary = {
 	"left_grip":           "Left Grip",
 	"left_trigger":        "Left Trigger",
 	"left_primary_click":  "Left Stick Button",
+}
+
+## Human-readable labels for each of the Steam Frame's sources.
+const FRAME_SOURCE_LABELS: Dictionary = {
+	"left_trigger":        "Left Trigger",
+	"left_shoulder":       "Left Bumper",
+	"left_menu_button":    "View (tap; hold for the menu)",
+	"left_dpad_up":        "D-pad Up",
+	"left_dpad_left":      "D-pad Left",
+	"left_dpad_right":     "D-pad Right",
+	"left_dpad_down":      "D-pad Down",
+	"left_primary_click":  "Left Stick Button",
+	"left_grip":           "Left Grip",
+	"right_trigger":       "Right Trigger",
+	"right_shoulder":      "Right Bumper",
+	"right_menu_button":   "Menu",
+	"right_y_button":      "Y",
+	"right_b_button":      "B",
+	"right_x_button":      "X",
+	"right_ax_button":     "A",
+	"right_primary_click": "Right Stick Button",
+	"right_grip":          "Right Grip",
 }
 
 ## Default analog stick map: "stick_left"/"stick_right" → stick target string.
@@ -240,11 +292,11 @@ const LIGHTGUN_SOURCE_LABELS: Dictionary = {
 
 # ── File I/O ──────────────────────────────────────────────────────────────────
 
-## The upright Wiimote, sideways Wiimote and Nunchuk layers are OPTIONAL, and
+## The upright Wiimote, sideways Wiimote, Nunchuk and Steam Frame layers are OPTIONAL, and
 ## null means "leave whatever is stored alone" rather than "clear it".
 static func save_global(button_map: Dictionary, stick_map: Dictionary, lightgun_map: Dictionary,
 		wiimote_map: Variant = null, nunchuk_map: Variant = null,
-		wiimote_sideways_map: Variant = null) -> bool:
+		wiimote_sideways_map: Variant = null, frame_map: Variant = null) -> bool:
 	var data := _load_file()
 	if not data.has("global"):
 		data["global"] = {}
@@ -257,6 +309,8 @@ static func save_global(button_map: Dictionary, stick_map: Dictionary, lightgun_
 		data["global"]["nunchuk"] = nunchuk_map
 	if wiimote_sideways_map != null:
 		data["global"]["wiimote_sideways"] = wiimote_sideways_map
+	if frame_map != null:
+		data["global"]["frame_buttons"] = frame_map
 	return _save_file(data)
 
 
@@ -268,14 +322,15 @@ static func save_global(button_map: Dictionary, stick_map: Dictionary, lightgun_
 ## Nunchuk map every time any other binding on that platform was saved: binding
 ## one thing silently reset another page, on a store the player never sees.
 ##
-## So the three Wii layers are carried over from what is already there when the
+## So the three Wii layers, and the Steam Frame's, are carried over from what is already there when the
 ## caller does not supply them. Everything else is still replaced outright.
 static func save_for_system(systemid: String, button_map: Dictionary, stick_map: Dictionary,
 		lightgun_map: Dictionary, wiimote_map: Variant = null,
-		nunchuk_map: Variant = null, wiimote_sideways_map: Variant = null) -> bool:
+		nunchuk_map: Variant = null, wiimote_sideways_map: Variant = null,
+		frame_map: Variant = null) -> bool:
 	if systemid.is_empty():
 		return save_global(button_map, stick_map, lightgun_map, wiimote_map,
-			nunchuk_map, wiimote_sideways_map)
+			nunchuk_map, wiimote_sideways_map, frame_map)
 	var data := _load_file()
 	if not data.has("per_system"):
 		data["per_system"] = {}
@@ -289,6 +344,9 @@ static func save_for_system(systemid: String, button_map: Dictionary, stick_map:
 	var nunchuk: Variant = nunchuk_map if nunchuk_map != null else previous.get("nunchuk")
 	var sideways: Variant = wiimote_sideways_map if wiimote_sideways_map != null \
 		else previous.get("wiimote_sideways")
+	var frame: Variant = frame_map if frame_map != null else previous.get("frame_buttons")
+	if frame != null:
+		entry["frame_buttons"] = frame
 	if wiimote != null:
 		entry["wiimote"] = wiimote
 	if nunchuk != null:
@@ -337,6 +395,8 @@ static func get_for_system(systemid: String) -> Dictionary:
 	# All hardware-specific layers use the same default → global → system merge.
 	return {
 		"buttons":  _merge(DEFAULT_BUTTON_MAP,   global_data.get("buttons",  {}), sys_data.get("buttons",  {})),
+		"frame_buttons": _merge(DEFAULT_FRAME_BUTTON_MAP,
+			global_data.get("frame_buttons", {}), sys_data.get("frame_buttons", {})),
 		"sticks":   _merge(DEFAULT_STICK_MAP,     global_data.get("sticks",   {}), sys_data.get("sticks",   {})),
 		"lightgun": _merge(DEFAULT_LIGHTGUN_MAP,  global_data.get("lightgun", {}), sys_data.get("lightgun", {})),
 		"wiimote":  _merge(DEFAULT_WIIMOTE_MAP,   global_data.get("wiimote",  {}), sys_data.get("wiimote",  {})),

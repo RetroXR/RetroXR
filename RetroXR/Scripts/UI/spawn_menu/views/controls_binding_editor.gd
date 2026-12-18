@@ -35,6 +35,10 @@ var _systemid: String = ""
 
 # XR working copies, applied on every change rather than gated behind a Save.
 var _edit_button_map:   Dictionary = {}
+## The same for a pair of Steam Frame controllers, which a held pad reads a map of
+## their own for; the page edits this one while a Frame is in the player's hands.
+var _edit_frame_map:    Dictionary = {}
+var _frame := false
 var _edit_stick_map:    Dictionary = {}
 var _edit_lightgun_map: Dictionary = {}
 ## The Nunchuk's own two keys. A separate map because it is keyed the other way
@@ -166,6 +170,9 @@ const _BUTTON_SOURCE_ORDER: Array = [
 ## with room for the art between the columns.
 const _CONTROLS_DIAGRAM_H := 520.0
 
+## The same for the Steam Frame's nine rows a side.
+const _FRAME_DIAGRAM_H := 620.0
+
 ## Height reserved for a ConsolePadDiagram: a row of dropdowns above and below
 ## the art, with the picture between them.
 const _CONSOLE_DIAGRAM_H := 470.0
@@ -212,6 +219,8 @@ func _build_xr_controls(vbox: VBoxContainer) -> void:
 	# makes turning its override on a seed-from-global rather than a reset.
 	var current := ControllerBindings.get_for_system(_systemid)
 	_edit_button_map  = current["buttons"].duplicate()
+	_frame = FrameController.connected()
+	_edit_frame_map   = (current["frame_buttons"] as Dictionary).duplicate()
 	_edit_stick_map   = current["sticks"].duplicate()
 	_edit_lightgun_map = current["lightgun"].duplicate()
 	_edit_nunchuk_map = (current["nunchuk"] as Dictionary).duplicate()
@@ -228,7 +237,9 @@ func _build_xr_controls(vbox: VBoxContainer) -> void:
 		# thumbstick drives the d-pad through the stick routing below, not through
 		# any button source. Say so, rather than leaving four empty-looking rows.
 		vbox.add_child(_hint("Pick which VR controller input works each button. "
-			+ "The D-pad is driven by the thumbstick unless you bind a button to it."))
+			+ ("Tapping View presses its "
+				+ "button; holding it opens this menu." if _frame else
+				"The D-pad is driven by the thumbstick unless you bind a button to it.")))
 
 		# One diagram per way the hardware is HELD, not per platform. A Wii Remote
 		# upright and the same remote turned sideways drive the same RetroPad bits
@@ -269,15 +280,19 @@ func _build_xr_controls(vbox: VBoxContainer) -> void:
 		# dropdowns register under the same "btn:<src>" keys, so reset still drives
 		# them through _reset_vr_dropdown.
 		var diagram := ControllerDiagram.new()
-		diagram.custom_minimum_size = Vector2(0, _CONTROLS_DIAGRAM_H)
+		diagram.custom_minimum_size = Vector2(0, _FRAME_DIAGRAM_H if _frame else _CONTROLS_DIAGRAM_H)
 		diagram.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		diagram.setup(_edit_button_map, _JOYPAD_OPTIONS)
+		diagram.setup(_joypad_map(), _JOYPAD_OPTIONS,
+			ControllerDiagram.FRAME if _frame else ControllerDiagram.TOUCH)
 		diagram.binding_changed.connect(func(src: String, bit: int) -> void:
-			_edit_button_map[src] = bit
+			_joypad_map()[src] = bit
 			_apply_xr_bindings())
 		vbox.add_child(diagram)
+		if _frame:
+			vbox.add_child(_hint("A tap of View presses its button. Holding View opens this "
+				+ "menu, even with a controller in your hands."))
 
-		for src: String in _BUTTON_SOURCE_ORDER:
+		for src: String in _joypad_sources():
 			_controls_opts["btn:" + src] = diagram.get_dropdown(src)
 
 	# ── Analog Sticks ─────────────────────────────────────────────────────────
@@ -303,12 +318,12 @@ func _build_xr_controls(vbox: VBoxContainer) -> void:
 		for stick: String in ["stick_left", "stick_right"]:
 			var s_label := "Left Stick" if stick == "stick_left" else "Right Stick"
 			var def_target := "left+dpad" if stick == "stick_left" else "right"
-			var current_target: String = _edit_stick_map.get(stick, def_target)
+			var current_target: String = _sticks_map().get(stick, def_target)
 			var captured_stick := stick
 			vbox.add_child(_make_vr_dropdown_row(
 				"stick:" + stick, s_label, _STICK_OPTIONS, current_target,
 				func(v: Variant) -> void:
-					_edit_stick_map[captured_stick] = v as String
+					_sticks_map()[captured_stick] = v as String
 					_apply_xr_bindings(),
 				3
 			))
@@ -608,7 +623,8 @@ func _on_desktop_controls_reset() -> void:
 func _apply_xr_bindings() -> void:
 	ControllerBindings.save_for_system(_systemid,
 		_edit_button_map, _edit_stick_map, _edit_lightgun_map,
-		_edit_wiimote_map, _edit_nunchuk_map, _edit_wiimote_sideways_map)
+		_edit_wiimote_map, _edit_nunchuk_map, _edit_wiimote_sideways_map,
+		_edit_frame_map)
 	controller_bindings_changed.emit()
 
 
@@ -626,7 +642,8 @@ func apply_all() -> void:
 	if MenuStyle.is_vr_mode():
 		ok = ControllerBindings.save_for_system(_systemid,
 			_edit_button_map, _edit_stick_map, _edit_lightgun_map,
-			_edit_wiimote_map, _edit_nunchuk_map, _edit_wiimote_sideways_map) and ok
+			_edit_wiimote_map, _edit_nunchuk_map, _edit_wiimote_sideways_map,
+		_edit_frame_map) and ok
 	ok = GamepadBindings.save_for_system(_systemid, _edit_pad_button_map,
 		_edit_pad_stick_map) and ok
 	if not MenuStyle.is_vr_mode():
@@ -640,6 +657,7 @@ func apply_all() -> void:
 func _on_controls_reset() -> void:
 	if _systemid.is_empty():
 		_edit_button_map   = ControllerBindings.DEFAULT_BUTTON_MAP.duplicate()
+		_edit_frame_map    = ControllerBindings.DEFAULT_FRAME_BUTTON_MAP.duplicate()
 		_edit_stick_map    = ControllerBindings.DEFAULT_STICK_MAP.duplicate()
 		_edit_lightgun_map = ControllerBindings.DEFAULT_LIGHTGUN_MAP.duplicate()
 		_edit_nunchuk_map  = ControllerBindings.DEFAULT_NUNCHUK_MAP.duplicate()
@@ -650,16 +668,17 @@ func _on_controls_reset() -> void:
 		# The layer beneath a platform is the global map, not the shipped default.
 		var g := ControllerBindings.get_global()
 		_edit_button_map   = (g["buttons"] as Dictionary).duplicate()
+		_edit_frame_map    = (g["frame_buttons"] as Dictionary).duplicate()
 		_edit_stick_map    = (g["sticks"] as Dictionary).duplicate()
 		_edit_lightgun_map = (g["lightgun"] as Dictionary).duplicate()
 		_edit_nunchuk_map  = (g["nunchuk"] as Dictionary).duplicate()
 		_edit_wiimote_map = (g["wiimote"] as Dictionary).duplicate()
 		_edit_wiimote_sideways_map = (g["wiimote_sideways"] as Dictionary).duplicate()
-	for src: String in _BUTTON_SOURCE_ORDER:
-		_reset_vr_dropdown("btn:" + src, _edit_button_map.get(src, -1))
+	for src: String in _joypad_sources():
+		_reset_vr_dropdown("btn:" + src, _joypad_map().get(src, -1))
 	for stick: String in ["stick_left", "stick_right"]:
 		var def := "left+dpad" if stick == "stick_left" else "right"
-		_reset_vr_dropdown("stick:" + stick, _edit_stick_map.get(stick, def))
+		_reset_vr_dropdown("stick:" + stick, _sticks_map().get(stick, def))
 	for src: String in _LIGHTGUN_SOURCE_ORDER:
 		_reset_vr_dropdown("gun:" + src, _edit_lightgun_map.get(src, -1))
 	_reset_vr_dropdown("gun:stick", str(_edit_lightgun_map.get("stick", "dpad")))
@@ -695,7 +714,7 @@ func _hint(text: String) -> Label:
 ## sources used by an ordinary two-hand pad.
 func _console_source_options(art_key: String = "") -> Array:
 	if not _uses_wiimote_layer():
-		return _xr_source_options()
+		return _xr_source_options(_frame)
 	if art_key == ConsolePadArt.WII_SIDEWAYS:
 		return _xr_source_options()
 	# "" and not "none" for the empty choice, matching _xr_source_options. The
@@ -709,11 +728,14 @@ func _console_source_options(art_key: String = "") -> Array:
 	return out
 
 
-func _xr_source_options() -> Array:
+## `frame` for the Steam Frame's own sources. The sideways Wii Remote asks without:
+## it reads its own layer, by the names every controller answers to.
+func _xr_source_options(frame: bool = false) -> Array:
 	var out: Array = [["None", ""]]
-	for src: String in _BUTTON_SOURCE_ORDER:
-		var label := String(ControllerBindings.BUTTON_SOURCE_LABELS.get(src, src))
-		var tex := _glyph(String(ControllerDiagram.GLYPHS.get(src, "")))
+	var layout: Dictionary = ControllerDiagram.FRAME if frame else ControllerDiagram.TOUCH
+	for src: String in (_frame_sources() if frame else _BUTTON_SOURCE_ORDER):
+		var label := String(layout["labels"].get(src, src))
+		var tex := _glyph(String(layout["glyphs"].get(src, "")))
 		out.append(["", src, tex] if tex else [label, src])
 	return out
 
@@ -736,6 +758,24 @@ func _glyph(name_text: String) -> Texture2D:
 		+ ConsolePadDiagram.GLYPH_EXT) as Texture2D
 
 
+## The joypad map this page edits: the one the controllers in the player's hands read.
+func _joypad_map() -> Dictionary:
+	return _edit_frame_map if _frame else _edit_button_map
+
+
+## Where that map's two sticks are kept: a Frame's are in its own layer.
+func _sticks_map() -> Dictionary:
+	return _edit_frame_map if _frame else _edit_stick_map
+
+
+func _joypad_sources() -> Array:
+	return _frame_sources() if _frame else _BUTTON_SOURCE_ORDER
+
+
+static func _frame_sources() -> Array:
+	return ControllerBindings.FRAME_SOURCE_LABELS.keys()
+
+
 ## The VR input currently driving a RetroPad bit, or "" for none. The stored map
 ## runs source -> bit, so this is a reverse lookup; where two sources share a bit
 ## the first in _BUTTON_SOURCE_ORDER wins, and picking anything on that control
@@ -743,8 +783,8 @@ func _glyph(name_text: String) -> Texture2D:
 func _xr_source_for_bit(bit: int) -> String:
 	if bit < 0:
 		return ""
-	for src: String in _BUTTON_SOURCE_ORDER:
-		if int(_edit_button_map.get(src, -1)) == bit:
+	for src: String in _joypad_sources():
+		if int(_joypad_map().get(src, -1)) == bit:
 			return src
 	return ""
 
@@ -814,12 +854,13 @@ func _on_console_xr_changed(control: String, id: Variant, art_key: String = "") 
 	var bit := ConsolePadArt.bit_of(control)
 	if bit < 0:
 		return
-	for other: String in _BUTTON_SOURCE_ORDER:
-		if int(_edit_button_map.get(other, -1)) == bit:
-			_edit_button_map[other] = ControllerBindings.JOYPAD_NONE
+	var map := _joypad_map()
+	for other: String in _joypad_sources():
+		if int(map.get(other, -1)) == bit:
+			map[other] = ControllerBindings.JOYPAD_NONE
 	var src := String(id)
 	if not src.is_empty():
-		_edit_button_map[src] = bit
+		map[src] = bit
 	_apply_xr_bindings()
 	_refresh_console_xr_diagrams()
 

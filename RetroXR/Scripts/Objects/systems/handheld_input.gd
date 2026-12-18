@@ -118,6 +118,7 @@ func _load_bindings() -> void:
 	var systemid := str(_host.get("systemid")) if _host else ""
 	var bindings := ControllerBindings.get_for_system(systemid)
 	_button_map = bindings["buttons"]
+	_frame_buttons.set_map(bindings["frame_buttons"])
 	_stick_map = bindings["sticks"]
 	var pad := GamepadBindings.get_for_system(systemid)
 	_pad_button_map = pad["buttons"]
@@ -206,6 +207,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		_saved_by = null
 		_holding_ctrl = null
 		_desktop_held = false
+		_frame_buttons.clear()
 		_update_locomotion_block()
 		_apply_rumble()
 		_zero_port()
@@ -359,8 +361,9 @@ func _process(delta: float) -> void:
 
 	var alx := 0; var aly := 0
 	var arx := 0; var ary := 0
-	var lt: String = _stick_map.get("stick_left",  "left+dpad")
-	var rt: String = _stick_map.get("stick_right", "right")
+	var sticks := _frame_buttons.sticks if FrameController.is_frame(ctrl) else _stick_map
+	var lt: String = sticks.get("stick_left",  "left+dpad")
+	var rt: String = sticks.get("stick_right", "right")
 	if "left"  in lt: alx = int(lstick.x * ANALOG_SCALE); aly = int(-lstick.y * ANALOG_SCALE)
 	elif "right" in lt: arx = int(lstick.x * ANALOG_SCALE); ary = int(-lstick.y * ANALOG_SCALE)
 	if "dpad" in lt: btn |= PadInputShared.threshold_to_dpad(lstick)
@@ -376,8 +379,13 @@ func _process(delta: float) -> void:
 ## squeeze reaches the core as two presses.
 var _latch := InputLatch.new()
 
+## What a Steam Frame controller sends instead of _button_map.
+var _frame_buttons := FrameController.Buttons.new()
+
 
 func _apply_buttons_for_ctrl(ctrl: XRController3D, left_hand: bool) -> int:
+	if FrameController.is_frame(ctrl):
+		return _frame_buttons.bits(ctrl, left_hand, _latch)
 	var bits: int = 0
 	for full_source: String in _button_map:
 		var bit: int = _button_map[full_source]
