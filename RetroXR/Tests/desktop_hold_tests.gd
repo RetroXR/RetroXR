@@ -682,6 +682,9 @@ func _offhand() -> void:
 	_ok(a.get_picked_up_by() == pivot_a and a.is_picked_up(),
 		"offhand/it stays picked up by the same pivot")
 	_ok(mute.calls == [true], "offhand/its input is told it is stowed", str(mute.calls))
+	pickup._tick_off(0.05)
+	_ok(pickup._off_badge != null and pickup._off_badge.visible and pickup._off_badge.texture != null,
+		"offhand/the stowed object wears the yellow off-hand badge")
 
 	pickup._grab_target(a)
 	_ok(pickup._held_object == null, "offhand/what is in the off hand cannot be grabbed a second time")
@@ -695,6 +698,10 @@ func _offhand() -> void:
 	_tap(pickup)
 	_ok(pickup._held_object == a and pickup.off_held_object() == b,
 		"offhand/a tap with both hands full swaps them")
+	pickup._tick_off(0.05)
+	var at_b := pickup._off.pivot.global_transform * pickup._off.focus_local
+	_ok(pickup._off_badge.visible and pickup._off_badge.global_position.distance_to(at_b) < 0.5,
+		"offhand/the badge follows to the newly stowed object")
 	_ok(a.get_picked_up_by() == pivot_a and b.get_picked_up_by() == pivot_b
 		and int(events["grabbed"]) == grabbed and int(events["released"]) == released,
 		"offhand/a swap re-picks nothing: no grabbed/released on either")
@@ -819,6 +826,7 @@ func _offhand() -> void:
 	a.drop()
 	_ok(not pickup.is_off_holding() and not DesktopPickup.off_hand(a),
 		"offhand/released from outside, the off hand forgets it")
+	_ok(pickup._off_badge == null or not pickup._off_badge.visible, "offhand/and the badge goes with it")
 
 	# What keeps the right click for itself is never stowed, and the click is not taken.
 	for props: String in ["var desktop_fps_snap := true\n", "var desktop_shift_drop := true\n"]:

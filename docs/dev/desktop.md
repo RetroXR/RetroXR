@@ -373,6 +373,9 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
     is idle); stowing and swapping change WHICH pivot that is, so each object keeps its pivot and no `grabbed` /
     `released` fires twice (hints, `_desktop_held`, input capture all hang off them). A pivot reports its release
     with itself (`_wants_self`, `_on_hand_dropped`), so an object let go from outside (a snap zone) empties the right hand.
+  - **The stowed object wears a badge**: a yellow outline hand (`OFF_BADGE_SVG`, drawn as the InputPrompts glyphs are and
+    tinted with the ray's yellow; a left hand, mirrored with Left-Handed) at its outer top corner, away from the middle
+    of the view, drawn over everything at a fixed screen size (`_place_off_badge`). Gone when the off hand is empty.
   - What the off hand keeps about its object is an `OffSlot` (focus, orientation in the hand, pose to glide from).
     `is_holding()` stays the MAIN hand only, so spawn-into-hand goes to the free hand; `is_off_holding()` /
     `off_held_object()` / `DesktopPickup.off_hand(obj)` (meta `desktop_off_hand`) say what is stowed. A stowed object

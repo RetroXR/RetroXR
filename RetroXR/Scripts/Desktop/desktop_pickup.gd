@@ -136,6 +136,14 @@ const OFF_HAND_META := &"desktop_off_hand"
 ## out a click means "put it down there", and a control the crosshair happens to cross must not take it.
 const NEAR_CONTROLS_DIST := 0.35
 
+## The off hand's badge: a yellow hand (left, or right with Options > Left-Handed) drawn as the InputPrompts glyphs are
+## (white outline on a 64 px square, tinted), at the stowed object's outer top corner, so what is in the OFF hand reads
+## apart from what is in the main one without covering it. Built from this source at run time (no import step).
+const OFF_BADGE_SVG := "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 36 V20 a4 4 0 0 1 8 0 V30 M22 30 V13 a4 4 0 0 1 8 0 V29 M30 29 V10 a4 4 0 0 1 8 0 V29 M38 29 V14 a4 4 0 0 1 8 0 V37 l5 -7 a4 4 0 0 1 6.5 4.6 L48 49 c-3 4.5 -8 7 -14 7 h-6 c-8 0 -14 -6 -14 -14 Z\"/></g></svg>"
+const OFF_BADGE_COLOR := Color(1.0, 0.85, 0.0, 1.0)
+const OFF_BADGE_PIXEL := 0.00022
+var _off_badge : Sprite3D = null
+
 ## What the off hand keeps about its object: the hold state that belongs to the THING, not to the hand.
 class OffSlot extends RefCounted:
 	var object: XRToolsPickable
@@ -1591,6 +1599,7 @@ func _clear_off(let_go: bool) -> void:
 		return
 	var slot := _off
 	_off = null
+	_hide_off_badge()
 	_peeking = false
 	_peek_k = 0.0
 	right_drag = false
@@ -1667,6 +1676,43 @@ func _tick_off(delta: float) -> void:
 	_off.yaw = follow_toward(_off.yaw, gaze.y, deg_to_rad(HAND_DEADZONE_YAW), weight)
 	_off.pitch = follow_toward(_off.pitch, gaze.x, deg_to_rad(HAND_DEADZONE_PITCH), weight)
 	_off.pivot.global_transform = _off_pose()
+	_place_off_badge()
+
+
+## The badge on the stowed object (OFF_BADGE_SVG): made on first use, mirrored for the hand it stands for, at the
+## object's outer top corner (away from the middle of the view), drawn over everything at a fixed size on screen.
+func _place_off_badge() -> void:
+	if not is_off_holding() or not is_inside_tree() or get_viewport().use_xr:
+		_hide_off_badge()
+		return
+	if _off_badge == null:
+		var img := Image.new()
+		if img.load_svg_from_string(OFF_BADGE_SVG, 2.0) != OK:
+			return
+		img.generate_mipmaps()
+		_off_badge = Sprite3D.new()
+		_off_badge.name = "OffHandBadge"
+		_off_badge.texture = ImageTexture.create_from_image(img)
+		_off_badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_off_badge.no_depth_test = true
+		_off_badge.fixed_size = true
+		_off_badge.pixel_size = OFF_BADGE_PIXEL
+		_off_badge.render_priority = 3
+		_off_badge.modulate = OFF_BADGE_COLOR
+		_off_badge.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(_off_badge)
+	# The drawing is a LEFT hand (thumb on the right, palm on); a left-handed player's off hand is the right.
+	_off_badge.flip_h = AppPrefs.left_handed
+	var r := maxf(_off.focus_radius, 0.04)
+	var side := _off_side()
+	var at := _off.pivot.global_transform * _off.focus_local
+	_off_badge.global_position = at + global_basis * Vector3(side * r * 0.8, r * 0.8, 0.0)
+	_off_badge.visible = true
+
+
+func _hide_off_badge() -> void:
+	if _off_badge != null:
+		_off_badge.visible = false
 
 
 ## Where the off hand's pivot is: the object's held point at the side of the view, or at the middle
