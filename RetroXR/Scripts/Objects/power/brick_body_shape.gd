@@ -23,7 +23,8 @@
 ##                  flange 11 x 12 at the DC end, 25 toward +X, and its ribbed relief 20
 ##                  long tapering 9.6 to 7.4; the mains cord out of a flange 12 x 12 at the
 ##                  far end, 23.5 toward -X, its relief 12 long, 9.0 to 7.6; both cords on
-##                  the axis 6 under the seam.
+##                  the axis 6 under the seam. No power switch: none in any photograph
+##                  (the survey's SPEC S10), so the A500 comes on when this is plugged in.
 class_name BrickBodyShape
 extends RefCounted
 

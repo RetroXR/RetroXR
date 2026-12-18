@@ -34,7 +34,8 @@
 ##                  (DB-25 male) and PARALLEL (DB-25 female), drawn only; POWER (the square
 ##                  5-pin DIN: the 312503 supply's plug, DcPlugShape "amiga500_power_plug");
 ##                  RGB (DB-23 male: the A520's own socket, unit socket "amiga_rgb");
-##   POWER          the real A500 has no switch of its own (its supply has the rocker); the
+##   POWER          the real A500 has no switch, nor has its 312503 supply (it came on when
+##                  the brick was plugged in, usually by a power strip's switch); the
 ##                  game's POWER button is the POWER lamp's window, pressed 0.5 in;
 ##   the lamps      POWER (the core running) and DRIVE (lit while DF0:'s motor runs, from
 ##                  PUAE's LED interface) on the deck right of the function keys, their
@@ -670,7 +671,7 @@ func build_drive_lamp(proud: float) -> MeshInstance3D:
 
 # --- the buttons ------------------------------------------------------------------
 
-## POWER is the POWER lamp's window (the A500's own switch is on its supply); EJECT is the
+## POWER is the POWER lamp's window (the real A500 has no switch, nor has its supply); EJECT is the
 ## drive's button under the slot; there is no RESET (CTRL + both Amiga keys, on the keys).
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRButton) -> void:
 	if reset_btn != null:

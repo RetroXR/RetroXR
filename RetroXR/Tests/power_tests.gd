@@ -1964,8 +1964,8 @@ func _test_c1541() -> void:
 	await _clear()
 
 
-## The Amiga 500 runs off its 312503 brick (the square DIN in POWER, no switch of its own:
-## the supply's), the Amiga 1000 off a kettle lead in its C14; the 1010 off the computer.
+## The Amiga 500 runs off its 312503 brick (the square DIN in POWER, no switch on it or on
+## the brick), the Amiga 1000 off a kettle lead in its C14; the 1010 off the computer.
 func _test_amiga() -> void:
 	var plate := _new_room()
 	var a500 := await _machine("amiga", "amiga500_wedge")
