@@ -154,3 +154,51 @@ binding restored on a desktop is kept but never live. The capture path now goes 
   so a keyboard whose Escape Android reports as BACK may close the app.
 - Logs: `[Keyboard]` (bind, unbind, live changes with the reasons, releases), `[CoreOptions2D]` /
   `[CoreOptionsPanel]` for the row.
+
+## The mouse's binding (`PhysicalMouse`, 2026-12-17)
+
+**Status: BUILT, tested with synthetic events only (`Tests/mouse_binding_tests`); no core has been run
+with it, no Bluetooth mouse paired to a Quest, and nobody has played a desktop game with it.** The
+keyboard's binding for the mouse, asked for "like the keyboard does it, and the wedge computers".
+Two rows:
+
+- A computer's (SystemInfo `computer`: the C64, C128, VIC-20, the Amigas, the PC towers) machine menu has
+  **Controllers > Physical Mouse** (None / Port 1 / Port 2 / ..., one per controller socket,
+  `PhysicalMouse.sockets_for`), under the keyboard's row. **The port matters, so the row names it**: the
+  binding is a mouse IN that socket. Its moves go through `RetroSystem._core_mouse(socket, dx, dy,
+  buttons)` to `SystemPorts.libretro_port_for(MOUSE, socket)` (port 0 for VICE, DOS and ScummVM; the
+  Amiga's per port), and `c1351_port()` / `amiga_mouse_port()` answer the bound socket when no mouse is
+  seated, so VICE is pinned `vice_joyport_type` 3 in that port and PUAE "double" for port 2, live on a
+  running core (`refresh_vice_mouse_option` / `refresh_amiga_mouse_option`, deferred). On VICE the port is
+  then a mouse's: a joystick in it is not read meanwhile. A console offers no row: bind its mouse object.
+- A held mouse's own panel (`MouseOptions2D`, every `RetroMouse`: the generic one, SNES, 1351, Amiga) has
+  **Physical mouse** (None / Mouse). Its counts are fed to that mouse (`RetroMouse.feed_physical`) and go
+  out of the port it is plugged into on its own report path (`_take_move`, shared with the 1351's
+  override), 1:1 (Sensitivity scales metres of hand travel, not a real mouse); its buttons are ORed into
+  `_poll_buttons`, so a two-button shell masks the middle and its keys sink. The wheel is left out there.
+
+One mouse, one target (binding another, or another port, frees the first, its buttons let go). Saved on the
+target (`physical_mouse: <socket>` on a system's entry, `physical_mouse: true` on a mouse's; written only
+when bound). A machine bound directly forces lockstep netplay (`_requires_lockstep_input`), as a seated
+held mouse already did: a mouse's deltas are drained by the lockstep schedule.
+
+- **Live** = the target can take it (powered on; plugged in), not typing into a text field, and **on a
+  desktop** the cursor captured and no menu up (`PhysicalMouse.menu_up`: any visible node in the
+  `pointer_menu` group, which `FloatingObjectPanel3D` and the spawn menu's quad join). Live on a desktop,
+  its events are marked handled in `_input`, so `MovementDesktopTurn` (mouse-look) and `DesktopPickup` see
+  none: the player does not turn or grab while the mouse is the machine's. Unlike the keyboard it is
+  offered on a desktop too.
+- **Out**: Ctrl+F12 (the keyboard's chord, not consumed, so one press gives back both), Esc (xr-tools frees
+  the cursor, which takes the binding off without unbinding it), a menu opened, or None in the row.
+- **Buttons are libretro's ids as bits** (`1 << RETRO_DEVICE_ID_MOUSE_*`: LEFT 2, RIGHT 3, MIDDLE 6), and a
+  wheel bit is ONE NOTCH each time `SetMouseState` sees it (`InputHandler::SetMouseButtons`), so notches are
+  queued and sent one a frame, and never in a session (the schedule holds a button across frames).
+  **`MouseReceiver` had 1 << 0/1/2** (the ids of X, Y and LEFT) from the start: the VR receiver's left and
+  right clicks never reached a core and its middle was a left. Fixed with this; `mouse_binding_tests bits/`.
+- **A tab rebuilt twice in a frame renamed its rows**: `populate_keyboard` then `populate_mouse` each rebuild
+  the Controllers tab, and a `queue_free`d row still in the tree made the new one `@VBoxContainer@n`,
+  losing `PhysicalKeyboardRow`. `_refresh_controllers` takes old rows out of the tree first.
+- OWED: a real VICE/PUAE/DOS core moved by it, a desktop session's feel (look blocked, the reticle stays),
+  a Quest with a paired mouse (does Android hand relative motion while immersive at all), a session.
+- Logs: `[Mouse]` (bind, unbind, live changes with the reasons, releases), `[CoreOptions2D]` /
+  `[CoreOptionsPanel]` / `[MouseOptions2D]` / `[MouseOptionsPanel]` for the rows.

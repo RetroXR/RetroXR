@@ -40,6 +40,8 @@ func _ready() -> void:
 	# not inherit the transform of whatever it happens to be parented under.
 	top_level = true
 	visible = false
+	# Shown, the desktop pointer is the menu's: a real mouse bound to a machine lets go meanwhile.
+	add_to_group(PhysicalMouse.MENU_GROUP)
 	# Every object's menu takes the corner grip the spawn menu has, so any of them
 	# can be dragged bigger. It was opt-in, and only the two with long lists (a
 	# memory card's saves, a BS-X pack's) had opted in. A panel whose page is not a

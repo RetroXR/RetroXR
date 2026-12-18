@@ -173,11 +173,9 @@ func _process(_delta: float) -> void:
 	_animate_buttons(buttons)
 	if _connected_system == null or _port_index < 0:
 		return
-	var move := _accum * sensitivity + _carry
-	_accum = Vector2.ZERO
-	var dx := int(move.x)
-	var dy := int(move.y)
-	_carry = move - Vector2(dx, dy)
+	var step := _take_move()
+	var dx := step.x
+	var dy := step.y
 	var port := _report_port()
 	if NetworkManager.netplay_route(_connected_system, port,
 			{"btn": buttons, "alx": dx, "aly": dy, "arx": 0, "ary": 0, "drain": true}):

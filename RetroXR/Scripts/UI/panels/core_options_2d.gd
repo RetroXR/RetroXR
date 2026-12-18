@@ -27,6 +27,9 @@ signal pad_device_changed(guid: String, ordinal: int)
 ## Bind (true) or free (false) the player's real keyboard to this machine (PhysicalKeyboard).
 ## Computers and keyed consoles, in a headset only.
 signal keyboard_binding_changed(bound: bool)
+## Bind the player's real mouse to this machine in socket `socket` (from 0), or free it (-1)
+## (PhysicalMouse). Computers, in a headset and on a desktop.
+signal mouse_binding_changed(socket: int)
 ## System-tab toggle: show/hide the console's video-out cables.
 signal video_out_toggled(enabled: bool)
 ## System-tab toggle: float in place where dropped (no gravity).
@@ -92,6 +95,10 @@ var _pad_ordinal := 0
 ## Computers and keyed consoles in a headset -- see _add_keyboard_row.
 var _show_keyboard_picker := false
 var _keyboard_bound := false
+## Computers -- see _add_mouse_row.
+var _show_mouse_picker := false
+var _mouse_sockets := 0
+var _mouse_socket := -1
 var _system_scroll: ScrollContainer
 var _video_out_row: HBoxContainer = null
 var _volume_box: VBoxContainer = null
@@ -1535,7 +1542,11 @@ func _show_controllers_placeholder() -> void:
 
 
 func _refresh_controllers() -> void:
+	# Out of the tree NOW, not at the frame's end: the tab can be rebuilt twice in one frame (the
+	# keyboard's row, then the mouse's), and a new row meeting its old self still there is renamed
+	# (@VBoxContainer@n), which loses the name the suites and probes find it by.
 	for c in _controllers_rows.get_children():
+		_controllers_rows.remove_child(c)
 		c.queue_free()
 
 	# Before the placeholder, not after: a handheld has no port rows at all, and
@@ -1544,9 +1555,11 @@ func _refresh_controllers() -> void:
 		_add_pad_row()
 	if _show_keyboard_picker:
 		_add_keyboard_row()
+	if _show_mouse_picker:
+		_add_mouse_row()
 
 	if _controller_info.is_empty():
-		if not _show_pad_picker and not _show_keyboard_picker:
+		if not _show_pad_picker and not _show_keyboard_picker and not _show_mouse_picker:
 			_show_controllers_placeholder()
 		return
 
@@ -1611,6 +1624,44 @@ func _add_keyboard_row() -> void:
 	var hint := Label.new()
 	hint.name = "PhysicalKeyboardHint"
 	hint.text = PhysicalKeyboard.UNBIND_HINT
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.modulate = Color(1, 1, 1, 0.7)
+	_controllers_rows.add_child(hint)
+	_controllers_rows.add_child(HSeparator.new())
+
+
+## Whether the "Physical Mouse" row shows, how many sockets it offers, and which one the mouse is in
+## (-1: none). Rebuilds the tab only on a change.
+func populate_mouse(show: bool, sockets: int, socket: int) -> void:
+	if show == _show_mouse_picker and sockets == _mouse_sockets and socket == _mouse_socket:
+		return
+	_show_mouse_picker = show
+	_mouse_sockets = sockets
+	_mouse_socket = socket
+	if _controllers_rows != null:
+		_refresh_controllers()
+
+
+## Whether the player's real mouse drives this machine, and in which of its ports: the keyboard's row
+## with a port to pick, since what a mouse is to a computer's core depends on the port it is in (VICE
+## reads a 1351 in the port it is told of, PUAE a second mouse only in port 2). Placed and built as
+## the keyboard's, with how to let go under it (PhysicalMouse.UNBIND_HINT).
+func _add_mouse_row() -> void:
+	var options: Array = [["None", -1]]
+	for i in maxi(_mouse_sockets, 1):
+		options.append(["Port %d" % (i + 1), i])
+	var drop := VRDropdown.create("Physical Mouse", options, _mouse_socket, 1, Vector2(300, 48), 16)
+	drop.name = "PhysicalMouseRow"
+	drop.item_selected.connect(func(value: Variant) -> void:
+		_mouse_socket = int(value)
+		print("[CoreOptions2D] physical mouse -> %s" % ("none" if _mouse_socket < 0 else "port %d" % (_mouse_socket + 1)))
+		mouse_binding_changed.emit(_mouse_socket)
+	)
+	_controllers_rows.add_child(drop)
+	var hint := Label.new()
+	hint.name = "PhysicalMouseHint"
+	hint.text = PhysicalMouse.UNBIND_HINT
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.modulate = Color(1, 1, 1, 0.7)
 	_controllers_rows.add_child(hint)

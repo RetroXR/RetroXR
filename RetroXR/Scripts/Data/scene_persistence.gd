@@ -2960,6 +2960,8 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 			_resolve_ref(root, spawned, rec.get("extension")) as Node3D)
 	if obj is RetroKeyboard and bool(rec.get("physical_keyboard", false)):
 		(obj as RetroKeyboard).set_physical_keyboard(true)
+	if obj is RetroMouse and bool(rec.get("physical_mouse", false)):
+		(obj as RetroMouse).set_physical_mouse(true)
 	# A gun's expansion slot, before its port connection as a pad's are.
 	if obj is LightGun:
 		_restore_vmu_slots(obj, root, spawned, rec.get("vmus"))
@@ -3411,6 +3413,9 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	# The headset's real keyboard bound to it (PhysicalKeyboard), likewise only when set.
 	if PhysicalKeyboard.bound_to(sys):
 		result["physical_keyboard"] = true
+	# And its real mouse (PhysicalMouse): the port it is in, likewise only when set.
+	if PhysicalMouse.bound_to(sys):
+		result["physical_mouse"] = PhysicalMouse.socket_on(sys)
 	# The core the player picked for THIS machine (empty = its system's default).
 	if not sys.core_name.is_empty():
 		result["core_name"] = sys.core_name
@@ -4360,6 +4365,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
+		# The player's real mouse bound to it (PhysicalMouse), only when set.
+		if PhysicalMouse.bound_to(node):
+			entry["physical_mouse"] = true
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -5084,6 +5092,8 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.pad_ordinal = int(data.get("pad_ordinal", 0))
 	if bool(data.get("physical_keyboard", false)):
 		PhysicalKeyboard.bind_system(sys)
+	if data.has("physical_mouse"):
+		PhysicalMouse.bind_system(sys, int(data["physical_mouse"]))
 	sys.core_name = str(data.get("core_name", ""))
 	sys.ignore_gravity = bool(data.get("ignore_gravity", false))
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))

@@ -47,6 +47,7 @@ func _ensure_ui_connected() -> void:
 	ui.sensitivity_committed.connect(_on_sens_committed)
 	ui.stick_changed.connect(_on_stick_changed)
 	ui.stick_committed.connect(_on_stick_committed)
+	ui.physical_mouse_changed.connect(_on_physical_mouse_changed)
 	ui.close_requested.connect(hide_panel)
 	_ui_connected = true
 
@@ -58,7 +59,7 @@ func _populate() -> void:
 	if not ui:
 		call_deferred("_populate")
 		return
-	ui.populate(_mouse.sensitivity, _mouse.stick_distance)
+	ui.populate(_mouse.sensitivity, _mouse.stick_distance, PhysicalMouse.bound_to(_mouse))
 
 
 ## Live while the slider is dragged.
@@ -86,6 +87,14 @@ func _on_stick_changed(value: float) -> void:
 func _on_stick_committed(value: float) -> void:
 	if _mouse and is_instance_valid(_mouse):
 		_mouse.stick_distance = value
+
+
+## "Physical mouse": the player's real mouse drives this one, or stops (PhysicalMouse). Saved with
+## the room (ScenePersistence), like a keyboard's binding.
+func _on_physical_mouse_changed(bound: bool) -> void:
+	if _mouse and is_instance_valid(_mouse):
+		print("[MouseOptionsPanel] physical mouse -> %s" % ("bound" if bound else "none"))
+		_mouse.set_physical_mouse(bound)
 
 
 # ── Placement, for FloatingObjectPanel3D ─────────────────────────────────────

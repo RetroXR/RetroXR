@@ -163,6 +163,8 @@ var _right_pointer: XRToolsFunctionPointer = null
 
 func _ready() -> void:
 	_viewport_node.visible = false
+	# Shown, the desktop pointer is the menu's: a real mouse bound to a machine lets go meanwhile.
+	_viewport_node.add_to_group(PhysicalMouse.MENU_GROUP)
 	# (The layer-1 strip that used to live here is now XRToolsViewport2DIn3D's
 	# DEFAULT_LAYER, so every panel gets it and not just this one.)
 	var sm := get_node_or_null("/root/SceneManager")

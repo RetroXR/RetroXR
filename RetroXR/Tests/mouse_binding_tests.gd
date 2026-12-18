@@ -1,0 +1,451 @@
+## mouse_binding_tests -- the player's real mouse bound to a computer (in one of its ports) or to a held
+## mouse (PhysicalMouse), the "Physical Mouse" rows that bind it, and what a computer's core is told.
+##
+## No core runs: each machine's moves go to `core_mouse_sink` instead of its Libretro node, "powered on"
+## is the flag alone, and a held mouse's own report is read through `_take_move` / `_poll_buttons` with
+## its processing off. Mouse events are made by hand and handed to the binding the way `_input` hands
+## them; a headset is `PhysicalMouse.xr_override`, a captured desktop cursor `captured_override`.
+##
+##   "$godot" --headless --path RetroXR res://Tests/mouse_binding_tests.tscn
+extends "res://Tests/test_suite.gd"
+
+const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const RETRO_MOUSE_SCENE := "res://Scenes/Objects/peripherals/retro_mouse.tscn"
+const C1351_MOUSE_SCENE := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
+
+const LEFT := PhysicalMouse.MOUSE_BTN_LEFT
+const RIGHT := PhysicalMouse.MOUSE_BTN_RIGHT
+const MIDDLE := PhysicalMouse.MOUSE_BTN_MIDDLE
+
+var _spawned: Array = []
+
+
+func _ready() -> void:
+	suite_tag = "mouse"
+	get_tree().create_timer(90.0).timeout.connect(func() -> void:
+		print("[mouse] FAIL  timed out")
+		get_tree().quit(1))
+	PhysicalMouse.xr_override = true
+	await _bits()
+	await _offered()
+	await _system_binding()
+	await _vice_pin()
+	await _amiga_port()
+	await _releases()
+	await _one_target()
+	await _desktop()
+	await _held_mouse()
+	await _held_1351()
+	await _persistence()
+	await _menu_row("c64")
+	await _menu_row("amiga")
+	await _mouse_panel()
+	PhysicalMouse.xr_override = null
+	PhysicalMouse.captured_override = null
+	await _clear()
+	_finish()
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame
+
+
+func _machine(systemid: String) -> RetroSystem:
+	var sys := SYSTEM_SCENE.instantiate() as RetroSystem
+	sys.systemid = systemid
+	sys.position = Vector3(_spawned.size() * 2.0, 0, 0)
+	sys.freeze = true
+	add_child(sys)
+	_spawned.append(sys)
+	await _wait(6)
+	return sys
+
+
+## The machine's moves into `sent`, as [lib_port, dx, dy, buttons].
+func _wire(sys: RetroSystem, sent: Array) -> void:
+	sys.core_mouse_sink = func(port: int, dx: int, dy: int, buttons: int) -> void:
+		sent.append([port, dx, dy, buttons])
+
+
+func _move(x: float, y: float) -> InputEventMouseMotion:
+	var e := InputEventMouseMotion.new()
+	e.relative = Vector2(x, y)
+	return e
+
+
+func _button(index: MouseButton, pressed: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = index
+	e.pressed = pressed
+	return e
+
+
+func _ctrl_f12() -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = KEY_F12
+	e.pressed = true
+	e.ctrl_pressed = true
+	return e
+
+
+func _held(scene: String) -> RetroMouse:
+	var m := (load(scene) as PackedScene).instantiate() as RetroMouse
+	m.position = Vector3(0, 2, _spawned.size() * 0.5)
+	m.freeze = true
+	add_child(m)
+	_spawned.append(m)
+	await _wait(4)
+	# Its own report is read by hand: processing, it would send it to a Libretro node with no core.
+	m.set_process(false)
+	return m
+
+
+func _clear() -> void:
+	for n: Object in _spawned:
+		if is_instance_valid(n):
+			if n is Node and (n as Node).is_inside_tree():
+				(n as Node).queue_free()
+			elif not (n is RefCounted):
+				n.free()
+	_spawned.clear()
+	await _wait(6)
+
+
+# ── cases ─────────────────────────────────────────────────────────────────────
+
+## libretro.h's RETRO_DEVICE_ID_MOUSE_LEFT 2, RIGHT 3, WHEELUP 4, WHEELDOWN 5, MIDDLE 6, as SetMouseState's
+## bits. The VR Mouse Receiver sent 1 << 0/1/2 (the ids of X, Y and LEFT): its clicks never reached a core.
+func _bits() -> void:
+	_eq([PhysicalMouse.MOUSE_BTN_LEFT, PhysicalMouse.MOUSE_BTN_RIGHT, PhysicalMouse.MOUSE_BTN_MIDDLE,
+		PhysicalMouse.MOUSE_WHEEL_UP, PhysicalMouse.MOUSE_WHEEL_DOWN], [1 << 2, 1 << 3, 1 << 6, 1 << 4, 1 << 5],
+		"bits/the bound mouse's buttons are libretro's ids")
+	_eq([MouseReceiver.MOUSE_BTN_LEFT, MouseReceiver.MOUSE_BTN_RIGHT, MouseReceiver.MOUSE_BTN_MIDDLE],
+		[1 << 2, 1 << 3, 1 << 6], "bits/and the Mouse Receiver's")
+	await _wait(1)
+
+
+func _offered() -> void:
+	var c64 := await _machine("c64")
+	var vic := await _machine("vic20")
+	var amiga := await _machine("amiga")
+	var snes := await _machine("snes")
+	_ok(PhysicalMouse.offered_for(c64) and PhysicalMouse.offered_for(vic) and PhysicalMouse.offered_for(amiga),
+		"offer/the wedge computers (C64, VIC-20, Amiga) offer Physical Mouse")
+	_ok(not PhysicalMouse.offered_for(snes), "offer/a console does not (its mouse object does)")
+	_ok(PhysicalMouse.sockets_for(c64) >= 2, "offer/the C64 offers both CONTROL PORTs",
+		str(PhysicalMouse.sockets_for(c64)))
+	await _clear()
+
+
+func _system_binding() -> void:
+	var c64 := await _machine("c64")
+	var other := await _machine("c64")
+	var sent: Array = []
+	var other_sent: Array = []
+	_wire(c64, sent)
+	_wire(other, other_sent)
+	var pm := PhysicalMouse.bind_system(c64, 0)
+	_ok(PhysicalMouse.bound_to(c64) and PhysicalMouse.current() == pm and PhysicalMouse.socket_on(c64) == 0,
+		"bind/the machine is bound, in port 1")
+	pm.handle_event(_move(5, -3))
+	pm._process(0.0)
+	_eq(sent, [], "bind/powered off: nothing reaches the core")
+	c64.is_powered_on = true
+	pm.handle_event(_move(5, -3))
+	pm.handle_event(_move(2.5, 0))
+	pm._process(0.0)
+	_eq(sent, [[0, 7, -3, 0]], "bind/powered on: the frame's moves reach that machine's core on port 0 (VICE's)")
+	_eq(other_sent, [], "bind/the other machine gets nothing")
+	pm.handle_event(_move(0.5, 0))
+	pm._process(0.0)
+	_eq(sent.back(), [0, 1, 0, 0], "bind/the half count carried is not lost")
+	sent.clear()
+	pm._process(0.0)
+	_eq(sent, [], "bind/a still mouse sends nothing")
+	pm.handle_event(_button(MOUSE_BUTTON_LEFT, true))
+	pm._process(0.0)
+	pm.handle_event(_button(MOUSE_BUTTON_RIGHT, true))
+	pm._process(0.0)
+	pm.handle_event(_button(MOUSE_BUTTON_LEFT, false))
+	pm._process(0.0)
+	_eq(sent, [[0, 0, 0, LEFT], [0, 0, 0, LEFT | RIGHT], [0, 0, 0, RIGHT]], "buttons/left, right, then left up")
+	_ok(not pm.handle_event(_move(1, 1)), "xr/in a headset the event is not consumed (the mouse drives nothing else)")
+	pm._process(0.0)
+	sent.clear()
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_DOWN, true))
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_DOWN, false))
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_DOWN, true))
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_UP, true))
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_UP, true))
+	pm.handle_event(_button(MOUSE_BUTTON_WHEEL_UP, true))
+	for i in 3:
+		pm._process(0.0)
+	_eq(sent, [[0, 0, 0, RIGHT | PhysicalMouse.MOUSE_WHEEL_UP]],
+		"wheel/two notches down and three up net to one up, sent once, the button held kept")
+	pm.handle_event(_ctrl_f12())
+	await _wait(2)
+	_ok(not PhysicalMouse.bound_to(c64), "unbind/Ctrl+F12 unbinds")
+	await _clear()
+
+
+## VICE reads a 1351 only in the port it is told of: a bound mouse tells it as a seated one does.
+func _vice_pin() -> void:
+	var c64 := await _machine("c64")
+	_eq(c64.c1351_port(), -1, "vice/no mouse: no port")
+	PhysicalMouse.bind_system(c64, 1)
+	_eq(c64.c1351_port(), 1, "vice/bound in port 2: the machine's 1351 port is 2")
+	_eq(ForcedCoreOptions.vice_mouse("vice_x64sc", c64.c1351_port()),
+		{"vice_joyport_type": "3", "vice_joyport": "2"}, "vice/x64sc is pinned a 1351 in port 2")
+	_eq(c64.all_forced_options("vice_x64sc").get("vice_joyport", ""), "2",
+		"vice/and the machine's pinned options carry it")
+	PhysicalMouse.unbind(c64)
+	await _wait(2)
+	_eq(c64.c1351_port(), -1, "vice/unbound: no port again")
+	await _clear()
+
+
+## PUAE reads a mouse in CONTROL PORT 2 on libretro port 1, and only with puae_physicalmouse "double".
+func _amiga_port() -> void:
+	var amiga := await _machine("amiga")
+	var sent: Array = []
+	_wire(amiga, sent)
+	amiga.is_powered_on = true
+	var pm := PhysicalMouse.bind_system(amiga, 1)
+	pm.handle_event(_move(3, 4))
+	pm._process(0.0)
+	_eq(sent, [[1, 3, 4, 0]], "amiga/port 2's mouse reports on libretro port 1")
+	_eq(amiga.amiga_mouse_port(), 1, "amiga/the machine's mouse port is 2")
+	_eq(ForcedCoreOptions.puae_machine("puae", "amiga", "a500", [], amiga.amiga_mouse_port())
+		.get("puae_physicalmouse", ""), "double", "amiga/so PUAE is pinned the second mouse")
+	sent.clear()
+	PhysicalMouse.bind_system(amiga, 0).handle_event(_move(1, 0))
+	PhysicalMouse.of(amiga)._process(0.0)
+	_eq(sent, [[0, 1, 0, 0]], "amiga/rebound in port 1: libretro port 0")
+	PhysicalMouse.unbind(amiga)
+	await _clear()
+
+
+func _releases() -> void:
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	_wire(c64, sent)
+	c64.is_powered_on = true
+	var pm := PhysicalMouse.bind_system(c64, 0)
+	pm.handle_event(_button(MOUSE_BUTTON_LEFT, true))
+	pm._process(0.0)
+	sent.clear()
+	PhysicalMouse.unbind(c64)
+	await _wait(2)
+	_eq(sent, [[0, 0, 0, 0]], "release/unbinding lets the button go")
+
+	pm = PhysicalMouse.bind_system(c64, 0)
+	pm.handle_event(_button(MOUSE_BUTTON_LEFT, true))
+	pm._process(0.0)
+	sent.clear()
+	c64.is_powered_on = false
+	pm._process(0.0)
+	_eq(sent, [[0, 0, 0, 0]], "release/power off lets it go")
+	c64.is_powered_on = true
+	pm._process(0.0)
+	pm.handle_event(_button(MOUSE_BUTTON_RIGHT, true))
+	pm._process(0.0)
+	sent.clear()
+	pm._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_eq(sent, [[0, 0, 0, 0]], "release/losing focus lets it go")
+	pm.handle_event(_button(MOUSE_BUTTON_RIGHT, true))
+	pm._process(0.0)
+	sent.clear()
+	c64.remove_child(pm)
+	_eq(sent, [[0, 0, 0, 0]], "release/leaving the tree lets it go")
+	c64.add_child(pm)
+	PhysicalMouse.unbind(c64)
+	await _clear()
+
+
+func _one_target() -> void:
+	var a := await _machine("c64")
+	var b := await _machine("c64")
+	var a_sent: Array = []
+	var b_sent: Array = []
+	_wire(a, a_sent)
+	_wire(b, b_sent)
+	a.is_powered_on = true
+	b.is_powered_on = true
+	var pa := PhysicalMouse.bind_system(a, 0)
+	pa.handle_event(_button(MOUSE_BUTTON_LEFT, true))
+	pa._process(0.0)
+	var pb := PhysicalMouse.bind_system(b, 0)
+	await _wait(2)
+	_ok(not PhysicalMouse.bound_to(a) and PhysicalMouse.bound_to(b),
+		"one/one mouse, one target: binding a second frees the first")
+	_eq(a_sent, [[0, 0, 0, LEFT], [0, 0, 0, 0]], "one/and the first's held button is let go")
+	pb.handle_event(_move(2, 2))
+	pb._process(0.0)
+	_eq(b_sent, [[0, 2, 2, 0]], "one/moves now go to the second")
+	var c := PhysicalMouse.bind_system(b, 1)
+	_ok(PhysicalMouse.socket_on(b) == 1 and c == PhysicalMouse.current(), "one/a new port on the same machine moves it")
+	PhysicalMouse.unbind(b)
+	await _clear()
+
+
+## On a desktop the real mouse is the player's look and hand: it is the machine's only with the cursor
+## captured and no menu up, and then its events are consumed.
+func _desktop() -> void:
+	PhysicalMouse.xr_override = false
+	var c64 := await _machine("c64")
+	var sent: Array = []
+	_wire(c64, sent)
+	c64.is_powered_on = true
+	var pm := PhysicalMouse.bind_system(c64, 0)
+	PhysicalMouse.captured_override = true
+	_ok(pm.handle_event(_move(4, 0)), "desktop/captured: the move is consumed (the player does not turn)")
+	_ok(pm.handle_event(_button(MOUSE_BUTTON_LEFT, true)), "desktop/and the click (the hand does not grab)")
+	pm._process(0.0)
+	_eq(sent, [[0, 4, 0, LEFT]], "desktop/both reach the core")
+	sent.clear()
+	PhysicalMouse.captured_override = false
+	_ok(not pm.handle_event(_move(4, 0)), "desktop/cursor freed (Esc): the move is the player's")
+	pm._process(0.0)
+	_eq(sent, [[0, 0, 0, 0]], "desktop/and the button held is let go")
+	PhysicalMouse.captured_override = true
+	var menu := Node3D.new()
+	menu.add_to_group(PhysicalMouse.MENU_GROUP)
+	add_child(menu)
+	_spawned.append(menu)
+	_ok(not pm.handle_event(_move(4, 0)), "desktop/a menu up: the pointer is the menu's")
+	menu.visible = false
+	_ok(pm.handle_event(_move(4, 0)), "desktop/menu hidden: the machine's again")
+	PhysicalMouse.unbind(c64)
+	PhysicalMouse.captured_override = null
+	PhysicalMouse.xr_override = true
+	await _clear()
+
+
+func _held_mouse() -> void:
+	var c64 := await _machine("c64")
+	var m := await _held(RETRO_MOUSE_SCENE)
+	m.set_physical_mouse(true)
+	var pm := PhysicalMouse.of(m)
+	_ok(pm != null, "held/binding the held mouse")
+	pm.handle_event(_move(6, 2))
+	pm._process(0.0)
+	_eq(m._take_move(), Vector2i.ZERO, "held/unplugged: nothing reaches it")
+	m._connected_system = c64
+	m._port_index = 0
+	pm.handle_event(_move(6, 2))
+	pm.handle_event(_button(MOUSE_BUTTON_MIDDLE, true))
+	pm._process(0.0)
+	_eq(m._take_move(), Vector2i(6, 2), "held/plugged: the real counts are its move, 1:1 (not its Sensitivity)")
+	_eq(m._poll_buttons(), MIDDLE, "held/and the button is its button (which its keys follow)")
+	m.on_unplugged()
+	pm._process(0.0)
+	_eq(m._poll_buttons(), 0, "held/unplugged: the button is let go")
+	m.set_physical_mouse(false)
+	_ok(not PhysicalMouse.bound_to(m), "held/None unbinds")
+	await _clear()
+
+
+## The 1351 has no middle button: a real one's is not handed to the core.
+func _held_1351() -> void:
+	var c64 := await _machine("c64")
+	var m := await _held(C1351_MOUSE_SCENE)
+	m.set_physical_mouse(true)
+	m._connected_system = c64
+	m._port_index = 1
+	var pm := PhysicalMouse.of(m)
+	pm.handle_event(_button(MOUSE_BUTTON_MIDDLE, true))
+	pm.handle_event(_button(MOUSE_BUTTON_LEFT, true))
+	pm._process(0.0)
+	_eq(m._poll_buttons(), LEFT, "1351/left goes, the middle it has none of does not")
+	m._connected_system = null
+	m.set_physical_mouse(false)
+	await _clear()
+
+
+func _persistence() -> void:
+	var c64 := await _machine("c64")
+	var persist := ScenePersistence.new("mouse_binding_test")
+	var entry := persist._serialize_system(c64, 1, c64, {})
+	_ok(not entry.has("physical_mouse"), "save/an unbound machine adds nothing")
+	PhysicalMouse.bind_system(c64, 1)
+	entry = persist._serialize_system(c64, 1, c64, {})
+	_eq(entry.get("physical_mouse", -1), 1, "save/a bound machine is saved with its port")
+	PhysicalMouse.unbind(c64)
+	var back := persist._load_system(entry) as RetroSystem
+	_ok(back != null and PhysicalMouse.socket_on(back) == 1, "save/and comes back bound in that port")
+	if back != null:
+		PhysicalMouse.unbind(back)
+		back.free()
+	var m := await _held(RETRO_MOUSE_SCENE)
+	var plain := persist._serialize_peripheral(m, 2, m, {})
+	_ok(not plain.has("physical_mouse"), "save/an unbound held mouse adds nothing")
+	m.set_physical_mouse(true)
+	var bound := persist._serialize_peripheral(m, 2, m, {})
+	_ok(bound.get("physical_mouse", false) == true, "save/a bound held mouse is saved bound")
+	m.set_physical_mouse(false)
+	var m2 := await _held(RETRO_MOUSE_SCENE)
+	persist._restore_peripheral(self, 2, m2, {}, bound)
+	_ok(PhysicalMouse.bound_to(m2), "save/and comes back bound")
+	m2.set_physical_mouse(false)
+	await _clear()
+
+
+## The Tab menu's Controllers tab, "Physical Mouse" -> "Port 2" (CoreOptions2D.mouse_binding_changed ->
+## CoreOptionsPanel -> bind_system), then "None".
+func _menu_row(systemid: String) -> void:
+	var sys := await _machine(systemid)
+	var panel := sys.get_node("CoreOptionsPanel") as CoreOptionsPanel
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	panel.show_for(sys, cam)
+	var row: Node = null
+	for i in 60:
+		await _wait(1)
+		row = panel.find_child("PhysicalMouseRow", true, false)
+		if row != null:
+			break
+	_ok(row != null, "menu/%s: the Controllers tab has the Physical Mouse row" % systemid)
+	if row == null:
+		await _clear()
+		return
+	_ok(panel.find_child("PhysicalKeyboardRow", true, false) != null,
+		"menu/%s: beside the Physical Keyboard row" % systemid)
+	row.call("_on_item_pressed", 1)
+	await _wait(4)
+	_eq(PhysicalMouse.socket_on(sys), 1, "menu/%s: choosing Port 2 binds the machine in port 2" % systemid)
+	var glyph := sys.get_node_or_null(PhysicalMouse.GLYPH_NODE) as Label3D
+	_ok(glyph != null, "menu/%s: its glyph is made" % systemid)
+	row.call("_on_item_pressed", -1)
+	await _wait(4)
+	_ok(not PhysicalMouse.bound_to(sys), "menu/%s: None unbinds" % systemid)
+	_ok(sys.get_node_or_null(PhysicalMouse.GLYPH_NODE) == null, "menu/%s: and the glyph goes" % systemid)
+	panel.hide_panel()
+	await _clear()
+
+
+## The held mouse's own panel, "Physical mouse" -> "Mouse".
+func _mouse_panel() -> void:
+	var m := await _held(RETRO_MOUSE_SCENE)
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	m.toggle_options_ui(cam)
+	var row: Node = null
+	for i in 60:
+		await _wait(1)
+		row = m.find_child("PhysicalMouseRow", true, false)
+		if row != null:
+			break
+	_ok(row != null, "panel/the mouse's panel has the Physical mouse row")
+	if row != null:
+		row.call("_on_item_pressed", "mouse")
+		await _wait(2)
+		_ok(PhysicalMouse.bound_to(m), "panel/choosing Mouse binds it")
+		row.call("_on_item_pressed", "none")
+		await _wait(2)
+		_ok(not PhysicalMouse.bound_to(m), "panel/None unbinds")
+	await _clear()

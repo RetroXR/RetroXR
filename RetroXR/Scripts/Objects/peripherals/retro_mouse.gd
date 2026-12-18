@@ -358,11 +358,9 @@ func _process(_delta: float) -> void:
 	if _connected_system == null or _port_index < 0:
 		return
 
-	var move := _accum * sensitivity + _carry
-	_accum = Vector2.ZERO
-	var dx := int(move.x)
-	var dy := int(move.y)
-	_carry = move - Vector2(dx, dy)
+	var step := _take_move()
+	var dx := step.x
+	var dy := step.y
 
 	# Netplay: mouse deltas ride the deterministic schedule through the same
 	# seam as joypads — dx/dy packed into the analog-left slots. "drain": the
@@ -378,6 +376,45 @@ func _process(_delta: float) -> void:
 	if dx != 0 or dy != 0 or buttons != _last_buttons:
 		_connected_system.get_libretro_node().SetMouseState(_port_index, dx, dy, buttons)
 		_last_buttons = buttons
+
+
+## This frame's move in whole cursor counts: the surface travel (metres times sensitivity), the real
+## mouse's counts bound to it (1:1), and the fraction carried from the last frame. Takes them.
+func _take_move() -> Vector2i:
+	var move := _accum * sensitivity + _carry + _phys_move
+	_accum = Vector2.ZERO
+	_phys_move = Vector2.ZERO
+	var step := Vector2i(int(move.x), int(move.y))
+	_carry = move - Vector2(step)
+	return step
+
+
+# ── Physical mouse (PhysicalMouse) ────────────────────────────────────────────
+# The player's real mouse bound to this one from its menu, as a RetroKeyboard's "Physical keyboard":
+# its moves go out of the port this mouse is in, on this mouse's own report path, and its buttons sink
+# these keys. Nothing held, no surface.
+
+## Counts the real mouse sent since the last report, and the buttons it holds.
+var _phys_move := Vector2.ZERO
+var _phys_buttons := 0
+
+
+func set_physical_mouse(on: bool) -> void:
+	if on:
+		PhysicalMouse.bind(self, feed_physical,
+			func() -> bool: return _connected_system != null and _port_index >= 0,
+			"the mouse (%s)" % name)
+	else:
+		PhysicalMouse.unbind(self)
+		_phys_move = Vector2.ZERO
+		_phys_buttons = 0
+
+
+## One frame of the bound real mouse (PhysicalMouse._send). Its wheel is left out: this report sends
+## on a CHANGE of buttons, and no shell here has a wheel to roll.
+func feed_physical(dx: int, dy: int, buttons: int) -> void:
+	_phys_move += Vector2(dx, dy)
+	_phys_buttons = buttons & ~PhysicalMouse.WHEEL_BITS
 
 
 ## A tick on the hand holding the mouse for each button edge — the click a real
@@ -455,4 +492,6 @@ func _poll_buttons() -> int:
 			b |= MOUSE_BTN_RIGHT
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			b |= MOUSE_BTN_MIDDLE
-	return b
+	# And the real mouse bound to this one (PhysicalMouse): a subclass masking a button it has none
+	# of (super() & ~MIDDLE) masks this too.
+	return b | _phys_buttons

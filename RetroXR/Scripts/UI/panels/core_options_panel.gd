@@ -112,6 +112,7 @@ func _ensure_ui_connected() -> void:
 	ui.port_device_changed.connect(_on_port_device_changed)
 	ui.pad_device_changed.connect(_on_pad_device_changed)
 	ui.keyboard_binding_changed.connect(_on_keyboard_binding_changed)
+	ui.mouse_binding_changed.connect(_on_mouse_binding_changed)
 	ui.video_out_toggled.connect(_on_video_out_toggled)
 	ui.ignore_gravity_toggled.connect(_on_ignore_gravity_toggled)
 	ui.screen_glow_toggled.connect(_on_screen_glow_toggled)
@@ -152,6 +153,8 @@ func _populate() -> void:
 		_system.supports_cabinet_art_toggle(), _system.cabinet_art_enabled,
 		_system.attract_override if _system.supports_cabinet_art_toggle() else -1)
 	ui.populate_keyboard(PhysicalKeyboard.offered_for(_system), PhysicalKeyboard.bound_to(_system))
+	ui.populate_mouse(PhysicalMouse.offered_for(_system), PhysicalMouse.sockets_for(_system),
+		PhysicalMouse.socket_on(_system))
 	_populate_coin_entries(ui)
 	ui.populate_screen_glow(_system.get_screen_glow())
 	ui.populate_screen_settings(_system.get_screen_settings_title(),
@@ -485,6 +488,17 @@ func _on_keyboard_binding_changed(bound: bool) -> void:
 			PhysicalKeyboard.bind_system(_system)
 		else:
 			PhysicalKeyboard.unbind(_system)
+
+
+## Controllers tab: the player's real mouse drives this machine in port `socket`, or stops (-1)
+## (PhysicalMouse).
+func _on_mouse_binding_changed(socket: int) -> void:
+	if _system and is_instance_valid(_system):
+		print("[CoreOptionsPanel] physical mouse -> %s" % ("none" if socket < 0 else "port %d" % (socket + 1)))
+		if socket >= 0:
+			PhysicalMouse.bind_system(_system, socket)
+		else:
+			PhysicalMouse.unbind(_system)
 
 
 # ── Placement, for FloatingObjectPanel3D ─────────────────────────────────────

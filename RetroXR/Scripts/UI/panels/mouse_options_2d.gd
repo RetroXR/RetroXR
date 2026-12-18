@@ -7,6 +7,7 @@
 ##   sensitivity_committed(value) — slider drag finished (persisted by owner)
 ##   stick_changed(value)         — stick-distance slider moved, in METRES
 ##   stick_committed(value)       — stick-distance drag finished
+##   physical_mouse_changed(bound) — "Physical mouse": the real mouse drives this one (PhysicalMouse)
 ##   close_requested              — user pressed ✕
 class_name MouseOptions2D
 extends Control
@@ -15,6 +16,7 @@ signal sensitivity_changed(value: float)
 signal sensitivity_committed(value: float)
 signal stick_changed(value: float)
 signal stick_committed(value: float)
+signal physical_mouse_changed(bound: bool)
 signal close_requested
 
 # ── Palette (matches TVOptions2D / BookOptions2D) ────────────────────────────
@@ -39,6 +41,7 @@ var _sens_slider: HSlider = null
 var _sens_val: Label = null
 var _stick_slider: HSlider = null
 var _stick_val: Label = null
+var _physical: VRDropdown = null
 # Guard so populate() doesn't re-emit signals when it sets control values.
 var _suppress_signal := false
 
@@ -69,6 +72,24 @@ func _build_ui() -> void:
 	_stick_val = _stick_slider.get_parent().get_child(2) as Label
 	_stick_slider.value_changed.connect(_on_stick_changed)
 	_stick_slider.drag_ended.connect(_on_stick_drag_ended)
+
+	# The player's real mouse drives this one (PhysicalMouse), as a keyboard's "Physical keyboard".
+	_physical = VRDropdown.create("Physical mouse", [["None", "none"], ["Mouse", "mouse"]],
+		"none", 1, Vector2(220, 44), 16)
+	_physical.name = "PhysicalMouseRow"
+	_physical.item_selected.connect(func(value: Variant) -> void:
+		if _suppress_signal:
+			return
+		print("[MouseOptions2D] physical mouse -> %s" % str(value))
+		physical_mouse_changed.emit(str(value) == "mouse"))
+	vbox.add_child(_physical)
+	var hint := Label.new()
+	hint.name = "PhysicalMouseHint"
+	hint.text = "Your real mouse moves this one and presses its buttons. " + PhysicalMouse.UNBIND_HINT
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", COLOR_ROW)
+	vbox.add_child(hint)
 
 
 ## One label + slider + value row. Returns the slider; the value Label is its
@@ -103,8 +124,9 @@ func _add_row(vbox: VBoxContainer, text: String, lo: float, hi: float,
 
 ## Fill the controls from the mouse's current state (no signals fired).
 ## stick_distance arrives in metres and is shown in millimetres.
-func populate(sensitivity: float, stick_distance: float) -> void:
+func populate(sensitivity: float, stick_distance: float, physical := false) -> void:
 	_suppress_signal = true
+	_physical.select_id("mouse" if physical else "none")
 	_sens_slider.value = clampf(sensitivity, MIN_SENS, MAX_SENS)
 	_sens_val.text = str(int(_sens_slider.value))
 	_stick_slider.value = clampf(stick_distance * 1000.0, MIN_STICK_MM, MAX_STICK_MM)

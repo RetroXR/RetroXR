@@ -3235,14 +3235,14 @@ func all_forced_options(core: String) -> Dictionary:
 
 
 ## The port a Commodore 1351 mouse is plugged into (ForcedCoreOptions.vice_mouse), from 0,
-## or -1.
+## or -1. With none seated, the port the player's real mouse is bound into (PhysicalMouse).
 func c1351_port() -> int:
 	if _ports == null:
 		return -1
 	for i in _ports.controllers.size():
 		if _ports.controllers[i] is C1351Mouse:
 			return i
-	return -1
+	return PhysicalMouse.socket_on(self)
 
 
 ## Which Amiga this machine is to its core ("a500", "a1000"), from its model
@@ -3254,14 +3254,15 @@ func amiga_machine() -> String:
 	return str(_model.call("amiga_machine"))
 
 
-## The CONTROL PORT an Amiga mouse is plugged into, from 0, or -1.
+## The CONTROL PORT an Amiga mouse is plugged into, from 0, or -1. With none seated, the port
+## the player's real mouse is bound into (PhysicalMouse).
 func amiga_mouse_port() -> int:
 	if _ports == null:
 		return -1
 	for i in _ports.controllers.size():
 		if _ports.controllers[i] is AmigaMouse:
 			return i
-	return -1
+	return PhysicalMouse.socket_on(self)
 
 
 ## Tell a RUNNING PUAE that an Amiga mouse went into a CONTROL PORT or came out of it
@@ -4012,6 +4013,9 @@ var _core_menu_open := false
 var _core_keys_busy := false
 ## A suite's stand-in for the core's keyboard: called with (keycode, down) instead of the libretro node.
 var core_key_sink: Callable = Callable()
+## A suite's stand-in for the core's mouse: called with (lib_port, dx, dy, buttons) instead of the
+## libretro node.
+var core_mouse_sink: Callable = Callable()
 
 
 ## The menu's DIP Switch tab is a cabinet's (a machine whose model is the arcade cabinet).
@@ -4245,6 +4249,24 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 
 
 var _in_key_hook := false
+
+
+## The player's real mouse bound to this machine (PhysicalMouse), in socket `socket` (from 0): one
+## frame's moves and the buttons held, to the libretro port a mouse in that socket reports on
+## (SystemPorts.libretro_port_for), through the netplay schedule as a seated mouse's are.
+func _core_mouse(socket: int, dx: int, dy: int, buttons: int) -> void:
+	var port := _ports.libretro_port_for(RETRO_DEVICE_MOUSE, socket) if _ports != null else 0
+	if core_mouse_sink.is_valid():
+		core_mouse_sink.call(port, dx, dy, buttons)
+		return
+	# No wheel in a session: the schedule holds a button across frames, and a wheel bit is a notch
+	# each time it is read (InputHandler::SetMouseButtons).
+	if NetworkManager.netplay_route(self, port,
+			{"btn": buttons & ~PhysicalMouse.WHEEL_BITS, "alx": dx, "aly": dy, "arx": 0, "ary": 0,
+			"drain": true}):
+		return
+	if _libretro != null:
+		_libretro.SetMouseState(port, dx, dy, buttons)
 
 
 ## Toggle the core options panel open or closed.

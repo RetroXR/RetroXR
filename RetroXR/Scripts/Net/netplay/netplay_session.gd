@@ -457,6 +457,10 @@ func _requires_lockstep_input() -> bool:
 				return true
 		if PhysicalKeyboard.bound_to(machine):
 			return true
+		# A mouse's deltas are drained by the lockstep schedule (its "drain"): the player's real mouse
+		# bound to a machine is lockstep too, as a seated held mouse is.
+		if PhysicalMouse.bound_to(machine):
+			return true
 		if NetMachine.has(machine, "port_holders"):
 			var controllers: Array = machine.port_holders()
 			for controller: Variant in controllers:

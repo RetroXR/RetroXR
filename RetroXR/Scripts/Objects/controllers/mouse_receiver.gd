@@ -17,9 +17,12 @@ extends InputReceiver
 
 const RETRO_DEVICE_MOUSE := 2
 
-const MOUSE_BTN_LEFT   := 1 << 0
-const MOUSE_BTN_RIGHT  := 1 << 1
-const MOUSE_BTN_MIDDLE := 1 << 2
+## libretro's RETRO_DEVICE_ID_MOUSE_* as bits (SetMouseState tests buttons & (1 << id)): LEFT is id 2,
+## RIGHT 3, MIDDLE 6. They were 1 << 0/1/2 here, the ids of X, Y and LEFT, so the receiver's right and
+## left clicks never reached a core and its middle was a left (2026-12-17).
+const MOUSE_BTN_LEFT   := RetroMouse.MOUSE_BTN_LEFT
+const MOUSE_BTN_RIGHT  := RetroMouse.MOUSE_BTN_RIGHT
+const MOUSE_BTN_MIDDLE := RetroMouse.MOUSE_BTN_MIDDLE
 
 ## Motion since the last report, in mouse counts. Fractional carry is kept so a
 ## slow drag is not rounded away one frame at a time.
