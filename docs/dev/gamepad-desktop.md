@@ -124,10 +124,13 @@ held keys let go). Saved with the room on the target (`physical_keyboard: true` 
 board's entry, written only when bound). A bound machine or a machine whose model has keys forces lockstep
 netplay (`_requires_lockstep_input`): keys ride the lockstep event tail, never rollback.
 
-**Not on a desktop, by the player's word**: off a headset the keyboard is the player (WASD), and a desktop
-player sends keys to a game as before, holding the RetroKeyboard and pressing F3 / Scroll Lock
-(`ScrollLockCapture`, unchanged). So the row is hidden off a headset (`PhysicalKeyboard.in_xr`), and a
-binding restored on a desktop is kept but never live. The capture path now goes through
+**On a desktop too** (this paragraph said "not on a desktop" until 2026-12-17; the code offered the row
+and bound it there long before): the row shows, and **pointing the crosshair at the machine and pressing
+F3 or Scroll Lock binds it** (`DesktopKeyboardBind` -> `PhysicalKeyboard.desktop_toggle`; the hover hint
+says so), again unbinds it. While a binding is live, walking (WASD) is blocked. A held RetroKeyboard able
+to capture has F3 / Scroll Lock first. On a bound, running C64 or VIC-20, F3 is the machine's own f3:
+Scroll Lock or Ctrl+F12 unbinds then. **On a computer the same press binds the real mouse too**
+(`PhysicalMouse`, below) and unbinds it with the keyboard. The capture path goes through
 `RetroSystem._core_key` too, so the machine's model hears those keys as well.
 
 - **One key path.** `RetroSystem._core_key(code, down, character = 0)` is where every key to a core goes:
@@ -190,6 +193,12 @@ held mouse already did: a mouse's deltas are drained by the lockstep schedule.
   offered on a desktop too.
 - **Out**: Ctrl+F12 (the keyboard's chord, not consumed, so one press gives back both), Esc (xr-tools frees
   the cursor, which takes the binding off without unbinding it), a menu opened, or None in the row.
+- **F3 / Scroll Lock pointed at a computer binds the mouse WITH the keyboard** (the player's choice,
+  2026-12-17: one press is the whole machine; the mouse-look is gone until it is unbound), and again
+  unbinds both (`PhysicalKeyboard.desktop_toggle`). Its port is `PhysicalMouse.default_socket`: the one it
+  is in, else the one last chosen on that machine (`SOCKET_META`, a meta on the machine, not saved), else
+  port 1. A keyed console with no mouse (`offered_for` false) takes the keyboard alone. The hint says
+  "bind keyboard and mouse". `mouse_binding_tests point/ keyed/ chord/`.
 - **Buttons are libretro's ids as bits** (`1 << RETRO_DEVICE_ID_MOUSE_*`: LEFT 2, RIGHT 3, MIDDLE 6), and a
   wheel bit is ONE NOTCH each time `SetMouseState` sees it (`InputHandler::SetMouseButtons`), so notches are
   queued and sent one a frame, and never in a session (the schedule holds a button across frames).

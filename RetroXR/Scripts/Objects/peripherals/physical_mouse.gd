@@ -32,6 +32,9 @@
 ##
 ## Out: **Ctrl+F12 unbinds** (UNBIND_HINT), the keyboard's chord: one press gives both back.
 ##
+## On a desktop, F3 / Scroll Lock pointed at a computer binds the keyboard AND this, in default_socket,
+## and again unbinds both (PhysicalKeyboard.desktop_toggle).
+##
 ## ── Only state changes, and every button let go ─────────────────────────────
 ## Every button down is released when the binding goes, stops being live, the window loses focus, or
 ## the target leaves the tree: a core that never sees a button come up holds it forever.
@@ -44,6 +47,8 @@ const UNBIND_HINT := "Ctrl+F12 unbinds it and gives your mouse back (on a deskto
 ## Nodes whose being shown means the desktop mouse is pointing at a menu (FloatingObjectPanel3D, the
 ## spawn menu's quad).
 const MENU_GROUP := &"pointer_menu"
+## On a machine: the socket the mouse was last bound into there, which F3 binds it into again.
+const SOCKET_META := &"physical_mouse_socket"
 ## A suite's stand-in for "a headset is on" (null: ask the viewport).
 static var xr_override: Variant = null
 ## A suite's stand-in for "the desktop cursor is captured" (null: ask Input).
@@ -119,8 +124,20 @@ static func bind_system(sys: RetroSystem, in_socket: int) -> PhysicalMouse:
 				sys._core_mouse(in_socket, dx, dy, buttons),
 		func() -> bool: return is_instance_valid(sys) and sys.is_powered_on,
 		what, in_socket)
+	sys.set_meta(SOCKET_META, in_socket)
 	_tell_machine(sys)
 	return pm
+
+
+## The socket F3 binds the mouse into on `sys`: the one it is in, else the one it was last bound into
+## there (its menu's choice), else port 1 (the Amiga's mouse port, the 1351's usual one; DOS and ScummVM
+## read a mouse on libretro port 0 whichever socket it is in).
+static func default_socket(sys: RetroSystem) -> int:
+	if socket_on(sys) >= 0:
+		return socket_on(sys)
+	if sys != null and sys.has_meta(SOCKET_META):
+		return clampi(int(sys.get_meta(SOCKET_META)), 0, sockets_for(sys) - 1)
+	return 0
 
 
 ## Let go of `target`'s binding, releasing every button still down through it.

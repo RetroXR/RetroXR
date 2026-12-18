@@ -30,7 +30,9 @@
 ## ── On a desktop: point and press F3 / Scroll Lock ──────────────────────────────
 ## Pointing the crosshair at a machine that offers the row (offered_for) and pressing F3 or Scroll Lock
 ## (ScrollLockCapture.TOGGLE_KEYS) binds it, as the row does; pressing it again on the bound machine
-## unbinds it. The press is heard by the DesktopKeyboardBind autoload (physical_keyboard_desktop.gd),
+## unbinds it. A COMPUTER takes the real mouse with it (PhysicalMouse.offered_for, in the port its menu
+## last chose, else port 1: PhysicalMouse.default_socket), and lets it go with it: one press is the
+## whole machine (the player's word, 2026-12-17). A keyed console takes the keyboard alone. The press is heard by the DesktopKeyboardBind autoload (physical_keyboard_desktop.gd),
 ## which also puts a row on the machine's HeldHint while it is pointed at. What is pointed at is the
 ## Tab menu's object (InteractionResolver.options_host) when that is such a machine: a mod's computer
 ## works as the game's own do. A held device that could capture the keys (ScrollLockCapture.any_eligible)
@@ -350,9 +352,12 @@ static func desktop_toggle(key: InputEventKey, pointed: RetroSystem) -> bool:
 	if bound_to(pointed):
 		print("[Keyboard] %s pointed at, %s -- unbinding" % [of(pointed).label, OS.get_keycode_string(key.keycode)])
 		unbind(pointed)
+		PhysicalMouse.unbind(pointed)
 		HeldHint.note_on(pointed, ROW_UNBIND)
 	else:
 		bind_system(pointed)
+		if PhysicalMouse.offered_for(pointed):
+			PhysicalMouse.bind_system(pointed, PhysicalMouse.default_socket(pointed))
 		HeldHint.note_on(pointed, ROW_BIND)
 	var hint := refresh_hint(pointed)
 	if hint != null and not pointed.is_picked_up():
@@ -368,14 +373,15 @@ static func refresh_hint(sys: RetroSystem) -> HeldHint:
 	hint.remove_row(ROW_BIND)
 	hint.remove_row(ROW_UNBIND)
 	var pk := of(sys)
+	var what := "keyboard and mouse" if PhysicalMouse.offered_for(sys) else "keyboard"
 	if pk == null:
-		hint.add_row(ROW_BIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — bind keyboard")
+		hint.add_row(ROW_BIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS, "or F3 — bind %s" % what)
 	else:
 		var f3 := InputEventKey.new()
 		f3.keycode = KEY_F3
 		f3.pressed = true
 		hint.add_row(ROW_UNBIND, HeldHint.PLATFORM_DESKTOP, HINT_GLYPHS,
-			"or Ctrl+F12 — unbind keyboard (F3 is its own key)" if pk.owns_key(f3) else "or F3 — unbind keyboard")
+			"or Ctrl+F12 — unbind %s (F3 is its own key)" % what if pk.owns_key(f3) else "or F3 — unbind %s" % what)
 	return hint
 
 

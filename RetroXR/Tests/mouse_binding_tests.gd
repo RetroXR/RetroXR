@@ -20,6 +20,12 @@ const MIDDLE := PhysicalMouse.MOUSE_BTN_MIDDLE
 var _spawned: Array = []
 
 
+## A console with keys of its own (the Odyssey 2's arrangement): offers the keyboard, not the mouse.
+class KeyedModel extends RetroSystemModel:
+	func builtin_keyboard() -> bool:
+		return true
+
+
 func _ready() -> void:
 	suite_tag = "mouse"
 	get_tree().create_timer(90.0).timeout.connect(func() -> void:
@@ -40,6 +46,7 @@ func _ready() -> void:
 	await _menu_row("c64")
 	await _menu_row("amiga")
 	await _mouse_panel()
+	await _desktop_point()
 	PhysicalMouse.xr_override = null
 	PhysicalMouse.captured_override = null
 	await _clear()
@@ -448,4 +455,97 @@ func _mouse_panel() -> void:
 		row.call("_on_item_pressed", "none")
 		await _wait(2)
 		_ok(not PhysicalMouse.bound_to(m), "panel/None unbinds")
+	await _clear()
+
+
+func _key(keycode: Key, pressed: bool) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = keycode
+	e.pressed = pressed
+	return e
+
+
+## A real key through the input path, as the player's (DesktopKeyboardBind and the bound nodes hear it).
+func _press(keycode: Key) -> void:
+	Input.parse_input_event(_key(keycode, true))
+	await _wait(2)
+	Input.parse_input_event(_key(keycode, false))
+	await _wait(2)
+
+
+func _aim(cam: Camera3D, at: Node3D) -> void:
+	cam.global_position = at.global_position + Vector3(0.0, 0.5, 0.8)
+	cam.look_at(at.global_position + Vector3(0.0, 0.03, 0.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await _wait(2)
+
+
+## On a desktop, F3 / Scroll Lock with the crosshair on a computer binds the keyboard AND the mouse, in the
+## port its menu last chose (else port 1), and again unbinds both; a keyed console takes the keyboard alone.
+func _desktop_point() -> void:
+	PhysicalKeyboard.xr_override = false
+	PhysicalMouse.xr_override = false
+	# The cursor is not captured here: the bound mouse stays off, so the camera is the suite's to aim.
+	PhysicalMouse.captured_override = false
+	var c64 := await _machine("c64")
+	var cam := Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	cam.make_current()
+	await _aim(cam, c64)
+	_eq(PhysicalKeyboard.pointed_computer(get_viewport()), c64, "point/the crosshair on the C64 finds it")
+	var hint := c64.get_node_or_null("HeldHint") as HeldHint
+	_ok(hint != null and hint._rows.any(func(r: Array) -> bool:
+		return r[0] == PhysicalKeyboard.ROW_BIND and str(r[3]).contains("keyboard and mouse")),
+		"hint/its row says F3 binds the keyboard and mouse", str(hint._rows) if hint != null else "no hint")
+	await _press(KEY_F3)
+	_ok(PhysicalKeyboard.bound_to(c64), "point/F3 binds the keyboard")
+	_eq(PhysicalMouse.socket_on(c64), 0, "point/and the mouse, in port 1 (no port chosen before)")
+	await _press(KEY_F3)
+	_ok(not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64), "point/F3 again unbinds both")
+
+	# The menu chooses port 2; unbound and bound again with F3, the mouse goes back into port 2.
+	PhysicalMouse.bind_system(c64, 1)
+	PhysicalMouse.unbind(c64)
+	await _wait(2)
+	await _press(KEY_SCROLLLOCK)
+	_eq(PhysicalMouse.socket_on(c64), 1, "point/Scroll Lock binds it into the port the menu last chose")
+	await _press(KEY_SCROLLLOCK)
+	_ok(not PhysicalMouse.bound_to(c64), "point/and Scroll Lock again unbinds it")
+
+	# Bound from the menu in port 2 with no keyboard: F3 adds the keyboard and leaves the mouse where it is.
+	PhysicalMouse.bind_system(c64, 1)
+	await _press(KEY_F3)
+	_ok(PhysicalKeyboard.bound_to(c64) and PhysicalMouse.socket_on(c64) == 1,
+		"point/a mouse already bound stays in its port", "socket %d" % PhysicalMouse.socket_on(c64))
+	# Ctrl+F12 gives back both.
+	var chord := _key(KEY_F12, true)
+	chord.ctrl_pressed = true
+	Input.parse_input_event(chord)
+	await _wait(2)
+	Input.parse_input_event(_key(KEY_F12, false))
+	await _wait(3)
+	_ok(not PhysicalKeyboard.bound_to(c64) and not PhysicalMouse.bound_to(c64), "chord/Ctrl+F12 unbinds both")
+	await _clear()
+
+	# A console with keys of its own and no mouse: F3 binds the keyboard only.
+	var keyed := await _machine("snes")
+	keyed.set_meta("real_model", keyed._model)
+	var km := KeyedModel.new()
+	_spawned.append(km)
+	keyed._model = km
+	cam = Camera3D.new()
+	add_child(cam)
+	_spawned.append(cam)
+	cam.make_current()
+	await _aim(cam, keyed)
+	await _press(KEY_F3)
+	_ok(PhysicalKeyboard.bound_to(keyed) and not PhysicalMouse.bound_to(keyed),
+		"keyed/a keyed console takes the keyboard alone")
+	PhysicalKeyboard.unbind(keyed)
+	keyed._model = keyed.get_meta("real_model")
+	PhysicalKeyboard.xr_override = null
+	PhysicalMouse.captured_override = null
+	PhysicalMouse.xr_override = true
 	await _clear()
