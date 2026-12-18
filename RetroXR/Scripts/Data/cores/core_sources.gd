@@ -826,18 +826,26 @@ static func has(core_name: String) -> bool:
 ## A macOS asset names its architecture, "{arch}" standing for arm64 or x86_64:
 ## each fork publishes one thin dylib per architecture, as the buildbot does, and
 ## both unzip to the same <core>_libretro.dylib.
-static func asset_for(core_name: String) -> String:
+##
+## A Linux asset is an x86_64 build: no fork publishes Linux arm64 yet. So any
+## other Linux machine (the Steam Frame, arm64) gets "" here, has() is false, and
+## the core is the buildbot's own aarch64 build -- without the fork's additions
+## (link ports, group rollback), but one that loads, where ours cannot.
+## platform/arch are a seam for tests; callers leave them out.
+static func asset_for(core_name: String, platform: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> String:
 	var src: Dictionary = SOURCES.get(core_name, {})
 	if src.is_empty():
 		return ""
-	var asset := str((src.get("assets", {}) as Dictionary).get(OS.get_name(), ""))
-	return asset.replace("{arch}", mac_arch())
+	if platform == "Linux" and arch != "x86_64":
+		return ""
+	var asset := str((src.get("assets", {}) as Dictionary).get(platform, ""))
+	return asset.replace("{arch}", mac_arch(arch))
 
 
 ## The architecture a macOS asset is published for, named as the release names
 ## it. Anything unrecognised gets arm64, matching the buildbot URL's fallback.
-static func mac_arch() -> String:
-	var arch := Engine.get_architecture_name()
+static func mac_arch(arch: String = Engine.get_architecture_name()) -> String:
 	return arch if arch in ["arm64", "x86_64"] else "arm64"
 
 

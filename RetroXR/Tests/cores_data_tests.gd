@@ -28,7 +28,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 105
+const EXPECTED_CASES := 110
 
 
 var _dir := ""
@@ -284,6 +284,21 @@ func _group_sources() -> void:
 			not_built.append(name)
 	_ok(not_built.is_empty(), "sources/every active core is built for this platform",
 		", ".join(not_built))
+
+	# Every fork's Linux build is x86_64. An ARM64 Linux machine (the Steam Frame)
+	# was handed it and the buildbot's x86_64 folder too: nothing could load.
+	_eq(CoreSources.asset_for("dolphin", "Linux", "x86_64"), "dolphin_libretro.so.zip",
+		"sources/an x86_64 Linux machine takes our Linux build")
+	_eq(CoreSources.asset_for("dolphin", "Linux", "arm64"), "",
+		"sources/an arm64 Linux machine is told we have no build for it")
+	_eq(CoreSources.asset_for("dolphin", "macOS", "x86_64"), "dolphin_libretro_x86_64.dylib.zip",
+		"sources/a macOS asset still names its architecture")
+	_eq(CoreDownloadManager._buildbot_url("Linux", "arm64"),
+		"https://buildbot.libretro.com/nightly/linux/aarch64/latest/",
+		"sources/an arm64 Linux machine lists the buildbot's aarch64 cores")
+	_eq(CoreDownloadManager._buildbot_url("Linux", "x86_64"),
+		"https://buildbot.libretro.com/nightly/linux/x86_64/latest/",
+		"sources/an x86_64 Linux machine its x86_64 cores")
 
 	# pcsx2 stays out of the Quest's download list, and only there.
 	_ok(CoreSources.is_hidden_on("pcsx2", "Android"), "sources/pcsx2 is hidden on Quest")

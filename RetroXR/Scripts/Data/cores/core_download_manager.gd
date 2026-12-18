@@ -10,13 +10,18 @@ class_name CoreDownloadManager
 extends Node
 
 
-static func _buildbot_url() -> String:
-	if OS.get_name() == "Android":
+## The buildbot folder for this platform. An ARM64 Linux machine (the Steam
+## Frame) takes `linux/aarch64/`: it was always sent `x86_64/`, whose cores
+## cannot load there. Godot says "arm64" where the buildbot says "aarch64".
+## platform/arch are a seam for tests; callers leave them out.
+static func _buildbot_url(platform: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> String:
+	if platform == "Android":
 		return "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/"
-	if OS.get_name() == "Linux":
-		return "https://buildbot.libretro.com/nightly/linux/x86_64/latest/"
-	if OS.get_name() == "macOS":
-		var arch := Engine.get_architecture_name()
+	if platform == "Linux":
+		return "https://buildbot.libretro.com/nightly/linux/%s/latest/" % (
+				"aarch64" if arch == "arm64" else "x86_64")
+	if platform == "macOS":
 		if arch not in ["arm64", "x86_64"]:
 			arch = "arm64"
 		return "https://buildbot.libretro.com/nightly/apple/osx/%s/latest/" % arch
