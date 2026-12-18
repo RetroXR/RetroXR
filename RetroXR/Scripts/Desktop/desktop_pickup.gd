@@ -783,17 +783,22 @@ func _held_part(refresh: bool) -> Node3D:
 	return t.action_node if part_of(_held_object, t.action_node) else null
 
 
-## True when `node` (a grab target: a snap zone or a pickable) is a part seated in `holder`: a zone inside it holding
-## something, or a pickable held by such a zone.
+## True when `node` (a grab target, as the resolver hands it back) is something ATTACHED to `holder`, whatever holds it
+## there: a snap zone inside it holding something (a cartridge in its slot, a cable's plug in a Port, a pad in its
+## controller port, a cell in a CellSlot, a cover, an expansion unit), a pickable held by such a zone, or a pickable
+## that is a node under it (a disc seated in a MediaTray, a part that comes off). Not the holder itself.
 static func part_of(holder: Node3D, node: Node3D) -> bool:
 	if not is_instance_valid(holder) or not is_instance_valid(node) or node == holder:
 		return false
 	var zone := node as XRToolsSnapZone
 	if zone == null and node is XRToolsPickable and (node as XRToolsPickable).is_picked_up():
-		zone = (node as XRToolsPickable).get_picked_up_by() as XRToolsSnapZone
-	if zone == null or InteractionResolver.held_pickable(zone) == null:
-		return false
-	return holder.is_ancestor_of(zone) and InteractionResolver.held_pickable(zone) != holder
+		var by: Variant = (node as XRToolsPickable).get_picked_up_by()
+		if is_instance_valid(by):
+			zone = by as XRToolsSnapZone
+	if zone != null:
+		var seated := InteractionResolver.held_pickable(zone)
+		return seated != null and seated != holder and holder.is_ancestor_of(zone)
+	return node is XRToolsPickable and holder.is_ancestor_of(node)
 
 
 ## A click on a part of the held object: the holder goes to the off hand and the part comes out into the main hand,

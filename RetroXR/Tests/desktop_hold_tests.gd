@@ -396,6 +396,12 @@ func _turning() -> void:
 	_ok(not DesktopPickup.part_of(held, zone), "part/an empty slot is not a part")
 	_ok(not DesktopPickup.part_of(held, loose), "part/a node that is no zone nor seated pickable is not a part")
 	_ok(not DesktopPickup.part_of(held, held), "part/the holder is not its own part")
+	var inner := XRToolsPickable.new()
+	held.add_child(inner)
+	_ok(DesktopPickup.part_of(held, inner), "part/a pickable under the held object (a disc in its tray) is a part")
+	var elsewhere := XRToolsPickable.new()
+	_ok(not DesktopPickup.part_of(held, elsewhere), "part/a pickable elsewhere in the room is not")
+	elsewhere.free()
 	loose.free()
 
 	var button := Node3D.new()

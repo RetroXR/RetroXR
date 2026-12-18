@@ -330,8 +330,9 @@ Physical headset button feel and Quest rendering remain hardware checks, not hea
   object (`cancel_deferred_press`) and the control is never pressed, so a cartridge or switch under the crosshair can
   always be turned away from. The same for the stowed object's controls while the right button is down. Controls
   elsewhere in the room are pressed at once, as before (a slider on a panel still drags).
-  **A PART seated in it** (a cartridge in the slot, a disc in a tray: a pickable held by a snap zone inside the held
-  object, `DesktopPickup.part_of`) is lit as anything grabbable is, and a click on it (no drag) puts the holder in the
+  **Anything ATTACHED to it** (`DesktopPickup.part_of`: whatever a snap zone inside the held object holds -- a cartridge,
+  a cable's plug in a `Port`, a pad in its port, a cell in a `CellSlot`, a cover, an expansion unit -- or a pickable
+  that is a node under it, as a disc seated in a `MediaTray`) is lit as anything grabbable is, and a click on it (no drag) puts the holder in the
   off hand and takes the part out into the main hand (`_take_part`); with the off hand full nothing happens and the
   log says so. Before, the part was not a control, so the click dropped the whole console.
 - **A control under the crosshair is the only thing lit**: `PickableHighlight.set_suppressed`, driven by
