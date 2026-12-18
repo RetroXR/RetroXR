@@ -199,6 +199,14 @@ editor converts project files. Test from a copy:
    texture, opaque colour) as alpha SCISSOR while the tracer runs -- opaque to it, so in the guides -- and
    puts them back after (`quality_tests decal/`). Glass and tints still blend: text on THOSE would still
    smear; the general fix is the engine's transparent pass writing the RR guides.
+11. **The 90s bedroom's fake bounce lights are off while tracing** (2026-12-18, `QualityManager._sync_fake_bounce_light`):
+   its `Dusk` fill and the globe's `FloorBounce` (`ShellLighting.SHELL_ONLY_GROUP`, the same two the headset's bake retires)
+   cast nothing, so under a tracer that bounces for real they shone through walls on top of it. `visible`, only for a
+   light it hid itself (a retired one stays retired), live with the switch; `quality_tests rtx/`. Measured with the
+   player's slot (two cabinets, the desk; `bedroom_probe --pt=on`, globe 0.6 in both legs): traced with them on was raster's
+   level (overview 123 / 120), off it is about a quarter darker (93) with the cabinets' and desk's shadows on the walls
+   deeper: the honest traced room, as Chicago's and Starlight's are. Nothing else in the bedroom needed changing: its
+   shell is `pbr_surface` lit by Godot on a desktop, and every material traced (no failed hit shader).
 10. **A cold shader cache leaves surfaces OUT of the traced frame** (2026-12-18, Chicago): a surface is not traced
    until its hit group has compiled in the background (`_hit_group_ready`, counted as `RT_PENDING_SURFACES`), so a
    room's shell can be missing for a minute on the first run: the walls gone and what is behind them seen. Not a bug

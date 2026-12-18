@@ -1413,8 +1413,33 @@ func apply_path_tracing() -> void:
 	for node in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		configure_environment(node as WorldEnvironment)
 	_sync_pt_decals()
+	for node in get_tree().get_nodes_in_group(ShellLighting.SHELL_ONLY_GROUP):
+		if node is Light3D:
+			_sync_fake_bounce_light(node as Light3D)
 	apply_render_scale()
 	apply_msaa()
+
+
+## Lights that only fake the bounce a rasteriser cannot do (ShellLighting.SHELL_ONLY_GROUP: the bedroom's Dusk fill and
+## the globe's FloorBounce). They cast nothing, so under the path tracer, which bounces for real, they shone through the
+## walls on top of it; off while it runs, as the headset's bake retires them. `visible` and not energy (TimeOfDay owns
+## Dusk's energy), and only a light this hid is shown again, so ShellLighting's retirement is never undone. True when
+## it changed the light.
+func _sync_fake_bounce_light(light: Light3D) -> bool:
+	if not light.is_in_group(ShellLighting.SHELL_ONLY_GROUP):
+		return false
+	if effective_path_tracing():
+		if light.visible:
+			light.visible = false
+			light.set_meta(&"pt_hidden", true)
+			print("[Quality] fake bounce light %s off: the path tracer bounces for real" % light.name)
+			return true
+	elif light.has_meta(&"pt_hidden"):
+		light.remove_meta(&"pt_hidden")
+		light.visible = true
+		print("[Quality] fake bounce light %s back on" % light.name)
+		return true
+	return false
 
 
 ## Printed decals drawn as alpha scissor while the tracer runs, or RR smears their text (PathTracedDecals).
@@ -2114,6 +2139,7 @@ func configure_environment(world_env: WorldEnvironment) -> void:
 func _on_node_added(node: Node) -> void:
 	if node is Light3D:
 		configure_light(node as Light3D)
+		_sync_fake_bounce_light(node as Light3D)
 	elif node is WorldEnvironment:
 		configure_environment(node as WorldEnvironment)
 	elif node is SubViewport:

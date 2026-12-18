@@ -618,6 +618,27 @@ func _group_rtx() -> void:
 	if &"use_pathtracing" in sv:
 		_ok(not bool(sv.get(&"use_pathtracing")), "rtx/a render-to-texture view stays rasterised")
 	sv.free()
+	# A light that only fakes bounce (ShellLighting's shell-only group: the bedroom's Dusk and FloorBounce) is off
+	# exactly while the tracer runs, as it bounces for real; a real light is never touched, and only a light this hid
+	# comes back (a headset bake's retired one stays retired).
+	var fake := OmniLight3D.new()
+	fake.add_to_group(ShellLighting.SHELL_ONLY_GROUP)
+	var retired := OmniLight3D.new()
+	retired.add_to_group(ShellLighting.SHELL_ONLY_GROUP)
+	retired.visible = false
+	var real := OmniLight3D.new()
+	qm.path_tracing = true
+	for l: Light3D in [fake, retired, real]:
+		qm._sync_fake_bounce_light(l)
+	_eq(fake.visible, not qm.supports_path_tracing(), "rtx/a fake bounce light is off exactly while the tracer runs")
+	_ok(real.visible, "rtx/a real light is never switched off for the tracer")
+	qm.path_tracing = false
+	for l: Light3D in [fake, retired, real]:
+		qm._sync_fake_bounce_light(l)
+	_ok(fake.visible and real.visible, "rtx/tracer off, the fake bounce light is back")
+	_ok(not retired.visible, "rtx/a light retired by someone else stays retired")
+	for l: Light3D in [fake, retired, real]:
+		l.free()
 	we.free()
 	qm.free()
 

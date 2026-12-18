@@ -36,6 +36,10 @@ time-of-day lever, which a headset wall never follows, so it now pins the author
 (0 = shut and latched, through the restore path a save takes), and `--door-sweep=N`
 saves `closet_000.png`… as the door turns 0 -> 95 deg, for an mp4 of the swing.
 
+**Path traced** (NVIDIA's engine fork, `nvidia-rtx.md`): `-- --pt=on` turns the game's Path Tracing on (without saving
+prefs) and renders through the ROOT viewport, the only one the tracer and its DLSS denoiser run on, so run it at
+`--resolution 1000x750`; each still waits until the tracer's frames are final. `--out=<dir>` writes elsewhere.
+
 **Overwriting a texture in place needs a reimport.** A game run keeps serving the
 cached `.ctex`, so two successive recolours of the bed's atlas appeared to do
 nothing at all. Run `--editor --quit` between the overwrite and the render.

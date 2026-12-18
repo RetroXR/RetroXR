@@ -23,6 +23,12 @@
 ## held camera, with the lever's own arm driven from the same t so the ball is seen
 ## sweeping its arc. `--sweep-frames=N` sets the clip length.
 ##
+## `--pt=on` runs the game's path tracer (NVIDIA's engine fork with its Streamline DLLs, an RTX card), as the GRAPHICS
+## tab's switch does but without saving the player's prefs. The tracer and its DLSS denoiser run on the ROOT viewport
+## only (QualityManager keeps every SubViewport raster), so the camera renders there and the window is the still: run
+## it at `--resolution 1000x750`. Each still waits until the tracer says its frames are final (_wait_ready). `--out=<dir>`
+## writes somewhere other than `out_dir`.
+##
 ## Modes: stills (default), flythrough, both, timesweep. PNGs land in `out_dir`; delete it
 ## when finished. `--lights-off` flips the wall switches first; `--empty-room` drops
 ## the PlayerRig so the saved slot is not restored, which is how to judge the baked
@@ -87,6 +93,7 @@ const SPIN_FRAMES := 96          # 4 s at 24 fps
 const WALK_FRAMES := 168         # 7 s
 
 var _sv: SubViewport = null
+var _pt := false
 var _cam: Camera3D = null
 var _n := 0
 
@@ -110,7 +117,14 @@ func _resolve_mode() -> Mode:
 
 func _run() -> void:
 	var m: Mode = _resolve_mode()
+	_pt = OS.get_cmdline_user_args().has("--pt=on")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			out_dir = arg.get_slice("=", 1)
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if _pt and not _start_path_tracer():
+		get_tree().quit(1)
+		return
 	var room := SCENE.instantiate()
 	# `--empty-room` renders the room as authored. The rig's spawn menu restores
 	# the last save slot, whose objects stand in front of exactly the walls and
@@ -130,7 +144,11 @@ func _run() -> void:
 	add_child(_sv)
 	_cam = Camera3D.new()
 	_cam.near = 0.05
-	_sv.add_child(_cam)
+	if _pt:
+		# the root viewport: the only one the tracer and its denoiser run on
+		add_child(_cam)
+	else:
+		_sv.add_child(_cam)
 	_cam.current = true          # make_current() does NOT work in a SubViewport
 	# `--lights-off` flips the wall switch before anything is framed. The room has
 	# two baked lighting states and only one of them is reachable by default, so
@@ -352,7 +370,47 @@ func _frame() -> void:
 
 
 func _save(path: String) -> void:
+	if _pt:
+		# Ray Reconstruction is temporal: let a jumped camera settle, then wait out any surface still compiling
+		for j in 45:
+			await get_tree().process_frame
+		await _wait_ready(path.get_file())
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(path)
+		return
 	for j in 2:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_sv.get_texture().get_image().save_png(path)
+
+
+## The GRAPHICS tab's Path Tracing switch, without its save. False (and why) where the engine or the card cannot.
+func _start_path_tracer() -> bool:
+	var qm := get_node_or_null("/root/QualityManager")
+	if qm == null or not qm.has_method("supports_path_tracing") or not bool(qm.call("supports_path_tracing")):
+		print("[probe] FAIL: no path tracing here (NVIDIA's engine fork, its Streamline DLLs beside it, an RTX card)")
+		return false
+	qm.set("path_tracing", true)
+	qm.call("apply_path_tracing")
+	qm.call("apply_render_scale")
+	get_tree().root.msaa_3d = qm.call("effective_msaa")
+	qm.emit_signal("path_tracing_changed", true)
+	print("[probe] path tracer on: bounces %s, samples %s, DLSS %s" % [qm.get("pt_bounces"), qm.get("pt_samples"),
+		qm.call("effective_dlss")])
+	return true
+
+
+## A surface is left out of the traced frame until its hit shader has compiled (docs/dev/nvidia-rtx.md, problem 10).
+func _wait_ready(what: String) -> void:
+	if not RenderingServer.has_method(&"get_rendering_not_ready_reasons"):
+		return
+	var t0 := Time.get_ticks_msec()
+	var first := int(RenderingServer.call(&"get_rendering_not_ready_reasons"))
+	var reasons := first
+	while reasons != 0 and Time.get_ticks_msec() - t0 < 90000:
+		await RenderingServer.frame_post_draw
+		reasons = int(RenderingServer.call(&"get_rendering_not_ready_reasons"))
+	if first != 0:
+		print("[probe] %s: waited %d ms for the tracer (not ready 0x%x, now 0x%x)" % [what, Time.get_ticks_msec() - t0, first, reasons])
+		for i in 30:
+			await get_tree().process_frame
