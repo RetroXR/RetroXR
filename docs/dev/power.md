@@ -82,7 +82,12 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   reads: the first A1000 build had the face along +Z and a finger on its I half was refused.
   A GLB that draws its cap at an end passes `drawn_deg` (the Commodore GLBs: C64 / VIC-20
   drawn ON, C128 / A1000 OFF, measured), or the cap tilts twice; a cap on a GLB's
-  `PowerSwitchPivot` rocks about that pivot. `Tests/power_rocker_checks.gd` (lean and a
+  `...Pivot` (PowerSwitchPivot, PowerRockerPivot) rocks about that pivot. **The arcade cabinets'
+  `PowerSwitchRocker`** (every candy and Konami cabinet, `RetroSystemModelArcadeCabinet._rocker_hold`)
+  is one too since 2026-12-17 (it was a button that tipped the cap): attract counts as ON, both in
+  the rocker's handler and in `RetroSystem._update_power_button_visual`, which stands every model's
+  rocker where the machine is. The mods' CD32 and SG-1000 POWER use it (`build_power_rocker`
+  behind `has_method`; the SG-1000's was a slide that turned the cap, the CD32's a button). `Tests/power_rocker_checks.gd` (lean and a
   fingertip push) in `amiga_tests`, `c64_wedge_tests`, `c128_flat_tests`,
   `vic20_wedge_tests`; `amiga_probe -- --rocker` (windowed).
 - **Inlets.** A model's own `PowerPort`/`DcPort` is its inlet (the PC tower's C14, a

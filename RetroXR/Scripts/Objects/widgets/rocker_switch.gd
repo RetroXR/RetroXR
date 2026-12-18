@@ -41,8 +41,8 @@ func _ready() -> void:
 ## direction is in `host`'s frame, which the pivot (and its frame) are added under:
 ##   out        the outward normal of the cap's face
 ##   on_half    the direction, along the face, of the half pressed in for ON (the I)
-##   at         the axle's point; null for a GLB's `PowerSwitchPivot` the cap is on, else
-##              the cap's middle
+##   at         the axle's point; null for the GLB pivot the cap is on (a parent named
+##              `...Pivot`: PowerSwitchPivot, PowerRockerPivot), else the cap's middle
 ##   drawn_deg  the angle the model draws the cap at (+throw_deg drawn ON, -throw_deg drawn
 ##              OFF, 0 flat): the rest is put back to flat, or it would tilt twice
 ##   move_cap   false for a caller that hangs the cap itself (a model with LOD levels)
@@ -66,7 +66,7 @@ func adopt_cap(host: Node3D, cap: MeshInstance3D, out: Vector3, on_half: Vector3
 	var axle_at: Vector3
 	if at is Vector3:
 		axle_at = at
-	elif cap.get_parent() is Node3D and String(cap.get_parent().name) == "PowerSwitchPivot":
+	elif cap.get_parent() is Node3D and String(cap.get_parent().name).ends_with("Pivot"):
 		axle_at = _in_frame_of(host, cap.get_parent() as Node3D).origin
 	else:
 		axle_at = cap_xf * cap.get_aabb().get_center()

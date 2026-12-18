@@ -47,6 +47,7 @@ class _RockerHost extends Node3D:
 
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const PAD_SCENE := preload("res://Scenes/Objects/controllers/retro_controller.tscn")
 const MODEL_ID := "arcade_cabinet_generic"
@@ -1918,6 +1919,15 @@ func _group_rocker() -> void:
 		var top_off := cap.global_transform * Vector3(0, 0.012, 0)
 		_ok((top_off - top_rest).dot(out) > 1e-4, "rocker: facing %s, OFF throws the I half out" % out)
 		_ok(not model.rocker_on(), "rocker: facing %s, rocker_on() reads off" % out)
+		# A finger rocks it (it is a RockerSwitch now, not a button that tipped the cap), and a
+		# cabinet only SHOWING its game (attract) stands it ON.
+		var sw := model.power_rocker()
+		_ok(sw != null and RockerChecks.poke_on_half(model, sw, out, Vector3.UP),
+			"rocker: facing %s, a fingertip pushing the I half in throws it ON" % out)
+		sw.set_on(false, false)
+		holder.attracting = true
+		model._rocker_hold(btn, cap)
+		_ok(model.rocker_on(), "rocker: facing %s, a cabinet in attract stands ON" % out)
 
 
 # --- menu ----------------------------------------------------------------------

@@ -276,7 +276,8 @@ func _on_power_rocker_toggled(on: bool) -> void:
 	# As the slide: the replicated position is visual, EV_SYS_POWER the one action.
 	if NetworkManager.is_event_applying():
 		return
-	if on != bool(host.get("is_powered_on")):
+	# An arcade cabinet only showing its game (attract) is ON too.
+	if on != (host.get("is_powered_on") == true or host.get("attracting") == true):
 		print("[Power] %s: rocker thrown %s" % [host.name, "ON" if on else "OFF"])
 		host.toggle_power()
 

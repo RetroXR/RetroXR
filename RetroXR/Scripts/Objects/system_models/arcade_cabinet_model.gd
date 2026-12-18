@@ -800,67 +800,43 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 
 ## How far a rocker switch's cap tips to each side of how the model draws it, degrees.
 const ROCKER_DEG := 7.0
-var _rocker: MeshInstance3D = null
-var _rocker_button: VRButton = null
-var _rocker_rest := Transform3D.IDENTITY
-var _rocker_axis := Vector3.RIGHT
-var _rocker_pivot := Vector3.ZERO
-## +1 or -1: which way about _rocker_axis the cap tips to stand ON. Every rocker a model draws has its I on the UPPER half
-## (sega/arcade/common/rocker.py, used by every candy and Konami cabinet), and a rocker is on with its I half pushed in;
-## the turn was taken from the button's +X alone, which on a back panel threw the I half OUT for on (the owner,
-## 2026-12-14: "the power rocker switch seems to go in on the wrong side when it is turned on").
-var _rocker_on_sign := 1.0
 
 
-## Take the model's rocker as the power switch's cap: it tips about the switch's long axis (the button's +X, level across the
-## switch), round the middle of its own mesh.
+## Take the model's rocker as the power switch (RetroSystemModel.build_power_rocker, a
+## RockerSwitch on the cap): it rocks about the switch's long axis, square to `button`'s +Y
+## (out of the switch) and the cabinet's up, round the middle of its own mesh, and stays
+## where it is thrown. Every rocker a model draws has its I on the UPPER half (sega/arcade/
+## common/rocker.py, used by every candy and Konami cabinet), and a rocker is on with its
+## I half in (the owner, 2026-12-14: "the power rocker switch seems to go in on the wrong
+## side when it is turned on"). The cabinet's attract ON counts as ON
+## (RetroSystem._update_power_button_visual moves it).
 func _rocker_hold(button: VRButton, cap: MeshInstance3D) -> void:
-	if _rocker == cap:
+	if power_rocker() != null:
 		_set_rocker(_powered())
 		return
-	_rocker = cap
-	_rocker_button = button
-	_rocker_rest = cap.transform
-	var parent := cap.get_parent() as Node3D
-	var axis := button.global_basis.x.normalized()
-	_rocker_axis = (parent.global_basis.inverse() * axis).normalized() if parent != null else axis
-	_rocker_pivot = cap.transform * (cap.mesh.get_aabb().get_center() if cap.mesh != null else Vector3.ZERO)
-	_rocker_on_sign = rocker_on_sign(_rocker_axis, _rocker_pivot,
-		(parent.global_basis.inverse() * global_basis.y).normalized() if parent != null else Vector3.UP,
-		(parent.global_basis.inverse() * button.global_basis.y).normalized() if parent != null else button.global_basis.y)
-	print("[ArcadeCabinet] %s: the power rocker's I half (the upper) goes in for on (turn sign %+d)" % [name, int(_rocker_on_sign)])
+	var out := (global_basis.inverse() * button.global_basis.y).normalized()
+	build_power_rocker(button, cap, out, Vector3.UP, ROCKER_DEG, 0.0)
+	button.hide()
+	print("[ArcadeCabinet] %s: the power rocker's I half (the upper) goes in for on" % name)
 	_set_rocker(_powered())
-
-
-## Which way (+1 / -1) to turn about `axis` so that the half of the cap above `pivot` (along `up`) goes IN, against `out`
-## (the switch's face normal), all in one frame. Pure, for the tests.
-static func rocker_on_sign(axis: Vector3, pivot: Vector3, up: Vector3, out: Vector3) -> float:
-	var top := pivot + up * 0.01
-	var turned := pivot + Basis(axis.normalized(), deg_to_rad(ROCKER_DEG)) * (top - pivot)
-	return 1.0 if (turned - top).dot(out) < 0.0 else -1.0
 
 
 func _powered() -> bool:
 	var host := get_parent()
-	return host != null and bool(host.get("is_powered_on"))
+	return host != null and (host.get("is_powered_on") == true or host.get("attracting") == true)
 
 
 ## The rocker over to its on side or its off side.
 func _set_rocker(on: bool) -> void:
-	if not is_instance_valid(_rocker):
-		return
-	var turn := Basis(_rocker_axis, deg_to_rad((ROCKER_DEG if on else -ROCKER_DEG) * _rocker_on_sign))
-	var about := Transform3D(Basis.IDENTITY, _rocker_pivot) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -_rocker_pivot)
-	_rocker.transform = about * _rocker_rest
-	# The button puts its cap back where it was when it is let go: where the rocker now stands.
-	if is_instance_valid(_rocker_button):
-		_rocker_button._mesh_local_origin = _rocker.position
+	var sw := power_rocker()
+	if sw != null:
+		sw.set_on(on, false)
 
 
 ## The rocker's side for the tests: true when it stands on.
 func rocker_on() -> bool:
-	return is_instance_valid(_rocker) and not _rocker.transform.basis.is_equal_approx(_rocker_rest.basis) \
-		and (_rocker_rest.basis.inverse() * _rocker.transform.basis).get_euler().dot(_rocker_axis) * _rocker_on_sign > 0.0
+	var sw := power_rocker()
+	return sw != null and sw.is_on()
 
 
 ## On the cabinet: the model's mesh (a MeshInstance3D) its pointer area takes instead of the generic boxes
@@ -1675,8 +1651,8 @@ func _art_material(tex: Texture2D, alpha: bool) -> StandardMaterial3D:
 # ── power ───────────────────────────────────────────────────────────────────
 
 func on_power_on() -> void:
+	super()
 	_light_marquee(true)
-	_set_rocker(true)
 	_watch_descriptors = _game != null
 	_descriptor_wait = 0.0
 	# A dancer who stood up on the platform before the machine was on: a panel attached to a machine that is off lets go, so it is taken again now.
@@ -1686,8 +1662,8 @@ func on_power_on() -> void:
 
 
 func on_power_off() -> void:
+	super()
 	_light_marquee(false)
-	_set_rocker(false)
 	if not _pending_swap.is_empty():
 		var swap := _pending_swap
 		_pending_swap = ""

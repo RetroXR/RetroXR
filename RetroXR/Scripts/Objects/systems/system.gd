@@ -630,6 +630,11 @@ func _update_power_button_visual() -> void:
 	# which are on. Everything else keeps the green START / red STOP.
 	var as_switch := power_is_switch()
 	_power_button.set_latched_pressed(as_switch and lit)
+	# A model's power rocker stands where the machine is: on while it runs or only shows its
+	# game (an arcade cabinet's attract), off else.
+	var rocker := _model.power_rocker() if _model != null else null
+	if rocker != null and rocker.is_on() != lit:
+		rocker.set_on(lit, false)
 	if _power_button.state_tint:
 		if as_switch:
 			_power_button.set_color(POWER_SWITCH_ON if lit else POWER_SWITCH_OFF)
