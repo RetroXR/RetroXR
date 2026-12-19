@@ -19,6 +19,9 @@ save/memcards/<family>/<card_id>.<ext>                   memory cards
 states/<core>/<game stem>/…                              savestates
 ```
 
+The BS-X cartridge's battery and its memory packs sync to RomM under the BS-X cartridge's own entry, a slot per
+pack (`ReStellaRomm.route_flush`, `restella.md` "Saves: how the BS-X maps to RomM").
+
 **`save/<core>/` is the core's own directory and cannot be renamed.** `Wrapper.cpp` hands it
 to the core as `RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY`, and the cores that write their own files
 keep them there — bsnes's `<rom>.srm`, genesis_plus_gx's `.brm`, mednafen_saturn's `.bcr`,

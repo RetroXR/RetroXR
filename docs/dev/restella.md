@@ -1,0 +1,166 @@
+# reStella View: the Satellaview's broadcast, inside RetroXR
+
+reStella View (<https://github.com/XargonWan/reStella-View>, its wiki pages Protocol, Data-formats, SatellaWave
+and Build-your-own-client) is an open Satellaview-style service: one global station and one UTC schedule, published as
+static JSON on GitHub Pages (`https://xargonwan.github.io/reStella-View/api/v1`). The station publishes HASHES of the
+programmes it airs and never a ROM: every file is `source: user_provided`, matched against the player's own dumps.
+RetroXR's client follows the same protocol rules as the reference clients (the Go client in that repo's `client/`, the
+130-line `docs/examples/minimal_client.py`). Added 2026-12-19.
+
+What the player sees: the Satellaview unit's menu gains a **BIOS section** (the BS-X BIOS and every ROM the current
+schedule needs, each Verified / Found, not verified / Missing), a **RomM row** when a RomM server is configured, the
+**programme guide** (a book on the Satellaview card of the spawn menu), and a **one-line warning** when the schedule
+needs ROMs they have not got. RetroXR's Satellaview has no bezels (the Go client draws them; here the BS-X runs on the
+room's own TV).
+
+## Where things are
+
+| what | file (`RetroXR/Scripts/Data/satellaview/restella/` unless said) | pure? |
+|---|---|---|
+| ISO weeks, the fallback loop, what is on air | `restella_schedule.gd` (`ReStellaSchedule`) | pure |
+| the player's files, by hash (copier header stripped, ZIPs read, size+mtime memo) | `restella_local.gd` (`ReStellaLocal`) | pure (reads files) |
+| Verified / Found / Missing, the boot sentence, the panel's words | `restella_status.gd` (`ReStellaStatus`) | pure |
+| the programme guide EPUB | `restella_pamphlet.gd` (`ReStellaPamphlet`) | pure (writes one file) |
+| the on-disk cache and when each file is due | `restella_cache.gd` (`ReStellaCache`) | pure (reads/writes the cache) |
+| one refresh, through an injected fetch | `restella_sync.gd` (`ReStellaSync`) | pure |
+| matching against the synced RomM index, on-demand ids, where a BS-X save goes | `restella_romm.gd` (`ReStellaRomm`) | pure |
+| everything off the main thread, as one function | `restella_refresh.gd` (`ReStellaRefresh`) | pure |
+| **the only network code**: HTTPS GET of one station file | `restella_https.gd` (`ReStellaHttps`, on `RommHttp`) | network |
+| the shell: tuning, the worker job, Activity, RomM downloads, the warning, reopening guides | `restella_service.gd` (`ReStellaService`, `Library.restella()`) | shell |
+| the tuner (gates the network), the unit's menu rows | `Scripts/Objects/systems/satellaview_panel.gd` (`SatellaviewPanel`), `expansion.gd` `options_*` | shell |
+| the guide on the spawn menu | `spawn_catalog.gd` (`satellaview` row `restella_pamphlet`), `spawn_menu_controller.gd` (the `restella_pamphlet` arm) | shell |
+| the guide coming back with a saved room | `scene_persistence.gd` `_load_book` | shell |
+| BS-X saves to RomM | `memory_card_controller.gd` `on_sram_flushed` -> `ReStellaRomm.route_flush` -> `RommSaveSync` | shell |
+
+## The satellite module is the gate
+
+**reStella goes on the network only while a Satellaview is bolted under a Super Famicom.** The unit's face
+(`SatellaviewPanel`) already follows its console through the unit's `host_changed`; it calls
+`ReStellaService.set_tuned(self, host != null)`, and `_exit_tree` / `_enter_tree` keep that true across a reparent.
+With nothing tuned, `_params` never hands the worker a sync and `ReStellaRefresh.run` refuses one anyway (two locks,
+each with a test): the BIOS section, the guide and the status are computed from the cache. A player with no
+Satellaview plays their BS ROMs exactly as before, offline. While tuned, a 15-minute timer asks for a refresh and
+`ReStellaCache` decides what is actually fetched.
+
+## Network and cache
+
+`user://restella/cache/` holds one file per resource (`schedules/2026-W51.json` -> `schedules_2026-W51.json`) and
+`meta.json` (`{rel: {fetched_at, failed_at, revision}}`). The protocol's order: the index first (an unknown
+`protocol_version` stops the refresh), then the station, the catalog, the fallback the index names (a name with a path
+in it is ignored) and this ISO week and the next when the index lists them. Periods: index 30 min, a week 3 h, the rest
+6 h; a failed file waits 10 min. A week is never replaced by a LOWER `revision` (rule 5). Writes are atomic
+(`AtomicFile`), weeks that ended are pruned, a body over 8 MiB is cut off while it streams. HTTPS only (plain HTTP only
+to localhost), three attempts with 1 s / 2 s backoff, RommHttp's timeouts. A request carries nothing about the player:
+it is a GET of a public file. Offline is the normal case: the cache answers, and the panel and the guide say "offline:
+the last schedule received". No cache at all still makes a guide, which says nothing was received yet.
+
+**Never on the main thread.** One job at a time on the worker pool (`BackgroundTask`): the refresh, the hashing of
+the player's files (`user://restella/hashes.json` memo: a second scan of 200 ZIPs took 159 ms against 3.2 s the first
+time, measured with the live probe), the RomM match and the EPUB. The main thread gathers the paths (data root, the
+core's system folder, RomM index files) and applies the answer. A refresh is an Activity job, `restella:sync`
+("Checking the station...", then "N files updated", "Up to date", "Offline: the last schedule received is used", or a
+failure).
+
+## The BIOS section
+
+The Satellaview unit opens the generic `ObjectOptionsPanel`; `RetroExpansion.options_info/choices/choose` hand the
+question to the unit's face, and the face to the service. The rows are `ReStellaStatus.panel_rows` (pure, tested):
+
+- `BIOS (required)`: `BS-X.bin` in snes9x's system folder (`FirmwareRequirements.destination`), Verified (1 MiB, the
+  `Satellaview BS-X` title at 0x7FC0, copier header ignored, or a station-pinned SHA-256), Found, not verified (with
+  why), or Missing (with where it goes; never where to get one).
+- `reStella View`: the week, the fallback loop, offline, or "Not connected".
+- the counts, then every programme of the current schedule worst first: Missing (region, revision), Found, not
+  verified, Verified (local or on the RomM server). Past 40 rows the rest are one counting row.
+
+The local scan reads `roms/satellaview/` (where RomM downloads of a programme land too).
+
+## RomM, on demand
+
+Nothing here talks to RomM to match. `RommCatalog` already keeps each synced platform as `index.jsonl` with
+`sha1_hash` / `crc_hash`; `ReStellaRomm` reads `satellaview`'s and `snes`'s and matches by SHA-1, else CRC32 + size.
+A programme RomM holds counts as present (Verified, on your RomM server), so it is not in the boot warning.
+
+The RomM row (only with a server configured): "RomM: N of this schedule's ROMs are on your server", **Don't
+download / Download all**, and the note "Files will be downloaded on demand: each one from your RomM server shortly
+before it airs, one at a time, never all at once." Download all arms on-demand fetching (saved in
+`user://restella/settings.json`); from then on every status computes `ReStellaRomm.due_downloads`: the RomM-only files
+of what is on air now or starts within 2 h, each asked of the EXISTING `RommDownloader` once a session, with the
+SPAWN tab's Activity rows (`romm:dl:<id>`). A downloaded file is local the next status. Nothing is fetched from
+anywhere but the player's own RomM server, and never the whole catalogue at once.
+
+## The boot warning
+
+When a tuned Satellaview's console switches on (the face's POWER lamp edge), `program_started` shows, once a
+session, exactly `ReStellaStatus.WARNING_TEXT`: "Some ROMs required for this schedule are missing. The program will
+still start, but some content may be unavailable." as an Activity note (WARN, 10 s), with no list. A FOUND file and a
+RomM-served one count as present. The program starts either way; nothing is blocked.
+
+## The programme guide (pamphlet)
+
+A `PDFBook` on the EPUB `ReStellaPamphlet` writes (`user://restella/restella_programme_guide.epub`): a front page
+(on air in every building now, and what follows), this week and next week (events, premieres, series parts, the
+SoundLink hour). The book pipeline is unchanged; the guide is an ordinary `book` in saves.
+
+- **Spawned** (Satellaview card, "reStella Programme Guide"): `write_pamphlet_now()` rewrites the file from the
+  cache BEFORE the book is made (no network in that job, so a spawn never waits on the station), then a refresh runs
+  if tuned; a schedule that changed rewrites it again.
+- **A saved room restoring one**: `_load_book` puts the book in `ReStellaPamphlet.GROUP` and asks for a rewrite.
+- **Reopened**: every book in the group is `load_pdf`ed on the new file and put back on its page (`set_page`). The page
+  cache keys on the file's mtime, so new pages are drawn.
+
+## Several memory packs
+
+Already modelled: a pack is its own `.bs` (the file IS the flash, `SetPackPath`), the satellaview shelf's New Memory
+Pack mints `MEMORY PACK`, `MEMORY PACK 2`, ... (`BsxPack.unique_name`), and each spawns as its own cartridge. The BS-X
+cartridge's bay holds one at a time, as the hardware does; a pack swapped out keeps what was written on it.
+`restella_tests packs/` holds the shape to that (three packs, a programme written onto one leaves the others empty).
+What this change adds is that each pack backs up to a RomM slot of its OWN (below); before, a pack's flush went to
+the battery's slot.
+
+## Saves: how the BS-X maps to RomM
+
+The bridge reports both files of a BS-X run through `sram_flushed`: the cartridge's battery
+(`save/carts/snes/bsx_cart/bsx_cart.srm`, slot `unit:bsx_cart`) and the memory pack (`roms/satellaview/<pack>.bs`).
+`ReStellaRomm.route_flush` decides each:
+
+| file | RomM entry (rom id) | slot | file name on RomM |
+|---|---|---|---|
+| BS-X battery | the **BS-X cartridge**: the RomM row whose SHA-1 is the player's `BS-X.bin` (the BS-X cartridge's dump, in the `satellaview` or `snes` platform) | `unit:bsx_cart` | `unit:bsx_cart.srm` |
+| a memory pack RomM served (it has a RomM id of its own in the gamelist) | that programme | `BS-X Memory Pack <file name>` | `<slot>.bs` |
+| a minted pack (`MEMORY PACK 2.bs`) or one RomM does not hold | the BS-X cartridge | `BS-X Memory Pack <file name>` | `<slot>.bs` |
+| a BS game played on its own (the `snes|satellaview` row) or any other game | its own RomM id, as before | its save id | `<save id>.srm` |
+
+The sync is `RommSaveSync`'s (three-way by content hash, a conflict forks, nothing overwritten silently), with one
+addition: `on_sram_flushed` / `enqueue` take the file's extension, so a pack is uploaded as a `.bs`. The battery always
+goes to the BS-X cartridge's entry whatever pack is in the bay (the battery is the cartridge's). No BS-X entry on the
+server (the platform never synced, or no dump of the BS-X cartridge there) means a minted pack and the battery are not
+synced; the BIOS must be on disk for its SHA-1 to be known. Savestates are `RommStateSync`'s, unchanged: a game with
+a RomM id backs its states up from its cartridge menu; the BS-X cartridge has no states menu, so a BS-X run's states
+are not synced (OWED).
+
+## Tests
+
+`restella_tests` (`"$godot" --headless --path RetroXR res://Tests/restella_tests.tscn`), 227 cases, all offline, the
+count pinned by `EXPECTED_CASES`:
+`schedule/` `local/` `status/` `bios/` `pamphlet/` (before), `cache/` (URL policy, file names, due/backoff, validation,
+revision rule, cap, store, prune), `sync/` (a fake station: first refresh, nothing re-asked, a lower revision kept out,
+offline from the cache, no hammering, unknown protocol, a body that is not JSON), `memo/`, `romm/` (SHA-1 / CRC
+matching, on-demand window, BS-X entry, `route_flush`), `panel/`, `refresh/` (the whole worker pipeline: tuned,
+untuned with zero requests, RomM-served, an empty cache's guide), `packs/`, `service/` (the node in a tree: zero
+requests untuned, a refresh on tuning with its Activity job, the boot warning once, the pamphlet written offline, a
+freed unit untunes, the sync gate in `_params`). Mutation-checked: dropping either network gate, the armed check, the
+pack slot or the revision rule each turns cases red.
+
+`DevTools/net/restella_live_probe` runs `ReStellaRefresh` + `ReStellaHttps` against the REAL station into a scratch
+cache, then again with every request refused (`-- --roms=<dir> --bios=<dir>`). Run 2026-12-19: 6 files over HTTPS in
+3.2 s on the worker, 162 programmes Verified against the player's own dumps, BIOS Verified, then the same from the
+cache offline in 159 ms.
+
+## OWED (not run)
+
+The unit's menu, the guide's spawn and its reopening, the warning and the RomM row in a real room (the worktree this
+was written in is a sparse checkout without the import cache: the integration scripts were compile-checked in a
+scratch copy, not run), a headset, the Quest, a real RomM server (on-demand downloads, BS-X saves, the pack slot), a
+netplay session (a peer's guide is its own `user://` file: a peer without one shows a failed book), and states of a
+BS-X run on RomM.
