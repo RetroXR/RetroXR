@@ -115,6 +115,8 @@ var _right_vr_ctrl: XRController3D = null
 # Current aim target and lost-ray grace timer.
 var _target: Node3D = null
 var _lost_time: float = 0.0
+## Desktop: the spot on the target the view was last on (world), which the remote turns to point at.
+var _aim_point: Vector3 = Vector3.ZERO
 
 ## The target's RemoteTarget.layout_key at the last grid build: the grid is rebuilt
 ## when it changes (a set's 3D key comes and goes with 3D content).
@@ -207,6 +209,26 @@ const KEY_SIDE_COST := 3.0
 ## laser still works. Queried by function_pickup._handoff_eligible.
 func wants_ray_handoff() -> bool:
 	return false
+
+
+## Desktop: while the view is on a device it answers (the target, kept through TARGET_GRACE), the remote turns
+## to point at the spot looked at, keys up, as a remote is held; null otherwise, and desktop_pickup eases it back
+## to the pose it had. Read by desktop_pickup.gd (_aim_pose).
+func desktop_aim_basis() -> Variant:
+	if not _desktop_held or not is_instance_valid(_target):
+		return null
+	return aim_hold_basis(global_position, _aim_point)
+
+
+## The remote's basis pointing from `from` at `at`: its -Z (the IR window) at the spot, its +Y (the keys' face)
+## as near world up as that allows. Straight up or down there is no up to keep, so it keeps its +Y toward -Z.
+static func aim_hold_basis(from: Vector3, at: Vector3) -> Basis:
+	var dir := at - from
+	if dir.length_squared() < 1e-8:
+		return Basis.IDENTITY
+	dir = dir.normalized()
+	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.999 else Vector3.FORWARD
+	return Basis.looking_at(dir, up)
 
 
 ## Whether the remote is held on the desktop's RAY (caught on it, not in the hand).
@@ -857,7 +879,10 @@ func _ray_device(from: Vector3, dir: Vector3) -> Node3D:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return null
-	return _walk_to_device(hit["collider"] as Node)
+	var dev := _walk_to_device(hit["collider"] as Node)
+	if dev != null:
+		_aim_point = hit["position"]
+	return dev
 
 
 ## Pick the pointable device nearest the cone centre (largest dot with `dir`) that

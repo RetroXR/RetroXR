@@ -1323,3 +1323,13 @@ dropped: it is out of scope here.
 
 Pinned by `desktop_hold_tests` (the `desktop_shift_drop` action and the FPS-snap check) and
 `tv_remote_tests`, both green at this commit.
+
+### Aimed at a device, the remote is held as a remote
+
+While the view is on a device the remote answers (its target, kept through `TARGET_GRACE`), the
+held remote turns to point its IR window at the spot looked at, keys up and no roll
+(`TVRemote.desktop_aim_basis` / `aim_hold_basis`). Off the device it eases back to exactly the
+pose it had: `DesktopPickup._aim_pose` blends the asked basis over the hold's own pose
+(`AIM_BLEND_RATE`) and never writes into it, in the hand and on the ray alike. A middle/left-drag
+turn and inspecting win over it. Any held object can ask the same by answering `desktop_aim_basis()`.
+Pinned by `desktop_hold_tests` (`aim pose/`) and `tv_remote_tests` (`aim/`).

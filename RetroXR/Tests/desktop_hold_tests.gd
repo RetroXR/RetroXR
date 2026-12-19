@@ -21,6 +21,7 @@ func _ready() -> void:
 	_stale_left()
 	await _desktop_action()
 	_turning()
+	_aim_pose()
 	_held_turned()
 	_screens()
 	_rules()
@@ -398,6 +399,57 @@ func _turning() -> void:
 	_ok(not InteractionResolver.on_held(held, at_other), "ray/a switch elsewhere in the room is not")
 	_ok(not InteractionResolver.on_held(held, InteractionTarget.none()), "ray/nor is nothing")
 	other.free()
+	pickup._held_object = null
+	held.free()
+	pickup.free()
+
+
+## The aim pose (desktop_aim_basis, the TV remote's): asked for, the held object eases into it; no longer asked
+## for, it eases back to EXACTLY the pose it had, which the aim pose never changed; a turn and inspecting win.
+func _aim_pose() -> void:
+	_ok(_near(DesktopPickup.aim_blend_step(0.0, true, 0.1), 0.1 * DesktopPickup.AIM_BLEND_RATE),
+		"aim pose/asked for, it blends in at AIM_BLEND_RATE")
+	_ok(_near(DesktopPickup.aim_blend_step(1.0, true, 10.0), 1.0), "aim pose/…and stops at all the way")
+	_ok(_near(DesktopPickup.aim_blend_step(0.0, false, 0.1), 0.0), "aim pose/not asked for, it stays out")
+	var b := TVRemote.aim_hold_basis(Vector3(0, 1, 0), Vector3(2, 1.5, -3))
+	_ok((-b.z).normalized().is_equal_approx(Vector3(2, 0.5, -3).normalized()), "aim pose/the remote's window points at the spot")
+	_ok(absf(b.x.dot(Vector3.UP)) < 0.0001 and b.y.dot(Vector3.UP) > 0.0, "aim pose/…keys up, no roll")
+	var down := TVRemote.aim_hold_basis(Vector3(0, 2, 0), Vector3(0, 0, 0))
+	_ok((-down.z).is_equal_approx(Vector3.DOWN) and absf(down.determinant() - 1.0) < 0.0001,
+		"aim pose/straight down it still points there, a proper basis")
+
+	var script := GDScript.new()
+	script.source_code = "extends XRToolsPickable\nvar want: Variant = null\nfunc desktop_aim_basis() -> Variant:\n\treturn want\n"
+	script.reload()
+	var pickup := DesktopPickup.new()
+	add_child(pickup)
+	pickup.set_physics_process(false)
+	var held := XRToolsPickable.new()
+	held.set_script(script)
+	add_child(held)
+	pickup._held_object = held
+	var base := Basis(Vector3.UP, 0.7) * Basis(Vector3.RIGHT, -0.3)
+	held.set("want", null)
+	_ok(pickup._aim_pose(0.1, base).is_equal_approx(base), "aim pose/not asked for: its own pose, untouched")
+	var aim := TVRemote.aim_hold_basis(Vector3.ZERO, Vector3(1, 0, -1))
+	held.set("want", aim)
+	var mid := pickup._aim_pose(0.1, base)
+	_ok(not mid.is_equal_approx(base) and not mid.is_equal_approx(aim), "aim pose/asked for: it eases, no snap")
+	for i in 10:
+		pickup._aim_pose(0.1, base)
+	_ok(pickup._aim_pose(0.1, base).is_equal_approx(aim), "aim pose/…and ends in the pose asked for")
+	pickup._middle_held = true
+	pickup._aim_pose(0.1, base)
+	_ok(pickup._aim_blend < 1.0, "aim pose/turned by hand, the turn wins: it eases out")
+	pickup._middle_held = false
+	for i in 10:
+		pickup._aim_pose(0.1, base)
+	held.set("want", null)
+	var back := pickup._aim_pose(0.1, base)
+	_ok(not back.is_equal_approx(base), "aim pose/no longer asked for: it eases back, no snap")
+	for i in 10:
+		back = pickup._aim_pose(0.1, base)
+	_ok(back.is_equal_approx(base) and pickup._aim_blend == 0.0, "aim pose/…to exactly the pose it had before")
 	pickup._held_object = null
 	held.free()
 	pickup.free()

@@ -94,6 +94,8 @@ const HAND_FOCUS_MIN := 0.14
 const HAND_FOCUS_MAX := 0.40
 ## How fast a caught object settles into the hand (1 / seconds).
 const HAND_BLEND_RATE := 6.0
+## How fast a held object turns into (and back out of) the pose it asks for while aimed (desktop_aim_basis), per second.
+const AIM_BLEND_RATE := 5.0
 
 ## FPS-snap local offset from camera: right, down, forward.
 ## Applied as a Transform3D in camera-local space so the weapon is always
@@ -183,6 +185,11 @@ var _drop_armed : bool = false
 ## action_release() is owed when the button comes back up (_has_desktop_action).
 var _action_armed : bool = false
 var _hovered_target : Node3D = null
+## The aim pose (_aim_pose): how far it is blended in (0 = the object's own pose), the last basis asked for
+## (kept to ease back out from), and the ray-held pivot's own turn under it.
+var _aim_blend : float = 0.0
+var _aim_basis : Variant = null
+var _ray_basis : Basis = Basis.IDENTITY
 
 ## Left button down over something that answers to a click (a cart lying in a push
 ## tray). Held until the button comes back up — a release without travel is the
@@ -412,6 +419,8 @@ func _physics_process(delta: float) -> void:
 
 	if not _held_object:
 		_throw_averager.clear()
+		_aim_blend = 0.0
+		_aim_basis = null
 		return
 	if get_viewport().use_xr:
 		_drop()
@@ -428,13 +437,47 @@ func _physics_process(delta: float) -> void:
 	elif _hand_hold:
 		_hold_blend = minf(_hold_blend + delta * HAND_BLEND_RATE, 1.0)
 		_follow_gaze(delta)
-		_hand_pivot.global_transform = _hand_pose(_hold_blend)
+		var pose := _hand_pose(_hold_blend)
+		# Turned about the held point, so the aim pose does not swing the thing off it.
+		var point := pose * _hand_focus_local
+		var b := _aim_pose(delta, pose.basis)
+		_hand_pivot.global_transform = Transform3D(b, point - b * _hand_focus_local)
 		_release_companion()
 	else:
 		# Standard ray-hold: slide along camera forward at the stored distance
 		var fwd := -global_transform.basis.z.normalized()
 		_hand_pivot.global_position = global_position + fwd * _grab_dist
+		# On the ray the pivot keeps its own turn: remember it while no aim pose is on, and
+		# ease back to it when the aim pose goes.
+		if _aim_blend <= 0.0:
+			_ray_basis = _hand_pivot.global_basis
+		_hand_pivot.global_basis = _aim_pose(delta, _ray_basis)
 		_release_companion()
+
+
+## The pose the held object asks for while it is aimed (desktop_aim_basis(): a world Basis, or null for none),
+## eased in over `base`, the pose it has otherwise, and eased back out to `base` when it stops asking. `base` is
+## never changed, so the object goes back exactly as it was held before. A TV remote aimed at a set turns to
+## point at it, keys up, as a remote is held.
+func _aim_pose(delta: float, base: Basis) -> Basis:
+	var want: Variant = null
+	if not _inspect and not is_turning() and _held_object.has_method("desktop_aim_basis"):
+		want = _held_object.call("desktop_aim_basis")
+	if want is Basis:
+		_aim_basis = want
+	_aim_blend = aim_blend_step(_aim_blend, want is Basis, delta)
+	if _aim_blend <= 0.0 or not (_aim_basis is Basis):
+		_aim_basis = null
+		return base
+	# The object's basis asked for, as the pivot's (the pivot holds it with the grab's offset, ~identity).
+	var offset := _hand_pivot.global_basis.inverse() * _held_object.global_basis
+	var pivot_want := ((_aim_basis as Basis) * offset.inverse()).orthonormalized()
+	return base.orthonormalized().slerp(pivot_want, ease_in_out(_aim_blend)).orthonormalized()
+
+
+## One frame of the aim pose's blend: toward 1 while it is asked for, back to 0 when not, over 1/AIM_BLEND_RATE s.
+static func aim_blend_step(blend: float, on: bool, delta: float) -> float:
+	return clampf(blend + (delta if on else -delta) * AIM_BLEND_RATE, 0.0, 1.0)
 
 
 ## A held poking tool (a stylus, the Pico's pen: anything with poke_tool_tip) with the crosshair on a touch surface

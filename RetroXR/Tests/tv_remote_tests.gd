@@ -357,6 +357,18 @@ func _test_aim() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_eq(r.press_key("KeyPower"), "", "aim/turned away from it, the same key acts on nothing")
+	# Desktop: aimed at the set, it asks to point at the spot looked at, keys up; not held, it asks nothing.
+	_eq(r.desktop_aim_basis(), null, "aim/not held at a desk, it asks for no pose")
+	r._desktop_held = true
+	r._target = tv
+	r._aim_point = tv.global_position
+	var want: Variant = r.desktop_aim_basis()
+	_ok(want is Basis and (-(want as Basis).z).dot((tv.global_position - r.global_position).normalized()) > 0.9999,
+		"aim/held at a desk and aimed at the set, it points its window at it")
+	_ok(want is Basis and (want as Basis).y.dot(Vector3.UP) > 0.9, "aim/…keys up, as a remote is held")
+	r._target = null
+	_eq(r.desktop_aim_basis(), null, "aim/aimed at nothing, it asks for no pose: it goes back to its own")
+	r._desktop_held = false
 
 
 # ── press/ ────────────────────────────────────────────────────────────────────
