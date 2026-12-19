@@ -1317,3 +1317,20 @@ mutation-checked (a shared port filed on its first input, CHROMA looked up in th
 rear slide not following: each fails); `amiga_tests monitors/`. `DevTools/av/c1702_svideo_probe
 -- --set=cbm_1084s|cbm_1080 --leg=lca|luma|composite|cvbs|front|flip` (windowed, real VICE).
 Headset, Quest, a real two-peer session OWED.
+
+## The TV remote on the desktop: held on the ray, plain click is the key (2026-12-16)
+
+**What changed (desktop only).** `TVRemote` is no longer FPS-snapped to the camera
+(`desktop_fps_snap = false`), so it is held and turned like any object: the ray's scroll,
+the middle-drag turn, the caught hold. Its drop is Shift+click (`desktop_shift_drop`, read by
+`desktop_pickup.gd` and `HeldHint`). A plain left click, while held in the hand or on the ray,
+is the remote's own: it presses the key the light is on (`_unhandled_input` → `key_press_down`
+/ `key_press_up`), and a click on the ray is not the remote's (`_on_desktop_ray`).
+
+**Not changed (VR).** The VR grip, the toggle-hold (`press_to_hold = false`, `_rehold`,
+`_allow_drop`) and the VR drop combo (`_is_combo_pressed` / `_drop_all` / the VR Drop row,
+`HeldHint.attach(self, true, ...)`) are as they were. The VR grip-as-hold was considered and
+dropped: it is out of scope here.
+
+Pinned by `desktop_hold_tests` (the `desktop_shift_drop` action and the FPS-snap check) and
+`tv_remote_tests`, both green at this commit.
