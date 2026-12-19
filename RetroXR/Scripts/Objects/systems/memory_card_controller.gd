@@ -29,6 +29,10 @@ extends Node
 ## The machine this belongs to. Set by RetroSystem in setup(), never in _ready:
 ## the node is added before the host can hand itself over.
 var _host: RetroSystem = null
+## The BS-X cartridge's expansion id: its battery and the pack in its bay sync under its RomM entry (route_flush).
+const BSX_UNIT := "bsx_cart"
+## Where a pack lives in the library, and so which gamelist names its RomM id when RomM served it.
+const PACK_SYSTEMID := "satellaview"
 
 
 ## One line per card EVENT -- a card seated or pulled, a slot mounted, bytes
@@ -216,11 +220,19 @@ func on_sram_flushed(path: String, _size: int, final: bool) -> void:
 	if not SaveSync.is_enabled(path):
 		return
 	var sid := _host.resolve_systemid()
-	var rom_id := SaveSync.rom_id_for(sid, _host.rom_path)
+	# A BS-X run flushes two files here, the cartridge's battery and the memory pack (the bridge's SetPackPath
+	# reports through the same signal), and they go to different places on RomM (ReStellaRomm.route_flush).
+	var battery := _expansion_holding_battery()
+	var bsx := battery != null and battery.expansion_id == BSX_UNIT
+	var is_pack := BsxPack.is_pack_path(path)
+	var own := SaveSync.rom_id_for(PACK_SYSTEMID, path) if is_pack else SaveSync.rom_id_for(sid, _host.rom_path)
+	var bsx_id := Library.restella().bsx_rom_id() if bsx or is_pack else 0
+	var to := ReStellaRomm.route_flush(path, bsx, own, bsx_id, _sram_slot())
+	var rom_id := int(to["rom_id"])
 	if rom_id <= 0:
 		return
-	SaveSync.on_sram_flushed(path, rom_id, _host.resolve_core_name(), _sram_slot(),
-		_host.content_label(), final)
+	SaveSync.on_sram_flushed(path, rom_id, _host.resolve_core_name(), str(to["slot"]),
+		path.get_file().get_basename() if is_pack else _host.content_label(), final, str(to["ext"]))
 
 
 ## Which slot a flushed card image came out of, or -1 when no seated card claims

@@ -562,21 +562,22 @@ static func decide(local_hash: String, last_hash: String, server_hash: String) -
 
 # ── Queue ─────────────────────────────────────────────────────────────────────
 
-## Called from the sram_flushed signal. `final` bypasses the upload floor.
+## Called from the sram_flushed signal. `final` bypasses the upload floor. `ext` names the file on the server
+## (a BS-X memory pack is a `.bs`, ReStellaRomm.route_flush).
 func on_sram_flushed(sram_path: String, rom_id: int, core_name: String,
-					 slot: String, label: String, final: bool) -> void:
+					 slot: String, label: String, final: bool, ext := "srm") -> void:
 	if not is_enabled(sram_path) or rom_id <= 0:
 		return
 	if not final:
 		var last := float(_last_upload.get(key_for(sram_path), 0.0))
 		if Time.get_unix_time_from_system() - last < MIN_UPLOAD_GAP_SEC:
 			return
-	enqueue(sram_path, rom_id, core_name, slot, label)
+	enqueue(sram_path, rom_id, core_name, slot, label, ext)
 
 
 ## Reconcile one save with the server.
 func enqueue(sram_path: String, rom_id: int, core_name: String,
-			 slot: String, label: String) -> void:
+			 slot: String, label: String, ext := "srm") -> void:
 	if config == null or not config.is_configured() or rom_id <= 0:
 		return
 	var k := key_for(sram_path)
@@ -585,7 +586,7 @@ func enqueue(sram_path: String, rom_id: int, core_name: String,
 			return
 	_queue.append({
 		"key": k, "path": sram_path, "rom_id": rom_id, "core": core_name,
-		"slot": slot, "label": label,
+		"slot": slot, "label": label, "ext": ext,
 		"base_url": config.base_url, "headers": config.auth_headers(),
 		"record": record_for(sram_path).duplicate(),
 	})
