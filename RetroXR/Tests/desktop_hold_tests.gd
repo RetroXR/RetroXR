@@ -841,6 +841,12 @@ func _offhand() -> void:
 	_ok(not pickup.is_off_holding() and not DesktopPickup.off_hand(a),
 		"offhand/released from outside, the off hand forgets it")
 	_ok(pickup._off_badge == null or not pickup._off_badge.visible, "offhand/and the badge goes with it")
+	if pickup._off_badge != null:
+		# Emptied without _clear_off (a tap taking the stowed thing back into the main hand sets _off to null).
+		pickup._off_badge.visible = true
+		pickup._off = null
+		pickup._tick_off(0.05)
+		_ok(not pickup._off_badge.visible, "offhand/an off hand emptied by any path shows no badge")
 
 	# What keeps the right click for itself is never stowed, and the click is not taken.
 	for props: String in ["var desktop_fps_snap := true\n", "var desktop_shift_drop := true\n"]:

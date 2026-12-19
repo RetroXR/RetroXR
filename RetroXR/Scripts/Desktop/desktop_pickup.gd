@@ -1731,6 +1731,8 @@ func _turn_off(motion: InputEventMouseMotion) -> void:
 ## Keep the off hand's object where it belongs: at the side, or in the view while peeking.
 func _tick_off(delta: float) -> void:
 	if _off == null:
+		# Emptied by any path (a tap taking it back into the main hand sets _off to null directly): no badge.
+		_hide_off_badge()
 		return
 	if not is_instance_valid(_off.object) or _off.object.is_queued_for_deletion():
 		_clear_off(false)
