@@ -713,3 +713,25 @@ OWED:
 - Micro Machines (its handshake, above).
 - The frame rate on a Quest.
 - A netplay row (`NetplayCores`): no session has been run with it.
+
+## Machines switched off and on: the cables link_bus kept (2026-12-18)
+
+Four Swords Adventures with four GBAs crawled on a Quest after the GBAs had been
+switched off and on, and stayed slow through every later restart. `link_bus` keeps a
+port's cables after its console leaves, and `ForgetLocked` only dropped the
+coordinator's own record of them. The console's INDEX then went to the next machine
+switched on: GBAs 3 and 4 had swapped indexes, so each was cabled to the other's
+GameCube port, and a `gba-joy` port joins two machines, so its own cable was refused.
+Outside the leader's group by the room's cables, they ran on threads of their own and
+met the others across threads at every grant.
+
+- A gone machine's ports wait in `Domain::leftover` and `Reconcile` uncables them;
+  nothing is cabled to such a port before that. `HeldAtPowerOn` reconciles too, as a
+  held machine has no frame edge of its own.
+- A refused cable is now logged once (`the bus refuses the cable from console ...`).
+  `starts without a cabled peer, which never attached` with the peer plainly on was
+  the only sign before.
+- `link_coordinator_test` T0 (two machines back on each other's index) and T16 (a
+  GameCube and four GBAs power cycled). T0 runs FIRST: the leak lives as long as the
+  process, so the tests before it would spoil its bus. A fake port must declare
+  `max_ports` as the cores do, or the leak shows nothing.
