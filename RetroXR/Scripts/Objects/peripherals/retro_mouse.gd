@@ -52,12 +52,14 @@ const STICK_BREAK_RATIO := 2.0
 ## Slack on the raycast beyond stick_distance — the ray has to reach past the
 ## engage threshold or the distance test never gets a hit to measure.
 const STICK_RAY_SLACK := 0.02
+## How far above the origin the look for the surface starts (a mouse sunk a little into the desk still finds it).
+const STICK_RAY_UP := 0.02
 
 ## Base-to-surface distance that engages the stick (metres). A player setting,
 ## because how high a hand hovers over a desk is a personal thing and the
 ## surfaces vary: set it low and the mouse only lands when pressed down, high
 ## and it grabs the table from a hover.
-@export var stick_distance: float = 0.035:
+@export var stick_distance: float = 0.05:
 	set(value):
 		stick_distance = clampf(value, STICK_MIN, STICK_MAX)
 		_apply_ray_length()
@@ -106,10 +108,12 @@ var _pending_port_restore: Dictionary = {}
 
 # Hold state
 var _holding_ctrl: XRController3D = null
+var _desk_grip: XRToolsGrabPoint
 var _desktop_held := false
 
 # Sticky-surface state
 var _stuck := false
+var _unstuck_logged_at := -1.0
 var _plane := Plane()
 var _accum := Vector2.ZERO    # metres of surface travel, pending report
 var _carry := Vector2.ZERO    # fractional cursor units carried between frames
@@ -157,11 +161,14 @@ func _ready() -> void:
 	add_to_group("spawned")
 	grabbed.connect(_on_grabbed_signal)
 	dropped.connect(_on_dropped_signal)
+	ray_grabbed.connect(_on_grabbed_signal)
+	ray_dropped.connect(_on_dropped_signal)
 	# No VR drop row: in VR the mouse lets go on a plain grip release. The
 	# desktop Shift rule is read off desktop_shift_drop by HeldHint itself.
 	_hint = HeldHint.attach(self, false, HINT_HEIGHT)
 	_apply_ray_length()
 	_cache_buttons()
+	_bind_poke()
 	_spawn_cable()
 
 
@@ -247,6 +254,20 @@ func toggle_options_ui(camera: Node3D) -> void:
 
 # ── Hold tracking ─────────────────────────────────────────────────────────────
 
+## Keep the base on the desk when closing a nearby hand. The default pickup
+## pulls the base to the palm, often above the sensor's entire reach.
+func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabPoint:
+	var pickup := grabber as XRToolsFunctionPickup
+	if pickup == null or pickup.picked_up_ranged or current != null:
+		return super(grabber, current)
+	if _desk_grip == null:
+		_desk_grip = XRToolsGrabPoint.new()
+		_desk_grip.name = "DeskGrip"
+		add_child(_desk_grip)
+	_desk_grip.transform = global_transform.affine_inverse() * pickup.global_transform
+	return _desk_grip
+
+
 func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 	if _hint:
 		_hint.on_grabbed(by)
@@ -268,7 +289,7 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 
 # ── Sticky surface ────────────────────────────────────────────────────────────
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# Cable rope clamp (same as RetroController).
 	if _cable_plug != null and _cable_attach_point != null and _max_rope_length > 0.0 \
 			and not _cable_plug.is_picked_up() and _connected_system == null:
@@ -276,6 +297,7 @@ func _physics_process(_delta: float) -> void:
 				_cable_attach_point.global_position, _max_rope_length)
 
 	_update_sticky()
+	_palm_tick(delta)
 
 
 ## The setter runs before @onready resolves _ray (and on a restored value set
@@ -286,17 +308,14 @@ func _apply_ray_length() -> void:
 
 
 func _update_sticky() -> void:
-	var held := is_picked_up() and (is_instance_valid(_holding_ctrl) or _desktop_held)
+	var held := (is_picked_up() or is_instance_valid(ray_holder)) and (is_instance_valid(_holding_ctrl) or _desktop_held)
 	if not held:
 		if _stuck:
 			_unstick()
 		return
 
 	if not _stuck:
-		_ray.force_raycast_update()
-		if _ray.is_colliding() \
-				and global_position.distance_to(_ray.get_collision_point()) <= stick_distance:
-			_stick(_ray.get_collision_point(), _ray.get_collision_normal())
+		_try_stick()
 
 	if _stuck:
 		# Break only when the HAND (the body follows it) pulls past the
@@ -317,6 +336,55 @@ func _update_sticky() -> void:
 			_accum += Vector2(delta3.dot(right), -delta3.dot(fwd))
 
 
+## Stick to the surface under the mouse. The look is STRAIGHT DOWN IN THE WORLD, from a little above the
+## origin: the body's own -Y is no use, since a hand holds the mouse at whatever tilt it had when it was taken
+## and the controller's wrist angle comes with it, so the old ray along the body's -Y pointed past the desk and
+## a mouse dragged across it never stuck (and sent nothing). `stick_distance` is the height the origin may
+## float at.
+func _try_stick() -> void:
+	var hit := _surface_below()
+	if hit.is_empty():
+		_log_unstuck("no surface within %.1f cm below (tilt %.0f deg)" % [stick_distance * 100.0, _tilt_degrees()])
+		return
+	var point: Vector3 = hit["position"]
+	var normal: Vector3 = hit["normal"]
+	var gap := global_position.y - point.y if absf(normal.y) > 0.5 else global_position.distance_to(point)
+	if gap > stick_distance:
+		_log_unstuck("surface %.1f cm below, reach is %.1f cm" % [gap * 100.0, stick_distance * 100.0])
+		return
+	print("[RetroMouse] on the surface (gap %.1f cm, tilt %.0f deg): the hand's motion is the pointer's" % [
+			gap * 100.0, _tilt_degrees()])
+	_unstuck_logged_at = -1.0
+	_stick(point, normal)
+
+
+## The first thing under the mouse, straight down in the world; empty when there is none.
+func _surface_below() -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var from := global_position + Vector3.UP * STICK_RAY_UP
+	var to := global_position + Vector3.DOWN * (stick_distance + STICK_RAY_SLACK)
+	var q := PhysicsRayQueryParameters3D.create(from, to, _ray.collision_mask if _ray != null else 5)
+	var skip: Array[RID] = [get_rid()]
+	if is_instance_valid(_cable_plug):
+		skip.append(_cable_plug.get_rid())
+	q.exclude = skip
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _tilt_degrees() -> float:
+	return rad_to_deg(global_transform.basis.y.angle_to(Vector3.UP))
+
+
+## A held mouse that is not on anything says why, every few seconds (the next report from a headset needs it).
+func _log_unstuck(why: String) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if _unstuck_logged_at >= 0.0 and now - _unstuck_logged_at < 3.0:
+		return
+	_unstuck_logged_at = now
+	print("[RetroMouse] held but not on a surface: ", why)
+
+
 func _stick(point: Vector3, normal: Vector3) -> void:
 	_stuck = true
 	_plane = Plane(normal.normalized(), point)
@@ -329,6 +397,7 @@ func _unstick() -> void:
 	if not _stuck:
 		return
 	_stuck = false
+	print("[RetroMouse] lifted off the surface")
 	# Snap the visual back to the hand's true position.
 	_visual.top_level = false
 	_visual.transform = Transform3D.IDENTITY
@@ -352,12 +421,173 @@ func _apply_stick_visual() -> void:
 		Basis(right, n, -fwd).orthonormalized(), pos + _desk_world + n * 0.001)
 
 
+# ── Fingers on the mouse (ControlPoke) ────────────────────────────────────────
+# A fingertip sinks the left or right button, and rolls the wheel by moving along it: forward is up, back is
+# down. The hand that HOLDS the mouse never pokes it (its trigger and A are the buttons); the other hand, or
+# any hand laid on a mouse that stands on the desk, does.
+
+## Fingertip travel along the wheel that turns it one notch, metres.
+const WHEEL_NOTCH_TRAVEL := 0.006
+## A notch is this much of a turn of the wheel mesh, radians.
+const WHEEL_NOTCH_ANGLE := 0.45
+## Notches waiting to be sent, at most (one a few frames; a hard flick must not run on for seconds).
+const WHEEL_QUEUE_MAX := 12
+
+const WHEEL_UP_BIT := 1 << 4
+const WHEEL_DOWN_BIT := 1 << 5
+## Frames a wheel notch is held, so the core sees the edge (a one-frame pulse can be missed).
+const WHEEL_FRAMES := 2
+
+## The buttons as of the last frame, for the click sound (PcSfx).
+var _sfx_bits := 0
+
+var _poke: ControlPoke = null
+var _poke_wheel_queue := 0
+var _poke_wheel_on := 0
+var _poke_wheel_gap := 0
+var _poke_wheel_bit := 0
+var _wheel_angle := 0.0
+var _wheel_angle_to := 0.0
+var _wheel_pivot := Vector3.ZERO
+var _wheel_pivot_of: Node3D = null
+
+
+func _bind_poke() -> void:
+	_poke = ControlPoke.new(self)
+	for bit: int in [MOUSE_BTN_LEFT, MOUSE_BTN_RIGHT]:
+		var cap := _find_button(String(ANIM_BUTTONS[bit]))
+		if cap != null:
+			# The cap sinks along the visual's -Y; the mask is the bit the core reads.
+			_poke.targets.append(ControlPoke.button(cap, -1, Vector3.DOWN, {"mask": bit}))
+	var wheel := _find_button(String(ANIM_BUTTONS[MOUSE_BTN_MIDDLE]))
+	if wheel != null:
+		# Forward (-Z, away from the user) is a notch up, as a thumb or finger rolling a real wheel away. Pushed
+		# straight down without rolling it, it is the middle button.
+		_poke.targets.append(ControlPoke.scroller(wheel, Vector3.FORWARD, WHEEL_NOTCH_TRAVEL, 0.004, MOUSE_BTN_MIDDLE))
+
+
+## The buttons under fingertips this frame, and the wheel notches they turned, queued for the core.
+func _poked_buttons() -> int:
+	if _poke == null:
+		return 0
+	var state := _poke.poll()
+	var notches := int(state.get("wheel", 0))
+	if notches != 0:
+		_poke_wheel_queue = clampi(_poke_wheel_queue + notches, -WHEEL_QUEUE_MAX, WHEEL_QUEUE_MAX)
+		_wheel_angle_to -= notches * WHEEL_NOTCH_ANGLE
+		print("[RetroMouse] finger rolled the wheel %+d notch(es)" % notches)
+	return int(state["btn"]) | _poke_wheel_bits()
+
+
+## One wheel notch at a time as two frames on and one off, so the core sees every edge.
+func _poke_wheel_bits() -> int:
+	if _poke_wheel_on > 0:
+		_poke_wheel_on -= 1
+		return _poke_wheel_bit
+	if _poke_wheel_gap > 0:
+		_poke_wheel_gap -= 1
+		return 0
+	if _poke_wheel_queue == 0:
+		return 0
+	_poke_wheel_bit = WHEEL_UP_BIT if _poke_wheel_queue > 0 else WHEEL_DOWN_BIT
+	_poke_wheel_queue -= signi(_poke_wheel_queue)
+	_poke_wheel_on = WHEEL_FRAMES - 1
+	_poke_wheel_gap = 1
+	return _poke_wheel_bit
+
+
+# ── A hand laid on the mouse pushes it ────────────────────────────────────────
+# A hand on a real mouse moves it: a fingertip pressed on top of a mouse that is not held drags it over the desk and the
+# cursor follows. Jolt moves the body (the keyboard and the desk's edge stop it as they stop a mouse), and what it travelled
+# is the pointer's motion, as for a held one.
+
+## Lateral fingertip travel before a hand on the mouse starts to move it, so a tap on a button does not shove it.
+const PALM_DEAD_ZONE := 0.004
+## A fingertip counts as ON the mouse this far above its top, and as far into it as the shell goes.
+const PALM_ABOVE := 0.012
+## The fastest a hand drags it, m/s (a tracking glitch must not throw it across the room).
+const PALM_MAX_SPEED := 2.0
+
+var _palm_hand: Node3D = null
+var _palm_last := Vector3.ZERO
+var _palm_travel := 0.0
+var _palm_prev_pos := Vector3.ZERO
+
+
+## The hand laid on the loose mouse this tick, or null: a poking hand whose fingertip is over the shell's footprint.
+func _palm_candidate() -> Node3D:
+	if _poke == null or is_picked_up() or is_instance_valid(ray_holder):
+		return null
+	var shape := $CollisionShape3D as CollisionShape3D
+	var box := shape.shape as BoxShape3D
+	if box == null:
+		return null
+	var inv := global_transform.affine_inverse()
+	var half := box.size * 0.5
+	for hand: Node3D in _poke.live_hands():
+		var p := inv * PokeTip.tip_of(hand) - shape.position
+		if absf(p.x) <= half.x + 0.004 and absf(p.z) <= half.z + 0.004 \
+				and p.y <= half.y + PALM_ABOVE and p.y >= -half.y:
+			return hand
+	return null
+
+
+func _palm_tick(delta: float) -> void:
+	var hand := _palm_candidate()
+	if hand == null or delta <= 0.0:
+		if _palm_hand != null:
+			print("[RetroMouse] hand lifted off the mouse")
+			linear_velocity = Vector3.ZERO
+		_palm_hand = null
+		return
+	var tip := PokeTip.tip_of(hand)
+	if hand != _palm_hand:
+		_palm_hand = hand
+		_palm_last = tip
+		_palm_travel = 0.0
+		_palm_prev_pos = global_position
+		print("[RetroMouse] hand laid on the mouse")
+		return
+	var step := tip - _palm_last
+	_palm_last = tip
+	step.y = 0.0
+	_palm_travel += step.length()
+	# The mouse is where Jolt left it: what it travelled since the last tick is the pointer's motion.
+	var moved := global_position - _palm_prev_pos
+	moved.y = 0.0
+	_accum_from_world(moved)
+	_palm_prev_pos = global_position
+	if _palm_travel < PALM_DEAD_ZONE:
+		linear_velocity = Vector3.ZERO
+		return
+	sleeping = false
+	var v := step / delta
+	if v.length() > PALM_MAX_SPEED:
+		v = v.normalized() * PALM_MAX_SPEED
+	linear_velocity = Vector3(v.x, linear_velocity.y, v.z)
+
+
+## World travel over the desk as the mouse's own +x right / +y toward the user, the way a stuck mouse reports it.
+func _accum_from_world(d: Vector3) -> void:
+	var right := global_transform.basis.x
+	var fwd := -global_transform.basis.z
+	right.y = 0.0
+	fwd.y = 0.0
+	if right.length_squared() < 0.0001 or fwd.length_squared() < 0.0001:
+		return
+	_accum += Vector2(d.dot(right.normalized()), -d.dot(fwd.normalized()))
+
+
 # ── Input reporting ───────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
 	_update_desk(delta)
 	# The shell moves whether or not it is plugged into anything — an unplugged
 	# mouse still has buttons you can click.
+	# A hand on the mouse has no laser: its press would go through to whatever stands behind the mouse.
+	# Every rendered frame, not every physics tick: the two do not take turns.
+	if is_instance_valid(_palm_hand):
+		PokeTip.engage(_palm_hand)
 	var buttons := _poll_buttons()
 	_click_haptics(buttons)
 	_animate_buttons(buttons)
@@ -517,10 +747,30 @@ static func _norm(s: String) -> String:
 
 
 func _animate_buttons(buttons: int) -> void:
+	# A button going down or up is heard once (the bits that changed since the last frame).
+	var changed := buttons ^ _sfx_bits
+	if changed != 0:
+		_sfx_bits = buttons
+		if is_inside_tree():
+			PcSfx.of(self).mouse_button((buttons & changed) != 0)
+	_wheel_angle = lerpf(_wheel_angle, _wheel_angle_to, ANIM_WEIGHT)
 	for e: Dictionary in _anim_btns:
 		var node: MeshInstance3D = e["node"]
 		var down := 1.0 if (buttons & int(e["bit"])) != 0 else 0.0
-		node.transform = node.transform.interpolate_with(_button_pose(e, down), ANIM_WEIGHT)
+		var pose := _button_pose(e, down)
+		if int(e["bit"]) == MOUSE_BTN_MIDDLE:
+			pose = pose * _wheel_turn(node)
+		node.transform = node.transform.interpolate_with(pose, ANIM_WEIGHT)
+
+
+## The wheel's turn about ITS OWN middle: the mesh node's origin is on the wheel's top, so a turn about the origin would
+## swing the whole disc about its edge.
+func _wheel_turn(node: Node3D) -> Transform3D:
+	if _wheel_pivot_of != node:
+		_wheel_pivot_of = node
+		_wheel_pivot = ControlPoke._local_box(node).get_center()
+	var turn := Basis(Vector3.RIGHT, fposmod(_wheel_angle, TAU))
+	return Transform3D(turn, _wheel_pivot - turn * _wheel_pivot)
 
 
 ## Where a button sits at `down` (0 = rest, 1 = fully pressed). A moulded cap on
@@ -533,13 +783,13 @@ func _button_pose(entry: Dictionary, down: float) -> Transform3D:
 
 
 func _poll_buttons() -> int:
-	var b := 0
+	var b := _poked_buttons()
 	if is_instance_valid(_holding_ctrl):
 		if _holding_ctrl.get_float("trigger") > 0.5:
 			b |= MOUSE_BTN_LEFT
-		if _holding_ctrl.get_float("ax_button") > 0.5:
+		if _holding_ctrl.is_button_pressed("ax_button"):
 			b |= MOUSE_BTN_RIGHT
-		if _holding_ctrl.get_float("by_button") > 0.5:
+		if _holding_ctrl.is_button_pressed("by_button"):
 			b |= MOUSE_BTN_MIDDLE
 	elif _desktop_held:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):

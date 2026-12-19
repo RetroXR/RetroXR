@@ -52,7 +52,15 @@ const CART_SIZES := {
 ## A raw cartridge dump is a cartridge too: VICE's .bin, and the No-Intro sets' ROM
 ## images named for the address they sit at (.20, .40, .60, .70, .80, .a0, .b0 --
 ## $2000 ... $B000), which a RomM library carries as hundreds of C64/MAX carts.
+const PC_DISCS := {"iso": KIND_DISC, "cue": KIND_DISC, "chd": KIND_DISC, "mdf": KIND_DISC, "nrg": KIND_DISC, "scummvm": KIND_DISC}
+const PC_DISKS := {"img": KIND_FLOPPY, "ima": KIND_FLOPPY, "flp": KIND_FLOPPY, "vfd": KIND_FLOPPY}
 const EXTENSIONS := {
+	# The PC's floppy platforms: a CD image is a disc all the same (the tower's CD-ROM is the machine's own drive, whatever the
+	# platform), and goes in the tray; everything else stays the platform's floppy.
+	"dos": PC_DISCS,
+	"win3x": PC_DISCS,
+	"win": PC_DISKS,
+	"win9x": PC_DISKS,
 	"c64": {
 		"crt": KIND_CART, "bin": KIND_CART,
 		"20": KIND_CART, "40": KIND_CART, "60": KIND_CART, "70": KIND_CART,

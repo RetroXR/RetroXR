@@ -169,6 +169,15 @@ func _process(delta: float) -> void:
 	_autosave_now(room)
 
 
+## Save the room at the next frame the gates allow instead of at the interval (the autosave gates still apply, and the switch).
+## Something that just made a thing a save must name (a hard disk's id) asks for it.
+func autosave_soon() -> void:
+	if not AppPrefs.autosave_periodic:
+		print("[Scene] a save was asked for, and the autosave is off: it waits for the player's own")
+		return
+	_autosave_accum = AppPrefs.autosave_interval
+
+
 ## Clean Room is readonly, so an autosave with no slot of its own has nowhere to
 ## go. Rather than doing nothing forever behind an enabled switch, give it one:
 ## Clean Room is left untouched and the new slot appears in the slot grid like

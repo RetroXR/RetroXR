@@ -1,0 +1,12 @@
+diff --git a/Home.md b/Home.md
+index bece839..41bd812 100644
+--- a/Home.md
++++ b/Home.md
+@@ -9,6 +9,7 @@ troubleshooting. Start there.
+ - [Download and install](https://retroxr.app/download/) — including a full sideloading walkthrough
+ - [Your first session](https://retroxr.app/guide/first-run/)
+ - [Downloading and managing cores](https://retroxr.app/guide/cores/downloading/)
++- [ScummVM on the RetroXR PC](ScummVM) — game folders, ZIP files and boot choices
+ - [Troubleshooting](https://retroxr.app/guide/reference/troubleshooting/)
+ - [Reporting bugs](https://retroxr.app/guide/reference/reporting-bugs/) — how to collect a logcat or an adb bugreport
+ - [Devlog](https://retroxr.app/blog/)

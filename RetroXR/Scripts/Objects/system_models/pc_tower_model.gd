@@ -30,6 +30,15 @@ extends RetroSystemModel
 
 ## A/V socket spacing and how far their zones stand off the back panel — see
 ## configure_av_ports().
+## RETROK_* codes (libretro.h): the keys DOSBox Pure ignores (Super/Windows, Menu) and the chords Windows 9x answers them with.
+const RETROK_LCTRL := 306
+const RETROK_LSHIFT := 304
+const RETROK_ESC := 27
+const RETROK_F10 := 291
+const RETROK_LSUPER := 311
+const RETROK_RSUPER := 312
+const RETROK_MENU := 319
+
 const AV_PORT_PITCH := 0.018
 const AV_PORT_PROUD := 0.010
 
@@ -160,6 +169,11 @@ func _turn_latch(open: bool) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
+## How far the eject springs the disk out of its drive, in metres along +Z.
+func _pop_of(is_525: bool) -> float:
+	return FLOPPY525_POP if is_525 else FLOPPY35_POP
+
+
 ## The 3.5 in drive's button (is_525 false) or the 5.25 in drive's latch (true).
 func _on_floppy_eject(is_525: bool) -> void:
 	var drive := "5.25 in" if is_525 else "3.5 in"
@@ -170,14 +184,14 @@ func _on_floppy_eject(is_525: bool) -> void:
 	if host == null or not host.has_method("get_snapped_cartridge"):
 		print("[PCTower] %s eject pressed with no machine to eject from" % drive)
 		return
-	if MediaDimensions.is_disc_system(sid) or MediaDimensions.uses_floppy_525(sid) != is_525:
+	if (not drive_slots() and MediaDimensions.is_disc_system(sid)) or MediaDimensions.uses_floppy_525(sid) != is_525:
 		print("[PCTower] %s eject pressed: empty (%s loads from the %s)" % [drive, sid,
 			"CD tray" if MediaDimensions.is_disc_system(sid)
 			else ("5.25 in drive" if MediaDimensions.uses_floppy_525(sid) else "3.5 in drive")])
 		return
-	var cart := host.call("get_snapped_cartridge") as RigidBody3D
 	var slot := _host_slot()
-	if cart == null or slot == null:
+	var cart := slot.picked_up_object as RigidBody3D if slot != null else null
+	if cart == null:
 		print("[PCTower] %s eject pressed: no disk in the drive" % drive)
 		return
 	var seated := cart.global_transform
@@ -186,7 +200,7 @@ func _on_floppy_eject(is_525: bool) -> void:
 	slot.drop_object()
 	cart.freeze = true
 	cart.global_transform = seated
-	var out := global_basis.z.normalized() * (FLOPPY525_POP if is_525 else FLOPPY35_POP)
+	var out := global_basis.z.normalized() * _pop_of(is_525)
 	var tw := cart.create_tween()
 	tw.tween_property(cart, "global_position", seated.origin + out, FLOPPY_POP_SEC) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -515,3 +529,14 @@ func _set_led(led: MeshInstance3D, on: bool, tint: Color) -> void:
 	mat.emission_enabled = on
 	mat.emission = tint
 	mat.emission_energy_multiplier = 2.2 if on else 0.0
+
+
+## DOSBox Pure reads neither the Windows keys nor the Menu key (measured with Windows 98: Ctrl+Esc opens the Start menu, the Super key
+## does nothing), so a PC's Super is the chord Windows 9x has for it, Ctrl+Esc, and Menu is Shift+F10, the context menu.
+func core_key_chord(retrok: int) -> Array[int]:
+	match retrok:
+		RETROK_LSUPER, RETROK_RSUPER:
+			return [RETROK_LCTRL, RETROK_ESC]
+		RETROK_MENU:
+			return [RETROK_LSHIFT, RETROK_F10]
+	return []

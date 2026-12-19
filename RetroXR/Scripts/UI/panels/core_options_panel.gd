@@ -23,6 +23,10 @@ const UI_SCENE := preload("res://Scenes/UI/core_options_2d.tscn")
 var _system: RetroSystem = null
 ## The slotted cartridge's panel while it is driving our Cartridge tab.
 var _cart_panel: CartridgeOptionsPanel = null
+var _scumm_options := false
+var _option_core := ""
+var _media: Array[RetroCartridge] = []
+var _medium_index := 0
 ## The attached unit's panel while it is driving our Saves tab.
 var _saves_panel: MemoryCardPanel = null
 ## Which of the machine's memories the Saves tab is showing.
@@ -72,6 +76,7 @@ func _anchor() -> Vector3:
 ## Show the panel for the given system, looking toward the given camera.
 func show_for(system: RetroSystem, camera: Node3D) -> void:
 	_system = system
+	_scumm_options = system.drive_slots_model() and PcBoot.is_scummvm(system.rom_path)
 	_camera = camera
 	# Pre-position before making visible to avoid a one-frame flash at the wrong spot
 	if _system:
@@ -126,6 +131,15 @@ func _ensure_ui_connected() -> void:
 	ui.memory_restore_requested.connect(_on_memory_restore_requested)
 	ui.volume_changed.connect(_on_volume_changed)
 	ui.core_selected.connect(_on_core_selected)
+	ui.scummvm_selected.connect(func(core: String) -> void:
+		_system.set_core_choice(core, true)
+		_populate())
+	ui.options_target_changed.connect(func(scumm: bool) -> void:
+		_scumm_options = scumm
+		_populate())
+	ui.media_selected.connect(func(index: int) -> void:
+		_medium_index = index
+		_populate_cartridge_tab(ui))
 	ui.close_requested.connect(hide_panel)
 	ui.saves_source_picked.connect(_on_saves_source_picked)
 	ui.control_requested.connect(_on_control_requested)
@@ -145,9 +159,16 @@ func _populate() -> void:
 	var ui := vp.get_child(0) as CoreOptions2D
 	if not ui:
 		return
-	var snap := _system.core_options_snapshot()
+	var pc := _system.drive_slots_model()
+	_option_core = _system.pc_core(_scumm_options) if pc else ""
+	var snap := _system.core_options_snapshot(_option_core)
+	if pc:
+		ui.show_pc_options(_scumm_options)
+		if _option_core.is_empty():
+			snap = {"definitions": {}, "values": {}, "controller_info": snap.controller_info,
+				"unavailable": "No core selected", "core": ""}
 	ui.populate(snap["definitions"], snap["values"], snap["controller_info"],
-		_system.forced_core_options(), str(snap["unavailable"]), str(snap["core"]))
+		_system.all_forced_options(snap.core), str(snap["unavailable"]), str(snap["core"]))
 	_shown_volume = _device_volume()
 	ui.populate_system(_system.video_out_enabled, _system.supports_video_out_toggle(),
 		_system.ignore_gravity, _system.pad_guid, _system.pad_ordinal, _shown_volume,
@@ -165,7 +186,9 @@ func _populate() -> void:
 	ui.populate_controls(_controls_state)
 	ui.populate_debug(_system.debug_state())
 	_populate_dip_tab(ui)
-	ui.populate_cores(_system.core_choices(), _system.core_name, _system.default_core_name())
+	if pc:
+		ui.populate_cores(_system.core_choices(true), _system.scummvm_core_name, _system.default_core_name(true), "ScummVM Core")
+	ui.populate_cores(_system.core_choices(), _system.core_name, _system.default_core_name(), "PC Core" if pc else "Core")
 	# Re-evaluated on every open so a file dropped into the system dir by hand
 	# shows up next time; the digest is cached by size and mtime.
 	var core := str(snap["core"])
@@ -234,6 +257,11 @@ func _populate_cartridge_tab(ui: CoreOptions2D) -> void:
 	# tab was hidden for every one of those -- a 64DD disk, a Mega-CD disc, a 32X
 	# cartridge -- so their saves and achievements could not be reached at all.
 	var cart := _system.game_media()
+	if _system.drive_slots_model():
+		_media = _system.pc_media()
+		_medium_index = clampi(_medium_index, 0, maxi(0, _media.size() - 1))
+		ui.show_media(_media, _medium_index)
+		cart = _media[_medium_index] if not _media.is_empty() else null
 	ui.set_cartridge_tab_visible(cart != null)
 	if cart == null:
 		_cart_panel = null
@@ -254,14 +282,16 @@ func _populate_cartridge_tab(ui: CoreOptions2D) -> void:
 func _on_option_changed(key: String, value: String) -> void:
 	if _system and is_instance_valid(_system):
 		print("[CoreOptionsPanel] option changed: '%s' = '%s'" % [key, value])
-		_system.set_core_option(key, value)
+		_system.set_core_option(key, value, _option_core)
 
 
 ## Reset every non-forced option, then redraw so the new values show.
 func _on_options_reset_requested() -> void:
 	if _system and is_instance_valid(_system):
 		print("[CoreOptionsPanel] resetting core options to defaults")
-		_system.reset_core_options()
+		if _system.drive_slots_model() and _option_core.is_empty():
+			return
+		_system.reset_core_options(_option_core)
 		_populate()
 
 
@@ -364,6 +394,8 @@ func _while_shown(delta: float) -> void:
 	if _controls_poll >= CONTROLS_POLL_S:
 		_controls_poll = 0.0
 		_refresh_controls()
+		if _system.drive_slots_model() and _system.pc_media() != _media:
+			_populate()
 	_debug_poll += delta
 	if _debug_poll >= DEBUG_POLL_S:
 		_refresh_debug(_debug_poll)

@@ -121,6 +121,11 @@ const FOLDER_ALIASES: Dictionary = {
 		"cps", "cps1", "cps2", "cps3", "model2", "model3", "stv"],
 	"atari800": ["atarixe"],
 	"cdi": ["cdimono1", "philips-cd-i"],
+	# ES-DE's IBM PC folder is the same DOS machine; its Windows folders are RomM's win/win3x/win9x.
+	"dos": ["pc"],
+	"win": ["windows"],
+	"win3x": ["windows3x"],
+	"win9x": ["windows9x"],
 	"gameandwatch": ["lcdgames"],
 	"genesis": ["megadrive", "megadrivejp"],
 	"mastersystem": ["mark3"],
@@ -144,6 +149,16 @@ const FOLDER_ALIASES: Dictionary = {
 
 static var _legacy_of: Dictionary = {}
 static var _folder_owner: Dictionary = {}
+
+
+## Software libraries that share the IBM-compatible hardware.
+const PC_MEDIA: Array[String] = ["dos", "win", "win3x", "win9x", "scummvm"]
+const PC_NAME := "PC (IBM Compatible)"
+
+
+## Keep software IDs intact for library scans, save paths and core defaults.
+static func hardware_id(id: String) -> String:
+	return "dos" if PC_MEDIA.has(systemid_for_folder(id)) else canonical(id)
 
 
 ## The id a platform goes by now. Anything in neither table is already it.

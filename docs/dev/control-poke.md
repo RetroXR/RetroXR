@@ -20,6 +20,7 @@ process frame). The owner ORs the result into the state it sends:
 | `VmuCard` | `VmuInput._process` (held or not) → `set_input` | its animator |
 | `Nunchuk` | `get_state()` C / Z, on two private bits | its two caps, along each cap's own -Y |
 | `LightGun` | `_pressed_now()`, bits are LIGHTGUN ids | `_anim_btns` + `_extra_poke_targets()` (the trigger is left out: the holding hand pulls it) |
+| `RetroMouse` | `_poll_buttons()` (not under a PC capture): LEFT / RIGHT are caps with their own libretro mouse masks; the WHEEL is a `scroller` target, a tip on it moving along it turns it (`poll()["wheel"]` notches, forward = up), queued as two frames on / one off | `_bind_poke()` |
 
 Not a VRButton per cap: a pad button is a HELD bit polled every frame, the caps
 are 3-5 mm apart, and they already have an animator moving them. One test
@@ -177,3 +178,17 @@ GBC, GBA, Pocket and Game Gear volume, and the Lynx's volume and brightness (all
 the WaveBird channel) keep the angle mode and no haptics. `knob_tests`.
 
 **A widget's outline on a HELD object (2026-11-15).** Where the stencil may not be drawn (the Quest's mobile renderer, foveation on) the outline is a depth-tested hull, and each outlined object carves its own middle with a primer that stamps its whole screen footprint at the NEAR plane (`outline_hull_primer.gdshader`, `PickableHighlight.MASK_RENDER_PRIORITY`). A hand-held pickable is outlined, so its stamp covered every widget on its face and any hull drawn after it failed the depth test: a held TV remote's stick-lit key, and every button armed on a held pad, showed no ring on a Quest. `WidgetOutline`'s hull path now draws its primer and ring BELOW that priority (`MASK_RENDER_PRIORITY - 2` / `- 1`), so the ring is in the colour buffer before the stamp lands; the stencil path is unchanged. `DevTools/vr/remote_light/remote_light_probe` (windowed, `--rendering-method mobile`, `--held` the held outline on, `--none` the control).
+
+## The wheel: a target that is ROLLED, not pressed (2026-12-13)
+
+`ControlPoke.scroller(node, axis, notch, margin)`: a fingertip on it (the margin is wider than the mesh, a finger is wider than a
+wheel) that moves along `axis` turns it one notch per `notch` metres, and `poll()["wheel"]` is the signed notches since the last
+poll. Travel is read in the PARENT's frame, so the object moving under a still finger scrolls nothing (`mouse_vr_tests`), and a
+hand that has just arrived has no last position. The owner turns the notches into whatever its core reads (the mouse queues them as
+`WHEEL_UP_BIT` / `WHEEL_DOWN_BIT`, two frames on and one off, so every edge is seen) and turns the mesh ABOUT ITS OWN MIDDLE
+(the mesh node's origin is on the top of the disc).
+
+`scroller(..., press_mask, press_depth)` makes the wheel a button too: a tip `press_depth` (3 mm) into it holds `press_mask`
+until it is back to half that, and a notch turned in the last `PRESS_QUIET` (0.15 s, WALL clock: a poll that sat idle has no frame
+delta) holds a new press back, so rolling the wheel while sinking is a roll and not a click. `live_hands()` is the public list of hands
+that may poke, for an owner that also reacts to a hand laid on it (the mouse's palm push).

@@ -1,3 +1,6 @@
+#ifdef __linux__
+#include "DiskReadMonitor.hpp"
+#endif
 #include "RommArchiveExtractor.hpp"
 
 #include <gdextension_interface.h>
@@ -12,6 +15,9 @@ void initialize(ModuleInitializationLevel p_level)
         return;
 
     ClassDB::register_class<Xenu::RommArchiveExtractor>();
+#ifdef __linux__
+    ClassDB::register_class<Xenu::DiskReadMonitor>();
+#endif
 }
 
 void uninitialize(ModuleInitializationLevel p_level)

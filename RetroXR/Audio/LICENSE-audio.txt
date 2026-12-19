@@ -110,6 +110,28 @@ nes/nes_tray_down_*.wav, nes_tray_up_*.wav
     Spectral, modulation and timing targets were measured from a third-party
     video that is not distributed with the project.
 
+=== The PC (Audio/pc/) — clips supplied by the project owner =====================
+
+Cut by Tools/audio/cut_pc_sounds.py from four long clips (named as downloaded from
+Freesound / Pixabay; licence per their pages, supplied by the project owner —
+CONFIRM before a release that the licence of each allows redistribution):
+
+    freesound_community-old-desktop-pc-booting-24280.mp3   beep.wav (7.24 s, 880 Hz), floppy.wav (10.2-11.1 s)
+    voicebosch-mouse-click-198485.mp3                      mouse_down.wav, mouse_up.wav (the first click)
+    matthewvakaliuk73627-computer-keyboard-typing-290582.mp3   key.wav, space.wav
+    freesound_community-computer-hum-78343.mp3             fan.ogg (a seamless loop, cross-faded at 10 s, levelled to RMS 0.09)
+
+    The boot clip sits on a constant hum, so beep and floppy are high-passed above it.
+    The CD tray sound is synthesised. The POST floppy seek stays separate from disk activity.
+
+    Drive activity recordings supplied by the project owner (Tools/audio/cut_drive_reads.py)
+    cd_drive.mp3      cd_read.wav and cd_end.wav (the rising motor reversed for the stop)
+    floppy_drive.mp3  floppy_read.wav and floppy_end.wav
+    hard_drive.mp3    hdd_read.wav and hdd_end.wav
+
+    Each read clip has an initial attack followed by a forward loop. The WAV import
+    settings store its boundaries in frames. Keep them with the recordings.
+
 
 === Import settings are load-bearing ============================================
 

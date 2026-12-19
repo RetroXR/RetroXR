@@ -817,6 +817,20 @@ func _resolve_pickable(collider: Node3D) -> XRToolsPickable:
 	return collider.get_parent() as XRToolsPickable
 
 
+# LOCAL PATCH (RetroXR): is `body` held by a snap zone that would let this hand take it (the zone's can_pick_up, which
+# answers for the group rules) and that is not clamped in place? A body held by a hand, or by anything else, is not.
+func _seated_in_open_zone(body: XRToolsPickable) -> bool:
+	if not is_instance_valid(body) or not body.is_picked_up():
+		return false
+	var by: Variant = body.get_picked_up_by()
+	if not is_instance_valid(by):
+		return false
+	var zone := by as XRToolsSnapZone
+	if zone == null or not zone.can_pick_up(self):
+		return false
+	return not (body.has_method("is_clamped") and body.is_clamped())
+
+
 # Each frame: highlight whichever pickable the laser is currently pointing at.
 func _process_pointer_highlight() -> void:
 	var new_target: XRToolsPickable = null
@@ -824,8 +838,11 @@ func _process_pointer_highlight() -> void:
 		var ray_cast := _ray_pointer.get_node_or_null("RayCast") as RayCast3D
 		if ray_cast and ray_cast.is_colliding():
 			var body := _resolve_pickable(ray_cast.get_collider())
-			if body and body.can_pick_up(self) and not body.is_picked_up() \
-					and not _is_target_ray_grabbed_elsewhere(body):
+			# LOCAL PATCH (RetroXR): a pickable seated in a snap zone is reachable by the laser as it is by the hand's
+			# reach (the zone's own can_pick_up), so a case's side panel, a seated card or a cartridge is lit and taken by
+			# the beam instead of being skipped as "already held".
+			var reachable := body != null and ((body.can_pick_up(self) and not body.is_picked_up()) or _seated_in_open_zone(body))
+			if reachable and not _is_target_ray_grabbed_elsewhere(body):
 				new_target = body
 	_set_pointer_highlight(new_target)
 
@@ -857,6 +874,11 @@ func _start_ray_grab(target: XRToolsPickable) -> void:
 	# through on an object the other hand holds. The beam would then record that
 	# hand's freeze as the object's own (restore_freeze = true) and hand it back on
 	# release: the object hangs in the air where it was let go.
+	# LOCAL PATCH (RetroXR): a seated pickable is let go by its zone first, as _pick_up_object does for the hand, so the
+	# zone never goes on believing it holds what the beam has taken.
+	if target.is_picked_up() and _seated_in_open_zone(target):
+		print("[Pickup] %s: the beam takes %s out of its socket" % [name, target.name])
+		(target.get_picked_up_by() as XRToolsSnapZone).drop_object()
 	if not target.can_pick_up(self) or target.is_picked_up():
 		return
 
