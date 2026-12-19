@@ -106,6 +106,7 @@ func _ready() -> void:
 	await _run_group("case_panels", _group_case_panels)
 	await _run_group("region_kin", _group_region_kin)
 	await _run_group("partial", _group_partial)
+	await _run_group("label_medium", _group_label_medium)
 	_teardown()
 	_finish()
 
@@ -135,6 +136,67 @@ func _group_partial() -> void:
 	client._on_media_download_completed("box", HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED, 200, dest)
 	_ok(not FileAccess.file_exists(dest) and not FileAccess.file_exists(ScreenscraperClient.part_path(dest)),
 		"partial/a failed one leaves neither the media nor its part")
+	client.queue_free()
+	DirAccess.remove_absolute(dir)
+
+
+## ScreenScraper does not say which medium a label is of: a game out on floppy and on CD can hand a floppy system
+## the CD's texture. A label of the other medium is dropped and the next candidate taken; none left, no label.
+func _group_label_medium() -> void:
+	var disc := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	disc.fill(Color(0, 0, 0, 0))
+	for y in 64:
+		for x in 64:
+			if Vector2(x - 31.5, y - 31.5).length() < 31.0:
+				disc.set_pixel(x, y, Color.WHITE)
+	var floppy := Image.create(60, 64, false, Image.FORMAT_RGBA8)
+	floppy.fill(Color.WHITE)
+	floppy.set_pixel(2, 2, Color(0, 0, 0, 0))
+	_ok(ScreenscraperClient.label_medium(disc) == "disc", "label_medium/a round picture on a clear ground is a disc")
+	_ok(ScreenscraperClient.label_medium(floppy) == "floppy", "label_medium/one that fills its frame is a floppy")
+	_ok(ScreenscraperClient.label_medium(Image.create(8, 8, false, Image.FORMAT_RGB8)) == "floppy",
+		"label_medium/one with no alpha fills its frame")
+
+	var client := ScreenscraperClient.new()
+	add_child(client)
+	var medias := [
+		{"type": "support-texture", "url": "https://x/us.png", "region": "us"},
+		{"type": "support-texture", "url": "https://x/eu.png", "region": "eu"},
+		{"type": "support-texture", "url": "https://x/jp.png", "region": "jp"},
+	]
+	var picked: Dictionary = client._extract_media_urls(medias, ["eu"])
+	_ok(picked.get("label_alts", []).size() == 2 and not picked["label_alts"].has(picked["label"]),
+		"label_medium/the labels after the picked one are kept, best first")
+
+	var dir := ProjectSettings.globalize_path("user://scrape_label_medium_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var dest := dir.path_join("Game (USA).png")
+	var started: Array = []
+	var done: Array = []
+	var failed: Array = []
+	client.media_download_started.connect(func(t: String) -> void: started.append(t))
+	client.media_download_completed.connect(func(_t: String, path: String) -> void: done.append(path))
+	client.media_download_failed.connect(func(_t: String, why: String) -> void: failed.append(why))
+	client._label_expect = "floppy"
+	client._label_alts = ["https://127.0.0.1:9/next.png"]
+	disc.save_png(ScreenscraperClient.part_path(dest))
+	client._on_media_download_completed("label", HTTPRequest.RESULT_SUCCESS, 200, dest)
+	_ok(not FileAccess.file_exists(dest) and done.is_empty() and failed.is_empty() and client._label_alts.is_empty()
+		and client.pending_media_count() == 1, "label_medium/a floppy game's CD label is dropped and the next one fetched")
+	client._cleanup_media_download("label")
+	disc.save_png(ScreenscraperClient.part_path(dest))
+	client._on_media_download_completed("label", HTTPRequest.RESULT_SUCCESS, 200, dest)
+	_ok(not FileAccess.file_exists(dest) and done.is_empty() and failed.size() == 1,
+		"label_medium/with none left there is no label")
+	client._label_expect = "disc"
+	floppy.save_png(ScreenscraperClient.part_path(dest))
+	client._on_media_download_completed("label", HTTPRequest.RESULT_SUCCESS, 200, dest)
+	_ok(not FileAccess.file_exists(dest) and failed.size() == 2, "label_medium/and the other way: a disc game's floppy label is dropped")
+	disc.save_png(ScreenscraperClient.part_path(dest))
+	client._on_media_download_completed("label", HTTPRequest.RESULT_SUCCESS, 200, dest)
+	_ok(FileAccess.file_exists(dest) and done == [dest], "label_medium/a disc game's disc label is kept")
+	client._label_expect = ""
+	DirAccess.remove_absolute(dest)
 	client.queue_free()
 	DirAccess.remove_absolute(dir)
 
