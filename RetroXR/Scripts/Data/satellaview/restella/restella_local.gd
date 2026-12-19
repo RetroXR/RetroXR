@@ -32,15 +32,24 @@ static func stem(file_name: String) -> String:
 
 ## {"by_hash": {sha256: {"path", "member", "sha1"}}, "by_stem": {stem: path}} over `dirs`, recursively.
 ## `by_stem` is what lets a FOUND-but-different file be told apart from a MISSING one.
-static func scan(dirs: PackedStringArray) -> Dictionary:
+##
+## `memo` is optional: {path: {"size", "mtime", "hashes": [{sha256, sha1, member, name}]}}, read and REWRITTEN in place.
+## A file whose size and mtime are the memo's is not read again, so a second scan of a 190-ROM folder costs a
+## directory walk instead of 190 MB of hashing (the service keeps the memo in user://restella/hashes.json).
+static func scan(dirs: PackedStringArray, memo: Variant = null) -> Dictionary:
 	var by_hash := {}
 	var by_stem := {}
+	var seen := {}
 	for dir: String in dirs:
-		_walk(dir, by_hash, by_stem)
+		_walk(dir, by_hash, by_stem, memo, seen)
+	if memo is Dictionary:
+		for p: String in (memo as Dictionary).keys():
+			if not seen.has(p):
+				(memo as Dictionary).erase(p)
 	return {"by_hash": by_hash, "by_stem": by_stem}
 
 
-static func _walk(dir: String, by_hash: Dictionary, by_stem: Dictionary) -> void:
+static func _walk(dir: String, by_hash: Dictionary, by_stem: Dictionary, memo: Variant, seen: Dictionary) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
 		return
@@ -50,45 +59,66 @@ static func _walk(dir: String, by_hash: Dictionary, by_stem: Dictionary) -> void
 		if not name.begins_with("."):
 			var full := dir.path_join(name)
 			if d.current_is_dir():
-				_walk(full, by_hash, by_stem)
+				_walk(full, by_hash, by_stem, memo, seen)
 			else:
-				_index_file(full, by_hash, by_stem)
+				_index_file(full, by_hash, by_stem, memo, seen)
 		name = d.get_next()
 	d.list_dir_end()
 
 
-static func _index_file(path: String, by_hash: Dictionary, by_stem: Dictionary) -> void:
+static func _index_file(path: String, by_hash: Dictionary, by_stem: Dictionary, memo: Variant, seen: Dictionary) -> void:
 	var ext := path.get_extension().to_lower()
-	if ROM_EXTENSIONS.has(ext):
-		if FileAccess.get_size(path) > MAX_ROM_BYTES:
-			return
-		var data := FileAccess.get_file_as_bytes(path)
-		_add(by_hash, by_stem, data, path, "", path)
-	elif ext == "zip":
-		var zip := ZIPReader.new()
-		if zip.open(path) != OK:
-			return
-		var seen := 0
-		for member: String in zip.get_files():
-			if seen >= MAX_ZIP_MEMBERS:
-				break
-			seen += 1
-			if not ROM_EXTENSIONS.has(member.get_extension().to_lower()):
-				continue
-			var data := zip.read_file(member)
-			if data.size() > MAX_ROM_BYTES:
-				continue
-			_add(by_hash, by_stem, data, path, member, member)
-		zip.close()
+	if not ROM_EXTENSIONS.has(ext) and ext != "zip":
+		return
+	seen[path] = true
+	var size := FileAccess.get_size(path)
+	var mtime := FileAccess.get_modified_time(path)
+	var hashes: Array = []
+	var kept: Dictionary = (memo as Dictionary).get(path, {}) if memo is Dictionary else {}
+	if not kept.is_empty() and int(kept.get("size", -1)) == size and int(kept.get("mtime", -1)) == mtime:
+		hashes = kept.get("hashes", [])
+	else:
+		hashes = _hash_file(path, ext, size)
+		if memo is Dictionary:
+			(memo as Dictionary)[path] = {"size": size, "mtime": mtime, "hashes": hashes}
+	for h: Variant in hashes:
+		if not h is Dictionary:
+			continue
+		var hd: Dictionary = h
+		var sha := str(hd.get("sha256", ""))
+		if not sha.is_empty() and not by_hash.has(sha):
+			by_hash[sha] = {"path": path, "member": str(hd.get("member", "")), "sha1": str(hd.get("sha1", ""))}
+		var st := stem(str(hd.get("name", path)))
+		if not by_stem.has(st):
+			by_stem[st] = path
 
 
-static func _add(by_hash: Dictionary, by_stem: Dictionary, data: PackedByteArray, path: String, member: String,
-		name_for_stem: String) -> void:
+## [{sha256, sha1, member, name}] for one file: one entry for a ROM, one per ROM member for a ZIP.
+static func _hash_file(path: String, ext: String, size: int) -> Array:
+	var out: Array = []
+	if ext != "zip":
+		if size <= MAX_ROM_BYTES:
+			_add(out, FileAccess.get_file_as_bytes(path), "", path)
+		return out
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return out
+	var n := 0
+	for member: String in zip.get_files():
+		if n >= MAX_ZIP_MEMBERS:
+			break
+		n += 1
+		if not ROM_EXTENSIONS.has(member.get_extension().to_lower()):
+			continue
+		var data := zip.read_file(member)
+		if data.size() <= MAX_ROM_BYTES:
+			_add(out, data, member, member)
+	zip.close()
+	return out
+
+
+static func _add(out: Array, data: PackedByteArray, member: String, name: String) -> void:
 	if data.is_empty():
 		return
-	var sha := digest(data, HashingContext.HASH_SHA256)
-	if not by_hash.has(sha):
-		by_hash[sha] = {"path": path, "member": member, "sha1": digest(data, HashingContext.HASH_SHA1)}
-	var st := stem(name_for_stem)
-	if not by_stem.has(st):
-		by_stem[st] = path
+	out.append({"sha256": digest(data, HashingContext.HASH_SHA256), "sha1": digest(data, HashingContext.HASH_SHA1),
+		"member": member, "name": name})

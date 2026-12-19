@@ -16,10 +16,19 @@ const FILE_NAME := "restella_programme_guide.epub"
 const SOURCES_SHOWN: PackedStringArray = ["event", "premiere", "series"]
 const SOUNDLINK := "soundlink"
 const NOW_AHEAD := 3
+## Every pamphlet book in the room is in this group, so a rewritten guide can be reopened in each of them.
+const GROUP := &"restella_pamphlet"
+## The spawn menu's token for a pamphlet (the Satellaview card's row).
+const SPAWN_TOKEN := "restella_pamphlet"
 
 
 static func default_path() -> String:
 	return "user://restella/".path_join(FILE_NAME)
+
+
+## True for the guide's own file, whichever spelling of the user folder a save holds.
+static func is_pamphlet_path(path: String) -> bool:
+	return path.get_file() == FILE_NAME and path.get_base_dir().get_file() == "restella"
 
 
 static func xml_escape(s: String) -> String:
@@ -72,7 +81,10 @@ static func _front(station: Dictionary, entries: Array[Dictionary], now: int, bi
 	b.append("<p><i>%s</i></p>" % xml_escape(str(station.get("slogan", ""))))
 	b.append("<p>Programme guide printed %s, %s %s. All times %s.</p>" % [
 		day_label(now, bias), clock(now, bias), zone_label(bias), zone_label(bias)])
-	if bool(info.get("fallback", false)):
+	if bool(info.get("no_schedule", false)):
+		b.append("<p><b>No schedule has been received yet.</b> Bolt a Satellaview under a Super Famicom to tune in "
+			+ "to reStella View; this guide fills itself in from the broadcast and keeps the last one for offline use.</p>")
+	elif bool(info.get("fallback", false)):
 		b.append("<p><b>The station's weekly schedule is not available: this is its fallback loop.</b></p>")
 	elif bool(info.get("offline", false)):
 		b.append("<p><b>Offline: this is the last schedule received.</b></p>")

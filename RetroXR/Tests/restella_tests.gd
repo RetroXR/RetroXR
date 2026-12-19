@@ -11,6 +11,10 @@ const LOCAL := preload("res://Scripts/Data/satellaview/restella/restella_local.g
 const STATUS := preload("res://Scripts/Data/satellaview/restella/restella_status.gd")
 const PAMPHLET := preload("res://Scripts/Data/satellaview/restella/restella_pamphlet.gd")
 const EPUB := preload("res://Scripts/Data/epub/epub_package.gd")
+const CACHE := preload("res://Scripts/Data/satellaview/restella/restella_cache.gd")
+const SYNC := preload("res://Scripts/Data/satellaview/restella/restella_sync.gd")
+const ROMM := preload("res://Scripts/Data/satellaview/restella/restella_romm.gd")
+const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refresh.gd")
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -25,6 +29,12 @@ func _ready() -> void:
 	_local_cases()
 	_status_cases()
 	_pamphlet_cases()
+	_cache_cases()
+	_sync_cases()
+	_memo_cases()
+	_romm_cases()
+	_panel_cases()
+	_refresh_cases()
 	_finish()
 
 
@@ -303,3 +313,314 @@ func _pamphlet_cases() -> void:
 	_ok(not PAMPHLET.write_epub("/proc/nope/guide.epub", "t", ch), "pamphlet/an unwritable place fails cleanly")
 	_rm(dir)
 	_eq(PAMPHLET.default_path(), "user://restella/restella_programme_guide.epub", "pamphlet/one path, so a saved room finds its guide again")
+
+
+# ---- the cache: what is kept, and when it is asked for again ----
+
+func _cache_cases() -> void:
+	_ok(CACHE.is_allowed_base("https://xargonwan.github.io/reStella-View/api/v1"), "cache/https is allowed")
+	_ok(not CACHE.is_allowed_base("http://xargonwan.github.io/reStella-View/api/v1"), "cache/plain http to a host is refused")
+	_ok(CACHE.is_allowed_base("http://localhost:8000/api/v1"), "cache/plain http to localhost is allowed (development)")
+	_ok(not CACHE.is_allowed_base("http://localhost.evil.example/api"), "cache/a host that only starts with localhost is not localhost")
+	_ok(not CACHE.is_allowed_base("https://"), "cache/a scheme alone is no station")
+	_eq(CACHE.file_for("/c", "schedules/2026-W51.json"), "/c/schedules_2026-W51.json", "cache/one flat file per resource")
+	_ok(CACHE.is_week_rel("schedules/2026-W51.json"), "cache/a week file is recognised")
+	_ok(not CACHE.is_week_rel(CACHE.INDEX) and not CACHE.is_week_rel("schedules/fallback.json"), "cache/the index and the fallback are not weeks")
+	_eq(CACHE.fallback_rel({"fallback": "fallback.json"}), "schedules/fallback.json", "cache/the fallback the index names")
+	_eq(CACHE.fallback_rel({"fallback": "../../evil.json"}), "schedules/fallback.json", "cache/an index cannot steer a write outside the cache")
+	_eq(CACHE.fallback_rel({}), "schedules/fallback.json", "cache/no name: the protocol's default")
+
+	var index := {"protocol_version": 1, "weeks": ["2026-W51", "2026-W52"], "fallback": "fallback.json"}
+	_eq(CACHE.wanted(T_2026_W51, index), PackedStringArray(["station.json", "catalog.json", "schedules/fallback.json",
+		"schedules/2026-W51.json", "schedules/2026-W52.json"]), "cache/station, catalog, fallback, this week and the next")
+	var only_this := {"protocol_version": 1, "weeks": ["2026-W50", "2026-W51"]}
+	_ok(not CACHE.wanted(T_2026_W51, only_this).has("schedules/2026-W52.json"), "cache/a week the index does not list is not asked for")
+
+	var meta := {}
+	_ok(CACHE.is_due(CACHE.INDEX, meta, T_2026_W51), "cache/never fetched: due")
+	meta[CACHE.INDEX] = {"fetched_at": T_2026_W51 - 60}
+	_ok(not CACHE.is_due(CACHE.INDEX, meta, T_2026_W51), "cache/the index a minute old: not due")
+	_ok(CACHE.is_due(CACHE.INDEX, meta, T_2026_W51 + CACHE.INDEX_EVERY), "cache/the index past its period: due")
+	_ok(CACHE.is_due(CACHE.INDEX, meta, T_2026_W51, true), "cache/forced: due whatever its age")
+	meta[CACHE.STATION] = {"fetched_at": T_2026_W51 - CACHE.INDEX_EVERY}
+	_ok(not CACHE.is_due(CACHE.STATION, meta, T_2026_W51), "cache/the station is asked for less often than the index")
+	meta[CACHE.CATALOG] = {"fetched_at": T_2026_W51 - 9999, "failed_at": T_2026_W51 - 60}
+	_ok(not CACHE.is_due(CACHE.CATALOG, meta, T_2026_W51, true), "cache/a recent failure backs off, even when forced")
+	_ok(CACHE.is_due(CACHE.CATALOG, {CACHE.CATALOG: {"failed_at": T_2026_W51 - CACHE.RETRY_AFTER}}, T_2026_W51), "cache/the backoff ends")
+
+	_eq(CACHE.validate(CACHE.INDEX, index), "", "cache/a good index validates")
+	_ok(not CACHE.validate(CACHE.INDEX, {"weeks": []}).is_empty(), "cache/an index with no protocol_version is refused")
+	_ok(CACHE.validate(CACHE.INDEX, {"protocol_version": 2, "weeks": []}).contains("unsupported"), "cache/an unknown protocol version is refused")
+	_ok(not CACHE.validate("schedules/2026-W51.json", {"protocol_version": 1}).is_empty(), "cache/a schedule with no entries is refused")
+	_ok(not CACHE.validate(CACHE.CATALOG, [1, 2]).is_empty(), "cache/a non-object is refused")
+	_eq(CACHE.validate(CACHE.STATION, {"name": "x", "unknown_field": true}), "", "cache/unknown optional fields are ignored")
+	var wk := "schedules/2026-W51.json"
+	_ok(not CACHE.accept(wk, {"revision": 3}, {"revision": 2}), "cache/a lower revision never replaces a cached week")
+	_ok(CACHE.accept(wk, {"revision": 2}, {"revision": 3}), "cache/a higher revision does")
+	_ok(CACHE.accept(CACHE.STATION, {"revision": 3}, {"revision": 1}), "cache/revisions are a week's rule only")
+	_ok(CACHE.parse(PackedByteArray()) == null, "cache/an empty body is not JSON")
+	var big := PackedByteArray()
+	big.resize(CACHE.MAX_BYTES + 1)
+	_ok(CACHE.parse(big) == null, "cache/a body over the cap is refused")
+
+	var dir := _tmp_dir()
+	_ok(CACHE.store(dir, wk, JSON.stringify({"entries": []}).to_utf8_buffer()), "cache/store writes")
+	_ok(not FileAccess.file_exists(CACHE.file_for(dir, wk) + ".part"), "cache/store leaves no staging file")
+	CACHE.store(dir, "schedules/2026-W40.json", "{}".to_utf8_buffer())
+	_eq(CACHE.prune(dir, T_2026_W51), 1, "cache/a week that has ended is pruned")
+	_ok(FileAccess.file_exists(CACHE.file_for(dir, wk)), "cache/this week is kept")
+	_ok(not CACHE.bundle(_tmp_dir(), T_2026_W51)["has_schedule"], "cache/an empty cache has no schedule")
+	_rm(dir)
+
+
+# ---- one refresh, against documents handed in (no network in a suite) ----
+
+class FakeStation extends RefCounted:
+	var docs := {}
+	var asked: Array[String] = []
+	var down := false
+	func fetch(rel: String) -> Dictionary:
+		asked.append(rel)
+		if down:
+			return {"ok": false, "error": "Connection lost"}
+		if not docs.has(rel):
+			return {"ok": false, "error": "HTTP 404"}
+		var d: Variant = docs[rel]
+		return {"ok": true, "bytes": d if d is PackedByteArray else JSON.stringify(d).to_utf8_buffer()}
+
+
+func _station_docs() -> Dictionary:
+	return {
+		CACHE.INDEX: {"protocol_version": 1, "weeks": ["2026-W51", "2026-W52"], "fallback": "fallback.json"},
+		CACHE.STATION: {"protocol_version": 1, "name": "reStella View", "slots": []},
+		CACHE.CATALOG: {"protocol_version": 1, "items": [{"id": "c_one", "title": "One", "files": []}]},
+		"schedules/fallback.json": {"protocol_version": 1, "kind": "fallback", "start": "2021-01-01T00:00:00Z", "entries": []},
+		"schedules/2026-W51.json": {"protocol_version": 1, "revision": 1, "entries": [_entry("a", MONDAY_W51, MONDAY_W51 + 60, "One")]},
+		"schedules/2026-W52.json": {"protocol_version": 1, "revision": 1, "entries": []},
+	}
+
+
+func _sync_cases() -> void:
+	var dir := _tmp_dir()
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	var r: Dictionary = SYNC.run(dir, T_2026_W51, st.fetch)
+	_ok(bool(r["ok"]), "sync/a first refresh succeeds", str(r))
+	_eq(st.asked[0], CACHE.INDEX, "sync/the index is asked for first")
+	_eq((r["fetched"] as Array).size(), 6, "sync/everything is fetched the first time")
+	var b: Dictionary = CACHE.bundle(dir, T_2026_W51)
+	_ok(bool(b["has_schedule"]) and (b["weeks"] as Array).size() == 2, "sync/both weeks are in the cache")
+	_ok((b["catalog"] as Dictionary).has("c_one"), "sync/the catalog is keyed by manifest id")
+
+	st.asked.clear()
+	r = SYNC.run(dir, T_2026_W51 + 60, st.fetch)
+	_eq(st.asked.size(), 0, "sync/a minute later nothing is asked for again")
+
+	st.asked.clear()
+	(st.docs["schedules/2026-W51.json"] as Dictionary)["revision"] = 0
+	r = SYNC.run(dir, T_2026_W51 + CACHE.WEEK_EVERY, st.fetch)
+	_ok((r["kept"] as Array).has("schedules/2026-W51.json"), "sync/a lower revision from the server is not taken")
+	_eq(int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]), 1, "sync/the cached revision stays")
+
+	st.down = true
+	st.asked.clear()
+	r = SYNC.run(dir, T_2026_W51 + CACHE.STATIC_EVERY + 1, st.fetch)
+	_ok(bool(r["ok"]) and bool(r["offline"]), "sync/network down: still ok, from the cache, and says offline", str(r))
+	_ok(bool(CACHE.bundle(dir, T_2026_W51)["has_schedule"]), "sync/offline, the cached schedule is still there")
+	st.asked.clear()
+	SYNC.run(dir, T_2026_W51 + CACHE.STATIC_EVERY + 60, st.fetch)
+	_eq(st.asked.size(), 0, "sync/after a failure the network is not hammered")
+
+	var bad := FakeStation.new()
+	bad.docs = _station_docs()
+	bad.docs[CACHE.INDEX] = {"protocol_version": 2, "weeks": []}
+	var dir2 := _tmp_dir()
+	r = SYNC.run(dir2, T_2026_W51, bad.fetch)
+	_ok(not bool(r["ok"]) and str(r["error"]).contains("unsupported"), "sync/an unknown protocol stops the refresh")
+	_eq(bad.asked.size(), 1, "sync/and nothing else is fetched")
+	var junk := FakeStation.new()
+	junk.docs = _station_docs()
+	junk.docs[CACHE.CATALOG] = "not json at all".to_utf8_buffer()
+	var dir3 := _tmp_dir()
+	r = SYNC.run(dir3, T_2026_W51, junk.fetch)
+	_ok((r["failed"] as Dictionary).has(CACHE.CATALOG), "sync/a body that is not JSON is a failure for that file")
+	_ok(not FileAccess.file_exists(CACHE.file_for(dir3, CACHE.CATALOG)), "sync/and it is never written to the cache")
+	_rm(dir)
+	_rm(dir2)
+	_rm(dir3)
+
+
+# ---- the hash memo: a second scan reads nothing it has already read ----
+
+func _memo_cases() -> void:
+	var dir := _tmp_dir()
+	var a := dir.path_join("a.sfc")
+	_write(a, _rom(21))
+	var memo := {}
+	var first: Dictionary = LOCAL.scan(PackedStringArray([dir]), memo)
+	_ok(memo.has(a), "memo/a hashed file is remembered")
+	_ok((first["by_hash"] as Dictionary).has(_sha(_rom(21))), "memo/and found")
+	# Poison the memo: if the file were read again, the poisoned hash would vanish.
+	((memo[a] as Dictionary)["hashes"] as Array)[0]["sha256"] = "feed"
+	var second: Dictionary = LOCAL.scan(PackedStringArray([dir]), memo)
+	_ok((second["by_hash"] as Dictionary).has("feed"), "memo/an unchanged file is answered from the memo, not read")
+	(memo[a] as Dictionary)["size"] = 1
+	var third: Dictionary = LOCAL.scan(PackedStringArray([dir]), memo)
+	_ok((third["by_hash"] as Dictionary).has(_sha(_rom(21))), "memo/a changed size is read again")
+	DirAccess.remove_absolute(a)
+	LOCAL.scan(PackedStringArray([dir]), memo)
+	_ok(not memo.has(a), "memo/a file that is gone leaves the memo")
+	_rm(dir)
+
+
+# ---- RomM: matched by hash against the synced index, fetched on demand ----
+
+func _romm_cases() -> void:
+	var data := _rom(31)
+	var m := _manifest("c_remote", "Remote", data)
+	var sha1 := str((m["files"][0] as Dictionary)["sha1"])
+	var rows := [{"id": 501, "sha1_hash": sha1.to_upper(), "crc_hash": "", "fs_size_bytes": data.size(), "fs_name": "Remote.sfc"},
+		{"id": 502, "sha1_hash": "", "crc_hash": "deadbeef", "fs_size_bytes": 4096, "fs_name": "Crc.sfc"},
+		{"id": 0, "sha1_hash": "00"}]
+	var idx: Dictionary = ROMM.index_rows(rows)
+	_eq(int(ROMM.row_for_file(idx, {"sha1": sha1}).get("id", 0)), 501, "romm/a file is matched by SHA-1, case-insensitively")
+	_eq(int(ROMM.row_for_file(idx, {"crc32": "DEADBEEF", "size": 4096}).get("id", 0)), 502, "romm/else by CRC32 and size")
+	_ok(ROMM.row_for_file(idx, {"crc32": "deadbeef", "size": 999}).is_empty(), "romm/a CRC with another size is no match")
+	_ok(ROMM.row_for_file(idx, {"sha1": "00"}).is_empty(), "romm/a row with no id is never matched")
+	var mm: Dictionary = ROMM.match_map({"c_remote": m}, PackedStringArray(["c_remote", "c_none"]), idx)
+	_eq(mm, {sha1: 501}, "romm/the status map is manifest sha1 -> rom id")
+	_eq(int(ROMM.row_by_id(idx, 502).get("id", 0)), 502, "romm/a row is found again by id")
+
+	var results: Array[Dictionary] = STATUS.check_schedule(PackedStringArray(["c_remote"]), {"c_remote": m},
+		{"by_hash": {}, "by_stem": {}}, mm)
+	var entries: Array[Dictionary] = SCHED.entries_of({"entries": [
+		_entry("a", MONDAY_W51 + 7200, MONDAY_W51 + 9000, "Remote", {"content_id": "c_remote"})]})
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51, ROMM.HORIZON, false), [] as Array[int], "romm/nothing downloads until the player asks")
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51, ROMM.HORIZON, true), [501] as Array[int], "romm/asked: a programme airing within the window is fetched")
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51 - 86400, ROMM.HORIZON, true), [] as Array[int], "romm/one airing tomorrow is not fetched yet (on demand)")
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51 + 9000, ROMM.HORIZON, true), [] as Array[int], "romm/nor one that has finished")
+	_eq(ROMM.romm_count(results), 1, "romm/the panel can say how many RomM can supply")
+
+	# BS-X saves under the BS-X cartridge's entry.
+	var bios_rows := [{"id": 900, "sha1_hash": "abc123", "fs_size_bytes": 1048576}]
+	var bidx: Dictionary = ROMM.index_rows(bios_rows)
+	_eq(ROMM.bsx_rom_id(bidx, "ABC123"), 900, "romm/the BS-X cartridge's entry is found by the BIOS file's SHA-1")
+	_eq(ROMM.bsx_rom_id(bidx, ""), 0, "romm/no BIOS, no entry")
+	_eq(ROMM.save_owner(0, "/r/satellaview/MEMORY PACK 2.bs", 900), 900, "romm/a minted pack's saves go under the BS-X entry")
+	_eq(ROMM.save_owner(44, "/r/satellaview/Game.bs", 900), 44, "romm/a medium with its own RomM id keeps it")
+	_eq(ROMM.save_owner(0, "/r/snes/Game.sfc", 900), 0, "romm/an unknown cartridge is not synced under the BS-X")
+	_ok(ROMM.pack_slot("/a/MEMORY PACK.bs") != ROMM.pack_slot("/a/MEMORY PACK 2.bs"), "romm/each pack has a slot of its own")
+	var jobs: Array[Dictionary] = ROMM.bsx_save_jobs("/s/bsx_cart.srm", "/r/MEMORY PACK 2.bs", 900)
+	_eq(jobs.size(), 2, "romm/a BS-X run backs up its SRAM and its pack")
+	_eq([str(jobs[0]["slot"]), str(jobs[0]["ext"])], ["BS-X SRAM", "srm"], "romm/the SRAM slot")
+	_eq([str(jobs[1]["slot"]), str(jobs[1]["ext"])], ["BS-X Memory Pack MEMORY PACK 2", "bs"], "romm/the pack's slot, as a .bs")
+	_eq(ROMM.bsx_save_jobs("/s/bsx_cart.srm", "/r/x.bs", 0).size(), 0, "romm/no BS-X entry on the server: nothing to sync")
+
+	var dir := _tmp_dir()
+	var jl := dir.path_join("index.jsonl")
+	var f := FileAccess.open(jl, FileAccess.WRITE)
+	f.store_line(JSON.stringify(rows[0]))
+	f.store_line("")
+	f.store_line("not json")
+	f.close()
+	var read: Array = ROMM.read_index_file(jl, "satellaview")
+	_eq(read.size(), 1, "romm/the index file is read line by line, bad lines skipped")
+	_eq(str((read[0] as Dictionary)["_systemid"]), "satellaview", "romm/each row says which platform it came from")
+	_rm(dir)
+
+
+# ---- the panel's BIOS section, in words ----
+
+func _panel_cases() -> void:
+	var bios_ok := {"name": "BS-X.bin", "state": STATUS.State.VERIFIED}
+	var off: Array = STATUS.panel_rows(bios_ok, [] as Array[Dictionary], {"tuned": false})
+	_eq(off[0], ["BIOS (required)", "BS-X.bin: Verified"], "panel/the BIOS row comes first, with its state")
+	_ok(str(off[1][1]).contains("Not connected") and str(off[1][1]).contains("offline"), "panel/untuned: says how to tune in, and that BS ROMs still play")
+	var miss: Array = STATUS.panel_rows({"name": "BS-X.bin", "state": STATUS.State.MISSING}, [] as Array[Dictionary], {"tuned": true})
+	_ok(str(miss[0][1]).begins_with("BS-X.bin: Missing"), "panel/a missing BIOS says Missing")
+	_ok(not str(miss[0][1]).contains("http"), "panel/and never where to download one")
+	var found: Array = STATUS.panel_rows({"name": "BS-X.bin", "state": STATUS.State.FOUND, "why": "no Satellaview BS-X header"}, [] as Array[Dictionary], {})
+	_ok(str(found[0][1]).contains("Found, not verified (no Satellaview BS-X header)"), "panel/a found BIOS says why it is not verified")
+	var results: Array[Dictionary] = []
+	results.append({"id": "a", "title": "Zeta", "state": STATUS.State.VERIFIED, "origin": STATUS.Origin.LOCAL, "files": []})
+	results.append({"id": "b", "title": "Alpha", "state": STATUS.State.MISSING, "origin": STATUS.Origin.NONE, "region": "NTSC-J", "revision": "1", "files": []})
+	results.append({"id": "c", "title": "Mid", "state": STATUS.State.FOUND, "origin": STATUS.Origin.LOCAL, "files": []})
+	results.append({"id": "d", "title": "Beta", "state": STATUS.State.VERIFIED, "origin": STATUS.Origin.ROMM, "files": []})
+	var rows: Array = STATUS.panel_rows(bios_ok, results, {"tuned": true, "has_schedule": true, "week": "2026-W51", "offline": true})
+	_ok(str(rows[1][1]).contains("2026-W51") and str(rows[1][1]).contains("offline"), "panel/the schedule row says the week and that it is offline")
+	_eq(rows[2], ["ROMs for this schedule", "4: 2 verified, 1 found but not verified, 1 missing"], "panel/the counts")
+	_eq(rows[3], ["Alpha", "Missing (NTSC-J, rev 1)"], "panel/missing first, described by region and revision")
+	_eq(rows[4], ["Mid", "Found, not verified"], "panel/then found")
+	_eq(rows[5], ["Beta", "Verified, on your RomM server"], "panel/a RomM file says so")
+	_eq(rows[6], ["Zeta", "Verified, local"], "panel/a local one says so")
+	var many: Array[Dictionary] = []
+	for i in STATUS.PANEL_LISTED + 5:
+		many.append({"id": str(i), "title": "T%03d" % i, "state": STATUS.State.VERIFIED, "origin": STATUS.Origin.LOCAL, "files": []})
+	var long: Array = STATUS.panel_rows(bios_ok, many, {"tuned": true, "has_schedule": true})
+	_eq(long.size(), 3 + STATUS.PANEL_LISTED + 1, "panel/a long list is cut, and the rest counted in one row")
+	_eq(str(long[-1][0]), "…and 5 more", "panel/the count row says how many")
+
+
+# ---- the whole off-thread pipeline, against a fake station ----
+
+func _refresh_cases() -> void:
+	var root := _tmp_dir()
+	var roms := root.path_join("roms")
+	var sys := root.path_join("system")
+	var have := _rom(41)
+	var gone := _rom(42)
+	_write(roms.path_join("Have.sfc"), have)
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	var cat: Dictionary = st.docs[CACHE.CATALOG]
+	cat["items"] = [_manifest("c_have", "Have", have), _manifest("c_gone", "Gone", gone)]
+	var wk: Dictionary = st.docs["schedules/2026-W51.json"]
+	wk["entries"] = [_entry("a", T_2026_W51 - 60, T_2026_W51 + 600, "Have", {"content_id": "c_have"}),
+		_entry("a", T_2026_W51 + 600, T_2026_W51 + 1200, "Gone", {"content_id": "c_gone"})]
+	var p := {"dir": root.path_join("cache"), "now": T_2026_W51, "bias": 0, "sync": true, "status": true, "pamphlet": true,
+		"tuned": true, "armed": false, "rom_dirs": PackedStringArray([roms]), "system_dir": sys, "romm_files": [],
+		"memo_path": root.path_join("hashes.json"), "pamphlet_path": root.path_join("restella/guide.epub")}
+	var r: Dictionary = REFRESH.run(p, st.fetch)
+	_ok(bool((r["sync"] as Dictionary).get("ok", false)), "refresh/tuned: the cache is refreshed", str(r["sync"]))
+	var status: Dictionary = r["status"]
+	_eq([int(status["summary"]["verified"]), int(status["summary"]["missing"])], [1, 1], "refresh/one programme verified, one missing")
+	_eq(str(status["warning"]), STATUS.WARNING_TEXT, "refresh/the boot warning is the one sentence")
+	_eq(int((status["bios"] as Dictionary)["state"]), STATUS.State.MISSING, "refresh/no BIOS: Missing")
+	_ok(bool((r["pamphlet"] as Dictionary).get("ok", false)) and FileAccess.file_exists(str(p["pamphlet_path"])), "refresh/the pamphlet is written")
+	_ok(FileAccess.file_exists(str(p["memo_path"])), "refresh/the hash memo is kept")
+
+	# Not tuned: no network at all, the cache answers.
+	st.asked.clear()
+	p["tuned"] = false
+	p["now"] = T_2026_W51 + 3 * CACHE.STATIC_EVERY
+	r = REFRESH.run(p, st.fetch)
+	_eq(st.asked.size(), 0, "refresh/not tuned: not one request is made")
+	_ok((r["sync"] as Dictionary).is_empty(), "refresh/and no sync is reported")
+	_ok(bool((r["status"]["info"] as Dictionary)["has_schedule"]), "refresh/the cached schedule still answers")
+
+	# RomM holds the missing one: armed, and it airs within the window, so it is due.
+	var gone_sha1 := LOCAL.digest(gone, HashingContext.HASH_SHA1)
+	var jl := root.path_join("satellaview.jsonl")
+	var f := FileAccess.open(jl, FileAccess.WRITE)
+	f.store_line(JSON.stringify({"id": 77, "sha1_hash": gone_sha1, "fs_name": "Gone.sfc", "fs_size_bytes": gone.size()}))
+	f.close()
+	p["now"] = T_2026_W51
+	p["romm_files"] = [[jl, "satellaview"]]
+	p["armed"] = true
+	p["pamphlet"] = false
+	r = REFRESH.run(p, st.fetch)
+	_eq(str(r["status"]["warning"]), "", "refresh/a programme RomM can serve is not missing")
+	_eq(r["status"]["due"], [77] as Array[int], "refresh/armed: the programme about to air is due from RomM")
+	_eq(int((r["status"]["due_rows"] as Dictionary)[77]["id"]), 77, "refresh/with the catalog row the downloader needs")
+	_ok(not r.has("x") and (r["pamphlet"] as Dictionary).is_empty(), "refresh/a step not asked for is not run")
+
+	# No cache at all, not tuned: the guide says nothing was received yet.
+	var empty := _tmp_dir()
+	var q := {"dir": empty.path_join("cache"), "now": T_2026_W51, "pamphlet": true, "tuned": false,
+		"pamphlet_path": empty.path_join("restella/guide.epub")}
+	r = REFRESH.run(q, st.fetch)
+	var pkg := EPUB.new()
+	_ok(pkg.open(str(q["pamphlet_path"])) and pkg.chapter_text(0).contains("No schedule has been received yet"),
+		"refresh/an empty cache still makes a guide, and it says so")
+	_rm(empty)
+	_rm(root)

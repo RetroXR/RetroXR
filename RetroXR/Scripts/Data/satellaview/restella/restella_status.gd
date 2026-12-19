@@ -119,6 +119,79 @@ static func boot_warning(results: Array[Dictionary]) -> String:
 	return ""
 
 
+## The word the BIOS section shows for a state.
+static func state_word(s: int) -> String:
+	match s:
+		State.VERIFIED:
+			return "Verified"
+		State.FOUND:
+			return "Found, not verified"
+	return "Missing"
+
+
+## Programmes listed one by one on the panel before the rest are counted in one line: a 3D page of 190 rows is not
+## readable, and the worst states are listed first, so what is cut is the verified tail.
+const PANEL_LISTED := 40
+
+
+## The Satellaview's BIOS section, as [caption, text] rows for ObjectOptionsPanel (options_info). `info`:
+## {"tuned": bool, "has_schedule": bool, "offline": bool, "fallback": bool, "week": String, "romm": bool,
+##  "error": String}. Pure, so the words are tested (restella_tests `panel/`).
+static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dictionary) -> Array:
+	var rows: Array = []
+	var b := int(bios.get("state", State.MISSING))
+	var btext := "%s: %s" % [str(bios.get("name", BIOS_FILE)), state_word(b)]
+	if b == State.FOUND and not str(bios.get("why", "")).is_empty():
+		btext += " (%s)" % str(bios["why"])
+	elif b == State.MISSING:
+		btext += ". Put your own dump in the core's system folder (OPTIONS > BIOS / Extras)."
+	rows.append(["BIOS (required)", btext])
+
+	var sched := ""
+	if not bool(info.get("tuned", false)):
+		sched = "Not connected: bolt the Satellaview under a Super Famicom to tune in. BS ROMs still play offline."
+	elif not bool(info.get("has_schedule", false)):
+		sched = "No schedule received yet." if str(info.get("error", "")).is_empty() \
+			else "No schedule received yet: %s." % str(info["error"])
+	else:
+		sched = "Week %s" % str(info.get("week", ""))
+		if bool(info.get("fallback", false)):
+			sched += ", fallback loop"
+		if bool(info.get("offline", false)):
+			sched += " (offline: the last schedule received)"
+	rows.append(["reStella View", sched])
+	if results.is_empty():
+		return rows
+
+	var s := summary(results)
+	rows.append(["ROMs for this schedule", "%d: %d verified, %d found but not verified, %d missing" % [
+		s["total"], s["verified"], s["found"], s["missing"]]])
+	var sorted: Array[Dictionary] = results.duplicate()
+	sorted.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		if int(x["state"]) != int(y["state"]):
+			return int(x["state"]) > int(y["state"])
+		return str(x["title"]).naturalnocasecmp_to(str(y["title"])) < 0)
+	for i in mini(sorted.size(), PANEL_LISTED):
+		var r: Dictionary = sorted[i]
+		var st := int(r["state"])
+		var text := state_word(st)
+		if st == State.VERIFIED:
+			text += ", on your RomM server" if int(r["origin"]) == Origin.ROMM else ", local"
+		elif st == State.MISSING:
+			var bits := PackedStringArray()
+			for k: String in ["region", "revision"]:
+				if not str(r.get(k, "")).is_empty():
+					bits.append(("rev " if k == "revision" else "") + str(r[k]))
+			if not bits.is_empty():
+				text += " (%s)" % ", ".join(bits)
+		rows.append([str(r["title"]), text])
+	if sorted.size() > PANEL_LISTED:
+		var rest := summary(sorted.slice(PANEL_LISTED))
+		rows.append(["…and %d more" % (sorted.size() - PANEL_LISTED), "%d verified, %d found but not verified, %d missing" % [
+			rest["verified"], rest["found"], rest["missing"]]])
+	return rows
+
+
 ## What the player still has to fetch: missing files that RomM can serve are DOWNLOADS (on demand), the rest are
 ## described for the player to provide. {"romm": [rom ids], "describe": [file dicts + the programme's title/region/revision]}
 static func plan(results: Array[Dictionary]) -> Dictionary:

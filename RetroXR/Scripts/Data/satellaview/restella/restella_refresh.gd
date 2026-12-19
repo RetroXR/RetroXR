@@ -1,0 +1,84 @@
+## ReStellaRefresh -- everything the reStella client does off the main thread, as one function over plain data.
+##
+## The service (ReStellaService) gathers the paths it needs on the main thread (the data root, the core's system
+## folder, the RomM index files), hands them here with a `fetch` Callable and runs this on a worker; the result comes
+## back as a dictionary and the service only applies it. Three steps, each asked for separately:
+##
+##   sync      ReStellaSync.run: the HTTPS refresh of the cache. Only ever asked for while a Satellaview is tuned.
+##   status    the cache read back (offline is the normal case), the schedule resolved for `now`, the player's files
+##             hashed (with a memo), the RomM index matched by hash, the BIOS checked, and the on-demand downloads due.
+##   pamphlet  the programme guide EPUB rewritten from the same schedule.
+##
+## restella_tests `refresh/` runs it against a fake station and temp folders, so the whole pipeline is tested without
+## a network, a scene tree or the player's data.
+class_name ReStellaRefresh
+extends RefCounted
+
+
+## `p` keys: dir, now, bias (minutes east of UTC), sync, status, pamphlet (bools), force (bool), tuned (bool),
+## armed (bool: on-demand RomM downloads), rom_dirs (PackedStringArray), system_dir, romm_files ([[path, systemid]]),
+## memo_path, pamphlet_path, horizon (seconds).
+## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}}.
+static func run(p: Dictionary, fetch: Callable) -> Dictionary:
+	var out := {"sync": {}, "status": {}, "pamphlet": {}}
+	var dir := str(p.get("dir", ReStellaCache.default_dir()))
+	var now := int(p.get("now", 0))
+	if bool(p.get("sync", false)) and bool(p.get("tuned", false)):
+		out["sync"] = ReStellaSync.run(dir, now, fetch, bool(p.get("force", false)))
+	if not bool(p.get("status", false)) and not bool(p.get("pamphlet", false)):
+		return out
+
+	var b := ReStellaCache.bundle(dir, now)
+	var resolved := ReStellaSchedule.resolve(now, b["weeks"], b["fallback"])
+	var entries: Array[Dictionary] = resolved["entries"]
+	var sync_rep: Dictionary = out["sync"]
+	var info := {"fallback": bool(resolved["fallback"]) and bool(b["has_schedule"]),
+		"offline": bool(sync_rep.get("offline", false)) or not bool(p.get("tuned", false)),
+		"no_schedule": not bool(b["has_schedule"]), "has_schedule": bool(b["has_schedule"]),
+		"tuned": bool(p.get("tuned", false)), "week": ReStellaSchedule.iso_week_id(now),
+		"error": str(sync_rep.get("error", ""))}
+
+	if bool(p.get("status", false)):
+		out["status"] = _status(p, b, entries, info)
+	if bool(p.get("pamphlet", false)):
+		var path := str(p.get("pamphlet_path", ReStellaPamphlet.default_path()))
+		out["pamphlet"] = {"path": path,
+			"ok": ReStellaPamphlet.refresh(b["station"], entries, now, int(p.get("bias", 0)), info, path)}
+	return out
+
+
+static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], info: Dictionary) -> Dictionary:
+	var now := int(p.get("now", 0))
+	var ids := ReStellaSchedule.content_ids(entries)
+	var memo_path := str(p.get("memo_path", ""))
+	var memo: Dictionary = {}
+	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
+		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
+		memo = m if m is Dictionary else {}
+	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray())), memo)
+	if not memo_path.is_empty():
+		AtomicFile.write_text(memo_path, JSON.stringify(memo), "")
+
+	var rows: Array = []
+	for pair: Variant in p.get("romm_files", []):
+		if pair is Array and (pair as Array).size() == 2:
+			rows.append_array(ReStellaRomm.read_index_file(str(pair[0]), str(pair[1])))
+	var idx := ReStellaRomm.index_rows(rows)
+	var romm_map := ReStellaRomm.match_map(b["catalog"], ids, idx)
+	var results := ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map)
+
+	var system_dir := str(p.get("system_dir", ""))
+	var bios := ReStellaStatus.check_bios(system_dir)
+	var bios_sha1 := ""
+	if int(bios["state"]) != ReStellaStatus.State.MISSING:
+		bios_sha1 = ReStellaLocal.digest(FileAccess.get_file_as_bytes(str(bios["path"])), HashingContext.HASH_SHA1)
+
+	var due := ReStellaRomm.due_downloads(results, entries, now, int(p.get("horizon", ReStellaRomm.HORIZON)),
+		bool(p.get("armed", false)))
+	var due_rows := {}
+	for rid: int in due:
+		due_rows[rid] = ReStellaRomm.row_by_id(idx, rid)
+	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
+		"warning": ReStellaStatus.boot_warning(results), "info": info,
+		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
+		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows}
