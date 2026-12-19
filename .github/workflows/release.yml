@@ -470,7 +470,13 @@ jobs:
             linuxbsd) sudo apt-get update && sudo apt-get install -y libwayland-bin ;;
             windows)  python misc/scripts/install_d3d12_sdk_windows.py
                       python misc/scripts/install_angle.py ;;
-            macos)    sh misc/scripts/install_vulkan_sdk_macos.sh
+            # SDK 1.4.370 made MoltenVK an optional component the default install skips; ask for it
+            # by name, as upstream 8ed8d51f34 does. Drop the sed once the pinned engine has that commit.
+            macos)    s=misc/scripts/install_vulkan_sdk_macos.sh
+                      grep -q vulkan.moltenvk $s || sed -i '' 's/--confirm-command install$/& com.lunarg.vulkan.core com.lunarg.vulkan.moltenvk/' $s
+                      grep -q vulkan.moltenvk $s
+                      sh $s
+                      ls ~/VulkanSDK/*/macOS/lib/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a
                       python3 misc/scripts/install_angle.py ;;
             # The NDK the engine asks for is installed by its own SCons (sdkmanager in the runner's SDK).
             android)  echo "ANDROID_HOME=$ANDROID_HOME"; exit 0 ;;
