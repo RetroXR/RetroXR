@@ -343,6 +343,9 @@ const _PERIPHERALS: Dictionary = {
 	# that powers the unit (SatellaviewSelector). The SHVC-032 adapter and SHVC-033 relay come by their `fits`.
 	"satellaview": [
 		{"kind": "peripheral", "label": "AV Selector (SHVC-030)", "spawn": "satellaview_av_selector"},
+		# reStella View's programme guide: a book (PDFBook on an EPUB ReStellaPamphlet writes), this week and the
+		# next. Spawned as an ordinary "book", so it saves and syncs as one; the guide is rewritten at the spawn.
+		{"kind": "peripheral", "label": "reStella Programme Guide", "spawn": "restella_pamphlet"},
 	],
 	# Commodore's 1351 mouse (C1351Mouse), for a CONTROL PORT: it worked on the 64 and the 128.
 	"c64": [

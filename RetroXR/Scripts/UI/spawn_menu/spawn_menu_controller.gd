@@ -1791,6 +1791,21 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 	# then vanishes on the next load; see the note on PLAIN_SCENES for the third
 	# site (net_events.gd) that goes with them.
 	match type:
+		# reStella View's programme guide (the Satellaview card): a plain PDFBook on the EPUB the client writes. The
+		# guide is rewritten BEFORE the book is made, so it opens on this week's schedule (from the cache when no
+		# Satellaview is tuned); a picture of the row does not wait for that. Saved as an ordinary book, and put
+		# back in its group on a restore (ScenePersistence._load_book), where the guide is rewritten again.
+		ReStellaPamphlet.SPAWN_TOKEN:
+			var guide := Library.restella()
+			if not capture.is_valid():
+				await guide.write_pamphlet_now()
+				if not is_inside_tree():
+					return
+			var pamphlet := BOOK_SCENE.instantiate() as PDFBook
+			pamphlet.add_to_group(ReStellaPamphlet.GROUP)
+			pamphlet.pdf_path = guide.the_pamphlet_path()
+			_deliver(capture, variant, pamphlet, "book")
+			return
 		# The Family Computer Robot: R.O.B. in its colors, chosen before _ready builds it.
 		"famicom_robot":
 			await ScenePersistence.acquire_type(NesRob.SAVE_TYPE)
