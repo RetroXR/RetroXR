@@ -197,7 +197,7 @@ class Family:
         env["APPDATA"] = home
         env["XDG_DATA_HOME"] = home
         cmd = [self.godot, "--path", str(PROJECT), "--resolution", "320x240", "--position", "20,20",
-               "--fixed-fps", "60",
+               "--disable-vsync", "--fixed-fps", "60",
                "res://DevTools/mods/bake_previews.tscn", "--", f"--bake-mods={(here / 'packs').as_posix()}",
                f"--owner={owner}", f"--tokens={arg}", f"--report={report.as_posix()}", f"--tag={tag}"]
         if list_only:
@@ -377,11 +377,15 @@ def write_pack(fam: Family, out_dir: Path, m: str, copies: list, noop: dict, lis
     things it only matches. How much the zip grew; None (and an error kept) when a file is missing."""
     src = PROJECT / "mods" / m / "menu_copies"
     names, index, rows, files = [], {}, [], set()
-    for t, with_, closure, row in sorted(copies, key=lambda x: (x[0], sorted(x[1]))):
+    # Of two copies told apart only by a mod the menu cannot see change the thing, the one made with
+    # it first: a game that does not read `not` (0.19.0 and older) takes the first that fits.
+    for t, with_, closure, row in sorted(copies, key=lambda x: (x[0], sorted(x[1]), -len(x[2]), sorted(x[2]))):
         # By id: which mods, not which versions of them (ModPreviews.mod_id).
         out = {"token": t, "with": sorted(with_),
                "needs": sorted(closure), "file": row["file"],
                "picture": row.get("picture", ""), "base": game_base(t)}
+        if row.get("not"):
+            out["not"] = row["not"]
         if row.get("r"):
             out["r"] = 1
         for key in ("c", "l"):
@@ -576,6 +580,19 @@ def bake(fam: Family, everyone: list[str], args) -> int:
         if named_owner(t):
             matching[t].add(named_owner(t))
 
+    # A mod can change a thing by a way the menu's own rule does not match (a board's model inside a
+    # cabinet, a memory cartridge whose tile is named after its family). What the thing loads names it.
+    # Here it counts as matching, so every run below treats it as one; in a pack it is never in `with`
+    # (the menu would not put it there) but in `needs`, or in `not`.
+    hidden: dict[str, set[str]] = defaultdict(set)
+    for t, r in full["things"].items():
+        loaded = {p.split("/")[3] for k in ("l", "f") for p in r.get(k, []) if p.startswith("res://mods/")}
+        # What a matching mod depends on always runs with it: nothing to find out.
+        known = fam.closure(matching[t])
+        hidden[t] = {m for m in loaded if m in fam.pack} - known
+        matching[t] |= hidden[t]
+    say(f"  {sum(1 for h in hidden.values() if h)} things load from a mod that does not match them")
+
     def can_exist(t: str, mods: frozenset[str]) -> bool:
         return not named_owner(t) or named_owner(t) in mods
 
@@ -630,12 +647,17 @@ def bake(fam: Family, everyone: list[str], args) -> int:
                 seen.add(with_)
                 yield with_, closure
 
+    def carrier_of(t: str, with_: frozenset[str]) -> str:
+        # Copies told apart by a mod the menu cannot see have an order (write_pack), so one pack holds them.
+        owner = named_owner(t)
+        return owner if hidden[t] and owner in with_ else max(with_)
+
     def sets_needed() -> dict:
         need = defaultdict(list)
         for t in shaping:
             for with_, closure in closed_subsets(t):
                 if (t, closure) not in looks:
-                    need[closure].append((t, max(with_)))
+                    need[closure].append((t, carrier_of(t, with_)))
         return need
 
     def run_sets(label: str) -> None:
@@ -698,6 +720,33 @@ def bake(fam: Family, everyone: list[str], args) -> int:
                     say(f"  {t}: {m} changes it once {', '.join(sorted(shaping[t])) or 'nothing'} has")
                     shaping[t].add(m)
         run_sets("  sets")
+    # Still wrong, and no file says why (a mod's sizes, not its model): the one mod behind it is hunted by halves.
+    def hunt(t: str) -> str:
+        have = fam.closure(shaping[t])
+        rest = [m for m in everyone if m not in have]
+
+        def draws_it(some: list[str]) -> bool:
+            mods = sorted(fam.closure(shaping[t] | set(some)))
+            name = "hunt_" + hashlib.md5((t + "|" + ",".join(mods)).encode()).hexdigest()[:8]
+            got = fam.run(name, mods, "_bake_hunt", [t])["things"].get(t)
+            return bool(got) and got["s"] == full["things"][t]["s"]
+
+        while len(rest) > 1:
+            half = rest[:len(rest) // 2]
+            rest = half if draws_it(half) else rest[len(rest) // 2:]
+        return rest[0] if rest and draws_it(rest) else ""
+
+    for t in wrong():
+        if t not in listed["things"]:
+            continue
+        m = hunt(t)
+        say(f"  {t}: " + (f"{m} changes it, found by halves" if m else "no one mod accounts for it"))
+        if m:
+            if m not in matching[t]:
+                hidden[t].add(m)
+                matching[t].add(m)
+            shaping[t].add(m)
+    run_sets("  found")
     bad = set(wrong())
     for t in sorted(bad):
         say(f"  NOT BAKED {t}: with every mod {full['things'][t]['s']}, chosen {expected(t)} "
@@ -727,7 +776,13 @@ def bake(fam: Family, everyone: list[str], args) -> int:
             carrier, row = got
             if carrier not in with_:
                 continue
-            copies[carrier].append((t, with_, closure, row))
+            unseen = shaping[t] & hidden[t]
+            if unseen:
+                if carrier != carrier_of(t, with_):
+                    fam.errors.append(f"{t}: its copy with {', '.join(sorted(with_))} is in {carrier}'s folder")
+                    continue
+                row = dict(row, **{"not": sorted(unseen - closure)})
+            copies[carrier].append((t, with_ - hidden[t], closure, row))
     total = 0
     for m in everyone:
         if only and m not in only:

@@ -9,7 +9,7 @@
 ##   manifest.json   {"format", "twin", "picture", "region", "names": [...],
 ##                    "noop":   {token: the game's signature of the thing},
 ##                    "copies": [{"token", "with": ["id@version", ...],
-##                                "needs": ["id@version", ...], "file", "picture",
+##                                "needs": ["id@version", ...], "not": [id, ...], "file", "picture",
 ##                                "base", "c": [n], "l": [n], "r": 1}]}
 ##   <token>.scn     the copy; parts/ its meshes and painted textures, each once
 ##   <token>.pic     its flat picture (WebP bytes)
@@ -22,6 +22,9 @@
 ## shape a thing here are then those that match it less those that say noop, and
 ## a copy is taken only when it was baked `with` exactly those, at these versions,
 ## and what they depend on (`needs`) is running at the versions it was baked on.
+## Some mods change a thing by a way no hook or id shows (a board inside a cabinet): the
+## bake finds them by what the thing loads, and the copy made with one `needs` it, the
+## copy made without names it in `not`, and is refused while it runs.
 ## Anything else -- an old pack with no manifest, another format, a mod nobody
 ## baked with -- has no copy, and its things are built here as before.
 class_name ModPreviews
@@ -107,6 +110,7 @@ static func _take(id: String, data: Dictionary) -> void:
 		for named: Variant in row.get("needs", []):
 			needs.append(mod_id(named))
 		row["needs"] = needs
+		row["not"] = PackedStringArray(row.get("not", []))
 		row["owner"] = id
 		row["region"] = str(data.get("region", ""))
 		var token := str(row["token"])
@@ -191,6 +195,9 @@ static func _problem(token: String, row: Dictionary, versions: Dictionary, game_
 	for need: Variant in row.get("needs", []):
 		if not versions.has(mod_id(need)):
 			return "%s is not running" % need
+	for other: String in row.get("not", PackedStringArray()):
+		if versions.has(other):
+			return "%s changes it too" % other
 	if not _same_base(str(row.get("base", "")), game_sig):
 		return "the game's own thing has changed since"
 	if bool(row.get("r", false)) and not token.begins_with("as:") and str(row["region"]) != AppPrefs.mains_region:

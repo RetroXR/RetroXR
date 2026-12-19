@@ -71,6 +71,7 @@ func _ready() -> void:
 	_group_copy()
 	_group_shipped()
 	_group_previews()
+	_group_screen_text()
 	await _group_copy_fonts()
 	_group_name_regions()
 	_group_variant_meta()
@@ -601,6 +602,23 @@ func _group_previews() -> void:
 	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": needs_other}, {"Pad": {"a.shell": true}})
 	_ok(MenuThumbBaker.mod_copy_of("pad").is_empty(), "previews/a copy that needs a mod that is not running is refused")
 
+	# A mod that changes the thing by a way the menu cannot see (a board inside a cabinet): the copy made
+	# with it needs it, the one made without names it in `not`.
+	var unseen := shell.duplicate(true)
+	var plain_row := (unseen["copies"][0] as Dictionary).duplicate(true)
+	plain_row["not"] = ["a.board"]
+	var board_row := plain_row.duplicate(true)
+	board_row.erase("not")
+	board_row["needs"] = ["a.shell", "a.board"]
+	board_row["file"] = "pad_board.scn"
+	unseen["copies"] = [plain_row, board_row]
+	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": unseen}, {"Pad": {"a.shell": true}})
+	_ok(str(MenuThumbBaker.mod_copy_of("pad").get("file", "")).ends_with("/pad.scn"),
+		"previews/without the mod the menu cannot see, the copy made without it is taken", str(MenuThumbBaker.mod_copy_of("pad")))
+	run.call({"a.shell": "a.shell@1.0.0", "a.board": "a.board@1.0.0"}, {"a.shell": unseen}, {"Pad": {"a.shell": true}})
+	_ok(str(MenuThumbBaker.mod_copy_of("pad").get("file", "")).ends_with("/pad_board.scn"),
+		"previews/and with it running that copy is refused for the one made with it", str(MenuThumbBaker.mod_copy_of("pad")))
+
 	var other_format := shell.duplicate()
 	other_format["twin"] = MenuThumbBaker.TWIN_VERSION + 1
 	run.call({"a.shell": "a.shell@1.0.0"}, {"a.shell": other_format}, {"Pad": {"a.shell": true}})
@@ -679,6 +697,29 @@ func _group_previews() -> void:
 	ModPreviews.index({})
 
 
+## A television's glass holds the OSD's live picture: a copy keeps none of it, and the set keeps its own.
+func _group_screen_text() -> void:
+	var set_ := Node3D.new()
+	var glass := MeshInstance3D.new()
+	glass.mesh = QuadMesh.new()
+	var lit := ShaderMaterial.new()
+	lit.shader = load("res://Shaders/crt_effect.gdshader")
+	lit.set_shader_parameter("osd_tex", PlaceholderTexture2D.new())
+	lit.set_shader_parameter("osd_enabled", true)
+	glass.set_surface_override_material(0, lit)
+	set_.add_child(glass)
+	add_child(set_)
+	var copy := MenuThumbBaker.make_twin(set_)
+	var kept := (copy.get_child(0) as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+	_ok(kept != null and kept.shader == lit.shader and kept.get_shader_parameter("osd_tex") == null
+			and kept.get_shader_parameter("osd_enabled") == false,
+		"screen_text/a television's copy keeps its glass and none of its on-screen text")
+	_ok(lit.get_shader_parameter("osd_tex") != null and lit.get_shader_parameter("osd_enabled") == true,
+		"screen_text/and the set itself still shows its own")
+	copy.free()
+	set_.free()
+
+
 # ── wanted/ — on a headset a thing with no copy is built behind a curtain ───
 
 ## Asked for with no copy, on a headset with no loading curtain up, a thing is
@@ -734,6 +775,33 @@ func _group_wanted() -> void:
 	_ok(MenuThumbBaker.token_name("as:jpn:power_brick:hvc_ac_adapter") == "Hvc Ac Adapter",
 		"wanted/a token no tile named is called by its last part")
 	baker._wanted.erase("thing:named")
+	# One curtain builds only so many: every one at once ran a Quest out of memory.
+	var asked := baker._wanted.duplicate()
+	baker._wanted.clear()
+	for i in MenuThumbBaker.PREBUILD_MOST + 30:
+		var many := "zz_many_%d" % i
+		var many_key := "thing:" + baker._token_key(many)
+		baker._wanted[many_key] = {"key": many_key, "rom_path": "token:" + many, "token": many}
+	_ok(baker._curtain_jobs().size() == MenuThumbBaker.PREBUILD_MOST and baker._wanted.size() == MenuThumbBaker.PREBUILD_MOST + 30,
+		"wanted/a curtain builds its share and the rest stay wanted for the next launch",
+		"%d of %d" % [baker._curtain_jobs().size(), baker._wanted.size()])
+	# One built by a run that died has its copy: read, not built, so not counted.
+	var saved_key := str(baker._wanted.keys()[MenuThumbBaker.PREBUILD_MOST + 5])
+	var saved_copy := MenuThumbBaker.TWIN_DIR.path_join(MenuThumbBaker._twin_name(saved_key) + ".scn")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuThumbBaker.TWIN_DIR))
+	FileAccess.open(saved_copy, FileAccess.WRITE).close()
+	_ok(baker._curtain_jobs().size() == MenuThumbBaker.PREBUILD_MOST + 1,
+		"wanted/a thing whose copy is already saved does not use up the share", str(baker._curtain_jobs().size()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(saved_copy))
+	# A thing asked for under another mod list has another key: let go, not built beside the new one.
+	baker._wanted.clear()
+	var now_key := baker._token_key("zz_table")
+	baker._wanted["thing:of_other_mods"] = {"key": "thing:of_other_mods", "rom_path": "token:zz_table", "token": "zz_table"}
+	baker._wanted[now_key] = {"key": now_key, "rom_path": "token:zz_table", "token": "zz_table"}
+	baker._wanted["thing:rom"] = {"key": "thing:rom", "rom_path": "C:/roms/psx/air.chd"}
+	_eq([baker._curtain_jobs().size(), baker._wanted.keys()], [2, [now_key, "thing:rom"]],
+		"wanted/one asked for under another mod list is let go, a game's is kept")
+	baker._wanted = asked
 	# Under the bar, why it is built here and its name.
 	var remote_job := {"label": "Wii Remote", "token": "wiimote", "rom_path": "token:wiimote"}
 	MenuThumbBaker.touch_override = {"classes": {}, "ids": {"wiimote": "a.remote"}, "shadowed": {},

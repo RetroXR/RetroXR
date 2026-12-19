@@ -45,6 +45,21 @@ var _verify := false
 var _controller: Node3D = null
 
 
+## Sixty frames a second by the clock, with --disable-vsync. With vsync and the monitor asleep Windows
+## hands out about four a second (13 s a thing instead of half of one, 2026-12-19); with neither, a thing
+## had settled before its late textures were read, and the waits below, in game time, were over at once.
+var _paced := 0
+
+
+func _process(_delta: float) -> void:
+	if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
+		return
+	var left := 16667 - (Time.get_ticks_usec() - _paced)
+	if left > 0:
+		OS.delay_usec(left)
+	_paced = Time.get_ticks_usec()
+
+
 func _ready() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--owner="):

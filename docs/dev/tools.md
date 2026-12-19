@@ -177,6 +177,10 @@ suite reads them again and names every thing whose files have changed. Ship just
 "$godot" --path RetroXR --resolution 640x480 --position 20,20     res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --stale --no-mods --out=/tmp/ship
 ```
 
+Add `--disable-vsync` to either command when nobody is at the desk: with the monitor asleep Windows
+hands a vsynced window about four frames a second (13 s a thing), and without vsync the probe and the
+mods' bake pace themselves at 60 by the clock.
+
 `--stale` builds only the stale things and those with no copy, and leaves every other copy,
 picture and manifest row as it is (one lead: 17 s, against 8 minutes for all 402). It writes
 in place, so a failed run has no old set to put back: run the whole step then. What it

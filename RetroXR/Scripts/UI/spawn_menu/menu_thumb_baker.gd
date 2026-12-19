@@ -1282,6 +1282,10 @@ func _bake(job: Dictionary) -> void:
 const WANTED_FILE := "user://menu_thumbs/wanted.json"
 ## The most wanted jobs kept. The curtain is held until every one is built.
 const WANTED_MOST := 5000
+## The most things BUILT behind one curtain; the rest wait for the next launch, flat till then.
+## Every one at once ran a Quest out of memory about 500 in, on packs that had lost their
+## previews (739 wanted), and the next launch began the same list again (2026-12-19).
+const PREBUILD_MOST := 100
 const CURTAIN_OWNER := &"menu_copies"
 
 ## key -> job, as it was asked for.
@@ -1416,8 +1420,36 @@ static func build_line(job: Dictionary) -> String:
 	return ("Mod - %s" if not shapers.is_empty() else "Game - %s") % what
 
 
+## What this curtain is to do, of everything wanted. Let go of for good: a thing asked for under
+## another mod list (its key is of the mods that shaped it THEN, so each change of mods left the
+## whole old list beside the new one: 739 wanted became 1304), and one a pack or the game has
+## since shipped a copy of. Then at most PREBUILD_MOST that must be built; one whose copy is
+## saved already (a run that died after building it) costs a read, and is not counted.
+func _curtain_jobs() -> Array:
+	var out: Array = []
+	var builds := 0
+	var gone := 0
+	for key: String in _wanted.keys():
+		var job: Dictionary = _wanted[key]
+		var token := str(job.get("token", ""))
+		if not token.is_empty() and (key.trim_prefix("thing:") != _token_key(token) or has_shipped_copy(token)):
+			_wanted.erase(key)
+			_deferred.erase(key)
+			gone += 1
+			continue
+		if not FileAccess.file_exists(TWIN_DIR.path_join(_twin_name(key) + ".scn")):
+			if builds >= PREBUILD_MOST:
+				continue
+			builds += 1
+		out.append(job)
+	if gone > 0 or out.size() < _wanted.size():
+		print("[Thumbs] behind this curtain: %d things, %d of them to build; %d left for the next launch, %d no longer wanted"
+			% [out.size(), builds, _wanted.size() - out.size(), gone])
+	return out
+
+
 ## Build the wanted things now, while the loading curtain is up: held up for them
-## as one more owner, until every one is built. Each is
+## as one more owner, until this launch's share (_curtain_jobs) is built. Each is
 ## built as a tile asks for it, its copy saved, and freed. Nothing when the
 ## curtain is already down or the builder is not known.
 ## The number it could not build, or -1 when it did not run (no curtain, no
@@ -1440,9 +1472,12 @@ func prebuild() -> int:
 	if not LoadingOverlay.is_active():
 		print("[Thumbs] %d things wanted, no curtain up: next time" % _wanted.size())
 		return -1
+	var jobs := _curtain_jobs()
+	if jobs.is_empty():
+		_save_wanted()
+		return 0
 	_prebuilding = true
 	var began := Time.get_ticks_msec()
-	var jobs: Array = _wanted.values()
 	LoadingOverlay.begin(CURTAIN_OWNER, "Building menu preview", 0.5)
 	var done := 0
 	var not_built: PackedStringArray = []
@@ -1458,6 +1493,8 @@ func prebuild() -> int:
 		_queued[key] = true
 		await _bake(job.duplicate())
 		done += 1
+		# As it goes, not at the end: a run that dies here keeps what it has done.
+		_save_wanted()
 		# Counted by what it left: a copy saved (its saving may still be under way
 		# on a worker, so a failure is what says it was not built).
 		if _failed.has(key):
@@ -2194,6 +2231,7 @@ static func make_twin(thing: Node3D) -> Node3D:
 				(copy as MeshInstance3D).skin = null
 				(copy as MeshInstance3D).skeleton = NodePath()
 		_detach_fonts(copy)
+		_blank_screen_text(copy)
 		copy.name = "Part%d" % root.get_child_count()
 		copy.transform = inv * geo.global_transform if thing.is_inside_tree() else _local_to(thing, geo)
 		copy.visible = true
@@ -2203,6 +2241,26 @@ static func make_twin(thing: Node3D) -> Node3D:
 		root.free()
 		return null
 	return root
+
+
+## A television's copy keeps no on-screen text: its glass holds the live picture of the OSD's
+## viewport, which a copy saved as it stood, so a set was never twice the same picture and no
+## pack's copy of one passed the bake's check.
+static func _blank_screen_text(copy: GeometryInstance3D) -> void:
+	var blank := func(material: Material) -> Material:
+		var glass := material as ShaderMaterial
+		if glass == null or glass.get_shader_parameter("osd_tex") == null:
+			return material
+		glass = glass.duplicate() as ShaderMaterial
+		glass.set_shader_parameter("osd_tex", null)
+		glass.set_shader_parameter("osd_enabled", false)
+		return glass
+	copy.material_override = blank.call(copy.material_override)
+	var drawn := copy as MeshInstance3D
+	if drawn == null:
+		return
+	for i in drawn.get_surface_override_material_count():
+		drawn.set_surface_override_material(i, blank.call(drawn.get_surface_override_material(i)))
 
 
 ## A copy's text keeps no font without a file of its own. Such a font is a live

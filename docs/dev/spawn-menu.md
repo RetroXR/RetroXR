@@ -318,6 +318,12 @@ previews. A tile already put off this session is asked for again (`_put_off`). T
 the one the wanted list hides: each build is its whole `_ready` on the main thread, a late
 frame or several. Not measured on a Quest with the option on.
 
+Off, one curtain builds at most `PREBUILD_MOST` (100) things and leaves the rest for the next
+launch, the list is saved as it goes, and an entry asked for under another mod list, or that a pack
+has since shipped a copy of, is dropped (`_curtain_jobs`, 2026-12-19). It was the whole list at once,
+saved only at its end: 739 things ran a Quest out of memory about 500 in, every launch began them
+again, and each change of mods left the old list beside the new (1304).
+
 With it on nothing is left for a loading screen: the wanted list is cleared, in memory and
 on disk, when it is read at startup and again at the next `prebuild` (`_drop_wanted`), and no
 curtain is held to build previews.

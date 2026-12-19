@@ -68,6 +68,21 @@ var _shots := 0
 const EXTRA_TOKENS := "res://DevTools/room/menu_extra_tokens.json"
 
 
+## Sixty frames a second by the clock, with --disable-vsync. With vsync and the monitor asleep Windows
+## hands out about four a second (13 s a thing instead of half of one, 2026-12-19); with neither, a thing
+## had settled before its late textures were read, and the waits below, in game time, were over at once.
+var _paced := 0
+
+
+func _process(_delta: float) -> void:
+	if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
+		return
+	var left := 16667 - (Time.get_ticks_usec() - _paced)
+	if left > 0:
+		OS.delay_usec(left)
+	_paced = Time.get_ticks_usec()
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
@@ -310,6 +325,8 @@ func _ship_everything() -> void:
 			get_tree().quit(0)
 			return
 		tokens = again
+		# The walk asked for every tile it passed: built with `shipping` on, each was written again too.
+		baker.drop_builds()
 	print("[lookprobe] shipping %d things" % tokens.size())
 	# `--collect-only`: the tokens, and nothing built or written.
 	if collect_only:

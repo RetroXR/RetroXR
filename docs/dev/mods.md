@@ -1026,6 +1026,21 @@ share with nothing. **A stopped bake leaves its staged copies in `RetroXR/mods/<
 and `_bake_*` folders**: run `take_away(fam)` under `Lock()` (moves them to `--work/_written`)
 and delete `_bake_*`, or the next bake's `bring_back` refuses to start.
 
+**A mod can change a thing by a way the menu's rule does not match** (2026-12-19): a board's model
+inside a cabinet (`xenu.naomi`, `xenu.jvsio`, `xenu.jvsjamma`), a memory cartridge whose tile is
+`<unit>_memory_card` where the mod touches `<unit>`. The bake finds them by the files the thing
+loads with every mod on (`hidden`), and one that leaves no file (sizes only) by halving the mod
+list (`hunt`). **The menu's rule was NOT widened to see them: a mod that newly matches a thing makes
+every pack already published say nothing about it, and all their copies are refused.** A copy made
+with such a mod has it in `needs`; one made without names it in `not`, which 0.19.0 and older do not
+read, so the copy with it is written first.
+
+**What unbaked packs cost** (2026-12-19): 25 mods published with no previews, and others baked alone
+(`--one`) from a zip that had lost its last manifest, so their `noop` lists were gone
+(`xenu.sfc`: 626 to 90), left a headset 802 of 1432 things to build and a Quest out of memory.
+`bake_previews --verify --tokens=walk` over the packs as published counts it; after the family bake
+it was 23. `pack_mod.gd --check` sees a pack with no previews, not one with a lost `noop` list.
+
 **One mod is `--one <id>` (2026-12-06), not the family; `build_mod.py --previews` uses it.**
 `--only` still runs the list, the base and the every-mod pass over all 300 packs, each keyed on
 every pack's contents, so ONE changed pack makes them again whatever `--reuse` keeps:
