@@ -1247,6 +1247,7 @@ func _group_catalogue() -> void:
 	_eq(str(mod["file_md5"]), "abcdef0123456789abcdef0123456789", "catalogue/md5 is lowered for comparing")
 	_eq(str(mod["download_url"]), "https://g-14432.modapi.io/v1/dl/70", "catalogue/download address")
 	_eq(int(mod["downloads"]), 42, "catalogue/download count")
+	_ok(not str(mod).contains("Very Positive"), "catalogue/the rating mod.io sends is not kept, so no page can show it")
 
 	# A page somebody made and has not uploaded to. Must not look downloadable.
 	var empty := ModioClient.parse_mod(_modio_mod(8, "Coming soon", 0))

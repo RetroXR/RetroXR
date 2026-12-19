@@ -178,7 +178,7 @@ func _ready() -> void:
 			"logo_small": url if i != 5 else "", "logo_large": url if i != 5 else "",
 			"tags": PackedStringArray([["Console", "Console", "Furniture", "Scene", "Console",
 				"Furniture", "Console"][i]]), "downloads": [48200, 12900, 1500, 1050, 600, 450, 12][i],
-			"rating": "Very Positive" if i < 4 else "Unrated", "date_updated": 1796000000 - i * 864000,
+			"date_updated": 1796000000 - i * 864000,
 			"description": ("The console, its controller and its leads, modelled from the real "
 				+ "thing.\n\nIncluded:\n- the console, with every port on its back\n- one pad\n"
 				+ "- the AV lead and the mains lead\n\nSwitch it on under Installed, then find it "

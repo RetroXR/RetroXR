@@ -446,6 +446,7 @@ catalogue as tiles), **Packs** (its collections, `mods_packs_page.gd`) and
   requests, due to the limited security it offers", sent by the client in the
   query string — so it is a constant in `modio_client.gd`, not a secret. No login
   means no subscribing, rating or commenting; those need OAuth and are not built.
+  Nor is a mod's rating shown (2026-12-18): `parse_mod` drops mod.io's rating text.
 - **Consent comes before everything.** mod.io's game terms ask for the player's
   agreement to its Terms and Privacy Policy "before using any mod.io
   functionality, such as on startup, or before launching any UGC browsers"

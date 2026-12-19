@@ -1012,11 +1012,6 @@ func _browse_tile(mod: Dictionary) -> Button:
 	var sub := str(mod["author"])
 	if int(mod["file_size"]) > 0:
 		sub += ("  ·  " if not sub.is_empty() else "") + ByteSize.human(int(mod["file_size"]))
-	# The rating goes here, where there is a whole line; beside the button the
-	# foot has room for one short thing.
-	var rating := str(mod.get("rating", ""))
-	if not rating.is_empty() and rating != "Unrated":
-		sub += ("  ·  " if not sub.is_empty() else "") + rating
 	var key := _job_key(int(mod["id"]))
 	var busy := downloader != null and downloader.is_queued(key)
 	var state := browse_state(mod, busy, has_review(key), _manager())
@@ -1251,8 +1246,6 @@ func _fill_browse_detail() -> void:
 		lines.append(ByteSize.human(int(mod["file_size"])))
 	if int(mod["downloads"]) > 0:
 		lines.append("%d downloads" % int(mod["downloads"]))
-	if not str(mod["rating"]).is_empty() and str(mod["rating"]) != "Unrated":
-		lines.append(str(mod["rating"]))
 	if not lines.is_empty():
 		facts.add_child(MenuStyle.label("  ·  ".join(lines), 16, MenuStyle.COLOR_DESC))
 	# Its tags, each a way back to the catalogue narrowed to it.

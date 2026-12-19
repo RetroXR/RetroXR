@@ -417,7 +417,6 @@ static func parse_mod(raw: Dictionary) -> Dictionary:
 		"logo_large": str(logo.get("thumb_640x360", "")),
 		"tags": tags,
 		"downloads": int(stats.get("downloads_total", 0)),
-		"rating": str(stats.get("ratings_display_text", "")),
 		"date_updated": int(raw.get("date_updated", 0)),
 		# The author's own page text, pictures and note on this file. All three are
 		# in the listing's reply already: no request is made for them.
