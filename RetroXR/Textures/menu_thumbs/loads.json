@@ -1929,6 +1929,8 @@
 		"res://Scenes/Objects/cables/nema_1_15_plug.res",
 		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/cbm_power_plug/c128_power_plug.glb",
+		"res://imported-assets/connectors/cbm_power_plug/c128_power_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:as:usa:power_brick:c64_power_supply": [
@@ -2405,6 +2407,8 @@
 	],
 	"token:c128_av_cable": [
 		"res://Scenes/Objects/cables/c128_av_cable.tscn",
+		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug.glb",
+		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Scenes/Objects/cables/connector_material.tres",
@@ -2413,6 +2417,8 @@
 	],
 	"token:c128_lca_cable": [
 		"res://Scenes/Objects/cables/c128_lca_cable.tscn",
+		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug.glb",
+		"res://imported-assets/connectors/cbm_av_plug/c64_av_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Scenes/Objects/cables/connector_material.tres",
@@ -2956,6 +2962,7 @@
 	"token:expansion:fds": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn",
 		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn",
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
@@ -3883,6 +3890,7 @@
 		"res://imported-assets/arcade/arcade_token.glb",
 		"res://imported-assets/arcade/arcade_token_token_albedo.png",
 		"res://imported-assets/arcade/arcade_token_token_normal.png",
+		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cables/iec_c14_port.tscn",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn"
@@ -5242,6 +5250,7 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/ethernet_port.tscn",
 		"res://Scenes/Objects/cables/iec_c8_port.tscn",
 		"res://Scenes/Objects/cables/iec_c8_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
@@ -7125,6 +7134,14 @@
 		"res://Shaders/connector.gdshader",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:neogeo_av_cable": [
+		"res://Scenes/Objects/cables/neogeo_av_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:nes_controller": [
 		"res://Scenes/Objects/controllers/nes/nes_controller.tscn",
 		"res://imported-assets/controllers/nes/nes_controller.glb",
@@ -8359,7 +8376,8 @@
 		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
-		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:wiiu_gamepad_cradle": [
 		"res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn",
