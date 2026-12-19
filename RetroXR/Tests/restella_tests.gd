@@ -15,6 +15,10 @@ const CACHE := preload("res://Scripts/Data/satellaview/restella/restella_cache.g
 const SYNC := preload("res://Scripts/Data/satellaview/restella/restella_sync.gd")
 const ROMM := preload("res://Scripts/Data/satellaview/restella/restella_romm.gd")
 const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refresh.gd")
+const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
+
+## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
+const EXPECTED_CASES := 226
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -35,6 +39,9 @@ func _ready() -> void:
 	_romm_cases()
 	_panel_cases()
 	_refresh_cases()
+	_pack_cases()
+	await _service_cases()
+	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
 
@@ -510,11 +517,17 @@ func _romm_cases() -> void:
 	_eq(ROMM.save_owner(44, "/r/satellaview/Game.bs", 900), 44, "romm/a medium with its own RomM id keeps it")
 	_eq(ROMM.save_owner(0, "/r/snes/Game.sfc", 900), 0, "romm/an unknown cartridge is not synced under the BS-X")
 	_ok(ROMM.pack_slot("/a/MEMORY PACK.bs") != ROMM.pack_slot("/a/MEMORY PACK 2.bs"), "romm/each pack has a slot of its own")
-	var jobs: Array[Dictionary] = ROMM.bsx_save_jobs("/s/bsx_cart.srm", "/r/MEMORY PACK 2.bs", 900)
-	_eq(jobs.size(), 2, "romm/a BS-X run backs up its SRAM and its pack")
-	_eq([str(jobs[0]["slot"]), str(jobs[0]["ext"])], ["BS-X SRAM", "srm"], "romm/the SRAM slot")
-	_eq([str(jobs[1]["slot"]), str(jobs[1]["ext"])], ["BS-X Memory Pack MEMORY PACK 2", "bs"], "romm/the pack's slot, as a .bs")
-	_eq(ROMM.bsx_save_jobs("/s/bsx_cart.srm", "/r/x.bs", 0).size(), 0, "romm/no BS-X entry on the server: nothing to sync")
+	var pack_r: Dictionary = ROMM.route_flush("/r/satellaview/MEMORY PACK 2.bs", true, 0, 900, "unit:bsx_cart")
+	_eq([int(pack_r["rom_id"]), str(pack_r["slot"]), str(pack_r["ext"])], [900, "BS-X Memory Pack MEMORY PACK 2", "bs"],
+		"romm/a flushed pack: the BS-X entry, a slot of its own, as a .bs (never the battery's slot)")
+	var sram_r: Dictionary = ROMM.route_flush("/s/save/carts/snes/bsx_cart/bsx_cart.srm", true, 44, 900, "unit:bsx_cart")
+	_eq([int(sram_r["rom_id"]), str(sram_r["slot"]), str(sram_r["ext"])], [900, "unit:bsx_cart", "srm"],
+		"romm/the BS-X battery is always the cartridge's, whatever pack is in the bay")
+	var served_r: Dictionary = ROMM.route_flush("/r/satellaview/Game (BS).bs", true, 44, 900, "unit:bsx_cart")
+	_eq(int(served_r["rom_id"]), 44, "romm/a pack RomM served keeps its own entry")
+	var game_r: Dictionary = ROMM.route_flush("/s/save/carts/snes/Mario/abc.srm", false, 12, 900, "abc")
+	_eq([int(game_r["rom_id"]), str(game_r["slot"]), str(game_r["ext"])], [12, "abc", "srm"], "romm/any other game is as it was")
+	_eq(int(ROMM.route_flush("/r/x.bs", true, 0, 0, "unit:bsx_cart")["rom_id"]), 0, "romm/no BS-X entry on the server: a minted pack is not synced")
 
 	var dir := _tmp_dir()
 	var jl := dir.path_join("index.jsonl")
@@ -624,3 +637,102 @@ func _refresh_cases() -> void:
 		"refresh/an empty cache still makes a guide, and it says so")
 	_rm(empty)
 	_rm(root)
+
+
+# ---- the service: the satellite module gates the network, and the Activity record hears of it ----
+
+func _service_cases() -> void:
+	var root := _tmp_dir()
+	var roms := root.path_join("roms")
+	_write(roms.path_join("Have.sfc"), _rom(41))
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	var cat: Dictionary = st.docs[CACHE.CATALOG]
+	cat["items"] = [_manifest("c_gone", "Gone", _rom(42))]
+	var now := int(Time.get_unix_time_from_system())
+	var week := SCHED.iso_week_id(now)
+	st.docs[CACHE.INDEX] = {"protocol_version": 1, "weeks": [week], "fallback": "fallback.json"}
+	st.docs[CACHE.week_rel(week)] = {"protocol_version": 1, "revision": 1, "entries": [
+		_entry("a", now - 60, now + 600, "Gone", {"content_id": "c_gone"})]}
+	var svc := SERVICE.new()
+	svc.cache_dir = root.path_join("cache")
+	svc.pamphlet_path = root.path_join("restella/restella_programme_guide.epub")
+	svc.memo_path = root.path_join("hashes.json")
+	svc.rom_dirs_override = PackedStringArray([roms])
+	svc.system_dir_override = root.path_join("system")
+	svc.romm_files_override = []
+	svc.fetch_override = st.fetch
+	svc.romm_configured_override = false
+	svc.autostart_timer = false
+	var heard := [0]
+	svc.status_changed.connect(func() -> void: heard[0] += 1)
+	add_child(svc)
+	_ok(await _wait_until(func() -> bool: return heard[0] >= 1), "service/a status is computed with nothing tuned")
+	_eq(st.asked.size(), 0, "service/no Satellaview tuned: not one request leaves the machine")
+	_ok(str(svc.options_info()[1][1]).contains("Not connected"), "service/the panel says it is not connected")
+
+	var unit := Node.new()
+	svc.set_tuned(unit, true)
+	_ok(svc.is_tuned(), "service/a unit bolted under a console tunes in")
+	_ok(await _wait_until(func() -> bool: return heard[0] >= 2), "service/tuning in refreshes")
+	_eq(st.asked[0], CACHE.INDEX, "service/and the refresh asked the station")
+	_eq(int(Activity.job(SERVICE.ACTIVITY_KEY).get("state", -1)), ActivityLog.State.DONE, "service/the refresh is a finished job on the Activity record")
+	_eq(str(svc.status()["warning"]), STATUS.WARNING_TEXT, "service/the schedule needs a ROM the player has not got")
+
+	svc.program_started()
+	_eq(str(Activity.current_note().get("text", "")), STATUS.WARNING_TEXT, "service/the console starting shows the one-line warning")
+	Activity.clear_note(SERVICE.WARNING_KEY)
+	svc.program_started()
+	_ok(Activity.current_note().is_empty() or str(Activity.current_note().get("key", "")) != SERVICE.WARNING_KEY, "service/once a session, not at every power-on")
+
+	svc.set_tuned(unit, false)
+	_ok(not svc.is_tuned(), "service/taken off the console it is offline")
+	_ok(not bool(svc._params({"sync": true})["sync"]), "service/a refresh asked for while nothing is tuned is not handed a sync")
+	st.asked.clear()
+	svc.request_pamphlet()
+	var ok: bool = await svc.pamphlet_written
+	_ok(ok and FileAccess.file_exists(svc.the_pamphlet_path()), "service/the pamphlet is written from the cache")
+	_eq(st.asked.size(), 0, "service/offline, writing it made no request")
+	svc.set_tuned(unit, true)
+	unit.free()
+	_ok(not svc.is_tuned(), "service/a unit that is gone is not tuned")
+	_eq(SERVICE._dl_key(7), "romm:dl:7", "service/RomM downloads share the SPAWN tab's Activity rows")
+	_ok(svc.options_choices().is_empty(), "service/no RomM server: no download row")
+	svc.romm_configured_override = true
+	var row: Array = svc.options_choices()
+	_ok(row.size() == 1 and (row[0]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
+	_ok(str(row[0]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	svc.queue_free()
+	await get_tree().process_frame
+	_rm(root)
+
+
+# ---- several memory packs: each its own medium, each kept filled ----
+
+func _pack_cases() -> void:
+	var dir := _tmp_dir()
+	var one := BsxPack.create_blank(dir)
+	var two := BsxPack.create_blank(dir)
+	var three := BsxPack.create_blank(dir)
+	_eq([one.get_file(), two.get_file(), three.get_file()], ["MEMORY PACK.bs", "MEMORY PACK 2.bs", "MEMORY PACK 3.bs"],
+		"packs/each new pack is a file of its own, never a second label on one medium")
+	_ok(BsxPack.is_own_pack_path(two) and BsxPack.is_own_pack_path(three), "packs/every minted pack is one the Satellaview writes to")
+	# A programme written onto pack 2 (a header at block 4, as a download leaves one), and pack 1 left alone.
+	var img := FileAccess.get_file_as_bytes(two)
+	var title := "BS ZELDA".to_ascii_buffer()
+	var at := 4 * BsxPack.BLOCK_SIZE + BsxPack.HEADER_HI
+	for i in BsxPack.TITLE_LEN:
+		img[at + i] = title[i] if i < title.size() else 0x20
+	img[at + BsxPack.OFF_BLOCK_ALLOC] = 0xF0
+	img[at + BsxPack.OFF_MAP] = 0x80
+	img[at + BsxPack.OFF_TYPE] = 0x10
+	img[at + BsxPack.OFF_ROM_SIZE] = 0x00
+	img[at + BsxPack.OFF_BANK] = 0x20
+	img[at + BsxPack.OFF_FIXED] = 0x33
+	_write(two, img)
+	_eq(BsxPack.programme_titles(two), ["BS ZELDA"] as Array[String], "packs/a programme written onto one pack is on it")
+	_eq(BsxPack.display_name(one), BsxPack.EMPTY_LABEL, "packs/and the others stay as they were")
+	_eq(BsxPack.free_blocks(FileAccess.get_file_as_bytes(two)), 4, "packs/its blocks are spent, the rest free")
+	_ok(ROMM.pack_slot(one) != ROMM.pack_slot(two) and ROMM.pack_slot(two) != ROMM.pack_slot(three),
+		"packs/each pack backs up to a RomM slot of its own")
+	_rm(dir)

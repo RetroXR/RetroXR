@@ -17,8 +17,7 @@ extends RefCounted
 const SYSTEMIDS: PackedStringArray = ["satellaview", "snes"]
 ## How far ahead a programme is fetched on demand: what is on air now, and what starts within this window.
 const HORIZON := 2 * 3600
-## The RomM save slots the BS-X keeps under its cartridge's entry.
-const SLOT_SRAM := "BS-X SRAM"
+## The RomM save slot of each memory pack is this + the pack's file name.
 const SLOT_PACK_PREFIX := "BS-X Memory Pack "
 
 
@@ -139,17 +138,22 @@ static func pack_slot(pack_path: String) -> String:
 	return SLOT_PACK_PREFIX + pack_path.get_file().get_basename()
 
 
-## The BS-X saves a finished run leaves to back up under the cartridge's entry: its battery (the BS-X SRAM, one per
-## unit) and the pack that was in it, which the shell writes downloads into. [{path, slot, ext, rom_id}]
-static func bsx_save_jobs(sram_path: String, pack_path: String, bsx_id: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if bsx_id <= 0:
-		return out
-	if not sram_path.is_empty():
-		out.append({"path": sram_path, "slot": SLOT_SRAM, "ext": "srm", "rom_id": bsx_id})
-	if BsxPack.is_pack_path(pack_path):
-		out.append({"path": pack_path, "slot": pack_slot(pack_path), "ext": "bs", "rom_id": bsx_id})
-	return out
+## Where one flushed file of a run goes on RomM: {"rom_id": int (0 = not synced), "slot": String, "ext": String}.
+##
+## The bridge flushes two kinds of file through the one `sram_flushed` signal on a BS-X run: the cartridge's battery
+## (save/carts/snes/bsx_cart/bsx_cart.srm, the slot MemoryCardController names `unit:bsx_cart`) and the memory pack
+## the shell writes downloads into (the .bs itself, SetPackPath). They must not share a slot, or each upload replaces
+## the other on the server:
+##   - a pack: its own RomM id when it has one, else the BS-X cartridge's (save_owner), in a slot per pack, as .bs;
+##   - the BS-X battery: always the BS-X cartridge's entry, whatever pack is in the bay (the battery is the cart's);
+##   - anything else: the game's own id and slot, as before.
+## `own_rom_id` is the RomM id of the flushed file's game (of the pack itself, for a pack).
+static func route_flush(path: String, bsx_battery: bool, own_rom_id: int, bsx_id: int, sram_slot: String) -> Dictionary:
+	if BsxPack.is_pack_path(path):
+		return {"rom_id": save_owner(own_rom_id, path, bsx_id), "slot": pack_slot(path), "ext": "bs"}
+	if bsx_battery:
+		return {"rom_id": bsx_id, "slot": sram_slot, "ext": "srm"}
+	return {"rom_id": own_rom_id, "slot": sram_slot, "ext": "srm"}
 
 
 ## Slim rows read straight from a RommCatalog index file (`index.jsonl`, one JSON object per line), for a worker

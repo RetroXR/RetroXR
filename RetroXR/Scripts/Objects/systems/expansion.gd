@@ -53,6 +53,8 @@ var minted := false
 
 const SAVES_PANEL_SCENE_PATH := "res://Scenes/UI/memory_card_panel.tscn"
 var _saves_panel: MemoryCardPanel = null
+## The front face the catalog names for this unit (`_build_panel`), or null.
+var _face: Node = null
 
 ## Emitted when a console is bolted on or taken off, with the console (or null).
 ## The room's persistence and any future cable art listen to these rather than
@@ -502,7 +504,23 @@ func _build_panel() -> void:
 		push_warning("[RetroExpansion] '%s' names a panel that will not load: %s"
 			% [expansion_id, scene_path])
 		return
-	add_child(packed.instantiate())
+	_face = packed.instantiate()
+	add_child(_face)
+
+
+## The face's own menu rows, when it has any (the Satellaview's BIOS section and its RomM row). The generic
+## ObjectOptionsPanel this unit opens asks the UNIT, so the unit hands the question on and knows nothing of the rows.
+func options_info() -> Array:
+	return _face.call("options_info") if is_instance_valid(_face) and _face.has_method("options_info") else []
+
+
+func options_choices() -> Array:
+	return _face.call("options_choices") if is_instance_valid(_face) and _face.has_method("options_choices") else []
+
+
+func options_choose(row: int, item: int) -> void:
+	if is_instance_valid(_face) and _face.has_method("options_choose"):
+		_face.call("options_choose", row, item)
 
 
 ## The unit's own name, from the catalog. It does not name the console bolted to

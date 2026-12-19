@@ -1,0 +1,441 @@
+## ReStellaService -- the reStella View client's shell: when to refresh, what runs where, and who is told.
+##
+## Everything that decides something is pure and tested (ReStellaCache, ReStellaSync, ReStellaRefresh, ReStellaRomm,
+## ReStellaStatus, ReStellaPamphlet); this node only schedules it and applies the answers on the main thread:
+##
+##   - **Network only while tuned.** A Satellaview bolted under a Super Famicom tunes in (SatellaviewPanel calls
+##     `set_tuned`); with none tuned not one request leaves the machine, and the BIOS section, the pamphlet and the
+##     boot check all answer from the cache. A player with no Satellaview just plays their BS ROMs offline.
+##   - **Never on the main thread.** One job at a time on the worker pool (BackgroundTask): the HTTPS refresh, the
+##     hashing of the player's files, the RomM match and the EPUB. The main thread gathers paths and applies results.
+##   - **Said on the Activity record.** A refresh is a job there (`restella:sync`); RomM downloads it asks for are on
+##     the same rows the SPAWN tab writes (`romm:dl:<id>`).
+##   - **On demand.** RomM downloads start only after the player presses Download all on the panel, and then only
+##     for what airs within ReStellaRomm.HORIZON, through the existing RommDownloader.
+##
+## Owned by the Library autoload (`Library.restella()`), so a room change does not cancel a refresh. It reaches
+## Library and its RomM services by path and duck typing rather than by class, so this file compiles and is tested
+## (restella_tests `service/`) without the RomM downloader's GDExtension.
+class_name ReStellaService
+extends Node
+
+signal status_changed
+signal pamphlet_written(ok: bool)
+
+const ACTIVITY_KEY := "restella:sync"
+const WARNING_KEY := "restella:missing"
+## While tuned, ask whether anything is due this often; ReStellaCache decides what is actually fetched.
+const TICK_SECONDS := 15.0 * 60.0
+const SETTINGS_PATH := "user://restella/settings.json"
+const MEMO_PATH := "user://restella/hashes.json"
+## The systemid RomM downloads of a programme are filed under (the satellaview folder is what the scan reads).
+const DOWNLOAD_SYSTEMID := "satellaview"
+
+## Overridable for a suite: where the cache, memo and pamphlet live, which folders are scanned, the BIOS folder,
+## the RomM index files, and the fetch (a func(rel) -> {ok, bytes, error}). Empty / invalid means the real one.
+var cache_dir := ""
+var pamphlet_path := ""
+var memo_path := ""
+var rom_dirs_override: Variant = null
+var system_dir_override := ""
+var romm_files_override: Variant = null
+var fetch_override: Callable = Callable()
+## A suite says whether a RomM server is configured, so neither the player's own RomM config nor the Library's
+## services are touched (null = ask Library).
+var romm_configured_override: Variant = null
+## A suite can stop the timer and the RomM side.
+var autostart_timer := true
+
+var _tuned := {}
+var _status: Dictionary = {}
+var _want := {}
+var _busy := false
+var _abort_box: Array = [false]
+var _timer: Timer = null
+var _armed := false
+var _warned := false
+var _warn_pending := false
+var _requested := {}
+var _downloader_hooked := false
+
+
+func _ready() -> void:
+	_armed = bool(_load_settings().get("romm_armed", false))
+	_timer = Timer.new()
+	_timer.wait_time = TICK_SECONDS
+	_timer.timeout.connect(_on_tick)
+	add_child(_timer)
+	# The panel has something to say before any Satellaview tunes in: the BIOS, and what the cache holds.
+	_queue({"status": true})
+
+
+func _exit_tree() -> void:
+	# A refresh under way stops at its next chunk; nothing waits for it here (BackgroundTask claims it).
+	_abort_box[0] = true
+
+
+# ── tuning: the satellite module gates the network ───────────────────────────
+
+## A Satellaview unit says whether it is bolted under a console. The first one tuned starts a refresh.
+func set_tuned(unit: Object, on: bool) -> void:
+	if unit == null:
+		return
+	var id := unit.get_instance_id()
+	var was := is_tuned()
+	if on:
+		_tuned[id] = true
+	else:
+		_tuned.erase(id)
+	var now := is_tuned()
+	if now == was:
+		return
+	print("[ReStella] %s" % ("tuned in: the schedule may be fetched" if now else "no Satellaview tuned: offline, no network"))
+	if now:
+		_queue({"sync": true, "status": true})
+		if autostart_timer:
+			_timer.start()
+	else:
+		_timer.stop()
+		_queue({"status": true})
+
+
+func is_tuned() -> bool:
+	for id: int in _tuned.keys():
+		if not is_instance_id_valid(id):
+			_tuned.erase(id)
+	return not _tuned.is_empty()
+
+
+func _on_tick() -> void:
+	if is_tuned():
+		_queue({"sync": true, "status": true})
+
+
+# ── what the panel shows ─────────────────────────────────────────────────────
+
+## The last status ReStellaRefresh computed ({} until the first one lands).
+func status() -> Dictionary:
+	return _status
+
+
+## The BIOS section, as ObjectOptionsPanel info rows.
+func options_info() -> Array:
+	if _status.is_empty():
+		return [["BIOS (required)", "Checking…"]]
+	return _status.get("rows", [])
+
+
+## The RomM row, only when a RomM server is configured: one button that downloads everything the schedule needs,
+## worded as what it does (on demand, shortly before each programme airs).
+func options_choices() -> Array:
+	if not _romm_configured():
+		return []
+	var n := int(_status.get("romm_count", 0))
+	return [{"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
+		"items": ["Don't download", "Download all"], "selected": 1 if _armed else 0,
+		"note": "Files will be downloaded on demand: each one from your RomM server shortly before it airs, "
+			+ "one at a time, never all at once."}]
+
+
+func options_choose(row: int, item: int) -> void:
+	if row != 0:
+		return
+	set_romm_armed(item == 1)
+
+
+func set_romm_armed(on: bool) -> void:
+	if _armed == on:
+		return
+	_armed = on
+	var s := _load_settings()
+	s["romm_armed"] = on
+	DirAccess.make_dir_recursive_absolute(SETTINGS_PATH.get_base_dir())
+	AtomicFile.write_text(SETTINGS_PATH, JSON.stringify(s), "ReStella")
+	print("[ReStella] RomM on-demand downloads %s" % ("on" if on else "off"))
+	if on:
+		_queue({"status": true})
+
+
+func is_romm_armed() -> bool:
+	return _armed
+
+
+## The RomM id of the BS-X cartridge, the entry the BS-X's battery and minted packs are saved under (0 = none).
+func bsx_rom_id() -> int:
+	return int(_status.get("bsx_rom_id", 0))
+
+
+# ── the boot warning ─────────────────────────────────────────────────────────
+
+## A tuned Satellaview's console was switched on: the program starts. Once a session, and with no list, the player
+## is told if the schedule needs ROMs they have not got. The program starts either way.
+func program_started() -> void:
+	if _warned or not is_tuned():
+		return
+	if _status.is_empty():
+		_warn_pending = true
+		return
+	_say_warning()
+
+
+func _say_warning() -> void:
+	_warn_pending = false
+	var text := str(_status.get("warning", ""))
+	if text.is_empty() or _warned:
+		return
+	_warned = true
+	print("[ReStella] boot warning shown")
+	Activity.note(text, ActivityLog.Tone.WARN, 10.0, WARNING_KEY)
+
+
+# ── the pamphlet ─────────────────────────────────────────────────────────────
+
+## Rewrite the programme guide from what the cache holds, at once (no network in that job, so a spawn never waits
+## on a slow station), then refresh when tuned: a schedule that changed rewrites the guide again and reopens it.
+## `pamphlet_written` follows the first write.
+func request_pamphlet() -> void:
+	_queue({"pamphlet": true, "sync": is_tuned()})
+
+
+## The same, waited for: a spawn makes the book only once its pages are this week's.
+func write_pamphlet_now() -> bool:
+	request_pamphlet()
+	var ok: bool = await pamphlet_written
+	return ok
+
+
+func the_pamphlet_path() -> String:
+	return pamphlet_path if not pamphlet_path.is_empty() else ReStellaPamphlet.default_path()
+
+
+## Reopen every pamphlet book on the rewritten file, on the page it was open at.
+func _reopen_pamphlets() -> void:
+	if not is_inside_tree():
+		return
+	for n: Node in get_tree().get_nodes_in_group(ReStellaPamphlet.GROUP):
+		if not n.is_inside_tree() or not n.has_method("load_pdf"):
+			continue
+		var path := str(n.get("pdf_path"))
+		if not ReStellaPamphlet.is_pamphlet_path(path):
+			continue
+		var page: Dictionary = n.call("net_get_page") if n.has_method("net_get_page") else {}
+		n.call("load_pdf", path)
+		if n.has_method("set_page"):
+			n.call("set_page", int(page.get("state", 0)), int(page.get("leaf", 0)))
+
+
+# ── the job ──────────────────────────────────────────────────────────────────
+
+func _queue(want: Dictionary) -> void:
+	for k: String in want:
+		if bool(want[k]):
+			_want[k] = true
+	_kick.call_deferred()
+
+
+func _kick() -> void:
+	if _busy or _want.is_empty() or not is_inside_tree():
+		return
+	var want := _want
+	_want = {}
+	# A guide asked for is written from the cache first; the refresh asked with it runs as the next job.
+	if bool(want.get("pamphlet", false)) and bool(want.get("sync", false)):
+		_want["sync"] = true
+		_want["status"] = true
+		want.erase("sync")
+	var p := _params(want)
+	_busy = true
+	if bool(p["sync"]):
+		Activity.begin(ACTIVITY_KEY, "sync", "reStella View schedule", {"group": "restella",
+			"detail": "Checking the station for a new schedule"})
+	var fetch := fetch_override
+	var box := _abort_box
+	# The lambda holds no reference to this node: a room torn down or a quit can free it while the worker runs,
+	# and the answer then has nowhere to go and is dropped.
+	var me: WeakRef = weakref(self)
+	BackgroundTask.start(func() -> void:
+		var https: ReStellaHttps = null
+		var f: Callable = fetch
+		if not f.is_valid():
+			https = ReStellaHttps.new(ReStellaSchedule.BASE_URL, box)
+			f = https.fetch
+		var r := ReStellaRefresh.run(p, f)
+		if https != null:
+			https.close()
+		var who: Object = me.get_ref()
+		if who != null:
+			who.call_deferred("_job_done", r, p), false, "reStella refresh")
+
+
+## Everything the worker needs, gathered here because only the main thread may ask the data root and the RomM
+## config. `sync` is set only while a Satellaview is tuned: this is the gate.
+func _params(want: Dictionary) -> Dictionary:
+	var tuned := is_tuned()
+	return {"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
+		"now": int(Time.get_unix_time_from_system()),
+		"bias": int(Time.get_time_zone_from_system().get("bias", 0)),
+		"sync": bool(want.get("sync", false)) and tuned, "force": bool(want.get("force", false)),
+		"status": bool(want.get("status", false)) or bool(want.get("sync", false)),
+		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
+		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
+		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
+		"horizon": ReStellaRomm.HORIZON}
+
+
+func _job_done(r: Dictionary, p: Dictionary) -> void:
+	_busy = false
+	var sync: Dictionary = r.get("sync", {})
+	if bool(p.get("sync", false)):
+		_report_sync(sync)
+	var status: Dictionary = r.get("status", {})
+	if not status.is_empty():
+		_status = status
+		status_changed.emit()
+		_fetch_due(status)
+		if _warn_pending:
+			_say_warning()
+	var pam: Dictionary = r.get("pamphlet", {})
+	if not pam.is_empty():
+		var ok := bool(pam.get("ok", false))
+		if ok:
+			_reopen_pamphlets()
+		else:
+			push_warning("[ReStella] the programme guide could not be written: %s" % str(pam.get("path", "")))
+		pamphlet_written.emit(ok)
+	# A schedule that changed is a guide that changed: rewrite it for any pamphlet in the room.
+	elif bool(sync.get("changed", false)) and is_inside_tree() \
+			and not get_tree().get_nodes_in_group(ReStellaPamphlet.GROUP).is_empty():
+		_want["pamphlet"] = true
+	_kick()
+
+
+func _report_sync(sync: Dictionary) -> void:
+	if sync.is_empty():
+		Activity.cancelled(ACTIVITY_KEY)
+		return
+	if not bool(sync.get("ok", false)):
+		Activity.fail(ACTIVITY_KEY, str(sync.get("error", "The schedule could not be read")))
+		return
+	if bool(sync.get("offline", false)):
+		Activity.done(ACTIVITY_KEY, "Offline: the last schedule received is used")
+		return
+	var n := (sync.get("fetched", []) as Array).size()
+	Activity.done(ACTIVITY_KEY, "Up to date" if n == 0 else "%d file%s updated" % [n, "" if n == 1 else "s"])
+
+
+# ── RomM, on demand ──────────────────────────────────────────────────────────
+
+func _library() -> Node:
+	return get_node_or_null("/root/Library")
+
+
+## Library's services, built on first use (LibraryServices.ensure), or null in a suite with no Library.
+func _services() -> Object:
+	var lib := _library()
+	if lib == null or not lib.has_method("ensure"):
+		return null
+	return lib.call("ensure") as Object
+
+
+func _romm_configured() -> bool:
+	if romm_configured_override != null:
+		return bool(romm_configured_override)
+	var svc := _services()
+	var cfg: Object = svc.get("romm_config") as Object if svc != null else null
+	return cfg != null and bool(cfg.call("is_configured"))
+
+
+func _downloader() -> Node:
+	if romm_configured_override != null:
+		return null
+	var svc := _services()
+	return svc.get("romm_downloader") as Node if svc != null else null
+
+
+## Ask the RomM downloader for what is due now, each id once a session.
+func _fetch_due(status: Dictionary) -> void:
+	var due: Array = status.get("due", [])
+	if due.is_empty():
+		return
+	var dl := _downloader()
+	if dl == null:
+		return
+	_hook_downloader(dl)
+	var rows: Dictionary = status.get("due_rows", {})
+	for rid: Variant in due:
+		var id := int(rid)
+		var row: Dictionary = rows.get(rid, rows.get(id, {}))
+		if _requested.has(id) or row.is_empty():
+			continue
+		_requested[id] = true
+		print("[ReStella] on demand from RomM: %s (rom %d)" % [str(row.get("name", row.get("fs_name", ""))), id])
+		Activity.queue(_dl_key(id), "download", str(row.get("name", row.get("fs_name", "ROM"))),
+			{"group": "romm:dl", "detail": "Waiting: reStella View airs it soon"})
+		dl.call("enqueue", row, DOWNLOAD_SYSTEMID)
+
+
+## The SPAWN tab writes these rows too (RommSpawnSync.dl_key); one key, so a download is one row whoever reports it.
+static func _dl_key(rom_id: int) -> String:
+	return "romm:dl:%d" % rom_id
+
+
+func _hook_downloader(dl: Node) -> void:
+	if _downloader_hooked:
+		return
+	_downloader_hooked = true
+	dl.connect("download_started", _on_dl_started)
+	dl.connect("download_progress", _on_dl_progress)
+	dl.connect("download_finished", _on_dl_finished)
+
+
+func _on_dl_started(rom_id: int, label: String, _total: int) -> void:
+	if _requested.has(rom_id):
+		Activity.begin(_dl_key(rom_id), "download", label, {"group": "romm:dl", "detail": "Downloading", "progress": 0.0})
+
+
+func _on_dl_progress(rom_id: int, received: int, total: int) -> void:
+	if _requested.has(rom_id) and total > 0:
+		Activity.update(_dl_key(rom_id), clampf(float(received) / float(total), 0.0, 1.0))
+
+
+func _on_dl_finished(rom_id: int, ok: bool, _path: String, error: String) -> void:
+	if not _requested.has(rom_id):
+		return
+	if ok:
+		Activity.done(_dl_key(rom_id), "downloaded for reStella View")
+		# The file is local now: the next status reads it as Verified, local.
+		_queue({"status": true})
+	else:
+		Activity.fail(_dl_key(rom_id), error if not error.is_empty() else "Download failed")
+		_requested.erase(rom_id)
+
+
+# ── paths, gathered on the main thread ───────────────────────────────────────
+
+func _rom_dirs() -> PackedStringArray:
+	if rom_dirs_override != null:
+		return PackedStringArray(rom_dirs_override)
+	return PackedStringArray([RomLibrary.rom_dir_for_system(DOWNLOAD_SYSTEMID)])
+
+
+func _system_dir() -> String:
+	if not system_dir_override.is_empty():
+		return system_dir_override
+	return FirmwareRequirements.destination("snes9x", ReStellaStatus.BIOS_FILE).get_base_dir()
+
+
+func _romm_files() -> Array:
+	if romm_files_override != null:
+		return romm_files_override
+	var out: Array = []
+	for sid: String in ReStellaRomm.SYSTEMIDS:
+		if RommCatalog.has_index(sid):
+			out.append([RommCatalog.index_path(sid), sid])
+	return out
+
+
+func _load_settings() -> Dictionary:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH))
+	return d if d is Dictionary else {}

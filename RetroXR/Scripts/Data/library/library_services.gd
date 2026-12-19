@@ -31,6 +31,7 @@ var gamelists: GamelistManager = null
 var scrape_queue: ScrapeQueue = null
 
 var _built := false
+var _restella: ReStellaService = null
 
 
 ## Make the services, the first time anything asks. Returns self, so a caller
@@ -80,6 +81,17 @@ func ensure() -> LibraryServices:
 
 
 ## Something is being fetched that quitting now would cut short.
+## The reStella View client (ReStellaService): made the first time a Satellaview or a pamphlet asks, and kept for
+## the run like the services above, so a room change never cancels a refresh. Separate from ensure(): it reads
+## nothing until it is asked, and makes no request until a Satellaview tunes in.
+func restella() -> ReStellaService:
+	if _restella == null:
+		_restella = ReStellaService.new()
+		_restella.name = "ReStella"
+		add_child(_restella)
+	return _restella
+
+
 func busy() -> bool:
 	if not _built:
 		return false
