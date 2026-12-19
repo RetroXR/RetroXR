@@ -12,11 +12,19 @@
 ## hold/   a hand holds it down the controller's handle (the grip pose's +Z, pitched down), through its middle, in either hand,
 ##         whatever way its body and the grip are turned; with no grip pose, along the hand's -Z; a snap zone
 ##         is not given the hand's hold.
+## turn/   the holding hand's stick turns it in the hand, slowly, about the middle of the hold, the tip going the way the
+##         stick is pushed in either hand; that stick stops walking the player; where it is left is saved, shown in
+##         OPTIONS and is how it is taken again; a hand holding one is not drawn.
+## hand/   the hand drawn on it: the stylus between the fingertips and over the web of the thumb at every hold, rolled as
+##         near the real hand as that lets it; none with the option to hide it or with controllers drawn.
+## finger/ the index finger off the trigger lifts and pokes from its own tip, and back on it the stylus does again; not
+##         before that trigger has told a finger, nor while the stylus is pressed on something.
 ## prim/   the DS and 3DS primitives dock their stylus, its tip at the front, the bay at the back.
 ##
-## Exits 0 when everything passes, 1 otherwise. Writes nothing.
+## Exits 0 when everything passes, 1 otherwise. The preferences file it saves to is put back.
 extends "res://Tests/test_suite.gd"
 
+const PICKUP_SCENE := preload("res://addons/godot-xr-tools/functions/function_pickup.tscn")
 const PICKUP_STUB := "extends Node\nvar picked_up_object = null\n"
 
 
@@ -33,6 +41,9 @@ func _ready() -> void:
 	await _dock()
 	_hold()
 	_plant()
+	_turn_hold()
+	_hand_seat()
+	await _turn_in_hand()
 	await _primitives()
 	_finish()
 
@@ -60,6 +71,7 @@ func _tool() -> void:
 	ctrl.position = Vector3(1.0, 1.0, 1.0)
 	await get_tree().process_frame
 	_ok(PokeTip.is_poking(ctrl), "tool/empty hand pokes")
+	_ok(not CapsenseHand.hand_is_full(ctrl), "turn/an empty hand is drawn")
 	_ok(PokeTip.tip_of(ctrl).is_equal_approx(Vector3(1.0, 1.0, 0.94)), "tool/empty hand pokes from its finger",
 			str(PokeTip.tip_of(ctrl)))
 	var other := Node3D.new()
@@ -68,12 +80,14 @@ func _tool() -> void:
 	await get_tree().process_frame
 	_ok(not PokeTip.is_poking(ctrl), "tool/a hand holding a box does not poke")
 	_ok(PokeTip.held_tool(ctrl) == null, "tool/a box is no tool")
+	_ok(CapsenseHand.hand_is_full(ctrl), "turn/nor is one holding a box")
 	var pen := ToolStub.new()
 	add_child(pen)
 	pen.position = Vector3(0.0, 2.0, 0.0)
 	ctrl.get_node("FunctionPickup").set("picked_up_object", pen)
 	await get_tree().process_frame
 	_ok(PokeTip.held_tool(ctrl) == pen, "tool/the stylus is the held tool")
+	_ok(CapsenseHand.hand_is_full(ctrl), "turn/a hand holding a stylus is not drawn, though it pokes")
 	_ok(PokeTip.is_poking(ctrl), "tool/a hand holding a stylus pokes")
 	_ok(PokeTip.tip_of(ctrl).is_equal_approx(Vector3(0.0, 2.0, -0.1)), "tool/it pokes from the stylus's tip",
 			str(PokeTip.tip_of(ctrl)))
@@ -216,6 +230,187 @@ func _primitives() -> void:
 			Stylus.undock(s)
 		system.queue_free()
 		await get_tree().process_frame
+
+
+## The way the tip points in the grip pose's frame (+X to the right in either hand, -Y forward, +Z the handle's bottom).
+func _tip_way(left: bool, tilt: float, turn: float) -> Vector3:
+	return -Stylus.down_handle(Transform3D.IDENTITY, left, tilt, turn).basis.z
+
+
+func _turn_hold() -> void:
+	var rest := _tip_way(false, 0.0, 0.0)
+	_ok(_tip_way(false, 30.0, 0.0).y < rest.y - 0.2, "turn/tilted, the tip goes forward", str(_tip_way(false, 30.0, 0.0)))
+	_ok(_tip_way(false, 0.0, 30.0).x > 0.4 and _tip_way(true, 0.0, 30.0).x < -0.4,
+			"turn/turned, it goes right, and the other way in the left hand")
+	_ok(Stylus.down_handle(Transform3D.IDENTITY, false, 80.0, -40.0).origin.is_equal_approx(Stylus.down_handle(Transform3D.IDENTITY).origin),
+			"turn/about the middle of the hold")
+	for left: bool in [false, true]:
+		var by := HeldToolTurn.step(Vector2(1.0, 0.0), 1.0, left)
+		_ok(_tip_way(left, by.y, by.x).x > 0.3, "turn/stick right moves the tip right, %s hand" % ("left" if left else "right"))
+		_ok(_tip_way(left, HeldToolTurn.step(Vector2(0.0, 1.0), 1.0, left).y, 0.0).y < rest.y, "turn/stick up moves it forward")
+	_eq(HeldToolTurn.step(Vector2(0.2, 0.0), 1.0, false), Vector2.ZERO, "turn/a resting stick turns nothing")
+	_ok(is_equal_approx(HeldToolTurn.step(Vector2(0.0, 1.0), 1.0, false).y, HeldToolTurn.SPEED)
+			and HeldToolTurn.step(Vector2(0.0, 0.5), 1.0, false).y < HeldToolTurn.SPEED * 0.5,
+			"turn/slowly: SPEED at full stick, less than half of it at half")
+
+
+## A tracked hand with a grip pose, a real pickup, and a real stylus in it.
+func _turn_in_hand() -> void:
+	var prefs_file: Variant = _snapshot_file(AppPrefs.PREFS_PATH)
+	var was := [AppPrefs.stylus_tilt, AppPrefs.stylus_turn]
+	AppPrefs.set_stylus_hold(0.0, 0.0)
+	var loco := LocomotionManager.new()
+	loco.name = SceneServices.LOCOMOTION_NAME
+	add_child(loco)
+	var origin := XROrigin3D.new()
+	add_child(origin)
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"right_hand"
+	XRServer.add_tracker(tracker)
+	var ctrl := XRController3D.new()
+	ctrl.tracker = &"right_hand"
+	ctrl.pose = &"default"
+	origin.add_child(ctrl)
+	var pickup := PICKUP_SCENE.instantiate() as XRToolsFunctionPickup
+	ctrl.add_child(pickup)
+	var grip := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(40.0)), Vector3(0.0, -0.03, 0.05))
+	for pose: Array in [[&"default", Transform3D.IDENTITY], [&"grip", grip]]:
+		tracker.set_pose(pose[0], pose[1], Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	var s := Stylus.new()
+	s.tip_local = Vector3(0.0, 0.0, 0.085)
+	s.freeze = true
+	add_child(s)
+	await get_tree().physics_frame
+	pickup._pick_up_object(s)
+	for i in 4:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	var way := func() -> Vector3: return (grip.basis.inverse() * ctrl.global_basis.inverse() * (s.poke_tool_tip() - s.global_position)).normalized()
+	_ok(s.is_picked_up() and (way.call() as Vector3).distance_to(_tip_way(false, 0.0, 0.0)) < 0.01, "turn/taken down the handle", str(way.call()))
+	_ok(loco.is_blocked(LocomotionManager.CHANNEL_RIGHT) and not loco.is_blocked(LocomotionManager.CHANNEL_LEFT),
+			"turn/its hand's stick no longer walks or turns the player, the other's does")
+	_ok(not pickup._handoff_eligible(s), "turn/nor does trigger and stick push it out to the laser")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(AppPrefs.PREFS_PATH))
+	tracker.set_input(&"primary", Vector2(0.6, 0.8))
+	var waited := 0
+	while AppPrefs.stylus_tilt < 8.0 and waited < 600:
+		waited += 1
+		await get_tree().process_frame
+	_ok(AppPrefs.stylus_tilt >= 8.0 and AppPrefs.stylus_turn > 4.0, "turn/the stick turns it", "tilt %.1f turn %.1f" % [AppPrefs.stylus_tilt, AppPrefs.stylus_turn])
+	_ok(not FileAccess.file_exists(AppPrefs.PREFS_PATH), "turn/not saved at every step")
+	tracker.set_input(&"primary", Vector2.ZERO)
+	for i in 4:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	var kept := _tip_way(false, AppPrefs.stylus_tilt, AppPrefs.stylus_turn)
+	_ok((way.call() as Vector3).distance_to(kept) < 0.01, "turn/and it moves in the hand with it", "%s, hold %s" % [str(way.call()), str(kept)])
+	_ok(FileAccess.file_exists(AppPrefs.PREFS_PATH), "turn/saved once the stick is let go")
+	await _drawn_hand(ctrl, tracker, s)
+	await _turn_options()
+	kept = _tip_way(false, AppPrefs.stylus_tilt, AppPrefs.stylus_turn)
+	for i in 4:
+		await get_tree().physics_frame
+	_ok((way.call() as Vector3).distance_to(kept) < 0.01, "turn/set in OPTIONS it moves in the hand too", "%s, hold %s" % [str(way.call()), str(kept)])
+	pickup.drop_object()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not loco.is_blocked(LocomotionManager.CHANNEL_RIGHT), "turn/let go, the stick is the player's again")
+	pickup._pick_up_object(s)
+	for i in 4:
+		await get_tree().physics_frame
+	_ok((way.call() as Vector3).distance_to(kept) < 0.01, "turn/taken again, it lies as it was left", "%s, hold %s" % [str(way.call()), str(kept)])
+	pickup.drop_object()
+	XRServer.remove_tracker(tracker)
+	origin.queue_free()
+	s.queue_free()
+	loco.queue_free()
+	await get_tree().process_frame
+	AppPrefs.set_stylus_hold(was[0], was[1])
+	_restore_file(AppPrefs.PREFS_PATH, prefs_file)
+
+
+func _hand_seat() -> void:
+	var tip := Vector3(0.0, 0.0, 0.095)
+	for left: bool in [false, true]:
+		var hand := HeldToolHand.make_hand(left)
+		var line := HeldToolHand.pencil_line(hand, left)
+		var side := "left" if left else "right"
+		var natural := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+		for hold: Array in [[0.0, 0.0], [75.0, -60.0], [165.0, 90.0], [-75.0, 30.0]]:
+			var xf := HeldToolHand.seat(tip, 0.095, line, left, hold[0], hold[1])
+			_ok((xf * (line["pinch"] as Vector3)).distance_to(Vector3(0.0, 0.0, 0.095 - HeldToolHand.PINCH)) < 0.0001
+					and (xf.basis * (line["back"] as Vector3)).distance_to(Vector3.FORWARD) < 0.0001 and absf(xf.basis.determinant() - 1.0) < 0.001,
+					"hand/%s at %s: the stylus runs between its fingertips and over the thumb's web" % [side, hold], str(xf))
+			# How far it is turned from the real hand, and with it rolled a little either way about the shaft.
+			var real := Stylus.hold_in_body(tip, Transform3D.IDENTITY, 0.065).basis * Stylus.down_handle(Transform3D.IDENTITY, left, hold[0], hold[1]).basis.inverse() * natural
+			var off := func(by: float) -> float:
+				var turned: float = (real.inverse() * Basis(Vector3.FORWARD, by) * xf.basis).get_rotation_quaternion().get_angle()
+				return minf(turned, TAU - turned)
+			_ok(off.call(0.0) <= off.call(0.1) and off.call(0.0) <= off.call(-0.1),
+					"hand/%s at %s: rolled the nearest it can be to the real hand" % [side, hold], "%.1f deg" % rad_to_deg(off.call(0.0)))
+		hand.free()
+
+
+func _drawn_hand(ctrl: XRController3D, tracker: XRControllerTracker, s: Stylus) -> void:
+	var mode := AppPrefs.xr_display_mode
+	var hide := AppPrefs.stylus_hide_hand
+	AppPrefs.xr_display_mode = AppPrefs.XRDisplayMode.HANDS
+	AppPrefs.stylus_hide_hand = false
+	HeldToolHand._senses.clear()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var drawn := s.get_node_or_null("PencilHandRight") as Node3D
+	_ok(drawn != null and drawn.visible and s.get_node_or_null("PencilHandLeft") == null, "hand/the hand that holds it is drawn on it, the other not")
+	var tip_is := func(of: Vector3) -> bool:
+		PokeTip._cache_frame = -1
+		return PokeTip.tip_of(ctrl).distance_to(of) < 0.0005
+	await get_tree().create_timer(HeldToolHand.LIFT_AFTER + 0.4).timeout
+	_ok(tip_is.call(s.poke_tool_tip()), "finger/a trigger that has told no finger yet lifts none")
+	tracker.set_input(&"trigger_touch", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var plant := s.get_node("HeldToolPlant") as HeldToolPlant
+	plant.set_physics_process(false)
+	plant._planted = true
+	tracker.set_input(&"trigger_touch", false)
+	await get_tree().create_timer(HeldToolHand.LIFT_AFTER + 0.4).timeout
+	_ok(tip_is.call(s.poke_tool_tip()), "finger/nor does it lift while the stylus is pressed on something")
+	plant._planted = false
+	plant.set_physics_process(true)
+	await get_tree().create_timer(0.4).timeout
+	var finger: Variant = HeldToolHand.finger_of(s)
+	_ok(finger is Vector3 and tip_is.call(finger) and (finger as Vector3).distance_to(s.poke_tool_tip()) > 0.03,
+			"finger/off the trigger it lifts, and the hand pokes from its tip", str(finger))
+	tracker.set_input(&"trigger_proximity", true)
+	await get_tree().create_timer(0.3).timeout
+	_ok(tip_is.call(s.poke_tool_tip()), "finger/back by the trigger, the stylus pokes again")
+	tracker.set_input(&"trigger_proximity", false)
+	await get_tree().create_timer(HeldToolHand.LIFT_AFTER + 0.4).timeout
+	AppPrefs.stylus_hide_hand = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not drawn.visible and HeldToolHand.finger_of(s) == null and tip_is.call(s.poke_tool_tip()),
+			"hand/hidden by the option, and the stylus pokes: no finger nobody can see")
+	AppPrefs.stylus_hide_hand = hide
+	AppPrefs.xr_display_mode = mode
+
+
+func _turn_options() -> void:
+	var view := SpawnMenuOptionsView.new()
+	var page := VBoxContainer.new()
+	add_child(page)
+	view._stylus_rows(page)
+	var sliders := page.find_children("*", "HSlider", true, false)
+	_ok(sliders.size() == 2 and absf((sliders[0] as HSlider).value - AppPrefs.stylus_tilt) <= 0.5
+			and absf((sliders[1] as HSlider).value - AppPrefs.stylus_turn) <= 0.5, "turn/OPTIONS shows the hold")
+	AppPrefs.set_stylus_hold(40.0, -20.0)
+	_eq([(sliders[0] as HSlider).value, (sliders[1] as HSlider).value], [40.0, -20.0], "turn/and follows the stick")
+	(sliders[0] as HSlider).value = 55.0
+	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn], [55.0, -20.0], "turn/and sets it")
+	page.free()
+	AppPrefs.set_stylus_hold(50.0, -20.0)   # with the page gone: nothing left listening
+	_ok(AppPrefs.stylus_hold_changed.get_connections().is_empty(), "turn/a closed page lets go")
+	view.free()
 
 
 ## Pushed past a surface, the drawn tool is put back with its tip on it, turned about the tip so its shaft still runs

@@ -128,7 +128,7 @@ func apply_display_mode() -> void:
 	var mode: int = ControllerArt.display_mode()
 	var source := hand_source()
 	var available := is_hand_available()
-	var holding := _controller != null and not PokeTip.is_poking(_controller)
+	var holding := _controller != null and hand_is_full(_controller)
 	var show_hand := available and mode != AppPrefs.XRDisplayMode.CONTROLLERS and not holding
 	visible = show_hand
 	var touch := not available and _touch_hand_ready()
@@ -151,6 +151,12 @@ func apply_display_mode() -> void:
 			or source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED:
 		wanted_range = OpenXRInterface.HAND_MOTION_RANGE_UNOBSTRUCTED
 	_set_motion_range(wanted_range)
+
+
+## Whether `ctrl`'s hand holds something, and so is not drawn. A stylus too, though a hand with one still pokes
+## (PokeTip.is_poking): the hand on that is the stylus's own (HeldToolHand), or none.
+static func hand_is_full(ctrl: Node3D) -> bool:
+	return PokeTip.held_tool(ctrl) != null or not PokeTip.is_poking(ctrl)
 
 
 ## One line whenever the hand's source changes (holding something doesn't count).

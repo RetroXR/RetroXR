@@ -177,3 +177,21 @@ GBC, GBA, Pocket and Game Gear volume, and the Lynx's volume and brightness (all
 the WaveBird channel) keep the angle mode and no haptics. `knob_tests`.
 
 **A widget's outline on a HELD object (2026-11-15).** Where the stencil may not be drawn (the Quest's mobile renderer, foveation on) the outline is a depth-tested hull, and each outlined object carves its own middle with a primer that stamps its whole screen footprint at the NEAR plane (`outline_hull_primer.gdshader`, `PickableHighlight.MASK_RENDER_PRIORITY`). A hand-held pickable is outlined, so its stamp covered every widget on its face and any hull drawn after it failed the depth test: a held TV remote's stick-lit key, and every button armed on a held pad, showed no ring on a Quest. `WidgetOutline`'s hull path now draws its primer and ring BELOW that priority (`MASK_RENDER_PRIORITY - 2` / `- 1`), so the ring is in the colour buffer before the stamp lands; the stencil path is unchanged. `DevTools/vr/remote_light/remote_light_probe` (windowed, `--rendering-method mobile`, `--held` the held outline on, `--none` the control).
+
+## A hand holding a stylus
+
+A `Stylus` (DS, 3DS, Wii U GamePad) and the Pico's pen (`PicoPen`) carry two nodes:
+
+- **`HeldToolTurn`**: the holding hand's stick turns the tool in the hand, 40 degrees a second at full stick, about the
+  middle of the hold. `AppPrefs.stylus_tilt` / `stylus_turn` are one hold for every such tool (the left hand's turn is
+  mirrored), saved when the stick comes to rest and shown live in OPTIONS > General. The stick is blocked from walking
+  that hand's way (`LocomotionManager`) and from the push-out gesture; over a menu's panel it still scrolls. The grab
+  driver reads its grab's own copy of the hold (`grab.transform`), so that is what is written, not the grab point alone.
+- **`HeldToolHand`**: the hand drawn on the tool as one holds a pencil, the xr-tools model posed "Pinch Tight" and seated
+  by its own bones (`pencil_line`, `seat`). The hand at the controller is not drawn then (`CapsenseHand.hand_is_full`).
+  OPTIONS > General "Hide Hand Holding a Stylus" draws neither. **Off the trigger, the index finger lifts and pokes from
+  its own tip** (`finger_of`, which `PokeTip` asks): not on a controller whose trigger has never told a touch, not while
+  the tip is pressed on something, and not with the hand hidden.
+
+Both need a grip pose: with none (a camera-tracked hand, a desk) the tool points along the hand as before.
+`stylus_tests` (`turn/`, `hand/`, `finger/`); `DevTools/room/pencil_hand_probe` draws the hand at several holds.

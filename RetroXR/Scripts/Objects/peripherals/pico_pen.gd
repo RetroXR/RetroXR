@@ -2,7 +2,7 @@
 ## cradle in the pen's channel, a VerletRope to the console's `PenCordAnchor`), and a poking tool: held, its tip
 ## pokes in the hand's place (PokeTip.held_tool), so it draws on the console's pad (PicoTouchPad) and presses
 ## its buttons as a fingertip does. A hand holds it as it does a stylus: down the controller's handle
-## (Stylus.aim_hand_hold), however it lay in its channel.
+## (Stylus.aim_hand_hold), however it lay in its channel, and its stick turns it there (HeldToolTurn).
 class_name PicoPen
 extends ArcadeHeldGear
 
@@ -18,14 +18,22 @@ func _ready() -> void:
 		tip_local = tip.position
 	super._ready()
 	HeldToolPlant.attach(self)   # pushed against the pad or the book, it tilts about its tip rather than going through
+	var turn := HeldToolTurn.attach(self)        # the holding hand's stick turns it in the hand
+	HeldToolHand.attach(self, tip_local.length() * 2.0, turn)   # which is drawn holding it as a pencil
+	set_rows([[HeldToolTurn.HINT_ROW, HeldHint.PLATFORM_VR, ["quest_stick_{s}_press"], "Use {g} to turn it in your hand"]])
 
 
 func _get_grab_point(grabber: Node3D, current: XRToolsGrabPoint) -> XRToolsGrabPoint:
 	var pickup := grabber as XRToolsFunctionPickup
 	if pickup == null:
 		return super(grabber, current)
+	return aim_hold(pickup)
+
+
+## Its hand hold, aimed for `pickup`'s hand as the player has it now (HeldToolTurn).
+func aim_hold(pickup: XRToolsFunctionPickup, quiet := false) -> XRToolsGrabPoint:
 	# Its origin is its middle, so it is twice as long as its tip is far.
-	_hand_hold = Stylus.aim_hand_hold(self, _hand_hold, tip_local, tip_local.length() * 2.0, pickup)
+	_hand_hold = Stylus.aim_hand_hold(self, _hand_hold, tip_local, tip_local.length() * 2.0, pickup, quiet)
 	return _hand_hold
 
 

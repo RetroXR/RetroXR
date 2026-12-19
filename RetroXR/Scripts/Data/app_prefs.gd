@@ -30,6 +30,8 @@ signal menu_theme_changed(theme_id: String)
 ## "Outline Held Objects" was switched (set_held_outline): every PickableHighlight
 ## shows or hides the outline of what a hand holds.
 signal held_outline_changed(on: bool)
+## How a hand holds a stylus was changed, by its stick or in OPTIONS (set_stylus_hold).
+signal stylus_hold_changed(tilt: float, turn: float)
 
 const PREFS_PATH := "user://app_prefs.json"
 
@@ -111,6 +113,16 @@ var core_language: String = ""
 ## Whether a fingertip presses the buttons on pads, handhelds and the like
 ## (ControlPoke). On by default; read every frame, so a change takes at once.
 var poke_controls:    bool = true
+## How a hand holds a stylus or the Pico's pen, in degrees off the hold it comes with, down the controller's handle:
+## its tip tilted forward, and turned to the right (the left hand's is mirrored). The holding hand's stick sets them
+## (HeldToolTurn) and OPTIONS > General shows them.
+const STYLUS_TILT_MIN := -75.0
+const STYLUS_TILT_MAX := 165.0
+const STYLUS_TURN_MAX := 90.0
+var stylus_tilt:      float = 0.0
+var stylus_turn:      float = 0.0
+## Whether no hand is drawn on a held stylus. Off, one holds it as a pencil (HeldToolHand), where hands are drawn at all.
+var stylus_hide_hand: bool = false
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -471,6 +483,18 @@ func set_cases_in_objects(on: bool) -> bool:
 	return saved
 
 
+## Hold a stylus at `tilt` and `turn` degrees (stylus_tilt), within their limits, and say so. Not saved here: the stick
+## changes it every frame.
+func set_stylus_hold(tilt: float, turn: float) -> void:
+	tilt = clampf(tilt, STYLUS_TILT_MIN, STYLUS_TILT_MAX)
+	turn = clampf(turn, -STYLUS_TURN_MAX, STYLUS_TURN_MAX)
+	if tilt == stylus_tilt and turn == stylus_turn:
+		return
+	stylus_tilt = tilt
+	stylus_turn = turn
+	stylus_hold_changed.emit(tilt, turn)
+
+
 ## Switch the welcome page at start on or off, save it, and say so. False when the
 ## save did not land: the switch holds for this launch and is back as it was at the
 ## next.
@@ -771,6 +795,9 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
+	stylus_hide_hand = JsonStore.get_bool(data, "stylus_hide_hand", stylus_hide_hand)
+	stylus_tilt      = clampf(JsonStore.get_float(data, "stylus_tilt", stylus_tilt), STYLUS_TILT_MIN, STYLUS_TILT_MAX)
+	stylus_turn      = clampf(JsonStore.get_float(data, "stylus_turn", stylus_turn), -STYLUS_TURN_MAX, STYLUS_TURN_MAX)
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
 	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
@@ -870,6 +897,9 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
+		"stylus_hide_hand": stylus_hide_hand,
+		"stylus_tilt":      stylus_tilt,
+		"stylus_turn":      stylus_turn,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,

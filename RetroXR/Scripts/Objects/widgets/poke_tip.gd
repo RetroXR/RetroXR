@@ -17,7 +17,8 @@
 ##
 ## HELD TOOLS. A held object with a poke_tool_tip() -> Vector3 method (a stylus)
 ## becomes the tip: tip_of returns its point, and the hand keeps poking while it
-## holds it. No nib and no fingertip snap then: the tool is the nib.
+## holds it. No nib and no fingertip snap then: the tool is the nib. The index finger
+## lifted off it pokes in its place (HeldToolHand.finger_of).
 class_name PokeTip
 extends Node3D
 
@@ -145,7 +146,8 @@ static func root_of(ctrl: Node3D) -> Vector3:
 static func _tip_of_now(ctrl: Node3D) -> Vector3:
 	var tool := held_tool(ctrl)
 	if tool:
-		return tool.call("poke_tool_tip")
+		var finger: Variant = HeldToolHand.finger_of(tool)
+		return finger if finger != null else tool.call("poke_tool_tip")
 	if ctrl.has_method("capsense_index_tip"):
 		var tracked: Variant = ctrl.call("capsense_index_tip")
 		if tracked is Vector3:
@@ -498,7 +500,8 @@ func _apply_disc(apex: Vector3) -> void:
 	_disc.visible = _blend > 0.02
 	if not _disc.visible:
 		return
-	var stylus: bool = held_tool(get_parent()) != null
+	var tool := held_tool(get_parent())
+	var stylus: bool = tool != null and HeldToolHand.finger_of(tool) == null
 	# A stylus dot is opaque once landed; only its arrival and lift-off fade.
 	_disc_mat.albedo_color = Color(0.6, 0.9, 1.0, _blend if stylus else _blend * 0.55)
 	var s: float = STYLUS_DISC_SCALE if stylus else 1.0

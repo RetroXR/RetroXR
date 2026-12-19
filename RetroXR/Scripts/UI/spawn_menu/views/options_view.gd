@@ -955,10 +955,54 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs()
 	)
 
+	if MenuStyle.is_vr_mode():
+		_stylus_rows(vbox)
+
 	# The blue outline on an object held in a VR hand (default off).
 	_toggle_row(vbox, "Outline Held Objects", AppPrefs.held_outline, func(on: bool) -> void:
 		AppPrefs.set_held_outline(on)
 	)
+
+
+## How a hand holds a stylus: what the holding hand's stick last set (HeldToolTurn), live while it turns, and set here too.
+func _stylus_rows(vbox: VBoxContainer) -> void:
+	# Read every frame (HeldToolHand), so a change takes at once.
+	_toggle_row(vbox, "Hide Hand Holding a Stylus", AppPrefs.stylus_hide_hand, func(on: bool) -> void:
+		AppPrefs.stylus_hide_hand = on
+		AppPrefs.save_prefs()
+	)
+	var tilt_row := MenuStyle.menu_slider_row(vbox, "Stylus Tilt", AppPrefs.STYLUS_TILT_MIN, AppPrefs.STYLUS_TILT_MAX, 1.0, 110)
+	var turn_row := MenuStyle.menu_slider_row(vbox, "Stylus Turn", -AppPrefs.STYLUS_TURN_MAX, AppPrefs.STYLUS_TURN_MAX, 1.0, 110)
+	var tilt: HSlider = tilt_row[0]
+	var turn: HSlider = turn_row[0]
+	var show_hold := func(tilt_now: float, turn_now: float) -> void:
+		tilt.set_value_no_signal(tilt_now)
+		turn.set_value_no_signal(turn_now)
+		(tilt_row[1] as Label).text = "%d°" % roundi(tilt_now)
+		(turn_row[1] as Label).text = "%d°" % roundi(turn_now)
+	show_hold.call(AppPrefs.stylus_tilt, AppPrefs.stylus_turn)
+	# Off with the page: the menu is built again for each look at it.
+	AppPrefs.stylus_hold_changed.connect(show_hold)
+	tilt.tree_exiting.connect(func() -> void:
+		if AppPrefs.stylus_hold_changed.is_connected(show_hold):
+			AppPrefs.stylus_hold_changed.disconnect(show_hold))
+	tilt.value_changed.connect(func(v: float) -> void:
+		AppPrefs.set_stylus_hold(v, AppPrefs.stylus_turn)
+		AppPrefs.save_prefs())
+	turn.value_changed.connect(func(v: float) -> void:
+		AppPrefs.set_stylus_hold(AppPrefs.stylus_tilt, v)
+		AppPrefs.save_prefs())
+	var reset := Button.new()
+	reset.text = "Reset Stylus Hold"
+	reset.custom_minimum_size = Vector2(280, 52)
+	reset.pressed.connect(func() -> void:
+		AppPrefs.set_stylus_hold(0.0, 0.0)
+		AppPrefs.save_prefs())
+	vbox.add_child(reset)
+	vbox.add_child(MenuStyle.hint("How a stylus or the Pico's pen sits in your hand. While you hold one, that hand's "
+		+ "stick turns it, and it stays where you leave it. Lift your finger off the trigger to poke with it."))
+
+
 ## The DEBUG sub-tab: which build this is, the overlays that draw over the room,
 ## and the graphics API a core is offered.
 ##

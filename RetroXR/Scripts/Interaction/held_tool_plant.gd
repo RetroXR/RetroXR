@@ -22,6 +22,11 @@ var _rests: Array[Transform3D] = []
 var _planted := false
 
 
+## Whether its tip is pressed on something now.
+func is_planted() -> bool:
+	return _planted
+
+
 ## Put one on `tool` (once, from its _ready).
 static func attach(tool: XRToolsPickable) -> HeldToolPlant:
 	var plant := HeldToolPlant.new()
