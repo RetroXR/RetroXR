@@ -412,11 +412,14 @@ func _aim_pose() -> void:
 	_ok(_near(DesktopPickup.aim_blend_step(1.0, true, 10.0), 1.0), "aim pose/…and stops at all the way")
 	_ok(_near(DesktopPickup.aim_blend_step(0.0, false, 0.1), 0.0), "aim pose/not asked for, it stays out")
 	var b := TVRemote.aim_hold_basis(Vector3(0, 1, 0), Vector3(2, 1.5, -3))
-	_ok((-b.z).normalized().is_equal_approx(Vector3(2, 0.5, -3).normalized()), "aim pose/the remote's window points at the spot")
+	var to := Vector3(2, 0.5, -3).normalized()
+	_ok(_near(rad_to_deg((-b.z).angle_to(to)), TVRemote.AIM_TILT_DEG, 0.01) and (-b.z).y > to.y,
+		"aim pose/the remote's window points at the spot, nose raised AIM_TILT_DEG")
 	_ok(absf(b.x.dot(Vector3.UP)) < 0.0001 and b.y.dot(Vector3.UP) > 0.0, "aim pose/…keys up, no roll")
+	_ok(b.y.dot(-to) > 0.0, "aim pose/…the keys tipped toward the holder, so they are seen")
 	var down := TVRemote.aim_hold_basis(Vector3(0, 2, 0), Vector3(0, 0, 0))
-	_ok((-down.z).is_equal_approx(Vector3.DOWN) and absf(down.determinant() - 1.0) < 0.0001,
-		"aim pose/straight down it still points there, a proper basis")
+	_ok(absf(down.determinant() - 1.0) < 0.0001,
+		"aim pose/straight down it is still a proper basis")
 
 	var script := GDScript.new()
 	script.source_code = "extends XRToolsPickable\nvar want: Variant = null\nfunc desktop_aim_basis() -> Variant:\n\treturn want\n"

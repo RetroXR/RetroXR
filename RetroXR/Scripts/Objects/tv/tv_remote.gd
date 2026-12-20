@@ -211,6 +211,9 @@ func wants_ray_handoff() -> bool:
 	return false
 
 
+## How far the aimed remote's nose is raised (degrees) off the line to the spot, so the keys face the player.
+const AIM_TILT_DEG := 35.0
+
 ## Desktop: while the view is on a device it answers (the target, kept through TARGET_GRACE), the remote turns
 ## to point at the spot looked at, keys up, as a remote is held; null otherwise, and desktop_pickup eases it back
 ## to the pose it had. Read by desktop_pickup.gd (_aim_pose).
@@ -220,15 +223,16 @@ func desktop_aim_basis() -> Variant:
 	return aim_hold_basis(global_position, _aim_point)
 
 
-## The remote's basis pointing from `from` at `at`: its -Z (the IR window) at the spot, its +Y (the keys' face)
-## as near world up as that allows. Straight up or down there is no up to keep, so it keeps its +Y toward -Z.
+## The remote's basis pointing from `from` at `at`: its -Z (the IR window) at the spot, nose raised AIM_TILT_DEG,
+## its +Y (the keys' face) as near world up as that allows, tipped toward the holder. Straight up or down there is no up to keep, so it keeps its +Y toward -Z.
 static func aim_hold_basis(from: Vector3, at: Vector3) -> Basis:
 	var dir := at - from
 	if dir.length_squared() < 1e-8:
 		return Basis.IDENTITY
 	dir = dir.normalized()
 	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.999 else Vector3.FORWARD
-	return Basis.looking_at(dir, up)
+	# Nose up by AIM_TILT_DEG about its own X: the face tips back toward whoever holds it, so the keys are seen.
+	return Basis.looking_at(dir, up) * Basis(Vector3.RIGHT, deg_to_rad(AIM_TILT_DEG))
 
 
 ## Whether the remote is held on the desktop's RAY (caught on it, not in the hand).
