@@ -29,11 +29,14 @@ const LAMP_RED := Color(1.0, 0.12, 0.08)
 ## The torso's front face and the door on it (the door's hinge is its bottom edge).
 const TORSO_FRONT := 0.06
 const DOOR_THICK := 0.006
+## The door is a shallow tray: its face stands this far out of the chest when shut, the cassette lying in the gap
+## between the chest and the face (behind the window), not sunk into the torso where nothing showed it.
+const DOOR_DEPTH := 0.014
 ## How far the door swings out and down when open (from shut, about its bottom edge): past 45 degrees,
 ## so the cassette lying in it is in plain view and can be taken.
 const DOOR_OPEN_DEG := 68.0
 ## Where the cassette's middle lies in the door's hinge frame, side A out.
-const SEAT_IN_DOOR := Vector3(0.0, 0.0463, -0.0065)
+const SEAT_IN_DOOR := Vector3(0.0, 0.0463, 0.0068)
 ## How it lies there: HEAD EDGE UP (half a turn about the door's normal). The 2-XL cassettes' labels are printed to
 ## be read that way (the player's photos of them: the title reads upright with the openings at the top), so the
 ## door holds every cassette so, and its label reads through the window.
@@ -120,8 +123,14 @@ static func build(model: Node3D) -> Dictionary:
 		["DoorRight", Vector3((door_w - win_w) * 0.5, win_h, DOOR_THICK), Vector3((door_w + win_w) * 0.25, win_mid, 0)],
 	]
 	for p: Array in frame_parts:
-		_box(hinge, p[0], p[1], p[2] + Vector3(0, 0, DOOR_THICK * 0.5), blue)
-	var glass := _box(hinge, "DoorGlass", Vector3(win_w, win_h, 0.0015), Vector3(0, win_mid, DOOR_THICK * 0.7), null)
+		_box(hinge, p[0], p[1], p[2] + Vector3(0, 0, DOOR_DEPTH + DOOR_THICK * 0.5), blue)
+	# The tray's floor (the hinge edge) and sides, closing the gap the cassette lies in.
+	_box(hinge, "DoorFloor", Vector3(door_w, 0.004, DOOR_DEPTH), Vector3(0, 0.002, DOOR_DEPTH * 0.5), blue)
+	for side in [-1.0, 1.0]:
+		_box(hinge, "DoorSide%s" % ("L" if side < 0 else "R"), Vector3(0.004, door_h, DOOR_DEPTH),
+			Vector3(side * (door_w * 0.5 - 0.002), door_h * 0.5, DOOR_DEPTH * 0.5), blue)
+	var glass := _box(hinge, "DoorGlass", Vector3(win_w, win_h, 0.0015), Vector3(0, win_mid, DOOR_DEPTH + DOOR_THICK * 0.7),
+		null)
 	var gm := StandardMaterial3D.new()
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gm.albedo_color = Color(0.25, 0.3, 0.4, 0.28)
@@ -129,8 +138,8 @@ static func build(model: Node3D) -> Dictionary:
 	gm.metallic_specular = 0.9
 	glass.material_override = gm
 	# The press target: the door's whole face (shown by its outline only).
-	var face := _box(hinge, "DoorFace", Vector3(door_w, door_h, DOOR_THICK), Vector3(0, door_h * 0.5, DOOR_THICK * 0.5),
-		null)
+	var face := _box(hinge, "DoorFace", Vector3(door_w, door_h, DOOR_THICK),
+		Vector3(0, door_h * 0.5, DOOR_DEPTH + DOOR_THICK * 0.5), null)
 	face.visible = false
 	out["door_face"] = face
 
