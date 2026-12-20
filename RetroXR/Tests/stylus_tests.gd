@@ -407,6 +407,12 @@ func _turn_options() -> void:
 	_eq([(sliders[0] as HSlider).value, (sliders[1] as HSlider).value], [40.0, -20.0], "turn/and follows the stick")
 	(sliders[0] as HSlider).value = 55.0
 	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn], [55.0, -20.0], "turn/and sets it")
+	var reset := page.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return (b as Button).text == "Reset")
+	_ok(reset.size() == 1, "turn/it has a Reset")
+	(reset[0] as Button).pressed.emit()
+	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn, (sliders[0] as HSlider).value], [0.0, 0.0, 0.0], "turn/which puts the first hold back")
+	_eq(page.get_children().filter(func(row: Node) -> bool: return (row as Control).tooltip_text.is_empty()), [],
+			"turn/every row explains itself in the bar under the page")
 	page.free()
 	AppPrefs.set_stylus_hold(50.0, -20.0)   # with the page gone: nothing left listening
 	_ok(AppPrefs.stylus_hold_changed.get_connections().is_empty(), "turn/a closed page lets go")

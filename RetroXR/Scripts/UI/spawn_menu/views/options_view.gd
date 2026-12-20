@@ -967,7 +967,7 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 ## How a hand holds a stylus: what the holding hand's stick last set (HeldToolTurn), live while it turns, and set here too.
 func _stylus_rows(vbox: VBoxContainer) -> void:
 	# Read every frame (HeldToolHand), so a change takes at once.
-	_toggle_row(vbox, "Hide Hand Holding a Stylus", AppPrefs.stylus_hide_hand, func(on: bool) -> void:
+	var hide := _toggle_row(vbox, "Hide Hand Holding a Stylus", AppPrefs.stylus_hide_hand, func(on: bool) -> void:
 		AppPrefs.stylus_hide_hand = on
 		AppPrefs.save_prefs()
 	)
@@ -992,15 +992,19 @@ func _stylus_rows(vbox: VBoxContainer) -> void:
 	turn.value_changed.connect(func(v: float) -> void:
 		AppPrefs.set_stylus_hold(AppPrefs.stylus_tilt, v)
 		AppPrefs.save_prefs())
-	var reset := Button.new()
-	reset.text = "Reset Stylus Hold"
-	reset.custom_minimum_size = Vector2(280, 52)
+	var reset := MenuStyle.row_button("Reset", MenuStyle.MENU_NAME_SIZE, 130, 48, false)
 	reset.pressed.connect(func() -> void:
 		AppPrefs.set_stylus_hold(0.0, 0.0)
 		AppPrefs.save_prefs())
-	vbox.add_child(reset)
-	vbox.add_child(MenuStyle.hint("How a stylus or the Pico's pen sits in your hand. While you hold one, that hand's "
-		+ "stick turns it, and it stays where you leave it. Lift your finger off the trigger to poke with it."))
+	var reset_row := _option_row(vbox, "Stylus Hold")
+	reset_row.add_child(reset)
+	_explain(hide.get_parent() as Control, "Holding a stylus or the Pico's pen, your hand is drawn round it like a pencil. Lift your "
+		+ "finger off the trigger to poke with it. On, no hand is drawn, and only the stylus pokes.")
+	_explain((tilt_row[2] as Label).get_parent() as Control, "How far a held stylus tips forward. While you hold one, push that hand's stick "
+		+ "up or down to tip it; it stays where you leave it.")
+	_explain((turn_row[2] as Label).get_parent() as Control, "How far a held stylus points to the side, mirrored in the left hand. While you "
+		+ "hold one, push that hand's stick left or right to turn it.")
+	_explain(reset_row, "Holds a stylus as it was to begin with: tilt and turn back to 0.")
 
 
 ## The DEBUG sub-tab: which build this is, the overlays that draw over the room,
